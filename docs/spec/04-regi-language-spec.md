@@ -1,10 +1,10 @@
-# 04 — `Regi-Pipe` & `Regi-IR` Unified Agent-First Language Specification
+# 04 — Regigigas Script & Model IR Unified Agent-First Language Specification
 
-> **Design Goal:** Express **100% of Blender 5.4.0 Alpha's capabilities** in one minimal, deterministic, statically typed, zero-UI-state declarative language that lowers cleanly to compact binary `Regi-IR` executed natively in Kyogre assembly. Co-designed by **GPT-6.2 Sol** and **Gemini 4 Neon**.
+> **Design Goal:** Express **100% of Blender 5.4.0 Alpha + MagicaCSG/MagicaVoxel capabilities** in one minimal, deterministic, statically typed, zero-UI-state declarative language (**Regigigas script**) that lowers cleanly to compact binary **Model IR** executed natively in Kyogre assembly. Inherited spellings (`cycles`, `eevee`, `workbench`, `gp.*`, `vse.*`, `quad`, `avoid`) normalize cleanly to canonical names before evaluation and recipe hashing ([`01` §12](01-blender-complete-inventory.md)).
 
 ---
 
-## 1. Core Cold Language (`Regi-Pipe`)
+## 1. Core Cold Language (Regigigas Script)
 
 The core language fits inside `eval.description` (live x86-64 scaffold: **272 `o200k_base` tokens**, ceiling `<= 480`) so agents write idiomatic 1-turn modeling scripts with zero warm-up calls:
 
@@ -34,14 +34,14 @@ Cap = box(w, 20mm, 2mm) | on(Pad, face:"tag:top") | align(Pad, axis:"z");
 
 ---
 
-## 2. One IR (`Regi-IR`) & Complete Canonical Reflection
+## 2. One Model IR & Complete Canonical Properties Reflection
 
-`Regi-Pipe` compiles into versioned binary **Regi-IR** (immutable typed ID records, stable `IdHandle` references, ordered stacks, SoA node/socket tables, and hash-addressed `CowChunk` buffers):
+Regigigas script compiles into versioned binary **Model IR** (immutable typed `Record`s, stable `Handle` references, ordered modifier stacks, SoA graph/socket tables, and hash-addressed `Chunk` buffers):
 - **Zero Python, Zero Active-Object Mode Bugs:** No `bpy`, no object/edit/pose mode switching, no implicit context globals.
-- **Exhaustive Access via Canonical Keys:** Every Blender 5.4 operator, modifier, constraint, node, shader, and RNA property has a canonical registry key compiled at parse time into static `(u32 op_id)` or `(u16 struct_id, u16 offset, u8 type_tag)` descriptors — zero runtime string reflection overhead in assembly:
-  - `op("canonical-key", ...)` invokes any registered value operator.
-  - `get(ID, path:"...")` and `set(ID, path:"...", value:...)` address normalized typed property paths (covering all 39 ID kinds, defaults, and library overrides).
-- **Ephemeral Preview Cue:** `preview(camera:Cam, highlight:[Pad])` routes directly to the out-of-band Live Preview ring buffer — zero `rev` bump, zero `EpochTable` write, excluded from hashes and undo.
+- **Exhaustive Access via Canonical Keys:** Every operator, modifier, constraint, graph node, shader, and `Properties` field has a canonical registry key compiled at parse time into static `(u32 op_id)` or `(u16 struct_id, u16 offset, u8 type_tag)` descriptors (`gen_ops.asm` + `gen_properties.asm`) — zero runtime string reflection overhead in assembly:
+  - `op("canonical-key", ...)` invokes any registered value operation.
+  - `get(ID, path:"...")` and `set(ID, path:"...", value:...)` address normalized typed property paths (covering all 39 `Record` kinds, defaults, and library overrides).
+- **Ephemeral Preview Cue:** `preview(camera:Cam, highlight:[Pad])` routes directly to the out-of-band Live Preview `PreviewEvent` ring — zero `rev` bump, zero `Revision` write, excluded from hashes and undo.
 
 ---
 
@@ -135,8 +135,8 @@ Head = Head
 
 ## 7. Scene, Rendering, VSE, VFX Tracking & Interchange I/O
 
-- **Scene & Render:** `scene.use("Name")` (multi-Scene inside one Project), `collection`, `view.layer` (exclude/holdout/indirect-only/light-linking), `library.link`/`library.override`, `empty(image:load(...), visible_render:false)` (pinned image reference planes), `camera` (persp/ortho/7 panoramic/DOF/rolling-shutter MB + reusable `view:"quad|front|...|iso|turntable"` orbit preset), `light` (point/spot/area/sun/portal/IES), `world` (env/Nishita sky), `render.settings(engine:"studio"|"workbench"|"eevee"|"cycles"|"hydra", ...)`, `render.{aov,cryptomatte,light_group,bake}`, `freestyle`, `color.ocio(view:"AgX", display:"sRGB")`.
-- **VSE & Tracking:** `vse(fps:24, channels:128, strips:[vse.movie(...)|vse.retime(...), vse.sound(...)|vse.compressor(...), vse.compositor(...)])` + OTIO; `track.{points,plane,solve}` (6 motion models, SfM camera/object/tripod, 4 lens distortion models) + animated `mask(layers:[...])` with asymmetric Bezier feathering.
+- **Scene & Render:** `scene.use("Name")` (multi-Scene inside one Project), `collection`, `view.layer` (exclude/holdout/indirect-only/light-linking), `library.link`/`library.override`, `empty(image:load(...), visible_render:false)` (pinned image reference planes), `camera` (persp/ortho/7 panoramic/DOF/rolling-shutter MB + reusable `view:"four_views|front|...|iso|turntable"` orbit preset; `quad` accepted as alias), `light` (point/spot/area/sun/portal/IES), `world` (env/Nishita sky), `render.settings(engine:"studio"|"path_trace"|"gpu_raster"|"hydra", preset?:"fast_gi", ...)` (`cycles`/`eevee`/`workbench` normalize to canonical targets!), `render.{aov,cryptomatte,light_group,bake}`, `line_art`, `color.ocio(view:"AgX", display:"sRGB")`.
+- **Sequence & Tracking:** `sequence(fps:24, channels:128, strips:[sequence.movie(...)|sequence.retime(...), sequence.sound(...)|sequence.compressor(...), sequence.compositor(...)])` (`vse.*` normalized as alias) + OTIO; `drawing(...)` (`gp.*` normalized as alias); `track.{points,plane,solve}` (6 motion models, SfM camera/object/tripod, 4 lens distortion models) + animated `mask(layers:[...])` with asymmetric Bezier feathering.
 - **I/O Recipes (Acyclic Layering):** Layer-5 evaluation yields typed I/O & preview effect requests up to Layer 6/7 (never importing L6/L7 downward!). `load(key, format:..., as:...)` resolves strictly within host-granted input roots (`10` §2.1) and pins consumed bytes; `save(target, key:..., format:..., require:[...], loss:"error"|"report")` (plus plain-key shorthand `out:["preview.png","part.glb"]`) and `run(op, key:...)` publish artifacts across `.blend` (SDNA `504.13`), USD, glTF/GLB, Alembic, FBX, OBJ/MTL, STL, PLY, SPZ, CSV, OpenVDB, MagicaVoxel `.vox`, `.3mf`, BVH, OTIO, SVG/PDF, 16+ Image formats, and optional external worker codecs (FFmpeg Video/Audio, analytic B-Rep STEP).
 
 ---

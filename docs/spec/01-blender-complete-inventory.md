@@ -167,3 +167,23 @@ Blender's procedural `GeometrySet` unifies **7 components**: `Mesh`, `Curves`, `
 - **3D & Editorial Interchange:** USD (`.usd`/`.usda`/`.usdc`/`.usdz`), glTF 2.0 / GLB (+ Draco, KTX2, WebP), Alembic (`.abc`), FBX (`.fbx`), Wavefront OBJ/MTL, STL, PLY, SPZ (3D Gaussian Splats, read), CSV (read), OpenTimelineIO (`.otio`), OpenVDB (`.vdb`), BVH mocap, SVG/PDF (Grease Pencil & curves), UV Layout (SVG/EPS/PNG).
 - **Image Formats (`imbuf/`):** R/W: PNG (8/16), JPEG, JPEG 2000, OpenEXR (single & multi-layer, 16f/32f, ZIP/PIZ/RLE/PXR24/B44/DWAA/DWAB/HTJ2K), TIFF, TGA, BMP, DPX, Cineon, Radiance HDR, SGI, WebP, AVIF. Read-only: DDS, PSD, SVG. UDIM sequences & stereo multi-view.
 - **Video & Audio (FFmpeg + Audaspace):** MP4, MKV, MOV, AVI, WebM, Ogg, MPEG-1/2, FLV, DV; H.264, H.265/HEVC, AV1, VP9, ProRes, DNxHD, FFV1, HuffYUV; WAV/PCM, FLAC, MP3, MP2, AAC, AC3, Vorbis, Opus.
+
+---
+
+## 12. Regigigas Internal Naming & Compatibility Crosswalk
+
+This document keeps exact Blender `5.4.0 alpha` names for source traceability. Internally, Regigigas uses clear, function-first names and maps inherited Blender, Forma, and MagicaCSG spellings strictly at the I/O codec and alias normalization boundary:
+
+| Inherited Reference Term | Regigigas Canonical Internal Name | Compatibility Alias / Boundary |
+| :--- | :--- | :--- |
+| `Main` / `ID` / `IdHandle` | `Store` / `Record` / `Handle` | Public MCP parameter stays `id`; `.blend` SDNA codec lives in `src/l6_io/codec/blend.asm` |
+| `Depsgraph` / `RNA` | `EvalGraph` / `Properties` | Normalized property paths map via `gen_properties.asm` |
+| `BMesh` / `BMVert, BMEdge, BMLoop, BMFace` | `EditMesh` / `Vertex, Edge, Corner, Face` | Direct mesh-edit ops (no `BMO` umbrella) |
+| `GeometrySet` / `FaceCorner` | `Geometry` / `Corner` | Preserved in `.blend` & Geometry Nodes I/O |
+| `PBVH` / `Dyntopo` / `Multires` | **Brush tree** / **adaptive topology** / **multilevel sculpt** | Mapped in `sculpt` topic & `.blend` codec |
+| `Grease Pencil` (`gp.*`, `fx.gp_*`) | **Drawing** (`drawing.*`, `fx.drawing_*`) | `gp.*` accepted as normalized alias |
+| `VSE` (`vse.*`) | **Sequence** (`sequence.*`) | `vse.*` accepted as normalized alias |
+| `Slotted Actions` / `F-Curve` / `NLA` | **Clips** / **key curves** / **clip tracks** | Preserved in `.blend` & animation aliases |
+| `Cycles` / `EEVEE` / `Workbench` / `Freestyle` | **Path Trace** / **Path Trace (Fast GI)** / **Studio** / **Line Art (`contours.asm`)** | `engine:"cycles"\|"eevee"\|"workbench"` normalized as aliases; optional `gpu_raster` post-M8 |
+| Forma `Layer A Lint` / `quad` / `WT, NM` | **Lint** / **Findings** / **Contacts** / `view:"four_views"` | `quad` accepted as alias; Forma oracle retains exact `WT=ok NM=0` check |
+| MagicaCSG `Avoid Blend` / `Iso Cone` | **Blend limiter** (`sdf.blend("limit", ...)`) / `sdf.cone(angle:...)` | `sdf.blend("avoid", ...)` accepted as normalized alias |
