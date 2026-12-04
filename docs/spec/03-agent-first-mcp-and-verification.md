@@ -71,6 +71,7 @@ Every page is a compact JSON object (`{topic, page, next, ...}`) bounded by the 
 | **Physics & Sim** | `sim` (480), `sim.rigid` (540), `sim.deform` (530), `sim.fluid` (580), `sim.fields` (530), `sim.paint` (500) | Clocks/Seeds/`.bphys`, Bullet Rigid Body (8 shapes, 8 joints), Cloth & Soft Body, Mantaflow Gas & FLIP/APIC Liquid, 13 Force Fields, Colliders, Dynamic Paint, Particles & Hair |
 | **Post & VFX** | `comp` (590), `vse` (560), `vse.fx` (520), `track` (560) | All 87 Compositor nodes + Repeat/Closure/Bundle zones, 128-ch VSE + 13 transitions + 12 modifiers + Retiming + Audaspace + OTIO, libmv 2D/Planar/SfM Tracking + 4 Lens models + Bezier Masks |
 | **I/O & Verification** | `io` (440), `io.scene` (560), `io.image` (550), `io.media` (550), `verify` (550) | `.blend` 504.13, USD, glTF/GLB, Alembic, FBX, OBJ/STL/PLY/SPZ/CSV/VDB/BVH/OTIO/SVG/PDF, all 16+ Image formats, FFmpeg Video/Audio, Profiles/Lint/Contact Graph/Hashes/Sync |
+| **Native SDF & Voxel** *(see [`08`](08-sdf-voxel-toolkit-and-pipeline.md), [`09`](09-sdf-language-and-kyogre-runtime.md))* | `geo.sdf` (560), `geo.voxel` (480), `render.sdf` (480) | All 24 MagicaCSG SDF features (`SDF-01`–`SDF-24`), MagicaVoxel `.vox` indexed grids (`VOX-01`), Mesh↔SDF↔Voxel coexistence (textures/wraps/rigs/collision), Interactive SDF Path Tracer & exit-bounded scattering (**0 cold tokens added**). |
 
 ---
 
@@ -88,6 +89,7 @@ All commits satisfy a **common gate** (valid types/indices, finite floats, resol
 | **`nodegraph`** | Typed directed links; acyclic residual DAG (nonrecursive group/closure expansion); valid field domains; closed typed zone boundaries (`repeat`/`sim`/`foreach`) with matching state schemas; active nodes supported by execution context. |
 | **`timeline`** | Positive rational FPS; nonempty half-open ranges; strictly increasing scalar F-Curve keys; valid animatable target paths; VSE channels in `1..128`; acyclic effect dependencies; explicit transitions for overlapping exclusive video strips. |
 | **`permissive`** | Common gate only (allows wireframes, point clouds, rough imports, WIP assets without relaxing storage safety). |
+| **`sdf` / `voxel`** | Native SDF & Voxel gates (`PROF_SDF`, `PROF_VOXEL` — see [`08`](08-sdf-voxel-toolkit-and-pipeline.md), [`09`](09-sdf-language-and-kyogre-runtime.md)): verifier-backed Lipschitz bounds, valid bounds/trims, certified non-folding tetrahedral cage warps, seam-safe UV provenance, brick budgets, and `.vox` occupancy/palette coherence. |
 
 ---
 

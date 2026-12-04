@@ -18,6 +18,8 @@ Co-authored and cross-reviewed by **GPT-6.2 Sol** and **Gemini 4 Neon** directly
 - [`05-rendering-and-live-preview.md`](docs/spec/05-rendering-and-live-preview.md) — Tier 0/1/2 rendering + dual-mode zero-token Live Preview
 - [`06-kyogre-assembly-architecture.md`](docs/spec/06-kyogre-assembly-architecture.md) — Dual-arch Kyogre systems architecture & memory layout
 - [`07-kyogre-stdlib-gaps-and-roadmap.md`](docs/spec/07-kyogre-stdlib-gaps-and-roadmap.md) — Verified Kyogre `std/` gaps, `lib/kstd/` polyfills & M0–M10 roadmap
+- [`08-sdf-voxel-toolkit-and-pipeline.md`](docs/spec/08-sdf-voxel-toolkit-and-pipeline.md) — Native 24-feature MagicaCSG/MagicaVoxel SDF & Voxel toolkit & Mesh↔SDF↔Voxel authoring coexistence (textures, wraps, rigs, animations, physics)
+- [`09-sdf-language-and-kyogre-runtime.md`](docs/spec/09-sdf-language-and-kyogre-runtime.md) — SDF/Voxel `Regi-Pipe`, 0-cold-token MCP integration, Kyogre assembly brick/provenance structs, Interactive SDF Path Tracer & 2:1 balanced MDC export
 
 ## Phase 0 Scaffold & Local `lib/kstd/` Polyfills
 

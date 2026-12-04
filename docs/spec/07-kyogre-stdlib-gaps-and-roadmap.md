@@ -39,6 +39,8 @@ Per project policy: **implement missing capabilities locally in `lib/kstd/` insi
 
 Every milestone must pass `kyogre check --target sysv_x64,aapcs64 --contracts`, strict W^X ELF64 verification (`readelf -lW` checks), and deterministic pure-assembly tests.
 
+> **Native SDF & Voxel Toolkit:** Audited in [`09-sdf-language-and-kyogre-runtime.md`](09-sdf-language-and-kyogre-runtime.md) — requires **zero new P0/P1 Kyogre `std/` gaps** beyond `sharkkhq/kyogre#5`–`#13`, and slots cleanly across M1–M10.
+
 | Phase | Milestone | Concrete Deliverables | Measurable Exit Gate |
 | :---: | :--- | :--- | :--- |
 | **M0** | **Planning, Spec & Kyogre Assembly Scaffold** *(Current)* | Complete finalized spec suite (`docs/spec/README.md`, `01`–`07`), `kyogre.toml`, `Makefile`, compiling dual-arch W^X ELF64 skeleton (`src/main.asm`), initial working `lib/kstd/` polyfills (`os_ext_linux`, `alloc_slab`, `json_ext`, `png`), smoke unit tests, and curated upstream `sharkkhq/kyogre` issues. | `make check` (`sysv_x64,aapcs64 --contracts`), `make`, `make test` all green; strict W^X verified; zero reference files in git. |

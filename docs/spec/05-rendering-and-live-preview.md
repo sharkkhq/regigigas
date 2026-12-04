@@ -52,6 +52,7 @@ Identical algorithmic core on **multi-threaded CPU SIMD** (AVX2/NEON) and **port
 - **Queue Overflow & Safe Cancellation:** Wavefront ray/hit queues in `buf2` have bounded capacity; overflow triggers an automatic multi-pass drain flush before generating more rays. Cooperative job cancellation waits for all in-flight GPU fences (`amd_drm` / `adreno` / Vulkan) to retire before reclaiming `buf0..buf3` VRAM slabs.
 - **Shading, Volumes, Denoising & OCIO (`src/l4_render/ocio_lut.asm`):**
   - Principled BSDF v2, OpenPBR, Principled Hair (`Chiang`/`Huang`), Glass + Dispersion, BSSRDF (`Burley` / `Random Walk`), OpenVDB 5-4-3 sparse DDA volume ray-marching, Light Tree + MIS + Light/Shadow Linking, AOVs + Cryptomatte.
+  - **Unified Mixed-Scene SDF & Voxel Path Tracing** (see [`08`](08-sdf-voxel-toolkit-and-pipeline.md) & [`09`](09-sdf-language-and-kyogre-runtime.md)): Analytic/brick `SdfField` and `VoxelGrid` instances share the same world-space TLAS BVH and 4-buffer wavefront heap via lean Adreno-safe (`<= 31` vregs) kernels (`wf_sdf_trace_primary`, `wf_sdf_eval_grad_mat`, `wf_sdf_scatter_medium` with exit-bounded Woodcock/ratio-tracking).
   - Built-in **5-pass Edge-Stopping À-Trous Wavelet Denoiser** (Albedo + Normal + Depth guided, pure `shader compute` + AVX2/NEON) delivering clean 16–32 spp agent drafts in `< 150 ms` with zero external C++ OIDN runtime.
   - Scene-referred `Linear Rec.709` / `ACES2065-1` working space with baked 1D shaper + $33^3$ tetrahedral 3D LUTs (`AgX` SDR/HDR, `Filmic`, `ACES 1.3/2.0`, `Khronos PBR Neutral`, `False Color`, `Raw`).
 

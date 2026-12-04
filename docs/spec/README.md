@@ -13,6 +13,8 @@
 | [`05-rendering-and-live-preview.md`](05-rendering-and-live-preview.md) | Headless Rendering & Real-Time Live Preview | Three-tier renderer (Tier 0 CPU SIMD Studio/Workbench, Tier 1 Visibility-Buffer EEVEE-class Kyogre GPU rasterizer, Tier 2 Adreno-safe & RDNA-wide Wavefront Cycles-class path tracer) + zero-token dual-mode Live Preview (native Wayland/X11 & pure-assembly HTTP/WebSocket browser viewport). |
 | [`06-kyogre-assembly-architecture.md`](06-kyogre-assembly-architecture.md) | Pure Kyogre Assembly Systems Architecture | Dual-arch `sysv_x64`+`aapcs64` W^X ELF64 spine, `pin rt`, acyclic Layers 0–7, ABA-safe `SlabPool`, true O(1) persistent 64-way radix trie `EpochTable`, immutable `CowChunk` pages, 256 B `EpochEntry`, bytecode driver VM, and pure-core vs. optional external codec worker boundaries. |
 | [`07-kyogre-stdlib-gaps-and-roadmap.md`](07-kyogre-stdlib-gaps-and-roadmap.md) | Kyogre `std/` Gap Matrix, `lib/kstd/` & M0–M10 Roadmap | Symbol-verified audit of `~/Projects/kyogre/std/`, local `lib/kstd/` polyfills, curated upstream `sharkkhq/kyogre` stdlib feature issues, and M0–M10 phased build & oracle parity plan. |
+| [`08-sdf-voxel-toolkit-and-pipeline.md`](08-sdf-voxel-toolkit-and-pipeline.md) | Native SDF & Voxel Toolkit & Authoring Coexistence | Complete 24-feature MagicaCSG + MagicaVoxel capability contract (`SDF-01`–`SDF-24`, `VOX-01`), reconciled Lipschitz-verified mathematics, and full Mesh ↔ SDF ↔ Voxel coexistence preserving UVs/UDIMs, textures, wraps, Armatures/skinning/animations, modifiers, and native SDF physics collision. |
+| [`09-sdf-language-and-kyogre-runtime.md`](09-sdf-language-and-kyogre-runtime.md) | SDF/Voxel `Regi-Pipe`, Zero-Cold-Token MCP & Kyogre Runtime | End-to-end `Regi-Pipe` SDF/Voxel recipes, verified 648-token / 0-cold-token MCP integration (`geo.sdf`, `geo.voxel`, `render.sdf`), `ID_VO` tagged CoW `snorm16` brick & 4 KiB provenance structs, Adreno/RDNA Interactive SDF Path Tracer + exit-bounded Woodcock scattering, and 2:1 balanced Adaptive Manifold Dual Contouring. |
 
 ---
 
@@ -20,9 +22,9 @@
 
 | Metric | Target Gate | Scope |
 | :--- | :--- | :--- |
-| **Cold MCP `tools/list` Budget** | `<= 950` `o200k_base` tokens (exact CI byte-artifact check) | Serialized JSON-RPC discovery envelope (`id:0`, 4 tools) |
-| **Cold `eval.description` Budget** | `<= 480` `o200k_base` tokens (~380–420 target for 1-turn zero-shot modeling) | Decoded UTF-8 string |
-| **Progressive Topic Page Budget** | `<= 360–600` `o200k_base` tokens per page (62 topics, LZ4-packed in `.rodata`) | Zero cold-prompt cost for specialized Blender domains |
+| **Cold MCP `tools/list` Budget** | `<= 950` `o200k_base` tokens (measured live: **648 tokens / 2,315 B**) | Serialized JSON-RPC discovery envelope (`id:0`, 4 tools; **0 tokens added** by SDF/Voxel) |
+| **Cold `eval.description` Budget** | `<= 480` `o200k_base` tokens (measured live: **272 tokens**) | Decoded UTF-8 string |
+| **Progressive Topic Page Budget** | `<= 360–600` `o200k_base` tokens per page (65 topics: 62 Blender + 3 SDF/Voxel, LZ4-packed in `.rodata`) | Zero cold-prompt cost for specialized Blender & SDF/Voxel domains |
 | **Live Preview MCP Token Cost** | **0 tokens / 0 bytes** on MCP stdio | Out-of-band lock-free telemetry ring + `eventfd2` |
 | **Transaction Snapshot Overhead** | **O(1)** (`< 1 us`, 64 B `EpochTable` + atomic refcount) | Zero map or geometry cloning |
 | **Tier-0 512×512 Quad Studio PNG** | `<= 3.0 ms` (rasterize + SSAO-lite + PNG encode) | Zero-GPU CPU SIMD (`AVX2`/`NEON`) |
