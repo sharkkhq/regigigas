@@ -10,10 +10,10 @@
 
 | Representation | Semantics | Storage Boundary |
 | :--- | :--- | :--- |
-| **`Sdf<2>`** *(2D `SdfField`)* | Planar 2D signed region (or explicitly unsigned open curve) evaluated before lifting to 3D. | Immutable Regi-IR value with oriented plane/frame & finite support. |
-| **`Sdf<3>`** *(3D `SdfField`)* | Analytic CSG tree, mesh-backed field, sparse narrow-band brick tree, or hybrid 3D field. | Tagged payload (`VOL_KIND_SDF_FIELD`) inside existing `ID_VO` / `GeometrySet::Volume`. |
-| **`VoxelGrid`** | Sparse integer lattice (`8³` bricks) with explicit index-to-object pitch, occupancy, palette indices (1–255; 0 = empty), and `.vox` `MATL` properties (`diffuse`/`metal`/`glass`/`emit`/`cloud`). | Tagged payload (`VOL_KIND_VOXEL_GRID`) inside existing `ID_VO` / `GeometrySet::Volume`. |
-| **`Volume` (OpenVDB)** | Named typed grids (`level_set` vs `fog` density kept strictly distinct); backed internally by the same unified 2-level sparse `BrickTree` ([`09`](09-sdf-language-and-kyogre-runtime.md), [`10`](10-simplicity-and-complexity-budget.md)). | Tagged payload (`VOL_KIND_VDB_GRID`) inside existing `ID_VO`. |
+| **`Sdf<2>`** *(2D `DistanceField`)* | Planar 2D signed region (or explicitly unsigned open curve) evaluated before lifting to 3D. | Immutable Model IR value with oriented plane/frame & finite support. |
+| **`Sdf<3>`** *(3D `DistanceField`)* | Analytic CSG tree, mesh-backed field, sparse narrow-band brick tree, or hybrid 3D field. | Tagged `VolumeRef` (`VOLUME_DISTANCE`) inside `KIND_VOLUME` / `Geometry::Volume`. |
+| **`VoxelGrid`** | Sparse integer lattice (`8³` bricks) with explicit index-to-object pitch, occupancy, palette indices (1–255; 0 = empty), and `.vox` `MATL` properties (`diffuse`/`metal`/`glass`/`emit`/`cloud`). | Tagged `VolumeRef` (`VOLUME_VOXELS`) inside `KIND_VOLUME` / `Geometry::Volume`. |
+| **`Volume` (OpenVDB)** | Named typed grids (`level_set` vs `fog` density kept strictly distinct); backed internally by the same unified 2-level sparse `BrickTree` ([`09`](09-sdf-language-and-kyogre-runtime.md), [`10`](10-simplicity-and-complexity-budget.md)). | Tagged `VolumeRef` (`VOLUME_GRID`) inside `KIND_VOLUME`. |
 
 - **Sign & Units:** Solids satisfy $f < 0$ inside, $f = 0$ on the boundary, $f > 0$ outside. Open/trimmed unsigned surfaces carry a distinct qualifier (no interior; interior-dependent ops require explicit shelling). All lengths (`pitch`, `band`, `width`, `depth`, `fillet`) are object-space lengths unless world-space is declared.
 - **Distance Classes:** Every field declares one of:
@@ -26,14 +26,14 @@
 
 ---
 
-## 2. Complete MagicaCSG (All 25 Features) + MagicaVoxel Capability Contract
+## 2. Complete MagicaCSG (24 SDF Capabilities) + MagicaVoxel (`VOX-01`) Capability Contract
 
-Every capability below maps 1:1 to canonical `Regi-Pipe` operators, Kyogre assembly kernels, and warm 1-hop domain topics (`fields`, `materials`, `render`, `animation`, `simulation`, `scene` — **0 added cold tokens**):
+Every capability below maps 1:1 to canonical Regigigas script operators, Kyogre assembly kernels, and warm 1-hop domain topics (`fields`, `materials`, `render`, `animation`, `simulation`, `scene`, `preview` — **0 added cold tokens**):
 
 | ID | Feature | Canonical Operators | Reconciled Functional & Mathematical Contract |
 | :---: | :--- | :--- | :--- |
-| **SDF-01** | **Interactive SDF Path Tracer** | `render.settings(engine:"cycles", sdf_tol:, sdf_steps:)` (standard render dispatches native mixed-scene intersections automatically) | Native implicit intersection inside the unified mixed-scene TLAS BVH (seamless bounces/shadows/refraction between tri-meshes, SDFs, and `.vox` grids). Interactive 60 FPS GPU wavefront + temporal reprojection + 5-pass À-Trous denoiser; certified CPU `f64` reference path over authoritative precise descriptors. |
-| **SDF-02** | **Scene Editor, Instancing & Multi-Project** | `scene.use(...)`, `object(data:)`, `collection`, `instance(proto, xform:, overrides:)` | Full `Main` multi-Scene (covering Blender Scenes & MagicaCSG Multiple Projects), Collection, View Layer, Parenting, Group FK (ordinary group transforms), Image Reference planes (`empty(image:...)`), Undo/CoW, Library Link/Override, and nested instancing. |
+| **SDF-01** | **Interactive SDF Path Tracer** | `render.settings(engine:"path_trace", sdf_tol:, sdf_steps:)` (standard render dispatches native mixed-scene intersections automatically) | Native implicit intersection inside the unified mixed-scene TLAS BVH (`RayInstance` — seamless bounces/shadows/refraction between tri-meshes, `DistanceField`s, and `.vox` grids). Interactive 60 FPS GPU wavefront + temporal reprojection + 5-pass À-Trous denoiser; certified CPU `f64` reference path over authoritative precise descriptors. |
+| **SDF-02** | **Scene Editor, Instancing & Multi-Project** | `scene.use(...)`, `object(data:)`, `collection`, `instance(proto, xform:, overrides:)` | Full `Store` multi-Scene (covering Blender Scenes & MagicaCSG Multiple Projects), Collection, View Layer, Parenting, Group FK (ordinary group transforms), Image Reference planes (`empty(image:...)`), Undo/CoW, Library Link/Override, and nested instancing. |
 | **SDF-03** | **Independent Volume Resolution** | `sdf.bricks(field, pitch:, band:, error:)`, `voxel.resample(...)` | Per-object independent brick pitch $h$ (e.g., `0.1 mm` hero face beside `2 cm` wall in the same scene), independent of render pixels or other objects. Exceeding memory budget fails cleanly (`FIELD_BRICK_BUDGET`) rather than silently coarsening. |
 | **SDF-04** | **SDF Trim** | `sdf.trim(field, clip:, mode:"solid"\|"surface"\|"shell", thickness:, cap:)`, `sdf.clip(kind:"plane"\|"curved"\|"bent", ...)` | `solid` intersects oriented negative-inside clip (tagged cap); `surface` clips the open zero set as a manifold-with-boundary (`surface` mesh intent, no forced cap); `shell` extracts a band $|d| - t/2$ with optional closed rim (note: shelling a non-exact bounded field is bounded, not uniform geometric thickness unless re-distanced). Curved/bent clips use certified carriers ($L_{\text{bend}} = 1/(1 - |k| r_{\max})$). |
 | **SDF-05** | **Nested Group Array Transform** | `array(group, kind:, count:, step:, ...)` | References the entire evaluated subgroup (preserving boolean & material scope); nested parent-after-child composition with overflow-checked counts and stable instance paths. |
@@ -74,20 +74,20 @@ Let $a = f_A(\mathbf{x})$, $b = f_B(\mathbf{x})$, $m = \min(a, b)$, $d = |a - b|
 | **`groove`** *(diff)* | $\max\!\big(a,\; \min(a + \text{depth},\; \text{width}/2 - |b|)\big)$ (centered strictly on $B = 0$) | $\max(L_a, L_b)$ |
 | **`engrave`** *(diff)* | $\max\!\big(a,\; (a + \text{depth} - s|b|)/\sqrt{1 + s^2}\big)$ ($s > 0$; $s = 1 \Rightarrow 45^\circ$ V-cut) | $(L_a + s L_b)/\sqrt{1 + s^2}$ (up to $\sqrt{2}$ for $s=1, L=1$) |
 | **`tongue`** *(union)* | $\min\!\big(a,\; \max(a - \text{depth},\; |b| - \text{width}/2)\big)$ (dual of `groove`) | $\max(L_a, L_b)$ |
-| **`avoid`** *(pure limiter)* | $F = H + g(D)(G - H)$, $u = \operatorname{clamp}((D - c)/w, 0, 1)$, $g = u^2(3 - 2u)$, $D = \min_i d_{\text{protect},i}$ | $\max(L_H, L_G) + \frac{3 L_D}{2 w}\sup_{\text{band}} |G - H|$ |
+| **`limit`** *(alias `avoid`)* | $F = H + g(D)(G - H)$, $u = \operatorname{clamp}((D - c)/w, 0, 1)$, $g = u^2(3 - 2u)$, $D = \min_i d_{\text{protect},i}$ | $\max(L_H, L_G) + \frac{3 L_D}{2 w}\sup_{\text{band}} |G - H|$ |
 
-- **Avoid Blend (Pure Blend Limiter):** Suppresses the fillet/blend bulge inside protected clearance $c$ and feathers smoothly over $w$ without hard-notching $B$ (matching MagicaCSG); `strict: true` rejects overlap with the protected clearance. If hard carving against $P$ is desired, simply compose ordinary `cut(b, P)` before `avoid` — zero extra `avoid_mode` flag!
-- **Decoupled Material/Color Blend:** `color_blend` and `mat_blend` evaluate independent $h_{\text{mat}} \in [0, 1]$ (or `sdf.mix("geo_guard")` to stop material bleed at Avoid guards).
+- **Blend Limiter (`sdf.blend("limit", ...)`, alias `"avoid"`):** Suppresses the fillet/blend bulge inside protected clearance $c$ and feathers smoothly over $w$ without hard-notching $B$ (matching MagicaCSG); `strict: true` rejects overlap with the protected clearance. If hard carving against $P$ is desired, simply compose ordinary `cut(b, P)` before `limit`.
+- **Decoupled Material/Color Blend:** `color_blend` and `mat_blend` evaluate independent $h_{\text{mat}} \in [0, 1]$ (or `sdf.mix("geo_guard")` to stop material bleed at limiter guards).
 - **Exit-Bounded Woodcock Scattering (Fixing Air-Gap Tunneling):** Inside a negative-SDF Scattering Material ($d(\mathbf{p}) < 0$), the path tracer first traces the **exact first boundary exit** $t_{\text{exit}}$ along the ray using the inverted field $-d(\mathbf{p})$ (refined to tolerance), then samples Woodcock/ratio-tracking free-flight strictly within $[0, t_{\text{exit}}]$; if $s \ge t_{\text{exit}}$, the ray advances to $t_{\text{exit}}$ and triggers exact boundary refraction/exit!
 
 ---
 
 ## 4. Full Authoring Coexistence Pipeline (`Mesh <-> SDF <-> Voxel`)
 
-Converting a triangle mesh to an SDF/voxel-ish representation (`mod.to_sdf` / `mod.to_voxel`) **never** destroys Blender authoring capabilities. The source `Mesh` remains live in `Main` and `Depsgraph`:
+Converting a triangle mesh to a `DistanceField` / `VoxelGrid` (`mod.to_sdf` / `mod.to_voxel`) **never** destroys authoring capabilities. The source `Mesh` remains live in `Store` and `EvalGraph`:
 
 ### 4.1 Textures, UVs, UDIMs & Shader Graphs (Zero Seam Blur!)
-- **Compact 8 B/Voxel Surface Provenance Bricks (`SdfSurfProvBrick8x8x8`):** Instead of storing & trilinearly blurring raw `uv_f16x2` or bone weights across voxels (which destroys UV seams, UDIM tiles, mirrored tangent frames, and bone normalization!), every active surface brick stores `(nearest_tri_id: u32, chart_id: u16, flags: u16)` = **4,096 B per $8^3$ leaf**, packed **15 bricks (`61,440 B`) per 64 KiB `CowChunk`** (accounting for the 64 B `CowChunk` header!).
+- **Compact 8 B/Voxel `SurfaceBrick` (`SurfaceRef`):** Instead of storing & trilinearly blurring raw `uv_f16x2` or bone weights across voxels (which destroys UV seams, UDIM tiles, mirrored tangent frames, and bone normalization!), every active surface brick stores `(nearest_tri_id: u32, chart_id: u16, flags: u16)` = **4,096 B per $8^3$ leaf**, packed **15 bricks (`61,440 B`) per 64 KiB `Chunk`** (accounting for the 64 B `Chunk` header!).
 - **Exact Corner Barycentric Sampling:** At ray-hit or mesh-export time, Regigigas computes exact closest-point barycentrics on the backing triangle (`nearest_tri_id` + 1-ring seam check when `flags & SEAM_BIT`; ambiguous multi-sheet cells refine against the backing BVH) and interpolates original **face-corner** UVs, UDIM tile addresses, tangent handedness, and vertex colors — keeping every UV seam razor-sharp!
 - **New CSG / Cut Surfaces:** Follow an explicit `attrs: sdf.transfer(uv:, weights:, fallback:)` policy (`source_project` within `max_distance`, cutter-local UVs, generated chart, or triplanar coordinates) — never silently smudging UVs.
 - **Paint-Only Strokes:** Bind to source barycentrics, rest coords, or world coords; mutate only `mat_hash` (zero distance/BVH rebuild!).
