@@ -13,13 +13,14 @@ Co-authored and cross-reviewed by **GPT-6.2 Sol** and **Gemini 4 Neon** directly
 - [**Master Specification Index (`docs/spec/README.md`)**](docs/spec/README.md)
 - [`01-blender-complete-inventory.md`](docs/spec/01-blender-complete-inventory.md) — Zero-omission Blender 5.4.0 inventory
 - [`02-forma-agent-first-findings.md`](docs/spec/02-forma-agent-first-findings.md) — Forma agent-first axioms & edge-case fixes
-- [`03-agent-first-mcp-and-verification.md`](docs/spec/03-agent-first-mcp-and-verification.md) — 4-tool MCP, 62 progressive topics, atomic CoW tx, 8 strictness profiles, 6-hash `observe()`, Layer A lint
+- [`03-agent-first-mcp-and-verification.md`](docs/spec/03-agent-first-mcp-and-verification.md) — 4-tool MCP, 18 progressive domain topics (+ `root`), atomic CoW tx, automatic invariants + 3 mesh intents, 6-hash `observe()`, Layer A lint
 - [`04-regi-language-spec.md`](docs/spec/04-regi-language-spec.md) — Unified `Regi-Pipe` / `Regi-IR`, `graph geo|shader|comp|tex`, GBNF
 - [`05-rendering-and-live-preview.md`](docs/spec/05-rendering-and-live-preview.md) — Tier 0/1/2 rendering + dual-mode zero-token Live Preview
 - [`06-kyogre-assembly-architecture.md`](docs/spec/06-kyogre-assembly-architecture.md) — Dual-arch Kyogre systems architecture & memory layout
 - [`07-kyogre-stdlib-gaps-and-roadmap.md`](docs/spec/07-kyogre-stdlib-gaps-and-roadmap.md) — Verified Kyogre `std/` gaps, `lib/kstd/` polyfills & M0–M10 roadmap
-- [`08-sdf-voxel-toolkit-and-pipeline.md`](docs/spec/08-sdf-voxel-toolkit-and-pipeline.md) — Native 24-feature MagicaCSG/MagicaVoxel SDF & Voxel toolkit & Mesh↔SDF↔Voxel authoring coexistence (textures, wraps, rigs, animations, physics)
-- [`09-sdf-language-and-kyogre-runtime.md`](docs/spec/09-sdf-language-and-kyogre-runtime.md) — SDF/Voxel `Regi-Pipe`, 0-cold-token MCP integration, Kyogre assembly brick/provenance structs, Interactive SDF Path Tracer & 2:1 balanced MDC export
+- [`08-sdf-voxel-toolkit-and-pipeline.md`](docs/spec/08-sdf-voxel-toolkit-and-pipeline.md) — Native MagicaCSG/MagicaVoxel SDF & Voxel toolkit & Mesh↔SDF↔Voxel authoring coexistence (textures, wraps, rigs, animations, physics)
+- [`09-sdf-language-and-kyogre-runtime.md`](docs/spec/09-sdf-language-and-kyogre-runtime.md) — SDF/Voxel `Regi-Pipe`, 0-cold-token MCP integration, unified `BrickTree` structs, Interactive SDF Path Tracer & 2:1 balanced MDC export
+- [`10-simplicity-and-complexity-budget.md`](docs/spec/10-simplicity-and-complexity-budget.md) — Signature Simplicity & Complexity Ledger (Eliminated vs. Irreducible vs. Optional) + P0/P1 production hardening contracts
 
 ## Phase 0 Scaffold & Local `lib/kstd/` Polyfills
 
