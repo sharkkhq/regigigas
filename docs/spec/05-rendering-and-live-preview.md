@@ -17,44 +17,30 @@ All GPU code in Regigigas compiles from portable `shader compute|vertex|fragment
 
 ---
 
-## 2. Three-Tier Headless Rendering Pipeline
+## 2. Two Core Rendering Engines + One Shared Render Core
+
+To eliminate multi-renderer assembly duplication (~25,000+ LoC saved, see [`10-simplicity-and-complexity-budget.md`](10-simplicity-and-complexity-budget.md)), Regigigas builds on **one shared render core** (`src/l4_render/core/`: `bsdf_core.asm`, `ocio_lut.asm`, `light_tree.asm`, `tile_sched.asm`, `denoise_atrous.asm`) powering **two core engines** — with Tier-1 Visibility-Buffer EEVEE and RDNA-64 fused kernels cleanly scoped as **Optional / Late-Phase** build features:
 
 ### 2.1 Tier 0 — Zero-GPU Studio & Workbench CPU SIMD Rasterizer (`src/l4_render/tier0_studio/`)
 Always available on every host (CI containers, air-gapped sandboxes, headless cloud VMs, no GPU driver):
-- **Tiled Multi-Threaded SIMD Rasterizer:** $32 \times 32$ pixel tiles claimed via atomic work-stealing (`std/atomic.asm`), 8-wide AVX2+FMA3 (`sysv_x64`) / 4-wide NEON (`aapcs64`) edge-equation & barycentric interpolation (`std/simd/f32.asm`), hierarchical 4×4 Z culling.
+- **Tiled Multi-Threaded SIMD Rasterizer:** Shares `tile_sched.asm` ($32 \times 32$ pixel tiles via atomic work-stealing), **SSE2 baseline** + runtime-dispatched AVX2+FMA3 (`sysv_x64`) / NEON (`aapcs64`) (`std/simd/f32.asm`), hierarchical 4×4 Z culling.
 - **Shading & Modes:** `Studio` (3-point softbox + ground shadow + 8-tap rotated SSAO-lite + Sobel depth/normal feature-edge silhouettes), `Matcap` (256² spherical lookup), `Flat`, `Cavity`, `Wireframe`/`X-Ray` OIT, and radix-sorted **Gaussian Splats (`GSplat`)**.
-- **Orthographic Blueprint SVG Drafter:** Projected silhouettes + crease/feature lines with BVH midpoint occlusion classification and dimensioned title block (`1200×900` SVG).
+- **Shared Contour & Stylized Path:** `contour_extract.asm` drives both the **Orthographic Blueprint SVG Drafter** (`1200×900` dimensioned SVG) and **Freestyle NPR** view-map line art. **Grease Pencil v3** strokes/fills rasterize directly through Tier 0 / Tier 2, and its 9 GPU Shader FX execute as Compositor passes (zero separate GP shader engine!).
 - **Measured Budget Definition:** `<= 3.0 ms` for a 512×512 4-view (`quad`) studio PNG covering **scene traversal + rasterization + SSAO-lite + `lib/kstd/png.asm` encoding** (excluding initial script evaluation and stdio transport).
 
-### 2.2 Tier 1 — EEVEE-Class Real-Time GPU Rasterizer (`src/l4_render/tier1_eevee/`)
-Engineered strictly around Kyogre's `BUF_MAX=4`, `TEX_MAX=4`, fragment-only `sample2d`, and single `MRT0` RGBA8/RGBA16F limits:
+### 2.2 Tier 2 — Unified Mixed-Scene Wavefront Path Tracer (`src/l4_render/tier2_wavefront/`)
+Serves **Cycles photoreal rendering**, **Interactive SDF & Voxel Path Tracing** ([`08`](08-sdf-voxel-toolkit-and-pipeline.md), [`09`](09-sdf-language-and-kyogre-runtime.md)), and **`engine:"eevee"` Fast-GI interactive preview** (`max_bounces=2` + temporal reprojection + 5-pass À-Trous denoiser) through **one unified TLAS BVH and one canonical 4-buffer mega-heap**:
+- **Canonical 4-Buffer Layout (`buf0..buf3`):**
+  - `buf0`: Unified TLAS BVH2/4 + `TlasInstance[]` + Tri-Mesh BLAS/verts + `SdfFieldHeader[]`/`SdfOpNode[]` + unified `BrickTree` (`BrickTile4x4x4` + `8³` SDF/Voxel/Volume/Provenance bricks).
+  - `buf1`: `CameraBlock` + `MaterialEntry[]` (Principled v2 / OpenPBR / Dual-Mat / Scattering) + `LightEntry[]` + `LightTree` + MagicaVoxel 256-entry palette.
+  - `buf2`: Wavefront ray/hit/shadow/volume queues + per-lane BVH/SDF-stack overflow spill ring.
+  - `buf3`: Atomic queue counters (`SH_OP_ATOMIC_ADD_U32`) + HDR `RGBA32F` accumulation + Albedo/Normal/Depth/Motion AOVs + temporal history.
+- **One Portable GPU Compute Profile First (Adreno-Safe `<= 31` vregs, `local=(64,1,1)`):** Runs identically across `adreno_a7xx`, `amd_rdna2`, `amd_rdna3`, and `spirv10`! Lean kernels (`wf_gen_rays`, `wf_intersect_bvh2`, `wf_sdf_trace_primary`, `wf_sdf_eval_grad_mat`, `wf_shade_surface`, `wf_intersect_shadow`, `wf_volume_scatter` with exit-bounded Woodcock/ratio-tracking, `wf_compact_queues`) use `<= 16 KiB` LDS (`8 KiB` 32-deep BVH2 stack + `8 KiB` 16-deep Override subgroup stack) with `buf2` spill for deeper trees. *(Optional `FEAT_GPU_RDNA64` fused `<= 64` vreg BVH4 mega-kernels may be enabled later as a pure performance optimization.)*
+- **Queue Overflow, Cancellation & CPU `f64` Reference:** Bounded wavefront queues drain in multi-pass batches on overflow; cooperative job cancellation waits for in-flight GPU fences to retire before reclaiming VRAM slabs. Multi-threaded CPU SIMD mirrors every kernel, with outward-rounded `f64` interval bounds for certified final/query/export/collision paths.
+- **Shading, Denoising & OCIO (`src/l4_render/core/`):** Principled BSDF v2, OpenPBR, Principled Hair (`Chiang`/`Huang`), Glass + Dispersion, BSSRDF (`Burley` / `Random Walk`), unified `BrickTree` volume/SDF scattering, Light Tree + MIS + Light/Shadow Linking, AOVs + Cryptomatte, shared **5-pass Edge-Stopping À-Trous Wavelet Denoiser**, and 1D shaper + 33³ tetrahedral OCIO LUTs (`AgX` SDR/HDR, `Filmic`, `ACES 1.3/2.0`, `Khronos PBR Neutral`, `False Color`, `Raw`).
 
-- **Fixed 4-Buffer Mega-Heap (`buf0..buf3`):**
-  - `buf0` (**Geometry Mega-Heap**): Non-indexed or vertex-pulled streams (`pos3`, `oct_norm_f16x2`, `uv_f16x2`, `tangent`, `packed_batch_prim_id`) + `InstanceData[]` indexed via `instance_id`.
-  - `buf1` (**Scene, Material & Batch SSBO**): `CameraBlock`, `DrawBatchTable[]` (maps `draw_batch_id -> (instance_id, base_prim_offset)`, removing any 65,536-triangle cap!), `MaterialEntry[]`, `LightEntry[]`, `LightProbeEntry[]`, `TileLightList[]`.
-  - `buf2` (**Raster/Shadow Storage Heap**): Packed depth/Hi-Z 7-mip pyramid, Virtual Shadow Map (VSM) physical $256 \times 256$ page pool, and HDR lighting accumulation buffers.
-  - `buf3` (**Indirect & History Scratch**): Culled indirect draw args, light cluster masks, velocity/TAA history.
-- **Fixed 4-Texture Atlas (`tex0..tex3`, sampled in Fragment Passes):**
-  - `tex0`: Virtual BaseColor / Emissive atlas; `tex1`: ORM + Normal atlas; `tex2`: IBL / Matcap / BRDF LUT atlas; `tex3`: Blue-noise + LTC area-light + 3D OCIO LUT atlas.
-- **5-Pass Visibility-Buffer + Fragment Deferred Schedule (with explicit pass barriers):**
-  1. **Pass 1 — Depth Pre-Pass + Bit-Exact Visibility Key (`MRT0` RGBA8 UNORM):** Vertex shader passes flat `(draw_batch_id:12 | local_prim_id:20)` unpacked across 4 normalized byte channels `((key >> 0)&255)/255.0 .. ((key >> 24)&255)/255.0` — **zero `f32` mantissa truncation**, verified by a bit-exact round-trip test! (Upgrades transparently to native `R32U` RT when Kyogre `ShaderIr` adds integer render targets.) Writes Reverse-Z to hardware Z.
-  2. **Pass 2 — Hi-Z Pyramid + Clustered Light Culling (`shader compute`, barrier after Pass 1):** Reads linear depth buffer in `buf2`, builds 7-mip Hi-Z via 32 KiB LDS reductions, bins lights into $16 \times 16 \times 32$ frustum clusters in `buf1`.
-  3. **Pass 3 — Virtual Shadow Map Pages (Depth-Only Raster, barrier before Pass 4):** Updates dirty $256 \times 256$ VSM physical pages (8 sun clipmaps + local lights) into `buf2`.
-  4. **Pass 4 — Full-Screen Fragment Deferred PBR + VSM + GTAO + SSRT (`shader fragment` -> `MRT0` `RGBA16F`):** Runs as a **fragment pass** so hardware `sample2d` natively samples `tex0..tex3` (`BaseColor`, `ORM/Normal`, `IBL`, `BlueNoise`) while pulling triangle vertices & material records from `buf0`/`buf1` using the decoded Visibility Key from Pass 1! Evaluates Principled v2 / OpenPBR, VSM soft shadows, Hi-Z screen-space reflections/GI, and GTAO.
-  5. **Pass 5 — Dedicated Forward Transparent, Volumetric & TAA/OCIO Pass (`shader fragment` -> Swapchain `MRT0`):** Renders alpha-blended glass, hair, and froxel volumetrics (which single-surface visibility buffers cannot represent!) with depth-test/no-write, then applies Variance-Clipped TAA and OCIO display transform (`AgX`/`Filmic`/`ACES`).
-
-### 2.3 Tier 2 — Cycles-Class Wavefront Path Tracer (`src/l4_render/tier2_cycles/`)
-Identical algorithmic core on **multi-threaded CPU SIMD** (AVX2/NEON) and **portable GPU Compute (`shader compute`)**:
-- **Two Register-Budgeted GPU Profiles:**
-  - **Adreno-Safe Profile (`<= 31` vregs, `local=(64,1,1)` or `(32,1,1)`):** 6 lean wavefront compute kernels (`wf_gen_rays`, `wf_intersect_bvh2`, `wf_shade_surface`, `wf_intersect_shadow`, `wf_volume_march`, `wf_compact_queues`).
-    - *LDS Stack Budget Proof:* 32-entry `u32` BVH2 stack = `128 B/lane` × `64 lanes` = **`8 KiB` LDS** (or `4 KiB` at 32 lanes — strictly within Kyogre's `32 KiB` LDS limit!). Any scene exceeding BVH depth 32 spills transparently to a per-lane overflow ring in `buf2`.
-  - **RDNA-Wide Profile (`<= 64` vregs, `local=(64,1,1)`):** BVH4 traversal with fused surface shading & inline short-range shadow queries.
-- **Queue Overflow & Safe Cancellation:** Wavefront ray/hit queues in `buf2` have bounded capacity; overflow triggers an automatic multi-pass drain flush before generating more rays. Cooperative job cancellation waits for all in-flight GPU fences (`amd_drm` / `adreno` / Vulkan) to retire before reclaiming `buf0..buf3` VRAM slabs.
-- **Shading, Volumes, Denoising & OCIO (`src/l4_render/ocio_lut.asm`):**
-  - Principled BSDF v2, OpenPBR, Principled Hair (`Chiang`/`Huang`), Glass + Dispersion, BSSRDF (`Burley` / `Random Walk`), OpenVDB 5-4-3 sparse DDA volume ray-marching, Light Tree + MIS + Light/Shadow Linking, AOVs + Cryptomatte.
-  - **Unified Mixed-Scene SDF & Voxel Path Tracing** (see [`08`](08-sdf-voxel-toolkit-and-pipeline.md) & [`09`](09-sdf-language-and-kyogre-runtime.md)): Analytic/brick `SdfField` and `VoxelGrid` instances share the same world-space TLAS BVH and 4-buffer wavefront heap via lean Adreno-safe (`<= 31` vregs) kernels (`wf_sdf_trace_primary`, `wf_sdf_eval_grad_mat`, `wf_sdf_scatter_medium` with exit-bounded Woodcock/ratio-tracking).
-  - Built-in **5-pass Edge-Stopping À-Trous Wavelet Denoiser** (Albedo + Normal + Depth guided, pure `shader compute` + AVX2/NEON) delivering clean 16–32 spp agent drafts in `< 150 ms` with zero external C++ OIDN runtime.
-  - Scene-referred `Linear Rec.709` / `ACES2065-1` working space with baked 1D shaper + $33^3$ tetrahedral 3D LUTs (`AgX` SDR/HDR, `Filmic`, `ACES 1.3/2.0`, `Khronos PBR Neutral`, `False Color`, `Raw`).
+### 2.3 Optional Tier 1 — Hardware GPU Rasterizer (`FEAT_EEVEE`, Post-M8)
+Built strictly as an optional feature (`FEAT_EEVEE`, deferred until [`sharkkhq/kyogre#13`](https://github.com/sharkkhq/kyogre/issues/13) adds native `R32U`/multi-MRT and `prim_id` — or as a lean 1-pass Forward+Shadow rasterizer) rather than maintaining a fragile 5-pass RGBA8-channel bit-packing workaround in core. Core `engine:"eevee"` requests execute cleanly via Tier 2's 60 FPS Interactive Fast-GI preset.
 
 ---
 
@@ -84,11 +70,11 @@ end
 assert TelemetryEvent.SIZE == 64
 ```
 
-### 3.2 Mode A — Native Linux Desktop Live Window (`regigigas mcp --preview=window`)
+### 3.2 Mode A — Native Linux Desktop Live Window (`FEAT_WINDOW`, `regigigas mcp --preview=window`)
 - Native Wayland (zero-copy PRIME DMA-BUF swapchain via `std/gpu/swapchain.asm` + `std/os/linux_window.asm`, plus `lib/kstd/window_a64.asm` on AArch64) with automatic **X11/SHM fallback** AND **CPU-only Wayland `wl_shm` / X11 `PutImage` presentation** when no GPU is available!
-- **Independent Human Camera & Live HUD (`std/gfx/font5x7.asm`):** Orbit/pan/zoom/focus-active-part and switch views (`1..4`: Studio / Wireframe / EEVEE / Cycles Draft) without mutating the agent's scene camera. Top 32 px HUD displays active agent op, revision `rN`, op latency, active modified part highlight, lint badges, and an interactive `[<<] r39..r42 [>>] [LIVE]` revision scrubber.
+- **Independent Human Camera & Live HUD:** Orbit/pan/zoom/focus-active-part and switch views (`1..4`: Studio / Wireframe / Fast-GI / Cycles Draft) without mutating the agent's scene camera. Top 32 px HUD (`std/gfx/font5x7.asm` on x86-64, portable `lib/kstd/font5x7_a64.asm` fallback on AArch64 until [`sharkkhq/kyogre#9`](https://github.com/sharkkhq/kyogre/issues/9)) displays active agent op, revision `rN`, op latency, active modified part highlight, lint badges, and an interactive `[<<] r39..r42 [>>] [LIVE]` revision scrubber.
 
-### 3.3 Mode B — Headless / Remote Browser Live Viewport (`regigigas mcp --preview=http://127.0.0.1:7777`)
-- Pure-assembly non-blocking HTTP/1.1 + RFC 6455 WebSocket server (`std/os/net_linux.asm`, `std/os/epoll_linux.asm`, `std/net/http.asm`, `std/net/ws.asm`, `lib/kstd/http_ws.asm`).
-- `GET /` serves an embedded `< 12 KiB` HTML5 Canvas viewer from `.rodata` (optional bearer token auth for non-loopback binds).
-- `GET /ws` streams binary dirty-tile frames `(frame_id, epoch_id, x, y, w, h, codec [QOI|PNG])` + compact JSON HUD updates, and accepts interactive browser orbit/pan/zoom, shading-mode, and revision-scrub messages with zero impact on MCP stdio.
+### 3.3 Mode B — Headless / Remote Browser Live Viewport (`FEAT_HTTP_PREVIEW`, `regigigas mcp --preview=http://127.0.0.1:7777`)
+- Pure-assembly non-blocking HTTP/1.1 + RFC 6455 WebSocket server (`std/os/net_linux.asm`, `std/os/epoll_linux.asm`, `std/net/http.asm`, `std/net/ws.asm`, `lib/kstd/http_ws.asm`), hardened with `Host`/`Origin` validation, constant-time bearer auth for non-loopback binds, header `<= 8 KiB`, WS frame `<= 64 KiB`, `<= 8` clients, and idle `timerfd` timeouts.
+- `GET /` serves an embedded `< 12 KiB` HTML5 Canvas viewer from `.rodata`.
+- `GET /ws` streams binary dirty-tile frames carrying the complete generation header `(epoch_id:u64, job_id:u64, frame_id:u32, surface_id:u16, spp:u16, x:u16, y:u16, w:u16, h:u16, codec:u8, flags:u8)` + QOI/PNG payload + compact JSON HUD updates, and accepts interactive browser orbit/pan/zoom, shading-mode, and revision-scrub messages with zero impact on MCP stdio.
