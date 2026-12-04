@@ -135,9 +135,9 @@ Blender's procedural `GeometrySet` unifies **7 components**: `Mesh`, `Curves`, `
 - **Inverse Kinematics (`ikplugin/`, `intern/iksolver/`, `intern/itasc/`):** Legacy DLS/SDLS Jacobian IK (pole targets, DOF limits/stiffness, stretching) + iTaSC KDL constraint solver (`CopyPose`, `Distance`, simulation/animation modes).
 - **All 29 Active Constraints:**
   - *Motion Tracking (3):* Camera Solver, Follow Track, Object Solver.
-  - *Transform (11):* Copy Location/Rotation/Scale/Transforms, Limit Distance/Location/Rotation/Scale, Maintain Volume, Transformation, Transform Cache, Geometry Attribute.
+  - *Transform (12):* Copy Location, Copy Rotation, Copy Scale, Copy Transforms, Limit Distance, Limit Location, Limit Rotation, Limit Scale, Maintain Volume, Transformation, Transform Cache, Geometry Attribute.
   - *Tracking (7):* Clamp To, Damped Track, Inverse Kinematics, Locked Track, Spline IK, Stretch To, Track To.
-  - *Relationship (8):* Action, Armature, Child Of, Floor, Follow Path, Pivot, Shrinkwrap (+ Space evaluation & influence).
+  - *Relationship (7):* Action, Armature, Child Of, Floor, Follow Path, Pivot, Shrinkwrap. *(All 29 support evaluation spaces & influence.)*
 - **Animation Curves, Actions & Deformation:** Keyframes & F-Curves (5 handle types, 13 interpolations + easing modes, 2 extrapolations, 8 F-Modifiers: Generator, Built-In Function, Envelope, Cycles, Noise, Limits, Stepped, Smooth), Keying Sets, Drivers (Average/Sum/Min/Max/Expression over Single Prop/Transform Channel/Rot Diff/Distance/Context), **Slotted Actions** (multi-ID layered strips), NLA Editor (tracks/strips/blending/meta/sound), Relative & Absolute Shape Keys.
 
 ---

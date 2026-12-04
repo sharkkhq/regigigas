@@ -6,18 +6,19 @@
 
 ## 1. Core Cold Language (`Regi-Pipe`)
 
-The core language fits inside `eval.description` (~380–420 `o200k_base` tokens) so agents write idiomatic 1-turn modeling scripts with zero warm-up calls:
+The core language fits inside `eval.description` (live x86-64 scaffold: **272 `o200k_base` tokens**, ceiling `<= 480`) so agents write idiomatic 1-turn modeling scripts with zero warm-up calls:
 
 - **Statements & Units:** Semicolon-terminated (`;`). `units mm;` sets authoring defaults; typed numeric suffixes `mm/cm/m/in`, `deg/rad`, `s/fr` store canonical lengths in metres (`f64`), angles in radians (`f64`), and discrete time as exact rational scene time. Changing `units` never rescales stored geometry.
 - **State, Macros & Comprehensions:**
   - `let r = 4mm;` persists typed scalars/records across `eval` calls (rolled back with `tx`).
   - `def peg(r, h=8mm) = cyl(r:r, h:h);` defines hygienic, non-recursive expression macros.
-  - `_tmp = ...;` binds script-local helpers excluded from published scene parts and `scene: true` exports.
+  - `_tmp = ...;` binds script-local helpers excluded from published scene parts and `scene` exports.
   - `[expr for x in xs if pred]` and inclusive integer ranges `a..b` generate bounded parametric arrays.
   - `Name = expr;` publishes/updates a stable ID (immutable value semantics — operators return new values, never alias-mutate inputs).
-- **Pipelines & Named Arguments:** Calls take positional args followed by `key:value`. `a | op(b, k:v)` passes `a` as `op`'s first positional argument. `?expr;` evaluates a pure read-only query (`section`, `clearance`, `raycast`, `lint`, `observe`) and attaches evidence to the observation without creating an ID.
+  - Effect statements (`scene.use("Name");`, `mesh_intent(Pad, "solid");`, `render.settings(...);`, `del(Name);`, `preview(...);`) execute cleanly at statement level without creating bogus dummy IDs.
+- **Pipelines & Named Arguments:** Calls take positional args followed by `key:value`. `a | op(b, k:v)` passes `a` as `op`'s first positional argument. `?expr;` evaluates a pure read-only query (`section`, `clearance`, `raycast`, `lint`, `observe`, `sdf.audit`) and attaches evidence to the observation without creating an ID.
 - **Semantic Selectors:** `vertical`, `top_rim`, `bottom_rim`, `outer_rim`, `sharp`, `top`, `bottom`, `sides`, `"tag:<name>"`, `by_attr("name", val)`, combined with `(sel_a & sel_b)`, `(sel_a | sel_b)`, `!sel` inside parenthesized selector expressions. Resolved deterministically at each pipeline stage — zero fragile integer vertex indices.
-- **Core Primitives & Operators:** `box`, `cyl`, `sphere`, `cone`, `plane`, `torus`, `pipe`, `gear`, `extrude2d`, `revolve`, `loft`, `thread`, `tube`, `text3d`; `cut`, `union`, `intersect` (with batch `at:[...]`), `bevel`, `shell`, `subsurf`, `extrude`, `inset`, `mirror`, `array`, `decimate`; `move`, `rot`, `scale`, `on`, `align`; `mat`, `profile`, `del`.
+- **Core Primitives & Operators:** `box`, `cyl`, `sphere`, `cone`, `plane`, `torus`, `pipe`, `gear`, `extrude2d`, `revolve`, `loft`, `thread`, `tube`, `text3d`; unified type-dispatched `cut`, `union`, `intersect` (with batch `at:[...]`), `bevel`, `shell`, `subsurf`, `extrude`, `inset`, `mirror`, `array`, `decimate`; `move`, `rot`, `scale`, `on`, `align`; `mat`, `mesh_intent`, `del`.
 
 ```regi
 units mm;
@@ -99,10 +100,10 @@ Immediate pipe ops return transformed values; `mod.*` appends persistent non-des
 
 ```regi
 Stem = object(data:StemMesh)
-    | mod.bevel(width:0.8mm, segments:3)
-    | mod.geonodes("grow", n:12)
-    | mod.armature("Rig", mode:"dual_quat");
-Stem = set(Stem, path:"modifiers[0].show_render", value:false);
+    | mod.bevel(id:"chamfer_top", width:0.8mm, segments:3)
+    | mod.geonodes(id:"growth", tree:"grow", n:12)
+    | mod.armature(id:"skin", target:"Rig", mode:"dual_quat");
+Stem = set(Stem, path:"modifiers[id:\"chamfer_top\"].show_render", value:false);
 ```
 
 Covers all 31 Generate, 26 Deform (including internal Shape Key), 17 Modify, 10 Physics Bridge (including internal Surface), and `mod.none` sentinel registrations.
@@ -134,29 +135,29 @@ Head = Head
 
 ## 7. Scene, Rendering, VSE, VFX Tracking & Interchange I/O
 
-- **Scene & Render:** `collection`, `view.layer` (exclude/holdout/indirect-only/light-linking), `library.link`/`library.override`, `camera` (persp/ortho/7 panoramic/DOF/rolling-shutter MB), `light` (point/spot/area/sun/portal/IES), `world` (env/Nishita sky), `render.settings(engine:"studio"|"workbench"|"eevee"|"cycles"|"hydra", ...)`, `render.{aov,cryptomatte,light_group,bake}`, `freestyle`, `color.ocio(view:"AgX", display:"sRGB")`.
+- **Scene & Render:** `scene.use("Name")` (multi-Scene inside one Project), `collection`, `view.layer` (exclude/holdout/indirect-only/light-linking), `library.link`/`library.override`, `empty(image:load(...), visible_render:false)` (pinned image reference planes), `camera` (persp/ortho/7 panoramic/DOF/rolling-shutter MB + reusable `view:"quad|front|...|iso|turntable"` orbit preset), `light` (point/spot/area/sun/portal/IES), `world` (env/Nishita sky), `render.settings(engine:"studio"|"workbench"|"eevee"|"cycles"|"hydra", ...)`, `render.{aov,cryptomatte,light_group,bake}`, `freestyle`, `color.ocio(view:"AgX", display:"sRGB")`.
 - **VSE & Tracking:** `vse(fps:24, channels:128, strips:[vse.movie(...)|vse.retime(...), vse.sound(...)|vse.compressor(...), vse.compositor(...)])` + OTIO; `track.{points,plane,solve}` (6 motion models, SfM camera/object/tripod, 4 lens distortion models) + animated `mask(layers:[...])` with asymmetric Bezier feathering.
-- **I/O Recipes:** `load(path, format:..., as:...)` pins input bytes into provenance; `save(target, key:..., format:...)` and `run(op, key:...)` emit publishable artifacts across `.blend` (SDNA `504.13`), USD, glTF/GLB, Alembic, FBX, OBJ/MTL, STL, PLY, SPZ, CSV, OpenVDB, BVH, OTIO, SVG/PDF, all 16+ Image formats (PNG/EXR/JPEG/WebP/AVIF/TIFF/TGA/HDR/DPX/...), and FFmpeg Video/Audio. Lossy down-conversions report dropped properties unless an explicit loss policy is declared.
+- **I/O Recipes (Acyclic Layering):** Layer-5 evaluation yields typed I/O & preview effect requests up to Layer 6/7 (never importing L6/L7 downward!). `load(key, format:..., as:...)` resolves strictly within host-granted input roots (`10` §2.1) and pins consumed bytes; `save(target, key:..., format:..., require:[...], loss:"error"|"report")` (plus plain-key shorthand `out:["preview.png","part.glb"]`) and `run(op, key:...)` publish artifacts across `.blend` (SDNA `504.13`), USD, glTF/GLB, Alembic, FBX, OBJ/MTL, STL, PLY, SPZ, CSV, OpenVDB, MagicaVoxel `.vox`, `.3mf`, BVH, OTIO, SVG/PDF, 16+ Image formats, and optional external worker codecs (FFmpeg Video/Audio, analytic B-Rep STEP).
 
 ---
 
 ## 8. Single-Table Modular GBNF Constrained Decoding
 
-The runtime parser and GBNF exporter compile from **one normative grammar table**:
-- Core start rules (`root` for `eval`, `query-root` for `inspect(query)`, `recipe-root` for `export`/`out[]`) compose cleanly with on-demand topic grammar fragments (`inspect(topic:"shader", format:"gbnf")` or `regigigas spec --gbnf --topics core,shader`).
+The runtime parser and GBNF exporter compile from **one normative grammar table** (`tools/gen_registry`, [`10` §2.4](10-simplicity-and-complexity-budget.md)):
+- Core start rules (`root` for `eval`, `query-root` for `inspect(query)`, `recipe-root` for `export`/`out[]`) compose cleanly with on-demand topic grammar fragments via `inspect(query:"spec.grammar(topic:\"materials\", page:\"1\")")` or `regigigas spec --gbnf --topics language,materials` (preserving the closed `inspect` schema!).
 - Every generated grammar subset is strictly a subset of the full parser; UTF-8 byte-level token masking guarantees **zero syntax errors** on completed constrained generations.
 
 ```gbnf
 root          ::= ws stmt*
-stmt          ::= units-stmt | let-stmt | def-stmt | assign-stmt | query-stmt | graph-decl | preview-stmt
+stmt          ::= units-stmt | let-stmt | def-stmt | assign-stmt | effect-stmt | query-stmt | graph-decl
 units-stmt    ::= "units" ws1 unit ws ";" ws
 let-stmt      ::= "let" ws1 ident ws "=" ws expr ";" ws
 def-stmt      ::= "def" ws1 ident ws "(" ws params? ")" ws "=" ws expr ";" ws
 assign-stmt   ::= ident ws "=" ws expr ";" ws
+effect-stmt   ::= call-expr ";" ws
 query-stmt    ::= "?" ws expr ";" ws
-preview-stmt  ::= "preview" ws "(" ws named-args? ")" ws ";" ws
 graph-decl    ::= "graph" ws1 graph-kind ws1 ident ws interface graph-body
 graph-kind    ::= "geo" | "shader" | "comp" | "tex"
 interface     ::= "(" ws ports? ")" ws "->" ws "(" ws ports ")" ws
-graph-body    ::= "{" ws assign-stmt* "out" ws1 named-args ";" ws "}" ws
+graph-body    ::= "{" ws (assign-stmt | zone-stmt)* "out" ws1 named-args ";" ws "}" ws
 ```

@@ -28,21 +28,21 @@ Auditing Forma's actual Rust & JS code uncovered six subtle traps that **Regigig
 | :--- | :--- | :--- |
 | **Schema budget drift** | Live serialized `tools/list` measured **808 `o200k` tokens** (2,433 B) vs. documented `<800` gate. | CI-gate the exact byte-serialized `tools/list` JSON emitted by the compiled `./regigigas mcp` binary under `o200k` tokenization. |
 | **Global `sync:` staleness bit** | One `last_rendered_rev` and one `last_exported_rev` for the whole scene; rendering part A marks assembly B "fresh". | Track **per-artifact provenance** `(artifact_key, target, view/frame, engine, rev_hash)` so staleness is exact. |
-| **Summary-only diff blindness** | `observe()` compares `{V, F, components, vol, bbox}` tolerances, so material-only or subtle normal/UV edits can appear "unchanged". | Track **per-datablock content hashes / dirty-bit masks** directly from Regigigas's CoW Depsgraph (`geo_hash`, `mat_hash`, `anim_hash`, `node_hash`). |
-| **Non-atomic fused `eval(out=[...])`** | `observe()` runs *before* `out[]`, and state commits *before* export, so stale flags appear alongside fresh exports and export failures leave partial files. | Commit state -> execute `out[]` atomically (temp-file rename) -> record provenance -> compute final `observe()` *after* outputs finish. |
-| **O(N) snapshot metadata cloning** | `Arc<PolyMesh>` buffers are shared, but `BTreeMap` & undo stack are cloned per transaction. | Use persistent/epoch-indexed handle tables & structural CoW slab pages in Kyogre assembly for true bounded snapshot overhead. |
-| **Solid-only strictness** | Watertight manifold solid validation rejects valid non-solid Blender assets (cloth sheets, hair curves, Grease Pencil strokes, point clouds, open architectural shells). | **Domain-specific strictness profiles** (`solid`, `surface`, `curve`, `rig`, `sim`, `nodegraph`, `timeline`, `permissive`). |
+| **Summary-only diff blindness** | `observe()` compares `{V, F, components, vol, bbox}` tolerances, so material-only or subtle normal/UV edits can appear "unchanged". | Track **6 orthogonal per-ID BLAKE3 dirty-diff hashes** (`geo`, `mat`, `xform`, `node`, `anim`, `sim`) directly from Regigigas's CoW Depsgraph. |
+| **Non-atomic fused `eval(out=[...])`** | `observe()` runs *before* `out[]`, and state commits *before* export, so stale flags appear alongside fresh exports and export failures leave partial files. | Commit scene + output intent -> stage blobs -> atomically publish `CatalogRoot` -> compute final `observe()` *after* publication (reporting split outcome cleanly if export fails). |
+| **O(N) snapshot metadata cloning** | `Arc<PolyMesh>` buffers are shared, but `BTreeMap` & undo stack are cloned per transaction. | Use persistent 64-way radix trie `EpochTable` & immutable `CowChunk` pages in Kyogre assembly for true O(1) snapshots. |
+| **Solid-only strictness** | Watertight manifold solid validation rejects valid non-solid Blender assets (cloth sheets, hair curves, Grease Pencil strokes, point clouds, open architectural shells). | **Automatic mandatory type/operation invariants** + **3 explicit mesh topology intents (`general`, `surface`, `solid`)** ([`10`](10-simplicity-and-complexity-budget.md)). |
 
 ---
 
 ## 3. Scaling Forma's Minimality to 100% of Blender
 
-Forma covers static polyhedral CAD/mesh modeling, leaving out Sculpt, Geometry Nodes, Shader Nodes, Cycles/EEVEE, Armatures/Animation/NLA/Drivers, Physics/Simulations, Volumes/VDB, Grease Pencil, Compositor, VSE, Tracking, and Live Preview.
+Forma covers static polyhedral CAD/mesh modeling, leaving out Sculpt, Geometry Nodes, Shader Nodes, Cycles/EEVEE, Armatures/Animation/NLA/Drivers, Physics/Simulations, Volumes/VDB, Grease Pencil, Compositor, VSE, Tracking, SDF/Voxels, and Live Preview.
 
 Regigigas bridges the entire gap **without bloating the agent's cold context window** via five scaling laws:
 
-1. **Preserve the 4–5 core MCP verbs** (`eval`, `inspect`, `tx`, `render`/`export`, plus optional out-of-band `preview` control or fold preview into `inspect`/`export` — keep `tools/list` **<= 950 `o200k` tokens cold!**).
-2. **Hierarchical Progressive Disclosure (`inspect(topic=...)`):** Keep only the universal core language & modeling grammar in `eval`'s cold description (~450 tokens). Load specialized Blender domains (`sculpt`, `geonodes`, `shader`, `render`, `rig`, `anim`, `physics`, `volume`, `gpencil`, `comp`, `vse`, `track`, `io`) strictly on demand — zero base-prompt tax!
+1. **Preserve exactly 4 core MCP verbs** (`eval`, `inspect`, `tx`, `export`), keeping `tools/list` strictly **`<= 950 o200k` tokens cold** (live scaffold baseline: **648 tokens / 2,315 B**).
+2. **Flat 1-Hop Progressive Disclosure (`inspect(topic=..., page=...)`):** Keep only the universal core language & modeling grammar in `eval`'s cold description (**272 tokens** live, ceiling `<= 480`). Load all **18 domain topics** (+ `root`, `<= 560` tokens/page) strictly on demand — zero base-prompt tax!
 3. **One Unified Procedural Graph IR:** Geometry Nodes, Shader Nodes, Texture Nodes, and Compositor Nodes share ONE compact textual graph syntax (`graph <kind> <name> { ... }`) and ONE typed binary DAG/field engine — eliminating 4× syntax duplication for agents.
 4. **Explicit Budgets for Heavy Jobs:** Long path-traced Cycles renders, Mantaflow fluid bakes, and QuadriFlow remeshes run as bounded, revision-tagged jobs with progress/cancellation and fast low-sample draft previews before final quality.
 5. **Out-of-Band Live Preview Channel:** Humans watch the agent work in real time via a dedicated native Wayland/X11 window OR local WebSocket/HTTP viewport server subscribed to committed scene revisions & active render tiles — adding **0 tokens** to the agent's MCP stream!
