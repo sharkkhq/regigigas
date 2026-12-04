@@ -1,0 +1,32 @@
+# Reference repositories — NEVER commit to regigigas
+/blender/
+/forma/
+
+# Build artifacts
+/regigigas
+/build/
+/tests/bin/
+*.bin
+*.o
+*.elf
+*.lst
+*.map
+*.dfg
+*.d
+*.ppm
+*.png
+*.glb
+*.gltf
+*.step
+*.3mf
+*.stl
+*.obj
+*.svg
+*.blend
+*.exr
+
+# Editor / OS clutter
+.DS_Store
+*.swp
+*~
+.cache/
