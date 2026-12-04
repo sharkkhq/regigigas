@@ -1,0 +1,113 @@
+# 08 — Native SDF & Voxel Toolkit: 24-Feature Contract, Exact Mathematics & Full Authoring Coexistence Pipeline
+
+> **Provenance:** Co-designed and adversarially cross-reviewed by **GPT-6.2 Sol** and **Gemini 4 Neon**, modeled on **MagicaCSG (`0.1.0`–`0.7.7`)** and **MagicaVoxel**, and integrated natively into **Regigigas** (Blender `5.4.0 alpha` / pure Kyogre assembly).
+>
+> **Core Principle:** `SdfField` and `VoxelGrid` are **first-class, non-destructive native payloads** inside Regigigas's existing `Volume (VO)` component — keeping all **39 Blender ID kinds** and **7 GeometrySet components** intact. Converting a triangle mesh into an SDF/voxel-ish representation (`mod.to_sdf` / `mod.to_voxel`) creates a typed representation boundary without destroying the source mesh, UVs, textures, wraps, Armature skeleton, animations, modifiers, or simulation dependencies.
+
+---
+
+## 1. Representation & Distance Certification Model
+
+| Representation | Semantics | Storage Boundary |
+| :--- | :--- | :--- |
+| **`SdfProfile`** | Planar 2D signed region (or explicitly unsigned open curve) evaluated before lifting to 3D. | Immutable Regi-IR value with oriented plane/frame & finite support. |
+| **`SdfField`** | Analytic CSG tree, mesh-backed field, sparse narrow-band brick tree, or hybrid 3D field. | Tagged payload (`VOL_KIND_SDF_FIELD`) inside existing `ID_VO` / `GeometrySet::Volume`. |
+| **`VoxelGrid`** | Sparse integer lattice (`8³` bricks) with explicit index-to-object pitch, occupancy, and palette indices (1–255; 0 = empty). | Tagged payload (`VOL_KIND_VOXEL_GRID`) inside existing `ID_VO` / `GeometrySet::Volume`. |
+| **`Volume` (OpenVDB)** | Named typed grids (`level_set` vs `fog` density kept strictly distinct). | Tagged payload (`VOL_KIND_VDB_GRID`) inside existing `ID_VO`. |
+
+- **Sign & Units:** Solids satisfy $f < 0$ inside, $f = 0$ on the boundary, $f > 0$ outside. Open/trimmed unsigned surfaces carry a distinct qualifier (no interior; interior-dependent ops require explicit shelling). All lengths (`pitch`, `band`, `width`, `depth`, `fillet`) are object-space lengths unless world-space is declared.
+- **Distance Classes:** Every field declares one of:
+  1. `exact_distance` ($L = 1$, exact Euclidean distance to boundary within numerical tolerance),
+  2. `bounded_field` (exact zero set and sign, certified Lipschitz upper bound $L \ge 1$ over stated region so safe step is $\Delta t \le |f(\mathbf{p})|/L$), or
+  3. `sampled_field` (sparse narrow-band `snorm16` brick reconstruction with explicit quantization + interpolation error tracked separately from source deviation).
+- **Two Explicit Evaluation Precision Profiles (Reconciling GPU `ShaderIr` Speed vs. Exact Certification):**
+  - **Interactive Preview Profile (GPU `ShaderIr` `f32`, 60 FPS, Adreno `<= 31` vregs):** Scalar `f32` Keinert over-relaxation ($\omega = 1.6$ with automatic step-back when $|d_i| + |d_{i-1}| < \omega |d_{i-1}|$) scaled by brick-local conservative $1/L_{\max}$.
+  - **Certified Final / Export / Collision Profile (CPU `f64` AVX2/NEON):** Outward-rounded / ULP-widened `f64` interval bounds $[\ell, u]$ over region steps, interval subdivision for tangent roots, and safeguarded Newton-secant root refinement. Unresolved cells are reported explicitly — never silently treated as misses.
+
+---
+
+## 2. Complete 24-Feature MagicaCSG + MagicaVoxel Capability Contract
+
+Every capability below maps 1:1 to canonical `Regi-Pipe` operators, Kyogre assembly kernels, and warm progressive-disclosure topics (`geo.sdf`, `geo.voxel`, `render.sdf`):
+
+| ID | Feature | Canonical Operators | Reconciled Functional & Mathematical Contract |
+| :---: | :--- | :--- | :--- |
+| **SDF-01** | **Interactive SDF Path Tracer** | `render.settings(engine:"cycles", implicit:"native", sdf_tol:, sdf_steps:)`, `sdf.trace(...)` | Native implicit intersection inside the unified mixed-scene TLAS BVH (seamless bounces/shadows/refraction between tri-meshes, SDFs, and `.vox` grids). Interactive 60 FPS GPU wavefront + temporal reprojection + 5-pass À-Trous denoiser; certified CPU `f64` reference path. |
+| **SDF-02** | **Scene Editor & Instancing** | `object(data:)`, `collection`, `sdf.instance(proto, xform:, overrides:)` | Full `Main` ID, Collection, View Layer, Parenting, Undo/CoW, Library Link/Override, and nested instancing support with cycle & singular-transform rejection. |
+| **SDF-03** | **Independent Volume Resolution** | `sdf.bricks(field, pitch:, band:, error:, budget:)`, `voxel.resample(...)` | Per-object independent brick pitch $h$ (e.g., `0.1 mm` hero face beside `2 cm` wall in the same scene), independent of render pixels or other objects. Exceeding memory budget fails cleanly (`FIELD_BRICK_BUDGET`) rather than silently coarsening. |
+| **SDF-04** | **SDF Trim** | `sdf.trim(field, clip:, mode:"solid"\|"surface"\|"shell", thickness:, cap:)`, `sdf.clip(kind:"plane"\|"curved"\|"bent", ...)` | `solid` intersects oriented negative-inside clip (tagged cap); `surface` trims the zero set as an open 2-manifold (no cap, validated under `surface` profile); `shell` extracts a uniform band $|d| - t/2$ with optional closed rim. Curved/bent clips use signed or exact circular-bend carriers with Lipschitz bound $L_{\text{bend}} = 1/(1 - |k| r_{\max})$. |
+| **SDF-05** | **Nested Group Array Transform** | `sdf.array(group, kind:, count:, step:, ...)` | References the entire evaluated subgroup (preserving boolean & material scope); nested parent-after-child composition with overflow-checked counts and stable instance paths. |
+| **SDF-06** | **Mesh SDF** | `to_sdf(mesh, storage:"mesh"\|"bricks", sign:"closed"\|"unsigned"\|"shell"\|"winding", pitch:, band:, keep:, budget:)` | Exact BVH Voronoi closest-triangle distance + Hierarchical **Generalized Winding Number (GWN)** sign (handles non-manifold/open soups cleanly under explicit `sign:"winding"`), 8-direction Eikonal fast-sweeping narrow-band bake, and **8 B/voxel surface provenance bricks** preserving full Blender authoring (§4). |
+| **SDF-07** | **Helix SDF** | `sdf.helix(radius:, pitch:, turns:, tube:, phase:, hand:, cap:)` | Finite helical spine $(R(\phi)\cos\phi, R(\phi)\sin\phi, h p \phi/(2\pi))$ supporting constant & tapered $R(\phi) = R_0 + \alpha\phi$. Meridian projection $\phi_{\text{mer}} = \frac{\alpha(\rho - R_0) + bz}{\alpha^2 + b^2}$ bounds all candidate turns (fixing naive height-only 3-turn failures on steep tapers!), isolating all stationary roots + endpoints ($L=1$). |
+| **SDF-08** | **Sweep SDF** | `sdf.sweep(profile, path:, frame:"rmf"\|"explicit", twist:, scale:, cap:)` | Sweeps any 2D `SdfProfile` along a 3D spline using **Bishop Rotation-Minimizing Frames** (Double-Reflection, zero inflection flips). Requires injective tube below reach ($\kappa r < 1$ certified; rejects or bakes swept-union when violated). Exact aligned Lipschitz bound $L_{\text{sweep}} \le L_f + \frac{|\sigma'||f - u\cdot\nabla f| + r|\omega'|L_f}{1 - \kappa r}$; exact end-caps using $\max(\Delta_\parallel, 0)^2$. |
+| **SDF-09** | **Glyphs SDF** | `sdf.glyphs(text, font:, size:, layout:, axes:, fill:)` | Pinned TrueType/OpenType font bytes + variable axes -> exact quadratic/cubic contour winding & signed distance via analytic 2D BVH (hero zoom) or 16×16 `CowChunk` 2D narrow-band tiles (paragraphs), lifted via exact 3D extrusion/bevel ($L=1$). |
+| **SDF-10** | **SVG SDF** | `sdf.svg(asset, units:, viewbox:, fill:, strokes:)` | Resolves SVG `<path>` curves, transforms, viewBox, non-zero/even-odd holes, stroke width/join/cap/dash, and element IDs for attribution; pins external refs and discloses dropped raster/filter features. |
+| **SDF-11** | **Instanced CSG SDF** | `sdf.instance(...)`, `sdf.group(...)`, `sdf.boolean(...)` | Instances an entire CSG DAG or brick tree as a first-class boolean operand. Uses exact smallest singular value $\sigma_{\min}(A) = 1/\|A^{-1}\|_2$ of the $3\times 3$ linear part ($d_{\text{world}} = \sigma_{\min} \cdot d_{\text{local}}$) so general affine shear stays strictly conservative! |
+| **SDF-12** | **Circle Family SDF** | `sdf.circle(kind:"circle"\|"annulus"\|"pie"\|"arc"\|"horseshoe"\|"vesica"\|"moon"\|"egg"\|"rounded_disc", ...)` | Exact analytical $L=1$ 2D SDFs (including analytical circle-difference `moon`, 4-arc $C^1$ `egg`, Voronoi `vesica`, capped `arc`/`horseshoe`, and 3D dilated `rounded_disc`). |
+| **SDF-13** | **Variable Fillet Polygon/Polyline** | `sdf.polyline(points, closed:, fillets:, uniform:, constraint:"shrink"\|"error", radius:)` | Per-vertex circular-arc corner filleting in local bend planes with non-overlap tangent clamping $l_i^{\text{eff}} = \min(l_i, \frac{L_{i-1}l_i}{l_{i-1}+l_i}, \frac{L_i l_i}{l_i+l_{i+1}})$, uniform (`U`) mode, and exact closed winding or open tube ($L=1$). |
+| **SDF-14** | **Variable Fillet High Quality Bezier** | `sdf.bezier(segments:, radii:, fillets:, colors:, closed:)` | Direct quadratic (Cardano/Viète) and cubic (Bernstein hull bracket + safeguarded Newton-Halley) closest-point solving — zero polyline faceting! Exact per-join fillets, Gauss-Legendre arc-length $s(t)$ variable radius ($L = \sqrt{1+(\max|R'|)^2}$) and scene-linear variable colors. |
+| **SDF-15** | **High Quality Ellipsoid** | `sdf.ellipsoid(radii:)` | Exact Euclidean $L=1$ distance via shifted Lagrange solver $\delta = t + r_{\min}^2$ with safeguarded Newton-bisection. Handles spheres, repeated-axis spheroids (minimum eigenspace projection), center, and full $r_i^2$-weighted evolute without division by zero. |
+| **SDF-16** | **Subgroup Boolean** | `sdf.group(steps:, mode:"passthrough"\|"override"\|"collapsed", op:, ...)` | Multi-level hierarchical CSG folds: **Passthrough** splices children with own ops into parent; **Override** applies group op/blend to immediate children (keeping nested `collapsed` atomic); **Collapsed** evaluates an isolated local fold (optionally pre-baked into a `SdfBrickTree`). |
+| **SDF-17** | **2D Subgroup SDF** | `sdf.group(...)` on `SdfProfile` + `sdf.extrude`/`revolve`/`sweep`/`onion` | Full 2D CSG/blend subgroups on a shared oriented plane before exact $L=1$ 3D lifting (extrude, beveled extrude, revolve, Bishop sweep, 2D/3D onion shell). |
+| **SDF-18** | **Advanced Revolve/Array Transform** | `sdf.revolve(profile, axis:, start:, sweep:, pitch:, offset:, cap:)`, `sdf.array(kind:"linear"\|"radial"\|"grid"\|"polar"\|"tapered"\|"stepped", ...)` | Partial/helical/screw/offset revolve with explicit caps; bounded integer-domain arrays evaluating neighboring cells for overlapping/cross-cell smooth blends without modulo artifacts. |
+| **SDF-19** | **Advanced Mirror Transform** | `sdf.mirror(field, kind:"planes"\|"dihedral"\|"radial"\|"kaleidoscope", planes:, axis:, order:, seam:)` | Exact isometric multi-plane & finite $D_n$/kaleidoscopic reflection groups ($L=1$) with seam-bounded smooth blending and explicit tangent handedness flip on reflections. |
+| **SDF-20** | **Groove / Chamfer / Avoid & Blends** | `sdf.boolean(a, b, op:, geo_blend:, mat_blend:)` | Exact closed-form `hard`, `smooth`, `cubic`, `exp`, `chamfer`, `stairs`, `columns`, `groove`, `engrave`, `tongue`, and `avoid` blends (§3) with fully decoupled geometry vs. color/material blend widths. |
+| **SDF-21** | **Advanced Cone Mode** | `sdf.cone(mode:"standard"\|"frustum"\|"rounded"\|"hollow"\|"iso"\|"curved", ...)` | `standard`, `frustum`, `rounded` (capsule-frustum), `hollow` (walled/open shell), `iso` (included apex-angle right cone $r_0 = h\tan(\text{angle}/2)$ + optional explicit face-normal inset dilation), and `curved` (monotone quadratic Bezier concave/convex meridian, $L=1$). |
+| **SDF-22** | **Dual/N Materials & Paint Strokes** | `sdf.material(field, a:, b:, color_blend:, mat_blend:)`, `sdf.materials(...)`, `sdf.paint(...)` | Generalized N-slot normalized closure blending (A/B as 2-slot fast path); decoupled `geo_blend`, `color_blend`, and `mat_blend`; ordered paint-only strokes mutating only `mat_hash` (zero distance/BVH invalidation!). |
+| **SDF-23** | **Scattering Materials** | `sdf.medium(field, shader:, density:, majorant:, overlap:, space:)` | Homogeneous & heterogeneous scattering, absorption, emission, and Random-Walk SSS directly inside negative-SDF interiors without meshing, using **exit-bounded Woodcock/ratio-tracking** (§3.2). |
+| **SDF-24** | **Mesh Export** | `to_mesh(field, method:"qef"\|"surface_nets", adaptive:, quads:, tol:, keep:, bind:, loss:)` | **2:1 balanced Adaptive Manifold Dual Contouring** (Hermite Givens-QR + 3×3 Jacobi SVD QEF sharp creases + Schaefer-Ju-Warren multi-sheet split + minimal-edge transition stitching = guaranteed `WT=ok NM=0` for solids, `surface` profile for open trims) + Surface Nets fallback + corner UV/color/material/weight transfer. |
+| **VOX-01** | **MagicaVoxel Indexed Voxels** | `load/save(..., format:"vox")`, `voxel.grid`, `voxel.paint`, `to_voxel`, `to_sdf`, `to_vdb`, `from_vdb` | Sparse `8³` palette-indexed bricks (indices 1–255 preserved distinctly even with duplicate RGBA), `.vox` scene graph/instances/layers/materials, explicit `center`/`any`/`coverage` voxelization, and lossless same-lattice `Voxel -> SDF(cells) -> Voxel` round-trip. |
+
+---
+
+## 3. Reconciled Boolean, Groove, Engrave, Avoid & Scattering Semantics
+
+Let $a = f_A(\mathbf{x})$, $b = f_B(\mathbf{x})$, $m = \min(a, b)$, $d = |a - b|$, $k > 0$, $t = \max(0, 1 - d/k)$ (intersection/difference apply the soft-min operator $U$ to complements: $-U(-a, -b)$ and $-U(-a, b)$):
+
+| Operator | Exact Reconciled Formula | Lipschitz Guarantee |
+| :--- | :--- | :--- |
+| **`hard`** | $\min(a, b)$ / $\max(a, b)$ / $\max(a, -b)$ | $\max(L_a, L_b)$ |
+| **`smooth` / `cubic`** | $m - \frac{1}{4}k t^2$ / $m - \frac{1}{6}k t^3$ | $\max(L_a, L_b)$ (convex gradient weights sum to 1) |
+| **`exp`** | $m - \frac{k}{2\lambda}[\log(1 + e^{-\lambda d/k}) - \log(1 + e^{-\lambda})]_+$ ($\lambda > 0$) | $\max(L_a, L_b)$ |
+| **`chamfer`** | $\min\!\big(m,\; (a + b - k)/\sqrt{2}\big)$ | $\max(L_a, L_b)$ |
+| **`stairs` / `columns`** | Continuous periodic $n$-step triangle / $n$-cylinder profile in $(a \pm b)/\sqrt{2}$ | $\max(L_a, L_b)$ |
+| **`groove`** *(diff)* | $\max\!\big(a,\; \min(a + \text{depth},\; \text{width}/2 - |b|)\big)$ (centered strictly on $B = 0$) | $\max(L_a, L_b)$ |
+| **`engrave`** *(diff)* | $\max\!\big(a,\; (a + \text{depth} - s|b|)/\sqrt{1 + s^2}\big)$ ($s > 0$; $s = 1 \Rightarrow 45^\circ$ V-cut) | $\le \sqrt{2}\max(L_a, L_b)$ (exact $1$ when $\nabla a \perp \nabla b$) |
+| **`tongue`** *(union)* | $\min\!\big(a,\; \max(a - \text{depth},\; |b| - \text{width}/2)\big)$ (dual of `groove`) | $\max(L_a, L_b)$ |
+| **`avoid`** *(default `blend_limit`)* | $F = H + g(D)(G - H)$, $u = \operatorname{clamp}((D - c)/w, 0, 1)$, $g = u^2(3 - 2u)$, $D = \min_i d_{\text{protect},i}$ | $\max(L_H, L_G) + \frac{3 L_D}{2 w}\sup_{\text{band}} |G - H|$ |
+
+- **Avoid Blend Modes:**
+  - `avoid_mode: "blend_limit"` *(default, matching MagicaCSG)*: suppresses the fillet/blend bulge inside the protected clearance $c$ and feathers smoothly over $w$ without hard-notching $B$; `strict: true` rejects overlap with the protected clearance.
+  - `avoid_mode: "clip_and_limit"`: explicitly hard-clips incoming $B$ against protected siblings ($\max(b, -D)$) before attenuated blending.
+- **Decoupled Material/Color Blend:** `color_blend` and `mat_blend` evaluate independent $h_{\text{mat}} \in [0, 1]$ (or `sdf.mix("geo_guard")` to stop material bleed at Avoid guards) so geometry sharpness and paint/BSDF transitions never force compromises on each other.
+- **Exit-Bounded Woodcock Scattering (Fixing Air-Gap Tunneling):** Inside a negative-SDF Scattering Material ($d(\mathbf{p}) < 0$), the path tracer NEVER takes an unbounded free-flight step $s$ across exterior cavities. It first traces the **exact first boundary exit** $t_{\text{exit}}$ along the ray using the inverted field $-d(\mathbf{p})$ (refined to tolerance), then samples Woodcock/ratio-tracking free-flight strictly within $[0, t_{\text{exit}}]$; if $s \ge t_{\text{exit}}$, the ray advances to $t_{\text{exit}}$ and triggers exact boundary refraction/exit!
+
+---
+
+## 4. Full Authoring Coexistence Pipeline (`Mesh <-> SDF <-> Voxel`)
+
+Converting a triangle mesh to an SDF/voxel-ish representation (`mod.to_sdf` / `mod.to_voxel`) **never** destroys Blender authoring capabilities. The source `Mesh` remains live in `Main` and `Depsgraph`:
+
+### 4.1 Textures, UVs, UDIMs & Shader Graphs (Zero Seam Blur!)
+- **Compact 8 B/Voxel Surface Provenance Bricks (`SdfSurfProvBrick8x8x8`):** Instead of storing & trilinearly blurring raw `uv_f16x2` or bone weights across voxels (which destroys UV seams, UDIM tiles, mirrored tangent frames, and bone normalization!), every active surface brick stores `(nearest_tri_id: u32, chart_id: u16, flags: u16)` = **exact 4 KiB per $8^3$ leaf** (`CowChunk` `chunk_class = 0`).
+- **Exact Corner Barycentric Sampling:** At ray-hit or mesh-export time, Regigigas computes exact closest-point barycentrics on the backing triangle (`nearest_tri_id` + 1-ring seam check when `flags & SEAM_BIT`) and interpolates original **face-corner** UVs, UDIM tile addresses, tangent handedness, and vertex colors — keeping every UV seam razor-sharp!
+- **New CSG / Cut Surfaces:** Follow an explicit `attrs: sdf.transfer(uv:, weights:, fallback:)` policy (`source_project` within `max_distance`, cutter-local UVs, generated chart, or triplanar coordinates) — never silently smudging UVs.
+- **Paint-Only Strokes:** Bind to source barycentrics, rest coords, or world coords; mutate only `mat_hash` (zero distance/BVH rebuild!).
+
+### 4.2 Wraps & Deformers (Lattice, Curve, Simple Deform, Surface Deform, Shrinkwrap)
+Every deformer across a Mesh/SDF boundary uses one of three explicit, deterministic modes (never silently switching modes on failure):
+1. **Certified Piecewise-Affine Tetrahedral Cage (`mode:"cage"`, primary GPU-friendly fast path):** Wraps the rest-space SDF in a conforming tetrahedral cage driven by **Lattice**, **Curve**, **Surface Deform**, **Shrinkwrap** (projecting the bound surface/cage into a certified outer band, since nearest-surface projection itself is many-to-one!), or **Armature**. Every tet precomputes its exact 1-step affine inverse $M_t^{-1}$ and constant spectral norm $L_t = \|J_{W^{-1}}\|_2 = \sigma_{\max}(M_t^{-1})$, certifying $\det(J_t) > 0$, face conformity, coverage, and absence of nonlocal overlap at commit time (~16 vregs on Adreno!). Shading normals pull back via vertex-smoothed $J_{W^{-1}}^T \nabla f_0$ to eliminate $C^0$ tet-face kinks. Folded cages report `SDF_WARP_UNCERTIFIED` explicitly.
+2. **Analytic / Continuous Inverse Warp (`mode:"inverse"`, CPU certified or simple analytic deformers):** Exact closed-form inverse for invertible Simple Deform (twist/bend/taper/stretch) and certified Lattice/Curve domains; continuous Gauss-Newton LBS/DQ reserved for CPU-certified evaluation when requested.
+3. **Evaluated Frame / Rest-Space Brick Cache (`sdf.frame_cache` / `run(bake(...))`):** Evaluates the full Blender mesh stack at exact ticks and caches sparse signed bricks for cloth, soft-body, fluid, or topology-changing Geometry Nodes.
+
+### 4.3 Skeletons, Rigging & Animation (Armatures, B-Bones, IK/iTaSC, 29 Constraints, Shape Keys, NLA, Drivers)
+The existing `Depsgraph` evaluates Slotted Actions, F-Curves, NLA, W^X bytecode Drivers, 29 Constraints, and IK/iTaSC at exact rational ticks across three native SDF rigging modes:
+1. **Bone-Attached Native SDF Subgroups:** Bind `sdf.group` / `sdf.instance` paths to rest/pose bones & B-Bone segments via explicit bind matrices (exact $L = 1$ rigid leaves, smooth-blended across joints with $L \le 1$, zero re-baking per frame!).
+2. **Skinned Mesh-SDF:** Preserves original mesh weights, bind matrices, UVs, and material slots. Uses swept bone/capsule broad-phase + **certified tetrahedral cage BVH** driven by LBS or Dual-Quaternion skinning (with pre-skin Shape Keys updating rest source) so posed animated Mesh-SDFs path-trace interactively while keeping original textures & weights intact!
+3. **Dynamic Frame Cache:** Per-tick brick sequences (`.bphys` / digest-linked sidecar / `.vdb`) for extreme deformation or topology changes; uncached substeps never silently reuse stale frames.
+
+### 4.4 Modifiers, Geometry Nodes, Physics & Loss Disclosure
+- **Non-Destructive Stack:** `mod.to_sdf`, `mod.to_voxel`, `mod.to_mesh`, and `mod.sdf_warp` slot cleanly into the 85-modifier stack. Mesh edit, sculpt, Multires, Dyntopo, UV edit, and weight paint keep targeting the live source branch!
+- **Geometry Nodes:** `SDF <-> VDB (level_set/fog) <-> Voxel <-> Mesh` conversions share the unified `graph geo` engine.
+- **Native SDF Physics Colliders (`rigid.body(shape:"sdf", tol:, ccd:)`):** Regigigas extends its Bullet-class solver with direct implicit broad-phase/narrow-phase contacts and conservative-advancement CCD (no proxy triangle mesh!), supporting rigid bodies, cloth, soft bodies, and particles cleanly.
+- **Explicit Loss Disclosure (`keep:[...]`, `loss:"error"|"report"`):** Every export (`to_mesh`, `.glb`, `.blend`, `.vox`, `.stl`, `.vdb`, `.step`) reports per-channel fidelity (`preserved`, `reconstructed`, `baked`, `approximated`, `dropped`), quantization/cage/contour bounds, and exact provenance (`rev`, `rev_hash`, frame).
