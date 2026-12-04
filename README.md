@@ -1,24 +1,42 @@
 # Regigigas
 
-**Full Blender-class 3D creation, procedural modeling, simulation, animation, compositing, and rendering — reimagined as an agent-first, token-efficient runtime written 100% in portable Kyogre assembly.**
+**Full Blender 5.4.0 Alpha 3D creation, procedural modeling, simulation, animation, compositing, and rendering — reimagined as an agent-first, minimal runtime written 100% in portable Kyogre assembly.**
 
-> Zero libc. Zero Python bloat. Zero desktop GUI overhead. Single standalone W^X ELF64 binary (dual-arch `sysv_x64` + `aapcs64` with portable Kyogre GPU shaders) exposing a minimal MCP server, headless CPU+GPU rendering, and real-time live preview of an agent working.
+> Zero libc. Zero Python bloat. Zero desktop GUI overhead. Single standalone strict W^X ELF64 binary per ABI (`sysv_x64` and `aapcs64`) with portable Kyogre GPU shaders (`amd_rdna2`, `amd_rdna3`, `adreno_a7xx`, `spirv10`), a CI-gated 4-tool MCP server (`<= 950 o200k` cold tokens), 3-tier headless CPU+GPU rendering, and zero-token out-of-band Live Preview of an agent working.
 
 ---
 
-## Status
+## Specification Suite
 
-**Phase 0 — Specification & Kyogre Assembly Scaffolding**
+Co-authored and cross-reviewed by **GPT-6.2 Sol** and **Gemini 4 Neon** directly against Blender `5.4.0 alpha` (SDNA `504.13`), Forma, and the Kyogre toolchain (`~/Projects/kyogre`):
 
-- [Specification Index](docs/spec/README.md) *(in progress — co-authored with GPT-6.2 Sol & Gemini 4 Neon)*
-- Reference directories `blender/` and `forma/` are gitignored local references only and are never committed to this repository.
+- [**Master Specification Index (`docs/spec/README.md`)**](docs/spec/README.md)
+- [`01-blender-complete-inventory.md`](docs/spec/01-blender-complete-inventory.md) — Zero-omission Blender 5.4.0 inventory
+- [`02-forma-agent-first-findings.md`](docs/spec/02-forma-agent-first-findings.md) — Forma agent-first axioms & edge-case fixes
+- [`03-agent-first-mcp-and-verification.md`](docs/spec/03-agent-first-mcp-and-verification.md) — 4-tool MCP, 62 progressive topics, atomic CoW tx, 8 strictness profiles, 6-hash `observe()`, Layer A lint
+- [`04-regi-language-spec.md`](docs/spec/04-regi-language-spec.md) — Unified `Regi-Pipe` / `Regi-IR`, `graph geo|shader|comp|tex`, GBNF
+- [`05-rendering-and-live-preview.md`](docs/spec/05-rendering-and-live-preview.md) — Tier 0/1/2 rendering + dual-mode zero-token Live Preview
+- [`06-kyogre-assembly-architecture.md`](docs/spec/06-kyogre-assembly-architecture.md) — Dual-arch Kyogre systems architecture & memory layout
+- [`07-kyogre-stdlib-gaps-and-roadmap.md`](docs/spec/07-kyogre-stdlib-gaps-and-roadmap.md) — Verified Kyogre `std/` gaps, `lib/kstd/` polyfills & M0–M10 roadmap
 
-## Building & Checking
+## Phase 0 Scaffold & Local `lib/kstd/` Polyfills
+
+Implemented and contract-verified across both `sysv_x64` and `aapcs64`:
+- `src/l0_abi/core.asm` — Layer 0 ABI constants, all 39 Blender ID kinds, error codes, strictness masks, and cache-aligned structs (`RuntimeCtx`, `IdHandle`, `EpochTable`, `EpochEntry`, `CowChunk`, `SlabPool`, `TelemetryEvent`).
+- `lib/kstd/os_ext_linux.asm` — Dual-arch Linux syscall wrappers missing from `kyogre/std/os/linux.asm` (`os_mprotect`, `os_fstat`, `os_mremap`, `os_sched_getaffinity`).
+- `lib/kstd/alloc_slab.asm` — Dual-arch lock-free ABA-safe (`(aba_gen:32 | slot_idx:32)`) guard-paged `SlabPool`.
+- `lib/kstd/json_ext.asm` — Dual-arch `json_w_f64_bits` / `json_w_f32_bits` extending `std/json.asm` `JsonWriter` (NaN/Inf -> `null`).
+- `lib/kstd/png.asm` — Dual-arch freestanding PNG RGBA8 encoder built over `std/compress/deflate.asm`.
+- `src/main.asm` — Standalone 8 KiB strict W^X ELF64 binary (`--version`, `spec`, and stdio JSON-RPC `mcp` `tools/list` scaffold).
+
+## Building, Checking & Testing
 
 Requires the [Kyogre](https://github.com/sharkkhq/kyogre) assembler toolchain:
 
 ```bash
-make                # Build standalone ./regigigas binary (host ABI)
-make check          # Prove contracts across both sysv_x64 and aapcs64
-make test           # Run pure-assembly unit tests
+make check          # Prove all contracts across both sysv_x64 and aapcs64
+make                # Build standalone strict W^X ELF64 ./regigigas binary
+make test           # Run dual-arch contract checks, W^X verification, kstd tests & MCP smoke test
 ```
+
+> Local `blender/` and `forma/` directories are gitignored reference checkouts only and are never committed to this repository.
