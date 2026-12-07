@@ -37,6 +37,7 @@ import "std/cli_posix.asm" as cli
 import "src/l2_core/f64_ops.asm" as fm
 import "src/l2_core/store.asm" as store
 import "src/l2_core/edit_mesh.asm" as em
+import "src/l2_core/csg.asm" as csg
 import "src/l4_render/studio.asm" as studio
 import "src/l5_lang/eval.asm" as ev
 import "src/l6_io/export.asm" as exp
@@ -54,7 +55,7 @@ contract regi_main
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, rt, flags
-    stack_max 5120
+    stack_max 5632
     stack_net 0
 end
 
@@ -232,6 +233,7 @@ emit cli.text
 emit fm.text
 emit store.text
 emit em.text
+emit csg.text
 emit studio.text
 emit ev.text
 emit exp.text

@@ -93,7 +93,7 @@ contract mcp_handle_line
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 4096
+    stack_max 4608
     stack_net 0
 end
 
@@ -101,7 +101,7 @@ contract mcp_run_stdio
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 4608
+    stack_max 5120
     stack_net 0
 end
 
@@ -109,7 +109,7 @@ contract mcp_cli_eval
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 4096
+    stack_max 4608
     stack_net 0
 end
 
@@ -563,7 +563,7 @@ mcp_export_artifact:
                     addr @a2, s_iso_sub
                     a3 = 3
                     invoke str.find_substr
-                    if r0 >=s 0 then
+                    if r1 ~= 0 then
                         a0 = srv
                         a0 += McpServer.fb
                         addr_stack @a1, frame.meshes
@@ -1130,7 +1130,7 @@ mcp_handle_line:
                                                             addr @a2, s_q_lint
                                                             a3 = 4
                                                             invoke str.find_substr
-                                                            if r0 >=s 0 then
+                                                            if r1 ~= 0 then
                                                                 a2 = 1
                                                             else
                                                                 a2 = 0

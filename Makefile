@@ -12,10 +12,10 @@ PORTABLE_HIDE ?= -H redundant-move
 STD_CHECK_HIDE ?= -H alias-clobber -H redundant-move -H pin-clobber
 
 SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/store.asm \
-           src/l2_core/edit_mesh.asm src/l4_render/studio.asm src/l5_lang/eval.asm \
+           src/l2_core/edit_mesh.asm src/l2_core/csg.asm src/l4_render/studio.asm src/l5_lang/eval.asm \
            src/l6_io/export.asm src/l7_runtime/mcp.asm
 
-.PHONY: all check test test-foundation test-f64 test-store test-mesh test-studio test-export test-eval test-mcp clean
+.PHONY: all check test test-foundation test-f64 test-store test-mesh test-csg test-studio test-export test-eval test-mcp clean
 
 all: regigigas
 
@@ -33,6 +33,7 @@ check:
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_f64_ops.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_store.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_edit_mesh.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_csg.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_studio.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_export.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_eval.asm
@@ -76,6 +77,15 @@ test-mesh: tests/test_edit_mesh.asm src/l2_core/edit_mesh.asm src/l2_core/f64_op
 	! readelf -lW tests/bin/test_edit_mesh | grep -q 'INTERP'
 	./tests/bin/test_edit_mesh
 
+test-csg: tests/test_csg.asm src/l2_core/csg.asm src/l2_core/edit_mesh.asm src/l2_core/f64_ops.asm src/l0_abi/core.asm | tests/bin
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_csg.asm
+	$(KYOGRE) build --target $(TARGET) --prune -I . tests/test_csg.asm -o tests/bin/test_csg
+	chmod +x tests/bin/test_csg
+	readelf -lW tests/bin/test_csg | grep -q 'GNU_STACK.*RW '
+	! readelf -lW tests/bin/test_csg | grep -q 'RWE'
+	! readelf -lW tests/bin/test_csg | grep -q 'INTERP'
+	./tests/bin/test_csg
+
 test-studio: tests/test_studio.asm src/l4_render/studio.asm src/l2_core/edit_mesh.asm src/l2_core/f64_ops.asm src/l0_abi/core.asm | tests/bin
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_studio.asm
 	$(KYOGRE) build --target $(TARGET) --prune -I . tests/test_studio.asm -o tests/bin/test_studio
@@ -107,7 +117,7 @@ test-mcp: regigigas tests/test_e2e_mcp.py
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . src/main.asm
 	python3 tests/test_e2e_mcp.py
 
-test: test-foundation test-f64 test-store test-mesh test-studio test-export test-eval test-mcp
+test: test-foundation test-f64 test-store test-mesh test-csg test-studio test-export test-eval test-mcp
 
 clean:
 	rm -rf regigigas tests/bin build *.lst *.map *.dfg *.d

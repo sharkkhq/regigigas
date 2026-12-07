@@ -20,6 +20,7 @@ import "src/l0_abi/core.asm" as abi0
 import "src/l2_core/f64_ops.asm" as fm
 import "src/l2_core/store.asm" as store
 import "src/l2_core/edit_mesh.asm" as em
+import "src/l2_core/csg.asm" as csg
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/slab.asm" as slab
@@ -123,7 +124,7 @@ contract eval_script
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 3584
+    stack_max 4096
     stack_net 0
 end
 
@@ -221,6 +222,11 @@ s_kw_rot:        byte "rot"
 s_kw_scale:      byte "scale"
 s_kw_on:         byte "on"
 s_kw_align:      byte "align"
+s_kw_cut:        byte "cut"
+s_kw_union:      byte "union"
+s_kw_intersect:  byte "intersect"
+s_kw_bevel:      byte "bevel"
+s_kw_shell:      byte "shell"
 s_kw_mat:        byte "mat"
 s_kw_intent:     byte "mesh_intent"
 s_kw_solid:      byte "solid"
@@ -1393,7 +1399,7 @@ eval_script:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur: u8[32], spv: u8[24], ua: u8[80], inv_a: u8[96], inv_b: u8[96], tmp_rev: u8[128], h_geo: u8[16], h_mat: u8[16], lhs_p: u64, lhs_l: u64, kw_p: u64, kw_l: u64, arg_v0: u64, arg_v1: u64, arg_v2: u64, arg_cnt: u64, cur_mesh: u64, cur_intent: u64, status: i64, tmp_a: u64, tmp_b: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur: u8[32], spv: u8[24], ua: u8[80], inv_a: u8[96], inv_b: u8[96], tmp_rev: u8[128], tmp_mesh: u8[96], h_geo: u8[16], h_mat: u8[16], lhs_p: u64, lhs_l: u64, kw_p: u64, kw_l: u64, arg_v0: u64, arg_v1: u64, arg_v2: u64, arg_cnt: u64, cur_mesh: u64, cur_intent: u64, status: i64, tmp_a: u64, tmp_b: u64), align 16
             let sess @ abi.s0, tx @ abi.s1, outb @ abi.s2, curp @ abi.s3, mp @ abi.s4
             sess = a0
             tx = a1
@@ -2031,7 +2037,159 @@ eval_script:
                                 t0 += 1
                                 mem64[curp + EvalCur.pos] = t0
 
-                                // Check ident-taking ops first: on / align / mat / mesh_intent
+                                // Check CSG / modeling ops: cut | union | intersect | bevel | shell
+                                a0 = mem64[stack + frame.kw_p]
+                                a1 = mem64[stack + frame.kw_l]
+                                addr @a2, s_kw_cut
+                                a3 = 3
+                                invoke _span_eq_lit
+                                if r0 ~= 0 then
+                                    t0 = csg.CSG_CUT
+                                    mem64[stack + frame.tmp_b] = t0
+                                    a0 = curp
+                                    invoke _cur_skip_ws
+                                    a0 = curp
+                                    invoke _cur_scan_ident
+                                    a3 = r1
+                                    a2 = r0
+                                    a0 = sess
+                                    a1 = tx
+                                    invoke _eval_find_mesh
+                                    if r0 == 0 then
+                                        t0 = abi0.REGI_ERR_INVAL
+                                        mem64[stack + frame.status] = t0
+                                        break
+                                    end
+                                    a1 = r0
+                                    a0 = mp
+                                    a2 = mem64[stack + frame.tmp_b]
+                                    addr_stack @a3, frame.tmp_mesh
+                                    invoke csg.csg_boolean
+                                    a0 = mp
+                                    invoke em.mesh_free
+                                    a0 = mp
+                                    addr_stack @a1, frame.tmp_mesh
+                                    invoke em.mesh_clone
+                                    addr_stack @a0, frame.tmp_mesh
+                                    invoke em.mesh_free
+                                else
+                                a0 = mem64[stack + frame.kw_p]
+                                a1 = mem64[stack + frame.kw_l]
+                                addr @a2, s_kw_union
+                                a3 = 5
+                                invoke _span_eq_lit
+                                if r0 ~= 0 then
+                                    a0 = curp
+                                    invoke _cur_skip_ws
+                                    a0 = curp
+                                    invoke _cur_scan_ident
+                                    a3 = r1
+                                    a2 = r0
+                                    a0 = sess
+                                    a1 = tx
+                                    invoke _eval_find_mesh
+                                    if r0 == 0 then
+                                        t0 = abi0.REGI_ERR_INVAL
+                                        mem64[stack + frame.status] = t0
+                                        break
+                                    end
+                                    a1 = r0
+                                    a0 = mp
+                                    a2 = csg.CSG_UNION
+                                    addr_stack @a3, frame.tmp_mesh
+                                    invoke csg.csg_boolean
+                                    a0 = mp
+                                    invoke em.mesh_free
+                                    a0 = mp
+                                    addr_stack @a1, frame.tmp_mesh
+                                    invoke em.mesh_clone
+                                    addr_stack @a0, frame.tmp_mesh
+                                    invoke em.mesh_free
+                                else
+                                a0 = mem64[stack + frame.kw_p]
+                                a1 = mem64[stack + frame.kw_l]
+                                addr @a2, s_kw_intersect
+                                a3 = 9
+                                invoke _span_eq_lit
+                                if r0 ~= 0 then
+                                    a0 = curp
+                                    invoke _cur_skip_ws
+                                    a0 = curp
+                                    invoke _cur_scan_ident
+                                    a3 = r1
+                                    a2 = r0
+                                    a0 = sess
+                                    a1 = tx
+                                    invoke _eval_find_mesh
+                                    if r0 == 0 then
+                                        t0 = abi0.REGI_ERR_INVAL
+                                        mem64[stack + frame.status] = t0
+                                        break
+                                    end
+                                    a1 = r0
+                                    a0 = mp
+                                    a2 = csg.CSG_INTERSECT
+                                    addr_stack @a3, frame.tmp_mesh
+                                    invoke csg.csg_boolean
+                                    a0 = mp
+                                    invoke em.mesh_free
+                                    a0 = mp
+                                    addr_stack @a1, frame.tmp_mesh
+                                    invoke em.mesh_clone
+                                    addr_stack @a0, frame.tmp_mesh
+                                    invoke em.mesh_free
+                                else
+                                a0 = mem64[stack + frame.kw_p]
+                                a1 = mem64[stack + frame.kw_l]
+                                addr @a2, s_kw_bevel
+                                a3 = 5
+                                invoke _span_eq_lit
+                                if r0 ~= 0 then
+                                    a0 = sess
+                                    a1 = curp
+                                    invoke _eval_expr
+                                    if r1 ~= 0 then
+                                        mem64[stack + frame.status] = r1
+                                        break
+                                    end
+                                    a1 = r0
+                                    a0 = mp
+                                    addr_stack @a2, frame.tmp_mesh
+                                    invoke csg.mesh_bevel
+                                    a0 = mp
+                                    invoke em.mesh_free
+                                    a0 = mp
+                                    addr_stack @a1, frame.tmp_mesh
+                                    invoke em.mesh_clone
+                                    addr_stack @a0, frame.tmp_mesh
+                                    invoke em.mesh_free
+                                else
+                                a0 = mem64[stack + frame.kw_p]
+                                a1 = mem64[stack + frame.kw_l]
+                                addr @a2, s_kw_shell
+                                a3 = 5
+                                invoke _span_eq_lit
+                                if r0 ~= 0 then
+                                    a0 = sess
+                                    a1 = curp
+                                    invoke _eval_expr
+                                    if r1 ~= 0 then
+                                        mem64[stack + frame.status] = r1
+                                        break
+                                    end
+                                    a1 = r0
+                                    a0 = mp
+                                    addr_stack @a2, frame.tmp_mesh
+                                    invoke csg.mesh_shell
+                                    a0 = mp
+                                    invoke em.mesh_free
+                                    a0 = mp
+                                    addr_stack @a1, frame.tmp_mesh
+                                    invoke em.mesh_clone
+                                    addr_stack @a0, frame.tmp_mesh
+                                    invoke em.mesh_free
+                                else
+                                // Check ident-taking ops: on / align / mat / mesh_intent
                                 a0 = mem64[stack + frame.kw_p]
                                 a1 = mem64[stack + frame.kw_l]
                                 addr @a2, s_kw_on
@@ -2354,6 +2512,11 @@ eval_script:
                                             end
                                         end
                                     end
+                                end
+                                end
+                                end
+                                end
+                                end
                                 end
 
                                 // Consume op closing ')'

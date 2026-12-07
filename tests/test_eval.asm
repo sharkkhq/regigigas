@@ -22,6 +22,7 @@ import "std/crypto/blake3.asm" as blake3
 import "src/l2_core/f64_ops.asm" as fm
 import "src/l2_core/store.asm" as store
 import "src/l2_core/edit_mesh.asm" as em
+import "src/l2_core/csg.asm" as csg
 import "src/l5_lang/eval.asm" as ev
 
 ehdr:
@@ -31,7 +32,7 @@ contract run_tests
     inputs    none
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 4096
+    stack_max 4608
     stack_net 0
 end
 
@@ -208,6 +209,7 @@ emit blake3.text
 emit fm.text
 emit store.text
 emit em.text
+emit csg.text
 emit ev.text
 
 align 0x1000
