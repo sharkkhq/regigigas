@@ -13,6 +13,7 @@ import "src/l5_lang/eval.asm" as ev
 import "src/l6_io/export.asm" as exp
 import "src/l6_io/codec_vox.asm" as vox
 import "src/l6_io/codec_extra.asm" as extio
+import "src/l7_runtime/wal_intent.asm" as wiw
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/str.asm" as str
@@ -41,7 +42,7 @@ MCP_RESP_CAP        = 1572864
 MCP_INLINE_PNG_MAX  = 524288            // 512 KiB per-image inline cap (spec §03)
 MCP_MAX_TOKS        = 256
 
-// ---- MCP Server State (768 bytes) ----
+// ---- MCP Server State (832 bytes) ----
 struct McpServer, layout=c
     st:        u8[384]                  // +0   store.Store
     sess:      u8[144]                  // +384 ev.EvalSession
@@ -50,12 +51,14 @@ struct McpServer, layout=c
     work_base: u64                      // +688 3 MiB scratch mmap
     root_fd:   i32                      // +696 workspace dirfd for openat2 jail
     tx_open:   u32                      // +700 1 if open_tx active
-    _reserved: u8[64]                   // +704..767
+    iw:        u8[80]                   // +704 wiw.IntentWal (.regigigas/intent.wal)
+    _reserved: u8[48]                   // +784..831
 end
-assert McpServer.SIZE == 768
+assert McpServer.SIZE == 832
 assert McpServer.sess == 384
 assert McpServer.open_tx == 528
 assert McpServer.fb == 592
+assert McpServer.iw == 704
 
 // ---- Contracts ----
 
@@ -63,7 +66,7 @@ contract mcp_init
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
-    stack_max 512
+    stack_max 832
     stack_net 0
 end
 
@@ -416,6 +419,11 @@ mcp_init:
                                 r0 = abi0.REGI_ERR_IO
                             else
                                 mem32[srv + McpServer.root_fd] = r0:32
+                                // 6. Open & recover crash-safe .regigigas/intent.wal (non-fatal if read-only workspace)
+                                a1 = r0
+                                a0 = srv
+                                a0 += McpServer.iw
+                                invoke wiw.wal_intent_open
                                 r0 = abi0.REGI_OK
                             end
                         end
@@ -435,6 +443,9 @@ mcp_destroy:
             let srv @ abi.s0
             srv = a0
 
+            a0 = srv
+            a0 += McpServer.iw
+            invoke wiw.wal_intent_close
             a0 = mem32[srv + McpServer.root_fd]
             if a0 >s 2 then
                 invoke linux.close
@@ -491,13 +502,13 @@ mcp_write_jailed:
                     t1 = 0
                     mem8[t0 + plen] = t1
 
-                    // Open strictly beneath root_fd via Linux openat2(RESOLVE_BENEATH | RESOLVE_NO_MAGICLINKS)
+                    // Open strictly beneath root_fd via Linux openat2(RESOLVE_BENEATH | RESOLVE_NO_MAGICLINKS | RESOLVE_NO_SYMLINKS)
                     addr_stack @t0, frame.how
                     movi @t1, sys.O_WRONLY | sys.O_CREAT | sys.O_TRUNC | sys.O_CLOEXEC
                     mem64[t0 + sys.OpenHow.flags] = t1
                     t1 = 420                        // 0644
                     mem64[t0 + sys.OpenHow.mode] = t1
-                    t1 = sys.RESOLVE_BENEATH | sys.RESOLVE_NO_MAGICLINKS
+                    t1 = sys.RESOLVE_BENEATH | sys.RESOLVE_NO_MAGICLINKS | sys.RESOLVE_NO_SYMLINKS
                     mem64[t0 + sys.OpenHow.resolve] = t1
 
                     a0 = rfd
@@ -513,6 +524,8 @@ mcp_write_jailed:
                         a1 = dptr
                         a2 = dlen
                         invoke linux.write_all
+                        a0 = mem64[stack + frame.fd_l]
+                        invoke linux_fs.fsync
                         a0 = mem64[stack + frame.fd_l]
                         invoke linux.close
                         r0 = abi0.REGI_OK
@@ -553,6 +566,15 @@ mcp_export_artifact:
             if sp_len <u 4 then
                 r0 = abi0.REGI_ERR_IO
             else
+                // Log WAL_PHASE_PREPARED before publishing artifact
+                a0 = srv
+                a0 += McpServer.iw
+                a1 = wiw.WAL_PHASE_PREPARED
+                a2 = mem64[rev + abi0.Revision.revision_id]
+                a3 = sp_ptr
+                a4 = sp_len
+                invoke wiw.wal_intent_log
+
                 ext_ptr = sp_ptr
                 ext_ptr += sp_len
                 ext_ptr -= 4
@@ -725,6 +747,17 @@ mcp_export_artifact:
                         a3 += t0
                         invoke mcp_write_jailed
                     end
+                end
+
+                if r0 == 0 then
+                    a0 = srv
+                    a0 += McpServer.iw
+                    a1 = wiw.WAL_PHASE_APPLIED
+                    a2 = mem64[rev + abi0.Revision.revision_id]
+                    a3 = sp_ptr
+                    a4 = sp_len
+                    invoke wiw.wal_intent_log
+                    r0 = abi0.REGI_OK
                 end
             end
         end

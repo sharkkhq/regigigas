@@ -31,6 +31,8 @@ import "std/enc/codec.asm" as codec
 import "std/compress/deflate.asm" as def
 import "std/gfx/png.asm" as png
 import "std/crypto/blake3.asm" as blake3
+import "std/hash/crc32c.asm" as crc32c
+import "std/storage/wal.asm" as wal
 import "std/os/linux.asm" as linux
 import "std/os/linux_fs.asm" as linux_fs
 import "std/cli_posix.asm" as cli
@@ -45,6 +47,7 @@ import "src/l5_lang/eval.asm" as ev
 import "src/l6_io/export.asm" as exp
 import "src/l6_io/codec_vox.asm" as vox
 import "src/l6_io/codec_extra.asm" as extio
+import "src/l7_runtime/wal_intent.asm" as wiw
 import "src/l7_runtime/mcp.asm" as mcp
 
 // Pin ThreadCtx pointer across both architectures (reserves abi.s5)
@@ -232,6 +235,8 @@ emit codec.text
 emit def.text
 emit png.text
 emit blake3.text
+emit crc32c.text
+emit wal.text
 emit linux.text
 emit linux_fs.text
 emit cli.text
@@ -245,6 +250,7 @@ emit ev.text
 emit exp.text
 emit vox.text
 emit extio.text
+emit wiw.text
 emit mcp.text
 
 align 0x1000
@@ -273,10 +279,12 @@ s_cold_spec_end:
 emit math.rodata
 emit codec.rodata
 emit def.rodata
+emit crc32c.rodata
 emit png.rodata
 emit ev.rodata
 emit exp.rodata
 emit extio.rodata
+emit wiw.rodata
 emit mcp.rodata
 
 align 0x1000

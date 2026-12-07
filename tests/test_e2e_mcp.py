@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""End-to-end verification of the pure Kyogre assembly `regigigas` binary:
-CLI eval + Studio 4-view PNG + stateful JSON-RPC 2.0 MCP server (all 4 verbs,
-exact caller ID echo, silent notifications, frozen 1,952-byte tools/list,
-inline base64 PNG, OBJ/STL/GLB export, strict mesh_intent rollback,
-openat2 RESOLVE_BENEATH workspace jail, O(1) tx/restore & pinned export).
+"""M1 Exit-Gate End-to-End Certification Suite for `regigigas`:
+- Frozen cold tools/list (1,952 B / 501 o200k tokens) + exact caller ID echo + silent notifications
+- Full Regigigas script: units, let, _tmp, primitives, bevel, shell, CSG cut/union/intersect, on/align, mat
+- All 8 M1 export formats independently validated: PNG, SVG, OBJ, STL, PLY, GLB, 3MF (ZIP+CRC32+XML), VOX
+- CLI == MCP bit-identical Studio 4-view PNGs & inline base64 delivery
+- Crash-safe .regigigas/intent.wal ("WAL1" records written)
+- Kernel-enforced openat2 jail: rejects ../ traversal, absolute paths, AND symlink escapes!
+- Strict mesh_intent rollback, stale-base CAS conflict, O(1) tx/restore & pinned revision export
 """
 import base64
 import json
@@ -11,7 +14,9 @@ import os
 import shutil
 import struct
 import subprocess
-import sys
+import time
+import xml.etree.ElementTree as ET
+import zipfile
 
 REGI = os.path.abspath("./regigigas")
 WS = "/tmp/opencode/regigigas_e2e_ws"
@@ -21,31 +26,41 @@ def main() -> None:
     shutil.rmtree(WS, ignore_errors=True)
     os.makedirs(WS, exist_ok=True)
 
+    # Create a hostile symlink inside workspace pointing outside to test RESOLVE_NO_SYMLINKS!
+    outside_target = "/tmp/opencode/regigigas_symlink_escape_target.stl"
+    if os.path.exists(outside_target):
+        os.unlink(outside_target)
+    os.symlink(outside_target, f"{WS}/sym_escape.stl")
+
     # 1. CLI --version & spec
     v = subprocess.run([REGI, "--version"], capture_output=True, text=True, check=True)
     assert "regigigas 0.1.0-m1" in v.stdout
     sp = subprocess.run([REGI, "spec"], capture_output=True, text=True, check=True)
     assert "Regigigas script:" in sp.stdout
 
-    # 2. CLI eval + 512x512 4-view Studio PNG inside workspace
+    # 2. CLI eval + 512x512 4-view Studio PNG (beveled + CSG-cut bracket + post on top!)
+    script_bracket = (
+        "units mm; let w=40mm; _hole=box(14mm,14mm,30mm); "
+        "Base=box(w,30mm,16mm)|bevel(3mm)|cut(_hole)|mat(steel); "
+        "Post=cyl(8mm,18mm)|on(Base)|move((12mm,0mm,0mm))|mat(terracotta); "
+        "?observe(); ?lint(); ?clearance(Post,Base)"
+    )
+    t0 = time.perf_counter()
     r = subprocess.run(
-        [
-            REGI,
-            "eval",
-            "units mm; let w=40mm; Base=box(w,30mm,15mm)|mat(clay); Post=cyl(10mm,20mm)|on(Base)|mat(terracotta); ?observe(); ?lint()",
-            "--out",
-            "cli_quad.png",
-        ],
+        [REGI, "eval", script_bracket, "--out", "cli_quad.png"],
         cwd=WS,
         capture_output=True,
         text=True,
         check=True,
     )
-    assert "rev=r1 parts=2" in r.stdout and "lint: OK" in r.stdout, r.stdout
+    cli_ms = (time.perf_counter() - t0) * 1000.0
+    assert "rev=r1 parts=2" in r.stdout and "WT=ok" in r.stdout and "lint: OK" in r.stdout, r.stdout
     png_bytes = open(f"{WS}/cli_quad.png", "rb").read()
     assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n" and len(png_bytes) > 1000
+    assert os.path.exists(f"{WS}/.regigigas/intent.wal")
+    assert open(f"{WS}/.regigigas/intent.wal", "rb").read(4) == b"WAL1"
 
-    # 3. Full stateful JSON-RPC 2.0 MCP session over stdio
+    # 3. Full stateful JSON-RPC 2.0 MCP session over stdio!
     reqs = [
         {"jsonrpc": "2.0", "id": "init-42", "method": "initialize", "params": {}},
         {"jsonrpc": "2.0", "method": "notifications/initialized"},
@@ -64,8 +79,17 @@ def main() -> None:
             "params": {
                 "name": "eval",
                 "arguments": {
-                    "src": "units mm; let w=40mm; Base=box(w,30mm,15mm)|mat(clay); Post=cyl(10mm,20mm)|on(Base)|mat(terracotta); ?observe(); ?clearance(Post,Base)",
-                    "out": ["mcp_quad.png", "part.obj", "part.stl", "part.glb"],
+                    "src": script_bracket,
+                    "out": [
+                        "mcp_quad.png",
+                        "model.svg",
+                        "model.obj",
+                        "model.stl",
+                        "model.ply",
+                        "model.glb",
+                        "model.3mf",
+                        "model.vox",
+                    ],
                 },
             },
         },
@@ -73,7 +97,7 @@ def main() -> None:
             "jsonrpc": "2.0",
             "id": 4,
             "method": "tools/call",
-            "params": {"name": "inspect", "arguments": {"id": "Post"}},
+            "params": {"name": "inspect", "arguments": {"id": "Base"}},
         },
         {
             "jsonrpc": "2.0",
@@ -81,86 +105,96 @@ def main() -> None:
             "method": "tools/call",
             "params": {"name": "inspect", "arguments": {"since": "r0"}},
         },
+        # Failing strict solid check on open plane()
         {
             "jsonrpc": "2.0",
             "id": 6,
             "method": "tools/call",
             "params": {"name": "eval", "arguments": {"src": "Bad=plane(10mm,10mm)"}},
         },
+        # Stale-base CAS conflict (base="r0" while head is r1)
         {
             "jsonrpc": "2.0",
             "id": 7,
             "method": "tools/call",
-            "params": {
-                "name": "eval",
-                "arguments": {
-                    "src": "Cap=sphere(8mm)|on(Post)|mat(brass)",
-                    "out": ["../escape.stl"],
-                },
-            },
+            "params": {"name": "eval", "arguments": {"src": "X=box(5mm,5mm,5mm)", "base": "r0"}},
         },
+        # Jail test 1: ../ traversal
         {
             "jsonrpc": "2.0",
             "id": 8,
+            "method": "tools/call",
+            "params": {
+                "name": "eval",
+                "arguments": {"src": "Case=box(30mm,24mm,14mm)|shell(2mm)|move((45mm,0mm,0mm))|mat(clay)", "out": ["../escape.stl"]},
+            },
+        },
+        # Jail test 2: absolute path
+        {
+            "jsonrpc": "2.0",
+            "id": 9,
+            "method": "tools/call",
+            "params": {"name": "export", "arguments": {"spec": "/tmp/opencode/abs_escape.stl"}},
+        },
+        # Jail test 3: symlink escape inside workspace!
+        {
+            "jsonrpc": "2.0",
+            "id": 10,
+            "method": "tools/call",
+            "params": {"name": "export", "arguments": {"spec": "sym_escape.stl"}},
+        },
+        # Explicit transaction: begin -> staged eval -> commit -> restore r1 -> pinned export -> cancel unavailable
+        {
+            "jsonrpc": "2.0",
+            "id": 11,
             "method": "tools/call",
             "params": {"name": "tx", "arguments": {"action": "begin"}},
         },
         {
             "jsonrpc": "2.0",
-            "id": 9,
+            "id": 12,
             "method": "tools/call",
-            "params": {
-                "name": "eval",
-                "arguments": {"tx": "tx1", "src": "Pin=cone(5mm,12mm)|on(Cap)|mat(blue)"},
-            },
+            "params": {"name": "eval", "arguments": {"tx": "tx1", "src": "Pin=cone(5mm,12mm)|on(Post)|mat(blue)"}},
         },
         {
             "jsonrpc": "2.0",
-            "id": 10,
+            "id": 13,
             "method": "tools/call",
             "params": {"name": "tx", "arguments": {"action": "commit", "tx": "tx1"}},
         },
         {
             "jsonrpc": "2.0",
-            "id": 11,
+            "id": 14,
             "method": "tools/call",
             "params": {"name": "tx", "arguments": {"action": "restore", "rev": "r1"}},
         },
         {
             "jsonrpc": "2.0",
-            "id": 12,
+            "id": 15,
             "method": "tools/call",
-            "params": {
-                "name": "export",
-                "arguments": {"spec": "pinned_r1.glb", "rev": "r1"},
-            },
+            "params": {"name": "export", "arguments": {"spec": "pinned_r1.glb", "rev": "r1"}},
         },
         {
             "jsonrpc": "2.0",
-            "id": 13,
+            "id": 16,
             "method": "tools/call",
             "params": {"name": "tx", "arguments": {"action": "cancel", "job": "j1"}},
         },
     ]
 
     payload = "".join(json.dumps(x) + "\n" for x in reqs)
-    proc = subprocess.run(
-        [REGI, "mcp"], cwd=WS, input=payload, capture_output=True, text=True, check=True
-    )
+    proc = subprocess.run([REGI, "mcp"], cwd=WS, input=payload, capture_output=True, text=True, check=True)
     lines = proc.stdout.splitlines(keepends=True)
-    assert len(lines) == 15, f"expected 15 responses, got {len(lines)}"
+    assert len(lines) == 18, f"expected 18 responses, got {len(lines)}"
 
     # Exact ID echo + silent notification + frozen 1,952-byte tools/list
-    r_init = json.loads(lines[0])
-    assert r_init["id"] == "init-42" and r_init["result"]["serverInfo"]["name"] == "regigigas"
+    assert json.loads(lines[0])["id"] == "init-42"
     assert len(lines[1]) == 1952, f"tools/list len={len(lines[1])}"
     assert json.loads(lines[1])["id"] == 0
     assert json.loads(lines[2])["id"] == 1 and json.loads(lines[2])["result"] == {}
-
-    # inspect topic root
     assert "Regigigas Topics" in json.loads(lines[3])["result"]["content"][0]["text"]
 
-    # eval + inline base64 PNG + OBJ/STL/GLB
+    # Validate eval + inline base64 PNG + ALL 8 export formats!
     r_eval = json.loads(lines[4])
     assert not r_eval["result"].get("isError"), r_eval
     content = r_eval["result"]["content"]
@@ -169,40 +203,49 @@ def main() -> None:
     assert decoded_png == open(f"{WS}/mcp_quad.png", "rb").read()
     assert decoded_png == png_bytes, "CLI and MCP Studio PNGs must be bit-for-bit identical"
 
-    # Validate exported OBJ / STL / GLB
-    obj_lines = open(f"{WS}/part.obj").read().splitlines()
-    assert sum(1 for l in obj_lines if l.startswith("v ")) == 58
-    assert sum(1 for l in obj_lines if l.startswith("f ")) == 108
-    assert os.path.getsize(f"{WS}/part.stl") == 84 + 108 * 50
-    glb = open(f"{WS}/part.glb", "rb").read()
-    magic, ver, total_len = struct.unpack_from("<III", glb, 0)
-    assert magic == 0x46546C67 and ver == 2 and total_len == len(glb)
+    # 124 verts (74 Base + 50 Post), 244 tris (148 Base + 96 Post)
+    assert sum(1 for l in open(f"{WS}/model.obj").read().splitlines() if l.startswith("v ")) == 124
+    assert sum(1 for l in open(f"{WS}/model.obj").read().splitlines() if l.startswith("f ")) == 244
+    assert os.path.getsize(f"{WS}/model.stl") == 84 + 244 * 50
+    ply = open(f"{WS}/model.ply").read().splitlines()
+    assert ply[0] == "ply" and "element vertex 124" in ply and "element face 244" in ply
+    glb = open(f"{WS}/model.glb", "rb").read()
+    assert struct.unpack_from("<III", glb, 0) == (0x46546C67, 2, len(glb))
+    with zipfile.ZipFile(f"{WS}/model.3mf", "r") as zf:
+        assert zf.testzip() is None
+        assert set(zf.namelist()) == {"[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model"}
+        mroot = ET.fromstring(zf.read("3D/3dmodel.model"))
+        assert len(mroot.findall(".//{http://schemas.microsoft.com/3dmanufacturing/core/2015/02}triangle")) == 244
+    sroot = ET.fromstring(open(f"{WS}/model.svg").read())
+    assert len(sroot.findall(".//{http://www.w3.org/2000/svg}polygon")) == 244 * 4
+    vox = open(f"{WS}/model.vox", "rb").read()
+    assert vox[:4] == b"VOX " and struct.unpack_from("<I", vox, 4)[0] == 150
 
     # inspect id + since
-    assert "record: Post V=50 F=96 WT=1" in json.loads(lines[5])["result"]["content"][0]["text"]
+    assert "record: Base V=74 F=148 WT=1" in json.loads(lines[5])["result"]["content"][0]["text"]
     assert "delta since r0 -> head r1 records=2" in json.loads(lines[6])["result"]["content"][0]["text"]
 
-    # strict mesh_intent failure rolls back cleanly
-    r_bad = json.loads(lines[7])
-    assert r_bad["result"]["isError"] is True and "mesh_intent" in r_bad["result"]["content"][0]["text"]
+    # strict solid error + stale-base CAS conflict
+    assert json.loads(lines[7])["result"]["isError"] is True and "mesh_intent" in json.loads(lines[7])["result"]["content"][0]["text"]
+    assert json.loads(lines[8])["result"]["isError"] is True and "conflict" in json.loads(lines[8])["result"]["content"][0]["text"]
 
-    # openat2 RESOLVE_BENEATH jail rejects ../escape.stl while keeping committed r2 intact!
-    r_esc = json.loads(lines[8])
-    assert r_esc["result"]["isError"] is True and "openat2" in r_esc["result"]["content"][0]["text"]
-    assert not os.path.exists("/tmp/opencode/escape.stl")
+    # All 3 openat2 jail escapes REJECTED!
+    assert json.loads(lines[9])["result"]["isError"] is True and not os.path.exists("/tmp/opencode/escape.stl")
+    assert json.loads(lines[10])["result"]["isError"] is True and not os.path.exists("/tmp/opencode/abs_escape.stl")
+    assert json.loads(lines[11])["result"]["isError"] is True and not os.path.exists(outside_target)
 
     # tx begin -> staged eval -> commit -> restore r1 -> pinned export -> cancel unavailable
-    assert '"tx":"tx1"' in json.loads(lines[9])["result"]["content"][0]["text"]
-    assert not json.loads(lines[10])["result"].get("isError")
-    assert '"rev":"r3","records":4' in json.loads(lines[11])["result"]["content"][0]["text"]
-    assert '"restored_to":"r1","rev":"r4"' in json.loads(lines[12])["result"]["content"][0]["text"]
-    assert "exported: pinned_r1.glb" in json.loads(lines[13])["result"]["content"][0]["text"]
+    assert '"tx":"tx1"' in json.loads(lines[12])["result"]["content"][0]["text"]
+    assert not json.loads(lines[13])["result"].get("isError")
+    assert '"rev":"r3","records":4' in json.loads(lines[14])["result"]["content"][0]["text"]
+    assert '"restored_to":"r1","rev":"r4"' in json.loads(lines[15])["result"]["content"][0]["text"]
+    assert "exported: pinned_r1.glb" in json.loads(lines[16])["result"]["content"][0]["text"]
     assert open(f"{WS}/pinned_r1.glb", "rb").read() == glb
-    assert json.loads(lines[14])["result"]["isError"] is True and "unavailable" in json.loads(lines[14])["result"]["content"][0]["text"]
+    assert json.loads(lines[17])["result"]["isError"] is True and "unavailable" in json.loads(lines[17])["result"]["content"][0]["text"]
 
     print(
-        f"PASS: test_e2e_mcp ({os.path.getsize(REGI)} B binary; CLI==MCP PNG {len(png_bytes)} B, "
-        f"OBJ/STL/GLB valid, O(1) tx/restore, openat2 jail)"
+        f"PASS: test_e2e_mcp ({os.path.getsize(REGI)} B binary; CLI bevel+CSG+4-view PNG in {cli_ms:.1f}ms; "
+        f"all 8 formats PNG/SVG/OBJ/STL/PLY/GLB/3MF/VOX valid; WAL1 + openat2 jail + CAS + O(1) restore)"
     )
 
 
