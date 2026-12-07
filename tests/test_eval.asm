@@ -15,6 +15,7 @@ import "std/slab.asm" as slab
 import "std/ds/seqlock.asm" as seqlock
 import "std/ds/bytebuf.asm" as bb
 import "std/os/linux.asm" as linux
+import "std/math_f16.asm" as f16
 import "std/math_f64.asm" as math
 import "std/fmt.asm" as fmt
 import "std/fmt_float.asm" as ff
@@ -23,6 +24,10 @@ import "src/l2_core/f64_ops.asm" as fm
 import "src/l2_core/store.asm" as store
 import "src/l2_core/edit_mesh.asm" as em
 import "src/l2_core/csg.asm" as csg
+import "src/l2_core/brick_tree.asm" as bt
+import "src/l3_domain/tape_verify.asm" as tv
+import "src/l3_domain/sdf/field.asm" as sdf
+import "src/l3_domain/modifiers.asm" as mods
 import "src/l5_lang/eval.asm" as ev
 
 ehdr:
@@ -32,7 +37,7 @@ contract run_tests
     inputs    none
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 4608
+    stack_max 8192
     stack_net 0
 end
 
@@ -202,6 +207,7 @@ emit slab.text
 emit slab.linux
 emit seqlock.text
 emit bb.text
+emit f16.text
 emit math.text
 emit fmt.text
 emit ff.text
@@ -210,6 +216,10 @@ emit fm.text
 emit store.text
 emit em.text
 emit csg.text
+emit bt.text
+emit tv.text
+emit sdf.text
+emit mods.text
 emit ev.text
 
 align 0x1000

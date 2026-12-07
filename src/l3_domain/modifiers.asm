@@ -84,6 +84,15 @@ contract mod_deform_twist_taper
     stack_net 0
 end
 
+// _mod_find_or_add_vert(arg0=*EditMesh, arg1=scan_start, arg2=x, arg3=y, arg4=z) -> ret0=vert_idx
+contract _mod_find_or_add_vert
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 128
+    stack_net 0
+end
+
 // mod_subdivide_mid(arg0=*EditMesh dst_inout) -> ret0=REGI_OK|err
 contract mod_subdivide_mid
     inputs    abi.arg0
@@ -633,6 +642,62 @@ mod_deform_twist_taper:
         ret
     end
 
+// ---- Helper: Exact Bit-Equal Vertex Dedup for Watertight Midpoint Subdivision ----
+// IEEE-754 addition is strictly commutative: 0.5*(a+b) == 0.5*(b+a) bit-for-bit!
+align 4
+_mod_find_or_add_vert:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(vy: u64, vz: u64, found: u64), align 16
+            let mp @ abi.s0, i @ abi.s1, vc @ abi.s2, vx @ abi.s3
+            mp = a0
+            i = a1
+            vx = a2
+            mem64[stack + frame.vy] = a3
+            mem64[stack + frame.vz] = a4
+            vc = mem32[mp + abi0.EditMesh.vert_count]
+            t0 = -1
+            mem64[stack + frame.found] = t0
+
+            while i <u vc do
+                t0 = i
+                t0 <<= 3
+                a0 = mem64[mp + abi0.EditMesh.verts_x]
+                a1 = mem64[a0 + t0]
+                if a1 == vx then
+                    a0 = mem64[mp + abi0.EditMesh.verts_y]
+                    a1 = mem64[a0 + t0]
+                    t1 = mem64[stack + frame.vy]
+                    if a1 == t1 then
+                        a0 = mem64[mp + abi0.EditMesh.verts_z]
+                        a1 = mem64[a0 + t0]
+                        t1 = mem64[stack + frame.vz]
+                        if a1 == t1 then
+                            mem64[stack + frame.found] = i
+                            break
+                        end
+                    end
+                end
+                i += 1
+            end
+
+            t0 = mem64[stack + frame.found]
+            if t0 >=s 0 then
+                r0 = t0
+            else
+                a0 = mp
+                a1 = vx
+                a2 = mem64[stack + frame.vy]
+                a3 = mem64[stack + frame.vz]
+                invoke em.mesh_add_vert
+            end
+        end
+        ret
+    end
+
 // ---- 1-to-4 Midpoint Subdivision Modifier (Subsurf — preserves closed watertightness!) ----
 
 // mod_subdivide_mid(arg0=*EditMesh) -> ret0=REGI_OK
@@ -643,21 +708,23 @@ mod_subdivide_mid:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(tc: u64, v0: u64, v1: u64, v2: u64, m01: u64, m12: u64, m20: u64, tag: u64, mx: u64, my: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(tc: u64, vc0: u64, v0: u64, v1: u64, v2: u64, m01: u64, m12: u64, m20: u64, tag: u64, mx: u64, my: u64), align 16
             let mp @ abi.s0, i @ abi.s1, idx0 @ abi.s2, idx1 @ abi.s3
             mp = a0
+            t0 = mem32[mp + abi0.EditMesh.vert_count]
+            mem64[stack + frame.vc0] = t0
             t0 = mem32[mp + abi0.EditMesh.tri_count]
             mem64[stack + frame.tc] = t0
             a1 = t0
             a1 <<= 2
-            a0 = mem32[mp + abi0.EditMesh.vert_count]
+            a0 = mem64[stack + frame.vc0]
             a1 += a0
             a2 = t0
             a2 <<= 2
             a0 = mp
             invoke _mod_ensure_cap
 
-            // Split every triangle (v0,v1,v2) into 4 sub-triangles using exact edge midpoints!
+            // Split every triangle (v0,v1,v2) into 4 sub-triangles with deduplicated shared edge midpoints!
             i = 0
             t1 = mem64[stack + frame.tc]
             while i <u t1 do
@@ -706,11 +773,12 @@ mod_subdivide_mid:
                 a0 = r0
                 movi @a1, 0x3FE0000000000000
                 invoke fm.f64_mul
-                a3 = r0
+                a4 = r0
                 a0 = mp
-                a1 = mem64[stack + frame.mx]
-                a2 = mem64[stack + frame.my]
-                invoke em.mesh_add_vert
+                a1 = mem64[stack + frame.vc0]
+                a2 = mem64[stack + frame.mx]
+                a3 = mem64[stack + frame.my]
+                invoke _mod_find_or_add_vert
                 mem64[stack + frame.m01] = r0
 
                 // m12 = 0.5*(v1 + v2)
@@ -741,11 +809,12 @@ mod_subdivide_mid:
                 a0 = r0
                 movi @a1, 0x3FE0000000000000
                 invoke fm.f64_mul
-                a3 = r0
+                a4 = r0
                 a0 = mp
-                a1 = mem64[stack + frame.mx]
-                a2 = mem64[stack + frame.my]
-                invoke em.mesh_add_vert
+                a1 = mem64[stack + frame.vc0]
+                a2 = mem64[stack + frame.mx]
+                a3 = mem64[stack + frame.my]
+                invoke _mod_find_or_add_vert
                 mem64[stack + frame.m12] = r0
 
                 // m20 = 0.5*(v2 + v0)
@@ -776,11 +845,12 @@ mod_subdivide_mid:
                 a0 = r0
                 movi @a1, 0x3FE0000000000000
                 invoke fm.f64_mul
-                a3 = r0
+                a4 = r0
                 a0 = mp
-                a1 = mem64[stack + frame.mx]
-                a2 = mem64[stack + frame.my]
-                invoke em.mesh_add_vert
+                a1 = mem64[stack + frame.vc0]
+                a2 = mem64[stack + frame.mx]
+                a3 = mem64[stack + frame.my]
+                invoke _mod_find_or_add_vert
                 mem64[stack + frame.m20] = r0
 
                 // Overwrite tri[i] with center tri (m01, m12, m20) and append 3 corner tris!

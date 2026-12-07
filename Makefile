@@ -12,14 +12,15 @@ PORTABLE_HIDE ?= -H redundant-move
 STD_CHECK_HIDE ?= -H alias-clobber -H redundant-move -H pin-clobber
 
 SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/store.asm \
-           src/l2_core/edit_mesh.asm src/l2_core/csg.asm src/l2_core/brick_tree.asm \
+           src/l2_core/eval_graph.asm src/l2_core/edit_mesh.asm src/l2_core/csg.asm src/l2_core/brick_tree.asm \
+           src/l3_domain/tape_verify.asm src/l3_domain/sdf/field.asm src/l3_domain/graph.asm src/l3_domain/modifiers.asm \
            src/l4_render/studio.asm src/l5_lang/eval.asm src/l5_lang/topics_data.asm \
            src/l5_lang/topics.asm src/l6_io/export.asm \
            src/l6_io/codec_vox.asm src/l6_io/codec_extra.asm \
            src/l7_runtime/wal_intent.asm src/l7_runtime/preview/events.asm \
            src/l7_runtime/preview/browser.asm src/l7_runtime/preview/window.asm src/l7_runtime/mcp.asm
 
-.PHONY: all check test test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-wal test-preview-events test-preview-http test-preview-window test-mcp clean
+.PHONY: all check test test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-wal test-preview-events test-preview-http test-preview-window test-m3 test-mcp clean
 
 all: regigigas
 
@@ -193,11 +194,14 @@ test-preview-http: regigigas tests/test_e2e_preview_http.py
 test-preview-window: regigigas tests/test_e2e_preview_window.py
 	@if command -v offscreen >/dev/null 2>&1; then python3 tests/test_e2e_preview_window.py; else echo "SKIP: test_e2e_preview_window (offscreen not installed)"; fi
 
+test-m3: regigigas tests/test_e2e_m3.py
+	python3 tests/test_e2e_m3.py
+
 test-mcp: regigigas tests/test_e2e_mcp.py
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . src/main.asm
 	python3 tests/test_e2e_mcp.py
 
-test: test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-wal test-preview-events test-mcp test-preview-http test-preview-window
+test: test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-wal test-preview-events test-mcp test-preview-http test-preview-window test-m3
 
 clean:
 	rm -rf regigigas tests/bin build *.lst *.map *.dfg *.d

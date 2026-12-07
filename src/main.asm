@@ -54,9 +54,14 @@ import "std/cli_posix.asm" as cli
 
 import "src/l2_core/f64_ops.asm" as fm
 import "src/l2_core/store.asm" as store
+import "src/l2_core/eval_graph.asm" as eg
 import "src/l2_core/edit_mesh.asm" as em
 import "src/l2_core/csg.asm" as csg
 import "src/l2_core/brick_tree.asm" as bt
+import "src/l3_domain/tape_verify.asm" as tv
+import "src/l3_domain/sdf/field.asm" as sdf
+import "src/l3_domain/graph.asm" as ng
+import "src/l3_domain/modifiers.asm" as mods
 import "src/l4_render/studio.asm" as studio
 import "src/l5_lang/eval.asm" as ev
 import "src/l5_lang/topics_data.asm" as tdata
@@ -82,7 +87,7 @@ contract regi_main
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, rt, flags
-    stack_max 5632
+    stack_max 9728
     stack_net 0
 end
 
@@ -359,9 +364,14 @@ emit net.text
 emit cli.text
 emit fm.text
 emit store.text
+emit eg.text
 emit em.text
 emit csg.text
 emit bt.text
+emit tv.text
+emit sdf.text
+emit ng.text
+emit mods.text
 emit studio.text
 emit ev.text
 emit topics.text
@@ -389,7 +399,7 @@ s_cmd_mcp:           byte "mcp", 0
 s_cmd_eval:          byte "eval", 0
 
 s_version:
-    byte "regigigas 0.2.0-m2 (pure Kyogre assembly, 3-segment W^X ELF64)\n"
+    byte "regigigas 0.3.0-m3 (pure Kyogre assembly, 3-segment W^X ELF64)\n"
 s_version_end:
 
 s_usage:

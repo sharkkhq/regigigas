@@ -21,6 +21,9 @@ import "src/l2_core/f64_ops.asm" as fm
 import "src/l2_core/store.asm" as store
 import "src/l2_core/edit_mesh.asm" as em
 import "src/l2_core/csg.asm" as csg
+import "src/l3_domain/tape_verify.asm" as tv
+import "src/l3_domain/sdf/field.asm" as sdf
+import "src/l3_domain/modifiers.asm" as mods
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/slab.asm" as slab
@@ -124,7 +127,16 @@ contract eval_script
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 4096
+    stack_max 7680
+    stack_net 0
+end
+
+// _eval_make_sdf_prim(arg0=*EditMesh, arg1=kind 0=torus|1=ellipsoid|2=helix|3=sdf_blend, arg2=v0_f64, arg3=v1_f64, arg4=v2_f64) -> ret0=REGI_OK|err
+contract _eval_make_sdf_prim
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 5632
     stack_net 0
 end
 
@@ -217,6 +229,17 @@ s_kw_cyl:        byte "cyl"
 s_kw_cone:       byte "cone"
 s_kw_sphere:     byte "sphere"
 s_kw_plane:      byte "plane"
+s_kw_torus:      byte "torus"
+s_kw_ellipsoid:  byte "ellipsoid"
+s_kw_helix:      byte "helix"
+s_kw_sdf_blend:  byte "sdf_blend"
+s_kw_mirror:     byte "mirror"
+s_kw_array:      byte "array"
+s_kw_subsurf:    byte "subsurf"
+s_kw_twist:      byte "twist"
+s_kw_taper:      byte "taper"
+s_kw_wave:       byte "wave"
+s_kw_stretch:    byte "stretch"
 s_kw_move:       byte "move"
 s_kw_rot:        byte "rot"
 s_kw_scale:      byte "scale"
@@ -1389,6 +1412,182 @@ _eval_find_mesh:
         ret
     end
 
+// ---- Helper: Build Analytic DistanceField + W^X Verify + Smooth Watertight Surface Nets to_mesh ----
+// _eval_make_sdf_prim(arg0=*EditMesh, arg1=kind 0=torus|1=ellipsoid|2=helix|3=sdf_blend, arg2=v0, arg3=v1, arg4=v2) -> ret0=REGI_OK|err
+align 4
+_eval_make_sdf_prim:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(df: u8[96], ops: u8[192], v0: u64, v1: u64, v2: u64, ext: u64, pitch: u64), align 16
+            let mp @ abi.s0, kind @ abi.s1, dfp @ abi.s2, opp @ abi.s3
+            mp = a0
+            kind = a1
+            mem64[stack + frame.v0] = a2
+            mem64[stack + frame.v1] = a3
+            mem64[stack + frame.v2] = a4
+            addr_stack @dfp, frame.df
+            addr_stack @opp, frame.ops
+
+            a0 = dfp
+            a1 = 96
+            invoke mem.zero
+            a0 = opp
+            a1 = 192
+            invoke mem.zero
+            mem64[dfp + tv.DistanceField.op_tape_ptr] = opp
+
+            if kind == 0 then
+                // torus(R=v0, r=v1)
+                t0 = tv.FOP_PRIM_TORUS
+                mem16[opp + tv.FieldOp.opcode] = t0
+                a0 = mem64[stack + frame.v0]
+                invoke fm.f64_to_f32_bits
+                mem32[opp + tv.FieldOp.p + 0] = r0:32
+                a0 = mem64[stack + frame.v1]
+                invoke fm.f64_to_f32_bits
+                mem32[opp + tv.FieldOp.p + 4] = r0:32
+                t0 = 1
+                mem32[dfp + tv.DistanceField.op_count] = t0:32
+                a0 = mem64[stack + frame.v0]
+                a1 = mem64[stack + frame.v1]
+                invoke fm.f64_add
+                mem64[stack + frame.ext] = r0
+            elseif kind == 1 then
+                // ellipsoid(rx=v0, ry=v1, rz=v2)
+                t0 = tv.FOP_PRIM_ELLIPSOID
+                mem16[opp + tv.FieldOp.opcode] = t0
+                a0 = mem64[stack + frame.v0]
+                invoke fm.f64_to_f32_bits
+                mem32[opp + tv.FieldOp.p + 0] = r0:32
+                a0 = mem64[stack + frame.v1]
+                invoke fm.f64_to_f32_bits
+                mem32[opp + tv.FieldOp.p + 4] = r0:32
+                a0 = mem64[stack + frame.v2]
+                invoke fm.f64_to_f32_bits
+                mem32[opp + tv.FieldOp.p + 8] = r0:32
+                t0 = 1
+                mem32[dfp + tv.DistanceField.op_count] = t0:32
+                a0 = mem64[stack + frame.v0]
+                a1 = mem64[stack + frame.v1]
+                invoke fm.f64_max
+                a0 = r0
+                a1 = mem64[stack + frame.v2]
+                invoke fm.f64_max
+                mem64[stack + frame.ext] = r0
+            elseif kind == 2 then
+                // helix(R=v0, pitch=v1, turns=v2, tube=0.22*R)
+                t0 = tv.FOP_PRIM_HELIX
+                mem16[opp + tv.FieldOp.opcode] = t0
+                a0 = mem64[stack + frame.v0]
+                invoke fm.f64_to_f32_bits
+                mem32[opp + tv.FieldOp.p + 0] = r0:32
+                a0 = mem64[stack + frame.v1]
+                invoke fm.f64_to_f32_bits
+                mem32[opp + tv.FieldOp.p + 4] = r0:32
+                a0 = mem64[stack + frame.v2]
+                invoke fm.f64_to_f32_bits
+                mem32[opp + tv.FieldOp.p + 8] = r0:32
+                a0 = mem64[stack + frame.v0]
+                movi @a1, 0x3FCC28F5C28F5C29    // 0.22
+                invoke fm.f64_mul
+                a0 = r0
+                invoke fm.f64_to_f32_bits
+                mem32[opp + tv.FieldOp.p + 12] = r0:32
+                t0 = 1
+                mem32[dfp + tv.DistanceField.op_count] = t0:32
+                a0 = mem64[stack + frame.v1]
+                a1 = mem64[stack + frame.v2]
+                invoke fm.f64_mul
+                a0 = r0
+                a1 = mem64[stack + frame.v0]
+                invoke fm.f64_add
+                a0 = r0
+                a1 = mem64[stack + frame.v0]
+                invoke fm.f64_max
+                mem64[stack + frame.ext] = r0
+            else
+                // sdf_blend(R=v0, r=v1, k=v2): Torus(R, r) smooth-unioned with Sphere(0.75*R)
+                t0 = tv.FOP_PRIM_TORUS
+                mem16[opp + 0 + tv.FieldOp.opcode] = t0
+                a0 = mem64[stack + frame.v0]
+                invoke fm.f64_to_f32_bits
+                mem32[opp + 0 + tv.FieldOp.p + 0] = r0:32
+                a0 = mem64[stack + frame.v1]
+                invoke fm.f64_to_f32_bits
+                mem32[opp + 0 + tv.FieldOp.p + 4] = r0:32
+
+                t0 = tv.FOP_PRIM_SPHERE
+                mem16[opp + 64 + tv.FieldOp.opcode] = t0
+                a0 = mem64[stack + frame.v0]
+                movi @a1, 0x3FE999999999999A    // 0.80
+                invoke fm.f64_mul
+                a0 = r0
+                invoke fm.f64_to_f32_bits
+                mem32[opp + 64 + tv.FieldOp.p + 0] = r0:32
+
+                t0 = tv.FOP_BOOL_UNION
+                mem16[opp + 128 + tv.FieldOp.opcode] = t0
+                t0 = tv.FBLEND_SMOOTH << 4
+                mem16[opp + 128 + tv.FieldOp.flags] = t0
+                a0 = mem64[stack + frame.v2]
+                invoke fm.f64_to_f32_bits
+                mem32[opp + 128 + tv.FieldOp.geo_blend_k] = r0:32
+
+                t0 = 3
+                mem32[dfp + tv.DistanceField.op_count] = t0:32
+                a0 = mem64[stack + frame.v0]
+                a1 = mem64[stack + frame.v1]
+                invoke fm.f64_add
+                mem64[stack + frame.ext] = r0
+            end
+
+            // Populate conservative bbox [-ext, +ext]^3 and adaptive pitch = ext / 9.0
+            a0 = mem64[stack + frame.ext]
+            invoke fm.f64_to_f32_bits
+            mem32[dfp + tv.DistanceField.bbox_max + 0] = r0:32
+            mem32[dfp + tv.DistanceField.bbox_max + 4] = r0:32
+            mem32[dfp + tv.DistanceField.bbox_max + 8] = r0:32
+            a0 = mem64[stack + frame.ext]
+            invoke fm.f64_neg
+            a0 = r0
+            invoke fm.f64_to_f32_bits
+            mem32[dfp + tv.DistanceField.bbox_min + 0] = r0:32
+            mem32[dfp + tv.DistanceField.bbox_min + 4] = r0:32
+            mem32[dfp + tv.DistanceField.bbox_min + 8] = r0:32
+
+            a0 = mem64[stack + frame.ext]
+            movi @a1, 0x4022000000000000        // 9.0
+            invoke fm.f64_div
+            mem64[stack + frame.pitch] = r0
+
+            // W^X tape verification gate!
+            a0 = opp
+            a1 = mem32[dfp + tv.DistanceField.op_count]
+            a2 = 0
+            a3 = 0
+            invoke tv.tape_verify_field
+            if r1 ~= abi0.REGI_OK then
+                r0 = r1
+            else
+                a0 = mp
+                movi @a1, 8192
+                movi @a2, 16384
+                invoke em.mesh_init
+                if r0 == 0 then
+                    a0 = dfp
+                    a1 = mp
+                    a2 = mem64[stack + frame.pitch]
+                    a3 = 1
+                    invoke sdf.sdf_to_mesh_surface_nets
+                end
+            end
+        end
+        ret
+    end
+
 // ---- Main Transactional Regigigas Script Evaluator ----
 
 // eval_script(arg0=*EvalSession, arg1=*StoreTx, arg2=src_ptr, arg3=src_len, arg4=*ByteBuf out_bb) -> ret0=REGI_OK / error
@@ -1969,9 +2168,65 @@ eval_script:
                                                     a2 = mem64[stack + frame.arg_v1]
                                                     invoke em.mesh_make_plane
                                                 else
-                                                    t0 = abi0.REGI_ERR_PARSE
-                                                    mem64[stack + frame.status] = t0
-                                                    break
+                                                    a0 = mem64[stack + frame.kw_p]
+                                                    a1 = mem64[stack + frame.kw_l]
+                                                    addr @a2, s_kw_torus
+                                                    a3 = 5
+                                                    invoke _span_eq_lit
+                                                    if r0 ~= 0 then
+                                                        a0 = mp
+                                                        a1 = 0
+                                                        a2 = mem64[stack + frame.arg_v0]
+                                                        a3 = mem64[stack + frame.arg_v1]
+                                                        a4 = 0
+                                                        invoke _eval_make_sdf_prim
+                                                    else
+                                                        a0 = mem64[stack + frame.kw_p]
+                                                        a1 = mem64[stack + frame.kw_l]
+                                                        addr @a2, s_kw_ellipsoid
+                                                        a3 = 9
+                                                        invoke _span_eq_lit
+                                                        if r0 ~= 0 then
+                                                            a0 = mp
+                                                            a1 = 1
+                                                            a2 = mem64[stack + frame.arg_v0]
+                                                            a3 = mem64[stack + frame.arg_v1]
+                                                            a4 = mem64[stack + frame.arg_v2]
+                                                            invoke _eval_make_sdf_prim
+                                                        else
+                                                            a0 = mem64[stack + frame.kw_p]
+                                                            a1 = mem64[stack + frame.kw_l]
+                                                            addr @a2, s_kw_helix
+                                                            a3 = 5
+                                                            invoke _span_eq_lit
+                                                            if r0 ~= 0 then
+                                                                a0 = mp
+                                                                a1 = 2
+                                                                a2 = mem64[stack + frame.arg_v0]
+                                                                a3 = mem64[stack + frame.arg_v1]
+                                                                a4 = mem64[stack + frame.arg_v2]
+                                                                invoke _eval_make_sdf_prim
+                                                            else
+                                                                a0 = mem64[stack + frame.kw_p]
+                                                                a1 = mem64[stack + frame.kw_l]
+                                                                addr @a2, s_kw_sdf_blend
+                                                                a3 = 9
+                                                                invoke _span_eq_lit
+                                                                if r0 ~= 0 then
+                                                                    a0 = mp
+                                                                    a1 = 3
+                                                                    a2 = mem64[stack + frame.arg_v0]
+                                                                    a3 = mem64[stack + frame.arg_v1]
+                                                                    a4 = mem64[stack + frame.arg_v2]
+                                                                    invoke _eval_make_sdf_prim
+                                                                else
+                                                                    t0 = abi0.REGI_ERR_PARSE
+                                                                    mem64[stack + frame.status] = t0
+                                                                    break
+                                                                end
+                                                            end
+                                                        end
+                                                    end
                                                 end
                                             end
                                         end
@@ -2188,6 +2443,154 @@ eval_script:
                                     invoke em.mesh_clone
                                     addr_stack @a0, frame.tmp_mesh
                                     invoke em.mesh_free
+                                else
+                                a0 = mem64[stack + frame.kw_p]
+                                a1 = mem64[stack + frame.kw_l]
+                                addr @a2, s_kw_mirror
+                                a3 = 6
+                                invoke _span_eq_lit
+                                if r0 ~= 0 then
+                                    a0 = mods.MOD_MIRROR
+                                    a1 = mp
+                                    a2 = 0
+                                    a3 = 0
+                                    a4 = 1
+                                    invoke mods.mod_apply_mesh
+                                else
+                                a0 = mem64[stack + frame.kw_p]
+                                a1 = mem64[stack + frame.kw_l]
+                                addr @a2, s_kw_subsurf
+                                a3 = 7
+                                invoke _span_eq_lit
+                                if r0 ~= 0 then
+                                    a0 = mods.MOD_SUBSURF
+                                    a1 = mp
+                                    a2 = 0
+                                    a3 = 0
+                                    a4 = 0
+                                    invoke mods.mod_apply_mesh
+                                else
+                                a0 = mem64[stack + frame.kw_p]
+                                a1 = mem64[stack + frame.kw_l]
+                                addr @a2, s_kw_twist
+                                a3 = 5
+                                invoke _span_eq_lit
+                                if r0 ~= 0 then
+                                    a0 = sess
+                                    a1 = curp
+                                    invoke _eval_expr
+                                    if r1 ~= 0 then
+                                        mem64[stack + frame.status] = r1
+                                        break
+                                    end
+                                    a2 = r0
+                                    a0 = mods.MOD_TWIST
+                                    a1 = mp
+                                    a3 = 0
+                                    a4 = 0
+                                    invoke mods.mod_apply_mesh
+                                else
+                                a0 = mem64[stack + frame.kw_p]
+                                a1 = mem64[stack + frame.kw_l]
+                                addr @a2, s_kw_taper
+                                a3 = 5
+                                invoke _span_eq_lit
+                                if r0 ~= 0 then
+                                    a0 = sess
+                                    a1 = curp
+                                    invoke _eval_expr
+                                    if r1 ~= 0 then
+                                        mem64[stack + frame.status] = r1
+                                        break
+                                    end
+                                    a2 = r0
+                                    a0 = mods.MOD_TAPER
+                                    a1 = mp
+                                    a3 = 0
+                                    a4 = 0
+                                    invoke mods.mod_apply_mesh
+                                else
+                                a0 = mem64[stack + frame.kw_p]
+                                a1 = mem64[stack + frame.kw_l]
+                                addr @a2, s_kw_wave
+                                a3 = 4
+                                invoke _span_eq_lit
+                                if r0 ~= 0 then
+                                    a0 = sess
+                                    a1 = curp
+                                    invoke _eval_expr
+                                    if r1 ~= 0 then
+                                        mem64[stack + frame.status] = r1
+                                        break
+                                    end
+                                    a2 = r0
+                                    a0 = mods.MOD_WAVE
+                                    a1 = mp
+                                    a3 = 0
+                                    a4 = 0
+                                    invoke mods.mod_apply_mesh
+                                else
+                                a0 = mem64[stack + frame.kw_p]
+                                a1 = mem64[stack + frame.kw_l]
+                                addr @a2, s_kw_stretch
+                                a3 = 7
+                                invoke _span_eq_lit
+                                if r0 ~= 0 then
+                                    a0 = sess
+                                    a1 = curp
+                                    invoke _eval_expr
+                                    if r1 ~= 0 then
+                                        mem64[stack + frame.status] = r1
+                                        break
+                                    end
+                                    a2 = r0
+                                    a0 = mods.MOD_STRETCH
+                                    a1 = mp
+                                    a3 = 0
+                                    a4 = 0
+                                    invoke mods.mod_apply_mesh
+                                else
+                                a0 = mem64[stack + frame.kw_p]
+                                a1 = mem64[stack + frame.kw_l]
+                                addr @a2, s_kw_array
+                                a3 = 5
+                                invoke _span_eq_lit
+                                if r0 ~= 0 then
+                                    a0 = sess
+                                    a1 = curp
+                                    invoke _eval_expr
+                                    if r1 ~= 0 then
+                                        mem64[stack + frame.status] = r1
+                                        break
+                                    end
+                                    a0 = r0
+                                    invoke fm.f64_to_i64_trunc
+                                    mem64[stack + frame.tmp_a] = r0
+                                    a0 = curp
+                                    invoke _cur_skip_ws
+                                    t0 = mem64[curp + EvalCur.pos]
+                                    t1 = mem64[curp + EvalCur.len]
+                                    if t0 <u t1 then
+                                        a0 = mem64[curp + EvalCur.src]
+                                        t1 = mem8[a0 + t0]
+                                        if t1 == ',' then
+                                            t0 += 1
+                                            mem64[curp + EvalCur.pos] = t0
+                                        end
+                                    end
+                                    a0 = sess
+                                    a1 = curp
+                                    invoke _eval_expr
+                                    if r1 ~= 0 then
+                                        mem64[stack + frame.status] = r1
+                                        break
+                                    end
+                                    a2 = r0
+                                    a0 = mods.MOD_ARRAY
+                                    a1 = mp
+                                    a3 = 0
+                                    a4 = mem64[stack + frame.tmp_a]
+                                    invoke mods.mod_apply_mesh
                                 else
                                 // Check ident-taking ops: on / align / mat / mesh_intent
                                 a0 = mem64[stack + frame.kw_p]
@@ -2512,6 +2915,13 @@ eval_script:
                                             end
                                         end
                                     end
+                                end
+                                end
+                                end
+                                end
+                                end
+                                end
+                                end
                                 end
                                 end
                                 end
