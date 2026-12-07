@@ -1761,7 +1761,7 @@ mcp_run_stdio:
         let r0 @ abi.ret0
         let t0 @ abi.t0
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(br: u8[32], resp_p: u64, rbuf: u8[16], lbuf_p: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(br: u8[48], resp_p: u64, rbuf: u8[16], lbuf_p: u64), align 16
             let srv @ abi.s0, brp @ abi.s1, rbufp @ abi.s2
             srv = a0
             addr_stack @brp, frame.br

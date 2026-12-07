@@ -38,6 +38,12 @@ import "std/os/linux.asm" as linux
 import "std/os/linux_fs.asm" as linux_fs
 import "std/os/linux_proc.asm" as lproc
 import "std/os/epoll_linux.asm" as epl
+import "std/os/sync_linux.asm" as sync
+import "std/os/thread_linux.asm" as thr
+import "std/net/http.asm" as http
+import "std/net/dns.asm" as dns
+import "std/net/ws.asm" as ws
+import "std/os/net_linux.asm" as net
 import "std/cli_posix.asm" as cli
 
 import "src/l2_core/f64_ops.asm" as fm
@@ -52,6 +58,7 @@ import "src/l6_io/codec_vox.asm" as vox
 import "src/l6_io/codec_extra.asm" as extio
 import "src/l7_runtime/wal_intent.asm" as wiw
 import "src/l7_runtime/preview/events.asm" as pev
+import "src/l7_runtime/preview/browser.asm" as brw
 import "src/l7_runtime/mcp.asm" as mcp
 
 // Pin ThreadCtx pointer across both architectures (reserves abi.s5)
@@ -93,11 +100,11 @@ end
 align 4
 regi_main:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-        let r0 @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(out_p: u64, out_l: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(out_p: u64, out_l: u64, http_on: u64, http_port: u64, tok_p: u64, tok_l: u64), align 16
             let argc @ abi.s0, argv @ abi.s1, srcp @ abi.s2, srcl @ abi.s3
             argc = a0
             argv = a1
@@ -147,8 +154,61 @@ regi_main:
                             if r0 ~= 0 then
                                 r0 = 1
                             else
+                                // Optional --preview-http <port> and --preview-token <tok>
+                                t0 = 0
+                                mem64[stack + frame.http_on] = t0
+                                mem64[stack + frame.http_port] = t0
+                                mem64[stack + frame.tok_p] = t0
+                                mem64[stack + frame.tok_l] = t0
+
+                                a0 = argc
+                                a1 = argv
+                                addr @a2, s_flag_preview_http
+                                invoke cli.argv_find_flag
+                                if r0 ~= 0 then
+                                    srcp = r0
+                                    a0 = srcp
+                                    invoke str.len
+                                    a1 = srcp
+                                    a1 += r0
+                                    a0 = srcp
+                                    invoke prs.scan_u32
+                                    if r0 ~= 0 then
+                                        mem64[stack + frame.http_port] = r1
+                                    end
+                                    a0 = argc
+                                    a1 = argv
+                                    addr @a2, s_flag_preview_tok
+                                    invoke cli.argv_find_flag
+                                    if r0 ~= 0 then
+                                        mem64[stack + frame.tok_p] = r0
+                                        a0 = r0
+                                        invoke str.len
+                                        mem64[stack + frame.tok_l] = r0
+                                    end
+                                    addr @a0, g_browser
+                                    addr @a1, g_mcp
+                                    addr @a2, g_mcp
+                                    a2 += mcp.McpServer.bus
+                                    a3 = mem64[stack + frame.http_port]
+                                    a4 = mem64[stack + frame.tok_p]
+                                    a5 = mem64[stack + frame.tok_l]
+                                    invoke brw.browser_preview_start
+                                    if r0 == 0 then
+                                        t0 = 1
+                                        mem64[stack + frame.http_on] = t0
+                                    end
+                                end
+
                                 addr @a0, g_mcp
                                 invoke mcp.mcp_run_stdio
+
+                                // Strict shutdown ordering: join preview thread & release all leases BEFORE store_destroy!
+                                t0 = mem64[stack + frame.http_on]
+                                if t0 ~= 0 then
+                                    addr @a0, g_browser
+                                    invoke brw.browser_preview_stop
+                                end
                                 addr @a0, g_mcp
                                 invoke mcp.mcp_destroy
                                 r0 = 0
@@ -243,9 +303,17 @@ emit blake3.text
 emit crc32c.text
 emit wal.text
 emit linux.text
+emit linux.ipc
+emit linux.net
 emit linux_fs.text
 emit lproc.text
 emit epl.text
+emit sync.text
+emit thr.text
+emit http.text
+emit dns.text
+emit ws.text
+emit net.text
 emit cli.text
 emit fm.text
 emit store.text
@@ -259,6 +327,7 @@ emit vox.text
 emit extio.text
 emit wiw.text
 emit pev.text
+emit brw.text
 emit mcp.text
 
 align 0x1000
@@ -266,18 +335,20 @@ rx_end:
 
 // ---- Strict Page-Isolated Read-Only Segment (PF_R only!) ----
 ro_start:
-s_flag_version: byte "--version", 0
-s_flag_out:     byte "--out", 0
-s_cmd_spec:     byte "spec", 0
-s_cmd_mcp:      byte "mcp", 0
-s_cmd_eval:     byte "eval", 0
+s_flag_version:      byte "--version", 0
+s_flag_out:          byte "--out", 0
+s_flag_preview_http: byte "--preview-http", 0
+s_flag_preview_tok:  byte "--preview-token", 0
+s_cmd_spec:          byte "spec", 0
+s_cmd_mcp:           byte "mcp", 0
+s_cmd_eval:          byte "eval", 0
 
 s_version:
-    byte "regigigas 0.1.0-m1 (pure Kyogre assembly, 3-segment W^X ELF64)\n"
+    byte "regigigas 0.2.0-m2 (pure Kyogre assembly, 3-segment W^X ELF64)\n"
 s_version_end:
 
 s_usage:
-    byte "Usage: regigigas [--version | spec | eval \"<script>\" [--out path] | mcp]\n"
+    byte "Usage: regigigas [--version | spec | eval \"<script>\" [--out path] | mcp [--preview-http <port>] [--preview-token <tok>]]\n"
 s_usage_end:
 
 s_cold_spec:
@@ -289,10 +360,12 @@ emit codec.rodata
 emit def.rodata
 emit crc32c.rodata
 emit png.rodata
+emit ws.rodata
 emit ev.rodata
 emit exp.rodata
 emit extio.rodata
 emit wiw.rodata
+emit brw.rodata
 emit mcp.rodata
 
 align 0x1000
@@ -303,5 +376,6 @@ rw_start:
 region bss, address=rw_start
     g_thread_ctx: reserve abi0.ThreadCtx, align=64
     g_mcp:        reserve mcp.McpServer, align=64
+    g_browser:    reserve brw.BrowserPreview, align=64
 mem_end:
 end
