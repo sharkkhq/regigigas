@@ -13,6 +13,8 @@ REGI_ERR_IO         = -6
 REGI_ERR_CAP        = -7
 REGI_ERR_UNSUP      = -8
 REGI_ERR_CANCELLED  = -9
+REGI_ERR_CYCLE      = -10
+REGI_ERR_LIPSCHITZ  = -11
 
 // ---- All 39 Record Kinds (1..39; 0 = KIND_NONE) ----
 KIND_NONE           = 0
