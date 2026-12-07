@@ -16,6 +16,7 @@ import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/str.asm" as str
+import "std/algo.asm" as algo
 import "std/io.asm" as io
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
@@ -30,6 +31,7 @@ import "std/parse.asm" as prs
 import "std/json.asm" as js
 import "std/enc/codec.asm" as codec
 import "std/compress/deflate.asm" as def
+import "std/compress/lz4.asm" as lz4
 import "std/gfx/png.asm" as png
 import "std/gfx/font5x7.asm" as f57
 import "std/crypto/blake3.asm" as blake3
@@ -57,6 +59,8 @@ import "src/l2_core/csg.asm" as csg
 import "src/l2_core/brick_tree.asm" as bt
 import "src/l4_render/studio.asm" as studio
 import "src/l5_lang/eval.asm" as ev
+import "src/l5_lang/topics_data.asm" as tdata
+import "src/l5_lang/topics.asm" as topics
 import "src/l6_io/export.asm" as exp
 import "src/l6_io/codec_vox.asm" as vox
 import "src/l6_io/codec_extra.asm" as extio
@@ -315,6 +319,7 @@ regi_main:
 // ---- Emit All RX Code Regions ----
 emit mem.text
 emit str.text
+emit algo.text
 emit io.text
 emit atom.text
 emit slab.text
@@ -330,6 +335,7 @@ emit prs.text
 emit js.text
 emit codec.text
 emit def.text
+emit lz4.text
 emit png.text
 emit f57.text
 emit blake3.text
@@ -358,6 +364,7 @@ emit csg.text
 emit bt.text
 emit studio.text
 emit ev.text
+emit topics.text
 emit exp.text
 emit vox.text
 emit extio.text
@@ -400,6 +407,7 @@ emit crc32c.rodata
 emit png.rodata
 emit ws.rodata
 emit ev.rodata
+emit tdata.rodata
 emit exp.rodata
 emit extio.rodata
 emit wiw.rodata

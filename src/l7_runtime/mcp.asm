@@ -10,6 +10,7 @@ import "src/l2_core/store.asm" as store
 import "src/l2_core/edit_mesh.asm" as em
 import "src/l4_render/studio.asm" as studio
 import "src/l5_lang/eval.asm" as ev
+import "src/l5_lang/topics.asm" as topics
 import "src/l6_io/export.asm" as exp
 import "src/l6_io/codec_vox.asm" as vox
 import "src/l6_io/codec_extra.asm" as extio
@@ -151,6 +152,7 @@ s_k_base:         byte "base", 0
 s_k_out:          byte "out", 0
 s_k_inline:       byte "inline", 0
 s_k_topic:        byte "topic", 0
+s_k_page:         byte "page", 0
 s_k_query:        byte "query", 0
 s_k_since:        byte "since", 0
 s_k_rev:          byte "rev", 0
@@ -234,6 +236,8 @@ s_err_bad_rev:     byte "{\"error\":\"invalid_rev\",\"message\":\"revision not f
 s_err_bad_rev_end:
 s_err_bad_rec:     byte "{\"error\":\"not_found\",\"message\":\"record not found\"}"
 s_err_bad_rec_end:
+s_err_bad_topic:   byte "{\"error\":\"not_found\",\"message\":\"unknown topic or page; inspect topic:'root' for the 18 domain topics\"}"
+s_err_bad_topic_end:
 
 s_tx_opened:       byte "{\"tx\":\"tx1\",\"base\":\"r"
 s_tx_opened_end:
@@ -1211,11 +1215,61 @@ mcp_handle_line:
                                                     addr @a2, s_k_topic
                                                     invoke js.json_obj_get
                                                     if r0 >=s 0 then
-                                                        a0 = tbb
-                                                        addr @a1, s_root_topic_doc
-                                                        addr @a2, s_root_topic_doc_end
-                                                        a2 -= a1
-                                                        invoke bb.bb_push_bytes
+                                                        // 1-Hop LZ4 Progressive Disclosure: inspect(topic, page?)
+                                                        a1 = r0
+                                                        a0 = docp
+                                                        a2 = mem64[srv + McpServer.work_base]
+                                                        movi @t0, MCP_OFF_SRC
+                                                        a2 += t0
+                                                        a3 = 64
+                                                        invoke js.json_unescape_str
+                                                        mem64[stack + frame.src_len] = r0
+
+                                                        t0 = 0
+                                                        mem64[stack + frame.tmp_len] = t0
+                                                        a0 = docp
+                                                        a1 = mem64[stack + frame.args_tok]
+                                                        addr @a2, s_k_page
+                                                        invoke js.json_obj_get
+                                                        if r0 >=s 0 then
+                                                            a1 = r0
+                                                            a0 = docp
+                                                            a2 = mem64[srv + McpServer.work_base]
+                                                            movi @t0, MCP_OFF_SRC + 128
+                                                            a2 += t0
+                                                            a3 = 56
+                                                            invoke js.json_unescape_str
+                                                            if r0 >s 0 then
+                                                                mem64[stack + frame.tmp_len] = r0
+                                                            end
+                                                        end
+
+                                                        a0 = mem64[srv + McpServer.work_base]
+                                                        movi @t0, MCP_OFF_SRC
+                                                        a0 += t0
+                                                        a1 = mem64[stack + frame.src_len]
+                                                        a2 = a0
+                                                        a2 += 128
+                                                        a3 = mem64[stack + frame.tmp_len]
+                                                        a4 = mem64[srv + McpServer.work_base]
+                                                        movi @t0, MCP_OFF_EXP
+                                                        a4 += t0
+                                                        movi @a5, 4096
+                                                        invoke topics.topics_lookup
+                                                        if r0 ~= 0 then
+                                                            a2 = r1
+                                                            a1 = r0
+                                                            a0 = tbb
+                                                            invoke bb.bb_push_bytes
+                                                        else
+                                                            t0 = 1
+                                                            mem64[stack + frame.is_err] = t0
+                                                            a0 = tbb
+                                                            addr @a1, s_err_bad_topic
+                                                            addr @a2, s_err_bad_topic_end
+                                                            a2 -= a1
+                                                            invoke bb.bb_push_bytes
+                                                        end
                                                     else
                                                         // Resolve head or pinned "rev"
                                                         a0 = srv

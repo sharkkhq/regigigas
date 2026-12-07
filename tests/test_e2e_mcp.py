@@ -192,7 +192,8 @@ def main() -> None:
     assert len(lines[1]) == 1952, f"tools/list len={len(lines[1])}"
     assert json.loads(lines[1])["id"] == 0
     assert json.loads(lines[2])["id"] == 1 and json.loads(lines[2])["result"] == {}
-    assert "Regigigas Topics" in json.loads(lines[3])["result"]["content"][0]["text"]
+    root_doc = json.loads(json.loads(lines[3])["result"]["content"][0]["text"])
+    assert root_doc["topic"] == "root" and len(root_doc["topics"]) == 18 and "fields" in root_doc["topics"]
 
     # Validate eval + inline base64 PNG + ALL 8 export formats!
     r_eval = json.loads(lines[4])
