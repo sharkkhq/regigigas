@@ -14,7 +14,7 @@ STD_CHECK_HIDE ?= -H alias-clobber -H redundant-move -H pin-clobber
 SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/store.asm \
            src/l2_core/edit_mesh.asm src/l2_core/csg.asm src/l2_core/brick_tree.asm \
            src/l4_render/studio.asm src/l5_lang/eval.asm src/l6_io/export.asm \
-           src/l6_io/codec_vox.asm src/l7_runtime/mcp.asm
+           src/l6_io/codec_vox.asm src/l6_io/codec_extra.asm src/l7_runtime/mcp.asm
 
 .PHONY: all check test test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-mcp clean
 

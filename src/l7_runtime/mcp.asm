@@ -12,6 +12,7 @@ import "src/l4_render/studio.asm" as studio
 import "src/l5_lang/eval.asm" as ev
 import "src/l6_io/export.asm" as exp
 import "src/l6_io/codec_vox.asm" as vox
+import "src/l6_io/codec_extra.asm" as extio
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/str.asm" as str
@@ -171,6 +172,9 @@ s_ext_obj:        byte ".obj"
 s_ext_stl:        byte ".stl"
 s_ext_glb:        byte ".glb"
 s_ext_vox:        byte ".vox"
+s_ext_ply:        byte ".ply"
+s_ext_3mf:        byte ".3mf"
+s_ext_svg:        byte ".svg"
 s_iso_sub:        byte "iso"
 s_topic_root:     byte "root", 0
 s_q_lint:         byte "lint"
@@ -667,7 +671,43 @@ mcp_export_artifact:
                                     addr_stack @a2, frame.exp_bb
                                     invoke vox.export_vox
                                 else
-                                    r0 = abi0.REGI_ERR_IO
+                                    // 6. Check .ply (Stanford PLY)
+                                    a0 = ext_ptr
+                                    addr @a1, s_ext_ply
+                                    a2 = 4
+                                    invoke mem.eq
+                                    if r0 ~= 0 then
+                                        addr_stack @a0, frame.meshes
+                                        a1 = mem64[stack + frame.mcnt]
+                                        addr_stack @a2, frame.exp_bb
+                                        invoke extio.export_ply
+                                    else
+                                        // 7. Check .3mf (3D Manufacturing Format ZIP)
+                                        a0 = ext_ptr
+                                        addr @a1, s_ext_3mf
+                                        a2 = 4
+                                        invoke mem.eq
+                                        if r0 ~= 0 then
+                                            addr_stack @a0, frame.meshes
+                                            a1 = mem64[stack + frame.mcnt]
+                                            addr_stack @a2, frame.exp_bb
+                                            invoke extio.export_3mf
+                                        else
+                                            // 8. Check .svg (4-view vector drafting sheet)
+                                            a0 = ext_ptr
+                                            addr @a1, s_ext_svg
+                                            a2 = 4
+                                            invoke mem.eq
+                                            if r0 ~= 0 then
+                                                addr_stack @a0, frame.meshes
+                                                a1 = mem64[stack + frame.mcnt]
+                                                addr_stack @a2, frame.exp_bb
+                                                invoke extio.export_svg
+                                            else
+                                                r0 = abi0.REGI_ERR_IO
+                                            end
+                                        end
+                                    end
                                 end
                             end
                         end

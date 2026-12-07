@@ -44,6 +44,7 @@ import "src/l4_render/studio.asm" as studio
 import "src/l5_lang/eval.asm" as ev
 import "src/l6_io/export.asm" as exp
 import "src/l6_io/codec_vox.asm" as vox
+import "src/l6_io/codec_extra.asm" as extio
 import "src/l7_runtime/mcp.asm" as mcp
 
 // Pin ThreadCtx pointer across both architectures (reserves abi.s5)
@@ -243,6 +244,7 @@ emit studio.text
 emit ev.text
 emit exp.text
 emit vox.text
+emit extio.text
 emit mcp.text
 
 align 0x1000
@@ -274,6 +276,7 @@ emit def.rodata
 emit png.rodata
 emit ev.rodata
 emit exp.rodata
+emit extio.rodata
 emit mcp.rodata
 
 align 0x1000
