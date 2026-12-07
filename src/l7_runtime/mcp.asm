@@ -11,6 +11,7 @@ import "src/l2_core/edit_mesh.asm" as em
 import "src/l4_render/studio.asm" as studio
 import "src/l5_lang/eval.asm" as ev
 import "src/l6_io/export.asm" as exp
+import "src/l6_io/codec_vox.asm" as vox
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/str.asm" as str
@@ -85,7 +86,7 @@ contract mcp_export_artifact
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 1792
+    stack_max 2304
     stack_net 0
 end
 
@@ -169,6 +170,7 @@ s_ext_png:        byte ".png"
 s_ext_obj:        byte ".obj"
 s_ext_stl:        byte ".stl"
 s_ext_glb:        byte ".glb"
+s_ext_vox:        byte ".vox"
 s_iso_sub:        byte "iso"
 s_topic_root:     byte "root", 0
 s_q_lint:         byte "lint"
@@ -654,7 +656,19 @@ mcp_export_artifact:
                                 addr_stack @a2, frame.exp_bb
                                 invoke exp.export_glb
                             else
-                                r0 = abi0.REGI_ERR_IO
+                                // 5. Check .vox (MagicaVoxel 150)
+                                a0 = ext_ptr
+                                addr @a1, s_ext_vox
+                                a2 = 4
+                                invoke mem.eq
+                                if r0 ~= 0 then
+                                    addr_stack @a0, frame.meshes
+                                    a1 = mem64[stack + frame.mcnt]
+                                    addr_stack @a2, frame.exp_bb
+                                    invoke vox.export_vox
+                                else
+                                    r0 = abi0.REGI_ERR_IO
+                                end
                             end
                         end
                     end

@@ -21,6 +21,7 @@ import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
 import "std/ds/seqlock.asm" as seqlock
 import "std/ds/bytebuf.asm" as bb
+import "std/math_f16.asm" as f16
 import "std/math_f64.asm" as math
 import "std/fmt.asm" as fmt
 import "std/fmt_float.asm" as ff
@@ -38,9 +39,11 @@ import "src/l2_core/f64_ops.asm" as fm
 import "src/l2_core/store.asm" as store
 import "src/l2_core/edit_mesh.asm" as em
 import "src/l2_core/csg.asm" as csg
+import "src/l2_core/brick_tree.asm" as bt
 import "src/l4_render/studio.asm" as studio
 import "src/l5_lang/eval.asm" as ev
 import "src/l6_io/export.asm" as exp
+import "src/l6_io/codec_vox.asm" as vox
 import "src/l7_runtime/mcp.asm" as mcp
 
 // Pin ThreadCtx pointer across both architectures (reserves abi.s5)
@@ -218,6 +221,7 @@ emit slab.text
 emit slab.linux
 emit seqlock.text
 emit bb.text
+emit f16.text
 emit math.text
 emit fmt.text
 emit ff.text
@@ -234,9 +238,11 @@ emit fm.text
 emit store.text
 emit em.text
 emit csg.text
+emit bt.text
 emit studio.text
 emit ev.text
 emit exp.text
+emit vox.text
 emit mcp.text
 
 align 0x1000
