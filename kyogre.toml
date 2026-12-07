@@ -1,10 +1,10 @@
 # Regigigas — Agent-First 3D Creation Runtime in Pure Kyogre Assembly
 
 [packages]
-kstd = "lib/kstd"
-regi_core = "src/core"
-regi_lang = "src/lang"
-regi_mcp = "src/mcp"
-regi_render = "src/render"
-regi_preview = "src/preview"
-regi_io = "src/io"
+l0_abi = "src/l0_abi"
+l2_core = "src/l2_core"
+l3_domain = "src/l3_domain"
+l4_render = "src/l4_render"
+l5_lang = "src/l5_lang"
+l6_io = "src/l6_io"
+l7_runtime = "src/l7_runtime"
