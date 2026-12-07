@@ -14,6 +14,7 @@ import "src/l6_io/export.asm" as exp
 import "src/l6_io/codec_vox.asm" as vox
 import "src/l6_io/codec_extra.asm" as extio
 import "src/l7_runtime/wal_intent.asm" as wiw
+import "src/l7_runtime/preview/events.asm" as pev
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/str.asm" as str
@@ -42,7 +43,7 @@ MCP_RESP_CAP        = 1572864
 MCP_INLINE_PNG_MAX  = 524288            // 512 KiB per-image inline cap (spec §03)
 MCP_MAX_TOKS        = 256
 
-// ---- MCP Server State (832 bytes) ----
+// ---- MCP Server State (1408 bytes) ----
 struct McpServer, layout=c
     st:        u8[384]                  // +0   store.Store
     sess:      u8[144]                  // +384 ev.EvalSession
@@ -53,12 +54,14 @@ struct McpServer, layout=c
     tx_open:   u32                      // +700 1 if open_tx active
     iw:        u8[80]                   // +704 wiw.IntentWal (.regigigas/intent.wal)
     _reserved: u8[48]                   // +784..831
+    bus:       u8[576]                  // +832 pev.PreviewBus (lock-free SPSC + eventfd2)
 end
-assert McpServer.SIZE == 832
+assert McpServer.SIZE == 1408
 assert McpServer.sess == 384
 assert McpServer.open_tx == 528
 assert McpServer.fb == 592
 assert McpServer.iw == 704
+assert McpServer.bus == 832
 
 // ---- Contracts ----
 
@@ -259,6 +262,9 @@ s_rec_f:           byte " F="
 s_rec_wt:          byte " WT="
 s_quote_close:     byte "\"}"
 s_brace_close:     byte "}"
+s_ev_eval:         byte "eval"
+s_ev_commit:       byte "tx_commit"
+s_ev_restore:      byte "tx_restore"
 end
 
 region text
@@ -424,6 +430,10 @@ mcp_init:
                                 a0 = srv
                                 a0 += McpServer.iw
                                 invoke wiw.wal_intent_open
+                                // 7. Init lock-free out-of-band PreviewBus (channels disabled until --preview/--preview-http)
+                                a0 = srv
+                                a0 += McpServer.bus
+                                invoke pev.preview_bus_init
                                 r0 = abi0.REGI_OK
                             end
                         end
@@ -443,6 +453,12 @@ mcp_destroy:
             let srv @ abi.s0
             srv = a0
 
+            a0 = srv
+            a0 += McpServer.bus
+            invoke pev.preview_bus_signal_stop
+            a0 = srv
+            a0 += McpServer.bus
+            invoke pev.preview_bus_destroy
             a0 = srv
             a0 += McpServer.iw
             invoke wiw.wal_intent_close
@@ -1055,6 +1071,14 @@ mcp_handle_line:
                                                                     invoke bb.bb_push_bytes
                                                                 else
                                                                     a0 = srv
+                                                                    a0 += McpServer.bus
+                                                                    a1 = abi0.EV_AGENT_OP_BEGIN
+                                                                    a2 = 0
+                                                                    addr @a3, s_ev_eval
+                                                                    a4 = 4
+                                                                    invoke pev.preview_bus_emit
+
+                                                                    a0 = srv
                                                                     a0 += McpServer.sess
                                                                     addr_stack @a1, frame.auto_tx
                                                                     a2 = mem64[srv + McpServer.work_base]
@@ -1069,6 +1093,13 @@ mcp_handle_line:
                                                                         a0 = srv
                                                                         addr_stack @a1, frame.auto_tx
                                                                         invoke store.store_tx_abort
+                                                                        a0 = srv
+                                                                        a0 += McpServer.bus
+                                                                        a1 = abi0.EV_AGENT_OP_END
+                                                                        a2 = 0
+                                                                        addr @a3, s_ev_eval
+                                                                        a4 = 4
+                                                                        invoke pev.preview_bus_emit
                                                                     else
                                                                         a0 = srv
                                                                         addr_stack @a1, frame.auto_tx
@@ -1076,8 +1107,30 @@ mcp_handle_line:
                                                                         if r1 ~= 0 then
                                                                             t0 = 1
                                                                             mem64[stack + frame.is_err] = t0
+                                                                            a0 = srv
+                                                                            a0 += McpServer.bus
+                                                                            a1 = abi0.EV_AGENT_OP_END
+                                                                            a2 = 0
+                                                                            addr @a3, s_ev_eval
+                                                                            a4 = 4
+                                                                            invoke pev.preview_bus_emit
                                                                         else
                                                                             mem64[stack + frame.rev_ptr] = r0
+                                                                            a2 = mem64[r0 + abi0.Revision.revision_id]
+                                                                            a0 = srv
+                                                                            a0 += McpServer.bus
+                                                                            a1 = abi0.EV_REVISION_COMMITTED
+                                                                            addr @a3, s_ev_eval
+                                                                            a4 = 4
+                                                                            invoke pev.preview_bus_emit
+                                                                            a0 = mem64[stack + frame.rev_ptr]
+                                                                            a2 = mem64[a0 + abi0.Revision.revision_id]
+                                                                            a0 = srv
+                                                                            a0 += McpServer.bus
+                                                                            a1 = abi0.EV_AGENT_OP_END
+                                                                            addr @a3, s_ev_eval
+                                                                            a4 = 4
+                                                                            invoke pev.preview_bus_emit
                                                                             // Process optional fused out[] array!
                                                                             a0 = docp
                                                                             a1 = mem64[stack + frame.args_tok]
@@ -1411,6 +1464,13 @@ mcp_handle_line:
                                                                         t0 = 0
                                                                         mem32[srv + McpServer.tx_open] = t0:32
                                                                         mem64[stack + frame.rev_ptr] = r0
+                                                                        a2 = mem64[r0 + abi0.Revision.revision_id]
+                                                                        a0 = srv
+                                                                        a0 += McpServer.bus
+                                                                        a1 = abi0.EV_REVISION_COMMITTED
+                                                                        addr @a3, s_ev_commit
+                                                                        a4 = 9
+                                                                        invoke pev.preview_bus_emit
                                                                         a0 = tbb
                                                                         addr @a1, s_tx_committed
                                                                         addr @a2, s_tx_committed_end
@@ -1496,6 +1556,13 @@ mcp_handle_line:
                                                                                     invoke bb.bb_push_bytes
                                                                                 else
                                                                                     mem64[stack + frame.rev_ptr] = r0
+                                                                                    a2 = mem64[r0 + abi0.Revision.revision_id]
+                                                                                    a0 = srv
+                                                                                    a0 += McpServer.bus
+                                                                                    a1 = abi0.EV_REVISION_COMMITTED
+                                                                                    addr @a3, s_ev_restore
+                                                                                    a4 = 10
+                                                                                    invoke pev.preview_bus_emit
                                                                                     a0 = tbb
                                                                                     addr @a1, s_tx_restored
                                                                                     addr @a2, s_tx_restored_end
@@ -1804,6 +1871,13 @@ mcp_cli_eval:
                 addr_stack @a1, frame.tx
                 invoke store.store_tx_commit
                 mem64[stack + frame.revp] = r0
+                a2 = mem64[r0 + abi0.Revision.revision_id]
+                a0 = srv
+                a0 += McpServer.bus
+                a1 = abi0.EV_REVISION_COMMITTED
+                addr @a3, s_ev_eval
+                a4 = 4
+                invoke pev.preview_bus_emit
 
                 // Print eval output
                 addr_stack @a0, frame.tbb

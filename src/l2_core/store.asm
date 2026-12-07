@@ -178,6 +178,14 @@ contract store_rev_by_id
     stack_net 0
 end
 
+contract store_rev_acquire_by_id
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 128
+    stack_net 0
+end
+
 contract store_get_slot
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
@@ -652,6 +660,40 @@ store_rev_by_id:
             res = mem64[t0 + t1]
         else
             res = 0
+        end
+        ret
+    end
+
+// store_rev_acquire_by_id(arg0=*Store, arg1=rev_id) -> ret0=*Revision (refcount++) or 0
+align 4
+store_rev_acquire_by_id:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let r0 @ abi.ret0
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            let st @ abi.s0, rid @ abi.s1, seq @ abi.s2, rev @ abi.s3
+            st = a0
+            rid = a1
+            repeat
+                a0 = st
+                invoke seqlock.seqlock_read_begin
+                seq = r0
+                a0 = st
+                a1 = rid
+                invoke store_rev_by_id
+                rev = r0
+                a0 = st
+                a1 = seq
+                invoke seqlock.seqlock_read_retry
+            until r0 == 0
+
+            if rev ~= 0 then
+                a0 = rev
+                a0 += abi0.Revision.refcount
+                a1 = 1
+                invoke atom.atomic_fetch_add_u32
+            end
+            r0 = rev
         end
         ret
     end

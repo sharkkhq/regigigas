@@ -20,6 +20,7 @@ import "std/io.asm" as io
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
 import "std/ds/seqlock.asm" as seqlock
+import "std/ds/spsc.asm" as spsc
 import "std/ds/bytebuf.asm" as bb
 import "std/math_f16.asm" as f16
 import "std/math_f64.asm" as math
@@ -35,6 +36,8 @@ import "std/hash/crc32c.asm" as crc32c
 import "std/storage/wal.asm" as wal
 import "std/os/linux.asm" as linux
 import "std/os/linux_fs.asm" as linux_fs
+import "std/os/linux_proc.asm" as lproc
+import "std/os/epoll_linux.asm" as epl
 import "std/cli_posix.asm" as cli
 
 import "src/l2_core/f64_ops.asm" as fm
@@ -48,6 +51,7 @@ import "src/l6_io/export.asm" as exp
 import "src/l6_io/codec_vox.asm" as vox
 import "src/l6_io/codec_extra.asm" as extio
 import "src/l7_runtime/wal_intent.asm" as wiw
+import "src/l7_runtime/preview/events.asm" as pev
 import "src/l7_runtime/mcp.asm" as mcp
 
 // Pin ThreadCtx pointer across both architectures (reserves abi.s5)
@@ -224,6 +228,7 @@ emit atom.text
 emit slab.text
 emit slab.linux
 emit seqlock.text
+emit spsc.text
 emit bb.text
 emit f16.text
 emit math.text
@@ -239,6 +244,8 @@ emit crc32c.text
 emit wal.text
 emit linux.text
 emit linux_fs.text
+emit lproc.text
+emit epl.text
 emit cli.text
 emit fm.text
 emit store.text
@@ -251,6 +258,7 @@ emit exp.text
 emit vox.text
 emit extio.text
 emit wiw.text
+emit pev.text
 emit mcp.text
 
 align 0x1000
