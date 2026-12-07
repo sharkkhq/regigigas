@@ -1,9 +1,10 @@
-// src/main.asm — Regigigas Standalone Dual-Arch 3-Segment W^X ELF64 Binary Spine
+// src/main.asm — Regigigas Standalone Dual-Arch 3-Segment W^X ELF64 Binary
 // Targets: sysv_x64 & aapcs64 (100% pure Kyogre assembly, zero libc, strict RX + RO + RW ELF64)
 // Subcommands:
-//   regigigas --version     Print version & ABI identity
-//   regigigas spec          Print cold Regigigas script specification
-//   regigigas mcp           Stdio JSON-RPC 2.0 MCP server
+//   regigigas --version
+//   regigigas spec
+//   regigigas eval "<script>" [--out file.png|file.obj|file.stl|file.glb]
+//   regigigas mcp
 
 if_arch x86
     bits 64
@@ -16,8 +17,30 @@ import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "std/io.asm" as io
+import "std/atomic.asm" as atom
+import "std/slab.asm" as slab
+import "std/ds/seqlock.asm" as seqlock
+import "std/ds/bytebuf.asm" as bb
+import "std/math_f64.asm" as math
+import "std/fmt.asm" as fmt
+import "std/fmt_float.asm" as ff
+import "std/parse.asm" as prs
+import "std/json.asm" as js
+import "std/enc/codec.asm" as codec
+import "std/compress/deflate.asm" as def
+import "std/gfx/png.asm" as png
+import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
+import "std/os/linux_fs.asm" as linux_fs
 import "std/cli_posix.asm" as cli
+
+import "src/l2_core/f64_ops.asm" as fm
+import "src/l2_core/store.asm" as store
+import "src/l2_core/edit_mesh.asm" as em
+import "src/l4_render/studio.asm" as studio
+import "src/l5_lang/eval.asm" as ev
+import "src/l6_io/export.asm" as exp
+import "src/l7_runtime/mcp.asm" as mcp
 
 // Pin ThreadCtx pointer across both architectures (reserves abi.s5)
 pin rt @ sysv_x64:r15, aapcs64:x28
@@ -26,20 +49,12 @@ pin rt @ sysv_x64:r15, aapcs64:x28
 ehdr:
     emit elf.elf64_wx3_header(entry=_start, base=ehdr, rx_size=rx_end - ehdr, ro_off=ro_start - ehdr, ro_vaddr=ro_start, ro_size=ro_end - ro_start, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=mem_end - rw_start)
 
-// ---- Contracts ----
+// ---- Contract ----
 contract regi_main
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, rt, flags
-    stack_max 256
-    stack_net 0
-end
-
-contract _mcp_loop
-    inputs    none
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_max 192
+    clobbers  abi.volatile, rt, flags
+    stack_max 5120
     stack_net 0
 end
 
@@ -62,92 +77,16 @@ elseif_arch x86
     syscall
 end
 
-// ---- Minimal Stdio JSON-RPC 2.0 MCP Loop (Upgraded in M1d to full std/json.asm dispatch) ----
-align 4
-_mcp_loop:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-        let r0 @ abi.ret0
-
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-            let brp @ abi.s0, lbuf @ abi.s1, llen @ abi.s2
-            addr @brp, g_br
-            addr @lbuf, g_line_buf
-
-            a0 = brp
-            a1 = 0
-            addr @a2, g_read_buf
-            a3 = 4096
-            invoke io.br_init
-
-            repeat
-                a0 = brp
-                a1 = lbuf
-                a2 = 4096
-                invoke io.br_read_line
-                if r0 <=s 0 then
-                    break
-                end
-                llen = r0
-
-                // Check "tools/list" via official std/str.asm find_substr
-                a0 = lbuf
-                a1 = llen
-                addr @a2, s_m_tools_list
-                addr @a3, s_m_tools_list_end
-                a3 -= a2
-                invoke str.find_substr
-                if r0 >=s 0 then
-                    a0 = 1
-                    addr @a1, s_resp_tools_list
-                    addr @a2, s_resp_tools_list_end
-                    a2 -= a1
-                    invoke linux.write_all
-                else
-                    a0 = lbuf
-                    a1 = llen
-                    addr @a2, s_m_init
-                    addr @a3, s_m_init_end
-                    a3 -= a2
-                    invoke str.find_substr
-                    if r0 >=s 0 then
-                        a0 = 1
-                        addr @a1, s_resp_init
-                        addr @a2, s_resp_init_end
-                        a2 -= a1
-                        invoke linux.write_all
-                    else
-                        a0 = lbuf
-                        a1 = llen
-                        addr @a2, s_m_ping
-                        addr @a3, s_m_ping_end
-                        a3 -= a2
-                        invoke str.find_substr
-                        if r0 >=s 0 then
-                            a0 = 1
-                            addr @a1, s_resp_ping
-                            addr @a2, s_resp_ping_end
-                            a2 -= a1
-                            invoke linux.write_all
-                        end
-                    end
-                end
-            until brp == 0
-            r0 = 0
-        end
-        ret
-    end
-
-// ---- Main Entrypoint ----
+// ---- Main Dispatcher ----
 align 4
 regi_main:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
         let t0 @ abi.t0
 
-        frame save abi.lr, abi.s0, abi.s1, align 16
-            let argc @ abi.s0, argv @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(out_p: u64, out_l: u64), align 16
+            let argc @ abi.s0, argv @ abi.s1, srcp @ abi.s2, srcl @ abi.s3
             argc = a0
             argv = a1
 
@@ -190,14 +129,77 @@ regi_main:
                         addr @a1, s_cmd_mcp
                         invoke str.eq
                         if r0 ~= 0 then
-                            invoke _mcp_loop
+                            addr @a0, g_mcp
+                            a1 = 4096
+                            invoke mcp.mcp_init
+                            if r0 ~= 0 then
+                                r0 = 1
+                            else
+                                addr @a0, g_mcp
+                                invoke mcp.mcp_run_stdio
+                                addr @a0, g_mcp
+                                invoke mcp.mcp_destroy
+                                r0 = 0
+                            end
                         else
-                            a0 = 1
-                            addr @a1, s_usage
-                            addr @a2, s_usage_end
-                            a2 -= a1
-                            invoke linux.write_all
-                            r0 = 1
+                            a0 = mem64[argv + 8]
+                            addr @a1, s_cmd_eval
+                            invoke str.eq
+                            if r0 ~= 0 then
+                                if argc <u 3 then
+                                    a0 = 1
+                                    addr @a1, s_usage
+                                    addr @a2, s_usage_end
+                                    a2 -= a1
+                                    invoke linux.write_all
+                                    r0 = 1
+                                else
+                                    srcp = mem64[argv + 16]
+                                    a0 = srcp
+                                    invoke str.len
+                                    srcl = r0
+
+                                    // Optional --out <path>
+                                    t0 = 0
+                                    mem64[stack + frame.out_p] = t0
+                                    mem64[stack + frame.out_l] = t0
+                                    a0 = argc
+                                    a1 = argv
+                                    addr @a2, s_flag_out
+                                    invoke cli.argv_find_flag
+                                    if r0 ~= 0 then
+                                        mem64[stack + frame.out_p] = r0
+                                        a0 = r0
+                                        invoke str.len
+                                        mem64[stack + frame.out_l] = r0
+                                    end
+
+                                    addr @a0, g_mcp
+                                    a1 = 4096
+                                    invoke mcp.mcp_init
+                                    if r0 ~= 0 then
+                                        r0 = 1
+                                    else
+                                        addr @a0, g_mcp
+                                        a1 = srcp
+                                        a2 = srcl
+                                        a3 = mem64[stack + frame.out_p]
+                                        a4 = mem64[stack + frame.out_l]
+                                        invoke mcp.mcp_cli_eval
+                                        srcl = r0
+                                        addr @a0, g_mcp
+                                        invoke mcp.mcp_destroy
+                                        r0 = srcl
+                                    end
+                                end
+                            else
+                                a0 = 1
+                                addr @a1, s_usage
+                                addr @a2, s_usage_end
+                                a2 -= a1
+                                invoke linux.write_all
+                                r0 = 1
+                            end
                         end
                     end
                 end
@@ -206,12 +208,34 @@ regi_main:
         ret
     end
 
-// ---- Emit RX Library Regions ----
+// ---- Emit All RX Code Regions ----
 emit mem.text
 emit str.text
 emit io.text
+emit atom.text
+emit slab.text
+emit slab.linux
+emit seqlock.text
+emit bb.text
+emit math.text
+emit fmt.text
+emit ff.text
+emit prs.text
+emit js.text
+emit codec.text
+emit def.text
+emit png.text
+emit blake3.text
 emit linux.text
+emit linux_fs.text
 emit cli.text
+emit fm.text
+emit store.text
+emit em.text
+emit studio.text
+emit ev.text
+emit exp.text
+emit mcp.text
 
 align 0x1000
 rx_end:
@@ -219,40 +243,30 @@ rx_end:
 // ---- Strict Page-Isolated Read-Only Segment (PF_R only!) ----
 ro_start:
 s_flag_version: byte "--version", 0
+s_flag_out:     byte "--out", 0
 s_cmd_spec:     byte "spec", 0
 s_cmd_mcp:      byte "mcp", 0
+s_cmd_eval:     byte "eval", 0
 
 s_version:
     byte "regigigas 0.1.0-m1 (pure Kyogre assembly, 3-segment W^X ELF64)\n"
 s_version_end:
 
 s_usage:
-    byte "Usage: regigigas [--version | spec | mcp]\n"
+    byte "Usage: regigigas [--version | spec | eval \"<script>\" [--out path] | mcp]\n"
 s_usage_end:
 
 s_cold_spec:
     byte "Regigigas script: units mm; let w=20mm; _tmp=box(w,10mm,5mm); Pad=_tmp|move((0mm,0mm,2mm)); ?observe(); Named args use key:value. let persists; _ names are local. Primitives: box,cyl,cone,sphere,plane; place: move,rot,scale,on,align; finish: mat,mesh_intent. Queries: ?observe(),?lint(),?clearance(a,b). Inspect topic root for syntax and capabilities.\n"
 s_cold_spec_end:
 
-s_m_tools_list: byte "\"tools/list\""
-s_m_tools_list_end:
-s_m_init:       byte "\"initialize\""
-s_m_init_end:
-s_m_ping:       byte "\"ping\""
-s_m_ping_end:
-
-s_resp_init:
-    byte "{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"regigigas\",\"version\":\"0.1.0-m1\"}}}\n"
-s_resp_init_end:
-
-s_resp_ping:
-    byte "{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{}}\n"
-s_resp_ping_end:
-
-// Frozen CI-gated cold tools/list discovery line (1,952 bytes / 501 o200k_base tokens; <= 950 ceiling!)
-s_resp_tools_list:
-    byte "{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"tools\":[{\"name\":\"eval\",\"description\":\"Regigigas script: units mm; let w=20mm; _tmp=box(w,10mm,5mm); Pad=_tmp|move((0mm,0mm,2mm)); ?observe(); Named args use key:value. let persists; _ names are local. Primitives: box,cyl,cone,sphere,plane; place: move,rot,scale,on,align; finish: mat,mesh_intent. Queries: ?observe(),?lint(),?clearance(a,b). Inspect topic root for syntax and capabilities. out[] accepts save() recipes or workspace-relative keys; PNG previews are inline unless inline:false.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"src\":{\"type\":\"string\"},\"tx\":{\"type\":\"string\"},\"base\":{\"type\":\"string\"},\"out\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"inline\":{\"type\":\"boolean\"}},\"required\":[\"src\"],\"additionalProperties\":false}},{\"name\":\"inspect\",\"description\":\"Read a topic, ID, job, delta since rev, or pure query. Use topic root for index.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\"},\"id\":{\"type\":\"string\"},\"job\":{\"type\":\"string\"},\"since\":{\"type\":\"string\"},\"query\":{\"type\":\"string\"},\"page\":{\"type\":\"string\"},\"rev\":{\"type\":\"string\"},\"tx\":{\"type\":\"string\"}},\"oneOf\":[{\"required\":[\"topic\"]},{\"required\":[\"id\"]},{\"required\":[\"job\"]},{\"required\":[\"since\"]},{\"required\":[\"query\"]}],\"additionalProperties\":false}},{\"name\":\"tx\",\"description\":\"Begin, commit, abort, restore revision, or cancel job.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"begin\",\"commit\",\"abort\",\"restore\",\"cancel\"]},\"tx\":{\"type\":\"string\"},\"rev\":{\"type\":\"string\"},\"job\":{\"type\":\"string\"},\"out\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"inline\":{\"type\":\"boolean\"}},\"required\":[\"action\"],\"additionalProperties\":false}},{\"name\":\"export\",\"description\":\"Save an artifact from head or a pinned revision.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"spec\":{\"type\":\"string\"},\"rev\":{\"type\":\"string\"},\"inline\":{\"type\":\"boolean\"}},\"required\":[\"spec\"],\"additionalProperties\":false}}]}}\n"
-s_resp_tools_list_end:
+emit math.rodata
+emit codec.rodata
+emit def.rodata
+emit png.rodata
+emit ev.rodata
+emit exp.rodata
+emit mcp.rodata
 
 align 0x1000
 ro_end:
@@ -261,8 +275,6 @@ ro_end:
 rw_start:
 region bss, address=rw_start
     g_thread_ctx: reserve abi0.ThreadCtx, align=64
-    g_br:         reserve io.BufReader, align=8
-    g_read_buf:   reserve u8[4096], align=16
-    g_line_buf:   reserve u8[4096], align=16
+    g_mcp:        reserve mcp.McpServer, align=64
 mem_end:
 end
