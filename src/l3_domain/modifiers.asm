@@ -9,7 +9,7 @@ import "src/l2_core/edit_mesh.asm" as em
 import "src/l2_core/csg.asm" as csg
 import "src/l2_core/brick_tree.asm" as bt
 import "src/l3_domain/sdf/field.asm" as sdf
-import "src/l5_lang/topics.asm" as topics
+import "std/mem.asm" as mem
 
 if_arch x86
     bits 64
@@ -39,6 +39,15 @@ MOD_STRETCH        = 43
 
 // ---- Contracts ----
 
+// _mod_ensure_cap(arg0=*EditMesh, arg1=need_verts, arg2=need_tris) -> ret0=REGI_OK|err
+contract _mod_ensure_cap
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 384
+    stack_net 0
+end
+
 // mod_apply_mesh(arg0=mod_id, arg1=*EditMesh dst_inout, arg2=p0_f64, arg3=p1_f64, arg4=p2_u64) -> ret0=REGI_OK|err
 contract mod_apply_mesh
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
@@ -62,7 +71,7 @@ contract mod_array_linear
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 512
+    stack_max 640
     stack_net 0
 end
 
@@ -85,6 +94,120 @@ contract mod_subdivide_mid
 end
 
 region text
+
+// ---- Helper: Grow EditMesh SoA capacity in-place if below (need_v, need_t) ----
+align 4
+_mod_ensure_cap:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(tmp: u8[96], vc: u64, tc: u64), align 16
+            let mp @ abi.s0, nv @ abi.s1, nt @ abi.s2
+            mp = a0
+            nv = a1
+            nt = a2
+            r0 = abi0.REGI_OK
+
+            t0 = mem32[mp + abi0.EditMesh.vert_cap]
+            t1 = mem32[mp + abi0.EditMesh.tri_cap]
+            if t0 >=u nv then
+                if t1 >=u nt then
+                    r0 = abi0.REGI_OK
+                else
+                    t0 = 0
+                end
+            else
+                t0 = 0
+            end
+
+            if t0 == 0 then
+                t0 = mem32[mp + abi0.EditMesh.vert_cap]
+                if nv <u t0 then
+                    nv = t0
+                end
+                t1 = mem32[mp + abi0.EditMesh.tri_cap]
+                if nt <u t1 then
+                    nt = t1
+                end
+                addr_stack @a0, frame.tmp
+                a1 = nv
+                a2 = nt
+                invoke em.mesh_init
+                if r0 == 0 then
+                    t0 = mem32[mp + abi0.EditMesh.vert_count]
+                    mem64[stack + frame.vc] = t0
+                    t1 = mem32[mp + abi0.EditMesh.tri_count]
+                    mem64[stack + frame.tc] = t1
+                    addr_stack @a0, frame.tmp
+                    mem32[a0 + abi0.EditMesh.vert_count] = t0:32
+                    mem32[a0 + abi0.EditMesh.tri_count] = t1:32
+                    t0 = mem32[mp + abi0.EditMesh.mat_rgba]
+                    mem32[a0 + abi0.EditMesh.mat_rgba] = t0:32
+                    t0 = mem32[mp + abi0.EditMesh.mat_mr]
+                    mem32[a0 + abi0.EditMesh.mat_mr] = t0:32
+
+                    a2 = mem64[stack + frame.vc]
+                    a2 <<= 3
+                    if a2 >u 0 then
+                        addr_stack @t0, frame.tmp
+                        a0 = mem64[t0 + abi0.EditMesh.verts_x]
+                        a1 = mem64[mp + abi0.EditMesh.verts_x]
+                        invoke mem.copy
+                        addr_stack @t0, frame.tmp
+                        a0 = mem64[t0 + abi0.EditMesh.verts_y]
+                        a1 = mem64[mp + abi0.EditMesh.verts_y]
+                        a2 = mem64[stack + frame.vc]
+                        a2 <<= 3
+                        invoke mem.copy
+                        addr_stack @t0, frame.tmp
+                        a0 = mem64[t0 + abi0.EditMesh.verts_z]
+                        a1 = mem64[mp + abi0.EditMesh.verts_z]
+                        a2 = mem64[stack + frame.vc]
+                        a2 <<= 3
+                        invoke mem.copy
+                    end
+
+                    a2 = mem64[stack + frame.tc]
+                    a2 <<= 2
+                    if a2 >u 0 then
+                        addr_stack @t0, frame.tmp
+                        a0 = mem64[t0 + abi0.EditMesh.tris_i0]
+                        a1 = mem64[mp + abi0.EditMesh.tris_i0]
+                        invoke mem.copy
+                        addr_stack @t0, frame.tmp
+                        a0 = mem64[t0 + abi0.EditMesh.tris_i1]
+                        a1 = mem64[mp + abi0.EditMesh.tris_i1]
+                        a2 = mem64[stack + frame.tc]
+                        a2 <<= 2
+                        invoke mem.copy
+                        addr_stack @t0, frame.tmp
+                        a0 = mem64[t0 + abi0.EditMesh.tris_i2]
+                        a1 = mem64[mp + abi0.EditMesh.tris_i2]
+                        a2 = mem64[stack + frame.tc]
+                        a2 <<= 2
+                        invoke mem.copy
+                        addr_stack @t0, frame.tmp
+                        a0 = mem64[t0 + abi0.EditMesh.tri_tags]
+                        a1 = mem64[mp + abi0.EditMesh.tri_tags]
+                        a2 = mem64[stack + frame.tc]
+                        a2 <<= 1
+                        invoke mem.copy
+                    end
+
+                    a0 = mp
+                    invoke em.mesh_free
+                    a0 = mp
+                    addr_stack @a1, frame.tmp
+                    a2 = abi0.EditMesh.SIZE
+                    invoke mem.copy
+                    r0 = abi0.REGI_OK
+                end
+            end
+        end
+        ret
+    end
 
 // ---- Mirror Modifier (Watertight! Flips triangle winding so mirrored half keeps outward normals) ----
 
@@ -113,8 +236,14 @@ mod_mirror_mesh:
                     t0 = mem32[mp + abi0.EditMesh.vert_count]
                     mem64[stack + frame.vc] = t0
                     vbase = t0
+                    a1 = t0
+                    a1 <<= 1
                     t0 = mem32[mp + abi0.EditMesh.tri_count]
                     mem64[stack + frame.tc] = t0
+                    a2 = t0
+                    a2 <<= 1
+                    a0 = mp
+                    invoke _mod_ensure_cap
 
                     // Duplicate vertices with negated coordinate along axi
                     i = 0
@@ -214,6 +343,13 @@ mod_array_linear:
             mem64[stack + frame.tc] = t0
 
             if a1 >u 1 then
+                a1 = mem64[stack + frame.vc]
+                t0 = mem64[stack + frame.cnt]
+                a1 *= t0
+                a2 = mem64[stack + frame.tc]
+                a2 *= t0
+                a0 = mp
+                invoke _mod_ensure_cap
                 k = 1
                 t1 = mem64[stack + frame.cnt]
                 while k <u t1 do
@@ -512,6 +648,14 @@ mod_subdivide_mid:
             mp = a0
             t0 = mem32[mp + abi0.EditMesh.tri_count]
             mem64[stack + frame.tc] = t0
+            a1 = t0
+            a1 <<= 2
+            a0 = mem32[mp + abi0.EditMesh.vert_count]
+            a1 += a0
+            a2 = t0
+            a2 <<= 2
+            a0 = mp
+            invoke _mod_ensure_cap
 
             // Split every triangle (v0,v1,v2) into 4 sub-triangles using exact edge midpoints!
             i = 0

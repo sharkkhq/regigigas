@@ -10,10 +10,8 @@ import "src/l0_abi/core.asm" as abi0
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/algo.asm" as algo
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
-import "std/compress/lz4.asm" as lz4
 import "std/math_f16.asm" as f16
 import "std/math_f64.asm" as math
 import "std/crypto/blake3.asm" as blake3
@@ -25,8 +23,6 @@ import "src/l2_core/csg.asm" as csg
 import "src/l2_core/brick_tree.asm" as bt
 import "src/l3_domain/tape_verify.asm" as tv
 import "src/l3_domain/sdf/field.asm" as sdf
-import "src/l5_lang/topics_data.asm" as tdata
-import "src/l5_lang/topics.asm" as topics
 import "src/l3_domain/graph.asm" as ng
 import "src/l3_domain/modifiers.asm" as mods
 
@@ -287,11 +283,9 @@ run_tests:
     end
 
 emit mem.text
-emit algo.text
 emit atom.text
 emit slab.text
 emit slab.linux
-emit lz4.text
 emit f16.text
 emit math.text
 emit blake3.text
@@ -303,7 +297,6 @@ emit csg.text
 emit bt.text
 emit tv.text
 emit sdf.text
-emit topics.text
 emit ng.text
 emit mods.text
 
@@ -315,7 +308,6 @@ s_pass: byte "PASS: test_graph_mods (demand NodeGraph dead-branch pruning + batc
 s_pass_end:
 
 emit math.rodata
-emit tdata.rodata
 
 align 0x1000
 ro_end:
