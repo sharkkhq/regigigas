@@ -200,6 +200,46 @@ contract f64_cos
     stack_net 0
 end
 
+contract f64_exp
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 128
+    stack_net 0
+end
+
+contract f64_log
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 128
+    stack_net 0
+end
+
+contract f64_floor
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 128
+    stack_net 0
+end
+
+contract f64_atan2
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 160
+    stack_net 0
+end
+
+contract f64_hypot
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 160
+    stack_net 0
+end
+
 contract vec3_dot
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
@@ -406,6 +446,43 @@ f64_cos:
     movq rax, xmm0
     ret
 
+align 16
+f64_exp:
+    movq xmm0, rdi
+    call math.exp_f64
+    movq rax, xmm0
+    ret
+
+align 16
+f64_log:
+    movq xmm0, rdi
+    call math.log_f64
+    movq rax, xmm0
+    ret
+
+align 16
+f64_floor:
+    movq xmm0, rdi
+    call math.floor_f64
+    movq rax, xmm0
+    ret
+
+align 16
+f64_atan2:
+    movq xmm0, rdi
+    movq xmm1, rsi
+    call math.atan2_f64
+    movq rax, xmm0
+    ret
+
+align 16
+f64_hypot:
+    movq xmm0, rdi
+    movq xmm1, rsi
+    call math.hypot_f64
+    movq rax, xmm0
+    ret
+
 elseif_arch aarch64
 
 align 4
@@ -541,6 +618,53 @@ f64_cos:
     stp x29, x30, [sp, -16]!
     fmov d0, x0
     bl math.cos_f64
+    fmov x0, d0
+    ldp x29, x30, [sp], 16
+    ret
+
+align 4
+f64_exp:
+    stp x29, x30, [sp, -16]!
+    fmov d0, x0
+    bl math.exp_f64
+    fmov x0, d0
+    ldp x29, x30, [sp], 16
+    ret
+
+align 4
+f64_log:
+    stp x29, x30, [sp, -16]!
+    fmov d0, x0
+    bl math.log_f64
+    fmov x0, d0
+    ldp x29, x30, [sp], 16
+    ret
+
+align 4
+f64_floor:
+    stp x29, x30, [sp, -16]!
+    fmov d0, x0
+    bl math.floor_f64
+    fmov x0, d0
+    ldp x29, x30, [sp], 16
+    ret
+
+align 4
+f64_atan2:
+    stp x29, x30, [sp, -16]!
+    fmov d0, x0
+    fmov d1, x1
+    bl math.atan2_f64
+    fmov x0, d0
+    ldp x29, x30, [sp], 16
+    ret
+
+align 4
+f64_hypot:
+    stp x29, x30, [sp, -16]!
+    fmov d0, x0
+    fmov d1, x1
+    bl math.hypot_f64
     fmov x0, d0
     ldp x29, x30, [sp], 16
     ret
