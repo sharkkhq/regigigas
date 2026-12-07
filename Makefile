@@ -16,9 +16,9 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l4_render/studio.asm src/l5_lang/eval.asm src/l6_io/export.asm \
            src/l6_io/codec_vox.asm src/l6_io/codec_extra.asm \
            src/l7_runtime/wal_intent.asm src/l7_runtime/preview/events.asm \
-           src/l7_runtime/preview/browser.asm src/l7_runtime/mcp.asm
+           src/l7_runtime/preview/browser.asm src/l7_runtime/preview/window.asm src/l7_runtime/mcp.asm
 
-.PHONY: all check test test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-wal test-preview-events test-preview-http test-mcp clean
+.PHONY: all check test test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-wal test-preview-events test-preview-http test-preview-window test-mcp clean
 
 all: regigigas
 
@@ -149,11 +149,14 @@ test-preview-events: tests/test_preview_events.asm src/l7_runtime/preview/events
 test-preview-http: regigigas tests/test_e2e_preview_http.py
 	python3 tests/test_e2e_preview_http.py
 
+test-preview-window: regigigas tests/test_e2e_preview_window.py
+	@if command -v offscreen >/dev/null 2>&1; then python3 tests/test_e2e_preview_window.py; else echo "SKIP: test_e2e_preview_window (offscreen not installed)"; fi
+
 test-mcp: regigigas tests/test_e2e_mcp.py
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . src/main.asm
 	python3 tests/test_e2e_mcp.py
 
-test: test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-wal test-preview-events test-mcp test-preview-http
+test: test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-wal test-preview-events test-mcp test-preview-http test-preview-window
 
 clean:
 	rm -rf regigigas tests/bin build *.lst *.map *.dfg *.d

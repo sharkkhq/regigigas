@@ -31,6 +31,7 @@ import "std/json.asm" as js
 import "std/enc/codec.asm" as codec
 import "std/compress/deflate.asm" as def
 import "std/gfx/png.asm" as png
+import "std/gfx/font5x7.asm" as f57
 import "std/crypto/blake3.asm" as blake3
 import "std/hash/crc32c.asm" as crc32c
 import "std/storage/wal.asm" as wal
@@ -40,6 +41,9 @@ import "std/os/linux_proc.asm" as lproc
 import "std/os/epoll_linux.asm" as epl
 import "std/os/sync_linux.asm" as sync
 import "std/os/thread_linux.asm" as thr
+import "std/os/wayland.asm" as wayland
+import "std/os/x11.asm" as x11c
+import "std/os/linux_window.asm" as lwin
 import "std/net/http.asm" as http
 import "std/net/dns.asm" as dns
 import "std/net/ws.asm" as ws
@@ -59,6 +63,7 @@ import "src/l6_io/codec_extra.asm" as extio
 import "src/l7_runtime/wal_intent.asm" as wiw
 import "src/l7_runtime/preview/events.asm" as pev
 import "src/l7_runtime/preview/browser.asm" as brw
+import "src/l7_runtime/preview/window.asm" as nwin
 import "src/l7_runtime/mcp.asm" as mcp
 
 // Pin ThreadCtx pointer across both architectures (reserves abi.s5)
@@ -70,7 +75,7 @@ ehdr:
 
 // ---- Contract ----
 contract regi_main
-    inputs    abi.arg0, abi.arg1
+    inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, rt, flags
     stack_max 5632
@@ -83,12 +88,15 @@ _start:
 if_arch aarch64
     ldr x0, [sp]
     add x1, sp, 8
+    add x2, x0, 1
+    add x2, x1, x2, lsl 3
     bl regi_main
     mov x8, sys.SYS_EXIT_GROUP
     svc 0
 elseif_arch x86
     mov rdi, qword [rsp]
     lea rsi, [rsp + 8]
+    lea rdx, [rsi + rdi*8 + 8]
     and rsp, -16
     call regi_main
     mov rdi, rax
@@ -104,10 +112,11 @@ regi_main:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(out_p: u64, out_l: u64, http_on: u64, http_port: u64, tok_p: u64, tok_l: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(out_p: u64, out_l: u64, http_on: u64, http_port: u64, tok_p: u64, tok_l: u64, envp_v: u64, win_on: u64), align 16
             let argc @ abi.s0, argv @ abi.s1, srcp @ abi.s2, srcl @ abi.s3
             argc = a0
             argv = a1
+            mem64[stack + frame.envp_v] = a2
 
             // Pin ThreadCtx in rt (r15 / x28)
             addr @t0, g_thread_ctx
@@ -154,12 +163,30 @@ regi_main:
                             if r0 ~= 0 then
                                 r0 = 1
                             else
-                                // Optional --preview-http <port> and --preview-token <tok>
+                                // Optional --preview (native Wayland/X11 window), --preview-http <port>, --preview-token <tok>
                                 t0 = 0
                                 mem64[stack + frame.http_on] = t0
+                                mem64[stack + frame.win_on] = t0
                                 mem64[stack + frame.http_port] = t0
                                 mem64[stack + frame.tok_p] = t0
                                 mem64[stack + frame.tok_l] = t0
+
+                                a0 = argc
+                                a1 = argv
+                                addr @a2, s_flag_preview_win
+                                invoke cli.argv_has_flag
+                                if r0 ~= 0 then
+                                    addr @a0, g_nwin
+                                    addr @a1, g_mcp
+                                    addr @a2, g_mcp
+                                    a2 += mcp.McpServer.bus
+                                    a3 = mem64[stack + frame.envp_v]
+                                    invoke nwin.native_preview_start
+                                    if r0 == 0 then
+                                        t0 = 1
+                                        mem64[stack + frame.win_on] = t0
+                                    end
+                                end
 
                                 a0 = argc
                                 a1 = argv
@@ -203,7 +230,12 @@ regi_main:
                                 addr @a0, g_mcp
                                 invoke mcp.mcp_run_stdio
 
-                                // Strict shutdown ordering: join preview thread & release all leases BEFORE store_destroy!
+                                // Strict shutdown ordering: join ALL preview threads & release ALL leases BEFORE store_destroy!
+                                t0 = mem64[stack + frame.win_on]
+                                if t0 ~= 0 then
+                                    addr @a0, g_nwin
+                                    invoke nwin.native_preview_stop
+                                end
                                 t0 = mem64[stack + frame.http_on]
                                 if t0 ~= 0 then
                                     addr @a0, g_browser
@@ -299,6 +331,7 @@ emit js.text
 emit codec.text
 emit def.text
 emit png.text
+emit f57.text
 emit blake3.text
 emit crc32c.text
 emit wal.text
@@ -310,6 +343,9 @@ emit lproc.text
 emit epl.text
 emit sync.text
 emit thr.text
+emit wayland.text
+emit x11c.text
+emit lwin.text
 emit http.text
 emit dns.text
 emit ws.text
@@ -328,6 +364,7 @@ emit extio.text
 emit wiw.text
 emit pev.text
 emit brw.text
+emit nwin.text
 emit mcp.text
 
 align 0x1000
@@ -337,6 +374,7 @@ rx_end:
 ro_start:
 s_flag_version:      byte "--version", 0
 s_flag_out:          byte "--out", 0
+s_flag_preview_win:  byte "--preview", 0
 s_flag_preview_http: byte "--preview-http", 0
 s_flag_preview_tok:  byte "--preview-token", 0
 s_cmd_spec:          byte "spec", 0
@@ -348,7 +386,7 @@ s_version:
 s_version_end:
 
 s_usage:
-    byte "Usage: regigigas [--version | spec | eval \"<script>\" [--out path] | mcp [--preview-http <port>] [--preview-token <tok>]]\n"
+    byte "Usage: regigigas [--version | spec | eval \"<script>\" [--out path] | mcp [--preview] [--preview-http <port>] [--preview-token <tok>]]\n"
 s_usage_end:
 
 s_cold_spec:
@@ -366,6 +404,7 @@ emit exp.rodata
 emit extio.rodata
 emit wiw.rodata
 emit brw.rodata
+emit nwin.rodata
 emit mcp.rodata
 
 align 0x1000
@@ -377,5 +416,6 @@ region bss, address=rw_start
     g_thread_ctx: reserve abi0.ThreadCtx, align=64
     g_mcp:        reserve mcp.McpServer, align=64
     g_browser:    reserve brw.BrowserPreview, align=64
+    g_nwin:       reserve nwin.NativePreview, align=64
 mem_end:
 end
