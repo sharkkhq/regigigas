@@ -163,7 +163,7 @@ run_tests:
                                                         addr @a3, g_png_out
                                                         a4 = 1024
                                                         a5 = tmp_s
-                                                        invoke png.png_encode
+                                                        invoke png.encode
                                                         if r1 == 0 then
                                                             r0 = 30
                                                         else
@@ -175,7 +175,7 @@ run_tests:
                                                             a3 = 16
                                                             addr @a4, g_png_info
                                                             addr @a5, g_png_scratch
-                                                            invoke png.png_decode
+                                                            invoke png.decode
                                                             if r0 == 0 then
                                                                 r0 = 31
                                                             else

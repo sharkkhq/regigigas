@@ -1524,7 +1524,7 @@ pt_render_png:
                 a3 = mem64[stack + frame.out_p]
                 a4 = mem64[stack + frame.out_c]
                 addr_stack @a5, frame.pscr
-                invoke png.png_encode
+                invoke png.encode
                 mem64[stack + frame.idx] = r0
                 mem64[stack + frame.s] = r1
 

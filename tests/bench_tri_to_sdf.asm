@@ -226,7 +226,7 @@ _write_png_file:
             a4 = mem64[fb + studio.StudioFb.png_cap]
             a5 = fb
             a5 += studio.StudioFb.png_scratch
-            invoke png.png_encode
+            invoke png.encode
             if r1 ~= 0 then
                 mem64[stack + frame.plen] = r0
                 movi @a0, sys.AT_FDCWD

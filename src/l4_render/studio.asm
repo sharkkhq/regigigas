@@ -1660,7 +1660,7 @@ studio_render_single_png:
                 a3 = mem64[fb + StudioFb.png_out]
                 a5 = fb
                 a5 += StudioFb.png_scratch
-                invoke png.png_encode
+                invoke png.encode
                 if r1 == 0 then
                     r0 = 0
                     r1 = abi0.REGI_ERR_IO
@@ -1857,7 +1857,7 @@ studio_render_quad_png:
                 a3 = mem64[fb + StudioFb.png_out]
                 a5 = fb
                 a5 += StudioFb.png_scratch
-                invoke png.png_encode
+                invoke png.encode
                 if r1 == 0 then
                     r0 = 0
                     r1 = abi0.REGI_ERR_IO
