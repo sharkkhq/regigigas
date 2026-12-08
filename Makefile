@@ -22,7 +22,7 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l7_runtime/wal_intent.asm src/l7_runtime/preview/events.asm \
            src/l7_runtime/preview/browser.asm src/l7_runtime/preview/window.asm src/l7_runtime/mcp.asm
 
-.PHONY: all check test test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-render-core test-scene-bvh test-path-trace test-gpu-shader test-mesh-sdf test-qef-remesh test-sculpt test-wal test-preview-events test-preview-http test-preview-window test-m3 test-mcp clean
+.PHONY: all check test test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-render-core test-scene-bvh test-path-trace test-gpu-shader test-mesh-sdf test-qef-remesh test-sculpt test-uv-mikk test-wal test-preview-events test-preview-http test-preview-window test-m3 test-mcp clean
 
 all: regigigas
 
@@ -56,6 +56,7 @@ check:
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_mesh_sdf.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_qef_remesh.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_sculpt.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_uv_mikk.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_wal_hardening.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_preview_events.asm
 
@@ -242,6 +243,15 @@ test-sculpt: tests/test_sculpt.asm src/l3_domain/sculpt/sculpt.asm src/l2_core/e
 	! readelf -lW tests/bin/test_sculpt | grep -q 'INTERP'
 	./tests/bin/test_sculpt
 
+test-uv-mikk: tests/test_uv_mikk.asm src/l3_domain/uv/uv.asm src/l2_core/edit_mesh.asm | tests/bin
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_uv_mikk.asm
+	$(KYOGRE) build --target $(TARGET) --prune -I . tests/test_uv_mikk.asm -o tests/bin/test_uv_mikk
+	chmod +x tests/bin/test_uv_mikk
+	readelf -lW tests/bin/test_uv_mikk | grep -q 'GNU_STACK.*RW '
+	! readelf -lW tests/bin/test_uv_mikk | grep -q 'RWE'
+	! readelf -lW tests/bin/test_uv_mikk | grep -q 'INTERP'
+	./tests/bin/test_uv_mikk
+
 test-wal: tests/test_wal_hardening.asm src/l7_runtime/wal_intent.asm src/l0_abi/core.asm | tests/bin
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_wal_hardening.asm
 	$(KYOGRE) build --target $(TARGET) --prune -I . tests/test_wal_hardening.asm -o tests/bin/test_wal_hardening
@@ -273,7 +283,7 @@ test-mcp: regigigas tests/test_e2e_mcp.py
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . src/main.asm
 	python3 tests/test_e2e_mcp.py
 
-test: test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-render-core test-scene-bvh test-path-trace test-gpu-shader test-mesh-sdf test-qef-remesh test-sculpt test-wal test-preview-events test-mcp test-preview-http test-preview-window test-m3
+test: test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-render-core test-scene-bvh test-path-trace test-gpu-shader test-mesh-sdf test-qef-remesh test-sculpt test-uv-mikk test-wal test-preview-events test-mcp test-preview-http test-preview-window test-m3
 
 clean:
 	rm -rf regigigas tests/bin build *.lst *.map *.dfg *.d
