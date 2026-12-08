@@ -443,7 +443,7 @@ s_cmd_mcp:           byte "mcp", 0
 s_cmd_eval:          byte "eval", 0
 
 s_version:
-    byte "regigigas 0.9.0-m9 (pure Kyogre assembly, 3-segment W^X ELF64)\n"
+    byte "regigigas 1.0.0 (pure Kyogre assembly, 3-segment W^X ELF64)\n"
 s_version_end:
 
 s_usage:

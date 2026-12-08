@@ -34,7 +34,7 @@ def main() -> None:
 
     # 1. CLI --version & spec
     v = subprocess.run([REGI, "--version"], capture_output=True, text=True, check=True)
-    assert "regigigas 0.9.0-m9" in v.stdout
+    assert "regigigas 1.0.0" in v.stdout
     sp = subprocess.run([REGI, "spec"], capture_output=True, text=True, check=True)
     assert "Regigigas script:" in sp.stdout
 
