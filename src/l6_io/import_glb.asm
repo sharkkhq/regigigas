@@ -52,6 +52,15 @@ contract glb_load_png_tex_jailed
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
+    stack_max 2176
+    stack_net 0
+end
+
+// glb_load_png_tex_slot_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=*EditMesh mesh, arg4=mat_slot_0_to_3) -> ret0=REGI_OK|err
+contract glb_load_png_tex_slot_jailed
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
     stack_max 2048
     stack_net 0
 end
@@ -87,6 +96,7 @@ s_k_byteOffset:    byte "byteOffset", 0
 s_k_byteStride:    byte "byteStride", 0
 s_k_count:         byte "count", 0
 s_k_componentType: byte "componentType", 0
+s_k_material:      byte "material", 0
 
 end
 
@@ -224,7 +234,7 @@ glb_import_mesh:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(doc: u8[32], abuf: u64[3], d_p: u64, d_len: u64, j_p: u64, j_len: u64, bin_p: u64, bin_len: u64, tok_p: u64, meshes_t: i64, accs_t: i64, bvs_t: i64, nodes_t: i64, sjoints_t: i64, m_tok: i64, pr_tok: i64, attr_t: i64, pos_acc: i64, uv_acc: i64, jnt_acc: i64, wgt_acc: i64, idx_acc: i64, vcnt: u64, icnt: u64, tot_v: u64, tot_t: u64, base_v: u64, vi: u64, i0: u64, i1: u64, i2: u64, vx: u64, vy: u64, vz: u64, ex_p: u64, jcnt: u64, ibm_acc: i64, res: i64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(doc: u8[32], abuf: u64[3], d_p: u64, d_len: u64, j_p: u64, j_len: u64, bin_p: u64, bin_len: u64, tok_p: u64, meshes_t: i64, accs_t: i64, bvs_t: i64, nodes_t: i64, sjoints_t: i64, m_tok: i64, pr_tok: i64, attr_t: i64, pos_acc: i64, uv_acc: i64, jnt_acc: i64, wgt_acc: i64, idx_acc: i64, vcnt: u64, icnt: u64, tot_v: u64, tot_t: u64, base_v: u64, vi: u64, i0: u64, i1: u64, i2: u64, vx: u64, vy: u64, vz: u64, ex_p: u64, jcnt: u64, ibm_acc: i64, prim_mat: u64, res: i64), align 16
             let mp @ abi.s0, docp @ abi.s1, cur @ abi.s2, pass @ abi.s3
             mem64[stack + frame.d_p] = a0
             mem64[stack + frame.d_len] = a1
@@ -642,6 +652,22 @@ glb_import_mesh:
                                                                             end
                                                                         end
 
+                                                                        // material index (0..N-1, default 0) -> stored in EditMesh.tri_tags
+                                                                        t1 = 0
+                                                                        mem64[stack + frame.prim_mat] = t1
+                                                                        a0 = docp
+                                                                        a1 = mem64[stack + frame.pr_tok]
+                                                                        addr @a2, s_k_material
+                                                                        invoke js.json_obj_get
+                                                                        if r0 >=s 0 then
+                                                                            a1 = r0
+                                                                            a0 = docp
+                                                                            invoke js.json_as_u32
+                                                                            if r0 ~= 0 then
+                                                                                mem64[stack + frame.prim_mat] = r1
+                                                                            end
+                                                                        end
+
                                                                         // indices
                                                                         a0 = docp
                                                                         a1 = mem64[stack + frame.pr_tok]
@@ -1014,7 +1040,7 @@ glb_import_mesh:
                                                                                                     a2 += t0
                                                                                                     a3 += t0
                                                                                                     a0 = mp
-                                                                                                    a4 = 1
+                                                                                                    a4 = mem64[stack + frame.prim_mat]
                                                                                                     invoke em.mesh_add_tri
                                                                                                 end
                                                                                             end
@@ -1042,7 +1068,7 @@ glb_import_mesh:
                                                                                         a3 = a1
                                                                                         a3 += 2
                                                                                         a0 = mp
-                                                                                        a4 = 1
+                                                                                        a4 = mem64[stack + frame.prim_mat]
                                                                                         invoke em.mesh_add_tri
                                                                                         t0 = mem64[stack + frame.vi]
                                                                                         t0 += 3
@@ -1199,18 +1225,30 @@ glb_load_file_jailed:
         ret
     end
 
-// ---- 3. Jailed Read-Only PNG Texture Loader -> MeshExtra.tex_rgba via std/gfx/png.asm! ----
+// ---- 3. Jailed Read-Only Multi-Material PNG Texture Loader (Slots 0..3) via std/gfx/png.asm! ----
 align 4
 glb_load_png_tex_jailed:
+    do
+        let a4 @ abi.arg4
+        frame save abi.lr, align 16
+            a4 = 0
+            invoke glb_load_png_tex_slot_jailed
+        end
+        ret
+    end
+
+align 4
+glb_load_png_tex_slot_jailed:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(path_z: u8[264], oh: u8[24], st: u8[144], pinfo: u8[16], pscr: u8[16], fd: i64, fsz: u64, m_p: u64, m_sz: u64, nread: u64, scr_p: u64, tex_p: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(path_z: u8[264], oh: u8[24], st: u8[144], pinfo: u8[16], pscr: u8[16], fd: i64, fsz: u64, m_p: u64, m_sz: u64, nread: u64, scr_p: u64, tex_p: u64, slot: u64), align 16
             let rfd @ abi.s0, mp @ abi.s1, res @ abi.s2
             rfd = a0
             mp = a3
+            mem64[stack + frame.slot] = a4
             res = abi0.REGI_ERR_IO
 
             // Ensure mesh has MeshExtra attached
@@ -1306,16 +1344,39 @@ glb_load_png_tex_jailed:
                                                     invoke png.png_decode
                                                     if r0 ~= 0 then
                                                         t0 = mem64[mp + abi0.EditMesh.name_off]
-                                                        t1 = mem64[stack + frame.tex_p]
-                                                        mem64[t0 + abi0.MeshExtra.tex_rgba] = t1
-                                                        addr_stack @a0, frame.pinfo
-                                                        t1 = mem32[a0 + png.PngInfo.width]
-                                                        mem32[t0 + abi0.MeshExtra.tex_w] = t1:32
-                                                        t1 = mem32[a0 + png.PngInfo.height]
-                                                        mem32[t0 + abi0.MeshExtra.tex_h] = t1:32
-                                                        movi @t1, 4194304
-                                                        mem64[t0 + abi0.MeshExtra.tex_map_sz] = t1
-                                                        res = abi0.REGI_OK
+                                                        a1 = mem64[stack + frame.slot]
+                                                        if a1 == 0 then
+                                                            t1 = mem64[stack + frame.tex_p]
+                                                            mem64[t0 + abi0.MeshExtra.tex_rgba] = t1
+                                                            addr_stack @a0, frame.pinfo
+                                                            t1 = mem32[a0 + png.PngInfo.width]
+                                                            mem32[t0 + abi0.MeshExtra.tex_w] = t1:32
+                                                            t1 = mem32[a0 + png.PngInfo.height]
+                                                            mem32[t0 + abi0.MeshExtra.tex_h] = t1:32
+                                                            movi @t1, 4194304
+                                                            mem64[t0 + abi0.MeshExtra.tex_map_sz] = t1
+                                                            res = abi0.REGI_OK
+                                                        elseif a1 <=u 3 then
+                                                            a1 -= 1
+                                                            a2 = 24
+                                                            a1 *= a2
+                                                            t0 += abi0.MeshExtra.tex_extra
+                                                            t0 += a1
+                                                            t1 = mem64[stack + frame.tex_p]
+                                                            mem64[t0 + 0] = t1
+                                                            addr_stack @a0, frame.pinfo
+                                                            t1 = mem32[a0 + png.PngInfo.width]
+                                                            mem32[t0 + 8] = t1:32
+                                                            t1 = mem32[a0 + png.PngInfo.height]
+                                                            mem32[t0 + 12] = t1:32
+                                                            movi @t1, 4194304
+                                                            mem64[t0 + 16] = t1
+                                                            res = abi0.REGI_OK
+                                                        else
+                                                            a0 = mem64[stack + frame.tex_p]
+                                                            movi @a1, 4194304
+                                                            invoke linux.munmap
+                                                        end
                                                     else
                                                         a0 = mem64[stack + frame.tex_p]
                                                         movi @a1, 4194304

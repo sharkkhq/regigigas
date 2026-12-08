@@ -13,7 +13,7 @@ STD_CHECK_HIDE ?= -H alias-clobber -H redundant-move -H pin-clobber
 
 SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/store.asm \
            src/l2_core/eval_graph.asm src/l2_core/edit_mesh.asm src/l2_core/csg.asm src/l2_core/brick_tree.asm \
-           src/l3_domain/tape_verify.asm src/l3_domain/sdf/field.asm src/l3_domain/sdf/mesh_sdf.asm \
+           src/l3_domain/tape_verify.asm src/l3_domain/sdf/field.asm src/l3_domain/sdf/mesh_sdf.asm src/l3_domain/sdf/grid_sdf.asm \
            src/l3_domain/sdf/to_mesh.asm src/l3_domain/remesh.asm src/l3_domain/sculpt/sculpt.asm \
            src/l3_domain/uv/uv.asm src/l3_domain/rig/armature.asm src/l3_domain/rig/constraints.asm \
            src/l3_domain/anim/animation.asm src/l3_domain/sdf/warp_cage.asm \

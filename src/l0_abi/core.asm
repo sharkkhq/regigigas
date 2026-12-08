@@ -269,8 +269,10 @@ struct MeshExtra, layout=c
     post_ty:         u64            // +168
     post_tz:         u64            // +176
     joint_map:       u64            // +184 *i32[joint_count] bone-name -> anim-node index mapping
+    tex_extra:       u8[72]         // +192 3 extra material texture slots (slots 1..3, 24B each: +0 rgba, +8 w, +12 h, +16 map_sz)
+    _pad_ex:         u64            // +264..271
 end
-assert MeshExtra.SIZE == 192
+assert MeshExtra.SIZE == 272
 
 // ---- 9. Deterministic MeshInvariants Summary (96 bytes) ----
 struct MeshInvariants, layout=c

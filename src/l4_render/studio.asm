@@ -12,6 +12,7 @@
 import "src/l0_abi/core.asm" as abi0
 import "src/l2_core/f64_ops.asm" as fm
 import "src/l2_core/edit_mesh.asm" as em
+import "src/l3_domain/sdf/grid_sdf.asm" as gsdf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
@@ -164,10 +165,10 @@ contract studio_cam_from_quad
 end
 
 contract studio_render_quad_free
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
     clobbers  abi.volatile, flags
-    stack_max 1536
+    stack_max 3584
     stack_net 0
 end
 
@@ -504,33 +505,38 @@ studio_draw_mesh_vp:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v0: u8[24], v1: u8[24], v2: u8[24], e1: u8[24], e2: u8[24], nrm: u8[24], sx0: i64, sy0: i64, sz0: i64, sx1: i64, sy1: i64, sz1: i64, sx2: i64, sy2: i64, sz2: i64, minx: i64, maxx: i64, miny: i64, maxy: i64, area: i64, inv_area: i64, shade_rgba: u64, shade_fp: u64, vp_cx: u64, vp_cy: u64, vpx0: i64, vpy0: i64, vpx1: i64, vpy1: i64, px: i64, py: i64, tri_i: u64, tmp_v: u64, w0: i64, w1: i64, w2: i64, tex_p: u64, tex_w: u64, tex_h: u64, uv_u_p: u64, uv_v_p: u64, ftw: u64, fth: u64, u0: i64, u1: i64, u2: i64, tv0: i64, tv1: i64, tv2: i64, vi0: u64, vi1: u64, vi2: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v0: u8[24], v1: u8[24], v2: u8[24], e1: u8[24], e2: u8[24], nrm: u8[24], sx0: i64, sy0: i64, sz0: i64, sx1: i64, sy1: i64, sz1: i64, sx2: i64, sy2: i64, sz2: i64, minx: i64, maxx: i64, miny: i64, maxy: i64, area: i64, inv_area: i64, shade_rgba: u64, shade_fp: u64, vp_cx: u64, vp_cy: u64, vpx0: i64, vpy0: i64, vpx1: i64, vpy1: i64, px: i64, py: i64, tri_i: u64, tmp_v: u64, w0: i64, w1: i64, w2: i64, ex_p: u64, cur_slot: i64, tex_p: u64, tex_w: u64, tex_h: u64, uv_u_p: u64, uv_v_p: u64, ftw: u64, fth: u64, u0: i64, u1: i64, u2: i64, tv0: i64, tv1: i64, tv2: i64, vi0: u64, vi1: u64, vi2: u64), align 16
             let fb @ abi.s0, mp @ abi.s1, cam @ abi.s2, vp @ abi.s3, k @ abi.s4
             fb = a0
             mp = a1
             cam = a2
             vp = a3
 
-            // Check if mesh has UV + decoded RGBA8 texture attached via MeshExtra!
+            // Check if mesh has UV + decoded RGBA8 textures (slots 0..3) attached via MeshExtra!
             t0 = 0
             mem64[stack + frame.tex_p] = t0
+            mem64[stack + frame.ex_p] = t0
+            t0 = -1
+            mem64[stack + frame.cur_slot] = t0
             t0 = mem32[mp + abi0.EditMesh.flags]
             t0 &= abi0.MESH_FLAG_HAS_EXTRA
             if t0 ~= 0 then
                 t1 = mem64[mp + abi0.EditMesh.name_off]
                 if t1 ~= 0 then
+                    mem64[stack + frame.ex_p] = t1
+                    a0 = mem64[t1 + abi0.MeshExtra.uv_u]
+                    mem64[stack + frame.uv_u_p] = a0
+                    a0 = mem64[t1 + abi0.MeshExtra.uv_v]
+                    mem64[stack + frame.uv_v_p] = a0
                     a0 = mem64[t1 + abi0.MeshExtra.tex_rgba]
                     if a0 ~= 0 then
                         mem64[stack + frame.tex_p] = a0
-                        a0 = mem64[t1 + abi0.MeshExtra.uv_u]
-                        mem64[stack + frame.uv_u_p] = a0
-                        a0 = mem64[t1 + abi0.MeshExtra.uv_v]
-                        mem64[stack + frame.uv_v_p] = a0
+                        t0 = 0
+                        mem64[stack + frame.cur_slot] = t0
                         a0 = mem32[t1 + abi0.MeshExtra.tex_w]
                         mem64[stack + frame.tex_w] = a0
                         a0 = mem32[t1 + abi0.MeshExtra.tex_h]
                         mem64[stack + frame.tex_h] = a0
-                        // Precompute ftw = tex_w * 256.0, fth = tex_h * 256.0
                         a0 = mem64[stack + frame.tex_w]
                         a0 <<= 8
                         invoke fm.i64_to_f64
@@ -739,6 +745,60 @@ studio_draw_mesh_vp:
                 k = r0                          // shade_fp in [0..256]
                 mem64[stack + frame.shade_fp] = k
 
+                // Switch active material texture slot if triangle's mat_id (tri_tags[tri_i]) changed!
+                t0 = mem64[stack + frame.ex_p]
+                if t0 ~= 0 then
+                    a0 = mem64[mp + abi0.EditMesh.tri_tags]
+                    if a0 ~= 0 then
+                        t1 = mem64[stack + frame.tri_i]
+                        t1 <<= 1
+                        a1 = mem16[a0 + t1]                 // mat_id (0..3)
+                        if a1 >u 3 then
+                            a1 = 0
+                        end
+                        a2 = mem64[stack + frame.cur_slot]
+                        if a1 ~= a2 then
+                            mem64[stack + frame.cur_slot] = a1
+                            a3 = 0                          // candidate rgba
+                            if a1 >=u 1 then
+                                a2 = a1
+                                a2 -= 1
+                                k = 24
+                                a2 *= k
+                                k = t0
+                                k += abi0.MeshExtra.tex_extra
+                                k += a2
+                                a3 = mem64[k + 0]
+                                if a3 ~= 0 then
+                                    mem64[stack + frame.tex_p] = a3
+                                    a0 = mem32[k + 8]
+                                    mem64[stack + frame.tex_w] = a0
+                                    a0 = mem32[k + 12]
+                                    mem64[stack + frame.tex_h] = a0
+                                end
+                            end
+                            if a3 == 0 then
+                                a3 = mem64[t0 + abi0.MeshExtra.tex_rgba]
+                                mem64[stack + frame.tex_p] = a3
+                                a0 = mem32[t0 + abi0.MeshExtra.tex_w]
+                                mem64[stack + frame.tex_w] = a0
+                                a0 = mem32[t0 + abi0.MeshExtra.tex_h]
+                                mem64[stack + frame.tex_h] = a0
+                            end
+                            if a3 ~= 0 then
+                                a0 = mem64[stack + frame.tex_w]
+                                a0 <<= 8
+                                invoke fm.i64_to_f64
+                                mem64[stack + frame.ftw] = r0
+                                a0 = mem64[stack + frame.tex_h]
+                                a0 <<= 8
+                                invoke fm.i64_to_f64
+                                mem64[stack + frame.fth] = r0
+                            end
+                        end
+                    end
+                end
+
                 // If textured, precompute per-vertex fixed-point texel coords (u * tex_w * 256, v * tex_h * 256)
                 t0 = mem64[stack + frame.tex_p]
                 if t0 ~= 0 then
@@ -813,9 +873,8 @@ studio_draw_mesh_vp:
                     a0 = r0
                     invoke fm.f64_to_i64_trunc
                     mem64[stack + frame.tv2] = r0
-
-                    k = mem64[stack + frame.shade_fp]
                 end
+                k = mem64[stack + frame.shade_fp]
 
                 // Modulate mesh.mat_rgba by shade_fp >> 8
                 t0 = mem32[mp + abi0.EditMesh.mat_rgba]
@@ -1802,10 +1861,12 @@ studio_quad_cams_init:
             movi @t0, fm.F64_ONE
             mem64[cp + 128 + QuadCam.zoom] = t0
 
-            // Q3 (BR): Top (yaw = 0.0, pitch = +1.55 rad, zoom = 1.0)
-            movi @t0, 0x3FF8CCCCCCCCCCCD        // +1.55 rad
+            // Q3 (BR): 3/4 Front-Right Hero Angle for Live MagicaCSG SDF Volume (yaw=-0.55, pitch=+0.26, zoom=1.15)
+            movi @t0, 0xBFE199999999999A        // -0.55 rad
+            mem64[cp + 192 + QuadCam.yaw] = t0
+            movi @t0, 0x3FD0A3D70A3D70A4        // +0.26 rad
             mem64[cp + 192 + QuadCam.pitch] = t0
-            movi @t0, fm.F64_ONE
+            movi @t0, 0x3FF2666666666666        // 1.15 zoom
             mem64[cp + 192 + QuadCam.zoom] = t0
         end
         ret
@@ -1910,20 +1971,21 @@ studio_cam_from_quad:
         ret
     end
 
-// studio_render_quad_free(arg0=*StudioFb, arg1=**EditMesh arr, arg2=mcnt, arg3=*QuadCam cams_4)
+// studio_render_quad_free(arg0=*StudioFb, arg1=**EditMesh arr, arg2=mcnt, arg3=*QuadCam cams_4, arg4=*gsdf.SdfGrid opt_sdf)
 align 4
 studio_render_quad_free:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(scene_inv: u8[96], tmp_inv: u8[96], cam: u8[112], vp: u8[16], hw: u64, hh: u64, qcams: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(scene_inv: u8[96], tmp_inv: u8[96], cam: u8[112], vp: u8[16], rt: u8[56], hw: u64, hh: u64, qcams: u64, sdf_g: u64), align 16
             let fb @ abi.s0, arr @ abi.s1, cnt @ abi.s2, q @ abi.s3, i @ abi.s4
             fb = a0
             arr = a1
             cnt = a2
             mem64[stack + frame.qcams] = a3
+            mem64[stack + frame.sdf_g] = a4
 
             a0 = fb
             invoke studio_clear
@@ -2040,16 +2102,68 @@ studio_render_quad_free:
                 t1 = mem64[stack + frame.hh]
                 mem32[t0 + StudioVp.h] = t1:32
 
-                i = 0
-                while i <u cnt do
-                    t0 = i
-                    t0 <<= 3
-                    a0 = fb
-                    a1 = mem64[arr + t0]
-                    addr_stack @a2, frame.cam
-                    addr_stack @a3, frame.vp
-                    invoke studio_draw_mesh_vp
-                    i += 1
+                t0 = mem64[stack + frame.sdf_g]
+                if q == 3 then
+                    if t0 ~= 0 then
+                        if cnt >u 0 then
+                            // Live Triangle -> MagicaCSG 64^3 SDF Volume conversion & sphere-traced clay render!
+                            a0 = t0
+                            a1 = arr
+                            a2 = cnt
+                            addr_stack @a3, frame.scene_inv
+                            invoke gsdf.sdf_grid_build_from_meshes
+
+                            addr_stack @a1, frame.rt
+                            t1 = mem64[fb + StudioFb.rgba]
+                            mem64[a1 + gsdf.SdfRenderTarget.rgba] = t1
+                            t1 = mem64[fb + StudioFb.zbuf]
+                            mem64[a1 + gsdf.SdfRenderTarget.zbuf] = t1
+                            t1 = mem32[fb + StudioFb.width]
+                            mem32[a1 + gsdf.SdfRenderTarget.fb_w] = t1:32
+                            t1 = mem32[fb + StudioFb.height]
+                            mem32[a1 + gsdf.SdfRenderTarget.fb_h] = t1:32
+                            addr_stack @a2, frame.vp
+                            t1 = mem32[a2 + StudioVp.x]
+                            mem32[a1 + gsdf.SdfRenderTarget.vp_x] = t1:32
+                            t1 = mem32[a2 + StudioVp.y]
+                            mem32[a1 + gsdf.SdfRenderTarget.vp_y] = t1:32
+                            t1 = mem32[a2 + StudioVp.w]
+                            mem32[a1 + gsdf.SdfRenderTarget.vp_w] = t1:32
+                            t1 = mem32[a2 + StudioVp.h]
+                            mem32[a1 + gsdf.SdfRenderTarget.vp_h] = t1:32
+                            t1 = 2
+                            mem32[a1 + gsdf.SdfRenderTarget.step] = t1:32
+                            addr_stack @t1, frame.cam
+                            mem64[a1 + gsdf.SdfRenderTarget.cam_p] = t1
+
+                            a0 = mem64[stack + frame.sdf_g]
+                            invoke gsdf.sdf_grid_render_vp
+                        end
+                    else
+                        i = 0
+                        while i <u cnt do
+                            t0 = i
+                            t0 <<= 3
+                            a0 = fb
+                            a1 = mem64[arr + t0]
+                            addr_stack @a2, frame.cam
+                            addr_stack @a3, frame.vp
+                            invoke studio_draw_mesh_vp
+                            i += 1
+                        end
+                    end
+                else
+                    i = 0
+                    while i <u cnt do
+                        t0 = i
+                        t0 <<= 3
+                        a0 = fb
+                        a1 = mem64[arr + t0]
+                        addr_stack @a2, frame.cam
+                        addr_stack @a3, frame.vp
+                        invoke studio_draw_mesh_vp
+                        i += 1
+                    end
                 end
                 q += 1
             end

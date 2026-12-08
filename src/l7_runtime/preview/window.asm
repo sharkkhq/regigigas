@@ -21,6 +21,7 @@
 import "src/l0_abi/core.asm" as abi0
 import "src/l2_core/f64_ops.asm" as fm
 import "src/l2_core/store.asm" as store
+import "src/l3_domain/sdf/grid_sdf.asm" as gsdf
 import "src/l4_render/studio.asm" as studio
 import "src/l5_lang/eval.asm" as ev
 import "src/l6_io/anim_glb.asm" as aglb
@@ -46,6 +47,8 @@ NWIN_MAX_DIM        = 2048              // dynamic resize up to 2048x2048 (deman
 NWIN_KEY_LBRACKET   = 26                // '['
 NWIN_KEY_RBRACKET   = 27                // ']'
 NWIN_KEY_L          = 38                // 'L'
+NWIN_KEY_V          = 47                // 'V' toggle Q3 MagicaCSG SDF vs Triangle mode
+NWIN_KEY_M          = 50                // 'M' cycle MagicaCSG smooth-union radius k
 
 NWIN_TAG_EFD        = 1
 NWIN_TAG_WIN        = 2
@@ -83,14 +86,16 @@ struct NativePreview, layout=c
     t0_nsec:     u64                    // +488 monotonic start nanoseconds
     anim_t:      u64                    // +496 f64 current animation elapsed seconds
     has_anim:    u32                    // +504 1 if active revision contains animated meshes
-    _pad1:       u32                    // +508
-    _reserved:   u8[64]                 // +512..575
+    sdf_enabled: u32                    // +508 1 = Q3 renders live Triangle -> MagicaCSG SDF volume!
+    sdf_grid:    u8[128]                // +512 gsdf.SdfGrid (64^3 Q16.16 SDF + blended RGB color volume)
+    _reserved:   u8[64]                 // +640..703
 end
-assert NativePreview.SIZE == 576
+assert NativePreview.SIZE == 704
 assert NativePreview.ctid == 36
 assert NativePreview.lease == 48
 assert NativePreview.fb == 112
 assert NativePreview.quad_cams == 208
+assert NativePreview.sdf_grid == 512
 
 // ---- Contracts ----
 
@@ -122,7 +127,7 @@ contract _nwin_render_and_present
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 5120
+    stack_max 6656
     stack_net 0
 end
 
@@ -147,7 +152,7 @@ region text
 align 4
 _nwin_render_and_present:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
@@ -274,6 +279,12 @@ _nwin_render_and_present:
             a2 = mem64[stack + frame.mcnt]
             a3 = np
             a3 += NativePreview.quad_cams
+            a4 = 0
+            t0 = mem32[np + NativePreview.sdf_enabled]
+            if t0 ~= 0 then
+                a4 = np
+                a4 += NativePreview.sdf_grid
+            end
             invoke studio.studio_render_quad_free
 
             // 6. Crisp 1:1 native pixel-for-pixel RGBA8888 -> XRGB8888 blit across entire win_w x win_h!
@@ -779,6 +790,18 @@ _nwin_poll_input:
                             a1 = mem64[np + NativePreview.st]
                             invoke pev.viewer_lease_set_live
                             dirty = 1
+                        elseif t0 == NWIN_KEY_M then
+                            // Cycle MagicaCSG smin smoothness (crisp -> smooth clay -> organic -> metaball!)
+                            a0 = np
+                            a0 += NativePreview.sdf_grid
+                            invoke gsdf.sdf_grid_cycle_smooth
+                            dirty = 1
+                        elseif t0 == NWIN_KEY_V then
+                            // Toggle Q3 between live MagicaCSG SDF volume & triangle mesh!
+                            t1 = mem32[np + NativePreview.sdf_enabled]
+                            t1 ^= 1
+                            mem32[np + NativePreview.sdf_enabled] = t1:32
+                            dirty = 1
                         end
                     end
                 end
@@ -986,6 +1009,13 @@ native_preview_start:
             a0 += NativePreview.quad_cams
             invoke studio.studio_quad_cams_init
 
+            // Enable live MagicaCSG Triangle -> SDF Volume conversion in Quadrant 3 (BR)!
+            t0 = 1
+            mem32[np + NativePreview.sdf_enabled] = t0:32
+            a0 = np
+            a0 += NativePreview.sdf_grid
+            invoke gsdf.sdf_grid_init
+
             a0 = bus
             a1 = pev.PREVIEW_CHAN_WIN
             invoke pev.preview_bus_enable_chan
@@ -1082,6 +1112,10 @@ native_preview_stop:
             a0 = np
             a0 += NativePreview.fb
             invoke studio.studio_fb_destroy
+
+            a0 = np
+            a0 += NativePreview.sdf_grid
+            invoke gsdf.sdf_grid_destroy
 
             a0 = mem64[np + NativePreview.work_base]
             if a0 ~= 0 then

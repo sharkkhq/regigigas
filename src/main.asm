@@ -61,7 +61,9 @@ import "src/l2_core/brick_tree.asm" as bt
 import "src/l3_domain/tape_verify.asm" as tv
 import "src/l3_domain/sdf/field.asm" as sdf
 import "src/l3_domain/sdf/mesh_sdf.asm" as msdf
+import "src/l3_domain/sdf/grid_sdf.asm" as gsdf
 import "src/l3_domain/sdf/to_mesh.asm" as tm
+import "std/math_ops.asm" as mops
 import "src/l3_domain/remesh.asm" as rm
 import "src/l3_domain/sculpt/sculpt.asm" as sc
 import "src/l3_domain/uv/uv.asm" as uv
@@ -395,6 +397,8 @@ emit bt.text
 emit tv.text
 emit sdf.text
 emit msdf.text
+emit mops.text
+emit gsdf.text
 emit tm.text
 emit rm.text
 emit sc.text

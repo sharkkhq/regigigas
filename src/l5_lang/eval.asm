@@ -2101,16 +2101,42 @@ _eval_try_m5_op:
                                                 a2 = t0
                                                 a1 = mem64[stack + frame.v0]
                                                 a2 -= a1
+                                                mem64[stack + frame.v1] = a2        // path_len
                                                 if t0 <u t1 then
                                                     t0 += 1
                                                 end
                                                 mem64[curp + EvalCur.pos] = t0
+                                                // Optional 2nd argument: material slot index (0..3), e.g. | tex("eyemouth.png", 1)
+                                                t0 = 0
+                                                mem64[stack + frame.v2] = t0
+                                                a0 = curp
+                                                invoke _cur_skip_ws
+                                                t0 = mem64[curp + EvalCur.pos]
+                                                t1 = mem64[curp + EvalCur.len]
+                                                if t0 <u t1 then
+                                                    a0 = mem64[curp + EvalCur.src]
+                                                    a1 = mem8[a0 + t0]
+                                                    if a1 == ',' then
+                                                        t0 += 1
+                                                        mem64[curp + EvalCur.pos] = t0
+                                                        a0 = sess
+                                                        a1 = curp
+                                                        invoke _eval_expr
+                                                        if r1 == 0 then
+                                                            a0 = r0
+                                                            invoke fm.f64_to_i64_trunc
+                                                            mem64[stack + frame.v2] = r0
+                                                        end
+                                                    end
+                                                end
                                                 movi @a0, sys.AT_FDCWD
                                                 a1 = mem64[curp + EvalCur.src]
                                                 t0 = mem64[stack + frame.v0]
                                                 a1 += t0
+                                                a2 = mem64[stack + frame.v1]
                                                 a3 = mp
-                                                invoke iglb.glb_load_png_tex_jailed
+                                                a4 = mem64[stack + frame.v2]
+                                                invoke iglb.glb_load_png_tex_slot_jailed
                                                 matched = r0
                                             else
                                                 matched = abi0.REGI_ERR_PARSE
