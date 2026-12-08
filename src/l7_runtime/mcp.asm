@@ -9,6 +9,7 @@ import "src/l2_core/f64_ops.asm" as fm
 import "src/l2_core/store.asm" as store
 import "src/l2_core/edit_mesh.asm" as em
 import "src/l4_render/studio.asm" as studio
+import "src/l4_render/path_trace/integrator.asm" as pt
 import "src/l5_lang/eval.asm" as ev
 import "src/l5_lang/topics.asm" as topics
 import "src/l6_io/export.asm" as exp
@@ -94,7 +95,7 @@ contract mcp_export_artifact
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 2304
+    stack_max 8192
     stack_net 0
 end
 
@@ -102,7 +103,7 @@ contract mcp_handle_line
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 8704
+    stack_max 9216
     stack_net 0
 end
 
@@ -110,7 +111,7 @@ contract mcp_run_stdio
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 9216
+    stack_max 9728
     stack_net 0
 end
 
@@ -118,7 +119,7 @@ contract mcp_cli_eval
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 8192
+    stack_max 8704
     stack_net 0
 end
 
@@ -184,6 +185,9 @@ s_ext_ply:        byte ".ply"
 s_ext_3mf:        byte ".3mf"
 s_ext_svg:        byte ".svg"
 s_iso_sub:        byte "iso"
+s_pt_sub:         byte "pathtrace"
+s_pt_sub2:        byte "path_trace"
+s_fgi_sub:        byte "fast_gi"
 s_topic_root:     byte "root", 0
 s_q_lint:         byte "lint"
 
@@ -605,25 +609,54 @@ mcp_export_artifact:
                 a2 = 4
                 invoke mem.eq
                 if r0 ~= 0 then
-                    // Check if "iso" appears in spec -> single iso view, else 4-view quad!
+                    // Check if "pathtrace" / "path_trace" / "fast_gi" appears in spec -> Path Trace / Fast GI!
                     a0 = sp_ptr
                     a1 = sp_len
-                    addr @a2, s_iso_sub
-                    a3 = 3
+                    addr @a2, s_pt_sub
+                    a3 = 9
                     invoke str.find_substr
                     if r1 ~= 0 then
-                        a0 = srv
-                        a0 += McpServer.fb
-                        addr_stack @a1, frame.meshes
-                        a2 = mem64[stack + frame.mcnt]
-                        a3 = studio.STUDIO_VIEW_ISO
-                        invoke studio.studio_render_single_png
+                        addr_stack @a0, frame.meshes
+                        a1 = mem64[stack + frame.mcnt]
+                        a2 = 0                  // full path trace (8 spp, 3 bounces, 5-pass A-Trous, AgX)
+                        a3 = mem64[srv + McpServer.fb + studio.StudioFb.png_out]
+                        movi @a4, 524288
+                        invoke pt.pt_render_meshes_png
                     else
-                        a0 = srv
-                        a0 += McpServer.fb
-                        addr_stack @a1, frame.meshes
-                        a2 = mem64[stack + frame.mcnt]
-                        invoke studio.studio_render_quad_png
+                        a0 = sp_ptr
+                        a1 = sp_len
+                        addr @a2, s_fgi_sub
+                        a3 = 7
+                        invoke str.find_substr
+                        if r1 ~= 0 then
+                            addr_stack @a0, frame.meshes
+                            a1 = mem64[stack + frame.mcnt]
+                            a2 = 1              // Fast GI preset (4 spp, 2 bounces, 5-pass A-Trous, AgX)
+                            a3 = mem64[srv + McpServer.fb + studio.StudioFb.png_out]
+                            movi @a4, 524288
+                            invoke pt.pt_render_meshes_png
+                        else
+                            // Check if "iso" appears in spec -> single iso view, else 4-view quad!
+                            a0 = sp_ptr
+                            a1 = sp_len
+                            addr @a2, s_iso_sub
+                            a3 = 3
+                            invoke str.find_substr
+                            if r1 ~= 0 then
+                                a0 = srv
+                                a0 += McpServer.fb
+                                addr_stack @a1, frame.meshes
+                                a2 = mem64[stack + frame.mcnt]
+                                a3 = studio.STUDIO_VIEW_ISO
+                                invoke studio.studio_render_single_png
+                            else
+                                a0 = srv
+                                a0 += McpServer.fb
+                                addr_stack @a1, frame.meshes
+                                a2 = mem64[stack + frame.mcnt]
+                                invoke studio.studio_render_quad_png
+                            end
+                        end
                     end
                     if r1 ~= 0 then
                         r0 = abi0.REGI_ERR_IO

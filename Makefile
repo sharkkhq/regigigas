@@ -14,13 +14,15 @@ STD_CHECK_HIDE ?= -H alias-clobber -H redundant-move -H pin-clobber
 SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/store.asm \
            src/l2_core/eval_graph.asm src/l2_core/edit_mesh.asm src/l2_core/csg.asm src/l2_core/brick_tree.asm \
            src/l3_domain/tape_verify.asm src/l3_domain/sdf/field.asm src/l3_domain/graph.asm src/l3_domain/modifiers.asm \
-           src/l4_render/studio.asm src/l5_lang/eval.asm src/l5_lang/topics_data.asm \
+           src/l4_render/studio.asm src/l4_render/core/render_core.asm \
+           src/l4_render/path_trace/scene_bvh.asm src/l4_render/path_trace/integrator.asm \
+           src/l4_render/path_trace/gpu_kernel.asm src/l5_lang/eval.asm src/l5_lang/topics_data.asm \
            src/l5_lang/topics.asm src/l6_io/export.asm \
            src/l6_io/codec_vox.asm src/l6_io/codec_extra.asm \
            src/l7_runtime/wal_intent.asm src/l7_runtime/preview/events.asm \
            src/l7_runtime/preview/browser.asm src/l7_runtime/preview/window.asm src/l7_runtime/mcp.asm
 
-.PHONY: all check test test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-render-core test-scene-bvh test-path-trace test-wal test-preview-events test-preview-http test-preview-window test-m3 test-mcp clean
+.PHONY: all check test test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-render-core test-scene-bvh test-path-trace test-gpu-shader test-wal test-preview-events test-preview-http test-preview-window test-m3 test-mcp clean
 
 all: regigigas
 
@@ -50,6 +52,7 @@ check:
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_render_core.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_scene_bvh.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_path_trace.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_gpu_shader.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_wal_hardening.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_preview_events.asm
 
@@ -200,6 +203,15 @@ test-path-trace: tests/test_path_trace.asm src/l4_render/path_trace/integrator.a
 	! readelf -lW tests/bin/test_path_trace | grep -q 'INTERP'
 	./tests/bin/test_path_trace
 
+test-gpu-shader: tests/test_gpu_shader.asm src/l4_render/path_trace/gpu_kernel.asm | tests/bin
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_gpu_shader.asm
+	$(KYOGRE) build --target $(TARGET) --prune -I . tests/test_gpu_shader.asm -o tests/bin/test_gpu_shader
+	chmod +x tests/bin/test_gpu_shader
+	readelf -lW tests/bin/test_gpu_shader | grep -q 'GNU_STACK.*RW '
+	! readelf -lW tests/bin/test_gpu_shader | grep -q 'RWE'
+	! readelf -lW tests/bin/test_gpu_shader | grep -q 'INTERP'
+	./tests/bin/test_gpu_shader
+
 test-wal: tests/test_wal_hardening.asm src/l7_runtime/wal_intent.asm src/l0_abi/core.asm | tests/bin
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_wal_hardening.asm
 	$(KYOGRE) build --target $(TARGET) --prune -I . tests/test_wal_hardening.asm -o tests/bin/test_wal_hardening
@@ -231,7 +243,7 @@ test-mcp: regigigas tests/test_e2e_mcp.py
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . src/main.asm
 	python3 tests/test_e2e_mcp.py
 
-test: test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-render-core test-scene-bvh test-path-trace test-wal test-preview-events test-mcp test-preview-http test-preview-window test-m3
+test: test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-render-core test-scene-bvh test-path-trace test-gpu-shader test-wal test-preview-events test-mcp test-preview-http test-preview-window test-m3
 
 clean:
 	rm -rf regigigas tests/bin build *.lst *.map *.dfg *.d

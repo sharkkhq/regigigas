@@ -49,6 +49,15 @@ contract pt_render_png
     stack_net 0
 end
 
+// pt_render_meshes_png(arg0=**EditMesh meshes, arg1=mcnt, arg2=fast_gi, arg3=*u8 out_png, arg4=out_cap) -> (ret0=png_len, ret1=REGI_OK|err)
+contract pt_render_meshes_png
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.volatile, flags
+    stack_max 7168
+    stack_net 0
+end
+
 // _pt_trace_sample(arg0=*PtScene, arg1=*PtConfig, arg2=*PtRay, arg3=*RcRng, arg4=*Vec3 out_rgb, arg5=*u64 out_aov_pack)
 contract _pt_trace_sample
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
@@ -1430,6 +1439,350 @@ pt_render_png:
                     r0 = 0
                     r1 = abi0.REGI_ERR_IO
                 end
+            end
+        end
+        ret
+    end
+
+// ---- High-Level Revision Mesh Auto-Framed Path Trace Helper (CLI & MCP engine:"path_trace" / "fast_gi") ----
+// pt_render_meshes_png(arg0=**EditMesh meshes, arg1=mcnt, arg2=fast_gi, arg3=*u8 out_png, arg4=out_cap) -> (ret0=png_len, ret1=err)
+align 4
+pt_render_meshes_png:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(cfg: u8[160], bmin: u64[3], bmax: u64[3], cx: u64, cy: u64, cz: u64, rad: u64, mcnt: u64, fgi: u64, out_p: u64, out_c: u64, mbase: u64, sbase: u64), align 16
+            let marr @ abi.s0, i @ abi.s1, mp @ abi.s2, mat @ abi.s3
+            marr = a0
+            if a1 >u 32 then
+                a1 = 32
+            end
+            mem64[stack + frame.mcnt] = a1
+            mem64[stack + frame.fgi] = a2
+            mem64[stack + frame.out_p] = a3
+            mem64[stack + frame.out_c] = a4
+
+            // Allocate 8 KiB temporary scene + 32-material table via mmap_anon (keeps stack_max tiny!)
+            movi @a0, 8192
+            a1 = sys.PROT_READ | sys.PROT_WRITE
+            invoke linux.mmap_anon
+            if r0 <s 0 then
+                r0 = 0
+                r1 = abi0.REGI_ERR_OOM
+            else
+                mem64[stack + frame.sbase] = r0
+                a0 = r0
+                movi @t0, 4160
+                a0 += t0
+                mem64[stack + frame.mbase] = a0
+
+                a0 = mem64[stack + frame.sbase]
+                invoke bvh.pt_scene_init
+
+                // Initialize union AABB
+                movi @t0, bvh.PT_F64_INF
+                mem64[stack + frame.bmin + 0] = t0
+                mem64[stack + frame.bmin + 8] = t0
+                mem64[stack + frame.bmin + 16] = t0
+                a0 = t0
+                invoke fm.f64_neg
+                mem64[stack + frame.bmax + 0] = r0
+                mem64[stack + frame.bmax + 8] = r0
+                mem64[stack + frame.bmax + 16] = r0
+
+                // Add each mesh & extract PBR material from EditMesh.mat_rgba + mat_mr!
+                i = 0
+                t1 = mem64[stack + frame.mcnt]
+                while i <u t1 do
+                    t0 = i
+                    t0 <<= 3
+                    mp = mem64[marr + t0]
+                    a0 = mem64[stack + frame.sbase]
+                    a1 = mp
+                    a2 = i
+                    invoke bvh.pt_scene_add_mesh
+
+                    // Accumulate world AABB from newly added RayInstance[i]
+                    a0 = i
+                    a0 <<= 6
+                    t0 = mem64[stack + frame.sbase]
+                    a0 += t0
+                    a0 += bvh.PtScene.insts
+                    mem64[stack + frame.cx] = a0            // reuse as inst ptr temporarily
+                    a0 = mem32[a0 + bvh.RayInstance.bmin_x]
+                    invoke fm.f32_to_f64_bits
+                    a0 = r0
+                    a1 = mem64[stack + frame.bmin + 0]
+                    invoke fm.f64_min
+                    mem64[stack + frame.bmin + 0] = r0
+                    a0 = mem64[stack + frame.cx]
+                    a0 = mem32[a0 + bvh.RayInstance.bmin_y]
+                    invoke fm.f32_to_f64_bits
+                    a0 = r0
+                    a1 = mem64[stack + frame.bmin + 8]
+                    invoke fm.f64_min
+                    mem64[stack + frame.bmin + 8] = r0
+                    a0 = mem64[stack + frame.cx]
+                    a0 = mem32[a0 + bvh.RayInstance.bmin_z]
+                    invoke fm.f32_to_f64_bits
+                    a0 = r0
+                    a1 = mem64[stack + frame.bmin + 16]
+                    invoke fm.f64_min
+                    mem64[stack + frame.bmin + 16] = r0
+
+                    a0 = mem64[stack + frame.cx]
+                    a0 = mem32[a0 + bvh.RayInstance.bmax_x]
+                    invoke fm.f32_to_f64_bits
+                    a0 = r0
+                    a1 = mem64[stack + frame.bmax + 0]
+                    invoke fm.f64_max
+                    mem64[stack + frame.bmax + 0] = r0
+                    a0 = mem64[stack + frame.cx]
+                    a0 = mem32[a0 + bvh.RayInstance.bmax_y]
+                    invoke fm.f32_to_f64_bits
+                    a0 = r0
+                    a1 = mem64[stack + frame.bmax + 8]
+                    invoke fm.f64_max
+                    mem64[stack + frame.bmax + 8] = r0
+                    a0 = mem64[stack + frame.cx]
+                    a0 = mem32[a0 + bvh.RayInstance.bmax_z]
+                    invoke fm.f32_to_f64_bits
+                    a0 = r0
+                    a1 = mem64[stack + frame.bmax + 16]
+                    invoke fm.f64_max
+                    mem64[stack + frame.bmax + 16] = r0
+
+                    // Extract linear albedo (approx srgb^2) & metallic/roughness into mats[i]
+                    mat = i
+                    mat <<= 6
+                    t0 = mem64[stack + frame.mbase]
+                    mat += t0
+                    a0 = mem32[mp + abi0.EditMesh.mat_rgba]
+                    a0 &= 0xFF
+                    invoke fm.i64_to_f64
+                    a0 = r0
+                    movi @a1, rc.RC_F64_255
+                    invoke fm.f64_div
+                    a0 = r0
+                    a1 = r0
+                    invoke fm.f64_mul
+                    mem64[mat + rc.RcMat.albedo_r] = r0
+
+                    a0 = mem32[mp + abi0.EditMesh.mat_rgba]
+                    a0 >>= 8
+                    a0 &= 0xFF
+                    invoke fm.i64_to_f64
+                    a0 = r0
+                    movi @a1, rc.RC_F64_255
+                    invoke fm.f64_div
+                    a0 = r0
+                    a1 = r0
+                    invoke fm.f64_mul
+                    mem64[mat + rc.RcMat.albedo_g] = r0
+
+                    a0 = mem32[mp + abi0.EditMesh.mat_rgba]
+                    a0 >>= 16
+                    a0 &= 0xFF
+                    invoke fm.i64_to_f64
+                    a0 = r0
+                    movi @a1, rc.RC_F64_255
+                    invoke fm.f64_div
+                    a0 = r0
+                    a1 = r0
+                    invoke fm.f64_mul
+                    mem64[mat + rc.RcMat.albedo_b] = r0
+
+                    movi @t0, 0x3FD0000000000000            // default metallic = 0.25
+                    mem64[mat + rc.RcMat.metallic] = t0
+                    movi @t0, 0x3FD999999999999A            // default roughness = 0.4
+                    mem64[mat + rc.RcMat.roughness] = t0
+
+                    i += 1
+                    t1 = mem64[stack + frame.mcnt]
+                end
+
+                // Compute scene center (cx, cy, cz) and bounding radius
+                t0 = mem64[stack + frame.mcnt]
+                if t0 == 0 then
+                    t0 = 0
+                    mem64[stack + frame.cx] = t0
+                    mem64[stack + frame.cy] = t0
+                    mem64[stack + frame.cz] = t0
+                    movi @t0, rc.RC_F64_ONE
+                    mem64[stack + frame.rad] = t0
+                else
+                    a0 = mem64[stack + frame.bmin + 0]
+                    a1 = mem64[stack + frame.bmax + 0]
+                    invoke fm.f64_add
+                    a0 = r0
+                    movi @a1, rc.RC_F64_HALF
+                    invoke fm.f64_mul
+                    mem64[stack + frame.cx] = r0
+
+                    a0 = mem64[stack + frame.bmin + 8]
+                    a1 = mem64[stack + frame.bmax + 8]
+                    invoke fm.f64_add
+                    a0 = r0
+                    movi @a1, rc.RC_F64_HALF
+                    invoke fm.f64_mul
+                    mem64[stack + frame.cy] = r0
+
+                    a0 = mem64[stack + frame.bmin + 16]
+                    a1 = mem64[stack + frame.bmax + 16]
+                    invoke fm.f64_add
+                    a0 = r0
+                    movi @a1, rc.RC_F64_HALF
+                    invoke fm.f64_mul
+                    mem64[stack + frame.cz] = r0
+
+                    a0 = mem64[stack + frame.bmax + 0]
+                    a1 = mem64[stack + frame.bmin + 0]
+                    invoke fm.f64_sub
+                    mem64[stack + frame.rad] = r0
+                    a0 = mem64[stack + frame.bmax + 8]
+                    a1 = mem64[stack + frame.bmin + 8]
+                    invoke fm.f64_sub
+                    a0 = r0
+                    a1 = mem64[stack + frame.rad]
+                    invoke fm.f64_max
+                    mem64[stack + frame.rad] = r0
+                    a0 = mem64[stack + frame.bmax + 16]
+                    a1 = mem64[stack + frame.bmin + 16]
+                    invoke fm.f64_sub
+                    a0 = r0
+                    a1 = mem64[stack + frame.rad]
+                    invoke fm.f64_max
+                    a0 = r0
+                    movi @a1, 0x3F50624DD2F1A9FC            // >= 1e-3
+                    invoke fm.f64_max
+                    mem64[stack + frame.rad] = r0
+                end
+
+                // Setup auto-framed PtConfig (256x256, 4spp Fast GI or 8spp Path Trace, 5-pass A-Trous, AgX)
+                addr_stack @a0, frame.cfg
+                a1 = PtConfig.SIZE
+                invoke mem.zero
+                addr_stack @a0, frame.cfg
+                t0 = 256
+                mem32[a0 + PtConfig.width] = t0:32
+                mem32[a0 + PtConfig.height] = t0:32
+                t1 = mem64[stack + frame.fgi]
+                if t1 ~= 0 then
+                    t0 = 4
+                    mem32[a0 + PtConfig.spp] = t0:32
+                    t0 = 2
+                    mem32[a0 + PtConfig.max_bounces] = t0:32
+                else
+                    t0 = 8
+                    mem32[a0 + PtConfig.spp] = t0:32
+                    t0 = 3
+                    mem32[a0 + PtConfig.max_bounces] = t0:32
+                end
+                t0 = 5
+                mem32[a0 + PtConfig.denoise_passes] = t0:32
+                t0 = mem64[stack + frame.mcnt]
+                if t0 == 0 then
+                    t0 = 1
+                end
+                mem32[a0 + PtConfig.mat_count] = t0:32
+                t0 = mem64[stack + frame.mbase]
+                mem64[a0 + PtConfig.mats_ptr] = t0
+                t0 = 42
+                mem64[a0 + PtConfig.seed] = t0
+
+                // Target = center; Camera = center + (1.45*rad, -1.65*rad, 1.15*rad)
+                t0 = mem64[stack + frame.cx]
+                mem64[a0 + PtConfig.cam_target + 0] = t0
+                t0 = mem64[stack + frame.cy]
+                mem64[a0 + PtConfig.cam_target + 8] = t0
+                t0 = mem64[stack + frame.cz]
+                mem64[a0 + PtConfig.cam_target + 16] = t0
+                movi @t0, 0x3FDC000000000000                // tan_half = 0.4375
+                mem64[a0 + PtConfig.cam_tan_half] = t0
+
+                a0 = mem64[stack + frame.rad]
+                movi @a1, 0x3FF7333333333333                // 1.45
+                invoke fm.f64_mul
+                a0 = r0
+                a1 = mem64[stack + frame.cx]
+                invoke fm.f64_add
+                addr_stack @t0, frame.cfg
+                mem64[t0 + PtConfig.cam_pos + 0] = r0
+
+                a0 = mem64[stack + frame.rad]
+                movi @a1, 0xBFFA666666666666                // -1.65
+                invoke fm.f64_mul
+                a0 = r0
+                a1 = mem64[stack + frame.cy]
+                invoke fm.f64_add
+                addr_stack @t0, frame.cfg
+                mem64[t0 + PtConfig.cam_pos + 8] = r0
+
+                a0 = mem64[stack + frame.rad]
+                movi @a1, 0x3FF2666666666666                // +1.15
+                invoke fm.f64_mul
+                a0 = r0
+                a1 = mem64[stack + frame.cz]
+                invoke fm.f64_add
+                addr_stack @t0, frame.cfg
+                mem64[t0 + PtConfig.cam_pos + 16] = r0
+
+                // Soft key area light at center + (2.0*rad, -1.8*rad, 2.8*rad), radius = 0.4*rad, warm white (5.0, 4.7, 4.3)
+                a0 = mem64[stack + frame.rad]
+                movi @a1, rc.RC_F64_TWO
+                invoke fm.f64_mul
+                a0 = r0
+                a1 = mem64[stack + frame.cx]
+                invoke fm.f64_add
+                addr_stack @t0, frame.cfg
+                mem64[t0 + PtConfig.light_pos + 0] = r0
+
+                a0 = mem64[stack + frame.rad]
+                movi @a1, 0xBFFCCCCCCCCCCCCD                // -1.8
+                invoke fm.f64_mul
+                a0 = r0
+                a1 = mem64[stack + frame.cy]
+                invoke fm.f64_add
+                addr_stack @t0, frame.cfg
+                mem64[t0 + PtConfig.light_pos + 8] = r0
+
+                a0 = mem64[stack + frame.rad]
+                movi @a1, 0x4006666666666666                // +2.8
+                invoke fm.f64_mul
+                a0 = r0
+                a1 = mem64[stack + frame.cz]
+                invoke fm.f64_add
+                addr_stack @t0, frame.cfg
+                mem64[t0 + PtConfig.light_pos + 16] = r0
+
+                a0 = mem64[stack + frame.rad]
+                movi @a1, 0x3FD999999999999A                // 0.4
+                invoke fm.f64_mul
+                addr_stack @t0, frame.cfg
+                mem64[t0 + PtConfig.light_radius] = r0
+                movi @a0, 0x400199999999999A                // 2.2 (balanced AgX exposure across mm & m!)
+                mem64[t0 + PtConfig.light_rgb + 0] = a0
+                movi @a0, 0x4000666666666666                // 2.05
+                mem64[t0 + PtConfig.light_rgb + 8] = a0
+                movi @a0, 0x3FFE666666666666                // 1.9
+                mem64[t0 + PtConfig.light_rgb + 16] = a0
+
+                a0 = mem64[stack + frame.sbase]
+                addr_stack @a1, frame.cfg
+                a2 = mem64[stack + frame.out_p]
+                a3 = mem64[stack + frame.out_c]
+                invoke pt_render_png
+                mem64[stack + frame.cx] = r0
+                mem64[stack + frame.cy] = r1
+
+                a0 = mem64[stack + frame.sbase]
+                movi @a1, 8192
+                invoke linux.munmap
+
+                r0 = mem64[stack + frame.cx]
+                r1 = mem64[stack + frame.cy]
             end
         end
         ret

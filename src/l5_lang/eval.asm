@@ -261,6 +261,8 @@ s_col_clay:       byte "clay"
 s_col_terracotta: byte "terracotta"
 s_col_steel:      byte "steel"
 s_col_brass:      byte "brass"
+s_col_copper:     byte "copper"
+s_col_gold:       byte "gold"
 s_col_slate:      byte "slate"
 s_col_oak:        byte "oak"
 s_col_red:        byte "red"
@@ -2754,6 +2756,26 @@ eval_script:
                                                                     if r0 ~= 0 then
                                                                         movi @t0, 0xFFD88848
                                                                         mem64[stack + frame.arg_v0] = t0
+                                                                    else
+                                                                        a0 = mem64[stack + frame.tmp_a]
+                                                                        a1 = mem64[stack + frame.tmp_b]
+                                                                        addr @a2, s_col_copper
+                                                                        a3 = 6
+                                                                        invoke _span_eq_lit
+                                                                        if r0 ~= 0 then
+                                                                            movi @t0, 0xFF4478D8
+                                                                            mem64[stack + frame.arg_v0] = t0
+                                                                        else
+                                                                            a0 = mem64[stack + frame.tmp_a]
+                                                                            a1 = mem64[stack + frame.tmp_b]
+                                                                            addr @a2, s_col_gold
+                                                                            a3 = 4
+                                                                            invoke _span_eq_lit
+                                                                            if r0 ~= 0 then
+                                                                                movi @t0, 0xFF38C4EC
+                                                                                mem64[stack + frame.arg_v0] = t0
+                                                                            end
+                                                                        end
                                                                     end
                                                                 end
                                                             end
