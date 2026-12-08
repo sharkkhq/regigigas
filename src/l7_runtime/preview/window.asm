@@ -108,7 +108,7 @@ contract _nwin_render_and_present
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 1792
+    stack_max 2048
     stack_net 0
 end
 

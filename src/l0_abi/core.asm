@@ -238,6 +238,27 @@ struct EditMesh, layout=c
 end
 assert EditMesh.SIZE == 96
 
+MESH_FLAG_HAS_EXTRA = 1
+
+// ---- 8b. Optional Per-Mesh UV, Texture & glTF Skin Attachment (96 bytes, pointed to by EditMesh.name_off when flags & 1) ----
+struct MeshExtra, layout=c
+    uv_u:        u64                // +0   *f32[vert_cap]
+    uv_v:        u64                // +8   *f32[vert_cap]
+    tex_rgba:    u64                // +16  *u32[tex_w * tex_h] RGBA8888 texture
+    tex_w:       u32                // +24
+    tex_h:       u32                // +28
+    tex_map_sz:  u64                // +32
+    rest_xyz:    u64                // +40  *f32[vert_count * 3] glTF Y-up rest positions
+    joints:      u64                // +48  *u16[vert_count * 4] JOINTS_0
+    weights:     u64                // +56  *f32[vert_count * 4] WEIGHTS_0
+    ibms:        u64                // +64  *f32[joint_count * 16] column-major 4x4 inverseBindMatrices
+    joint_count: u32                // +72
+    vert_count:  u32                // +76
+    skin_map_p:  u64                // +80  single mmap base for MeshExtra + UV + skin buffers
+    skin_map_sz: u64                // +88
+end
+assert MeshExtra.SIZE == 96
+
 // ---- 9. Deterministic MeshInvariants Summary (96 bytes) ----
 struct MeshInvariants, layout=c
     bbox_min_x: u64                 // +0   f64 bits

@@ -382,6 +382,8 @@ mesh_clone:
                 mem32[dst + abi0.EditMesh.mat_mr] = t0:32
                 t0 = mem32[src + abi0.EditMesh.flags]
                 mem32[dst + abi0.EditMesh.flags] = t0:32
+                t0 = mem64[src + abi0.EditMesh.name_off]
+                mem64[dst + abi0.EditMesh.name_off] = t0
                 r0 = abi0.REGI_OK
             end
         end

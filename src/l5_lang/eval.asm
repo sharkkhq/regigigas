@@ -283,6 +283,8 @@ s_kw_stroke_ribbon: byte "stroke_ribbon"
 s_kw_stroke_loop:   byte "stroke_loop"
 s_kw_cloth_drape:   byte "cloth_drape"
 s_kw_load:          byte "load"
+s_kw_tex:           byte "tex"
+s_kw_anim:          byte "anim"
 s_kw_mirror:     byte "mirror"
 s_kw_array:      byte "array"
 s_kw_subsurf:    byte "subsurf"
@@ -2065,6 +2067,52 @@ _eval_try_m5_op:
                                         a4 = 0
                                         invoke _eval_m6_rig_op
                                         matched = r0
+                                    end
+                                else
+                                    // 6. Real PNG Texture binding: | tex("file.png")
+                                    a0 = mem64[stack + frame.kw_p]
+                                    a1 = mem64[stack + frame.kw_l]
+                                    addr @a2, s_kw_tex
+                                    a3 = 3
+                                    invoke _span_eq_lit
+                                    if r0 ~= 0 then
+                                        a0 = curp
+                                        invoke _cur_skip_ws
+                                        t0 = mem64[curp + EvalCur.pos]
+                                        t1 = mem64[curp + EvalCur.len]
+                                        if t0 >=u t1 then
+                                            matched = abi0.REGI_ERR_PARSE
+                                        else
+                                            a0 = mem64[curp + EvalCur.src]
+                                            a1 = mem8[a0 + t0]
+                                            if a1 == '"' then
+                                                t0 += 1
+                                                mem64[stack + frame.v0] = t0
+                                                while t0 <u t1 do
+                                                    a2 = mem8[a0 + t0]
+                                                    if a2 == '"' then
+                                                        break
+                                                    end
+                                                    t0 += 1
+                                                end
+                                                a2 = t0
+                                                a1 = mem64[stack + frame.v0]
+                                                a2 -= a1
+                                                if t0 <u t1 then
+                                                    t0 += 1
+                                                end
+                                                mem64[curp + EvalCur.pos] = t0
+                                                movi @a0, sys.AT_FDCWD
+                                                a1 = mem64[curp + EvalCur.src]
+                                                t0 = mem64[stack + frame.v0]
+                                                a1 += t0
+                                                a3 = mp
+                                                invoke iglb.glb_load_png_tex_jailed
+                                                matched = r0
+                                            else
+                                                matched = abi0.REGI_ERR_PARSE
+                                            end
+                                        end
                                     end
                                 end
                             end

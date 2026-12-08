@@ -26,6 +26,8 @@ import "std/fmt.asm" as fmt
 import "std/fmt_float.asm" as ff
 import "std/parse.asm" as prs
 import "std/json.asm" as js
+import "std/compress/deflate.asm" as def
+import "std/gfx/png.asm" as png
 import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
 import "std/os/linux_fs.asm" as linux_fs
@@ -406,6 +408,8 @@ emit fmt.text
 emit ff.text
 emit prs.text
 emit js.text
+emit def.text
+emit png.text
 emit blake3.text
 emit linux.text
 emit linux_fs.text
@@ -443,6 +447,8 @@ s_pass:    byte "PASS: test_fuzz_cert (82,000 adversarial inputs across .blend 5
 s_pass_end:
 
 emit math.rodata
+emit def.rodata
+emit png.rodata
 emit ev.rodata
 emit blnd.rodata
 emit usdc.rodata

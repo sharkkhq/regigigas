@@ -119,7 +119,7 @@ contract browser_thread_main
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile, flags
-    stack_max 3584
+    stack_max 4096
     stack_net 0
 end
 
@@ -136,7 +136,7 @@ contract _brw_send_frame
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 1792
+    stack_max 2048
     stack_net 0
 end
 
@@ -152,7 +152,7 @@ contract _brw_handle_ws
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 3072
+    stack_max 3328
     stack_net 0
 end
 
