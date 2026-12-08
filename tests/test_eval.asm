@@ -33,6 +33,8 @@ import "src/l3_domain/remesh.asm" as rm
 import "src/l3_domain/sculpt/sculpt.asm" as sc
 import "src/l3_domain/uv/uv.asm" as uv
 import "src/l3_domain/rig/armature.asm" as rig
+import "src/l3_domain/physics/soft_cloth.asm" as cloth
+import "src/l3_domain/drawing/drawing.asm" as drw
 import "src/l3_domain/modifiers.asm" as mods
 import "src/l5_lang/eval.asm" as ev
 
@@ -231,6 +233,8 @@ emit rm.text
 emit sc.text
 emit uv.text
 emit rig.text
+emit cloth.text
+emit drw.text
 emit mods.text
 emit ev.text
 

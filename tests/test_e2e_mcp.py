@@ -34,7 +34,7 @@ def main() -> None:
 
     # 1. CLI --version & spec
     v = subprocess.run([REGI, "--version"], capture_output=True, text=True, check=True)
-    assert "regigigas 0.6.0-m6" in v.stdout
+    assert "regigigas 0.7.0-m7" in v.stdout
     sp = subprocess.run([REGI, "spec"], capture_output=True, text=True, check=True)
     assert "Regigigas script:" in sp.stdout
 
@@ -283,9 +283,29 @@ def main() -> None:
     m6_png = open(f"{WS}/cli_m6_fast_gi.png", "rb").read()
     assert m6_png[:8] == b"\x89PNG\r\n\x1a\n" and len(m6_png) > 1000
 
+    # 2d. M7 CLI E2E: XPBD cloth_drape + Grease Pencil v3 stroke_ribbon & stroke_loop -> WT=ok!
+    script_m7 = (
+        "units m; "
+        "Core = sphere(r:0.65m) | move((0m, 0m, 0.7m)) | mat(copper); "
+        "Cloth = cloth_drape(1.9m, 0.68m, 22) | move((0m, 0m, 0.7m)) | mat(terracotta); "
+        "Ribbon = stroke_ribbon(2.6m, 0.25m, 0.12m) | move((0m, -1.2m, 1.0m)) | mat(gold); "
+        "Halo = stroke_loop(0.95m, 0.08m, 0.14m) | move((0m, 0m, 1.85m)) | mat(brass); "
+        "?observe()"
+    )
+    rm7 = subprocess.run(
+        [REGI, "eval", script_m7, "--out", "cli_m7_fast_gi.png"],
+        cwd=WS,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "rev=r1 parts=4" in rm7.stdout and rm7.stdout.count("WT=ok NM=0 B=0") == 4, rm7.stdout
+    m7_png = open(f"{WS}/cli_m7_fast_gi.png", "rb").read()
+    assert m7_png[:8] == b"\x89PNG\r\n\x1a\n" and len(m7_png) > 1000
+
     print(
         f"PASS: test_e2e_mcp ({os.path.getsize(REGI)} B binary; CLI bevel+CSG+4-view PNG in {cli_ms:.1f}ms; "
-        f"M5+M6 qef_box+remesh+sculpt+decimate+bend_ik+skin_twist WT=ok; "
+        f"M5+M6+M7 sculpt+bend_ik+cloth_drape+stroke_ribbon+stroke_loop WT=ok; "
         f"all 8 formats PNG/SVG/OBJ/STL/PLY/GLB/3MF/VOX valid; WAL1 + openat2 jail + CAS + O(1) restore)"
     )
 

@@ -29,6 +29,8 @@ import "src/l3_domain/remesh.asm" as rm
 import "src/l3_domain/sculpt/sculpt.asm" as sc
 import "src/l3_domain/uv/uv.asm" as uv
 import "src/l3_domain/rig/armature.asm" as rig
+import "src/l3_domain/physics/soft_cloth.asm" as cloth
+import "src/l3_domain/drawing/drawing.asm" as drw
 import "src/l3_domain/modifiers.asm" as mods
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
@@ -164,6 +166,15 @@ contract _eval_m6_rig_op
     stack_net 0
 end
 
+// _eval_make_m7_prim(arg0=*EditMesh mp, arg1=kind 0=stroke_ribbon|1=stroke_loop|2=cloth_drape, arg2=v0, arg3=v1, arg4=v2) -> ret0=REGI_OK|err
+contract _eval_make_m7_prim
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 6144
+    stack_net 0
+end
+
 // Internal helpers
 contract _cur_skip_ws
     inputs    abi.arg0
@@ -265,8 +276,11 @@ s_kw_smooth:     byte "smooth"
 s_kw_flatten:    byte "flatten"
 s_kw_pinch:      byte "pinch"
 s_kw_uv_unwrap:  byte "uv_unwrap"
-s_kw_bend_ik:    byte "bend_ik"
-s_kw_skin_twist: byte "skin_twist"
+s_kw_bend_ik:       byte "bend_ik"
+s_kw_skin_twist:    byte "skin_twist"
+s_kw_stroke_ribbon: byte "stroke_ribbon"
+s_kw_stroke_loop:   byte "stroke_loop"
+s_kw_cloth_drape:   byte "cloth_drape"
 s_kw_mirror:     byte "mirror"
 s_kw_array:      byte "array"
 s_kw_subsurf:    byte "subsurf"
@@ -2227,6 +2241,583 @@ _eval_m6_rig_op:
         ret
     end
 
+// ---- M7 Physics & Drawing Primitives: stroke_ribbon, stroke_loop, cloth_drape ----
+align 4
+_eval_make_m7_prim:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(pts: u8[576], stk: u8[48], cpar: u8[96], v0: u64, v1: u64, v2: u64, buf_p: u64, step: u64, half: u64, ang: u64, c_idx: u64, ix: u64, iy: u64, nsteps: u64, p0: u64, p1: u64, p2: u64, p3: u64), align 16
+            let mp @ abi.s0, kind @ abi.s1, i @ abi.s2, ptr @ abi.s3
+            mp = a0
+            kind = a1
+            mem64[stack + frame.v0] = a2
+            mem64[stack + frame.v1] = a3
+            mem64[stack + frame.v2] = a4
+
+            if kind == 0 then
+                // stroke_ribbon(len=v0, amp=v1, rad=v2): 9-pt variable-pressure 3D wave Drawing stroke!
+                a0 = mp
+                movi @a1, 512
+                movi @a2, 1024
+                invoke em.mesh_init
+                if r0 == 0 then
+                    addr_stack @a0, frame.pts
+                    movi @a1, 576
+                    invoke mem.zero
+                    addr_stack @a0, frame.stk
+                    a1 = 48
+                    invoke mem.zero
+
+                    a0 = mem64[stack + frame.v0]
+                    movi @a1, 0x3FE0000000000000        // 0.5
+                    invoke fm.f64_mul
+                    mem64[stack + frame.half] = r0
+                    a0 = mem64[stack + frame.v0]
+                    movi @a1, 0x4020000000000000        // 8.0
+                    invoke fm.f64_div
+                    mem64[stack + frame.step] = r0
+
+                    i = 0
+                    while i <u 9 do
+                        ptr = i
+                        a0 = drw.DrawPoint.SIZE
+                        ptr *= a0
+                        addr_stack @t0, frame.pts
+                        ptr += t0
+
+                        // x = -half + i * step
+                        a0 = i
+                        invoke fm.i64_to_f64
+                        a0 = r0
+                        a1 = mem64[stack + frame.step]
+                        invoke fm.f64_mul
+                        a0 = r0
+                        a1 = mem64[stack + frame.half]
+                        invoke fm.f64_sub
+                        mem64[ptr + drw.DrawPoint.x] = r0
+
+                        // y = 0.25 * len * sin(i * 0.785398)
+                        a0 = i
+                        invoke fm.i64_to_f64
+                        a0 = r0
+                        movi @a1, 0x3FE921FB54442D18    // pi/4
+                        invoke fm.f64_mul
+                        a0 = r0
+                        invoke fm.f64_sin
+                        a0 = r0
+                        a1 = mem64[stack + frame.v1]
+                        invoke fm.f64_mul
+                        mem64[ptr + drw.DrawPoint.y] = r0
+
+                        // pressure radius = (0.45 + 0.55 * sin(i * pi / 8)) * rad
+                        a0 = i
+                        invoke fm.i64_to_f64
+                        a0 = r0
+                        movi @a1, 0x3FD921FB54442D18    // pi/8
+                        invoke fm.f64_mul
+                        a0 = r0
+                        invoke fm.f64_sin
+                        a0 = r0
+                        movi @a1, 0x3FE199999999999A    // 0.55
+                        invoke fm.f64_mul
+                        a0 = r0
+                        movi @a1, 0x3FDCCCCCCCCCCCCD    // 0.45
+                        invoke fm.f64_add
+                        a0 = r0
+                        a1 = mem64[stack + frame.v2]
+                        invoke fm.f64_mul
+                        mem64[ptr + drw.DrawPoint.radius] = r0
+
+                        movi @t0, 0x3FF0000000000000
+                        mem64[ptr + drw.DrawPoint.opacity] = t0
+                        mem64[ptr + drw.DrawPoint.strength] = t0
+                        i += 1
+                    end
+
+                    addr_stack @a0, frame.stk
+                    addr_stack @t0, frame.pts
+                    mem64[a0 + drw.DrawStroke.pts_ptr] = t0
+                    t0 = 9
+                    mem32[a0 + drw.DrawStroke.pt_count] = t0:32
+                    t0 = 8
+                    mem32[a0 + drw.DrawStroke.sides] = t0:32
+                    movi @t0, 0xFFB8C0C8
+                    mem32[a0 + drw.DrawStroke.mat_rgba] = t0:32
+
+                    addr_stack @a0, frame.stk
+                    a1 = mem64[stack + frame.v1]
+                    movi @a2, 0x3FE921FB54442D18        // freq = pi/4
+                    invoke drw.drawing_fx_wave
+
+                    addr_stack @a0, frame.stk
+                    a1 = mp
+                    invoke drw.drawing_stroke_to_mesh
+                end
+            elseif kind == 1 then
+                // stroke_loop(R=v0, rad=v1, wave=v2): 12-pt closed genus-1 Drawing loop!
+                a0 = mp
+                movi @a1, 512
+                movi @a2, 1024
+                invoke em.mesh_init
+                if r0 == 0 then
+                    addr_stack @a0, frame.pts
+                    movi @a1, 576
+                    invoke mem.zero
+                    addr_stack @a0, frame.stk
+                    a1 = 48
+                    invoke mem.zero
+
+                    i = 0
+                    while i <u 12 do
+                        ptr = i
+                        a0 = drw.DrawPoint.SIZE
+                        ptr *= a0
+                        addr_stack @t0, frame.pts
+                        ptr += t0
+
+                        a0 = i
+                        invoke fm.i64_to_f64
+                        a0 = r0
+                        movi @a1, 0x3FE0C152382D7365    // 2*pi/12 = pi/6
+                        invoke fm.f64_mul
+                        mem64[stack + frame.ang] = r0
+                        a0 = r0
+                        invoke fm.f64_cos
+                        a0 = r0
+                        a1 = mem64[stack + frame.v0]
+                        invoke fm.f64_mul
+                        mem64[ptr + drw.DrawPoint.x] = r0
+
+                        a0 = mem64[stack + frame.ang]
+                        invoke fm.f64_sin
+                        a0 = r0
+                        a1 = mem64[stack + frame.v0]
+                        invoke fm.f64_mul
+                        mem64[ptr + drw.DrawPoint.y] = r0
+
+                        t0 = mem64[stack + frame.v1]
+                        mem64[ptr + drw.DrawPoint.radius] = t0
+                        movi @t0, 0x3FF0000000000000
+                        mem64[ptr + drw.DrawPoint.opacity] = t0
+                        mem64[ptr + drw.DrawPoint.strength] = t0
+                        i += 1
+                    end
+
+                    addr_stack @a0, frame.stk
+                    addr_stack @t0, frame.pts
+                    mem64[a0 + drw.DrawStroke.pts_ptr] = t0
+                    t0 = 12
+                    mem32[a0 + drw.DrawStroke.pt_count] = t0:32
+                    t0 = 8
+                    mem32[a0 + drw.DrawStroke.sides] = t0:32
+                    t0 = 1
+                    mem32[a0 + drw.DrawStroke.closed] = t0:32
+                    movi @t0, 0xFFB8C0C8
+                    mem32[a0 + drw.DrawStroke.mat_rgba] = t0:32
+
+                    addr_stack @a0, frame.stk
+                    a1 = mem64[stack + frame.v2]
+                    movi @a2, 0x3FF0C152382D7365        // freq = pi/3 (2 full waves around loop!)
+                    invoke drw.drawing_fx_wave
+
+                    addr_stack @a0, frame.stk
+                    a1 = mp
+                    invoke drw.drawing_stroke_to_mesh
+                end
+            else
+                // kind == 2: cloth_drape(size=v0, sph_r=v1, steps=v2): 6x6 XPBD cloth dropped over sphere -> watertight slab!
+                movi @a0, 8192                          // 36*80=2880 B particles + 60*32=1920 B constraints
+                a1 = sys.PROT_READ | sys.PROT_WRITE
+                invoke linux.mmap_anon
+                if r0 <s 0 then
+                    r0 = abi0.REGI_ERR_OOM
+                else
+                    mem64[stack + frame.buf_p] = r0
+
+                    // Initialize 6x6 grid of particles at z = sph_r + 0.18
+                    a0 = mem64[stack + frame.v0]
+                    movi @a1, 0x3FE0000000000000        // 0.5
+                    invoke fm.f64_mul
+                    mem64[stack + frame.half] = r0
+                    a0 = mem64[stack + frame.v0]
+                    movi @a1, 0x4014000000000000        // 5.0 intervals
+                    invoke fm.f64_div
+                    mem64[stack + frame.step] = r0
+
+                    a0 = mem64[stack + frame.v1]
+                    movi @a1, 0x3FC70A3D70A3D70A        // +0.18 above sphere top
+                    invoke fm.f64_add
+                    mem64[stack + frame.ang] = r0       // init_z
+
+                    t0 = 0
+                    mem64[stack + frame.iy] = t0
+                    while t0 <u 6 do
+                        t0 = 0
+                        mem64[stack + frame.ix] = t0
+                        while t0 <u 6 do
+                            // idx = iy*6 + ix
+                            ptr = mem64[stack + frame.iy]
+                            a0 = 6
+                            ptr *= a0
+                            ptr += t0
+                            a0 = cloth.Particle.SIZE
+                            ptr *= a0
+                            a0 = mem64[stack + frame.buf_p]
+                            ptr += a0
+
+                            a0 = t0
+                            invoke fm.i64_to_f64
+                            a0 = r0
+                            a1 = mem64[stack + frame.step]
+                            invoke fm.f64_mul
+                            a0 = r0
+                            a1 = mem64[stack + frame.half]
+                            invoke fm.f64_sub
+                            mem64[stack + frame.p0] = r0
+
+                            a0 = mem64[stack + frame.iy]
+                            invoke fm.i64_to_f64
+                            a0 = r0
+                            a1 = mem64[stack + frame.step]
+                            invoke fm.f64_mul
+                            a0 = r0
+                            a1 = mem64[stack + frame.half]
+                            invoke fm.f64_sub
+
+                            a2 = r0
+                            a0 = ptr
+                            a1 = mem64[stack + frame.p0]
+                            a3 = mem64[stack + frame.ang]
+                            movi @a4, 0x3FF0000000000000    // inv_mass = 1.0
+                            invoke cloth.particle_init
+
+                            t0 = mem64[stack + frame.ix]
+                            t0 += 1
+                            mem64[stack + frame.ix] = t0
+                        end
+                        t0 = mem64[stack + frame.iy]
+                        t0 += 1
+                        mem64[stack + frame.iy] = t0
+                    end
+
+                    // Build 60 structural constraints at buf_p + 4096
+                    t0 = 0
+                    mem64[stack + frame.c_idx] = t0
+                    mem64[stack + frame.iy] = t0
+                    while t0 <u 6 do
+                        t0 = 0
+                        mem64[stack + frame.ix] = t0
+                        while t0 <u 6 do
+                            i = mem64[stack + frame.iy]
+                            a0 = 6
+                            i *= a0
+                            i += t0
+                            // Right neighbor (ix < 5)
+                            if t0 <u 5 then
+                                ptr = mem64[stack + frame.c_idx]
+                                ptr <<= 5               // * 32 B
+                                a0 = mem64[stack + frame.buf_p]
+                                movi @a1, 4096
+                                a0 += a1
+                                ptr += a0
+                                mem32[ptr + cloth.DistConstraint.i0] = i:32
+                                a1 = i
+                                a1 += 1
+                                mem32[ptr + cloth.DistConstraint.i1] = a1:32
+                                a1 = mem64[stack + frame.step]
+                                mem64[ptr + cloth.DistConstraint.rest_len] = a1
+                                a1 = 0
+                                mem64[ptr + cloth.DistConstraint.compliance] = a1
+                                a1 = mem64[stack + frame.c_idx]
+                                a1 += 1
+                                mem64[stack + frame.c_idx] = a1
+                            end
+                            // Down neighbor (iy < 5)
+                            t1 = mem64[stack + frame.iy]
+                            if t1 <u 5 then
+                                ptr = mem64[stack + frame.c_idx]
+                                ptr <<= 5
+                                a0 = mem64[stack + frame.buf_p]
+                                movi @a1, 4096
+                                a0 += a1
+                                ptr += a0
+                                mem32[ptr + cloth.DistConstraint.i0] = i:32
+                                a1 = i
+                                a1 += 6
+                                mem32[ptr + cloth.DistConstraint.i1] = a1:32
+                                a1 = mem64[stack + frame.step]
+                                mem64[ptr + cloth.DistConstraint.rest_len] = a1
+                                a1 = 0
+                                mem64[ptr + cloth.DistConstraint.compliance] = a1
+                                a1 = mem64[stack + frame.c_idx]
+                                a1 += 1
+                                mem64[stack + frame.c_idx] = a1
+                            end
+                            t0 = mem64[stack + frame.ix]
+                            t0 += 1
+                            mem64[stack + frame.ix] = t0
+                        end
+                        t0 = mem64[stack + frame.iy]
+                        t0 += 1
+                        mem64[stack + frame.iy] = t0
+                    end
+
+                    // Configure ClothParams & simulate XPBD drape over sphere!
+                    addr_stack @a0, frame.cpar
+                    a1 = 96
+                    invoke mem.zero
+                    addr_stack @a0, frame.cpar
+                    movi @t0, 0x3F9EB851EB851EB8        // dt = 0.03
+                    mem64[a0 + cloth.ClothParams.dt] = t0
+                    movi @t0, 0xC0239EB851EB851F        // gz = -9.81
+                    mem64[a0 + cloth.ClothParams.gz] = t0
+                    movi @t0, 0x3FEEB851EB851EB8        // damping = 0.96
+                    mem64[a0 + cloth.ClothParams.damping] = t0
+                    a0 = mem64[stack + frame.v1]
+                    invoke fm.f64_neg
+                    addr_stack @a1, frame.cpar
+                    mem64[a1 + cloth.ClothParams.floor_z] = r0
+                    t0 = mem64[stack + frame.v1]
+                    mem64[a1 + cloth.ClothParams.sph_r] = t0
+                    t0 = 6
+                    mem32[a1 + cloth.ClothParams.substeps] = t0:32
+                    t0 = 1
+                    mem32[a1 + cloth.ClothParams.use_sphere] = t0:32
+
+                    a0 = mem64[stack + frame.v2]
+                    invoke fm.f64_to_i64_trunc
+                    if r0 <s 1 then
+                        r0 = 20
+                    end
+                    if r0 >s 40 then
+                        r0 = 40
+                    end
+                    mem64[stack + frame.nsteps] = r0
+
+                    i = 0
+                    t1 = mem64[stack + frame.nsteps]
+                    while i <u t1 do
+                        a0 = mem64[stack + frame.buf_p]
+                        a1 = 36
+                        a2 = a0
+                        movi @t0, 4096
+                        a2 += t0
+                        a3 = 60
+                        addr_stack @a4, frame.cpar
+                        invoke cloth.xpbd_step_cloth
+                        i += 1
+                        t1 = mem64[stack + frame.nsteps]
+                    end
+
+                    // Build watertight thickened cloth slab (36 top verts + 36 bottom verts + top/bot/perimeter tris -> WT=1!)
+                    a0 = mp
+                    movi @a1, 128
+                    movi @a2, 256
+                    invoke em.mesh_init
+                    if r0 == 0 then
+                        // Top 36 verts (+0.03 Z)
+                        i = 0
+                        while i <u 36 do
+                            ptr = i
+                            a0 = cloth.Particle.SIZE
+                            ptr *= a0
+                            a0 = mem64[stack + frame.buf_p]
+                            ptr += a0
+                            a0 = mem64[ptr + cloth.Particle.pz]
+                            movi @a1, 0x3F9EB851EB851EB8    // +0.03
+                            invoke fm.f64_add
+                            a3 = r0
+                            a0 = mp
+                            a1 = mem64[ptr + cloth.Particle.px]
+                            a2 = mem64[ptr + cloth.Particle.py]
+                            invoke em.mesh_add_vert
+                            i += 1
+                        end
+                        // Bottom 36 verts (-0.03 Z)
+                        i = 0
+                        while i <u 36 do
+                            ptr = i
+                            a0 = cloth.Particle.SIZE
+                            ptr *= a0
+                            a0 = mem64[stack + frame.buf_p]
+                            ptr += a0
+                            a0 = mem64[ptr + cloth.Particle.pz]
+                            movi @a1, 0x3F9EB851EB851EB8    // -0.03
+                            invoke fm.f64_sub
+                            a3 = r0
+                            a0 = mp
+                            a1 = mem64[ptr + cloth.Particle.px]
+                            a2 = mem64[ptr + cloth.Particle.py]
+                            invoke em.mesh_add_vert
+                            i += 1
+                        end
+
+                        // Top (+Z) & Bottom (-Z) 5x5 quad grids
+                        t0 = 0
+                        mem64[stack + frame.iy] = t0
+                        while t0 <u 5 do
+                            t0 = 0
+                            mem64[stack + frame.ix] = t0
+                            while t0 <u 5 do
+                                i = mem64[stack + frame.iy]
+                                a0 = 6
+                                i *= a0
+                                i += t0
+                                mem64[stack + frame.p0] = i
+                                a0 = i
+                                a0 += 1
+                                mem64[stack + frame.p1] = a0
+                                a0 = i
+                                a0 += 7
+                                mem64[stack + frame.p2] = a0
+                                a0 = i
+                                a0 += 6
+                                mem64[stack + frame.p3] = a0
+
+                                // Top (+Z CCW: p0, p1, p2 and p0, p2, p3)
+                                a0 = mp
+                                a1 = mem64[stack + frame.p0]
+                                a2 = mem64[stack + frame.p1]
+                                a3 = mem64[stack + frame.p2]
+                                a4 = 1
+                                invoke em.mesh_add_tri
+                                a0 = mp
+                                a1 = mem64[stack + frame.p0]
+                                a2 = mem64[stack + frame.p2]
+                                a3 = mem64[stack + frame.p3]
+                                a4 = 1
+                                invoke em.mesh_add_tri
+
+                                // Bottom (-Z CW: p0+36, p2+36, p1+36 and p0+36, p3+36, p2+36)
+                                a0 = mp
+                                a1 = mem64[stack + frame.p0]
+                                a1 += 36
+                                a2 = mem64[stack + frame.p2]
+                                a2 += 36
+                                a3 = mem64[stack + frame.p1]
+                                a3 += 36
+                                a4 = 1
+                                invoke em.mesh_add_tri
+                                a0 = mp
+                                a1 = mem64[stack + frame.p0]
+                                a1 += 36
+                                a2 = mem64[stack + frame.p3]
+                                a2 += 36
+                                a3 = mem64[stack + frame.p2]
+                                a3 += 36
+                                a4 = 1
+                                invoke em.mesh_add_tri
+
+                                t0 = mem64[stack + frame.ix]
+                                t0 += 1
+                                mem64[stack + frame.ix] = t0
+                            end
+                            t0 = mem64[stack + frame.iy]
+                            t0 += 1
+                            mem64[stack + frame.iy] = t0
+                        end
+
+                        // Perimeter skirt quads (all 4 borders, 5 edges each -> closed WT=1!)
+                        i = 0
+                        while i <u 5 do
+                            // South edge (iy=0, x: i -> i+1; outward -Y: top_i, bot_i, bot_i1, top_i1)
+                            a0 = mp
+                            a1 = i
+                            a2 = i
+                            a2 += 36
+                            a3 = i
+                            a3 += 37
+                            a4 = 1
+                            invoke em.mesh_add_tri
+                            a0 = mp
+                            a1 = i
+                            a2 = i
+                            a2 += 37
+                            a3 = i
+                            a3 += 1
+                            a4 = 1
+                            invoke em.mesh_add_tri
+
+                            // North edge (iy=5 -> base 30+i; outward +Y: top_i1, bot_i1, bot_i, top_i)
+                            a0 = mp
+                            a1 = i
+                            a1 += 31
+                            a2 = i
+                            a2 += 67
+                            a3 = i
+                            a3 += 66
+                            a4 = 1
+                            invoke em.mesh_add_tri
+                            a0 = mp
+                            a1 = i
+                            a1 += 31
+                            a2 = i
+                            a2 += 66
+                            a3 = i
+                            a3 += 30
+                            a4 = 1
+                            invoke em.mesh_add_tri
+
+                            // West edge (ix=0, y: 6*i -> 6*(i+1); outward -X: top_n, bot_n, bot_c, top_c)
+                            ptr = i
+                            a0 = 6
+                            ptr *= a0
+                            a0 = mp
+                            a1 = ptr
+                            a1 += 6
+                            a2 = ptr
+                            a2 += 42
+                            a3 = ptr
+                            a3 += 36
+                            a4 = 1
+                            invoke em.mesh_add_tri
+                            a0 = mp
+                            a1 = ptr
+                            a1 += 6
+                            a2 = ptr
+                            a2 += 36
+                            a3 = ptr
+                            a4 = 1
+                            invoke em.mesh_add_tri
+
+                            // East edge (ix=5, y: 6*i+5 -> 6*(i+1)+5; outward +X: top_c, bot_c, bot_n, top_n)
+                            ptr += 5
+                            a0 = mp
+                            a1 = ptr
+                            a2 = ptr
+                            a2 += 36
+                            a3 = ptr
+                            a3 += 42
+                            a4 = 1
+                            invoke em.mesh_add_tri
+                            a0 = mp
+                            a1 = ptr
+                            a2 = ptr
+                            a2 += 42
+                            a3 = ptr
+                            a3 += 6
+                            a4 = 1
+                            invoke em.mesh_add_tri
+
+                            i += 1
+                        end
+                        r0 = abi0.REGI_OK
+                    end
+
+                    mem64[stack + frame.p0] = r0
+                    a0 = mem64[stack + frame.buf_p]
+                    movi @a1, 8192
+                    invoke linux.munmap
+                    r0 = mem64[stack + frame.p0]
+                end
+            end
+        end
+        ret
+    end
+
 // ---- Main Transactional Regigigas Script Evaluator ----
 
 // eval_script(arg0=*EvalSession, arg1=*StoreTx, arg2=src_ptr, arg3=src_len, arg4=*ByteBuf out_bb) -> ret0=REGI_OK / error
@@ -2872,9 +3463,51 @@ eval_script:
                                                                         a4 = mem64[stack + frame.arg_v2]
                                                                         invoke _eval_make_sdf_prim
                                                                     else
-                                                                        t0 = abi0.REGI_ERR_PARSE
-                                                                        mem64[stack + frame.status] = t0
-                                                                        break
+                                                                        a0 = mem64[stack + frame.kw_p]
+                                                                        a1 = mem64[stack + frame.kw_l]
+                                                                        addr @a2, s_kw_stroke_ribbon
+                                                                        a3 = 13
+                                                                        invoke _span_eq_lit
+                                                                        if r0 ~= 0 then
+                                                                            a0 = mp
+                                                                            a1 = 0
+                                                                            a2 = mem64[stack + frame.arg_v0]
+                                                                            a3 = mem64[stack + frame.arg_v1]
+                                                                            a4 = mem64[stack + frame.arg_v2]
+                                                                            invoke _eval_make_m7_prim
+                                                                        else
+                                                                            a0 = mem64[stack + frame.kw_p]
+                                                                            a1 = mem64[stack + frame.kw_l]
+                                                                            addr @a2, s_kw_stroke_loop
+                                                                            a3 = 11
+                                                                            invoke _span_eq_lit
+                                                                            if r0 ~= 0 then
+                                                                                a0 = mp
+                                                                                a1 = 1
+                                                                                a2 = mem64[stack + frame.arg_v0]
+                                                                                a3 = mem64[stack + frame.arg_v1]
+                                                                                a4 = mem64[stack + frame.arg_v2]
+                                                                                invoke _eval_make_m7_prim
+                                                                            else
+                                                                                a0 = mem64[stack + frame.kw_p]
+                                                                                a1 = mem64[stack + frame.kw_l]
+                                                                                addr @a2, s_kw_cloth_drape
+                                                                                a3 = 11
+                                                                                invoke _span_eq_lit
+                                                                                if r0 ~= 0 then
+                                                                                    a0 = mp
+                                                                                    a1 = 2
+                                                                                    a2 = mem64[stack + frame.arg_v0]
+                                                                                    a3 = mem64[stack + frame.arg_v1]
+                                                                                    a4 = mem64[stack + frame.arg_v2]
+                                                                                    invoke _eval_make_m7_prim
+                                                                                else
+                                                                                    t0 = abi0.REGI_ERR_PARSE
+                                                                                    mem64[stack + frame.status] = t0
+                                                                                    break
+                                                                                end
+                                                                            end
+                                                                        end
                                                                     end
                                                                 end
                                                             end
