@@ -195,7 +195,10 @@ _nwin_render_and_present:
                 mem64[stack + frame.mcnt] = t0
             end
 
-            // 2. Render Studio 512x512 RGBA viewport into np.fb
+            // 2. Render Studio NATIVELY at FULL authoring resolution (ww x scene_h — zero upscaling!)
+            mem32[np + NativePreview.fb + studio.StudioFb.width] = ww:32
+            t0 = mem64[stack + frame.scene_h]
+            mem32[np + NativePreview.fb + studio.StudioFb.height] = t0:32
             t0 = mem32[np + NativePreview.lease + pev.ViewerLease.view_mode]
             a0 = np
             a0 += NativePreview.fb
@@ -378,82 +381,33 @@ _nwin_render_and_present:
             movi @a5, f57.FONT5X7_SCALE_1X | 0xFF88C0D0
             invoke f57.font5x7_draw_str
 
-            // 4. Scaled Full-Window Blit: 512x512 Studio RGBA -> win_w x (win_h - 32) XRGB8888!
-            // Precompute 16.16 fixed-point steps: step_x = floor(512*65536 / ww), step_y = floor(512*65536 / scene_h)
-            a0 = ww
-            invoke fm.i64_to_f64
-            a1 = r0
-            movi @a0, 0x4180000000000000        // 512.0 * 65536.0 = 33554432.0
-            invoke fm.f64_div
-            a0 = r0
-            invoke fm.f64_to_i64_trunc
-            mem64[stack + frame.step_x] = r0
-
-            a0 = mem64[stack + frame.scene_h]
-            invoke fm.i64_to_f64
-            a1 = r0
-            movi @a0, 0x4180000000000000        // 33554432.0
-            invoke fm.f64_div
-            a0 = r0
-            invoke fm.f64_to_i64_trunc
-            mem64[stack + frame.step_y] = r0
-
+            // 4. Crisp 1:1 Native Pixel-for-Pixel Blit (win_w x scene_h RGBA8888 -> XRGB8888, zero scaling!)
             rgba = mem64[np + NativePreview.fb + studio.StudioFb.rgba]
             a0 = ww
             a0 <<= 7                            // ww * 32 * 4 = ww * 128
             a0 += xrgb
-            mem64[stack + frame.dst_row] = a0
-
+            a1 = ww
+            t0 = mem64[stack + frame.scene_h]
+            a1 *= t0                            // total native pixels = win_w * scene_h
             t0 = 0
-            mem64[stack + frame.dy] = t0
-            t1 = mem64[stack + frame.scene_h]
-            while t0 <u t1 do
-                // sy = min((dy * step_y) >> 16, 511), src_row = rgba + (sy << 11)
-                a1 = mem64[stack + frame.step_y]
-                a1 *= t0
-                a1 >>= 16
-                if a1 >u 511 then
-                    a1 = 511
-                end
-                a1 <<= 11                       // 512 * 4 = 2048 B/row
-                a1 += rgba
-                mem64[stack + frame.src_row] = a1
-
-                a0 = mem64[stack + frame.dst_row]
-                a4 = mem64[stack + frame.step_x]
-                a5 = 0                          // sx_fp (16.16 accumulator -> zero mul in inner loop!)
-                t0 = 0
-                while t0 <u ww do
-                    t1 = a5
-                    t1 >>= 16
-                    if t1 >u 511 then
-                        t1 = 511
-                    end
-                    t1 <<= 2
-                    t1 = mem32[a1 + t1]         // little-endian [R, G, B, A]
-                    a2 = t1
-                    a2 &= 0xFF                  // R
-                    a2 <<= 16
-                    a3 = t1
-                    a3 &= 0xFF00                // G << 8
-                    a2 |= a3
-                    a3 = t1
-                    a3 >>= 16
-                    a3 &= 0xFF                  // B
-                    a2 |= a3
-                    movi @t1, 0xFF000000
-                    a2 |= t1
-                    mem32[a0] = a2:32
-                    a0 += 4
-                    a5 += a4
-                    t0 += 1
-                end
-
-                mem64[stack + frame.dst_row] = a0
-                t0 = mem64[stack + frame.dy]
+            while t0 <u a1 do
+                t1 = mem32[rgba]                // little-endian [R, G, B, A]
+                a2 = t1
+                a2 &= 0xFF                      // R
+                a2 <<= 16
+                a3 = t1
+                a3 &= 0xFF00                    // G << 8
+                a2 |= a3
+                a3 = t1
+                a3 >>= 16
+                a3 &= 0xFF                      // B
+                a2 |= a3
+                movi @t1, 0xFF000000
+                a2 |= t1
+                mem32[a0] = a2:32
+                rgba += 4
+                a0 += 4
                 t0 += 1
-                mem64[stack + frame.dy] = t0
-                t1 = mem64[stack + frame.scene_h]
             end
 
             // 5. Present XRGB8888 framebuffer via Wayland SHM / X11
@@ -865,15 +819,17 @@ native_preview_start:
             if r0 ~= 0 then
                 r0 = abi0.REGI_ERR_IO
             else
-                // 2. Init private 512x512 StudioFb for native window thread
+                // 2. Init private 2048x2048 demand-paged StudioFb for native full-resolution rendering (no PNG encode!)
                 a0 = np
                 a0 += NativePreview.fb
-                a1 = 512
-                a2 = 512
+                movi @a1, NWIN_MAX_DIM
+                movi @a2, NWIN_MAX_DIM
                 invoke studio.studio_fb_init
                 if r0 ~= 0 then
                     r0 = abi0.REGI_ERR_OOM
                 else
+                    t0 = 0
+                    mem64[np + NativePreview.fb + studio.StudioFb.png_cap] = t0
                     // 3. Allocate 1.19 MiB workspace (LinuxWindow + LinuxInput + XRGB8888 + 64 KiB stack)
                     movi @a0, NWIN_WORK_BYTES
                     a1 = sys.PROT_READ | sys.PROT_WRITE

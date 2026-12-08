@@ -1246,10 +1246,14 @@ studio_render_single_png:
                 i += 1
             end
 
-            // Setup full-viewport camera & rasterize all meshes
+            // Setup full-viewport camera (using min(w, h) for true 1:1 aspect ratio!) & rasterize all meshes
             addr_stack @a0, frame.cam
             addr_stack @a1, frame.scene_inv
             a2 = mem32[fb + StudioFb.width]
+            t0 = mem32[fb + StudioFb.height]
+            if t0 <u a2 then
+                a2 = t0
+            end
             a3 = preset
             invoke studio_cam_setup
 
@@ -1278,20 +1282,25 @@ studio_render_single_png:
             a0 = fb
             invoke studio_edge_pass
 
-            // Encode RFC 2083 PNG via official std/gfx/png.asm
-            a0 = mem64[fb + StudioFb.rgba]
-            a1 = mem32[fb + StudioFb.width]
-            a2 = mem32[fb + StudioFb.height]
-            a3 = mem64[fb + StudioFb.png_out]
+            // Encode RFC 2083 PNG via official std/gfx/png.asm (skip if png_cap == 0 for live native preview!)
             a4 = mem64[fb + StudioFb.png_cap]
-            a5 = fb
-            a5 += StudioFb.png_scratch
-            invoke png.png_encode
-            if r1 == 0 then
+            if a4 == 0 then
                 r0 = 0
-                r1 = abi0.REGI_ERR_IO
-            else
                 r1 = abi0.REGI_OK
+            else
+                a0 = mem64[fb + StudioFb.rgba]
+                a1 = mem32[fb + StudioFb.width]
+                a2 = mem32[fb + StudioFb.height]
+                a3 = mem64[fb + StudioFb.png_out]
+                a5 = fb
+                a5 += StudioFb.png_scratch
+                invoke png.png_encode
+                if r1 == 0 then
+                    r0 = 0
+                    r1 = abi0.REGI_ERR_IO
+                else
+                    r1 = abi0.REGI_OK
+                end
             end
         end
         ret
@@ -1399,6 +1408,10 @@ studio_render_quad_png:
                 addr_stack @a0, frame.cam
                 addr_stack @a1, frame.scene_inv
                 a2 = mem64[stack + frame.hw]
+                t0 = mem64[stack + frame.hh]
+                if t0 <u a2 then
+                    a2 = t0
+                end
                 a3 = q
                 invoke studio_cam_setup
 
@@ -1466,20 +1479,25 @@ studio_render_quad_png:
                 i += 1
             end
 
-            // Encode RFC 2083 PNG
-            a0 = mem64[fb + StudioFb.rgba]
-            a1 = mem32[fb + StudioFb.width]
-            a2 = mem32[fb + StudioFb.height]
-            a3 = mem64[fb + StudioFb.png_out]
+            // Encode RFC 2083 PNG (skip if png_cap == 0 for native live preview!)
             a4 = mem64[fb + StudioFb.png_cap]
-            a5 = fb
-            a5 += StudioFb.png_scratch
-            invoke png.png_encode
-            if r1 == 0 then
+            if a4 == 0 then
                 r0 = 0
-                r1 = abi0.REGI_ERR_IO
-            else
                 r1 = abi0.REGI_OK
+            else
+                a0 = mem64[fb + StudioFb.rgba]
+                a1 = mem32[fb + StudioFb.width]
+                a2 = mem32[fb + StudioFb.height]
+                a3 = mem64[fb + StudioFb.png_out]
+                a5 = fb
+                a5 += StudioFb.png_scratch
+                invoke png.png_encode
+                if r1 == 0 then
+                    r0 = 0
+                    r1 = abi0.REGI_ERR_IO
+                else
+                    r1 = abi0.REGI_OK
+                end
             end
         end
         ret
