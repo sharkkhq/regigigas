@@ -11,12 +11,14 @@ import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
 import "std/os/linux_fs.asm" as linux_fs
+import "std/math_ops.asm" as mops
 import "std/math_f64.asm" as math
 import "std/crypto/blake3.asm" as blake3
 import "std/compress/deflate.asm" as def
 import "std/gfx/png.asm" as png
 import "src/l2_core/f64_ops.asm" as fm
 import "src/l2_core/edit_mesh.asm" as em
+import "src/l3_domain/sdf/grid_sdf.asm" as gsdf
 import "src/l4_render/studio.asm" as studio
 
 ehdr:
@@ -173,12 +175,14 @@ run_tests:
 emit mem.text
 emit linux.text
 emit linux_fs.text
+emit mops.text
 emit math.text
 emit blake3.text
 emit def.text
 emit png.text
 emit fm.text
 emit em.text
+emit gsdf.text
 emit studio.text
 
 align 0x1000

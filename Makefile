@@ -84,6 +84,7 @@ check:
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_fuzz_cert.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_wal_hardening.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_preview_events.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/bench_tri_to_sdf.asm
 
 tests/bin:
 	mkdir -p tests/bin
