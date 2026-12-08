@@ -27,6 +27,11 @@ import "src/l2_core/csg.asm" as csg
 import "src/l2_core/brick_tree.asm" as bt
 import "src/l3_domain/tape_verify.asm" as tv
 import "src/l3_domain/sdf/field.asm" as sdf
+import "src/l3_domain/sdf/mesh_sdf.asm" as msdf
+import "src/l3_domain/sdf/to_mesh.asm" as tm
+import "src/l3_domain/remesh.asm" as rm
+import "src/l3_domain/sculpt/sculpt.asm" as sc
+import "src/l3_domain/uv/uv.asm" as uv
 import "src/l3_domain/modifiers.asm" as mods
 import "src/l5_lang/eval.asm" as ev
 
@@ -219,6 +224,11 @@ emit csg.text
 emit bt.text
 emit tv.text
 emit sdf.text
+emit msdf.text
+emit tm.text
+emit rm.text
+emit sc.text
+emit uv.text
 emit mods.text
 emit ev.text
 

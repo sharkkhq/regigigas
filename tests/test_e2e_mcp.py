@@ -34,7 +34,7 @@ def main() -> None:
 
     # 1. CLI --version & spec
     v = subprocess.run([REGI, "--version"], capture_output=True, text=True, check=True)
-    assert "regigigas 0.4.0-m4" in v.stdout
+    assert "regigigas 0.5.0-m5" in v.stdout
     sp = subprocess.run([REGI, "spec"], capture_output=True, text=True, check=True)
     assert "Regigigas script:" in sp.stdout
 
@@ -244,8 +244,29 @@ def main() -> None:
     assert open(f"{WS}/pinned_r1.glb", "rb").read() == glb
     assert json.loads(lines[17])["result"]["isError"] is True and "unavailable" in json.loads(lines[17])["result"]["content"][0]["text"]
 
+    # 2b. M5 CLI E2E: qef_box + remesh + sculpt + smooth + decimate + uv_unwrap -> WT=ok!
+    script_m5 = (
+        "units m; "
+        "Pedestal = qef_box(2.0m, 2.0m, 0.5m) | mat(slate) | uv_unwrap(); "
+        "Orb = sphere(r:0.8m) | move((0m, 0m, 1.0m)) | remesh(0.25m) | "
+        "sculpt(0.8m, 0m, 1.0m, 0.6m, 0.25m) | smooth(0m, 0m, 1.0m, 1.5m, 0.25m) | uv_unwrap() | mat(copper); "
+        "Gem = sphere(r:0.4m) | move((1.2m, 0m, 0.5m)) | decimate(0.30m) | mat(gold); "
+        "?observe()"
+    )
+    rm5 = subprocess.run(
+        [REGI, "eval", script_m5, "--out", "cli_m5_fast_gi.png"],
+        cwd=WS,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "rev=r1 parts=3" in rm5.stdout and rm5.stdout.count("WT=ok NM=0 B=0") == 3, rm5.stdout
+    m5_png = open(f"{WS}/cli_m5_fast_gi.png", "rb").read()
+    assert m5_png[:8] == b"\x89PNG\r\n\x1a\n" and len(m5_png) > 1000
+
     print(
         f"PASS: test_e2e_mcp ({os.path.getsize(REGI)} B binary; CLI bevel+CSG+4-view PNG in {cli_ms:.1f}ms; "
+        f"M5 qef_box+remesh+sculpt+smooth+decimate+uv_unwrap WT=ok; "
         f"all 8 formats PNG/SVG/OBJ/STL/PLY/GLB/3MF/VOX valid; WAL1 + openat2 jail + CAS + O(1) restore)"
     )
 

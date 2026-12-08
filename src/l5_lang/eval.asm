@@ -23,6 +23,11 @@ import "src/l2_core/edit_mesh.asm" as em
 import "src/l2_core/csg.asm" as csg
 import "src/l3_domain/tape_verify.asm" as tv
 import "src/l3_domain/sdf/field.asm" as sdf
+import "src/l3_domain/sdf/mesh_sdf.asm" as msdf
+import "src/l3_domain/sdf/to_mesh.asm" as tm
+import "src/l3_domain/remesh.asm" as rm
+import "src/l3_domain/sculpt/sculpt.asm" as sc
+import "src/l3_domain/uv/uv.asm" as uv
 import "src/l3_domain/modifiers.asm" as mods
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
@@ -131,8 +136,17 @@ contract eval_script
     stack_net 0
 end
 
-// _eval_make_sdf_prim(arg0=*EditMesh, arg1=kind 0=torus|1=ellipsoid|2=helix|3=sdf_blend, arg2=v0_f64, arg3=v1_f64, arg4=v2_f64) -> ret0=REGI_OK|err
+// _eval_make_sdf_prim(arg0=*EditMesh, arg1=kind 0=torus|1=ellipsoid|2=helix|3=sdf_blend|4=qef_box, arg2=v0_f64, arg3=v1_f64, arg4=v2_f64) -> ret0=REGI_OK|err
 contract _eval_make_sdf_prim
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 5632
+    stack_net 0
+end
+
+// _eval_try_m5_op(arg0=*EvalSession, arg1=*EvalCur, arg2=*EditMesh mp, arg3=kw_p, arg4=kw_l) -> ret0=0 OK | 1 unknown | err (<0)
+contract _eval_try_m5_op
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -233,6 +247,14 @@ s_kw_torus:      byte "torus"
 s_kw_ellipsoid:  byte "ellipsoid"
 s_kw_helix:      byte "helix"
 s_kw_sdf_blend:  byte "sdf_blend"
+s_kw_qef_box:    byte "qef_box"
+s_kw_remesh:     byte "remesh"
+s_kw_decimate:   byte "decimate"
+s_kw_sculpt:     byte "sculpt"
+s_kw_smooth:     byte "smooth"
+s_kw_flatten:    byte "flatten"
+s_kw_pinch:      byte "pinch"
+s_kw_uv_unwrap:  byte "uv_unwrap"
 s_kw_mirror:     byte "mirror"
 s_kw_array:      byte "array"
 s_kw_subsurf:    byte "subsurf"
@@ -1510,7 +1532,7 @@ _eval_make_sdf_prim:
                 a1 = mem64[stack + frame.v0]
                 invoke fm.f64_max
                 mem64[stack + frame.ext] = r0
-            else
+            elseif kind == 3 then
                 // sdf_blend(R=v0, r=v1, k=v2): Torus(R, r) smooth-unioned with Sphere(0.75*R)
                 t0 = tv.FOP_PRIM_TORUS
                 mem16[opp + 0 + tv.FieldOp.opcode] = t0
@@ -1544,6 +1566,45 @@ _eval_make_sdf_prim:
                 a1 = mem64[stack + frame.v1]
                 invoke fm.f64_add
                 mem64[stack + frame.ext] = r0
+            else
+                // kind == 4: qef_box(w, d, h) — exact sharp-feature QEF Dual Contouring box!
+                t0 = tv.FOP_PRIM_BOX
+                mem16[opp + tv.FieldOp.opcode] = t0
+                a0 = mem64[stack + frame.v0]
+                movi @a1, 0x3FE0000000000000    // 0.5
+                invoke fm.f64_mul
+                mem64[stack + frame.ext] = r0
+                a0 = r0
+                invoke fm.f64_to_f32_bits
+                mem32[opp + tv.FieldOp.p + 0] = r0:32
+                a0 = mem64[stack + frame.v1]
+                movi @a1, 0x3FE0000000000000
+                invoke fm.f64_mul
+                a0 = r0
+                a1 = mem64[stack + frame.ext]
+                invoke fm.f64_max
+                mem64[stack + frame.ext] = r0
+                a0 = mem64[stack + frame.v1]
+                movi @a1, 0x3FE0000000000000
+                invoke fm.f64_mul
+                a0 = r0
+                invoke fm.f64_to_f32_bits
+                mem32[opp + tv.FieldOp.p + 4] = r0:32
+                a0 = mem64[stack + frame.v2]
+                movi @a1, 0x3FE0000000000000
+                invoke fm.f64_mul
+                a0 = r0
+                a1 = mem64[stack + frame.ext]
+                invoke fm.f64_max
+                mem64[stack + frame.ext] = r0
+                a0 = mem64[stack + frame.v2]
+                movi @a1, 0x3FE0000000000000
+                invoke fm.f64_mul
+                a0 = r0
+                invoke fm.f64_to_f32_bits
+                mem32[opp + tv.FieldOp.p + 8] = r0:32
+                t0 = 1
+                mem32[dfp + tv.DistanceField.op_count] = t0:32
             end
 
             // Populate conservative bbox [-ext, +ext]^3 and adaptive pitch = ext / 9.0
@@ -1583,9 +1644,322 @@ _eval_make_sdf_prim:
                     a1 = mp
                     a2 = mem64[stack + frame.pitch]
                     a3 = 1
-                    invoke sdf.sdf_to_mesh_surface_nets
+                    if kind == 4 then
+                        invoke tm.to_mesh_qef
+                    else
+                        invoke sdf.sdf_to_mesh_surface_nets
+                    end
                 end
             end
+        end
+        ret
+    end
+
+// ---- M5 Pipe Operation Dispatcher: remesh, decimate, sculpt, smooth, flatten, pinch, uv_unwrap ----
+align 4
+_eval_try_m5_op:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(tmp_m: u8[96], dab: u8[80], kw_p: u64, kw_l: u64, v0: u64, v1: u64, v2: u64, v3: u64, v4: u64, brush: u64, m_rgba: u64, m_mr: u64, buf_p: u64, buf_sz: u64), align 16
+            let sess @ abi.s0, curp @ abi.s1, mp @ abi.s2, matched @ abi.s3
+            sess = a0
+            curp = a1
+            mp = a2
+            mem64[stack + frame.kw_p] = a3
+            mem64[stack + frame.kw_l] = a4
+            matched = 1                         // default: 1 = unknown
+
+            // 1. remesh(pitch) -> Mesh-SDF -> QEF Voxel Remesh!
+            a0 = mem64[stack + frame.kw_p]
+            a1 = mem64[stack + frame.kw_l]
+            addr @a2, s_kw_remesh
+            a3 = 6
+            invoke _span_eq_lit
+            if r0 ~= 0 then
+                a0 = sess
+                a1 = curp
+                invoke _eval_expr
+                if r1 ~= 0 then
+                    matched = r1
+                else
+                    mem64[stack + frame.v0] = r0
+                    t0 = mem32[mp + abi0.EditMesh.mat_rgba]
+                    mem64[stack + frame.m_rgba] = t0
+                    t0 = mem32[mp + abi0.EditMesh.mat_mr]
+                    mem64[stack + frame.m_mr] = t0
+                    addr_stack @a0, frame.tmp_m
+                    movi @a1, 8192
+                    movi @a2, 16384
+                    invoke em.mesh_init
+                    if r0 ~= 0 then
+                        matched = r0
+                    else
+                        a0 = mp
+                        addr_stack @a1, frame.tmp_m
+                        a2 = mem64[stack + frame.v0]
+                        a3 = 1
+                        invoke tm.remesh_voxel_qef
+                        if r0 ~= 0 then
+                            matched = r0
+                            addr_stack @a0, frame.tmp_m
+                            invoke em.mesh_free
+                        else
+                            a0 = mp
+                            invoke em.mesh_free
+                            a0 = mp
+                            addr_stack @a1, frame.tmp_m
+                            a2 = abi0.EditMesh.SIZE
+                            invoke mem.copy
+                            t0 = mem64[stack + frame.m_rgba]
+                            mem32[mp + abi0.EditMesh.mat_rgba] = t0:32
+                            t0 = mem64[stack + frame.m_mr]
+                            mem32[mp + abi0.EditMesh.mat_mr] = t0:32
+                            matched = 0
+                        end
+                    end
+                end
+            else
+                // 2. decimate(cell) -> QEM Quadric Decimation!
+                a0 = mem64[stack + frame.kw_p]
+                a1 = mem64[stack + frame.kw_l]
+                addr @a2, s_kw_decimate
+                a3 = 8
+                invoke _span_eq_lit
+                if r0 ~= 0 then
+                    a0 = sess
+                    a1 = curp
+                    invoke _eval_expr
+                    if r1 ~= 0 then
+                        matched = r1
+                    else
+                        mem64[stack + frame.v0] = r0
+                        addr_stack @a0, frame.tmp_m
+                        movi @a1, 4096
+                        movi @a2, 8192
+                        invoke em.mesh_init
+                        if r0 ~= 0 then
+                            matched = r0
+                        else
+                            a0 = mp
+                            addr_stack @a1, frame.tmp_m
+                            a2 = mem64[stack + frame.v0]
+                            invoke rm.remesh_decimate_qem
+                            if r0 ~= 0 then
+                                matched = r0
+                                addr_stack @a0, frame.tmp_m
+                                invoke em.mesh_free
+                            else
+                                a0 = mp
+                                invoke em.mesh_free
+                                a0 = mp
+                                addr_stack @a1, frame.tmp_m
+                                a2 = abi0.EditMesh.SIZE
+                                invoke mem.copy
+                                matched = 0
+                            end
+                        end
+                    end
+                else
+                    // 3. uv_unwrap() -> Smart 6-Chart Box Unwrap + MikkTSpace Tangents!
+                    a0 = mem64[stack + frame.kw_p]
+                    a1 = mem64[stack + frame.kw_l]
+                    addr @a2, s_kw_uv_unwrap
+                    a3 = 9
+                    invoke _span_eq_lit
+                    if r0 ~= 0 then
+                        t0 = mem32[mp + abi0.EditMesh.tri_count]
+                        a0 = 168
+                        t0 *= a0
+                        t0 += 4095
+                        movi @t1, 0xFFFFFFFFFFFFF000
+                        t0 &= t1
+                        if t0 == 0 then
+                            t0 = 4096
+                        end
+                        mem64[stack + frame.buf_sz] = t0
+                        a0 = t0
+                        a1 = sys.PROT_READ | sys.PROT_WRITE
+                        invoke linux.mmap_anon
+                        if r0 <s 0 then
+                            matched = abi0.REGI_ERR_OOM
+                        else
+                            mem64[stack + frame.buf_p] = r0
+                            a1 = r0
+                            a0 = mp
+                            movi @a2, 0x3F947AE147AE147B    // pad = 0.02
+                            invoke uv.uv_smart_box_unwrap
+                            a0 = mp
+                            a1 = mem64[stack + frame.buf_p]
+                            invoke uv.uv_compute_mikktspace
+                            a0 = mem64[stack + frame.buf_p]
+                            a1 = mem64[stack + frame.buf_sz]
+                            invoke linux.munmap
+                            matched = 0
+                        end
+                    else
+                        // 4. Sculpt brushes: sculpt / smooth / flatten / pinch (cx, cy, cz, radius, strength)
+                        t0 = 99
+                        mem64[stack + frame.brush] = t0
+                        a0 = mem64[stack + frame.kw_p]
+                        a1 = mem64[stack + frame.kw_l]
+                        addr @a2, s_kw_sculpt
+                        a3 = 6
+                        invoke _span_eq_lit
+                        if r0 ~= 0 then
+                            t0 = sc.SCULPT_DRAW
+                            mem64[stack + frame.brush] = t0
+                        else
+                            a0 = mem64[stack + frame.kw_p]
+                            a1 = mem64[stack + frame.kw_l]
+                            addr @a2, s_kw_smooth
+                            a3 = 6
+                            invoke _span_eq_lit
+                            if r0 ~= 0 then
+                                t0 = sc.SCULPT_SMOOTH
+                                mem64[stack + frame.brush] = t0
+                            else
+                                a0 = mem64[stack + frame.kw_p]
+                                a1 = mem64[stack + frame.kw_l]
+                                addr @a2, s_kw_flatten
+                                a3 = 7
+                                invoke _span_eq_lit
+                                if r0 ~= 0 then
+                                    t0 = sc.SCULPT_FLATTEN
+                                    mem64[stack + frame.brush] = t0
+                                else
+                                    a0 = mem64[stack + frame.kw_p]
+                                    a1 = mem64[stack + frame.kw_l]
+                                    addr @a2, s_kw_pinch
+                                    a3 = 5
+                                    invoke _span_eq_lit
+                                    if r0 ~= 0 then
+                                        t0 = sc.SCULPT_PINCH
+                                        mem64[stack + frame.brush] = t0
+                                    end
+                                end
+                            end
+                        end
+
+                        t0 = mem64[stack + frame.brush]
+                        if t0 ~= 99 then
+                            // Parse 5 comma-separated expressions: cx, cy, cz, r, strength
+                            a0 = sess
+                            a1 = curp
+                            invoke _eval_expr
+                            if r1 ~= 0 then
+                                matched = r1
+                            else
+                                mem64[stack + frame.v0] = r0
+                                a0 = curp
+                                invoke _cur_skip_ws
+                                t0 = mem64[curp + EvalCur.pos]
+                                t1 = mem64[curp + EvalCur.len]
+                                if t0 <u t1 then
+                                    a0 = mem64[curp + EvalCur.src]
+                                    t1 = mem8[a0 + t0]
+                                    if t1 == ',' then
+                                        t0 += 1
+                                        mem64[curp + EvalCur.pos] = t0
+                                    end
+                                end
+                                a0 = sess
+                                a1 = curp
+                                invoke _eval_expr
+                                if r1 ~= 0 then
+                                    matched = r1
+                                else
+                                    mem64[stack + frame.v1] = r0
+                                    a0 = curp
+                                    invoke _cur_skip_ws
+                                    t0 = mem64[curp + EvalCur.pos]
+                                    t1 = mem64[curp + EvalCur.len]
+                                    if t0 <u t1 then
+                                        a0 = mem64[curp + EvalCur.src]
+                                        t1 = mem8[a0 + t0]
+                                        if t1 == ',' then
+                                            t0 += 1
+                                            mem64[curp + EvalCur.pos] = t0
+                                        end
+                                    end
+                                    a0 = sess
+                                    a1 = curp
+                                    invoke _eval_expr
+                                    if r1 ~= 0 then
+                                        matched = r1
+                                    else
+                                        mem64[stack + frame.v2] = r0
+                                        a0 = curp
+                                        invoke _cur_skip_ws
+                                        t0 = mem64[curp + EvalCur.pos]
+                                        t1 = mem64[curp + EvalCur.len]
+                                        if t0 <u t1 then
+                                            a0 = mem64[curp + EvalCur.src]
+                                            t1 = mem8[a0 + t0]
+                                            if t1 == ',' then
+                                                t0 += 1
+                                                mem64[curp + EvalCur.pos] = t0
+                                            end
+                                        end
+                                        a0 = sess
+                                        a1 = curp
+                                        invoke _eval_expr
+                                        if r1 ~= 0 then
+                                            matched = r1
+                                        else
+                                            mem64[stack + frame.v3] = r0
+                                            a0 = curp
+                                            invoke _cur_skip_ws
+                                            t0 = mem64[curp + EvalCur.pos]
+                                            t1 = mem64[curp + EvalCur.len]
+                                            if t0 <u t1 then
+                                                a0 = mem64[curp + EvalCur.src]
+                                                t1 = mem8[a0 + t0]
+                                                if t1 == ',' then
+                                                    t0 += 1
+                                                    mem64[curp + EvalCur.pos] = t0
+                                                end
+                                            end
+                                            a0 = sess
+                                            a1 = curp
+                                            invoke _eval_expr
+                                            if r1 ~= 0 then
+                                                matched = r1
+                                            else
+                                                mem64[stack + frame.v4] = r0
+                                                addr_stack @a0, frame.dab
+                                                a1 = 80
+                                                invoke mem.zero
+                                                addr_stack @a0, frame.dab
+                                                t0 = mem64[stack + frame.brush]
+                                                mem32[a0 + sc.SculptDab.brush] = t0:32
+                                                t0 = mem64[stack + frame.v0]
+                                                mem64[a0 + sc.SculptDab.cx] = t0
+                                                t0 = mem64[stack + frame.v1]
+                                                mem64[a0 + sc.SculptDab.cy] = t0
+                                                t0 = mem64[stack + frame.v2]
+                                                mem64[a0 + sc.SculptDab.cz] = t0
+                                                t0 = mem64[stack + frame.v3]
+                                                mem64[a0 + sc.SculptDab.radius] = t0
+                                                t0 = mem64[stack + frame.v4]
+                                                mem64[a0 + sc.SculptDab.strength] = t0
+                                                a0 = mp
+                                                addr_stack @a1, frame.dab
+                                                invoke sc.sculpt_apply_dab
+                                                matched = 0
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+
+            r0 = matched
         end
         ret
     end
@@ -2222,9 +2596,23 @@ eval_script:
                                                                     a4 = mem64[stack + frame.arg_v2]
                                                                     invoke _eval_make_sdf_prim
                                                                 else
-                                                                    t0 = abi0.REGI_ERR_PARSE
-                                                                    mem64[stack + frame.status] = t0
-                                                                    break
+                                                                    a0 = mem64[stack + frame.kw_p]
+                                                                    a1 = mem64[stack + frame.kw_l]
+                                                                    addr @a2, s_kw_qef_box
+                                                                    a3 = 7
+                                                                    invoke _span_eq_lit
+                                                                    if r0 ~= 0 then
+                                                                        a0 = mp
+                                                                        a1 = 4
+                                                                        a2 = mem64[stack + frame.arg_v0]
+                                                                        a3 = mem64[stack + frame.arg_v1]
+                                                                        a4 = mem64[stack + frame.arg_v2]
+                                                                        invoke _eval_make_sdf_prim
+                                                                    else
+                                                                        t0 = abi0.REGI_ERR_PARSE
+                                                                        mem64[stack + frame.status] = t0
+                                                                        break
+                                                                    end
                                                                 end
                                                             end
                                                         end
@@ -2594,6 +2982,18 @@ eval_script:
                                     a4 = mem64[stack + frame.tmp_a]
                                     invoke mods.mod_apply_mesh
                                 else
+                                a0 = sess
+                                a1 = curp
+                                a2 = mp
+                                a3 = mem64[stack + frame.kw_p]
+                                a4 = mem64[stack + frame.kw_l]
+                                invoke _eval_try_m5_op
+                                if r0 == 0 then
+                                    // M5 op succeeded!
+                                elseif r0 <s 0 then
+                                    mem64[stack + frame.status] = r0
+                                    break
+                                else
                                 // Check ident-taking ops: on / align / mat / mesh_intent
                                 a0 = mem64[stack + frame.kw_p]
                                 a1 = mem64[stack + frame.kw_l]
@@ -2937,6 +3337,7 @@ eval_script:
                                             end
                                         end
                                     end
+                                end
                                 end
                                 end
                                 end

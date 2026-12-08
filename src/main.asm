@@ -60,6 +60,11 @@ import "src/l2_core/csg.asm" as csg
 import "src/l2_core/brick_tree.asm" as bt
 import "src/l3_domain/tape_verify.asm" as tv
 import "src/l3_domain/sdf/field.asm" as sdf
+import "src/l3_domain/sdf/mesh_sdf.asm" as msdf
+import "src/l3_domain/sdf/to_mesh.asm" as tm
+import "src/l3_domain/remesh.asm" as rm
+import "src/l3_domain/sculpt/sculpt.asm" as sc
+import "src/l3_domain/uv/uv.asm" as uv
 import "src/l3_domain/graph.asm" as ng
 import "src/l3_domain/modifiers.asm" as mods
 import "src/l4_render/studio.asm" as studio
@@ -373,6 +378,11 @@ emit csg.text
 emit bt.text
 emit tv.text
 emit sdf.text
+emit msdf.text
+emit tm.text
+emit rm.text
+emit sc.text
+emit uv.text
 emit ng.text
 emit mods.text
 emit studio.text
@@ -405,7 +415,7 @@ s_cmd_mcp:           byte "mcp", 0
 s_cmd_eval:          byte "eval", 0
 
 s_version:
-    byte "regigigas 0.4.0-m4 (pure Kyogre assembly, 3-segment W^X ELF64)\n"
+    byte "regigigas 0.5.0-m5 (pure Kyogre assembly, 3-segment W^X ELF64)\n"
 s_version_end:
 
 s_usage:
