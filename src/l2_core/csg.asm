@@ -45,9 +45,14 @@ CSG_OFF_STACK       = 5300000
 CSG_OFF_LIST_A      = 5600000           // u32[6144] polygon index list
 CSG_OFF_LIST_B      = 5665536           // u32[6144] polygon index list
 CSG_OFF_LIST_C      = 5731072           // u32[6144] temp output polygon list
+CSG_OFF_WELD_HEAD   = 5800000           // u32[4096] spatial hash bucket heads (16 KiB)
+CSG_OFF_WELD_NEXT   = 5816384           // u32[2048] spatial hash linked-list next (8 KiB)
+CSG_WELD_BUCKETS    = 4096
+CSG_WELD_MASK       = 4095
+CSG_WELD_INV_CELL   = 0x40C3880000000000 // 10000.0 (cell = 1e-4 m >> 1e-7 m weld eps)
 assert (CSG_OFF_NODES & 63) == 0
 assert CSG_OFF_NODES + CSG_MAX_NODES * 64 <= CSG_OFF_STACK
-assert CSG_OFF_LIST_C + CSG_MAX_POLYS * 4 <= CSG_WORK_BYTES
+assert CSG_OFF_WELD_NEXT + 2048 * 4 <= CSG_WORK_BYTES
 
 // IEEE-754 f64 CSG tolerances (scale-clean from sub-millimeter to multi-meter CAD!)
 CSG_EPS             = 0x3E112E0BE826D695 // 1e-9
@@ -157,7 +162,7 @@ contract _poly_split_plane
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 512
+    stack_max 576
     stack_net 0
 end
 
@@ -173,7 +178,7 @@ contract _bsp_build
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 640
+    stack_max 768
     stack_net 0
 end
 
@@ -181,7 +186,7 @@ contract _bsp_clip_list
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 640
+    stack_max 768
     stack_net 0
 end
 
@@ -322,7 +327,7 @@ _poly_split_plane:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vtype: u8[32], ptype: u64, nverts: u64, out_f: u64, out_b: u64, f_ptr: u64, b_ptr: u64, ti: u64, tj: u64, di: u64, dj: u64, frac: u64, ix: u64, iy: u64, iz: u64, pidx: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vtype: u8[32], dist: u64[32], ptype: u64, nverts: u64, out_f: u64, out_b: u64, f_ptr: u64, b_ptr: u64, ti: u64, tj: u64, di: u64, dj: u64, frac: u64, ix: u64, iy: u64, iz: u64, pidx: u64), align 16
             let ctx @ abi.s0, pln @ abi.s1, pp @ abi.s2, i @ abi.s3, j @ abi.s4
             ctx = a0
             pln = a1
@@ -378,8 +383,11 @@ _poly_split_plane:
                 a1 = mem64[pln + BspNode.w]
                 invoke fm.f64_sub
                 mem64[stack + frame.di] = r0
+                a1 = r0
+                addr_stack @a0, frame.dist
+                mem64[a0 + j] = a1
 
-                a0 = r0
+                a0 = a1
                 movi @a1, CSG_NEG_EPS
                 invoke fm.f64_cmp_lt
                 if r0 ~= 0 then
@@ -567,74 +575,16 @@ _poly_split_plane:
                             t1 = mem64[stack + frame.tj]
                             t0 |= t1
                             if t0 == POLY_SPANNING then
-                                // di = dot(n, vi) - w, dj = dot(n, vj) - w, frac = di / (di - dj)
+                                // Reuse cached signed plane distances dist[i], dist[j] from classification pass
+                                addr_stack @a0, frame.dist
                                 a2 = i
                                 a2 <<= 3
-                                a0 = pp
-                                a0 += CsgPoly.vx
-                                a0 = mem64[a0 + a2]
-                                a1 = mem64[pln + BspNode.nx]
-                                invoke fm.f64_mul
-                                mem64[stack + frame.di] = r0
-                                a2 = i
-                                a2 <<= 3
-                                a0 = pp
-                                a0 += CsgPoly.vy
-                                a0 = mem64[a0 + a2]
-                                a1 = mem64[pln + BspNode.ny]
-                                invoke fm.f64_mul
-                                a1 = r0
-                                a0 = mem64[stack + frame.di]
-                                invoke fm.f64_add
-                                mem64[stack + frame.di] = r0
-                                a2 = i
-                                a2 <<= 3
-                                a0 = pp
-                                a0 += CsgPoly.vz
-                                a0 = mem64[a0 + a2]
-                                a1 = mem64[pln + BspNode.nz]
-                                invoke fm.f64_mul
-                                a1 = r0
-                                a0 = mem64[stack + frame.di]
-                                invoke fm.f64_add
-                                a0 = r0
-                                a1 = mem64[pln + BspNode.w]
-                                invoke fm.f64_sub
-                                mem64[stack + frame.di] = r0
-
+                                a1 = mem64[a0 + a2]
+                                mem64[stack + frame.di] = a1
                                 a2 = j
                                 a2 <<= 3
-                                a0 = pp
-                                a0 += CsgPoly.vx
-                                a0 = mem64[a0 + a2]
-                                a1 = mem64[pln + BspNode.nx]
-                                invoke fm.f64_mul
-                                mem64[stack + frame.dj] = r0
-                                a2 = j
-                                a2 <<= 3
-                                a0 = pp
-                                a0 += CsgPoly.vy
-                                a0 = mem64[a0 + a2]
-                                a1 = mem64[pln + BspNode.ny]
-                                invoke fm.f64_mul
-                                a1 = r0
-                                a0 = mem64[stack + frame.dj]
-                                invoke fm.f64_add
-                                mem64[stack + frame.dj] = r0
-                                a2 = j
-                                a2 <<= 3
-                                a0 = pp
-                                a0 += CsgPoly.vz
-                                a0 = mem64[a0 + a2]
-                                a1 = mem64[pln + BspNode.nz]
-                                invoke fm.f64_mul
-                                a1 = r0
-                                a0 = mem64[stack + frame.dj]
-                                invoke fm.f64_add
-                                a0 = r0
-                                a1 = mem64[pln + BspNode.w]
-                                invoke fm.f64_sub
-                                mem64[stack + frame.dj] = r0
+                                a1 = mem64[a0 + a2]
+                                mem64[stack + frame.dj] = a1
 
                                 // frac = di / (di - dj)
                                 a0 = mem64[stack + frame.di]
@@ -1383,12 +1333,26 @@ _polylist_to_mesh:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vids: u32[32], pi: u64, vi: u64, nv: u64, vx: u64, vy: u64, vz: u64, d2: u64, found_v: i64, scan_v: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vids: u32[32], pi: u64, vi: u64, nv: u64, vx: u64, vy: u64, vz: u64, d2: u64, found_v: i64, scan_v: u64, qx: i64, qy: i64, qz: i64, ox: i64, oy: i64, oz: i64, nb: u64, w_head: u64, w_next: u64), align 16
             let ctx @ abi.s0, plist @ abi.s1, pcnt @ abi.s2, mp @ abi.s3, pp @ abi.s4
             ctx = a0
             plist = a1
             pcnt = a2
             mp = a3
+
+            // Initialize spatial weld hash table in existing 8 MiB CSG workspace (zero extra mmap)
+            a0 = mem64[ctx + CsgCtx.base]
+            movi @t0, CSG_OFF_WELD_HEAD
+            a0 += t0
+            mem64[stack + frame.w_head] = a0
+            a1 = 0xFF
+            movi @a2, 16384
+            invoke mem.set
+
+            a0 = mem64[ctx + CsgCtx.base]
+            movi @t0, CSG_OFF_WELD_NEXT
+            a0 += t0
+            mem64[stack + frame.w_next] = a0
 
             // Allocate generous capacity for welded vertices + triangulated + T-junction split faces
             a0 = mp
@@ -1418,7 +1382,7 @@ _polylist_to_mesh:
                     t0 = mem32[pp + CsgPoly.nverts]
                     mem64[stack + frame.nv] = t0
                     if t0 >=u 3 then
-                        // Weld each vertex of pp into mp (dist^2 < 1e-12)
+                        // Spatial-hashed O(1) vertex welding (exact CSG_WELD_EPS2 via 2x2x2 nearest cell probe)
                         t1 = 0
                         mem64[stack + frame.vi] = t1
                         while t1 <u t0 do
@@ -1437,62 +1401,187 @@ _polylist_to_mesh:
                             a0 = mem64[a0 + a2]
                             mem64[stack + frame.vz] = a0
 
+                            // Compute quantized cell (qx, qy, qz) and nearest neighbor step (ox, oy, oz) in {-1, +1}
+                            a0 = mem64[stack + frame.vx]
+                            movi @a1, CSG_WELD_INV_CELL
+                            invoke fm.f64_mul
+                            mem64[stack + frame.d2] = r0
+                            a0 = r0
+                            invoke fm.f64_floor
+                            a1 = r0
+                            a0 = mem64[stack + frame.d2]
+                            invoke fm.f64_sub
+                            a0 = r0
+                            movi @a1, fm.F64_HALF
+                            invoke fm.f64_cmp_lt
+                            if r0 ~= 0 then
+                                t0 = -1
+                            else
+                                t0 = 1
+                            end
+                            mem64[stack + frame.ox] = t0
+                            a0 = mem64[stack + frame.d2]
+                            invoke fm.f64_floor
+                            a0 = r0
+                            invoke fm.f64_to_i64_trunc
+                            mem64[stack + frame.qx] = r0
+
+                            a0 = mem64[stack + frame.vy]
+                            movi @a1, CSG_WELD_INV_CELL
+                            invoke fm.f64_mul
+                            mem64[stack + frame.d2] = r0
+                            a0 = r0
+                            invoke fm.f64_floor
+                            a1 = r0
+                            a0 = mem64[stack + frame.d2]
+                            invoke fm.f64_sub
+                            a0 = r0
+                            movi @a1, fm.F64_HALF
+                            invoke fm.f64_cmp_lt
+                            if r0 ~= 0 then
+                                t0 = -1
+                            else
+                                t0 = 1
+                            end
+                            mem64[stack + frame.oy] = t0
+                            a0 = mem64[stack + frame.d2]
+                            invoke fm.f64_floor
+                            a0 = r0
+                            invoke fm.f64_to_i64_trunc
+                            mem64[stack + frame.qy] = r0
+
+                            a0 = mem64[stack + frame.vz]
+                            movi @a1, CSG_WELD_INV_CELL
+                            invoke fm.f64_mul
+                            mem64[stack + frame.d2] = r0
+                            a0 = r0
+                            invoke fm.f64_floor
+                            a1 = r0
+                            a0 = mem64[stack + frame.d2]
+                            invoke fm.f64_sub
+                            a0 = r0
+                            movi @a1, fm.F64_HALF
+                            invoke fm.f64_cmp_lt
+                            if r0 ~= 0 then
+                                t0 = -1
+                            else
+                                t0 = 1
+                            end
+                            mem64[stack + frame.oz] = t0
+                            a0 = mem64[stack + frame.d2]
+                            invoke fm.f64_floor
+                            a0 = r0
+                            invoke fm.f64_to_i64_trunc
+                            mem64[stack + frame.qz] = r0
+
                             a0 = -1
                             mem64[stack + frame.found_v] = a0
                             a0 = 0
-                            mem64[stack + frame.scan_v] = a0
-                            a1 = mem32[mp + abi0.EditMesh.vert_count]
-                            while a0 <u a1 do
-                                a2 = a0
-                                a2 <<= 3
-                                a0 = mem64[mp + abi0.EditMesh.verts_x]
-                                a0 = mem64[a0 + a2]
-                                a1 = mem64[stack + frame.vx]
-                                invoke fm.f64_sub
-                                a0 = r0
-                                a1 = r0
-                                invoke fm.f64_mul
-                                mem64[stack + frame.d2] = r0
+                            mem64[stack + frame.nb] = a0
+                            while a0 <u 8 do
+                                // Probe cell (qx + (b0?ox:0), qy + (b1?oy:0), qz + (b2?oz:0))
+                                a1 = mem64[stack + frame.qx]
+                                t0 = a0
+                                t0 &= 1
+                                if t0 ~= 0 then
+                                    t1 = mem64[stack + frame.ox]
+                                    a1 += t1
+                                end
+                                movi @t0, 73856093
+                                a1 *= t0
 
-                                a2 = mem64[stack + frame.scan_v]
-                                a2 <<= 3
-                                a0 = mem64[mp + abi0.EditMesh.verts_y]
-                                a0 = mem64[a0 + a2]
-                                a1 = mem64[stack + frame.vy]
-                                invoke fm.f64_sub
-                                a0 = r0
-                                a1 = r0
-                                invoke fm.f64_mul
-                                a1 = r0
-                                a0 = mem64[stack + frame.d2]
-                                invoke fm.f64_add
-                                mem64[stack + frame.d2] = r0
+                                a2 = mem64[stack + frame.qy]
+                                t0 = a0
+                                t0 &= 2
+                                if t0 ~= 0 then
+                                    t1 = mem64[stack + frame.oy]
+                                    a2 += t1
+                                end
+                                movi @t0, 19349663
+                                a2 *= t0
+                                a1 ^= a2
 
-                                a2 = mem64[stack + frame.scan_v]
-                                a2 <<= 3
-                                a0 = mem64[mp + abi0.EditMesh.verts_z]
-                                a0 = mem64[a0 + a2]
-                                a1 = mem64[stack + frame.vz]
-                                invoke fm.f64_sub
-                                a0 = r0
-                                a1 = r0
-                                invoke fm.f64_mul
-                                a1 = r0
-                                a0 = mem64[stack + frame.d2]
-                                invoke fm.f64_add
+                                a2 = mem64[stack + frame.qz]
+                                t0 = a0
+                                t0 &= 4
+                                if t0 ~= 0 then
+                                    t1 = mem64[stack + frame.oz]
+                                    a2 += t1
+                                end
+                                movi @t0, 83492791
+                                a2 *= t0
+                                a1 ^= a2
 
-                                a0 = r0
-                                movi @a1, CSG_WELD_EPS2
-                                invoke fm.f64_cmp_lt
-                                if r0 ~= 0 then
+                                movi @t0, CSG_WELD_MASK
+                                a1 &= t0
+                                a1 <<= 2
+                                a2 = mem64[stack + frame.w_head]
+                                a0 = mem32[a2 + a1]
+                                mem64[stack + frame.scan_v] = a0
+                                movi @t1, 0xFFFFFFFF
+                                while a0 ~= t1 do
+                                    a2 = a0
+                                    a2 <<= 3
+                                    a0 = mem64[mp + abi0.EditMesh.verts_x]
+                                    a0 = mem64[a0 + a2]
+                                    a1 = mem64[stack + frame.vx]
+                                    invoke fm.f64_sub
+                                    a0 = r0
+                                    a1 = r0
+                                    invoke fm.f64_mul
+                                    mem64[stack + frame.d2] = r0
+
+                                    a2 = mem64[stack + frame.scan_v]
+                                    a2 <<= 3
+                                    a0 = mem64[mp + abi0.EditMesh.verts_y]
+                                    a0 = mem64[a0 + a2]
+                                    a1 = mem64[stack + frame.vy]
+                                    invoke fm.f64_sub
+                                    a0 = r0
+                                    a1 = r0
+                                    invoke fm.f64_mul
+                                    a1 = r0
+                                    a0 = mem64[stack + frame.d2]
+                                    invoke fm.f64_add
+                                    mem64[stack + frame.d2] = r0
+
+                                    a2 = mem64[stack + frame.scan_v]
+                                    a2 <<= 3
+                                    a0 = mem64[mp + abi0.EditMesh.verts_z]
+                                    a0 = mem64[a0 + a2]
+                                    a1 = mem64[stack + frame.vz]
+                                    invoke fm.f64_sub
+                                    a0 = r0
+                                    a1 = r0
+                                    invoke fm.f64_mul
+                                    a1 = r0
+                                    a0 = mem64[stack + frame.d2]
+                                    invoke fm.f64_add
+
+                                    a0 = r0
+                                    movi @a1, CSG_WELD_EPS2
+                                    invoke fm.f64_cmp_lt
+                                    if r0 ~= 0 then
+                                        a0 = mem64[stack + frame.scan_v]
+                                        mem64[stack + frame.found_v] = a0
+                                        break
+                                    end
+
                                     a0 = mem64[stack + frame.scan_v]
-                                    mem64[stack + frame.found_v] = a0
+                                    a0 <<= 2
+                                    a1 = mem64[stack + frame.w_next]
+                                    a0 = mem32[a1 + a0]
+                                    mem64[stack + frame.scan_v] = a0
+                                    movi @t1, 0xFFFFFFFF
+                                end
+
+                                t0 = mem64[stack + frame.found_v]
+                                if t0 >=s 0 then
                                     break
                                 end
-                                a0 = mem64[stack + frame.scan_v]
+                                a0 = mem64[stack + frame.nb]
                                 a0 += 1
-                                mem64[stack + frame.scan_v] = a0
-                                a1 = mem32[mp + abi0.EditMesh.vert_count]
+                                mem64[stack + frame.nb] = a0
                             end
 
                             t1 = mem64[stack + frame.found_v]
@@ -1508,6 +1597,29 @@ _polylist_to_mesh:
                                     break
                                 end
                                 t1 = r0
+
+                                // Insert new vertex t1 into spatial hash bucket (qx, qy, qz)
+                                a1 = mem64[stack + frame.qx]
+                                movi @t0, 73856093
+                                a1 *= t0
+                                a2 = mem64[stack + frame.qy]
+                                movi @t0, 19349663
+                                a2 *= t0
+                                a1 ^= a2
+                                a2 = mem64[stack + frame.qz]
+                                movi @t0, 83492791
+                                a2 *= t0
+                                a1 ^= a2
+                                movi @t0, CSG_WELD_MASK
+                                a1 &= t0
+                                a1 <<= 2
+                                a2 = mem64[stack + frame.w_head]
+                                a0 = mem32[a2 + a1]
+                                mem32[a2 + a1] = t1:32
+                                a3 = t1
+                                a3 <<= 2
+                                a4 = mem64[stack + frame.w_next]
+                                mem32[a4 + a3] = a0:32
                             end
 
                             a0 = mem64[stack + frame.vi]
@@ -1598,7 +1710,7 @@ _mesh_repair_tjunctions:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(va: u8[24], vb: u8[24], vv: u8[24], ab: u8[24], av: u8[24], cr: u8[24], len2: u64, proj: u64, splits: u64, pass_s: u64, ti: u64, ei: u64, vi: u64, ia: u64, ib: u64, ic: u64, tag_v: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(va: u8[24], vb: u8[24], ab: u8[24], av: u8[24], cr: u8[24], emin_x: u64, emax_x: u64, emin_y: u64, emax_y: u64, emin_z: u64, emax_z: u64, v_tmp: u64, len2: u64, proj: u64, splits: u64, pass_s: u64, ti: u64, ei: u64, vi: u64, ia: u64, ib: u64, ic: u64, tag_v: u64), align 16
             let mp @ abi.s0, k @ abi.s1, tmp @ abi.s2, p1 @ abi.s3, p2 @ abi.s4
             mp = a0
             t0 = 0
@@ -1704,6 +1816,64 @@ _mesh_repair_tjunctions:
                         movi @a1, CSG_WELD_EPS2
                         invoke fm.f64_cmp_gt
                         if r0 ~= 0 then
+                            // Precompute expanded edge AABB [min - CSG_TJ_EPS, max + CSG_TJ_EPS] for fast rejection
+                            addr_stack @a2, frame.va
+                            addr_stack @a3, frame.vb
+                            a0 = mem64[a2 + fm.Vec3f64.x]
+                            a1 = mem64[a3 + fm.Vec3f64.x]
+                            invoke fm.f64_min
+                            a0 = r0
+                            movi @a1, CSG_TJ_EPS
+                            invoke fm.f64_sub
+                            mem64[stack + frame.emin_x] = r0
+                            addr_stack @a2, frame.va
+                            addr_stack @a3, frame.vb
+                            a0 = mem64[a2 + fm.Vec3f64.x]
+                            a1 = mem64[a3 + fm.Vec3f64.x]
+                            invoke fm.f64_max
+                            a0 = r0
+                            movi @a1, CSG_TJ_EPS
+                            invoke fm.f64_add
+                            mem64[stack + frame.emax_x] = r0
+
+                            addr_stack @a2, frame.va
+                            addr_stack @a3, frame.vb
+                            a0 = mem64[a2 + fm.Vec3f64.y]
+                            a1 = mem64[a3 + fm.Vec3f64.y]
+                            invoke fm.f64_min
+                            a0 = r0
+                            movi @a1, CSG_TJ_EPS
+                            invoke fm.f64_sub
+                            mem64[stack + frame.emin_y] = r0
+                            addr_stack @a2, frame.va
+                            addr_stack @a3, frame.vb
+                            a0 = mem64[a2 + fm.Vec3f64.y]
+                            a1 = mem64[a3 + fm.Vec3f64.y]
+                            invoke fm.f64_max
+                            a0 = r0
+                            movi @a1, CSG_TJ_EPS
+                            invoke fm.f64_add
+                            mem64[stack + frame.emax_y] = r0
+
+                            addr_stack @a2, frame.va
+                            addr_stack @a3, frame.vb
+                            a0 = mem64[a2 + fm.Vec3f64.z]
+                            a1 = mem64[a3 + fm.Vec3f64.z]
+                            invoke fm.f64_min
+                            a0 = r0
+                            movi @a1, CSG_TJ_EPS
+                            invoke fm.f64_sub
+                            mem64[stack + frame.emin_z] = r0
+                            addr_stack @a2, frame.va
+                            addr_stack @a3, frame.vb
+                            a0 = mem64[a2 + fm.Vec3f64.z]
+                            a1 = mem64[a3 + fm.Vec3f64.z]
+                            invoke fm.f64_max
+                            a0 = r0
+                            movi @a1, CSG_TJ_EPS
+                            invoke fm.f64_add
+                            mem64[stack + frame.emax_z] = r0
+
                             // Scan candidate vertices vi = 0..vert_count-1
                             t0 = 0
                             mem64[stack + frame.vi] = t0
@@ -1715,8 +1885,45 @@ _mesh_repair_tjunctions:
                                     if t0 ~= a0 then
                                         a0 = mem64[stack + frame.ic]
                                         if t0 ~= a0 then
-                                            // av = vv - va
+                                            // Fast per-edge AABB rejection before computing av/dot/cross
                                             a2 = t0
+                                            a2 <<= 3
+                                            a0 = mem64[mp + abi0.EditMesh.verts_x]
+                                            a0 = mem64[a0 + a2]
+                                            mem64[stack + frame.v_tmp] = a0
+                                            a1 = mem64[stack + frame.emin_x]
+                                            invoke fm.f64_cmp_lt
+                                            if r0 == 0 then
+                                                a0 = mem64[stack + frame.v_tmp]
+                                                a1 = mem64[stack + frame.emax_x]
+                                                invoke fm.f64_cmp_gt
+                                                if r0 == 0 then
+                                                    a2 = mem64[stack + frame.vi]
+                                                    a2 <<= 3
+                                                    a0 = mem64[mp + abi0.EditMesh.verts_y]
+                                                    a0 = mem64[a0 + a2]
+                                                    mem64[stack + frame.v_tmp] = a0
+                                                    a1 = mem64[stack + frame.emin_y]
+                                                    invoke fm.f64_cmp_lt
+                                                    if r0 == 0 then
+                                                        a0 = mem64[stack + frame.v_tmp]
+                                                        a1 = mem64[stack + frame.emax_y]
+                                                        invoke fm.f64_cmp_gt
+                                                        if r0 == 0 then
+                                                            a2 = mem64[stack + frame.vi]
+                                                            a2 <<= 3
+                                                            a0 = mem64[mp + abi0.EditMesh.verts_z]
+                                                            a0 = mem64[a0 + a2]
+                                                            mem64[stack + frame.v_tmp] = a0
+                                                            a1 = mem64[stack + frame.emin_z]
+                                                            invoke fm.f64_cmp_lt
+                                                            if r0 == 0 then
+                                                                a0 = mem64[stack + frame.v_tmp]
+                                                                a1 = mem64[stack + frame.emax_z]
+                                                                invoke fm.f64_cmp_gt
+                                                                if r0 == 0 then
+                                            // av = vv - va
+                                            a2 = mem64[stack + frame.vi]
                                             a2 <<= 3
                                             addr_stack @a3, frame.va
                                             a0 = mem64[mp + abi0.EditMesh.verts_x]
@@ -1817,6 +2024,12 @@ _mesh_repair_tjunctions:
                                                         k += 1
                                                         tmp = 1
                                                         break
+                                                    end
+                                                end
+                                            end
+                                                                end
+                                                            end
+                                                        end
                                                     end
                                                 end
                                             end
@@ -2102,7 +2315,7 @@ mesh_bevel:
 
             a0 = src
             addr_stack @a1, frame.inv
-            invoke em.mesh_compute_invariants
+            invoke em.mesh_compute_aabb
 
             // Compute AABB center (cx, cy, cz) and half-extents (hx, hy, hz)
             addr_stack @tmp, frame.inv
@@ -2474,7 +2687,7 @@ mesh_shell:
 
             a0 = src
             addr_stack @a1, frame.inv
-            invoke em.mesh_compute_invariants
+            invoke em.mesh_compute_aabb
 
             // Compute AABB extents & validate 0 < 2*thick < dx, dy
             addr_stack @t0, frame.inv

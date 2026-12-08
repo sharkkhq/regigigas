@@ -114,6 +114,23 @@ run_tests:
                 elseif t1 ~= eg.EG_DIRTY_MAT then
                     r0 = 4
                 else
+                    // Verify eg_clear_dirty resets all dirty flags cleanly
+                    a0 = g
+                    invoke eg.eg_clear_dirty
+                    a0 = g
+                    addr_stack @a1, frame.ord
+                    addr_stack @a2, frame.dm
+                    invoke eg.eg_schedule
+                    addr_stack @a0, frame.dm
+                    t0 = mem32[a0 + 0]
+                    t1 = mem32[a0 + 12]
+                    if r1 ~= abi0.REGI_OK then
+                        r0 = 18
+                    elseif t0 ~= 0 then
+                        r0 = 19
+                    elseif t1 ~= 0 then
+                        r0 = 20
+                    else
                     // ---- 2. Cycle Detection: add 3->0 -> must return REGI_ERR_CYCLE! ----
                     a0 = g
                     a1 = 3
@@ -301,6 +318,7 @@ run_tests:
                                                                         a2 -= a1
                                                                         invoke linux.write_all
                                                                         r0 = 0
+                                                                    end
                                                                     end
                                                                 end
                                                             end

@@ -143,6 +143,14 @@ contract mesh_rot_xyz
     stack_net 0
 end
 
+contract mesh_compute_aabb
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 192
+    stack_net 0
+end
+
 contract mesh_compute_invariants
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
@@ -754,7 +762,7 @@ mesh_make_cyl:
                 invoke fm.f64_div
                 mem64[stack + frame.dtheta] = r0
 
-                // Bottom ring verts 0..segs-1, Top ring verts segs..2*segs-1
+                // Bottom ring verts 0..segs-1 and Top ring verts segs..2*segs-1 in a single trig pass
                 t0 = 0
                 mem64[stack + frame.i] = t0
                 while t0 <u segs do
@@ -777,49 +785,35 @@ mesh_make_cyl:
                     invoke fm.f64_mul
                     mem64[stack + frame.vy] = r0
 
-                    a0 = mp
-                    a1 = mem64[stack + frame.vx]
-                    a2 = mem64[stack + frame.vy]
-                    a3 = mem64[stack + frame.nhz]
-                    invoke mesh_add_vert
-
                     t0 = mem64[stack + frame.i]
+                    t1 = t0
+                    t1 <<= 3
+                    a4 = t0
+                    a4 += segs
+                    a4 <<= 3
+
+                    a0 = mem64[mp + abi0.EditMesh.verts_x]
+                    a1 = mem64[stack + frame.vx]
+                    mem64[a0 + t1] = a1
+                    mem64[a0 + a4] = a1
+
+                    a0 = mem64[mp + abi0.EditMesh.verts_y]
+                    a1 = mem64[stack + frame.vy]
+                    mem64[a0 + t1] = a1
+                    mem64[a0 + a4] = a1
+
+                    a0 = mem64[mp + abi0.EditMesh.verts_z]
+                    a1 = mem64[stack + frame.nhz]
+                    a2 = mem64[stack + frame.hz]
+                    mem64[a0 + t1] = a1
+                    mem64[a0 + a4] = a2
+
                     t0 += 1
                     mem64[stack + frame.i] = t0
                 end
-
-                t0 = 0
-                mem64[stack + frame.i] = t0
-                while t0 <u segs do
-                    a0 = t0
-                    invoke fm.i64_to_f64
-                    a0 = r0
-                    a1 = mem64[stack + frame.dtheta]
-                    invoke fm.f64_mul
-                    bot_c = r0
-                    a0 = bot_c
-                    invoke fm.f64_cos
-                    a0 = r0
-                    a1 = rad
-                    invoke fm.f64_mul
-                    mem64[stack + frame.vx] = r0
-                    a0 = bot_c
-                    invoke fm.f64_sin
-                    a0 = r0
-                    a1 = rad
-                    invoke fm.f64_mul
-                    mem64[stack + frame.vy] = r0
-
-                    a0 = mp
-                    a1 = mem64[stack + frame.vx]
-                    a2 = mem64[stack + frame.vy]
-                    a3 = mem64[stack + frame.hz]
-                    invoke mesh_add_vert
-
-                    t0 = mem64[stack + frame.i]
-                    t0 += 1
-                    mem64[stack + frame.i] = t0
-                end
+                t0 = segs
+                t0 <<= 1
+                mem32[mp + abi0.EditMesh.vert_count] = t0:32
 
                 // Center bottom & center top vertices
                 a0 = mp
@@ -1398,7 +1392,7 @@ mesh_rot_xyz:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sx: u64, cx: u64, sy: u64, cy: u64, sz: u64, cz: u64, px: u64, py: u64, pz: u64, tmp: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sx: u64, cx: u64, sy: u64, cy: u64, sz: u64, cz: u64, r00: u64, r01: u64, r02: u64, r10: u64, r11: u64, r12: u64, r20: u64, r21: u64, r22: u64, px: u64, py: u64, pz: u64, tmp: u64), align 16
             let mp @ abi.s0, i @ abi.s1, rx @ abi.s2, ry @ abi.s3, rz @ abi.s4
             mp = a0
             rx = a1
@@ -1439,6 +1433,94 @@ mesh_rot_xyz:
             invoke fm.f64_cos
             mem64[stack + frame.cz] = r0
 
+            // Precompute 3x3 rotation matrix R = Rz * Ry * Rx once
+            // r00 = cz*cy
+            a0 = mem64[stack + frame.cz]
+            a1 = mem64[stack + frame.cy]
+            invoke fm.f64_mul
+            mem64[stack + frame.r00] = r0
+
+            // rx = cz*sy, ry = sz*sy (reused for r01, r02, r11, r12)
+            a0 = mem64[stack + frame.cz]
+            a1 = mem64[stack + frame.sy]
+            invoke fm.f64_mul
+            rx = r0
+            a0 = mem64[stack + frame.sz]
+            a1 = mem64[stack + frame.sy]
+            invoke fm.f64_mul
+            ry = r0
+
+            // r01 = cz*sy*sx - sz*cx
+            a0 = rx
+            a1 = mem64[stack + frame.sx]
+            invoke fm.f64_mul
+            mem64[stack + frame.tmp] = r0
+            a0 = mem64[stack + frame.sz]
+            a1 = mem64[stack + frame.cx]
+            invoke fm.f64_mul
+            a1 = r0
+            a0 = mem64[stack + frame.tmp]
+            invoke fm.f64_sub
+            mem64[stack + frame.r01] = r0
+
+            // r02 = cz*sy*cx + sz*sx
+            a0 = rx
+            a1 = mem64[stack + frame.cx]
+            invoke fm.f64_mul
+            mem64[stack + frame.tmp] = r0
+            a0 = mem64[stack + frame.sz]
+            a1 = mem64[stack + frame.sx]
+            invoke fm.f64_mul
+            a1 = r0
+            a0 = mem64[stack + frame.tmp]
+            invoke fm.f64_add
+            mem64[stack + frame.r02] = r0
+
+            // r10 = sz*cy
+            a0 = mem64[stack + frame.sz]
+            a1 = mem64[stack + frame.cy]
+            invoke fm.f64_mul
+            mem64[stack + frame.r10] = r0
+
+            // r11 = sz*sy*sx + cz*cx
+            a0 = ry
+            a1 = mem64[stack + frame.sx]
+            invoke fm.f64_mul
+            mem64[stack + frame.tmp] = r0
+            a0 = mem64[stack + frame.cz]
+            a1 = mem64[stack + frame.cx]
+            invoke fm.f64_mul
+            a1 = r0
+            a0 = mem64[stack + frame.tmp]
+            invoke fm.f64_add
+            mem64[stack + frame.r11] = r0
+
+            // r12 = sz*sy*cx - cz*sx
+            a0 = ry
+            a1 = mem64[stack + frame.cx]
+            invoke fm.f64_mul
+            mem64[stack + frame.tmp] = r0
+            a0 = mem64[stack + frame.cz]
+            a1 = mem64[stack + frame.sx]
+            invoke fm.f64_mul
+            a1 = r0
+            a0 = mem64[stack + frame.tmp]
+            invoke fm.f64_sub
+            mem64[stack + frame.r12] = r0
+
+            // r20 = -sy, r21 = cy*sx, r22 = cy*cx
+            a0 = mem64[stack + frame.sy]
+            invoke fm.f64_neg
+            mem64[stack + frame.r20] = r0
+            a0 = mem64[stack + frame.cy]
+            a1 = mem64[stack + frame.sx]
+            invoke fm.f64_mul
+            mem64[stack + frame.r21] = r0
+            a0 = mem64[stack + frame.cy]
+            a1 = mem64[stack + frame.cx]
+            invoke fm.f64_mul
+            mem64[stack + frame.r22] = r0
+
             i = 0
             t0 = mem32[mp + abi0.EditMesh.vert_count]
             while i <u t0 do
@@ -1454,91 +1536,73 @@ mesh_rot_xyz:
                 a1 = mem64[a0 + t1]
                 mem64[stack + frame.pz] = a1
 
-                // Rotate around X: y' = y*cx - z*sx, z' = y*sx + z*cx
-                a0 = mem64[stack + frame.py]
-                a1 = mem64[stack + frame.cx]
+                // x' = r00*px + r01*py + r02*pz
+                a0 = mem64[stack + frame.r00]
+                a1 = mem64[stack + frame.px]
                 invoke fm.f64_mul
-                mem64[stack + frame.tmp] = r0
-                a0 = mem64[stack + frame.pz]
-                a1 = mem64[stack + frame.sx]
-                invoke fm.f64_mul
-                a1 = r0
-                a0 = mem64[stack + frame.tmp]
-                invoke fm.f64_sub
-                rx = r0                 // y'
-
-                a0 = mem64[stack + frame.py]
-                a1 = mem64[stack + frame.sx]
-                invoke fm.f64_mul
-                mem64[stack + frame.tmp] = r0
-                a0 = mem64[stack + frame.pz]
-                a1 = mem64[stack + frame.cx]
+                rx = r0
+                a0 = mem64[stack + frame.r01]
+                a1 = mem64[stack + frame.py]
                 invoke fm.f64_mul
                 a1 = r0
-                a0 = mem64[stack + frame.tmp]
+                a0 = rx
                 invoke fm.f64_add
-                mem64[stack + frame.py] = rx
-                mem64[stack + frame.pz] = r0
-
-                // Rotate around Y: x' = x*cy + z*sy, z' = -x*sy + z*cy
-                a0 = mem64[stack + frame.px]
-                a1 = mem64[stack + frame.cy]
-                invoke fm.f64_mul
-                mem64[stack + frame.tmp] = r0
-                a0 = mem64[stack + frame.pz]
-                a1 = mem64[stack + frame.sy]
+                rx = r0
+                a0 = mem64[stack + frame.r02]
+                a1 = mem64[stack + frame.pz]
                 invoke fm.f64_mul
                 a1 = r0
-                a0 = mem64[stack + frame.tmp]
+                a0 = rx
                 invoke fm.f64_add
-                ry = r0                 // x'
+                rx = r0
 
-                a0 = mem64[stack + frame.pz]
-                a1 = mem64[stack + frame.cy]
+                // y' = r10*px + r11*py + r12*pz
+                a0 = mem64[stack + frame.r10]
+                a1 = mem64[stack + frame.px]
                 invoke fm.f64_mul
-                mem64[stack + frame.tmp] = r0
-                a0 = mem64[stack + frame.px]
-                a1 = mem64[stack + frame.sy]
+                ry = r0
+                a0 = mem64[stack + frame.r11]
+                a1 = mem64[stack + frame.py]
                 invoke fm.f64_mul
                 a1 = r0
-                a0 = mem64[stack + frame.tmp]
-                invoke fm.f64_sub
-                mem64[stack + frame.px] = ry
-                mem64[stack + frame.pz] = r0
-
-                // Rotate around Z: x' = x*cz - y*sz, y' = x*sz + y*cz
-                a0 = mem64[stack + frame.px]
-                a1 = mem64[stack + frame.cz]
-                invoke fm.f64_mul
-                mem64[stack + frame.tmp] = r0
-                a0 = mem64[stack + frame.py]
-                a1 = mem64[stack + frame.sz]
+                a0 = ry
+                invoke fm.f64_add
+                ry = r0
+                a0 = mem64[stack + frame.r12]
+                a1 = mem64[stack + frame.pz]
                 invoke fm.f64_mul
                 a1 = r0
-                a0 = mem64[stack + frame.tmp]
-                invoke fm.f64_sub
-                rz = r0                 // x''
+                a0 = ry
+                invoke fm.f64_add
+                ry = r0
 
-                a0 = mem64[stack + frame.px]
-                a1 = mem64[stack + frame.sz]
+                // z' = r20*px + r21*py + r22*pz
+                a0 = mem64[stack + frame.r20]
+                a1 = mem64[stack + frame.px]
                 invoke fm.f64_mul
-                mem64[stack + frame.tmp] = r0
-                a0 = mem64[stack + frame.py]
-                a1 = mem64[stack + frame.cz]
+                rz = r0
+                a0 = mem64[stack + frame.r21]
+                a1 = mem64[stack + frame.py]
                 invoke fm.f64_mul
                 a1 = r0
-                a0 = mem64[stack + frame.tmp]
+                a0 = rz
+                invoke fm.f64_add
+                rz = r0
+                a0 = mem64[stack + frame.r22]
+                a1 = mem64[stack + frame.pz]
+                invoke fm.f64_mul
+                a1 = r0
+                a0 = rz
                 invoke fm.f64_add
 
                 t1 = i
                 t1 <<= 3
                 t0 = mem64[mp + abi0.EditMesh.verts_x]
-                mem64[t0 + t1] = rz
+                mem64[t0 + t1] = rx
                 t0 = mem64[mp + abi0.EditMesh.verts_y]
-                mem64[t0 + t1] = r0
+                mem64[t0 + t1] = ry
                 t0 = mem64[mp + abi0.EditMesh.verts_z]
-                a1 = mem64[stack + frame.pz]
-                mem64[t0 + t1] = a1
+                mem64[t0 + t1] = r0
 
                 i += 1
                 t0 = mem32[mp + abi0.EditMesh.vert_count]
@@ -1547,18 +1611,19 @@ mesh_rot_xyz:
         ret
     end
 
-// ---- Automatic Domain Invariants (V, F, E, NM, B, Genus, Volume, Area, AABB, WT) ----
+// ---- Fast O(V) Zero-Allocation AABB Helper ----
 
-// mesh_compute_invariants(arg0=*EditMesh, arg1=*MeshInvariants) -> ret0=REGI_OK / REGI_ERR_OOM
+// mesh_compute_aabb(arg0=*EditMesh, arg1=*MeshInvariants) -> ret0=REGI_OK
+// Populates v_count, f_count, and bbox_min/max in O(V) with zero heap/mmap allocations.
 align 4
-mesh_compute_invariants:
+mesh_compute_aabb:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v0: u8[24], v1: u8[24], v2: u8[24], e1: u8[24], e2: u8[24], cr: u8[24], vol6: u64, area2: u64, edge_buf: u64, edge_cap: u64, edge_n: u64, j: u64), align 16
-            let mp @ abi.s0, inv @ abi.s1, i @ abi.s2, k @ abi.s3, tmp @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            let mp @ abi.s0, inv @ abi.s1, i @ abi.s2, tmp @ abi.s3
             mp = a0
             inv = a1
 
@@ -1571,10 +1636,7 @@ mesh_compute_invariants:
             t1 = mem32[mp + abi0.EditMesh.tri_count]
             mem32[inv + abi0.MeshInvariants.f_count] = t1:32
 
-            if t0 == 0 then
-                r0 = abi0.REGI_OK
-            else
-                // 1. AABB pass over vertices
+            if t0 >u 0 then
                 movi @t0, fm.F64_POS_INF
                 mem64[inv + abi0.MeshInvariants.bbox_min_x] = t0
                 mem64[inv + abi0.MeshInvariants.bbox_min_y] = t0
@@ -1630,19 +1692,50 @@ mesh_compute_invariants:
                     i += 1
                     t0 = mem32[mp + abi0.EditMesh.vert_count]
                 end
+            end
+            r0 = abi0.REGI_OK
+        end
+        ret
+    end
 
+// ---- Automatic Domain Invariants (V, F, E, NM, B, Comps, Genus, Volume, Area, AABB, WT) ----
+
+// mesh_compute_invariants(arg0=*EditMesh, arg1=*MeshInvariants) -> ret0=REGI_OK / REGI_ERR_OOM
+align 4
+mesh_compute_invariants:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v0: u8[24], v1: u8[24], v2: u8[24], e1: u8[24], e2: u8[24], cr: u8[24], vol6: u64, area2: u64, edge_buf: u64, edge_cap: u64, edge_n: u64, uf_buf: u64, comps: u64, h_end: u64), align 16
+            let mp @ abi.s0, inv @ abi.s1, i @ abi.s2, k @ abi.s3, tmp @ abi.s4
+            mp = a0
+            inv = a1
+
+            // 1. O(V) AABB + v_count/f_count pass
+            invoke mesh_compute_aabb
+
+            t0 = mem32[mp + abi0.EditMesh.vert_count]
+            if t0 == 0 then
+                r0 = abi0.REGI_OK
+            else
                 // 2. Signed volume, surface area, and edge multiset pass
                 t0 = 0
                 mem64[stack + frame.vol6] = t0
                 mem64[stack + frame.area2] = t0
                 mem64[stack + frame.edge_n] = t0
 
-                // Allocate temporary undirected-edge array: tri_count * 3 * 8 bytes (packed (lo:32<<32)|hi:32)
+                // Allocate temporary buffer: [tri_count * 24 B edges | vert_count * 4 B union-find parent]
                 t0 = mem32[mp + abi0.EditMesh.tri_count]
                 t1 = t0
                 t0 <<= 4
                 t1 <<= 3
-                t0 += t1                    // tri_count * 24 bytes
+                t0 += t1                    // tri_count * 24 bytes (8-byte aligned)
+                k = t0                      // save byte offset of uf_buf
+                t1 = mem32[mp + abi0.EditMesh.vert_count]
+                t1 <<= 2                    // vert_count * 4 bytes
+                t0 += t1
                 t0 += 4095
                 movi @t1, 0xFFFFFFFFFFFFF000
                 t0 &= t1
@@ -1657,6 +1750,20 @@ mesh_compute_invariants:
                     r0 = abi0.REGI_ERR_OOM
                 else
                     mem64[stack + frame.edge_buf] = r0
+                    a0 = r0
+                    a0 += k
+                    mem64[stack + frame.uf_buf] = a0
+
+                    // Initialize union-find parent[v] = v for 0..vert_count-1
+                    t0 = mem32[mp + abi0.EditMesh.vert_count]
+                    mem64[stack + frame.comps] = t0
+                    i = 0
+                    while i <u t0 do
+                        t1 = i
+                        t1 <<= 2
+                        mem32[a0 + t1] = i:32
+                        i += 1
+                    end
 
                     i = 0
                     t0 = mem32[mp + abi0.EditMesh.tri_count]
@@ -1848,39 +1955,125 @@ mesh_compute_invariants:
                     invoke fm.f64_mul
                     mem64[inv + abi0.MeshInvariants.area] = r0
 
-                    // 3. Sort undirected edges (insertion sort — deterministic, fast for M1 meshes!)
-                    //    and count unique edges E, boundary B (cnt==1), non-manifold NM (cnt>2).
+                    // 3. Iterative O(F log F) Heapsort of undirected edges (zero recursion, zero extra memory)
+                    //    and count unique edges E, boundary B (cnt==1), non-manifold NM (cnt>2), plus union-find comps.
                     k = mem64[stack + frame.edge_buf]
                     t0 = mem64[stack + frame.edge_n]
-                    i = 1
-                    while i <u t0 do
-                        t1 = i
-                        t1 <<= 3
-                        tmp = mem64[k + t1]     // key
-                        a0 = i                  // j
-                        while a0 >u 0 do
-                            a1 = a0
-                            a1 -= 1
-                            a1 <<= 3
-                            a2 = mem64[k + a1]
-                            if a2 <=u tmp then
-                                break
+                    if t0 >u 1 then
+                        // Phase A: Floyd bottom-up max-heapify
+                        mem64[stack + frame.h_end] = t0
+                        i = t0
+                        i >>= 1
+                        while i >u 0 do
+                            i -= 1
+                            tmp = i
+                            a0 = tmp
+                            a0 <<= 1
+                            a0 += 1
+                            a3 = mem64[stack + frame.h_end]
+                            while a0 <u a3 do
+                                a1 = tmp
+                                t0 = a1
+                                t0 <<= 3
+                                a2 = mem64[k + t0]
+                                t1 = a0
+                                t1 <<= 3
+                                a4 = mem64[k + t1]
+                                if a2 <u a4 then
+                                    a1 = a0
+                                    a2 = a4
+                                end
+                                a0 += 1
+                                if a0 <u a3 then
+                                    t1 = a0
+                                    t1 <<= 3
+                                    a4 = mem64[k + t1]
+                                    if a2 <u a4 then
+                                        a1 = a0
+                                        a2 = a4
+                                    end
+                                end
+                                if a1 == tmp then
+                                    break
+                                end
+                                t0 = tmp
+                                t0 <<= 3
+                                a4 = mem64[k + t0]
+                                t1 = a1
+                                t1 <<= 3
+                                mem64[k + t0] = a2
+                                mem64[k + t1] = a4
+                                tmp = a1
+                                a0 = tmp
+                                a0 <<= 1
+                                a0 += 1
+                                a3 = mem64[stack + frame.h_end]
                             end
-                            a1 += 8
-                            mem64[k + a1] = a2
-                            a0 -= 1
                         end
-                        a0 <<= 3
-                        mem64[k + a0] = tmp
-                        i += 1
+
+                        // Phase B: Extract max repeatedly
+                        i = mem64[stack + frame.edge_n]
+                        while i >u 1 do
+                            i -= 1
+                            t0 = i
+                            t0 <<= 3
+                            a0 = mem64[k]
+                            a1 = mem64[k + t0]
+                            mem64[k] = a1
+                            mem64[k + t0] = a0
+                            mem64[stack + frame.h_end] = i
+
+                            tmp = 0
+                            a0 = 1
+                            a3 = i
+                            while a0 <u a3 do
+                                a1 = tmp
+                                t0 = a1
+                                t0 <<= 3
+                                a2 = mem64[k + t0]
+                                t1 = a0
+                                t1 <<= 3
+                                a4 = mem64[k + t1]
+                                if a2 <u a4 then
+                                    a1 = a0
+                                    a2 = a4
+                                end
+                                a0 += 1
+                                if a0 <u a3 then
+                                    t1 = a0
+                                    t1 <<= 3
+                                    a4 = mem64[k + t1]
+                                    if a2 <u a4 then
+                                        a1 = a0
+                                        a2 = a4
+                                    end
+                                end
+                                if a1 == tmp then
+                                    break
+                                end
+                                t0 = tmp
+                                t0 <<= 3
+                                a4 = mem64[k + t0]
+                                t1 = a1
+                                t1 <<= 3
+                                mem64[k + t0] = a2
+                                mem64[k + t1] = a4
+                                tmp = a1
+                                a0 = tmp
+                                a0 <<= 1
+                                a0 += 1
+                                a3 = mem64[stack + frame.h_end]
+                            end
+                        end
                     end
 
-                    // Linear run-length count over sorted edges
+                    // Linear run-length count over sorted edges + iterative union-find for connected components
+                    t0 = mem64[stack + frame.edge_n]
                     i = 0
                     while i <u t0 do
                         a0 = i
                         a0 <<= 3
-                        tmp = mem64[k + a0]     // current edge key
+                        tmp = mem64[k + a0]     // current edge key (lo<<32)|hi
                         a1 = 1                  // run count
                         a2 = i
                         a2 += 1
@@ -1908,24 +2101,77 @@ mesh_compute_invariants:
                             t1 += 1
                             mem32[inv + abi0.MeshInvariants.nm_edges] = t1:32
                         end
+
                         i = a2
+
+                        // Union-find merge of edge endpoints (u, v)
+                        a0 = tmp
+                        a0 >>= 32
+                        a1 = tmp
+                        movi @t1, 0xFFFFFFFF
+                        a1 &= t1
+                        a3 = mem64[stack + frame.uf_buf]
+                        a4 = mem32[mp + abi0.EditMesh.vert_count]
+                        if a0 <u a4 then
+                            if a1 <u a4 then
+                                t0 = a0
+                                t0 <<= 2
+                                t1 = mem32[a3 + t0]
+                                while t1 ~= a0 do
+                                    t0 = t1
+                                    t0 <<= 2
+                                    t0 = mem32[a3 + t0]
+                                    t1 = a0
+                                    t1 <<= 2
+                                    mem32[a3 + t1] = t0:32
+                                    a0 = t0
+                                    t0 <<= 2
+                                    t1 = mem32[a3 + t0]
+                                end
+                                t0 = a1
+                                t0 <<= 2
+                                t1 = mem32[a3 + t0]
+                                while t1 ~= a1 do
+                                    t0 = t1
+                                    t0 <<= 2
+                                    t0 = mem32[a3 + t0]
+                                    t1 = a1
+                                    t1 <<= 2
+                                    mem32[a3 + t1] = t0:32
+                                    a1 = t0
+                                    t0 <<= 2
+                                    t1 = mem32[a3 + t0]
+                                end
+                                if a0 ~= a1 then
+                                    t0 = a1
+                                    t0 <<= 2
+                                    mem32[a3 + t0] = a0:32
+                                    t0 = mem64[stack + frame.comps]
+                                    t0 -= 1
+                                    mem64[stack + frame.comps] = t0
+                                end
+                            end
+                        end
+
+                        t0 = mem64[stack + frame.edge_n]
                     end
 
-                    // Free temp edge buffer
+                    // Free temp edge + union-find buffer
                     a0 = mem64[stack + frame.edge_buf]
                     a1 = mem64[stack + frame.edge_cap]
                     invoke linux.munmap
 
-                    // Compute comps=1, Euler genus g = (2 - (V - E + F)) / 2, and watertight flag
-                    t0 = 1
+                    // Store connected components and compute Euler genus g = (2*comps - (V - E + F)) / 2
+                    t0 = mem64[stack + frame.comps]
                     mem32[inv + abi0.MeshInvariants.comps] = t0:32
+                    t1 = t0
+                    t1 <<= 1                    // 2 * comps
                     t0 = mem32[inv + abi0.MeshInvariants.v_count]
-                    t1 = mem32[inv + abi0.MeshInvariants.e_count]
-                    t0 -= t1
-                    t1 = mem32[inv + abi0.MeshInvariants.f_count]
-                    t0 += t1                    // chi = V - E + F
-                    t1 = 2
-                    t1 -= t0                    // 2 - chi
+                    a0 = mem32[inv + abi0.MeshInvariants.e_count]
+                    t0 -= a0
+                    a0 = mem32[inv + abi0.MeshInvariants.f_count]
+                    t0 += a0                    // chi = V - E + F
+                    t1 -= t0                    // 2*comps - chi
                     if t1 <s 0 then
                         t0 = 0
                         t0 -= t1
@@ -2011,11 +2257,11 @@ mesh_on:
 
             a0 = sub
             addr_stack @a1, frame.inv_s
-            invoke mesh_compute_invariants
+            invoke mesh_compute_aabb
             if r0 == 0 then
                 a0 = tgt
                 addr_stack @a1, frame.inv_t
-                invoke mesh_compute_invariants
+                invoke mesh_compute_aabb
                 if r0 == 0 then
                     addr_stack @a0, frame.inv_t
                     a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_z]
@@ -2055,11 +2301,11 @@ mesh_align:
 
             a0 = sub
             addr_stack @a1, frame.inv_s
-            invoke mesh_compute_invariants
+            invoke mesh_compute_aabb
             if r0 == 0 then
                 a0 = tgt
                 addr_stack @a1, frame.inv_t
-                invoke mesh_compute_invariants
+                invoke mesh_compute_aabb
                 if r0 == 0 then
                     t0 = mask
                     t0 &= ALIGN_X

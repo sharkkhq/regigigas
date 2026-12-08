@@ -232,12 +232,57 @@ run_tests:
                                                             a0 = tr1
                                                             invoke bt.brick_tree_destroy
 
-                                                            a0 = 1
-                                                            addr @a1, s_pass
-                                                            addr @a2, s_pass_end
-                                                            a2 -= a1
-                                                            invoke linux.write_all
-                                                            r0 = 0
+                                                            // 3. Regression: 2 sparse voxels at (0,0,0) and (1000,1000,1000) -> zero OOM, 24 tris, WT=1!
+                                                            a0 = tr1
+                                                            movi @a1, fm.F64_ONE
+                                                            a2 = 4096
+                                                            invoke bt.brick_tree_init
+                                                            if r0 ~= 0 then
+                                                                r0 = 25
+                                                            else
+                                                                a0 = tr1
+                                                                a1 = 0
+                                                                a2 = 0
+                                                                a3 = 0
+                                                                a4 = 1
+                                                                invoke bt.brick_set_voxel
+                                                                a0 = tr1
+                                                                movi @a1, 1000
+                                                                movi @a2, 1000
+                                                                movi @a3, 1000
+                                                                a4 = 2
+                                                                invoke bt.brick_set_voxel
+                                                                a0 = tr1
+                                                                a1 = mp
+                                                                invoke bt.brick_voxels_to_mesh
+                                                                if r0 ~= 0 then
+                                                                    r0 = 26
+                                                                else
+                                                                    a0 = mp
+                                                                    addr @a1, g_inv
+                                                                    invoke em.mesh_compute_invariants
+                                                                    addr @a0, g_inv
+                                                                    t0 = mem32[a0 + abi0.MeshInvariants.f_count]
+                                                                    t1 = mem32[a0 + abi0.MeshInvariants.watertight]
+                                                                    if t0 ~= 24 then
+                                                                        r0 = 27
+                                                                    elseif t1 ~= 1 then
+                                                                        r0 = 28
+                                                                    else
+                                                                        a0 = mp
+                                                                        invoke em.mesh_free
+                                                                        a0 = tr1
+                                                                        invoke bt.brick_tree_destroy
+
+                                                                        a0 = 1
+                                                                        addr @a1, s_pass
+                                                                        addr @a2, s_pass_end
+                                                                        a2 -= a1
+                                                                        invoke linux.write_all
+                                                                        r0 = 0
+                                                                    end
+                                                                end
+                                                            end
                                                         end
                                                                     end
                                                                 end

@@ -829,7 +829,8 @@ brick_get_sdf_f32:
 // ---- Voxel BrickTree -> Watertight Exposed-Face-Culled EditMesh ----
 
 // brick_voxels_to_mesh(arg0=*BrickTree, arg1=*EditMesh out_mesh) -> ret0=REGI_OK / error
-// Emits only exposed exterior voxel faces with exact corner vertex sharing -> guaranteed WT=ok, NM=0, B=0!
+// Sparse 2-pass tile/slot traversal + open-addressed corner hash table: zero dense vgrid OOM,
+// exact capacity allocation (vert_cap=4*F, tri_cap=2*F), and guaranteed WT=ok, NM=0, B=0!
 align 4
 brick_voxels_to_mesh:
     do
@@ -837,10 +838,16 @@ brick_voxels_to_mesh:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(minx: i64, miny: i64, minz: i64, maxx: i64, maxy: i64, maxz: i64, sx: u64, sy: u64, sz: u64, vgrid: u64, vg_bytes: u64, ix: i64, iy: i64, iz: i64, c0: u64, c1: u64, c2: u64, c3: u64, dir: u64, vx: u64, vy: u64, vz: u64, wx: u64, wy: u64, wz: u64, k_i: u64, g_off: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pass: u64, exposed: u64, b_idx: u64, tile: u64, s_idx: u64, tx0: i64, ty0: i64, tz0: i64, bx: i64, by: i64, bz: i64, payload: u64, v_idx: u64, ix: i64, iy: i64, iz: i64, dir: u64, ht_ptr: u64, ht_bytes: u64, ht_mask: u64, c0: u64, c1: u64, c2: u64, c3: u64, vx: i64, vy: i64, vz: i64, wx: u64, wy: u64, wz: u64, k_i: u64, ent_p: u64, err: u64), align 16
             let tr @ abi.s0, mp @ abi.s1, gx @ abi.s2, gy @ abi.s3, gz @ abi.s4
             tr = a0
             mp = a1
+
+            t0 = 0
+            mem64[stack + frame.ht_ptr] = t0
+            mem64[stack + frame.ht_bytes] = t0
+            mem64[stack + frame.exposed] = t0
+            mem64[stack + frame.err] = t0
 
             t0 = mem32[tr + BrickTree.voxel_count]
             if t0 == 0 then
@@ -849,357 +856,531 @@ brick_voxels_to_mesh:
                 a2 = 16
                 invoke em.mesh_init
             else
-                t0 = mem64[tr + BrickTree.min_x]
-                mem64[stack + frame.minx] = t0
-                t0 = mem64[tr + BrickTree.max_x]
-                mem64[stack + frame.maxx] = t0
-                t0 = mem64[tr + BrickTree.min_y]
-                mem64[stack + frame.miny] = t0
-                t0 = mem64[tr + BrickTree.max_y]
-                mem64[stack + frame.maxy] = t0
-                t0 = mem64[tr + BrickTree.min_z]
-                mem64[stack + frame.minz] = t0
-                t0 = mem64[tr + BrickTree.max_z]
-                mem64[stack + frame.maxz] = t0
-
-                // Grid corner table dimensions: (sx+1) * (sy+1) * (sz+1) u32 vertex IDs (initialized to 0xFFFFFFFF)
-                t0 = mem64[stack + frame.maxx]
-                t1 = mem64[stack + frame.minx]
-                t0 -= t1
-                t0 += 2
-                mem64[stack + frame.sx] = t0
-                t0 = mem64[stack + frame.maxy]
-                t1 = mem64[stack + frame.miny]
-                t0 -= t1
-                t0 += 2
-                mem64[stack + frame.sy] = t0
-                t0 = mem64[stack + frame.maxz]
-                t1 = mem64[stack + frame.minz]
-                t0 -= t1
-                t0 += 2
-                mem64[stack + frame.sz] = t0
-
-                t0 = mem64[stack + frame.sx]
-                t1 = mem64[stack + frame.sy]
-                t0 *= t1
-                t1 = mem64[stack + frame.sz]
-                t0 *= t1
-                t0 <<= 2
-                t0 += 4095
-                movi @t1, 0xFFFFFFFFFFFFF000
-                t0 &= t1
-                mem64[stack + frame.vg_bytes] = t0
-
-                a0 = t0
-                a1 = sys.PROT_READ | sys.PROT_WRITE
-                invoke linux.mmap_anon
-                if r0 <s 0 then
-                    r0 = abi0.REGI_ERR_OOM
-                else
-                    mem64[stack + frame.vgrid] = r0
-                    a0 = r0
-                    a1 = 0xFF
-                    a2 = mem64[stack + frame.vg_bytes]
-                    invoke mem.set
-
-                    // Init EditMesh with generous capacity (64K verts/tris -> 2.5 MiB max, cap proportional to voxel_count)
-                    t0 = mem32[tr + BrickTree.voxel_count]
-                    a1 = t0
-                    a1 <<= 3                // 8 * voxel_count verts cap
-                    a2 = t0
-                    a2 <<= 4                // 16 * voxel_count tris cap
-                    a0 = mp
-                    invoke em.mesh_init
-                    if r0 == 0 then
-                        // Walk all (ix, iy, iz) in occupied bounding box
-                        t0 = mem64[stack + frame.minz]
-                        mem64[stack + frame.iz] = t0
-                        t1 = mem64[stack + frame.maxz]
-                        while t0 <=s t1 do
-                            t0 = mem64[stack + frame.miny]
-                            mem64[stack + frame.iy] = t0
-                            t1 = mem64[stack + frame.maxy]
-                            while t0 <=s t1 do
-                                t0 = mem64[stack + frame.minx]
-                                mem64[stack + frame.ix] = t0
-                                t1 = mem64[stack + frame.maxx]
-                                while t0 <=s t1 do
-                                    a0 = tr
-                                    a1 = mem64[stack + frame.ix]
-                                    a2 = mem64[stack + frame.iy]
-                                    a3 = mem64[stack + frame.iz]
-                                    invoke brick_get_voxel
-                                    if r0 ~= 0 then
-                                        // Check 6 faces: 0=+X, 1=-X, 2=+Y, 3=-Y, 4=+Z, 5=-Z
-                                        t0 = 0
-                                        mem64[stack + frame.dir] = t0
-                                        while t0 <u 6 do
-                                            a1 = mem64[stack + frame.ix]
-                                            a2 = mem64[stack + frame.iy]
-                                            a3 = mem64[stack + frame.iz]
-                                            if t0 == 0 then
-                                                a1 += 1
-                                            elseif t0 == 1 then
-                                                a1 -= 1
-                                            elseif t0 == 2 then
-                                                a2 += 1
-                                            elseif t0 == 3 then
-                                                a2 -= 1
-                                            elseif t0 == 4 then
-                                                a3 += 1
-                                            else
-                                                a3 -= 1
-                                            end
-                                            a0 = tr
-                                            invoke brick_get_voxel
-                                            if r0 == 0 then
-                                                // Exposed face! Get/allocate 4 shared corner vertex IDs into c0..c3
-                                                gx = mem64[stack + frame.ix]
-                                                t1 = mem64[stack + frame.minx]
-                                                gx -= t1
-                                                gy = mem64[stack + frame.iy]
-                                                t1 = mem64[stack + frame.miny]
-                                                gy -= t1
-                                                gz = mem64[stack + frame.iz]
-                                                t1 = mem64[stack + frame.minz]
-                                                gz -= t1
-
-                                                // Emit 4 corners depending on dir (outward CCW!)
-                                                // We loop k=0..3 computing corner (cx, cy, cz) relative to (gx, gy, gz)
-                                                t1 = 0
-                                                while t1 <u 4 do
-                                                    mem64[stack + frame.vx] = gx
-                                                    mem64[stack + frame.vy] = gy
-                                                    mem64[stack + frame.vz] = gz
-                                                    t0 = mem64[stack + frame.dir]
-                                                    if t0 == 0 then
-                                                        // +X: (1,0,0), (1,1,0), (1,1,1), (1,0,1)
-                                                        a0 = mem64[stack + frame.vx]
-                                                        a0 += 1
-                                                        mem64[stack + frame.vx] = a0
-                                                        if t1 == 1 then
-                                                            a0 = mem64[stack + frame.vy]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vy] = a0
-                                                        elseif t1 == 2 then
-                                                            a0 = mem64[stack + frame.vy]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vy] = a0
-                                                            a0 = mem64[stack + frame.vz]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vz] = a0
-                                                        elseif t1 == 3 then
-                                                            a0 = mem64[stack + frame.vz]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vz] = a0
-                                                        end
-                                                    elseif t0 == 1 then
-                                                        // -X: (0,0,0), (0,0,1), (0,1,1), (0,1,0)
-                                                        if t1 == 1 then
-                                                            a0 = mem64[stack + frame.vz]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vz] = a0
-                                                        elseif t1 == 2 then
-                                                            a0 = mem64[stack + frame.vy]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vy] = a0
-                                                            a0 = mem64[stack + frame.vz]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vz] = a0
-                                                        elseif t1 == 3 then
-                                                            a0 = mem64[stack + frame.vy]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vy] = a0
-                                                        end
-                                                    elseif t0 == 2 then
-                                                        // +Y: (0,1,0), (0,1,1), (1,1,1), (1,1,0)
-                                                        a0 = mem64[stack + frame.vy]
-                                                        a0 += 1
-                                                        mem64[stack + frame.vy] = a0
-                                                        if t1 == 1 then
-                                                            a0 = mem64[stack + frame.vz]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vz] = a0
-                                                        elseif t1 == 2 then
-                                                            a0 = mem64[stack + frame.vx]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vx] = a0
-                                                            a0 = mem64[stack + frame.vz]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vz] = a0
-                                                        elseif t1 == 3 then
-                                                            a0 = mem64[stack + frame.vx]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vx] = a0
-                                                        end
-                                                    elseif t0 == 3 then
-                                                        // -Y: (0,0,0), (1,0,0), (1,0,1), (0,0,1)
-                                                        if t1 == 1 then
-                                                            a0 = mem64[stack + frame.vx]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vx] = a0
-                                                        elseif t1 == 2 then
-                                                            a0 = mem64[stack + frame.vx]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vx] = a0
-                                                            a0 = mem64[stack + frame.vz]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vz] = a0
-                                                        elseif t1 == 3 then
-                                                            a0 = mem64[stack + frame.vz]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vz] = a0
-                                                        end
-                                                    elseif t0 == 4 then
-                                                        // +Z: (0,0,1), (1,0,1), (1,1,1), (0,1,1)
-                                                        a0 = mem64[stack + frame.vz]
-                                                        a0 += 1
-                                                        mem64[stack + frame.vz] = a0
-                                                        if t1 == 1 then
-                                                            a0 = mem64[stack + frame.vx]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vx] = a0
-                                                        elseif t1 == 2 then
-                                                            a0 = mem64[stack + frame.vx]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vx] = a0
-                                                            a0 = mem64[stack + frame.vy]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vy] = a0
-                                                        elseif t1 == 3 then
-                                                            a0 = mem64[stack + frame.vy]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vy] = a0
-                                                        end
-                                                    else
-                                                        // -Z: (0,0,0), (0,1,0), (1,1,0), (1,0,0)
-                                                        if t1 == 1 then
-                                                            a0 = mem64[stack + frame.vy]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vy] = a0
-                                                        elseif t1 == 2 then
-                                                            a0 = mem64[stack + frame.vx]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vx] = a0
-                                                            a0 = mem64[stack + frame.vy]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vy] = a0
-                                                        elseif t1 == 3 then
-                                                            a0 = mem64[stack + frame.vx]
-                                                            a0 += 1
-                                                            mem64[stack + frame.vx] = a0
-                                                        end
-                                                    end
-
-                                                    // Lookup corner in vgrid[(vz*sy + vy)*sx + vx]
-                                                    a0 = mem64[stack + frame.vz]
-                                                    a1 = mem64[stack + frame.sy]
-                                                    a0 *= a1
-                                                    a1 = mem64[stack + frame.vy]
-                                                    a0 += a1
-                                                    a1 = mem64[stack + frame.sx]
-                                                    a0 *= a1
-                                                    a1 = mem64[stack + frame.vx]
-                                                    a0 += a1
-                                                    a0 <<= 2
-                                                    mem64[stack + frame.g_off] = a0
-                                                    a1 = mem64[stack + frame.vgrid]
-                                                    a2 = mem32[a1 + a0]
-                                                    movi @a3, 0xFFFFFFFF
-                                                    if a2 == a3 then
-                                                        mem64[stack + frame.k_i] = t1
-
-                                                        a0 = mem64[stack + frame.vx]
-                                                        a1 = mem64[stack + frame.minx]
-                                                        a0 += a1
-                                                        invoke fm.i64_to_f64
-                                                        a0 = r0
-                                                        a1 = mem64[tr + BrickTree.voxel_size]
-                                                        invoke fm.f64_mul
-                                                        mem64[stack + frame.wx] = r0
-
-                                                        a0 = mem64[stack + frame.vy]
-                                                        a1 = mem64[stack + frame.miny]
-                                                        a0 += a1
-                                                        invoke fm.i64_to_f64
-                                                        a0 = r0
-                                                        a1 = mem64[tr + BrickTree.voxel_size]
-                                                        invoke fm.f64_mul
-                                                        mem64[stack + frame.wy] = r0
-
-                                                        a0 = mem64[stack + frame.vz]
-                                                        a1 = mem64[stack + frame.minz]
-                                                        a0 += a1
-                                                        invoke fm.i64_to_f64
-                                                        a0 = r0
-                                                        a1 = mem64[tr + BrickTree.voxel_size]
-                                                        invoke fm.f64_mul
-                                                        mem64[stack + frame.wz] = r0
-
-                                                        a0 = mp
-                                                        a1 = mem64[stack + frame.wx]
-                                                        a2 = mem64[stack + frame.wy]
-                                                        a3 = mem64[stack + frame.wz]
-                                                        invoke em.mesh_add_vert
-                                                        a2 = r0
-
-                                                        a0 = mem64[stack + frame.g_off]
-                                                        a1 = mem64[stack + frame.vgrid]
-                                                        mem32[a1 + a0] = a2:32
-                                                        t1 = mem64[stack + frame.k_i]
-                                                    end
-                                                    if t1 == 0 then
-                                                        mem64[stack + frame.c0] = a2
-                                                    elseif t1 == 1 then
-                                                        mem64[stack + frame.c1] = a2
-                                                    elseif t1 == 2 then
-                                                        mem64[stack + frame.c2] = a2
-                                                    else
-                                                        mem64[stack + frame.c3] = a2
-                                                    end
-                                                    t1 += 1
-                                                end
-
-                                                a0 = mp
-                                                a1 = mem64[stack + frame.c0]
-                                                a2 = mem64[stack + frame.c1]
-                                                a3 = mem64[stack + frame.c2]
-                                                a4 = mem64[stack + frame.c3]
-                                                a5 = abi0.TAG_SIDE
-                                                invoke em.mesh_add_quad
-                                            end
-
-                                            t0 = mem64[stack + frame.dir]
-                                            t0 += 1
-                                            mem64[stack + frame.dir] = t0
-                                        end
-                                    end
-
-                                    t0 = mem64[stack + frame.ix]
-                                    t0 += 1
-                                    mem64[stack + frame.ix] = t0
-                                    t1 = mem64[stack + frame.maxx]
-                                end
-                                t0 = mem64[stack + frame.iy]
-                                t0 += 1
-                                mem64[stack + frame.iy] = t0
-                                t1 = mem64[stack + frame.maxy]
-                            end
-                            t0 = mem64[stack + frame.iz]
-                            t0 += 1
-                            mem64[stack + frame.iz] = t0
-                            t1 = mem64[stack + frame.maxz]
+                t0 = 0
+                mem64[stack + frame.pass] = t0
+                while t0 <u 2 do
+                    if t0 == 1 then
+                        t1 = mem64[stack + frame.exposed]
+                        if t1 == 0 then
+                            a0 = mp
+                            a1 = 16
+                            a2 = 16
+                            invoke em.mesh_init
+                            mem64[stack + frame.err] = r0
+                            break
                         end
-                        r0 = abi0.REGI_OK
+
+                        // Allocate exact EditMesh capacity: vert_cap = 4 * exposed, tri_cap = 2 * exposed
+                        a0 = mp
+                        a1 = t1
+                        a1 <<= 2
+                        a2 = t1
+                        a2 <<= 1
+                        invoke em.mesh_init
+                        if r0 ~= 0 then
+                            mem64[stack + frame.err] = r0
+                            break
+                        end
+
+                        // Allocate open-addressed corner hash table: ht_cap = next pow2 >= max(64, exposed * 4)
+                        t1 = mem64[stack + frame.exposed]
+                        t1 <<= 2
+                        a0 = 64
+                        while a0 <u t1 do
+                            a0 <<= 1
+                        end
+                        a1 = a0
+                        a1 -= 1
+                        mem64[stack + frame.ht_mask] = a1
+
+                        a0 <<= 5                // 32 B per entry (cx, cy, cz, vid, used)
+                        a0 += 4095
+                        movi @t1, 0xFFFFFFFFFFFFF000
+                        a0 &= t1
+                        mem64[stack + frame.ht_bytes] = a0
+                        a1 = sys.PROT_READ | sys.PROT_WRITE
+                        invoke linux.mmap_anon
+                        if r0 <s 0 then
+                            a0 = mp
+                            invoke em.mesh_free
+                            movi @t0, abi0.REGI_ERR_OOM
+                            mem64[stack + frame.err] = t0
+                            break
+                        end
+                        mem64[stack + frame.ht_ptr] = r0
                     end
 
-                    // Release temporary corner index grid
-                    mem64[stack + frame.c0] = r0
-                    a0 = mem64[stack + frame.vgrid]
-                    a1 = mem64[stack + frame.vg_bytes]
-                    invoke linux.munmap
-                    r0 = mem64[stack + frame.c0]
+                    // Iterate directly over hash buckets -> BrickTiles -> active SLOT_VOXEL BrickSlots
+                    t0 = 0
+                    mem64[stack + frame.b_idx] = t0
+                    while t0 <u BRICK_HASH_CAP do
+                        t1 = t0
+                        t1 <<= 3
+                        a0 = mem64[tr + BrickTree.buckets]
+                        a0 = mem64[a0 + t1]
+                        mem64[stack + frame.tile] = a0
+                        while a0 ~= 0 do
+                            // Sign-extend tile.(tx, ty, tz) and scale by 32
+                            t0 = mem32[a0 + BrickTile.tx]
+                            movi @t1, 0x80000000
+                            if t0 >=u t1 then
+                                movi @t1, 0xFFFFFFFF00000000
+                                t0 |= t1
+                            end
+                            t0 <<= 5
+                            mem64[stack + frame.tx0] = t0
+
+                            t0 = mem32[a0 + BrickTile.ty]
+                            movi @t1, 0x80000000
+                            if t0 >=u t1 then
+                                movi @t1, 0xFFFFFFFF00000000
+                                t0 |= t1
+                            end
+                            t0 <<= 5
+                            mem64[stack + frame.ty0] = t0
+
+                            t0 = mem32[a0 + BrickTile.tz]
+                            movi @t1, 0x80000000
+                            if t0 >=u t1 then
+                                movi @t1, 0xFFFFFFFF00000000
+                                t0 |= t1
+                            end
+                            t0 <<= 5
+                            mem64[stack + frame.tz0] = t0
+
+                            t0 = 0
+                            mem64[stack + frame.s_idx] = t0
+                            while t0 <u 64 do
+                                a0 = mem64[stack + frame.tile]
+                                t1 = t0
+                                t1 <<= 4
+                                t1 += BrickTile.slots
+                                a0 += t1
+                                a1 = mem16[a0 + BrickSlot.kind]
+                                if a1 == SLOT_VOXEL then
+                                    a1 = mem64[a0 + BrickSlot.payload_ptr]
+                                    if a1 ~= 0 then
+                                        mem64[stack + frame.payload] = a1
+
+                                        // Compute brick world origin (bx, by, bz)
+                                        a2 = t0
+                                        a2 &= 3
+                                        a2 <<= 3
+                                        a3 = mem64[stack + frame.tx0]
+                                        a3 += a2
+                                        mem64[stack + frame.bx] = a3
+
+                                        a2 = t0
+                                        a2 >>= 2
+                                        a2 &= 3
+                                        a2 <<= 3
+                                        a3 = mem64[stack + frame.ty0]
+                                        a3 += a2
+                                        mem64[stack + frame.by] = a3
+
+                                        a2 = t0
+                                        a2 >>= 4
+                                        a2 &= 3
+                                        a2 <<= 3
+                                        a3 = mem64[stack + frame.tz0]
+                                        a3 += a2
+                                        mem64[stack + frame.bz] = a3
+
+                                        t0 = 0
+                                        mem64[stack + frame.v_idx] = t0
+                                        while t0 <u 512 do
+                                            a0 = mem64[stack + frame.payload]
+                                            a1 = mem8[a0 + t0]
+                                            if a1 ~= 0 then
+                                                gx = t0
+                                                gx &= 7                 // lx
+                                                gy = t0
+                                                gy >>= 3
+                                                gy &= 7                 // ly
+                                                gz = t0
+                                                gz >>= 6                // lz
+
+                                                a2 = mem64[stack + frame.bx]
+                                                a2 += gx
+                                                mem64[stack + frame.ix] = a2
+                                                a2 = mem64[stack + frame.by]
+                                                a2 += gy
+                                                mem64[stack + frame.iy] = a2
+                                                a2 = mem64[stack + frame.bz]
+                                                a2 += gz
+                                                mem64[stack + frame.iz] = a2
+
+                                                // Check 6 faces: 0=+X, 1=-X, 2=+Y, 3=-Y, 4=+Z, 5=-Z
+                                                t0 = 0
+                                                mem64[stack + frame.dir] = t0
+                                                while t0 <u 6 do
+                                                    a0 = mem64[stack + frame.payload]
+                                                    a4 = mem64[stack + frame.v_idx]
+                                                    if t0 == 0 then
+                                                        if gx <u 7 then
+                                                            a4 += 1
+                                                            r0 = mem8[a0 + a4]
+                                                        else
+                                                            a0 = tr
+                                                            a1 = mem64[stack + frame.ix]
+                                                            a1 += 1
+                                                            a2 = mem64[stack + frame.iy]
+                                                            a3 = mem64[stack + frame.iz]
+                                                            invoke brick_get_voxel
+                                                        end
+                                                    elseif t0 == 1 then
+                                                        if gx >u 0 then
+                                                            a4 -= 1
+                                                            r0 = mem8[a0 + a4]
+                                                        else
+                                                            a0 = tr
+                                                            a1 = mem64[stack + frame.ix]
+                                                            a1 -= 1
+                                                            a2 = mem64[stack + frame.iy]
+                                                            a3 = mem64[stack + frame.iz]
+                                                            invoke brick_get_voxel
+                                                        end
+                                                    elseif t0 == 2 then
+                                                        if gy <u 7 then
+                                                            a4 += 8
+                                                            r0 = mem8[a0 + a4]
+                                                        else
+                                                            a0 = tr
+                                                            a1 = mem64[stack + frame.ix]
+                                                            a2 = mem64[stack + frame.iy]
+                                                            a2 += 1
+                                                            a3 = mem64[stack + frame.iz]
+                                                            invoke brick_get_voxel
+                                                        end
+                                                    elseif t0 == 3 then
+                                                        if gy >u 0 then
+                                                            a4 -= 8
+                                                            r0 = mem8[a0 + a4]
+                                                        else
+                                                            a0 = tr
+                                                            a1 = mem64[stack + frame.ix]
+                                                            a2 = mem64[stack + frame.iy]
+                                                            a2 -= 1
+                                                            a3 = mem64[stack + frame.iz]
+                                                            invoke brick_get_voxel
+                                                        end
+                                                    elseif t0 == 4 then
+                                                        if gz <u 7 then
+                                                            a4 += 64
+                                                            r0 = mem8[a0 + a4]
+                                                        else
+                                                            a0 = tr
+                                                            a1 = mem64[stack + frame.ix]
+                                                            a2 = mem64[stack + frame.iy]
+                                                            a3 = mem64[stack + frame.iz]
+                                                            a3 += 1
+                                                            invoke brick_get_voxel
+                                                        end
+                                                    else
+                                                        if gz >u 0 then
+                                                            a4 -= 64
+                                                            r0 = mem8[a0 + a4]
+                                                        else
+                                                            a0 = tr
+                                                            a1 = mem64[stack + frame.ix]
+                                                            a2 = mem64[stack + frame.iy]
+                                                            a3 = mem64[stack + frame.iz]
+                                                            a3 -= 1
+                                                            invoke brick_get_voxel
+                                                        end
+                                                    end
+
+                                                    if r0 == 0 then
+                                                        t1 = mem64[stack + frame.pass]
+                                                        if t1 == 0 then
+                                                            a0 = mem64[stack + frame.exposed]
+                                                            a0 += 1
+                                                            mem64[stack + frame.exposed] = a0
+                                                        else
+                                                            // Emit 4 shared corners via corner hash table (outward CCW!)
+                                                            t1 = 0
+                                                            while t1 <u 4 do
+                                                                a0 = mem64[stack + frame.ix]
+                                                                mem64[stack + frame.vx] = a0
+                                                                a0 = mem64[stack + frame.iy]
+                                                                mem64[stack + frame.vy] = a0
+                                                                a0 = mem64[stack + frame.iz]
+                                                                mem64[stack + frame.vz] = a0
+                                                                t0 = mem64[stack + frame.dir]
+                                                                if t0 == 0 then
+                                                                    // +X: (1,0,0), (1,1,0), (1,1,1), (1,0,1)
+                                                                    a0 = mem64[stack + frame.vx]
+                                                                    a0 += 1
+                                                                    mem64[stack + frame.vx] = a0
+                                                                    if t1 == 1 then
+                                                                        a0 = mem64[stack + frame.vy]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vy] = a0
+                                                                    elseif t1 == 2 then
+                                                                        a0 = mem64[stack + frame.vy]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vy] = a0
+                                                                        a0 = mem64[stack + frame.vz]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vz] = a0
+                                                                    elseif t1 == 3 then
+                                                                        a0 = mem64[stack + frame.vz]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vz] = a0
+                                                                    end
+                                                                elseif t0 == 1 then
+                                                                    // -X: (0,0,0), (0,0,1), (0,1,1), (0,1,0)
+                                                                    if t1 == 1 then
+                                                                        a0 = mem64[stack + frame.vz]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vz] = a0
+                                                                    elseif t1 == 2 then
+                                                                        a0 = mem64[stack + frame.vy]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vy] = a0
+                                                                        a0 = mem64[stack + frame.vz]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vz] = a0
+                                                                    elseif t1 == 3 then
+                                                                        a0 = mem64[stack + frame.vy]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vy] = a0
+                                                                    end
+                                                                elseif t0 == 2 then
+                                                                    // +Y: (0,1,0), (0,1,1), (1,1,1), (1,1,0)
+                                                                    a0 = mem64[stack + frame.vy]
+                                                                    a0 += 1
+                                                                    mem64[stack + frame.vy] = a0
+                                                                    if t1 == 1 then
+                                                                        a0 = mem64[stack + frame.vz]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vz] = a0
+                                                                    elseif t1 == 2 then
+                                                                        a0 = mem64[stack + frame.vx]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vx] = a0
+                                                                        a0 = mem64[stack + frame.vz]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vz] = a0
+                                                                    elseif t1 == 3 then
+                                                                        a0 = mem64[stack + frame.vx]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vx] = a0
+                                                                    end
+                                                                elseif t0 == 3 then
+                                                                    // -Y: (0,0,0), (1,0,0), (1,0,1), (0,0,1)
+                                                                    if t1 == 1 then
+                                                                        a0 = mem64[stack + frame.vx]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vx] = a0
+                                                                    elseif t1 == 2 then
+                                                                        a0 = mem64[stack + frame.vx]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vx] = a0
+                                                                        a0 = mem64[stack + frame.vz]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vz] = a0
+                                                                    elseif t1 == 3 then
+                                                                        a0 = mem64[stack + frame.vz]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vz] = a0
+                                                                    end
+                                                                elseif t0 == 4 then
+                                                                    // +Z: (0,0,1), (1,0,1), (1,1,1), (0,1,1)
+                                                                    a0 = mem64[stack + frame.vz]
+                                                                    a0 += 1
+                                                                    mem64[stack + frame.vz] = a0
+                                                                    if t1 == 1 then
+                                                                        a0 = mem64[stack + frame.vx]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vx] = a0
+                                                                    elseif t1 == 2 then
+                                                                        a0 = mem64[stack + frame.vx]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vx] = a0
+                                                                        a0 = mem64[stack + frame.vy]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vy] = a0
+                                                                    elseif t1 == 3 then
+                                                                        a0 = mem64[stack + frame.vy]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vy] = a0
+                                                                    end
+                                                                else
+                                                                    // -Z: (0,0,0), (0,1,0), (1,1,0), (1,0,0)
+                                                                    if t1 == 1 then
+                                                                        a0 = mem64[stack + frame.vy]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vy] = a0
+                                                                    elseif t1 == 2 then
+                                                                        a0 = mem64[stack + frame.vx]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vx] = a0
+                                                                        a0 = mem64[stack + frame.vy]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vy] = a0
+                                                                    elseif t1 == 3 then
+                                                                        a0 = mem64[stack + frame.vx]
+                                                                        a0 += 1
+                                                                        mem64[stack + frame.vx] = a0
+                                                                    end
+                                                                end
+
+                                                                mem64[stack + frame.k_i] = t1
+
+                                                                // Hash (vx, vy, vz) -> open-addressed corner table
+                                                                a0 = mem64[stack + frame.vx]
+                                                                movi @t0, 73856093
+                                                                a0 *= t0
+                                                                a1 = mem64[stack + frame.vy]
+                                                                movi @t0, 19349663
+                                                                a1 *= t0
+                                                                a0 ^= a1
+                                                                a1 = mem64[stack + frame.vz]
+                                                                movi @t0, 83492791
+                                                                a1 *= t0
+                                                                a0 ^= a1
+                                                                a3 = mem64[stack + frame.ht_mask]
+                                                                a0 &= a3
+                                                                a4 = mem64[stack + frame.ht_ptr]
+
+                                                                // Probe until empty (used==0) or exact (vx, vy, vz) match
+                                                                t0 = a0
+                                                                t0 <<= 5
+                                                                a1 = a4
+                                                                a1 += t0
+                                                                t1 = mem32[a1 + 28]
+                                                                while t1 ~= 0 do
+                                                                    a2 = mem64[a1 + 0]
+                                                                    t0 = mem64[stack + frame.vx]
+                                                                    if a2 == t0 then
+                                                                        a2 = mem64[a1 + 8]
+                                                                        t0 = mem64[stack + frame.vy]
+                                                                        if a2 == t0 then
+                                                                            a2 = mem64[a1 + 16]
+                                                                            t0 = mem64[stack + frame.vz]
+                                                                            if a2 == t0 then
+                                                                                break
+                                                                            end
+                                                                        end
+                                                                    end
+                                                                    a0 += 1
+                                                                    a0 &= a3
+                                                                    t0 = a0
+                                                                    t0 <<= 5
+                                                                    a1 = a4
+                                                                    a1 += t0
+                                                                    t1 = mem32[a1 + 28]
+                                                                end
+
+                                                                if t1 ~= 0 then
+                                                                    a2 = mem32[a1 + 24]
+                                                                else
+                                                                    mem64[stack + frame.ent_p] = a1
+
+                                                                    a0 = mem64[stack + frame.vx]
+                                                                    invoke fm.i64_to_f64
+                                                                    a0 = r0
+                                                                    a1 = mem64[tr + BrickTree.voxel_size]
+                                                                    invoke fm.f64_mul
+                                                                    mem64[stack + frame.wx] = r0
+
+                                                                    a0 = mem64[stack + frame.vy]
+                                                                    invoke fm.i64_to_f64
+                                                                    a0 = r0
+                                                                    a1 = mem64[tr + BrickTree.voxel_size]
+                                                                    invoke fm.f64_mul
+                                                                    mem64[stack + frame.wy] = r0
+
+                                                                    a0 = mem64[stack + frame.vz]
+                                                                    invoke fm.i64_to_f64
+                                                                    a0 = r0
+                                                                    a1 = mem64[tr + BrickTree.voxel_size]
+                                                                    invoke fm.f64_mul
+                                                                    mem64[stack + frame.wz] = r0
+
+                                                                    a0 = mp
+                                                                    a1 = mem64[stack + frame.wx]
+                                                                    a2 = mem64[stack + frame.wy]
+                                                                    a3 = mem64[stack + frame.wz]
+                                                                    invoke em.mesh_add_vert
+                                                                    a2 = r0
+
+                                                                    a1 = mem64[stack + frame.ent_p]
+                                                                    t0 = mem64[stack + frame.vx]
+                                                                    mem64[a1 + 0] = t0
+                                                                    t0 = mem64[stack + frame.vy]
+                                                                    mem64[a1 + 8] = t0
+                                                                    t0 = mem64[stack + frame.vz]
+                                                                    mem64[a1 + 16] = t0
+                                                                    mem32[a1 + 24] = a2:32
+                                                                    t0 = 1
+                                                                    mem32[a1 + 28] = t0:32
+                                                                end
+
+                                                                t1 = mem64[stack + frame.k_i]
+                                                                if t1 == 0 then
+                                                                    mem64[stack + frame.c0] = a2
+                                                                elseif t1 == 1 then
+                                                                    mem64[stack + frame.c1] = a2
+                                                                elseif t1 == 2 then
+                                                                    mem64[stack + frame.c2] = a2
+                                                                else
+                                                                    mem64[stack + frame.c3] = a2
+                                                                end
+                                                                t1 += 1
+                                                            end
+
+                                                            a0 = mp
+                                                            a1 = mem64[stack + frame.c0]
+                                                            a2 = mem64[stack + frame.c1]
+                                                            a3 = mem64[stack + frame.c2]
+                                                            a4 = mem64[stack + frame.c3]
+                                                            a5 = abi0.TAG_SIDE
+                                                            invoke em.mesh_add_quad
+                                                        end
+                                                    end
+
+                                                    t0 = mem64[stack + frame.dir]
+                                                    t0 += 1
+                                                    mem64[stack + frame.dir] = t0
+                                                end
+                                            end
+
+                                            t0 = mem64[stack + frame.v_idx]
+                                            t0 += 1
+                                            mem64[stack + frame.v_idx] = t0
+                                        end
+                                    end
+                                end
+
+                                t0 = mem64[stack + frame.s_idx]
+                                t0 += 1
+                                mem64[stack + frame.s_idx] = t0
+                            end
+
+                            a0 = mem64[stack + frame.tile]
+                            a0 = mem64[a0 + BrickTile.next_tile]
+                            mem64[stack + frame.tile] = a0
+                        end
+
+                        t0 = mem64[stack + frame.b_idx]
+                        t0 += 1
+                        mem64[stack + frame.b_idx] = t0
+                    end
+
+                    t0 = mem64[stack + frame.pass]
+                    t0 += 1
+                    mem64[stack + frame.pass] = t0
                 end
+
+                // Release corner hash table if allocated
+                a0 = mem64[stack + frame.ht_ptr]
+                if a0 ~= 0 then
+                    a1 = mem64[stack + frame.ht_bytes]
+                    invoke linux.munmap
+                end
+                r0 = mem64[stack + frame.err]
             end
         end
         ret
@@ -1208,7 +1389,7 @@ brick_voxels_to_mesh:
 // ---- Closed EditMesh -> Sparse Voxel BrickTree (Exact 2D XY Projection + Z-Ray Parity!) ----
 
 // brick_voxelize_mesh(arg0=*EditMesh, arg1=*BrickTree, arg2=max_dim_u64, arg3=color_u8) -> ret0=REGI_OK / error
-// Voxelizes any closed EditMesh into BrickTree using exact Z-ray triangle intersection parity!
+// Voxelizes any closed EditMesh into BrickTree using 2D triangle-AABB-clipped XY barycentrics + O(1) Z-parity suffix-XOR!
 align 4
 brick_voxelize_mesh:
     do
@@ -1216,7 +1397,7 @@ brick_voxelize_mesh:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(inv: u8[96], vsz: u64, nx: u64, ny: u64, nz: u64, ix: u64, iy: u64, iz: u64, px: u64, py: u64, pz: u64, ti: u64, hits: u64, x0: u64, y0: u64, z0: u64, x1: u64, y1: u64, z1: u64, x2: u64, y2: u64, z2: u64, det: u64, u_b: u64, v_b: u64, w_b: u64, z_hit: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(inv: u8[96], vsz: u64, inv_vsz: u64, nx: u64, ny: u64, nz: u64, par_ptr: u64, par_bytes: u64, ix: u64, iy: u64, iz: u64, px: u64, py: u64, ti: u64, tx0: i64, tx1: i64, ty0: i64, ty1: i64, x0: u64, y0: u64, z0: u64, x1: u64, y1: u64, z1: u64, x2: u64, y2: u64, z2: u64, dy12: u64, dx21: u64, dy20: u64, dx02: u64, inv_det: u64, u_b: u64, v_b: u64, w_b: u64, z_hit: u64, acc: u64), align 16
             let mp @ abi.s0, tr @ abi.s1, mdim @ abi.s2, col @ abi.s3, k @ abi.s4
             mp = a0
             tr = a1
@@ -1228,140 +1409,119 @@ brick_voxelize_mesh:
 
             a0 = mp
             addr_stack @a1, frame.inv
-            invoke em.mesh_compute_invariants
+            invoke em.mesh_compute_aabb
 
-            // voxel_size = max(ext_x, ext_y, ext_z) / mdim
-            addr_stack @k, frame.inv
-            a0 = mem64[k + abi0.MeshInvariants.bbox_max_x]
-            a1 = mem64[k + abi0.MeshInvariants.bbox_min_x]
-            invoke fm.f64_sub
-            mem64[stack + frame.x0] = r0
-            a0 = mem64[k + abi0.MeshInvariants.bbox_max_y]
-            a1 = mem64[k + abi0.MeshInvariants.bbox_min_y]
-            invoke fm.f64_sub
-            mem64[stack + frame.y0] = r0
-            a0 = mem64[k + abi0.MeshInvariants.bbox_max_z]
-            a1 = mem64[k + abi0.MeshInvariants.bbox_min_z]
-            invoke fm.f64_sub
-            mem64[stack + frame.z0] = r0
+            t0 = mem32[mp + abi0.EditMesh.vert_count]
+            if t0 == 0 then
+                r0 = abi0.REGI_ERR_INVAL
+            else
+                // voxel_size = max(ext_x, ext_y, ext_z) / mdim
+                addr_stack @k, frame.inv
+                a0 = mem64[k + abi0.MeshInvariants.bbox_max_x]
+                a1 = mem64[k + abi0.MeshInvariants.bbox_min_x]
+                invoke fm.f64_sub
+                mem64[stack + frame.x0] = r0
+                a0 = mem64[k + abi0.MeshInvariants.bbox_max_y]
+                a1 = mem64[k + abi0.MeshInvariants.bbox_min_y]
+                invoke fm.f64_sub
+                mem64[stack + frame.y0] = r0
+                a0 = mem64[k + abi0.MeshInvariants.bbox_max_z]
+                a1 = mem64[k + abi0.MeshInvariants.bbox_min_z]
+                invoke fm.f64_sub
+                mem64[stack + frame.z0] = r0
 
-            a0 = mem64[stack + frame.x0]
-            a1 = mem64[stack + frame.y0]
-            invoke fm.f64_max
-            a0 = r0
-            a1 = mem64[stack + frame.z0]
-            invoke fm.f64_max
-            mem64[stack + frame.vsz] = r0
-
-            a0 = mdim
-            invoke fm.i64_to_f64
-            a1 = r0
-            a0 = mem64[stack + frame.vsz]
-            invoke fm.f64_div
-            mem64[stack + frame.vsz] = r0
-            mem64[tr + BrickTree.voxel_size] = r0
-
-            // Compute grid counts nx, ny, nz = ceil(ext / vsz) clamped to [1..mdim]
-            a0 = mem64[stack + frame.x0]
-            a1 = mem64[stack + frame.vsz]
-            invoke fm.f64_div
-            a0 = r0
-            movi @a1, fm.F64_HALF
-            invoke fm.f64_add
-            a0 = r0
-            invoke fm.f64_to_i64_trunc
-            if r0 <s 1 then
-                r0 = 1
-            end
-            mem64[stack + frame.nx] = r0
-
-            a0 = mem64[stack + frame.y0]
-            a1 = mem64[stack + frame.vsz]
-            invoke fm.f64_div
-            a0 = r0
-            movi @a1, fm.F64_HALF
-            invoke fm.f64_add
-            a0 = r0
-            invoke fm.f64_to_i64_trunc
-            if r0 <s 1 then
-                r0 = 1
-            end
-            mem64[stack + frame.ny] = r0
-
-            a0 = mem64[stack + frame.z0]
-            a1 = mem64[stack + frame.vsz]
-            invoke fm.f64_div
-            a0 = r0
-            movi @a1, fm.F64_HALF
-            invoke fm.f64_add
-            a0 = r0
-            invoke fm.f64_to_i64_trunc
-            if r0 <s 1 then
-                r0 = 1
-            end
-            mem64[stack + frame.nz] = r0
-
-            // For each voxel center (px, py, pz), cast +Z ray with slight XY jitter (1.23e-7) to avoid vertex/edge hits!
-            t0 = 0
-            mem64[stack + frame.iy] = t0
-            t1 = mem64[stack + frame.ny]
-            while t0 <u t1 do
-                // py = min_y + (iy + 0.50037) * vsz
-                a0 = t0
-                invoke fm.i64_to_f64
+                a0 = mem64[stack + frame.x0]
+                a1 = mem64[stack + frame.y0]
+                invoke fm.f64_max
                 a0 = r0
-                movi @a1, 0x3FE0030801C3B88C    // 0.50037
-                invoke fm.f64_add
-                a0 = r0
-                a1 = mem64[stack + frame.vsz]
-                invoke fm.f64_mul
-                a1 = r0
-                addr_stack @a0, frame.inv
-                a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_y]
-                invoke fm.f64_add
-                mem64[stack + frame.py] = r0
+                a1 = mem64[stack + frame.z0]
+                invoke fm.f64_max
+                mem64[stack + frame.vsz] = r0
 
-                t0 = 0
-                mem64[stack + frame.ix] = t0
-                t1 = mem64[stack + frame.nx]
-                while t0 <u t1 do
-                    // px = min_x + (ix + 0.50019) * vsz
-                    a0 = t0
+                // Guard zero-extent (max_ext <= 0.0 -> REGI_ERR_INVAL)
+                a0 = r0
+                a1 = 0
+                invoke fm.f64_cmp_le
+                if r0 ~= 0 then
+                    r0 = abi0.REGI_ERR_INVAL
+                else
+                    a0 = mdim
                     invoke fm.i64_to_f64
-                    a0 = r0
-                    movi @a1, 0x3FE0018E75792E32 // 0.50019
-                    invoke fm.f64_add
-                    a0 = r0
-                    a1 = mem64[stack + frame.vsz]
-                    invoke fm.f64_mul
                     a1 = r0
-                    addr_stack @a0, frame.inv
-                    a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_x]
+                    a0 = mem64[stack + frame.vsz]
+                    invoke fm.f64_div
+                    mem64[stack + frame.vsz] = r0
+                    mem64[tr + BrickTree.voxel_size] = r0
+
+                    // inv_vsz = 1.0 / vsz
+                    a1 = r0
+                    movi @a0, fm.F64_ONE
+                    invoke fm.f64_div
+                    mem64[stack + frame.inv_vsz] = r0
+
+                    // Compute grid counts nx, ny, nz = trunc(ext / vsz + 0.5) clamped to >= 1
+                    a0 = mem64[stack + frame.x0]
+                    a1 = mem64[stack + frame.inv_vsz]
+                    invoke fm.f64_mul
+                    a0 = r0
+                    movi @a1, fm.F64_HALF
                     invoke fm.f64_add
-                    mem64[stack + frame.px] = r0
+                    a0 = r0
+                    invoke fm.f64_to_i64_trunc
+                    if r0 <s 1 then
+                        r0 = 1
+                    end
+                    mem64[stack + frame.nx] = r0
 
-                    t0 = 0
-                    mem64[stack + frame.iz] = t0
+                    a0 = mem64[stack + frame.y0]
+                    a1 = mem64[stack + frame.inv_vsz]
+                    invoke fm.f64_mul
+                    a0 = r0
+                    movi @a1, fm.F64_HALF
+                    invoke fm.f64_add
+                    a0 = r0
+                    invoke fm.f64_to_i64_trunc
+                    if r0 <s 1 then
+                        r0 = 1
+                    end
+                    mem64[stack + frame.ny] = r0
+
+                    a0 = mem64[stack + frame.z0]
+                    a1 = mem64[stack + frame.inv_vsz]
+                    invoke fm.f64_mul
+                    a0 = r0
+                    movi @a1, fm.F64_HALF
+                    invoke fm.f64_add
+                    a0 = r0
+                    invoke fm.f64_to_i64_trunc
+                    if r0 <s 1 then
+                        r0 = 1
+                    end
+                    mem64[stack + frame.nz] = r0
+
+                    // Allocate zero-initialized u8[nx * ny * nz] Z-parity suffix-XOR grid
+                    t0 = mem64[stack + frame.nx]
+                    t1 = mem64[stack + frame.ny]
+                    t0 *= t1
                     t1 = mem64[stack + frame.nz]
-                    while t0 <u t1 do
-                        // pz = min_z + (iz + 0.5) * vsz
-                        a0 = t0
-                        invoke fm.i64_to_f64
-                        a0 = r0
-                        movi @a1, fm.F64_HALF
-                        invoke fm.f64_add
-                        a0 = r0
-                        a1 = mem64[stack + frame.vsz]
-                        invoke fm.f64_mul
-                        a1 = r0
-                        addr_stack @a0, frame.inv
-                        a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_z]
-                        invoke fm.f64_add
-                        mem64[stack + frame.pz] = r0
+                    t0 *= t1
+                    t0 += 4095
+                    movi @t1, 0xFFFFFFFFFFFFF000
+                    t0 &= t1
+                    if t0 == 0 then
+                        t0 = 4096
+                    end
+                    mem64[stack + frame.par_bytes] = t0
+                    a0 = t0
+                    a1 = sys.PROT_READ | sys.PROT_WRITE
+                    invoke linux.mmap_anon
+                    if r0 <s 0 then
+                        r0 = abi0.REGI_ERR_OOM
+                    else
+                        mem64[stack + frame.par_ptr] = r0
 
-                        // Count ray intersections with +Z ray from (px, py, pz)
+                        // Pass 1: Triangle-outer loop with 2D XY AABB clipping & hoisted barycentrics!
                         t0 = 0
-                        mem64[stack + frame.hits] = t0
                         mem64[stack + frame.ti] = t0
                         t1 = mem32[mp + abi0.EditMesh.tri_count]
                         while t0 <u t1 do
@@ -1406,33 +1566,37 @@ brick_voxelize_mesh:
                             a1 = mem64[a0 + k]
                             mem64[stack + frame.z2] = a1
 
-                            // 2D barycentric test in XY: det = (y1-y2)*(x0-x2) + (x2-x1)*(y0-y2)
+                            // Precompute 2D XY edge deltas and det ONCE per triangle
                             a0 = mem64[stack + frame.y1]
                             a1 = mem64[stack + frame.y2]
                             invoke fm.f64_sub
-                            mem64[stack + frame.u_b] = r0
+                            mem64[stack + frame.dy12] = r0
+
                             a0 = mem64[stack + frame.x0]
                             a1 = mem64[stack + frame.x2]
                             invoke fm.f64_sub
+                            mem64[stack + frame.dx02] = r0
+
                             a0 = r0
-                            a1 = mem64[stack + frame.u_b]
+                            a1 = mem64[stack + frame.dy12]
                             invoke fm.f64_mul
-                            mem64[stack + frame.det] = r0
+                            mem64[stack + frame.inv_det] = r0
 
                             a0 = mem64[stack + frame.x2]
                             a1 = mem64[stack + frame.x1]
                             invoke fm.f64_sub
-                            mem64[stack + frame.v_b] = r0
+                            mem64[stack + frame.dx21] = r0
+
                             a0 = mem64[stack + frame.y0]
                             a1 = mem64[stack + frame.y2]
                             invoke fm.f64_sub
                             a0 = r0
-                            a1 = mem64[stack + frame.v_b]
+                            a1 = mem64[stack + frame.dx21]
                             invoke fm.f64_mul
                             a1 = r0
-                            a0 = mem64[stack + frame.det]
+                            a0 = mem64[stack + frame.inv_det]
                             invoke fm.f64_add
-                            mem64[stack + frame.det] = r0
+                            mem64[stack + frame.inv_det] = r0
 
                             a0 = r0
                             invoke fm.f64_abs
@@ -1440,106 +1604,302 @@ brick_voxelize_mesh:
                             movi @a1, fm.F64_EPS
                             invoke fm.f64_cmp_gt
                             if r0 ~= 0 then
-                                // u = ((y1-y2)*(px-x2) + (x2-x1)*(py-y2)) / det
-                                a0 = mem64[stack + frame.px]
-                                a1 = mem64[stack + frame.x2]
-                                invoke fm.f64_sub
-                                a0 = r0
-                                a1 = mem64[stack + frame.u_b]
-                                invoke fm.f64_mul
-                                mem64[stack + frame.w_b] = r0
-                                a0 = mem64[stack + frame.py]
-                                a1 = mem64[stack + frame.y2]
-                                invoke fm.f64_sub
-                                a0 = r0
-                                a1 = mem64[stack + frame.v_b]
-                                invoke fm.f64_mul
-                                a1 = r0
-                                a0 = mem64[stack + frame.w_b]
-                                invoke fm.f64_add
-                                a0 = r0
-                                a1 = mem64[stack + frame.det]
+                                // inv_det = 1.0 / det; dy20 = y2 - y0
+                                a1 = mem64[stack + frame.inv_det]
+                                movi @a0, fm.F64_ONE
                                 invoke fm.f64_div
-                                mem64[stack + frame.u_b] = r0
+                                mem64[stack + frame.inv_det] = r0
 
+                                a0 = mem64[stack + frame.y2]
+                                a1 = mem64[stack + frame.y0]
+                                invoke fm.f64_sub
+                                mem64[stack + frame.dy20] = r0
+
+                                // Compute 2D triangle AABB [tx0..tx1] x [ty0..ty1] clamped to [0..nx-1] x [0..ny-1]
+                                a0 = mem64[stack + frame.x0]
+                                a1 = mem64[stack + frame.x1]
+                                invoke fm.f64_min
                                 a0 = r0
-                                a1 = 0
-                                invoke fm.f64_cmp_lt
-                                if r0 == 0 then
-                                    // v = ((y2-y0)*(px-x2) + (x0-x2)*(py-y2)) / det
-                                    a0 = mem64[stack + frame.y2]
-                                    a1 = mem64[stack + frame.y0]
-                                    invoke fm.f64_sub
-                                    mem64[stack + frame.v_b] = r0
-                                    a0 = mem64[stack + frame.px]
-                                    a1 = mem64[stack + frame.x2]
-                                    invoke fm.f64_sub
+                                a1 = mem64[stack + frame.x2]
+                                invoke fm.f64_min
+                                a0 = r0
+                                addr_stack @a1, frame.inv
+                                a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_x]
+                                invoke fm.f64_sub
+                                a0 = r0
+                                a1 = mem64[stack + frame.inv_vsz]
+                                invoke fm.f64_mul
+                                a0 = r0
+                                invoke fm.f64_floor
+                                a0 = r0
+                                invoke fm.f64_to_i64_trunc
+                                r0 -= 1
+                                if r0 <s 0 then
+                                    r0 = 0
+                                end
+                                mem64[stack + frame.tx0] = r0
+
+                                a0 = mem64[stack + frame.x0]
+                                a1 = mem64[stack + frame.x1]
+                                invoke fm.f64_max
+                                a0 = r0
+                                a1 = mem64[stack + frame.x2]
+                                invoke fm.f64_max
+                                a0 = r0
+                                addr_stack @a1, frame.inv
+                                a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_x]
+                                invoke fm.f64_sub
+                                a0 = r0
+                                a1 = mem64[stack + frame.inv_vsz]
+                                invoke fm.f64_mul
+                                a0 = r0
+                                invoke fm.f64_floor
+                                a0 = r0
+                                invoke fm.f64_to_i64_trunc
+                                r0 += 1
+                                t0 = mem64[stack + frame.nx]
+                                t0 -= 1
+                                if r0 >s t0 then
+                                    r0 = t0
+                                end
+                                mem64[stack + frame.tx1] = r0
+
+                                a0 = mem64[stack + frame.y0]
+                                a1 = mem64[stack + frame.y1]
+                                invoke fm.f64_min
+                                a0 = r0
+                                a1 = mem64[stack + frame.y2]
+                                invoke fm.f64_min
+                                a0 = r0
+                                addr_stack @a1, frame.inv
+                                a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_y]
+                                invoke fm.f64_sub
+                                a0 = r0
+                                a1 = mem64[stack + frame.inv_vsz]
+                                invoke fm.f64_mul
+                                a0 = r0
+                                invoke fm.f64_floor
+                                a0 = r0
+                                invoke fm.f64_to_i64_trunc
+                                r0 -= 1
+                                if r0 <s 0 then
+                                    r0 = 0
+                                end
+                                mem64[stack + frame.ty0] = r0
+
+                                a0 = mem64[stack + frame.y0]
+                                a1 = mem64[stack + frame.y1]
+                                invoke fm.f64_max
+                                a0 = r0
+                                a1 = mem64[stack + frame.y2]
+                                invoke fm.f64_max
+                                a0 = r0
+                                addr_stack @a1, frame.inv
+                                a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_y]
+                                invoke fm.f64_sub
+                                a0 = r0
+                                a1 = mem64[stack + frame.inv_vsz]
+                                invoke fm.f64_mul
+                                a0 = r0
+                                invoke fm.f64_floor
+                                a0 = r0
+                                invoke fm.f64_to_i64_trunc
+                                r0 += 1
+                                t0 = mem64[stack + frame.ny]
+                                t0 -= 1
+                                if r0 >s t0 then
+                                    r0 = t0
+                                end
+                                mem64[stack + frame.ty1] = r0
+
+                                // Iterate ONLY over 2D triangle AABB [ty0..ty1] x [tx0..tx1]!
+                                t0 = mem64[stack + frame.ty0]
+                                mem64[stack + frame.iy] = t0
+                                t1 = mem64[stack + frame.ty1]
+                                while t0 <=s t1 do
+                                    // py = min_y + (iy + 0.50037) * vsz
+                                    a0 = t0
+                                    invoke fm.i64_to_f64
                                     a0 = r0
-                                    a1 = mem64[stack + frame.v_b]
-                                    invoke fm.f64_mul
-                                    mem64[stack + frame.w_b] = r0
-                                    a0 = mem64[stack + frame.x0]
-                                    a1 = mem64[stack + frame.x2]
-                                    invoke fm.f64_sub
-                                    mem64[stack + frame.v_b] = r0
-                                    a0 = mem64[stack + frame.py]
-                                    a1 = mem64[stack + frame.y2]
-                                    invoke fm.f64_sub
-                                    a0 = r0
-                                    a1 = mem64[stack + frame.v_b]
-                                    invoke fm.f64_mul
-                                    a1 = r0
-                                    a0 = mem64[stack + frame.w_b]
+                                    movi @a1, 0x3FE0030801C3B88C    // 0.50037
                                     invoke fm.f64_add
                                     a0 = r0
-                                    a1 = mem64[stack + frame.det]
-                                    invoke fm.f64_div
-                                    mem64[stack + frame.v_b] = r0
+                                    a1 = mem64[stack + frame.vsz]
+                                    invoke fm.f64_mul
+                                    a1 = r0
+                                    addr_stack @a0, frame.inv
+                                    a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_y]
+                                    invoke fm.f64_add
+                                    mem64[stack + frame.py] = r0
 
-                                    a0 = r0
-                                    a1 = 0
-                                    invoke fm.f64_cmp_lt
-                                    if r0 == 0 then
-                                        // w = 1 - u - v >= 0
-                                        a0 = mem64[stack + frame.u_b]
-                                        a1 = mem64[stack + frame.v_b]
+                                    t0 = mem64[stack + frame.tx0]
+                                    mem64[stack + frame.ix] = t0
+                                    t1 = mem64[stack + frame.tx1]
+                                    while t0 <=s t1 do
+                                        // px = min_x + (ix + 0.50019) * vsz
+                                        a0 = t0
+                                        invoke fm.i64_to_f64
+                                        a0 = r0
+                                        movi @a1, 0x3FE0018E75792E32 // 0.50019
                                         invoke fm.f64_add
+                                        a0 = r0
+                                        a1 = mem64[stack + frame.vsz]
+                                        invoke fm.f64_mul
                                         a1 = r0
-                                        movi @a0, fm.F64_ONE
+                                        addr_stack @a0, frame.inv
+                                        a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_x]
+                                        invoke fm.f64_add
+                                        mem64[stack + frame.px] = r0
+
+                                        // u = ((y1-y2)*(px-x2) + (x2-x1)*(py-y2)) * inv_det
+                                        a0 = r0
+                                        a1 = mem64[stack + frame.x2]
                                         invoke fm.f64_sub
+                                        a0 = r0
+                                        a1 = mem64[stack + frame.dy12]
+                                        invoke fm.f64_mul
                                         mem64[stack + frame.w_b] = r0
+
+                                        a0 = mem64[stack + frame.py]
+                                        a1 = mem64[stack + frame.y2]
+                                        invoke fm.f64_sub
+                                        a0 = r0
+                                        a1 = mem64[stack + frame.dx21]
+                                        invoke fm.f64_mul
+                                        a1 = r0
+                                        a0 = mem64[stack + frame.w_b]
+                                        invoke fm.f64_add
+                                        a0 = r0
+                                        a1 = mem64[stack + frame.inv_det]
+                                        invoke fm.f64_mul
+                                        mem64[stack + frame.u_b] = r0
+
                                         a0 = r0
                                         a1 = 0
                                         invoke fm.f64_cmp_lt
                                         if r0 == 0 then
-                                            // z_hit = u*z0 + v*z1 + w*z2; if z_hit > pz -> hits++
-                                            a0 = mem64[stack + frame.u_b]
-                                            a1 = mem64[stack + frame.z0]
+                                            // v = ((y2-y0)*(px-x2) + (x0-x2)*(py-y2)) * inv_det
+                                            a0 = mem64[stack + frame.px]
+                                            a1 = mem64[stack + frame.x2]
+                                            invoke fm.f64_sub
+                                            a0 = r0
+                                            a1 = mem64[stack + frame.dy20]
                                             invoke fm.f64_mul
-                                            mem64[stack + frame.z_hit] = r0
-                                            a0 = mem64[stack + frame.v_b]
-                                            a1 = mem64[stack + frame.z1]
+                                            mem64[stack + frame.w_b] = r0
+
+                                            a0 = mem64[stack + frame.py]
+                                            a1 = mem64[stack + frame.y2]
+                                            invoke fm.f64_sub
+                                            a0 = r0
+                                            a1 = mem64[stack + frame.dx02]
                                             invoke fm.f64_mul
                                             a1 = r0
-                                            a0 = mem64[stack + frame.z_hit]
-                                            invoke fm.f64_add
-                                            mem64[stack + frame.z_hit] = r0
                                             a0 = mem64[stack + frame.w_b]
-                                            a1 = mem64[stack + frame.z2]
-                                            invoke fm.f64_mul
-                                            a1 = r0
-                                            a0 = mem64[stack + frame.z_hit]
                                             invoke fm.f64_add
                                             a0 = r0
-                                            a1 = mem64[stack + frame.pz]
-                                            invoke fm.f64_cmp_gt
-                                            if r0 ~= 0 then
-                                                t0 = mem64[stack + frame.hits]
-                                                t0 += 1
-                                                mem64[stack + frame.hits] = t0
+                                            a1 = mem64[stack + frame.inv_det]
+                                            invoke fm.f64_mul
+                                            mem64[stack + frame.v_b] = r0
+
+                                            a0 = r0
+                                            a1 = 0
+                                            invoke fm.f64_cmp_lt
+                                            if r0 == 0 then
+                                                // w = 1 - u - v >= 0
+                                                a0 = mem64[stack + frame.u_b]
+                                                a1 = mem64[stack + frame.v_b]
+                                                invoke fm.f64_add
+                                                a1 = r0
+                                                movi @a0, fm.F64_ONE
+                                                invoke fm.f64_sub
+                                                mem64[stack + frame.w_b] = r0
+
+                                                a0 = r0
+                                                a1 = 0
+                                                invoke fm.f64_cmp_lt
+                                                if r0 == 0 then
+                                                    // z_hit = u*z0 + v*z1 + w*z2
+                                                    a0 = mem64[stack + frame.u_b]
+                                                    a1 = mem64[stack + frame.z0]
+                                                    invoke fm.f64_mul
+                                                    mem64[stack + frame.z_hit] = r0
+                                                    a0 = mem64[stack + frame.v_b]
+                                                    a1 = mem64[stack + frame.z1]
+                                                    invoke fm.f64_mul
+                                                    a1 = r0
+                                                    a0 = mem64[stack + frame.z_hit]
+                                                    invoke fm.f64_add
+                                                    mem64[stack + frame.z_hit] = r0
+                                                    a0 = mem64[stack + frame.w_b]
+                                                    a1 = mem64[stack + frame.z2]
+                                                    invoke fm.f64_mul
+                                                    a1 = r0
+                                                    a0 = mem64[stack + frame.z_hit]
+                                                    invoke fm.f64_add
+
+                                                    // z_rel = (z_hit - min_z) * inv_vsz - 0.5
+                                                    a0 = r0
+                                                    addr_stack @a1, frame.inv
+                                                    a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_z]
+                                                    invoke fm.f64_sub
+                                                    a0 = r0
+                                                    a1 = mem64[stack + frame.inv_vsz]
+                                                    invoke fm.f64_mul
+                                                    a0 = r0
+                                                    movi @a1, fm.F64_HALF
+                                                    invoke fm.f64_sub
+                                                    mem64[stack + frame.z_hit] = r0
+
+                                                    a0 = r0
+                                                    a1 = 0
+                                                    invoke fm.f64_cmp_gt
+                                                    if r0 ~= 0 then
+                                                        // iz_end = ceil(z_rel) clamped to [1..nz]
+                                                        a0 = mem64[stack + frame.z_hit]
+                                                        invoke fm.f64_to_i64_trunc
+                                                        k = r0
+                                                        a0 = k
+                                                        invoke fm.i64_to_f64
+                                                        a1 = r0
+                                                        a0 = mem64[stack + frame.z_hit]
+                                                        invoke fm.f64_cmp_gt
+                                                        if r0 ~= 0 then
+                                                            k += 1
+                                                        end
+                                                        t0 = mem64[stack + frame.nz]
+                                                        if k >u t0 then
+                                                            k = t0
+                                                        end
+                                                        if k >u 0 then
+                                                            k -= 1
+                                                            a0 = mem64[stack + frame.iy]
+                                                            a1 = mem64[stack + frame.nx]
+                                                            a0 *= a1
+                                                            a1 = mem64[stack + frame.ix]
+                                                            a0 += a1
+                                                            a1 = mem64[stack + frame.nz]
+                                                            a0 *= a1
+                                                            a0 += k
+                                                            a1 = mem64[stack + frame.par_ptr]
+                                                            t0 = mem8[a1 + a0]
+                                                            t0 ^= 1
+                                                            mem8[a1 + a0] = t0
+                                                        end
+                                                    end
+                                                end
                                             end
                                         end
+
+                                        t0 = mem64[stack + frame.ix]
+                                        t0 += 1
+                                        mem64[stack + frame.ix] = t0
+                                        t1 = mem64[stack + frame.tx1]
                                     end
+
+                                    t0 = mem64[stack + frame.iy]
+                                    t0 += 1
+                                    mem64[stack + frame.iy] = t0
+                                    t1 = mem64[stack + frame.ty1]
                                 end
                             end
 
@@ -1549,36 +1909,69 @@ brick_voxelize_mesh:
                             t1 = mem32[mp + abi0.EditMesh.tri_count]
                         end
 
-                        // Odd hit count -> voxel is INSIDE solid!
-                        t0 = mem64[stack + frame.hits]
-                        t0 &= 1
-                        if t0 ~= 0 then
-                            a0 = tr
-                            a1 = mem64[stack + frame.ix]
-                            a2 = mem64[stack + frame.iy]
-                            a3 = mem64[stack + frame.iz]
-                            a4 = col
-                            invoke brick_set_voxel
+                        // Pass 2: Suffix-XOR sweep along Z from nz-1 down to 0 -> emit odd-parity voxels!
+                        t0 = 0
+                        mem64[stack + frame.iy] = t0
+                        t1 = mem64[stack + frame.ny]
+                        while t0 <u t1 do
+                            t0 = 0
+                            mem64[stack + frame.ix] = t0
+                            t1 = mem64[stack + frame.nx]
+                            while t0 <u t1 do
+                                a0 = 0
+                                mem64[stack + frame.acc] = a0
+
+                                a0 = mem64[stack + frame.iy]
+                                a1 = mem64[stack + frame.nx]
+                                a0 *= a1
+                                a1 = mem64[stack + frame.ix]
+                                a0 += a1
+                                a1 = mem64[stack + frame.nz]
+                                a0 *= a1
+                                k = a0                  // base offset for column (ix, iy)
+
+                                t0 = mem64[stack + frame.nz]
+                                mem64[stack + frame.iz] = t0
+                                while t0 >u 0 do
+                                    t0 -= 1
+                                    mem64[stack + frame.iz] = t0
+                                    a0 = k
+                                    a0 += t0
+                                    a1 = mem64[stack + frame.par_ptr]
+                                    a2 = mem8[a1 + a0]
+                                    a3 = mem64[stack + frame.acc]
+                                    a3 ^= a2
+                                    mem64[stack + frame.acc] = a3
+                                    if a3 ~= 0 then
+                                        a0 = tr
+                                        a1 = mem64[stack + frame.ix]
+                                        a2 = mem64[stack + frame.iy]
+                                        a3 = mem64[stack + frame.iz]
+                                        a4 = col
+                                        invoke brick_set_voxel
+                                    end
+                                    t0 = mem64[stack + frame.iz]
+                                end
+
+                                t0 = mem64[stack + frame.ix]
+                                t0 += 1
+                                mem64[stack + frame.ix] = t0
+                                t1 = mem64[stack + frame.nx]
+                            end
+
+                            t0 = mem64[stack + frame.iy]
+                            t0 += 1
+                            mem64[stack + frame.iy] = t0
+                            t1 = mem64[stack + frame.ny]
                         end
 
-                        t0 = mem64[stack + frame.iz]
-                        t0 += 1
-                        mem64[stack + frame.iz] = t0
-                        t1 = mem64[stack + frame.nz]
+                        a0 = mem64[stack + frame.par_ptr]
+                        a1 = mem64[stack + frame.par_bytes]
+                        invoke linux.munmap
+                        r0 = abi0.REGI_OK
                     end
-
-                    t0 = mem64[stack + frame.ix]
-                    t0 += 1
-                    mem64[stack + frame.ix] = t0
-                    t1 = mem64[stack + frame.nx]
                 end
-
-                t0 = mem64[stack + frame.iy]
-                t0 += 1
-                mem64[stack + frame.iy] = t0
-                t1 = mem64[stack + frame.ny]
             end
-            r0 = abi0.REGI_OK
         end
         ret
     end

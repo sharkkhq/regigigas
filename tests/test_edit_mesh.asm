@@ -44,12 +44,12 @@ end
 align 4
 run_tests:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
-            let ma @ abi.s0, mb @ abi.s1, ia @ abi.s2, ib @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            let ma @ abi.s0, mb @ abi.s1, ia @ abi.s2, ib @ abi.s3, idx @ abi.s4
             addr @ma, g_mesh_a
             addr @mb, g_mesh_b
             addr @ia, g_inv_a
@@ -260,12 +260,107 @@ run_tests:
                                                                                             else
                                                                                                 a0 = ma
                                                                                                 invoke em.mesh_free
-                                                                                                a0 = 1
-                                                                                                addr @a1, s_pass
-                                                                                                addr @a2, s_pass_end
-                                                                                                a2 -= a1
-                                                                                                invoke linux.write_all
-                                                                                                r0 = 0
+
+                                                                                                // 9. Multi-component mesh: 2 disjoint unit boxes -> comps == 2, genus == 0, WT == 1!
+                                                                                                a0 = ma
+                                                                                                a1 = 32
+                                                                                                a2 = 32
+                                                                                                invoke em.mesh_init
+                                                                                                a0 = mb
+                                                                                                movi @a1, fm.F64_ONE
+                                                                                                movi @a2, fm.F64_ONE
+                                                                                                movi @a3, fm.F64_ONE
+                                                                                                invoke em.mesh_make_box
+                                                                                                // Copy box 0 verts & tris into ma
+                                                                                                idx = 0
+                                                                                                while idx <u 8 do
+                                                                                                    t0 = idx
+                                                                                                    t0 <<= 3
+                                                                                                    t1 = mem64[mb + abi0.EditMesh.verts_x]
+                                                                                                    a1 = mem64[t1 + t0]
+                                                                                                    t1 = mem64[mb + abi0.EditMesh.verts_y]
+                                                                                                    a2 = mem64[t1 + t0]
+                                                                                                    t1 = mem64[mb + abi0.EditMesh.verts_z]
+                                                                                                    a3 = mem64[t1 + t0]
+                                                                                                    a0 = ma
+                                                                                                    invoke em.mesh_add_vert
+                                                                                                    idx += 1
+                                                                                                end
+                                                                                                idx = 0
+                                                                                                while idx <u 12 do
+                                                                                                    t0 = idx
+                                                                                                    t0 <<= 2
+                                                                                                    t1 = mem64[mb + abi0.EditMesh.tris_i0]
+                                                                                                    a1 = mem32[t1 + t0]
+                                                                                                    t1 = mem64[mb + abi0.EditMesh.tris_i1]
+                                                                                                    a2 = mem32[t1 + t0]
+                                                                                                    t1 = mem64[mb + abi0.EditMesh.tris_i2]
+                                                                                                    a3 = mem32[t1 + t0]
+                                                                                                    a0 = ma
+                                                                                                    a4 = 0
+                                                                                                    invoke em.mesh_add_tri
+                                                                                                    idx += 1
+                                                                                                end
+                                                                                                // Shift mb by (+4.0, 0, 0) and append box 1 verts & tris (+8 offset)
+                                                                                                a0 = mb
+                                                                                                movi @a1, 0x4010000000000000
+                                                                                                a2 = 0
+                                                                                                a3 = 0
+                                                                                                invoke em.mesh_move
+                                                                                                idx = 0
+                                                                                                while idx <u 8 do
+                                                                                                    t0 = idx
+                                                                                                    t0 <<= 3
+                                                                                                    t1 = mem64[mb + abi0.EditMesh.verts_x]
+                                                                                                    a1 = mem64[t1 + t0]
+                                                                                                    t1 = mem64[mb + abi0.EditMesh.verts_y]
+                                                                                                    a2 = mem64[t1 + t0]
+                                                                                                    t1 = mem64[mb + abi0.EditMesh.verts_z]
+                                                                                                    a3 = mem64[t1 + t0]
+                                                                                                    a0 = ma
+                                                                                                    invoke em.mesh_add_vert
+                                                                                                    idx += 1
+                                                                                                end
+                                                                                                idx = 0
+                                                                                                while idx <u 12 do
+                                                                                                    t0 = idx
+                                                                                                    t0 <<= 2
+                                                                                                    t1 = mem64[mb + abi0.EditMesh.tris_i0]
+                                                                                                    a1 = mem32[t1 + t0]
+                                                                                                    a1 += 8
+                                                                                                    t1 = mem64[mb + abi0.EditMesh.tris_i1]
+                                                                                                    a2 = mem32[t1 + t0]
+                                                                                                    a2 += 8
+                                                                                                    t1 = mem64[mb + abi0.EditMesh.tris_i2]
+                                                                                                    a3 = mem32[t1 + t0]
+                                                                                                    a3 += 8
+                                                                                                    a0 = ma
+                                                                                                    a4 = 0
+                                                                                                    invoke em.mesh_add_tri
+                                                                                                    idx += 1
+                                                                                                end
+                                                                                                a0 = mb
+                                                                                                invoke em.mesh_free
+
+                                                                                                a0 = ma
+                                                                                                a1 = ia
+                                                                                                invoke em.mesh_compute_invariants
+                                                                                                a0 = ma
+                                                                                                invoke em.mesh_free
+                                                                                                t0 = mem32[ia + abi0.MeshInvariants.comps]
+                                                                                                t1 = mem32[ia + abi0.MeshInvariants.genus]
+                                                                                                if t0 ~= 2 then
+                                                                                                    r0 = 22
+                                                                                                elseif t1 ~= 0 then
+                                                                                                    r0 = 23
+                                                                                                else
+                                                                                                    a0 = 1
+                                                                                                    addr @a1, s_pass
+                                                                                                    addr @a2, s_pass_end
+                                                                                                    a2 -= a1
+                                                                                                    invoke linux.write_all
+                                                                                                    r0 = 0
+                                                                                                end
                                                                                             end
                                                                                         end
                                                                                     end
