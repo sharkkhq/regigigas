@@ -264,6 +264,38 @@ contract vec3_norm
     stack_net 0
 end
 
+contract f64_lerp
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract vec3_add
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   none
+    clobbers  abi.volatile, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract vec3_sub
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   none
+    clobbers  abi.volatile, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract vec3_scale
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   none
+    clobbers  abi.volatile, flags
+    stack_max 64
+    stack_net 0
+end
+
 region text
 
 // ---- Pure GP IEEE-754 Bit Helpers (100% Portable) ----
@@ -415,7 +447,12 @@ i64_to_f64:
 align 16
 f64_to_i64_trunc:
     movq xmm0, rdi
+    ucomisd xmm0, xmm0
+    jp .nan
     cvttsd2si rax, xmm0
+    ret
+.nan:
+    xor eax, eax
     ret
 
 align 16
@@ -642,11 +679,9 @@ f64_log:
 
 align 4
 f64_floor:
-    stp x29, x30, [sp, -16]!
     fmov d0, x0
-    bl math.floor_f64
+    frintm d0, d0
     fmov x0, d0
-    ldp x29, x30, [sp], 16
     ret
 
 align 4
@@ -809,6 +844,116 @@ vec3_norm:
                 mem64[vo + Vec3f64.z] = a0
             end
             r0 = vlen
+        end
+        ret
+    end
+
+// f64_lerp(arg0=a, arg1=b, arg2=t) -> ret0=a + (b - a) * t
+align 4
+f64_lerp:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            let va @ abi.s0, vt @ abi.s1
+            va = a0
+            vt = a2
+
+            a0 = a1
+            a1 = va
+            invoke f64_sub
+            a0 = r0
+            a1 = vt
+            invoke f64_mul
+            a1 = r0
+            a0 = va
+            invoke f64_add
+        end
+        ret
+    end
+
+// vec3_add(arg0=*Vec3f64 out, arg1=*Vec3f64 a, arg2=*Vec3f64 b)
+align 4
+vec3_add:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            let vo @ abi.s0, va @ abi.s1, vb @ abi.s2
+            vo = a0
+            va = a1
+            vb = a2
+
+            a0 = mem64[va + Vec3f64.x]
+            a1 = mem64[vb + Vec3f64.x]
+            invoke f64_add
+            mem64[vo + Vec3f64.x] = r0
+
+            a0 = mem64[va + Vec3f64.y]
+            a1 = mem64[vb + Vec3f64.y]
+            invoke f64_add
+            mem64[vo + Vec3f64.y] = r0
+
+            a0 = mem64[va + Vec3f64.z]
+            a1 = mem64[vb + Vec3f64.z]
+            invoke f64_add
+            mem64[vo + Vec3f64.z] = r0
+        end
+        ret
+    end
+
+// vec3_sub(arg0=*Vec3f64 out, arg1=*Vec3f64 a, arg2=*Vec3f64 b)
+align 4
+vec3_sub:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            let vo @ abi.s0, va @ abi.s1, vb @ abi.s2
+            vo = a0
+            va = a1
+            vb = a2
+
+            a0 = mem64[va + Vec3f64.x]
+            a1 = mem64[vb + Vec3f64.x]
+            invoke f64_sub
+            mem64[vo + Vec3f64.x] = r0
+
+            a0 = mem64[va + Vec3f64.y]
+            a1 = mem64[vb + Vec3f64.y]
+            invoke f64_sub
+            mem64[vo + Vec3f64.y] = r0
+
+            a0 = mem64[va + Vec3f64.z]
+            a1 = mem64[vb + Vec3f64.z]
+            invoke f64_sub
+            mem64[vo + Vec3f64.z] = r0
+        end
+        ret
+    end
+
+// vec3_scale(arg0=*Vec3f64 out, arg1=*Vec3f64 a, arg2=s_f64)
+align 4
+vec3_scale:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            let vo @ abi.s0, va @ abi.s1, vs @ abi.s2
+            vo = a0
+            va = a1
+            vs = a2
+
+            a0 = mem64[va + Vec3f64.x]
+            a1 = vs
+            invoke f64_mul
+            mem64[vo + Vec3f64.x] = r0
+
+            a0 = mem64[va + Vec3f64.y]
+            a1 = vs
+            invoke f64_mul
+            mem64[vo + Vec3f64.y] = r0
+
+            a0 = mem64[va + Vec3f64.z]
+            a1 = vs
+            invoke f64_mul
+            mem64[vo + Vec3f64.z] = r0
         end
         ret
     end

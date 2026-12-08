@@ -166,7 +166,7 @@ contract store_rev_release
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.volatile_gp, flags
-    stack_max 320
+    stack_max 512
     stack_net 0
 end
 
@@ -206,7 +206,7 @@ contract store_tx_begin
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
-    stack_max 384
+    stack_max 576
     stack_net 0
 end
 
@@ -222,7 +222,7 @@ contract store_tx_rollback
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.volatile_gp, flags
-    stack_max 320
+    stack_max 512
     stack_net 0
 end
 
@@ -230,7 +230,7 @@ contract store_tx_abort
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.volatile_gp, flags
-    stack_max 384
+    stack_max 576
     stack_net 0
 end
 
@@ -254,7 +254,7 @@ contract store_restore_rev
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile_gp, flags
-    stack_max 384
+    stack_max 640
     stack_net 0
 end
 
@@ -279,15 +279,15 @@ contract _trie_release
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.volatile_gp, flags
-    stack_max 128
+    stack_max 384
     stack_net 0
 end
 
 contract _reclaim_push
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  abi.arg2, abi.t0, abi.t1, flags
-    stack_max 0
+    clobbers  abi.volatile_gp, flags
+    stack_max 256
     stack_net 0
 end
 
@@ -313,21 +313,33 @@ _chunk_retain:
 align 4
 _reclaim_push:
     do
-        let st @ abi.arg0, ptr @ abi.arg1, pkind @ abi.arg2
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0, t1 @ abi.t1
-        t0 = mem32[st + Store.reclaim_len]
-        if t0 <u STORE_MAX_RECLAIM then
-            t1 = t0
-            t1 <<= 5
-            t0 = mem64[st + Store.reclaim_buf]
-            t1 += t0
-            mem64[t1 + ReclaimEntry.ptr] = ptr
-            mem32[t1 + ReclaimEntry.pool_kind] = pkind:32
-            pkind = mem64[st + Store.reclaim_epoch]
-            mem64[t1 + ReclaimEntry.retire_ep] = pkind
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            let st @ abi.s0, ptr @ abi.s1, pkind @ abi.s2
+            st = a0
+            ptr = a1
+            pkind = a2
             t0 = mem32[st + Store.reclaim_len]
-            t0 += 1
-            mem32[st + Store.reclaim_len] = t0:32
+            if t0 >=u STORE_MAX_RECLAIM then
+                a0 = st
+                a1 = mem64[st + Store.reclaim_epoch]
+                invoke store_reclaim_drain
+                t0 = mem32[st + Store.reclaim_len]
+            end
+            if t0 <u STORE_MAX_RECLAIM then
+                t1 = t0
+                t1 <<= 5
+                t0 = mem64[st + Store.reclaim_buf]
+                t1 += t0
+                mem64[t1 + ReclaimEntry.ptr] = ptr
+                mem32[t1 + ReclaimEntry.pool_kind] = pkind:32
+                t0 = mem64[st + Store.reclaim_epoch]
+                mem64[t1 + ReclaimEntry.retire_ep] = t0
+                t0 = mem32[st + Store.reclaim_len]
+                t0 += 1
+                mem32[st + Store.reclaim_len] = t0:32
+            end
         end
         ret
     end
@@ -492,6 +504,9 @@ store_init:
                 a4 = pgsz
                 invoke slab.init_mmap
                 if r0 ~= 0 then
+                    a0 = st
+                    a0 += Store.rev_pool
+                    invoke slab.destroy_mmap
                     r0 = abi0.REGI_ERR_OOM
                 else
                     // Init RecordChunk slab (256 B x 2048)
@@ -503,6 +518,12 @@ store_init:
                     a4 = pgsz
                     invoke slab.init_mmap
                     if r0 ~= 0 then
+                        a0 = st
+                        a0 += Store.trie_pool
+                        invoke slab.destroy_mmap
+                        a0 = st
+                        a0 += Store.rev_pool
+                        invoke slab.destroy_mmap
                         r0 = abi0.REGI_ERR_OOM
                     else
                         // Allocate rev_history table (STORE_MAX_REVS * 8 = 2048 B -> 4096 B)
@@ -510,6 +531,15 @@ store_init:
                         a1 = sys.PROT_READ | sys.PROT_WRITE
                         invoke linux.mmap_anon
                         if r0 <s 0 then
+                            a0 = st
+                            a0 += Store.rec_pool
+                            invoke slab.destroy_mmap
+                            a0 = st
+                            a0 += Store.trie_pool
+                            invoke slab.destroy_mmap
+                            a0 = st
+                            a0 += Store.rev_pool
+                            invoke slab.destroy_mmap
                             r0 = abi0.REGI_ERR_OOM
                         else
                             mem64[st + Store.rev_history] = r0
@@ -519,6 +549,20 @@ store_init:
                             a1 = sys.PROT_READ | sys.PROT_WRITE
                             invoke linux.mmap_anon
                             if r0 <s 0 then
+                                a0 = mem64[st + Store.rev_history]
+                                a1 = 4096
+                                invoke linux.munmap
+                                t0 = 0
+                                mem64[st + Store.rev_history] = t0
+                                a0 = st
+                                a0 += Store.rec_pool
+                                invoke slab.destroy_mmap
+                                a0 = st
+                                a0 += Store.trie_pool
+                                invoke slab.destroy_mmap
+                                a0 = st
+                                a0 += Store.rev_pool
+                                invoke slab.destroy_mmap
                                 r0 = abi0.REGI_ERR_OOM
                             else
                                 mem64[st + Store.reclaim_buf] = r0
@@ -528,6 +572,24 @@ store_init:
                                 a0 += Store.rev_pool
                                 invoke slab.alloc
                                 if r1 ~= 0 then
+                                    a0 = mem64[st + Store.reclaim_buf]
+                                    a1 = 8192
+                                    invoke linux.munmap
+                                    a0 = mem64[st + Store.rev_history]
+                                    a1 = 4096
+                                    invoke linux.munmap
+                                    t0 = 0
+                                    mem64[st + Store.reclaim_buf] = t0
+                                    mem64[st + Store.rev_history] = t0
+                                    a0 = st
+                                    a0 += Store.rec_pool
+                                    invoke slab.destroy_mmap
+                                    a0 = st
+                                    a0 += Store.trie_pool
+                                    invoke slab.destroy_mmap
+                                    a0 = st
+                                    a0 += Store.rev_pool
+                                    invoke slab.destroy_mmap
                                     r0 = abi0.REGI_ERR_OOM
                                 else
                                     rev0 = r0
@@ -653,13 +715,16 @@ store_rev_by_id:
     do
         let st @ abi.arg0, rid @ abi.arg1, res @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
-        if rid <u STORE_MAX_REVS then
-            t0 = mem64[st + Store.rev_history]
-            t1 = rid
-            t1 <<= 3
-            res = mem64[t0 + t1]
-        else
-            res = 0
+        t0 = mem64[st + Store.rev_history]
+        t1 = rid
+        t1 &= 255
+        t1 <<= 3
+        res = mem64[t0 + t1]
+        if res ~= 0 then
+            t0 = mem64[res + abi0.Revision.revision_id]
+            if t0 ~= rid then
+                res = 0
+            end
         end
         ret
     end
@@ -972,33 +1037,24 @@ store_tx_upsert:
                     t0 = mem32[r0 + RecordChunk.slot_idx]
                     mem64[stack + frame.slot] = t0
                 else
-                    t0 = mem32[st + Store.next_slot]
-                    movi @t1, STORE_MAX_SLOTS
-                    if t0 >=u t1 then
-                        r0 = 0
-                        r1 = abi0.REGI_ERR_CAP
-                        // Fall through guarded by new_rec == 0 below
-                        t1 = 0
-                        mem64[stack + frame.new_rec] = t1
-                    else
-                        mem64[stack + frame.slot] = t0
-                        t1 = t0
-                        t1 += 1
-                        mem32[st + Store.next_slot] = t1:32
-                        t1 = mem32[tx + StoreTx.record_count]
-                        t1 += 1
-                        mem32[tx + StoreTx.record_count] = t1:32
-                    end
+                    t0 = mem32[tx + StoreTx.next_slot_snap]
+                    mem64[stack + frame.slot] = t0
                 end
 
-                // Allocate new RecordChunk
-                a0 = st
-                a0 += Store.rec_pool
-                invoke slab.alloc
-                if r1 ~= 0 then
+                t0 = mem64[stack + frame.slot]
+                movi @t1, STORE_MAX_SLOTS
+                if t0 >=u t1 then
                     r0 = 0
-                    r1 = abi0.REGI_ERR_OOM
+                    r1 = abi0.REGI_ERR_CAP
                 else
+                    // Allocate new RecordChunk
+                    a0 = st
+                    a0 += Store.rec_pool
+                    invoke slab.alloc
+                    if r1 ~= 0 then
+                        r0 = 0
+                        r1 = abi0.REGI_ERR_OOM
+                    else
                     mem64[stack + frame.new_rec] = r0
                     p = r0
 
@@ -1112,6 +1168,10 @@ store_tx_upsert:
                     a0 += Store.trie_pool
                     invoke slab.alloc
                     if r1 ~= 0 then
+                        a0 = st
+                        a0 += Store.rec_pool
+                        a1 = mem64[stack + frame.new_rec]
+                        invoke slab.free
                         r0 = 0
                         r1 = abi0.REGI_ERR_OOM
                     else
@@ -1151,6 +1211,32 @@ store_tx_upsert:
                         a0 += Store.trie_pool
                         invoke slab.alloc
                         if r1 ~= 0 then
+                            // Release retained sibling L1 leaves in new_root, then free new_root & new_rec
+                            p = mem64[stack + frame.new_root]
+                            t0 = 0
+                            mem64[stack + frame.idx] = t0
+                            while t0 <u 64 do
+                                t1 = t0
+                                t1 <<= 3
+                                t1 += p
+                                a1 = mem64[t1 + TrieNode.entries]
+                                if a1 ~= 0 then
+                                    a0 = st
+                                    a2 = 1
+                                    invoke _trie_release
+                                end
+                                t0 = mem64[stack + frame.idx]
+                                t0 += 1
+                                mem64[stack + frame.idx] = t0
+                            end
+                            a0 = st
+                            a0 += Store.trie_pool
+                            a1 = p
+                            invoke slab.free
+                            a0 = st
+                            a0 += Store.rec_pool
+                            a1 = mem64[stack + frame.new_rec]
+                            invoke slab.free
                             r0 = 0
                             r1 = abi0.REGI_ERR_OOM
                         else
@@ -1239,10 +1325,22 @@ store_tx_upsert:
                                 invoke _trie_release
                             end
 
+                            // Commit tx-local slot & record count increments for newly inserted records
+                            t0 = mem64[stack + frame.old_rec]
+                            if t0 == 0 then
+                                t1 = mem32[tx + StoreTx.next_slot_snap]
+                                t1 += 1
+                                mem32[tx + StoreTx.next_slot_snap] = t1:32
+                                t1 = mem32[tx + StoreTx.record_count]
+                                t1 += 1
+                                mem32[tx + StoreTx.record_count] = t1:32
+                            end
+
                             r0 = mem64[stack + frame.new_rec]
                             r1 = abi0.REGI_OK
                         end
                     end
+                end
                 end
             end
         end
@@ -1275,6 +1373,23 @@ store_tx_commit:
                     r0 = 0
                     r1 = abi0.REGI_ERR_CONFLICT
                 else
+                    // Evict oldest revision if history ring slot is occupied
+                    t0 = mem64[st + Store.next_rev_id]
+                    t0 &= 255
+                    t0 <<= 3
+                    t1 = mem64[st + Store.rev_history]
+                    t0 += t1
+                    a1 = mem64[t0]
+                    if a1 ~= 0 then
+                        t1 = 0
+                        mem64[t0] = t1
+                        a0 = st
+                        invoke store_rev_release
+                        a0 = st
+                        a1 = mem64[st + Store.reclaim_epoch]
+                        invoke store_reclaim_drain
+                    end
+
                     // Allocate new Revision
                     a0 = st
                     a0 += Store.rev_pool
@@ -1346,17 +1461,18 @@ store_tx_commit:
                         a2 = 32
                         invoke blake3.finish
 
-                        // Record in history ring
+                        // Record in history ring (modulo STORE_MAX_REVS = 256)
                         t0 = mem64[nrev + abi0.Revision.revision_id]
-                        if t0 <u STORE_MAX_REVS then
-                            t1 = t0
-                            t1 <<= 3
-                            a0 = mem64[st + Store.rev_history]
-                            t1 += a0
-                            mem64[t1] = nrev
-                        end
+                        t0 &= 255
+                        t0 <<= 3
+                        a0 = mem64[st + Store.rev_history]
+                        t0 += a0
+                        mem64[t0] = nrev
 
-                        // Publish new head atomically under Seqlock
+                        // Publish committed slot high-water mark & new head atomically under Seqlock
+                        t0 = mem32[tx + StoreTx.next_slot_snap]
+                        mem32[st + Store.next_slot] = t0:32
+
                         a0 = st
                         invoke seqlock.write_begin
                         mem64[st + Store.head_rev] = nrev
@@ -1395,7 +1511,7 @@ store_restore_rev:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(trie_p: u64, rcnt: u64, shash: u8[32]), align 16
             let st @ abi.s0, trev @ abi.s1, nrev @ abi.s2
             st = a0
 
@@ -1405,10 +1521,48 @@ store_restore_rev:
                 r1 = abi0.REGI_ERR_INVAL
             else
                 trev = r0
+                // Snapshot & retain target revision's fields before ring eviction (in case trev is the evicted slot!)
+                t0 = mem64[trev + abi0.Revision.root_trie_ptr]
+                mem64[stack + frame.trie_p] = t0
+                a0 = t0
+                invoke _chunk_retain
+
+                t0 = mem32[trev + abi0.Revision.record_count]
+                mem64[stack + frame.rcnt] = t0
+
+                addr_stack @a0, frame.shash
+                a1 = trev
+                a1 += abi0.Revision.scene_hash
+                a2 = 32
+                invoke mem.copy
+
+                // Evict oldest revision if history ring slot is occupied
+                t0 = mem64[st + Store.next_rev_id]
+                t0 &= 255
+                t0 <<= 3
+                t1 = mem64[st + Store.rev_history]
+                t0 += t1
+                a1 = mem64[t0]
+                if a1 ~= 0 then
+                    t1 = 0
+                    mem64[t0] = t1
+                    a0 = st
+                    invoke store_rev_release
+                    a0 = st
+                    a1 = mem64[st + Store.reclaim_epoch]
+                    invoke store_reclaim_drain
+                end
+
                 a0 = st
                 a0 += Store.rev_pool
                 invoke slab.alloc
                 if r1 ~= 0 then
+                    a1 = mem64[stack + frame.trie_p]
+                    if a1 ~= 0 then
+                        a0 = st
+                        a2 = 0
+                        invoke _trie_release
+                    end
                     r0 = 0
                     r1 = abi0.REGI_ERR_OOM
                 else
@@ -1424,12 +1578,9 @@ store_restore_rev:
                     mem64[nrev + abi0.Revision.parent_revision] = t1
 
                     // O(1) structural sharing of historical root trie!
-                    t0 = mem64[trev + abi0.Revision.root_trie_ptr]
+                    t0 = mem64[stack + frame.trie_p]
                     mem64[nrev + abi0.Revision.root_trie_ptr] = t0
-                    a0 = t0
-                    invoke _chunk_retain
-
-                    t0 = mem32[trev + abi0.Revision.record_count]
+                    t0 = mem64[stack + frame.rcnt]
                     mem32[nrev + abi0.Revision.record_count] = t0:32
                     t0 = 1
                     mem32[nrev + abi0.Revision.refcount] = t0:32
@@ -1437,26 +1588,27 @@ store_restore_rev:
                     // Copy identical scene_hash (32 bytes)
                     a0 = nrev
                     a0 += abi0.Revision.scene_hash
-                    a1 = trev
-                    a1 += abi0.Revision.scene_hash
+                    addr_stack @a1, frame.shash
                     a2 = 32
                     invoke mem.copy
 
-                    // Record in history & publish under Seqlock
+                    // Record in history ring & publish under Seqlock
                     t0 = mem64[nrev + abi0.Revision.revision_id]
-                    if t0 <u STORE_MAX_REVS then
-                        t1 = t0
-                        t1 <<= 3
-                        a0 = mem64[st + Store.rev_history]
-                        t1 += a0
-                        mem64[t1] = nrev
-                    end
+                    t0 &= 255
+                    t0 <<= 3
+                    a0 = mem64[st + Store.rev_history]
+                    t0 += a0
+                    mem64[t0] = nrev
 
                     a0 = st
                     invoke seqlock.write_begin
                     mem64[st + Store.head_rev] = nrev
                     a0 = st
                     invoke seqlock.write_end
+
+                    t0 = mem64[st + Store.reclaim_epoch]
+                    t0 += 1
+                    mem64[st + Store.reclaim_epoch] = t0
 
                     r0 = nrev
                     r1 = abi0.REGI_OK

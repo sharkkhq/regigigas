@@ -49,7 +49,7 @@ run_tests:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(rev1: u64, rev2: u64, rev3: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(rev1: u64, rev2: u64, rev3: u64, slot_before: u64, loop_i: u64, last_rev_id: u64), align 16
             let st @ abi.s0, tx @ abi.s1, ua @ abi.s2, rec @ abi.s3
             addr @st, g_store
             addr @tx, g_tx
@@ -279,14 +279,118 @@ run_tests:
                                                                                     if r0 == 0 then
                                                                                         r0 = 19
                                                                                     else
+                                                                                        // 7. Regression: aborted tx must NOT leak Store.next_slot
+                                                                                        t0 = mem32[st + store.Store.next_slot]
+                                                                                        mem64[stack + frame.slot_before] = t0
                                                                                         a0 = st
-                                                                                        invoke store.store_destroy
-                                                                                        a0 = 1
-                                                                                        addr @a1, s_pass
-                                                                                        addr @a2, s_pass_end
-                                                                                        a2 -= a1
-                                                                                        invoke linux.write_all
-                                                                                        r0 = 0
+                                                                                        a1 = tx
+                                                                                        movi @a2, store.STORE_ANY_BASE
+                                                                                        invoke store.store_tx_begin
+                                                                                        if r0 ~= 0 then
+                                                                                            r0 = 20
+                                                                                        else
+                                                                                            a0 = ua
+                                                                                            a1 = store.UpsertArgs.SIZE
+                                                                                            invoke mem.zero
+                                                                                            addr @t0, s_temp
+                                                                                            mem64[ua + store.UpsertArgs.name_ptr] = t0
+                                                                                            t0 = 4
+                                                                                            mem64[ua + store.UpsertArgs.name_len] = t0
+                                                                                            t0 = abi0.KIND_MESH
+                                                                                            mem32[ua + store.UpsertArgs.kind] = t0:32
+                                                                                            a0 = st
+                                                                                            a1 = tx
+                                                                                            a2 = ua
+                                                                                            invoke store.store_tx_upsert
+                                                                                            a0 = st
+                                                                                            a1 = tx
+                                                                                            invoke store.store_tx_abort
+                                                                                            t0 = mem32[st + store.Store.next_slot]
+                                                                                            t1 = mem64[stack + frame.slot_before]
+                                                                                            if t0 ~= t1 then
+                                                                                                r0 = 21
+                                                                                            else
+                                                                                                // 8. Regression: >260 commits succeed via ring eviction + EBR drain without OOM
+                                                                                                a0 = ua
+                                                                                                a1 = store.UpsertArgs.SIZE
+                                                                                                invoke mem.zero
+                                                                                                addr @t0, s_pad
+                                                                                                mem64[ua + store.UpsertArgs.name_ptr] = t0
+                                                                                                t0 = 3
+                                                                                                mem64[ua + store.UpsertArgs.name_len] = t0
+                                                                                                t0 = 0x2222
+                                                                                                mem64[ua + store.UpsertArgs.payload_ptr] = t0
+                                                                                                t0 = abi0.KIND_MESH
+                                                                                                mem32[ua + store.UpsertArgs.kind] = t0:32
+
+                                                                                                t0 = 0
+                                                                                                mem64[stack + frame.loop_i] = t0
+                                                                                                r0 = 0
+                                                                                                while t0 <u 270 do
+                                                                                                    a0 = st
+                                                                                                    a1 = tx
+                                                                                                    movi @a2, store.STORE_ANY_BASE
+                                                                                                    invoke store.store_tx_begin
+                                                                                                    if r0 ~= 0 then
+                                                                                                        r0 = 22
+                                                                                                        t0 = 270
+                                                                                                        mem64[stack + frame.loop_i] = t0
+                                                                                                    else
+                                                                                                        a0 = st
+                                                                                                        a1 = tx
+                                                                                                        a2 = ua
+                                                                                                        invoke store.store_tx_upsert
+                                                                                                        if r1 ~= 0 then
+                                                                                                            r0 = 23
+                                                                                                            t0 = 270
+                                                                                                            mem64[stack + frame.loop_i] = t0
+                                                                                                        else
+                                                                                                            a0 = st
+                                                                                                            a1 = tx
+                                                                                                            invoke store.store_tx_commit
+                                                                                                            if r1 ~= 0 then
+                                                                                                                r0 = 24
+                                                                                                                t0 = 270
+                                                                                                                mem64[stack + frame.loop_i] = t0
+                                                                                                            else
+                                                                                                                t1 = mem64[r0 + abi0.Revision.revision_id]
+                                                                                                                mem64[stack + frame.last_rev_id] = t1
+                                                                                                                t0 = mem64[stack + frame.loop_i]
+                                                                                                                t0 += 1
+                                                                                                                mem64[stack + frame.loop_i] = t0
+                                                                                                                r0 = 0
+                                                                                                            end
+                                                                                                        end
+                                                                                                    end
+                                                                                                end
+
+                                                                                                if r0 == 0 then
+                                                                                                    // Verify rev0 was evicted and last_rev_id is still lookup-able
+                                                                                                    a0 = st
+                                                                                                    a1 = 0
+                                                                                                    invoke store.store_rev_by_id
+                                                                                                    if r0 ~= 0 then
+                                                                                                        r0 = 25
+                                                                                                    else
+                                                                                                        a0 = st
+                                                                                                        a1 = mem64[stack + frame.last_rev_id]
+                                                                                                        invoke store.store_rev_by_id
+                                                                                                        if r0 == 0 then
+                                                                                                            r0 = 26
+                                                                                                        else
+                                                                                                            a0 = st
+                                                                                                            invoke store.store_destroy
+                                                                                                            a0 = 1
+                                                                                                            addr @a1, s_pass
+                                                                                                            addr @a2, s_pass_end
+                                                                                                            a2 -= a1
+                                                                                                            invoke linux.write_all
+                                                                                                            r0 = 0
+                                                                                                        end
+                                                                                                    end
+                                                                                                end
+                                                                                            end
+                                                                                        end
                                                                                     end
                                                                                 end
                                                                             end

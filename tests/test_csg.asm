@@ -235,16 +235,27 @@ run_tests:
                                                         if r0 == 0 then
                                                             r0 = 12
                                                         else
-                                                            a0 = ma
-                                                            invoke em.mesh_free
                                                             a0 = mo
                                                             invoke em.mesh_free
-                                                            a0 = 1
-                                                            addr @a1, s_pass
-                                                            addr @a2, s_pass_end
-                                                            a2 -= a1
-                                                            invoke linux.write_all
-                                                            r0 = 0
+
+                                                            // ==== Test 6 (Regression): mesh_shell rejects thick >= half_width with REGI_ERR_INVAL ====
+                                                            a0 = ma
+                                                            movi @a1, fm.F64_TWO             // thick = 2.0 == half_width of 4x4x4 box
+                                                            a2 = mo
+                                                            invoke csg.mesh_shell
+                                                            t0 = abi0.REGI_ERR_INVAL
+                                                            if r0 ~= t0 then
+                                                                r0 = 13
+                                                            else
+                                                                a0 = ma
+                                                                invoke em.mesh_free
+                                                                a0 = 1
+                                                                addr @a1, s_pass
+                                                                addr @a2, s_pass_end
+                                                                a2 -= a1
+                                                                invoke linux.write_all
+                                                                r0 = 0
+                                                            end
                                                         end
                                                     end
                                                 end

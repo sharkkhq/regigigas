@@ -40,11 +40,14 @@ CSG_MAX_STACK       = 16384             // 16384 * 16 B = 262,144 B (iterative w
 CSG_POLY_MAX_V      = 30                // max vertices per convex polygon
 
 CSG_OFF_POLYS       = 0
-CSG_OFF_NODES       = 5000000
+CSG_OFF_NODES       = 5000064
 CSG_OFF_STACK       = 5300000
 CSG_OFF_LIST_A      = 5600000           // u32[6144] polygon index list
 CSG_OFF_LIST_B      = 5665536           // u32[6144] polygon index list
 CSG_OFF_LIST_C      = 5731072           // u32[6144] temp output polygon list
+assert (CSG_OFF_NODES & 63) == 0
+assert CSG_OFF_NODES + CSG_MAX_NODES * 64 <= CSG_OFF_STACK
+assert CSG_OFF_LIST_C + CSG_MAX_POLYS * 4 <= CSG_WORK_BYTES
 
 // IEEE-754 f64 CSG tolerances (scale-clean from sub-millimeter to multi-meter CAD!)
 CSG_EPS             = 0x3E112E0BE826D695 // 1e-9
@@ -94,8 +97,7 @@ struct CsgCtx, layout=c
     work_stk:   u64                     // +24  *{i32 node_idx, i32 poly_idx, i32 phase, i32 pad}[CSG_MAX_STACK]
     poly_count: u32                     // +32
     node_count: u32                     // +36
-    err:        i32                     // +40
-    _pad0:      u32                     // +44
+    err:        i64                     // +40
     _pad1:      u64[2]                  // +48..63
 end
 assert CsgCtx.SIZE == 64
@@ -232,6 +234,8 @@ _poly_alloc:
         t0 = mem32[ctx + CsgCtx.poly_count]
         movi @t1, CSG_MAX_POLYS
         if t0 >=u t1 then
+            t1 = abi0.REGI_ERR_CAP
+            mem64[ctx + CsgCtx.err] = t1
             res = -1
         else
             t1 = t0
@@ -987,6 +991,8 @@ _bsp_build:
                 t0 = mem32[ctx + CsgCtx.node_count]
                 movi @t1, CSG_MAX_NODES
                 if t0 >=u t1 then
+                    t1 = abi0.REGI_ERR_CAP
+                    mem64[ctx + CsgCtx.err] = t1
                     r0 = -1
                 else
                     mem64[stack + frame.root_idx] = t0
@@ -1030,6 +1036,9 @@ _bsp_build:
                             mem32[wst + a2] = a1:32
                             a0 += 1
                             mem64[stack + frame.stk_top] = a0
+                        else
+                            a2 = abi0.REGI_ERR_CAP
+                            mem64[ctx + CsgCtx.err] = a2
                         end
                         t1 += 1
                     end
@@ -1091,6 +1100,9 @@ _bsp_build:
                                         a1 = -1
                                         mem64[a0 + BspNode.front_idx] = a1
                                         mem64[a0 + BspNode.back_idx] = a1
+                                    else
+                                        a1 = abi0.REGI_ERR_CAP
+                                        mem64[ctx + CsgCtx.err] = a1
                                     end
                                 else
                                     a0 = mem64[stack + frame.stk_top]
@@ -1103,6 +1115,9 @@ _bsp_build:
                                         mem32[wst + a2] = t0:32
                                         a0 += 1
                                         mem64[stack + frame.stk_top] = a0
+                                    else
+                                        a1 = abi0.REGI_ERR_CAP
+                                        mem64[ctx + CsgCtx.err] = a1
                                     end
                                 end
                             end
@@ -1134,6 +1149,9 @@ _bsp_build:
                                         a1 = -1
                                         mem64[a0 + BspNode.front_idx] = a1
                                         mem64[a0 + BspNode.back_idx] = a1
+                                    else
+                                        a1 = abi0.REGI_ERR_CAP
+                                        mem64[ctx + CsgCtx.err] = a1
                                     end
                                 else
                                     a0 = mem64[stack + frame.stk_top]
@@ -1146,6 +1164,9 @@ _bsp_build:
                                         mem32[wst + a2] = t0:32
                                         a0 += 1
                                         mem64[stack + frame.stk_top] = a0
+                                    else
+                                        a1 = abi0.REGI_ERR_CAP
+                                        mem64[ctx + CsgCtx.err] = a1
                                     end
                                 end
                             end
@@ -1221,6 +1242,9 @@ _bsp_clip_list:
                     mem32[wst + a3] = a1:32
                     a0 += 1
                     mem64[stack + frame.stk_top] = a0
+                else
+                    a3 = abi0.REGI_ERR_CAP
+                    mem64[ctx + CsgCtx.err] = a3
                 end
                 t1 += 1
             end
@@ -1280,6 +1304,9 @@ _bsp_clip_list:
                             mem32[wst + a2] = t0:32
                             a0 += 1
                             mem64[stack + frame.stk_top] = a0
+                        else
+                            a1 = abi0.REGI_ERR_CAP
+                            mem64[ctx + CsgCtx.err] = a1
                         end
                     else
                         // Front leaf = OUTSIDE solid: keep if keep_in == 0!
@@ -1293,6 +1320,9 @@ _bsp_clip_list:
                                 mem32[outl + a2] = t0:32
                                 a1 += 1
                                 mem64[stack + frame.out_cnt] = a1
+                            else
+                                a2 = abi0.REGI_ERR_CAP
+                                mem64[ctx + CsgCtx.err] = a2
                             end
                         end
                     end
@@ -1313,6 +1343,9 @@ _bsp_clip_list:
                             mem32[wst + a2] = t0:32
                             a0 += 1
                             mem64[stack + frame.stk_top] = a0
+                        else
+                            a1 = abi0.REGI_ERR_CAP
+                            mem64[ctx + CsgCtx.err] = a1
                         end
                     else
                         // Back leaf = INSIDE solid: keep if keep_in == 1!
@@ -1326,6 +1359,9 @@ _bsp_clip_list:
                                 mem32[outl + a2] = t0:32
                                 a1 += 1
                                 mem64[stack + frame.out_cnt] = a1
+                            else
+                                a2 = abi0.REGI_ERR_CAP
+                                mem64[ctx + CsgCtx.err] = a2
                             end
                         end
                     end
@@ -1466,6 +1502,11 @@ _polylist_to_mesh:
                                 a2 = mem64[stack + frame.vy]
                                 a3 = mem64[stack + frame.vz]
                                 invoke em.mesh_add_vert
+                                if r0 <s 0 then
+                                    t1 = abi0.REGI_ERR_CAP
+                                    mem64[ctx + CsgCtx.err] = t1
+                                    break
+                                end
                                 t1 = r0
                             end
 
@@ -1479,6 +1520,11 @@ _polylist_to_mesh:
                             t1 += 1
                             mem64[stack + frame.vi] = t1
                             t0 = mem64[stack + frame.nv]
+                        end
+
+                        t0 = mem64[ctx + CsgCtx.err]
+                        if t0 ~= 0 then
+                            break
                         end
 
                         // Fan-triangulate convex polygon (vids[0], vids[k], vids[k+1]), skipping degenerate tris
@@ -1502,6 +1548,11 @@ _polylist_to_mesh:
                                         a3 = a4
                                         a4 = mem16[pp + CsgPoly.tag]
                                         invoke em.mesh_add_tri
+                                        if r0 <s 0 then
+                                            t1 = abi0.REGI_ERR_CAP
+                                            mem64[ctx + CsgCtx.err] = t1
+                                            break
+                                        end
                                     end
                                 end
                             end
@@ -1511,6 +1562,11 @@ _polylist_to_mesh:
                             t0 = mem64[stack + frame.nv]
                             t0 -= 1
                         end
+
+                        t0 = mem64[ctx + CsgCtx.err]
+                        if t0 ~= 0 then
+                            break
+                        end
                     end
 
                     t0 = mem64[stack + frame.pi]
@@ -1518,10 +1574,15 @@ _polylist_to_mesh:
                     mem64[stack + frame.pi] = t0
                 end
 
-                // Repair all T-junctions so the CSG output mesh is strictly watertight (WT=ok, NM=0, B=0)!
-                a0 = mp
-                invoke _mesh_repair_tjunctions
-                r0 = abi0.REGI_OK
+                t0 = mem64[ctx + CsgCtx.err]
+                if t0 ~= 0 then
+                    r0 = t0
+                else
+                    // Repair all T-junctions so the CSG output mesh is strictly watertight (WT=ok, NM=0, B=0)!
+                    a0 = mp
+                    invoke _mesh_repair_tjunctions
+                    r0 = abi0.REGI_OK
+                end
             end
         end
         ret
@@ -1837,6 +1898,7 @@ csg_boolean:
                 t0 = 0
                 mem32[ctxp + CsgCtx.poly_count] = t0:32
                 mem32[ctxp + CsgCtx.node_count] = t0:32
+                mem64[ctxp + CsgCtx.err] = t0
 
                 // Convert A -> LIST_A, B -> LIST_B
                 a0 = ctxp
@@ -1992,17 +2054,23 @@ csg_boolean:
                     mem64[stack + frame.out_b] = r0
                 end
 
-                // Build final welded + T-junction-repaired EditMesh from LIST_C[0 .. out_a + out_b)
-                a0 = ctxp
-                a1 = mem64[ctxp + CsgCtx.base]
-                movi @t0, CSG_OFF_LIST_C
-                a1 += t0
-                a2 = mem64[stack + frame.out_a]
-                t0 = mem64[stack + frame.out_b]
-                a2 += t0
-                a3 = mout
-                invoke _polylist_to_mesh
-                mem64[stack + frame.i] = r0
+                // Check if BSP build/clip/poly_alloc overflowed before building output mesh
+                t0 = mem64[ctxp + CsgCtx.err]
+                if t0 ~= 0 then
+                    mem64[stack + frame.i] = t0
+                else
+                    // Build final welded + T-junction-repaired EditMesh from LIST_C[0 .. out_a + out_b)
+                    a0 = ctxp
+                    a1 = mem64[ctxp + CsgCtx.base]
+                    movi @t0, CSG_OFF_LIST_C
+                    a1 += t0
+                    a2 = mem64[stack + frame.out_a]
+                    t0 = mem64[stack + frame.out_b]
+                    a2 += t0
+                    a3 = mout
+                    invoke _polylist_to_mesh
+                    mem64[stack + frame.i] = r0
+                end
 
                 // Release 8 MiB workspace
                 a0 = mem64[ctxp + CsgCtx.base]
@@ -2398,7 +2466,7 @@ mesh_shell:
         let r0 @ abi.ret0
         let t0 @ abi.t0
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(inv: u8[96], cx: u64, cy: u64, cz: u64, sx: u64, sy: u64, sz: u64, dx: u64, dy: u64, dz: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(inv: u8[96], inner_mesh: u8[96], cx: u64, cy: u64, cz: u64, sx: u64, sy: u64, sz: u64, dx: u64, dy: u64, dz: u64, two_t: u64, res: i64), align 16
             let src @ abi.s0, thick @ abi.s1, mout @ abi.s2, inner @ abi.s3
             src = a0
             thick = a1
@@ -2408,133 +2476,143 @@ mesh_shell:
             addr_stack @a1, frame.inv
             invoke em.mesh_compute_invariants
 
-            // Allocate temp inner EditMesh (96 B inside 1 page)
-            a0 = 4096
-            a1 = sys.PROT_READ | sys.PROT_WRITE
-            invoke linux.mmap_anon
-            if r0 <s 0 then
-                r0 = abi0.REGI_ERR_OOM
+            // Compute AABB extents & validate 0 < 2*thick < dx, dy
+            addr_stack @t0, frame.inv
+            a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
+            a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
+            invoke fm.f64_sub
+            mem64[stack + frame.dx] = r0
+
+            addr_stack @t0, frame.inv
+            a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
+            a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
+            invoke fm.f64_sub
+            mem64[stack + frame.dy] = r0
+
+            addr_stack @t0, frame.inv
+            a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
+            a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
+            invoke fm.f64_sub
+            mem64[stack + frame.dz] = r0
+
+            a0 = thick
+            movi @a1, fm.F64_TWO
+            invoke fm.f64_mul
+            mem64[stack + frame.two_t] = r0
+
+            a0 = thick
+            movi @a1, fm.F64_ZERO
+            invoke fm.f64_cmp_le
+            if r0 ~= 0 then
+                r0 = abi0.REGI_ERR_INVAL
             else
-                inner = r0
-                a0 = inner
-                a1 = src
-                invoke em.mesh_clone
-                if r0 == 0 then
-                    // Compute AABB extents & center
-                    addr_stack @t0, frame.inv
-                    a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
-                    a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
-                    invoke fm.f64_sub
-                    mem64[stack + frame.dx] = r0
-
-                    addr_stack @t0, frame.inv
-                    a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
-                    a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
-                    invoke fm.f64_sub
-                    mem64[stack + frame.dy] = r0
-
-                    addr_stack @t0, frame.inv
-                    a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
-                    a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
-                    invoke fm.f64_sub
-                    mem64[stack + frame.dz] = r0
-
-                    addr_stack @t0, frame.inv
-                    a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
-                    a1 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
-                    invoke fm.f64_add
-                    a0 = r0
-                    movi @a1, fm.F64_HALF
-                    invoke fm.f64_mul
-                    mem64[stack + frame.cx] = r0
-
-                    addr_stack @t0, frame.inv
-                    a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
-                    a1 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
-                    invoke fm.f64_add
-                    a0 = r0
-                    movi @a1, fm.F64_HALF
-                    invoke fm.f64_mul
-                    mem64[stack + frame.cy] = r0
-
-                    addr_stack @t0, frame.inv
-                    a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
-                    a1 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
-                    invoke fm.f64_add
-                    a0 = r0
-                    movi @a1, fm.F64_HALF
-                    invoke fm.f64_mul
-                    mem64[stack + frame.cz] = r0
-
-                    // Scale factors: sx = (dx - 2*t) / dx, sy = (dy - 2*t) / dy, sz = 1.0 (shifted +t in Z so top opens cleanly!)
-                    a0 = thick
-                    movi @a1, fm.F64_TWO
-                    invoke fm.f64_mul
-                    a1 = r0
-                    a0 = mem64[stack + frame.dx]
-                    invoke fm.f64_sub
-                    a0 = r0
-                    a1 = mem64[stack + frame.dx]
-                    invoke fm.f64_div
-                    mem64[stack + frame.sx] = r0
-
-                    a0 = thick
-                    movi @a1, fm.F64_TWO
-                    invoke fm.f64_mul
-                    a1 = r0
+                a0 = mem64[stack + frame.dx]
+                a1 = mem64[stack + frame.two_t]
+                invoke fm.f64_cmp_le
+                if r0 ~= 0 then
+                    r0 = abi0.REGI_ERR_INVAL
+                else
                     a0 = mem64[stack + frame.dy]
-                    invoke fm.f64_sub
-                    a0 = r0
-                    a1 = mem64[stack + frame.dy]
-                    invoke fm.f64_div
-                    mem64[stack + frame.sy] = r0
+                    a1 = mem64[stack + frame.two_t]
+                    invoke fm.f64_cmp_le
+                    if r0 ~= 0 then
+                        r0 = abi0.REGI_ERR_INVAL
+                    else
+                        addr_stack @inner, frame.inner_mesh
+                        a0 = inner
+                        a1 = src
+                        invoke em.mesh_clone
+                        if r0 == 0 then
+                            addr_stack @t0, frame.inv
+                            a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
+                            a1 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
+                            invoke fm.f64_add
+                            a0 = r0
+                            movi @a1, fm.F64_HALF
+                            invoke fm.f64_mul
+                            mem64[stack + frame.cx] = r0
 
-                    // Translate inner to origin -> scale (sx, sy, 1.0) -> translate back + (0, 0, +thick)
-                    a0 = mem64[stack + frame.cx]
-                    invoke fm.f64_neg
-                    mem64[stack + frame.dx] = r0
-                    a0 = mem64[stack + frame.cy]
-                    invoke fm.f64_neg
-                    mem64[stack + frame.dy] = r0
-                    a0 = mem64[stack + frame.cz]
-                    invoke fm.f64_neg
-                    mem64[stack + frame.dz] = r0
+                            addr_stack @t0, frame.inv
+                            a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
+                            a1 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
+                            invoke fm.f64_add
+                            a0 = r0
+                            movi @a1, fm.F64_HALF
+                            invoke fm.f64_mul
+                            mem64[stack + frame.cy] = r0
 
-                    a0 = inner
-                    a1 = mem64[stack + frame.dx]
-                    a2 = mem64[stack + frame.dy]
-                    a3 = mem64[stack + frame.dz]
-                    invoke em.mesh_move
+                            addr_stack @t0, frame.inv
+                            a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
+                            a1 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
+                            invoke fm.f64_add
+                            a0 = r0
+                            movi @a1, fm.F64_HALF
+                            invoke fm.f64_mul
+                            mem64[stack + frame.cz] = r0
 
-                    a0 = inner
-                    a1 = mem64[stack + frame.sx]
-                    a2 = mem64[stack + frame.sy]
-                    movi @a3, fm.F64_ONE
-                    invoke em.mesh_scale
+                            // Scale factors: sx = (dx - 2*t) / dx, sy = (dy - 2*t) / dy, sz = 1.0 (shifted +t in Z so top opens cleanly!)
+                            a0 = mem64[stack + frame.dx]
+                            a1 = mem64[stack + frame.two_t]
+                            invoke fm.f64_sub
+                            a0 = r0
+                            a1 = mem64[stack + frame.dx]
+                            invoke fm.f64_div
+                            mem64[stack + frame.sx] = r0
 
-                    a0 = mem64[stack + frame.cz]
-                    a1 = thick
-                    invoke fm.f64_add
-                    a3 = r0
-                    a0 = inner
-                    a1 = mem64[stack + frame.cx]
-                    a2 = mem64[stack + frame.cy]
-                    invoke em.mesh_move
+                            a0 = mem64[stack + frame.dy]
+                            a1 = mem64[stack + frame.two_t]
+                            invoke fm.f64_sub
+                            a0 = r0
+                            a1 = mem64[stack + frame.dy]
+                            invoke fm.f64_div
+                            mem64[stack + frame.sy] = r0
 
-                    // Subtract inner cavity from src -> open-top hollow enclosure!
-                    a0 = src
-                    a1 = inner
-                    a2 = CSG_CUT
-                    a3 = mout
-                    invoke csg_boolean
+                            // Translate inner to origin -> scale (sx, sy, 1.0) -> translate back + (0, 0, +thick)
+                            a0 = mem64[stack + frame.cx]
+                            invoke fm.f64_neg
+                            mem64[stack + frame.dx] = r0
+                            a0 = mem64[stack + frame.cy]
+                            invoke fm.f64_neg
+                            mem64[stack + frame.dy] = r0
+                            a0 = mem64[stack + frame.cz]
+                            invoke fm.f64_neg
+                            mem64[stack + frame.dz] = r0
 
-                    a0 = inner
-                    invoke em.mesh_free
+                            a0 = inner
+                            a1 = mem64[stack + frame.dx]
+                            a2 = mem64[stack + frame.dy]
+                            a3 = mem64[stack + frame.dz]
+                            invoke em.mesh_move
+
+                            a0 = inner
+                            a1 = mem64[stack + frame.sx]
+                            a2 = mem64[stack + frame.sy]
+                            movi @a3, fm.F64_ONE
+                            invoke em.mesh_scale
+
+                            a0 = mem64[stack + frame.cz]
+                            a1 = thick
+                            invoke fm.f64_add
+                            a3 = r0
+                            a0 = inner
+                            a1 = mem64[stack + frame.cx]
+                            a2 = mem64[stack + frame.cy]
+                            invoke em.mesh_move
+
+                            // Subtract inner cavity from src -> open-top hollow enclosure!
+                            a0 = src
+                            a1 = inner
+                            a2 = CSG_CUT
+                            a3 = mout
+                            invoke csg_boolean
+                            mem64[stack + frame.res] = r0
+
+                            a0 = inner
+                            invoke em.mesh_free
+                            r0 = mem64[stack + frame.res]
+                        end
+                    end
                 end
-                a0 = inner
-                a1 = 4096
-                invoke linux.munmap
-                r0 = abi0.REGI_OK
             end
         end
         ret

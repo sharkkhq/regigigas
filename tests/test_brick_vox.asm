@@ -103,8 +103,48 @@ run_tests:
                         if r0 ~= t0 then
                             r0 = 4
                         else
+                            // Regression: writing SDF to a voxel slot and voxel to an SDF slot must return REGI_ERR_INVAL without corrupting data
                             a0 = tr1
-                            invoke bt.brick_tree_destroy
+                            a1 = -5
+                            a2 = 3
+                            a3 = -10
+                            movi @a4, 0x3FC00000
+                            invoke bt.brick_set_sdf_f32
+                            t0 = abi0.REGI_ERR_INVAL
+                            if r0 ~= t0 then
+                                r0 = 20
+                            else
+                                a0 = tr1
+                                a1 = -5
+                                a2 = 3
+                                a3 = -10
+                                invoke bt.brick_get_voxel
+                                if r0 ~= 2 then
+                                    r0 = 21
+                                else
+                                    a0 = tr1
+                                    a1 = 40
+                                    a2 = -12
+                                    a3 = 7
+                                    a4 = 5
+                                    invoke bt.brick_set_voxel
+                                    t0 = abi0.REGI_ERR_INVAL
+                                    if r0 ~= t0 then
+                                        r0 = 22
+                                    else
+                                        a0 = tr1
+                                        a1 = 40
+                                        a2 = -12
+                                        a3 = 7
+                                        invoke bt.brick_get_sdf_f32
+                                        movi @t0, 0x3FC00000
+                                        if r1 ~= 1 then
+                                            r0 = 23
+                                        elseif r0 ~= t0 then
+                                            r0 = 24
+                                        else
+                                            a0 = tr1
+                                            invoke bt.brick_tree_destroy
 
                             // 2. Mesh -> BrickTree (8x8x8 box = 512 voxels!) -> .vox -> BrickTree -> Watertight EditMesh!
                             a0 = tr1
@@ -198,6 +238,10 @@ run_tests:
                                                             a2 -= a1
                                                             invoke linux.write_all
                                                             r0 = 0
+                                                        end
+                                                                    end
+                                                                end
+                                                            end
                                                         end
                                                     end
                                                 end

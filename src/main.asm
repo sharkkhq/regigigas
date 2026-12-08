@@ -153,9 +153,18 @@ regi_main:
             argv = a1
             mem64[stack + frame.envp_v] = a2
 
-            // Pin ThreadCtx in rt (r15 / x28)
+            // Pin ThreadCtx in rt (r15 / x28) and detect runtime page_size via AT_PAGESZ
             addr @t0, g_thread_ctx
             rt = t0
+            a0 = mem64[stack + frame.envp_v]
+            a1 = sys.AT_PAGESZ
+            invoke linux_fs.auxv_get
+            if r1 == 0 then
+                r0 = 4096
+            elseif r0 == 0 then
+                r0 = 4096
+            end
+            mem64[rt + abi0.ThreadCtx.page_size] = r0
 
             if argc <u 2 then
                 a0 = 1
@@ -193,7 +202,7 @@ regi_main:
                         invoke str.eq
                         if r0 ~= 0 then
                             addr @a0, g_mcp
-                            a1 = 4096
+                            a1 = mem64[rt + abi0.ThreadCtx.page_size]
                             invoke mcp.mcp_init
                             if r0 ~= 0 then
                                 r0 = 1
@@ -314,7 +323,7 @@ regi_main:
                                     end
 
                                     addr @a0, g_mcp
-                                    a1 = 4096
+                                    a1 = mem64[rt + abi0.ThreadCtx.page_size]
                                     invoke mcp.mcp_init
                                     if r0 ~= 0 then
                                         r0 = 1

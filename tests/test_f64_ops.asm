@@ -130,12 +130,113 @@ run_tests:
                                             if r0 ~= t0 then
                                                 r0 = 9
                                             else
-                                                a0 = 1
-                                                addr @a1, s_pass
-                                                addr @a2, s_pass_end
-                                                a2 -= a1
-                                                invoke linux.write_all
-                                                r0 = 0
+                                                // 9. Regression: f64_to_i64_trunc(NaN) == 0 (cross-arch deterministic)
+                                                movi @a0, 0x7FF8000000000000
+                                                invoke fm.f64_to_i64_trunc
+                                                if r0 ~= 0 then
+                                                    r0 = 10
+                                                else
+                                                    // 10. f64_lerp(2.0, 6.0, 0.25) == 3.0
+                                                    movi @a0, fm.F64_TWO
+                                                    movi @a1, 0x4018000000000000 // 6.0
+                                                    movi @a2, 0x3FD0000000000000 // 0.25
+                                                    invoke fm.f64_lerp
+                                                    movi @t0, 0x4008000000000000 // 3.0
+                                                    if r0 ~= t0 then
+                                                        r0 = 11
+                                                    else
+                                                        // 11. vec3_add((1,2,3), (4,5,6)) == (5,7,9)
+                                                        addr @a1, g_va
+                                                        movi @t0, fm.F64_ONE
+                                                        mem64[a1 + fm.Vec3f64.x] = t0
+                                                        movi @t0, fm.F64_TWO
+                                                        mem64[a1 + fm.Vec3f64.y] = t0
+                                                        movi @t0, 0x4008000000000000 // 3.0
+                                                        mem64[a1 + fm.Vec3f64.z] = t0
+
+                                                        addr @a2, g_vb
+                                                        movi @t0, 0x4010000000000000 // 4.0
+                                                        mem64[a2 + fm.Vec3f64.x] = t0
+                                                        movi @t0, 0x4014000000000000 // 5.0
+                                                        mem64[a2 + fm.Vec3f64.y] = t0
+                                                        movi @t0, 0x4018000000000000 // 6.0
+                                                        mem64[a2 + fm.Vec3f64.z] = t0
+
+                                                        addr @a0, g_vc
+                                                        invoke fm.vec3_add
+                                                        addr @a0, g_vc
+                                                        t0 = mem64[a0 + fm.Vec3f64.x]
+                                                        movi @t1, 0x4014000000000000 // 5.0
+                                                        if t0 ~= t1 then
+                                                            r0 = 12
+                                                        else
+                                                            t0 = mem64[a0 + fm.Vec3f64.y]
+                                                            movi @t1, 0x401C000000000000 // 7.0
+                                                            if t0 ~= t1 then
+                                                                r0 = 13
+                                                            else
+                                                                t0 = mem64[a0 + fm.Vec3f64.z]
+                                                                movi @t1, 0x4022000000000000 // 9.0
+                                                                if t0 ~= t1 then
+                                                                    r0 = 14
+                                                                else
+                                                                    // 12. vec3_sub((4,5,6), (1,2,3)) == (3,3,3)
+                                                                    addr @a0, g_vc
+                                                                    addr @a1, g_vb
+                                                                    addr @a2, g_va
+                                                                    invoke fm.vec3_sub
+                                                                    addr @a0, g_vc
+                                                                    t0 = mem64[a0 + fm.Vec3f64.x]
+                                                                    movi @t1, 0x4008000000000000 // 3.0
+                                                                    if t0 ~= t1 then
+                                                                        r0 = 15
+                                                                    else
+                                                                        t0 = mem64[a0 + fm.Vec3f64.y]
+                                                                        if t0 ~= t1 then
+                                                                            r0 = 16
+                                                                        else
+                                                                            t0 = mem64[a0 + fm.Vec3f64.z]
+                                                                            if t0 ~= t1 then
+                                                                                r0 = 17
+                                                                            else
+                                                                                // 13. vec3_scale((1,2,3), 2.0) == (2,4,6)
+                                                                                addr @a0, g_vc
+                                                                                addr @a1, g_va
+                                                                                movi @a2, fm.F64_TWO
+                                                                                invoke fm.vec3_scale
+                                                                                addr @a0, g_vc
+                                                                                t0 = mem64[a0 + fm.Vec3f64.x]
+                                                                                movi @t1, fm.F64_TWO
+                                                                                if t0 ~= t1 then
+                                                                                    r0 = 18
+                                                                                else
+                                                                                    t0 = mem64[a0 + fm.Vec3f64.y]
+                                                                                    movi @t1, 0x4010000000000000 // 4.0
+                                                                                    if t0 ~= t1 then
+                                                                                        r0 = 19
+                                                                                    else
+                                                                                        t0 = mem64[a0 + fm.Vec3f64.z]
+                                                                                        movi @t1, 0x4018000000000000 // 6.0
+                                                                                        if t0 ~= t1 then
+                                                                                            r0 = 20
+                                                                                        else
+                                                                                            a0 = 1
+                                                                                            addr @a1, s_pass
+                                                                                            addr @a2, s_pass_end
+                                                                                            a2 -= a1
+                                                                                            invoke linux.write_all
+                                                                                            r0 = 0
+                                                                                        end
+                                                                                    end
+                                                                                end
+                                                                            end
+                                                                        end
+                                                                    end
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
                                             end
                                         end
                                     end

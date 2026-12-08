@@ -323,6 +323,8 @@ brick_tree_init:
                 a4 = pgsz
                 invoke slab.init_mmap
                 if r0 ~= 0 then
+                    a0 = tr
+                    invoke slab.destroy_mmap
                     r0 = abi0.REGI_ERR_OOM
                 else
                     // DistanceBrick slab (1024 B x 512)
@@ -334,6 +336,11 @@ brick_tree_init:
                     a4 = pgsz
                     invoke slab.init_mmap
                     if r0 ~= 0 then
+                        a0 = tr
+                        a0 += BrickTree.vbrick_pool
+                        invoke slab.destroy_mmap
+                        a0 = tr
+                        invoke slab.destroy_mmap
                         r0 = abi0.REGI_ERR_OOM
                     else
                         // 1 page (4096 B): [0..2048) hash buckets + [2048..3072) 256-color RGBA palette
@@ -341,6 +348,14 @@ brick_tree_init:
                         a1 = sys.PROT_READ | sys.PROT_WRITE
                         invoke linux.mmap_anon
                         if r0 <s 0 then
+                            a0 = tr
+                            a0 += BrickTree.sbrick_pool
+                            invoke slab.destroy_mmap
+                            a0 = tr
+                            a0 += BrickTree.vbrick_pool
+                            invoke slab.destroy_mmap
+                            a0 = tr
+                            invoke slab.destroy_mmap
                             r0 = abi0.REGI_ERR_OOM
                         else
                             mem64[tr + BrickTree.buckets] = r0
@@ -462,6 +477,7 @@ brick_set_voxel:
                     invoke slab.alloc
                     if r1 ~= 0 then
                         r0 = abi0.REGI_ERR_OOM
+                        a0 = 0
                     else
                         t0 = mem64[stack + frame.slot_p]
                         mem64[t0 + BrickSlot.payload_ptr] = r0
@@ -472,10 +488,14 @@ brick_set_voxel:
                         mem32[tile + BrickTile.active_slots] = t1:32
                         a0 = r0
                     end
+                else
+                    t1 = mem16[t0 + BrickSlot.kind]
+                    if t1 ~= SLOT_VOXEL then
+                        r0 = abi0.REGI_ERR_INVAL
+                        a0 = 0
+                    end
                 end
 
-                t0 = mem64[stack + frame.slot_p]
-                a0 = mem64[t0 + BrickSlot.payload_ptr]
                 if a0 ~= 0 then
                     // local idx = ((z&7)<<6) | ((y&7)<<3) | (x&7)
                     t0 = z
@@ -684,16 +704,25 @@ brick_set_sdf_f32:
                     invoke slab.alloc
                     if r1 ~= 0 then
                         r0 = abi0.REGI_ERR_OOM
+                        a0 = 0
                     else
                         t0 = mem64[stack + frame.slot_p]
                         mem64[t0 + BrickSlot.payload_ptr] = r0
                         t1 = SLOT_SDF
                         mem16[t0 + BrickSlot.kind] = t1
+                        t1 = mem32[tile + BrickTile.active_slots]
+                        t1 += 1
+                        mem32[tile + BrickTile.active_slots] = t1:32
+                        a0 = r0
+                    end
+                else
+                    t1 = mem16[t0 + BrickSlot.kind]
+                    if t1 ~= SLOT_SDF then
+                        r0 = abi0.REGI_ERR_INVAL
+                        a0 = 0
                     end
                 end
 
-                t0 = mem64[stack + frame.slot_p]
-                a0 = mem64[t0 + BrickSlot.payload_ptr]
                 if a0 ~= 0 then
                     t0 = z
                     t0 &= 7
