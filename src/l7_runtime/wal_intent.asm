@@ -49,7 +49,7 @@ contract wal_intent_open
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
-    stack_max 640
+    stack_max 1024
     stack_net 0
 end
 
@@ -97,8 +97,8 @@ wal_intent_open:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(hdr: u8[16], rec: u8[64], scr: u8[256], off: u64, end_off: u64), align 16
-            let iw @ abi.s0, rfd @ abi.s1, prep_c @ abi.s2, app_c @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(hdr: u8[16], rec: u8[64], scr: u8[256], how: u8[24], pending: u64[32], off: u64, end_off: u64, fd_l: i64), align 16
+            let iw @ abi.s0, rfd @ abi.s1, pend_n @ abi.s2, pend_ovf @ abi.s3
             iw = a0
             rfd = a1
 
@@ -118,75 +118,132 @@ wal_intent_open:
             a2 = 0
             invoke linux_fs.unlinkat
 
-            // Open .regigigas/intent.wal
-            a0 = iw
+            // Open .regigigas/intent.wal strictly beneath root_fd via openat2(RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS)
+            addr_stack @t0, frame.how
+            movi @t1, sys.O_RDWR | sys.O_CREAT | sys.O_CLOEXEC
+            mem64[t0 + sys.OpenHow.flags] = t1
+            t1 = 420                    // 0644
+            mem64[t0 + sys.OpenHow.mode] = t1
+            t1 = sys.RESOLVE_BENEATH | sys.RESOLVE_NO_MAGICLINKS | sys.RESOLVE_NO_SYMLINKS
+            mem64[t0 + sys.OpenHow.resolve] = t1
+
+            a0 = rfd
             addr @a1, s_wal_path
-            invoke wal.open
+            addr_stack @a2, frame.how
+            a3 = sys.OpenHow.SIZE
+            invoke linux_fs.openat2
             if r0 <s 0 then
                 r0 = abi0.REGI_ERR_IO
             else
-                // Recover & truncate any torn tail using official CRC32C wal_recover!
-                a0 = iw
-                addr_stack @a1, frame.scr
-                a2 = 256
-                invoke wal.recover
+                mem64[stack + frame.fd_l] = r0
+                a0 = r0
+                a1 = 0
+                a2 = sys.SEEK_END
+                invoke linux_fs.lseek
                 if r0 <s 0 then
+                    a0 = mem64[stack + frame.fd_l]
+                    invoke linux.close
                     r0 = abi0.REGI_ERR_IO
                 else
-                    t0 = mem64[iw + wal.Wal.valid_records]
-                    mem64[iw + IntentWal.recovered_recs] = t0
-                    t0 = mem64[iw + wal.Wal.truncated_tail]
-                    mem64[iw + IntentWal.truncated_tail] = t0
-                    t0 = mem64[iw + wal.Wal.write_off]
-                    mem64[stack + frame.end_off] = t0
-
-                    // Replay recovered records to track last PREPARED / COMMITTED / APPLIED
+                    t0 = mem64[stack + frame.fd_l]
+                    mem64[iw + wal.Wal.fd] = t0
+                    mem64[iw + wal.Wal.write_off] = r0
                     t0 = 0
-                    mem64[stack + frame.off] = t0
-                    prep_c = 0
-                    app_c = 0
-                    t1 = mem64[stack + frame.end_off]
-                    while t0 <u t1 do
+                    mem64[iw + wal.Wal.valid_records] = t0
+                    mem64[iw + wal.Wal.truncated_tail] = t0
+
+                    // Recover & truncate any torn tail using official CRC32C wal_recover!
+                    a0 = iw
+                    addr_stack @a1, frame.scr
+                    a2 = 256
+                    invoke wal.recover
+                    if r0 <s 0 then
                         a0 = iw
-                        a1 = t0
-                        addr_stack @a2, frame.hdr
-                        addr_stack @a3, frame.rec
-                        a4 = IntentRec.SIZE
-                        invoke wal.read_at
-                        if r0 <s 0 then
-                            break
-                        end
-                        // Advance offset by WalRecHdr.SIZE (16) + payload_len
-                        addr_stack @a0, frame.hdr
-                        a1 = mem32[a0 + wal.WalRecHdr.payload_len]
-                        t0 = mem64[stack + frame.off]
-                        t0 += wal.WalRecHdr.SIZE
-                        t0 += a1
+                        invoke wal.close
+                        r0 = abi0.REGI_ERR_IO
+                    else
+                        t0 = mem64[iw + wal.Wal.valid_records]
+                        mem64[iw + IntentWal.recovered_recs] = t0
+                        t0 = mem64[iw + wal.Wal.truncated_tail]
+                        mem64[iw + IntentWal.truncated_tail] = t0
+                        t0 = mem64[iw + wal.Wal.write_off]
+                        mem64[stack + frame.end_off] = t0
+
+                        // Replay recovered records with per-intent (rev_id) pending tracking
+                        t0 = 0
                         mem64[stack + frame.off] = t0
+                        pend_n = 0
+                        pend_ovf = 0
+                        t1 = mem64[stack + frame.end_off]
+                        while t0 <u t1 do
+                            a0 = iw
+                            a1 = t0
+                            addr_stack @a2, frame.hdr
+                            addr_stack @a3, frame.rec
+                            a4 = IntentRec.SIZE
+                            invoke wal.read_at
+                            if r0 <s 0 then
+                                break
+                            end
+                            a4 = r0
+                            // Advance offset by WalRecHdr.SIZE (16) + payload_len
+                            addr_stack @a0, frame.hdr
+                            a1 = mem32[a0 + wal.WalRecHdr.payload_len]
+                            t0 = mem64[stack + frame.off]
+                            t0 += wal.WalRecHdr.SIZE
+                            t0 += a1
+                            mem64[stack + frame.off] = t0
 
-                        addr_stack @a0, frame.rec
-                        a1 = mem32[a0 + IntentRec.phase]
-                        a2 = mem64[a0 + IntentRec.rev_id]
-                        if a1 == WAL_PHASE_PREPARED then
-                            mem64[iw + IntentWal.last_prepared] = a2
-                            prep_c += 1
-                        elseif a1 == WAL_PHASE_COMMITTED then
-                            mem64[iw + IntentWal.last_committed] = a2
-                        elseif a1 == WAL_PHASE_APPLIED then
-                            mem64[iw + IntentWal.last_applied] = a2
-                            app_c += 1
+                            if a4 >=s IntentRec.SIZE then
+                                addr_stack @a0, frame.rec
+                                a1 = mem32[a0 + IntentRec.phase]
+                                a2 = mem64[a0 + IntentRec.rev_id]
+                                if a1 == WAL_PHASE_PREPARED then
+                                    mem64[iw + IntentWal.last_prepared] = a2
+                                    if pend_n <u 32 then
+                                        addr_stack @a3, frame.pending
+                                        t1 = pend_n
+                                        t1 <<= 3
+                                        mem64[a3 + t1] = a2
+                                        pend_n += 1
+                                    else
+                                        pend_ovf += 1
+                                    end
+                                elseif a1 == WAL_PHASE_COMMITTED then
+                                    mem64[iw + IntentWal.last_committed] = a2
+                                elseif a1 == WAL_PHASE_APPLIED then
+                                    mem64[iw + IntentWal.last_applied] = a2
+                                    // Match & remove one pending PREPARED intent for this rev_id
+                                    addr_stack @a3, frame.pending
+                                    a4 = 0
+                                    while a4 <u pend_n do
+                                        t1 = a4
+                                        t1 <<= 3
+                                        a0 = mem64[a3 + t1]
+                                        if a0 == a2 then
+                                            pend_n -= 1
+                                            if a4 <u pend_n then
+                                                a0 = pend_n
+                                                a0 <<= 3
+                                                a0 = mem64[a3 + a0]
+                                                mem64[a3 + t1] = a0
+                                            end
+                                            break
+                                        end
+                                        a4 += 1
+                                    end
+                                end
+                            end
+
+                            t1 = mem64[stack + frame.end_off]
                         end
 
-                        t1 = mem64[stack + frame.end_off]
+                        pend_n += pend_ovf
+                        mem32[iw + IntentWal.incomplete_count] = pend_n:32
+                        t0 = 1
+                        mem32[iw + IntentWal.open_ok] = t0:32
+                        r0 = abi0.REGI_OK
                     end
-
-                    if prep_c >u app_c then
-                        prep_c -= app_c
-                        mem32[iw + IntentWal.incomplete_count] = prep_c:32
-                    end
-                    t0 = 1
-                    mem32[iw + IntentWal.open_ok] = t0:32
-                    r0 = abi0.REGI_OK
                 end
             end
         end
@@ -327,8 +384,8 @@ bomb_guard_zlib_inflate:
                     t0 = mem64[stack + frame.max_out]
                     t1 = mem64[stack + frame.out_off]
                     if t1 >=u t0 then
-                        // Check if stream already done; otherwise output cap exceeded -> BOMB!
-                        t0 = 1
+                        // Cap already reached: pass 0 output cap so trailer can finish without OOB write!
+                        t0 = 0
                     else
                         t0 -= t1
                         movi @t1, 4096

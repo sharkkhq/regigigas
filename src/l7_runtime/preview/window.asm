@@ -32,6 +32,7 @@ import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
 import "std/os/linux.asm" as linux
 import "std/os/epoll_linux.asm" as epl
+import "std/os/sync_linux.asm" as sync
 import "std/os/thread_linux.asm" as thr
 import "std/os/linux_window.asm" as lwin
 
@@ -182,7 +183,7 @@ _nwin_render_and_present:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(meshes: u64[64], ts: u64[2], mcnt: u64, win_w: u64, win_h: u64, mi: u64, mp: u64, any_a: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(meshes: u64[64], mcnt: u64, win_w: u64, win_h: u64, mi: u64, mp: u64, any_a: u64), align 16
             let np @ abi.s0, xrgb @ abi.s1, rgba @ abi.s2, ww @ abi.s3
             np = a0
 
@@ -470,7 +471,7 @@ _nwin_poll_input:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ev: u8[24], inp_p: u64, dx: i64, dy: i64, q_idx: u64, qcp: u64, cy: u64, sy: u64, cp: u64, sp: u64, pstep: u64, fdx: u64, fdy: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ev: u8[24], tmp_cams: u8[256], inp_p: u64, dx: i64, dy: i64, cy: u64, sy: u64, cp: u64, sp: u64, pstep: u64, fdx: u64, fdy: u64), align 16
             let np @ abi.s0, lw @ abi.s1, dirty @ abi.s2, qc @ abi.s3
             np = a0
             lw = mem64[np + NativePreview.work_base]
@@ -751,10 +752,31 @@ _nwin_poll_input:
                             mem32[np + NativePreview.anim_paused] = t1:32
                             dirty = 1
                         elseif t0 == wl.LINUX_KEY_R then
-                            // Reset all 4 quadrant cameras to clean presets!
+                            // Reset ONLY the hovered quadrant's camera to its default preset!
+                            a1 = mem64[stack + frame.inp_p]
+                            a2 = mem32[a1 + wl.LinuxInput.mouse_x]
+                            t0 = mem32[lw + lwin.LinuxWindow.width]
+                            t0 >>= 1
+                            qc = 0
+                            if a2 >=u t0 then
+                                qc |= 1
+                            end
+                            a2 = mem32[a1 + wl.LinuxInput.mouse_y]
+                            t0 = mem32[lw + lwin.LinuxWindow.height]
+                            t0 >>= 1
+                            if a2 >=u t0 then
+                                qc |= 2
+                            end
+                            qc <<= 6
+                            addr_stack @a0, frame.tmp_cams
+                            invoke studio.studio_quad_cams_init
                             a0 = np
                             a0 += NativePreview.quad_cams
-                            invoke studio.studio_quad_cams_init
+                            a0 += qc
+                            addr_stack @a1, frame.tmp_cams
+                            a1 += qc
+                            a2 = 64
+                            invoke mem.copy
                             dirty = 1
                         elseif t0 == wl.LINUX_KEY_W then
                             // Zoom in hovered quadrant
@@ -944,7 +966,7 @@ _nwin_poll_input:
                         end
                     end
                 end
-            until dirty >u 1000
+            until np == 0
 
             r0 = dirty
         end
@@ -1183,12 +1205,14 @@ native_preview_start:
         let r0 @ abi.ret0
         let t0 @ abi.t0
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(env_v: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(env_v: u64, spawned: u64, err_c: i64), align 16
             let np @ abi.s0, st @ abi.s1, bus @ abi.s2, wbase @ abi.s3
             np = a0
             st = a1
             bus = a2
             mem64[stack + frame.env_v] = a3
+            t0 = 0
+            mem64[stack + frame.spawned] = t0
 
             a0 = np
             a1 = NativePreview.SIZE
@@ -1216,6 +1240,9 @@ native_preview_start:
             a1 = pev.PREVIEW_CHAN_WIN
             invoke pev.preview_bus_enable_chan
             if r0 ~= 0 then
+                a0 = np
+                a0 += NativePreview.sdf_grid
+                invoke gsdf.sdf_grid_destroy
                 r0 = abi0.REGI_ERR_IO
             else
                 a0 = np
@@ -1224,6 +1251,9 @@ native_preview_start:
                 movi @a2, NWIN_MAX_DIM
                 invoke studio.studio_fb_init
                 if r0 ~= 0 then
+                    a0 = np
+                    a0 += NativePreview.sdf_grid
+                    invoke gsdf.sdf_grid_destroy
                     r0 = abi0.REGI_ERR_OOM
                 else
                     t0 = 0
@@ -1233,6 +1263,12 @@ native_preview_start:
                     a1 = sys.PROT_READ | sys.PROT_WRITE
                     invoke linux.mmap_anon
                     if r0 <s 0 then
+                        a0 = np
+                        a0 += NativePreview.fb
+                        invoke studio.studio_fb_destroy
+                        a0 = np
+                        a0 += NativePreview.sdf_grid
+                        invoke gsdf.sdf_grid_destroy
                         r0 = abi0.REGI_ERR_OOM
                     else
                         wbase = r0
@@ -1241,6 +1277,17 @@ native_preview_start:
                         movi @a0, sys.EPOLL_CLOEXEC
                         invoke epl.epoll_create
                         if r0 <s 0 then
+                            a0 = wbase
+                            movi @a1, NWIN_WORK_BYTES
+                            invoke linux.munmap
+                            t0 = 0
+                            mem64[np + NativePreview.work_base] = t0
+                            a0 = np
+                            a0 += NativePreview.fb
+                            invoke studio.studio_fb_destroy
+                            a0 = np
+                            a0 += NativePreview.sdf_grid
+                            invoke gsdf.sdf_grid_destroy
                             r0 = abi0.REGI_ERR_IO
                         else
                             mem32[np + NativePreview.epfd] = r0:32
@@ -1296,28 +1343,104 @@ native_preview_start:
                                 if r0 <=s 0 then
                                     break
                                 end
+                                mem64[stack + frame.spawned] = a4
                                 a4 += 1
                             end
-                            if a4 == 8 then
+
+                            t0 = mem64[stack + frame.spawned]
+                            if t0 == 7 then
                                 t0 = 1
                                 mem32[np + NativePreview.pool_up] = t0:32
+
+                                addr @a0, native_thread_main
+                                a1 = np
+                                a2 = wbase
+                                movi @t0, NWIN_OFF_STACK_TOP
+                                a2 += t0
+                                a3 = np
+                                a3 += NativePreview.ctid
+                                invoke thr.thread_spawn
+                                if r0 >s 0 then
+                                    t0 = 1
+                                    mem32[np + NativePreview.started] = t0:32
+                                    t0 = abi0.REGI_OK
+                                    mem64[stack + frame.err_c] = t0
+                                else
+                                    t0 = abi0.REGI_ERR_IO
+                                    mem64[stack + frame.err_c] = t0
+                                end
+                            else
+                                t0 = abi0.REGI_ERR_IO
+                                mem64[stack + frame.err_c] = t0
                             end
 
-                            addr @a0, native_thread_main
-                            a1 = np
-                            a2 = wbase
-                            movi @t0, NWIN_OFF_STACK_TOP
-                            a2 += t0
-                            a3 = np
-                            a3 += NativePreview.ctid
-                            invoke thr.thread_spawn
-                            if r0 <=s 0 then
-                                r0 = abi0.REGI_ERR_IO
-                            else
-                                t0 = 1
-                                mem32[np + NativePreview.started] = t0:32
-                                r0 = abi0.REGI_OK
+                            // Partial-init cleanup if worker spawn OR main preview thread spawn failed!
+                            // MUST wake & join all spawned workers BEFORE munmapping their stacks!
+                            t0 = mem64[stack + frame.err_c]
+                            if t0 ~= 0 then
+                                a4 = mem64[stack + frame.spawned]
+                                if a4 >u 0 then
+                                    a0 = np
+                                    a0 += NativePreview.pool_stop
+                                    a1 = 1
+                                    invoke atom.atomic_store_rel_u32
+
+                                    // Wait until all `spawned` workers (1..7 < target=8) have arrived at bar_start (epoch=0)
+                                    repeat
+                                        a0 = np
+                                        a0 += NativePreview.bar_start + thr.Barrier.arrived
+                                        invoke atom.atomic_load_acq_u32
+                                        a4 = mem64[stack + frame.spawned]
+                                    until r0:32 == a4:32
+
+                                    // Advance bar_start.epoch to 1 & futex_wake all waiting workers so they exit!
+                                    a0 = np
+                                    a0 += NativePreview.bar_start + thr.Barrier.epoch
+                                    a1 = 1
+                                    invoke atom.atomic_store_rel_u32
+
+                                    a0 = np
+                                    a0 += NativePreview.bar_start + thr.Barrier.epoch
+                                    movi @a1, 0x7fffffff
+                                    invoke sync.futex_wake
+
+                                    // Join workers 1..spawned before unmapping their stacks
+                                    a1 = 1
+                                    a4 = mem64[stack + frame.spawned]
+                                    while a1 <=u a4 do
+                                        a0 = a1
+                                        a0 <<= 2
+                                        a0 += np
+                                        a0 += NativePreview.w_ctids
+                                        mem64[stack + frame.env_v] = a1
+                                        invoke thr.thread_join
+                                        a1 = mem64[stack + frame.env_v]
+                                        a1 += 1
+                                        a4 = mem64[stack + frame.spawned]
+                                    end
+                                end
+                                t0 = 0
+                                mem32[np + NativePreview.pool_up] = t0:32
+
+                                a0 = mem32[np + NativePreview.epfd]
+                                if a0 >=s 0 then
+                                    invoke linux.close
+                                    t0 = -1
+                                    mem32[np + NativePreview.epfd] = t0:32
+                                end
+                                a0 = np
+                                a0 += NativePreview.fb
+                                invoke studio.studio_fb_destroy
+                                a0 = np
+                                a0 += NativePreview.sdf_grid
+                                invoke gsdf.sdf_grid_destroy
+                                a0 = wbase
+                                movi @a1, NWIN_WORK_BYTES
+                                invoke linux.munmap
+                                t0 = 0
+                                mem64[np + NativePreview.work_base] = t0
                             end
+                            r0 = mem64[stack + frame.err_c]
                         end
                     end
                 end

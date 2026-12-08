@@ -128,7 +128,7 @@ contract _brw_close_client
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.volatile_gp, flags
-    stack_max 512
+    stack_max 768
     stack_net 0
 end
 

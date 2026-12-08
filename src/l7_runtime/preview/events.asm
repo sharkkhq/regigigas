@@ -143,7 +143,7 @@ contract viewer_lease_sync_live
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
-    stack_max 384
+    stack_max 640
     stack_net 0
 end
 
@@ -151,7 +151,7 @@ contract viewer_lease_scrub
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
-    stack_max 384
+    stack_max 640
     stack_net 0
 end
 
@@ -159,7 +159,7 @@ contract viewer_lease_set_live
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.volatile_gp, flags
-    stack_max 448
+    stack_max 768
     stack_net 0
 end
 
@@ -167,7 +167,7 @@ contract viewer_lease_release_all
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.volatile_gp, flags
-    stack_max 384
+    stack_max 640
     stack_net 0
 end
 
@@ -183,7 +183,7 @@ contract viewer_lease_consume_chan
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
-    stack_max 512
+    stack_max 768
     stack_net 0
 end
 

@@ -24,7 +24,7 @@ contract run_tests
     inputs    none
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
-    stack_max 1024
+    stack_max 1280
     stack_net 0
 end
 
@@ -104,6 +104,14 @@ run_tests:
                     a4 = 8
                     invoke wiw.wal_intent_log
 
+                    // Duplicate APPLIED(r1) MUST NOT cancel out incomplete PREPARED(r2)!
+                    a0 = iw
+                    a1 = wiw.WAL_PHASE_APPLIED
+                    a2 = 1
+                    addr @a3, s_art1
+                    a4 = 8
+                    invoke wiw.wal_intent_log
+
                     a0 = iw
                     a1 = wiw.WAL_PHASE_PREPARED
                     a2 = 2
@@ -134,7 +142,7 @@ run_tests:
                             r0 = 4
                         else
                             t0 = mem64[iw + wiw.IntentWal.recovered_recs]
-                            if t0 ~= 4 then
+                            if t0 ~= 5 then
                                 r0 = 5
                             else
                                 t0 = mem64[iw + wiw.IntentWal.last_applied]
@@ -203,12 +211,79 @@ run_tests:
                                                         if r0 == 0 then
                                                             r0 = 13
                                                         else
-                                                            a0 = 1
-                                                            addr @a1, s_pass
-                                                            addr @a2, s_pass_end
-                                                            a2 -= a1
-                                                            invoke linux.write_all
-                                                            r0 = 0
+                                                            // 4. Regression: bomb_guard_zlib_inflate with dst_cap=0 must return REGI_ERR_CAP without OOB write!
+                                                            addr @t0, g_outbuf
+                                                            t1 = 0xAA
+                                                            mem8[t0] = t1
+                                                            addr @a0, g_zbuf
+                                                            a1 = blen
+                                                            addr @a2, g_outbuf
+                                                            a3 = 0
+                                                            a4 = 20
+                                                            invoke wiw.bomb_guard_zlib_inflate
+                                                            t0 = abi0.REGI_ERR_CAP
+                                                            if r1 ~= t0 then
+                                                                r0 = 14
+                                                            else
+                                                                addr @t0, g_outbuf
+                                                                t1 = mem8[t0]
+                                                                if t1 ~= 0xAA then
+                                                                    r0 = 15
+                                                                else
+                                                                    // 5. Regression: wal_intent_open honors root_fd != CWD!
+                                                                    a0 = sys.AT_FDCWD
+                                                                    addr @a1, s_sub_dir
+                                                                    a2 = 493
+                                                                    invoke linux_fs.mkdirat
+                                                                    a0 = sys.AT_FDCWD
+                                                                    addr @a1, s_sub_dir
+                                                                    movi @a2, sys.O_RDONLY | sys.O_DIRECTORY | sys.O_CLOEXEC
+                                                                    a3 = 0
+                                                                    invoke linux.openat
+                                                                    if r0 <s 0 then
+                                                                        r0 = 16
+                                                                    else
+                                                                        mem64[stack + frame.rfd] = r0
+                                                                        a0 = r0
+                                                                        addr @a1, s_wal_rel
+                                                                        a2 = 0
+                                                                        invoke linux_fs.unlinkat
+                                                                        a0 = iw
+                                                                        a1 = mem64[stack + frame.rfd]
+                                                                        invoke wiw.wal_intent_open
+                                                                        if r0 ~= 0 then
+                                                                            r0 = 17
+                                                                        else
+                                                                            a0 = iw
+                                                                            a1 = wiw.WAL_PHASE_PREPARED
+                                                                            a2 = 7
+                                                                            addr @a3, s_art1
+                                                                            a4 = 8
+                                                                            invoke wiw.wal_intent_log
+                                                                            a0 = iw
+                                                                            invoke wiw.wal_intent_close
+                                                                            a0 = iw
+                                                                            a1 = mem64[stack + frame.rfd]
+                                                                            invoke wiw.wal_intent_open
+                                                                            blen = mem64[iw + wiw.IntentWal.recovered_recs]
+                                                                            a0 = iw
+                                                                            invoke wiw.wal_intent_close
+                                                                            a0 = mem64[stack + frame.rfd]
+                                                                            invoke linux.close
+                                                                            if blen ~= 1 then
+                                                                                r0 = 18
+                                                                            else
+                                                                                a0 = 1
+                                                                                addr @a1, s_pass
+                                                                                addr @a2, s_pass_end
+                                                                                a2 -= a1
+                                                                                invoke linux.write_all
+                                                                                r0 = 0
+                                                                            end
+                                                                        end
+                                                                    end
+                                                                end
+                                                            end
                                                         end
                                                     end
                                                 end
@@ -238,6 +313,7 @@ rx_end:
 
 ro_start:
 s_wal_dir:  byte "/tmp/opencode/wal_test", 0
+s_sub_dir:  byte "sub_root", 0
 s_wal_rel:  byte ".regigigas/intent.wal", 0
 s_dot:      byte ".", 0
 s_art1:     byte "part.glb"
