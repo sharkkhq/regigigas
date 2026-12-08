@@ -1,18 +1,9 @@
-// src/l3_domain/sdf/grid_sdf.asm — Layer 3: Real-Time Triangle-Soup -> MagicaCSG 3D SDF Volume
-//                                  (Exact Voronoi Narrow-Band + Polynomial smin Color/Shape Blend +
-//                                   Fast-Sweeping Eikonal + Trilinear Sphere-Tracing Clay Renderer)
-// Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, src/l4_render/studio.asm (struct offsets only -> decoupled via explicit args),
-//               std/abi/linux.asm, std/mem.asm, std/math_ops.asm, std/os/linux.asm
+// src/l3_domain/sdf/grid_sdf.asm — Layer 3: High-Detail Sparse 256^3 2-Level Brick MagicaCSG SDF Engine
+//                                  (32^3 Macro-Grid + 8^3 Sparse Bricks + Exact Voronoi + Barycentric UV
+//                                   Color Transfer + Cross-Mesh smin + Multi-Thread-Ready 1x1 Sphere Tracer)
+// Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, std/abi/linux.asm, std/mem.asm,
+//               std/math_ops.asm, std/os/linux.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
-//
-// Design:
-//   - Converts ANY set of EditMesh triangle meshes (CAD solids, organic sculptures, or live animated
-//     multi-material glTF characters) into a 64^3 Q16.16 Signed Distance Field + per-voxel RGB albedo.
-//   - Polynomial MagicaCSG smooth union smin(a, b, k) carves organic fillets & blends UV-transferred
-//     colors smoothly wherever surfaces meet, then 2-pass 3D Fast Sweeping guarantees a globally valid
-//     Lipschitz-1 Euclidean SDF for artifact-free sphere tracing.
-//   - Real-time sphere-tracing viewport renderer computes analytical central-difference SDF normals,
-//     3-tap MagicaCSG soft SDF ambient occlusion, subsurface wrap fill, rim highlight & clay specular!
 
 import "src/l0_abi/core.asm" as abi0
 import "src/l2_core/f64_ops.asm" as fm
@@ -25,61 +16,78 @@ if_arch x86
     bits 64
 end
 
-// ---- Grid Constants (64^3 Q16.16 = 2 MiB resident in L3 cache!) ----
-GSDF_N          = 64
-GSDF_N2         = 4096
-GSDF_N3         = 262144
-GSDF_UNIT       = 65536                 // 1.0 voxel in Q16.16
-GSDF_HALF       = 32768                 // 0.5 voxel in Q16.16
-GSDF_FAR        = 4194304               // 64.0 voxels in Q16.16
-GSDF_MAP_BYTES  = 4194304               // 1 MiB dist + 1 MiB rgb + 1 MiB mesh_dist + 1 MiB mesh_rgb
+// ---- Sparse 256^3 Brick Volume Constants ----
+GSDF_N           = 256
+GSDF_B           = 32
+GSDF_B3          = 32768
+GSDF_MAX_BRICKS  = 16384
 
-// Default MagicaCSG parameters (Q16.16 voxels)
-GSDF_DEF_SMOOTH = 98304                 // 1.5 voxels smooth-union k
-GSDF_DEF_SHELL  = 52428                 // 0.80 voxels clay shell thickness
+// Fixed-point scales:
+//   - Stored voxel distance: i16 Q8.8 (256 = 1.0 fine voxel, range -128..+127 voxels)
+//   - Narrow-band triangle math: Q6.6 (64 = 1.0 fine voxel -> 0..16384, guaranteed zero i64 overflow!)
+GSDF_UNIT        = 256
+GSDF_HALF        = 128
+GSDF_GRAD_H      = 64                   // 0.25 fine voxel gradient delta (strictly < shell_r!)
+GSDF_BIAS        = 4096
+GSDF_EMPTY_DIST  = 2048
+
+// Demand-paged mmap layout (67,293,184 B = ~64.2 MiB virtual, only ~2-6 MiB faulted):
+GSDF_OFF_DIR     = 0                    // i32[32768]         =   131,072 B
+GSDF_OFF_MACRO   = 131072               // u8[32768]          =    32,768 B
+GSDF_OFF_ACTIVE  = 163840               // u32[16384]         =    65,536 B
+GSDF_OFF_DIST    = 229376               // i16[16384 * 512]   = 16,777,216 B
+GSDF_OFF_RGB     = 17006592             // u32[16384 * 512]   = 33,554,432 B
+GSDF_OFF_MTAG    = 50561024             // u16[16384 * 512]   = 16,777,216 B
+GSDF_MAP_BYTES   = 67338240
+
+// Default crisp high-detail MagicaCSG parameters (Q8.8 fine voxels):
+GSDF_DEF_SMOOTH  = 384                  // 1.5 fine voxels (~12mm subtle fillet across distinct parts!)
+GSDF_DEF_SHELL   = 154                  // 0.60 fine voxels (~5mm crisp solid thickness, > 2 * GSDF_GRAD_H!)
 
 // ---- SdfGrid Descriptor (128 bytes, caller-owned) ----
 struct SdfGrid, layout=c
-    dist_p:        u64                  // +0   *i32[262144] Q16.16 signed distance
-    rgb_p:         u64                  // +8   *u32[262144] 0x00RRGGBB smooth-blended albedo
-    map_p:         u64                  // +16  mmap base
-    map_sz:        u64                  // +24  mmap size (2 MiB)
-    ox:            u64                  // +32  f64 world origin x of grid (0,0,0)
+    map_p:         u64                  // +0   mmap base
+    map_sz:        u64                  // +8   GSDF_MAP_BYTES
+    b_dist_p:      u64                  // +16  *i16[4096 * 512]
+    b_rgb_p:       u64                  // +24  *u32[4096 * 512]
+    ox:            u64                  // +32  f64 world origin x
     oy:            u64                  // +40  f64 world origin y
     oz:            u64                  // +48  f64 world origin z
-    cell:          u64                  // +56  f64 world size of 1 voxel
-    inv_cell:      u64                  // +64  f64 1.0 / cell
-    smooth_k:      i32                  // +72  Q16.16 polynomial smin radius k
-    shell_r:       i32                  // +76  Q16.16 shell thickness offset
+    cell:          u64                  // +56  f64 world size of 1 fine voxel
+    inv_cell:      u64                  // +64  f64 256.0 / span
+    smooth_k:      i32                  // +72  Q8.8 polynomial smin radius k
+    shell_r:       i32                  // +76  Q8.8 thin clay shell thickness
     smooth_preset: u32                  // +80  0..3 live MagicaCSG preset index
-    valid:         u32                  // +84  1 if grid contains a valid scene
-    gmin_x:        i32                  // +88  active tight grid AABB min (Q16.16)
+    brick_count:   u32                  // +84  active allocated 8^3 bricks
+    gmin_x:        i32                  // +88  tight active AABB min (Q8.8 fine voxels)
     gmin_y:        i32                  // +92
     gmin_z:        i32                  // +96
-    gmax_x:        i32                  // +100 active tight grid AABB max (Q16.16)
+    gmax_x:        i32                  // +100 tight active AABB max (Q8.8 fine voxels)
     gmax_y:        i32                  // +104
     gmax_z:        i32                  // +108
-    mdist_p:       u64                  // +112 *i32[262144] per-mesh exact hard-min scratch
-    mrgb_p:        u64                  // +120 *u32[262144] per-mesh albedo scratch
+    b_mtag_p:      u64                  // +112 *u16[4096 * 512]
+    valid:         u32                  // +120 1 if grid holds a built scene
+    _pad0:         u32                  // +124
 end
 assert SdfGrid.SIZE == 128
 
-// ---- Decoupled View/FB Target Struct (mirrors StudioFb/StudioCam/StudioVp offsets cleanly) ----
-// Passed to sdf_grid_render_vp via raw pointers to avoid circular imports with studio.asm!
+// ---- Band-Parallel Viewport Render Target (64 bytes) ----
 struct SdfRenderTarget, layout=c
-    rgba:   u64                         // +0   *u32 RGBA8 framebuffer
-    zbuf:   u64                         // +8   *u32 Z-buffer
-    fb_w:   u32                         // +16  framebuffer total width
-    fb_h:   u32                         // +20  framebuffer total height
-    vp_x:   u32                         // +24  viewport x
-    vp_y:   u32                         // +28  viewport y
-    vp_w:   u32                         // +32  viewport width
-    vp_h:   u32                         // +36  viewport height
-    step:   u32                         // +40  pixel step (1 = native full-res, 2 = fast 2x2)
-    _pad:   u32                         // +44
-    cam_p:  u64                         // +48  *StudioCam (112 B: cx,cy,cz, rx,ry,rz, ux,uy,uz, fx,fy,fz, scale, inv_span)
+    rgba:    u64                        // +0   *u32 RGBA8 framebuffer
+    zbuf:    u64                        // +8   *u32 Z-buffer
+    fb_w:    u32                        // +16  framebuffer total width
+    fb_h:    u32                        // +20  framebuffer total height
+    vp_x:    u32                        // +24  viewport x
+    vp_y:    u32                        // +28  viewport y
+    vp_w:    u32                        // +32  viewport width
+    vp_h:    u32                        // +36  viewport height
+    step:    u32                        // +40  pixel step (1 = full native 1x1!)
+    y_start: u32                        // +44  band start row in [0..vp_h)
+    cam_p:   u64                        // +48  *StudioCam (112 B)
+    y_end:   u32                        // +56  band end row (0 = full vp_h)
+    _pad1:   u32                        // +60
 end
-assert SdfRenderTarget.SIZE == 56
+assert SdfRenderTarget.SIZE == 64
 
 // ---- Contracts ----
 
@@ -119,7 +127,7 @@ contract sdf_grid_sample
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
-    stack_max 128
+    stack_max 256
     stack_net 0
 end
 
@@ -131,17 +139,32 @@ contract sdf_grid_render_vp
     stack_net 0
 end
 
-// Internal helpers
-contract _gsdf_pt_tri_dist_q16
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+contract _gsdf_lerp_rgb
+    inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
-    clobbers  abi.volatile, flags
-    stack_max 512
+    clobbers  abi.volatile_gp, flags
+    stack_max 64
     stack_net 0
 end
 
-contract _gsdf_lerp_rgb
-    inputs    abi.arg0, abi.arg1, abi.arg2
+contract _gsdf_get_or_alloc_brick
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract _gsdf_sample_vox_dist
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract _gsdf_sample_vox_rgb
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
     stack_max 64
@@ -156,107 +179,143 @@ contract _gsdf_sample_rgb
     stack_net 0
 end
 
-_GF1_ABX = 0
-_GF1_ABY = 8
-_GF1_ABZ = 16
-_GF1_ACX = 24
-_GF1_ACY = 32
-_GF1_ACZ = 40
-_GF1_APX = 48
-_GF1_APY = 56
-_GF1_APZ = 64
-_GF1_BPX = 72
-_GF1_BPY = 80
-_GF1_BPZ = 88
-_GF1_CPX = 96
-_GF1_CPY = 104
-_GF1_CPZ = 112
-_GF1_D1 = 120
-_GF1_D2 = 128
-_GF1_D3 = 136
-_GF1_D4 = 144
-_GF1_D5 = 152
-_GF1_D6 = 160
-_GF1_QX = 168
-_GF1_QY = 176
-_GF1_QZ = 184
-_GF1_DONE = 192
-_GF2_PA = 0
-_GF2_PB = 24
-_GF2_PC = 48
-_GF2_PV = 72
-_GF2_MCNT = 96
-_GF2_MI = 104
-_GF2_MP = 112
-_GF2_TI = 120
-_GF2_TCNT = 128
-_GF2_IX0 = 136
-_GF2_IX1 = 144
-_GF2_IY0 = 152
-_GF2_IY1 = 160
-_GF2_IZ0 = 168
-_GF2_IZ1 = 176
-_GF2_IX = 184
-_GF2_IY = 192
-_GF2_IZ = 200
-_GF2_PAD = 208
-_GF2_K_SM = 216
-_GF2_INV_4K = 224
-_GF2_INV_K128 = 232
-_GF2_TRI_RGB = 240
-_GF2_EX_P = 248
-_GF2_SPAN = 256
-_GF2_CX = 264
-_GF2_CY = 272
-_GF2_CZ = 280
-_GF2_IDX = 288
-_GF2_D_OLD = 296
-_GF2_D_NEW = 304
-_GF2_GMIN_X = 312
-_GF2_GMIN_Y = 320
-_GF2_GMIN_Z = 328
-_GF2_GMAX_X = 336
-_GF2_GMAX_Y = 344
-_GF2_GMAX_Z = 352
-_GF3_FX = 0
-_GF3_FY = 8
-_GF3_FZ = 16
-_GF3_C00 = 24
-_GF3_C10 = 32
-_GF3_C01 = 40
-_GF3_C11 = 48
-_GF4_GCX = 0
-_GF4_GCY = 8
-_GF4_GCZ = 16
-_GF4_DRX = 24
-_GF4_DRY = 32
-_GF4_DRZ = 40
-_GF4_DUX = 48
-_GF4_DUY = 56
-_GF4_DUZ = 64
-_GF4_RDX = 72
-_GF4_RDY = 80
-_GF4_RDZ = 88
-_GF4_HVW = 96
-_GF4_HVH = 104
-_GF4_PX = 112
-_GF4_PY = 120
-_GF4_STEP = 128
-_GF4_ROX = 136
-_GF4_ROY = 144
-_GF4_ROZ = 152
-_GF4_GX = 160
-_GF4_GY = 168
-_GF4_GZ = 176
-_GF4_MARCH_T = 184
-_GF4_HIT = 192
-_GF4_NX = 200
-_GF4_NY = 208
-_GF4_NZ = 216
-_GF4_AO = 224
-_GF4_COL = 232
-_GF4_KSCALE = 240
-_GF4_BG_COL = 248
+contract _gsdf_pt_tri_d2_bary
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 512
+    stack_net 0
+end
+
+// Packed single-local byte offsets
+_G1_ABX     = 0
+_G1_ABY     = 8
+_G1_ABZ     = 16
+_G1_ACX     = 24
+_G1_ACY     = 32
+_G1_ACZ     = 40
+_G1_APX     = 48
+_G1_APY     = 56
+_G1_APZ     = 64
+_G1_BPX     = 72
+_G1_BPY     = 80
+_G1_BPZ     = 88
+_G1_CPX     = 96
+_G1_CPY     = 104
+_G1_CPZ     = 112
+_G1_D1      = 120
+_G1_D2      = 128
+_G1_D3      = 136
+_G1_D4      = 144
+_G1_D5      = 152
+_G1_D6      = 160
+_G1_QX      = 168
+_G1_QY      = 176
+_G1_QZ      = 184
+_G1_DONE    = 192
+_G1_OUTVW   = 200
+_G1_VQ      = 208
+_G1_WQ      = 216
+
+_G2_PA      = 0
+_G2_PB      = 24
+_G2_PC      = 48
+_G2_PV      = 72
+_G2_VW      = 96
+_G2_MCNT    = 112
+_G2_MI      = 120
+_G2_MP      = 128
+_G2_TI      = 136
+_G2_TCNT    = 144
+_G2_IX0     = 152
+_G2_IX1     = 160
+_G2_IY0     = 168
+_G2_IY1     = 176
+_G2_IZ0     = 184
+_G2_IZ1     = 192
+_G2_IX      = 200
+_G2_IY      = 208
+_G2_IZ      = 216
+_G2_PAD     = 224
+_G2_KSM     = 232
+_G2_INV4K   = 240
+_G2_INVK128 = 248
+_G2_EX_P    = 256
+_G2_SPAN    = 264
+_G2_CX      = 272
+_G2_CY      = 280
+_G2_CZ      = 288
+_G2_TEX_P   = 296
+_G2_TEX_W   = 304
+_G2_TEX_H   = 312
+_G2_U0      = 320
+_G2_U1      = 328
+_G2_U2      = 336
+_G2_V0      = 344
+_G2_V1      = 352
+_G2_V2      = 360
+_G2_FLATRGB = 368
+_G2_NX      = 376
+_G2_NY      = 384
+_G2_NZ      = 392
+_G2_MAXD2   = 400
+_G2_MAXDP   = 408
+_G2_GMIN_X  = 416
+_G2_GMIN_Y  = 424
+_G2_GMIN_Z  = 432
+_G2_GMAX_X  = 440
+_G2_GMAX_Y  = 448
+_G2_GMAX_Z  = 456
+_G2_DNEW    = 464
+_G2_VOXOFF  = 472
+_G2_TRI_RGB = 480
+_G2_FTW     = 488
+_G2_FTH     = 496
+
+_G3_FX      = 0
+_G3_FY      = 8
+_G3_FZ      = 16
+_G3_C00     = 24
+_G3_C10     = 32
+_G3_C01     = 40
+_G3_C11     = 48
+_G3_VX      = 56
+_G3_VY      = 64
+_G3_VZ      = 72
+
+_G4_GCX     = 0
+_G4_GCY     = 8
+_G4_GCZ     = 16
+_G4_DRX     = 24
+_G4_DRY     = 32
+_G4_DRZ     = 40
+_G4_DUX     = 48
+_G4_DUY     = 56
+_G4_DUZ     = 64
+_G4_RDX     = 72
+_G4_RDY     = 80
+_G4_RDZ     = 88
+_G4_HVW     = 96
+_G4_HVH     = 104
+_G4_PX      = 112
+_G4_PY      = 120
+_G4_STEP    = 128
+_G4_ROX     = 136
+_G4_ROY     = 144
+_G4_ROZ     = 152
+_G4_GX      = 160
+_G4_GY      = 168
+_G4_GZ      = 176
+_G4_MARCH_T = 184
+_G4_HIT     = 192
+_G4_NX      = 200
+_G4_NY      = 208
+_G4_NZ      = 216
+_G4_AO      = 224
+_G4_COL     = 232
+_G4_KSCALE  = 240
+_G4_BG_COL  = 248
+_G4_YEND    = 256
 
 region text
 
@@ -267,7 +326,7 @@ sdf_grid_init:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0
-        let t0 @ abi.t0
+        let t0 @ abi.t0, t1 @ abi.t1
 
         frame save abi.lr, abi.s0, align 16
             let g @ abi.s0
@@ -286,14 +345,21 @@ sdf_grid_init:
                 mem64[g + SdfGrid.map_p] = r0
                 movi @t0, GSDF_MAP_BYTES
                 mem64[g + SdfGrid.map_sz] = t0
-                mem64[g + SdfGrid.dist_p] = r0
-                movi @t0, 1048576
-                r0 += t0
-                mem64[g + SdfGrid.rgb_p] = r0
-                r0 += t0
-                mem64[g + SdfGrid.mdist_p] = r0
-                r0 += t0
-                mem64[g + SdfGrid.mrgb_p] = r0
+
+                t1 = r0
+                movi @t0, GSDF_OFF_DIST
+                t1 += t0
+                mem64[g + SdfGrid.b_dist_p] = t1
+
+                t1 = r0
+                movi @t0, GSDF_OFF_RGB
+                t1 += t0
+                mem64[g + SdfGrid.b_rgb_p] = t1
+
+                t1 = r0
+                movi @t0, GSDF_OFF_MTAG
+                t1 += t0
+                mem64[g + SdfGrid.b_mtag_p] = t1
 
                 movi @t0, GSDF_DEF_SMOOTH
                 mem32[g + SdfGrid.smooth_k] = t0:32
@@ -322,19 +388,15 @@ sdf_grid_destroy:
                 invoke linux.munmap
                 t0 = 0
                 mem64[g + SdfGrid.map_p] = t0
-                mem64[g + SdfGrid.dist_p] = t0
-                mem64[g + SdfGrid.rgb_p] = t0
+                mem64[g + SdfGrid.b_dist_p] = t0
+                mem64[g + SdfGrid.b_rgb_p] = t0
+                mem64[g + SdfGrid.b_mtag_p] = t0
                 mem32[g + SdfGrid.valid] = t0:32
             end
         end
         ret
     end
 
-// Cycle MagicaCSG smoothness presets:
-//   0: Crisp SDF       (k = 0.0,  shell = 0.72)
-//   1: MagicaCSG Clay  (k = 1.5,  shell = 0.80) [default]
-//   2: Organic Blend   (k = 3.2,  shell = 0.90)
-//   3: Soft Metaball   (k = 5.5,  shell = 1.05)
 align 4
 sdf_grid_cycle_smooth:
     do
@@ -349,29 +411,28 @@ sdf_grid_cycle_smooth:
         if t0 == 0 then
             t1 = 0
             mem32[a0 + SdfGrid.smooth_k] = t1:32
-            movi @t1, 47186                     // 0.72
+            movi @t1, 148
             mem32[a0 + SdfGrid.shell_r] = t1:32
         elseif t0 == 1 then
-            movi @t1, 98304                     // 1.50
+            movi @t1, 384
             mem32[a0 + SdfGrid.smooth_k] = t1:32
-            movi @t1, 52428                     // 0.80
+            movi @t1, 154
             mem32[a0 + SdfGrid.shell_r] = t1:32
         elseif t0 == 2 then
-            movi @t1, 209715                    // 3.20
+            movi @t1, 896
             mem32[a0 + SdfGrid.smooth_k] = t1:32
-            movi @t1, 58982                     // 0.90
+            movi @t1, 179
             mem32[a0 + SdfGrid.shell_r] = t1:32
         else
-            movi @t1, 360448                    // 5.50
+            movi @t1, 1792
             mem32[a0 + SdfGrid.smooth_k] = t1:32
-            movi @t1, 68812                     // 1.05
+            movi @t1, 210
             mem32[a0 + SdfGrid.shell_r] = t1:32
         end
         r0 = t0
         ret
     end
 
-// ---- Helper: Fast RGB Lerp (0x00RRGGBB, w in [0..256]) ----
 align 4
 _gsdf_lerp_rgb:
     do
@@ -386,9 +447,8 @@ _gsdf_lerp_rgb:
             a2 = 256
         end
         a3 = 256
-        a3 -= a2                                // inv_w = 256 - w
+        a3 -= a2
 
-        // R (bits 0..7 in RGBA8 byte order)
         t0 = a0
         t0 &= 0xFF
         t0 *= a3
@@ -399,7 +459,6 @@ _gsdf_lerp_rgb:
         t0 >>= 8
         a4 = t0
 
-        // G (bits 8..15)
         t0 = a0
         t0 >>= 8
         t0 &= 0xFF
@@ -413,7 +472,6 @@ _gsdf_lerp_rgb:
         t0 <<= 8
         a4 |= t0
 
-        // B (bits 16..23)
         t0 = a0
         t0 >>= 16
         t0 &= 0xFF
@@ -431,426 +489,263 @@ _gsdf_lerp_rgb:
         ret
     end
 
-// ---- Helper: Smooth Trilinear Voxel RGB Albedo Sampler (Q16.16 grid coords -> 0x00BBGGRR) ----
 align 4
-_gsdf_sample_rgb:
+_gsdf_get_or_alloc_brick:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
+        let a4 @ abi.arg4, a5 @ abi.arg5
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(s: u8[64]), align 16
-            let rp @ abi.s0, base @ abi.s1, sv0 @ abi.s2, sv1 @ abi.s3
-            rp = mem64[a0 + SdfGrid.rgb_p]
+        a4 = a3
+        a4 <<= 10
+        t0 = a2
+        t0 <<= 5
+        a4 |= t0
+        a4 |= a1
 
-            movi @t0, GSDF_HALF
-            a1 -= t0
-            a2 -= t0
-            a3 -= t0
+        t1 = a4
+        t1 <<= 2
+        a5 = mem64[a0 + SdfGrid.map_p]
+        r0 = mem32[a5 + t1]
+        movi @t0, 0xFFFFFFFF
+        if r0 == t0 then
+            r0 = mem32[a0 + SdfGrid.brick_count]
+            movi @t0, GSDF_MAX_BRICKS
+            if r0 >=u t0 then
+                r0 = -1
+            else
+                t0 = r0
+                t0 += 1
+                mem32[a0 + SdfGrid.brick_count] = t0:32
+                mem32[a5 + t1] = r0:32
 
-            movi @t0, 4128767
-            if a1 <s 0 then
-                a1 = 0
+                movi @t0, GSDF_OFF_ACTIVE
+                t0 += a5
+                t1 = r0
+                t1 <<= 2
+                mem32[t0 + t1] = a4:32
+
+                a1 = r0
+                a1 <<= 10
+                a2 = mem64[a0 + SdfGrid.b_dist_p]
+                a2 += a1
+                a3 = mem64[a0 + SdfGrid.b_mtag_p]
+                a3 += a1
+                movi @a4, 0x7FFF7FFF7FFF7FFF
+                a5 = -1
+                t0 = 0
+                while t0 <u 1024 do
+                    mem64[a2 + t0] = a4
+                    mem64[a3 + t0] = a5
+                    t0 += 8
+                end
+                // Also init brick RGB to warm studio grey (prevents black bleeding into trilinear RGB!)
+                a1 = r0
+                a1 <<= 11
+                a2 = mem64[a0 + SdfGrid.b_rgb_p]
+                a2 += a1
+                movi @a4, 0x00B8C0C800B8C0C8
+                t0 = 0
+                while t0 <u 2048 do
+                    mem64[a2 + t0] = a4
+                    t0 += 8
+                end
             end
-            if a1 >s t0 then
-                a1 = t0
-            end
-            if a2 <s 0 then
-                a2 = 0
-            end
-            if a2 >s t0 then
-                a2 = t0
-            end
-            if a3 <s 0 then
-                a3 = 0
-            end
-            if a3 >s t0 then
-                a3 = t0
-            end
-
-            t0 = a1
-            t0 >>= 8
-            t0 &= 0xFF
-            mem64[stack + frame.s + _GF3_FX] = t0
-            t0 = a2
-            t0 >>= 8
-            t0 &= 0xFF
-            mem64[stack + frame.s + _GF3_FY] = t0
-            t0 = a3
-            t0 >>= 8
-            t0 &= 0xFF
-            mem64[stack + frame.s + _GF3_FZ] = t0
-
-            a1 >>= 16
-            a2 >>= 16
-            a3 >>= 16
-            base = a3
-            base <<= 12
-            a2 <<= 6
-            base |= a2
-            base |= a1
-            base <<= 2
-
-            // 4 X-lerps
-            a0 = mem32[rp + base]
-            t0 = base
-            t0 += 4
-            a1 = mem32[rp + t0]
-            a2 = mem64[stack + frame.s + _GF3_FX]
-            invoke _gsdf_lerp_rgb
-            mem64[stack + frame.s + _GF3_C00] = r0
-
-            t0 = base
-            t0 += 256
-            a0 = mem32[rp + t0]
-            t0 = base
-            t0 += 260
-            a1 = mem32[rp + t0]
-            a2 = mem64[stack + frame.s + _GF3_FX]
-            invoke _gsdf_lerp_rgb
-            mem64[stack + frame.s + _GF3_C10] = r0
-
-            t0 = base
-            movi @t1, 16384
-            t0 += t1
-            a0 = mem32[rp + t0]
-            t0 = base
-            movi @t1, 16388
-            t0 += t1
-            a1 = mem32[rp + t0]
-            a2 = mem64[stack + frame.s + _GF3_FX]
-            invoke _gsdf_lerp_rgb
-            mem64[stack + frame.s + _GF3_C01] = r0
-
-            t0 = base
-            movi @t1, 16640
-            t0 += t1
-            a0 = mem32[rp + t0]
-            t0 = base
-            movi @t1, 16644
-            t0 += t1
-            a1 = mem32[rp + t0]
-            a2 = mem64[stack + frame.s + _GF3_FX]
-            invoke _gsdf_lerp_rgb
-            mem64[stack + frame.s + _GF3_C11] = r0
-
-            // 2 Y-lerps + 1 Z-lerp
-            a0 = mem64[stack + frame.s + _GF3_C00]
-            a1 = mem64[stack + frame.s + _GF3_C10]
-            a2 = mem64[stack + frame.s + _GF3_FY]
-            invoke _gsdf_lerp_rgb
-            sv0 = r0
-
-            a0 = mem64[stack + frame.s + _GF3_C01]
-            a1 = mem64[stack + frame.s + _GF3_C11]
-            a2 = mem64[stack + frame.s + _GF3_FY]
-            invoke _gsdf_lerp_rgb
-            sv1 = r0
-
-            a0 = sv0
-            a1 = sv1
-            a2 = mem64[stack + frame.s + _GF3_FZ]
-            invoke _gsdf_lerp_rgb
         end
         ret
     end
 
-// ---- Helper: Exact 7-Region Voronoi Closest-Point-on-Triangle Distance in Q8.8 -> Q16.16 ----
-// _gsdf_pt_tri_dist_q16(arg0=*i64 p[3], arg1=*i64 a[3], arg2=*i64 b[3], arg3=*i64 c[3]) -> ret0=dist_q16
-// Coordinates are in Q8.8 (256 = 1.0 voxel), so max squared length <= 3 * 16384^2 = 805M (fits in i32/i64 cleanly!).
 align 4
-_gsdf_pt_tri_dist_q16:
+_gsdf_pt_tri_d2_bary:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(s: u8[208]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(s: u8[224]), align 16
             let pp @ abi.s0, ap @ abi.s1, pbp @ abi.s2, cp @ abi.s3
             pp = a0
             ap = a1
             pbp = a2
             cp = a3
+            mem64[stack + frame.s + _G1_OUTVW] = a4
             t0 = 0
-            mem64[stack + frame.s + _GF1_DONE] = t0
+            mem64[stack + frame.s + _G1_DONE] = t0
+            mem64[stack + frame.s + _G1_VQ] = t0
+            mem64[stack + frame.s + _G1_WQ] = t0
 
-            // ab = B - A, ac = C - A, ap = P - A
             t0 = mem64[pbp + 0]
             t1 = mem64[ap + 0]
             t0 -= t1
-            mem64[stack + frame.s + _GF1_ABX] = t0
+            mem64[stack + frame.s + _G1_ABX] = t0
             t0 = mem64[pbp + 8]
             t1 = mem64[ap + 8]
             t0 -= t1
-            mem64[stack + frame.s + _GF1_ABY] = t0
+            mem64[stack + frame.s + _G1_ABY] = t0
             t0 = mem64[pbp + 16]
             t1 = mem64[ap + 16]
             t0 -= t1
-            mem64[stack + frame.s + _GF1_ABZ] = t0
+            mem64[stack + frame.s + _G1_ABZ] = t0
 
             t0 = mem64[cp + 0]
             t1 = mem64[ap + 0]
             t0 -= t1
-            mem64[stack + frame.s + _GF1_ACX] = t0
+            mem64[stack + frame.s + _G1_ACX] = t0
             t0 = mem64[cp + 8]
             t1 = mem64[ap + 8]
             t0 -= t1
-            mem64[stack + frame.s + _GF1_ACY] = t0
+            mem64[stack + frame.s + _G1_ACY] = t0
             t0 = mem64[cp + 16]
             t1 = mem64[ap + 16]
             t0 -= t1
-            mem64[stack + frame.s + _GF1_ACZ] = t0
+            mem64[stack + frame.s + _G1_ACZ] = t0
 
             t0 = mem64[pp + 0]
             t1 = mem64[ap + 0]
             t0 -= t1
-            mem64[stack + frame.s + _GF1_APX] = t0
+            mem64[stack + frame.s + _G1_APX] = t0
             t0 = mem64[pp + 8]
             t1 = mem64[ap + 8]
             t0 -= t1
-            mem64[stack + frame.s + _GF1_APY] = t0
+            mem64[stack + frame.s + _G1_APY] = t0
             t0 = mem64[pp + 16]
             t1 = mem64[ap + 16]
             t0 -= t1
-            mem64[stack + frame.s + _GF1_APZ] = t0
+            mem64[stack + frame.s + _G1_APZ] = t0
 
-            // d1 = dot(ab, ap), d2 = dot(ac, ap)
-            a0 = mem64[stack + frame.s + _GF1_ABX]
-            a1 = mem64[stack + frame.s + _GF1_APX]
+            a0 = mem64[stack + frame.s + _G1_ABX]
+            a1 = mem64[stack + frame.s + _G1_APX]
             a0 *= a1
-            t0 = mem64[stack + frame.s + _GF1_ABY]
-            t1 = mem64[stack + frame.s + _GF1_APY]
+            t0 = mem64[stack + frame.s + _G1_ABY]
+            t1 = mem64[stack + frame.s + _G1_APY]
             t0 *= t1
             a0 += t0
-            t0 = mem64[stack + frame.s + _GF1_ABZ]
-            t1 = mem64[stack + frame.s + _GF1_APZ]
+            t0 = mem64[stack + frame.s + _G1_ABZ]
+            t1 = mem64[stack + frame.s + _G1_APZ]
             t0 *= t1
             a0 += t0
-            a1 = 8
-            invoke mops.sar_mask64
-            mem64[stack + frame.s + _GF1_D1] = r0
+            if_arch aarch64
+                asr @a0, @a0, 8
+            elseif_arch x86_64
+                sar @a0, 8
+            end
+            mem64[stack + frame.s + _G1_D1] = a0
 
-            a0 = mem64[stack + frame.s + _GF1_ACX]
-            a1 = mem64[stack + frame.s + _GF1_APX]
+            a0 = mem64[stack + frame.s + _G1_ACX]
+            a1 = mem64[stack + frame.s + _G1_APX]
             a0 *= a1
-            t0 = mem64[stack + frame.s + _GF1_ACY]
-            t1 = mem64[stack + frame.s + _GF1_APY]
+            t0 = mem64[stack + frame.s + _G1_ACY]
+            t1 = mem64[stack + frame.s + _G1_APY]
             t0 *= t1
             a0 += t0
-            t0 = mem64[stack + frame.s + _GF1_ACZ]
-            t1 = mem64[stack + frame.s + _GF1_APZ]
+            t0 = mem64[stack + frame.s + _G1_ACZ]
+            t1 = mem64[stack + frame.s + _G1_APZ]
             t0 *= t1
             a0 += t0
-            a1 = 8
-            invoke mops.sar_mask64
-            mem64[stack + frame.s + _GF1_D2] = r0
+            if_arch aarch64
+                asr @a0, @a0, 8
+            elseif_arch x86_64
+                sar @a0, 8
+            end
+            mem64[stack + frame.s + _G1_D2] = a0
 
-            // Region 1: Vertex A
-            t0 = mem64[stack + frame.s + _GF1_D1]
-            t1 = mem64[stack + frame.s + _GF1_D2]
+            t0 = mem64[stack + frame.s + _G1_D1]
+            t1 = mem64[stack + frame.s + _G1_D2]
             if t0 <=s 0 then
                 if t1 <=s 0 then
                     t0 = mem64[ap + 0]
-                    mem64[stack + frame.s + _GF1_QX] = t0
+                    mem64[stack + frame.s + _G1_QX] = t0
                     t0 = mem64[ap + 8]
-                    mem64[stack + frame.s + _GF1_QY] = t0
+                    mem64[stack + frame.s + _G1_QY] = t0
                     t0 = mem64[ap + 16]
-                    mem64[stack + frame.s + _GF1_QZ] = t0
+                    mem64[stack + frame.s + _G1_QZ] = t0
                     t0 = 1
-                    mem64[stack + frame.s + _GF1_DONE] = t0
+                    mem64[stack + frame.s + _G1_DONE] = t0
                 end
             end
 
-            t0 = mem64[stack + frame.s + _GF1_DONE]
+            t0 = mem64[stack + frame.s + _G1_DONE]
             if t0 == 0 then
-                // pbp = P - B; d3 = dot(ab, pbp), d4 = dot(ac, pbp)
                 t0 = mem64[pp + 0]
                 t1 = mem64[pbp + 0]
                 t0 -= t1
-                mem64[stack + frame.s + _GF1_BPX] = t0
+                mem64[stack + frame.s + _G1_BPX] = t0
                 t0 = mem64[pp + 8]
                 t1 = mem64[pbp + 8]
                 t0 -= t1
-                mem64[stack + frame.s + _GF1_BPY] = t0
+                mem64[stack + frame.s + _G1_BPY] = t0
                 t0 = mem64[pp + 16]
                 t1 = mem64[pbp + 16]
                 t0 -= t1
-                mem64[stack + frame.s + _GF1_BPZ] = t0
+                mem64[stack + frame.s + _G1_BPZ] = t0
 
-                a0 = mem64[stack + frame.s + _GF1_ABX]
-                a1 = mem64[stack + frame.s + _GF1_BPX]
+                a0 = mem64[stack + frame.s + _G1_ABX]
+                a1 = mem64[stack + frame.s + _G1_BPX]
                 a0 *= a1
-                t0 = mem64[stack + frame.s + _GF1_ABY]
-                t1 = mem64[stack + frame.s + _GF1_BPY]
+                t0 = mem64[stack + frame.s + _G1_ABY]
+                t1 = mem64[stack + frame.s + _G1_BPY]
                 t0 *= t1
                 a0 += t0
-                t0 = mem64[stack + frame.s + _GF1_ABZ]
-                t1 = mem64[stack + frame.s + _GF1_BPZ]
+                t0 = mem64[stack + frame.s + _G1_ABZ]
+                t1 = mem64[stack + frame.s + _G1_BPZ]
                 t0 *= t1
                 a0 += t0
-                a1 = 8
-                invoke mops.sar_mask64
-                mem64[stack + frame.s + _GF1_D3] = r0
+                if_arch aarch64
+                    asr @a0, @a0, 8
+                elseif_arch x86_64
+                    sar @a0, 8
+                end
+                mem64[stack + frame.s + _G1_D3] = a0
 
-                a0 = mem64[stack + frame.s + _GF1_ACX]
-                a1 = mem64[stack + frame.s + _GF1_BPX]
+                a0 = mem64[stack + frame.s + _G1_ACX]
+                a1 = mem64[stack + frame.s + _G1_BPX]
                 a0 *= a1
-                t0 = mem64[stack + frame.s + _GF1_ACY]
-                t1 = mem64[stack + frame.s + _GF1_BPY]
+                t0 = mem64[stack + frame.s + _G1_ACY]
+                t1 = mem64[stack + frame.s + _G1_BPY]
                 t0 *= t1
                 a0 += t0
-                t0 = mem64[stack + frame.s + _GF1_ACZ]
-                t1 = mem64[stack + frame.s + _GF1_BPZ]
+                t0 = mem64[stack + frame.s + _G1_ACZ]
+                t1 = mem64[stack + frame.s + _G1_BPZ]
                 t0 *= t1
                 a0 += t0
-                a1 = 8
-                invoke mops.sar_mask64
-                mem64[stack + frame.s + _GF1_D4] = r0
+                if_arch aarch64
+                    asr @a0, @a0, 8
+                elseif_arch x86_64
+                    sar @a0, 8
+                end
+                mem64[stack + frame.s + _G1_D4] = a0
 
-                // Region 2: Vertex B
-                t0 = mem64[stack + frame.s + _GF1_D3]
-                t1 = mem64[stack + frame.s + _GF1_D4]
+                t0 = mem64[stack + frame.s + _G1_D3]
+                t1 = mem64[stack + frame.s + _G1_D4]
                 if t0 >=s 0 then
                     if t1 <=s t0 then
                         t0 = mem64[pbp + 0]
-                        mem64[stack + frame.s + _GF1_QX] = t0
+                        mem64[stack + frame.s + _G1_QX] = t0
                         t0 = mem64[pbp + 8]
-                        mem64[stack + frame.s + _GF1_QY] = t0
+                        mem64[stack + frame.s + _G1_QY] = t0
                         t0 = mem64[pbp + 16]
-                        mem64[stack + frame.s + _GF1_QZ] = t0
+                        mem64[stack + frame.s + _G1_QZ] = t0
+                        movi @t0, 4096
+                        mem64[stack + frame.s + _G1_VQ] = t0
                         t0 = 1
-                        mem64[stack + frame.s + _GF1_DONE] = t0
+                        mem64[stack + frame.s + _G1_DONE] = t0
                     end
                 end
             end
 
-            t0 = mem64[stack + frame.s + _GF1_DONE]
+            t0 = mem64[stack + frame.s + _G1_DONE]
             if t0 == 0 then
-                // Region 3: Edge AB (vc = d1*d4 - d3*d2 <= 0 && d1 >= 0 && d3 <= 0)
-                a0 = mem64[stack + frame.s + _GF1_D1]
-                a1 = mem64[stack + frame.s + _GF1_D4]
+                a0 = mem64[stack + frame.s + _G1_D1]
+                a1 = mem64[stack + frame.s + _G1_D4]
                 a0 *= a1
-                t0 = mem64[stack + frame.s + _GF1_D3]
-                t1 = mem64[stack + frame.s + _GF1_D2]
+                t0 = mem64[stack + frame.s + _G1_D3]
+                t1 = mem64[stack + frame.s + _G1_D2]
                 t0 *= t1
-                a0 -= t0                                // vc
+                a0 -= t0
                 if a0 <=s 0 then
-                    t0 = mem64[stack + frame.s + _GF1_D1]
-                    t1 = mem64[stack + frame.s + _GF1_D3]
-                    if t0 >=s 0 then
-                        if t1 <=s 0 then
-                            a1 = t0
-                            a1 -= t1                    // denom = d1 - d3 > 0
-                            if a1 >s 0 then
-                                a0 = t0
-                                a0 <<= 12               // v_q12 = (d1 << 12) / (d1 - d3)
-                                invoke mops.div_s64_checked
-                                a2 = r0
-                                a0 = mem64[stack + frame.s + _GF1_ABX]
-                                a0 *= a2
-                                a1 = 12
-                                invoke mops.sar_mask64
-                                t0 = mem64[ap + 0]
-                                t0 += r0
-                                mem64[stack + frame.s + _GF1_QX] = t0
-                                a0 = mem64[stack + frame.s + _GF1_ABY]
-                                a0 *= a2
-                                a1 = 12
-                                invoke mops.sar_mask64
-                                t0 = mem64[ap + 8]
-                                t0 += r0
-                                mem64[stack + frame.s + _GF1_QY] = t0
-                                a0 = mem64[stack + frame.s + _GF1_ABZ]
-                                a0 *= a2
-                                a1 = 12
-                                invoke mops.sar_mask64
-                                t0 = mem64[ap + 16]
-                                t0 += r0
-                                mem64[stack + frame.s + _GF1_QZ] = t0
-                                t0 = 1
-                                mem64[stack + frame.s + _GF1_DONE] = t0
-                            end
-                        end
-                    end
-                end
-            end
-
-            t0 = mem64[stack + frame.s + _GF1_DONE]
-            if t0 == 0 then
-                // cp = P - C; d5 = dot(ab, cp), d6 = dot(ac, cp)
-                t0 = mem64[pp + 0]
-                t1 = mem64[cp + 0]
-                t0 -= t1
-                mem64[stack + frame.s + _GF1_CPX] = t0
-                t0 = mem64[pp + 8]
-                t1 = mem64[cp + 8]
-                t0 -= t1
-                mem64[stack + frame.s + _GF1_CPY] = t0
-                t0 = mem64[pp + 16]
-                t1 = mem64[cp + 16]
-                t0 -= t1
-                mem64[stack + frame.s + _GF1_CPZ] = t0
-
-                a0 = mem64[stack + frame.s + _GF1_ABX]
-                a1 = mem64[stack + frame.s + _GF1_CPX]
-                a0 *= a1
-                t0 = mem64[stack + frame.s + _GF1_ABY]
-                t1 = mem64[stack + frame.s + _GF1_CPY]
-                t0 *= t1
-                a0 += t0
-                t0 = mem64[stack + frame.s + _GF1_ABZ]
-                t1 = mem64[stack + frame.s + _GF1_CPZ]
-                t0 *= t1
-                a0 += t0
-                a1 = 8
-                invoke mops.sar_mask64
-                mem64[stack + frame.s + _GF1_D5] = r0
-
-                a0 = mem64[stack + frame.s + _GF1_ACX]
-                a1 = mem64[stack + frame.s + _GF1_CPX]
-                a0 *= a1
-                t0 = mem64[stack + frame.s + _GF1_ACY]
-                t1 = mem64[stack + frame.s + _GF1_CPY]
-                t0 *= t1
-                a0 += t0
-                t0 = mem64[stack + frame.s + _GF1_ACZ]
-                t1 = mem64[stack + frame.s + _GF1_CPZ]
-                t0 *= t1
-                a0 += t0
-                a1 = 8
-                invoke mops.sar_mask64
-                mem64[stack + frame.s + _GF1_D6] = r0
-
-                // Region 4: Vertex C
-                t0 = mem64[stack + frame.s + _GF1_D6]
-                t1 = mem64[stack + frame.s + _GF1_D5]
-                if t0 >=s 0 then
-                    if t1 <=s t0 then
-                        t0 = mem64[cp + 0]
-                        mem64[stack + frame.s + _GF1_QX] = t0
-                        t0 = mem64[cp + 8]
-                        mem64[stack + frame.s + _GF1_QY] = t0
-                        t0 = mem64[cp + 16]
-                        mem64[stack + frame.s + _GF1_QZ] = t0
-                        t0 = 1
-                        mem64[stack + frame.s + _GF1_DONE] = t0
-                    end
-                end
-            end
-
-            t0 = mem64[stack + frame.s + _GF1_DONE]
-            if t0 == 0 then
-                // Region 5: Edge AC (vb = d5*d2 - d1*d6 <= 0 && d2 >= 0 && d6 <= 0)
-                a0 = mem64[stack + frame.s + _GF1_D5]
-                a1 = mem64[stack + frame.s + _GF1_D2]
-                a0 *= a1
-                t0 = mem64[stack + frame.s + _GF1_D1]
-                t1 = mem64[stack + frame.s + _GF1_D6]
-                t0 *= t1
-                a0 -= t0                                // vb
-                if a0 <=s 0 then
-                    t0 = mem64[stack + frame.s + _GF1_D2]
-                    t1 = mem64[stack + frame.s + _GF1_D6]
+                    t0 = mem64[stack + frame.s + _G1_D1]
+                    t1 = mem64[stack + frame.s + _G1_D3]
                     if t0 >=s 0 then
                         if t1 <=s 0 then
                             a1 = t0
@@ -860,52 +755,194 @@ _gsdf_pt_tri_dist_q16:
                                 a0 <<= 12
                                 invoke mops.div_s64_checked
                                 a2 = r0
-                                a0 = mem64[stack + frame.s + _GF1_ACX]
+                                mem64[stack + frame.s + _G1_VQ] = a2
+                                a0 = mem64[stack + frame.s + _G1_ABX]
                                 a0 *= a2
-                                a1 = 12
-                                invoke mops.sar_mask64
+                                if_arch aarch64
+                                    asr @a0, @a0, 12
+                                elseif_arch x86_64
+                                    sar @a0, 12
+                                end
                                 t0 = mem64[ap + 0]
-                                t0 += r0
-                                mem64[stack + frame.s + _GF1_QX] = t0
-                                a0 = mem64[stack + frame.s + _GF1_ACY]
+                                t0 += a0
+                                mem64[stack + frame.s + _G1_QX] = t0
+
+                                a0 = mem64[stack + frame.s + _G1_ABY]
                                 a0 *= a2
-                                a1 = 12
-                                invoke mops.sar_mask64
+                                if_arch aarch64
+                                    asr @a0, @a0, 12
+                                elseif_arch x86_64
+                                    sar @a0, 12
+                                end
                                 t0 = mem64[ap + 8]
-                                t0 += r0
-                                mem64[stack + frame.s + _GF1_QY] = t0
-                                a0 = mem64[stack + frame.s + _GF1_ACZ]
+                                t0 += a0
+                                mem64[stack + frame.s + _G1_QY] = t0
+
+                                a0 = mem64[stack + frame.s + _G1_ABZ]
                                 a0 *= a2
-                                a1 = 12
-                                invoke mops.sar_mask64
+                                if_arch aarch64
+                                    asr @a0, @a0, 12
+                                elseif_arch x86_64
+                                    sar @a0, 12
+                                end
                                 t0 = mem64[ap + 16]
-                                t0 += r0
-                                mem64[stack + frame.s + _GF1_QZ] = t0
+                                t0 += a0
+                                mem64[stack + frame.s + _G1_QZ] = t0
                                 t0 = 1
-                                mem64[stack + frame.s + _GF1_DONE] = t0
+                                mem64[stack + frame.s + _G1_DONE] = t0
                             end
                         end
                     end
                 end
             end
 
-            t0 = mem64[stack + frame.s + _GF1_DONE]
+            t0 = mem64[stack + frame.s + _G1_DONE]
             if t0 == 0 then
-                // Region 6: Edge BC (va = d3*d6 - d5*d4 <= 0 && (d4-d3) >= 0 && (d5-d6) >= 0)
-                a0 = mem64[stack + frame.s + _GF1_D3]
-                a1 = mem64[stack + frame.s + _GF1_D6]
+                t0 = mem64[pp + 0]
+                t1 = mem64[cp + 0]
+                t0 -= t1
+                mem64[stack + frame.s + _G1_CPX] = t0
+                t0 = mem64[pp + 8]
+                t1 = mem64[cp + 8]
+                t0 -= t1
+                mem64[stack + frame.s + _G1_CPY] = t0
+                t0 = mem64[pp + 16]
+                t1 = mem64[cp + 16]
+                t0 -= t1
+                mem64[stack + frame.s + _G1_CPZ] = t0
+
+                a0 = mem64[stack + frame.s + _G1_ABX]
+                a1 = mem64[stack + frame.s + _G1_CPX]
                 a0 *= a1
-                t0 = mem64[stack + frame.s + _GF1_D5]
-                t1 = mem64[stack + frame.s + _GF1_D4]
+                t0 = mem64[stack + frame.s + _G1_ABY]
+                t1 = mem64[stack + frame.s + _G1_CPY]
                 t0 *= t1
-                a0 -= t0                                // va
+                a0 += t0
+                t0 = mem64[stack + frame.s + _G1_ABZ]
+                t1 = mem64[stack + frame.s + _G1_CPZ]
+                t0 *= t1
+                a0 += t0
+                if_arch aarch64
+                    asr @a0, @a0, 8
+                elseif_arch x86_64
+                    sar @a0, 8
+                end
+                mem64[stack + frame.s + _G1_D5] = a0
+
+                a0 = mem64[stack + frame.s + _G1_ACX]
+                a1 = mem64[stack + frame.s + _G1_CPX]
+                a0 *= a1
+                t0 = mem64[stack + frame.s + _G1_ACY]
+                t1 = mem64[stack + frame.s + _G1_CPY]
+                t0 *= t1
+                a0 += t0
+                t0 = mem64[stack + frame.s + _G1_ACZ]
+                t1 = mem64[stack + frame.s + _G1_CPZ]
+                t0 *= t1
+                a0 += t0
+                if_arch aarch64
+                    asr @a0, @a0, 8
+                elseif_arch x86_64
+                    sar @a0, 8
+                end
+                mem64[stack + frame.s + _G1_D6] = a0
+
+                t0 = mem64[stack + frame.s + _G1_D6]
+                t1 = mem64[stack + frame.s + _G1_D5]
+                if t0 >=s 0 then
+                    if t1 <=s t0 then
+                        t0 = mem64[cp + 0]
+                        mem64[stack + frame.s + _G1_QX] = t0
+                        t0 = mem64[cp + 8]
+                        mem64[stack + frame.s + _G1_QY] = t0
+                        t0 = mem64[cp + 16]
+                        mem64[stack + frame.s + _G1_QZ] = t0
+                        movi @t0, 4096
+                        mem64[stack + frame.s + _G1_WQ] = t0
+                        t0 = 1
+                        mem64[stack + frame.s + _G1_DONE] = t0
+                    end
+                end
+            end
+
+            t0 = mem64[stack + frame.s + _G1_DONE]
+            if t0 == 0 then
+                a0 = mem64[stack + frame.s + _G1_D5]
+                a1 = mem64[stack + frame.s + _G1_D2]
+                a0 *= a1
+                t0 = mem64[stack + frame.s + _G1_D1]
+                t1 = mem64[stack + frame.s + _G1_D6]
+                t0 *= t1
+                a0 -= t0
                 if a0 <=s 0 then
-                    t0 = mem64[stack + frame.s + _GF1_D4]
-                    t1 = mem64[stack + frame.s + _GF1_D3]
-                    t0 -= t1                            // d4 - d3
-                    a2 = mem64[stack + frame.s + _GF1_D5]
-                    a3 = mem64[stack + frame.s + _GF1_D6]
-                    a2 -= a3                            // d5 - d6
+                    t0 = mem64[stack + frame.s + _G1_D2]
+                    t1 = mem64[stack + frame.s + _G1_D6]
+                    if t0 >=s 0 then
+                        if t1 <=s 0 then
+                            a1 = t0
+                            a1 -= t1
+                            if a1 >s 0 then
+                                a0 = t0
+                                a0 <<= 12
+                                invoke mops.div_s64_checked
+                                a2 = r0
+                                mem64[stack + frame.s + _G1_WQ] = a2
+                                a0 = mem64[stack + frame.s + _G1_ACX]
+                                a0 *= a2
+                                if_arch aarch64
+                                    asr @a0, @a0, 12
+                                elseif_arch x86_64
+                                    sar @a0, 12
+                                end
+                                t0 = mem64[ap + 0]
+                                t0 += a0
+                                mem64[stack + frame.s + _G1_QX] = t0
+
+                                a0 = mem64[stack + frame.s + _G1_ACY]
+                                a0 *= a2
+                                if_arch aarch64
+                                    asr @a0, @a0, 12
+                                elseif_arch x86_64
+                                    sar @a0, 12
+                                end
+                                t0 = mem64[ap + 8]
+                                t0 += a0
+                                mem64[stack + frame.s + _G1_QY] = t0
+
+                                a0 = mem64[stack + frame.s + _G1_ACZ]
+                                a0 *= a2
+                                if_arch aarch64
+                                    asr @a0, @a0, 12
+                                elseif_arch x86_64
+                                    sar @a0, 12
+                                end
+                                t0 = mem64[ap + 16]
+                                t0 += a0
+                                mem64[stack + frame.s + _G1_QZ] = t0
+                                t0 = 1
+                                mem64[stack + frame.s + _G1_DONE] = t0
+                            end
+                        end
+                    end
+                end
+            end
+
+            t0 = mem64[stack + frame.s + _G1_DONE]
+            if t0 == 0 then
+                a0 = mem64[stack + frame.s + _G1_D3]
+                a1 = mem64[stack + frame.s + _G1_D6]
+                a0 *= a1
+                t0 = mem64[stack + frame.s + _G1_D5]
+                t1 = mem64[stack + frame.s + _G1_D4]
+                t0 *= t1
+                a0 -= t0
+                if a0 <=s 0 then
+                    t0 = mem64[stack + frame.s + _G1_D4]
+                    t1 = mem64[stack + frame.s + _G1_D3]
+                    t0 -= t1
+                    a2 = mem64[stack + frame.s + _G1_D5]
+                    a3 = mem64[stack + frame.s + _G1_D6]
+                    a2 -= a3
                     if t0 >=s 0 then
                         if a2 >=s 0 then
                             a1 = t0
@@ -914,232 +951,238 @@ _gsdf_pt_tri_dist_q16:
                                 a0 = t0
                                 a0 <<= 12
                                 invoke mops.div_s64_checked
-                                a2 = r0                 // w_q12 along B->C
+                                a2 = r0
+                                mem64[stack + frame.s + _G1_WQ] = a2
+                                movi @t0, 4096
+                                t0 -= a2
+                                mem64[stack + frame.s + _G1_VQ] = t0
+
                                 a0 = mem64[cp + 0]
                                 t0 = mem64[pbp + 0]
                                 a0 -= t0
                                 a0 *= a2
-                                a1 = 12
-                                invoke mops.sar_mask64
-                                t0 = mem64[pbp + 0]
-                                t0 += r0
-                                mem64[stack + frame.s + _GF1_QX] = t0
+                                if_arch aarch64
+                                    asr @a0, @a0, 12
+                                elseif_arch x86_64
+                                    sar @a0, 12
+                                end
+                                t0 += a0
+                                mem64[stack + frame.s + _G1_QX] = t0
+
                                 a0 = mem64[cp + 8]
                                 t0 = mem64[pbp + 8]
                                 a0 -= t0
                                 a0 *= a2
-                                a1 = 12
-                                invoke mops.sar_mask64
-                                t0 = mem64[pbp + 8]
-                                t0 += r0
-                                mem64[stack + frame.s + _GF1_QY] = t0
+                                if_arch aarch64
+                                    asr @a0, @a0, 12
+                                elseif_arch x86_64
+                                    sar @a0, 12
+                                end
+                                t0 += a0
+                                mem64[stack + frame.s + _G1_QY] = t0
+
                                 a0 = mem64[cp + 16]
                                 t0 = mem64[pbp + 16]
                                 a0 -= t0
                                 a0 *= a2
-                                a1 = 12
-                                invoke mops.sar_mask64
-                                t0 = mem64[pbp + 16]
-                                t0 += r0
-                                mem64[stack + frame.s + _GF1_QZ] = t0
+                                if_arch aarch64
+                                    asr @a0, @a0, 12
+                                elseif_arch x86_64
+                                    sar @a0, 12
+                                end
+                                t0 += a0
+                                mem64[stack + frame.s + _G1_QZ] = t0
                                 t0 = 1
-                                mem64[stack + frame.s + _GF1_DONE] = t0
+                                mem64[stack + frame.s + _G1_DONE] = t0
                             end
                         end
                     end
                 end
             end
 
-            t0 = mem64[stack + frame.s + _GF1_DONE]
+            t0 = mem64[stack + frame.s + _G1_DONE]
             if t0 == 0 then
-                // Region 7: Interior of triangle (va, vb, vc > 0)
-                // va = d3*d6 - d5*d4, vb = d5*d2 - d1*d6, vc = d1*d4 - d3*d2
-                a0 = mem64[stack + frame.s + _GF1_D3]
-                a1 = mem64[stack + frame.s + _GF1_D6]
+                a0 = mem64[stack + frame.s + _G1_D3]
+                a1 = mem64[stack + frame.s + _G1_D6]
                 a0 *= a1
-                t0 = mem64[stack + frame.s + _GF1_D5]
-                t1 = mem64[stack + frame.s + _GF1_D4]
+                t0 = mem64[stack + frame.s + _G1_D5]
+                t1 = mem64[stack + frame.s + _G1_D4]
                 t0 *= t1
-                a0 -= t0                                // va -> keep in a2
+                a0 -= t0
                 a2 = a0
 
-                a0 = mem64[stack + frame.s + _GF1_D5]
-                a1 = mem64[stack + frame.s + _GF1_D2]
+                a0 = mem64[stack + frame.s + _G1_D5]
+                a1 = mem64[stack + frame.s + _G1_D2]
                 a0 *= a1
-                t0 = mem64[stack + frame.s + _GF1_D1]
-                t1 = mem64[stack + frame.s + _GF1_D6]
+                t0 = mem64[stack + frame.s + _G1_D1]
+                t1 = mem64[stack + frame.s + _G1_D6]
                 t0 *= t1
-                a0 -= t0                                // vb -> keep in a3
+                a0 -= t0
                 a3 = a0
 
-                a0 = mem64[stack + frame.s + _GF1_D1]
-                a1 = mem64[stack + frame.s + _GF1_D4]
+                a0 = mem64[stack + frame.s + _G1_D1]
+                a1 = mem64[stack + frame.s + _G1_D4]
                 a0 *= a1
-                t0 = mem64[stack + frame.s + _GF1_D3]
-                t1 = mem64[stack + frame.s + _GF1_D2]
+                t0 = mem64[stack + frame.s + _G1_D3]
+                t1 = mem64[stack + frame.s + _G1_D2]
                 t0 *= t1
-                a0 -= t0                                // vc
+                a0 -= t0
 
                 a1 = a2
                 a1 += a3
-                a1 += a0                                // denom = va + vb + vc
+                a1 += a0
                 if a1 >s 0 then
-                    // v_q12 = (vb << 12) / denom, w_q12 = (vc << 12) / denom
-                    // Reuse bpx/bpy as v_q12/w_q12 temp storage
-                    mem64[stack + frame.s + _GF1_CPX] = a0       // save vc
-                    mem64[stack + frame.s + _GF1_CPY] = a1       // save denom
+                    mem64[stack + frame.s + _G1_CPX] = a0
+                    mem64[stack + frame.s + _G1_CPY] = a1
                     a0 = a3
                     a0 <<= 12
                     invoke mops.div_s64_checked
-                    mem64[stack + frame.s + _GF1_BPX] = r0       // v_q12
-                    a0 = mem64[stack + frame.s + _GF1_CPX]
+                    mem64[stack + frame.s + _G1_VQ] = r0
+                    a0 = mem64[stack + frame.s + _G1_CPX]
                     a0 <<= 12
-                    a1 = mem64[stack + frame.s + _GF1_CPY]
+                    a1 = mem64[stack + frame.s + _G1_CPY]
                     invoke mops.div_s64_checked
-                    mem64[stack + frame.s + _GF1_BPY] = r0       // w_q12
+                    mem64[stack + frame.s + _G1_WQ] = r0
 
-                    a2 = mem64[stack + frame.s + _GF1_BPX]
-                    a3 = mem64[stack + frame.s + _GF1_BPY]
-                    // Q = A + (ab * v_q12 + ac * w_q12) >> 12
-                    a0 = mem64[stack + frame.s + _GF1_ABX]
+                    a2 = mem64[stack + frame.s + _G1_VQ]
+                    a3 = mem64[stack + frame.s + _G1_WQ]
+
+                    a0 = mem64[stack + frame.s + _G1_ABX]
                     a0 *= a2
-                    t0 = mem64[stack + frame.s + _GF1_ACX]
+                    t0 = mem64[stack + frame.s + _G1_ACX]
                     t0 *= a3
                     a0 += t0
-                    a1 = 12
-                    invoke mops.sar_mask64
+                    if_arch aarch64
+                        asr @a0, @a0, 12
+                    elseif_arch x86_64
+                        sar @a0, 12
+                    end
                     t0 = mem64[ap + 0]
-                    t0 += r0
-                    mem64[stack + frame.s + _GF1_QX] = t0
+                    t0 += a0
+                    mem64[stack + frame.s + _G1_QX] = t0
 
-                    a2 = mem64[stack + frame.s + _GF1_BPX]
-                    a3 = mem64[stack + frame.s + _GF1_BPY]
-                    a0 = mem64[stack + frame.s + _GF1_ABY]
+                    a0 = mem64[stack + frame.s + _G1_ABY]
                     a0 *= a2
-                    t0 = mem64[stack + frame.s + _GF1_ACY]
+                    t0 = mem64[stack + frame.s + _G1_ACY]
                     t0 *= a3
                     a0 += t0
-                    a1 = 12
-                    invoke mops.sar_mask64
+                    if_arch aarch64
+                        asr @a0, @a0, 12
+                    elseif_arch x86_64
+                        sar @a0, 12
+                    end
                     t0 = mem64[ap + 8]
-                    t0 += r0
-                    mem64[stack + frame.s + _GF1_QY] = t0
+                    t0 += a0
+                    mem64[stack + frame.s + _G1_QY] = t0
 
-                    a2 = mem64[stack + frame.s + _GF1_BPX]
-                    a3 = mem64[stack + frame.s + _GF1_BPY]
-                    a0 = mem64[stack + frame.s + _GF1_ABZ]
+                    a0 = mem64[stack + frame.s + _G1_ABZ]
                     a0 *= a2
-                    t0 = mem64[stack + frame.s + _GF1_ACZ]
+                    t0 = mem64[stack + frame.s + _G1_ACZ]
                     t0 *= a3
                     a0 += t0
-                    a1 = 12
-                    invoke mops.sar_mask64
+                    if_arch aarch64
+                        asr @a0, @a0, 12
+                    elseif_arch x86_64
+                        sar @a0, 12
+                    end
                     t0 = mem64[ap + 16]
-                    t0 += r0
-                    mem64[stack + frame.s + _GF1_QZ] = t0
+                    t0 += a0
+                    mem64[stack + frame.s + _G1_QZ] = t0
                 else
-                    // Degenerate zero-area triangle -> vertex A
                     t0 = mem64[ap + 0]
-                    mem64[stack + frame.s + _GF1_QX] = t0
+                    mem64[stack + frame.s + _G1_QX] = t0
                     t0 = mem64[ap + 8]
-                    mem64[stack + frame.s + _GF1_QY] = t0
+                    mem64[stack + frame.s + _G1_QY] = t0
                     t0 = mem64[ap + 16]
-                    mem64[stack + frame.s + _GF1_QZ] = t0
+                    mem64[stack + frame.s + _G1_QZ] = t0
                 end
             end
 
-            // Return exact dist_q16 = sqrt((P - Q)^2 in Q8.8) * 256.0
+            a0 = mem64[stack + frame.s + _G1_OUTVW]
+            t0 = mem64[stack + frame.s + _G1_VQ]
+            mem64[a0 + 0] = t0
+            t0 = mem64[stack + frame.s + _G1_WQ]
+            mem64[a0 + 8] = t0
+
             t0 = mem64[pp + 0]
-            t1 = mem64[stack + frame.s + _GF1_QX]
+            t1 = mem64[stack + frame.s + _G1_QX]
             t0 -= t1
             t0 *= t0
-            a0 = t0
+            r0 = t0
             t0 = mem64[pp + 8]
-            t1 = mem64[stack + frame.s + _GF1_QY]
+            t1 = mem64[stack + frame.s + _G1_QY]
             t0 -= t1
             t0 *= t0
-            a0 += t0
+            r0 += t0
             t0 = mem64[pp + 16]
-            t1 = mem64[stack + frame.s + _GF1_QZ]
+            t1 = mem64[stack + frame.s + _G1_QZ]
             t0 -= t1
             t0 *= t0
-            a0 += t0
-            invoke fm.i64_to_f64
-            a0 = r0
-            invoke fm.f64_sqrt
-            a0 = r0
-            movi @a1, 0x4070000000000000                // * 256.0 (Q8.8 -> Q16.16)
-            invoke fm.f64_mul
-            a0 = r0
-            invoke fm.f64_to_i64_trunc
+            r0 += t0
         end
         ret
     end
 
-// ---- Main Converter: Triangle Soup -> MagicaCSG 64^3 SDF + Blended Color Volume ----
-// sdf_grid_build_from_meshes(arg0=*SdfGrid, arg1=**EditMesh arr, arg2=mcnt, arg3=*MeshInvariants scene_inv) -> ret0=REGI_OK
+// ---- Main Converter: Triangle Soup -> Sparse 256^3 2-Level MagicaCSG Brick Volume ----
 align 4
 sdf_grid_build_from_meshes:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(s: u8[368]), align 16
-            let g @ abi.s0, arr @ abi.s1, inv @ abi.s2, dist_p @ abi.s3, rgb_p @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(s: u8[512]), align 16
+            let g @ abi.s0, arr @ abi.s1, inv @ abi.s2, bdist @ abi.s3, brgb @ abi.s4
             g = a0
             arr = a1
-            mem64[stack + frame.s + _GF2_MCNT] = a2
+            mem64[stack + frame.s + _G2_MCNT] = a2
             inv = a3
-            dist_p = mem64[g + SdfGrid.dist_p]
-            rgb_p = mem64[g + SdfGrid.rgb_p]
+            bdist = mem64[g + SdfGrid.b_dist_p]
+            brgb = mem64[g + SdfGrid.b_rgb_p]
 
-            if dist_p == 0 then
+            if bdist == 0 then
                 r0 = abi0.REGI_ERR_INVAL
             else
-                // 1. Fit cubic 64^3 world bounds around scene_inv with 16% margin
                 a0 = mem64[inv + abi0.MeshInvariants.bbox_max_x]
                 a1 = mem64[inv + abi0.MeshInvariants.bbox_min_x]
                 invoke fm.f64_sub
-                mem64[stack + frame.s + _GF2_SPAN] = r0
+                mem64[stack + frame.s + _G2_SPAN] = r0
 
                 a0 = mem64[inv + abi0.MeshInvariants.bbox_max_y]
                 a1 = mem64[inv + abi0.MeshInvariants.bbox_min_y]
                 invoke fm.f64_sub
                 a0 = r0
-                a1 = mem64[stack + frame.s + _GF2_SPAN]
+                a1 = mem64[stack + frame.s + _G2_SPAN]
                 invoke fm.f64_max
-                mem64[stack + frame.s + _GF2_SPAN] = r0
+                mem64[stack + frame.s + _G2_SPAN] = r0
 
                 a0 = mem64[inv + abi0.MeshInvariants.bbox_max_z]
                 a1 = mem64[inv + abi0.MeshInvariants.bbox_min_z]
                 invoke fm.f64_sub
                 a0 = r0
-                a1 = mem64[stack + frame.s + _GF2_SPAN]
+                a1 = mem64[stack + frame.s + _G2_SPAN]
                 invoke fm.f64_max
                 a0 = r0
-                movi @a1, 0x3F1A36E2EB1C432D            // min span 1e-4
+                movi @a1, 0x3F1A36E2EB1C432D
                 invoke fm.f64_max
                 a0 = r0
-                movi @a1, 0x3FF2E147AE147AE1            // * 1.18 margin
+                movi @a1, 0x3FF147AE147AE148
                 invoke fm.f64_mul
-                mem64[stack + frame.s + _GF2_SPAN] = r0
+                mem64[stack + frame.s + _G2_SPAN] = r0
 
-                // cell = span / 64.0, inv_cell = 64.0 / span
                 a0 = r0
-                movi @a1, 0x4050000000000000            // 64.0
+                movi @a1, 0x4070000000000000
                 invoke fm.f64_div
                 mem64[g + SdfGrid.cell] = r0
-                movi @a0, 0x4050000000000000            // 64.0
-                a1 = mem64[stack + frame.s + _GF2_SPAN]
+                movi @a0, 0x4070000000000000
+                a1 = mem64[stack + frame.s + _G2_SPAN]
                 invoke fm.f64_div
                 mem64[g + SdfGrid.inv_cell] = r0
 
-                // half_span = span * 0.5; origin = center - half_span
-                a0 = mem64[stack + frame.s + _GF2_SPAN]
+                a0 = mem64[stack + frame.s + _G2_SPAN]
                 movi @a1, fm.F64_HALF
                 invoke fm.f64_mul
-                mem64[stack + frame.s + _GF2_SPAN] = r0          // reuse as half_span
+                mem64[stack + frame.s + _G2_SPAN] = r0
 
                 a0 = mem64[inv + abi0.MeshInvariants.bbox_min_x]
                 a1 = mem64[inv + abi0.MeshInvariants.bbox_max_x]
@@ -1148,7 +1191,7 @@ sdf_grid_build_from_meshes:
                 movi @a1, fm.F64_HALF
                 invoke fm.f64_mul
                 a0 = r0
-                a1 = mem64[stack + frame.s + _GF2_SPAN]
+                a1 = mem64[stack + frame.s + _G2_SPAN]
                 invoke fm.f64_sub
                 mem64[g + SdfGrid.ox] = r0
 
@@ -1159,7 +1202,7 @@ sdf_grid_build_from_meshes:
                 movi @a1, fm.F64_HALF
                 invoke fm.f64_mul
                 a0 = r0
-                a1 = mem64[stack + frame.s + _GF2_SPAN]
+                a1 = mem64[stack + frame.s + _G2_SPAN]
                 invoke fm.f64_sub
                 mem64[g + SdfGrid.oy] = r0
 
@@ -1170,139 +1213,128 @@ sdf_grid_build_from_meshes:
                 movi @a1, fm.F64_HALF
                 invoke fm.f64_mul
                 a0 = r0
-                a1 = mem64[stack + frame.s + _GF2_SPAN]
+                a1 = mem64[stack + frame.s + _G2_SPAN]
                 invoke fm.f64_sub
                 mem64[g + SdfGrid.oz] = r0
 
-                // 2. Clear dist[] = GSDF_FAR + GSDF_BIAS (biased +1048576 so Fast Sweeping stays strictly positive!), rgb[] = warm clay default
+                // Clear 32^3 brick directory (128 KiB) & reset brick_count = 0
+                a0 = mem64[g + SdfGrid.map_p]
                 t0 = 0
-                movi @t1, GSDF_N3
-                movi @a0, 5242880                       // GSDF_FAR (4194304) + BIAS (1048576)
-                movi @a1, 0x00C8C0B8
+                movi @t1, 131072
+                a1 = -1
                 while t0 <u t1 do
-                    a2 = t0
-                    a2 <<= 2
-                    mem32[dist_p + a2] = a0:32
-                    mem32[rgb_p + a2] = a1:32
-                    t0 += 1
+                    mem64[a0 + t0] = a1
+                    t0 += 8
                 end
+                t0 = 0
+                mem32[g + SdfGrid.brick_count] = t0:32
 
-                // Precompute smin reciprocals & narrow-band padding
                 t0 = mem32[g + SdfGrid.smooth_k]
-                mem64[stack + frame.s + _GF2_K_SM] = t0
+                mem64[stack + frame.s + _G2_KSM] = t0
                 if t0 >s 0 then
-                    // inv_4k = floor(2^32 / (4 * k))
                     a0 = t0
                     a0 <<= 2
                     invoke fm.i64_to_f64
                     a1 = r0
-                    movi @a0, 0x41F0000000000000        // 2^32
+                    movi @a0, 0x4170000000000000
                     invoke fm.f64_div
                     a0 = r0
                     invoke fm.f64_to_i64_trunc
-                    mem64[stack + frame.s + _GF2_INV_4K] = r0
+                    mem64[stack + frame.s + _G2_INV4K] = r0
 
-                    // inv_k128 = floor(128 * 65536 / k)
-                    a0 = mem64[stack + frame.s + _GF2_K_SM]
+                    a0 = mem64[stack + frame.s + _G2_KSM]
                     invoke fm.i64_to_f64
                     a1 = r0
-                    movi @a0, 0x4160000000000000        // 8388608.0 = 128 * 65536
+                    movi @a0, 0x40E0000000000000
                     invoke fm.f64_div
                     a0 = r0
                     invoke fm.f64_to_i64_trunc
-                    mem64[stack + frame.s + _GF2_INV_K128] = r0
+                    mem64[stack + frame.s + _G2_INVK128] = r0
 
-                    t0 = mem64[stack + frame.s + _GF2_K_SM]
-                    t0 >>= 16
-                    t0 += 2
-                    if t0 >s 4 then
-                        t0 = 4                          // cap narrow band at +-4 voxels for real-time speed!
+                    t0 = mem64[stack + frame.s + _G2_KSM]
+                    t0 >>= 8
+                    t0 += 1
+                    if t0 <s 2 then
+                        t0 = 2
                     end
-                    mem64[stack + frame.s + _GF2_PAD] = t0
+                    if t0 >s 3 then
+                        t0 = 3
+                    end
+                    mem64[stack + frame.s + _G2_PAD] = t0
                 else
                     t0 = 0
-                    mem64[stack + frame.s + _GF2_INV_4K] = t0
-                    mem64[stack + frame.s + _GF2_INV_K128] = t0
+                    mem64[stack + frame.s + _G2_INV4K] = t0
+                    mem64[stack + frame.s + _G2_INVK128] = t0
                     t0 = 2
-                    mem64[stack + frame.s + _GF2_PAD] = t0
+                    mem64[stack + frame.s + _G2_PAD] = t0
                 end
 
-                // Track active tight grid AABB
-                t0 = 63
-                mem64[stack + frame.s + _GF2_GMIN_X] = t0
-                mem64[stack + frame.s + _GF2_GMIN_Y] = t0
-                mem64[stack + frame.s + _GF2_GMIN_Z] = t0
-                t0 = 0
-                mem64[stack + frame.s + _GF2_GMAX_X] = t0
-                mem64[stack + frame.s + _GF2_GMAX_Y] = t0
-                mem64[stack + frame.s + _GF2_GMAX_Z] = t0
+                t0 = mem64[stack + frame.s + _G2_PAD]
+                t0 <<= 6
+                t0 += 32
+                mem64[stack + frame.s + _G2_MAXDP] = t0
+                t0 *= t0
+                mem64[stack + frame.s + _G2_MAXD2] = t0
 
-                // 3. Per-Mesh Exact Voronoi Hard-Min -> Cross-Mesh MagicaCSG Polynomial smin + RGB Blend!
-                //    (Eliminates all internal triangle-edge seam ripples while keeping lush MagicaCSG fillets between parts!)
+                t0 = 254
+                mem64[stack + frame.s + _G2_GMIN_X] = t0
+                mem64[stack + frame.s + _G2_GMIN_Y] = t0
+                mem64[stack + frame.s + _G2_GMIN_Z] = t0
+                t0 = 1
+                mem64[stack + frame.s + _G2_GMAX_X] = t0
+                mem64[stack + frame.s + _G2_GMAX_Y] = t0
+                mem64[stack + frame.s + _G2_GMAX_Z] = t0
+
                 t0 = 0
-                mem64[stack + frame.s + _GF2_MI] = t0
-                t1 = mem64[stack + frame.s + _GF2_MCNT]
+                mem64[stack + frame.s + _G2_MI] = t0
+                t1 = mem64[stack + frame.s + _G2_MCNT]
                 while t0 <u t1 do
                     a0 = t0
                     a0 <<= 3
                     a0 = mem64[arr + a0]
-                    mem64[stack + frame.s + _GF2_MP] = a0
+                    mem64[stack + frame.s + _G2_MP] = a0
 
-                    // Clear per-mesh scratch mdist_p to GSDF_FAR + BIAS (5242880)
-                    a1 = mem64[g + SdfGrid.mdist_p]
                     t0 = 0
-                    movi @t1, GSDF_N3
-                    movi @a2, 5242880
-                    while t0 <u t1 do
-                        a3 = t0
-                        a3 <<= 2
-                        mem32[a1 + a3] = a2:32
-                        t0 += 1
-                    end
-
-                    a0 = mem64[stack + frame.s + _GF2_MP]
-                    t0 = 0
-                    mem64[stack + frame.s + _GF2_EX_P] = t0
+                    mem64[stack + frame.s + _G2_EX_P] = t0
                     t0 = mem32[a0 + abi0.EditMesh.flags]
                     t0 &= abi0.MESH_FLAG_HAS_EXTRA
                     if t0 ~= 0 then
                         t0 = mem64[a0 + abi0.EditMesh.name_off]
-                        mem64[stack + frame.s + _GF2_EX_P] = t0
+                        mem64[stack + frame.s + _G2_EX_P] = t0
                     end
 
+                    t0 = mem32[a0 + abi0.EditMesh.mat_rgba]
+                    t0 &= 0x00FFFFFF
+                    mem64[stack + frame.s + _G2_FLATRGB] = t0
+
                     t0 = mem32[a0 + abi0.EditMesh.tri_count]
-                    mem64[stack + frame.s + _GF2_TCNT] = t0
+                    mem64[stack + frame.s + _G2_TCNT] = t0
                     t0 = 0
-                    mem64[stack + frame.s + _GF2_TI] = t0
-                    t1 = mem64[stack + frame.s + _GF2_TCNT]
+                    mem64[stack + frame.s + _G2_TI] = t0
+                    t1 = mem64[stack + frame.s + _G2_TCNT]
                     while t0 <u t1 do
-                        a0 = mem64[stack + frame.s + _GF2_MP]
+                        a0 = mem64[stack + frame.s + _G2_MP]
                         a1 = t0
                         a1 <<= 2
 
-                        // Load sv0, sv1, v2 indices -> store in cx, cy, cz temporarily
                         a2 = mem64[a0 + abi0.EditMesh.tris_i0]
                         a3 = mem32[a2 + a1]
-                        mem64[stack + frame.s + _GF2_CX] = a3
+                        mem64[stack + frame.s + _G2_CX] = a3
                         a2 = mem64[a0 + abi0.EditMesh.tris_i1]
                         a3 = mem32[a2 + a1]
-                        mem64[stack + frame.s + _GF2_CY] = a3
+                        mem64[stack + frame.s + _G2_CY] = a3
                         a2 = mem64[a0 + abi0.EditMesh.tris_i2]
                         a3 = mem32[a2 + a1]
-                        mem64[stack + frame.s + _GF2_CZ] = a3
+                        mem64[stack + frame.s + _G2_CZ] = a3
 
-                        // Sample triangle albedo RGB (UV centroid from active material slot, or EditMesh.mat_rgba!)
-                        a3 = mem32[a0 + abi0.EditMesh.mat_rgba]
-                        a3 &= 0x00FFFFFF
-                        mem64[stack + frame.s + _GF2_TRI_RGB] = a3
-
-                        t0 = mem64[stack + frame.s + _GF2_EX_P]
+                        t0 = 0
+                        mem64[stack + frame.s + _G2_TEX_P] = t0
+                        t0 = mem64[stack + frame.s + _G2_EX_P]
                         if t0 ~= 0 then
-                            // Select texture slot from tri_tags[ti] (0..3, fallback slot 0)
                             a1 = 0
                             a2 = mem64[a0 + abi0.EditMesh.tri_tags]
                             if a2 ~= 0 then
-                                t1 = mem64[stack + frame.s + _GF2_TI]
+                                t1 = mem64[stack + frame.s + _G2_TI]
                                 t1 <<= 1
                                 a1 = mem16[a2 + t1]
                                 if a1 >u 3 then
@@ -1310,8 +1342,8 @@ sdf_grid_build_from_meshes:
                                 end
                             end
                             a3 = 0
-                            a2 = 0                      // tex_w
-                            t1 = 0                      // tex_h
+                            a2 = 0
+                            t1 = 0
                             if a1 >=u 1 then
                                 a1 -= 1
                                 a2 = 24
@@ -1333,139 +1365,103 @@ sdf_grid_build_from_meshes:
                             if a3 ~= 0 then
                                 if a2 >u 0 then
                                     if t1 >u 0 then
-                                        // Sample texture at triangle centroid UV = (u0+u1+u2)/3, (sv0+sv1+v2)/3
-                                        mem64[stack + frame.s + _GF2_IDX] = a3           // save tex_rgba
-                                        mem64[stack + frame.s + _GF2_D_OLD] = a2         // save tex_w
-                                        mem64[stack + frame.s + _GF2_D_NEW] = t1         // save tex_h
-
-                                        a2 = mem64[t0 + abi0.MeshExtra.uv_u]
-                                        a0 = mem64[stack + frame.s + _GF2_CX]
-                                        a0 <<= 2
-                                        a0 = mem32[a2 + a0]
-                                        invoke fm.f32_to_f64_bits
-                                        addr_stack @a1, frame.s
-                                        a1 += _GF2_PA
-                                        mem64[a1 + 0] = r0
-                                        t0 = mem64[stack + frame.s + _GF2_EX_P]
-                                        a2 = mem64[t0 + abi0.MeshExtra.uv_u]
-                                        a0 = mem64[stack + frame.s + _GF2_CY]
-                                        a0 <<= 2
-                                        a0 = mem32[a2 + a0]
-                                        invoke fm.f32_to_f64_bits
-                                        a0 = r0
-                                        addr_stack @a1, frame.s
-                                        a1 += _GF2_PA
-                                        a1 = mem64[a1 + 0]
-                                        invoke fm.f64_add
-                                        addr_stack @a1, frame.s
-                                        a1 += _GF2_PA
-                                        mem64[a1 + 0] = r0
-                                        t0 = mem64[stack + frame.s + _GF2_EX_P]
-                                        a2 = mem64[t0 + abi0.MeshExtra.uv_u]
-                                        a0 = mem64[stack + frame.s + _GF2_CZ]
-                                        a0 <<= 2
-                                        a0 = mem32[a2 + a0]
-                                        invoke fm.f32_to_f64_bits
-                                        a0 = r0
-                                        addr_stack @a1, frame.s
-                                        a1 += _GF2_PA
-                                        a1 = mem64[a1 + 0]
-                                        invoke fm.f64_add
-                                        a0 = r0
-                                        movi @a1, 0x3FD5555555555555
-                                        invoke fm.f64_mul    // * 1/3
-                                        addr_stack @a1, frame.s
-                                        a1 += _GF2_PA
-                                        mem64[a1 + 0] = r0
-                                        a0 = mem64[stack + frame.s + _GF2_D_OLD]
+                                        mem64[stack + frame.s + _G2_TEX_P] = a3
+                                        mem64[stack + frame.s + _G2_TEX_W] = a2
+                                        mem64[stack + frame.s + _G2_TEX_H] = t1
+                                        a0 = a2
+                                        a0 <<= 12
                                         invoke fm.i64_to_f64
+                                        mem64[stack + frame.s + _G2_FTW] = r0
+                                        a0 = mem64[stack + frame.s + _G2_TEX_H]
+                                        a0 <<= 12
+                                        invoke fm.i64_to_f64
+                                        mem64[stack + frame.s + _G2_FTH] = r0
+
+                                        t0 = mem64[stack + frame.s + _G2_EX_P]
+                                        a2 = mem64[t0 + abi0.MeshExtra.uv_u]
+                                        a0 = mem64[stack + frame.s + _G2_CX]
+                                        a0 <<= 2
+                                        a0 = mem32[a2 + a0]
+                                        invoke fm.f32_to_f64_bits
                                         a0 = r0
-                                        addr_stack @a1, frame.s
-                                        a1 += _GF2_PA
-                                        a1 = mem64[a1 + 0]
+                                        a1 = mem64[stack + frame.s + _G2_FTW]
                                         invoke fm.f64_mul
                                         a0 = r0
                                         invoke fm.f64_to_i64_trunc
-                                        a1 = mem64[stack + frame.s + _GF2_D_OLD]
-                                        a1 -= 1
-                                        r0 &= a1
-                                        addr_stack @a1, frame.s
-                                        a1 += _GF2_PA
-                                        mem64[a1 + 0] = r0    // tx
+                                        mem64[stack + frame.s + _G2_U0] = r0
 
-                                        t0 = mem64[stack + frame.s + _GF2_EX_P]
-                                        a2 = mem64[t0 + abi0.MeshExtra.uv_v]
-                                        a0 = mem64[stack + frame.s + _GF2_CX]
-                                        a0 <<= 2
-                                        a0 = mem32[a2 + a0]
-                                        invoke fm.f32_to_f64_bits
-                                        addr_stack @a1, frame.s
-                                        a1 += _GF2_PB
-                                        mem64[a1 + 0] = r0
-                                        t0 = mem64[stack + frame.s + _GF2_EX_P]
-                                        a2 = mem64[t0 + abi0.MeshExtra.uv_v]
-                                        a0 = mem64[stack + frame.s + _GF2_CY]
+                                        t0 = mem64[stack + frame.s + _G2_EX_P]
+                                        a2 = mem64[t0 + abi0.MeshExtra.uv_u]
+                                        a0 = mem64[stack + frame.s + _G2_CY]
                                         a0 <<= 2
                                         a0 = mem32[a2 + a0]
                                         invoke fm.f32_to_f64_bits
                                         a0 = r0
-                                        addr_stack @a1, frame.s
-                                        a1 += _GF2_PB
-                                        a1 = mem64[a1 + 0]
-                                        invoke fm.f64_add
-                                        addr_stack @a1, frame.s
-                                        a1 += _GF2_PB
-                                        mem64[a1 + 0] = r0
-                                        t0 = mem64[stack + frame.s + _GF2_EX_P]
-                                        a2 = mem64[t0 + abi0.MeshExtra.uv_v]
-                                        a0 = mem64[stack + frame.s + _GF2_CZ]
-                                        a0 <<= 2
-                                        a0 = mem32[a2 + a0]
-                                        invoke fm.f32_to_f64_bits
-                                        a0 = r0
-                                        addr_stack @a1, frame.s
-                                        a1 += _GF2_PB
-                                        a1 = mem64[a1 + 0]
-                                        invoke fm.f64_add
-                                        a0 = r0
-                                        movi @a1, 0x3FD5555555555555
-                                        invoke fm.f64_mul
-                                        addr_stack @a1, frame.s
-                                        a1 += _GF2_PB
-                                        mem64[a1 + 0] = r0
-                                        a0 = mem64[stack + frame.s + _GF2_D_NEW]
-                                        invoke fm.i64_to_f64
-                                        a0 = r0
-                                        addr_stack @a1, frame.s
-                                        a1 += _GF2_PB
-                                        a1 = mem64[a1 + 0]
+                                        a1 = mem64[stack + frame.s + _G2_FTW]
                                         invoke fm.f64_mul
                                         a0 = r0
                                         invoke fm.f64_to_i64_trunc
-                                        a1 = mem64[stack + frame.s + _GF2_D_NEW]
-                                        a1 -= 1
-                                        r0 &= a1    // ty
+                                        mem64[stack + frame.s + _G2_U1] = r0
 
-                                        a2 = mem64[stack + frame.s + _GF2_D_OLD]
-                                        r0 *= a2
-                                        addr_stack @a1, frame.s
-                                        a1 += _GF2_PA
-                                        a1 = mem64[a1 + 0]
-                                        r0 += a1
-                                        r0 <<= 2
-                                        a3 = mem64[stack + frame.s + _GF2_IDX]
-                                        a0 = mem32[a3 + r0]
-                                        a0 &= 0x00FFFFFF
-                                        mem64[stack + frame.s + _GF2_TRI_RGB] = a0
+                                        t0 = mem64[stack + frame.s + _G2_EX_P]
+                                        a2 = mem64[t0 + abi0.MeshExtra.uv_u]
+                                        a0 = mem64[stack + frame.s + _G2_CZ]
+                                        a0 <<= 2
+                                        a0 = mem32[a2 + a0]
+                                        invoke fm.f32_to_f64_bits
+                                        a0 = r0
+                                        a1 = mem64[stack + frame.s + _G2_FTW]
+                                        invoke fm.f64_mul
+                                        a0 = r0
+                                        invoke fm.f64_to_i64_trunc
+                                        mem64[stack + frame.s + _G2_U2] = r0
+
+                                        t0 = mem64[stack + frame.s + _G2_EX_P]
+                                        a2 = mem64[t0 + abi0.MeshExtra.uv_v]
+                                        a0 = mem64[stack + frame.s + _G2_CX]
+                                        a0 <<= 2
+                                        a0 = mem32[a2 + a0]
+                                        invoke fm.f32_to_f64_bits
+                                        a0 = r0
+                                        a1 = mem64[stack + frame.s + _G2_FTH]
+                                        invoke fm.f64_mul
+                                        a0 = r0
+                                        invoke fm.f64_to_i64_trunc
+                                        mem64[stack + frame.s + _G2_V0] = r0
+
+                                        t0 = mem64[stack + frame.s + _G2_EX_P]
+                                        a2 = mem64[t0 + abi0.MeshExtra.uv_v]
+                                        a0 = mem64[stack + frame.s + _G2_CY]
+                                        a0 <<= 2
+                                        a0 = mem32[a2 + a0]
+                                        invoke fm.f32_to_f64_bits
+                                        a0 = r0
+                                        a1 = mem64[stack + frame.s + _G2_FTH]
+                                        invoke fm.f64_mul
+                                        a0 = r0
+                                        invoke fm.f64_to_i64_trunc
+                                        mem64[stack + frame.s + _G2_V1] = r0
+
+                                        t0 = mem64[stack + frame.s + _G2_EX_P]
+                                        a2 = mem64[t0 + abi0.MeshExtra.uv_v]
+                                        a0 = mem64[stack + frame.s + _G2_CZ]
+                                        a0 <<= 2
+                                        a0 = mem32[a2 + a0]
+                                        invoke fm.f32_to_f64_bits
+                                        a0 = r0
+                                        a1 = mem64[stack + frame.s + _G2_FTH]
+                                        invoke fm.f64_mul
+                                        a0 = r0
+                                        invoke fm.f64_to_i64_trunc
+                                        mem64[stack + frame.s + _G2_V2] = r0
                                     end
                                 end
                             end
                         end
 
-                        // Convert sv0, sv1, v2 to grid Q8.8 (256 = 1.0 voxel): g_q8 = (v - origin) * inv_cell * 256.0
-                        // Vertex A (cx)
-                        a2 = mem64[stack + frame.s + _GF2_MP]
-                        a3 = mem64[stack + frame.s + _GF2_CX]
+                        // Convert v0, v1, v2 to grid Q6.6 (64 = 1.0 fine voxel)
+                        a2 = mem64[stack + frame.s + _G2_MP]
+                        a3 = mem64[stack + frame.s + _G2_CX]
                         a3 <<= 3
                         a0 = mem64[a2 + abi0.EditMesh.verts_x]
                         a0 = mem64[a0 + a3]
@@ -1475,16 +1471,14 @@ sdf_grid_build_from_meshes:
                         a1 = mem64[g + SdfGrid.inv_cell]
                         invoke fm.f64_mul
                         a0 = r0
-                        movi @a1, 0x4070000000000000
+                        movi @a1, 0x4050000000000000
                         invoke fm.f64_mul
                         a0 = r0
                         invoke fm.f64_to_i64_trunc
-                        addr_stack @t0, frame.s
-                        t0 += _GF2_PA
-                        mem64[t0 + 0] = r0
+                        mem64[stack + frame.s + _G2_PA + 0] = r0
 
-                        a2 = mem64[stack + frame.s + _GF2_MP]
-                        a3 = mem64[stack + frame.s + _GF2_CX]
+                        a2 = mem64[stack + frame.s + _G2_MP]
+                        a3 = mem64[stack + frame.s + _G2_CX]
                         a3 <<= 3
                         a0 = mem64[a2 + abi0.EditMesh.verts_y]
                         a0 = mem64[a0 + a3]
@@ -1494,16 +1488,14 @@ sdf_grid_build_from_meshes:
                         a1 = mem64[g + SdfGrid.inv_cell]
                         invoke fm.f64_mul
                         a0 = r0
-                        movi @a1, 0x4070000000000000
+                        movi @a1, 0x4050000000000000
                         invoke fm.f64_mul
                         a0 = r0
                         invoke fm.f64_to_i64_trunc
-                        addr_stack @t0, frame.s
-                        t0 += _GF2_PA
-                        mem64[t0 + 8] = r0
+                        mem64[stack + frame.s + _G2_PA + 8] = r0
 
-                        a2 = mem64[stack + frame.s + _GF2_MP]
-                        a3 = mem64[stack + frame.s + _GF2_CX]
+                        a2 = mem64[stack + frame.s + _G2_MP]
+                        a3 = mem64[stack + frame.s + _G2_CX]
                         a3 <<= 3
                         a0 = mem64[a2 + abi0.EditMesh.verts_z]
                         a0 = mem64[a0 + a3]
@@ -1513,17 +1505,14 @@ sdf_grid_build_from_meshes:
                         a1 = mem64[g + SdfGrid.inv_cell]
                         invoke fm.f64_mul
                         a0 = r0
-                        movi @a1, 0x4070000000000000
+                        movi @a1, 0x4050000000000000
                         invoke fm.f64_mul
                         a0 = r0
                         invoke fm.f64_to_i64_trunc
-                        addr_stack @t0, frame.s
-                        t0 += _GF2_PA
-                        mem64[t0 + 16] = r0
+                        mem64[stack + frame.s + _G2_PA + 16] = r0
 
-                        // Vertex B (cy)
-                        a2 = mem64[stack + frame.s + _GF2_MP]
-                        a3 = mem64[stack + frame.s + _GF2_CY]
+                        a2 = mem64[stack + frame.s + _G2_MP]
+                        a3 = mem64[stack + frame.s + _G2_CY]
                         a3 <<= 3
                         a0 = mem64[a2 + abi0.EditMesh.verts_x]
                         a0 = mem64[a0 + a3]
@@ -1533,16 +1522,14 @@ sdf_grid_build_from_meshes:
                         a1 = mem64[g + SdfGrid.inv_cell]
                         invoke fm.f64_mul
                         a0 = r0
-                        movi @a1, 0x4070000000000000
+                        movi @a1, 0x4050000000000000
                         invoke fm.f64_mul
                         a0 = r0
                         invoke fm.f64_to_i64_trunc
-                        addr_stack @t0, frame.s
-                        t0 += _GF2_PB
-                        mem64[t0 + 0] = r0
+                        mem64[stack + frame.s + _G2_PB + 0] = r0
 
-                        a2 = mem64[stack + frame.s + _GF2_MP]
-                        a3 = mem64[stack + frame.s + _GF2_CY]
+                        a2 = mem64[stack + frame.s + _G2_MP]
+                        a3 = mem64[stack + frame.s + _G2_CY]
                         a3 <<= 3
                         a0 = mem64[a2 + abi0.EditMesh.verts_y]
                         a0 = mem64[a0 + a3]
@@ -1552,16 +1539,14 @@ sdf_grid_build_from_meshes:
                         a1 = mem64[g + SdfGrid.inv_cell]
                         invoke fm.f64_mul
                         a0 = r0
-                        movi @a1, 0x4070000000000000
+                        movi @a1, 0x4050000000000000
                         invoke fm.f64_mul
                         a0 = r0
                         invoke fm.f64_to_i64_trunc
-                        addr_stack @t0, frame.s
-                        t0 += _GF2_PB
-                        mem64[t0 + 8] = r0
+                        mem64[stack + frame.s + _G2_PB + 8] = r0
 
-                        a2 = mem64[stack + frame.s + _GF2_MP]
-                        a3 = mem64[stack + frame.s + _GF2_CY]
+                        a2 = mem64[stack + frame.s + _G2_MP]
+                        a3 = mem64[stack + frame.s + _G2_CY]
                         a3 <<= 3
                         a0 = mem64[a2 + abi0.EditMesh.verts_z]
                         a0 = mem64[a0 + a3]
@@ -1571,17 +1556,14 @@ sdf_grid_build_from_meshes:
                         a1 = mem64[g + SdfGrid.inv_cell]
                         invoke fm.f64_mul
                         a0 = r0
-                        movi @a1, 0x4070000000000000
+                        movi @a1, 0x4050000000000000
                         invoke fm.f64_mul
                         a0 = r0
                         invoke fm.f64_to_i64_trunc
-                        addr_stack @t0, frame.s
-                        t0 += _GF2_PB
-                        mem64[t0 + 16] = r0
+                        mem64[stack + frame.s + _G2_PB + 16] = r0
 
-                        // Vertex C (cz)
-                        a2 = mem64[stack + frame.s + _GF2_MP]
-                        a3 = mem64[stack + frame.s + _GF2_CZ]
+                        a2 = mem64[stack + frame.s + _G2_MP]
+                        a3 = mem64[stack + frame.s + _G2_CZ]
                         a3 <<= 3
                         a0 = mem64[a2 + abi0.EditMesh.verts_x]
                         a0 = mem64[a0 + a3]
@@ -1591,16 +1573,14 @@ sdf_grid_build_from_meshes:
                         a1 = mem64[g + SdfGrid.inv_cell]
                         invoke fm.f64_mul
                         a0 = r0
-                        movi @a1, 0x4070000000000000
+                        movi @a1, 0x4050000000000000
                         invoke fm.f64_mul
                         a0 = r0
                         invoke fm.f64_to_i64_trunc
-                        addr_stack @t0, frame.s
-                        t0 += _GF2_PC
-                        mem64[t0 + 0] = r0
+                        mem64[stack + frame.s + _G2_PC + 0] = r0
 
-                        a2 = mem64[stack + frame.s + _GF2_MP]
-                        a3 = mem64[stack + frame.s + _GF2_CZ]
+                        a2 = mem64[stack + frame.s + _G2_MP]
+                        a3 = mem64[stack + frame.s + _G2_CZ]
                         a3 <<= 3
                         a0 = mem64[a2 + abi0.EditMesh.verts_y]
                         a0 = mem64[a0 + a3]
@@ -1610,16 +1590,14 @@ sdf_grid_build_from_meshes:
                         a1 = mem64[g + SdfGrid.inv_cell]
                         invoke fm.f64_mul
                         a0 = r0
-                        movi @a1, 0x4070000000000000
+                        movi @a1, 0x4050000000000000
                         invoke fm.f64_mul
                         a0 = r0
                         invoke fm.f64_to_i64_trunc
-                        addr_stack @t0, frame.s
-                        t0 += _GF2_PC
-                        mem64[t0 + 8] = r0
+                        mem64[stack + frame.s + _G2_PC + 8] = r0
 
-                        a2 = mem64[stack + frame.s + _GF2_MP]
-                        a3 = mem64[stack + frame.s + _GF2_CZ]
+                        a2 = mem64[stack + frame.s + _G2_MP]
+                        a3 = mem64[stack + frame.s + _G2_CZ]
                         a3 <<= 3
                         a0 = mem64[a2 + abi0.EditMesh.verts_z]
                         a0 = mem64[a0 + a3]
@@ -1629,587 +1607,889 @@ sdf_grid_build_from_meshes:
                         a1 = mem64[g + SdfGrid.inv_cell]
                         invoke fm.f64_mul
                         a0 = r0
-                        movi @a1, 0x4070000000000000
+                        movi @a1, 0x4050000000000000
                         invoke fm.f64_mul
                         a0 = r0
                         invoke fm.f64_to_i64_trunc
-                        addr_stack @t0, frame.s
-                        t0 += _GF2_PC
-                        mem64[t0 + 16] = r0
+                        mem64[stack + frame.s + _G2_PC + 16] = r0
 
-                        // Compute padded voxel AABB [ix0..ix1] x [iy0..iy1] x [iz0..iz1] clamped to [1..62]
-                        addr_stack @a0, frame.s
-                        a0 += _GF2_PA
-                        addr_stack @a1, frame.s
-                        a1 += _GF2_PB
-                        addr_stack @a2, frame.s
-                        a2 += _GF2_PC
-                        // X
-                        t0 = mem64[a0 + 0]
-                        t1 = mem64[a1 + 0]
+                        // Unit plane normal (nx, ny, nz) in Q12
+                        a0 = mem64[stack + frame.s + _G2_PB + 8]
+                        t0 = mem64[stack + frame.s + _G2_PA + 8]
+                        a0 -= t0
+                        a1 = mem64[stack + frame.s + _G2_PC + 16]
+                        t0 = mem64[stack + frame.s + _G2_PA + 16]
+                        a1 -= t0
+                        a0 *= a1
+                        a2 = mem64[stack + frame.s + _G2_PB + 16]
+                        t0 = mem64[stack + frame.s + _G2_PA + 16]
+                        a2 -= t0
+                        a3 = mem64[stack + frame.s + _G2_PC + 8]
+                        t0 = mem64[stack + frame.s + _G2_PA + 8]
+                        a3 -= t0
+                        a2 *= a3
+                        a0 -= a2
+                        mem64[stack + frame.s + _G2_NX] = a0
+
+                        a0 = mem64[stack + frame.s + _G2_PB + 16]
+                        t0 = mem64[stack + frame.s + _G2_PA + 16]
+                        a0 -= t0
+                        a1 = mem64[stack + frame.s + _G2_PC + 0]
+                        t0 = mem64[stack + frame.s + _G2_PA + 0]
+                        a1 -= t0
+                        a0 *= a1
+                        a2 = mem64[stack + frame.s + _G2_PB + 0]
+                        t0 = mem64[stack + frame.s + _G2_PA + 0]
+                        a2 -= t0
+                        a3 = mem64[stack + frame.s + _G2_PC + 16]
+                        t0 = mem64[stack + frame.s + _G2_PA + 16]
+                        a3 -= t0
+                        a2 *= a3
+                        a0 -= a2
+                        mem64[stack + frame.s + _G2_NY] = a0
+
+                        a0 = mem64[stack + frame.s + _G2_PB + 0]
+                        t0 = mem64[stack + frame.s + _G2_PA + 0]
+                        a0 -= t0
+                        a1 = mem64[stack + frame.s + _G2_PC + 8]
+                        t0 = mem64[stack + frame.s + _G2_PA + 8]
+                        a1 -= t0
+                        a0 *= a1
+                        a2 = mem64[stack + frame.s + _G2_PB + 8]
+                        t0 = mem64[stack + frame.s + _G2_PA + 8]
+                        a2 -= t0
+                        a3 = mem64[stack + frame.s + _G2_PC + 0]
+                        t0 = mem64[stack + frame.s + _G2_PA + 0]
+                        a3 -= t0
+                        a2 *= a3
+                        a0 -= a2
+                        mem64[stack + frame.s + _G2_NZ] = a0
+
+                        a0 = mem64[stack + frame.s + _G2_NX]
+                        invoke fm.i64_to_f64
+                        a0 = r0
+                        a1 = r0
+                        invoke fm.f64_mul
+                        mem64[stack + frame.s + _G2_DNEW] = r0
+                        a0 = mem64[stack + frame.s + _G2_NY]
+                        invoke fm.i64_to_f64
+                        a0 = r0
+                        a1 = r0
+                        invoke fm.f64_mul
+                        a0 = r0
+                        a1 = mem64[stack + frame.s + _G2_DNEW]
+                        invoke fm.f64_add
+                        mem64[stack + frame.s + _G2_DNEW] = r0
+                        a0 = mem64[stack + frame.s + _G2_NZ]
+                        invoke fm.i64_to_f64
+                        a0 = r0
+                        a1 = r0
+                        invoke fm.f64_mul
+                        a0 = r0
+                        a1 = mem64[stack + frame.s + _G2_DNEW]
+                        invoke fm.f64_add
+                        a0 = r0
+                        invoke fm.f64_sqrt
+                        mem64[stack + frame.s + _G2_DNEW] = r0
+                        a0 = r0
+                        invoke fm.f64_to_i64_trunc
+                        if r0 >=s 1 then
+                            movi @a0, 0x40B0000000000000
+                            a1 = mem64[stack + frame.s + _G2_DNEW]
+                            invoke fm.f64_div
+                            mem64[stack + frame.s + _G2_DNEW] = r0
+                            a0 = mem64[stack + frame.s + _G2_NX]
+                            invoke fm.i64_to_f64
+                            a0 = r0
+                            a1 = mem64[stack + frame.s + _G2_DNEW]
+                            invoke fm.f64_mul
+                            a0 = r0
+                            invoke fm.f64_to_i64_trunc
+                            mem64[stack + frame.s + _G2_NX] = r0
+                            a0 = mem64[stack + frame.s + _G2_NY]
+                            invoke fm.i64_to_f64
+                            a0 = r0
+                            a1 = mem64[stack + frame.s + _G2_DNEW]
+                            invoke fm.f64_mul
+                            a0 = r0
+                            invoke fm.f64_to_i64_trunc
+                            mem64[stack + frame.s + _G2_NY] = r0
+                            a0 = mem64[stack + frame.s + _G2_NZ]
+                            invoke fm.i64_to_f64
+                            a0 = r0
+                            a1 = mem64[stack + frame.s + _G2_DNEW]
+                            invoke fm.f64_mul
+                            a0 = r0
+                            invoke fm.f64_to_i64_trunc
+                            mem64[stack + frame.s + _G2_NZ] = r0
+                        else
+                            t0 = 0
+                            mem64[stack + frame.s + _G2_NX] = t0
+                            mem64[stack + frame.s + _G2_NY] = t0
+                            mem64[stack + frame.s + _G2_NZ] = t0
+                        end
+
+                        // Tight padded voxel AABB [1..254]
+                        t0 = mem64[stack + frame.s + _G2_PA + 0]
+                        t1 = mem64[stack + frame.s + _G2_PB + 0]
                         if t1 <s t0 then
                             t0 = t1
                         end
-                        t1 = mem64[a2 + 0]
+                        t1 = mem64[stack + frame.s + _G2_PC + 0]
                         if t1 <s t0 then
                             t0 = t1
                         end
-                        a3 = t0
-                        a0 = a3
-                        a1 = 8
-                        invoke mops.sar_mask64
-                        t0 = r0
-                        t1 = mem64[stack + frame.s + _GF2_PAD]
+                        if_arch aarch64
+                            asr @t0, @t0, 6
+                        elseif_arch x86_64
+                            sar @t0, 6
+                        end
+                        t1 = mem64[stack + frame.s + _G2_PAD]
                         t0 -= t1
                         if t0 <s 1 then
                             t0 = 1
                         end
-                        if t0 >s 62 then
-                            t0 = 62
+                        if t0 >s 254 then
+                            t0 = 254
                         end
-                        mem64[stack + frame.s + _GF2_IX0] = t0
-                        t1 = mem64[stack + frame.s + _GF2_GMIN_X]
+                        mem64[stack + frame.s + _G2_IX0] = t0
+                        t1 = mem64[stack + frame.s + _G2_GMIN_X]
                         if t0 <s t1 then
-                            mem64[stack + frame.s + _GF2_GMIN_X] = t0
+                            mem64[stack + frame.s + _G2_GMIN_X] = t0
                         end
 
-                        addr_stack @a0, frame.s
-                        a0 += _GF2_PA
-                        addr_stack @a1, frame.s
-                        a1 += _GF2_PB
-                        addr_stack @a2, frame.s
-                        a2 += _GF2_PC
-                        t0 = mem64[a0 + 0]
-                        t1 = mem64[a1 + 0]
+                        t0 = mem64[stack + frame.s + _G2_PA + 0]
+                        t1 = mem64[stack + frame.s + _G2_PB + 0]
                         if t1 >s t0 then
                             t0 = t1
                         end
-                        t1 = mem64[a2 + 0]
+                        t1 = mem64[stack + frame.s + _G2_PC + 0]
                         if t1 >s t0 then
                             t0 = t1
                         end
-                        a0 = t0
-                        a1 = 8
-                        invoke mops.sar_mask64
-                        t0 = r0
-                        t1 = mem64[stack + frame.s + _GF2_PAD]
+                        if_arch aarch64
+                            asr @t0, @t0, 6
+                        elseif_arch x86_64
+                            sar @t0, 6
+                        end
+                        t1 = mem64[stack + frame.s + _G2_PAD]
                         t0 += t1
                         if t0 <s 1 then
                             t0 = 1
                         end
-                        if t0 >s 62 then
-                            t0 = 62
+                        if t0 >s 254 then
+                            t0 = 254
                         end
-                        mem64[stack + frame.s + _GF2_IX1] = t0
-                        t1 = mem64[stack + frame.s + _GF2_GMAX_X]
+                        mem64[stack + frame.s + _G2_IX1] = t0
+                        t1 = mem64[stack + frame.s + _G2_GMAX_X]
                         if t0 >s t1 then
-                            mem64[stack + frame.s + _GF2_GMAX_X] = t0
+                            mem64[stack + frame.s + _G2_GMAX_X] = t0
                         end
 
-                        // Y
-                        addr_stack @a0, frame.s
-                        a0 += _GF2_PA
-                        addr_stack @a1, frame.s
-                        a1 += _GF2_PB
-                        addr_stack @a2, frame.s
-                        a2 += _GF2_PC
-                        t0 = mem64[a0 + 8]
-                        t1 = mem64[a1 + 8]
+                        t0 = mem64[stack + frame.s + _G2_PA + 8]
+                        t1 = mem64[stack + frame.s + _G2_PB + 8]
                         if t1 <s t0 then
                             t0 = t1
                         end
-                        t1 = mem64[a2 + 8]
+                        t1 = mem64[stack + frame.s + _G2_PC + 8]
                         if t1 <s t0 then
                             t0 = t1
                         end
-                        a0 = t0
-                        a1 = 8
-                        invoke mops.sar_mask64
-                        t0 = r0
-                        t1 = mem64[stack + frame.s + _GF2_PAD]
+                        if_arch aarch64
+                            asr @t0, @t0, 6
+                        elseif_arch x86_64
+                            sar @t0, 6
+                        end
+                        t1 = mem64[stack + frame.s + _G2_PAD]
                         t0 -= t1
                         if t0 <s 1 then
                             t0 = 1
                         end
-                        if t0 >s 62 then
-                            t0 = 62
+                        if t0 >s 254 then
+                            t0 = 254
                         end
-                        mem64[stack + frame.s + _GF2_IY0] = t0
-                        t1 = mem64[stack + frame.s + _GF2_GMIN_Y]
+                        mem64[stack + frame.s + _G2_IY0] = t0
+                        t1 = mem64[stack + frame.s + _G2_GMIN_Y]
                         if t0 <s t1 then
-                            mem64[stack + frame.s + _GF2_GMIN_Y] = t0
+                            mem64[stack + frame.s + _G2_GMIN_Y] = t0
                         end
 
-                        addr_stack @a0, frame.s
-                        a0 += _GF2_PA
-                        addr_stack @a1, frame.s
-                        a1 += _GF2_PB
-                        addr_stack @a2, frame.s
-                        a2 += _GF2_PC
-                        t0 = mem64[a0 + 8]
-                        t1 = mem64[a1 + 8]
+                        t0 = mem64[stack + frame.s + _G2_PA + 8]
+                        t1 = mem64[stack + frame.s + _G2_PB + 8]
                         if t1 >s t0 then
                             t0 = t1
                         end
-                        t1 = mem64[a2 + 8]
+                        t1 = mem64[stack + frame.s + _G2_PC + 8]
                         if t1 >s t0 then
                             t0 = t1
                         end
-                        a0 = t0
-                        a1 = 8
-                        invoke mops.sar_mask64
-                        t0 = r0
-                        t1 = mem64[stack + frame.s + _GF2_PAD]
+                        if_arch aarch64
+                            asr @t0, @t0, 6
+                        elseif_arch x86_64
+                            sar @t0, 6
+                        end
+                        t1 = mem64[stack + frame.s + _G2_PAD]
                         t0 += t1
                         if t0 <s 1 then
                             t0 = 1
                         end
-                        if t0 >s 62 then
-                            t0 = 62
+                        if t0 >s 254 then
+                            t0 = 254
                         end
-                        mem64[stack + frame.s + _GF2_IY1] = t0
-                        t1 = mem64[stack + frame.s + _GF2_GMAX_Y]
+                        mem64[stack + frame.s + _G2_IY1] = t0
+                        t1 = mem64[stack + frame.s + _G2_GMAX_Y]
                         if t0 >s t1 then
-                            mem64[stack + frame.s + _GF2_GMAX_Y] = t0
+                            mem64[stack + frame.s + _G2_GMAX_Y] = t0
                         end
 
-                        // Z
-                        addr_stack @a0, frame.s
-                        a0 += _GF2_PA
-                        addr_stack @a1, frame.s
-                        a1 += _GF2_PB
-                        addr_stack @a2, frame.s
-                        a2 += _GF2_PC
-                        t0 = mem64[a0 + 16]
-                        t1 = mem64[a1 + 16]
+                        t0 = mem64[stack + frame.s + _G2_PA + 16]
+                        t1 = mem64[stack + frame.s + _G2_PB + 16]
                         if t1 <s t0 then
                             t0 = t1
                         end
-                        t1 = mem64[a2 + 16]
+                        t1 = mem64[stack + frame.s + _G2_PC + 16]
                         if t1 <s t0 then
                             t0 = t1
                         end
-                        a0 = t0
-                        a1 = 8
-                        invoke mops.sar_mask64
-                        t0 = r0
-                        t1 = mem64[stack + frame.s + _GF2_PAD]
+                        if_arch aarch64
+                            asr @t0, @t0, 6
+                        elseif_arch x86_64
+                            sar @t0, 6
+                        end
+                        t1 = mem64[stack + frame.s + _G2_PAD]
                         t0 -= t1
                         if t0 <s 1 then
                             t0 = 1
                         end
-                        if t0 >s 62 then
-                            t0 = 62
+                        if t0 >s 254 then
+                            t0 = 254
                         end
-                        mem64[stack + frame.s + _GF2_IZ0] = t0
-                        t1 = mem64[stack + frame.s + _GF2_GMIN_Z]
+                        mem64[stack + frame.s + _G2_IZ0] = t0
+                        t1 = mem64[stack + frame.s + _G2_GMIN_Z]
                         if t0 <s t1 then
-                            mem64[stack + frame.s + _GF2_GMIN_Z] = t0
+                            mem64[stack + frame.s + _G2_GMIN_Z] = t0
                         end
 
-                        addr_stack @a0, frame.s
-                        a0 += _GF2_PA
-                        addr_stack @a1, frame.s
-                        a1 += _GF2_PB
-                        addr_stack @a2, frame.s
-                        a2 += _GF2_PC
-                        t0 = mem64[a0 + 16]
-                        t1 = mem64[a1 + 16]
+                        t0 = mem64[stack + frame.s + _G2_PA + 16]
+                        t1 = mem64[stack + frame.s + _G2_PB + 16]
                         if t1 >s t0 then
                             t0 = t1
                         end
-                        t1 = mem64[a2 + 16]
+                        t1 = mem64[stack + frame.s + _G2_PC + 16]
                         if t1 >s t0 then
                             t0 = t1
                         end
-                        a0 = t0
-                        a1 = 8
-                        invoke mops.sar_mask64
-                        t0 = r0
-                        t1 = mem64[stack + frame.s + _GF2_PAD]
+                        if_arch aarch64
+                            asr @t0, @t0, 6
+                        elseif_arch x86_64
+                            sar @t0, 6
+                        end
+                        t1 = mem64[stack + frame.s + _G2_PAD]
                         t0 += t1
                         if t0 <s 1 then
                             t0 = 1
                         end
-                        if t0 >s 62 then
-                            t0 = 62
+                        if t0 >s 254 then
+                            t0 = 254
                         end
-                        mem64[stack + frame.s + _GF2_IZ1] = t0
-                        t1 = mem64[stack + frame.s + _GF2_GMAX_Z]
+                        mem64[stack + frame.s + _G2_IZ1] = t0
+                        t1 = mem64[stack + frame.s + _G2_GMAX_Z]
                         if t0 >s t1 then
-                            mem64[stack + frame.s + _GF2_GMAX_Z] = t0
+                            mem64[stack + frame.s + _G2_GMAX_Z] = t0
                         end
 
-                        // Rasterize triangle into narrow-band voxels with exact Voronoi + MagicaCSG smin!
-                        t0 = mem64[stack + frame.s + _GF2_IZ0]
-                        mem64[stack + frame.s + _GF2_IZ] = t0
-                        t1 = mem64[stack + frame.s + _GF2_IZ1]
+                        t0 = mem64[stack + frame.s + _G2_IZ0]
+                        mem64[stack + frame.s + _G2_IZ] = t0
+                        t1 = mem64[stack + frame.s + _G2_IZ1]
                         while t0 <=s t1 do
                             a0 = t0
-                            a0 <<= 8
-                            a0 += 128
-                            addr_stack @a1, frame.s
-                            a1 += _GF2_PV
-                            mem64[a1 + 16] = a0
+                            a0 <<= 6
+                            a0 += 32
+                            mem64[stack + frame.s + _G2_PV + 16] = a0
 
-                            t0 = mem64[stack + frame.s + _GF2_IY0]
-                            mem64[stack + frame.s + _GF2_IY] = t0
-                            t1 = mem64[stack + frame.s + _GF2_IY1]
+                            t0 = mem64[stack + frame.s + _G2_IY0]
+                            mem64[stack + frame.s + _G2_IY] = t0
+                            t1 = mem64[stack + frame.s + _G2_IY1]
                             while t0 <=s t1 do
                                 a0 = t0
-                                a0 <<= 8
-                                a0 += 128
-                                addr_stack @a1, frame.s
-                                a1 += _GF2_PV
-                                mem64[a1 + 8] = a0
+                                a0 <<= 6
+                                a0 += 32
+                                mem64[stack + frame.s + _G2_PV + 8] = a0
 
-                                t0 = mem64[stack + frame.s + _GF2_IX0]
-                                mem64[stack + frame.s + _GF2_IX] = t0
-                                t1 = mem64[stack + frame.s + _GF2_IX1]
+                                t0 = mem64[stack + frame.s + _G2_IX0]
+                                mem64[stack + frame.s + _G2_IX] = t0
+                                t1 = mem64[stack + frame.s + _G2_IX1]
                                 while t0 <=s t1 do
                                     a0 = t0
-                                    a0 <<= 8
-                                    a0 += 128
-                                    addr_stack @a1, frame.s
-                                    a1 += _GF2_PV
-                                    mem64[a1 + 0] = a0
+                                    a0 <<= 6
+                                    a0 += 32
+                                    mem64[stack + frame.s + _G2_PV + 0] = a0
 
-                                    // Compute exact Euclidean distance (Q16.16) + BIAS (1048576) so all stored values > 0!
-                                    addr_stack @a0, frame.s
-                                    a0 += _GF2_PV
-                                    addr_stack @a1, frame.s
-                                    a1 += _GF2_PA
-                                    addr_stack @a2, frame.s
-                                    a2 += _GF2_PB
-                                    addr_stack @a3, frame.s
-                                    a3 += _GF2_PC
-                                    invoke _gsdf_pt_tri_dist_q16
-                                    movi @t0, 1048576
-                                    r0 += t0
-                                    mem64[stack + frame.s + _GF2_D_NEW] = r0
+                                    // Fast 1-step plane-distance early reject
+                                    a1 = mem64[stack + frame.s + _G2_PA + 0]
+                                    a0 -= a1
+                                    a1 = mem64[stack + frame.s + _G2_NX]
+                                    a0 *= a1
+                                    a2 = mem64[stack + frame.s + _G2_PV + 8]
+                                    a3 = mem64[stack + frame.s + _G2_PA + 8]
+                                    a2 -= a3
+                                    a3 = mem64[stack + frame.s + _G2_NY]
+                                    a2 *= a3
+                                    a0 += a2
+                                    a2 = mem64[stack + frame.s + _G2_PV + 16]
+                                    a3 = mem64[stack + frame.s + _G2_PA + 16]
+                                    a2 -= a3
+                                    a3 = mem64[stack + frame.s + _G2_NZ]
+                                    a2 *= a3
+                                    a0 += a2
+                                    if_arch aarch64
+                                        asr @a0, @a0, 12
+                                    elseif_arch x86_64
+                                        sar @a0, 12
+                                    end
+                                    if a0 <s 0 then
+                                        a0 = -a0
+                                    end
+                                    a1 = mem64[stack + frame.s + _G2_MAXDP]
+                                    if a0 <=s a1 then
+                                        addr_stack @a0, frame.s
+                                        a0 += _G2_PV
+                                        addr_stack @a1, frame.s
+                                        a1 += _G2_PA
+                                        addr_stack @a2, frame.s
+                                        a2 += _G2_PB
+                                        addr_stack @a3, frame.s
+                                        a3 += _G2_PC
+                                        addr_stack @a4, frame.s
+                                        a4 += _G2_VW
+                                        invoke _gsdf_pt_tri_d2_bary
+                                        a1 = mem64[stack + frame.s + _G2_MAXD2]
+                                        if r0 <=u a1 then
+                                            a0 = r0
+                                            invoke fm.i64_to_f64
+                                            a0 = r0
+                                            invoke fm.f64_sqrt
+                                            a0 = r0
+                                            movi @a1, 0x4010000000000000
+                                            invoke fm.f64_mul
+                                            a0 = r0
+                                            invoke fm.f64_to_i64_trunc
+                                            movi @t0, GSDF_BIAS
+                                            r0 += t0
+                                            mem64[stack + frame.s + _G2_DNEW] = r0
 
-                                    // Linear voxel offset = ((iz << 12) | (iy << 6) | ix) << 2
-                                    a0 = mem64[stack + frame.s + _GF2_IZ]
-                                    a0 <<= 12
-                                    a1 = mem64[stack + frame.s + _GF2_IY]
-                                    a1 <<= 6
-                                    a0 |= a1
-                                    a1 = mem64[stack + frame.s + _GF2_IX]
-                                    a0 |= a1
-                                    a0 <<= 2
-                                    mem64[stack + frame.s + _GF2_IDX] = a0
+                                            a0 = g
+                                            a1 = mem64[stack + frame.s + _G2_IX]
+                                            a1 >>= 3
+                                            a2 = mem64[stack + frame.s + _G2_IY]
+                                            a2 >>= 3
+                                            a3 = mem64[stack + frame.s + _G2_IZ]
+                                            a3 >>= 3
+                                            invoke _gsdf_get_or_alloc_brick
+                                            if r0 >=s 0 then
+                                                a0 = r0
+                                                a0 <<= 9
+                                                t0 = mem64[stack + frame.s + _G2_IZ]
+                                                t0 &= 7
+                                                t0 <<= 6
+                                                a0 |= t0
+                                                t0 = mem64[stack + frame.s + _G2_IY]
+                                                t0 &= 7
+                                                t0 <<= 3
+                                                a0 |= t0
+                                                t0 = mem64[stack + frame.s + _G2_IX]
+                                                t0 &= 7
+                                                a0 |= t0
+                                                mem64[stack + frame.s + _G2_VOXOFF] = a0
 
-                                    // Exact hard-min within this mesh into (mdist_p, mrgb_p) -> glass-smooth faces & cylinders!
-                                    a1 = mem64[g + SdfGrid.mdist_p]
-                                    r0 = mem32[a1 + a0]
-                                    a3 = mem64[stack + frame.s + _GF2_D_NEW]
-                                    if a3 <s r0 then
-                                        mem32[a1 + a0] = a3:32
-                                        a2 = mem64[g + SdfGrid.mrgb_p]
-                                        t0 = mem64[stack + frame.s + _GF2_TRI_RGB]
-                                        mem32[a2 + a0] = t0:32
+                                                a1 = a0
+                                                a1 <<= 1
+                                                r0 = mem16[bdist + a1]
+                                                a2 = mem64[g + SdfGrid.b_mtag_p]
+                                                t1 = mem16[a2 + a1]
+                                                a3 = mem64[stack + frame.s + _G2_DNEW]
+                                                t0 = mem64[stack + frame.s + _G2_MI]
+
+                                                a4 = 0
+                                                movi @a5, 0xFFFF
+                                                if t1 == a5 then
+                                                    a4 = 1
+                                                elseif t1 == t0 then
+                                                    if a3 <s r0 then
+                                                        a4 = 1
+                                                    end
+                                                else
+                                                    a5 = mem64[stack + frame.s + _G2_KSM]
+                                                    if a5 <=s 0 then
+                                                        if a3 <s r0 then
+                                                            a4 = 1
+                                                        end
+                                                    else
+                                                        a0 = r0
+                                                        a0 -= a3
+                                                        if a0 <s 0 then
+                                                            a0 = -a0
+                                                        end
+                                                        if a0 <s a5 then
+                                                            a4 = 2
+                                                        elseif a3 <s r0 then
+                                                            a4 = 1
+                                                        end
+                                                    end
+                                                end
+
+                                                if a4 ~= 0 then
+                                                    a0 = mem64[stack + frame.s + _G2_FLATRGB]
+                                                    mem64[stack + frame.s + _G2_TRI_RGB] = a0
+                                                    a2 = mem64[stack + frame.s + _G2_TEX_P]
+                                                    if a2 ~= 0 then
+                                                        a0 = mem64[stack + frame.s + _G2_VW + 0]
+                                                        a1 = mem64[stack + frame.s + _G2_VW + 8]
+                                                        t0 = mem64[stack + frame.s + _G2_U1]
+                                                        t1 = mem64[stack + frame.s + _G2_U0]
+                                                        t0 -= t1
+                                                        t0 *= a0
+                                                        a3 = mem64[stack + frame.s + _G2_U2]
+                                                        a3 -= t1
+                                                        a3 *= a1
+                                                        t0 += a3
+                                                        if_arch aarch64
+                                                            asr @t0, @t0, 12
+                                                        elseif_arch x86_64
+                                                            sar @t0, 12
+                                                        end
+                                                        t0 += t1
+                                                        if_arch aarch64
+                                                            asr @t0, @t0, 12
+                                                        elseif_arch x86_64
+                                                            sar @t0, 12
+                                                        end
+                                                        t1 = mem64[stack + frame.s + _G2_TEX_W]
+                                                        t1 -= 1
+                                                        t0 &= t1
+                                                        a5 = t0
+
+                                                        t0 = mem64[stack + frame.s + _G2_V1]
+                                                        t1 = mem64[stack + frame.s + _G2_V0]
+                                                        t0 -= t1
+                                                        t0 *= a0
+                                                        a3 = mem64[stack + frame.s + _G2_V2]
+                                                        a3 -= t1
+                                                        a3 *= a1
+                                                        t0 += a3
+                                                        if_arch aarch64
+                                                            asr @t0, @t0, 12
+                                                        elseif_arch x86_64
+                                                            sar @t0, 12
+                                                        end
+                                                        t0 += t1
+                                                        if_arch aarch64
+                                                            asr @t0, @t0, 12
+                                                        elseif_arch x86_64
+                                                            sar @t0, 12
+                                                        end
+                                                        t1 = mem64[stack + frame.s + _G2_TEX_H]
+                                                        t1 -= 1
+                                                        t0 &= t1
+
+                                                        t1 = mem64[stack + frame.s + _G2_TEX_W]
+                                                        t0 *= t1
+                                                        t0 += a5
+                                                        t0 <<= 2
+                                                        t0 = mem32[a2 + t0]
+                                                        t0 &= 0x00FFFFFF
+                                                        mem64[stack + frame.s + _G2_TRI_RGB] = t0
+                                                    end
+
+                                                    a0 = mem64[stack + frame.s + _G2_VOXOFF]
+                                                    a1 = a0
+                                                    a1 <<= 1
+                                                    a2 = a0
+                                                    a2 <<= 2
+                                                    a3 = mem64[stack + frame.s + _G2_DNEW]
+
+                                                    if a4 == 1 then
+                                                        mem16[bdist + a1] = a3
+                                                        t0 = mem64[stack + frame.s + _G2_TRI_RGB]
+                                                        mem32[brgb + a2] = t0:32
+                                                        t0 = mem64[stack + frame.s + _G2_MI]
+                                                        a5 = mem64[g + SdfGrid.b_mtag_p]
+                                                        mem16[a5 + a1] = t0
+                                                    else
+                                                        r0 = mem16[bdist + a1]
+                                                        t0 = r0
+                                                        t0 -= a3
+                                                        t1 = t0
+                                                        if t1 <s 0 then
+                                                            t1 = -t1
+                                                        end
+                                                        a5 = mem64[stack + frame.s + _G2_KSM]
+                                                        a5 -= t1
+                                                        a5 *= a5
+                                                        a5 >>= 8
+                                                        a0 = mem64[stack + frame.s + _G2_INV4K]
+                                                        a5 *= a0
+                                                        a5 >>= 16
+                                                        a0 = r0
+                                                        if a3 <s a0 then
+                                                            a0 = a3
+                                                        end
+                                                        a0 -= a5
+                                                        if a0 <s 0 then
+                                                            a0 = 0
+                                                        end
+                                                        mem16[bdist + a1] = a0
+                                                        if a3 <s r0 then
+                                                            a5 = mem64[g + SdfGrid.b_mtag_p]
+                                                            a0 = mem64[stack + frame.s + _G2_MI]
+                                                            mem16[a5 + a1] = a0
+                                                        end
+
+                                                        a0 = t0
+                                                        a1 = mem64[stack + frame.s + _G2_INVK128]
+                                                        a0 *= a1
+                                                        if_arch aarch64
+                                                            asr @a0, @a0, 8
+                                                        elseif_arch x86_64
+                                                            sar @a0, 8
+                                                        end
+                                                        a2 = a0
+                                                        a2 += 128
+                                                        t0 = mem64[stack + frame.s + _G2_VOXOFF]
+                                                        t0 <<= 2
+                                                        a0 = mem32[brgb + t0]
+                                                        a1 = mem64[stack + frame.s + _G2_TRI_RGB]
+                                                        invoke _gsdf_lerp_rgb
+                                                        t0 = mem64[stack + frame.s + _G2_VOXOFF]
+                                                        t0 <<= 2
+                                                        mem32[brgb + t0] = r0:32
+                                                    end
+                                                end
+                                            end
+                                        end
                                     end
 
-                                    t0 = mem64[stack + frame.s + _GF2_IX]
+                                    t0 = mem64[stack + frame.s + _G2_IX]
                                     t0 += 1
-                                    mem64[stack + frame.s + _GF2_IX] = t0
-                                    t1 = mem64[stack + frame.s + _GF2_IX1]
+                                    mem64[stack + frame.s + _G2_IX] = t0
+                                    t1 = mem64[stack + frame.s + _G2_IX1]
                                 end
-                                t0 = mem64[stack + frame.s + _GF2_IY]
+                                t0 = mem64[stack + frame.s + _G2_IY]
                                 t0 += 1
-                                mem64[stack + frame.s + _GF2_IY] = t0
-                                t1 = mem64[stack + frame.s + _GF2_IY1]
+                                mem64[stack + frame.s + _G2_IY] = t0
+                                t1 = mem64[stack + frame.s + _G2_IY1]
                             end
-                            t0 = mem64[stack + frame.s + _GF2_IZ]
+                            t0 = mem64[stack + frame.s + _G2_IZ]
                             t0 += 1
-                            mem64[stack + frame.s + _GF2_IZ] = t0
-                            t1 = mem64[stack + frame.s + _GF2_IZ1]
+                            mem64[stack + frame.s + _G2_IZ] = t0
+                            t1 = mem64[stack + frame.s + _G2_IZ1]
                         end
 
-                        t0 = mem64[stack + frame.s + _GF2_TI]
+                        t0 = mem64[stack + frame.s + _G2_TI]
                         t0 += 1
-                        mem64[stack + frame.s + _GF2_TI] = t0
-                        t1 = mem64[stack + frame.s + _GF2_TCNT]
+                        mem64[stack + frame.s + _G2_TI] = t0
+                        t1 = mem64[stack + frame.s + _G2_TCNT]
                     end
 
-                    // Merge this mesh's exact distance field (mdist_p, mrgb_p) into global (dist_p, rgb_p)
-                    // via MagicaCSG Polynomial smin(dist, mdist, smooth_k) + smooth RGB color blend!
-                    t0 = 0
-                    mem64[stack + frame.s + _GF2_IDX] = t0
-                    movi @t1, GSDF_N3
-                    while t0 <u t1 do
-                        a0 = t0
-                        a0 <<= 2
-                        a1 = mem64[g + SdfGrid.mdist_p]
-                        a3 = mem32[a1 + a0]                 // d_mesh
-                        movi @a2, 5242880
-                        if a3 <s a2 then
-                            r0 = mem32[dist_p + a0]         // d_scene
-                            a2 = mem64[stack + frame.s + _GF2_K_SM]
-                            if a2 <=s 0 then
-                                if a3 <s r0 then
-                                    mem32[dist_p + a0] = a3:32
-                                    a1 = mem64[g + SdfGrid.mrgb_p]
-                                    t0 = mem32[a1 + a0]
-                                    mem32[rgb_p + a0] = t0:32
-                                end
-                            else
-                                // diff = d_scene - d_mesh; adiff = |diff|
-                                t0 = r0
-                                t0 -= a3
-                                t1 = t0
-                                if t1 <s 0 then
-                                    t1 = -t1
-                                end
-                                if t1 <s a2 then
-                                    // h = k - adiff; smin = min(d_scene, d_mesh) - ((h*h)>>16)*inv_4k >> 16
-                                    mem64[stack + frame.s + _GF2_D_OLD] = a0    // save byte offset
-                                    mem64[stack + frame.s + _GF2_D_NEW] = t0    // save diff
-                                    a0 = a2
-                                    a0 -= t1
-                                    a0 *= a0
-                                    a0 >>= 16
-                                    a1 = mem64[stack + frame.s + _GF2_INV_4K]
-                                    a0 *= a1
-                                    a0 >>= 16
-                                    a1 = r0
-                                    if a3 <s a1 then
-                                        a1 = a3
-                                    end
-                                    a1 -= a0
-                                    a0 = mem64[stack + frame.s + _GF2_D_OLD]
-                                    mem32[dist_p + a0] = a1:32
-
-                                    // Smooth MagicaCSG color blend across the inter-part fillet!
-                                    a0 = mem64[stack + frame.s + _GF2_D_NEW]
-                                    a1 = mem64[stack + frame.s + _GF2_INV_K128]
-                                    a0 *= a1
-                                    a1 = 16
-                                    invoke mops.sar_mask64
-                                    a2 = r0
-                                    a2 += 128
-                                    t0 = mem64[stack + frame.s + _GF2_D_OLD]
-                                    a0 = mem32[rgb_p + t0]
-                                    a1 = mem64[g + SdfGrid.mrgb_p]
-                                    a1 = mem32[a1 + t0]
-                                    invoke _gsdf_lerp_rgb
-                                    t0 = mem64[stack + frame.s + _GF2_D_OLD]
-                                    mem32[rgb_p + t0] = r0:32
-                                else
-                                    if a3 <s r0 then
-                                        mem32[dist_p + a0] = a3:32
-                                        a1 = mem64[g + SdfGrid.mrgb_p]
-                                        t0 = mem32[a1 + a0]
-                                        mem32[rgb_p + a0] = t0:32
-                                    end
-                                end
-                            end
-                        end
-                        t0 = mem64[stack + frame.s + _GF2_IDX]
-                        t0 += 1
-                        mem64[stack + frame.s + _GF2_IDX] = t0
-                        movi @t1, GSDF_N3
-                    end
-
-                    t0 = mem64[stack + frame.s + _GF2_MI]
+                    t0 = mem64[stack + frame.s + _G2_MI]
                     t0 += 1
-                    mem64[stack + frame.s + _GF2_MI] = t0
-                    t1 = mem64[stack + frame.s + _GF2_MCNT]
+                    mem64[stack + frame.s + _G2_MI] = t0
+                    t1 = mem64[stack + frame.s + _G2_MCNT]
                 end
 
-                // 4. 2-Pass 3D Fast Sweeping Eikonal Distance Propagation (Forward + Backward)
-                // Guarantees a globally valid Lipschitz-1 Euclidean SDF for fast, zero-overshoot sphere tracing!
-                // Pass A: Forward (z=1..62, y=1..62, x=1..62)
-                t0 = 1
-                mem64[stack + frame.s + _GF2_IZ] = t0
-                while t0 <=s 62 do
-                    t1 = 1
-                    mem64[stack + frame.s + _GF2_IY] = t1
-                    while t1 <=s 62 do
-                        a0 = t0
-                        a0 <<= 12
-                        a1 = t1
-                        a1 <<= 6
-                        a0 |= a1
-                        a0 += 1
-                        a0 <<= 2                                // byte offset of (1, iy, iz)
-                        a2 = 1                                  // ix = 1..62
-                        while a2 <=s 62 do
-                            // Sign-extend current d
-                            a3 = mem32[dist_p + a0]
-                            a3 <<= 32
-                            a3 >>= 32
-                            // Note: unsigned shift ok here because before shell subtraction all distances >= -k!
-                            // Use explicit sign test via high bit if needed:
-                            // Check -X neighbor (a0 - 4)
-                            t0 = a0
-                            t0 -= 4
-                            t1 = mem32[dist_p + t0]
-                            movi @a1, GSDF_UNIT
-                            t1 += a1
-                            if t1 <s a3 then
-                                a3 = t1
-                                mem32[dist_p + a0] = a3:32
-                                t1 = mem32[rgb_p + t0]
-                                mem32[rgb_p + a0] = t1:32
-                            end
-                            // Check -Y neighbor (a0 - 256)
-                            t0 = a0
-                            t0 -= 256
-                            t1 = mem32[dist_p + t0]
-                            t1 += a1
-                            if t1 <s a3 then
-                                a3 = t1
-                                mem32[dist_p + a0] = a3:32
-                                t1 = mem32[rgb_p + t0]
-                                mem32[rgb_p + a0] = t1:32
-                            end
-                            // Check -Z neighbor (a0 - 16384)
-                            t0 = a0
-                            movi @t1, 16384
-                            t0 -= t1
-                            t1 = mem32[dist_p + t0]
-                            t1 += a1
-                            if t1 <s a3 then
-                                a3 = t1
-                                mem32[dist_p + a0] = a3:32
-                                t1 = mem32[rgb_p + t0]
-                                mem32[rgb_p + a0] = t1:32
-                            end
-
-                            a0 += 4
-                            a2 += 1
-                        end
-                        t1 = mem64[stack + frame.s + _GF2_IY]
-                        t1 += 1
-                        mem64[stack + frame.s + _GF2_IY] = t1
-                        t0 = mem64[stack + frame.s + _GF2_IZ]
-                    end
-                    t0 = mem64[stack + frame.s + _GF2_IZ]
-                    t0 += 1
-                    mem64[stack + frame.s + _GF2_IZ] = t0
-                end
-
-                // Pass B: Backward (z=62..1, y=62..1, x=62..1)
-                t0 = 62
-                mem64[stack + frame.s + _GF2_IZ] = t0
-                while t0 >=s 1 do
-                    t1 = 62
-                    mem64[stack + frame.s + _GF2_IY] = t1
-                    while t1 >=s 1 do
-                        a0 = t0
-                        a0 <<= 12
-                        a1 = t1
-                        a1 <<= 6
-                        a0 |= a1
-                        a0 += 62
-                        a0 <<= 2
-                        a2 = 62
-                        while a2 >=s 1 do
-                            a3 = mem32[dist_p + a0]
-                            movi @a1, GSDF_UNIT
-                            // +X neighbor
-                            t0 = a0
-                            t0 += 4
-                            t1 = mem32[dist_p + t0]
-                            t1 += a1
-                            if t1 <s a3 then
-                                a3 = t1
-                                mem32[dist_p + a0] = a3:32
-                                t1 = mem32[rgb_p + t0]
-                                mem32[rgb_p + a0] = t1:32
-                            end
-                            // +Y neighbor
-                            t0 = a0
-                            t0 += 256
-                            t1 = mem32[dist_p + t0]
-                            t1 += a1
-                            if t1 <s a3 then
-                                a3 = t1
-                                mem32[dist_p + a0] = a3:32
-                                t1 = mem32[rgb_p + t0]
-                                mem32[rgb_p + a0] = t1:32
-                            end
-                            // +Z neighbor
-                            t0 = a0
-                            movi @t1, 16384
-                            t0 += t1
-                            t1 = mem32[dist_p + t0]
-                            t1 += a1
-                            if t1 <s a3 then
-                                a3 = t1
-                                mem32[dist_p + a0] = a3:32
-                                t1 = mem32[rgb_p + t0]
-                                mem32[rgb_p + a0] = t1:32
-                            end
-
-                            a0 -= 4
-                            a2 -= 1
-                        end
-                        t1 = mem64[stack + frame.s + _GF2_IY]
-                        t1 -= 1
-                        mem64[stack + frame.s + _GF2_IY] = t1
-                        t0 = mem64[stack + frame.s + _GF2_IZ]
-                    end
-                    t0 = mem64[stack + frame.s + _GF2_IZ]
-                    t0 -= 1
-                    mem64[stack + frame.s + _GF2_IZ] = t0
-                end
-
-                // 5. Subtract (BIAS 1048576 + clay shell thickness shell_r) from all voxels -> watertight signed distance field!
-                a1 = mem32[g + SdfGrid.shell_r]
-                movi @t0, 1048576
-                a1 += t0
+                // 4. Local 8^3 Intra-Brick Sweep + Subtract (GSDF_BIAS + shell_r) ONLY on allocated active bricks!
                 t0 = 0
-                movi @t1, GSDF_N3
+                mem64[stack + frame.s + _G2_MI] = t0
+                t1 = mem32[g + SdfGrid.brick_count]
                 while t0 <u t1 do
                     a0 = t0
-                    a0 <<= 2
-                    a2 = mem32[dist_p + a0]
-                    a2 -= a1
-                    mem32[dist_p + a0] = a2:32
+                    a0 <<= 10
+                    a0 += bdist
+                    a1 = t0
+                    a1 <<= 11
+                    a1 += brgb
+
+                    a2 = 0
+                    while a2 <u 512 do
+                        a3 = a2
+                        a3 <<= 1
+                        r0 = mem16[a0 + a3]
+                        t0 = a2
+                        t0 &= 7
+                        if t0 ~= 0 then
+                            t1 = a3
+                            t1 -= 2
+                            t0 = mem16[a0 + t1]
+                            t0 += GSDF_UNIT
+                            if t0 <s r0 then
+                                r0 = t0
+                                mem16[a0 + a3] = r0
+                                t0 = a2
+                                t0 -= 1
+                                t0 <<= 2
+                                t0 = mem32[a1 + t0]
+                                t1 = a2
+                                t1 <<= 2
+                                mem32[a1 + t1] = t0:32
+                            end
+                        end
+                        t0 = a2
+                        t0 &= 56
+                        if t0 ~= 0 then
+                            t1 = a3
+                            t1 -= 16
+                            t0 = mem16[a0 + t1]
+                            t0 += GSDF_UNIT
+                            if t0 <s r0 then
+                                r0 = t0
+                                mem16[a0 + a3] = r0
+                                t0 = a2
+                                t0 -= 8
+                                t0 <<= 2
+                                t0 = mem32[a1 + t0]
+                                t1 = a2
+                                t1 <<= 2
+                                mem32[a1 + t1] = t0:32
+                            end
+                        end
+                        if a2 >=u 64 then
+                            t1 = a3
+                            t1 -= 128
+                            t0 = mem16[a0 + t1]
+                            t0 += GSDF_UNIT
+                            if t0 <s r0 then
+                                r0 = t0
+                                mem16[a0 + a3] = r0
+                                t0 = a2
+                                t0 -= 64
+                                t0 <<= 2
+                                t0 = mem32[a1 + t0]
+                                t1 = a2
+                                t1 <<= 2
+                                mem32[a1 + t1] = t0:32
+                            end
+                        end
+                        a2 += 1
+                    end
+
+                    a2 = 511
+                    while a2 >=s 0 do
+                        a3 = a2
+                        a3 <<= 1
+                        r0 = mem16[a0 + a3]
+                        t0 = a2
+                        t0 &= 7
+                        if t0 <u 7 then
+                            t1 = a3
+                            t1 += 2
+                            t0 = mem16[a0 + t1]
+                            t0 += GSDF_UNIT
+                            if t0 <s r0 then
+                                r0 = t0
+                                mem16[a0 + a3] = r0
+                                t0 = a2
+                                t0 += 1
+                                t0 <<= 2
+                                t0 = mem32[a1 + t0]
+                                t1 = a2
+                                t1 <<= 2
+                                mem32[a1 + t1] = t0:32
+                            end
+                        end
+                        t0 = a2
+                        t0 &= 56
+                        if t0 <u 56 then
+                            t1 = a3
+                            t1 += 16
+                            t0 = mem16[a0 + t1]
+                            t0 += GSDF_UNIT
+                            if t0 <s r0 then
+                                r0 = t0
+                                mem16[a0 + a3] = r0
+                                t0 = a2
+                                t0 += 8
+                                t0 <<= 2
+                                t0 = mem32[a1 + t0]
+                                t1 = a2
+                                t1 <<= 2
+                                mem32[a1 + t1] = t0:32
+                            end
+                        end
+                        if a2 <u 448 then
+                            t1 = a3
+                            t1 += 128
+                            t0 = mem16[a0 + t1]
+                            t0 += GSDF_UNIT
+                            if t0 <s r0 then
+                                r0 = t0
+                                mem16[a0 + a3] = r0
+                                t0 = a2
+                                t0 += 64
+                                t0 <<= 2
+                                t0 = mem32[a1 + t0]
+                                t1 = a2
+                                t1 <<= 2
+                                mem32[a1 + t1] = t0:32
+                            end
+                        end
+                        a2 -= 1
+                    end
+
+                    // Separate final pass: subtract (GSDF_BIAS + shell_r) AFTER sweep finishes!
+                    a4 = mem32[g + SdfGrid.shell_r]
+                    movi @t0, GSDF_BIAS
+                    a4 += t0
+                    a2 = 0
+                    while a2 <u 512 do
+                        a3 = a2
+                        a3 <<= 1
+                        r0 = mem16[a0 + a3]
+                        r0 -= a4
+                        mem16[a0 + a3] = r0
+                        a2 += 1
+                    end
+
+                    t0 = mem64[stack + frame.s + _G2_MI]
                     t0 += 1
+                    mem64[stack + frame.s + _G2_MI] = t0
+                    t1 = mem32[g + SdfGrid.brick_count]
                 end
 
-                // Save padded tight grid AABB (Q16.16) for fast raymarching slab rejection
-                t0 = mem64[stack + frame.s + _GF2_GMIN_X]
+                // 5. Build 32^3 Macro Distance Field (u8[32768])
+                a0 = mem64[g + SdfGrid.map_p]
+                a1 = a0
+                movi @t0, GSDF_OFF_MACRO
+                a1 += t0
+                t0 = 0
+                movi @t1, GSDF_B3
+                movi @a3, 0xFFFFFFFF
+                while t0 <u t1 do
+                    a2 = t0
+                    a2 <<= 2
+                    r0 = mem32[a0 + a2]
+                    if r0 == a3 then
+                        a2 = 32
+                    else
+                        a2 = 0
+                    end
+                    mem8[a1 + t0] = a2
+                    t0 += 1
+                end
+                t0 = 0
+                movi @t1, GSDF_B3
+                while t0 <u t1 do
+                    a2 = mem8[a1 + t0]
+                    a3 = t0
+                    a3 &= 31
+                    if a3 ~= 0 then
+                        a3 = t0
+                        a3 -= 1
+                        a3 = mem8[a1 + a3]
+                        a3 += 1
+                        if a3 <u a2 then
+                            a2 = a3
+                        end
+                    end
+                    a3 = t0
+                    a3 &= 992
+                    if a3 ~= 0 then
+                        a3 = t0
+                        a3 -= 32
+                        a3 = mem8[a1 + a3]
+                        a3 += 1
+                        if a3 <u a2 then
+                            a2 = a3
+                        end
+                    end
+                    if t0 >=u 1024 then
+                        a3 = t0
+                        a3 -= 1024
+                        a3 = mem8[a1 + a3]
+                        a3 += 1
+                        if a3 <u a2 then
+                            a2 = a3
+                        end
+                    end
+                    mem8[a1 + t0] = a2
+                    t0 += 1
+                end
+                movi @t0, GSDF_B3 - 1
+                while t0 >=s 0 do
+                    a2 = mem8[a1 + t0]
+                    a3 = t0
+                    a3 &= 31
+                    if a3 <u 31 then
+                        a3 = t0
+                        a3 += 1
+                        a3 = mem8[a1 + a3]
+                        a3 += 1
+                        if a3 <u a2 then
+                            a2 = a3
+                        end
+                    end
+                    a3 = t0
+                    a3 &= 992
+                    if a3 <u 992 then
+                        a3 = t0
+                        a3 += 32
+                        a3 = mem8[a1 + a3]
+                        a3 += 1
+                        if a3 <u a2 then
+                            a2 = a3
+                        end
+                    end
+                    movi @a3, GSDF_B3 - 1024
+                    if t0 <u a3 then
+                        a3 = t0
+                        a3 += 1024
+                        a3 = mem8[a1 + a3]
+                        a3 += 1
+                        if a3 <u a2 then
+                            a2 = a3
+                        end
+                    end
+                    mem8[a1 + t0] = a2
+                    t0 -= 1
+                end
+
+                t0 = mem64[stack + frame.s + _G2_GMIN_X]
                 if t0 >s 1 then
                     t0 -= 1
                 end
-                t0 <<= 16
+                t0 <<= 8
                 mem32[g + SdfGrid.gmin_x] = t0:32
-                t0 = mem64[stack + frame.s + _GF2_GMIN_Y]
+                t0 = mem64[stack + frame.s + _G2_GMIN_Y]
                 if t0 >s 1 then
                     t0 -= 1
                 end
-                t0 <<= 16
+                t0 <<= 8
                 mem32[g + SdfGrid.gmin_y] = t0:32
-                t0 = mem64[stack + frame.s + _GF2_GMIN_Z]
+                t0 = mem64[stack + frame.s + _G2_GMIN_Z]
                 if t0 >s 1 then
                     t0 -= 1
                 end
-                t0 <<= 16
+                t0 <<= 8
                 mem32[g + SdfGrid.gmin_z] = t0:32
-                t0 = mem64[stack + frame.s + _GF2_GMAX_X]
+                t0 = mem64[stack + frame.s + _G2_GMAX_X]
                 t0 += 2
-                if t0 >s 63 then
-                    t0 = 63
+                if t0 >s 255 then
+                    t0 = 255
                 end
-                t0 <<= 16
+                t0 <<= 8
                 mem32[g + SdfGrid.gmax_x] = t0:32
-                t0 = mem64[stack + frame.s + _GF2_GMAX_Y]
+                t0 = mem64[stack + frame.s + _G2_GMAX_Y]
                 t0 += 2
-                if t0 >s 63 then
-                    t0 = 63
+                if t0 >s 255 then
+                    t0 = 255
                 end
-                t0 <<= 16
+                t0 <<= 8
                 mem32[g + SdfGrid.gmax_y] = t0:32
-                t0 = mem64[stack + frame.s + _GF2_GMAX_Z]
+                t0 = mem64[stack + frame.s + _G2_GMAX_Z]
                 t0 += 2
-                if t0 >s 63 then
-                    t0 = 63
+                if t0 >s 255 then
+                    t0 = 255
                 end
-                t0 <<= 16
+                t0 <<= 8
                 mem32[g + SdfGrid.gmax_z] = t0:32
 
                 t0 = 1
@@ -2220,8 +2500,98 @@ sdf_grid_build_from_meshes:
         ret
     end
 
-// ---- Fast Trilinear SDF Volume Sampler (Q16.16 grid coords -> Q16.16 signed distance) ----
-// sdf_grid_sample(arg0=*SdfGrid, arg1=gx_q16, arg2=gy_q16, arg3=gz_q16) -> ret0=dist_q16
+align 4
+_gsdf_sample_vox_dist:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        t0 = a3
+        t0 >>= 3
+        t0 <<= 10
+        t1 = a2
+        t1 >>= 3
+        t1 <<= 5
+        t0 |= t1
+        t1 = a1
+        t1 >>= 3
+        t0 |= t1
+        t0 <<= 2
+        t1 = mem64[a0 + SdfGrid.map_p]
+        r0 = mem32[t1 + t0]
+        movi @t0, 0xFFFFFFFF
+        if r0 == t0 then
+            movi @r0, GSDF_EMPTY_DIST
+        else
+            r0 <<= 9
+            t0 = a3
+            t0 &= 7
+            t0 <<= 6
+            r0 |= t0
+            t0 = a2
+            t0 &= 7
+            t0 <<= 3
+            r0 |= t0
+            t0 = a1
+            t0 &= 7
+            r0 |= t0
+            r0 <<= 1
+            t1 = mem64[a0 + SdfGrid.b_dist_p]
+            r0 = mem16[t1 + r0]
+            r0 <<= 48
+            if_arch aarch64
+                asr @r0, @r0, 48
+            elseif_arch x86_64
+                sar @r0, 48
+            end
+        end
+        ret
+    end
+
+align 4
+_gsdf_sample_vox_rgb:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        t0 = a3
+        t0 >>= 3
+        t0 <<= 10
+        t1 = a2
+        t1 >>= 3
+        t1 <<= 5
+        t0 |= t1
+        t1 = a1
+        t1 >>= 3
+        t0 |= t1
+        t0 <<= 2
+        t1 = mem64[a0 + SdfGrid.map_p]
+        r0 = mem32[t1 + t0]
+        movi @t0, 0xFFFFFFFF
+        if r0 == t0 then
+            movi @r0, 0x00C8C0B8
+        else
+            r0 <<= 9
+            t0 = a3
+            t0 &= 7
+            t0 <<= 6
+            r0 |= t0
+            t0 = a2
+            t0 &= 7
+            t0 <<= 3
+            r0 |= t0
+            t0 = a1
+            t0 &= 7
+            r0 |= t0
+            r0 <<= 2
+            t1 = mem64[a0 + SdfGrid.b_rgb_p]
+            r0 = mem32[t1 + r0]
+        end
+        ret
+    end
+
 align 4
 sdf_grid_sample:
     do
@@ -2229,21 +2599,18 @@ sdf_grid_sample:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(s: u8[64]), align 16
-            let dp @ abi.s0, base @ abi.s1, sv0 @ abi.s2, sv1 @ abi.s3
-            dp = mem64[a0 + SdfGrid.dist_p]
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(s: u8[80]), align 16
+            let g @ abi.s0, base @ abi.s1, sv0 @ abi.s2, sv1 @ abi.s3
+            g = a0
 
-            // Offset by -0.5 voxel so integer indices align with voxel centers (ix + 0.5)!
-            movi @t0, GSDF_HALF
-            a1 -= t0
-            a2 -= t0
-            a3 -= t0
+            a1 -= GSDF_HALF
+            a2 -= GSDF_HALF
+            a3 -= GSDF_HALF
 
-            // Clamp to [0 .. 62.999] in Q16.16
+            movi @t0, 65279
             if a1 <s 0 then
                 a1 = 0
             end
-            movi @t0, 4128767                           // 62.9999 * 65536
             if a1 >s t0 then
                 a1 = t0
             end
@@ -2260,163 +2627,492 @@ sdf_grid_sample:
                 a3 = t0
             end
 
-            // Fractional weights in [0..255] (Q8)
             t0 = a1
-            t0 >>= 8
             t0 &= 0xFF
-            mem64[stack + frame.s + _GF3_FX] = t0
+            mem64[stack + frame.s + _G3_FX] = t0
             t0 = a2
-            t0 >>= 8
             t0 &= 0xFF
-            mem64[stack + frame.s + _GF3_FY] = t0
+            mem64[stack + frame.s + _G3_FY] = t0
             t0 = a3
-            t0 >>= 8
             t0 &= 0xFF
-            mem64[stack + frame.s + _GF3_FZ] = t0
+            mem64[stack + frame.s + _G3_FZ] = t0
 
-            // Base voxel byte offset = ((iz << 12) | (iy << 6) | ix) << 2
-            a1 >>= 16
-            a2 >>= 16
-            a3 >>= 16
-            base = a3
-            base <<= 12
-            a2 <<= 6
-            base |= a2
-            base |= a1
-            base <<= 2
+            a1 >>= 8
+            a2 >>= 8
+            a3 >>= 8
+            mem64[stack + frame.s + _G3_VX] = a1
+            mem64[stack + frame.s + _G3_VY] = a2
+            mem64[stack + frame.s + _G3_VZ] = a3
 
-            // Helper macro-style sign-extended i32 loads & X-lerps for 4 Z/Y corners
-            // (0,0,0) & (1,0,0)
-            a0 = mem32[dp + base]
-            a0 <<= 32
-            a1 = 32
-            invoke mops.sar_mask64
-            sv0 = r0
-            t0 = base
-            t0 += 4
-            a0 = mem32[dp + t0]
-            a0 <<= 32
-            a1 = 32
-            invoke mops.sar_mask64
-            sv1 = r0
-            a0 = sv1
-            a0 -= sv0
-            t1 = mem64[stack + frame.s + _GF3_FX]
-            a0 *= t1
-            a1 = 8
-            invoke mops.sar_mask64
-            r0 += sv0
-            mem64[stack + frame.s + _GF3_C00] = r0
+            movi @r0, GSDF_EMPTY_DIST
+            t0 = a1
+            t0 &= 7
+            t1 = a2
+            t1 &= 7
+            sv0 = a3
+            sv0 &= 7
+            if t0 <u 7 then
+                if t1 <u 7 then
+                    if sv0 <u 7 then
+                        a0 = a3
+                        a0 >>= 3
+                        a0 <<= 10
+                        sv1 = a2
+                        sv1 >>= 3
+                        sv1 <<= 5
+                        a0 |= sv1
+                        sv1 = a1
+                        sv1 >>= 3
+                        a0 |= sv1
+                        a0 <<= 2
+                        sv1 = mem64[g + SdfGrid.map_p]
+                        r0 = mem32[sv1 + a0]
+                        movi @a0, 0xFFFFFFFF
+                        if r0 == a0 then
+                            movi @r0, GSDF_EMPTY_DIST
+                        else
+                            base = r0
+                            base <<= 9
+                            sv0 <<= 6
+                            base |= sv0
+                            t1 <<= 3
+                            base |= t1
+                            base |= t0
+                            base <<= 1
+                            sv1 = mem64[g + SdfGrid.b_dist_p]
+                            base += sv1
 
-            // (0,1,0) & (1,1,0)
-            t0 = base
-            t0 += 256
-            a0 = mem32[dp + t0]
-            a0 <<= 32
-            a1 = 32
-            invoke mops.sar_mask64
-            sv0 = r0
-            t0 = base
-            t0 += 260
-            a0 = mem32[dp + t0]
-            a0 <<= 32
-            a1 = 32
-            invoke mops.sar_mask64
-            sv1 = r0
-            a0 = sv1
-            a0 -= sv0
-            t1 = mem64[stack + frame.s + _GF3_FX]
-            a0 *= t1
-            a1 = 8
-            invoke mops.sar_mask64
-            r0 += sv0
-            mem64[stack + frame.s + _GF3_C10] = r0
+                            t1 = mem64[stack + frame.s + _G3_FX]
+                            a0 = mem16[base + 0]
+                            a0 <<= 48
+                            if_arch aarch64
+                                asr @a0, @a0, 48
+                            elseif_arch x86_64
+                                sar @a0, 48
+                            end
+                            a1 = mem16[base + 2]
+                            a1 <<= 48
+                            if_arch aarch64
+                                asr @a1, @a1, 48
+                            elseif_arch x86_64
+                                sar @a1, 48
+                            end
+                            a1 -= a0
+                            a1 *= t1
+                            if_arch aarch64
+                                asr @a1, @a1, 8
+                            elseif_arch x86_64
+                                sar @a1, 8
+                            end
+                            a1 += a0
+                            mem64[stack + frame.s + _G3_C00] = a1
 
-            // (0,0,1) & (1,0,1)
-            t0 = base
-            movi @t1, 16384
-            t0 += t1
-            a0 = mem32[dp + t0]
-            a0 <<= 32
-            a1 = 32
-            invoke mops.sar_mask64
-            sv0 = r0
-            t0 = base
-            movi @t1, 16388
-            t0 += t1
-            a0 = mem32[dp + t0]
-            a0 <<= 32
-            a1 = 32
-            invoke mops.sar_mask64
-            sv1 = r0
-            a0 = sv1
-            a0 -= sv0
-            t1 = mem64[stack + frame.s + _GF3_FX]
-            a0 *= t1
-            a1 = 8
-            invoke mops.sar_mask64
-            r0 += sv0
-            mem64[stack + frame.s + _GF3_C01] = r0
+                            a0 = mem16[base + 16]
+                            a0 <<= 48
+                            if_arch aarch64
+                                asr @a0, @a0, 48
+                            elseif_arch x86_64
+                                sar @a0, 48
+                            end
+                            a1 = mem16[base + 18]
+                            a1 <<= 48
+                            if_arch aarch64
+                                asr @a1, @a1, 48
+                            elseif_arch x86_64
+                                sar @a1, 48
+                            end
+                            a1 -= a0
+                            a1 *= t1
+                            if_arch aarch64
+                                asr @a1, @a1, 8
+                            elseif_arch x86_64
+                                sar @a1, 8
+                            end
+                            a1 += a0
+                            mem64[stack + frame.s + _G3_C10] = a1
 
-            // (0,1,1) & (1,1,1)
-            t0 = base
-            movi @t1, 16640
-            t0 += t1
-            a0 = mem32[dp + t0]
-            a0 <<= 32
-            a1 = 32
-            invoke mops.sar_mask64
-            sv0 = r0
-            t0 = base
-            movi @t1, 16644
-            t0 += t1
-            a0 = mem32[dp + t0]
-            a0 <<= 32
-            a1 = 32
-            invoke mops.sar_mask64
-            sv1 = r0
-            a0 = sv1
-            a0 -= sv0
-            t1 = mem64[stack + frame.s + _GF3_FX]
-            a0 *= t1
-            a1 = 8
-            invoke mops.sar_mask64
-            r0 += sv0
-            mem64[stack + frame.s + _GF3_C11] = r0
+                            a0 = mem16[base + 128]
+                            a0 <<= 48
+                            if_arch aarch64
+                                asr @a0, @a0, 48
+                            elseif_arch x86_64
+                                sar @a0, 48
+                            end
+                            a1 = mem16[base + 130]
+                            a1 <<= 48
+                            if_arch aarch64
+                                asr @a1, @a1, 48
+                            elseif_arch x86_64
+                                sar @a1, 48
+                            end
+                            a1 -= a0
+                            a1 *= t1
+                            if_arch aarch64
+                                asr @a1, @a1, 8
+                            elseif_arch x86_64
+                                sar @a1, 8
+                            end
+                            a1 += a0
+                            mem64[stack + frame.s + _G3_C01] = a1
 
-            // Y-lerps: c0 = lerp(c00, c10, fy), c1 = lerp(c01, c11, fy)
-            sv0 = mem64[stack + frame.s + _GF3_C00]
-            a0 = mem64[stack + frame.s + _GF3_C10]
-            a0 -= sv0
-            t1 = mem64[stack + frame.s + _GF3_FY]
-            a0 *= t1
-            a1 = 8
-            invoke mops.sar_mask64
-            sv0 += r0                                    // c0
+                            a0 = mem16[base + 144]
+                            a0 <<= 48
+                            if_arch aarch64
+                                asr @a0, @a0, 48
+                            elseif_arch x86_64
+                                sar @a0, 48
+                            end
+                            a1 = mem16[base + 146]
+                            a1 <<= 48
+                            if_arch aarch64
+                                asr @a1, @a1, 48
+                            elseif_arch x86_64
+                                sar @a1, 48
+                            end
+                            a1 -= a0
+                            a1 *= t1
+                            if_arch aarch64
+                                asr @a1, @a1, 8
+                            elseif_arch x86_64
+                                sar @a1, 8
+                            end
+                            a1 += a0
+                            mem64[stack + frame.s + _G3_C11] = a1
 
-            sv1 = mem64[stack + frame.s + _GF3_C01]
-            a0 = mem64[stack + frame.s + _GF3_C11]
-            a0 -= sv1
-            t1 = mem64[stack + frame.s + _GF3_FY]
-            a0 *= t1
-            a1 = 8
-            invoke mops.sar_mask64
-            sv1 += r0                                    // c1
+                            t1 = mem64[stack + frame.s + _G3_FY]
+                            sv0 = mem64[stack + frame.s + _G3_C00]
+                            a0 = mem64[stack + frame.s + _G3_C10]
+                            a0 -= sv0
+                            a0 *= t1
+                            if_arch aarch64
+                                asr @a0, @a0, 8
+                            elseif_arch x86_64
+                                sar @a0, 8
+                            end
+                            sv0 += a0
 
-            // Z-lerp: lerp(c0, c1, fz)
-            a0 = sv1
-            a0 -= sv0
-            t1 = mem64[stack + frame.s + _GF3_FZ]
-            a0 *= t1
-            a1 = 8
-            invoke mops.sar_mask64
-            r0 += sv0
+                            sv1 = mem64[stack + frame.s + _G3_C01]
+                            a0 = mem64[stack + frame.s + _G3_C11]
+                            a0 -= sv1
+                            a0 *= t1
+                            if_arch aarch64
+                                asr @a0, @a0, 8
+                            elseif_arch x86_64
+                                sar @a0, 8
+                            end
+                            sv1 += a0
+
+                            t1 = mem64[stack + frame.s + _G3_FZ]
+                            r0 = sv1
+                            r0 -= sv0
+                            r0 *= t1
+                            if_arch aarch64
+                                asr @r0, @r0, 8
+                            elseif_arch x86_64
+                                sar @r0, 8
+                            end
+                            r0 += sv0
+                        end
+                        a0 = 0
+                    else
+                        a0 = 1
+                    end
+                else
+                    a0 = 1
+                end
+            else
+                a0 = 1
+            end
+
+            if a0 ~= 0 then
+                a0 = g
+                a1 = mem64[stack + frame.s + _G3_VX]
+                a2 = mem64[stack + frame.s + _G3_VY]
+                a3 = mem64[stack + frame.s + _G3_VZ]
+                invoke _gsdf_sample_vox_dist
+                sv0 = r0
+                a0 = g
+                a1 = mem64[stack + frame.s + _G3_VX]
+                a1 += 1
+                a2 = mem64[stack + frame.s + _G3_VY]
+                a3 = mem64[stack + frame.s + _G3_VZ]
+                invoke _gsdf_sample_vox_dist
+                r0 -= sv0
+                t1 = mem64[stack + frame.s + _G3_FX]
+                r0 *= t1
+                if_arch aarch64
+                    asr @r0, @r0, 8
+                elseif_arch x86_64
+                    sar @r0, 8
+                end
+                r0 += sv0
+                mem64[stack + frame.s + _G3_C00] = r0
+
+                a0 = g
+                a1 = mem64[stack + frame.s + _G3_VX]
+                a2 = mem64[stack + frame.s + _G3_VY]
+                a2 += 1
+                a3 = mem64[stack + frame.s + _G3_VZ]
+                invoke _gsdf_sample_vox_dist
+                sv0 = r0
+                a0 = g
+                a1 = mem64[stack + frame.s + _G3_VX]
+                a1 += 1
+                a2 = mem64[stack + frame.s + _G3_VY]
+                a2 += 1
+                a3 = mem64[stack + frame.s + _G3_VZ]
+                invoke _gsdf_sample_vox_dist
+                r0 -= sv0
+                t1 = mem64[stack + frame.s + _G3_FX]
+                r0 *= t1
+                if_arch aarch64
+                    asr @r0, @r0, 8
+                elseif_arch x86_64
+                    sar @r0, 8
+                end
+                r0 += sv0
+                mem64[stack + frame.s + _G3_C10] = r0
+
+                a0 = g
+                a1 = mem64[stack + frame.s + _G3_VX]
+                a2 = mem64[stack + frame.s + _G3_VY]
+                a3 = mem64[stack + frame.s + _G3_VZ]
+                a3 += 1
+                invoke _gsdf_sample_vox_dist
+                sv0 = r0
+                a0 = g
+                a1 = mem64[stack + frame.s + _G3_VX]
+                a1 += 1
+                a2 = mem64[stack + frame.s + _G3_VY]
+                a3 = mem64[stack + frame.s + _G3_VZ]
+                a3 += 1
+                invoke _gsdf_sample_vox_dist
+                r0 -= sv0
+                t1 = mem64[stack + frame.s + _G3_FX]
+                r0 *= t1
+                if_arch aarch64
+                    asr @r0, @r0, 8
+                elseif_arch x86_64
+                    sar @r0, 8
+                end
+                r0 += sv0
+                mem64[stack + frame.s + _G3_C01] = r0
+
+                a0 = g
+                a1 = mem64[stack + frame.s + _G3_VX]
+                a2 = mem64[stack + frame.s + _G3_VY]
+                a2 += 1
+                a3 = mem64[stack + frame.s + _G3_VZ]
+                a3 += 1
+                invoke _gsdf_sample_vox_dist
+                sv0 = r0
+                a0 = g
+                a1 = mem64[stack + frame.s + _G3_VX]
+                a1 += 1
+                a2 = mem64[stack + frame.s + _G3_VY]
+                a2 += 1
+                a3 = mem64[stack + frame.s + _G3_VZ]
+                a3 += 1
+                invoke _gsdf_sample_vox_dist
+                r0 -= sv0
+                t1 = mem64[stack + frame.s + _G3_FX]
+                r0 *= t1
+                if_arch aarch64
+                    asr @r0, @r0, 8
+                elseif_arch x86_64
+                    sar @r0, 8
+                end
+                r0 += sv0
+                mem64[stack + frame.s + _G3_C11] = r0
+
+                t1 = mem64[stack + frame.s + _G3_FY]
+                sv0 = mem64[stack + frame.s + _G3_C00]
+                a0 = mem64[stack + frame.s + _G3_C10]
+                a0 -= sv0
+                a0 *= t1
+                if_arch aarch64
+                    asr @a0, @a0, 8
+                elseif_arch x86_64
+                    sar @a0, 8
+                end
+                sv0 += a0
+
+                sv1 = mem64[stack + frame.s + _G3_C01]
+                a0 = mem64[stack + frame.s + _G3_C11]
+                a0 -= sv1
+                a0 *= t1
+                if_arch aarch64
+                    asr @a0, @a0, 8
+                elseif_arch x86_64
+                    sar @a0, 8
+                end
+                sv1 += a0
+
+                t1 = mem64[stack + frame.s + _G3_FZ]
+                r0 = sv1
+                r0 -= sv0
+                r0 *= t1
+                if_arch aarch64
+                    asr @r0, @r0, 8
+                elseif_arch x86_64
+                    sar @r0, 8
+                end
+                r0 += sv0
+            end
         end
         ret
     end
 
-// ---- Real-Time MagicaCSG Sphere-Tracing Clay Viewport Renderer ----
-// sdf_grid_render_vp(arg0=*SdfGrid, arg1=*SdfRenderTarget)
+align 4
+_gsdf_sample_rgb:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(s: u8[80]), align 16
+            let g @ abi.s0, base @ abi.s1, sv0 @ abi.s2, sv1 @ abi.s3
+            g = a0
+            a1 -= GSDF_HALF
+            a2 -= GSDF_HALF
+            a3 -= GSDF_HALF
+            movi @t0, 65279
+            if a1 <s 0 then
+                a1 = 0
+            end
+            if a1 >s t0 then
+                a1 = t0
+            end
+            if a2 <s 0 then
+                a2 = 0
+            end
+            if a2 >s t0 then
+                a2 = t0
+            end
+            if a3 <s 0 then
+                a3 = 0
+            end
+            if a3 >s t0 then
+                a3 = t0
+            end
+
+            t0 = a1
+            t0 &= 0xFF
+            mem64[stack + frame.s + _G3_FX] = t0
+            t0 = a2
+            t0 &= 0xFF
+            mem64[stack + frame.s + _G3_FY] = t0
+            t0 = a3
+            t0 &= 0xFF
+            mem64[stack + frame.s + _G3_FZ] = t0
+            a1 >>= 8
+            a2 >>= 8
+            a3 >>= 8
+            mem64[stack + frame.s + _G3_VX] = a1
+            mem64[stack + frame.s + _G3_VY] = a2
+            mem64[stack + frame.s + _G3_VZ] = a3
+
+            a0 = g
+            a1 = mem64[stack + frame.s + _G3_VX]
+            a2 = mem64[stack + frame.s + _G3_VY]
+            a3 = mem64[stack + frame.s + _G3_VZ]
+            invoke _gsdf_sample_vox_rgb
+            sv0 = r0
+            a0 = g
+            a1 = mem64[stack + frame.s + _G3_VX]
+            a1 += 1
+            a2 = mem64[stack + frame.s + _G3_VY]
+            a3 = mem64[stack + frame.s + _G3_VZ]
+            invoke _gsdf_sample_vox_rgb
+            a0 = sv0
+            a1 = r0
+            a2 = mem64[stack + frame.s + _G3_FX]
+            invoke _gsdf_lerp_rgb
+            mem64[stack + frame.s + _G3_C00] = r0
+
+            a0 = g
+            a1 = mem64[stack + frame.s + _G3_VX]
+            a2 = mem64[stack + frame.s + _G3_VY]
+            a2 += 1
+            a3 = mem64[stack + frame.s + _G3_VZ]
+            invoke _gsdf_sample_vox_rgb
+            sv0 = r0
+            a0 = g
+            a1 = mem64[stack + frame.s + _G3_VX]
+            a1 += 1
+            a2 = mem64[stack + frame.s + _G3_VY]
+            a2 += 1
+            a3 = mem64[stack + frame.s + _G3_VZ]
+            invoke _gsdf_sample_vox_rgb
+            a0 = sv0
+            a1 = r0
+            a2 = mem64[stack + frame.s + _G3_FX]
+            invoke _gsdf_lerp_rgb
+            mem64[stack + frame.s + _G3_C10] = r0
+
+            a0 = g
+            a1 = mem64[stack + frame.s + _G3_VX]
+            a2 = mem64[stack + frame.s + _G3_VY]
+            a3 = mem64[stack + frame.s + _G3_VZ]
+            a3 += 1
+            invoke _gsdf_sample_vox_rgb
+            sv0 = r0
+            a0 = g
+            a1 = mem64[stack + frame.s + _G3_VX]
+            a1 += 1
+            a2 = mem64[stack + frame.s + _G3_VY]
+            a3 = mem64[stack + frame.s + _G3_VZ]
+            a3 += 1
+            invoke _gsdf_sample_vox_rgb
+            a0 = sv0
+            a1 = r0
+            a2 = mem64[stack + frame.s + _G3_FX]
+            invoke _gsdf_lerp_rgb
+            mem64[stack + frame.s + _G3_C01] = r0
+
+            a0 = g
+            a1 = mem64[stack + frame.s + _G3_VX]
+            a2 = mem64[stack + frame.s + _G3_VY]
+            a2 += 1
+            a3 = mem64[stack + frame.s + _G3_VZ]
+            a3 += 1
+            invoke _gsdf_sample_vox_rgb
+            sv0 = r0
+            a0 = g
+            a1 = mem64[stack + frame.s + _G3_VX]
+            a1 += 1
+            a2 = mem64[stack + frame.s + _G3_VY]
+            a2 += 1
+            a3 = mem64[stack + frame.s + _G3_VZ]
+            a3 += 1
+            invoke _gsdf_sample_vox_rgb
+            a0 = sv0
+            a1 = r0
+            a2 = mem64[stack + frame.s + _G3_FX]
+            invoke _gsdf_lerp_rgb
+            mem64[stack + frame.s + _G3_C11] = r0
+
+            a0 = mem64[stack + frame.s + _G3_C00]
+            a1 = mem64[stack + frame.s + _G3_C10]
+            a2 = mem64[stack + frame.s + _G3_FY]
+            invoke _gsdf_lerp_rgb
+            sv0 = r0
+
+            a0 = mem64[stack + frame.s + _G3_C01]
+            a1 = mem64[stack + frame.s + _G3_C11]
+            a2 = mem64[stack + frame.s + _G3_FY]
+            invoke _gsdf_lerp_rgb
+            sv1 = r0
+
+            a0 = sv0
+            a1 = sv1
+            a2 = mem64[stack + frame.s + _G3_FZ]
+            invoke _gsdf_lerp_rgb
+        end
+        ret
+    end
+
+// ---- Real-Time 2-Level Hierarchical Sphere-Tracing MagicaCSG Clay Renderer (Band-Parallel, 1x1 Full-Res!) ----
 align 4
 sdf_grid_render_vp:
     do
@@ -2424,8 +3120,7 @@ sdf_grid_render_vp:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        // StudioCam offsets: cx=+0, cy=+8, cz=+16, rx=+24, ry=+32, rz=+40, ux=+48, uy=+56, uz=+64, fx=+72, fy=+80, fz=+88, scale=+96
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(s: u8[256]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(s: u8[272]), align 16
             let g @ abi.s0, rt @ abi.s1, cam @ abi.s2, fb_rgba @ abi.s3, fb_w @ abi.s4
             g = a0
             rt = a1
@@ -2440,19 +3135,27 @@ sdf_grid_render_vp:
             if t0 >u 4 then
                 t0 = 4
             end
-            mem64[stack + frame.s + _GF4_STEP] = t0
+            mem64[stack + frame.s + _G4_STEP] = t0
 
-            // 1. Precompute grid-space camera basis in Q16.16:
-            //    kscale = inv_cell * 65536.0 / cam.scale (grid Q16.16 units per screen pixel!)
+            t0 = mem32[rt + SdfRenderTarget.y_start]
+            mem64[stack + frame.s + _G4_PY] = t0
+            t1 = mem32[rt + SdfRenderTarget.y_end]
+            a0 = mem32[rt + SdfRenderTarget.vp_h]
+            if t1 == 0 then
+                t1 = a0
+            elseif t1 >u a0 then
+                t1 = a0
+            end
+            mem64[stack + frame.s + _G4_YEND] = t1
+
             a0 = mem64[g + SdfGrid.inv_cell]
-            movi @a1, 0x40F0000000000000                // 65536.0
+            movi @a1, 0x4070000000000000
             invoke fm.f64_mul
             a0 = r0
-            a1 = mem64[cam + 96]                        // StudioCam.scale
+            a1 = mem64[cam + 96]
             invoke fm.f64_div
-            mem64[stack + frame.s + _GF4_KSCALE] = r0
+            mem64[stack + frame.s + _G4_KSCALE] = r0
 
-            // Grid-space camera center (gcx, gcy, gcz) in Q16.16
             a0 = mem64[cam + 0]
             a1 = mem64[g + SdfGrid.ox]
             invoke fm.f64_sub
@@ -2460,11 +3163,11 @@ sdf_grid_render_vp:
             a1 = mem64[g + SdfGrid.inv_cell]
             invoke fm.f64_mul
             a0 = r0
-            movi @a1, 0x40F0000000000000
+            movi @a1, 0x4070000000000000
             invoke fm.f64_mul
             a0 = r0
             invoke fm.f64_to_i64_trunc
-            mem64[stack + frame.s + _GF4_GCX] = r0
+            mem64[stack + frame.s + _G4_GCX] = r0
 
             a0 = mem64[cam + 8]
             a1 = mem64[g + SdfGrid.oy]
@@ -2473,11 +3176,11 @@ sdf_grid_render_vp:
             a1 = mem64[g + SdfGrid.inv_cell]
             invoke fm.f64_mul
             a0 = r0
-            movi @a1, 0x40F0000000000000
+            movi @a1, 0x4070000000000000
             invoke fm.f64_mul
             a0 = r0
             invoke fm.f64_to_i64_trunc
-            mem64[stack + frame.s + _GF4_GCY] = r0
+            mem64[stack + frame.s + _G4_GCY] = r0
 
             a0 = mem64[cam + 16]
             a1 = mem64[g + SdfGrid.oz]
@@ -2486,59 +3189,56 @@ sdf_grid_render_vp:
             a1 = mem64[g + SdfGrid.inv_cell]
             invoke fm.f64_mul
             a0 = r0
-            movi @a1, 0x40F0000000000000
+            movi @a1, 0x4070000000000000
             invoke fm.f64_mul
             a0 = r0
             invoke fm.f64_to_i64_trunc
-            mem64[stack + frame.s + _GF4_GCZ] = r0
+            mem64[stack + frame.s + _G4_GCZ] = r0
 
-            // Per-pixel right vector (drx, dry, drz) = cam.right * kscale
             a0 = mem64[cam + 24]
-            a1 = mem64[stack + frame.s + _GF4_KSCALE]
+            a1 = mem64[stack + frame.s + _G4_KSCALE]
             invoke fm.f64_mul
             a0 = r0
             invoke fm.f64_to_i64_trunc
-            mem64[stack + frame.s + _GF4_DRX] = r0
+            mem64[stack + frame.s + _G4_DRX] = r0
             a0 = mem64[cam + 32]
-            a1 = mem64[stack + frame.s + _GF4_KSCALE]
+            a1 = mem64[stack + frame.s + _G4_KSCALE]
             invoke fm.f64_mul
             a0 = r0
             invoke fm.f64_to_i64_trunc
-            mem64[stack + frame.s + _GF4_DRY] = r0
+            mem64[stack + frame.s + _G4_DRY] = r0
             a0 = mem64[cam + 40]
-            a1 = mem64[stack + frame.s + _GF4_KSCALE]
+            a1 = mem64[stack + frame.s + _G4_KSCALE]
             invoke fm.f64_mul
             a0 = r0
             invoke fm.f64_to_i64_trunc
-            mem64[stack + frame.s + _GF4_DRZ] = r0
+            mem64[stack + frame.s + _G4_DRZ] = r0
 
-            // Per-pixel down vector (dux, duy, duz) = -cam.up * kscale (screen +y goes down!)
             a0 = mem64[cam + 48]
-            a1 = mem64[stack + frame.s + _GF4_KSCALE]
+            a1 = mem64[stack + frame.s + _G4_KSCALE]
             invoke fm.f64_mul
             a0 = r0
             invoke fm.f64_neg
             a0 = r0
             invoke fm.f64_to_i64_trunc
-            mem64[stack + frame.s + _GF4_DUX] = r0
+            mem64[stack + frame.s + _G4_DUX] = r0
             a0 = mem64[cam + 56]
-            a1 = mem64[stack + frame.s + _GF4_KSCALE]
+            a1 = mem64[stack + frame.s + _G4_KSCALE]
             invoke fm.f64_mul
             a0 = r0
             invoke fm.f64_neg
             a0 = r0
             invoke fm.f64_to_i64_trunc
-            mem64[stack + frame.s + _GF4_DUY] = r0
+            mem64[stack + frame.s + _G4_DUY] = r0
             a0 = mem64[cam + 64]
-            a1 = mem64[stack + frame.s + _GF4_KSCALE]
+            a1 = mem64[stack + frame.s + _G4_KSCALE]
             invoke fm.f64_mul
             a0 = r0
             invoke fm.f64_neg
             a0 = r0
             invoke fm.f64_to_i64_trunc
-            mem64[stack + frame.s + _GF4_DUZ] = r0
+            mem64[stack + frame.s + _G4_DUZ] = r0
 
-            // Unit ray direction rd = -cam.fwd in Q16.16 (since cam.fwd points toward eye, ray marches along -fwd!)
             a0 = mem64[cam + 72]
             invoke fm.f64_neg
             a0 = r0
@@ -2546,7 +3246,7 @@ sdf_grid_render_vp:
             invoke fm.f64_mul
             a0 = r0
             invoke fm.f64_to_i64_trunc
-            mem64[stack + frame.s + _GF4_RDX] = r0
+            mem64[stack + frame.s + _G4_RDX] = r0
             a0 = mem64[cam + 80]
             invoke fm.f64_neg
             a0 = r0
@@ -2554,7 +3254,7 @@ sdf_grid_render_vp:
             invoke fm.f64_mul
             a0 = r0
             invoke fm.f64_to_i64_trunc
-            mem64[stack + frame.s + _GF4_RDY] = r0
+            mem64[stack + frame.s + _G4_RDY] = r0
             a0 = mem64[cam + 88]
             invoke fm.f64_neg
             a0 = r0
@@ -2562,409 +3262,497 @@ sdf_grid_render_vp:
             invoke fm.f64_mul
             a0 = r0
             invoke fm.f64_to_i64_trunc
-            mem64[stack + frame.s + _GF4_RDZ] = r0
+            mem64[stack + frame.s + _G4_RDZ] = r0
 
             t0 = mem32[rt + SdfRenderTarget.vp_w]
             t0 >>= 1
-            mem64[stack + frame.s + _GF4_HVW] = t0
+            mem64[stack + frame.s + _G4_HVW] = t0
             t0 = mem32[rt + SdfRenderTarget.vp_h]
             t0 >>= 1
-            mem64[stack + frame.s + _GF4_HVH] = t0
+            mem64[stack + frame.s + _G4_HVH] = t0
 
-            // 2. Sphere-trace every (step x step) block across viewport!
-            t0 = 0
-            mem64[stack + frame.s + _GF4_PY] = t0
-            t1 = mem32[rt + SdfRenderTarget.vp_h]
+            t0 = mem64[stack + frame.s + _G4_PY]
+            t1 = mem64[stack + frame.s + _G4_YEND]
             while t0 <u t1 do
-                // Subtle warm-charcoal MagicaCSG studio backdrop gradient for this scanline
-                // R: 34->22, G: 37->25, B: 46->33
                 a0 = t0
                 a0 <<= 4
-                a1 = t1
+                a1 = mem32[rt + SdfRenderTarget.vp_h]
                 invoke mops.div_s64_checked
                 a2 = 34
-                a2 -= r0    // R
+                a2 -= r0
                 a3 = 37
                 a3 -= r0
                 a3 <<= 8
-                a2 |= a3    // G
+                a2 |= a3
                 a3 = 46
                 a3 -= r0
                 a3 <<= 16
-                a2 |= a3    // B
+                a2 |= a3
                 movi @a3, 0xFF000000
                 a2 |= a3
-                mem64[stack + frame.s + _GF4_BG_COL] = a2
+                mem64[stack + frame.s + _G4_BG_COL] = a2
 
                 t0 = 0
-                mem64[stack + frame.s + _GF4_PX] = t0
+                mem64[stack + frame.s + _G4_PX] = t0
                 t1 = mem32[rt + SdfRenderTarget.vp_w]
                 while t0 <u t1 do
-                    // Ray origin in grid Q16.16: ro = gc + (px - hvw)*dr + (py - hvh)*du - 54.0 * rd
                     a0 = t0
-                    a1 = mem64[stack + frame.s + _GF4_HVW]
-                    a0 -= a1                            // sx = px - hvw
-                    a1 = mem64[stack + frame.s + _GF4_PY]
-                    a2 = mem64[stack + frame.s + _GF4_HVH]
-                    a1 -= a2                            // sy = py - hvh
+                    a1 = mem64[stack + frame.s + _G4_HVW]
+                    a0 -= a1
+                    a1 = mem64[stack + frame.s + _G4_PY]
+                    a2 = mem64[stack + frame.s + _G4_HVH]
+                    a1 -= a2
 
-                    // rox
-                    t0 = mem64[stack + frame.s + _GF4_DRX]
+                    t0 = mem64[stack + frame.s + _G4_DRX]
                     t0 *= a0
-                    t1 = mem64[stack + frame.s + _GF4_DUX]
+                    t1 = mem64[stack + frame.s + _G4_DUX]
                     t1 *= a1
                     t0 += t1
-                    a2 = mem64[stack + frame.s + _GF4_GCX]
+                    a2 = mem64[stack + frame.s + _G4_GCX]
                     t0 += a2
-                    a2 = mem64[stack + frame.s + _GF4_RDX]
-                    a3 = 54
+                    a2 = mem64[stack + frame.s + _G4_RDX]
+                    if_arch aarch64
+                        asr @a2, @a2, 8
+                    elseif_arch x86_64
+                        sar @a2, 8
+                    end
+                    movi @a3, 220
                     a2 *= a3
                     t0 -= a2
-                    mem64[stack + frame.s + _GF4_ROX] = t0
+                    mem64[stack + frame.s + _G4_ROX] = t0
 
-                    // roy
-                    t0 = mem64[stack + frame.s + _GF4_DRY]
+                    t0 = mem64[stack + frame.s + _G4_DRY]
                     t0 *= a0
-                    t1 = mem64[stack + frame.s + _GF4_DUY]
+                    t1 = mem64[stack + frame.s + _G4_DUY]
                     t1 *= a1
                     t0 += t1
-                    a2 = mem64[stack + frame.s + _GF4_GCY]
+                    a2 = mem64[stack + frame.s + _G4_GCY]
                     t0 += a2
-                    a2 = mem64[stack + frame.s + _GF4_RDY]
-                    a3 = 54
+                    a2 = mem64[stack + frame.s + _G4_RDY]
+                    if_arch aarch64
+                        asr @a2, @a2, 8
+                    elseif_arch x86_64
+                        sar @a2, 8
+                    end
+                    movi @a3, 220
                     a2 *= a3
                     t0 -= a2
-                    mem64[stack + frame.s + _GF4_ROY] = t0
+                    mem64[stack + frame.s + _G4_ROY] = t0
 
-                    // roz
-                    t0 = mem64[stack + frame.s + _GF4_DRZ]
+                    t0 = mem64[stack + frame.s + _G4_DRZ]
                     t0 *= a0
-                    t1 = mem64[stack + frame.s + _GF4_DUZ]
+                    t1 = mem64[stack + frame.s + _G4_DUZ]
                     t1 *= a1
                     t0 += t1
-                    a2 = mem64[stack + frame.s + _GF4_GCZ]
+                    a2 = mem64[stack + frame.s + _G4_GCZ]
                     t0 += a2
-                    a2 = mem64[stack + frame.s + _GF4_RDZ]
-                    a3 = 54
+                    a2 = mem64[stack + frame.s + _G4_RDZ]
+                    if_arch aarch64
+                        asr @a2, @a2, 8
+                    elseif_arch x86_64
+                        sar @a2, 8
+                    end
+                    movi @a3, 220
                     a2 *= a3
                     t0 -= a2
-                    mem64[stack + frame.s + _GF4_ROZ] = t0
+                    mem64[stack + frame.s + _G4_ROZ] = t0
 
-                    // Exact 3-axis Ray-AABB Slab Intersection against tight active box [gmin..gmax] (Q16.16)!
-                    // Starts sphere tracing RIGHT ON the front face of [gmin..gmax] (zero boundary teleport!)
                     t0 = 0
-                    mem64[stack + frame.s + _GF4_MARCH_T] = t0          // t_enter = 0
-                    movi @t0, 8388608                                   // t_exit = 128.0 voxels
-                    mem64[stack + frame.s + _GF4_COL] = t0
+                    mem64[stack + frame.s + _G4_MARCH_T] = t0
+                    movi @t0, 131072
+                    mem64[stack + frame.s + _G4_COL] = t0
                     t0 = 1
-                    mem64[stack + frame.s + _GF4_HIT] = t0              // slab_ok = 1
+                    mem64[stack + frame.s + _G4_HIT] = t0
 
                     // X slab
-                    a1 = mem64[stack + frame.s + _GF4_RDX]
+                    a1 = mem64[stack + frame.s + _G4_RDX]
                     a2 = a1
                     if a2 <s 0 then
                         a2 = -a2
                     end
                     if a2 >s 64 then
                         a0 = mem32[g + SdfGrid.gmin_x]
-                        t0 = mem64[stack + frame.s + _GF4_ROX]
+                        t0 = mem64[stack + frame.s + _G4_ROX]
                         a0 -= t0
                         a0 <<= 16
                         invoke mops.div_s64_checked
-                        mem64[stack + frame.s + _GF4_NX] = r0           // t0x
+                        mem64[stack + frame.s + _G4_NX] = r0
                         a0 = mem32[g + SdfGrid.gmax_x]
-                        t0 = mem64[stack + frame.s + _GF4_ROX]
+                        t0 = mem64[stack + frame.s + _G4_ROX]
                         a0 -= t0
                         a0 <<= 16
-                        a1 = mem64[stack + frame.s + _GF4_RDX]
+                        a1 = mem64[stack + frame.s + _G4_RDX]
                         invoke mops.div_s64_checked
-                        t0 = mem64[stack + frame.s + _GF4_NX]
+                        t0 = mem64[stack + frame.s + _G4_NX]
                         t1 = r0
                         if t0 >s t1 then
                             a2 = t0
                             t0 = t1
                             t1 = a2
                         end
-                        a2 = mem64[stack + frame.s + _GF4_MARCH_T]
+                        a2 = mem64[stack + frame.s + _G4_MARCH_T]
                         if t0 >s a2 then
-                            mem64[stack + frame.s + _GF4_MARCH_T] = t0
+                            mem64[stack + frame.s + _G4_MARCH_T] = t0
                         end
-                        a2 = mem64[stack + frame.s + _GF4_COL]
+                        a2 = mem64[stack + frame.s + _G4_COL]
                         if t1 <s a2 then
-                            mem64[stack + frame.s + _GF4_COL] = t1
+                            mem64[stack + frame.s + _G4_COL] = t1
                         end
                     else
-                        t0 = mem64[stack + frame.s + _GF4_ROX]
+                        t0 = mem64[stack + frame.s + _G4_ROX]
                         a0 = mem32[g + SdfGrid.gmin_x]
                         a1 = mem32[g + SdfGrid.gmax_x]
                         if t0 <s a0 then
                             t1 = 0
-                            mem64[stack + frame.s + _GF4_HIT] = t1
+                            mem64[stack + frame.s + _G4_HIT] = t1
                         elseif t0 >s a1 then
                             t1 = 0
-                            mem64[stack + frame.s + _GF4_HIT] = t1
+                            mem64[stack + frame.s + _G4_HIT] = t1
                         end
                     end
 
                     // Y slab
-                    t0 = mem64[stack + frame.s + _GF4_HIT]
+                    t0 = mem64[stack + frame.s + _G4_HIT]
                     if t0 ~= 0 then
-                        a1 = mem64[stack + frame.s + _GF4_RDY]
+                        a1 = mem64[stack + frame.s + _G4_RDY]
                         a2 = a1
                         if a2 <s 0 then
                             a2 = -a2
                         end
                         if a2 >s 64 then
                             a0 = mem32[g + SdfGrid.gmin_y]
-                            t0 = mem64[stack + frame.s + _GF4_ROY]
+                            t0 = mem64[stack + frame.s + _G4_ROY]
                             a0 -= t0
                             a0 <<= 16
                             invoke mops.div_s64_checked
-                            mem64[stack + frame.s + _GF4_NX] = r0
+                            mem64[stack + frame.s + _G4_NX] = r0
                             a0 = mem32[g + SdfGrid.gmax_y]
-                            t0 = mem64[stack + frame.s + _GF4_ROY]
+                            t0 = mem64[stack + frame.s + _G4_ROY]
                             a0 -= t0
                             a0 <<= 16
-                            a1 = mem64[stack + frame.s + _GF4_RDY]
+                            a1 = mem64[stack + frame.s + _G4_RDY]
                             invoke mops.div_s64_checked
-                            t0 = mem64[stack + frame.s + _GF4_NX]
+                            t0 = mem64[stack + frame.s + _G4_NX]
                             t1 = r0
                             if t0 >s t1 then
                                 a2 = t0
                                 t0 = t1
                                 t1 = a2
                             end
-                            a2 = mem64[stack + frame.s + _GF4_MARCH_T]
+                            a2 = mem64[stack + frame.s + _G4_MARCH_T]
                             if t0 >s a2 then
-                                mem64[stack + frame.s + _GF4_MARCH_T] = t0
+                                mem64[stack + frame.s + _G4_MARCH_T] = t0
                             end
-                            a2 = mem64[stack + frame.s + _GF4_COL]
+                            a2 = mem64[stack + frame.s + _G4_COL]
                             if t1 <s a2 then
-                                mem64[stack + frame.s + _GF4_COL] = t1
+                                mem64[stack + frame.s + _G4_COL] = t1
                             end
                         else
-                            t0 = mem64[stack + frame.s + _GF4_ROY]
+                            t0 = mem64[stack + frame.s + _G4_ROY]
                             a0 = mem32[g + SdfGrid.gmin_y]
                             a1 = mem32[g + SdfGrid.gmax_y]
                             if t0 <s a0 then
                                 t1 = 0
-                                mem64[stack + frame.s + _GF4_HIT] = t1
+                                mem64[stack + frame.s + _G4_HIT] = t1
                             elseif t0 >s a1 then
                                 t1 = 0
-                                mem64[stack + frame.s + _GF4_HIT] = t1
+                                mem64[stack + frame.s + _G4_HIT] = t1
                             end
                         end
                     end
 
                     // Z slab
-                    t0 = mem64[stack + frame.s + _GF4_HIT]
+                    t0 = mem64[stack + frame.s + _G4_HIT]
                     if t0 ~= 0 then
-                        a1 = mem64[stack + frame.s + _GF4_RDZ]
+                        a1 = mem64[stack + frame.s + _G4_RDZ]
                         a2 = a1
                         if a2 <s 0 then
                             a2 = -a2
                         end
                         if a2 >s 64 then
                             a0 = mem32[g + SdfGrid.gmin_z]
-                            t0 = mem64[stack + frame.s + _GF4_ROZ]
+                            t0 = mem64[stack + frame.s + _G4_ROZ]
                             a0 -= t0
                             a0 <<= 16
                             invoke mops.div_s64_checked
-                            mem64[stack + frame.s + _GF4_NX] = r0
+                            mem64[stack + frame.s + _G4_NX] = r0
                             a0 = mem32[g + SdfGrid.gmax_z]
-                            t0 = mem64[stack + frame.s + _GF4_ROZ]
+                            t0 = mem64[stack + frame.s + _G4_ROZ]
                             a0 -= t0
                             a0 <<= 16
-                            a1 = mem64[stack + frame.s + _GF4_RDZ]
+                            a1 = mem64[stack + frame.s + _G4_RDZ]
                             invoke mops.div_s64_checked
-                            t0 = mem64[stack + frame.s + _GF4_NX]
+                            t0 = mem64[stack + frame.s + _G4_NX]
                             t1 = r0
                             if t0 >s t1 then
                                 a2 = t0
                                 t0 = t1
                                 t1 = a2
                             end
-                            a2 = mem64[stack + frame.s + _GF4_MARCH_T]
+                            a2 = mem64[stack + frame.s + _G4_MARCH_T]
                             if t0 >s a2 then
-                                mem64[stack + frame.s + _GF4_MARCH_T] = t0
+                                mem64[stack + frame.s + _G4_MARCH_T] = t0
                             end
-                            a2 = mem64[stack + frame.s + _GF4_COL]
+                            a2 = mem64[stack + frame.s + _G4_COL]
                             if t1 <s a2 then
-                                mem64[stack + frame.s + _GF4_COL] = t1
+                                mem64[stack + frame.s + _G4_COL] = t1
                             end
                         else
-                            t0 = mem64[stack + frame.s + _GF4_ROZ]
+                            t0 = mem64[stack + frame.s + _G4_ROZ]
                             a0 = mem32[g + SdfGrid.gmin_z]
                             a1 = mem32[g + SdfGrid.gmax_z]
                             if t0 <s a0 then
                                 t1 = 0
-                                mem64[stack + frame.s + _GF4_HIT] = t1
+                                mem64[stack + frame.s + _G4_HIT] = t1
                             elseif t0 >s a1 then
                                 t1 = 0
-                                mem64[stack + frame.s + _GF4_HIT] = t1
+                                mem64[stack + frame.s + _G4_HIT] = t1
                             end
                         end
                     end
 
-                    t0 = mem64[stack + frame.s + _GF4_HIT]
-                    a2 = mem64[stack + frame.s + _GF4_MARCH_T]
-                    a3 = mem64[stack + frame.s + _GF4_COL]
+                    // 2-Level Hierarchical Macro-Leap + Fine 256^3 Sphere Trace!
+                    t0 = mem64[stack + frame.s + _G4_HIT]
+                    a2 = mem64[stack + frame.s + _G4_MARCH_T]
+                    a3 = mem64[stack + frame.s + _G4_COL]
                     t1 = 0
-                    mem64[stack + frame.s + _GF4_HIT] = t1              // reset hit = 0
+                    mem64[stack + frame.s + _G4_HIT] = t1
                     if t0 ~= 0 then
                         if a2 <=s a3 then
-                            // Sphere-trace cleanly inside [gmin..gmax] up to 52 iterations!
                             t1 = 0
-                            mem64[stack + frame.s + _GF4_NX] = t1
-                            while t1 <u 52 do
-                                a2 = mem64[stack + frame.s + _GF4_MARCH_T]
-                                a3 = mem64[stack + frame.s + _GF4_COL]
+                            mem64[stack + frame.s + _G4_NX] = t1
+                            while t1 <u 80 do
+                                a2 = mem64[stack + frame.s + _G4_MARCH_T]
+                                a3 = mem64[stack + frame.s + _G4_COL]
                                 if a2 >s a3 then
                                     break
                                 end
 
-                                // p = ro + march_t * rd
-                                a0 = mem64[stack + frame.s + _GF4_RDX]
+                                a0 = mem64[stack + frame.s + _G4_RDX]
                                 a0 *= a2
-                                a1 = 16
-                                invoke mops.sar_mask64
-                                t0 = mem64[stack + frame.s + _GF4_ROX]
-                                t0 += r0
-                                mem64[stack + frame.s + _GF4_GX] = t0
-                                a0 = mem64[stack + frame.s + _GF4_RDY]
-                                a0 *= a2
-                                a1 = 16
-                                invoke mops.sar_mask64
-                                t0 = mem64[stack + frame.s + _GF4_ROY]
-                                t0 += r0
-                                mem64[stack + frame.s + _GF4_GY] = t0
-                                a0 = mem64[stack + frame.s + _GF4_RDZ]
-                                a0 *= a2
-                                a1 = 16
-                                invoke mops.sar_mask64
-                                t0 = mem64[stack + frame.s + _GF4_ROZ]
-                                t0 += r0
-                                mem64[stack + frame.s + _GF4_GZ] = t0
+                                if_arch aarch64
+                                    asr @a0, @a0, 16
+                                elseif_arch x86_64
+                                    sar @a0, 16
+                                end
+                                t0 = mem64[stack + frame.s + _G4_ROX]
+                                t0 += a0
+                                mem64[stack + frame.s + _G4_GX] = t0
 
-                                a0 = g
-                                a1 = mem64[stack + frame.s + _GF4_GX]
-                                a2 = mem64[stack + frame.s + _GF4_GY]
-                                a3 = mem64[stack + frame.s + _GF4_GZ]
-                                invoke sdf_grid_sample
-                                // Hit threshold = 2048 (0.031 voxel)
-                                if r0 <=s 2048 then
-                                    t0 = 1
-                                    mem64[stack + frame.s + _GF4_HIT] = t0
-                                    break
+                                a0 = mem64[stack + frame.s + _G4_RDY]
+                                a0 *= a2
+                                if_arch aarch64
+                                    asr @a0, @a0, 16
+                                elseif_arch x86_64
+                                    sar @a0, 16
+                                end
+                                t0 = mem64[stack + frame.s + _G4_ROY]
+                                t0 += a0
+                                mem64[stack + frame.s + _G4_GY] = t0
+
+                                a0 = mem64[stack + frame.s + _G4_RDZ]
+                                a0 *= a2
+                                if_arch aarch64
+                                    asr @a0, @a0, 16
+                                elseif_arch x86_64
+                                    sar @a0, 16
+                                end
+                                t0 = mem64[stack + frame.s + _G4_ROZ]
+                                t0 += a0
+                                mem64[stack + frame.s + _G4_GZ] = t0
+
+                                a0 = mem64[stack + frame.s + _G4_GX]
+                                if_arch aarch64
+                                    asr @a0, @a0, 11
+                                elseif_arch x86_64
+                                    sar @a0, 11
+                                end
+                                a1 = mem64[stack + frame.s + _G4_GY]
+                                if_arch aarch64
+                                    asr @a1, @a1, 11
+                                elseif_arch x86_64
+                                    sar @a1, 11
+                                end
+                                a3 = mem64[stack + frame.s + _G4_GZ]
+                                if_arch aarch64
+                                    asr @a3, @a3, 11
+                                elseif_arch x86_64
+                                    sar @a3, 11
+                                end
+                                if a0 <s 0 then
+                                    a0 = 0
+                                end
+                                if a0 >s 31 then
+                                    a0 = 31
+                                end
+                                if a1 <s 0 then
+                                    a1 = 0
+                                end
+                                if a1 >s 31 then
+                                    a1 = 31
+                                end
+                                if a3 <s 0 then
+                                    a3 = 0
+                                end
+                                if a3 >s 31 then
+                                    a3 = 31
                                 end
 
-                                // Safe sphere-trace step = clamp(0.85 * d, 0.20, 6.0 voxels)
-                                a0 = r0
-                                movi @a1, 55705                 // 0.85 in Q16
-                                a0 *= a1
-                                a1 = 16
-                                invoke mops.sar_mask64
-                                movi @t0, 13107
-                                if r0 <s t0 then
-                                    r0 = t0
-                                end
-                                movi @t0, 393216                // max 6.0 voxels/step safety
-                                if r0 >s t0 then
-                                    r0 = t0
-                                end
-                                t0 = mem64[stack + frame.s + _GF4_MARCH_T]
-                                t0 += r0
-                                mem64[stack + frame.s + _GF4_MARCH_T] = t0
+                                a3 <<= 10
+                                a1 <<= 5
+                                a3 |= a1
+                                a3 |= a0
+                                t0 = mem64[g + SdfGrid.map_p]
+                                movi @a0, GSDF_OFF_MACRO
+                                t0 += a0
+                                a0 = mem8[t0 + a3]
 
-                                t1 = mem64[stack + frame.s + _GF4_NX]
+                                if a0 >=u 2 then
+                                    a0 -= 1
+                                    movi @a1, 1408
+                                    a0 *= a1
+                                    t0 = mem64[stack + frame.s + _G4_MARCH_T]
+                                    t0 += a0
+                                    mem64[stack + frame.s + _G4_MARCH_T] = t0
+                                elseif a0 == 1 then
+                                    t0 = mem64[stack + frame.s + _G4_MARCH_T]
+                                    t0 += 512
+                                    mem64[stack + frame.s + _G4_MARCH_T] = t0
+                                else
+                                    a0 = g
+                                    a1 = mem64[stack + frame.s + _G4_GX]
+                                    a2 = mem64[stack + frame.s + _G4_GY]
+                                    a3 = mem64[stack + frame.s + _G4_GZ]
+                                    invoke sdf_grid_sample
+                                    if r0 <=s 16 then
+                                        // Pull hit point cleanly back onto exact outer d=0 surface (never past triangle plane!)
+                                        if r0 <s 0 then
+                                            t0 = mem64[stack + frame.s + _G4_MARCH_T]
+                                            t0 += r0
+                                            mem64[stack + frame.s + _G4_MARCH_T] = t0
+                                            a0 = mem64[stack + frame.s + _G4_RDX]
+                                            a0 *= t0
+                                            if_arch aarch64
+                                                asr @a0, @a0, 16
+                                            elseif_arch x86_64
+                                                sar @a0, 16
+                                            end
+                                            a1 = mem64[stack + frame.s + _G4_ROX]
+                                            a1 += a0
+                                            mem64[stack + frame.s + _G4_GX] = a1
+                                            a0 = mem64[stack + frame.s + _G4_RDY]
+                                            a0 *= t0
+                                            if_arch aarch64
+                                                asr @a0, @a0, 16
+                                            elseif_arch x86_64
+                                                sar @a0, 16
+                                            end
+                                            a1 = mem64[stack + frame.s + _G4_ROY]
+                                            a1 += a0
+                                            mem64[stack + frame.s + _G4_GY] = a1
+                                            a0 = mem64[stack + frame.s + _G4_RDZ]
+                                            a0 *= t0
+                                            if_arch aarch64
+                                                asr @a0, @a0, 16
+                                            elseif_arch x86_64
+                                                sar @a0, 16
+                                            end
+                                            a1 = mem64[stack + frame.s + _G4_ROZ]
+                                            a1 += a0
+                                            mem64[stack + frame.s + _G4_GZ] = a1
+                                        end
+                                        t0 = 1
+                                        mem64[stack + frame.s + _G4_HIT] = t0
+                                        break
+                                    end
+                                    movi @a1, 192
+                                    r0 *= a1
+                                    if_arch aarch64
+                                        asr @r0, @r0, 8
+                                    elseif_arch x86_64
+                                        sar @r0, 8
+                                    end
+                                    if r0 <s 28 then
+                                        r0 = 28
+                                    end
+                                    movi @t0, 1024
+                                    if r0 >s t0 then
+                                        r0 = t0
+                                    end
+                                    t0 = mem64[stack + frame.s + _G4_MARCH_T]
+                                    t0 += r0
+                                    mem64[stack + frame.s + _G4_MARCH_T] = t0
+                                end
+
+                                t1 = mem64[stack + frame.s + _G4_NX]
                                 t1 += 1
-                                mem64[stack + frame.s + _GF4_NX] = t1
+                                mem64[stack + frame.s + _G4_NX] = t1
                             end
                         end
                     end
 
-                    // 3. Shade surface hit (Analytical SDF Normal + 3-Tap Soft SDF AO + MagicaCSG Clay Specular!)
-                    t0 = mem64[stack + frame.s + _GF4_HIT]
+                    // 3. Shade surface hit (crisp h=64=0.25vox gradient strictly inside shell + front-facing normal guard!)
+                    t0 = mem64[stack + frame.s + _G4_HIT]
                     if t0 ~= 0 then
-                        // Central-difference gradient (h = 32768 = 0.5 voxel)
                         a0 = g
-                        a1 = mem64[stack + frame.s + _GF4_GX]
-                        movi @t0, GSDF_HALF
-                        a1 += t0
-                        a2 = mem64[stack + frame.s + _GF4_GY]
-                        a3 = mem64[stack + frame.s + _GF4_GZ]
+                        a1 = mem64[stack + frame.s + _G4_GX]
+                        a1 += GSDF_GRAD_H
+                        a2 = mem64[stack + frame.s + _G4_GY]
+                        a3 = mem64[stack + frame.s + _G4_GZ]
                         invoke sdf_grid_sample
-                        mem64[stack + frame.s + _GF4_NX] = r0
+                        mem64[stack + frame.s + _G4_NX] = r0
                         a0 = g
-                        a1 = mem64[stack + frame.s + _GF4_GX]
-                        movi @t0, GSDF_HALF
-                        a1 -= t0
-                        a2 = mem64[stack + frame.s + _GF4_GY]
-                        a3 = mem64[stack + frame.s + _GF4_GZ]
+                        a1 = mem64[stack + frame.s + _G4_GX]
+                        a1 -= GSDF_GRAD_H
+                        a2 = mem64[stack + frame.s + _G4_GY]
+                        a3 = mem64[stack + frame.s + _G4_GZ]
                         invoke sdf_grid_sample
-                        t0 = mem64[stack + frame.s + _GF4_NX]
+                        t0 = mem64[stack + frame.s + _G4_NX]
                         t0 -= r0
-                        mem64[stack + frame.s + _GF4_NX] = t0
+                        mem64[stack + frame.s + _G4_NX] = t0
 
                         a0 = g
-                        a1 = mem64[stack + frame.s + _GF4_GX]
-                        a2 = mem64[stack + frame.s + _GF4_GY]
-                        movi @t0, GSDF_HALF
-                        a2 += t0
-                        a3 = mem64[stack + frame.s + _GF4_GZ]
+                        a1 = mem64[stack + frame.s + _G4_GX]
+                        a2 = mem64[stack + frame.s + _G4_GY]
+                        a2 += GSDF_GRAD_H
+                        a3 = mem64[stack + frame.s + _G4_GZ]
                         invoke sdf_grid_sample
-                        mem64[stack + frame.s + _GF4_NY] = r0
+                        mem64[stack + frame.s + _G4_NY] = r0
                         a0 = g
-                        a1 = mem64[stack + frame.s + _GF4_GX]
-                        a2 = mem64[stack + frame.s + _GF4_GY]
-                        movi @t0, GSDF_HALF
-                        a2 -= t0
-                        a3 = mem64[stack + frame.s + _GF4_GZ]
+                        a1 = mem64[stack + frame.s + _G4_GX]
+                        a2 = mem64[stack + frame.s + _G4_GY]
+                        a2 -= GSDF_GRAD_H
+                        a3 = mem64[stack + frame.s + _G4_GZ]
                         invoke sdf_grid_sample
-                        t0 = mem64[stack + frame.s + _GF4_NY]
+                        t0 = mem64[stack + frame.s + _G4_NY]
                         t0 -= r0
-                        mem64[stack + frame.s + _GF4_NY] = t0
+                        mem64[stack + frame.s + _G4_NY] = t0
 
                         a0 = g
-                        a1 = mem64[stack + frame.s + _GF4_GX]
-                        a2 = mem64[stack + frame.s + _GF4_GY]
-                        a3 = mem64[stack + frame.s + _GF4_GZ]
-                        movi @t0, GSDF_HALF
-                        a3 += t0
+                        a1 = mem64[stack + frame.s + _G4_GX]
+                        a2 = mem64[stack + frame.s + _G4_GY]
+                        a3 = mem64[stack + frame.s + _G4_GZ]
+                        a3 += GSDF_GRAD_H
                         invoke sdf_grid_sample
-                        mem64[stack + frame.s + _GF4_NZ] = r0
+                        mem64[stack + frame.s + _G4_NZ] = r0
                         a0 = g
-                        a1 = mem64[stack + frame.s + _GF4_GX]
-                        a2 = mem64[stack + frame.s + _GF4_GY]
-                        a3 = mem64[stack + frame.s + _GF4_GZ]
-                        movi @t0, GSDF_HALF
-                        a3 -= t0
+                        a1 = mem64[stack + frame.s + _G4_GX]
+                        a2 = mem64[stack + frame.s + _G4_GY]
+                        a3 = mem64[stack + frame.s + _G4_GZ]
+                        a3 -= GSDF_GRAD_H
                         invoke sdf_grid_sample
-                        t0 = mem64[stack + frame.s + _GF4_NZ]
+                        t0 = mem64[stack + frame.s + _G4_NZ]
                         t0 -= r0
-                        mem64[stack + frame.s + _GF4_NZ] = t0
+                        mem64[stack + frame.s + _G4_NZ] = t0
 
-                        // Normalize (nx, ny, nz) to Q12 (-4096..+4096)
-                        a0 = mem64[stack + frame.s + _GF4_NX]
-                        a1 = 8
-                        invoke mops.sar_mask64
-                        t0 = r0
+                        t0 = mem64[stack + frame.s + _G4_NX]
                         t0 *= t0
-                        mem64[stack + frame.s + _GF4_AO] = t0
-                        a0 = mem64[stack + frame.s + _GF4_NY]
-                        a1 = 8
-                        invoke mops.sar_mask64
-                        t0 = r0
+                        a0 = t0
+                        t0 = mem64[stack + frame.s + _G4_NY]
                         t0 *= t0
-                        t1 = mem64[stack + frame.s + _GF4_AO]
-                        t1 += t0
-                        mem64[stack + frame.s + _GF4_AO] = t1
-                        a0 = mem64[stack + frame.s + _GF4_NZ]
-                        a1 = 8
-                        invoke mops.sar_mask64
-                        t0 = r0
+                        a0 += t0
+                        t0 = mem64[stack + frame.s + _G4_NZ]
                         t0 *= t0
-                        a0 = mem64[stack + frame.s + _GF4_AO]
                         a0 += t0
                         if a0 <s 1 then
                             a0 = 1
@@ -2973,212 +3761,263 @@ sdf_grid_render_vp:
                         a0 = r0
                         invoke fm.f64_sqrt
                         a0 = r0
-                        movi @a1, 0x4070000000000000
-                        invoke fm.f64_mul
-                        a0 = r0
                         invoke fm.f64_to_i64_trunc
                         if r0 <s 1 then
                             r0 = 1
                         end
-                        a3 = r0                         // |grad| in Q16.16
+                        a3 = r0
 
-                        a0 = mem64[stack + frame.s + _GF4_NX]
+                        a0 = mem64[stack + frame.s + _G4_NX]
                         a0 <<= 12
                         a1 = a3
                         invoke mops.div_s64_checked
-                        mem64[stack + frame.s + _GF4_NX] = r0
-                        a0 = mem64[stack + frame.s + _GF4_NY]
+                        mem64[stack + frame.s + _G4_NX] = r0
+                        a0 = mem64[stack + frame.s + _G4_NY]
                         a0 <<= 12
                         a1 = a3
                         invoke mops.div_s64_checked
-                        mem64[stack + frame.s + _GF4_NY] = r0
-                        a0 = mem64[stack + frame.s + _GF4_NZ]
+                        mem64[stack + frame.s + _G4_NY] = r0
+                        a0 = mem64[stack + frame.s + _G4_NZ]
                         a0 <<= 12
                         a1 = a3
                         invoke mops.div_s64_checked
-                        mem64[stack + frame.s + _GF4_NZ] = r0
+                        mem64[stack + frame.s + _G4_NZ] = r0
 
-                        // 3-Tap MagicaCSG Soft SDF Ambient Occlusion!
-                        // Sample at s = 1.25, 2.5, 4.5 voxels along N
-                        // ao_acc starts at 256 (full open sky) and subtracts occlusion
+                        // Two-sided normal guard: ensure N faces eye (-rd) so thin shells never flip black!
+                        a0 = mem64[stack + frame.s + _G4_NX]
+                        a1 = mem64[stack + frame.s + _G4_RDX]
+                        a0 *= a1
+                        t0 = mem64[stack + frame.s + _G4_NY]
+                        t1 = mem64[stack + frame.s + _G4_RDY]
+                        t0 *= t1
+                        a0 += t0
+                        t0 = mem64[stack + frame.s + _G4_NZ]
+                        t1 = mem64[stack + frame.s + _G4_RDZ]
+                        t0 *= t1
+                        a0 += t0
+                        if a0 >s 0 then
+                            t0 = mem64[stack + frame.s + _G4_NX]
+                            t0 = -t0
+                            mem64[stack + frame.s + _G4_NX] = t0
+                            t0 = mem64[stack + frame.s + _G4_NY]
+                            t0 = -t0
+                            mem64[stack + frame.s + _G4_NY] = t0
+                            t0 = mem64[stack + frame.s + _G4_NZ]
+                            t0 = -t0
+                            mem64[stack + frame.s + _G4_NZ] = t0
+                        end
+
                         t0 = 256
-                        mem64[stack + frame.s + _GF4_AO] = t0
+                        mem64[stack + frame.s + _G4_AO] = t0
 
-                        // Tap 1: s = 1.25 voxels (81920 -> shift N_q12 by *20)
-                        a1 = mem64[stack + frame.s + _GF4_NX]
-                        movi @t1, 20
+                        // Tap 1: s = 1.5 fine voxels
+                        a1 = mem64[stack + frame.s + _G4_NX]
+                        t1 = 3
                         a1 *= t1
-                        t0 = mem64[stack + frame.s + _GF4_GX]
+                        if_arch aarch64
+                            asr @a1, @a1, 5
+                        elseif_arch x86_64
+                            sar @a1, 5
+                        end
+                        t0 = mem64[stack + frame.s + _G4_GX]
                         a1 += t0
-                        a2 = mem64[stack + frame.s + _GF4_NY]
-                        movi @t1, 20
+                        a2 = mem64[stack + frame.s + _G4_NY]
                         a2 *= t1
-                        t0 = mem64[stack + frame.s + _GF4_GY]
+                        if_arch aarch64
+                            asr @a2, @a2, 5
+                        elseif_arch x86_64
+                            sar @a2, 5
+                        end
+                        t0 = mem64[stack + frame.s + _G4_GY]
                         a2 += t0
-                        a3 = mem64[stack + frame.s + _GF4_NZ]
-                        movi @t1, 20
+                        a3 = mem64[stack + frame.s + _G4_NZ]
                         a3 *= t1
-                        t0 = mem64[stack + frame.s + _GF4_GZ]
+                        if_arch aarch64
+                            asr @a3, @a3, 5
+                        elseif_arch x86_64
+                            sar @a3, 5
+                        end
+                        t0 = mem64[stack + frame.s + _G4_GZ]
                         a3 += t0
                         a0 = g
                         invoke sdf_grid_sample
-                        movi @t0, 81920
+                        t0 = 384
                         t0 -= r0
                         if t0 >s 0 then
-                            t0 >>= 10                   // 0..80
-                            t1 = mem64[stack + frame.s + _GF4_AO]
+                            t0 >>= 3
+                            t1 = mem64[stack + frame.s + _G4_AO]
                             t1 -= t0
-                            mem64[stack + frame.s + _GF4_AO] = t1
+                            mem64[stack + frame.s + _G4_AO] = t1
                         end
 
-                        // Tap 2: s = 2.5 voxels (163840 -> N_q12 * 40)
-                        a1 = mem64[stack + frame.s + _GF4_NX]
-                        movi @t1, 40
+                        // Tap 2: s = 3.5 fine voxels
+                        a1 = mem64[stack + frame.s + _G4_NX]
+                        t1 = 7
                         a1 *= t1
-                        t0 = mem64[stack + frame.s + _GF4_GX]
+                        if_arch aarch64
+                            asr @a1, @a1, 5
+                        elseif_arch x86_64
+                            sar @a1, 5
+                        end
+                        t0 = mem64[stack + frame.s + _G4_GX]
                         a1 += t0
-                        a2 = mem64[stack + frame.s + _GF4_NY]
-                        movi @t1, 40
+                        a2 = mem64[stack + frame.s + _G4_NY]
                         a2 *= t1
-                        t0 = mem64[stack + frame.s + _GF4_GY]
+                        if_arch aarch64
+                            asr @a2, @a2, 5
+                        elseif_arch x86_64
+                            sar @a2, 5
+                        end
+                        t0 = mem64[stack + frame.s + _G4_GY]
                         a2 += t0
-                        a3 = mem64[stack + frame.s + _GF4_NZ]
-                        movi @t1, 40
+                        a3 = mem64[stack + frame.s + _G4_NZ]
                         a3 *= t1
-                        t0 = mem64[stack + frame.s + _GF4_GZ]
+                        if_arch aarch64
+                            asr @a3, @a3, 5
+                        elseif_arch x86_64
+                            sar @a3, 5
+                        end
+                        t0 = mem64[stack + frame.s + _G4_GZ]
                         a3 += t0
                         a0 = g
                         invoke sdf_grid_sample
-                        movi @t0, 163840
+                        t0 = 896
                         t0 -= r0
                         if t0 >s 0 then
-                            t0 >>= 12                   // weight 0.5
-                            t1 = mem64[stack + frame.s + _GF4_AO]
+                            t0 >>= 4
+                            t1 = mem64[stack + frame.s + _G4_AO]
                             t1 -= t0
-                            mem64[stack + frame.s + _GF4_AO] = t1
+                            mem64[stack + frame.s + _G4_AO] = t1
                         end
 
-                        // Tap 3: s = 4.5 voxels (294912 -> N_q12 * 72)
-                        a1 = mem64[stack + frame.s + _GF4_NX]
-                        movi @t1, 72
+                        // Tap 3: s = 7.0 fine voxels
+                        a1 = mem64[stack + frame.s + _G4_NX]
+                        t1 = 7
                         a1 *= t1
-                        t0 = mem64[stack + frame.s + _GF4_GX]
+                        if_arch aarch64
+                            asr @a1, @a1, 4
+                        elseif_arch x86_64
+                            sar @a1, 4
+                        end
+                        t0 = mem64[stack + frame.s + _G4_GX]
                         a1 += t0
-                        a2 = mem64[stack + frame.s + _GF4_NY]
-                        movi @t1, 72
+                        a2 = mem64[stack + frame.s + _G4_NY]
                         a2 *= t1
-                        t0 = mem64[stack + frame.s + _GF4_GY]
+                        if_arch aarch64
+                            asr @a2, @a2, 4
+                        elseif_arch x86_64
+                            sar @a2, 4
+                        end
+                        t0 = mem64[stack + frame.s + _G4_GY]
                         a2 += t0
-                        a3 = mem64[stack + frame.s + _GF4_NZ]
-                        movi @t1, 72
+                        a3 = mem64[stack + frame.s + _G4_NZ]
                         a3 *= t1
-                        t0 = mem64[stack + frame.s + _GF4_GZ]
+                        if_arch aarch64
+                            asr @a3, @a3, 4
+                        elseif_arch x86_64
+                            sar @a3, 4
+                        end
+                        t0 = mem64[stack + frame.s + _G4_GZ]
                         a3 += t0
                         a0 = g
                         invoke sdf_grid_sample
-                        movi @t0, 294912
+                        movi @t0, 1792
                         t0 -= r0
                         if t0 >s 0 then
-                            t0 >>= 13                   // weight 0.25
-                            t1 = mem64[stack + frame.s + _GF4_AO]
+                            t0 >>= 6
+                            t1 = mem64[stack + frame.s + _G4_AO]
                             t1 -= t0
-                            mem64[stack + frame.s + _GF4_AO] = t1
+                            mem64[stack + frame.s + _G4_AO] = t1
                         end
 
-                        t0 = mem64[stack + frame.s + _GF4_AO]
-                        if t0 <s 85 then
-                            t0 = 85
+                        t0 = mem64[stack + frame.s + _G4_AO]
+                        if t0 <s 88 then
+                            t0 = 88
                         end
                         if t0 >s 256 then
                             t0 = 256
                         end
-                        mem64[stack + frame.s + _GF4_AO] = t0
+                        mem64[stack + frame.s + _G4_AO] = t0
 
-                        // Fetch smooth trilinearly-blended MagicaCSG voxel RGB albedo at hit point!
                         a0 = g
-                        a1 = mem64[stack + frame.s + _GF4_GX]
-                        a2 = mem64[stack + frame.s + _GF4_GY]
-                        a3 = mem64[stack + frame.s + _GF4_GZ]
+                        a1 = mem64[stack + frame.s + _G4_GX]
+                        a2 = mem64[stack + frame.s + _G4_GY]
+                        a3 = mem64[stack + frame.s + _G4_GZ]
                         invoke _gsdf_sample_rgb
-                        mem64[stack + frame.s + _GF4_COL] = r0
+                        mem64[stack + frame.s + _G4_COL] = r0
 
-                        // MagicaCSG Clay Lighting:
-                        //   Key light L = (2250, -2250, 2580) in Q12
-                        //   ndotl = (nx*2250 - ny*2250 + nz*2580) >> 12 in [-4096..+4096]
-                        a0 = mem64[stack + frame.s + _GF4_NX]
+                        a0 = mem64[stack + frame.s + _G4_NX]
                         movi @t1, 2250
                         a0 *= t1
-                        t0 = mem64[stack + frame.s + _GF4_NY]
-                        movi @t1, 2250
+                        t0 = mem64[stack + frame.s + _G4_NY]
                         t0 *= t1
                         a0 -= t0
-                        t0 = mem64[stack + frame.s + _GF4_NZ]
+                        t0 = mem64[stack + frame.s + _G4_NZ]
                         movi @t1, 2580
                         t0 *= t1
                         a0 += t0
-                        a1 = 12
-                        invoke mops.sar_mask64
-                        // Wrap diffuse (subsurface clay feel): max(0, (ndotl + 1200) * 160 / 5296)
-                        a2 = r0
-                        a2 += 1200
+                        if_arch aarch64
+                            asr @a0, @a0, 12
+                        elseif_arch x86_64
+                            sar @a0, 12
+                        end
+                        a2 = a0
+                        a2 += 1100
                         if a2 <s 0 then
                             a2 = 0
                         end
-                        a2 >>= 5                        // ~0..165
+                        a2 >>= 5
 
-                        // View-facing camera key + soft rim: ndotv = -dot(N, rd) >> 16
-                        a0 = mem64[stack + frame.s + _GF4_NX]
-                        a1 = mem64[stack + frame.s + _GF4_RDX]
+                        a0 = mem64[stack + frame.s + _G4_NX]
+                        a1 = mem64[stack + frame.s + _G4_RDX]
                         a0 *= a1
-                        t0 = mem64[stack + frame.s + _GF4_NY]
-                        t1 = mem64[stack + frame.s + _GF4_RDY]
+                        t0 = mem64[stack + frame.s + _G4_NY]
+                        t1 = mem64[stack + frame.s + _G4_RDY]
                         t0 *= t1
                         a0 += t0
-                        t0 = mem64[stack + frame.s + _GF4_NZ]
-                        t1 = mem64[stack + frame.s + _GF4_RDZ]
+                        t0 = mem64[stack + frame.s + _G4_NZ]
+                        t1 = mem64[stack + frame.s + _G4_RDZ]
                         t0 *= t1
                         a0 += t0
                         a0 = -a0
-                        a1 = 16
-                        invoke mops.sar_mask64    // ndotv in [-4096..+4096]
-                        if r0 <s 0 then
-                            r0 = 0
+                        if_arch aarch64
+                            asr @a0, @a0, 16
+                        elseif_arch x86_64
+                            sar @a0, 16
                         end
-                        a3 = r0                         // save ndotv in a3 (0..4096)
+                        if a0 <s 0 then
+                            a0 = 0
+                        end
+                        a3 = a0
 
-                        // Hemisphere top fill: (nz + 4096) >> 7 (0..64)
-                        t0 = mem64[stack + frame.s + _GF4_NZ]
+                        t0 = mem64[stack + frame.s + _G4_NZ]
                         movi @t1, 4096
                         t0 += t1
                         t0 >>= 7
-                        // Total diffuse = (48 ambient + key + fill + view_fill) * ao >> 8
                         t1 = a3
-                        t1 >>= 6    // 0..64 soft camera fill
-                        a2 += 48
+                        t1 >>= 6
+                        a2 += 50
                         a2 += t0
                         a2 += t1
-                        t0 = mem64[stack + frame.s + _GF4_AO]
+                        t0 = mem64[stack + frame.s + _G4_AO]
                         a2 *= t0
                         a2 >>= 8
-                        if a2 >s 275 then
-                            a2 = 275    // slight warm bounce allowed
+                        if a2 >s 278 then
+                            a2 = 278
                         end
 
-                        // Glossy clay Fresnel rim + specular highlight (adds plush MagicaCSG sheen!)
-                        t0 = 4096
-                        t0 -= a3    // 1 - ndotv
+                        movi @t0, 4096
+                        t0 -= a3
                         if t0 <s 0 then
                             t0 = 0
                         end
                         t0 *= t0
-                        t0 >>= 19    // rim in 0..32
-                        a1 = mem64[stack + frame.s + _GF4_AO]
+                        t0 >>= 19
+                        a1 = mem64[stack + frame.s + _G4_AO]
                         t0 *= a1
                         t0 >>= 8
 
-                        // Modulate albedo RGB by diffuse a2 + rim specular t0
-                        a3 = mem64[stack + frame.s + _GF4_COL]
-                        // R
+                        a3 = mem64[stack + frame.s + _G4_COL]
                         a0 = a3
                         a0 &= 0xFF
                         a0 *= a2
@@ -3188,7 +4027,6 @@ sdf_grid_render_vp:
                             a0 = 255
                         end
                         a1 = a0
-                        // G
                         a0 = a3
                         a0 >>= 8
                         a0 &= 0xFF
@@ -3200,7 +4038,6 @@ sdf_grid_render_vp:
                         end
                         a0 <<= 8
                         a1 |= a0
-                        // B
                         a0 = a3
                         a0 >>= 16
                         a0 &= 0xFF
@@ -3214,57 +4051,70 @@ sdf_grid_render_vp:
                         a1 |= a0
                         movi @a0, 0xFF000000
                         a1 |= a0
-                        mem64[stack + frame.s + _GF4_COL] = a1
+                        mem64[stack + frame.s + _G4_COL] = a1
                     else
-                        t0 = mem64[stack + frame.s + _GF4_BG_COL]
-                        mem64[stack + frame.s + _GF4_COL] = t0
+                        t0 = mem64[stack + frame.s + _G4_BG_COL]
+                        mem64[stack + frame.s + _G4_COL] = t0
                     end
 
-                    // 4. Write (step x step) pixel block cleanly clipped to viewport
-                    a3 = mem64[stack + frame.s + _GF4_COL]
-                    t0 = 0                              // dy
-                    a1 = mem64[stack + frame.s + _GF4_STEP]
-                    while t0 <u a1 do
-                        a2 = mem64[stack + frame.s + _GF4_PY]
+                    // 4. Write pixel (1x1 fast path or step x step)
+                    a3 = mem64[stack + frame.s + _G4_COL]
+                    a1 = mem64[stack + frame.s + _G4_STEP]
+                    if a1 == 1 then
+                        a2 = mem64[stack + frame.s + _G4_PY]
+                        t0 = mem32[rt + SdfRenderTarget.vp_y]
                         a2 += t0
-                        t1 = mem32[rt + SdfRenderTarget.vp_h]
-                        if a2 <u t1 then
-                            t1 = mem32[rt + SdfRenderTarget.vp_y]
-                            a2 += t1
-                            a2 *= fb_w
-                            t1 = mem32[rt + SdfRenderTarget.vp_x]
-                            a2 += t1
-                            t1 = mem64[stack + frame.s + _GF4_PX]
-                            a2 += t1                    // pixel index of (vp_x+px, vp_y+py+dy)
-                            a0 = 0                      // dx
-                            while a0 <u a1 do
-                                t1 = mem64[stack + frame.s + _GF4_PX]
-                                t1 += a0
-                                r0 = mem32[rt + SdfRenderTarget.vp_w]
-                                if t1 <u r0 then
-                                    t1 = a2
+                        a2 *= fb_w
+                        t0 = mem32[rt + SdfRenderTarget.vp_x]
+                        a2 += t0
+                        t0 = mem64[stack + frame.s + _G4_PX]
+                        a2 += t0
+                        a2 <<= 2
+                        mem32[fb_rgba + a2] = a3:32
+                    else
+                        t0 = 0
+                        while t0 <u a1 do
+                            a2 = mem64[stack + frame.s + _G4_PY]
+                            a2 += t0
+                            t1 = mem32[rt + SdfRenderTarget.vp_h]
+                            if a2 <u t1 then
+                                t1 = mem32[rt + SdfRenderTarget.vp_y]
+                                a2 += t1
+                                a2 *= fb_w
+                                t1 = mem32[rt + SdfRenderTarget.vp_x]
+                                a2 += t1
+                                t1 = mem64[stack + frame.s + _G4_PX]
+                                a2 += t1
+                                a0 = 0
+                                while a0 <u a1 do
+                                    t1 = mem64[stack + frame.s + _G4_PX]
                                     t1 += a0
-                                    t1 <<= 2
-                                    mem32[fb_rgba + t1] = a3:32
+                                    r0 = mem32[rt + SdfRenderTarget.vp_w]
+                                    if t1 <u r0 then
+                                        t1 = a2
+                                        t1 += a0
+                                        t1 <<= 2
+                                        mem32[fb_rgba + t1] = a3:32
+                                    end
+                                    a0 += 1
                                 end
-                                a0 += 1
                             end
+                            t0 += 1
                         end
-                        t0 += 1
                     end
 
-                    t0 = mem64[stack + frame.s + _GF4_PX]
-                    a1 = mem64[stack + frame.s + _GF4_STEP]
+                    t0 = mem64[stack + frame.s + _G4_PX]
+                    a1 = mem64[stack + frame.s + _G4_STEP]
                     t0 += a1
-                    mem64[stack + frame.s + _GF4_PX] = t0
+                    mem64[stack + frame.s + _G4_PX] = t0
                     t1 = mem32[rt + SdfRenderTarget.vp_w]
                 end
 
-                t0 = mem64[stack + frame.s + _GF4_PY]
-                a1 = mem64[stack + frame.s + _GF4_STEP]
+                t0 = mem64[stack + frame.s + _G4_PY]
+                a1 = mem64[stack + frame.s + _G4_STEP]
                 t0 += a1
-                mem64[stack + frame.s + _GF4_PY] = t0
-                t1 = mem32[rt + SdfRenderTarget.vp_h]
+                mem64[stack + frame.s + _G4_PY] = t0
+                t1 = mem64[stack + frame.s + _G4_YEND]
             end
         end
         ret

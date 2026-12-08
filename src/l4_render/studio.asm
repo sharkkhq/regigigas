@@ -172,6 +172,46 @@ contract studio_render_quad_free
     stack_net 0
 end
 
+// Parallel 4-Quadrant + Multi-Band SDF Render Job Descriptor (640 bytes)
+struct QuadJob, layout=c
+    fb:        u64                      // +0   *StudioFb
+    arr:       u64                      // +8   **EditMesh
+    mcnt:      u64                      // +16
+    qcams:     u64                      // +24  *QuadCam[4]
+    sdf_g:     u64                      // +32  *gsdf.SdfGrid (or 0 for triangle Q3)
+    hw:        u64                      // +40  half width
+    hh:        u64                      // +48  half height
+    _pad:      u64                      // +56
+    scene_inv: u8[96]                   // +64  combined scene MeshInvariants
+    cams:      u8[448]                  // +160 precomputed StudioCam[4] (4 * 112B)
+    _res:      u8[32]                   // +608..639
+end
+assert QuadJob.SIZE == 640
+
+contract studio_quad_prepare
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.volatile, flags
+    stack_max 3584
+    stack_net 0
+end
+
+contract studio_quad_run_slice
+    inputs    abi.arg0, abi.arg1
+    outputs   none
+    clobbers  abi.volatile, flags
+    stack_max 3584
+    stack_net 0
+end
+
+contract studio_quad_finish
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.volatile, flags
+    stack_max 512
+    stack_net 0
+end
+
 // Viewport rect helper struct (16 bytes)
 struct StudioVp, layout=c
     x: u32                              // +0
@@ -1979,7 +2019,7 @@ studio_render_quad_free:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(scene_inv: u8[96], tmp_inv: u8[96], cam: u8[112], vp: u8[16], rt: u8[56], hw: u64, hh: u64, qcams: u64, sdf_g: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(scene_inv: u8[96], tmp_inv: u8[96], cam: u8[112], vp: u8[16], rt: u8[64], hw: u64, hh: u64, qcams: u64, sdf_g: u64), align 16
             let fb @ abi.s0, arr @ abi.s1, cnt @ abi.s2, q @ abi.s3, i @ abi.s4
             fb = a0
             arr = a1
@@ -2131,8 +2171,11 @@ studio_render_quad_free:
                             mem32[a1 + gsdf.SdfRenderTarget.vp_w] = t1:32
                             t1 = mem32[a2 + StudioVp.h]
                             mem32[a1 + gsdf.SdfRenderTarget.vp_h] = t1:32
-                            t1 = 2
+                            t1 = 1
                             mem32[a1 + gsdf.SdfRenderTarget.step] = t1:32
+                            t1 = 0
+                            mem32[a1 + gsdf.SdfRenderTarget.y_start] = t1:32
+                            mem32[a1 + gsdf.SdfRenderTarget.y_end] = t1:32
                             addr_stack @t1, frame.cam
                             mem64[a1 + gsdf.SdfRenderTarget.cam_p] = t1
 
@@ -2195,6 +2238,324 @@ studio_render_quad_free:
                 t1 <<= 2
                 mem32[a1 + t1] = a2:32
                 i += 1
+            end
+        end
+        ret
+    end
+
+// ---- Parallel 8-Worker 4-Quadrant + 256^3 Sparse SDF Render Pipeline ----
+
+// studio_quad_prepare(arg0=*QuadJob)
+align 4
+studio_quad_prepare:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(tmp_inv: u8[96]), align 16
+            let job @ abi.s0, fb @ abi.s1, i @ abi.s2, cnt @ abi.s3
+            job = a0
+            fb = mem64[job + QuadJob.fb]
+            cnt = mem64[job + QuadJob.mcnt]
+
+            a0 = fb
+            invoke studio_clear
+
+            t0 = mem32[fb + StudioFb.width]
+            t0 >>= 1
+            mem64[job + QuadJob.hw] = t0
+            t0 = mem32[fb + StudioFb.height]
+            t0 >>= 1
+            mem64[job + QuadJob.hh] = t0
+
+            a0 = job
+            a0 += QuadJob.scene_inv
+            movi @t0, fm.F64_POS_INF
+            mem64[a0 + abi0.MeshInvariants.bbox_min_x] = t0
+            mem64[a0 + abi0.MeshInvariants.bbox_min_y] = t0
+            mem64[a0 + abi0.MeshInvariants.bbox_min_z] = t0
+            movi @t0, fm.F64_NEG_INF
+            mem64[a0 + abi0.MeshInvariants.bbox_max_x] = t0
+            mem64[a0 + abi0.MeshInvariants.bbox_max_y] = t0
+            mem64[a0 + abi0.MeshInvariants.bbox_max_z] = t0
+
+            i = 0
+            while i <u cnt do
+                t0 = i
+                t0 <<= 3
+                a0 = mem64[job + QuadJob.arr]
+                a0 = mem64[a0 + t0]
+                addr_stack @a1, frame.tmp_inv
+                invoke em.mesh_compute_invariants
+
+                a0 = mem64[job + QuadJob.scene_inv + abi0.MeshInvariants.bbox_min_x]
+                addr_stack @a1, frame.tmp_inv
+                a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_x]
+                invoke fm.f64_min
+                mem64[job + QuadJob.scene_inv + abi0.MeshInvariants.bbox_min_x] = r0
+
+                a0 = mem64[job + QuadJob.scene_inv + abi0.MeshInvariants.bbox_min_y]
+                addr_stack @a1, frame.tmp_inv
+                a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_y]
+                invoke fm.f64_min
+                mem64[job + QuadJob.scene_inv + abi0.MeshInvariants.bbox_min_y] = r0
+
+                a0 = mem64[job + QuadJob.scene_inv + abi0.MeshInvariants.bbox_min_z]
+                addr_stack @a1, frame.tmp_inv
+                a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_z]
+                invoke fm.f64_min
+                mem64[job + QuadJob.scene_inv + abi0.MeshInvariants.bbox_min_z] = r0
+
+                a0 = mem64[job + QuadJob.scene_inv + abi0.MeshInvariants.bbox_max_x]
+                addr_stack @a1, frame.tmp_inv
+                a1 = mem64[a1 + abi0.MeshInvariants.bbox_max_x]
+                invoke fm.f64_max
+                mem64[job + QuadJob.scene_inv + abi0.MeshInvariants.bbox_max_x] = r0
+
+                a0 = mem64[job + QuadJob.scene_inv + abi0.MeshInvariants.bbox_max_y]
+                addr_stack @a1, frame.tmp_inv
+                a1 = mem64[a1 + abi0.MeshInvariants.bbox_max_y]
+                invoke fm.f64_max
+                mem64[job + QuadJob.scene_inv + abi0.MeshInvariants.bbox_max_y] = r0
+
+                a0 = mem64[job + QuadJob.scene_inv + abi0.MeshInvariants.bbox_max_z]
+                addr_stack @a1, frame.tmp_inv
+                a1 = mem64[a1 + abi0.MeshInvariants.bbox_max_z]
+                invoke fm.f64_max
+                mem64[job + QuadJob.scene_inv + abi0.MeshInvariants.bbox_max_z] = r0
+                i += 1
+            end
+
+            // Precompute all 4 StudioCam[0..3] once
+            i = 0
+            while i <u 4 do
+                a0 = i
+                t0 = 112
+                a0 *= t0
+                a0 += job
+                a0 += QuadJob.cams
+                a1 = job
+                a1 += QuadJob.scene_inv
+                a2 = mem64[job + QuadJob.hw]
+                t0 = mem64[job + QuadJob.hh]
+                if t0 <u a2 then
+                    a2 = t0
+                end
+                a3 = i
+                a3 <<= 6
+                t0 = mem64[job + QuadJob.qcams]
+                a3 += t0
+                invoke studio_cam_from_quad
+                i += 1
+            end
+
+            // Build sparse 256^3 MagicaCSG brick SDF if enabled & scene non-empty!
+            a0 = mem64[job + QuadJob.sdf_g]
+            if a0 ~= 0 then
+                if cnt >u 0 then
+                    a1 = mem64[job + QuadJob.arr]
+                    a2 = cnt
+                    a3 = job
+                    a3 += QuadJob.scene_inv
+                    invoke gsdf.sdf_grid_build_from_meshes
+                end
+            end
+        end
+        ret
+    end
+
+// studio_quad_run_slice(arg0=*QuadJob, arg1=worker_id_0_to_7)
+// Lock-free 8-way parallel work split:
+//   worker 0: Q0 (TL triangles) + Q3 SDF Band 0 [0 .. hh/6)
+//   worker 1: Q1 (TR triangles)
+//   worker 2: Q2 (BL triangles)
+//   worker 3..7: Q3 SDF Bands 1..5 at FULL 1x1 native resolution (or worker 3 draws Q3 triangles if SDF off)
+align 4
+studio_quad_run_slice:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(s: u8[80]), align 16
+            let job @ abi.s0, wid @ abi.s1, i @ abi.s2, cnt @ abi.s3
+            job = a0
+            wid = a1
+            cnt = mem64[job + QuadJob.mcnt]
+
+            // 1. Workers 0, 1, 2 rasterize Quadrants 0, 1, 2 (disjoint viewport rects!)
+            if wid <u 3 then
+                addr_stack @t0, frame.s                 // StudioVp at s+0 (16B)
+                t1 = wid
+                t1 &= 1
+                if t1 ~= 0 then
+                    t1 = mem64[job + QuadJob.hw]
+                end
+                mem32[t0 + StudioVp.x] = t1:32
+                t1 = wid
+                t1 &= 2
+                if t1 ~= 0 then
+                    t1 = mem64[job + QuadJob.hh]
+                end
+                mem32[t0 + StudioVp.y] = t1:32
+                t1 = mem64[job + QuadJob.hw]
+                mem32[t0 + StudioVp.w] = t1:32
+                t1 = mem64[job + QuadJob.hh]
+                mem32[t0 + StudioVp.h] = t1:32
+
+                i = 0
+                while i <u cnt do
+                    t0 = i
+                    t0 <<= 3
+                    a0 = mem64[job + QuadJob.fb]
+                    a1 = mem64[job + QuadJob.arr]
+                    a1 = mem64[a1 + t0]
+                    a2 = wid
+                    t0 = 112
+                    a2 *= t0
+                    a2 += job
+                    a2 += QuadJob.cams
+                    addr_stack @a3, frame.s
+                    invoke studio_draw_mesh_vp
+                    i += 1
+                end
+            end
+
+            // 2. Worker 0 (Band 0) + Workers 3..7 (Bands 1..5) render Quadrant 3 IN PARALLEL!
+            t0 = 0
+            if wid == 0 then
+                t0 = 1                                  // band_idx = 0
+            elseif wid >=u 3 then
+                if wid <u 8 then
+                    t0 = 1                              // band_idx = wid - 2 (1..5)
+                end
+            end
+
+            if t0 ~= 0 then
+                a0 = mem64[job + QuadJob.sdf_g]
+                if a0 ~= 0 then
+                    if cnt >u 0 then
+                        // Compute band_idx in 0..5 -> 6 equal scanline bands of Q3 (hh rows)!
+                        if wid == 0 then
+                            i = 0
+                        else
+                            i = wid
+                            i -= 2
+                        end
+                        // y0 = (hh * i) / 6, y1 = (hh * (i + 1)) / 6 (using * 10923 >> 16 ~= / 6!)
+                        t0 = mem64[job + QuadJob.hh]
+                        t1 = t0
+                        t1 *= i
+                        movi @a2, 10923
+                        t1 *= a2
+                        t1 >>= 16                       // y0
+
+                        a3 = i
+                        a3 += 1
+                        if a3 >=u 6 then
+                            a3 = t0                     // exact hh on last band
+                        else
+                            a3 *= t0
+                            a3 *= a2
+                            a3 >>= 16                   // y1
+                        end
+
+                        addr_stack @a1, frame.s         // SdfRenderTarget at s+0 (64B)
+                        a2 = mem64[job + QuadJob.fb]
+                        t0 = mem64[a2 + StudioFb.rgba]
+                        mem64[a1 + gsdf.SdfRenderTarget.rgba] = t0
+                        t0 = mem64[a2 + StudioFb.zbuf]
+                        mem64[a1 + gsdf.SdfRenderTarget.zbuf] = t0
+                        t0 = mem32[a2 + StudioFb.width]
+                        mem32[a1 + gsdf.SdfRenderTarget.fb_w] = t0:32
+                        t0 = mem32[a2 + StudioFb.height]
+                        mem32[a1 + gsdf.SdfRenderTarget.fb_h] = t0:32
+                        t0 = mem64[job + QuadJob.hw]
+                        mem32[a1 + gsdf.SdfRenderTarget.vp_x] = t0:32
+                        mem32[a1 + gsdf.SdfRenderTarget.vp_w] = t0:32
+                        t0 = mem64[job + QuadJob.hh]
+                        mem32[a1 + gsdf.SdfRenderTarget.vp_y] = t0:32
+                        mem32[a1 + gsdf.SdfRenderTarget.vp_h] = t0:32
+                        t0 = 1                          // FULL NATIVE 1x1 RESOLUTION!
+                        mem32[a1 + gsdf.SdfRenderTarget.step] = t0:32
+                        mem32[a1 + gsdf.SdfRenderTarget.y_start] = t1:32
+                        mem32[a1 + gsdf.SdfRenderTarget.y_end] = a3:32
+                        t0 = job
+                        t0 += QuadJob.cams
+                        t0 += 336                       // StudioCam[3] (3 * 112)
+                        mem64[a1 + gsdf.SdfRenderTarget.cam_p] = t0
+
+                        a0 = mem64[job + QuadJob.sdf_g]
+                        invoke gsdf.sdf_grid_render_vp
+                    end
+                elseif wid == 3 then
+                    // SDF toggled off (V key) -> worker 3 renders Q3 as triangles!
+                    addr_stack @t0, frame.s
+                    t1 = mem64[job + QuadJob.hw]
+                    mem32[t0 + StudioVp.x] = t1:32
+                    mem32[t0 + StudioVp.w] = t1:32
+                    t1 = mem64[job + QuadJob.hh]
+                    mem32[t0 + StudioVp.y] = t1:32
+                    mem32[t0 + StudioVp.h] = t1:32
+                    i = 0
+                    while i <u cnt do
+                        t0 = i
+                        t0 <<= 3
+                        a0 = mem64[job + QuadJob.fb]
+                        a1 = mem64[job + QuadJob.arr]
+                        a1 = mem64[a1 + t0]
+                        a2 = job
+                        a2 += QuadJob.cams
+                        a2 += 336
+                        addr_stack @a3, frame.s
+                        invoke studio_draw_mesh_vp
+                        i += 1
+                    end
+                end
+            end
+        end
+        ret
+    end
+
+// studio_quad_finish(arg0=*QuadJob)
+align 4
+studio_quad_finish:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            let job @ abi.s0, fb @ abi.s1
+            job = a0
+            fb = mem64[job + QuadJob.fb]
+
+            a0 = fb
+            invoke studio_edge_pass
+
+            a0 = 0
+            t0 = mem32[fb + StudioFb.width]
+            a1 = mem64[fb + StudioFb.rgba]
+            movi @a2, STUDIO_DIV_RGBA
+            while a0 <u t0 do
+                t1 = mem64[job + QuadJob.hh]
+                t1 *= t0
+                t1 += a0
+                t1 <<= 2
+                mem32[a1 + t1] = a2:32
+                a0 += 1
+            end
+            a0 = 0
+            t0 = mem32[fb + StudioFb.height]
+            a3 = mem32[fb + StudioFb.width]
+            while a0 <u t0 do
+                t1 = a0
+                t1 *= a3
+                a2 = mem64[job + QuadJob.hw]
+                t1 += a2
+                t1 <<= 2
+                movi @a2, STUDIO_DIV_RGBA
+                mem32[a1 + t1] = a2:32
+                a0 += 1
             end
         end
         ret

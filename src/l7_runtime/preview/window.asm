@@ -58,14 +58,15 @@ CLOCK_MONOTONIC     = 1
 //   [0 .. 16496):            lwin.LinuxWindow (16,496 B)
 //   [16512 .. 16800):        wl.LinuxInput    (288 B)
 //   [16896 .. 16794112):     XRGB8888 pixel buffer (up to 2048 * 2048 * 4 = 16 MiB)
-//   [16797696 .. 16863232):  Dedicated 64 KiB thread stack
+//   [16797696 .. 16863232):  Dedicated 64 KiB preview thread stack
+//   [16863232 .. 17321984):  7 x 64 KiB persistent render worker stacks (8-core parallel quadrants + 256^3 SDF!)
 NWIN_OFF_LW         = 0
 NWIN_OFF_INP        = 16512
 NWIN_OFF_XRGB       = 16896
 NWIN_OFF_STACK_TOP  = 16863232
-NWIN_WORK_BYTES     = 16863232
+NWIN_WORK_BYTES     = 17321984
 
-// ---- Native Window Preview State (576 bytes, caller-owned) ----
+// ---- Native Window Preview State (1472 bytes, caller-owned) ----
 struct NativePreview, layout=c
     st:          u64                    // +0   *store.Store
     bus:         u64                    // +8   *pev.PreviewBus
@@ -86,16 +87,26 @@ struct NativePreview, layout=c
     t0_nsec:     u64                    // +488 monotonic start nanoseconds
     anim_t:      u64                    // +496 f64 current animation elapsed seconds
     has_anim:    u32                    // +504 1 if active revision contains animated meshes
-    sdf_enabled: u32                    // +508 1 = Q3 renders live Triangle -> MagicaCSG SDF volume!
-    sdf_grid:    u8[128]                // +512 gsdf.SdfGrid (64^3 Q16.16 SDF + blended RGB color volume)
-    _reserved:   u8[64]                 // +640..703
+    sdf_enabled: u32                    // +508 1 = Q3 renders live Triangle -> 256^3 MagicaCSG SDF volume!
+    sdf_grid:    u8[128]                // +512 gsdf.SdfGrid (sparse 256^3 2-level brick volume)
+    qjob:        u8[640]                // +640 studio.QuadJob (shared 8-thread parallel render job)
+    bar_start:   u8[16]                 // +1280 thr.Barrier (target=8, start frame)
+    bar_done:    u8[16]                 // +1296 thr.Barrier (target=8, frame done)
+    w_ctids:     u32[8]                 // +1312..1343 worker 1..7 join ctids
+    w_args:      u64[16]                // +1344..1471 worker 0..7 {np, wid} pairs
+    pool_stop:   u32                    // +1472 atomic u32 shutdown flag
+    pool_up:     u32                    // +1476 1 if 7 workers spawned
+    _pad2:       u64                    // +1480..1487
 end
-assert NativePreview.SIZE == 704
+assert NativePreview.SIZE == 1488
 assert NativePreview.ctid == 36
 assert NativePreview.lease == 48
 assert NativePreview.fb == 112
 assert NativePreview.quad_cams == 208
 assert NativePreview.sdf_grid == 512
+assert NativePreview.qjob == 640
+assert NativePreview.bar_start == 1280
+assert NativePreview.bar_done == 1296
 
 // ---- Contracts ----
 
@@ -136,6 +147,14 @@ contract _nwin_poll_input
     outputs   abi.ret0
     clobbers  abi.volatile, flags
     stack_max 1280
+    stack_net 0
+end
+
+contract _nwin_worker_main
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.volatile, flags
+    stack_max 4096
     stack_net 0
 end
 
@@ -268,24 +287,69 @@ _nwin_render_and_present:
             t0 = mem64[stack + frame.any_a]
             mem32[np + NativePreview.has_anim] = t0:32
 
-            // 5. Render ALL 4 quadrants natively at FULL win_w x win_h resolution using QuadCam[0..3] (NO HUD!)
+            // 5. Render ALL 4 quadrants IN PARALLEL across 8 CPU cores (Q0, Q1, Q2 + 6-band 1x1 256^3 SDF Q3!)
             mem32[np + NativePreview.fb + studio.StudioFb.width] = ww:32
             t0 = mem64[stack + frame.win_h]
             mem32[np + NativePreview.fb + studio.StudioFb.height] = t0:32
 
             a0 = np
-            a0 += NativePreview.fb
-            addr_stack @a1, frame.meshes
-            a2 = mem64[stack + frame.mcnt]
-            a3 = np
-            a3 += NativePreview.quad_cams
-            a4 = 0
-            t0 = mem32[np + NativePreview.sdf_enabled]
-            if t0 ~= 0 then
-                a4 = np
-                a4 += NativePreview.sdf_grid
+            a0 += NativePreview.qjob
+            t0 = np
+            t0 += NativePreview.fb
+            mem64[a0 + studio.QuadJob.fb] = t0
+            addr_stack @t0, frame.meshes
+            mem64[a0 + studio.QuadJob.arr] = t0
+            t0 = mem64[stack + frame.mcnt]
+            mem64[a0 + studio.QuadJob.mcnt] = t0
+            t0 = np
+            t0 += NativePreview.quad_cams
+            mem64[a0 + studio.QuadJob.qcams] = t0
+            t0 = 0
+            t1 = mem32[np + NativePreview.sdf_enabled]
+            if t1 ~= 0 then
+                t0 = np
+                t0 += NativePreview.sdf_grid
             end
-            invoke studio.studio_render_quad_free
+            mem64[a0 + studio.QuadJob.sdf_g] = t0
+
+            // Prepare scene AABB, 4 cameras, & build sparse 256^3 brick SDF
+            invoke studio.studio_quad_prepare
+
+            t0 = mem32[np + NativePreview.pool_up]
+            if t0 ~= 0 then
+                // Wake 7 persistent worker threads via futex barrier!
+                a0 = np
+                a0 += NativePreview.bar_start
+                invoke thr.barrier_wait
+
+                // Main preview thread executes worker 0 (Q0 + Q3 SDF Band 0) concurrently!
+                a0 = np
+                a0 += NativePreview.qjob
+                a1 = 0
+                invoke studio.studio_quad_run_slice
+
+                // Join all 8 threads at frame-done barrier
+                a0 = np
+                a0 += NativePreview.bar_done
+                invoke thr.barrier_wait
+            else
+                // Fallback sequential if worker pool unavailable
+                a0 = np
+                a0 += NativePreview.fb
+                addr_stack @a1, frame.meshes
+                a2 = mem64[stack + frame.mcnt]
+                a3 = np
+                a3 += NativePreview.quad_cams
+                a4 = mem64[np + NativePreview.qjob + studio.QuadJob.sdf_g]
+                invoke studio.studio_render_quad_free
+            end
+
+            t0 = mem32[np + NativePreview.pool_up]
+            if t0 ~= 0 then
+                a0 = np
+                a0 += NativePreview.qjob
+                invoke studio.studio_quad_finish
+            end
 
             // 6. Crisp 1:1 native pixel-for-pixel RGBA8888 -> XRGB8888 blit across entire win_w x win_h!
             rgba = mem64[np + NativePreview.fb + studio.StudioFb.rgba]
@@ -812,6 +876,43 @@ _nwin_poll_input:
         ret
     end
 
+// ---- Persistent Render Pool Worker Thread (Workers 1..7, Futex-Barrier Synchronized) ----
+align 4
+_nwin_worker_main:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let r0 @ abi.ret0
+
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            let np @ abi.s0, wid @ abi.s1
+            np = mem64[a0 + 0]
+            wid = mem64[a0 + 8]
+
+            repeat
+                a0 = np
+                a0 += NativePreview.bar_start
+                invoke thr.barrier_wait
+
+                a0 = np
+                a0 += NativePreview.pool_stop
+                invoke atom.atomic_load_acq_u32
+                if r0 ~= 0 then
+                    break
+                end
+
+                a0 = np
+                a0 += NativePreview.qjob
+                a1 = wid
+                invoke studio.studio_quad_run_slice
+
+                a0 = np
+                a0 += NativePreview.bar_done
+                invoke thr.barrier_wait
+            until np == 0
+        end
+        ret
+    end
+
 // ---- Native Window Background Thread Entry (Uncapped Live Loop!) ----
 align 4
 native_thread_main:
@@ -1055,6 +1156,50 @@ native_preview_start:
                             a4 = NWIN_TAG_EFD
                             invoke epl.epoll_ctl
 
+                            // Initialize 8-thread futex barriers & spawn 7 persistent render workers!
+                            a0 = np
+                            a0 += NativePreview.bar_start
+                            a1 = 8
+                            invoke thr.barrier_init
+                            a0 = np
+                            a0 += NativePreview.bar_done
+                            a1 = 8
+                            invoke thr.barrier_init
+
+                            a4 = 1                      // worker_id = 1..7
+                            while a4 <u 8 do
+                                a1 = a4
+                                a1 <<= 4                // * 16 B per {np, wid} arg pair
+                                a1 += np
+                                a1 += NativePreview.w_args
+                                mem64[a1 + 0] = np
+                                mem64[a1 + 8] = a4
+
+                                a2 = a4
+                                a2 <<= 16               // + a4 * 65536 (top of worker a4's 64KiB stack!)
+                                movi @a3, NWIN_OFF_STACK_TOP
+                                a2 += a3
+                                a2 += wbase
+
+                                a3 = a4
+                                a3 <<= 2
+                                a3 += np
+                                a3 += NativePreview.w_ctids
+
+                                addr @a0, _nwin_worker_main
+                                mem64[stack + frame.env_v] = a4
+                                invoke thr.thread_spawn
+                                a4 = mem64[stack + frame.env_v]
+                                if r0 <=s 0 then
+                                    break
+                                end
+                                a4 += 1
+                            end
+                            if a4 == 8 then
+                                t0 = 1
+                                mem32[np + NativePreview.pool_up] = t0:32
+                            end
+
                             addr @a0, native_thread_main
                             a1 = np
                             a2 = wbase
@@ -1099,6 +1244,34 @@ native_preview_stop:
 
                 t0 = 0
                 mem32[np + NativePreview.started] = t0:32
+            end
+
+            // Cleanly wake & join all 7 persistent render worker threads!
+            t0 = mem32[np + NativePreview.pool_up]
+            if t0 ~= 0 then
+                a0 = np
+                a0 += NativePreview.pool_stop
+                a1 = 1
+                invoke atom.atomic_store_rel_u32
+
+                a0 = np
+                a0 += NativePreview.bar_start
+                invoke thr.barrier_wait
+
+                a1 = 1
+                while a1 <u 8 do
+                    a0 = a1
+                    a0 <<= 2
+                    a0 += np
+                    a0 += NativePreview.w_ctids
+                    mem64[np + NativePreview._pad2] = a1
+                    invoke thr.thread_join
+                    a1 = mem64[np + NativePreview._pad2]
+                    a1 += 1
+                end
+
+                t0 = 0
+                mem32[np + NativePreview.pool_up] = t0:32
             end
 
             t0 = mem32[np + NativePreview.epfd]
