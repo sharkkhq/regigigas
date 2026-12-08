@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end verification of Regigigas M2b Hardened HTTP/1.1 + RFC 6455 WebSocket Live Preview."""
+"""End-to-end verification of Regigigas Hardened HTTP/1.1 + RFC 6455 WebSocket Live Studio Preview."""
 import base64
 import hashlib
 import json
@@ -14,9 +14,9 @@ BIN = os.path.abspath("./regigigas")
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 
-def http_req(port, path, headers=None):
+def http_req(port, path, headers=None, include_default_host=True):
     s = socket.create_connection(("127.0.0.1", port), timeout=3.0)
-    hdrs = {"Host": f"127.0.0.1:{port}"}
+    hdrs = {"Host": f"127.0.0.1:{port}"} if include_default_host else {}
     if headers:
         hdrs.update(headers)
     req = f"GET {path} HTTP/1.1\r\n" + "".join(f"{k}: {v}\r\n" for k, v in hdrs.items()) + "\r\n"
@@ -87,34 +87,60 @@ def ws_recv_frame(sock, buf):
     return opcode, payload, buf
 
 
-def ws_send_text(sock, text):
-    payload = text.encode("utf-8")
+def ws_recv_binary(sock, buf):
+    """Receive next binary (opcode=2) frame, collecting any interleaved text HUD JSON frames."""
+    huds = []
+    while True:
+        op, pay, buf = ws_recv_frame(sock, buf)
+        if op == 1:
+            huds.append(json.loads(pay.decode("utf-8")))
+        elif op == 2:
+            return pay, buf, huds
+        else:
+            raise AssertionError(f"Unexpected WS opcode {op}")
+
+
+def ws_encode_client_frame(opcode, payload_bytes):
     mask = os.urandom(4)
-    hdr = bytearray([0x81])
-    if len(payload) < 126:
-        hdr.append(0x80 | len(payload))
+    hdr = bytearray([0x80 | opcode])
+    if len(payload_bytes) < 126:
+        hdr.append(0x80 | len(payload_bytes))
     else:
         hdr.append(0x80 | 126)
-        hdr.extend(struct.pack("!H", len(payload)))
+        hdr.extend(struct.pack("!H", len(payload_bytes)))
     hdr.extend(mask)
-    masked = bytes(b ^ mask[i & 3] for i, b in enumerate(payload))
-    sock.sendall(bytes(hdr) + masked)
+    masked = bytes(b ^ mask[i & 3] for i, b in enumerate(payload_bytes))
+    return bytes(hdr) + masked
 
 
-def decode_preview_packet(payload):
+def ws_send_text(sock, text):
+    sock.sendall(ws_encode_client_frame(0x1, text.encode("utf-8")))
+
+
+def decode_preview_packet(payload, expected_codec=1):
     assert len(payload) > 30, f"Packet too short: {len(payload)}"
     rev_id, job_id, frame_id, x, y, w, h, codec, flags = struct.unpack("<QQIHHHHBB", payload[:30])
-    png = payload[30:]
-    assert png[:8] == b"\x89PNG\r\n\x1a\n", "Bad PNG magic"
-    assert b"IEND" in png[-16:], "Missing PNG IEND"
-    assert (x, y, w, h, codec) == (0, 0, 512, 512, 1), f"Bad header geometry/codec: {(x, y, w, h, codec)}"
+    img = payload[30:]
+    assert (x, y, w, h, codec) == (0, 0, 512, 512, expected_codec), (
+        f"Bad header geometry/codec: {(x, y, w, h, codec)} != expected codec {expected_codec}"
+    )
+    if codec == 1:
+        assert img[:8] == b"\x89PNG\r\n\x1a\n", "Bad PNG magic"
+        assert b"IEND" in img[-16:], "Missing PNG IEND"
+    elif codec == 2:
+        assert img[:4] == b"qoif", f"Bad QOI magic: {img[:4]!r}"
+        qw, qh, qch, qcs = struct.unpack("!IIBB", img[4:14])
+        assert (qw, qh, qch, qcs) == (512, 512, 4, 0), f"Bad QOI header: {(qw, qh, qch, qcs)}"
+        assert img[-8:] == b"\x00\x00\x00\x00\x00\x00\x00\x01", "Missing QOI end marker"
     return {
         "rev": rev_id,
         "job": job_id,
         "frame": frame_id,
+        "codec": codec,
         "scrub": flags & 1,
         "mode": (flags >> 1) & 7,
-        "png": png,
+        "png": img,
+        "img": img,
     }
 
 
@@ -151,51 +177,65 @@ def run_tests():
         try:
             wait_port(port)
 
-            # 2. HTTP /health, /, 404, and Host-header hardening
+            # 2. HTTP /health, /, 404, and strict Host/Origin hardening (403 Forbidden)
             code, _, body = http_req(port, "/health")
             assert code == 200 and b'"ok":true' in body, f"Bad /health: {code} {body}"
 
             code, _, body = http_req(port, "/")
-            assert code == 200 and b"<canvas" in body and len(body) < 8192, f"Bad /: {code} len={len(body)}"
+            assert code == 200 and b"<canvas" in body and b"dqoi" in body and len(body) < 8192, (
+                f"Bad /: {code} len={len(body)}"
+            )
 
             code, _, _ = http_req(port, "/nope")
             assert code == 404, f"Expected 404, got {code}"
 
             code, _, _ = http_req(port, "/health", headers={"Host": "evil.example.com"})
-            assert code == 401, f"Expected 401 for evil Host, got {code}"
+            assert code == 403, f"Expected 403 for evil Host, got {code}"
 
-            # 3. Connect RFC 6455 WebSocket client -> receive initial r0 Quad frame!
-            ws, buf = ws_connect(port)
+            code, _, _ = http_req(port, "/health", headers={"Host": "localhost.evil.com"})
+            assert code == 403, f"Expected 403 for localhost.evil.com Host, got {code}"
+
+            code, _, _ = http_req(port, "/health", include_default_host=False)
+            assert code == 403, f"Expected 403 for missing Host, got {code}"
+
+            code, _, _ = http_req(port, "/ws", headers={"Origin": "https://evil.example.com"})
+            assert code == 403, f"Expected 403 for evil Origin on /ws, got {code}"
+
+            # 3. Connect RFC 6455 WebSocket client (with valid localhost Origin) -> receive initial r0 Quad PNG frame!
+            ws, buf = ws_connect(port, extra_headers={"Origin": f"http://localhost:{port}"})
             op, pay, buf = ws_recv_frame(ws, buf)
             assert op == 2, f"Expected binary frame, got opcode {op}"
-            p0 = decode_preview_packet(pay)
+            p0 = decode_preview_packet(pay, expected_codec=1)
             assert p0["rev"] == 0 and p0["scrub"] == 0 and p0["mode"] == 4, p0
 
-            # 4. Run MCP eval r1 -> verify live pushed WS frame for r1!
+            # 4. Run MCP eval r1 -> verify live pushed HUD telemetry JSON + WS binary frame for r1!
             r1 = mcp_send(proc, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
                 "name": "eval",
                 "arguments": {"src": "units mm; Base = box(20mm, 20mm, 6mm);"},
             }})
             assert r1["id"] == 1 and not r1["result"].get("isError"), r1
-            op, pay, buf = ws_recv_frame(ws, buf)
-            assert op == 2
-            p1 = decode_preview_packet(pay)
+            pay, buf, huds1 = ws_recv_binary(ws, buf)
+            p1 = decode_preview_packet(pay, expected_codec=1)
             assert p1["rev"] == 1 and p1["scrub"] == 0 and p1["png"] != p0["png"], p1
+            assert any(h.get("type") == "hud" and h.get("rev") == 1 for h in huds1), (
+                f"Expected HUD telemetry frame for r1, got: {huds1}"
+            )
 
-            # 5. Run MCP eval r2 -> verify live pushed WS frame for r2!
+            # 5. Run MCP eval r2 -> verify live pushed HUD + WS frame for r2!
             r2 = mcp_send(proc, {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
                 "name": "eval",
                 "arguments": {"src": "Boss = cyl(5mm, 10mm) | on(Base);"},
             }})
             assert r2["id"] == 2 and not r2["result"].get("isError"), r2
-            op, pay, buf = ws_recv_frame(ws, buf)
-            p2 = decode_preview_packet(pay)
+            pay, buf, huds2 = ws_recv_binary(ws, buf)
+            p2 = decode_preview_packet(pay, expected_codec=1)
             assert p2["rev"] == 2 and p2["png"] != p1["png"], p2
+            assert any(h.get("type") == "hud" and h.get("rev") == 2 for h in huds2), huds2
 
             # 6. Scrub viewer back to r1!
             ws_send_text(ws, json.dumps({"cmd": "scrub", "rev": 1}))
-            op, pay, buf = ws_recv_frame(ws, buf)
-            ps = decode_preview_packet(pay)
+            pay, buf, _ = ws_recv_binary(ws, buf)
+            ps = decode_preview_packet(pay, expected_codec=1)
             assert ps["rev"] == 1 and ps["scrub"] == 1 and ps["png"] == p1["png"], ps
 
             # 7. Commit r3 while viewer is scrubbed at r1 -> viewer must NOT jump away from r1!
@@ -214,15 +254,62 @@ def run_tests():
 
             # 8. Return to LIVE -> immediately receives r3!
             ws_send_text(ws, json.dumps({"cmd": "live"}))
-            op, pay, buf = ws_recv_frame(ws, buf)
-            p3 = decode_preview_packet(pay)
+            pay, buf, _ = ws_recv_binary(ws, buf)
+            p3 = decode_preview_packet(pay, expected_codec=1)
             assert p3["rev"] == 3 and p3["scrub"] == 0 and p3["png"] != p2["png"], p3
 
             # 9. Switch view mode to 0 (Iso) -> receives mode=0 frame!
             ws_send_text(ws, json.dumps({"cmd": "view", "mode": 0}))
-            op, pay, buf = ws_recv_frame(ws, buf)
-            pv = decode_preview_packet(pay)
+            pay, buf, _ = ws_recv_binary(ws, buf)
+            pv = decode_preview_packet(pay, expected_codec=1)
             assert pv["rev"] == 3 and pv["mode"] == 0 and pv["png"] != p3["png"], pv
+
+            # 10. Per-quadrant workspace command (Q1 -> Wireframe ws=1) + Preset 2 (Agent Diff) + Cam orbit + Solo!
+            ws_send_text(ws, json.dumps({"cmd": "quad", "q": 1, "ws": 1, "src": 0}))
+            pay, buf, _ = ws_recv_binary(ws, buf)
+            pq = decode_preview_packet(pay, expected_codec=1)
+            assert pq["rev"] == 3 and pq["mode"] == 4 and pq["png"] != p3["png"], pq
+
+            ws_send_text(ws, json.dumps({"cmd": "preset", "id": 2}))
+            pay, buf, _ = ws_recv_binary(ws, buf)
+            pd = decode_preview_packet(pay, expected_codec=1)
+            assert pd["rev"] == 3 and pd["mode"] == 4 and pd["png"] != pq["png"], pd
+
+            ws_send_text(ws, json.dumps({"cmd": "cam", "q": 0, "dyaw": 25, "dpitch": 10, "dzoom": 2}))
+            pay, buf, _ = ws_recv_binary(ws, buf)
+            pc = decode_preview_packet(pay, expected_codec=1)
+            assert pc["rev"] == 3 and pc["mode"] == 4 and pc["png"] != pd["png"], pc
+
+            ws_send_text(ws, json.dumps({"cmd": "layout", "solo": 0, "sync": 3}))
+            pay, buf, _ = ws_recv_binary(ws, buf)
+            pl = decode_preview_packet(pay, expected_codec=1)
+            assert pl["rev"] == 3 and pl["mode"] == 4 and pl["png"] != pc["png"], pl
+
+            # 11. Switch codec to QOI (codec=2) -> verify valid qoif binary frame with header codec==2!
+            ws_send_text(ws, json.dumps({"cmd": "codec", "codec": 2}))
+            pay, buf, _ = ws_recv_binary(ws, buf)
+            pqoi = decode_preview_packet(pay, expected_codec=2)
+            assert pqoi["rev"] == 3 and pqoi["codec"] == 2 and pqoi["mode"] == 4, pqoi
+
+            # 12. Pipelined WS RX frames: send PING + JSON command in a single write -> PONG + QOI frame!
+            pipelined = (
+                ws_encode_client_frame(0x9, b"ping-42")
+                + ws_encode_client_frame(0x1, json.dumps({"cmd": "layout", "solo": -1, "sync": 0}).encode("utf-8"))
+            )
+            ws.sendall(pipelined)
+            op_p, pay_p, buf = ws_recv_frame(ws, buf)
+            assert op_p == 0xA and pay_p == b"ping-42", f"Expected PONG 'ping-42', got op={op_p} pay={pay_p!r}"
+            pay, buf, _ = ws_recv_binary(ws, buf)
+            pqoi2 = decode_preview_packet(pay, expected_codec=2)
+            assert pqoi2["rev"] == 3 and pqoi2["codec"] == 2 and pqoi2["img"] != pqoi["img"], pqoi2
+
+            # 13. Deduplicated frame cache: second WS client on initial connect gets exact cached r3 Quad PNG!
+            ws2, buf2 = ws_connect(port)
+            op2, pay2, buf2 = ws_recv_frame(ws2, buf2)
+            assert op2 == 2
+            p2_init = decode_preview_packet(pay2, expected_codec=1)
+            assert p2_init["rev"] == 3 and p2_init["png"] == p3["png"], "Cache hit should match r3 Classic Quad PNG"
+            ws2.close()
 
             ws.close()
         finally:
@@ -230,7 +317,7 @@ def run_tests():
             rc = proc.wait(timeout=5)
             assert rc == 0, f"MCP preview process exited with {rc}"
 
-    # 10. Constant-time Bearer token auth test (--preview-token)
+    # 14. Constant-time Bearer token & /ws?token= query-param auth test (--preview-token)
     with tempfile.TemporaryDirectory(prefix="regi_m2b_auth_") as tmp:
         port_auth = 18766
         proc = subprocess.Popen(
@@ -248,11 +335,20 @@ def run_tests():
             assert code == 401, f"Wrong token must be 401, got {code}"
             code, _, body = http_req(port_auth, "/health", headers={"Authorization": "Bearer tok-regigigas-42"})
             assert code == 200 and b'"ok":true' in body, f"Valid token failed: {code} {body}"
+
+            # /ws?token= query-param auth
+            code, _, _ = http_req(port_auth, "/ws?token=wrong-token-0000")
+            assert code == 401, f"Wrong ?token= must be 401, got {code}"
+            ws_tok, buf_tok = ws_connect(port_auth, path="/ws?token=tok-regigigas-42")
+            op, pay, buf_tok = ws_recv_frame(ws_tok, buf_tok)
+            assert op == 2
+            decode_preview_packet(pay, expected_codec=1)
+            ws_tok.close()
         finally:
             proc.stdin.close()
             assert proc.wait(timeout=5) == 0
 
-    # 11. Zero-Token MCP Stdio Invariance Gate: preview OFF vs preview ON must be BYTE-IDENTICAL!
+    # 15. Zero-Token MCP Stdio Invariance Gate: preview OFF vs preview ON must be BYTE-IDENTICAL!
     script = "\n".join([
         json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}}),
         json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}),
@@ -266,7 +362,7 @@ def run_tests():
         assert out_off.stdout == out_on.stdout, f"MCP stdout diverged!\nOFF:\n{out_off.stdout}\nON:\n{out_on.stdout}"
         assert out_off.stderr == b"" and out_on.stderr == b"", f"Unexpected stderr: {out_on.stderr}"
 
-    print("PASS: test_e2e_preview_http (HTTP/1.1 + Host/Bearer ct_eq auth + RFC 6455 WS 30B hdr+PNG live push + scrub/live/view + byte-identical zero-token MCP stdio)")
+    print("PASS: test_e2e_preview_http (HTTP/1.1 + strict Host/Origin 403 + Bearer/?token= ct_eq + RFC 6455 pipelined WS + QOI/PNG + 4-quad workspaces/presets/cam/solo + frame cache + HUD telemetry + zero-token MCP stdio)")
 
 
 if __name__ == "__main__":

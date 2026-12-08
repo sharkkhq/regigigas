@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end headless Wayland verification of Regigigas M2c Native Desktop Preview Window + 32px HUD."""
+"""End-to-end headless Wayland verification of Regigigas Native Desktop Preview Window (PreviewLayout + 20px toggleable HUD)."""
 import json
 import os
 import subprocess
@@ -83,7 +83,7 @@ def run_test():
                 assert b_scrub[:8] == b"\x89PNG\r\n\x1a\n" and len(b_scrub) > 4000, f"Bad r2 shot: {len(b_scrub)}"
                 assert b_scrub != b_live, "Live r2 pure-4-quadrant screenshot must differ from r1 screenshot!"
 
-                # 4. Click HUD [LIVE] (450, 16) to return to LIVE, then verify clean zero-leak shutdown on MCP EOF!
+                # 4. Focus quadrant click & verify clean zero-leak shutdown on MCP EOF!
                 offscreen("click", "-w", "title:Regigigas", "450", "16")
                 time.sleep(0.2)
             finally:
@@ -107,7 +107,7 @@ def run_test():
     finally:
         offscreen("stop", check=False)
 
-    print(f"PASS: test_e2e_preview_window (native Wayland 512x544 + 32px HUD + live Quad {len(b_live)}B -> HUD click [ISO]/[<<] Scrub Iso {len(b_scrub)}B + dual-mode byte-identical zero-token MCP stdio)")
+    print(f"PASS: test_e2e_preview_window (native Wayland 1024x768 PreviewLayout + 20px HUD: r1 {len(b_live)}B -> r2 {len(b_scrub)}B + dual-mode byte-identical zero-token MCP stdio)")
 
 
 if __name__ == "__main__":
