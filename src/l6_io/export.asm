@@ -8,8 +8,7 @@ import "src/l2_core/f64_ops.asm" as fm
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
-import "std/fmt.asm" as fmt
-import "std/fmt_float.asm" as ff
+import "src/l6_io/io_util.asm" as iou
 import "std/ds/bytebuf.asm" as bb
 
 if_arch x86
@@ -65,23 +64,6 @@ contract export_glb
     outputs   abi.ret0
     clobbers  abi.volatile, flags
     stack_max 1024
-    stack_net 0
-end
-
-// Internal helpers
-contract _bb_push_f64_short
-    inputs    abi.arg0, abi.arg1
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_max 512
-    stack_net 0
-end
-
-contract _bb_push_u64_dec
-    inputs    abi.arg0, abi.arg1
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_max 128
     stack_net 0
 end
 
@@ -147,60 +129,6 @@ end
 
 region text
 
-// ---- Small ByteBuf Formatting Helpers ----
-
-// _bb_push_f64_short(arg0=*ByteBuf, arg1=f64_bits) -> ret0=1 ok / 0 fail
-align 4
-_bb_push_f64_short:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0, r1 @ abi.ret1
-
-        frame save abi.lr, abi.s0, locals(fbuf: u8[48]), align 16
-            let bbp @ abi.s0
-            bbp = a0
-            a0 = a1
-            addr_stack @a1, frame.fbuf
-            a2 = 44
-            invoke ff.write_f64_shortest
-            if r1 == 0 then
-                r0 = 0
-            else
-                a2 = r0
-                a0 = bbp
-                addr_stack @a1, frame.fbuf
-                invoke bb.push_bytes
-            end
-        end
-        ret
-    end
-
-// _bb_push_u64_dec(arg0=*ByteBuf, arg1=val_u64) -> ret0=1 ok / 0 fail
-align 4
-_bb_push_u64_dec:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0, r1 @ abi.ret1
-
-        frame save abi.lr, abi.s0, locals(dbuf: u8[32]), align 16
-            let bbp @ abi.s0
-            bbp = a0
-            a2 = a1
-            addr_stack @a0, frame.dbuf
-            a1 = 30
-            invoke fmt.u64_dec
-            if r1 == 0 then
-                r0 = 0
-            else
-                a2 = r0
-                a0 = bbp
-                addr_stack @a1, frame.dbuf
-                invoke bb.push_bytes
-            end
-        end
-        ret
-    end
-
 // ---- 1. Wavefront OBJ Exporter ----
 
 // export_obj(arg0=**EditMesh array, arg1=mesh_count, arg2=*ByteBuf out) -> ret0=REGI_OK / error
@@ -242,7 +170,7 @@ export_obj:
                 invoke bb.push_bytes
                 a0 = outb
                 a1 = mem64[stack + frame.mi]
-                invoke _bb_push_u64_dec
+                invoke iou.bb_push_u64_dec
                 a0 = outb
                 a1 = 10
                 invoke bb.push_u8
@@ -264,7 +192,7 @@ export_obj:
                     invoke fm.f64_canon_zero
                     a1 = r0
                     a0 = outb
-                    invoke _bb_push_f64_short
+                    invoke iou.bb_push_f64_short
                     a0 = outb
                     a1 = 32
                     invoke bb.push_u8
@@ -276,7 +204,7 @@ export_obj:
                     invoke fm.f64_canon_zero
                     a1 = r0
                     a0 = outb
-                    invoke _bb_push_f64_short
+                    invoke iou.bb_push_f64_short
                     a0 = outb
                     a1 = 32
                     invoke bb.push_u8
@@ -288,7 +216,7 @@ export_obj:
                     invoke fm.f64_canon_zero
                     a1 = r0
                     a0 = outb
-                    invoke _bb_push_f64_short
+                    invoke iou.bb_push_f64_short
                     a0 = outb
                     a1 = 10
                     invoke bb.push_u8
@@ -316,7 +244,7 @@ export_obj:
                     t0 = mem64[stack + frame.vbase]
                     a1 += t0
                     a0 = outb
-                    invoke _bb_push_u64_dec
+                    invoke iou.bb_push_u64_dec
                     a0 = outb
                     a1 = 32
                     invoke bb.push_u8
@@ -328,7 +256,7 @@ export_obj:
                     t0 = mem64[stack + frame.vbase]
                     a1 += t0
                     a0 = outb
-                    invoke _bb_push_u64_dec
+                    invoke iou.bb_push_u64_dec
                     a0 = outb
                     a1 = 32
                     invoke bb.push_u8
@@ -340,7 +268,7 @@ export_obj:
                     t0 = mem64[stack + frame.vbase]
                     a1 += t0
                     a0 = outb
-                    invoke _bb_push_u64_dec
+                    invoke iou.bb_push_u64_dec
                     a0 = outb
                     a1 = 10
                     invoke bb.push_u8
@@ -1036,7 +964,7 @@ export_glb:
                         invoke bb.push_bytes
                         addr_stack @a0, frame.json_bb
                         a1 = k
-                        invoke _bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
 
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_prim1
@@ -1046,7 +974,7 @@ export_glb:
                         addr_stack @a0, frame.json_bb
                         a1 = k
                         a1 += 1
-                        invoke _bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
 
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_prim2
@@ -1056,7 +984,7 @@ export_glb:
                         addr_stack @a0, frame.json_bb
                         a1 = k
                         a1 += 2
-                        invoke _bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
 
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_prim3
@@ -1065,7 +993,7 @@ export_glb:
                         invoke bb.push_bytes
                         addr_stack @a0, frame.json_bb
                         a1 = mem64[stack + frame.mi]
-                        invoke _bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
 
                         addr_stack @a0, frame.json_bb
                         a1 = '}'
@@ -1116,7 +1044,7 @@ export_glb:
                         invoke fm.f64_div
                         a1 = r0
                         addr_stack @a0, frame.json_bb
-                        invoke _bb_push_f64_short
+                        invoke iou.bb_push_f64_short
                         addr_stack @a0, frame.json_bb
                         a1 = ','
                         invoke bb.push_u8
@@ -1130,7 +1058,7 @@ export_glb:
                         invoke fm.f64_div
                         a1 = r0
                         addr_stack @a0, frame.json_bb
-                        invoke _bb_push_f64_short
+                        invoke iou.bb_push_f64_short
                         addr_stack @a0, frame.json_bb
                         a1 = ','
                         invoke bb.push_u8
@@ -1144,7 +1072,7 @@ export_glb:
                         invoke fm.f64_div
                         a1 = r0
                         addr_stack @a0, frame.json_bb
-                        invoke _bb_push_f64_short
+                        invoke iou.bb_push_f64_short
 
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_mat1
@@ -1193,7 +1121,7 @@ export_glb:
                         a1 <<= 1
                         a1 += t0
                         addr_stack @a0, frame.json_bb
-                        invoke _bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_acc_pos1
                         addr @a2, s_glb_acc_pos1_end
@@ -1201,7 +1129,7 @@ export_glb:
                         invoke bb.push_bytes
                         a1 = mem32[k + GlbPartMeta.v_count]
                         addr_stack @a0, frame.json_bb
-                        invoke _bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_acc_pos2
                         addr @a2, s_glb_acc_pos2_end
@@ -1210,19 +1138,19 @@ export_glb:
                         // min [x, y, z]
                         addr_stack @a0, frame.json_bb
                         a1 = mem64[k + GlbPartMeta.min_x]
-                        invoke _bb_push_f64_short
+                        invoke iou.bb_push_f64_short
                         addr_stack @a0, frame.json_bb
                         a1 = ','
                         invoke bb.push_u8
                         addr_stack @a0, frame.json_bb
                         a1 = mem64[k + GlbPartMeta.min_y]
-                        invoke _bb_push_f64_short
+                        invoke iou.bb_push_f64_short
                         addr_stack @a0, frame.json_bb
                         a1 = ','
                         invoke bb.push_u8
                         addr_stack @a0, frame.json_bb
                         a1 = mem64[k + GlbPartMeta.min_z]
-                        invoke _bb_push_f64_short
+                        invoke iou.bb_push_f64_short
                         // max [x, y, z]
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_acc_pos3
@@ -1231,19 +1159,19 @@ export_glb:
                         invoke bb.push_bytes
                         addr_stack @a0, frame.json_bb
                         a1 = mem64[k + GlbPartMeta.max_x]
-                        invoke _bb_push_f64_short
+                        invoke iou.bb_push_f64_short
                         addr_stack @a0, frame.json_bb
                         a1 = ','
                         invoke bb.push_u8
                         addr_stack @a0, frame.json_bb
                         a1 = mem64[k + GlbPartMeta.max_y]
-                        invoke _bb_push_f64_short
+                        invoke iou.bb_push_f64_short
                         addr_stack @a0, frame.json_bb
                         a1 = ','
                         invoke bb.push_u8
                         addr_stack @a0, frame.json_bb
                         a1 = mem64[k + GlbPartMeta.max_z]
-                        invoke _bb_push_f64_short
+                        invoke iou.bb_push_f64_short
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_acc_pos4
                         addr @a2, s_glb_acc_pos4_end
@@ -1262,7 +1190,7 @@ export_glb:
                         a1 += t0
                         a1 += 1
                         addr_stack @a0, frame.json_bb
-                        invoke _bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_acc_pos1
                         addr @a2, s_glb_acc_pos1_end
@@ -1270,7 +1198,7 @@ export_glb:
                         invoke bb.push_bytes
                         a1 = mem32[k + GlbPartMeta.v_count]
                         addr_stack @a0, frame.json_bb
-                        invoke _bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_acc_nrm2
                         addr @a2, s_glb_acc_nrm2_end
@@ -1289,7 +1217,7 @@ export_glb:
                         a1 += t0
                         a1 += 2
                         addr_stack @a0, frame.json_bb
-                        invoke _bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_acc_idx1
                         addr @a2, s_glb_acc_idx1_end
@@ -1297,7 +1225,7 @@ export_glb:
                         invoke bb.push_bytes
                         a1 = mem32[k + GlbPartMeta.v_count]
                         addr_stack @a0, frame.json_bb
-                        invoke _bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_acc_idx2
                         addr @a2, s_glb_acc_idx2_end
@@ -1342,7 +1270,7 @@ export_glb:
                         invoke bb.push_bytes
                         a1 = mem32[k + GlbPartMeta.pos_off]
                         addr_stack @a0, frame.json_bb
-                        invoke _bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_bv1
                         addr @a2, s_glb_bv1_end
@@ -1350,7 +1278,7 @@ export_glb:
                         invoke bb.push_bytes
                         a1 = mem32[k + GlbPartMeta.pos_len]
                         addr_stack @a0, frame.json_bb
-                        invoke _bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_bv_arr
                         addr @a2, s_glb_bv_arr_end
@@ -1365,7 +1293,7 @@ export_glb:
                         invoke bb.push_bytes
                         a1 = mem32[k + GlbPartMeta.nrm_off]
                         addr_stack @a0, frame.json_bb
-                        invoke _bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_bv1
                         addr @a2, s_glb_bv1_end
@@ -1373,7 +1301,7 @@ export_glb:
                         invoke bb.push_bytes
                         a1 = mem32[k + GlbPartMeta.nrm_len]
                         addr_stack @a0, frame.json_bb
-                        invoke _bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_bv_arr
                         addr @a2, s_glb_bv_arr_end
@@ -1388,7 +1316,7 @@ export_glb:
                         invoke bb.push_bytes
                         a1 = mem32[k + GlbPartMeta.idx_off]
                         addr_stack @a0, frame.json_bb
-                        invoke _bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_bv1
                         addr @a2, s_glb_bv1_end
@@ -1396,7 +1324,7 @@ export_glb:
                         invoke bb.push_bytes
                         a1 = mem32[k + GlbPartMeta.idx_len]
                         addr_stack @a0, frame.json_bb
-                        invoke _bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_bv_el
                         addr @a2, s_glb_bv_el_end
@@ -1418,7 +1346,7 @@ export_glb:
                     invoke bb.len
                     a1 = r0
                     addr_stack @a0, frame.json_bb
-                    invoke _bb_push_u64_dec
+                    invoke iou.bb_push_u64_dec
                     addr_stack @a0, frame.json_bb
                     addr @a1, s_glb_buf1
                     addr @a2, s_glb_buf1_end

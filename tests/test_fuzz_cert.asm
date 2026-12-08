@@ -16,6 +16,7 @@ import "src/l0_abi/core.asm" as abi0
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
+import "std/str.asm" as str
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
 import "std/ds/seqlock.asm" as seqlock
@@ -49,6 +50,7 @@ import "src/l3_domain/physics/soft_cloth.asm" as cloth
 import "src/l3_domain/drawing/drawing.asm" as drw
 import "src/l3_domain/modifiers.asm" as mods
 import "src/l5_lang/eval.asm" as ev
+import "src/l6_io/io_util.asm" as iou
 import "src/l6_io/codec/blend.asm" as blnd
 import "src/l6_io/codec/usd_scene.asm" as usdc
 import "src/l6_io/codec/image_io.asm" as imgio
@@ -398,6 +400,7 @@ run_tests:
     end
 
 emit mem.text
+emit str.text
 emit atom.text
 emit slab.text
 emit slab.linux
@@ -431,6 +434,10 @@ emit rig.text
 emit cloth.text
 emit drw.text
 emit mods.text
+emit iou.text
+emit iou.text_f64
+emit iou.text_fs
+emit iou.text_glb
 emit ev.text
 emit blnd.text
 emit usdc.text
@@ -452,6 +459,7 @@ emit math.rodata
 emit def.rodata
 emit png.rodata
 emit ev.rodata
+emit iou.rodata
 emit blnd.rodata
 emit usdc.rodata
 emit imgio.rodata

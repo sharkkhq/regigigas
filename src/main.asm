@@ -87,6 +87,7 @@ import "src/l4_render/path_trace/integrator.asm" as pt
 import "src/l5_lang/eval.asm" as ev
 import "src/l5_lang/topics_data.asm" as tdata
 import "src/l5_lang/topics.asm" as topics
+import "src/l6_io/io_util.asm" as iou
 import "src/l6_io/export.asm" as exp
 import "src/l6_io/codec_vox.asm" as vox
 import "src/l6_io/codec_extra.asm" as extio
@@ -431,6 +432,10 @@ emit bvh.text
 emit pt.text
 emit ev.text
 emit topics.text
+emit iou.text
+emit iou.text_f64
+emit iou.text_fs
+emit iou.text_glb
 emit exp.text
 emit vox.text
 emit extio.text
@@ -482,6 +487,7 @@ emit con.rodata
 emit fvol.rodata
 emit seq.rodata
 emit tdata.rodata
+emit iou.rodata
 emit exp.rodata
 emit extio.rodata
 emit blnd.rodata

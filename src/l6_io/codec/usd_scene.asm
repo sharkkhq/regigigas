@@ -7,8 +7,7 @@
 import "src/l0_abi/core.asm" as abi0
 import "src/l2_core/f64_ops.asm" as fm
 import "src/l3_domain/rig/armature.asm" as rig
-import "std/fmt.asm" as fmt
-import "std/fmt_float.asm" as ff
+import "src/l6_io/io_util.asm" as iou
 import "std/ds/bytebuf.asm" as bb
 
 if_arch x86
@@ -109,22 +108,6 @@ contract io_loss_report
 end
 
 // ---- Private Helper Contracts ----
-
-contract _usd_push_f64
-    inputs    abi.arg0, abi.arg1
-    outputs   abi.ret0
-    clobbers  abi.volatile, flags
-    stack_max 512
-    stack_net 0
-end
-
-contract _usd_push_u64
-    inputs    abi.arg0, abi.arg1
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_max 128
-    stack_net 0
-end
 
 contract _usd_push_indent
     inputs    abi.arg0, abi.arg1
@@ -245,60 +228,6 @@ region text
 // ============================================================================
 // Private Helpers
 // ============================================================================
-
-// _usd_push_f64(arg0=*ByteBuf, arg1=f64_bits) -> ret0=1 ok / 0 fail
-align 4
-_usd_push_f64:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0, r1 @ abi.ret1
-
-        frame save abi.lr, abi.s0, locals(fbuf: u8[48]), align 16
-            let bbp @ abi.s0
-            bbp = a0
-            a0 = a1
-            invoke fm.f64_canon_zero
-            a0 = r0
-            addr_stack @a1, frame.fbuf
-            a2 = 44
-            invoke ff.write_f64_shortest
-            if r1 == 0 then
-                r0 = 0
-            else
-                a2 = r0
-                a0 = bbp
-                addr_stack @a1, frame.fbuf
-                invoke bb.push_bytes
-            end
-        end
-        ret
-    end
-
-// _usd_push_u64(arg0=*ByteBuf, arg1=val_u64) -> ret0=1 ok / 0 fail
-align 4
-_usd_push_u64:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0, r1 @ abi.ret1
-
-        frame save abi.lr, abi.s0, locals(dbuf: u8[32]), align 16
-            let bbp @ abi.s0
-            bbp = a0
-            a2 = a1
-            addr_stack @a0, frame.dbuf
-            a1 = 30
-            invoke fmt.u64_dec
-            if r1 == 0 then
-                r0 = 0
-            else
-                a2 = r0
-                a0 = bbp
-                addr_stack @a1, frame.dbuf
-                invoke bb.push_bytes
-            end
-        end
-        ret
-    end
 
 // _usd_push_indent(arg0=*ByteBuf, arg1=depth)
 align 4
@@ -497,7 +426,7 @@ export_usda:
 
                         a0 = outb
                         a1 = mem64[stack + frame.mi]
-                        invoke _usd_push_u64
+                        invoke iou.bb_push_u64_dec
 
                         a0 = outb
                         addr @a1, s_usda_m1
@@ -549,7 +478,7 @@ export_usda:
                             a0 = mem64[mp + abi0.EditMesh.tris_i0]
                             a1 = mem32[a0 + t1]
                             a0 = outb
-                            invoke _usd_push_u64
+                            invoke iou.bb_push_u64_dec
 
                             a0 = outb
                             addr @a1, s_comma_sp
@@ -561,7 +490,7 @@ export_usda:
                             a0 = mem64[mp + abi0.EditMesh.tris_i1]
                             a1 = mem32[a0 + t1]
                             a0 = outb
-                            invoke _usd_push_u64
+                            invoke iou.bb_push_u64_dec
 
                             a0 = outb
                             addr @a1, s_comma_sp
@@ -573,7 +502,7 @@ export_usda:
                             a0 = mem64[mp + abi0.EditMesh.tris_i2]
                             a1 = mem32[a0 + t1]
                             a0 = outb
-                            invoke _usd_push_u64
+                            invoke iou.bb_push_u64_dec
 
                             t0 = mem64[stack + frame.idx]
                             t0 += 1
@@ -608,7 +537,7 @@ export_usda:
                             a0 = mem64[mp + abi0.EditMesh.verts_x]
                             a1 = mem64[a0 + t1]
                             a0 = outb
-                            invoke _usd_push_f64
+                            invoke iou.bb_push_f64_short
 
                             a0 = outb
                             addr @a1, s_comma_sp
@@ -620,7 +549,7 @@ export_usda:
                             a0 = mem64[mp + abi0.EditMesh.verts_y]
                             a1 = mem64[a0 + t1]
                             a0 = outb
-                            invoke _usd_push_f64
+                            invoke iou.bb_push_f64_short
 
                             a0 = outb
                             addr @a1, s_comma_sp
@@ -632,7 +561,7 @@ export_usda:
                             a0 = mem64[mp + abi0.EditMesh.verts_z]
                             a1 = mem64[a0 + t1]
                             a0 = outb
-                            invoke _usd_push_f64
+                            invoke iou.bb_push_f64_short
 
                             a0 = outb
                             a1 = ')'
@@ -660,7 +589,7 @@ export_usda:
                         invoke fm.f64_div
                         a1 = r0
                         a0 = outb
-                        invoke _usd_push_f64
+                        invoke iou.bb_push_f64_short
 
                         a0 = outb
                         addr @a1, s_comma_sp
@@ -677,7 +606,7 @@ export_usda:
                         invoke fm.f64_div
                         a1 = r0
                         a0 = outb
-                        invoke _usd_push_f64
+                        invoke iou.bb_push_f64_short
 
                         a0 = outb
                         addr @a1, s_comma_sp
@@ -694,7 +623,7 @@ export_usda:
                         invoke fm.f64_div
                         a1 = r0
                         a0 = outb
-                        invoke _usd_push_f64
+                        invoke iou.bb_push_f64_short
 
                         // Close Mesh
                         a0 = outb
@@ -779,7 +708,7 @@ export_bvh:
 
                 a0 = outb
                 a1 = 0
-                invoke _usd_push_u64
+                invoke iou.bb_push_u64_dec
 
                 a0 = outb
                 a1 = 10
@@ -803,7 +732,7 @@ export_bvh:
 
                 a0 = outb
                 a1 = mem64[bones + rig.Bone.rest_head + 0]
-                invoke _usd_push_f64
+                invoke iou.bb_push_f64_short
 
                 a0 = outb
                 a1 = 32
@@ -811,7 +740,7 @@ export_bvh:
 
                 a0 = outb
                 a1 = mem64[bones + rig.Bone.rest_head + 8]
-                invoke _usd_push_f64
+                invoke iou.bb_push_f64_short
 
                 a0 = outb
                 a1 = 32
@@ -819,7 +748,7 @@ export_bvh:
 
                 a0 = outb
                 a1 = mem64[bones + rig.Bone.rest_head + 16]
-                invoke _usd_push_f64
+                invoke iou.bb_push_f64_short
 
                 a0 = outb
                 a1 = 10
@@ -913,7 +842,7 @@ export_bvh:
 
                         a0 = outb
                         a1 = scan
-                        invoke _usd_push_u64
+                        invoke iou.bb_push_u64_dec
 
                         a0 = outb
                         a1 = 10
@@ -947,7 +876,7 @@ export_bvh:
                         invoke fm.f64_sub
                         a1 = r0
                         a0 = outb
-                        invoke _usd_push_f64
+                        invoke iou.bb_push_f64_short
 
                         a0 = outb
                         a1 = 32
@@ -960,7 +889,7 @@ export_bvh:
                         invoke fm.f64_sub
                         a1 = r0
                         a0 = outb
-                        invoke _usd_push_f64
+                        invoke iou.bb_push_f64_short
 
                         a0 = outb
                         a1 = 32
@@ -973,7 +902,7 @@ export_bvh:
                         invoke fm.f64_sub
                         a1 = r0
                         a0 = outb
-                        invoke _usd_push_f64
+                        invoke iou.bb_push_f64_short
 
                         a0 = outb
                         a1 = 10
@@ -1058,7 +987,7 @@ export_bvh:
                             invoke fm.f64_sub
                             a1 = r0
                             a0 = outb
-                            invoke _usd_push_f64
+                            invoke iou.bb_push_f64_short
 
                             a0 = outb
                             a1 = 32
@@ -1070,7 +999,7 @@ export_bvh:
                             invoke fm.f64_sub
                             a1 = r0
                             a0 = outb
-                            invoke _usd_push_f64
+                            invoke iou.bb_push_f64_short
 
                             a0 = outb
                             a1 = 32
@@ -1082,7 +1011,7 @@ export_bvh:
                             invoke fm.f64_sub
                             a1 = r0
                             a0 = outb
-                            invoke _usd_push_f64
+                            invoke iou.bb_push_f64_short
 
                             a0 = outb
                             a1 = 10
@@ -1120,7 +1049,7 @@ export_bvh:
 
                 a0 = outb
                 a1 = mem64[stack + frame.fcnt]
-                invoke _usd_push_u64
+                invoke iou.bb_push_u64_dec
 
                 a0 = outb
                 addr @a1, s_bvh_ft
@@ -1130,7 +1059,7 @@ export_bvh:
 
                 a0 = outb
                 a1 = mem64[stack + frame.ftime]
-                invoke _usd_push_f64
+                invoke iou.bb_push_f64_short
 
                 a0 = outb
                 a1 = 10
@@ -1144,7 +1073,7 @@ export_bvh:
                     // Root bone: 3 pose_pos channels + 3 rotation channels (0 0 0)
                     a0 = outb
                     a1 = mem64[bones + rig.Bone.pose_pos + 0]
-                    invoke _usd_push_f64
+                    invoke iou.bb_push_f64_short
 
                     a0 = outb
                     a1 = 32
@@ -1152,7 +1081,7 @@ export_bvh:
 
                     a0 = outb
                     a1 = mem64[bones + rig.Bone.pose_pos + 8]
-                    invoke _usd_push_f64
+                    invoke iou.bb_push_f64_short
 
                     a0 = outb
                     a1 = 32
@@ -1160,7 +1089,7 @@ export_bvh:
 
                     a0 = outb
                     a1 = mem64[bones + rig.Bone.pose_pos + 16]
-                    invoke _usd_push_f64
+                    invoke iou.bb_push_f64_short
 
                     a0 = outb
                     addr @a1, s_bvh_z3

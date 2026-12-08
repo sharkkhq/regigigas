@@ -31,6 +31,7 @@ import "src/l3_domain/uv/uv.asm" as uv
 import "src/l3_domain/rig/armature.asm" as rig
 import "src/l3_domain/physics/soft_cloth.asm" as cloth
 import "src/l3_domain/drawing/drawing.asm" as drw
+import "src/l6_io/io_util.asm" as iou
 import "src/l6_io/import_glb.asm" as iglb
 import "src/l6_io/anim_glb.asm" as aglb
 import "src/l3_domain/modifiers.asm" as mods
@@ -38,8 +39,6 @@ import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/slab.asm" as slab
 import "std/os/linux.asm" as linux
-import "std/fmt.asm" as fmt
-import "std/fmt_float.asm" as ff
 import "std/ds/bytebuf.asm" as bb
 
 if_arch x86
@@ -236,22 +235,6 @@ contract _bb_push_str
     stack_net 0
 end
 
-contract _bb_push_u64
-    inputs    abi.arg0, abi.arg1
-    outputs   none
-    clobbers  abi.volatile_gp, flags
-    stack_max 128
-    stack_net 0
-end
-
-contract _bb_push_f64
-    inputs    abi.arg0, abi.arg1
-    outputs   none
-    clobbers  abi.volatile_gp, flags
-    stack_max 512
-    stack_net 0
-end
-
 region rodata
 s_kw_units:      byte "units"
 s_kw_let:        byte "let"
@@ -364,50 +347,6 @@ _bb_push_str:
     do
         frame save abi.lr, align 16
             invoke bb.push_bytes
-        end
-        ret
-    end
-
-align 4
-_bb_push_u64:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        frame save abi.lr, abi.s0, locals(dbuf: u8[32]), align 16
-            let bbp @ abi.s0
-            bbp = a0
-            a2 = a1
-            addr_stack @a0, frame.dbuf
-            a1 = 30
-            invoke fmt.u64_dec
-            if r1 ~= 0 then
-                a2 = r0
-                a0 = bbp
-                addr_stack @a1, frame.dbuf
-                invoke bb.push_bytes
-            end
-        end
-        ret
-    end
-
-align 4
-_bb_push_f64:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        frame save abi.lr, abi.s0, locals(fbuf: u8[48]), align 16
-            let bbp @ abi.s0
-            bbp = a0
-            a0 = a1
-            addr_stack @a1, frame.fbuf
-            a2 = 44
-            invoke ff.write_f64_shortest
-            if r1 ~= 0 then
-                a2 = r0
-                a0 = bbp
-                addr_stack @a1, frame.fbuf
-                invoke bb.push_bytes
-            end
         end
         ret
     end
@@ -718,14 +657,14 @@ eval_observe_rev:
                 invoke _bb_push_str
                 a0 = outb
                 a1 = mem64[rev + abi0.Revision.revision_id]
-                invoke _bb_push_u64
+                invoke iou.bb_push_u64_dec
                 a0 = outb
                 addr @a1, s_obs_parts
                 a2 = 7
                 invoke _bb_push_str
                 a0 = outb
                 a1 = mem64[stack + frame.nrecs]
-                invoke _bb_push_u64
+                invoke iou.bb_push_u64_dec
                 a0 = outb
                 a1 = 10
                 invoke bb.push_u8
@@ -780,7 +719,7 @@ eval_observe_rev:
                     addr_stack @t0, frame.invs
                     a1 = mem32[t0 + abi0.MeshInvariants.v_count]
                     a0 = outb
-                    invoke _bb_push_u64
+                    invoke iou.bb_push_u64_dec
 
                     a0 = outb
                     addr @a1, s_obs_f
@@ -789,7 +728,7 @@ eval_observe_rev:
                     addr_stack @t0, frame.invs
                     a1 = mem32[t0 + abi0.MeshInvariants.f_count]
                     a0 = outb
-                    invoke _bb_push_u64
+                    invoke iou.bb_push_u64_dec
 
                     addr_stack @t0, frame.invs
                     t1 = mem32[t0 + abi0.MeshInvariants.watertight]
@@ -810,7 +749,7 @@ eval_observe_rev:
                     addr_stack @t0, frame.invs
                     a1 = mem32[t0 + abi0.MeshInvariants.nm_edges]
                     a0 = outb
-                    invoke _bb_push_u64
+                    invoke iou.bb_push_u64_dec
 
                     a0 = outb
                     addr @a1, s_obs_b
@@ -819,7 +758,7 @@ eval_observe_rev:
                     addr_stack @t0, frame.invs
                     a1 = mem32[t0 + abi0.MeshInvariants.b_edges]
                     a0 = outb
-                    invoke _bb_push_u64
+                    invoke iou.bb_push_u64_dec
 
                     a0 = outb
                     addr @a1, s_obs_vol
@@ -828,7 +767,7 @@ eval_observe_rev:
                     addr_stack @t0, frame.invs
                     a1 = mem64[t0 + abi0.MeshInvariants.volume]
                     a0 = outb
-                    invoke _bb_push_f64
+                    invoke iou.bb_push_f64_short
 
                     a0 = outb
                     a1 = 10
@@ -916,7 +855,7 @@ eval_observe_rev:
                         invoke _bb_push_str
                         a0 = outb
                         a1 = mem64[stack + frame.i0]
-                        invoke _bb_push_f64
+                        invoke iou.bb_push_f64_short
                         a0 = outb
                         a1 = 10
                         invoke bb.push_u8
@@ -3327,7 +3266,7 @@ eval_script:
                             invoke _bb_push_str
                             a0 = outb
                             a1 = mem64[stack + frame.arg_v1]
-                            invoke _bb_push_f64
+                            invoke iou.bb_push_f64_short
                             a0 = outb
                             a1 = 10
                             invoke bb.push_u8
@@ -5032,7 +4971,7 @@ eval_script:
                         invoke _bb_push_str
                         a0 = outb
                         a1 = mem32[curp + EvalCur.line]
-                        invoke _bb_push_u64
+                        invoke iou.bb_push_u64_dec
                         a0 = outb
                         a1 = 10
                         invoke bb.push_u8

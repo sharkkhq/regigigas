@@ -25,7 +25,7 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l4_render/studio.asm src/l4_render/core/render_core.asm \
            src/l4_render/path_trace/scene_bvh.asm src/l4_render/path_trace/integrator.asm \
            src/l5_lang/eval.asm src/l5_lang/topics_data.asm \
-           src/l5_lang/topics.asm src/l6_io/export.asm \
+           src/l5_lang/topics.asm src/l6_io/io_util.asm src/l6_io/export.asm \
            src/l6_io/codec_vox.asm src/l6_io/codec_extra.asm \
            src/l6_io/codec/blend.asm src/l6_io/codec/usd_scene.asm src/l6_io/codec/image_io.asm \
            src/l6_io/import_glb.asm src/l6_io/anim_glb.asm \
@@ -119,7 +119,7 @@ check-main:
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . src/main.asm
 
 check-bench:
-	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -H alias-clobber -I . tests/bench_tri_to_sdf.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/bench_tri_to_sdf.asm
 
 check: check-main $(ASM_CHECK_TARGETS) check-bench
 

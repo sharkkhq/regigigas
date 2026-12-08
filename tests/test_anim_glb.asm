@@ -24,6 +24,7 @@ import "src/l0_abi/core.asm" as abi0
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
+import "std/str.asm" as str
 import "std/os/linux.asm" as linux
 import "std/os/linux_fs.asm" as linux_fs
 import "std/math_f64.asm" as math
@@ -34,6 +35,7 @@ import "std/gfx/png.asm" as png
 import "std/crypto/blake3.asm" as blake3
 import "src/l2_core/f64_ops.asm" as fm
 import "src/l2_core/edit_mesh.asm" as em
+import "src/l6_io/io_util.asm" as iou
 import "src/l6_io/import_glb.asm" as iglb
 import "src/l6_io/anim_glb.asm" as aglb
 
@@ -1086,6 +1088,7 @@ run_tests:
     end
 
 emit mem.text
+emit str.text
 emit linux.text
 emit linux_fs.text
 emit math.text
@@ -1096,6 +1099,8 @@ emit png.text
 emit blake3.text
 emit fm.text
 emit em.text
+emit iou.text_fs
+emit iou.text_glb
 emit iglb.text
 emit aglb.text
 
@@ -1139,6 +1144,7 @@ s_pass_end:
 emit math.rodata
 emit def.rodata
 emit png.rodata
+emit iou.rodata
 emit iglb.rodata
 emit aglb.rodata
 

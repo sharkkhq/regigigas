@@ -6,7 +6,7 @@
 
 import "src/l0_abi/core.asm" as abi0
 import "src/l2_core/f64_ops.asm" as fm
-import "std/fmt.asm" as fmt
+import "src/l6_io/io_util.asm" as iou
 import "std/ds/bytebuf.asm" as bb
 
 if_arch x86
@@ -178,22 +178,6 @@ contract seq_audio_dsp
     outputs   abi.ret0
     clobbers  abi.volatile, flags
     stack_max 256
-    stack_net 0
-end
-
-contract _seq_bb_push_u64_dec
-    inputs    abi.arg0, abi.arg1
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_max 128
-    stack_net 0
-end
-
-contract _seq_bb_push_i64_dec
-    inputs    abi.arg0, abi.arg1
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_max 128
     stack_net 0
 end
 
@@ -976,58 +960,6 @@ seq_audio_dsp:
         ret
     end
 
-// _seq_bb_push_u64_dec(arg0=*ByteBuf, arg1=val_u64) -> ret0=1 ok / 0 fail
-align 4
-_seq_bb_push_u64_dec:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0, r1 @ abi.ret1
-
-        frame save abi.lr, abi.s0, locals(dbuf: u8[32]), align 16
-            let bbp @ abi.s0
-            bbp = a0
-            a2 = a1
-            addr_stack @a0, frame.dbuf
-            a1 = 30
-            invoke fmt.u64_dec
-            if r1 == 0 then
-                r0 = 0
-            else
-                a2 = r0
-                a0 = bbp
-                addr_stack @a1, frame.dbuf
-                invoke bb.push_bytes
-            end
-        end
-        ret
-    end
-
-// _seq_bb_push_i64_dec(arg0=*ByteBuf, arg1=val_i64) -> ret0=1 ok / 0 fail
-align 4
-_seq_bb_push_i64_dec:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0, r1 @ abi.ret1
-
-        frame save abi.lr, abi.s0, locals(dbuf: u8[32]), align 16
-            let bbp @ abi.s0
-            bbp = a0
-            a2 = a1
-            addr_stack @a0, frame.dbuf
-            a1 = 30
-            invoke fmt.i64_dec
-            if r1 == 0 then
-                r0 = 0
-            else
-                a2 = r0
-                a0 = bbp
-                addr_stack @a1, frame.dbuf
-                invoke bb.push_bytes
-            end
-        end
-        ret
-    end
-
 // seq_export_otio(arg0=*SeqTimeline tl, arg1=*bb.ByteBuf out_bb) -> ret0=REGI_OK|err
 align 4
 seq_export_otio:
@@ -1139,7 +1071,7 @@ seq_export_otio:
                             ok &= r0
                             a0 = bbp
                             a1 = sidx
-                            invoke _seq_bb_push_u64_dec
+                            invoke iou.bb_push_u64_dec
                             ok &= r0
                         end
 
@@ -1153,7 +1085,7 @@ seq_export_otio:
 
                         a0 = bbp
                         a1 = mem64[stack + frame.fpsv]
-                        invoke _seq_bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
                         ok &= r0
 
                         // ,"value":<start_frame>
@@ -1170,7 +1102,7 @@ seq_export_otio:
                         mem64[stack + frame.st_start] = r0
                         a1 = r0
                         a0 = bbp
-                        invoke _seq_bb_push_i64_dec
+                        invoke iou.bb_push_i64_dec
                         ok &= r0
 
                         // },"duration":{"OTIO_SCHEMA":"RationalTime.1","rate":
@@ -1183,7 +1115,7 @@ seq_export_otio:
 
                         a0 = bbp
                         a1 = mem64[stack + frame.fpsv]
-                        invoke _seq_bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
                         ok &= r0
 
                         // ,"value":<duration>
@@ -1207,7 +1139,7 @@ seq_export_otio:
                         end
                         a0 = bbp
                         a1 = t1
-                        invoke _seq_bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
                         ok &= r0
 
                         // }}}

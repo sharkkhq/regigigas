@@ -6,7 +6,7 @@
 import "src/l0_abi/core.asm" as abi0
 import "src/l2_core/f64_ops.asm" as fm
 import "src/l2_core/edit_mesh.asm" as em
-import "src/l6_io/export.asm" as exp
+import "src/l6_io/io_util.asm" as iou
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
 import "std/compress/deflate.asm" as def
@@ -164,7 +164,7 @@ export_ply:
             invoke bb.push_bytes
             a0 = outb
             a1 = mem64[stack + frame.tot_v]
-            invoke exp._bb_push_u64_dec
+            invoke iou.bb_push_u64_dec
             a0 = outb
             addr @a1, s_ply_h1
             addr @a2, s_ply_h1_end
@@ -172,7 +172,7 @@ export_ply:
             invoke bb.push_bytes
             a0 = outb
             a1 = mem64[stack + frame.tot_f]
-            invoke exp._bb_push_u64_dec
+            invoke iou.bb_push_u64_dec
             a0 = outb
             addr @a1, s_ply_h2
             addr @a2, s_ply_h2_end
@@ -199,7 +199,7 @@ export_ply:
                     invoke fm.f64_canon_zero
                     a1 = r0
                     a0 = outb
-                    invoke exp._bb_push_f64_short
+                    invoke iou.bb_push_f64_short
                     a0 = outb
                     a1 = 32
                     invoke bb.push_u8
@@ -211,7 +211,7 @@ export_ply:
                     invoke fm.f64_canon_zero
                     a1 = r0
                     a0 = outb
-                    invoke exp._bb_push_f64_short
+                    invoke iou.bb_push_f64_short
                     a0 = outb
                     a1 = 32
                     invoke bb.push_u8
@@ -223,7 +223,7 @@ export_ply:
                     invoke fm.f64_canon_zero
                     a1 = r0
                     a0 = outb
-                    invoke exp._bb_push_f64_short
+                    invoke iou.bb_push_f64_short
                     a0 = outb
                     a1 = 32
                     invoke bb.push_u8
@@ -232,7 +232,7 @@ export_ply:
                     a1 = col
                     a1 &= 0xFF
                     a0 = outb
-                    invoke exp._bb_push_u64_dec
+                    invoke iou.bb_push_u64_dec
                     a0 = outb
                     a1 = 32
                     invoke bb.push_u8
@@ -240,7 +240,7 @@ export_ply:
                     a1 >>= 8
                     a1 &= 0xFF
                     a0 = outb
-                    invoke exp._bb_push_u64_dec
+                    invoke iou.bb_push_u64_dec
                     a0 = outb
                     a1 = 32
                     invoke bb.push_u8
@@ -248,7 +248,7 @@ export_ply:
                     a1 >>= 16
                     a1 &= 0xFF
                     a0 = outb
-                    invoke exp._bb_push_u64_dec
+                    invoke iou.bb_push_u64_dec
                     a0 = outb
                     a1 = 10
                     invoke bb.push_u8
@@ -289,7 +289,7 @@ export_ply:
                     t0 = mem64[stack + frame.vbase]
                     a1 += t0
                     a0 = outb
-                    invoke exp._bb_push_u64_dec
+                    invoke iou.bb_push_u64_dec
                     a0 = outb
                     a1 = 32
                     invoke bb.push_u8
@@ -301,7 +301,7 @@ export_ply:
                     t0 = mem64[stack + frame.vbase]
                     a1 += t0
                     a0 = outb
-                    invoke exp._bb_push_u64_dec
+                    invoke iou.bb_push_u64_dec
                     a0 = outb
                     a1 = 32
                     invoke bb.push_u8
@@ -313,7 +313,7 @@ export_ply:
                     t0 = mem64[stack + frame.vbase]
                     a1 += t0
                     a0 = outb
-                    invoke exp._bb_push_u64_dec
+                    invoke iou.bb_push_u64_dec
                     a0 = outb
                     a1 = 10
                     invoke bb.push_u8
@@ -622,19 +622,9 @@ export_svg:
                             invoke fm.f64_add
                             a0 = r0
                             invoke fm.f64_to_i64_trunc
-                            if r0 <s 0 then
-                                t0 = 0
-                                t0 -= r0
-                                mem64[stack + frame.px] = t0
-                                a0 = outb
-                                a1 = '-'
-                                invoke bb.push_u8
-                                a1 = mem64[stack + frame.px]
-                            else
-                                a1 = r0
-                            end
+                            a1 = r0
                             a0 = outb
-                            invoke exp._bb_push_u64_dec
+                            invoke iou.bb_push_i64_dec
 
                             a0 = outb
                             a1 = ','
@@ -648,19 +638,9 @@ export_svg:
                             invoke fm.f64_sub
                             a0 = r0
                             invoke fm.f64_to_i64_trunc
-                            if r0 <s 0 then
-                                t0 = 0
-                                t0 -= r0
-                                mem64[stack + frame.py] = t0
-                                a0 = outb
-                                a1 = '-'
-                                invoke bb.push_u8
-                                a1 = mem64[stack + frame.py]
-                            else
-                                a1 = r0
-                            end
+                            a1 = r0
                             a0 = outb
-                            invoke exp._bb_push_u64_dec
+                            invoke iou.bb_push_i64_dec
 
                             t0 = mem64[stack + frame.vi]
                             t0 += 1
@@ -896,7 +876,7 @@ export_3mf:
                         invoke fm.f64_canon_zero
                         a1 = r0
                         a0 = xbb
-                        invoke exp._bb_push_f64_short
+                        invoke iou.bb_push_f64_short
 
                         a0 = xbb
                         addr @a1, s_3mf_v1
@@ -914,7 +894,7 @@ export_3mf:
                         invoke fm.f64_canon_zero
                         a1 = r0
                         a0 = xbb
-                        invoke exp._bb_push_f64_short
+                        invoke iou.bb_push_f64_short
 
                         a0 = xbb
                         addr @a1, s_3mf_v2
@@ -932,7 +912,7 @@ export_3mf:
                         invoke fm.f64_canon_zero
                         a1 = r0
                         a0 = xbb
-                        invoke exp._bb_push_f64_short
+                        invoke iou.bb_push_f64_short
 
                         a0 = xbb
                         addr @a1, s_3mf_v3
@@ -979,7 +959,7 @@ export_3mf:
                         t0 = mem64[stack + frame.vbase]
                         a1 += t0
                         a0 = xbb
-                        invoke exp._bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
 
                         a0 = xbb
                         addr @a1, s_3mf_t1
@@ -993,7 +973,7 @@ export_3mf:
                         t0 = mem64[stack + frame.vbase]
                         a1 += t0
                         a0 = xbb
-                        invoke exp._bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
 
                         a0 = xbb
                         addr @a1, s_3mf_t2
@@ -1007,7 +987,7 @@ export_3mf:
                         t0 = mem64[stack + frame.vbase]
                         a1 += t0
                         a0 = xbb
-                        invoke exp._bb_push_u64_dec
+                        invoke iou.bb_push_u64_dec
 
                         a0 = xbb
                         addr @a1, s_3mf_v3

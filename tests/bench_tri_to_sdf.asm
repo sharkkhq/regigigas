@@ -28,6 +28,7 @@ import "src/l2_core/edit_mesh.asm" as em
 import "src/l3_domain/sdf/grid_sdf.asm" as gsdf
 import "src/l3_domain/sdf/exact_sdf.asm" as esdf
 import "src/l4_render/studio.asm" as studio
+import "src/l6_io/io_util.asm" as iou
 import "src/l6_io/import_glb.asm" as iglb
 import "src/l6_io/anim_glb.asm" as aglb
 
@@ -936,7 +937,7 @@ bench_main:
                 a3 <<= 2
                 addr @t1, g_ctids
                 a3 += t1
-                invoke thr.thread_spawn
+                invoke thr.spawn
                 t0 = mem64[stack + frame.wi]
                 t0 += 1
                 mem64[stack + frame.wi] = t0
@@ -1129,7 +1130,7 @@ bench_main:
                 a0 <<= 2
                 addr @t1, g_ctids
                 a0 += t1
-                invoke thr.thread_join
+                invoke thr.join
                 t0 = mem64[stack + frame.wi]
                 t0 += 1
                 mem64[stack + frame.wi] = t0
@@ -1166,6 +1167,8 @@ emit em.text
 emit gsdf.text
 emit esdf.text
 emit studio.text
+emit iou.text_fs
+emit iou.text_glb
 emit iglb.text
 emit aglb.text
 
@@ -1177,6 +1180,7 @@ emit ro_local
 emit math.rodata
 emit def.rodata
 emit png.rodata
+emit iou.rodata
 emit iglb.rodata
 emit aglb.rodata
 

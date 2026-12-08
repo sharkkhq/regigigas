@@ -12,17 +12,15 @@ import "src/l0_abi/core.asm" as abi0
 import "src/l2_core/f64_ops.asm" as fm
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
+import "std/str.asm" as str
 import "std/json.asm" as js
 import "std/os/linux.asm" as linux
-import "std/os/linux_fs.asm" as linux_fs
+import "src/l6_io/io_util.asm" as iou
 
 if_arch x86
     bits 64
 end
 
-GLB_MAGIC           = 0x46546C67            // "glTF"
-GLB_CHUNK_JSON      = 0x4E4F534A            // "JSON"
-GLB_CHUNK_BIN       = 0x004E4942            // "BIN\0"
 ANIM_MAX_TOKS       = 40960                 // Up to 40,960 JSON tokens (handles large multi-channel clips)
 ANIM_TOKS_BYTES     = 1048576               // 1 MiB mmap token arena (only touched pages resident)
 ANIM_MAX_JOINTS     = 256
@@ -102,15 +100,6 @@ contract glb_update_attached
     stack_net 0
 end
 
-// Internal: _anim_cstr_eq(arg0=*u8 a, arg1=*u8 b) -> ret0=1|0
-contract _anim_cstr_eq
-    inputs    abi.arg0, abi.arg1
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_max 64
-    stack_net 0
-end
-
 // Internal: _anim_build_joint_map(arg0=*u8 j_p, arg1=j_len, arg2=*MeshExtra extra) -> ret0=REGI_OK|err
 contract _anim_build_joint_map
     inputs    abi.arg0, abi.arg1, abi.arg2
@@ -134,15 +123,6 @@ contract _anim_json_tok_f64
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile, flags
-    stack_max 512
-    stack_net 0
-end
-
-// Internal: _anim_acc_info(arg0=*JsonDoc doc, arg1=accs_t, arg2=bvs_t, arg3=acc_idx, arg4=*u64 out_info3) -> ret0=1 ok|0 fail
-contract _anim_acc_info
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
     stack_max 512
     stack_net 0
 end
@@ -202,11 +182,6 @@ s_ak_input:         byte "input", 0
 s_ak_output:        byte "output", 0
 s_ak_accessors:     byte "accessors", 0
 s_ak_bufferViews:   byte "bufferViews", 0
-s_ak_bufferView:    byte "bufferView", 0
-s_ak_byteOffset:    byte "byteOffset", 0
-s_ak_byteStride:    byte "byteStride", 0
-s_ak_count:         byte "count", 0
-s_ak_componentType: byte "componentType", 0
 
 end
 
@@ -480,162 +455,6 @@ _anim_json_tok_f64:
 
             r0 = mem64[stack + frame.ok]
             r1 = mem64[stack + frame.val]
-        end
-        ret
-    end
-
-// ---- Helper 3: Resolve FLOAT(5126) Accessor -> out_info3[0]=count, [1]=byte_off, [2]=byte_stride ----
-align 4
-_anim_acc_info:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0, t1 @ abi.t1
-
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(outp: u64, cnt: u64, off: u64, strd: u64, ok: u64), align 16
-            let docp @ abi.s0, accs_t @ abi.s1, bvs_t @ abi.s2, acc_t @ abi.s3, bv_t @ abi.s4
-            docp = a0
-            accs_t = a1
-            bvs_t = a2
-            t0 = a3
-            mem64[stack + frame.outp] = a4
-            t1 = 0
-            mem64[stack + frame.ok] = t1
-
-            // acc_t = accessors[acc_idx]
-            a0 = docp
-            a1 = accs_t
-            a2 = t0
-            invoke js.json_arr_get
-            acc_t = r0
-
-            if acc_t >=s 0 then
-                // Check componentType == 5126 (FLOAT)
-                a0 = docp
-                a1 = acc_t
-                addr @a2, s_ak_componentType
-                invoke js.json_obj_get
-                t0 = r0
-                if t0 >=s 0 then
-                    a0 = docp
-                    a1 = t0
-                    invoke js.json_as_u32
-                    t0 = r0
-                    t1 = r1
-                    if t0 ~= 0 then
-                        movi @a0, 5126
-                        if t1 == a0 then
-                            // Read count
-                            a0 = docp
-                            a1 = acc_t
-                            addr @a2, s_ak_count
-                            invoke js.json_obj_get
-                            t0 = r0
-                            if t0 >=s 0 then
-                                a0 = docp
-                                a1 = t0
-                                invoke js.json_as_u32
-                                t0 = r0
-                                t1 = r1
-                                if t0 ~= 0 then
-                                    mem64[stack + frame.cnt] = t1
-
-                                    // Read bufferView index
-                                    a0 = docp
-                                    a1 = acc_t
-                                    addr @a2, s_ak_bufferView
-                                    invoke js.json_obj_get
-                                    t0 = r0
-                                    if t0 >=s 0 then
-                                        a0 = docp
-                                        a1 = t0
-                                        invoke js.json_as_u32
-                                        t0 = r0
-                                        t1 = r1
-                                        if t0 ~= 0 then
-                                            a0 = docp
-                                            a1 = bvs_t
-                                            a2 = t1
-                                            invoke js.json_arr_get
-                                            bv_t = r0
-                                            if bv_t >=s 0 then
-                                                t0 = 0
-                                                mem64[stack + frame.off] = t0
-                                                mem64[stack + frame.strd] = t0
-
-                                                // bv.byteOffset
-                                                a0 = docp
-                                                a1 = bv_t
-                                                addr @a2, s_ak_byteOffset
-                                                invoke js.json_obj_get
-                                                t0 = r0
-                                                if t0 >=s 0 then
-                                                    a0 = docp
-                                                    a1 = t0
-                                                    invoke js.json_as_u32
-                                                    t0 = r0
-                                                    t1 = r1
-                                                    if t0 ~= 0 then
-                                                        mem64[stack + frame.off] = t1
-                                                    end
-                                                end
-
-                                                // acc.byteOffset
-                                                a0 = docp
-                                                a1 = acc_t
-                                                addr @a2, s_ak_byteOffset
-                                                invoke js.json_obj_get
-                                                t0 = r0
-                                                if t0 >=s 0 then
-                                                    a0 = docp
-                                                    a1 = t0
-                                                    invoke js.json_as_u32
-                                                    t0 = r0
-                                                    t1 = r1
-                                                    if t0 ~= 0 then
-                                                        t0 = mem64[stack + frame.off]
-                                                        t0 += t1
-                                                        mem64[stack + frame.off] = t0
-                                                    end
-                                                end
-
-                                                // bv.byteStride (optional)
-                                                a0 = docp
-                                                a1 = bv_t
-                                                addr @a2, s_ak_byteStride
-                                                invoke js.json_obj_get
-                                                t0 = r0
-                                                if t0 >=s 0 then
-                                                    a0 = docp
-                                                    a1 = t0
-                                                    invoke js.json_as_u32
-                                                    t0 = r0
-                                                    t1 = r1
-                                                    if t0 ~= 0 then
-                                                        mem64[stack + frame.strd] = t1
-                                                    end
-                                                end
-
-                                                t0 = mem64[stack + frame.outp]
-                                                t1 = mem64[stack + frame.cnt]
-                                                mem64[t0 + 0] = t1
-                                                t1 = mem64[stack + frame.off]
-                                                mem64[t0 + 8] = t1
-                                                t1 = mem64[stack + frame.strd]
-                                                mem64[t0 + 16] = t1
-                                                t1 = 1
-                                                mem64[stack + frame.ok] = t1
-                                            end
-                                        end
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-
-            r0 = mem64[stack + frame.ok]
         end
         ret
     end
@@ -1799,11 +1618,11 @@ _anim_skin_mesh:
 align 4
 glb_apply_anim_buf:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(doc: u8[32], d_p: u64, d_len: u64, t_sec: u64, j_p: u64, j_len: u64, bin_p: u64, bin_len: u64, tok_p: u64, extra_p: u64, jcnt: u64, anim_ncnt: u64, num_nodes: u64, anim_node: u64, nodes_t: i64, anims_t: i64, accs_t: i64, bvs_t: i64, samps_t: i64, cur_t: i64, sub_t: i64, targ_t: i64, samp_t: i64, n_idx: u64, pkind: u64, info3: u64[3], ch_desc: u64[7], pass: u64, all_done: u64, res: i64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(doc: u8[32], chunks: u8[32], d_p: u64, d_len: u64, t_sec: u64, j_p: u64, j_len: u64, bin_p: u64, bin_len: u64, tok_p: u64, extra_p: u64, jcnt: u64, anim_ncnt: u64, num_nodes: u64, anim_node: u64, nodes_t: i64, anims_t: i64, accs_t: i64, bvs_t: i64, samps_t: i64, cur_t: i64, sub_t: i64, targ_t: i64, samp_t: i64, n_idx: u64, pkind: u64, info3: u64[4], ch_desc: u64[7], pass: u64, all_done: u64, res: i64), align 16
             let mp @ abi.s0, docp @ abi.s1, scr @ abi.s2, idx @ abi.s3, cur @ abi.s4
             mem64[stack + frame.d_p] = a0
             mem64[stack + frame.d_len] = a1
@@ -1838,46 +1657,28 @@ glb_apply_anim_buf:
                                 t1 = mem32[cur + abi0.MeshExtra.vert_count]
                                 if t1 >u 0 then
                                     // 2. Validate GLB 12B header + JSON chunk + BIN chunk
-                                    cur = mem64[stack + frame.d_p]
-                                    idx = mem64[stack + frame.d_len]
-                                    t0 = mem32[cur + 0]
-                                    movi @t1, GLB_MAGIC
-                                    if t0 == t1 then
-                                        t0 = mem32[cur + 4]
-                                        if t0 == 2 then
-                                            t0 = mem32[cur + 12]        // json_len
-                                            t1 = mem32[cur + 16]        // json_type
-                                            movi @scr, GLB_CHUNK_JSON
-                                            if t1 == scr then
-                                                scr = 20
-                                                scr += t0
-                                                if scr <=u idx then
-                                                    mem64[stack + frame.j_len] = t0
-                                                    t1 = cur
-                                                    t1 += 20
-                                                    mem64[stack + frame.j_p] = t1
+                                    a0 = mem64[stack + frame.d_p]
+                                    a1 = mem64[stack + frame.d_len]
+                                    addr_stack @a2, frame.chunks
+                                    invoke iou.glb_parse_chunks
+                                    if r0 ~= 0 then
+                                        addr_stack @t1, frame.chunks
+                                        t0 = mem64[t1 + iou.GlbChunks.bin_ptr]
+                                        if t0 ~= 0 then
+                                            mem64[stack + frame.bin_p] = t0
+                                            t0 = mem64[t1 + iou.GlbChunks.bin_len]
+                                            mem64[stack + frame.bin_len] = t0
+                                            t0 = mem64[t1 + iou.GlbChunks.json_ptr]
+                                            mem64[stack + frame.j_p] = t0
+                                            t0 = mem64[t1 + iou.GlbChunks.json_len]
+                                            mem64[stack + frame.j_len] = t0
 
-                                                    t0 = scr
-                                                    t0 += 8
-                                                    if t0 <=u idx then
-                                                        t1 = cur
-                                                        t1 += scr
-                                                        scr = mem32[t1 + 4]
-                                                        movi @a0, GLB_CHUNK_BIN
-                                                        if scr == a0 then
-                                                            scr = mem32[t1 + 0]     // bin_len
-                                                            t0 += scr
-                                                            if t0 <=u idx then
-                                                                mem64[stack + frame.bin_len] = scr
-                                                                t1 += 8
-                                                                mem64[stack + frame.bin_p] = t1
-
-                                                                // 3. Allocate JSON token arena & parse JSON chunk
-                                                                movi @a0, ANIM_TOKS_BYTES
-                                                                a1 = sys.PROT_READ | sys.PROT_WRITE
-                                                                invoke linux.mmap_anon
-                                                                t0 = r0
-                                                                if t0 >=s 0 then
+                                            // 3. Allocate JSON token arena & parse JSON chunk
+                                            movi @a0, ANIM_TOKS_BYTES
+                                            a1 = sys.PROT_READ | sys.PROT_WRITE
+                                            invoke linux.mmap_anon
+                                            t0 = r0
+                                            if t0 >=s 0 then
                                                                     mem64[stack + frame.tok_p] = t0
 
                                                                     a0 = mem64[stack + frame.j_p]
@@ -1885,7 +1686,7 @@ glb_apply_anim_buf:
                                                                     a2 = t0
                                                                     movi @a3, ANIM_MAX_TOKS
                                                                     a4 = docp
-                                                                    invoke js.json_parse
+                                                                    invoke js.parse
                                                                     t0 = r0
                                                                     if t0 ~= 0 then
                                                                         // 4. Allocate 256 KiB scratch mmap
@@ -1898,25 +1699,25 @@ glb_apply_anim_buf:
                                                                             a0 = docp
                                                                             a1 = 0
                                                                             addr @a2, s_ak_nodes
-                                                                            invoke js.json_obj_get
+                                                                            invoke js.object_get
                                                                             mem64[stack + frame.nodes_t] = r0
 
                                                                             a0 = docp
                                                                             a1 = 0
                                                                             addr @a2, s_ak_animations
-                                                                            invoke js.json_obj_get
+                                                                            invoke js.object_get
                                                                             mem64[stack + frame.anims_t] = r0
 
                                                                             a0 = docp
                                                                             a1 = 0
                                                                             addr @a2, s_ak_accessors
-                                                                            invoke js.json_obj_get
+                                                                            invoke js.object_get
                                                                             mem64[stack + frame.accs_t] = r0
 
                                                                             a0 = docp
                                                                             a1 = 0
                                                                             addr @a2, s_ak_bufferViews
-                                                                            invoke js.json_obj_get
+                                                                            invoke js.object_get
                                                                             mem64[stack + frame.bvs_t] = r0
 
                                                                             t0 = mem64[stack + frame.nodes_t]
@@ -1987,7 +1788,7 @@ glb_apply_anim_buf:
                                                                                 // 6. Walk nodes[0..N-1]: children, translation, rotation, scale
                                                                                 a0 = docp
                                                                                 a1 = mem64[stack + frame.nodes_t]
-                                                                                invoke js.json_first_child
+                                                                                invoke js.first_child
                                                                                 mem64[stack + frame.cur_t] = r0
                                                                                 idx = 0
                                                                                 t0 = mem64[stack + frame.cur_t]
@@ -2000,18 +1801,18 @@ glb_apply_anim_buf:
                                                                                     a0 = docp
                                                                                     a1 = t0
                                                                                     addr @a2, s_ak_children
-                                                                                    invoke js.json_obj_get
+                                                                                    invoke js.object_get
                                                                                     t0 = r0
                                                                                     if t0 >=s 0 then
                                                                                         a0 = docp
                                                                                         a1 = t0
-                                                                                        invoke js.json_first_child
+                                                                                        invoke js.first_child
                                                                                         mem64[stack + frame.sub_t] = r0
                                                                                         t0 = r0
                                                                                         while t0 >=s 0 do
                                                                                             a0 = docp
                                                                                             a1 = t0
-                                                                                            invoke js.json_as_u32
+                                                                                            invoke js.as_u32
                                                                                             t0 = r0
                                                                                             t1 = r1
                                                                                             if t0 ~= 0 then
@@ -2022,7 +1823,7 @@ glb_apply_anim_buf:
                                                                                             end
                                                                                             a0 = docp
                                                                                             a1 = mem64[stack + frame.sub_t]
-                                                                                            invoke js.json_next
+                                                                                            invoke js.next
                                                                                             mem64[stack + frame.sub_t] = r0
                                                                                             t0 = r0
                                                                                         end
@@ -2032,12 +1833,12 @@ glb_apply_anim_buf:
                                                                                     a0 = docp
                                                                                     a1 = mem64[stack + frame.cur_t]
                                                                                     addr @a2, s_ak_translation
-                                                                                    invoke js.json_obj_get
+                                                                                    invoke js.object_get
                                                                                     t0 = r0
                                                                                     if t0 >=s 0 then
                                                                                         a0 = docp
                                                                                         a1 = t0
-                                                                                        invoke js.json_first_child
+                                                                                        invoke js.first_child
                                                                                         mem64[stack + frame.sub_t] = r0
                                                                                         cur = 0
                                                                                         t0 = r0
@@ -2063,7 +1864,7 @@ glb_apply_anim_buf:
                                                                                             end
                                                                                             a0 = docp
                                                                                             a1 = mem64[stack + frame.sub_t]
-                                                                                            invoke js.json_next
+                                                                                            invoke js.next
                                                                                             mem64[stack + frame.sub_t] = r0
                                                                                             t0 = r0
                                                                                             cur += 1
@@ -2074,12 +1875,12 @@ glb_apply_anim_buf:
                                                                                     a0 = docp
                                                                                     a1 = mem64[stack + frame.cur_t]
                                                                                     addr @a2, s_ak_rotation
-                                                                                    invoke js.json_obj_get
+                                                                                    invoke js.object_get
                                                                                     t0 = r0
                                                                                     if t0 >=s 0 then
                                                                                         a0 = docp
                                                                                         a1 = t0
-                                                                                        invoke js.json_first_child
+                                                                                        invoke js.first_child
                                                                                         mem64[stack + frame.sub_t] = r0
                                                                                         cur = 0
                                                                                         t0 = r0
@@ -2104,7 +1905,7 @@ glb_apply_anim_buf:
                                                                                             end
                                                                                             a0 = docp
                                                                                             a1 = mem64[stack + frame.sub_t]
-                                                                                            invoke js.json_next
+                                                                                            invoke js.next
                                                                                             mem64[stack + frame.sub_t] = r0
                                                                                             t0 = r0
                                                                                             cur += 1
@@ -2115,12 +1916,12 @@ glb_apply_anim_buf:
                                                                                     a0 = docp
                                                                                     a1 = mem64[stack + frame.cur_t]
                                                                                     addr @a2, s_ak_scale
-                                                                                    invoke js.json_obj_get
+                                                                                    invoke js.object_get
                                                                                     t0 = r0
                                                                                     if t0 >=s 0 then
                                                                                         a0 = docp
                                                                                         a1 = t0
-                                                                                        invoke js.json_first_child
+                                                                                        invoke js.first_child
                                                                                         mem64[stack + frame.sub_t] = r0
                                                                                         cur = 0
                                                                                         t0 = r0
@@ -2146,7 +1947,7 @@ glb_apply_anim_buf:
                                                                                             end
                                                                                             a0 = docp
                                                                                             a1 = mem64[stack + frame.sub_t]
-                                                                                            invoke js.json_next
+                                                                                            invoke js.next
                                                                                             mem64[stack + frame.sub_t] = r0
                                                                                             t0 = r0
                                                                                             cur += 1
@@ -2155,7 +1956,7 @@ glb_apply_anim_buf:
 
                                                                                     a0 = docp
                                                                                     a1 = mem64[stack + frame.cur_t]
-                                                                                    invoke js.json_next
+                                                                                    invoke js.next
                                                                                     mem64[stack + frame.cur_t] = r0
                                                                                     t0 = r0
                                                                                     idx += 1
@@ -2172,26 +1973,26 @@ glb_apply_anim_buf:
                                                                                 // 7. Evaluate animations[0].channels
                                                                                 a0 = docp
                                                                                 a1 = mem64[stack + frame.anims_t]
-                                                                                invoke js.json_first_child
+                                                                                invoke js.first_child
                                                                                 cur = r0
                                                                                 if cur >=s 0 then
                                                                                     a0 = docp
                                                                                     a1 = cur
                                                                                     addr @a2, s_ak_samplers
-                                                                                    invoke js.json_obj_get
+                                                                                    invoke js.object_get
                                                                                     mem64[stack + frame.samps_t] = r0
 
                                                                                     a0 = docp
                                                                                     a1 = cur
                                                                                     addr @a2, s_ak_channels
-                                                                                    invoke js.json_obj_get
+                                                                                    invoke js.object_get
                                                                                     t0 = r0
                                                                                     t1 = mem64[stack + frame.samps_t]
                                                                                     if t0 >=s 0 then
                                                                                     if t1 >=s 0 then
                                                                                         a0 = docp
                                                                                         a1 = t0
-                                                                                        invoke js.json_first_child
+                                                                                        invoke js.first_child
                                                                                         mem64[stack + frame.cur_t] = r0
                                                                                         t0 = r0
                                                                                         while t0 >=s 0 do
@@ -2199,19 +2000,19 @@ glb_apply_anim_buf:
                                                                                             a0 = docp
                                                                                             a1 = t0
                                                                                             addr @a2, s_ak_target
-                                                                                            invoke js.json_obj_get
+                                                                                            invoke js.object_get
                                                                                             mem64[stack + frame.targ_t] = r0
                                                                                             t0 = r0
                                                                                             if t0 >=s 0 then
                                                                                                 a0 = docp
                                                                                                 a1 = t0
                                                                                                 addr @a2, s_ak_node
-                                                                                                invoke js.json_obj_get
+                                                                                                invoke js.object_get
                                                                                                 t0 = r0
                                                                                                 if t0 >=s 0 then
                                                                                                     a0 = docp
                                                                                                     a1 = t0
-                                                                                                    invoke js.json_as_u32
+                                                                                                    invoke js.as_u32
                                                                                                     t0 = r0
                                                                                                     t1 = r1
                                                                                                     if t0 ~= 0 then
@@ -2225,14 +2026,14 @@ glb_apply_anim_buf:
                                                                                                             a0 = docp
                                                                                                             a1 = mem64[stack + frame.targ_t]
                                                                                                             addr @a2, s_ak_path
-                                                                                                            invoke js.json_obj_get
+                                                                                                            invoke js.object_get
                                                                                                             mem64[stack + frame.sub_t] = r0
                                                                                                             t0 = r0
                                                                                                             if t0 >=s 0 then
                                                                                                                 a0 = docp
                                                                                                                 a1 = t0
                                                                                                                 addr @a2, s_ak_translation
-                                                                                                                invoke js.json_tok_str_eq
+                                                                                                                invoke js.token_equals
                                                                                                                 t0 = r0
                                                                                                                 if t0 ~= 0 then
                                                                                                                     t0 = 0
@@ -2241,7 +2042,7 @@ glb_apply_anim_buf:
                                                                                                                     a0 = docp
                                                                                                                     a1 = mem64[stack + frame.sub_t]
                                                                                                                     addr @a2, s_ak_rotation
-                                                                                                                    invoke js.json_tok_str_eq
+                                                                                                                    invoke js.token_equals
                                                                                                                     t0 = r0
                                                                                                                     if t0 ~= 0 then
                                                                                                                         t0 = 1
@@ -2250,7 +2051,7 @@ glb_apply_anim_buf:
                                                                                                                         a0 = docp
                                                                                                                         a1 = mem64[stack + frame.sub_t]
                                                                                                                         addr @a2, s_ak_scale
-                                                                                                                        invoke js.json_tok_str_eq
+                                                                                                                        invoke js.token_equals
                                                                                                                         t0 = r0
                                                                                                                         if t0 ~= 0 then
                                                                                                                             t0 = 2
@@ -2266,19 +2067,19 @@ glb_apply_anim_buf:
                                                                                                                 a0 = docp
                                                                                                                 a1 = mem64[stack + frame.cur_t]
                                                                                                                 addr @a2, s_ak_sampler
-                                                                                                                invoke js.json_obj_get
+                                                                                                                invoke js.object_get
                                                                                                                 t0 = r0
                                                                                                                 if t0 >=s 0 then
                                                                                                                     a0 = docp
                                                                                                                     a1 = t0
-                                                                                                                    invoke js.json_as_u32
+                                                                                                                    invoke js.as_u32
                                                                                                                     t0 = r0
                                                                                                                     t1 = r1
                                                                                                                     if t0 ~= 0 then
                                                                                                                         a0 = docp
                                                                                                                         a1 = mem64[stack + frame.samps_t]
                                                                                                                         a2 = t1
-                                                                                                                        invoke js.json_arr_get
+                                                                                                                        invoke js.array_get
                                                                                                                         mem64[stack + frame.samp_t] = r0
                                                                                                                         t0 = r0
                                                                                                                         if t0 >=s 0 then
@@ -2286,12 +2087,12 @@ glb_apply_anim_buf:
                                                                                                                             a0 = docp
                                                                                                                             a1 = t0
                                                                                                                             addr @a2, s_ak_input
-                                                                                                                            invoke js.json_obj_get
+                                                                                                                            invoke js.object_get
                                                                                                                             t0 = r0
                                                                                                                             if t0 >=s 0 then
                                                                                                                                 a0 = docp
                                                                                                                                 a1 = t0
-                                                                                                                                invoke js.json_as_u32
+                                                                                                                                invoke js.as_u32
                                                                                                                                 t0 = r0
                                                                                                                                 t1 = r1
                                                                                                                                 if t0 ~= 0 then
@@ -2299,31 +2100,35 @@ glb_apply_anim_buf:
                                                                                                                                     a1 = mem64[stack + frame.accs_t]
                                                                                                                                     a2 = mem64[stack + frame.bvs_t]
                                                                                                                                     a3 = t1
-                                                                                                                                    addr_stack @a4, frame.info3
-                                                                                                                                    invoke _anim_acc_info
+                                                                                                                                    a4 = 0
+                                                                                                                                    addr_stack @a5, frame.info3
+                                                                                                                                    invoke iou.glb_resolve_accessor
                                                                                                                                     t0 = r0
                                                                                                                                     if t0 ~= 0 then
+                                                                                                                                    addr_stack @t1, frame.info3
+                                                                                                                                    a0 = mem64[t1 + iou.GlbAccInfo.comp_type]
+                                                                                                                                    movi @t0, 5126
+                                                                                                                                    if a0 == t0 then
                                                                                                                                         addr_stack @t0, frame.ch_desc
-                                                                                                                                        addr_stack @t1, frame.info3
                                                                                                                                         a0 = mem64[stack + frame.pkind]
                                                                                                                                         mem64[t0 + 0] = a0
-                                                                                                                                        a0 = mem64[t1 + 0]
+                                                                                                                                        a0 = mem64[t1 + iou.GlbAccInfo.count]
                                                                                                                                         mem64[t0 + 8] = a0
-                                                                                                                                        a0 = mem64[t1 + 8]
+                                                                                                                                        a0 = mem64[t1 + iou.GlbAccInfo.byte_off]
                                                                                                                                         mem64[t0 + 16] = a0
-                                                                                                                                        a0 = mem64[t1 + 16]
+                                                                                                                                        a0 = mem64[t1 + iou.GlbAccInfo.stride]
                                                                                                                                         mem64[t0 + 24] = a0
 
                                                                                                                                         // Resolve sampler.output accessor
                                                                                                                                         a0 = docp
                                                                                                                                         a1 = mem64[stack + frame.samp_t]
                                                                                                                                         addr @a2, s_ak_output
-                                                                                                                                        invoke js.json_obj_get
+                                                                                                                                        invoke js.object_get
                                                                                                                                         t0 = r0
                                                                                                                                         if t0 >=s 0 then
                                                                                                                                             a0 = docp
                                                                                                                                             a1 = t0
-                                                                                                                                            invoke js.json_as_u32
+                                                                                                                                            invoke js.as_u32
                                                                                                                                             t0 = r0
                                                                                                                                             t1 = r1
                                                                                                                                             if t0 ~= 0 then
@@ -2331,17 +2136,21 @@ glb_apply_anim_buf:
                                                                                                                                                 a1 = mem64[stack + frame.accs_t]
                                                                                                                                                 a2 = mem64[stack + frame.bvs_t]
                                                                                                                                                 a3 = t1
-                                                                                                                                                addr_stack @a4, frame.info3
-                                                                                                                                                invoke _anim_acc_info
+                                                                                                                                                a4 = 0
+                                                                                                                                                addr_stack @a5, frame.info3
+                                                                                                                                                invoke iou.glb_resolve_accessor
                                                                                                                                                 t0 = r0
                                                                                                                                                 if t0 ~= 0 then
+                                                                                                                                                addr_stack @t1, frame.info3
+                                                                                                                                                a0 = mem64[t1 + iou.GlbAccInfo.comp_type]
+                                                                                                                                                movi @t0, 5126
+                                                                                                                                                if a0 == t0 then
                                                                                                                                                     addr_stack @t0, frame.ch_desc
-                                                                                                                                                    addr_stack @t1, frame.info3
-                                                                                                                                                    a0 = mem64[t1 + 0]
+                                                                                                                                                    a0 = mem64[t1 + iou.GlbAccInfo.count]
                                                                                                                                                     mem64[t0 + 32] = a0
-                                                                                                                                                    a0 = mem64[t1 + 8]
+                                                                                                                                                    a0 = mem64[t1 + iou.GlbAccInfo.byte_off]
                                                                                                                                                     mem64[t0 + 40] = a0
-                                                                                                                                                    a0 = mem64[t1 + 16]
+                                                                                                                                                    a0 = mem64[t1 + iou.GlbAccInfo.stride]
                                                                                                                                                     mem64[t0 + 48] = a0
 
                                                                                                                                                     // Compute dst pointer into local_t / local_r / local_s
@@ -2374,6 +2183,8 @@ glb_apply_anim_buf:
                                                                                                                                                     addr_stack @a3, frame.ch_desc
                                                                                                                                                     invoke _anim_eval_channel
                                                                                                                                                 end
+                                                                                                                                                end
+                                                                                                                                                end
                                                                                                                                             end
                                                                                                                                         end
                                                                                                                                     end
@@ -2390,7 +2201,7 @@ glb_apply_anim_buf:
 
                                                                                             a0 = docp
                                                                                             a1 = mem64[stack + frame.cur_t]
-                                                                                            invoke js.json_next
+                                                                                            invoke js.next
                                                                                             mem64[stack + frame.cur_t] = r0
                                                                                             t0 = r0
                                                                                         end
@@ -2640,11 +2451,6 @@ glb_apply_anim_buf:
                                                                     a0 = mem64[stack + frame.tok_p]
                                                                     movi @a1, ANIM_TOKS_BYTES
                                                                     invoke linux.munmap
-                                                                end
-                                                            end
-                                                        end
-                                                    end
-                                                end
                                             end
                                         end
                                     end
@@ -2671,139 +2477,35 @@ glb_apply_anim_buf:
 align 4
 glb_apply_anim_jailed:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
-        let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(path_z: u8[264], oh: u8[24], st: u8[144], fd: i64, fsz: u64, m_p: u64, m_sz: u64, nread: u64), align 16
-            let rfd @ abi.s0, t_sec @ abi.s1, mp @ abi.s2, res @ abi.s3
-            rfd = a0
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(m_p: u64, m_sz: u64, nread: u64), align 16
+            let t_sec @ abi.s0, mp @ abi.s1, res @ abi.s2
             t_sec = a3
             mp = a4
             res = abi0.REGI_ERR_IO
 
-            if a2 >u 0 then
-                if a2 <u 255 then
-                    // Copy null-terminated relative path
-                    mem64[stack + frame.fsz] = a2
-                    addr_stack @a0, frame.path_z
-                    invoke mem.copy
-                    t0 = mem64[stack + frame.fsz]
-                    addr_stack @a0, frame.path_z
-                    t1 = 0
-                    mem8[a0 + t0] = t1
-
-                    // Open strictly read-only beneath root_fd with NO symlinks or magiclinks
-                    addr_stack @a0, frame.oh
-                    a1 = 24
-                    invoke mem.zero
-                    addr_stack @a0, frame.oh
-                    t0 = sys.O_RDONLY
-                    mem64[a0 + sys.OpenHow.flags] = t0
-                    t0 = sys.RESOLVE_BENEATH | sys.RESOLVE_NO_MAGICLINKS | sys.RESOLVE_NO_SYMLINKS
-                    mem64[a0 + sys.OpenHow.resolve] = t0
-
-                    a0 = rfd
-                    addr_stack @a1, frame.path_z
-                    addr_stack @a2, frame.oh
-                    a3 = 24
-                    invoke linux_fs.openat2
-                    t0 = r0
-                    if t0 >=s 0 then
-                        mem64[stack + frame.fd] = t0
-                        a0 = t0
-                        addr_stack @a1, frame.st
-                        invoke linux.fstat
-                        t0 = r0
-                        if t0 == 0 then
-                            addr_stack @t0, frame.st
-                            a0 = mem64[t0 + 48]         // st_size on Linux x86_64 & aarch64
-                            if a0 >=u 28 then
-                                movi @t1, ANIM_MAX_FILE_BYTES
-                                if a0 <=u t1 then
-                                    mem64[stack + frame.fsz] = a0
-                                    a0 += 4095
-                                    movi @t1, 0xFFFFFFFFFFFFF000
-                                    a0 &= t1
-                                    mem64[stack + frame.m_sz] = a0
-                                    a1 = sys.PROT_READ | sys.PROT_WRITE
-                                    invoke linux.mmap_anon
-                                    t0 = r0
-                                    if t0 >=s 0 then
-                                        mem64[stack + frame.m_p] = t0
-                                        t0 = 0
-                                        mem64[stack + frame.nread] = t0
-                                        t1 = mem64[stack + frame.fsz]
-                                        while t0 <u t1 do
-                                            a0 = mem64[stack + frame.fd]
-                                            a1 = mem64[stack + frame.m_p]
-                                            a1 += t0
-                                            a2 = t1
-                                            a2 -= t0
-                                            invoke linux.read
-                                            t0 = r0
-                                            if t0 <=s 0 then
-                                                break
-                                            end
-                                            t1 = mem64[stack + frame.nread]
-                                            t1 += t0
-                                            mem64[stack + frame.nread] = t1
-                                            t0 = t1
-                                            t1 = mem64[stack + frame.fsz]
-                                        end
-
-                                        a0 = mem64[stack + frame.m_p]
-                                        a1 = mem64[stack + frame.nread]
-                                        a2 = t_sec
-                                        a3 = mp
-                                        invoke glb_apply_anim_buf
-                                        res = r0
-
-                                        a0 = mem64[stack + frame.m_p]
-                                        a1 = mem64[stack + frame.m_sz]
-                                        invoke linux.munmap
-                                    end
-                                end
-                            end
-                        end
-                        a0 = mem64[stack + frame.fd]
-                        invoke linux.close
-                    end
+            movi @a3, ANIM_MAX_FILE_BYTES
+            addr_stack @a4, frame.nread
+            addr_stack @a5, frame.m_sz
+            invoke iou.io_read_file_jailed
+            if r0 ~= 0 then
+                mem64[stack + frame.m_p] = r0
+                a0 = r0
+                a1 = mem64[stack + frame.nread]
+                if a1 >=u 28 then
+                    a2 = t_sec
+                    a3 = mp
+                    invoke glb_apply_anim_buf
+                    res = r0
                 end
+                a0 = mem64[stack + frame.m_p]
+                a1 = mem64[stack + frame.m_sz]
+                invoke linux.munmap
             end
 
             r0 = res
-        end
-        ret
-    end
-
-// ---- Internal Helper 8: Bounded 32-Byte C-String Equality (_anim_cstr_eq) ----
-align 4
-_anim_cstr_eq:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1
-        let r0 @ abi.ret0
-        let t0 @ abi.t0, t1 @ abi.t1
-
-        frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
-            let pa @ abi.s0, pb @ abi.s1, idx @ abi.s2, eq @ abi.s3
-            pa = a0
-            pb = a1
-            idx = 0
-            eq = 1
-            while idx <u 32 do
-                t0 = mem8[pa + idx]
-                t1 = mem8[pb + idx]
-                if t0 ~= t1 then
-                    eq = 0
-                    break
-                end
-                if t0 == 0 then
-                    break
-                end
-                idx += 1
-            end
-            r0 = eq
         end
         ret
     end
@@ -2837,13 +2539,13 @@ _anim_build_joint_map:
                 a2 = t0
                 movi @a3, ANIM_MAX_TOKS
                 a4 = docp
-                invoke js.json_parse
+                invoke js.parse
                 t0 = r0
                 if t0 ~= 0 then
                     a0 = docp
                     a1 = 0
                     addr @a2, s_ak_nodes
-                    invoke js.json_obj_get
+                    invoke js.object_get
                     t0 = r0
                     if t0 >=s 0 then
                         mem64[stack + frame.cur_t] = t0
@@ -2856,7 +2558,7 @@ _anim_build_joint_map:
                             // Extract anim.nodes[0..ncnt-1].name into names[k * 32]
                             a0 = docp
                             a1 = mem64[stack + frame.cur_t]
-                            invoke js.json_first_child
+                            invoke js.first_child
                             t0 = r0
                             mem64[stack + frame.cur_t] = t0
                             k_idx = 0
@@ -2868,7 +2570,7 @@ _anim_build_joint_map:
                                 a0 = docp
                                 a1 = t0
                                 addr @a2, s_ak_name
-                                invoke js.json_obj_get
+                                invoke js.object_get
                                 t0 = r0
                                 if t0 >=s 0 then
                                     a0 = docp
@@ -2877,7 +2579,7 @@ _anim_build_joint_map:
                                     a2 <<= 5
                                     a2 += names
                                     a3 = 31
-                                    invoke js.json_unescape_str
+                                    invoke js.unescape
                                     t0 = r0
                                     if t0 >=s 0 then
                                         t1 = k_idx
@@ -2891,7 +2593,7 @@ _anim_build_joint_map:
 
                                 a0 = docp
                                 a1 = mem64[stack + frame.cur_t]
-                                invoke js.json_next
+                                invoke js.next
                                 t0 = r0
                                 mem64[stack + frame.cur_t] = t0
                                 k_idx += 1
@@ -2932,7 +2634,7 @@ _anim_build_joint_map:
                                                     t0 <<= 5
                                                     a0 = mem64[ex + abi0.MeshExtra.bone_names]
                                                     a0 += t0
-                                                    invoke _anim_cstr_eq
+                                                    invoke str.eq
                                                     t0 = r0
                                                     if t0 ~= 0 then
                                                         found_k = k_idx
@@ -2982,11 +2684,11 @@ _anim_build_joint_map:
 align 4
 glb_bind_anim_jailed:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(path_z: u8[264], oh: u8[24], st: u8[144], p_ptr: u64, fd: i64, fsz: u64, m_p: u64, m_sz: u64, nread: u64, j_p: u64, j_len: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(chunks: u8[32], p_ptr: u64, m_p: u64, m_sz: u64, nread: u64), align 16
             let rfd @ abi.s0, mp @ abi.s1, ex @ abi.s2, res @ abi.s3, plen @ abi.s4
             rfd = a0
             mem64[stack + frame.p_ptr] = a1
@@ -3001,202 +2703,89 @@ glb_bind_anim_jailed:
                     ex = mem64[mp + abi0.EditMesh.name_off]
                     if ex ~= 0 then
                         res = abi0.REGI_ERR_IO
-                        t0 = mem64[stack + frame.p_ptr]
-                        if t0 ~= 0 then
-                        if plen >u 0 then
-                        if plen <u 255 then
-                            // Copy null-terminated relative path
-                            addr_stack @a0, frame.path_z
-                            a1 = t0
-                            a2 = plen
-                            invoke mem.copy
-                            addr_stack @a0, frame.path_z
-                            t1 = 0
-                            mem8[a0 + plen] = t1
+                        a0 = rfd
+                        a1 = mem64[stack + frame.p_ptr]
+                        a2 = plen
+                        movi @a3, ANIM_MAX_FILE_BYTES
+                        addr_stack @a4, frame.nread
+                        addr_stack @a5, frame.m_sz
+                        invoke iou.io_read_file_jailed
+                        if r0 ~= 0 then
+                            mem64[stack + frame.m_p] = r0
 
-                            // Open strictly read-only beneath root_fd with NO symlinks or magiclinks
-                            addr_stack @a0, frame.oh
-                            a1 = 24
-                            invoke mem.zero
-                            addr_stack @a0, frame.oh
-                            t0 = sys.O_RDONLY
-                            mem64[a0 + sys.OpenHow.flags] = t0
-                            t0 = sys.RESOLVE_BENEATH | sys.RESOLVE_NO_MAGICLINKS | sys.RESOLVE_NO_SYMLINKS
-                            mem64[a0 + sys.OpenHow.resolve] = t0
-
-                            a0 = rfd
-                            addr_stack @a1, frame.path_z
-                            addr_stack @a2, frame.oh
-                            a3 = 24
-                            invoke linux_fs.openat2
-                            t0 = r0
-                            if t0 >=s 0 then
-                                mem64[stack + frame.fd] = t0
-                                a0 = t0
-                                addr_stack @a1, frame.st
-                                invoke linux.fstat
-                                t0 = r0
-                                if t0 == 0 then
-                                    addr_stack @t0, frame.st
-                                    a0 = mem64[t0 + 48]         // st_size on Linux x86_64 & aarch64
-                                    if a0 >=u 28 then
-                                        movi @t1, ANIM_MAX_FILE_BYTES
-                                        if a0 <=u t1 then
-                                            mem64[stack + frame.fsz] = a0
-                                            a0 += 4095
-                                            movi @t1, 0xFFFFFFFFFFFFF000
-                                            a0 &= t1
-                                            mem64[stack + frame.m_sz] = a0
-                                            a1 = sys.PROT_READ | sys.PROT_WRITE
-                                            invoke linux.mmap_anon
-                                            t0 = r0
-                                            if t0 >=s 0 then
-                                                mem64[stack + frame.m_p] = t0
-                                                t0 = 0
-                                                mem64[stack + frame.nread] = t0
-                                                t1 = mem64[stack + frame.fsz]
-                                                while t0 <u t1 do
-                                                    a0 = mem64[stack + frame.fd]
-                                                    a1 = mem64[stack + frame.m_p]
-                                                    a1 += t0
-                                                    a2 = t1
-                                                    a2 -= t0
-                                                    invoke linux.read
-                                                    t0 = r0
-                                                    if t0 <=s 0 then
-                                                        break
-                                                    end
-                                                    t1 = mem64[stack + frame.nread]
-                                                    t1 += t0
-                                                    mem64[stack + frame.nread] = t1
-                                                    t0 = t1
-                                                    t1 = mem64[stack + frame.fsz]
-                                                end
-
-                                                // Close fd immediately after caching into mmap
-                                                a0 = mem64[stack + frame.fd]
-                                                invoke linux.close
-                                                t0 = -1
-                                                mem64[stack + frame.fd] = t0
-
-                                                // Validate GLB header + JSON chunk
-                                                res = abi0.REGI_ERR_INVAL
-                                                a0 = mem64[stack + frame.m_p]
-                                                a1 = mem64[stack + frame.nread]
-                                                if a1 >=u 28 then
-                                                    t0 = mem32[a0 + 0]
-                                                    movi @t1, GLB_MAGIC
-                                                    if t0 == t1 then
-                                                        t0 = mem32[a0 + 4]
-                                                        if t0 == 2 then
-                                                            t0 = mem32[a0 + 12]     // json_len
-                                                            t1 = mem32[a0 + 16]     // json_type
-                                                            movi @a2, GLB_CHUNK_JSON
-                                                            if t1 == a2 then
-                                                                a2 = 20
-                                                                a2 += t0
-                                                                if a2 <=u a1 then
-                                                                    mem64[stack + frame.j_len] = t0
-                                                                    a0 += 20
-                                                                    mem64[stack + frame.j_p] = a0
-
-                                                                    // Build bone-name -> anim-node joint_map if mesh has bone_names & joint_map
-                                                                    res = abi0.REGI_OK
-                                                                    t0 = mem64[ex + abi0.MeshExtra.bone_names]
-                                                                    if t0 ~= 0 then
-                                                                        t1 = mem64[ex + abi0.MeshExtra.joint_map]
-                                                                        if t1 ~= 0 then
-                                                                            t0 = mem32[ex + abi0.MeshExtra.joint_count]
-                                                                            if t0 >u 0 then
-                                                                                a0 = mem64[stack + frame.j_p]
-                                                                                a1 = mem64[stack + frame.j_len]
-                                                                                a2 = ex
-                                                                                invoke _anim_build_joint_map
-                                                                                res = r0
-                                                                            end
-                                                                        end
-                                                                    end
-
-                                                                    if res == 0 then
-                                                                        // Free previous cached anim_buf if non-zero
-                                                                        a0 = mem64[ex + abi0.MeshExtra.anim_buf]
-                                                                        a1 = mem64[ex + abi0.MeshExtra.anim_map_sz]
-                                                                        if a0 ~= 0 then
-                                                                            if a1 >u 0 then
-                                                                                invoke linux.munmap
-                                                                            end
-                                                                        end
-
-                                                                        // Store persistent cached mmap and activate live animation
-                                                                        t0 = mem64[stack + frame.m_p]
-                                                                        mem64[ex + abi0.MeshExtra.anim_buf] = t0
-                                                                        t0 = mem64[stack + frame.nread]
-                                                                        mem64[ex + abi0.MeshExtra.anim_len] = t0
-                                                                        t0 = mem64[stack + frame.m_sz]
-                                                                        mem64[ex + abi0.MeshExtra.anim_map_sz] = t0
-                                                                        t0 = 1
-                                                                        mem32[ex + abi0.MeshExtra.anim_active] = t0:32
-
-                                                                        // Evaluate initial frame at t = 0.0
-                                                                        a0 = mem64[stack + frame.m_p]
-                                                                        a1 = mem64[stack + frame.nread]
-                                                                        a2 = fm.F64_ZERO
-                                                                        a3 = mp
-                                                                        invoke glb_apply_anim_buf
-                                                                        res = r0
-
-                                                                        if res ~= 0 then
-                                                                            t0 = 0
-                                                                            mem32[ex + abi0.MeshExtra.anim_active] = t0:32
-                                                                            mem64[ex + abi0.MeshExtra.anim_buf] = t0
-                                                                            mem64[ex + abi0.MeshExtra.anim_len] = t0
-                                                                            mem64[ex + abi0.MeshExtra.anim_map_sz] = t0
-                                                                            a0 = mem64[stack + frame.m_p]
-                                                                            a1 = mem64[stack + frame.m_sz]
-                                                                            invoke linux.munmap
-                                                                        end
-                                                                    else
-                                                                        a0 = mem64[stack + frame.m_p]
-                                                                        a1 = mem64[stack + frame.m_sz]
-                                                                        invoke linux.munmap
-                                                                    end
-                                                                else
-                                                                    a0 = mem64[stack + frame.m_p]
-                                                                    a1 = mem64[stack + frame.m_sz]
-                                                                    invoke linux.munmap
-                                                                end
-                                                            else
-                                                                a0 = mem64[stack + frame.m_p]
-                                                                a1 = mem64[stack + frame.m_sz]
-                                                                invoke linux.munmap
-                                                            end
-                                                        else
-                                                            a0 = mem64[stack + frame.m_p]
-                                                            a1 = mem64[stack + frame.m_sz]
-                                                            invoke linux.munmap
-                                                        end
-                                                    else
-                                                        a0 = mem64[stack + frame.m_p]
-                                                        a1 = mem64[stack + frame.m_sz]
-                                                        invoke linux.munmap
-                                                    end
-                                                else
-                                                    a0 = mem64[stack + frame.m_p]
-                                                    a1 = mem64[stack + frame.m_sz]
-                                                    invoke linux.munmap
-                                                end
-                                            end
+                            // Validate GLB header + JSON chunk
+                            res = abi0.REGI_ERR_INVAL
+                            a0 = r0
+                            a1 = mem64[stack + frame.nread]
+                            addr_stack @a2, frame.chunks
+                            invoke iou.glb_parse_chunks
+                            if r0 ~= 0 then
+                                // Build bone-name -> anim-node joint_map if mesh has bone_names & joint_map
+                                res = abi0.REGI_OK
+                                t0 = mem64[ex + abi0.MeshExtra.bone_names]
+                                if t0 ~= 0 then
+                                    t1 = mem64[ex + abi0.MeshExtra.joint_map]
+                                    if t1 ~= 0 then
+                                        t0 = mem32[ex + abi0.MeshExtra.joint_count]
+                                        if t0 >u 0 then
+                                            addr_stack @t1, frame.chunks
+                                            a0 = mem64[t1 + iou.GlbChunks.json_ptr]
+                                            a1 = mem64[t1 + iou.GlbChunks.json_len]
+                                            a2 = ex
+                                            invoke _anim_build_joint_map
+                                            res = r0
                                         end
                                     end
                                 end
-                                t0 = mem64[stack + frame.fd]
-                                if t0 >=s 0 then
-                                    a0 = t0
-                                    invoke linux.close
+
+                                if res == 0 then
+                                    // Free previous cached anim_buf if non-zero
+                                    a0 = mem64[ex + abi0.MeshExtra.anim_buf]
+                                    a1 = mem64[ex + abi0.MeshExtra.anim_map_sz]
+                                    if a0 ~= 0 then
+                                        if a1 >u 0 then
+                                            invoke linux.munmap
+                                        end
+                                    end
+
+                                    // Store persistent cached mmap and activate live animation
+                                    t0 = mem64[stack + frame.m_p]
+                                    mem64[ex + abi0.MeshExtra.anim_buf] = t0
+                                    t0 = mem64[stack + frame.nread]
+                                    mem64[ex + abi0.MeshExtra.anim_len] = t0
+                                    t0 = mem64[stack + frame.m_sz]
+                                    mem64[ex + abi0.MeshExtra.anim_map_sz] = t0
+                                    t0 = 1
+                                    mem32[ex + abi0.MeshExtra.anim_active] = t0:32
+
+                                    // Evaluate initial frame at t = 0.0
+                                    a0 = mem64[stack + frame.m_p]
+                                    a1 = mem64[stack + frame.nread]
+                                    a2 = fm.F64_ZERO
+                                    a3 = mp
+                                    invoke glb_apply_anim_buf
+                                    res = r0
+
+                                    if res ~= 0 then
+                                        t0 = 0
+                                        mem32[ex + abi0.MeshExtra.anim_active] = t0:32
+                                        mem64[ex + abi0.MeshExtra.anim_buf] = t0
+                                        mem64[ex + abi0.MeshExtra.anim_len] = t0
+                                        mem64[ex + abi0.MeshExtra.anim_map_sz] = t0
+                                        a0 = mem64[stack + frame.m_p]
+                                        a1 = mem64[stack + frame.m_sz]
+                                        invoke linux.munmap
+                                    end
+                                else
+                                    a0 = mem64[stack + frame.m_p]
+                                    a1 = mem64[stack + frame.m_sz]
+                                    invoke linux.munmap
                                 end
+                            else
+                                a0 = mem64[stack + frame.m_p]
+                                a1 = mem64[stack + frame.m_sz]
+                                invoke linux.munmap
                             end
-                        end
-                        end
                         end
                     end
                 end

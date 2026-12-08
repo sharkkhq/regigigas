@@ -18,6 +18,7 @@ import "std/ds/bytebuf.asm" as bb
 import "std/crypto/blake3.asm" as blake3
 import "src/l2_core/f64_ops.asm" as fm
 import "src/l2_core/edit_mesh.asm" as em
+import "src/l6_io/io_util.asm" as iou
 import "src/l6_io/export.asm" as exp
 
 ehdr:
@@ -179,6 +180,8 @@ emit bb.text
 emit blake3.text
 emit fm.text
 emit em.text
+emit iou.text
+emit iou.text_f64
 emit exp.text
 
 align 0x1000

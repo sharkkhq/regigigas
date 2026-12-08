@@ -11,7 +11,7 @@ import "src/l0_abi/core.asm" as abi0
 import "src/l2_core/f64_ops.asm" as fm
 import "std/math_f16.asm" as f16
 import "std/mem.asm" as mem
-import "std/fmt.asm" as fmt
+import "src/l6_io/io_util.asm" as iou
 import "std/ds/bytebuf.asm" as bb
 
 if_arch x86
@@ -66,15 +66,6 @@ contract hdr_encode_rgba8
     outputs   abi.ret0
     clobbers  abi.volatile, flags
     stack_max 512
-    stack_net 0
-end
-
-// Internal decimal formatting helper: _img_push_u64_dec(arg0=*ByteBuf, arg1=val) -> ret0=1 ok / 0 fail
-contract _img_push_u64_dec
-    inputs    abi.arg0, abi.arg1
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_max 128
     stack_net 0
 end
 
@@ -187,33 +178,6 @@ end
 // ============================================================================
 
 region text
-
-// ---- Internal Helper: _img_push_u64_dec ----
-
-align 4
-_img_push_u64_dec:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0, r1 @ abi.ret1
-
-        frame save abi.lr, abi.s0, locals(dbuf: u8[32]), align 16
-            let outb @ abi.s0
-            outb = a0
-            a2 = a1
-            addr_stack @a0, frame.dbuf
-            a1 = 30
-            invoke fmt.u64_dec
-            if r1 == 0 then
-                r0 = 0
-            else
-                a2 = r0
-                a0 = outb
-                addr_stack @a1, frame.dbuf
-                invoke bb.push_bytes
-            end
-        end
-        ret
-    end
 
 // ============================================================================
 // 1. QOI (Quite OK Image) Lossless RGBA8 Encoder & Decoder
@@ -1210,7 +1174,7 @@ hdr_encode_rgba8:
 
                 a0 = out_b
                 a1 = img_h
-                invoke _img_push_u64_dec
+                invoke iou.bb_push_u64_dec
 
                 a0 = out_b
                 addr @a1, s_hdr_mid
@@ -1220,7 +1184,7 @@ hdr_encode_rgba8:
 
                 a0 = out_b
                 a1 = img_w
-                invoke _img_push_u64_dec
+                invoke iou.bb_push_u64_dec
 
                 a0 = out_b
                 a1 = 10
