@@ -603,10 +603,6 @@ rc_bsdf_eval_rgb:
                 a0 = r0
                 a1 = mem64[mat + RcMat.albedo_r]
                 invoke fm.f64_mul
-                a0 = r0
-                a1 = mem64[stack + frame.fr]
-                // wait: spec = fr * spec_dg
-                mem64[stack + frame.vdoth] = r0     // reuse? No, vdoth needed for G/B! Use outp[0] as temp!
                 t0 = mem64[stack + frame.outp]
                 mem64[t0 + 0] = r0
                 a0 = mem64[stack + frame.fr]
@@ -618,15 +614,6 @@ rc_bsdf_eval_rgb:
                 invoke fm.f64_add
                 t0 = mem64[stack + frame.outp]
                 mem64[t0 + 0] = r0
-
-                // Recompute vdoth cleanly for G & B
-                a0 = vp
-                addr_stack @a1, frame.h
-                invoke fm.vec3_dot
-                a0 = r0
-                a1 = 0
-                invoke fm.f64_max
-                mem64[stack + frame.vdoth] = r0
 
                 // Channel G
                 a0 = mem64[mat + RcMat.albedo_g]
@@ -1146,7 +1133,7 @@ rc_denoise_atrous:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(passes: u64, p: u64, step: u64, w: u64, h: u64, y: u64, x: u64, dy: i64, dx: i64, c_idx: u64, n_idx: u64, sr: u64, sg: u64, sb: u64, wsum: u64, wt: u64, cz: u64, cnx: u64, cny: u64, cnz: u64, car: u64, cag: u64, cab: u64, tmp: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(passes: u64, p: u64, step: u64, w: u64, h: u64, y: u64, x: u64, dy: i64, dx: i64, c_idx: u64, n_idx: u64, sr: u64, sg: u64, sb: u64, wsum: u64, wt: u64, cz: u64, cnx: u64, cny: u64, cnz: u64, car: u64, cag: u64, cab: u64, clum: u64, sig_l: u64, nr: u64, ng: u64, nb: u64, tmp: u64), align 16
             let aov @ abi.s0, src_p @ abi.s1, dst_p @ abi.s2, k @ abi.s3
             aov = a0
             if a1 >u 5 then
@@ -1236,6 +1223,44 @@ rc_denoise_atrous:
                         a0 = mem32[a2 + a0]
                         invoke fm.f32_to_f64_bits
                         mem64[stack + frame.cab] = r0
+
+                        // Center beauty luminance: clum = 0.2126*R + 0.7152*G + 0.0722*B
+                        a0 = mem32[src_p + k]
+                        invoke fm.f32_to_f64_bits
+                        a0 = r0
+                        movi @a1, 0x3FCB367A0F9096BC    // 0.2126
+                        invoke fm.f64_mul
+                        mem64[stack + frame.clum] = r0
+                        a0 = k
+                        a0 += 4
+                        a0 = mem32[src_p + a0]
+                        invoke fm.f32_to_f64_bits
+                        a0 = r0
+                        movi @a1, 0x3FE6E2EB1C432CA5    // 0.7152
+                        invoke fm.f64_mul
+                        a0 = r0
+                        a1 = mem64[stack + frame.clum]
+                        invoke fm.f64_add
+                        mem64[stack + frame.clum] = r0
+                        a0 = k
+                        a0 += 8
+                        a0 = mem32[src_p + a0]
+                        invoke fm.f32_to_f64_bits
+                        a0 = r0
+                        movi @a1, 0x3FB27BB2FEC56D5D    // 0.0722
+                        invoke fm.f64_mul
+                        a0 = r0
+                        a1 = mem64[stack + frame.clum]
+                        invoke fm.f64_add
+                        mem64[stack + frame.clum] = r0
+                        // sig_l = 0.25 * max(clum, 1.0)
+                        a0 = r0
+                        movi @a1, RC_F64_ONE
+                        invoke fm.f64_max
+                        a0 = r0
+                        movi @a1, 0x3FD0000000000000    // 0.25
+                        invoke fm.f64_mul
+                        mem64[stack + frame.sig_l] = r0
 
                         t0 = 0
                         mem64[stack + frame.sr] = t0
@@ -1390,10 +1415,62 @@ rc_denoise_atrous:
                                                         movi @a1, 0x3FD0000000000000 // 0.25
                                                         invoke fm.f64_cmp_lt
                                                         if r0 ~= 0 then
-                                                            // Accumulate weighted RGB tap!
+                                                            // Load neighbor beauty RGB and apply smooth luminance edge-stopping weight:
+                                                            // w_lum = 1 / (1 + (|nlum - clum| / sig_l)^2)
                                                             a0 = mem32[src_p + k]
                                                             invoke fm.f32_to_f64_bits
+                                                            mem64[stack + frame.nr] = r0
                                                             a0 = r0
+                                                            movi @a1, 0x3FCB367A0F9096BC    // 0.2126
+                                                            invoke fm.f64_mul
+                                                            mem64[stack + frame.tmp] = r0
+
+                                                            a0 = k
+                                                            a0 += 4
+                                                            a0 = mem32[src_p + a0]
+                                                            invoke fm.f32_to_f64_bits
+                                                            mem64[stack + frame.ng] = r0
+                                                            a0 = r0
+                                                            movi @a1, 0x3FE6E2EB1C432CA5    // 0.7152
+                                                            invoke fm.f64_mul
+                                                            a0 = r0
+                                                            a1 = mem64[stack + frame.tmp]
+                                                            invoke fm.f64_add
+                                                            mem64[stack + frame.tmp] = r0
+
+                                                            a0 = k
+                                                            a0 += 8
+                                                            a0 = mem32[src_p + a0]
+                                                            invoke fm.f32_to_f64_bits
+                                                            mem64[stack + frame.nb] = r0
+                                                            a0 = r0
+                                                            movi @a1, 0x3FB27BB2FEC56D5D    // 0.0722
+                                                            invoke fm.f64_mul
+                                                            a0 = r0
+                                                            a1 = mem64[stack + frame.tmp]
+                                                            invoke fm.f64_add
+
+                                                            a0 = r0
+                                                            a1 = mem64[stack + frame.clum]
+                                                            invoke fm.f64_sub
+                                                            a0 = r0
+                                                            invoke fm.f64_abs
+                                                            a0 = r0
+                                                            a1 = mem64[stack + frame.sig_l]
+                                                            invoke fm.f64_div
+                                                            a0 = r0
+                                                            a1 = r0
+                                                            invoke fm.f64_mul
+                                                            a0 = r0
+                                                            movi @a1, RC_F64_ONE
+                                                            invoke fm.f64_add
+                                                            a1 = r0
+                                                            a0 = mem64[stack + frame.wt]
+                                                            invoke fm.f64_div
+                                                            mem64[stack + frame.wt] = r0
+
+                                                            // Accumulate weighted RGB tap!
+                                                            a0 = mem64[stack + frame.nr]
                                                             a1 = mem64[stack + frame.wt]
                                                             invoke fm.f64_mul
                                                             a0 = r0
@@ -1401,11 +1478,7 @@ rc_denoise_atrous:
                                                             invoke fm.f64_add
                                                             mem64[stack + frame.sr] = r0
 
-                                                            a0 = k
-                                                            a0 += 4
-                                                            a0 = mem32[src_p + a0]
-                                                            invoke fm.f32_to_f64_bits
-                                                            a0 = r0
+                                                            a0 = mem64[stack + frame.ng]
                                                             a1 = mem64[stack + frame.wt]
                                                             invoke fm.f64_mul
                                                             a0 = r0
@@ -1413,11 +1486,7 @@ rc_denoise_atrous:
                                                             invoke fm.f64_add
                                                             mem64[stack + frame.sg] = r0
 
-                                                            a0 = k
-                                                            a0 += 8
-                                                            a0 = mem32[src_p + a0]
-                                                            invoke fm.f32_to_f64_bits
-                                                            a0 = r0
+                                                            a0 = mem64[stack + frame.nb]
                                                             a1 = mem64[stack + frame.wt]
                                                             invoke fm.f64_mul
                                                             a0 = r0

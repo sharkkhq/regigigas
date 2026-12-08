@@ -30,7 +30,7 @@ contract run_tests
     inputs    none
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 6144
+    stack_max 7680
     stack_net 0
 end
 
@@ -161,6 +161,22 @@ run_tests:
             a4 = 4
             invoke bvh.pt_scene_add_voxel
 
+            // Build 2-level BVH2 (TLAS over 3 instances + BLAS over 12-tri box mesh)!
+            a0 = sc
+            invoke bvh.pt_scene_build_bvh
+            t0 = mem32[sc + bvh.PtScene.tlas_count]
+            if r0 ~= 0 then
+                r0 = 20
+            elseif t0 <u 3 then
+                r0 = 21
+            else
+            // Verify BLAS for instance 0 (12-tri box) was built with >= 3 nodes!
+            a0 = mem64[sc + bvh.PtScene.blas_table]
+            t0 = mem32[a0 + bvh.BlasEntry.node_count]
+            if t0 <u 3 then
+                r0 = 22
+            else
+
             // ---- Test 1: Ray along +Z from (-4, 0, -5) -> hits Tri-Mesh Box at t = 4.0 (z = -1) ----
             addr_stack @a0, frame.ray
             movi @t0, 0xC010000000000000        // -4.0
@@ -264,16 +280,49 @@ run_tests:
                                                     if r0 == 0 then
                                                         r0 = 11
                                                     else
-                                                        a0 = msh
-                                                        invoke em.mesh_free
-                                                        a0 = tree
-                                                        invoke bt.brick_tree_destroy
-                                                        a0 = 1
-                                                        addr @a1, s_pass
-                                                        addr @a2, s_pass_end
-                                                        a2 -= a1
-                                                        invoke linux.write_all
-                                                        r0 = 0
+                                                        // ---- Test 5: Step-0 Voxel X-Face Normal: ray from (2.0, 0, 0) along +X hits [4..5]x[-0.5..0.5]^2 at t=2.0 with nx=-1.0! ----
+                                                        addr_stack @a0, frame.ray
+                                                        movi @t0, 0x4000000000000000        // ox = 2.0
+                                                        mem64[a0 + bvh.PtRay.ox] = t0
+                                                        t0 = 0
+                                                        mem64[a0 + bvh.PtRay.oy] = t0
+                                                        mem64[a0 + bvh.PtRay.oz] = t0
+                                                        movi @t0, bvh.PT_F64_ONE            // dx = +1.0
+                                                        mem64[a0 + bvh.PtRay.dx] = t0
+                                                        t0 = 0
+                                                        mem64[a0 + bvh.PtRay.dy] = t0
+                                                        mem64[a0 + bvh.PtRay.dz] = t0
+
+                                                        a0 = sc
+                                                        addr_stack @a1, frame.ray
+                                                        movi @a2, bvh.PT_F64_SDF_TOL
+                                                        movi @a3, 0x4059000000000000
+                                                        addr_stack @a4, frame.hit
+                                                        invoke bvh.pt_trace_closest
+                                                        if r0 ~= 1 then
+                                                            r0 = 12
+                                                        else
+                                                            addr_stack @a0, frame.hit
+                                                            a0 = mem64[a0 + bvh.PtHit.nx]
+                                                            movi @a1, bvh.PT_F64_NEG_ONE    // exact -1.0
+                                                            invoke _near
+                                                            if r0 == 0 then
+                                                                r0 = 13
+                                                            else
+                                                                a0 = sc
+                                                                invoke bvh.pt_scene_destroy
+                                                                a0 = msh
+                                                                invoke em.mesh_free
+                                                                a0 = tree
+                                                                invoke bt.brick_tree_destroy
+                                                                a0 = 1
+                                                                addr @a1, s_pass
+                                                                addr @a2, s_pass_end
+                                                                a2 -= a1
+                                                                invoke linux.write_all
+                                                                r0 = 0
+                                                            end
+                                                        end
                                                     end
                                                 end
                                             end
@@ -284,6 +333,8 @@ run_tests:
                         end
                     end
                 end
+            end
+            end
             end
         end
         ret

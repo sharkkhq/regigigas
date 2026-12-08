@@ -114,7 +114,7 @@ contract regi_main
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, rt, flags
-    stack_max 11264
+    stack_max 15360
     stack_net 0
 end
 

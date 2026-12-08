@@ -100,7 +100,7 @@ contract mcp_export_artifact
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 9216
+    stack_max 12288
     stack_net 0
 end
 
@@ -116,7 +116,7 @@ contract mcp_handle_line
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 10240
+    stack_max 13312
     stack_net 0
 end
 
@@ -124,7 +124,7 @@ contract mcp_run_stdio
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 10752
+    stack_max 14336
     stack_net 0
 end
 
@@ -132,7 +132,7 @@ contract mcp_cli_eval
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 9728
+    stack_max 13312
     stack_net 0
 end
 

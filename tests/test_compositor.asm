@@ -193,12 +193,121 @@ run_tests:
                                         if t0 ~= 0 then
                                             r0 = 9
                                         else
-                                            a0 = 1
-                                            addr @a1, s_pass
-                                            addr @a2, s_pass_end
-                                            a2 -= a1
-                                            invoke linux.write_all
-                                            r0 = 0
+                                            // 6. COMP_COLOR_BALANCE: uniform (100,100,100) with R=150%, G=100%, B=50% -> R>140, B<60!
+                                            a0 = buf1
+                                            a1 = 100
+                                            movi @a2, 4096
+                                            invoke mem.set
+                                            addr_stack @a0, frame.img1
+                                            a1 = 0
+                                            a2 = comp.COMP_COLOR_BALANCE
+                                            movi @a3, (150 | (100 << 16) | (50 << 32))
+                                            a4 = 0
+                                            invoke comp.comp_apply_node
+                                            t0 = mem8[buf1 + 0]     // R ~ 150
+                                            t1 = mem8[buf1 + 2]     // B ~ 50
+                                            if t0 <=u 140 then
+                                                r0 = 10
+                                            elseif t1 >=u 60 then
+                                                r0 = 11
+                                            else
+                                                // 7. COMP_PIXELATE (block_size=4): pixel (0,0)=white, rest=black -> (3,3) becomes white, (4,0) stays black!
+                                                a0 = buf1
+                                                movi @a1, 4096
+                                                invoke mem.zero
+                                                movi @a0, 0xFFFFFFFF
+                                                mem32[buf1 + 0] = a0:32
+                                                addr_stack @a0, frame.img1
+                                                a1 = 0
+                                                a2 = comp.COMP_PIXELATE
+                                                a3 = 4
+                                                a4 = 0
+                                                invoke comp.comp_apply_node
+                                                a0 = 3
+                                                a0 <<= 5
+                                                a0 += 3
+                                                a0 <<= 2
+                                                t0 = mem8[buf1 + a0]    // (3,3) R == 255
+                                                t1 = mem8[buf1 + 16]    // (4,0) R == 0
+                                                if t0 ~= 255 then
+                                                    r0 = 12
+                                                elseif t1 ~= 0 then
+                                                    r0 = 13
+                                                else
+                                                    // 8. COMP_SOBEL_EDGE: left half (x<16)=0, right half (x>=16)=200 -> edge at (16,16) > 200, flat at (4,16) == 0!
+                                                    a0 = buf1
+                                                    movi @a1, 4096
+                                                    invoke mem.zero
+                                                    t0 = 0
+                                                    while t0 <u 32 do
+                                                        t1 = 16
+                                                        while t1 <u 32 do
+                                                            a0 = t0
+                                                            a0 <<= 5
+                                                            a0 += t1
+                                                            a0 <<= 2
+                                                            a0 += buf1
+                                                            movi @a1, 0xFFC8C8C8
+                                                            mem32[a0] = a1:32
+                                                            t1 += 1
+                                                        end
+                                                        t0 += 1
+                                                    end
+                                                    addr_stack @a0, frame.img1
+                                                    a1 = 0
+                                                    a2 = comp.COMP_SOBEL_EDGE
+                                                    a3 = 0
+                                                    a4 = 0
+                                                    invoke comp.comp_apply_node
+                                                    a0 = 16
+                                                    a0 <<= 5
+                                                    a0 += 16
+                                                    a0 <<= 2
+                                                    t0 = mem8[buf1 + a0]    // edge (16,16) > 200
+                                                    a0 = 16
+                                                    a0 <<= 5
+                                                    a0 += 4
+                                                    a0 <<= 2
+                                                    t1 = mem8[buf1 + a0]    // flat (4,16) == 0
+                                                    if t0 <=u 200 then
+                                                        r0 = 14
+                                                    elseif t1 ~= 0 then
+                                                        r0 = 15
+                                                    else
+                                                        // 9. COMP_WARM_GRADE: highlight (200,200,200) -> R > B; shadow (40,40,40) -> B > R!
+                                                        a0 = buf1
+                                                        a1 = 200
+                                                        movi @a2, 4096
+                                                        invoke mem.set
+                                                        movi @a0, 0xFF282828    // pixel 1 = dark shadow (40,40,40)
+                                                        mem32[buf1 + 4] = a0:32
+                                                        addr_stack @a0, frame.img1
+                                                        a1 = 0
+                                                        a2 = comp.COMP_WARM_GRADE
+                                                        a3 = 50
+                                                        a4 = 0
+                                                        invoke comp.comp_apply_node
+                                                        t0 = mem8[buf1 + 0]     // hi R
+                                                        t1 = mem8[buf1 + 2]     // hi B
+                                                        if t0 <=u t1 then
+                                                            r0 = 16
+                                                        else
+                                                            t0 = mem8[buf1 + 4] // lo R
+                                                            t1 = mem8[buf1 + 6] // lo B
+                                                            if t1 <=u t0 then
+                                                                r0 = 17
+                                                            else
+                                                                a0 = 1
+                                                                addr @a1, s_pass
+                                                                addr @a2, s_pass_end
+                                                                a2 -= a1
+                                                                invoke linux.write_all
+                                                                r0 = 0
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
                                         end
                                     end
                                 end

@@ -41,7 +41,7 @@ contract run_tests
     inputs    none
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 7680
+    stack_max 10240
     stack_net 0
 end
 
@@ -369,6 +369,9 @@ run_tests:
             mem64[a0 + pt.PtConfig.light_radius] = t0
 
             a0 = sc
+            invoke bvh.pt_scene_build_bvh
+
+            a0 = sc
             addr_stack @a1, frame.cfg
             addr @a2, g_png_out
             movi @a3, 524288
@@ -397,6 +400,8 @@ run_tests:
                     invoke linux.close
                 end
 
+                a0 = sc
+                invoke bvh.pt_scene_destroy
                 addr @a0, g_floor
                 invoke em.mesh_free
                 addr @a0, g_cube
