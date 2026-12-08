@@ -384,6 +384,18 @@ glb_import_mesh:
                                                                 if a1 == 0 then
                                                                     break
                                                                 end
+                                                                movi @t0, 2097152
+                                                                if a1 >u t0 then
+                                                                    t0 = abi0.REGI_ERR_CAP
+                                                                    mem64[stack + frame.res] = t0
+                                                                    break
+                                                                end
+                                                                movi @t0, 4194304
+                                                                if a2 >u t0 then
+                                                                    t0 = abi0.REGI_ERR_CAP
+                                                                    mem64[stack + frame.res] = t0
+                                                                    break
+                                                                end
                                                                 if a1 <u 64 then
                                                                     a1 = 64
                                                                 end
@@ -702,10 +714,15 @@ glb_import_mesh:
                                                                                 a1 = t1
                                                                                 addr @a2, s_k_count
                                                                                 invoke js.json_obj_get
-                                                                                a1 = r0
-                                                                                a0 = docp
-                                                                                invoke js.json_as_u32
-                                                                                mem64[stack + frame.icnt] = r1
+                                                                                if r0 >=s 0 then
+                                                                                    a1 = r0
+                                                                                    a0 = docp
+                                                                                    invoke js.json_as_u32
+                                                                                    mem64[stack + frame.icnt] = r1
+                                                                                else
+                                                                                    t0 = 0
+                                                                                    mem64[stack + frame.icnt] = t0
+                                                                                end
                                                                             else
                                                                                 t0 = mem64[stack + frame.vcnt]
                                                                                 mem64[stack + frame.icnt] = t0
@@ -838,20 +855,25 @@ glb_import_mesh:
                                                                                         a0 = docp
                                                                                         a1 = mem64[stack + frame.bvs_t]
                                                                                         a2 = t0
-                                                                                        a3 = 8
+                                                                                        a3 = 0
                                                                                         addr_stack @a4, frame.abuf
                                                                                         invoke _glb_acc_buf
                                                                                         addr_stack @a2, frame.abuf
                                                                                         a0 = mem64[a2 + 16]         // comp_t
                                                                                         movi @a1, 5121              // UNSIGNED_BYTE
                                                                                         if a0 == a1 then
-                                                                                            // u8[4] stride 4
+                                                                                            // u8[4] respecting byteStride (default 4)
+                                                                                            a0 = mem64[a2 + 8]
+                                                                                            if a0 <u 4 then
+                                                                                                a0 = 4
+                                                                                                mem64[a2 + 8] = a0
+                                                                                            end
                                                                                             t0 = 0
                                                                                             t1 = mem64[stack + frame.vcnt]
                                                                                             while t0 <u t1 do
                                                                                                 addr_stack @a2, frame.abuf
-                                                                                                a0 = t0
-                                                                                                a0 <<= 2
+                                                                                                a0 = mem64[a2 + 8]
+                                                                                                a0 *= t0
                                                                                                 a1 = mem64[a2 + 0]
                                                                                                 a0 += a1
                                                                                                 a2 = a0
@@ -878,7 +900,12 @@ glb_import_mesh:
                                                                                                 t0 += 1
                                                                                             end
                                                                                         else
-                                                                                            // u16[4] stride 8
+                                                                                            // u16[4] respecting byteStride (default 8)
+                                                                                            a0 = mem64[a2 + 8]
+                                                                                            if a0 <u 8 then
+                                                                                                a0 = 8
+                                                                                                mem64[a2 + 8] = a0
+                                                                                            end
                                                                                             t0 = 0
                                                                                             t1 = mem64[stack + frame.vcnt]
                                                                                             while t0 <u t1 do
@@ -1101,6 +1128,18 @@ glb_import_mesh:
                                                         if t0 >u 0 then
                                                             t0 = abi0.REGI_OK
                                                             mem64[stack + frame.res] = t0
+                                                        else
+                                                            a0 = mem64[stack + frame.ex_p]
+                                                            if a0 ~= 0 then
+                                                                a1 = mem64[a0 + abi0.MeshExtra.skin_map_sz]
+                                                                if a1 ~= 0 then
+                                                                    invoke linux.munmap
+                                                                end
+                                                                t0 = 0
+                                                                mem64[stack + frame.ex_p] = t0
+                                                            end
+                                                            a0 = mp
+                                                            invoke em.mesh_free
                                                         end
                                                     end
                                                     end
@@ -1244,7 +1283,7 @@ glb_load_png_tex_slot_jailed:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(path_z: u8[264], oh: u8[24], st: u8[144], pinfo: u8[16], pscr: u8[16], fd: i64, fsz: u64, m_p: u64, m_sz: u64, nread: u64, scr_p: u64, tex_p: u64, slot: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(path_z: u8[264], oh: u8[24], st: u8[144], pinfo: u8[16], pscr: u8[16], fd: i64, fsz: u64, m_p: u64, m_sz: u64, nread: u64, scr_p: u64, tex_p: u64, tex_sz: u64, slot: u64), align 16
             let rfd @ abi.s0, mp @ abi.s1, res @ abi.s2
             rfd = a0
             mp = a3
@@ -1318,13 +1357,61 @@ glb_load_png_tex_slot_jailed:
                                                 t1 = mem64[stack + frame.fsz]
                                             end
 
-                                            // Allocate 4 MiB PNG decode scratch + 4 MiB decoded RGBA texture buffer (up to 1024x1024!)
+                                            // Compute exact page-aligned RGBA buffer size from PNG IHDR (w, h at +16..23), capped at 16 MiB
+                                            t0 = 0
+                                            mem64[stack + frame.tex_sz] = t0
+                                            a0 = mem64[stack + frame.nread]
+                                            if a0 >=u 24 then
+                                                a1 = mem64[stack + frame.m_p]
+                                                t0 = mem8[a1 + 16]
+                                                t0 <<= 24
+                                                a2 = mem8[a1 + 17]
+                                                a2 <<= 16
+                                                t0 |= a2
+                                                a2 = mem8[a1 + 18]
+                                                a2 <<= 8
+                                                t0 |= a2
+                                                a2 = mem8[a1 + 19]
+                                                t0 |= a2                    // w
+                                                t1 = mem8[a1 + 20]
+                                                t1 <<= 24
+                                                a2 = mem8[a1 + 21]
+                                                a2 <<= 16
+                                                t1 |= a2
+                                                a2 = mem8[a1 + 22]
+                                                a2 <<= 8
+                                                t1 |= a2
+                                                a2 = mem8[a1 + 23]
+                                                t1 |= a2                    // h
+                                                if t0 >u 0 then
+                                                    if t1 >u 0 then
+                                                        movi @a2, 4096
+                                                        if t0 <=u a2 then
+                                                            if t1 <=u a2 then
+                                                                t0 *= t1
+                                                                t0 <<= 2
+                                                                movi @a2, 16777216
+                                                                if t0 <=u a2 then
+                                                                    t0 += 4095
+                                                                    movi @a2, 0xFFFFFFFFFFFFF000
+                                                                    t0 &= a2
+                                                                    mem64[stack + frame.tex_sz] = t0
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+
+                                            t0 = mem64[stack + frame.tex_sz]
+                                            if t0 >u 0 then
+                                            // Allocate 4 MiB PNG decode scratch + exact-sized RGBA texture buffer
                                             movi @a0, 4194304
                                             a1 = sys.PROT_READ | sys.PROT_WRITE
                                             invoke linux.mmap_anon
                                             if r0 >=s 0 then
                                                 mem64[stack + frame.scr_p] = r0
-                                                movi @a0, 4194304
+                                                a0 = mem64[stack + frame.tex_sz]
                                                 a1 = sys.PROT_READ | sys.PROT_WRITE
                                                 invoke linux.mmap_anon
                                                 if r0 >=s 0 then
@@ -1338,14 +1425,22 @@ glb_load_png_tex_slot_jailed:
                                                     a0 = mem64[stack + frame.m_p]
                                                     a1 = mem64[stack + frame.nread]
                                                     a2 = mem64[stack + frame.tex_p]
-                                                    movi @a3, 4194304
+                                                    a3 = mem64[stack + frame.tex_sz]
                                                     addr_stack @a4, frame.pinfo
                                                     addr_stack @a5, frame.pscr
-                                                    invoke png.png_decode
+                                                    invoke png.decode
                                                     if r0 ~= 0 then
                                                         t0 = mem64[mp + abi0.EditMesh.name_off]
                                                         a1 = mem64[stack + frame.slot]
                                                         if a1 == 0 then
+                                                            a0 = mem64[t0 + abi0.MeshExtra.tex_rgba]
+                                                            a1 = mem64[t0 + abi0.MeshExtra.tex_map_sz]
+                                                            if a0 ~= 0 then
+                                                                if a1 ~= 0 then
+                                                                    invoke linux.munmap
+                                                                end
+                                                            end
+                                                            t0 = mem64[mp + abi0.EditMesh.name_off]
                                                             t1 = mem64[stack + frame.tex_p]
                                                             mem64[t0 + abi0.MeshExtra.tex_rgba] = t1
                                                             addr_stack @a0, frame.pinfo
@@ -1353,10 +1448,24 @@ glb_load_png_tex_slot_jailed:
                                                             mem32[t0 + abi0.MeshExtra.tex_w] = t1:32
                                                             t1 = mem32[a0 + png.PngInfo.height]
                                                             mem32[t0 + abi0.MeshExtra.tex_h] = t1:32
-                                                            movi @t1, 4194304
+                                                            t1 = mem64[stack + frame.tex_sz]
                                                             mem64[t0 + abi0.MeshExtra.tex_map_sz] = t1
                                                             res = abi0.REGI_OK
                                                         elseif a1 <=u 3 then
+                                                            a1 -= 1
+                                                            a2 = 24
+                                                            a1 *= a2
+                                                            t0 += abi0.MeshExtra.tex_extra
+                                                            t0 += a1
+                                                            a0 = mem64[t0 + 0]
+                                                            a1 = mem64[t0 + 16]
+                                                            if a0 ~= 0 then
+                                                                if a1 ~= 0 then
+                                                                    invoke linux.munmap
+                                                                end
+                                                            end
+                                                            t0 = mem64[mp + abi0.EditMesh.name_off]
+                                                            a1 = mem64[stack + frame.slot]
                                                             a1 -= 1
                                                             a2 = 24
                                                             a1 *= a2
@@ -1369,23 +1478,24 @@ glb_load_png_tex_slot_jailed:
                                                             mem32[t0 + 8] = t1:32
                                                             t1 = mem32[a0 + png.PngInfo.height]
                                                             mem32[t0 + 12] = t1:32
-                                                            movi @t1, 4194304
+                                                            t1 = mem64[stack + frame.tex_sz]
                                                             mem64[t0 + 16] = t1
                                                             res = abi0.REGI_OK
                                                         else
                                                             a0 = mem64[stack + frame.tex_p]
-                                                            movi @a1, 4194304
+                                                            a1 = mem64[stack + frame.tex_sz]
                                                             invoke linux.munmap
                                                         end
                                                     else
                                                         a0 = mem64[stack + frame.tex_p]
-                                                        movi @a1, 4194304
+                                                        a1 = mem64[stack + frame.tex_sz]
                                                         invoke linux.munmap
                                                     end
                                                 end
                                                 a0 = mem64[stack + frame.scr_p]
                                                 movi @a1, 4194304
                                                 invoke linux.munmap
+                                            end
                                             end
 
                                             a0 = mem64[stack + frame.m_p]

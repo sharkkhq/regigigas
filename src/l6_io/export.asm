@@ -1491,6 +1491,16 @@ export_glb:
                     a2 = mem64[stack + frame.py]
                     invoke bb.push_bytes
 
+                    // Check bin_bb and json_bb for scratch overflow before releasing scratch mmap
+                    addr_stack @a0, frame.bin_bb
+                    invoke bb.error
+                    mem64[stack + frame.px] = r0
+                    addr_stack @a0, frame.json_bb
+                    invoke bb.error
+                    t0 = mem64[stack + frame.px]
+                    t0 |= r0
+                    mem64[stack + frame.px] = t0
+
                     // Release scratch mmap
                     a0 = mem64[stack + frame.scr_base]
                     movi @a1, 2097152
@@ -1498,7 +1508,9 @@ export_glb:
 
                     a0 = outb
                     invoke bb.error
-                    if r0 ~= 0 then
+                    t0 = mem64[stack + frame.px]
+                    t0 |= r0
+                    if t0 ~= 0 then
                         r0 = abi0.REGI_ERR_CAP
                     else
                         r0 = abi0.REGI_OK

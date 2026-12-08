@@ -160,12 +160,86 @@ run_tests:
                                                 a0 += abi0.EditMesh.SIZE
                                                 invoke em.mesh_free
 
-                                                a0 = 1
-                                                addr @a1, s_pass
-                                                addr @a2, s_pass_end
-                                                a2 -= a1
-                                                invoke linux.write_all
-                                                r0 = 0
+                                                // 5. P0 regression: crafted blen = 0xFFFFFFFFFFFFFFE0 (64-bit wraparound) must fail cleanly
+                                                addr @a0, g_buf
+                                                a1 = 128
+                                                invoke mem.zero
+                                                addr @a0, g_buf
+                                                addr @a1, s_v1_hdr
+                                                a2 = 17
+                                                invoke mem.copy
+                                                addr @a0, g_buf
+                                                movi @t0, blnd.BLEND_CODE_GLOB
+                                                mem32[a0 + 17] = t0:32
+                                                movi @t0, 0xFFFFFFFFFFFFFFE0
+                                                mem64[a0 + 33] = t0             // LargeBHead8.len at 17 + 16
+                                                a1 = 64
+                                                addr @a2, g_dst
+                                                a3 = 2
+                                                a4 = 0
+                                                invoke blnd.blend_read_meshes
+                                                if r0 >=s 0 then
+                                                    r0 = 10
+                                                else
+                                                    // 6. P0 regression: truncated ME block (blen = 8 < 32) must fail cleanly
+                                                    addr @a0, g_buf
+                                                    movi @t0, blnd.BLEND_CODE_ME
+                                                    mem32[a0 + 17] = t0:32
+                                                    t0 = 8
+                                                    mem64[a0 + 33] = t0         // blen = 8
+                                                    t0 = 1
+                                                    mem64[a0 + 41] = t0         // nr = 1
+                                                    a1 = 64
+                                                    addr @a2, g_dst
+                                                    a3 = 2
+                                                    a4 = 0
+                                                    invoke blnd.blend_read_meshes
+                                                    if r0 >=s 0 then
+                                                        r0 = 11
+                                                    else
+                                                        // 7. P0 regression: valid ME + truncated VERT block (bnr=10, blen=24) must fail cleanly
+                                                        addr @a0, g_buf
+                                                        a1 = 160
+                                                        invoke mem.zero
+                                                        addr @a0, g_buf
+                                                        addr @a1, s_v1_hdr
+                                                        a2 = 17
+                                                        invoke mem.copy
+                                                        addr @a0, g_buf
+                                                        movi @t0, blnd.BLEND_CODE_ME
+                                                        mem32[a0 + 17] = t0:32
+                                                        t0 = 32
+                                                        mem64[a0 + 33] = t0     // ME blen = 32
+                                                        t0 = 1
+                                                        mem64[a0 + 41] = t0     // ME nr = 1
+                                                        t0 = 10
+                                                        mem32[a0 + 49] = t0:32  // BlendMeshRec.vert_count = 10
+                                                        // Second block at 17 + 32 + 32 = 81: DATA / SDNA_IDX_VERT with blen=24, bnr=10
+                                                        movi @t0, blnd.BLEND_CODE_DATA
+                                                        mem32[a0 + 81] = t0:32
+                                                        t0 = blnd.SDNA_IDX_VERT
+                                                        mem32[a0 + 85] = t0:32
+                                                        t0 = 24
+                                                        mem64[a0 + 97] = t0     // blen = 24
+                                                        t0 = 10
+                                                        mem64[a0 + 105] = t0    // bnr = 10 (needs 240 B!)
+                                                        a1 = 137
+                                                        addr @a2, g_dst
+                                                        a3 = 2
+                                                        a4 = 0
+                                                        invoke blnd.blend_read_meshes
+                                                        if r0 >=s 0 then
+                                                            r0 = 12
+                                                        else
+                                                            a0 = 1
+                                                            addr @a1, s_pass
+                                                            addr @a2, s_pass_end
+                                                            a2 -= a1
+                                                            invoke linux.write_all
+                                                            r0 = 0
+                                                        end
+                                                    end
+                                                end
                                             end
                                         end
                                     end
@@ -193,7 +267,8 @@ rx_end:
 
 ro_start:
 s_v0_hdr: byte "BLENDER-v305"
-s_pass:   byte "PASS: test_blend_sdna (.blend 504.13 v1 17B + LargeBHead8 + SDNA 4 structs + bit-exact BLAKE3-128 round-trip + v0 305 header)\n"
+s_v1_hdr: byte "BLENDER17-01v0504"
+s_pass:   byte "PASS: test_blend_sdna (.blend 504.13 v1 17B + LargeBHead8 + SDNA 4 structs + bit-exact BLAKE3-128 round-trip + v0 305 header + P0 bounds)\n"
 s_pass_end:
 
 emit math.rodata

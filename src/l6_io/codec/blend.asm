@@ -409,7 +409,13 @@ blend_write_meshes:
             addr_stack @a1, frame.bh
             a2 = 32
             invoke bb.push_bytes
-            r0 = abi0.REGI_OK
+            a0 = outb
+            invoke bb.error
+            if r0 ~= 0 then
+                r0 = abi0.REGI_ERR_CAP
+            else
+                r0 = abi0.REGI_OK
+            end
         end
         ret
     end
@@ -590,9 +596,14 @@ blend_read_meshes:
                     t0 = mem64[stack + frame.off]
                     addr_stack @t1, frame.hinfo
                     a0 = mem32[t1 + BlendHeaderInfo.bhead_size]
-                    a1 = t0
-                    a1 += a0
-                    if a1 >u dlen then
+                    if t0 >u dlen then
+                        a2 = abi0.REGI_ERR_INVAL
+                        mem64[stack + frame.err] = a2
+                        break
+                    end
+                    a1 = dlen
+                    a1 -= t0
+                    if a0 >u a1 then
                         a2 = abi0.REGI_ERR_INVAL
                         mem64[stack + frame.err] = a2
                         break
@@ -610,8 +621,16 @@ blend_read_meshes:
                         mem64[stack + frame.blen] = t1
                         t1 = mem64[pp + LargeBHead8.nr]
                         mem64[stack + frame.bnr] = t1
+                    elseif a0 == 20 then
+                        // BHead4 (20 B): code:0, len:4, old:8(4B), sdna:12, nr:16
+                        t1 = mem32[pp + 4]
+                        mem64[stack + frame.blen] = t1
+                        t1 = mem32[pp + 12]
+                        mem64[stack + frame.bsdna] = t1
+                        t1 = mem32[pp + 16]
+                        mem64[stack + frame.bnr] = t1
                     else
-                        // SmallBHead8 (24 B): code:0, len:4, old:8, sdna:16, nr:20
+                        // SmallBHead8 (24 B): code:0, len:4, old:8(8B), sdna:16, nr:20
                         t1 = mem32[pp + 4]
                         mem64[stack + frame.blen] = t1
                         t1 = mem32[pp + 16]
@@ -620,18 +639,25 @@ blend_read_meshes:
                         mem64[stack + frame.bnr] = t1
                     end
 
-                    // Advance past header -> payload pointer pp
+                    // Advance past header -> payload pointer pp (overflow-safe)
                     t0 += a0
                     pp = dp
                     pp += t0
                     a1 = mem64[stack + frame.blen]
-                    a2 = t0
-                    a2 += a1
-                    if a2 >u dlen then
+                    if t0 >u dlen then
                         a2 = abi0.REGI_ERR_INVAL
                         mem64[stack + frame.err] = a2
                         break
                     end
+                    a2 = dlen
+                    a2 -= t0
+                    if a1 >u a2 then
+                        a2 = abi0.REGI_ERR_INVAL
+                        mem64[stack + frame.err] = a2
+                        break
+                    end
+                    a2 = t0
+                    a2 += a1
                     mem64[stack + frame.off] = a2
 
                     t0 = mem64[stack + frame.bcode]
@@ -646,18 +672,36 @@ blend_read_meshes:
 
                     movi @t1, BLEND_CODE_ME
                     if t0 == t1 then
+                        a0 = mem64[stack + frame.blen]
+                        if a0 <u BlendMeshRec.SIZE then
+                            a2 = abi0.REGI_ERR_INVAL
+                            mem64[stack + frame.err] = a2
+                            break
+                        end
                         a0 = mem64[stack + frame.mcnt]
                         a1 = mem64[stack + frame.max_m]
                         if a0 <u a1 then
-                            a1 = abi0.EditMesh.SIZE
-                            a0 *= a1
+                            a1 = mem32[pp + BlendMeshRec.vert_count]
+                            movi @t1, 1048576
+                            if a1 >u t1 then
+                                a2 = abi0.REGI_ERR_CAP
+                                mem64[stack + frame.err] = a2
+                                break
+                            end
+                            a2 = mem32[pp + BlendMeshRec.tri_count]
+                            movi @t1, 2097152
+                            if a2 >u t1 then
+                                a2 = abi0.REGI_ERR_CAP
+                                mem64[stack + frame.err] = a2
+                                break
+                            end
+                            t0 = abi0.EditMesh.SIZE
+                            a0 *= t0
                             a0 += outm
                             mem64[stack + frame.cur_m] = a0
-                            a1 = mem32[pp + BlendMeshRec.vert_count]
                             if a1 <u 16 then
                                 a1 = 16
                             end
-                            a2 = mem32[pp + BlendMeshRec.tri_count]
                             if a2 <u 16 then
                                 a2 = 16
                             end
@@ -671,6 +715,11 @@ blend_read_meshes:
                                 t0 = mem64[stack + frame.mcnt]
                                 t0 += 1
                                 mem64[stack + frame.mcnt] = t0
+                            else
+                                t0 = 0
+                                mem64[stack + frame.cur_m] = t0
+                                mem64[stack + frame.err] = r0
+                                break
                             end
                         end
                     else
@@ -680,9 +729,24 @@ blend_read_meshes:
                         if a0 ~= 0 then
                             t1 = mem64[stack + frame.bsdna]
                             if t1 == SDNA_IDX_VERT then
+                                t1 = mem64[stack + frame.bnr]
+                                movi @a0, 1048576
+                                if t1 >u a0 then
+                                    a2 = abi0.REGI_ERR_INVAL
+                                    mem64[stack + frame.err] = a2
+                                    break
+                                end
+                                a0 = t1
+                                a1 = 24
+                                a0 *= a1
+                                a1 = mem64[stack + frame.blen]
+                                if a0 >u a1 then
+                                    a2 = abi0.REGI_ERR_INVAL
+                                    mem64[stack + frame.err] = a2
+                                    break
+                                end
                                 t0 = 0
                                 mem64[stack + frame.i] = t0
-                                t1 = mem64[stack + frame.bnr]
                                 while t0 <u t1 do
                                     a0 = t0
                                     a1 = 24
@@ -699,9 +763,23 @@ blend_read_meshes:
                                     t1 = mem64[stack + frame.bnr]
                                 end
                             elseif t1 == SDNA_IDX_TRI then
+                                t1 = mem64[stack + frame.bnr]
+                                movi @a0, 2097152
+                                if t1 >u a0 then
+                                    a2 = abi0.REGI_ERR_INVAL
+                                    mem64[stack + frame.err] = a2
+                                    break
+                                end
+                                a0 = t1
+                                a0 <<= 4
+                                a1 = mem64[stack + frame.blen]
+                                if a0 >u a1 then
+                                    a2 = abi0.REGI_ERR_INVAL
+                                    mem64[stack + frame.err] = a2
+                                    break
+                                end
                                 t0 = 0
                                 mem64[stack + frame.i] = t0
-                                t1 = mem64[stack + frame.bnr]
                                 while t0 <u t1 do
                                     a0 = t0
                                     a0 <<= 4
@@ -765,7 +843,21 @@ blend_read_meshes:
 
             t0 = mem64[stack + frame.err]
             if t0 <s 0 then
-                r0 = t0
+                t1 = 0
+                mem64[stack + frame.i] = t1
+                a1 = mem64[stack + frame.mcnt]
+                while t1 <u a1 do
+                    a0 = t1
+                    a2 = abi0.EditMesh.SIZE
+                    a0 *= a2
+                    a0 += outm
+                    invoke em.mesh_free
+                    t1 = mem64[stack + frame.i]
+                    t1 += 1
+                    mem64[stack + frame.i] = t1
+                    a1 = mem64[stack + frame.mcnt]
+                end
+                r0 = mem64[stack + frame.err]
             else
                 r0 = mem64[stack + frame.mcnt]
             end

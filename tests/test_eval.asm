@@ -77,7 +77,7 @@ run_tests:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(rev1: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(rev1: u64, inv: u8[96]), align 16
             let st @ abi.s0, sess @ abi.s1, tx @ abi.s2, outb @ abi.s3
             addr @st, g_store
             addr @sess, g_sess
@@ -193,16 +193,99 @@ run_tests:
                                         if t0 ~= 3 then
                                             r0 = 8
                                         else
-                                            a0 = sess
-                                            invoke ev.eval_session_destroy
+                                            // ==== Script 4 (P0 regression): let reassignment overwrites in-place ====
+                                            a0 = outb
+                                            invoke bb.reset
                                             a0 = st
-                                            invoke store.store_destroy
-                                            a0 = 1
-                                            addr @a1, s_pass
-                                            addr @a2, s_pass_end
-                                            a2 -= a1
-                                            invoke linux.write_all
-                                            r0 = 0
+                                            a1 = tx
+                                            movi @a2, store.STORE_ANY_BASE
+                                            invoke store.store_tx_begin
+                                            a0 = sess
+                                            a1 = tx
+                                            addr @a2, s_script_relet
+                                            addr @a3, s_script_relet_end
+                                            a3 -= a2
+                                            a4 = outb
+                                            invoke ev.eval_script
+                                            if r0 ~= 0 then
+                                                r0 = 9
+                                            else
+                                                a0 = st
+                                                a1 = tx
+                                                invoke store.store_tx_commit
+                                                a0 = r0
+                                                addr @a1, s_name_relet
+                                                a2 = 8
+                                                invoke store.store_find_by_name
+                                                if r0 == 0 then
+                                                    r0 = 10
+                                                else
+                                                    a0 = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+                                                    addr_stack @a1, frame.inv
+                                                    invoke em.mesh_compute_invariants
+                                                    addr_stack @t0, frame.inv
+                                                    a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
+                                                    a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
+                                                    invoke fm.f64_sub
+                                                    movi @t0, 0x4014000000000000        // 5.0
+                                                    if r0 ~= t0 then
+                                                        r0 = 11
+                                                    else
+                                                        // ==== Script 5 (P0 regression): truncated move( must return parse error cleanly ====
+                                                        a0 = outb
+                                                        invoke bb.reset
+                                                        a0 = st
+                                                        a1 = tx
+                                                        movi @a2, store.STORE_ANY_BASE
+                                                        invoke store.store_tx_begin
+                                                        a0 = sess
+                                                        a1 = tx
+                                                        addr @a2, s_script_trunc1
+                                                        addr @a3, s_script_trunc1_end
+                                                        a3 -= a2
+                                                        a4 = outb
+                                                        invoke ev.eval_script
+                                                        if r0 >=s 0 then
+                                                            r0 = 12
+                                                        else
+                                                            a0 = st
+                                                            a1 = tx
+                                                            invoke store.store_tx_abort
+                                                            // ==== Script 6 (P0 regression): unterminated load("... must return parse error cleanly ====
+                                                            a0 = outb
+                                                            invoke bb.reset
+                                                            a0 = st
+                                                            a1 = tx
+                                                            movi @a2, store.STORE_ANY_BASE
+                                                            invoke store.store_tx_begin
+                                                            a0 = sess
+                                                            a1 = tx
+                                                            addr @a2, s_script_trunc2
+                                                            addr @a3, s_script_trunc2_end
+                                                            a3 -= a2
+                                                            a4 = outb
+                                                            invoke ev.eval_script
+                                                            if r0 >=s 0 then
+                                                                r0 = 13
+                                                            else
+                                                                a0 = st
+                                                                a1 = tx
+                                                                invoke store.store_tx_abort
+                                                                a0 = sess
+                                                                invoke ev.eval_session_destroy
+                                                                a0 = st
+                                                                invoke store.store_destroy
+                                                                a0 = 1
+                                                                addr @a1, s_pass
+                                                                addr @a2, s_pass_end
+                                                                a2 -= a1
+                                                                invoke linux.write_all
+                                                                r0 = 0
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
                                         end
                                     end
                                 end
@@ -268,7 +351,22 @@ s_script_surf:
     byte "Sheet = plane(20mm, 20mm) | mesh_intent(surface) | move((0mm, 0mm, -10mm))"
 s_script_surf_end:
 
-s_pass: byte "PASS: test_eval (Regigigas script units/let/_tmp/pipelines/?observe/?lint/?clearance + strict rollback)\n"
+s_script_relet:
+    byte "units m; let x = 1; let x = 5; ReletBox = box(x, 1, 1)"
+s_script_relet_end:
+
+s_name_relet:
+    byte "ReletBox"
+
+s_script_trunc1:
+    byte "A = box(1,1,1) | move("
+s_script_trunc1_end:
+
+s_script_trunc2:
+    byte "A = load(\"unterminated"
+s_script_trunc2_end:
+
+s_pass: byte "PASS: test_eval (Regigigas script units/let/_tmp/pipelines/?observe/?lint/?clearance + strict rollback + P0 relet/truncated)\n"
 s_pass_end:
 
 emit math.rodata

@@ -85,7 +85,9 @@ struct EvalSession, layout=c
     unit_scale:  u64                        // +104 f64 active unit scale (default 1.0 m)
     var_count:   u32                        // +112
     local_count: u32                        // +116
-    _reserved:   u8[24]                     // +120..143
+    alloc_ptr:   u64                        // +120 *u64[EVAL_MAX_MESH_SLOTS] live EditMesh* table
+    alloc_count: u32                        // +128 count of tracked EditMesh*
+    _reserved:   u8[12]                     // +132..143
 end
 assert EvalSession.SIZE == 144
 
@@ -465,8 +467,8 @@ eval_session_init:
             if r0 ~= 0 then
                 r0 = abi0.REGI_ERR_OOM
             else
-                // 1 page (4096 B) holds EvalVar[64] (3072 B) + EvalLocal[16] (768 B) = 3840 B!
-                a0 = 4096
+                // 2 pages (8192 B): EvalVar[64] (3072 B) + EvalLocal[16] (768 B) + alloc_ptr[256] (2048 B)
+                a0 = 8192
                 a1 = sys.PROT_READ | sys.PROT_WRITE
                 invoke linux.mmap_anon
                 if r0 <s 0 then
@@ -476,6 +478,8 @@ eval_session_init:
                     t0 = r0
                     t0 += 3072
                     mem64[sess + EvalSession.locals_ptr] = t0
+                    t0 += 1024
+                    mem64[sess + EvalSession.alloc_ptr] = t0
                     r0 = abi0.REGI_OK
                 end
             end
@@ -488,12 +492,102 @@ align 4
 eval_session_destroy:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
-        frame save abi.lr, abi.s0, align 16
-            let sess @ abi.s0
+        let t0 @ abi.t0, t1 @ abi.t1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            let sess @ abi.s0, i0 @ abi.s1, mp @ abi.s2, ex @ abi.s3
             sess = a0
+
+            // Free all tracked EditMesh vertex/tri/extra mmaps (deduping shared MeshExtra across clones)
+            a0 = mem64[sess + EvalSession.alloc_ptr]
+            if a0 ~= 0 then
+                i0 = 0
+                t1 = mem32[sess + EvalSession.alloc_count]
+                while i0 <u t1 do
+                    t0 = i0
+                    t0 <<= 3
+                    a0 = mem64[sess + EvalSession.alloc_ptr]
+                    mp = mem64[a0 + t0]
+                    if mp ~= 0 then
+                        t0 = mem32[mp + abi0.EditMesh.flags]
+                        t0 &= abi0.MESH_FLAG_HAS_EXTRA
+                        if t0 ~= 0 then
+                            ex = mem64[mp + abi0.EditMesh.name_off]
+                            if ex ~= 0 then
+                                // Clear duplicate name_off pointers in later entries to avoid double-munmap
+                                t0 = i0
+                                t0 += 1
+                                t1 = mem32[sess + EvalSession.alloc_count]
+                                while t0 <u t1 do
+                                    a1 = t0
+                                    a1 <<= 3
+                                    a0 = mem64[sess + EvalSession.alloc_ptr]
+                                    a0 = mem64[a0 + a1]
+                                    if a0 ~= 0 then
+                                        a1 = mem64[a0 + abi0.EditMesh.name_off]
+                                        if a1 == ex then
+                                            a1 = 0
+                                            mem64[a0 + abi0.EditMesh.name_off] = a1
+                                        end
+                                    end
+                                    t0 += 1
+                                end
+                                // Unmap textures, anim buffer, and finally skin_map_p (which holds MeshExtra)
+                                a0 = mem64[ex + abi0.MeshExtra.tex_rgba]
+                                a1 = mem64[ex + abi0.MeshExtra.tex_map_sz]
+                                if a0 ~= 0 then
+                                    if a1 ~= 0 then
+                                        invoke linux.munmap
+                                    end
+                                end
+                                // Extra texture slots 1..3 (24 B each at MeshExtra.tex_extra)
+                                a0 = mem64[ex + abi0.MeshExtra.tex_extra]
+                                a1 = mem64[ex + abi0.MeshExtra.tex_extra + 16]
+                                if a0 ~= 0 then
+                                    if a1 ~= 0 then
+                                        invoke linux.munmap
+                                    end
+                                end
+                                a0 = mem64[ex + abi0.MeshExtra.tex_extra + 24]
+                                a1 = mem64[ex + abi0.MeshExtra.tex_extra + 40]
+                                if a0 ~= 0 then
+                                    if a1 ~= 0 then
+                                        invoke linux.munmap
+                                    end
+                                end
+                                a0 = mem64[ex + abi0.MeshExtra.tex_extra + 48]
+                                a1 = mem64[ex + abi0.MeshExtra.tex_extra + 64]
+                                if a0 ~= 0 then
+                                    if a1 ~= 0 then
+                                        invoke linux.munmap
+                                    end
+                                end
+                                a0 = mem64[ex + abi0.MeshExtra.anim_buf]
+                                a1 = mem64[ex + abi0.MeshExtra.anim_map_sz]
+                                if a0 ~= 0 then
+                                    if a1 ~= 0 then
+                                        invoke linux.munmap
+                                    end
+                                end
+                                a0 = mem64[ex + abi0.MeshExtra.skin_map_p]
+                                a1 = mem64[ex + abi0.MeshExtra.skin_map_sz]
+                                if a0 ~= 0 then
+                                    if a1 ~= 0 then
+                                        invoke linux.munmap
+                                    end
+                                end
+                            end
+                        end
+                        a0 = mp
+                        invoke em.mesh_free
+                    end
+                    i0 += 1
+                    t1 = mem32[sess + EvalSession.alloc_count]
+                end
+            end
+
             a0 = mem64[sess + EvalSession.vars_ptr]
             if a0 ~= 0 then
-                a1 = 4096
+                a1 = 8192
                 invoke linux.munmap
             end
             a0 = sess
@@ -2098,46 +2192,48 @@ _eval_try_m5_op:
                                                     end
                                                     t0 += 1
                                                 end
-                                                a2 = t0
-                                                a1 = mem64[stack + frame.v0]
-                                                a2 -= a1
-                                                mem64[stack + frame.v1] = a2        // path_len
-                                                if t0 <u t1 then
+                                                if t0 >=u t1 then
+                                                    matched = abi0.REGI_ERR_PARSE
+                                                else
+                                                    a2 = t0
+                                                    a1 = mem64[stack + frame.v0]
+                                                    a2 -= a1
+                                                    mem64[stack + frame.v1] = a2        // path_len
                                                     t0 += 1
-                                                end
-                                                mem64[curp + EvalCur.pos] = t0
-                                                // Optional 2nd argument: material slot index (0..3), e.g. | tex("eyemouth.png", 1)
-                                                t0 = 0
-                                                mem64[stack + frame.v2] = t0
-                                                a0 = curp
-                                                invoke _cur_skip_ws
-                                                t0 = mem64[curp + EvalCur.pos]
-                                                t1 = mem64[curp + EvalCur.len]
-                                                if t0 <u t1 then
-                                                    a0 = mem64[curp + EvalCur.src]
-                                                    a1 = mem8[a0 + t0]
-                                                    if a1 == ',' then
-                                                        t0 += 1
-                                                        mem64[curp + EvalCur.pos] = t0
-                                                        a0 = sess
-                                                        a1 = curp
-                                                        invoke _eval_expr
-                                                        if r1 == 0 then
-                                                            a0 = r0
-                                                            invoke fm.f64_to_i64_trunc
-                                                            mem64[stack + frame.v2] = r0
+                                                    mem64[curp + EvalCur.pos] = t0
+                                                    // Optional 2nd argument: material slot index (0..3), e.g. | tex("eyemouth.png", 1)
+                                                    t0 = 0
+                                                    mem64[stack + frame.v2] = t0
+                                                    a0 = curp
+                                                    invoke _cur_skip_ws
+                                                    t0 = mem64[curp + EvalCur.pos]
+                                                    t1 = mem64[curp + EvalCur.len]
+                                                    if t0 <u t1 then
+                                                        a0 = mem64[curp + EvalCur.src]
+                                                        a1 = mem8[a0 + t0]
+                                                        if a1 == ',' then
+                                                            t0 += 1
+                                                            mem64[curp + EvalCur.pos] = t0
+                                                            a0 = sess
+                                                            a1 = curp
+                                                            invoke _eval_expr
+                                                            if r1 == 0 then
+                                                                a0 = r0
+                                                                invoke fm.f64_to_i64_trunc
+                                                                mem64[stack + frame.v2] = r0
+                                                            end
                                                         end
                                                     end
+                                                    movi @a0, sys.AT_FDCWD
+                                                    a1 = mem64[curp + EvalCur.src]
+                                                    t0 = mem64[stack + frame.v0]
+                                                    a1 += t0
+                                                    a2 = mem64[stack + frame.v1]
+                                                    a3 = mp
+                                                    a4 = mem64[stack + frame.v2]
+                                                    invoke iglb.glb_load_png_tex_slot_jailed
+                                                    matched = r0
                                                 end
-                                                movi @a0, sys.AT_FDCWD
-                                                a1 = mem64[curp + EvalCur.src]
-                                                t0 = mem64[stack + frame.v0]
-                                                a1 += t0
-                                                a2 = mem64[stack + frame.v1]
-                                                a3 = mp
-                                                a4 = mem64[stack + frame.v2]
-                                                invoke iglb.glb_load_png_tex_slot_jailed
-                                                matched = r0
                                             else
                                                 matched = abi0.REGI_ERR_PARSE
                                             end
@@ -2169,43 +2265,45 @@ _eval_try_m5_op:
                                                         end
                                                         t0 += 1
                                                     end
-                                                    a2 = t0
-                                                    a1 = mem64[stack + frame.v0]
-                                                    a2 -= a1
-                                                    mem64[stack + frame.v1] = a2        // path len
-                                                    if t0 <u t1 then
-                                                        t0 += 1
-                                                    end
-                                                    mem64[curp + EvalCur.pos] = t0
-
-                                                    // Skip optional comma + parse time_sec expression
-                                                    a0 = curp
-                                                    invoke _cur_skip_ws
-                                                    t0 = mem64[curp + EvalCur.pos]
-                                                    t1 = mem64[curp + EvalCur.len]
-                                                    if t0 <u t1 then
-                                                        a0 = mem64[curp + EvalCur.src]
-                                                        t1 = mem8[a0 + t0]
-                                                        if t1 == ',' then
-                                                            t0 += 1
-                                                            mem64[curp + EvalCur.pos] = t0
-                                                        end
-                                                    end
-                                                    a0 = sess
-                                                    a1 = curp
-                                                    invoke _eval_expr
-                                                    if r1 ~= 0 then
-                                                        matched = r1
+                                                    if t0 >=u t1 then
+                                                        matched = abi0.REGI_ERR_PARSE
                                                     else
-                                                        a3 = r0                         // time_sec_f64
-                                                        movi @a0, sys.AT_FDCWD
-                                                        a1 = mem64[curp + EvalCur.src]
-                                                        t0 = mem64[stack + frame.v0]
-                                                        a1 += t0
-                                                        a2 = mem64[stack + frame.v1]
-                                                        a4 = mp
-                                                        invoke aglb.glb_apply_anim_jailed
-                                                        matched = r0
+                                                        a2 = t0
+                                                        a1 = mem64[stack + frame.v0]
+                                                        a2 -= a1
+                                                        mem64[stack + frame.v1] = a2        // path len
+                                                        t0 += 1
+                                                        mem64[curp + EvalCur.pos] = t0
+
+                                                        // Skip optional comma + parse time_sec expression
+                                                        a0 = curp
+                                                        invoke _cur_skip_ws
+                                                        t0 = mem64[curp + EvalCur.pos]
+                                                        t1 = mem64[curp + EvalCur.len]
+                                                        if t0 <u t1 then
+                                                            a0 = mem64[curp + EvalCur.src]
+                                                            t1 = mem8[a0 + t0]
+                                                            if t1 == ',' then
+                                                                t0 += 1
+                                                                mem64[curp + EvalCur.pos] = t0
+                                                            end
+                                                        end
+                                                        a0 = sess
+                                                        a1 = curp
+                                                        invoke _eval_expr
+                                                        if r1 ~= 0 then
+                                                            matched = r1
+                                                        else
+                                                            a3 = r0                         // time_sec_f64
+                                                            movi @a0, sys.AT_FDCWD
+                                                            a1 = mem64[curp + EvalCur.src]
+                                                            t0 = mem64[stack + frame.v0]
+                                                            a1 += t0
+                                                            a2 = mem64[stack + frame.v1]
+                                                            a4 = mp
+                                                            invoke aglb.glb_apply_anim_jailed
+                                                            matched = r0
+                                                        end
                                                     end
                                                 else
                                                     matched = abi0.REGI_ERR_PARSE
@@ -2238,20 +2336,22 @@ _eval_try_m5_op:
                                                             end
                                                             t0 += 1
                                                         end
-                                                        a2 = t0
-                                                        a1 = mem64[stack + frame.v0]
-                                                        a2 -= a1
-                                                        if t0 <u t1 then
+                                                        if t0 >=u t1 then
+                                                            matched = abi0.REGI_ERR_PARSE
+                                                        else
+                                                            a2 = t0
+                                                            a1 = mem64[stack + frame.v0]
+                                                            a2 -= a1
                                                             t0 += 1
+                                                            mem64[curp + EvalCur.pos] = t0
+                                                            movi @a0, sys.AT_FDCWD
+                                                            a1 = mem64[curp + EvalCur.src]
+                                                            t0 = mem64[stack + frame.v0]
+                                                            a1 += t0
+                                                            a3 = mp
+                                                            invoke aglb.glb_bind_anim_jailed
+                                                            matched = r0
                                                         end
-                                                        mem64[curp + EvalCur.pos] = t0
-                                                        movi @a0, sys.AT_FDCWD
-                                                        a1 = mem64[curp + EvalCur.src]
-                                                        t0 = mem64[stack + frame.v0]
-                                                        a1 += t0
-                                                        a3 = mp
-                                                        invoke aglb.glb_bind_anim_jailed
-                                                        matched = r0
                                                     else
                                                         matched = abi0.REGI_ERR_PARSE
                                                     end
@@ -3041,6 +3141,7 @@ eval_script:
             mem32[curp + EvalCur.err] = t0:32
             mem32[sess + EvalSession.local_count] = t0:32
             mem64[stack + frame.status] = t0
+            mem64[stack + frame.cur_mesh] = t0
 
             // Take O(1) StoreSavepoint so any failing statement leaves tx completely clean!
             a0 = tx
@@ -3159,11 +3260,14 @@ eval_script:
                             a0 = curp
                             invoke _cur_skip_ws
                             t0 = mem64[curp + EvalCur.pos]
-                            a0 = mem64[curp + EvalCur.src]
-                            t1 = mem8[a0 + t0]
-                            if t1 == ',' then
-                                t0 += 1
-                                mem64[curp + EvalCur.pos] = t0
+                            t1 = mem64[curp + EvalCur.len]
+                            if t0 <u t1 then
+                                a0 = mem64[curp + EvalCur.src]
+                                t1 = mem8[a0 + t0]
+                                if t1 == ',' then
+                                    t0 += 1
+                                    mem64[curp + EvalCur.pos] = t0
+                                end
                             end
                             a0 = curp
                             invoke _cur_skip_ws
@@ -3371,8 +3475,11 @@ eval_script:
                             mem64[stack + frame.arg_v0] = r0
 
                             // Store or overwrite variable in sess.vars_ptr
-                            t0 = mem32[sess + EvalSession.var_count]
-                            if t0 <u EVAL_MAX_VARS then
+                            t0 = 0
+                            mem64[stack + frame.tmp_a] = t0     // found ptr (0 = not found)
+                            mem64[stack + frame.tmp_b] = t0     // loop index i
+                            t1 = mem32[sess + EvalSession.var_count]
+                            while t0 <u t1 do
                                 a0 = t0
                                 a0 <<= 5
                                 a1 = t0
@@ -3380,17 +3487,49 @@ eval_script:
                                 a0 += a1
                                 a1 = mem64[sess + EvalSession.vars_ptr]
                                 a0 += a1
-                                mem64[stack + frame.tmp_a] = a0
-                                a1 = mem64[stack + frame.kw_p]
+                                a1 = mem32[a0 + EvalVar.name_len]
                                 a2 = mem64[stack + frame.kw_l]
-                                mem32[a0 + EvalVar.name_len] = a2:32
-                                invoke mem.copy
-                                a0 = mem64[stack + frame.tmp_a]
+                                if a1 == a2 then
+                                    mem64[stack + frame.lhs_p] = a0
+                                    a1 = mem64[stack + frame.kw_p]
+                                    invoke mem.eq
+                                    if r0 ~= 0 then
+                                        a0 = mem64[stack + frame.lhs_p]
+                                        mem64[stack + frame.tmp_a] = a0
+                                        break
+                                    end
+                                end
+                                t0 = mem64[stack + frame.tmp_b]
+                                t0 += 1
+                                mem64[stack + frame.tmp_b] = t0
+                                t1 = mem32[sess + EvalSession.var_count]
+                            end
+                            a0 = mem64[stack + frame.tmp_a]
+                            if a0 ~= 0 then
                                 a1 = mem64[stack + frame.arg_v0]
                                 mem64[a0 + EvalVar.val_f64] = a1
+                            else
                                 t0 = mem32[sess + EvalSession.var_count]
-                                t0 += 1
-                                mem32[sess + EvalSession.var_count] = t0:32
+                                if t0 <u EVAL_MAX_VARS then
+                                    a0 = t0
+                                    a0 <<= 5
+                                    a1 = t0
+                                    a1 <<= 4
+                                    a0 += a1
+                                    a1 = mem64[sess + EvalSession.vars_ptr]
+                                    a0 += a1
+                                    mem64[stack + frame.tmp_a] = a0
+                                    a1 = mem64[stack + frame.kw_p]
+                                    a2 = mem64[stack + frame.kw_l]
+                                    mem32[a0 + EvalVar.name_len] = a2:32
+                                    invoke mem.copy
+                                    a0 = mem64[stack + frame.tmp_a]
+                                    a1 = mem64[stack + frame.arg_v0]
+                                    mem64[a0 + EvalVar.val_f64] = a1
+                                    t0 = mem32[sess + EvalSession.var_count]
+                                    t0 += 1
+                                    mem32[sess + EvalSession.var_count] = t0:32
+                                end
                             end
                         else
                             // ==== Named or _local Mesh Assignment: Name = mesh_src ('|' mesh_op)* ====
@@ -3424,6 +3563,16 @@ eval_script:
                             end
                             mp = r0
                             mem64[stack + frame.cur_mesh] = mp
+                            // Record allocated EditMesh* for leak-free cleanup
+                            t0 = mem32[sess + EvalSession.alloc_count]
+                            if t0 <u EVAL_MAX_MESH_SLOTS then
+                                a0 = t0
+                                a0 <<= 3
+                                a1 = mem64[sess + EvalSession.alloc_ptr]
+                                mem64[a1 + a0] = mp
+                                t0 += 1
+                                mem32[sess + EvalSession.alloc_count] = t0:32
+                            end
                             t0 = abi0.MESH_INTENT_SOLID
                             mem64[stack + frame.cur_intent] = t0
 
@@ -3482,12 +3631,15 @@ eval_script:
                                             end
                                             t0 += 1
                                         end
+                                        if t0 >=u t1 then
+                                            t0 = abi0.REGI_ERR_PARSE
+                                            mem64[stack + frame.status] = t0
+                                            break
+                                        end
                                         a2 = t0
                                         a1 = mem64[stack + frame.tmp_a]
                                         a2 -= a1
-                                        if t0 <u t1 then
-                                            t0 += 1
-                                        end
+                                        t0 += 1
                                         mem64[curp + EvalCur.pos] = t0
                                         // Consume closing ')'
                                         mem64[stack + frame.tmp_b] = a2
@@ -3834,6 +3986,12 @@ eval_script:
                                 a0 = curp
                                 invoke _cur_skip_ws
                                 t0 = mem64[curp + EvalCur.pos]
+                                t1 = mem64[curp + EvalCur.len]
+                                if t0 >=u t1 then
+                                    t0 = abi0.REGI_ERR_PARSE
+                                    mem64[stack + frame.status] = t0
+                                    break
+                                end
                                 a0 = mem64[curp + EvalCur.src]
                                 t1 = mem8[a0 + t0]
                                 if t1 ~= '(' then
@@ -4215,12 +4373,15 @@ eval_script:
                                         end
                                         t0 += 1
                                     end
+                                    if t0 >=u t1 then
+                                        t0 = abi0.REGI_ERR_PARSE
+                                        mem64[stack + frame.status] = t0
+                                        break
+                                    end
                                     a3 = t0
                                     a2 = mem64[stack + frame.tmp_b]
                                     a3 -= a2                                // bone_name len
-                                    if t0 <u t1 then
-                                        t0 += 1
-                                    end
+                                    t0 += 1
                                     mem64[curp + EvalCur.pos] = t0
                                     a2 = mem64[curp + EvalCur.src]
                                     t0 = mem64[stack + frame.tmp_b]
@@ -4327,11 +4488,14 @@ eval_script:
                                                 a0 = curp
                                                 invoke _cur_skip_ws
                                                 t0 = mem64[curp + EvalCur.pos]
-                                                a0 = mem64[curp + EvalCur.src]
-                                                t1 = mem8[a0 + t0]
-                                                if t1 == '"' then
-                                                    t0 += 1
-                                                    mem64[curp + EvalCur.pos] = t0
+                                                t1 = mem64[curp + EvalCur.len]
+                                                if t0 <u t1 then
+                                                    a0 = mem64[curp + EvalCur.src]
+                                                    t1 = mem8[a0 + t0]
+                                                    if t1 == '"' then
+                                                        t0 += 1
+                                                        mem64[curp + EvalCur.pos] = t0
+                                                    end
                                                 end
                                                 a0 = curp
                                                 invoke _cur_scan_ident
@@ -4438,6 +4602,12 @@ eval_script:
                                                 a0 = curp
                                                 invoke _cur_skip_ws
                                                 t0 = mem64[curp + EvalCur.pos]
+                                                t1 = mem64[curp + EvalCur.len]
+                                                if t0 >=u t1 then
+                                                    t0 = abi0.REGI_ERR_PARSE
+                                                    mem64[stack + frame.status] = t0
+                                                    break
+                                                end
                                                 a0 = mem64[curp + EvalCur.src]
                                                 t1 = mem8[a0 + t0]
                                                 t0 = 0
@@ -4472,6 +4642,12 @@ eval_script:
                                                     a0 = curp
                                                     invoke _cur_skip_ws
                                                     t0 = mem64[curp + EvalCur.pos]
+                                                    t1 = mem64[curp + EvalCur.len]
+                                                    if t0 >=u t1 then
+                                                        t0 = abi0.REGI_ERR_PARSE
+                                                        mem64[stack + frame.status] = t0
+                                                        break
+                                                    end
                                                     a0 = mem64[curp + EvalCur.src]
                                                     t1 = mem8[a0 + t0]
                                                     if t1 == ')' then
@@ -4510,11 +4686,14 @@ eval_script:
                                                     a0 = curp
                                                     invoke _cur_skip_ws
                                                     t0 = mem64[curp + EvalCur.pos]
-                                                    a0 = mem64[curp + EvalCur.src]
-                                                    t1 = mem8[a0 + t0]
-                                                    if t1 == ')' then
-                                                        t0 += 1
-                                                        mem64[curp + EvalCur.pos] = t0
+                                                    t1 = mem64[curp + EvalCur.len]
+                                                    if t0 <u t1 then
+                                                        a0 = mem64[curp + EvalCur.src]
+                                                        t1 = mem8[a0 + t0]
+                                                        if t1 == ')' then
+                                                            t0 += 1
+                                                            mem64[curp + EvalCur.pos] = t0
+                                                        end
                                                     end
                                                 end
 
@@ -4661,8 +4840,16 @@ eval_script:
                             a0 = mem64[stack + frame.lhs_p]
                             t1 = mem8[a0]
                             if t1 == '_' then
-                                t0 = mem32[sess + EvalSession.local_count]
-                                if t0 <u EVAL_MAX_LOCALS then
+                                a2 = mem64[stack + frame.lhs_l]
+                                if a2 >u 31 then
+                                    a2 = 31
+                                end
+                                mem64[stack + frame.kw_l] = a2          // clamped lhs_l
+                                t0 = 0
+                                mem64[stack + frame.tmp_a] = t0         // found slot ptr
+                                mem64[stack + frame.tmp_b] = t0         // loop index i
+                                t1 = mem32[sess + EvalSession.local_count]
+                                while t0 <u t1 do
                                     a0 = t0
                                     a0 <<= 5
                                     a1 = t0
@@ -4670,22 +4857,54 @@ eval_script:
                                     a0 += a1
                                     a1 = mem64[sess + EvalSession.locals_ptr]
                                     a0 += a1
-                                    mem64[stack + frame.tmp_a] = a0
-                                    a1 = mem64[stack + frame.lhs_p]
-                                    a2 = mem64[stack + frame.lhs_l]
-                                    if a2 >u 31 then
-                                        a2 = 31
+                                    a1 = mem32[a0 + EvalLocal.name_len]
+                                    a2 = mem64[stack + frame.kw_l]
+                                    if a1 == a2 then
+                                        mem64[stack + frame.kw_p] = a0
+                                        a1 = mem64[stack + frame.lhs_p]
+                                        invoke mem.eq
+                                        if r0 ~= 0 then
+                                            a0 = mem64[stack + frame.kw_p]
+                                            mem64[stack + frame.tmp_a] = a0
+                                            break
+                                        end
                                     end
-                                    mem32[a0 + EvalLocal.name_len] = a2:32
-                                    invoke mem.copy
-                                    a0 = mem64[stack + frame.tmp_a]
+                                    t0 = mem64[stack + frame.tmp_b]
+                                    t0 += 1
+                                    mem64[stack + frame.tmp_b] = t0
+                                    t1 = mem32[sess + EvalSession.local_count]
+                                end
+                                a0 = mem64[stack + frame.tmp_a]
+                                if a0 ~= 0 then
                                     mem64[a0 + EvalLocal.mesh_ptr] = mp
                                     t1 = mem64[stack + frame.cur_intent]
                                     mem16[a0 + EvalLocal.intent] = t1
+                                else
                                     t0 = mem32[sess + EvalSession.local_count]
-                                    t0 += 1
-                                    mem32[sess + EvalSession.local_count] = t0:32
+                                    if t0 <u EVAL_MAX_LOCALS then
+                                        a0 = t0
+                                        a0 <<= 5
+                                        a1 = t0
+                                        a1 <<= 4
+                                        a0 += a1
+                                        a1 = mem64[sess + EvalSession.locals_ptr]
+                                        a0 += a1
+                                        mem64[stack + frame.tmp_a] = a0
+                                        a1 = mem64[stack + frame.lhs_p]
+                                        a2 = mem64[stack + frame.kw_l]
+                                        mem32[a0 + EvalLocal.name_len] = a2:32
+                                        invoke mem.copy
+                                        a0 = mem64[stack + frame.tmp_a]
+                                        mem64[a0 + EvalLocal.mesh_ptr] = mp
+                                        t1 = mem64[stack + frame.cur_intent]
+                                        mem16[a0 + EvalLocal.intent] = t1
+                                        t0 = mem32[sess + EvalSession.local_count]
+                                        t0 += 1
+                                        mem32[sess + EvalSession.local_count] = t0:32
+                                    end
                                 end
+                                t0 = 0
+                                mem64[stack + frame.cur_mesh] = t0
                             else
                                 // Automatic Domain Invariant Gate on persistent record!
                                 a0 = mp
@@ -4739,6 +4958,8 @@ eval_script:
                                     mem64[stack + frame.status] = r1
                                     break
                                 end
+                                t0 = 0
+                                mem64[stack + frame.cur_mesh] = t0
                             end
                         end
                     end
@@ -4748,6 +4969,39 @@ eval_script:
             // Check final status -> rollback savepoint atomically on ANY error!
             t0 = mem64[stack + frame.status]
             if t0 ~= 0 then
+                // Free any uncommitted EditMesh from the failing statement
+                mp = mem64[stack + frame.cur_mesh]
+                if mp ~= 0 then
+                    // Remove mp from sess.alloc_ptr table so eval_session_destroy won't double-free
+                    t0 = mem32[sess + EvalSession.alloc_count]
+                    a0 = mem64[sess + EvalSession.alloc_ptr]
+                    if a0 ~= 0 then
+                        while t0 >u 0 do
+                            t0 -= 1
+                            a1 = t0
+                            a1 <<= 3
+                            t1 = mem64[a0 + a1]
+                            if t1 == mp then
+                                t1 = mem32[sess + EvalSession.alloc_count]
+                                t1 -= 1
+                                mem32[sess + EvalSession.alloc_count] = t1:32
+                                t1 <<= 3
+                                t1 = mem64[a0 + t1]
+                                mem64[a0 + a1] = t1
+                                break
+                            end
+                        end
+                    end
+                    a0 = mp
+                    invoke em.mesh_free
+                    a0 = sess
+                    a0 += EvalSession.mesh_pool
+                    a1 = mp
+                    invoke slab.free
+                    t0 = 0
+                    mem64[stack + frame.cur_mesh] = t0
+                end
+
                 a0 = mem64[sess + EvalSession.store_ptr]
                 a1 = tx
                 addr_stack @a2, frame.spv

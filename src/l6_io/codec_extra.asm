@@ -622,7 +622,17 @@ export_svg:
                             invoke fm.f64_add
                             a0 = r0
                             invoke fm.f64_to_i64_trunc
-                            a1 = r0
+                            if r0 <s 0 then
+                                t0 = 0
+                                t0 -= r0
+                                mem64[stack + frame.px] = t0
+                                a0 = outb
+                                a1 = '-'
+                                invoke bb.push_u8
+                                a1 = mem64[stack + frame.px]
+                            else
+                                a1 = r0
+                            end
                             a0 = outb
                             invoke exp._bb_push_u64_dec
 
@@ -638,7 +648,17 @@ export_svg:
                             invoke fm.f64_sub
                             a0 = r0
                             invoke fm.f64_to_i64_trunc
-                            a1 = r0
+                            if r0 <s 0 then
+                                t0 = 0
+                                t0 -= r0
+                                mem64[stack + frame.py] = t0
+                                a0 = outb
+                                a1 = '-'
+                                invoke bb.push_u8
+                                a1 = mem64[stack + frame.py]
+                            else
+                                a1 = r0
+                            end
                             a0 = outb
                             invoke exp._bb_push_u64_dec
 
@@ -1144,6 +1164,11 @@ export_3mf:
                 a1 = 0                  // comment len
                 invoke bb.push_u16_le
 
+                // Check xbb for XML scratch overflow before releasing temp mmap
+                a0 = xbb
+                invoke bb.error
+                mem64[stack + frame.cd_len] = r0
+
                 // Release temp XML mmap
                 a0 = mem64[stack + frame.xml_buf]
                 movi @a1, 524288
@@ -1151,7 +1176,9 @@ export_3mf:
 
                 a0 = outb
                 invoke bb.error
-                if r0 ~= 0 then
+                t0 = mem64[stack + frame.cd_len]
+                t0 |= r0
+                if t0 ~= 0 then
                     r0 = abi0.REGI_ERR_CAP
                 else
                     r0 = abi0.REGI_OK

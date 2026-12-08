@@ -276,17 +276,21 @@ export_vox:
                     t1 = t0
                     t1 <<= 3
                     a0 = mem64[arr + t1]
-                    // Store mesh material RGBA into palette slot (mi + 1)
+                    // Store mesh material RGBA into palette slot (mi + 1), guarded to < 256
                     a1 = mem32[a0 + abi0.EditMesh.mat_rgba]
                     a2 = t0
                     a2 += 1
-                    a3 = a2
-                    a3 <<= 2
-                    t1 = mem64[trp + bt.BrickTree.palette]
-                    mem32[t1 + a3] = a1:32
+                    if a2 <u 256 then
+                        a3 = a2
+                        a3 <<= 2
+                        t1 = mem64[trp + bt.BrickTree.palette]
+                        mem32[t1 + a3] = a1:32
+                    else
+                        a2 = 255
+                    end
 
                     a1 = trp
-                    a3 = a2                 // color_idx = mi + 1
+                    a3 = a2                 // color_idx = min(mi + 1, 255)
                     a2 = 16                 // 16-voxel grid resolution
                     invoke bt.brick_voxelize_mesh
 
@@ -331,12 +335,20 @@ import_vox:
                 if t0 ~= t1 then
                     r0 = abi0.REGI_ERR_PARSE
                 else
+                    // Verify MAIN chunk FourCC at offset +8 (slen >= 20 already verified)
+                    t0 = mem32[src + 8]
+                    movi @t1, VOX_CHUNK_MAIN
+                    if t0 ~= t1 then
+                        r0 = abi0.REGI_ERR_PARSE
+                    else
                     // Skip 8-byte header + 12-byte MAIN chunk header -> pos = 20
                     pos = 20
+                    r0 = abi0.REGI_OK
+                    mem64[stack + frame.vc] = r0
                     while pos <u slen do
-                        t0 = pos
-                        t0 += 12
-                        if t0 >u slen then
+                        t0 = slen
+                        t0 -= pos
+                        if t0 <u 12 then
                             break
                         end
                         t0 = mem32[src + pos]
@@ -351,28 +363,39 @@ import_vox:
                         mem64[stack + frame.chsz] = t0
                         pos += 12
 
-                        t0 = pos
+                        t0 = slen
+                        t0 -= pos
                         t1 = mem64[stack + frame.csz]
-                        t0 += t1
-                        if t0 >u slen then
+                        if t1 >u t0 then
+                            t0 = abi0.REGI_ERR_PARSE
+                            mem64[stack + frame.vc] = t0
                             break
                         end
 
                         t0 = mem64[stack + frame.cid]
                         movi @t1, VOX_CHUNK_XYZI
                         if t0 == t1 then
+                            a0 = mem64[stack + frame.csz]
+                            if a0 <u 4 then
+                                t0 = abi0.REGI_ERR_PARSE
+                                mem64[stack + frame.vc] = t0
+                                break
+                            end
                             t1 = mem32[src + pos]
                             mem64[stack + frame.vcnt] = t1
+                            a1 = t1
+                            a1 <<= 2
+                            a1 += 4
+                            if a1 >u a0 then
+                                t0 = abi0.REGI_ERR_PARSE
+                                mem64[stack + frame.vc] = t0
+                                break
+                            end
                             endp = pos
                             endp += 4
                             t0 = 0
                             mem64[stack + frame.vi] = t0
                             while t0 <u t1 do
-                                a0 = endp
-                                a0 += 4
-                                if a0 >u slen then
-                                    break
-                                end
                                 a1 = mem8[src + endp]
                                 a2 = endp
                                 a2 += 1
@@ -415,7 +438,8 @@ import_vox:
                         t0 = mem64[stack + frame.csz]
                         pos += t0
                     end
-                    r0 = abi0.REGI_OK
+                    r0 = mem64[stack + frame.vc]
+                    end
                 end
             end
         end
