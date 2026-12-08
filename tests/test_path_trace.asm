@@ -16,6 +16,8 @@ import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
 import "std/math_f16.asm" as f16
 import "std/math_f64.asm" as math
+import "std/fmt.asm" as fmt
+import "std/ds/bytebuf.asm" as bb
 import "std/compress/deflate.asm" as def
 import "std/gfx/png.asm" as png
 import "std/crypto/blake3.asm" as blake3
@@ -27,6 +29,8 @@ import "src/l3_domain/tape_verify.asm" as tv
 import "src/l3_domain/sdf/field.asm" as sdf
 import "src/l4_render/core/render_core.asm" as rc
 import "src/l4_render/path_trace/scene_bvh.asm" as bvh
+import "src/l4_render/compositor/compositor.asm" as comp
+import "src/l3_domain/sequencer/sequencer.asm" as seq
 import "src/l4_render/path_trace/integrator.asm" as pt
 
 ehdr:
@@ -36,7 +40,7 @@ contract run_tests
     inputs    none
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 7168
+    stack_max 7680
     stack_net 0
 end
 
@@ -417,6 +421,8 @@ emit slab.text
 emit slab.linux
 emit f16.text
 emit math.text
+emit fmt.text
+emit bb.text
 emit def.text
 emit png.text
 emit blake3.text
@@ -428,6 +434,8 @@ emit tv.text
 emit sdf.text
 emit rc.text
 emit bvh.text
+emit comp.text
+emit seq.text
 emit pt.text
 
 align 0x1000
@@ -441,6 +449,7 @@ s_pass_end:
 emit math.rodata
 emit def.rodata
 emit png.rodata
+emit seq.rodata
 
 align 0x1000
 ro_end:

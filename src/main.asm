@@ -73,10 +73,13 @@ import "src/l3_domain/physics/rigid_sdf.asm" as phys
 import "src/l3_domain/physics/soft_cloth.asm" as cloth
 import "src/l3_domain/physics/fluid_vol.asm" as fvol
 import "src/l3_domain/drawing/drawing.asm" as drw
+import "src/l3_domain/sequencer/sequencer.asm" as seq
+import "src/l3_domain/tracking/tracking.asm" as trk
 import "src/l3_domain/graph.asm" as ng
 import "src/l3_domain/modifiers.asm" as mods
 import "src/l4_render/studio.asm" as studio
 import "src/l4_render/core/render_core.asm" as rc
+import "src/l4_render/compositor/compositor.asm" as comp
 import "src/l4_render/path_trace/scene_bvh.asm" as bvh
 import "src/l4_render/path_trace/integrator.asm" as pt
 import "src/l5_lang/eval.asm" as ev
@@ -103,7 +106,7 @@ contract regi_main
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, rt, flags
-    stack_max 10240
+    stack_max 11264
     stack_net 0
 end
 
@@ -399,10 +402,13 @@ emit phys.text
 emit cloth.text
 emit fvol.text
 emit drw.text
+emit seq.text
+emit trk.text
 emit ng.text
 emit mods.text
 emit studio.text
 emit rc.text
+emit comp.text
 emit bvh.text
 emit pt.text
 emit ev.text
@@ -431,7 +437,7 @@ s_cmd_mcp:           byte "mcp", 0
 s_cmd_eval:          byte "eval", 0
 
 s_version:
-    byte "regigigas 0.7.0-m7 (pure Kyogre assembly, 3-segment W^X ELF64)\n"
+    byte "regigigas 0.8.0-m8 (pure Kyogre assembly, 3-segment W^X ELF64)\n"
 s_version_end:
 
 s_usage:
@@ -451,6 +457,7 @@ emit ws.rodata
 emit ev.rodata
 emit con.rodata
 emit fvol.rodata
+emit seq.rodata
 emit tdata.rodata
 emit exp.rodata
 emit extio.rodata

@@ -9,6 +9,8 @@ import "src/l0_abi/core.asm" as abi0
 import "src/l2_core/f64_ops.asm" as fm
 import "src/l4_render/core/render_core.asm" as rc
 import "src/l4_render/path_trace/scene_bvh.asm" as bvh
+import "src/l4_render/compositor/compositor.asm" as comp
+import "src/l3_domain/sequencer/sequencer.asm" as seq
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
@@ -34,7 +36,7 @@ struct PtConfig, layout=c
     light_pos:      u64[3]              // +96..119  f64[3] key area light center
     light_rgb:      u64[3]              // +120..143 f64[3] light radiance
     light_radius:   u64                 // +144      f64 soft shadow disk radius
-    _pad:           u64                 // +152..159
+    comp_flags:     u64                 // +152..159 bit0: M8 Compositor + Sequencer pipeline
 end
 assert PtConfig.SIZE == 160
 
@@ -45,7 +47,7 @@ contract pt_render_png
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile, flags
-    stack_max 6144
+    stack_max 6656
     stack_net 0
 end
 
@@ -54,7 +56,7 @@ contract pt_render_meshes_png
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile, flags
-    stack_max 7168
+    stack_max 8192
     stack_net 0
 end
 
@@ -888,7 +890,7 @@ pt_render_png:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(aov: u8[64], rng: u8[16], ray: u8[48], fwd: u8[24], right: u8[24], up: u8[24], srgb: u8[24], aov_s: u8[64], pscr: u8[16], out_p: u64, out_c: u64, w: u64, h: u64, spp: u64, inv_spp: u64, fw: u64, fh: u64, aspect: u64, buf_sz: u64, rgba_p: u64, y: u64, x: u64, s: u64, ndc_x: u64, ndc_y: u64, acc_r: u64, acc_g: u64, acc_b: u64, idx: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(aov: u8[64], rng: u8[16], ray: u8[48], fwd: u8[24], right: u8[24], up: u8[24], srgb: u8[24], aov_s: u8[64], pscr: u8[16], cimg: u8[32], stl: u8[48], strips: u8[192], out_p: u64, out_c: u64, w: u64, h: u64, spp: u64, inv_spp: u64, fw: u64, fh: u64, aspect: u64, buf_sz: u64, rgba_p: u64, y: u64, x: u64, s: u64, ndc_x: u64, ndc_y: u64, acc_r: u64, acc_g: u64, acc_b: u64, idx: u64), align 16
             let sc @ abi.s0, cfg @ abi.s1, wbase @ abi.s2, k @ abi.s3
             sc = a0
             cfg = a1
@@ -1409,6 +1411,106 @@ pt_render_png:
                     t1 = mem64[stack + frame.y]
                 end
 
+                // ---- Optional M8 End-to-End Recipe: 87-Node Compositor (Bloom + Vignette) -> 128-Ch Sequencer ----
+                t0 = mem64[cfg + PtConfig.comp_flags]
+                if t0 ~= 0 then
+                    addr_stack @a0, frame.cimg
+                    a1 = mem64[stack + frame.rgba_p]
+                    mem64[a0 + comp.CompImage.rgba8] = a1
+                    t0 = mem64[stack + frame.w]
+                    mem32[a0 + comp.CompImage.width] = t0:32
+                    t0 = mem64[stack + frame.h]
+                    mem32[a0 + comp.CompImage.height] = t0:32
+
+                    // 1. Compositor Fog-Glow / Bloom Glare (thresh=190, radius=3)
+                    addr_stack @a0, frame.cimg
+                    a1 = 0
+                    a2 = comp.COMP_GLARE_BLOOM
+                    a3 = 190
+                    a4 = 3
+                    invoke comp.comp_apply_node
+
+                    // 2. Compositor Radial Cinematic Vignette (32% edge darkening)
+                    addr_stack @a0, frame.cimg
+                    a1 = 0
+                    a2 = comp.COMP_VIGNETTE
+                    a3 = 32
+                    a4 = 0
+                    invoke comp.comp_apply_node
+
+                    // 3. 128-Ch Sequence Timeline evaluation (Ch1: Rendered+Composited Image, Ch2: Warm Cinema Grade)
+                    addr_stack @a0, frame.strips
+                    a1 = 192
+                    invoke mem.zero
+                    addr_stack @a0, frame.strips
+                    t0 = 1
+                    mem32[a0 + seq.SeqStrip.channel] = t0:32
+                    t0 = seq.SEQ_KIND_IMAGE
+                    mem32[a0 + seq.SeqStrip.kind] = t0:32
+                    t0 = 0
+                    mem32[a0 + seq.SeqStrip.start_frame] = t0:32
+                    t0 = 48
+                    mem32[a0 + seq.SeqStrip.end_frame] = t0:32
+                    t0 = seq.SEQ_TRANS_ALPHA_OVER
+                    mem32[a0 + seq.SeqStrip.trans_kind] = t0:32
+                    t0 = mem64[stack + frame.w]
+                    mem32[a0 + seq.SeqStrip.width] = t0:32
+                    t0 = mem64[stack + frame.h]
+                    mem32[a0 + seq.SeqStrip.height] = t0:32
+                    movi @t0, 0x3FF0000000000000        // opacity = 1.0
+                    mem64[a0 + seq.SeqStrip.opacity] = t0
+                    t0 = mem64[stack + frame.rgba_p]
+                    mem64[a0 + seq.SeqStrip.img_ptr] = t0
+
+                    // Strip 2 (Channel 2): subtle warm highlight lift via SEQ_TRANS_ADD
+                    a0 += seq.SeqStrip.SIZE
+                    t0 = 2
+                    mem32[a0 + seq.SeqStrip.channel] = t0:32
+                    t0 = seq.SEQ_KIND_COLOR
+                    mem32[a0 + seq.SeqStrip.kind] = t0:32
+                    t0 = 0
+                    mem32[a0 + seq.SeqStrip.start_frame] = t0:32
+                    t0 = 48
+                    mem32[a0 + seq.SeqStrip.end_frame] = t0:32
+                    t0 = seq.SEQ_TRANS_ADD
+                    mem32[a0 + seq.SeqStrip.trans_kind] = t0:32
+                    movi @t0, 0xFF060A10                // subtle warm grade (+16 R, +10 G, +6 B)
+                    mem32[a0 + seq.SeqStrip.color_rgba] = t0:32
+                    movi @t0, 0x3FE0000000000000        // opacity = 0.5
+                    mem64[a0 + seq.SeqStrip.opacity] = t0
+
+                    addr_stack @a0, frame.stl
+                    a1 = seq.SeqTimeline.SIZE
+                    invoke mem.zero
+                    addr_stack @a0, frame.stl
+                    addr_stack @t0, frame.strips
+                    mem64[a0 + seq.SeqTimeline.strips_ptr] = t0
+                    t0 = 2
+                    mem32[a0 + seq.SeqTimeline.strip_count] = t0:32
+                    t0 = 24
+                    mem32[a0 + seq.SeqTimeline.fps] = t0:32
+                    t0 = mem64[stack + frame.w]
+                    mem32[a0 + seq.SeqTimeline.width] = t0:32
+                    t0 = mem64[stack + frame.h]
+                    mem32[a0 + seq.SeqTimeline.height] = t0:32
+                    t0 = 48
+                    mem32[a0 + seq.SeqTimeline.total_frames] = t0:32
+
+                    // Render sequence frame 12 into scratch wbase, then copy back to rgba_p!
+                    addr_stack @a0, frame.stl
+                    a1 = 12
+                    a2 = wbase
+                    invoke seq.seq_eval_frame_rgba8
+
+                    a0 = mem64[stack + frame.rgba_p]
+                    a1 = wbase
+                    a2 = mem64[stack + frame.w]
+                    t0 = mem64[stack + frame.h]
+                    a2 *= t0
+                    a2 <<= 2
+                    invoke mem.copy
+                end
+
                 // ---- Encode PNG via std/gfx/png.asm (reuse wbase[0 .. rgba_p - wbase) as PngScratch!) ----
                 addr_stack @t0, frame.pscr
                 mem64[t0 + png.PngScratch.buf] = wbase
@@ -1669,7 +1771,14 @@ pt_render_meshes_png:
                 mem32[a0 + PtConfig.width] = t0:32
                 mem32[a0 + PtConfig.height] = t0:32
                 t1 = mem64[stack + frame.fgi]
-                if t1 ~= 0 then
+                if t1 == 2 then
+                    t0 = 4
+                    mem32[a0 + PtConfig.spp] = t0:32
+                    t0 = 2
+                    mem32[a0 + PtConfig.max_bounces] = t0:32
+                    t0 = 1
+                    mem64[a0 + PtConfig.comp_flags] = t0
+                elseif t1 ~= 0 then
                     t0 = 4
                     mem32[a0 + PtConfig.spp] = t0:32
                     t0 = 2

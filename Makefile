@@ -19,6 +19,8 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l3_domain/anim/animation.asm src/l3_domain/sdf/warp_cage.asm \
            src/l3_domain/physics/rigid_sdf.asm src/l3_domain/physics/soft_cloth.asm \
            src/l3_domain/physics/fluid_vol.asm src/l3_domain/drawing/drawing.asm \
+           src/l3_domain/sequencer/sequencer.asm src/l3_domain/tracking/tracking.asm \
+           src/l4_render/compositor/compositor.asm \
            src/l3_domain/graph.asm src/l3_domain/modifiers.asm \
            src/l4_render/studio.asm src/l4_render/core/render_core.asm \
            src/l4_render/path_trace/scene_bvh.asm src/l4_render/path_trace/integrator.asm \
@@ -28,7 +30,7 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l7_runtime/wal_intent.asm src/l7_runtime/preview/events.asm \
            src/l7_runtime/preview/browser.asm src/l7_runtime/preview/window.asm src/l7_runtime/mcp.asm
 
-.PHONY: all check test test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-render-core test-scene-bvh test-path-trace test-gpu-shader test-mesh-sdf test-qef-remesh test-sculpt test-uv-mikk test-armature test-constraints test-animation test-warp-cage test-rigid-sdf test-soft-cloth test-fluid-vol test-drawing test-wal test-preview-events test-preview-http test-preview-window test-m3 test-mcp clean
+.PHONY: all check test test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-render-core test-scene-bvh test-path-trace test-gpu-shader test-mesh-sdf test-qef-remesh test-sculpt test-uv-mikk test-armature test-constraints test-animation test-warp-cage test-rigid-sdf test-soft-cloth test-fluid-vol test-drawing test-compositor test-sequencer test-tracking test-wal test-preview-events test-preview-http test-preview-window test-m3 test-mcp clean
 
 all: regigigas
 
@@ -71,6 +73,9 @@ check:
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_soft_cloth.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_fluid_vol.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_drawing.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_compositor.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_sequencer.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_tracking.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_wal_hardening.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_preview_events.asm
 
@@ -338,6 +343,33 @@ test-drawing: tests/test_drawing.asm src/l3_domain/drawing/drawing.asm src/l2_co
 	! readelf -lW tests/bin/test_drawing | grep -q 'INTERP'
 	./tests/bin/test_drawing
 
+test-compositor: tests/test_compositor.asm src/l4_render/compositor/compositor.asm | tests/bin
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_compositor.asm
+	$(KYOGRE) build --target $(TARGET) --prune -I . tests/test_compositor.asm -o tests/bin/test_compositor
+	chmod +x tests/bin/test_compositor
+	readelf -lW tests/bin/test_compositor | grep -q 'GNU_STACK.*RW '
+	! readelf -lW tests/bin/test_compositor | grep -q 'RWE'
+	! readelf -lW tests/bin/test_compositor | grep -q 'INTERP'
+	./tests/bin/test_compositor
+
+test-sequencer: tests/test_sequencer.asm src/l3_domain/sequencer/sequencer.asm | tests/bin
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_sequencer.asm
+	$(KYOGRE) build --target $(TARGET) --prune -I . tests/test_sequencer.asm -o tests/bin/test_sequencer
+	chmod +x tests/bin/test_sequencer
+	readelf -lW tests/bin/test_sequencer | grep -q 'GNU_STACK.*RW '
+	! readelf -lW tests/bin/test_sequencer | grep -q 'RWE'
+	! readelf -lW tests/bin/test_sequencer | grep -q 'INTERP'
+	./tests/bin/test_sequencer
+
+test-tracking: tests/test_tracking.asm src/l3_domain/tracking/tracking.asm | tests/bin
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_tracking.asm
+	$(KYOGRE) build --target $(TARGET) --prune -I . tests/test_tracking.asm -o tests/bin/test_tracking
+	chmod +x tests/bin/test_tracking
+	readelf -lW tests/bin/test_tracking | grep -q 'GNU_STACK.*RW '
+	! readelf -lW tests/bin/test_tracking | grep -q 'RWE'
+	! readelf -lW tests/bin/test_tracking | grep -q 'INTERP'
+	./tests/bin/test_tracking
+
 test-wal: tests/test_wal_hardening.asm src/l7_runtime/wal_intent.asm src/l0_abi/core.asm | tests/bin
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_wal_hardening.asm
 	$(KYOGRE) build --target $(TARGET) --prune -I . tests/test_wal_hardening.asm -o tests/bin/test_wal_hardening
@@ -369,7 +401,7 @@ test-mcp: regigigas tests/test_e2e_mcp.py
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . src/main.asm
 	python3 tests/test_e2e_mcp.py
 
-test: test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-render-core test-scene-bvh test-path-trace test-gpu-shader test-mesh-sdf test-qef-remesh test-sculpt test-uv-mikk test-armature test-constraints test-animation test-warp-cage test-rigid-sdf test-soft-cloth test-fluid-vol test-drawing test-wal test-preview-events test-mcp test-preview-http test-preview-window test-m3
+test: test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-render-core test-scene-bvh test-path-trace test-gpu-shader test-mesh-sdf test-qef-remesh test-sculpt test-uv-mikk test-armature test-constraints test-animation test-warp-cage test-rigid-sdf test-soft-cloth test-fluid-vol test-drawing test-compositor test-sequencer test-tracking test-wal test-preview-events test-mcp test-preview-http test-preview-window test-m3
 
 clean:
 	rm -rf regigigas tests/bin build *.lst *.map *.dfg *.d

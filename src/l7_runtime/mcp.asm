@@ -10,6 +10,7 @@ import "src/l2_core/store.asm" as store
 import "src/l2_core/edit_mesh.asm" as em
 import "src/l4_render/studio.asm" as studio
 import "src/l4_render/path_trace/integrator.asm" as pt
+import "src/l3_domain/sequencer/sequencer.asm" as seq
 import "src/l5_lang/eval.asm" as ev
 import "src/l5_lang/topics.asm" as topics
 import "src/l6_io/export.asm" as exp
@@ -95,7 +96,7 @@ contract mcp_export_artifact
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 8192
+    stack_max 9216
     stack_net 0
 end
 
@@ -103,7 +104,7 @@ contract mcp_handle_line
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 9216
+    stack_max 10240
     stack_net 0
 end
 
@@ -111,7 +112,7 @@ contract mcp_run_stdio
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 9728
+    stack_max 10752
     stack_net 0
 end
 
@@ -119,7 +120,7 @@ contract mcp_cli_eval
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 8704
+    stack_max 9728
     stack_net 0
 end
 
@@ -184,10 +185,14 @@ s_ext_vox:        byte ".vox"
 s_ext_ply:        byte ".ply"
 s_ext_3mf:        byte ".3mf"
 s_ext_svg:        byte ".svg"
+s_ext_otio:       byte ".otio"
 s_iso_sub:        byte "iso"
 s_pt_sub:         byte "pathtrace"
 s_pt_sub2:        byte "path_trace"
 s_fgi_sub:        byte "fast_gi"
+s_comp_sub:       byte "comp"
+s_clip_render:    byte "Render3D", 0
+s_clip_grade:     byte "CompGrade", 0
 s_topic_root:     byte "root", 0
 s_q_lint:         byte "lint"
 
@@ -571,7 +576,7 @@ mcp_export_artifact:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(meshes: u64[64], exp_bb: u8[32], mcnt: u64, inl: u64, b64_out: u64, png_len: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(meshes: u64[64], exp_bb: u8[32], stl: u8[48], strips: u8[192], mcnt: u64, inl: u64, b64_out: u64, png_len: u64), align 16
             let srv @ abi.s0, rev @ abi.s1, sp_ptr @ abi.s2, sp_len @ abi.s3, ext_ptr @ abi.s4
             srv = a0
             rev = a1
@@ -636,25 +641,39 @@ mcp_export_artifact:
                             movi @a4, 524288
                             invoke pt.pt_render_meshes_png
                         else
-                            // Check if "iso" appears in spec -> single iso view, else 4-view quad!
                             a0 = sp_ptr
                             a1 = sp_len
-                            addr @a2, s_iso_sub
-                            a3 = 3
+                            addr @a2, s_comp_sub
+                            a3 = 4
                             invoke str.find_substr
                             if r1 ~= 0 then
-                                a0 = srv
-                                a0 += McpServer.fb
-                                addr_stack @a1, frame.meshes
-                                a2 = mem64[stack + frame.mcnt]
-                                a3 = studio.STUDIO_VIEW_ISO
-                                invoke studio.studio_render_single_png
+                                addr_stack @a0, frame.meshes
+                                a1 = mem64[stack + frame.mcnt]
+                                a2 = 2          // M8 End-to-End Job Recipe: Path Trace -> Compositor -> Sequencer!
+                                a3 = mem64[srv + McpServer.fb + studio.StudioFb.png_out]
+                                movi @a4, 524288
+                                invoke pt.pt_render_meshes_png
                             else
-                                a0 = srv
-                                a0 += McpServer.fb
-                                addr_stack @a1, frame.meshes
-                                a2 = mem64[stack + frame.mcnt]
-                                invoke studio.studio_render_quad_png
+                                // Check if "iso" appears in spec -> single iso view, else 4-view quad!
+                                a0 = sp_ptr
+                                a1 = sp_len
+                                addr @a2, s_iso_sub
+                                a3 = 3
+                                invoke str.find_substr
+                                if r1 ~= 0 then
+                                    a0 = srv
+                                    a0 += McpServer.fb
+                                    addr_stack @a1, frame.meshes
+                                    a2 = mem64[stack + frame.mcnt]
+                                    a3 = studio.STUDIO_VIEW_ISO
+                                    invoke studio.studio_render_single_png
+                                else
+                                    a0 = srv
+                                    a0 += McpServer.fb
+                                    addr_stack @a1, frame.meshes
+                                    a2 = mem64[stack + frame.mcnt]
+                                    invoke studio.studio_render_quad_png
+                                end
                             end
                         end
                     end
@@ -779,7 +798,72 @@ mcp_export_artifact:
                                                 addr_stack @a2, frame.exp_bb
                                                 invoke extio.export_svg
                                             else
-                                                r0 = abi0.REGI_ERR_IO
+                                                // 9. Check .otio (OpenTimelineIO Timeline.1 JSON!)
+                                                if sp_len >=u 5 then
+                                                    a0 = sp_ptr
+                                                    a0 += sp_len
+                                                    a0 -= 5
+                                                    addr @a1, s_ext_otio
+                                                    a2 = 5
+                                                    invoke mem.eq
+                                                else
+                                                    r0 = 0
+                                                end
+                                                if r0 ~= 0 then
+                                                    addr_stack @a0, frame.strips
+                                                    a1 = 192
+                                                    invoke mem.zero
+                                                    addr_stack @a0, frame.strips
+                                                    t0 = 1
+                                                    mem32[a0 + seq.SeqStrip.channel] = t0:32
+                                                    t0 = seq.SEQ_KIND_IMAGE
+                                                    mem32[a0 + seq.SeqStrip.kind] = t0:32
+                                                    t0 = 0
+                                                    mem32[a0 + seq.SeqStrip.start_frame] = t0:32
+                                                    t0 = 48
+                                                    mem32[a0 + seq.SeqStrip.end_frame] = t0:32
+                                                    a0 += seq.SeqStrip.name
+                                                    addr @a1, s_clip_render
+                                                    a2 = 9
+                                                    invoke mem.copy
+
+                                                    addr_stack @a0, frame.strips
+                                                    a0 += seq.SeqStrip.SIZE
+                                                    t0 = 2
+                                                    mem32[a0 + seq.SeqStrip.channel] = t0:32
+                                                    t0 = seq.SEQ_KIND_COMPOSITOR
+                                                    mem32[a0 + seq.SeqStrip.kind] = t0:32
+                                                    t0 = 48
+                                                    mem32[a0 + seq.SeqStrip.start_frame] = t0:32
+                                                    t0 = 96
+                                                    mem32[a0 + seq.SeqStrip.end_frame] = t0:32
+                                                    a0 += seq.SeqStrip.name
+                                                    addr @a1, s_clip_grade
+                                                    a2 = 10
+                                                    invoke mem.copy
+
+                                                    addr_stack @a0, frame.stl
+                                                    a1 = seq.SeqTimeline.SIZE
+                                                    invoke mem.zero
+                                                    addr_stack @a0, frame.stl
+                                                    addr_stack @t0, frame.strips
+                                                    mem64[a0 + seq.SeqTimeline.strips_ptr] = t0
+                                                    t0 = 2
+                                                    mem32[a0 + seq.SeqTimeline.strip_count] = t0:32
+                                                    t0 = 24
+                                                    mem32[a0 + seq.SeqTimeline.fps] = t0:32
+                                                    t0 = 256
+                                                    mem32[a0 + seq.SeqTimeline.width] = t0:32
+                                                    mem32[a0 + seq.SeqTimeline.height] = t0:32
+                                                    t0 = 96
+                                                    mem32[a0 + seq.SeqTimeline.total_frames] = t0:32
+
+                                                    addr_stack @a0, frame.stl
+                                                    addr_stack @a1, frame.exp_bb
+                                                    invoke seq.seq_export_otio
+                                                else
+                                                    r0 = abi0.REGI_ERR_IO
+                                                end
                                             end
                                         end
                                     end

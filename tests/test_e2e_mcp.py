@@ -34,7 +34,7 @@ def main() -> None:
 
     # 1. CLI --version & spec
     v = subprocess.run([REGI, "--version"], capture_output=True, text=True, check=True)
-    assert "regigigas 0.7.0-m7" in v.stdout
+    assert "regigigas 0.8.0-m8" in v.stdout
     sp = subprocess.run([REGI, "spec"], capture_output=True, text=True, check=True)
     assert "Regigigas script:" in sp.stdout
 
@@ -303,10 +303,33 @@ def main() -> None:
     m7_png = open(f"{WS}/cli_m7_fast_gi.png", "rb").read()
     assert m7_png[:8] == b"\x89PNG\r\n\x1a\n" and len(m7_png) > 1000
 
+    # 2e. M8 End-to-End Job Recipe: 3D/SDF Render -> 87-Node Compositor -> 128-Ch Sequence + OTIO JSON!
+    rm8 = subprocess.run(
+        [REGI, "eval", script_m7, "--out", "cli_m8_comp.png"],
+        cwd=WS,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "rev=r1 parts=4" in rm8.stdout, rm8.stdout
+    m8_png = open(f"{WS}/cli_m8_comp.png", "rb").read()
+    assert m8_png[:8] == b"\x89PNG\r\n\x1a\n" and len(m8_png) > 1000 and m8_png != m7_png
+
+    rm8_otio = subprocess.run(
+        [REGI, "eval", script_m7, "--out", "cli_m8_timeline.otio"],
+        cwd=WS,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    otio_doc = json.loads(open(f"{WS}/cli_m8_timeline.otio").read())
+    assert otio_doc["OTIO_SCHEMA"] == "Timeline.1"
+    assert len(otio_doc["tracks"]["children"][0]["children"]) == 2
+
     print(
         f"PASS: test_e2e_mcp ({os.path.getsize(REGI)} B binary; CLI bevel+CSG+4-view PNG in {cli_ms:.1f}ms; "
-        f"M5+M6+M7 sculpt+bend_ik+cloth_drape+stroke_ribbon+stroke_loop WT=ok; "
-        f"all 8 formats PNG/SVG/OBJ/STL/PLY/GLB/3MF/VOX valid; WAL1 + openat2 jail + CAS + O(1) restore)"
+        f"M5-M8 sculpt+IK+cloth+drawing+Compositor/Sequencer+OTIO WT=ok; "
+        f"all 9 formats PNG/SVG/OBJ/STL/PLY/GLB/3MF/VOX/OTIO valid; WAL1 + openat2 jail + CAS + O(1) restore)"
     )
 
 
