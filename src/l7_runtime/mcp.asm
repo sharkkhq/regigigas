@@ -13,6 +13,7 @@ import "src/l4_render/path_trace/integrator.asm" as pt
 import "src/l3_domain/sequencer/sequencer.asm" as seq
 import "src/l5_lang/eval.asm" as ev
 import "src/l5_lang/topics.asm" as topics
+import "src/l6_io/io_util.asm" as iou
 import "src/l6_io/export.asm" as exp
 import "src/l6_io/codec_vox.asm" as vox
 import "src/l6_io/codec_extra.asm" as extio
@@ -386,7 +387,7 @@ _jw_write_id:
                 a2 -= t1
             end
             a0 = jw
-            invoke js.json_w_raw
+            invoke js.writer_raw
         end
         ret
     end
@@ -1172,7 +1173,7 @@ mcp_handle_line:
             a0 = jwp
             a1 = resp_buf
             movi @a2, MCP_RESP_CAP
-            invoke js.json_w_init
+            invoke js.writer_init
 
             // Parse JSON-RPC request line
             a0 = mem64[stack + frame.line_p]
@@ -1180,20 +1181,20 @@ mcp_handle_line:
             a2 = mem64[srv + McpServer.work_base]
             a3 = MCP_MAX_TOKS
             a4 = docp
-            invoke js.json_parse
+            invoke js.parse
             if r0 == 0 then
                 a0 = jwp
                 addr @a1, s_rpc_err_parse
                 addr @a2, s_rpc_err_parse_end
                 a2 -= a1
-                invoke js.json_w_raw
+                invoke js.writer_raw
                 r0 = mem64[jwp + js.JsonWriter.len]
             else
                 // Lookup "id" — if absent, this is a silent JSON-RPC notification!
                 a0 = docp
                 a1 = 0
                 addr @a2, s_k_id
-                invoke js.json_obj_get
+                invoke js.object_get
                 if r0 <s 0 then
                     r0 = 0
                 else
@@ -1203,7 +1204,7 @@ mcp_handle_line:
                     a0 = docp
                     a1 = 0
                     addr @a2, s_k_method
-                    invoke js.json_obj_get
+                    invoke js.object_get
                     mem64[stack + frame.m_tok] = r0
 
                     // Emit JSON-RPC prefix + exact caller ID echo
@@ -1211,7 +1212,7 @@ mcp_handle_line:
                     addr @a1, s_rpc_pre
                     addr @a2, s_rpc_pre_end
                     a2 -= a1
-                    invoke js.json_w_raw
+                    invoke js.writer_raw
 
                     a0 = jwp
                     a1 = docp
@@ -1225,51 +1226,51 @@ mcp_handle_line:
                         addr @a1, s_rpc_err_method
                         addr @a2, s_rpc_err_method_end
                         a2 -= a1
-                        invoke js.json_w_raw
+                        invoke js.writer_raw
                     else
                         a0 = docp
                         a1 = t0
                         addr @a2, s_m_init
-                        invoke js.json_tok_str_eq
+                        invoke js.token_equals
                         if r0 ~= 0 then
                             a0 = jwp
                             addr @a1, s_res_init_tail
                             addr @a2, s_res_init_tail_end
                             a2 -= a1
-                            invoke js.json_w_raw
+                            invoke js.writer_raw
                         else
                             a0 = docp
                             a1 = mem64[stack + frame.m_tok]
                             addr @a2, s_m_ping
-                            invoke js.json_tok_str_eq
+                            invoke js.token_equals
                             if r0 ~= 0 then
                                 a0 = jwp
                                 addr @a1, s_res_ping_tail
                                 addr @a2, s_res_ping_tail_end
                                 a2 -= a1
-                                invoke js.json_w_raw
+                                invoke js.writer_raw
                             else
                                 a0 = docp
                                 a1 = mem64[stack + frame.m_tok]
                                 addr @a2, s_m_tools_list
-                                invoke js.json_tok_str_eq
+                                invoke js.token_equals
                                 if r0 ~= 0 then
                                     a0 = jwp
                                     addr @a1, s_res_tools_tail
                                     addr @a2, s_res_tools_tail_end
                                     a2 -= a1
-                                    invoke js.json_w_raw
+                                    invoke js.writer_raw
                                 else
                                     a0 = docp
                                     a1 = mem64[stack + frame.m_tok]
                                     addr @a2, s_m_tools_call
-                                    invoke js.json_tok_str_eq
+                                    invoke js.token_equals
                                     if r0 == 0 then
                                         a0 = jwp
                                         addr @a1, s_rpc_err_method
                                         addr @a2, s_rpc_err_method_end
                                         a2 -= a1
-                                        invoke js.json_w_raw
+                                        invoke js.writer_raw
                                     else
                                         // ==== tools/call ====
                                         a0 = tbb
@@ -1288,7 +1289,7 @@ mcp_handle_line:
                                         a0 = docp
                                         a1 = 0
                                         addr @a2, s_k_params
-                                        invoke js.json_obj_get
+                                        invoke js.object_get
                                         mem64[stack + frame.p_tok] = r0
                                         if r0 <s 0 then
                                             t0 = 1
@@ -1297,13 +1298,13 @@ mcp_handle_line:
                                             a1 = r0
                                             a0 = docp
                                             addr @a2, s_k_name
-                                            invoke js.json_obj_get
+                                            invoke js.object_get
                                             mem64[stack + frame.name_tok] = r0
 
                                             a0 = docp
                                             a1 = mem64[stack + frame.p_tok]
                                             addr @a2, s_k_arguments
-                                            invoke js.json_obj_get
+                                            invoke js.object_get
                                             mem64[stack + frame.args_tok] = r0
 
                                             // Optional inline:boolean (defaults to true)
@@ -1311,11 +1312,11 @@ mcp_handle_line:
                                                 a1 = r0
                                                 a0 = docp
                                                 addr @a2, s_k_inline
-                                                invoke js.json_obj_get
+                                                invoke js.object_get
                                                 if r0 >=s 0 then
                                                     a1 = r0
                                                     a0 = docp
-                                                    invoke js.json_as_bool
+                                                    invoke js.as_bool
                                                     if r0 ~= 0 then
                                                         mem64[stack + frame.inl_flag] = r1
                                                     end
@@ -1326,13 +1327,13 @@ mcp_handle_line:
                                             a0 = docp
                                             a1 = mem64[stack + frame.name_tok]
                                             addr @a2, s_t_eval
-                                            invoke js.json_tok_str_eq
+                                            invoke js.token_equals
                                             if r0 ~= 0 then
                                                 // ==== VERB 1: eval ====
                                                 a0 = docp
                                                 a1 = mem64[stack + frame.args_tok]
                                                 addr @a2, s_k_src
-                                                invoke js.json_obj_get
+                                                invoke js.object_get
                                                 if r0 <s 0 then
                                                     t0 = 1
                                                     mem64[stack + frame.is_err] = t0
@@ -1343,7 +1344,7 @@ mcp_handle_line:
                                                     movi @t0, MCP_OFF_SRC
                                                     a2 += t0
                                                     movi @a3, 65535
-                                                    invoke js.json_unescape_str
+                                                    invoke js.unescape
                                                     if r0 <s 0 then
                                                         t0 = 1
                                                         mem64[stack + frame.is_err] = t0
@@ -1356,7 +1357,7 @@ mcp_handle_line:
                                                         a0 = docp
                                                         a1 = mem64[stack + frame.args_tok]
                                                         addr @a2, s_k_tx
-                                                        invoke js.json_obj_get
+                                                        invoke js.object_get
                                                         if r0 >=s 0 then
                                                             t0 = mem32[srv + McpServer.tx_open]
                                                             if t0 ~= 0 then
@@ -1399,7 +1400,7 @@ mcp_handle_line:
                                                                 a0 = docp
                                                                 a1 = mem64[stack + frame.args_tok]
                                                                 addr @a2, s_k_base
-                                                                invoke js.json_obj_get
+                                                                invoke js.object_get
                                                                 if r0 >=s 0 then
                                                                     a1 = r0
                                                                     a0 = docp
@@ -1407,7 +1408,7 @@ mcp_handle_line:
                                                                     movi @t1, MCP_OFF_EXP
                                                                     a2 += t1
                                                                     a3 = 64
-                                                                    invoke js.json_unescape_str
+                                                                    invoke js.unescape
                                                                     if r0 >s 0 then
                                                                         a1 = r0
                                                                         a0 = mem64[srv + McpServer.work_base]
@@ -1507,7 +1508,7 @@ mcp_handle_line:
                                                                             a0 = docp
                                                                             a1 = mem64[stack + frame.args_tok]
                                                                             addr @a2, s_k_out
-                                                                            invoke js.json_obj_get
+                                                                            invoke js.object_get
                                                                             if r0 >=s 0 then
                                                                                 mem64[stack + frame.out_arr_tok] = r0
                                                                                 // Read array element count from JsonToken.size
@@ -1526,7 +1527,7 @@ mcp_handle_line:
                                                                                     a0 = docp
                                                                                     a1 = mem64[stack + frame.out_arr_tok]
                                                                                     a2 = t0
-                                                                                    invoke js.json_arr_get
+                                                                                    invoke js.array_get
                                                                                     if r0 >=s 0 then
                                                                                         a1 = r0
                                                                                         a0 = docp
@@ -1534,7 +1535,7 @@ mcp_handle_line:
                                                                                         movi @t1, MCP_OFF_SRC
                                                                                         a2 += t1
                                                                                         a3 = 250
-                                                                                        invoke js.json_unescape_str
+                                                                                        invoke js.unescape
                                                                                         if r0 >s 0 then
                                                                                             mem64[stack + frame.tmp_len] = r0
                                                                                             a3 = r0
@@ -1575,13 +1576,13 @@ mcp_handle_line:
                                                 a0 = docp
                                                 a1 = mem64[stack + frame.name_tok]
                                                 addr @a2, s_t_inspect
-                                                invoke js.json_tok_str_eq
+                                                invoke js.token_equals
                                                 if r0 ~= 0 then
                                                     // ==== VERB 2: inspect ====
                                                     a0 = docp
                                                     a1 = mem64[stack + frame.args_tok]
                                                     addr @a2, s_k_topic
-                                                    invoke js.json_obj_get
+                                                    invoke js.object_get
                                                     if r0 >=s 0 then
                                                         // 1-Hop LZ4 Progressive Disclosure: inspect(topic, page?)
                                                         a1 = r0
@@ -1590,7 +1591,7 @@ mcp_handle_line:
                                                         movi @t0, MCP_OFF_SRC
                                                         a2 += t0
                                                         a3 = 64
-                                                        invoke js.json_unescape_str
+                                                        invoke js.unescape
                                                         mem64[stack + frame.src_len] = r0
 
                                                         t0 = 0
@@ -1598,7 +1599,7 @@ mcp_handle_line:
                                                         a0 = docp
                                                         a1 = mem64[stack + frame.args_tok]
                                                         addr @a2, s_k_page
-                                                        invoke js.json_obj_get
+                                                        invoke js.object_get
                                                         if r0 >=s 0 then
                                                             a1 = r0
                                                             a0 = docp
@@ -1606,7 +1607,7 @@ mcp_handle_line:
                                                             movi @t0, MCP_OFF_SRC + 128
                                                             a2 += t0
                                                             a3 = 56
-                                                            invoke js.json_unescape_str
+                                                            invoke js.unescape
                                                             if r0 >s 0 then
                                                                 mem64[stack + frame.tmp_len] = r0
                                                             end
@@ -1647,7 +1648,7 @@ mcp_handle_line:
                                                         a0 = docp
                                                         a1 = mem64[stack + frame.args_tok]
                                                         addr @a2, s_k_rev
-                                                        invoke js.json_obj_get
+                                                        invoke js.object_get
                                                         if r0 >=s 0 then
                                                             a1 = r0
                                                             a0 = docp
@@ -1655,7 +1656,7 @@ mcp_handle_line:
                                                             movi @t0, MCP_OFF_SRC
                                                             a2 += t0
                                                             a3 = 64
-                                                            invoke js.json_unescape_str
+                                                            invoke js.unescape
                                                             if r0 >s 0 then
                                                                 a1 = r0
                                                                 a0 = mem64[srv + McpServer.work_base]
@@ -1685,7 +1686,7 @@ mcp_handle_line:
                                                         a0 = docp
                                                         a1 = mem64[stack + frame.args_tok]
                                                         addr @a2, s_k_query
-                                                        invoke js.json_obj_get
+                                                        invoke js.object_get
                                                         if r0 >=s 0 then
                                                             a1 = r0
                                                             a0 = docp
@@ -1693,7 +1694,7 @@ mcp_handle_line:
                                                             movi @t0, MCP_OFF_SRC
                                                             a2 += t0
                                                             a3 = 250
-                                                            invoke js.json_unescape_str
+                                                            invoke js.unescape
                                                             a1 = r0
                                                             a0 = mem64[srv + McpServer.work_base]
                                                             movi @t0, MCP_OFF_SRC
@@ -1713,7 +1714,7 @@ mcp_handle_line:
                                                             a0 = docp
                                                             a1 = mem64[stack + frame.args_tok]
                                                             addr @a2, s_k_since
-                                                            invoke js.json_obj_get
+                                                            invoke js.object_get
                                                             if r0 >=s 0 then
                                                                 a1 = r0
                                                                 a0 = docp
@@ -1721,7 +1722,7 @@ mcp_handle_line:
                                                                 movi @t0, MCP_OFF_SRC
                                                                 a2 += t0
                                                                 a3 = 64
-                                                                invoke js.json_unescape_str
+                                                                invoke js.unescape
                                                                 a1 = r0
                                                                 a0 = mem64[srv + McpServer.work_base]
                                                                 movi @t0, MCP_OFF_SRC
@@ -1735,7 +1736,7 @@ mcp_handle_line:
                                                                 invoke bb.push_bytes
                                                                 a0 = tbb
                                                                 a1 = mem64[stack + frame.base_id]
-                                                                invoke ev._bb_push_u64
+                                                                invoke iou.bb_push_u64_dec
                                                                 a0 = tbb
                                                                 addr @a1, s_since_mid
                                                                 addr @a2, s_since_mid_end
@@ -1744,7 +1745,7 @@ mcp_handle_line:
                                                                 a0 = mem64[stack + frame.rev_ptr]
                                                                 a1 = mem64[a0 + abi0.Revision.revision_id]
                                                                 a0 = tbb
-                                                                invoke ev._bb_push_u64
+                                                                invoke iou.bb_push_u64_dec
                                                                 a0 = tbb
                                                                 addr @a1, s_since_recs
                                                                 addr @a2, s_since_recs_end
@@ -1753,13 +1754,13 @@ mcp_handle_line:
                                                                 a0 = mem64[stack + frame.rev_ptr]
                                                                 a1 = mem32[a0 + abi0.Revision.record_count]
                                                                 a0 = tbb
-                                                                invoke ev._bb_push_u64
+                                                                invoke iou.bb_push_u64_dec
                                                             else
                                                                 // inspect(id: "<Name>")
                                                                 a0 = docp
                                                                 a1 = mem64[stack + frame.args_tok]
                                                                 addr @a2, s_k_id
-                                                                invoke js.json_obj_get
+                                                                invoke js.object_get
                                                                 if r0 >=s 0 then
                                                                     a1 = r0
                                                                     a0 = docp
@@ -1767,7 +1768,7 @@ mcp_handle_line:
                                                                     movi @t0, MCP_OFF_SRC
                                                                     a2 += t0
                                                                     a3 = 64
-                                                                    invoke js.json_unescape_str
+                                                                    invoke js.unescape
                                                                     mem64[stack + frame.tmp_len] = r0
                                                                     a2 = r0
                                                                     a0 = mem64[stack + frame.rev_ptr]
@@ -1805,7 +1806,7 @@ mcp_handle_line:
                                                                         addr_stack @t0, frame.inv_l
                                                                         a1 = mem32[t0 + abi0.MeshInvariants.v_count]
                                                                         a0 = tbb
-                                                                        invoke ev._bb_push_u64
+                                                                        invoke iou.bb_push_u64_dec
                                                                         a0 = tbb
                                                                         addr @a1, s_rec_f
                                                                         a2 = 3
@@ -1813,7 +1814,7 @@ mcp_handle_line:
                                                                         addr_stack @t0, frame.inv_l
                                                                         a1 = mem32[t0 + abi0.MeshInvariants.f_count]
                                                                         a0 = tbb
-                                                                        invoke ev._bb_push_u64
+                                                                        invoke iou.bb_push_u64_dec
                                                                         a0 = tbb
                                                                         addr @a1, s_rec_wt
                                                                         a2 = 4
@@ -1821,7 +1822,7 @@ mcp_handle_line:
                                                                         addr_stack @t0, frame.inv_l
                                                                         a1 = mem32[t0 + abi0.MeshInvariants.watertight]
                                                                         a0 = tbb
-                                                                        invoke ev._bb_push_u64
+                                                                        invoke iou.bb_push_u64_dec
                                                                     end
                                                                 else
                                                                     a0 = mem64[stack + frame.rev_ptr]
@@ -1843,13 +1844,13 @@ mcp_handle_line:
                                                     a0 = docp
                                                     a1 = mem64[stack + frame.name_tok]
                                                     addr @a2, s_t_tx
-                                                    invoke js.json_tok_str_eq
+                                                    invoke js.token_equals
                                                     if r0 ~= 0 then
                                                         // ==== VERB 3: tx (begin | commit | abort | restore | cancel) ====
                                                         a0 = docp
                                                         a1 = mem64[stack + frame.args_tok]
                                                         addr @a2, s_k_action
-                                                        invoke js.json_obj_get
+                                                        invoke js.object_get
                                                         mem64[stack + frame.out_arr_tok] = r0
                                                         if r0 <s 0 then
                                                             t0 = 1
@@ -1858,7 +1859,7 @@ mcp_handle_line:
                                                             a1 = r0
                                                             a0 = docp
                                                             addr @a2, s_act_begin
-                                                            invoke js.json_tok_str_eq
+                                                            invoke js.token_equals
                                                             if r0 ~= 0 then
                                                                 t0 = mem32[srv + McpServer.tx_open]
                                                                 if t0 ~= 0 then
@@ -1893,7 +1894,7 @@ mcp_handle_line:
                                                                         invoke bb.push_bytes
                                                                         a0 = tbb
                                                                         a1 = mem64[srv + McpServer.open_tx + store.StoreTx.base_rev_id]
-                                                                        invoke ev._bb_push_u64
+                                                                        invoke iou.bb_push_u64_dec
                                                                         a0 = tbb
                                                                         addr @a1, s_quote_close
                                                                         a2 = 2
@@ -1904,7 +1905,7 @@ mcp_handle_line:
                                                                 a0 = docp
                                                                 a1 = mem64[stack + frame.out_arr_tok]
                                                                 addr @a2, s_act_commit
-                                                                invoke js.json_tok_str_eq
+                                                                invoke js.token_equals
                                                                 if r0 ~= 0 then
                                                                     t0 = mem32[srv + McpServer.tx_open]
                                                                     if t0 == 0 then
@@ -1954,7 +1955,7 @@ mcp_handle_line:
                                                                             a0 = mem64[stack + frame.rev_ptr]
                                                                             a1 = mem64[a0 + abi0.Revision.revision_id]
                                                                             a0 = tbb
-                                                                            invoke ev._bb_push_u64
+                                                                            invoke iou.bb_push_u64_dec
                                                                             a0 = tbb
                                                                             addr @a1, s_tx_recs
                                                                             addr @a2, s_tx_recs_end
@@ -1963,7 +1964,7 @@ mcp_handle_line:
                                                                             a0 = mem64[stack + frame.rev_ptr]
                                                                             a1 = mem32[a0 + abi0.Revision.record_count]
                                                                             a0 = tbb
-                                                                            invoke ev._bb_push_u64
+                                                                            invoke iou.bb_push_u64_dec
                                                                             a0 = tbb
                                                                             addr @a1, s_brace_close
                                                                             a2 = 1
@@ -1974,7 +1975,7 @@ mcp_handle_line:
                                                                     a0 = docp
                                                                     a1 = mem64[stack + frame.out_arr_tok]
                                                                     addr @a2, s_act_abort
-                                                                    invoke js.json_tok_str_eq
+                                                                    invoke js.token_equals
                                                                     if r0 ~= 0 then
                                                                         t0 = mem32[srv + McpServer.tx_open]
                                                                         if t0 == 0 then
@@ -2002,12 +2003,12 @@ mcp_handle_line:
                                                                         a0 = docp
                                                                         a1 = mem64[stack + frame.out_arr_tok]
                                                                         addr @a2, s_act_restore
-                                                                        invoke js.json_tok_str_eq
+                                                                        invoke js.token_equals
                                                                         if r0 ~= 0 then
                                                                             a0 = docp
                                                                             a1 = mem64[stack + frame.args_tok]
                                                                             addr @a2, s_k_rev
-                                                                            invoke js.json_obj_get
+                                                                            invoke js.object_get
                                                                             if r0 <s 0 then
                                                                                 t0 = 1
                                                                                 mem64[stack + frame.is_err] = t0
@@ -2023,7 +2024,7 @@ mcp_handle_line:
                                                                                 movi @t0, MCP_OFF_SRC
                                                                                 a2 += t0
                                                                                 a3 = 64
-                                                                                invoke js.json_unescape_str
+                                                                                invoke js.unescape
                                                                                 a1 = r0
                                                                                 a0 = mem64[srv + McpServer.work_base]
                                                                                 movi @t0, MCP_OFF_SRC
@@ -2064,7 +2065,7 @@ mcp_handle_line:
                                                                                     invoke bb.push_bytes
                                                                                     a0 = tbb
                                                                                     a1 = mem64[stack + frame.base_id]
-                                                                                    invoke ev._bb_push_u64
+                                                                                    invoke iou.bb_push_u64_dec
                                                                                     a0 = tbb
                                                                                     addr @a1, s_tx_head
                                                                                     addr @a2, s_tx_head_end
@@ -2073,7 +2074,7 @@ mcp_handle_line:
                                                                                     a0 = mem64[stack + frame.rev_ptr]
                                                                                     a1 = mem64[a0 + abi0.Revision.revision_id]
                                                                                     a0 = tbb
-                                                                                    invoke ev._bb_push_u64
+                                                                                    invoke iou.bb_push_u64_dec
                                                                                     a0 = tbb
                                                                                     addr @a1, s_quote_close
                                                                                     a2 = 2
@@ -2099,7 +2100,7 @@ mcp_handle_line:
                                                         a0 = docp
                                                         a1 = mem64[stack + frame.args_tok]
                                                         addr @a2, s_k_spec
-                                                        invoke js.json_obj_get
+                                                        invoke js.object_get
                                                         if r0 <s 0 then
                                                             t0 = 1
                                                             mem64[stack + frame.is_err] = t0
@@ -2110,7 +2111,7 @@ mcp_handle_line:
                                                             movi @t0, MCP_OFF_SRC
                                                             a2 += t0
                                                             a3 = 250
-                                                            invoke js.json_unescape_str
+                                                            invoke js.unescape
                                                             mem64[stack + frame.tmp_len] = r0
 
                                                             // Resolve pinned "rev" (with refcount++) or fallback to head (with refcount++)
@@ -2121,7 +2122,7 @@ mcp_handle_line:
                                                             a0 = docp
                                                             a1 = mem64[stack + frame.args_tok]
                                                             addr @a2, s_k_rev
-                                                            invoke js.json_obj_get
+                                                            invoke js.object_get
                                                             if r0 >=s 0 then
                                                                 a1 = r0
                                                                 a0 = docp
@@ -2129,7 +2130,7 @@ mcp_handle_line:
                                                                 movi @t0, MCP_OFF_EXP
                                                                 a2 += t0
                                                                 a3 = 64
-                                                                invoke js.json_unescape_str
+                                                                invoke js.unescape
                                                                 if r0 >s 0 then
                                                                     a1 = r0
                                                                     a0 = mem64[srv + McpServer.work_base]
@@ -2210,7 +2211,7 @@ mcp_handle_line:
                                             addr @a2, s_res_tool_open_end
                                         end
                                         a2 -= a1
-                                        invoke js.json_w_raw
+                                        invoke js.writer_raw
 
                                         a0 = tbb
                                         invoke bb.len
@@ -2219,7 +2220,7 @@ mcp_handle_line:
                                         a1 = mem64[srv + McpServer.work_base]
                                         movi @t0, MCP_OFF_TEXT
                                         a1 += t0
-                                        invoke js.json_w_string
+                                        invoke js.writer_string
 
                                         t0 = mem64[stack + frame.b64_len]
                                         if t0 >u 0 then
@@ -2227,26 +2228,26 @@ mcp_handle_line:
                                             addr @a1, s_res_img_mid
                                             addr @a2, s_res_img_mid_end
                                             a2 -= a1
-                                            invoke js.json_w_raw
+                                            invoke js.writer_raw
 
                                             a0 = jwp
                                             a1 = mem64[srv + McpServer.work_base]
                                             movi @t0, MCP_OFF_B64
                                             a1 += t0
                                             a2 = mem64[stack + frame.b64_len]
-                                            invoke js.json_w_raw
+                                            invoke js.writer_raw
 
                                             a0 = jwp
                                             addr @a1, s_res_img_end
                                             addr @a2, s_res_img_end_end
                                             a2 -= a1
-                                            invoke js.json_w_raw
+                                            invoke js.writer_raw
                                         else
                                             a0 = jwp
                                             addr @a1, s_res_tool_close
                                             addr @a2, s_res_tool_close_end
                                             a2 -= a1
-                                            invoke js.json_w_raw
+                                            invoke js.writer_raw
                                         end
                                     end
                                 end

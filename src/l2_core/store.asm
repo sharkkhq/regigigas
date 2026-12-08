@@ -303,7 +303,7 @@ _chunk_retain:
         frame save abi.lr, align 16
             if a0 ~= 0 then
                 a1 = 1
-                invoke atom.atomic_fetch_add_u32
+                invoke atom.fetch_add_u32
             end
         end
         ret
@@ -362,7 +362,7 @@ _trie_release:
             if node ~= 0 then
                 a0 = node
                 a1 = 1
-                invoke atom.atomic_fetch_sub_u32
+                invoke atom.fetch_sub_u32
                 if r0 == 1 then
                     if lvl == 0 then
                         t0 = 0
@@ -374,7 +374,7 @@ _trie_release:
                             if leaf ~= 0 then
                                 a0 = leaf
                                 a1 = 1
-                                invoke atom.atomic_fetch_sub_u32
+                                invoke atom.fetch_sub_u32
                                 if r0 == 1 then
                                     i1 = 0
                                     while i1 <u 64 do
@@ -384,7 +384,7 @@ _trie_release:
                                         a0 = mem64[t0 + TrieNode.entries]
                                         if a0 ~= 0 then
                                             a1 = 1
-                                            invoke atom.atomic_fetch_sub_u32
+                                            invoke atom.fetch_sub_u32
                                             if r0 == 1 then
                                                 t0 = i1
                                                 t0 <<= 3
@@ -417,7 +417,7 @@ _trie_release:
                             a0 = mem64[t0 + TrieNode.entries]
                             if a0 ~= 0 then
                                 a1 = 1
-                                invoke atom.atomic_fetch_sub_u32
+                                invoke atom.fetch_sub_u32
                                 if r0 == 1 then
                                     t0 = i1
                                     t0 <<= 3
@@ -669,7 +669,7 @@ store_head_acquire:
                 a0 = rev
                 a0 += abi0.Revision.refcount
                 a1 = 1
-                invoke atom.atomic_fetch_add_u32
+                invoke atom.fetch_add_u32
             end
             r0 = rev
         end
@@ -690,7 +690,7 @@ store_rev_release:
                 a0 = rev
                 a0 += abi0.Revision.refcount
                 a1 = 1
-                invoke atom.atomic_fetch_sub_u32
+                invoke atom.fetch_sub_u32
                 if r0 == 1 then
                     // Release root trie and defer-reclaim revision struct
                     a1 = mem64[rev + abi0.Revision.root_trie_ptr]
@@ -756,7 +756,7 @@ store_rev_acquire_by_id:
                 a0 = rev
                 a0 += abi0.Revision.refcount
                 a1 = 1
-                invoke atom.atomic_fetch_add_u32
+                invoke atom.fetch_add_u32
             end
             r0 = rev
         end
@@ -1292,7 +1292,7 @@ store_tx_upsert:
                             if q ~= 0 then
                                 a0 = q
                                 a1 = 1
-                                invoke atom.atomic_fetch_sub_u32
+                                invoke atom.fetch_sub_u32
                                 if r0 == 1 then
                                     a0 = st
                                     a1 = q

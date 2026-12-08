@@ -222,7 +222,7 @@ _brw_close_client:
                     a1 = sys.EPOLL_CTL_DEL
                     a3 = 0
                     a4 = 0
-                    invoke epl.epoll_ctl
+                    invoke epl.ctl
                     a0 = mem32[bcl + BrwClient.fd]
                     invoke linux.close
                 end
@@ -346,7 +346,7 @@ _brw_send_frame:
                         a2 = r0
                         a0 = mem32[bcl + BrwClient.fd]
                         a1 = mem64[stack + frame.ws_p]
-                        invoke net.net_send_all
+                        invoke net.send_all
                         if r0 <s 0 then
                             r0 = abi0.REGI_ERR_IO
                         else
@@ -490,7 +490,7 @@ _brw_handle_http:
                         a2 = r0
                         a0 = mem32[bcl + BrwClient.fd]
                         a1 = hbuf
-                        invoke net.net_send_all
+                        invoke net.send_all
                     end
                     r0 = 0
                 else
@@ -518,7 +518,7 @@ _brw_handle_http:
                                 a2 = r0
                                 a0 = mem32[bcl + BrwClient.fd]
                                 a1 = hbuf
-                                invoke net.net_send_all
+                                invoke net.send_all
                             end
                             r0 = 0
                         else
@@ -559,7 +559,7 @@ _brw_handle_http:
                                             a2 = r0
                                             a0 = mem32[bcl + BrwClient.fd]
                                             a1 = hbuf
-                                            invoke net.net_send_all
+                                            invoke net.send_all
                                             if r0 <s 0 then
                                                 r0 = 0
                                             else
@@ -607,7 +607,7 @@ _brw_handle_http:
                                     a2 = r0
                                     a0 = mem32[bcl + BrwClient.fd]
                                     a1 = hbuf
-                                    invoke net.net_send_all
+                                    invoke net.send_all
                                 end
                             end
                             r0 = 0
@@ -623,7 +623,7 @@ _brw_handle_http:
                                 a2 = r0
                                 a0 = mem32[bcl + BrwClient.fd]
                                 a1 = hbuf
-                                invoke net.net_send_all
+                                invoke net.send_all
                             end
                             r0 = 0
                         end
@@ -719,7 +719,7 @@ _brw_handle_ws:
                                 a2 = r0
                                 a0 = mem32[bcl + BrwClient.fd]
                                 addr_stack @a1, frame.pong_buf
-                                invoke net.net_send_all
+                                invoke net.send_all
                             end
                             t0 = 0
                             mem32[bcl + BrwClient.recv_len] = t0:32
@@ -731,27 +731,27 @@ _brw_handle_ws:
                             addr_stack @a2, frame.toks
                             a3 = 32
                             a4 = docp
-                            invoke js.json_parse
+                            invoke js.parse
                             if r0 ~= 0 then
                                 a0 = docp
                                 a1 = 0
                                 addr @a2, s_k_cmd
-                                invoke js.json_obj_get
+                                invoke js.object_get
                                 if r0 >=s 0 then
                                     mem64[stack + frame.pay_l] = r0
                                     a1 = r0
                                     a0 = docp
                                     addr @a2, s_c_view
-                                    invoke js.json_tok_str_eq
+                                    invoke js.token_equals
                                     if r0 ~= 0 then
                                         a0 = docp
                                         a1 = 0
                                         addr @a2, s_k_mode
-                                        invoke js.json_obj_get
+                                        invoke js.object_get
                                         if r0 >=s 0 then
                                             a1 = r0
                                             a0 = docp
-                                            invoke js.json_as_u32
+                                            invoke js.as_u32
                                             if r0 ~= 0 then
                                                 if r1 <=u 4 then
                                                     mem32[bcl + pev.ViewerLease.view_mode] = r1:32
@@ -764,16 +764,16 @@ _brw_handle_ws:
                                         a0 = docp
                                         a1 = mem64[stack + frame.pay_l]
                                         addr @a2, s_c_scrub
-                                        invoke js.json_tok_str_eq
+                                        invoke js.token_equals
                                         if r0 ~= 0 then
                                             a0 = docp
                                             a1 = 0
                                             addr @a2, s_k_rev
-                                            invoke js.json_obj_get
+                                            invoke js.object_get
                                             if r0 >=s 0 then
                                                 a1 = r0
                                                 a0 = docp
-                                                invoke js.json_as_u32
+                                                invoke js.as_u32
                                                 if r0 ~= 0 then
                                                     a2 = r1
                                                     a0 = bcl
@@ -789,7 +789,7 @@ _brw_handle_ws:
                                             a0 = docp
                                             a1 = mem64[stack + frame.pay_l]
                                             addr @a2, s_c_live
-                                            invoke js.json_tok_str_eq
+                                            invoke js.token_equals
                                             if r0 ~= 0 then
                                                 a0 = bcl
                                                 a1 = mem64[bsrv + BrowserPreview.st]
@@ -855,7 +855,7 @@ browser_thread_main:
                 // Check atomic shutdown flag
                 a0 = mem64[bsrv + BrowserPreview.bus]
                 a0 += pev.PreviewBus.stop_flag
-                invoke atom.atomic_load_acq_u32
+                invoke atom.load_acquire_u32
                 if r0 ~= 0 then
                     break
                 end
@@ -865,7 +865,7 @@ browser_thread_main:
                 addr_stack @a1, frame.evs
                 a2 = 16
                 a3 = 100
-                invoke epl.epoll_wait
+                invoke epl.wait
                 if r0 >s 0 then
                     mem64[stack + frame.nev] = r0
                     t0 = 0
@@ -882,7 +882,7 @@ browser_thread_main:
                             // Accept incoming TCP client!
                             a0 = mem32[bsrv + BrowserPreview.listen_fd]
                             a1 = 1              // SOCK_NONBLOCK
-                            invoke net.net_tcp_accept
+                            invoke net.tcp_accept
                             if r0 >=s 0 then
                                 mem64[stack + frame.cfd] = r0
                                 // Find free BrwClient slot (0..7)
@@ -922,7 +922,7 @@ browser_thread_main:
                                     a3 = sys.EPOLLIN | sys.EPOLLHUP
                                     a4 = i
                                     a4 += BRW_TAG_CLIENT_BASE
-                                    invoke epl.epoll_ctl
+                                    invoke epl.ctl
                                 end
                             end
                         elseif a1 == BRW_TAG_EFD then
@@ -995,7 +995,7 @@ browser_thread_main:
                                         t0 -= a2
                                         a2 = t0
                                         a0 = mem32[bcl + BrwClient.fd]
-                                        invoke net.net_recv_some
+                                        invoke net.recv_some
                                         if r0 <=s 0 then
                                             // EOF or fatal socket error -> release lease & close!
                                             t0 = -sys.EAGAIN
@@ -1114,7 +1114,7 @@ browser_preview_start:
                         movi @a0, BRW_IPV4_LOOPBACK
                         a1 = mem16[bsrv + BrowserPreview.port]
                         a2 = 16
-                        invoke net.net_tcp_listen
+                        invoke net.tcp_listen
                         if r0 <s 0 then
                             r0 = abi0.REGI_ERR_IO
                         else
@@ -1122,7 +1122,7 @@ browser_preview_start:
 
                             // 5. Create epoll watching listen_fd + PREVIEW_CHAN_HTTP eventfd2
                             movi @a0, sys.EPOLL_CLOEXEC
-                            invoke epl.epoll_create
+                            invoke epl.create
                             if r0 <s 0 then
                                 r0 = abi0.REGI_ERR_IO
                             else
@@ -1133,14 +1133,14 @@ browser_preview_start:
                                 a2 = mem32[bsrv + BrowserPreview.listen_fd]
                                 a3 = sys.EPOLLIN
                                 a4 = BRW_TAG_LISTEN
-                                invoke epl.epoll_ctl
+                                invoke epl.ctl
 
                                 a0 = mem32[bsrv + BrowserPreview.epfd]
                                 a1 = sys.EPOLL_CTL_ADD
                                 a2 = mem32[bus + pev.PreviewChan.SIZE + pev.PreviewChan.efd]
                                 a3 = sys.EPOLLIN
                                 a4 = BRW_TAG_EFD
-                                invoke epl.epoll_ctl
+                                invoke epl.ctl
 
                                 // 6. Spawn background preview server thread!
                                 addr @a0, browser_thread_main
@@ -1150,7 +1150,7 @@ browser_preview_start:
                                 a2 += t0
                                 a3 = bsrv
                                 a3 += BrowserPreview.ctid
-                                invoke thr.thread_spawn
+                                invoke thr.spawn
                                 if r0 <=s 0 then
                                     r0 = abi0.REGI_ERR_IO
                                 else
@@ -1182,7 +1182,7 @@ browser_preview_stop:
                 invoke pev.preview_bus_signal_stop
                 a0 = bsrv
                 a0 += BrowserPreview.ctid
-                invoke thr.thread_join
+                invoke thr.join
                 t0 = 0
                 mem32[bsrv + BrowserPreview.started] = t0:32
             end

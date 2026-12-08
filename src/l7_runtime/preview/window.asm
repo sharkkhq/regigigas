@@ -457,7 +457,7 @@ _nwin_render_and_present:
             // 7. Present XRGB8888 framebuffer via Wayland SHM / X11
             a0 = mem64[np + NativePreview.work_base]
             a1 = xrgb
-            invoke lwin.win_present_xrgb32
+            invoke lwin.present_xrgb32
         end
         ret
     end
@@ -485,7 +485,7 @@ _nwin_poll_input:
             a0 = lw
             movi @a2, NWIN_MAX_DIM
             movi @a3, NWIN_MAX_DIM
-            invoke lwin.win_check_resize
+            invoke lwin.check_resize
             if r0 == 1 then
                 dirty = 1
             end
@@ -493,7 +493,7 @@ _nwin_poll_input:
             repeat
                 a0 = lw
                 addr_stack @a1, frame.ev
-                invoke lwin.win_next_event
+                invoke lwin.next_event
                 if r0 == 0 then
                     break
                 end
@@ -993,7 +993,7 @@ _nwin_worker_main:
 
                 a0 = np
                 a0 += NativePreview.pool_stop
-                invoke atom.atomic_load_acq_u32
+                invoke atom.load_acquire_u32
                 if r0 ~= 0 then
                     break
                 end
@@ -1059,20 +1059,20 @@ native_thread_main:
             movi @a3, NWIN_W
             movi @a4, NWIN_H
             addr @a5, s_win_title
-            invoke lwin.win_open
+            invoke lwin.open
             if r0 == 0 then
                 t0 = 1
                 mem64[stack + frame.win_open] = t0
 
                 a0 = lw
-                invoke lwin.win_fd
+                invoke lwin.fd
                 if r0 >=s 0 then
                     a2 = r0
                     a0 = epfd
                     a1 = sys.EPOLL_CTL_ADD
                     a3 = sys.EPOLLIN
                     a4 = NWIN_TAG_WIN
-                    invoke epl.epoll_ctl
+                    invoke epl.ctl
                 end
 
                 a0 = np
@@ -1090,7 +1090,7 @@ native_thread_main:
                 repeat
                     a0 = mem64[np + NativePreview.bus]
                     a0 += pev.PreviewBus.stop_flag
-                    invoke atom.atomic_load_acq_u32
+                    invoke atom.load_acquire_u32
                     if r0 ~= 0 then
                         break
                     end
@@ -1115,7 +1115,7 @@ native_thread_main:
                     a0 = epfd
                     addr_stack @a1, frame.ev_arr
                     a2 = 8
-                    invoke epl.epoll_wait
+                    invoke epl.wait
                     mem64[stack + frame.n_ev] = r0
 
                     t0 = mem32[np + NativePreview.has_anim]
@@ -1161,7 +1161,7 @@ native_thread_main:
 
                     a0 = lw
                     a1 = 0
-                    invoke lwin.win_pump
+                    invoke lwin.pump
                     a0 = np
                     invoke _nwin_poll_input
                     if r0 ~= 0 then
@@ -1190,7 +1190,7 @@ native_thread_main:
             t0 = mem64[stack + frame.win_open]
             if t0 ~= 0 then
                 a0 = lw
-                invoke lwin.win_close
+                invoke lwin.close
             end
         end
         ret
@@ -1275,7 +1275,7 @@ native_preview_start:
                         mem64[np + NativePreview.work_base] = wbase
 
                         movi @a0, sys.EPOLL_CLOEXEC
-                        invoke epl.epoll_create
+                        invoke epl.create
                         if r0 <s 0 then
                             a0 = wbase
                             movi @a1, NWIN_WORK_BYTES
@@ -1296,7 +1296,7 @@ native_preview_start:
                             a2 = mem32[bus + pev.PreviewChan.efd]
                             a3 = sys.EPOLLIN
                             a4 = NWIN_TAG_EFD
-                            invoke epl.epoll_ctl
+                            invoke epl.ctl
 
                             // Initialize 8-thread futex barriers & spawn 7 persistent render workers!
                             a0 = np
@@ -1338,7 +1338,7 @@ native_preview_start:
 
                                 addr @a0, _nwin_worker_main
                                 mem64[stack + frame.env_v] = a4
-                                invoke thr.thread_spawn
+                                invoke thr.spawn
                                 a4 = mem64[stack + frame.env_v]
                                 if r0 <=s 0 then
                                     break
@@ -1359,7 +1359,7 @@ native_preview_start:
                                 a2 += t0
                                 a3 = np
                                 a3 += NativePreview.ctid
-                                invoke thr.thread_spawn
+                                invoke thr.spawn
                                 if r0 >s 0 then
                                     t0 = 1
                                     mem32[np + NativePreview.started] = t0:32
@@ -1383,13 +1383,13 @@ native_preview_start:
                                     a0 = np
                                     a0 += NativePreview.pool_stop
                                     a1 = 1
-                                    invoke atom.atomic_store_rel_u32
+                                    invoke atom.store_release_u32
 
                                     // Wait until all `spawned` workers (1..7 < target=8) have arrived at bar_start (epoch=0)
                                     repeat
                                         a0 = np
                                         a0 += NativePreview.bar_start + thr.Barrier.arrived
-                                        invoke atom.atomic_load_acq_u32
+                                        invoke atom.load_acquire_u32
                                         a4 = mem64[stack + frame.spawned]
                                     until r0:32 == a4:32
 
@@ -1397,7 +1397,7 @@ native_preview_start:
                                     a0 = np
                                     a0 += NativePreview.bar_start + thr.Barrier.epoch
                                     a1 = 1
-                                    invoke atom.atomic_store_rel_u32
+                                    invoke atom.store_release_u32
 
                                     a0 = np
                                     a0 += NativePreview.bar_start + thr.Barrier.epoch
@@ -1413,7 +1413,7 @@ native_preview_start:
                                         a0 += np
                                         a0 += NativePreview.w_ctids
                                         mem64[stack + frame.env_v] = a1
-                                        invoke thr.thread_join
+                                        invoke thr.join
                                         a1 = mem64[stack + frame.env_v]
                                         a1 += 1
                                         a4 = mem64[stack + frame.spawned]
@@ -1466,7 +1466,7 @@ native_preview_stop:
 
                 a0 = np
                 a0 += NativePreview.ctid
-                invoke thr.thread_join
+                invoke thr.join
 
                 t0 = 0
                 mem32[np + NativePreview.started] = t0:32
@@ -1478,7 +1478,7 @@ native_preview_stop:
                 a0 = np
                 a0 += NativePreview.pool_stop
                 a1 = 1
-                invoke atom.atomic_store_rel_u32
+                invoke atom.store_release_u32
 
                 a0 = np
                 a0 += NativePreview.bar_start
@@ -1491,7 +1491,7 @@ native_preview_stop:
                     a0 += np
                     a0 += NativePreview.w_ctids
                     mem64[np + NativePreview._pad2] = a1
-                    invoke thr.thread_join
+                    invoke thr.join
                     a1 = mem64[np + NativePreview._pad2]
                     a1 += 1
                 end

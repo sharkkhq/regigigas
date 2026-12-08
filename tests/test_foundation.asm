@@ -121,7 +121,7 @@ run_tests:
                                         addr @a0, g_jw
                                         addr @a1, g_jbuf
                                         a2 = 128
-                                        invoke js.json_w_init
+                                        invoke js.writer_init
 
                                         // Format 3.5 (0x400c000000000000) via Ryu shortest -> "3.5"
                                         movi @a0, 0x400c000000000000
@@ -134,7 +134,7 @@ run_tests:
                                             a2 = r0
                                             addr @a0, g_jw
                                             addr @a1, g_fbuf
-                                            invoke js.json_w_raw
+                                            invoke js.writer_raw
                                             if r0 == 0 then
                                                 r0 = 21
                                             else

@@ -263,7 +263,7 @@ preview_bus_enable_chan:
                                 a0 = chn
                                 a0 += PreviewChan.active
                                 a1 = t0
-                                invoke atom.atomic_store_rel_u32
+                                invoke atom.store_release_u32
                                 r0 = abi0.REGI_OK
                             end
                         end
@@ -289,7 +289,7 @@ preview_bus_signal_stop:
             a0 = bus
             a0 += PreviewBus.stop_flag
             a1 = 1
-            invoke atom.atomic_store_rel_u32
+            invoke atom.store_release_u32
 
             t0 = 1
             mem64[stack + frame.one_u64] = t0
@@ -374,7 +374,7 @@ preview_bus_emit:
             a0 = bus
             a0 += PreviewBus.seq_no
             a1 = 1
-            invoke atom.atomic_fetch_add_u32
+            invoke atom.fetch_add_u32
             r0 += 1
             mem64[stack + frame.seq_v] = r0
 
@@ -414,7 +414,7 @@ preview_bus_emit:
                 a0 <<= 8
                 a0 += bus
                 a0 += PreviewChan.active
-                invoke atom.atomic_load_acq_u32
+                invoke atom.load_acquire_u32
                 if r0 ~= 0 then
                     a0 = i
                     a0 <<= 8
@@ -428,14 +428,14 @@ preview_bus_emit:
                         a0 += bus
                         a0 += PreviewChan.dropped_seq
                         a1 = mem64[stack + frame.seq_v]
-                        invoke atom.atomic_store_rel_u32
+                        invoke atom.store_release_u32
 
                         a0 = i
                         a0 <<= 8
                         a0 += bus
                         a0 += PreviewChan.drop_count
                         a1 = 1
-                        invoke atom.atomic_fetch_add_u32
+                        invoke atom.fetch_add_u32
                     end
 
                     // Always signal eventfd2 (even on drop!) so viewer wakes and resyncs!
@@ -711,7 +711,7 @@ viewer_lease_consume_chan:
             // Check atomic dropped_seq watermark (handles the case where the FINAL event was dropped!)
             a0 = chn
             a0 += PreviewChan.dropped_seq
-            invoke atom.atomic_load_acq_u32
+            invoke atom.load_acquire_u32
             t1 = mem32[ls + ViewerLease.last_seq]
             if r0 >u t1 then
                 mem32[ls + ViewerLease.last_seq] = r0:32
