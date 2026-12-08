@@ -32,6 +32,7 @@ import "src/l3_domain/rig/armature.asm" as rig
 import "src/l3_domain/physics/soft_cloth.asm" as cloth
 import "src/l3_domain/drawing/drawing.asm" as drw
 import "src/l6_io/import_glb.asm" as iglb
+import "src/l6_io/anim_glb.asm" as aglb
 import "src/l3_domain/modifiers.asm" as mods
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
@@ -2111,6 +2112,76 @@ _eval_try_m5_op:
                                                 matched = r0
                                             else
                                                 matched = abi0.REGI_ERR_PARSE
+                                            end
+                                        end
+                                    else
+                                        // 7. Real 151-bone glTF Skeletal Animation: | anim("clip.glb", time_sec)
+                                        a0 = mem64[stack + frame.kw_p]
+                                        a1 = mem64[stack + frame.kw_l]
+                                        addr @a2, s_kw_anim
+                                        a3 = 4
+                                        invoke _span_eq_lit
+                                        if r0 ~= 0 then
+                                            a0 = curp
+                                            invoke _cur_skip_ws
+                                            t0 = mem64[curp + EvalCur.pos]
+                                            t1 = mem64[curp + EvalCur.len]
+                                            if t0 >=u t1 then
+                                                matched = abi0.REGI_ERR_PARSE
+                                            else
+                                                a0 = mem64[curp + EvalCur.src]
+                                                a1 = mem8[a0 + t0]
+                                                if a1 == '"' then
+                                                    t0 += 1
+                                                    mem64[stack + frame.v0] = t0        // path start
+                                                    while t0 <u t1 do
+                                                        a2 = mem8[a0 + t0]
+                                                        if a2 == '"' then
+                                                            break
+                                                        end
+                                                        t0 += 1
+                                                    end
+                                                    a2 = t0
+                                                    a1 = mem64[stack + frame.v0]
+                                                    a2 -= a1
+                                                    mem64[stack + frame.v1] = a2        // path len
+                                                    if t0 <u t1 then
+                                                        t0 += 1
+                                                    end
+                                                    mem64[curp + EvalCur.pos] = t0
+
+                                                    // Skip optional comma + parse time_sec expression
+                                                    a0 = curp
+                                                    invoke _cur_skip_ws
+                                                    t0 = mem64[curp + EvalCur.pos]
+                                                    t1 = mem64[curp + EvalCur.len]
+                                                    if t0 <u t1 then
+                                                        a0 = mem64[curp + EvalCur.src]
+                                                        t1 = mem8[a0 + t0]
+                                                        if t1 == ',' then
+                                                            t0 += 1
+                                                            mem64[curp + EvalCur.pos] = t0
+                                                        end
+                                                    end
+                                                    a0 = sess
+                                                    a1 = curp
+                                                    invoke _eval_expr
+                                                    if r1 ~= 0 then
+                                                        matched = r1
+                                                    else
+                                                        a3 = r0                         // time_sec_f64
+                                                        movi @a0, sys.AT_FDCWD
+                                                        a1 = mem64[curp + EvalCur.src]
+                                                        t0 = mem64[stack + frame.v0]
+                                                        a1 += t0
+                                                        a2 = mem64[stack + frame.v1]
+                                                        a4 = mp
+                                                        invoke aglb.glb_apply_anim_jailed
+                                                        matched = r0
+                                                    end
+                                                else
+                                                    matched = abi0.REGI_ERR_PARSE
+                                                end
                                             end
                                         end
                                     end

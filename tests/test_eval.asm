@@ -41,6 +41,7 @@ import "src/l3_domain/rig/armature.asm" as rig
 import "src/l3_domain/physics/soft_cloth.asm" as cloth
 import "src/l3_domain/drawing/drawing.asm" as drw
 import "src/l6_io/import_glb.asm" as iglb
+import "src/l6_io/anim_glb.asm" as aglb
 import "src/l3_domain/modifiers.asm" as mods
 import "src/l5_lang/eval.asm" as ev
 
@@ -247,6 +248,7 @@ emit rig.text
 emit cloth.text
 emit drw.text
 emit iglb.text
+emit aglb.text
 emit mods.text
 emit ev.text
 
@@ -274,6 +276,7 @@ emit def.rodata
 emit png.rodata
 emit ev.rodata
 emit iglb.rodata
+emit aglb.rodata
 
 align 0x1000
 ro_end:

@@ -53,6 +53,7 @@ import "src/l6_io/codec/blend.asm" as blnd
 import "src/l6_io/codec/usd_scene.asm" as usdc
 import "src/l6_io/codec/image_io.asm" as imgio
 import "src/l6_io/import_glb.asm" as iglb
+import "src/l6_io/anim_glb.asm" as aglb
 
 ehdr:
     emit elf.elf64_wx3_header(entry=_start, base=ehdr, rx_size=rx_end - ehdr, ro_off=ro_start - ehdr, ro_vaddr=ro_start, ro_size=ro_end - ro_start, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=mem_end - rw_start)
@@ -435,6 +436,7 @@ emit blnd.text
 emit usdc.text
 emit imgio.text
 emit iglb.text
+emit aglb.text
 
 align 0x1000
 rx_end:
@@ -454,6 +456,7 @@ emit blnd.rodata
 emit usdc.rodata
 emit imgio.rodata
 emit iglb.rodata
+emit aglb.rodata
 
 align 0x1000
 ro_end:
