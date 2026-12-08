@@ -53,9 +53,11 @@ remesh_decimate_qem:
             mem32[dst + abi0.EditMesh.mat_mr] = t0:32
             t0 = mem32[src + abi0.EditMesh.vert_count]
             mem64[stack + frame.vc] = t0
-            t0 = mem32[src + abi0.EditMesh.tri_count]
-            mem64[stack + frame.tc] = t0
-
+            t1 = mem32[src + abi0.EditMesh.tri_count]
+            mem64[stack + frame.tc] = t1
+            if t0 == 0 then
+                r0 = abi0.REGI_OK
+            else
             a0 = src
             addr_stack @a1, frame.inv
             invoke em.mesh_compute_invariants
@@ -115,11 +117,17 @@ remesh_decimate_qem:
             end
             mem64[stack + frame.nz] = r0
 
-            // Allocate 640 KiB:
-            //   +0..524287:   4096 * 128 B Qef3 slots (zero-initialized!)
-            //   +524288..540671: 4096 * 4 B cell->new_vid table
-            //   +540672..655359: up to 28672 * 4 B old_vid->cell_idx table
-            movi @a0, 655360
+            // Dynamically allocate working buffer:
+            //   +0..524287:          4096 * 128 B Qef3 slots (zero-initialized)
+            //   +524288..540671:     4096 * 4 B cell->new_vid table (0xFFFFFFFF sentinel)
+            //   +540672..buf_sz-1:   page-aligned src.vert_count * 4 B old_vid->cell_idx table
+            a0 = mem64[stack + frame.vc]
+            a0 <<= 2
+            a0 += 4095
+            movi @t0, 0xFFFFFFFFFFFFF000
+            a0 &= t0
+            movi @t0, 540672
+            a0 += t0
             mem64[stack + frame.buf_sz] = a0
             a1 = sys.PROT_READ | sys.PROT_WRITE
             invoke linux.mmap_anon
@@ -134,6 +142,12 @@ remesh_decimate_qem:
                 movi @t0, 16384
                 a0 += t0
                 mem64[stack + frame.map_p] = a0
+
+                // Sentinel-fill vid_p with 0xFFFFFFFF so unallocated cells never snap to vertex 0
+                a0 = mem64[stack + frame.vid_p]
+                a1 = 0xFF
+                movi @a2, 16384
+                invoke mem.set
 
                 // 1. Assign every source vertex to its spatial cell index
                 i = 0
@@ -525,9 +539,16 @@ remesh_decimate_qem:
                                 a3 = mem32[t0 + a2]
                                 a2 = mem32[t0 + a1]
                                 a1 = mem32[t0 + a0]
-                                a0 = dst
-                                a4 = mem64[stack + frame.mat]
-                                invoke em.mesh_add_tri
+                                movi @t1, 0xFFFFFFFF
+                                if a1 ~= t1 then
+                                    if a2 ~= t1 then
+                                        if a3 ~= t1 then
+                                            a0 = dst
+                                            a4 = mem64[stack + frame.mat]
+                                            invoke em.mesh_add_tri
+                                        end
+                                    end
+                                end
                             end
                         end
                     end
@@ -540,6 +561,7 @@ remesh_decimate_qem:
                 a1 = mem64[stack + frame.buf_sz]
                 invoke linux.munmap
                 r0 = abi0.REGI_OK
+            end
             end
         end
         ret

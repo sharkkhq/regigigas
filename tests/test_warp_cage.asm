@@ -149,11 +149,11 @@ run_tests:
                 end
             end
 
-            // Verify exact Frobenius bound: j_inv = diag(0.5, 1, 1) -> ||j_inv||_F = sqrt(2.25) = 1.5
+            // Verify tightened spectral Lipschitz bound: j_inv = diag(0.5, 1, 1) -> sigma_max = 1.0 * 1.01 = 1.01
             t0 = mem64[stack + frame.status]
             if t0 == 0 then
                 a0 = mem64[cage + wc.WarpCage.l_max]
-                movi @a1, 0x3FF8000000000000    // 1.5
+                movi @a1, 0x3FF028F5C28F5C29    // 1.01
                 invoke _near_1e5
                 if r0 == 0 then
                     t0 = 14
@@ -273,7 +273,7 @@ run_tests:
             t0 = mem64[stack + frame.status]
             if t0 == 0 then
                 a0 = mem64[stack + frame.lip]
-                movi @a1, 0xBFE5555555555555    // -2/3 = -1.0 / 1.5
+                movi @a1, 0xBFEFAEE41E6A7498    // -1.0 / 1.01
                 invoke _near_1e5
                 if r0 == 0 then
                     t0 = 15
@@ -396,6 +396,71 @@ run_tests:
                 t1 = -1
                 if r0 ~= t1 then
                     t0 = 19
+                    mem64[stack + frame.status] = t0
+                end
+            end
+
+            // 6. Regression: millimeter-scale cage (half_ext = 0.001) certifies cleanly with l_max ~ 1.01!
+            t0 = mem64[stack + frame.status]
+            if t0 == 0 then
+                a0 = cage
+                addr @a1, g_rest_xyz
+                a2 = defp
+                addr @a3, g_tets
+                movi @a4, 0x3F50624DD2F1A9FC    // half_ext = 0.001 (1 mm)
+                invoke wc.warp_cage_build_box6
+
+                a0 = cage
+                invoke wc.warp_cage_certify
+                if r0 ~= abi0.REGI_OK then
+                    t0 = 20
+                    mem64[stack + frame.status] = t0
+                end
+            end
+
+            t0 = mem64[stack + frame.status]
+            if t0 == 0 then
+                a0 = mem64[cage + wc.WarpCage.l_max]
+                movi @a1, 0x3FF028F5C28F5C29    // 1.01
+                invoke _near_1e5
+                if r0 == 0 then
+                    t0 = 21
+                    mem64[stack + frame.status] = t0
+                end
+            end
+
+            // 7. Regression: +Inf coordinate in def_xyz rejected with REGI_ERR_INVAL
+            t0 = mem64[stack + frame.status]
+            if t0 == 0 then
+                movi @t1, 0x7FF0000000000000    // +Inf
+                mem64[defp + 0] = t1
+                a0 = cage
+                invoke wc.warp_cage_certify
+                movi @t1, abi0.REGI_ERR_INVAL
+                if r0 ~= t1 then
+                    t0 = 22
+                    mem64[stack + frame.status] = t0
+                end
+            end
+
+            // 8. Regression: out-of-bounds TetCell index rejected with REGI_ERR_INVAL
+            t0 = mem64[stack + frame.status]
+            if t0 == 0 then
+                a0 = cage
+                addr @a1, g_rest_xyz
+                a2 = defp
+                addr @a3, g_tets
+                movi @a4, 0x3FF0000000000000    // rebuild valid cage
+                invoke wc.warp_cage_build_box6
+
+                addr @a0, g_tets
+                t1 = 99                         // >= vert_count (8)
+                mem32[a0 + wc.TetCell.i2] = t1:32
+                a0 = cage
+                invoke wc.warp_cage_certify
+                movi @t1, abi0.REGI_ERR_INVAL
+                if r0 ~= t1 then
+                    t0 = 23
                     mem64[stack + frame.status] = t0
                 end
             end

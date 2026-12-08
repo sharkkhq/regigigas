@@ -228,10 +228,12 @@ mod_mirror_mesh:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(vc: u64, tc: u64, vx: u64, vy: u64, vz: u64, msk: u64, bit_m: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(vc: u64, tc: u64, vx: u64, vy: u64, vz: u64, msk: u64, bit_m: u64, rc: u64), align 16
             let mp @ abi.s0, i @ abi.s1, axi @ abi.s2, vbase @ abi.s3
             mp = a0
             mem64[stack + frame.msk] = a1
+            t0 = abi0.REGI_OK
+            mem64[stack + frame.rc] = t0
 
             // Apply mirroring sequentially for each set axis bit (X=0, Y=1, Z=2)
             t0 = 1
@@ -253,6 +255,10 @@ mod_mirror_mesh:
                     a2 <<= 1
                     a0 = mp
                     invoke _mod_ensure_cap
+                    if r0 ~= 0 then
+                        mem64[stack + frame.rc] = r0
+                        break
+                    end
 
                     // Duplicate vertices with negated coordinate along axi
                     i = 0
@@ -323,7 +329,7 @@ mod_mirror_mesh:
                 mem64[stack + frame.bit_m] = t0
                 axi += 1
             end
-            r0 = abi0.REGI_OK
+            r0 = mem64[stack + frame.rc]
         end
         ret
     end
@@ -351,6 +357,7 @@ mod_array_linear:
             t0 = mem32[mp + abi0.EditMesh.tri_count]
             mem64[stack + frame.tc] = t0
 
+            r0 = abi0.REGI_OK
             if a1 >u 1 then
                 a1 = mem64[stack + frame.vc]
                 t0 = mem64[stack + frame.cnt]
@@ -359,9 +366,10 @@ mod_array_linear:
                 a2 *= t0
                 a0 = mp
                 invoke _mod_ensure_cap
-                k = 1
-                t1 = mem64[stack + frame.cnt]
-                while k <u t1 do
+                if r0 == 0 then
+                    k = 1
+                    t1 = mem64[stack + frame.cnt]
+                    while k <u t1 do
                     vbase = mem32[mp + abi0.EditMesh.vert_count]
                     a0 = k
                     invoke fm.i64_to_f64
@@ -440,8 +448,9 @@ mod_array_linear:
                     k += 1
                     t1 = mem64[stack + frame.cnt]
                 end
+                    r0 = abi0.REGI_OK
+                end
             end
-            r0 = abi0.REGI_OK
         end
         ret
     end
@@ -723,11 +732,11 @@ mod_subdivide_mid:
             a2 <<= 2
             a0 = mp
             invoke _mod_ensure_cap
-
-            // Split every triangle (v0,v1,v2) into 4 sub-triangles with deduplicated shared edge midpoints!
-            i = 0
-            t1 = mem64[stack + frame.tc]
-            while i <u t1 do
+            if r0 == 0 then
+                // Split every triangle (v0,v1,v2) into 4 sub-triangles with deduplicated shared edge midpoints!
+                i = 0
+                t1 = mem64[stack + frame.tc]
+                while i <u t1 do
                 t0 = i
                 t0 <<= 2
                 a0 = mem64[mp + abi0.EditMesh.tris_i0]
@@ -889,8 +898,9 @@ mod_subdivide_mid:
 
                 i += 1
                 t1 = mem64[stack + frame.tc]
+                end
+                r0 = abi0.REGI_OK
             end
-            r0 = abi0.REGI_OK
         end
         ret
     end

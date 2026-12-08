@@ -233,12 +233,79 @@ run_tests:
                                                 if r0 ~= t0 then
                                                     r0 = 12
                                                 else
-                                                    a0 = 1
-                                                    addr @a1, s_pass
-                                                    addr @a2, s_pass_end
-                                                    a2 -= a1
-                                                    invoke linux.write_all
-                                                    r0 = 0
+                                                    // ---- 7. Regression: FOP_CTX_PUSH_XFORM with inv_scale <= 0 rejected! ----
+                                                    a0 = op
+                                                    a1 = 256
+                                                    invoke mem.zero
+                                                    t0 = tv.FOP_CTX_PUSH_XFORM
+                                                    mem16[op + 0 + tv.FieldOp.opcode] = t0
+                                                    // p[3] = 0.0f (inv_scale <= 0)
+                                                    t0 = tv.FOP_PRIM_SPHERE
+                                                    mem16[op + 64 + tv.FieldOp.opcode] = t0
+                                                    movi @t0, 0x3F800000
+                                                    mem32[op + 64 + tv.FieldOp.p + 0] = t0:32
+                                                    t0 = tv.FOP_CTX_POP
+                                                    mem16[op + 128 + tv.FieldOp.opcode] = t0
+                                                    a0 = op
+                                                    a1 = 3
+                                                    a2 = 0
+                                                    a3 = 0
+                                                    invoke tv.tape_verify_field
+                                                    movi @t0, abi0.REGI_ERR_INVAL
+                                                    if r1 ~= t0 then
+                                                        r0 = 13
+                                                    else
+                                                        // ---- 8. Regression: FOP_CTX_PUSH_XFORM inv_scale = 2.0f -> L_max == 2.0! ----
+                                                        movi @t0, 0x40000000            // 2.0f
+                                                        mem32[op + 0 + tv.FieldOp.p + 12] = t0:32
+                                                        a0 = op
+                                                        a1 = 3
+                                                        a2 = 0
+                                                        a3 = 0
+                                                        invoke tv.tape_verify_field
+                                                        if r1 ~= abi0.REGI_OK then
+                                                            r0 = 14
+                                                        else
+                                                            movi @t0, 0x4000000000000000 // exact 2.0 f64
+                                                            if r0 ~= t0 then
+                                                                r0 = 15
+                                                            else
+                                                                // ---- 9. Regression: OOB xform_idx & OOB param_offset rejected! ----
+                                                                t0 = 2
+                                                                mem32[op + 0 + tv.FieldOp.xform_idx] = t0:32
+                                                                a0 = op
+                                                                a1 = 3
+                                                                a2 = 0
+                                                                a3 = 2                  // xcnt = 2, idx = 2 -> OOB!
+                                                                invoke tv.tape_verify_field
+                                                                movi @t0, abi0.REGI_ERR_INVAL
+                                                                if r1 ~= t0 then
+                                                                    r0 = 16
+                                                                else
+                                                                    t0 = 0
+                                                                    mem32[op + 0 + tv.FieldOp.xform_idx] = t0:32
+                                                                    t0 = 1
+                                                                    mem16[op + 64 + tv.FieldOp.param_offset] = t0
+                                                                    a0 = op
+                                                                    a1 = 3
+                                                                    a2 = 1              // pcnt = 1, param_offset = 1 -> OOB!
+                                                                    a3 = 1
+                                                                    invoke tv.tape_verify_field
+                                                                    movi @t0, abi0.REGI_ERR_INVAL
+                                                                    if r1 ~= t0 then
+                                                                        r0 = 17
+                                                                    else
+                                                                        a0 = 1
+                                                                        addr @a1, s_pass
+                                                                        addr @a2, s_pass_end
+                                                                        a2 -= a1
+                                                                        invoke linux.write_all
+                                                                        r0 = 0
+                                                                    end
+                                                                end
+                                                            end
+                                                        end
+                                                    end
                                                 end
                                             end
                                         end

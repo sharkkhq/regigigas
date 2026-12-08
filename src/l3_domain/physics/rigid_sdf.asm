@@ -228,24 +228,48 @@ force_field_eval:
                     mem64[outp + 16] = r0
 
                 elseif t0 == FORCE_HARMONIC then
-                    // Spring pull toward origin: F = -strength * rv - falloff * vel
+                    // Spring pull toward origin with damping: F = -strength * rv - falloff * vel
                     a0 = mem64[ff + ForceField.strength]
                     invoke fm.f64_neg
                     mem64[stack + frame.scale] = r0
+
                     a1 = r0
                     addr_stack @t0, frame.rv
                     a0 = mem64[t0 + 0]
                     invoke fm.f64_mul
                     mem64[outp + 0] = r0
+                    a0 = mem64[ff + ForceField.falloff]
+                    a1 = mem64[vp + 0]
+                    invoke fm.f64_mul
+                    a1 = r0
+                    a0 = mem64[outp + 0]
+                    invoke fm.f64_sub
+                    mem64[outp + 0] = r0
+
                     addr_stack @t0, frame.rv
                     a0 = mem64[t0 + 8]
                     a1 = mem64[stack + frame.scale]
                     invoke fm.f64_mul
                     mem64[outp + 8] = r0
+                    a0 = mem64[ff + ForceField.falloff]
+                    a1 = mem64[vp + 8]
+                    invoke fm.f64_mul
+                    a1 = r0
+                    a0 = mem64[outp + 8]
+                    invoke fm.f64_sub
+                    mem64[outp + 8] = r0
+
                     addr_stack @t0, frame.rv
                     a0 = mem64[t0 + 16]
                     a1 = mem64[stack + frame.scale]
                     invoke fm.f64_mul
+                    mem64[outp + 16] = r0
+                    a0 = mem64[ff + ForceField.falloff]
+                    a1 = mem64[vp + 16]
+                    invoke fm.f64_mul
+                    a1 = r0
+                    a0 = mem64[outp + 16]
+                    invoke fm.f64_sub
                     mem64[outp + 16] = r0
 
                 elseif t0 == FORCE_VORTEX then
@@ -690,22 +714,73 @@ rb_step_sdf_ccd:
                                 invoke fm.f64_add
                                 mem64[rb + RigidBody.vz] = r0
 
-                                // Tangent damping by (1 - friction)
+                                // Tangential-only friction: v = v_n + (1 - friction) * (v - v_n), preserving restitution!
+                                a0 = rb
+                                a0 += RigidBody.vx
+                                addr_stack @a1, frame.nrm
+                                invoke fm.vec3_dot
+                                mem64[stack + frame.vn] = r0
+
                                 movi @a0, RB_F64_ONE
                                 a1 = mem64[rb + RigidBody.friction]
                                 invoke fm.f64_sub
                                 mem64[stack + frame.imp] = r0
+
+                                // X component
+                                addr_stack @t0, frame.nrm
+                                a0 = mem64[t0 + 0]
+                                a1 = mem64[stack + frame.vn]
+                                invoke fm.f64_mul
+                                addr_stack @t0, frame.ftmp
+                                mem64[t0 + 0] = r0              // vn_x
                                 a1 = r0
                                 a0 = mem64[rb + RigidBody.vx]
-                                invoke fm.f64_mul
+                                invoke fm.f64_sub               // vt_x = vx - vn_x
+                                a0 = r0
+                                a1 = mem64[stack + frame.imp]
+                                invoke fm.f64_mul               // vt_x * (1 - friction)
+                                a0 = r0
+                                addr_stack @t0, frame.ftmp
+                                a1 = mem64[t0 + 0]
+                                invoke fm.f64_add
                                 mem64[rb + RigidBody.vx] = r0
+
+                                // Y component
+                                addr_stack @t0, frame.nrm
+                                a0 = mem64[t0 + 8]
+                                a1 = mem64[stack + frame.vn]
+                                invoke fm.f64_mul
+                                addr_stack @t0, frame.ftmp
+                                mem64[t0 + 8] = r0              // vn_y
+                                a1 = r0
                                 a0 = mem64[rb + RigidBody.vy]
+                                invoke fm.f64_sub
+                                a0 = r0
                                 a1 = mem64[stack + frame.imp]
                                 invoke fm.f64_mul
+                                a0 = r0
+                                addr_stack @t0, frame.ftmp
+                                a1 = mem64[t0 + 8]
+                                invoke fm.f64_add
                                 mem64[rb + RigidBody.vy] = r0
+
+                                // Z component
+                                addr_stack @t0, frame.nrm
+                                a0 = mem64[t0 + 16]
+                                a1 = mem64[stack + frame.vn]
+                                invoke fm.f64_mul
+                                addr_stack @t0, frame.ftmp
+                                mem64[t0 + 16] = r0             // vn_z
+                                a1 = r0
                                 a0 = mem64[rb + RigidBody.vz]
+                                invoke fm.f64_sub
+                                a0 = r0
                                 a1 = mem64[stack + frame.imp]
                                 invoke fm.f64_mul
+                                a0 = r0
+                                addr_stack @t0, frame.ftmp
+                                a1 = mem64[t0 + 16]
+                                invoke fm.f64_add
                                 mem64[rb + RigidBody.vz] = r0
 
                                 t0 = mem64[stack + frame.hits]
@@ -848,7 +923,9 @@ rb_step_pair_collide:
                     t0 = 1
                     mem64[stack + frame.hit] = t0
 
-                    // Separate by pen = (rsum - dist) / wsum
+                    // Separate by pen = (rsum - dist) / wsum:
+                    //   a.pos -= nrm * pen * a.inv_mass
+                    //   b.pos += nrm * pen * b.inv_mass
                     a0 = mem64[stack + frame.rsum]
                     a1 = mem64[stack + frame.dist]
                     invoke fm.f64_sub
@@ -856,6 +933,66 @@ rb_step_pair_collide:
                     a1 = mem64[stack + frame.wsum]
                     invoke fm.f64_div
                     mem64[stack + frame.pen] = r0
+
+                    // sep_a = pen * a.inv_mass
+                    a0 = r0
+                    a1 = mem64[ra + RigidBody.inv_mass]
+                    invoke fm.f64_mul
+                    mem64[stack + frame.jimp] = r0
+                    a1 = r0
+                    addr_stack @t0, frame.nrm
+                    a0 = mem64[t0 + 0]
+                    invoke fm.f64_mul
+                    a1 = r0
+                    a0 = mem64[ra + RigidBody.px]
+                    invoke fm.f64_sub
+                    mem64[ra + RigidBody.px] = r0
+                    addr_stack @t0, frame.nrm
+                    a0 = mem64[t0 + 8]
+                    a1 = mem64[stack + frame.jimp]
+                    invoke fm.f64_mul
+                    a1 = r0
+                    a0 = mem64[ra + RigidBody.py]
+                    invoke fm.f64_sub
+                    mem64[ra + RigidBody.py] = r0
+                    addr_stack @t0, frame.nrm
+                    a0 = mem64[t0 + 16]
+                    a1 = mem64[stack + frame.jimp]
+                    invoke fm.f64_mul
+                    a1 = r0
+                    a0 = mem64[ra + RigidBody.pz]
+                    invoke fm.f64_sub
+                    mem64[ra + RigidBody.pz] = r0
+
+                    // sep_b = pen * b.inv_mass
+                    a0 = mem64[stack + frame.pen]
+                    a1 = mem64[rb + RigidBody.inv_mass]
+                    invoke fm.f64_mul
+                    mem64[stack + frame.jimp] = r0
+                    a1 = r0
+                    addr_stack @t0, frame.nrm
+                    a0 = mem64[t0 + 0]
+                    invoke fm.f64_mul
+                    a1 = r0
+                    a0 = mem64[rb + RigidBody.px]
+                    invoke fm.f64_add
+                    mem64[rb + RigidBody.px] = r0
+                    addr_stack @t0, frame.nrm
+                    a0 = mem64[t0 + 8]
+                    a1 = mem64[stack + frame.jimp]
+                    invoke fm.f64_mul
+                    a1 = r0
+                    a0 = mem64[rb + RigidBody.py]
+                    invoke fm.f64_add
+                    mem64[rb + RigidBody.py] = r0
+                    addr_stack @t0, frame.nrm
+                    a0 = mem64[t0 + 16]
+                    a1 = mem64[stack + frame.jimp]
+                    invoke fm.f64_mul
+                    a1 = r0
+                    a0 = mem64[rb + RigidBody.pz]
+                    invoke fm.f64_add
+                    mem64[rb + RigidBody.pz] = r0
 
                     // Relative velocity vn = dot(vb - va, nrm)
                     a0 = mem64[rb + RigidBody.vx]

@@ -167,7 +167,7 @@ tape_verify_field:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(lstack: u64[16], cdepth: u64, sdepth: u64, pcnt: u64, xcnt: u64, err_v: u64, op_p: u64, la: u64, lb: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(lstack: u64[16], sstack: u64[16], cur_sc: u64, cdepth: u64, sdepth: u64, pcnt: u64, xcnt: u64, err_v: u64, op_p: u64, la: u64, lb: u64), align 16
             let ops @ abi.s0, nops @ abi.s1, i @ abi.s2, j @ abi.s3
             ops = a0
             nops = a1
@@ -176,6 +176,8 @@ tape_verify_field:
             t0 = 0
             mem64[stack + frame.sdepth] = t0
             mem64[stack + frame.cdepth] = t0
+            movi @t0, fm.F64_ONE
+            mem64[stack + frame.cur_sc] = t0
             t0 = abi0.REGI_OK
             mem64[stack + frame.err_v] = t0
 
@@ -232,12 +234,31 @@ tape_verify_field:
                         break
                     end
 
-                    // 2. Verify opcode, stack discipline (0..16), & compute certified bottom-up Lipschitz L_max!
+                    // 1b. Verify param_offset bounds against param_units (pcnt)
                     a0 = mem64[stack + frame.op_p]
-                    t0 = mem16[a0 + FieldOp.opcode]
+                    t0 = mem16[a0 + FieldOp.param_offset]
+                    t1 = mem16[a0 + FieldOp.opcode]
+                    if t0 ~= 0 then
+                        a1 = mem64[stack + frame.pcnt]
+                        if t0 >=u a1 then
+                            t0 = abi0.REGI_ERR_INVAL
+                            mem64[stack + frame.err_v] = t0
+                            break
+                        end
+                    elseif t1 == FOP_PRIM_POLY2D then
+                        a1 = mem64[stack + frame.pcnt]
+                        if a1 == 0 then
+                            t0 = abi0.REGI_ERR_INVAL
+                            mem64[stack + frame.err_v] = t0
+                            break
+                        end
+                    end
+
+                    // 2. Verify opcode, stack discipline (0..16), & compute certified bottom-up Lipschitz L_max!
+                    t0 = t1
                     if t0 >=u FOP_PRIM_SPHERE then
                         if t0 <=u FOP_PRIM_BEZIER3D then
-                            // Primitive pushes exact L = 1.0 (0x3FF0000000000000)
+                            // Primitive pushes L = 1.0 * current accumulated xform inv_scale
                             t1 = mem64[stack + frame.sdepth]
                             if t1 >=u TAPE_MAX_STACK then
                                 t0 = abi0.REGI_ERR_CAP
@@ -247,7 +268,7 @@ tape_verify_field:
                             a1 = t1
                             a1 <<= 3
                             addr_stack @a2, frame.lstack
-                            movi @t0, fm.F64_ONE
+                            t0 = mem64[stack + frame.cur_sc]
                             mem64[a2 + a1] = t0
                             t1 += 1
                             mem64[stack + frame.sdepth] = t1
@@ -276,39 +297,20 @@ tape_verify_field:
                                 t0 = mem16[a0 + FieldOp.flags]
                                 t0 >>= 4
                                 t0 &= 0xF
-                                if t0 == FBLEND_CHAMFER then
-                                    // L_chamfer = (L_a + L_b) / sqrt(2) * (actually max(max(La,Lb), (La+Lb)*0.7071067811865476))
+                                a1 = 0
+                                if t0 >=u FBLEND_CHAMFER then
+                                    if t0 <=u FBLEND_COLUMNS then
+                                        a1 = 1
+                                    end
+                                end
+                                if a1 ~= 0 then
+                                    // FBLEND_CHAMFER / FBLEND_STAIRS / FBLEND_COLUMNS:
+                                    // L = max(max(La, Lb), (La + Lb) / sqrt(2))
                                     a0 = mem64[stack + frame.la]
                                     a1 = mem64[stack + frame.lb]
                                     invoke fm.f64_add
                                     a0 = r0
                                     movi @a1, 0x3FE6A09E667F3BCD    // 1 / sqrt(2) rounded up slightly
-                                    invoke fm.f64_mul
-                                    a0 = r0
-                                    a1 = mem64[stack + frame.la]
-                                    invoke fm.f64_max
-                                    a0 = r0
-                                    a1 = mem64[stack + frame.lb]
-                                    invoke fm.f64_max
-                                elseif t0 == FBLEND_STAIRS then
-                                    a0 = mem64[stack + frame.la]
-                                    a1 = mem64[stack + frame.lb]
-                                    invoke fm.f64_add
-                                    a0 = r0
-                                    movi @a1, 0x3FE6A09E667F3BCD
-                                    invoke fm.f64_mul
-                                    a0 = r0
-                                    a1 = mem64[stack + frame.la]
-                                    invoke fm.f64_max
-                                    a0 = r0
-                                    a1 = mem64[stack + frame.lb]
-                                    invoke fm.f64_max
-                                elseif t0 == FBLEND_COLUMNS then
-                                    a0 = mem64[stack + frame.la]
-                                    a1 = mem64[stack + frame.lb]
-                                    invoke fm.f64_add
-                                    a0 = r0
-                                    movi @a1, 0x3FE6A09E667F3BCD
                                     invoke fm.f64_mul
                                     a0 = r0
                                     a1 = mem64[stack + frame.la]
@@ -376,6 +378,7 @@ tape_verify_field:
                                 a0 = mem64[stack + frame.op_p]
                                 a0 = mem32[a0 + FieldOp.p + 8]      // feather w
                                 invoke fm.f32_to_f64_bits
+                                mem64[stack + frame.lb] = r0        // save w
                                 a0 = r0
                                 a1 = 0
                                 invoke fm.f64_cmp_le
@@ -385,11 +388,6 @@ tape_verify_field:
                                     break
                                 end
                                 // Conservative L_limit = max(L_a, L_b) + 1.5 * L_p * (k / w)
-                                mem64[stack + frame.la] = r0        // unused; store w below
-                                a0 = mem64[stack + frame.op_p]
-                                a0 = mem32[a0 + FieldOp.p + 8]
-                                invoke fm.f32_to_f64_bits
-                                mem64[stack + frame.lb] = r0        // w
                                 a0 = mem64[stack + frame.op_p]
                                 a0 = mem32[a0 + FieldOp.p + 0]      // blend_k
                                 invoke fm.f32_to_f64_bits
@@ -450,8 +448,45 @@ tape_verify_field:
                                         mem64[stack + frame.err_v] = t0
                                         break
                                     end
+                                    // Validate xform_idx against xcnt (if xcnt > 0 or xform_idx != 0)
+                                    a0 = mem64[stack + frame.op_p]
+                                    t0 = mem32[a0 + FieldOp.xform_idx]
+                                    a1 = mem64[stack + frame.xcnt]
+                                    if a1 >u 0 then
+                                        if t0 >=u a1 then
+                                            t0 = abi0.REGI_ERR_INVAL
+                                            mem64[stack + frame.err_v] = t0
+                                            break
+                                        end
+                                    elseif t0 ~= 0 then
+                                        t0 = abi0.REGI_ERR_INVAL
+                                        mem64[stack + frame.err_v] = t0
+                                        break
+                                    end
+                                    // Validate inv_scale = p[3] is finite (checked above) and > 0.0
+                                    a0 = mem32[a0 + FieldOp.p + 12]
+                                    invoke fm.f32_to_f64_bits
+                                    mem64[stack + frame.la] = r0
+                                    a0 = r0
+                                    a1 = 0
+                                    invoke fm.f64_cmp_le
+                                    if r0 ~= 0 then
+                                        t0 = abi0.REGI_ERR_INVAL
+                                        mem64[stack + frame.err_v] = t0
+                                        break
+                                    end
+                                    // Push current scale onto sstack[cdepth], then cur_sc *= inv_scale
+                                    t1 = mem64[stack + frame.cdepth]
+                                    a1 = t1
+                                    a1 <<= 3
+                                    addr_stack @a2, frame.sstack
+                                    a0 = mem64[stack + frame.cur_sc]
+                                    mem64[a2 + a1] = a0
                                     t1 += 1
                                     mem64[stack + frame.cdepth] = t1
+                                    a1 = mem64[stack + frame.la]
+                                    invoke fm.f64_mul
+                                    mem64[stack + frame.cur_sc] = r0
                                 elseif t0 == FOP_CTX_PUSH_ARRAY then
                                     t1 = mem64[stack + frame.cdepth]
                                     if t1 >=u TAPE_MAX_STACK then
@@ -459,6 +494,11 @@ tape_verify_field:
                                         mem64[stack + frame.err_v] = t0
                                         break
                                     end
+                                    a1 = t1
+                                    a1 <<= 3
+                                    addr_stack @a2, frame.sstack
+                                    a0 = mem64[stack + frame.cur_sc]
+                                    mem64[a2 + a1] = a0
                                     t1 += 1
                                     mem64[stack + frame.cdepth] = t1
                                 elseif t0 == FOP_CTX_POP then
@@ -470,6 +510,11 @@ tape_verify_field:
                                     end
                                     t1 -= 1
                                     mem64[stack + frame.cdepth] = t1
+                                    a1 = t1
+                                    a1 <<= 3
+                                    addr_stack @a2, frame.sstack
+                                    a0 = mem64[a2 + a1]
+                                    mem64[stack + frame.cur_sc] = a0
                                 else
                                     t0 = abi0.REGI_ERR_INVAL
                                     mem64[stack + frame.err_v] = t0

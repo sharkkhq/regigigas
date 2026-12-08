@@ -76,12 +76,12 @@ _near:
 align 4
 run_tests:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
-        let t0 @ abi.t0
+        let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, locals(q: u8[112], pt: u8[24], nm: u8[24], cmin: u8[24], cmax: u8[24], outv: u8[24], df: u8[96], op: u8[64], inv: u8[96]), align 16
-            let m1 @ abi.s0, m2 @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(q: u8[112], pt: u8[24], nm: u8[24], cmin: u8[24], cmax: u8[24], outv: u8[24], df: u8[96], op: u8[64], inv: u8[96]), align 16
+            let m1 @ abi.s0, m2 @ abi.s1, k @ abi.s2
             addr @m1, g_mesh1
             addr @m2, g_mesh2
 
@@ -281,16 +281,95 @@ run_tests:
                                             elseif t0 >=u 200 then
                                                 r0 = 10
                                             else
+                                                // ---- 5. Regression: empty mesh (vc=0) + large mesh (vc=30000 > old 28672 cap) ----
                                                 a0 = m1
                                                 invoke em.mesh_free
                                                 a0 = m2
                                                 invoke em.mesh_free
-                                                a0 = 1
-                                                addr @a1, s_pass
-                                                addr @a2, s_pass_end
-                                                a2 -= a1
-                                                invoke linux.write_all
-                                                r0 = 0
+                                                a0 = m1
+                                                a1 = 16
+                                                a2 = 16
+                                                invoke em.mesh_init
+                                                a0 = m2
+                                                a1 = 16
+                                                a2 = 16
+                                                invoke em.mesh_init
+                                                a0 = m1
+                                                a1 = m2
+                                                movi @a2, 0x3FE999999999999A
+                                                invoke rm.remesh_decimate_qem
+                                                if r0 ~= 0 then
+                                                    r0 = 11
+                                                else
+                                                    a0 = m1
+                                                    invoke em.mesh_free
+                                                    a0 = m2
+                                                    invoke em.mesh_free
+                                                    a0 = m1
+                                                    movi @a1, 30000
+                                                    a2 = 16
+                                                    invoke em.mesh_init
+                                                    a0 = m2
+                                                    movi @a1, 256
+                                                    movi @a2, 256
+                                                    invoke em.mesh_init
+                                                    // Add 3 triangle vertices + 29997 extra verts (> 28672 old fixed buffer cap!)
+                                                    a0 = m1
+                                                    a1 = 0
+                                                    a2 = 0
+                                                    a3 = 0
+                                                    invoke em.mesh_add_vert
+                                                    a0 = m1
+                                                    movi @a1, tm.QEF_F64_TWO
+                                                    a2 = 0
+                                                    a3 = 0
+                                                    invoke em.mesh_add_vert
+                                                    a0 = m1
+                                                    a1 = 0
+                                                    movi @a2, tm.QEF_F64_TWO
+                                                    a3 = 0
+                                                    invoke em.mesh_add_vert
+                                                    a0 = m1
+                                                    a1 = 0
+                                                    a2 = 1
+                                                    a3 = 2
+                                                    a4 = 0
+                                                    invoke em.mesh_add_tri
+                                                    k = 3
+                                                    movi @t1, 30000
+                                                    while k <u t1 do
+                                                        a0 = m1
+                                                        a1 = 0
+                                                        a2 = 0
+                                                        a3 = 0
+                                                        invoke em.mesh_add_vert
+                                                        k += 1
+                                                        movi @t1, 30000
+                                                    end
+                                                    a0 = m1
+                                                    a1 = m2
+                                                    movi @a2, 0x3FE0000000000000    // cell_step = 0.5
+                                                    invoke rm.remesh_decimate_qem
+                                                    if r0 ~= 0 then
+                                                        r0 = 12
+                                                    else
+                                                        t0 = mem32[m2 + abi0.EditMesh.tri_count]
+                                                        if t0 ~= 1 then
+                                                            r0 = 13
+                                                        else
+                                                            a0 = m1
+                                                            invoke em.mesh_free
+                                                            a0 = m2
+                                                            invoke em.mesh_free
+                                                            a0 = 1
+                                                            addr @a1, s_pass
+                                                            addr @a2, s_pass_end
+                                                            a2 -= a1
+                                                            invoke linux.write_all
+                                                            r0 = 0
+                                                        end
+                                                    end
+                                                end
                                             end
                                         end
                                     end

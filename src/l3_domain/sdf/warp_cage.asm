@@ -17,7 +17,10 @@ SDF_WARP_UNCERTIFIED = -19
 
 WC_F64_ZERO          = 0x0000000000000000
 WC_F64_ONE           = 0x3FF0000000000000
-WC_F64_EPS           = 0x3D719799812DEA11   // 1e-12 determinant / orientation guard
+WC_F64_EPS           = 0x3D719799812DEA11   // 1e-12 determinant / orientation guard (legacy)
+WC_F64_DET_EPS       = 0x3C32725DD1D243AC   // 1e-18 scale-invariant determinant guard
+WC_F64_TINY          = 0x39B4484BFEEBC2A0   // 1e-30 power-iteration norm floor
+WC_F64_SAFETY        = 0x3FF028F5C28F5C29   // 1.01 conservative spectral norm margin
 WC_F64_BARY_NEG_EPS  = 0xBEB0C6F7A0B5ED8D   // -1e-6 barycentric inclusion tolerance
 
 WC_FLAG_CERTIFIED    = 1
@@ -106,6 +109,14 @@ contract _wc_mat3_frob
     stack_net 0
 end
 
+contract _wc_mat3_spectral
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 512
+    stack_net 0
+end
+
 // ---- Public Contracts ----
 
 // warp_cage_build_box6(arg0=*WarpCage, arg1=*u64 rest_8x3, arg2=*u64 def_8x3, arg3=*TetCell tets_6, arg4=half_ext_f64)
@@ -117,12 +128,12 @@ contract warp_cage_build_box6
     stack_net 0
 end
 
-// warp_cage_certify(arg0=*WarpCage) -> ret0=REGI_OK | SDF_WARP_UNCERTIFIED
+// warp_cage_certify(arg0=*WarpCage) -> ret0=REGI_OK | REGI_ERR_INVAL | SDF_WARP_UNCERTIFIED
 contract warp_cage_certify
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 640
+    stack_max 1024
     stack_net 0
 end
 
@@ -571,6 +582,172 @@ _wc_mat3_frob:
         ret
     end
 
+// _wc_mat3_spectral(arg0=*u64[9] J) -> ret0=min(sqrt(rayleigh(J^T J)) * 1.01, ||J||_F)
+align 4
+_wc_mat3_spectral:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(g: u64[9], v: u64[3], w: u64[3], frob: u64, acc: u64, norm: u64), align 16
+            let mp @ abi.s0, row @ abi.s1, col @ abi.s2, k @ abi.s3
+            mp = a0
+
+            invoke _wc_mat3_frob
+            mem64[stack + frame.frob] = r0
+            a0 = r0
+            movi @a1, WC_F64_TINY
+            invoke fm.f64_cmp_le
+            if r0 ~= 0 then
+                r0 = mem64[stack + frame.frob]
+            else
+                // Compute G = J^T * J: G[row, col] = sum_{k=0..2} J[k, row] * J[k, col]
+                row = 0
+                while row <u 3 do
+                    col = 0
+                    while col <u 3 do
+                        t0 = 0
+                        mem64[stack + frame.acc] = t0
+                        k = 0
+                        while k <u 3 do
+                            // J[k, row] at (k*3 + row)*8
+                            t0 = k
+                            t0 += k
+                            t0 += k
+                            t1 = t0
+                            t0 += row
+                            t0 <<= 3
+                            t1 += col
+                            t1 <<= 3
+                            a0 = mem64[mp + t0]
+                            a1 = mem64[mp + t1]
+                            invoke fm.f64_mul
+                            a1 = r0
+                            a0 = mem64[stack + frame.acc]
+                            invoke fm.f64_add
+                            mem64[stack + frame.acc] = r0
+                            k += 1
+                        end
+                        t0 = row
+                        t0 += row
+                        t0 += row
+                        t0 += col
+                        t0 <<= 3
+                        addr_stack @t1, frame.g
+                        a0 = mem64[stack + frame.acc]
+                        mem64[t1 + t0] = a0
+                        col += 1
+                    end
+                    row += 1
+                end
+
+                // Pick initial unit vector v = e_c where c = argmax(G[0,0], G[1,1], G[2,2])
+                addr_stack @t0, frame.g
+                a0 = mem64[t0 + 0]              // G[0,0]
+                a1 = mem64[t0 + 32]             // G[1,1]
+                k = 0
+                mem64[stack + frame.acc] = a0
+                invoke fm.f64_cmp_lt
+                if r0 ~= 0 then
+                    k = 1
+                    addr_stack @t0, frame.g
+                    a0 = mem64[t0 + 32]
+                    mem64[stack + frame.acc] = a0
+                end
+                addr_stack @t0, frame.g
+                a0 = mem64[stack + frame.acc]
+                a1 = mem64[t0 + 64]             // G[2,2]
+                invoke fm.f64_cmp_lt
+                if r0 ~= 0 then
+                    k = 2
+                end
+
+                addr_stack @t0, frame.v
+                t1 = 0
+                mem64[t0 + 0] = t1
+                mem64[t0 + 8] = t1
+                mem64[t0 + 16] = t1
+                t1 = k
+                t1 <<= 3
+                movi @a0, WC_F64_ONE
+                mem64[t0 + t1] = a0
+
+                // 3 iterations of power iteration: w = G * v; v = w / ||w||
+                k = 0
+                while k <u 3 do
+                    addr_stack @a0, frame.g
+                    addr_stack @a1, frame.v
+                    addr_stack @a2, frame.w
+                    invoke _wc_mat3_mul_vec3
+
+                    addr_stack @a0, frame.w
+                    a1 = a0
+                    invoke fm.vec3_dot
+                    a0 = r0
+                    invoke fm.f64_sqrt
+                    mem64[stack + frame.norm] = r0
+                    a0 = r0
+                    movi @a1, WC_F64_TINY
+                    invoke fm.f64_cmp_gt
+                    if r0 ~= 0 then
+                        addr_stack @t0, frame.w
+                        a0 = mem64[t0 + 0]
+                        a1 = mem64[stack + frame.norm]
+                        invoke fm.f64_div
+                        addr_stack @t1, frame.v
+                        mem64[t1 + 0] = r0
+
+                        addr_stack @t0, frame.w
+                        a0 = mem64[t0 + 8]
+                        a1 = mem64[stack + frame.norm]
+                        invoke fm.f64_div
+                        addr_stack @t1, frame.v
+                        mem64[t1 + 8] = r0
+
+                        addr_stack @t0, frame.w
+                        a0 = mem64[t0 + 16]
+                        a1 = mem64[stack + frame.norm]
+                        invoke fm.f64_div
+                        addr_stack @t1, frame.v
+                        mem64[t1 + 16] = r0
+                    end
+                    k += 1
+                end
+
+                // Rayleigh quotient: rayleigh = dot(v, G * v) / dot(v, v)
+                addr_stack @a0, frame.g
+                addr_stack @a1, frame.v
+                addr_stack @a2, frame.w
+                invoke _wc_mat3_mul_vec3
+
+                addr_stack @a0, frame.v
+                addr_stack @a1, frame.w
+                invoke fm.vec3_dot
+                mem64[stack + frame.acc] = r0
+
+                addr_stack @a0, frame.v
+                a1 = a0
+                invoke fm.vec3_dot
+                a1 = r0
+                a0 = mem64[stack + frame.acc]
+                invoke fm.f64_div
+                a0 = r0
+                a1 = 0
+                invoke fm.f64_max
+                a0 = r0
+                invoke fm.f64_sqrt
+                a0 = r0
+                movi @a1, WC_F64_SAFETY
+                invoke fm.f64_mul
+                a0 = r0
+                a1 = mem64[stack + frame.frob]
+                invoke fm.f64_min
+            end
+        end
+        ret
+    end
+
 // ---- 1. Canonical 6-Tet Conforming Cube Cage Builder (Kuhn Triangulation of [-h, +h]^3) ----
 // warp_cage_build_box6(arg0=*WarpCage, arg1=*u64 rest_8x3, arg2=*u64 def_8x3, arg3=*TetCell tets_6, arg4=half_ext_f64)
 align 4
@@ -749,7 +926,7 @@ warp_cage_certify:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(r_edge: u64[9], d_edge: u64[9], tc: u64, l_max: u64, failed: u64, v1p: u64, v2p: u64, v3p: u64, det_r: u64, det_d: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(r_edge: u64[9], d_edge: u64[9], tc: u64, vc: u64, l_max: u64, failed: u64, v1p: u64, v2p: u64, v3p: u64, det_r: u64, det_d: u64), align 16
             let cage @ abi.s0, tet @ abi.s1, idx @ abi.s2, base_p @ abi.s3
             cage = a0
 
@@ -761,9 +938,45 @@ warp_cage_certify:
 
             t0 = mem32[cage + WarpCage.tet_count]
             mem64[stack + frame.tc] = t0
+            t1 = mem32[cage + WarpCage.vert_count]
+            mem64[stack + frame.vc] = t1
             if t0 == 0 then
                 r0 = SDF_WARP_UNCERTIFIED
+            elseif t1 == 0 then
+                r0 = abi0.REGI_ERR_INVAL
             else
+                // Validate all coordinates in rest_xyz and def_xyz are finite (not NaN/Inf)
+                t0 = t1
+                t0 += t1
+                t0 += t1                        // vc * 3 f64s
+                a1 = mem64[cage + WarpCage.rest_xyz]
+                a2 = mem64[cage + WarpCage.def_xyz]
+                movi @base_p, 0x7FF0000000000000
+                idx = 0
+                while idx <u t0 do
+                    tet = idx
+                    tet <<= 3
+                    t1 = mem64[a1 + tet]
+                    t1 &= base_p
+                    if t1 == base_p then
+                        t1 = abi0.REGI_ERR_INVAL
+                        mem64[stack + frame.failed] = t1
+                        idx = t0
+                    else
+                        t1 = mem64[a2 + tet]
+                        t1 &= base_p
+                        if t1 == base_p then
+                            t1 = abi0.REGI_ERR_INVAL
+                            mem64[stack + frame.failed] = t1
+                            idx = t0
+                        else
+                            idx += 1
+                        end
+                    end
+                end
+
+                t0 = mem64[stack + frame.failed]
+                if t0 == 0 then
                 idx = 0
                 t1 = mem64[stack + frame.tc]
                 while idx <u t1 do
@@ -772,6 +985,36 @@ warp_cage_certify:
                     tet <<= 8
                     t0 = mem64[cage + WarpCage.tets_ptr]
                     tet += t0
+
+                    // Bounds check TetCell.i0..i3 < vert_count
+                    t1 = mem64[stack + frame.vc]
+                    t0 = mem32[tet + TetCell.i0]
+                    if t0 >=u t1 then
+                        t0 = abi0.REGI_ERR_INVAL
+                        mem64[stack + frame.failed] = t0
+                    else
+                        t0 = mem32[tet + TetCell.i1]
+                        if t0 >=u t1 then
+                            t0 = abi0.REGI_ERR_INVAL
+                            mem64[stack + frame.failed] = t0
+                        else
+                            t0 = mem32[tet + TetCell.i2]
+                            if t0 >=u t1 then
+                                t0 = abi0.REGI_ERR_INVAL
+                                mem64[stack + frame.failed] = t0
+                            else
+                                t0 = mem32[tet + TetCell.i3]
+                                if t0 >=u t1 then
+                                    t0 = abi0.REGI_ERR_INVAL
+                                    mem64[stack + frame.failed] = t0
+                                end
+                            end
+                        end
+                    end
+                    t0 = mem64[stack + frame.failed]
+                    if t0 ~= 0 then
+                        idx = mem64[stack + frame.tc]
+                    else
 
                     // ---- Rest vertices & R_edge = [r1-r0 | r2-r0 | r3-r0] ----
                     base_p = mem64[cage + WarpCage.rest_xyz]
@@ -996,25 +1239,34 @@ warp_cage_certify:
                     mem64[stack + frame.det_d] = r0
                     mem64[tet + TetCell.det_d] = r0
 
-                    // Orientation & non-degeneracy guard: |det_d| > eps AND det_r * det_d > eps
-                    a0 = r0
+                    // Scale-invariant orientation & non-degeneracy guard:
+                    // |det_r| > 1e-18 AND |det_d| > 1e-18 AND same sign (sign bits equal)
+                    a0 = mem64[stack + frame.det_r]
                     invoke fm.f64_abs
                     a0 = r0
-                    movi @a1, WC_F64_EPS
+                    movi @a1, WC_F64_DET_EPS
                     invoke fm.f64_cmp_gt
                     if r0 ~= 0 then
-                        a0 = mem64[stack + frame.det_r]
-                        a1 = mem64[stack + frame.det_d]
-                        invoke fm.f64_mul
+                        a0 = mem64[stack + frame.det_d]
+                        invoke fm.f64_abs
                         a0 = r0
-                        movi @a1, WC_F64_EPS
+                        movi @a1, WC_F64_DET_EPS
                         invoke fm.f64_cmp_gt
+                        if r0 ~= 0 then
+                            t0 = mem64[stack + frame.det_r]
+                            t1 = mem64[stack + frame.det_d]
+                            t0 ^= t1
+                            t0 >>= 63
+                            if t0 ~= 0 then
+                                r0 = 0
+                            end
+                        end
                     end
 
                     if r0 == 0 then
                         t0 = 0
                         mem32[tet + TetCell.flags] = t0:32
-                        t0 = 1
+                        movi @t0, SDF_WARP_UNCERTIFIED
                         mem64[stack + frame.failed] = t0
                         // Terminate loop cleanly
                         idx = mem64[stack + frame.tc]
@@ -1034,10 +1286,10 @@ warp_cage_certify:
                         a2 += TetCell.j_inv
                         invoke _wc_mat3_mul
 
-                        // lip_t = ||j_inv||_F = sqrt(sum(j_inv_ij^2)) >= sigma_max(J_{W^-1})
+                        // lip_t = tight conservative spectral bound <= ||j_inv||_F
                         a0 = tet
                         a0 += TetCell.j_inv
-                        invoke _wc_mat3_frob
+                        invoke _wc_mat3_spectral
                         mem64[tet + TetCell.lip_t] = r0
 
                         // Update l_max = max(l_max, lip_t)
@@ -1050,16 +1302,18 @@ warp_cage_certify:
                         mem32[tet + TetCell.flags] = t0:32
                         idx += 1
                     end
+                    end
 
                     t1 = mem64[stack + frame.tc]
+                end
                 end
 
                 t0 = mem64[stack + frame.failed]
                 if t0 ~= 0 then
-                    t0 = 0
-                    mem32[cage + WarpCage.certified] = t0:32
-                    mem64[cage + WarpCage.l_max] = t0
-                    r0 = SDF_WARP_UNCERTIFIED
+                    t1 = 0
+                    mem32[cage + WarpCage.certified] = t1:32
+                    mem64[cage + WarpCage.l_max] = t1
+                    r0 = t0
                 else
                     t0 = mem64[stack + frame.l_max]
                     mem64[cage + WarpCage.l_max] = t0

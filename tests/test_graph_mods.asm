@@ -261,14 +261,26 @@ run_tests:
                                         if r0 ~= t0 then
                                             r0 = 10
                                         else
+                                            // Regression: huge array count triggers _mod_ensure_cap OOM -> REGI_ERR_OOM without crash/corruption
                                             a0 = msh
-                                            invoke em.mesh_free
-                                            a0 = 1
-                                            addr @a1, s_pass
-                                            addr @a2, s_pass_end
-                                            a2 -= a1
-                                            invoke linux.write_all
-                                            r0 = 0
+                                            movi @a1, 0x10000000
+                                            a2 = 0
+                                            a3 = 0
+                                            a4 = 0
+                                            invoke mods.mod_array_linear
+                                            movi @t0, abi0.REGI_ERR_OOM
+                                            if r0 ~= t0 then
+                                                r0 = 11
+                                            else
+                                                a0 = msh
+                                                invoke em.mesh_free
+                                                a0 = 1
+                                                addr @a1, s_pass
+                                                addr @a2, s_pass_end
+                                                a2 -= a1
+                                                invoke linux.write_all
+                                                r0 = 0
+                                            end
                                         end
                                     end
                                 end
