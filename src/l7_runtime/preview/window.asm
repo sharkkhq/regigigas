@@ -388,6 +388,7 @@ _nwin_poll_input:
                         mem32[np + NativePreview.drag_mode] = t0:32
                     else
                         t0 = mem32[a1 + wl.LinuxInput.mouse_buttons]
+                        t0 &= 7
                         if t0 == 0 then
                             mem32[np + NativePreview.drag_mode] = t0:32
                         end
@@ -659,6 +660,54 @@ _nwin_poll_input:
                             movi @a1, 0x3FC0000000000000
                             invoke fm.f64_max
                             mem64[qc + studio.QuadCam.zoom] = r0
+                            dirty = 1
+                        elseif t0 == wl.LINUX_KEY_A then
+                            a1 = mem64[stack + frame.inp_p]
+                            a2 = mem32[a1 + wl.LinuxInput.mouse_x]
+                            t0 = mem32[lw + lwin.LinuxWindow.width]
+                            t0 >>= 1
+                            t1 = 0
+                            if a2 >=u t0 then
+                                t1 |= 1
+                            end
+                            a2 = mem32[a1 + wl.LinuxInput.mouse_y]
+                            t0 = mem32[lw + lwin.LinuxWindow.height]
+                            t0 >>= 1
+                            if a2 >=u t0 then
+                                t1 |= 2
+                            end
+                            t1 <<= 6
+                            qc = np
+                            qc += NativePreview.quad_cams
+                            qc += t1
+                            a0 = mem64[qc + studio.QuadCam.yaw]
+                            movi @a1, 0x3FC3333333333333    // 0.15 rad
+                            invoke fm.f64_sub
+                            mem64[qc + studio.QuadCam.yaw] = r0
+                            dirty = 1
+                        elseif t0 == wl.LINUX_KEY_D then
+                            a1 = mem64[stack + frame.inp_p]
+                            a2 = mem32[a1 + wl.LinuxInput.mouse_x]
+                            t0 = mem32[lw + lwin.LinuxWindow.width]
+                            t0 >>= 1
+                            t1 = 0
+                            if a2 >=u t0 then
+                                t1 |= 1
+                            end
+                            a2 = mem32[a1 + wl.LinuxInput.mouse_y]
+                            t0 = mem32[lw + lwin.LinuxWindow.height]
+                            t0 >>= 1
+                            if a2 >=u t0 then
+                                t1 |= 2
+                            end
+                            t1 <<= 6
+                            qc = np
+                            qc += NativePreview.quad_cams
+                            qc += t1
+                            a0 = mem64[qc + studio.QuadCam.yaw]
+                            movi @a1, 0x3FC3333333333333    // 0.15 rad
+                            invoke fm.f64_add
+                            mem64[qc + studio.QuadCam.yaw] = r0
                             dirty = 1
                         elseif t0 == NWIN_KEY_LBRACKET then
                             a0 = np
