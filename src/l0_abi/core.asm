@@ -240,24 +240,37 @@ assert EditMesh.SIZE == 96
 
 MESH_FLAG_HAS_EXTRA = 1
 
-// ---- 8b. Optional Per-Mesh UV, Texture & glTF Skin Attachment (96 bytes, pointed to by EditMesh.name_off when flags & 1) ----
+// ---- 8b. Optional Per-Mesh UV, Texture, glTF Skin, Live Anim & Bone-Socket Attachment (192 bytes) ----
 struct MeshExtra, layout=c
-    uv_u:        u64                // +0   *f32[vert_cap]
-    uv_v:        u64                // +8   *f32[vert_cap]
-    tex_rgba:    u64                // +16  *u32[tex_w * tex_h] RGBA8888 texture
-    tex_w:       u32                // +24
-    tex_h:       u32                // +28
-    tex_map_sz:  u64                // +32
-    rest_xyz:    u64                // +40  *f32[vert_count * 3] glTF Y-up rest positions
-    joints:      u64                // +48  *u16[vert_count * 4] JOINTS_0
-    weights:     u64                // +56  *f32[vert_count * 4] WEIGHTS_0
-    ibms:        u64                // +64  *f32[joint_count * 16] column-major 4x4 inverseBindMatrices
-    joint_count: u32                // +72
-    vert_count:  u32                // +76
-    skin_map_p:  u64                // +80  single mmap base for MeshExtra + UV + skin buffers
-    skin_map_sz: u64                // +88
+    uv_u:            u64            // +0   *f32[vert_cap]
+    uv_v:            u64            // +8   *f32[vert_cap]
+    tex_rgba:        u64            // +16  *u32[tex_w * tex_h] RGBA8888 texture
+    tex_w:           u32            // +24
+    tex_h:           u32            // +28
+    tex_map_sz:      u64            // +32
+    rest_xyz:        u64            // +40  *f32[vert_count * 3] glTF Y-up rest positions
+    joints:          u64            // +48  *u16[vert_count * 4] JOINTS_0
+    weights:         u64            // +56  *f32[vert_count * 4] WEIGHTS_0
+    ibms:            u64            // +64  *f32[joint_count * 16] column-major 4x4 inverseBindMatrices
+    joint_count:     u32            // +72
+    vert_count:      u32            // +76
+    skin_map_p:      u64            // +80  single mmap base for MeshExtra + UV + skin + bone_names + world_mats
+    skin_map_sz:     u64            // +88
+    bone_names:      u64            // +96  *u8[joint_count * 32] null-terminated glTF joint names
+    world_mats:      u64            // +104 *f64[joint_count * 16] live evaluated column-major world bone mats
+    anim_buf:        u64            // +112 cached mmap of bound animation .glb
+    anim_len:        u64            // +120
+    anim_map_sz:     u64            // +128
+    attach_parent:   u64            // +136 optional *EditMesh parent for bone-socket attachment
+    attach_bone_idx: i32            // +144 bone index in attach_parent (-1 = none)
+    anim_active:     u32            // +148 1 = live uncapped playback active
+    post_rot_z:      u64            // +152 f64 radians post-skin Z rotation
+    post_tx:         u64            // +160 f64 post-skin translation
+    post_ty:         u64            // +168
+    post_tz:         u64            // +176
+    joint_map:       u64            // +184 *i32[joint_count] bone-name -> anim-node index mapping
 end
-assert MeshExtra.SIZE == 96
+assert MeshExtra.SIZE == 192
 
 // ---- 9. Deterministic MeshInvariants Summary (96 bytes) ----
 struct MeshInvariants, layout=c

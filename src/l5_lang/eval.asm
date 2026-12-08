@@ -286,6 +286,8 @@ s_kw_cloth_drape:   byte "cloth_drape"
 s_kw_load:          byte "load"
 s_kw_tex:           byte "tex"
 s_kw_anim:          byte "anim"
+s_kw_play:          byte "play"
+s_kw_attach:        byte "attach"
 s_kw_mirror:     byte "mirror"
 s_kw_array:      byte "array"
 s_kw_subsurf:    byte "subsurf"
@@ -2181,6 +2183,52 @@ _eval_try_m5_op:
                                                     end
                                                 else
                                                     matched = abi0.REGI_ERR_PARSE
+                                                end
+                                            end
+                                        else
+                                            // 8. Continuous uncapped live glTF animation binding: | play("clip.glb")
+                                            a0 = mem64[stack + frame.kw_p]
+                                            a1 = mem64[stack + frame.kw_l]
+                                            addr @a2, s_kw_play
+                                            a3 = 4
+                                            invoke _span_eq_lit
+                                            if r0 ~= 0 then
+                                                a0 = curp
+                                                invoke _cur_skip_ws
+                                                t0 = mem64[curp + EvalCur.pos]
+                                                t1 = mem64[curp + EvalCur.len]
+                                                if t0 >=u t1 then
+                                                    matched = abi0.REGI_ERR_PARSE
+                                                else
+                                                    a0 = mem64[curp + EvalCur.src]
+                                                    a1 = mem8[a0 + t0]
+                                                    if a1 == '"' then
+                                                        t0 += 1
+                                                        mem64[stack + frame.v0] = t0
+                                                        while t0 <u t1 do
+                                                            a2 = mem8[a0 + t0]
+                                                            if a2 == '"' then
+                                                                break
+                                                            end
+                                                            t0 += 1
+                                                        end
+                                                        a2 = t0
+                                                        a1 = mem64[stack + frame.v0]
+                                                        a2 -= a1
+                                                        if t0 <u t1 then
+                                                            t0 += 1
+                                                        end
+                                                        mem64[curp + EvalCur.pos] = t0
+                                                        movi @a0, sys.AT_FDCWD
+                                                        a1 = mem64[curp + EvalCur.src]
+                                                        t0 = mem64[stack + frame.v0]
+                                                        a1 += t0
+                                                        a3 = mp
+                                                        invoke aglb.glb_bind_anim_jailed
+                                                        matched = r0
+                                                    else
+                                                        matched = abi0.REGI_ERR_PARSE
+                                                    end
                                                 end
                                             end
                                         end
@@ -4082,7 +4130,83 @@ eval_script:
                                     mem64[stack + frame.status] = r0
                                     break
                                 else
-                                // Check ident-taking ops: on / align / mat / mesh_intent
+                                // Check ident-taking ops: attach / on / align / mat / mesh_intent
+                                a0 = mem64[stack + frame.kw_p]
+                                a1 = mem64[stack + frame.kw_l]
+                                addr @a2, s_kw_attach
+                                a3 = 6
+                                invoke _span_eq_lit
+                                if r0 ~= 0 then
+                                    a0 = curp
+                                    invoke _cur_skip_ws
+                                    a0 = curp
+                                    invoke _cur_scan_ident
+                                    a3 = r1
+                                    a2 = r0
+                                    a0 = sess
+                                    a1 = tx
+                                    invoke _eval_find_mesh
+                                    if r0 == 0 then
+                                        t0 = abi0.REGI_ERR_INVAL
+                                        mem64[stack + frame.status] = t0
+                                        break
+                                    end
+                                    mem64[stack + frame.tmp_a] = r0         // parent *EditMesh
+                                    a0 = curp
+                                    invoke _cur_skip_ws
+                                    t0 = mem64[curp + EvalCur.pos]
+                                    t1 = mem64[curp + EvalCur.len]
+                                    if t0 <u t1 then
+                                        a0 = mem64[curp + EvalCur.src]
+                                        a1 = mem8[a0 + t0]
+                                        if a1 == ',' then
+                                            t0 += 1
+                                            mem64[curp + EvalCur.pos] = t0
+                                        end
+                                    end
+                                    a0 = curp
+                                    invoke _cur_skip_ws
+                                    t0 = mem64[curp + EvalCur.pos]
+                                    t1 = mem64[curp + EvalCur.len]
+                                    if t0 >=u t1 then
+                                        t0 = abi0.REGI_ERR_PARSE
+                                        mem64[stack + frame.status] = t0
+                                        break
+                                    end
+                                    a0 = mem64[curp + EvalCur.src]
+                                    a1 = mem8[a0 + t0]
+                                    if a1 ~= '"' then
+                                        t0 = abi0.REGI_ERR_PARSE
+                                        mem64[stack + frame.status] = t0
+                                        break
+                                    end
+                                    t0 += 1
+                                    mem64[stack + frame.tmp_b] = t0         // bone_name start
+                                    while t0 <u t1 do
+                                        a2 = mem8[a0 + t0]
+                                        if a2 == '"' then
+                                            break
+                                        end
+                                        t0 += 1
+                                    end
+                                    a3 = t0
+                                    a2 = mem64[stack + frame.tmp_b]
+                                    a3 -= a2                                // bone_name len
+                                    if t0 <u t1 then
+                                        t0 += 1
+                                    end
+                                    mem64[curp + EvalCur.pos] = t0
+                                    a2 = mem64[curp + EvalCur.src]
+                                    t0 = mem64[stack + frame.tmp_b]
+                                    a2 += t0
+                                    a0 = mp
+                                    a1 = mem64[stack + frame.tmp_a]
+                                    invoke aglb.glb_attach_to_bone
+                                    if r0 ~= 0 then
+                                        mem64[stack + frame.status] = r0
+                                        break
+                                    end
+                                else
                                 a0 = mem64[stack + frame.kw_p]
                                 a1 = mem64[stack + frame.kw_l]
                                 addr @a2, s_kw_on
@@ -4384,6 +4508,28 @@ eval_script:
                                                     a2 = mem64[stack + frame.arg_v1]
                                                     a3 = mem64[stack + frame.arg_v2]
                                                     invoke em.mesh_move
+                                                    t0 = mem32[mp + abi0.EditMesh.flags]
+                                                    t0 &= abi0.MESH_FLAG_HAS_EXTRA
+                                                    if t0 ~= 0 then
+                                                        t1 = mem64[mp + abi0.EditMesh.name_off]
+                                                        if t1 ~= 0 then
+                                                            a0 = mem64[t1 + abi0.MeshExtra.post_tx]
+                                                            a1 = mem64[stack + frame.arg_v0]
+                                                            invoke fm.f64_add
+                                                            t1 = mem64[mp + abi0.EditMesh.name_off]
+                                                            mem64[t1 + abi0.MeshExtra.post_tx] = r0
+                                                            a0 = mem64[t1 + abi0.MeshExtra.post_ty]
+                                                            a1 = mem64[stack + frame.arg_v1]
+                                                            invoke fm.f64_add
+                                                            t1 = mem64[mp + abi0.EditMesh.name_off]
+                                                            mem64[t1 + abi0.MeshExtra.post_ty] = r0
+                                                            a0 = mem64[t1 + abi0.MeshExtra.post_tz]
+                                                            a1 = mem64[stack + frame.arg_v2]
+                                                            invoke fm.f64_add
+                                                            t1 = mem64[mp + abi0.EditMesh.name_off]
+                                                            mem64[t1 + abi0.MeshExtra.post_tz] = r0
+                                                        end
+                                                    end
                                                 else
                                                     a0 = mem64[stack + frame.kw_p]
                                                     a1 = mem64[stack + frame.kw_l]
@@ -4396,6 +4542,22 @@ eval_script:
                                                         a2 = mem64[stack + frame.arg_v1]
                                                         a3 = mem64[stack + frame.arg_v2]
                                                         invoke em.mesh_rot_xyz
+                                                        t0 = mem32[mp + abi0.EditMesh.flags]
+                                                        t0 &= abi0.MESH_FLAG_HAS_EXTRA
+                                                        if t0 ~= 0 then
+                                                            t1 = mem64[mp + abi0.EditMesh.name_off]
+                                                            if t1 ~= 0 then
+                                                                a0 = mem64[stack + frame.arg_v2]
+                                                                movi @a1, 0x3F91DF46A2529D39    // deg -> rad
+                                                                invoke fm.f64_mul
+                                                                t1 = mem64[mp + abi0.EditMesh.name_off]
+                                                                a0 = r0
+                                                                a1 = mem64[t1 + abi0.MeshExtra.post_rot_z]
+                                                                invoke fm.f64_add
+                                                                t1 = mem64[mp + abi0.EditMesh.name_off]
+                                                                mem64[t1 + abi0.MeshExtra.post_rot_z] = r0
+                                                            end
+                                                        end
                                                     else
                                                         a0 = mem64[stack + frame.kw_p]
                                                         a1 = mem64[stack + frame.kw_l]
@@ -4425,6 +4587,7 @@ eval_script:
                                             end
                                         end
                                     end
+                                end
                                 end
                                 end
                                 end

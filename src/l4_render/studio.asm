@@ -133,6 +133,44 @@ contract studio_render_quad_png
     stack_net 0
 end
 
+// Per-quadrant independent free-camera state (64 bytes)
+struct QuadCam, layout=c
+    yaw:    u64                         // +0   f64 azimuth radians
+    pitch:  u64                         // +8   f64 elevation radians [-1.55..+1.55]
+    pan_x:  u64                         // +16  f64 world-space target pan offset
+    pan_y:  u64                         // +24
+    pan_z:  u64                         // +32
+    zoom:   u64                         // +40  f64 zoom multiplier (default 1.0)
+    flags:  u32                         // +48
+    _pad:   u32                         // +52
+    _res:   u64                         // +56..63
+end
+assert QuadCam.SIZE == 64
+
+contract studio_quad_cams_init
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract studio_cam_from_quad
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   none
+    clobbers  abi.volatile, flags
+    stack_max 512
+    stack_net 0
+end
+
+contract studio_render_quad_free
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   none
+    clobbers  abi.volatile, flags
+    stack_max 1536
+    stack_net 0
+end
+
 // Viewport rect helper struct (16 bytes)
 struct StudioVp, layout=c
     x: u32                              // +0
@@ -1726,6 +1764,323 @@ studio_render_quad_png:
                 else
                     r1 = abi0.REGI_OK
                 end
+            end
+        end
+        ret
+    end
+
+// ---- General-Purpose Independent Per-Quadrant Free Camera (QuadCam[4]) ----
+
+// studio_quad_cams_init(arg0=*QuadCam cams_4)
+align 4
+studio_quad_cams_init:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let t0 @ abi.t0
+
+        frame save abi.lr, abi.s0, align 16
+            let cp @ abi.s0
+            cp = a0
+            a1 = QuadCam.SIZE * 4
+            invoke mem.zero
+
+            // Q0 (TL): Iso 3/4 (yaw = -0.785398, pitch = 0.52, zoom = 1.0)
+            movi @t0, 0xBFE921FB54442D18        // -pi/4
+            mem64[cp + 0 + QuadCam.yaw] = t0
+            movi @t0, 0x3FE0A3D70A3D70A4        // +0.52 rad (~30 deg)
+            mem64[cp + 0 + QuadCam.pitch] = t0
+            movi @t0, fm.F64_ONE
+            mem64[cp + 0 + QuadCam.zoom] = t0
+
+            // Q1 (TR): Front (yaw = 0.0, pitch = 0.0, zoom = 1.0)
+            movi @t0, fm.F64_ONE
+            mem64[cp + 64 + QuadCam.zoom] = t0
+
+            // Q2 (BL): Right (yaw = +pi/2, pitch = 0.0, zoom = 1.0)
+            movi @t0, 0x3FF921FB54442D18        // +pi/2
+            mem64[cp + 128 + QuadCam.yaw] = t0
+            movi @t0, fm.F64_ONE
+            mem64[cp + 128 + QuadCam.zoom] = t0
+
+            // Q3 (BR): Top (yaw = 0.0, pitch = +1.55 rad, zoom = 1.0)
+            movi @t0, 0x3FF8CCCCCCCCCCCD        // +1.55 rad
+            mem64[cp + 192 + QuadCam.pitch] = t0
+            movi @t0, fm.F64_ONE
+            mem64[cp + 192 + QuadCam.zoom] = t0
+        end
+        ret
+    end
+
+// studio_cam_from_quad(arg0=*StudioCam out, arg1=*MeshInvariants scene_inv, arg2=vp_dim_u64, arg3=*QuadCam qcam)
+align 4
+studio_cam_from_quad:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0
+        let t0 @ abi.t0
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(cy: u64, sy: u64, cp: u64, sp: u64, vp_d: u64), align 16
+            let cam @ abi.s0, inv @ abi.s1, qc @ abi.s2
+            cam = a0
+            inv = a1
+            mem64[stack + frame.vp_d] = a2
+            qc = a3
+
+            // Start from studio_cam_setup(cam, inv, vp_dim, 0) to get exact scene center, radius, scale & inv_span!
+            a0 = cam
+            a1 = inv
+            a2 = mem64[stack + frame.vp_d]
+            a3 = 0
+            invoke studio_cam_setup
+
+            // Apply per-quadrant pan offset & zoom multiplier
+            a0 = mem64[cam + StudioCam.cx]
+            a1 = mem64[qc + QuadCam.pan_x]
+            invoke fm.f64_add
+            mem64[cam + StudioCam.cx] = r0
+
+            a0 = mem64[cam + StudioCam.cy]
+            a1 = mem64[qc + QuadCam.pan_y]
+            invoke fm.f64_add
+            mem64[cam + StudioCam.cy] = r0
+
+            a0 = mem64[cam + StudioCam.cz]
+            a1 = mem64[qc + QuadCam.pan_z]
+            invoke fm.f64_add
+            mem64[cam + StudioCam.cz] = r0
+
+            a0 = mem64[cam + StudioCam.scale]
+            a1 = mem64[qc + QuadCam.zoom]
+            invoke fm.f64_mul
+            mem64[cam + StudioCam.scale] = r0
+
+            // Spherical orthonormal basis from (yaw, pitch):
+            //   fwd = (cos(p)*sin(y), -cos(p)*cos(y), sin(p))  (points toward eye!)
+            //   right = (cos(y), sin(y), 0)
+            //   up = cross(fwd, right) = (-sin(p)*sin(y), sin(p)*cos(y), cos(p))
+            a0 = mem64[qc + QuadCam.yaw]
+            invoke fm.f64_cos
+            mem64[stack + frame.cy] = r0
+            a0 = mem64[qc + QuadCam.yaw]
+            invoke fm.f64_sin
+            mem64[stack + frame.sy] = r0
+            a0 = mem64[qc + QuadCam.pitch]
+            invoke fm.f64_cos
+            mem64[stack + frame.cp] = r0
+            a0 = mem64[qc + QuadCam.pitch]
+            invoke fm.f64_sin
+            mem64[stack + frame.sp] = r0
+
+            // right = (cy, sy, 0)
+            t0 = mem64[stack + frame.cy]
+            mem64[cam + StudioCam.rx] = t0
+            t0 = mem64[stack + frame.sy]
+            mem64[cam + StudioCam.ry] = t0
+            t0 = 0
+            mem64[cam + StudioCam.rz] = t0
+
+            // fwd = (cp*sy, -cp*cy, sp)
+            a0 = mem64[stack + frame.cp]
+            a1 = mem64[stack + frame.sy]
+            invoke fm.f64_mul
+            mem64[cam + StudioCam.fx] = r0
+            a0 = mem64[stack + frame.cp]
+            a1 = mem64[stack + frame.cy]
+            invoke fm.f64_mul
+            a0 = r0
+            invoke fm.f64_neg
+            mem64[cam + StudioCam.fy] = r0
+            t0 = mem64[stack + frame.sp]
+            mem64[cam + StudioCam.fz] = t0
+
+            // up = (-sp*sy, sp*cy, cp)
+            a0 = mem64[stack + frame.sp]
+            a1 = mem64[stack + frame.sy]
+            invoke fm.f64_mul
+            a0 = r0
+            invoke fm.f64_neg
+            mem64[cam + StudioCam.ux] = r0
+            a0 = mem64[stack + frame.sp]
+            a1 = mem64[stack + frame.cy]
+            invoke fm.f64_mul
+            mem64[cam + StudioCam.uy] = r0
+            t0 = mem64[stack + frame.cp]
+            mem64[cam + StudioCam.uz] = t0
+        end
+        ret
+    end
+
+// studio_render_quad_free(arg0=*StudioFb, arg1=**EditMesh arr, arg2=mcnt, arg3=*QuadCam cams_4)
+align 4
+studio_render_quad_free:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(scene_inv: u8[96], tmp_inv: u8[96], cam: u8[112], vp: u8[16], hw: u64, hh: u64, qcams: u64), align 16
+            let fb @ abi.s0, arr @ abi.s1, cnt @ abi.s2, q @ abi.s3, i @ abi.s4
+            fb = a0
+            arr = a1
+            cnt = a2
+            mem64[stack + frame.qcams] = a3
+
+            a0 = fb
+            invoke studio_clear
+
+            t0 = mem32[fb + StudioFb.width]
+            t0 >>= 1
+            mem64[stack + frame.hw] = t0
+            t0 = mem32[fb + StudioFb.height]
+            t0 >>= 1
+            mem64[stack + frame.hh] = t0
+
+            // Combined scene AABB
+            addr_stack @a0, frame.scene_inv
+            movi @t0, fm.F64_POS_INF
+            mem64[a0 + abi0.MeshInvariants.bbox_min_x] = t0
+            mem64[a0 + abi0.MeshInvariants.bbox_min_y] = t0
+            mem64[a0 + abi0.MeshInvariants.bbox_min_z] = t0
+            movi @t0, fm.F64_NEG_INF
+            mem64[a0 + abi0.MeshInvariants.bbox_max_x] = t0
+            mem64[a0 + abi0.MeshInvariants.bbox_max_y] = t0
+            mem64[a0 + abi0.MeshInvariants.bbox_max_z] = t0
+
+            i = 0
+            while i <u cnt do
+                t0 = i
+                t0 <<= 3
+                a0 = mem64[arr + t0]
+                addr_stack @a1, frame.tmp_inv
+                invoke em.mesh_compute_invariants
+
+                addr_stack @a0, frame.scene_inv
+                a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_x]
+                addr_stack @a1, frame.tmp_inv
+                a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_x]
+                invoke fm.f64_min
+                addr_stack @t0, frame.scene_inv
+                mem64[t0 + abi0.MeshInvariants.bbox_min_x] = r0
+
+                addr_stack @a0, frame.scene_inv
+                a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_y]
+                addr_stack @a1, frame.tmp_inv
+                a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_y]
+                invoke fm.f64_min
+                addr_stack @t0, frame.scene_inv
+                mem64[t0 + abi0.MeshInvariants.bbox_min_y] = r0
+
+                addr_stack @a0, frame.scene_inv
+                a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_z]
+                addr_stack @a1, frame.tmp_inv
+                a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_z]
+                invoke fm.f64_min
+                addr_stack @t0, frame.scene_inv
+                mem64[t0 + abi0.MeshInvariants.bbox_min_z] = r0
+
+                addr_stack @a0, frame.scene_inv
+                a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_x]
+                addr_stack @a1, frame.tmp_inv
+                a1 = mem64[a1 + abi0.MeshInvariants.bbox_max_x]
+                invoke fm.f64_max
+                addr_stack @t0, frame.scene_inv
+                mem64[t0 + abi0.MeshInvariants.bbox_max_x] = r0
+
+                addr_stack @a0, frame.scene_inv
+                a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_y]
+                addr_stack @a1, frame.tmp_inv
+                a1 = mem64[a1 + abi0.MeshInvariants.bbox_max_y]
+                invoke fm.f64_max
+                addr_stack @t0, frame.scene_inv
+                mem64[t0 + abi0.MeshInvariants.bbox_max_y] = r0
+
+                addr_stack @a0, frame.scene_inv
+                a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_z]
+                addr_stack @a1, frame.tmp_inv
+                a1 = mem64[a1 + abi0.MeshInvariants.bbox_max_z]
+                invoke fm.f64_max
+                addr_stack @t0, frame.scene_inv
+                mem64[t0 + abi0.MeshInvariants.bbox_max_z] = r0
+                i += 1
+            end
+
+            // Render all 4 quadrants independently using QuadCam[q]!
+            q = 0
+            while q <u 4 do
+                addr_stack @a0, frame.cam
+                addr_stack @a1, frame.scene_inv
+                a2 = mem64[stack + frame.hw]
+                t0 = mem64[stack + frame.hh]
+                if t0 <u a2 then
+                    a2 = t0
+                end
+                a3 = q
+                a3 <<= 6                        // * 64 B (QuadCam.SIZE)
+                t0 = mem64[stack + frame.qcams]
+                a3 += t0
+                invoke studio_cam_from_quad
+
+                addr_stack @t0, frame.vp
+                t1 = q
+                t1 &= 1
+                if t1 ~= 0 then
+                    t1 = mem64[stack + frame.hw]
+                end
+                mem32[t0 + StudioVp.x] = t1:32
+
+                t1 = q
+                t1 &= 2
+                if t1 ~= 0 then
+                    t1 = mem64[stack + frame.hh]
+                end
+                mem32[t0 + StudioVp.y] = t1:32
+
+                t1 = mem64[stack + frame.hw]
+                mem32[t0 + StudioVp.w] = t1:32
+                t1 = mem64[stack + frame.hh]
+                mem32[t0 + StudioVp.h] = t1:32
+
+                i = 0
+                while i <u cnt do
+                    t0 = i
+                    t0 <<= 3
+                    a0 = fb
+                    a1 = mem64[arr + t0]
+                    addr_stack @a2, frame.cam
+                    addr_stack @a3, frame.vp
+                    invoke studio_draw_mesh_vp
+                    i += 1
+                end
+                q += 1
+            end
+
+            a0 = fb
+            invoke studio_edge_pass
+
+            // Crisp 1px quadrant divider crosshair across full window
+            i = 0
+            t0 = mem32[fb + StudioFb.width]
+            a1 = mem64[fb + StudioFb.rgba]
+            movi @a2, STUDIO_DIV_RGBA
+            while i <u t0 do
+                t1 = mem64[stack + frame.hh]
+                t1 *= t0
+                t1 += i
+                t1 <<= 2
+                mem32[a1 + t1] = a2:32
+                i += 1
+            end
+            i = 0
+            t0 = mem32[fb + StudioFb.height]
+            a0 = mem32[fb + StudioFb.width]
+            while i <u t0 do
+                t1 = i
+                t1 *= a0
+                a3 = mem64[stack + frame.hw]
+                t1 += a3
+                t1 <<= 2
+                mem32[a1 + t1] = a2:32
+                i += 1
             end
         end
         ret

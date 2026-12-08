@@ -48,11 +48,27 @@ contract check_close
     stack_net 0
 end
 
+contract test_hair_reordered
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 6144
+    stack_net 0
+end
+
+contract test_axe_attach
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 6144
+    stack_net 0
+end
+
 contract run_tests
     inputs    none
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 6144
+    stack_max 8192
     stack_net 0
 end
 
@@ -89,6 +105,565 @@ check_close:
             a0 = t0
             a1 = tol
             invoke fm.f64_cmp_le
+        end
+        ret
+    end
+
+// test_hair_reordered(arg0=rfd, arg1=tol) -> ret0=0 ok | err_code
+align 4
+test_hair_reordered:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rc: i64, non_id: u64), align 16
+            let rfd @ abi.s0, tol @ abi.s1, mp @ abi.s2, ex @ abi.s3, p @ abi.s4
+            rfd = a0
+            tol = a1
+            t0 = 0
+            mem64[stack + frame.rc] = t0
+            addr @mp, g_hair_mesh
+
+            a0 = rfd
+            addr @a1, s_hair_glb
+            addr @a2, s_hair_glb_end
+            a2 -= a1
+            a3 = mp
+            invoke iglb.glb_load_file_jailed
+            t0 = r0
+            if t0 ~= 0 then
+                t0 = 50
+                mem64[stack + frame.rc] = t0
+            else
+                // Negative check: glb_tick_mesh_anim before binding must return REGI_ERR_INVAL
+                a0 = mp
+                a1 = fm.F64_ZERO
+                invoke aglb.glb_tick_mesh_anim
+                t0 = r0
+                t1 = abi0.REGI_ERR_INVAL
+                if t0 ~= t1 then
+                    t0 = 49
+                    mem64[stack + frame.rc] = t0
+                end
+
+                // Bind 2hs_idle-humanfemale_l0.glb via glb_bind_anim_jailed
+                t0 = mem64[stack + frame.rc]
+                if t0 == 0 then
+                a0 = rfd
+                addr @a1, s_anim_2hs
+                addr @a2, s_anim_2hs_end
+                a2 -= a1
+                a3 = mp
+                invoke aglb.glb_bind_anim_jailed
+                t0 = r0
+                if t0 ~= 0 then
+                    t0 = 51
+                    mem64[stack + frame.rc] = t0
+                else
+                    ex = mem64[mp + abi0.EditMesh.name_off]
+                    t0 = mem32[ex + abi0.MeshExtra.anim_active]
+                    t1 = mem64[ex + abi0.MeshExtra.anim_buf]
+                    if t0 ~= 1 then
+                        t0 = 52
+                        mem64[stack + frame.rc] = t0
+                    else
+                        if t1 == 0 then
+                            t0 = 52
+                            mem64[stack + frame.rc] = t0
+                        else
+                            // Verify all 151 bones mapped by name & non-identity count == 148
+                            p = mem64[ex + abi0.MeshExtra.joint_map]
+                            t0 = 0
+                            mem64[stack + frame.non_id] = t0
+                            a0 = 0
+                            while a0 <u 151 do
+                                t0 = a0
+                                t0 <<= 2
+                                t1 = mem32[p + t0]
+                                if t1 >=u 151 then
+                                    t0 = 53
+                                    mem64[stack + frame.rc] = t0
+                                    break
+                                end
+                                if t1 ~= a0 then
+                                    t0 = mem64[stack + frame.non_id]
+                                    t0 += 1
+                                    mem64[stack + frame.non_id] = t0
+                                end
+                                a0 += 1
+                            end
+
+                            t0 = mem64[stack + frame.rc]
+                            if t0 == 0 then
+                                t0 = mem64[stack + frame.non_id]
+                                if t0 ~= 148 then
+                                    t0 = 54
+                                    mem64[stack + frame.rc] = t0
+                                else
+                                    // joint 69 (head) -> 56, joint 141 (cskullfrontright) -> 66
+                                    t0 = mem32[p + 276]
+                                    t1 = mem32[p + 564]
+                                    if t0 ~= 56 then
+                                        t0 = 54
+                                        mem64[stack + frame.rc] = t0
+                                    else
+                                        if t1 ~= 66 then
+                                            t0 = 54
+                                            mem64[stack + frame.rc] = t0
+                                        end
+                                    end
+                                end
+                            end
+
+                            // Verify hair v[0] at t=0.0 matches mapped reference (z=2.0676, on her head!)
+                            t0 = mem64[stack + frame.rc]
+                            if t0 == 0 then
+                                p = mem64[mp + abi0.EditMesh.verts_x]
+                                a0 = mem64[p + 0]
+                                movi @a1, 0x3FB709533AAA24F8
+                                a2 = tol
+                                invoke check_close
+                                t0 = r0
+                                if t0 == 0 then
+                                    t0 = 55
+                                    mem64[stack + frame.rc] = t0
+                                end
+                            end
+                            t0 = mem64[stack + frame.rc]
+                            if t0 == 0 then
+                                p = mem64[mp + abi0.EditMesh.verts_y]
+                                a0 = mem64[p + 0]
+                                movi @a1, 0x3FBBE55906E6614C
+                                a2 = tol
+                                invoke check_close
+                                t0 = r0
+                                if t0 == 0 then
+                                    t0 = 55
+                                    mem64[stack + frame.rc] = t0
+                                end
+                            end
+                            t0 = mem64[stack + frame.rc]
+                            if t0 == 0 then
+                                p = mem64[mp + abi0.EditMesh.verts_z]
+                                a0 = mem64[p + 0]
+                                movi @a1, 0x40008A86264940CE
+                                a2 = tol
+                                invoke check_close
+                                t0 = r0
+                                if t0 == 0 then
+                                    t0 = 55
+                                    mem64[stack + frame.rc] = t0
+                                end
+                            end
+
+                            // Zero-I/O tick at t=2.5
+                            t0 = mem64[stack + frame.rc]
+                            if t0 == 0 then
+                                a0 = mp
+                                movi @a1, 0x4004000000000000
+                                invoke aglb.glb_tick_mesh_anim
+                                t0 = r0
+                                if t0 ~= 0 then
+                                    t0 = 56
+                                    mem64[stack + frame.rc] = t0
+                                end
+                            end
+
+                            // Re-bind peaceful_idle_short (frees previous anim_buf!) and tick t=1.0
+                            t0 = mem64[stack + frame.rc]
+                            if t0 == 0 then
+                                a0 = rfd
+                                addr @a1, s_anim_peace
+                                addr @a2, s_anim_peace_end
+                                a2 -= a1
+                                a3 = mp
+                                invoke aglb.glb_bind_anim_jailed
+                                t0 = r0
+                                if t0 ~= 0 then
+                                    t0 = 57
+                                    mem64[stack + frame.rc] = t0
+                                end
+                            end
+                            t0 = mem64[stack + frame.rc]
+                            if t0 == 0 then
+                                a0 = mp
+                                movi @a1, 0x3FF0000000000000
+                                invoke aglb.glb_tick_mesh_anim
+                                t0 = r0
+                                if t0 ~= 0 then
+                                    t0 = 58
+                                    mem64[stack + frame.rc] = t0
+                                end
+                            end
+                            t0 = mem64[stack + frame.rc]
+                            if t0 == 0 then
+                                p = mem64[mp + abi0.EditMesh.verts_x]
+                                a0 = mem64[p + 0]
+                                movi @a1, 0x3FB2508AA8C9136A
+                                a2 = tol
+                                invoke check_close
+                                t0 = r0
+                                if t0 == 0 then
+                                    t0 = 59
+                                    mem64[stack + frame.rc] = t0
+                                end
+                            end
+                            t0 = mem64[stack + frame.rc]
+                            if t0 == 0 then
+                                p = mem64[mp + abi0.EditMesh.verts_y]
+                                a0 = mem64[p + 0]
+                                movi @a1, 0x3FB4E36FA0191EDA
+                                a2 = tol
+                                invoke check_close
+                                t0 = r0
+                                if t0 == 0 then
+                                    t0 = 59
+                                    mem64[stack + frame.rc] = t0
+                                end
+                            end
+                            t0 = mem64[stack + frame.rc]
+                            if t0 == 0 then
+                                p = mem64[mp + abi0.EditMesh.verts_z]
+                                a0 = mem64[p + 0]
+                                movi @a1, 0x40006A8695FE33D0
+                                a2 = tol
+                                invoke check_close
+                                t0 = r0
+                                if t0 == 0 then
+                                    t0 = 59
+                                    mem64[stack + frame.rc] = t0
+                                end
+                            end
+                        end
+                    end
+
+                    // Release cached anim_buf before freeing mesh
+                    ex = mem64[mp + abi0.EditMesh.name_off]
+                    a0 = mem64[ex + abi0.MeshExtra.anim_buf]
+                    a1 = mem64[ex + abi0.MeshExtra.anim_map_sz]
+                    if a0 ~= 0 then
+                        if a1 >u 0 then
+                            invoke linux.munmap
+                        end
+                    end
+                end
+                end
+
+                a0 = mp
+                invoke em.mesh_free
+            end
+
+            r0 = mem64[stack + frame.rc]
+        end
+        ret
+    end
+
+// test_axe_attach(arg0=rfd, arg1=*EditMesh hf_mesh, arg2=tol) -> ret0=0 ok | err_code
+align 4
+test_axe_attach:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rc: i64), align 16
+            let rfd @ abi.s0, hfp @ abi.s1, tol @ abi.s2, axep @ abi.s3, p @ abi.s4
+            rfd = a0
+            hfp = a1
+            tol = a2
+            t0 = 0
+            mem64[stack + frame.rc] = t0
+            addr @axep, g_axe_mesh
+
+            a0 = rfd
+            addr @a1, s_axe_glb
+            addr @a2, s_axe_glb_end
+            a2 -= a1
+            a3 = axep
+            invoke iglb.glb_load_file_jailed
+            t0 = r0
+            if t0 ~= 0 then
+                t0 = 60
+                mem64[stack + frame.rc] = t0
+            else
+                // Bind 2hs_idle onto humanfemale (evaluates t=0.0 & exports extra.world_mats!)
+                a0 = rfd
+                addr @a1, s_anim_2hs
+                addr @a2, s_anim_2hs_end
+                a2 -= a1
+                a3 = hfp
+                invoke aglb.glb_bind_anim_jailed
+                t0 = r0
+                if t0 ~= 0 then
+                    t0 = 61
+                    mem64[stack + frame.rc] = t0
+                else
+                    // Negative check: unknown bone name must return REGI_ERR_INVAL
+                    a0 = axep
+                    a1 = hfp
+                    addr @a2, s_bone_bad
+                    addr @a3, s_bone_bad_end
+                    a3 -= a2
+                    invoke aglb.glb_attach_to_bone
+                    t0 = r0
+                    t1 = abi0.REGI_ERR_INVAL
+                    if t0 ~= t1 then
+                        t0 = 62
+                        mem64[stack + frame.rc] = t0
+                    end
+
+                    // Attach axe to humanfemale's "weaponrootright" bone (skin idx 15)
+                    t0 = mem64[stack + frame.rc]
+                    if t0 == 0 then
+                        a0 = axep
+                        a1 = hfp
+                        addr @a2, s_bone_wrr
+                        addr @a3, s_bone_wrr_end
+                        a3 -= a2
+                        invoke aglb.glb_attach_to_bone
+                        t0 = r0
+                        if t0 ~= 0 then
+                            t0 = 63
+                            mem64[stack + frame.rc] = t0
+                        else
+                            p = mem64[axep + abi0.EditMesh.name_off]
+                            t0 = mem64[p + abi0.MeshExtra.attach_parent]
+                            t1 = mem32[p + abi0.MeshExtra.attach_bone_idx]
+                            if t0 ~= hfp then
+                                t0 = 64
+                                mem64[stack + frame.rc] = t0
+                            else
+                                if t1 ~= 15 then
+                                    t0 = 64
+                                    mem64[stack + frame.rc] = t0
+                                end
+                            end
+                        end
+                    end
+
+                    // Check axe v[0] at t=0.0 matches Python reference within 1e-12
+                    t0 = mem64[stack + frame.rc]
+                    if t0 == 0 then
+                        p = mem64[axep + abi0.EditMesh.verts_x]
+                        a0 = mem64[p + 0]
+                        movi @a1, 0xBFD38345A4AFC624
+                        a2 = tol
+                        invoke check_close
+                        t0 = r0
+                        if t0 == 0 then
+                            t0 = 65
+                            mem64[stack + frame.rc] = t0
+                        end
+                    end
+                    t0 = mem64[stack + frame.rc]
+                    if t0 == 0 then
+                        p = mem64[axep + abi0.EditMesh.verts_y]
+                        a0 = mem64[p + 0]
+                        movi @a1, 0x3FE1218A21EC9EC7
+                        a2 = tol
+                        invoke check_close
+                        t0 = r0
+                        if t0 == 0 then
+                            t0 = 65
+                            mem64[stack + frame.rc] = t0
+                        end
+                    end
+                    t0 = mem64[stack + frame.rc]
+                    if t0 == 0 then
+                        p = mem64[axep + abi0.EditMesh.verts_z]
+                        a0 = mem64[p + 0]
+                        movi @a1, 0x3FFD7015BD3DC51F
+                        a2 = tol
+                        invoke check_close
+                        t0 = r0
+                        if t0 == 0 then
+                            t0 = 65
+                            mem64[stack + frame.rc] = t0
+                        end
+                    end
+
+                    // Zero-I/O tick humanfemale to t=2.5 & update attached axe
+                    t0 = mem64[stack + frame.rc]
+                    if t0 == 0 then
+                        a0 = hfp
+                        movi @a1, 0x4004000000000000
+                        invoke aglb.glb_tick_mesh_anim
+                        t0 = r0
+                        if t0 ~= 0 then
+                            t0 = 66
+                            mem64[stack + frame.rc] = t0
+                        else
+                            a0 = axep
+                            invoke aglb.glb_update_attached
+                        end
+                    end
+
+                    // Check axe v[0] moved cleanly to t=2.5 reference within 1e-12
+                    t0 = mem64[stack + frame.rc]
+                    if t0 == 0 then
+                        p = mem64[axep + abi0.EditMesh.verts_x]
+                        a0 = mem64[p + 0]
+                        movi @a1, 0xBFCFEBD8840A2AFC
+                        a2 = tol
+                        invoke check_close
+                        t0 = r0
+                        if t0 == 0 then
+                            t0 = 67
+                            mem64[stack + frame.rc] = t0
+                        end
+                    end
+                    t0 = mem64[stack + frame.rc]
+                    if t0 == 0 then
+                        p = mem64[axep + abi0.EditMesh.verts_y]
+                        a0 = mem64[p + 0]
+                        movi @a1, 0x3FE3AFC63BE15A5D
+                        a2 = tol
+                        invoke check_close
+                        t0 = r0
+                        if t0 == 0 then
+                            t0 = 67
+                            mem64[stack + frame.rc] = t0
+                        end
+                    end
+                    t0 = mem64[stack + frame.rc]
+                    if t0 == 0 then
+                        p = mem64[axep + abi0.EditMesh.verts_z]
+                        a0 = mem64[p + 0]
+                        movi @a1, 0x3FFC96CA1E8EEBAC
+                        a2 = tol
+                        invoke check_close
+                        t0 = r0
+                        if t0 == 0 then
+                            t0 = 67
+                            mem64[stack + frame.rc] = t0
+                        end
+                    end
+
+                    // Verify post_rot_z (pi/2) + post_tx/ty/tz on BOTH skinned parent & attached child
+                    t0 = mem64[stack + frame.rc]
+                    if t0 == 0 then
+                        p = mem64[hfp + abi0.EditMesh.name_off]
+                        movi @t0, 0x3FF921FB54442D18       // pi/2 rad
+                        mem64[p + abi0.MeshExtra.post_rot_z] = t0
+                        movi @t0, 0x4024000000000000       // 10.0
+                        mem64[p + abi0.MeshExtra.post_tx] = t0
+                        movi @t0, 0x4034000000000000       // 20.0
+                        mem64[p + abi0.MeshExtra.post_ty] = t0
+                        movi @t0, 0x403E000000000000       // 30.0
+                        mem64[p + abi0.MeshExtra.post_tz] = t0
+
+                        p = mem64[axep + abi0.EditMesh.name_off]
+                        movi @t0, 0x3FF0000000000000       // child post_tz = 1.0
+                        mem64[p + abi0.MeshExtra.post_tz] = t0
+
+                        a0 = hfp
+                        movi @a1, 0x4004000000000000
+                        invoke aglb.glb_tick_mesh_anim
+                        t0 = r0
+                        if t0 ~= 0 then
+                            t0 = 68
+                            mem64[stack + frame.rc] = t0
+                        else
+                            a0 = axep
+                            invoke aglb.glb_update_attached
+                        end
+                    end
+                    t0 = mem64[stack + frame.rc]
+                    if t0 == 0 then
+                        p = mem64[hfp + abi0.EditMesh.verts_x]
+                        a0 = mem64[p + 0]
+                        movi @a1, 0x4023A2B2B4619D44
+                        a2 = tol
+                        invoke check_close
+                        t0 = r0
+                        if t0 == 0 then
+                            t0 = 69
+                            mem64[stack + frame.rc] = t0
+                        end
+                    end
+                    t0 = mem64[stack + frame.rc]
+                    if t0 == 0 then
+                        p = mem64[hfp + abi0.EditMesh.verts_y]
+                        a0 = mem64[p + 0]
+                        movi @a1, 0x4033E7A0E023E903
+                        a2 = tol
+                        invoke check_close
+                        t0 = r0
+                        if t0 == 0 then
+                            t0 = 69
+                            mem64[stack + frame.rc] = t0
+                        end
+                    end
+                    t0 = mem64[stack + frame.rc]
+                    if t0 == 0 then
+                        p = mem64[hfp + abi0.EditMesh.verts_z]
+                        a0 = mem64[p + 0]
+                        movi @a1, 0x403F578995DBD948
+                        a2 = tol
+                        invoke check_close
+                        t0 = r0
+                        if t0 == 0 then
+                            t0 = 69
+                            mem64[stack + frame.rc] = t0
+                        end
+                    end
+                    t0 = mem64[stack + frame.rc]
+                    if t0 == 0 then
+                        p = mem64[axep + abi0.EditMesh.verts_x]
+                        a0 = mem64[p + 0]
+                        movi @a1, 0x4022C5039C41EA5A
+                        a2 = tol
+                        invoke check_close
+                        t0 = r0
+                        if t0 == 0 then
+                            t0 = 70
+                            mem64[stack + frame.rc] = t0
+                        end
+                    end
+                    t0 = mem64[stack + frame.rc]
+                    if t0 == 0 then
+                        p = mem64[axep + abi0.EditMesh.verts_y]
+                        a0 = mem64[p + 0]
+                        movi @a1, 0x4033C0284EF7EBAA
+                        a2 = tol
+                        invoke check_close
+                        t0 = r0
+                        if t0 == 0 then
+                            t0 = 70
+                            mem64[stack + frame.rc] = t0
+                        end
+                    end
+                    t0 = mem64[stack + frame.rc]
+                    if t0 == 0 then
+                        p = mem64[axep + abi0.EditMesh.verts_z]
+                        a0 = mem64[p + 0]
+                        movi @a1, 0x404064B650F4775D
+                        a2 = tol
+                        invoke check_close
+                        t0 = r0
+                        if t0 == 0 then
+                            t0 = 70
+                            mem64[stack + frame.rc] = t0
+                        end
+                    end
+
+                    // Release humanfemale cached anim_buf
+                    p = mem64[hfp + abi0.EditMesh.name_off]
+                    a0 = mem64[p + abi0.MeshExtra.anim_buf]
+                    a1 = mem64[p + abi0.MeshExtra.anim_map_sz]
+                    if a0 ~= 0 then
+                        if a1 >u 0 then
+                            invoke linux.munmap
+                        end
+                    end
+                end
+
+                a0 = axep
+                invoke em.mesh_free
+            end
+
+            r0 = mem64[stack + frame.rc]
         end
         ret
     end
@@ -132,6 +707,14 @@ run_tests:
                     t0 = 10
                     mem64[stack + frame.rc] = t0
                 else
+                    // glb_update_attached on mesh without MESH_FLAG_HAS_EXTRA must return REGI_OK
+                    a0 = mp
+                    invoke aglb.glb_update_attached
+                    t0 = r0
+                    if t0 ~= 0 then
+                        t0 = 11
+                        mem64[stack + frame.rc] = t0
+                    else
                     // ---- Test 2: Synthetic 2-bone non-topological shortest-arc + wrap test ----
                     addr @xp, g_syn_extra
                     a0 = xp
@@ -244,6 +827,7 @@ run_tests:
                                 end
                             end
                         end
+                    end
                     end
                 end
                 // Clear flags before mesh_free so it does not try to munmap static g_syn_extra
@@ -459,6 +1043,25 @@ run_tests:
                             end
                         end
 
+                        // Test 4: Reordered 151-bone princesshair2.glb bound by bone-name & zero-I/O ticked
+                        t0 = mem64[stack + frame.rc]
+                        if t0 == 0 then
+                            a0 = mem64[stack + frame.rfd]
+                            a1 = tol
+                            invoke test_hair_reordered
+                            mem64[stack + frame.rc] = r0
+                        end
+
+                        // Test 5: exp07_1h_axe_inflamed.glb attached to humanfemale "weaponrootright" + post_rot_z/post_t
+                        t0 = mem64[stack + frame.rc]
+                        if t0 == 0 then
+                            a0 = mem64[stack + frame.rfd]
+                            a1 = mp
+                            a2 = tol
+                            invoke test_axe_attach
+                            mem64[stack + frame.rc] = r0
+                        end
+
                         a0 = mp
                         invoke em.mesh_free
                     end
@@ -517,12 +1120,20 @@ s_syn_glb_end:
 s_eq2_dir:      byte "/tmp/opencode/eq2_showcase", 0
 s_hf_glb:       byte "humanfemale.glb"
 s_hf_glb_end:
+s_hair_glb:     byte "princesshair2.glb"
+s_hair_glb_end:
+s_axe_glb:      byte "exp07_1h_axe_inflamed.glb"
+s_axe_glb_end:
 s_anim_2hs:     byte "2hs_idle-humanfemale_l0.glb"
 s_anim_2hs_end:
 s_anim_peace:   byte "peaceful_idle_short-humanfemale_l0.glb"
 s_anim_peace_end:
+s_bone_wrr:     byte "weaponrootright"
+s_bone_wrr_end:
+s_bone_bad:     byte "nonexistent_bone"
+s_bone_bad_end:
 
-s_pass: byte "PASS: test_anim_glb (synthetic non-topo+nlerp+wrap+2-bone LBS + EQ2 humanfemale 2hs_idle & peaceful_idle_short)\n"
+s_pass: byte "PASS: test_anim_glb (synthetic + EQ2 humanfemale + princesshair2 151-bone name-map + axe weaponrootright attach + post_rot_z)\n"
 s_pass_end:
 
 emit math.rodata
@@ -543,5 +1154,7 @@ region bss, address=rw_start
     g_syn_weights: reserve u8[16], align=16
     g_syn_ibms:    reserve u8[128], align=16
     g_hf_mesh:     reserve abi0.EditMesh, align=64
+    g_hair_mesh:   reserve abi0.EditMesh, align=64
+    g_axe_mesh:    reserve abi0.EditMesh, align=64
 mem_end:
 end

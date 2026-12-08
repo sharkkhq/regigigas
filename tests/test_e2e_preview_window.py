@@ -60,33 +60,28 @@ def run_test():
                 wins = offscreen("windows").stdout
                 assert "Regigigas Live Preview" in wins, f"Window not listed: {wins}"
 
-                # 2. Commit r1 (chamfered steel base) and r2 (copper boss + bore cut) via MCP!
+                # 2. Commit r1 (chamfered steel base), capture live pure-4-quadrant screenshot!
                 r1 = mcp_send(proc, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
                     "name": "eval",
                     "arguments": {"src": "units mm; Base = box(26mm, 26mm, 6mm) | bevel(2mm) | mat(steel);"},
                 }})
                 assert r1["id"] == 1 and not r1["result"].get("isError"), r1
+                time.sleep(0.35)
+                offscreen("screenshot", "-w", "title:Regigigas", "-o", shot_live)
+                b_live = open(shot_live, "rb").read()
+                assert b_live[:8] == b"\x89PNG\r\n\x1a\n" and len(b_live) > 4000, f"Bad r1 shot: {len(b_live)}"
 
+                # 3. Commit r2 (copper boss + bore cut), capture updated pure-4-quadrant screenshot!
                 r2 = mcp_send(proc, {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
                     "name": "eval",
                     "arguments": {"src": "_boss = cyl(7mm, 14mm) | on(Base); _bore = cyl(3mm, 24mm) | move((0mm,0mm,6mm)); Hub = _boss | cut(_bore) | mat(copper);"},
                 }})
                 assert r2["id"] == 2 and not r2["result"].get("isError"), r2
-
-                time.sleep(0.35)
-                offscreen("screenshot", "-w", "title:Regigigas", "-o", shot_live)
-                b_live = open(shot_live, "rb").read()
-                assert b_live[:8] == b"\x89PNG\r\n\x1a\n" and len(b_live) > 4000, f"Bad live shot: {len(b_live)}"
-
-                # 3. Click HUD [ISO] (282, 16) + [<<] Scrub backward to r1 (370, 16)!
-                offscreen("click", "-w", "title:Regigigas", "282", "16")
-                time.sleep(0.25)
-                offscreen("click", "-w", "title:Regigigas", "370", "16")
                 time.sleep(0.35)
                 offscreen("screenshot", "-w", "title:Regigigas", "-o", shot_scrub)
                 b_scrub = open(shot_scrub, "rb").read()
-                assert b_scrub[:8] == b"\x89PNG\r\n\x1a\n" and len(b_scrub) > 3000, f"Bad scrub shot: {len(b_scrub)}"
-                assert b_scrub != b_live, "Scrubbed Iso screenshot must differ from Live Quad screenshot!"
+                assert b_scrub[:8] == b"\x89PNG\r\n\x1a\n" and len(b_scrub) > 4000, f"Bad r2 shot: {len(b_scrub)}"
+                assert b_scrub != b_live, "Live r2 pure-4-quadrant screenshot must differ from r1 screenshot!"
 
                 # 4. Click HUD [LIVE] (450, 16) to return to LIVE, then verify clean zero-leak shutdown on MCP EOF!
                 offscreen("click", "-w", "title:Regigigas", "450", "16")

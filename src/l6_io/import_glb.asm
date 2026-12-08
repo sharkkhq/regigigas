@@ -76,6 +76,9 @@ s_k_joints0:       byte "JOINTS_0", 0
 s_k_weights0:      byte "WEIGHTS_0", 0
 s_k_indices:       byte "indices", 0
 s_k_skins:         byte "skins", 0
+s_k_joints:        byte "joints", 0
+s_k_nodes:         byte "nodes", 0
+s_k_name:          byte "name", 0
 s_k_ibms:          byte "inverseBindMatrices", 0
 s_k_accessors:     byte "accessors", 0
 s_k_bufferViews:   byte "bufferViews", 0
@@ -221,7 +224,7 @@ glb_import_mesh:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(doc: u8[32], abuf: u64[3], d_p: u64, d_len: u64, j_p: u64, j_len: u64, bin_p: u64, bin_len: u64, tok_p: u64, meshes_t: i64, accs_t: i64, bvs_t: i64, m_tok: i64, pr_tok: i64, attr_t: i64, pos_acc: i64, uv_acc: i64, jnt_acc: i64, wgt_acc: i64, idx_acc: i64, vcnt: u64, icnt: u64, tot_v: u64, tot_t: u64, base_v: u64, vi: u64, i0: u64, i1: u64, i2: u64, vx: u64, vy: u64, vz: u64, ex_p: u64, jcnt: u64, ibm_acc: i64, res: i64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(doc: u8[32], abuf: u64[3], d_p: u64, d_len: u64, j_p: u64, j_len: u64, bin_p: u64, bin_len: u64, tok_p: u64, meshes_t: i64, accs_t: i64, bvs_t: i64, nodes_t: i64, sjoints_t: i64, m_tok: i64, pr_tok: i64, attr_t: i64, pos_acc: i64, uv_acc: i64, jnt_acc: i64, wgt_acc: i64, idx_acc: i64, vcnt: u64, icnt: u64, tot_v: u64, tot_t: u64, base_v: u64, vi: u64, i0: u64, i1: u64, i2: u64, vx: u64, vy: u64, vz: u64, ex_p: u64, jcnt: u64, ibm_acc: i64, res: i64), align 16
             let mp @ abi.s0, docp @ abi.s1, cur @ abi.s2, pass @ abi.s3
             mem64[stack + frame.d_p] = a0
             mem64[stack + frame.d_len] = a1
@@ -234,6 +237,8 @@ glb_import_mesh:
             mem64[stack + frame.jcnt] = t0
             t0 = -1
             mem64[stack + frame.ibm_acc] = t0
+            mem64[stack + frame.nodes_t] = t0
+            mem64[stack + frame.sjoints_t] = t0
 
             if a1 >=u 28 then
                 t0 = mem32[a0 + 0]
@@ -298,7 +303,13 @@ glb_import_mesh:
                                                     invoke js.json_obj_get
                                                     mem64[stack + frame.bvs_t] = r0
 
-                                                    // Optional skins[0].inverseBindMatrices
+                                                    // Optional nodes + skins[0].joints & inverseBindMatrices
+                                                    a0 = docp
+                                                    a1 = 0
+                                                    addr @a2, s_k_nodes
+                                                    invoke js.json_obj_get
+                                                    mem64[stack + frame.nodes_t] = r0
+
                                                     a0 = docp
                                                     a1 = 0
                                                     addr @a2, s_k_skins
@@ -309,8 +320,15 @@ glb_import_mesh:
                                                         a2 = 0
                                                         invoke js.json_arr_get
                                                         if r0 >=s 0 then
+                                                            mem64[stack + frame.m_tok] = r0
                                                             a1 = r0
                                                             a0 = docp
+                                                            addr @a2, s_k_joints
+                                                            invoke js.json_obj_get
+                                                            mem64[stack + frame.sjoints_t] = r0
+
+                                                            a0 = docp
+                                                            a1 = mem64[stack + frame.m_tok]
                                                             addr @a2, s_k_ibms
                                                             invoke js.json_obj_get
                                                             if r0 >=s 0 then
@@ -369,17 +387,16 @@ glb_import_mesh:
                                                                     break
                                                                 end
 
-                                                                // Allocate single mmap for MeshExtra + UVs + RestXYZ + Joints + Weights + IBMs!
-                                                                // Per vert: 4(u) + 4(v) + 12(rest) + 8(joints) + 16(weights) = 44 B -> pad 48 B/vert + 256*64 IBM + 256 hdr
+                                                                // Allocate single mmap for MeshExtra(256) + UVs + RestXYZ + Joints + Weights + IBMs(16K) + bone_names(8K) + world_mats(32K) + joint_map(1K)!
                                                                 a0 = mem64[stack + frame.tot_v]
                                                                 a1 = 48
                                                                 a0 *= a1
-                                                                movi @a1, 20480
+                                                                movi @a1, 65536
                                                                 a0 += a1
                                                                 a0 += 4095
                                                                 movi @a1, 0xFFFFFFFFFFFFF000
                                                                 a0 &= a1
-                                                                mem64[stack + frame.i0] = a0        // skin_map_sz
+                                                                mem64[stack + frame.i0] = a0
                                                                 a1 = sys.PROT_READ | sys.PROT_WRITE
                                                                 invoke linux.mmap_anon
                                                                 if r0 >=s 0 then
@@ -392,13 +409,15 @@ glb_import_mesh:
                                                                     mem32[cur + abi0.MeshExtra.vert_count] = t0:32
                                                                     t1 = mem64[stack + frame.jcnt]
                                                                     mem32[cur + abi0.MeshExtra.joint_count] = t1:32
+                                                                    t1 = -1
+                                                                    mem32[cur + abi0.MeshExtra.attach_bone_idx] = t1:32
 
-                                                                    // Sub-slice pointers inside cur:
+                                                                    // Sub-slice pointers inside cur (MeshExtra is 192 B -> start arrays at +256!):
                                                                     a0 = cur
-                                                                    a0 += 128
+                                                                    a0 += 256
                                                                     mem64[cur + abi0.MeshExtra.uv_u] = a0
                                                                     t1 = t0
-                                                                    t1 <<= 2                        // tot_v * 4
+                                                                    t1 <<= 2
                                                                     a0 += t1
                                                                     mem64[cur + abi0.MeshExtra.uv_v] = a0
                                                                     a0 += t1
@@ -409,13 +428,22 @@ glb_import_mesh:
                                                                     a0 += a1
                                                                     mem64[cur + abi0.MeshExtra.joints] = a0
                                                                     a1 = t0
-                                                                    a1 <<= 3                        // tot_v * 8
+                                                                    a1 <<= 3
                                                                     a0 += a1
                                                                     mem64[cur + abi0.MeshExtra.weights] = a0
                                                                     a1 = t0
-                                                                    a1 <<= 4                        // tot_v * 16
+                                                                    a1 <<= 4
                                                                     a0 += a1
                                                                     mem64[cur + abi0.MeshExtra.ibms] = a0
+                                                                    movi @a1, 16384                 // 256 * 64 B IBMs
+                                                                    a0 += a1
+                                                                    mem64[cur + abi0.MeshExtra.bone_names] = a0
+                                                                    movi @a1, 8192                  // 256 * 32 B bone names
+                                                                    a0 += a1
+                                                                    mem64[cur + abi0.MeshExtra.world_mats] = a0
+                                                                    movi @a1, 32768                 // 256 * 128 B f64 world_mats
+                                                                    a0 += a1
+                                                                    mem64[cur + abi0.MeshExtra.joint_map] = a0
 
                                                                     // Attach MeshExtra to EditMesh!
                                                                     mem64[mp + abi0.EditMesh.name_off] = cur
@@ -423,7 +451,7 @@ glb_import_mesh:
                                                                     t0 |= abi0.MESH_FLAG_HAS_EXTRA
                                                                     mem32[mp + abi0.EditMesh.flags] = t0:32
 
-                                                                    // Copy IBMs (joint_count * 64 B) if present!
+                                                                    // Copy IBMs & extract glTF joint bone names from nodes[skins[0].joints[j]].name!
                                                                     t0 = mem64[stack + frame.jcnt]
                                                                     if t0 >u 0 then
                                                                         a0 = docp
@@ -433,9 +461,9 @@ glb_import_mesh:
                                                                         addr_stack @a4, frame.abuf
                                                                         invoke _glb_acc_buf
                                                                         addr_stack @t0, frame.abuf
-                                                                        a1 = mem64[t0 + 0]          // offset
+                                                                        a1 = mem64[t0 + 0]
                                                                         a2 = mem64[stack + frame.jcnt]
-                                                                        a2 <<= 6                    // * 64 B
+                                                                        a2 <<= 6
                                                                         t1 = a1
                                                                         t1 += a2
                                                                         a3 = mem64[stack + frame.bin_len]
@@ -444,6 +472,69 @@ glb_import_mesh:
                                                                             t0 = mem64[stack + frame.bin_p]
                                                                             a1 += t0
                                                                             invoke mem.copy
+                                                                        end
+
+                                                                        // Extract null-terminated bone names (up to 31 chars each) & default joint_map[j] = j
+                                                                        t0 = mem64[stack + frame.sjoints_t]
+                                                                        t1 = mem64[stack + frame.nodes_t]
+                                                                        if t0 >=s 0 then
+                                                                            if t1 >=s 0 then
+                                                                                a0 = 0
+                                                                                mem64[stack + frame.vi] = a0
+                                                                                a1 = mem64[stack + frame.jcnt]
+                                                                                while a0 <u a1 do
+                                                                                    // default joint_map[vi] = vi
+                                                                                    t0 = a0
+                                                                                    t0 <<= 2
+                                                                                    a2 = mem64[cur + abi0.MeshExtra.joint_map]
+                                                                                    mem32[a2 + t0] = a0:32
+
+                                                                                    a2 = a0
+                                                                                    a0 = docp
+                                                                                    a1 = mem64[stack + frame.sjoints_t]
+                                                                                    invoke js.json_arr_get
+                                                                                    if r0 >=s 0 then
+                                                                                        a1 = r0
+                                                                                        a0 = docp
+                                                                                        invoke js.json_as_u32
+                                                                                        if r0 ~= 0 then
+                                                                                            a2 = r1
+                                                                                            a0 = docp
+                                                                                            a1 = mem64[stack + frame.nodes_t]
+                                                                                            invoke js.json_arr_get
+                                                                                            if r0 >=s 0 then
+                                                                                                a1 = r0
+                                                                                                a0 = docp
+                                                                                                addr @a2, s_k_name
+                                                                                                invoke js.json_obj_get
+                                                                                                if r0 >=s 0 then
+                                                                                                    a1 = r0
+                                                                                                    a0 = docp
+                                                                                                    t0 = mem64[stack + frame.vi]
+                                                                                                    t0 <<= 5
+                                                                                                    a2 = mem64[cur + abi0.MeshExtra.bone_names]
+                                                                                                    a2 += t0
+                                                                                                    a3 = 31
+                                                                                                    invoke js.json_unescape_str
+                                                                                                    if r0 >=s 0 then
+                                                                                                        t0 = mem64[stack + frame.vi]
+                                                                                                        t0 <<= 5
+                                                                                                        a2 = mem64[cur + abi0.MeshExtra.bone_names]
+                                                                                                        a2 += t0
+                                                                                                        t1 = 0
+                                                                                                        mem8[a2 + r0] = t1
+                                                                                                    end
+                                                                                                end
+                                                                                            end
+                                                                                        end
+                                                                                    end
+
+                                                                                    a0 = mem64[stack + frame.vi]
+                                                                                    a0 += 1
+                                                                                    mem64[stack + frame.vi] = a0
+                                                                                    a1 = mem64[stack + frame.jcnt]
+                                                                                end
+                                                                            end
                                                                         end
                                                                     end
                                                                 end

@@ -27,6 +27,7 @@ ANIM_MAX_TOKS       = 40960                 // Up to 40,960 JSON tokens (handles
 ANIM_TOKS_BYTES     = 1048576               // 1 MiB mmap token arena (only touched pages resident)
 ANIM_MAX_JOINTS     = 256
 ANIM_SCRATCH_BYTES  = 262144                // 256 KiB scratch mmap for hierarchy + matrices
+ANIM_NAMES_BYTES    = 8192                  // 8 KiB temporary mmap for 256 * 32 B node names
 ANIM_MAX_FILE_BYTES = 16777216              // 16 MiB jailed file cap
 
 // Scratch mmap layout (all offsets 64B aligned, total used = 120,448 B < 262,144 B)
@@ -62,6 +63,60 @@ contract glb_apply_anim_jailed
     outputs   abi.ret0
     clobbers  abi.volatile, flags
     stack_max 4608
+    stack_net 0
+end
+
+// Public: glb_bind_anim_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=*EditMesh mesh) -> ret0=REGI_OK|err
+contract glb_bind_anim_jailed
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 4608
+    stack_net 0
+end
+
+// Public: glb_tick_mesh_anim(arg0=*EditMesh mesh, arg1=time_sec_f64) -> ret0=REGI_OK|err
+contract glb_tick_mesh_anim
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 4096
+    stack_net 0
+end
+
+// Public: glb_attach_to_bone(arg0=*EditMesh child, arg1=*EditMesh parent, arg2=bone_name_ptr, arg3=bone_name_len) -> ret0=REGI_OK|err
+contract glb_attach_to_bone
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 1024
+    stack_net 0
+end
+
+// Public: glb_update_attached(arg0=*EditMesh child) -> ret0=REGI_OK
+contract glb_update_attached
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 768
+    stack_net 0
+end
+
+// Internal: _anim_cstr_eq(arg0=*u8 a, arg1=*u8 b) -> ret0=1|0
+contract _anim_cstr_eq
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 64
+    stack_net 0
+end
+
+// Internal: _anim_build_joint_map(arg0=*u8 j_p, arg1=j_len, arg2=*MeshExtra extra) -> ret0=REGI_OK|err
+contract _anim_build_joint_map
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 1536
     stack_net 0
 end
 
@@ -124,13 +179,14 @@ contract _anim_skin_mesh
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.volatile, flags
-    stack_max 512
+    stack_max 768
     stack_net 0
 end
 
 region rodata
 
 s_ak_nodes:         byte "nodes", 0
+s_ak_name:          byte "name", 0
 s_ak_children:      byte "children", 0
 s_ak_translation:   byte "translation", 0
 s_ak_rotation:      byte "rotation", 0
@@ -1399,7 +1455,7 @@ _anim_skin_mesh:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vcnt: u64, jcnt: u64, rest_p: u64, jnt_p: u64, wgt_p: u64, vx_p: u64, vy_p: u64, vz_p: u64, rx: u64, ry: u64, rz: u64, px: u64, py: u64, pz: u64, w: u64, acc: u64, any_w: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vcnt: u64, jcnt: u64, rest_p: u64, jnt_p: u64, wgt_p: u64, vx_p: u64, vy_p: u64, vz_p: u64, post_rz: u64, has_rot: u64, cos_rz: u64, sin_rz: u64, ptx: u64, pty: u64, ptz: u64, rx: u64, ry: u64, rz: u64, px: u64, py: u64, pz: u64, zx: u64, zy: u64, zz: u64, w: u64, acc: u64, any_w: u64), align 16
             let skin_p @ abi.s0, vi @ abi.s1, k @ abi.s2, mp @ abi.s3, jp @ abi.s4
             skin_p = a2
             mem64[stack + frame.jcnt] = a3
@@ -1419,12 +1475,38 @@ _anim_skin_mesh:
             t0 = mem64[a1 + abi0.MeshExtra.weights]
             mem64[stack + frame.wgt_p] = t0
 
+            t0 = mem64[a1 + abi0.MeshExtra.post_rot_z]
+            mem64[stack + frame.post_rz] = t0
+            t0 = mem64[a1 + abi0.MeshExtra.post_tx]
+            mem64[stack + frame.ptx] = t0
+            t0 = mem64[a1 + abi0.MeshExtra.post_ty]
+            mem64[stack + frame.pty] = t0
+            t0 = mem64[a1 + abi0.MeshExtra.post_tz]
+            mem64[stack + frame.ptz] = t0
+
             t0 = mem64[a0 + abi0.EditMesh.verts_x]
             mem64[stack + frame.vx_p] = t0
             t0 = mem64[a0 + abi0.EditMesh.verts_y]
             mem64[stack + frame.vy_p] = t0
             t0 = mem64[a0 + abi0.EditMesh.verts_z]
             mem64[stack + frame.vz_p] = t0
+
+            // Precompute cos/sin(post_rot_z) ONCE before vertex loop
+            t0 = 0
+            mem64[stack + frame.has_rot] = t0
+            t0 = mem64[stack + frame.post_rz]
+            movi @t1, fm.F64_ABS_MASK
+            t0 &= t1
+            if t0 ~= 0 then
+                t0 = 1
+                mem64[stack + frame.has_rot] = t0
+                a0 = mem64[stack + frame.post_rz]
+                invoke fm.f64_cos
+                mem64[stack + frame.cos_rz] = r0
+                a0 = mem64[stack + frame.post_rz]
+                invoke fm.f64_sin
+                mem64[stack + frame.sin_rz] = r0
+            end
 
             vi = 0
             t0 = mem64[stack + frame.vcnt]
@@ -1619,21 +1701,90 @@ _anim_skin_mesh:
                     mem64[stack + frame.pz] = t0
                 end
 
-                // glTF Y-up (px, py, pz) -> Regigigas Z-up (px, -pz, py)
+                // glTF Y-up (px, py, pz) -> Regigigas Z-up (zx=px, zy=-pz, zz=py)
+                t0 = mem64[stack + frame.px]
+                mem64[stack + frame.zx] = t0
                 a0 = mem64[stack + frame.pz]
                 invoke fm.f64_neg
-                t0 = r0
+                mem64[stack + frame.zy] = r0
+                t0 = mem64[stack + frame.py]
+                mem64[stack + frame.zz] = t0
+
+                // Optional post-skin Z rotation: x' = zx*cos - zy*sin, y' = zx*sin + zy*cos
+                t0 = mem64[stack + frame.has_rot]
+                if t0 ~= 0 then
+                    a0 = mem64[stack + frame.zx]
+                    a1 = mem64[stack + frame.cos_rz]
+                    invoke fm.f64_mul
+                    mem64[stack + frame.acc] = r0
+                    a0 = mem64[stack + frame.zy]
+                    a1 = mem64[stack + frame.sin_rz]
+                    invoke fm.f64_mul
+                    t0 = r0
+                    a0 = mem64[stack + frame.acc]
+                    a1 = t0
+                    invoke fm.f64_sub
+                    mem64[stack + frame.px] = r0
+
+                    a0 = mem64[stack + frame.zx]
+                    a1 = mem64[stack + frame.sin_rz]
+                    invoke fm.f64_mul
+                    mem64[stack + frame.acc] = r0
+                    a0 = mem64[stack + frame.zy]
+                    a1 = mem64[stack + frame.cos_rz]
+                    invoke fm.f64_mul
+                    t0 = r0
+                    a0 = mem64[stack + frame.acc]
+                    a1 = t0
+                    invoke fm.f64_add
+                    mem64[stack + frame.zy] = r0
+
+                    t0 = mem64[stack + frame.px]
+                    mem64[stack + frame.zx] = t0
+                end
+
+                // Optional post-skin translation (post_tx, post_ty, post_tz)
+                t0 = mem64[stack + frame.ptx]
+                movi @t1, fm.F64_ABS_MASK
+                t0 &= t1
+                if t0 ~= 0 then
+                    a0 = mem64[stack + frame.zx]
+                    a1 = mem64[stack + frame.ptx]
+                    invoke fm.f64_add
+                    mem64[stack + frame.zx] = r0
+                end
+
+                t0 = mem64[stack + frame.pty]
+                movi @t1, fm.F64_ABS_MASK
+                t0 &= t1
+                if t0 ~= 0 then
+                    a0 = mem64[stack + frame.zy]
+                    a1 = mem64[stack + frame.pty]
+                    invoke fm.f64_add
+                    mem64[stack + frame.zy] = r0
+                end
+
+                t0 = mem64[stack + frame.ptz]
+                movi @t1, fm.F64_ABS_MASK
+                t0 &= t1
+                if t0 ~= 0 then
+                    a0 = mem64[stack + frame.zz]
+                    a1 = mem64[stack + frame.ptz]
+                    invoke fm.f64_add
+                    mem64[stack + frame.zz] = r0
+                end
 
                 t1 = vi
                 t1 <<= 3
-                mp = mem64[stack + frame.vy_p]
-                mem64[mp + t1] = t0
-
-                t0 = mem64[stack + frame.px]
+                t0 = mem64[stack + frame.zx]
                 mp = mem64[stack + frame.vx_p]
                 mem64[mp + t1] = t0
 
-                t0 = mem64[stack + frame.py]
+                t0 = mem64[stack + frame.zy]
+                mp = mem64[stack + frame.vy_p]
+                mem64[mp + t1] = t0
+
+                t0 = mem64[stack + frame.zz]
                 mp = mem64[stack + frame.vz_p]
                 mem64[mp + t1] = t0
 
@@ -1652,7 +1803,7 @@ glb_apply_anim_buf:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(doc: u8[32], d_p: u64, d_len: u64, t_sec: u64, j_p: u64, j_len: u64, bin_p: u64, bin_len: u64, tok_p: u64, extra_p: u64, jcnt: u64, num_nodes: u64, nodes_t: i64, anims_t: i64, accs_t: i64, bvs_t: i64, samps_t: i64, cur_t: i64, sub_t: i64, targ_t: i64, samp_t: i64, n_idx: u64, pkind: u64, info3: u64[3], ch_desc: u64[7], pass: u64, all_done: u64, res: i64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(doc: u8[32], d_p: u64, d_len: u64, t_sec: u64, j_p: u64, j_len: u64, bin_p: u64, bin_len: u64, tok_p: u64, extra_p: u64, jcnt: u64, anim_ncnt: u64, num_nodes: u64, anim_node: u64, nodes_t: i64, anims_t: i64, accs_t: i64, bvs_t: i64, samps_t: i64, cur_t: i64, sub_t: i64, targ_t: i64, samp_t: i64, n_idx: u64, pkind: u64, info3: u64[3], ch_desc: u64[7], pass: u64, all_done: u64, res: i64), align 16
             let mp @ abi.s0, docp @ abi.s1, scr @ abi.s2, idx @ abi.s3, cur @ abi.s4
             mem64[stack + frame.d_p] = a0
             mem64[stack + frame.d_len] = a1
@@ -2010,7 +2161,8 @@ glb_apply_anim_buf:
                                                                                     idx += 1
                                                                                 end
 
-                                                                                // num_nodes = max(idx, jcnt)
+                                                                                // anim_ncnt = parsed animation node count; num_nodes = max(idx, jcnt)
+                                                                                mem64[stack + frame.anim_ncnt] = idx
                                                                                 t0 = mem64[stack + frame.jcnt]
                                                                                 if idx <u t0 then
                                                                                     idx = t0
@@ -2382,7 +2534,7 @@ glb_apply_anim_buf:
                                                                                     idx += 1
                                                                                 end
 
-                                                                                // 10. Compute skin_m[j] = world_m[j] * IBM[j] for j = 0..jcnt-1
+                                                                                // 10. Resolve bone-name joint_map, export extra.world_mats, and compute skin_m[j] = world_m[anim_node] * IBM[j]
                                                                                 idx = 0
                                                                                 t0 = mem64[stack + frame.jcnt]
                                                                                 while idx <u t0 do
@@ -2409,7 +2561,41 @@ glb_apply_anim_buf:
                                                                                         cur += 1
                                                                                     end
 
-                                                                                    t0 = idx
+                                                                                    // Lookup anim_node via extra.joint_map when bone_names & joint_map present
+                                                                                    mem64[stack + frame.anim_node] = idx
+                                                                                    t1 = mem64[stack + frame.extra_p]
+                                                                                    t0 = mem64[t1 + abi0.MeshExtra.bone_names]
+                                                                                    if t0 ~= 0 then
+                                                                                        t0 = mem64[t1 + abi0.MeshExtra.joint_map]
+                                                                                        if t0 ~= 0 then
+                                                                                            a0 = idx
+                                                                                            a0 <<= 2
+                                                                                            a1 = mem32[t0 + a0]
+                                                                                            t0 = mem64[stack + frame.anim_ncnt]
+                                                                                            if a1 <u t0 then
+                                                                                                mem64[stack + frame.anim_node] = a1
+                                                                                            end
+                                                                                        end
+                                                                                    end
+
+                                                                                    // Copy evaluated world_m[anim_node] (128 B) into extra.world_mats[idx] if present
+                                                                                    t1 = mem64[stack + frame.extra_p]
+                                                                                    a0 = mem64[t1 + abi0.MeshExtra.world_mats]
+                                                                                    if a0 ~= 0 then
+                                                                                        t0 = idx
+                                                                                        t0 <<= 7
+                                                                                        a0 += t0
+                                                                                        t0 = mem64[stack + frame.anim_node]
+                                                                                        t0 <<= 7
+                                                                                        movi @a1, SCR_WORLD_M
+                                                                                        a1 += t0
+                                                                                        a1 += scr
+                                                                                        a2 = 128
+                                                                                        invoke mem.copy
+                                                                                    end
+
+                                                                                    // skin_m[idx] = world_m[anim_node] * IBM[idx]
+                                                                                    t0 = mem64[stack + frame.anim_node]
                                                                                     t0 <<= 7
                                                                                     movi @a0, SCR_WORLD_M
                                                                                     a0 += t0
@@ -2418,6 +2604,8 @@ glb_apply_anim_buf:
                                                                                     movi @a1, SCR_TMP_IBM
                                                                                     a1 += scr
 
+                                                                                    t0 = idx
+                                                                                    t0 <<= 7
                                                                                     movi @a2, SCR_SKIN_M
                                                                                     a2 += t0
                                                                                     a2 += scr
@@ -2585,6 +2773,923 @@ glb_apply_anim_jailed:
             end
 
             r0 = res
+        end
+        ret
+    end
+
+// ---- Internal Helper 8: Bounded 32-Byte C-String Equality (_anim_cstr_eq) ----
+align 4
+_anim_cstr_eq:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            let pa @ abi.s0, pb @ abi.s1, idx @ abi.s2, eq @ abi.s3
+            pa = a0
+            pb = a1
+            idx = 0
+            eq = 1
+            while idx <u 32 do
+                t0 = mem8[pa + idx]
+                t1 = mem8[pb + idx]
+                if t0 ~= t1 then
+                    eq = 0
+                    break
+                end
+                if t0 == 0 then
+                    break
+                end
+                idx += 1
+            end
+            r0 = eq
+        end
+        ret
+    end
+
+// ---- Internal Helper 9: Parse anim.nodes[0..ncnt-1].name & Populate extra.joint_map ----
+align 4
+_anim_build_joint_map:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(doc: u8[32], j_p: u64, j_len: u64, tok_p: u64, cur_t: i64, ncnt: u64, jcnt: u64, j_idx: u64, res: i64), align 16
+            let ex @ abi.s0, docp @ abi.s1, names @ abi.s2, k_idx @ abi.s3, found_k @ abi.s4
+            mem64[stack + frame.j_p] = a0
+            mem64[stack + frame.j_len] = a1
+            ex = a2
+            addr_stack @docp, frame.doc
+            t0 = abi0.REGI_ERR_INVAL
+            mem64[stack + frame.res] = t0
+
+            movi @a0, ANIM_TOKS_BYTES
+            a1 = sys.PROT_READ | sys.PROT_WRITE
+            invoke linux.mmap_anon
+            t0 = r0
+            if t0 >=s 0 then
+                mem64[stack + frame.tok_p] = t0
+
+                a0 = mem64[stack + frame.j_p]
+                a1 = mem64[stack + frame.j_len]
+                a2 = t0
+                movi @a3, ANIM_MAX_TOKS
+                a4 = docp
+                invoke js.json_parse
+                t0 = r0
+                if t0 ~= 0 then
+                    a0 = docp
+                    a1 = 0
+                    addr @a2, s_ak_nodes
+                    invoke js.json_obj_get
+                    t0 = r0
+                    if t0 >=s 0 then
+                        mem64[stack + frame.cur_t] = t0
+
+                        movi @a0, ANIM_NAMES_BYTES
+                        a1 = sys.PROT_READ | sys.PROT_WRITE
+                        invoke linux.mmap_anon
+                        names = r0
+                        if names >=s 0 then
+                            // Extract anim.nodes[0..ncnt-1].name into names[k * 32]
+                            a0 = docp
+                            a1 = mem64[stack + frame.cur_t]
+                            invoke js.json_first_child
+                            t0 = r0
+                            mem64[stack + frame.cur_t] = t0
+                            k_idx = 0
+                            while t0 >=s 0 do
+                                if k_idx >=u ANIM_MAX_JOINTS then
+                                    break
+                                end
+
+                                a0 = docp
+                                a1 = t0
+                                addr @a2, s_ak_name
+                                invoke js.json_obj_get
+                                t0 = r0
+                                if t0 >=s 0 then
+                                    a0 = docp
+                                    a1 = t0
+                                    a2 = k_idx
+                                    a2 <<= 5
+                                    a2 += names
+                                    a3 = 31
+                                    invoke js.json_unescape_str
+                                    t0 = r0
+                                    if t0 >=s 0 then
+                                        t1 = k_idx
+                                        t1 <<= 5
+                                        a2 = names
+                                        a2 += t1
+                                        t1 = 0
+                                        mem8[a2 + t0] = t1
+                                    end
+                                end
+
+                                a0 = docp
+                                a1 = mem64[stack + frame.cur_t]
+                                invoke js.json_next
+                                t0 = r0
+                                mem64[stack + frame.cur_t] = t0
+                                k_idx += 1
+                            end
+                            mem64[stack + frame.ncnt] = k_idx
+
+                            // Map each mesh skin joint j -> matching anim node k (or -1 if not found)
+                            t0 = mem64[ex + abi0.MeshExtra.bone_names]
+                            if t0 ~= 0 then
+                                t1 = mem64[ex + abi0.MeshExtra.joint_map]
+                                if t1 ~= 0 then
+                                    t0 = mem32[ex + abi0.MeshExtra.joint_count]
+                                    if t0 >u ANIM_MAX_JOINTS then
+                                        t0 = ANIM_MAX_JOINTS
+                                    end
+                                    mem64[stack + frame.jcnt] = t0
+                                    t1 = 0
+                                    mem64[stack + frame.j_idx] = t1
+
+                                    while t1 <u t0 do
+                                        movi @found_k, 0xFFFFFFFF
+                                        t0 = t1
+                                        t0 <<= 5
+                                        a0 = mem64[ex + abi0.MeshExtra.bone_names]
+                                        a0 += t0
+                                        t0 = mem8[a0]
+                                        if t0 ~= 0 then
+                                            k_idx = 0
+                                            t0 = mem64[stack + frame.ncnt]
+                                            while k_idx <u t0 do
+                                                t1 = k_idx
+                                                t1 <<= 5
+                                                a1 = names
+                                                a1 += t1
+                                                t1 = mem8[a1]
+                                                if t1 ~= 0 then
+                                                    t0 = mem64[stack + frame.j_idx]
+                                                    t0 <<= 5
+                                                    a0 = mem64[ex + abi0.MeshExtra.bone_names]
+                                                    a0 += t0
+                                                    invoke _anim_cstr_eq
+                                                    t0 = r0
+                                                    if t0 ~= 0 then
+                                                        found_k = k_idx
+                                                        break
+                                                    end
+                                                end
+                                                k_idx += 1
+                                                t0 = mem64[stack + frame.ncnt]
+                                            end
+                                        end
+
+                                        t1 = mem64[stack + frame.j_idx]
+                                        t0 = t1
+                                        t0 <<= 2
+                                        a0 = mem64[ex + abi0.MeshExtra.joint_map]
+                                        mem32[a0 + t0] = found_k:32
+
+                                        t1 += 1
+                                        mem64[stack + frame.j_idx] = t1
+                                        t0 = mem64[stack + frame.jcnt]
+                                    end
+                                end
+                            end
+
+                            t0 = abi0.REGI_OK
+                            mem64[stack + frame.res] = t0
+
+                            a0 = names
+                            movi @a1, ANIM_NAMES_BYTES
+                            invoke linux.munmap
+                        end
+                    end
+                end
+
+                a0 = mem64[stack + frame.tok_p]
+                movi @a1, ANIM_TOKS_BYTES
+                invoke linux.munmap
+            end
+
+            r0 = mem64[stack + frame.res]
+        end
+        ret
+    end
+
+// ---- Public 3: Bind Animation GLB (Cached Zero-I/O + Bone-Name Joint Mapping + t=0 Eval) ----
+// glb_bind_anim_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=*EditMesh mesh) -> ret0=REGI_OK|err
+align 4
+glb_bind_anim_jailed:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(path_z: u8[264], oh: u8[24], st: u8[144], p_ptr: u64, fd: i64, fsz: u64, m_p: u64, m_sz: u64, nread: u64, j_p: u64, j_len: u64), align 16
+            let rfd @ abi.s0, mp @ abi.s1, ex @ abi.s2, res @ abi.s3, plen @ abi.s4
+            rfd = a0
+            mem64[stack + frame.p_ptr] = a1
+            plen = a2
+            mp = a3
+            res = abi0.REGI_ERR_INVAL
+
+            if mp ~= 0 then
+                t0 = mem32[mp + abi0.EditMesh.flags]
+                t0 &= abi0.MESH_FLAG_HAS_EXTRA
+                if t0 ~= 0 then
+                    ex = mem64[mp + abi0.EditMesh.name_off]
+                    if ex ~= 0 then
+                        res = abi0.REGI_ERR_IO
+                        t0 = mem64[stack + frame.p_ptr]
+                        if t0 ~= 0 then
+                        if plen >u 0 then
+                        if plen <u 255 then
+                            // Copy null-terminated relative path
+                            addr_stack @a0, frame.path_z
+                            a1 = t0
+                            a2 = plen
+                            invoke mem.copy
+                            addr_stack @a0, frame.path_z
+                            t1 = 0
+                            mem8[a0 + plen] = t1
+
+                            // Open strictly read-only beneath root_fd with NO symlinks or magiclinks
+                            addr_stack @a0, frame.oh
+                            a1 = 24
+                            invoke mem.zero
+                            addr_stack @a0, frame.oh
+                            t0 = sys.O_RDONLY
+                            mem64[a0 + sys.OpenHow.flags] = t0
+                            t0 = sys.RESOLVE_BENEATH | sys.RESOLVE_NO_MAGICLINKS | sys.RESOLVE_NO_SYMLINKS
+                            mem64[a0 + sys.OpenHow.resolve] = t0
+
+                            a0 = rfd
+                            addr_stack @a1, frame.path_z
+                            addr_stack @a2, frame.oh
+                            a3 = 24
+                            invoke linux_fs.openat2
+                            t0 = r0
+                            if t0 >=s 0 then
+                                mem64[stack + frame.fd] = t0
+                                a0 = t0
+                                addr_stack @a1, frame.st
+                                invoke linux.fstat
+                                t0 = r0
+                                if t0 == 0 then
+                                    addr_stack @t0, frame.st
+                                    a0 = mem64[t0 + 48]         // st_size on Linux x86_64 & aarch64
+                                    if a0 >=u 28 then
+                                        movi @t1, ANIM_MAX_FILE_BYTES
+                                        if a0 <=u t1 then
+                                            mem64[stack + frame.fsz] = a0
+                                            a0 += 4095
+                                            movi @t1, 0xFFFFFFFFFFFFF000
+                                            a0 &= t1
+                                            mem64[stack + frame.m_sz] = a0
+                                            a1 = sys.PROT_READ | sys.PROT_WRITE
+                                            invoke linux.mmap_anon
+                                            t0 = r0
+                                            if t0 >=s 0 then
+                                                mem64[stack + frame.m_p] = t0
+                                                t0 = 0
+                                                mem64[stack + frame.nread] = t0
+                                                t1 = mem64[stack + frame.fsz]
+                                                while t0 <u t1 do
+                                                    a0 = mem64[stack + frame.fd]
+                                                    a1 = mem64[stack + frame.m_p]
+                                                    a1 += t0
+                                                    a2 = t1
+                                                    a2 -= t0
+                                                    invoke linux.read
+                                                    t0 = r0
+                                                    if t0 <=s 0 then
+                                                        break
+                                                    end
+                                                    t1 = mem64[stack + frame.nread]
+                                                    t1 += t0
+                                                    mem64[stack + frame.nread] = t1
+                                                    t0 = t1
+                                                    t1 = mem64[stack + frame.fsz]
+                                                end
+
+                                                // Close fd immediately after caching into mmap
+                                                a0 = mem64[stack + frame.fd]
+                                                invoke linux.close
+                                                t0 = -1
+                                                mem64[stack + frame.fd] = t0
+
+                                                // Validate GLB header + JSON chunk
+                                                res = abi0.REGI_ERR_INVAL
+                                                a0 = mem64[stack + frame.m_p]
+                                                a1 = mem64[stack + frame.nread]
+                                                if a1 >=u 28 then
+                                                    t0 = mem32[a0 + 0]
+                                                    movi @t1, GLB_MAGIC
+                                                    if t0 == t1 then
+                                                        t0 = mem32[a0 + 4]
+                                                        if t0 == 2 then
+                                                            t0 = mem32[a0 + 12]     // json_len
+                                                            t1 = mem32[a0 + 16]     // json_type
+                                                            movi @a2, GLB_CHUNK_JSON
+                                                            if t1 == a2 then
+                                                                a2 = 20
+                                                                a2 += t0
+                                                                if a2 <=u a1 then
+                                                                    mem64[stack + frame.j_len] = t0
+                                                                    a0 += 20
+                                                                    mem64[stack + frame.j_p] = a0
+
+                                                                    // Build bone-name -> anim-node joint_map if mesh has bone_names & joint_map
+                                                                    res = abi0.REGI_OK
+                                                                    t0 = mem64[ex + abi0.MeshExtra.bone_names]
+                                                                    if t0 ~= 0 then
+                                                                        t1 = mem64[ex + abi0.MeshExtra.joint_map]
+                                                                        if t1 ~= 0 then
+                                                                            t0 = mem32[ex + abi0.MeshExtra.joint_count]
+                                                                            if t0 >u 0 then
+                                                                                a0 = mem64[stack + frame.j_p]
+                                                                                a1 = mem64[stack + frame.j_len]
+                                                                                a2 = ex
+                                                                                invoke _anim_build_joint_map
+                                                                                res = r0
+                                                                            end
+                                                                        end
+                                                                    end
+
+                                                                    if res == 0 then
+                                                                        // Free previous cached anim_buf if non-zero
+                                                                        a0 = mem64[ex + abi0.MeshExtra.anim_buf]
+                                                                        a1 = mem64[ex + abi0.MeshExtra.anim_map_sz]
+                                                                        if a0 ~= 0 then
+                                                                            if a1 >u 0 then
+                                                                                invoke linux.munmap
+                                                                            end
+                                                                        end
+
+                                                                        // Store persistent cached mmap and activate live animation
+                                                                        t0 = mem64[stack + frame.m_p]
+                                                                        mem64[ex + abi0.MeshExtra.anim_buf] = t0
+                                                                        t0 = mem64[stack + frame.nread]
+                                                                        mem64[ex + abi0.MeshExtra.anim_len] = t0
+                                                                        t0 = mem64[stack + frame.m_sz]
+                                                                        mem64[ex + abi0.MeshExtra.anim_map_sz] = t0
+                                                                        t0 = 1
+                                                                        mem32[ex + abi0.MeshExtra.anim_active] = t0:32
+
+                                                                        // Evaluate initial frame at t = 0.0
+                                                                        a0 = mem64[stack + frame.m_p]
+                                                                        a1 = mem64[stack + frame.nread]
+                                                                        a2 = fm.F64_ZERO
+                                                                        a3 = mp
+                                                                        invoke glb_apply_anim_buf
+                                                                        res = r0
+
+                                                                        if res ~= 0 then
+                                                                            t0 = 0
+                                                                            mem32[ex + abi0.MeshExtra.anim_active] = t0:32
+                                                                            mem64[ex + abi0.MeshExtra.anim_buf] = t0
+                                                                            mem64[ex + abi0.MeshExtra.anim_len] = t0
+                                                                            mem64[ex + abi0.MeshExtra.anim_map_sz] = t0
+                                                                            a0 = mem64[stack + frame.m_p]
+                                                                            a1 = mem64[stack + frame.m_sz]
+                                                                            invoke linux.munmap
+                                                                        end
+                                                                    else
+                                                                        a0 = mem64[stack + frame.m_p]
+                                                                        a1 = mem64[stack + frame.m_sz]
+                                                                        invoke linux.munmap
+                                                                    end
+                                                                else
+                                                                    a0 = mem64[stack + frame.m_p]
+                                                                    a1 = mem64[stack + frame.m_sz]
+                                                                    invoke linux.munmap
+                                                                end
+                                                            else
+                                                                a0 = mem64[stack + frame.m_p]
+                                                                a1 = mem64[stack + frame.m_sz]
+                                                                invoke linux.munmap
+                                                            end
+                                                        else
+                                                            a0 = mem64[stack + frame.m_p]
+                                                            a1 = mem64[stack + frame.m_sz]
+                                                            invoke linux.munmap
+                                                        end
+                                                    else
+                                                        a0 = mem64[stack + frame.m_p]
+                                                        a1 = mem64[stack + frame.m_sz]
+                                                        invoke linux.munmap
+                                                    end
+                                                else
+                                                    a0 = mem64[stack + frame.m_p]
+                                                    a1 = mem64[stack + frame.m_sz]
+                                                    invoke linux.munmap
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                                t0 = mem64[stack + frame.fd]
+                                if t0 >=s 0 then
+                                    a0 = t0
+                                    invoke linux.close
+                                end
+                            end
+                        end
+                        end
+                        end
+                    end
+                end
+            end
+
+            r0 = res
+        end
+        ret
+    end
+
+// ---- Public 4: Zero-I/O Cached Animation Tick ----
+// glb_tick_mesh_anim(arg0=*EditMesh mesh, arg1=time_sec_f64) -> ret0=REGI_OK|err
+align 4
+glb_tick_mesh_anim:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            let mp @ abi.s0, t_sec @ abi.s1, res @ abi.s2
+            mp = a0
+            t_sec = a1
+            res = abi0.REGI_ERR_INVAL
+
+            if mp ~= 0 then
+                t0 = mem32[mp + abi0.EditMesh.flags]
+                t0 &= abi0.MESH_FLAG_HAS_EXTRA
+                if t0 ~= 0 then
+                    t1 = mem64[mp + abi0.EditMesh.name_off]
+                    if t1 ~= 0 then
+                        t0 = mem32[t1 + abi0.MeshExtra.anim_active]
+                        if t0 ~= 0 then
+                            a0 = mem64[t1 + abi0.MeshExtra.anim_buf]
+                            a1 = mem64[t1 + abi0.MeshExtra.anim_len]
+                            if a0 ~= 0 then
+                                if a1 >u 0 then
+                                    a2 = t_sec
+                                    a3 = mp
+                                    invoke glb_apply_anim_buf
+                                    res = r0
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+
+            r0 = res
+        end
+        ret
+    end
+
+// ---- Public 5: Attach Child Mesh to Named Parent Bone Socket ----
+// glb_attach_to_bone(arg0=*EditMesh child, arg1=*EditMesh parent, arg2=bone_name_ptr, arg3=bone_name_len) -> ret0=REGI_OK|err
+align 4
+glb_attach_to_bone:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(child_ex: u64, bnames: u64, jcnt: u64, bptr: u64, blen: u64, res: i64), align 16
+            let child @ abi.s0, parent @ abi.s1, j @ abi.s2, k @ abi.s3, slot @ abi.s4
+            child = a0
+            parent = a1
+            mem64[stack + frame.bptr] = a2
+            mem64[stack + frame.blen] = a3
+            t0 = abi0.REGI_ERR_INVAL
+            mem64[stack + frame.res] = t0
+
+            if child ~= 0 then
+            if parent ~= 0 then
+            t0 = mem64[stack + frame.bptr]
+            if t0 ~= 0 then
+            t0 = mem64[stack + frame.blen]
+            if t0 >u 0 then
+            if t0 <=u 31 then
+                t0 = mem32[child + abi0.EditMesh.flags]
+                t0 &= abi0.MESH_FLAG_HAS_EXTRA
+                if t0 ~= 0 then
+                    t0 = mem64[child + abi0.EditMesh.name_off]
+                    if t0 ~= 0 then
+                        mem64[stack + frame.child_ex] = t0
+                        t0 = mem32[parent + abi0.EditMesh.flags]
+                        t0 &= abi0.MESH_FLAG_HAS_EXTRA
+                        if t0 ~= 0 then
+                            t0 = mem64[parent + abi0.EditMesh.name_off]
+                            if t0 ~= 0 then
+                                t1 = mem64[t0 + abi0.MeshExtra.bone_names]
+                                if t1 ~= 0 then
+                                    mem64[stack + frame.bnames] = t1
+                                    t1 = mem32[t0 + abi0.MeshExtra.joint_count]
+                                    if t1 >u 0 then
+                                    if t1 <=u ANIM_MAX_JOINTS then
+                                        mem64[stack + frame.jcnt] = t1
+                                        j = 0
+                                        while j <u t1 do
+                                            slot = j
+                                            slot <<= 5
+                                            t0 = mem64[stack + frame.bnames]
+                                            slot += t0
+
+                                            t0 = mem64[stack + frame.blen]
+                                            t1 = mem8[slot + t0]
+                                            if t1 == 0 then
+                                                a0 = 1
+                                                a1 = mem64[stack + frame.bptr]
+                                                k = 0
+                                                while k <u t0 do
+                                                    a2 = mem8[slot + k]
+                                                    a3 = mem8[a1 + k]
+                                                    if a2 ~= a3 then
+                                                        a0 = 0
+                                                        break
+                                                    end
+                                                    k += 1
+                                                end
+                                                if a0 ~= 0 then
+                                                    t1 = mem64[stack + frame.child_ex]
+                                                    mem64[t1 + abi0.MeshExtra.attach_parent] = parent
+                                                    mem32[t1 + abi0.MeshExtra.attach_bone_idx] = j:32
+                                                    a0 = child
+                                                    invoke glb_update_attached
+                                                    mem64[stack + frame.res] = r0
+                                                    break
+                                                end
+                                            end
+
+                                            j += 1
+                                            t1 = mem64[stack + frame.jcnt]
+                                        end
+                                    end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            end
+            end
+            end
+            end
+
+            r0 = mem64[stack + frame.res]
+        end
+        ret
+    end
+
+// ---- Public 6: Transform Bone-Attached Child Mesh Vertices from Parent World Bone Matrix ----
+// glb_update_attached(arg0=*EditMesh child) -> ret0=REGI_OK
+align 4
+glb_update_attached:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vcnt: u64, rest_p: u64, vx_p: u64, vy_p: u64, vz_p: u64, has_rot: u64, cos_rz: u64, sin_rz: u64, tot_tx: u64, tot_ty: u64, tot_tz: u64, rx: u64, ry: u64, rz: u64, px: u64, py: u64, pz: u64, zx: u64, zy: u64, zz: u64, acc: u64), align 16
+            let child @ abi.s0, cex @ abi.s1, pex @ abi.s2, mat @ abi.s3, vi @ abi.s4
+            child = a0
+
+            if child ~= 0 then
+                t0 = mem32[child + abi0.EditMesh.flags]
+                t0 &= abi0.MESH_FLAG_HAS_EXTRA
+                if t0 ~= 0 then
+                    cex = mem64[child + abi0.EditMesh.name_off]
+                    if cex ~= 0 then
+                        t0 = mem64[cex + abi0.MeshExtra.attach_parent]
+                        if t0 ~= 0 then
+                            t1 = mem32[t0 + abi0.EditMesh.flags]
+                            t1 &= abi0.MESH_FLAG_HAS_EXTRA
+                            if t1 ~= 0 then
+                                pex = mem64[t0 + abi0.EditMesh.name_off]
+                                if pex ~= 0 then
+                                    t0 = mem32[cex + abi0.MeshExtra.attach_bone_idx]
+                                    t1 = mem32[pex + abi0.MeshExtra.joint_count]
+                                    if t1 <=u ANIM_MAX_JOINTS then
+                                    if t0 <u t1 then
+                                        mat = mem64[pex + abi0.MeshExtra.world_mats]
+                                        if mat ~= 0 then
+                                            t1 = mem64[cex + abi0.MeshExtra.rest_xyz]
+                                            if t1 ~= 0 then
+                                                mem64[stack + frame.rest_p] = t1
+                                                t0 <<= 7
+                                                mat += t0
+
+                                                // Clamp vertex count to min(child.extra.vert_count, child.vert_count)
+                                                t0 = mem32[cex + abi0.MeshExtra.vert_count]
+                                                t1 = mem32[child + abi0.EditMesh.vert_count]
+                                                if t1 <u t0 then
+                                                    t0 = t1
+                                                end
+                                                mem64[stack + frame.vcnt] = t0
+
+                                                t0 = mem64[child + abi0.EditMesh.verts_x]
+                                                mem64[stack + frame.vx_p] = t0
+                                                t0 = mem64[child + abi0.EditMesh.verts_y]
+                                                mem64[stack + frame.vy_p] = t0
+                                                t0 = mem64[child + abi0.EditMesh.verts_z]
+                                                mem64[stack + frame.vz_p] = t0
+
+                                                // Precompute cos/sin(parent.extra.post_rot_z) once
+                                                t0 = 0
+                                                mem64[stack + frame.has_rot] = t0
+                                                t0 = mem64[pex + abi0.MeshExtra.post_rot_z]
+                                                movi @t1, fm.F64_ABS_MASK
+                                                t0 &= t1
+                                                if t0 ~= 0 then
+                                                    t0 = 1
+                                                    mem64[stack + frame.has_rot] = t0
+                                                    a0 = mem64[pex + abi0.MeshExtra.post_rot_z]
+                                                    invoke fm.f64_cos
+                                                    mem64[stack + frame.cos_rz] = r0
+                                                    a0 = mem64[pex + abi0.MeshExtra.post_rot_z]
+                                                    invoke fm.f64_sin
+                                                    mem64[stack + frame.sin_rz] = r0
+                                                end
+
+                                                // Precompute combined post translation (parent.post_t* + child.post_t*)
+                                                a0 = mem64[pex + abi0.MeshExtra.post_tx]
+                                                a1 = mem64[cex + abi0.MeshExtra.post_tx]
+                                                t0 = a0
+                                                movi @t1, fm.F64_ABS_MASK
+                                                t0 &= t1
+                                                if t0 == 0 then
+                                                    mem64[stack + frame.tot_tx] = a1
+                                                else
+                                                    t0 = a1
+                                                    t0 &= t1
+                                                    if t0 == 0 then
+                                                        mem64[stack + frame.tot_tx] = a0
+                                                    else
+                                                        invoke fm.f64_add
+                                                        mem64[stack + frame.tot_tx] = r0
+                                                    end
+                                                end
+
+                                                a0 = mem64[pex + abi0.MeshExtra.post_ty]
+                                                a1 = mem64[cex + abi0.MeshExtra.post_ty]
+                                                t0 = a0
+                                                movi @t1, fm.F64_ABS_MASK
+                                                t0 &= t1
+                                                if t0 == 0 then
+                                                    mem64[stack + frame.tot_ty] = a1
+                                                else
+                                                    t0 = a1
+                                                    t0 &= t1
+                                                    if t0 == 0 then
+                                                        mem64[stack + frame.tot_ty] = a0
+                                                    else
+                                                        invoke fm.f64_add
+                                                        mem64[stack + frame.tot_ty] = r0
+                                                    end
+                                                end
+
+                                                a0 = mem64[pex + abi0.MeshExtra.post_tz]
+                                                a1 = mem64[cex + abi0.MeshExtra.post_tz]
+                                                t0 = a0
+                                                movi @t1, fm.F64_ABS_MASK
+                                                t0 &= t1
+                                                if t0 == 0 then
+                                                    mem64[stack + frame.tot_tz] = a1
+                                                else
+                                                    t0 = a1
+                                                    t0 &= t1
+                                                    if t0 == 0 then
+                                                        mem64[stack + frame.tot_tz] = a0
+                                                    else
+                                                        invoke fm.f64_add
+                                                        mem64[stack + frame.tot_tz] = r0
+                                                    end
+                                                end
+
+                                                // Transform every vertex v = 0..vcnt-1 by M = parent.world_mats[bidx]
+                                                vi = 0
+                                                t0 = mem64[stack + frame.vcnt]
+                                                while vi <u t0 do
+                                                    t0 = vi
+                                                    t1 = 12
+                                                    t0 *= t1
+                                                    t1 = mem64[stack + frame.rest_p]
+                                                    t0 += t1
+
+                                                    a0 = mem32[t0 + 0]
+                                                    invoke fm.f32_to_f64_bits
+                                                    mem64[stack + frame.rx] = r0
+
+                                                    t0 = vi
+                                                    t1 = 12
+                                                    t0 *= t1
+                                                    t1 = mem64[stack + frame.rest_p]
+                                                    t0 += t1
+                                                    a0 = mem32[t0 + 4]
+                                                    invoke fm.f32_to_f64_bits
+                                                    mem64[stack + frame.ry] = r0
+
+                                                    t0 = vi
+                                                    t1 = 12
+                                                    t0 *= t1
+                                                    t1 = mem64[stack + frame.rest_p]
+                                                    t0 += t1
+                                                    a0 = mem32[t0 + 8]
+                                                    invoke fm.f32_to_f64_bits
+                                                    mem64[stack + frame.rz] = r0
+
+                                                    // px = M[0]*rx + M[4]*ry + M[8]*rz + M[12]
+                                                    a0 = mem64[mat + 0]
+                                                    a1 = mem64[stack + frame.rx]
+                                                    invoke fm.f64_mul
+                                                    mem64[stack + frame.acc] = r0
+
+                                                    a0 = mem64[mat + 32]
+                                                    a1 = mem64[stack + frame.ry]
+                                                    invoke fm.f64_mul
+                                                    t0 = r0
+                                                    a0 = mem64[stack + frame.acc]
+                                                    a1 = t0
+                                                    invoke fm.f64_add
+                                                    mem64[stack + frame.acc] = r0
+
+                                                    a0 = mem64[mat + 64]
+                                                    a1 = mem64[stack + frame.rz]
+                                                    invoke fm.f64_mul
+                                                    t0 = r0
+                                                    a0 = mem64[stack + frame.acc]
+                                                    a1 = t0
+                                                    invoke fm.f64_add
+                                                    t0 = r0
+                                                    a0 = t0
+                                                    a1 = mem64[mat + 96]
+                                                    invoke fm.f64_add
+                                                    mem64[stack + frame.px] = r0
+
+                                                    // py = M[1]*rx + M[5]*ry + M[9]*rz + M[13]
+                                                    a0 = mem64[mat + 8]
+                                                    a1 = mem64[stack + frame.rx]
+                                                    invoke fm.f64_mul
+                                                    mem64[stack + frame.acc] = r0
+
+                                                    a0 = mem64[mat + 40]
+                                                    a1 = mem64[stack + frame.ry]
+                                                    invoke fm.f64_mul
+                                                    t0 = r0
+                                                    a0 = mem64[stack + frame.acc]
+                                                    a1 = t0
+                                                    invoke fm.f64_add
+                                                    mem64[stack + frame.acc] = r0
+
+                                                    a0 = mem64[mat + 72]
+                                                    a1 = mem64[stack + frame.rz]
+                                                    invoke fm.f64_mul
+                                                    t0 = r0
+                                                    a0 = mem64[stack + frame.acc]
+                                                    a1 = t0
+                                                    invoke fm.f64_add
+                                                    t0 = r0
+                                                    a0 = t0
+                                                    a1 = mem64[mat + 104]
+                                                    invoke fm.f64_add
+                                                    mem64[stack + frame.py] = r0
+
+                                                    // pz = M[2]*rx + M[6]*ry + M[10]*rz + M[14]
+                                                    a0 = mem64[mat + 16]
+                                                    a1 = mem64[stack + frame.rx]
+                                                    invoke fm.f64_mul
+                                                    mem64[stack + frame.acc] = r0
+
+                                                    a0 = mem64[mat + 48]
+                                                    a1 = mem64[stack + frame.ry]
+                                                    invoke fm.f64_mul
+                                                    t0 = r0
+                                                    a0 = mem64[stack + frame.acc]
+                                                    a1 = t0
+                                                    invoke fm.f64_add
+                                                    mem64[stack + frame.acc] = r0
+
+                                                    a0 = mem64[mat + 80]
+                                                    a1 = mem64[stack + frame.rz]
+                                                    invoke fm.f64_mul
+                                                    t0 = r0
+                                                    a0 = mem64[stack + frame.acc]
+                                                    a1 = t0
+                                                    invoke fm.f64_add
+                                                    t0 = r0
+                                                    a0 = t0
+                                                    a1 = mem64[mat + 112]
+                                                    invoke fm.f64_add
+                                                    mem64[stack + frame.pz] = r0
+
+                                                    // glTF Y-up (px, py, pz) -> Regigigas Z-up (zx=px, zy=-pz, zz=py)
+                                                    t0 = mem64[stack + frame.px]
+                                                    mem64[stack + frame.zx] = t0
+                                                    a0 = mem64[stack + frame.pz]
+                                                    invoke fm.f64_neg
+                                                    mem64[stack + frame.zy] = r0
+                                                    t0 = mem64[stack + frame.py]
+                                                    mem64[stack + frame.zz] = t0
+
+                                                    // Optional parent post_rot_z
+                                                    t0 = mem64[stack + frame.has_rot]
+                                                    if t0 ~= 0 then
+                                                        a0 = mem64[stack + frame.zx]
+                                                        a1 = mem64[stack + frame.cos_rz]
+                                                        invoke fm.f64_mul
+                                                        mem64[stack + frame.acc] = r0
+                                                        a0 = mem64[stack + frame.zy]
+                                                        a1 = mem64[stack + frame.sin_rz]
+                                                        invoke fm.f64_mul
+                                                        t0 = r0
+                                                        a0 = mem64[stack + frame.acc]
+                                                        a1 = t0
+                                                        invoke fm.f64_sub
+                                                        mem64[stack + frame.px] = r0
+
+                                                        a0 = mem64[stack + frame.zx]
+                                                        a1 = mem64[stack + frame.sin_rz]
+                                                        invoke fm.f64_mul
+                                                        mem64[stack + frame.acc] = r0
+                                                        a0 = mem64[stack + frame.zy]
+                                                        a1 = mem64[stack + frame.cos_rz]
+                                                        invoke fm.f64_mul
+                                                        t0 = r0
+                                                        a0 = mem64[stack + frame.acc]
+                                                        a1 = t0
+                                                        invoke fm.f64_add
+                                                        mem64[stack + frame.zy] = r0
+
+                                                        t0 = mem64[stack + frame.px]
+                                                        mem64[stack + frame.zx] = t0
+                                                    end
+
+                                                    // Optional combined post translation
+                                                    t0 = mem64[stack + frame.tot_tx]
+                                                    movi @t1, fm.F64_ABS_MASK
+                                                    t0 &= t1
+                                                    if t0 ~= 0 then
+                                                        a0 = mem64[stack + frame.zx]
+                                                        a1 = mem64[stack + frame.tot_tx]
+                                                        invoke fm.f64_add
+                                                        mem64[stack + frame.zx] = r0
+                                                    end
+
+                                                    t0 = mem64[stack + frame.tot_ty]
+                                                    movi @t1, fm.F64_ABS_MASK
+                                                    t0 &= t1
+                                                    if t0 ~= 0 then
+                                                        a0 = mem64[stack + frame.zy]
+                                                        a1 = mem64[stack + frame.tot_ty]
+                                                        invoke fm.f64_add
+                                                        mem64[stack + frame.zy] = r0
+                                                    end
+
+                                                    t0 = mem64[stack + frame.tot_tz]
+                                                    movi @t1, fm.F64_ABS_MASK
+                                                    t0 &= t1
+                                                    if t0 ~= 0 then
+                                                        a0 = mem64[stack + frame.zz]
+                                                        a1 = mem64[stack + frame.tot_tz]
+                                                        invoke fm.f64_add
+                                                        mem64[stack + frame.zz] = r0
+                                                    end
+
+                                                    t1 = vi
+                                                    t1 <<= 3
+                                                    t0 = mem64[stack + frame.zx]
+                                                    a0 = mem64[stack + frame.vx_p]
+                                                    mem64[a0 + t1] = t0
+
+                                                    t0 = mem64[stack + frame.zy]
+                                                    a0 = mem64[stack + frame.vy_p]
+                                                    mem64[a0 + t1] = t0
+
+                                                    t0 = mem64[stack + frame.zz]
+                                                    a0 = mem64[stack + frame.vz_p]
+                                                    mem64[a0 + t1] = t0
+
+                                                    vi += 1
+                                                    t0 = mem64[stack + frame.vcnt]
+                                                end
+                                            end
+                                        end
+                                    end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+
+            r0 = abi0.REGI_OK
         end
         ret
     end
