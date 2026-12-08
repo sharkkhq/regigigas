@@ -115,11 +115,35 @@ contract sdf_grid_cycle_smooth
     stack_net 0
 end
 
+contract sdf_grid_begin_build
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 512
+    stack_net 0
+end
+
+contract sdf_grid_build_zslab
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   none
+    clobbers  abi.volatile, flags
+    stack_max 2048
+    stack_net 0
+end
+
+contract sdf_grid_finish_build
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_max 256
+    stack_net 0
+end
+
 contract sdf_grid_build_from_meshes
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 2048
+    stack_max 2560
     stack_net 0
 end
 
@@ -148,7 +172,7 @@ contract _gsdf_lerp_rgb
 end
 
 contract _gsdf_get_or_alloc_brick
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
     stack_max 64
@@ -271,6 +295,9 @@ _G2_VOXOFF  = 472
 _G2_TRI_RGB = 480
 _G2_FTW     = 488
 _G2_FTH     = 496
+_G2_ZLO     = 504
+_G2_ZHI     = 512
+_G2_WID     = 520
 
 _G3_FX      = 0
 _G3_FY      = 8
@@ -489,6 +516,8 @@ _gsdf_lerp_rgb:
         ret
     end
 
+// Lock-free per-Z-slab brick allocator: worker wid (0..7) owns bricks [wid*2048 .. wid*2048 + 2047]!
+// Per-slab state lives at map_p + GSDF_OFF_ACTIVE + wid*64 (+0 cnt:u64, +8..+48 gmin/gmax).
 align 4
 _gsdf_get_or_alloc_brick:
     do
@@ -497,34 +526,36 @@ _gsdf_get_or_alloc_brick:
         let t0 @ abi.t0, t1 @ abi.t1
         let a4 @ abi.arg4, a5 @ abi.arg5
 
-        a4 = a3
-        a4 <<= 10
-        t0 = a2
-        t0 <<= 5
-        a4 |= t0
-        a4 |= a1
+        // Save wid (a4) into high bits? No, compute dir offset first, keep wid in a4!
+        t0 = a3
+        t0 <<= 10
+        t1 = a2
+        t1 <<= 5
+        t0 |= t1
+        t0 |= a1
+        t0 <<= 2                                // dir byte offset
 
-        t1 = a4
-        t1 <<= 2
         a5 = mem64[a0 + SdfGrid.map_p]
-        r0 = mem32[a5 + t1]
-        movi @t0, 0xFFFFFFFF
-        if r0 == t0 then
-            r0 = mem32[a0 + SdfGrid.brick_count]
-            movi @t0, GSDF_MAX_BRICKS
-            if r0 >=u t0 then
+        r0 = mem32[a5 + t0]
+        movi @t1, 0xFFFFFFFF
+        if r0 == t1 then
+            // Read worker wid's private brick counter at map_p + GSDF_OFF_ACTIVE + wid*64
+            a1 = a4
+            a1 <<= 6
+            movi @a2, GSDF_OFF_ACTIVE
+            a1 += a2
+            a1 += a5                            // &slab[wid].cnt
+            r0 = mem64[a1 + 0]
+            movi @t1, 2048                      // 16384 / 8 bricks per Z-slab!
+            if r0 >=u t1 then
                 r0 = -1
             else
-                t0 = r0
-                t0 += 1
-                mem32[a0 + SdfGrid.brick_count] = t0:32
-                mem32[a5 + t1] = r0:32
-
-                movi @t0, GSDF_OFF_ACTIVE
-                t0 += a5
                 t1 = r0
-                t1 <<= 2
-                mem32[t0 + t1] = a4:32
+                t1 += 1
+                mem64[a1 + 0] = t1
+                a4 <<= 11                       // wid * 2048
+                r0 += a4                        // global brick_id in [wid*2048 .. wid*2048+2047]
+                mem32[a5 + t0] = r0:32
 
                 a1 = r0
                 a1 <<= 10
@@ -540,7 +571,6 @@ _gsdf_get_or_alloc_brick:
                     mem64[a3 + t0] = a5
                     t0 += 8
                 end
-                // Also init brick RGB to warm studio grey (prevents black bleeding into trilinear RGB!)
                 a1 = r0
                 a1 <<= 11
                 a2 = mem64[a0 + SdfGrid.b_rgb_p]
@@ -1123,44 +1153,40 @@ _gsdf_pt_tri_d2_bary:
         ret
     end
 
-// ---- Main Converter: Triangle Soup -> Sparse 256^3 2-Level MagicaCSG Brick Volume ----
+// ---- Phase 0: Prepare 256^3 Bounds & Clear 32^3 Directory (~0.02 ms) ----
 align 4
-sdf_grid_build_from_meshes:
+sdf_grid_begin_build:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(s: u8[512]), align 16
-            let g @ abi.s0, arr @ abi.s1, inv @ abi.s2, bdist @ abi.s3, brgb @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, locals(s: u8[32]), align 16
+            let g @ abi.s0, inv @ abi.s1
             g = a0
-            arr = a1
-            mem64[stack + frame.s + _G2_MCNT] = a2
-            inv = a3
-            bdist = mem64[g + SdfGrid.b_dist_p]
-            brgb = mem64[g + SdfGrid.b_rgb_p]
-
-            if bdist == 0 then
+            inv = a1
+            t0 = mem64[g + SdfGrid.b_dist_p]
+            if t0 == 0 then
                 r0 = abi0.REGI_ERR_INVAL
             else
                 a0 = mem64[inv + abi0.MeshInvariants.bbox_max_x]
                 a1 = mem64[inv + abi0.MeshInvariants.bbox_min_x]
                 invoke fm.f64_sub
-                mem64[stack + frame.s + _G2_SPAN] = r0
+                mem64[stack + frame.s + 0] = r0
 
                 a0 = mem64[inv + abi0.MeshInvariants.bbox_max_y]
                 a1 = mem64[inv + abi0.MeshInvariants.bbox_min_y]
                 invoke fm.f64_sub
                 a0 = r0
-                a1 = mem64[stack + frame.s + _G2_SPAN]
+                a1 = mem64[stack + frame.s + 0]
                 invoke fm.f64_max
-                mem64[stack + frame.s + _G2_SPAN] = r0
+                mem64[stack + frame.s + 0] = r0
 
                 a0 = mem64[inv + abi0.MeshInvariants.bbox_max_z]
                 a1 = mem64[inv + abi0.MeshInvariants.bbox_min_z]
                 invoke fm.f64_sub
                 a0 = r0
-                a1 = mem64[stack + frame.s + _G2_SPAN]
+                a1 = mem64[stack + frame.s + 0]
                 invoke fm.f64_max
                 a0 = r0
                 movi @a1, 0x3F1A36E2EB1C432D
@@ -1168,21 +1194,21 @@ sdf_grid_build_from_meshes:
                 a0 = r0
                 movi @a1, 0x3FF147AE147AE148
                 invoke fm.f64_mul
-                mem64[stack + frame.s + _G2_SPAN] = r0
+                mem64[stack + frame.s + 0] = r0
 
                 a0 = r0
                 movi @a1, 0x4070000000000000
                 invoke fm.f64_div
                 mem64[g + SdfGrid.cell] = r0
                 movi @a0, 0x4070000000000000
-                a1 = mem64[stack + frame.s + _G2_SPAN]
+                a1 = mem64[stack + frame.s + 0]
                 invoke fm.f64_div
                 mem64[g + SdfGrid.inv_cell] = r0
 
-                a0 = mem64[stack + frame.s + _G2_SPAN]
+                a0 = mem64[stack + frame.s + 0]
                 movi @a1, fm.F64_HALF
                 invoke fm.f64_mul
-                mem64[stack + frame.s + _G2_SPAN] = r0
+                mem64[stack + frame.s + 0] = r0
 
                 a0 = mem64[inv + abi0.MeshInvariants.bbox_min_x]
                 a1 = mem64[inv + abi0.MeshInvariants.bbox_max_x]
@@ -1191,7 +1217,7 @@ sdf_grid_build_from_meshes:
                 movi @a1, fm.F64_HALF
                 invoke fm.f64_mul
                 a0 = r0
-                a1 = mem64[stack + frame.s + _G2_SPAN]
+                a1 = mem64[stack + frame.s + 0]
                 invoke fm.f64_sub
                 mem64[g + SdfGrid.ox] = r0
 
@@ -1202,7 +1228,7 @@ sdf_grid_build_from_meshes:
                 movi @a1, fm.F64_HALF
                 invoke fm.f64_mul
                 a0 = r0
-                a1 = mem64[stack + frame.s + _G2_SPAN]
+                a1 = mem64[stack + frame.s + 0]
                 invoke fm.f64_sub
                 mem64[g + SdfGrid.oy] = r0
 
@@ -1213,11 +1239,11 @@ sdf_grid_build_from_meshes:
                 movi @a1, fm.F64_HALF
                 invoke fm.f64_mul
                 a0 = r0
-                a1 = mem64[stack + frame.s + _G2_SPAN]
+                a1 = mem64[stack + frame.s + 0]
                 invoke fm.f64_sub
                 mem64[g + SdfGrid.oz] = r0
 
-                // Clear 32^3 brick directory (128 KiB) & reset brick_count = 0
+                // Clear 32^3 brick directory (128 KiB -> ~15us)
                 a0 = mem64[g + SdfGrid.map_p]
                 t0 = 0
                 movi @t1, 131072
@@ -1226,8 +1252,68 @@ sdf_grid_build_from_meshes:
                     mem64[a0 + t0] = a1
                     t0 += 8
                 end
+
+                // Reset 8 per-slab states (cnt=0, gmin=254, gmax=1) at map_p + GSDF_OFF_ACTIVE
+                movi @t0, GSDF_OFF_ACTIVE
+                a0 += t0
+                t0 = 0
+                while t0 <u 8 do
+                    a1 = t0
+                    a1 <<= 6
+                    a1 += a0
+                    t1 = 0
+                    mem64[a1 + 0] = t1
+                    t1 = 254
+                    mem64[a1 + 8] = t1
+                    mem64[a1 + 16] = t1
+                    mem64[a1 + 24] = t1
+                    t1 = 1
+                    mem64[a1 + 32] = t1
+                    mem64[a1 + 40] = t1
+                    mem64[a1 + 48] = t1
+                    t0 += 1
+                end
                 t0 = 0
                 mem32[g + SdfGrid.brick_count] = t0:32
+                r0 = abi0.REGI_OK
+            end
+        end
+        ret
+    end
+
+// ---- Phase 1 (8-Way Lock-Free Parallel!): Voxelize Z-Slab wid (0..7) + Intra-Brick Sweep! ----
+align 4
+sdf_grid_build_zslab:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(s: u8[544]), align 16
+            let g @ abi.s0, arr @ abi.s1, wid @ abi.s2, bdist @ abi.s3, brgb @ abi.s4
+            g = a0
+            arr = a1
+            mem64[stack + frame.s + _G2_MCNT] = a2
+            wid = a3
+            mem64[stack + frame.s + _G2_WID] = a3
+            bdist = mem64[g + SdfGrid.b_dist_p]
+            brgb = mem64[g + SdfGrid.b_rgb_p]
+
+            if bdist ~= 0 then
+                // This worker owns disjoint Z-slab [wid*32 .. wid*32+31] clamped to [1..254]!
+                t0 = wid
+                t0 <<= 5
+                if t0 <s 1 then
+                    t0 = 1
+                end
+                mem64[stack + frame.s + _G2_ZLO] = t0
+                t0 = wid
+                t0 <<= 5
+                t0 += 31
+                if t0 >s 254 then
+                    t0 = 254
+                end
+                mem64[stack + frame.s + _G2_ZHI] = t0
 
                 t0 = mem32[g + SdfGrid.smooth_k]
                 mem64[stack + frame.s + _G2_KSM] = t0
@@ -1251,21 +1337,19 @@ sdf_grid_build_from_meshes:
                     invoke fm.f64_to_i64_trunc
                     mem64[stack + frame.s + _G2_INVK128] = r0
 
+                    // Tight pad = 1 for crisp presets (k <= 384 -> 4x faster!), pad = 2 for smooth/organic!
                     t0 = mem64[stack + frame.s + _G2_KSM]
-                    t0 >>= 8
-                    t0 += 1
-                    if t0 <s 2 then
+                    if t0 <=s 384 then
+                        t0 = 1
+                    else
                         t0 = 2
-                    end
-                    if t0 >s 3 then
-                        t0 = 3
                     end
                     mem64[stack + frame.s + _G2_PAD] = t0
                 else
                     t0 = 0
                     mem64[stack + frame.s + _G2_INV4K] = t0
                     mem64[stack + frame.s + _G2_INVK128] = t0
-                    t0 = 2
+                    t0 = 1
                     mem64[stack + frame.s + _G2_PAD] = t0
                 end
 
@@ -1327,6 +1411,106 @@ sdf_grid_build_from_meshes:
                         a3 = mem32[a2 + a1]
                         mem64[stack + frame.s + _G2_CZ] = a3
 
+                        // FAST Z-SLAB EARLY REJECT: skip ~87% of triangles per worker BEFORE UV/X/Y/Normal!
+                        a2 = mem64[stack + frame.s + _G2_MP]
+                        a3 = mem64[stack + frame.s + _G2_CX]
+                        a3 <<= 3
+                        a0 = mem64[a2 + abi0.EditMesh.verts_z]
+                        a0 = mem64[a0 + a3]
+                        a1 = mem64[g + SdfGrid.oz]
+                        invoke fm.f64_sub
+                        a0 = r0
+                        a1 = mem64[g + SdfGrid.inv_cell]
+                        invoke fm.f64_mul
+                        a0 = r0
+                        movi @a1, 0x4050000000000000
+                        invoke fm.f64_mul
+                        a0 = r0
+                        invoke fm.f64_to_i64_trunc
+                        mem64[stack + frame.s + _G2_PA + 16] = r0
+
+                        a2 = mem64[stack + frame.s + _G2_MP]
+                        a3 = mem64[stack + frame.s + _G2_CY]
+                        a3 <<= 3
+                        a0 = mem64[a2 + abi0.EditMesh.verts_z]
+                        a0 = mem64[a0 + a3]
+                        a1 = mem64[g + SdfGrid.oz]
+                        invoke fm.f64_sub
+                        a0 = r0
+                        a1 = mem64[g + SdfGrid.inv_cell]
+                        invoke fm.f64_mul
+                        a0 = r0
+                        movi @a1, 0x4050000000000000
+                        invoke fm.f64_mul
+                        a0 = r0
+                        invoke fm.f64_to_i64_trunc
+                        mem64[stack + frame.s + _G2_PB + 16] = r0
+
+                        a2 = mem64[stack + frame.s + _G2_MP]
+                        a3 = mem64[stack + frame.s + _G2_CZ]
+                        a3 <<= 3
+                        a0 = mem64[a2 + abi0.EditMesh.verts_z]
+                        a0 = mem64[a0 + a3]
+                        a1 = mem64[g + SdfGrid.oz]
+                        invoke fm.f64_sub
+                        a0 = r0
+                        a1 = mem64[g + SdfGrid.inv_cell]
+                        invoke fm.f64_mul
+                        a0 = r0
+                        movi @a1, 0x4050000000000000
+                        invoke fm.f64_mul
+                        a0 = r0
+                        invoke fm.f64_to_i64_trunc
+                        mem64[stack + frame.s + _G2_PC + 16] = r0
+
+                        // Compute triangle [iz0..iz1] and test overlap with [ZLO..ZHI]!
+                        t0 = mem64[stack + frame.s + _G2_PA + 16]
+                        t1 = mem64[stack + frame.s + _G2_PB + 16]
+                        if t1 <s t0 then
+                            t0 = t1
+                        end
+                        t1 = mem64[stack + frame.s + _G2_PC + 16]
+                        if t1 <s t0 then
+                            t0 = t1
+                        end
+                        if_arch aarch64
+                            asr @t0, @t0, 6
+                        elseif_arch x86_64
+                            sar @t0, 6
+                        end
+                        t1 = mem64[stack + frame.s + _G2_PAD]
+                        t0 -= t1
+                        a0 = t0                         // tri_iz0
+
+                        t0 = mem64[stack + frame.s + _G2_PA + 16]
+                        t1 = mem64[stack + frame.s + _G2_PB + 16]
+                        if t1 >s t0 then
+                            t0 = t1
+                        end
+                        t1 = mem64[stack + frame.s + _G2_PC + 16]
+                        if t1 >s t0 then
+                            t0 = t1
+                        end
+                        if_arch aarch64
+                            asr @t0, @t0, 6
+                        elseif_arch x86_64
+                            sar @t0, 6
+                        end
+                        t1 = mem64[stack + frame.s + _G2_PAD]
+                        t0 += t1                        // tri_iz1
+
+                        a1 = mem64[stack + frame.s + _G2_ZLO]
+                        a2 = mem64[stack + frame.s + _G2_ZHI]
+                        if t0 <s a1 then
+                            a3 = 0                      // outside below slab -> skip!
+                        elseif a0 >s a2 then
+                            a3 = 0                      // outside above slab -> skip!
+                        else
+                            a3 = 1
+                        end
+
+                        if a3 ~= 0 then
+                        a0 = mem64[stack + frame.s + _G2_MP]
                         t0 = 0
                         mem64[stack + frame.s + _G2_TEX_P] = t0
                         t0 = mem64[stack + frame.s + _G2_EX_P]
@@ -1898,6 +2082,20 @@ sdf_grid_build_from_meshes:
                             mem64[stack + frame.s + _G2_GMAX_Z] = t0
                         end
 
+                        // Clamp [iz0..iz1] to THIS worker's disjoint Z-slab [ZLO..ZHI]!
+                        t0 = mem64[stack + frame.s + _G2_IZ0]
+                        t1 = mem64[stack + frame.s + _G2_ZLO]
+                        if t0 <s t1 then
+                            t0 = t1
+                            mem64[stack + frame.s + _G2_IZ0] = t0
+                        end
+                        t0 = mem64[stack + frame.s + _G2_IZ1]
+                        t1 = mem64[stack + frame.s + _G2_ZHI]
+                        if t0 >s t1 then
+                            t0 = t1
+                            mem64[stack + frame.s + _G2_IZ1] = t0
+                        end
+
                         t0 = mem64[stack + frame.s + _G2_IZ0]
                         mem64[stack + frame.s + _G2_IZ] = t0
                         t1 = mem64[stack + frame.s + _G2_IZ1]
@@ -1985,6 +2183,7 @@ sdf_grid_build_from_meshes:
                                             a2 >>= 3
                                             a3 = mem64[stack + frame.s + _G2_IZ]
                                             a3 >>= 3
+                                            a4 = wid
                                             invoke _gsdf_get_or_alloc_brick
                                             if r0 >=s 0 then
                                                 a0 = r0
@@ -2184,6 +2383,7 @@ sdf_grid_build_from_meshes:
                             mem64[stack + frame.s + _G2_IZ] = t0
                             t1 = mem64[stack + frame.s + _G2_IZ1]
                         end
+                        end
 
                         t0 = mem64[stack + frame.s + _G2_TI]
                         t0 += 1
@@ -2197,15 +2397,37 @@ sdf_grid_build_from_meshes:
                     t1 = mem64[stack + frame.s + _G2_MCNT]
                 end
 
-                // 4. Local 8^3 Intra-Brick Sweep + Subtract (GSDF_BIAS + shell_r) ONLY on allocated active bricks!
+                // 4. Local 8^3 Intra-Brick Sweep + Subtract (GSDF_BIAS + shell_r) ONLY on THIS worker's bricks!
+                a0 = wid
+                a0 <<= 6
+                movi @t0, GSDF_OFF_ACTIVE
+                a0 += t0
+                t0 = mem64[g + SdfGrid.map_p]
+                a0 += t0
+                t1 = mem64[stack + frame.s + _G2_GMIN_X]
+                mem64[a0 + 8] = t1
+                t1 = mem64[stack + frame.s + _G2_GMIN_Y]
+                mem64[a0 + 16] = t1
+                t1 = mem64[stack + frame.s + _G2_GMIN_Z]
+                mem64[a0 + 24] = t1
+                t1 = mem64[stack + frame.s + _G2_GMAX_X]
+                mem64[a0 + 32] = t1
+                t1 = mem64[stack + frame.s + _G2_GMAX_Y]
+                mem64[a0 + 40] = t1
+                t1 = mem64[stack + frame.s + _G2_GMAX_Z]
+                mem64[a0 + 48] = t1
+
+                t1 = mem64[a0 + 0]                      // my brick count in [0..2048]
+                mem64[stack + frame.s + _G2_TCNT] = t1
                 t0 = 0
                 mem64[stack + frame.s + _G2_MI] = t0
-                t1 = mem32[g + SdfGrid.brick_count]
                 while t0 <u t1 do
-                    a0 = t0
+                    a0 = wid
+                    a0 <<= 11
+                    a0 += t0                            // global brick_id = wid*2048 + t0
+                    a1 = a0
                     a0 <<= 10
                     a0 += bdist
-                    a1 = t0
                     a1 <<= 11
                     a1 += brgb
 
@@ -2352,148 +2574,254 @@ sdf_grid_build_from_meshes:
                     t0 = mem64[stack + frame.s + _G2_MI]
                     t0 += 1
                     mem64[stack + frame.s + _G2_MI] = t0
-                    t1 = mem32[g + SdfGrid.brick_count]
+                    t1 = mem64[stack + frame.s + _G2_TCNT]
                 end
+            end
+        end
+        ret
+    end
 
-                // 5. Build 32^3 Macro Distance Field (u8[32768])
-                a0 = mem64[g + SdfGrid.map_p]
-                a1 = a0
-                movi @t0, GSDF_OFF_MACRO
-                a1 += t0
-                t0 = 0
-                movi @t1, GSDF_B3
-                movi @a3, 0xFFFFFFFF
-                while t0 <u t1 do
-                    a2 = t0
-                    a2 <<= 2
-                    r0 = mem32[a0 + a2]
-                    if r0 == a3 then
-                        a2 = 32
-                    else
-                        a2 = 0
-                    end
-                    mem8[a1 + t0] = a2
-                    t0 += 1
-                end
-                t0 = 0
-                movi @t1, GSDF_B3
-                while t0 <u t1 do
-                    a2 = mem8[a1 + t0]
-                    a3 = t0
-                    a3 &= 31
-                    if a3 ~= 0 then
-                        a3 = t0
-                        a3 -= 1
-                        a3 = mem8[a1 + a3]
-                        a3 += 1
-                        if a3 <u a2 then
-                            a2 = a3
-                        end
-                    end
-                    a3 = t0
-                    a3 &= 992
-                    if a3 ~= 0 then
-                        a3 = t0
-                        a3 -= 32
-                        a3 = mem8[a1 + a3]
-                        a3 += 1
-                        if a3 <u a2 then
-                            a2 = a3
-                        end
-                    end
-                    if t0 >=u 1024 then
-                        a3 = t0
-                        a3 -= 1024
-                        a3 = mem8[a1 + a3]
-                        a3 += 1
-                        if a3 <u a2 then
-                            a2 = a3
-                        end
-                    end
-                    mem8[a1 + t0] = a2
-                    t0 += 1
-                end
-                movi @t0, GSDF_B3 - 1
-                while t0 >=s 0 do
-                    a2 = mem8[a1 + t0]
-                    a3 = t0
-                    a3 &= 31
-                    if a3 <u 31 then
-                        a3 = t0
-                        a3 += 1
-                        a3 = mem8[a1 + a3]
-                        a3 += 1
-                        if a3 <u a2 then
-                            a2 = a3
-                        end
-                    end
-                    a3 = t0
-                    a3 &= 992
-                    if a3 <u 992 then
-                        a3 = t0
-                        a3 += 32
-                        a3 = mem8[a1 + a3]
-                        a3 += 1
-                        if a3 <u a2 then
-                            a2 = a3
-                        end
-                    end
-                    movi @a3, GSDF_B3 - 1024
-                    if t0 <u a3 then
-                        a3 = t0
-                        a3 += 1024
-                        a3 = mem8[a1 + a3]
-                        a3 += 1
-                        if a3 <u a2 then
-                            a2 = a3
-                        end
-                    end
-                    mem8[a1 + t0] = a2
-                    t0 -= 1
-                end
+// ---- Phase 2: Merge 8 Slab AABBs & Build 32^3 Macro Distance Field (~0.05 ms) ----
+align 4
+sdf_grid_finish_build:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
 
-                t0 = mem64[stack + frame.s + _G2_GMIN_X]
-                if t0 >s 1 then
-                    t0 -= 1
-                end
-                t0 <<= 8
-                mem32[g + SdfGrid.gmin_x] = t0:32
-                t0 = mem64[stack + frame.s + _G2_GMIN_Y]
-                if t0 >s 1 then
-                    t0 -= 1
-                end
-                t0 <<= 8
-                mem32[g + SdfGrid.gmin_y] = t0:32
-                t0 = mem64[stack + frame.s + _G2_GMIN_Z]
-                if t0 >s 1 then
-                    t0 -= 1
-                end
-                t0 <<= 8
-                mem32[g + SdfGrid.gmin_z] = t0:32
-                t0 = mem64[stack + frame.s + _G2_GMAX_X]
-                t0 += 2
-                if t0 >s 255 then
-                    t0 = 255
-                end
-                t0 <<= 8
-                mem32[g + SdfGrid.gmax_x] = t0:32
-                t0 = mem64[stack + frame.s + _G2_GMAX_Y]
-                t0 += 2
-                if t0 >s 255 then
-                    t0 = 255
-                end
-                t0 <<= 8
-                mem32[g + SdfGrid.gmax_y] = t0:32
-                t0 = mem64[stack + frame.s + _G2_GMAX_Z]
-                t0 += 2
-                if t0 >s 255 then
-                    t0 = 255
-                end
-                t0 <<= 8
-                mem32[g + SdfGrid.gmax_z] = t0:32
+        frame save abi.lr, abi.s0, locals(s: u8[64]), align 16
+            let g @ abi.s0
+            g = a0
 
-                t0 = 1
-                mem32[g + SdfGrid.valid] = t0:32
+            // Merge 8 slab AABBs & sum total bricks
+            t0 = 254
+            mem64[stack + frame.s + 0] = t0             // gmin_x
+            mem64[stack + frame.s + 8] = t0             // gmin_y
+            mem64[stack + frame.s + 16] = t0            // gmin_z
+            t0 = 1
+            mem64[stack + frame.s + 24] = t0            // gmax_x
+            mem64[stack + frame.s + 32] = t0            // gmax_y
+            mem64[stack + frame.s + 40] = t0            // gmax_z
+            t0 = 0
+            mem64[stack + frame.s + 48] = t0            // total bricks
+
+            a0 = mem64[g + SdfGrid.map_p]
+            movi @t0, GSDF_OFF_ACTIVE
+            a0 += t0
+            a2 = 0
+            while a2 <u 8 do
+                a1 = a2
+                a1 <<= 6
+                a1 += a0
+                t0 = mem64[a1 + 0]
+                t1 = mem64[stack + frame.s + 48]
+                t1 += t0
+                mem64[stack + frame.s + 48] = t1
+                if t0 >u 0 then
+                    t0 = mem64[a1 + 8]
+                    t1 = mem64[stack + frame.s + 0]
+                    if t0 <s t1 then
+                        mem64[stack + frame.s + 0] = t0
+                    end
+                    t0 = mem64[a1 + 16]
+                    t1 = mem64[stack + frame.s + 8]
+                    if t0 <s t1 then
+                        mem64[stack + frame.s + 8] = t0
+                    end
+                    t0 = mem64[a1 + 24]
+                    t1 = mem64[stack + frame.s + 16]
+                    if t0 <s t1 then
+                        mem64[stack + frame.s + 16] = t0
+                    end
+                    t0 = mem64[a1 + 32]
+                    t1 = mem64[stack + frame.s + 24]
+                    if t0 >s t1 then
+                        mem64[stack + frame.s + 24] = t0
+                    end
+                    t0 = mem64[a1 + 40]
+                    t1 = mem64[stack + frame.s + 32]
+                    if t0 >s t1 then
+                        mem64[stack + frame.s + 32] = t0
+                    end
+                    t0 = mem64[a1 + 48]
+                    t1 = mem64[stack + frame.s + 40]
+                    if t0 >s t1 then
+                        mem64[stack + frame.s + 40] = t0
+                    end
+                end
+                a2 += 1
+            end
+            t0 = mem64[stack + frame.s + 48]
+            mem32[g + SdfGrid.brick_count] = t0:32
+
+            // 5. Build 32^3 Macro Distance Field (u8[32768])
+            a0 = mem64[g + SdfGrid.map_p]
+            a1 = a0
+            movi @t0, GSDF_OFF_MACRO
+            a1 += t0
+            t0 = 0
+            movi @t1, GSDF_B3
+            movi @a3, 0xFFFFFFFF
+            while t0 <u t1 do
+                a2 = t0
+                a2 <<= 2
+                r0 = mem32[a0 + a2]
+                if r0 == a3 then
+                    a2 = 32
+                else
+                    a2 = 0
+                end
+                mem8[a1 + t0] = a2
+                t0 += 1
+            end
+            t0 = 0
+            movi @t1, GSDF_B3
+            while t0 <u t1 do
+                a2 = mem8[a1 + t0]
+                a3 = t0
+                a3 &= 31
+                if a3 ~= 0 then
+                    a3 = t0
+                    a3 -= 1
+                    a3 = mem8[a1 + a3]
+                    a3 += 1
+                    if a3 <u a2 then
+                        a2 = a3
+                    end
+                end
+                a3 = t0
+                a3 &= 992
+                if a3 ~= 0 then
+                    a3 = t0
+                    a3 -= 32
+                    a3 = mem8[a1 + a3]
+                    a3 += 1
+                    if a3 <u a2 then
+                        a2 = a3
+                    end
+                end
+                if t0 >=u 1024 then
+                    a3 = t0
+                    a3 -= 1024
+                    a3 = mem8[a1 + a3]
+                    a3 += 1
+                    if a3 <u a2 then
+                        a2 = a3
+                    end
+                end
+                mem8[a1 + t0] = a2
+                t0 += 1
+            end
+            movi @t0, GSDF_B3 - 1
+            while t0 >=s 0 do
+                a2 = mem8[a1 + t0]
+                a3 = t0
+                a3 &= 31
+                if a3 <u 31 then
+                    a3 = t0
+                    a3 += 1
+                    a3 = mem8[a1 + a3]
+                    a3 += 1
+                    if a3 <u a2 then
+                        a2 = a3
+                    end
+                end
+                a3 = t0
+                a3 &= 992
+                if a3 <u 992 then
+                    a3 = t0
+                    a3 += 32
+                    a3 = mem8[a1 + a3]
+                    a3 += 1
+                    if a3 <u a2 then
+                        a2 = a3
+                    end
+                end
+                movi @a3, GSDF_B3 - 1024
+                if t0 <u a3 then
+                    a3 = t0
+                    a3 += 1024
+                    a3 = mem8[a1 + a3]
+                    a3 += 1
+                    if a3 <u a2 then
+                        a2 = a3
+                    end
+                end
+                mem8[a1 + t0] = a2
+                t0 -= 1
+            end
+
+            t0 = mem64[stack + frame.s + 0]
+            if t0 >s 1 then
+                t0 -= 1
+            end
+            t0 <<= 8
+            mem32[g + SdfGrid.gmin_x] = t0:32
+            t0 = mem64[stack + frame.s + 8]
+            if t0 >s 1 then
+                t0 -= 1
+            end
+            t0 <<= 8
+            mem32[g + SdfGrid.gmin_y] = t0:32
+            t0 = mem64[stack + frame.s + 16]
+            if t0 >s 1 then
+                t0 -= 1
+            end
+            t0 <<= 8
+            mem32[g + SdfGrid.gmin_z] = t0:32
+            t0 = mem64[stack + frame.s + 24]
+            t0 += 2
+            if t0 >s 255 then
+                t0 = 255
+            end
+            t0 <<= 8
+            mem32[g + SdfGrid.gmax_x] = t0:32
+            t0 = mem64[stack + frame.s + 32]
+            t0 += 2
+            if t0 >s 255 then
+                t0 = 255
+            end
+            t0 <<= 8
+            mem32[g + SdfGrid.gmax_y] = t0:32
+            t0 = mem64[stack + frame.s + 40]
+            t0 += 2
+            if t0 >s 255 then
+                t0 = 255
+            end
+            t0 <<= 8
+            mem32[g + SdfGrid.gmax_z] = t0:32
+
+            t0 = 1
+            mem32[g + SdfGrid.valid] = t0:32
+        end
+        ret
+    end
+
+// Sequential convenience wrapper (calls begin -> 8 slabs -> finish)
+align 4
+sdf_grid_build_from_meshes:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            let g @ abi.s0, arr @ abi.s1, cnt @ abi.s2, w @ abi.s3
+            g = a0
+            arr = a1
+            cnt = a2
+            a1 = a3
+            invoke sdf_grid_begin_build
+            if r0 == abi0.REGI_OK then
+                w = 0
+                while w <u 8 do
+                    a0 = g
+                    a1 = arr
+                    a2 = cnt
+                    a3 = w
+                    invoke sdf_grid_build_zslab
+                    w += 1
+                end
+                a0 = g
+                invoke sdf_grid_finish_build
                 r0 = abi0.REGI_OK
             end
         end

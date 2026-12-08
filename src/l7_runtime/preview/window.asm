@@ -94,11 +94,18 @@ struct NativePreview, layout=c
     bar_done:    u8[16]                 // +1296 thr.Barrier (target=8, frame done)
     w_ctids:     u32[8]                 // +1312..1343 worker 1..7 join ctids
     w_args:      u64[16]                // +1344..1471 worker 0..7 {np, wid} pairs
-    pool_stop:   u32                    // +1472 atomic u32 shutdown flag
-    pool_up:     u32                    // +1476 1 if 7 workers spawned
-    _pad2:       u64                    // +1480..1487
+    pool_stop:    u32                   // +1472 atomic u32 shutdown flag
+    pool_up:      u32                   // +1476 1 if 7 workers spawned
+    _pad2:        u64                   // +1480
+    bar_mid:      u8[16]                // +1488 thr.Barrier (target=8, end of 8-core SDF build)
+    bar_ren:      u8[16]                // +1504 thr.Barrier (target=8, start of 8-core render)
+    sdf_last_rev: u64                   // +1520 cached revision ptr for zero-cost paused camera orbit
+    sdf_last_t:   u64                   // +1528 cached anim_t bits
+    sdf_last_pre: u32                   // +1536 cached smooth_preset
+    sdf_cached:   u32                   // +1540 1 if SDF cache valid
+    _pad3:        u64                   // +1544..1551
 end
-assert NativePreview.SIZE == 1488
+assert NativePreview.SIZE == 1552
 assert NativePreview.ctid == 36
 assert NativePreview.lease == 48
 assert NativePreview.fb == 112
@@ -312,7 +319,53 @@ _nwin_render_and_present:
             end
             mem64[a0 + studio.QuadJob.sdf_g] = t0
 
-            // Prepare scene AABB, 4 cameras, & build sparse 256^3 brick SDF
+            // Compute sdf_dirty: rebuild 256^3 SDF ONLY when revision, anim_t, or smoothness changed!
+            t1 = 0
+            if t0 ~= 0 then
+                a1 = mem64[stack + frame.mcnt]
+                if a1 >u 0 then
+                    a0 = np
+                    a0 += NativePreview.lease
+                    invoke pev.viewer_lease_active_rev
+                    t1 = mem32[np + NativePreview.sdf_cached]
+                    if t1 == 0 then
+                        t1 = 1
+                    else
+                        a1 = mem64[np + NativePreview.sdf_last_rev]
+                        if r0 ~= a1 then
+                            t1 = 1
+                        else
+                            a1 = mem64[np + NativePreview.sdf_last_t]
+                            a2 = mem64[np + NativePreview.anim_t]
+                            if a1 ~= a2 then
+                                t1 = 1
+                            else
+                                a1 = mem32[np + NativePreview.sdf_last_pre]
+                                a2 = mem32[np + NativePreview.sdf_grid + gsdf.SdfGrid.smooth_preset]
+                                if a1 ~= a2 then
+                                    t1 = 1
+                                else
+                                    t1 = 0
+                                end
+                            end
+                        end
+                    end
+                    if t1 ~= 0 then
+                        mem64[np + NativePreview.sdf_last_rev] = r0
+                        a2 = mem64[np + NativePreview.anim_t]
+                        mem64[np + NativePreview.sdf_last_t] = a2
+                        a2 = mem32[np + NativePreview.sdf_grid + gsdf.SdfGrid.smooth_preset]
+                        mem32[np + NativePreview.sdf_last_pre] = a2:32
+                        a2 = 1
+                        mem32[np + NativePreview.sdf_cached] = a2:32
+                    end
+                end
+            end
+            a0 = np
+            a0 += NativePreview.qjob
+            mem32[a0 + studio.QuadJob.sdf_dirty] = t1:32
+
+            // Prepare scene AABB, 4 cameras, & clear 32^3 SDF directory (if sdf_dirty)
             invoke studio.studio_quad_prepare
 
             t0 = mem32[np + NativePreview.pool_up]
@@ -322,7 +375,29 @@ _nwin_render_and_present:
                 a0 += NativePreview.bar_start
                 invoke thr.barrier_wait
 
-                // Main preview thread executes worker 0 (Q0 + Q3 SDF Band 0) concurrently!
+                // Phase 1 (8-core parallel!): Lock-free Z-slab 256^3 brick voxelization if sdf_dirty!
+                t0 = mem32[np + NativePreview.qjob + studio.QuadJob.sdf_dirty]
+                if t0 ~= 0 then
+                    a0 = mem64[np + NativePreview.qjob + studio.QuadJob.sdf_g]
+                    a1 = mem64[np + NativePreview.qjob + studio.QuadJob.arr]
+                    a2 = mem64[np + NativePreview.qjob + studio.QuadJob.mcnt]
+                    a3 = 0
+                    invoke gsdf.sdf_grid_build_zslab
+
+                    a0 = np
+                    a0 += NativePreview.bar_mid
+                    invoke thr.barrier_wait
+
+                    // Merge 8 slab AABBs & sweep 32^3 macro grid (~0.05 ms!)
+                    a0 = mem64[np + NativePreview.qjob + studio.QuadJob.sdf_g]
+                    invoke gsdf.sdf_grid_finish_build
+
+                    a0 = np
+                    a0 += NativePreview.bar_ren
+                    invoke thr.barrier_wait
+                end
+
+                // Phase 2 (8-core parallel!): Q0 + Q1 + Q2 Triangles + 6-band 1x1 256^3 SDF raymarch!
                 a0 = np
                 a0 += NativePreview.qjob
                 a1 = 0
@@ -880,8 +955,9 @@ _nwin_poll_input:
 align 4
 _nwin_worker_main:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
+        let t0 @ abi.t0
 
         frame save abi.lr, abi.s0, abi.s1, align 16
             let np @ abi.s0, wid @ abi.s1
@@ -900,6 +976,25 @@ _nwin_worker_main:
                     break
                 end
 
+                // Phase 1 (8-core parallel): Lock-free Z-slab 256^3 SDF build if sdf_dirty != 0!
+                t0 = mem32[np + NativePreview.qjob + studio.QuadJob.sdf_dirty]
+                if t0 ~= 0 then
+                    a0 = mem64[np + NativePreview.qjob + studio.QuadJob.sdf_g]
+                    a1 = mem64[np + NativePreview.qjob + studio.QuadJob.arr]
+                    a2 = mem64[np + NativePreview.qjob + studio.QuadJob.mcnt]
+                    a3 = wid
+                    invoke gsdf.sdf_grid_build_zslab
+
+                    a0 = np
+                    a0 += NativePreview.bar_mid
+                    invoke thr.barrier_wait
+
+                    a0 = np
+                    a0 += NativePreview.bar_ren
+                    invoke thr.barrier_wait
+                end
+
+                // Phase 2 (8-core parallel): Render assigned quadrant / 1x1 SDF scanline band!
                 a0 = np
                 a0 += NativePreview.qjob
                 a1 = wid
@@ -1159,6 +1254,14 @@ native_preview_start:
                             // Initialize 8-thread futex barriers & spawn 7 persistent render workers!
                             a0 = np
                             a0 += NativePreview.bar_start
+                            a1 = 8
+                            invoke thr.barrier_init
+                            a0 = np
+                            a0 += NativePreview.bar_mid
+                            a1 = 8
+                            invoke thr.barrier_init
+                            a0 = np
+                            a0 += NativePreview.bar_ren
                             a1 = 8
                             invoke thr.barrier_init
                             a0 = np

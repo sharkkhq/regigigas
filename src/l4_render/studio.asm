@@ -181,7 +181,8 @@ struct QuadJob, layout=c
     sdf_g:     u64                      // +32  *gsdf.SdfGrid (or 0 for triangle Q3)
     hw:        u64                      // +40  half width
     hh:        u64                      // +48  half height
-    _pad:      u64                      // +56
+    sdf_dirty: u32                      // +56  1 = rebuild 256^3 SDF across 8 Z-slabs this frame
+    _pad:      u32                      // +60
     scene_inv: u8[96]                   // +64  combined scene MeshInvariants
     cams:      u8[448]                  // +160 precomputed StudioCam[4] (4 * 112B)
     _res:      u8[32]                   // +608..639
@@ -2350,15 +2351,16 @@ studio_quad_prepare:
                 i += 1
             end
 
-            // Build sparse 256^3 MagicaCSG brick SDF if enabled & scene non-empty!
+            // Begin sparse 256^3 brick SDF build ONLY if sdf_dirty != 0 (0 ms when orbiting paused scene!)
             a0 = mem64[job + QuadJob.sdf_g]
             if a0 ~= 0 then
                 if cnt >u 0 then
-                    a1 = mem64[job + QuadJob.arr]
-                    a2 = cnt
-                    a3 = job
-                    a3 += QuadJob.scene_inv
-                    invoke gsdf.sdf_grid_build_from_meshes
+                    t0 = mem32[job + QuadJob.sdf_dirty]
+                    if t0 ~= 0 then
+                        a1 = job
+                        a1 += QuadJob.scene_inv
+                        invoke gsdf.sdf_grid_begin_build
+                    end
                 end
             end
         end
