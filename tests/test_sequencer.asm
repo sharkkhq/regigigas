@@ -620,7 +620,7 @@ run_tests:
                 a0 = bbp
                 addr @a1, g_otio_buf
                 movi @a2, 4096
-                invoke bb.bb_init
+                invoke bb.init
 
                 a0 = tlp
                 a1 = bbp
@@ -630,7 +630,7 @@ run_tests:
                     mem64[stack + frame.rc] = t0
                 else
                     a0 = bbp
-                    invoke bb.bb_len
+                    invoke bb.len
                     mem64[stack + frame.olen] = r0
                     if r0 == 0 then
                         t0 = 17

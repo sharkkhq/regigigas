@@ -101,7 +101,7 @@ run_tests:
                     a0 = outb
                     addr @a1, g_out_buf
                     movi @a2, 8192
-                    invoke bb.bb_init
+                    invoke bb.init
 
                     a0 = st
                     a1 = tx
@@ -118,7 +118,7 @@ run_tests:
                     if r0 ~= 0 then
                         // Print error for diagnostics
                         a0 = outb
-                        invoke bb.bb_len
+                        invoke bb.len
                         a2 = r0
                         a0 = 1
                         addr @a1, g_out_buf
@@ -139,7 +139,7 @@ run_tests:
                             else
                                 // Print ?observe / ?lint / ?clearance output!
                                 a0 = outb
-                                invoke bb.bb_len
+                                invoke bb.len
                                 a2 = r0
                                 a0 = 1
                                 addr @a1, g_out_buf
@@ -147,7 +147,7 @@ run_tests:
 
                                 // ==== Script 2: Failing strict SOLID check on open plane() must roll back atomically! ====
                                 a0 = outb
-                                invoke bb.bb_reset
+                                invoke bb.reset
                                 a0 = st
                                 a1 = tx
                                 movi @a2, store.STORE_ANY_BASE
@@ -171,7 +171,7 @@ run_tests:
 
                                     // ==== Script 3: Open plane with explicit mesh_intent(surface) succeeds! ====
                                     a0 = outb
-                                    invoke bb.bb_reset
+                                    invoke bb.reset
                                     a0 = st
                                     a1 = tx
                                     movi @a2, store.STORE_ANY_BASE

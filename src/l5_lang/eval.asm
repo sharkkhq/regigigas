@@ -361,7 +361,7 @@ align 4
 _bb_push_str:
     do
         frame save abi.lr, align 16
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
         end
         ret
     end
@@ -382,7 +382,7 @@ _bb_push_u64:
                 a2 = r0
                 a0 = bbp
                 addr_stack @a1, frame.dbuf
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
             end
         end
         ret
@@ -399,12 +399,12 @@ _bb_push_f64:
             a0 = a1
             addr_stack @a1, frame.fbuf
             a2 = 44
-            invoke ff.fmt_f64_shortest_bits
+            invoke ff.write_f64_shortest
             if r1 ~= 0 then
                 a2 = r0
                 a0 = bbp
                 addr_stack @a1, frame.fbuf
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
             end
         end
         ret
@@ -459,9 +459,9 @@ eval_session_init:
             a0 += EvalSession.mesh_pool
             a1 = abi0.EditMesh.SIZE
             a2 = EVAL_MAX_MESH_SLOTS
-            a3 = slab.SLAB_FLAG_GUARD_PAGES | slab.SLAB_FLAG_ZERO_ALLOC
+            a3 = slab.FLAG_GUARD_PAGES | slab.FLAG_ZERO_ALLOC
             a4 = pgsz
-            invoke slab.slab_init_mmap
+            invoke slab.init_mmap
             if r0 ~= 0 then
                 r0 = abi0.REGI_ERR_OOM
             else
@@ -498,7 +498,7 @@ eval_session_destroy:
             end
             a0 = sess
             a0 += EvalSession.mesh_pool
-            invoke slab.slab_destroy_mmap
+            invoke slab.destroy_mmap
         end
         ret
     end
@@ -634,7 +634,7 @@ eval_observe_rev:
                 invoke _bb_push_u64
                 a0 = outb
                 a1 = 10
-                invoke bb.bb_push_u8
+                invoke bb.push_u8
             end
 
             // Per-record invariants summary (or lint check)
@@ -669,7 +669,7 @@ eval_observe_rev:
                         invoke _bb_push_str
                         a0 = outb
                         a1 = 10
-                        invoke bb.bb_push_u8
+                        invoke bb.push_u8
                     end
                 else
                     // "<Name>: V=.. F=.. WT=ok|bad NM=.. B=.. g=.. vol=..\n"
@@ -738,7 +738,7 @@ eval_observe_rev:
 
                     a0 = outb
                     a1 = 10
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
                 end
 
                 t0 = mem64[stack + frame.p_idx]
@@ -825,7 +825,7 @@ eval_observe_rev:
                         invoke _bb_push_f64
                         a0 = outb
                         a1 = 10
-                        invoke bb.bb_push_u8
+                        invoke bb.push_u8
                     end
 
                     t0 = mem64[stack + frame.q_idx]
@@ -3226,7 +3226,7 @@ eval_script:
                             invoke _bb_push_f64
                             a0 = outb
                             a1 = 10
-                            invoke bb.bb_push_u8
+                            invoke bb.push_u8
                         end
                     end
 
@@ -3416,7 +3416,7 @@ eval_script:
                             // Allocate fresh EditMesh struct from sess.mesh_pool
                             a0 = sess
                             a0 += EvalSession.mesh_pool
-                            invoke slab.slab_alloc
+                            invoke slab.alloc
                             if r1 ~= 0 then
                                 t0 = abi0.REGI_ERR_OOM
                                 mem64[stack + frame.status] = t0
@@ -4754,7 +4754,7 @@ eval_script:
                 invoke store.store_tx_rollback
 
                 a0 = outb
-                invoke bb.bb_reset
+                invoke bb.reset
                 t0 = mem64[stack + frame.status]
                 t1 = abi0.REGI_ERR_STRICT
                 if t0 == t1 then
@@ -4781,13 +4781,13 @@ eval_script:
                         invoke _bb_push_u64
                         a0 = outb
                         a1 = 10
-                        invoke bb.bb_push_u8
+                        invoke bb.push_u8
                     end
                 end
                 r0 = mem64[stack + frame.status]
             else
                 a0 = outb
-                invoke bb.bb_len
+                invoke bb.len
                 if r0 == 0 then
                     a0 = outb
                     addr @a1, s_eval_ok

@@ -162,14 +162,14 @@ _bb_push_f64_short:
             a0 = a1
             addr_stack @a1, frame.fbuf
             a2 = 44
-            invoke ff.fmt_f64_shortest_bits
+            invoke ff.write_f64_shortest
             if r1 == 0 then
                 r0 = 0
             else
                 a2 = r0
                 a0 = bbp
                 addr_stack @a1, frame.fbuf
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
             end
         end
         ret
@@ -195,7 +195,7 @@ _bb_push_u64_dec:
                 a2 = r0
                 a0 = bbp
                 addr_stack @a1, frame.dbuf
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
             end
         end
         ret
@@ -222,7 +222,7 @@ export_obj:
             addr @a1, s_obj_hdr
             addr @a2, s_obj_hdr_end
             a2 -= a1
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
 
             t0 = 1
             mem64[stack + frame.vbase] = t0
@@ -239,13 +239,13 @@ export_obj:
                 addr @a1, s_obj_o
                 addr @a2, s_obj_o_end
                 a2 -= a1
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
                 a0 = outb
                 a1 = mem64[stack + frame.mi]
                 invoke _bb_push_u64_dec
                 a0 = outb
                 a1 = 10
-                invoke bb.bb_push_u8
+                invoke bb.push_u8
 
                 // Emit vertices: "v x y z\n"
                 t0 = 0
@@ -255,7 +255,7 @@ export_obj:
                     a0 = outb
                     addr @a1, s_obj_v
                     a2 = 2
-                    invoke bb.bb_push_bytes
+                    invoke bb.push_bytes
 
                     t1 = mem64[stack + frame.i]
                     t1 <<= 3
@@ -267,7 +267,7 @@ export_obj:
                     invoke _bb_push_f64_short
                     a0 = outb
                     a1 = 32
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
 
                     t1 = mem64[stack + frame.i]
                     t1 <<= 3
@@ -279,7 +279,7 @@ export_obj:
                     invoke _bb_push_f64_short
                     a0 = outb
                     a1 = 32
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
 
                     t1 = mem64[stack + frame.i]
                     t1 <<= 3
@@ -291,7 +291,7 @@ export_obj:
                     invoke _bb_push_f64_short
                     a0 = outb
                     a1 = 10
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
 
                     t0 = mem64[stack + frame.i]
                     t0 += 1
@@ -307,7 +307,7 @@ export_obj:
                     a0 = outb
                     addr @a1, s_obj_f
                     a2 = 2
-                    invoke bb.bb_push_bytes
+                    invoke bb.push_bytes
 
                     t1 = mem64[stack + frame.i]
                     t1 <<= 2
@@ -319,7 +319,7 @@ export_obj:
                     invoke _bb_push_u64_dec
                     a0 = outb
                     a1 = 32
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
 
                     t1 = mem64[stack + frame.i]
                     t1 <<= 2
@@ -331,7 +331,7 @@ export_obj:
                     invoke _bb_push_u64_dec
                     a0 = outb
                     a1 = 32
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
 
                     t1 = mem64[stack + frame.i]
                     t1 <<= 2
@@ -343,7 +343,7 @@ export_obj:
                     invoke _bb_push_u64_dec
                     a0 = outb
                     a1 = 10
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
 
                     t0 = mem64[stack + frame.i]
                     t0 += 1
@@ -362,7 +362,7 @@ export_obj:
             end
 
             a0 = outb
-            invoke bb.bb_err
+            invoke bb.error
             if r0 ~= 0 then
                 r0 = abi0.REGI_ERR_CAP
             else
@@ -416,11 +416,11 @@ export_stl:
             a0 = outb
             addr_stack @a1, frame.hdr
             a2 = 80
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
 
             a0 = outb
             a1 = mem64[stack + frame.tot_tris]
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
 
             // Emit 50 bytes per triangle: normal(3xf32) + v0(3xf32) + v1(3xf32) + v2(3xf32) + attr(u16=0)
             t0 = 0
@@ -534,72 +534,72 @@ export_stl:
                     invoke fm.f64_to_f32_bits
                     a1 = r0
                     a0 = outb
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
                     a0 = mem64[k + fm.Vec3f64.y]
                     invoke fm.f64_to_f32_bits
                     a1 = r0
                     a0 = outb
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
                     a0 = mem64[k + fm.Vec3f64.z]
                     invoke fm.f64_to_f32_bits
                     a1 = r0
                     a0 = outb
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
 
                     addr_stack @k, frame.v0
                     a0 = mem64[k + fm.Vec3f64.x]
                     invoke fm.f64_to_f32_bits
                     a1 = r0
                     a0 = outb
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
                     a0 = mem64[k + fm.Vec3f64.y]
                     invoke fm.f64_to_f32_bits
                     a1 = r0
                     a0 = outb
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
                     a0 = mem64[k + fm.Vec3f64.z]
                     invoke fm.f64_to_f32_bits
                     a1 = r0
                     a0 = outb
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
 
                     addr_stack @k, frame.v1
                     a0 = mem64[k + fm.Vec3f64.x]
                     invoke fm.f64_to_f32_bits
                     a1 = r0
                     a0 = outb
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
                     a0 = mem64[k + fm.Vec3f64.y]
                     invoke fm.f64_to_f32_bits
                     a1 = r0
                     a0 = outb
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
                     a0 = mem64[k + fm.Vec3f64.z]
                     invoke fm.f64_to_f32_bits
                     a1 = r0
                     a0 = outb
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
 
                     addr_stack @k, frame.v2
                     a0 = mem64[k + fm.Vec3f64.x]
                     invoke fm.f64_to_f32_bits
                     a1 = r0
                     a0 = outb
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
                     a0 = mem64[k + fm.Vec3f64.y]
                     invoke fm.f64_to_f32_bits
                     a1 = r0
                     a0 = outb
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
                     a0 = mem64[k + fm.Vec3f64.z]
                     invoke fm.f64_to_f32_bits
                     a1 = r0
                     a0 = outb
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
 
                     a0 = outb
                     a1 = 0
-                    invoke bb.bb_push_u16_le
+                    invoke bb.push_u16_le
 
                     t0 = mem64[stack + frame.ti]
                     t0 += 1
@@ -613,7 +613,7 @@ export_stl:
             end
 
             a0 = outb
-            invoke bb.bb_err
+            invoke bb.error
             if r0 ~= 0 then
                 r0 = abi0.REGI_ERR_CAP
             else
@@ -663,14 +663,14 @@ export_glb:
                     movi @t0, 16384
                     a1 += t0
                     movi @a2, 131072
-                    invoke bb.bb_init
+                    invoke bb.init
 
                     addr_stack @a0, frame.bin_bb
                     a1 = mem64[stack + frame.scr_base]
                     movi @t0, 147456
                     a1 += t0
                     movi @a2, 1949696
-                    invoke bb.bb_init
+                    invoke bb.init
 
                     // ==== Pass 1: Build BIN chunk (per part: POSITION f32[3], NORMAL f32[3], INDICES u32) ====
                     t0 = 0
@@ -708,7 +708,7 @@ export_glb:
 
                         // Record POSITION offset
                         addr_stack @a0, frame.bin_bb
-                        invoke bb.bb_len
+                        invoke bb.len
                         mem32[k + GlbPartMeta.pos_off] = r0:32
 
                         // Push POSITION (Y-up: x_g = x, y_g = z, z_g = -y) for each triangle's 3 vertices
@@ -754,19 +754,19 @@ export_glb:
                                 invoke fm.f64_to_f32_bits
                                 a1 = r0
                                 addr_stack @a0, frame.bin_bb
-                                invoke bb.bb_push_u32_le
+                                invoke bb.push_u32_le
 
                                 a0 = mem64[stack + frame.py]
                                 invoke fm.f64_to_f32_bits
                                 a1 = r0
                                 addr_stack @a0, frame.bin_bb
-                                invoke bb.bb_push_u32_le
+                                invoke bb.push_u32_le
 
                                 a0 = mem64[stack + frame.pz]
                                 invoke fm.f64_to_f32_bits
                                 a1 = r0
                                 addr_stack @a0, frame.bin_bb
-                                invoke bb.bb_push_u32_le
+                                invoke bb.push_u32_le
 
                                 // Update min/max in k
                                 a0 = mem64[k + GlbPartMeta.min_x]
@@ -807,14 +807,14 @@ export_glb:
                         end
 
                         addr_stack @a0, frame.bin_bb
-                        invoke bb.bb_len
+                        invoke bb.len
                         t0 = mem32[k + GlbPartMeta.pos_off]
                         r0 -= t0
                         mem32[k + GlbPartMeta.pos_len] = r0:32
 
                         // Record NORMAL offset & push flat Y-up face normals (3 copies per tri)
                         addr_stack @a0, frame.bin_bb
-                        invoke bb.bb_len
+                        invoke bb.len
                         mem32[k + GlbPartMeta.nrm_off] = r0:32
 
                         t0 = 0
@@ -939,13 +939,13 @@ export_glb:
                             while t1 <u 3 do
                                 addr_stack @a0, frame.bin_bb
                                 a1 = mem64[stack + frame.px]
-                                invoke bb.bb_push_u32_le
+                                invoke bb.push_u32_le
                                 addr_stack @a0, frame.bin_bb
                                 a1 = mem64[stack + frame.py]
-                                invoke bb.bb_push_u32_le
+                                invoke bb.push_u32_le
                                 addr_stack @a0, frame.bin_bb
                                 a1 = mem64[stack + frame.pz]
-                                invoke bb.bb_push_u32_le
+                                invoke bb.push_u32_le
                                 t1 = mem64[stack + frame.vi]
                                 t1 += 1
                                 mem64[stack + frame.vi] = t1
@@ -958,14 +958,14 @@ export_glb:
                         end
 
                         addr_stack @a0, frame.bin_bb
-                        invoke bb.bb_len
+                        invoke bb.len
                         t0 = mem32[k + GlbPartMeta.nrm_off]
                         r0 -= t0
                         mem32[k + GlbPartMeta.nrm_len] = r0:32
 
                         // Record INDICES offset & push sequential u32 indices 0..v_count-1
                         addr_stack @a0, frame.bin_bb
-                        invoke bb.bb_len
+                        invoke bb.len
                         mem32[k + GlbPartMeta.idx_off] = r0:32
 
                         t0 = 0
@@ -974,7 +974,7 @@ export_glb:
                         while t0 <u t1 do
                             addr_stack @a0, frame.bin_bb
                             a1 = t0
-                            invoke bb.bb_push_u32_le
+                            invoke bb.push_u32_le
                             t0 = mem64[stack + frame.vi]
                             t0 += 1
                             mem64[stack + frame.vi] = t0
@@ -982,7 +982,7 @@ export_glb:
                         end
 
                         addr_stack @a0, frame.bin_bb
-                        invoke bb.bb_len
+                        invoke bb.len
                         t0 = mem32[k + GlbPartMeta.idx_off]
                         r0 -= t0
                         mem32[k + GlbPartMeta.idx_len] = r0:32
@@ -994,15 +994,15 @@ export_glb:
 
                     // Pad BIN chunk to 4-byte boundary with 0x00
                     addr_stack @a0, frame.bin_bb
-                    invoke bb.bb_len
+                    invoke bb.len
                     t0 = r0
                     t0 &= 3
                     while t0 ~= 0 do
                         addr_stack @a0, frame.bin_bb
                         a1 = 0
-                        invoke bb.bb_push_u8
+                        invoke bb.push_u8
                         addr_stack @a0, frame.bin_bb
-                        invoke bb.bb_len
+                        invoke bb.len
                         t0 = r0
                         t0 &= 3
                     end
@@ -1012,7 +1012,7 @@ export_glb:
                     addr @a1, s_glb_open
                     addr @a2, s_glb_open_end
                     a2 -= a1
-                    invoke bb.bb_push_bytes
+                    invoke bb.push_bytes
 
                     // meshes[0].primitives[]
                     t0 = 0
@@ -1021,7 +1021,7 @@ export_glb:
                         if t0 >u 0 then
                             addr_stack @a0, frame.json_bb
                             a1 = ','
-                            invoke bb.bb_push_u8
+                            invoke bb.push_u8
                         end
                         // Accessor indices for part m: POS=3*m, NRM=3*m+1, IDX=3*m+2
                         k = mem64[stack + frame.mi]
@@ -1033,7 +1033,7 @@ export_glb:
                         addr @a1, s_glb_prim0
                         addr @a2, s_glb_prim0_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         addr_stack @a0, frame.json_bb
                         a1 = k
                         invoke _bb_push_u64_dec
@@ -1042,7 +1042,7 @@ export_glb:
                         addr @a1, s_glb_prim1
                         addr @a2, s_glb_prim1_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         addr_stack @a0, frame.json_bb
                         a1 = k
                         a1 += 1
@@ -1052,7 +1052,7 @@ export_glb:
                         addr @a1, s_glb_prim2
                         addr @a2, s_glb_prim2_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         addr_stack @a0, frame.json_bb
                         a1 = k
                         a1 += 2
@@ -1062,14 +1062,14 @@ export_glb:
                         addr @a1, s_glb_prim3
                         addr @a2, s_glb_prim3_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         addr_stack @a0, frame.json_bb
                         a1 = mem64[stack + frame.mi]
                         invoke _bb_push_u64_dec
 
                         addr_stack @a0, frame.json_bb
                         a1 = '}'
-                        invoke bb.bb_push_u8
+                        invoke bb.push_u8
 
                         t0 = mem64[stack + frame.mi]
                         t0 += 1
@@ -1081,7 +1081,7 @@ export_glb:
                     addr @a1, s_glb_mats
                     addr @a2, s_glb_mats_end
                     a2 -= a1
-                    invoke bb.bb_push_bytes
+                    invoke bb.push_bytes
 
                     t0 = 0
                     mem64[stack + frame.mi] = t0
@@ -1089,7 +1089,7 @@ export_glb:
                         if t0 >u 0 then
                             addr_stack @a0, frame.json_bb
                             a1 = ','
-                            invoke bb.bb_push_u8
+                            invoke bb.push_u8
                         end
                         t0 = mem64[stack + frame.mi]
                         t1 = t0
@@ -1105,7 +1105,7 @@ export_glb:
                         addr @a1, s_glb_mat0
                         addr @a2, s_glb_mat0_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         // R/255, G/255, B/255
                         a0 = mem32[k + GlbPartMeta.mat_rgba]
@@ -1119,7 +1119,7 @@ export_glb:
                         invoke _bb_push_f64_short
                         addr_stack @a0, frame.json_bb
                         a1 = ','
-                        invoke bb.bb_push_u8
+                        invoke bb.push_u8
 
                         a0 = mem32[k + GlbPartMeta.mat_rgba]
                         a0 >>= 8
@@ -1133,7 +1133,7 @@ export_glb:
                         invoke _bb_push_f64_short
                         addr_stack @a0, frame.json_bb
                         a1 = ','
-                        invoke bb.bb_push_u8
+                        invoke bb.push_u8
 
                         a0 = mem32[k + GlbPartMeta.mat_rgba]
                         a0 >>= 16
@@ -1150,7 +1150,7 @@ export_glb:
                         addr @a1, s_glb_mat1
                         addr @a2, s_glb_mat1_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         t0 = mem64[stack + frame.mi]
                         t0 += 1
@@ -1162,7 +1162,7 @@ export_glb:
                     addr @a1, s_glb_accs
                     addr @a2, s_glb_accs_end
                     a2 -= a1
-                    invoke bb.bb_push_bytes
+                    invoke bb.push_bytes
 
                     t0 = 0
                     mem64[stack + frame.mi] = t0
@@ -1170,7 +1170,7 @@ export_glb:
                         if t0 >u 0 then
                             addr_stack @a0, frame.json_bb
                             a1 = ','
-                            invoke bb.bb_push_u8
+                            invoke bb.push_u8
                         end
                         t0 = mem64[stack + frame.mi]
                         t1 = t0
@@ -1187,7 +1187,7 @@ export_glb:
                         addr @a1, s_glb_acc_pos0
                         addr @a2, s_glb_acc_pos0_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         a1 = mem64[stack + frame.mi]
                         t0 = a1
                         a1 <<= 1
@@ -1198,7 +1198,7 @@ export_glb:
                         addr @a1, s_glb_acc_pos1
                         addr @a2, s_glb_acc_pos1_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         a1 = mem32[k + GlbPartMeta.v_count]
                         addr_stack @a0, frame.json_bb
                         invoke _bb_push_u64_dec
@@ -1206,20 +1206,20 @@ export_glb:
                         addr @a1, s_glb_acc_pos2
                         addr @a2, s_glb_acc_pos2_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         // min [x, y, z]
                         addr_stack @a0, frame.json_bb
                         a1 = mem64[k + GlbPartMeta.min_x]
                         invoke _bb_push_f64_short
                         addr_stack @a0, frame.json_bb
                         a1 = ','
-                        invoke bb.bb_push_u8
+                        invoke bb.push_u8
                         addr_stack @a0, frame.json_bb
                         a1 = mem64[k + GlbPartMeta.min_y]
                         invoke _bb_push_f64_short
                         addr_stack @a0, frame.json_bb
                         a1 = ','
-                        invoke bb.bb_push_u8
+                        invoke bb.push_u8
                         addr_stack @a0, frame.json_bb
                         a1 = mem64[k + GlbPartMeta.min_z]
                         invoke _bb_push_f64_short
@@ -1228,19 +1228,19 @@ export_glb:
                         addr @a1, s_glb_acc_pos3
                         addr @a2, s_glb_acc_pos3_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         addr_stack @a0, frame.json_bb
                         a1 = mem64[k + GlbPartMeta.max_x]
                         invoke _bb_push_f64_short
                         addr_stack @a0, frame.json_bb
                         a1 = ','
-                        invoke bb.bb_push_u8
+                        invoke bb.push_u8
                         addr_stack @a0, frame.json_bb
                         a1 = mem64[k + GlbPartMeta.max_y]
                         invoke _bb_push_f64_short
                         addr_stack @a0, frame.json_bb
                         a1 = ','
-                        invoke bb.bb_push_u8
+                        invoke bb.push_u8
                         addr_stack @a0, frame.json_bb
                         a1 = mem64[k + GlbPartMeta.max_z]
                         invoke _bb_push_f64_short
@@ -1248,14 +1248,14 @@ export_glb:
                         addr @a1, s_glb_acc_pos4
                         addr @a2, s_glb_acc_pos4_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         // NORMAL accessor (bv = 3*mi + 1)
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_acc_pos0
                         addr @a2, s_glb_acc_pos0_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         a1 = mem64[stack + frame.mi]
                         t0 = a1
                         a1 <<= 1
@@ -1267,7 +1267,7 @@ export_glb:
                         addr @a1, s_glb_acc_pos1
                         addr @a2, s_glb_acc_pos1_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         a1 = mem32[k + GlbPartMeta.v_count]
                         addr_stack @a0, frame.json_bb
                         invoke _bb_push_u64_dec
@@ -1275,14 +1275,14 @@ export_glb:
                         addr @a1, s_glb_acc_nrm2
                         addr @a2, s_glb_acc_nrm2_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         // INDICES accessor (bv = 3*mi + 2)
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_acc_pos0
                         addr @a2, s_glb_acc_pos0_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         a1 = mem64[stack + frame.mi]
                         t0 = a1
                         a1 <<= 1
@@ -1294,7 +1294,7 @@ export_glb:
                         addr @a1, s_glb_acc_idx1
                         addr @a2, s_glb_acc_idx1_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         a1 = mem32[k + GlbPartMeta.v_count]
                         addr_stack @a0, frame.json_bb
                         invoke _bb_push_u64_dec
@@ -1302,7 +1302,7 @@ export_glb:
                         addr @a1, s_glb_acc_idx2
                         addr @a2, s_glb_acc_idx2_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         t0 = mem64[stack + frame.mi]
                         t0 += 1
@@ -1314,7 +1314,7 @@ export_glb:
                     addr @a1, s_glb_bvs
                     addr @a2, s_glb_bvs_end
                     a2 -= a1
-                    invoke bb.bb_push_bytes
+                    invoke bb.push_bytes
 
                     t0 = 0
                     mem64[stack + frame.mi] = t0
@@ -1322,7 +1322,7 @@ export_glb:
                         if t0 >u 0 then
                             addr_stack @a0, frame.json_bb
                             a1 = ','
-                            invoke bb.bb_push_u8
+                            invoke bb.push_u8
                         end
                         t0 = mem64[stack + frame.mi]
                         t1 = t0
@@ -1339,7 +1339,7 @@ export_glb:
                         addr @a1, s_glb_bv0
                         addr @a2, s_glb_bv0_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         a1 = mem32[k + GlbPartMeta.pos_off]
                         addr_stack @a0, frame.json_bb
                         invoke _bb_push_u64_dec
@@ -1347,7 +1347,7 @@ export_glb:
                         addr @a1, s_glb_bv1
                         addr @a2, s_glb_bv1_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         a1 = mem32[k + GlbPartMeta.pos_len]
                         addr_stack @a0, frame.json_bb
                         invoke _bb_push_u64_dec
@@ -1355,14 +1355,14 @@ export_glb:
                         addr @a1, s_glb_bv_arr
                         addr @a2, s_glb_bv_arr_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         // NRM bv
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_bv0
                         addr @a2, s_glb_bv0_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         a1 = mem32[k + GlbPartMeta.nrm_off]
                         addr_stack @a0, frame.json_bb
                         invoke _bb_push_u64_dec
@@ -1370,7 +1370,7 @@ export_glb:
                         addr @a1, s_glb_bv1
                         addr @a2, s_glb_bv1_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         a1 = mem32[k + GlbPartMeta.nrm_len]
                         addr_stack @a0, frame.json_bb
                         invoke _bb_push_u64_dec
@@ -1378,14 +1378,14 @@ export_glb:
                         addr @a1, s_glb_bv_arr
                         addr @a2, s_glb_bv_arr_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         // IDX bv
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_bv0
                         addr @a2, s_glb_bv0_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         a1 = mem32[k + GlbPartMeta.idx_off]
                         addr_stack @a0, frame.json_bb
                         invoke _bb_push_u64_dec
@@ -1393,7 +1393,7 @@ export_glb:
                         addr @a1, s_glb_bv1
                         addr @a2, s_glb_bv1_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         a1 = mem32[k + GlbPartMeta.idx_len]
                         addr_stack @a0, frame.json_bb
                         invoke _bb_push_u64_dec
@@ -1401,7 +1401,7 @@ export_glb:
                         addr @a1, s_glb_bv_el
                         addr @a2, s_glb_bv_el_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         t0 = mem64[stack + frame.mi]
                         t0 += 1
@@ -1413,9 +1413,9 @@ export_glb:
                     addr @a1, s_glb_buf0
                     addr @a2, s_glb_buf0_end
                     a2 -= a1
-                    invoke bb.bb_push_bytes
+                    invoke bb.push_bytes
                     addr_stack @a0, frame.bin_bb
-                    invoke bb.bb_len
+                    invoke bb.len
                     a1 = r0
                     addr_stack @a0, frame.json_bb
                     invoke _bb_push_u64_dec
@@ -1423,73 +1423,73 @@ export_glb:
                     addr @a1, s_glb_buf1
                     addr @a2, s_glb_buf1_end
                     a2 -= a1
-                    invoke bb.bb_push_bytes
+                    invoke bb.push_bytes
 
                     // Pad JSON chunk to 4-byte boundary with 0x20 space
                     addr_stack @a0, frame.json_bb
-                    invoke bb.bb_len
+                    invoke bb.len
                     t0 = r0
                     t0 &= 3
                     while t0 ~= 0 do
                         addr_stack @a0, frame.json_bb
                         a1 = 32
-                        invoke bb.bb_push_u8
+                        invoke bb.push_u8
                         addr_stack @a0, frame.json_bb
-                        invoke bb.bb_len
+                        invoke bb.len
                         t0 = r0
                         t0 &= 3
                     end
 
                     // ==== Pass 3: Assemble GLB Container into outb ====
                     addr_stack @a0, frame.json_bb
-                    invoke bb.bb_len
+                    invoke bb.len
                     mem64[stack + frame.px] = r0            // json_len
                     addr_stack @a0, frame.bin_bb
-                    invoke bb.bb_len
+                    invoke bb.len
                     mem64[stack + frame.py] = r0            // bin_len
 
                     // GLB 12-byte header: magic, version=2, total_len = 28 + json_len + bin_len
                     a0 = outb
                     movi @a1, GLB_MAGIC
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
                     a0 = outb
                     a1 = GLB_VERSION
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
                     a1 = 28
                     t0 = mem64[stack + frame.px]
                     a1 += t0
                     t0 = mem64[stack + frame.py]
                     a1 += t0
                     a0 = outb
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
 
                     // JSON chunk
                     a0 = outb
                     a1 = mem64[stack + frame.px]
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
                     a0 = outb
                     movi @a1, GLB_CHUNK_JSON
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
                     addr_stack @a0, frame.json_bb
-                    invoke bb.bb_data
+                    invoke bb.data
                     a1 = r0
                     a0 = outb
                     a2 = mem64[stack + frame.px]
-                    invoke bb.bb_push_bytes
+                    invoke bb.push_bytes
 
                     // BIN chunk
                     a0 = outb
                     a1 = mem64[stack + frame.py]
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
                     a0 = outb
                     movi @a1, GLB_CHUNK_BIN
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
                     addr_stack @a0, frame.bin_bb
-                    invoke bb.bb_data
+                    invoke bb.data
                     a1 = r0
                     a0 = outb
                     a2 = mem64[stack + frame.py]
-                    invoke bb.bb_push_bytes
+                    invoke bb.push_bytes
 
                     // Release scratch mmap
                     a0 = mem64[stack + frame.scr_base]
@@ -1497,7 +1497,7 @@ export_glb:
                     invoke linux.munmap
 
                     a0 = outb
-                    invoke bb.bb_err
+                    invoke bb.error
                     if r0 ~= 0 then
                         r0 = abi0.REGI_ERR_CAP
                     else

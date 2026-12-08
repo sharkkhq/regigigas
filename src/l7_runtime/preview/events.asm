@@ -244,7 +244,7 @@ preview_bus_enable_chan:
                         a1 = buf
                         movi @a2, PREVIEW_RING_CAP
                         a3 = abi0.PreviewEvent.SIZE
-                        invoke spsc.spsc_init
+                        invoke spsc.init
                         if r0 == 0 then
                             r0 = abi0.REGI_ERR_INVAL
                         else
@@ -420,7 +420,7 @@ preview_bus_emit:
                     a0 <<= 8
                     a0 += bus
                     addr_stack @a1, frame.ev
-                    invoke spsc.spsc_push
+                    invoke spsc.push
                     if r0 == 0 then
                         // Ring full: record dropped_seq watermark & increment drop_count!
                         a0 = i
@@ -478,7 +478,7 @@ align 4
 preview_chan_pop:
     do
         frame save abi.lr, align 16
-            invoke spsc.spsc_pop
+            invoke spsc.pop
         end
         ret
     end

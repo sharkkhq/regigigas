@@ -103,60 +103,60 @@ export_vox_tree:
             // Header: "VOX " + u32(150)
             a0 = outb
             movi @a1, VOX_MAGIC
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = VOX_VERSION
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
 
             // MAIN chunk: children_size = 24 (SIZE) + (16 + 4*vcnt) (XYZI) + 1036 (RGBA) = 1076 + 4*vcnt
             a0 = outb
             movi @a1, VOX_CHUNK_MAIN
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = 0
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a1 = mem64[stack + frame.vcnt]
             a1 <<= 2
             movi @t0, 1076
             a1 += t0
             a0 = outb
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
 
             // SIZE chunk (24 B)
             a0 = outb
             movi @a1, VOX_CHUNK_SIZE
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = 12
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = 0
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = mem64[stack + frame.sx]
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = mem64[stack + frame.sy]
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = mem64[stack + frame.sz]
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
 
             // XYZI chunk (16 + 4*vcnt B)
             a0 = outb
             movi @a1, VOX_CHUNK_XYZI
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a1 = mem64[stack + frame.vcnt]
             a1 <<= 2
             a1 += 4
             a0 = outb
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = 0
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = mem64[stack + frame.vcnt]
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
 
             // Emit each occupied voxel as (x-minx, y-miny, z-minz, color_idx)
             t0 = mem64[stack + frame.minz]
@@ -182,20 +182,20 @@ export_vox_tree:
                             t0 = mem64[stack + frame.minx]
                             a1 -= t0
                             a0 = outb
-                            invoke bb.bb_push_u8
+                            invoke bb.push_u8
                             a1 = mem64[stack + frame.iy]
                             t0 = mem64[stack + frame.miny]
                             a1 -= t0
                             a0 = outb
-                            invoke bb.bb_push_u8
+                            invoke bb.push_u8
                             a1 = mem64[stack + frame.iz]
                             t0 = mem64[stack + frame.minz]
                             a1 -= t0
                             a0 = outb
-                            invoke bb.bb_push_u8
+                            invoke bb.push_u8
                             a0 = outb
                             a1 = tmp
-                            invoke bb.bb_push_u8
+                            invoke bb.push_u8
                         end
                         t0 = mem64[stack + frame.ix]
                         t0 += 1
@@ -216,13 +216,13 @@ export_vox_tree:
             // RGBA palette chunk (1036 B; MagicaVoxel maps color c in 1..255 -> RGBA[c-1])
             a0 = outb
             movi @a1, VOX_CHUNK_RGBA
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             movi @a1, 1024
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = 0
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
 
             pal = mem64[tr + bt.BrickTree.palette]
             i = 1
@@ -231,15 +231,15 @@ export_vox_tree:
                 t0 <<= 2
                 a1 = mem32[pal + t0]
                 a0 = outb
-                invoke bb.bb_push_u32_le
+                invoke bb.push_u32_le
                 i += 1
             end
             a0 = outb
             a1 = 0
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
 
             a0 = outb
-            invoke bb.bb_err
+            invoke bb.error
             if r0 ~= 0 then
                 r0 = abi0.REGI_ERR_CAP
             else

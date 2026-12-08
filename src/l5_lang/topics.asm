@@ -185,7 +185,7 @@ topics_lookup:
                                         a1 = mem64[stack + frame.clen_v]
                                         a2 = scratch
                                         a3 = t0
-                                        invoke lz4.lz4_decompress
+                                        invoke lz4.decompress
                                         if r1 ~= 0 then
                                             t0 = mem64[stack + frame.rlen_v]
                                             if r0 == t0 then

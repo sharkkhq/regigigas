@@ -183,7 +183,7 @@ blend_write_meshes:
             a0 = outb
             addr @a1, s_blend_hdr_v1
             a2 = 17
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
 
             // 2. Emit GLOB block (FileGlobal subversion=13, 16 B)
             addr_stack @a0, frame.glob
@@ -211,11 +211,11 @@ blend_write_meshes:
             a0 = outb
             addr_stack @a1, frame.bh
             a2 = 32
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
             a0 = outb
             addr_stack @a1, frame.glob
             a2 = 16
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
 
             // 3. Emit each EditMesh as ME + DATA(verts) + DATA(tris) blocks!
             t0 = 0
@@ -261,11 +261,11 @@ blend_write_meshes:
                 a0 = outb
                 addr_stack @a1, frame.bh
                 a2 = 32
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
                 a0 = outb
                 addr_stack @a1, frame.mrec
                 a2 = 32
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
 
                 // DATA block 1: vc * 24 B exact f64 vertices (SDNA_IDX_VERT)
                 t0 = mem64[stack + frame.vc]
@@ -286,7 +286,7 @@ blend_write_meshes:
                     a0 = outb
                     addr_stack @a1, frame.bh
                     a2 = 32
-                    invoke bb.bb_push_bytes
+                    invoke bb.push_bytes
 
                     t0 = 0
                     mem64[stack + frame.vi] = t0
@@ -307,7 +307,7 @@ blend_write_meshes:
                         a0 = outb
                         addr_stack @a1, frame.vbuf
                         a2 = 24
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         t0 = mem64[stack + frame.vi]
                         t0 += 1
@@ -334,7 +334,7 @@ blend_write_meshes:
                     a0 = outb
                     addr_stack @a1, frame.bh
                     a2 = 32
-                    invoke bb.bb_push_bytes
+                    invoke bb.push_bytes
 
                     t0 = 0
                     mem64[stack + frame.vi] = t0
@@ -361,7 +361,7 @@ blend_write_meshes:
                         a0 = outb
                         addr_stack @a1, frame.tbuf
                         a2 = 16
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         t0 = mem64[stack + frame.vi]
                         t0 += 1
@@ -391,12 +391,12 @@ blend_write_meshes:
             a0 = outb
             addr_stack @a1, frame.bh
             a2 = 32
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
             a0 = outb
             addr @a1, s_sdna_blob
             addr @a2, s_sdna_blob_end
             a2 -= a1
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
 
             // 5. Emit ENDB terminator block (len=0, nr=0)
             addr_stack @a0, frame.bh
@@ -408,7 +408,7 @@ blend_write_meshes:
             a0 = outb
             addr_stack @a1, frame.bh
             a2 = 32
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
             r0 = abi0.REGI_OK
         end
         ret

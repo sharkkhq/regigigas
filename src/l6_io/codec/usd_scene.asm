@@ -261,14 +261,14 @@ _usd_push_f64:
             a0 = r0
             addr_stack @a1, frame.fbuf
             a2 = 44
-            invoke ff.fmt_f64_shortest_bits
+            invoke ff.write_f64_shortest
             if r1 == 0 then
                 r0 = 0
             else
                 a2 = r0
                 a0 = bbp
                 addr_stack @a1, frame.fbuf
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
             end
         end
         ret
@@ -294,7 +294,7 @@ _usd_push_u64:
                 a2 = r0
                 a0 = bbp
                 addr_stack @a1, frame.dbuf
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
             end
         end
         ret
@@ -314,7 +314,7 @@ _usd_push_indent:
                 a0 = bbp
                 addr @a1, s_two_sp
                 a2 = 2
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
                 rem -= 1
             end
         end
@@ -393,19 +393,19 @@ _usd_push_i24_coord:
             a0 = bbp
             a1 = qv
             a1 &= 0xFF
-            invoke bb.bb_push_u8
+            invoke bb.push_u8
 
             a0 = bbp
             a1 = qv
             a1 >>= 8
             a1 &= 0xFF
-            invoke bb.bb_push_u8
+            invoke bb.push_u8
 
             a0 = bbp
             a1 = qv
             a1 >>= 16
             a1 &= 0xFF
-            invoke bb.bb_push_u8
+            invoke bb.push_u8
         end
         ret
     end
@@ -476,7 +476,7 @@ export_usda:
                 addr @a1, s_usda_hdr
                 addr @a2, s_usda_hdr_end
                 a2 -= a1
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
 
                 t0 = 0
                 mem64[stack + frame.mi] = t0
@@ -493,7 +493,7 @@ export_usda:
                         addr @a1, s_usda_m0
                         addr @a2, s_usda_m0_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         a0 = outb
                         a1 = mem64[stack + frame.mi]
@@ -503,7 +503,7 @@ export_usda:
                         addr @a1, s_usda_m1
                         addr @a2, s_usda_m1_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         // faceVertexCounts = [3, 3, ...]
                         t0 = 0
@@ -514,11 +514,11 @@ export_usda:
                                 a0 = outb
                                 addr @a1, s_comma_sp
                                 a2 = 2
-                                invoke bb.bb_push_bytes
+                                invoke bb.push_bytes
                             end
                             a0 = outb
                             a1 = '3'
-                            invoke bb.bb_push_u8
+                            invoke bb.push_u8
 
                             t0 = mem64[stack + frame.idx]
                             t0 += 1
@@ -531,7 +531,7 @@ export_usda:
                         addr @a1, s_usda_idx
                         addr @a2, s_usda_idx_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         t0 = 0
                         mem64[stack + frame.idx] = t0
@@ -541,7 +541,7 @@ export_usda:
                                 a0 = outb
                                 addr @a1, s_comma_sp
                                 a2 = 2
-                                invoke bb.bb_push_bytes
+                                invoke bb.push_bytes
                             end
 
                             t1 = mem64[stack + frame.idx]
@@ -554,7 +554,7 @@ export_usda:
                             a0 = outb
                             addr @a1, s_comma_sp
                             a2 = 2
-                            invoke bb.bb_push_bytes
+                            invoke bb.push_bytes
 
                             t1 = mem64[stack + frame.idx]
                             t1 <<= 2
@@ -566,7 +566,7 @@ export_usda:
                             a0 = outb
                             addr @a1, s_comma_sp
                             a2 = 2
-                            invoke bb.bb_push_bytes
+                            invoke bb.push_bytes
 
                             t1 = mem64[stack + frame.idx]
                             t1 <<= 2
@@ -586,7 +586,7 @@ export_usda:
                         addr @a1, s_usda_pts
                         addr @a2, s_usda_pts_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         t0 = 0
                         mem64[stack + frame.idx] = t0
@@ -596,12 +596,12 @@ export_usda:
                                 a0 = outb
                                 addr @a1, s_comma_sp
                                 a2 = 2
-                                invoke bb.bb_push_bytes
+                                invoke bb.push_bytes
                             end
 
                             a0 = outb
                             a1 = '('
-                            invoke bb.bb_push_u8
+                            invoke bb.push_u8
 
                             t1 = mem64[stack + frame.idx]
                             t1 <<= 3
@@ -613,7 +613,7 @@ export_usda:
                             a0 = outb
                             addr @a1, s_comma_sp
                             a2 = 2
-                            invoke bb.bb_push_bytes
+                            invoke bb.push_bytes
 
                             t1 = mem64[stack + frame.idx]
                             t1 <<= 3
@@ -625,7 +625,7 @@ export_usda:
                             a0 = outb
                             addr @a1, s_comma_sp
                             a2 = 2
-                            invoke bb.bb_push_bytes
+                            invoke bb.push_bytes
 
                             t1 = mem64[stack + frame.idx]
                             t1 <<= 3
@@ -636,7 +636,7 @@ export_usda:
 
                             a0 = outb
                             a1 = ')'
-                            invoke bb.bb_push_u8
+                            invoke bb.push_u8
 
                             t0 = mem64[stack + frame.idx]
                             t0 += 1
@@ -649,7 +649,7 @@ export_usda:
                         addr @a1, s_usda_col
                         addr @a2, s_usda_col_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         // R / 255.0
                         a0 = mem32[mp + abi0.EditMesh.mat_rgba]
@@ -665,7 +665,7 @@ export_usda:
                         a0 = outb
                         addr @a1, s_comma_sp
                         a2 = 2
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         // G / 255.0
                         a0 = mem32[mp + abi0.EditMesh.mat_rgba]
@@ -682,7 +682,7 @@ export_usda:
                         a0 = outb
                         addr @a1, s_comma_sp
                         a2 = 2
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         // B / 255.0
                         a0 = mem32[mp + abi0.EditMesh.mat_rgba]
@@ -701,7 +701,7 @@ export_usda:
                         addr @a1, s_usda_mend
                         addr @a2, s_usda_mend_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         t0 = mem64[stack + frame.mi]
                         t0 += 1
@@ -715,10 +715,10 @@ export_usda:
                     addr @a1, s_usda_end
                     addr @a2, s_usda_end_end
                     a2 -= a1
-                    invoke bb.bb_push_bytes
+                    invoke bb.push_bytes
 
                     a0 = outb
-                    invoke bb.bb_err
+                    invoke bb.error
                     if r0 ~= 0 then
                         errv = abi0.REGI_ERR_CAP
                     end
@@ -768,14 +768,14 @@ export_bvh:
                 addr @a1, s_bvh_hier
                 addr @a2, s_bvh_hier_end
                 a2 -= a1
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
 
                 // Emit ROOT Bone_0
                 a0 = outb
                 addr @a1, s_bvh_root
                 addr @a2, s_bvh_root_end
                 a2 -= a1
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
 
                 a0 = outb
                 a1 = 0
@@ -783,12 +783,12 @@ export_bvh:
 
                 a0 = outb
                 a1 = 10
-                invoke bb.bb_push_u8
+                invoke bb.push_u8
 
                 a0 = outb
                 addr @a1, s_bvh_open
                 a2 = 2
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
 
                 // "  OFFSET rx ry rz\n"
                 a0 = outb
@@ -799,7 +799,7 @@ export_bvh:
                 addr @a1, s_bvh_off
                 addr @a2, s_bvh_off_end
                 a2 -= a1
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
 
                 a0 = outb
                 a1 = mem64[bones + rig.Bone.rest_head + 0]
@@ -807,7 +807,7 @@ export_bvh:
 
                 a0 = outb
                 a1 = 32
-                invoke bb.bb_push_u8
+                invoke bb.push_u8
 
                 a0 = outb
                 a1 = mem64[bones + rig.Bone.rest_head + 8]
@@ -815,7 +815,7 @@ export_bvh:
 
                 a0 = outb
                 a1 = 32
-                invoke bb.bb_push_u8
+                invoke bb.push_u8
 
                 a0 = outb
                 a1 = mem64[bones + rig.Bone.rest_head + 16]
@@ -823,7 +823,7 @@ export_bvh:
 
                 a0 = outb
                 a1 = 10
-                invoke bb.bb_push_u8
+                invoke bb.push_u8
 
                 // "  CHANNELS 6 ...\n"
                 a0 = outb
@@ -834,7 +834,7 @@ export_bvh:
                 addr @a1, s_bvh_ch6
                 addr @a2, s_bvh_ch6_end
                 a2 -= a1
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
 
                 // Push root (0) onto iterative DFS stack
                 addr_stack @t0, frame.stk_bone
@@ -909,7 +909,7 @@ export_bvh:
                         addr @a1, s_bvh_joint
                         addr @a2, s_bvh_joint_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         a0 = outb
                         a1 = scan
@@ -917,7 +917,7 @@ export_bvh:
 
                         a0 = outb
                         a1 = 10
-                        invoke bb.bb_push_u8
+                        invoke bb.push_u8
 
                         a0 = outb
                         a1 = depth
@@ -926,7 +926,7 @@ export_bvh:
                         a0 = outb
                         addr @a1, s_bvh_open
                         a2 = 2
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         // Local OFFSET = child.rest_head - cur.rest_head
                         a0 = outb
@@ -938,7 +938,7 @@ export_bvh:
                         addr @a1, s_bvh_off
                         addr @a2, s_bvh_off_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         t0 = mem64[stack + frame.ch_ptr]
                         t1 = mem64[stack + frame.cur_ptr]
@@ -951,7 +951,7 @@ export_bvh:
 
                         a0 = outb
                         a1 = 32
-                        invoke bb.bb_push_u8
+                        invoke bb.push_u8
 
                         t0 = mem64[stack + frame.ch_ptr]
                         t1 = mem64[stack + frame.cur_ptr]
@@ -964,7 +964,7 @@ export_bvh:
 
                         a0 = outb
                         a1 = 32
-                        invoke bb.bb_push_u8
+                        invoke bb.push_u8
 
                         t0 = mem64[stack + frame.ch_ptr]
                         t1 = mem64[stack + frame.cur_ptr]
@@ -977,7 +977,7 @@ export_bvh:
 
                         a0 = outb
                         a1 = 10
-                        invoke bb.bb_push_u8
+                        invoke bb.push_u8
 
                         // CHANNELS 3 Zrotation Xrotation Yrotation
                         a0 = outb
@@ -989,7 +989,7 @@ export_bvh:
                         addr @a1, s_bvh_ch3
                         addr @a2, s_bvh_ch3_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         // Record in pre-order emit_ord and push child onto DFS stack
                         t0 = mem64[stack + frame.emit_cnt]
@@ -1029,7 +1029,7 @@ export_bvh:
                             addr @a1, s_bvh_endsite
                             addr @a2, s_bvh_endsite_end
                             a2 -= a1
-                            invoke bb.bb_push_bytes
+                            invoke bb.push_bytes
 
                             a0 = outb
                             a1 = depth
@@ -1038,7 +1038,7 @@ export_bvh:
                             a0 = outb
                             addr @a1, s_bvh_open
                             a2 = 2
-                            invoke bb.bb_push_bytes
+                            invoke bb.push_bytes
 
                             a0 = outb
                             a1 = depth
@@ -1049,7 +1049,7 @@ export_bvh:
                             addr @a1, s_bvh_off
                             addr @a2, s_bvh_off_end
                             a2 -= a1
-                            invoke bb.bb_push_bytes
+                            invoke bb.push_bytes
 
                             // End Site OFFSET = cur.rest_tail - cur.rest_head
                             t0 = mem64[stack + frame.cur_ptr]
@@ -1062,7 +1062,7 @@ export_bvh:
 
                             a0 = outb
                             a1 = 32
-                            invoke bb.bb_push_u8
+                            invoke bb.push_u8
 
                             t0 = mem64[stack + frame.cur_ptr]
                             a0 = mem64[t0 + rig.Bone.rest_tail + 8]
@@ -1074,7 +1074,7 @@ export_bvh:
 
                             a0 = outb
                             a1 = 32
-                            invoke bb.bb_push_u8
+                            invoke bb.push_u8
 
                             t0 = mem64[stack + frame.cur_ptr]
                             a0 = mem64[t0 + rig.Bone.rest_tail + 16]
@@ -1086,7 +1086,7 @@ export_bvh:
 
                             a0 = outb
                             a1 = 10
-                            invoke bb.bb_push_u8
+                            invoke bb.push_u8
 
                             a0 = outb
                             a1 = depth
@@ -1095,7 +1095,7 @@ export_bvh:
                             a0 = outb
                             addr @a1, s_bvh_close
                             a2 = 2
-                            invoke bb.bb_push_bytes
+                            invoke bb.push_bytes
                         end
 
                         // Pop and close current joint block
@@ -1107,7 +1107,7 @@ export_bvh:
                         a0 = outb
                         addr @a1, s_bvh_close
                         a2 = 2
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                     end
                 end
 
@@ -1116,7 +1116,7 @@ export_bvh:
                 addr @a1, s_bvh_mot
                 addr @a2, s_bvh_mot_end
                 a2 -= a1
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
 
                 a0 = outb
                 a1 = mem64[stack + frame.fcnt]
@@ -1126,7 +1126,7 @@ export_bvh:
                 addr @a1, s_bvh_ft
                 addr @a2, s_bvh_ft_end
                 a2 -= a1
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
 
                 a0 = outb
                 a1 = mem64[stack + frame.ftime]
@@ -1134,7 +1134,7 @@ export_bvh:
 
                 a0 = outb
                 a1 = 10
-                invoke bb.bb_push_u8
+                invoke bb.push_u8
 
                 // Emit frame_count rows of motion channel values
                 t0 = 0
@@ -1148,7 +1148,7 @@ export_bvh:
 
                     a0 = outb
                     a1 = 32
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
 
                     a0 = outb
                     a1 = mem64[bones + rig.Bone.pose_pos + 8]
@@ -1156,7 +1156,7 @@ export_bvh:
 
                     a0 = outb
                     a1 = 32
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
 
                     a0 = outb
                     a1 = mem64[bones + rig.Bone.pose_pos + 16]
@@ -1166,7 +1166,7 @@ export_bvh:
                     addr @a1, s_bvh_z3
                     addr @a2, s_bvh_z3_end
                     a2 -= a1
-                    invoke bb.bb_push_bytes
+                    invoke bb.push_bytes
 
                     // Remaining emitted joints: 3 rotation channels each
                     t0 = 1
@@ -1177,7 +1177,7 @@ export_bvh:
                         addr @a1, s_bvh_z3
                         addr @a2, s_bvh_z3_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         t0 = mem64[stack + frame.ei]
                         t0 += 1
@@ -1187,7 +1187,7 @@ export_bvh:
 
                     a0 = outb
                     a1 = 10
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
 
                     t0 = mem64[stack + frame.fi]
                     t0 += 1
@@ -1196,7 +1196,7 @@ export_bvh:
                 end
 
                 a0 = outb
-                invoke bb.bb_err
+                invoke bb.error
                 if r0 ~= 0 then
                     errv = abi0.REGI_ERR_CAP
                 end
@@ -1237,31 +1237,31 @@ spz_encode:
                     // Emit 16-byte SPZ v2 header
                     a0 = outb
                     movi @a1, SPZ_MAGIC
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
 
                     a0 = outb
                     a1 = SPZ_VERSION
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
 
                     a0 = outb
                     a1 = scnt
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
 
                     a0 = outb
                     a1 = 0                  // shDegree = 0
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
 
                     a0 = outb
                     a1 = SPZ_FRAC_BITS      // fractionalBits = 12
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
 
                     a0 = outb
                     a1 = 0                  // flags = 0
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
 
                     a0 = outb
                     a1 = 0                  // reserved = 0
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
 
                     // Pass 1: numPoints * 9 B signed int24 LE XYZ positions
                     idx = 0
@@ -1299,7 +1299,7 @@ spz_encode:
                         invoke _usd_quant_u8
                         a1 = r0
                         a0 = outb
-                        invoke bb.bb_push_u8
+                        invoke bb.push_u8
 
                         idx += 1
                     end
@@ -1318,7 +1318,7 @@ spz_encode:
                         invoke _usd_quant_u8
                         a1 = r0
                         a0 = outb
-                        invoke bb.bb_push_u8
+                        invoke bb.push_u8
 
                         a0 = mem64[sptr + SpzSplat.g]
                         movi @a1, USD_F64_255
@@ -1327,7 +1327,7 @@ spz_encode:
                         invoke _usd_quant_u8
                         a1 = r0
                         a0 = outb
-                        invoke bb.bb_push_u8
+                        invoke bb.push_u8
 
                         a0 = mem64[sptr + SpzSplat.b]
                         movi @a1, USD_F64_255
@@ -1336,7 +1336,7 @@ spz_encode:
                         invoke _usd_quant_u8
                         a1 = r0
                         a0 = outb
-                        invoke bb.bb_push_u8
+                        invoke bb.push_u8
 
                         idx += 1
                     end
@@ -1358,13 +1358,13 @@ spz_encode:
                         invoke _usd_quant_u8
                         a1 = r0
                         a0 = outb
-                        invoke bb.bb_push_u8
+                        invoke bb.push_u8
 
                         idx += 1
                     end
 
                     a0 = outb
-                    invoke bb.bb_err
+                    invoke bb.error
                     if r0 ~= 0 then
                         r0 = abi0.REGI_ERR_CAP
                     else
@@ -1375,34 +1375,34 @@ spz_encode:
                 // count == 0: valid empty SPZ v2 header (16 B)
                 a0 = outb
                 movi @a1, SPZ_MAGIC
-                invoke bb.bb_push_u32_le
+                invoke bb.push_u32_le
 
                 a0 = outb
                 a1 = SPZ_VERSION
-                invoke bb.bb_push_u32_le
+                invoke bb.push_u32_le
 
                 a0 = outb
                 a1 = 0
-                invoke bb.bb_push_u32_le
+                invoke bb.push_u32_le
 
                 a0 = outb
                 a1 = 0
-                invoke bb.bb_push_u8
+                invoke bb.push_u8
 
                 a0 = outb
                 a1 = SPZ_FRAC_BITS
-                invoke bb.bb_push_u8
+                invoke bb.push_u8
 
                 a0 = outb
                 a1 = 0
-                invoke bb.bb_push_u8
+                invoke bb.push_u8
 
                 a0 = outb
                 a1 = 0
-                invoke bb.bb_push_u8
+                invoke bb.push_u8
 
                 a0 = outb
-                invoke bb.bb_err
+                invoke bb.error
                 if r0 ~= 0 then
                     r0 = abi0.REGI_ERR_CAP
                 else
@@ -1670,10 +1670,10 @@ io_loss_report:
                 end
                 a2 -= a1
                 a0 = outb
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
 
                 a0 = outb
-                invoke bb.bb_err
+                invoke bb.error
                 t0 = r0
                 if t0 ~= 0 then
                     r0 = abi0.REGI_ERR_CAP

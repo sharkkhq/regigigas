@@ -76,7 +76,7 @@ run_tests:
             addr_stack @a0, frame.outb
             addr @a1, g_buf
             movi @a2, 65536
-            invoke bb.bb_init
+            invoke bb.init
 
             addr_stack @a0, frame.mptrs
             a1 = 2
@@ -86,7 +86,7 @@ run_tests:
                 r0 = 1
             else
                 addr_stack @a0, frame.outb
-                invoke bb.bb_len
+                invoke bb.len
                 mem64[stack + frame.blen] = r0
 
                 // 2. Round-trip read back into g_dst[2] & inspect BlendHeaderInfo!

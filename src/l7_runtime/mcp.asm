@@ -735,7 +735,7 @@ mcp_export_artifact:
                     movi @t0, MCP_OFF_EXP
                     a1 += t0
                     movi @a2, 524288
-                    invoke bb.bb_init
+                    invoke bb.init
 
                     // 2. Check .obj
                     a0 = ext_ptr
@@ -903,7 +903,7 @@ mcp_export_artifact:
 
                     if r0 == 0 then
                         addr_stack @a0, frame.exp_bb
-                        invoke bb.bb_len
+                        invoke bb.len
                         if r0 >u 0 then
                             a4 = r0
                             a0 = mem32[srv + McpServer.root_fd]
@@ -1057,7 +1057,7 @@ _mcp_export_m9:
                                 a1 = r0
                                 addr_stack @a0, frame.tmp_bb
                                 a2 = mem64[stack + frame.m_sz]
-                                invoke bb.bb_init
+                                invoke bb.init
 
                                 a0 = mem64[srv + McpServer.fb + studio.StudioFb.rgba]
                                 movi @a1, 512
@@ -1071,7 +1071,7 @@ _mcp_export_m9:
                                 mem64[stack + frame.res] = r0
                                 if r0 == 0 then
                                     addr_stack @a0, frame.tmp_bb
-                                    invoke bb.bb_len
+                                    invoke bb.len
                                     a4 = r0
                                     a0 = mem32[srv + McpServer.root_fd]
                                     a1 = sp_p
@@ -1231,7 +1231,7 @@ mcp_handle_line:
                                         movi @t0, MCP_OFF_TEXT
                                         a1 += t0
                                         movi @a2, 65536
-                                        invoke bb.bb_init
+                                        invoke bb.init
 
                                         t0 = 0
                                         mem64[stack + frame.b64_len] = t0
@@ -1323,7 +1323,7 @@ mcp_handle_line:
                                                                 addr @a1, s_err_no_tx
                                                                 addr @a2, s_err_no_tx_end
                                                                 a2 -= a1
-                                                                invoke bb.bb_push_bytes
+                                                                invoke bb.push_bytes
                                                             end
                                                         end
 
@@ -1386,7 +1386,7 @@ mcp_handle_line:
                                                                     addr @a1, s_err_conflict
                                                                     addr @a2, s_err_conflict_end
                                                                     a2 -= a1
-                                                                    invoke bb.bb_push_bytes
+                                                                    invoke bb.push_bytes
                                                                 else
                                                                     a0 = srv
                                                                     a0 += McpServer.bus
@@ -1499,7 +1499,7 @@ mcp_handle_line:
                                                                                                 addr @a1, s_err_io
                                                                                                 addr @a2, s_err_io_end
                                                                                                 a2 -= a1
-                                                                                                invoke bb.bb_push_bytes
+                                                                                                invoke bb.push_bytes
                                                                                                 break
                                                                                             end
                                                                                         end
@@ -1574,7 +1574,7 @@ mcp_handle_line:
                                                             a2 = r1
                                                             a1 = r0
                                                             a0 = tbb
-                                                            invoke bb.bb_push_bytes
+                                                            invoke bb.push_bytes
                                                         else
                                                             t0 = 1
                                                             mem64[stack + frame.is_err] = t0
@@ -1582,7 +1582,7 @@ mcp_handle_line:
                                                             addr @a1, s_err_bad_topic
                                                             addr @a2, s_err_bad_topic_end
                                                             a2 -= a1
-                                                            invoke bb.bb_push_bytes
+                                                            invoke bb.push_bytes
                                                         end
                                                     else
                                                         // Resolve head or pinned "rev"
@@ -1669,7 +1669,7 @@ mcp_handle_line:
                                                                 addr @a1, s_since_pre
                                                                 addr @a2, s_since_pre_end
                                                                 a2 -= a1
-                                                                invoke bb.bb_push_bytes
+                                                                invoke bb.push_bytes
                                                                 a0 = tbb
                                                                 a1 = mem64[stack + frame.base_id]
                                                                 invoke ev._bb_push_u64
@@ -1677,7 +1677,7 @@ mcp_handle_line:
                                                                 addr @a1, s_since_mid
                                                                 addr @a2, s_since_mid_end
                                                                 a2 -= a1
-                                                                invoke bb.bb_push_bytes
+                                                                invoke bb.push_bytes
                                                                 a0 = mem64[stack + frame.rev_ptr]
                                                                 a1 = mem64[a0 + abi0.Revision.revision_id]
                                                                 a0 = tbb
@@ -1686,7 +1686,7 @@ mcp_handle_line:
                                                                 addr @a1, s_since_recs
                                                                 addr @a2, s_since_recs_end
                                                                 a2 -= a1
-                                                                invoke bb.bb_push_bytes
+                                                                invoke bb.push_bytes
                                                                 a0 = mem64[stack + frame.rev_ptr]
                                                                 a1 = mem32[a0 + abi0.Revision.record_count]
                                                                 a0 = tbb
@@ -1719,7 +1719,7 @@ mcp_handle_line:
                                                                         addr @a1, s_err_bad_rec
                                                                         addr @a2, s_err_bad_rec_end
                                                                         a2 -= a1
-                                                                        invoke bb.bb_push_bytes
+                                                                        invoke bb.push_bytes
                                                                     else
                                                                         a0 = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
                                                                         addr_stack @a1, frame.inv_l
@@ -1728,17 +1728,17 @@ mcp_handle_line:
                                                                         addr @a1, s_rec_found
                                                                         addr @a2, s_rec_found_end
                                                                         a2 -= a1
-                                                                        invoke bb.bb_push_bytes
+                                                                        invoke bb.push_bytes
                                                                         a0 = tbb
                                                                         a1 = mem64[srv + McpServer.work_base]
                                                                         movi @t0, MCP_OFF_SRC
                                                                         a1 += t0
                                                                         a2 = mem64[stack + frame.tmp_len]
-                                                                        invoke bb.bb_push_bytes
+                                                                        invoke bb.push_bytes
                                                                         a0 = tbb
                                                                         addr @a1, s_rec_v
                                                                         a2 = 3
-                                                                        invoke bb.bb_push_bytes
+                                                                        invoke bb.push_bytes
                                                                         addr_stack @t0, frame.inv_l
                                                                         a1 = mem32[t0 + abi0.MeshInvariants.v_count]
                                                                         a0 = tbb
@@ -1746,7 +1746,7 @@ mcp_handle_line:
                                                                         a0 = tbb
                                                                         addr @a1, s_rec_f
                                                                         a2 = 3
-                                                                        invoke bb.bb_push_bytes
+                                                                        invoke bb.push_bytes
                                                                         addr_stack @t0, frame.inv_l
                                                                         a1 = mem32[t0 + abi0.MeshInvariants.f_count]
                                                                         a0 = tbb
@@ -1754,7 +1754,7 @@ mcp_handle_line:
                                                                         a0 = tbb
                                                                         addr @a1, s_rec_wt
                                                                         a2 = 4
-                                                                        invoke bb.bb_push_bytes
+                                                                        invoke bb.push_bytes
                                                                         addr_stack @t0, frame.inv_l
                                                                         a1 = mem32[t0 + abi0.MeshInvariants.watertight]
                                                                         a0 = tbb
@@ -1801,14 +1801,14 @@ mcp_handle_line:
                                                                 addr @a1, s_tx_opened
                                                                 addr @a2, s_tx_opened_end
                                                                 a2 -= a1
-                                                                invoke bb.bb_push_bytes
+                                                                invoke bb.push_bytes
                                                                 a0 = tbb
                                                                 a1 = mem64[srv + McpServer.open_tx + store.StoreTx.base_rev_id]
                                                                 invoke ev._bb_push_u64
                                                                 a0 = tbb
                                                                 addr @a1, s_quote_close
                                                                 a2 = 2
-                                                                invoke bb.bb_push_bytes
+                                                                invoke bb.push_bytes
                                                             else
                                                                 a0 = docp
                                                                 a1 = mem64[stack + frame.out_arr_tok]
@@ -1823,7 +1823,7 @@ mcp_handle_line:
                                                                         addr @a1, s_err_no_tx
                                                                         addr @a2, s_err_no_tx_end
                                                                         a2 -= a1
-                                                                        invoke bb.bb_push_bytes
+                                                                        invoke bb.push_bytes
                                                                     else
                                                                         a0 = srv
                                                                         a1 = srv
@@ -1843,7 +1843,7 @@ mcp_handle_line:
                                                                         addr @a1, s_tx_committed
                                                                         addr @a2, s_tx_committed_end
                                                                         a2 -= a1
-                                                                        invoke bb.bb_push_bytes
+                                                                        invoke bb.push_bytes
                                                                         a0 = mem64[stack + frame.rev_ptr]
                                                                         a1 = mem64[a0 + abi0.Revision.revision_id]
                                                                         a0 = tbb
@@ -1852,7 +1852,7 @@ mcp_handle_line:
                                                                         addr @a1, s_tx_recs
                                                                         addr @a2, s_tx_recs_end
                                                                         a2 -= a1
-                                                                        invoke bb.bb_push_bytes
+                                                                        invoke bb.push_bytes
                                                                         a0 = mem64[stack + frame.rev_ptr]
                                                                         a1 = mem32[a0 + abi0.Revision.record_count]
                                                                         a0 = tbb
@@ -1860,7 +1860,7 @@ mcp_handle_line:
                                                                         a0 = tbb
                                                                         addr @a1, s_brace_close
                                                                         a2 = 1
-                                                                        invoke bb.bb_push_bytes
+                                                                        invoke bb.push_bytes
                                                                     end
                                                                 else
                                                                     a0 = docp
@@ -1878,7 +1878,7 @@ mcp_handle_line:
                                                                         addr @a1, s_tx_aborted
                                                                         addr @a2, s_tx_aborted_end
                                                                         a2 -= a1
-                                                                        invoke bb.bb_push_bytes
+                                                                        invoke bb.push_bytes
                                                                     else
                                                                         a0 = docp
                                                                         a1 = mem64[stack + frame.out_arr_tok]
@@ -1896,7 +1896,7 @@ mcp_handle_line:
                                                                                 addr @a1, s_err_bad_rev
                                                                                 addr @a2, s_err_bad_rev_end
                                                                                 a2 -= a1
-                                                                                invoke bb.bb_push_bytes
+                                                                                invoke bb.push_bytes
                                                                             else
                                                                                 a1 = r0
                                                                                 a0 = docp
@@ -1921,7 +1921,7 @@ mcp_handle_line:
                                                                                     addr @a1, s_err_bad_rev
                                                                                     addr @a2, s_err_bad_rev_end
                                                                                     a2 -= a1
-                                                                                    invoke bb.bb_push_bytes
+                                                                                    invoke bb.push_bytes
                                                                                 else
                                                                                     mem64[stack + frame.rev_ptr] = r0
                                                                                     a2 = mem64[r0 + abi0.Revision.revision_id]
@@ -1935,7 +1935,7 @@ mcp_handle_line:
                                                                                     addr @a1, s_tx_restored
                                                                                     addr @a2, s_tx_restored_end
                                                                                     a2 -= a1
-                                                                                    invoke bb.bb_push_bytes
+                                                                                    invoke bb.push_bytes
                                                                                     a0 = tbb
                                                                                     a1 = mem64[stack + frame.base_id]
                                                                                     invoke ev._bb_push_u64
@@ -1943,7 +1943,7 @@ mcp_handle_line:
                                                                                     addr @a1, s_tx_head
                                                                                     addr @a2, s_tx_head_end
                                                                                     a2 -= a1
-                                                                                    invoke bb.bb_push_bytes
+                                                                                    invoke bb.push_bytes
                                                                                     a0 = mem64[stack + frame.rev_ptr]
                                                                                     a1 = mem64[a0 + abi0.Revision.revision_id]
                                                                                     a0 = tbb
@@ -1951,7 +1951,7 @@ mcp_handle_line:
                                                                                     a0 = tbb
                                                                                     addr @a1, s_quote_close
                                                                                     a2 = 2
-                                                                                    invoke bb.bb_push_bytes
+                                                                                    invoke bb.push_bytes
                                                                                 end
                                                                             end
                                                                         else
@@ -1962,7 +1962,7 @@ mcp_handle_line:
                                                                             addr @a1, s_err_cancel
                                                                             addr @a2, s_err_cancel_end
                                                                             a2 -= a1
-                                                                            invoke bb.bb_push_bytes
+                                                                            invoke bb.push_bytes
                                                                         end
                                                                     end
                                                                 end
@@ -2037,19 +2037,19 @@ mcp_handle_line:
                                                                 addr @a1, s_err_io
                                                                 addr @a2, s_err_io_end
                                                                 a2 -= a1
-                                                                invoke bb.bb_push_bytes
+                                                                invoke bb.push_bytes
                                                             else
                                                                 a0 = tbb
                                                                 addr @a1, s_exp_saved
                                                                 addr @a2, s_exp_saved_end
                                                                 a2 -= a1
-                                                                invoke bb.bb_push_bytes
+                                                                invoke bb.push_bytes
                                                                 a0 = tbb
                                                                 a1 = mem64[srv + McpServer.work_base]
                                                                 movi @t0, MCP_OFF_SRC
                                                                 a1 += t0
                                                                 a2 = mem64[stack + frame.tmp_len]
-                                                                invoke bb.bb_push_bytes
+                                                                invoke bb.push_bytes
                                                             end
                                                         end
                                                     end
@@ -2071,7 +2071,7 @@ mcp_handle_line:
                                         invoke js.json_w_raw
 
                                         a0 = tbb
-                                        invoke bb.bb_len
+                                        invoke bb.len
                                         a2 = r0
                                         a0 = jwp
                                         a1 = mem64[srv + McpServer.work_base]
@@ -2206,7 +2206,7 @@ mcp_cli_eval:
             movi @t0, MCP_OFF_TEXT
             a1 += t0
             movi @a2, 65536
-            invoke bb.bb_init
+            invoke bb.init
 
             a0 = srv
             addr_stack @a1, frame.tx
@@ -2223,7 +2223,7 @@ mcp_cli_eval:
             if r0 ~= 0 then
                 // Print error to stdout & abort tx
                 addr_stack @a0, frame.tbb
-                invoke bb.bb_len
+                invoke bb.len
                 a2 = r0
                 a0 = 1
                 a1 = mem64[srv + McpServer.work_base]
@@ -2249,7 +2249,7 @@ mcp_cli_eval:
 
                 // Print eval output
                 addr_stack @a0, frame.tbb
-                invoke bb.bb_len
+                invoke bb.len
                 a2 = r0
                 a0 = 1
                 a1 = mem64[srv + McpServer.work_base]

@@ -2252,7 +2252,7 @@ mesh_hash_geo:
             outp = a1
 
             addr_stack @a0, frame.b3ctx
-            invoke blake3.blake3_init
+            invoke blake3.init
 
             // Hash canonicalized f64 coordinates (-0.0 -> +0.0)
             i = 0
@@ -2268,7 +2268,7 @@ mesh_hash_geo:
                 addr_stack @a0, frame.b3ctx
                 addr_stack @a1, frame.cval
                 a2 = 8
-                invoke blake3.blake3_update
+                invoke blake3.update
 
                 t1 = i
                 t1 <<= 3
@@ -2279,7 +2279,7 @@ mesh_hash_geo:
                 addr_stack @a0, frame.b3ctx
                 addr_stack @a1, frame.cval
                 a2 = 8
-                invoke blake3.blake3_update
+                invoke blake3.update
 
                 t1 = i
                 t1 <<= 3
@@ -2290,7 +2290,7 @@ mesh_hash_geo:
                 addr_stack @a0, frame.b3ctx
                 addr_stack @a1, frame.cval
                 a2 = 8
-                invoke blake3.blake3_update
+                invoke blake3.update
 
                 i += 1
                 t0 = mem32[mp + abi0.EditMesh.vert_count]
@@ -2303,27 +2303,27 @@ mesh_hash_geo:
                 addr_stack @a0, frame.b3ctx
                 a1 = mem64[mp + abi0.EditMesh.tris_i0]
                 a2 = t0
-                invoke blake3.blake3_update
+                invoke blake3.update
 
                 t0 = mem32[mp + abi0.EditMesh.tri_count]
                 t0 <<= 2
                 addr_stack @a0, frame.b3ctx
                 a1 = mem64[mp + abi0.EditMesh.tris_i1]
                 a2 = t0
-                invoke blake3.blake3_update
+                invoke blake3.update
 
                 t0 = mem32[mp + abi0.EditMesh.tri_count]
                 t0 <<= 2
                 addr_stack @a0, frame.b3ctx
                 a1 = mem64[mp + abi0.EditMesh.tris_i2]
                 a2 = t0
-                invoke blake3.blake3_update
+                invoke blake3.update
             end
 
             addr_stack @a0, frame.b3ctx
             a1 = outp
             a2 = 16
-            invoke blake3.blake3_final
+            invoke blake3.finish
         end
         ret
     end

@@ -405,7 +405,7 @@ run_hanging_cloth_test:
             a1 = 1280
             a2 = hout
             a3 = 32
-            invoke blake3.blake3_hash
+            invoke blake3.hash
 
             r0 = mem64[stack + frame.err_c]
         end

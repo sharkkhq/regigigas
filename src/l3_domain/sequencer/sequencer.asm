@@ -996,7 +996,7 @@ _seq_bb_push_u64_dec:
                 a2 = r0
                 a0 = bbp
                 addr_stack @a1, frame.dbuf
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
             end
         end
         ret
@@ -1022,7 +1022,7 @@ _seq_bb_push_i64_dec:
                 a2 = r0
                 a0 = bbp
                 addr_stack @a1, frame.dbuf
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
             end
         end
         ret
@@ -1066,7 +1066,7 @@ seq_export_otio:
                 addr @a1, s_otio_open
                 addr @a2, s_otio_open_end
                 a2 -= a1
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
                 ok &= r0
 
                 // Emit Clip.1 entries for each strip
@@ -1077,7 +1077,7 @@ seq_export_otio:
                         if sidx ~= 0 then
                             a0 = bbp
                             a1 = 44                 // ','
-                            invoke bb.bb_push_u8
+                            invoke bb.push_u8
                             ok &= r0
                         end
 
@@ -1096,7 +1096,7 @@ seq_export_otio:
                         addr @a1, s_otio_clip0
                         addr @a2, s_otio_clip0_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         ok &= r0
 
                         // Emit sanitized strip name (or fallback "strip_<i>")
@@ -1116,7 +1116,7 @@ seq_export_otio:
                                             if t1 ~= 92 then
                                                 a0 = bbp
                                                 a1 = t1
-                                                invoke bb.bb_push_u8
+                                                invoke bb.push_u8
                                                 ok &= r0
                                                 t0 = mem64[stack + frame.nlen]
                                                 t0 += 1
@@ -1135,7 +1135,7 @@ seq_export_otio:
                             addr @a1, s_otio_defname
                             addr @a2, s_otio_defname_end
                             a2 -= a1
-                            invoke bb.bb_push_bytes
+                            invoke bb.push_bytes
                             ok &= r0
                             a0 = bbp
                             a1 = sidx
@@ -1148,7 +1148,7 @@ seq_export_otio:
                         addr @a1, s_otio_clip1
                         addr @a2, s_otio_clip1_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         ok &= r0
 
                         a0 = bbp
@@ -1161,7 +1161,7 @@ seq_export_otio:
                         addr @a1, s_otio_val
                         addr @a2, s_otio_val_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         ok &= r0
 
                         t0 = mem64[stack + frame.stp]
@@ -1178,7 +1178,7 @@ seq_export_otio:
                         addr @a1, s_otio_dur
                         addr @a2, s_otio_dur_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         ok &= r0
 
                         a0 = bbp
@@ -1191,7 +1191,7 @@ seq_export_otio:
                         addr @a1, s_otio_val
                         addr @a2, s_otio_val_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         ok &= r0
 
                         t0 = mem64[stack + frame.stp]
@@ -1215,7 +1215,7 @@ seq_export_otio:
                         addr @a1, s_otio_clip_end
                         addr @a2, s_otio_clip_end_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         ok &= r0
                     end
 
@@ -1228,7 +1228,7 @@ seq_export_otio:
                 addr @a1, s_otio_close
                 addr @a2, s_otio_close_end
                 a2 -= a1
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
                 ok &= r0
 
                 if ok ~= 0 then

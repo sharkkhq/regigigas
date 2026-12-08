@@ -121,7 +121,7 @@ wal_intent_open:
             // Open .regigigas/intent.wal
             a0 = iw
             addr @a1, s_wal_path
-            invoke wal.wal_open
+            invoke wal.open
             if r0 <s 0 then
                 r0 = abi0.REGI_ERR_IO
             else
@@ -129,7 +129,7 @@ wal_intent_open:
                 a0 = iw
                 addr_stack @a1, frame.scr
                 a2 = 256
-                invoke wal.wal_recover
+                invoke wal.recover
                 if r0 <s 0 then
                     r0 = abi0.REGI_ERR_IO
                 else
@@ -152,7 +152,7 @@ wal_intent_open:
                         addr_stack @a2, frame.hdr
                         addr_stack @a3, frame.rec
                         a4 = IntentRec.SIZE
-                        invoke wal.wal_read_at
+                        invoke wal.read_at
                         if r0 <s 0 then
                             break
                         end
@@ -204,7 +204,7 @@ wal_intent_close:
             t0 = mem32[iw + IntentWal.open_ok]
             if t0 ~= 0 then
                 a0 = iw
-                invoke wal.wal_close
+                invoke wal.close
                 t0 = 0
                 mem32[iw + IntentWal.open_ok] = t0:32
             end
@@ -257,12 +257,12 @@ wal_intent_log:
                 a1 = ph
                 addr_stack @a2, frame.rec
                 a3 = IntentRec.SIZE
-                invoke wal.wal_append
+                invoke wal.append
                 if r0 <s 0 then
                     r0 = abi0.REGI_ERR_IO
                 else
                     a0 = iw
-                    invoke wal.wal_sync
+                    invoke wal.sync
                     r0 = abi0.REGI_OK
                 end
             end
@@ -349,7 +349,7 @@ bomb_guard_zlib_inflate:
                     a3 += t1
                     a4 = mem64[stack + frame.step_dst]
                     addr_stack @a5, frame.consumed
-                    invoke def.deflate_stream_step
+                    invoke def.stream_step
 
                     // Update offsets
                     t0 = mem64[stack + frame.out_off]

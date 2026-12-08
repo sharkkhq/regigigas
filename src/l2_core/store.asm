@@ -439,7 +439,7 @@ store_hash_128:
         let a3 @ abi.arg3
         frame save abi.lr, align 16
             a3 = 16
-            invoke blake3.blake3_hash
+            invoke blake3.hash
         end
         ret
     end
@@ -470,16 +470,16 @@ store_init:
 
             // Init Seqlock
             a0 = st
-            invoke seqlock.seqlock_init
+            invoke seqlock.init
 
             // Init Revision slab (128 B x 256, guard-paged + zero-on-alloc)
             a0 = st
             a0 += Store.rev_pool
             a1 = abi0.Revision.SIZE
             a2 = STORE_MAX_REVS
-            a3 = slab.SLAB_FLAG_GUARD_PAGES | slab.SLAB_FLAG_ZERO_ALLOC
+            a3 = slab.FLAG_GUARD_PAGES | slab.FLAG_ZERO_ALLOC
             a4 = pgsz
-            invoke slab.slab_init_mmap
+            invoke slab.init_mmap
             if r0 ~= 0 then
                 r0 = abi0.REGI_ERR_OOM
             else
@@ -488,9 +488,9 @@ store_init:
                 a0 += Store.trie_pool
                 a1 = TrieNode.SIZE
                 a2 = STORE_MAX_TRIE
-                a3 = slab.SLAB_FLAG_GUARD_PAGES | slab.SLAB_FLAG_ZERO_ALLOC
+                a3 = slab.FLAG_GUARD_PAGES | slab.FLAG_ZERO_ALLOC
                 a4 = pgsz
-                invoke slab.slab_init_mmap
+                invoke slab.init_mmap
                 if r0 ~= 0 then
                     r0 = abi0.REGI_ERR_OOM
                 else
@@ -499,9 +499,9 @@ store_init:
                     a0 += Store.rec_pool
                     a1 = RecordChunk.SIZE
                     a2 = STORE_MAX_RECS
-                    a3 = slab.SLAB_FLAG_GUARD_PAGES | slab.SLAB_FLAG_ZERO_ALLOC
+                    a3 = slab.FLAG_GUARD_PAGES | slab.FLAG_ZERO_ALLOC
                     a4 = pgsz
-                    invoke slab.slab_init_mmap
+                    invoke slab.init_mmap
                     if r0 ~= 0 then
                         r0 = abi0.REGI_ERR_OOM
                     else
@@ -526,7 +526,7 @@ store_init:
                                 // Commit initial empty Revision r0
                                 a0 = st
                                 a0 += Store.rev_pool
-                                invoke slab.slab_alloc
+                                invoke slab.alloc
                                 if r1 ~= 0 then
                                     r0 = abi0.REGI_ERR_OOM
                                 else
@@ -573,13 +573,13 @@ store_destroy:
 
             a0 = st
             a0 += Store.rec_pool
-            invoke slab.slab_destroy_mmap
+            invoke slab.destroy_mmap
             a0 = st
             a0 += Store.trie_pool
-            invoke slab.slab_destroy_mmap
+            invoke slab.destroy_mmap
             a0 = st
             a0 += Store.rev_pool
-            invoke slab.slab_destroy_mmap
+            invoke slab.destroy_mmap
         end
         ret
     end
@@ -595,12 +595,12 @@ store_head_acquire:
             st = a0
             repeat
                 a0 = st
-                invoke seqlock.seqlock_read_begin
+                invoke seqlock.read_begin
                 seq = r0
                 rev = mem64[st + Store.head_rev]
                 a0 = st
                 a1 = seq
-                invoke seqlock.seqlock_read_retry
+                invoke seqlock.read_retry
             until r0 == 0
 
             if rev ~= 0 then
@@ -676,7 +676,7 @@ store_rev_acquire_by_id:
             rid = a1
             repeat
                 a0 = st
-                invoke seqlock.seqlock_read_begin
+                invoke seqlock.read_begin
                 seq = r0
                 a0 = st
                 a1 = rid
@@ -684,7 +684,7 @@ store_rev_acquire_by_id:
                 rev = r0
                 a0 = st
                 a1 = seq
-                invoke seqlock.seqlock_read_retry
+                invoke seqlock.read_retry
             until r0 == 0
 
             if rev ~= 0 then
@@ -994,7 +994,7 @@ store_tx_upsert:
                 // Allocate new RecordChunk
                 a0 = st
                 a0 += Store.rec_pool
-                invoke slab.slab_alloc
+                invoke slab.alloc
                 if r1 ~= 0 then
                     r0 = 0
                     r1 = abi0.REGI_ERR_OOM
@@ -1105,12 +1105,12 @@ store_tx_upsert:
                     a2 = p
                     a2 += abi0.Chunk.content_hash
                     a3 = 32
-                    invoke blake3.blake3_hash
+                    invoke blake3.hash
 
                     // CoW-clone root TrieNode (L0) and leaf TrieNode (L1)
                     a0 = st
                     a0 += Store.trie_pool
-                    invoke slab.slab_alloc
+                    invoke slab.alloc
                     if r1 ~= 0 then
                         r0 = 0
                         r1 = abi0.REGI_ERR_OOM
@@ -1149,7 +1149,7 @@ store_tx_upsert:
                         // Allocate new L1 leaf TrieNode
                         a0 = st
                         a0 += Store.trie_pool
-                        invoke slab.slab_alloc
+                        invoke slab.alloc
                         if r1 ~= 0 then
                             r0 = 0
                             r1 = abi0.REGI_ERR_OOM
@@ -1278,7 +1278,7 @@ store_tx_commit:
                     // Allocate new Revision
                     a0 = st
                     a0 += Store.rev_pool
-                    invoke slab.slab_alloc
+                    invoke slab.alloc
                     if r1 ~= 0 then
                         r0 = 0
                         r1 = abi0.REGI_ERR_OOM
@@ -1303,7 +1303,7 @@ store_tx_commit:
 
                         // Compute deterministic BLAKE3-256 scene Merkle root over ordered active RecordChunks
                         addr_stack @a0, frame.b3ctx
-                        invoke blake3.blake3_init
+                        invoke blake3.init
 
                         t0 = mem64[nrev + abi0.Revision.root_trie_ptr]
                         if t0 ~= 0 then
@@ -1327,7 +1327,7 @@ store_tx_commit:
                                             a1 += abi0.Chunk.content_hash
                                             addr_stack @a0, frame.b3ctx
                                             a2 = 32
-                                            invoke blake3.blake3_update
+                                            invoke blake3.update
                                         end
                                         t1 = mem64[stack + frame.i1]
                                         t1 += 1
@@ -1344,7 +1344,7 @@ store_tx_commit:
                         a1 = nrev
                         a1 += abi0.Revision.scene_hash
                         a2 = 32
-                        invoke blake3.blake3_final
+                        invoke blake3.finish
 
                         // Record in history ring
                         t0 = mem64[nrev + abi0.Revision.revision_id]
@@ -1358,10 +1358,10 @@ store_tx_commit:
 
                         // Publish new head atomically under Seqlock
                         a0 = st
-                        invoke seqlock.seqlock_write_begin
+                        invoke seqlock.write_begin
                         mem64[st + Store.head_rev] = nrev
                         a0 = st
-                        invoke seqlock.seqlock_write_end
+                        invoke seqlock.write_end
 
                         // Advance global EBR epoch & release tx's base_rev pin
                         t0 = mem64[st + Store.reclaim_epoch]
@@ -1407,7 +1407,7 @@ store_restore_rev:
                 trev = r0
                 a0 = st
                 a0 += Store.rev_pool
-                invoke slab.slab_alloc
+                invoke slab.alloc
                 if r1 ~= 0 then
                     r0 = 0
                     r1 = abi0.REGI_ERR_OOM
@@ -1453,10 +1453,10 @@ store_restore_rev:
                     end
 
                     a0 = st
-                    invoke seqlock.seqlock_write_begin
+                    invoke seqlock.write_begin
                     mem64[st + Store.head_rev] = nrev
                     a0 = st
-                    invoke seqlock.seqlock_write_end
+                    invoke seqlock.write_end
 
                     r0 = nrev
                     r1 = abi0.REGI_OK
@@ -1503,7 +1503,7 @@ store_reclaim_drain:
                         a0 = st
                         a0 += Store.rec_pool
                     end
-                    invoke slab.slab_free
+                    invoke slab.free
                     freed += 1
                 else
                     // Compact live entry into slot `keep`

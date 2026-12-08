@@ -71,14 +71,14 @@ run_tests:
             addr @a0, g_pool
             a1 = 64
             a2 = 2
-            a3 = slab.SLAB_FLAG_GUARD_PAGES | slab.SLAB_FLAG_ZERO_ALLOC
+            a3 = slab.FLAG_GUARD_PAGES | slab.FLAG_ZERO_ALLOC
             a4 = 4096
-            invoke slab.slab_init_mmap
+            invoke slab.init_mmap
             if r0 ~= 0 then
                 r0 = 10
             else
                 addr @a0, g_pool
-                invoke slab.slab_alloc
+                invoke slab.alloc
                 if r1 ~= 0 then
                     r0 = 11
                 else
@@ -87,26 +87,26 @@ run_tests:
                     mem64[p0] = t0
 
                     addr @a0, g_pool
-                    invoke slab.slab_alloc
+                    invoke slab.alloc
                     if r1 ~= 0 then
                         r0 = 12
                     else
                         p1 = r0
                         // 3rd alloc must fail with SLAB_ERR_OOM (-2)
                         addr @a0, g_pool
-                        invoke slab.slab_alloc
-                        t0 = slab.SLAB_ERR_OOM
+                        invoke slab.alloc
+                        t0 = slab.ERR_OOM
                         if r1 ~= t0 then
                             r0 = 13
                         else
                             addr @a0, g_pool
                             a1 = p0
-                            invoke slab.slab_free
+                            invoke slab.free
                             if r0 ~= 0 then
                                 r0 = 14
                             else
                                 addr @a0, g_pool
-                                invoke slab.slab_alloc
+                                invoke slab.alloc
                                 if r1 ~= 0 then
                                     r0 = 15
                                 else
@@ -115,7 +115,7 @@ run_tests:
                                         r0 = 16
                                     else
                                         addr @a0, g_pool
-                                        invoke slab.slab_destroy_mmap
+                                        invoke slab.destroy_mmap
 
                                         // ==== Test 2: Ryu shortest f64 + std/json.asm JsonWriter ====
                                         addr @a0, g_jw
@@ -127,7 +127,7 @@ run_tests:
                                         movi @a0, 0x400c000000000000
                                         addr @a1, g_fbuf
                                         a2 = 40
-                                        invoke ff.fmt_f64_shortest_bits
+                                        invoke ff.write_f64_shortest
                                         if r1 == 0 then
                                             r0 = 20
                                         else
@@ -188,33 +188,33 @@ run_tests:
                                                                 else
                                                                     // ==== Test 4: Seqlock + ByteBuf + BLAKE3-256 ====
                                                                     addr @a0, g_seq
-                                                                    invoke seqlock.seqlock_init
+                                                                    invoke seqlock.init
                                                                     addr @a0, g_seq
-                                                                    invoke seqlock.seqlock_write_begin
+                                                                    invoke seqlock.write_begin
                                                                     addr @a0, g_seq
-                                                                    invoke seqlock.seqlock_write_end
+                                                                    invoke seqlock.write_end
 
                                                                     addr @a0, g_bb
                                                                     addr @a1, g_bb_buf
                                                                     a2 = 64
-                                                                    invoke bb.bb_init
+                                                                    invoke bb.init
                                                                     addr @a0, g_bb
                                                                     addr @a1, s_expect_35
                                                                     a2 = 3
-                                                                    invoke bb.bb_push_bytes
+                                                                    invoke bb.push_bytes
                                                                     if r0 == 0 then
                                                                         r0 = 40
                                                                     else
                                                                         addr @a0, g_b3_ctx
-                                                                        invoke blake3.blake3_init
+                                                                        invoke blake3.init
                                                                         addr @a0, g_b3_ctx
                                                                         addr @a1, s_expect_35
                                                                         a2 = 3
-                                                                        invoke blake3.blake3_update
+                                                                        invoke blake3.update
                                                                         addr @a0, g_b3_ctx
                                                                         addr @a1, g_hash_out
                                                                         a2 = 32
-                                                                        invoke blake3.blake3_final
+                                                                        invoke blake3.finish
 
                                                                         // Non-zero digest sanity check
                                                                         addr @t1, g_hash_out

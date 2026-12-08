@@ -329,7 +329,7 @@ run_tests:
                 addr @a0, g_out_bb
                 addr @a1, g_out_buf
                 movi @a2, 4096
-                invoke bb.bb_init
+                invoke bb.init
 
                 addr @a0, g_sess
                 addr @a1, g_tx

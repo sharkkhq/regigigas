@@ -244,7 +244,7 @@ _tile_find_or_alloc:
                 t0 = mem64[stack + frame.cr_f]
                 if t0 ~= 0 then
                     a0 = tr
-                    invoke slab.slab_alloc
+                    invoke slab.alloc
                     if r1 == 0 then
                         cur = r0
                         mem32[cur + BrickTile.tx] = tx:32
@@ -308,9 +308,9 @@ brick_tree_init:
             a0 = tr
             a1 = BrickTile.SIZE
             a2 = BRICK_MAX_TILES
-            a3 = slab.SLAB_FLAG_GUARD_PAGES | slab.SLAB_FLAG_ZERO_ALLOC
+            a3 = slab.FLAG_GUARD_PAGES | slab.FLAG_ZERO_ALLOC
             a4 = pgsz
-            invoke slab.slab_init_mmap
+            invoke slab.init_mmap
             if r0 ~= 0 then
                 r0 = abi0.REGI_ERR_OOM
             else
@@ -319,9 +319,9 @@ brick_tree_init:
                 a0 += BrickTree.vbrick_pool
                 a1 = 512
                 a2 = BRICK_MAX_VBRICKS
-                a3 = slab.SLAB_FLAG_GUARD_PAGES | slab.SLAB_FLAG_ZERO_ALLOC
+                a3 = slab.FLAG_GUARD_PAGES | slab.FLAG_ZERO_ALLOC
                 a4 = pgsz
-                invoke slab.slab_init_mmap
+                invoke slab.init_mmap
                 if r0 ~= 0 then
                     r0 = abi0.REGI_ERR_OOM
                 else
@@ -330,9 +330,9 @@ brick_tree_init:
                     a0 += BrickTree.sbrick_pool
                     a1 = 1024
                     a2 = BRICK_MAX_SBRICKS
-                    a3 = slab.SLAB_FLAG_GUARD_PAGES | slab.SLAB_FLAG_ZERO_ALLOC
+                    a3 = slab.FLAG_GUARD_PAGES | slab.FLAG_ZERO_ALLOC
                     a4 = pgsz
-                    invoke slab.slab_init_mmap
+                    invoke slab.init_mmap
                     if r0 ~= 0 then
                         r0 = abi0.REGI_ERR_OOM
                     else
@@ -387,12 +387,12 @@ brick_tree_destroy:
             end
             a0 = tr
             a0 += BrickTree.sbrick_pool
-            invoke slab.slab_destroy_mmap
+            invoke slab.destroy_mmap
             a0 = tr
             a0 += BrickTree.vbrick_pool
-            invoke slab.slab_destroy_mmap
+            invoke slab.destroy_mmap
             a0 = tr
-            invoke slab.slab_destroy_mmap
+            invoke slab.destroy_mmap
         end
         ret
     end
@@ -459,7 +459,7 @@ brick_set_voxel:
                 if a0 == 0 then
                     a0 = tr
                     a0 += BrickTree.vbrick_pool
-                    invoke slab.slab_alloc
+                    invoke slab.alloc
                     if r1 ~= 0 then
                         r0 = abi0.REGI_ERR_OOM
                     else
@@ -681,7 +681,7 @@ brick_set_sdf_f32:
                 if a0 == 0 then
                     a0 = tr
                     a0 += BrickTree.sbrick_pool
-                    invoke slab.slab_alloc
+                    invoke slab.alloc
                     if r1 ~= 0 then
                         r0 = abi0.REGI_ERR_OOM
                     else

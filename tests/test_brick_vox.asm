@@ -134,7 +134,7 @@ run_tests:
                                 a0 = bbp
                                 addr @a1, g_vox_buf
                                 movi @a2, 65536
-                                invoke bb.bb_init
+                                invoke bb.init
                                 a0 = tr1
                                 a1 = bbp
                                 invoke vox.export_vox_tree
@@ -142,7 +142,7 @@ run_tests:
                                     r0 = 6
                                 else
                                     a0 = bbp
-                                    invoke bb.bb_len
+                                    invoke bb.len
                                     movi @t0, 3144
                                     if r0 ~= t0 then
                                         r0 = 7

@@ -971,7 +971,7 @@ rb_hash_state:
         frame save abi.lr, align 16
             a1 <<= 7                            // count * 128 B
             a3 = 32
-            invoke blake3.blake3_hash
+            invoke blake3.hash
         end
         ret
     end

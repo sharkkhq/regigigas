@@ -161,7 +161,7 @@ export_ply:
             addr @a1, s_ply_h0
             addr @a2, s_ply_h0_end
             a2 -= a1
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
             a0 = outb
             a1 = mem64[stack + frame.tot_v]
             invoke exp._bb_push_u64_dec
@@ -169,7 +169,7 @@ export_ply:
             addr @a1, s_ply_h1
             addr @a2, s_ply_h1_end
             a2 -= a1
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
             a0 = outb
             a1 = mem64[stack + frame.tot_f]
             invoke exp._bb_push_u64_dec
@@ -177,7 +177,7 @@ export_ply:
             addr @a1, s_ply_h2
             addr @a2, s_ply_h2_end
             a2 -= a1
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
 
             // Emit all vertices: "x y z r g b\n"
             t0 = 0
@@ -202,7 +202,7 @@ export_ply:
                     invoke exp._bb_push_f64_short
                     a0 = outb
                     a1 = 32
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
 
                     t1 = mem64[stack + frame.i]
                     t1 <<= 3
@@ -214,7 +214,7 @@ export_ply:
                     invoke exp._bb_push_f64_short
                     a0 = outb
                     a1 = 32
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
 
                     t1 = mem64[stack + frame.i]
                     t1 <<= 3
@@ -226,7 +226,7 @@ export_ply:
                     invoke exp._bb_push_f64_short
                     a0 = outb
                     a1 = 32
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
 
                     // R G B
                     a1 = col
@@ -235,7 +235,7 @@ export_ply:
                     invoke exp._bb_push_u64_dec
                     a0 = outb
                     a1 = 32
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
                     a1 = col
                     a1 >>= 8
                     a1 &= 0xFF
@@ -243,7 +243,7 @@ export_ply:
                     invoke exp._bb_push_u64_dec
                     a0 = outb
                     a1 = 32
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
                     a1 = col
                     a1 >>= 16
                     a1 &= 0xFF
@@ -251,7 +251,7 @@ export_ply:
                     invoke exp._bb_push_u64_dec
                     a0 = outb
                     a1 = 10
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
 
                     t0 = mem64[stack + frame.i]
                     t0 += 1
@@ -280,7 +280,7 @@ export_ply:
                     a0 = outb
                     addr @a1, s_ply_f3
                     a2 = 2
-                    invoke bb.bb_push_bytes
+                    invoke bb.push_bytes
 
                     t1 = mem64[stack + frame.i]
                     t1 <<= 2
@@ -292,7 +292,7 @@ export_ply:
                     invoke exp._bb_push_u64_dec
                     a0 = outb
                     a1 = 32
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
 
                     t1 = mem64[stack + frame.i]
                     t1 <<= 2
@@ -304,7 +304,7 @@ export_ply:
                     invoke exp._bb_push_u64_dec
                     a0 = outb
                     a1 = 32
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
 
                     t1 = mem64[stack + frame.i]
                     t1 <<= 2
@@ -316,7 +316,7 @@ export_ply:
                     invoke exp._bb_push_u64_dec
                     a0 = outb
                     a1 = 10
-                    invoke bb.bb_push_u8
+                    invoke bb.push_u8
 
                     t0 = mem64[stack + frame.i]
                     t0 += 1
@@ -335,7 +335,7 @@ export_ply:
             end
 
             a0 = outb
-            invoke bb.bb_err
+            invoke bb.error
             if r0 ~= 0 then
                 r0 = abi0.REGI_ERR_CAP
             else
@@ -366,7 +366,7 @@ export_svg:
             addr @a1, s_svg_open
             addr @a2, s_svg_open_end
             a2 -= a1
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
 
             // Compute combined scene AABB
             addr_stack @a0, frame.scene_inv
@@ -528,7 +528,7 @@ export_svg:
                         addr @a1, s_svg_poly0
                         addr @a2, s_svg_poly0_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         t0 = 0
                         mem64[stack + frame.vi] = t0
@@ -536,7 +536,7 @@ export_svg:
                             if t0 >u 0 then
                                 a0 = outb
                                 a1 = 32
-                                invoke bb.bb_push_u8
+                                invoke bb.push_u8
                             end
                             t0 = mem64[stack + frame.vi]
                             t1 = mem64[stack + frame.ti]
@@ -628,7 +628,7 @@ export_svg:
 
                             a0 = outb
                             a1 = ','
-                            invoke bb.bb_push_u8
+                            invoke bb.push_u8
 
                             a0 = mem64[stack + frame.py]
                             a1 = mem64[stack + frame.scale]
@@ -651,7 +651,7 @@ export_svg:
                         addr @a1, s_svg_poly1
                         addr @a2, s_svg_poly1_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         t0 = mem64[stack + frame.ti]
                         t0 += 1
@@ -673,10 +673,10 @@ export_svg:
             addr @a1, s_svg_close
             addr @a2, s_svg_close_end
             a2 -= a1
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
 
             a0 = outb
-            invoke bb.bb_err
+            invoke bb.error
             if r0 ~= 0 then
                 r0 = abi0.REGI_ERR_CAP
             else
@@ -704,42 +704,42 @@ _zip_write_local:
 
             a0 = outb
             movi @a1, ZIP_SIG_LFH
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = 20                     // version needed = 2.0
-            invoke bb.bb_push_u16_le
+            invoke bb.push_u16_le
             a0 = outb
             a1 = 0                      // flags
-            invoke bb.bb_push_u16_le
+            invoke bb.push_u16_le
             a0 = outb
             a1 = 0                      // method = 0 (STORE)
-            invoke bb.bb_push_u16_le
+            invoke bb.push_u16_le
             a0 = outb
             a1 = 0                      // time + date
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = mem64[stack + frame.crc_v]
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = dlen                   // comp size
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = dlen                   // uncomp size
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = nlen
-            invoke bb.bb_push_u16_le
+            invoke bb.push_u16_le
             a0 = outb
             a1 = 0                      // extra len
-            invoke bb.bb_push_u16_le
+            invoke bb.push_u16_le
             a0 = outb
             a1 = nptr
             a2 = nlen
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
             a0 = outb
             a1 = dptr
             a2 = dlen
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
         end
         ret
     end
@@ -760,56 +760,56 @@ _zip_write_cd:
 
             a0 = outb
             movi @a1, ZIP_SIG_CDH
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = 20                     // version made by
-            invoke bb.bb_push_u16_le
+            invoke bb.push_u16_le
             a0 = outb
             a1 = 20                     // version needed
-            invoke bb.bb_push_u16_le
+            invoke bb.push_u16_le
             a0 = outb
             a1 = 0                      // flags
-            invoke bb.bb_push_u16_le
+            invoke bb.push_u16_le
             a0 = outb
             a1 = 0                      // method STORE
-            invoke bb.bb_push_u16_le
+            invoke bb.push_u16_le
             a0 = outb
             a1 = 0                      // mod time+date
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = crcv
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = dlen
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = dlen
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = nlen
-            invoke bb.bb_push_u16_le
+            invoke bb.push_u16_le
             a0 = outb
             a1 = 0                      // extra len
-            invoke bb.bb_push_u16_le
+            invoke bb.push_u16_le
             a0 = outb
             a1 = 0                      // comment len
-            invoke bb.bb_push_u16_le
+            invoke bb.push_u16_le
             a0 = outb
             a1 = 0                      // disk start
-            invoke bb.bb_push_u16_le
+            invoke bb.push_u16_le
             a0 = outb
             a1 = 0                      // int attr
-            invoke bb.bb_push_u16_le
+            invoke bb.push_u16_le
             a0 = outb
             a1 = 0                      // ext attr
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = mem64[stack + frame.loff]
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             a0 = outb
             a1 = nptr
             a2 = nlen
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
         end
         ret
     end
@@ -841,14 +841,14 @@ export_3mf:
                 a1 = r0
                 a0 = xbb
                 movi @a2, 524288
-                invoke bb.bb_init
+                invoke bb.init
 
                 // Build 3D/3dmodel.model XML (in millimeters = meters * 1000.0)
                 a0 = xbb
                 addr @a1, s_3mf_m0
                 addr @a2, s_3mf_m0_end
                 a2 -= a1
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
 
                 t0 = 0
                 mem64[stack + frame.mi] = t0
@@ -864,7 +864,7 @@ export_3mf:
                         addr @a1, s_3mf_v0
                         addr @a2, s_3mf_v0_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         t1 = mem64[stack + frame.i]
                         t1 <<= 3
@@ -882,7 +882,7 @@ export_3mf:
                         addr @a1, s_3mf_v1
                         addr @a2, s_3mf_v1_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         t1 = mem64[stack + frame.i]
                         t1 <<= 3
@@ -900,7 +900,7 @@ export_3mf:
                         addr @a1, s_3mf_v2
                         addr @a2, s_3mf_v2_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         t1 = mem64[stack + frame.i]
                         t1 <<= 3
@@ -918,7 +918,7 @@ export_3mf:
                         addr @a1, s_3mf_v3
                         addr @a2, s_3mf_v3_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         t0 = mem64[stack + frame.i]
                         t0 += 1
@@ -934,7 +934,7 @@ export_3mf:
                 addr @a1, s_3mf_t_open
                 addr @a2, s_3mf_t_open_end
                 a2 -= a1
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
 
                 t0 = 0
                 mem64[stack + frame.vbase] = t0
@@ -951,7 +951,7 @@ export_3mf:
                         addr @a1, s_3mf_t0
                         addr @a2, s_3mf_t0_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         t1 = mem64[stack + frame.i]
                         t1 <<= 2
                         a0 = mem64[mp + abi0.EditMesh.tris_i0]
@@ -965,7 +965,7 @@ export_3mf:
                         addr @a1, s_3mf_t1
                         addr @a2, s_3mf_t1_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         t1 = mem64[stack + frame.i]
                         t1 <<= 2
                         a0 = mem64[mp + abi0.EditMesh.tris_i1]
@@ -979,7 +979,7 @@ export_3mf:
                         addr @a1, s_3mf_t2
                         addr @a2, s_3mf_t2_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
                         t1 = mem64[stack + frame.i]
                         t1 <<= 2
                         a0 = mem64[mp + abi0.EditMesh.tris_i2]
@@ -993,7 +993,7 @@ export_3mf:
                         addr @a1, s_3mf_v3
                         addr @a2, s_3mf_v3_end
                         a2 -= a1
-                        invoke bb.bb_push_bytes
+                        invoke bb.push_bytes
 
                         t0 = mem64[stack + frame.i]
                         t0 += 1
@@ -1013,10 +1013,10 @@ export_3mf:
                 addr @a1, s_3mf_m1
                 addr @a2, s_3mf_m1_end
                 a2 -= a1
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
 
                 a0 = xbb
-                invoke bb.bb_len
+                invoke bb.len
                 mem64[stack + frame.xml_len] = r0
 
                 // Compute IEEE CRC-32 for all 3 ZIP entries via official std/compress/deflate.asm!
@@ -1042,7 +1042,7 @@ export_3mf:
 
                 // Write 3 Local File Headers + Payloads
                 a0 = outb
-                invoke bb.bb_len
+                invoke bb.len
                 mem64[stack + frame.off0] = r0
                 a0 = outb
                 addr @a1, s_3mf_fn0
@@ -1055,7 +1055,7 @@ export_3mf:
                 invoke _zip_write_local
 
                 a0 = outb
-                invoke bb.bb_len
+                invoke bb.len
                 mem64[stack + frame.off1] = r0
                 a0 = outb
                 addr @a1, s_3mf_fn1
@@ -1068,7 +1068,7 @@ export_3mf:
                 invoke _zip_write_local
 
                 a0 = outb
-                invoke bb.bb_len
+                invoke bb.len
                 mem64[stack + frame.off2] = r0
                 a0 = outb
                 addr @a1, s_3mf_fn2
@@ -1081,7 +1081,7 @@ export_3mf:
 
                 // Write Central Directory (3 entries)
                 a0 = outb
-                invoke bb.bb_len
+                invoke bb.len
                 mem64[stack + frame.cd_off] = r0
 
                 a0 = outb
@@ -1116,7 +1116,7 @@ export_3mf:
                 invoke _zip_write_cd
 
                 a0 = outb
-                invoke bb.bb_len
+                invoke bb.len
                 t0 = mem64[stack + frame.cd_off]
                 r0 -= t0
                 mem64[stack + frame.cd_len] = r0
@@ -1124,25 +1124,25 @@ export_3mf:
                 // Write End of Central Directory (22 bytes)
                 a0 = outb
                 movi @a1, ZIP_SIG_EOCD
-                invoke bb.bb_push_u32_le
+                invoke bb.push_u32_le
                 a0 = outb
                 a1 = 0                  // disk # + start disk
-                invoke bb.bb_push_u32_le
+                invoke bb.push_u32_le
                 a0 = outb
                 a1 = 3                  // entries on disk
-                invoke bb.bb_push_u16_le
+                invoke bb.push_u16_le
                 a0 = outb
                 a1 = 3                  // total entries
-                invoke bb.bb_push_u16_le
+                invoke bb.push_u16_le
                 a0 = outb
                 a1 = mem64[stack + frame.cd_len]
-                invoke bb.bb_push_u32_le
+                invoke bb.push_u32_le
                 a0 = outb
                 a1 = mem64[stack + frame.cd_off]
-                invoke bb.bb_push_u32_le
+                invoke bb.push_u32_le
                 a0 = outb
                 a1 = 0                  // comment len
-                invoke bb.bb_push_u16_le
+                invoke bb.push_u16_le
 
                 // Release temp XML mmap
                 a0 = mem64[stack + frame.xml_buf]
@@ -1150,7 +1150,7 @@ export_3mf:
                 invoke linux.munmap
 
                 a0 = outb
-                invoke bb.bb_err
+                invoke bb.error
                 if r0 ~= 0 then
                     r0 = abi0.REGI_ERR_CAP
                 else

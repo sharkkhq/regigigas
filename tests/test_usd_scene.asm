@@ -138,7 +138,7 @@ run_tests:
             a0 = bbp
             a1 = buf
             movi @a2, 65536
-            invoke bb.bb_init
+            invoke bb.init
 
             // ================================================================
             // TEST 1: export_usda on a 2x2x2 EditMesh box
@@ -170,7 +170,7 @@ run_tests:
             t0 = mem64[stack + frame.err_code]
             if t0 == 0 then
                 a0 = bbp
-                invoke bb.bb_len
+                invoke bb.len
                 mem64[stack + frame.out_len] = r0
 
                 // Must start with "#usda 1.0" at exact offset 0
@@ -268,7 +268,7 @@ run_tests:
             t0 = mem64[stack + frame.err_code]
             if t0 == 0 then
                 a0 = bbp
-                invoke bb.bb_reset
+                invoke bb.reset
 
                 // Zero and populate 2-bone arm
                 addr @a0, g_bones
@@ -306,7 +306,7 @@ run_tests:
             t0 = mem64[stack + frame.err_code]
             if t0 == 0 then
                 a0 = bbp
-                invoke bb.bb_len
+                invoke bb.len
                 mem64[stack + frame.out_len] = r0
 
                 a0 = buf
@@ -397,7 +397,7 @@ run_tests:
             t0 = mem64[stack + frame.err_code]
             if t0 == 0 then
                 a0 = bbp
-                invoke bb.bb_reset
+                invoke bb.reset
 
                 addr @sp_in, g_splats_in
                 addr @sp_out, g_splats_out
@@ -491,7 +491,7 @@ run_tests:
             t0 = mem64[stack + frame.err_code]
             if t0 == 0 then
                 a0 = bbp
-                invoke bb.bb_len
+                invoke bb.len
                 mem64[stack + frame.out_len] = r0
                 // Expect exact 16 + 4 * 14 = 72 bytes
                 if r0 ~= 72 then
@@ -694,7 +694,7 @@ run_tests:
                 idx = 1
                 while idx <=u usd.FMT_COUNT do
                     a0 = bbp
-                    invoke bb.bb_reset
+                    invoke bb.reset
 
                     a0 = idx
                     a1 = bbp
@@ -704,7 +704,7 @@ run_tests:
                         mem64[stack + frame.err_code] = t0
                     else
                         a0 = bbp
-                        invoke bb.bb_len
+                        invoke bb.len
                         if r0 == 0 then
                             t0 = 51
                             mem64[stack + frame.err_code] = t0

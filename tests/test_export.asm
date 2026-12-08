@@ -84,7 +84,7 @@ run_tests:
             a0 = bbp
             addr @a1, g_out_buf
             movi @a2, 131072
-            invoke bb.bb_init
+            invoke bb.init
             a0 = arr
             a1 = 2
             a2 = bbp
@@ -93,7 +93,7 @@ run_tests:
                 r0 = 1
             else
                 a0 = bbp
-                invoke bb.bb_len
+                invoke bb.len
                 a2 = r0
                 addr @a0, s_obj_path
                 addr @a1, g_out_buf
@@ -101,7 +101,7 @@ run_tests:
 
                 // 3. Export Binary STL -> exact 84 + 108 * 50 == 5484 bytes!
                 a0 = bbp
-                invoke bb.bb_reset
+                invoke bb.reset
                 a0 = arr
                 a1 = 2
                 a2 = bbp
@@ -110,7 +110,7 @@ run_tests:
                     r0 = 2
                 else
                     a0 = bbp
-                    invoke bb.bb_len
+                    invoke bb.len
                     movi @t0, 5484
                     if r0 ~= t0 then
                         r0 = 3
@@ -122,7 +122,7 @@ run_tests:
 
                         // 4. Export Native glTF 2.0 GLB (Y-up PBR)
                         a0 = bbp
-                        invoke bb.bb_reset
+                        invoke bb.reset
                         a0 = arr
                         a1 = 2
                         a2 = bbp
@@ -142,7 +142,7 @@ run_tests:
                                     r0 = 6
                                 else
                                     a0 = bbp
-                                    invoke bb.bb_len
+                                    invoke bb.len
                                     a2 = r0
                                     addr @a0, s_glb_path
                                     addr @a1, g_out_buf

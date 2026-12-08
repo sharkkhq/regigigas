@@ -339,7 +339,7 @@ _brw_send_frame:
                     a3 += BRW_WS_HDR_LEN
                     a4 = t0
                     movi @a5, 720896
-                    invoke ws.ws_encode_frame
+                    invoke ws.encode_frame
                     if r1 == 0 then
                         r0 = abi0.REGI_ERR_CAP
                     else
@@ -395,7 +395,7 @@ _brw_handle_http:
             a0 = rbuf
             a1 = mem32[bcl + BrwClient.recv_len]
             addr_stack @a2, frame.req
-            invoke http.http_parse_request
+            invoke http.parse_request
             if r0 == http.HTTP_INCOMPLETE then
                 r0 = 1
             elseif r0 ~= http.HTTP_OK then
@@ -409,7 +409,7 @@ _brw_handle_http:
                 a0 = rbuf
                 addr @a2, s_hdr_host
                 a3 = 4
-                invoke http.http_find_header
+                invoke http.find_header
                 if r0 ~= 0 then
                     if r1 >=u 9 then
                         mem64[stack + frame.key_p] = r0
@@ -443,7 +443,7 @@ _brw_handle_http:
                         a0 = rbuf
                         addr @a2, s_hdr_auth
                         a3 = 13
-                        invoke http.http_find_header
+                        invoke http.find_header
                         // Expect "Bearer " (7 bytes) + token_len
                         t0 = mem64[bsrv + BrowserPreview.token_len]
                         t0 += 7
@@ -485,7 +485,7 @@ _brw_handle_http:
                     addr @a3, s_ct_text
                     addr @a4, s_body_401
                     a5 = 12
-                    invoke http.http_build_response
+                    invoke http.build_response
                     if r0 >s 0 then
                         a2 = r0
                         a0 = mem32[bcl + BrwClient.fd]
@@ -513,7 +513,7 @@ _brw_handle_http:
                             addr @a4, s_html_index
                             addr @a5, s_html_index_end
                             a5 -= a4
-                            invoke http.http_build_response
+                            invoke http.build_response
                             if r0 >s 0 then
                                 a2 = r0
                                 a0 = mem32[bcl + BrwClient.fd]
@@ -537,7 +537,7 @@ _brw_handle_http:
                                 a0 = rbuf
                                 addr @a2, s_hdr_ws_key
                                 a3 = 17
-                                invoke http.http_find_header
+                                invoke http.find_header
                                 if r0 == 0 then
                                     r0 = 0
                                 else
@@ -545,14 +545,14 @@ _brw_handle_http:
                                     a0 = r0
                                     addr_stack @a2, frame.accept28
                                     a3 = 32
-                                    invoke ws.ws_accept_key
+                                    invoke ws.accept_key
                                     if r1 == 0 then
                                         r0 = 0
                                     else
                                         addr_stack @a0, frame.accept28
                                         a1 = hbuf
                                         movi @a2, 65536
-                                        invoke http.http_build_ws_upgrade_response
+                                        invoke http.build_ws_upgrade
                                         if r0 <s 0 then
                                             r0 = 0
                                         else
@@ -602,7 +602,7 @@ _brw_handle_http:
                                 addr @a4, s_body_health
                                 addr @a5, s_body_health_end
                                 a5 -= a4
-                                invoke http.http_build_response
+                                invoke http.build_response
                                 if r0 >s 0 then
                                     a2 = r0
                                     a0 = mem32[bcl + BrwClient.fd]
@@ -618,7 +618,7 @@ _brw_handle_http:
                             addr @a3, s_ct_text
                             addr @a4, s_body_404
                             a5 = 9
-                            invoke http.http_build_response
+                            invoke http.build_response
                             if r0 >s 0 then
                                 a2 = r0
                                 a0 = mem32[bcl + BrwClient.fd]
@@ -664,7 +664,7 @@ _brw_handle_ws:
             a0 = rbuf
             a1 = mem32[bcl + BrwClient.recv_len]
             addr_stack @a2, frame.wf
-            invoke ws.ws_decode_header
+            invoke ws.decode_header
             if r0 == ws.WS_INCOMPLETE then
                 r0 = 1
             elseif r0 ~= ws.WS_OK then
@@ -698,7 +698,7 @@ _brw_handle_ws:
                         a1 = mem64[stack + frame.pay_l]
                         addr_stack @t0, frame.wf
                         a2 = mem32[t0 + ws.WsFrame.mask_key]
-                        invoke ws.ws_unmask
+                        invoke ws.unmask
 
                         addr_stack @t0, frame.wf
                         t1 = mem8[t0 + ws.WsFrame.opcode]
@@ -714,7 +714,7 @@ _brw_handle_ws:
                             end
                             addr_stack @a4, frame.pong_buf
                             a5 = 160
-                            invoke ws.ws_encode_frame
+                            invoke ws.encode_frame
                             if r1 ~= 0 then
                                 a2 = r0
                                 a0 = mem32[bcl + BrwClient.fd]

@@ -240,15 +240,15 @@ run_tests:
             t0 = mem64[stack + frame.err_code]
             if t0 == 0 then
                 a0 = b3ctx
-                invoke blake3.blake3_init
+                invoke blake3.init
                 a0 = b3ctx
                 a1 = mem64[g1 + fv.FluidGrid.dens]
                 movi @a2, 4096
-                invoke blake3.blake3_update
+                invoke blake3.update
                 a0 = b3ctx
                 addr @a1, g_hash1
                 a2 = 32
-                invoke blake3.blake3_final
+                invoke blake3.finish
             end
 
             // ---- Test 5: Export active smoke plume to unified BrickTree (f16 SDF) ----
@@ -504,15 +504,15 @@ run_tests:
                     invoke run_plume_sim
 
                     a0 = b3ctx
-                    invoke blake3.blake3_init
+                    invoke blake3.init
                     a0 = b3ctx
                     a1 = mem64[g2 + fv.FluidGrid.dens]
                     movi @a2, 4096
-                    invoke blake3.blake3_update
+                    invoke blake3.update
                     a0 = b3ctx
                     addr @a1, g_hash2
                     a2 = 32
-                    invoke blake3.blake3_final
+                    invoke blake3.finish
 
                     a0 = g2
                     invoke fv.fluid_free

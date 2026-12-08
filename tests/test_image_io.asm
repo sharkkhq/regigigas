@@ -302,7 +302,7 @@ run_tests:
             addr_stack @a0, frame.bb_qoi
             a1 = qoi_buf
             movi @a2, 8192
-            invoke bb.bb_init
+            invoke bb.init
 
             a0 = src_buf
             a1 = 16
@@ -317,7 +317,7 @@ run_tests:
             t0 = mem64[stack + frame.fail_rc]
             if t0 == 0 then
                 addr_stack @a0, frame.bb_qoi
-                invoke bb.bb_len
+                invoke bb.len
                 mem64[stack + frame.qoi_len] = r0
 
                 // Verify magic "qoif", channels=4, colorspace=0, valid compression (< 1024 B)
@@ -426,7 +426,7 @@ run_tests:
                 addr_stack @a0, frame.bb_exr
                 a1 = exr_buf
                 movi @a2, 8192
-                invoke bb.bb_init
+                invoke bb.init
 
                 a0 = src_buf
                 a1 = 16
@@ -442,7 +442,7 @@ run_tests:
             t0 = mem64[stack + frame.fail_rc]
             if t0 == 0 then
                 addr_stack @a0, frame.bb_exr
-                invoke bb.bb_len
+                invoke bb.len
                 mem64[stack + frame.exr_len] = r0
 
                 // Expected size: 331 (header) + 128 (offset table) + 16*136 (scanlines) = 2635
@@ -563,7 +563,7 @@ run_tests:
                 addr_stack @a0, frame.bb_hdr
                 a1 = hdr_buf
                 movi @a2, 8192
-                invoke bb.bb_init
+                invoke bb.init
 
                 a0 = src_buf
                 a1 = 16
@@ -580,7 +580,7 @@ run_tests:
             t0 = mem64[stack + frame.fail_rc]
             if t0 == 0 then
                 addr_stack @a0, frame.bb_hdr
-                invoke bb.bb_len
+                invoke bb.len
                 mem64[stack + frame.hdr_len] = r0
 
                 t0 = mem64[stack + frame.hdr_len]

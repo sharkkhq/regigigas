@@ -209,7 +209,7 @@ _img_push_u64_dec:
                 a2 = r0
                 a0 = outb
                 addr_stack @a1, frame.dbuf
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
             end
         end
         ret
@@ -269,23 +269,23 @@ qoi_encode_rgba8:
                 // Emit 14-byte big-endian QOI header: "qoif", w, h, channels=4, colorspace=0
                 a0 = out_b
                 movi @a1, QOI_MAGIC_BE
-                invoke bb.bb_push_u32_be
+                invoke bb.push_u32_be
 
                 a0 = out_b
                 a1 = img_w
-                invoke bb.bb_push_u32_be
+                invoke bb.push_u32_be
 
                 a0 = out_b
                 a1 = img_h
-                invoke bb.bb_push_u32_be
+                invoke bb.push_u32_be
 
                 a0 = out_b
                 a1 = 4
-                invoke bb.bb_push_u8
+                invoke bb.push_u8
 
                 a0 = out_b
                 a1 = 0
-                invoke bb.bb_push_u8
+                invoke bb.push_u8
 
                 // Initial state: prev = (0, 0, 0, 255) -> LE u32 0xFF000000, run = 0
                 movi @t0, 0xFF000000
@@ -320,7 +320,7 @@ qoi_encode_rgba8:
                             t0 |= QOI_OP_RUN
                             a0 = out_b
                             a1 = t0
-                            invoke bb.bb_push_u8
+                            invoke bb.push_u8
                             t0 = 0
                             mem64[stack + frame.run_cnt] = t0
                         end
@@ -332,7 +332,7 @@ qoi_encode_rgba8:
                             t0 |= QOI_OP_RUN
                             a0 = out_b
                             a1 = t0
-                            invoke bb.bb_push_u8
+                            invoke bb.push_u8
                             t0 = 0
                             mem64[stack + frame.run_cnt] = t0
                         end
@@ -399,7 +399,7 @@ qoi_encode_rgba8:
                             // QOI_OP_INDEX
                             a0 = out_b
                             a1 = mem64[stack + frame.hash_i]
-                            invoke bb.bb_push_u8
+                            invoke bb.push_u8
                         else
                             // Store pixel in hash table
                             mem32[a2] = t1:32
@@ -464,7 +464,7 @@ qoi_encode_rgba8:
                                     t0 |= QOI_OP_DIFF
                                     a0 = out_b
                                     a1 = t0
-                                    invoke bb.bb_push_u8
+                                    invoke bb.push_u8
                                 else
                                     // Check QOI_OP_LUMA: dg in [-32..31], (dr-dg),(db-dg) in [-8..7]
                                     t0 = mem64[stack + frame.dg_u]
@@ -498,43 +498,43 @@ qoi_encode_rgba8:
                                         t1 |= QOI_OP_LUMA
                                         a0 = out_b
                                         a1 = t1
-                                        invoke bb.bb_push_u8
+                                        invoke bb.push_u8
                                         a0 = out_b
                                         a1 = mem64[stack + frame.luma_b2]
-                                        invoke bb.bb_push_u8
+                                        invoke bb.push_u8
                                     else
                                         // QOI_OP_RGB
                                         a0 = out_b
                                         a1 = QOI_OP_RGB
-                                        invoke bb.bb_push_u8
+                                        invoke bb.push_u8
                                         a0 = out_b
                                         a1 = mem64[stack + frame.cur_r]
-                                        invoke bb.bb_push_u8
+                                        invoke bb.push_u8
                                         a0 = out_b
                                         a1 = mem64[stack + frame.cur_g]
-                                        invoke bb.bb_push_u8
+                                        invoke bb.push_u8
                                         a0 = out_b
                                         a1 = mem64[stack + frame.cur_b]
-                                        invoke bb.bb_push_u8
+                                        invoke bb.push_u8
                                     end
                                 end
                             else
                                 // QOI_OP_RGBA
                                 a0 = out_b
                                 a1 = QOI_OP_RGBA
-                                invoke bb.bb_push_u8
+                                invoke bb.push_u8
                                 a0 = out_b
                                 a1 = mem64[stack + frame.cur_r]
-                                invoke bb.bb_push_u8
+                                invoke bb.push_u8
                                 a0 = out_b
                                 a1 = mem64[stack + frame.cur_g]
-                                invoke bb.bb_push_u8
+                                invoke bb.push_u8
                                 a0 = out_b
                                 a1 = mem64[stack + frame.cur_b]
-                                invoke bb.bb_push_u8
+                                invoke bb.push_u8
                                 a0 = out_b
                                 a1 = mem64[stack + frame.cur_a]
-                                invoke bb.bb_push_u8
+                                invoke bb.push_u8
                             end
                         end
 
@@ -552,10 +552,10 @@ qoi_encode_rgba8:
                 // Emit 8-byte QOI end marker: 00 00 00 00 00 00 00 01
                 a0 = out_b
                 a1 = 1
-                invoke bb.bb_push_u64_be
+                invoke bb.push_u64_be
 
                 a0 = out_b
-                invoke bb.bb_err
+                invoke bb.error
                 if r0 ~= 0 then
                     err_st = abi0.REGI_ERR_CAP
                 else
@@ -1006,7 +1006,7 @@ exr_encode_rgba8:
 
                 // Record starting ByteBuf offset for exact file-relative scanline offsets
                 a0 = out_b
-                invoke bb.bb_len
+                invoke bb.len
                 mem64[stack + frame.start_off] = r0
 
                 // Emit OpenEXR 2.0 header part 1: magic, version, channels(A,B,G,R), compression, dataWindow header
@@ -1014,57 +1014,57 @@ exr_encode_rgba8:
                 addr @a1, s_exr_hdr_pre
                 addr @a2, s_exr_hdr_pre_end
                 a2 -= a1
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
 
                 // dataWindow: (0, 0, w-1, h-1)
                 a0 = out_b
                 a1 = 0
-                invoke bb.bb_push_u32_le
+                invoke bb.push_u32_le
                 a0 = out_b
                 a1 = 0
-                invoke bb.bb_push_u32_le
+                invoke bb.push_u32_le
                 a0 = out_b
                 a1 = img_w
                 a1 -= 1
-                invoke bb.bb_push_u32_le
+                invoke bb.push_u32_le
                 a0 = out_b
                 a1 = img_h
                 a1 -= 1
-                invoke bb.bb_push_u32_le
+                invoke bb.push_u32_le
 
                 // Emit displayWindow header
                 a0 = out_b
                 addr @a1, s_exr_hdr_mid
                 addr @a2, s_exr_hdr_mid_end
                 a2 -= a1
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
 
                 // displayWindow: (0, 0, w-1, h-1)
                 a0 = out_b
                 a1 = 0
-                invoke bb.bb_push_u32_le
+                invoke bb.push_u32_le
                 a0 = out_b
                 a1 = 0
-                invoke bb.bb_push_u32_le
+                invoke bb.push_u32_le
                 a0 = out_b
                 a1 = img_w
                 a1 -= 1
-                invoke bb.bb_push_u32_le
+                invoke bb.push_u32_le
                 a0 = out_b
                 a1 = img_h
                 a1 -= 1
-                invoke bb.bb_push_u32_le
+                invoke bb.push_u32_le
 
                 // Emit lineOrder, pixelAspectRatio, screenWindowCenter, screenWindowWidth, end-of-header NUL
                 a0 = out_b
                 addr @a1, s_exr_hdr_post
                 addr @a2, s_exr_hdr_post_end
                 a2 -= a1
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
 
                 // Compute scanline offset table entries (h * u64 LE)
                 a0 = out_b
-                invoke bb.bb_len
+                invoke bb.len
                 t0 = r0
                 t1 = mem64[stack + frame.start_off]
                 t0 -= t1                        // header byte length
@@ -1083,7 +1083,7 @@ exr_encode_rgba8:
                 while t0 <u img_h do
                     a0 = out_b
                     a1 = mem64[stack + frame.cur_off]
-                    invoke bb.bb_push_u64_le
+                    invoke bb.push_u64_le
 
                     t0 = mem64[stack + frame.cur_off]
                     t1 = mem64[stack + frame.chunk_stride]
@@ -1102,12 +1102,12 @@ exr_encode_rgba8:
                 while t0 <u img_h do
                     a0 = out_b
                     a1 = t0
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
 
                     a0 = out_b
                     a1 = img_w
                     a1 <<= 3
-                    invoke bb.bb_push_u32_le
+                    invoke bb.push_u32_le
 
                     // ch_pass 0..3 -> RGBA8 byte offset 3, 2, 1, 0 (A, B, G, R alphabetical)
                     t0 = 0
@@ -1132,7 +1132,7 @@ exr_encode_rgba8:
                             a3 += t1
                             a1 = mem16[a3]
                             a0 = out_b
-                            invoke bb.bb_push_u16_le
+                            invoke bb.push_u16_le
 
                             t0 = mem64[stack + frame.col_x]
                             t0 += 1
@@ -1156,7 +1156,7 @@ exr_encode_rgba8:
                 end
 
                 a0 = out_b
-                invoke bb.bb_err
+                invoke bb.error
                 if r0 ~= 0 then
                     err_st = abi0.REGI_ERR_CAP
                 else
@@ -1206,7 +1206,7 @@ hdr_encode_rgba8:
                 addr @a1, s_hdr_pre
                 addr @a2, s_hdr_pre_end
                 a2 -= a1
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
 
                 a0 = out_b
                 a1 = img_h
@@ -1216,7 +1216,7 @@ hdr_encode_rgba8:
                 addr @a1, s_hdr_mid
                 addr @a2, s_hdr_mid_end
                 a2 -= a1
-                invoke bb.bb_push_bytes
+                invoke bb.push_bytes
 
                 a0 = out_b
                 a1 = img_w
@@ -1224,7 +1224,7 @@ hdr_encode_rgba8:
 
                 a0 = out_b
                 a1 = 10
-                invoke bb.bb_push_u8
+                invoke bb.push_u8
 
                 // Prepare 255.0 constant and pixel count
                 a0 = 255
@@ -1260,7 +1260,7 @@ hdr_encode_rgba8:
                         // Black pixel -> (0, 0, 0, 0)
                         a0 = out_b
                         a1 = 0
-                        invoke bb.bb_push_u32_le
+                        invoke bb.push_u32_le
                     else
                         // v = max_c / 255.0; IEEE-754 f64 exp_bits -> frexp exponent e = exp_bits - 1022
                         // E = e + 128 = exp_bits - 894; scale = 2^(8 - e) = 2^(1030 - exp_bits) -> f64 exp = 2053 - exp_bits
@@ -1346,7 +1346,7 @@ hdr_encode_rgba8:
                         t0 <<= 24
                         a1 |= t0
                         a0 = out_b
-                        invoke bb.bb_push_u32_le
+                        invoke bb.push_u32_le
                     end
 
                     t0 = mem64[stack + frame.px_i]
@@ -1356,7 +1356,7 @@ hdr_encode_rgba8:
                 end
 
                 a0 = out_b
-                invoke bb.bb_err
+                invoke bb.error
                 if r0 ~= 0 then
                     err_st = abi0.REGI_ERR_CAP
                 else
