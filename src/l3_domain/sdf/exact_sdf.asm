@@ -30,7 +30,7 @@ ESDF_GRAD_H     = 96                    // 0.375 fine voxel gradient step
 ESDF_EMPTY_DIST = 2048                  // +8.0 fine voxels outside occupied bricks
 ESDF_UNSET      = 32767                 // 0x7FFF sentinel for untouched voxels
 
-// Demand-paged anonymous mmap layout (212,860,928 B = ~203 MiB virtual; only touched bricks fault RAM!):
+// Demand-paged anonymous mmap layout (179,307,008 B = ~171 MiB virtual; only touched bricks fault RAM!):
 ESDF_OFF_DIR    = 0                     // i32[128^3]        =  8,388,608 B (only B^3*4 touched)
 ESDF_OFF_MACRO  = 8388608               // u8[128^3]         =  2,097,152 B (only B^3 touched)
 ESDF_OFF_SLAB   = 10485760              // 8 * 64 B          =        512 B
@@ -38,7 +38,7 @@ ESDF_OFF_VN     = 10486272              // i32[65536 * 4]    =  1,048,576 B (ver
 ESDF_OFF_DIST   = 11534848              // i16[32768 * 512]  = 33,554,432 B (4096 bricks/slab * 8 slabs)
 ESDF_OFF_RGB    = 45089280              // u32[32768 * 512]  = 67,108,864 B (baked barycentric RGB)
 ESDF_OFF_SREF   = 112198144             // u32[32768 * 512]  = 67,108,864 B (SurfaceRef: (mi<<24)|ti)
-ESDF_MAP_BYTES  = 179307008             // page-aligned (43776 * 4096)
+ESDF_MAP_BYTES  = 179307008             // ESDF_OFF_SREF + 67,108,864 (kernel rounds mmap up to 43777 * 4096)
 
 // ---- ExactSdf Descriptor (256 bytes, caller-owned) ----
 struct ExactSdf, layout=c
@@ -572,7 +572,8 @@ _esdf_alloc_brick:
         t0 |= a1
         t0 <<= 2
 
-        a5 = mem64[a0 + ExactSdf.map_p]
+        a3 = a0                                 // save grid_p across r0 (=x0 on aapcs64)
+        a5 = mem64[a3 + ExactSdf.map_p]
         r0 = mem32[a5 + t0]
         movi @t1, 0xFFFFFFFF
         if r0 == t1 then
@@ -596,7 +597,7 @@ _esdf_alloc_brick:
                 // Init dist[512] = 0x7FFF (ESDF_UNSET), sref[512] = 0xFFFFFFFF, rgb[512] = 0x00B8C0C8
                 a1 = r0
                 a1 <<= 10
-                a2 = mem64[a0 + ExactSdf.b_dist_p]
+                a2 = mem64[a3 + ExactSdf.b_dist_p]
                 a2 += a1
                 movi @a4, 0x7FFF7FFF7FFF7FFF
                 t0 = 0
@@ -606,16 +607,16 @@ _esdf_alloc_brick:
                 end
                 a1 = r0
                 a1 <<= 11
-                a2 = mem64[a0 + ExactSdf.b_sref_p]
+                a2 = mem64[a3 + ExactSdf.b_sref_p]
                 a2 += a1
-                a3 = mem64[a0 + ExactSdf.b_rgb_p]
-                a3 += a1
+                a5 = mem64[a3 + ExactSdf.b_rgb_p]
+                a5 += a1
                 a4 = -1
-                movi @a5, 0x00B8C0C800B8C0C8
+                movi @t1, 0x00B8C0C800B8C0C8
                 t0 = 0
                 while t0 <u 2048 do
                     mem64[a2 + t0] = a4
-                    mem64[a3 + t0] = a5
+                    mem64[a5 + t0] = t1
                     t0 += 8
                 end
             end
@@ -1154,27 +1155,27 @@ _esdf_pt_tri_exact:
             end
 
             // Write out [v_q12, w_q12, dx, dy, dz] & return d2
-            a0 = mem64[stack + frame.s + _E1_OUT]
+            a1 = mem64[stack + frame.s + _E1_OUT]
             t0 = mem64[stack + frame.s + _E1_VQ]
-            mem64[a0 + 0] = t0
+            mem64[a1 + 0] = t0
             t0 = mem64[stack + frame.s + _E1_WQ]
-            mem64[a0 + 8] = t0
+            mem64[a1 + 8] = t0
             t0 = mem64[pp + 0]
             t1 = mem64[stack + frame.s + _E1_QX]
             t0 -= t1
-            mem64[a0 + 16] = t0
+            mem64[a1 + 16] = t0
             t0 *= t0
             r0 = t0
             t0 = mem64[pp + 8]
             t1 = mem64[stack + frame.s + _E1_QY]
             t0 -= t1
-            mem64[a0 + 24] = t0
+            mem64[a1 + 24] = t0
             t0 *= t0
             r0 += t0
             t0 = mem64[pp + 16]
             t1 = mem64[stack + frame.s + _E1_QZ]
             t0 -= t1
-            mem64[a0 + 32] = t0
+            mem64[a1 + 32] = t0
             t0 *= t0
             r0 += t0
         end
@@ -1232,8 +1233,8 @@ exact_sdf_begin_build:
                 a0 = mem32[g + ExactSdf.dim_n]
                 invoke fm.i64_to_f64
                 mem64[stack + frame.s + 16] = r0    // f64(N)
-                a0 = mem64[stack + frame.s + 8]
                 a1 = r0
+                a0 = mem64[stack + frame.s + 8]
                 invoke fm.f64_div
                 mem64[g + ExactSdf.cell] = r0
                 a0 = mem64[stack + frame.s + 16]
@@ -2550,8 +2551,9 @@ exact_sdf_build_zslab:
                                                             end
                                                             t1 = mem64[stack + frame.s + _E2_OUT5 + 32]
                                                             r0 *= t1
-                                                            a0 = mem64[stack + frame.s + _E2_TRI_RGB]
-                                                            a0 += r0
+                                                            t0 = mem64[stack + frame.s + _E2_TRI_RGB]
+                                                            t0 += r0
+                                                            a0 = t0
                                                         end
 
                                                         // Signed distance! ZERO shell inflation!
@@ -2692,12 +2694,12 @@ exact_sdf_build_zslab:
                 t0 = 0
                 mem64[stack + frame.s + _E2_MI] = t0
                 while t0 <u t1 do
-                    a0 = wid
-                    a0 <<= 12
-                    a0 += t0
-                    a1 = a0
-                    a0 <<= 10
-                    a0 += bdist
+                    arr = wid
+                    arr <<= 12
+                    arr += t0
+                    a1 = arr
+                    arr <<= 10
+                    arr += bdist
                     a4 = a1
                     a4 <<= 11
                     a5 = mem64[g + ExactSdf.b_rgb_p]
@@ -2710,7 +2712,7 @@ exact_sdf_build_zslab:
                     while a2 <u 512 do
                         a3 = a2
                         a3 <<= 1
-                        r0 = mem16[a0 + a3]
+                        r0 = mem16[arr + a3]
                         r0 <<= 48
                         if_arch aarch64
                         asr @r0, @r0, 48
@@ -2723,7 +2725,7 @@ exact_sdf_build_zslab:
                             if t0 ~= 0 then
                                 t1 = a3
                                 t1 -= 2
-                                t0 = mem16[a0 + t1]
+                                t0 = mem16[arr + t1]
                                 t0 <<= 48
                                 if_arch aarch64
                                 asr @t0, @t0, 48
@@ -2734,7 +2736,7 @@ exact_sdf_build_zslab:
                                     t0 += ESDF_UNIT
                                     if t0 <s r0 then
                                         r0 = t0
-                                        mem16[a0 + a3] = r0
+                                        mem16[arr + a3] = r0
                                         t0 = a2
                                         t0 -= 1
                                         t0 <<= 2
@@ -2752,7 +2754,7 @@ exact_sdf_build_zslab:
                             if t0 ~= 0 then
                                 t1 = a3
                                 t1 -= 16
-                                t0 = mem16[a0 + t1]
+                                t0 = mem16[arr + t1]
                                 t0 <<= 48
                                 if_arch aarch64
                                 asr @t0, @t0, 48
@@ -2763,7 +2765,7 @@ exact_sdf_build_zslab:
                                     t0 += ESDF_UNIT
                                     if t0 <s r0 then
                                         r0 = t0
-                                        mem16[a0 + a3] = r0
+                                        mem16[arr + a3] = r0
                                         t0 = a2
                                         t0 -= 8
                                         t0 <<= 2
@@ -2779,7 +2781,7 @@ exact_sdf_build_zslab:
                             if a2 >=u 64 then
                                 t1 = a3
                                 t1 -= 128
-                                t0 = mem16[a0 + t1]
+                                t0 = mem16[arr + t1]
                                 t0 <<= 48
                                 if_arch aarch64
                                 asr @t0, @t0, 48
@@ -2790,7 +2792,7 @@ exact_sdf_build_zslab:
                                     t0 += ESDF_UNIT
                                     if t0 <s r0 then
                                         r0 = t0
-                                        mem16[a0 + a3] = r0
+                                        mem16[arr + a3] = r0
                                         t0 = a2
                                         t0 -= 64
                                         t0 <<= 2
@@ -2812,7 +2814,7 @@ exact_sdf_build_zslab:
                     while a2 >=s 0 do
                         a3 = a2
                         a3 <<= 1
-                        r0 = mem16[a0 + a3]
+                        r0 = mem16[arr + a3]
                         r0 <<= 48
                         if_arch aarch64
                         asr @r0, @r0, 48
@@ -2825,7 +2827,7 @@ exact_sdf_build_zslab:
                             if t0 <u 7 then
                                 t1 = a3
                                 t1 += 2
-                                t0 = mem16[a0 + t1]
+                                t0 = mem16[arr + t1]
                                 t0 <<= 48
                                 if_arch aarch64
                                 asr @t0, @t0, 48
@@ -2836,7 +2838,7 @@ exact_sdf_build_zslab:
                                     t0 += ESDF_UNIT
                                     if t0 <s r0 then
                                         r0 = t0
-                                        mem16[a0 + a3] = r0
+                                        mem16[arr + a3] = r0
                                         t0 = a2
                                         t0 += 1
                                         t0 <<= 2
@@ -2854,7 +2856,7 @@ exact_sdf_build_zslab:
                             if t0 <u 56 then
                                 t1 = a3
                                 t1 += 16
-                                t0 = mem16[a0 + t1]
+                                t0 = mem16[arr + t1]
                                 t0 <<= 48
                                 if_arch aarch64
                                 asr @t0, @t0, 48
@@ -2865,7 +2867,7 @@ exact_sdf_build_zslab:
                                     t0 += ESDF_UNIT
                                     if t0 <s r0 then
                                         r0 = t0
-                                        mem16[a0 + a3] = r0
+                                        mem16[arr + a3] = r0
                                         t0 = a2
                                         t0 += 8
                                         t0 <<= 2
@@ -2881,7 +2883,7 @@ exact_sdf_build_zslab:
                             if a2 <u 448 then
                                 t1 = a3
                                 t1 += 128
-                                t0 = mem16[a0 + t1]
+                                t0 = mem16[arr + t1]
                                 t0 <<= 48
                                 if_arch aarch64
                                 asr @t0, @t0, 48
@@ -2892,7 +2894,7 @@ exact_sdf_build_zslab:
                                     t0 += ESDF_UNIT
                                     if t0 <s r0 then
                                         r0 = t0
-                                        mem16[a0 + a3] = r0
+                                        mem16[arr + a3] = r0
                                         t0 = a2
                                         t0 += 64
                                         t0 <<= 2
@@ -2927,8 +2929,8 @@ exact_sdf_finish_build:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, locals(s: u8[64]), align 16
-            let g @ abi.s0
+        frame save abi.lr, abi.s0, abi.s1, locals(s: u8[64]), align 16
+            let g @ abi.s0, b2mb @ abi.s1
             g = a0
 
             t0 = mem32[g + ExactSdf.dim_n]
@@ -3001,13 +3003,15 @@ exact_sdf_finish_build:
             a4 = mem32[g + ExactSdf.dim_b]              // B (32, 64, or 128)
             a5 = a4
             a5 *= a4    // B^2 (1024, 4096, or 16384)
+            b2mb = a5
+            b2mb -= a4                                  // B^2 - B
             movi @a3, 0xFFFFFFFF
             t0 = 0
             while t0 <u t1 do
                 a2 = t0
                 a2 <<= 2
-                r0 = mem32[a0 + a2]
-                if r0 == a3 then
+                a2 = mem32[a0 + a2]
+                if a2 == a3 then
                     a2 = 127
                 else
                     a2 = 0
@@ -3032,10 +3036,9 @@ exact_sdf_finish_build:
                         a2 = r0
                     end
                 end
-                r0 = t0
-                a0 = a5
-                a0 -= 1
-                r0 &= a0
+                r0 = a5
+                r0 -= 1
+                r0 &= t0
                 if r0 >=u a4 then
                     r0 = t0
                     r0 -= a4
@@ -3074,13 +3077,10 @@ exact_sdf_finish_build:
                         a2 = r0
                     end
                 end
-                r0 = t0
-                a0 = a5
-                a0 -= 1
-                r0 &= a0
-                a0 = a5
-                a0 -= a4
-                if r0 <u a0 then
+                r0 = a5
+                r0 -= 1
+                r0 &= t0
+                if r0 <u b2mb then
                     r0 = t0
                     r0 += a4
                     r0 = mem8[a1 + r0]
@@ -3155,11 +3155,12 @@ exact_sdf_finish_build:
 align 4
 _esdf_sample_vox_dist:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        r0 = mem32[a0 + ExactSdf.b_shift]
+        a4 = a0                                 // save grid_p across r0 (=x0 on aapcs64)
+        r0 = mem32[a4 + ExactSdf.b_shift]
         t0 = a3
         t0 >>= 3
         t1 = a2
@@ -3179,7 +3180,7 @@ _esdf_sample_vox_dist:
         t1 >>= 3
         t0 |= t1
         t0 <<= 2
-        t1 = mem64[a0 + ExactSdf.map_p]
+        t1 = mem64[a4 + ExactSdf.map_p]
         r0 = mem32[t1 + t0]
         movi @t0, 0xFFFFFFFF
         if r0 == t0 then
@@ -3198,7 +3199,7 @@ _esdf_sample_vox_dist:
             t0 &= 7
             r0 |= t0
             r0 <<= 1
-            t1 = mem64[a0 + ExactSdf.b_dist_p]
+            t1 = mem64[a4 + ExactSdf.b_dist_p]
             r0 = mem16[t1 + r0]
             r0 <<= 48
             if_arch aarch64
@@ -3213,11 +3214,12 @@ _esdf_sample_vox_dist:
 align 4
 _esdf_sample_vox_rgb:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        r0 = mem32[a0 + ExactSdf.b_shift]
+        a4 = a0                                 // save grid_p across r0 (=x0 on aapcs64)
+        r0 = mem32[a4 + ExactSdf.b_shift]
         t0 = a3
         t0 >>= 3
         t1 = a2
@@ -3237,7 +3239,7 @@ _esdf_sample_vox_rgb:
         t1 >>= 3
         t0 |= t1
         t0 <<= 2
-        t1 = mem64[a0 + ExactSdf.map_p]
+        t1 = mem64[a4 + ExactSdf.map_p]
         r0 = mem32[t1 + t0]
         movi @t0, 0xFFFFFFFF
         if r0 == t0 then
@@ -3256,7 +3258,7 @@ _esdf_sample_vox_rgb:
             t0 &= 7
             r0 |= t0
             r0 <<= 2
-            t1 = mem64[a0 + ExactSdf.b_rgb_p]
+            t1 = mem64[a4 + ExactSdf.b_rgb_p]
             r0 = mem32[t1 + r0]
         end
         ret
@@ -3265,11 +3267,12 @@ _esdf_sample_vox_rgb:
 align 4
 _esdf_sample_vox_sref:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        r0 = mem32[a0 + ExactSdf.b_shift]
+        a4 = a0                                 // save grid_p across r0 (=x0 on aapcs64)
+        r0 = mem32[a4 + ExactSdf.b_shift]
         t0 = a3
         t0 >>= 3
         t1 = a2
@@ -3289,7 +3292,7 @@ _esdf_sample_vox_sref:
         t1 >>= 3
         t0 |= t1
         t0 <<= 2
-        t1 = mem64[a0 + ExactSdf.map_p]
+        t1 = mem64[a4 + ExactSdf.map_p]
         r0 = mem32[t1 + t0]
         movi @t0, 0xFFFFFFFF
         if r0 ~= t0 then
@@ -3306,7 +3309,7 @@ _esdf_sample_vox_sref:
             t0 &= 7
             r0 |= t0
             r0 <<= 2
-            t1 = mem64[a0 + ExactSdf.b_sref_p]
+            t1 = mem64[a4 + ExactSdf.b_sref_p]
             r0 = mem32[t1 + r0]
         end
         ret
@@ -3396,12 +3399,11 @@ exact_sdf_sample:
                         a0 |= base
                         a0 <<= 2
                         sv1 = mem64[g + ExactSdf.map_p]
-                        r0 = mem32[sv1 + a0]
+                        base = mem32[sv1 + a0]
                         movi @a0, 0xFFFFFFFF
-                        if r0 == a0 then
+                        if base == a0 then
                             movi @r0, ESDF_EMPTY_DIST
                         else
-                            base = r0
                             base <<= 9
                             sv0 <<= 6
                             base |= sv0
@@ -3774,8 +3776,9 @@ _esdf_pick_best_sref:
                 a3 += t0
                 invoke _esdf_sample_vox_sref
 
+                a2 = r0
                 movi @t0, 0xFFFFFFFF
-                if r0 ~= t0 then
+                if a2 ~= t0 then
                     t0 = mem64[stack + frame.s + 80]    // cnt
                     t1 = 0
                     a4 = 0                              // dup flag
@@ -3785,7 +3788,7 @@ _esdf_pick_best_sref:
                         a1 = t1
                         a1 <<= 2
                         a1 = mem32[a0 + a1]
-                        if a1 == r0 then
+                        if a1 == a2 then
                             a4 = 1
                         end
                         t1 += 1
@@ -3795,7 +3798,7 @@ _esdf_pick_best_sref:
                         a0 += 48
                         a1 = t0
                         a1 <<= 2
-                        mem32[a0 + a1] = r0:32
+                        mem32[a0 + a1] = a2:32
                         t0 += 1
                         mem64[stack + frame.s + 80] = t0
                     end

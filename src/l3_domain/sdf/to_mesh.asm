@@ -22,12 +22,12 @@ if_arch x86
 end
 
 QEF_F64_ZERO    = 0x0000000000000000
+QEF_F64_QUARTER = 0x3FD0000000000000    // 0.25 (grad_h = pitch * 0.25)
 QEF_F64_HALF    = 0x3FE0000000000000
 QEF_F64_ONE     = 0x3FF0000000000000
 QEF_F64_TWO     = 0x4000000000000000
 QEF_F64_REG     = 0x3F1A36E2EB1C432D    // lambda = 1e-4 Tikhonov regularization
 QEF_F64_EPS     = 0x3E112E0BE826D695    // 1e-9
-QEF_F64_GRAD_H  = 0x3F50624DD2F1A9FC    // 1e-3
 
 // ---- Symmetric 3x3 QEF Accumulator (112 B) ----
 struct Qef3, layout=c
@@ -73,6 +73,24 @@ contract qef_solve
     outputs   abi.ret0
     clobbers  abi.volatile, flags
     stack_max 768
+    stack_net 0
+end
+
+// _dc_eval_sdf(arg0=is_mesh (0=DistanceField|1=EditMesh), arg1=src_ptr, arg2=*Vec3 pt) -> ret0=f64
+contract _dc_eval_sdf
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 3648
+    stack_net 0
+end
+
+// _dc_qef_contour(arg0=is_mesh, arg1=src_ptr, arg2=*EditMesh out, arg3=*f64 bounds6, arg4=pitch_f64, arg5=mat_id) -> ret0=REGI_OK|err
+contract _dc_qef_contour
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 4352
     stack_net 0
 end
 
@@ -575,13 +593,30 @@ qef_solve:
                     mem64[outp + 16] = r0
                     r0 = 1
                 else
-                    // Singular fallback to mass point
-                    t0 = mem64[stack + frame.px]
-                    mem64[outp + 0] = t0
-                    t0 = mem64[stack + frame.py]
-                    mem64[outp + 8] = t0
-                    t0 = mem64[stack + frame.pz]
-                    mem64[outp + 16] = t0
+                    // Singular fallback to mass point, clamped to [cmin, cmax]
+                    a0 = mem64[stack + frame.px]
+                    a1 = mem64[cmin + 0]
+                    invoke fm.f64_max
+                    a0 = r0
+                    a1 = mem64[cmax + 0]
+                    invoke fm.f64_min
+                    mem64[outp + 0] = r0
+
+                    a0 = mem64[stack + frame.py]
+                    a1 = mem64[cmin + 8]
+                    invoke fm.f64_max
+                    a0 = r0
+                    a1 = mem64[cmax + 8]
+                    invoke fm.f64_min
+                    mem64[outp + 8] = r0
+
+                    a0 = mem64[stack + frame.pz]
+                    a1 = mem64[cmin + 16]
+                    invoke fm.f64_max
+                    a0 = r0
+                    a1 = mem64[cmax + 16]
+                    invoke fm.f64_min
+                    mem64[outp + 16] = r0
                     r0 = 0
                 end
             end
@@ -590,115 +625,142 @@ qef_solve:
     end
 
 // ---- 2. Sharp-Feature QEF Dual Contouring Engine (Shared by Analytic DistanceField & Mesh-SDF Remesh!) ----
-// Internal driver: _dc_qef_contour(is_mesh_sdf: 0=DistanceField|1=EditMesh, src_ptr, out_mesh, pitch, mat_id)
-// Exposed cleanly through to_mesh_qef & remesh_voxel_qef!
-
+// Evaluates either analytic DistanceField (is_mesh=0) or authoritative Mesh-SDF (is_mesh=1) at pt.
 align 4
-to_mesh_qef:
+_dc_eval_sdf:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let t0 @ abi.t0
+        frame save abi.lr, align 16
+            t0 = a0
+            a0 = a1
+            a1 = a2
+            if t0 == 0 then
+                invoke sdf.sdf_eval_point
+            else
+                a2 = 0
+                invoke msdf.msdf_eval_mesh
+            end
+        end
+        ret
+    end
+
+// Shared QEF dual contourer with per-edge X/Y/Z Hermite crossing cache (computes each sign-change edge once instead of 4x!)
+// _dc_qef_contour(arg0=is_mesh, arg1=src_ptr, arg2=*EditMesh out, arg3=*f64 bounds6, arg4=pitch_f64, arg5=mat_id) -> ret0=REGI_OK|err
+align 4
+_dc_qef_contour:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(pt: u8[24], cmin: u8[24], cmax: u8[24], ept: u8[24], enrm: u8[24], vpos: u8[24], qef: u8[112], bmin: u64[3], nx: u64, ny: u64, nz: u64, pitch: u64, mat_id: u64, grid_sz: u64, vals_p: u64, vids_p: u64, ix: u64, iy: u64, iz: u64, c0: u64, c1: u64, v0: u64, v1: u64, v2: u64, v3: u64, ei: u64, ea: u64, eb: u64, d0: u64), align 16
-            let df @ abi.s0, mesh @ abi.s1, idx @ abi.s2, stride_y @ abi.s3
-            df = a0
-            mesh = a1
-            mem64[stack + frame.pitch] = a2
-            mem64[stack + frame.mat_id] = a3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pt: u8[24], cmin: u8[24], cmax: u8[24], vpos: u8[24], qef: u8[112], bmin: u64[3], dims: u64[3], is_mesh: u64, pitch: u64, grad_h: u64, mat_id: u64, grid_sz: u64, vals_p: u64, vids_p: u64, ecache_p: u64, ix: u64, iy: u64, iz: u64, c0: u64, c1: u64, ei: u64, ea: u64, eidx: u64, axis: u64, entry_p: u64, d0: u64), align 16
+            let src @ abi.s0, mesh @ abi.s1, idx @ abi.s2, stride_y @ abi.s3, plane_s @ abi.s4
+            mem64[stack + frame.is_mesh] = a0
+            src = a1
+            mesh = a2
+            idx = a3                                    // temporarily hold bounds6 ptr
+            mem64[stack + frame.pitch] = a4
+            mem64[stack + frame.mat_id] = a5
+
+            // grad_h = pitch * 0.25 (scaled to pitch!)
+            a0 = a4
+            movi @a1, QEF_F64_QUARTER
+            invoke fm.f64_mul
+            mem64[stack + frame.grad_h] = r0
 
             // Pad bbox by 2*pitch on every side so border is strictly positive -> guaranteed WT=1!
             a0 = mem64[stack + frame.pitch]
             movi @a1, QEF_F64_TWO
             invoke fm.f64_mul
-            mem64[stack + frame.c0] = r0
+            mem64[stack + frame.c0] = r0                // pad = 2*pitch
 
-            a0 = mem32[df + tv.DistanceField.bbox_min + 0]
-            invoke fm.f32_to_f64_bits
-            a0 = r0
-            a1 = mem64[stack + frame.c0]
-            invoke fm.f64_sub
-            mem64[stack + frame.bmin + 0] = r0
-            a0 = mem32[df + tv.DistanceField.bbox_max + 0]
-            invoke fm.f32_to_f64_bits
-            a0 = r0
-            a1 = mem64[stack + frame.c0]
-            invoke fm.f64_add
-            a0 = r0
-            a1 = mem64[stack + frame.bmin + 0]
-            invoke fm.f64_sub
-            a0 = r0
-            a1 = mem64[stack + frame.pitch]
-            invoke fm.f64_div
-            a0 = r0
-            invoke fm.f64_to_i64_trunc
-            r0 += 2
-            if r0 >u 36 then
-                r0 = 36
+            // max_dim = (is_mesh == 0) ? 36 : 24
+            t0 = mem64[stack + frame.is_mesh]
+            if t0 == 0 then
+                t1 = 36
+            else
+                t1 = 24
             end
-            if r0 <u 4 then
-                r0 = 4
-            end
-            mem64[stack + frame.nx] = r0
+            mem64[stack + frame.c1] = t1                // max_dim
 
-            a0 = mem32[df + tv.DistanceField.bbox_min + 4]
-            invoke fm.f32_to_f64_bits
-            a0 = r0
-            a1 = mem64[stack + frame.c0]
-            invoke fm.f64_sub
-            mem64[stack + frame.bmin + 8] = r0
-            a0 = mem32[df + tv.DistanceField.bbox_max + 4]
-            invoke fm.f32_to_f64_bits
-            a0 = r0
-            a1 = mem64[stack + frame.c0]
-            invoke fm.f64_add
-            a0 = r0
-            a1 = mem64[stack + frame.bmin + 8]
-            invoke fm.f64_sub
-            a0 = r0
-            a1 = mem64[stack + frame.pitch]
-            invoke fm.f64_div
-            a0 = r0
-            invoke fm.f64_to_i64_trunc
-            r0 += 2
-            if r0 >u 36 then
-                r0 = 36
-            end
-            if r0 <u 4 then
-                r0 = 4
-            end
-            mem64[stack + frame.ny] = r0
+            // Compute bmin[k] and dims[k] for k = 0, 1, 2
+            t0 = 0
+            mem64[stack + frame.ei] = t0
+            while t0 <u 3 do
+                a2 = t0
+                a2 <<= 3
+                a0 = mem64[idx + a2]                    // bounds6[k] = min
+                a1 = mem64[stack + frame.c0]
+                invoke fm.f64_sub
+                t0 = mem64[stack + frame.ei]
+                a2 = t0
+                a2 <<= 3
+                addr_stack @t1, frame.bmin
+                mem64[t1 + a2] = r0
 
-            a0 = mem32[df + tv.DistanceField.bbox_min + 8]
-            invoke fm.f32_to_f64_bits
-            a0 = r0
-            a1 = mem64[stack + frame.c0]
-            invoke fm.f64_sub
-            mem64[stack + frame.bmin + 16] = r0
-            a0 = mem32[df + tv.DistanceField.bbox_max + 8]
-            invoke fm.f32_to_f64_bits
-            a0 = r0
-            a1 = mem64[stack + frame.c0]
-            invoke fm.f64_add
-            a0 = r0
-            a1 = mem64[stack + frame.bmin + 16]
-            invoke fm.f64_sub
-            a0 = r0
-            a1 = mem64[stack + frame.pitch]
-            invoke fm.f64_div
-            a0 = r0
-            invoke fm.f64_to_i64_trunc
-            r0 += 2
-            if r0 >u 36 then
-                r0 = 36
-            end
-            if r0 <u 4 then
-                r0 = 4
-            end
-            mem64[stack + frame.nz] = r0
+                a3 = a2
+                a3 += 24                                // bounds6[k+3] = max
+                a0 = mem64[idx + a3]
+                a1 = mem64[stack + frame.c0]
+                invoke fm.f64_add
+                t0 = mem64[stack + frame.ei]
+                a2 = t0
+                a2 <<= 3
+                addr_stack @t1, frame.bmin
+                a1 = mem64[t1 + a2]
+                a0 = r0
+                invoke fm.f64_sub
+                a0 = r0
+                a1 = mem64[stack + frame.pitch]
+                invoke fm.f64_div
+                a0 = r0
+                invoke fm.f64_to_i64_trunc
+                r0 += 2
+                t1 = mem64[stack + frame.c1]            // max_dim
+                if r0 >u t1 then
+                    r0 = t1
+                end
+                if r0 <u 4 then
+                    r0 = 4
+                end
+                t0 = mem64[stack + frame.ei]
+                a2 = t0
+                a2 <<= 3
+                addr_stack @t1, frame.dims
+                mem64[t1 + a2] = r0
 
-            // Allocate 768 KiB temp grid (36^3 * 12 B = 559 KiB)
-            movi @a0, 786432
+                t0 += 1
+                mem64[stack + frame.ei] = t0
+            end
+
+            // Allocate single demand-paged temp mmap:
+            //   vals:   N * 8 B   (f64 SDF values)
+            //   vids:   N * 4 B   (u32 cell dual vertex IDs)
+            //   ecache: 3 * N * 64 B (per-edge Hermite cache: [ept(24B), enrm(24B), valid(8B), pad(8B)])
+            stride_y = mem64[stack + frame.dims + 0]    // nx
+            plane_s = mem64[stack + frame.dims + 8]     // ny
+            plane_s *= stride_y                         // nx * ny
+            t0 = mem64[stack + frame.dims + 16]         // nz
+            t0 *= plane_s                               // N = nx * ny * nz
+
+            a2 = t0
+            a2 <<= 3                                    // vids_off = N * 8
+            mem64[stack + frame.c0] = a2
+
+            a3 = t0
+            a3 <<= 2                                    // N * 4
+            a3 += a2                                    // N * 12
+            a3 += 63
+            a3 &= -64                                   // ecache_off = align64(N * 12)
+            mem64[stack + frame.c1] = a3
+
+            a0 = t0
+            a0 <<= 7                                    // N * 128
+            t1 = t0
+            t1 <<= 6                                    // N * 64
+            a0 += t1                                    // N * 192 = 3 * N * 64
+            a0 += a3                                    // total grid_sz
             mem64[stack + frame.grid_sz] = a0
             a1 = sys.PROT_READ | sys.PROT_WRITE
             invoke linux.mmap_anon
@@ -706,15 +768,17 @@ to_mesh_qef:
                 r0 = abi0.REGI_ERR_OOM
             else
                 mem64[stack + frame.vals_p] = r0
-                movi @t0, 524288
-                r0 += t0
-                mem64[stack + frame.vids_p] = r0
-                stride_y = mem64[stack + frame.nx]
+                t0 = mem64[stack + frame.c0]
+                t0 += r0
+                mem64[stack + frame.vids_p] = t0
+                t0 = mem64[stack + frame.c1]
+                t0 += r0
+                mem64[stack + frame.ecache_p] = t0
 
-                // 1. Sample DistanceField at every corner (ix, iy, iz)
+                // 1. Sample SDF at every corner (ix, iy, iz)
                 t0 = 0
                 mem64[stack + frame.iz] = t0
-                t1 = mem64[stack + frame.nz]
+                t1 = mem64[stack + frame.dims + 16]
                 while t0 <u t1 do
                     a0 = t0
                     invoke fm.i64_to_f64
@@ -729,7 +793,7 @@ to_mesh_qef:
 
                     t0 = 0
                     mem64[stack + frame.iy] = t0
-                    t1 = mem64[stack + frame.ny]
+                    t1 = mem64[stack + frame.dims + 8]
                     while t0 <u t1 do
                         a0 = t0
                         invoke fm.i64_to_f64
@@ -744,7 +808,7 @@ to_mesh_qef:
 
                         t0 = 0
                         mem64[stack + frame.ix] = t0
-                        t1 = mem64[stack + frame.nx]
+                        t1 = mem64[stack + frame.dims + 0]
                         while t0 <u t1 do
                             a0 = t0
                             invoke fm.i64_to_f64
@@ -757,16 +821,16 @@ to_mesh_qef:
                             addr_stack @t0, frame.pt
                             mem64[t0 + 0] = r0
 
-                            a0 = df
-                            addr_stack @a1, frame.pt
-                            invoke sdf.sdf_eval_point
+                            a0 = mem64[stack + frame.is_mesh]
+                            a1 = src
+                            addr_stack @a2, frame.pt
+                            invoke _dc_eval_sdf
 
                             idx = mem64[stack + frame.iz]
-                            t1 = mem64[stack + frame.ny]
-                            idx *= t1
+                            idx *= plane_s
                             t1 = mem64[stack + frame.iy]
+                            t1 *= stride_y
                             idx += t1
-                            idx *= stride_y
                             t1 = mem64[stack + frame.ix]
                             idx += t1
                             idx <<= 3
@@ -776,45 +840,42 @@ to_mesh_qef:
                             t0 = mem64[stack + frame.ix]
                             t0 += 1
                             mem64[stack + frame.ix] = t0
-                            t1 = mem64[stack + frame.nx]
+                            t1 = mem64[stack + frame.dims + 0]
                         end
                         t0 = mem64[stack + frame.iy]
                         t0 += 1
                         mem64[stack + frame.iy] = t0
-                        t1 = mem64[stack + frame.ny]
+                        t1 = mem64[stack + frame.dims + 8]
                     end
                     t0 = mem64[stack + frame.iz]
                     t0 += 1
                     mem64[stack + frame.iz] = t0
-                    t1 = mem64[stack + frame.nz]
+                    t1 = mem64[stack + frame.dims + 16]
                 end
 
-                // 2. For every sign-change cell: gather exact Hermite crossings on all 12 cell edges -> QEF 3x3 solve!
+                // 2. For every sign-change cell: gather cached Hermite crossings on all 12 cell edges -> QEF 3x3 solve!
                 t0 = 0
                 mem64[stack + frame.iz] = t0
-                t1 = mem64[stack + frame.nz]
+                t1 = mem64[stack + frame.dims + 16]
                 t1 -= 1
                 while t0 <u t1 do
                     t0 = 0
                     mem64[stack + frame.iy] = t0
-                    t1 = mem64[stack + frame.ny]
+                    t1 = mem64[stack + frame.dims + 8]
                     t1 -= 1
                     while t0 <u t1 do
                         t0 = 0
                         mem64[stack + frame.ix] = t0
-                        t1 = mem64[stack + frame.nx]
+                        t1 = mem64[stack + frame.dims + 0]
                         t1 -= 1
                         while t0 <u t1 do
                             idx = mem64[stack + frame.iz]
-                            a0 = mem64[stack + frame.ny]
-                            idx *= a0
+                            idx *= plane_s
                             a0 = mem64[stack + frame.iy]
+                            a0 *= stride_y
                             idx += a0
-                            idx *= stride_y
                             a0 = mem64[stack + frame.ix]
                             idx += a0
-                            a3 = mem64[stack + frame.ny]
-                            a3 *= stride_y
                             a1 = mem64[stack + frame.vals_p]
 
                             // Count negative corners among 8 cell corners
@@ -844,27 +905,27 @@ to_mesh_qef:
                             t0 >>= 63
                             a2 += t0
                             a0 = idx
-                            a0 += a3
+                            a0 += plane_s
                             a0 <<= 3
                             t0 = mem64[a1 + a0]
                             t0 >>= 63
                             a2 += t0
                             a0 = idx
-                            a0 += a3
+                            a0 += plane_s
                             a0 += 1
                             a0 <<= 3
                             t0 = mem64[a1 + a0]
                             t0 >>= 63
                             a2 += t0
                             a0 = idx
-                            a0 += a3
+                            a0 += plane_s
                             a0 += stride_y
                             a0 <<= 3
                             t0 = mem64[a1 + a0]
                             t0 >>= 63
                             a2 += t0
                             a0 = idx
-                            a0 += a3
+                            a0 += plane_s
                             a0 += stride_y
                             a0 += 1
                             a0 <<= 3
@@ -926,19 +987,18 @@ to_mesh_qef:
                                     addr_stack @a0, frame.qef
                                     invoke qef_init
 
-                                    // Sample all 12 cell edges: ei = 0..3 (X edges), 4..7 (Y edges), 8..11 (Z edges)
+                                    // Sample all 12 cell edges with per-edge Hermite cache:
+                                    //   ei = 0..3 (X edges, axis=0), 4..7 (Y edges, axis=1), 8..11 (Z edges, axis=2)
                                     t0 = 0
                                     mem64[stack + frame.ei] = t0
                                     while t0 <u 12 do
-                                        // Decode edge endpoints (ea, eb) as corner bitmasks 0..7: bit0=dx, bit1=dy, bit2=dz
+                                        // Decode base corner bitmask ea (0..7), axis (0..2), eidx, and step_axis
                                         if t0 <u 4 then
-                                            // X edge: dy=t0&1, dz=(t0>>1)&1, dx: 0->1
                                             a0 = t0
-                                            a0 <<= 1
-                                            a1 = a0
-                                            a1 |= 1
+                                            a0 <<= 1                    // ea: dx=0, dy=t0&1, dz=(t0>>1)&1
+                                            a1 = 0                      // axis = 0 (+X)
+                                            a3 = 1                      // step_axis = 1
                                         elseif t0 <u 8 then
-                                            // Y edge: k=t0-4, dx=k&1, dz=(k>>1)&1, dy: 0->1
                                             a2 = t0
                                             a2 -= 4
                                             a0 = a2
@@ -946,22 +1006,19 @@ to_mesh_qef:
                                             a1 = a2
                                             a1 &= 2
                                             a1 <<= 1
-                                            a0 |= a1
-                                            a1 = a0
-                                            a1 |= 2
+                                            a0 |= a1                    // ea: dx=k&1, dy=0, dz=(k>>1)&1
+                                            a1 = 1                      // axis = 1 (+Y)
+                                            a3 = stride_y               // step_axis = nx
                                         else
-                                            // Z edge: k=t0-8, dx=k&1, dy=(k>>1)&1, dz: 0->1
                                             a0 = t0
-                                            a0 -= 8
-                                            a1 = a0
-                                            a1 |= 4
+                                            a0 -= 8                     // ea: dx=k&1, dy=(k>>1)&1, dz=0
+                                            a1 = 2                      // axis = 2 (+Z)
+                                            a3 = plane_s                // step_axis = nx*ny
                                         end
                                         mem64[stack + frame.ea] = a0
-                                        mem64[stack + frame.eb] = a1
+                                        mem64[stack + frame.axis] = a1
 
-                                        // Compute corner grid values d_a, d_b
-                                        a3 = mem64[stack + frame.ny]
-                                        a3 *= stride_y
+                                        // eidx = idx + (ea&1) + ((ea&2)?stride_y:0) + ((ea&4)?plane_s:0)
                                         a2 = idx
                                         t0 = a0
                                         t0 &= 1
@@ -974,180 +1031,190 @@ to_mesh_qef:
                                         t0 = a0
                                         t0 &= 4
                                         if t0 ~= 0 then
-                                            a2 += a3
+                                            a2 += plane_s
                                         end
-                                        a2 <<= 3
-                                        t1 = mem64[stack + frame.vals_p]
-                                        a2 = mem64[t1 + a2]
-                                        mem64[stack + frame.c0] = a2            // d_a
+                                        mem64[stack + frame.eidx] = a2
 
-                                        a2 = idx
-                                        t0 = a1
-                                        t0 &= 1
-                                        a2 += t0
-                                        t0 = a1
-                                        t0 &= 2
-                                        if t0 ~= 0 then
-                                            a2 += stride_y
-                                        end
-                                        t0 = a1
-                                        t0 &= 4
-                                        if t0 ~= 0 then
-                                            a2 += a3
-                                        end
-                                        a2 <<= 3
+                                        // Load d_a = vals[eidx], d_b = vals[eidx + step_axis]
                                         t1 = mem64[stack + frame.vals_p]
+                                        a0 = a2
+                                        a0 <<= 3
+                                        a0 = mem64[t1 + a0]
+                                        mem64[stack + frame.c0] = a0    // d_a
+
+                                        a2 += a3
+                                        a2 <<= 3
                                         a2 = mem64[t1 + a2]
-                                        mem64[stack + frame.c1] = a2            // d_b
+                                        mem64[stack + frame.c1] = a2    // d_b
 
                                         // Check sign flip on edge
-                                        t0 = mem64[stack + frame.c0]
+                                        t0 = a0
                                         t0 >>= 63
                                         t1 = a2
                                         t1 >>= 63
                                         if t0 ~= t1 then
-                                            // Linear root t_e = d_a / (d_a - d_b) in [0, 1]
-                                            a0 = mem64[stack + frame.c0]
-                                            a1 = mem64[stack + frame.c1]
-                                            invoke fm.f64_sub
-                                            a1 = r0
-                                            a0 = mem64[stack + frame.c0]
-                                            invoke fm.f64_div
-                                            a0 = r0
-                                            a1 = 0
-                                            invoke fm.f64_max
-                                            a0 = r0
-                                            movi @a1, QEF_F64_ONE
-                                            invoke fm.f64_min
-                                            mem64[stack + frame.d0] = r0        // t_e
+                                            // Look up edge cache entry: ecache_p + ((eidx * 3 + axis) << 6)
+                                            a0 = mem64[stack + frame.eidx]
+                                            t1 = a0
+                                            a0 <<= 1
+                                            a0 += t1
+                                            t0 = mem64[stack + frame.axis]
+                                            a0 += t0
+                                            a0 <<= 6
+                                            t1 = mem64[stack + frame.ecache_p]
+                                            a0 += t1
+                                            mem64[stack + frame.entry_p] = a0
 
-                                            // Interpolate crossing point ept = lerp(corner_a, corner_b, t_e)
-                                            // Start from corner_a coords
-                                            t0 = mem64[stack + frame.ea]
-                                            addr_stack @a0, frame.cmin
-                                            addr_stack @a1, frame.cmax
-                                            addr_stack @a2, frame.ept
-                                            t1 = t0
-                                            t1 &= 1
-                                            if t1 ~= 0 then
-                                                t1 = mem64[a1 + 0]
-                                            else
-                                                t1 = mem64[a0 + 0]
-                                            end
-                                            mem64[a2 + 0] = t1
-                                            t1 = t0
-                                            t1 &= 2
-                                            if t1 ~= 0 then
-                                                t1 = mem64[a1 + 8]
-                                            else
-                                                t1 = mem64[a0 + 8]
-                                            end
-                                            mem64[a2 + 8] = t1
-                                            t1 = t0
-                                            t1 &= 4
-                                            if t1 ~= 0 then
-                                                t1 = mem64[a1 + 16]
-                                            else
-                                                t1 = mem64[a0 + 16]
-                                            end
-                                            mem64[a2 + 16] = t1
-
-                                            // Add t_e * pitch along edge axis (ei < 4 -> X, ei < 8 -> Y, else Z)
-                                            a0 = mem64[stack + frame.d0]
-                                            a1 = mem64[stack + frame.pitch]
-                                            invoke fm.f64_mul
-                                            t0 = mem64[stack + frame.ei]
-                                            addr_stack @a2, frame.ept
-                                            if t0 <u 4 then
+                                            t0 = mem64[a0 + 48]         // valid?
+                                            if t0 == 0 then
+                                                // Cache miss: compute Hermite crossing point & normal ONCE for all 4 sharing cells!
+                                                // t_e = clamp(d_a / (d_a - d_b), 0, 1)
+                                                a0 = mem64[stack + frame.c0]
+                                                a1 = mem64[stack + frame.c1]
+                                                invoke fm.f64_sub
                                                 a1 = r0
+                                                a0 = mem64[stack + frame.c0]
+                                                invoke fm.f64_div
+                                                a0 = r0
+                                                a1 = 0
+                                                invoke fm.f64_max
+                                                a0 = r0
+                                                movi @a1, QEF_F64_ONE
+                                                invoke fm.f64_min
+                                                mem64[stack + frame.d0] = r0
+
+                                                // Store corner_a coords into entry[0..16]
+                                                t0 = mem64[stack + frame.ea]
+                                                addr_stack @a0, frame.cmin
+                                                addr_stack @a1, frame.cmax
+                                                a2 = mem64[stack + frame.entry_p]
+                                                t1 = t0
+                                                t1 &= 1
+                                                if t1 ~= 0 then
+                                                    t1 = mem64[a1 + 0]
+                                                else
+                                                    t1 = mem64[a0 + 0]
+                                                end
+                                                mem64[a2 + 0] = t1
+                                                t1 = t0
+                                                t1 &= 2
+                                                if t1 ~= 0 then
+                                                    t1 = mem64[a1 + 8]
+                                                else
+                                                    t1 = mem64[a0 + 8]
+                                                end
+                                                mem64[a2 + 8] = t1
+                                                t1 = t0
+                                                t1 &= 4
+                                                if t1 ~= 0 then
+                                                    t1 = mem64[a1 + 16]
+                                                else
+                                                    t1 = mem64[a0 + 16]
+                                                end
+                                                mem64[a2 + 16] = t1
+
+                                                // Add t_e * pitch along edge axis
+                                                a0 = mem64[stack + frame.d0]
+                                                a1 = mem64[stack + frame.pitch]
+                                                invoke fm.f64_mul
+                                                t0 = mem64[stack + frame.axis]
+                                                t0 <<= 3                // 0, 8, or 16
+                                                a2 = mem64[stack + frame.entry_p]
+                                                a1 = r0
+                                                a0 = mem64[a2 + t0]
+                                                invoke fm.f64_add
+                                                t0 = mem64[stack + frame.axis]
+                                                t0 <<= 3
+                                                a2 = mem64[stack + frame.entry_p]
+                                                mem64[a2 + t0] = r0
+
+                                                // Evaluate SDF at ept and 3 forward-diff points with h = pitch * 0.25
+                                                a0 = mem64[stack + frame.is_mesh]
+                                                a1 = src
+                                                a2 = mem64[stack + frame.entry_p]
+                                                invoke _dc_eval_sdf
+                                                mem64[stack + frame.d0] = r0
+
+                                                // Copy ept into frame.pt for perturbation
+                                                a2 = mem64[stack + frame.entry_p]
+                                                addr_stack @t0, frame.pt
+                                                t1 = mem64[a2 + 0]
+                                                mem64[t0 + 0] = t1
+                                                t1 = mem64[a2 + 8]
+                                                mem64[t0 + 8] = t1
+                                                t1 = mem64[a2 + 16]
+                                                mem64[t0 + 16] = t1
+
+                                                // +X gradient component
                                                 a0 = mem64[a2 + 0]
+                                                a1 = mem64[stack + frame.grad_h]
                                                 invoke fm.f64_add
-                                                addr_stack @t0, frame.ept
+                                                addr_stack @t0, frame.pt
                                                 mem64[t0 + 0] = r0
-                                            elseif t0 <u 8 then
-                                                a1 = r0
+                                                a0 = mem64[stack + frame.is_mesh]
+                                                a1 = src
+                                                addr_stack @a2, frame.pt
+                                                invoke _dc_eval_sdf
+                                                a0 = r0
+                                                a1 = mem64[stack + frame.d0]
+                                                invoke fm.f64_sub
+                                                a2 = mem64[stack + frame.entry_p]
+                                                mem64[a2 + 24] = r0
+                                                t1 = mem64[a2 + 0]
+                                                addr_stack @t0, frame.pt
+                                                mem64[t0 + 0] = t1
+
+                                                // +Y gradient component
                                                 a0 = mem64[a2 + 8]
+                                                a1 = mem64[stack + frame.grad_h]
                                                 invoke fm.f64_add
-                                                addr_stack @t0, frame.ept
+                                                addr_stack @t0, frame.pt
                                                 mem64[t0 + 8] = r0
-                                            else
-                                                a1 = r0
+                                                a0 = mem64[stack + frame.is_mesh]
+                                                a1 = src
+                                                addr_stack @a2, frame.pt
+                                                invoke _dc_eval_sdf
+                                                a0 = r0
+                                                a1 = mem64[stack + frame.d0]
+                                                invoke fm.f64_sub
+                                                a2 = mem64[stack + frame.entry_p]
+                                                mem64[a2 + 32] = r0
+                                                t1 = mem64[a2 + 8]
+                                                addr_stack @t0, frame.pt
+                                                mem64[t0 + 8] = t1
+
+                                                // +Z gradient component
                                                 a0 = mem64[a2 + 16]
+                                                a1 = mem64[stack + frame.grad_h]
                                                 invoke fm.f64_add
-                                                addr_stack @t0, frame.ept
+                                                addr_stack @t0, frame.pt
                                                 mem64[t0 + 16] = r0
+                                                a0 = mem64[stack + frame.is_mesh]
+                                                a1 = src
+                                                addr_stack @a2, frame.pt
+                                                invoke _dc_eval_sdf
+                                                a0 = r0
+                                                a1 = mem64[stack + frame.d0]
+                                                invoke fm.f64_sub
+                                                a2 = mem64[stack + frame.entry_p]
+                                                mem64[a2 + 40] = r0
+
+                                                // Normalize enrm in place at entry[24..40]
+                                                a0 = a2
+                                                a0 += 24
+                                                a1 = a0
+                                                invoke fm.vec3_norm
+
+                                                a2 = mem64[stack + frame.entry_p]
+                                                t0 = 1
+                                                mem64[a2 + 48] = t0     // mark cached!
                                             end
 
-                                            // Analytic SDF gradient normal at ept -> normalize -> qef_add_plane!
-                                            a0 = df
-                                            addr_stack @a1, frame.ept
-                                            invoke sdf.sdf_eval_point
-                                            mem64[stack + frame.d0] = r0
-
-                                            addr_stack @t0, frame.ept
-                                            a0 = mem64[t0 + 0]
-                                            mem64[stack + frame.c0] = a0
-                                            movi @a1, QEF_F64_GRAD_H
-                                            invoke fm.f64_add
-                                            addr_stack @t0, frame.ept
-                                            mem64[t0 + 0] = r0
-                                            a0 = df
-                                            addr_stack @a1, frame.ept
-                                            invoke sdf.sdf_eval_point
-                                            a0 = r0
-                                            a1 = mem64[stack + frame.d0]
-                                            invoke fm.f64_sub
-                                            addr_stack @t0, frame.enrm
-                                            mem64[t0 + 0] = r0
-                                            addr_stack @t0, frame.ept
-                                            a0 = mem64[stack + frame.c0]
-                                            mem64[t0 + 0] = a0
-
-                                            addr_stack @t0, frame.ept
-                                            a0 = mem64[t0 + 8]
-                                            mem64[stack + frame.c0] = a0
-                                            movi @a1, QEF_F64_GRAD_H
-                                            invoke fm.f64_add
-                                            addr_stack @t0, frame.ept
-                                            mem64[t0 + 8] = r0
-                                            a0 = df
-                                            addr_stack @a1, frame.ept
-                                            invoke sdf.sdf_eval_point
-                                            a0 = r0
-                                            a1 = mem64[stack + frame.d0]
-                                            invoke fm.f64_sub
-                                            addr_stack @t0, frame.enrm
-                                            mem64[t0 + 8] = r0
-                                            addr_stack @t0, frame.ept
-                                            a0 = mem64[stack + frame.c0]
-                                            mem64[t0 + 8] = a0
-
-                                            addr_stack @t0, frame.ept
-                                            a0 = mem64[t0 + 16]
-                                            mem64[stack + frame.c0] = a0
-                                            movi @a1, QEF_F64_GRAD_H
-                                            invoke fm.f64_add
-                                            addr_stack @t0, frame.ept
-                                            mem64[t0 + 16] = r0
-                                            a0 = df
-                                            addr_stack @a1, frame.ept
-                                            invoke sdf.sdf_eval_point
-                                            a0 = r0
-                                            a1 = mem64[stack + frame.d0]
-                                            invoke fm.f64_sub
-                                            addr_stack @t0, frame.enrm
-                                            mem64[t0 + 16] = r0
-                                            addr_stack @t0, frame.ept
-                                            a0 = mem64[stack + frame.c0]
-                                            mem64[t0 + 16] = a0
-
-                                            addr_stack @a0, frame.enrm
-                                            addr_stack @a1, frame.enrm
-                                            invoke fm.vec3_norm
-
+                                            // Add cached Hermite plane (entry+0, entry+24) to cell QEF!
                                             addr_stack @a0, frame.qef
-                                            addr_stack @a1, frame.ept
-                                            addr_stack @a2, frame.enrm
+                                            a1 = mem64[stack + frame.entry_p]
+                                            a2 = a1
+                                            a2 += 24
                                             invoke qef_add_plane
                                         end
 
@@ -1179,257 +1246,29 @@ to_mesh_qef:
                             t0 = mem64[stack + frame.ix]
                             t0 += 1
                             mem64[stack + frame.ix] = t0
-                            t1 = mem64[stack + frame.nx]
+                            t1 = mem64[stack + frame.dims + 0]
                             t1 -= 1
                         end
                         t0 = mem64[stack + frame.iy]
                         t0 += 1
                         mem64[stack + frame.iy] = t0
-                        t1 = mem64[stack + frame.ny]
+                        t1 = mem64[stack + frame.dims + 8]
                         t1 -= 1
                     end
                     t0 = mem64[stack + frame.iz]
                     t0 += 1
                     mem64[stack + frame.iz] = t0
-                    t1 = mem64[stack + frame.nz]
+                    t1 = mem64[stack + frame.dims + 16]
                     t1 -= 1
                 end
 
-                // 3. Emit oriented dual quads for every interior sign-change grid edge (WT=1, NM=0, B=0!)
-                t0 = 1
-                mem64[stack + frame.iz] = t0
-                t1 = mem64[stack + frame.nz]
-                t1 -= 1
-                while t0 <u t1 do
-                    t0 = 1
-                    mem64[stack + frame.iy] = t0
-                    t1 = mem64[stack + frame.ny]
-                    t1 -= 1
-                    while t0 <u t1 do
-                        t0 = 1
-                        mem64[stack + frame.ix] = t0
-                        t1 = mem64[stack + frame.nx]
-                        t1 -= 1
-                        while t0 <u t1 do
-                            idx = mem64[stack + frame.iz]
-                            a0 = mem64[stack + frame.ny]
-                            idx *= a0
-                            a0 = mem64[stack + frame.iy]
-                            idx += a0
-                            idx *= stride_y
-                            a0 = mem64[stack + frame.ix]
-                            idx += a0
-                            a3 = mem64[stack + frame.ny]
-                            a3 *= stride_y
-                            a1 = mem64[stack + frame.vals_p]
-
-                            a0 = idx
-                            a0 <<= 3
-                            t0 = mem64[a1 + a0]
-                            t0 >>= 63
-                            mem64[stack + frame.c0] = t0
-
-                            // +X edge
-                            a0 = idx
-                            a0 += 1
-                            a0 <<= 3
-                            t1 = mem64[a1 + a0]
-                            t1 >>= 63
-                            t0 = mem64[stack + frame.c0]
-                            if t0 ~= t1 then
-                                a2 = mem64[stack + frame.vids_p]
-                                a0 = idx
-                                a0 -= stride_y
-                                a0 -= a3
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v0] = a0
-                                a0 = idx
-                                a0 -= a3
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v1] = a0
-                                a0 = idx
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v2] = a0
-                                a0 = idx
-                                a0 -= stride_y
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v3] = a0
-
-                                if t0 ~= 0 then
-                                    a0 = mesh
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v1]
-                                    a3 = mem64[stack + frame.v2]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                    a0 = mesh
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v2]
-                                    a3 = mem64[stack + frame.v3]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                else
-                                    a0 = mesh
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v2]
-                                    a3 = mem64[stack + frame.v1]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                    a0 = mesh
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v3]
-                                    a3 = mem64[stack + frame.v2]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                end
-                            end
-
-                            // +Y edge
-                            a3 = mem64[stack + frame.ny]
-                            a3 *= stride_y
-                            a1 = mem64[stack + frame.vals_p]
-                            a0 = idx
-                            a0 += stride_y
-                            a0 <<= 3
-                            t1 = mem64[a1 + a0]
-                            t1 >>= 63
-                            t0 = mem64[stack + frame.c0]
-                            if t0 ~= t1 then
-                                a2 = mem64[stack + frame.vids_p]
-                                a0 = idx
-                                a0 -= 1
-                                a0 -= a3
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v0] = a0
-                                a0 = idx
-                                a0 -= 1
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v1] = a0
-                                a0 = idx
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v2] = a0
-                                a0 = idx
-                                a0 -= a3
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v3] = a0
-
-                                if t0 ~= 0 then
-                                    a0 = mesh
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v1]
-                                    a3 = mem64[stack + frame.v2]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                    a0 = mesh
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v2]
-                                    a3 = mem64[stack + frame.v3]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                else
-                                    a0 = mesh
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v2]
-                                    a3 = mem64[stack + frame.v1]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                    a0 = mesh
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v3]
-                                    a3 = mem64[stack + frame.v2]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                end
-                            end
-
-                            // +Z edge
-                            a3 = mem64[stack + frame.ny]
-                            a3 *= stride_y
-                            a1 = mem64[stack + frame.vals_p]
-                            a0 = idx
-                            a0 += a3
-                            a0 <<= 3
-                            t1 = mem64[a1 + a0]
-                            t1 >>= 63
-                            t0 = mem64[stack + frame.c0]
-                            if t0 ~= t1 then
-                                a2 = mem64[stack + frame.vids_p]
-                                a0 = idx
-                                a0 -= 1
-                                a0 -= stride_y
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v0] = a0
-                                a0 = idx
-                                a0 -= stride_y
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v1] = a0
-                                a0 = idx
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v2] = a0
-                                a0 = idx
-                                a0 -= 1
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v3] = a0
-
-                                if t0 ~= 0 then
-                                    a0 = mesh
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v1]
-                                    a3 = mem64[stack + frame.v2]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                    a0 = mesh
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v2]
-                                    a3 = mem64[stack + frame.v3]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                else
-                                    a0 = mesh
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v2]
-                                    a3 = mem64[stack + frame.v1]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                    a0 = mesh
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v3]
-                                    a3 = mem64[stack + frame.v2]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                end
-                            end
-
-                            t0 = mem64[stack + frame.ix]
-                            t0 += 1
-                            mem64[stack + frame.ix] = t0
-                            t1 = mem64[stack + frame.nx]
-                            t1 -= 1
-                        end
-                        t0 = mem64[stack + frame.iy]
-                        t0 += 1
-                        mem64[stack + frame.iy] = t0
-                        t1 = mem64[stack + frame.ny]
-                        t1 -= 1
-                    end
-                    t0 = mem64[stack + frame.iz]
-                    t0 += 1
-                    mem64[stack + frame.iz] = t0
-                    t1 = mem64[stack + frame.nz]
-                    t1 -= 1
-                end
+                // 3. Emit oriented dual quads via shared contract-proven helper!
+                a0 = mem64[stack + frame.vals_p]
+                a1 = mem64[stack + frame.vids_p]
+                addr_stack @a2, frame.dims
+                a3 = mesh
+                a4 = mem64[stack + frame.mat_id]
+                invoke sdf.sdf_emit_dual_quads
 
                 a0 = mem64[stack + frame.vals_p]
                 a1 = mem64[stack + frame.grid_sz]
@@ -1440,723 +1279,102 @@ to_mesh_qef:
         ret
     end
 
-// ---- 3. Mesh-SDF -> QEF Voxel Remesher (EditMesh -> Authoritative Mesh-SDF -> QEF Dual Contouring -> WT=1!) ----
+// ---- 3. Analytic SDF -> Sharp-Feature QEF Dual Contouring ----
+align 4
+to_mesh_qef:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0
+        let t0 @ abi.t0
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(bounds: u64[6]), align 16
+            let df @ abi.s0, mesh @ abi.s1, pitch @ abi.s2, mat_id @ abi.s3
+            df = a0
+            mesh = a1
+            pitch = a2
+            mat_id = a3
+
+            // Convert f32 bbox_min/bbox_max to f64 bounds[6]
+            a0 = mem32[df + tv.DistanceField.bbox_min + 0]
+            invoke fm.f32_to_f64_bits
+            addr_stack @t0, frame.bounds
+            mem64[t0 + 0] = r0
+            a0 = mem32[df + tv.DistanceField.bbox_min + 4]
+            invoke fm.f32_to_f64_bits
+            addr_stack @t0, frame.bounds
+            mem64[t0 + 8] = r0
+            a0 = mem32[df + tv.DistanceField.bbox_min + 8]
+            invoke fm.f32_to_f64_bits
+            addr_stack @t0, frame.bounds
+            mem64[t0 + 16] = r0
+
+            a0 = mem32[df + tv.DistanceField.bbox_max + 0]
+            invoke fm.f32_to_f64_bits
+            addr_stack @t0, frame.bounds
+            mem64[t0 + 24] = r0
+            a0 = mem32[df + tv.DistanceField.bbox_max + 4]
+            invoke fm.f32_to_f64_bits
+            addr_stack @t0, frame.bounds
+            mem64[t0 + 32] = r0
+            a0 = mem32[df + tv.DistanceField.bbox_max + 8]
+            invoke fm.f32_to_f64_bits
+            addr_stack @t0, frame.bounds
+            mem64[t0 + 40] = r0
+
+            a0 = 0                                      // is_mesh = 0 (DistanceField)
+            a1 = df
+            a2 = mesh
+            addr_stack @a3, frame.bounds
+            a4 = pitch
+            a5 = mat_id
+            invoke _dc_qef_contour
+        end
+        ret
+    end
+
+// ---- 4. Mesh-SDF -> QEF Voxel Remesher (EditMesh -> Authoritative Mesh-SDF -> 3x3 QEF Dual Contouring -> WT=1!) ----
 align 4
 remesh_voxel_qef:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-        let r0 @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(inv: u8[96], pt: u8[24], cmin: u8[24], cmax: u8[24], ept: u8[24], enrm: u8[24], vpos: u8[24], qef: u8[112], bmin: u64[3], nx: u64, ny: u64, nz: u64, pitch: u64, mat_id: u64, grid_sz: u64, vals_p: u64, vids_p: u64, ix: u64, iy: u64, iz: u64, c0: u64, c1: u64, v0: u64, v1: u64, v2: u64, v3: u64, d0: u64), align 16
-            let src @ abi.s0, dst @ abi.s1, idx @ abi.s2, stride_y @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(inv: u8[96], bounds: u64[6]), align 16
+            let src @ abi.s0, dst @ abi.s1, pitch @ abi.s2, mat_id @ abi.s3
             src = a0
             dst = a1
-            mem64[stack + frame.pitch] = a2
-            mem64[stack + frame.mat_id] = a3
+            pitch = a2
+            mat_id = a3
 
             a0 = src
             addr_stack @a1, frame.inv
             invoke em.mesh_compute_invariants
 
-            // Pad AABB by 2*pitch
-            a0 = mem64[stack + frame.pitch]
-            movi @a1, QEF_F64_TWO
-            invoke fm.f64_mul
-            mem64[stack + frame.c0] = r0
-
             addr_stack @t0, frame.inv
-            a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
-            a1 = mem64[stack + frame.c0]
-            invoke fm.f64_sub
-            mem64[stack + frame.bmin + 0] = r0
-            addr_stack @t0, frame.inv
-            a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
-            a1 = mem64[stack + frame.c0]
-            invoke fm.f64_add
-            a0 = r0
-            a1 = mem64[stack + frame.bmin + 0]
-            invoke fm.f64_sub
-            a0 = r0
-            a1 = mem64[stack + frame.pitch]
-            invoke fm.f64_div
-            a0 = r0
-            invoke fm.f64_to_i64_trunc
-            r0 += 2
-            if r0 >u 24 then
-                r0 = 24
-            end
-            if r0 <u 4 then
-                r0 = 4
-            end
-            mem64[stack + frame.nx] = r0
+            addr_stack @a0, frame.bounds
+            t1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
+            mem64[a0 + 0] = t1
+            t1 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
+            mem64[a0 + 8] = t1
+            t1 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
+            mem64[a0 + 16] = t1
+            t1 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
+            mem64[a0 + 24] = t1
+            t1 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
+            mem64[a0 + 32] = t1
+            t1 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
+            mem64[a0 + 40] = t1
 
-            addr_stack @t0, frame.inv
-            a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
-            a1 = mem64[stack + frame.c0]
-            invoke fm.f64_sub
-            mem64[stack + frame.bmin + 8] = r0
-            addr_stack @t0, frame.inv
-            a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
-            a1 = mem64[stack + frame.c0]
-            invoke fm.f64_add
-            a0 = r0
-            a1 = mem64[stack + frame.bmin + 8]
-            invoke fm.f64_sub
-            a0 = r0
-            a1 = mem64[stack + frame.pitch]
-            invoke fm.f64_div
-            a0 = r0
-            invoke fm.f64_to_i64_trunc
-            r0 += 2
-            if r0 >u 24 then
-                r0 = 24
-            end
-            if r0 <u 4 then
-                r0 = 4
-            end
-            mem64[stack + frame.ny] = r0
-
-            addr_stack @t0, frame.inv
-            a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
-            a1 = mem64[stack + frame.c0]
-            invoke fm.f64_sub
-            mem64[stack + frame.bmin + 16] = r0
-            addr_stack @t0, frame.inv
-            a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
-            a1 = mem64[stack + frame.c0]
-            invoke fm.f64_add
-            a0 = r0
-            a1 = mem64[stack + frame.bmin + 16]
-            invoke fm.f64_sub
-            a0 = r0
-            a1 = mem64[stack + frame.pitch]
-            invoke fm.f64_div
-            a0 = r0
-            invoke fm.f64_to_i64_trunc
-            r0 += 2
-            if r0 >u 24 then
-                r0 = 24
-            end
-            if r0 <u 4 then
-                r0 = 4
-            end
-            mem64[stack + frame.nz] = r0
-
-            movi @a0, 262144
-            mem64[stack + frame.grid_sz] = a0
-            a1 = sys.PROT_READ | sys.PROT_WRITE
-            invoke linux.mmap_anon
-            if r0 <s 0 then
-                r0 = abi0.REGI_ERR_OOM
-            else
-                mem64[stack + frame.vals_p] = r0
-                movi @t0, 131072
-                r0 += t0
-                mem64[stack + frame.vids_p] = r0
-                stride_y = mem64[stack + frame.nx]
-
-                // 1. Sample authoritative Mesh-SDF (Voronoi + GWN) at every grid corner!
-                t0 = 0
-                mem64[stack + frame.iz] = t0
-                t1 = mem64[stack + frame.nz]
-                while t0 <u t1 do
-                    a0 = t0
-                    invoke fm.i64_to_f64
-                    a0 = r0
-                    a1 = mem64[stack + frame.pitch]
-                    invoke fm.f64_mul
-                    a0 = r0
-                    a1 = mem64[stack + frame.bmin + 16]
-                    invoke fm.f64_add
-                    addr_stack @t0, frame.pt
-                    mem64[t0 + 16] = r0
-
-                    t0 = 0
-                    mem64[stack + frame.iy] = t0
-                    t1 = mem64[stack + frame.ny]
-                    while t0 <u t1 do
-                        a0 = t0
-                        invoke fm.i64_to_f64
-                        a0 = r0
-                        a1 = mem64[stack + frame.pitch]
-                        invoke fm.f64_mul
-                        a0 = r0
-                        a1 = mem64[stack + frame.bmin + 8]
-                        invoke fm.f64_add
-                        addr_stack @t0, frame.pt
-                        mem64[t0 + 8] = r0
-
-                        t0 = 0
-                        mem64[stack + frame.ix] = t0
-                        t1 = mem64[stack + frame.nx]
-                        while t0 <u t1 do
-                            a0 = t0
-                            invoke fm.i64_to_f64
-                            a0 = r0
-                            a1 = mem64[stack + frame.pitch]
-                            invoke fm.f64_mul
-                            a0 = r0
-                            a1 = mem64[stack + frame.bmin + 0]
-                            invoke fm.f64_add
-                            addr_stack @t0, frame.pt
-                            mem64[t0 + 0] = r0
-
-                            a0 = src
-                            addr_stack @a1, frame.pt
-                            a2 = 0
-                            invoke msdf.msdf_eval_mesh
-
-                            idx = mem64[stack + frame.iz]
-                            t1 = mem64[stack + frame.ny]
-                            idx *= t1
-                            t1 = mem64[stack + frame.iy]
-                            idx += t1
-                            idx *= stride_y
-                            t1 = mem64[stack + frame.ix]
-                            idx += t1
-                            idx <<= 3
-                            t0 = mem64[stack + frame.vals_p]
-                            mem64[t0 + idx] = r0
-
-                            t0 = mem64[stack + frame.ix]
-                            t0 += 1
-                            mem64[stack + frame.ix] = t0
-                            t1 = mem64[stack + frame.nx]
-                        end
-                        t0 = mem64[stack + frame.iy]
-                        t0 += 1
-                        mem64[stack + frame.iy] = t0
-                        t1 = mem64[stack + frame.ny]
-                    end
-                    t0 = mem64[stack + frame.iz]
-                    t0 += 1
-                    mem64[stack + frame.iz] = t0
-                    t1 = mem64[stack + frame.nz]
-                end
-
-                // 2. Place dual vertices via cell-center + finite-diff Mesh-SDF projection (fast & exact!)
-                t0 = 0
-                mem64[stack + frame.iz] = t0
-                t1 = mem64[stack + frame.nz]
-                t1 -= 1
-                while t0 <u t1 do
-                    t0 = 0
-                    mem64[stack + frame.iy] = t0
-                    t1 = mem64[stack + frame.ny]
-                    t1 -= 1
-                    while t0 <u t1 do
-                        t0 = 0
-                        mem64[stack + frame.ix] = t0
-                        t1 = mem64[stack + frame.nx]
-                        t1 -= 1
-                        while t0 <u t1 do
-                            idx = mem64[stack + frame.iz]
-                            a0 = mem64[stack + frame.ny]
-                            idx *= a0
-                            a0 = mem64[stack + frame.iy]
-                            idx += a0
-                            idx *= stride_y
-                            a0 = mem64[stack + frame.ix]
-                            idx += a0
-                            a3 = mem64[stack + frame.ny]
-                            a3 *= stride_y
-                            a1 = mem64[stack + frame.vals_p]
-
-                            a2 = 0
-                            a0 = idx
-                            a0 <<= 3
-                            t0 = mem64[a1 + a0]
-                            t0 >>= 63
-                            a2 += t0
-                            a0 = idx
-                            a0 += 1
-                            a0 <<= 3
-                            t0 = mem64[a1 + a0]
-                            t0 >>= 63
-                            a2 += t0
-                            a0 = idx
-                            a0 += stride_y
-                            a0 <<= 3
-                            t0 = mem64[a1 + a0]
-                            t0 >>= 63
-                            a2 += t0
-                            a0 = idx
-                            a0 += stride_y
-                            a0 += 1
-                            a0 <<= 3
-                            t0 = mem64[a1 + a0]
-                            t0 >>= 63
-                            a2 += t0
-                            a0 = idx
-                            a0 += a3
-                            a0 <<= 3
-                            t0 = mem64[a1 + a0]
-                            t0 >>= 63
-                            a2 += t0
-                            a0 = idx
-                            a0 += a3
-                            a0 += 1
-                            a0 <<= 3
-                            t0 = mem64[a1 + a0]
-                            t0 >>= 63
-                            a2 += t0
-                            a0 = idx
-                            a0 += a3
-                            a0 += stride_y
-                            a0 <<= 3
-                            t0 = mem64[a1 + a0]
-                            t0 >>= 63
-                            a2 += t0
-                            a0 = idx
-                            a0 += a3
-                            a0 += stride_y
-                            a0 += 1
-                            a0 <<= 3
-                            t0 = mem64[a1 + a0]
-                            t0 >>= 63
-                            a2 += t0
-
-                            if a2 >u 0 then
-                                if a2 <u 8 then
-                                    // Cell center projected onto zero-set using 8-corner trilinear gradient!
-                                    a0 = mem64[stack + frame.ix]
-                                    invoke fm.i64_to_f64
-                                    a0 = r0
-                                    movi @a1, QEF_F64_HALF
-                                    invoke fm.f64_add
-                                    a0 = r0
-                                    a1 = mem64[stack + frame.pitch]
-                                    invoke fm.f64_mul
-                                    a0 = r0
-                                    a1 = mem64[stack + frame.bmin + 0]
-                                    invoke fm.f64_add
-                                    addr_stack @t0, frame.vpos
-                                    mem64[t0 + 0] = r0
-
-                                    a0 = mem64[stack + frame.iy]
-                                    invoke fm.i64_to_f64
-                                    a0 = r0
-                                    movi @a1, QEF_F64_HALF
-                                    invoke fm.f64_add
-                                    a0 = r0
-                                    a1 = mem64[stack + frame.pitch]
-                                    invoke fm.f64_mul
-                                    a0 = r0
-                                    a1 = mem64[stack + frame.bmin + 8]
-                                    invoke fm.f64_add
-                                    addr_stack @t0, frame.vpos
-                                    mem64[t0 + 8] = r0
-
-                                    a0 = mem64[stack + frame.iz]
-                                    invoke fm.i64_to_f64
-                                    a0 = r0
-                                    movi @a1, QEF_F64_HALF
-                                    invoke fm.f64_add
-                                    a0 = r0
-                                    a1 = mem64[stack + frame.pitch]
-                                    invoke fm.f64_mul
-                                    a0 = r0
-                                    a1 = mem64[stack + frame.bmin + 16]
-                                    invoke fm.f64_add
-                                    addr_stack @t0, frame.vpos
-                                    mem64[t0 + 16] = r0
-
-                                    // Compute exact Mesh-SDF d0 & gradient at cell center -> 1 exact QEF plane projection!
-                                    a0 = src
-                                    addr_stack @a1, frame.vpos
-                                    a2 = 0
-                                    invoke msdf.msdf_eval_mesh
-                                    mem64[stack + frame.d0] = r0
-
-                                    addr_stack @a0, frame.ept
-                                    addr_stack @a1, frame.vpos
-                                    a2 = 24
-                                    invoke mem.copy
-
-                                    addr_stack @t0, frame.ept
-                                    a0 = mem64[t0 + 0]
-                                    movi @a1, QEF_F64_GRAD_H
-                                    invoke fm.f64_add
-                                    addr_stack @t0, frame.ept
-                                    mem64[t0 + 0] = r0
-                                    a0 = src
-                                    addr_stack @a1, frame.ept
-                                    a2 = 0
-                                    invoke msdf.msdf_eval_mesh
-                                    a0 = r0
-                                    a1 = mem64[stack + frame.d0]
-                                    invoke fm.f64_sub
-                                    addr_stack @t0, frame.enrm
-                                    mem64[t0 + 0] = r0
-                                    addr_stack @t0, frame.vpos
-                                    a0 = mem64[t0 + 0]
-                                    addr_stack @t0, frame.ept
-                                    mem64[t0 + 0] = a0
-
-                                    addr_stack @t0, frame.ept
-                                    a0 = mem64[t0 + 8]
-                                    movi @a1, QEF_F64_GRAD_H
-                                    invoke fm.f64_add
-                                    addr_stack @t0, frame.ept
-                                    mem64[t0 + 8] = r0
-                                    a0 = src
-                                    addr_stack @a1, frame.ept
-                                    a2 = 0
-                                    invoke msdf.msdf_eval_mesh
-                                    a0 = r0
-                                    a1 = mem64[stack + frame.d0]
-                                    invoke fm.f64_sub
-                                    addr_stack @t0, frame.enrm
-                                    mem64[t0 + 8] = r0
-                                    addr_stack @t0, frame.vpos
-                                    a0 = mem64[t0 + 8]
-                                    addr_stack @t0, frame.ept
-                                    mem64[t0 + 8] = a0
-
-                                    addr_stack @t0, frame.ept
-                                    a0 = mem64[t0 + 16]
-                                    movi @a1, QEF_F64_GRAD_H
-                                    invoke fm.f64_add
-                                    addr_stack @t0, frame.ept
-                                    mem64[t0 + 16] = r0
-                                    a0 = src
-                                    addr_stack @a1, frame.ept
-                                    a2 = 0
-                                    invoke msdf.msdf_eval_mesh
-                                    a0 = r0
-                                    a1 = mem64[stack + frame.d0]
-                                    invoke fm.f64_sub
-                                    addr_stack @t0, frame.enrm
-                                    mem64[t0 + 16] = r0
-
-                                    addr_stack @a0, frame.enrm
-                                    addr_stack @a1, frame.enrm
-                                    invoke fm.vec3_norm
-
-                                    // Clamp step = clamp(d0, -0.5*pitch, +0.5*pitch), vpos -= step * n
-                                    a0 = mem64[stack + frame.pitch]
-                                    movi @a1, QEF_F64_HALF
-                                    invoke fm.f64_mul
-                                    mem64[stack + frame.c1] = r0
-                                    a0 = r0
-                                    invoke fm.f64_neg
-                                    a1 = r0
-                                    a0 = mem64[stack + frame.d0]
-                                    invoke fm.f64_max
-                                    a0 = r0
-                                    a1 = mem64[stack + frame.c1]
-                                    invoke fm.f64_min
-                                    mem64[stack + frame.d0] = r0
-
-                                    a1 = r0
-                                    addr_stack @t0, frame.enrm
-                                    a0 = mem64[t0 + 0]
-                                    invoke fm.f64_mul
-                                    a1 = r0
-                                    addr_stack @t0, frame.vpos
-                                    a0 = mem64[t0 + 0]
-                                    invoke fm.f64_sub
-                                    addr_stack @t0, frame.vpos
-                                    mem64[t0 + 0] = r0
-
-                                    addr_stack @t0, frame.enrm
-                                    a0 = mem64[t0 + 8]
-                                    a1 = mem64[stack + frame.d0]
-                                    invoke fm.f64_mul
-                                    a1 = r0
-                                    addr_stack @t0, frame.vpos
-                                    a0 = mem64[t0 + 8]
-                                    invoke fm.f64_sub
-                                    addr_stack @t0, frame.vpos
-                                    mem64[t0 + 8] = r0
-
-                                    addr_stack @t0, frame.enrm
-                                    a0 = mem64[t0 + 16]
-                                    a1 = mem64[stack + frame.d0]
-                                    invoke fm.f64_mul
-                                    a1 = r0
-                                    addr_stack @t0, frame.vpos
-                                    a0 = mem64[t0 + 16]
-                                    invoke fm.f64_sub
-                                    addr_stack @t0, frame.vpos
-                                    mem64[t0 + 16] = r0
-
-                                    addr_stack @t0, frame.vpos
-                                    a0 = dst
-                                    a1 = mem64[t0 + 0]
-                                    a2 = mem64[t0 + 8]
-                                    a3 = mem64[t0 + 16]
-                                    invoke em.mesh_add_vert
-                                    t0 = idx
-                                    t0 <<= 2
-                                    t1 = mem64[stack + frame.vids_p]
-                                    mem32[t1 + t0] = r0:32
-                                end
-                            end
-
-                            t0 = mem64[stack + frame.ix]
-                            t0 += 1
-                            mem64[stack + frame.ix] = t0
-                            t1 = mem64[stack + frame.nx]
-                            t1 -= 1
-                        end
-                        t0 = mem64[stack + frame.iy]
-                        t0 += 1
-                        mem64[stack + frame.iy] = t0
-                        t1 = mem64[stack + frame.ny]
-                        t1 -= 1
-                    end
-                    t0 = mem64[stack + frame.iz]
-                    t0 += 1
-                    mem64[stack + frame.iz] = t0
-                    t1 = mem64[stack + frame.nz]
-                    t1 -= 1
-                end
-
-                // 3. Emit oriented dual quads for every interior sign-change edge
-                t0 = 1
-                mem64[stack + frame.iz] = t0
-                t1 = mem64[stack + frame.nz]
-                t1 -= 1
-                while t0 <u t1 do
-                    t0 = 1
-                    mem64[stack + frame.iy] = t0
-                    t1 = mem64[stack + frame.ny]
-                    t1 -= 1
-                    while t0 <u t1 do
-                        t0 = 1
-                        mem64[stack + frame.ix] = t0
-                        t1 = mem64[stack + frame.nx]
-                        t1 -= 1
-                        while t0 <u t1 do
-                            idx = mem64[stack + frame.iz]
-                            a0 = mem64[stack + frame.ny]
-                            idx *= a0
-                            a0 = mem64[stack + frame.iy]
-                            idx += a0
-                            idx *= stride_y
-                            a0 = mem64[stack + frame.ix]
-                            idx += a0
-                            a3 = mem64[stack + frame.ny]
-                            a3 *= stride_y
-                            a1 = mem64[stack + frame.vals_p]
-
-                            a0 = idx
-                            a0 <<= 3
-                            t0 = mem64[a1 + a0]
-                            t0 >>= 63
-                            mem64[stack + frame.c0] = t0
-
-                            // +X edge
-                            a0 = idx
-                            a0 += 1
-                            a0 <<= 3
-                            t1 = mem64[a1 + a0]
-                            t1 >>= 63
-                            t0 = mem64[stack + frame.c0]
-                            if t0 ~= t1 then
-                                a2 = mem64[stack + frame.vids_p]
-                                a0 = idx
-                                a0 -= stride_y
-                                a0 -= a3
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v0] = a0
-                                a0 = idx
-                                a0 -= a3
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v1] = a0
-                                a0 = idx
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v2] = a0
-                                a0 = idx
-                                a0 -= stride_y
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v3] = a0
-
-                                if t0 ~= 0 then
-                                    a0 = dst
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v1]
-                                    a3 = mem64[stack + frame.v2]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                    a0 = dst
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v2]
-                                    a3 = mem64[stack + frame.v3]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                else
-                                    a0 = dst
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v2]
-                                    a3 = mem64[stack + frame.v1]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                    a0 = dst
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v3]
-                                    a3 = mem64[stack + frame.v2]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                end
-                            end
-
-                            // +Y edge
-                            a3 = mem64[stack + frame.ny]
-                            a3 *= stride_y
-                            a1 = mem64[stack + frame.vals_p]
-                            a0 = idx
-                            a0 += stride_y
-                            a0 <<= 3
-                            t1 = mem64[a1 + a0]
-                            t1 >>= 63
-                            t0 = mem64[stack + frame.c0]
-                            if t0 ~= t1 then
-                                a2 = mem64[stack + frame.vids_p]
-                                a0 = idx
-                                a0 -= 1
-                                a0 -= a3
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v0] = a0
-                                a0 = idx
-                                a0 -= 1
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v1] = a0
-                                a0 = idx
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v2] = a0
-                                a0 = idx
-                                a0 -= a3
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v3] = a0
-
-                                if t0 ~= 0 then
-                                    a0 = dst
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v1]
-                                    a3 = mem64[stack + frame.v2]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                    a0 = dst
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v2]
-                                    a3 = mem64[stack + frame.v3]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                else
-                                    a0 = dst
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v2]
-                                    a3 = mem64[stack + frame.v1]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                    a0 = dst
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v3]
-                                    a3 = mem64[stack + frame.v2]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                end
-                            end
-
-                            // +Z edge
-                            a3 = mem64[stack + frame.ny]
-                            a3 *= stride_y
-                            a1 = mem64[stack + frame.vals_p]
-                            a0 = idx
-                            a0 += a3
-                            a0 <<= 3
-                            t1 = mem64[a1 + a0]
-                            t1 >>= 63
-                            t0 = mem64[stack + frame.c0]
-                            if t0 ~= t1 then
-                                a2 = mem64[stack + frame.vids_p]
-                                a0 = idx
-                                a0 -= 1
-                                a0 -= stride_y
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v0] = a0
-                                a0 = idx
-                                a0 -= stride_y
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v1] = a0
-                                a0 = idx
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v2] = a0
-                                a0 = idx
-                                a0 -= 1
-                                a0 <<= 2
-                                a0 = mem32[a2 + a0]
-                                mem64[stack + frame.v3] = a0
-
-                                if t0 ~= 0 then
-                                    a0 = dst
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v1]
-                                    a3 = mem64[stack + frame.v2]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                    a0 = dst
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v2]
-                                    a3 = mem64[stack + frame.v3]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                else
-                                    a0 = dst
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v2]
-                                    a3 = mem64[stack + frame.v1]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                    a0 = dst
-                                    a1 = mem64[stack + frame.v0]
-                                    a2 = mem64[stack + frame.v3]
-                                    a3 = mem64[stack + frame.v2]
-                                    a4 = mem64[stack + frame.mat_id]
-                                    invoke em.mesh_add_tri
-                                end
-                            end
-
-                            t0 = mem64[stack + frame.ix]
-                            t0 += 1
-                            mem64[stack + frame.ix] = t0
-                            t1 = mem64[stack + frame.nx]
-                            t1 -= 1
-                        end
-                        t0 = mem64[stack + frame.iy]
-                        t0 += 1
-                        mem64[stack + frame.iy] = t0
-                        t1 = mem64[stack + frame.ny]
-                        t1 -= 1
-                    end
-                    t0 = mem64[stack + frame.iz]
-                    t0 += 1
-                    mem64[stack + frame.iz] = t0
-                    t1 = mem64[stack + frame.nz]
-                    t1 -= 1
-                end
-
-                a0 = mem64[stack + frame.vals_p]
-                a1 = mem64[stack + frame.grid_sz]
-                invoke linux.munmap
-                r0 = abi0.REGI_OK
-            end
+            a0 = 1                                      // is_mesh = 1 (EditMesh)
+            a1 = src
+            a2 = dst
+            addr_stack @a3, frame.bounds
+            a4 = pitch
+            a5 = mat_id
+            invoke _dc_qef_contour
         end
         ret
     end
 
 end
+

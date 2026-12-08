@@ -171,6 +171,38 @@ run_tests:
                 if r0 == 0 then
                     r0 = 2
                 else
+                    // ---- 1b. Singular QEF fallback must clamp p_bar to [cmin, cmax]! ----
+                    addr_stack @a0, frame.q
+                    invoke tm.qef_init
+                    addr_stack @a0, frame.pt
+                    movi @t0, 0x4024000000000000    // 10.0 (outside [0, 2])
+                    mem64[a0 + 0] = t0
+                    mem64[a0 + 8] = t0
+                    mem64[a0 + 16] = t0
+                    addr_stack @a0, frame.nm
+                    t0 = 0
+                    mem64[a0 + 0] = t0
+                    mem64[a0 + 8] = t0
+                    mem64[a0 + 16] = t0
+                    addr_stack @a0, frame.q
+                    addr_stack @a1, frame.pt
+                    addr_stack @a2, frame.nm
+                    invoke tm.qef_add_plane
+                    addr_stack @a0, frame.q
+                    addr_stack @a1, frame.cmin
+                    addr_stack @a2, frame.cmax
+                    addr_stack @a3, frame.outv
+                    invoke tm.qef_solve
+                    if r0 ~= 0 then
+                        r0 = 14
+                    else
+                        addr_stack @a0, frame.outv
+                        a0 = mem64[a0 + 0]
+                        movi @a1, tm.QEF_F64_TWO
+                        invoke _near
+                        if r0 == 0 then
+                            r0 = 15
+                        else
                     // ---- 2. Sharp-Feature QEF Dual Contouring on Analytic Box (2x2x2) -> WT=1, NM=0, B=0, sharp bbox_max_x ~ 1.0! ----
                     addr_stack @a0, frame.df
                     a1 = 96
@@ -254,6 +286,13 @@ run_tests:
                                     if t0 ~= 1 then
                                         r0 = 7
                                     else
+                                        // Verify remesh_voxel_qef preserves sharp QEF corner: bbox_max_x > 0.99!
+                                        a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_x]
+                                        movi @a1, 0x3FEFAE147AE147AE    // 0.99
+                                        invoke fm.f64_cmp_gt
+                                        if r0 == 0 then
+                                            r0 = 16
+                                        else
                                         // ---- 4. QEM Quadric Decimation on 16x10 Sphere (288 tris -> < 160 tris!) ----
                                         a0 = m1
                                         invoke em.mesh_free
@@ -378,6 +417,9 @@ run_tests:
                         end
                     end
                 end
+            end
+            end
+            end
             end
         end
         ret
