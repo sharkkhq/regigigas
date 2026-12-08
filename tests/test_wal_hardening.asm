@@ -77,8 +77,8 @@ run_tests:
                 mem64[stack + frame.rfd] = r0
 
                 // Open fresh WAL and write PREPARED(r1)->COMMITTED(r1)->APPLIED(r1) + incomplete PREPARED(r2)
-                a0 = iw
                 a1 = r0
+                a0 = iw
                 invoke wiw.wal_intent_open
                 if r0 ~= 0 then
                     r0 = 2

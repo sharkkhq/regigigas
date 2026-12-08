@@ -535,7 +535,8 @@ _gsdf_get_or_alloc_brick:
         t0 |= a1
         t0 <<= 2                                // dir byte offset
 
-        a5 = mem64[a0 + SdfGrid.map_p]
+        a3 = a0                                 // save grid_p across r0 (=x0 on aapcs64)
+        a5 = mem64[a3 + SdfGrid.map_p]
         r0 = mem32[a5 + t0]
         movi @t1, 0xFFFFFFFF
         if r0 == t1 then
@@ -559,21 +560,21 @@ _gsdf_get_or_alloc_brick:
 
                 a1 = r0
                 a1 <<= 10
-                a2 = mem64[a0 + SdfGrid.b_dist_p]
+                a2 = mem64[a3 + SdfGrid.b_dist_p]
                 a2 += a1
-                a3 = mem64[a0 + SdfGrid.b_mtag_p]
-                a3 += a1
+                a5 = mem64[a3 + SdfGrid.b_mtag_p]
+                a5 += a1
                 movi @a4, 0x7FFF7FFF7FFF7FFF
-                a5 = -1
+                t1 = -1
                 t0 = 0
                 while t0 <u 1024 do
                     mem64[a2 + t0] = a4
-                    mem64[a3 + t0] = a5
+                    mem64[a5 + t0] = t1
                     t0 += 8
                 end
                 a1 = r0
                 a1 <<= 11
-                a2 = mem64[a0 + SdfGrid.b_rgb_p]
+                a2 = mem64[a3 + SdfGrid.b_rgb_p]
                 a2 += a1
                 movi @a4, 0x00B8C0C800B8C0C8
                 t0 = 0
@@ -2224,12 +2225,12 @@ sdf_grid_build_zslab:
                                                             a4 = 1
                                                         end
                                                     else
-                                                        a0 = r0
-                                                        a0 -= a3
-                                                        if a0 <s 0 then
-                                                            a0 = -a0
+                                                        t0 = r0
+                                                        t0 -= a3
+                                                        if t0 <s 0 then
+                                                            t0 = -t0
                                                         end
-                                                        if a0 <s a5 then
+                                                        if t0 <s a5 then
                                                             a4 = 2
                                                         elseif a3 <s r0 then
                                                             a4 = 1
@@ -2315,8 +2316,8 @@ sdf_grid_build_zslab:
                                                         a5 = mem64[g + SdfGrid.b_mtag_p]
                                                         mem16[a5 + a1] = t0
                                                     else
-                                                        r0 = mem16[bdist + a1]
-                                                        t0 = r0
+                                                        a2 = mem16[bdist + a1]
+                                                        t0 = a2
                                                         t0 -= a3
                                                         t1 = t0
                                                         if t1 <s 0 then
@@ -2329,7 +2330,7 @@ sdf_grid_build_zslab:
                                                         a0 = mem64[stack + frame.s + _G2_INV4K]
                                                         a5 *= a0
                                                         a5 >>= 16
-                                                        a0 = r0
+                                                        a0 = a2
                                                         if a3 <s a0 then
                                                             a0 = a3
                                                         end
@@ -2338,7 +2339,7 @@ sdf_grid_build_zslab:
                                                             a0 = 0
                                                         end
                                                         mem16[bdist + a1] = a0
-                                                        if a3 <s r0 then
+                                                        if a3 <s a2 then
                                                             a5 = mem64[g + SdfGrid.b_mtag_p]
                                                             a0 = mem64[stack + frame.s + _G2_MI]
                                                             mem16[a5 + a1] = a0
@@ -2422,12 +2423,12 @@ sdf_grid_build_zslab:
                 t0 = 0
                 mem64[stack + frame.s + _G2_MI] = t0
                 while t0 <u t1 do
-                    a0 = wid
-                    a0 <<= 11
-                    a0 += t0                            // global brick_id = wid*2048 + t0
-                    a1 = a0
-                    a0 <<= 10
-                    a0 += bdist
+                    a5 = wid
+                    a5 <<= 11
+                    a5 += t0                            // global brick_id = wid*2048 + t0
+                    a1 = a5
+                    a5 <<= 10
+                    a5 += bdist
                     a1 <<= 11
                     a1 += brgb
 
@@ -2435,17 +2436,17 @@ sdf_grid_build_zslab:
                     while a2 <u 512 do
                         a3 = a2
                         a3 <<= 1
-                        r0 = mem16[a0 + a3]
+                        r0 = mem16[a5 + a3]
                         t0 = a2
                         t0 &= 7
                         if t0 ~= 0 then
                             t1 = a3
                             t1 -= 2
-                            t0 = mem16[a0 + t1]
+                            t0 = mem16[a5 + t1]
                             t0 += GSDF_UNIT
                             if t0 <s r0 then
                                 r0 = t0
-                                mem16[a0 + a3] = r0
+                                mem16[a5 + a3] = r0
                                 t0 = a2
                                 t0 -= 1
                                 t0 <<= 2
@@ -2460,11 +2461,11 @@ sdf_grid_build_zslab:
                         if t0 ~= 0 then
                             t1 = a3
                             t1 -= 16
-                            t0 = mem16[a0 + t1]
+                            t0 = mem16[a5 + t1]
                             t0 += GSDF_UNIT
                             if t0 <s r0 then
                                 r0 = t0
-                                mem16[a0 + a3] = r0
+                                mem16[a5 + a3] = r0
                                 t0 = a2
                                 t0 -= 8
                                 t0 <<= 2
@@ -2477,11 +2478,11 @@ sdf_grid_build_zslab:
                         if a2 >=u 64 then
                             t1 = a3
                             t1 -= 128
-                            t0 = mem16[a0 + t1]
+                            t0 = mem16[a5 + t1]
                             t0 += GSDF_UNIT
                             if t0 <s r0 then
                                 r0 = t0
-                                mem16[a0 + a3] = r0
+                                mem16[a5 + a3] = r0
                                 t0 = a2
                                 t0 -= 64
                                 t0 <<= 2
@@ -2498,17 +2499,17 @@ sdf_grid_build_zslab:
                     while a2 >=s 0 do
                         a3 = a2
                         a3 <<= 1
-                        r0 = mem16[a0 + a3]
+                        r0 = mem16[a5 + a3]
                         t0 = a2
                         t0 &= 7
                         if t0 <u 7 then
                             t1 = a3
                             t1 += 2
-                            t0 = mem16[a0 + t1]
+                            t0 = mem16[a5 + t1]
                             t0 += GSDF_UNIT
                             if t0 <s r0 then
                                 r0 = t0
-                                mem16[a0 + a3] = r0
+                                mem16[a5 + a3] = r0
                                 t0 = a2
                                 t0 += 1
                                 t0 <<= 2
@@ -2523,11 +2524,11 @@ sdf_grid_build_zslab:
                         if t0 <u 56 then
                             t1 = a3
                             t1 += 16
-                            t0 = mem16[a0 + t1]
+                            t0 = mem16[a5 + t1]
                             t0 += GSDF_UNIT
                             if t0 <s r0 then
                                 r0 = t0
-                                mem16[a0 + a3] = r0
+                                mem16[a5 + a3] = r0
                                 t0 = a2
                                 t0 += 8
                                 t0 <<= 2
@@ -2540,11 +2541,11 @@ sdf_grid_build_zslab:
                         if a2 <u 448 then
                             t1 = a3
                             t1 += 128
-                            t0 = mem16[a0 + t1]
+                            t0 = mem16[a5 + t1]
                             t0 += GSDF_UNIT
                             if t0 <s r0 then
                                 r0 = t0
-                                mem16[a0 + a3] = r0
+                                mem16[a5 + a3] = r0
                                 t0 = a2
                                 t0 += 64
                                 t0 <<= 2
@@ -2565,9 +2566,9 @@ sdf_grid_build_zslab:
                     while a2 <u 512 do
                         a3 = a2
                         a3 <<= 1
-                        r0 = mem16[a0 + a3]
+                        r0 = mem16[a5 + a3]
                         r0 -= a4
-                        mem16[a0 + a3] = r0
+                        mem16[a5 + a3] = r0
                         a2 += 1
                     end
 
@@ -2665,8 +2666,8 @@ sdf_grid_finish_build:
             while t0 <u t1 do
                 a2 = t0
                 a2 <<= 2
-                r0 = mem32[a0 + a2]
-                if r0 == a3 then
+                a2 = mem32[a0 + a2]
+                if a2 == a3 then
                     a2 = 32
                 else
                     a2 = 0
@@ -2847,7 +2848,9 @@ _gsdf_sample_vox_dist:
         t0 |= t1
         t0 <<= 2
         t1 = mem64[a0 + SdfGrid.map_p]
-        r0 = mem32[t1 + t0]
+        t0 = mem32[t1 + t0]
+        t1 = mem64[a0 + SdfGrid.b_dist_p]
+        r0 = t0
         movi @t0, 0xFFFFFFFF
         if r0 == t0 then
             movi @r0, GSDF_EMPTY_DIST
@@ -2865,7 +2868,6 @@ _gsdf_sample_vox_dist:
             t0 &= 7
             r0 |= t0
             r0 <<= 1
-            t1 = mem64[a0 + SdfGrid.b_dist_p]
             r0 = mem16[t1 + r0]
             r0 <<= 48
             if_arch aarch64
@@ -2896,7 +2898,9 @@ _gsdf_sample_vox_rgb:
         t0 |= t1
         t0 <<= 2
         t1 = mem64[a0 + SdfGrid.map_p]
-        r0 = mem32[t1 + t0]
+        t0 = mem32[t1 + t0]
+        t1 = mem64[a0 + SdfGrid.b_rgb_p]
+        r0 = t0
         movi @t0, 0xFFFFFFFF
         if r0 == t0 then
             movi @r0, 0x00C8C0B8
@@ -2914,7 +2918,6 @@ _gsdf_sample_vox_rgb:
             t0 &= 7
             r0 |= t0
             r0 <<= 2
-            t1 = mem64[a0 + SdfGrid.b_rgb_p]
             r0 = mem32[t1 + r0]
         end
         ret
@@ -2995,8 +2998,8 @@ sdf_grid_sample:
                         a0 <<= 2
                         sv1 = mem64[g + SdfGrid.map_p]
                         r0 = mem32[sv1 + a0]
-                        movi @a0, 0xFFFFFFFF
-                        if r0 == a0 then
+                        movi @sv1, 0xFFFFFFFF
+                        if r0 == sv1 then
                             movi @r0, GSDF_EMPTY_DIST
                         else
                             base = r0
@@ -3352,8 +3355,8 @@ _gsdf_sample_rgb:
             a2 = mem64[stack + frame.s + _G3_VY]
             a3 = mem64[stack + frame.s + _G3_VZ]
             invoke _gsdf_sample_vox_rgb
-            a0 = sv0
             a1 = r0
+            a0 = sv0
             a2 = mem64[stack + frame.s + _G3_FX]
             invoke _gsdf_lerp_rgb
             mem64[stack + frame.s + _G3_C00] = r0
@@ -3372,8 +3375,8 @@ _gsdf_sample_rgb:
             a2 += 1
             a3 = mem64[stack + frame.s + _G3_VZ]
             invoke _gsdf_sample_vox_rgb
-            a0 = sv0
             a1 = r0
+            a0 = sv0
             a2 = mem64[stack + frame.s + _G3_FX]
             invoke _gsdf_lerp_rgb
             mem64[stack + frame.s + _G3_C10] = r0
@@ -3392,8 +3395,8 @@ _gsdf_sample_rgb:
             a3 = mem64[stack + frame.s + _G3_VZ]
             a3 += 1
             invoke _gsdf_sample_vox_rgb
-            a0 = sv0
             a1 = r0
+            a0 = sv0
             a2 = mem64[stack + frame.s + _G3_FX]
             invoke _gsdf_lerp_rgb
             mem64[stack + frame.s + _G3_C01] = r0
@@ -3414,8 +3417,8 @@ _gsdf_sample_rgb:
             a3 = mem64[stack + frame.s + _G3_VZ]
             a3 += 1
             invoke _gsdf_sample_vox_rgb
-            a0 = sv0
             a1 = r0
+            a0 = sv0
             a2 = mem64[stack + frame.s + _G3_FX]
             invoke _gsdf_lerp_rgb
             mem64[stack + frame.s + _G3_C11] = r0
@@ -3444,7 +3447,7 @@ _gsdf_sample_rgb:
 align 4
 sdf_grid_render_vp:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
@@ -4413,12 +4416,12 @@ sdf_grid_render_vp:
                                 a2 += t1
                                 t1 = mem64[stack + frame.s + _G4_PX]
                                 a2 += t1
+                                a4 = mem32[rt + SdfRenderTarget.vp_w]
                                 a0 = 0
                                 while a0 <u a1 do
                                     t1 = mem64[stack + frame.s + _G4_PX]
                                     t1 += a0
-                                    r0 = mem32[rt + SdfRenderTarget.vp_w]
-                                    if t1 <u r0 then
+                                    if t1 <u a4 then
                                         t1 = a2
                                         t1 += a0
                                         t1 <<= 2
