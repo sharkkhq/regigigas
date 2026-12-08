@@ -31,6 +31,7 @@ import "src/l3_domain/uv/uv.asm" as uv
 import "src/l3_domain/rig/armature.asm" as rig
 import "src/l3_domain/physics/soft_cloth.asm" as cloth
 import "src/l3_domain/drawing/drawing.asm" as drw
+import "src/l6_io/import_glb.asm" as iglb
 import "src/l3_domain/modifiers.asm" as mods
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
@@ -281,6 +282,7 @@ s_kw_skin_twist:    byte "skin_twist"
 s_kw_stroke_ribbon: byte "stroke_ribbon"
 s_kw_stroke_loop:   byte "stroke_loop"
 s_kw_cloth_drape:   byte "cloth_drape"
+s_kw_load:          byte "load"
 s_kw_mirror:     byte "mirror"
 s_kw_array:      byte "array"
 s_kw_subsurf:    byte "subsurf"
@@ -3256,9 +3258,79 @@ eval_script:
                             end
 
                             if a1 == '(' then
-                                // Primitive constructor call! Parse up to 3 numeric args (ignoring optional 'key:')
+                                // Primitive constructor call! First check string-taking load("file.glb")!
                                 t0 += 1
                                 mem64[curp + EvalCur.pos] = t0
+
+                                a0 = mem64[stack + frame.kw_p]
+                                a1 = mem64[stack + frame.kw_l]
+                                addr @a2, s_kw_load
+                                a3 = 4
+                                invoke _span_eq_lit
+                                if r0 ~= 0 then
+                                    a0 = curp
+                                    invoke _cur_skip_ws
+                                    t0 = mem64[curp + EvalCur.pos]
+                                    t1 = mem64[curp + EvalCur.len]
+                                    if t0 >=u t1 then
+                                        t0 = abi0.REGI_ERR_PARSE
+                                        mem64[stack + frame.status] = t0
+                                        break
+                                    end
+                                    a0 = mem64[curp + EvalCur.src]
+                                    a1 = mem8[a0 + t0]
+                                    if a1 == '"' then
+                                        t0 += 1
+                                        mem64[stack + frame.tmp_a] = t0
+                                        while t0 <u t1 do
+                                            a2 = mem8[a0 + t0]
+                                            if a2 == '"' then
+                                                break
+                                            end
+                                            t0 += 1
+                                        end
+                                        a2 = t0
+                                        a1 = mem64[stack + frame.tmp_a]
+                                        a2 -= a1
+                                        if t0 <u t1 then
+                                            t0 += 1
+                                        end
+                                        mem64[curp + EvalCur.pos] = t0
+                                        // Consume closing ')'
+                                        mem64[stack + frame.tmp_b] = a2
+                                        a0 = curp
+                                        invoke _cur_skip_ws
+                                        t0 = mem64[curp + EvalCur.pos]
+                                        t1 = mem64[curp + EvalCur.len]
+                                        if t0 <u t1 then
+                                            a0 = mem64[curp + EvalCur.src]
+                                            a1 = mem8[a0 + t0]
+                                            if a1 == ')' then
+                                                t0 += 1
+                                                mem64[curp + EvalCur.pos] = t0
+                                            end
+                                        end
+                                        // Load jailed .glb strictly read-only from cwd!
+                                        movi @a0, sys.AT_FDCWD
+                                        a1 = mem64[curp + EvalCur.src]
+                                        t0 = mem64[stack + frame.tmp_a]
+                                        a1 += t0
+                                        a2 = mem64[stack + frame.tmp_b]
+                                        a3 = mp
+                                        invoke iglb.glb_load_file_jailed
+                                        if r0 ~= 0 then
+                                            mem64[stack + frame.status] = r0
+                                            break
+                                        end
+                                        // Imported real-world game meshes default to INTENT_GENERAL
+                                        t0 = abi0.MESH_INTENT_GENERAL
+                                        mem64[stack + frame.cur_intent] = t0
+                                    else
+                                        t0 = abi0.REGI_ERR_PARSE
+                                        mem64[stack + frame.status] = t0
+                                        break
+                                    end
+                                else
                                 t0 = 0
                                 mem64[stack + frame.arg_cnt] = t0
                                 mem64[stack + frame.arg_v0] = t0
@@ -3517,6 +3589,7 @@ eval_script:
                                             end
                                         end
                                     end
+                                end
                                 end
                             else
                                 // Clone an existing named or _local mesh!

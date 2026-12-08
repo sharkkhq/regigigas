@@ -91,6 +91,7 @@ import "src/l6_io/codec_extra.asm" as extio
 import "src/l6_io/codec/blend.asm" as blnd
 import "src/l6_io/codec/usd_scene.asm" as usdc
 import "src/l6_io/codec/image_io.asm" as imgio
+import "src/l6_io/import_glb.asm" as iglb
 import "src/l7_runtime/wal_intent.asm" as wiw
 import "src/l7_runtime/preview/events.asm" as pev
 import "src/l7_runtime/preview/browser.asm" as brw
@@ -422,6 +423,7 @@ emit extio.text
 emit blnd.text
 emit usdc.text
 emit imgio.text
+emit iglb.text
 emit wiw.text
 emit pev.text
 emit brw.text
@@ -470,6 +472,7 @@ emit extio.rodata
 emit blnd.rodata
 emit usdc.rodata
 emit imgio.rodata
+emit iglb.rodata
 emit wiw.rodata
 emit brw.rodata
 emit nwin.rodata

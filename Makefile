@@ -28,6 +28,7 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l5_lang/topics.asm src/l6_io/export.asm \
            src/l6_io/codec_vox.asm src/l6_io/codec_extra.asm \
            src/l6_io/codec/blend.asm src/l6_io/codec/usd_scene.asm src/l6_io/codec/image_io.asm \
+           src/l6_io/import_glb.asm \
            src/l7_runtime/wal_intent.asm src/l7_runtime/preview/events.asm \
            src/l7_runtime/preview/browser.asm src/l7_runtime/preview/window.asm src/l7_runtime/mcp.asm
 
@@ -53,7 +54,7 @@ check:
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_brick_vox.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_studio.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_export.asm
-	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_eval.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_eval.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_topics.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_eval_tape.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_sdf_field.asm
@@ -80,7 +81,7 @@ check:
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_blend_sdna.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_usd_scene.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_image_io.asm
-	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_fuzz_cert.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_fuzz_cert.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_wal_hardening.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_preview_events.asm
 
@@ -160,7 +161,7 @@ test-export: tests/test_export.asm src/l6_io/export.asm src/l2_core/edit_mesh.as
 	./tests/bin/test_export
 
 test-eval: tests/test_eval.asm src/l5_lang/eval.asm src/l2_core/store.asm src/l2_core/edit_mesh.asm src/l2_core/f64_ops.asm src/l0_abi/core.asm | tests/bin
-	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_eval.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_eval.asm
 	$(KYOGRE) build --target $(TARGET) --prune -I . tests/test_eval.asm -o tests/bin/test_eval
 	chmod +x tests/bin/test_eval
 	readelf -lW tests/bin/test_eval | grep -q 'GNU_STACK.*RW '
@@ -403,7 +404,7 @@ test-image-io: tests/test_image_io.asm src/l6_io/codec/image_io.asm | tests/bin
 	./tests/bin/test_image_io
 
 test-fuzz-cert: tests/test_fuzz_cert.asm | tests/bin
-	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_fuzz_cert.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_fuzz_cert.asm
 	$(KYOGRE) build --target $(TARGET) --prune -I . tests/test_fuzz_cert.asm -o tests/bin/test_fuzz_cert
 	chmod +x tests/bin/test_fuzz_cert
 	readelf -lW tests/bin/test_fuzz_cert | grep -q 'GNU_STACK.*RW '

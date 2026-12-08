@@ -24,8 +24,11 @@ import "std/math_f16.asm" as f16
 import "std/math_f64.asm" as math
 import "std/fmt.asm" as fmt
 import "std/fmt_float.asm" as ff
+import "std/parse.asm" as prs
+import "std/json.asm" as js
 import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
+import "std/os/linux_fs.asm" as linux_fs
 import "src/l2_core/f64_ops.asm" as fm
 import "src/l2_core/store.asm" as store
 import "src/l2_core/edit_mesh.asm" as em
@@ -47,6 +50,7 @@ import "src/l5_lang/eval.asm" as ev
 import "src/l6_io/codec/blend.asm" as blnd
 import "src/l6_io/codec/usd_scene.asm" as usdc
 import "src/l6_io/codec/image_io.asm" as imgio
+import "src/l6_io/import_glb.asm" as iglb
 
 ehdr:
     emit elf.elf64_wx3_header(entry=_start, base=ehdr, rx_size=rx_end - ehdr, ro_off=ro_start - ehdr, ro_vaddr=ro_start, ro_size=ro_end - ro_start, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=mem_end - rw_start)
@@ -400,8 +404,11 @@ emit f16.text
 emit math.text
 emit fmt.text
 emit ff.text
+emit prs.text
+emit js.text
 emit blake3.text
 emit linux.text
+emit linux_fs.text
 emit fm.text
 emit store.text
 emit em.text
@@ -423,6 +430,7 @@ emit ev.text
 emit blnd.text
 emit usdc.text
 emit imgio.text
+emit iglb.text
 
 align 0x1000
 rx_end:
@@ -439,6 +447,7 @@ emit ev.rodata
 emit blnd.rodata
 emit usdc.rodata
 emit imgio.rodata
+emit iglb.rodata
 
 align 0x1000
 ro_end:

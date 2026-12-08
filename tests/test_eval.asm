@@ -15,10 +15,13 @@ import "std/slab.asm" as slab
 import "std/ds/seqlock.asm" as seqlock
 import "std/ds/bytebuf.asm" as bb
 import "std/os/linux.asm" as linux
+import "std/os/linux_fs.asm" as linux_fs
 import "std/math_f16.asm" as f16
 import "std/math_f64.asm" as math
 import "std/fmt.asm" as fmt
 import "std/fmt_float.asm" as ff
+import "std/parse.asm" as prs
+import "std/json.asm" as js
 import "std/crypto/blake3.asm" as blake3
 import "src/l2_core/f64_ops.asm" as fm
 import "src/l2_core/store.asm" as store
@@ -35,6 +38,7 @@ import "src/l3_domain/uv/uv.asm" as uv
 import "src/l3_domain/rig/armature.asm" as rig
 import "src/l3_domain/physics/soft_cloth.asm" as cloth
 import "src/l3_domain/drawing/drawing.asm" as drw
+import "src/l6_io/import_glb.asm" as iglb
 import "src/l3_domain/modifiers.asm" as mods
 import "src/l5_lang/eval.asm" as ev
 
@@ -211,6 +215,7 @@ run_tests:
 emit mem.text
 emit atom.text
 emit linux.text
+emit linux_fs.text
 emit slab.text
 emit slab.linux
 emit seqlock.text
@@ -219,6 +224,8 @@ emit f16.text
 emit math.text
 emit fmt.text
 emit ff.text
+emit prs.text
+emit js.text
 emit blake3.text
 emit fm.text
 emit store.text
@@ -235,6 +242,7 @@ emit uv.text
 emit rig.text
 emit cloth.text
 emit drw.text
+emit iglb.text
 emit mods.text
 emit ev.text
 
@@ -259,6 +267,7 @@ s_pass_end:
 
 emit math.rodata
 emit ev.rodata
+emit iglb.rodata
 
 align 0x1000
 ro_end:
