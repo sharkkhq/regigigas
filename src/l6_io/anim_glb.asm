@@ -27,6 +27,47 @@ ANIM_MAX_JOINTS     = 256
 ANIM_SCRATCH_BYTES  = 262144                // 256 KiB scratch mmap for hierarchy + matrices
 ANIM_NAMES_BYTES    = 8192                  // 8 KiB temporary mmap for 256 * 32 B node names
 ANIM_MAX_FILE_BYTES = 16777216              // 16 MiB jailed file cap
+ANIM_CACHE_MAGIC    = 0x43414C47            // "GLAC" pre-parsed AnimClipCache magic
+
+// Pre-parsed animation clip cache packed into a single mmap_anon buffer stored in MeshExtra.anim_buf
+struct AnimClipCache, layout=c
+    magic:           u32                    // +0   0x43414C47 ("GLAC")
+    node_count:      u32                    // +4   max(anim_ncnt, joint_count) <= 256
+    joint_count:     u32                    // +8   extra.joint_count <= 256
+    chan_count:      u32                    // +12  number of valid AnimCacheChan entries
+    t_last_f64:      u64                    // +16  max clip duration (f64 bits)
+    total_sz:        u64                    // +24  page-aligned total mmap size
+    off_parent:      u64                    // +32  i32[node_count]
+    off_rest_t:      u64                    // +40  f64[node_count * 3]
+    off_rest_r:      u64                    // +48  f64[node_count * 4]
+    off_rest_s:      u64                    // +56  f64[node_count * 3]
+    off_ibm:         u64                    // +64  f64[joint_count * 16]
+    off_joint_nodes: u64                    // +72  u32[joint_count]
+    off_chans:       u64                    // +80  AnimCacheChan[chan_count]
+    off_bin:         u64                    // +88  raw GLB BIN chunk copy
+    bin_len:         u64                    // +96  BIN chunk byte length
+    off_scratch:     u64                    // +104 pre-allocated scratch base (wdone at +0)
+    scr_local_t:     u64                    // +112 relative offset from scratch base
+    scr_local_r:     u64                    // +120 relative offset from scratch base
+    scr_local_s:     u64                    // +128 relative offset from scratch base
+    scr_local_m:     u64                    // +136 relative offset from scratch base
+    scr_world_m:     u64                    // +144 relative offset from scratch base
+    scr_skin_m:      u64                    // +152 relative offset from scratch base
+end
+assert AnimClipCache.SIZE == 160
+
+// Pre-resolved animation channel descriptor (+0..+55 matches _anim_eval_channel ch_desc7)
+struct AnimCacheChan, layout=c
+    pkind:           u64                    // +0   0=translation, 1=rotation, 2=scale
+    k_cnt:           u64                    // +8   input keyframe count
+    in_off:          u64                    // +16  input byte offset in BIN
+    in_str:          u64                    // +24  input byte stride
+    out_cnt:         u64                    // +32  output element count
+    out_off:         u64                    // +40  output byte offset in BIN
+    out_str:         u64                    // +48  output byte stride
+    n_idx:           u64                    // +56  target node index (< node_count)
+end
+assert AnimCacheChan.SIZE == 64
 
 // Scratch mmap layout (all offsets 64B aligned, total used = 120,448 B < 262,144 B)
 SCR_PARENT          = 0                     // i32[256]      = 1,024 B  (0xFFFFFFFF = root)
@@ -73,12 +114,39 @@ contract glb_bind_anim_jailed
     stack_net 0
 end
 
+// Public: glb_tick_mesh_anim_into(arg0=*EditMesh mesh, arg1=time_sec_f64, arg2=*f64 out_vx, arg3=*f64 out_vy, arg4=*f64 out_vz) -> ret0=REGI_OK|err
+contract glb_tick_mesh_anim_into
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 3840
+    stack_net 0
+end
+
 // Public: glb_tick_mesh_anim(arg0=*EditMesh mesh, arg1=time_sec_f64) -> ret0=REGI_OK|err
 contract glb_tick_mesh_anim
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, flags
     stack_max 4096
+    stack_net 0
+end
+
+// Internal: _anim_build_cache(arg0=*u8 raw_glb, arg1=raw_len, arg2=*MeshExtra extra, arg3=*u64 out_sz) -> ret0=*AnimClipCache|0
+contract _anim_build_cache
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 2560
+    stack_net 0
+end
+
+// Internal: _anim_eval_cache(arg0=*AnimClipCache cache, arg1=time_sec_f64, arg2=*EditMesh mesh, arg3=*f64 out_vx, arg4=*f64 out_vy, arg5=*f64 out_vz) -> ret0=REGI_OK|err
+contract _anim_eval_cache
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 1024
     stack_net 0
 end
 
@@ -154,9 +222,9 @@ contract _anim_eval_channel
     stack_net 0
 end
 
-// Internal: _anim_skin_mesh(arg0=*EditMesh mesh, arg1=*MeshExtra extra, arg2=*f64 skin_m, arg3=joint_count)
+// Internal: _anim_skin_mesh(arg0=*EditMesh mesh, arg1=*MeshExtra extra, arg2=*f64 skin_m, arg3=*f64 out_vx, arg4=*f64 out_vy, arg5=*f64 out_vz)
 contract _anim_skin_mesh
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   none
     clobbers  abi.volatile, flags
     stack_max 768
@@ -1270,14 +1338,19 @@ _anim_eval_channel:
 align 4
 _anim_skin_mesh:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vcnt: u64, jcnt: u64, rest_p: u64, jnt_p: u64, wgt_p: u64, vx_p: u64, vy_p: u64, vz_p: u64, post_rz: u64, has_rot: u64, cos_rz: u64, sin_rz: u64, ptx: u64, pty: u64, ptz: u64, rx: u64, ry: u64, rz: u64, px: u64, py: u64, pz: u64, zx: u64, zy: u64, zz: u64, w: u64, acc: u64, any_w: u64), align 16
             let skin_p @ abi.s0, vi @ abi.s1, k @ abi.s2, mp @ abi.s3, jp @ abi.s4
             skin_p = a2
-            mem64[stack + frame.jcnt] = a3
+            mem64[stack + frame.vx_p] = a3
+            mem64[stack + frame.vy_p] = a4
+            mem64[stack + frame.vz_p] = a5
+
+            t0 = mem32[a1 + abi0.MeshExtra.joint_count]
+            mem64[stack + frame.jcnt] = t0
 
             // Clamp vertex count to min(extra.vert_count, mesh.vert_count)
             t0 = mem32[a1 + abi0.MeshExtra.vert_count]
@@ -1302,13 +1375,6 @@ _anim_skin_mesh:
             mem64[stack + frame.pty] = t0
             t0 = mem64[a1 + abi0.MeshExtra.post_tz]
             mem64[stack + frame.ptz] = t0
-
-            t0 = mem64[a0 + abi0.EditMesh.verts_x]
-            mem64[stack + frame.vx_p] = t0
-            t0 = mem64[a0 + abi0.EditMesh.verts_y]
-            mem64[stack + frame.vy_p] = t0
-            t0 = mem64[a0 + abi0.EditMesh.verts_z]
-            mem64[stack + frame.vz_p] = t0
 
             // Precompute cos/sin(post_rot_z) ONCE before vertex loop
             t0 = 0
@@ -2432,7 +2498,9 @@ glb_apply_anim_buf:
                                                                                 a1 = mem64[stack + frame.extra_p]
                                                                                 movi @a2, SCR_SKIN_M
                                                                                 a2 += scr
-                                                                                a3 = mem64[stack + frame.jcnt]
+                                                                                a3 = mem64[mp + abi0.EditMesh.verts_x]
+                                                                                a4 = mem64[mp + abi0.EditMesh.verts_y]
+                                                                                a5 = mem64[mp + abi0.EditMesh.verts_z]
                                                                                 invoke _anim_skin_mesh
 
                                                                                 t0 = abi0.REGI_OK
@@ -2679,7 +2747,1227 @@ _anim_build_joint_map:
         ret
     end
 
-// ---- Public 3: Bind Animation GLB (Cached Zero-I/O + Bone-Name Joint Mapping + t=0 Eval) ----
+// ---- Internal: Pre-Parse GLB into Packed Single-Allocation AnimClipCache ----
+// _anim_build_cache(arg0=*u8 raw_glb, arg1=raw_len, arg2=*MeshExtra extra, arg3=*u64 out_sz) -> ret0=*AnimClipCache|0
+align 4
+_anim_build_cache:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(doc: u8[32], chunks: u8[32], info3: u64[4], raw_p: u64, raw_len: u64, extra_p: u64, out_sz_p: u64, j_p: u64, j_len: u64, bin_p: u64, bin_len: u64, tok_p: u64, jcnt: u64, anim_ncnt: u64, num_nodes: u64, max_chans: u64, act_chans: u64, nodes_t: i64, anims_t: i64, accs_t: i64, bvs_t: i64, samps_t: i64, chans_t: i64, cur_t: i64, sub_t: i64, targ_t: i64, samp_t: i64, n_idx: u64, pkind: u64, off_parent: u64, off_rest_t: u64, off_rest_r: u64, off_rest_s: u64, off_ibm: u64, off_jnodes: u64, off_chans: u64, off_bin: u64, off_scratch: u64, scr_lt: u64, scr_lr: u64, scr_ls: u64, scr_lm: u64, scr_wm: u64, scr_sm: u64, total_sz: u64, t_last_max: u64, ret_cache: u64), align 16
+            let docp @ abi.s0, cache @ abi.s1, idx @ abi.s2, cur @ abi.s3, base @ abi.s4
+            mem64[stack + frame.raw_p] = a0
+            mem64[stack + frame.raw_len] = a1
+            mem64[stack + frame.extra_p] = a2
+            mem64[stack + frame.out_sz_p] = a3
+            addr_stack @docp, frame.doc
+            t0 = 0
+            mem64[stack + frame.ret_cache] = t0
+            mem64[stack + frame.t_last_max] = t0
+
+            if a0 ~= 0 then
+            if a1 >=u 28 then
+            if a2 ~= 0 then
+            if a3 ~= 0 then
+                t0 = mem64[a2 + abi0.MeshExtra.rest_xyz]
+                if t0 ~= 0 then
+                t0 = mem64[a2 + abi0.MeshExtra.joints]
+                if t0 ~= 0 then
+                t0 = mem64[a2 + abi0.MeshExtra.weights]
+                if t0 ~= 0 then
+                t0 = mem64[a2 + abi0.MeshExtra.ibms]
+                if t0 ~= 0 then
+                    t0 = mem32[a2 + abi0.MeshExtra.joint_count]
+                    if t0 >u 0 then
+                    if t0 <=u ANIM_MAX_JOINTS then
+                        mem64[stack + frame.jcnt] = t0
+                        t1 = mem32[a2 + abi0.MeshExtra.vert_count]
+                        if t1 >u 0 then
+                            // 1. Parse GLB chunks
+                            a0 = mem64[stack + frame.raw_p]
+                            a1 = mem64[stack + frame.raw_len]
+                            addr_stack @a2, frame.chunks
+                            invoke iou.glb_parse_chunks
+                            if r0 ~= 0 then
+                                addr_stack @t1, frame.chunks
+                                t0 = mem64[t1 + iou.GlbChunks.bin_ptr]
+                                if t0 ~= 0 then
+                                    mem64[stack + frame.bin_p] = t0
+                                    t0 = mem64[t1 + iou.GlbChunks.bin_len]
+                                    mem64[stack + frame.bin_len] = t0
+                                    t0 = mem64[t1 + iou.GlbChunks.json_ptr]
+                                    mem64[stack + frame.j_p] = t0
+                                    t0 = mem64[t1 + iou.GlbChunks.json_len]
+                                    mem64[stack + frame.j_len] = t0
+
+                                    // 2. Allocate temporary JSON token arena & parse JSON once
+                                    movi @a0, ANIM_TOKS_BYTES
+                                    a1 = sys.PROT_READ | sys.PROT_WRITE
+                                    invoke linux.mmap_anon
+                                    t0 = r0
+                                    if t0 >=s 0 then
+                                        mem64[stack + frame.tok_p] = t0
+
+                                        a0 = mem64[stack + frame.j_p]
+                                        a1 = mem64[stack + frame.j_len]
+                                        a2 = t0
+                                        movi @a3, ANIM_MAX_TOKS
+                                        a4 = docp
+                                        invoke js.parse
+                                        t0 = r0
+                                        if t0 ~= 0 then
+                                            a0 = docp
+                                            a1 = 0
+                                            addr @a2, s_ak_nodes
+                                            invoke js.object_get
+                                            mem64[stack + frame.nodes_t] = r0
+
+                                            a0 = docp
+                                            a1 = 0
+                                            addr @a2, s_ak_animations
+                                            invoke js.object_get
+                                            mem64[stack + frame.anims_t] = r0
+
+                                            a0 = docp
+                                            a1 = 0
+                                            addr @a2, s_ak_accessors
+                                            invoke js.object_get
+                                            mem64[stack + frame.accs_t] = r0
+
+                                            a0 = docp
+                                            a1 = 0
+                                            addr @a2, s_ak_bufferViews
+                                            invoke js.object_get
+                                            mem64[stack + frame.bvs_t] = r0
+
+                                            t0 = mem64[stack + frame.nodes_t]
+                                            if t0 >=s 0 then
+                                            t0 = mem64[stack + frame.anims_t]
+                                            if t0 >=s 0 then
+                                            t0 = mem64[stack + frame.accs_t]
+                                            if t0 >=s 0 then
+                                            t0 = mem64[stack + frame.bvs_t]
+                                            if t0 >=s 0 then
+                                                // 3. Count nodes (capped at ANIM_MAX_JOINTS)
+                                                a0 = docp
+                                                a1 = mem64[stack + frame.nodes_t]
+                                                invoke js.first_child
+                                                idx = 0
+                                                cur = r0
+                                                while cur >=s 0 do
+                                                    if idx >=u ANIM_MAX_JOINTS then
+                                                        break
+                                                    end
+                                                    idx += 1
+                                                    a0 = docp
+                                                    a1 = cur
+                                                    invoke js.next
+                                                    cur = r0
+                                                end
+                                                mem64[stack + frame.anim_ncnt] = idx
+                                                t0 = mem64[stack + frame.jcnt]
+                                                if idx <u t0 then
+                                                    idx = t0
+                                                end
+                                                mem64[stack + frame.num_nodes] = idx
+
+                                                // 4. Locate animations[0].{samplers, channels} & count channels
+                                                movi @t0, -1
+                                                mem64[stack + frame.samps_t] = t0
+                                                mem64[stack + frame.chans_t] = t0
+                                                t0 = 0
+                                                mem64[stack + frame.max_chans] = t0
+                                                a0 = docp
+                                                a1 = mem64[stack + frame.anims_t]
+                                                invoke js.first_child
+                                                cur = r0
+                                                if cur >=s 0 then
+                                                    a0 = docp
+                                                    a1 = cur
+                                                    addr @a2, s_ak_samplers
+                                                    invoke js.object_get
+                                                    mem64[stack + frame.samps_t] = r0
+
+                                                    a0 = docp
+                                                    a1 = cur
+                                                    addr @a2, s_ak_channels
+                                                    invoke js.object_get
+                                                    mem64[stack + frame.chans_t] = r0
+                                                    t0 = r0
+                                                    t1 = mem64[stack + frame.samps_t]
+                                                    if t0 >=s 0 then
+                                                    if t1 >=s 0 then
+                                                        a0 = docp
+                                                        a1 = t0
+                                                        invoke js.first_child
+                                                        idx = 0
+                                                        cur = r0
+                                                        while cur >=s 0 do
+                                                            idx += 1
+                                                            a0 = docp
+                                                            a1 = cur
+                                                            invoke js.next
+                                                            cur = r0
+                                                        end
+                                                        mem64[stack + frame.max_chans] = idx
+                                                    end
+                                                    end
+                                                end
+
+                                                // 5. Compute packed single-mmap layout (all 8-byte aligned)
+                                                cur = AnimClipCache.SIZE
+                                                mem64[stack + frame.off_parent] = cur
+                                                t0 = mem64[stack + frame.num_nodes]
+                                                t0 <<= 2
+                                                t0 += 7
+                                                movi @t1, 0xFFFFFFFFFFFFFFF8
+                                                t0 &= t1
+                                                cur += t0
+
+                                                mem64[stack + frame.off_rest_t] = cur
+                                                t0 = mem64[stack + frame.num_nodes]
+                                                t1 = 24
+                                                t0 *= t1
+                                                cur += t0
+
+                                                mem64[stack + frame.off_rest_r] = cur
+                                                t0 = mem64[stack + frame.num_nodes]
+                                                t0 <<= 5
+                                                cur += t0
+
+                                                mem64[stack + frame.off_rest_s] = cur
+                                                t0 = mem64[stack + frame.num_nodes]
+                                                t1 = 24
+                                                t0 *= t1
+                                                cur += t0
+
+                                                mem64[stack + frame.off_ibm] = cur
+                                                t0 = mem64[stack + frame.jcnt]
+                                                t0 <<= 7
+                                                cur += t0
+
+                                                mem64[stack + frame.off_jnodes] = cur
+                                                t0 = mem64[stack + frame.jcnt]
+                                                t0 <<= 2
+                                                t0 += 7
+                                                movi @t1, 0xFFFFFFFFFFFFFFF8
+                                                t0 &= t1
+                                                cur += t0
+
+                                                mem64[stack + frame.off_chans] = cur
+                                                t0 = mem64[stack + frame.max_chans]
+                                                t0 <<= 6
+                                                cur += t0
+
+                                                mem64[stack + frame.off_bin] = cur
+                                                t0 = mem64[stack + frame.bin_len]
+                                                t0 += 7
+                                                movi @t1, 0xFFFFFFFFFFFFFFF8
+                                                t0 &= t1
+                                                cur += t0
+
+                                                mem64[stack + frame.off_scratch] = cur
+                                                // Relative offsets within scratch (wdone at +0)
+                                                idx = mem64[stack + frame.num_nodes]
+                                                idx += 7
+                                                movi @t1, 0xFFFFFFFFFFFFFFF8
+                                                idx &= t1
+
+                                                mem64[stack + frame.scr_lt] = idx
+                                                t0 = mem64[stack + frame.num_nodes]
+                                                t1 = 24
+                                                t0 *= t1
+                                                idx += t0
+
+                                                mem64[stack + frame.scr_lr] = idx
+                                                t0 = mem64[stack + frame.num_nodes]
+                                                t0 <<= 5
+                                                idx += t0
+
+                                                mem64[stack + frame.scr_ls] = idx
+                                                t0 = mem64[stack + frame.num_nodes]
+                                                t1 = 24
+                                                t0 *= t1
+                                                idx += t0
+
+                                                mem64[stack + frame.scr_lm] = idx
+                                                t0 = mem64[stack + frame.num_nodes]
+                                                t0 <<= 7
+                                                idx += t0
+
+                                                mem64[stack + frame.scr_wm] = idx
+                                                t0 = mem64[stack + frame.num_nodes]
+                                                t0 <<= 7
+                                                idx += t0
+
+                                                mem64[stack + frame.scr_sm] = idx
+                                                t0 = mem64[stack + frame.jcnt]
+                                                t0 <<= 7
+                                                idx += t0
+
+                                                cur += idx
+                                                cur += 4095
+                                                movi @t1, 0xFFFFFFFFFFFFF000
+                                                cur &= t1
+                                                mem64[stack + frame.total_sz] = cur
+
+                                                // 6. Allocate single AnimClipCache buffer
+                                                a0 = cur
+                                                a1 = sys.PROT_READ | sys.PROT_WRITE
+                                                invoke linux.mmap_anon
+                                                cache = r0
+                                                if cache >=s 0 then
+                                                    // Write header
+                                                    movi @t0, ANIM_CACHE_MAGIC
+                                                    mem32[cache + AnimClipCache.magic] = t0:32
+                                                    t0 = mem64[stack + frame.num_nodes]
+                                                    mem32[cache + AnimClipCache.node_count] = t0:32
+                                                    t0 = mem64[stack + frame.jcnt]
+                                                    mem32[cache + AnimClipCache.joint_count] = t0:32
+                                                    t0 = 0
+                                                    mem32[cache + AnimClipCache.chan_count] = t0:32
+                                                    mem64[cache + AnimClipCache.t_last_f64] = t0
+                                                    t0 = mem64[stack + frame.total_sz]
+                                                    mem64[cache + AnimClipCache.total_sz] = t0
+                                                    t0 = mem64[stack + frame.off_parent]
+                                                    mem64[cache + AnimClipCache.off_parent] = t0
+                                                    t0 = mem64[stack + frame.off_rest_t]
+                                                    mem64[cache + AnimClipCache.off_rest_t] = t0
+                                                    t0 = mem64[stack + frame.off_rest_r]
+                                                    mem64[cache + AnimClipCache.off_rest_r] = t0
+                                                    t0 = mem64[stack + frame.off_rest_s]
+                                                    mem64[cache + AnimClipCache.off_rest_s] = t0
+                                                    t0 = mem64[stack + frame.off_ibm]
+                                                    mem64[cache + AnimClipCache.off_ibm] = t0
+                                                    t0 = mem64[stack + frame.off_jnodes]
+                                                    mem64[cache + AnimClipCache.off_joint_nodes] = t0
+                                                    t0 = mem64[stack + frame.off_chans]
+                                                    mem64[cache + AnimClipCache.off_chans] = t0
+                                                    t0 = mem64[stack + frame.off_bin]
+                                                    mem64[cache + AnimClipCache.off_bin] = t0
+                                                    t0 = mem64[stack + frame.bin_len]
+                                                    mem64[cache + AnimClipCache.bin_len] = t0
+                                                    t0 = mem64[stack + frame.off_scratch]
+                                                    mem64[cache + AnimClipCache.off_scratch] = t0
+                                                    t0 = mem64[stack + frame.scr_lt]
+                                                    mem64[cache + AnimClipCache.scr_local_t] = t0
+                                                    t0 = mem64[stack + frame.scr_lr]
+                                                    mem64[cache + AnimClipCache.scr_local_r] = t0
+                                                    t0 = mem64[stack + frame.scr_ls]
+                                                    mem64[cache + AnimClipCache.scr_local_s] = t0
+                                                    t0 = mem64[stack + frame.scr_lm]
+                                                    mem64[cache + AnimClipCache.scr_local_m] = t0
+                                                    t0 = mem64[stack + frame.scr_wm]
+                                                    mem64[cache + AnimClipCache.scr_world_m] = t0
+                                                    t0 = mem64[stack + frame.scr_sm]
+                                                    mem64[cache + AnimClipCache.scr_skin_m] = t0
+
+                                                    // 7. Init parent[0..num_nodes-1]=-1, rest_t=(0,0,0), rest_r=(0,0,0,1), rest_s=(1,1,1)
+                                                    idx = 0
+                                                    cur = mem64[stack + frame.num_nodes]
+                                                    while idx <u cur do
+                                                        base = cache
+                                                        t0 = mem64[stack + frame.off_parent]
+                                                        base += t0
+                                                        t0 = idx
+                                                        t0 <<= 2
+                                                        movi @t1, 0xFFFFFFFF
+                                                        mem32[base + t0] = t1:32
+
+                                                        base = cache
+                                                        t0 = mem64[stack + frame.off_rest_t]
+                                                        base += t0
+                                                        t0 = idx
+                                                        t1 = 24
+                                                        t0 *= t1
+                                                        t1 = fm.F64_ZERO
+                                                        mem64[base + t0] = t1
+                                                        t0 += 8
+                                                        mem64[base + t0] = t1
+                                                        t0 += 8
+                                                        mem64[base + t0] = t1
+
+                                                        base = cache
+                                                        t0 = mem64[stack + frame.off_rest_r]
+                                                        base += t0
+                                                        t0 = idx
+                                                        t0 <<= 5
+                                                        t1 = fm.F64_ZERO
+                                                        mem64[base + t0] = t1
+                                                        t0 += 8
+                                                        mem64[base + t0] = t1
+                                                        t0 += 8
+                                                        mem64[base + t0] = t1
+                                                        t0 += 8
+                                                        movi @t1, fm.F64_ONE
+                                                        mem64[base + t0] = t1
+
+                                                        base = cache
+                                                        t0 = mem64[stack + frame.off_rest_s]
+                                                        base += t0
+                                                        t0 = idx
+                                                        t1 = 24
+                                                        t0 *= t1
+                                                        movi @t1, fm.F64_ONE
+                                                        mem64[base + t0] = t1
+                                                        t0 += 8
+                                                        mem64[base + t0] = t1
+                                                        t0 += 8
+                                                        mem64[base + t0] = t1
+
+                                                        idx += 1
+                                                    end
+
+                                                    // 8. Parse nodes[0..anim_ncnt-1] once: children -> parent[], rest TRS
+                                                    a0 = docp
+                                                    a1 = mem64[stack + frame.nodes_t]
+                                                    invoke js.first_child
+                                                    mem64[stack + frame.cur_t] = r0
+                                                    idx = 0
+                                                    t0 = r0
+                                                    while t0 >=s 0 do
+                                                        t1 = mem64[stack + frame.anim_ncnt]
+                                                        if idx >=u t1 then
+                                                            break
+                                                        end
+
+                                                        // children
+                                                        a0 = docp
+                                                        a1 = t0
+                                                        addr @a2, s_ak_children
+                                                        invoke js.object_get
+                                                        t0 = r0
+                                                        if t0 >=s 0 then
+                                                            a0 = docp
+                                                            a1 = t0
+                                                            invoke js.first_child
+                                                            mem64[stack + frame.sub_t] = r0
+                                                            t0 = r0
+                                                            while t0 >=s 0 do
+                                                                a0 = docp
+                                                                a1 = t0
+                                                                invoke js.as_u32
+                                                                t0 = r0
+                                                                t1 = r1
+                                                                if t0 ~= 0 then
+                                                                    a0 = mem64[stack + frame.num_nodes]
+                                                                    if t1 <u a0 then
+                                                                        base = cache
+                                                                        a0 = mem64[stack + frame.off_parent]
+                                                                        base += a0
+                                                                        t1 <<= 2
+                                                                        mem32[base + t1] = idx:32
+                                                                    end
+                                                                end
+                                                                a0 = docp
+                                                                a1 = mem64[stack + frame.sub_t]
+                                                                invoke js.next
+                                                                mem64[stack + frame.sub_t] = r0
+                                                                t0 = r0
+                                                            end
+                                                        end
+
+                                                        // translation [tx, ty, tz]
+                                                        a0 = docp
+                                                        a1 = mem64[stack + frame.cur_t]
+                                                        addr @a2, s_ak_translation
+                                                        invoke js.object_get
+                                                        t0 = r0
+                                                        if t0 >=s 0 then
+                                                            a0 = docp
+                                                            a1 = t0
+                                                            invoke js.first_child
+                                                            mem64[stack + frame.sub_t] = r0
+                                                            cur = 0
+                                                            t0 = r0
+                                                            while t0 >=s 0 do
+                                                                if cur >=u 3 then
+                                                                    break
+                                                                end
+                                                                a0 = docp
+                                                                a1 = t0
+                                                                invoke _anim_json_tok_f64
+                                                                t0 = r0
+                                                                t1 = r1
+                                                                if t0 ~= 0 then
+                                                                    base = cache
+                                                                    a0 = mem64[stack + frame.off_rest_t]
+                                                                    base += a0
+                                                                    t0 = idx
+                                                                    a0 = 24
+                                                                    t0 *= a0
+                                                                    a1 = cur
+                                                                    a1 <<= 3
+                                                                    t0 += a1
+                                                                    mem64[base + t0] = t1
+                                                                end
+                                                                a0 = docp
+                                                                a1 = mem64[stack + frame.sub_t]
+                                                                invoke js.next
+                                                                mem64[stack + frame.sub_t] = r0
+                                                                t0 = r0
+                                                                cur += 1
+                                                            end
+                                                        end
+
+                                                        // rotation [qx, qy, qz, qw]
+                                                        a0 = docp
+                                                        a1 = mem64[stack + frame.cur_t]
+                                                        addr @a2, s_ak_rotation
+                                                        invoke js.object_get
+                                                        t0 = r0
+                                                        if t0 >=s 0 then
+                                                            a0 = docp
+                                                            a1 = t0
+                                                            invoke js.first_child
+                                                            mem64[stack + frame.sub_t] = r0
+                                                            cur = 0
+                                                            t0 = r0
+                                                            while t0 >=s 0 do
+                                                                if cur >=u 4 then
+                                                                    break
+                                                                end
+                                                                a0 = docp
+                                                                a1 = t0
+                                                                invoke _anim_json_tok_f64
+                                                                t0 = r0
+                                                                t1 = r1
+                                                                if t0 ~= 0 then
+                                                                    base = cache
+                                                                    a0 = mem64[stack + frame.off_rest_r]
+                                                                    base += a0
+                                                                    t0 = idx
+                                                                    t0 <<= 5
+                                                                    a1 = cur
+                                                                    a1 <<= 3
+                                                                    t0 += a1
+                                                                    mem64[base + t0] = t1
+                                                                end
+                                                                a0 = docp
+                                                                a1 = mem64[stack + frame.sub_t]
+                                                                invoke js.next
+                                                                mem64[stack + frame.sub_t] = r0
+                                                                t0 = r0
+                                                                cur += 1
+                                                            end
+                                                        end
+
+                                                        // scale [sx, sy, sz]
+                                                        a0 = docp
+                                                        a1 = mem64[stack + frame.cur_t]
+                                                        addr @a2, s_ak_scale
+                                                        invoke js.object_get
+                                                        t0 = r0
+                                                        if t0 >=s 0 then
+                                                            a0 = docp
+                                                            a1 = t0
+                                                            invoke js.first_child
+                                                            mem64[stack + frame.sub_t] = r0
+                                                            cur = 0
+                                                            t0 = r0
+                                                            while t0 >=s 0 do
+                                                                if cur >=u 3 then
+                                                                    break
+                                                                end
+                                                                a0 = docp
+                                                                a1 = t0
+                                                                invoke _anim_json_tok_f64
+                                                                t0 = r0
+                                                                t1 = r1
+                                                                if t0 ~= 0 then
+                                                                    base = cache
+                                                                    a0 = mem64[stack + frame.off_rest_s]
+                                                                    base += a0
+                                                                    t0 = idx
+                                                                    a0 = 24
+                                                                    t0 *= a0
+                                                                    a1 = cur
+                                                                    a1 <<= 3
+                                                                    t0 += a1
+                                                                    mem64[base + t0] = t1
+                                                                end
+                                                                a0 = docp
+                                                                a1 = mem64[stack + frame.sub_t]
+                                                                invoke js.next
+                                                                mem64[stack + frame.sub_t] = r0
+                                                                t0 = r0
+                                                                cur += 1
+                                                            end
+                                                        end
+
+                                                        a0 = docp
+                                                        a1 = mem64[stack + frame.cur_t]
+                                                        invoke js.next
+                                                        mem64[stack + frame.cur_t] = r0
+                                                        t0 = r0
+                                                        idx += 1
+                                                    end
+
+                                                    // 9. Resolve animations[0].channels into AnimCacheChan[] once
+                                                    t0 = 0
+                                                    mem64[stack + frame.act_chans] = t0
+                                                    t0 = mem64[stack + frame.chans_t]
+                                                    t1 = mem64[stack + frame.samps_t]
+                                                    if t0 >=s 0 then
+                                                    if t1 >=s 0 then
+                                                        a0 = docp
+                                                        a1 = t0
+                                                        invoke js.first_child
+                                                        mem64[stack + frame.cur_t] = r0
+                                                        t0 = r0
+                                                        while t0 >=s 0 do
+                                                            a0 = mem64[stack + frame.act_chans]
+                                                            a1 = mem64[stack + frame.max_chans]
+                                                            if a0 >=u a1 then
+                                                                break
+                                                            end
+
+                                                            a0 = docp
+                                                            a1 = t0
+                                                            addr @a2, s_ak_target
+                                                            invoke js.object_get
+                                                            mem64[stack + frame.targ_t] = r0
+                                                            t0 = r0
+                                                            if t0 >=s 0 then
+                                                                a0 = docp
+                                                                a1 = t0
+                                                                addr @a2, s_ak_node
+                                                                invoke js.object_get
+                                                                t0 = r0
+                                                                if t0 >=s 0 then
+                                                                    a0 = docp
+                                                                    a1 = t0
+                                                                    invoke js.as_u32
+                                                                    t0 = r0
+                                                                    t1 = r1
+                                                                    if t0 ~= 0 then
+                                                                        a0 = mem64[stack + frame.num_nodes]
+                                                                        if t1 <u a0 then
+                                                                            mem64[stack + frame.n_idx] = t1
+
+                                                                            t0 = 3
+                                                                            mem64[stack + frame.pkind] = t0
+                                                                            a0 = docp
+                                                                            a1 = mem64[stack + frame.targ_t]
+                                                                            addr @a2, s_ak_path
+                                                                            invoke js.object_get
+                                                                            mem64[stack + frame.sub_t] = r0
+                                                                            t0 = r0
+                                                                            if t0 >=s 0 then
+                                                                                a0 = docp
+                                                                                a1 = t0
+                                                                                addr @a2, s_ak_translation
+                                                                                invoke js.token_equals
+                                                                                if r0 ~= 0 then
+                                                                                    t0 = 0
+                                                                                    mem64[stack + frame.pkind] = t0
+                                                                                else
+                                                                                    a0 = docp
+                                                                                    a1 = mem64[stack + frame.sub_t]
+                                                                                    addr @a2, s_ak_rotation
+                                                                                    invoke js.token_equals
+                                                                                    if r0 ~= 0 then
+                                                                                        t0 = 1
+                                                                                        mem64[stack + frame.pkind] = t0
+                                                                                    else
+                                                                                        a0 = docp
+                                                                                        a1 = mem64[stack + frame.sub_t]
+                                                                                        addr @a2, s_ak_scale
+                                                                                        invoke js.token_equals
+                                                                                        if r0 ~= 0 then
+                                                                                            t0 = 2
+                                                                                            mem64[stack + frame.pkind] = t0
+                                                                                        end
+                                                                                    end
+                                                                                end
+                                                                            end
+
+                                                                            t0 = mem64[stack + frame.pkind]
+                                                                            if t0 <u 3 then
+                                                                                a0 = docp
+                                                                                a1 = mem64[stack + frame.cur_t]
+                                                                                addr @a2, s_ak_sampler
+                                                                                invoke js.object_get
+                                                                                t0 = r0
+                                                                                if t0 >=s 0 then
+                                                                                    a0 = docp
+                                                                                    a1 = t0
+                                                                                    invoke js.as_u32
+                                                                                    t0 = r0
+                                                                                    t1 = r1
+                                                                                    if t0 ~= 0 then
+                                                                                        a0 = docp
+                                                                                        a1 = mem64[stack + frame.samps_t]
+                                                                                        a2 = t1
+                                                                                        invoke js.array_get
+                                                                                        mem64[stack + frame.samp_t] = r0
+                                                                                        t0 = r0
+                                                                                        if t0 >=s 0 then
+                                                                                            a0 = docp
+                                                                                            a1 = t0
+                                                                                            addr @a2, s_ak_input
+                                                                                            invoke js.object_get
+                                                                                            t0 = r0
+                                                                                            if t0 >=s 0 then
+                                                                                                a0 = docp
+                                                                                                a1 = t0
+                                                                                                invoke js.as_u32
+                                                                                                t0 = r0
+                                                                                                t1 = r1
+                                                                                                if t0 ~= 0 then
+                                                                                                    a0 = docp
+                                                                                                    a1 = mem64[stack + frame.accs_t]
+                                                                                                    a2 = mem64[stack + frame.bvs_t]
+                                                                                                    a3 = t1
+                                                                                                    a4 = 0
+                                                                                                    addr_stack @a5, frame.info3
+                                                                                                    invoke iou.glb_resolve_accessor
+                                                                                                    if r0 ~= 0 then
+                                                                                                    addr_stack @t1, frame.info3
+                                                                                                    a0 = mem64[t1 + iou.GlbAccInfo.comp_type]
+                                                                                                    movi @t0, 5126
+                                                                                                    if a0 == t0 then
+                                                                                                        // Write input fields into candidate AnimCacheChan slot
+                                                                                                        base = mem64[stack + frame.act_chans]
+                                                                                                        base <<= 6
+                                                                                                        t0 = mem64[stack + frame.off_chans]
+                                                                                                        base += t0
+                                                                                                        base += cache
+
+                                                                                                        a0 = mem64[stack + frame.pkind]
+                                                                                                        mem64[base + AnimCacheChan.pkind] = a0
+                                                                                                        a0 = mem64[t1 + iou.GlbAccInfo.count]
+                                                                                                        mem64[base + AnimCacheChan.k_cnt] = a0
+                                                                                                        a0 = mem64[t1 + iou.GlbAccInfo.byte_off]
+                                                                                                        mem64[base + AnimCacheChan.in_off] = a0
+                                                                                                        a0 = mem64[t1 + iou.GlbAccInfo.stride]
+                                                                                                        mem64[base + AnimCacheChan.in_str] = a0
+
+                                                                                                        // Resolve sampler.output accessor
+                                                                                                        a0 = docp
+                                                                                                        a1 = mem64[stack + frame.samp_t]
+                                                                                                        addr @a2, s_ak_output
+                                                                                                        invoke js.object_get
+                                                                                                        t0 = r0
+                                                                                                        if t0 >=s 0 then
+                                                                                                            a0 = docp
+                                                                                                            a1 = t0
+                                                                                                            invoke js.as_u32
+                                                                                                            t0 = r0
+                                                                                                            t1 = r1
+                                                                                                            if t0 ~= 0 then
+                                                                                                                a0 = docp
+                                                                                                                a1 = mem64[stack + frame.accs_t]
+                                                                                                                a2 = mem64[stack + frame.bvs_t]
+                                                                                                                a3 = t1
+                                                                                                                a4 = 0
+                                                                                                                addr_stack @a5, frame.info3
+                                                                                                                invoke iou.glb_resolve_accessor
+                                                                                                                if r0 ~= 0 then
+                                                                                                                addr_stack @t1, frame.info3
+                                                                                                                a0 = mem64[t1 + iou.GlbAccInfo.comp_type]
+                                                                                                                movi @t0, 5126
+                                                                                                                if a0 == t0 then
+                                                                                                                    a0 = mem64[t1 + iou.GlbAccInfo.count]
+                                                                                                                    mem64[base + AnimCacheChan.out_cnt] = a0
+                                                                                                                    a0 = mem64[t1 + iou.GlbAccInfo.byte_off]
+                                                                                                                    mem64[base + AnimCacheChan.out_off] = a0
+                                                                                                                    a0 = mem64[t1 + iou.GlbAccInfo.stride]
+                                                                                                                    mem64[base + AnimCacheChan.out_str] = a0
+                                                                                                                    a0 = mem64[stack + frame.n_idx]
+                                                                                                                    mem64[base + AnimCacheChan.n_idx] = a0
+
+                                                                                                                    // Track max t_last across channels for header metadata
+                                                                                                                    t0 = mem64[base + AnimCacheChan.k_cnt]
+                                                                                                                    if t0 >u 0 then
+                                                                                                                        t0 -= 1
+                                                                                                                        t1 = mem64[base + AnimCacheChan.in_str]
+                                                                                                                        if t1 <u 4 then
+                                                                                                                            t1 = 4
+                                                                                                                        end
+                                                                                                                        t0 *= t1
+                                                                                                                        t1 = mem64[base + AnimCacheChan.in_off]
+                                                                                                                        t0 += t1
+                                                                                                                        t1 = t0
+                                                                                                                        t1 += 4
+                                                                                                                        a0 = mem64[stack + frame.bin_len]
+                                                                                                                        if t1 <=u a0 then
+                                                                                                                            a1 = mem64[stack + frame.bin_p]
+                                                                                                                            a0 = mem32[a1 + t0]
+                                                                                                                            invoke fm.f32_to_f64_bits
+                                                                                                                            cur = r0
+                                                                                                                            a0 = cur
+                                                                                                                            a1 = mem64[stack + frame.t_last_max]
+                                                                                                                            invoke fm.f64_cmp_gt
+                                                                                                                            if r0 ~= 0 then
+                                                                                                                                mem64[stack + frame.t_last_max] = cur
+                                                                                                                            end
+                                                                                                                        end
+                                                                                                                    end
+
+                                                                                                                    t0 = mem64[stack + frame.act_chans]
+                                                                                                                    t0 += 1
+                                                                                                                    mem64[stack + frame.act_chans] = t0
+                                                                                                                end
+                                                                                                                end
+                                                                                                            end
+                                                                                                        end
+                                                                                                    end
+                                                                                                    end
+                                                                                                end
+                                                                                            end
+                                                                                        end
+                                                                                    end
+                                                                                end
+                                                                            end
+                                                                        end
+                                                                    end
+                                                                end
+                                                            end
+
+                                                            a0 = docp
+                                                            a1 = mem64[stack + frame.cur_t]
+                                                            invoke js.next
+                                                            mem64[stack + frame.cur_t] = r0
+                                                            t0 = r0
+                                                        end
+                                                    end
+                                                    end
+
+                                                    t0 = mem64[stack + frame.act_chans]
+                                                    mem32[cache + AnimClipCache.chan_count] = t0:32
+                                                    t0 = mem64[stack + frame.t_last_max]
+                                                    mem64[cache + AnimClipCache.t_last_f64] = t0
+
+                                                    // 10. Pre-convert extra.ibms (f32 -> f64) & resolve joint_nodes[] once
+                                                    idx = 0
+                                                    t0 = mem64[stack + frame.jcnt]
+                                                    while idx <u t0 do
+                                                        cur = 0
+                                                        while cur <u 16 do
+                                                            t0 = idx
+                                                            t0 <<= 6
+                                                            t1 = cur
+                                                            t1 <<= 2
+                                                            t0 += t1
+                                                            t1 = mem64[stack + frame.extra_p]
+                                                            t1 = mem64[t1 + abi0.MeshExtra.ibms]
+                                                            t0 += t1
+                                                            a0 = mem32[t0]
+                                                            invoke fm.f32_to_f64_bits
+                                                            t0 = r0
+
+                                                            base = cache
+                                                            t1 = mem64[stack + frame.off_ibm]
+                                                            base += t1
+                                                            t1 = idx
+                                                            t1 <<= 7
+                                                            base += t1
+                                                            t1 = cur
+                                                            t1 <<= 3
+                                                            mem64[base + t1] = t0
+                                                            cur += 1
+                                                        end
+
+                                                        // Resolve anim_node via extra.joint_map if present
+                                                        cur = idx
+                                                        t1 = mem64[stack + frame.extra_p]
+                                                        t0 = mem64[t1 + abi0.MeshExtra.bone_names]
+                                                        if t0 ~= 0 then
+                                                            t0 = mem64[t1 + abi0.MeshExtra.joint_map]
+                                                            if t0 ~= 0 then
+                                                                a0 = idx
+                                                                a0 <<= 2
+                                                                a1 = mem32[t0 + a0]
+                                                                t0 = mem64[stack + frame.anim_ncnt]
+                                                                if a1 <u t0 then
+                                                                    cur = a1
+                                                                end
+                                                            end
+                                                        end
+                                                        base = cache
+                                                        t0 = mem64[stack + frame.off_jnodes]
+                                                        base += t0
+                                                        t0 = idx
+                                                        t0 <<= 2
+                                                        mem32[base + t0] = cur:32
+
+                                                        idx += 1
+                                                        t0 = mem64[stack + frame.jcnt]
+                                                    end
+
+                                                    // 11. Copy GLB BIN chunk once into cache + off_bin
+                                                    t0 = mem64[stack + frame.bin_len]
+                                                    if t0 >u 0 then
+                                                        a0 = cache
+                                                        t1 = mem64[stack + frame.off_bin]
+                                                        a0 += t1
+                                                        a1 = mem64[stack + frame.bin_p]
+                                                        a2 = t0
+                                                        invoke mem.copy
+                                                    end
+
+                                                    a0 = mem64[stack + frame.out_sz_p]
+                                                    t0 = mem64[stack + frame.total_sz]
+                                                    mem64[a0] = t0
+                                                    mem64[stack + frame.ret_cache] = cache
+                                                end
+                                            end
+                                            end
+                                            end
+                                            end
+                                        end
+
+                                        // Always unmap temporary 1 MiB JSON token arena
+                                        a0 = mem64[stack + frame.tok_p]
+                                        movi @a1, ANIM_TOKS_BYTES
+                                        invoke linux.munmap
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    end
+                end
+                end
+                end
+                end
+            end
+            end
+            end
+            end
+
+            r0 = mem64[stack + frame.ret_cache]
+        end
+        ret
+    end
+
+// ---- Internal: Zero-Allocation Frame Evaluation from Pre-Parsed AnimClipCache ----
+// _anim_eval_cache(arg0=*AnimClipCache cache, arg1=time_sec_f64, arg2=*EditMesh mesh, arg3=*f64 out_vx, arg4=*f64 out_vy, arg5=*f64 out_vz) -> ret0=REGI_OK|err
+align 4
+_anim_eval_cache:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(t_sec: u64, mp: u64, extra_p: u64, out_vx: u64, out_vy: u64, out_vz: u64, num_nodes: u64, jcnt: u64, ccnt: u64, bin_p: u64, bin_len: u64, pass: u64, all_done: u64), align 16
+            let cache @ abi.s0, scr @ abi.s1, idx @ abi.s2, cur @ abi.s3, base @ abi.s4
+            cache = a0
+            mem64[stack + frame.t_sec] = a1
+            mem64[stack + frame.mp] = a2
+            mem64[stack + frame.out_vx] = a3
+            mem64[stack + frame.out_vy] = a4
+            mem64[stack + frame.out_vz] = a5
+
+            t0 = mem64[a2 + abi0.EditMesh.name_off]
+            mem64[stack + frame.extra_p] = t0
+
+            scr = cache
+            t0 = mem64[cache + AnimClipCache.off_scratch]
+            scr += t0
+
+            t0 = mem32[cache + AnimClipCache.node_count]
+            mem64[stack + frame.num_nodes] = t0
+            t0 = mem32[cache + AnimClipCache.joint_count]
+            mem64[stack + frame.jcnt] = t0
+            t0 = mem32[cache + AnimClipCache.chan_count]
+            mem64[stack + frame.ccnt] = t0
+
+            t0 = cache
+            t1 = mem64[cache + AnimClipCache.off_bin]
+            t0 += t1
+            mem64[stack + frame.bin_p] = t0
+            t0 = mem64[cache + AnimClipCache.bin_len]
+            mem64[stack + frame.bin_len] = t0
+
+            // 1. Copy rest TRS -> scratch local TRS (3 flat mem.copy calls, zero JSON!)
+            a0 = scr
+            t0 = mem64[cache + AnimClipCache.scr_local_t]
+            a0 += t0
+            a1 = cache
+            t0 = mem64[cache + AnimClipCache.off_rest_t]
+            a1 += t0
+            a2 = mem64[stack + frame.num_nodes]
+            t0 = 24
+            a2 *= t0
+            invoke mem.copy
+
+            a0 = scr
+            t0 = mem64[cache + AnimClipCache.scr_local_r]
+            a0 += t0
+            a1 = cache
+            t0 = mem64[cache + AnimClipCache.off_rest_r]
+            a1 += t0
+            a2 = mem64[stack + frame.num_nodes]
+            a2 <<= 5
+            invoke mem.copy
+
+            a0 = scr
+            t0 = mem64[cache + AnimClipCache.scr_local_s]
+            a0 += t0
+            a1 = cache
+            t0 = mem64[cache + AnimClipCache.off_rest_s]
+            a1 += t0
+            a2 = mem64[stack + frame.num_nodes]
+            t0 = 24
+            a2 *= t0
+            invoke mem.copy
+
+            // 2. Evaluate all pre-resolved animation channels directly from cache
+            idx = 0
+            cur = mem64[stack + frame.ccnt]
+            while idx <u cur do
+                base = idx
+                base <<= 6
+                t0 = mem64[cache + AnimClipCache.off_chans]
+                base += t0
+                base += cache
+
+                t1 = mem64[base + AnimCacheChan.pkind]
+                t0 = mem64[base + AnimCacheChan.n_idx]
+                if t1 == 0 then
+                    a4 = 24
+                    t0 *= a4
+                    a4 = mem64[cache + AnimClipCache.scr_local_t]
+                    a4 += t0
+                    a4 += scr
+                else
+                    if t1 == 1 then
+                        t0 <<= 5
+                        a4 = mem64[cache + AnimClipCache.scr_local_r]
+                        a4 += t0
+                        a4 += scr
+                    else
+                        a4 = 24
+                        t0 *= a4
+                        a4 = mem64[cache + AnimClipCache.scr_local_s]
+                        a4 += t0
+                        a4 += scr
+                    end
+                end
+
+                a0 = mem64[stack + frame.bin_p]
+                a1 = mem64[stack + frame.bin_len]
+                a2 = mem64[stack + frame.t_sec]
+                a3 = base
+                invoke _anim_eval_channel
+
+                idx += 1
+            end
+
+            // 3. Build column-major local_m[j] = T * R(q) * S for j = 0..num_nodes-1
+            idx = 0
+            cur = mem64[stack + frame.num_nodes]
+            while idx <u cur do
+                t1 = idx
+                a0 = 24
+                t1 *= a0
+                a0 = mem64[cache + AnimClipCache.scr_local_t]
+                a0 += t1
+                a0 += scr
+
+                t1 = idx
+                t1 <<= 5
+                a1 = mem64[cache + AnimClipCache.scr_local_r]
+                a1 += t1
+                a1 += scr
+
+                t1 = idx
+                a2 = 24
+                t1 *= a2
+                a2 = mem64[cache + AnimClipCache.scr_local_s]
+                a2 += t1
+                a2 += scr
+
+                t1 = idx
+                t1 <<= 7
+                a3 = mem64[cache + AnimClipCache.scr_local_m]
+                a3 += t1
+                a3 += scr
+
+                invoke _anim_trs_to_mat4
+                idx += 1
+            end
+
+            // 4. Zero wdone[0..num_nodes-1] and resolve world_m[0..num_nodes-1] iteratively
+            a0 = scr
+            a1 = mem64[stack + frame.num_nodes]
+            invoke mem.zero
+
+            base = cache
+            t0 = mem64[cache + AnimClipCache.off_parent]
+            base += t0
+
+            t0 = 0
+            mem64[stack + frame.pass] = t0
+            while t0 <u 32 do
+                t1 = 1
+                mem64[stack + frame.all_done] = t1
+                idx = 0
+                cur = mem64[stack + frame.num_nodes]
+                while idx <u cur do
+                    t1 = mem8[scr + idx]
+                    if t1 == 0 then
+                        t0 = idx
+                        t0 <<= 2
+                        t1 = mem32[base + t0]
+                        if t1 >=u cur then
+                            // Root node: world_m[idx] = local_m[idx]
+                            t0 = idx
+                            t0 <<= 7
+                            a0 = mem64[cache + AnimClipCache.scr_world_m]
+                            a0 += t0
+                            a0 += scr
+                            a1 = mem64[cache + AnimClipCache.scr_local_m]
+                            a1 += t0
+                            a1 += scr
+                            a2 = 128
+                            invoke mem.copy
+
+                            t1 = 1
+                            mem8[scr + idx] = t1
+                        else
+                            a0 = mem8[scr + t1]
+                            if a0 ~= 0 then
+                                // world_m[idx] = world_m[parent] * local_m[idx]
+                                t0 = t1
+                                t0 <<= 7
+                                a0 = mem64[cache + AnimClipCache.scr_world_m]
+                                a0 += t0
+                                a0 += scr
+
+                                t0 = idx
+                                t0 <<= 7
+                                a1 = mem64[cache + AnimClipCache.scr_local_m]
+                                a1 += t0
+                                a1 += scr
+
+                                a2 = mem64[cache + AnimClipCache.scr_world_m]
+                                a2 += t0
+                                a2 += scr
+
+                                invoke _anim_mat4_mul
+
+                                t1 = 1
+                                mem8[scr + idx] = t1
+                            else
+                                t0 = 0
+                                mem64[stack + frame.all_done] = t0
+                            end
+                        end
+                    end
+                    idx += 1
+                end
+
+                t0 = mem64[stack + frame.all_done]
+                if t0 ~= 0 then
+                    break
+                end
+                t0 = mem64[stack + frame.pass]
+                t0 += 1
+                mem64[stack + frame.pass] = t0
+            end
+
+            // Safety fallback for unresolved nodes
+            idx = 0
+            cur = mem64[stack + frame.num_nodes]
+            while idx <u cur do
+                t1 = mem8[scr + idx]
+                if t1 == 0 then
+                    t0 = idx
+                    t0 <<= 7
+                    a0 = mem64[cache + AnimClipCache.scr_world_m]
+                    a0 += t0
+                    a0 += scr
+                    a1 = mem64[cache + AnimClipCache.scr_local_m]
+                    a1 += t0
+                    a1 += scr
+                    a2 = 128
+                    invoke mem.copy
+                end
+                idx += 1
+            end
+
+            // 5. Compute skin_m[j] = world_m[joint_nodes[j]] * preconverted_ibm[j]
+            //    (and export extra.world_mats only when mutating mesh in-place)
+            base = cache
+            t0 = mem64[cache + AnimClipCache.off_joint_nodes]
+            base += t0
+
+            idx = 0
+            cur = mem64[stack + frame.jcnt]
+            while idx <u cur do
+                t0 = idx
+                t0 <<= 2
+                t1 = mem32[base + t0]               // anim_node
+
+                // Only write extra.world_mats when writing into mesh.verts_x (keeps _into non-mutating!)
+                a0 = mem64[stack + frame.mp]
+                a1 = mem64[a0 + abi0.EditMesh.verts_x]
+                a0 = mem64[stack + frame.out_vx]
+                if a0 == a1 then
+                    a0 = mem64[stack + frame.extra_p]
+                    a0 = mem64[a0 + abi0.MeshExtra.world_mats]
+                    if a0 ~= 0 then
+                        t0 = idx
+                        t0 <<= 7
+                        a0 += t0
+                        a1 = t1
+                        a1 <<= 7
+                        t0 = mem64[cache + AnimClipCache.scr_world_m]
+                        a1 += t0
+                        a1 += scr
+                        a2 = 128
+                        invoke mem.copy
+                    end
+                end
+
+                // Reload anim_node after possible mem.copy
+                t0 = idx
+                t0 <<= 2
+                t1 = mem32[base + t0]
+
+                a0 = t1
+                a0 <<= 7
+                t0 = mem64[cache + AnimClipCache.scr_world_m]
+                a0 += t0
+                a0 += scr
+
+                a1 = idx
+                a1 <<= 7
+                t0 = mem64[cache + AnimClipCache.off_ibm]
+                a1 += t0
+                a1 += cache
+
+                a2 = idx
+                a2 <<= 7
+                t0 = mem64[cache + AnimClipCache.scr_skin_m]
+                a2 += t0
+                a2 += scr
+
+                invoke _anim_mat4_mul
+                idx += 1
+            end
+
+            // 6. Apply 4-bone LBS skinning into caller-supplied (out_vx, out_vy, out_vz)
+            a0 = mem64[stack + frame.mp]
+            a1 = mem64[stack + frame.extra_p]
+            a2 = mem64[cache + AnimClipCache.scr_skin_m]
+            a2 += scr
+            a3 = mem64[stack + frame.out_vx]
+            a4 = mem64[stack + frame.out_vy]
+            a5 = mem64[stack + frame.out_vz]
+            invoke _anim_skin_mesh
+
+            r0 = abi0.REGI_OK
+        end
+        ret
+    end
+
+// ---- Public 3: Bind Animation GLB (Pre-Parsed AnimClipCache + Bone-Name Joint Mapping + t=0 Eval) ----
 // glb_bind_anim_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=*EditMesh mesh) -> ret0=REGI_OK|err
 align 4
 glb_bind_anim_jailed:
@@ -2688,7 +3976,7 @@ glb_bind_anim_jailed:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(chunks: u8[32], p_ptr: u64, m_p: u64, m_sz: u64, nread: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(chunks: u8[32], p_ptr: u64, m_p: u64, m_sz: u64, nread: u64, cache_p: u64, cache_sz: u64), align 16
             let rfd @ abi.s0, mp @ abi.s1, ex @ abi.s2, res @ abi.s3, plen @ abi.s4
             rfd = a0
             mem64[stack + frame.p_ptr] = a1
@@ -2739,53 +4027,59 @@ glb_bind_anim_jailed:
                                 end
 
                                 if res == 0 then
-                                    // Free previous cached anim_buf if non-zero
-                                    a0 = mem64[ex + abi0.MeshExtra.anim_buf]
-                                    a1 = mem64[ex + abi0.MeshExtra.anim_map_sz]
-                                    if a0 ~= 0 then
-                                        if a1 >u 0 then
+                                    // Pre-parse GLB ONCE into compact packed AnimClipCache
+                                    a0 = mem64[stack + frame.m_p]
+                                    a1 = mem64[stack + frame.nread]
+                                    a2 = ex
+                                    addr_stack @a3, frame.cache_sz
+                                    invoke _anim_build_cache
+                                    if r0 == 0 then
+                                        res = abi0.REGI_ERR_INVAL
+                                    else
+                                        mem64[stack + frame.cache_p] = r0
+
+                                        // Free previous cached anim_buf if non-zero
+                                        a0 = mem64[ex + abi0.MeshExtra.anim_buf]
+                                        a1 = mem64[ex + abi0.MeshExtra.anim_map_sz]
+                                        if a0 ~= 0 then
+                                            if a1 >u 0 then
+                                                invoke linux.munmap
+                                            end
+                                        end
+
+                                        // Store persistent AnimClipCache mmap and activate live animation
+                                        t0 = mem64[stack + frame.cache_p]
+                                        mem64[ex + abi0.MeshExtra.anim_buf] = t0
+                                        t0 = mem64[stack + frame.cache_sz]
+                                        mem64[ex + abi0.MeshExtra.anim_len] = t0
+                                        mem64[ex + abi0.MeshExtra.anim_map_sz] = t0
+                                        t0 = 1
+                                        mem32[ex + abi0.MeshExtra.anim_active] = t0:32
+
+                                        // Evaluate initial frame at t = 0.0 via zero-alloc cache path
+                                        a0 = mp
+                                        a1 = fm.F64_ZERO
+                                        invoke glb_tick_mesh_anim
+                                        res = r0
+
+                                        if res ~= 0 then
+                                            t0 = 0
+                                            mem32[ex + abi0.MeshExtra.anim_active] = t0:32
+                                            mem64[ex + abi0.MeshExtra.anim_buf] = t0
+                                            mem64[ex + abi0.MeshExtra.anim_len] = t0
+                                            mem64[ex + abi0.MeshExtra.anim_map_sz] = t0
+                                            a0 = mem64[stack + frame.cache_p]
+                                            a1 = mem64[stack + frame.cache_sz]
                                             invoke linux.munmap
                                         end
                                     end
-
-                                    // Store persistent cached mmap and activate live animation
-                                    t0 = mem64[stack + frame.m_p]
-                                    mem64[ex + abi0.MeshExtra.anim_buf] = t0
-                                    t0 = mem64[stack + frame.nread]
-                                    mem64[ex + abi0.MeshExtra.anim_len] = t0
-                                    t0 = mem64[stack + frame.m_sz]
-                                    mem64[ex + abi0.MeshExtra.anim_map_sz] = t0
-                                    t0 = 1
-                                    mem32[ex + abi0.MeshExtra.anim_active] = t0:32
-
-                                    // Evaluate initial frame at t = 0.0
-                                    a0 = mem64[stack + frame.m_p]
-                                    a1 = mem64[stack + frame.nread]
-                                    a2 = fm.F64_ZERO
-                                    a3 = mp
-                                    invoke glb_apply_anim_buf
-                                    res = r0
-
-                                    if res ~= 0 then
-                                        t0 = 0
-                                        mem32[ex + abi0.MeshExtra.anim_active] = t0:32
-                                        mem64[ex + abi0.MeshExtra.anim_buf] = t0
-                                        mem64[ex + abi0.MeshExtra.anim_len] = t0
-                                        mem64[ex + abi0.MeshExtra.anim_map_sz] = t0
-                                        a0 = mem64[stack + frame.m_p]
-                                        a1 = mem64[stack + frame.m_sz]
-                                        invoke linux.munmap
-                                    end
-                                else
-                                    a0 = mem64[stack + frame.m_p]
-                                    a1 = mem64[stack + frame.m_sz]
-                                    invoke linux.munmap
                                 end
-                            else
-                                a0 = mem64[stack + frame.m_p]
-                                a1 = mem64[stack + frame.m_sz]
-                                invoke linux.munmap
                             end
+
+                            // Always unmap temporary raw GLB buffer (only compact AnimClipCache stays mapped!)
+                            a0 = mem64[stack + frame.m_p]
+                            a1 = mem64[stack + frame.m_sz]
+                            invoke linux.munmap
                         end
                     end
                 end
@@ -2796,22 +4090,29 @@ glb_bind_anim_jailed:
         ret
     end
 
-// ---- Public 4: Zero-I/O Cached Animation Tick ----
-// glb_tick_mesh_anim(arg0=*EditMesh mesh, arg1=time_sec_f64) -> ret0=REGI_OK|err
+// ---- Public 4a: Race-Free Non-Mutating Cached Animation Tick ----
+// glb_tick_mesh_anim_into(arg0=*EditMesh mesh, arg1=time_sec_f64, arg2=*f64 out_vx, arg3=*f64 out_vy, arg4=*f64 out_vz) -> ret0=REGI_OK|err
 align 4
-glb_tick_mesh_anim:
+glb_tick_mesh_anim_into:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-            let mp @ abi.s0, t_sec @ abi.s1, res @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(res: i64), align 16
+            let mp @ abi.s0, t_sec @ abi.s1, ovx @ abi.s2, ovy @ abi.s3, ovz @ abi.s4
             mp = a0
             t_sec = a1
-            res = abi0.REGI_ERR_INVAL
+            ovx = a2
+            ovy = a3
+            ovz = a4
+            t0 = abi0.REGI_ERR_INVAL
+            mem64[stack + frame.res] = t0
 
             if mp ~= 0 then
+            if ovx ~= 0 then
+            if ovy ~= 0 then
+            if ovz ~= 0 then
                 t0 = mem32[mp + abi0.EditMesh.flags]
                 t0 &= abi0.MESH_FLAG_HAS_EXTRA
                 if t0 ~= 0 then
@@ -2822,19 +4123,57 @@ glb_tick_mesh_anim:
                             a0 = mem64[t1 + abi0.MeshExtra.anim_buf]
                             a1 = mem64[t1 + abi0.MeshExtra.anim_len]
                             if a0 ~= 0 then
-                                if a1 >u 0 then
-                                    a2 = t_sec
-                                    a3 = mp
-                                    invoke glb_apply_anim_buf
-                                    res = r0
+                                if a1 >=u 4 then
+                                    t0 = mem32[a0 + 0]
+                                    movi @t1, ANIM_CACHE_MAGIC
+                                    if t0 == t1 then
+                                        // Fast zero-alloc pre-parsed AnimClipCache path
+                                        a1 = t_sec
+                                        a2 = mp
+                                        a3 = ovx
+                                        a4 = ovy
+                                        a5 = ovz
+                                        invoke _anim_eval_cache
+                                        mem64[stack + frame.res] = r0
+                                    else
+                                        // Legacy raw GLB buffer fallback
+                                        a2 = t_sec
+                                        a3 = mp
+                                        invoke glb_apply_anim_buf
+                                        mem64[stack + frame.res] = r0
+                                    end
                                 end
                             end
                         end
                     end
                 end
             end
+            end
+            end
+            end
 
-            r0 = res
+            r0 = mem64[stack + frame.res]
+        end
+        ret
+    end
+
+// ---- Public 4b: Zero-I/O Zero-Alloc Cached Animation Tick (In-Place) ----
+// glb_tick_mesh_anim(arg0=*EditMesh mesh, arg1=time_sec_f64) -> ret0=REGI_OK|err
+align 4
+glb_tick_mesh_anim:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0
+
+        frame save abi.lr, align 16
+            if a0 == 0 then
+                r0 = abi0.REGI_ERR_INVAL
+            else
+                a2 = mem64[a0 + abi0.EditMesh.verts_x]
+                a3 = mem64[a0 + abi0.EditMesh.verts_y]
+                a4 = mem64[a0 + abi0.EditMesh.verts_z]
+                invoke glb_tick_mesh_anim_into
+            end
         end
         ret
     end

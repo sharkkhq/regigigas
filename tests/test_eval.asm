@@ -273,16 +273,41 @@ run_tests:
                                                                 a0 = st
                                                                 a1 = tx
                                                                 invoke store.store_tx_abort
-                                                                a0 = sess
-                                                                invoke ev.eval_session_destroy
+                                                                // ==== Script 7: Zero-copy CSG (cut + bevel) + multi-part ?observe() ====
+                                                                a0 = outb
+                                                                invoke bb.reset
                                                                 a0 = st
-                                                                invoke store.store_destroy
-                                                                a0 = 1
-                                                                addr @a1, s_pass
-                                                                addr @a2, s_pass_end
-                                                                a2 -= a1
-                                                                invoke linux.write_all
-                                                                r0 = 0
+                                                                a1 = tx
+                                                                movi @a2, store.STORE_ANY_BASE
+                                                                invoke store.store_tx_begin
+                                                                a0 = sess
+                                                                a1 = tx
+                                                                addr @a2, s_script_csg
+                                                                addr @a3, s_script_csg_end
+                                                                a3 -= a2
+                                                                a4 = outb
+                                                                invoke ev.eval_script
+                                                                if r0 ~= 0 then
+                                                                    r0 = 14
+                                                                else
+                                                                    a0 = st
+                                                                    a1 = tx
+                                                                    invoke store.store_tx_commit
+                                                                    if r1 ~= 0 then
+                                                                        r0 = 15
+                                                                    else
+                                                                        a0 = sess
+                                                                        invoke ev.eval_session_destroy
+                                                                        a0 = st
+                                                                        invoke store.store_destroy
+                                                                        a0 = 1
+                                                                        addr @a1, s_pass
+                                                                        addr @a2, s_pass_end
+                                                                        a2 -= a1
+                                                                        invoke linux.write_all
+                                                                        r0 = 0
+                                                                    end
+                                                                end
                                                             end
                                                         end
                                                     end
@@ -372,6 +397,10 @@ s_script_trunc1_end:
 s_script_trunc2:
     byte "A = load(\"unterminated"
 s_script_trunc2_end:
+
+s_script_csg:
+    byte "units m; _hole = box(0.4, 0.4, 2); CutBox = box(1, 1, 1) | cut(_hole) | bevel(0.05); ?observe()"
+s_script_csg_end:
 
 s_pass: byte "PASS: test_eval (Regigigas script units/let/_tmp/pipelines/?observe/?lint/?clearance + strict rollback + P0 relet/truncated)\n"
 s_pass_end:

@@ -130,7 +130,7 @@ contract eval_observe_rev
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 1536
+    stack_max 4608
     stack_net 0
 end
 
@@ -599,7 +599,7 @@ eval_observe_rev:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(recs: u64[32], invs: u8[96], inv_b: u8[96], nrecs: u64, issues: u64, i0: u64, i1: u64, p_idx: u64, q_idx: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(recs: u64[32], invs: u8[3072], nrecs: u64, issues: u64, i0: u64, i1: u64, p_idx: u64, q_idx: u64), align 16
             let rev @ abi.s0, outb @ abi.s1, is_lint @ abi.s2, rec @ abi.s3, leaf @ abi.s4
             rev = a0
             outb = a1
@@ -670,7 +670,7 @@ eval_observe_rev:
                 invoke bb.push_u8
             end
 
-            // Per-record invariants summary (or lint check)
+            // Per-record invariants summary (or lint check) — computed ONCE per part (O(N))
             t0 = 0
             mem64[stack + frame.p_idx] = t0
             t1 = mem64[stack + frame.nrecs]
@@ -679,12 +679,20 @@ eval_observe_rev:
                 t1 <<= 3
                 addr_stack @a0, frame.recs
                 rec = mem64[a0 + t1]
+                // leaf = &invs[p_idx * 96]  (96 == 64 + 32)
+                t1 = t0
+                t1 <<= 6
+                a0 = t0
+                a0 <<= 5
+                t1 += a0
+                addr_stack @leaf, frame.invs
+                leaf += t1
                 a0 = mem64[rec + store.RecordChunk.rec + abi0.Record.payload_ptr]
-                addr_stack @a1, frame.invs
+                a1 = leaf
                 invoke em.mesh_compute_invariants
 
                 if is_lint ~= 0 then
-                    addr_stack @a0, frame.invs
+                    a0 = leaf
                     a1 = mem16[rec + store.RecordChunk.rec + abi0.Record.mesh_intent]
                     invoke em.mesh_check_intent
                     if r0 ~= 0 then
@@ -716,8 +724,7 @@ eval_observe_rev:
                     addr @a1, s_obs_colon
                     a2 = 4
                     invoke _bb_push_str
-                    addr_stack @t0, frame.invs
-                    a1 = mem32[t0 + abi0.MeshInvariants.v_count]
+                    a1 = mem32[leaf + abi0.MeshInvariants.v_count]
                     a0 = outb
                     invoke iou.bb_push_u64_dec
 
@@ -725,13 +732,11 @@ eval_observe_rev:
                     addr @a1, s_obs_f
                     a2 = 3
                     invoke _bb_push_str
-                    addr_stack @t0, frame.invs
-                    a1 = mem32[t0 + abi0.MeshInvariants.f_count]
+                    a1 = mem32[leaf + abi0.MeshInvariants.f_count]
                     a0 = outb
                     invoke iou.bb_push_u64_dec
 
-                    addr_stack @t0, frame.invs
-                    t1 = mem32[t0 + abi0.MeshInvariants.watertight]
+                    t1 = mem32[leaf + abi0.MeshInvariants.watertight]
                     a0 = outb
                     if t1 ~= 0 then
                         addr @a1, s_obs_wt_ok
@@ -746,8 +751,7 @@ eval_observe_rev:
                     addr @a1, s_obs_nm
                     a2 = 4
                     invoke _bb_push_str
-                    addr_stack @t0, frame.invs
-                    a1 = mem32[t0 + abi0.MeshInvariants.nm_edges]
+                    a1 = mem32[leaf + abi0.MeshInvariants.nm_edges]
                     a0 = outb
                     invoke iou.bb_push_u64_dec
 
@@ -755,8 +759,7 @@ eval_observe_rev:
                     addr @a1, s_obs_b
                     a2 = 3
                     invoke _bb_push_str
-                    addr_stack @t0, frame.invs
-                    a1 = mem32[t0 + abi0.MeshInvariants.b_edges]
+                    a1 = mem32[leaf + abi0.MeshInvariants.b_edges]
                     a0 = outb
                     invoke iou.bb_push_u64_dec
 
@@ -764,8 +767,7 @@ eval_observe_rev:
                     addr @a1, s_obs_vol
                     a2 = 5
                     invoke _bb_push_str
-                    addr_stack @t0, frame.invs
-                    a1 = mem64[t0 + abi0.MeshInvariants.volume]
+                    a1 = mem64[leaf + abi0.MeshInvariants.volume]
                     a0 = outb
                     invoke iou.bb_push_f64_short
 
@@ -780,7 +782,7 @@ eval_observe_rev:
                 t1 = mem64[stack + frame.nrecs]
             end
 
-            // Pairwise Contacts check across active records (report touching / overlapping)
+            // Pairwise Contacts check across active records (reuses precomputed invs[i], invs[j])
             t0 = 0
             mem64[stack + frame.p_idx] = t0
             t1 = mem64[stack + frame.nrecs]
@@ -789,9 +791,6 @@ eval_observe_rev:
                 t1 <<= 3
                 addr_stack @a0, frame.recs
                 rec = mem64[a0 + t1]
-                a0 = mem64[rec + store.RecordChunk.rec + abi0.Record.payload_ptr]
-                addr_stack @a1, frame.invs
-                invoke em.mesh_compute_invariants
 
                 t0 = mem64[stack + frame.p_idx]
                 t0 += 1
@@ -802,12 +801,24 @@ eval_observe_rev:
                     t1 <<= 3
                     addr_stack @a0, frame.recs
                     leaf = mem64[a0 + t1]
-                    a0 = mem64[leaf + store.RecordChunk.rec + abi0.Record.payload_ptr]
-                    addr_stack @a1, frame.inv_b
-                    invoke em.mesh_compute_invariants
 
+                    // a0 = &invs[p_idx * 96], a1 = &invs[q_idx * 96]
+                    t0 = mem64[stack + frame.p_idx]
+                    t1 = t0
+                    t0 <<= 6
+                    t1 <<= 5
+                    t0 += t1
                     addr_stack @a0, frame.invs
-                    addr_stack @a1, frame.inv_b
+                    a0 += t0
+
+                    t0 = mem64[stack + frame.q_idx]
+                    t1 = t0
+                    t0 <<= 6
+                    t1 <<= 5
+                    t0 += t1
+                    addr_stack @a1, frame.invs
+                    a1 += t0
+
                     movi @a2, 0x3EB0C6F7A0B5ED8D    // 1e-6 m tolerance
                     invoke em.mesh_check_contact
                     if r0 ~= em.CONTACT_SEPARATED then
@@ -3973,9 +3984,8 @@ eval_script:
                                     invoke em.mesh_free
                                     a0 = mp
                                     addr_stack @a1, frame.tmp_mesh
-                                    invoke em.mesh_clone
-                                    addr_stack @a0, frame.tmp_mesh
-                                    invoke em.mesh_free
+                                    a2 = abi0.EditMesh.SIZE
+                                    invoke mem.copy
                                 else
                                 a0 = mem64[stack + frame.kw_p]
                                 a1 = mem64[stack + frame.kw_l]
@@ -4006,9 +4016,8 @@ eval_script:
                                     invoke em.mesh_free
                                     a0 = mp
                                     addr_stack @a1, frame.tmp_mesh
-                                    invoke em.mesh_clone
-                                    addr_stack @a0, frame.tmp_mesh
-                                    invoke em.mesh_free
+                                    a2 = abi0.EditMesh.SIZE
+                                    invoke mem.copy
                                 else
                                 a0 = mem64[stack + frame.kw_p]
                                 a1 = mem64[stack + frame.kw_l]
@@ -4039,9 +4048,8 @@ eval_script:
                                     invoke em.mesh_free
                                     a0 = mp
                                     addr_stack @a1, frame.tmp_mesh
-                                    invoke em.mesh_clone
-                                    addr_stack @a0, frame.tmp_mesh
-                                    invoke em.mesh_free
+                                    a2 = abi0.EditMesh.SIZE
+                                    invoke mem.copy
                                 else
                                 a0 = mem64[stack + frame.kw_p]
                                 a1 = mem64[stack + frame.kw_l]
@@ -4064,9 +4072,8 @@ eval_script:
                                     invoke em.mesh_free
                                     a0 = mp
                                     addr_stack @a1, frame.tmp_mesh
-                                    invoke em.mesh_clone
-                                    addr_stack @a0, frame.tmp_mesh
-                                    invoke em.mesh_free
+                                    a2 = abi0.EditMesh.SIZE
+                                    invoke mem.copy
                                 else
                                 a0 = mem64[stack + frame.kw_p]
                                 a1 = mem64[stack + frame.kw_l]
@@ -4089,9 +4096,8 @@ eval_script:
                                     invoke em.mesh_free
                                     a0 = mp
                                     addr_stack @a1, frame.tmp_mesh
-                                    invoke em.mesh_clone
-                                    addr_stack @a0, frame.tmp_mesh
-                                    invoke em.mesh_free
+                                    a2 = abi0.EditMesh.SIZE
+                                    invoke mem.copy
                                 else
                                 a0 = mem64[stack + frame.kw_p]
                                 a1 = mem64[stack + frame.kw_l]

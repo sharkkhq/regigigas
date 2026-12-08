@@ -115,11 +115,11 @@ check_close:
 align 4
 test_hair_reordered:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rc: i64, non_id: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rc: i64, non_id: u64, orig_x: u64, orig_y: u64, orig_z: u64, out_p: u64, out_sz: u64, out_vy: u64, out_vz: u64), align 16
             let rfd @ abi.s0, tol @ abi.s1, mp @ abi.s2, ex @ abi.s3, p @ abi.s4
             rfd = a0
             tol = a1
@@ -272,7 +272,7 @@ test_hair_reordered:
                                 end
                             end
 
-                            // Re-bind peaceful_idle_short (frees previous anim_buf!) and tick t=1.0
+                            // Re-bind peaceful_idle_short (frees previous anim_buf!) and verify AnimClipCache + glb_tick_mesh_anim_into
                             t0 = mem64[stack + frame.rc]
                             if t0 == 0 then
                                 a0 = rfd
@@ -285,6 +285,155 @@ test_hair_reordered:
                                 if t0 ~= 0 then
                                     t0 = 57
                                     mem64[stack + frame.rc] = t0
+                                end
+                            end
+                            // Verify pre-parsed AnimClipCache magic ("GLAC") in ex.anim_buf
+                            t0 = mem64[stack + frame.rc]
+                            if t0 == 0 then
+                                ex = mem64[mp + abi0.EditMesh.name_off]
+                                p = mem64[ex + abi0.MeshExtra.anim_buf]
+                                t0 = mem32[p + 0]
+                                movi @t1, aglb.ANIM_CACHE_MAGIC
+                                if t0 ~= t1 then
+                                    t0 = 71
+                                    mem64[stack + frame.rc] = t0
+                                end
+                            end
+                            // Race-free non-mutating regression: glb_tick_mesh_anim_into(mp, 1.0, out_vx, out_vy, out_vz)
+                            // must match t=1.0 reference AND leave mp.verts_x/y/z untouched!
+                            t0 = mem64[stack + frame.rc]
+                            if t0 == 0 then
+                                p = mem64[mp + abi0.EditMesh.verts_x]
+                                t0 = mem64[p + 0]
+                                mem64[stack + frame.orig_x] = t0
+                                p = mem64[mp + abi0.EditMesh.verts_y]
+                                t0 = mem64[p + 0]
+                                mem64[stack + frame.orig_y] = t0
+                                p = mem64[mp + abi0.EditMesh.verts_z]
+                                t0 = mem64[p + 0]
+                                mem64[stack + frame.orig_z] = t0
+
+                                // Allocate external out_vx/out_vy/out_vz slab (vert_count * 24 B, page-aligned)
+                                t0 = mem32[mp + abi0.EditMesh.vert_count]
+                                t1 = t0
+                                t1 <<= 3                    // stride = vert_count * 8
+                                a0 = t1
+                                a0 += t1
+                                a0 += t1                    // vert_count * 24
+                                a0 += 4095
+                                movi @t0, 0xFFFFFFFFFFFFF000
+                                a0 &= t0
+                                mem64[stack + frame.out_sz] = a0
+                                a1 = sys.PROT_READ | sys.PROT_WRITE
+                                invoke linux.mmap_anon
+                                if r0 <s 0 then
+                                    t0 = 72
+                                    mem64[stack + frame.rc] = t0
+                                else
+                                    mem64[stack + frame.out_p] = r0
+                                    t1 = mem32[mp + abi0.EditMesh.vert_count]
+                                    t1 <<= 3
+                                    t0 = r0
+                                    t0 += t1
+                                    mem64[stack + frame.out_vy] = t0
+                                    t0 += t1
+                                    mem64[stack + frame.out_vz] = t0
+
+                                    // Negative check: null out_vx must return REGI_ERR_INVAL
+                                    a0 = mp
+                                    movi @a1, 0x3FF0000000000000
+                                    a2 = 0
+                                    a3 = mem64[stack + frame.out_vy]
+                                    a4 = mem64[stack + frame.out_vz]
+                                    invoke aglb.glb_tick_mesh_anim_into
+                                    t0 = r0
+                                    t1 = abi0.REGI_ERR_INVAL
+                                    if t0 ~= t1 then
+                                        t0 = 73
+                                        mem64[stack + frame.rc] = t0
+                                    else
+                                        // Evaluate t=1.0 into external buffers
+                                        a0 = mp
+                                        movi @a1, 0x3FF0000000000000
+                                        a2 = mem64[stack + frame.out_p]
+                                        a3 = mem64[stack + frame.out_vy]
+                                        a4 = mem64[stack + frame.out_vz]
+                                        invoke aglb.glb_tick_mesh_anim_into
+                                        if r0 ~= 0 then
+                                            t0 = 74
+                                            mem64[stack + frame.rc] = t0
+                                        else
+                                            // Check external out_vx/y/z[0] match t=1.0 reference within 1e-12
+                                            p = mem64[stack + frame.out_p]
+                                            a0 = mem64[p + 0]
+                                            movi @a1, 0x3FB2508AA8C9136A
+                                            a2 = tol
+                                            invoke check_close
+                                            if r0 == 0 then
+                                                t0 = 75
+                                                mem64[stack + frame.rc] = t0
+                                            end
+                                            t0 = mem64[stack + frame.rc]
+                                            if t0 == 0 then
+                                                p = mem64[stack + frame.out_vy]
+                                                a0 = mem64[p + 0]
+                                                movi @a1, 0x3FB4E36FA0191EDA
+                                                a2 = tol
+                                                invoke check_close
+                                                if r0 == 0 then
+                                                    t0 = 75
+                                                    mem64[stack + frame.rc] = t0
+                                                end
+                                            end
+                                            t0 = mem64[stack + frame.rc]
+                                            if t0 == 0 then
+                                                p = mem64[stack + frame.out_vz]
+                                                a0 = mem64[p + 0]
+                                                movi @a1, 0x40006A8695FE33D0
+                                                a2 = tol
+                                                invoke check_close
+                                                if r0 == 0 then
+                                                    t0 = 75
+                                                    mem64[stack + frame.rc] = t0
+                                                end
+                                            end
+                                            // Verify source mesh.verts_x/y/z[0] stayed bit-for-bit UNTOUCHED!
+                                            t0 = mem64[stack + frame.rc]
+                                            if t0 == 0 then
+                                                p = mem64[mp + abi0.EditMesh.verts_x]
+                                                t0 = mem64[p + 0]
+                                                t1 = mem64[stack + frame.orig_x]
+                                                if t0 ~= t1 then
+                                                    t0 = 76
+                                                    mem64[stack + frame.rc] = t0
+                                                end
+                                            end
+                                            t0 = mem64[stack + frame.rc]
+                                            if t0 == 0 then
+                                                p = mem64[mp + abi0.EditMesh.verts_y]
+                                                t0 = mem64[p + 0]
+                                                t1 = mem64[stack + frame.orig_y]
+                                                if t0 ~= t1 then
+                                                    t0 = 76
+                                                    mem64[stack + frame.rc] = t0
+                                                end
+                                            end
+                                            t0 = mem64[stack + frame.rc]
+                                            if t0 == 0 then
+                                                p = mem64[mp + abi0.EditMesh.verts_z]
+                                                t0 = mem64[p + 0]
+                                                t1 = mem64[stack + frame.orig_z]
+                                                if t0 ~= t1 then
+                                                    t0 = 76
+                                                    mem64[stack + frame.rc] = t0
+                                                end
+                                            end
+                                        end
+                                    end
+
+                                    a0 = mem64[stack + frame.out_p]
+                                    a1 = mem64[stack + frame.out_sz]
+                                    invoke linux.munmap
                                 end
                             end
                             t0 = mem64[stack + frame.rc]
