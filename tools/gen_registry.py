@@ -338,7 +338,11 @@ def build_registry():
     # 10. materials
     pages[("materials", "1")] = {
         "topic": "materials", "page": "1", "next": None,
-        "presets": ["steel", "copper", "gold", "aluminum", "brass", "red", "green", "blue", "white", "black", "gray"],
+        "presets": [
+            "terracotta", "clay", "steel", "brass", "slate", "oak",
+            "red", "green", "blue", "white", "black", "gray",
+            "aluminum", "copper", "gold", "#RRGGBB",
+        ],
         "shaders": ["principled_v2", "openpbr", "hair", "principled_volume", "emission"],
         "sdf_mats": ["sdf.slot(name,color:,roughness:)", "sdf.materials(slots:,color_blend:,mat_blend:)", "sdf.paint(stroke,material:)"],
     }
@@ -348,6 +352,7 @@ def build_registry():
         "topic": "render", "page": "1", "next": None,
         "engines": ["studio (512x512 4-view CPU PNG ~4ms + SVG)", "path_trace (mixed Tri+SDF+Voxel+SSS, Fast GI)"],
         "views": ["iso", "front", "right", "top", "four_views (quad)"],
+        "workspaces": "per-quadrant live preview (Clay/Wire/Normals/SDF/Slice/PathTrace/UV/Graph/Timeline/Comp/Diag)",
         "aovs": ["beauty", "normal", "depth", "albedo", "cryptomatte"],
     }
 
@@ -382,7 +387,12 @@ def build_registry():
     # 16. io
     pages[("io", "1")] = {
         "topic": "io", "page": "1", "next": None,
-        "native_formats": ["png", "svg", "obj", "stl", "ply", "glb (Y-up PBR)", "3mf (PKZIP+OPC)", "vox (MagicaVoxel v150)", "vdb", "blend (SDNA 504.13)"],
+        "native_formats": [
+            "png", "svg", "qoi", "exr", "hdr",
+            "obj", "stl", "ply", "glb (Y-up PBR)", "3mf (PKZIP+OPC)",
+            "vox (MagicaVoxel v150)", "blend (SDNA 504.13)",
+            "usda (OpenUSD)", "bvh (mocap)", "spz (Gaussian splat v2)", "otio",
+        ],
         "security": "openat2(RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_MAGICLINKS) + streaming zlib bomb guard + WAL1 crash recovery.",
     }
 
@@ -397,8 +407,9 @@ def build_registry():
     # 18. preview
     pages[("preview", "1")] = {
         "topic": "preview", "page": "1", "next": None,
-        "modes": ["--preview (native Wayland/X11 512x544 + 32px clickable HUD)", "--preview-http <port> [--preview-token <tok>] (HTTP/1.1 + RFC 6455 WS)"],
-        "controls": "1-4/Q views, [/Left & ]/Right scrub, L=LIVE; clickable [ISO][QUAD][<<][>>][LIVE] HUD; 0 tokens on MCP stdio.",
+        "modes": ["--preview (native Wayland/X11 multi-workspace quad + toggleable HUD)", "--preview-http <port> [--preview-token <tok>] (HTTP/1.1 + RFC 6455 WS)"],
+        "ws_cmds": ["quad (q,ws,src,rev)", "preset (id:0..3)", "codec:qoi|png", "scrub/live/orbit"],
+        "controls": "Tab cycle workspace, 1-4 presets, F solo quad, H toggle HUD, [/] scrub, L=LIVE; 0 tokens on MCP stdio.",
     }
 
     return pages

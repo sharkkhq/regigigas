@@ -149,12 +149,91 @@ run_tests:
                                                     if r0 >=s 0 then
                                                         r0 = 11
                                                     else
-                                                        a0 = 1
-                                                        addr @a1, s_pass
-                                                        addr @a2, s_pass_end
-                                                        a2 -= a1
-                                                        invoke linux.write_all
-                                                        r0 = 0
+                                                        // 7. io:1 must advertise spz & bvh and MUST NOT contain bogus "vdb"
+                                                        addr @a0, s_io
+                                                        a1 = 2
+                                                        a2 = 0
+                                                        a3 = 0
+                                                        a4 = sc
+                                                        movi @a5, 4096
+                                                        invoke topics.topics_lookup
+                                                        if r0 == 0 then
+                                                            r0 = 12
+                                                        else
+                                                            a1 = r1
+                                                            a0 = r0
+                                                            addr @a2, s_spz
+                                                            a3 = 3
+                                                            invoke str.find_substr
+                                                            if r1 == 0 then
+                                                                r0 = 13
+                                                            else
+                                                                addr @a0, s_io
+                                                                a1 = 2
+                                                                a2 = 0
+                                                                a3 = 0
+                                                                a4 = sc
+                                                                movi @a5, 4096
+                                                                invoke topics.topics_lookup
+                                                                a1 = r1
+                                                                a0 = r0
+                                                                addr @a2, s_vdb
+                                                                a3 = 3
+                                                                invoke str.find_substr
+                                                                if r1 ~= 0 then
+                                                                    r0 = 14
+                                                                else
+                                                                    // 8. materials:1 must contain terracotta
+                                                                    addr @a0, s_mats
+                                                                    a1 = 9
+                                                                    a2 = 0
+                                                                    a3 = 0
+                                                                    a4 = sc
+                                                                    movi @a5, 4096
+                                                                    invoke topics.topics_lookup
+                                                                    if r0 == 0 then
+                                                                        r0 = 15
+                                                                    else
+                                                                        a1 = r1
+                                                                        a0 = r0
+                                                                        addr @a2, s_terra
+                                                                        a3 = 10
+                                                                        invoke str.find_substr
+                                                                        if r1 == 0 then
+                                                                            r0 = 16
+                                                                        else
+                                                                            // 9. preview:1 must contain codec:qoi
+                                                                            addr @a0, s_prev
+                                                                            a1 = 7
+                                                                            a2 = 0
+                                                                            a3 = 0
+                                                                            a4 = sc
+                                                                            movi @a5, 4096
+                                                                            invoke topics.topics_lookup
+                                                                            if r0 == 0 then
+                                                                                r0 = 17
+                                                                            else
+                                                                                a1 = r1
+                                                                                a0 = r0
+                                                                                addr @a2, s_qoi_cmd
+                                                                                a3 = 9
+                                                                                invoke str.find_substr
+                                                                                if r1 == 0 then
+                                                                                    r0 = 18
+                                                                                else
+                                                                                    a0 = 1
+                                                                                    addr @a1, s_pass
+                                                                                    addr @a2, s_pass_end
+                                                                                    a2 -= a1
+                                                                                    invoke linux.write_all
+                                                                                    r0 = 0
+                                                                                end
+                                                                            end
+                                                                        end
+                                                                    end
+                                                                end
+                                                            end
+                                                        end
                                                     end
                                                 end
                                             end
@@ -191,6 +270,13 @@ s_sdef:       byte "simple_deform"
 s_nope:       byte "nope"
 s_m_bevel:    byte "bevel"
 s_m_gp_thick: byte "gp_thick"
+s_io:         byte "io"
+s_spz:        byte "spz"
+s_vdb:        byte "vdb"
+s_mats:       byte "materials"
+s_terra:      byte "terracotta"
+s_prev:       byte "preview"
+s_qoi_cmd:    byte "codec:qoi"
 s_pass:       byte "PASS: test_topics (19-topic LZ4 .rodata, 1-hop record selectors, scratch guard, 85-modifier registry)\n"
 s_pass_end:
 

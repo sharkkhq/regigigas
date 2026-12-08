@@ -10,6 +10,7 @@ import "src/l2_core/store.asm" as store
 import "src/l2_core/edit_mesh.asm" as em
 import "src/l4_render/studio.asm" as studio
 import "src/l4_render/path_trace/integrator.asm" as pt
+import "src/l3_domain/rig/armature.asm" as rig
 import "src/l3_domain/sequencer/sequencer.asm" as seq
 import "src/l5_lang/eval.asm" as ev
 import "src/l5_lang/topics.asm" as topics
@@ -49,6 +50,12 @@ MCP_OFF_RESP        = 1450000           // ~1.6 MiB JSON-RPC response buffer
 MCP_RESP_CAP        = 1572864
 MCP_INLINE_PNG_MAX  = 524288            // 512 KiB per-image inline cap (spec §03)
 MCP_MAX_TOKS        = 256
+MCP_SPZ_MAX         = 32768             // max Gaussian splats per SPZ export (<= 460 KiB in exp_bb)
+MCP_F64_ONE         = 0x3FF0000000000000
+MCP_F64_TWO         = 0x4000000000000000
+MCP_F64_255         = 0x406FE00000000000
+MCP_F64_NEG4        = 0xC010000000000000
+MCP_F64_FT24        = 0x3FA5555555555555
 
 // ---- MCP Server State (1408 bytes) ----
 struct McpServer, layout=c
@@ -109,6 +116,22 @@ contract _mcp_export_m9
     outputs   abi.ret0
     clobbers  abi.volatile, flags
     stack_max 4096
+    stack_net 0
+end
+
+contract _mcp_export_spz
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 768
+    stack_net 0
+end
+
+contract _mcp_export_bvh
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 1792
     stack_net 0
 end
 
@@ -211,6 +234,8 @@ s_ext_usda:       byte ".usda"
 s_ext_exr:        byte ".exr"
 s_ext_qoi:        byte ".qoi"
 s_ext_hdr:        byte ".hdr"
+s_ext_spz:        byte ".spz"
+s_ext_bvh:        byte ".bvh"
 s_iso_sub:        byte "iso"
 s_pt_sub:         byte "pathtrace"
 s_pt_sub2:        byte "path_trace"
@@ -1038,7 +1063,210 @@ mcp_export_artifact:
         ret
     end
 
-// ---- M9 Interchange Export Dispatcher (.blend 504.13, .usda, .qoi, .exr, .hdr) ----
+// ---- M9 Interchange Export Helpers (.spz Gaussian Splat v2 & .bvh Mocap) ----
+
+// _mcp_export_spz(arg0=**EditMesh mlist, arg1=mcnt, arg2=*ByteBuf exp_bb) -> ret0=REGI_OK|err
+align 4
+_mcp_export_spz:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(mcnt: u64, exp_bb: u64, total: u64, map_sz: u64, mi: u64, vi: u64, vcnt: u64, col_r: u64, col_g: u64, col_b: u64, res: i64), align 16
+            let mlist @ abi.s0, splats @ abi.s1, sidx @ abi.s2, mp @ abi.s3, sptr @ abi.s4, cap @ abi.s5
+            mlist = a0
+            mem64[stack + frame.mcnt] = a1
+            mem64[stack + frame.exp_bb] = a2
+
+            // Pass 1: count vertices across all scene meshes (clamped to MCP_SPZ_MAX)
+            t0 = 0
+            mem64[stack + frame.total] = t0
+            mem64[stack + frame.mi] = t0
+            movi @cap, MCP_SPZ_MAX
+            t1 = mem64[stack + frame.mcnt]
+            while t0 <u t1 do
+                a0 = t0
+                a0 <<= 3
+                mp = mem64[mlist + a0]
+                if mp ~= 0 then
+                    a0 = mem32[mp + abi0.EditMesh.vert_count]
+                    a1 = mem64[stack + frame.total]
+                    a1 += a0
+                    if a1 >u cap then
+                        a1 = cap
+                    end
+                    mem64[stack + frame.total] = a1
+                end
+                t0 = mem64[stack + frame.mi]
+                t0 += 1
+                mem64[stack + frame.mi] = t0
+                t1 = mem64[stack + frame.mcnt]
+            end
+
+            t0 = mem64[stack + frame.total]
+            if t0 == 0 then
+                a0 = 0
+                a1 = 0
+                a2 = mem64[stack + frame.exp_bb]
+                invoke usdc.spz_encode
+            else
+                a0 = t0
+                a0 <<= 6
+                mem64[stack + frame.map_sz] = a0
+                a1 = sys.PROT_READ | sys.PROT_WRITE
+                invoke linux.mmap_anon
+                if r0 <s 0 then
+                    r0 = abi0.REGI_ERR_OOM
+                else
+                    splats = r0
+                    sidx = 0
+                    t0 = 0
+                    mem64[stack + frame.mi] = t0
+                    t1 = mem64[stack + frame.mcnt]
+                    while t0 <u t1 do
+                        a0 = t0
+                        a0 <<= 3
+                        mp = mem64[mlist + a0]
+                        a1 = mem64[stack + frame.total]
+                        if mp ~= 0 then
+                            if sidx <u a1 then
+                                // Compute mesh RGB in [0, 1] once per mesh
+                                a0 = mem32[mp + abi0.EditMesh.mat_rgba]
+                                a0 &= 0xFF
+                                invoke fm.i64_to_f64
+                                a0 = r0
+                                movi @a1, MCP_F64_255
+                                invoke fm.f64_div
+                                mem64[stack + frame.col_r] = r0
+
+                                a0 = mem32[mp + abi0.EditMesh.mat_rgba]
+                                a0 >>= 8
+                                a0 &= 0xFF
+                                invoke fm.i64_to_f64
+                                a0 = r0
+                                movi @a1, MCP_F64_255
+                                invoke fm.f64_div
+                                mem64[stack + frame.col_g] = r0
+
+                                a0 = mem32[mp + abi0.EditMesh.mat_rgba]
+                                a0 >>= 16
+                                a0 &= 0xFF
+                                invoke fm.i64_to_f64
+                                a0 = r0
+                                movi @a1, MCP_F64_255
+                                invoke fm.f64_div
+                                mem64[stack + frame.col_b] = r0
+
+                                t0 = mem32[mp + abi0.EditMesh.vert_count]
+                                mem64[stack + frame.vcnt] = t0
+                                t0 = 0
+                                mem64[stack + frame.vi] = t0
+                                t1 = mem64[stack + frame.vcnt]
+                                while t0 <u t1 do
+                                    a1 = mem64[stack + frame.total]
+                                    if sidx >=u a1 then
+                                        break
+                                    end
+                                    sptr = sidx
+                                    sptr <<= 6
+                                    sptr += splats
+
+                                    a0 = t0
+                                    a0 <<= 3
+                                    a1 = mem64[mp + abi0.EditMesh.verts_x]
+                                    a2 = mem64[a1 + a0]
+                                    mem64[sptr + usdc.SpzSplat.x] = a2
+                                    a1 = mem64[mp + abi0.EditMesh.verts_y]
+                                    a2 = mem64[a1 + a0]
+                                    mem64[sptr + usdc.SpzSplat.y] = a2
+                                    a1 = mem64[mp + abi0.EditMesh.verts_z]
+                                    a2 = mem64[a1 + a0]
+                                    mem64[sptr + usdc.SpzSplat.z] = a2
+
+                                    a2 = mem64[stack + frame.col_r]
+                                    mem64[sptr + usdc.SpzSplat.r] = a2
+                                    a2 = mem64[stack + frame.col_g]
+                                    mem64[sptr + usdc.SpzSplat.g] = a2
+                                    a2 = mem64[stack + frame.col_b]
+                                    mem64[sptr + usdc.SpzSplat.b] = a2
+
+                                    movi @a2, MCP_F64_ONE
+                                    mem64[sptr + usdc.SpzSplat.alpha] = a2
+                                    movi @a2, MCP_F64_NEG4
+                                    mem64[sptr + usdc.SpzSplat.scale] = a2
+
+                                    sidx += 1
+                                    t0 = mem64[stack + frame.vi]
+                                    t0 += 1
+                                    mem64[stack + frame.vi] = t0
+                                    t1 = mem64[stack + frame.vcnt]
+                                end
+                            end
+                        end
+                        t0 = mem64[stack + frame.mi]
+                        t0 += 1
+                        mem64[stack + frame.mi] = t0
+                        t1 = mem64[stack + frame.mcnt]
+                    end
+
+                    a0 = splats
+                    a1 = sidx
+                    a2 = mem64[stack + frame.exp_bb]
+                    invoke usdc.spz_encode
+                    mem64[stack + frame.res] = r0
+
+                    a0 = splats
+                    a1 = mem64[stack + frame.map_sz]
+                    invoke linux.munmap
+                    r0 = mem64[stack + frame.res]
+                end
+            end
+        end
+        ret
+    end
+
+// _mcp_export_bvh(arg0=**EditMesh mlist, arg1=mcnt, arg2=*ByteBuf exp_bb) -> ret0=REGI_OK|err
+align 4
+_mcp_export_bvh:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let t0 @ abi.t0
+
+        frame save abi.lr, abi.s0, locals(bones: u8[528]), align 16
+            let exp_bb @ abi.s0
+            exp_bb = a2
+
+            addr_stack @a0, frame.bones
+            movi @a1, 528
+            invoke mem.zero
+
+            // Bone 0 (root): parent=-1, rest_head=(0,0,0), rest_tail=(0,0,1), identity pose_rot
+            addr_stack @a0, frame.bones
+            t0 = -1
+            mem32[a0 + rig.Bone.parent_idx] = t0:32
+            movi @t0, MCP_F64_ONE
+            mem64[a0 + rig.Bone.rest_tail + 16] = t0
+            mem64[a0 + rig.Bone.pose_rot + 0] = t0
+
+            // Bone 1 (child): parent=0, rest_head=(0,0,1), rest_tail=(0,0,2), identity pose_rot
+            a0 += rig.Bone.SIZE
+            mem64[a0 + rig.Bone.rest_head + 16] = t0
+            mem64[a0 + rig.Bone.pose_rot + 0] = t0
+            movi @t0, MCP_F64_TWO
+            mem64[a0 + rig.Bone.rest_tail + 16] = t0
+
+            addr_stack @a0, frame.bones
+            a1 = 2
+            a2 = 1
+            movi @a3, MCP_F64_FT24
+            a4 = exp_bb
+            invoke usdc.export_bvh
+        end
+        ret
+    end
+
+// ---- M9 Interchange Export Dispatcher (.blend 504.13, .usda, .spz, .bvh, .qoi, .exr, .hdr) ----
 // _mcp_export_m9(arg0=*McpServer, arg1=**EditMesh, arg2=mcnt, arg3=sp_ptr, arg4=sp_len, arg5=*ByteBuf exp_bb)
 // -> ret0 = 0 (wrote into exp_bb) | 2 (wrote jailed mmap directly) | 1 (not M9 ext) | <0 err
 align 4
@@ -1093,6 +1321,42 @@ _mcp_export_m9:
                     a2 = mem64[stack + frame.exp_bb]
                     invoke usdc.export_usda
                 else
+                    // 2b. Check .spz (4 bytes; Niantic Gaussian Splat v2)
+                    t0 = mem64[stack + frame.sp_l]
+                    if t0 >=u 4 then
+                        a0 = sp_p
+                        a0 += t0
+                        a0 -= 4
+                        addr @a1, s_ext_spz
+                        a2 = 4
+                        invoke mem.eq
+                    else
+                        r0 = 0
+                    end
+                    if r0 ~= 0 then
+                        a0 = mlist
+                        a1 = mem64[stack + frame.mcnt]
+                        a2 = mem64[stack + frame.exp_bb]
+                        invoke _mcp_export_spz
+                    else
+                        // 2c. Check .bvh (4 bytes; Biovision mocap skeleton)
+                        t0 = mem64[stack + frame.sp_l]
+                        if t0 >=u 4 then
+                            a0 = sp_p
+                            a0 += t0
+                            a0 -= 4
+                            addr @a1, s_ext_bvh
+                            a2 = 4
+                            invoke mem.eq
+                        else
+                            r0 = 0
+                        end
+                        if r0 ~= 0 then
+                            a0 = mlist
+                            a1 = mem64[stack + frame.mcnt]
+                            a2 = mem64[stack + frame.exp_bb]
+                            invoke _mcp_export_bvh
+                        else
                     // 3. Check .qoi (4 bytes)
                     t0 = mem64[stack + frame.sp_l]
                     if t0 >=u 4 then
@@ -1196,6 +1460,8 @@ _mcp_export_m9:
                                 invoke linux.munmap
                                 r0 = mem64[stack + frame.res]
                             end
+                        end
+                    end
                         end
                     end
                 end
