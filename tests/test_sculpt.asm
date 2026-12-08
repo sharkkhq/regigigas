@@ -147,14 +147,94 @@ run_tests:
                                 if r0 == 0 then
                                     r0 = 6
                                 else
+                                    // 4. Regression: SCULPT_SMOOTH with strength=2.0 (x4) stays bounded (w clamped to [0,1])!
+                                    addr_stack @a0, frame.dab
+                                    t0 = sc.SCULPT_SMOOTH
+                                    mem32[a0 + sc.SculptDab.brush] = t0:32
+                                    movi @t0, 0x4000000000000000    // strength = 2.0
+                                    mem64[a0 + sc.SculptDab.strength] = t0
+                                    t0 = 0
+                                    mem64[a0 + sc.SculptDab.mask_ptr] = t0
                                     a0 = msh
-                                    invoke em.mesh_free
-                                    a0 = 1
-                                    addr @a1, s_pass
-                                    addr @a2, s_pass_end
-                                    a2 -= a1
-                                    invoke linux.write_all
-                                    r0 = 0
+                                    addr_stack @a1, frame.dab
+                                    invoke sc.sculpt_apply_dab
+                                    a0 = msh
+                                    addr_stack @a1, frame.dab
+                                    invoke sc.sculpt_apply_dab
+                                    a0 = msh
+                                    addr_stack @a1, frame.dab
+                                    invoke sc.sculpt_apply_dab
+                                    a0 = msh
+                                    addr_stack @a1, frame.dab
+                                    invoke sc.sculpt_apply_dab
+
+                                    a0 = msh
+                                    addr_stack @a1, frame.inv1
+                                    invoke em.mesh_compute_invariants
+                                    addr_stack @a0, frame.inv1
+                                    a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_x]
+                                    movi @a1, 0x4008000000000000    // 3.0
+                                    invoke fm.f64_cmp_le
+                                    if r0 == 0 then
+                                        r0 = 7
+                                    else
+                                        a0 = msh
+                                        invoke em.mesh_free
+
+                                        // 5. Regression: SCULPT_CREASE differs from SCULPT_DRAW on identical sphere!
+                                        a0 = msh
+                                        movi @a1, 0x4000000000000000
+                                        a2 = 16
+                                        a3 = 10
+                                        invoke em.mesh_make_sphere
+                                        addr_stack @a0, frame.dab
+                                        t0 = sc.SCULPT_DRAW
+                                        mem32[a0 + sc.SculptDab.brush] = t0:32
+                                        movi @t0, 0x3FE0000000000000    // strength = 0.5
+                                        mem64[a0 + sc.SculptDab.strength] = t0
+                                        a0 = msh
+                                        addr_stack @a1, frame.dab
+                                        invoke sc.sculpt_apply_dab
+                                        a0 = msh
+                                        addr_stack @a1, frame.inv0
+                                        invoke em.mesh_compute_invariants
+                                        a0 = msh
+                                        invoke em.mesh_free
+
+                                        a0 = msh
+                                        movi @a1, 0x4000000000000000
+                                        a2 = 16
+                                        a3 = 10
+                                        invoke em.mesh_make_sphere
+                                        addr_stack @a0, frame.dab
+                                        t0 = sc.SCULPT_CREASE
+                                        mem32[a0 + sc.SculptDab.brush] = t0:32
+                                        a0 = msh
+                                        addr_stack @a1, frame.dab
+                                        invoke sc.sculpt_apply_dab
+                                        a0 = msh
+                                        addr_stack @a1, frame.inv1
+                                        invoke em.mesh_compute_invariants
+                                        a0 = msh
+                                        invoke em.mesh_free
+
+                                        // CREASE indents inward so inv1.bbox_max_x < inv0.bbox_max_x!
+                                        addr_stack @a0, frame.inv1
+                                        a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_x]
+                                        addr_stack @a1, frame.inv0
+                                        a1 = mem64[a1 + abi0.MeshInvariants.bbox_max_x]
+                                        invoke fm.f64_cmp_lt
+                                        if r0 == 0 then
+                                            r0 = 8
+                                        else
+                                            a0 = 1
+                                            addr @a1, s_pass
+                                            addr @a2, s_pass_end
+                                            a2 -= a1
+                                            invoke linux.write_all
+                                            r0 = 0
+                                        end
+                                    end
                                 end
                             end
                         end

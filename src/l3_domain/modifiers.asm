@@ -6,10 +6,9 @@
 import "src/l0_abi/core.asm" as abi0
 import "src/l2_core/f64_ops.asm" as fm
 import "src/l2_core/edit_mesh.asm" as em
-import "src/l2_core/csg.asm" as csg
-import "src/l2_core/brick_tree.asm" as bt
-import "src/l3_domain/sdf/field.asm" as sdf
+import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
+import "std/os/linux.asm" as linux
 
 if_arch x86
     bits 64
@@ -84,12 +83,12 @@ contract mod_deform_twist_taper
     stack_net 0
 end
 
-// _mod_find_or_add_vert(arg0=*EditMesh, arg1=scan_start, arg2=x, arg3=y, arg4=z) -> ret0=vert_idx
+// _mod_find_or_add_vert(arg0=*EditMesh, arg1=*EdgeMap, arg2=mask, arg3=u, arg4=v) -> ret0=mid_vert_idx
 contract _mod_find_or_add_vert
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_max 128
+    clobbers  abi.volatile, flags
+    stack_max 256
     stack_net 0
 end
 
@@ -651,8 +650,8 @@ mod_deform_twist_taper:
         ret
     end
 
-// ---- Helper: Exact Bit-Equal Vertex Dedup for Watertight Midpoint Subdivision ----
-// IEEE-754 addition is strictly commutative: 0.5*(a+b) == 0.5*(b+a) bit-for-bit!
+// ---- Helper: O(1) Open-Addressed Edge-Midpoint Hash Map for Watertight Subdivision ----
+// Slot layout (16 B): +0 u64 key = (min(u,v) << 32) | max(u,v); +8 u64 val = mid_vid + 1 (0 = empty)
 align 4
 _mod_find_or_add_vert:
     do
@@ -660,54 +659,116 @@ _mod_find_or_add_vert:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(vy: u64, vz: u64, found: u64), align 16
-            let mp @ abi.s0, i @ abi.s1, vc @ abi.s2, vx @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(lo: u64, hi: u64, key: u64, mx: u64, my: u64, eptr: u64), align 16
+            let mp @ abi.s0, mptr @ abi.s1, mask @ abi.s2, slot @ abi.s3
             mp = a0
-            i = a1
-            vx = a2
-            mem64[stack + frame.vy] = a3
-            mem64[stack + frame.vz] = a4
-            vc = mem32[mp + abi0.EditMesh.vert_count]
-            t0 = -1
-            mem64[stack + frame.found] = t0
-
-            while i <u vc do
-                t0 = i
-                t0 <<= 3
-                a0 = mem64[mp + abi0.EditMesh.verts_x]
-                a1 = mem64[a0 + t0]
-                if a1 == vx then
-                    a0 = mem64[mp + abi0.EditMesh.verts_y]
-                    a1 = mem64[a0 + t0]
-                    t1 = mem64[stack + frame.vy]
-                    if a1 == t1 then
-                        a0 = mem64[mp + abi0.EditMesh.verts_z]
-                        a1 = mem64[a0 + t0]
-                        t1 = mem64[stack + frame.vz]
-                        if a1 == t1 then
-                            mem64[stack + frame.found] = i
-                            break
-                        end
-                    end
-                end
-                i += 1
-            end
-
-            t0 = mem64[stack + frame.found]
-            if t0 >=s 0 then
-                r0 = t0
+            mptr = a1
+            mask = a2
+            // Canonical edge key = (min(u,v) << 32) | max(u,v)
+            if a3 <=u a4 then
+                mem64[stack + frame.lo] = a3
+                mem64[stack + frame.hi] = a4
+                t0 = a3
+                t0 <<= 32
+                t0 |= a4
             else
-                a0 = mp
-                a1 = vx
-                a2 = mem64[stack + frame.vy]
-                a3 = mem64[stack + frame.vz]
-                invoke em.mesh_add_vert
+                mem64[stack + frame.lo] = a4
+                mem64[stack + frame.hi] = a3
+                t0 = a4
+                t0 <<= 32
+                t0 |= a3
+            end
+            mem64[stack + frame.key] = t0
+
+            // Mix 64-bit key -> initial slot
+            t1 = t0
+            t1 >>= 33
+            t0 ^= t1
+            movi @t1, 0xFF51AFD7ED558CCD
+            t0 *= t1
+            t1 = t0
+            t1 >>= 33
+            t0 ^= t1
+            slot = t0
+            slot &= mask
+
+            // Linear probe until hit or empty slot (val == 0)
+            r0 = 0
+            while slot <=u mask do
+                t0 = slot
+                t0 <<= 4
+                t0 += mptr
+                t1 = mem64[t0 + 8]
+                if t1 == 0 then
+                    // Cache miss: compute midpoint 0.5*(v_lo + v_hi), insert into mesh & hash map
+                    mem64[stack + frame.eptr] = t0
+                    t0 = mem64[stack + frame.lo]
+                    t0 <<= 3
+                    t1 = mem64[stack + frame.hi]
+                    t1 <<= 3
+                    a0 = mem64[mp + abi0.EditMesh.verts_x]
+                    a1 = mem64[a0 + t1]
+                    a0 = mem64[a0 + t0]
+                    invoke fm.f64_add
+                    a0 = r0
+                    movi @a1, 0x3FE0000000000000
+                    invoke fm.f64_mul
+                    mem64[stack + frame.mx] = r0
+
+                    t0 = mem64[stack + frame.lo]
+                    t0 <<= 3
+                    t1 = mem64[stack + frame.hi]
+                    t1 <<= 3
+                    a0 = mem64[mp + abi0.EditMesh.verts_y]
+                    a1 = mem64[a0 + t1]
+                    a0 = mem64[a0 + t0]
+                    invoke fm.f64_add
+                    a0 = r0
+                    movi @a1, 0x3FE0000000000000
+                    invoke fm.f64_mul
+                    mem64[stack + frame.my] = r0
+
+                    t0 = mem64[stack + frame.lo]
+                    t0 <<= 3
+                    t1 = mem64[stack + frame.hi]
+                    t1 <<= 3
+                    a0 = mem64[mp + abi0.EditMesh.verts_z]
+                    a1 = mem64[a0 + t1]
+                    a0 = mem64[a0 + t0]
+                    invoke fm.f64_add
+                    a0 = r0
+                    movi @a1, 0x3FE0000000000000
+                    invoke fm.f64_mul
+
+                    a3 = r0
+                    a0 = mp
+                    a1 = mem64[stack + frame.mx]
+                    a2 = mem64[stack + frame.my]
+                    invoke em.mesh_add_vert
+
+                    t0 = mem64[stack + frame.eptr]
+                    t1 = mem64[stack + frame.key]
+                    mem64[t0 + 0] = t1
+                    t1 = r0
+                    t1 += 1
+                    mem64[t0 + 8] = t1
+                    break
+                end
+                a0 = mem64[t0 + 0]
+                a1 = mem64[stack + frame.key]
+                if a0 == a1 then
+                    r0 = t1
+                    r0 -= 1
+                    break
+                end
+                slot += 1
+                slot &= mask
             end
         end
         ret
     end
 
-// ---- 1-to-4 Midpoint Subdivision Modifier (Subsurf — preserves closed watertightness!) ----
+// ---- 1-to-4 Midpoint Subdivision Modifier (Subsurf — O(T) hash-deduped, preserves closed watertightness!) ----
 
 // mod_subdivide_mid(arg0=*EditMesh) -> ret0=REGI_OK
 align 4
@@ -717,8 +778,8 @@ mod_subdivide_mid:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(tc: u64, vc0: u64, v0: u64, v1: u64, v2: u64, m01: u64, m12: u64, m20: u64, tag: u64, mx: u64, my: u64), align 16
-            let mp @ abi.s0, i @ abi.s1, idx0 @ abi.s2, idx1 @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(tc: u64, vc0: u64, v0: u64, v1: u64, v2: u64, m01: u64, m12: u64, m20: u64, tag: u64, map_sz: u64), align 16
+            let mp @ abi.s0, i @ abi.s1, mptr @ abi.s2, mask @ abi.s3
             mp = a0
             t0 = mem32[mp + abi0.EditMesh.vert_count]
             mem64[stack + frame.vc0] = t0
@@ -733,173 +794,118 @@ mod_subdivide_mid:
             a0 = mp
             invoke _mod_ensure_cap
             if r0 == 0 then
-                // Split every triangle (v0,v1,v2) into 4 sub-triangles with deduplicated shared edge midpoints!
-                i = 0
-                t1 = mem64[stack + frame.tc]
-                while i <u t1 do
-                t0 = i
-                t0 <<= 2
-                a0 = mem64[mp + abi0.EditMesh.tris_i0]
-                a1 = mem32[a0 + t0]
-                mem64[stack + frame.v0] = a1
-                a0 = mem64[mp + abi0.EditMesh.tris_i1]
-                a1 = mem32[a0 + t0]
-                mem64[stack + frame.v1] = a1
-                a0 = mem64[mp + abi0.EditMesh.tris_i2]
-                a1 = mem32[a0 + t0]
-                mem64[stack + frame.v2] = a1
-                a0 = mem64[mp + abi0.EditMesh.tri_tags]
-                t0 = i
-                t0 <<= 1
-                a1 = mem16[a0 + t0]
-                mem64[stack + frame.tag] = a1
-
-                // m01 = 0.5*(v0 + v1)
-                idx0 = mem64[stack + frame.v0]
-                idx0 <<= 3
-                idx1 = mem64[stack + frame.v1]
-                idx1 <<= 3
-                a0 = mem64[mp + abi0.EditMesh.verts_x]
-                a1 = mem64[a0 + idx1]
-                a0 = mem64[a0 + idx0]
-                invoke fm.f64_add
-                a0 = r0
-                movi @a1, 0x3FE0000000000000
-                invoke fm.f64_mul
-                mem64[stack + frame.mx] = r0
-                a0 = mem64[mp + abi0.EditMesh.verts_y]
-                a1 = mem64[a0 + idx1]
-                a0 = mem64[a0 + idx0]
-                invoke fm.f64_add
-                a0 = r0
-                movi @a1, 0x3FE0000000000000
-                invoke fm.f64_mul
-                mem64[stack + frame.my] = r0
-                a0 = mem64[mp + abi0.EditMesh.verts_z]
-                a1 = mem64[a0 + idx1]
-                a0 = mem64[a0 + idx0]
-                invoke fm.f64_add
-                a0 = r0
-                movi @a1, 0x3FE0000000000000
-                invoke fm.f64_mul
-                a4 = r0
-                a0 = mp
-                a1 = mem64[stack + frame.vc0]
-                a2 = mem64[stack + frame.mx]
-                a3 = mem64[stack + frame.my]
-                invoke _mod_find_or_add_vert
-                mem64[stack + frame.m01] = r0
-
-                // m12 = 0.5*(v1 + v2)
-                idx0 = mem64[stack + frame.v1]
-                idx0 <<= 3
-                idx1 = mem64[stack + frame.v2]
-                idx1 <<= 3
-                a0 = mem64[mp + abi0.EditMesh.verts_x]
-                a1 = mem64[a0 + idx1]
-                a0 = mem64[a0 + idx0]
-                invoke fm.f64_add
-                a0 = r0
-                movi @a1, 0x3FE0000000000000
-                invoke fm.f64_mul
-                mem64[stack + frame.mx] = r0
-                a0 = mem64[mp + abi0.EditMesh.verts_y]
-                a1 = mem64[a0 + idx1]
-                a0 = mem64[a0 + idx0]
-                invoke fm.f64_add
-                a0 = r0
-                movi @a1, 0x3FE0000000000000
-                invoke fm.f64_mul
-                mem64[stack + frame.my] = r0
-                a0 = mem64[mp + abi0.EditMesh.verts_z]
-                a1 = mem64[a0 + idx1]
-                a0 = mem64[a0 + idx0]
-                invoke fm.f64_add
-                a0 = r0
-                movi @a1, 0x3FE0000000000000
-                invoke fm.f64_mul
-                a4 = r0
-                a0 = mp
-                a1 = mem64[stack + frame.vc0]
-                a2 = mem64[stack + frame.mx]
-                a3 = mem64[stack + frame.my]
-                invoke _mod_find_or_add_vert
-                mem64[stack + frame.m12] = r0
-
-                // m20 = 0.5*(v2 + v0)
-                idx0 = mem64[stack + frame.v2]
-                idx0 <<= 3
-                idx1 = mem64[stack + frame.v0]
-                idx1 <<= 3
-                a0 = mem64[mp + abi0.EditMesh.verts_x]
-                a1 = mem64[a0 + idx1]
-                a0 = mem64[a0 + idx0]
-                invoke fm.f64_add
-                a0 = r0
-                movi @a1, 0x3FE0000000000000
-                invoke fm.f64_mul
-                mem64[stack + frame.mx] = r0
-                a0 = mem64[mp + abi0.EditMesh.verts_y]
-                a1 = mem64[a0 + idx1]
-                a0 = mem64[a0 + idx0]
-                invoke fm.f64_add
-                a0 = r0
-                movi @a1, 0x3FE0000000000000
-                invoke fm.f64_mul
-                mem64[stack + frame.my] = r0
-                a0 = mem64[mp + abi0.EditMesh.verts_z]
-                a1 = mem64[a0 + idx1]
-                a0 = mem64[a0 + idx0]
-                invoke fm.f64_add
-                a0 = r0
-                movi @a1, 0x3FE0000000000000
-                invoke fm.f64_mul
-                a4 = r0
-                a0 = mp
-                a1 = mem64[stack + frame.vc0]
-                a2 = mem64[stack + frame.mx]
-                a3 = mem64[stack + frame.my]
-                invoke _mod_find_or_add_vert
-                mem64[stack + frame.m20] = r0
-
-                // Overwrite tri[i] with center tri (m01, m12, m20) and append 3 corner tris!
-                t0 = i
-                t0 <<= 2
-                a0 = mem64[mp + abi0.EditMesh.tris_i0]
-                t1 = mem64[stack + frame.m01]
-                mem32[a0 + t0] = t1:32
-                a0 = mem64[mp + abi0.EditMesh.tris_i1]
-                t1 = mem64[stack + frame.m12]
-                mem32[a0 + t0] = t1:32
-                a0 = mem64[mp + abi0.EditMesh.tris_i2]
-                t1 = mem64[stack + frame.m20]
-                mem32[a0 + t0] = t1:32
-
-                a0 = mp
-                a1 = mem64[stack + frame.v0]
-                a2 = mem64[stack + frame.m01]
-                a3 = mem64[stack + frame.m20]
-                a4 = mem64[stack + frame.tag]
-                invoke em.mesh_add_tri
-
-                a0 = mp
-                a1 = mem64[stack + frame.m01]
-                a2 = mem64[stack + frame.v1]
-                a3 = mem64[stack + frame.m12]
-                a4 = mem64[stack + frame.tag]
-                invoke em.mesh_add_tri
-
-                a0 = mp
-                a1 = mem64[stack + frame.m20]
-                a2 = mem64[stack + frame.m12]
-                a3 = mem64[stack + frame.v2]
-                a4 = mem64[stack + frame.tag]
-                invoke em.mesh_add_tri
-
-                i += 1
-                t1 = mem64[stack + frame.tc]
+                // Allocate open-addressed edge-midpoint hash map: cap = next_pow2(>= 6 * tc), 16 B/slot
+                t0 = mem64[stack + frame.tc]
+                t1 = 6
+                t0 *= t1
+                a0 = 16
+                while a0 <u t0 do
+                    a0 <<= 1
                 end
-                r0 = abi0.REGI_OK
+                mask = a0
+                mask -= 1
+                a0 <<= 4                        // cap * 16 B
+                a0 += 4095
+                movi @t0, 0xFFFFFFFFFFFFF000
+                a0 &= t0
+                mem64[stack + frame.map_sz] = a0
+                a1 = sys.PROT_READ | sys.PROT_WRITE
+                invoke linux.mmap_anon
+                if r0 <s 0 then
+                    r0 = abi0.REGI_ERR_OOM
+                else
+                    mptr = r0
+                    // Split every triangle (v0,v1,v2) into 4 sub-triangles with O(1) hash-deduped shared edge midpoints!
+                    i = 0
+                    t1 = mem64[stack + frame.tc]
+                    while i <u t1 do
+                        t0 = i
+                        t0 <<= 2
+                        a0 = mem64[mp + abi0.EditMesh.tris_i0]
+                        a1 = mem32[a0 + t0]
+                        mem64[stack + frame.v0] = a1
+                        a0 = mem64[mp + abi0.EditMesh.tris_i1]
+                        a1 = mem32[a0 + t0]
+                        mem64[stack + frame.v1] = a1
+                        a0 = mem64[mp + abi0.EditMesh.tris_i2]
+                        a1 = mem32[a0 + t0]
+                        mem64[stack + frame.v2] = a1
+                        a0 = mem64[mp + abi0.EditMesh.tri_tags]
+                        t0 = i
+                        t0 <<= 1
+                        a1 = mem16[a0 + t0]
+                        mem64[stack + frame.tag] = a1
+
+                        // m01 = midpoint(v0, v1)
+                        a0 = mp
+                        a1 = mptr
+                        a2 = mask
+                        a3 = mem64[stack + frame.v0]
+                        a4 = mem64[stack + frame.v1]
+                        invoke _mod_find_or_add_vert
+                        mem64[stack + frame.m01] = r0
+
+                        // m12 = midpoint(v1, v2)
+                        a0 = mp
+                        a1 = mptr
+                        a2 = mask
+                        a3 = mem64[stack + frame.v1]
+                        a4 = mem64[stack + frame.v2]
+                        invoke _mod_find_or_add_vert
+                        mem64[stack + frame.m12] = r0
+
+                        // m20 = midpoint(v2, v0)
+                        a0 = mp
+                        a1 = mptr
+                        a2 = mask
+                        a3 = mem64[stack + frame.v2]
+                        a4 = mem64[stack + frame.v0]
+                        invoke _mod_find_or_add_vert
+                        mem64[stack + frame.m20] = r0
+
+                        // Overwrite tri[i] with center tri (m01, m12, m20) and append 3 corner tris!
+                        t0 = i
+                        t0 <<= 2
+                        a0 = mem64[mp + abi0.EditMesh.tris_i0]
+                        t1 = mem64[stack + frame.m01]
+                        mem32[a0 + t0] = t1:32
+                        a0 = mem64[mp + abi0.EditMesh.tris_i1]
+                        t1 = mem64[stack + frame.m12]
+                        mem32[a0 + t0] = t1:32
+                        a0 = mem64[mp + abi0.EditMesh.tris_i2]
+                        t1 = mem64[stack + frame.m20]
+                        mem32[a0 + t0] = t1:32
+
+                        a0 = mp
+                        a1 = mem64[stack + frame.v0]
+                        a2 = mem64[stack + frame.m01]
+                        a3 = mem64[stack + frame.m20]
+                        a4 = mem64[stack + frame.tag]
+                        invoke em.mesh_add_tri
+
+                        a0 = mp
+                        a1 = mem64[stack + frame.m01]
+                        a2 = mem64[stack + frame.v1]
+                        a3 = mem64[stack + frame.m12]
+                        a4 = mem64[stack + frame.tag]
+                        invoke em.mesh_add_tri
+
+                        a0 = mp
+                        a1 = mem64[stack + frame.m20]
+                        a2 = mem64[stack + frame.m12]
+                        a3 = mem64[stack + frame.v2]
+                        a4 = mem64[stack + frame.tag]
+                        invoke em.mesh_add_tri
+
+                        i += 1
+                        t1 = mem64[stack + frame.tc]
+                    end
+
+                    a0 = mptr
+                    a1 = mem64[stack + frame.map_sz]
+                    invoke linux.munmap
+                    r0 = abi0.REGI_OK
+                end
             end
         end
         ret

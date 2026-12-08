@@ -172,6 +172,38 @@ run_tests:
                 if r0 == 0 then
                     r0 = 2
                 else
+                    // ---- 2b. Regression: Collinear Anti-Parallel IK Singularity Target (0, 0, -2.0) ----
+                    a0 = bones
+                    a1 = -1
+                    addr_stack @a2, frame.h0
+                    addr_stack @a3, frame.t0v
+                    invoke rig.bone_init
+                    a0 = bones
+                    a0 += rig.Bone.SIZE
+                    a1 = 0
+                    addr_stack @a2, frame.t0v
+                    addr_stack @a3, frame.t1v
+                    invoke rig.bone_init
+
+                    addr_stack @a0, frame.tv
+                    t0 = 0
+                    mem64[a0 + 0] = t0
+                    mem64[a0 + 8] = t0
+                    movi @t0, 0xC000000000000000    // (0, 0, -2.0) — strictly anti-parallel!
+                    mem64[a0 + 16] = t0
+
+                    a0 = bones
+                    a1 = 2
+                    a2 = 1
+                    addr_stack @a3, frame.tv
+                    a4 = 120
+                    invoke rig.armature_eval_ik_dls
+                    a0 = r0
+                    movi @a1, 0x3F847AE147AE147B    // < 1e-2 error!
+                    invoke fm.f64_cmp_lt
+                    if r0 == 0 then
+                        r0 = 6
+                    else
                     // ---- 3. 180-deg Twist Skinning: Dual-Quaternion preserves volume vs LBS candy-wrapper! ----
                     a0 = bones
                     a1 = -1
@@ -280,6 +312,7 @@ run_tests:
                             invoke linux.write_all
                             r0 = 0
                         end
+                    end
                     end
                 end
             end

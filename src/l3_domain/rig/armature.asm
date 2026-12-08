@@ -739,8 +739,7 @@ armature_eval_fk:
                 bnp += bones
 
                 t0 = mem32[bnp + Bone.parent_idx]
-                movi @t1, 0xFFFFFFFF
-                if t0 == t1 then
+                if t0 >=u bcnt then
                     // Root bone: world_rot = pose_rot, world_head = rest_head + pose_pos
                     a0 = bnp
                     a0 += Bone.world_rot
@@ -924,9 +923,9 @@ armature_eval_ik_dls:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
-        let t0 @ abi.t0
+        let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ev: u8[24], rv: u8[24], axv: u8[24], dq: u8[32], pq: u8[32], max_it: u64, iter: u64, err: u64, cur_b: i64, r2: u64, om_len: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ev: u8[24], rv: u8[24], axv: u8[24], fbv: u8[24], dq: u8[32], pq: u8[32], max_it: u64, iter: u64, err: u64, cur_b: u64, r2: u64, om_len: u64, steps: u64), align 16
             let bones @ abi.s0, bcnt @ abi.s1, tip @ abi.s2, tgt @ abi.s3
             bones = a0
             bcnt = a1
@@ -992,9 +991,19 @@ armature_eval_ik_dls:
                 end
 
                 // Walk chain from tip back to root applying damped Jacobian step per joint!
+                // Guard against parent cycles / out-of-bounds parent indices (steps < bcnt && cur_b < bcnt).
                 mem64[stack + frame.cur_b] = tip
+                t0 = 0
+                mem64[stack + frame.steps] = t0
                 t0 = mem64[stack + frame.cur_b]
-                while t0 >=s 0 do
+                while t0 <u bcnt do
+                    t1 = mem64[stack + frame.steps]
+                    if t1 >=u bcnt then
+                        break
+                    end
+                    t1 += 1
+                    mem64[stack + frame.steps] = t1
+
                     // r = tip_tail - joint_head
                     a0 = tip
                     a1 = Bone.SIZE
@@ -1054,7 +1063,67 @@ armature_eval_ik_dls:
                     invoke fm.vec3_norm
                     mem64[stack + frame.om_len] = r0
 
+                    // Handle collinear anti-parallel singularity: cross(r, e) == 0 when dot(r, e) < 0!
                     a0 = r0
+                    movi @a1, RIG_F64_EPS
+                    invoke fm.f64_cmp_le
+                    if r0 ~= 0 then
+                        a0 = mem64[stack + frame.r2]
+                        movi @a1, RIG_F64_EPS
+                        invoke fm.f64_cmp_gt
+                        if r0 ~= 0 then
+                            addr_stack @a0, frame.rv
+                            addr_stack @a1, frame.ev
+                            invoke fm.vec3_dot
+                            a0 = r0
+                            a1 = 0
+                            invoke fm.f64_cmp_lt
+                            if r0 ~= 0 then
+                                // Deterministic perpendicular fallback axis: cross(r, (0,1,0)), or cross(r, (1,0,0)) if r || Y
+                                addr_stack @t0, frame.fbv
+                                t1 = 0
+                                mem64[t0 + 0] = t1
+                                movi @t1, RIG_F64_ONE
+                                mem64[t0 + 8] = t1
+                                t1 = 0
+                                mem64[t0 + 16] = t1
+                                addr_stack @a0, frame.rv
+                                addr_stack @a1, frame.fbv
+                                addr_stack @a2, frame.axv
+                                invoke fm.vec3_cross
+                                addr_stack @a0, frame.axv
+                                a1 = a0
+                                invoke fm.vec3_norm
+                                a0 = r0
+                                movi @a1, RIG_F64_EPS
+                                invoke fm.f64_cmp_le
+                                if r0 ~= 0 then
+                                    addr_stack @t0, frame.fbv
+                                    movi @t1, RIG_F64_ONE
+                                    mem64[t0 + 0] = t1
+                                    t1 = 0
+                                    mem64[t0 + 8] = t1
+                                    mem64[t0 + 16] = t1
+                                    addr_stack @a0, frame.rv
+                                    addr_stack @a1, frame.fbv
+                                    addr_stack @a2, frame.axv
+                                    invoke fm.vec3_cross
+                                    addr_stack @a0, frame.axv
+                                    a1 = a0
+                                    invoke fm.vec3_norm
+                                end
+                                // Kick magnitude om_len = sqrt(r2) * err so chain folds smoothly out of singularity
+                                a0 = mem64[stack + frame.r2]
+                                invoke fm.f64_sqrt
+                                a0 = r0
+                                a1 = mem64[stack + frame.err]
+                                invoke fm.f64_mul
+                                mem64[stack + frame.om_len] = r0
+                            end
+                        end
+                    end
+
+                    a0 = mem64[stack + frame.om_len]
                     movi @a1, RIG_F64_EPS
                     invoke fm.f64_cmp_gt
                     if r0 ~= 0 then
@@ -1069,15 +1138,14 @@ armature_eval_ik_dls:
                         movi @a1, RIG_F64_MAX_ANG
                         invoke fm.f64_min
 
-                        // Convert world rotation axis into joint's parent-local frame if parent >= 0!
+                        // Convert world rotation axis into joint's parent-local frame if parent < bcnt!
                         mem64[stack + frame.r2] = r0    // reuse r2 for dtheta
                         a2 = mem64[stack + frame.cur_b]
                         a1 = Bone.SIZE
                         a2 *= a1
                         a2 += bones
                         t0 = mem32[a2 + Bone.parent_idx]
-                        movi @a1, 0xFFFFFFFF
-                        if t0 ~= a1 then
+                        if t0 <u bcnt then
                             // Conjugate of parent.world_rot rotates world axis -> local axis!
                             a0 = t0
                             a1 = Bone.SIZE
@@ -1144,10 +1212,6 @@ armature_eval_ik_dls:
                     a2 *= a1
                     a2 += bones
                     t0 = mem32[a2 + Bone.parent_idx]
-                    movi @a1, 0xFFFFFFFF
-                    if t0 == a1 then
-                        t0 = -1
-                    end
                     mem64[stack + frame.cur_b] = t0
                 end
 

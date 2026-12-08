@@ -197,10 +197,18 @@ end
 
 // Internal helpers
 contract _fv_sample_trilinear
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
     stack_max 512
+    stack_net 0
+end
+
+contract _fv_advect_vel
+    inputs    abi.arg0, abi.arg1
+    outputs   none
+    clobbers  abi.volatile, flags
+    stack_max 1024
     stack_net 0
 end
 
@@ -450,11 +458,11 @@ fluid_get_dens:
         ret
     end
 
-// ---- Internal: _fv_sample_trilinear(arg0=*FluidGrid g, arg1=px, arg2=py, arg3=pz) -> f64 ----
+// ---- Internal: _fv_sample_trilinear(arg0=*FluidGrid g, arg1=px, arg2=py, arg3=pz, arg4=*f64 field_ptr) -> f64 ----
 align 4
 _fv_sample_trilinear:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
@@ -464,12 +472,12 @@ _fv_sample_trilinear:
             mem64[stack + frame.px] = a1
             mem64[stack + frame.py] = a2
             mem64[stack + frame.pz] = a3
+            mem64[stack + frame.d_ptr] = a4
 
             nx = mem32[g + FluidGrid.nx]
             ny = mem32[g + FluidGrid.ny]
             nz = mem32[g + FluidGrid.nz]
-            t0 = mem64[g + FluidGrid.dens]
-            mem64[stack + frame.d_ptr] = t0
+            t0 = a4
 
             if nx <u 2 then
                 r0 = mem64[t0]
@@ -1010,7 +1018,7 @@ fluid_project:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(iters: u64, iter_i: u64, ix: u64, iy: u64, iz: u64, nx_m1: u64, ny_m1: u64, nz_m1: u64, nx_m2: u64, ny_m2: u64, nz_m2: u64, sy: u64, sz: u64, arr_bytes: u64, off_b: u64, dx2: u64, sum_p: u64, cnt_n: u64, p_cur: u64, p_nxt: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(iters: u64, iter_i: u64, ix: u64, iy: u64, iz: u64, nx_m1: u64, ny_m1: u64, nz_m1: u64, nx_m2: u64, ny_m2: u64, nz_m2: u64, sy: u64, sz: u64, arr_bytes: u64, off_b: u64, dx2: u64, sum_p: u64, cnt_n: u64, p_cur: u64, p_nxt: u64, max_res: u64, new_p: u64), align 16
             let g @ abi.s0, nx @ abi.s1, ny @ abi.s2, nz @ abi.s3
             g = a0
             mem64[stack + frame.iters] = a1
@@ -1079,11 +1087,13 @@ fluid_project:
                     t0 = mem64[g + FluidGrid.dens_tmp]
                     mem64[stack + frame.p_nxt] = t0
 
-                    // Jacobi relaxation loop: p_nxt[c] = (sum_interior_nbr(p_cur) - dx^2 * div[c]) / cnt
+                    // Jacobi relaxation loop with pointer-swapping (p_cur <-> p_nxt) & early-exit (max_res < 1e-5)
                     t0 = 0
                     mem64[stack + frame.iter_i] = t0
                     t1 = mem64[stack + frame.iters]
                     while t0 <u t1 do
+                        t0 = 0
+                        mem64[stack + frame.max_res] = t0
                         t0 = 1
                         mem64[stack + frame.iz] = t0
                         t1 = mem64[stack + frame.nz_m1]
@@ -1229,6 +1239,19 @@ fluid_project:
                                         t0 = mem64[stack + frame.p_nxt]
                                         t1 = mem64[stack + frame.off_b]
                                         mem64[t0 + t1] = r0
+                                        mem64[stack + frame.new_p] = r0
+
+                                        // Residual: max_res = max(max_res, |new_p - p_cur[off]|)
+                                        t0 = mem64[stack + frame.p_cur]
+                                        a1 = mem64[t0 + t1]
+                                        a0 = mem64[stack + frame.new_p]
+                                        invoke fm.f64_sub
+                                        a0 = r0
+                                        invoke fm.f64_abs
+                                        a0 = r0
+                                        a1 = mem64[stack + frame.max_res]
+                                        invoke fm.f64_max
+                                        mem64[stack + frame.max_res] = r0
                                     end
 
                                     t0 = mem64[stack + frame.ix]
@@ -1247,16 +1270,35 @@ fluid_project:
                             t1 = mem64[stack + frame.nz_m1]
                         end
 
-                        // Copy p_nxt -> p_cur
-                        a0 = mem64[stack + frame.p_cur]
-                        a1 = mem64[stack + frame.p_nxt]
-                        a2 = mem64[stack + frame.arr_bytes]
-                        invoke mem.copy
+                        // Swap p_cur <-> p_nxt (O(1) pointer swap instead of full array copy!)
+                        t0 = mem64[stack + frame.p_cur]
+                        t1 = mem64[stack + frame.p_nxt]
+                        mem64[stack + frame.p_cur] = t1
+                        mem64[stack + frame.p_nxt] = t0
+
+                        // Early-exit when max residual < 1e-5
+                        a0 = mem64[stack + frame.max_res]
+                        movi @a1, 0x3EE4F8B588E368F1    // 1e-5
+                        invoke fm.f64_cmp_lt
+                        if r0 ~= 0 then
+                            break
+                        end
 
                         t0 = mem64[stack + frame.iter_i]
                         t0 += 1
                         mem64[stack + frame.iter_i] = t0
                         t1 = mem64[stack + frame.iters]
+                    end
+
+                    // Ensure press_p holds final pressure if odd number of swaps occurred
+                    t0 = mem64[stack + frame.p_cur]
+                    t1 = mem64[g + FluidGrid.press_p]
+                    if t0 ~= t1 then
+                        a0 = t1
+                        a1 = t0
+                        a2 = mem64[stack + frame.arr_bytes]
+                        invoke mem.copy
+                        mem64[stack + frame.p_cur] = t1
                     end
 
                     // Subtract pressure gradient from active interior MAC faces:
@@ -1380,7 +1422,7 @@ fluid_project:
 align 4
 fluid_advect_scalar:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
@@ -1518,6 +1560,7 @@ fluid_advect_scalar:
                                 a1 = mem64[stack + frame.px]
                                 a2 = mem64[stack + frame.py]
                                 a3 = mem64[stack + frame.pz]
+                                a4 = mem64[g + FluidGrid.dens]
                                 invoke _fv_sample_trilinear
                                 t0 = mem64[g + FluidGrid.dens_tmp]
                                 t1 = mem64[stack + frame.off_b]
@@ -1544,6 +1587,218 @@ fluid_advect_scalar:
                     a1 = mem64[g + FluidGrid.dens_tmp]
                     a2 = mem64[stack + frame.arr_bytes]
                     invoke mem.copy
+                end
+            end
+        end
+        ret
+    end
+
+// ---- Internal: _fv_advect_vel(arg0=*FluidGrid g, arg1=dt_f64) ----
+// Semi-Lagrangian velocity self-advection of (vx, vy, vz) using dens_tmp/press_p/div_p as scratch
+// (zero extra allocations; called right before fluid_project which immediately overwrites those scratch arrays!).
+align 4
+_fv_advect_vel:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(dt_dx: u64, arr_bytes: u64, ix: u64, iy: u64, iz: u64, nx_m1: u64, ny_m1: u64, nz_m1: u64, sy: u64, sz: u64, off_b: u64, px: u64, py: u64, pz: u64), align 16
+            let g @ abi.s0, nx @ abi.s1, ny @ abi.s2, nz @ abi.s3
+            g = a0
+
+            if g ~= 0 then
+                nx = mem32[g + FluidGrid.nx]
+                ny = mem32[g + FluidGrid.ny]
+                nz = mem32[g + FluidGrid.nz]
+
+                if nx >=u 3 then
+                    a0 = a1
+                    a1 = mem64[g + FluidGrid.cell_size]
+                    invoke fm.f64_div
+                    mem64[stack + frame.dt_dx] = r0
+
+                    t0 = nx
+                    t0 *= ny
+                    t0 *= nz
+                    t0 <<= 3
+                    mem64[stack + frame.arr_bytes] = t0
+
+                    // Zero scratch buffers (dens_tmp=vx_new, press_p=vy_new, div_p=vz_new)
+                    a0 = mem64[g + FluidGrid.dens_tmp]
+                    a1 = t0
+                    invoke mem.zero
+                    a0 = mem64[g + FluidGrid.press_p]
+                    a1 = mem64[stack + frame.arr_bytes]
+                    invoke mem.zero
+                    a0 = mem64[g + FluidGrid.div_p]
+                    a1 = mem64[stack + frame.arr_bytes]
+                    invoke mem.zero
+
+                    t0 = nx
+                    t0 -= 1
+                    mem64[stack + frame.nx_m1] = t0
+                    t0 = ny
+                    t0 -= 1
+                    mem64[stack + frame.ny_m1] = t0
+                    t0 = nz
+                    t0 -= 1
+                    mem64[stack + frame.nz_m1] = t0
+
+                    t0 = nx
+                    t0 <<= 3
+                    mem64[stack + frame.sy] = t0
+                    t0 *= ny
+                    mem64[stack + frame.sz] = t0
+
+                    t0 = 1
+                    mem64[stack + frame.iz] = t0
+                    t1 = mem64[stack + frame.nz_m1]
+                    while t0 <u t1 do
+                        t0 = 1
+                        mem64[stack + frame.iy] = t0
+                        t1 = mem64[stack + frame.ny_m1]
+                        while t0 <u t1 do
+                            t0 = 1
+                            mem64[stack + frame.ix] = t0
+                            t1 = mem64[stack + frame.nx_m1]
+                            while t0 <u t1 do
+                                t0 = mem64[stack + frame.iz]
+                                t0 *= ny
+                                t1 = mem64[stack + frame.iy]
+                                t0 += t1
+                                t0 *= nx
+                                t1 = mem64[stack + frame.ix]
+                                t0 += t1
+                                t0 <<= 3
+                                mem64[stack + frame.off_b] = t0
+
+                                // ux = 0.5*(vx[off] + vx[off+8]); px = f64(ix) - dt_dx * ux
+                                t1 = mem64[g + FluidGrid.vx]
+                                t1 += t0
+                                a0 = mem64[t1]
+                                a1 = mem64[t1 + 8]
+                                invoke fm.f64_add
+                                a0 = r0
+                                movi @a1, FV_F64_HALF
+                                invoke fm.f64_mul
+                                a0 = r0
+                                a1 = mem64[stack + frame.dt_dx]
+                                invoke fm.f64_mul
+                                mem64[stack + frame.px] = r0
+                                a0 = mem64[stack + frame.ix]
+                                invoke fm.i64_to_f64
+                                a0 = r0
+                                a1 = mem64[stack + frame.px]
+                                invoke fm.f64_sub
+                                mem64[stack + frame.px] = r0
+
+                                // uy = 0.5*(vy[off] + vy[off+sy]); py = f64(iy) - dt_dx * uy
+                                t0 = mem64[stack + frame.off_b]
+                                t1 = mem64[stack + frame.sy]
+                                a0 = mem64[g + FluidGrid.vy]
+                                a1 = mem64[a0 + t0]
+                                t0 += t1
+                                a0 = mem64[a0 + t0]
+                                invoke fm.f64_add
+                                a0 = r0
+                                movi @a1, FV_F64_HALF
+                                invoke fm.f64_mul
+                                a0 = r0
+                                a1 = mem64[stack + frame.dt_dx]
+                                invoke fm.f64_mul
+                                mem64[stack + frame.py] = r0
+                                a0 = mem64[stack + frame.iy]
+                                invoke fm.i64_to_f64
+                                a0 = r0
+                                a1 = mem64[stack + frame.py]
+                                invoke fm.f64_sub
+                                mem64[stack + frame.py] = r0
+
+                                // uz = 0.5*(vz[off] + vz[off+sz]); pz = f64(iz) - dt_dx * uz
+                                t0 = mem64[stack + frame.off_b]
+                                t1 = mem64[stack + frame.sz]
+                                a0 = mem64[g + FluidGrid.vz]
+                                a1 = mem64[a0 + t0]
+                                t0 += t1
+                                a0 = mem64[a0 + t0]
+                                invoke fm.f64_add
+                                a0 = r0
+                                movi @a1, FV_F64_HALF
+                                invoke fm.f64_mul
+                                a0 = r0
+                                a1 = mem64[stack + frame.dt_dx]
+                                invoke fm.f64_mul
+                                mem64[stack + frame.pz] = r0
+                                a0 = mem64[stack + frame.iz]
+                                invoke fm.i64_to_f64
+                                a0 = r0
+                                a1 = mem64[stack + frame.pz]
+                                invoke fm.f64_sub
+                                mem64[stack + frame.pz] = r0
+
+                                // Sample vx -> dens_tmp, vy -> press_p, vz -> div_p
+                                a0 = g
+                                a1 = mem64[stack + frame.px]
+                                a2 = mem64[stack + frame.py]
+                                a3 = mem64[stack + frame.pz]
+                                a4 = mem64[g + FluidGrid.vx]
+                                invoke _fv_sample_trilinear
+                                t0 = mem64[g + FluidGrid.dens_tmp]
+                                t1 = mem64[stack + frame.off_b]
+                                mem64[t0 + t1] = r0
+
+                                a0 = g
+                                a1 = mem64[stack + frame.px]
+                                a2 = mem64[stack + frame.py]
+                                a3 = mem64[stack + frame.pz]
+                                a4 = mem64[g + FluidGrid.vy]
+                                invoke _fv_sample_trilinear
+                                t0 = mem64[g + FluidGrid.press_p]
+                                t1 = mem64[stack + frame.off_b]
+                                mem64[t0 + t1] = r0
+
+                                a0 = g
+                                a1 = mem64[stack + frame.px]
+                                a2 = mem64[stack + frame.py]
+                                a3 = mem64[stack + frame.pz]
+                                a4 = mem64[g + FluidGrid.vz]
+                                invoke _fv_sample_trilinear
+                                t0 = mem64[g + FluidGrid.div_p]
+                                t1 = mem64[stack + frame.off_b]
+                                mem64[t0 + t1] = r0
+
+                                t0 = mem64[stack + frame.ix]
+                                t0 += 1
+                                mem64[stack + frame.ix] = t0
+                                t1 = mem64[stack + frame.nx_m1]
+                            end
+                            t0 = mem64[stack + frame.iy]
+                            t0 += 1
+                            mem64[stack + frame.iy] = t0
+                            t1 = mem64[stack + frame.ny_m1]
+                        end
+                        t0 = mem64[stack + frame.iz]
+                        t0 += 1
+                        mem64[stack + frame.iz] = t0
+                        t1 = mem64[stack + frame.nz_m1]
+                    end
+
+                    // Commit advected velocities & enforce no-flow wall BCs
+                    a0 = mem64[g + FluidGrid.vx]
+                    a1 = mem64[g + FluidGrid.dens_tmp]
+                    a2 = mem64[stack + frame.arr_bytes]
+                    invoke mem.copy
+                    a0 = mem64[g + FluidGrid.vy]
+                    a1 = mem64[g + FluidGrid.press_p]
+                    a2 = mem64[stack + frame.arr_bytes]
+                    invoke mem.copy
+                    a0 = mem64[g + FluidGrid.vz]
+                    a1 = mem64[g + FluidGrid.div_p]
+                    a2 = mem64[stack + frame.arr_bytes]
+                    invoke mem.copy
+                    a0 = g
+                    invoke _fv_zero_wall_vels
                 end
             end
         end
@@ -1655,12 +1910,17 @@ fluid_step_gas:
                         t1 = mem64[stack + frame.nz_m1]
                     end
 
-                    // 2. Pressure projection
+                    // 2. Semi-Lagrangian velocity self-advection (vx, vy, vz)
+                    a0 = g
+                    a1 = mem64[stack + frame.dt_v]
+                    invoke _fv_advect_vel
+
+                    // 3. Pressure projection
                     a0 = g
                     a1 = mem64[stack + frame.iters]
                     invoke fluid_project
 
-                    // 3. Semi-Lagrangian scalar advection
+                    // 4. Semi-Lagrangian scalar advection
                     a0 = g
                     a1 = mem64[stack + frame.dt_v]
                     invoke fluid_advect_scalar
@@ -2526,12 +2786,25 @@ fluid_export_brick_tree:
                                 a1 = mem64[t1 + t0]
                                 mem64[stack + frame.d_val] = a1
 
-                                // Active if dens >= threshold (i.e. threshold <= dens)
+                                // Compute clamped signed distance for both interior (< 0) and exterior (> 0):
+                                //   sdf = thr - dens, clamped to [-1.0, -1e-3] inside and [1e-3, +1.0] outside!
                                 a0 = thr
+                                a1 = mem64[stack + frame.d_val]
+                                invoke fm.f64_sub
+                                mem64[stack + frame.d_val] = r0
+
+                                // Active interior if sdf <= 0 (i.e. dens >= thr)
+                                a0 = r0
+                                a1 = FV_F64_ZERO
                                 invoke fm.f64_cmp_le
                                 if r0 ~= 0 then
+                                    // Interior: clamp to [-1.0, -1e-3]
                                     a0 = mem64[stack + frame.d_val]
-                                    invoke fm.f64_neg
+                                    movi @a1, 0xBFF0000000000000    // -1.0
+                                    invoke fm.f64_max
+                                    a0 = r0
+                                    movi @a1, 0xBF50624DD2F1A9FC    // -1e-3
+                                    invoke fm.f64_min
                                     a0 = r0
                                     invoke fm.f64_to_f32_bits
                                     a4 = r0
@@ -2543,6 +2816,22 @@ fluid_export_brick_tree:
                                     if r0 == abi0.REGI_OK then
                                         active += 1
                                     end
+                                else
+                                    // Exterior: clamp to [+1e-3, +1.0]
+                                    a0 = mem64[stack + frame.d_val]
+                                    movi @a1, 0x3F50624DD2F1A9FC    // +1e-3
+                                    invoke fm.f64_max
+                                    a0 = r0
+                                    movi @a1, FV_F64_ONE            // +1.0
+                                    invoke fm.f64_min
+                                    a0 = r0
+                                    invoke fm.f64_to_f32_bits
+                                    a4 = r0
+                                    a0 = tree
+                                    a1 = mem64[stack + frame.ix]
+                                    a2 = mem64[stack + frame.iy]
+                                    a3 = mem64[stack + frame.iz]
+                                    invoke bt.brick_set_sdf_f32
                                 end
 
                                 t0 = mem64[stack + frame.ix]

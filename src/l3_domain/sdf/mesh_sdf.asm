@@ -721,7 +721,7 @@ msdf_eval_mesh:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(va: u8[24], vb: u8[24], vc: u8[24], tbary: u8[24], best_b: u8[24], best_d2: u64, d2_tmp: u64, best_tri: u64, wsum: u64, tc: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(va: u8[24], vb: u8[24], vc: u8[24], tbary: u8[24], best_b: u8[24], best_d2: u64, d2_tmp: u64, best_tri: u64, wsum: u64, tc: u64, box_d2: u64, ax_mn: u64, ax_mx: u64, ax_k: u64), align 16
             let mp @ abi.s0, pp @ abi.s1, outh @ abi.s2, i @ abi.s3
             mp = a0
             pp = a1
@@ -784,25 +784,90 @@ msdf_eval_mesh:
                 a3 = mem64[a0 + a1]
                 mem64[a2 + 16] = a3
 
-                // Closest point distance^2 + barycentrics
-                a0 = pp
-                addr_stack @a1, frame.va
-                addr_stack @a2, frame.vb
-                addr_stack @a3, frame.vc
-                addr_stack @a4, frame.tbary
-                invoke msdf_closest_point_tri
-                mem64[stack + frame.d2_tmp] = r0
-                a0 = r0
+                // AABB lower-bound cull: skip expensive Voronoi closest-point if box_d2 >= best_d2
+                t0 = 0
+                mem64[stack + frame.box_d2] = t0
+                mem64[stack + frame.ax_k] = t0
+                while t0 <u 24 do
+                    t1 = mem64[stack + frame.ax_k]
+                    addr_stack @a2, frame.va
+                    a0 = mem64[a2 + t1]
+                    addr_stack @a2, frame.vb
+                    a1 = mem64[a2 + t1]
+                    invoke fm.f64_min
+                    a0 = r0
+                    t1 = mem64[stack + frame.ax_k]
+                    addr_stack @a2, frame.vc
+                    a1 = mem64[a2 + t1]
+                    invoke fm.f64_min
+                    mem64[stack + frame.ax_mn] = r0
+
+                    t1 = mem64[stack + frame.ax_k]
+                    addr_stack @a2, frame.va
+                    a0 = mem64[a2 + t1]
+                    addr_stack @a2, frame.vb
+                    a1 = mem64[a2 + t1]
+                    invoke fm.f64_max
+                    a0 = r0
+                    t1 = mem64[stack + frame.ax_k]
+                    addr_stack @a2, frame.vc
+                    a1 = mem64[a2 + t1]
+                    invoke fm.f64_max
+                    mem64[stack + frame.ax_mx] = r0
+
+                    a0 = mem64[stack + frame.ax_mn]
+                    t1 = mem64[stack + frame.ax_k]
+                    a1 = mem64[pp + t1]
+                    invoke fm.f64_sub
+                    mem64[stack + frame.ax_mn] = r0
+
+                    t1 = mem64[stack + frame.ax_k]
+                    a0 = mem64[pp + t1]
+                    a1 = mem64[stack + frame.ax_mx]
+                    invoke fm.f64_sub
+                    a0 = r0
+                    a1 = mem64[stack + frame.ax_mn]
+                    invoke fm.f64_max
+                    a0 = r0
+                    a1 = 0
+                    invoke fm.f64_max
+                    a0 = r0
+                    a1 = r0
+                    invoke fm.f64_mul
+                    a0 = r0
+                    a1 = mem64[stack + frame.box_d2]
+                    invoke fm.f64_add
+                    mem64[stack + frame.box_d2] = r0
+
+                    t0 = mem64[stack + frame.ax_k]
+                    t0 += 8
+                    mem64[stack + frame.ax_k] = t0
+                end
+
+                a0 = mem64[stack + frame.box_d2]
                 a1 = mem64[stack + frame.best_d2]
                 invoke fm.f64_cmp_lt
                 if r0 ~= 0 then
-                    t0 = mem64[stack + frame.d2_tmp]
-                    mem64[stack + frame.best_d2] = t0
-                    mem64[stack + frame.best_tri] = i
-                    addr_stack @a0, frame.best_b
-                    addr_stack @a1, frame.tbary
-                    a2 = 24
-                    invoke mem.copy
+                    // Closest point distance^2 + barycentrics
+                    a0 = pp
+                    addr_stack @a1, frame.va
+                    addr_stack @a2, frame.vb
+                    addr_stack @a3, frame.vc
+                    addr_stack @a4, frame.tbary
+                    invoke msdf_closest_point_tri
+                    mem64[stack + frame.d2_tmp] = r0
+                    a0 = r0
+                    a1 = mem64[stack + frame.best_d2]
+                    invoke fm.f64_cmp_lt
+                    if r0 ~= 0 then
+                        t0 = mem64[stack + frame.d2_tmp]
+                        mem64[stack + frame.best_d2] = t0
+                        mem64[stack + frame.best_tri] = i
+                        addr_stack @a0, frame.best_b
+                        addr_stack @a1, frame.tbary
+                        a2 = 24
+                        invoke mem.copy
+                    end
                 end
 
                 // Accumulate oriented solid angle for Generalized Winding Number!

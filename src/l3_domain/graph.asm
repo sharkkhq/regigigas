@@ -13,6 +13,8 @@ end
 
 NG_MAX_NODES    = 64
 NG_MAX_LINKS    = 128
+NG_F64_DIV_EPS  = 0x3D719799812DEA11    // +1e-12
+NG_F64_NDIV_EPS = 0xBD719799812DEA11    // -1e-12
 
 // Graph domains
 NG_DOM_GEO      = 0
@@ -94,7 +96,7 @@ contract ng_eval_demand
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile, flags
-    stack_max 1024
+    stack_max 1536
     stack_net 0
 end
 
@@ -103,7 +105,27 @@ contract ng_eval_batch_f64
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 1280
+    stack_max 1536
+    stack_net 0
+end
+
+// _ng_compile_demand(arg0=*NodeGraph, arg1=out_idx, arg2=*eg.EvalGraph scratch, arg3=*u32 out_active_ord)
+//   -> (ret0=active_count, ret1=REGI_OK|err)
+contract _ng_compile_demand
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.volatile, flags
+    stack_max 1024
+    stack_net 0
+end
+
+// _ng_exec_schedule(arg0=*NodeGraph, arg1=out_idx, arg2=ext_x, arg3=*u32 active_ord, arg4=active_count)
+//   -> (ret0=val_f64, ret1=eval_count)
+contract _ng_exec_schedule
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.volatile, flags
+    stack_max 512
     stack_net 0
 end
 
@@ -188,22 +210,23 @@ ng_link:
         ret
     end
 
-// ng_eval_demand(arg0=*NodeGraph, arg1=out_idx, arg2=ext_in_f64, arg3=*eg.EvalGraph scratch) -> (ret0=val_f64, ret1=eval_count_or_err)
+// _ng_compile_demand(arg0=*NodeGraph, arg1=out_idx, arg2=*eg.EvalGraph scratch, arg3=*u32 out_active_ord)
+//   -> (ret0=active_count, ret1=REGI_OK|err)
 // Marks ONLY ancestors reachable backward from out_idx, schedules via Kahn EvalGraph (rejecting cycles!),
-// and evaluates strictly those reachable nodes (unused dead branches stay 100% unevaluated!).
+// and compacts the reachable schedule into out_active_ord.
 align 4
-ng_eval_demand:
+_ng_compile_demand:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(reach: u8[64], q: u32[64], ord: u32[64], out_i: u64, ext_x: u64, ncnt: u64, qh: u64, qt: u64, ecnt: u64, va: u64, vb: u64, vc: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(reach: u8[64], q: u32[64], ord: u32[64], out_i: u64, ncnt: u64, qh: u64, qt: u64, out_ord: u64, acnt: u64), align 16
             let ng @ abi.s0, g @ abi.s1, i @ abi.s2, np @ abi.s3
             ng = a0
             mem64[stack + frame.out_i] = a1
-            mem64[stack + frame.ext_x] = a2
-            g = a3
+            g = a2
+            mem64[stack + frame.out_ord] = a3
 
             t0 = mem32[ng + NodeGraph.node_count]
             mem64[stack + frame.ncnt] = t0
@@ -331,9 +354,9 @@ ng_eval_demand:
                 if r1 ~= abi0.REGI_OK then
                     r0 = 0
                 else
-                    // 3. Evaluate ONLY reachable nodes in certified Kahn topological order!
+                    // Compact ONLY reachable nodes into out_active_ord in Kahn topological order
                     t0 = 0
-                    mem64[stack + frame.ecnt] = t0
+                    mem64[stack + frame.acnt] = t0
                     i = 0
                     t1 = mem64[stack + frame.ncnt]
                     while i <u t1 do
@@ -344,122 +367,205 @@ ng_eval_demand:
                         addr_stack @a0, frame.reach
                         t0 = mem8[a0 + a2]
                         if t0 ~= 0 then
-                            np = a2
-                            np <<= 6
-                            np += ng
-                            np += NodeGraph.nodes
-
-                            // Fetch in0, in1, in2 cached values (default 0.0)
-                            t0 = 0
-                            mem64[stack + frame.va] = t0
-                            mem64[stack + frame.vb] = t0
-                            mem64[stack + frame.vc] = t0
-                            a0 = mem32[np + GraphNode.in0]
-                            if a0 <u NG_MAX_NODES then
-                                a0 <<= 6
-                                a0 += ng
-                                a0 = mem64[a0 + NodeGraph.nodes + GraphNode.out_val]
-                                mem64[stack + frame.va] = a0
-                            end
-                            a0 = mem32[np + GraphNode.in1]
-                            if a0 <u NG_MAX_NODES then
-                                a0 <<= 6
-                                a0 += ng
-                                a0 = mem64[a0 + NodeGraph.nodes + GraphNode.out_val]
-                                mem64[stack + frame.vb] = a0
-                            end
-                            a0 = mem32[np + GraphNode.in2]
-                            if a0 <u NG_MAX_NODES then
-                                a0 <<= 6
-                                a0 += ng
-                                a0 = mem64[a0 + NodeGraph.nodes + GraphNode.out_val]
-                                mem64[stack + frame.vc] = a0
-                            end
-
-                            t0 = mem32[np + GraphNode.op]
-                            if t0 == GN_CONST then
-                                r0 = mem64[np + GraphNode.p0]
-                            elseif t0 == GN_INPUT then
-                                r0 = mem64[stack + frame.ext_x]
-                            elseif t0 == GN_ADD then
-                                a0 = mem64[stack + frame.va]
-                                a1 = mem64[stack + frame.vb]
-                                invoke fm.f64_add
-                            elseif t0 == GN_SUB then
-                                a0 = mem64[stack + frame.va]
-                                a1 = mem64[stack + frame.vb]
-                                invoke fm.f64_sub
-                            elseif t0 == GN_MUL then
-                                a0 = mem64[stack + frame.va]
-                                a1 = mem64[stack + frame.vb]
-                                invoke fm.f64_mul
-                            elseif t0 == GN_DIV then
-                                a0 = mem64[stack + frame.va]
-                                a1 = mem64[stack + frame.vb]
-                                invoke fm.f64_div
-                            elseif t0 == GN_MIN then
-                                a0 = mem64[stack + frame.va]
-                                a1 = mem64[stack + frame.vb]
-                                invoke fm.f64_min
-                            elseif t0 == GN_MAX then
-                                a0 = mem64[stack + frame.va]
-                                a1 = mem64[stack + frame.vb]
-                                invoke fm.f64_max
-                            elseif t0 == GN_SIN then
-                                a0 = mem64[stack + frame.va]
-                                invoke fm.f64_sin
-                            elseif t0 == GN_COS then
-                                a0 = mem64[stack + frame.va]
-                                invoke fm.f64_cos
-                            elseif t0 == GN_ABS then
-                                a0 = mem64[stack + frame.va]
-                                invoke fm.f64_abs
-                            elseif t0 == GN_CLAMP then
-                                a0 = mem64[stack + frame.va]
-                                a1 = mem64[np + GraphNode.p0]
-                                invoke fm.f64_max
-                                a0 = r0
-                                a1 = mem64[np + GraphNode.p1]
-                                invoke fm.f64_min
-                            elseif t0 == GN_MIX then
-                                // va + vc * (vb - va)
-                                a0 = mem64[stack + frame.vb]
-                                a1 = mem64[stack + frame.va]
-                                invoke fm.f64_sub
-                                a0 = r0
-                                a1 = mem64[stack + frame.vc]
-                                invoke fm.f64_mul
-                                a0 = r0
-                                a1 = mem64[stack + frame.va]
-                                invoke fm.f64_add
-                            else
-                                r0 = mem64[stack + frame.va]
-                            end
-
-                            mem64[np + GraphNode.out_val] = r0
-                            t0 = 1
-                            mem32[np + GraphNode.eval_flag] = t0:32
-                            t0 = mem64[stack + frame.ecnt]
+                            t0 = mem64[stack + frame.acnt]
+                            a0 = t0
+                            a0 <<= 2
+                            a1 = mem64[stack + frame.out_ord]
+                            mem32[a1 + a0] = a2:32
                             t0 += 1
-                            mem64[stack + frame.ecnt] = t0
+                            mem64[stack + frame.acnt] = t0
                         end
                         i += 1
                         t1 = mem64[stack + frame.ncnt]
                     end
-
-                    // Return output node's value & count of actually evaluated nodes!
-                    t0 = mem64[stack + frame.out_i]
-                    t0 <<= 6
-                    t0 += ng
-                    r0 = mem64[t0 + NodeGraph.nodes + GraphNode.out_val]
-                    r1 = mem64[stack + frame.ecnt]
+                    r0 = mem64[stack + frame.acnt]
+                    r1 = abi0.REGI_OK
                 end
             end
         end
         ret
     end
 
+// _ng_exec_schedule(arg0=*NodeGraph, arg1=out_idx, arg2=ext_x, arg3=*u32 active_ord, arg4=active_count)
+//   -> (ret0=val_f64, ret1=eval_count)
+align 4
+_ng_exec_schedule:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(out_i: u64, ext_x: u64, acnt: u64, va: u64, vb: u64, vc: u64), align 16
+            let ng @ abi.s0, aord @ abi.s1, i @ abi.s2, np @ abi.s3
+            ng = a0
+            mem64[stack + frame.out_i] = a1
+            mem64[stack + frame.ext_x] = a2
+            aord = a3
+            mem64[stack + frame.acnt] = a4
+
+            i = 0
+            t1 = mem64[stack + frame.acnt]
+            while i <u t1 do
+                a0 = i
+                a0 <<= 2
+                a2 = mem32[aord + a0]
+                np = a2
+                np <<= 6
+                np += ng
+                np += NodeGraph.nodes
+
+                // Fetch in0, in1, in2 cached values (default 0.0)
+                t0 = 0
+                mem64[stack + frame.va] = t0
+                mem64[stack + frame.vb] = t0
+                mem64[stack + frame.vc] = t0
+                a0 = mem32[np + GraphNode.in0]
+                if a0 <u NG_MAX_NODES then
+                    a0 <<= 6
+                    a0 += ng
+                    a0 = mem64[a0 + NodeGraph.nodes + GraphNode.out_val]
+                    mem64[stack + frame.va] = a0
+                end
+                a0 = mem32[np + GraphNode.in1]
+                if a0 <u NG_MAX_NODES then
+                    a0 <<= 6
+                    a0 += ng
+                    a0 = mem64[a0 + NodeGraph.nodes + GraphNode.out_val]
+                    mem64[stack + frame.vb] = a0
+                end
+                a0 = mem32[np + GraphNode.in2]
+                if a0 <u NG_MAX_NODES then
+                    a0 <<= 6
+                    a0 += ng
+                    a0 = mem64[a0 + NodeGraph.nodes + GraphNode.out_val]
+                    mem64[stack + frame.vc] = a0
+                end
+
+                t0 = mem32[np + GraphNode.op]
+                if t0 == GN_CONST then
+                    r0 = mem64[np + GraphNode.p0]
+                elseif t0 == GN_INPUT then
+                    r0 = mem64[stack + frame.ext_x]
+                elseif t0 == GN_ADD then
+                    a0 = mem64[stack + frame.va]
+                    a1 = mem64[stack + frame.vb]
+                    invoke fm.f64_add
+                elseif t0 == GN_SUB then
+                    a0 = mem64[stack + frame.va]
+                    a1 = mem64[stack + frame.vb]
+                    invoke fm.f64_sub
+                elseif t0 == GN_MUL then
+                    a0 = mem64[stack + frame.va]
+                    a1 = mem64[stack + frame.vb]
+                    invoke fm.f64_mul
+                elseif t0 == GN_DIV then
+                    // Guard |in1| < 1e-12: clamp denominator magnitude to 1e-12 with preserved sign!
+                    a0 = mem64[stack + frame.vb]
+                    invoke fm.f64_abs
+                    a0 = r0
+                    movi @a1, NG_F64_DIV_EPS
+                    invoke fm.f64_cmp_lt
+                    if r0 ~= 0 then
+                        a0 = mem64[stack + frame.vb]
+                        a1 = 0
+                        invoke fm.f64_cmp_lt
+                        if r0 ~= 0 then
+                            movi @t0, NG_F64_NDIV_EPS
+                        else
+                            movi @t0, NG_F64_DIV_EPS
+                        end
+                        mem64[stack + frame.vb] = t0
+                    end
+                    a0 = mem64[stack + frame.va]
+                    a1 = mem64[stack + frame.vb]
+                    invoke fm.f64_div
+                elseif t0 == GN_MIN then
+                    a0 = mem64[stack + frame.va]
+                    a1 = mem64[stack + frame.vb]
+                    invoke fm.f64_min
+                elseif t0 == GN_MAX then
+                    a0 = mem64[stack + frame.va]
+                    a1 = mem64[stack + frame.vb]
+                    invoke fm.f64_max
+                elseif t0 == GN_SIN then
+                    a0 = mem64[stack + frame.va]
+                    invoke fm.f64_sin
+                elseif t0 == GN_COS then
+                    a0 = mem64[stack + frame.va]
+                    invoke fm.f64_cos
+                elseif t0 == GN_ABS then
+                    a0 = mem64[stack + frame.va]
+                    invoke fm.f64_abs
+                elseif t0 == GN_CLAMP then
+                    a0 = mem64[stack + frame.va]
+                    a1 = mem64[np + GraphNode.p0]
+                    invoke fm.f64_max
+                    a0 = r0
+                    a1 = mem64[np + GraphNode.p1]
+                    invoke fm.f64_min
+                elseif t0 == GN_MIX then
+                    // va + vc * (vb - va)
+                    a0 = mem64[stack + frame.vb]
+                    a1 = mem64[stack + frame.va]
+                    invoke fm.f64_sub
+                    a0 = r0
+                    a1 = mem64[stack + frame.vc]
+                    invoke fm.f64_mul
+                    a0 = r0
+                    a1 = mem64[stack + frame.va]
+                    invoke fm.f64_add
+                else
+                    r0 = mem64[stack + frame.va]
+                end
+
+                mem64[np + GraphNode.out_val] = r0
+                t0 = 1
+                mem32[np + GraphNode.eval_flag] = t0:32
+                i += 1
+                t1 = mem64[stack + frame.acnt]
+            end
+
+            t0 = mem64[stack + frame.out_i]
+            t0 <<= 6
+            t0 += ng
+            r0 = mem64[t0 + NodeGraph.nodes + GraphNode.out_val]
+            r1 = mem64[stack + frame.acnt]
+        end
+        ret
+    end
+
+// ng_eval_demand(arg0=*NodeGraph, arg1=out_idx, arg2=ext_in_f64, arg3=*eg.EvalGraph scratch) -> (ret0=val_f64, ret1=eval_count_or_err)
+align 4
+ng_eval_demand:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, r1 @ abi.ret1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(aord: u32[64]), align 16
+            let ng @ abi.s0, out_i @ abi.s1, ext_x @ abi.s2
+            ng = a0
+            out_i = a1
+            ext_x = a2
+
+            a0 = ng
+            a1 = out_i
+            a2 = a3
+            addr_stack @a3, frame.aord
+            invoke _ng_compile_demand
+            if r1 == abi0.REGI_OK then
+                a4 = r0
+                a0 = ng
+                a1 = out_i
+                a2 = ext_x
+                addr_stack @a3, frame.aord
+                invoke _ng_exec_schedule
+            end
+        end
+        ret
+    end
+
 // ng_eval_batch_f64(arg0=*NodeGraph, arg1=out_idx, arg2=*u64 in_arr, arg3=*u64 out_arr, arg4=count, arg5=*eg.EvalGraph scratch) -> ret0=REGI_OK|err
+// Compiles backward BFS + Kahn topological schedule ONCE per batch, then executes it N times!
 align 4
 ng_eval_batch_f64:
     do
@@ -467,7 +573,7 @@ ng_eval_batch_f64:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ngp: u64, out_i: u64, g_p: u64, cnt: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(aord: u32[64], ngp: u64, out_i: u64, g_p: u64, cnt: u64, acnt: u64), align 16
             let in_p @ abi.s0, out_p @ abi.s1, i @ abi.s2, err @ abi.s3
             mem64[stack + frame.ngp] = a0
             mem64[stack + frame.out_i] = a1
@@ -477,25 +583,36 @@ ng_eval_batch_f64:
             mem64[stack + frame.g_p] = a5
             err = abi0.REGI_OK
 
-            i = 0
             t0 = mem64[stack + frame.cnt]
-            while i <u t0 do
+            if t0 >u 0 then
+                // Hoisted ONCE per batch: backward BFS + EvalGraph Kahn topological sort!
                 a0 = mem64[stack + frame.ngp]
                 a1 = mem64[stack + frame.out_i]
-                a2 = i
-                a2 <<= 3
-                a2 = mem64[in_p + a2]
-                a3 = mem64[stack + frame.g_p]
-                invoke ng_eval_demand
-                if r1 <s 0 then
+                a2 = mem64[stack + frame.g_p]
+                addr_stack @a3, frame.aord
+                invoke _ng_compile_demand
+                if r1 ~= abi0.REGI_OK then
                     err = r1
-                    break
+                else
+                    mem64[stack + frame.acnt] = r0
+                    i = 0
+                    t0 = mem64[stack + frame.cnt]
+                    while i <u t0 do
+                        a0 = mem64[stack + frame.ngp]
+                        a1 = mem64[stack + frame.out_i]
+                        a2 = i
+                        a2 <<= 3
+                        a2 = mem64[in_p + a2]
+                        addr_stack @a3, frame.aord
+                        a4 = mem64[stack + frame.acnt]
+                        invoke _ng_exec_schedule
+                        t0 = i
+                        t0 <<= 3
+                        mem64[out_p + t0] = r0
+                        i += 1
+                        t0 = mem64[stack + frame.cnt]
+                    end
                 end
-                t0 = i
-                t0 <<= 3
-                mem64[out_p + t0] = r0
-                i += 1
-                t0 = mem64[stack + frame.cnt]
             end
             r0 = err
         end
