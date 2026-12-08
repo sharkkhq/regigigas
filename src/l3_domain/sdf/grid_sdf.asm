@@ -148,6 +148,14 @@ contract _gsdf_lerp_rgb
     stack_net 0
 end
 
+contract _gsdf_sample_rgb
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 256
+    stack_net 0
+end
+
 _GF1_ABX = 0
 _GF1_ABY = 8
 _GF1_ABZ = 16
@@ -420,6 +428,130 @@ _gsdf_lerp_rgb:
         a4 |= t0
 
         r0 = a4
+        ret
+    end
+
+// ---- Helper: Smooth Trilinear Voxel RGB Albedo Sampler (Q16.16 grid coords -> 0x00BBGGRR) ----
+align 4
+_gsdf_sample_rgb:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(s: u8[64]), align 16
+            let rp @ abi.s0, base @ abi.s1, sv0 @ abi.s2, sv1 @ abi.s3
+            rp = mem64[a0 + SdfGrid.rgb_p]
+
+            movi @t0, GSDF_HALF
+            a1 -= t0
+            a2 -= t0
+            a3 -= t0
+
+            movi @t0, 4128767
+            if a1 <s 0 then
+                a1 = 0
+            end
+            if a1 >s t0 then
+                a1 = t0
+            end
+            if a2 <s 0 then
+                a2 = 0
+            end
+            if a2 >s t0 then
+                a2 = t0
+            end
+            if a3 <s 0 then
+                a3 = 0
+            end
+            if a3 >s t0 then
+                a3 = t0
+            end
+
+            t0 = a1
+            t0 >>= 8
+            t0 &= 0xFF
+            mem64[stack + frame.s + _GF3_FX] = t0
+            t0 = a2
+            t0 >>= 8
+            t0 &= 0xFF
+            mem64[stack + frame.s + _GF3_FY] = t0
+            t0 = a3
+            t0 >>= 8
+            t0 &= 0xFF
+            mem64[stack + frame.s + _GF3_FZ] = t0
+
+            a1 >>= 16
+            a2 >>= 16
+            a3 >>= 16
+            base = a3
+            base <<= 12
+            a2 <<= 6
+            base |= a2
+            base |= a1
+            base <<= 2
+
+            // 4 X-lerps
+            a0 = mem32[rp + base]
+            t0 = base
+            t0 += 4
+            a1 = mem32[rp + t0]
+            a2 = mem64[stack + frame.s + _GF3_FX]
+            invoke _gsdf_lerp_rgb
+            mem64[stack + frame.s + _GF3_C00] = r0
+
+            t0 = base
+            t0 += 256
+            a0 = mem32[rp + t0]
+            t0 = base
+            t0 += 260
+            a1 = mem32[rp + t0]
+            a2 = mem64[stack + frame.s + _GF3_FX]
+            invoke _gsdf_lerp_rgb
+            mem64[stack + frame.s + _GF3_C10] = r0
+
+            t0 = base
+            movi @t1, 16384
+            t0 += t1
+            a0 = mem32[rp + t0]
+            t0 = base
+            movi @t1, 16388
+            t0 += t1
+            a1 = mem32[rp + t0]
+            a2 = mem64[stack + frame.s + _GF3_FX]
+            invoke _gsdf_lerp_rgb
+            mem64[stack + frame.s + _GF3_C01] = r0
+
+            t0 = base
+            movi @t1, 16640
+            t0 += t1
+            a0 = mem32[rp + t0]
+            t0 = base
+            movi @t1, 16644
+            t0 += t1
+            a1 = mem32[rp + t0]
+            a2 = mem64[stack + frame.s + _GF3_FX]
+            invoke _gsdf_lerp_rgb
+            mem64[stack + frame.s + _GF3_C11] = r0
+
+            // 2 Y-lerps + 1 Z-lerp
+            a0 = mem64[stack + frame.s + _GF3_C00]
+            a1 = mem64[stack + frame.s + _GF3_C10]
+            a2 = mem64[stack + frame.s + _GF3_FY]
+            invoke _gsdf_lerp_rgb
+            sv0 = r0
+
+            a0 = mem64[stack + frame.s + _GF3_C01]
+            a1 = mem64[stack + frame.s + _GF3_C11]
+            a2 = mem64[stack + frame.s + _GF3_FY]
+            invoke _gsdf_lerp_rgb
+            sv1 = r0
+
+            a0 = sv0
+            a1 = sv1
+            a2 = mem64[stack + frame.s + _GF3_FZ]
+            invoke _gsdf_lerp_rgb
+        end
         ret
     end
 
@@ -2962,39 +3094,13 @@ sdf_grid_render_vp:
                         end
                         mem64[stack + frame.s + _GF4_AO] = t0
 
-                        // Fetch voxel RGB albedo at hit point
+                        // Fetch smooth trilinearly-blended MagicaCSG voxel RGB albedo at hit point!
+                        a0 = g
                         a1 = mem64[stack + frame.s + _GF4_GX]
-                        a1 >>= 16
-                        if a1 <s 0 then
-                            a1 = 0
-                        end
-                        if a1 >s 63 then
-                            a1 = 63
-                        end
                         a2 = mem64[stack + frame.s + _GF4_GY]
-                        a2 >>= 16
-                        if a2 <s 0 then
-                            a2 = 0
-                        end
-                        if a2 >s 63 then
-                            a2 = 63
-                        end
                         a3 = mem64[stack + frame.s + _GF4_GZ]
-                        a3 >>= 16
-                        if a3 <s 0 then
-                            a3 = 0
-                        end
-                        if a3 >s 63 then
-                            a3 = 63
-                        end
-                        a3 <<= 12
-                        a2 <<= 6
-                        a3 |= a2
-                        a3 |= a1
-                        a3 <<= 2
-                        a0 = mem64[g + SdfGrid.rgb_p]
-                        a0 = mem32[a0 + a3]             // albedo 0x00BBGGRR
-                        mem64[stack + frame.s + _GF4_COL] = a0
+                        invoke _gsdf_sample_rgb
+                        mem64[stack + frame.s + _GF4_COL] = r0
 
                         // MagicaCSG Clay Lighting:
                         //   Key light L = (2250, -2250, 2580) in Q12
