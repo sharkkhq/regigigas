@@ -65,6 +65,10 @@ import "src/l3_domain/sdf/to_mesh.asm" as tm
 import "src/l3_domain/remesh.asm" as rm
 import "src/l3_domain/sculpt/sculpt.asm" as sc
 import "src/l3_domain/uv/uv.asm" as uv
+import "src/l3_domain/rig/armature.asm" as rig
+import "src/l3_domain/rig/constraints.asm" as con
+import "src/l3_domain/anim/animation.asm" as anim
+import "src/l3_domain/sdf/warp_cage.asm" as wc
 import "src/l3_domain/graph.asm" as ng
 import "src/l3_domain/modifiers.asm" as mods
 import "src/l4_render/studio.asm" as studio
@@ -383,6 +387,10 @@ emit tm.text
 emit rm.text
 emit sc.text
 emit uv.text
+emit rig.text
+emit con.text
+emit anim.text
+emit wc.text
 emit ng.text
 emit mods.text
 emit studio.text
@@ -415,7 +423,7 @@ s_cmd_mcp:           byte "mcp", 0
 s_cmd_eval:          byte "eval", 0
 
 s_version:
-    byte "regigigas 0.5.0-m5 (pure Kyogre assembly, 3-segment W^X ELF64)\n"
+    byte "regigigas 0.6.0-m6 (pure Kyogre assembly, 3-segment W^X ELF64)\n"
 s_version_end:
 
 s_usage:
@@ -433,6 +441,7 @@ emit crc32c.rodata
 emit png.rodata
 emit ws.rodata
 emit ev.rodata
+emit con.rodata
 emit tdata.rodata
 emit exp.rodata
 emit extio.rodata

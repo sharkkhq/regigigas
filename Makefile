@@ -15,7 +15,8 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l2_core/eval_graph.asm src/l2_core/edit_mesh.asm src/l2_core/csg.asm src/l2_core/brick_tree.asm \
            src/l3_domain/tape_verify.asm src/l3_domain/sdf/field.asm src/l3_domain/sdf/mesh_sdf.asm \
            src/l3_domain/sdf/to_mesh.asm src/l3_domain/remesh.asm src/l3_domain/sculpt/sculpt.asm \
-           src/l3_domain/uv/uv.asm src/l3_domain/graph.asm src/l3_domain/modifiers.asm \
+           src/l3_domain/uv/uv.asm src/l3_domain/rig/armature.asm src/l3_domain/rig/constraints.asm \
+           src/l3_domain/anim/animation.asm src/l3_domain/sdf/warp_cage.asm src/l3_domain/graph.asm src/l3_domain/modifiers.asm \
            src/l4_render/studio.asm src/l4_render/core/render_core.asm \
            src/l4_render/path_trace/scene_bvh.asm src/l4_render/path_trace/integrator.asm \
            src/l4_render/path_trace/gpu_kernel.asm src/l5_lang/eval.asm src/l5_lang/topics_data.asm \
@@ -24,7 +25,7 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l7_runtime/wal_intent.asm src/l7_runtime/preview/events.asm \
            src/l7_runtime/preview/browser.asm src/l7_runtime/preview/window.asm src/l7_runtime/mcp.asm
 
-.PHONY: all check test test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-render-core test-scene-bvh test-path-trace test-gpu-shader test-mesh-sdf test-qef-remesh test-sculpt test-uv-mikk test-wal test-preview-events test-preview-http test-preview-window test-m3 test-mcp clean
+.PHONY: all check test test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-render-core test-scene-bvh test-path-trace test-gpu-shader test-mesh-sdf test-qef-remesh test-sculpt test-uv-mikk test-armature test-constraints test-animation test-warp-cage test-wal test-preview-events test-preview-http test-preview-window test-m3 test-mcp clean
 
 all: regigigas
 
@@ -59,6 +60,10 @@ check:
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_qef_remesh.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_sculpt.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_uv_mikk.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_armature.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_constraints.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_animation.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_warp_cage.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_wal_hardening.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_preview_events.asm
 
@@ -254,6 +259,42 @@ test-uv-mikk: tests/test_uv_mikk.asm src/l3_domain/uv/uv.asm src/l2_core/edit_me
 	! readelf -lW tests/bin/test_uv_mikk | grep -q 'INTERP'
 	./tests/bin/test_uv_mikk
 
+test-armature: tests/test_armature.asm src/l3_domain/rig/armature.asm src/l2_core/edit_mesh.asm | tests/bin
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_armature.asm
+	$(KYOGRE) build --target $(TARGET) --prune -I . tests/test_armature.asm -o tests/bin/test_armature
+	chmod +x tests/bin/test_armature
+	readelf -lW tests/bin/test_armature | grep -q 'GNU_STACK.*RW '
+	! readelf -lW tests/bin/test_armature | grep -q 'RWE'
+	! readelf -lW tests/bin/test_armature | grep -q 'INTERP'
+	./tests/bin/test_armature
+
+test-constraints: tests/test_constraints.asm src/l3_domain/rig/constraints.asm | tests/bin
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_constraints.asm
+	$(KYOGRE) build --target $(TARGET) --prune -I . tests/test_constraints.asm -o tests/bin/test_constraints
+	chmod +x tests/bin/test_constraints
+	readelf -lW tests/bin/test_constraints | grep -q 'GNU_STACK.*RW '
+	! readelf -lW tests/bin/test_constraints | grep -q 'RWE'
+	! readelf -lW tests/bin/test_constraints | grep -q 'INTERP'
+	./tests/bin/test_constraints
+
+test-animation: tests/test_animation.asm src/l3_domain/anim/animation.asm src/l3_domain/tape_verify.asm | tests/bin
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_animation.asm
+	$(KYOGRE) build --target $(TARGET) --prune -I . tests/test_animation.asm -o tests/bin/test_animation
+	chmod +x tests/bin/test_animation
+	readelf -lW tests/bin/test_animation | grep -q 'GNU_STACK.*RW '
+	! readelf -lW tests/bin/test_animation | grep -q 'RWE'
+	! readelf -lW tests/bin/test_animation | grep -q 'INTERP'
+	./tests/bin/test_animation
+
+test-warp-cage: tests/test_warp_cage.asm src/l3_domain/sdf/warp_cage.asm src/l3_domain/sdf/mesh_sdf.asm | tests/bin
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_warp_cage.asm
+	$(KYOGRE) build --target $(TARGET) --prune -I . tests/test_warp_cage.asm -o tests/bin/test_warp_cage
+	chmod +x tests/bin/test_warp_cage
+	readelf -lW tests/bin/test_warp_cage | grep -q 'GNU_STACK.*RW '
+	! readelf -lW tests/bin/test_warp_cage | grep -q 'RWE'
+	! readelf -lW tests/bin/test_warp_cage | grep -q 'INTERP'
+	./tests/bin/test_warp_cage
+
 test-wal: tests/test_wal_hardening.asm src/l7_runtime/wal_intent.asm src/l0_abi/core.asm | tests/bin
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_wal_hardening.asm
 	$(KYOGRE) build --target $(TARGET) --prune -I . tests/test_wal_hardening.asm -o tests/bin/test_wal_hardening
@@ -285,7 +326,7 @@ test-mcp: regigigas tests/test_e2e_mcp.py
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . src/main.asm
 	python3 tests/test_e2e_mcp.py
 
-test: test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-render-core test-scene-bvh test-path-trace test-gpu-shader test-mesh-sdf test-qef-remesh test-sculpt test-uv-mikk test-wal test-preview-events test-mcp test-preview-http test-preview-window test-m3
+test: test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-render-core test-scene-bvh test-path-trace test-gpu-shader test-mesh-sdf test-qef-remesh test-sculpt test-uv-mikk test-armature test-constraints test-animation test-warp-cage test-wal test-preview-events test-mcp test-preview-http test-preview-window test-m3
 
 clean:
 	rm -rf regigigas tests/bin build *.lst *.map *.dfg *.d

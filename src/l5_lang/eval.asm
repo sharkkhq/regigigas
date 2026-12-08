@@ -28,6 +28,7 @@ import "src/l3_domain/sdf/to_mesh.asm" as tm
 import "src/l3_domain/remesh.asm" as rm
 import "src/l3_domain/sculpt/sculpt.asm" as sc
 import "src/l3_domain/uv/uv.asm" as uv
+import "src/l3_domain/rig/armature.asm" as rig
 import "src/l3_domain/modifiers.asm" as mods
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
@@ -154,6 +155,15 @@ contract _eval_try_m5_op
     stack_net 0
 end
 
+// _eval_m6_rig_op(arg0=*EditMesh mp, arg1=kind 0=bend_ik|1=skin_twist, arg2=v0, arg3=v1, arg4=v2) -> ret0=REGI_OK|err
+contract _eval_m6_rig_op
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 3584
+    stack_net 0
+end
+
 // Internal helpers
 contract _cur_skip_ws
     inputs    abi.arg0
@@ -255,6 +265,8 @@ s_kw_smooth:     byte "smooth"
 s_kw_flatten:    byte "flatten"
 s_kw_pinch:      byte "pinch"
 s_kw_uv_unwrap:  byte "uv_unwrap"
+s_kw_bend_ik:    byte "bend_ik"
+s_kw_skin_twist: byte "skin_twist"
 s_kw_mirror:     byte "mirror"
 s_kw_array:      byte "array"
 s_kw_subsurf:    byte "subsurf"
@@ -1954,12 +1966,263 @@ _eval_try_m5_op:
                                     end
                                 end
                             end
+                        else
+                            // 5. M6 rigging ops: bend_ik(tx, ty, tz) & skin_twist(deg)
+                            a0 = mem64[stack + frame.kw_p]
+                            a1 = mem64[stack + frame.kw_l]
+                            addr @a2, s_kw_bend_ik
+                            a3 = 7
+                            invoke _span_eq_lit
+                            if r0 ~= 0 then
+                                a0 = sess
+                                a1 = curp
+                                invoke _eval_expr
+                                if r1 ~= 0 then
+                                    matched = r1
+                                else
+                                    mem64[stack + frame.v0] = r0
+                                    a0 = curp
+                                    invoke _cur_skip_ws
+                                    t0 = mem64[curp + EvalCur.pos]
+                                    t1 = mem64[curp + EvalCur.len]
+                                    if t0 <u t1 then
+                                        a0 = mem64[curp + EvalCur.src]
+                                        t1 = mem8[a0 + t0]
+                                        if t1 == ',' then
+                                            t0 += 1
+                                            mem64[curp + EvalCur.pos] = t0
+                                        end
+                                    end
+                                    a0 = sess
+                                    a1 = curp
+                                    invoke _eval_expr
+                                    if r1 ~= 0 then
+                                        matched = r1
+                                    else
+                                        mem64[stack + frame.v1] = r0
+                                        a0 = curp
+                                        invoke _cur_skip_ws
+                                        t0 = mem64[curp + EvalCur.pos]
+                                        t1 = mem64[curp + EvalCur.len]
+                                        if t0 <u t1 then
+                                            a0 = mem64[curp + EvalCur.src]
+                                            t1 = mem8[a0 + t0]
+                                            if t1 == ',' then
+                                                t0 += 1
+                                                mem64[curp + EvalCur.pos] = t0
+                                            end
+                                        end
+                                        a0 = sess
+                                        a1 = curp
+                                        invoke _eval_expr
+                                        if r1 ~= 0 then
+                                            matched = r1
+                                        else
+                                            mem64[stack + frame.v2] = r0
+                                            a4 = r0
+                                            a0 = mp
+                                            a1 = 0
+                                            a2 = mem64[stack + frame.v0]
+                                            a3 = mem64[stack + frame.v1]
+                                            invoke _eval_m6_rig_op
+                                            matched = r0
+                                        end
+                                    end
+                                end
+                            else
+                                a0 = mem64[stack + frame.kw_p]
+                                a1 = mem64[stack + frame.kw_l]
+                                addr @a2, s_kw_skin_twist
+                                a3 = 10
+                                invoke _span_eq_lit
+                                if r0 ~= 0 then
+                                    a0 = sess
+                                    a1 = curp
+                                    invoke _eval_expr
+                                    if r1 ~= 0 then
+                                        matched = r1
+                                    else
+                                        a2 = r0
+                                        a0 = mp
+                                        a1 = 1
+                                        a3 = 0
+                                        a4 = 0
+                                        invoke _eval_m6_rig_op
+                                        matched = r0
+                                    end
+                                end
+                            end
                         end
                     end
                 end
             end
 
             r0 = matched
+        end
+        ret
+    end
+
+// ---- M6 Auto-Rig + DLS IK + Dual-Quaternion Skinning Helper ----
+align 4
+_eval_m6_rig_op:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(inv: u8[96], rest_m: u8[96], bones: u8[528], h0: u8[24], h1: u8[24], h2: u8[24], tv: u8[24], axv: u8[24], v0: u64, v1: u64, v2: u64, sv_p: u64, sv_sz: u64), align 16
+            let mp @ abi.s0, kind @ abi.s1, bnp @ abi.s2
+            mp = a0
+            kind = a1
+            mem64[stack + frame.v0] = a2
+            mem64[stack + frame.v1] = a3
+            mem64[stack + frame.v2] = a4
+
+            a0 = mp
+            addr_stack @a1, frame.inv
+            invoke em.mesh_compute_invariants
+
+            // cx = (min_x + max_x)/2, cy = (min_y + max_y)/2, z0 = min_z, z1 = (min_z+max_z)/2, z2 = max_z
+            addr_stack @t0, frame.inv
+            a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
+            a1 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
+            invoke fm.f64_add
+            a0 = r0
+            movi @a1, 0x3FE0000000000000
+            invoke fm.f64_mul
+            addr_stack @t0, frame.h0
+            mem64[t0 + 0] = r0
+            addr_stack @t0, frame.h1
+            mem64[t0 + 0] = r0
+            addr_stack @t0, frame.h2
+            mem64[t0 + 0] = r0
+
+            addr_stack @t0, frame.inv
+            a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
+            a1 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
+            invoke fm.f64_add
+            a0 = r0
+            movi @a1, 0x3FE0000000000000
+            invoke fm.f64_mul
+            addr_stack @t0, frame.h0
+            mem64[t0 + 8] = r0
+            addr_stack @t0, frame.h1
+            mem64[t0 + 8] = r0
+            addr_stack @t0, frame.h2
+            mem64[t0 + 8] = r0
+
+            addr_stack @t0, frame.inv
+            a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
+            a1 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
+            addr_stack @t1, frame.h0
+            mem64[t1 + 16] = a0
+            addr_stack @t1, frame.h2
+            mem64[t1 + 16] = a1
+            invoke fm.f64_add
+            a0 = r0
+            movi @a1, 0x3FE0000000000000
+            invoke fm.f64_mul
+            addr_stack @t0, frame.h1
+            mem64[t0 + 16] = r0
+
+            addr_stack @bnp, frame.bones
+            a0 = bnp
+            a1 = -1
+            addr_stack @a2, frame.h0
+            addr_stack @a3, frame.h1
+            invoke rig.bone_init
+
+            a0 = bnp
+            a0 += rig.Bone.SIZE
+            a1 = 0
+            addr_stack @a2, frame.h1
+            addr_stack @a3, frame.h2
+            invoke rig.bone_init
+
+            // Clone rest mesh & allocate SkinVertex array
+            addr_stack @a0, frame.rest_m
+            a1 = mp
+            invoke em.mesh_clone
+            if r0 ~= 0 then
+                // propagate error
+            else
+                t0 = mem32[mp + abi0.EditMesh.vert_count]
+                a0 = rig.SkinVertex.SIZE
+                t0 *= a0
+                t0 += 4095
+                movi @t1, 0xFFFFFFFFFFFFF000
+                t0 &= t1
+                if t0 == 0 then
+                    t0 = 4096
+                end
+                mem64[stack + frame.sv_sz] = t0
+                a0 = t0
+                a1 = sys.PROT_READ | sys.PROT_WRITE
+                invoke linux.mmap_anon
+                if r0 <s 0 then
+                    addr_stack @a0, frame.rest_m
+                    invoke em.mesh_free
+                    r0 = abi0.REGI_ERR_OOM
+                else
+                    mem64[stack + frame.sv_p] = r0
+                    a3 = r0
+                    addr_stack @a0, frame.rest_m
+                    a1 = bnp
+                    a2 = 2
+                    invoke rig.skin_auto_weights
+
+                    if kind == 0 then
+                        // bend_ik(tx, ty, tz)
+                        addr_stack @t0, frame.tv
+                        a0 = mem64[stack + frame.v0]
+                        mem64[t0 + 0] = a0
+                        a0 = mem64[stack + frame.v1]
+                        mem64[t0 + 8] = a0
+                        a0 = mem64[stack + frame.v2]
+                        mem64[t0 + 16] = a0
+                        a0 = bnp
+                        a1 = 2
+                        a2 = 1
+                        addr_stack @a3, frame.tv
+                        a4 = 60
+                        invoke rig.armature_eval_ik_dls
+                    else
+                        // skin_twist(deg) around Z
+                        a0 = mem64[stack + frame.v0]
+                        movi @a1, 0x3F91DF46A2529D39    // pi/180
+                        invoke fm.f64_mul
+                        a1 = r0
+                        addr_stack @a0, frame.axv
+                        t0 = 0
+                        mem64[a0 + 0] = t0
+                        mem64[a0 + 8] = t0
+                        movi @t0, rig.RIG_F64_ONE
+                        mem64[a0 + 16] = t0
+                        a2 = bnp
+                        a2 += rig.Bone.SIZE
+                        a2 += rig.Bone.pose_rot
+                        invoke rig.quat_from_axis_angle
+                        a0 = bnp
+                        a1 = 2
+                        invoke rig.armature_eval_fk
+                    end
+
+                    // Dual-Quaternion Skinning -> zero candy-wrapper collapse!
+                    addr_stack @a0, frame.rest_m
+                    a1 = mp
+                    a2 = bnp
+                    a3 = mem64[stack + frame.sv_p]
+                    a4 = rig.SKIN_MODE_DQ
+                    invoke rig.skin_deform_mesh
+
+                    a0 = mem64[stack + frame.sv_p]
+                    a1 = mem64[stack + frame.sv_sz]
+                    invoke linux.munmap
+                    addr_stack @a0, frame.rest_m
+                    invoke em.mesh_free
+                    r0 = abi0.REGI_OK
+                end
+            end
         end
         ret
     end

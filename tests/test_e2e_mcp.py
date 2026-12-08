@@ -34,7 +34,7 @@ def main() -> None:
 
     # 1. CLI --version & spec
     v = subprocess.run([REGI, "--version"], capture_output=True, text=True, check=True)
-    assert "regigigas 0.5.0-m5" in v.stdout
+    assert "regigigas 0.6.0-m6" in v.stdout
     sp = subprocess.run([REGI, "spec"], capture_output=True, text=True, check=True)
     assert "Regigigas script:" in sp.stdout
 
@@ -264,9 +264,28 @@ def main() -> None:
     m5_png = open(f"{WS}/cli_m5_fast_gi.png", "rb").read()
     assert m5_png[:8] == b"\x89PNG\r\n\x1a\n" and len(m5_png) > 1000
 
+    # 2c. M6 CLI E2E: bend_ik + skin_twist (DLS IK + Dual-Quaternion Skinning -> WT=ok!)
+    script_m6 = (
+        "units m; "
+        "Base = qef_box(2.4m, 2.4m, 0.35m) | mat(slate); "
+        "Arm = cyl(r:0.28m, h:2.6m) | subsurf() | move((0m, 0m, 1.48m)) | bend_ik(1.1m, 0.3m, 2.1m) | mat(copper); "
+        "Twisted = cyl(r:0.26m, h:1.8m) | subsurf() | move((-0.85m, 0m, 1.08m)) | skin_twist(140deg) | mat(gold); "
+        "?observe()"
+    )
+    rm6 = subprocess.run(
+        [REGI, "eval", script_m6, "--out", "cli_m6_fast_gi.png"],
+        cwd=WS,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "rev=r1 parts=3" in rm6.stdout and rm6.stdout.count("WT=ok NM=0 B=0") == 3, rm6.stdout
+    m6_png = open(f"{WS}/cli_m6_fast_gi.png", "rb").read()
+    assert m6_png[:8] == b"\x89PNG\r\n\x1a\n" and len(m6_png) > 1000
+
     print(
         f"PASS: test_e2e_mcp ({os.path.getsize(REGI)} B binary; CLI bevel+CSG+4-view PNG in {cli_ms:.1f}ms; "
-        f"M5 qef_box+remesh+sculpt+smooth+decimate+uv_unwrap WT=ok; "
+        f"M5+M6 qef_box+remesh+sculpt+decimate+bend_ik+skin_twist WT=ok; "
         f"all 8 formats PNG/SVG/OBJ/STL/PLY/GLB/3MF/VOX valid; WAL1 + openat2 jail + CAS + O(1) restore)"
     )
 
