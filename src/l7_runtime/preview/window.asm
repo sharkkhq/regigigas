@@ -13,6 +13,7 @@
 //   - Bounded zero-leak ViewerLease (<= 2 pinned Revisions), idempotently released on close or shutdown.
 
 import "src/l0_abi/core.asm" as abi0
+import "src/l2_core/f64_ops.asm" as fm
 import "src/l2_core/store.asm" as store
 import "src/l4_render/studio.asm" as studio
 import "src/l5_lang/eval.asm" as ev
@@ -50,11 +51,12 @@ NWIN_TAG_WIN        = 2
 //   [16512 .. 16800):     wl.LinuxInput    (288 B)
 //   [16896 .. 1131008):   XRGB8888 pixel buffer (512 * 544 * 4 = 1,114,112 B)
 //   [1179648 .. 1245184): Dedicated 64 KiB thread stack (top = base + 1,245,184)
+NWIN_MAX_DIM        = 2048              // dynamic resize up to 2048x2048 (demand-paged!)
 NWIN_OFF_LW         = 0
 NWIN_OFF_INP        = 16512
 NWIN_OFF_XRGB       = 16896
-NWIN_OFF_STACK_TOP  = 1245184
-NWIN_WORK_BYTES     = 1245184
+NWIN_OFF_STACK_TOP  = 16863232          // 16896 + 2048*2048*4 + 65536 (aligned 4096)
+NWIN_WORK_BYTES     = 16863232
 
 // ---- Native Window Preview State (256 bytes, caller-owned) ----
 struct NativePreview, layout=c
@@ -114,7 +116,7 @@ contract _nwin_poll_keys
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
-    stack_max 640
+    stack_max 1024
     stack_net 0
 end
 
@@ -148,11 +150,30 @@ _nwin_render_and_present:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(meshes: u64[64], rev_id: u64, mcnt: u64, cur_x: u64), align 16
-            let np @ abi.s0, xrgb @ abi.s1, rgba @ abi.s2, i @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(meshes: u64[64], rev_id: u64, mcnt: u64, cur_x: u64, win_w: u64, win_h: u64, scene_h: u64, step_x: u64, step_y: u64, dy: u64, dx: u64, dst_row: u64, src_row: u64), align 16
+            let np @ abi.s0, xrgb @ abi.s1, rgba @ abi.s2, ww @ abi.s3
             np = a0
 
             xrgb = mem64[np + NativePreview.work_base]
+            ww = mem32[xrgb + lwin.LinuxWindow.width]
+            t0 = mem32[xrgb + lwin.LinuxWindow.height]
+            if ww <u 256 then
+                ww = NWIN_W
+            end
+            if ww >u NWIN_MAX_DIM then
+                ww = NWIN_MAX_DIM
+            end
+            if t0 <u 256 then
+                t0 = NWIN_H
+            end
+            if t0 >u NWIN_MAX_DIM then
+                t0 = NWIN_MAX_DIM
+            end
+            mem64[stack + frame.win_w] = ww
+            mem64[stack + frame.win_h] = t0
+            t0 -= NWIN_HUD_H
+            mem64[stack + frame.scene_h] = t0
+
             movi @t0, NWIN_OFF_XRGB
             xrgb += t0
 
@@ -187,27 +208,29 @@ _nwin_render_and_present:
                 invoke studio.studio_render_single_png
             end
 
-            // 3. Draw 32px top HUD bar (dark Nord slate 0xFF1E222A + bottom 1px divider 0xFF3B4252)
+            // 3. Draw 32px top HUD bar across FULL live window width ww!
             a0 = xrgb
-            movi @a1, NWIN_W
+            a1 = ww
             a2 = 0                              // x=0, y=0
-            movi @a3, (31 << 16) | NWIN_W
+            movi @a3, 31 << 16
+            a3 |= ww
             movi @a4, 0xFF1E222A
-            movi @a5, NWIN_W
+            a5 = ww
             invoke f57.font5x7_fill_rect
 
             a0 = xrgb
-            movi @a1, NWIN_W
+            a1 = ww
             movi @a2, 31 << 16                  // x=0, y=31
-            movi @a3, (1 << 16) | NWIN_W
+            movi @a3, 1 << 16
+            a3 |= ww
             movi @a4, 0xFF3B4252
-            movi @a5, NWIN_W
+            a5 = ww
             invoke f57.font5x7_fill_rect
 
             // LIVE / SCRUB badge (2x scale crisp bitmap font at x=10, y=9)
             t0 = mem32[np + NativePreview.lease + pev.ViewerLease.scrub_active]
             a0 = xrgb
-            movi @a1, NWIN_W
+            a1 = ww
             a2 = 10
             a3 = 9
             if t0 ~= 0 then
@@ -222,7 +245,7 @@ _nwin_render_and_present:
 
             // "r<N>" revision counter
             a0 = xrgb
-            movi @a1, NWIN_W
+            a1 = ww
             a2 = mem64[stack + frame.cur_x]
             a3 = 9
             addr @a4, s_hud_r
@@ -230,7 +253,7 @@ _nwin_render_and_present:
             invoke f57.font5x7_draw_str
             a2 = r0
             a0 = xrgb
-            movi @a1, NWIN_W
+            a1 = ww
             a3 = 9
             a4 = mem64[stack + frame.rev_id]
             movi @a5, f57.FONT5X7_SCALE_2X | 0xFFECEFF4
@@ -251,7 +274,7 @@ _nwin_render_and_present:
                 addr @a4, s_mode_quad
             end
             a0 = xrgb
-            movi @a1, NWIN_W
+            a1 = ww
             a2 = mem64[stack + frame.cur_x]
             a3 = 9
             movi @a5, f57.FONT5X7_SCALE_2X | 0xFFA3BE8C
@@ -260,7 +283,7 @@ _nwin_render_and_present:
 
             // Part count " P:<mcnt>" at 1x scale + hotkey legend on right
             a0 = xrgb
-            movi @a1, NWIN_W
+            a1 = ww
             a2 = mem64[stack + frame.cur_x]
             a3 = 12
             addr @a4, s_hud_parts
@@ -268,7 +291,7 @@ _nwin_render_and_present:
             invoke f57.font5x7_draw_str
             a2 = r0
             a0 = xrgb
-            movi @a1, NWIN_W
+            a1 = ww
             a3 = 12
             a4 = mem64[stack + frame.mcnt]
             movi @a5, f57.FONT5X7_SCALE_1X | 0xFFD8DEE9
@@ -277,14 +300,14 @@ _nwin_render_and_present:
             // Clickable HUD buttons (y=5..26, h=22): [ISO] [QUAD]  [<<] [>>] [LIVE]
             // [ISO] x=264..300
             a0 = xrgb
-            movi @a1, NWIN_W
+            a1 = ww
             movi @a2, (5 << 16) | 264
             movi @a3, (22 << 16) | 36
             movi @a4, 0xFF2E3440
-            movi @a5, NWIN_W
+            a5 = ww
             invoke f57.font5x7_fill_rect
             a0 = xrgb
-            movi @a1, NWIN_W
+            a1 = ww
             movi @a2, 273
             a3 = 12
             addr @a4, s_btn_iso
@@ -293,14 +316,14 @@ _nwin_render_and_present:
 
             // [QUAD] x=304..346
             a0 = xrgb
-            movi @a1, NWIN_W
+            a1 = ww
             movi @a2, (5 << 16) | 304
             movi @a3, (22 << 16) | 42
             movi @a4, 0xFF2E3440
-            movi @a5, NWIN_W
+            a5 = ww
             invoke f57.font5x7_fill_rect
             a0 = xrgb
-            movi @a1, NWIN_W
+            a1 = ww
             movi @a2, 313
             a3 = 12
             addr @a4, s_btn_quad
@@ -309,14 +332,14 @@ _nwin_render_and_present:
 
             // [<<] x=354..386
             a0 = xrgb
-            movi @a1, NWIN_W
+            a1 = ww
             movi @a2, (5 << 16) | 354
             movi @a3, (22 << 16) | 32
             movi @a4, 0xFF2E3440
-            movi @a5, NWIN_W
+            a5 = ww
             invoke f57.font5x7_fill_rect
             a0 = xrgb
-            movi @a1, NWIN_W
+            a1 = ww
             movi @a2, 364
             a3 = 12
             addr @a4, s_btn_prev
@@ -325,14 +348,14 @@ _nwin_render_and_present:
 
             // [>>] x=390..422
             a0 = xrgb
-            movi @a1, NWIN_W
+            a1 = ww
             movi @a2, (5 << 16) | 390
             movi @a3, (22 << 16) | 32
             movi @a4, 0xFF2E3440
-            movi @a5, NWIN_W
+            a5 = ww
             invoke f57.font5x7_fill_rect
             a0 = xrgb
-            movi @a1, NWIN_W
+            a1 = ww
             movi @a2, 400
             a3 = 12
             addr @a4, s_btn_next
@@ -341,45 +364,96 @@ _nwin_render_and_present:
 
             // [LIVE] x=426..474
             a0 = xrgb
-            movi @a1, NWIN_W
+            a1 = ww
             movi @a2, (5 << 16) | 426
             movi @a3, (22 << 16) | 48
             movi @a4, 0xFF2E3440
-            movi @a5, NWIN_W
+            a5 = ww
             invoke f57.font5x7_fill_rect
             a0 = xrgb
-            movi @a1, NWIN_W
+            a1 = ww
             movi @a2, 438
             a3 = 12
             addr @a4, s_btn_live
             movi @a5, f57.FONT5X7_SCALE_1X | 0xFF88C0D0
             invoke f57.font5x7_draw_str
 
-            // 4. Blit 512x512 RGBA8888 StudioFb -> XRGB8888 rows y=32..543
+            // 4. Scaled Full-Window Blit: 512x512 Studio RGBA -> win_w x (win_h - 32) XRGB8888!
+            // Precompute 16.16 fixed-point steps: step_x = floor(512*65536 / ww), step_y = floor(512*65536 / scene_h)
+            a0 = ww
+            invoke fm.i64_to_f64
+            a1 = r0
+            movi @a0, 0x4180000000000000        // 512.0 * 65536.0 = 33554432.0
+            invoke fm.f64_div
+            a0 = r0
+            invoke fm.f64_to_i64_trunc
+            mem64[stack + frame.step_x] = r0
+
+            a0 = mem64[stack + frame.scene_h]
+            invoke fm.i64_to_f64
+            a1 = r0
+            movi @a0, 0x4180000000000000        // 33554432.0
+            invoke fm.f64_div
+            a0 = r0
+            invoke fm.f64_to_i64_trunc
+            mem64[stack + frame.step_y] = r0
+
             rgba = mem64[np + NativePreview.fb + studio.StudioFb.rgba]
-            a0 = xrgb
-            movi @t0, NWIN_W * NWIN_HUD_H * 4
-            a0 += t0
-            i = 0
-            movi @a1, NWIN_W * NWIN_SCENE_H
-            while i <u a1 do
-                t0 = mem32[rgba]                // little-endian [R, G, B, A]
-                a2 = t0
-                a2 &= 0xFF                      // R
-                a2 <<= 16
-                a3 = t0
-                a3 &= 0xFF00                    // G << 8
-                a2 |= a3
-                a3 = t0
-                a3 >>= 16
-                a3 &= 0xFF                      // B
-                a2 |= a3
-                movi @t1, 0xFF000000
-                a2 |= t1
-                mem32[a0] = a2:32
-                rgba += 4
-                a0 += 4
-                i += 1
+            a0 = ww
+            a0 <<= 7                            // ww * 32 * 4 = ww * 128
+            a0 += xrgb
+            mem64[stack + frame.dst_row] = a0
+
+            t0 = 0
+            mem64[stack + frame.dy] = t0
+            t1 = mem64[stack + frame.scene_h]
+            while t0 <u t1 do
+                // sy = min((dy * step_y) >> 16, 511), src_row = rgba + (sy << 11)
+                a1 = mem64[stack + frame.step_y]
+                a1 *= t0
+                a1 >>= 16
+                if a1 >u 511 then
+                    a1 = 511
+                end
+                a1 <<= 11                       // 512 * 4 = 2048 B/row
+                a1 += rgba
+                mem64[stack + frame.src_row] = a1
+
+                a0 = mem64[stack + frame.dst_row]
+                a4 = mem64[stack + frame.step_x]
+                a5 = 0                          // sx_fp (16.16 accumulator -> zero mul in inner loop!)
+                t0 = 0
+                while t0 <u ww do
+                    t1 = a5
+                    t1 >>= 16
+                    if t1 >u 511 then
+                        t1 = 511
+                    end
+                    t1 <<= 2
+                    t1 = mem32[a1 + t1]         // little-endian [R, G, B, A]
+                    a2 = t1
+                    a2 &= 0xFF                  // R
+                    a2 <<= 16
+                    a3 = t1
+                    a3 &= 0xFF00                // G << 8
+                    a2 |= a3
+                    a3 = t1
+                    a3 >>= 16
+                    a3 &= 0xFF                  // B
+                    a2 |= a3
+                    movi @t1, 0xFF000000
+                    a2 |= t1
+                    mem32[a0] = a2:32
+                    a0 += 4
+                    a5 += a4
+                    t0 += 1
+                end
+
+                mem64[stack + frame.dst_row] = a0
+                t0 = mem64[stack + frame.dy]
+                t0 += 1
+                mem64[stack + frame.dy] = t0
+                t1 = mem64[stack + frame.scene_h]
             end
 
             // 5. Present XRGB8888 framebuffer via Wayland SHM / X11
@@ -396,7 +470,7 @@ _nwin_render_and_present:
 align 4
 _nwin_poll_keys:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
@@ -405,6 +479,18 @@ _nwin_poll_keys:
             np = a0
             lw = mem64[np + NativePreview.work_base]
             dirty = 0
+
+            // Handle dynamic Hyprland / Wayland / X11 compositor resize cleanly (up to 2048x2048!)
+            a0 = lw
+            a1 = lw
+            movi @t0, NWIN_OFF_INP
+            a1 += t0
+            movi @a2, NWIN_MAX_DIM
+            movi @a3, NWIN_MAX_DIM
+            invoke lwin.win_check_resize
+            if r0 == 1 then
+                dirty = 1
+            end
 
             repeat
                 a0 = lw
