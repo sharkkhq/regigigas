@@ -73,6 +73,104 @@ struct ViewerLease, layout=c
 end
 assert ViewerLease.SIZE == 64
 
+// ---- Per-Quadrant Workspace & Layout Constants ----
+// Viewport / Domain Workspace Kinds (u8)
+WS_STUDIO_CLAY      = 0
+WS_WIREFRAME        = 1
+WS_NORMALS_AOV      = 2
+WS_SDF_VOLUME       = 3
+WS_SDF_SLICE        = 4
+WS_PATHTRACE        = 5
+WS_UV_ATLAS         = 6
+WS_NODE_GRAPH       = 7
+WS_TIMELINE         = 8
+WS_COMPOSITOR       = 9
+WS_DIAGNOSTICS      = 10
+WS_KIND_COUNT       = 11
+
+// Per-Quadrant Scene / Revision Source Kinds (u8)
+QSRC_LIVE_HEAD      = 0
+QSRC_PINNED_REV     = 1
+QSRC_PREV_REV       = 2
+QSRC_DIFF_VIEW      = 3
+QSRC_OBJECT_ISO     = 4
+QSRC_STORE_SLOT     = 5
+QSRC_KIND_COUNT     = 6
+
+// QuadSlot flags (u16)
+QFLAG_CAM_LOCKED    = 1
+QFLAG_WIRE_OVERLAY  = 2
+QFLAG_SHOW_GRID     = 4
+QFLAG_AUTO_FRAME    = 8
+
+// Built-in Layout Presets
+PRESET_CLASSIC_QUAD = 0                 // Q0:Studio Iso, Q1:Studio Front, Q2:Studio Right, Q3:SDF Volume
+PRESET_MODELING     = 1                 // Q0:Studio Clay, Q1:Wireframe, Q2:SDF Volume, Q3:Diagnostics
+PRESET_AGENT_DIFF   = 2                 // Q0:Prev Rev (Before), Q1:Live Head (After, synced), Q2:Diff View, Q3:Diagnostics
+PRESET_LOOKDEV      = 3                 // Q0:Studio Clay, Q1:PathTrace FastGI, Q2:UV Atlas, Q3:Compositor
+PRESET_COUNT        = 4
+
+// ---- Per-Quadrant Workspace Slot (128 bytes = 2 cache lines) ----
+struct QuadSlot, layout=c
+    cam:            u8[64]              // +0   per-quadrant camera state
+    pinned_rev:     u64                 // +64  *Revision (owned refcount pin or 0)
+    store_override: u64                 // +72  optional *Store override
+    target_rev_id:  u64                 // +80  requested revision_id for QSRC_PINNED_REV
+    ws_kind:        u8                  // +88  WS_*
+    src_kind:       u8                  // +89  QSRC_*
+    flags:          u16                 // +90  QFLAG_*
+    param0:         u32                 // +92  domain-specific parameter 0
+    param1:         u64                 // +96  domain-specific parameter 1
+    filter_hash:    u64                 // +104 object/filter hash for QSRC_OBJECT_ISO
+    last_rev_id:    u64                 // +112 last rendered revision_id
+    last_hash:      u64                 // +120 last rendered content hash
+end
+assert QuadSlot.SIZE == 128
+assert QuadSlot.pinned_rev == 64
+assert QuadSlot.store_override == 72
+assert QuadSlot.target_rev_id == 80
+assert QuadSlot.ws_kind == 88
+assert QuadSlot.src_kind == 89
+assert QuadSlot.flags == 90
+assert QuadSlot.param0 == 92
+assert QuadSlot.param1 == 96
+assert QuadSlot.filter_hash == 104
+assert QuadSlot.last_rev_id == 112
+assert QuadSlot.last_hash == 120
+
+// ---- Declarative 4-Quadrant Preview Layout (576 bytes, bounded <= 6 Revision pins!) ----
+struct PreviewLayout, layout=c
+    slots:         u8[512]              // +0   QuadSlot[4] (4 * 128 B)
+    live_rev:      u64                  // +512 *Revision (owned refcount pin or 0)
+    prev_rev:      u64                  // +520 *Revision (owned refcount pin or 0)
+    focused_quad:  u8                   // +528 active focus quadrant (0..3)
+    solo_quad:     u8                   // +529 0xFF = quad view, 0..3 = solo quadrant
+    dirty_mask:    u8                   // +530 bits 0..3 = quadrants, bit 4 = HUD
+    cam_sync_mask: u8                   // +531 bitmask of quadrants with synced cameras
+    split_x_q16:   u32                  // +532 horizontal split ratio (0x8000 = 0.5)
+    split_y_q16:   u32                  // +536 vertical split ratio (0x8000 = 0.5)
+    active_preset: u8                   // +540 PRESET_*
+    hud_visible:   u8                   // +541 0/1 HUD visibility
+    _pad0:         u16                  // +542
+    op_in_flight:  u32                  // +544 1 = agent op running
+    lint_warnings: u32                  // +548 active lint warning count
+    op_label:      u8[24]               // +552..575 active op label for HUD
+end
+assert PreviewLayout.SIZE == 576
+assert PreviewLayout.live_rev == 512
+assert PreviewLayout.prev_rev == 520
+assert PreviewLayout.focused_quad == 528
+assert PreviewLayout.solo_quad == 529
+assert PreviewLayout.dirty_mask == 530
+assert PreviewLayout.cam_sync_mask == 531
+assert PreviewLayout.split_x_q16 == 532
+assert PreviewLayout.split_y_q16 == 536
+assert PreviewLayout.active_preset == 540
+assert PreviewLayout.hud_visible == 541
+assert PreviewLayout.op_in_flight == 544
+assert PreviewLayout.lint_warnings == 548
+assert PreviewLayout.op_label == 552
+
 // ---- Contracts ----
 
 contract preview_bus_init
@@ -184,6 +282,54 @@ contract viewer_lease_consume_chan
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
     stack_max 768
+    stack_net 0
+end
+
+contract preview_layout_init
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract preview_layout_apply_preset
+    inputs    abi.arg0, abi.arg1
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract preview_layout_sync_live
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 768
+    stack_net 0
+end
+
+contract preview_layout_set_quad
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_max 768
+    stack_net 0
+end
+
+contract preview_layout_resolve_rev
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract preview_layout_release_all
+    inputs    abi.arg0, abi.arg1
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_max 640
     stack_net 0
 end
 
@@ -732,6 +878,399 @@ viewer_lease_consume_chan:
             end
 
             r0 = dirty
+        end
+        ret
+    end
+
+// ---- Declarative Per-Quadrant Workspace Layout & Bounded Revision-Pin Manager (<= 6 Pins) ----
+
+// preview_layout_apply_preset(arg0=*PreviewLayout, arg1=preset_id)
+// Configures all 4 quadrants' ws_kind/src_kind, cam_sync_mask, active_preset, and dirty_mask=0x1F.
+// Preserves live_rev, prev_rev, and all slot.pinned_rev pins intact.
+align 4
+preview_layout_apply_preset:
+    do
+        let lay @ abi.arg0, pid @ abi.arg1
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        if pid >=u PRESET_COUNT then
+            pid = PRESET_CLASSIC_QUAD
+        end
+
+        if pid == PRESET_CLASSIC_QUAD then
+            t0 = WS_STUDIO_CLAY
+            t1 = QSRC_LIVE_HEAD
+            mem8[lay + QuadSlot.ws_kind] = t0
+            mem8[lay + QuadSlot.src_kind] = t1
+            mem8[lay + QuadSlot.SIZE + QuadSlot.ws_kind] = t0
+            mem8[lay + QuadSlot.SIZE + QuadSlot.src_kind] = t1
+            mem8[lay + 256 + QuadSlot.ws_kind] = t0
+            mem8[lay + 256 + QuadSlot.src_kind] = t1
+            t0 = WS_SDF_VOLUME
+            mem8[lay + 384 + QuadSlot.ws_kind] = t0
+            mem8[lay + 384 + QuadSlot.src_kind] = t1
+            t0 = 0
+            mem8[lay + PreviewLayout.cam_sync_mask] = t0
+        elseif pid == PRESET_MODELING then
+            t1 = QSRC_LIVE_HEAD
+            t0 = WS_STUDIO_CLAY
+            mem8[lay + QuadSlot.ws_kind] = t0
+            mem8[lay + QuadSlot.src_kind] = t1
+            t0 = WS_WIREFRAME
+            mem8[lay + QuadSlot.SIZE + QuadSlot.ws_kind] = t0
+            mem8[lay + QuadSlot.SIZE + QuadSlot.src_kind] = t1
+            t0 = WS_SDF_VOLUME
+            mem8[lay + 256 + QuadSlot.ws_kind] = t0
+            mem8[lay + 256 + QuadSlot.src_kind] = t1
+            t0 = WS_DIAGNOSTICS
+            mem8[lay + 384 + QuadSlot.ws_kind] = t0
+            mem8[lay + 384 + QuadSlot.src_kind] = t1
+            t0 = 7
+            mem8[lay + PreviewLayout.cam_sync_mask] = t0
+        elseif pid == PRESET_AGENT_DIFF then
+            t0 = WS_STUDIO_CLAY
+            t1 = QSRC_PREV_REV
+            mem8[lay + QuadSlot.ws_kind] = t0
+            mem8[lay + QuadSlot.src_kind] = t1
+            t1 = QSRC_LIVE_HEAD
+            mem8[lay + QuadSlot.SIZE + QuadSlot.ws_kind] = t0
+            mem8[lay + QuadSlot.SIZE + QuadSlot.src_kind] = t1
+            t1 = QSRC_DIFF_VIEW
+            mem8[lay + 256 + QuadSlot.ws_kind] = t0
+            mem8[lay + 256 + QuadSlot.src_kind] = t1
+            t0 = WS_DIAGNOSTICS
+            t1 = QSRC_LIVE_HEAD
+            mem8[lay + 384 + QuadSlot.ws_kind] = t0
+            mem8[lay + 384 + QuadSlot.src_kind] = t1
+            t0 = 7
+            mem8[lay + PreviewLayout.cam_sync_mask] = t0
+        else
+            // PRESET_LOOKDEV
+            t1 = QSRC_LIVE_HEAD
+            t0 = WS_STUDIO_CLAY
+            mem8[lay + QuadSlot.ws_kind] = t0
+            mem8[lay + QuadSlot.src_kind] = t1
+            t0 = WS_PATHTRACE
+            mem8[lay + QuadSlot.SIZE + QuadSlot.ws_kind] = t0
+            mem8[lay + QuadSlot.SIZE + QuadSlot.src_kind] = t1
+            t0 = WS_UV_ATLAS
+            mem8[lay + 256 + QuadSlot.ws_kind] = t0
+            mem8[lay + 256 + QuadSlot.src_kind] = t1
+            t0 = WS_COMPOSITOR
+            mem8[lay + 384 + QuadSlot.ws_kind] = t0
+            mem8[lay + 384 + QuadSlot.src_kind] = t1
+            t0 = 3
+            mem8[lay + PreviewLayout.cam_sync_mask] = t0
+        end
+
+        mem8[lay + PreviewLayout.active_preset] = pid
+        t0 = 0x1F
+        mem8[lay + PreviewLayout.dirty_mask] = t0
+        ret
+    end
+
+// preview_layout_init(arg0=*PreviewLayout)
+// Zeroes layout, sets solo_quad=0xFF, dirty_mask=0x1F, split_x/y=0x8000, applies PRESET_CLASSIC_QUAD.
+align 4
+preview_layout_init:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0
+
+        frame save abi.lr, abi.s0, align 16
+            let lay @ abi.s0
+            lay = a0
+            movi @a1, PreviewLayout.SIZE
+            invoke mem.zero
+
+            t0 = 0xFF
+            mem8[lay + PreviewLayout.solo_quad] = t0
+            t0 = 0x1F
+            mem8[lay + PreviewLayout.dirty_mask] = t0
+            movi @t0, 0x8000
+            mem32[lay + PreviewLayout.split_x_q16] = t0:32
+            mem32[lay + PreviewLayout.split_y_q16] = t0:32
+
+            a0 = lay
+            a1 = PRESET_CLASSIC_QUAD
+            invoke preview_layout_apply_preset
+        end
+        ret
+    end
+
+// preview_layout_sync_live(arg0=*PreviewLayout, arg1=*Store) -> ret0=*Revision (new live_rev)
+// Acquires head into live_rev and (head.revision_id - 1) into prev_rev (releasing old pins).
+// Marks dirty ONLY quadrants whose source is LIVE_HEAD, PREV_REV, DIFF_VIEW, or OBJECT_ISO
+// when their resolved revision changed.
+align 4
+preview_layout_sync_live:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(old_live: u64, old_prev: u64), align 16
+            let lay @ abi.s0, st @ abi.s1, nlive @ abi.s2, nprev @ abi.s3
+            lay = a0
+            st = a1
+
+            t0 = mem64[lay + PreviewLayout.live_rev]
+            mem64[stack + frame.old_live] = t0
+            t1 = mem64[lay + PreviewLayout.prev_rev]
+            mem64[stack + frame.old_prev] = t1
+
+            // Acquire new live_rev before releasing old_live
+            a0 = st
+            invoke store.store_head_acquire
+            nlive = r0
+            mem64[lay + PreviewLayout.live_rev] = nlive
+
+            a1 = mem64[stack + frame.old_live]
+            if a1 ~= 0 then
+                a0 = st
+                invoke store.store_rev_release
+            end
+
+            // Acquire new prev_rev (head.revision_id - 1 when > 0) before releasing old_prev
+            nprev = 0
+            if nlive ~= 0 then
+                t0 = mem64[nlive + abi0.Revision.revision_id]
+                if t0 >u 0 then
+                    a0 = st
+                    a1 = t0
+                    a1 -= 1
+                    invoke store.store_rev_acquire_by_id
+                    nprev = r0
+                end
+            end
+            mem64[lay + PreviewLayout.prev_rev] = nprev
+
+            a1 = mem64[stack + frame.old_prev]
+            if a1 ~= 0 then
+                a0 = st
+                invoke store.store_rev_release
+            end
+
+            // Mark dirty ONLY LIVE_HEAD / PREV_REV / DIFF_VIEW / OBJECT_ISO quadrants whose resolved rev changed
+            let q @ abi.arg0, bit @ abi.arg1, add_dirty @ abi.arg2
+            q = 0
+            bit = 1
+            add_dirty = 0
+            while q <u 4 do
+                t0 = q
+                t0 <<= 7
+                t0 += lay
+                t1 = mem8[t0 + QuadSlot.src_kind]
+                if t1 == QSRC_LIVE_HEAD then
+                    t0 = mem64[stack + frame.old_live]
+                    if nlive ~= t0 then
+                        add_dirty |= bit
+                    end
+                elseif t1 == QSRC_OBJECT_ISO then
+                    t0 = mem64[stack + frame.old_live]
+                    if nlive ~= t0 then
+                        add_dirty |= bit
+                    end
+                elseif t1 == QSRC_PREV_REV then
+                    t0 = mem64[stack + frame.old_prev]
+                    if t0 == 0 then
+                        t0 = mem64[stack + frame.old_live]
+                    end
+                    t1 = nprev
+                    if t1 == 0 then
+                        t1 = nlive
+                    end
+                    if t1 ~= t0 then
+                        add_dirty |= bit
+                    end
+                elseif t1 == QSRC_DIFF_VIEW then
+                    t0 = mem64[stack + frame.old_live]
+                    if nlive ~= t0 then
+                        add_dirty |= bit
+                    else
+                        t0 = mem64[stack + frame.old_prev]
+                        if nprev ~= t0 then
+                            add_dirty |= bit
+                        end
+                    end
+                end
+                bit <<= 1
+                q += 1
+            end
+
+            if add_dirty ~= 0 then
+                t0 = mem8[lay + PreviewLayout.dirty_mask]
+                t0 |= add_dirty
+                mem8[lay + PreviewLayout.dirty_mask] = t0
+            end
+
+            r0 = nlive
+        end
+        ret
+    end
+
+// preview_layout_set_quad(arg0=*PreviewLayout, arg1=*Store, arg2=q_idx, arg3=ws_kind, arg4=src_kind, arg5=rev_id)
+// Clamps indices/kinds, updates slot, acquires/releases slot.pinned_rev as needed, and marks bit q_idx dirty.
+align 4
+preview_layout_set_quad:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(qidx: u64, rid: u64), align 16
+            let lay @ abi.s0, st @ abi.s1, slot @ abi.s2, src @ abi.s3
+            lay = a0
+            st = a1
+
+            if a2 >=u 4 then
+                a2 = 3
+            end
+            if a3 >=u WS_KIND_COUNT then
+                a3 = WS_KIND_COUNT - 1
+            end
+            if a4 >=u QSRC_KIND_COUNT then
+                a4 = QSRC_KIND_COUNT - 1
+            end
+
+            mem64[stack + frame.qidx] = a2
+            mem64[stack + frame.rid] = a5
+            src = a4
+
+            slot = a2
+            slot <<= 7
+            slot += lay
+
+            mem8[slot + QuadSlot.ws_kind] = a3
+            mem8[slot + QuadSlot.src_kind] = src
+            mem64[slot + QuadSlot.target_rev_id] = a5
+
+            if src == QSRC_PINNED_REV then
+                r0 = 0
+                if st ~= 0 then
+                    a0 = st
+                    a1 = mem64[stack + frame.rid]
+                    invoke store.store_rev_acquire_by_id
+                end
+                a1 = mem64[slot + QuadSlot.pinned_rev]
+                mem64[slot + QuadSlot.pinned_rev] = r0
+                if a1 ~= 0 then
+                    if st ~= 0 then
+                        a0 = st
+                        invoke store.store_rev_release
+                    end
+                end
+            else
+                a1 = mem64[slot + QuadSlot.pinned_rev]
+                t0 = 0
+                mem64[slot + QuadSlot.pinned_rev] = t0
+                if a1 ~= 0 then
+                    if st ~= 0 then
+                        a0 = st
+                        invoke store.store_rev_release
+                    end
+                end
+            end
+
+            // Mark bit q_idx dirty in layout.dirty_mask
+            t1 = mem64[stack + frame.qidx]
+            t0 = 1
+            if t1 == 1 then
+                t0 = 2
+            elseif t1 == 2 then
+                t0 = 4
+            elseif t1 == 3 then
+                t0 = 8
+            end
+            t1 = mem8[lay + PreviewLayout.dirty_mask]
+            t1 |= t0
+            mem8[lay + PreviewLayout.dirty_mask] = t1
+        end
+        ret
+    end
+
+// preview_layout_resolve_rev(arg0=*PreviewLayout, arg1=q_idx) -> ret0=*Revision
+// Returns effective *Revision for quadrant q_idx with safe fallback to live_rev.
+align 4
+preview_layout_resolve_rev:
+    do
+        let lay @ abi.arg0, qidx @ abi.arg1, res @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        if qidx >=u 4 then
+            res = mem64[lay + PreviewLayout.live_rev]
+        else
+            t0 = qidx
+            t0 <<= 7
+            t0 += lay
+            t1 = mem8[t0 + QuadSlot.src_kind]
+            if t1 == QSRC_PINNED_REV then
+                t1 = mem64[t0 + QuadSlot.pinned_rev]
+                if t1 == 0 then
+                    t1 = mem64[lay + PreviewLayout.live_rev]
+                end
+                res = t1
+            elseif t1 == QSRC_STORE_SLOT then
+                t1 = mem64[t0 + QuadSlot.pinned_rev]
+                if t1 == 0 then
+                    t1 = mem64[lay + PreviewLayout.live_rev]
+                end
+                res = t1
+            elseif t1 == QSRC_PREV_REV then
+                t1 = mem64[lay + PreviewLayout.prev_rev]
+                if t1 == 0 then
+                    t1 = mem64[lay + PreviewLayout.live_rev]
+                end
+                res = t1
+            else
+                res = mem64[lay + PreviewLayout.live_rev]
+            end
+        end
+        ret
+    end
+
+// preview_layout_release_all(arg0=*PreviewLayout, arg1=*Store)
+// Idempotently releases live_rev, prev_rev, and all 4 slot.pinned_rev (bounded <= 6 pins, zero leaks).
+align 4
+preview_layout_release_all:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let t0 @ abi.t0
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            let lay @ abi.s0, st @ abi.s1, i @ abi.s2
+            lay = a0
+            st = a1
+
+            i = 0
+            while i <u 4 do
+                a0 = i
+                a0 <<= 7
+                a0 += lay
+                a1 = mem64[a0 + QuadSlot.pinned_rev]
+                t0 = 0
+                mem64[a0 + QuadSlot.pinned_rev] = t0
+                if a1 ~= 0 then
+                    a0 = st
+                    invoke store.store_rev_release
+                end
+                i += 1
+            end
+
+            t0 = 0
+            a1 = mem64[lay + PreviewLayout.prev_rev]
+            mem64[lay + PreviewLayout.prev_rev] = t0
+            if a1 ~= 0 then
+                a0 = st
+                invoke store.store_rev_release
+            end
+
+            t0 = 0
+            a1 = mem64[lay + PreviewLayout.live_rev]
+            mem64[lay + PreviewLayout.live_rev] = t0
+            if a1 ~= 0 then
+                a0 = st
+                invoke store.store_rev_release
+            end
         end
         ret
     end

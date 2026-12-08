@@ -28,7 +28,15 @@ contract run_tests
     inputs    none
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
-    stack_max 3584
+    stack_max 4096
+    stack_net 0
+end
+
+contract run_layout_tests
+    inputs    none
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 3072
     stack_net 0
 end
 
@@ -230,12 +238,16 @@ run_tests:
                                                             a0 = st
                                                             invoke store.store_destroy
 
-                                                            a0 = 1
-                                                            addr @a1, s_pass
-                                                            addr @a2, s_pass_end
-                                                            a2 -= a1
-                                                            invoke linux.write_all
-                                                            r0 = 0
+                                                            // 7. Per-Quadrant Workspace Layout & Bounded <=6 Revision-Pin Tests
+                                                            invoke run_layout_tests
+                                                            if r0 == 0 then
+                                                                a0 = 1
+                                                                addr @a1, s_pass
+                                                                addr @a2, s_pass_end
+                                                                a2 -= a1
+                                                                invoke linux.write_all
+                                                                r0 = 0
+                                                            end
                                                         end
                                                     end
                                                 end
@@ -248,6 +260,258 @@ run_tests:
                     end
                 end
             end
+        end
+        ret
+    end
+
+// run_layout_tests() -> ret0=0 pass, nonzero error code (20..45) on failure
+align 4
+run_layout_tests:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(rev0: u64, rev1: u64, rev2: u64), align 16
+            let st @ abi.s0, lay @ abi.s1, tx @ abi.s2
+            addr @st, g_store
+            addr @lay, g_layout
+            addr @tx, g_tx
+
+            // Init fresh store (has r0) + layout
+            a0 = st
+            a1 = 4096
+            invoke store.store_init
+
+            a0 = lay
+            invoke pev.preview_layout_init
+
+            // Verify init defaults: solo=0xFF, dirty=0x1F, split_x/y=0x8000, preset=CLASSIC_QUAD
+            t0 = mem8[lay + pev.PreviewLayout.solo_quad]
+            if t0 ~= 0xFF then
+                r0 = 20
+            else
+                t0 = mem8[lay + pev.PreviewLayout.dirty_mask]
+                if t0 ~= 0x1F then
+                    r0 = 21
+                else
+                    t0 = mem32[lay + pev.PreviewLayout.split_x_q16]
+                    movi @t1, 0x8000
+                    if t0 ~= t1 then
+                        r0 = 22
+                    else
+                        t0 = mem32[lay + pev.PreviewLayout.split_y_q16]
+                        if t0 ~= t1 then
+                            r0 = 23
+                        else
+                            t0 = mem8[lay + pev.PreviewLayout.active_preset]
+                            t1 = mem8[lay + 384 + pev.QuadSlot.ws_kind]
+                            if t0 ~= pev.PRESET_CLASSIC_QUAD then
+                                r0 = 24
+                            elseif t1 ~= pev.WS_SDF_VOLUME then
+                                r0 = 25
+                            else
+                                // Test PRESET_MODELING
+                                a0 = lay
+                                a1 = pev.PRESET_MODELING
+                                invoke pev.preview_layout_apply_preset
+                                t0 = mem8[lay + pev.QuadSlot.SIZE + pev.QuadSlot.ws_kind]
+                                t1 = mem8[lay + 384 + pev.QuadSlot.ws_kind]
+                                if t0 ~= pev.WS_WIREFRAME then
+                                    r0 = 26
+                                elseif t1 ~= pev.WS_DIAGNOSTICS then
+                                    r0 = 27
+                                else
+                                    // Test PRESET_LOOKDEV
+                                    a0 = lay
+                                    a1 = pev.PRESET_LOOKDEV
+                                    invoke pev.preview_layout_apply_preset
+                                    t0 = mem8[lay + pev.QuadSlot.SIZE + pev.QuadSlot.ws_kind]
+                                    t1 = mem8[lay + 256 + pev.QuadSlot.ws_kind]
+                                    if t0 ~= pev.WS_PATHTRACE then
+                                        r0 = 28
+                                    elseif t1 ~= pev.WS_UV_ATLAS then
+                                        r0 = 29
+                                    else
+                                        t0 = mem8[lay + 384 + pev.QuadSlot.ws_kind]
+                                        if t0 ~= pev.WS_COMPOSITOR then
+                                            r0 = 30
+                                        else
+                                            // Test PRESET_AGENT_DIFF
+                                            a0 = lay
+                                            a1 = pev.PRESET_AGENT_DIFF
+                                            invoke pev.preview_layout_apply_preset
+                                            t0 = mem8[lay + pev.QuadSlot.src_kind]
+                                            t1 = mem8[lay + 256 + pev.QuadSlot.src_kind]
+                                            if t0 ~= pev.QSRC_PREV_REV then
+                                                r0 = 31
+                                            elseif t1 ~= pev.QSRC_DIFF_VIEW then
+                                                r0 = 32
+                                            else
+                                                // Record r0 and commit r1, r2
+                                                a0 = st
+                                                a1 = 0
+                                                invoke store.store_rev_by_id
+                                                mem64[stack + frame.rev0] = r0
+
+                                                a0 = st
+                                                a1 = tx
+                                                movi @a2, store.STORE_ANY_BASE
+                                                invoke store.store_tx_begin
+                                                a0 = st
+                                                a1 = tx
+                                                invoke store.store_tx_commit
+                                                mem64[stack + frame.rev1] = r0
+
+                                                a0 = st
+                                                a1 = tx
+                                                movi @a2, store.STORE_ANY_BASE
+                                                invoke store.store_tx_begin
+                                                a0 = st
+                                                a1 = tx
+                                                invoke store.store_tx_commit
+                                                mem64[stack + frame.rev2] = r0
+
+                                                // Pin r0 on Q3 via preview_layout_set_quad
+                                                t0 = 0
+                                                mem8[lay + pev.PreviewLayout.dirty_mask] = t0
+                                                a0 = lay
+                                                a1 = st
+                                                a2 = 3
+                                                a3 = pev.WS_PATHTRACE
+                                                a4 = pev.QSRC_PINNED_REV
+                                                a5 = 0
+                                                invoke pev.preview_layout_set_quad
+
+                                                t0 = mem8[lay + pev.PreviewLayout.dirty_mask]
+                                                if t0 ~= 8 then
+                                                    r0 = 33
+                                                else
+                                                    // Clear dirty_mask and sync live -> live_rev=r2, prev_rev=r1, dirty=0x07 (Q3 pinned stays clean!)
+                                                    t0 = 0
+                                                    mem8[lay + pev.PreviewLayout.dirty_mask] = t0
+                                                    a0 = lay
+                                                    a1 = st
+                                                    invoke pev.preview_layout_sync_live
+
+                                                    t0 = mem64[lay + pev.PreviewLayout.live_rev]
+                                                    t1 = mem64[stack + frame.rev2]
+                                                    if t0 ~= t1 then
+                                                        r0 = 34
+                                                    else
+                                                        t0 = mem64[lay + pev.PreviewLayout.prev_rev]
+                                                        t1 = mem64[stack + frame.rev1]
+                                                        if t0 ~= t1 then
+                                                            r0 = 35
+                                                        else
+                                                            t0 = mem8[lay + pev.PreviewLayout.dirty_mask]
+                                                            if t0 ~= 7 then
+                                                                r0 = 36
+                                                            else
+                                                                // Re-sync with no new commit -> dirty_mask remains 0
+                                                                t0 = 0
+                                                                mem8[lay + pev.PreviewLayout.dirty_mask] = t0
+                                                                a0 = lay
+                                                                a1 = st
+                                                                invoke pev.preview_layout_sync_live
+                                                                t0 = mem8[lay + pev.PreviewLayout.dirty_mask]
+                                                                if t0 ~= 0 then
+                                                                    r0 = 37
+                                                                else
+                                                                    // Verify resolve_rev: Q0(PREV)->r1, Q1(LIVE)->r2, Q2(DIFF)->r2, Q3(PINNED)->r0
+                                                                    a0 = lay
+                                                                    a1 = 0
+                                                                    invoke pev.preview_layout_resolve_rev
+                                                                    t0 = mem64[stack + frame.rev1]
+                                                                    if r0 ~= t0 then
+                                                                        r0 = 38
+                                                                    else
+                                                                        a0 = lay
+                                                                        a1 = 1
+                                                                        invoke pev.preview_layout_resolve_rev
+                                                                        t0 = mem64[stack + frame.rev2]
+                                                                        if r0 ~= t0 then
+                                                                            r0 = 39
+                                                                        else
+                                                                            a0 = lay
+                                                                            a1 = 3
+                                                                            invoke pev.preview_layout_resolve_rev
+                                                                            t0 = mem64[stack + frame.rev0]
+                                                                            if r0 ~= t0 then
+                                                                                r0 = 40
+                                                                            else
+                                                                                // Clamping + unpinning Q3 via set_quad(99, 99, QSRC_LIVE_HEAD, 0)
+                                                                                a0 = lay
+                                                                                a1 = st
+                                                                                a2 = 99
+                                                                                a3 = 99
+                                                                                a4 = pev.QSRC_LIVE_HEAD
+                                                                                a5 = 0
+                                                                                invoke pev.preview_layout_set_quad
+                                                                                t0 = mem64[stack + frame.rev0]
+                                                                                t1 = mem32[t0 + abi0.Revision.refcount]
+                                                                                if t1 ~= 1 then
+                                                                                    r0 = 41
+                                                                                else
+                                                                                    // Re-pin r0 on Q3, then release_all twice (idempotent) -> all refcounts back to 1!
+                                                                                    a0 = lay
+                                                                                    a1 = st
+                                                                                    a2 = 3
+                                                                                    a3 = pev.WS_STUDIO_CLAY
+                                                                                    a4 = pev.QSRC_PINNED_REV
+                                                                                    a5 = 0
+                                                                                    invoke pev.preview_layout_set_quad
+
+                                                                                    a0 = lay
+                                                                                    a1 = st
+                                                                                    invoke pev.preview_layout_release_all
+                                                                                    a0 = lay
+                                                                                    a1 = st
+                                                                                    invoke pev.preview_layout_release_all
+
+                                                                                    t0 = mem64[stack + frame.rev0]
+                                                                                    t1 = mem32[t0 + abi0.Revision.refcount]
+                                                                                    if t1 ~= 1 then
+                                                                                        r0 = 42
+                                                                                    else
+                                                                                        t0 = mem64[stack + frame.rev1]
+                                                                                        t1 = mem32[t0 + abi0.Revision.refcount]
+                                                                                        if t1 ~= 1 then
+                                                                                            r0 = 43
+                                                                                        else
+                                                                                            t0 = mem64[stack + frame.rev2]
+                                                                                            t1 = mem32[t0 + abi0.Revision.refcount]
+                                                                                            if t1 ~= 1 then
+                                                                                                r0 = 44
+                                                                                            else
+                                                                                                r0 = 0
+                                                                                            end
+                                                                                        end
+                                                                                    end
+                                                                                end
+                                                                            end
+                                                                        end
+                                                                    end
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+
+            // Always destroy temporary store (preserving r0 result in a3? No, save on stack or in s0!)
+            lay = r0
+            a0 = st
+            invoke store.store_destroy
+            r0 = lay
         end
         ret
     end
@@ -270,7 +534,7 @@ rx_end:
 
 ro_start:
 s_op_eval: byte "eval"
-s_pass:    byte "PASS: test_preview_events (SPSC ring + eventfd2 + 1500-event overflow resync + bounded <=2 leases + zero refcount leaks)\n"
+s_pass:    byte "PASS: test_preview_events (SPSC ring + eventfd2 + 1500-event overflow resync + bounded <=2 leases + 4-quad PreviewLayout presets/diff/pins + zero refcount leaks)\n"
 s_pass_end:
 
 align 0x1000
@@ -278,9 +542,10 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-    g_store: reserve store.Store, align=64
-    g_bus:   reserve pev.PreviewBus, align=64
-    g_lease: reserve pev.ViewerLease, align=8
-    g_tx:    reserve store.StoreTx, align=8
+    g_store:  reserve store.Store, align=64
+    g_bus:    reserve pev.PreviewBus, align=64
+    g_lease:  reserve pev.ViewerLease, align=8
+    g_layout: reserve pev.PreviewLayout, align=64
+    g_tx:     reserve store.StoreTx, align=8
 mem_end:
 end
