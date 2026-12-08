@@ -1219,43 +1219,38 @@ studio_draw_mesh_vp:
                                                 a2 = mem64[stack + frame.tex_p]
                                                 t1 = mem32[a2 + k]                  // [R, G, B, A]
 
-                                                // Alpha cutout check (A >= 32)
-                                                a2 = t1
-                                                a2 >>= 24
-                                                if a2 >=u 32 then
-                                                    // Modulate painted albedo by studio shading (ambient floor 96 + 0.7*shade_fp)
-                                                    k = mem64[stack + frame.shade_fp]
-                                                    k += 96
-                                                    if k >u 256 then
-                                                        k = 256
-                                                    end
-                                                    a2 = t1
-                                                    a2 &= 0xFF
-                                                    a2 *= k
-                                                    a2 >>= 8                        // R
-                                                    a3 = t1
-                                                    a3 >>= 8
-                                                    a3 &= 0xFF
-                                                    a3 *= k
-                                                    a3 >>= 8                        // G
-                                                    a3 <<= 8
-                                                    a2 |= a3
-                                                    a3 = t1
-                                                    a3 >>= 16
-                                                    a3 &= 0xFF
-                                                    a3 *= k
-                                                    a3 >>= 8                        // B
-                                                    a3 <<= 16
-                                                    a2 |= a3
-                                                    movi @a3, 0xFF000000
-                                                    a2 |= a3
-
-                                                    a3 = mem64[fb + StudioFb.zbuf]
-                                                    k = mem64[stack + frame.tmp_v]
-                                                    mem32[a3 + t0] = k:32
-                                                    a3 = mem64[fb + StudioFb.rgba]
-                                                    mem32[a3 + t0] = a2:32
+                                                // Opaque PBR albedo modulated by studio shading (EQ2 alpha stores specular gloss!)
+                                                k = mem64[stack + frame.shade_fp]
+                                                k += 96
+                                                if k >u 256 then
+                                                    k = 256
                                                 end
+                                                a2 = t1
+                                                a2 &= 0xFF
+                                                a2 *= k
+                                                a2 >>= 8                        // R
+                                                a3 = t1
+                                                a3 >>= 8
+                                                a3 &= 0xFF
+                                                a3 *= k
+                                                a3 >>= 8                        // G
+                                                a3 <<= 8
+                                                a2 |= a3
+                                                a3 = t1
+                                                a3 >>= 16
+                                                a3 &= 0xFF
+                                                a3 *= k
+                                                a3 >>= 8                        // B
+                                                a3 <<= 16
+                                                a2 |= a3
+                                                movi @a3, 0xFF000000
+                                                a2 |= a3
+
+                                                a3 = mem64[fb + StudioFb.zbuf]
+                                                k = mem64[stack + frame.tmp_v]
+                                                mem32[a3 + t0] = k:32
+                                                a3 = mem64[fb + StudioFb.rgba]
+                                                mem32[a3 + t0] = a2:32
                                             end
                                         end
                                     end
@@ -1302,7 +1297,7 @@ studio_edge_pass:
             stride <<= 2
             t0 = mem32[fbp + StudioFb.height]
             mem64[stack + frame.h] = t0
-            movi @thr, 90000            // depth-jump silhouette threshold
+            movi @thr, 650000           // true silhouette / overlap depth-jump threshold (clean organic limbs!)
 
             t0 = 1
             mem64[stack + frame.y] = t0
