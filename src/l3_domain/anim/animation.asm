@@ -941,7 +941,7 @@ _hash_i64_to_f64:
 align 4
 _noise_1d:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(h0: u64, h1: u64), align 16
             let xv @ abi.s0, sdi @ abi.s1, ix @ abi.s2, frac @ abi.s3
             xv = a0
@@ -989,15 +989,10 @@ _noise_1d:
             frac = r0
 
             // h0 + (h1 - h0) * u
-            a0 = mem64[stack + frame.h1]
-            a1 = mem64[stack + frame.h0]
-            invoke fm.f64_sub
-            a0 = r0
-            a1 = frac
-            invoke fm.f64_mul
-            a0 = r0
-            a1 = mem64[stack + frame.h0]
-            invoke fm.f64_add
+            a0 = mem64[stack + frame.h0]
+            a1 = mem64[stack + frame.h1]
+            a2 = frac
+            invoke fm.f64_lerp
         end
         ret
     end
@@ -1272,16 +1267,10 @@ _fcurve_eval_raw:
 
                                         t0 = mem64[stack + frame.k0p]
                                         t1 = mem64[stack + frame.k1p]
-                                        a0 = mem64[t1 + Keyframe.value]
-                                        a1 = mem64[t0 + Keyframe.value]
-                                        invoke fm.f64_sub
-                                        a0 = r0
-                                        a1 = mem64[stack + frame.dx]
-                                        invoke fm.f64_mul
-                                        t0 = mem64[stack + frame.k0p]
-                                        a0 = r0
-                                        a1 = mem64[t0 + Keyframe.value]
-                                        invoke fm.f64_add
+                                        a0 = mem64[t0 + Keyframe.value]
+                                        a1 = mem64[t1 + Keyframe.value]
+                                        a2 = mem64[stack + frame.dx]
+                                        invoke fm.f64_lerp
                                     end
                                 end
                             end
@@ -1801,16 +1790,10 @@ nla_eval_track:
                                     t1 = mem32[t0 + NlaStrip.blend_mode]
                                     if t1 == NLA_BLEND_REPLACE then
                                         // acc = acc + influence * (sval - acc)
-                                        a0 = mem64[stack + frame.sval]
-                                        a1 = acc
-                                        invoke fm.f64_sub
-                                        t0 = mem64[stack + frame.stp]
-                                        a0 = r0
-                                        a1 = mem64[t0 + NlaStrip.influence]
-                                        invoke fm.f64_mul
-                                        a0 = r0
-                                        a1 = acc
-                                        invoke fm.f64_add
+                                        a0 = acc
+                                        a1 = mem64[stack + frame.sval]
+                                        a2 = mem64[t0 + NlaStrip.influence]
+                                        invoke fm.f64_lerp
                                         acc = r0
                                     elseif t1 == NLA_BLEND_ADD then
                                         // acc = acc + influence * sval

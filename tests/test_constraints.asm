@@ -15,6 +15,7 @@ import "std/mem.asm" as mem
 import "std/math_f64.asm" as math
 import "std/os/linux.asm" as linux
 import "src/l2_core/f64_ops.asm" as fm
+import "src/l3_domain/rig/armature.asm" as rig
 import "src/l3_domain/rig/constraints.asm" as con
 
 // ---- IEEE-754 f64 Test Constants ----
@@ -793,6 +794,7 @@ emit mem.text
 emit math.text
 emit linux.text
 emit fm.text
+emit rig.text
 emit con.text
 
 align 0x1000

@@ -334,7 +334,7 @@ lens_undistort:
         let t0 @ abi.t0
 
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(fxy: u8[16], tgt_x: u64, tgt_y: u64, cur_x: u64, cur_y: u64, err_x: u64, err_y: u64, status: u64), align 16
-            let lp_p @ abi.s0, out_p @ abi.s1, iter_i @ abi.s2, done_f @ abi.s3
+            let lp_p @ abi.s0, out_p @ abi.s1, iter_i @ abi.s2, abs_ex @ abi.s3
             lp_p = a0
             mem64[stack + frame.tgt_x] = a1
             mem64[stack + frame.tgt_y] = a2
@@ -356,69 +356,64 @@ lens_undistort:
                     t0 = abi0.REGI_OK
                     mem64[stack + frame.status] = t0
                     iter_i = 0
-                    done_f = 0
                     while iter_i <u 64 do
-                        if done_f == 0 then
-                            a0 = lp_p
-                            a1 = mem64[stack + frame.cur_x]
-                            a2 = mem64[stack + frame.cur_y]
-                            addr_stack @a3, frame.fxy
-                            invoke lens_distort
-                            if r0 ~= abi0.REGI_OK then
-                                mem64[stack + frame.status] = r0
-                                done_f = 1
-                            else
-                                // err_x = fxy[0] - tgt_x
-                                addr_stack @t0, frame.fxy
-                                a0 = mem64[t0 + 0]
-                                a1 = mem64[stack + frame.tgt_x]
-                                invoke fm.f64_sub
-                                mem64[stack + frame.err_x] = r0
-
-                                // err_y = fxy[1] - tgt_y
-                                addr_stack @t0, frame.fxy
-                                a0 = mem64[t0 + 8]
-                                a1 = mem64[stack + frame.tgt_y]
-                                invoke fm.f64_sub
-                                mem64[stack + frame.err_y] = r0
-
-                                // Check convergence: |err_x| < 1e-11 && |err_y| < 1e-11
-                                a0 = mem64[stack + frame.err_x]
-                                invoke fm.f64_abs
-                                a0 = r0
-                                movi @a1, TRK_F64_TOL11
-                                invoke fm.f64_cmp_lt
-                                if r0 ~= 0 then
-                                    a0 = mem64[stack + frame.err_y]
-                                    invoke fm.f64_abs
-                                    a0 = r0
-                                    movi @a1, TRK_F64_TOL11
-                                    invoke fm.f64_cmp_lt
-                                    if r0 ~= 0 then
-                                        done_f = 1
-                                    end
-                                end
-
-                                if done_f == 0 then
-                                    // Damped fixed-point step: cur -= 0.5 * err
-                                    a0 = mem64[stack + frame.err_x]
-                                    movi @a1, TRK_F64_HALF
-                                    invoke fm.f64_mul
-                                    a1 = r0
-                                    a0 = mem64[stack + frame.cur_x]
-                                    invoke fm.f64_sub
-                                    mem64[stack + frame.cur_x] = r0
-
-                                    a0 = mem64[stack + frame.err_y]
-                                    movi @a1, TRK_F64_HALF
-                                    invoke fm.f64_mul
-                                    a1 = r0
-                                    a0 = mem64[stack + frame.cur_y]
-                                    invoke fm.f64_sub
-                                    mem64[stack + frame.cur_y] = r0
-                                end
-                            end
+                        a0 = lp_p
+                        a1 = mem64[stack + frame.cur_x]
+                        a2 = mem64[stack + frame.cur_y]
+                        addr_stack @a3, frame.fxy
+                        invoke lens_distort
+                        if r0 ~= abi0.REGI_OK then
+                            mem64[stack + frame.status] = r0
+                            break
                         end
+
+                        // err_x = fxy[0] - tgt_x
+                        addr_stack @t0, frame.fxy
+                        a0 = mem64[t0 + 0]
+                        a1 = mem64[stack + frame.tgt_x]
+                        invoke fm.f64_sub
+                        mem64[stack + frame.err_x] = r0
+
+                        // err_y = fxy[1] - tgt_y
+                        addr_stack @t0, frame.fxy
+                        a0 = mem64[t0 + 8]
+                        a1 = mem64[stack + frame.tgt_y]
+                        invoke fm.f64_sub
+                        mem64[stack + frame.err_y] = r0
+
+                        // Early-exit once |err_x| + |err_y| < 1e-11
+                        a0 = mem64[stack + frame.err_x]
+                        invoke fm.f64_abs
+                        abs_ex = r0
+                        a0 = mem64[stack + frame.err_y]
+                        invoke fm.f64_abs
+                        a1 = r0
+                        a0 = abs_ex
+                        invoke fm.f64_add
+                        a0 = r0
+                        movi @a1, TRK_F64_TOL11
+                        invoke fm.f64_cmp_lt
+                        if r0 ~= 0 then
+                            break
+                        end
+
+                        // Damped fixed-point step: cur -= 0.5 * err
+                        a0 = mem64[stack + frame.err_x]
+                        movi @a1, TRK_F64_HALF
+                        invoke fm.f64_mul
+                        a1 = r0
+                        a0 = mem64[stack + frame.cur_x]
+                        invoke fm.f64_sub
+                        mem64[stack + frame.cur_x] = r0
+
+                        a0 = mem64[stack + frame.err_y]
+                        movi @a1, TRK_F64_HALF
+                        invoke fm.f64_mul
+                        a1 = r0
+                        a0 = mem64[stack + frame.cur_y]
+                        invoke fm.f64_sub
+                        mem64[stack + frame.cur_y] = r0
+
                         iter_i += 1
                     end
 
@@ -1012,8 +1007,8 @@ _mask_raster_edge:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(xa_v: u64, ya_v: u64, xb_v: u64, yb_v: u64, dy_v: u64, dx_v: u64, wf_v: u64, hf_v: u64, iy_end: u64, iy_cur: u64, py_v: u64, x_int: u64, c1_v: u64, lim_i: u64, row_o: u64), align 16
-            let mask_p @ abi.s0, w_val @ abi.s1, h_val @ abi.s2, ix_cur @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(xa_v: u64, ya_v: u64, xb_v: u64, yb_v: u64, dy_v: u64, dx_v: u64, wf_v: u64, hf_v: u64, iy_end: u64, iy_cur: u64, py_v: u64, x_int: u64, c1_v: u64, lim_i: u64), align 16
+            let mask_p @ abi.s0, w_val @ abi.s1, h_val @ abi.s2
             t0 = mem64[a0 + 0]
             mem64[stack + frame.xa_v] = t0
             t0 = mem64[a0 + 8]
@@ -1165,20 +1160,20 @@ _mask_raster_edge:
                                 end
                             end
 
-                            // row_o = iy_cur * width
-                            t0 = mem64[stack + frame.iy_cur]
-                            t0 *= w_val
-                            mem64[stack + frame.row_o] = t0
-
-                            ix_cur = 0
+                            // O(1) scanline toggle for [0 .. lim_i): resolved via left-to-right prefix-XOR
                             t1 = mem64[stack + frame.lim_i]
-                            while ix_cur <s t1 do
-                                t0 = mem64[stack + frame.row_o]
-                                t0 += ix_cur
+                            if t1 >s 0 then
+                                t0 = mem64[stack + frame.iy_cur]
+                                t0 *= w_val
                                 a0 = mem8[mask_p + t0]
                                 a0 ^= 255
                                 mem8[mask_p + t0] = a0
-                                ix_cur += 1
+                                if t1 <s w_val then
+                                    t0 += t1
+                                    a0 = mem8[mask_p + t0]
+                                    a0 ^= 255
+                                    mem8[mask_p + t0] = a0
+                                end
                             end
                         end
                     end
@@ -1311,15 +1306,23 @@ mask_rasterize_bezier:
                                     t1 = mem64[stack + frame.seg_cnt]
                                 end
 
-                                // Count filled pixels
-                                t0 = mem64[stack + frame.total_px]
-                                t1 = 0
-                                while t1 <u t0 do
-                                    a0 = mem8[mask_p + t1]
-                                    if a0 ~= 0 then
-                                        px_cnt += 1
+                                // Left-to-right scanline prefix-XOR sweep + count filled pixels
+                                a1 = 0
+                                t0 = 0
+                                while a1 <u h_val do
+                                    a3 = 0
+                                    a2 = 0
+                                    while a2 <u w_val do
+                                        a0 = mem8[mask_p + t0]
+                                        a3 ^= a0
+                                        mem8[mask_p + t0] = a3
+                                        if a3 ~= 0 then
+                                            px_cnt += 1
+                                        end
+                                        t0 += 1
+                                        a2 += 1
                                     end
-                                    t1 += 1
+                                    a1 += 1
                                 end
                             end
                         end

@@ -92,14 +92,6 @@ contract drawing_fx_swirl
     stack_net 0
 end
 
-contract _draw_vec3_sub
-    inputs    abi.arg0, abi.arg1, abi.arg2
-    outputs   none
-    clobbers  abi.volatile, flags
-    stack_max 96
-    stack_net 0
-end
-
 contract _draw_bishop_step
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
@@ -301,37 +293,6 @@ drawing_fx_swirl:
     end
 
 // ---- Internal Vec3 / Bishop RMF Helpers ----
-
-// _draw_vec3_sub(arg0=*Vec3f64 a, arg1=*Vec3f64 b, arg2=*Vec3f64 out) -> out = a - b
-align 4
-_draw_vec3_sub:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0
-
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-            let va @ abi.s0, vb @ abi.s1, vo @ abi.s2
-            va = a0
-            vb = a1
-            vo = a2
-
-            a0 = mem64[va + fm.Vec3f64.x]
-            a1 = mem64[vb + fm.Vec3f64.x]
-            invoke fm.f64_sub
-            mem64[vo + fm.Vec3f64.x] = r0
-
-            a0 = mem64[va + fm.Vec3f64.y]
-            a1 = mem64[vb + fm.Vec3f64.y]
-            invoke fm.f64_sub
-            mem64[vo + fm.Vec3f64.y] = r0
-
-            a0 = mem64[va + fm.Vec3f64.z]
-            a1 = mem64[vb + fm.Vec3f64.z]
-            invoke fm.f64_sub
-            mem64[vo + fm.Vec3f64.z] = r0
-        end
-        ret
-    end
 
 // _draw_bishop_step(arg0=*Vec3f64 t_prev, arg1=*Vec3f64 t_curr, arg2=*Vec3f64 n_inout, arg3=*Vec3f64 b_out)
 // Parallel-transports orthogonal normal n_inout from unit tangent t_prev to t_curr via exact
@@ -698,10 +659,10 @@ drawing_stroke_to_mesh:
                             a0 *= t1
                             a0 += t0
                             tmp = a1                // save P[next]
-                            a1 = a0                 // b = P[prev]
-                            a0 = tmp                // a = P[next]
-                            addr_stack @a2, frame.t_cur
-                            invoke _draw_vec3_sub
+                            a2 = a0                 // b = P[prev]
+                            a1 = tmp                // a = P[next]
+                            addr_stack @a0, frame.t_cur
+                            invoke fm.vec3_sub
 
                             addr_stack @a0, frame.t_cur
                             addr_stack @a1, frame.t_cur
@@ -716,10 +677,10 @@ drawing_stroke_to_mesh:
                                 t0 *= t1
                                 t1 = mem64[stack + frame.pts_p]
                                 t0 += t1
-                                a0 = tmp
-                                a1 = t0
-                                addr_stack @a2, frame.t_cur
-                                invoke _draw_vec3_sub
+                                a2 = t0
+                                a1 = tmp
+                                addr_stack @a0, frame.t_cur
+                                invoke fm.vec3_sub
                                 addr_stack @a0, frame.t_cur
                                 addr_stack @a1, frame.t_cur
                                 invoke fm.vec3_norm

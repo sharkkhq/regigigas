@@ -196,14 +196,6 @@ contract fluid_export_brick_tree
 end
 
 // Internal helpers
-contract _fv_lerp
-    inputs    abi.arg0, abi.arg1, abi.arg2
-    outputs   abi.ret0
-    clobbers  abi.volatile, flags
-    stack_max 128
-    stack_net 0
-end
-
 contract _fv_sample_trilinear
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
@@ -458,29 +450,6 @@ fluid_get_dens:
         ret
     end
 
-// ---- Internal: _fv_lerp(arg0=a, arg1=b, arg2=t) -> a + (b - a) * t ----
-align 4
-_fv_lerp:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0
-        frame save abi.lr, abi.s0, abi.s1, align 16
-            let va @ abi.s0, vt @ abi.s1
-            va = a0
-            vt = a2
-            a0 = a1
-            a1 = va
-            invoke fm.f64_sub
-            a0 = r0
-            a1 = vt
-            invoke fm.f64_mul
-            a1 = r0
-            a0 = va
-            invoke fm.f64_add
-        end
-        ret
-    end
-
 // ---- Internal: _fv_sample_trilinear(arg0=*FluidGrid g, arg1=px, arg2=py, arg3=pz) -> f64 ----
 align 4
 _fv_sample_trilinear:
@@ -655,7 +624,7 @@ _fv_sample_trilinear:
                 a0 = mem64[t1]
                 a1 = mem64[t1 + 8]
                 a2 = mem64[stack + frame.fx]
-                invoke _fv_lerp
+                invoke fm.f64_lerp
                 mem64[stack + frame.c00] = r0
 
                 // c10 = lerp(d[base+sy], d[base+sy+8], fx)
@@ -667,7 +636,7 @@ _fv_sample_trilinear:
                 a0 = mem64[t1]
                 a1 = mem64[t1 + 8]
                 a2 = mem64[stack + frame.fx]
-                invoke _fv_lerp
+                invoke fm.f64_lerp
                 mem64[stack + frame.c10] = r0
 
                 // c01 = lerp(d[base+sz], d[base+sz+8], fx)
@@ -679,7 +648,7 @@ _fv_sample_trilinear:
                 a0 = mem64[t1]
                 a1 = mem64[t1 + 8]
                 a2 = mem64[stack + frame.fx]
-                invoke _fv_lerp
+                invoke fm.f64_lerp
                 mem64[stack + frame.c01] = r0
 
                 // c11 = lerp(d[base+sz+sy], d[base+sz+sy+8], fx)
@@ -693,26 +662,26 @@ _fv_sample_trilinear:
                 a0 = mem64[t1]
                 a1 = mem64[t1 + 8]
                 a2 = mem64[stack + frame.fx]
-                invoke _fv_lerp
+                invoke fm.f64_lerp
                 mem64[stack + frame.c11] = r0
 
                 // c0 = lerp(c00, c10, fy), c1 = lerp(c01, c11, fy), res = lerp(c0, c1, fz)
                 a0 = mem64[stack + frame.c00]
                 a1 = mem64[stack + frame.c10]
                 a2 = mem64[stack + frame.fy]
-                invoke _fv_lerp
+                invoke fm.f64_lerp
                 mem64[stack + frame.c0] = r0
 
                 a0 = mem64[stack + frame.c01]
                 a1 = mem64[stack + frame.c11]
                 a2 = mem64[stack + frame.fy]
-                invoke _fv_lerp
+                invoke fm.f64_lerp
                 mem64[stack + frame.c1] = r0
 
                 a1 = r0
                 a0 = mem64[stack + frame.c0]
                 a2 = mem64[stack + frame.fz]
-                invoke _fv_lerp
+                invoke fm.f64_lerp
             end
         end
         ret
