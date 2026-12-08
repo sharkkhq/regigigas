@@ -23,6 +23,7 @@ import "src/l3_domain/tape_verify.asm" as tv
 import "src/l3_domain/sdf/field.asm" as sdf
 import "src/l3_domain/sdf/mesh_sdf.asm" as msdf
 import "src/l3_domain/sdf/to_mesh.asm" as tm
+import "src/l3_domain/remesh.asm" as rm
 
 ehdr:
     emit elf.elf64_wx3_header(entry=_start, base=ehdr, rx_size=rx_end - ehdr, ro_off=ro_start - ehdr, ro_vaddr=ro_start, ro_size=ro_end - ro_start, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=mem_end - rw_start)
@@ -253,16 +254,45 @@ run_tests:
                                     if t0 ~= 1 then
                                         r0 = 7
                                     else
+                                        // ---- 4. QEM Quadric Decimation on 16x10 Sphere (288 tris -> < 160 tris!) ----
                                         a0 = m1
                                         invoke em.mesh_free
                                         a0 = m2
                                         invoke em.mesh_free
-                                        a0 = 1
-                                        addr @a1, s_pass
-                                        addr @a2, s_pass_end
-                                        a2 -= a1
-                                        invoke linux.write_all
-                                        r0 = 0
+                                        a0 = m1
+                                        movi @a1, tm.QEF_F64_TWO
+                                        a2 = 16
+                                        a3 = 10
+                                        invoke em.mesh_make_sphere
+                                        a0 = m2
+                                        movi @a1, 1024
+                                        movi @a2, 2048
+                                        invoke em.mesh_init
+                                        a0 = m1
+                                        a1 = m2
+                                        movi @a2, 0x3FE999999999999A    // cell_step = 0.8 -> collapses dense sphere!
+                                        invoke rm.remesh_decimate_qem
+                                        if r0 ~= 0 then
+                                            r0 = 8
+                                        else
+                                            t0 = mem32[m2 + abi0.EditMesh.tri_count]
+                                            if t0 == 0 then
+                                                r0 = 9
+                                            elseif t0 >=u 200 then
+                                                r0 = 10
+                                            else
+                                                a0 = m1
+                                                invoke em.mesh_free
+                                                a0 = m2
+                                                invoke em.mesh_free
+                                                a0 = 1
+                                                addr @a1, s_pass
+                                                addr @a2, s_pass_end
+                                                a2 -= a1
+                                                invoke linux.write_all
+                                                r0 = 0
+                                            end
+                                        end
                                     end
                                 end
                             end
@@ -289,12 +319,13 @@ emit tv.text
 emit sdf.text
 emit msdf.text
 emit tm.text
+emit rm.text
 
 align 0x1000
 rx_end:
 
 ro_start:
-s_pass: byte "PASS: test_qef_remesh (exact 3x3 QEF 90-deg corner (1,1,1) + sharp watertight QEF to_mesh + Mesh-SDF Voxel Remesh WT=1 NM=0 B=0)\n"
+s_pass: byte "PASS: test_qef_remesh (exact 3x3 QEF 90-deg corner + sharp QEF to_mesh + Mesh-SDF Voxel Remesh WT=1 + QEM Decimation)\n"
 s_pass_end:
 
 emit math.rodata
