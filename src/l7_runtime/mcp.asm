@@ -153,6 +153,14 @@ contract _parse_rev_str
     stack_net 0
 end
 
+contract _mcp_check_lint_emit
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_max 384
+    stack_net 0
+end
+
 region rodata
 s_dot:            byte ".", 0
 s_k_id:           byte "id", 0
@@ -245,11 +253,6 @@ s_rpc_err_parse_end:
 s_rpc_err_method:  byte ",\"error\":{\"code\":-32601,\"message\":\"method not found\"}}\n"
 s_rpc_err_method_end:
 
-// Progressive-disclosure root index (18 flat topics, <= 560 tokens)
-s_root_topic_doc:
-    byte "Regigigas Topics (inspect topic:<name>):\n- core: units, let, _tmp, pipelines, mesh_intent(solid|surface|general)\n- mesh: box, cyl, cone, sphere, plane, move, rot, scale, on, align, mat\n- csg, sdf, voxel, curve, graph, mod, sculpt, uv, mat_nodes, studio, pathtrace, rig, anim, sim, draw, seq, comp, io\nVerbs: eval, inspect, tx(begin|commit|abort|restore), export(.png|.obj|.stl|.glb)\n"
-s_root_topic_doc_end:
-
 s_err_conflict:    byte "{\"error\":\"conflict\",\"message\":\"stale base revision; re-read head or omit base\"}"
 s_err_conflict_end:
 s_err_io:          byte "{\"error\":\"io_error\",\"message\":\"path rejected by workspace openat2 jail or unsupported format\"}"
@@ -295,8 +298,16 @@ s_rec_wt:          byte " WT="
 s_quote_close:     byte "\"}"
 s_brace_close:     byte "}"
 s_ev_eval:         byte "eval"
+s_ev_eval_tx:      byte "eval_tx"
+s_ev_tx_begin:     byte "tx_begin"
 s_ev_commit:       byte "tx_commit"
+s_ev_tx_abort:     byte "tx_abort"
 s_ev_restore:      byte "tx_restore"
+s_ev_inspect:      byte "inspect"
+s_ev_export:       byte "export"
+s_ev_lint:         byte "lint"
+s_lint_fail_needle: byte "lint: FAIL"
+s_lint_over_needle: byte ": overlapping gap="
 end
 
 region text
@@ -388,6 +399,54 @@ _jw_write_id:
             end
             a0 = jw
             invoke js.writer_raw
+        end
+        ret
+    end
+
+// ---- Helper: Scan observation text for ?lint() findings & emit EV_LINT_WARNING ----
+// _mcp_check_lint_emit(arg0=*McpServer, arg1=*ByteBuf tbb, arg2=rev_id)
+align 4
+_mcp_check_lint_emit:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, r1 @ abi.ret1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            let srv @ abi.s0, tptr @ abi.s1, tlen @ abi.s2, rid @ abi.s3
+            srv = a0
+            rid = a2
+            tptr = a1
+
+            a0 = tptr
+            invoke bb.len
+            tlen = r0
+            if tlen >u 0 then
+                a0 = tptr
+                invoke bb.data
+                tptr = r0
+
+                a0 = tptr
+                a1 = tlen
+                addr @a2, s_lint_fail_needle
+                a3 = 10
+                invoke str.find_substr
+                if r1 == 0 then
+                    a0 = tptr
+                    a1 = tlen
+                    addr @a2, s_lint_over_needle
+                    a3 = 18
+                    invoke str.find_substr
+                end
+                if r1 ~= 0 then
+                    a0 = srv
+                    a0 += McpServer.bus
+                    a1 = abi0.EV_LINT_WARNING
+                    a2 = rid
+                    addr @a3, s_ev_lint
+                    a4 = 4
+                    invoke pev.preview_bus_emit
+                end
+            end
         end
         ret
     end
@@ -1380,6 +1439,14 @@ mcp_handle_line:
                                                             if t0 ~= 0 then
                                                                 // Run inside caller's open_tx (staged, not committed!)
                                                                 a0 = srv
+                                                                a0 += McpServer.bus
+                                                                a1 = abi0.EV_AGENT_OP_BEGIN
+                                                                a2 = 0
+                                                                addr @a3, s_ev_eval_tx
+                                                                a4 = 7
+                                                                invoke pev.preview_bus_emit
+
+                                                                a0 = srv
                                                                 a0 += McpServer.sess
                                                                 a1 = srv
                                                                 a1 += McpServer.open_tx
@@ -1392,7 +1459,20 @@ mcp_handle_line:
                                                                 if r0 ~= 0 then
                                                                     t0 = 1
                                                                     mem64[stack + frame.is_err] = t0
+                                                                else
+                                                                    a0 = srv
+                                                                    a1 = tbb
+                                                                    a2 = mem64[srv + McpServer.open_tx + store.StoreTx.base_rev_id]
+                                                                    invoke _mcp_check_lint_emit
                                                                 end
+
+                                                                a0 = srv
+                                                                a0 += McpServer.bus
+                                                                a1 = abi0.EV_AGENT_OP_END
+                                                                a2 = 0
+                                                                addr @a3, s_ev_eval_tx
+                                                                a4 = 7
+                                                                invoke pev.preview_bus_emit
                                                             else
                                                                 // Check optional "base" CAS pin
                                                                 movi @t0, store.STORE_ANY_BASE
@@ -1491,6 +1571,11 @@ mcp_handle_line:
                                                                             a0 = mem64[stack + frame.rev_ptr]
                                                                             a2 = mem64[a0 + abi0.Revision.revision_id]
                                                                             a0 = srv
+                                                                            a1 = tbb
+                                                                            invoke _mcp_check_lint_emit
+                                                                            a0 = mem64[stack + frame.rev_ptr]
+                                                                            a2 = mem64[a0 + abi0.Revision.revision_id]
+                                                                            a0 = srv
                                                                             a0 += McpServer.bus
                                                                             a1 = abi0.EV_AGENT_OP_END
                                                                             addr @a3, s_ev_eval
@@ -1579,6 +1664,14 @@ mcp_handle_line:
                                                 invoke js.token_equals
                                                 if r0 ~= 0 then
                                                     // ==== VERB 2: inspect ====
+                                                    a0 = srv
+                                                    a0 += McpServer.bus
+                                                    a1 = abi0.EV_AGENT_OP_BEGIN
+                                                    a2 = 0
+                                                    addr @a3, s_ev_inspect
+                                                    a4 = 7
+                                                    invoke pev.preview_bus_emit
+
                                                     a0 = docp
                                                     a1 = mem64[stack + frame.args_tok]
                                                     addr @a2, s_k_topic
@@ -1710,6 +1803,11 @@ mcp_handle_line:
                                                             a0 = mem64[stack + frame.rev_ptr]
                                                             a1 = tbb
                                                             invoke ev.eval_observe_rev
+                                                            a0 = mem64[stack + frame.rev_ptr]
+                                                            a2 = mem64[a0 + abi0.Revision.revision_id]
+                                                            a0 = srv
+                                                            a1 = tbb
+                                                            invoke _mcp_check_lint_emit
                                                         else
                                                             a0 = docp
                                                             a1 = mem64[stack + frame.args_tok]
@@ -1840,6 +1938,13 @@ mcp_handle_line:
                                                             mem64[stack + frame.acq_rev] = t0
                                                         end
                                                     end
+                                                    a0 = srv
+                                                    a0 += McpServer.bus
+                                                    a1 = abi0.EV_AGENT_OP_END
+                                                    a2 = 0
+                                                    addr @a3, s_ev_inspect
+                                                    a4 = 7
+                                                    invoke pev.preview_bus_emit
                                                 else
                                                     a0 = docp
                                                     a1 = mem64[stack + frame.name_tok]
@@ -1861,6 +1966,14 @@ mcp_handle_line:
                                                             addr @a2, s_act_begin
                                                             invoke js.token_equals
                                                             if r0 ~= 0 then
+                                                                a0 = srv
+                                                                a0 += McpServer.bus
+                                                                a1 = abi0.EV_AGENT_OP_BEGIN
+                                                                a2 = 0
+                                                                addr @a3, s_ev_tx_begin
+                                                                a4 = 8
+                                                                invoke pev.preview_bus_emit
+
                                                                 t0 = mem32[srv + McpServer.tx_open]
                                                                 if t0 ~= 0 then
                                                                     t0 = 1
@@ -1901,12 +2014,28 @@ mcp_handle_line:
                                                                         invoke bb.push_bytes
                                                                     end
                                                                 end
+
+                                                                a0 = srv
+                                                                a0 += McpServer.bus
+                                                                a1 = abi0.EV_AGENT_OP_END
+                                                                a2 = 0
+                                                                addr @a3, s_ev_tx_begin
+                                                                a4 = 8
+                                                                invoke pev.preview_bus_emit
                                                             else
                                                                 a0 = docp
                                                                 a1 = mem64[stack + frame.out_arr_tok]
                                                                 addr @a2, s_act_commit
                                                                 invoke js.token_equals
                                                                 if r0 ~= 0 then
+                                                                    a0 = srv
+                                                                    a0 += McpServer.bus
+                                                                    a1 = abi0.EV_AGENT_OP_BEGIN
+                                                                    a2 = 0
+                                                                    addr @a3, s_ev_commit
+                                                                    a4 = 9
+                                                                    invoke pev.preview_bus_emit
+
                                                                     t0 = mem32[srv + McpServer.tx_open]
                                                                     if t0 == 0 then
                                                                         t0 = 1
@@ -1916,6 +2045,13 @@ mcp_handle_line:
                                                                         addr @a2, s_err_no_tx_end
                                                                         a2 -= a1
                                                                         invoke bb.push_bytes
+                                                                        a0 = srv
+                                                                        a0 += McpServer.bus
+                                                                        a1 = abi0.EV_AGENT_OP_END
+                                                                        a2 = 0
+                                                                        addr @a3, s_ev_commit
+                                                                        a4 = 9
+                                                                        invoke pev.preview_bus_emit
                                                                     else
                                                                         a0 = srv
                                                                         a1 = srv
@@ -1931,12 +2067,27 @@ mcp_handle_line:
                                                                             addr @a2, s_err_conflict_end
                                                                             a2 -= a1
                                                                             invoke bb.push_bytes
+                                                                            a0 = srv
+                                                                            a0 += McpServer.bus
+                                                                            a1 = abi0.EV_AGENT_OP_END
+                                                                            a2 = 0
+                                                                            addr @a3, s_ev_commit
+                                                                            a4 = 9
+                                                                            invoke pev.preview_bus_emit
                                                                         else
                                                                             mem64[stack + frame.rev_ptr] = r0
                                                                             a2 = mem64[r0 + abi0.Revision.revision_id]
                                                                             a0 = srv
                                                                             a0 += McpServer.bus
                                                                             a1 = abi0.EV_REVISION_COMMITTED
+                                                                            addr @a3, s_ev_commit
+                                                                            a4 = 9
+                                                                            invoke pev.preview_bus_emit
+                                                                            a0 = mem64[stack + frame.rev_ptr]
+                                                                            a2 = mem64[a0 + abi0.Revision.revision_id]
+                                                                            a0 = srv
+                                                                            a0 += McpServer.bus
+                                                                            a1 = abi0.EV_AGENT_OP_END
                                                                             addr @a3, s_ev_commit
                                                                             a4 = 9
                                                                             invoke pev.preview_bus_emit
@@ -1977,6 +2128,14 @@ mcp_handle_line:
                                                                     addr @a2, s_act_abort
                                                                     invoke js.token_equals
                                                                     if r0 ~= 0 then
+                                                                        a0 = srv
+                                                                        a0 += McpServer.bus
+                                                                        a1 = abi0.EV_AGENT_OP_BEGIN
+                                                                        a2 = 0
+                                                                        addr @a3, s_ev_tx_abort
+                                                                        a4 = 8
+                                                                        invoke pev.preview_bus_emit
+
                                                                         t0 = mem32[srv + McpServer.tx_open]
                                                                         if t0 == 0 then
                                                                             t0 = 1
@@ -1999,12 +2158,28 @@ mcp_handle_line:
                                                                             a2 -= a1
                                                                             invoke bb.push_bytes
                                                                         end
+
+                                                                        a0 = srv
+                                                                        a0 += McpServer.bus
+                                                                        a1 = abi0.EV_AGENT_OP_END
+                                                                        a2 = 0
+                                                                        addr @a3, s_ev_tx_abort
+                                                                        a4 = 8
+                                                                        invoke pev.preview_bus_emit
                                                                     else
                                                                         a0 = docp
                                                                         a1 = mem64[stack + frame.out_arr_tok]
                                                                         addr @a2, s_act_restore
                                                                         invoke js.token_equals
                                                                         if r0 ~= 0 then
+                                                                            a0 = srv
+                                                                            a0 += McpServer.bus
+                                                                            a1 = abi0.EV_AGENT_OP_BEGIN
+                                                                            a2 = 0
+                                                                            addr @a3, s_ev_restore
+                                                                            a4 = 10
+                                                                            invoke pev.preview_bus_emit
+
                                                                             a0 = docp
                                                                             a1 = mem64[stack + frame.args_tok]
                                                                             addr @a2, s_k_rev
@@ -2017,6 +2192,13 @@ mcp_handle_line:
                                                                                 addr @a2, s_err_bad_rev_end
                                                                                 a2 -= a1
                                                                                 invoke bb.push_bytes
+                                                                                a0 = srv
+                                                                                a0 += McpServer.bus
+                                                                                a1 = abi0.EV_AGENT_OP_END
+                                                                                a2 = 0
+                                                                                addr @a3, s_ev_restore
+                                                                                a4 = 10
+                                                                                invoke pev.preview_bus_emit
                                                                             else
                                                                                 a1 = r0
                                                                                 a0 = docp
@@ -2042,12 +2224,27 @@ mcp_handle_line:
                                                                                     addr @a2, s_err_bad_rev_end
                                                                                     a2 -= a1
                                                                                     invoke bb.push_bytes
+                                                                                    a0 = srv
+                                                                                    a0 += McpServer.bus
+                                                                                    a1 = abi0.EV_AGENT_OP_END
+                                                                                    a2 = 0
+                                                                                    addr @a3, s_ev_restore
+                                                                                    a4 = 10
+                                                                                    invoke pev.preview_bus_emit
                                                                                 else
                                                                                     mem64[stack + frame.rev_ptr] = r0
                                                                                     a2 = mem64[r0 + abi0.Revision.revision_id]
                                                                                     a0 = srv
                                                                                     a0 += McpServer.bus
                                                                                     a1 = abi0.EV_REVISION_COMMITTED
+                                                                                    addr @a3, s_ev_restore
+                                                                                    a4 = 10
+                                                                                    invoke pev.preview_bus_emit
+                                                                                    a0 = mem64[stack + frame.rev_ptr]
+                                                                                    a2 = mem64[a0 + abi0.Revision.revision_id]
+                                                                                    a0 = srv
+                                                                                    a0 += McpServer.bus
+                                                                                    a1 = abi0.EV_AGENT_OP_END
                                                                                     addr @a3, s_ev_restore
                                                                                     a4 = 10
                                                                                     invoke pev.preview_bus_emit
@@ -2097,6 +2294,14 @@ mcp_handle_line:
                                                         end
                                                     else
                                                         // ==== VERB 4: export ====
+                                                        a0 = srv
+                                                        a0 += McpServer.bus
+                                                        a1 = abi0.EV_AGENT_OP_BEGIN
+                                                        a2 = 0
+                                                        addr @a3, s_ev_export
+                                                        a4 = 6
+                                                        invoke pev.preview_bus_emit
+
                                                         a0 = docp
                                                         a1 = mem64[stack + frame.args_tok]
                                                         addr @a2, s_k_spec
@@ -2195,6 +2400,13 @@ mcp_handle_line:
                                                                 mem64[stack + frame.acq_rev] = t0
                                                             end
                                                         end
+                                                        a0 = srv
+                                                        a0 += McpServer.bus
+                                                        a1 = abi0.EV_AGENT_OP_END
+                                                        a2 = 0
+                                                        addr @a3, s_ev_export
+                                                        a4 = 6
+                                                        invoke pev.preview_bus_emit
                                                     end
                                                 end
                                             end
@@ -2272,7 +2484,7 @@ mcp_run_stdio:
         let r0 @ abi.ret0
         let t0 @ abi.t0
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(br: u8[48], resp_p: u64, rbuf: u8[16], lbuf_p: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(br: u8[48], resp_p: u64, lbuf_p: u64), align 16
             let srv @ abi.s0, brp @ abi.s1, rbufp @ abi.s2
             srv = a0
             addr_stack @brp, frame.br
@@ -2389,6 +2601,11 @@ mcp_cli_eval:
                 addr @a3, s_ev_eval
                 a4 = 4
                 invoke pev.preview_bus_emit
+                a0 = mem64[stack + frame.revp]
+                a2 = mem64[a0 + abi0.Revision.revision_id]
+                a0 = srv
+                addr_stack @a1, frame.tbb
+                invoke _mcp_check_lint_emit
 
                 // Print eval output
                 addr_stack @a0, frame.tbb
