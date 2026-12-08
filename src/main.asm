@@ -88,6 +88,9 @@ import "src/l5_lang/topics.asm" as topics
 import "src/l6_io/export.asm" as exp
 import "src/l6_io/codec_vox.asm" as vox
 import "src/l6_io/codec_extra.asm" as extio
+import "src/l6_io/codec/blend.asm" as blnd
+import "src/l6_io/codec/usd_scene.asm" as usdc
+import "src/l6_io/codec/image_io.asm" as imgio
 import "src/l7_runtime/wal_intent.asm" as wiw
 import "src/l7_runtime/preview/events.asm" as pev
 import "src/l7_runtime/preview/browser.asm" as brw
@@ -416,6 +419,9 @@ emit topics.text
 emit exp.text
 emit vox.text
 emit extio.text
+emit blnd.text
+emit usdc.text
+emit imgio.text
 emit wiw.text
 emit pev.text
 emit brw.text
@@ -437,7 +443,7 @@ s_cmd_mcp:           byte "mcp", 0
 s_cmd_eval:          byte "eval", 0
 
 s_version:
-    byte "regigigas 0.8.0-m8 (pure Kyogre assembly, 3-segment W^X ELF64)\n"
+    byte "regigigas 0.9.0-m9 (pure Kyogre assembly, 3-segment W^X ELF64)\n"
 s_version_end:
 
 s_usage:
@@ -461,6 +467,9 @@ emit seq.rodata
 emit tdata.rodata
 emit exp.rodata
 emit extio.rodata
+emit blnd.rodata
+emit usdc.rodata
+emit imgio.rodata
 emit wiw.rodata
 emit brw.rodata
 emit nwin.rodata

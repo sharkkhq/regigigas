@@ -27,10 +27,11 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l4_render/path_trace/gpu_kernel.asm src/l5_lang/eval.asm src/l5_lang/topics_data.asm \
            src/l5_lang/topics.asm src/l6_io/export.asm \
            src/l6_io/codec_vox.asm src/l6_io/codec_extra.asm \
+           src/l6_io/codec/blend.asm src/l6_io/codec/usd_scene.asm src/l6_io/codec/image_io.asm \
            src/l7_runtime/wal_intent.asm src/l7_runtime/preview/events.asm \
            src/l7_runtime/preview/browser.asm src/l7_runtime/preview/window.asm src/l7_runtime/mcp.asm
 
-.PHONY: all check test test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-render-core test-scene-bvh test-path-trace test-gpu-shader test-mesh-sdf test-qef-remesh test-sculpt test-uv-mikk test-armature test-constraints test-animation test-warp-cage test-rigid-sdf test-soft-cloth test-fluid-vol test-drawing test-compositor test-sequencer test-tracking test-wal test-preview-events test-preview-http test-preview-window test-m3 test-mcp clean
+.PHONY: all check test test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-render-core test-scene-bvh test-path-trace test-gpu-shader test-mesh-sdf test-qef-remesh test-sculpt test-uv-mikk test-armature test-constraints test-animation test-warp-cage test-rigid-sdf test-soft-cloth test-fluid-vol test-drawing test-compositor test-sequencer test-tracking test-blend-sdna test-usd-scene test-image-io test-wal test-preview-events test-preview-http test-preview-window test-m3 test-mcp clean
 
 all: regigigas
 
@@ -76,6 +77,9 @@ check:
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_compositor.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_sequencer.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_tracking.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_blend_sdna.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_usd_scene.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_image_io.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_wal_hardening.asm
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_preview_events.asm
 
@@ -370,6 +374,33 @@ test-tracking: tests/test_tracking.asm src/l3_domain/tracking/tracking.asm | tes
 	! readelf -lW tests/bin/test_tracking | grep -q 'INTERP'
 	./tests/bin/test_tracking
 
+test-blend-sdna: tests/test_blend_sdna.asm src/l6_io/codec/blend.asm src/l2_core/edit_mesh.asm | tests/bin
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_blend_sdna.asm
+	$(KYOGRE) build --target $(TARGET) --prune -I . tests/test_blend_sdna.asm -o tests/bin/test_blend_sdna
+	chmod +x tests/bin/test_blend_sdna
+	readelf -lW tests/bin/test_blend_sdna | grep -q 'GNU_STACK.*RW '
+	! readelf -lW tests/bin/test_blend_sdna | grep -q 'RWE'
+	! readelf -lW tests/bin/test_blend_sdna | grep -q 'INTERP'
+	./tests/bin/test_blend_sdna
+
+test-usd-scene: tests/test_usd_scene.asm src/l6_io/codec/usd_scene.asm src/l3_domain/rig/armature.asm | tests/bin
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_usd_scene.asm
+	$(KYOGRE) build --target $(TARGET) --prune -I . tests/test_usd_scene.asm -o tests/bin/test_usd_scene
+	chmod +x tests/bin/test_usd_scene
+	readelf -lW tests/bin/test_usd_scene | grep -q 'GNU_STACK.*RW '
+	! readelf -lW tests/bin/test_usd_scene | grep -q 'RWE'
+	! readelf -lW tests/bin/test_usd_scene | grep -q 'INTERP'
+	./tests/bin/test_usd_scene
+
+test-image-io: tests/test_image_io.asm src/l6_io/codec/image_io.asm | tests/bin
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(PORTABLE_HIDE) -I . tests/test_image_io.asm
+	$(KYOGRE) build --target $(TARGET) --prune -I . tests/test_image_io.asm -o tests/bin/test_image_io
+	chmod +x tests/bin/test_image_io
+	readelf -lW tests/bin/test_image_io | grep -q 'GNU_STACK.*RW '
+	! readelf -lW tests/bin/test_image_io | grep -q 'RWE'
+	! readelf -lW tests/bin/test_image_io | grep -q 'INTERP'
+	./tests/bin/test_image_io
+
 test-wal: tests/test_wal_hardening.asm src/l7_runtime/wal_intent.asm src/l0_abi/core.asm | tests/bin
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/test_wal_hardening.asm
 	$(KYOGRE) build --target $(TARGET) --prune -I . tests/test_wal_hardening.asm -o tests/bin/test_wal_hardening
@@ -401,7 +432,7 @@ test-mcp: regigigas tests/test_e2e_mcp.py
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . src/main.asm
 	python3 tests/test_e2e_mcp.py
 
-test: test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-render-core test-scene-bvh test-path-trace test-gpu-shader test-mesh-sdf test-qef-remesh test-sculpt test-uv-mikk test-armature test-constraints test-animation test-warp-cage test-rigid-sdf test-soft-cloth test-fluid-vol test-drawing test-compositor test-sequencer test-tracking test-wal test-preview-events test-mcp test-preview-http test-preview-window test-m3
+test: test-foundation test-f64 test-store test-mesh test-csg test-brick test-studio test-export test-eval test-topics test-eval-tape test-sdf test-graph-mods test-render-core test-scene-bvh test-path-trace test-gpu-shader test-mesh-sdf test-qef-remesh test-sculpt test-uv-mikk test-armature test-constraints test-animation test-warp-cage test-rigid-sdf test-soft-cloth test-fluid-vol test-drawing test-compositor test-sequencer test-tracking test-blend-sdna test-usd-scene test-image-io test-wal test-preview-events test-mcp test-preview-http test-preview-window test-m3
 
 clean:
 	rm -rf regigigas tests/bin build *.lst *.map *.dfg *.d

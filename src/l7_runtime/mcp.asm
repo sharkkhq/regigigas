@@ -16,6 +16,9 @@ import "src/l5_lang/topics.asm" as topics
 import "src/l6_io/export.asm" as exp
 import "src/l6_io/codec_vox.asm" as vox
 import "src/l6_io/codec_extra.asm" as extio
+import "src/l6_io/codec/blend.asm" as blnd
+import "src/l6_io/codec/usd_scene.asm" as usdc
+import "src/l6_io/codec/image_io.asm" as imgio
 import "src/l7_runtime/wal_intent.asm" as wiw
 import "src/l7_runtime/preview/events.asm" as pev
 import "std/abi/linux.asm" as sys
@@ -97,6 +100,14 @@ contract mcp_export_artifact
     outputs   abi.ret0
     clobbers  abi.volatile, flags
     stack_max 9216
+    stack_net 0
+end
+
+contract _mcp_export_m9
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 4096
     stack_net 0
 end
 
@@ -186,6 +197,11 @@ s_ext_ply:        byte ".ply"
 s_ext_3mf:        byte ".3mf"
 s_ext_svg:        byte ".svg"
 s_ext_otio:       byte ".otio"
+s_ext_blend:      byte ".blend"
+s_ext_usda:       byte ".usda"
+s_ext_exr:        byte ".exr"
+s_ext_qoi:        byte ".qoi"
+s_ext_hdr:        byte ".hdr"
 s_iso_sub:        byte "iso"
 s_pt_sub:         byte "pathtrace"
 s_pt_sub2:        byte "path_trace"
@@ -862,7 +878,20 @@ mcp_export_artifact:
                                                     addr_stack @a1, frame.exp_bb
                                                     invoke seq.seq_export_otio
                                                 else
-                                                    r0 = abi0.REGI_ERR_IO
+                                                    a0 = srv
+                                                    addr_stack @a1, frame.meshes
+                                                    a2 = mem64[stack + frame.mcnt]
+                                                    a3 = sp_ptr
+                                                    a4 = sp_len
+                                                    addr_stack @a5, frame.exp_bb
+                                                    invoke _mcp_export_m9
+                                                    if r0 == 1 then
+                                                        r0 = abi0.REGI_ERR_IO
+                                                    elseif r0 == 2 then
+                                                        // Already written via jailed mmap (.exr / .hdr)
+                                                        r0 = abi0.REGI_OK
+                                                        mem64[stack + frame.png_len] = r0
+                                                    end
                                                 end
                                             end
                                         end
@@ -875,14 +904,16 @@ mcp_export_artifact:
                     if r0 == 0 then
                         addr_stack @a0, frame.exp_bb
                         invoke bb.bb_len
-                        a4 = r0
-                        a0 = mem32[srv + McpServer.root_fd]
-                        a1 = sp_ptr
-                        a2 = sp_len
-                        a3 = mem64[srv + McpServer.work_base]
-                        movi @t0, MCP_OFF_EXP
-                        a3 += t0
-                        invoke mcp_write_jailed
+                        if r0 >u 0 then
+                            a4 = r0
+                            a0 = mem32[srv + McpServer.root_fd]
+                            a1 = sp_ptr
+                            a2 = sp_len
+                            a3 = mem64[srv + McpServer.work_base]
+                            movi @t0, MCP_OFF_EXP
+                            a3 += t0
+                            invoke mcp_write_jailed
+                        end
                     end
                 end
 
@@ -895,6 +926,172 @@ mcp_export_artifact:
                     a4 = sp_len
                     invoke wiw.wal_intent_log
                     r0 = abi0.REGI_OK
+                end
+            end
+        end
+        ret
+    end
+
+// ---- M9 Interchange Export Dispatcher (.blend 504.13, .usda, .qoi, .exr, .hdr) ----
+// _mcp_export_m9(arg0=*McpServer, arg1=**EditMesh, arg2=mcnt, arg3=sp_ptr, arg4=sp_len, arg5=*ByteBuf exp_bb)
+// -> ret0 = 0 (wrote into exp_bb) | 2 (wrote jailed mmap directly) | 1 (not M9 ext) | <0 err
+align 4
+_mcp_export_m9:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0
+        let t0 @ abi.t0
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(tmp_bb: u8[32], mcnt: u64, sp_l: u64, exp_bb: u64, m_ptr: u64, m_sz: u64, res: i64), align 16
+            let srv @ abi.s0, mlist @ abi.s1, sp_p @ abi.s2, is_exr @ abi.s3
+            srv = a0
+            mlist = a1
+            mem64[stack + frame.mcnt] = a2
+            sp_p = a3
+            mem64[stack + frame.sp_l] = a4
+            mem64[stack + frame.exp_bb] = a5
+
+            // 1. Check .blend (6 bytes)
+            t0 = mem64[stack + frame.sp_l]
+            if t0 >=u 6 then
+                a0 = sp_p
+                a0 += t0
+                a0 -= 6
+                addr @a1, s_ext_blend
+                a2 = 6
+                invoke mem.eq
+            else
+                r0 = 0
+            end
+            if r0 ~= 0 then
+                a0 = mlist
+                a1 = mem64[stack + frame.mcnt]
+                a2 = mem64[stack + frame.exp_bb]
+                invoke blnd.blend_write_meshes
+            else
+                // 2. Check .usda (5 bytes)
+                t0 = mem64[stack + frame.sp_l]
+                if t0 >=u 5 then
+                    a0 = sp_p
+                    a0 += t0
+                    a0 -= 5
+                    addr @a1, s_ext_usda
+                    a2 = 5
+                    invoke mem.eq
+                else
+                    r0 = 0
+                end
+                if r0 ~= 0 then
+                    a0 = mlist
+                    a1 = mem64[stack + frame.mcnt]
+                    a2 = mem64[stack + frame.exp_bb]
+                    invoke usdc.export_usda
+                else
+                    // 3. Check .qoi (4 bytes)
+                    t0 = mem64[stack + frame.sp_l]
+                    if t0 >=u 4 then
+                        a0 = sp_p
+                        a0 += t0
+                        a0 -= 4
+                        addr @a1, s_ext_qoi
+                        a2 = 4
+                        invoke mem.eq
+                    else
+                        r0 = 0
+                    end
+                    if r0 ~= 0 then
+                        a0 = srv
+                        a0 += McpServer.fb
+                        a1 = mlist
+                        a2 = mem64[stack + frame.mcnt]
+                        invoke studio.studio_render_quad_png
+                        a0 = mem64[srv + McpServer.fb + studio.StudioFb.rgba]
+                        movi @a1, 512
+                        movi @a2, 512
+                        a3 = mem64[stack + frame.exp_bb]
+                        invoke imgio.qoi_encode_rgba8
+                    else
+                        // 4. Check .exr or .hdr (4 bytes; uses temp 3 MiB mmap so full 512x512 EXR/HDR fits!)
+                        is_exr = 0
+                        t0 = mem64[stack + frame.sp_l]
+                        if t0 >=u 4 then
+                            a0 = sp_p
+                            a0 += t0
+                            a0 -= 4
+                            addr @a1, s_ext_exr
+                            a2 = 4
+                            invoke mem.eq
+                            if r0 ~= 0 then
+                                is_exr = 1
+                            else
+                                t0 = mem64[stack + frame.sp_l]
+                                a0 = sp_p
+                                a0 += t0
+                                a0 -= 4
+                                addr @a1, s_ext_hdr
+                                a2 = 4
+                                invoke mem.eq
+                                if r0 ~= 0 then
+                                    is_exr = 2
+                                end
+                            end
+                        end
+
+                        if is_exr == 0 then
+                            r0 = 1
+                        else
+                            a0 = srv
+                            a0 += McpServer.fb
+                            a1 = mlist
+                            a2 = mem64[stack + frame.mcnt]
+                            invoke studio.studio_render_quad_png
+
+                            movi @a0, 3145728               // 3 MiB
+                            mem64[stack + frame.m_sz] = a0
+                            a1 = sys.PROT_READ | sys.PROT_WRITE
+                            invoke linux.mmap_anon
+                            if r0 <s 0 then
+                                r0 = abi0.REGI_ERR_OOM
+                            else
+                                mem64[stack + frame.m_ptr] = r0
+                                a1 = r0
+                                addr_stack @a0, frame.tmp_bb
+                                a2 = mem64[stack + frame.m_sz]
+                                invoke bb.bb_init
+
+                                a0 = mem64[srv + McpServer.fb + studio.StudioFb.rgba]
+                                movi @a1, 512
+                                movi @a2, 512
+                                addr_stack @a3, frame.tmp_bb
+                                if is_exr == 1 then
+                                    invoke imgio.exr_encode_rgba8
+                                else
+                                    invoke imgio.hdr_encode_rgba8
+                                end
+                                mem64[stack + frame.res] = r0
+                                if r0 == 0 then
+                                    addr_stack @a0, frame.tmp_bb
+                                    invoke bb.bb_len
+                                    a4 = r0
+                                    a0 = mem32[srv + McpServer.root_fd]
+                                    a1 = sp_p
+                                    a2 = mem64[stack + frame.sp_l]
+                                    a3 = mem64[stack + frame.m_ptr]
+                                    invoke mcp_write_jailed
+                                    if r0 == 0 then
+                                        t0 = 2
+                                        mem64[stack + frame.res] = t0
+                                    else
+                                        mem64[stack + frame.res] = r0
+                                    end
+                                end
+                                a0 = mem64[stack + frame.m_ptr]
+                                a1 = mem64[stack + frame.m_sz]
+                                invoke linux.munmap
+                                r0 = mem64[stack + frame.res]
+                            end
+                        end
+                    end
                 end
             end
         end

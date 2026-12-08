@@ -34,7 +34,7 @@ def main() -> None:
 
     # 1. CLI --version & spec
     v = subprocess.run([REGI, "--version"], capture_output=True, text=True, check=True)
-    assert "regigigas 0.8.0-m8" in v.stdout
+    assert "regigigas 0.9.0-m9" in v.stdout
     sp = subprocess.run([REGI, "spec"], capture_output=True, text=True, check=True)
     assert "Regigigas script:" in sp.stdout
 
@@ -326,10 +326,24 @@ def main() -> None:
     assert otio_doc["OTIO_SCHEMA"] == "Timeline.1"
     assert len(otio_doc["tracks"]["children"][0]["children"]) == 2
 
+    # 2f. M9 Full Production Interchange: .blend 504.13, .usda, .exr, .qoi, .hdr (all 14 formats!)
+    for fname in ("cli_m9.blend", "cli_m9.usda", "cli_m9.exr", "cli_m9.qoi", "cli_m9.hdr"):
+        subprocess.run([REGI, "eval", script_bracket, "--out", fname], cwd=WS, capture_output=True, text=True, check=True)
+    bdata = open(f"{WS}/cli_m9.blend", "rb").read()
+    assert bdata[:17] == b"BLENDER17-01v0504" and b"SDNA" in bdata and b"ENDB" in bdata
+    udata = open(f"{WS}/cli_m9.usda").read()
+    assert udata.startswith("#usda 1.0") and 'def Mesh "Part_0"' in udata and 'def Mesh "Part_1"' in udata
+    edata = open(f"{WS}/cli_m9.exr", "rb").read()
+    assert edata[:4] == b"\x76\x2f\x31\x01" and len(edata) > 2_000_000
+    qdata = open(f"{WS}/cli_m9.qoi", "rb").read()
+    assert qdata[:4] == b"qoif" and struct.unpack_from(">II", qdata, 4) == (512, 512) and qdata[-8:] == b"\x00\x00\x00\x00\x00\x00\x00\x01"
+    hdata = open(f"{WS}/cli_m9.hdr", "rb").read()
+    assert hdata.startswith(b"#?RADIANCE\n") and b"-Y 512 +X 512\n" in hdata and len(hdata) > 1_000_000
+
     print(
         f"PASS: test_e2e_mcp ({os.path.getsize(REGI)} B binary; CLI bevel+CSG+4-view PNG in {cli_ms:.1f}ms; "
-        f"M5-M8 sculpt+IK+cloth+drawing+Compositor/Sequencer+OTIO WT=ok; "
-        f"all 9 formats PNG/SVG/OBJ/STL/PLY/GLB/3MF/VOX/OTIO valid; WAL1 + openat2 jail + CAS + O(1) restore)"
+        f"M5-M9 sculpt+IK+cloth+drawing+Comp/Seq+OTIO+.blend504+.usda+.exr+.qoi+.hdr WT=ok; "
+        f"all 14 formats valid; WAL1 + openat2 jail + CAS + O(1) restore)"
     )
 
 
