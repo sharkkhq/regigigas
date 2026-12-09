@@ -15,6 +15,7 @@ REGI_ERR_UNSUP      = -8
 REGI_ERR_CANCELLED  = -9
 REGI_ERR_CYCLE      = -10
 REGI_ERR_LIPSCHITZ  = -11
+REGI_ERR_NOTFOUND   = -12
 
 // ---- All 39 Record Kinds (1..39; 0 = KIND_NONE) ----
 enum Kind

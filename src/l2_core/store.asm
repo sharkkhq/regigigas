@@ -27,6 +27,7 @@ MAX_TRIE      = 1024              // Persistent TrieNode slab slots
 MAX_RECS      = 2048              // Persistent RecordChunk slab slots
 MAX_RECLAIM   = 256               // Deferred EBR reclamation queue capacity
 ANY_BASE      = 0xFFFFFFFFFFFFFFFF
+REGI_ERR_NOTFOUND = abi0.REGI_ERR_NOTFOUND  // Record/handle not found in store trie
 
 // ---- Persistent 64-way Radix Trie Node (576 bytes = 64 B Chunk hdr + 512 B u64[64]) ----
 struct TrieNode, layout=c
@@ -68,8 +69,9 @@ struct StoreTx, layout=c
 	record_count:   u32                 // +24  active record count in working trie
 	active:         u32                 // +28  1 = open, 0 = closed
 	next_slot_snap: u32                 // +32  next_slot snapshot for rollback
-	_pad0:          u32                 // +36
-	_reserved:      u8[24]              // +40..63
+	dirty:          u32                 // +36  1 = tx has uncommitted mutations
+	store_ptr:      u64                 // +40  *Store owning this transaction
+	_reserved:      u8[16]              // +48..63
 end
 assert StoreTx.SIZE == 64
 
@@ -78,7 +80,8 @@ struct StoreSavepoint, layout=c
 	work_root_trie: u64                 // +0
 	record_count:   u32                 // +8
 	next_slot_snap: u32                 // +12
-	_pad0:          u64                 // +16
+	dirty:          u32                 // +16
+	_pad0:          u32                 // +20
 end
 assert StoreSavepoint.SIZE == 24
 
@@ -234,6 +237,14 @@ contract tx_upsert
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
 	stack_max 2880
+	stack_net 0
+end
+
+contract tx_delete
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 640
 	stack_net 0
 end
 
@@ -892,6 +903,9 @@ tx_begin:
 					mem32[tx + StoreTx.record_count] = t1:32
 					t1 = mem32[st + Store.next_slot]
 					mem32[tx + StoreTx.next_slot_snap] = t1:32
+					t1 = 0
+					mem32[tx + StoreTx.dirty] = t1:32
+					mem64[tx + StoreTx.store_ptr] = st
 					t1 = 1
 					mem32[tx + StoreTx.active] = t1:32
 					r0 = abi0.REGI_OK
@@ -908,6 +922,9 @@ tx_begin:
 				mem32[tx + StoreTx.record_count] = t1:32
 				t1 = mem32[st + Store.next_slot]
 				mem32[tx + StoreTx.next_slot_snap] = t1:32
+				t1 = 0
+				mem32[tx + StoreTx.dirty] = t1:32
+				mem64[tx + StoreTx.store_ptr] = st
 				t1 = 1
 				mem32[tx + StoreTx.active] = t1:32
 				r0 = abi0.REGI_OK
@@ -927,6 +944,8 @@ tx_savepoint:
 		mem32[svp + StoreSavepoint.record_count] = t0:32
 		t0 = mem32[tx + StoreTx.next_slot_snap]
 		mem32[svp + StoreSavepoint.next_slot_snap] = t0:32
+		t0 = mem32[tx + StoreTx.dirty]
+		mem32[svp + StoreSavepoint.dirty] = t0:32
 		ret
 	end
 
@@ -957,6 +976,8 @@ tx_rollback:
 			mem32[tx + StoreTx.record_count] = t0:32
 			t0 = mem32[svp + StoreSavepoint.next_slot_snap]
 			mem32[tx + StoreTx.next_slot_snap] = t0:32
+			t0 = mem32[svp + StoreSavepoint.dirty]
+			mem32[tx + StoreTx.dirty] = t0:32
 		end
 		ret
 	end
@@ -986,6 +1007,8 @@ tx_abort:
 				t0 = 0
 				mem64[tx + StoreTx.work_root_trie] = t0
 				mem64[tx + StoreTx.base_rev_ptr] = t0
+				mem64[tx + StoreTx.store_ptr] = t0
+				mem32[tx + StoreTx.dirty] = t0:32
 				mem32[tx + StoreTx.active] = t0:32
 			end
 		end
@@ -1328,9 +1351,250 @@ tx_upsert:
 									t1 += 1
 									mem32[tx + StoreTx.record_count] = t1:32
 								end
+								t0 = 1
+								mem32[tx + StoreTx.dirty] = t0:32
 
 								r0 = mem64[stack + frame.new_rec]
 								r1 = abi0.REGI_OK
+							end
+						end
+					end
+				end
+			end
+		end
+		ret
+	end
+
+// tx_delete(arg0=*StoreTx, arg1=handle) -> ret0=REGI_OK / REGI_ERR_NOTFOUND / REGI_ERR_INVAL / REGI_ERR_OOM
+// Removes the record at handle's slot via O(1) Copy-on-Write path cloning so prior revisions stay immutable.
+align 4
+tx_delete:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(slot: u64, l0_idx: u64, l1_idx: u64, old_leaf: u64, new_root: u64, new_leaf: u64, idx: u64, has_sib: u64), align 16
+			let tx @ abi.s0, st @ abi.s1, hdl @ abi.s2, p @ abi.s3, q @ abi.s4
+			tx = a0
+			hdl = a1
+
+			t0 = mem32[tx + StoreTx.active]
+			st = mem64[tx + StoreTx.store_ptr]
+			if t0 == 0 then
+				r0 = abi0.REGI_ERR_INVAL
+			elseif st == 0 then
+				r0 = abi0.REGI_ERR_INVAL
+			else
+				// Extract slot = handle & 0xFFFFFF
+				t0 = hdl
+				movi @t1, 0xFFFFFF
+				t0 &= t1
+				mem64[stack + frame.slot] = t0
+
+				movi @t1, MAX_SLOTS
+				if t0 >=u t1 then
+					r0 = REGI_ERR_NOTFOUND
+				else
+					p = mem64[tx + StoreTx.work_root_trie]
+					if p == 0 then
+						r0 = REGI_ERR_NOTFOUND
+					else
+						t1 = t0
+						t1 >>= 6
+						mem64[stack + frame.l0_idx] = t1
+						t1 <<= 3
+						t1 += p
+						q = mem64[t1 + TrieNode.entries]
+						if q == 0 then
+							r0 = REGI_ERR_NOTFOUND
+						else
+							mem64[stack + frame.old_leaf] = q
+							t1 = t0
+							t1 &= 63
+							mem64[stack + frame.l1_idx] = t1
+							t1 <<= 3
+							t1 += q
+							a0 = mem64[t1 + TrieNode.entries]
+							if a0 == 0 then
+								r0 = REGI_ERR_NOTFOUND
+							else
+								// Verify exact handle (generation + kind + slot)
+								t0 = mem64[a0 + RecordChunk.rec + abi0.Record.handle]
+								if t0 ~= hdl then
+									r0 = REGI_ERR_NOTFOUND
+								else
+									// Allocate CoW root TrieNode (L0)
+									a0 = st
+									a0 += Store.trie_pool
+									invoke slab.alloc
+									if r1 ~= 0 then
+										r0 = abi0.REGI_ERR_OOM
+									else
+										mem64[stack + frame.new_root] = r0
+										p = r0
+										t0 = 1
+										mem32[p + abi0.Chunk.refcount] = t0:32
+
+										// Copy old L0 entries, clear replaced L0 slot before retaining siblings
+										q = mem64[tx + StoreTx.work_root_trie]
+										a0 = p
+										a0 += TrieNode.entries
+										a1 = q
+										a1 += TrieNode.entries
+										a2 = 512
+										invoke mem.copy
+
+										t0 = mem64[stack + frame.l0_idx]
+										t0 <<= 3
+										t0 += p
+										t1 = 0
+										mem64[t0 + TrieNode.entries] = t1
+
+										t0 = 0
+										mem64[stack + frame.idx] = t0
+										while t0 <u 64 do
+											t1 = t0
+											t1 <<= 3
+											t1 += p
+											a0 = mem64[t1 + TrieNode.entries]
+											if a0 ~= 0 then
+												invoke _chunk_retain
+											end
+											t0 = mem64[stack + frame.idx]
+											t0 += 1
+											mem64[stack + frame.idx] = t0
+										end
+
+										// Check if old_leaf has any remaining sibling entries besides l1_idx
+										q = mem64[stack + frame.old_leaf]
+										t0 = 0
+										mem64[stack + frame.has_sib] = t0
+										a1 = mem64[stack + frame.l1_idx]
+										while t0 <u 64 do
+											if t0 ~= a1 then
+												t1 = t0
+												t1 <<= 3
+												t1 += q
+												a0 = mem64[t1 + TrieNode.entries]
+												if a0 ~= 0 then
+													t1 = 1
+													mem64[stack + frame.has_sib] = t1
+													break
+												end
+											end
+											t0 += 1
+										end
+
+										t0 = mem64[stack + frame.has_sib]
+										if t0 ~= 0 then
+											// Allocate CoW leaf TrieNode (L1) for remaining siblings
+											a0 = st
+											a0 += Store.trie_pool
+											invoke slab.alloc
+											if r1 ~= 0 then
+												// Roll back retained sibling L1 leaves & free new_root
+												p = mem64[stack + frame.new_root]
+												t0 = 0
+												mem64[stack + frame.idx] = t0
+												while t0 <u 64 do
+													t1 = t0
+													t1 <<= 3
+													t1 += p
+													a1 = mem64[t1 + TrieNode.entries]
+													if a1 ~= 0 then
+														a0 = st
+														a2 = 1
+														invoke _trie_release
+													end
+													t0 = mem64[stack + frame.idx]
+													t0 += 1
+													mem64[stack + frame.idx] = t0
+												end
+												a0 = st
+												a0 += Store.trie_pool
+												a1 = p
+												invoke slab.free
+												r0 = abi0.REGI_ERR_OOM
+											else
+												mem64[stack + frame.new_leaf] = r0
+												p = r0
+												t0 = 1
+												mem32[p + abi0.Chunk.refcount] = t0:32
+
+												q = mem64[stack + frame.old_leaf]
+												a0 = p
+												a0 += TrieNode.entries
+												a1 = q
+												a1 += TrieNode.entries
+												a2 = 512
+												invoke mem.copy
+
+												t0 = mem64[stack + frame.l1_idx]
+												t0 <<= 3
+												t0 += p
+												t1 = 0
+												mem64[t0 + TrieNode.entries] = t1
+
+												t0 = 0
+												mem64[stack + frame.idx] = t0
+												while t0 <u 64 do
+													t1 = t0
+													t1 <<= 3
+													t1 += p
+													a0 = mem64[t1 + TrieNode.entries]
+													if a0 ~= 0 then
+														invoke _chunk_retain
+													end
+													t0 = mem64[stack + frame.idx]
+													t0 += 1
+													mem64[stack + frame.idx] = t0
+												end
+
+												// Install new_leaf into new_root[l0_idx]
+												t0 = mem64[stack + frame.l0_idx]
+												t0 <<= 3
+												t1 = mem64[stack + frame.new_root]
+												t0 += t1
+												mem64[t0 + TrieNode.entries] = p
+
+												// Swap tx.work_root_trie -> new_root & release old working root
+												a1 = mem64[tx + StoreTx.work_root_trie]
+												t0 = mem64[stack + frame.new_root]
+												mem64[tx + StoreTx.work_root_trie] = t0
+												a0 = st
+												a2 = 0
+												invoke _trie_release
+
+												t0 = mem32[tx + StoreTx.record_count]
+												if t0 >u 0 then
+													t0 -= 1
+													mem32[tx + StoreTx.record_count] = t0:32
+												end
+												t0 = 1
+												mem32[tx + StoreTx.dirty] = t0:32
+												r0 = abi0.REGI_OK
+											end
+										else
+											// Leaf is now empty; new_root[l0_idx] is already 0
+											a1 = mem64[tx + StoreTx.work_root_trie]
+											t0 = mem64[stack + frame.new_root]
+											mem64[tx + StoreTx.work_root_trie] = t0
+											a0 = st
+											a2 = 0
+											invoke _trie_release
+
+											t0 = mem32[tx + StoreTx.record_count]
+											if t0 >u 0 then
+												t0 -= 1
+												mem32[tx + StoreTx.record_count] = t0:32
+											end
+											t0 = 1
+											mem32[tx + StoreTx.dirty] = t0:32
+											r0 = abi0.REGI_OK
+										end
+									end
+								end
 							end
 						end
 					end
@@ -1484,6 +1748,8 @@ tx_commit:
 						t0 = 0
 						mem64[tx + StoreTx.work_root_trie] = t0
 						mem64[tx + StoreTx.base_rev_ptr] = t0
+						mem64[tx + StoreTx.store_ptr] = t0
+						mem32[tx + StoreTx.dirty] = t0:32
 						mem32[tx + StoreTx.active] = t0:32
 
 						r0 = nrev

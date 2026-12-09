@@ -25,6 +25,14 @@ contract run_tests
 	stack_net 0
 end
 
+contract _test_hardening
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 1792
+	stack_net 0
+end
+
 align 16
 emit elf_exe.start_main(entry_fn=run_tests)
 
@@ -341,12 +349,20 @@ run_tests:
 																								elseif t1 ~= 0 then
 																									r0 = 23
 																								else
-																									a0 = 1
-																									addr @a1, s_pass
-																									addr @a2, s_pass_end
-																									a2 -= a1
-																									invoke linux.write_all
-																									r0 = 0
+																									// 10. Hardening regressions (orientation, pinch vert, NaN, far-origin vol, exact narrow-phase contacts)
+																									a0 = ma
+																									a1 = mb
+																									a2 = ia
+																									a3 = ib
+																									invoke _test_hardening
+																									if r0 == 0 then
+																										a0 = 1
+																										addr @a1, s_pass
+																										addr @a2, s_pass_end
+																										a2 -= a1
+																										invoke linux.write_all
+																										r0 = 0
+																									end
 																								end
 																							end
 																						end
@@ -369,6 +385,423 @@ run_tests:
 					end
 				end
 			end
+		end
+		ret
+	end
+
+// _test_hardening(arg0=*EditMesh ma, arg1=*EditMesh mb, arg2=*MeshInvariants ia, arg3=*MeshInvariants ib) -> ret0=0 or fail code 30..59
+align 4
+_test_hardening:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			let ma @ abi.s0, mb @ abi.s1, ia @ abi.s2, ib @ abi.s3, err @ abi.s4
+			ma = a0
+			mb = a1
+			ia = a2
+			ib = a3
+			err = 0
+
+			// 10a. Flipped-face cube -> nm_edges > 0 and watertight == 0
+			a0 = ma
+			movi @a1, fm.F64_TWO
+			movi @a2, fm.F64_TWO
+			movi @a3, fm.F64_TWO
+			invoke em.make_box
+			if r0 ~= 0 then
+				err = 30
+			else
+				// Swap tris_i1[0] <-> tris_i2[0] to invert face 0 winding
+				a0 = mem64[ma + abi0.EditMesh.tris_i1]
+				a1 = mem64[ma + abi0.EditMesh.tris_i2]
+				t0 = mem32[a0]
+				t1 = mem32[a1]
+				mem32[a0] = t1:32
+				mem32[a1] = t0:32
+
+				a0 = ma
+				a1 = ia
+				invoke em.compute_invariants
+				t0 = mem32[ia + abi0.MeshInvariants.nm_edges]
+				t1 = mem32[ia + abi0.MeshInvariants.watertight]
+				if t0 == 0 then
+					err = 31
+				elseif t1 ~= 0 then
+					err = 32
+				end
+				a0 = ma
+				invoke em.free
+			end
+
+			// 10b. Pinched-vertex hourglass (2 outward tetrahedra sharing v0=(0,0,0)) -> nm==0, b==0, watertight==0!
+			if err == 0 then
+				a0 = ma
+				a1 = 16
+				a2 = 16
+				invoke em.init
+				if r0 ~= 0 then
+					err = 33
+				else
+					// v0 = (0, 0, 0)
+					a0 = ma
+					a1 = 0
+					a2 = 0
+					a3 = 0
+					invoke em.add_vertex
+					// v1 = (1, 0, 1)
+					a0 = ma
+					movi @a1, fm.F64_ONE
+					a2 = 0
+					movi @a3, fm.F64_ONE
+					invoke em.add_vertex
+					// v2 = (0, 1, 1)
+					a0 = ma
+					a1 = 0
+					movi @a2, fm.F64_ONE
+					movi @a3, fm.F64_ONE
+					invoke em.add_vertex
+					// v3 = (0, 0, 2)
+					a0 = ma
+					a1 = 0
+					a2 = 0
+					movi @a3, fm.F64_TWO
+					invoke em.add_vertex
+					// v4 = (-1, 0, -1)
+					a0 = ma
+					movi @a1, fm.F64_NEG_ONE
+					a2 = 0
+					movi @a3, fm.F64_NEG_ONE
+					invoke em.add_vertex
+					// v5 = (0, -1, -1)
+					a0 = ma
+					a1 = 0
+					movi @a2, fm.F64_NEG_ONE
+					movi @a3, fm.F64_NEG_ONE
+					invoke em.add_vertex
+					// v6 = (0, 0, -2)
+					a0 = ma
+					a1 = 0
+					a2 = 0
+					movi @a3, 0xC000000000000000    // -2.0
+					invoke em.add_vertex
+
+					// Tet A outward CCW faces: (0,2,1), (0,1,3), (0,3,2), (1,2,3)
+					a0 = ma
+					a1 = 0
+					a2 = 2
+					a3 = 1
+					a4 = 0
+					invoke em.add_triangle
+					a0 = ma
+					a1 = 0
+					a2 = 1
+					a3 = 3
+					a4 = 0
+					invoke em.add_triangle
+					a0 = ma
+					a1 = 0
+					a2 = 3
+					a3 = 2
+					a4 = 0
+					invoke em.add_triangle
+					a0 = ma
+					a1 = 1
+					a2 = 2
+					a3 = 3
+					a4 = 0
+					invoke em.add_triangle
+
+					// Tet B outward CCW faces: (0,4,5), (0,6,4), (0,5,6), (4,6,5)
+					a0 = ma
+					a1 = 0
+					a2 = 4
+					a3 = 5
+					a4 = 0
+					invoke em.add_triangle
+					a0 = ma
+					a1 = 0
+					a2 = 6
+					a3 = 4
+					a4 = 0
+					invoke em.add_triangle
+					a0 = ma
+					a1 = 0
+					a2 = 5
+					a3 = 6
+					a4 = 0
+					invoke em.add_triangle
+					a0 = ma
+					a1 = 4
+					a2 = 6
+					a3 = 5
+					a4 = 0
+					invoke em.add_triangle
+
+					a0 = ma
+					a1 = ia
+					invoke em.compute_invariants
+					t0 = mem32[ia + abi0.MeshInvariants.nm_edges]
+					t1 = mem32[ia + abi0.MeshInvariants.b_edges]
+					a0 = mem32[ia + abi0.MeshInvariants.watertight]
+					if t0 ~= 0 then
+						err = 34
+					elseif t1 ~= 0 then
+						err = 35
+					elseif a0 ~= 0 then
+						err = 36
+					end
+					a0 = ma
+					invoke em.free
+				end
+			end
+
+			// 10c. NaN vertex guard -> watertight == 0
+			if err == 0 then
+				a0 = ma
+				movi @a1, fm.F64_ONE
+				movi @a2, fm.F64_ONE
+				movi @a3, fm.F64_ONE
+				invoke em.make_box
+				a0 = mem64[ma + abi0.EditMesh.verts_x]
+				movi @t0, 0x7FF8000000000000        // quiet NaN
+				mem64[a0] = t0
+				a0 = ma
+				a1 = ia
+				invoke em.compute_invariants
+				t0 = mem32[ia + abi0.MeshInvariants.watertight]
+				if t0 ~= 0 then
+					err = 37
+				end
+				a0 = ma
+				invoke em.free
+			end
+
+			// 10c2. Scale-invariant compactness guard: paper-thin box (1000 x 1000 x 1e-9) -> watertight == 0
+			if err == 0 then
+				a0 = ma
+				movi @a1, 0x408F400000000000        // 1000.0
+				movi @a2, 0x408F400000000000        // 1000.0
+				movi @a3, 0x3E112E0BE826D695        // 1e-9
+				invoke em.make_box
+				a0 = ma
+				a1 = ia
+				invoke em.compute_invariants
+				t0 = mem32[ia + abi0.MeshInvariants.watertight]
+				if t0 ~= 0 then
+					err = 47
+				end
+				a0 = ma
+				invoke em.free
+			end
+
+			// 10c3. Degenerate zero-area triangle guard (collapse box thickness to 0) -> watertight == 0
+			if err == 0 then
+				a0 = ma
+				movi @a1, fm.F64_ONE
+				movi @a2, fm.F64_ONE
+				a3 = 0
+				invoke em.make_box
+				a0 = ma
+				a1 = ia
+				invoke em.compute_invariants
+				t0 = mem32[ia + abi0.MeshInvariants.watertight]
+				if t0 ~= 0 then
+					err = 48
+				end
+				a0 = ma
+				invoke em.free
+			end
+
+			// 10d. Far-from-origin box move((10000, 10000, 10000)) preserves accurate volume (24.0)
+			if err == 0 then
+				a0 = ma
+				movi @a1, fm.F64_TWO                // 2.0
+				movi @a2, 0x4008000000000000        // 3.0
+				movi @a3, 0x4010000000000000        // 4.0
+				invoke em.make_box
+				a0 = ma
+				movi @a1, 0x40C3880000000000        // 10000.0
+				movi @a2, 0x40C3880000000000        // 10000.0
+				movi @a3, 0x40C3880000000000        // 10000.0
+				invoke em.move
+				a0 = ma
+				a1 = ia
+				invoke em.compute_invariants
+				t0 = mem32[ia + abi0.MeshInvariants.watertight]
+				if t0 ~= 1 then
+					err = 38
+				else
+					a0 = mem64[ia + abi0.MeshInvariants.volume]
+					movi @a1, 0x4038000000000000    // 24.0
+					invoke fm.sub
+					a0 := r0
+					invoke fm.abs
+					a0 := r0
+					movi @a1, 0x3E112E0BE826D695    // 1e-9
+					invoke fm.cmp_lt
+					if r0 == 0 then
+						err = 39
+					end
+				end
+				a0 = ma
+				invoke em.free
+			end
+
+			// 10e. Exact narrow-phase contact: rotated bar & corner box with OVERLAPPING AABBs -> SEPARATED with dist > 0.5!
+			if err == 0 then
+				a0 = ma
+				movi @a1, 0x4010000000000000        // 4.0
+				movi @a2, fm.F64_HALF               // 0.5
+				movi @a3, fm.F64_ONE                // 1.0
+				invoke em.make_box
+				a0 = ma
+				a1 = 0
+				a2 = 0
+				movi @a3, 0x4046800000000000        // 45.0 deg around Z
+				invoke em.rotate_xyz
+
+				a0 = mb
+				movi @a1, fm.F64_HALF               // 0.5
+				movi @a2, fm.F64_HALF               // 0.5
+				movi @a3, fm.F64_ONE                // 1.0
+				invoke em.make_box
+				a0 = mb
+				movi @a1, fm.F64_NEG_ONE            // -1.0
+				movi @a2, fm.F64_ONE                // +1.0
+				a3 = 0
+				invoke em.move
+
+				// Sanity: confirm their AABBs actually overlap (AABB-only check_contact returns OVERLAPPING)
+				a0 = ma
+				a1 = ia
+				invoke em.compute_aabb
+				a0 = mb
+				a1 = ib
+				invoke em.compute_aabb
+				a0 = ia
+				a1 = ib
+				movi @a2, 0x3EB0C6F7A0B5ED8D        // 1e-6
+				invoke em.check_contact
+				if r0 ~= em.ContactKind.OVERLAPPING then
+					err = 40
+				else
+					// Exact narrow-phase check_contact_meshes MUST report SEPARATED with exact positive distance (~0.81)
+					a0 = ma
+					a1 = mb
+					movi @a2, 0x3EB0C6F7A0B5ED8D    // 1e-6
+					invoke em.check_contact_meshes
+					if r0 ~= em.ContactKind.SEPARATED then
+						err = 41
+					else
+						a0 = r1
+						movi @a1, fm.F64_HALF       // 0.5
+						invoke fm.cmp_gt
+						if r0 == 0 then
+							err = 42
+						end
+					end
+				end
+				a0 = ma
+				invoke em.free
+				a0 = mb
+				invoke em.free
+			end
+
+			// 10f. Exact narrow-phase contact: flush offset boxes -> TOUCHING; intersecting -> OVERLAPPING
+			if err == 0 then
+				a0 = ma
+				movi @a1, fm.F64_TWO
+				movi @a2, fm.F64_TWO
+				movi @a3, fm.F64_TWO
+				invoke em.make_box
+
+				a0 = mb
+				movi @a1, fm.F64_TWO
+				movi @a2, fm.F64_TWO
+				movi @a3, fm.F64_TWO
+				invoke em.make_box
+				a0 = mb
+				movi @a1, fm.F64_TWO                // flush at x = 1.0
+				movi @a2, fm.F64_HALF               // offset +0.5 in Y
+				a3 = 0
+				invoke em.move
+
+				a0 = ma
+				a1 = mb
+				movi @a2, 0x3EB0C6F7A0B5ED8D        // 1e-6
+				invoke em.check_contact_meshes
+				if r0 ~= em.ContactKind.TOUCHING then
+					err = 43
+				end
+
+				// Move mb by (-0.5, 0, 0) -> strict piercing overlap -> OVERLAPPING
+				if err == 0 then
+					a0 = mb
+					movi @a1, 0xBFE0000000000000    // -0.5
+					a2 = 0
+					a3 = 0
+					invoke em.move
+					a0 = ma
+					a1 = mb
+					movi @a2, 0x3EB0C6F7A0B5ED8D
+					invoke em.check_contact_meshes
+					if r0 ~= em.ContactKind.OVERLAPPING then
+						err = 44
+					end
+				end
+
+				a0 = mb
+				invoke em.free
+
+				// 10g. Same-XY Z-shifted overlap (no interior edge piercing, caught by containment!) -> OVERLAPPING
+				if err == 0 then
+					a0 = mb
+					movi @a1, fm.F64_TWO
+					movi @a2, fm.F64_TWO
+					movi @a3, fm.F64_TWO
+					invoke em.make_box
+					a0 = mb
+					a1 = 0
+					a2 = 0
+					movi @a3, fm.F64_ONE            // shifted +1.0 in Z (overlaps z in [0, 1])
+					invoke em.move
+					a0 = ma
+					a1 = mb
+					movi @a2, 0x3EB0C6F7A0B5ED8D
+					invoke em.check_contact_meshes
+					if r0 ~= em.ContactKind.OVERLAPPING then
+						err = 45
+					end
+					a0 = mb
+					invoke em.free
+				end
+
+				// 10h. Completely nested box (zero surface contact, caught by winding containment!) -> OVERLAPPING
+				if err == 0 then
+					a0 = mb
+					movi @a1, fm.F64_HALF
+					movi @a2, fm.F64_HALF
+					movi @a3, fm.F64_HALF
+					invoke em.make_box
+					a0 = ma
+					a1 = mb
+					movi @a2, 0x3EB0C6F7A0B5ED8D
+					invoke em.check_contact_meshes
+					if r0 ~= em.ContactKind.OVERLAPPING then
+						err = 46
+					end
+					a0 = mb
+					invoke em.free
+				end
+
+				a0 = ma
+				invoke em.free
+			end
+
+			r0 = err
 		end
 		ret
 	end

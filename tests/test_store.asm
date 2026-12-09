@@ -21,6 +21,14 @@ contract run_tests
 	inputs    none
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
+	stack_max 3200
+	stack_net 0
+end
+
+contract _test_tx_delete
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
 	stack_max 3072
 	stack_net 0
 end
@@ -364,14 +372,21 @@ run_tests:
 																										if r0 == 0 then
 																											r0 = 26
 																										else
+																											// 9. tx_delete: CoW immutability, NOTFOUND, savepoint rollback, empty-leaf delete
 																											a0 = st
-																											invoke store.destroy
-																											a0 = 1
-																											addr @a1, s_pass
-																											addr @a2, s_pass_end
-																											a2 -= a1
-																											invoke linux.write_all
-																											r0 = 0
+																											a1 = tx
+																											a2 = ua
+																											invoke _test_tx_delete
+																											if r0 == 0 then
+																												a0 = st
+																												invoke store.destroy
+																												a0 = 1
+																												addr @a1, s_pass
+																												addr @a2, s_pass_end
+																												a2 -= a1
+																												invoke linux.write_all
+																												r0 = 0
+																											end
 																										end
 																									end
 																								end
@@ -400,6 +415,302 @@ run_tests:
 		ret
 	end
 
+// _test_tx_delete(arg0=*Store, arg1=*StoreTx, arg2=*UpsertArgs) -> ret0=0 on pass, 30..49 on fail
+align 4
+_test_tx_delete:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(rev_pre: u64, rev_rb: u64, rev_del: u64, hdl_a: u64, hdl_b: u64, hdl_pad: u64, pre_cnt: u64), align 16
+			let st @ abi.s0, tx @ abi.s1, ua @ abi.s2, err @ abi.s3
+			st = a0
+			tx = a1
+			ua = a2
+			err = 0
+
+			// 9a. Begin tx and upsert "DelA" and "KeepB", commit -> rev_pre
+			a0 = st
+			a1 = tx
+			movi @a2, store.ANY_BASE
+			invoke store.tx_begin
+			if r0 ~= 0 then
+				err = 30
+			end
+
+			if err == 0 then
+				a0 = ua
+				a1 = store.UpsertArgs.SIZE
+				invoke mem.zero
+				addr @t0, s_dela
+				mem64[ua + store.UpsertArgs.name_ptr] = t0
+				t0 = 4
+				mem64[ua + store.UpsertArgs.name_len] = t0
+				t0 = 0x3333
+				mem64[ua + store.UpsertArgs.payload_ptr] = t0
+				t0 = abi0.Kind.MESH
+				mem32[ua + store.UpsertArgs.kind] = t0:32
+				a0 = st
+				a1 = tx
+				a2 = ua
+				invoke store.tx_upsert
+				if r1 ~= 0 then
+					err = 31
+				else
+					t0 = mem64[r0 + store.RecordChunk.rec + abi0.Record.handle]
+					mem64[stack + frame.hdl_a] = t0
+				end
+			end
+
+			if err == 0 then
+				addr @t0, s_keepb
+				mem64[ua + store.UpsertArgs.name_ptr] = t0
+				t0 = 5
+				mem64[ua + store.UpsertArgs.name_len] = t0
+				t0 = 0x4444
+				mem64[ua + store.UpsertArgs.payload_ptr] = t0
+				a0 = st
+				a1 = tx
+				a2 = ua
+				invoke store.tx_upsert
+				if r1 ~= 0 then
+					err = 32
+				else
+					t0 = mem64[r0 + store.RecordChunk.rec + abi0.Record.handle]
+					mem64[stack + frame.hdl_b] = t0
+				end
+			end
+
+			if err == 0 then
+				a0 = st
+				a1 = tx
+				invoke store.tx_commit
+				if r1 ~= 0 then
+					err = 33
+				else
+					mem64[stack + frame.rev_pre] = r0
+					t0 = mem32[r0 + abi0.Revision.record_count]
+					mem64[stack + frame.pre_cnt] = t0
+				end
+			end
+
+			// Capture "Pad" handle from rev_pre as well
+			if err == 0 then
+				a0 = mem64[stack + frame.rev_pre]
+				addr @a1, s_pad
+				a2 = 3
+				invoke store.find_by_name
+				if r0 == 0 then
+					err = 34
+				else
+					t0 = mem64[r0 + store.RecordChunk.rec + abi0.Record.handle]
+					mem64[stack + frame.hdl_pad] = t0
+				end
+			end
+
+			// 9b. Savepoint + tx_delete + double-delete NOTFOUND + rollback restores deleted record!
+			if err == 0 then
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				if r0 ~= 0 then
+					err = 35
+				end
+			end
+
+			if err == 0 then
+				a0 = tx
+				addr @a1, g_sp
+				invoke store.tx_savepoint
+
+				a0 = tx
+				a1 = mem64[stack + frame.hdl_a]
+				invoke store.tx_delete
+				if r0 ~= 0 then
+					err = 36
+				end
+			end
+
+			if err == 0 then
+				// Verify tx is marked dirty and record_count decremented
+				t0 = mem32[tx + store.StoreTx.dirty]
+				t1 = mem32[tx + store.StoreTx.record_count]
+				a0 = mem64[stack + frame.pre_cnt]
+				a0 -= 1
+				if t0 == 0 then
+					err = 37
+				elseif t1 ~= a0 then
+					err = 38
+				end
+			end
+
+			if err == 0 then
+				// Second delete of already-deleted handle -> REGI_ERR_NOTFOUND
+				a0 = tx
+				a1 = mem64[stack + frame.hdl_a]
+				invoke store.tx_delete
+				t0 = store.REGI_ERR_NOTFOUND
+				if r0 ~= t0 then
+					err = 39
+				end
+			end
+
+			if err == 0 then
+				// Out-of-range handle -> REGI_ERR_NOTFOUND
+				a0 = tx
+				movi @a1, 0x0001000000009999
+				invoke store.tx_delete
+				t0 = store.REGI_ERR_NOTFOUND
+				if r0 ~= t0 then
+					err = 40
+				end
+			end
+
+			if err == 0 then
+				// Rollback restores "DelA" and record_count!
+				a0 = st
+				a1 = tx
+				addr @a2, g_sp
+				invoke store.tx_rollback
+
+				t0 = mem32[tx + store.StoreTx.record_count]
+				t1 = mem64[stack + frame.pre_cnt]
+				if t0 ~= t1 then
+					err = 41
+				end
+			end
+
+			if err == 0 then
+				a0 = st
+				a1 = tx
+				invoke store.tx_commit
+				if r1 ~= 0 then
+					err = 42
+				else
+					mem64[stack + frame.rev_rb] = r0
+					a0 := r0
+					addr @a1, s_dela
+					a2 = 4
+					invoke store.find_by_name
+					if r0 == 0 then
+						err = 43
+					end
+				end
+			end
+
+			// 9c. Delete "DelA" and commit -> absent in rev_del, KeepB still present, rev_pre STILL has "DelA" (CoW!)
+			if err == 0 then
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				if r0 ~= 0 then
+					err = 44
+				else
+					a0 = tx
+					a1 = mem64[stack + frame.hdl_a]
+					invoke store.tx_delete
+					if r0 ~= 0 then
+						err = 45
+					else
+						a0 = st
+						a1 = tx
+						invoke store.tx_commit
+						if r1 ~= 0 then
+							err = 46
+						else
+							mem64[stack + frame.rev_del] = r0
+						end
+					end
+				end
+			end
+
+			if err == 0 then
+				// Absent in rev_del
+				a0 = mem64[stack + frame.rev_del]
+				addr @a1, s_dela
+				a2 = 4
+				invoke store.find_by_name
+				if r0 ~= 0 then
+					err = 47
+				end
+			end
+
+			if err == 0 then
+				// KeepB still present in rev_del
+				a0 = mem64[stack + frame.rev_del]
+				addr @a1, s_keepb
+				a2 = 5
+				invoke store.find_by_name
+				if r0 == 0 then
+					err = 48
+				end
+			end
+
+			if err == 0 then
+				// CoW immutability: prior rev_pre STILL has "DelA"!
+				a0 = mem64[stack + frame.rev_pre]
+				addr @a1, s_dela
+				a2 = 4
+				invoke store.find_by_name
+				if r0 == 0 then
+					err = 49
+				end
+			end
+
+			// 9d. Delete all remaining records ("KeepB", "Pad") -> empty leaf & record_count == 0, rev_pre still intact
+			if err == 0 then
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				if r0 ~= 0 then
+					err = 50
+				else
+					a0 = tx
+					a1 = mem64[stack + frame.hdl_b]
+					invoke store.tx_delete
+					if r0 ~= 0 then
+						err = 51
+					else
+						a0 = tx
+						a1 = mem64[stack + frame.hdl_pad]
+						invoke store.tx_delete
+						if r0 ~= 0 then
+							err = 52
+						else
+							a0 = st
+							a1 = tx
+							invoke store.tx_commit
+							if r1 ~= 0 then
+								err = 53
+							else
+								t0 = mem32[r0 + abi0.Revision.record_count]
+								if t0 ~= 0 then
+									err = 54
+								else
+									// rev_pre still has "DelA" & "KeepB"
+									a0 = mem64[stack + frame.rev_pre]
+									addr @a1, s_keepb
+									a2 = 5
+									invoke store.find_by_name
+									if r0 == 0 then
+										err = 55
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+
+			r0 = err
+		end
+		ret
+	end
+
 emit mem.text
 emit atom.text
 emit linux.text
@@ -416,6 +727,8 @@ rx_end:
 ro_start:
 s_pad:    byte "Pad"
 s_temp:   byte "Temp"
+s_dela:   byte "DelA"
+s_keepb:  byte "KeepB"
 s_geo1:   byte "geo1"
 s_mat1:   byte "mat1"
 s_mat2:   byte "mat2"
