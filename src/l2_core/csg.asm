@@ -44,6 +44,7 @@ TJ_EPS          = 0x3E7AD7F29ABCAF48 // 1e-7
 ONE_MINUS_1E6   = 0x3FEFFFFDE7210BE9 // 1.0 - 1e-6
 PATCH_MARGIN    = 0x3F1A36E2EB1C432D // 1e-4
 COS_20_DEG      = 0x3FEE11F642522D1C // cos(20 deg) = 0.9396926207859084
+F64_0_22        = 0x3FCC28F5C28F5C29 // 0.22
 F64_0_25        = 0x3FD0000000000000 // 0.25
 F64_0_35        = 0x3FD6666666666666 // 0.35
 F64_2_5         = 0x4004000000000000 // 2.5
@@ -52,6 +53,8 @@ F64_0_99        = 0x3FEFAE147AE147AE // 0.99
 F64_0_999       = 0x3FEFF7CED916872B // 0.999
 F64_1E_5        = 0x3EE4F8B588E368F1 // 1e-5
 F64_1E_6        = 0x3EB0C6F7A0B5ED8D // 1e-6
+F64_1E_18       = 0x3C32725DD1D243AC // 1e-18
+F64_1E_24       = 0x3AF357C299A88EA7 // 1e-24
 
 // ---- Convex Polygon (800 bytes: plane + tag/mat + up to 30 f64 Vec3 vertices) ----
 struct CsgPoly, layout=c
@@ -5022,6 +5025,235 @@ _bevel_emit:
 					end
 				end
 
+				// 3b. Verify every inset original-face triangle preserves positive outward orientation & non-zero area
+				// (catches acute/equilateral corner folds so bevel's 0.5*w retry loop shrinks w cleanly)
+				t0 = mem64[stack + frame.err]
+				if t0 == 0 then
+					h = 0
+					k = mem32[src + abi0.EditMesh.tri_count]
+					while h <u k do
+						t1 = h
+						t1 <<= 1
+						t1 += h
+						t1 <<= 2
+						a4 = mem64[ws + BevelWs.he_out_v]
+						a0 = mem32[a4 + t1]
+						mem64[stack + frame.va] = a0
+						t1 += 4
+						a0 = mem32[a4 + t1]
+						mem64[stack + frame.vb] = a0
+						t1 += 4
+						a0 = mem32[a4 + t1]
+						mem64[stack + frame.vc] = a0
+
+						// Load p0 -> frame.pv, p1 -> frame.pu, p2 -> frame.bis
+						a2 = mem64[stack + frame.va]
+						a2 <<= 3
+						addr_stack @a3, frame.pv
+						a0 = mem64[dst + abi0.EditMesh.verts_x]
+						a1 = mem64[a0 + a2]
+						mem64[a3 + fm.Vec3f64.x] = a1
+						a0 = mem64[dst + abi0.EditMesh.verts_y]
+						a1 = mem64[a0 + a2]
+						mem64[a3 + fm.Vec3f64.y] = a1
+						a0 = mem64[dst + abi0.EditMesh.verts_z]
+						a1 = mem64[a0 + a2]
+						mem64[a3 + fm.Vec3f64.z] = a1
+
+						a2 = mem64[stack + frame.vb]
+						a2 <<= 3
+						addr_stack @a3, frame.pu
+						a0 = mem64[dst + abi0.EditMesh.verts_x]
+						a1 = mem64[a0 + a2]
+						mem64[a3 + fm.Vec3f64.x] = a1
+						a0 = mem64[dst + abi0.EditMesh.verts_y]
+						a1 = mem64[a0 + a2]
+						mem64[a3 + fm.Vec3f64.y] = a1
+						a0 = mem64[dst + abi0.EditMesh.verts_z]
+						a1 = mem64[a0 + a2]
+						mem64[a3 + fm.Vec3f64.z] = a1
+
+						a2 = mem64[stack + frame.vc]
+						a2 <<= 3
+						addr_stack @a3, frame.bis
+						a0 = mem64[dst + abi0.EditMesh.verts_x]
+						a1 = mem64[a0 + a2]
+						mem64[a3 + fm.Vec3f64.x] = a1
+						a0 = mem64[dst + abi0.EditMesh.verts_y]
+						a1 = mem64[a0 + a2]
+						mem64[a3 + fm.Vec3f64.y] = a1
+						a0 = mem64[dst + abi0.EditMesh.verts_z]
+						a1 = mem64[a0 + a2]
+						mem64[a3 + fm.Vec3f64.z] = a1
+
+						// new_n = cross(p1 - p0, p2 - p0) -> frame.delta
+						addr_stack @a0, frame.t_s
+						addr_stack @a1, frame.pu
+						addr_stack @a2, frame.pv
+						invoke fm.vec3_sub
+
+						addr_stack @a0, frame.t_e
+						addr_stack @a1, frame.bis
+						addr_stack @a2, frame.pv
+						invoke fm.vec3_sub
+
+						addr_stack @a0, frame.t_s
+						addr_stack @a1, frame.t_e
+						addr_stack @a2, frame.delta
+						invoke fm.vec3_cross
+
+						// Load orig_face_n = fn[h] (unit normal) -> frame.n0
+						a2 = h
+						a2 <<= 3
+						addr_stack @a3, frame.n0
+						a0 = mem64[ws + BevelWs.tb + TopoBuf.fn_x]
+						a1 = mem64[a0 + a2]
+						mem64[a3 + fm.Vec3f64.x] = a1
+						a0 = mem64[ws + BevelWs.tb + TopoBuf.fn_y]
+						a1 = mem64[a0 + a2]
+						mem64[a3 + fm.Vec3f64.y] = a1
+						a0 = mem64[ws + BevelWs.tb + TopoBuf.fn_z]
+						a1 = mem64[a0 + a2]
+						mem64[a3 + fm.Vec3f64.z] = a1
+
+						// Require dot(new_n, orig_face_n) > 1e-18 AND area2 = dot(new_n, new_n) > 1e-24
+						addr_stack @a0, frame.delta
+						addr_stack @a1, frame.n0
+						invoke fm.vec3_dot
+						a0 := r0
+						movi @a1, F64_1E_18
+						invoke fm.cmp_gt
+						if r0 == 0 then
+							t0 = abi0.REGI_ERR_INVAL
+							mem64[stack + frame.err] = t0
+							break
+						end
+
+						addr_stack @a0, frame.delta
+						addr_stack @a1, frame.delta
+						invoke fm.vec3_dot
+						a0 := r0
+						movi @a1, F64_1E_24
+						invoke fm.cmp_gt
+						if r0 == 0 then
+							t0 = abi0.REGI_ERR_INVAL
+							mem64[stack + frame.err] = t0
+							break
+						end
+
+						h += 1
+					end
+				end
+
+				// 3c. Verify every sharp half-edge preserves its original edge direction (catches 180-deg
+				// uniform corner-triangle inversion where cross(e1,e2) stays positive while edges reverse!)
+				t0 = mem64[stack + frame.err]
+				if t0 == 0 then
+					h = 0
+					k = mem64[stack + frame.n_he]
+					while h <u k do
+						a0 = mem64[ws + BevelWs.is_sharp]
+						t0 = mem8[a0 + h]
+						if t0 ~= 0 then
+							a0 = src
+							a1 = h
+							invoke _he_verts
+							mem64[stack + frame.va] = r0
+							mem64[stack + frame.vb] = r1
+
+							// orig_e = src.pos[vb] - src.pos[va] -> frame.t_s
+							a2 = mem64[stack + frame.va]
+							a2 <<= 3
+							addr_stack @a3, frame.pv
+							a0 = mem64[src + abi0.EditMesh.verts_x]
+							a1 = mem64[a0 + a2]
+							mem64[a3 + fm.Vec3f64.x] = a1
+							a0 = mem64[src + abi0.EditMesh.verts_y]
+							a1 = mem64[a0 + a2]
+							mem64[a3 + fm.Vec3f64.y] = a1
+							a0 = mem64[src + abi0.EditMesh.verts_z]
+							a1 = mem64[a0 + a2]
+							mem64[a3 + fm.Vec3f64.z] = a1
+
+							a2 = mem64[stack + frame.vb]
+							a2 <<= 3
+							addr_stack @a3, frame.pu
+							a0 = mem64[src + abi0.EditMesh.verts_x]
+							a1 = mem64[a0 + a2]
+							mem64[a3 + fm.Vec3f64.x] = a1
+							a0 = mem64[src + abi0.EditMesh.verts_y]
+							a1 = mem64[a0 + a2]
+							mem64[a3 + fm.Vec3f64.y] = a1
+							a0 = mem64[src + abi0.EditMesh.verts_z]
+							a1 = mem64[a0 + a2]
+							mem64[a3 + fm.Vec3f64.z] = a1
+
+							addr_stack @a0, frame.t_s
+							addr_stack @a1, frame.pu
+							addr_stack @a2, frame.pv
+							invoke fm.vec3_sub
+
+							// new_e = dst.pos[he_out_v[next(h)]] - dst.pos[he_out_v[h]] -> frame.t_e
+							a1 = h
+							a1 <<= 2
+							a4 = mem64[ws + BevelWs.he_out_v]
+							a0 = mem32[a4 + a1]
+							mem64[stack + frame.vc] = a0
+							a0 = h
+							invoke _he_next
+							a1 = r0
+							a1 <<= 2
+							a4 = mem64[ws + BevelWs.he_out_v]
+							a0 = mem32[a4 + a1]
+							mem64[stack + frame.vd] = a0
+
+							a2 = mem64[stack + frame.vc]
+							a2 <<= 3
+							addr_stack @a3, frame.pv
+							a0 = mem64[dst + abi0.EditMesh.verts_x]
+							a1 = mem64[a0 + a2]
+							mem64[a3 + fm.Vec3f64.x] = a1
+							a0 = mem64[dst + abi0.EditMesh.verts_y]
+							a1 = mem64[a0 + a2]
+							mem64[a3 + fm.Vec3f64.y] = a1
+							a0 = mem64[dst + abi0.EditMesh.verts_z]
+							a1 = mem64[a0 + a2]
+							mem64[a3 + fm.Vec3f64.z] = a1
+
+							a2 = mem64[stack + frame.vd]
+							a2 <<= 3
+							addr_stack @a3, frame.pu
+							a0 = mem64[dst + abi0.EditMesh.verts_x]
+							a1 = mem64[a0 + a2]
+							mem64[a3 + fm.Vec3f64.x] = a1
+							a0 = mem64[dst + abi0.EditMesh.verts_y]
+							a1 = mem64[a0 + a2]
+							mem64[a3 + fm.Vec3f64.y] = a1
+							a0 = mem64[dst + abi0.EditMesh.verts_z]
+							a1 = mem64[a0 + a2]
+							mem64[a3 + fm.Vec3f64.z] = a1
+
+							addr_stack @a0, frame.t_e
+							addr_stack @a1, frame.pu
+							addr_stack @a2, frame.pv
+							invoke fm.vec3_sub
+
+							addr_stack @a0, frame.t_e
+							addr_stack @a1, frame.t_s
+							invoke fm.vec3_dot
+							a0 := r0
+							movi @a1, F64_1E_18
+							invoke fm.cmp_gt
+							if r0 == 0 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.err] = t0
+								break
+							end
+						end
+						h += 1
+					end
+				end
+
 				// 4. Emit watertight 2-triangle bevel quads for every sharp edge pair (h < twin[h])
 				t0 = mem64[stack + frame.err]
 				if t0 == 0 then
@@ -5509,62 +5741,62 @@ bevel:
 										end
 
 										a0 = mem64[stack + frame.min_clen]
-										movi @a1, F64_0_35
+										movi @a1, F64_0_22
 										invoke fm.mul
 										a1 = r0
 										a0 = amt
 										invoke fm.min
 										mem64[stack + frame.w] = r0
 
-										// 4. Emit beveled mesh & validate invariants (retry with 0.5*w if needed)
+										// 4. Emit beveled mesh & validate invariants (retry with 0.5*w on fold/degenerate or non-WT)
 										t0 = abi0.REGI_ERR_INVAL
 										mem64[stack + frame.res] = t0
 										t0 = 0
 										mem64[stack + frame.retry] = t0
-										while t0 <u 4 do
+										while t0 <u 6 do
 											a0 = src
 											a1 = ws
 											a2 = mem64[stack + frame.w]
 											a3 = mout
 											invoke _bevel_emit
-											if r0 ~= abi0.REGI_OK then
-												mem64[stack + frame.res] = r0
-												break
-											end
-
-											a0 = mout
-											addr_stack @a1, frame.inv
-											invoke em.compute_invariants
-											addr_stack @i, frame.inv
-											t0 = mem32[i + abi0.MeshInvariants.watertight]
-											if t0 == 1 then
-												t0 = mem32[i + abi0.MeshInvariants.nm_edges]
-												t1 = mem32[i + abi0.MeshInvariants.b_edges]
-												t0 |= t1
-												if t0 == 0 then
-													a0 = mem64[i + abi0.MeshInvariants.volume]
-													movi @a1, fm.F64_ZERO
-													invoke fm.cmp_gt
-													if r0 ~= 0 then
-														t0 = abi0.REGI_OK
-														mem64[stack + frame.res] = t0
-														break
+											if r0 == abi0.REGI_OK then
+												a0 = mout
+												addr_stack @a1, frame.inv
+												invoke em.compute_invariants
+												addr_stack @i, frame.inv
+												t0 = mem32[i + abi0.MeshInvariants.watertight]
+												if t0 == 1 then
+													t0 = mem32[i + abi0.MeshInvariants.nm_edges]
+													t1 = mem32[i + abi0.MeshInvariants.b_edges]
+													t0 |= t1
+													if t0 == 0 then
+														a0 = mem64[i + abi0.MeshInvariants.volume]
+														movi @a1, fm.F64_ZERO
+														invoke fm.cmp_gt
+														if r0 ~= 0 then
+															t0 = abi0.REGI_OK
+															mem64[stack + frame.res] = t0
+															break
+														end
 													end
+												end
+												a0 = mout
+												invoke em.free
+											else
+												t1 = abi0.REGI_ERR_INVAL
+												if r0 ~= t1 then
+													mem64[stack + frame.res] = r0
+													break
 												end
 											end
 
 											t0 = mem64[stack + frame.retry]
-											if t0 <u 3 then
-												a0 = mout
-												invoke em.free
+											if t0 <u 5 then
 												a0 = mem64[stack + frame.w]
 												movi @a1, fm.F64_HALF
 												invoke fm.mul
 												mem64[stack + frame.w] = r0
 											else
-												// Exhausted retries: accept watertight if present or fail cleanly
-												a0 = mout
-												invoke em.free
 												t0 = abi0.REGI_ERR_INVAL
 												mem64[stack + frame.res] = t0
 											end
@@ -5884,7 +6116,7 @@ shell:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ws: u8[120], inv: u8[96], norms: u8[384], cur_n: u8[24], delta: u8[24], pv: u8[24], dx: u64, dy: u64, dz: u64, two_t: u64, z_thr: u64, n_he: u64, ht_cap: u64, kept_n: u64, ncnt: u64, node: u64, dup: u64, j: u64, u_v: u64, v_v: u64, res: i64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ws: u8[120], src_inv: u8[96], inv: u8[96], norms: u8[384], cur_n: u8[24], delta: u8[24], pv: u8[24], dx: u64, dy: u64, dz: u64, two_t: u64, z_thr: u64, n_he: u64, ht_cap: u64, kept_n: u64, ncnt: u64, node: u64, dup: u64, j: u64, u_v: u64, v_v: u64, res: i64), align 16
 			let src @ abi.s0, thick @ abi.s1, mout @ abi.s2, ws @ abi.s3, i @ abi.s4
 			src = a0
 			thick = a1
@@ -5901,10 +6133,10 @@ shell:
 					r0 = abi0.REGI_ERR_INVAL
 				else
 					a0 = src
-					addr_stack @a1, frame.inv
-					invoke em.compute_aabb
+					addr_stack @a1, frame.src_inv
+					invoke em.compute_invariants
 
-					addr_stack @i, frame.inv
+					addr_stack @i, frame.src_inv
 					a0 = mem64[i + abi0.MeshInvariants.bbox_max_x]
 					a1 = mem64[i + abi0.MeshInvariants.bbox_min_x]
 					invoke fm.sub
@@ -5957,7 +6189,7 @@ shell:
 									movi @a1, EPS
 									invoke fm.max
 									a1 = r0
-									addr_stack @i, frame.inv
+									addr_stack @i, frame.src_inv
 									a0 = mem64[i + abi0.MeshInvariants.bbox_max_z]
 									invoke fm.sub
 									mem64[stack + frame.z_thr] = r0
@@ -6149,7 +6381,22 @@ shell:
 										end
 
 										t0 = mem64[stack + frame.kept_n]
+										a2 = 0
 										if t0 == 0 then
+											a2 = 1
+										else
+											// Closed hollow shell (no top face removed): enforce 2 * thick < dz
+											t1 = mem32[src + abi0.EditMesh.tri_count]
+											if t0 == t1 then
+												a0 = mem64[stack + frame.dz]
+												a1 = mem64[stack + frame.two_t]
+												invoke fm.cmp_le
+												if r0 ~= 0 then
+													a2 = 1
+												end
+											end
+										end
+										if a2 ~= 0 then
 											t0 = abi0.REGI_ERR_INVAL
 											mem64[stack + frame.res] = t0
 										else
@@ -6536,7 +6783,7 @@ shell:
 													end
 												end
 
-												// 10. Validate watertight invariants
+												// 10. Validate watertight invariants, volume reduction & bbox containment (prevents inner-cavity inversion)
 												t0 = mem64[stack + frame.res]
 												if t0 == abi0.REGI_OK then
 													a0 = mout
@@ -6555,6 +6802,105 @@ shell:
 															if r0 == 0 then
 																t0 = abi0.REGI_ERR_INVAL
 																mem64[stack + frame.res] = t0
+															else
+																// Require out_inv.volume < src_inv.volume
+																a0 = mem64[i + abi0.MeshInvariants.volume]
+																addr_stack @a2, frame.src_inv
+																a1 = mem64[a2 + abi0.MeshInvariants.volume]
+																invoke fm.cmp_lt
+																if r0 == 0 then
+																	t0 = abi0.REGI_ERR_INVAL
+																	mem64[stack + frame.res] = t0
+																else
+																	// Require out_inv.bbox contained within src_inv.bbox +/- 1e-6 on all 6 faces
+																	// min_x >= src.min_x - 1e-6
+																	addr_stack @a2, frame.src_inv
+																	a0 = mem64[a2 + abi0.MeshInvariants.bbox_min_x]
+																	movi @a1, F64_1E_6
+																	invoke fm.sub
+																	a1 = r0
+																	a0 = mem64[i + abi0.MeshInvariants.bbox_min_x]
+																	invoke fm.cmp_lt
+																	if r0 ~= 0 then
+																		t0 = abi0.REGI_ERR_INVAL
+																		mem64[stack + frame.res] = t0
+																	end
+																	// max_x <= src.max_x + 1e-6
+																	t0 = mem64[stack + frame.res]
+																	if t0 == abi0.REGI_OK then
+																		addr_stack @a2, frame.src_inv
+																		a0 = mem64[a2 + abi0.MeshInvariants.bbox_max_x]
+																		movi @a1, F64_1E_6
+																		invoke fm.add
+																		a1 = r0
+																		a0 = mem64[i + abi0.MeshInvariants.bbox_max_x]
+																		invoke fm.cmp_gt
+																		if r0 ~= 0 then
+																			t0 = abi0.REGI_ERR_INVAL
+																			mem64[stack + frame.res] = t0
+																		end
+																	end
+																	// min_y >= src.min_y - 1e-6
+																	t0 = mem64[stack + frame.res]
+																	if t0 == abi0.REGI_OK then
+																		addr_stack @a2, frame.src_inv
+																		a0 = mem64[a2 + abi0.MeshInvariants.bbox_min_y]
+																		movi @a1, F64_1E_6
+																		invoke fm.sub
+																		a1 = r0
+																		a0 = mem64[i + abi0.MeshInvariants.bbox_min_y]
+																		invoke fm.cmp_lt
+																		if r0 ~= 0 then
+																			t0 = abi0.REGI_ERR_INVAL
+																			mem64[stack + frame.res] = t0
+																		end
+																	end
+																	// max_y <= src.max_y + 1e-6
+																	t0 = mem64[stack + frame.res]
+																	if t0 == abi0.REGI_OK then
+																		addr_stack @a2, frame.src_inv
+																		a0 = mem64[a2 + abi0.MeshInvariants.bbox_max_y]
+																		movi @a1, F64_1E_6
+																		invoke fm.add
+																		a1 = r0
+																		a0 = mem64[i + abi0.MeshInvariants.bbox_max_y]
+																		invoke fm.cmp_gt
+																		if r0 ~= 0 then
+																			t0 = abi0.REGI_ERR_INVAL
+																			mem64[stack + frame.res] = t0
+																		end
+																	end
+																	// min_z >= src.min_z - 1e-6
+																	t0 = mem64[stack + frame.res]
+																	if t0 == abi0.REGI_OK then
+																		addr_stack @a2, frame.src_inv
+																		a0 = mem64[a2 + abi0.MeshInvariants.bbox_min_z]
+																		movi @a1, F64_1E_6
+																		invoke fm.sub
+																		a1 = r0
+																		a0 = mem64[i + abi0.MeshInvariants.bbox_min_z]
+																		invoke fm.cmp_lt
+																		if r0 ~= 0 then
+																			t0 = abi0.REGI_ERR_INVAL
+																			mem64[stack + frame.res] = t0
+																		end
+																	end
+																	// max_z <= src.max_z + 1e-6
+																	t0 = mem64[stack + frame.res]
+																	if t0 == abi0.REGI_OK then
+																		addr_stack @a2, frame.src_inv
+																		a0 = mem64[a2 + abi0.MeshInvariants.bbox_max_z]
+																		movi @a1, F64_1E_6
+																		invoke fm.add
+																		a1 = r0
+																		a0 = mem64[i + abi0.MeshInvariants.bbox_max_z]
+																		invoke fm.cmp_gt
+																		if r0 ~= 0 then
+																			t0 = abi0.REGI_ERR_INVAL
+																			mem64[stack + frame.res] = t0
+																		end
+																	end
+																end
 															end
 														else
 															t0 = abi0.REGI_ERR_INVAL

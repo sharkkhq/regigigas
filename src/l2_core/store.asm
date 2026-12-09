@@ -211,8 +211,16 @@ end
 contract tx_savepoint
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.t0, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+
+contract tx_savepoint_drop
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 448
 	stack_net 0
 end
 
@@ -934,23 +942,52 @@ tx_begin:
 	end
 
 // store_tx_savepoint(arg0=*StoreTx, arg1=*StoreSavepoint)
+// Captures working trie snapshot with its own strong refcount so subsequent CoW mutations
+// cannot prematurely retire the saved root while the savepoint is live.
 align 4
 tx_savepoint:
 	do
-		let tx @ abi.arg0, svp @ abi.arg1, t0 @ abi.t0
-		t0 = mem64[tx + StoreTx.work_root_trie]
-		mem64[svp + StoreSavepoint.work_root_trie] = t0
-		t0 = mem32[tx + StoreTx.record_count]
-		mem32[svp + StoreSavepoint.record_count] = t0:32
-		t0 = mem32[tx + StoreTx.next_slot_snap]
-		mem32[svp + StoreSavepoint.next_slot_snap] = t0:32
-		t0 = mem32[tx + StoreTx.dirty]
-		mem32[svp + StoreSavepoint.dirty] = t0:32
+		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0
+		frame save abi.lr, align 16
+			t0 = mem64[a0 + StoreTx.work_root_trie]
+			mem64[a1 + StoreSavepoint.work_root_trie] = t0
+			t0 = mem32[a0 + StoreTx.record_count]
+			mem32[a1 + StoreSavepoint.record_count] = t0:32
+			t0 = mem32[a0 + StoreTx.next_slot_snap]
+			mem32[a1 + StoreSavepoint.next_slot_snap] = t0:32
+			t0 = mem32[a0 + StoreTx.dirty]
+			mem32[a1 + StoreSavepoint.dirty] = t0:32
+			a0 = mem64[a1 + StoreSavepoint.work_root_trie]
+			if a0 ~= 0 then
+				invoke _chunk_retain
+			end
+		end
+		ret
+	end
+
+// store_tx_savepoint_drop(arg0=*Store, arg1=*StoreSavepoint)
+// Releases the strong reference held by a live savepoint on commit/success paths.
+align 4
+tx_savepoint_drop:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0
+		frame save abi.lr, abi.s0, align 16
+			let svp @ abi.s0
+			svp = a1
+			a1 = mem64[svp + StoreSavepoint.work_root_trie]
+			if a1 ~= 0 then
+				a2 = 0
+				invoke _trie_release
+				t0 = 0
+				mem64[svp + StoreSavepoint.work_root_trie] = t0
+			end
+		end
 		ret
 	end
 
 // store_tx_rollback(arg0=*Store, arg1=*StoreTx, arg2=*StoreSavepoint)
-// O(1) rollback: retains savepoint root, releases current working root, restores counts.
+// O(1) rollback: releases current working root, transfers savepoint root ownership into tx, restores counts.
 align 4
 tx_rollback:
 	do
@@ -962,16 +999,17 @@ tx_rollback:
 			tx = a1
 			svp = a2
 
-			a0 = mem64[svp + StoreSavepoint.work_root_trie]
-			invoke _chunk_retain
-
 			a1 = mem64[tx + StoreTx.work_root_trie]
-			a0 = st
-			a2 = 0
-			invoke _trie_release
+			if a1 ~= 0 then
+				a0 = st
+				a2 = 0
+				invoke _trie_release
+			end
 
 			t0 = mem64[svp + StoreSavepoint.work_root_trie]
 			mem64[tx + StoreTx.work_root_trie] = t0
+			t0 = 0
+			mem64[svp + StoreSavepoint.work_root_trie] = t0
 			t0 = mem32[svp + StoreSavepoint.record_count]
 			mem32[tx + StoreTx.record_count] = t0:32
 			t0 = mem32[svp + StoreSavepoint.next_slot_snap]

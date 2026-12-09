@@ -347,7 +347,8 @@ _brw_close_client:
 			t0 = mem32[bcl + BrowserClient.state]
 			if t0 ~= CL_FREE then
 				a2 = mem32[bcl + BrowserClient.fd]
-				if a2 >=s 0 then
+				movi @t0, 0x80000000
+				if a2 <u t0 then
 					a0 = mem32[bsrv + BrowserPreview.epfd]
 					a1 = sys.EPOLL_CTL_DEL
 					a3 = 0
@@ -2896,13 +2897,15 @@ start:
 			if r0 ~= abi0.REGI_OK then
 				mem64[stack + frame.rc] = r0
 				a0 = mem32[bsrv + BrowserPreview.epfd]
-				if a0 >=s 0 then
+				movi @t0, 0x80000000
+				if a0 <u t0 then
 					invoke linux.close
 					t0 = -1
 					mem32[bsrv + BrowserPreview.epfd] = t0:32
 				end
 				a0 = mem32[bsrv + BrowserPreview.listen_fd]
-				if a0 >=s 0 then
+				movi @t0, 0x80000000
+				if a0 <u t0 then
 					invoke linux.close
 					t0 = -1
 					mem32[bsrv + BrowserPreview.listen_fd] = t0:32
@@ -2951,12 +2954,18 @@ stop:
 			end
 
 			a0 = mem32[bsrv + BrowserPreview.epfd]
-			if a0 >=s 0 then
+			movi @t0, 0x80000000
+			if a0 <u t0 then
 				invoke linux.close
+				t0 = -1
+				mem32[bsrv + BrowserPreview.epfd] = t0:32
 			end
 			a0 = mem32[bsrv + BrowserPreview.listen_fd]
-			if a0 >=s 0 then
+			movi @t0, 0x80000000
+			if a0 <u t0 then
 				invoke linux.close
+				t0 = -1
+				mem32[bsrv + BrowserPreview.listen_fd] = t0:32
 			end
 			a0 = mem64[bsrv + BrowserPreview.cache_base]
 			if a0 ~= 0 then

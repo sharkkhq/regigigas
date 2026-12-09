@@ -308,6 +308,62 @@ run_tests:
 												mem64[stack + frame.ti] = t0
 											end
 
+											t0 = mem64[stack + frame.s1]
+											if t0 == 0 then
+												// 5a. Calling unwrap_split_seams a second time on the same unskinned mesh -> idempotent OK (24v)
+												a0 = msh
+												a1 = ex
+												invoke uv.unwrap_split_seams
+												if r0 ~= 0 then
+													t0 = 15
+													mem64[stack + frame.s1] = t0
+												else
+													t0 = mem32[msh + abi0.EditMesh.vert_count]
+													if t0 ~= 24 then
+														t0 = 16
+														mem64[stack + frame.s1] = t0
+													end
+												end
+											end
+
+											t0 = mem64[stack + frame.s1]
+											if t0 == 0 then
+												// 5b. Calling unwrap_split_seams on a larger unskinned mesh reusing the same MeshExtra
+												//     must free the old skin_map_p slab and update ex.skin_map_p == ex.uv_u (zero leak!)
+												a0 = msh
+												invoke em.free
+												a0 = msh
+												movi @a1, 0x3FF0000000000000        // r = 1.0
+												movi @a2, 0x4000000000000000        // h = 2.0
+												a3 = 24
+												invoke em.make_cylinder
+
+												a0 = msh
+												a1 = ex
+												invoke uv.unwrap_split_seams
+												if r0 ~= 0 then
+													t0 = 17
+													mem64[stack + frame.s1] = t0
+												else
+													t0 = mem32[msh + abi0.EditMesh.vert_count]
+													a0 = mem32[ex + abi0.MeshExtra.vert_count]
+													if t0 <=u 24 then
+														t0 = 18
+														mem64[stack + frame.s1] = t0
+													elseif a0 ~= t0 then
+														t0 = 19
+														mem64[stack + frame.s1] = t0
+													else
+														a0 = mem64[ex + abi0.MeshExtra.skin_map_p]
+														a1 = mem64[ex + abi0.MeshExtra.uv_u]
+														if a0 ~= a1 then
+															t0 = 20
+															mem64[stack + frame.s1] = t0
+														end
+													end
+												end
+											end
+
 											a0 = mem64[ex + abi0.MeshExtra.skin_map_p]
 											a1 = mem64[ex + abi0.MeshExtra.skin_map_size]
 											if a0 ~= 0 then
@@ -317,6 +373,52 @@ run_tests:
 											end
 											a0 = msh
 											invoke em.free
+
+											t0 = mem64[stack + frame.s1]
+											if t0 == 0 then
+												// 5c. Skinned mesh (ex.rest_xyz != 0) where seam split grows vert_count (8 -> 24)
+												//     must cleanly return REGI_ERR_UNSUP without corrupting ex.vert_count or msh!
+												a0 = msh
+												movi @a1, 0x4000000000000000
+												movi @a2, 0x4000000000000000
+												movi @a3, 0x4000000000000000
+												invoke em.make_box
+
+												a0 = ex
+												a1 = abi0.MeshExtra.SIZE
+												invoke mem.zero
+												t0 = 0x1000
+												mem64[ex + abi0.MeshExtra.rest_xyz] = t0
+												t0 = 8
+												mem32[ex + abi0.MeshExtra.vert_count] = t0:32
+
+												a0 = msh
+												a1 = ex
+												invoke uv.unwrap_split_seams
+												t0 = abi0.REGI_ERR_UNSUP
+												if r0 ~= t0 then
+													t0 = 21
+													mem64[stack + frame.s1] = t0
+												else
+													t0 = mem32[msh + abi0.EditMesh.vert_count]
+													if t0 ~= 8 then
+														t0 = 22
+														mem64[stack + frame.s1] = t0
+													end
+													t0 = mem32[ex + abi0.MeshExtra.vert_count]
+													if t0 ~= 8 then
+														t0 = 23
+														mem64[stack + frame.s1] = t0
+													end
+													t0 = mem64[ex + abi0.MeshExtra.skin_map_p]
+													if t0 ~= 0 then
+														t0 = 24
+														mem64[stack + frame.s1] = t0
+													end
+												end
+												a0 = msh
+												invoke em.free
+											end
 
 											t0 = mem64[stack + frame.s1]
 											if t0 ~= 0 then

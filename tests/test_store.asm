@@ -33,6 +33,14 @@ contract _test_tx_delete
 	stack_net 0
 end
 
+contract _test_savepoint_uaf
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 3072
+	stack_net 0
+end
+
 align 16
 emit elf_exe.start_main(entry_fn=run_tests)
 
@@ -380,12 +388,28 @@ run_tests:
 																											if r0 == 0 then
 																												a0 = st
 																												invoke store.destroy
-																												a0 = 1
-																												addr @a1, s_pass
-																												addr @a2, s_pass_end
-																												a2 -= a1
-																												invoke linux.write_all
-																												r0 = 0
+																												// 10. Regression: fresh store savepoint -> upsert -> rollback -> commit + 8 commits (EBR drain) -> zero UAF/SIGSEGV!
+																												a0 = st
+																												a1 = 4096
+																												invoke store.init
+																												if r0 ~= 0 then
+																													r0 = 59
+																												else
+																													a0 = st
+																													a1 = tx
+																													a2 = ua
+																													invoke _test_savepoint_uaf
+																													if r0 == 0 then
+																														a0 = st
+																														invoke store.destroy
+																														a0 = 1
+																														addr @a1, s_pass
+																														addr @a2, s_pass_end
+																														a2 -= a1
+																														invoke linux.write_all
+																														r0 = 0
+																													end
+																												end
 																											end
 																										end
 																									end
@@ -711,6 +735,266 @@ _test_tx_delete:
 		ret
 	end
 
+// _test_savepoint_uaf(arg0=*Store, arg1=*StoreTx, arg2=*UpsertArgs) -> ret0=0 on pass, 60..79 on fail
+align 4
+_test_savepoint_uaf:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(rev_svp: u64, i: u64), align 16
+			let st @ abi.s0, tx @ abi.s1, ua @ abi.s2, err @ abi.s3
+			st = a0
+			tx = a1
+			ua = a2
+			err = 0
+
+			// 10a. tx_begin -> tx_upsert(SvpA) -> tx_savepoint -> tx_upsert(SvpB) -> tx_rollback -> tx_commit (rev_svp)
+			a0 = st
+			a1 = tx
+			movi @a2, store.ANY_BASE
+			invoke store.tx_begin
+			if r0 ~= 0 then
+				err = 60
+			end
+
+			if err == 0 then
+				a0 = ua
+				a1 = store.UpsertArgs.SIZE
+				invoke mem.zero
+				addr @t0, s_svpa
+				mem64[ua + store.UpsertArgs.name_ptr] = t0
+				t0 = 4
+				mem64[ua + store.UpsertArgs.name_len] = t0
+				t0 = 0xAAAA
+				mem64[ua + store.UpsertArgs.payload_ptr] = t0
+				t0 = abi0.Kind.MESH
+				mem32[ua + store.UpsertArgs.kind] = t0:32
+				a0 = st
+				a1 = tx
+				a2 = ua
+				invoke store.tx_upsert
+				if r1 ~= 0 then
+					err = 61
+				end
+			end
+
+			if err == 0 then
+				a0 = tx
+				addr @a1, g_sp
+				invoke store.tx_savepoint
+
+				addr @t0, s_svpb
+				mem64[ua + store.UpsertArgs.name_ptr] = t0
+				t0 = 4
+				mem64[ua + store.UpsertArgs.name_len] = t0
+				t0 = 0xBBBB
+				mem64[ua + store.UpsertArgs.payload_ptr] = t0
+				a0 = st
+				a1 = tx
+				a2 = ua
+				invoke store.tx_upsert
+				if r1 ~= 0 then
+					err = 62
+				end
+			end
+
+			if err == 0 then
+				a0 = st
+				a1 = tx
+				addr @a2, g_sp
+				invoke store.tx_rollback
+
+				a0 = st
+				a1 = tx
+				invoke store.tx_commit
+				if r1 ~= 0 then
+					err = 63
+				else
+					mem64[stack + frame.rev_svp] = r0
+				end
+			end
+
+			// 10b. Perform 8 more commits + EBR drain to force reclamation/reuse of any prematurely retired chunks
+			if err == 0 then
+				t0 = 0
+				mem64[stack + frame.i] = t0
+				while t0 <u 8 do
+					a0 = st
+					a1 = tx
+					movi @a2, store.ANY_BASE
+					invoke store.tx_begin
+					if r0 ~= 0 then
+						err = 64
+						break
+					end
+					a0 = ua
+					a1 = store.UpsertArgs.SIZE
+					invoke mem.zero
+					addr @t0, s_svpc
+					mem64[ua + store.UpsertArgs.name_ptr] = t0
+					t0 = 4
+					mem64[ua + store.UpsertArgs.name_len] = t0
+					t0 = 0xCCCC
+					t1 = mem64[stack + frame.i]
+					t0 += t1
+					mem64[ua + store.UpsertArgs.payload_ptr] = t0
+					t0 = abi0.Kind.MESH
+					mem32[ua + store.UpsertArgs.kind] = t0:32
+					a0 = st
+					a1 = tx
+					a2 = ua
+					invoke store.tx_upsert
+					if r1 ~= 0 then
+						err = 65
+						break
+					end
+					a0 = st
+					a1 = tx
+					invoke store.tx_commit
+					if r1 ~= 0 then
+						err = 66
+						break
+					end
+					a0 = st
+					a1 = mem64[st + store.Store.reclaim_epoch]
+					invoke store.reclaim_drain
+					t0 = mem64[stack + frame.i]
+					t0 += 1
+					mem64[stack + frame.i] = t0
+				end
+			end
+
+			// 10c. Verify rev_svp STILL cleanly contains SvpA (payload 0xAAAA), NOT SvpB, NOT SvpC!
+			if err == 0 then
+				a0 = mem64[stack + frame.rev_svp]
+				addr @a1, s_svpa
+				a2 = 4
+				invoke store.find_by_name
+				if r0 == 0 then
+					err = 67
+				else
+					t0 = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+					t1 = 0xAAAA
+					if t0 ~= t1 then
+						err = 68
+					end
+				end
+			end
+
+			if err == 0 then
+				a0 = mem64[stack + frame.rev_svp]
+				addr @a1, s_svpb
+				a2 = 4
+				invoke store.find_by_name
+				if r0 ~= 0 then
+					err = 69
+				end
+			end
+
+			if err == 0 then
+				a0 = mem64[stack + frame.rev_svp]
+				addr @a1, s_svpc
+				a2 = 4
+				invoke store.find_by_name
+				if r0 ~= 0 then
+					err = 70
+				end
+			end
+
+			// 10d. Verify tx_savepoint -> tx_upsert -> tx_savepoint_drop -> tx_commit has clean refcounts (zero leaks)
+			if err == 0 then
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				if r0 ~= 0 then
+					err = 71
+				end
+			end
+
+			if err == 0 then
+				a0 = tx
+				addr @a1, g_sp
+				invoke store.tx_savepoint
+
+				// Savepoint retained root: refcount must be >= 2 while savepoint is live!
+				addr @a0, g_sp
+				a0 = mem64[a0 + store.StoreSavepoint.work_root_trie]
+				if a0 == 0 then
+					err = 72
+				else
+					t0 = mem32[a0 + abi0.Chunk.refcount]
+					if t0 <u 2 then
+						err = 73
+					end
+				end
+			end
+
+			if err == 0 then
+				a0 = ua
+				a1 = store.UpsertArgs.SIZE
+				invoke mem.zero
+				addr @t0, s_svpd
+				mem64[ua + store.UpsertArgs.name_ptr] = t0
+				t0 = 4
+				mem64[ua + store.UpsertArgs.name_len] = t0
+				t0 = 0xDDDD
+				mem64[ua + store.UpsertArgs.payload_ptr] = t0
+				t0 = abi0.Kind.MESH
+				mem32[ua + store.UpsertArgs.kind] = t0:32
+				a0 = st
+				a1 = tx
+				a2 = ua
+				invoke store.tx_upsert
+				if r1 ~= 0 then
+					err = 74
+				end
+			end
+
+			if err == 0 then
+				// Savepoint's retained root refcount dropped by 1 when tx_upsert swapped work_root_trie; drop it now!
+				a0 = st
+				addr @a1, g_sp
+				invoke store.tx_savepoint_drop
+
+				addr @a0, g_sp
+				t0 = mem64[a0 + store.StoreSavepoint.work_root_trie]
+				if t0 ~= 0 then
+					err = 75
+				end
+			end
+
+			if err == 0 then
+				a0 = st
+				a1 = tx
+				invoke store.tx_commit
+				if r1 ~= 0 then
+					err = 76
+				else
+					// Committed root refcount must be exactly 1 (no leaked savepoint ref!)
+					t0 = mem64[r0 + abi0.Revision.root_trie_ptr]
+					t1 = mem32[t0 + abi0.Chunk.refcount]
+					if t1 ~= 1 then
+						err = 77
+					else
+						a0 := r0
+						addr @a1, s_svpd
+						a2 = 4
+						invoke store.find_by_name
+						if r0 == 0 then
+							err = 78
+						end
+					end
+				end
+			end
+
+			r0 = err
+		end
+		ret
+	end
+
 emit mem.text
 emit atom.text
 emit linux.text
@@ -729,6 +1013,10 @@ s_pad:    byte "Pad"
 s_temp:   byte "Temp"
 s_dela:   byte "DelA"
 s_keepb:  byte "KeepB"
+s_svpa:   byte "SvpA"
+s_svpb:   byte "SvpB"
+s_svpc:   byte "SvpC"
+s_svpd:   byte "SvpD"
 s_geo1:   byte "geo1"
 s_mat1:   byte "mat1"
 s_mat2:   byte "mat2"

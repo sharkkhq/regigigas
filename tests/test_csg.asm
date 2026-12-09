@@ -20,7 +20,11 @@ ehdr:
 	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
 
 // IEEE-754 f64 test constants
+F_20_0      = 0x4034000000000000 // 20.0
+F_15_0      = 0x402E000000000000 // 15.0
 F_10_0      = 0x4024000000000000 // 10.0
+F_9_0       = 0x4022000000000000 // 9.0
+F_6_0       = 0x4018000000000000 // 6.0
 F_4_0       = 0x4010000000000000 // 4.0
 F_3_5       = 0x400C000000000000 // 3.5
 F_3_0       = 0x4008000000000000 // 3.0
@@ -86,6 +90,15 @@ contract check_wt
 	outputs   abi.ret0
 	clobbers  abi.t0, abi.t1, flags
 	stack_max 0
+	stack_net 0
+end
+
+// Helper: verify EVERY triangle has dot(cross(p1-p0, p2-p0), centroid - origin) > 0 -> ret0 = 1 ok / 0 fail
+contract check_all_outward
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 512
 	stack_net 0
 end
 
@@ -166,6 +179,117 @@ check_wt:
 			end
 		else
 			r0 = 0
+		end
+		ret
+	end
+
+align 4
+check_all_outward:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(p0: u8[24], p1: u8[24], p2: u8[24], e1: u8[24], e2: u8[24], nrm: u8[24], c3: u8[24]), align 16
+			let mp @ abi.s0, i @ abi.s1, tc @ abi.s2, ok @ abi.s3
+			mp = a0
+			tc = mem32[mp + abi0.EditMesh.tri_count]
+			ok = 1
+			if tc == 0 then
+				ok = 0
+			end
+
+			i = 0
+			while i <u tc do
+				t0 = i
+				t0 <<= 2
+
+				// p0 = verts[tris_i0[i]]
+				a0 = mem64[mp + abi0.EditMesh.tris_i0]
+				t1 = mem32[a0 + t0]
+				t1 <<= 3
+				addr_stack @a2, frame.p0
+				a0 = mem64[mp + abi0.EditMesh.verts_x]
+				a1 = mem64[a0 + t1]
+				mem64[a2 + fm.Vec3f64.x] = a1
+				a0 = mem64[mp + abi0.EditMesh.verts_y]
+				a1 = mem64[a0 + t1]
+				mem64[a2 + fm.Vec3f64.y] = a1
+				a0 = mem64[mp + abi0.EditMesh.verts_z]
+				a1 = mem64[a0 + t1]
+				mem64[a2 + fm.Vec3f64.z] = a1
+
+				// p1 = verts[tris_i1[i]]
+				a0 = mem64[mp + abi0.EditMesh.tris_i1]
+				t1 = mem32[a0 + t0]
+				t1 <<= 3
+				addr_stack @a2, frame.p1
+				a0 = mem64[mp + abi0.EditMesh.verts_x]
+				a1 = mem64[a0 + t1]
+				mem64[a2 + fm.Vec3f64.x] = a1
+				a0 = mem64[mp + abi0.EditMesh.verts_y]
+				a1 = mem64[a0 + t1]
+				mem64[a2 + fm.Vec3f64.y] = a1
+				a0 = mem64[mp + abi0.EditMesh.verts_z]
+				a1 = mem64[a0 + t1]
+				mem64[a2 + fm.Vec3f64.z] = a1
+
+				// p2 = verts[tris_i2[i]]
+				a0 = mem64[mp + abi0.EditMesh.tris_i2]
+				t1 = mem32[a0 + t0]
+				t1 <<= 3
+				addr_stack @a2, frame.p2
+				a0 = mem64[mp + abi0.EditMesh.verts_x]
+				a1 = mem64[a0 + t1]
+				mem64[a2 + fm.Vec3f64.x] = a1
+				a0 = mem64[mp + abi0.EditMesh.verts_y]
+				a1 = mem64[a0 + t1]
+				mem64[a2 + fm.Vec3f64.y] = a1
+				a0 = mem64[mp + abi0.EditMesh.verts_z]
+				a1 = mem64[a0 + t1]
+				mem64[a2 + fm.Vec3f64.z] = a1
+
+				// nrm = cross(p1 - p0, p2 - p0)
+				addr_stack @a0, frame.e1
+				addr_stack @a1, frame.p1
+				addr_stack @a2, frame.p0
+				invoke fm.vec3_sub
+
+				addr_stack @a0, frame.e2
+				addr_stack @a1, frame.p2
+				addr_stack @a2, frame.p0
+				invoke fm.vec3_sub
+
+				addr_stack @a0, frame.e1
+				addr_stack @a1, frame.e2
+				addr_stack @a2, frame.nrm
+				invoke fm.vec3_cross
+
+				// c3 = p0 + p1 + p2 (3 * (centroid - box_center(0,0,0)))
+				addr_stack @a0, frame.c3
+				addr_stack @a1, frame.p0
+				addr_stack @a2, frame.p1
+				invoke fm.vec3_add
+
+				addr_stack @a0, frame.c3
+				addr_stack @a1, frame.c3
+				addr_stack @a2, frame.p2
+				invoke fm.vec3_add
+
+				addr_stack @a0, frame.nrm
+				addr_stack @a1, frame.c3
+				invoke fm.vec3_dot
+				a0 := r0
+				movi @a1, fm.F64_ZERO
+				invoke fm.cmp_gt
+				if r0 == 0 then
+					ok = 0
+					break
+				end
+
+				i += 1
+			end
+			r0 = ok
 		end
 		ret
 	end
@@ -596,6 +720,111 @@ test_bevel_suite:
 				invoke em.free
 			end
 
+			// Test 15: Double-bevel regression: box(20,20,20) | bevel(1) | bevel(1) AND | bevel(1) | bevel(0.5)
+			// Must stay WT=1, NM=0, B=0, vol < first_bevel_vol, and ZERO inverted faces!
+			if rc == 0 then
+				a0 = ma
+				movi @a1, F_20_0
+				movi @a2, F_20_0
+				movi @a3, F_20_0
+				invoke em.make_box
+
+				a0 = ma
+				movi @a1, F_1_0
+				a2 = mb
+				invoke csg.bevel
+				if r0 ~= 0 then
+					rc = 80
+				end
+				a0 = ma
+				invoke em.free
+
+				if rc == 0 then
+					a0 = mb
+					a1 = inv
+					invoke em.compute_invariants
+					t0 = mem64[inv + abi0.MeshInvariants.volume]
+					mem64[stack + frame.orig_vol] = t0
+
+					// 15a: | bevel(1) | bevel(1)
+					a0 = mb
+					movi @a1, F_1_0
+					a2 = mo
+					invoke csg.bevel
+					if r0 ~= 0 then
+						rc = 81
+					end
+					if rc == 0 then
+						a0 = mo
+						a1 = inv
+						invoke em.compute_invariants
+						a0 = inv
+						invoke check_wt
+						if r0 == 0 then
+							rc = 82
+						end
+					end
+					if rc == 0 then
+						a0 = mem64[inv + abi0.MeshInvariants.volume]
+						a1 = mem64[stack + frame.orig_vol]
+						invoke fm.cmp_lt
+						if r0 == 0 then
+							rc = 83
+						end
+					end
+					if rc == 0 then
+						a0 = mo
+						invoke check_all_outward
+						if r0 == 0 then
+							rc = 84
+						end
+					end
+					a0 = mo
+					invoke em.free
+
+					// 15b: | bevel(1) | bevel(0.5)
+					if rc == 0 then
+						a0 = mb
+						movi @a1, F_0_5
+						a2 = mo
+						invoke csg.bevel
+						if r0 ~= 0 then
+							rc = 85
+						end
+						if rc == 0 then
+							a0 = mo
+							a1 = inv
+							invoke em.compute_invariants
+							a0 = inv
+							invoke check_wt
+							if r0 == 0 then
+								rc = 86
+							end
+						end
+						if rc == 0 then
+							a0 = mem64[inv + abi0.MeshInvariants.volume]
+							a1 = mem64[stack + frame.orig_vol]
+							invoke fm.cmp_lt
+							if r0 == 0 then
+								rc = 87
+							end
+						end
+						if rc == 0 then
+							a0 = mo
+							invoke check_all_outward
+							if r0 == 0 then
+								rc = 88
+							end
+						end
+						a0 = mo
+						invoke em.free
+					end
+
+					a0 = mb
+					invoke em.free
+				end
+			end
+
 			r0 = rc
 		end
 		ret
@@ -609,7 +838,7 @@ test_shell_suite:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(orig_vol: u64), align 16
 			let ma @ abi.s0, mb @ abi.s1, mo @ abi.s2, inv @ abi.s3, rc @ abi.s4
 			addr @ma, g_ma
 			addr @mb, g_mb
@@ -780,6 +1009,134 @@ test_shell_suite:
 				a0 = ma
 				invoke em.free
 				a0 = mo
+				invoke em.free
+			end
+
+			// Test 16: Closed-solid shell inversion guard: sphere(10) | scale((2,2,0.5)) | shell(9) -> REGI_ERR_INVAL
+			if rc == 0 then
+				a0 = ma
+				movi @a1, F_10_0
+				a2 = 16
+				a3 = 10
+				invoke em.make_sphere
+				a0 = ma
+				movi @a1, F_2_0
+				movi @a2, F_2_0
+				movi @a3, F_0_5
+				invoke em.scale
+
+				a0 = ma
+				movi @a1, F_9_0
+				a2 = mo
+				invoke csg.shell
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					rc = 52
+					if r0 == 0 then
+						a0 = mo
+						invoke em.free
+					end
+				end
+				a0 = ma
+				invoke em.free
+			end
+
+			// Test 17: Closed-solid shell inversion guard: cone(20, 10) | shell(6) -> REGI_ERR_INVAL
+			if rc == 0 then
+				a0 = ma
+				movi @a1, F_20_0
+				movi @a2, F_10_0
+				a3 = 24
+				invoke em.make_cone
+
+				a0 = ma
+				movi @a1, F_6_0
+				a2 = mo
+				invoke csg.shell
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					rc = 53
+					if r0 == 0 then
+						a0 = mo
+						invoke em.free
+					end
+				end
+				a0 = ma
+				invoke em.free
+			end
+
+			// Test 17b: Closed-solid cone where 2*thick < dz still inverts inner cavity -> caught by bbox/vol guard -> REGI_ERR_INVAL
+			if rc == 0 then
+				a0 = ma
+				movi @a1, F_10_0
+				movi @a2, F_15_0
+				a3 = 24
+				invoke em.make_cone
+
+				a0 = ma
+				movi @a1, F_6_0
+				a2 = mo
+				invoke csg.shell
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					rc = 58
+					if r0 == 0 then
+						a0 = mo
+						invoke em.free
+					end
+				end
+				a0 = ma
+				invoke em.free
+			end
+
+			// Test 18: Valid closed-solid shell: sphere(10) | shell(2) -> WT=1, 0 < out_vol < src_vol
+			if rc == 0 then
+				a0 = ma
+				movi @a1, F_10_0
+				a2 = 16
+				a3 = 10
+				invoke em.make_sphere
+				a0 = ma
+				a1 = inv
+				invoke em.compute_invariants
+				t0 = mem64[inv + abi0.MeshInvariants.volume]
+				mem64[stack + frame.orig_vol] = t0
+
+				a0 = ma
+				movi @a1, F_2_0
+				a2 = mo
+				invoke csg.shell
+				if r0 ~= 0 then
+					rc = 54
+				else
+					a0 = mo
+					a1 = inv
+					invoke em.compute_invariants
+					a0 = inv
+					invoke check_wt
+					if r0 == 0 then
+						rc = 55
+					end
+					if rc == 0 then
+						a0 = mem64[inv + abi0.MeshInvariants.volume]
+						movi @a1, fm.F64_ZERO
+						invoke fm.cmp_gt
+						if r0 == 0 then
+							rc = 56
+						end
+					end
+					if rc == 0 then
+						a0 = mem64[inv + abi0.MeshInvariants.volume]
+						a1 = mem64[stack + frame.orig_vol]
+						invoke fm.cmp_lt
+						if r0 == 0 then
+							rc = 57
+						end
+					end
+					a0 = mo
+					invoke em.free
+				end
+				a0 = ma
 				invoke em.free
 			end
 
