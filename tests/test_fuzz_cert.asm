@@ -57,346 +57,346 @@ import "l6_io/import_glb.asm" as iglb
 import "l6_io/anim_glb.asm" as aglb
 
 ehdr:
-    emit elf_exe.wx3(entry=_start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
+	emit elf_exe.wx3(entry=_start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
 
 contract _rng_next
-    inputs    abi.arg0
-    outputs   abi.ret0
-    clobbers  abi.ret0, abi.t0, abi.t1, flags
-    stack_max 0
-    stack_net 0
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.ret0, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
 end
 
 contract _fill_rand
-    inputs    abi.arg0, abi.arg1, abi.arg2
-    outputs   none
-    clobbers  abi.volatile_gp, flags
-    stack_max 64
-    stack_net 0
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
 end
 
 contract run_tests
-    inputs    none
-    outputs   abi.ret0
-    clobbers  abi.volatile, flags
-    stack_max 10240
-    stack_net 0
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 10240
+	stack_net 0
 end
 
 align 16
 _start:
 if_arch aarch64
-    bl run_tests
-    mov x8, sys.SYS_EXIT_GROUP
-    svc 0
+	bl run_tests
+	mov x8, sys.SYS_EXIT_GROUP
+	svc 0
 elseif_arch x86
-    and rsp, -16
-    call run_tests
-    mov rdi, rax
-    mov eax, sys.SYS_EXIT_GROUP
-    syscall
+	and rsp, -16
+	call run_tests
+	mov rdi, rax
+	mov eax, sys.SYS_EXIT_GROUP
+	syscall
 end
 
 // Deterministic SplitMix64 PRNG
 align 4
 _rng_next:
-    do
-        let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-        t1 = a0
-        r0 = mem64[t1]
-        movi @t0, 0x9E3779B97F4A7C15
-        r0 += t0
-        mem64[t1] = r0
-        t0 = r0
-        t0 >>= 30
-        r0 ^= t0
-        movi @t1, 0xBF58476D1CE4E5B9
-        r0 *= t1
-        t0 = r0
-        t0 >>= 27
-        r0 ^= t0
-        movi @t1, 0x94D049BB133111EB
-        r0 *= t1
-        t0 = r0
-        t0 >>= 31
-        r0 ^= t0
-        ret
-    end
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		t1 = a0
+		r0 = mem64[t1]
+		movi @t0, 0x9E3779B97F4A7C15
+		r0 += t0
+		mem64[t1] = r0
+		t0 = r0
+		t0 >>= 30
+		r0 ^= t0
+		movi @t1, 0xBF58476D1CE4E5B9
+		r0 *= t1
+		t0 = r0
+		t0 >>= 27
+		r0 ^= t0
+		movi @t1, 0x94D049BB133111EB
+		r0 *= t1
+		t0 = r0
+		t0 >>= 31
+		r0 ^= t0
+		ret
+	end
 
 // _fill_rand(arg0=*u8 dst, arg1=n_qwords, arg2=*u64 rng_state)
 align 4
 _fill_rand:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0
-        let t0 @ abi.t0
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
-            let dst @ abi.s0, nq @ abi.s1, rng @ abi.s2, i @ abi.s3
-            dst = a0
-            nq = a1
-            rng = a2
-            i = 0
-            while i <u nq do
-                a0 = rng
-                invoke _rng_next
-                t0 = i
-                t0 <<= 3
-                mem64[dst + t0] = r0
-                i += 1
-            end
-        end
-        ret
-    end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			let dst @ abi.s0, nq @ abi.s1, rng @ abi.s2, i @ abi.s3
+			dst = a0
+			nq = a1
+			rng = a2
+			i = 0
+			while i <u nq do
+				a0 = rng
+				invoke _rng_next
+				t0 = i
+				t0 <<= 3
+				mem64[dst + t0] = r0
+				i += 1
+			end
+		end
+		ret
+	end
 
 align 4
 run_tests:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0, t1 @ abi.t1
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(rng: u64, hinfo: u8[32], d_out: u64, cage: u8[64], tets: u8[1536], r_xyz: u64[24], d_xyz: u64[24]), align 16
-            let i @ abi.s0, buf @ abi.s1, j @ abi.s2
-            addr @buf, g_fuzz_buf
-            movi @t0, 0x5245474947494741        // "REGIGIGA" deterministic seed
-            mem64[stack + frame.rng] = t0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(rng: u64, hinfo: u8[32], d_out: u64, cage: u8[64], tets: u8[1536], r_xyz: u64[24], d_xyz: u64[24]), align 16
+			let i @ abi.s0, buf @ abi.s1, j @ abi.s2
+			addr @buf, g_fuzz_buf
+			movi @t0, 0x5245474947494741        // "REGIGIGA" deterministic seed
+			mem64[stack + frame.rng] = t0
 
-            // ==== 1. Fuzz .blend 504.13 Header & BHead/SDNA Reader (20,000 mutated inputs) ====
-            i = 0
-            movi @t1, 20000
-            while i <u t1 do
-                a0 = buf
-                a1 = 16                         // 128 random bytes
-                addr_stack @a2, frame.rng
-                invoke _fill_rand
+			// ==== 1. Fuzz .blend 504.13 Header & BHead/SDNA Reader (20,000 mutated inputs) ====
+			i = 0
+			movi @t1, 20000
+			while i <u t1 do
+				a0 = buf
+				a1 = 16                         // 128 random bytes
+				addr_stack @a2, frame.rng
+				invoke _fill_rand
 
-                // Half the iterations inject a valid v1 "BLENDER17-01v0504" or v0 "BLENDER-v305" prefix to hit deep BHead logic!
-                t0 = i
-                t0 &= 1
-                if t0 == 0 then
-                    a0 = buf
-                    addr @a1, s_hdr_v1
-                    a2 = 17
-                    invoke mem.copy
-                end
+				// Half the iterations inject a valid v1 "BLENDER17-01v0504" or v0 "BLENDER-v305" prefix to hit deep BHead logic!
+				t0 = i
+				t0 &= 1
+				if t0 == 0 then
+					a0 = buf
+					addr @a1, s_hdr_v1
+					a2 = 17
+					invoke mem.copy
+				end
 
-                // Random length in [0..127]
-                addr_stack @a0, frame.rng
-                invoke _rng_next
-                r0 &= 127
-                a1 = r0
-                a0 = buf
-                addr @a2, g_meshes
-                a3 = 2
-                addr_stack @a4, frame.hinfo
-                invoke blnd.read_meshes
-                // Free any meshes if a random input happened to form a valid ME block
-                if r0 >s 0 then
-                    j = 0
-                    while j <u r0 do
-                        mem64[stack + frame.d_out] = r0
-                        a0 = j
-                        a1 = abi0.EditMesh.SIZE
-                        a0 *= a1
-                        addr @a1, g_meshes
-                        a0 += a1
-                        invoke em.free
-                        r0 = mem64[stack + frame.d_out]
-                        j += 1
-                    end
-                end
+				// Random length in [0..127]
+				addr_stack @a0, frame.rng
+				invoke _rng_next
+				r0 &= 127
+				a1 = r0
+				a0 = buf
+				addr @a2, g_meshes
+				a3 = 2
+				addr_stack @a4, frame.hinfo
+				invoke blnd.read_meshes
+				// Free any meshes if a random input happened to form a valid ME block
+				if r0 >s 0 then
+					j = 0
+					while j <u r0 do
+						mem64[stack + frame.d_out] = r0
+						a0 = j
+						a1 = abi0.EditMesh.SIZE
+						a0 *= a1
+						addr @a1, g_meshes
+						a0 += a1
+						invoke em.free
+						r0 = mem64[stack + frame.d_out]
+						j += 1
+					end
+				end
 
-                i += 1
-                movi @t1, 20000
-            end
+				i += 1
+				movi @t1, 20000
+			end
 
-            // ==== 2. Fuzz W^X FieldOp & DriverInsn Tape Verifiers (20,000 mutated tapes) ====
-            i = 0
-            movi @t1, 20000
-            while i <u t1 do
-                a0 = buf
-                a1 = 32                         // 256 bytes = 4 FieldOps or 8 DriverInsns
-                addr_stack @a2, frame.rng
-                invoke _fill_rand
+			// ==== 2. Fuzz W^X FieldOp & DriverInsn Tape Verifiers (20,000 mutated tapes) ====
+			i = 0
+			movi @t1, 20000
+			while i <u t1 do
+				a0 = buf
+				a1 = 32                         // 256 bytes = 4 FieldOps or 8 DriverInsns
+				addr_stack @a2, frame.rng
+				invoke _fill_rand
 
-                a0 = buf
-                a1 = 4
-                a2 = 0
-                a3 = 0
-                invoke tv.verify_field
+				a0 = buf
+				a1 = 4
+				a2 = 0
+				a3 = 0
+				invoke tv.verify_field
 
-                a0 = buf
-                a1 = 8
-                a2 = 4
-                invoke tv.verify_driver
+				a0 = buf
+				a1 = 8
+				a2 = 4
+				invoke tv.verify_driver
 
-                i += 1
-                movi @t1, 20000
-            end
+				i += 1
+				movi @t1, 20000
+			end
 
-            // ==== 3. Fuzz QOI Lossless Decoder (20,000 mutated / header-prefixed streams) ====
-            i = 0
-            movi @t1, 20000
-            while i <u t1 do
-                a0 = buf
-                a1 = 16                         // 128 random bytes
-                addr_stack @a2, frame.rng
-                invoke _fill_rand
+			// ==== 3. Fuzz QOI Lossless Decoder (20,000 mutated / header-prefixed streams) ====
+			i = 0
+			movi @t1, 20000
+			while i <u t1 do
+				a0 = buf
+				a1 = 16                         // 128 random bytes
+				addr_stack @a2, frame.rng
+				invoke _fill_rand
 
-                // Half iterations inject valid "qoif" + small 8x8 header to exercise all 6 QOI opcodes!
-                t0 = i
-                t0 &= 1
-                if t0 == 0 then
-                    a0 = buf
-                    addr @a1, s_qoi_hdr
-                    a2 = 14
-                    invoke mem.copy
-                end
+				// Half iterations inject valid "qoif" + small 8x8 header to exercise all 6 QOI opcodes!
+				t0 = i
+				t0 &= 1
+				if t0 == 0 then
+					a0 = buf
+					addr @a1, s_qoi_hdr
+					a2 = 14
+					invoke mem.copy
+				end
 
-                addr_stack @a0, frame.rng
-                invoke _rng_next
-                r0 &= 127
-                a1 = r0
-                a0 = buf
-                addr @a2, g_pix_out
-                movi @a3, 1024
-                invoke imgio.qoi_decode_rgba8
+				addr_stack @a0, frame.rng
+				invoke _rng_next
+				r0 &= 127
+				a1 = r0
+				a0 = buf
+				addr @a2, g_pix_out
+				movi @a3, 1024
+				invoke imgio.qoi_decode_rgba8
 
-                i += 1
-                movi @t1, 20000
-            end
+				i += 1
+				movi @t1, 20000
+			end
 
-            // ==== 4. Fuzz Niantic SPZ v2 Gaussian Splatting Decoder (20,000 mutated streams) ====
-            i = 0
-            movi @t1, 20000
-            while i <u t1 do
-                a0 = buf
-                a1 = 16
-                addr_stack @a2, frame.rng
-                invoke _fill_rand
+			// ==== 4. Fuzz Niantic SPZ v2 Gaussian Splatting Decoder (20,000 mutated streams) ====
+			i = 0
+			movi @t1, 20000
+			while i <u t1 do
+				a0 = buf
+				a1 = 16
+				addr_stack @a2, frame.rng
+				invoke _fill_rand
 
-                t0 = i
-                t0 &= 1
-                if t0 == 0 then
-                    a0 = buf
-                    addr @a1, s_spz_hdr
-                    a2 = 16
-                    invoke mem.copy
-                end
+				t0 = i
+				t0 &= 1
+				if t0 == 0 then
+					a0 = buf
+					addr @a1, s_spz_hdr
+					a2 = 16
+					invoke mem.copy
+				end
 
-                addr_stack @a0, frame.rng
-                invoke _rng_next
-                r0 &= 127
-                a1 = r0
-                a0 = buf
-                addr @a2, g_splats
-                a3 = 16
-                invoke usdc.spz_decode
+				addr_stack @a0, frame.rng
+				invoke _rng_next
+				r0 &= 127
+				a1 = r0
+				a0 = buf
+				addr @a2, g_splats
+				a3 = 16
+				invoke usdc.spz_decode
 
-                i += 1
-                movi @t1, 20000
-            end
+				i += 1
+				movi @t1, 20000
+			end
 
-            // ==== 5. Fuzz Regigigas Script Lexer/Parser + Atomic StoreTx Savepoint Rollback (1,000 inputs) ====
-            addr @a0, g_store
-            movi @a1, 4096
-            invoke store.init
-            addr @a0, g_sess
-            addr @a1, g_store
-            movi @a2, 4096
-            invoke ev.session_init
-            addr @a0, g_store
-            addr @a1, g_tx
-            a2 = 0
-            invoke store.tx_begin
+			// ==== 5. Fuzz Regigigas Script Lexer/Parser + Atomic StoreTx Savepoint Rollback (1,000 inputs) ====
+			addr @a0, g_store
+			movi @a1, 4096
+			invoke store.init
+			addr @a0, g_sess
+			addr @a1, g_store
+			movi @a2, 4096
+			invoke ev.session_init
+			addr @a0, g_store
+			addr @a1, g_tx
+			a2 = 0
+			invoke store.tx_begin
 
-            i = 0
-            movi @t1, 1000
-            while i <u t1 do
-                a0 = buf
-                a1 = 8                          // 64 random bytes -> mask to printable ASCII [32..126]
-                addr_stack @a2, frame.rng
-                invoke _fill_rand
-                t0 = 0
-                while t0 <u 64 do
-                    a0 = mem8[buf + t0]
-                    a0 &= 63
-                    a0 += 32
-                    mem8[buf + t0] = a0
-                    t0 += 1
-                end
+			i = 0
+			movi @t1, 1000
+			while i <u t1 do
+				a0 = buf
+				a1 = 8                          // 64 random bytes -> mask to printable ASCII [32..126]
+				addr_stack @a2, frame.rng
+				invoke _fill_rand
+				t0 = 0
+				while t0 <u 64 do
+					a0 = mem8[buf + t0]
+					a0 &= 63
+					a0 += 32
+					mem8[buf + t0] = a0
+					t0 += 1
+				end
 
-                addr @a0, g_out_bb
-                addr @a1, g_out_buf
-                movi @a2, 4096
-                invoke bb.init
+				addr @a0, g_out_bb
+				addr @a1, g_out_buf
+				movi @a2, 4096
+				invoke bb.init
 
-                addr @a0, g_sess
-                addr @a1, g_tx
-                a2 = buf
-                a3 = 64
-                addr @a4, g_out_bb
-                invoke ev.run_script
+				addr @a0, g_sess
+				addr @a1, g_tx
+				a2 = buf
+				a3 = 64
+				addr @a4, g_out_bb
+				invoke ev.run_script
 
-                i += 1
-                movi @t1, 1000
-            end
+				i += 1
+				movi @t1, 1000
+			end
 
-            addr @a0, g_store
-            addr @a1, g_tx
-            invoke store.tx_abort
-            addr @a0, g_sess
-            invoke ev.session_destroy
-            addr @a0, g_store
-            invoke store.destroy
+			addr @a0, g_store
+			addr @a1, g_tx
+			invoke store.tx_abort
+			addr @a0, g_sess
+			invoke ev.session_destroy
+			addr @a0, g_store
+			invoke store.destroy
 
-            // ==== 6. Fuzz Certified WarpCage Folded-Cage Rejection Invariant (1,000 iterations) ====
-            t0 = 0
-            mem64[stack + frame.d_out] = t0
-            i = 0
-            movi @t1, 1000
-            while i <u t1 do
-                addr_stack @a0, frame.cage
-                addr_stack @a1, frame.r_xyz
-                addr_stack @a2, frame.d_xyz
-                addr_stack @a3, frame.tets
-                movi @a4, 0x4000000000000000    // half = 2.0
-                invoke wc.build_box6
+			// ==== 6. Fuzz Certified WarpCage Folded-Cage Rejection Invariant (1,000 iterations) ====
+			t0 = 0
+			mem64[stack + frame.d_out] = t0
+			i = 0
+			movi @t1, 1000
+			while i <u t1 do
+				addr_stack @a0, frame.cage
+				addr_stack @a1, frame.r_xyz
+				addr_stack @a2, frame.d_xyz
+				addr_stack @a3, frame.tets
+				movi @a4, 0x4000000000000000    // half = 2.0
+				invoke wc.build_box6
 
-                // Swap corner 0 and corner 1 X to fold the cage -> MUST ALWAYS return SDF_WARP_UNCERTIFIED!
-                addr_stack @a0, frame.d_xyz
-                t0 = mem64[a0 + 0]
-                t1 = mem64[a0 + 24]
-                mem64[a0 + 0] = t1
-                mem64[a0 + 24] = t0
+				// Swap corner 0 and corner 1 X to fold the cage -> MUST ALWAYS return SDF_WARP_UNCERTIFIED!
+				addr_stack @a0, frame.d_xyz
+				t0 = mem64[a0 + 0]
+				t1 = mem64[a0 + 24]
+				mem64[a0 + 0] = t1
+				mem64[a0 + 24] = t0
 
-                addr_stack @a0, frame.cage
-                invoke wc.certify
-                t0 = wc.SDF_WARP_UNCERTIFIED
-                if r0 ~= t0 then
-                    t0 = 99
-                    mem64[stack + frame.d_out] = t0
-                    break
-                end
-                i += 1
-                movi @t1, 1000
-            end
+				addr_stack @a0, frame.cage
+				invoke wc.certify
+				t0 = wc.SDF_WARP_UNCERTIFIED
+				if r0 ~= t0 then
+					t0 = 99
+					mem64[stack + frame.d_out] = t0
+					break
+				end
+				i += 1
+				movi @t1, 1000
+			end
 
-            t0 = mem64[stack + frame.d_out]
-            if t0 ~= 0 then
-                r0 = t0
-            else
-                a0 = 1
-                addr @a1, s_pass
-                addr @a2, s_pass_end
-                a2 -= a1
-                invoke linux.write_all
-                r0 = 0
-            end
-        end
-        ret
-    end
+			t0 = mem64[stack + frame.d_out]
+			if t0 ~= 0 then
+				r0 = t0
+			else
+				a0 = 1
+				addr @a1, s_pass
+				addr @a2, s_pass_end
+				a2 -= a1
+				invoke linux.write_all
+				r0 = 0
+			end
+		end
+		ret
+	end
 
 emit mem.text
 emit strings.text
@@ -473,14 +473,14 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-    g_fuzz_buf: reserve u8[4096], align=64
-    g_meshes:   reserve u8[256], align=64
-    g_pix_out:  reserve u8[4096], align=64
-    g_splats:   reserve u8[1024], align=64
-    g_store:    reserve store.Store, align=64
-    g_sess:     reserve ev.EvalSession, align=8
-    g_tx:       reserve store.StoreTx, align=8
-    g_out_bb:   reserve bb.ByteBuf, align=8
-    g_out_buf:  reserve u8[4096], align=16
+	g_fuzz_buf: reserve u8[4096], align=64
+	g_meshes:   reserve u8[256], align=64
+	g_pix_out:  reserve u8[4096], align=64
+	g_splats:   reserve u8[1024], align=64
+	g_store:    reserve store.Store, align=64
+	g_sess:     reserve ev.EvalSession, align=8
+	g_tx:       reserve store.StoreTx, align=8
+	g_out_bb:   reserve bb.ByteBuf, align=8
+	g_out_buf:  reserve u8[4096], align=16
 mem_end:
 end

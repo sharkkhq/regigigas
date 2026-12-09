@@ -106,373 +106,373 @@ pin rt @ sysv_x64:r15, aapcs64:x28
 
 // ---- 3-Segment Strict W^X ELF64 Header (288 B: Ehdr + RX + RO + RW + NX-Stack) ----
 ehdr:
-    emit elf_exe.wx3(entry=_start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
+	emit elf_exe.wx3(entry=_start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
 
 // ---- Contract ----
 contract run_main
-    inputs    abi.arg0, abi.arg1, abi.arg2
-    outputs   abi.ret0
-    clobbers  abi.volatile, rt, flags
-    stack_max 15360
-    stack_net 0
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, rt, flags
+	stack_max 15360
+	stack_net 0
 end
 
 // ---- Entrypoint ----
 align 16
 _start:
 if_arch aarch64
-    ldr x0, [sp]
-    add x1, sp, 8
-    add x2, x0, 1
-    add x2, x1, x2, lsl 3
-    bl run_main
-    mov x8, sys.SYS_EXIT_GROUP
-    svc 0
+	ldr x0, [sp]
+	add x1, sp, 8
+	add x2, x0, 1
+	add x2, x1, x2, lsl 3
+	bl run_main
+	mov x8, sys.SYS_EXIT_GROUP
+	svc 0
 elseif_arch x86
-    mov rdi, qword [rsp]
-    lea rsi, [rsp + 8]
-    lea rdx, [rsi + rdi*8 + 8]
-    and rsp, -16
-    call run_main
-    mov rdi, rax
-    mov eax, sys.SYS_EXIT_GROUP
-    syscall
+	mov rdi, qword [rsp]
+	lea rsi, [rsp + 8]
+	lea rdx, [rsi + rdi*8 + 8]
+	and rsp, -16
+	call run_main
+	mov rdi, rax
+	mov eax, sys.SYS_EXIT_GROUP
+	syscall
 end
 
 // ---- Main Dispatcher ----
 align 4
 run_main:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(out_p: u64, out_l: u64, http_on: u64, http_port: u64, tok_p: u64, tok_l: u64, envp_v: u64, win_on: u64, keep_open: u64), align 16
-            let argc @ abi.s0, argv @ abi.s1, srcp @ abi.s2, srcl @ abi.s3
-            argc = a0
-            argv = a1
-            mem64[stack + frame.envp_v] = a2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(out_p: u64, out_l: u64, http_on: u64, http_port: u64, tok_p: u64, tok_l: u64, envp_v: u64, win_on: u64, keep_open: u64), align 16
+			let argc @ abi.s0, argv @ abi.s1, srcp @ abi.s2, srcl @ abi.s3
+			argc = a0
+			argv = a1
+			mem64[stack + frame.envp_v] = a2
 
-            // Pin ThreadCtx in rt (r15 / x28) and detect runtime page_size via AT_PAGESZ
-            addr @t0, thread_context
-            rt = t0
-            a0 = mem64[stack + frame.envp_v]
-            a1 = sys.AT_PAGESZ
-            invoke linux_fs.auxv_get
-            if r1 == 0 then
-                r0 = 4096
-            elseif r0 == 0 then
-                r0 = 4096
-            end
-            mem64[rt + abi0.ThreadContext.page_size] = r0
+			// Pin ThreadCtx in rt (r15 / x28) and detect runtime page_size via AT_PAGESZ
+			addr @t0, thread_context
+			rt = t0
+			a0 = mem64[stack + frame.envp_v]
+			a1 = sys.AT_PAGESZ
+			invoke linux_fs.auxv_get
+			if r1 == 0 then
+				r0 = 4096
+			elseif r0 == 0 then
+				r0 = 4096
+			end
+			mem64[rt + abi0.ThreadContext.page_size] = r0
 
-            if argc <u 2 then
-                a0 = 1
-                addr @a1, s_usage
-                addr @a2, s_usage_end
-                a2 -= a1
-                invoke linux.write_all
-                r0 = 0
-            else
-                a0 = argc
-                a1 = argv
-                addr @a2, s_flag_version
-                invoke cli.argv_has_flag
-                if r0 ~= 0 then
-                    a0 = 1
-                    addr @a1, s_version
-                    addr @a2, s_version_end
-                    a2 -= a1
-                    invoke linux.write_all
-                    r0 = 0
-                else
-                    a0 = mem64[argv + 8]
-                    addr @a1, s_cmd_spec
-                    invoke strings.eq
-                    if r0 ~= 0 then
-                        a0 = 1
-                        addr @a1, s_cold_spec
-                        addr @a2, s_cold_spec_end
-                        a2 -= a1
-                        invoke linux.write_all
-                        r0 = 0
-                    else
-                        a0 = mem64[argv + 8]
-                        addr @a1, s_cmd_mcp
-                        invoke strings.eq
-                        if r0 ~= 0 then
-                            addr @a0, mcp_server
-                            a1 = mem64[rt + abi0.ThreadContext.page_size]
-                            invoke mcp.init
-                            if r0 ~= 0 then
-                                r0 = 1
-                            else
-                                // Optional --preview (native Wayland/X11 window), --preview-http <port>, --preview-token <tok>, --keep-open
-                                t0 = 0
-                                mem64[stack + frame.http_on] = t0
-                                mem64[stack + frame.win_on] = t0
-                                mem64[stack + frame.http_port] = t0
-                                mem64[stack + frame.tok_p] = t0
-                                mem64[stack + frame.tok_l] = t0
-                                mem64[stack + frame.keep_open] = t0
+			if argc <u 2 then
+				a0 = 1
+				addr @a1, s_usage
+				addr @a2, s_usage_end
+				a2 -= a1
+				invoke linux.write_all
+				r0 = 0
+			else
+				a0 = argc
+				a1 = argv
+				addr @a2, s_flag_version
+				invoke cli.argv_has_flag
+				if r0 ~= 0 then
+					a0 = 1
+					addr @a1, s_version
+					addr @a2, s_version_end
+					a2 -= a1
+					invoke linux.write_all
+					r0 = 0
+				else
+					a0 = mem64[argv + 8]
+					addr @a1, s_cmd_spec
+					invoke strings.eq
+					if r0 ~= 0 then
+						a0 = 1
+						addr @a1, s_cold_spec
+						addr @a2, s_cold_spec_end
+						a2 -= a1
+						invoke linux.write_all
+						r0 = 0
+					else
+						a0 = mem64[argv + 8]
+						addr @a1, s_cmd_mcp
+						invoke strings.eq
+						if r0 ~= 0 then
+							addr @a0, mcp_server
+							a1 = mem64[rt + abi0.ThreadContext.page_size]
+							invoke mcp.init
+							if r0 ~= 0 then
+								r0 = 1
+							else
+								// Optional --preview (native Wayland/X11 window), --preview-http <port>, --preview-token <tok>, --keep-open
+								t0 = 0
+								mem64[stack + frame.http_on] = t0
+								mem64[stack + frame.win_on] = t0
+								mem64[stack + frame.http_port] = t0
+								mem64[stack + frame.tok_p] = t0
+								mem64[stack + frame.tok_l] = t0
+								mem64[stack + frame.keep_open] = t0
 
-                                a0 = argc
-                                a1 = argv
-                                addr @a2, s_flag_keep_open
-                                invoke cli.argv_has_flag
-                                if r0 ~= 0 then
-                                    t0 = 1
-                                    mem64[stack + frame.keep_open] = t0
-                                end
+								a0 = argc
+								a1 = argv
+								addr @a2, s_flag_keep_open
+								invoke cli.argv_has_flag
+								if r0 ~= 0 then
+									t0 = 1
+									mem64[stack + frame.keep_open] = t0
+								end
 
-                                a0 = argc
-                                a1 = argv
-                                addr @a2, s_flag_preview_win
-                                invoke cli.argv_has_flag
-                                if r0 ~= 0 then
-                                    a0 = argc
-                                    a1 = argv
-                                    addr @a2, s_flag_preset
-                                    invoke cli.argv_find_flag
-                                    if r0 ~= 0 then
-                                        srcp = r0
-                                        a0 = srcp
-                                        invoke strings.len
-                                        a1 = srcp
-                                        a1 += r0
-                                        a0 = srcp
-                                        invoke prs.scan_u32
-                                        if r0 ~= 0 then
-                                            addr @a0, native_preview
-                                            a1 := r1
-                                            invoke nwin.set_init_preset
-                                        end
-                                    end
-                                    addr @a0, native_preview
-                                    addr @a1, mcp_server
-                                    addr @a2, mcp_server
-                                    a2 += mcp.McpServer.bus
-                                    a3 = mem64[stack + frame.envp_v]
-                                    invoke nwin.start
-                                    if r0 == 0 then
-                                        t0 = 1
-                                        mem64[stack + frame.win_on] = t0
-                                    end
-                                end
+								a0 = argc
+								a1 = argv
+								addr @a2, s_flag_preview_win
+								invoke cli.argv_has_flag
+								if r0 ~= 0 then
+									a0 = argc
+									a1 = argv
+									addr @a2, s_flag_preset
+									invoke cli.argv_find_flag
+									if r0 ~= 0 then
+										srcp = r0
+										a0 = srcp
+										invoke strings.len
+										a1 = srcp
+										a1 += r0
+										a0 = srcp
+										invoke prs.scan_u32
+										if r0 ~= 0 then
+											addr @a0, native_preview
+											a1 := r1
+											invoke nwin.set_init_preset
+										end
+									end
+									addr @a0, native_preview
+									addr @a1, mcp_server
+									addr @a2, mcp_server
+									a2 += mcp.McpServer.bus
+									a3 = mem64[stack + frame.envp_v]
+									invoke nwin.start
+									if r0 == 0 then
+										t0 = 1
+										mem64[stack + frame.win_on] = t0
+									end
+								end
 
-                                a0 = argc
-                                a1 = argv
-                                addr @a2, s_flag_preview_http
-                                invoke cli.argv_find_flag
-                                if r0 ~= 0 then
-                                    srcp = r0
-                                    a0 = srcp
-                                    invoke strings.len
-                                    a1 = srcp
-                                    a1 += r0
-                                    a0 = srcp
-                                    invoke prs.scan_u32
-                                    if r0 ~= 0 then
-                                        mem64[stack + frame.http_port] = r1
-                                    end
-                                    a0 = argc
-                                    a1 = argv
-                                    addr @a2, s_flag_preview_tok
-                                    invoke cli.argv_find_flag
-                                    if r0 ~= 0 then
-                                        mem64[stack + frame.tok_p] = r0
-                                        a0 := r0
-                                        invoke strings.len
-                                        mem64[stack + frame.tok_l] = r0
-                                    end
-                                    addr @a0, browser_preview
-                                    addr @a1, mcp_server
-                                    addr @a2, mcp_server
-                                    a2 += mcp.McpServer.bus
-                                    a3 = mem64[stack + frame.http_port]
-                                    a4 = mem64[stack + frame.tok_p]
-                                    a5 = mem64[stack + frame.tok_l]
-                                    invoke brw.start
-                                    if r0 == 0 then
-                                        t0 = 1
-                                        mem64[stack + frame.http_on] = t0
-                                    end
-                                end
+								a0 = argc
+								a1 = argv
+								addr @a2, s_flag_preview_http
+								invoke cli.argv_find_flag
+								if r0 ~= 0 then
+									srcp = r0
+									a0 = srcp
+									invoke strings.len
+									a1 = srcp
+									a1 += r0
+									a0 = srcp
+									invoke prs.scan_u32
+									if r0 ~= 0 then
+										mem64[stack + frame.http_port] = r1
+									end
+									a0 = argc
+									a1 = argv
+									addr @a2, s_flag_preview_tok
+									invoke cli.argv_find_flag
+									if r0 ~= 0 then
+										mem64[stack + frame.tok_p] = r0
+										a0 := r0
+										invoke strings.len
+										mem64[stack + frame.tok_l] = r0
+									end
+									addr @a0, browser_preview
+									addr @a1, mcp_server
+									addr @a2, mcp_server
+									a2 += mcp.McpServer.bus
+									a3 = mem64[stack + frame.http_port]
+									a4 = mem64[stack + frame.tok_p]
+									a5 = mem64[stack + frame.tok_l]
+									invoke brw.start
+									if r0 == 0 then
+										t0 = 1
+										mem64[stack + frame.http_on] = t0
+									end
+								end
 
-                                addr @a0, mcp_server
-                                invoke mcp.run_stdio
+								addr @a0, mcp_server
+								invoke mcp.run_stdio
 
-                                // If --keep-open was set, keep the live preview window open until the user closes it!
-                                t0 = mem64[stack + frame.win_on]
-                                if t0 ~= 0 then
-                                    t0 = mem64[stack + frame.keep_open]
-                                    if t0 ~= 0 then
-                                        addr @a0, native_preview
-                                        invoke nwin.wait_close
-                                    end
-                                end
+								// If --keep-open was set, keep the live preview window open until the user closes it!
+								t0 = mem64[stack + frame.win_on]
+								if t0 ~= 0 then
+									t0 = mem64[stack + frame.keep_open]
+									if t0 ~= 0 then
+										addr @a0, native_preview
+										invoke nwin.wait_close
+									end
+								end
 
-                                // Strict shutdown ordering: join ALL preview threads & release ALL leases BEFORE store_destroy!
-                                t0 = mem64[stack + frame.win_on]
-                                if t0 ~= 0 then
-                                    addr @a0, native_preview
-                                    invoke nwin.stop
-                                end
-                                t0 = mem64[stack + frame.http_on]
-                                if t0 ~= 0 then
-                                    addr @a0, browser_preview
-                                    invoke brw.stop
-                                end
-                                addr @a0, mcp_server
-                                invoke mcp.destroy
-                                r0 = 0
-                            end
-                        else
-                            a0 = mem64[argv + 8]
-                            addr @a1, s_cmd_eval
-                            invoke strings.eq
-                            if r0 ~= 0 then
-                                if argc <u 3 then
-                                    a0 = 1
-                                    addr @a1, s_usage
-                                    addr @a2, s_usage_end
-                                    a2 -= a1
-                                    invoke linux.write_all
-                                    r0 = 1
-                                else
-                                    srcp = mem64[argv + 16]
-                                    a0 = srcp
-                                    invoke strings.len
-                                    srcl = r0
+								// Strict shutdown ordering: join ALL preview threads & release ALL leases BEFORE store_destroy!
+								t0 = mem64[stack + frame.win_on]
+								if t0 ~= 0 then
+									addr @a0, native_preview
+									invoke nwin.stop
+								end
+								t0 = mem64[stack + frame.http_on]
+								if t0 ~= 0 then
+									addr @a0, browser_preview
+									invoke brw.stop
+								end
+								addr @a0, mcp_server
+								invoke mcp.destroy
+								r0 = 0
+							end
+						else
+							a0 = mem64[argv + 8]
+							addr @a1, s_cmd_eval
+							invoke strings.eq
+							if r0 ~= 0 then
+								if argc <u 3 then
+									a0 = 1
+									addr @a1, s_usage
+									addr @a2, s_usage_end
+									a2 -= a1
+									invoke linux.write_all
+									r0 = 1
+								else
+									srcp = mem64[argv + 16]
+									a0 = srcp
+									invoke strings.len
+									srcl = r0
 
-                                    // Optional --out <path>
-                                    t0 = 0
-                                    mem64[stack + frame.out_p] = t0
-                                    mem64[stack + frame.out_l] = t0
-                                    a0 = argc
-                                    a1 = argv
-                                    addr @a2, s_flag_out
-                                    invoke cli.argv_find_flag
-                                    if r0 ~= 0 then
-                                        mem64[stack + frame.out_p] = r0
-                                        a0 := r0
-                                        invoke strings.len
-                                        mem64[stack + frame.out_l] = r0
-                                    end
+									// Optional --out <path>
+									t0 = 0
+									mem64[stack + frame.out_p] = t0
+									mem64[stack + frame.out_l] = t0
+									a0 = argc
+									a1 = argv
+									addr @a2, s_flag_out
+									invoke cli.argv_find_flag
+									if r0 ~= 0 then
+										mem64[stack + frame.out_p] = r0
+										a0 := r0
+										invoke strings.len
+										mem64[stack + frame.out_l] = r0
+									end
 
-                                    addr @a0, mcp_server
-                                    a1 = mem64[rt + abi0.ThreadContext.page_size]
-                                    invoke mcp.init
-                                    if r0 ~= 0 then
-                                        r0 = 1
-                                    else
-                                        // Optional --preview / --preview-http <port> / --preview-token <tok> on CLI eval!
-                                        t0 = 0
-                                        mem64[stack + frame.win_on] = t0
-                                        mem64[stack + frame.http_on] = t0
-                                        mem64[stack + frame.http_port] = t0
-                                        mem64[stack + frame.tok_p] = t0
-                                        mem64[stack + frame.tok_l] = t0
+									addr @a0, mcp_server
+									a1 = mem64[rt + abi0.ThreadContext.page_size]
+									invoke mcp.init
+									if r0 ~= 0 then
+										r0 = 1
+									else
+										// Optional --preview / --preview-http <port> / --preview-token <tok> on CLI eval!
+										t0 = 0
+										mem64[stack + frame.win_on] = t0
+										mem64[stack + frame.http_on] = t0
+										mem64[stack + frame.http_port] = t0
+										mem64[stack + frame.tok_p] = t0
+										mem64[stack + frame.tok_l] = t0
 
-                                        a0 = argc
-                                        a1 = argv
-                                        addr @a2, s_flag_preview_win
-                                        invoke cli.argv_has_flag
-                                        if r0 ~= 0 then
-                                            addr @a0, native_preview
-                                            addr @a1, mcp_server
-                                            addr @a2, mcp_server
-                                            a2 += mcp.McpServer.bus
-                                            a3 = mem64[stack + frame.envp_v]
-                                            invoke nwin.start
-                                            if r0 == 0 then
-                                                t0 = 1
-                                                mem64[stack + frame.win_on] = t0
-                                            end
-                                        end
+										a0 = argc
+										a1 = argv
+										addr @a2, s_flag_preview_win
+										invoke cli.argv_has_flag
+										if r0 ~= 0 then
+											addr @a0, native_preview
+											addr @a1, mcp_server
+											addr @a2, mcp_server
+											a2 += mcp.McpServer.bus
+											a3 = mem64[stack + frame.envp_v]
+											invoke nwin.start
+											if r0 == 0 then
+												t0 = 1
+												mem64[stack + frame.win_on] = t0
+											end
+										end
 
-                                        a0 = argc
-                                        a1 = argv
-                                        addr @a2, s_flag_preview_http
-                                        invoke cli.argv_find_flag
-                                        if r0 ~= 0 then
-                                            a0 := r0
-                                            mem64[stack + frame.tok_p] = r0
-                                            invoke strings.len
-                                            a1 = mem64[stack + frame.tok_p]
-                                            a1 += r0
-                                            a0 = mem64[stack + frame.tok_p]
-                                            invoke prs.scan_u32
-                                            if r0 ~= 0 then
-                                                mem64[stack + frame.http_port] = r1
-                                            end
-                                            t0 = 0
-                                            mem64[stack + frame.tok_p] = t0
-                                            a0 = argc
-                                            a1 = argv
-                                            addr @a2, s_flag_preview_tok
-                                            invoke cli.argv_find_flag
-                                            if r0 ~= 0 then
-                                                mem64[stack + frame.tok_p] = r0
-                                                a0 := r0
-                                                invoke strings.len
-                                                mem64[stack + frame.tok_l] = r0
-                                            end
-                                            addr @a0, browser_preview
-                                            addr @a1, mcp_server
-                                            addr @a2, mcp_server
-                                            a2 += mcp.McpServer.bus
-                                            a3 = mem64[stack + frame.http_port]
-                                            a4 = mem64[stack + frame.tok_p]
-                                            a5 = mem64[stack + frame.tok_l]
-                                            invoke brw.start
-                                            if r0 == 0 then
-                                                t0 = 1
-                                                mem64[stack + frame.http_on] = t0
-                                            end
-                                        end
+										a0 = argc
+										a1 = argv
+										addr @a2, s_flag_preview_http
+										invoke cli.argv_find_flag
+										if r0 ~= 0 then
+											a0 := r0
+											mem64[stack + frame.tok_p] = r0
+											invoke strings.len
+											a1 = mem64[stack + frame.tok_p]
+											a1 += r0
+											a0 = mem64[stack + frame.tok_p]
+											invoke prs.scan_u32
+											if r0 ~= 0 then
+												mem64[stack + frame.http_port] = r1
+											end
+											t0 = 0
+											mem64[stack + frame.tok_p] = t0
+											a0 = argc
+											a1 = argv
+											addr @a2, s_flag_preview_tok
+											invoke cli.argv_find_flag
+											if r0 ~= 0 then
+												mem64[stack + frame.tok_p] = r0
+												a0 := r0
+												invoke strings.len
+												mem64[stack + frame.tok_l] = r0
+											end
+											addr @a0, browser_preview
+											addr @a1, mcp_server
+											addr @a2, mcp_server
+											a2 += mcp.McpServer.bus
+											a3 = mem64[stack + frame.http_port]
+											a4 = mem64[stack + frame.tok_p]
+											a5 = mem64[stack + frame.tok_l]
+											invoke brw.start
+											if r0 == 0 then
+												t0 = 1
+												mem64[stack + frame.http_on] = t0
+											end
+										end
 
-                                        addr @a0, mcp_server
-                                        a1 = srcp
-                                        a2 = srcl
-                                        a3 = mem64[stack + frame.out_p]
-                                        a4 = mem64[stack + frame.out_l]
-                                        invoke mcp.cli_eval
-                                        srcl = r0
+										addr @a0, mcp_server
+										a1 = srcp
+										a2 = srcl
+										a3 = mem64[stack + frame.out_p]
+										a4 = mem64[stack + frame.out_l]
+										invoke mcp.cli_eval
+										srcl = r0
 
-                                        t0 = mem64[stack + frame.win_on]
-                                        if t0 ~= 0 then
-                                            addr @a0, native_preview
-                                            invoke nwin.wait_close
-                                            addr @a0, native_preview
-                                            invoke nwin.stop
-                                        end
-                                        t0 = mem64[stack + frame.http_on]
-                                        if t0 ~= 0 then
-                                            addr @a0, browser_preview
-                                            invoke brw.stop
-                                        end
+										t0 = mem64[stack + frame.win_on]
+										if t0 ~= 0 then
+											addr @a0, native_preview
+											invoke nwin.wait_close
+											addr @a0, native_preview
+											invoke nwin.stop
+										end
+										t0 = mem64[stack + frame.http_on]
+										if t0 ~= 0 then
+											addr @a0, browser_preview
+											invoke brw.stop
+										end
 
-                                        addr @a0, mcp_server
-                                        invoke mcp.destroy
-                                        r0 = srcl
-                                    end
-                                end
-                            else
-                                a0 = 1
-                                addr @a1, s_usage
-                                addr @a2, s_usage_end
-                                a2 -= a1
-                                invoke linux.write_all
-                                r0 = 1
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        ret
-    end
+										addr @a0, mcp_server
+										invoke mcp.destroy
+										r0 = srcl
+									end
+								end
+							else
+								a0 = 1
+								addr @a1, s_usage
+								addr @a2, s_usage_end
+								a2 -= a1
+								invoke linux.write_all
+								r0 = 1
+							end
+						end
+					end
+				end
+			end
+		end
+		ret
+	end
 
 // ---- Emit All RX Code Regions ----
 emit mem.text
@@ -588,15 +588,15 @@ s_cmd_mcp:           byte "mcp", 0
 s_cmd_eval:          byte "eval", 0
 
 s_version:
-    byte "regigigas 1.0.0 (pure Kyogre assembly, 3-segment W^X ELF64)\n"
+	byte "regigigas 1.0.0 (pure Kyogre assembly, 3-segment W^X ELF64)\n"
 s_version_end:
 
 s_usage:
-    byte "Usage: regigigas [--version | spec | eval \"<script>\" [--out path] [--preview] [--preview-http <port>] | mcp [--preview] [--keep-open] [--preview-http <port>] [--preview-token <tok>]]\n"
+	byte "Usage: regigigas [--version | spec | eval \"<script>\" [--out path] [--preview] [--preview-http <port>] | mcp [--preview] [--keep-open] [--preview-http <port>] [--preview-token <tok>]]\n"
 s_usage_end:
 
 s_cold_spec:
-    byte "Regigigas script: units mm; let w=20mm; _tmp=box(w,10mm,5mm); Pad=_tmp|move((0mm,0mm,2mm)); ?observe(); Named args use key:value. let persists; _ names are local. Primitives: box,cyl,cone,sphere,plane; place: move,rot,scale,on,align; finish: mat,mesh_intent. Queries: ?observe(),?lint(),?clearance(a,b). Inspect topic root for syntax and capabilities.\n"
+	byte "Regigigas script: units mm; let w=20mm; _tmp=box(w,10mm,5mm); Pad=_tmp|move((0mm,0mm,2mm)); ?observe(); Named args use key:value. let persists; _ names are local. Primitives: box,cyl,cone,sphere,plane; place: move,rot,scale,on,align; finish: mat,mesh_intent. Queries: ?observe(),?lint(),?clearance(a,b). Inspect topic root for syntax and capabilities.\n"
 s_cold_spec_end:
 
 emit codec.rodata
@@ -628,9 +628,9 @@ ro_end:
 // ---- Strict Page-Isolated RW BSS Segment (PF_R | PF_W, NX) ----
 rw_start:
 region bss, address=rw_start
-    thread_context: reserve abi0.ThreadContext, align=64
-    mcp_server:        reserve mcp.McpServer, align=64
-    browser_preview:    reserve brw.BrowserPreview, align=64
-    native_preview:       reserve nwin.NativePreview, align=64
+	thread_context: reserve abi0.ThreadContext, align=64
+	mcp_server:        reserve mcp.McpServer, align=64
+	browser_preview:    reserve brw.BrowserPreview, align=64
+	native_preview:       reserve nwin.NativePreview, align=64
 mem_end:
 end

@@ -451,20 +451,16 @@ def generate():
         "// 19 topics (root + 18 domains), multi-page + 1-hop record selectors, raw LZ4 compressed.",
         f"// Pages: {len(entries)}, Max est tokens/page: {max_toks}, Compressed blob: {len(blob)} B",
         "",
-        "if_arch x86",
-        "    bits 64",
-        "end",
-        "",
         f"TOPIC_ENTRY_COUNT = {len(entries)}",
-        f"TOPIC_BLOB_BYTES  = {len(blob)}",
+        f"TOPIC_BLOB_BYTES = {len(blob)}",
         f"MOD_REGISTRY_COUNT = {len(MODIFIERS_85)}",
         "",
         "struct TopicEntry, layout=c",
-        "    key_hash: u64       // +0  FNV-1a 64-bit hash of '<topic>:<page>'",
-        "    off:      u32       // +8  byte offset in topic_lz4_blob",
-        "    clen:     u32       // +12 compressed byte length",
-        "    rlen:     u32       // +16 raw uncompressed byte length (<= 4096)",
-        "    _pad:     u32       // +20 reserved 0",
+        "\tkey_hash: u64 // +0 FNV-1a 64-bit hash of '<topic>:<page>'",
+        "\toff: u32 // +8 byte offset in topic_lz4_blob",
+        "\tclen: u32 // +12 compressed byte length",
+        "\trlen: u32 // +16 raw uncompressed byte length (<= 4096)",
+        "\t_pad: u32 // +20 reserved 0",
         "end",
         "assert TopicEntry.SIZE == 24",
         "assert TopicEntry.ALIGN == 8",
@@ -473,9 +469,9 @@ def generate():
         "topic_index:",
     ]
     for h, off, clen, rlen, label in entries:
-        lines.append(f"    // {label} (clen={clen}, rlen={rlen})")
-        lines.append(f"    qword 0x{h:016X}")
-        lines.append(f"    dword {off}, {clen}, {rlen}, 0")
+        lines.append(f"\t// {label} (clen={clen}, rlen={rlen})")
+        lines.append(f"\tqword 0x{h:016X}")
+        lines.append(f"\tdword {off}, {clen}, {rlen}, 0")
     lines.append(f"assert $ - topic_index == {len(entries) * 24}")
     lines.append("")
     lines.append("align 8")
@@ -483,7 +479,7 @@ def generate():
     for i in range(0, len(blob), 16):
         chunk = blob[i:i + 16]
         hexes = ", ".join(f"0x{b:02X}" for b in chunk)
-        lines.append(f"    byte {hexes}")
+        lines.append(f"\tbyte {hexes}")
     lines.append(f"assert $ - topic_lz4_blob == {len(blob)}")
     lines.append("")
     # Emit canonical 85-modifier hash table (16 B per entry: u64 name_hash, u16 id, u8 cat_id, u8 impl_tier, u32 _pad)
@@ -493,10 +489,10 @@ def generate():
     lines.append("mod_registry_table:")
     for idx, (mname, cat, tier) in enumerate(MODIFIERS_85):
         mh = fnv1a_64(mname.encode("utf-8"))
-        lines.append(f"    // [{idx:2d}] {mname} ({cat}, {tier})")
-        lines.append(f"    qword 0x{mh:016X}")
-        lines.append(f"    word {idx}, {(tier_map[tier] << 8) | cat_map[cat]}")
-        lines.append("    dword 0")
+        lines.append(f"\t// [{idx:2d}] {mname} ({cat}, {tier})")
+        lines.append(f"\tqword 0x{mh:016X}")
+        lines.append(f"\tword {idx}, {(tier_map[tier] << 8) | cat_map[cat]}")
+        lines.append("\tdword 0")
     lines.append(f"assert $ - mod_registry_table == {len(MODIFIERS_85) * 16}")
     lines.append("end")
     lines.append("")
