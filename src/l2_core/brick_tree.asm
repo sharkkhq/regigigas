@@ -1012,7 +1012,8 @@ brick_voxels_to_mesh:
                                                 while t0 <u 6 do
                                                     a0 = mem64[stack + frame.payload]
                                                     a4 = mem64[stack + frame.v_idx]
-                                                    if t0 == 0 then
+                                                    match t0
+                                                    when 0 then
                                                         if gx <u 7 then
                                                             a4 += 1
                                                             r0 = mem8[a0 + a4]
@@ -1024,7 +1025,7 @@ brick_voxels_to_mesh:
                                                             a3 = mem64[stack + frame.iz]
                                                             invoke brick_get_voxel
                                                         end
-                                                    elseif t0 == 1 then
+                                                    when 1 then
                                                         if gx >u 0 then
                                                             a4 -= 1
                                                             r0 = mem8[a0 + a4]
@@ -1036,7 +1037,7 @@ brick_voxels_to_mesh:
                                                             a3 = mem64[stack + frame.iz]
                                                             invoke brick_get_voxel
                                                         end
-                                                    elseif t0 == 2 then
+                                                    when 2 then
                                                         if gy <u 7 then
                                                             a4 += 8
                                                             r0 = mem8[a0 + a4]
@@ -1048,7 +1049,7 @@ brick_voxels_to_mesh:
                                                             a3 = mem64[stack + frame.iz]
                                                             invoke brick_get_voxel
                                                         end
-                                                    elseif t0 == 3 then
+                                                    when 3 then
                                                         if gy >u 0 then
                                                             a4 -= 8
                                                             r0 = mem8[a0 + a4]
@@ -1060,7 +1061,7 @@ brick_voxels_to_mesh:
                                                             a3 = mem64[stack + frame.iz]
                                                             invoke brick_get_voxel
                                                         end
-                                                    elseif t0 == 4 then
+                                                    when 4 then
                                                         if gz <u 7 then
                                                             a4 += 64
                                                             r0 = mem8[a0 + a4]
@@ -1103,119 +1104,126 @@ brick_voxels_to_mesh:
                                                                 a0 = mem64[stack + frame.iz]
                                                                 mem64[stack + frame.vz] = a0
                                                                 t0 = mem64[stack + frame.dir]
-                                                                if t0 == 0 then
+                                                                match t0
+                                                                when 0 then
                                                                     // +X: (1,0,0), (1,1,0), (1,1,1), (1,0,1)
                                                                     a0 = mem64[stack + frame.vx]
                                                                     a0 += 1
                                                                     mem64[stack + frame.vx] = a0
-                                                                    if t1 == 1 then
+                                                                    match t1
+                                                                    when 1 then
                                                                         a0 = mem64[stack + frame.vy]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vy] = a0
-                                                                    elseif t1 == 2 then
+                                                                    when 2 then
                                                                         a0 = mem64[stack + frame.vy]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vy] = a0
                                                                         a0 = mem64[stack + frame.vz]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vz] = a0
-                                                                    elseif t1 == 3 then
+                                                                    when 3 then
                                                                         a0 = mem64[stack + frame.vz]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vz] = a0
                                                                     end
-                                                                elseif t0 == 1 then
+                                                                when 1 then
                                                                     // -X: (0,0,0), (0,0,1), (0,1,1), (0,1,0)
-                                                                    if t1 == 1 then
+                                                                    match t1
+                                                                    when 1 then
                                                                         a0 = mem64[stack + frame.vz]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vz] = a0
-                                                                    elseif t1 == 2 then
+                                                                    when 2 then
                                                                         a0 = mem64[stack + frame.vy]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vy] = a0
                                                                         a0 = mem64[stack + frame.vz]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vz] = a0
-                                                                    elseif t1 == 3 then
+                                                                    when 3 then
                                                                         a0 = mem64[stack + frame.vy]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vy] = a0
                                                                     end
-                                                                elseif t0 == 2 then
+                                                                when 2 then
                                                                     // +Y: (0,1,0), (0,1,1), (1,1,1), (1,1,0)
                                                                     a0 = mem64[stack + frame.vy]
                                                                     a0 += 1
                                                                     mem64[stack + frame.vy] = a0
-                                                                    if t1 == 1 then
+                                                                    match t1
+                                                                    when 1 then
                                                                         a0 = mem64[stack + frame.vz]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vz] = a0
-                                                                    elseif t1 == 2 then
+                                                                    when 2 then
                                                                         a0 = mem64[stack + frame.vx]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vx] = a0
                                                                         a0 = mem64[stack + frame.vz]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vz] = a0
-                                                                    elseif t1 == 3 then
+                                                                    when 3 then
                                                                         a0 = mem64[stack + frame.vx]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vx] = a0
                                                                     end
-                                                                elseif t0 == 3 then
+                                                                when 3 then
                                                                     // -Y: (0,0,0), (1,0,0), (1,0,1), (0,0,1)
-                                                                    if t1 == 1 then
+                                                                    match t1
+                                                                    when 1 then
                                                                         a0 = mem64[stack + frame.vx]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vx] = a0
-                                                                    elseif t1 == 2 then
+                                                                    when 2 then
                                                                         a0 = mem64[stack + frame.vx]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vx] = a0
                                                                         a0 = mem64[stack + frame.vz]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vz] = a0
-                                                                    elseif t1 == 3 then
+                                                                    when 3 then
                                                                         a0 = mem64[stack + frame.vz]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vz] = a0
                                                                     end
-                                                                elseif t0 == 4 then
+                                                                when 4 then
                                                                     // +Z: (0,0,1), (1,0,1), (1,1,1), (0,1,1)
                                                                     a0 = mem64[stack + frame.vz]
                                                                     a0 += 1
                                                                     mem64[stack + frame.vz] = a0
-                                                                    if t1 == 1 then
+                                                                    match t1
+                                                                    when 1 then
                                                                         a0 = mem64[stack + frame.vx]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vx] = a0
-                                                                    elseif t1 == 2 then
+                                                                    when 2 then
                                                                         a0 = mem64[stack + frame.vx]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vx] = a0
                                                                         a0 = mem64[stack + frame.vy]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vy] = a0
-                                                                    elseif t1 == 3 then
+                                                                    when 3 then
                                                                         a0 = mem64[stack + frame.vy]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vy] = a0
                                                                     end
                                                                 else
                                                                     // -Z: (0,0,0), (0,1,0), (1,1,0), (1,0,0)
-                                                                    if t1 == 1 then
+                                                                    match t1
+                                                                    when 1 then
                                                                         a0 = mem64[stack + frame.vy]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vy] = a0
-                                                                    elseif t1 == 2 then
+                                                                    when 2 then
                                                                         a0 = mem64[stack + frame.vx]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vx] = a0
                                                                         a0 = mem64[stack + frame.vy]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vy] = a0
-                                                                    elseif t1 == 3 then
+                                                                    when 3 then
                                                                         a0 = mem64[stack + frame.vx]
                                                                         a0 += 1
                                                                         mem64[stack + frame.vx] = a0
@@ -1315,11 +1323,12 @@ brick_voxels_to_mesh:
                                                                 end
 
                                                                 t1 = mem64[stack + frame.k_i]
-                                                                if t1 == 0 then
+                                                                match t1
+                                                                when 0 then
                                                                     mem64[stack + frame.c0] = a2
-                                                                elseif t1 == 1 then
+                                                                when 1 then
                                                                     mem64[stack + frame.c1] = a2
-                                                                elseif t1 == 2 then
+                                                                when 2 then
                                                                     mem64[stack + frame.c2] = a2
                                                                 else
                                                                     mem64[stack + frame.c3] = a2

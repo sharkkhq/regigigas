@@ -35,20 +35,9 @@ CSG_MAX_NODES       = 4096              // 4096 * 64 B  = 262,144 B
 CSG_MAX_STACK       = 16384             // 16384 * 16 B = 262,144 B (iterative workstack)
 CSG_POLY_MAX_V      = 30                // max vertices per convex polygon
 
-CSG_OFF_POLYS       = 0
-CSG_OFF_NODES       = 5000064
-CSG_OFF_STACK       = 5300000
-CSG_OFF_LIST_A      = 5600000           // u32[6144] polygon index list
-CSG_OFF_LIST_B      = 5665536           // u32[6144] polygon index list
-CSG_OFF_LIST_C      = 5731072           // u32[6144] temp output polygon list
-CSG_OFF_WELD_HEAD   = 5800000           // u32[4096] spatial hash bucket heads (16 KiB)
-CSG_OFF_WELD_NEXT   = 5816384           // u32[2048] spatial hash linked-list next (8 KiB)
 CSG_WELD_BUCKETS    = 4096
 CSG_WELD_MASK       = 4095
 CSG_WELD_INV_CELL   = 0x40C3880000000000 // 10000.0 (cell = 1e-4 m >> 1e-7 m weld eps)
-assert (CSG_OFF_NODES & 63) == 0
-assert CSG_OFF_NODES + CSG_MAX_NODES * 64 <= CSG_OFF_STACK
-assert CSG_OFF_WELD_NEXT + 2048 * 4 <= CSG_WORK_BYTES
 
 // IEEE-754 f64 CSG tolerances (scale-clean from sub-millimeter to multi-meter CAD!)
 CSG_EPS             = 0x3E112E0BE826D695 // 1e-9
@@ -89,6 +78,22 @@ struct BspNode, layout=c
     _pad1:     u64                      // +56
 end
 assert BspNode.SIZE == 64
+
+// ---- Flat CSG Workspace Arena (lives inside 8 MiB mmap) ----
+struct CsgWorkspace, layout=c
+    polys:     CsgPoly[6144]            // +0        6144 * 800 B = 4,915,200 B
+    nodes:     BspNode[4096]            // +4915200  4096 * 64 B  =   262,144 B (64-byte aligned)
+    workstack: u64[32768]               // +5177344  16384 * 16 B =   262,144 B (iterative workstack)
+    list_a:    u32[6144]                // +5439488  u32[6144] polygon index list
+    list_b:    u32[6144]                // +5464064  u32[6144] polygon index list
+    list_c:    u32[12288]               // +5488640  u32[12288] temp output polygon list (out_a + out_b)
+    weld_head: u32[4096]                // +5537792  u32[4096] spatial hash bucket heads (16 KiB)
+    weld_next: u32[2048]                // +5554176  u32[2048] spatial hash linked-list next (8 KiB)
+end
+assert CsgWorkspace.polys == 0
+assert (CsgWorkspace.nodes & 63) == 0
+assert CsgWorkspace.nodes + CSG_MAX_NODES * BspNode.SIZE <= CsgWorkspace.workstack
+assert CsgWorkspace.SIZE <= CSG_WORK_BYTES
 
 // ---- CSG Arena State (64 bytes, on stack) ----
 struct CsgCtx, layout=c
@@ -409,7 +414,8 @@ _poly_split_plane:
             end
 
             t0 = mem64[stack + frame.ptype]
-            if t0 == POLY_COPLANAR then
+            match t0
+            when POLY_COPLANAR then
                 // Compare normal orientation dot(pp.n, pln.n) >= 0 -> coplanar-front, else coplanar-back
                 a0 = pp
                 a1 = pln
@@ -426,12 +432,12 @@ _poly_split_plane:
                     mem64[a0] = t1
                 end
                 r0 = POLY_COPLANAR
-            elseif t0 == POLY_FRONT then
+            when POLY_FRONT then
                 t1 = mem64[stack + frame.pidx]
                 a0 = mem64[stack + frame.out_f]
                 mem64[a0] = t1
                 r0 = POLY_FRONT
-            elseif t0 == POLY_BACK then
+            when POLY_BACK then
                 t1 = mem64[stack + frame.pidx]
                 a0 = mem64[stack + frame.out_b]
                 mem64[a0] = t1
@@ -1338,7 +1344,7 @@ _polylist_to_mesh:
 
             // Initialize spatial weld hash table in existing 8 MiB CSG workspace (zero extra mmap)
             a0 = mem64[ctx + CsgCtx.base]
-            movi @t0, CSG_OFF_WELD_HEAD
+            movi @t0, CsgWorkspace.weld_head
             a0 += t0
             mem64[stack + frame.w_head] = a0
             a1 = 0xFF
@@ -1346,7 +1352,7 @@ _polylist_to_mesh:
             invoke mem.set
 
             a0 = mem64[ctx + CsgCtx.base]
-            movi @t0, CSG_OFF_WELD_NEXT
+            movi @t0, CsgWorkspace.weld_next
             a0 += t0
             mem64[stack + frame.w_next] = a0
 
@@ -1743,10 +1749,11 @@ _mesh_repair_tjunctions:
                     mem64[stack + frame.ei] = t0
                     tmp = 0             // split flag for current tri
                     while t0 <u 3 do
-                        if t0 == 0 then
+                        match t0
+                        when 0 then
                             p1 = mem64[stack + frame.ia]
                             p2 = mem64[stack + frame.ib]
-                        elseif t0 == 1 then
+                        when 1 then
                             p1 = mem64[stack + frame.ib]
                             p2 = mem64[stack + frame.ic]
                         else
@@ -1986,7 +1993,8 @@ _mesh_repair_tjunctions:
                                                         t1 <<= 2
                                                         a4 = mem64[stack + frame.vi]
                                                         t0 = mem64[stack + frame.ei]
-                                                        if t0 == 0 then
+                                                        match t0
+                                                        when 0 then
                                                             // (ia, ib, ic) -> (ia, vi, ic) + (vi, ib, ic)
                                                             a0 = mem64[mp + abi0.EditMesh.tris_i1]
                                                             mem32[a0 + t1] = a4:32
@@ -1996,7 +2004,7 @@ _mesh_repair_tjunctions:
                                                             a3 = mem64[stack + frame.ic]
                                                             a4 = mem64[stack + frame.tag_v]
                                                             invoke em.mesh_add_tri
-                                                        elseif t0 == 1 then
+                                                        when 1 then
                                                             // (ia, ib, ic) -> (ia, ib, vi) + (ia, vi, ic)
                                                             a0 = mem64[mp + abi0.EditMesh.tris_i2]
                                                             mem32[a0 + t1] = a4:32
@@ -2097,11 +2105,11 @@ csg_boolean:
                 mem64[ctxp + CsgCtx.base] = r0
                 mem64[ctxp + CsgCtx.polys] = r0
                 t0 = r0
-                movi @t1, CSG_OFF_NODES
+                movi @t1, CsgWorkspace.nodes
                 t0 += t1
                 mem64[ctxp + CsgCtx.nodes] = t0
                 t0 = r0
-                movi @t1, CSG_OFF_STACK
+                movi @t1, CsgWorkspace.workstack
                 t0 += t1
                 mem64[ctxp + CsgCtx.work_stk] = t0
                 t0 = 0
@@ -2113,7 +2121,7 @@ csg_boolean:
                 a0 = ctxp
                 a1 = ma
                 a2 = mem64[ctxp + CsgCtx.base]
-                movi @t0, CSG_OFF_LIST_A
+                movi @t0, CsgWorkspace.list_a
                 a2 += t0
                 movi @a3, CSG_MAX_POLYS
                 invoke _mesh_to_polylist
@@ -2122,7 +2130,7 @@ csg_boolean:
                 a0 = ctxp
                 a1 = mb
                 a2 = mem64[ctxp + CsgCtx.base]
-                movi @t0, CSG_OFF_LIST_B
+                movi @t0, CsgWorkspace.list_b
                 a2 += t0
                 movi @a3, CSG_MAX_POLYS
                 invoke _mesh_to_polylist
@@ -2131,7 +2139,7 @@ csg_boolean:
                 // Build BSP_A and BSP_B
                 a0 = ctxp
                 a1 = mem64[ctxp + CsgCtx.base]
-                movi @t0, CSG_OFF_LIST_A
+                movi @t0, CsgWorkspace.list_a
                 a1 += t0
                 a2 = mem64[stack + frame.cnt_a]
                 invoke _bsp_build
@@ -2139,22 +2147,23 @@ csg_boolean:
 
                 a0 = ctxp
                 a1 = mem64[ctxp + CsgCtx.base]
-                movi @t0, CSG_OFF_LIST_B
+                movi @t0, CsgWorkspace.list_b
                 a1 += t0
                 a2 = mem64[stack + frame.cnt_b]
                 invoke _bsp_build
                 mem64[stack + frame.bsp_b] = r0
 
-                if op == CSG_UNION then
+                match op
+                when CSG_UNION then
                     // UNION: keep A outside B (cop->front) + keep B outside A (cop->back so no dup coplanar!)
                     a0 = ctxp
                     a1 = mem64[stack + frame.bsp_b]
                     a2 = mem64[ctxp + CsgCtx.base]
-                    movi @t0, CSG_OFF_LIST_A
+                    movi @t0, CsgWorkspace.list_a
                     a2 += t0
                     a3 = mem64[stack + frame.cnt_a]
                     a4 = mem64[ctxp + CsgCtx.base]
-                    movi @t0, CSG_OFF_LIST_C
+                    movi @t0, CsgWorkspace.list_c
                     a4 += t0
                     invoke _bsp_clip_list
                     mem64[stack + frame.out_a] = r0
@@ -2164,29 +2173,29 @@ csg_boolean:
                     movi @t0, 0x40000000            // cop_back=1
                     a1 |= t0
                     a2 = mem64[ctxp + CsgCtx.base]
-                    movi @t0, CSG_OFF_LIST_B
+                    movi @t0, CsgWorkspace.list_b
                     a2 += t0
                     a3 = mem64[stack + frame.cnt_b]
                     a4 = mem64[ctxp + CsgCtx.base]
-                    movi @t0, CSG_OFF_LIST_C
+                    movi @t0, CsgWorkspace.list_c
                     a4 += t0
                     t1 = mem64[stack + frame.out_a]
                     t1 <<= 2
                     a4 += t1
                     invoke _bsp_clip_list
                     mem64[stack + frame.out_b] = r0
-                elseif op == CSG_CUT then
+                when CSG_CUT then
                     // CUT (A - B): keep A outside B (cop->back) + keep B inside A (cop->back) with B flipped!
                     a0 = ctxp
                     a1 = mem64[stack + frame.bsp_b]
                     movi @t0, 0x40000000            // cop_back=1 (discard coplanar-same faces of A on B)
                     a1 |= t0
                     a2 = mem64[ctxp + CsgCtx.base]
-                    movi @t0, CSG_OFF_LIST_A
+                    movi @t0, CsgWorkspace.list_a
                     a2 += t0
                     a3 = mem64[stack + frame.cnt_a]
                     a4 = mem64[ctxp + CsgCtx.base]
-                    movi @t0, CSG_OFF_LIST_C
+                    movi @t0, CsgWorkspace.list_c
                     a4 += t0
                     invoke _bsp_clip_list
                     mem64[stack + frame.out_a] = r0
@@ -2196,11 +2205,11 @@ csg_boolean:
                     movi @t0, 0x80000000            // keep_in=1, cop_back=0 (keep B strictly inside A!)
                     a1 |= t0
                     a2 = mem64[ctxp + CsgCtx.base]
-                    movi @t0, CSG_OFF_LIST_B
+                    movi @t0, CsgWorkspace.list_b
                     a2 += t0
                     a3 = mem64[stack + frame.cnt_b]
                     a4 = mem64[ctxp + CsgCtx.base]
-                    movi @t0, CSG_OFF_LIST_C
+                    movi @t0, CsgWorkspace.list_c
                     a4 += t0
                     t1 = mem64[stack + frame.out_a]
                     t1 <<= 2
@@ -2217,7 +2226,7 @@ csg_boolean:
                         a0 += t0
                         a0 <<= 2
                         a1 = mem64[ctxp + CsgCtx.base]
-                        movi @t1, CSG_OFF_LIST_C
+                        movi @t1, CsgWorkspace.list_c
                         a1 += t1
                         a1 = mem32[a1 + a0]
                         a0 = ctxp
@@ -2236,11 +2245,11 @@ csg_boolean:
                     movi @t0, 0xC0000000            // keep_in=1, cop_back=1
                     a1 |= t0
                     a2 = mem64[ctxp + CsgCtx.base]
-                    movi @t0, CSG_OFF_LIST_A
+                    movi @t0, CsgWorkspace.list_a
                     a2 += t0
                     a3 = mem64[stack + frame.cnt_a]
                     a4 = mem64[ctxp + CsgCtx.base]
-                    movi @t0, CSG_OFF_LIST_C
+                    movi @t0, CsgWorkspace.list_c
                     a4 += t0
                     invoke _bsp_clip_list
                     mem64[stack + frame.out_a] = r0
@@ -2250,11 +2259,11 @@ csg_boolean:
                     movi @t0, 0x80000000            // keep_in=1, cop_back=0
                     a1 |= t0
                     a2 = mem64[ctxp + CsgCtx.base]
-                    movi @t0, CSG_OFF_LIST_B
+                    movi @t0, CsgWorkspace.list_b
                     a2 += t0
                     a3 = mem64[stack + frame.cnt_b]
                     a4 = mem64[ctxp + CsgCtx.base]
-                    movi @t0, CSG_OFF_LIST_C
+                    movi @t0, CsgWorkspace.list_c
                     a4 += t0
                     t1 = mem64[stack + frame.out_a]
                     t1 <<= 2
@@ -2271,7 +2280,7 @@ csg_boolean:
                     // Build final welded + T-junction-repaired EditMesh from LIST_C[0 .. out_a + out_b)
                     a0 = ctxp
                     a1 = mem64[ctxp + CsgCtx.base]
-                    movi @t0, CSG_OFF_LIST_C
+                    movi @t0, CsgWorkspace.list_c
                     a1 += t0
                     a2 = mem64[stack + frame.out_a]
                     t0 = mem64[stack + frame.out_b]

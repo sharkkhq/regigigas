@@ -27,14 +27,24 @@ ESDF_EMPTY_DIST = 2048                  // +8.0 fine voxels outside occupied bri
 ESDF_UNSET      = 32767                 // 0x7FFF sentinel for untouched voxels
 
 // Demand-paged anonymous mmap layout (179,307,008 B = ~171 MiB virtual; only touched bricks fault RAM!):
-ESDF_OFF_DIR    = 0                     // i32[128^3]        =  8,388,608 B (only B^3*4 touched)
-ESDF_OFF_MACRO  = 8388608               // u8[128^3]         =  2,097,152 B (only B^3 touched)
-ESDF_OFF_SLAB   = 10485760              // 8 * 64 B          =        512 B
-ESDF_OFF_VN     = 10486272              // i32[65536 * 4]    =  1,048,576 B (vertex pseudonormals Q12)
-ESDF_OFF_DIST   = 11534848              // i16[32768 * 512]  = 33,554,432 B (4096 bricks/slab * 8 slabs)
-ESDF_OFF_RGB    = 45089280              // u32[32768 * 512]  = 67,108,864 B (baked barycentric RGB)
-ESDF_OFF_SREF   = 112198144             // u32[32768 * 512]  = 67,108,864 B (SurfaceRef: (mi<<24)|ti)
-ESDF_MAP_BYTES  = 179307008             // ESDF_OFF_SREF + 67,108,864 (kernel rounds mmap up to 43777 * 4096)
+struct ExactSdfArena, layout=c
+    dir:        i32[2097152]            // +0          i32[128^3]        =  8,388,608 B (only B^3*4 touched)
+    macro_grid: u8[2097152]             // +8388608    u8[128^3]         =  2,097,152 B (only B^3 touched)
+    slab:       u64[64]                 // +10485760   8 * 64 B          =        512 B
+    vn:         i32[262144]             // +10486272   i32[65536 * 4]    =  1,048,576 B (vertex pseudonormals Q12)
+    dist:       i16[16777216]           // +11534848   i16[32768 * 512]  = 33,554,432 B (4096 bricks/slab * 8 slabs)
+    rgb:        u32[16777216]           // +45089280   u32[32768 * 512]  = 67,108,864 B (baked barycentric RGB)
+    sref:       u32[16777216]           // +112198144  u32[32768 * 512]  = 67,108,864 B (SurfaceRef: (mi<<24)|ti)
+end
+ESDF_MAP_BYTES  = ExactSdfArena.SIZE    // 179,307,008 B (kernel rounds mmap up to 43777 * 4096)
+assert ExactSdfArena.dir        == 0
+assert ExactSdfArena.macro_grid == 8388608
+assert ExactSdfArena.slab       == 10485760
+assert ExactSdfArena.vn         == 10486272
+assert ExactSdfArena.dist       == 11534848
+assert ExactSdfArena.rgb        == 45089280
+assert ExactSdfArena.sref       == 112198144
+assert ExactSdfArena.SIZE       == 179307008
 
 // ---- ExactSdf Descriptor (256 bytes, caller-owned) ----
 struct ExactSdf, layout=c
@@ -364,7 +374,8 @@ exact_sdf_set_res:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let t0 @ abi.t0
-        if a1 == 1024 then
+        match a1
+        when 1024 then
             movi @t0, 1024
             mem32[a0 + ExactSdf.dim_n] = t0:32
             t0 = 128
@@ -377,7 +388,7 @@ exact_sdf_set_res:
             mem32[a0 + ExactSdf.b_total] = t0:32
             t0 = 128
             mem32[a0 + ExactSdf.slab_z] = t0:32
-        elseif a1 == 512 then
+        when 512 then
             movi @t0, 512
             mem32[a0 + ExactSdf.dim_n] = t0:32
             t0 = 64
@@ -435,19 +446,19 @@ exact_sdf_init:
                 mem64[g + ExactSdf.map_sz] = t0
 
                 t1 = r0
-                movi @t0, ESDF_OFF_DIST
+                movi @t0, ExactSdfArena.dist
                 t1 += t0
                 mem64[g + ExactSdf.b_dist_p] = t1
                 t1 = r0
-                movi @t0, ESDF_OFF_RGB
+                movi @t0, ExactSdfArena.rgb
                 t1 += t0
                 mem64[g + ExactSdf.b_rgb_p] = t1
                 t1 = r0
-                movi @t0, ESDF_OFF_SREF
+                movi @t0, ExactSdfArena.sref
                 t1 += t0
                 mem64[g + ExactSdf.b_sref_p] = t1
                 t1 = r0
-                movi @t0, ESDF_OFF_VN
+                movi @t0, ExactSdfArena.vn
                 t1 += t0
                 mem64[g + ExactSdf.vn_p] = t1
 
@@ -551,11 +562,12 @@ _esdf_alloc_brick:
         // dir_idx = ((bz << b_shift) | by) << b_shift | bx
         a5 = mem32[a0 + ExactSdf.b_shift]
         t0 = a3
-        if a5 == 7 then
+        match a5
+        when 7 then
             t0 <<= 14
             t1 = a2
             t1 <<= 7
-        elseif a5 == 6 then
+        when 6 then
             t0 <<= 12
             t1 = a2
             t1 <<= 6
@@ -575,7 +587,7 @@ _esdf_alloc_brick:
         if r0 == t1 then
             a1 = a4
             a1 <<= 6
-            movi @a2, ESDF_OFF_SLAB
+            movi @a2, ExactSdfArena.slab
             a1 += a2
             a1 += a5
             r0 = mem64[a1 + 0]
@@ -1213,7 +1225,7 @@ exact_sdf_begin_build:
                 end
 
                 // Reset 8 per-slab states
-                movi @t0, ESDF_OFF_SLAB
+                movi @t0, ExactSdfArena.slab
                 a0 += t0
                 t0 = 0
                 while t0 <u 8 do
@@ -2435,7 +2447,7 @@ exact_sdf_build_zslab:
                 // (Never leaks negative interior values into untouched exterior voxels!)
                 a0 = wid
                 a0 <<= 6
-                movi @t0, ESDF_OFF_SLAB
+                movi @t0, ExactSdfArena.slab
                 a0 += t0
                 t0 = mem64[g + ExactSdf.map_p]
                 a0 += t0
@@ -2661,7 +2673,7 @@ exact_sdf_finish_build:
             mem64[stack + frame.s + 48] = t0
 
             a0 = mem64[g + ExactSdf.map_p]
-            movi @t0, ESDF_OFF_SLAB
+            movi @t0, ExactSdfArena.slab
             a0 += t0
             a2 = 0
             while a2 <u 8 do
@@ -2712,7 +2724,7 @@ exact_sdf_finish_build:
             // Build B^3 macro distance field (u8[B^3])
             a0 = mem64[g + ExactSdf.map_p]
             a1 = a0
-            movi @t0, ESDF_OFF_MACRO
+            movi @t0, ExactSdfArena.macro_grid
             a1 += t0
             t1 = mem32[g + ExactSdf.b_total]
             a4 = mem32[g + ExactSdf.dim_b]              // B (32, 64, or 128)
@@ -2880,10 +2892,11 @@ _esdf_sample_vox_dist:
         t0 >>= 3
         t1 = a2
         t1 >>= 3
-        if r0 == 7 then
+        match r0
+        when 7 then
             t0 <<= 14
             t1 <<= 7
-        elseif r0 == 6 then
+        when 6 then
             t0 <<= 12
             t1 <<= 6
         else
@@ -2933,10 +2946,11 @@ _esdf_sample_vox_rgb:
         t0 >>= 3
         t1 = a2
         t1 >>= 3
-        if r0 == 7 then
+        match r0
+        when 7 then
             t0 <<= 14
             t1 <<= 7
-        elseif r0 == 6 then
+        when 6 then
             t0 <<= 12
             t1 <<= 6
         else
@@ -2986,10 +3000,11 @@ _esdf_sample_vox_sref:
         t0 >>= 3
         t1 = a2
         t1 >>= 3
-        if r0 == 7 then
+        match r0
+        when 7 then
             t0 <<= 14
             t1 <<= 7
-        elseif r0 == 6 then
+        when 6 then
             t0 <<= 12
             t1 <<= 6
         else
@@ -3092,10 +3107,11 @@ exact_sdf_sample:
                         a0 >>= 3
                         base = a2
                         base >>= 3
-                        if sv1 == 7 then
+                        match sv1
+                        when 7 then
                             a0 <<= 14
                             base <<= 7
-                        elseif sv1 == 6 then
+                        when 6 then
                             a0 <<= 12
                             base <<= 6
                         else
@@ -3400,9 +3416,10 @@ _esdf_pick_best_sref:
             end
 
             t0 = mem64[stack + frame.s + 80]
-            if t0 == 0 then
+            match t0
+            when 0 then
                 movi @r0, 0xFFFFFFFF
-            elseif t0 == 1 then
+            when 1 then
                 r0 = mem32[stack + frame.s + 48]
             else
                 // Multiple unique triangles in 2x2x2 cell: pick exact minimum point-to-triangle distance!
@@ -4662,10 +4679,11 @@ exact_sdf_render_vp:
                                     a3 = a4
                                 end
                                 t0 = mem32[g + ExactSdf.b_shift]
-                                if t0 == 7 then
+                                match t0
+                                when 7 then
                                     a3 <<= 14
                                     a1 <<= 7
-                                elseif t0 == 6 then
+                                when 6 then
                                     a3 <<= 12
                                     a1 <<= 6
                                 else
@@ -4675,7 +4693,7 @@ exact_sdf_render_vp:
                                 a3 |= a1
                                 a3 |= a0
                                 t0 = mem64[g + ExactSdf.map_p]
-                                movi @a0, ESDF_OFF_MACRO
+                                movi @a0, ExactSdfArena.macro_grid
                                 t0 += a0
                                 a0 = mem8[t0 + a3]
 

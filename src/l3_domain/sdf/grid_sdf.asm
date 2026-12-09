@@ -27,14 +27,23 @@ GSDF_GRAD_H      = 64                   // 0.25 fine voxel gradient delta (stric
 GSDF_BIAS        = 4096
 GSDF_EMPTY_DIST  = 2048
 
-// Demand-paged mmap layout (67,293,184 B = ~64.2 MiB virtual, only ~2-6 MiB faulted):
-GSDF_OFF_DIR     = 0                    // i32[32768]         =   131,072 B
-GSDF_OFF_MACRO   = 131072               // u8[32768]          =    32,768 B
-GSDF_OFF_ACTIVE  = 163840               // u32[16384]         =    65,536 B
-GSDF_OFF_DIST    = 229376               // i16[16384 * 512]   = 16,777,216 B
-GSDF_OFF_RGB     = 17006592             // u32[16384 * 512]   = 33,554,432 B
-GSDF_OFF_MTAG    = 50561024             // u16[16384 * 512]   = 16,777,216 B
-GSDF_MAP_BYTES   = 67338240
+// Demand-paged mmap layout (67,338,240 B = ~64.2 MiB virtual, only ~2-6 MiB faulted):
+struct GridSdfArena, layout=c
+    dir:        i32[32768]              // +0         i32[32768]       =   131,072 B
+    macro_grid: u8[32768]               // +131072    u8[32768]        =    32,768 B
+    active:     u32[16384]              // +163840    u32[16384]       =    65,536 B
+    dist:       i16[8388608]            // +229376    i16[16384 * 512] = 16,777,216 B
+    rgb:        u32[8388608]            // +17006592  u32[16384 * 512] = 33,554,432 B
+    mtag:       u16[8388608]            // +50561024  u16[16384 * 512] = 16,777,216 B
+end
+GSDF_MAP_BYTES   = GridSdfArena.SIZE
+assert GridSdfArena.dir        == 0
+assert GridSdfArena.macro_grid == 131072
+assert GridSdfArena.active     == 163840
+assert GridSdfArena.dist       == 229376
+assert GridSdfArena.rgb        == 17006592
+assert GridSdfArena.mtag       == 50561024
+assert GridSdfArena.SIZE       == 67338240
 
 // Default crisp high-detail MagicaCSG parameters (Q8.8 fine voxels):
 GSDF_DEF_SMOOTH  = 384                  // 1.5 fine voxels (~12mm subtle fillet across distinct parts!)
@@ -370,17 +379,17 @@ sdf_grid_init:
                 mem64[g + SdfGrid.map_sz] = t0
 
                 t1 = r0
-                movi @t0, GSDF_OFF_DIST
+                movi @t0, GridSdfArena.dist
                 t1 += t0
                 mem64[g + SdfGrid.b_dist_p] = t1
 
                 t1 = r0
-                movi @t0, GSDF_OFF_RGB
+                movi @t0, GridSdfArena.rgb
                 t1 += t0
                 mem64[g + SdfGrid.b_rgb_p] = t1
 
                 t1 = r0
-                movi @t0, GSDF_OFF_MTAG
+                movi @t0, GridSdfArena.mtag
                 t1 += t0
                 mem64[g + SdfGrid.b_mtag_p] = t1
 
@@ -431,17 +440,18 @@ sdf_grid_cycle_smooth:
         t0 += 1
         t0 &= 3
         mem32[a0 + SdfGrid.smooth_preset] = t0:32
-        if t0 == 0 then
+        match t0
+        when 0 then
             t1 = 0
             mem32[a0 + SdfGrid.smooth_k] = t1:32
             movi @t1, 148
             mem32[a0 + SdfGrid.shell_r] = t1:32
-        elseif t0 == 1 then
+        when 1 then
             movi @t1, 384
             mem32[a0 + SdfGrid.smooth_k] = t1:32
             movi @t1, 154
             mem32[a0 + SdfGrid.shell_r] = t1:32
-        elseif t0 == 2 then
+        when 2 then
             movi @t1, 896
             mem32[a0 + SdfGrid.smooth_k] = t1:32
             movi @t1, 179
@@ -513,7 +523,7 @@ _gsdf_lerp_rgb:
     end
 
 // Lock-free per-Z-slab brick allocator: worker wid (0..7) owns bricks [wid*2048 .. wid*2048 + 2047]!
-// Per-slab state lives at map_p + GSDF_OFF_ACTIVE + wid*64 (+0 cnt:u64, +8..+48 gmin/gmax).
+// Per-slab state lives at map_p + GridSdfArena.active + wid*64 (+0 cnt:u64, +8..+48 gmin/gmax).
 align 4
 _gsdf_get_or_alloc_brick:
     do
@@ -536,10 +546,10 @@ _gsdf_get_or_alloc_brick:
         r0 = mem32[a5 + t0]
         movi @t1, 0xFFFFFFFF
         if r0 == t1 then
-            // Read worker wid's private brick counter at map_p + GSDF_OFF_ACTIVE + wid*64
+            // Read worker wid's private brick counter at map_p + GridSdfArena.active + wid*64
             a1 = a4
             a1 <<= 6
-            movi @a2, GSDF_OFF_ACTIVE
+            movi @a2, GridSdfArena.active
             a1 += a2
             a1 += a5                            // &slab[wid].cnt
             r0 = mem64[a1 + 0]
@@ -1178,8 +1188,8 @@ sdf_grid_begin_build:
                     t0 += 8
                 end
 
-                // Reset 8 per-slab states (cnt=0, gmin=254, gmax=1) at map_p + GSDF_OFF_ACTIVE
-                movi @t0, GSDF_OFF_ACTIVE
+                // Reset 8 per-slab states (cnt=0, gmin=254, gmax=1) at map_p + GridSdfArena.active
+                movi @t0, GridSdfArena.active
                 a0 += t0
                 t0 = 0
                 while t0 <u 8 do
@@ -2269,7 +2279,7 @@ sdf_grid_build_zslab:
                 // 4. Local 8^3 Intra-Brick Sweep + Subtract (GSDF_BIAS + shell_r) ONLY on THIS worker's bricks!
                 a0 = wid
                 a0 <<= 6
-                movi @t0, GSDF_OFF_ACTIVE
+                movi @t0, GridSdfArena.active
                 a0 += t0
                 t0 = mem64[g + SdfGrid.map_p]
                 a0 += t0
@@ -2475,7 +2485,7 @@ sdf_grid_finish_build:
             mem64[stack + frame.s + 48] = t0            // total bricks
 
             a0 = mem64[g + SdfGrid.map_p]
-            movi @t0, GSDF_OFF_ACTIVE
+            movi @t0, GridSdfArena.active
             a0 += t0
             a2 = 0
             while a2 <u 8 do
@@ -2526,7 +2536,7 @@ sdf_grid_finish_build:
             // 5. Build 32^3 Macro Distance Field (u8[32768])
             a0 = mem64[g + SdfGrid.map_p]
             a1 = a0
-            movi @t0, GSDF_OFF_MACRO
+            movi @t0, GridSdfArena.macro_grid
             a1 += t0
             t0 = 0
             movi @t1, GSDF_B3
@@ -3656,7 +3666,7 @@ sdf_grid_render_vp:
                                 a3 |= a1
                                 a3 |= a0
                                 t0 = mem64[g + SdfGrid.map_p]
-                                movi @a0, GSDF_OFF_MACRO
+                                movi @a0, GridSdfArena.macro_grid
                                 t0 += a0
                                 a0 = mem8[t0 + a3]
 
