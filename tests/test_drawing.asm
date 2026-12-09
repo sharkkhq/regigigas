@@ -105,7 +105,7 @@ _check_wt_mesh:
             inv = a1
             exp_g = a2
 
-            invoke em.mesh_compute_invariants
+            invoke em.compute_invariants
             if r0 ~= 0 then
                 r0 = 10
             else
@@ -123,7 +123,7 @@ _check_wt_mesh:
                         else
                             a0 = mem64[inv + abi0.MeshInvariants.volume]
                             a1 = fm.F64_ZERO
-                            invoke fm.f64_cmp_gt
+                            invoke fm.cmp_gt
                             if r0 == 0 then
                                 r0 = 14
                             else
@@ -159,7 +159,7 @@ run_tests:
             mem64[stack + frame.err] = t0
 
             // ---- Test 1: drawing_fx_count() == 9 ----
-            invoke drw.drawing_fx_count
+            invoke drw.fx_count
             if r0 ~= 9 then
                 t0 = 1
                 mem64[stack + frame.err] = t0
@@ -247,14 +247,14 @@ run_tests:
                 a0 = st
                 movi @a1, F64_0P25
                 movi @a2, F64_0P90
-                invoke drw.drawing_fx_wave
+                invoke drw.fx_wave
 
                 // Confirm Wave FX actually displaced point 1 along Z
                 t0 = pts
                 t0 += 48
                 a0 = mem64[t0 + drw.DrawPoint.z]
                 a1 = fm.F64_ZERO
-                invoke fm.f64_cmp_eq
+                invoke fm.cmp_eq
                 if r0 ~= 0 then
                     t0 = 2
                     mem64[stack + frame.err] = t0
@@ -262,7 +262,7 @@ run_tests:
                     // Sweep open variable-radius tube via Bishop RMF
                     a0 = st
                     a1 = msh
-                    invoke drw.drawing_stroke_to_mesh
+                    invoke drw.stroke_to_mesh
                     if r0 ~= 0 then
                         t0 = 3
                         mem64[stack + frame.err] = t0
@@ -295,7 +295,7 @@ run_tests:
                             end
                         end
                         a0 = msh
-                        invoke em.mesh_free
+                        invoke em.free
                     end
                 end
             end
@@ -318,33 +318,33 @@ run_tests:
 
                 // dtheta = TAU / 12
                 a0 = 12
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 a1 = r0
                 movi @a0, fm.F64_TAU
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[stack + frame.dtheta] = r0
 
                 idx = 0
                 while idx <u 12 do
                     a0 = idx
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a0 := r0
                     a1 = mem64[stack + frame.dtheta]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.ang] = r0
 
                     a0 := r0
-                    invoke fm.f64_cos
+                    invoke fm.cos
                     a0 := r0
                     movi @a1, fm.F64_TWO
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.vx] = r0
 
                     a0 = mem64[stack + frame.ang]
-                    invoke fm.f64_sin
+                    invoke fm.sin
                     a0 := r0
                     movi @a1, fm.F64_TWO
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.vy] = r0
 
                     t0 = idx
@@ -363,7 +363,7 @@ run_tests:
 
                 a0 = st
                 a1 = msh
-                invoke drw.drawing_stroke_to_mesh
+                invoke drw.stroke_to_mesh
                 if r0 ~= 0 then
                     t0 = 5
                     mem64[stack + frame.err] = t0
@@ -388,7 +388,7 @@ run_tests:
                         end
                     end
                     a0 = msh
-                    invoke em.mesh_free
+                    invoke em.free
                 end
             end
 
@@ -408,27 +408,27 @@ run_tests:
 
                 // dtheta = TAU / 6
                 a0 = 6
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 a1 = r0
                 movi @a0, fm.F64_TAU
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[stack + frame.dtheta] = r0
 
                 idx = 0
                 while idx <u 6 do
                     a0 = idx
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a0 := r0
                     a1 = mem64[stack + frame.dtheta]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.ang] = r0
 
                     a0 := r0
-                    invoke fm.f64_cos
+                    invoke fm.cos
                     mem64[stack + frame.vx] = r0
 
                     a0 = mem64[stack + frame.ang]
-                    invoke fm.f64_sin
+                    invoke fm.sin
                     mem64[stack + frame.vy] = r0
 
                     t0 = idx
@@ -449,12 +449,12 @@ run_tests:
                 a0 = st
                 movi @a1, F64_0P60
                 movi @a2, F64_2P50
-                invoke drw.drawing_fx_swirl
+                invoke drw.fx_swirl
 
                 // Confirm Swirl FX actually rotated point 0 (initial y == 0.0 -> nonzero)
                 a0 = mem64[pts + drw.DrawPoint.y]
                 a1 = fm.F64_ZERO
-                invoke fm.f64_cmp_eq
+                invoke fm.cmp_eq
                 if r0 ~= 0 then
                     t0 = 6
                     mem64[stack + frame.err] = t0
@@ -463,7 +463,7 @@ run_tests:
                     a0 = st
                     a1 = msh
                     movi @a2, F64_0P20
-                    invoke drw.drawing_fill_to_mesh
+                    invoke drw.fill_to_mesh
                     if r0 ~= 0 then
                         t0 = 7
                         mem64[stack + frame.err] = t0
@@ -488,7 +488,7 @@ run_tests:
                             end
                         end
                         a0 = msh
-                        invoke em.mesh_free
+                        invoke em.free
                     end
                 end
             end
@@ -500,7 +500,7 @@ run_tests:
                 mem32[st + drw.DrawStroke.pt_count] = t0:32
                 a0 = st
                 a1 = msh
-                invoke drw.drawing_stroke_to_mesh
+                invoke drw.stroke_to_mesh
                 t1 = abi0.REGI_ERR_INVAL
                 if r0 ~= t1 then
                     t0 = 70
@@ -511,7 +511,7 @@ run_tests:
                     a0 = st
                     a1 = msh
                     movi @a2, F64_0P20
-                    invoke drw.drawing_fill_to_mesh
+                    invoke drw.fill_to_mesh
                     t1 = abi0.REGI_ERR_INVAL
                     if r0 ~= t1 then
                         t0 = 71

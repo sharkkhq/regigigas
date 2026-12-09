@@ -2090,10 +2090,10 @@ _brw_handle_ws:
                                                             invoke js.as_i64
                                                             if r0 ~= 0 then
                                                                 a0 = r1
-                                                                invoke fm.i64_to_f64
+                                                                invoke fm.from_i64
                                                                 a0 := r0
                                                                 movi @a1, BRW_F64_001
-                                                                invoke fm.f64_mul
+                                                                invoke fm.mul
                                                                 mem64[stack + frame.dyaw_f] = r0
                                                             end
                                                         end
@@ -2108,10 +2108,10 @@ _brw_handle_ws:
                                                             invoke js.as_i64
                                                             if r0 ~= 0 then
                                                                 a0 = r1
-                                                                invoke fm.i64_to_f64
+                                                                invoke fm.from_i64
                                                                 a0 := r0
                                                                 movi @a1, BRW_F64_001
-                                                                invoke fm.f64_mul
+                                                                invoke fm.mul
                                                                 mem64[stack + frame.dpitch_f] = r0
                                                             end
                                                         end
@@ -2126,10 +2126,10 @@ _brw_handle_ws:
                                                             invoke js.as_i64
                                                             if r0 ~= 0 then
                                                                 a0 = r1
-                                                                invoke fm.i64_to_f64
+                                                                invoke fm.from_i64
                                                                 a0 := r0
                                                                 movi @a1, BRW_F64_005
-                                                                invoke fm.f64_mul
+                                                                invoke fm.mul
                                                                 mem64[stack + frame.dzoom_f] = r0
                                                             end
                                                         end
@@ -2178,33 +2178,33 @@ _brw_handle_ws:
                                                                 // yaw += dyaw_f
                                                                 a0 = mem64[a2 + studio.QuadCam.yaw]
                                                                 a1 = mem64[stack + frame.dyaw_f]
-                                                                invoke fm.f64_add
+                                                                invoke fm.add
                                                                 a2 = mem64[stack + frame.p_rev]
                                                                 mem64[a2 + studio.QuadCam.yaw] = r0
 
                                                                 // pitch = clamp(pitch + dpitch_f, -1.55, +1.55)
                                                                 a0 = mem64[a2 + studio.QuadCam.pitch]
                                                                 a1 = mem64[stack + frame.dpitch_f]
-                                                                invoke fm.f64_add
+                                                                invoke fm.add
                                                                 a0 := r0
                                                                 movi @a1, BRW_F64_NEG_155
-                                                                invoke fm.f64_max
+                                                                invoke fm.max
                                                                 a0 := r0
                                                                 movi @a1, BRW_F64_POS_155
-                                                                invoke fm.f64_min
+                                                                invoke fm.min
                                                                 a2 = mem64[stack + frame.p_rev]
                                                                 mem64[a2 + studio.QuadCam.pitch] = r0
 
                                                                 // zoom = clamp(zoom + dzoom_f, 0.1, 20.0)
                                                                 a0 = mem64[a2 + studio.QuadCam.zoom]
                                                                 a1 = mem64[stack + frame.dzoom_f]
-                                                                invoke fm.f64_add
+                                                                invoke fm.add
                                                                 a0 := r0
                                                                 movi @a1, BRW_F64_01
-                                                                invoke fm.f64_max
+                                                                invoke fm.max
                                                                 a0 := r0
                                                                 movi @a1, BRW_F64_20
-                                                                invoke fm.f64_min
+                                                                invoke fm.min
                                                                 a2 = mem64[stack + frame.p_rev]
                                                                 mem64[a2 + studio.QuadCam.zoom] = r0
                                                             end

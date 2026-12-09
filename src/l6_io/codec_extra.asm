@@ -192,7 +192,7 @@ export_ply:
                     t1 <<= 3
                     a0 = mem64[mp + abi0.EditMesh.verts_x]
                     a0 = mem64[a0 + t1]
-                    invoke fm.f64_canon_zero
+                    invoke fm.canon_zero
                     a1 = r0
                     a0 = outb
                     invoke iou.bb_push_f64_short
@@ -204,7 +204,7 @@ export_ply:
                     t1 <<= 3
                     a0 = mem64[mp + abi0.EditMesh.verts_y]
                     a0 = mem64[a0 + t1]
-                    invoke fm.f64_canon_zero
+                    invoke fm.canon_zero
                     a1 = r0
                     a0 = outb
                     invoke iou.bb_push_f64_short
@@ -216,7 +216,7 @@ export_ply:
                     t1 <<= 3
                     a0 = mem64[mp + abi0.EditMesh.verts_z]
                     a0 = mem64[a0 + t1]
-                    invoke fm.f64_canon_zero
+                    invoke fm.canon_zero
                     a1 = r0
                     a0 = outb
                     invoke iou.bb_push_f64_short
@@ -382,13 +382,13 @@ export_svg:
                 t1 <<= 3
                 a0 = mem64[arr + t1]
                 addr_stack @a1, frame.tmp_inv
-                invoke em.mesh_compute_invariants
+                invoke em.compute_invariants
 
                 addr_stack @a0, frame.scene_inv
                 a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_x]
                 addr_stack @a1, frame.tmp_inv
                 a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_x]
-                invoke fm.f64_min
+                invoke fm.min
                 addr_stack @t0, frame.scene_inv
                 mem64[t0 + abi0.MeshInvariants.bbox_min_x] = r0
 
@@ -396,7 +396,7 @@ export_svg:
                 a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_y]
                 addr_stack @a1, frame.tmp_inv
                 a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_y]
-                invoke fm.f64_min
+                invoke fm.min
                 addr_stack @t0, frame.scene_inv
                 mem64[t0 + abi0.MeshInvariants.bbox_min_y] = r0
 
@@ -404,7 +404,7 @@ export_svg:
                 a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_z]
                 addr_stack @a1, frame.tmp_inv
                 a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_z]
-                invoke fm.f64_min
+                invoke fm.min
                 addr_stack @t0, frame.scene_inv
                 mem64[t0 + abi0.MeshInvariants.bbox_min_z] = r0
 
@@ -412,7 +412,7 @@ export_svg:
                 a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_x]
                 addr_stack @a1, frame.tmp_inv
                 a1 = mem64[a1 + abi0.MeshInvariants.bbox_max_x]
-                invoke fm.f64_max
+                invoke fm.max
                 addr_stack @t0, frame.scene_inv
                 mem64[t0 + abi0.MeshInvariants.bbox_max_x] = r0
 
@@ -420,7 +420,7 @@ export_svg:
                 a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_y]
                 addr_stack @a1, frame.tmp_inv
                 a1 = mem64[a1 + abi0.MeshInvariants.bbox_max_y]
-                invoke fm.f64_max
+                invoke fm.max
                 addr_stack @t0, frame.scene_inv
                 mem64[t0 + abi0.MeshInvariants.bbox_max_y] = r0
 
@@ -428,7 +428,7 @@ export_svg:
                 a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_z]
                 addr_stack @a1, frame.tmp_inv
                 a1 = mem64[a1 + abi0.MeshInvariants.bbox_max_z]
-                invoke fm.f64_max
+                invoke fm.max
                 addr_stack @t0, frame.scene_inv
                 mem64[t0 + abi0.MeshInvariants.bbox_max_z] = r0
 
@@ -441,51 +441,51 @@ export_svg:
             addr_stack @k, frame.scene_inv
             a0 = mem64[k + abi0.MeshInvariants.bbox_min_x]
             a1 = mem64[k + abi0.MeshInvariants.bbox_max_x]
-            invoke fm.f64_add
+            invoke fm.add
             a0 := r0
             movi @a1, fm.F64_HALF
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.cx] = r0
 
             a0 = mem64[k + abi0.MeshInvariants.bbox_min_y]
             a1 = mem64[k + abi0.MeshInvariants.bbox_max_y]
-            invoke fm.f64_add
+            invoke fm.add
             a0 := r0
             movi @a1, fm.F64_HALF
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.cy] = r0
 
             a0 = mem64[k + abi0.MeshInvariants.bbox_min_z]
             a1 = mem64[k + abi0.MeshInvariants.bbox_max_z]
-            invoke fm.f64_add
+            invoke fm.add
             a0 := r0
             movi @a1, fm.F64_HALF
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.cz] = r0
 
             a0 = mem64[k + abi0.MeshInvariants.bbox_max_x]
             a1 = mem64[k + abi0.MeshInvariants.bbox_min_x]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[stack + frame.dx] = r0
             a0 = mem64[k + abi0.MeshInvariants.bbox_max_y]
             a1 = mem64[k + abi0.MeshInvariants.bbox_min_y]
-            invoke fm.f64_sub
+            invoke fm.sub
             a1 = r0
             a0 = mem64[stack + frame.dx]
-            invoke fm.f64_max
+            invoke fm.max
             mem64[stack + frame.dx] = r0
             a0 = mem64[k + abi0.MeshInvariants.bbox_max_z]
             a1 = mem64[k + abi0.MeshInvariants.bbox_min_z]
-            invoke fm.f64_sub
+            invoke fm.sub
             a1 = r0
             a0 = mem64[stack + frame.dx]
-            invoke fm.f64_max
+            invoke fm.max
             a0 := r0
             movi @a1, 0x3F50624DD2F1A9FC
-            invoke fm.f64_max
+            invoke fm.max
             a1 = r0
             movi @a0, 0x4069000000000000    // 200.0 px
-            invoke fm.f64_div
+            invoke fm.div
             mem64[stack + frame.scale] = r0
 
             // Render 4 quadrants: q=0 (TL Iso @ 150,150), q=1 (TR Front @ 450,150), q=2 (BL Right @ 150,450), q=3 (BR Top @ 450,450)
@@ -550,17 +550,17 @@ export_svg:
                             a0 = mem64[mp + abi0.EditMesh.verts_x]
                             a0 = mem64[a0 + k]
                             a1 = mem64[stack + frame.cx]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.dx] = r0
                             a0 = mem64[mp + abi0.EditMesh.verts_y]
                             a0 = mem64[a0 + k]
                             a1 = mem64[stack + frame.cy]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.dy] = r0
                             a0 = mem64[mp + abi0.EditMesh.verts_z]
                             a0 = mem64[a0 + k]
                             a1 = mem64[stack + frame.cz]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.dz] = r0
 
                             // Project (dx, dy, dz) -> (px, py) by quadrant q
@@ -587,37 +587,37 @@ export_svg:
                                 // Iso: px = 0.707*(dx+dy), py = 0.866*dz + 0.353*(dy-dx)
                                 a0 = mem64[stack + frame.dx]
                                 a1 = mem64[stack + frame.dy]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 a0 := r0
                                 movi @a1, 0x3FE6A09E667F3BCD    // 0.7071
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 mem64[stack + frame.px] = r0
 
                                 a0 = mem64[stack + frame.dy]
                                 a1 = mem64[stack + frame.dx]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a0 := r0
                                 movi @a1, 0x3FD6A09E667F3BCD    // 0.3535
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 mem64[stack + frame.py] = r0
                                 a0 = mem64[stack + frame.dz]
                                 movi @a1, 0x3FEBB67AE8584CAA    // 0.8660
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 a0 = mem64[stack + frame.py]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[stack + frame.py] = r0
                             end
 
                             // Screen coords: sx = vcx + px*scale, sy = vcy - py*scale
                             a0 = mem64[stack + frame.px]
                             a1 = mem64[stack + frame.scale]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[stack + frame.vcx]
-                            invoke fm.f64_add
+                            invoke fm.add
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             a1 = r0
                             a0 = outb
                             invoke bb.push_i64_dec
@@ -628,12 +628,12 @@ export_svg:
 
                             a0 = mem64[stack + frame.py]
                             a1 = mem64[stack + frame.scale]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a1 = r0
                             a0 = mem64[stack + frame.vcy]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             a1 = r0
                             a0 = outb
                             invoke bb.push_i64_dec
@@ -867,9 +867,9 @@ export_3mf:
                         a0 = mem64[mp + abi0.EditMesh.verts_x]
                         a0 = mem64[a0 + t1]
                         movi @a1, F64_THOUSAND
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_canon_zero
+                        invoke fm.canon_zero
                         a1 = r0
                         a0 = xbb
                         invoke iou.bb_push_f64_short
@@ -885,9 +885,9 @@ export_3mf:
                         a0 = mem64[mp + abi0.EditMesh.verts_y]
                         a0 = mem64[a0 + t1]
                         movi @a1, F64_THOUSAND
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_canon_zero
+                        invoke fm.canon_zero
                         a1 = r0
                         a0 = xbb
                         invoke iou.bb_push_f64_short
@@ -903,9 +903,9 @@ export_3mf:
                         a0 = mem64[mp + abi0.EditMesh.verts_z]
                         a0 = mem64[a0 + t1]
                         movi @a1, F64_THOUSAND
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_canon_zero
+                        invoke fm.canon_zero
                         a1 = r0
                         a0 = xbb
                         invoke iou.bb_push_f64_short

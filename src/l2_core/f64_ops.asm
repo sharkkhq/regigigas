@@ -32,28 +32,28 @@ end
 assert Vec3f64.SIZE == m3d.Vec3.SIZE
 
 // ---- Zero-Byte Aliases to std/math_f64_bits.asm & std/gfx/math3d_f64.asm ----
-alias f64_add         = fb.add
-alias f64_sub         = fb.sub
-alias f64_mul         = fb.mul
-alias f64_div         = fb.div
-alias f64_sqrt        = fb.sqrt
-alias f64_abs         = fb.abs
-alias f64_neg         = fb.neg
-alias f64_min         = fb.min
-alias f64_max         = fb.max
-alias f64_cmp_lt      = fb.cmp_lt
-alias f64_cmp_le      = fb.cmp_le
-alias f64_cmp_eq      = fb.cmp_eq
-alias i64_to_f64      = fb.from_i64
-alias f64_to_f32_bits = fb.to_f32
-alias f32_to_f64_bits = fb.from_f32
-alias f64_sin         = fb.sin
-alias f64_cos         = fb.cos
-alias f64_exp         = fb.exp
-alias f64_log         = fb.log
-alias f64_floor       = fb.floor
-alias f64_atan2       = fb.atan2
-alias f64_hypot       = fb.hypot
+alias add         = fb.add
+alias sub         = fb.sub
+alias mul         = fb.mul
+alias div         = fb.div
+alias sqrt        = fb.sqrt
+alias abs         = fb.abs
+alias neg         = fb.neg
+alias min         = fb.min
+alias max         = fb.max
+alias cmp_lt      = fb.cmp_lt
+alias cmp_le      = fb.cmp_le
+alias cmp_eq      = fb.cmp_eq
+alias from_i64      = fb.from_i64
+alias to_f32 = fb.to_f32
+alias from_f32 = fb.from_f32
+alias sin         = fb.sin
+alias cos         = fb.cos
+alias exp         = fb.exp
+alias log         = fb.log
+alias floor       = fb.floor
+alias atan2       = fb.atan2
+alias hypot       = fb.hypot
 
 alias vec3_add        = m3d.vec3_add
 alias vec3_sub        = m3d.vec3_sub
@@ -62,7 +62,7 @@ alias vec3_dot        = m3d.vec3_dot
 
 // ---- Remaining Portable Helpers (6 routines not yet in std/) ----
 
-contract f64_canon_zero
+contract canon_zero
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.t0, flags
@@ -70,7 +70,7 @@ contract f64_canon_zero
 	stack_net 0
 end
 
-contract f64_cmp_gt
+contract cmp_gt
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.t0, abi.farg0, abi.farg1, flags
@@ -78,7 +78,7 @@ contract f64_cmp_gt
 	stack_net 0
 end
 
-contract f64_to_i64_trunc
+contract to_i64_trunc
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.t0, abi.t1, abi.farg0, flags
@@ -86,7 +86,7 @@ contract f64_to_i64_trunc
 	stack_net 0
 end
 
-contract f64_lerp
+contract lerp
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
@@ -113,7 +113,7 @@ end
 region text
 
 align 4
-f64_canon_zero:
+canon_zero:
 	do
 		let a @ abi.arg0, res @ abi.ret0, nz @ abi.t0
 		movi @nz, F64_NEG_ZERO
@@ -126,7 +126,7 @@ f64_canon_zero:
 
 // f64_cmp_gt(a, b) = fb.cmp_lt(b, a)
 align 4
-f64_cmp_gt:
+cmp_gt:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0
 		t0 = a0
@@ -137,7 +137,7 @@ f64_cmp_gt:
 
 // f64_to_i64_trunc(x): NaN -> 0 deterministically across sysv_x64 & aapcs64
 align 4
-f64_to_i64_trunc:
+to_i64_trunc:
 	do
 		let x @ abi.arg0, r @ abi.ret0, sh @ abi.t0, inf_sh1 @ abi.t1
 		sh = x
@@ -153,7 +153,7 @@ f64_to_i64_trunc:
 
 // f64_lerp(a, b, t) -> a + (b - a) * t
 align 4
-f64_lerp:
+lerp:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
 		frame save abi.lr, abi.s0, abi.s1, align 16

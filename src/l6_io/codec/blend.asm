@@ -701,7 +701,7 @@ blend_read_meshes:
                             if a2 <u 16 then
                                 a2 = 16
                             end
-                            invoke em.mesh_init
+                            invoke em.init
                             if r0 == 0 then
                                 a0 = mem64[stack + frame.cur_m]
                                 t0 = mem32[pp + BlendMeshRec.mat_rgba]
@@ -752,7 +752,7 @@ blend_read_meshes:
                                     a2 = mem64[a0 + 8]
                                     a3 = mem64[a0 + 16]
                                     a0 = mem64[stack + frame.cur_m]
-                                    invoke em.mesh_add_vert
+                                    invoke em.add_vertex
                                     t0 = mem64[stack + frame.i]
                                     t0 += 1
                                     mem64[stack + frame.i] = t0
@@ -785,7 +785,7 @@ blend_read_meshes:
                                     a3 = mem32[a0 + 8]
                                     a4 = mem32[a0 + 12]
                                     a0 = mem64[stack + frame.cur_m]
-                                    invoke em.mesh_add_tri
+                                    invoke em.add_triangle
                                     t0 = mem64[stack + frame.i]
                                     t0 += 1
                                     mem64[stack + frame.i] = t0
@@ -847,7 +847,7 @@ blend_read_meshes:
                     a2 = abi0.EditMesh.SIZE
                     a0 *= a2
                     a0 += outm
-                    invoke em.mesh_free
+                    invoke em.free
                     t1 = mem64[stack + frame.i]
                     t1 += 1
                     mem64[stack + frame.i] = t1

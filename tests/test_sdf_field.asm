@@ -59,12 +59,12 @@ _near:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, align 16
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
-            invoke fm.f64_abs
+            invoke fm.abs
             a0 := r0
             movi @a1, 0x3F1A36E2EB1C432D        // 1e-4
-            invoke fm.f64_cmp_lt
+            invoke fm.cmp_lt
         end
         ret
     end
@@ -106,7 +106,7 @@ run_tests:
             a1 = 1
             a2 = 0
             a3 = 0
-            invoke tv.tape_verify_field
+            invoke tv.verify_field
             if r1 ~= abi0.REGI_OK then
                 r0 = 1
             else
@@ -120,7 +120,7 @@ run_tests:
                 mem64[a0 + fm.Vec3f64.z] = t0
                 a0 = dfp
                 addr_stack @a1, frame.pt
-                invoke sdf.sdf_eval_point
+                invoke sdf.eval_point
                 a0 := r0
                 movi @a1, fm.F64_ONE
                 invoke _near
@@ -133,7 +133,7 @@ run_tests:
                     mem64[a0 + fm.Vec3f64.y] = t0
                     a0 = dfp
                     addr_stack @a1, frame.pt
-                    invoke sdf.sdf_eval_point
+                    invoke sdf.eval_point
                     a0 := r0
                     movi @a1, 0xBFF0000000000000    // -1.0
                     invoke _near
@@ -162,7 +162,7 @@ run_tests:
                         mem64[a0 + fm.Vec3f64.z] = t0
                         a0 = dfp
                         addr_stack @a1, frame.pt
-                        invoke sdf.sdf_eval_point
+                        invoke sdf.eval_point
                         a0 := r0
                         a1 = 0
                         invoke _near
@@ -214,7 +214,7 @@ run_tests:
                             a1 = 3
                             a2 = 0
                             a3 = 0
-                            invoke tv.tape_verify_field
+                            invoke tv.verify_field
                             if r1 ~= abi0.REGI_OK then
                                 r0 = 5
                             else
@@ -228,7 +228,7 @@ run_tests:
                                 mem64[a0 + fm.Vec3f64.z] = t0
                                 a0 = dfp
                                 addr_stack @a1, frame.pt
-                                invoke sdf.sdf_eval_point
+                                invoke sdf.eval_point
                                 mem64[stack + frame.d0] = r0
 
                                 addr_stack @a0, frame.pt
@@ -236,15 +236,15 @@ run_tests:
                                 mem64[a0 + fm.Vec3f64.x] = t0
                                 a0 = dfp
                                 addr_stack @a1, frame.pt
-                                invoke sdf.sdf_eval_point
+                                invoke sdf.eval_point
                                 a0 := r0
                                 a1 = mem64[stack + frame.d0]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a0 := r0
-                                invoke fm.f64_abs
+                                invoke fm.abs
                                 a0 := r0
                                 movi @a1, 0x3F847E28240B7803    // 0.010006
-                                invoke fm.f64_cmp_le
+                                invoke fm.cmp_le
                                 if r0 == 0 then
                                     r0 = 6
                                 else
@@ -252,7 +252,7 @@ run_tests:
                                     a0 = msh
                                     movi @a1, 16384
                                     movi @a2, 32768
-                                    invoke em.mesh_init
+                                    invoke em.init
                                     if r0 ~= 0 then
                                         r0 = 7
                                     else
@@ -260,14 +260,14 @@ run_tests:
                                         a1 = msh
                                         movi @a2, 0x3FD3333333333333    // pitch = 0.3
                                         a3 = 1
-                                        invoke sdf.sdf_to_mesh_surface_nets
+                                        invoke sdf.to_mesh_surface_nets
                                         if r0 ~= 0 then
                                             r0 = 8
                                         else
                                             // Verify tri_count, nm_edges, b_edges, watertight!
                                             a0 = msh
                                             addr_stack @a1, frame.inv
-                                            invoke em.mesh_compute_invariants
+                                            invoke em.compute_invariants
                                             addr_stack @a0, frame.inv
                                             t0 = mem32[msh + abi0.EditMesh.tri_count]
                                             if t0 <u 500 then
@@ -286,7 +286,7 @@ run_tests:
                                                             r0 = 9
                                                         else
                                                             a0 = msh
-                                                            invoke em.mesh_free
+                                                            invoke em.free
                                                             a0 = 1
                                                             addr @a1, s_pass
                                                             addr @a2, s_pass_end

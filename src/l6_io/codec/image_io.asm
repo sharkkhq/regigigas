@@ -346,19 +346,19 @@ exr_encode_rgba8:
             if a2 ~= 0 then
                 // Build exact 256-entry u8 -> IEEE-754 binary16 (f16) LUT via std/math_f16.f32_to_f16_bits
                 a0 = 255
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 mem64[stack + frame.f255] = r0
 
                 t0 = 0
                 mem64[stack + frame.lut_i] = t0
                 while t0 <u 256 do
                     a0 = t0
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a0 := r0
                     a1 = mem64[stack + frame.f255]
-                    invoke fm.f64_div
+                    invoke fm.div
                     a0 := r0
-                    invoke fm.f64_to_f32_bits
+                    invoke fm.to_f32
                     a0 := r0
                     invoke f16.f32_to_f16_bits
                     t0 = r0
@@ -599,7 +599,7 @@ hdr_encode_rgba8:
 
                 // Prepare 255.0 constant and pixel count
                 a0 = 255
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 mem64[stack + frame.f255] = r0
 
                 t0 = img_w
@@ -636,10 +636,10 @@ hdr_encode_rgba8:
                         // v = max_c / 255.0; IEEE-754 f64 exp_bits -> frexp exponent e = exp_bits - 1022
                         // E = e + 128 = exp_bits - 894; scale = 2^(8 - e) = 2^(1030 - exp_bits) -> f64 exp = 2053 - exp_bits
                         a0 = t0
-                        invoke fm.i64_to_f64
+                        invoke fm.from_i64
                         a0 := r0
                         a1 = mem64[stack + frame.f255]
-                        invoke fm.f64_div
+                        invoke fm.div
 
                         t0 = r0
                         t0 >>= 52
@@ -656,15 +656,15 @@ hdr_encode_rgba8:
 
                         // Encode R
                         a0 = mem64[stack + frame.cur_r]
-                        invoke fm.i64_to_f64
+                        invoke fm.from_i64
                         a0 := r0
                         a1 = mem64[stack + frame.f255]
-                        invoke fm.f64_div
+                        invoke fm.div
                         a0 := r0
                         a1 = mem64[stack + frame.scale_f]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         t0 = r0
                         if t0 >u 255 then
                             t0 = 255
@@ -673,15 +673,15 @@ hdr_encode_rgba8:
 
                         // Encode G
                         a0 = mem64[stack + frame.cur_g]
-                        invoke fm.i64_to_f64
+                        invoke fm.from_i64
                         a0 := r0
                         a1 = mem64[stack + frame.f255]
-                        invoke fm.f64_div
+                        invoke fm.div
                         a0 := r0
                         a1 = mem64[stack + frame.scale_f]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         t0 = r0
                         if t0 >u 255 then
                             t0 = 255
@@ -690,15 +690,15 @@ hdr_encode_rgba8:
 
                         // Encode B
                         a0 = mem64[stack + frame.cur_b]
-                        invoke fm.i64_to_f64
+                        invoke fm.from_i64
                         a0 := r0
                         a1 = mem64[stack + frame.f255]
-                        invoke fm.f64_div
+                        invoke fm.div
                         a0 := r0
                         a1 = mem64[stack + frame.scale_f]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         t0 = r0
                         if t0 >u 255 then
                             t0 = 255

@@ -98,7 +98,7 @@ assert SeqTimeline.total_frames == 24
 
 // ---- Contracts ----
 
-contract seq_max_channels
+contract max_channels
     inputs    none
     outputs   abi.ret0
     clobbers  none
@@ -106,7 +106,7 @@ contract seq_max_channels
     stack_net 0
 end
 
-contract seq_trans_count
+contract transition_count
     inputs    none
     outputs   abi.ret0
     clobbers  none
@@ -114,7 +114,7 @@ contract seq_trans_count
     stack_net 0
 end
 
-contract seq_mod_count
+contract modifier_count
     inputs    none
     outputs   abi.ret0
     clobbers  none
@@ -154,7 +154,7 @@ contract _seq_eval_strip
     stack_net 0
 end
 
-contract seq_eval_frame_rgba8
+contract eval_frame_rgba8
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -162,7 +162,7 @@ contract seq_eval_frame_rgba8
     stack_net 0
 end
 
-contract seq_audio_dsp
+contract audio_dsp
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -170,7 +170,7 @@ contract seq_audio_dsp
     stack_net 0
 end
 
-contract seq_export_otio
+contract export_otio
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -205,7 +205,7 @@ region text
 
 // seq_max_channels() -> ret0=128
 align 4
-seq_max_channels:
+max_channels:
     do
         let r0 @ abi.ret0
         r0 = SEQ_MAX_CHANNELS
@@ -214,7 +214,7 @@ seq_max_channels:
 
 // seq_trans_count() -> ret0=13
 align 4
-seq_trans_count:
+transition_count:
     do
         let r0 @ abi.ret0
         r0 = SEQ_TRANS_COUNT
@@ -223,7 +223,7 @@ seq_trans_count:
 
 // seq_mod_count() -> ret0=12
 align 4
-seq_mod_count:
+modifier_count:
     do
         let r0 @ abi.ret0
         r0 = SEQ_MOD_COUNT
@@ -508,22 +508,22 @@ _seq_eval_strip:
                     mem64[stack + frame.den] = t1
 
                     a0 = mem64[stack + frame.num]
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     py = r0
                     a0 = mem64[stack + frame.den]
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a1 = r0
                     a0 = py
-                    invoke fm.f64_div
+                    invoke fm.div
                     mem64[stack + frame.tf64] = r0
 
                     // Clamp opacity to [0.0, 1.0]
                     a0 = mem64[stp + SeqStrip.opacity]
                     movi @a1, fm.F64_ZERO
-                    invoke fm.f64_max
+                    invoke fm.max
                     a0 := r0
                     movi @a1, fm.F64_ONE
-                    invoke fm.f64_min
+                    invoke fm.min
                     mem64[stack + frame.opf64] = r0
 
                     // Compute effective strip weight w256 in [0..256]
@@ -532,14 +532,14 @@ _seq_eval_strip:
                     if t0 == SEQ_TRANS_CROSS then
                         a0 = mem64[stack + frame.tf64]
                         a1 = mem64[stack + frame.opf64]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         py = r0
                     elseif t0 == SEQ_TRANS_GAMMA_CROSS then
                         a0 = mem64[stack + frame.tf64]
-                        invoke fm.f64_sqrt
+                        invoke fm.sqrt
                         a0 := r0
                         a1 = mem64[stack + frame.opf64]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         py = r0
                     else
                         py = mem64[stack + frame.opf64]
@@ -547,9 +547,9 @@ _seq_eval_strip:
 
                     a0 = py
                     movi @a1, SEQ_F64_256
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
-                    invoke fm.f64_to_i64_trunc
+                    invoke fm.to_i64_trunc
                     t0 = r0
                     if t0 <s 0 then
                         t0 = 0
@@ -562,12 +562,12 @@ _seq_eval_strip:
                     t0 = mem64[stack + frame.tk]
                     if t0 == SEQ_TRANS_WIPE then
                         a0 = mem64[stack + frame.tlw]
-                        invoke fm.i64_to_f64
+                        invoke fm.from_i64
                         a1 = r0
                         a0 = mem64[stack + frame.tf64]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         mem64[stack + frame.wipex] = r0
                     else
                         t1 = 0
@@ -578,7 +578,7 @@ _seq_eval_strip:
                     t0 = mem32[stp + SeqStrip.mod_kind]
                     if t0 == SEQ_MOD_BRIGHT_CONTRAST then
                         a0 = mem64[stp + SeqStrip.mod_param]
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         mem64[stack + frame.boff] = r0
                     else
                         t1 = 0
@@ -664,7 +664,7 @@ _seq_eval_strip:
 
 // seq_eval_frame_rgba8(arg0=*SeqTimeline tl, arg1=frame_idx, arg2=*u8 out_rgba8) -> ret0=active_strip_count
 align 4
-seq_eval_frame_rgba8:
+eval_frame_rgba8:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -759,7 +759,7 @@ seq_eval_frame_rgba8:
 
 // seq_audio_dsp(arg0=*u64 samples_f64, arg1=sample_count, arg2=mod_kind, arg3=p0_f64, arg4=p1_f64) -> ret0=REGI_OK|err
 align 4
-seq_audio_dsp:
+audio_dsp:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -791,7 +791,7 @@ seq_audio_dsp:
                     // 1-pole low-pass filter: y[i] = p0 * x[i] + (1 - p0) * y[i-1]
                     movi @a0, fm.F64_ONE
                     a1 = p0
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     mem64[stack + frame.onem] = r0
                     t1 = fm.F64_ZERO
                     mem64[stack + frame.yprev] = t1
@@ -802,15 +802,15 @@ seq_audio_dsp:
                         t0 <<= 3
                         a1 = mem64[sbuf + t0]
                         a0 = p0
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[stack + frame.xval] = r0
 
                         a0 = mem64[stack + frame.onem]
                         a1 = mem64[stack + frame.yprev]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         a0 = mem64[stack + frame.xval]
-                        invoke fm.f64_add
+                        invoke fm.add
 
                         mem64[stack + frame.yprev] = r0
                         t0 = tmp
@@ -826,7 +826,7 @@ seq_audio_dsp:
                         t0 <<= 3
                         a0 = mem64[sbuf + t0]
                         a1 = p0
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         t0 = tmp
                         t0 <<= 3
                         mem64[sbuf + t0] = r0
@@ -844,12 +844,12 @@ seq_audio_dsp:
                             t0 <<= 3
                             a1 = mem64[sbuf + t0]
                             a0 = p0
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a1 = r0
                             t0 = tmp
                             t0 <<= 3
                             a0 = mem64[sbuf + t0]
-                            invoke fm.f64_add
+                            invoke fm.add
                             t0 = tmp
                             t0 <<= 3
                             mem64[sbuf + t0] = r0
@@ -861,14 +861,14 @@ seq_audio_dsp:
                     // If |x| > p0: new_mag = p0 + (|x| - p0) / p1, preserving sign of x
                     a0 = p1
                     movi @a1, fm.F64_ZERO
-                    invoke fm.f64_cmp_le
+                    invoke fm.cmp_le
                     if r0 ~= 0 then
                         t0 = abi0.REGI_ERR_INVAL
                         mem64[stack + frame.retv] = t0
                     else
                         a0 = p0
                         movi @a1, fm.F64_ZERO
-                        invoke fm.f64_cmp_lt
+                        invoke fm.cmp_lt
                         if r0 ~= 0 then
                             t0 = abi0.REGI_ERR_INVAL
                             mem64[stack + frame.retv] = t0
@@ -879,28 +879,28 @@ seq_audio_dsp:
                                 t0 <<= 3
                                 a0 = mem64[sbuf + t0]
                                 mem64[stack + frame.xval] = a0
-                                invoke fm.f64_abs
+                                invoke fm.abs
                                 mem64[stack + frame.idx] = r0
                                 a0 := r0
                                 a1 = p0
-                                invoke fm.f64_cmp_gt
+                                invoke fm.cmp_gt
                                 if r0 ~= 0 then
                                     a0 = mem64[stack + frame.idx]
                                     a1 = p0
-                                    invoke fm.f64_sub
+                                    invoke fm.sub
                                     a0 := r0
                                     a1 = p1
-                                    invoke fm.f64_div
+                                    invoke fm.div
                                     a1 = r0
                                     a0 = p0
-                                    invoke fm.f64_add
+                                    invoke fm.add
 
                                     t1 = mem64[stack + frame.xval]
                                     movi @t0, fm.F64_SIGN_MASK
                                     t1 &= t0
                                     if t1 ~= 0 then
                                         a0 := r0
-                                        invoke fm.f64_neg
+                                        invoke fm.neg
                                     end
 
                                     t0 = tmp
@@ -921,7 +921,7 @@ seq_audio_dsp:
 
 // seq_export_otio(arg0=*SeqTimeline tl, arg1=*bb.ByteBuf out_bb) -> ret0=REGI_OK|err
 align 4
-seq_export_otio:
+export_otio:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0

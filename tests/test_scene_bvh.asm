@@ -59,12 +59,12 @@ _near:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, align 16
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
-            invoke fm.f64_abs
+            invoke fm.abs
             a0 := r0
             movi @a1, 0x3F50624DD2F1A9FC        // 1e-3
-            invoke fm.f64_cmp_lt
+            invoke fm.cmp_lt
         end
         ret
     end
@@ -90,12 +90,12 @@ run_tests:
             movi @a1, 0x4000000000000000        // 2.0
             movi @a2, 0x4000000000000000
             movi @a3, 0x4000000000000000
-            invoke em.mesh_make_box
+            invoke em.make_box
             a0 = msh
             movi @a1, 0xC010000000000000        // -4.0
             a2 = 0
             a3 = 0
-            invoke em.mesh_move
+            invoke em.move
             a0 = sc
             a1 = msh
             a2 = 1
@@ -138,13 +138,13 @@ run_tests:
             a0 = tree
             movi @a1, bvh.PT_F64_ONE            // voxel_size = 1.0 (f64)
             movi @a2, 4096                      // page_size
-            invoke bt.brick_tree_init
+            invoke bt.init
             a0 = tree
             a1 = 0
             a2 = 0
             a3 = 0
             a4 = 7                              // palette color 7
-            invoke bt.brick_set_voxel
+            invoke bt.set_voxel
 
             addr_stack @a0, frame.off
             movi @t0, 0x4010000000000000        // +4.0
@@ -310,9 +310,9 @@ run_tests:
                                                                 a0 = sc
                                                                 invoke bvh.pt_scene_destroy
                                                                 a0 = msh
-                                                                invoke em.mesh_free
+                                                                invoke em.free
                                                                 a0 = tree
-                                                                invoke bt.brick_tree_destroy
+                                                                invoke bt.destroy
                                                                 a0 = 1
                                                                 addr @a1, s_pass
                                                                 addr @a2, s_pass_end

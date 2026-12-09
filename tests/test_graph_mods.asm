@@ -65,84 +65,84 @@ run_tests:
             // ---- 1. Demand-Evaluated NodeGraph: y = 2*x + 3 with an UNUSED dead branch (nodes 4, 5)! ----
             a0 = grp
             a1 = ng.Domain.GEO
-            invoke ng.ng_init
+            invoke ng.init
 
             // Node 0: INPUT x
             a0 = grp
             a1 = ng.NodeOp.INPUT
             a2 = 0
             a3 = 0
-            invoke ng.ng_add_node
+            invoke ng.add_node
             // Node 1: CONST 2.0
             a0 = grp
             a1 = ng.NodeOp.CONST
             movi @a2, 0x4000000000000000
             a3 = 0
-            invoke ng.ng_add_node
+            invoke ng.add_node
             // Node 2: MUL (0 * 1)
             a0 = grp
             a1 = ng.NodeOp.MUL
             a2 = 0
             a3 = 0
-            invoke ng.ng_add_node
+            invoke ng.add_node
             // Node 3: CONST 3.0
             a0 = grp
             a1 = ng.NodeOp.CONST
             movi @a2, 0x4008000000000000
             a3 = 0
-            invoke ng.ng_add_node
+            invoke ng.add_node
             // Node 4: DEAD CONST 99.0 (unused!)
             a0 = grp
             a1 = ng.NodeOp.CONST
             movi @a2, 0x4058C00000000000
             a3 = 0
-            invoke ng.ng_add_node
+            invoke ng.add_node
             // Node 5: DEAD SIN(node 4) (unused!)
             a0 = grp
             a1 = ng.NodeOp.SIN
             a2 = 0
             a3 = 0
-            invoke ng.ng_add_node
+            invoke ng.add_node
             // Node 6: ADD (2 + 3)
             a0 = grp
             a1 = ng.NodeOp.ADD
             a2 = 0
             a3 = 0
-            invoke ng.ng_add_node
+            invoke ng.add_node
 
             // Wire active + dead links
             a0 = grp
             a1 = 0
             a2 = 2
             a3 = 0
-            invoke ng.ng_link
+            invoke ng.link
             a0 = grp
             a1 = 1
             a2 = 2
             a3 = 1
-            invoke ng.ng_link
+            invoke ng.link
             a0 = grp
             a1 = 4
             a2 = 5
             a3 = 0
-            invoke ng.ng_link
+            invoke ng.link
             a0 = grp
             a1 = 2
             a2 = 6
             a3 = 0
-            invoke ng.ng_link
+            invoke ng.link
             a0 = grp
             a1 = 3
             a2 = 6
             a3 = 1
-            invoke ng.ng_link
+            invoke ng.link
 
             // Evaluate node 6 at x = 4.0 -> expect 11.0 (0x4026000000000000) & eval_count == 5 (NOT 7!)
             a0 = grp
             a1 = 6
             movi @a2, 0x4010000000000000
             a3 = egs
-            invoke ng.ng_eval_demand
+            invoke ng.eval_demand
             movi @t0, 0x4026000000000000
             if r0 ~= t0 then
                 r0 = 1
@@ -171,7 +171,7 @@ run_tests:
                     addr_stack @a3, frame.out_arr
                     a4 = 4
                     a5 = egs
-                    invoke ng.ng_eval_batch_f64
+                    invoke ng.eval_batch_f64
                     if r0 ~= 0 then
                         r0 = 4
                     else
@@ -185,30 +185,30 @@ run_tests:
                         a0 = msh
                         movi @a1, 2048
                         movi @a2, 4096
-                        invoke em.mesh_init
+                        invoke em.init
                         a0 = msh
                         movi @a1, 0x4000000000000000    // 2.0
                         movi @a2, 0x4000000000000000
                         movi @a3, 0x4000000000000000
-                        invoke em.mesh_make_box
+                        invoke em.make_box
                         a0 = msh
                         movi @a1, 0x4008000000000000    // move x=+3.0 so mirrored copy is disjoint!
                         a2 = 0
                         a3 = 0
-                        invoke em.mesh_move
+                        invoke em.move
 
                         a0 = mods.ModKind.MIRROR
                         a1 = msh
                         a2 = 0
                         a3 = 0
                         a4 = 1                          // X axis mirror
-                        invoke mods.mod_apply_mesh
+                        invoke mods.apply_mesh
                         if r0 ~= 0 then
                             r0 = 6
                         else
                             a0 = msh
                             addr_stack @a1, frame.inv
-                            invoke em.mesh_compute_invariants
+                            invoke em.compute_invariants
                             addr_stack @a0, frame.inv
                             t0 = mem32[a0 + abi0.MeshInvariants.watertight]
                             if t0 ~= 1 then
@@ -224,25 +224,25 @@ run_tests:
                                     a2 = 0
                                     a3 = 0
                                     a4 = 0
-                                    invoke mods.mod_apply_mesh
+                                    invoke mods.apply_mesh
                                     a0 = mods.ModKind.TWIST
                                     a1 = msh
                                     movi @a2, 0x3FE0000000000000    // 0.5 rad
                                     a3 = 0
                                     a4 = 0
-                                    invoke mods.mod_apply_mesh
+                                    invoke mods.apply_mesh
                                     a0 = mods.ModKind.TAPER
                                     a1 = msh
                                     movi @a2, 0x3FC999999999999A    // 0.2
                                     a3 = 0
                                     a4 = 0
-                                    invoke mods.mod_apply_mesh
+                                    invoke mods.apply_mesh
                                     a0 = mods.ModKind.ARRAY
                                     a1 = msh
                                     movi @a2, 0x4024000000000000    // step_x = 10.0
                                     a3 = 0
                                     a4 = 2
-                                    invoke mods.mod_apply_mesh
+                                    invoke mods.apply_mesh
 
                                     t0 = mem32[msh + abi0.EditMesh.tri_count]
                                     if t0 ~= 192 then
@@ -254,7 +254,7 @@ run_tests:
                                         a2 = 0
                                         a3 = 0
                                         a4 = 0
-                                        invoke mods.mod_apply_mesh
+                                        invoke mods.apply_mesh
                                         movi @t0, abi0.REGI_ERR_UNSUP
                                         if r0 ~= t0 then
                                             r0 = 10
@@ -265,13 +265,13 @@ run_tests:
                                             a2 = 0
                                             a3 = 0
                                             a4 = 0
-                                            invoke mods.mod_array_linear
+                                            invoke mods.array_linear
                                             movi @t0, abi0.REGI_ERR_OOM
                                             if r0 ~= t0 then
                                                 r0 = 11
                                             else
                                                 a0 = msh
-                                                invoke em.mesh_free
+                                                invoke em.free
                                                 a0 = 1
                                                 addr @a1, s_pass
                                                 addr @a2, s_pass_end

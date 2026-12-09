@@ -506,7 +506,7 @@ mcp_init:
             // 1. Init Store
             a0 = srv
             a1 = pgsz
-            invoke store.store_init
+            invoke store.init
             if r0 ~= 0 then
                 r0 = abi0.REGI_ERR_OOM
             else
@@ -518,7 +518,7 @@ mcp_init:
                 invoke ev.eval_session_init
                 if r0 ~= 0 then
                     a0 = srv
-                    invoke store.store_destroy
+                    invoke store.destroy
                     r0 = abi0.REGI_ERR_OOM
                 else
                     // 3. Init 512x512 StudioFb
@@ -532,7 +532,7 @@ mcp_init:
                         a0 += McpServer.sess
                         invoke ev.eval_session_destroy
                         a0 = srv
-                        invoke store.store_destroy
+                        invoke store.destroy
                         r0 = abi0.REGI_ERR_OOM
                     else
                         // 4. Allocate 3 MiB scratch mmap
@@ -547,7 +547,7 @@ mcp_init:
                             a0 += McpServer.sess
                             invoke ev.eval_session_destroy
                             a0 = srv
-                            invoke store.store_destroy
+                            invoke store.destroy
                             r0 = abi0.REGI_ERR_OOM
                         else
                             mem64[srv + McpServer.work_base] = r0
@@ -571,7 +571,7 @@ mcp_init:
                                 a0 += McpServer.sess
                                 invoke ev.eval_session_destroy
                                 a0 = srv
-                                invoke store.store_destroy
+                                invoke store.destroy
                                 r0 = abi0.REGI_ERR_IO
                             else
                                 mem32[srv + McpServer.root_fd] = r0:32
@@ -628,7 +628,7 @@ mcp_destroy:
             a0 += McpServer.sess
             invoke ev.eval_session_destroy
             a0 = srv
-            invoke store.store_destroy
+            invoke store.destroy
         end
         ret
     end
@@ -1011,7 +1011,7 @@ mcp_export_artifact:
 
                                                     addr_stack @a0, frame.stl
                                                     addr_stack @a1, frame.exp_bb
-                                                    invoke seq.seq_export_otio
+                                                    invoke seq.export_otio
                                                 else
                                                     a0 = srv
                                                     addr_stack @a1, frame.meshes
@@ -1138,28 +1138,28 @@ _mcp_export_spz:
                                 // Compute mesh RGB in [0, 1] once per mesh
                                 a0 = mem32[mp + abi0.EditMesh.mat_rgba]
                                 a0 &= 0xFF
-                                invoke fm.i64_to_f64
+                                invoke fm.from_i64
                                 a0 := r0
                                 movi @a1, MCP_F64_255
-                                invoke fm.f64_div
+                                invoke fm.div
                                 mem64[stack + frame.col_r] = r0
 
                                 a0 = mem32[mp + abi0.EditMesh.mat_rgba]
                                 a0 >>= 8
                                 a0 &= 0xFF
-                                invoke fm.i64_to_f64
+                                invoke fm.from_i64
                                 a0 := r0
                                 movi @a1, MCP_F64_255
-                                invoke fm.f64_div
+                                invoke fm.div
                                 mem64[stack + frame.col_g] = r0
 
                                 a0 = mem32[mp + abi0.EditMesh.mat_rgba]
                                 a0 >>= 16
                                 a0 &= 0xFF
-                                invoke fm.i64_to_f64
+                                invoke fm.from_i64
                                 a0 := r0
                                 movi @a1, MCP_F64_255
-                                invoke fm.f64_div
+                                invoke fm.div
                                 mem64[stack + frame.col_b] = r0
 
                                 t0 = mem32[mp + abi0.EditMesh.vert_count]
@@ -1775,7 +1775,7 @@ mcp_handle_line:
                                                                 a0 = srv
                                                                 addr_stack @a1, frame.auto_tx
                                                                 a2 = mem64[stack + frame.base_id]
-                                                                invoke store.store_tx_begin
+                                                                invoke store.tx_begin
                                                                 if r0 ~= 0 then
                                                                     t0 = 1
                                                                     mem64[stack + frame.is_err] = t0
@@ -1807,7 +1807,7 @@ mcp_handle_line:
                                                                         mem64[stack + frame.is_err] = t0
                                                                         a0 = srv
                                                                         addr_stack @a1, frame.auto_tx
-                                                                        invoke store.store_tx_abort
+                                                                        invoke store.tx_abort
                                                                         a0 = srv
                                                                         a0 += McpServer.bus
                                                                         a1 = abi0.EventKind.AGENT_OP_END
@@ -1818,7 +1818,7 @@ mcp_handle_line:
                                                                     else
                                                                         a0 = srv
                                                                         addr_stack @a1, frame.auto_tx
-                                                                        invoke store.store_tx_commit
+                                                                        invoke store.tx_commit
                                                                         if r1 ~= 0 then
                                                                             t0 = 1
                                                                             mem64[stack + frame.is_err] = t0
@@ -1857,7 +1857,7 @@ mcp_handle_line:
                                                                                 a0 = srv
                                                                                 a1 = t0
                                                                                 a1 -= 1
-                                                                                invoke store.store_reclaim_drain
+                                                                                invoke store.reclaim_drain
                                                                             end
                                                                             // Process optional fused out[] array!
                                                                             a0 = docp
@@ -2029,7 +2029,7 @@ mcp_handle_line:
                                                                 if r1 ~= 0 then
                                                                     a1 = r0
                                                                     a0 = srv
-                                                                    invoke store.store_rev_acquire_by_id
+                                                                    invoke store.revision_acquire_by_id
                                                                     if r0 ~= 0 then
                                                                         mem64[stack + frame.rev_ptr] = r0
                                                                         mem64[stack + frame.acq_rev] = r0
@@ -2041,7 +2041,7 @@ mcp_handle_line:
                                                         t0 = mem64[stack + frame.acq_rev]
                                                         if t0 == 0 then
                                                             a0 = srv
-                                                            invoke store.store_head_acquire
+                                                            invoke store.head_acquire
                                                             mem64[stack + frame.rev_ptr] = r0
                                                             mem64[stack + frame.acq_rev] = r0
                                                         end
@@ -2143,7 +2143,7 @@ mcp_handle_line:
                                                                     a1 = mem64[srv + McpServer.work_base]
                                                                     movi @t0, McpScratch.src
                                                                     a1 += t0
-                                                                    invoke store.store_find_by_name
+                                                                    invoke store.find_by_name
                                                                     if r0 == 0 then
                                                                         t0 = 1
                                                                         mem64[stack + frame.is_err] = t0
@@ -2155,7 +2155,7 @@ mcp_handle_line:
                                                                     else
                                                                         a0 = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
                                                                         addr_stack @a1, frame.inv_l
-                                                                        invoke em.mesh_compute_invariants
+                                                                        invoke em.compute_invariants
                                                                         a0 = tbb
                                                                         addr @a1, s_rec_found
                                                                         addr @a2, s_rec_found_end
@@ -2203,7 +2203,7 @@ mcp_handle_line:
                                                         a1 = mem64[stack + frame.acq_rev]
                                                         if a1 ~= 0 then
                                                             a0 = srv
-                                                            invoke store.store_rev_release
+                                                            invoke store.revision_release
                                                             t0 = 0
                                                             mem64[stack + frame.acq_rev] = t0
                                                         end
@@ -2258,7 +2258,7 @@ mcp_handle_line:
                                                                     a1 = srv
                                                                     a1 += McpServer.open_tx
                                                                     movi @a2, store.STORE_ANY_BASE
-                                                                    invoke store.store_tx_begin
+                                                                    invoke store.tx_begin
                                                                     if r0 ~= 0 then
                                                                         t0 = 1
                                                                         mem64[stack + frame.is_err] = t0
@@ -2326,7 +2326,7 @@ mcp_handle_line:
                                                                         a0 = srv
                                                                         a1 = srv
                                                                         a1 += McpServer.open_tx
-                                                                        invoke store.store_tx_commit
+                                                                        invoke store.tx_commit
                                                                         t0 = 0
                                                                         mem32[srv + McpServer.tx_open] = t0:32
                                                                         if r1 ~= 0 then
@@ -2366,7 +2366,7 @@ mcp_handle_line:
                                                                                 a0 = srv
                                                                                 a1 = t0
                                                                                 a1 -= 1
-                                                                                invoke store.store_reclaim_drain
+                                                                                invoke store.reclaim_drain
                                                                             end
                                                                             a0 = tbb
                                                                             addr @a1, s_tx_committed
@@ -2419,7 +2419,7 @@ mcp_handle_line:
                                                                             a0 = srv
                                                                             a1 = srv
                                                                             a1 += McpServer.open_tx
-                                                                            invoke store.store_tx_abort
+                                                                            invoke store.tx_abort
                                                                             t0 = 0
                                                                             mem32[srv + McpServer.tx_open] = t0:32
                                                                             a0 = tbb
@@ -2485,7 +2485,7 @@ mcp_handle_line:
                                                                                 mem64[stack + frame.base_id] = r0
                                                                                 a1 = r0
                                                                                 a0 = srv
-                                                                                invoke store.store_restore_rev
+                                                                                invoke store.restore_revision
                                                                                 if r1 ~= 0 then
                                                                                     t0 = 1
                                                                                     mem64[stack + frame.is_err] = t0
@@ -2523,7 +2523,7 @@ mcp_handle_line:
                                                                                         a0 = srv
                                                                                         a1 = t0
                                                                                         a1 -= 1
-                                                                                        invoke store.store_reclaim_drain
+                                                                                        invoke store.reclaim_drain
                                                                                     end
                                                                                     a0 = tbb
                                                                                     addr @a1, s_tx_restored
@@ -2615,7 +2615,7 @@ mcp_handle_line:
                                                                     if r1 ~= 0 then
                                                                         a1 = r0
                                                                         a0 = srv
-                                                                        invoke store.store_rev_acquire_by_id
+                                                                        invoke store.revision_acquire_by_id
                                                                         if r0 ~= 0 then
                                                                             mem64[stack + frame.rev_ptr] = r0
                                                                             mem64[stack + frame.acq_rev] = r0
@@ -2627,7 +2627,7 @@ mcp_handle_line:
                                                             t0 = mem64[stack + frame.acq_rev]
                                                             if t0 == 0 then
                                                                 a0 = srv
-                                                                invoke store.store_head_acquire
+                                                                invoke store.head_acquire
                                                                 mem64[stack + frame.rev_ptr] = r0
                                                                 mem64[stack + frame.acq_rev] = r0
                                                             end
@@ -2665,7 +2665,7 @@ mcp_handle_line:
                                                             a1 = mem64[stack + frame.acq_rev]
                                                             if a1 ~= 0 then
                                                                 a0 = srv
-                                                                invoke store.store_rev_release
+                                                                invoke store.revision_release
                                                                 t0 = 0
                                                                 mem64[stack + frame.acq_rev] = t0
                                                             end
@@ -2836,7 +2836,7 @@ mcp_cli_eval:
             a0 = srv
             addr_stack @a1, frame.tx
             movi @a2, store.STORE_ANY_BASE
-            invoke store.store_tx_begin
+            invoke store.tx_begin
 
             a0 = srv
             a0 += McpServer.sess
@@ -2857,12 +2857,12 @@ mcp_cli_eval:
                 invoke linux.write_all
                 a0 = srv
                 addr_stack @a1, frame.tx
-                invoke store.store_tx_abort
+                invoke store.tx_abort
                 r0 = 1
             else
                 a0 = srv
                 addr_stack @a1, frame.tx
-                invoke store.store_tx_commit
+                invoke store.tx_commit
                 mem64[stack + frame.revp] = r0
                 a2 = mem64[r0 + abi0.Revision.revision_id]
                 a0 = srv

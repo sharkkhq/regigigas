@@ -63,7 +63,7 @@ run_tests:
             a0 = tr1
             movi @a1, 0x3FD0000000000000        // 0.25 m voxel size
             a2 = 4096
-            invoke bt.brick_tree_init
+            invoke bt.init
             if r0 ~= 0 then
                 r0 = 1
             else
@@ -73,12 +73,12 @@ run_tests:
                 a2 = 3
                 a3 = -10
                 a4 = 2
-                invoke bt.brick_set_voxel
+                invoke bt.set_voxel
                 a0 = tr1
                 a1 = -5
                 a2 = 3
                 a3 = -10
-                invoke bt.brick_get_voxel
+                invoke bt.get_voxel
                 if r0 ~= 2 then
                     r0 = 2
                 else
@@ -88,12 +88,12 @@ run_tests:
                     a2 = -12
                     a3 = 7
                     movi @a4, 0x3FC00000
-                    invoke bt.brick_set_sdf_f32
+                    invoke bt.set_sdf_f32
                     a0 = tr1
                     a1 = 40
                     a2 = -12
                     a3 = 7
-                    invoke bt.brick_get_sdf_f32
+                    invoke bt.get_sdf_f32
                     if r1 ~= 1 then
                         r0 = 3
                     else
@@ -107,7 +107,7 @@ run_tests:
                             a2 = 3
                             a3 = -10
                             movi @a4, 0x3FC00000
-                            invoke bt.brick_set_sdf_f32
+                            invoke bt.set_sdf_f32
                             t0 = abi0.REGI_ERR_INVAL
                             if r0 ~= t0 then
                                 r0 = 20
@@ -116,7 +116,7 @@ run_tests:
                                 a1 = -5
                                 a2 = 3
                                 a3 = -10
-                                invoke bt.brick_get_voxel
+                                invoke bt.get_voxel
                                 if r0 ~= 2 then
                                     r0 = 21
                                 else
@@ -125,7 +125,7 @@ run_tests:
                                     a2 = -12
                                     a3 = 7
                                     a4 = 5
-                                    invoke bt.brick_set_voxel
+                                    invoke bt.set_voxel
                                     t0 = abi0.REGI_ERR_INVAL
                                     if r0 ~= t0 then
                                         r0 = 22
@@ -134,7 +134,7 @@ run_tests:
                                         a1 = 40
                                         a2 = -12
                                         a3 = 7
-                                        invoke bt.brick_get_sdf_f32
+                                        invoke bt.get_sdf_f32
                                         movi @t0, 0x3FC00000
                                         if r1 ~= 1 then
                                             r0 = 23
@@ -142,31 +142,31 @@ run_tests:
                                             r0 = 24
                                         else
                                             a0 = tr1
-                                            invoke bt.brick_tree_destroy
+                                            invoke bt.destroy
 
                             // 2. Mesh -> BrickTree (8x8x8 box = 512 voxels!) -> .vox -> BrickTree -> Watertight EditMesh!
                             a0 = tr1
                             movi @a1, 0x3FD0000000000000
                             a2 = 4096
-                            invoke bt.brick_tree_init
+                            invoke bt.init
 
                             a0 = mp
                             movi @a1, fm.F64_TWO
                             movi @a2, fm.F64_TWO
                             movi @a3, fm.F64_TWO
-                            invoke em.mesh_make_box
+                            invoke em.make_box
 
                             a0 = mp
                             a1 = tr1
                             a2 = 8
                             a3 = 2
-                            invoke bt.brick_voxelize_mesh
+                            invoke bt.voxelize_mesh
                             t0 = mem32[tr1 + bt.BrickTree.voxel_count]
                             if t0 ~= 512 then
                                 r0 = 5
                             else
                                 a0 = mp
-                                invoke em.mesh_free
+                                invoke em.free
 
                                 // Encode MagicaVoxel 150 .vox (exact 20 + 24 + 16 + 4*512 + 1036 = 3144 bytes!)
                                 a0 = bbp
@@ -189,7 +189,7 @@ run_tests:
                                         a0 = tr2
                                         movi @a1, 0x3FD0000000000000
                                         a2 = 4096
-                                        invoke bt.brick_tree_init
+                                        invoke bt.init
 
                                         addr @a0, g_vox_buf
                                         movi @a1, 3144
@@ -206,13 +206,13 @@ run_tests:
                                                 // 8x8x8 cube has 6 * 64 = 384 exposed quads = 768 triangles (interior faces culled!)
                                                 a0 = tr2
                                                 a1 = mp
-                                                invoke bt.brick_voxels_to_mesh
+                                                invoke bt.voxels_to_mesh
                                                 if r0 ~= 0 then
                                                     r0 = 10
                                                 else
                                                     a0 = mp
                                                     addr @a1, g_inv
-                                                    invoke em.mesh_compute_invariants
+                                                    invoke em.compute_invariants
                                                     addr @a0, g_inv
                                                     t0 = mem32[a0 + abi0.MeshInvariants.watertight]
                                                     if t0 ~= 1 then
@@ -224,17 +224,17 @@ run_tests:
                                                             r0 = 12
                                                         else
                                                             a0 = mp
-                                                            invoke em.mesh_free
+                                                            invoke em.free
                                                             a0 = tr2
-                                                            invoke bt.brick_tree_destroy
+                                                            invoke bt.destroy
                                                             a0 = tr1
-                                                            invoke bt.brick_tree_destroy
+                                                            invoke bt.destroy
 
                                                             // 3. Regression: 2 sparse voxels at (0,0,0) and (1000,1000,1000) -> zero OOM, 24 tris, WT=1!
                                                             a0 = tr1
                                                             movi @a1, fm.F64_ONE
                                                             a2 = 4096
-                                                            invoke bt.brick_tree_init
+                                                            invoke bt.init
                                                             if r0 ~= 0 then
                                                                 r0 = 25
                                                             else
@@ -243,22 +243,22 @@ run_tests:
                                                                 a2 = 0
                                                                 a3 = 0
                                                                 a4 = 1
-                                                                invoke bt.brick_set_voxel
+                                                                invoke bt.set_voxel
                                                                 a0 = tr1
                                                                 movi @a1, 1000
                                                                 movi @a2, 1000
                                                                 movi @a3, 1000
                                                                 a4 = 2
-                                                                invoke bt.brick_set_voxel
+                                                                invoke bt.set_voxel
                                                                 a0 = tr1
                                                                 a1 = mp
-                                                                invoke bt.brick_voxels_to_mesh
+                                                                invoke bt.voxels_to_mesh
                                                                 if r0 ~= 0 then
                                                                     r0 = 26
                                                                 else
                                                                     a0 = mp
                                                                     addr @a1, g_inv
-                                                                    invoke em.mesh_compute_invariants
+                                                                    invoke em.compute_invariants
                                                                     addr @a0, g_inv
                                                                     t0 = mem32[a0 + abi0.MeshInvariants.f_count]
                                                                     t1 = mem32[a0 + abi0.MeshInvariants.watertight]
@@ -268,9 +268,9 @@ run_tests:
                                                                         r0 = 28
                                                                     else
                                                                         a0 = mp
-                                                                        invoke em.mesh_free
+                                                                        invoke em.free
                                                                         a0 = tr1
-                                                                        invoke bt.brick_tree_destroy
+                                                                        invoke bt.destroy
 
                                                                         a0 = 1
                                                                         addr @a1, s_pass

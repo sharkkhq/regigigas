@@ -63,18 +63,18 @@ run_tests:
             movi @a1, 0x4010000000000000    // 4.0
             movi @a2, 0x4008000000000000    // 3.0
             movi @a3, 0x3FF8000000000000    // 1.5
-            invoke em.mesh_make_box
+            invoke em.make_box
 
             a0 = mb
             movi @a1, fm.F64_ONE
             movi @a2, fm.F64_TWO
             a3 = 24
-            invoke em.mesh_make_cyl
+            invoke em.make_cylinder
             movi @t0, 0xFF5A78DC
             mem32[mb + abi0.EditMesh.mat_rgba] = t0:32
             a0 = mb
             a1 = ma
-            invoke em.mesh_on
+            invoke em.place_on
 
             mem64[arr] = ma
             mem64[arr + 8] = mb
@@ -148,9 +148,9 @@ run_tests:
                                     invoke linux_fs.write_file_all
 
                                     a0 = mb
-                                    invoke em.mesh_free
+                                    invoke em.free
                                     a0 = ma
-                                    invoke em.mesh_free
+                                    invoke em.free
 
                                     a0 = 1
                                     addr @a1, s_pass

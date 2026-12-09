@@ -201,7 +201,7 @@ run_tests:
                         a0 *= a1
                         addr @a1, g_meshes
                         a0 += a1
-                        invoke em.mesh_free
+                        invoke em.free
                         r0 = mem64[stack + frame.d_out]
                         j += 1
                     end
@@ -224,12 +224,12 @@ run_tests:
                 a1 = 4
                 a2 = 0
                 a3 = 0
-                invoke tv.tape_verify_field
+                invoke tv.verify_field
 
                 a0 = buf
                 a1 = 8
                 a2 = 4
-                invoke tv.tape_verify_driver
+                invoke tv.verify_driver
 
                 i += 1
                 movi @t1, 20000
@@ -301,7 +301,7 @@ run_tests:
             // ==== 5. Fuzz Regigigas Script Lexer/Parser + Atomic StoreTx Savepoint Rollback (1,000 inputs) ====
             addr @a0, g_store
             movi @a1, 4096
-            invoke store.store_init
+            invoke store.init
             addr @a0, g_sess
             addr @a1, g_store
             movi @a2, 4096
@@ -309,7 +309,7 @@ run_tests:
             addr @a0, g_store
             addr @a1, g_tx
             a2 = 0
-            invoke store.store_tx_begin
+            invoke store.tx_begin
 
             i = 0
             movi @t1, 1000
@@ -345,11 +345,11 @@ run_tests:
 
             addr @a0, g_store
             addr @a1, g_tx
-            invoke store.store_tx_abort
+            invoke store.tx_abort
             addr @a0, g_sess
             invoke ev.eval_session_destroy
             addr @a0, g_store
-            invoke store.store_destroy
+            invoke store.destroy
 
             // ==== 6. Fuzz Certified WarpCage Folded-Cage Rejection Invariant (1,000 iterations) ====
             t0 = 0
@@ -362,7 +362,7 @@ run_tests:
                 addr_stack @a2, frame.d_xyz
                 addr_stack @a3, frame.tets
                 movi @a4, 0x4000000000000000    // half = 2.0
-                invoke wc.warp_cage_build_box6
+                invoke wc.build_box6
 
                 // Swap corner 0 and corner 1 X to fold the cage -> MUST ALWAYS return SDF_WARP_UNCERTIFIED!
                 addr_stack @a0, frame.d_xyz
@@ -372,7 +372,7 @@ run_tests:
                 mem64[a0 + 24] = t0
 
                 addr_stack @a0, frame.cage
-                invoke wc.warp_cage_certify
+                invoke wc.certify
                 t0 = wc.SDF_WARP_UNCERTIFIED
                 if r0 ~= t0 then
                     t0 = 99

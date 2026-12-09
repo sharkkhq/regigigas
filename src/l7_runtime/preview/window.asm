@@ -329,20 +329,20 @@ _nwin_apply_orbit_sync:
                     a0 = mem64[stack + frame.dyaw]
                     if a0 ~= 0 then
                         a1 = mem64[qc + studio.QuadCam.yaw]
-                        invoke fm.f64_add
+                        invoke fm.add
                         mem64[qc + studio.QuadCam.yaw] = r0
                     end
 
                     a0 = mem64[stack + frame.dpitch]
                     if a0 ~= 0 then
                         a1 = mem64[qc + studio.QuadCam.pitch]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a0 := r0
                         movi @a1, 0xBFF8CCCCCCCCCCCD        // -1.55
-                        invoke fm.f64_max
+                        invoke fm.max
                         a0 := r0
                         movi @a1, 0x3FF8CCCCCCCCCCCD        // +1.55
-                        invoke fm.f64_min
+                        invoke fm.min
                         mem64[qc + studio.QuadCam.pitch] = r0
                     end
                 end
@@ -402,13 +402,13 @@ _nwin_apply_zoom_sync:
 
                     a0 = mem64[qc + studio.QuadCam.zoom]
                     a1 = mem64[stack + frame.zmul]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     movi @a1, 0x3FC0000000000000            // min 0.125
-                    invoke fm.f64_max
+                    invoke fm.max
                     a0 := r0
                     movi @a1, 0x4030000000000000            // max 16.0
-                    invoke fm.f64_min
+                    invoke fm.min
                     mem64[qc + studio.QuadCam.zoom] = r0
                 end
                 bit <<= 1
@@ -744,10 +744,10 @@ _nwin_render_and_present:
                 a0 := r0
                 a1 = mem64[np + NativePreview.t0_sec]       // start monotonic ns
                 a0 -= a1
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 a0 := r0
                 movi @a1, 0x3E112E0BE826D695                // 1e-9 -> seconds
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[np + NativePreview.anim_t] = r0
             end
 
@@ -1287,7 +1287,7 @@ _nwin_render_and_present:
                     a1 = mem64[np + NativePreview.qjob + studio.QuadJob.arr]
                     a2 = mem64[np + NativePreview.qjob + studio.QuadJob.mcnt]
                     a3 = 0
-                    invoke gsdf.sdf_grid_build_zslab
+                    invoke gsdf.build_zslab
 
                     a0 = np
                     a0 += NativePreview.bar_mid
@@ -1295,7 +1295,7 @@ _nwin_render_and_present:
 
                     // Merge 8 slab AABBs & sweep 32^3 macro grid (~0.05 ms!)
                     a0 = mem64[np + NativePreview.qjob + studio.QuadJob.sdf_g]
-                    invoke gsdf.sdf_grid_finish_build
+                    invoke gsdf.finish_build
 
                     a0 = np
                     a0 += NativePreview.bar_ren
@@ -1534,17 +1534,17 @@ _nwin_poll_input:
                         if t0 == 1 then
                             // FREE ORBIT (synced across cam_sync_mask if drag_quad bit is set!)
                             a0 = mem64[stack + frame.dx]
-                            invoke fm.i64_to_f64
+                            invoke fm.from_i64
                             a0 := r0
                             movi @a1, 0x3F80624DD2F1A9FC    // 0.008
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.dyaw] = r0
 
                             a0 = mem64[stack + frame.dy]
-                            invoke fm.i64_to_f64
+                            invoke fm.from_i64
                             a0 := r0
                             movi @a1, 0x3F80624DD2F1A9FC    // 0.008
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.dpitch] = r0
 
                             a0 = np
@@ -1565,83 +1565,83 @@ _nwin_poll_input:
 
                             movi @a0, 0x3F747AE147AE147B    // 0.005 world units/px
                             a1 = mem64[qc + studio.QuadCam.zoom]
-                            invoke fm.f64_div
+                            invoke fm.div
                             mem64[stack + frame.pstep] = r0
 
                             a0 = mem64[stack + frame.dx]
-                            invoke fm.i64_to_f64
+                            invoke fm.from_i64
                             a0 := r0
                             a1 = mem64[stack + frame.pstep]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.fdx] = r0
 
                             a0 = mem64[stack + frame.dy]
-                            invoke fm.i64_to_f64
+                            invoke fm.from_i64
                             a0 := r0
                             a1 = mem64[stack + frame.pstep]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.fdy] = r0
 
                             a0 = mem64[qc + studio.QuadCam.yaw]
-                            invoke fm.f64_cos
+                            invoke fm.cos
                             mem64[stack + frame.cy] = r0
                             a0 = mem64[qc + studio.QuadCam.yaw]
-                            invoke fm.f64_sin
+                            invoke fm.sin
                             mem64[stack + frame.sy] = r0
                             a0 = mem64[qc + studio.QuadCam.pitch]
-                            invoke fm.f64_cos
+                            invoke fm.cos
                             mem64[stack + frame.cp] = r0
                             a0 = mem64[qc + studio.QuadCam.pitch]
-                            invoke fm.f64_sin
+                            invoke fm.sin
                             mem64[stack + frame.sp] = r0
 
                             // pan_x -= fdx * cy + fdy * sp * sy
                             a0 = mem64[stack + frame.fdx]
                             a1 = mem64[stack + frame.cy]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a1 = r0
                             a0 = mem64[qc + studio.QuadCam.pan_x]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[qc + studio.QuadCam.pan_x] = r0
 
                             a0 = mem64[stack + frame.fdy]
                             a1 = mem64[stack + frame.sp]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[stack + frame.sy]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a1 = r0
                             a0 = mem64[qc + studio.QuadCam.pan_x]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[qc + studio.QuadCam.pan_x] = r0
 
                             // pan_y -= fdx * sy - fdy * sp * cy
                             a0 = mem64[stack + frame.fdx]
                             a1 = mem64[stack + frame.sy]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a1 = r0
                             a0 = mem64[qc + studio.QuadCam.pan_y]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[qc + studio.QuadCam.pan_y] = r0
 
                             a0 = mem64[stack + frame.fdy]
                             a1 = mem64[stack + frame.sp]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[stack + frame.cy]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[qc + studio.QuadCam.pan_y]
-                            invoke fm.f64_add
+                            invoke fm.add
                             mem64[qc + studio.QuadCam.pan_y] = r0
 
                             // pan_z += fdy * cp
                             a0 = mem64[stack + frame.fdy]
                             a1 = mem64[stack + frame.cp]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[qc + studio.QuadCam.pan_z]
-                            invoke fm.f64_add
+                            invoke fm.add
                             mem64[qc + studio.QuadCam.pan_z] = r0
 
                             // Mark dragged quadrant dirty
@@ -1935,7 +1935,7 @@ _nwin_poll_input:
                             // Cycle MagicaCSG SDF smooth-union preset
                             a0 = np
                             a0 += NativePreview.sdf_grid
-                            invoke gsdf.sdf_grid_cycle_smooth
+                            invoke gsdf.cycle_smooth
                             t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
                             t0 |= 0x0F
                             mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
@@ -2007,7 +2007,7 @@ _nwin_worker_main:
                     a1 = mem64[np + NativePreview.qjob + studio.QuadJob.arr]
                     a2 = mem64[np + NativePreview.qjob + studio.QuadJob.mcnt]
                     a3 = wid
-                    invoke gsdf.sdf_grid_build_zslab
+                    invoke gsdf.build_zslab
 
                     a0 = np
                     a0 += NativePreview.bar_mid
@@ -2358,7 +2358,7 @@ native_preview_start:
             mem32[np + NativePreview.sdf_enabled] = t0:32
             a0 = np
             a0 += NativePreview.sdf_grid
-            invoke gsdf.sdf_grid_init
+            invoke gsdf.init
 
             a0 = bus
             a1 = pev.PREVIEW_CHAN_WIN
@@ -2366,7 +2366,7 @@ native_preview_start:
             if r0 ~= 0 then
                 a0 = np
                 a0 += NativePreview.sdf_grid
-                invoke gsdf.sdf_grid_destroy
+                invoke gsdf.destroy
                 r0 = abi0.REGI_ERR_IO
             else
                 a0 = np
@@ -2377,7 +2377,7 @@ native_preview_start:
                 if r0 ~= 0 then
                     a0 = np
                     a0 += NativePreview.sdf_grid
-                    invoke gsdf.sdf_grid_destroy
+                    invoke gsdf.destroy
                     r0 = abi0.REGI_ERR_OOM
                 else
                     t0 = 0
@@ -2392,7 +2392,7 @@ native_preview_start:
                         invoke studio.studio_fb_destroy
                         a0 = np
                         a0 += NativePreview.sdf_grid
-                        invoke gsdf.sdf_grid_destroy
+                        invoke gsdf.destroy
                         r0 = abi0.REGI_ERR_OOM
                     else
                         wbase = r0
@@ -2411,7 +2411,7 @@ native_preview_start:
                             invoke studio.studio_fb_destroy
                             a0 = np
                             a0 += NativePreview.sdf_grid
-                            invoke gsdf.sdf_grid_destroy
+                            invoke gsdf.destroy
                             r0 = abi0.REGI_ERR_IO
                         else
                             mem32[np + NativePreview.epfd] = r0:32
@@ -2553,7 +2553,7 @@ native_preview_start:
                                 invoke studio.studio_fb_destroy
                                 a0 = np
                                 a0 += NativePreview.sdf_grid
-                                invoke gsdf.sdf_grid_destroy
+                                invoke gsdf.destroy
                                 a0 = wbase
                                 movi @a1, NWIN_WORK_BYTES
                                 invoke linux.munmap
@@ -2672,7 +2672,7 @@ native_preview_stop:
 
             a0 = np
             a0 += NativePreview.sdf_grid
-            invoke gsdf.sdf_grid_destroy
+            invoke gsdf.destroy
 
             a0 = mem64[np + NativePreview.work_base]
             if a0 ~= 0 then

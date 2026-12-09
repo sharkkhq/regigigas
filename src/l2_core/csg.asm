@@ -114,7 +114,7 @@ assert CsgCtx.SIZE == 64
 
 // ---- Contracts ----
 
-contract csg_boolean
+contract boolean
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -122,7 +122,7 @@ contract csg_boolean
     stack_net 0
 end
 
-contract mesh_bevel
+contract bevel
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -130,7 +130,7 @@ contract mesh_bevel
     stack_net 0
 end
 
-contract mesh_shell
+contract shell
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -268,16 +268,16 @@ _poly_flip:
             pp = a0
 
             a0 = mem64[pp + CsgPoly.nx]
-            invoke fm.f64_neg
+            invoke fm.neg
             mem64[pp + CsgPoly.nx] = r0
             a0 = mem64[pp + CsgPoly.ny]
-            invoke fm.f64_neg
+            invoke fm.neg
             mem64[pp + CsgPoly.ny] = r0
             a0 = mem64[pp + CsgPoly.nz]
-            invoke fm.f64_neg
+            invoke fm.neg
             mem64[pp + CsgPoly.nz] = r0
             a0 = mem64[pp + CsgPoly.w]
-            invoke fm.f64_neg
+            invoke fm.neg
             mem64[pp + CsgPoly.w] = r0
 
             i = 0
@@ -363,30 +363,30 @@ _poly_split_plane:
                 a0 += CsgPoly.vx
                 a0 = mem64[a0 + j]
                 a1 = mem64[pln + BspNode.nx]
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.di] = r0
 
                 a0 = pp
                 a0 += CsgPoly.vy
                 a0 = mem64[a0 + j]
                 a1 = mem64[pln + BspNode.ny]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a1 = r0
                 a0 = mem64[stack + frame.di]
-                invoke fm.f64_add
+                invoke fm.add
                 mem64[stack + frame.di] = r0
 
                 a0 = pp
                 a0 += CsgPoly.vz
                 a0 = mem64[a0 + j]
                 a1 = mem64[pln + BspNode.nz]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a1 = r0
                 a0 = mem64[stack + frame.di]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
                 a1 = mem64[pln + BspNode.w]
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[stack + frame.di] = r0
                 a1 = r0
                 addr_stack @a0, frame.dist
@@ -394,13 +394,13 @@ _poly_split_plane:
 
                 a0 = a1
                 movi @a1, CSG_NEG_EPS
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 ~= 0 then
                     t1 = PolyClass.BACK
                 else
                     a0 = mem64[stack + frame.di]
                     movi @a1, CSG_EPS
-                    invoke fm.f64_cmp_gt
+                    invoke fm.cmp_gt
                     if r0 ~= 0 then
                         t1 = PolyClass.FRONT
                     else
@@ -426,7 +426,7 @@ _poly_split_plane:
                 invoke fm.vec3_dot
                 a0 := r0
                 a1 = 0
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 t1 = mem64[stack + frame.pidx]
                 if r0 == 0 then
                     a0 = mem64[stack + frame.out_f]
@@ -595,10 +595,10 @@ _poly_split_plane:
                                 // frac = di / (di - dj)
                                 a0 = mem64[stack + frame.di]
                                 a1 = mem64[stack + frame.dj]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a1 = r0
                                 a0 = mem64[stack + frame.di]
-                                invoke fm.f64_div
+                                invoke fm.div
                                 mem64[stack + frame.frac] = r0
 
                                 // ix = vi.x + frac * (vj.x - vi.x)
@@ -610,17 +610,17 @@ _poly_split_plane:
                                 a4 += CsgPoly.vx
                                 a0 = mem64[a4 + a3]
                                 a1 = mem64[a4 + a2]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a0 := r0
                                 a1 = mem64[stack + frame.frac]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 a2 = i
                                 a2 <<= 3
                                 a4 = pp
                                 a4 += CsgPoly.vx
                                 a0 = mem64[a4 + a2]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[stack + frame.ix] = r0
 
                                 // iy = vi.y + frac * (vj.y - vi.y)
@@ -632,17 +632,17 @@ _poly_split_plane:
                                 a4 += CsgPoly.vy
                                 a0 = mem64[a4 + a3]
                                 a1 = mem64[a4 + a2]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a0 := r0
                                 a1 = mem64[stack + frame.frac]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 a2 = i
                                 a2 <<= 3
                                 a4 = pp
                                 a4 += CsgPoly.vy
                                 a0 = mem64[a4 + a2]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[stack + frame.iy] = r0
 
                                 // iz = vi.z + frac * (vj.z - vi.z)
@@ -654,17 +654,17 @@ _poly_split_plane:
                                 a4 += CsgPoly.vz
                                 a0 = mem64[a4 + a3]
                                 a1 = mem64[a4 + a2]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a0 := r0
                                 a1 = mem64[stack + frame.frac]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 a2 = i
                                 a2 <<= 3
                                 a4 = pp
                                 a4 += CsgPoly.vz
                                 a0 = mem64[a4 + a2]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[stack + frame.iz] = r0
 
                                 // Append (ix, iy, iz) to BOTH front and back polys!
@@ -795,38 +795,38 @@ _mesh_to_polylist:
                 addr_stack @a2, frame.v1
                 a0 = mem64[a2 + fm.Vec3f64.x]
                 a1 = mem64[k + fm.Vec3f64.x]
-                invoke fm.f64_sub
+                invoke fm.sub
                 addr_stack @t0, frame.e1
                 mem64[t0 + fm.Vec3f64.x] = r0
                 addr_stack @a2, frame.v1
                 a0 = mem64[a2 + fm.Vec3f64.y]
                 a1 = mem64[k + fm.Vec3f64.y]
-                invoke fm.f64_sub
+                invoke fm.sub
                 addr_stack @t0, frame.e1
                 mem64[t0 + fm.Vec3f64.y] = r0
                 addr_stack @a2, frame.v1
                 a0 = mem64[a2 + fm.Vec3f64.z]
                 a1 = mem64[k + fm.Vec3f64.z]
-                invoke fm.f64_sub
+                invoke fm.sub
                 addr_stack @t0, frame.e1
                 mem64[t0 + fm.Vec3f64.z] = r0
 
                 addr_stack @a2, frame.v2
                 a0 = mem64[a2 + fm.Vec3f64.x]
                 a1 = mem64[k + fm.Vec3f64.x]
-                invoke fm.f64_sub
+                invoke fm.sub
                 addr_stack @t0, frame.e2
                 mem64[t0 + fm.Vec3f64.x] = r0
                 addr_stack @a2, frame.v2
                 a0 = mem64[a2 + fm.Vec3f64.y]
                 a1 = mem64[k + fm.Vec3f64.y]
-                invoke fm.f64_sub
+                invoke fm.sub
                 addr_stack @t0, frame.e2
                 mem64[t0 + fm.Vec3f64.y] = r0
                 addr_stack @a2, frame.v2
                 a0 = mem64[a2 + fm.Vec3f64.z]
                 a1 = mem64[k + fm.Vec3f64.z]
-                invoke fm.f64_sub
+                invoke fm.sub
                 addr_stack @t0, frame.e2
                 mem64[t0 + fm.Vec3f64.z] = r0
 
@@ -839,7 +839,7 @@ _mesh_to_polylist:
                 invoke fm.vec3_norm
                 a0 := r0
                 movi @a1, fm.F64_EPS
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     a0 = ctx
                     invoke _poly_alloc
@@ -1364,7 +1364,7 @@ _polylist_to_mesh:
             a0 = mp
             a1 = 2048
             a2 = 4096
-            invoke em.mesh_init
+            invoke em.init
             if r0 == 0 then
                 // Inherit material from first polygon if present
                 if pcnt >u 0 then
@@ -1410,16 +1410,16 @@ _polylist_to_mesh:
                             // Compute quantized cell (qx, qy, qz) and nearest neighbor step (ox, oy, oz) in {-1, +1}
                             a0 = mem64[stack + frame.vx]
                             movi @a1, CSG_WELD_INV_CELL
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.d2] = r0
                             a0 := r0
-                            invoke fm.f64_floor
+                            invoke fm.floor
                             a1 = r0
                             a0 = mem64[stack + frame.d2]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             movi @a1, fm.F64_HALF
-                            invoke fm.f64_cmp_lt
+                            invoke fm.cmp_lt
                             if r0 ~= 0 then
                                 t0 = -1
                             else
@@ -1427,23 +1427,23 @@ _polylist_to_mesh:
                             end
                             mem64[stack + frame.ox] = t0
                             a0 = mem64[stack + frame.d2]
-                            invoke fm.f64_floor
+                            invoke fm.floor
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             mem64[stack + frame.qx] = r0
 
                             a0 = mem64[stack + frame.vy]
                             movi @a1, CSG_WELD_INV_CELL
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.d2] = r0
                             a0 := r0
-                            invoke fm.f64_floor
+                            invoke fm.floor
                             a1 = r0
                             a0 = mem64[stack + frame.d2]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             movi @a1, fm.F64_HALF
-                            invoke fm.f64_cmp_lt
+                            invoke fm.cmp_lt
                             if r0 ~= 0 then
                                 t0 = -1
                             else
@@ -1451,23 +1451,23 @@ _polylist_to_mesh:
                             end
                             mem64[stack + frame.oy] = t0
                             a0 = mem64[stack + frame.d2]
-                            invoke fm.f64_floor
+                            invoke fm.floor
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             mem64[stack + frame.qy] = r0
 
                             a0 = mem64[stack + frame.vz]
                             movi @a1, CSG_WELD_INV_CELL
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.d2] = r0
                             a0 := r0
-                            invoke fm.f64_floor
+                            invoke fm.floor
                             a1 = r0
                             a0 = mem64[stack + frame.d2]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             movi @a1, fm.F64_HALF
-                            invoke fm.f64_cmp_lt
+                            invoke fm.cmp_lt
                             if r0 ~= 0 then
                                 t0 = -1
                             else
@@ -1475,9 +1475,9 @@ _polylist_to_mesh:
                             end
                             mem64[stack + frame.oz] = t0
                             a0 = mem64[stack + frame.d2]
-                            invoke fm.f64_floor
+                            invoke fm.floor
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             mem64[stack + frame.qz] = r0
 
                             a0 = -1
@@ -1531,10 +1531,10 @@ _polylist_to_mesh:
                                     a0 = mem64[mp + abi0.EditMesh.verts_x]
                                     a0 = mem64[a0 + a2]
                                     a1 = mem64[stack + frame.vx]
-                                    invoke fm.f64_sub
+                                    invoke fm.sub
                                     a0 := r0
                                     a1 = r0
-                                    invoke fm.f64_mul
+                                    invoke fm.mul
                                     mem64[stack + frame.d2] = r0
 
                                     a2 = mem64[stack + frame.scan_v]
@@ -1542,13 +1542,13 @@ _polylist_to_mesh:
                                     a0 = mem64[mp + abi0.EditMesh.verts_y]
                                     a0 = mem64[a0 + a2]
                                     a1 = mem64[stack + frame.vy]
-                                    invoke fm.f64_sub
+                                    invoke fm.sub
                                     a0 := r0
                                     a1 = r0
-                                    invoke fm.f64_mul
+                                    invoke fm.mul
                                     a1 = r0
                                     a0 = mem64[stack + frame.d2]
-                                    invoke fm.f64_add
+                                    invoke fm.add
                                     mem64[stack + frame.d2] = r0
 
                                     a2 = mem64[stack + frame.scan_v]
@@ -1556,17 +1556,17 @@ _polylist_to_mesh:
                                     a0 = mem64[mp + abi0.EditMesh.verts_z]
                                     a0 = mem64[a0 + a2]
                                     a1 = mem64[stack + frame.vz]
-                                    invoke fm.f64_sub
+                                    invoke fm.sub
                                     a0 := r0
                                     a1 = r0
-                                    invoke fm.f64_mul
+                                    invoke fm.mul
                                     a1 = r0
                                     a0 = mem64[stack + frame.d2]
-                                    invoke fm.f64_add
+                                    invoke fm.add
 
                                     a0 := r0
                                     movi @a1, CSG_WELD_EPS2
-                                    invoke fm.f64_cmp_lt
+                                    invoke fm.cmp_lt
                                     if r0 ~= 0 then
                                         a0 = mem64[stack + frame.scan_v]
                                         mem64[stack + frame.found_v] = a0
@@ -1596,7 +1596,7 @@ _polylist_to_mesh:
                                 a1 = mem64[stack + frame.vx]
                                 a2 = mem64[stack + frame.vy]
                                 a3 = mem64[stack + frame.vz]
-                                invoke em.mesh_add_vert
+                                invoke em.add_vertex
                                 if r0 <s 0 then
                                     t1 = abi0.REGI_ERR_CAP
                                     mem64[ctx + CsgCtx.err] = t1
@@ -1665,7 +1665,7 @@ _polylist_to_mesh:
                                         a2 = a3
                                         a3 = a4
                                         a4 = mem16[pp + CsgPoly.tag]
-                                        invoke em.mesh_add_tri
+                                        invoke em.add_triangle
                                         if r0 <s 0 then
                                             t1 = abi0.REGI_ERR_CAP
                                             mem64[ctx + CsgCtx.err] = t1
@@ -1796,21 +1796,21 @@ _mesh_repair_tjunctions:
                         addr_stack @a3, frame.vb
                         a0 = mem64[a3 + fm.Vec3f64.x]
                         a1 = mem64[a2 + fm.Vec3f64.x]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.ab
                         mem64[t0 + fm.Vec3f64.x] = r0
                         addr_stack @a2, frame.va
                         addr_stack @a3, frame.vb
                         a0 = mem64[a3 + fm.Vec3f64.y]
                         a1 = mem64[a2 + fm.Vec3f64.y]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.ab
                         mem64[t0 + fm.Vec3f64.y] = r0
                         addr_stack @a2, frame.va
                         addr_stack @a3, frame.vb
                         a0 = mem64[a3 + fm.Vec3f64.z]
                         a1 = mem64[a2 + fm.Vec3f64.z]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.ab
                         mem64[t0 + fm.Vec3f64.z] = r0
 
@@ -1821,64 +1821,64 @@ _mesh_repair_tjunctions:
 
                         a0 := r0
                         movi @a1, CSG_WELD_EPS2
-                        invoke fm.f64_cmp_gt
+                        invoke fm.cmp_gt
                         if r0 ~= 0 then
                             // Precompute expanded edge AABB [min - CSG_TJ_EPS, max + CSG_TJ_EPS] for fast rejection
                             addr_stack @a2, frame.va
                             addr_stack @a3, frame.vb
                             a0 = mem64[a2 + fm.Vec3f64.x]
                             a1 = mem64[a3 + fm.Vec3f64.x]
-                            invoke fm.f64_min
+                            invoke fm.min
                             a0 := r0
                             movi @a1, CSG_TJ_EPS
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.emin_x] = r0
                             addr_stack @a2, frame.va
                             addr_stack @a3, frame.vb
                             a0 = mem64[a2 + fm.Vec3f64.x]
                             a1 = mem64[a3 + fm.Vec3f64.x]
-                            invoke fm.f64_max
+                            invoke fm.max
                             a0 := r0
                             movi @a1, CSG_TJ_EPS
-                            invoke fm.f64_add
+                            invoke fm.add
                             mem64[stack + frame.emax_x] = r0
 
                             addr_stack @a2, frame.va
                             addr_stack @a3, frame.vb
                             a0 = mem64[a2 + fm.Vec3f64.y]
                             a1 = mem64[a3 + fm.Vec3f64.y]
-                            invoke fm.f64_min
+                            invoke fm.min
                             a0 := r0
                             movi @a1, CSG_TJ_EPS
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.emin_y] = r0
                             addr_stack @a2, frame.va
                             addr_stack @a3, frame.vb
                             a0 = mem64[a2 + fm.Vec3f64.y]
                             a1 = mem64[a3 + fm.Vec3f64.y]
-                            invoke fm.f64_max
+                            invoke fm.max
                             a0 := r0
                             movi @a1, CSG_TJ_EPS
-                            invoke fm.f64_add
+                            invoke fm.add
                             mem64[stack + frame.emax_y] = r0
 
                             addr_stack @a2, frame.va
                             addr_stack @a3, frame.vb
                             a0 = mem64[a2 + fm.Vec3f64.z]
                             a1 = mem64[a3 + fm.Vec3f64.z]
-                            invoke fm.f64_min
+                            invoke fm.min
                             a0 := r0
                             movi @a1, CSG_TJ_EPS
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.emin_z] = r0
                             addr_stack @a2, frame.va
                             addr_stack @a3, frame.vb
                             a0 = mem64[a2 + fm.Vec3f64.z]
                             a1 = mem64[a3 + fm.Vec3f64.z]
-                            invoke fm.f64_max
+                            invoke fm.max
                             a0 := r0
                             movi @a1, CSG_TJ_EPS
-                            invoke fm.f64_add
+                            invoke fm.add
                             mem64[stack + frame.emax_z] = r0
 
                             // Scan candidate vertices vi = 0..vert_count-1
@@ -1899,11 +1899,11 @@ _mesh_repair_tjunctions:
                                             a0 = mem64[a0 + a2]
                                             mem64[stack + frame.v_tmp] = a0
                                             a1 = mem64[stack + frame.emin_x]
-                                            invoke fm.f64_cmp_lt
+                                            invoke fm.cmp_lt
                                             if r0 == 0 then
                                                 a0 = mem64[stack + frame.v_tmp]
                                                 a1 = mem64[stack + frame.emax_x]
-                                                invoke fm.f64_cmp_gt
+                                                invoke fm.cmp_gt
                                                 if r0 == 0 then
                                                     a2 = mem64[stack + frame.vi]
                                                     a2 <<= 3
@@ -1911,11 +1911,11 @@ _mesh_repair_tjunctions:
                                                     a0 = mem64[a0 + a2]
                                                     mem64[stack + frame.v_tmp] = a0
                                                     a1 = mem64[stack + frame.emin_y]
-                                                    invoke fm.f64_cmp_lt
+                                                    invoke fm.cmp_lt
                                                     if r0 == 0 then
                                                         a0 = mem64[stack + frame.v_tmp]
                                                         a1 = mem64[stack + frame.emax_y]
-                                                        invoke fm.f64_cmp_gt
+                                                        invoke fm.cmp_gt
                                                         if r0 == 0 then
                                                             a2 = mem64[stack + frame.vi]
                                                             a2 <<= 3
@@ -1923,11 +1923,11 @@ _mesh_repair_tjunctions:
                                                             a0 = mem64[a0 + a2]
                                                             mem64[stack + frame.v_tmp] = a0
                                                             a1 = mem64[stack + frame.emin_z]
-                                                            invoke fm.f64_cmp_lt
+                                                            invoke fm.cmp_lt
                                                             if r0 == 0 then
                                                                 a0 = mem64[stack + frame.v_tmp]
                                                                 a1 = mem64[stack + frame.emax_z]
-                                                                invoke fm.f64_cmp_gt
+                                                                invoke fm.cmp_gt
                                                                 if r0 == 0 then
                                             // av = vv - va
                                             a2 = mem64[stack + frame.vi]
@@ -1936,7 +1936,7 @@ _mesh_repair_tjunctions:
                                             a0 = mem64[mp + abi0.EditMesh.verts_x]
                                             a0 = mem64[a0 + a2]
                                             a1 = mem64[a3 + fm.Vec3f64.x]
-                                            invoke fm.f64_sub
+                                            invoke fm.sub
                                             addr_stack @t1, frame.av
                                             mem64[t1 + fm.Vec3f64.x] = r0
 
@@ -1946,7 +1946,7 @@ _mesh_repair_tjunctions:
                                             a0 = mem64[mp + abi0.EditMesh.verts_y]
                                             a0 = mem64[a0 + a2]
                                             a1 = mem64[a3 + fm.Vec3f64.y]
-                                            invoke fm.f64_sub
+                                            invoke fm.sub
                                             addr_stack @t1, frame.av
                                             mem64[t1 + fm.Vec3f64.y] = r0
 
@@ -1956,7 +1956,7 @@ _mesh_repair_tjunctions:
                                             a0 = mem64[mp + abi0.EditMesh.verts_z]
                                             a0 = mem64[a0 + a2]
                                             a1 = mem64[a3 + fm.Vec3f64.z]
-                                            invoke fm.f64_sub
+                                            invoke fm.sub
                                             addr_stack @t1, frame.av
                                             mem64[t1 + fm.Vec3f64.z] = r0
 
@@ -1966,16 +1966,16 @@ _mesh_repair_tjunctions:
                                             invoke fm.vec3_dot
                                             a0 := r0
                                             a1 = mem64[stack + frame.len2]
-                                            invoke fm.f64_div
+                                            invoke fm.div
                                             mem64[stack + frame.proj] = r0
 
                                             a0 := r0
                                             movi @a1, CSG_TJ_EPS
-                                            invoke fm.f64_cmp_gt
+                                            invoke fm.cmp_gt
                                             if r0 ~= 0 then
                                                 a0 = mem64[stack + frame.proj]
                                                 movi @a1, 0x3FEFFFF7CED91687    // 1.0 - 1e-6
-                                                invoke fm.f64_cmp_lt
+                                                invoke fm.cmp_lt
                                                 if r0 ~= 0 then
                                                     // Perpendicular distance^2 = |av x ab|^2 / len2 < 1e-12!
                                                     addr_stack @a0, frame.av
@@ -1987,10 +1987,10 @@ _mesh_repair_tjunctions:
                                                     invoke fm.vec3_dot
                                                     a0 := r0
                                                     a1 = mem64[stack + frame.len2]
-                                                    invoke fm.f64_div
+                                                    invoke fm.div
                                                     a0 := r0
                                                     movi @a1, CSG_WELD_EPS2
-                                                    invoke fm.f64_cmp_lt
+                                                    invoke fm.cmp_lt
                                                     if r0 ~= 0 then
                                                         // SPLIT triangle ti along edge ei at vertex vi!
                                                         t1 = mem64[stack + frame.ti]
@@ -2007,7 +2007,7 @@ _mesh_repair_tjunctions:
                                                             a2 = mem64[stack + frame.ib]
                                                             a3 = mem64[stack + frame.ic]
                                                             a4 = mem64[stack + frame.tag_v]
-                                                            invoke em.mesh_add_tri
+                                                            invoke em.add_triangle
                                                         when 1 then
                                                             // (ia, ib, ic) -> (ia, ib, vi) + (ia, vi, ic)
                                                             a0 = mem64[mp + abi0.EditMesh.tris_i2]
@@ -2017,7 +2017,7 @@ _mesh_repair_tjunctions:
                                                             a2 = a4
                                                             a3 = mem64[stack + frame.ic]
                                                             a4 = mem64[stack + frame.tag_v]
-                                                            invoke em.mesh_add_tri
+                                                            invoke em.add_triangle
                                                         else
                                                             // (ia, ib, ic) -> (vi, ib, ic) + (ia, ib, vi)
                                                             a0 = mem64[mp + abi0.EditMesh.tris_i0]
@@ -2027,7 +2027,7 @@ _mesh_repair_tjunctions:
                                                             a2 = mem64[stack + frame.ib]
                                                             a3 = a4
                                                             a4 = mem64[stack + frame.tag_v]
-                                                            invoke em.mesh_add_tri
+                                                            invoke em.add_triangle
                                                         end
                                                         k += 1
                                                         tmp = 1
@@ -2085,7 +2085,7 @@ _mesh_repair_tjunctions:
 
 // csg_boolean(arg0=*EditMesh A, arg1=*EditMesh B, arg2=op (CSG_UNION|CUT|INTERSECT), arg3=*EditMesh out) -> ret0=REGI_OK / error
 align 4
-csg_boolean:
+boolean:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -2310,7 +2310,7 @@ csg_boolean:
 // Produces an exact, scale-invariant chamfered solid (V=24, F=44, E=66, NM=0, B=0, g=0, WT=ok)
 // preserving src's bounding box center and material!
 align 4
-mesh_bevel:
+bevel:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -2324,91 +2324,91 @@ mesh_bevel:
 
             a0 = src
             addr_stack @a1, frame.inv
-            invoke em.mesh_compute_aabb
+            invoke em.compute_aabb
 
             // Compute AABB center (cx, cy, cz) and half-extents (hx, hy, hz)
             addr_stack @tmp, frame.inv
             a0 = mem64[tmp + abi0.MeshInvariants.bbox_min_x]
             a1 = mem64[tmp + abi0.MeshInvariants.bbox_max_x]
-            invoke fm.f64_add
+            invoke fm.add
             a0 := r0
             movi @a1, fm.F64_HALF
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.cx] = r0
 
             a0 = mem64[tmp + abi0.MeshInvariants.bbox_max_x]
             a1 = mem64[tmp + abi0.MeshInvariants.bbox_min_x]
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             movi @a1, fm.F64_HALF
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.hx] = r0
 
             a0 = mem64[tmp + abi0.MeshInvariants.bbox_min_y]
             a1 = mem64[tmp + abi0.MeshInvariants.bbox_max_y]
-            invoke fm.f64_add
+            invoke fm.add
             a0 := r0
             movi @a1, fm.F64_HALF
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.cy] = r0
 
             a0 = mem64[tmp + abi0.MeshInvariants.bbox_max_y]
             a1 = mem64[tmp + abi0.MeshInvariants.bbox_min_y]
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             movi @a1, fm.F64_HALF
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.hy] = r0
 
             a0 = mem64[tmp + abi0.MeshInvariants.bbox_min_z]
             a1 = mem64[tmp + abi0.MeshInvariants.bbox_max_z]
-            invoke fm.f64_add
+            invoke fm.add
             a0 := r0
             movi @a1, fm.F64_HALF
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.cz] = r0
 
             a0 = mem64[tmp + abi0.MeshInvariants.bbox_max_z]
             a1 = mem64[tmp + abi0.MeshInvariants.bbox_min_z]
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             movi @a1, fm.F64_HALF
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.hz] = r0
 
             // Clamp bevel c_amt <= 0.45 * min(hx, hy, hz)
             a0 = mem64[stack + frame.hx]
             a1 = mem64[stack + frame.hy]
-            invoke fm.f64_min
+            invoke fm.min
             a0 := r0
             a1 = mem64[stack + frame.hz]
-            invoke fm.f64_min
+            invoke fm.min
             a0 := r0
             movi @a1, 0x3FDCCCCCCCCCCCCD        // 0.45
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = amt
-            invoke fm.f64_min
+            invoke fm.min
             mem64[stack + frame.c_amt] = r0
 
             // Inset half-extents: ax = hx - c, ay = hy - c, az = hz - c
             a0 = mem64[stack + frame.hx]
             a1 = mem64[stack + frame.c_amt]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[stack + frame.ax] = r0
             a0 = mem64[stack + frame.hy]
             a1 = mem64[stack + frame.c_amt]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[stack + frame.ay] = r0
             a0 = mem64[stack + frame.hz]
             a1 = mem64[stack + frame.c_amt]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[stack + frame.az] = r0
 
             a0 = mout
             a1 = 32
             a2 = 64
-            invoke em.mesh_init
+            invoke em.init
             if r0 == 0 then
                 // Emit 24 corner vertices: 3 per octant o=0..7 (Px, Py, Pz)
                 oct = 0
@@ -2418,66 +2418,66 @@ mesh_bevel:
                     t0 = oct
                     t0 &= 1
                     if t0 == 0 then
-                        invoke fm.f64_neg
+                        invoke fm.neg
                         a0 := r0
                     end
                     a1 = mem64[stack + frame.cx]
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.px] = r0
 
                     a0 = mem64[stack + frame.ax]
                     t0 = oct
                     t0 &= 1
                     if t0 == 0 then
-                        invoke fm.f64_neg
+                        invoke fm.neg
                         a0 := r0
                     end
                     a1 = mem64[stack + frame.cx]
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.ox] = r0
 
                     a0 = mem64[stack + frame.hy]
                     t0 = oct
                     t0 &= 2
                     if t0 == 0 then
-                        invoke fm.f64_neg
+                        invoke fm.neg
                         a0 := r0
                     end
                     a1 = mem64[stack + frame.cy]
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.py] = r0
 
                     a0 = mem64[stack + frame.ay]
                     t0 = oct
                     t0 &= 2
                     if t0 == 0 then
-                        invoke fm.f64_neg
+                        invoke fm.neg
                         a0 := r0
                     end
                     a1 = mem64[stack + frame.cy]
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.oy] = r0
 
                     a0 = mem64[stack + frame.hz]
                     t0 = oct
                     t0 &= 4
                     if t0 == 0 then
-                        invoke fm.f64_neg
+                        invoke fm.neg
                         a0 := r0
                     end
                     a1 = mem64[stack + frame.cz]
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.pz] = r0
 
                     a0 = mem64[stack + frame.az]
                     t0 = oct
                     t0 &= 4
                     if t0 == 0 then
-                        invoke fm.f64_neg
+                        invoke fm.neg
                         a0 := r0
                     end
                     a1 = mem64[stack + frame.cz]
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.oz] = r0
 
                     // 3*oct+0: Px = (px, oy, oz)
@@ -2485,19 +2485,19 @@ mesh_bevel:
                     a1 = mem64[stack + frame.px]
                     a2 = mem64[stack + frame.oy]
                     a3 = mem64[stack + frame.oz]
-                    invoke em.mesh_add_vert
+                    invoke em.add_vertex
                     // 3*oct+1: Py = (ox, py, oz)
                     a0 = mout
                     a1 = mem64[stack + frame.ox]
                     a2 = mem64[stack + frame.py]
                     a3 = mem64[stack + frame.oz]
-                    invoke em.mesh_add_vert
+                    invoke em.add_vertex
                     // 3*oct+2: Pz = (ox, oy, pz)
                     a0 = mout
                     a1 = mem64[stack + frame.ox]
                     a2 = mem64[stack + frame.oy]
                     a3 = mem64[stack + frame.pz]
-                    invoke em.mesh_add_vert
+                    invoke em.add_vertex
 
                     oct += 1
                 end
@@ -2509,42 +2509,42 @@ mesh_bevel:
                 a3 = 21
                 a4 = 15
                 a5 = abi0.FaceTag.RIGHT
-                invoke em.mesh_add_quad
+                invoke em.add_quad
                 a0 = mout
                 a1 = 0
                 a2 = 12
                 a3 = 18
                 a4 = 6
                 a5 = abi0.FaceTag.LEFT
-                invoke em.mesh_add_quad
+                invoke em.add_quad
                 a0 = mout
                 a1 = 7
                 a2 = 19
                 a3 = 22
                 a4 = 10
                 a5 = abi0.FaceTag.BACK
-                invoke em.mesh_add_quad
+                invoke em.add_quad
                 a0 = mout
                 a1 = 1
                 a2 = 4
                 a3 = 16
                 a4 = 13
                 a5 = abi0.FaceTag.FRONT
-                invoke em.mesh_add_quad
+                invoke em.add_quad
                 a0 = mout
                 a1 = 14
                 a2 = 17
                 a3 = 23
                 a4 = 20
                 a5 = abi0.FaceTag.TOP
-                invoke em.mesh_add_quad
+                invoke em.add_quad
                 a0 = mout
                 a1 = 2
                 a2 = 8
                 a3 = 11
                 a4 = 5
                 a5 = abi0.FaceTag.BOTTOM
-                invoke em.mesh_add_quad
+                invoke em.add_quad
 
                 // 12 bevel quad strips (4 X-edges, 4 Y-edges, 4 Z-edges)
                 a0 = mout
@@ -2553,28 +2553,28 @@ mesh_bevel:
                 a3 = 5
                 a4 = 4
                 a5 = abi0.FaceTag.BEVEL
-                invoke em.mesh_add_quad
+                invoke em.add_quad
                 a0 = mout
                 a1 = 8
                 a2 = 7
                 a3 = 10
                 a4 = 11
                 a5 = abi0.FaceTag.BEVEL
-                invoke em.mesh_add_quad
+                invoke em.add_quad
                 a0 = mout
                 a1 = 14
                 a2 = 13
                 a3 = 16
                 a4 = 17
                 a5 = abi0.FaceTag.BEVEL
-                invoke em.mesh_add_quad
+                invoke em.add_quad
                 a0 = mout
                 a1 = 19
                 a2 = 20
                 a3 = 23
                 a4 = 22
                 a5 = abi0.FaceTag.BEVEL
-                invoke em.mesh_add_quad
+                invoke em.add_quad
 
                 a0 = mout
                 a1 = 2
@@ -2582,28 +2582,28 @@ mesh_bevel:
                 a3 = 6
                 a4 = 8
                 a5 = abi0.FaceTag.BEVEL
-                invoke em.mesh_add_quad
+                invoke em.add_quad
                 a0 = mout
                 a1 = 3
                 a2 = 5
                 a3 = 11
                 a4 = 9
                 a5 = abi0.FaceTag.BEVEL
-                invoke em.mesh_add_quad
+                invoke em.add_quad
                 a0 = mout
                 a1 = 12
                 a2 = 14
                 a3 = 20
                 a4 = 18
                 a5 = abi0.FaceTag.BEVEL
-                invoke em.mesh_add_quad
+                invoke em.add_quad
                 a0 = mout
                 a1 = 17
                 a2 = 15
                 a3 = 21
                 a4 = 23
                 a5 = abi0.FaceTag.BEVEL
-                invoke em.mesh_add_quad
+                invoke em.add_quad
 
                 a0 = mout
                 a1 = 0
@@ -2611,28 +2611,28 @@ mesh_bevel:
                 a3 = 13
                 a4 = 12
                 a5 = abi0.FaceTag.BEVEL
-                invoke em.mesh_add_quad
+                invoke em.add_quad
                 a0 = mout
                 a1 = 4
                 a2 = 3
                 a3 = 15
                 a4 = 16
                 a5 = abi0.FaceTag.BEVEL
-                invoke em.mesh_add_quad
+                invoke em.add_quad
                 a0 = mout
                 a1 = 7
                 a2 = 6
                 a3 = 18
                 a4 = 19
                 a5 = abi0.FaceTag.BEVEL
-                invoke em.mesh_add_quad
+                invoke em.add_quad
                 a0 = mout
                 a1 = 9
                 a2 = 10
                 a3 = 22
                 a4 = 21
                 a5 = abi0.FaceTag.BEVEL
-                invoke em.mesh_add_quad
+                invoke em.add_quad
 
                 // 8 corner bevel triangles (oriented by octant parity!)
                 oct = 0
@@ -2664,7 +2664,7 @@ mesh_bevel:
                         a3 += 1
                     end
                     a4 = abi0.FaceTag.BEVEL
-                    invoke em.mesh_add_tri
+                    invoke em.add_triangle
                     oct += 1
                 end
 
@@ -2682,7 +2682,7 @@ mesh_bevel:
 // Creates an open-top hollow enclosure with wall/floor thickness `thickness` by subtracting a scaled
 // inner cavity extending above the top face via exact CSG cut -> guaranteed WT=ok, NM=0, B=0!
 align 4
-mesh_shell:
+shell:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -2696,141 +2696,141 @@ mesh_shell:
 
             a0 = src
             addr_stack @a1, frame.inv
-            invoke em.mesh_compute_aabb
+            invoke em.compute_aabb
 
             // Compute AABB extents & validate 0 < 2*thick < dx, dy
             addr_stack @t0, frame.inv
             a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
             a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[stack + frame.dx] = r0
 
             addr_stack @t0, frame.inv
             a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
             a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[stack + frame.dy] = r0
 
             addr_stack @t0, frame.inv
             a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
             a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[stack + frame.dz] = r0
 
             a0 = thick
             movi @a1, fm.F64_TWO
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.two_t] = r0
 
             a0 = thick
             movi @a1, fm.F64_ZERO
-            invoke fm.f64_cmp_le
+            invoke fm.cmp_le
             if r0 ~= 0 then
                 r0 = abi0.REGI_ERR_INVAL
             else
                 a0 = mem64[stack + frame.dx]
                 a1 = mem64[stack + frame.two_t]
-                invoke fm.f64_cmp_le
+                invoke fm.cmp_le
                 if r0 ~= 0 then
                     r0 = abi0.REGI_ERR_INVAL
                 else
                     a0 = mem64[stack + frame.dy]
                     a1 = mem64[stack + frame.two_t]
-                    invoke fm.f64_cmp_le
+                    invoke fm.cmp_le
                     if r0 ~= 0 then
                         r0 = abi0.REGI_ERR_INVAL
                     else
                         addr_stack @inner, frame.inner_mesh
                         a0 = inner
                         a1 = src
-                        invoke em.mesh_clone
+                        invoke em.clone
                         if r0 == 0 then
                             addr_stack @t0, frame.inv
                             a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
                             a1 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
-                            invoke fm.f64_add
+                            invoke fm.add
                             a0 := r0
                             movi @a1, fm.F64_HALF
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.cx] = r0
 
                             addr_stack @t0, frame.inv
                             a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
                             a1 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
-                            invoke fm.f64_add
+                            invoke fm.add
                             a0 := r0
                             movi @a1, fm.F64_HALF
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.cy] = r0
 
                             addr_stack @t0, frame.inv
                             a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
                             a1 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
-                            invoke fm.f64_add
+                            invoke fm.add
                             a0 := r0
                             movi @a1, fm.F64_HALF
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.cz] = r0
 
                             // Scale factors: sx = (dx - 2*t) / dx, sy = (dy - 2*t) / dy, sz = 1.0 (shifted +t in Z so top opens cleanly!)
                             a0 = mem64[stack + frame.dx]
                             a1 = mem64[stack + frame.two_t]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = mem64[stack + frame.dx]
-                            invoke fm.f64_div
+                            invoke fm.div
                             mem64[stack + frame.sx] = r0
 
                             a0 = mem64[stack + frame.dy]
                             a1 = mem64[stack + frame.two_t]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = mem64[stack + frame.dy]
-                            invoke fm.f64_div
+                            invoke fm.div
                             mem64[stack + frame.sy] = r0
 
                             // Translate inner to origin -> scale (sx, sy, 1.0) -> translate back + (0, 0, +thick)
                             a0 = mem64[stack + frame.cx]
-                            invoke fm.f64_neg
+                            invoke fm.neg
                             mem64[stack + frame.dx] = r0
                             a0 = mem64[stack + frame.cy]
-                            invoke fm.f64_neg
+                            invoke fm.neg
                             mem64[stack + frame.dy] = r0
                             a0 = mem64[stack + frame.cz]
-                            invoke fm.f64_neg
+                            invoke fm.neg
                             mem64[stack + frame.dz] = r0
 
                             a0 = inner
                             a1 = mem64[stack + frame.dx]
                             a2 = mem64[stack + frame.dy]
                             a3 = mem64[stack + frame.dz]
-                            invoke em.mesh_move
+                            invoke em.move
 
                             a0 = inner
                             a1 = mem64[stack + frame.sx]
                             a2 = mem64[stack + frame.sy]
                             movi @a3, fm.F64_ONE
-                            invoke em.mesh_scale
+                            invoke em.scale
 
                             a0 = mem64[stack + frame.cz]
                             a1 = thick
-                            invoke fm.f64_add
+                            invoke fm.add
                             a3 = r0
                             a0 = inner
                             a1 = mem64[stack + frame.cx]
                             a2 = mem64[stack + frame.cy]
-                            invoke em.mesh_move
+                            invoke em.move
 
                             // Subtract inner cavity from src -> open-top hollow enclosure!
                             a0 = src
                             a1 = inner
                             a2 = CsgOp.CUT
                             a3 = mout
-                            invoke csg_boolean
+                            invoke boolean
                             mem64[stack + frame.res] = r0
 
                             a0 = inner
-                            invoke em.mesh_free
+                            invoke em.free
                             r0 = mem64[stack + frame.res]
                         end
                     end

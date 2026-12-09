@@ -337,7 +337,7 @@ _pt_bvh2_build:
                 mem64[stack + frame.bmin + 8] = t0
                 mem64[stack + frame.bmin + 16] = t0
                 a0 = t0
-                invoke fm.f64_neg
+                invoke fm.neg
                 mem64[stack + frame.bmax + 0] = r0
                 mem64[stack + frame.bmax + 8] = r0
                 mem64[stack + frame.bmax + 16] = r0
@@ -352,46 +352,46 @@ _pt_bvh2_build:
                     t0 += aabbs
                     mem64[stack + frame.ci] = t0
                     a0 = mem32[t0 + 0]
-                    invoke fm.f32_to_f64_bits
+                    invoke fm.from_f32
                     a0 := r0
                     a1 = mem64[stack + frame.bmin + 0]
-                    invoke fm.f64_min
+                    invoke fm.min
                     mem64[stack + frame.bmin + 0] = r0
                     t0 = mem64[stack + frame.ci]
                     a0 = mem32[t0 + 4]
-                    invoke fm.f32_to_f64_bits
+                    invoke fm.from_f32
                     a0 := r0
                     a1 = mem64[stack + frame.bmin + 8]
-                    invoke fm.f64_min
+                    invoke fm.min
                     mem64[stack + frame.bmin + 8] = r0
                     t0 = mem64[stack + frame.ci]
                     a0 = mem32[t0 + 8]
-                    invoke fm.f32_to_f64_bits
+                    invoke fm.from_f32
                     a0 := r0
                     a1 = mem64[stack + frame.bmin + 16]
-                    invoke fm.f64_min
+                    invoke fm.min
                     mem64[stack + frame.bmin + 16] = r0
 
                     t0 = mem64[stack + frame.ci]
                     a0 = mem32[t0 + 12]
-                    invoke fm.f32_to_f64_bits
+                    invoke fm.from_f32
                     a0 := r0
                     a1 = mem64[stack + frame.bmax + 0]
-                    invoke fm.f64_max
+                    invoke fm.max
                     mem64[stack + frame.bmax + 0] = r0
                     t0 = mem64[stack + frame.ci]
                     a0 = mem32[t0 + 16]
-                    invoke fm.f32_to_f64_bits
+                    invoke fm.from_f32
                     a0 := r0
                     a1 = mem64[stack + frame.bmax + 8]
-                    invoke fm.f64_max
+                    invoke fm.max
                     mem64[stack + frame.bmax + 8] = r0
                     t0 = mem64[stack + frame.ci]
                     a0 = mem32[t0 + 20]
-                    invoke fm.f32_to_f64_bits
+                    invoke fm.from_f32
                     a0 := r0
                     a1 = mem64[stack + frame.bmax + 16]
-                    invoke fm.f64_max
+                    invoke fm.max
                     mem64[stack + frame.bmax + 16] = r0
 
                     idx += 1
@@ -399,22 +399,22 @@ _pt_bvh2_build:
                 end
 
                 a0 = mem64[stack + frame.bmin + 0]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[nodes + Bvh2Node.min_x] = r0:32
                 a0 = mem64[stack + frame.bmin + 8]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[nodes + Bvh2Node.min_y] = r0:32
                 a0 = mem64[stack + frame.bmin + 16]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[nodes + Bvh2Node.min_z] = r0:32
                 a0 = mem64[stack + frame.bmax + 0]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[nodes + Bvh2Node.max_x] = r0:32
                 a0 = mem64[stack + frame.bmax + 8]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[nodes + Bvh2Node.max_y] = r0:32
                 a0 = mem64[stack + frame.bmax + 16]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[nodes + Bvh2Node.max_z] = r0:32
                 t0 = 0
                 mem32[nodes + Bvh2Node.left_or_first] = t0:32
@@ -456,7 +456,7 @@ _pt_bvh2_build:
                             mem64[stack + frame.cmin + 8] = t0
                             mem64[stack + frame.cmin + 16] = t0
                             a0 = t0
-                            invoke fm.f64_neg
+                            invoke fm.neg
                             mem64[stack + frame.cmax + 0] = r0
                             mem64[stack + frame.cmax + 8] = r0
                             mem64[stack + frame.cmax + 16] = r0
@@ -475,64 +475,64 @@ _pt_bvh2_build:
 
                                 // X: c2 = bmin_x + bmax_x
                                 a0 = mem32[t0 + 0]
-                                invoke fm.f32_to_f64_bits
+                                invoke fm.from_f32
                                 mem64[stack + frame.mid] = r0
                                 t0 = mem64[stack + frame.ci]
                                 a0 = mem32[t0 + 12]
-                                invoke fm.f32_to_f64_bits
+                                invoke fm.from_f32
                                 a0 := r0
                                 a1 = mem64[stack + frame.mid]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[stack + frame.mid] = r0
                                 a0 := r0
                                 a1 = mem64[stack + frame.cmin + 0]
-                                invoke fm.f64_min
+                                invoke fm.min
                                 mem64[stack + frame.cmin + 0] = r0
                                 a0 = mem64[stack + frame.mid]
                                 a1 = mem64[stack + frame.cmax + 0]
-                                invoke fm.f64_max
+                                invoke fm.max
                                 mem64[stack + frame.cmax + 0] = r0
 
                                 // Y
                                 t0 = mem64[stack + frame.ci]
                                 a0 = mem32[t0 + 4]
-                                invoke fm.f32_to_f64_bits
+                                invoke fm.from_f32
                                 mem64[stack + frame.mid] = r0
                                 t0 = mem64[stack + frame.ci]
                                 a0 = mem32[t0 + 16]
-                                invoke fm.f32_to_f64_bits
+                                invoke fm.from_f32
                                 a0 := r0
                                 a1 = mem64[stack + frame.mid]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[stack + frame.mid] = r0
                                 a0 := r0
                                 a1 = mem64[stack + frame.cmin + 8]
-                                invoke fm.f64_min
+                                invoke fm.min
                                 mem64[stack + frame.cmin + 8] = r0
                                 a0 = mem64[stack + frame.mid]
                                 a1 = mem64[stack + frame.cmax + 8]
-                                invoke fm.f64_max
+                                invoke fm.max
                                 mem64[stack + frame.cmax + 8] = r0
 
                                 // Z
                                 t0 = mem64[stack + frame.ci]
                                 a0 = mem32[t0 + 8]
-                                invoke fm.f32_to_f64_bits
+                                invoke fm.from_f32
                                 mem64[stack + frame.mid] = r0
                                 t0 = mem64[stack + frame.ci]
                                 a0 = mem32[t0 + 20]
-                                invoke fm.f32_to_f64_bits
+                                invoke fm.from_f32
                                 a0 := r0
                                 a1 = mem64[stack + frame.mid]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[stack + frame.mid] = r0
                                 a0 := r0
                                 a1 = mem64[stack + frame.cmin + 16]
-                                invoke fm.f64_min
+                                invoke fm.min
                                 mem64[stack + frame.cmin + 16] = r0
                                 a0 = mem64[stack + frame.mid]
                                 a1 = mem64[stack + frame.cmax + 16]
-                                invoke fm.f64_max
+                                invoke fm.max
                                 mem64[stack + frame.cmax + 16] = r0
 
                                 idx += 1
@@ -542,18 +542,18 @@ _pt_bvh2_build:
                             // Pick longest centroid axis
                             a0 = mem64[stack + frame.cmax + 0]
                             a1 = mem64[stack + frame.cmin + 0]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.best_ext] = r0
                             t0 = 0
                             mem64[stack + frame.ax] = t0
 
                             a0 = mem64[stack + frame.cmax + 8]
                             a1 = mem64[stack + frame.cmin + 8]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.mid] = r0
                             a0 := r0
                             a1 = mem64[stack + frame.best_ext]
-                            invoke fm.f64_cmp_gt
+                            invoke fm.cmp_gt
                             if r0 ~= 0 then
                                 t0 = mem64[stack + frame.mid]
                                 mem64[stack + frame.best_ext] = t0
@@ -563,11 +563,11 @@ _pt_bvh2_build:
 
                             a0 = mem64[stack + frame.cmax + 16]
                             a1 = mem64[stack + frame.cmin + 16]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.mid] = r0
                             a0 := r0
                             a1 = mem64[stack + frame.best_ext]
-                            invoke fm.f64_cmp_gt
+                            invoke fm.cmp_gt
                             if r0 ~= 0 then
                                 t0 = mem64[stack + frame.mid]
                                 mem64[stack + frame.best_ext] = t0
@@ -578,7 +578,7 @@ _pt_bvh2_build:
                             // If best_ext > 1e-8, partition around centroid midpoint; else median split
                             a0 = mem64[stack + frame.best_ext]
                             movi @a1, PT_F64_EPS
-                            invoke fm.f64_cmp_gt
+                            invoke fm.cmp_gt
                             if r0 ~= 0 then
                                 t0 = mem64[stack + frame.ax]
                                 t0 <<= 3
@@ -586,10 +586,10 @@ _pt_bvh2_build:
                                 a0 = mem64[a2 + t0]
                                 addr_stack @a2, frame.cmax
                                 a1 = mem64[a2 + t0]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 a0 := r0
                                 movi @a1, PT_F64_HALF
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 mem64[stack + frame.mid] = r0
 
                                 // In-place partition order[first .. first+cnt-1]
@@ -613,17 +613,17 @@ _pt_bvh2_build:
                                     a0 += t1
                                     mem64[stack + frame.ci] = a0
                                     a0 = mem32[a0 + 0]
-                                    invoke fm.f32_to_f64_bits
+                                    invoke fm.from_f32
                                     mem64[stack + frame.best_ext] = r0
                                     t1 = mem64[stack + frame.ci]
                                     a0 = mem32[t1 + 12]
-                                    invoke fm.f32_to_f64_bits
+                                    invoke fm.from_f32
                                     a0 := r0
                                     a1 = mem64[stack + frame.best_ext]
-                                    invoke fm.f64_add
+                                    invoke fm.add
                                     a0 := r0
                                     a1 = mem64[stack + frame.mid]
-                                    invoke fm.f64_cmp_lt
+                                    invoke fm.cmp_lt
                                     if r0 ~= 0 then
                                         t0 = mem64[stack + frame.lo]
                                         t0 += 1
@@ -716,7 +716,7 @@ _pt_bvh2_build:
                                 mem64[stack + frame.bmin + 8] = t0
                                 mem64[stack + frame.bmin + 16] = t0
                                 a0 = t0
-                                invoke fm.f64_neg
+                                invoke fm.neg
                                 mem64[stack + frame.bmax + 0] = r0
                                 mem64[stack + frame.bmax + 8] = r0
                                 mem64[stack + frame.bmax + 16] = r0
@@ -734,46 +734,46 @@ _pt_bvh2_build:
                                     mem64[stack + frame.ci] = t0
 
                                     a0 = mem32[t0 + 0]
-                                    invoke fm.f32_to_f64_bits
+                                    invoke fm.from_f32
                                     a0 := r0
                                     a1 = mem64[stack + frame.bmin + 0]
-                                    invoke fm.f64_min
+                                    invoke fm.min
                                     mem64[stack + frame.bmin + 0] = r0
                                     t0 = mem64[stack + frame.ci]
                                     a0 = mem32[t0 + 4]
-                                    invoke fm.f32_to_f64_bits
+                                    invoke fm.from_f32
                                     a0 := r0
                                     a1 = mem64[stack + frame.bmin + 8]
-                                    invoke fm.f64_min
+                                    invoke fm.min
                                     mem64[stack + frame.bmin + 8] = r0
                                     t0 = mem64[stack + frame.ci]
                                     a0 = mem32[t0 + 8]
-                                    invoke fm.f32_to_f64_bits
+                                    invoke fm.from_f32
                                     a0 := r0
                                     a1 = mem64[stack + frame.bmin + 16]
-                                    invoke fm.f64_min
+                                    invoke fm.min
                                     mem64[stack + frame.bmin + 16] = r0
 
                                     t0 = mem64[stack + frame.ci]
                                     a0 = mem32[t0 + 12]
-                                    invoke fm.f32_to_f64_bits
+                                    invoke fm.from_f32
                                     a0 := r0
                                     a1 = mem64[stack + frame.bmax + 0]
-                                    invoke fm.f64_max
+                                    invoke fm.max
                                     mem64[stack + frame.bmax + 0] = r0
                                     t0 = mem64[stack + frame.ci]
                                     a0 = mem32[t0 + 16]
-                                    invoke fm.f32_to_f64_bits
+                                    invoke fm.from_f32
                                     a0 := r0
                                     a1 = mem64[stack + frame.bmax + 8]
-                                    invoke fm.f64_max
+                                    invoke fm.max
                                     mem64[stack + frame.bmax + 8] = r0
                                     t0 = mem64[stack + frame.ci]
                                     a0 = mem32[t0 + 20]
-                                    invoke fm.f32_to_f64_bits
+                                    invoke fm.from_f32
                                     a0 := r0
                                     a1 = mem64[stack + frame.bmax + 16]
-                                    invoke fm.f64_max
+                                    invoke fm.max
                                     mem64[stack + frame.bmax + 16] = r0
 
                                     idx += 1
@@ -781,27 +781,27 @@ _pt_bvh2_build:
                                 end
 
                                 a0 = mem64[stack + frame.bmin + 0]
-                                invoke fm.f64_to_f32_bits
+                                invoke fm.to_f32
                                 t1 = mem64[stack + frame.mid]
                                 mem32[t1 + Bvh2Node.min_x] = r0:32
                                 a0 = mem64[stack + frame.bmin + 8]
-                                invoke fm.f64_to_f32_bits
+                                invoke fm.to_f32
                                 t1 = mem64[stack + frame.mid]
                                 mem32[t1 + Bvh2Node.min_y] = r0:32
                                 a0 = mem64[stack + frame.bmin + 16]
-                                invoke fm.f64_to_f32_bits
+                                invoke fm.to_f32
                                 t1 = mem64[stack + frame.mid]
                                 mem32[t1 + Bvh2Node.min_z] = r0:32
                                 a0 = mem64[stack + frame.bmax + 0]
-                                invoke fm.f64_to_f32_bits
+                                invoke fm.to_f32
                                 t1 = mem64[stack + frame.mid]
                                 mem32[t1 + Bvh2Node.max_x] = r0:32
                                 a0 = mem64[stack + frame.bmax + 8]
-                                invoke fm.f64_to_f32_bits
+                                invoke fm.to_f32
                                 t1 = mem64[stack + frame.mid]
                                 mem32[t1 + Bvh2Node.max_y] = r0:32
                                 a0 = mem64[stack + frame.bmax + 16]
-                                invoke fm.f64_to_f32_bits
+                                invoke fm.to_f32
                                 t1 = mem64[stack + frame.mid]
                                 mem32[t1 + Bvh2Node.max_z] = r0:32
 
@@ -1016,14 +1016,14 @@ pt_scene_build_bvh:
                                         a0 = mem64[a4 + t0]
                                         t0 = mem64[stack + frame.v1]
                                         a1 = mem64[a4 + t0]
-                                        invoke fm.f64_min
+                                        invoke fm.min
                                         a0 := r0
                                         a4 = mem64[stack + frame.voff]
                                         t0 = mem64[stack + frame.v2]
                                         a1 = mem64[a4 + t0]
-                                        invoke fm.f64_min
+                                        invoke fm.min
                                         a0 := r0
-                                        invoke fm.f64_to_f32_bits
+                                        invoke fm.to_f32
                                         t1 = mem64[stack + frame.dst_aabb]
                                         mem32[t1 + 0] = r0:32
 
@@ -1032,14 +1032,14 @@ pt_scene_build_bvh:
                                         a0 = mem64[a4 + t0]
                                         t0 = mem64[stack + frame.v1]
                                         a1 = mem64[a4 + t0]
-                                        invoke fm.f64_max
+                                        invoke fm.max
                                         a0 := r0
                                         a4 = mem64[stack + frame.voff]
                                         t0 = mem64[stack + frame.v2]
                                         a1 = mem64[a4 + t0]
-                                        invoke fm.f64_max
+                                        invoke fm.max
                                         a0 := r0
-                                        invoke fm.f64_to_f32_bits
+                                        invoke fm.to_f32
                                         t1 = mem64[stack + frame.dst_aabb]
                                         mem32[t1 + 12] = r0:32
 
@@ -1051,14 +1051,14 @@ pt_scene_build_bvh:
                                         a0 = mem64[a4 + t0]
                                         t0 = mem64[stack + frame.v1]
                                         a1 = mem64[a4 + t0]
-                                        invoke fm.f64_min
+                                        invoke fm.min
                                         a0 := r0
                                         a4 = mem64[stack + frame.voff]
                                         t0 = mem64[stack + frame.v2]
                                         a1 = mem64[a4 + t0]
-                                        invoke fm.f64_min
+                                        invoke fm.min
                                         a0 := r0
-                                        invoke fm.f64_to_f32_bits
+                                        invoke fm.to_f32
                                         t1 = mem64[stack + frame.dst_aabb]
                                         mem32[t1 + 4] = r0:32
 
@@ -1067,14 +1067,14 @@ pt_scene_build_bvh:
                                         a0 = mem64[a4 + t0]
                                         t0 = mem64[stack + frame.v1]
                                         a1 = mem64[a4 + t0]
-                                        invoke fm.f64_max
+                                        invoke fm.max
                                         a0 := r0
                                         a4 = mem64[stack + frame.voff]
                                         t0 = mem64[stack + frame.v2]
                                         a1 = mem64[a4 + t0]
-                                        invoke fm.f64_max
+                                        invoke fm.max
                                         a0 := r0
-                                        invoke fm.f64_to_f32_bits
+                                        invoke fm.to_f32
                                         t1 = mem64[stack + frame.dst_aabb]
                                         mem32[t1 + 16] = r0:32
 
@@ -1086,14 +1086,14 @@ pt_scene_build_bvh:
                                         a0 = mem64[a4 + t0]
                                         t0 = mem64[stack + frame.v1]
                                         a1 = mem64[a4 + t0]
-                                        invoke fm.f64_min
+                                        invoke fm.min
                                         a0 := r0
                                         a4 = mem64[stack + frame.voff]
                                         t0 = mem64[stack + frame.v2]
                                         a1 = mem64[a4 + t0]
-                                        invoke fm.f64_min
+                                        invoke fm.min
                                         a0 := r0
-                                        invoke fm.f64_to_f32_bits
+                                        invoke fm.to_f32
                                         t1 = mem64[stack + frame.dst_aabb]
                                         mem32[t1 + 8] = r0:32
 
@@ -1102,14 +1102,14 @@ pt_scene_build_bvh:
                                         a0 = mem64[a4 + t0]
                                         t0 = mem64[stack + frame.v1]
                                         a1 = mem64[a4 + t0]
-                                        invoke fm.f64_max
+                                        invoke fm.max
                                         a0 := r0
                                         a4 = mem64[stack + frame.voff]
                                         t0 = mem64[stack + frame.v2]
                                         a1 = mem64[a4 + t0]
-                                        invoke fm.f64_max
+                                        invoke fm.max
                                         a0 := r0
-                                        invoke fm.f64_to_f32_bits
+                                        invoke fm.to_f32
                                         t1 = mem64[stack + frame.dst_aabb]
                                         mem32[t1 + 20] = r0:32
 
@@ -1195,31 +1195,31 @@ pt_scene_add_mesh:
 
                 a0 = mp
                 addr_stack @a1, frame.inv
-                invoke em.mesh_compute_invariants
+                invoke em.compute_invariants
 
                 addr_stack @t0, frame.inv
                 a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.bmin_x] = r0:32
                 addr_stack @t0, frame.inv
                 a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.bmin_y] = r0:32
                 addr_stack @t0, frame.inv
                 a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.bmin_z] = r0:32
                 addr_stack @t0, frame.inv
                 a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.bmax_x] = r0:32
                 addr_stack @t0, frame.inv
                 a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.bmax_y] = r0:32
                 addr_stack @t0, frame.inv
                 a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.bmax_z] = r0:32
 
                 mem64[ip + RayInstance.body_ptr] = mp
@@ -1283,67 +1283,67 @@ pt_scene_add_sdf:
 
                 // World AABB = df.bbox + offset
                 a0 = mem32[df + tv.DistanceField.bbox_min + 0]
-                invoke fm.f32_to_f64_bits
+                invoke fm.from_f32
                 a0 := r0
                 a1 = mem64[stack + frame.ox]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.bmin_x] = r0:32
 
                 a0 = mem32[df + tv.DistanceField.bbox_min + 4]
-                invoke fm.f32_to_f64_bits
+                invoke fm.from_f32
                 a0 := r0
                 a1 = mem64[stack + frame.oy]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.bmin_y] = r0:32
 
                 a0 = mem32[df + tv.DistanceField.bbox_min + 8]
-                invoke fm.f32_to_f64_bits
+                invoke fm.from_f32
                 a0 := r0
                 a1 = mem64[stack + frame.oz]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.bmin_z] = r0:32
 
                 a0 = mem32[df + tv.DistanceField.bbox_max + 0]
-                invoke fm.f32_to_f64_bits
+                invoke fm.from_f32
                 a0 := r0
                 a1 = mem64[stack + frame.ox]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.bmax_x] = r0:32
 
                 a0 = mem32[df + tv.DistanceField.bbox_max + 4]
-                invoke fm.f32_to_f64_bits
+                invoke fm.from_f32
                 a0 := r0
                 a1 = mem64[stack + frame.oy]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.bmax_y] = r0:32
 
                 a0 = mem32[df + tv.DistanceField.bbox_max + 8]
-                invoke fm.f32_to_f64_bits
+                invoke fm.from_f32
                 a0 := r0
                 a1 = mem64[stack + frame.oz]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.bmax_z] = r0:32
 
                 a0 = mem64[stack + frame.ox]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.off_x] = r0:32
                 a0 = mem64[stack + frame.oy]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.off_y] = r0:32
                 a0 = mem64[stack + frame.oz]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.off_z] = r0:32
 
                 t0 = mem32[df + tv.DistanceField.lipschitz_global]
@@ -1425,45 +1425,45 @@ pt_scene_add_voxel:
                     movi @a0, PT_F64_ONE
                 end
                 mem64[stack + frame.ext] = a0
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.pitch_l] = r0:32
                 a0 = mem64[stack + frame.dim]
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 a0 := r0
                 a1 = mem64[stack + frame.ext]
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.ext] = r0
 
                 a0 = mem64[stack + frame.ox]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.off_x] = r0:32
                 mem32[ip + RayInstance.bmin_x] = r0:32
                 a0 = mem64[stack + frame.oy]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.off_y] = r0:32
                 mem32[ip + RayInstance.bmin_y] = r0:32
                 a0 = mem64[stack + frame.oz]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.off_z] = r0:32
                 mem32[ip + RayInstance.bmin_z] = r0:32
 
                 a0 = mem64[stack + frame.ox]
                 a1 = mem64[stack + frame.ext]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.bmax_x] = r0:32
                 a0 = mem64[stack + frame.oy]
                 a1 = mem64[stack + frame.ext]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.bmax_y] = r0:32
                 a0 = mem64[stack + frame.oz]
                 a1 = mem64[stack + frame.ext]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[ip + RayInstance.bmax_z] = r0:32
 
                 mem64[ip + RayInstance.body_ptr] = tree
@@ -1513,10 +1513,10 @@ _pt_ray_precompute_inv:
                 t0 += 24
                 a0 = mem64[ray + t0]
                 mem64[stack + frame.dval] = a0
-                invoke fm.f64_abs
+                invoke fm.abs
                 a0 := r0
                 movi @a1, PT_F64_INV_EPS
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 ~= 0 then
                     t0 = mem64[stack + frame.dval]
                     if t0 <s 0 then
@@ -1527,7 +1527,7 @@ _pt_ray_precompute_inv:
                 else
                     movi @a0, PT_F64_ONE
                     a1 = mem64[stack + frame.dval]
-                    invoke fm.f64_div
+                    invoke fm.div
                 end
                 t0 = axi
                 t0 <<= 3
@@ -1562,57 +1562,57 @@ _pt_aabb_intersect_inv:
                 t0 = axi
                 t0 <<= 2
                 a0 = mem32[bminp + t0]
-                invoke fm.f32_to_f64_bits
+                invoke fm.from_f32
                 t0 = axi
                 t0 <<= 3
                 a0 := r0
                 a1 = mem64[rinv + t0]
-                invoke fm.f64_sub
+                invoke fm.sub
                 t0 = axi
                 t0 <<= 3
                 t0 += 24
                 a0 := r0
                 a1 = mem64[rinv + t0]
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.ta] = r0
 
                 t0 = axi
                 t0 <<= 2
                 a1 = mem64[stack + frame.bmaxp]
                 a0 = mem32[a1 + t0]
-                invoke fm.f32_to_f64_bits
+                invoke fm.from_f32
                 t0 = axi
                 t0 <<= 3
                 a0 := r0
                 a1 = mem64[rinv + t0]
-                invoke fm.f64_sub
+                invoke fm.sub
                 t0 = axi
                 t0 <<= 3
                 t0 += 24
                 a0 := r0
                 a1 = mem64[rinv + t0]
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.tb] = r0
 
                 a0 = mem64[stack + frame.ta]
                 a1 = mem64[stack + frame.tb]
-                invoke fm.f64_min
+                invoke fm.min
                 a0 := r0
                 a1 = mem64[stack + frame.tmin]
-                invoke fm.f64_max
+                invoke fm.max
                 mem64[stack + frame.tmin] = r0
 
                 a0 = mem64[stack + frame.ta]
                 a1 = mem64[stack + frame.tb]
-                invoke fm.f64_max
+                invoke fm.max
                 a0 := r0
                 a1 = mem64[stack + frame.tmax]
-                invoke fm.f64_min
+                invoke fm.min
                 mem64[stack + frame.tmax] = r0
 
                 a0 = mem64[stack + frame.tmin]
                 a1 = mem64[stack + frame.tmax]
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     ok = 0
                     break
@@ -1680,7 +1680,7 @@ _pt_hit_tri_one:
             a0 = mem64[a0 + a1]
             addr_stack @t0, frame.v0
             a1 = mem64[t0 + 0]
-            invoke fm.f64_sub
+            invoke fm.sub
             addr_stack @t0, frame.e1
             mem64[t0 + 0] = r0
             a1 = mem64[stack + frame.th]
@@ -1688,7 +1688,7 @@ _pt_hit_tri_one:
             a0 = mem64[a0 + a1]
             addr_stack @t0, frame.v0
             a1 = mem64[t0 + 8]
-            invoke fm.f64_sub
+            invoke fm.sub
             addr_stack @t0, frame.e1
             mem64[t0 + 8] = r0
             a1 = mem64[stack + frame.th]
@@ -1696,7 +1696,7 @@ _pt_hit_tri_one:
             a0 = mem64[a0 + a1]
             addr_stack @t0, frame.v0
             a1 = mem64[t0 + 16]
-            invoke fm.f64_sub
+            invoke fm.sub
             addr_stack @t0, frame.e1
             mem64[t0 + 16] = r0
 
@@ -1711,7 +1711,7 @@ _pt_hit_tri_one:
             a0 = mem64[a0 + a1]
             addr_stack @t0, frame.v0
             a1 = mem64[t0 + 0]
-            invoke fm.f64_sub
+            invoke fm.sub
             addr_stack @t0, frame.e2
             mem64[t0 + 0] = r0
             a1 = mem64[stack + frame.th]
@@ -1719,7 +1719,7 @@ _pt_hit_tri_one:
             a0 = mem64[a0 + a1]
             addr_stack @t0, frame.v0
             a1 = mem64[t0 + 8]
-            invoke fm.f64_sub
+            invoke fm.sub
             addr_stack @t0, frame.e2
             mem64[t0 + 8] = r0
             a1 = mem64[stack + frame.th]
@@ -1727,7 +1727,7 @@ _pt_hit_tri_one:
             a0 = mem64[a0 + a1]
             addr_stack @t0, frame.v0
             a1 = mem64[t0 + 16]
-            invoke fm.f64_sub
+            invoke fm.sub
             addr_stack @t0, frame.e2
             mem64[t0 + 16] = r0
 
@@ -1742,33 +1742,33 @@ _pt_hit_tri_one:
             invoke fm.vec3_dot
             mem64[stack + frame.det] = r0
             a0 := r0
-            invoke fm.f64_abs
+            invoke fm.abs
             a0 := r0
             movi @a1, PT_F64_EPS
-            invoke fm.f64_cmp_gt
+            invoke fm.cmp_gt
             if r0 ~= 0 then
                 movi @a0, PT_F64_ONE
                 a1 = mem64[stack + frame.det]
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[stack + frame.inv_det] = r0
 
                 // tvec = O - v0
                 a0 = mem64[ray + PtRay.ox]
                 addr_stack @t0, frame.v0
                 a1 = mem64[t0 + 0]
-                invoke fm.f64_sub
+                invoke fm.sub
                 addr_stack @t0, frame.tvec
                 mem64[t0 + 0] = r0
                 a0 = mem64[ray + PtRay.oy]
                 addr_stack @t0, frame.v0
                 a1 = mem64[t0 + 8]
-                invoke fm.f64_sub
+                invoke fm.sub
                 addr_stack @t0, frame.tvec
                 mem64[t0 + 8] = r0
                 a0 = mem64[ray + PtRay.oz]
                 addr_stack @t0, frame.v0
                 a1 = mem64[t0 + 16]
-                invoke fm.f64_sub
+                invoke fm.sub
                 addr_stack @t0, frame.tvec
                 mem64[t0 + 16] = r0
 
@@ -1778,15 +1778,15 @@ _pt_hit_tri_one:
                 invoke fm.vec3_dot
                 a0 := r0
                 a1 = mem64[stack + frame.inv_det]
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.u_b] = r0
                 a0 := r0
                 a1 = 0
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 == 0 then
                     a0 = mem64[stack + frame.u_b]
                     movi @a1, PT_F64_ONE
-                    invoke fm.f64_cmp_gt
+                    invoke fm.cmp_gt
                     if r0 == 0 then
                         // qvec = cross(tvec, e1); v = dot(D, qvec) * inv_det
                         addr_stack @a0, frame.tvec
@@ -1799,18 +1799,18 @@ _pt_hit_tri_one:
                         invoke fm.vec3_dot
                         a0 := r0
                         a1 = mem64[stack + frame.inv_det]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[stack + frame.v_b] = r0
                         a0 := r0
                         a1 = 0
-                        invoke fm.f64_cmp_lt
+                        invoke fm.cmp_lt
                         if r0 == 0 then
                             a0 = mem64[stack + frame.u_b]
                             a1 = mem64[stack + frame.v_b]
-                            invoke fm.f64_add
+                            invoke fm.add
                             a0 := r0
                             movi @a1, PT_F64_ONE
-                            invoke fm.f64_cmp_gt
+                            invoke fm.cmp_gt
                             if r0 == 0 then
                                 // t = dot(e2, qvec) * inv_det; check 1e-5 < t < best.t
                                 addr_stack @a0, frame.e2
@@ -1818,15 +1818,15 @@ _pt_hit_tri_one:
                                 invoke fm.vec3_dot
                                 a0 := r0
                                 a1 = mem64[stack + frame.inv_det]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 mem64[stack + frame.th] = r0
                                 a0 := r0
                                 movi @a1, PT_F64_SDF_TOL
-                                invoke fm.f64_cmp_gt
+                                invoke fm.cmp_gt
                                 if r0 ~= 0 then
                                     a0 = mem64[stack + frame.th]
                                     a1 = mem64[best + PtHit.t]
-                                    invoke fm.f64_cmp_lt
+                                    invoke fm.cmp_lt
                                     if r0 ~= 0 then
                                         t0 = mem64[stack + frame.th]
                                         mem64[best + PtHit.t] = t0
@@ -1844,24 +1844,24 @@ _pt_hit_tri_one:
                                         // Hit point P = O + t*D
                                         a0 = mem64[ray + PtRay.dx]
                                         a1 = mem64[stack + frame.th]
-                                        invoke fm.f64_mul
+                                        invoke fm.mul
                                         a0 := r0
                                         a1 = mem64[ray + PtRay.ox]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         mem64[best + PtHit.px] = r0
                                         a0 = mem64[ray + PtRay.dy]
                                         a1 = mem64[stack + frame.th]
-                                        invoke fm.f64_mul
+                                        invoke fm.mul
                                         a0 := r0
                                         a1 = mem64[ray + PtRay.oy]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         mem64[best + PtHit.py] = r0
                                         a0 = mem64[ray + PtRay.dz]
                                         a1 = mem64[stack + frame.th]
-                                        invoke fm.f64_mul
+                                        invoke fm.mul
                                         a0 := r0
                                         a1 = mem64[ray + PtRay.oz]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         mem64[best + PtHit.pz] = r0
 
                                         addr_stack @a0, frame.e1
@@ -1948,7 +1948,7 @@ _pt_hit_tri_mesh:
                 mem64[stack + frame.tl_e] = r0
                 a0 := r0
                 a1 := r1
-                invoke fm.f64_cmp_le
+                invoke fm.cmp_le
                 if r0 ~= 0 then
                     addr_stack @t0, frame.stk_id
                     t1 = 0
@@ -1973,7 +1973,7 @@ _pt_hit_tri_mesh:
 
                         // Prune if node_t_near >= best.t
                         a1 = mem64[best + PtHit.t]
-                        invoke fm.f64_cmp_lt
+                        invoke fm.cmp_lt
                         if r0 ~= 0 then
                             a0 = i
                             a0 <<= 5                        // * 32 B
@@ -2024,7 +2024,7 @@ _pt_hit_tri_mesh:
                                 mem64[stack + frame.tl_e] = r0
                                 a0 := r0
                                 a1 := r1
-                                invoke fm.f64_cmp_le
+                                invoke fm.cmp_le
                                 mem64[stack + frame.hit_l] = r0
 
                                 a1 = mem64[stack + frame.lof]
@@ -2041,7 +2041,7 @@ _pt_hit_tri_mesh:
                                 mem64[stack + frame.tr_e] = r0
                                 a0 := r0
                                 a1 := r1
-                                invoke fm.f64_cmp_le
+                                invoke fm.cmp_le
                                 mem64[stack + frame.hit_r] = r0
 
                                 t0 = mem64[stack + frame.hit_l]
@@ -2051,7 +2051,7 @@ _pt_hit_tri_mesh:
                                         // Both hit: visit nearer child first!
                                         a0 = mem64[stack + frame.tl_e]
                                         a1 = mem64[stack + frame.tr_e]
-                                        invoke fm.f64_cmp_le
+                                        invoke fm.cmp_le
                                         t0 = mem64[stack + frame.sp]
                                         if r0 ~= 0 then
                                             // Push right, then left
@@ -2177,38 +2177,38 @@ _pt_hit_sdf:
 
             // World->local translation offset & 1/L_max conservative step multiplier
             a0 = mem32[a1 + RayInstance.off_x]
-            invoke fm.f32_to_f64_bits
+            invoke fm.from_f32
             mem64[stack + frame.ox] = r0
             a1 = mem64[stack + frame.inst_p]
             a0 = mem32[a1 + RayInstance.off_y]
-            invoke fm.f32_to_f64_bits
+            invoke fm.from_f32
             mem64[stack + frame.oy] = r0
             a1 = mem64[stack + frame.inst_p]
             a0 = mem32[a1 + RayInstance.off_z]
-            invoke fm.f32_to_f64_bits
+            invoke fm.from_f32
             mem64[stack + frame.oz] = r0
             a1 = mem64[stack + frame.inst_p]
             a0 = mem32[a1 + RayInstance.pitch_l]
-            invoke fm.f32_to_f64_bits
+            invoke fm.from_f32
             a0 := r0
             movi @a1, PT_F64_ONE
-            invoke fm.f64_max
+            invoke fm.max
             a1 = r0
             movi @a0, PT_F64_ONE
-            invoke fm.f64_div
+            invoke fm.div
             mem64[stack + frame.inv_l] = r0
 
             // Clamp t_end <= best.t
             a0 = mem64[stack + frame.tend]
             a1 = mem64[best + PtHit.t]
-            invoke fm.f64_min
+            invoke fm.min
             mem64[stack + frame.tend] = r0
 
             stp = 0
             while stp <u 96 do
                 a0 = mem64[stack + frame.tcur]
                 a1 = mem64[stack + frame.tend]
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     break
                 end
@@ -2216,49 +2216,49 @@ _pt_hit_sdf:
                 // local_p = (ray.O + tcur*ray.D) - off
                 a0 = mem64[ray + PtRay.dx]
                 a1 = mem64[stack + frame.tcur]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[ray + PtRay.ox]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
                 a1 = mem64[stack + frame.ox]
-                invoke fm.f64_sub
+                invoke fm.sub
                 addr_stack @t0, frame.pt
                 mem64[t0 + 0] = r0
 
                 a0 = mem64[ray + PtRay.dy]
                 a1 = mem64[stack + frame.tcur]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[ray + PtRay.oy]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
                 a1 = mem64[stack + frame.oy]
-                invoke fm.f64_sub
+                invoke fm.sub
                 addr_stack @t0, frame.pt
                 mem64[t0 + 8] = r0
 
                 a0 = mem64[ray + PtRay.dz]
                 a1 = mem64[stack + frame.tcur]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[ray + PtRay.oz]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
                 a1 = mem64[stack + frame.oz]
-                invoke fm.f64_sub
+                invoke fm.sub
                 addr_stack @t0, frame.pt
                 mem64[t0 + 16] = r0
 
                 a0 = df
                 addr_stack @a1, frame.pt
-                invoke sdf.sdf_eval_point
+                invoke sdf.eval_point
                 mem64[stack + frame.d0] = r0
 
                 // Hit when d <= SDF_TOL (1e-5)
                 a0 := r0
                 movi @a1, PT_F64_SDF_TOL
-                invoke fm.f64_cmp_le
+                invoke fm.cmp_le
                 if r0 ~= 0 then
                     // Record closest SDF hit + central-difference normal!
                     t0 = mem64[stack + frame.tcur]
@@ -2279,17 +2279,17 @@ _pt_hit_sdf:
                     addr_stack @t0, frame.pt
                     a0 = mem64[t0 + 0]
                     a1 = mem64[stack + frame.ox]
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[best + PtHit.px] = r0
                     addr_stack @t0, frame.pt
                     a0 = mem64[t0 + 8]
                     a1 = mem64[stack + frame.oy]
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[best + PtHit.py] = r0
                     addr_stack @t0, frame.pt
                     a0 = mem64[t0 + 16]
                     a1 = mem64[stack + frame.oz]
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[best + PtHit.pz] = r0
 
                     // Forward-difference shading normal (d(p+h*ei) - d0) -> normalize
@@ -2297,15 +2297,15 @@ _pt_hit_sdf:
                     a0 = mem64[t0 + 0]
                     mem64[stack + frame.ox] = a0        // save local x
                     movi @a1, PT_F64_GRAD_H
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.pt
                     mem64[t0 + 0] = r0
                     a0 = df
                     addr_stack @a1, frame.pt
-                    invoke sdf.sdf_eval_point
+                    invoke sdf.eval_point
                     a0 := r0
                     a1 = mem64[stack + frame.d0]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     mem64[best + PtHit.nx] = r0
                     addr_stack @t0, frame.pt
                     a0 = mem64[stack + frame.ox]
@@ -2315,15 +2315,15 @@ _pt_hit_sdf:
                     a0 = mem64[t0 + 8]
                     mem64[stack + frame.oy] = a0
                     movi @a1, PT_F64_GRAD_H
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.pt
                     mem64[t0 + 8] = r0
                     a0 = df
                     addr_stack @a1, frame.pt
-                    invoke sdf.sdf_eval_point
+                    invoke sdf.eval_point
                     a0 := r0
                     a1 = mem64[stack + frame.d0]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     mem64[best + PtHit.ny] = r0
                     addr_stack @t0, frame.pt
                     a0 = mem64[stack + frame.oy]
@@ -2333,15 +2333,15 @@ _pt_hit_sdf:
                     a0 = mem64[t0 + 16]
                     mem64[stack + frame.oz] = a0
                     movi @a1, PT_F64_GRAD_H
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.pt
                     mem64[t0 + 16] = r0
                     a0 = df
                     addr_stack @a1, frame.pt
-                    invoke sdf.sdf_eval_point
+                    invoke sdf.eval_point
                     a0 := r0
                     a1 = mem64[stack + frame.d0]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     mem64[best + PtHit.nz] = r0
 
                     a0 = best
@@ -2354,10 +2354,10 @@ _pt_hit_sdf:
                 // Advance by certified safe step d0 / L_max
                 a0 = mem64[stack + frame.d0]
                 a1 = mem64[stack + frame.inv_l]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[stack + frame.tcur]
-                invoke fm.f64_add
+                invoke fm.add
                 mem64[stack + frame.tcur] = r0
 
                 stp += 1
@@ -2387,82 +2387,82 @@ pt_sdf_trace_exit:
             mem64[stack + frame.tcur] = t0
 
             a0 = mem32[a1 + RayInstance.off_x]
-            invoke fm.f32_to_f64_bits
+            invoke fm.from_f32
             mem64[stack + frame.ox] = r0
             a1 = mem64[stack + frame.inst_p]
             a0 = mem32[a1 + RayInstance.off_y]
-            invoke fm.f32_to_f64_bits
+            invoke fm.from_f32
             mem64[stack + frame.oy] = r0
             a1 = mem64[stack + frame.inst_p]
             a0 = mem32[a1 + RayInstance.off_z]
-            invoke fm.f32_to_f64_bits
+            invoke fm.from_f32
             mem64[stack + frame.oz] = r0
             a1 = mem64[stack + frame.inst_p]
             a0 = mem32[a1 + RayInstance.pitch_l]
-            invoke fm.f32_to_f64_bits
+            invoke fm.from_f32
             a0 := r0
             movi @a1, PT_F64_ONE
-            invoke fm.f64_max
+            invoke fm.max
             a1 = r0
             movi @a0, PT_F64_ONE
-            invoke fm.f64_div
+            invoke fm.div
             mem64[stack + frame.inv_l] = r0
 
             stp = 0
             while stp <u 96 do
                 a0 = mem64[stack + frame.tcur]
                 a1 = mem64[stack + frame.tmax]
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     break
                 end
 
                 a0 = mem64[ray + PtRay.dx]
                 a1 = mem64[stack + frame.tcur]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[ray + PtRay.ox]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
                 a1 = mem64[stack + frame.ox]
-                invoke fm.f64_sub
+                invoke fm.sub
                 addr_stack @t0, frame.pt
                 mem64[t0 + 0] = r0
 
                 a0 = mem64[ray + PtRay.dy]
                 a1 = mem64[stack + frame.tcur]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[ray + PtRay.oy]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
                 a1 = mem64[stack + frame.oy]
-                invoke fm.f64_sub
+                invoke fm.sub
                 addr_stack @t0, frame.pt
                 mem64[t0 + 8] = r0
 
                 a0 = mem64[ray + PtRay.dz]
                 a1 = mem64[stack + frame.tcur]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[ray + PtRay.oz]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
                 a1 = mem64[stack + frame.oz]
-                invoke fm.f64_sub
+                invoke fm.sub
                 addr_stack @t0, frame.pt
                 mem64[t0 + 16] = r0
 
                 // Inverted distance d_inv = -d(p): while inside, d_inv > 0; at boundary exit, d_inv <= SDF_TOL!
                 a0 = df
                 addr_stack @a1, frame.pt
-                invoke sdf.sdf_eval_point
+                invoke sdf.eval_point
                 a0 := r0
-                invoke fm.f64_neg
+                invoke fm.neg
                 mem64[stack + frame.d_inv] = r0
                 a0 := r0
                 movi @a1, PT_F64_SDF_TOL
-                invoke fm.f64_cmp_le
+                invoke fm.cmp_le
                 if r0 ~= 0 then
                     break
                 end
@@ -2470,13 +2470,13 @@ pt_sdf_trace_exit:
                 // Reuse stashed d_inv / L_max step (zero redundant sdf_eval_point!)
                 a0 = mem64[stack + frame.d_inv]
                 a1 = mem64[stack + frame.inv_l]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 movi @a1, PT_F64_SDF_TOL
-                invoke fm.f64_max
+                invoke fm.max
                 a0 := r0
                 a1 = mem64[stack + frame.tcur]
-                invoke fm.f64_add
+                invoke fm.add
                 mem64[stack + frame.tcur] = r0
                 stp += 1
             end
@@ -2514,25 +2514,25 @@ _pt_hit_voxel:
             mem64[stack + frame.last_ax] = t0
 
             a0 = mem32[a1 + RayInstance.pitch_l]
-            invoke fm.f32_to_f64_bits
+            invoke fm.from_f32
             mem64[stack + frame.pitch] = r0
             a1 = mem64[stack + frame.inst_p]
             a0 = mem32[a1 + RayInstance.off_x]
-            invoke fm.f32_to_f64_bits
+            invoke fm.from_f32
             mem64[stack + frame.ox] = r0
             a1 = mem64[stack + frame.inst_p]
             a0 = mem32[a1 + RayInstance.off_y]
-            invoke fm.f32_to_f64_bits
+            invoke fm.from_f32
             mem64[stack + frame.oy] = r0
             a1 = mem64[stack + frame.inst_p]
             a0 = mem32[a1 + RayInstance.off_z]
-            invoke fm.f32_to_f64_bits
+            invoke fm.from_f32
             mem64[stack + frame.oz] = r0
 
             // Clamp t_end <= best.t
             a0 = mem64[stack + frame.tend]
             a1 = mem64[best + PtHit.t]
-            invoke fm.f64_min
+            invoke fm.min
             mem64[stack + frame.tend] = r0
 
             // Determine which AABB entry slab (0=X, 1=Y, 2=Z) produced t_enter (tcur) for exact step-0 normal!
@@ -2547,17 +2547,17 @@ _pt_hit_voxel:
                 t0 <<= 3
                 t0 += 24
                 a0 = mem64[ray + t0]
-                invoke fm.f64_abs
+                invoke fm.abs
                 a0 := r0
                 movi @a1, PT_F64_EPS
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 == 0 then
                     t0 = stp
                     t0 <<= 3
                     t0 += 24
                     a0 = mem64[ray + t0]
                     a1 = 0
-                    invoke fm.f64_cmp_gt
+                    invoke fm.cmp_gt
                     a1 = mem64[stack + frame.inst_p]
                     t0 = stp
                     t0 <<= 2
@@ -2565,7 +2565,7 @@ _pt_hit_voxel:
                         t0 += 12                // bmax[stp]
                     end
                     a0 = mem32[a1 + t0]
-                    invoke fm.f32_to_f64_bits
+                    invoke fm.from_f32
                     mem64[stack + frame.tmy] = r0   // face
 
                     t0 = stp
@@ -2573,21 +2573,21 @@ _pt_hit_voxel:
                     t0 += 24
                     a0 = mem64[ray + t0]
                     a1 = mem64[stack + frame.tcur]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     t0 = stp
                     t0 <<= 3
                     a0 := r0
                     a1 = mem64[ray + t0]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
                     a1 = mem64[stack + frame.tmy]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
-                    invoke fm.f64_abs
+                    invoke fm.abs
                     mem64[stack + frame.tmz] = r0
                     a0 := r0
                     a1 = mem64[stack + frame.tmx]
-                    invoke fm.f64_cmp_lt
+                    invoke fm.cmp_lt
                     if r0 ~= 0 then
                         t0 = mem64[stack + frame.tmz]
                         mem64[stack + frame.tmx] = t0
@@ -2600,34 +2600,34 @@ _pt_hit_voxel:
             // Start point slightly inside entry slab: p0 = (O + (tcur + 1e-5)*D - off) / pitch
             a0 = mem64[stack + frame.tcur]
             movi @a1, PT_F64_SDF_TOL
-            invoke fm.f64_add
+            invoke fm.add
             mem64[stack + frame.tcur] = r0
 
             // Initialize X DDA
             a0 = mem64[ray + PtRay.dx]
             a1 = mem64[stack + frame.tcur]
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = mem64[ray + PtRay.ox]
-            invoke fm.f64_add
+            invoke fm.add
             a0 := r0
             a1 = mem64[stack + frame.ox]
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             a1 = mem64[stack + frame.pitch]
-            invoke fm.f64_div
+            invoke fm.div
             mem64[stack + frame.tmx] = r0           // local_fx
             a0 := r0
-            invoke fm.f64_floor
+            invoke fm.floor
             a0 := r0
-            invoke fm.f64_to_i64_trunc
+            invoke fm.to_i64_trunc
             mem64[stack + frame.ix] = r0
 
             a0 = mem64[ray + PtRay.dx]
-            invoke fm.f64_abs
+            invoke fm.abs
             a0 := r0
             movi @a1, PT_F64_EPS
-            invoke fm.f64_cmp_lt
+            invoke fm.cmp_lt
             if r0 ~= 0 then
                 t0 = 1
                 mem64[stack + frame.sx] = t0
@@ -2637,72 +2637,72 @@ _pt_hit_voxel:
             else
                 a0 = mem64[ray + PtRay.dx]
                 a1 = 0
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     t0 = 1
                     mem64[stack + frame.sx] = t0
                     a0 = mem64[stack + frame.ix]
                     a0 += 1
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a0 := r0
                     a1 = mem64[stack + frame.tmx]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                 else
                     t0 = -1
                     mem64[stack + frame.sx] = t0
                     a0 = mem64[stack + frame.ix]
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a1 = r0
                     a0 = mem64[stack + frame.tmx]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                 end
                 a0 := r0
                 a1 = mem64[stack + frame.pitch]
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.tmx] = r0
                 a0 = mem64[ray + PtRay.dx]
-                invoke fm.f64_abs
+                invoke fm.abs
                 a1 = r0
                 a0 = mem64[stack + frame.tmx]
-                invoke fm.f64_div
+                invoke fm.div
                 a0 := r0
                 a1 = mem64[stack + frame.tcur]
-                invoke fm.f64_add
+                invoke fm.add
                 mem64[stack + frame.tmx] = r0
 
                 a0 = mem64[ray + PtRay.dx]
-                invoke fm.f64_abs
+                invoke fm.abs
                 a1 = r0
                 a0 = mem64[stack + frame.pitch]
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[stack + frame.tdx] = r0
             end
 
             // Initialize Y DDA
             a0 = mem64[ray + PtRay.dy]
             a1 = mem64[stack + frame.tcur]
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = mem64[ray + PtRay.oy]
-            invoke fm.f64_add
+            invoke fm.add
             a0 := r0
             a1 = mem64[stack + frame.oy]
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             a1 = mem64[stack + frame.pitch]
-            invoke fm.f64_div
+            invoke fm.div
             mem64[stack + frame.tmy] = r0
             a0 := r0
-            invoke fm.f64_floor
+            invoke fm.floor
             a0 := r0
-            invoke fm.f64_to_i64_trunc
+            invoke fm.to_i64_trunc
             mem64[stack + frame.iy] = r0
 
             a0 = mem64[ray + PtRay.dy]
-            invoke fm.f64_abs
+            invoke fm.abs
             a0 := r0
             movi @a1, PT_F64_EPS
-            invoke fm.f64_cmp_lt
+            invoke fm.cmp_lt
             if r0 ~= 0 then
                 t0 = 1
                 mem64[stack + frame.sy] = t0
@@ -2712,72 +2712,72 @@ _pt_hit_voxel:
             else
                 a0 = mem64[ray + PtRay.dy]
                 a1 = 0
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     t0 = 1
                     mem64[stack + frame.sy] = t0
                     a0 = mem64[stack + frame.iy]
                     a0 += 1
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a0 := r0
                     a1 = mem64[stack + frame.tmy]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                 else
                     t0 = -1
                     mem64[stack + frame.sy] = t0
                     a0 = mem64[stack + frame.iy]
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a1 = r0
                     a0 = mem64[stack + frame.tmy]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                 end
                 a0 := r0
                 a1 = mem64[stack + frame.pitch]
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.tmy] = r0
                 a0 = mem64[ray + PtRay.dy]
-                invoke fm.f64_abs
+                invoke fm.abs
                 a1 = r0
                 a0 = mem64[stack + frame.tmy]
-                invoke fm.f64_div
+                invoke fm.div
                 a0 := r0
                 a1 = mem64[stack + frame.tcur]
-                invoke fm.f64_add
+                invoke fm.add
                 mem64[stack + frame.tmy] = r0
 
                 a0 = mem64[ray + PtRay.dy]
-                invoke fm.f64_abs
+                invoke fm.abs
                 a1 = r0
                 a0 = mem64[stack + frame.pitch]
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[stack + frame.tdy] = r0
             end
 
             // Initialize Z DDA
             a0 = mem64[ray + PtRay.dz]
             a1 = mem64[stack + frame.tcur]
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = mem64[ray + PtRay.oz]
-            invoke fm.f64_add
+            invoke fm.add
             a0 := r0
             a1 = mem64[stack + frame.oz]
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             a1 = mem64[stack + frame.pitch]
-            invoke fm.f64_div
+            invoke fm.div
             mem64[stack + frame.tmz] = r0
             a0 := r0
-            invoke fm.f64_floor
+            invoke fm.floor
             a0 := r0
-            invoke fm.f64_to_i64_trunc
+            invoke fm.to_i64_trunc
             mem64[stack + frame.iz] = r0
 
             a0 = mem64[ray + PtRay.dz]
-            invoke fm.f64_abs
+            invoke fm.abs
             a0 := r0
             movi @a1, PT_F64_EPS
-            invoke fm.f64_cmp_lt
+            invoke fm.cmp_lt
             if r0 ~= 0 then
                 t0 = 1
                 mem64[stack + frame.sz] = t0
@@ -2787,44 +2787,44 @@ _pt_hit_voxel:
             else
                 a0 = mem64[ray + PtRay.dz]
                 a1 = 0
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     t0 = 1
                     mem64[stack + frame.sz] = t0
                     a0 = mem64[stack + frame.iz]
                     a0 += 1
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a0 := r0
                     a1 = mem64[stack + frame.tmz]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                 else
                     t0 = -1
                     mem64[stack + frame.sz] = t0
                     a0 = mem64[stack + frame.iz]
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a1 = r0
                     a0 = mem64[stack + frame.tmz]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                 end
                 a0 := r0
                 a1 = mem64[stack + frame.pitch]
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.tmz] = r0
                 a0 = mem64[ray + PtRay.dz]
-                invoke fm.f64_abs
+                invoke fm.abs
                 a1 = r0
                 a0 = mem64[stack + frame.tmz]
-                invoke fm.f64_div
+                invoke fm.div
                 a0 := r0
                 a1 = mem64[stack + frame.tcur]
-                invoke fm.f64_add
+                invoke fm.add
                 mem64[stack + frame.tmz] = r0
 
                 a0 = mem64[ray + PtRay.dz]
-                invoke fm.f64_abs
+                invoke fm.abs
                 a1 = r0
                 a0 = mem64[stack + frame.pitch]
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[stack + frame.tdz] = r0
             end
 
@@ -2833,7 +2833,7 @@ _pt_hit_voxel:
             while stp <u 512 do
                 a0 = mem64[stack + frame.tcur]
                 a1 = mem64[stack + frame.tend]
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     break
                 end
@@ -2850,7 +2850,7 @@ _pt_hit_voxel:
                                 if a3 >=s 0 then
                                     if a3 <u t0 then
                                         a0 = tree
-                                        invoke bt.brick_get_voxel
+                                        invoke bt.get_voxel
                                         if r0 ~= 0 then
                                             // HIT non-empty voxel!
                                             mem32[best + PtHit.prim_id] = r0:32
@@ -2869,24 +2869,24 @@ _pt_hit_voxel:
                                             // World hit point
                                             a0 = mem64[ray + PtRay.dx]
                                             a1 = mem64[stack + frame.tcur]
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             a0 := r0
                                             a1 = mem64[ray + PtRay.ox]
-                                            invoke fm.f64_add
+                                            invoke fm.add
                                             mem64[best + PtHit.px] = r0
                                             a0 = mem64[ray + PtRay.dy]
                                             a1 = mem64[stack + frame.tcur]
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             a0 := r0
                                             a1 = mem64[ray + PtRay.oy]
-                                            invoke fm.f64_add
+                                            invoke fm.add
                                             mem64[best + PtHit.py] = r0
                                             a0 = mem64[ray + PtRay.dz]
                                             a1 = mem64[stack + frame.tcur]
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             a0 := r0
                                             a1 = mem64[ray + PtRay.oz]
-                                            invoke fm.f64_add
+                                            invoke fm.add
                                             mem64[best + PtHit.pz] = r0
 
                                             // Stepped outward face normal along last_ax (-step_sign)
@@ -2932,17 +2932,17 @@ _pt_hit_voxel:
                 // Advance along smallest (tmx, tmy, tmz)
                 a0 = mem64[stack + frame.tmx]
                 a1 = mem64[stack + frame.tmy]
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 ~= 0 then
                     a0 = mem64[stack + frame.tmx]
                     a1 = mem64[stack + frame.tmz]
-                    invoke fm.f64_cmp_lt
+                    invoke fm.cmp_lt
                     if r0 ~= 0 then
                         t0 = mem64[stack + frame.tmx]
                         mem64[stack + frame.tcur] = t0
                         a0 = t0
                         a1 = mem64[stack + frame.tdx]
-                        invoke fm.f64_add
+                        invoke fm.add
                         mem64[stack + frame.tmx] = r0
                         t0 = mem64[stack + frame.ix]
                         a0 = mem64[stack + frame.sx]
@@ -2955,7 +2955,7 @@ _pt_hit_voxel:
                         mem64[stack + frame.tcur] = t0
                         a0 = t0
                         a1 = mem64[stack + frame.tdz]
-                        invoke fm.f64_add
+                        invoke fm.add
                         mem64[stack + frame.tmz] = r0
                         t0 = mem64[stack + frame.iz]
                         a0 = mem64[stack + frame.sz]
@@ -2967,13 +2967,13 @@ _pt_hit_voxel:
                 else
                     a0 = mem64[stack + frame.tmy]
                     a1 = mem64[stack + frame.tmz]
-                    invoke fm.f64_cmp_lt
+                    invoke fm.cmp_lt
                     if r0 ~= 0 then
                         t0 = mem64[stack + frame.tmy]
                         mem64[stack + frame.tcur] = t0
                         a0 = t0
                         a1 = mem64[stack + frame.tdy]
-                        invoke fm.f64_add
+                        invoke fm.add
                         mem64[stack + frame.tmy] = r0
                         t0 = mem64[stack + frame.iy]
                         a0 = mem64[stack + frame.sy]
@@ -2986,7 +2986,7 @@ _pt_hit_voxel:
                         mem64[stack + frame.tcur] = t0
                         a0 = t0
                         a1 = mem64[stack + frame.tdz]
-                        invoke fm.f64_add
+                        invoke fm.add
                         mem64[stack + frame.tmz] = r0
                         t0 = mem64[stack + frame.iz]
                         a0 = mem64[stack + frame.sz]
@@ -3057,7 +3057,7 @@ pt_trace_closest:
                     mem64[stack + frame.tx] = r1
                     a0 := r0
                     a1 := r1
-                    invoke fm.f64_cmp_le
+                    invoke fm.cmp_le
                     if r0 ~= 0 then
                         a2 = mem64[stack + frame.ip]
                         t0 = mem32[a2 + RayInstance.kind]
@@ -3107,7 +3107,7 @@ pt_trace_closest:
                 mem64[stack + frame.tl_e] = r0
                 a0 := r0
                 a1 := r1
-                invoke fm.f64_cmp_le
+                invoke fm.cmp_le
                 if r0 ~= 0 then
                     addr_stack @t0, frame.stk_id
                     t1 = 0
@@ -3132,7 +3132,7 @@ pt_trace_closest:
 
                         // Prune if node_t_near >= best.t
                         a1 = mem64[outh + PtHit.t]
-                        invoke fm.f64_cmp_lt
+                        invoke fm.cmp_lt
                         if r0 ~= 0 then
                             a0 = i
                             a0 <<= 5
@@ -3169,7 +3169,7 @@ pt_trace_closest:
                                     mem64[stack + frame.tx] = r1
                                     a0 := r0
                                     a1 := r1
-                                    invoke fm.f64_cmp_le
+                                    invoke fm.cmp_le
                                     if r0 ~= 0 then
                                         a2 = mem64[stack + frame.ip]
                                         t0 = mem32[a2 + RayInstance.kind]
@@ -3224,7 +3224,7 @@ pt_trace_closest:
                                 mem64[stack + frame.tl_e] = r0
                                 a0 := r0
                                 a1 := r1
-                                invoke fm.f64_cmp_le
+                                invoke fm.cmp_le
                                 mem64[stack + frame.hit_l] = r0
 
                                 a1 = mem64[stack + frame.lof]
@@ -3241,7 +3241,7 @@ pt_trace_closest:
                                 mem64[stack + frame.tr_e] = r0
                                 a0 := r0
                                 a1 := r1
-                                invoke fm.f64_cmp_le
+                                invoke fm.cmp_le
                                 mem64[stack + frame.hit_r] = r0
 
                                 t0 = mem64[stack + frame.hit_l]
@@ -3250,7 +3250,7 @@ pt_trace_closest:
                                     if t1 ~= 0 then
                                         a0 = mem64[stack + frame.tl_e]
                                         a1 = mem64[stack + frame.tr_e]
-                                        invoke fm.f64_cmp_le
+                                        invoke fm.cmp_le
                                         t0 = mem64[stack + frame.sp]
                                         if r0 ~= 0 then
                                             a2 = mem64[stack + frame.lof]

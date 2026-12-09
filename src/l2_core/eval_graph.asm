@@ -43,7 +43,7 @@ assert EvalGraph.edges == 6152
 
 // ---- Contracts ----
 
-contract eg_init
+contract init
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -51,7 +51,7 @@ contract eg_init
     stack_net 0
 end
 
-contract eg_add_node
+contract add_node
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1, flags
@@ -59,7 +59,7 @@ contract eg_add_node
     stack_net 0
 end
 
-contract eg_add_edge
+contract add_edge
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1, flags
@@ -67,7 +67,7 @@ contract eg_add_edge
     stack_net 0
 end
 
-contract eg_mark_dirty
+contract mark_dirty
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.t0, abi.t1, flags
@@ -75,7 +75,7 @@ contract eg_mark_dirty
     stack_net 0
 end
 
-contract eg_clear_dirty
+contract clear_dirty
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -83,7 +83,7 @@ contract eg_clear_dirty
     stack_net 0
 end
 
-contract eg_schedule
+contract schedule
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile_gp, flags
@@ -95,7 +95,7 @@ region text
 
 // eg_init(arg0=*EvalGraph)
 align 4
-eg_init:
+init:
     do
         let a1 @ abi.arg1
         frame save abi.lr, align 16
@@ -107,7 +107,7 @@ eg_init:
 
 // eg_add_node(arg0=*EvalGraph, arg1=handle_u64, arg2=initial_dirty_u32) -> ret0=node_idx or -1
 align 4
-eg_add_node:
+add_node:
     do
         let eg @ abi.arg0, h @ abi.arg1, dm @ abi.arg2
         let r0 @ abi.ret0
@@ -137,7 +137,7 @@ eg_add_node:
 
 // eg_add_edge(arg0=*EvalGraph, arg1=src_idx, arg2=dst_idx, arg3=mask_u32) -> ret0=REGI_OK / REGI_ERR_INVAL / REGI_ERR_CYCLE / REGI_ERR_CAP
 align 4
-eg_add_edge:
+add_edge:
     do
         let eg @ abi.arg0, src @ abi.arg1, dst @ abi.arg2, msk @ abi.arg3
         let r0 @ abi.ret0
@@ -172,7 +172,7 @@ eg_add_edge:
 
 // eg_mark_dirty(arg0=*EvalGraph, arg1=node_idx, arg2=mask_u32)
 align 4
-eg_mark_dirty:
+mark_dirty:
     do
         let eg @ abi.arg0, idx @ abi.arg1, msk @ abi.arg2
         let t0 @ abi.t0, t1 @ abi.t1
@@ -190,7 +190,7 @@ eg_mark_dirty:
 
 // eg_clear_dirty(arg0=*EvalGraph)
 align 4
-eg_clear_dirty:
+clear_dirty:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let t0 @ abi.t0
@@ -206,7 +206,7 @@ eg_clear_dirty:
 // eg_schedule(arg0=*EvalGraph, arg1=*u32 out_order, arg2=*u32 out_dirty_or_0) -> (ret0=count, ret1=REGI_OK|REGI_ERR_CYCLE)
 // Iterative O(V+E) Kahn's topological sort with deterministic ascending node order and edge-masked dirty propagation.
 align 4
-eg_schedule:
+schedule:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, r1 @ abi.ret1

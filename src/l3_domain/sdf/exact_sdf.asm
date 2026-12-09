@@ -106,7 +106,7 @@ assert ExactRenderTarget.SIZE == 64
 
 // ---- Contracts ----
 
-contract exact_sdf_init
+contract init
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -114,7 +114,7 @@ contract exact_sdf_init
     stack_net 0
 end
 
-contract exact_sdf_destroy
+contract destroy
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -122,7 +122,7 @@ contract exact_sdf_destroy
     stack_net 0
 end
 
-contract exact_sdf_set_res
+contract set_resolution
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -130,7 +130,7 @@ contract exact_sdf_set_res
     stack_net 0
 end
 
-contract exact_sdf_begin_build
+contract begin_build
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -138,7 +138,7 @@ contract exact_sdf_begin_build
     stack_net 0
 end
 
-contract exact_sdf_build_zslab
+contract build_zslab
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.volatile, flags
@@ -146,7 +146,7 @@ contract exact_sdf_build_zslab
     stack_net 0
 end
 
-contract exact_sdf_finish_build
+contract finish_build
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -154,7 +154,7 @@ contract exact_sdf_finish_build
     stack_net 0
 end
 
-contract exact_sdf_sample
+contract sample
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -162,7 +162,7 @@ contract exact_sdf_sample
     stack_net 0
 end
 
-contract exact_sdf_render_vp
+contract render_viewport
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.volatile, flags
@@ -370,7 +370,7 @@ region text
 
 // exact_sdf_set_res(arg0=*ExactSdf, arg1=dim_n_256_512_1024)
 align 4
-exact_sdf_set_res:
+set_resolution:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let t0 @ abi.t0
@@ -420,7 +420,7 @@ exact_sdf_set_res:
 
 // exact_sdf_init(arg0=*ExactSdf, arg1=dim_n_256_512_1024) -> ret0=REGI_OK|err
 align 4
-exact_sdf_init:
+init:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0
@@ -464,7 +464,7 @@ exact_sdf_init:
 
                 a0 = g
                 a1 = dn
-                invoke exact_sdf_set_res
+                invoke set_resolution
                 t0 = 1                          // default shade_mode = SurfaceRef Exact UV + SDF AO!
                 mem32[g + ExactSdf.shade_mode] = t0:32
                 r0 = abi0.REGI_OK
@@ -474,7 +474,7 @@ exact_sdf_init:
     end
 
 align 4
-exact_sdf_destroy:
+destroy:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let t0 @ abi.t0
@@ -1121,7 +1121,7 @@ _esdf_pt_tri_exact:
 // ---- Phase 0: Bounds, Clear B^3 Dir, & Compute Area-Weighted Vertex Pseudonormals (~0.3 ms) ----
 // exact_sdf_begin_build(arg0=*ExactSdf, arg1=**EditMesh arr, arg2=mcnt, arg3=*MeshInvariants scene_inv) -> ret0=REGI_OK|err
 align 4
-exact_sdf_begin_build:
+begin_build:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -1143,74 +1143,74 @@ exact_sdf_begin_build:
                 // 1. Fit tight cubic bounds (6% padding) to N^3
                 a0 = mem64[inv + abi0.MeshInvariants.bbox_max_x]
                 a1 = mem64[inv + abi0.MeshInvariants.bbox_min_x]
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[stack + frame.s + 8] = r0
                 a0 = mem64[inv + abi0.MeshInvariants.bbox_max_y]
                 a1 = mem64[inv + abi0.MeshInvariants.bbox_min_y]
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 a1 = mem64[stack + frame.s + 8]
-                invoke fm.f64_max
+                invoke fm.max
                 mem64[stack + frame.s + 8] = r0
                 a0 = mem64[inv + abi0.MeshInvariants.bbox_max_z]
                 a1 = mem64[inv + abi0.MeshInvariants.bbox_min_z]
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 a1 = mem64[stack + frame.s + 8]
-                invoke fm.f64_max
+                invoke fm.max
                 a0 := r0
                 movi @a1, 0x3F1A36E2EB1C432D
-                invoke fm.f64_max
+                invoke fm.max
                 a0 := r0
                 movi @a1, 0x3FF0F5C28F5C28F6
-                invoke fm.f64_mul    // * 1.06 tight fit!
+                invoke fm.mul    // * 1.06 tight fit!
                 mem64[stack + frame.s + 8] = r0
 
                 a0 = mem32[g + ExactSdf.dim_n]
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 mem64[stack + frame.s + 16] = r0    // f64(N)
                 a1 = r0
                 a0 = mem64[stack + frame.s + 8]
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[g + ExactSdf.cell] = r0
                 a0 = mem64[stack + frame.s + 16]
                 a1 = mem64[stack + frame.s + 8]
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[g + ExactSdf.inv_cell] = r0
 
                 a0 = mem64[stack + frame.s + 8]
                 movi @a1, fm.F64_HALF
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.s + 8] = r0
                 a0 = mem64[inv + abi0.MeshInvariants.bbox_min_x]
                 a1 = mem64[inv + abi0.MeshInvariants.bbox_max_x]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
                 movi @a1, fm.F64_HALF
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[stack + frame.s + 8]
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[g + ExactSdf.ox] = r0
                 a0 = mem64[inv + abi0.MeshInvariants.bbox_min_y]
                 a1 = mem64[inv + abi0.MeshInvariants.bbox_max_y]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
                 movi @a1, fm.F64_HALF
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[stack + frame.s + 8]
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[g + ExactSdf.oy] = r0
                 a0 = mem64[inv + abi0.MeshInvariants.bbox_min_z]
                 a1 = mem64[inv + abi0.MeshInvariants.bbox_max_z]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
                 movi @a1, fm.F64_HALF
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[stack + frame.s + 8]
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[g + ExactSdf.oz] = r0
 
                 // 2. Clear active B^3 brick directory to -1
@@ -1316,7 +1316,7 @@ exact_sdf_begin_build:
                             a1 = mem64[a0 + abi0.EditMesh.verts_x]
                             a0 = mem64[a1 + a3]
                             a1 = mem64[a1 + a2]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.s + 72] = r0
 
                             a0 = mem64[stack + frame.s + 32]
@@ -1327,7 +1327,7 @@ exact_sdf_begin_build:
                             a1 = mem64[a0 + abi0.EditMesh.verts_y]
                             a0 = mem64[a1 + a3]
                             a1 = mem64[a1 + a2]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.s + 80] = r0
 
                             a0 = mem64[stack + frame.s + 32]
@@ -1338,7 +1338,7 @@ exact_sdf_begin_build:
                             a1 = mem64[a0 + abi0.EditMesh.verts_z]
                             a0 = mem64[a1 + a3]
                             a1 = mem64[a1 + a2]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.s + 88] = r0
 
                             a0 = mem64[stack + frame.s + 32]
@@ -1349,7 +1349,7 @@ exact_sdf_begin_build:
                             a1 = mem64[a0 + abi0.EditMesh.verts_x]
                             a0 = mem64[a1 + a3]
                             a1 = mem64[a1 + a2]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.s + 96] = r0
 
                             a0 = mem64[stack + frame.s + 32]
@@ -1360,7 +1360,7 @@ exact_sdf_begin_build:
                             a1 = mem64[a0 + abi0.EditMesh.verts_y]
                             a0 = mem64[a1 + a3]
                             a1 = mem64[a1 + a2]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.s + 104] = r0
 
                             a0 = mem64[stack + frame.s + 32]
@@ -1371,7 +1371,7 @@ exact_sdf_begin_build:
                             a1 = mem64[a0 + abi0.EditMesh.verts_z]
                             a0 = mem64[a1 + a3]
                             a1 = mem64[a1 + a2]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.s + 112] = r0
 
                             addr_stack @a0, frame.s
@@ -1390,21 +1390,21 @@ exact_sdf_begin_build:
                             // Convert unit normal -> Q12 i64 in s+72, s+80, s+88
                             a0 = mem64[stack + frame.s + 120]
                             movi @a1, 0x40B0000000000000
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             mem64[stack + frame.s + 72] = r0
                             a0 = mem64[stack + frame.s + 128]
                             movi @a1, 0x40B0000000000000
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             mem64[stack + frame.s + 80] = r0
                             a0 = mem64[stack + frame.s + 136]
                             movi @a1, 0x40B0000000000000
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             mem64[stack + frame.s + 88] = r0
 
                             // Add to all 3 vertices (i0, i1, i2)
@@ -1492,7 +1492,7 @@ exact_sdf_begin_build:
 
 // ---- Phase 1 (8-Way Lock-Free Parallel!): Zero-Inflation True-Signed Z-Slab Voxelizer + SurfaceRef ----
 align 4
-exact_sdf_build_zslab:
+build_zslab:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -1591,15 +1591,15 @@ exact_sdf_build_zslab:
                         a0 = mem64[a2 + abi0.EditMesh.verts_z]
                         a0 = mem64[a0 + a3]
                         a1 = mem64[g + ExactSdf.oz]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
                         a1 = mem64[g + ExactSdf.inv_cell]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, 0x4050000000000000
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         mem64[stack + frame.s + _E2_PA + 16] = r0
 
                         a2 = mem64[stack + frame.s + _E2_MP]
@@ -1608,15 +1608,15 @@ exact_sdf_build_zslab:
                         a0 = mem64[a2 + abi0.EditMesh.verts_z]
                         a0 = mem64[a0 + a3]
                         a1 = mem64[g + ExactSdf.oz]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
                         a1 = mem64[g + ExactSdf.inv_cell]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, 0x4050000000000000
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         mem64[stack + frame.s + _E2_PB + 16] = r0
 
                         a2 = mem64[stack + frame.s + _E2_MP]
@@ -1625,15 +1625,15 @@ exact_sdf_build_zslab:
                         a0 = mem64[a2 + abi0.EditMesh.verts_z]
                         a0 = mem64[a0 + a3]
                         a1 = mem64[g + ExactSdf.oz]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
                         a1 = mem64[g + ExactSdf.inv_cell]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, 0x4050000000000000
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         mem64[stack + frame.s + _E2_PC + 16] = r0
 
                         t0 = mem64[stack + frame.s + _E2_PA + 16]
@@ -1687,15 +1687,15 @@ exact_sdf_build_zslab:
                             a0 = mem64[a2 + abi0.EditMesh.verts_x]
                             a0 = mem64[a0 + a3]
                             a1 = mem64[g + ExactSdf.ox]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = mem64[g + ExactSdf.inv_cell]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             movi @a1, 0x4050000000000000
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             mem64[stack + frame.s + _E2_PA + 0] = r0
                             a2 = mem64[stack + frame.s + _E2_MP]
                             a3 = mem64[stack + frame.s + _E2_CX]
@@ -1703,15 +1703,15 @@ exact_sdf_build_zslab:
                             a0 = mem64[a2 + abi0.EditMesh.verts_y]
                             a0 = mem64[a0 + a3]
                             a1 = mem64[g + ExactSdf.oy]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = mem64[g + ExactSdf.inv_cell]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             movi @a1, 0x4050000000000000
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             mem64[stack + frame.s + _E2_PA + 8] = r0
 
                             a2 = mem64[stack + frame.s + _E2_MP]
@@ -1720,15 +1720,15 @@ exact_sdf_build_zslab:
                             a0 = mem64[a2 + abi0.EditMesh.verts_x]
                             a0 = mem64[a0 + a3]
                             a1 = mem64[g + ExactSdf.ox]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = mem64[g + ExactSdf.inv_cell]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             movi @a1, 0x4050000000000000
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             mem64[stack + frame.s + _E2_PB + 0] = r0
                             a2 = mem64[stack + frame.s + _E2_MP]
                             a3 = mem64[stack + frame.s + _E2_CY]
@@ -1736,15 +1736,15 @@ exact_sdf_build_zslab:
                             a0 = mem64[a2 + abi0.EditMesh.verts_y]
                             a0 = mem64[a0 + a3]
                             a1 = mem64[g + ExactSdf.oy]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = mem64[g + ExactSdf.inv_cell]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             movi @a1, 0x4050000000000000
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             mem64[stack + frame.s + _E2_PB + 8] = r0
 
                             a2 = mem64[stack + frame.s + _E2_MP]
@@ -1753,15 +1753,15 @@ exact_sdf_build_zslab:
                             a0 = mem64[a2 + abi0.EditMesh.verts_x]
                             a0 = mem64[a0 + a3]
                             a1 = mem64[g + ExactSdf.ox]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = mem64[g + ExactSdf.inv_cell]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             movi @a1, 0x4050000000000000
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             mem64[stack + frame.s + _E2_PC + 0] = r0
                             a2 = mem64[stack + frame.s + _E2_MP]
                             a3 = mem64[stack + frame.s + _E2_CZ]
@@ -1769,15 +1769,15 @@ exact_sdf_build_zslab:
                             a0 = mem64[a2 + abi0.EditMesh.verts_y]
                             a0 = mem64[a0 + a3]
                             a1 = mem64[g + ExactSdf.oy]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = mem64[g + ExactSdf.inv_cell]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             movi @a1, 0x4050000000000000
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             mem64[stack + frame.s + _E2_PC + 8] = r0
 
                             // Active texture slot + per-vertex Q12 UVs (for baked RGB mode comparison)
@@ -1825,83 +1825,83 @@ exact_sdf_build_zslab:
                                             mem64[stack + frame.s + _E2_TEX_H] = t1
                                             a0 = a2
                                             a0 <<= 12
-                                            invoke fm.i64_to_f64
+                                            invoke fm.from_i64
                                             mem64[stack + frame.s + _E2_FTW] = r0
                                             a0 = mem64[stack + frame.s + _E2_TEX_H]
                                             a0 <<= 12
-                                            invoke fm.i64_to_f64
+                                            invoke fm.from_i64
                                             mem64[stack + frame.s + _E2_FTH] = r0
                                             t0 = mem64[stack + frame.s + _E2_EX_P]
                                             a2 = mem64[t0 + abi0.MeshExtra.uv_u]
                                             a0 = mem64[stack + frame.s + _E2_CX]
                                             a0 <<= 2
                                             a0 = mem32[a2 + a0]
-                                            invoke fm.f32_to_f64_bits
+                                            invoke fm.from_f32
                                             a0 := r0
                                             a1 = mem64[stack + frame.s + _E2_FTW]
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             a0 := r0
-                                            invoke fm.f64_to_i64_trunc
+                                            invoke fm.to_i64_trunc
                                             mem64[stack + frame.s + _E2_U0] = r0
                                             t0 = mem64[stack + frame.s + _E2_EX_P]
                                             a2 = mem64[t0 + abi0.MeshExtra.uv_u]
                                             a0 = mem64[stack + frame.s + _E2_CY]
                                             a0 <<= 2
                                             a0 = mem32[a2 + a0]
-                                            invoke fm.f32_to_f64_bits
+                                            invoke fm.from_f32
                                             a0 := r0
                                             a1 = mem64[stack + frame.s + _E2_FTW]
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             a0 := r0
-                                            invoke fm.f64_to_i64_trunc
+                                            invoke fm.to_i64_trunc
                                             mem64[stack + frame.s + _E2_U1] = r0
                                             t0 = mem64[stack + frame.s + _E2_EX_P]
                                             a2 = mem64[t0 + abi0.MeshExtra.uv_u]
                                             a0 = mem64[stack + frame.s + _E2_CZ]
                                             a0 <<= 2
                                             a0 = mem32[a2 + a0]
-                                            invoke fm.f32_to_f64_bits
+                                            invoke fm.from_f32
                                             a0 := r0
                                             a1 = mem64[stack + frame.s + _E2_FTW]
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             a0 := r0
-                                            invoke fm.f64_to_i64_trunc
+                                            invoke fm.to_i64_trunc
                                             mem64[stack + frame.s + _E2_U2] = r0
                                             t0 = mem64[stack + frame.s + _E2_EX_P]
                                             a2 = mem64[t0 + abi0.MeshExtra.uv_v]
                                             a0 = mem64[stack + frame.s + _E2_CX]
                                             a0 <<= 2
                                             a0 = mem32[a2 + a0]
-                                            invoke fm.f32_to_f64_bits
+                                            invoke fm.from_f32
                                             a0 := r0
                                             a1 = mem64[stack + frame.s + _E2_FTH]
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             a0 := r0
-                                            invoke fm.f64_to_i64_trunc
+                                            invoke fm.to_i64_trunc
                                             mem64[stack + frame.s + _E2_V0] = r0
                                             t0 = mem64[stack + frame.s + _E2_EX_P]
                                             a2 = mem64[t0 + abi0.MeshExtra.uv_v]
                                             a0 = mem64[stack + frame.s + _E2_CY]
                                             a0 <<= 2
                                             a0 = mem32[a2 + a0]
-                                            invoke fm.f32_to_f64_bits
+                                            invoke fm.from_f32
                                             a0 := r0
                                             a1 = mem64[stack + frame.s + _E2_FTH]
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             a0 := r0
-                                            invoke fm.f64_to_i64_trunc
+                                            invoke fm.to_i64_trunc
                                             mem64[stack + frame.s + _E2_V1] = r0
                                             t0 = mem64[stack + frame.s + _E2_EX_P]
                                             a2 = mem64[t0 + abi0.MeshExtra.uv_v]
                                             a0 = mem64[stack + frame.s + _E2_CZ]
                                             a0 <<= 2
                                             a0 = mem32[a2 + a0]
-                                            invoke fm.f32_to_f64_bits
+                                            invoke fm.from_f32
                                             a0 := r0
                                             a1 = mem64[stack + frame.s + _E2_FTH]
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             a0 := r0
-                                            invoke fm.f64_to_i64_trunc
+                                            invoke fm.to_i64_trunc
                                             mem64[stack + frame.s + _E2_V2] = r0
                                         end
                                     end
@@ -1961,61 +1961,61 @@ exact_sdf_build_zslab:
                             mem64[stack + frame.s + _E2_NZ] = a0
 
                             a0 = mem64[stack + frame.s + _E2_NX]
-                            invoke fm.i64_to_f64
+                            invoke fm.from_i64
                             a0 := r0
                             a1 = r0
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.s + _E2_DNEW] = r0
                             a0 = mem64[stack + frame.s + _E2_NY]
-                            invoke fm.i64_to_f64
+                            invoke fm.from_i64
                             a0 := r0
                             a1 = r0
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[stack + frame.s + _E2_DNEW]
-                            invoke fm.f64_add
+                            invoke fm.add
                             mem64[stack + frame.s + _E2_DNEW] = r0
                             a0 = mem64[stack + frame.s + _E2_NZ]
-                            invoke fm.i64_to_f64
+                            invoke fm.from_i64
                             a0 := r0
                             a1 = r0
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[stack + frame.s + _E2_DNEW]
-                            invoke fm.f64_add
+                            invoke fm.add
                             a0 := r0
-                            invoke fm.f64_sqrt
+                            invoke fm.sqrt
                             mem64[stack + frame.s + _E2_DNEW] = r0
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             if r0 >=s 1 then
                                 movi @a0, 0x40B0000000000000
                                 a1 = mem64[stack + frame.s + _E2_DNEW]
-                                invoke fm.f64_div
+                                invoke fm.div
                                 mem64[stack + frame.s + _E2_DNEW] = r0
                                 a0 = mem64[stack + frame.s + _E2_NX]
-                                invoke fm.i64_to_f64
+                                invoke fm.from_i64
                                 a0 := r0
                                 a1 = mem64[stack + frame.s + _E2_DNEW]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
-                                invoke fm.f64_to_i64_trunc
+                                invoke fm.to_i64_trunc
                                 mem64[stack + frame.s + _E2_NX] = r0
                                 a0 = mem64[stack + frame.s + _E2_NY]
-                                invoke fm.i64_to_f64
+                                invoke fm.from_i64
                                 a0 := r0
                                 a1 = mem64[stack + frame.s + _E2_DNEW]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
-                                invoke fm.f64_to_i64_trunc
+                                invoke fm.to_i64_trunc
                                 mem64[stack + frame.s + _E2_NY] = r0
                                 a0 = mem64[stack + frame.s + _E2_NZ]
-                                invoke fm.i64_to_f64
+                                invoke fm.from_i64
                                 a0 := r0
                                 a1 = mem64[stack + frame.s + _E2_DNEW]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
-                                invoke fm.f64_to_i64_trunc
+                                invoke fm.to_i64_trunc
                                 mem64[stack + frame.s + _E2_NZ] = r0
                             else
                                 t0 = 0
@@ -2192,14 +2192,14 @@ exact_sdf_build_zslab:
                                             if r0 <=u a1 then
                                                 // Unsigned distance d_abs in Q8.8 = sqrt(d2) * 4.0
                                                 a0 := r0
-                                                invoke fm.i64_to_f64
+                                                invoke fm.from_i64
                                                 a0 := r0
-                                                invoke fm.f64_sqrt
+                                                invoke fm.sqrt
                                                 a0 := r0
                                                 movi @a1, 0x4010000000000000
-                                                invoke fm.f64_mul
+                                                invoke fm.mul
                                                 a0 := r0
-                                                invoke fm.f64_to_i64_trunc
+                                                invoke fm.to_i64_trunc
                                                 mem64[stack + frame.s + _E2_DNEW] = r0
 
                                                 a0 = g
@@ -2650,7 +2650,7 @@ exact_sdf_build_zslab:
 
 // ---- Phase 2: Merge Slab AABBs & Build B^3 Macro Distance Field ----
 align 4
-exact_sdf_finish_build:
+finish_build:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -3041,7 +3041,7 @@ _esdf_sample_vox_sref:
 
 // ---- Multi-Res Trilinear SDF Sampler (Q8.8 coords -> Q8.8 signed distance) ----
 align 4
-exact_sdf_sample:
+sample:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -3477,45 +3477,45 @@ _esdf_pick_best_sref:
                             a0 = mem64[mp + abi0.EditMesh.verts_x]
                             a0 = mem64[a0 + a3]
                             a1 = mem64[g + ExactSdf.ox]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = mem64[g + ExactSdf.inv_cell]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             movi @a1, 0x4050000000000000
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             mem64[stack + frame.s + 160] = r0
                             a3 = mem64[stack + frame.s + 112]
                             a3 <<= 3
                             a0 = mem64[mp + abi0.EditMesh.verts_y]
                             a0 = mem64[a0 + a3]
                             a1 = mem64[g + ExactSdf.oy]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = mem64[g + ExactSdf.inv_cell]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             movi @a1, 0x4050000000000000
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             mem64[stack + frame.s + 168] = r0
                             a3 = mem64[stack + frame.s + 112]
                             a3 <<= 3
                             a0 = mem64[mp + abi0.EditMesh.verts_z]
                             a0 = mem64[a0 + a3]
                             a1 = mem64[g + ExactSdf.oz]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = mem64[g + ExactSdf.inv_cell]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             movi @a1, 0x4050000000000000
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             mem64[stack + frame.s + 176] = r0
 
                             // PB
@@ -3524,45 +3524,45 @@ _esdf_pick_best_sref:
                             a0 = mem64[mp + abi0.EditMesh.verts_x]
                             a0 = mem64[a0 + a3]
                             a1 = mem64[g + ExactSdf.ox]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = mem64[g + ExactSdf.inv_cell]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             movi @a1, 0x4050000000000000
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             mem64[stack + frame.s + 184] = r0
                             a3 = mem64[stack + frame.s + 120]
                             a3 <<= 3
                             a0 = mem64[mp + abi0.EditMesh.verts_y]
                             a0 = mem64[a0 + a3]
                             a1 = mem64[g + ExactSdf.oy]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = mem64[g + ExactSdf.inv_cell]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             movi @a1, 0x4050000000000000
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             mem64[stack + frame.s + 192] = r0
                             a3 = mem64[stack + frame.s + 120]
                             a3 <<= 3
                             a0 = mem64[mp + abi0.EditMesh.verts_z]
                             a0 = mem64[a0 + a3]
                             a1 = mem64[g + ExactSdf.oz]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = mem64[g + ExactSdf.inv_cell]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             movi @a1, 0x4050000000000000
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             mem64[stack + frame.s + 200] = r0
 
                             // PC
@@ -3571,45 +3571,45 @@ _esdf_pick_best_sref:
                             a0 = mem64[mp + abi0.EditMesh.verts_x]
                             a0 = mem64[a0 + a3]
                             a1 = mem64[g + ExactSdf.ox]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = mem64[g + ExactSdf.inv_cell]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             movi @a1, 0x4050000000000000
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             mem64[stack + frame.s + 208] = r0
                             a3 = mem64[stack + frame.s + 128]
                             a3 <<= 3
                             a0 = mem64[mp + abi0.EditMesh.verts_y]
                             a0 = mem64[a0 + a3]
                             a1 = mem64[g + ExactSdf.oy]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = mem64[g + ExactSdf.inv_cell]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             movi @a1, 0x4050000000000000
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             mem64[stack + frame.s + 216] = r0
                             a3 = mem64[stack + frame.s + 128]
                             a3 <<= 3
                             a0 = mem64[mp + abi0.EditMesh.verts_z]
                             a0 = mem64[a0 + a3]
                             a1 = mem64[g + ExactSdf.oz]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = mem64[g + ExactSdf.inv_cell]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             movi @a1, 0x4050000000000000
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             mem64[stack + frame.s + 224] = r0
 
                             addr_stack @a0, frame.s
@@ -3758,45 +3758,45 @@ _esdf_sref_shade:
                         a0 = mem64[mp + abi0.EditMesh.verts_x]
                         a0 = mem64[a0 + a3]
                         a1 = mem64[g + ExactSdf.ox]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
                         a1 = mem64[g + ExactSdf.inv_cell]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, 0x4050000000000000
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         mem64[stack + frame.s + 72] = r0
                         a3 = mem64[stack + frame.s + 48]
                         a3 <<= 3
                         a0 = mem64[mp + abi0.EditMesh.verts_y]
                         a0 = mem64[a0 + a3]
                         a1 = mem64[g + ExactSdf.oy]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
                         a1 = mem64[g + ExactSdf.inv_cell]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, 0x4050000000000000
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         mem64[stack + frame.s + 80] = r0
                         a3 = mem64[stack + frame.s + 48]
                         a3 <<= 3
                         a0 = mem64[mp + abi0.EditMesh.verts_z]
                         a0 = mem64[a0 + a3]
                         a1 = mem64[g + ExactSdf.oz]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
                         a1 = mem64[g + ExactSdf.inv_cell]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, 0x4050000000000000
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         mem64[stack + frame.s + 88] = r0
 
                         a3 = mem64[stack + frame.s + 56]
@@ -3804,45 +3804,45 @@ _esdf_sref_shade:
                         a0 = mem64[mp + abi0.EditMesh.verts_x]
                         a0 = mem64[a0 + a3]
                         a1 = mem64[g + ExactSdf.ox]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
                         a1 = mem64[g + ExactSdf.inv_cell]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, 0x4050000000000000
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         mem64[stack + frame.s + 96] = r0
                         a3 = mem64[stack + frame.s + 56]
                         a3 <<= 3
                         a0 = mem64[mp + abi0.EditMesh.verts_y]
                         a0 = mem64[a0 + a3]
                         a1 = mem64[g + ExactSdf.oy]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
                         a1 = mem64[g + ExactSdf.inv_cell]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, 0x4050000000000000
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         mem64[stack + frame.s + 104] = r0
                         a3 = mem64[stack + frame.s + 56]
                         a3 <<= 3
                         a0 = mem64[mp + abi0.EditMesh.verts_z]
                         a0 = mem64[a0 + a3]
                         a1 = mem64[g + ExactSdf.oz]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
                         a1 = mem64[g + ExactSdf.inv_cell]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, 0x4050000000000000
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         mem64[stack + frame.s + 112] = r0
 
                         a3 = mem64[stack + frame.s + 64]
@@ -3850,45 +3850,45 @@ _esdf_sref_shade:
                         a0 = mem64[mp + abi0.EditMesh.verts_x]
                         a0 = mem64[a0 + a3]
                         a1 = mem64[g + ExactSdf.ox]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
                         a1 = mem64[g + ExactSdf.inv_cell]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, 0x4050000000000000
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         mem64[stack + frame.s + 120] = r0
                         a3 = mem64[stack + frame.s + 64]
                         a3 <<= 3
                         a0 = mem64[mp + abi0.EditMesh.verts_y]
                         a0 = mem64[a0 + a3]
                         a1 = mem64[g + ExactSdf.oy]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
                         a1 = mem64[g + ExactSdf.inv_cell]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, 0x4050000000000000
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         mem64[stack + frame.s + 128] = r0
                         a3 = mem64[stack + frame.s + 64]
                         a3 <<= 3
                         a0 = mem64[mp + abi0.EditMesh.verts_z]
                         a0 = mem64[a0 + a3]
                         a1 = mem64[g + ExactSdf.oz]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
                         a1 = mem64[g + ExactSdf.inv_cell]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, 0x4050000000000000
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         mem64[stack + frame.s + 136] = r0
 
                         // Exact closest point & barycentric (v_q12, w_q12) at s+168 (40 B)
@@ -3906,17 +3906,17 @@ _esdf_sref_shade:
 
                         // Compute exact micrometer error: err_um = sqrt(d2) * (cell / 64.0) * 1e6
                         a0 := r0
-                        invoke fm.i64_to_f64
+                        invoke fm.from_i64
                         a0 := r0
-                        invoke fm.f64_sqrt
+                        invoke fm.sqrt
                         a0 := r0
                         a1 = mem64[g + ExactSdf.cell]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, 0x40CE848000000000
-                        invoke fm.f64_mul    // 1e6 / 64.0 = 15625.0
+                        invoke fm.mul    // 1e6 / 64.0 = 15625.0
                         a0 := r0
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         mem64[stack + frame.s + 208] = r0                           // err_um
 
                         // Compute backing triangle unit face normal in Q12 -> outn[0..2]
@@ -3973,61 +3973,61 @@ _esdf_sref_shade:
                             mem64[outn + 16] = a0
 
                             a0 = mem64[outn + 0]
-                            invoke fm.i64_to_f64
+                            invoke fm.from_i64
                             a0 := r0
                             a1 = r0
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.s + 216] = r0
                             a0 = mem64[outn + 8]
-                            invoke fm.i64_to_f64
+                            invoke fm.from_i64
                             a0 := r0
                             a1 = r0
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[stack + frame.s + 216]
-                            invoke fm.f64_add
+                            invoke fm.add
                             mem64[stack + frame.s + 216] = r0
                             a0 = mem64[outn + 16]
-                            invoke fm.i64_to_f64
+                            invoke fm.from_i64
                             a0 := r0
                             a1 = r0
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[stack + frame.s + 216]
-                            invoke fm.f64_add
+                            invoke fm.add
                             a0 := r0
-                            invoke fm.f64_sqrt
+                            invoke fm.sqrt
                             mem64[stack + frame.s + 216] = r0
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             if r0 >=s 1 then
                                 movi @a0, 0x40B0000000000000
                                 a1 = mem64[stack + frame.s + 216]
-                                invoke fm.f64_div
+                                invoke fm.div
                                 mem64[stack + frame.s + 216] = r0
                                 a0 = mem64[outn + 0]
-                                invoke fm.i64_to_f64
+                                invoke fm.from_i64
                                 a0 := r0
                                 a1 = mem64[stack + frame.s + 216]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
-                                invoke fm.f64_to_i64_trunc
+                                invoke fm.to_i64_trunc
                                 mem64[outn + 0] = r0
                                 a0 = mem64[outn + 8]
-                                invoke fm.i64_to_f64
+                                invoke fm.from_i64
                                 a0 := r0
                                 a1 = mem64[stack + frame.s + 216]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
-                                invoke fm.f64_to_i64_trunc
+                                invoke fm.to_i64_trunc
                                 mem64[outn + 8] = r0
                                 a0 = mem64[outn + 16]
-                                invoke fm.i64_to_f64
+                                invoke fm.from_i64
                                 a0 := r0
                                 a1 = mem64[stack + frame.s + 216]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
-                                invoke fm.f64_to_i64_trunc
+                                invoke fm.to_i64_trunc
                                 mem64[outn + 16] = r0
                             end
                         end
@@ -4082,16 +4082,16 @@ _esdf_sref_shade:
 
                                             // Interpolate u_f64 = u0 + v*(u1-u0) + w*(u2-u0) -> exact pixel!
                                             a0 = mem64[stack + frame.s + 168]
-                                            invoke fm.i64_to_f64
+                                            invoke fm.from_i64
                                             a0 := r0
                                             movi @a1, 0x3F30000000000000
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             mem64[stack + frame.s + 168] = r0    // v_f64
                                             a0 = mem64[stack + frame.s + 176]
-                                            invoke fm.i64_to_f64
+                                            invoke fm.from_i64
                                             a0 := r0
                                             movi @a1, 0x3F30000000000000
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             mem64[stack + frame.s + 176] = r0    // w_f64
 
                                             t0 = mem64[stack + frame.s + 232]
@@ -4099,47 +4099,47 @@ _esdf_sref_shade:
                                             a0 = mem64[stack + frame.s + 48]
                                             a0 <<= 2
                                             a0 = mem32[a2 + a0]
-                                            invoke fm.f32_to_f64_bits
+                                            invoke fm.from_f32
                                             mem64[stack + frame.s + 184] = r0    // u0
                                             t0 = mem64[stack + frame.s + 232]
                                             a2 = mem64[t0 + abi0.MeshExtra.uv_u]
                                             a0 = mem64[stack + frame.s + 56]
                                             a0 <<= 2
                                             a0 = mem32[a2 + a0]
-                                            invoke fm.f32_to_f64_bits
+                                            invoke fm.from_f32
                                             a0 := r0
                                             a1 = mem64[stack + frame.s + 184]
-                                            invoke fm.f64_sub
+                                            invoke fm.sub
                                             a0 := r0
                                             a1 = mem64[stack + frame.s + 168]
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             mem64[stack + frame.s + 192] = r0
                                             t0 = mem64[stack + frame.s + 232]
                                             a2 = mem64[t0 + abi0.MeshExtra.uv_u]
                                             a0 = mem64[stack + frame.s + 64]
                                             a0 <<= 2
                                             a0 = mem32[a2 + a0]
-                                            invoke fm.f32_to_f64_bits
+                                            invoke fm.from_f32
                                             a0 := r0
                                             a1 = mem64[stack + frame.s + 184]
-                                            invoke fm.f64_sub
+                                            invoke fm.sub
                                             a0 := r0
                                             a1 = mem64[stack + frame.s + 176]
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             a0 := r0
                                             a1 = mem64[stack + frame.s + 192]
-                                            invoke fm.f64_add
+                                            invoke fm.add
                                             a0 := r0
                                             a1 = mem64[stack + frame.s + 184]
-                                            invoke fm.f64_add
+                                            invoke fm.add
                                             mem64[stack + frame.s + 184] = r0
                                             a0 = mem64[stack + frame.s + 248]
-                                            invoke fm.i64_to_f64
+                                            invoke fm.from_i64
                                             a0 := r0
                                             a1 = mem64[stack + frame.s + 184]
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             a0 := r0
-                                            invoke fm.f64_to_i64_trunc
+                                            invoke fm.to_i64_trunc
                                             a1 = mem64[stack + frame.s + 248]
                                             a1 -= 1
                                             r0 &= a1
@@ -4150,47 +4150,47 @@ _esdf_sref_shade:
                                             a0 = mem64[stack + frame.s + 48]
                                             a0 <<= 2
                                             a0 = mem32[a2 + a0]
-                                            invoke fm.f32_to_f64_bits
+                                            invoke fm.from_f32
                                             mem64[stack + frame.s + 192] = r0    // v0
                                             t0 = mem64[stack + frame.s + 232]
                                             a2 = mem64[t0 + abi0.MeshExtra.uv_v]
                                             a0 = mem64[stack + frame.s + 56]
                                             a0 <<= 2
                                             a0 = mem32[a2 + a0]
-                                            invoke fm.f32_to_f64_bits
+                                            invoke fm.from_f32
                                             a0 := r0
                                             a1 = mem64[stack + frame.s + 192]
-                                            invoke fm.f64_sub
+                                            invoke fm.sub
                                             a0 := r0
                                             a1 = mem64[stack + frame.s + 168]
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             mem64[stack + frame.s + 200] = r0
                                             t0 = mem64[stack + frame.s + 232]
                                             a2 = mem64[t0 + abi0.MeshExtra.uv_v]
                                             a0 = mem64[stack + frame.s + 64]
                                             a0 <<= 2
                                             a0 = mem32[a2 + a0]
-                                            invoke fm.f32_to_f64_bits
+                                            invoke fm.from_f32
                                             a0 := r0
                                             a1 = mem64[stack + frame.s + 192]
-                                            invoke fm.f64_sub
+                                            invoke fm.sub
                                             a0 := r0
                                             a1 = mem64[stack + frame.s + 176]
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             a0 := r0
                                             a1 = mem64[stack + frame.s + 200]
-                                            invoke fm.f64_add
+                                            invoke fm.add
                                             a0 := r0
                                             a1 = mem64[stack + frame.s + 192]
-                                            invoke fm.f64_add
+                                            invoke fm.add
                                             mem64[stack + frame.s + 192] = r0
                                             a0 = mem64[stack + frame.s + 216]
-                                            invoke fm.i64_to_f64
+                                            invoke fm.from_i64
                                             a0 := r0
                                             a1 = mem64[stack + frame.s + 192]
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             a0 := r0
-                                            invoke fm.f64_to_i64_trunc
+                                            invoke fm.to_i64_trunc
                                             a1 = mem64[stack + frame.s + 216]
                                             a1 -= 1
                                             r0 &= a1    // ty
@@ -4222,7 +4222,7 @@ _esdf_sref_shade:
 
 // ---- Multi-Res Exact Zero-Crossing Sphere Tracer + Optional Error Probe ----
 align 4
-exact_sdf_render_vp:
+render_viewport:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -4256,116 +4256,116 @@ exact_sdf_render_vp:
             // Grid-space camera basis: GC in Q8.8, DR/DU in Q16.16 (zero pixel-drift at high zoom!)
             a0 = mem64[g + ExactSdf.inv_cell]
             movi @a1, 0x40F0000000000000    // 65536.0 (Q16.16)
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = mem64[cam + 96]
-            invoke fm.f64_div
+            invoke fm.div
             mem64[stack + frame.s + _E4_KSCALE] = r0
 
             a0 = mem64[cam + 0]
             a1 = mem64[g + ExactSdf.ox]
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             a1 = mem64[g + ExactSdf.inv_cell]
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             movi @a1, 0x4070000000000000
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
-            invoke fm.f64_to_i64_trunc
+            invoke fm.to_i64_trunc
             mem64[stack + frame.s + _E4_GCX] = r0
             a0 = mem64[cam + 8]
             a1 = mem64[g + ExactSdf.oy]
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             a1 = mem64[g + ExactSdf.inv_cell]
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             movi @a1, 0x4070000000000000
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
-            invoke fm.f64_to_i64_trunc
+            invoke fm.to_i64_trunc
             mem64[stack + frame.s + _E4_GCY] = r0
             a0 = mem64[cam + 16]
             a1 = mem64[g + ExactSdf.oz]
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             a1 = mem64[g + ExactSdf.inv_cell]
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             movi @a1, 0x4070000000000000
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
-            invoke fm.f64_to_i64_trunc
+            invoke fm.to_i64_trunc
             mem64[stack + frame.s + _E4_GCZ] = r0
 
             a0 = mem64[cam + 24]
             a1 = mem64[stack + frame.s + _E4_KSCALE]
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
-            invoke fm.f64_to_i64_trunc
+            invoke fm.to_i64_trunc
             mem64[stack + frame.s + _E4_DRX] = r0
             a0 = mem64[cam + 32]
             a1 = mem64[stack + frame.s + _E4_KSCALE]
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
-            invoke fm.f64_to_i64_trunc
+            invoke fm.to_i64_trunc
             mem64[stack + frame.s + _E4_DRY] = r0
             a0 = mem64[cam + 40]
             a1 = mem64[stack + frame.s + _E4_KSCALE]
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
-            invoke fm.f64_to_i64_trunc
+            invoke fm.to_i64_trunc
             mem64[stack + frame.s + _E4_DRZ] = r0
 
             a0 = mem64[cam + 48]
             a1 = mem64[stack + frame.s + _E4_KSCALE]
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
-            invoke fm.f64_neg
+            invoke fm.neg
             a0 := r0
-            invoke fm.f64_to_i64_trunc
+            invoke fm.to_i64_trunc
             mem64[stack + frame.s + _E4_DUX] = r0
             a0 = mem64[cam + 56]
             a1 = mem64[stack + frame.s + _E4_KSCALE]
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
-            invoke fm.f64_neg
+            invoke fm.neg
             a0 := r0
-            invoke fm.f64_to_i64_trunc
+            invoke fm.to_i64_trunc
             mem64[stack + frame.s + _E4_DUY] = r0
             a0 = mem64[cam + 64]
             a1 = mem64[stack + frame.s + _E4_KSCALE]
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
-            invoke fm.f64_neg
+            invoke fm.neg
             a0 := r0
-            invoke fm.f64_to_i64_trunc
+            invoke fm.to_i64_trunc
             mem64[stack + frame.s + _E4_DUZ] = r0
 
             a0 = mem64[cam + 72]
-            invoke fm.f64_neg
+            invoke fm.neg
             a0 := r0
             movi @a1, 0x40F0000000000000
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
-            invoke fm.f64_to_i64_trunc
+            invoke fm.to_i64_trunc
             mem64[stack + frame.s + _E4_RDX] = r0
             a0 = mem64[cam + 80]
-            invoke fm.f64_neg
+            invoke fm.neg
             a0 := r0
             movi @a1, 0x40F0000000000000
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
-            invoke fm.f64_to_i64_trunc
+            invoke fm.to_i64_trunc
             mem64[stack + frame.s + _E4_RDY] = r0
             a0 = mem64[cam + 88]
-            invoke fm.f64_neg
+            invoke fm.neg
             a0 := r0
             movi @a1, 0x40F0000000000000
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
-            invoke fm.f64_to_i64_trunc
+            invoke fm.to_i64_trunc
             mem64[stack + frame.s + _E4_RDZ] = r0
 
             t0 = mem32[rt + ExactRenderTarget.vp_w]
@@ -4719,7 +4719,7 @@ exact_sdf_render_vp:
                                     a1 = mem64[stack + frame.s + _E4_GX]
                                     a2 = mem64[stack + frame.s + _E4_GY]
                                     a3 = mem64[stack + frame.s + _E4_GZ]
-                                    invoke exact_sdf_sample
+                                    invoke sample
                                     // Exact zero-crossing check: |r0| <= 12 OR signed crossing (prev_d > 0 && r0 <= 0) OR (prev_d < 0 && r0 >= 0)!
                                     t0 = mem64[stack + frame.s + _E4_PREVD]
                                     a4 = 0
@@ -4933,14 +4933,14 @@ exact_sdf_render_vp:
                             a1 += ESDF_GRAD_H
                             a2 = mem64[stack + frame.s + _E4_GY]
                             a3 = mem64[stack + frame.s + _E4_GZ]
-                            invoke exact_sdf_sample
+                            invoke sample
                             mem64[stack + frame.s + _E4_NX] = r0
                             a0 = g
                             a1 = mem64[stack + frame.s + _E4_GX]
                             a1 -= ESDF_GRAD_H
                             a2 = mem64[stack + frame.s + _E4_GY]
                             a3 = mem64[stack + frame.s + _E4_GZ]
-                            invoke exact_sdf_sample
+                            invoke sample
                             t0 = mem64[stack + frame.s + _E4_NX]
                             t0 -= r0
                             mem64[stack + frame.s + _E4_NX] = t0
@@ -4949,14 +4949,14 @@ exact_sdf_render_vp:
                             a2 = mem64[stack + frame.s + _E4_GY]
                             a2 += ESDF_GRAD_H
                             a3 = mem64[stack + frame.s + _E4_GZ]
-                            invoke exact_sdf_sample
+                            invoke sample
                             mem64[stack + frame.s + _E4_NY] = r0
                             a0 = g
                             a1 = mem64[stack + frame.s + _E4_GX]
                             a2 = mem64[stack + frame.s + _E4_GY]
                             a2 -= ESDF_GRAD_H
                             a3 = mem64[stack + frame.s + _E4_GZ]
-                            invoke exact_sdf_sample
+                            invoke sample
                             t0 = mem64[stack + frame.s + _E4_NY]
                             t0 -= r0
                             mem64[stack + frame.s + _E4_NY] = t0
@@ -4965,14 +4965,14 @@ exact_sdf_render_vp:
                             a2 = mem64[stack + frame.s + _E4_GY]
                             a3 = mem64[stack + frame.s + _E4_GZ]
                             a3 += ESDF_GRAD_H
-                            invoke exact_sdf_sample
+                            invoke sample
                             mem64[stack + frame.s + _E4_NZ] = r0
                             a0 = g
                             a1 = mem64[stack + frame.s + _E4_GX]
                             a2 = mem64[stack + frame.s + _E4_GY]
                             a3 = mem64[stack + frame.s + _E4_GZ]
                             a3 -= ESDF_GRAD_H
-                            invoke exact_sdf_sample
+                            invoke sample
                             t0 = mem64[stack + frame.s + _E4_NZ]
                             t0 -= r0
                             mem64[stack + frame.s + _E4_NZ] = t0
@@ -4989,11 +4989,11 @@ exact_sdf_render_vp:
                             if a0 <s 1 then
                                 a0 = 1
                             end
-                            invoke fm.i64_to_f64
+                            invoke fm.from_i64
                             a0 := r0
-                            invoke fm.f64_sqrt
+                            invoke fm.sqrt
                             a0 := r0
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             if r0 <s 1 then
                                 r0 = 1
                             end
@@ -5058,7 +5058,7 @@ exact_sdf_render_vp:
                             t0 = mem64[stack + frame.s + _E4_GZ]
                             a3 += t0
                             a0 = g
-                            invoke exact_sdf_sample
+                            invoke sample
                             t0 = 640
                             t0 -= r0
                             if t0 >s 0 then

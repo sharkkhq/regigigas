@@ -57,12 +57,12 @@ run_tests:
             movi @a1, 0x4000000000000000
             movi @a2, 0x4000000000000000
             movi @a3, 0x4000000000000000
-            invoke em.mesh_make_box
+            invoke em.make_box
 
             a0 = msh
             a1 = crn
             movi @a2, 0x3F947AE147AE147B        // pad = 0.02
-            invoke uv.uv_smart_box_unwrap
+            invoke uv.smart_box_unwrap
             if r0 ~= 6 then
                 r0 = 1
             else
@@ -73,7 +73,7 @@ run_tests:
                     // 2. Exact MikkTSpace tangents on all 12 triangles -> all 12 valid, unit length, orthogonal!
                     a0 = msh
                     a1 = crn
-                    invoke uv.uv_compute_mikktspace
+                    invoke uv.compute_mikktspace
                     if r0 ~= 12 then
                         r0 = 3
                     else
@@ -82,25 +82,25 @@ run_tests:
 
                         // 3. Mirror U -> 1 - U on triangle 0 -> MikkTSpace handedness sign MUST flip (+1 <-> -1)!
                         a0 = mem64[crn + 0 + uv.UvCorner.u]
-                        invoke fm.f64_neg
+                        invoke fm.neg
                         mem64[crn + 0 + uv.UvCorner.u] = r0
                         a0 = mem64[crn + 56 + uv.UvCorner.u]
-                        invoke fm.f64_neg
+                        invoke fm.neg
                         mem64[crn + 56 + uv.UvCorner.u] = r0
                         a0 = mem64[crn + 112 + uv.UvCorner.u]
-                        invoke fm.f64_neg
+                        invoke fm.neg
                         mem64[crn + 112 + uv.UvCorner.u] = r0
 
                         a0 = msh
                         a1 = crn
-                        invoke uv.uv_compute_mikktspace
+                        invoke uv.compute_mikktspace
                         t0 = mem64[crn + uv.UvCorner.sign]
                         a0 = mem64[stack + frame.s0]
                         if t0 == a0 then
                             r0 = 4
                         else
                             a0 = msh
-                            invoke em.mesh_free
+                            invoke em.free
                             a0 = 1
                             addr @a1, s_pass
                             addr @a2, s_pass_end

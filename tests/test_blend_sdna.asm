@@ -58,13 +58,13 @@ run_tests:
             movi @a1, 0x4000000000000000
             movi @a2, 0x4000000000000000
             movi @a3, 0x4000000000000000
-            invoke em.mesh_make_box
+            invoke em.make_box
 
             a0 = m1
             movi @a1, 0x3FE0000000000000
             movi @a2, 0x4000000000000000
             a3 = 12
-            invoke em.mesh_make_cyl
+            invoke em.make_cylinder
 
             addr_stack @t0, frame.mptrs
             mem64[t0 + 0] = m0
@@ -113,12 +113,12 @@ run_tests:
                                 // 3. Verify BIT-EXACT BLAKE3-128 geometry hash match on mesh 1 (cylinder) + WT=1!
                                 a0 = m1
                                 addr_stack @a1, frame.h_orig
-                                invoke em.mesh_hash_geo
+                                invoke em.hash_geometry
 
                                 addr @a0, g_dst
                                 a0 += abi0.EditMesh.SIZE
                                 addr_stack @a1, frame.h_rt
-                                invoke em.mesh_hash_geo
+                                invoke em.hash_geometry
 
                                 addr_stack @a0, frame.h_orig
                                 addr_stack @a1, frame.h_rt
@@ -129,7 +129,7 @@ run_tests:
                                 else
                                     addr @a0, g_dst
                                     addr_stack @a1, frame.inv
-                                    invoke em.mesh_compute_invariants
+                                    invoke em.compute_invariants
                                     addr_stack @a0, frame.inv
                                     t0 = mem32[a0 + abi0.MeshInvariants.watertight]
                                     if t0 ~= 1 then
@@ -149,14 +149,14 @@ run_tests:
                                                 r0 = 9
                                             else
                                                 a0 = m0
-                                                invoke em.mesh_free
+                                                invoke em.free
                                                 a0 = m1
-                                                invoke em.mesh_free
+                                                invoke em.free
                                                 addr @a0, g_dst
-                                                invoke em.mesh_free
+                                                invoke em.free
                                                 addr @a0, g_dst
                                                 a0 += abi0.EditMesh.SIZE
-                                                invoke em.mesh_free
+                                                invoke em.free
 
                                                 // 5. P0 regression: crafted blen = 0xFFFFFFFFFFFFFFE0 (64-bit wraparound) must fail cleanly
                                                 addr @a0, g_buf

@@ -53,12 +53,12 @@ _near:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, align 16
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
-            invoke fm.f64_abs
+            invoke fm.abs
             a0 := r0
             movi @a1, 0x3F1A36E2EB1C432D        // 1e-4
-            invoke fm.f64_cmp_lt
+            invoke fm.cmp_lt
         end
         ret
     end
@@ -182,7 +182,7 @@ run_tests:
                 invoke rig.armature_eval_ik_dls
                 a0 := r0
                 movi @a1, 0x3F50624DD2F1A9FC    // < 1e-3 error!
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 == 0 then
                     r0 = 2
                 else
@@ -214,7 +214,7 @@ run_tests:
                     invoke rig.armature_eval_ik_dls
                     a0 := r0
                     movi @a1, 0x3F847AE147AE147B    // < 1e-2 error!
-                    invoke fm.f64_cmp_lt
+                    invoke fm.cmp_lt
                     if r0 == 0 then
                         r0 = 6
                     else
@@ -252,16 +252,16 @@ run_tests:
                     movi @a1, 0x3FE0000000000000    // r=0.5
                     movi @a2, 0x4010000000000000    // h=4.0
                     a3 = 16
-                    invoke em.mesh_make_cyl
+                    invoke em.make_cylinder
                     a0 = m_rest
                     a1 = 0
                     a2 = 0
                     movi @a3, 0x4000000000000000    // move +2 Z
-                    invoke em.mesh_move
+                    invoke em.move
 
                     a0 = m_dst
                     a1 = m_rest
-                    invoke em.mesh_clone
+                    invoke em.clone
 
                     a0 = m_rest
                     a1 = bones
@@ -278,7 +278,7 @@ run_tests:
                     invoke rig.skin_deform_mesh
                     a0 = m_dst
                     addr_stack @a1, frame.inv_lbs
-                    invoke em.mesh_compute_invariants
+                    invoke em.compute_invariants
 
                     // Deform with Dual-Quaternion -> compute invariants (must be WT=1 AND larger volume than LBS!)
                     a0 = m_rest
@@ -289,7 +289,7 @@ run_tests:
                     invoke rig.skin_deform_mesh
                     a0 = m_dst
                     addr_stack @a1, frame.inv_dq
-                    invoke em.mesh_compute_invariants
+                    invoke em.compute_invariants
 
                     addr_stack @t0, frame.inv_dq
                     a0 = mem32[t0 + abi0.MeshInvariants.watertight]
@@ -299,7 +299,7 @@ run_tests:
                         a0 = mem64[t0 + abi0.MeshInvariants.volume]
                         addr_stack @t0, frame.inv_lbs
                         a1 = mem64[t0 + abi0.MeshInvariants.volume]
-                        invoke fm.f64_cmp_gt
+                        invoke fm.cmp_gt
                         if r0 == 0 then
                             r0 = 4
                         else
@@ -316,9 +316,9 @@ run_tests:
                             invoke rig.shape_key_apply
 
                             a0 = m_rest
-                            invoke em.mesh_free
+                            invoke em.free
                             a0 = m_dst
-                            invoke em.mesh_free
+                            invoke em.free
                             a0 = 1
                             addr @a1, s_pass
                             addr @a2, s_pass_end

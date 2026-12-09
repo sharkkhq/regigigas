@@ -108,12 +108,12 @@ _f64_near:
         frame save abi.lr, abi.s0, align 16
             let tolv @ abi.s0
             tolv = a2
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
-            invoke fm.f64_abs
+            invoke fm.abs
             a0 := r0
             a1 = tolv
-            invoke fm.f64_cmp_lt
+            invoke fm.cmp_lt
         end
         ret
     end
@@ -146,7 +146,7 @@ run_tests:
             movi @a1, fm.F64_TWO
             movi @a2, fm.F64_TWO
             movi @a3, fm.F64_TWO
-            invoke em.mesh_make_box
+            invoke em.make_box
             if r0 ~= 0 then
                 t0 = 10
                 mem64[stack + frame.err_code] = t0
@@ -259,7 +259,7 @@ run_tests:
             end
 
             a0 = ma
-            invoke em.mesh_free
+            invoke em.free
 
             // ================================================================
             // TEST 2: export_bvh on a 2-bone rig.Bone arm (3 frames, dt=0.0416667)

@@ -55,12 +55,12 @@ _near_1e5:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, align 16
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
-            invoke fm.f64_abs
+            invoke fm.abs
             a0 := r0
             movi @a1, 0x3EE4F8B588E368F1        // 1e-5
-            invoke fm.f64_cmp_lt
+            invoke fm.cmp_lt
         end
         ret
     end
@@ -86,14 +86,14 @@ run_tests:
             movi @a1, 0x4000000000000000        // 2.0
             movi @a2, 0x4000000000000000        // 2.0
             movi @a3, 0x4000000000000000        // 2.0
-            invoke em.mesh_make_box
+            invoke em.make_box
 
             a0 = cage
             addr @a1, g_rest_xyz
             a2 = defp
             addr @a3, g_tets
             movi @a4, 0x4000000000000000        // half_ext = 2.0
-            invoke wc.warp_cage_build_box6
+            invoke wc.build_box6
 
             // 2. Apply non-uniform stretch deformation: x' = 2*x, y' = y, z' = z
             idx = 0
@@ -107,7 +107,7 @@ run_tests:
                 a0 += t0
                 a0 = mem64[a0 + 0]
                 movi @a1, 0x4000000000000000    // 2.0
-                invoke fm.f64_mul
+                invoke fm.mul
                 t0 = idx
                 t0 <<= 4
                 t1 = idx
@@ -121,7 +121,7 @@ run_tests:
 
             // Certify stretched cage -> REGI_OK, certified == 1, l_max > 0
             a0 = cage
-            invoke wc.warp_cage_certify
+            invoke wc.certify
             if r0 ~= abi0.REGI_OK then
                 t0 = 1
                 mem64[stack + frame.status] = t0
@@ -140,7 +140,7 @@ run_tests:
             if t0 == 0 then
                 a0 = mem64[cage + wc.WarpCage.l_max]
                 a1 = 0
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 == 0 then
                     t0 = 3
                     mem64[stack + frame.status] = t0
@@ -174,7 +174,7 @@ run_tests:
                 addr_stack @a1, frame.wpt
                 addr_stack @a2, frame.rpt
                 addr_stack @a3, frame.lip
-                invoke wc.warp_cage_pullback
+                invoke wc.pullback
                 if r0 <s 0 then
                     t0 = 4
                     mem64[stack + frame.status] = t0
@@ -224,7 +224,7 @@ run_tests:
                 a1 = msh
                 addr_stack @a2, frame.wpt
                 addr_stack @a3, frame.hit
-                invoke wc.warp_cage_eval_mesh_sdf
+                invoke wc.eval_mesh_sdf
                 a0 := r0
                 a1 = 0
                 invoke _near_1e5
@@ -257,11 +257,11 @@ run_tests:
                 a1 = msh
                 addr_stack @a2, frame.wpt
                 addr_stack @a3, frame.hit
-                invoke wc.warp_cage_eval_mesh_sdf
+                invoke wc.eval_mesh_sdf
                 mem64[stack + frame.lip] = r0
                 a0 := r0
                 a1 = 0
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 == 0 then
                     t0 = 10
                     mem64[stack + frame.status] = t0
@@ -294,7 +294,7 @@ run_tests:
                 addr_stack @a1, frame.wpt
                 addr_stack @a2, frame.rpt
                 addr_stack @a3, frame.lip
-                invoke wc.warp_cage_pullback
+                invoke wc.pullback
                 if r0 <s 0 then
                     t0 = 16
                     mem64[stack + frame.status] = t0
@@ -319,7 +319,7 @@ run_tests:
                 a1 = msh
                 addr_stack @a2, frame.wpt
                 addr_stack @a3, frame.hit
-                invoke wc.warp_cage_eval_mesh_sdf
+                invoke wc.eval_mesh_sdf
                 a0 := r0
                 a1 = 0
                 invoke _near_1e5
@@ -343,7 +343,7 @@ run_tests:
                 addr_stack @a1, frame.wpt
                 addr_stack @a2, frame.rpt
                 addr_stack @a3, frame.lip
-                invoke wc.warp_cage_pullback
+                invoke wc.pullback
                 t1 = -1
                 if r0 ~= t1 then
                     t0 = 11
@@ -360,7 +360,7 @@ run_tests:
                 mem64[defp + 24] = t1
 
                 a0 = cage
-                invoke wc.warp_cage_certify
+                invoke wc.certify
                 t1 = wc.SDF_WARP_UNCERTIFIED
                 if r0 ~= t1 then
                     t0 = 12
@@ -390,7 +390,7 @@ run_tests:
                 addr_stack @a1, frame.wpt
                 addr_stack @a2, frame.rpt
                 addr_stack @a3, frame.lip
-                invoke wc.warp_cage_pullback
+                invoke wc.pullback
                 t1 = -1
                 if r0 ~= t1 then
                     t0 = 19
@@ -406,10 +406,10 @@ run_tests:
                 a2 = defp
                 addr @a3, g_tets
                 movi @a4, 0x3F50624DD2F1A9FC    // half_ext = 0.001 (1 mm)
-                invoke wc.warp_cage_build_box6
+                invoke wc.build_box6
 
                 a0 = cage
-                invoke wc.warp_cage_certify
+                invoke wc.certify
                 if r0 ~= abi0.REGI_OK then
                     t0 = 20
                     mem64[stack + frame.status] = t0
@@ -433,7 +433,7 @@ run_tests:
                 movi @t1, 0x7FF0000000000000    // +Inf
                 mem64[defp + 0] = t1
                 a0 = cage
-                invoke wc.warp_cage_certify
+                invoke wc.certify
                 movi @t1, abi0.REGI_ERR_INVAL
                 if r0 ~= t1 then
                     t0 = 22
@@ -449,13 +449,13 @@ run_tests:
                 a2 = defp
                 addr @a3, g_tets
                 movi @a4, 0x3FF0000000000000    // rebuild valid cage
-                invoke wc.warp_cage_build_box6
+                invoke wc.build_box6
 
                 addr @a0, g_tets
                 t1 = 99                         // >= vert_count (8)
                 mem32[a0 + wc.TetCell.i2] = t1:32
                 a0 = cage
-                invoke wc.warp_cage_certify
+                invoke wc.certify
                 movi @t1, abi0.REGI_ERR_INVAL
                 if r0 ~= t1 then
                     t0 = 23
@@ -465,7 +465,7 @@ run_tests:
 
             // Cleanup mesh
             a0 = msh
-            invoke em.mesh_free
+            invoke em.free
 
             t0 = mem64[stack + frame.status]
             if t0 == 0 then

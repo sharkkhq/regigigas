@@ -54,12 +54,12 @@ approx_eq:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, align 16
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
-            invoke fm.f64_abs
+            invoke fm.abs
             a0 := r0
             movi @a1, 0x3F1A36E2EB1C432D        // 1e-4
-            invoke fm.f64_cmp_lt
+            invoke fm.cmp_lt
         end
         ret
     end
@@ -83,25 +83,25 @@ run_tests:
             movi @a1, 0x4010000000000000        // 4.0
             movi @a2, 0x4010000000000000
             movi @a3, fm.F64_TWO                // 2.0
-            invoke em.mesh_make_box
+            invoke em.make_box
 
             a0 = mb
             movi @a1, fm.F64_TWO
             movi @a2, fm.F64_TWO
             movi @a3, 0x4010000000000000
-            invoke em.mesh_make_box
+            invoke em.make_box
 
             a0 = ma
             a1 = mb
             a2 = csg.CsgOp.CUT
             a3 = mo
-            invoke csg.csg_boolean
+            invoke csg.boolean
             if r0 ~= 0 then
                 r0 = 1
             else
                 a0 = mo
                 a1 = inv
-                invoke em.mesh_compute_invariants
+                invoke em.compute_invariants
                 t0 = mem32[inv + abi0.MeshInvariants.watertight]
                 if t0 ~= 1 then
                     r0 = 2
@@ -117,38 +117,38 @@ run_tests:
                             r0 = 4
                         else
                             a0 = ma
-                            invoke em.mesh_free
+                            invoke em.free
                             a0 = mb
-                            invoke em.mesh_free
+                            invoke em.free
                             a0 = mo
-                            invoke em.mesh_free
+                            invoke em.free
 
                             // ==== Test 2: CSG_UNION overlapping boxes -> vol=12.0, WT=1, genus=0 ====
                             a0 = ma
                             movi @a1, fm.F64_TWO
                             movi @a2, fm.F64_TWO
                             movi @a3, fm.F64_TWO
-                            invoke em.mesh_make_box
+                            invoke em.make_box
 
                             a0 = mb
                             movi @a1, fm.F64_TWO
                             movi @a2, fm.F64_TWO
                             movi @a3, fm.F64_TWO
-                            invoke em.mesh_make_box
+                            invoke em.make_box
                             a0 = mb
                             movi @a1, fm.F64_ONE
                             a2 = 0
                             a3 = 0
-                            invoke em.mesh_move
+                            invoke em.move
 
                             a0 = ma
                             a1 = mb
                             a2 = csg.CsgOp.UNION
                             a3 = mo
-                            invoke csg.csg_boolean
+                            invoke csg.boolean
                             a0 = mo
                             a1 = inv
-                            invoke em.mesh_compute_invariants
+                            invoke em.compute_invariants
                             t0 = mem32[inv + abi0.MeshInvariants.watertight]
                             if t0 ~= 1 then
                                 r0 = 5
@@ -160,17 +160,17 @@ run_tests:
                                     r0 = 6
                                 else
                                     a0 = mo
-                                    invoke em.mesh_free
+                                    invoke em.free
 
                                     // ==== Test 3: CSG_INTERSECT same boxes -> vol=4.0, WT=1, genus=0 ====
                                     a0 = ma
                                     a1 = mb
                                     a2 = csg.CsgOp.INTERSECT
                                     a3 = mo
-                                    invoke csg.csg_boolean
+                                    invoke csg.boolean
                                     a0 = mo
                                     a1 = inv
-                                    invoke em.mesh_compute_invariants
+                                    invoke em.compute_invariants
                                     t0 = mem32[inv + abi0.MeshInvariants.watertight]
                                     if t0 ~= 1 then
                                         r0 = 7
@@ -182,47 +182,47 @@ run_tests:
                                             r0 = 8
                                         else
                                             a0 = ma
-                                            invoke em.mesh_free
+                                            invoke em.free
                                             a0 = mb
-                                            invoke em.mesh_free
+                                            invoke em.free
                                             a0 = mo
-                                            invoke em.mesh_free
+                                            invoke em.free
 
                                             // ==== Test 4: mesh_bevel(box(4,4,4), 0.5) -> WT=1, 50 < vol < 64 ====
                                             a0 = ma
                                             movi @a1, 0x4010000000000000
                                             movi @a2, 0x4010000000000000
                                             movi @a3, 0x4010000000000000
-                                            invoke em.mesh_make_box
+                                            invoke em.make_box
 
                                             a0 = ma
                                             movi @a1, fm.F64_HALF
                                             a2 = mo
-                                            invoke csg.mesh_bevel
+                                            invoke csg.bevel
                                             a0 = mo
                                             a1 = inv
-                                            invoke em.mesh_compute_invariants
+                                            invoke em.compute_invariants
                                             t0 = mem32[inv + abi0.MeshInvariants.watertight]
                                             if t0 ~= 1 then
                                                 r0 = 9
                                             else
                                                 a0 = mem64[inv + abi0.MeshInvariants.volume]
                                                 movi @a1, 0x404F800000000000    // < 63.0 (chamfered!)
-                                                invoke fm.f64_cmp_lt
+                                                invoke fm.cmp_lt
                                                 if r0 == 0 then
                                                     r0 = 10
                                                 else
                                                     a0 = mo
-                                                    invoke em.mesh_free
+                                                    invoke em.free
 
                                                     // ==== Test 5: mesh_shell(box(4,4,4), 0.5) -> WT=1, exact vol=32.5! ====
                                                     a0 = ma
                                                     movi @a1, fm.F64_HALF
                                                     a2 = mo
-                                                    invoke csg.mesh_shell
+                                                    invoke csg.shell
                                                     a0 = mo
                                                     a1 = inv
-                                                    invoke em.mesh_compute_invariants
+                                                    invoke em.compute_invariants
                                                     t0 = mem32[inv + abi0.MeshInvariants.watertight]
                                                     if t0 ~= 1 then
                                                         r0 = 11
@@ -234,19 +234,19 @@ run_tests:
                                                             r0 = 12
                                                         else
                                                             a0 = mo
-                                                            invoke em.mesh_free
+                                                            invoke em.free
 
                                                             // ==== Test 6 (Regression): mesh_shell rejects thick >= half_width with REGI_ERR_INVAL ====
                                                             a0 = ma
                                                             movi @a1, fm.F64_TWO             // thick = 2.0 == half_width of 4x4x4 box
                                                             a2 = mo
-                                                            invoke csg.mesh_shell
+                                                            invoke csg.shell
                                                             t0 = abi0.REGI_ERR_INVAL
                                                             if r0 ~= t0 then
                                                                 r0 = 13
                                                             else
                                                                 a0 = ma
-                                                                invoke em.mesh_free
+                                                                invoke em.free
                                                                 a0 = 1
                                                                 addr @a1, s_pass
                                                                 addr @a2, s_pass_end

@@ -55,7 +55,7 @@ run_tests:
             // 1. Init Store
             a0 = st
             a1 = 4096
-            invoke store.store_init
+            invoke store.init
             if r0 ~= 0 then
                 r0 = 1
             else
@@ -63,28 +63,28 @@ run_tests:
                 addr @a0, s_geo1
                 a1 = 4
                 addr @a2, g_h_geo1
-                invoke store.store_hash_128
+                invoke store.hash_128
 
                 addr @a0, s_mat1
                 a1 = 4
                 addr @a2, g_h_mat1
-                invoke store.store_hash_128
+                invoke store.hash_128
 
                 addr @a0, s_mat2
                 a1 = 4
                 addr @a2, g_h_mat2
-                invoke store.store_hash_128
+                invoke store.hash_128
 
                 addr @a0, s_xform1
                 a1 = 6
                 addr @a2, g_h_xform1
-                invoke store.store_hash_128
+                invoke store.hash_128
 
                 // 2. Commit r1 with named record "Pad"
                 a0 = st
                 a1 = tx
                 a2 = 0
-                invoke store.store_tx_begin
+                invoke store.tx_begin
                 if r0 ~= 0 then
                     r0 = 2
                 else
@@ -113,13 +113,13 @@ run_tests:
                     a0 = st
                     a1 = tx
                     a2 = ua
-                    invoke store.store_tx_upsert
+                    invoke store.tx_upsert
                     if r1 ~= 0 then
                         r0 = 3
                     else
                         a0 = st
                         a1 = tx
-                        invoke store.store_tx_commit
+                        invoke store.tx_commit
                         if r1 ~= 0 then
                             r0 = 4
                         else
@@ -132,14 +132,14 @@ run_tests:
                                 a0 = st
                                 a1 = tx
                                 a2 = 1
-                                invoke store.store_tx_begin
+                                invoke store.tx_begin
                                 if r0 ~= 0 then
                                     r0 = 6
                                 else
                                     // Take savepoint BEFORE adding "Temp", then upsert "Temp", then roll back!
                                     a0 = tx
                                     addr @a1, g_sp
-                                    invoke store.store_tx_savepoint
+                                    invoke store.tx_savepoint
 
                                     addr @t0, s_temp
                                     mem64[ua + store.UpsertArgs.name_ptr] = t0
@@ -148,12 +148,12 @@ run_tests:
                                     a0 = st
                                     a1 = tx
                                     a2 = ua
-                                    invoke store.store_tx_upsert
+                                    invoke store.tx_upsert
 
                                     a0 = st
                                     a1 = tx
                                     addr @a2, g_sp
-                                    invoke store.store_tx_rollback
+                                    invoke store.tx_rollback
 
                                     // Now do material-only update on "Pad" (geo_hash=0 & xform_hash=0 -> inherit!)
                                     a0 = ua
@@ -177,13 +177,13 @@ run_tests:
                                     a0 = st
                                     a1 = tx
                                     a2 = ua
-                                    invoke store.store_tx_upsert
+                                    invoke store.tx_upsert
                                     if r1 ~= 0 then
                                         r0 = 7
                                     else
                                         a0 = st
                                         a1 = tx
-                                        invoke store.store_tx_commit
+                                        invoke store.tx_commit
                                         if r1 ~= 0 then
                                             r0 = 8
                                         else
@@ -193,7 +193,7 @@ run_tests:
                                             a0 := r0
                                             addr @a1, s_temp
                                             a2 = 4
-                                            invoke store.store_find_by_name
+                                            invoke store.find_by_name
                                             if r0 ~= 0 then
                                                 r0 = 9
                                             else
@@ -201,7 +201,7 @@ run_tests:
                                                 a0 = mem64[stack + frame.rev2]
                                                 addr @a1, s_pad
                                                 a2 = 3
-                                                invoke store.store_find_by_name
+                                                invoke store.find_by_name
                                                 if r0 == 0 then
                                                     r0 = 10
                                                 else
@@ -236,7 +236,7 @@ run_tests:
                                                                 a0 = st
                                                                 a1 = tx
                                                                 a2 = 0
-                                                                invoke store.store_tx_begin
+                                                                invoke store.tx_begin
                                                                 t0 = abi0.REGI_ERR_CONFLICT
                                                                 if r0 ~= t0 then
                                                                     r0 = 14
@@ -244,7 +244,7 @@ run_tests:
                                                                     // 5. O(1) Restore r1 -> creates r3 sharing r1's root_trie_ptr & scene_hash!
                                                                     a0 = st
                                                                     a1 = 1
-                                                                    invoke store.store_restore_rev
+                                                                    invoke store.restore_revision
                                                                     if r1 ~= 0 then
                                                                         r0 = 15
                                                                     else
@@ -272,7 +272,7 @@ run_tests:
                                                                                     // 6. Drain deferred EBR reclamation queue (rolled-back Temp nodes freed!)
                                                                                     a0 = st
                                                                                     a1 = mem64[st + store.Store.reclaim_epoch]
-                                                                                    invoke store.store_reclaim_drain
+                                                                                    invoke store.reclaim_drain
                                                                                     if r0 == 0 then
                                                                                         r0 = 19
                                                                                     else
@@ -282,7 +282,7 @@ run_tests:
                                                                                         a0 = st
                                                                                         a1 = tx
                                                                                         movi @a2, store.STORE_ANY_BASE
-                                                                                        invoke store.store_tx_begin
+                                                                                        invoke store.tx_begin
                                                                                         if r0 ~= 0 then
                                                                                             r0 = 20
                                                                                         else
@@ -298,10 +298,10 @@ run_tests:
                                                                                             a0 = st
                                                                                             a1 = tx
                                                                                             a2 = ua
-                                                                                            invoke store.store_tx_upsert
+                                                                                            invoke store.tx_upsert
                                                                                             a0 = st
                                                                                             a1 = tx
-                                                                                            invoke store.store_tx_abort
+                                                                                            invoke store.tx_abort
                                                                                             t0 = mem32[st + store.Store.next_slot]
                                                                                             t1 = mem64[stack + frame.slot_before]
                                                                                             if t0 ~= t1 then
@@ -327,7 +327,7 @@ run_tests:
                                                                                                     a0 = st
                                                                                                     a1 = tx
                                                                                                     movi @a2, store.STORE_ANY_BASE
-                                                                                                    invoke store.store_tx_begin
+                                                                                                    invoke store.tx_begin
                                                                                                     if r0 ~= 0 then
                                                                                                         r0 = 22
                                                                                                         t0 = 270
@@ -336,7 +336,7 @@ run_tests:
                                                                                                         a0 = st
                                                                                                         a1 = tx
                                                                                                         a2 = ua
-                                                                                                        invoke store.store_tx_upsert
+                                                                                                        invoke store.tx_upsert
                                                                                                         if r1 ~= 0 then
                                                                                                             r0 = 23
                                                                                                             t0 = 270
@@ -344,7 +344,7 @@ run_tests:
                                                                                                         else
                                                                                                             a0 = st
                                                                                                             a1 = tx
-                                                                                                            invoke store.store_tx_commit
+                                                                                                            invoke store.tx_commit
                                                                                                             if r1 ~= 0 then
                                                                                                                 r0 = 24
                                                                                                                 t0 = 270
@@ -365,18 +365,18 @@ run_tests:
                                                                                                     // Verify rev0 was evicted and last_rev_id is still lookup-able
                                                                                                     a0 = st
                                                                                                     a1 = 0
-                                                                                                    invoke store.store_rev_by_id
+                                                                                                    invoke store.revision_by_id
                                                                                                     if r0 ~= 0 then
                                                                                                         r0 = 25
                                                                                                     else
                                                                                                         a0 = st
                                                                                                         a1 = mem64[stack + frame.last_rev_id]
-                                                                                                        invoke store.store_rev_by_id
+                                                                                                        invoke store.revision_by_id
                                                                                                         if r0 == 0 then
                                                                                                             r0 = 26
                                                                                                         else
                                                                                                             a0 = st
-                                                                                                            invoke store.store_destroy
+                                                                                                            invoke store.destroy
                                                                                                             a0 = 1
                                                                                                             addr @a1, s_pass
                                                                                                             addr @a2, s_pass_end

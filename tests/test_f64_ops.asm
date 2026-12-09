@@ -45,42 +45,42 @@ run_tests:
             // 1. 1.5 + 2.0 == 3.5 (0x400C000000000000)
             movi @a0, 0x3FF8000000000000
             movi @a1, fm.F64_TWO
-            invoke fm.f64_add
+            invoke fm.add
             movi @t0, 0x400C000000000000
             if r0 ~= t0 then
                 r0 = 1
             else
                 // 2. sqrt(4.0) == 2.0
                 movi @a0, 0x4010000000000000
-                invoke fm.f64_sqrt
+                invoke fm.sqrt
                 movi @t0, fm.F64_TWO
                 if r0 ~= t0 then
                     r0 = 2
                 else
                     // 3. f64_canon_zero(-0.0) == +0.0
                     movi @a0, fm.F64_NEG_ZERO
-                    invoke fm.f64_canon_zero
+                    invoke fm.canon_zero
                     if r0 ~= 0 then
                         r0 = 3
                     else
                         // 4. i64_to_f64(-42) -> f64_to_i64_trunc == -42
                         a0 = -42
-                        invoke fm.i64_to_f64
+                        invoke fm.from_i64
                         a0 := r0
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         t0 = -42
                         if r0 ~= t0 then
                             r0 = 4
                         else
                             // 5. f64_to_f32_bits(1.5) == 0x3FC00000 -> f32_to_f64_bits == 1.5
                             movi @a0, 0x3FF8000000000000
-                            invoke fm.f64_to_f32_bits
+                            invoke fm.to_f32
                             movi @t0, 0x3FC00000
                             if r0 ~= t0 then
                                 r0 = 5
                             else
                                 a0 := r0
-                                invoke fm.f32_to_f64_bits
+                                invoke fm.from_f32
                                 movi @t0, 0x3FF8000000000000
                                 if r0 ~= t0 then
                                     r0 = 6
@@ -123,14 +123,14 @@ run_tests:
                                         else
                                             // 8. cos(0.0) == 1.0
                                             a0 = 0
-                                            invoke fm.f64_cos
+                                            invoke fm.cos
                                             movi @t0, fm.F64_ONE
                                             if r0 ~= t0 then
                                                 r0 = 9
                                             else
                                                 // 9. Regression: f64_to_i64_trunc(NaN) == 0 (cross-arch deterministic)
                                                 movi @a0, 0x7FF8000000000000
-                                                invoke fm.f64_to_i64_trunc
+                                                invoke fm.to_i64_trunc
                                                 if r0 ~= 0 then
                                                     r0 = 10
                                                 else
@@ -138,7 +138,7 @@ run_tests:
                                                     movi @a0, fm.F64_TWO
                                                     movi @a1, 0x4018000000000000 // 6.0
                                                     movi @a2, 0x3FD0000000000000 // 0.25
-                                                    invoke fm.f64_lerp
+                                                    invoke fm.lerp
                                                     movi @t0, 0x4008000000000000 // 3.0
                                                     if r0 ~= t0 then
                                                         r0 = 11

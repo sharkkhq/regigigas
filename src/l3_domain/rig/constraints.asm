@@ -127,7 +127,7 @@ assert ConstraintSpec.SIZE == 128
 // ---- Public Contracts ----
 
 // constraint_count() -> ret0=29
-contract constraint_count
+contract count
     inputs    none
     outputs   abi.ret0
     clobbers  flags
@@ -145,7 +145,7 @@ contract xform_identity
 end
 
 // constraint_eval(arg0=*Xform owner, arg1=*ConstraintSpec spec) -> ret0=REGI_OK|err
-contract constraint_eval
+contract eval
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -154,7 +154,7 @@ contract constraint_eval
 end
 
 // constraint_stack_eval(arg0=*Xform owner, arg1=*ConstraintSpec array, arg2=count) -> ret0=applied_count
-contract constraint_stack_eval
+contract stack_eval
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -318,7 +318,7 @@ region text
 
 // ---- Public: constraint_count() -> 29 ----
 align 4
-constraint_count:
+count:
     do
         let r0 @ abi.ret0
         r0 = CON_COUNT
@@ -359,13 +359,13 @@ _con_clamp01:
 
             a0 = val
             a1 = fm.F64_ZERO
-            invoke fm.f64_cmp_lt
+            invoke fm.cmp_lt
             if r0 ~= 0 then
                 val = fm.F64_ZERO
             else
                 a0 = val
                 movi @a1, fm.F64_ONE
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     movi @val, fm.F64_ONE
                 end
@@ -400,51 +400,51 @@ _con_quat_nlerp:
             // Compute dot(qd, qt)
             a0 = mem64[qd + 0]
             a1 = mem64[stack + frame.tq0]
-            invoke fm.f64_mul
+            invoke fm.mul
             acc = r0
 
             a0 = mem64[qd + 8]
             a1 = mem64[stack + frame.tq1]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = acc
-            invoke fm.f64_add
+            invoke fm.add
             acc = r0
 
             a0 = mem64[qd + 16]
             a1 = mem64[stack + frame.tq2]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = acc
-            invoke fm.f64_add
+            invoke fm.add
             acc = r0
 
             a0 = mem64[qd + 24]
             a1 = mem64[stack + frame.tq3]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = acc
-            invoke fm.f64_add
+            invoke fm.add
 
             // If dot < 0, negate target quaternion for shortest arc
             a0 := r0
             a1 = fm.F64_ZERO
-            invoke fm.f64_cmp_lt
+            invoke fm.cmp_lt
             if r0 ~= 0 then
                 a0 = mem64[stack + frame.tq0]
-                invoke fm.f64_neg
+                invoke fm.neg
                 mem64[stack + frame.tq0] = r0
 
                 a0 = mem64[stack + frame.tq1]
-                invoke fm.f64_neg
+                invoke fm.neg
                 mem64[stack + frame.tq1] = r0
 
                 a0 = mem64[stack + frame.tq2]
-                invoke fm.f64_neg
+                invoke fm.neg
                 mem64[stack + frame.tq2] = r0
 
                 a0 = mem64[stack + frame.tq3]
-                invoke fm.f64_neg
+                invoke fm.neg
                 mem64[stack + frame.tq3] = r0
             end
 
@@ -452,25 +452,25 @@ _con_quat_nlerp:
             a0 = mem64[qd + 0]
             a1 = mem64[stack + frame.tq0]
             a2 = inf
-            invoke fm.f64_lerp
+            invoke fm.lerp
             mem64[qd + 0] = r0
 
             a0 = mem64[qd + 8]
             a1 = mem64[stack + frame.tq1]
             a2 = inf
-            invoke fm.f64_lerp
+            invoke fm.lerp
             mem64[qd + 8] = r0
 
             a0 = mem64[qd + 16]
             a1 = mem64[stack + frame.tq2]
             a2 = inf
-            invoke fm.f64_lerp
+            invoke fm.lerp
             mem64[qd + 16] = r0
 
             a0 = mem64[qd + 24]
             a1 = mem64[stack + frame.tq3]
             a2 = inf
-            invoke fm.f64_lerp
+            invoke fm.lerp
             mem64[qd + 24] = r0
 
             // Normalize result
@@ -500,59 +500,59 @@ _con_quat_from_basis:
             mem64[stack + frame.m00] = a0
             a1 = mem64[ryp + 8]
             mem64[stack + frame.m11] = a1
-            invoke fm.f64_add
+            invoke fm.add
             a0 := r0
             a1 = mem64[rzp + 16]
             mem64[stack + frame.m22] = a1
-            invoke fm.f64_add
+            invoke fm.add
             mem64[stack + frame.tr] = r0
 
             // Branch 1: trace > 0
             a0 := r0
             a1 = fm.F64_ZERO
-            invoke fm.f64_cmp_gt
+            invoke fm.cmp_gt
             if r0 ~= 0 then
                 a0 = mem64[stack + frame.tr]
                 movi @a1, fm.F64_ONE
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
-                invoke fm.f64_sqrt
+                invoke fm.sqrt
                 a0 := r0
                 movi @a1, fm.F64_TWO
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.scl] = r0
 
                 // qw = 0.25 * s
                 a0 := r0
                 movi @a1, CON_F64_QUARTER
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[qo + 24] = r0
 
                 // qx = (m21 - m12) / s = (ry.z - rz.y) / s
                 a0 = mem64[ryp + 16]
                 a1 = mem64[rzp + 8]
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 a1 = mem64[stack + frame.scl]
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[qo + 0] = r0
 
                 // qy = (m02 - m20) / s = (rz.x - rx.z) / s
                 a0 = mem64[rzp + 0]
                 a1 = mem64[rxp + 16]
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 a1 = mem64[stack + frame.scl]
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[qo + 8] = r0
 
                 // qz = (m10 - m01) / s = (rx.y - ry.x) / s
                 a0 = mem64[rxp + 8]
                 a1 = mem64[ryp + 0]
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 a1 = mem64[stack + frame.scl]
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[qo + 16] = r0
                 flg = 1
             end
@@ -561,59 +561,59 @@ _con_quat_from_basis:
             if flg == 0 then
                 a0 = mem64[stack + frame.m00]
                 a1 = mem64[stack + frame.m11]
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     a0 = mem64[stack + frame.m00]
                     a1 = mem64[stack + frame.m22]
-                    invoke fm.f64_cmp_gt
+                    invoke fm.cmp_gt
                     if r0 ~= 0 then
                         movi @a0, fm.F64_ONE
                         a1 = mem64[stack + frame.m00]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a0 := r0
                         a1 = mem64[stack + frame.m11]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
                         a1 = mem64[stack + frame.m22]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
-                        invoke fm.f64_sqrt
+                        invoke fm.sqrt
                         a0 := r0
                         movi @a1, fm.F64_TWO
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[stack + frame.scl] = r0
 
                         // qx = 0.25 * s
                         a0 := r0
                         movi @a1, CON_F64_QUARTER
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[qo + 0] = r0
 
                         // qw = (m21 - m12) / s = (ry.z - rz.y) / s
                         a0 = mem64[ryp + 16]
                         a1 = mem64[rzp + 8]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
                         a1 = mem64[stack + frame.scl]
-                        invoke fm.f64_div
+                        invoke fm.div
                         mem64[qo + 24] = r0
 
                         // qy = (m01 + m10) / s = (ry.x + rx.y) / s
                         a0 = mem64[ryp + 0]
                         a1 = mem64[rxp + 8]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a0 := r0
                         a1 = mem64[stack + frame.scl]
-                        invoke fm.f64_div
+                        invoke fm.div
                         mem64[qo + 8] = r0
 
                         // qz = (m02 + m20) / s = (rz.x + rx.z) / s
                         a0 = mem64[rzp + 0]
                         a1 = mem64[rxp + 16]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a0 := r0
                         a1 = mem64[stack + frame.scl]
-                        invoke fm.f64_div
+                        invoke fm.div
                         mem64[qo + 16] = r0
                         flg = 1
                     end
@@ -624,55 +624,55 @@ _con_quat_from_basis:
             if flg == 0 then
                 a0 = mem64[stack + frame.m11]
                 a1 = mem64[stack + frame.m22]
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     movi @a0, fm.F64_ONE
                     a1 = mem64[stack + frame.m11]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
                     a1 = mem64[stack + frame.m00]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
                     a1 = mem64[stack + frame.m22]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
-                    invoke fm.f64_sqrt
+                    invoke fm.sqrt
                     a0 := r0
                     movi @a1, fm.F64_TWO
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.scl] = r0
 
                     // qy = 0.25 * s
                     a0 := r0
                     movi @a1, CON_F64_QUARTER
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[qo + 8] = r0
 
                     // qw = (m02 - m20) / s = (rz.x - rx.z) / s
                     a0 = mem64[rzp + 0]
                     a1 = mem64[rxp + 16]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
                     a1 = mem64[stack + frame.scl]
-                    invoke fm.f64_div
+                    invoke fm.div
                     mem64[qo + 24] = r0
 
                     // qx = (m01 + m10) / s = (ry.x + rx.y) / s
                     a0 = mem64[ryp + 0]
                     a1 = mem64[rxp + 8]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
                     a1 = mem64[stack + frame.scl]
-                    invoke fm.f64_div
+                    invoke fm.div
                     mem64[qo + 0] = r0
 
                     // qz = (m12 + m21) / s = (rz.y + ry.z) / s
                     a0 = mem64[rzp + 8]
                     a1 = mem64[ryp + 16]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
                     a1 = mem64[stack + frame.scl]
-                    invoke fm.f64_div
+                    invoke fm.div
                     mem64[qo + 16] = r0
                     flg = 1
                 end
@@ -682,51 +682,51 @@ _con_quat_from_basis:
             if flg == 0 then
                 movi @a0, fm.F64_ONE
                 a1 = mem64[stack + frame.m22]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
                 a1 = mem64[stack + frame.m00]
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 a1 = mem64[stack + frame.m11]
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
-                invoke fm.f64_sqrt
+                invoke fm.sqrt
                 a0 := r0
                 movi @a1, fm.F64_TWO
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.scl] = r0
 
                 // qz = 0.25 * s
                 a0 := r0
                 movi @a1, CON_F64_QUARTER
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[qo + 16] = r0
 
                 // qw = (m10 - m01) / s = (rx.y - ry.x) / s
                 a0 = mem64[rxp + 8]
                 a1 = mem64[ryp + 0]
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 a1 = mem64[stack + frame.scl]
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[qo + 24] = r0
 
                 // qx = (m02 + m20) / s = (rz.x + rx.z) / s
                 a0 = mem64[rzp + 0]
                 a1 = mem64[rxp + 16]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
                 a1 = mem64[stack + frame.scl]
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[qo + 0] = r0
 
                 // qy = (m12 + m21) / s = (rz.y + ry.z) / s
                 a0 = mem64[rzp + 8]
                 a1 = mem64[ryp + 16]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
                 a1 = mem64[stack + frame.scl]
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[qo + 8] = r0
             end
 
@@ -769,7 +769,7 @@ _con_eval_copy_loc:
                     a0 = mem64[own + Xform.px]
                     a1 = mem64[tgt + Xform.px]
                     a2 = inf
-                    invoke fm.f64_lerp
+                    invoke fm.lerp
                     mem64[own + Xform.px] = r0
                 end
 
@@ -779,7 +779,7 @@ _con_eval_copy_loc:
                     a0 = mem64[own + Xform.py]
                     a1 = mem64[tgt + Xform.py]
                     a2 = inf
-                    invoke fm.f64_lerp
+                    invoke fm.lerp
                     mem64[own + Xform.py] = r0
                 end
 
@@ -789,7 +789,7 @@ _con_eval_copy_loc:
                     a0 = mem64[own + Xform.pz]
                     a1 = mem64[tgt + Xform.pz]
                     a2 = inf
-                    invoke fm.f64_lerp
+                    invoke fm.lerp
                     mem64[own + Xform.pz] = r0
                 end
 
@@ -856,7 +856,7 @@ _con_eval_copy_scale:
                     a0 = mem64[own + Xform.sx]
                     a1 = mem64[tgt + Xform.sx]
                     a2 = inf
-                    invoke fm.f64_lerp
+                    invoke fm.lerp
                     mem64[own + Xform.sx] = r0
                 end
 
@@ -866,7 +866,7 @@ _con_eval_copy_scale:
                     a0 = mem64[own + Xform.sy]
                     a1 = mem64[tgt + Xform.sy]
                     a2 = inf
-                    invoke fm.f64_lerp
+                    invoke fm.lerp
                     mem64[own + Xform.sy] = r0
                 end
 
@@ -876,7 +876,7 @@ _con_eval_copy_scale:
                     a0 = mem64[own + Xform.sz]
                     a1 = mem64[tgt + Xform.sz]
                     a2 = inf
-                    invoke fm.f64_lerp
+                    invoke fm.lerp
                     mem64[own + Xform.sz] = r0
                 end
 
@@ -912,7 +912,7 @@ _con_eval_limit_vec:
             if t0 ~= 0 then
                 a0 = cur
                 a1 = mem64[spc + ConstraintSpec.min_x]
-                invoke fm.f64_max
+                invoke fm.max
                 cur = r0
             end
             t0 = msk
@@ -920,13 +920,13 @@ _con_eval_limit_vec:
             if t0 ~= 0 then
                 a0 = cur
                 a1 = mem64[spc + ConstraintSpec.max_x]
-                invoke fm.f64_min
+                invoke fm.min
                 cur = r0
             end
             a0 = mem64[vecp + 0]
             a1 = cur
             a2 = inf
-            invoke fm.f64_lerp
+            invoke fm.lerp
             mem64[vecp + 0] = r0
 
             // Axis Y
@@ -936,7 +936,7 @@ _con_eval_limit_vec:
             if t0 ~= 0 then
                 a0 = cur
                 a1 = mem64[spc + ConstraintSpec.min_y]
-                invoke fm.f64_max
+                invoke fm.max
                 cur = r0
             end
             t0 = msk
@@ -944,13 +944,13 @@ _con_eval_limit_vec:
             if t0 ~= 0 then
                 a0 = cur
                 a1 = mem64[spc + ConstraintSpec.max_y]
-                invoke fm.f64_min
+                invoke fm.min
                 cur = r0
             end
             a0 = mem64[vecp + 8]
             a1 = cur
             a2 = inf
-            invoke fm.f64_lerp
+            invoke fm.lerp
             mem64[vecp + 8] = r0
 
             // Axis Z
@@ -960,7 +960,7 @@ _con_eval_limit_vec:
             if t0 ~= 0 then
                 a0 = cur
                 a1 = mem64[spc + ConstraintSpec.min_z]
-                invoke fm.f64_max
+                invoke fm.max
                 cur = r0
             end
             t0 = msk
@@ -968,13 +968,13 @@ _con_eval_limit_vec:
             if t0 ~= 0 then
                 a0 = cur
                 a1 = mem64[spc + ConstraintSpec.max_z]
-                invoke fm.f64_min
+                invoke fm.min
                 cur = r0
             end
             a0 = mem64[vecp + 16]
             a1 = cur
             a2 = inf
-            invoke fm.f64_lerp
+            invoke fm.lerp
             mem64[vecp + 16] = r0
 
             r0 = abi0.REGI_OK
@@ -1015,23 +1015,23 @@ _con_eval_limit_dist:
             // Clamp radius >= 0
             a0 = mem64[spc + ConstraintSpec.dist]
             a1 = fm.F64_ZERO
-            invoke fm.f64_max
+            invoke fm.max
             mem64[stack + frame.rad] = r0
 
             // dv = owner.pos - target.pos
             a0 = mem64[own + Xform.px]
             a1 = mem64[stack + frame.tx]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[stack + frame.dv + 0] = r0
 
             a0 = mem64[own + Xform.py]
             a1 = mem64[stack + frame.ty]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[stack + frame.dv + 8] = r0
 
             a0 = mem64[own + Xform.pz]
             a1 = mem64[stack + frame.tz]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[stack + frame.dv + 16] = r0
 
             // dlen = |dv|
@@ -1039,14 +1039,14 @@ _con_eval_limit_dist:
             addr_stack @a1, frame.dv
             invoke fm.vec3_dot
             a0 := r0
-            invoke fm.f64_sqrt
+            invoke fm.sqrt
             mem64[stack + frame.dlen] = r0
 
             // Check mode: 0=INSIDE (len > rad), 1=OUTSIDE (len < rad), 2=ONSURFACE (always)
             if mode == DistMode.INSIDE then
                 a0 = mem64[stack + frame.dlen]
                 a1 = mem64[stack + frame.rad]
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     do_clamp = 1
                 end
@@ -1054,7 +1054,7 @@ _con_eval_limit_dist:
                 if mode == DistMode.OUTSIDE then
                     a0 = mem64[stack + frame.dlen]
                     a1 = mem64[stack + frame.rad]
-                    invoke fm.f64_cmp_lt
+                    invoke fm.cmp_lt
                     if r0 ~= 0 then
                         do_clamp = 1
                     end
@@ -1066,72 +1066,72 @@ _con_eval_limit_dist:
             if do_clamp ~= 0 then
                 a0 = mem64[stack + frame.dlen]
                 movi @a1, fm.F64_EPS
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     a0 = mem64[stack + frame.rad]
                     a1 = mem64[stack + frame.dlen]
-                    invoke fm.f64_div
+                    invoke fm.div
                     mem64[stack + frame.scl] = r0
 
                     // goal_x = tx + dv.x * scl; lerp
                     a0 = mem64[stack + frame.dv + 0]
                     a1 = mem64[stack + frame.scl]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a1 = r0
                     a0 = mem64[stack + frame.tx]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a1 = r0
                     a0 = mem64[own + Xform.px]
                     a2 = inf
-                    invoke fm.f64_lerp
+                    invoke fm.lerp
                     mem64[own + Xform.px] = r0
 
                     // goal_y = ty + dv.y * scl; lerp
                     a0 = mem64[stack + frame.dv + 8]
                     a1 = mem64[stack + frame.scl]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a1 = r0
                     a0 = mem64[stack + frame.ty]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a1 = r0
                     a0 = mem64[own + Xform.py]
                     a2 = inf
-                    invoke fm.f64_lerp
+                    invoke fm.lerp
                     mem64[own + Xform.py] = r0
 
                     // goal_z = tz + dv.z * scl; lerp
                     a0 = mem64[stack + frame.dv + 16]
                     a1 = mem64[stack + frame.scl]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a1 = r0
                     a0 = mem64[stack + frame.tz]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a1 = r0
                     a0 = mem64[own + Xform.pz]
                     a2 = inf
-                    invoke fm.f64_lerp
+                    invoke fm.lerp
                     mem64[own + Xform.pz] = r0
                 else
                     // Coincident with target: push along +X by rad
                     a0 = mem64[stack + frame.tx]
                     a1 = mem64[stack + frame.rad]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a1 = r0
                     a0 = mem64[own + Xform.px]
                     a2 = inf
-                    invoke fm.f64_lerp
+                    invoke fm.lerp
                     mem64[own + Xform.px] = r0
 
                     a0 = mem64[own + Xform.py]
                     a1 = mem64[stack + frame.ty]
                     a2 = inf
-                    invoke fm.f64_lerp
+                    invoke fm.lerp
                     mem64[own + Xform.py] = r0
 
                     a0 = mem64[own + Xform.pz]
                     a1 = mem64[stack + frame.tz]
                     a2 = inf
-                    invoke fm.f64_lerp
+                    invoke fm.lerp
                     mem64[own + Xform.pz] = r0
                 end
             end
@@ -1176,59 +1176,59 @@ _con_eval_floor:
                 // Ceiling: owner.pz <= target.pz - dist
                 a0 = mem64[stack + frame.tref]
                 a1 = mem64[spc + ConstraintSpec.dist]
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[stack + frame.bound] = r0
 
                 a0 = mem64[own + Xform.pz]
                 a1 = mem64[stack + frame.bound]
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     a0 = mem64[own + Xform.pz]
                     a1 = mem64[stack + frame.bound]
                     a2 = inf
-                    invoke fm.f64_lerp
+                    invoke fm.lerp
                     mem64[own + Xform.pz] = r0
                 end
             else
                 // Floor: bound = tref + dist
                 a0 = mem64[stack + frame.tref]
                 a1 = mem64[spc + ConstraintSpec.dist]
-                invoke fm.f64_add
+                invoke fm.add
                 mem64[stack + frame.bound] = r0
 
                 if mode == FloorAxis.X_POS then
                     a0 = mem64[own + Xform.px]
                     a1 = mem64[stack + frame.bound]
-                    invoke fm.f64_cmp_lt
+                    invoke fm.cmp_lt
                     if r0 ~= 0 then
                         a0 = mem64[own + Xform.px]
                         a1 = mem64[stack + frame.bound]
                         a2 = inf
-                        invoke fm.f64_lerp
+                        invoke fm.lerp
                         mem64[own + Xform.px] = r0
                     end
                 else
                     if mode == FloorAxis.Y_POS then
                         a0 = mem64[own + Xform.py]
                         a1 = mem64[stack + frame.bound]
-                        invoke fm.f64_cmp_lt
+                        invoke fm.cmp_lt
                         if r0 ~= 0 then
                             a0 = mem64[own + Xform.py]
                             a1 = mem64[stack + frame.bound]
                             a2 = inf
-                            invoke fm.f64_lerp
+                            invoke fm.lerp
                             mem64[own + Xform.py] = r0
                         end
                     else
                         // Default CON_FLOOR_Z_POS
                         a0 = mem64[own + Xform.pz]
                         a1 = mem64[stack + frame.bound]
-                        invoke fm.f64_cmp_lt
+                        invoke fm.cmp_lt
                         if r0 ~= 0 then
                             a0 = mem64[own + Xform.pz]
                             a1 = mem64[stack + frame.bound]
                             a2 = inf
-                            invoke fm.f64_lerp
+                            invoke fm.lerp
                             mem64[own + Xform.pz] = r0
                         end
                     end
@@ -1262,57 +1262,57 @@ _con_eval_maintain_vol:
                     a0 = mem64[own + Xform.sz]
                 end
             end
-            invoke fm.f64_abs
+            invoke fm.abs
             sf = r0
 
             a0 = sf
             movi @a1, fm.F64_EPS
-            invoke fm.f64_cmp_gt
+            invoke fm.cmp_gt
             if r0 ~= 0 then
                 a0 = sf
-                invoke fm.f64_sqrt
+                invoke fm.sqrt
                 a1 = r0
                 movi @a0, fm.F64_ONE
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[stack + frame.invs] = r0
 
                 if free_ax == VolFree.X then
                     a0 = mem64[own + Xform.sy]
                     a1 = mem64[stack + frame.invs]
                     a2 = inf
-                    invoke fm.f64_lerp
+                    invoke fm.lerp
                     mem64[own + Xform.sy] = r0
 
                     a0 = mem64[own + Xform.sz]
                     a1 = mem64[stack + frame.invs]
                     a2 = inf
-                    invoke fm.f64_lerp
+                    invoke fm.lerp
                     mem64[own + Xform.sz] = r0
                 else
                     if free_ax == VolFree.Y then
                         a0 = mem64[own + Xform.sx]
                         a1 = mem64[stack + frame.invs]
                         a2 = inf
-                        invoke fm.f64_lerp
+                        invoke fm.lerp
                         mem64[own + Xform.sx] = r0
 
                         a0 = mem64[own + Xform.sz]
                         a1 = mem64[stack + frame.invs]
                         a2 = inf
-                        invoke fm.f64_lerp
+                        invoke fm.lerp
                         mem64[own + Xform.sz] = r0
                     else
                         // Default CON_VOL_FREE_Z
                         a0 = mem64[own + Xform.sx]
                         a1 = mem64[stack + frame.invs]
                         a2 = inf
-                        invoke fm.f64_lerp
+                        invoke fm.lerp
                         mem64[own + Xform.sx] = r0
 
                         a0 = mem64[own + Xform.sy]
                         a1 = mem64[stack + frame.invs]
                         a2 = inf
-                        invoke fm.f64_lerp
+                        invoke fm.lerp
                         mem64[own + Xform.sy] = r0
                     end
                 end
@@ -1343,34 +1343,34 @@ _con_eval_track:
                 // dirv = target.pos - owner.pos
                 a0 = mem64[tgt + Xform.px]
                 a1 = mem64[own + Xform.px]
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[stack + frame.dirv + 0] = r0
 
                 a0 = mem64[tgt + Xform.py]
                 a1 = mem64[own + Xform.py]
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[stack + frame.dirv + 8] = r0
 
                 a0 = mem64[tgt + Xform.pz]
                 a1 = mem64[own + Xform.pz]
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[stack + frame.dirv + 16] = r0
 
                 // For CON_LOCKED_TRACK, project onto XZ if horizontal component > eps
                 if lcky ~= 0 then
                     a0 = mem64[stack + frame.dirv + 0]
                     a1 = a0
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.upv + 0] = r0
                     a0 = mem64[stack + frame.dirv + 16]
                     a1 = a0
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a1 = r0
                     a0 = mem64[stack + frame.upv + 0]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
                     movi @a1, fm.F64_EPS
-                    invoke fm.f64_cmp_gt
+                    invoke fm.cmp_gt
                     if r0 ~= 0 then
                         a0 = fm.F64_ZERO
                         mem64[stack + frame.dirv + 8] = a0
@@ -1384,7 +1384,7 @@ _con_eval_track:
 
                 a0 := r0
                 movi @a1, fm.F64_EPS
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     flg &= 1
                     if flg == CON_TRACK_AXIS_Y then
@@ -1397,10 +1397,10 @@ _con_eval_track:
                         mem64[stack + frame.ryv + 16] = a0
 
                         a0 = mem64[stack + frame.fwd + 16]
-                        invoke fm.f64_abs
+                        invoke fm.abs
                         a0 := r0
                         movi @a1, CON_F64_NEAR_ONE
-                        invoke fm.f64_cmp_gt
+                        invoke fm.cmp_gt
                         if r0 ~= 0 then
                             movi @a0, fm.F64_ONE
                             a1 = fm.F64_ZERO
@@ -1439,10 +1439,10 @@ _con_eval_track:
                         mem64[stack + frame.rzv + 16] = a0
 
                         a0 = mem64[stack + frame.fwd + 8]
-                        invoke fm.f64_abs
+                        invoke fm.abs
                         a0 := r0
                         movi @a1, CON_F64_NEAR_ONE
-                        invoke fm.f64_cmp_gt
+                        invoke fm.cmp_gt
                         if r0 ~= 0 then
                             movi @a0, fm.F64_ONE
                             a1 = fm.F64_ZERO
@@ -1512,23 +1512,23 @@ _con_eval_stretch_to:
                 // dv = target.pos - owner.pos
                 a0 = mem64[tgt + Xform.px]
                 a1 = mem64[own + Xform.px]
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[stack + frame.dv + 0] = r0
 
                 a0 = mem64[tgt + Xform.py]
                 a1 = mem64[own + Xform.py]
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[stack + frame.dv + 8] = r0
 
                 a0 = mem64[tgt + Xform.pz]
                 a1 = mem64[own + Xform.pz]
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[stack + frame.dv + 16] = r0
 
                 // rest_len = spec.dist > eps ? spec.dist : 1.0
                 a0 = mem64[spc + ConstraintSpec.dist]
                 movi @a1, fm.F64_EPS
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     a0 = mem64[spc + ConstraintSpec.dist]
                     mem64[stack + frame.restl] = a0
@@ -1542,40 +1542,40 @@ _con_eval_stretch_to:
                 addr_stack @a1, frame.dv
                 invoke fm.vec3_dot
                 a0 := r0
-                invoke fm.f64_sqrt
+                invoke fm.sqrt
                 a0 := r0
                 a1 = mem64[stack + frame.restl]
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[stack + frame.stf] = r0
 
                 a0 := r0
                 movi @a1, fm.F64_EPS
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     a0 = mem64[stack + frame.stf]
-                    invoke fm.f64_sqrt
+                    invoke fm.sqrt
                     a1 = r0
                     movi @a0, fm.F64_ONE
-                    invoke fm.f64_div
+                    invoke fm.div
                     mem64[stack + frame.invs] = r0
 
                     // Blend scale toward (1/sqrt(stf), 1/sqrt(stf), stf)
                     a0 = mem64[own + Xform.sx]
                     a1 = mem64[stack + frame.invs]
                     a2 = inf
-                    invoke fm.f64_lerp
+                    invoke fm.lerp
                     mem64[own + Xform.sx] = r0
 
                     a0 = mem64[own + Xform.sy]
                     a1 = mem64[stack + frame.invs]
                     a2 = inf
-                    invoke fm.f64_lerp
+                    invoke fm.lerp
                     mem64[own + Xform.sy] = r0
 
                     a0 = mem64[own + Xform.sz]
                     a1 = mem64[stack + frame.stf]
                     a2 = inf
-                    invoke fm.f64_lerp
+                    invoke fm.lerp
                     mem64[own + Xform.sz] = r0
                 end
 
@@ -1608,17 +1608,17 @@ _con_eval_child_of:
                 // sv = target.scale * owner.pos
                 a0 = mem64[tgt + Xform.sx]
                 a1 = mem64[own + Xform.px]
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.sv + 0] = r0
 
                 a0 = mem64[tgt + Xform.sy]
                 a1 = mem64[own + Xform.py]
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.sv + 8] = r0
 
                 a0 = mem64[tgt + Xform.sz]
                 a1 = mem64[own + Xform.pz]
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.sv + 16] = r0
 
                 // rv = rotate(target.quat, sv)
@@ -1642,29 +1642,29 @@ _con_eval_child_of:
                 // Blend position: owner.pos -> target.pos + rv
                 a0 = mem64[tgt + Xform.px]
                 a1 = mem64[stack + frame.rv + 0]
-                invoke fm.f64_add
+                invoke fm.add
                 a1 = r0
                 a0 = mem64[own + Xform.px]
                 a2 = inf
-                invoke fm.f64_lerp
+                invoke fm.lerp
                 mem64[own + Xform.px] = r0
 
                 a0 = mem64[tgt + Xform.py]
                 a1 = mem64[stack + frame.rv + 8]
-                invoke fm.f64_add
+                invoke fm.add
                 a1 = r0
                 a0 = mem64[own + Xform.py]
                 a2 = inf
-                invoke fm.f64_lerp
+                invoke fm.lerp
                 mem64[own + Xform.py] = r0
 
                 a0 = mem64[tgt + Xform.pz]
                 a1 = mem64[stack + frame.rv + 16]
-                invoke fm.f64_add
+                invoke fm.add
                 a1 = r0
                 a0 = mem64[own + Xform.pz]
                 a2 = inf
-                invoke fm.f64_lerp
+                invoke fm.lerp
                 mem64[own + Xform.pz] = r0
 
                 // Blend rotation: owner.quat -> wq
@@ -1677,29 +1677,29 @@ _con_eval_child_of:
                 // Blend scale: owner.scale -> target.scale * owner.scale
                 a0 = mem64[tgt + Xform.sx]
                 a1 = mem64[own + Xform.sx]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a1 = r0
                 a0 = mem64[own + Xform.sx]
                 a2 = inf
-                invoke fm.f64_lerp
+                invoke fm.lerp
                 mem64[own + Xform.sx] = r0
 
                 a0 = mem64[tgt + Xform.sy]
                 a1 = mem64[own + Xform.sy]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a1 = r0
                 a0 = mem64[own + Xform.sy]
                 a2 = inf
-                invoke fm.f64_lerp
+                invoke fm.lerp
                 mem64[own + Xform.sy] = r0
 
                 a0 = mem64[tgt + Xform.sz]
                 a1 = mem64[own + Xform.sz]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a1 = r0
                 a0 = mem64[own + Xform.sz]
                 a2 = inf
-                invoke fm.f64_lerp
+                invoke fm.lerp
                 mem64[own + Xform.sz] = r0
 
                 r0 = abi0.REGI_OK
@@ -1723,17 +1723,17 @@ _con_eval_clamp_to:
             // ab = max - min
             a0 = mem64[spc + ConstraintSpec.max_x]
             a1 = mem64[spc + ConstraintSpec.min_x]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[stack + frame.ab + 0] = r0
 
             a0 = mem64[spc + ConstraintSpec.max_y]
             a1 = mem64[spc + ConstraintSpec.min_y]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[stack + frame.ab + 8] = r0
 
             a0 = mem64[spc + ConstraintSpec.max_z]
             a1 = mem64[spc + ConstraintSpec.min_z]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[stack + frame.ab + 16] = r0
 
             // denom = dot(ab, ab)
@@ -1744,22 +1744,22 @@ _con_eval_clamp_to:
 
             a0 := r0
             movi @a1, fm.F64_EPS
-            invoke fm.f64_cmp_gt
+            invoke fm.cmp_gt
             if r0 ~= 0 then
                 // ap = owner.pos - min
                 a0 = mem64[own + Xform.px]
                 a1 = mem64[spc + ConstraintSpec.min_x]
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[stack + frame.ap + 0] = r0
 
                 a0 = mem64[own + Xform.py]
                 a1 = mem64[spc + ConstraintSpec.min_y]
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[stack + frame.ap + 8] = r0
 
                 a0 = mem64[own + Xform.pz]
                 a1 = mem64[spc + ConstraintSpec.min_z]
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[stack + frame.ap + 16] = r0
 
                 // param = clamp01(dot(ap, ab) / denom)
@@ -1768,7 +1768,7 @@ _con_eval_clamp_to:
                 invoke fm.vec3_dot
                 a0 := r0
                 a1 = mem64[stack + frame.denom]
-                invoke fm.f64_div
+                invoke fm.div
                 a0 := r0
                 invoke _con_clamp01
                 mem64[stack + frame.param] = r0
@@ -1777,31 +1777,31 @@ _con_eval_clamp_to:
                 a0 = mem64[spc + ConstraintSpec.min_x]
                 a1 = mem64[spc + ConstraintSpec.max_x]
                 a2 = mem64[stack + frame.param]
-                invoke fm.f64_lerp
+                invoke fm.lerp
                 a1 = r0
                 a0 = mem64[own + Xform.px]
                 a2 = inf
-                invoke fm.f64_lerp
+                invoke fm.lerp
                 mem64[own + Xform.px] = r0
 
                 a0 = mem64[spc + ConstraintSpec.min_y]
                 a1 = mem64[spc + ConstraintSpec.max_y]
                 a2 = mem64[stack + frame.param]
-                invoke fm.f64_lerp
+                invoke fm.lerp
                 a1 = r0
                 a0 = mem64[own + Xform.py]
                 a2 = inf
-                invoke fm.f64_lerp
+                invoke fm.lerp
                 mem64[own + Xform.py] = r0
 
                 a0 = mem64[spc + ConstraintSpec.min_z]
                 a1 = mem64[spc + ConstraintSpec.max_z]
                 a2 = mem64[stack + frame.param]
-                invoke fm.f64_lerp
+                invoke fm.lerp
                 a1 = r0
                 a0 = mem64[own + Xform.pz]
                 a2 = inf
-                invoke fm.f64_lerp
+                invoke fm.lerp
                 mem64[own + Xform.pz] = r0
             end
 
@@ -1829,31 +1829,31 @@ _con_eval_follow_path:
             a0 = mem64[spc + ConstraintSpec.min_x]
             a1 = mem64[spc + ConstraintSpec.max_x]
             a2 = param
-            invoke fm.f64_lerp
+            invoke fm.lerp
             a1 = r0
             a0 = mem64[own + Xform.px]
             a2 = inf
-            invoke fm.f64_lerp
+            invoke fm.lerp
             mem64[own + Xform.px] = r0
 
             a0 = mem64[spc + ConstraintSpec.min_y]
             a1 = mem64[spc + ConstraintSpec.max_y]
             a2 = param
-            invoke fm.f64_lerp
+            invoke fm.lerp
             a1 = r0
             a0 = mem64[own + Xform.py]
             a2 = inf
-            invoke fm.f64_lerp
+            invoke fm.lerp
             mem64[own + Xform.py] = r0
 
             a0 = mem64[spc + ConstraintSpec.min_z]
             a1 = mem64[spc + ConstraintSpec.max_z]
             a2 = param
-            invoke fm.f64_lerp
+            invoke fm.lerp
             a1 = r0
             a0 = mem64[own + Xform.pz]
             a2 = inf
-            invoke fm.f64_lerp
+            invoke fm.lerp
             mem64[own + Xform.pz] = r0
 
             r0 = abi0.REGI_OK
@@ -1895,7 +1895,7 @@ _con_eval_shrinkwrap:
 
 // ---- Public: constraint_eval(arg0=*Xform owner, arg1=*ConstraintSpec spec) -> ret0=REGI_OK|err ----
 align 4
-constraint_eval:
+eval:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
@@ -1923,7 +1923,7 @@ constraint_eval:
                             // Early-out if influence <= 0.0
                             a0 = inf
                             a1 = fm.F64_ZERO
-                            invoke fm.f64_cmp_le
+                            invoke fm.cmp_le
                             if r0 ~= 0 then
                                 r0 = abi0.REGI_OK
                             else
@@ -2088,7 +2088,7 @@ constraint_eval:
 
 // ---- Public: constraint_stack_eval(arg0=*Xform owner, arg1=*ConstraintSpec array, arg2=count) -> ret0=applied_count ----
 align 4
-constraint_stack_eval:
+stack_eval:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
@@ -2104,7 +2104,7 @@ constraint_stack_eval:
                     while idx <u cnt do
                         a0 = own
                         a1 = arr
-                        invoke constraint_eval
+                        invoke eval
                         if r0 == abi0.REGI_OK then
                             applied += 1
                         end

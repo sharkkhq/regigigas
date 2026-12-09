@@ -58,13 +58,13 @@ run_tests:
             movi @a1, fm.F64_TWO            // 2.0
             movi @a2, 0x4008000000000000    // 3.0
             movi @a3, 0x4010000000000000    // 4.0
-            invoke em.mesh_make_box
+            invoke em.make_box
             if r0 ~= 0 then
                 r0 = 1
             else
                 a0 = ma
                 a1 = ia
-                invoke em.mesh_compute_invariants
+                invoke em.compute_invariants
                 t0 = mem32[ia + abi0.MeshInvariants.v_count]
                 if t0 ~= 8 then
                     r0 = 2
@@ -99,7 +99,7 @@ run_tests:
                                             // Passes MESH_INTENT_SOLID
                                             a0 = ia
                                             a1 = abi0.MeshIntent.SOLID
-                                            invoke em.mesh_check_intent
+                                            invoke em.check_intent
                                             if r0 ~= 0 then
                                                 r0 = 9
                                             else
@@ -107,39 +107,39 @@ run_tests:
                                                 a0 = mb
                                                 movi @a1, 0x4010000000000000
                                                 movi @a2, 0x4010000000000000
-                                                invoke em.mesh_make_plane
+                                                invoke em.make_plane
                                                 a0 = mb
                                                 a1 = ib
-                                                invoke em.mesh_compute_invariants
+                                                invoke em.compute_invariants
                                                 t0 = mem32[ib + abi0.MeshInvariants.b_edges]
                                                 if t0 ~= 4 then
                                                     r0 = 10
                                                 else
                                                     a0 = ib
                                                     a1 = abi0.MeshIntent.SOLID
-                                                    invoke em.mesh_check_intent
+                                                    invoke em.check_intent
                                                     t0 = abi0.REGI_ERR_STRICT
                                                     if r0 ~= t0 then
                                                         r0 = 11
                                                     else
                                                         a0 = ib
                                                         a1 = abi0.MeshIntent.SURFACE
-                                                        invoke em.mesh_check_intent
+                                                        invoke em.check_intent
                                                         if r0 ~= 0 then
                                                             r0 = 12
                                                         else
                                                             a0 = mb
-                                                            invoke em.mesh_free
+                                                            invoke em.free
 
                                                             // 3. Cylinder(r=1.0, h=2.0, segs=24) -> WT=1, g=0
                                                             a0 = mb
                                                             movi @a1, fm.F64_ONE
                                                             movi @a2, fm.F64_TWO
                                                             a3 = 24
-                                                            invoke em.mesh_make_cyl
+                                                            invoke em.make_cylinder
                                                             a0 = mb
                                                             a1 = ib
-                                                            invoke em.mesh_compute_invariants
+                                                            invoke em.compute_invariants
                                                             t0 = mem32[ib + abi0.MeshInvariants.watertight]
                                                             if t0 ~= 1 then
                                                                 r0 = 13
@@ -147,14 +147,14 @@ run_tests:
                                                                 // 4. mesh_on(cyl, box) -> CONTACT_TOUCHING!
                                                                 a0 = mb
                                                                 a1 = ma
-                                                                invoke em.mesh_on
+                                                                invoke em.place_on
                                                                 a0 = mb
                                                                 a1 = ib
-                                                                invoke em.mesh_compute_invariants
+                                                                invoke em.compute_invariants
                                                                 a0 = ia
                                                                 a1 = ib
                                                                 movi @a2, fm.F64_EPS
-                                                                invoke em.mesh_check_contact
+                                                                invoke em.check_contact
                                                                 if r0 ~= em.ContactKind.TOUCHING then
                                                                     r0 = 14
                                                                 else
@@ -163,14 +163,14 @@ run_tests:
                                                                     a1 = 0
                                                                     a2 = 0
                                                                     movi @a3, fm.F64_ONE
-                                                                    invoke em.mesh_move
+                                                                    invoke em.move
                                                                     a0 = mb
                                                                     a1 = ib
-                                                                    invoke em.mesh_compute_invariants
+                                                                    invoke em.compute_invariants
                                                                     a0 = ia
                                                                     a1 = ib
                                                                     movi @a2, fm.F64_EPS
-                                                                    invoke em.mesh_check_contact
+                                                                    invoke em.check_contact
                                                                     if r0 ~= em.ContactKind.SEPARATED then
                                                                         r0 = 15
                                                                     else
@@ -179,45 +179,45 @@ run_tests:
                                                                         a1 = 0
                                                                         a2 = 0
                                                                         movi @a3, 0xBFF8000000000000   // -1.5
-                                                                        invoke em.mesh_move
+                                                                        invoke em.move
                                                                         a0 = mb
                                                                         a1 = ib
-                                                                        invoke em.mesh_compute_invariants
+                                                                        invoke em.compute_invariants
                                                                         a0 = ia
                                                                         a1 = ib
                                                                         movi @a2, fm.F64_EPS
-                                                                        invoke em.mesh_check_contact
+                                                                        invoke em.check_contact
                                                                         if r0 ~= em.ContactKind.OVERLAPPING then
                                                                             r0 = 16
                                                                         else
                                                                             a0 = mb
-                                                                            invoke em.mesh_free
+                                                                            invoke em.free
 
                                                                             // 5. Cone(r=1.0, h=3.0, segs=16) -> WT=1, g=0
                                                                             a0 = mb
                                                                             movi @a1, fm.F64_ONE
                                                                             movi @a2, 0x4008000000000000
                                                                             a3 = 16
-                                                                            invoke em.mesh_make_cone
+                                                                            invoke em.make_cone
                                                                             a0 = mb
                                                                             a1 = ib
-                                                                            invoke em.mesh_compute_invariants
+                                                                            invoke em.compute_invariants
                                                                             t0 = mem32[ib + abi0.MeshInvariants.watertight]
                                                                             if t0 ~= 1 then
                                                                                 r0 = 17
                                                                             else
                                                                                 a0 = mb
-                                                                                invoke em.mesh_free
+                                                                                invoke em.free
 
                                                                                 // 6. Sphere(r=1.0, segs=16, rings=10) -> WT=1, g=0
                                                                                 a0 = mb
                                                                                 movi @a1, fm.F64_ONE
                                                                                 a2 = 16
                                                                                 a3 = 10
-                                                                                invoke em.mesh_make_sphere
+                                                                                invoke em.make_sphere
                                                                                 a0 = mb
                                                                                 a1 = ib
-                                                                                invoke em.mesh_compute_invariants
+                                                                                invoke em.compute_invariants
                                                                                 t0 = mem32[ib + abi0.MeshInvariants.watertight]
                                                                                 if t0 ~= 1 then
                                                                                     r0 = 18
@@ -227,17 +227,17 @@ run_tests:
                                                                                         r0 = 19
                                                                                     else
                                                                                         a0 = mb
-                                                                                        invoke em.mesh_free
+                                                                                        invoke em.free
 
                                                                                         // 7. Negative-parity scale (-1, 1, 1) flips winding -> still WT=1, vol==24.0!
                                                                                         a0 = ma
                                                                                         movi @a1, fm.F64_NEG_ONE
                                                                                         movi @a2, fm.F64_ONE
                                                                                         movi @a3, fm.F64_ONE
-                                                                                        invoke em.mesh_scale
+                                                                                        invoke em.scale
                                                                                         a0 = ma
                                                                                         a1 = ia
-                                                                                        invoke em.mesh_compute_invariants
+                                                                                        invoke em.compute_invariants
                                                                                         t0 = mem32[ia + abi0.MeshInvariants.watertight]
                                                                                         if t0 ~= 1 then
                                                                                             r0 = 20
@@ -247,28 +247,28 @@ run_tests:
                                                                                             a1 = 0
                                                                                             a2 = 0
                                                                                             movi @a3, 0x4056800000000000   // 90.0
-                                                                                            invoke em.mesh_rot_xyz
+                                                                                            invoke em.rotate_xyz
                                                                                             a0 = ma
                                                                                             addr @a1, g_geo_hash
-                                                                                            invoke em.mesh_hash_geo
+                                                                                            invoke em.hash_geometry
                                                                                             addr @a0, g_geo_hash
                                                                                             t0 = mem64[a0]
                                                                                             if t0 == 0 then
                                                                                                 r0 = 21
                                                                                             else
                                                                                                 a0 = ma
-                                                                                                invoke em.mesh_free
+                                                                                                invoke em.free
 
                                                                                                 // 9. Multi-component mesh: 2 disjoint unit boxes -> comps == 2, genus == 0, WT == 1!
                                                                                                 a0 = ma
                                                                                                 a1 = 32
                                                                                                 a2 = 32
-                                                                                                invoke em.mesh_init
+                                                                                                invoke em.init
                                                                                                 a0 = mb
                                                                                                 movi @a1, fm.F64_ONE
                                                                                                 movi @a2, fm.F64_ONE
                                                                                                 movi @a3, fm.F64_ONE
-                                                                                                invoke em.mesh_make_box
+                                                                                                invoke em.make_box
                                                                                                 // Copy box 0 verts & tris into ma
                                                                                                 idx = 0
                                                                                                 while idx <u 8 do
@@ -281,7 +281,7 @@ run_tests:
                                                                                                     t1 = mem64[mb + abi0.EditMesh.verts_z]
                                                                                                     a3 = mem64[t1 + t0]
                                                                                                     a0 = ma
-                                                                                                    invoke em.mesh_add_vert
+                                                                                                    invoke em.add_vertex
                                                                                                     idx += 1
                                                                                                 end
                                                                                                 idx = 0
@@ -296,7 +296,7 @@ run_tests:
                                                                                                     a3 = mem32[t1 + t0]
                                                                                                     a0 = ma
                                                                                                     a4 = 0
-                                                                                                    invoke em.mesh_add_tri
+                                                                                                    invoke em.add_triangle
                                                                                                     idx += 1
                                                                                                 end
                                                                                                 // Shift mb by (+4.0, 0, 0) and append box 1 verts & tris (+8 offset)
@@ -304,7 +304,7 @@ run_tests:
                                                                                                 movi @a1, 0x4010000000000000
                                                                                                 a2 = 0
                                                                                                 a3 = 0
-                                                                                                invoke em.mesh_move
+                                                                                                invoke em.move
                                                                                                 idx = 0
                                                                                                 while idx <u 8 do
                                                                                                     t0 = idx
@@ -316,7 +316,7 @@ run_tests:
                                                                                                     t1 = mem64[mb + abi0.EditMesh.verts_z]
                                                                                                     a3 = mem64[t1 + t0]
                                                                                                     a0 = ma
-                                                                                                    invoke em.mesh_add_vert
+                                                                                                    invoke em.add_vertex
                                                                                                     idx += 1
                                                                                                 end
                                                                                                 idx = 0
@@ -334,17 +334,17 @@ run_tests:
                                                                                                     a3 += 8
                                                                                                     a0 = ma
                                                                                                     a4 = 0
-                                                                                                    invoke em.mesh_add_tri
+                                                                                                    invoke em.add_triangle
                                                                                                     idx += 1
                                                                                                 end
                                                                                                 a0 = mb
-                                                                                                invoke em.mesh_free
+                                                                                                invoke em.free
 
                                                                                                 a0 = ma
                                                                                                 a1 = ia
-                                                                                                invoke em.mesh_compute_invariants
+                                                                                                invoke em.compute_invariants
                                                                                                 a0 = ma
-                                                                                                invoke em.mesh_free
+                                                                                                invoke em.free
                                                                                                 t0 = mem32[ia + abi0.MeshInvariants.comps]
                                                                                                 t1 = mem32[ia + abi0.MeshInvariants.genus]
                                                                                                 if t0 ~= 2 then

@@ -29,7 +29,7 @@ DEFAULT_MAT_MR      = 0x80000000
 
 // ---- Contracts ----
 
-contract mesh_init
+contract init
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -37,7 +37,7 @@ contract mesh_init
     stack_net 0
 end
 
-contract mesh_free
+contract free
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -45,7 +45,7 @@ contract mesh_free
     stack_net 0
 end
 
-contract mesh_clone
+contract clone
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -53,7 +53,7 @@ contract mesh_clone
     stack_net 0
 end
 
-contract mesh_add_vert
+contract add_vertex
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg4, abi.t0, abi.t1, flags
@@ -61,7 +61,7 @@ contract mesh_add_vert
     stack_net 0
 end
 
-contract mesh_add_tri
+contract add_triangle
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg5, abi.t0, abi.t1, flags
@@ -69,7 +69,7 @@ contract mesh_add_tri
     stack_net 0
 end
 
-contract mesh_add_quad
+contract add_quad
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -77,7 +77,7 @@ contract mesh_add_quad
     stack_net 0
 end
 
-contract mesh_make_plane
+contract make_plane
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -85,7 +85,7 @@ contract mesh_make_plane
     stack_net 0
 end
 
-contract mesh_make_box
+contract make_box
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -93,7 +93,7 @@ contract mesh_make_box
     stack_net 0
 end
 
-contract mesh_make_cyl
+contract make_cylinder
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -101,7 +101,7 @@ contract mesh_make_cyl
     stack_net 0
 end
 
-contract mesh_make_cone
+contract make_cone
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -109,7 +109,7 @@ contract mesh_make_cone
     stack_net 0
 end
 
-contract mesh_make_sphere
+contract make_sphere
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -117,7 +117,7 @@ contract mesh_make_sphere
     stack_net 0
 end
 
-contract mesh_move
+contract move
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.volatile, flags
@@ -125,7 +125,7 @@ contract mesh_move
     stack_net 0
 end
 
-contract mesh_scale
+contract scale
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.volatile, flags
@@ -133,7 +133,7 @@ contract mesh_scale
     stack_net 0
 end
 
-contract mesh_rot_xyz
+contract rotate_xyz
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.volatile, flags
@@ -141,7 +141,7 @@ contract mesh_rot_xyz
     stack_net 0
 end
 
-contract mesh_compute_aabb
+contract compute_aabb
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -149,7 +149,7 @@ contract mesh_compute_aabb
     stack_net 0
 end
 
-contract mesh_compute_invariants
+contract compute_invariants
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -157,7 +157,7 @@ contract mesh_compute_invariants
     stack_net 0
 end
 
-contract mesh_check_intent
+contract check_intent
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1, flags
@@ -165,7 +165,7 @@ contract mesh_check_intent
     stack_net 0
 end
 
-contract mesh_on
+contract place_on
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -173,7 +173,7 @@ contract mesh_on
     stack_net 0
 end
 
-contract mesh_align
+contract align_to
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -181,7 +181,7 @@ contract mesh_align
     stack_net 0
 end
 
-contract mesh_check_contact
+contract check_contact
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile, flags
@@ -189,7 +189,7 @@ contract mesh_check_contact
     stack_net 0
 end
 
-contract mesh_hash_geo
+contract hash_geometry
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -204,7 +204,7 @@ region text
 
 // mesh_init(arg0=*EditMesh, arg1=vert_cap, arg2=tri_cap) -> ret0=REGI_OK / REGI_ERR_OOM
 align 4
-mesh_init:
+init:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -278,7 +278,7 @@ mesh_init:
 
 // mesh_free(arg0=*EditMesh)
 align 4
-mesh_free:
+free:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -311,7 +311,7 @@ mesh_free:
 
 // mesh_clone(arg0=*EditMesh dst, arg1=*EditMesh src) -> ret0=REGI_OK / REGI_ERR_OOM
 align 4
-mesh_clone:
+clone:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -325,7 +325,7 @@ mesh_clone:
             a0 = dst
             a1 = mem32[src + abi0.EditMesh.vert_cap]
             a2 = mem32[src + abi0.EditMesh.tri_cap]
-            invoke mesh_init
+            invoke init
             if r0 == 0 then
                 t0 = mem32[src + abi0.EditMesh.vert_count]
                 mem32[dst + abi0.EditMesh.vert_count] = t0:32
@@ -398,7 +398,7 @@ mesh_clone:
 
 // mesh_add_vert(arg0=*EditMesh, arg1=x_f64, arg2=y_f64, arg3=z_f64) -> ret0=idx or REGI_ERR_CAP
 align 4
-mesh_add_vert:
+add_vertex:
     do
         let mp @ abi.arg0, vx @ abi.arg1, vy @ abi.arg2, vz @ abi.arg3
         let p @ abi.arg4, res @ abi.ret0
@@ -427,7 +427,7 @@ mesh_add_vert:
 
 // mesh_add_tri(arg0=*EditMesh, arg1=i0, arg2=i1, arg3=i2, arg4=tag) -> ret0=idx or REGI_ERR_CAP
 align 4
-mesh_add_tri:
+add_triangle:
     do
         let mp @ abi.arg0, i0 @ abi.arg1, i1 @ abi.arg2, i2 @ abi.arg3, tag @ abi.arg4
         let p @ abi.arg5, res @ abi.ret0
@@ -462,7 +462,7 @@ mesh_add_tri:
 
 // mesh_add_quad(arg0=*EditMesh, arg1=i0, arg2=i1, arg3=i2, arg4=i3, arg5=tag) -> ret0=REGI_OK / REGI_ERR_CAP
 align 4
-mesh_add_quad:
+add_quad:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -481,7 +481,7 @@ mesh_add_quad:
             a2 = vi1
             a3 = vi2
             a4 = mem64[stack + frame.tag_l]
-            invoke mesh_add_tri
+            invoke add_triangle
             if r0 <s 0 then
                 r0 = abi0.REGI_ERR_CAP
             else
@@ -490,7 +490,7 @@ mesh_add_quad:
                 a2 = vi2
                 a3 = vi3
                 a4 = mem64[stack + frame.tag_l]
-                invoke mesh_add_tri
+                invoke add_triangle
                 if r0 <s 0 then
                     r0 = abi0.REGI_ERR_CAP
                 else
@@ -506,7 +506,7 @@ mesh_add_quad:
 // mesh_make_plane(arg0=*EditMesh, arg1=w_f64, arg2=d_f64) -> ret0=REGI_OK / error
 // Open 4-vertex, 2-triangle quad on z=0 facing +Z (WT=0, B=4, NM=0; passes MESH_INTENT_SURFACE).
 align 4
-mesh_make_plane:
+make_plane:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -521,44 +521,44 @@ mesh_make_plane:
             a0 = mp
             a1 = 16
             a2 = 16
-            invoke mesh_init
+            invoke init
             if r0 == 0 then
                 a0 = hx
                 movi @a1, fm.F64_HALF
-                invoke fm.f64_mul
+                invoke fm.mul
                 hx = r0
                 a0 = hx
-                invoke fm.f64_neg
+                invoke fm.neg
                 nhx = r0
 
                 a0 = hy
                 movi @a1, fm.F64_HALF
-                invoke fm.f64_mul
+                invoke fm.mul
                 hy = r0
                 a0 = hy
-                invoke fm.f64_neg
+                invoke fm.neg
                 nhy = r0
 
                 a0 = mp
                 a1 = nhx
                 a2 = nhy
                 a3 = 0
-                invoke mesh_add_vert
+                invoke add_vertex
                 a0 = mp
                 a1 = hx
                 a2 = nhy
                 a3 = 0
-                invoke mesh_add_vert
+                invoke add_vertex
                 a0 = mp
                 a1 = hx
                 a2 = hy
                 a3 = 0
-                invoke mesh_add_vert
+                invoke add_vertex
                 a0 = mp
                 a1 = nhx
                 a2 = hy
                 a3 = 0
-                invoke mesh_add_vert
+                invoke add_vertex
 
                 a0 = mp
                 a1 = 0
@@ -566,7 +566,7 @@ mesh_make_plane:
                 a3 = 2
                 a4 = 3
                 a5 = abi0.FaceTag.TOP
-                invoke mesh_add_quad
+                invoke add_quad
             end
         end
         ret
@@ -575,7 +575,7 @@ mesh_make_plane:
 // mesh_make_box(arg0=*EditMesh, arg1=w_f64, arg2=d_f64, arg3=h_f64) -> ret0=REGI_OK / error
 // Watertight 8-vertex, 12-triangle box centered at origin with outward CCW winding & 6 face tags.
 align 4
-mesh_make_box:
+make_box:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -590,30 +590,30 @@ mesh_make_box:
             a0 = mp
             a1 = 16
             a2 = 16
-            invoke mesh_init
+            invoke init
             if r0 == 0 then
                 a0 = wx
                 movi @a1, fm.F64_HALF
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.hx] = r0
                 a0 := r0
-                invoke fm.f64_neg
+                invoke fm.neg
                 mem64[stack + frame.nhx] = r0
 
                 a0 = wy
                 movi @a1, fm.F64_HALF
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.hy] = r0
                 a0 := r0
-                invoke fm.f64_neg
+                invoke fm.neg
                 mem64[stack + frame.nhy] = r0
 
                 a0 = wz
                 movi @a1, fm.F64_HALF
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.hz] = r0
                 a0 := r0
-                invoke fm.f64_neg
+                invoke fm.neg
                 mem64[stack + frame.nhz] = r0
 
                 // Bottom ring (z = -hz): 0(-,-,-), 1(+,-,-), 2(+,+,-), 3(-,+,-)
@@ -621,44 +621,44 @@ mesh_make_box:
                 a1 = mem64[stack + frame.nhx]
                 a2 = mem64[stack + frame.nhy]
                 a3 = mem64[stack + frame.nhz]
-                invoke mesh_add_vert
+                invoke add_vertex
                 a0 = mp
                 a1 = mem64[stack + frame.hx]
                 a2 = mem64[stack + frame.nhy]
                 a3 = mem64[stack + frame.nhz]
-                invoke mesh_add_vert
+                invoke add_vertex
                 a0 = mp
                 a1 = mem64[stack + frame.hx]
                 a2 = mem64[stack + frame.hy]
                 a3 = mem64[stack + frame.nhz]
-                invoke mesh_add_vert
+                invoke add_vertex
                 a0 = mp
                 a1 = mem64[stack + frame.nhx]
                 a2 = mem64[stack + frame.hy]
                 a3 = mem64[stack + frame.nhz]
-                invoke mesh_add_vert
+                invoke add_vertex
 
                 // Top ring (z = +hz): 4(-,-,+), 5(+,-,+), 6(+,+,+), 7(-,+,+)
                 a0 = mp
                 a1 = mem64[stack + frame.nhx]
                 a2 = mem64[stack + frame.nhy]
                 a3 = mem64[stack + frame.hz]
-                invoke mesh_add_vert
+                invoke add_vertex
                 a0 = mp
                 a1 = mem64[stack + frame.hx]
                 a2 = mem64[stack + frame.nhy]
                 a3 = mem64[stack + frame.hz]
-                invoke mesh_add_vert
+                invoke add_vertex
                 a0 = mp
                 a1 = mem64[stack + frame.hx]
                 a2 = mem64[stack + frame.hy]
                 a3 = mem64[stack + frame.hz]
-                invoke mesh_add_vert
+                invoke add_vertex
                 a0 = mp
                 a1 = mem64[stack + frame.nhx]
                 a2 = mem64[stack + frame.hy]
                 a3 = mem64[stack + frame.hz]
-                invoke mesh_add_vert
+                invoke add_vertex
 
                 // 6 outward CCW quads
                 // Bottom (-Z): 0, 3, 2, 1
@@ -668,7 +668,7 @@ mesh_make_box:
                 a3 = 2
                 a4 = 1
                 a5 = abi0.FaceTag.BOTTOM
-                invoke mesh_add_quad
+                invoke add_quad
                 // Top (+Z): 4, 5, 6, 7
                 a0 = mp
                 a1 = 4
@@ -676,7 +676,7 @@ mesh_make_box:
                 a3 = 6
                 a4 = 7
                 a5 = abi0.FaceTag.TOP
-                invoke mesh_add_quad
+                invoke add_quad
                 // Front (-Y): 0, 1, 5, 4
                 a0 = mp
                 a1 = 0
@@ -684,7 +684,7 @@ mesh_make_box:
                 a3 = 5
                 a4 = 4
                 a5 = abi0.FaceTag.FRONT
-                invoke mesh_add_quad
+                invoke add_quad
                 // Right (+X): 1, 2, 6, 5
                 a0 = mp
                 a1 = 1
@@ -692,7 +692,7 @@ mesh_make_box:
                 a3 = 6
                 a4 = 5
                 a5 = abi0.FaceTag.RIGHT
-                invoke mesh_add_quad
+                invoke add_quad
                 // Back (+Y): 2, 3, 7, 6
                 a0 = mp
                 a1 = 2
@@ -700,7 +700,7 @@ mesh_make_box:
                 a3 = 7
                 a4 = 6
                 a5 = abi0.FaceTag.BACK
-                invoke mesh_add_quad
+                invoke add_quad
                 // Left (-X): 3, 0, 4, 7
                 a0 = mp
                 a1 = 3
@@ -708,7 +708,7 @@ mesh_make_box:
                 a3 = 4
                 a4 = 7
                 a5 = abi0.FaceTag.LEFT
-                invoke mesh_add_quad
+                invoke add_quad
                 r0 = abi0.REGI_OK
             end
         end
@@ -718,7 +718,7 @@ mesh_make_box:
 // mesh_make_cyl(arg0=*EditMesh, arg1=r_f64, arg2=h_f64, arg3=segs_u64) -> ret0=REGI_OK / error
 // Watertight capped cylinder centered at origin (2*segs + 2 verts, 4*segs tris, WT=ok, g=0).
 align 4
-mesh_make_cyl:
+make_cylinder:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -736,10 +736,10 @@ mesh_make_cyl:
             // Compute hz = h/2, nhz = -hz
             a0 = a2
             movi @a1, fm.F64_HALF
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.hz] = r0
             a0 := r0
-            invoke fm.f64_neg
+            invoke fm.neg
             mem64[stack + frame.nhz] = r0
 
             // Init mesh: 2*segs + 2 verts, 4*segs tris
@@ -750,14 +750,14 @@ mesh_make_cyl:
             a2 = segs
             a2 <<= 2
             a2 += 4
-            invoke mesh_init
+            invoke init
             if r0 == 0 then
                 // dtheta = 2*pi / segs
                 a0 = segs
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 a1 = r0
                 movi @a0, fm.F64_TAU
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[stack + frame.dtheta] = r0
 
                 // Bottom ring verts 0..segs-1 and Top ring verts segs..2*segs-1 in a single trig pass
@@ -765,22 +765,22 @@ mesh_make_cyl:
                 mem64[stack + frame.i] = t0
                 while t0 <u segs do
                     a0 = t0
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a0 := r0
                     a1 = mem64[stack + frame.dtheta]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     bot_c = r0          // angle temp
                     a0 = bot_c
-                    invoke fm.f64_cos
+                    invoke fm.cos
                     a0 := r0
                     a1 = rad
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.vx] = r0
                     a0 = bot_c
-                    invoke fm.f64_sin
+                    invoke fm.sin
                     a0 := r0
                     a1 = rad
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.vy] = r0
 
                     t0 = mem64[stack + frame.i]
@@ -818,14 +818,14 @@ mesh_make_cyl:
                 a1 = 0
                 a2 = 0
                 a3 = mem64[stack + frame.nhz]
-                invoke mesh_add_vert
+                invoke add_vertex
                 bot_c = r0
 
                 a0 = mp
                 a1 = 0
                 a2 = 0
                 a3 = mem64[stack + frame.hz]
-                invoke mesh_add_vert
+                invoke add_vertex
                 top_c = r0
 
                 // Emit side quads + top & bottom cap triangles
@@ -846,7 +846,7 @@ mesh_make_cyl:
                     a4 = t0
                     a4 += segs
                     a5 = abi0.FaceTag.SIDE
-                    invoke mesh_add_quad
+                    invoke add_quad
 
                     t0 = mem64[stack + frame.i]
                     t1 = t0
@@ -860,7 +860,7 @@ mesh_make_cyl:
                     a2 = t1
                     a3 = t0
                     a4 = abi0.FaceTag.BOTTOM
-                    invoke mesh_add_tri
+                    invoke add_triangle
 
                     t0 = mem64[stack + frame.i]
                     t1 = t0
@@ -876,7 +876,7 @@ mesh_make_cyl:
                     a3 = t1
                     a3 += segs
                     a4 = abi0.FaceTag.TOP
-                    invoke mesh_add_tri
+                    invoke add_triangle
 
                     t0 = mem64[stack + frame.i]
                     t0 += 1
@@ -891,7 +891,7 @@ mesh_make_cyl:
 // mesh_make_cone(arg0=*EditMesh, arg1=r_f64, arg2=h_f64, arg3=segs_u64) -> ret0=REGI_OK / error
 // Watertight cone centered at origin (segs + 2 verts, 2*segs tris, WT=ok, g=0).
 align 4
-mesh_make_cone:
+make_cone:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -908,10 +908,10 @@ mesh_make_cone:
 
             a0 = a2
             movi @a1, fm.F64_HALF
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.hz] = r0
             a0 := r0
-            invoke fm.f64_neg
+            invoke fm.neg
             mem64[stack + frame.nhz] = r0
 
             a0 = mp
@@ -920,42 +920,42 @@ mesh_make_cone:
             a2 = segs
             a2 <<= 1
             a2 += 4
-            invoke mesh_init
+            invoke init
             if r0 == 0 then
                 a0 = segs
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 a1 = r0
                 movi @a0, fm.F64_TAU
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[stack + frame.dtheta] = r0
 
                 t0 = 0
                 mem64[stack + frame.i] = t0
                 while t0 <u segs do
                     a0 = t0
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a0 := r0
                     a1 = mem64[stack + frame.dtheta]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     bot_c = r0
                     a0 = bot_c
-                    invoke fm.f64_cos
+                    invoke fm.cos
                     a0 := r0
                     a1 = rad
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.vx] = r0
                     a0 = bot_c
-                    invoke fm.f64_sin
+                    invoke fm.sin
                     a0 := r0
                     a1 = rad
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.vy] = r0
 
                     a0 = mp
                     a1 = mem64[stack + frame.vx]
                     a2 = mem64[stack + frame.vy]
                     a3 = mem64[stack + frame.nhz]
-                    invoke mesh_add_vert
+                    invoke add_vertex
 
                     t0 = mem64[stack + frame.i]
                     t0 += 1
@@ -966,14 +966,14 @@ mesh_make_cone:
                 a1 = 0
                 a2 = 0
                 a3 = mem64[stack + frame.nhz]
-                invoke mesh_add_vert
+                invoke add_vertex
                 bot_c = r0
 
                 a0 = mp
                 a1 = 0
                 a2 = 0
                 a3 = mem64[stack + frame.hz]
-                invoke mesh_add_vert
+                invoke add_vertex
                 apex = r0
 
                 t0 = 0
@@ -990,7 +990,7 @@ mesh_make_cone:
                     a2 = t1
                     a3 = apex
                     a4 = abi0.FaceTag.SIDE
-                    invoke mesh_add_tri
+                    invoke add_triangle
 
                     t0 = mem64[stack + frame.i]
                     t1 = t0
@@ -1004,7 +1004,7 @@ mesh_make_cone:
                     a2 = t1
                     a3 = t0
                     a4 = abi0.FaceTag.BOTTOM
-                    invoke mesh_add_tri
+                    invoke add_triangle
 
                     t0 = mem64[stack + frame.i]
                     t0 += 1
@@ -1019,7 +1019,7 @@ mesh_make_cone:
 // mesh_make_sphere(arg0=*EditMesh, arg1=r_f64, arg2=segs_u64, arg3=rings_u64) -> ret0=REGI_OK / error
 // Watertight UV sphere centered at origin (poles + (rings-1)*segs verts, WT=ok, g=0).
 align 4
-mesh_make_sphere:
+make_sphere:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -1047,31 +1047,31 @@ mesh_make_sphere:
             a2 <<= 1
             a2 += 4
             a0 = mp
-            invoke mesh_init
+            invoke init
             if r0 == 0 then
                 // dtheta = 2*pi / segs, dphi = pi / rings
                 a0 = segs
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 a1 = r0
                 movi @a0, fm.F64_TAU
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[stack + frame.dtheta] = r0
 
                 a0 = rings
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 a1 = r0
                 movi @a0, fm.F64_PI
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[stack + frame.dphi] = r0
 
                 // South pole (0, 0, -rad) -> idx 0
                 a0 = rad
-                invoke fm.f64_neg
+                invoke fm.neg
                 a3 = r0
                 a0 = mp
                 a1 = 0
                 a2 = 0
-                invoke mesh_add_vert
+                invoke add_vertex
                 mem64[stack + frame.south] = r0
 
                 // Intermediate latitude rings r = 1 .. rings-1 (from south toward north: phi = pi - r*dphi)
@@ -1079,56 +1079,56 @@ mesh_make_sphere:
                 mem64[stack + frame.r_idx] = t0
                 while t0 <u rings do
                     a0 = t0
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a0 := r0
                     a1 = mem64[stack + frame.dphi]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a1 = r0
                     movi @a0, fm.F64_PI
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     tmp = r0                // phi in (0, pi)
 
                     a0 = tmp
-                    invoke fm.f64_sin
+                    invoke fm.sin
                     a0 := r0
                     a1 = rad
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.ring_r] = r0
 
                     a0 = tmp
-                    invoke fm.f64_cos
+                    invoke fm.cos
                     a0 := r0
                     a1 = rad
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.ring_z] = r0
 
                     t1 = 0
                     mem64[stack + frame.s_idx] = t1
                     while t1 <u segs do
                         a0 = t1
-                        invoke fm.i64_to_f64
+                        invoke fm.from_i64
                         a0 := r0
                         a1 = mem64[stack + frame.dtheta]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         tmp = r0
                         a0 = tmp
-                        invoke fm.f64_cos
+                        invoke fm.cos
                         a0 := r0
                         a1 = mem64[stack + frame.ring_r]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[stack + frame.vx] = r0
                         a0 = tmp
-                        invoke fm.f64_sin
+                        invoke fm.sin
                         a0 := r0
                         a1 = mem64[stack + frame.ring_r]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[stack + frame.vy] = r0
 
                         a0 = mp
                         a1 = mem64[stack + frame.vx]
                         a2 = mem64[stack + frame.vy]
                         a3 = mem64[stack + frame.ring_z]
-                        invoke mesh_add_vert
+                        invoke add_vertex
 
                         t1 = mem64[stack + frame.s_idx]
                         t1 += 1
@@ -1145,7 +1145,7 @@ mesh_make_sphere:
                 a1 = 0
                 a2 = 0
                 a3 = rad
-                invoke mesh_add_vert
+                invoke add_vertex
                 mem64[stack + frame.north] = r0
 
                 // South cap triangles: (south, 1+next, 1+s)
@@ -1164,7 +1164,7 @@ mesh_make_sphere:
                     a3 = t1
                     a3 += 1
                     a4 = abi0.FaceTag.SIDE
-                    invoke mesh_add_tri
+                    invoke add_triangle
 
                     t1 = mem64[stack + frame.s_idx]
                     t1 += 1
@@ -1199,7 +1199,7 @@ mesh_make_sphere:
                         a2 += a1            // base0 + s_next
                         a1 += t1            // base0 + s
                         a5 = abi0.FaceTag.SIDE
-                        invoke mesh_add_quad
+                        invoke add_quad
 
                         t1 = mem64[stack + frame.s_idx]
                         t1 += 1
@@ -1230,7 +1230,7 @@ mesh_make_sphere:
                     a3 = tmp
                     a3 += t0
                     a4 = abi0.FaceTag.SIDE
-                    invoke mesh_add_tri
+                    invoke add_triangle
 
                     t1 = mem64[stack + frame.s_idx]
                     t1 += 1
@@ -1246,7 +1246,7 @@ mesh_make_sphere:
 
 // mesh_move(arg0=*EditMesh, arg1=dx_f64, arg2=dy_f64, arg3=dz_f64)
 align 4
-mesh_move:
+move:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -1268,7 +1268,7 @@ mesh_move:
                 a0 = mem64[mp + abi0.EditMesh.verts_x]
                 a0 = mem64[a0 + t1]
                 a1 = tx
-                invoke fm.f64_add
+                invoke fm.add
                 t1 = i
                 t1 <<= 3
                 t0 = mem64[mp + abi0.EditMesh.verts_x]
@@ -1277,7 +1277,7 @@ mesh_move:
                 a0 = mem64[mp + abi0.EditMesh.verts_y]
                 a0 = mem64[a0 + t1]
                 a1 = ty
-                invoke fm.f64_add
+                invoke fm.add
                 t1 = i
                 t1 <<= 3
                 t0 = mem64[mp + abi0.EditMesh.verts_y]
@@ -1286,7 +1286,7 @@ mesh_move:
                 a0 = mem64[mp + abi0.EditMesh.verts_z]
                 a0 = mem64[a0 + t1]
                 a1 = tz
-                invoke fm.f64_add
+                invoke fm.add
                 t1 = i
                 t1 <<= 3
                 t0 = mem64[mp + abi0.EditMesh.verts_z]
@@ -1302,7 +1302,7 @@ mesh_move:
 // mesh_scale(arg0=*EditMesh, arg1=sx_f64, arg2=sy_f64, arg3=sz_f64)
 // Scales vertices; flips triangle winding if sx*sy*sz < 0 to preserve outward orientation.
 align 4
-mesh_scale:
+scale:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -1324,7 +1324,7 @@ mesh_scale:
                 a0 = mem64[mp + abi0.EditMesh.verts_x]
                 a0 = mem64[a0 + t1]
                 a1 = sx
-                invoke fm.f64_mul
+                invoke fm.mul
                 t1 = i
                 t1 <<= 3
                 t0 = mem64[mp + abi0.EditMesh.verts_x]
@@ -1333,7 +1333,7 @@ mesh_scale:
                 a0 = mem64[mp + abi0.EditMesh.verts_y]
                 a0 = mem64[a0 + t1]
                 a1 = sy
-                invoke fm.f64_mul
+                invoke fm.mul
                 t1 = i
                 t1 <<= 3
                 t0 = mem64[mp + abi0.EditMesh.verts_y]
@@ -1342,7 +1342,7 @@ mesh_scale:
                 a0 = mem64[mp + abi0.EditMesh.verts_z]
                 a0 = mem64[a0 + t1]
                 a1 = sz
-                invoke fm.f64_mul
+                invoke fm.mul
                 t1 = i
                 t1 <<= 3
                 t0 = mem64[mp + abi0.EditMesh.verts_z]
@@ -1355,13 +1355,13 @@ mesh_scale:
             // Check orientation parity: sx*sy*sz < 0 => swap tris_i1 <-> tris_i2
             a0 = sx
             a1 = sy
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = sz
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = 0
-            invoke fm.f64_cmp_lt
+            invoke fm.cmp_lt
             if r0 ~= 0 then
                 i = 0
                 t0 = mem32[mp + abi0.EditMesh.tri_count]
@@ -1384,7 +1384,7 @@ mesh_scale:
 // mesh_rot_xyz(arg0=*EditMesh, arg1=rx_deg_f64, arg2=ry_deg_f64, arg3=rz_deg_f64)
 // Applies intrinsic/extrinsic X -> Y -> Z rotation in degrees to all vertices.
 align 4
-mesh_rot_xyz:
+rotate_xyz:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -1400,123 +1400,123 @@ mesh_rot_xyz:
             // Precompute sin/cos for X, Y, Z
             a0 = rx
             movi @a1, fm.F64_DEG_TO_RAD
-            invoke fm.f64_mul
+            invoke fm.mul
             rx = r0
             a0 = rx
-            invoke fm.f64_sin
+            invoke fm.sin
             mem64[stack + frame.sx] = r0
             a0 = rx
-            invoke fm.f64_cos
+            invoke fm.cos
             mem64[stack + frame.cx] = r0
 
             a0 = ry
             movi @a1, fm.F64_DEG_TO_RAD
-            invoke fm.f64_mul
+            invoke fm.mul
             ry = r0
             a0 = ry
-            invoke fm.f64_sin
+            invoke fm.sin
             mem64[stack + frame.sy] = r0
             a0 = ry
-            invoke fm.f64_cos
+            invoke fm.cos
             mem64[stack + frame.cy] = r0
 
             a0 = rz
             movi @a1, fm.F64_DEG_TO_RAD
-            invoke fm.f64_mul
+            invoke fm.mul
             rz = r0
             a0 = rz
-            invoke fm.f64_sin
+            invoke fm.sin
             mem64[stack + frame.sz] = r0
             a0 = rz
-            invoke fm.f64_cos
+            invoke fm.cos
             mem64[stack + frame.cz] = r0
 
             // Precompute 3x3 rotation matrix R = Rz * Ry * Rx once
             // r00 = cz*cy
             a0 = mem64[stack + frame.cz]
             a1 = mem64[stack + frame.cy]
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.r00] = r0
 
             // rx = cz*sy, ry = sz*sy (reused for r01, r02, r11, r12)
             a0 = mem64[stack + frame.cz]
             a1 = mem64[stack + frame.sy]
-            invoke fm.f64_mul
+            invoke fm.mul
             rx = r0
             a0 = mem64[stack + frame.sz]
             a1 = mem64[stack + frame.sy]
-            invoke fm.f64_mul
+            invoke fm.mul
             ry = r0
 
             // r01 = cz*sy*sx - sz*cx
             a0 = rx
             a1 = mem64[stack + frame.sx]
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.tmp] = r0
             a0 = mem64[stack + frame.sz]
             a1 = mem64[stack + frame.cx]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = mem64[stack + frame.tmp]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[stack + frame.r01] = r0
 
             // r02 = cz*sy*cx + sz*sx
             a0 = rx
             a1 = mem64[stack + frame.cx]
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.tmp] = r0
             a0 = mem64[stack + frame.sz]
             a1 = mem64[stack + frame.sx]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = mem64[stack + frame.tmp]
-            invoke fm.f64_add
+            invoke fm.add
             mem64[stack + frame.r02] = r0
 
             // r10 = sz*cy
             a0 = mem64[stack + frame.sz]
             a1 = mem64[stack + frame.cy]
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.r10] = r0
 
             // r11 = sz*sy*sx + cz*cx
             a0 = ry
             a1 = mem64[stack + frame.sx]
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.tmp] = r0
             a0 = mem64[stack + frame.cz]
             a1 = mem64[stack + frame.cx]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = mem64[stack + frame.tmp]
-            invoke fm.f64_add
+            invoke fm.add
             mem64[stack + frame.r11] = r0
 
             // r12 = sz*sy*cx - cz*sx
             a0 = ry
             a1 = mem64[stack + frame.cx]
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.tmp] = r0
             a0 = mem64[stack + frame.cz]
             a1 = mem64[stack + frame.sx]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = mem64[stack + frame.tmp]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[stack + frame.r12] = r0
 
             // r20 = -sy, r21 = cy*sx, r22 = cy*cx
             a0 = mem64[stack + frame.sy]
-            invoke fm.f64_neg
+            invoke fm.neg
             mem64[stack + frame.r20] = r0
             a0 = mem64[stack + frame.cy]
             a1 = mem64[stack + frame.sx]
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.r21] = r0
             a0 = mem64[stack + frame.cy]
             a1 = mem64[stack + frame.cx]
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.r22] = r0
 
             i = 0
@@ -1537,61 +1537,61 @@ mesh_rot_xyz:
                 // x' = r00*px + r01*py + r02*pz
                 a0 = mem64[stack + frame.r00]
                 a1 = mem64[stack + frame.px]
-                invoke fm.f64_mul
+                invoke fm.mul
                 rx = r0
                 a0 = mem64[stack + frame.r01]
                 a1 = mem64[stack + frame.py]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a1 = r0
                 a0 = rx
-                invoke fm.f64_add
+                invoke fm.add
                 rx = r0
                 a0 = mem64[stack + frame.r02]
                 a1 = mem64[stack + frame.pz]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a1 = r0
                 a0 = rx
-                invoke fm.f64_add
+                invoke fm.add
                 rx = r0
 
                 // y' = r10*px + r11*py + r12*pz
                 a0 = mem64[stack + frame.r10]
                 a1 = mem64[stack + frame.px]
-                invoke fm.f64_mul
+                invoke fm.mul
                 ry = r0
                 a0 = mem64[stack + frame.r11]
                 a1 = mem64[stack + frame.py]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a1 = r0
                 a0 = ry
-                invoke fm.f64_add
+                invoke fm.add
                 ry = r0
                 a0 = mem64[stack + frame.r12]
                 a1 = mem64[stack + frame.pz]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a1 = r0
                 a0 = ry
-                invoke fm.f64_add
+                invoke fm.add
                 ry = r0
 
                 // z' = r20*px + r21*py + r22*pz
                 a0 = mem64[stack + frame.r20]
                 a1 = mem64[stack + frame.px]
-                invoke fm.f64_mul
+                invoke fm.mul
                 rz = r0
                 a0 = mem64[stack + frame.r21]
                 a1 = mem64[stack + frame.py]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a1 = r0
                 a0 = rz
-                invoke fm.f64_add
+                invoke fm.add
                 rz = r0
                 a0 = mem64[stack + frame.r22]
                 a1 = mem64[stack + frame.pz]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a1 = r0
                 a0 = rz
-                invoke fm.f64_add
+                invoke fm.add
 
                 t1 = i
                 t1 <<= 3
@@ -1614,7 +1614,7 @@ mesh_rot_xyz:
 // mesh_compute_aabb(arg0=*EditMesh, arg1=*MeshInvariants) -> ret0=REGI_OK
 // Populates v_count, f_count, and bbox_min/max in O(V) with zero heap/mmap allocations.
 align 4
-mesh_compute_aabb:
+compute_aabb:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0
@@ -1654,11 +1654,11 @@ mesh_compute_aabb:
                     tmp = mem64[a0 + t1]
                     a0 = mem64[inv + abi0.MeshInvariants.bbox_min_x]
                     a1 = tmp
-                    invoke fm.f64_min
+                    invoke fm.min
                     mem64[inv + abi0.MeshInvariants.bbox_min_x] = r0
                     a0 = mem64[inv + abi0.MeshInvariants.bbox_max_x]
                     a1 = tmp
-                    invoke fm.f64_max
+                    invoke fm.max
                     mem64[inv + abi0.MeshInvariants.bbox_max_x] = r0
 
                     t1 = i
@@ -1667,11 +1667,11 @@ mesh_compute_aabb:
                     tmp = mem64[a0 + t1]
                     a0 = mem64[inv + abi0.MeshInvariants.bbox_min_y]
                     a1 = tmp
-                    invoke fm.f64_min
+                    invoke fm.min
                     mem64[inv + abi0.MeshInvariants.bbox_min_y] = r0
                     a0 = mem64[inv + abi0.MeshInvariants.bbox_max_y]
                     a1 = tmp
-                    invoke fm.f64_max
+                    invoke fm.max
                     mem64[inv + abi0.MeshInvariants.bbox_max_y] = r0
 
                     t1 = i
@@ -1680,11 +1680,11 @@ mesh_compute_aabb:
                     tmp = mem64[a0 + t1]
                     a0 = mem64[inv + abi0.MeshInvariants.bbox_min_z]
                     a1 = tmp
-                    invoke fm.f64_min
+                    invoke fm.min
                     mem64[inv + abi0.MeshInvariants.bbox_min_z] = r0
                     a0 = mem64[inv + abi0.MeshInvariants.bbox_max_z]
                     a1 = tmp
-                    invoke fm.f64_max
+                    invoke fm.max
                     mem64[inv + abi0.MeshInvariants.bbox_max_z] = r0
 
                     i += 1
@@ -1700,7 +1700,7 @@ mesh_compute_aabb:
 
 // mesh_compute_invariants(arg0=*EditMesh, arg1=*MeshInvariants) -> ret0=REGI_OK / REGI_ERR_OOM
 align 4
-mesh_compute_invariants:
+compute_invariants:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -1712,7 +1712,7 @@ mesh_compute_invariants:
             inv = a1
 
             // 1. O(V) AABB + v_count/f_count pass
-            invoke mesh_compute_aabb
+            invoke compute_aabb
 
             t0 = mem32[mp + abi0.EditMesh.vert_count]
             if t0 == 0 then
@@ -1822,7 +1822,7 @@ mesh_compute_invariants:
                         invoke fm.vec3_dot
                         a1 = r0
                         a0 = mem64[stack + frame.vol6]
-                        invoke fm.f64_add
+                        invoke fm.add
                         mem64[stack + frame.vol6] = r0
 
                         // 2*area += |cross(v1-v0, v2-v0)|
@@ -1830,34 +1830,34 @@ mesh_compute_invariants:
                         addr_stack @tmp, frame.v1
                         a0 = mem64[tmp + fm.Vec3f64.x]
                         a1 = mem64[k + fm.Vec3f64.x]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.e1
                         mem64[t0 + fm.Vec3f64.x] = r0
                         a0 = mem64[tmp + fm.Vec3f64.y]
                         a1 = mem64[k + fm.Vec3f64.y]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.e1
                         mem64[t0 + fm.Vec3f64.y] = r0
                         a0 = mem64[tmp + fm.Vec3f64.z]
                         a1 = mem64[k + fm.Vec3f64.z]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.e1
                         mem64[t0 + fm.Vec3f64.z] = r0
 
                         addr_stack @tmp, frame.v2
                         a0 = mem64[tmp + fm.Vec3f64.x]
                         a1 = mem64[k + fm.Vec3f64.x]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.e2
                         mem64[t0 + fm.Vec3f64.x] = r0
                         a0 = mem64[tmp + fm.Vec3f64.y]
                         a1 = mem64[k + fm.Vec3f64.y]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.e2
                         mem64[t0 + fm.Vec3f64.y] = r0
                         a0 = mem64[tmp + fm.Vec3f64.z]
                         a1 = mem64[k + fm.Vec3f64.z]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.e2
                         mem64[t0 + fm.Vec3f64.z] = r0
 
@@ -1869,10 +1869,10 @@ mesh_compute_invariants:
                         addr_stack @a1, frame.cr
                         invoke fm.vec3_dot
                         a0 := r0
-                        invoke fm.f64_sqrt
+                        invoke fm.sqrt
                         a1 = r0
                         a0 = mem64[stack + frame.area2]
-                        invoke fm.f64_add
+                        invoke fm.add
                         mem64[stack + frame.area2] = r0
 
                         // Append 3 undirected edges: (i0,i1), (i1,i2), (i2,i0)
@@ -1945,12 +1945,12 @@ mesh_compute_invariants:
                     // Finalize volume = vol6 / 6.0 and area = area2 * 0.5
                     a0 = mem64[stack + frame.vol6]
                     movi @a1, fm.F64_SIX
-                    invoke fm.f64_div
+                    invoke fm.div
                     mem64[inv + abi0.MeshInvariants.volume] = r0
 
                     a0 = mem64[stack + frame.area2]
                     movi @a1, fm.F64_HALF
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[inv + abi0.MeshInvariants.area] = r0
 
                     // 3. Iterative O(F log F) Heapsort of undirected edges (zero recursion, zero extra memory)
@@ -2190,7 +2190,7 @@ mesh_compute_invariants:
                             if a0 == 0 then
                                 a0 = mem64[inv + abi0.MeshInvariants.volume]
                                 a1 = 0
-                                invoke fm.f64_cmp_gt
+                                invoke fm.cmp_gt
                                 if r0 ~= 0 then
                                     t0 = 1
                                     mem32[inv + abi0.MeshInvariants.watertight] = t0:32
@@ -2208,7 +2208,7 @@ mesh_compute_invariants:
 
 // mesh_check_intent(arg0=*MeshInvariants, arg1=mesh_intent) -> ret0=REGI_OK / REGI_ERR_STRICT
 align 4
-mesh_check_intent:
+check_intent:
     do
         let inv @ abi.arg0, intent @ abi.arg1, res @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -2243,7 +2243,7 @@ mesh_check_intent:
 // mesh_on(arg0=*EditMesh subject, arg1=*EditMesh target) -> ret0=REGI_OK / error
 // Places subject cleanly on top of target (dz = target.max_z - subject.min_z).
 align 4
-mesh_on:
+place_on:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -2255,22 +2255,22 @@ mesh_on:
 
             a0 = sub
             addr_stack @a1, frame.inv_s
-            invoke mesh_compute_aabb
+            invoke compute_aabb
             if r0 == 0 then
                 a0 = tgt
                 addr_stack @a1, frame.inv_t
-                invoke mesh_compute_aabb
+                invoke compute_aabb
                 if r0 == 0 then
                     addr_stack @a0, frame.inv_t
                     a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_z]
                     addr_stack @a1, frame.inv_s
                     a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_z]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a3 = r0
                     a0 = sub
                     a1 = 0
                     a2 = 0
-                    invoke mesh_move
+                    invoke move
                     r0 = abi0.REGI_OK
                 end
             end
@@ -2281,7 +2281,7 @@ mesh_on:
 // mesh_align(arg0=*EditMesh subject, arg1=*EditMesh target, arg2=axis_mask) -> ret0=REGI_OK / error
 // Centers subject on target along axes specified in axis_mask (ALIGN_X | ALIGN_Y | ALIGN_Z).
 align 4
-mesh_align:
+align_to:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -2299,11 +2299,11 @@ mesh_align:
 
             a0 = sub
             addr_stack @a1, frame.inv_s
-            invoke mesh_compute_aabb
+            invoke compute_aabb
             if r0 == 0 then
                 a0 = tgt
                 addr_stack @a1, frame.inv_t
-                invoke mesh_compute_aabb
+                invoke compute_aabb
                 if r0 == 0 then
                     t0 = mask
                     t0 &= ALIGN_X
@@ -2311,22 +2311,22 @@ mesh_align:
                         addr_stack @a0, frame.inv_t
                         a1 = mem64[a0 + abi0.MeshInvariants.bbox_max_x]
                         a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_x]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a0 := r0
                         movi @a1, fm.F64_HALF
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[stack + frame.dx] = r0
 
                         addr_stack @a0, frame.inv_s
                         a1 = mem64[a0 + abi0.MeshInvariants.bbox_max_x]
                         a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_x]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a0 := r0
                         movi @a1, fm.F64_HALF
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         a0 = mem64[stack + frame.dx]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         mem64[stack + frame.dx] = r0
                     end
 
@@ -2336,22 +2336,22 @@ mesh_align:
                         addr_stack @a0, frame.inv_t
                         a1 = mem64[a0 + abi0.MeshInvariants.bbox_max_y]
                         a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_y]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a0 := r0
                         movi @a1, fm.F64_HALF
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[stack + frame.dy] = r0
 
                         addr_stack @a0, frame.inv_s
                         a1 = mem64[a0 + abi0.MeshInvariants.bbox_max_y]
                         a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_y]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a0 := r0
                         movi @a1, fm.F64_HALF
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         a0 = mem64[stack + frame.dy]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         mem64[stack + frame.dy] = r0
                     end
 
@@ -2361,22 +2361,22 @@ mesh_align:
                         addr_stack @a0, frame.inv_t
                         a1 = mem64[a0 + abi0.MeshInvariants.bbox_max_z]
                         a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_z]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a0 := r0
                         movi @a1, fm.F64_HALF
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[stack + frame.dz] = r0
 
                         addr_stack @a0, frame.inv_s
                         a1 = mem64[a0 + abi0.MeshInvariants.bbox_max_z]
                         a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_z]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a0 := r0
                         movi @a1, fm.F64_HALF
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         a0 = mem64[stack + frame.dz]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         mem64[stack + frame.dz] = r0
                     end
 
@@ -2384,7 +2384,7 @@ mesh_align:
                     a1 = mem64[stack + frame.dx]
                     a2 = mem64[stack + frame.dy]
                     a3 = mem64[stack + frame.dz]
-                    invoke mesh_move
+                    invoke move
                     r0 = abi0.REGI_OK
                 end
             end
@@ -2397,7 +2397,7 @@ mesh_align:
 // mesh_check_contact(arg0=*MeshInvariants a, arg1=*MeshInvariants b, arg2=eps_f64)
 //   -> (ret0=CONTACT_SEPARATED|TOUCHING|OVERLAPPING, ret1=signed_gap_f64)
 align 4
-mesh_check_contact:
+check_contact:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -2411,63 +2411,63 @@ mesh_check_contact:
             // gap_x = max(a.min_x - b.max_x, b.min_x - a.max_x)
             a0 = mem64[ia + abi0.MeshInvariants.bbox_min_x]
             a1 = mem64[ib + abi0.MeshInvariants.bbox_max_x]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[stack + frame.gx] = r0
             a0 = mem64[ib + abi0.MeshInvariants.bbox_min_x]
             a1 = mem64[ia + abi0.MeshInvariants.bbox_max_x]
-            invoke fm.f64_sub
+            invoke fm.sub
             a1 = r0
             a0 = mem64[stack + frame.gx]
-            invoke fm.f64_max
+            invoke fm.max
             mem64[stack + frame.gx] = r0
 
             // gap_y
             a0 = mem64[ia + abi0.MeshInvariants.bbox_min_y]
             a1 = mem64[ib + abi0.MeshInvariants.bbox_max_y]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[stack + frame.gy] = r0
             a0 = mem64[ib + abi0.MeshInvariants.bbox_min_y]
             a1 = mem64[ia + abi0.MeshInvariants.bbox_max_y]
-            invoke fm.f64_sub
+            invoke fm.sub
             a1 = r0
             a0 = mem64[stack + frame.gy]
-            invoke fm.f64_max
+            invoke fm.max
             mem64[stack + frame.gy] = r0
 
             // gap_z
             a0 = mem64[ia + abi0.MeshInvariants.bbox_min_z]
             a1 = mem64[ib + abi0.MeshInvariants.bbox_max_z]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[stack + frame.gz] = r0
             a0 = mem64[ib + abi0.MeshInvariants.bbox_min_z]
             a1 = mem64[ia + abi0.MeshInvariants.bbox_max_z]
-            invoke fm.f64_sub
+            invoke fm.sub
             a1 = r0
             a0 = mem64[stack + frame.gz]
-            invoke fm.f64_max
+            invoke fm.max
             mem64[stack + frame.gz] = r0
 
             // signed_gap = max(gx, gy, gz)
             a0 = mem64[stack + frame.gx]
             a1 = mem64[stack + frame.gy]
-            invoke fm.f64_max
+            invoke fm.max
             a0 := r0
             a1 = mem64[stack + frame.gz]
-            invoke fm.f64_max
+            invoke fm.max
             gap = r0
 
             a0 = gap
             a1 = eps
-            invoke fm.f64_cmp_gt
+            invoke fm.cmp_gt
             if r0 ~= 0 then
                 r0 = ContactKind.SEPARATED
                 r1 = gap
             else
                 a0 = eps
-                invoke fm.f64_neg
+                invoke fm.neg
                 a1 = r0
                 a0 = gap
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 ~= 0 then
                     r0 = ContactKind.OVERLAPPING
                     r1 = gap
@@ -2484,7 +2484,7 @@ mesh_check_contact:
 
 // mesh_hash_geo(arg0=*EditMesh, arg1=out16_ptr)
 align 4
-mesh_hash_geo:
+hash_geometry:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -2507,7 +2507,7 @@ mesh_hash_geo:
 
                 a0 = mem64[mp + abi0.EditMesh.verts_x]
                 a0 = mem64[a0 + t1]
-                invoke fm.f64_canon_zero
+                invoke fm.canon_zero
                 mem64[stack + frame.cval] = r0
                 addr_stack @a0, frame.b3ctx
                 addr_stack @a1, frame.cval
@@ -2518,7 +2518,7 @@ mesh_hash_geo:
                 t1 <<= 3
                 a0 = mem64[mp + abi0.EditMesh.verts_y]
                 a0 = mem64[a0 + t1]
-                invoke fm.f64_canon_zero
+                invoke fm.canon_zero
                 mem64[stack + frame.cval] = r0
                 addr_stack @a0, frame.b3ctx
                 addr_stack @a1, frame.cval
@@ -2529,7 +2529,7 @@ mesh_hash_geo:
                 t1 <<= 3
                 a0 = mem64[mp + abi0.EditMesh.verts_z]
                 a0 = mem64[a0 + t1]
-                invoke fm.f64_canon_zero
+                invoke fm.canon_zero
                 mem64[stack + frame.cval] = r0
                 addr_stack @a0, frame.b3ctx
                 addr_stack @a1, frame.cval

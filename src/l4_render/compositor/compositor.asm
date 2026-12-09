@@ -148,12 +148,12 @@ comp_blur_separable_scratch:
                 a0 = rad_i
                 a0 <<= 1
                 a0 += 1
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 a1 = r0
                 movi @a0, 0x40F0000000000000    // 65536.0
-                invoke fm.f64_div
+                invoke fm.div
                 a0 := r0
-                invoke fm.f64_to_i64_trunc
+                invoke fm.to_i64_trunc
                 mem64[stack + frame.inv_c] = r0
                 pix = mem64[img + CompImage.rgba8]
                 t0 = mem64[stack + frame.w]
@@ -1028,18 +1028,18 @@ comp_apply_node:
                         a0 = 1
                     end
                     // Precompute inv_d2 = floor((p0 * 65536) / maxd2) ONCE!
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     mem64[stack + frame.maxd2] = r0
                     a0 = mem64[stack + frame.p0]
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a0 := r0
                     movi @a1, 0x40F0000000000000    // 65536.0
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     a1 = mem64[stack + frame.maxd2]
-                    invoke fm.f64_div
+                    invoke fm.div
                     a0 := r0
-                    invoke fm.f64_to_i64_trunc
+                    invoke fm.to_i64_trunc
                     mem64[stack + frame.maxd2] = r0
 
                     t0 = 0

@@ -64,7 +64,7 @@ assert DrawLayer.SIZE == 48
 
 // ---- Contracts ----
 
-contract drawing_fx_count
+contract fx_count
     inputs    none
     outputs   abi.ret0
     clobbers  none
@@ -72,7 +72,7 @@ contract drawing_fx_count
     stack_net 0
 end
 
-contract drawing_fx_wave
+contract fx_wave
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.volatile, flags
@@ -80,7 +80,7 @@ contract drawing_fx_wave
     stack_net 0
 end
 
-contract drawing_fx_swirl
+contract fx_swirl
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.volatile, flags
@@ -96,7 +96,7 @@ contract _draw_bishop_step
     stack_net 0
 end
 
-contract drawing_stroke_to_mesh
+contract stroke_to_mesh
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -104,7 +104,7 @@ contract drawing_stroke_to_mesh
     stack_net 0
 end
 
-contract drawing_fill_to_mesh
+contract fill_to_mesh
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -118,7 +118,7 @@ region text
 
 // drawing_fx_count() -> ret0=9
 align 4
-drawing_fx_count:
+fx_count:
     do
         let r0 @ abi.ret0
         r0 = DFX_COUNT
@@ -130,7 +130,7 @@ drawing_fx_count:
 // drawing_fx_wave(arg0=*DrawStroke stroke, arg1=amp_f64, arg2=freq_f64)
 // Deforms stroke points smoothly along Z by amp * sin(freq * idx).
 align 4
-drawing_fx_wave:
+fx_wave:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -156,21 +156,21 @@ drawing_fx_wave:
 
                         // dz = amp * sin(freq * idx)
                         a0 = idx
-                        invoke fm.i64_to_f64
+                        invoke fm.from_i64
                         a1 = r0
                         a0 = freq
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_sin
+                        invoke fm.sin
                         a1 = r0
                         a0 = amp
-                        invoke fm.f64_mul
+                        invoke fm.mul
 
                         // z += dz
                         t0 = mem64[stack + frame.pt_addr]
                         a1 = r0
                         a0 = mem64[t0 + DrawPoint.z]
-                        invoke fm.f64_add
+                        invoke fm.add
                         t0 = mem64[stack + frame.pt_addr]
                         mem64[t0 + DrawPoint.z] = r0
 
@@ -188,7 +188,7 @@ drawing_fx_wave:
 // drawing_fx_swirl(arg0=*DrawStroke stroke, arg1=angle_f64, arg2=radius_f64)
 // Swirls stroke points in XY around origin by angle attenuated by max(0, 1 - r/radius).
 align 4
-drawing_fx_swirl:
+fx_swirl:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -207,7 +207,7 @@ drawing_fx_swirl:
                     // Require radius > 0
                     a0 = srad
                     a1 = fm.F64_ZERO
-                    invoke fm.f64_cmp_gt
+                    invoke fm.cmp_gt
                     if r0 ~= 0 then
                         idx = 0
                         t0 = mem64[stack + frame.npts]
@@ -224,55 +224,55 @@ drawing_fx_swirl:
                             mem64[stack + frame.py] = a1
 
                             // r = hypot(px, py)
-                            invoke fm.f64_hypot
+                            invoke fm.hypot
                             // ratio = r / radius
                             a0 := r0
                             a1 = srad
-                            invoke fm.f64_div
+                            invoke fm.div
                             // att = max(0, 1 - ratio)
                             a1 = r0
                             movi @a0, fm.F64_ONE
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = fm.F64_ZERO
-                            invoke fm.f64_max
+                            invoke fm.max
                             // theta = angle * att
                             a1 = r0
                             a0 = ang
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             theta = r0
 
                             a0 = theta
-                            invoke fm.f64_cos
+                            invoke fm.cos
                             mem64[stack + frame.cos_a] = r0
                             a0 = theta
-                            invoke fm.f64_sin
+                            invoke fm.sin
                             mem64[stack + frame.sin_a] = r0
 
                             // nx = px * cos_a - py * sin_a
                             a0 = mem64[stack + frame.px]
                             a1 = mem64[stack + frame.cos_a]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.tmp_v] = r0
                             a0 = mem64[stack + frame.py]
                             a1 = mem64[stack + frame.sin_a]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a1 = r0
                             a0 = mem64[stack + frame.tmp_v]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             theta = r0              // hold nx
 
                             // ny = px * sin_a + py * cos_a
                             a0 = mem64[stack + frame.px]
                             a1 = mem64[stack + frame.sin_a]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.tmp_v] = r0
                             a0 = mem64[stack + frame.py]
                             a1 = mem64[stack + frame.cos_a]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a1 = r0
                             a0 = mem64[stack + frame.tmp_v]
-                            invoke fm.f64_add
+                            invoke fm.add
 
                             t0 = mem64[stack + frame.pt_addr]
                             mem64[t0 + DrawPoint.x] = theta
@@ -323,12 +323,12 @@ _draw_bishop_step:
             // denom = 1.0 + cos_v
             a1 = r0
             movi @a0, fm.F64_ONE
-            invoke fm.f64_add
+            invoke fm.add
             mem64[stack + frame.denom_v] = r0
 
             a0 := r0
             movi @a1, fm.F64_EPS
-            invoke fm.f64_cmp_gt
+            invoke fm.cmp_gt
             if r0 ~= 0 then
                 // av = axis x n
                 addr_stack @a0, frame.axis_v
@@ -342,63 +342,63 @@ _draw_bishop_step:
                 invoke fm.vec3_dot
                 a0 := r0
                 a1 = mem64[stack + frame.denom_v]
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[stack + frame.k_v] = r0
 
                 // tmp_v.x = n.x * cos_v + av.x + axis.x * k
                 a0 = mem64[np + fm.Vec3f64.x]
                 a1 = mem64[stack + frame.cos_v]
-                invoke fm.f64_mul
+                invoke fm.mul
                 addr_stack @t0, frame.av_v
                 a1 = mem64[t0 + fm.Vec3f64.x]
                 a0 := r0
-                invoke fm.f64_add
+                invoke fm.add
                 mem64[stack + frame.acc_v] = r0
                 addr_stack @t0, frame.axis_v
                 a0 = mem64[t0 + fm.Vec3f64.x]
                 a1 = mem64[stack + frame.k_v]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a1 = r0
                 a0 = mem64[stack + frame.acc_v]
-                invoke fm.f64_add
+                invoke fm.add
                 addr_stack @t0, frame.tmp_v
                 mem64[t0 + fm.Vec3f64.x] = r0
 
                 // tmp_v.y = n.y * cos_v + av.y + axis.y * k
                 a0 = mem64[np + fm.Vec3f64.y]
                 a1 = mem64[stack + frame.cos_v]
-                invoke fm.f64_mul
+                invoke fm.mul
                 addr_stack @t0, frame.av_v
                 a1 = mem64[t0 + fm.Vec3f64.y]
                 a0 := r0
-                invoke fm.f64_add
+                invoke fm.add
                 mem64[stack + frame.acc_v] = r0
                 addr_stack @t0, frame.axis_v
                 a0 = mem64[t0 + fm.Vec3f64.y]
                 a1 = mem64[stack + frame.k_v]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a1 = r0
                 a0 = mem64[stack + frame.acc_v]
-                invoke fm.f64_add
+                invoke fm.add
                 addr_stack @t0, frame.tmp_v
                 mem64[t0 + fm.Vec3f64.y] = r0
 
                 // tmp_v.z = n.z * cos_v + av.z + axis.z * k
                 a0 = mem64[np + fm.Vec3f64.z]
                 a1 = mem64[stack + frame.cos_v]
-                invoke fm.f64_mul
+                invoke fm.mul
                 addr_stack @t0, frame.av_v
                 a1 = mem64[t0 + fm.Vec3f64.z]
                 a0 := r0
-                invoke fm.f64_add
+                invoke fm.add
                 mem64[stack + frame.acc_v] = r0
                 addr_stack @t0, frame.axis_v
                 a0 = mem64[t0 + fm.Vec3f64.z]
                 a1 = mem64[stack + frame.k_v]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a1 = r0
                 a0 = mem64[stack + frame.acc_v]
-                invoke fm.f64_add
+                invoke fm.add
                 addr_stack @t0, frame.tmp_v
                 mem64[t0 + fm.Vec3f64.z] = r0
 
@@ -414,13 +414,13 @@ _draw_bishop_step:
             else
                 // 180-degree reversal fallback: negate N
                 a0 = mem64[np + fm.Vec3f64.x]
-                invoke fm.f64_neg
+                invoke fm.neg
                 mem64[np + fm.Vec3f64.x] = r0
                 a0 = mem64[np + fm.Vec3f64.y]
-                invoke fm.f64_neg
+                invoke fm.neg
                 mem64[np + fm.Vec3f64.y] = r0
                 a0 = mem64[np + fm.Vec3f64.z]
-                invoke fm.f64_neg
+                invoke fm.neg
                 mem64[np + fm.Vec3f64.z] = r0
             end
 
@@ -432,26 +432,26 @@ _draw_bishop_step:
 
             a0 = mem64[tc + fm.Vec3f64.x]
             a1 = proj
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = mem64[np + fm.Vec3f64.x]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[np + fm.Vec3f64.x] = r0
 
             a0 = mem64[tc + fm.Vec3f64.y]
             a1 = proj
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = mem64[np + fm.Vec3f64.y]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[np + fm.Vec3f64.y] = r0
 
             a0 = mem64[tc + fm.Vec3f64.z]
             a1 = proj
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = mem64[np + fm.Vec3f64.z]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[np + fm.Vec3f64.z] = r0
 
             a0 = np
@@ -459,14 +459,14 @@ _draw_bishop_step:
             invoke fm.vec3_norm
             a0 := r0
             movi @a1, fm.F64_EPS
-            invoke fm.f64_cmp_le
+            invoke fm.cmp_le
             if r0 ~= 0 then
                 // Degenerate N fallback: pick non-collinear axis
                 a0 = mem64[tc + fm.Vec3f64.z]
-                invoke fm.f64_abs
+                invoke fm.abs
                 a0 := r0
                 movi @a1, F64_PT_NINE
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 addr_stack @t0, frame.tmp_v
                 if r0 ~= 0 then
                     a0 = fm.F64_ZERO
@@ -506,7 +506,7 @@ _draw_bishop_step:
 
 // drawing_stroke_to_mesh(arg0=*DrawStroke stroke, arg1=*EditMesh out_mesh) -> ret0=REGI_OK|err
 align 4
-drawing_stroke_to_mesh:
+stroke_to_mesh:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -566,7 +566,7 @@ drawing_stroke_to_mesh:
                     a2 <<= 1
                     a2 += 4
                     a0 = mp
-                    invoke em.mesh_init
+                    invoke em.init
                     if r0 == 0 then
                         // Copy stroke material RGBA onto out_mesh
                         t0 = mem64[stack + frame.mat_v]
@@ -574,31 +574,31 @@ drawing_stroke_to_mesh:
 
                         // Precompute cos/sin lookup table for ring angles 0..sides-1
                         a0 = mem64[stack + frame.sides_v]
-                        invoke fm.i64_to_f64
+                        invoke fm.from_i64
                         a1 = r0
                         movi @a0, fm.F64_TAU
-                        invoke fm.f64_div
+                        invoke fm.div
                         mem64[stack + frame.dtheta] = r0
 
                         j_idx = 0
                         t0 = mem64[stack + frame.sides_v]
                         while j_idx <u t0 do
                             a0 = j_idx
-                            invoke fm.i64_to_f64
+                            invoke fm.from_i64
                             a0 := r0
                             a1 = mem64[stack + frame.dtheta]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             tmp = r0
 
                             a0 = tmp
-                            invoke fm.f64_cos
+                            invoke fm.cos
                             t1 = j_idx
                             t1 <<= 3
                             addr_stack @t0, frame.cos_tbl
                             mem64[t0 + t1] = r0
 
                             a0 = tmp
-                            invoke fm.f64_sin
+                            invoke fm.sin
                             t1 = j_idx
                             t1 <<= 3
                             addr_stack @t0, frame.sin_tbl
@@ -665,7 +665,7 @@ drawing_stroke_to_mesh:
                             invoke fm.vec3_norm
                             a0 := r0
                             movi @a1, fm.F64_EPS
-                            invoke fm.f64_cmp_le
+                            invoke fm.cmp_le
                             if r0 ~= 0 then
                                 // Fallback: P[next] - P[i], or previous tangent, or +X
                                 t0 = i_idx
@@ -682,7 +682,7 @@ drawing_stroke_to_mesh:
                                 invoke fm.vec3_norm
                                 a0 := r0
                                 movi @a1, fm.F64_EPS
-                                invoke fm.f64_cmp_le
+                                invoke fm.cmp_le
                                 if r0 ~= 0 then
                                     addr_stack @a0, frame.t_cur
                                     if i_idx >u 0 then
@@ -707,10 +707,10 @@ drawing_stroke_to_mesh:
                             if i_idx == 0 then
                                 addr_stack @t0, frame.t_cur
                                 a0 = mem64[t0 + fm.Vec3f64.z]
-                                invoke fm.f64_abs
+                                invoke fm.abs
                                 a0 := r0
                                 movi @a1, F64_PT_NINE
-                                invoke fm.f64_cmp_lt
+                                invoke fm.cmp_lt
                                 addr_stack @t0, frame.ref_v
                                 if r0 ~= 0 then
                                     a0 = fm.F64_ZERO
@@ -759,7 +759,7 @@ drawing_stroke_to_mesh:
                             a0 = mem64[t0 + DrawPoint.radius]
                             mem64[stack + frame.rad_v] = a0
                             movi @a1, fm.F64_EPS
-                            invoke fm.f64_cmp_le
+                            invoke fm.cmp_le
                             if r0 ~= 0 then
                                 movi @t0, F64_MIN_RAD
                                 mem64[stack + frame.rad_v] = t0
@@ -774,7 +774,7 @@ drawing_stroke_to_mesh:
                                 addr_stack @a0, frame.cos_tbl
                                 a0 = mem64[a0 + t1]
                                 a1 = mem64[stack + frame.rad_v]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 mem64[stack + frame.rc_v] = r0
 
                                 t1 = j_idx
@@ -782,71 +782,71 @@ drawing_stroke_to_mesh:
                                 addr_stack @a0, frame.sin_tbl
                                 a0 = mem64[a0 + t1]
                                 a1 = mem64[stack + frame.rad_v]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 mem64[stack + frame.rs_v] = r0
 
                                 // vx = P.x + rc * N.x + rs * B.x
                                 addr_stack @t0, frame.n_cur
                                 a0 = mem64[t0 + fm.Vec3f64.x]
                                 a1 = mem64[stack + frame.rc_v]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 tmp = r0
                                 addr_stack @t0, frame.b_cur
                                 a0 = mem64[t0 + fm.Vec3f64.x]
                                 a1 = mem64[stack + frame.rs_v]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 a0 = tmp
-                                invoke fm.f64_add
+                                invoke fm.add
                                 a1 = r0
                                 t0 = mem64[stack + frame.pt_cur]
                                 a0 = mem64[t0 + DrawPoint.x]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[stack + frame.vx_v] = r0
 
                                 // vy = P.y + rc * N.y + rs * B.y
                                 addr_stack @t0, frame.n_cur
                                 a0 = mem64[t0 + fm.Vec3f64.y]
                                 a1 = mem64[stack + frame.rc_v]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 tmp = r0
                                 addr_stack @t0, frame.b_cur
                                 a0 = mem64[t0 + fm.Vec3f64.y]
                                 a1 = mem64[stack + frame.rs_v]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 a0 = tmp
-                                invoke fm.f64_add
+                                invoke fm.add
                                 a1 = r0
                                 t0 = mem64[stack + frame.pt_cur]
                                 a0 = mem64[t0 + DrawPoint.y]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[stack + frame.vy_v] = r0
 
                                 // vz = P.z + rc * N.z + rs * B.z
                                 addr_stack @t0, frame.n_cur
                                 a0 = mem64[t0 + fm.Vec3f64.z]
                                 a1 = mem64[stack + frame.rc_v]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 tmp = r0
                                 addr_stack @t0, frame.b_cur
                                 a0 = mem64[t0 + fm.Vec3f64.z]
                                 a1 = mem64[stack + frame.rs_v]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 a0 = tmp
-                                invoke fm.f64_add
+                                invoke fm.add
                                 a1 = r0
                                 t0 = mem64[stack + frame.pt_cur]
                                 a0 = mem64[t0 + DrawPoint.z]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[stack + frame.vz_v] = r0
 
                                 a0 = mp
                                 a1 = mem64[stack + frame.vx_v]
                                 a2 = mem64[stack + frame.vy_v]
                                 a3 = mem64[stack + frame.vz_v]
-                                invoke em.mesh_add_vert
+                                invoke em.add_vertex
 
                                 j_idx += 1
                                 t0 = mem64[stack + frame.sides_v]
@@ -907,7 +907,7 @@ drawing_stroke_to_mesh:
                                 a3 = mem64[stack + frame.r1_base]
                                 a3 += tmp
                                 a4 = abi0.FaceTag.SIDE
-                                invoke em.mesh_add_tri
+                                invoke em.add_triangle
 
                                 // Tri 2: (r0+j, r1+jn, r1+j)
                                 a0 = mp
@@ -918,7 +918,7 @@ drawing_stroke_to_mesh:
                                 a2 += tmp
                                 a3 += j_idx
                                 a4 = abi0.FaceTag.SIDE
-                                invoke em.mesh_add_tri
+                                invoke em.add_triangle
 
                                 j_idx += 1
                                 t1 = mem64[stack + frame.sides_v]
@@ -936,7 +936,7 @@ drawing_stroke_to_mesh:
                             a1 = mem64[t1 + DrawPoint.x]
                             a2 = mem64[t1 + DrawPoint.y]
                             a3 = mem64[t1 + DrawPoint.z]
-                            invoke em.mesh_add_vert
+                            invoke em.add_vertex
                             mem64[stack + frame.start_c] = r0
 
                             t0 = mem64[stack + frame.npts]
@@ -949,7 +949,7 @@ drawing_stroke_to_mesh:
                             a1 = mem64[t1 + DrawPoint.x]
                             a2 = mem64[t1 + DrawPoint.y]
                             a3 = mem64[t1 + DrawPoint.z]
-                            invoke em.mesh_add_vert
+                            invoke em.add_vertex
                             mem64[stack + frame.end_c] = r0
 
                             t0 = mem64[stack + frame.npts]
@@ -972,7 +972,7 @@ drawing_stroke_to_mesh:
                                 a2 = tmp
                                 a3 = j_idx
                                 a4 = abi0.FaceTag.CAP
-                                invoke em.mesh_add_tri
+                                invoke em.add_triangle
 
                                 // End cap (+T_{n-1}): (end_c, last_base+j, last_base+jn)
                                 a0 = mp
@@ -982,7 +982,7 @@ drawing_stroke_to_mesh:
                                 a2 += j_idx
                                 a3 += tmp
                                 a4 = abi0.FaceTag.CAP
-                                invoke em.mesh_add_tri
+                                invoke em.add_triangle
 
                                 j_idx += 1
                                 t1 = mem64[stack + frame.sides_v]
@@ -1002,7 +1002,7 @@ drawing_stroke_to_mesh:
 // drawing_fill_to_mesh(arg0=*DrawStroke stroke, arg1=*EditMesh out_mesh, arg2=thickness_f64) -> ret0=REGI_OK|err
 // Extrudes a closed convex/star-shaped stroke loop by thickness_f64 along Z into a watertight solid slab.
 align 4
-drawing_fill_to_mesh:
+fill_to_mesh:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -1039,14 +1039,14 @@ drawing_fill_to_mesh:
                     // Validate thickness > eps
                     a0 = thick
                     movi @a1, fm.F64_EPS
-                    invoke fm.f64_cmp_le
+                    invoke fm.cmp_le
                     if r0 ~= 0 then
                         r0 = abi0.REGI_ERR_INVAL
                     else
                         // hz = thickness * 0.5
                         a0 = thick
                         movi @a1, fm.F64_HALF
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[stack + frame.hz_v] = r0
 
                         // Init mesh: vcap = 2*n + 4, tcap = 4*n + 4
@@ -1058,7 +1058,7 @@ drawing_fill_to_mesh:
                         a2 <<= 2
                         a2 += 4
                         a0 = mp
-                        invoke em.mesh_init
+                        invoke em.init
                         if r0 == 0 then
                             t0 = mem64[stack + frame.mat_v]
                             mem32[mp + abi0.EditMesh.mat_rgba] = t0:32
@@ -1081,19 +1081,19 @@ drawing_fill_to_mesh:
 
                                 a0 = mem64[stack + frame.cen_x]
                                 a1 = mem64[t1 + DrawPoint.x]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[stack + frame.cen_x] = r0
 
                                 t1 = mem64[stack + frame.pt_a]
                                 a0 = mem64[stack + frame.cen_y]
                                 a1 = mem64[t1 + DrawPoint.y]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[stack + frame.cen_y] = r0
 
                                 t1 = mem64[stack + frame.pt_a]
                                 a0 = mem64[stack + frame.cen_z]
                                 a1 = mem64[t1 + DrawPoint.z]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[stack + frame.cen_z] = r0
 
                                 idx += 1
@@ -1101,22 +1101,22 @@ drawing_fill_to_mesh:
                             end
 
                             a0 = mem64[stack + frame.npts]
-                            invoke fm.i64_to_f64
+                            invoke fm.from_i64
                             thick = r0                  // reuse thick reg to hold f64(npts)
 
                             a0 = mem64[stack + frame.cen_x]
                             a1 = thick
-                            invoke fm.f64_div
+                            invoke fm.div
                             mem64[stack + frame.cen_x] = r0
 
                             a0 = mem64[stack + frame.cen_y]
                             a1 = thick
-                            invoke fm.f64_div
+                            invoke fm.div
                             mem64[stack + frame.cen_y] = r0
 
                             a0 = mem64[stack + frame.cen_z]
                             a1 = thick
-                            invoke fm.f64_div
+                            invoke fm.div
                             mem64[stack + frame.cen_z] = r0
 
                             // 2. Compute signed 2D XY shoelace area to detect CCW vs CW input loop
@@ -1149,37 +1149,37 @@ drawing_fill_to_mesh:
                                 t1 = mem64[stack + frame.pt_a]
                                 a0 = mem64[t1 + DrawPoint.x]
                                 a1 = mem64[stack + frame.cen_x]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 mem64[stack + frame.tmp_a] = r0
 
                                 t1 = mem64[stack + frame.pt_b]
                                 a0 = mem64[t1 + DrawPoint.y]
                                 a1 = mem64[stack + frame.cen_y]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a1 = r0
                                 a0 = mem64[stack + frame.tmp_a]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 mem64[stack + frame.tmp_a] = r0
 
                                 t1 = mem64[stack + frame.pt_a]
                                 a0 = mem64[t1 + DrawPoint.y]
                                 a1 = mem64[stack + frame.cen_y]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 mem64[stack + frame.tmp_b] = r0
 
                                 t1 = mem64[stack + frame.pt_b]
                                 a0 = mem64[t1 + DrawPoint.x]
                                 a1 = mem64[stack + frame.cen_x]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a1 = r0
                                 a0 = mem64[stack + frame.tmp_b]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 a0 = mem64[stack + frame.tmp_a]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a1 = r0
                                 a0 = mem64[stack + frame.area2]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[stack + frame.area2] = r0
 
                                 idx += 1
@@ -1188,7 +1188,7 @@ drawing_fill_to_mesh:
 
                             a0 = mem64[stack + frame.area2]
                             a1 = fm.F64_ZERO
-                            invoke fm.f64_cmp_lt
+                            invoke fm.cmp_lt
                             mem64[stack + frame.is_cw] = r0
 
                             // 3. Emit bottom perimeter verts 0..n-1 (z - hz)
@@ -1204,13 +1204,13 @@ drawing_fill_to_mesh:
 
                                 a0 = mem64[t1 + DrawPoint.z]
                                 a1 = mem64[stack + frame.hz_v]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a3 = r0
                                 t1 = mem64[stack + frame.pt_a]
                                 a0 = mp
                                 a1 = mem64[t1 + DrawPoint.x]
                                 a2 = mem64[t1 + DrawPoint.y]
-                                invoke em.mesh_add_vert
+                                invoke em.add_vertex
 
                                 idx += 1
                                 t0 = mem64[stack + frame.npts]
@@ -1229,13 +1229,13 @@ drawing_fill_to_mesh:
 
                                 a0 = mem64[t1 + DrawPoint.z]
                                 a1 = mem64[stack + frame.hz_v]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 a3 = r0
                                 t1 = mem64[stack + frame.pt_a]
                                 a0 = mp
                                 a1 = mem64[t1 + DrawPoint.x]
                                 a2 = mem64[t1 + DrawPoint.y]
-                                invoke em.mesh_add_vert
+                                invoke em.add_vertex
 
                                 idx += 1
                                 t0 = mem64[stack + frame.npts]
@@ -1244,22 +1244,22 @@ drawing_fill_to_mesh:
                             // 5. Emit bottom & top centroid vertices
                             a0 = mem64[stack + frame.cen_z]
                             a1 = mem64[stack + frame.hz_v]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a3 = r0
                             a0 = mp
                             a1 = mem64[stack + frame.cen_x]
                             a2 = mem64[stack + frame.cen_y]
-                            invoke em.mesh_add_vert
+                            invoke em.add_vertex
                             mem64[stack + frame.bot_c] = r0
 
                             a0 = mem64[stack + frame.cen_z]
                             a1 = mem64[stack + frame.hz_v]
-                            invoke fm.f64_add
+                            invoke fm.add
                             a3 = r0
                             a0 = mp
                             a1 = mem64[stack + frame.cen_x]
                             a2 = mem64[stack + frame.cen_y]
-                            invoke em.mesh_add_vert
+                            invoke em.add_vertex
                             mem64[stack + frame.top_c] = r0
 
                             // 6. Emit perimeter side quads + bottom & top centroid cap fans
@@ -1282,7 +1282,7 @@ drawing_fill_to_mesh:
                                     a3 = nxt
                                     a3 += t0
                                     a4 = abi0.FaceTag.SIDE
-                                    invoke em.mesh_add_tri
+                                    invoke em.add_triangle
 
                                     // Side Tri 2: (idx, n + nxt, n + idx)
                                     t0 = mem64[stack + frame.npts]
@@ -1293,7 +1293,7 @@ drawing_fill_to_mesh:
                                     a3 = idx
                                     a3 += t0
                                     a4 = abi0.FaceTag.SIDE
-                                    invoke em.mesh_add_tri
+                                    invoke em.add_triangle
 
                                     // Bottom cap (-Z): (bot_c, nxt, idx)
                                     a0 = mp
@@ -1301,7 +1301,7 @@ drawing_fill_to_mesh:
                                     a2 = nxt
                                     a3 = idx
                                     a4 = abi0.FaceTag.BOTTOM
-                                    invoke em.mesh_add_tri
+                                    invoke em.add_triangle
 
                                     // Top cap (+Z): (top_c, n + idx, n + nxt)
                                     t0 = mem64[stack + frame.npts]
@@ -1312,7 +1312,7 @@ drawing_fill_to_mesh:
                                     a3 = nxt
                                     a3 += t0
                                     a4 = abi0.FaceTag.TOP
-                                    invoke em.mesh_add_tri
+                                    invoke em.add_triangle
                                 else
                                     // CW loop: reversed winding for outward normals
                                     // Side Tri 1: (idx, n + nxt, nxt)
@@ -1322,7 +1322,7 @@ drawing_fill_to_mesh:
                                     a2 += t0
                                     a3 = nxt
                                     a4 = abi0.FaceTag.SIDE
-                                    invoke em.mesh_add_tri
+                                    invoke em.add_triangle
 
                                     // Side Tri 2: (idx, n + idx, n + nxt)
                                     t0 = mem64[stack + frame.npts]
@@ -1333,7 +1333,7 @@ drawing_fill_to_mesh:
                                     a3 = nxt
                                     a3 += t0
                                     a4 = abi0.FaceTag.SIDE
-                                    invoke em.mesh_add_tri
+                                    invoke em.add_triangle
 
                                     // Bottom cap (-Z): (bot_c, idx, nxt)
                                     a0 = mp
@@ -1341,7 +1341,7 @@ drawing_fill_to_mesh:
                                     a2 = idx
                                     a3 = nxt
                                     a4 = abi0.FaceTag.BOTTOM
-                                    invoke em.mesh_add_tri
+                                    invoke em.add_triangle
 
                                     // Top cap (+Z): (top_c, n + nxt, n + idx)
                                     t0 = mem64[stack + frame.npts]
@@ -1352,7 +1352,7 @@ drawing_fill_to_mesh:
                                     a3 = idx
                                     a3 += t0
                                     a4 = abi0.FaceTag.TOP
-                                    invoke em.mesh_add_tri
+                                    invoke em.add_triangle
                                 end
 
                                 idx += 1

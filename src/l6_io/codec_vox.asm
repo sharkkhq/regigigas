@@ -171,7 +171,7 @@ export_vox_tree:
                         a1 = mem64[stack + frame.ix]
                         a2 = mem64[stack + frame.iy]
                         a3 = mem64[stack + frame.iz]
-                        invoke bt.brick_get_voxel
+                        invoke bt.get_voxel
                         if r0 ~= 0 then
                             tmp = r0
                             a1 = mem64[stack + frame.ix]
@@ -264,7 +264,7 @@ export_vox:
             a0 = trp
             movi @a1, 0x3F50624DD2F1A9FC    // default 1mm voxel size
             a2 = 4096
-            invoke bt.brick_tree_init
+            invoke bt.init
             if r0 == 0 then
                 t0 = 0
                 mem64[stack + frame.mi] = t0
@@ -288,7 +288,7 @@ export_vox:
                     a1 = trp
                     a3 = a2                 // color_idx = min(mi + 1, 255)
                     a2 = 16                 // 16-voxel grid resolution
-                    invoke bt.brick_voxelize_mesh
+                    invoke bt.voxelize_mesh
 
                     t0 = mem64[stack + frame.mi]
                     t0 += 1
@@ -301,7 +301,7 @@ export_vox:
                 mem64[stack + frame.st_ret] = r0
 
                 a0 = trp
-                invoke bt.brick_tree_destroy
+                invoke bt.destroy
                 r0 = mem64[stack + frame.st_ret]
             end
         end
@@ -403,7 +403,7 @@ import_vox:
                                 a4 += 3
                                 a4 = mem8[src + a4]
                                 a0 = tr
-                                invoke bt.brick_set_voxel
+                                invoke bt.set_voxel
                                 endp += 4
                                 t0 = mem64[stack + frame.vi]
                                 t0 += 1

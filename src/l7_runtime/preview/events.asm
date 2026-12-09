@@ -654,14 +654,14 @@ viewer_lease_sync_live:
             st = a1
 
             a0 = st
-            invoke store.store_head_acquire
+            invoke store.head_acquire
             nrev = r0
 
             a1 = mem64[ls + ViewerLease.live_rev]
             mem64[ls + ViewerLease.live_rev] = nrev
             if a1 ~= 0 then
                 a0 = st
-                invoke store.store_rev_release
+                invoke store.revision_release
             end
 
             r0 = nrev
@@ -685,7 +685,7 @@ viewer_lease_scrub:
 
             a0 = st
             a1 = a2
-            invoke store.store_rev_acquire_by_id
+            invoke store.revision_acquire_by_id
             if r0 == 0 then
                 r0 = 0
             else
@@ -694,7 +694,7 @@ viewer_lease_scrub:
                 mem64[ls + ViewerLease.scrub_rev] = trev
                 if a1 ~= 0 then
                     a0 = st
-                    invoke store.store_rev_release
+                    invoke store.revision_release
                 end
                 t0 = 1
                 mem32[ls + ViewerLease.scrub_active] = t0:32
@@ -723,7 +723,7 @@ viewer_lease_set_live:
             mem64[ls + ViewerLease.scrub_rev] = t0
             if a1 ~= 0 then
                 a0 = st
-                invoke store.store_rev_release
+                invoke store.revision_release
             end
 
             a0 = ls
@@ -753,7 +753,7 @@ viewer_lease_release_all:
             mem64[ls + ViewerLease.scrub_rev] = t0
             if a1 ~= 0 then
                 a0 = st
-                invoke store.store_rev_release
+                invoke store.revision_release
             end
 
             t0 = 0
@@ -761,7 +761,7 @@ viewer_lease_release_all:
             mem64[ls + ViewerLease.live_rev] = t0
             if a1 ~= 0 then
                 a0 = st
-                invoke store.store_rev_release
+                invoke store.revision_release
             end
         end
         ret
@@ -1034,14 +1034,14 @@ preview_layout_sync_live:
 
             // Acquire new live_rev before releasing old_live
             a0 = st
-            invoke store.store_head_acquire
+            invoke store.head_acquire
             nlive = r0
             mem64[lay + PreviewLayout.live_rev] = nlive
 
             a1 = mem64[stack + frame.old_live]
             if a1 ~= 0 then
                 a0 = st
-                invoke store.store_rev_release
+                invoke store.revision_release
             end
 
             // Acquire new prev_rev (head.revision_id - 1 when > 0) before releasing old_prev
@@ -1052,7 +1052,7 @@ preview_layout_sync_live:
                     a0 = st
                     a1 = t0
                     a1 -= 1
-                    invoke store.store_rev_acquire_by_id
+                    invoke store.revision_acquire_by_id
                     nprev = r0
                 end
             end
@@ -1061,7 +1061,7 @@ preview_layout_sync_live:
             a1 = mem64[stack + frame.old_prev]
             if a1 ~= 0 then
                 a0 = st
-                invoke store.store_rev_release
+                invoke store.revision_release
             end
 
             // Mark dirty ONLY LIVE_HEAD / PREV_REV / DIFF_VIEW / OBJECT_ISO quadrants whose resolved rev changed
@@ -1208,14 +1208,14 @@ preview_layout_set_quad:
                 if st ~= 0 then
                     a0 = st
                     a1 = mem64[stack + frame.rid]
-                    invoke store.store_rev_acquire_by_id
+                    invoke store.revision_acquire_by_id
                 end
                 a1 = mem64[slot + QuadSlot.pinned_rev]
                 mem64[slot + QuadSlot.pinned_rev] = r0
                 if a1 ~= 0 then
                     if st ~= 0 then
                         a0 = st
-                        invoke store.store_rev_release
+                        invoke store.revision_release
                     end
                 end
             else
@@ -1225,7 +1225,7 @@ preview_layout_set_quad:
                 if a1 ~= 0 then
                     if st ~= 0 then
                         a0 = st
-                        invoke store.store_rev_release
+                        invoke store.revision_release
                     end
                 end
             end
@@ -1306,7 +1306,7 @@ preview_layout_release_all:
                 mem64[a0 + QuadSlot.pinned_rev] = t0
                 if a1 ~= 0 then
                     a0 = st
-                    invoke store.store_rev_release
+                    invoke store.revision_release
                 end
                 i += 1
             end
@@ -1316,7 +1316,7 @@ preview_layout_release_all:
             mem64[lay + PreviewLayout.prev_rev] = t0
             if a1 ~= 0 then
                 a0 = st
-                invoke store.store_rev_release
+                invoke store.revision_release
             end
 
             t0 = 0
@@ -1324,7 +1324,7 @@ preview_layout_release_all:
             mem64[lay + PreviewLayout.live_rev] = t0
             if a1 ~= 0 then
                 a0 = st
-                invoke store.store_rev_release
+                invoke store.revision_release
             end
         end
         ret

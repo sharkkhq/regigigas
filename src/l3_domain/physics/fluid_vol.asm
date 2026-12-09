@@ -104,7 +104,7 @@ contract vol_op_count
 end
 
 // fluid_init(arg0=*FluidGrid g, arg1=n_dim, arg2=cell_size_f64) -> ret0=REGI_OK|err
-contract fluid_init
+contract init
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -113,7 +113,7 @@ contract fluid_init
 end
 
 // fluid_free(arg0=*FluidGrid g)
-contract fluid_free
+contract free
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -122,7 +122,7 @@ contract fluid_free
 end
 
 // fluid_add_source(arg0=*FluidGrid g, arg1=ix, arg2=iy, arg3=iz, arg4=amount_f64)
-contract fluid_add_source
+contract add_source
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
     clobbers  abi.volatile, flags
@@ -131,7 +131,7 @@ contract fluid_add_source
 end
 
 // fluid_get_dens(arg0=*FluidGrid g, arg1=ix, arg2=iy, arg3=iz) -> ret0=dens_f64
-contract fluid_get_dens
+contract get_density
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1, flags
@@ -140,7 +140,7 @@ contract fluid_get_dens
 end
 
 // fluid_max_div(arg0=*FluidGrid g) -> ret0=max_abs_div_f64
-contract fluid_max_div
+contract max_divergence
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -149,7 +149,7 @@ contract fluid_max_div
 end
 
 // fluid_project(arg0=*FluidGrid g, arg1=jacobi_iters)
-contract fluid_project
+contract project
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.volatile, flags
@@ -158,7 +158,7 @@ contract fluid_project
 end
 
 // fluid_advect_scalar(arg0=*FluidGrid g, arg1=dt_f64)
-contract fluid_advect_scalar
+contract advect_scalar
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.volatile, flags
@@ -167,7 +167,7 @@ contract fluid_advect_scalar
 end
 
 // fluid_step_gas(arg0=*FluidGrid g, arg1=dt_f64, arg2=buoyancy_f64, arg3=jacobi_iters)
-contract fluid_step_gas
+contract step_gas
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.volatile, flags
@@ -185,7 +185,7 @@ contract vol_apply_op
 end
 
 // fluid_export_brick_tree(arg0=*FluidGrid g, arg1=*bt.BrickTree tree, arg2=threshold_f64) -> ret0=active_voxels
-contract fluid_export_brick_tree
+contract export_brick_tree
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -263,7 +263,7 @@ vol_op_count:
 
 // ---- Public: fluid_init(arg0=*FluidGrid g, arg1=n_dim, arg2=cell_size_f64) -> REGI_OK|err ----
 align 4
-fluid_init:
+init:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -284,7 +284,7 @@ fluid_init:
             else
                 a0 = csz
                 a1 = FV_F64_ZERO
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 == 0 then
                     r0 = abi0.REGI_ERR_INVAL
                 else
@@ -353,7 +353,7 @@ fluid_init:
 
 // ---- Public: fluid_free(arg0=*FluidGrid g) ----
 align 4
-fluid_free:
+free:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         frame save abi.lr, abi.s0, align 16
@@ -377,7 +377,7 @@ fluid_free:
 
 // ---- Public: fluid_add_source(arg0=*FluidGrid g, arg1=ix, arg2=iy, arg3=iz, arg4=amount_f64) ----
 align 4
-fluid_add_source:
+add_source:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -406,7 +406,7 @@ fluid_add_source:
                             amt = a4
                             a0 = mem64[d_ptr + off_b]
                             a1 = amt
-                            invoke fm.f64_add
+                            invoke fm.add
                             mem64[d_ptr + off_b] = r0
                         end
                     end
@@ -418,7 +418,7 @@ fluid_add_source:
 
 // ---- Public: fluid_get_dens(arg0=*FluidGrid g, arg1=ix, arg2=iy, arg3=iz) -> ret0=dens_f64 ----
 align 4
-fluid_get_dens:
+get_density:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -490,24 +490,24 @@ _fv_sample_trilinear:
                 // Clamp px to [0, nx - 1 - 1e-6]
                 a0 = nx
                 a0 -= 1
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 a0 := r0
                 movi @a1, FV_F64_TINY
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[stack + frame.max_f] = r0
 
                 a0 = mem64[stack + frame.px]
                 a1 = FV_F64_ZERO
-                invoke fm.f64_max
+                invoke fm.max
                 a0 := r0
                 a1 = mem64[stack + frame.max_f]
-                invoke fm.f64_min
+                invoke fm.min
                 mem64[stack + frame.px] = r0
 
                 a0 := r0
-                invoke fm.f64_floor
+                invoke fm.floor
                 a0 := r0
-                invoke fm.f64_to_i64_trunc
+                invoke fm.to_i64_trunc
                 t0 = nx
                 t0 -= 2
                 if r0 <s 0 then
@@ -517,39 +517,39 @@ _fv_sample_trilinear:
                 end
                 mem64[stack + frame.x0] = r0
                 a0 := r0
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 a1 = r0
                 a0 = mem64[stack + frame.px]
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 a1 = FV_F64_ZERO
-                invoke fm.f64_max
+                invoke fm.max
                 a0 := r0
                 movi @a1, FV_F64_ONE
-                invoke fm.f64_min
+                invoke fm.min
                 mem64[stack + frame.fx] = r0
 
                 // Clamp py to [0, ny - 1 - 1e-6]
                 a0 = ny
                 a0 -= 1
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 a0 := r0
                 movi @a1, FV_F64_TINY
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[stack + frame.max_f] = r0
 
                 a0 = mem64[stack + frame.py]
                 a1 = FV_F64_ZERO
-                invoke fm.f64_max
+                invoke fm.max
                 a0 := r0
                 a1 = mem64[stack + frame.max_f]
-                invoke fm.f64_min
+                invoke fm.min
                 mem64[stack + frame.py] = r0
 
                 a0 := r0
-                invoke fm.f64_floor
+                invoke fm.floor
                 a0 := r0
-                invoke fm.f64_to_i64_trunc
+                invoke fm.to_i64_trunc
                 t0 = ny
                 t0 -= 2
                 if r0 <s 0 then
@@ -559,39 +559,39 @@ _fv_sample_trilinear:
                 end
                 mem64[stack + frame.y0] = r0
                 a0 := r0
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 a1 = r0
                 a0 = mem64[stack + frame.py]
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 a1 = FV_F64_ZERO
-                invoke fm.f64_max
+                invoke fm.max
                 a0 := r0
                 movi @a1, FV_F64_ONE
-                invoke fm.f64_min
+                invoke fm.min
                 mem64[stack + frame.fy] = r0
 
                 // Clamp pz to [0, nz - 1 - 1e-6]
                 a0 = nz
                 a0 -= 1
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 a0 := r0
                 movi @a1, FV_F64_TINY
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[stack + frame.max_f] = r0
 
                 a0 = mem64[stack + frame.pz]
                 a1 = FV_F64_ZERO
-                invoke fm.f64_max
+                invoke fm.max
                 a0 := r0
                 a1 = mem64[stack + frame.max_f]
-                invoke fm.f64_min
+                invoke fm.min
                 mem64[stack + frame.pz] = r0
 
                 a0 := r0
-                invoke fm.f64_floor
+                invoke fm.floor
                 a0 := r0
-                invoke fm.f64_to_i64_trunc
+                invoke fm.to_i64_trunc
                 t0 = nz
                 t0 -= 2
                 if r0 <s 0 then
@@ -601,16 +601,16 @@ _fv_sample_trilinear:
                 end
                 mem64[stack + frame.z0] = r0
                 a0 := r0
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 a1 = r0
                 a0 = mem64[stack + frame.pz]
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 a1 = FV_F64_ZERO
-                invoke fm.f64_max
+                invoke fm.max
                 a0 := r0
                 movi @a1, FV_F64_ONE
-                invoke fm.f64_min
+                invoke fm.min
                 mem64[stack + frame.fz] = r0
 
                 // base_off = ((z0 * ny + y0) * nx + x0) << 3
@@ -630,7 +630,7 @@ _fv_sample_trilinear:
                 a0 = mem64[t1]
                 a1 = mem64[t1 + 8]
                 a2 = mem64[stack + frame.fx]
-                invoke fm.f64_lerp
+                invoke fm.lerp
                 mem64[stack + frame.c00] = r0
 
                 // c10 = lerp(d[base+sy], d[base+sy+8], fx)
@@ -642,7 +642,7 @@ _fv_sample_trilinear:
                 a0 = mem64[t1]
                 a1 = mem64[t1 + 8]
                 a2 = mem64[stack + frame.fx]
-                invoke fm.f64_lerp
+                invoke fm.lerp
                 mem64[stack + frame.c10] = r0
 
                 // c01 = lerp(d[base+sz], d[base+sz+8], fx)
@@ -654,7 +654,7 @@ _fv_sample_trilinear:
                 a0 = mem64[t1]
                 a1 = mem64[t1 + 8]
                 a2 = mem64[stack + frame.fx]
-                invoke fm.f64_lerp
+                invoke fm.lerp
                 mem64[stack + frame.c01] = r0
 
                 // c11 = lerp(d[base+sz+sy], d[base+sz+sy+8], fx)
@@ -668,26 +668,26 @@ _fv_sample_trilinear:
                 a0 = mem64[t1]
                 a1 = mem64[t1 + 8]
                 a2 = mem64[stack + frame.fx]
-                invoke fm.f64_lerp
+                invoke fm.lerp
                 mem64[stack + frame.c11] = r0
 
                 // c0 = lerp(c00, c10, fy), c1 = lerp(c01, c11, fy), res = lerp(c0, c1, fz)
                 a0 = mem64[stack + frame.c00]
                 a1 = mem64[stack + frame.c10]
                 a2 = mem64[stack + frame.fy]
-                invoke fm.f64_lerp
+                invoke fm.lerp
                 mem64[stack + frame.c0] = r0
 
                 a0 = mem64[stack + frame.c01]
                 a1 = mem64[stack + frame.c11]
                 a2 = mem64[stack + frame.fy]
-                invoke fm.f64_lerp
+                invoke fm.lerp
                 mem64[stack + frame.c1] = r0
 
                 a1 = r0
                 a0 = mem64[stack + frame.c0]
                 a2 = mem64[stack + frame.fz]
-                invoke fm.f64_lerp
+                invoke fm.lerp
             end
         end
         ret
@@ -929,7 +929,7 @@ _fv_compute_div:
                                 t1 += t0
                                 a0 = mem64[t1 + 8]
                                 a1 = mem64[t1]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 mem64[stack + frame.acc] = r0
 
                                 // dvy = vy[off+sy] - vy[off]
@@ -939,10 +939,10 @@ _fv_compute_div:
                                 a1 = mem64[a0 + t0]
                                 t0 += t1
                                 a0 = mem64[a0 + t0]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a1 = r0
                                 a0 = mem64[stack + frame.acc]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[stack + frame.acc] = r0
 
                                 // dvz = vz[off+sz] - vz[off]
@@ -952,25 +952,25 @@ _fv_compute_div:
                                 a1 = mem64[a0 + t0]
                                 t0 += t1
                                 a0 = mem64[a0 + t0]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a1 = r0
                                 a0 = mem64[stack + frame.acc]
-                                invoke fm.f64_add
+                                invoke fm.add
 
                                 // div = (dvx + dvy + dvz) / dx
                                 a0 := r0
                                 a1 = mem64[g + FluidGrid.cell_size]
-                                invoke fm.f64_div
+                                invoke fm.div
                                 t0 = mem64[g + FluidGrid.div_p]
                                 t1 = mem64[stack + frame.off_b]
                                 mem64[t0 + t1] = r0
 
                                 // max_d = max(max_d, |div|)
                                 a0 := r0
-                                invoke fm.f64_abs
+                                invoke fm.abs
                                 a1 = r0
                                 a0 = mem64[stack + frame.max_d]
-                                invoke fm.f64_max
+                                invoke fm.max
                                 mem64[stack + frame.max_d] = r0
 
                                 t0 = mem64[stack + frame.ix]
@@ -997,7 +997,7 @@ _fv_compute_div:
 
 // ---- Public: fluid_max_div(arg0=*FluidGrid g) -> ret0=max_abs_div_f64 ----
 align 4
-fluid_max_div:
+max_divergence:
     do
         let a0 @ abi.arg0
         frame save abi.lr, align 16
@@ -1010,7 +1010,7 @@ fluid_max_div:
 // Solves Laplacian(p) = div(u) with exact Neumann wall BCs via Jacobi iteration
 // (using dens_tmp as p_next scratch) and subtracts grad(p) from MAC velocities.
 align 4
-fluid_project:
+project:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -1053,7 +1053,7 @@ fluid_project:
                     // Precompute dx^2, bounds, and strides
                     a0 = mem64[g + FluidGrid.cell_size]
                     a1 = a0
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.dx2] = r0
 
                     t0 = nx
@@ -1126,7 +1126,7 @@ fluid_project:
                                         t1 = mem64[stack + frame.p_cur]
                                         a0 = mem64[stack + frame.sum_p]
                                         a1 = mem64[t1 + t0]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         mem64[stack + frame.sum_p] = r0
                                         t0 = mem64[stack + frame.cnt_n]
                                         t0 += 1
@@ -1142,7 +1142,7 @@ fluid_project:
                                         t1 = mem64[stack + frame.p_cur]
                                         a0 = mem64[stack + frame.sum_p]
                                         a1 = mem64[t1 + t0]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         mem64[stack + frame.sum_p] = r0
                                         t0 = mem64[stack + frame.cnt_n]
                                         t0 += 1
@@ -1158,7 +1158,7 @@ fluid_project:
                                         t1 = mem64[stack + frame.p_cur]
                                         a0 = mem64[stack + frame.sum_p]
                                         a1 = mem64[t1 + t0]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         mem64[stack + frame.sum_p] = r0
                                         t0 = mem64[stack + frame.cnt_n]
                                         t0 += 1
@@ -1175,7 +1175,7 @@ fluid_project:
                                         t1 = mem64[stack + frame.p_cur]
                                         a0 = mem64[stack + frame.sum_p]
                                         a1 = mem64[t1 + t0]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         mem64[stack + frame.sum_p] = r0
                                         t0 = mem64[stack + frame.cnt_n]
                                         t0 += 1
@@ -1191,7 +1191,7 @@ fluid_project:
                                         t1 = mem64[stack + frame.p_cur]
                                         a0 = mem64[stack + frame.sum_p]
                                         a1 = mem64[t1 + t0]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         mem64[stack + frame.sum_p] = r0
                                         t0 = mem64[stack + frame.cnt_n]
                                         t0 += 1
@@ -1208,7 +1208,7 @@ fluid_project:
                                         t1 = mem64[stack + frame.p_cur]
                                         a0 = mem64[stack + frame.sum_p]
                                         a1 = mem64[t1 + t0]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         mem64[stack + frame.sum_p] = r0
                                         t0 = mem64[stack + frame.cnt_n]
                                         t0 += 1
@@ -1222,17 +1222,17 @@ fluid_project:
                                         t1 = mem64[stack + frame.off_b]
                                         a0 = mem64[t0 + t1]
                                         a1 = mem64[stack + frame.dx2]
-                                        invoke fm.f64_mul
+                                        invoke fm.mul
                                         a1 = r0
                                         a0 = mem64[stack + frame.sum_p]
-                                        invoke fm.f64_sub
+                                        invoke fm.sub
                                         mem64[stack + frame.sum_p] = r0
 
                                         a0 = mem64[stack + frame.cnt_n]
-                                        invoke fm.i64_to_f64
+                                        invoke fm.from_i64
                                         a1 = r0
                                         a0 = mem64[stack + frame.sum_p]
-                                        invoke fm.f64_div
+                                        invoke fm.div
 
                                         t0 = mem64[stack + frame.p_nxt]
                                         t1 = mem64[stack + frame.off_b]
@@ -1243,12 +1243,12 @@ fluid_project:
                                         t0 = mem64[stack + frame.p_cur]
                                         a1 = mem64[t0 + t1]
                                         a0 = mem64[stack + frame.new_p]
-                                        invoke fm.f64_sub
+                                        invoke fm.sub
                                         a0 := r0
-                                        invoke fm.f64_abs
+                                        invoke fm.abs
                                         a0 := r0
                                         a1 = mem64[stack + frame.max_res]
-                                        invoke fm.f64_max
+                                        invoke fm.max
                                         mem64[stack + frame.max_res] = r0
                                     end
 
@@ -1277,7 +1277,7 @@ fluid_project:
                         // Early-exit when max residual < 1e-5
                         a0 = mem64[stack + frame.max_res]
                         movi @a1, 0x3EE4F8B588E368F1    // 1e-5
-                        invoke fm.f64_cmp_lt
+                        invoke fm.cmp_lt
                         if r0 ~= 0 then
                             break
                         end
@@ -1333,15 +1333,15 @@ fluid_project:
                                     a0 = mem64[t1 + t0]
                                     t0 -= 8
                                     a1 = mem64[t1 + t0]
-                                    invoke fm.f64_sub
+                                    invoke fm.sub
                                     a0 := r0
                                     a1 = mem64[g + FluidGrid.cell_size]
-                                    invoke fm.f64_div
+                                    invoke fm.div
                                     a1 = r0
                                     t0 = mem64[g + FluidGrid.vx]
                                     t1 = mem64[stack + frame.off_b]
                                     a0 = mem64[t0 + t1]
-                                    invoke fm.f64_sub
+                                    invoke fm.sub
                                     t0 = mem64[g + FluidGrid.vx]
                                     t1 = mem64[stack + frame.off_b]
                                     mem64[t0 + t1] = r0
@@ -1356,15 +1356,15 @@ fluid_project:
                                     a1 = mem64[stack + frame.sy]
                                     t0 -= a1
                                     a1 = mem64[t1 + t0]
-                                    invoke fm.f64_sub
+                                    invoke fm.sub
                                     a0 := r0
                                     a1 = mem64[g + FluidGrid.cell_size]
-                                    invoke fm.f64_div
+                                    invoke fm.div
                                     a1 = r0
                                     t0 = mem64[g + FluidGrid.vy]
                                     t1 = mem64[stack + frame.off_b]
                                     a0 = mem64[t0 + t1]
-                                    invoke fm.f64_sub
+                                    invoke fm.sub
                                     t0 = mem64[g + FluidGrid.vy]
                                     t1 = mem64[stack + frame.off_b]
                                     mem64[t0 + t1] = r0
@@ -1379,15 +1379,15 @@ fluid_project:
                                     a1 = mem64[stack + frame.sz]
                                     t0 -= a1
                                     a1 = mem64[t1 + t0]
-                                    invoke fm.f64_sub
+                                    invoke fm.sub
                                     a0 := r0
                                     a1 = mem64[g + FluidGrid.cell_size]
-                                    invoke fm.f64_div
+                                    invoke fm.div
                                     a1 = r0
                                     t0 = mem64[g + FluidGrid.vz]
                                     t1 = mem64[stack + frame.off_b]
                                     a0 = mem64[t0 + t1]
-                                    invoke fm.f64_sub
+                                    invoke fm.sub
                                     t0 = mem64[g + FluidGrid.vz]
                                     t1 = mem64[stack + frame.off_b]
                                     mem64[t0 + t1] = r0
@@ -1418,7 +1418,7 @@ fluid_project:
 // Semi-Lagrangian back-trace x_prev = x - (dt/dx) * u_center, trilinearly samples dens
 // into dens_tmp, and copies dens_tmp -> dens.
 align 4
-fluid_advect_scalar:
+advect_scalar:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -1437,7 +1437,7 @@ fluid_advect_scalar:
                     // dt_dx = dt / cell_size
                     a0 = a1
                     a1 = mem64[g + FluidGrid.cell_size]
-                    invoke fm.f64_div
+                    invoke fm.div
                     mem64[stack + frame.dt_dx] = r0
 
                     // Zero dens_tmp (keeps boundary cells 0.0)
@@ -1494,19 +1494,19 @@ fluid_advect_scalar:
                                 t1 += t0
                                 a0 = mem64[t1]
                                 a1 = mem64[t1 + 8]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 a0 := r0
                                 movi @a1, FV_F64_HALF
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.dt_dx]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 mem64[stack + frame.px] = r0
                                 a0 = mem64[stack + frame.ix]
-                                invoke fm.i64_to_f64
+                                invoke fm.from_i64
                                 a0 := r0
                                 a1 = mem64[stack + frame.px]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 mem64[stack + frame.px] = r0
 
                                 // uy = 0.5 * (vy[off] + vy[off+sy]); py = f64(iy) - dt_dx * uy
@@ -1516,19 +1516,19 @@ fluid_advect_scalar:
                                 a1 = mem64[a0 + t0]
                                 t0 += t1
                                 a0 = mem64[a0 + t0]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 a0 := r0
                                 movi @a1, FV_F64_HALF
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.dt_dx]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 mem64[stack + frame.py] = r0
                                 a0 = mem64[stack + frame.iy]
-                                invoke fm.i64_to_f64
+                                invoke fm.from_i64
                                 a0 := r0
                                 a1 = mem64[stack + frame.py]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 mem64[stack + frame.py] = r0
 
                                 // uz = 0.5 * (vz[off] + vz[off+sz]); pz = f64(iz) - dt_dx * uz
@@ -1538,19 +1538,19 @@ fluid_advect_scalar:
                                 a1 = mem64[a0 + t0]
                                 t0 += t1
                                 a0 = mem64[a0 + t0]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 a0 := r0
                                 movi @a1, FV_F64_HALF
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.dt_dx]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 mem64[stack + frame.pz] = r0
                                 a0 = mem64[stack + frame.iz]
-                                invoke fm.i64_to_f64
+                                invoke fm.from_i64
                                 a0 := r0
                                 a1 = mem64[stack + frame.pz]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 mem64[stack + frame.pz] = r0
 
                                 // Trilinear sample dens at (px, py, pz) -> dens_tmp[off]
@@ -1613,7 +1613,7 @@ _fv_advect_vel:
                 if nx >=u 3 then
                     a0 = a1
                     a1 = mem64[g + FluidGrid.cell_size]
-                    invoke fm.f64_div
+                    invoke fm.div
                     mem64[stack + frame.dt_dx] = r0
 
                     t0 = nx
@@ -1676,19 +1676,19 @@ _fv_advect_vel:
                                 t1 += t0
                                 a0 = mem64[t1]
                                 a1 = mem64[t1 + 8]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 a0 := r0
                                 movi @a1, FV_F64_HALF
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.dt_dx]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 mem64[stack + frame.px] = r0
                                 a0 = mem64[stack + frame.ix]
-                                invoke fm.i64_to_f64
+                                invoke fm.from_i64
                                 a0 := r0
                                 a1 = mem64[stack + frame.px]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 mem64[stack + frame.px] = r0
 
                                 // uy = 0.5*(vy[off] + vy[off+sy]); py = f64(iy) - dt_dx * uy
@@ -1698,19 +1698,19 @@ _fv_advect_vel:
                                 a1 = mem64[a0 + t0]
                                 t0 += t1
                                 a0 = mem64[a0 + t0]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 a0 := r0
                                 movi @a1, FV_F64_HALF
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.dt_dx]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 mem64[stack + frame.py] = r0
                                 a0 = mem64[stack + frame.iy]
-                                invoke fm.i64_to_f64
+                                invoke fm.from_i64
                                 a0 := r0
                                 a1 = mem64[stack + frame.py]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 mem64[stack + frame.py] = r0
 
                                 // uz = 0.5*(vz[off] + vz[off+sz]); pz = f64(iz) - dt_dx * uz
@@ -1720,19 +1720,19 @@ _fv_advect_vel:
                                 a1 = mem64[a0 + t0]
                                 t0 += t1
                                 a0 = mem64[a0 + t0]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 a0 := r0
                                 movi @a1, FV_F64_HALF
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.dt_dx]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 mem64[stack + frame.pz] = r0
                                 a0 = mem64[stack + frame.iz]
-                                invoke fm.i64_to_f64
+                                invoke fm.from_i64
                                 a0 := r0
                                 a1 = mem64[stack + frame.pz]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 mem64[stack + frame.pz] = r0
 
                                 // Sample vx -> dens_tmp, vy -> press_p, vz -> div_p
@@ -1808,7 +1808,7 @@ _fv_advect_vel:
 // 2. Discrete divergence + Jacobi pressure projection
 // 3. Semi-Lagrangian trilinear scalar advection
 align 4
-fluid_step_gas:
+step_gas:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -1829,10 +1829,10 @@ fluid_step_gas:
                     // buoy_scale = 0.5 * dt * buoyancy (face-averaged density factor)
                     a0 = a1
                     a1 = a2
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     movi @a1, FV_F64_HALF
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.buoy_scale] = r0
 
                     t0 = nx
@@ -1879,15 +1879,15 @@ fluid_step_gas:
                                 a1 = mem64[a0 + t0]
                                 t0 -= t1
                                 a0 = mem64[a0 + t0]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 a0 := r0
                                 a1 = mem64[stack + frame.buoy_scale]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 t0 = mem64[g + FluidGrid.vz]
                                 t1 = mem64[stack + frame.off_b]
                                 a0 = mem64[t0 + t1]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 t0 = mem64[g + FluidGrid.vz]
                                 t1 = mem64[stack + frame.off_b]
                                 mem64[t0 + t1] = r0
@@ -1916,12 +1916,12 @@ fluid_step_gas:
                     // 3. Pressure projection
                     a0 = g
                     a1 = mem64[stack + frame.iters]
-                    invoke fluid_project
+                    invoke project
 
                     // 4. Semi-Lagrangian scalar advection
                     a0 = g
                     a1 = mem64[stack + frame.dt_v]
-                    invoke fluid_advect_scalar
+                    invoke advect_scalar
                 end
             end
         end
@@ -2018,7 +2018,7 @@ vol_apply_op:
                                 movi @a1, FV_F64_DEFAULT_DT
                             end
                             a0 = dst
-                            invoke fluid_advect_scalar
+                            invoke advect_scalar
                         elseif kind == VolOp.DIVERGENCE then
                             a0 = dst
                             invoke _fv_compute_div
@@ -2029,7 +2029,7 @@ vol_apply_op:
                         else
                             // VOP_POISSON
                             a0 = mem64[stack + frame.param_v]
-                            invoke fm.f64_to_i64_trunc
+                            invoke fm.to_i64_trunc
                             if r0 <=s 0 then
                                 r0 = 12
                             elseif r0 >s 64 then
@@ -2037,19 +2037,19 @@ vol_apply_op:
                             end
                             a1 = r0
                             a0 = dst
-                            invoke fluid_project
+                            invoke project
                         end
                         r0 = abi0.REGI_OK
                     // ---- Group 1: 3D 6-Neighbor Stencil Ops ----
                     when 1 then
                         a0 = mem64[dst + FluidGrid.cell_size]
                         movi @a1, FV_F64_TWO
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[stack + frame.two_dx] = r0
 
                         a0 = mem64[dst + FluidGrid.cell_size]
                         a1 = a0
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[stack + frame.dx2] = r0
 
                         t0 = 0
@@ -2101,9 +2101,9 @@ vol_apply_op:
                                             a0 = mem64[stack + frame.acc]
                                             a1 = mem64[d_ptr + t0]
                                             if kind == VolOp.DILATE then
-                                                invoke fm.f64_max
+                                                invoke fm.max
                                             else
-                                                invoke fm.f64_min
+                                                invoke fm.min
                                             end
                                             mem64[stack + frame.acc] = r0
                                         end
@@ -2117,9 +2117,9 @@ vol_apply_op:
                                             a0 = mem64[stack + frame.acc]
                                             a1 = mem64[d_ptr + t0]
                                             if kind == VolOp.DILATE then
-                                                invoke fm.f64_max
+                                                invoke fm.max
                                             else
-                                                invoke fm.f64_min
+                                                invoke fm.min
                                             end
                                             mem64[stack + frame.acc] = r0
                                         end
@@ -2132,9 +2132,9 @@ vol_apply_op:
                                             a0 = mem64[stack + frame.acc]
                                             a1 = mem64[d_ptr + t0]
                                             if kind == VolOp.DILATE then
-                                                invoke fm.f64_max
+                                                invoke fm.max
                                             else
-                                                invoke fm.f64_min
+                                                invoke fm.min
                                             end
                                             mem64[stack + frame.acc] = r0
                                         end
@@ -2149,9 +2149,9 @@ vol_apply_op:
                                             a0 = mem64[stack + frame.acc]
                                             a1 = mem64[d_ptr + t0]
                                             if kind == VolOp.DILATE then
-                                                invoke fm.f64_max
+                                                invoke fm.max
                                             else
-                                                invoke fm.f64_min
+                                                invoke fm.min
                                             end
                                             mem64[stack + frame.acc] = r0
                                         end
@@ -2164,9 +2164,9 @@ vol_apply_op:
                                             a0 = mem64[stack + frame.acc]
                                             a1 = mem64[d_ptr + t0]
                                             if kind == VolOp.DILATE then
-                                                invoke fm.f64_max
+                                                invoke fm.max
                                             else
-                                                invoke fm.f64_min
+                                                invoke fm.min
                                             end
                                             mem64[stack + frame.acc] = r0
                                         end
@@ -2181,9 +2181,9 @@ vol_apply_op:
                                             a0 = mem64[stack + frame.acc]
                                             a1 = mem64[d_ptr + t0]
                                             if kind == VolOp.DILATE then
-                                                invoke fm.f64_max
+                                                invoke fm.max
                                             else
-                                                invoke fm.f64_min
+                                                invoke fm.min
                                             end
                                             mem64[stack + frame.acc] = r0
                                         end
@@ -2210,13 +2210,13 @@ vol_apply_op:
                                             t0 -= 8
                                             a1 = mem64[d_ptr + t0]
                                         end
-                                        invoke fm.f64_sub
+                                        invoke fm.sub
                                         a0 := r0
                                         a1 = mem64[stack + frame.two_dx]
-                                        invoke fm.f64_div
+                                        invoke fm.div
                                         a0 := r0
                                         a1 = r0
-                                        invoke fm.f64_mul
+                                        invoke fm.mul
                                         mem64[stack + frame.gx] = r0
 
                                         // gy
@@ -2238,13 +2238,13 @@ vol_apply_op:
                                             t0 -= a2
                                             a1 = mem64[d_ptr + t0]
                                         end
-                                        invoke fm.f64_sub
+                                        invoke fm.sub
                                         a0 := r0
                                         a1 = mem64[stack + frame.two_dx]
-                                        invoke fm.f64_div
+                                        invoke fm.div
                                         a0 := r0
                                         a1 = r0
-                                        invoke fm.f64_mul
+                                        invoke fm.mul
                                         mem64[stack + frame.gy] = r0
 
                                         // gz
@@ -2266,21 +2266,21 @@ vol_apply_op:
                                             t0 -= a2
                                             a1 = mem64[d_ptr + t0]
                                         end
-                                        invoke fm.f64_sub
+                                        invoke fm.sub
                                         a0 := r0
                                         a1 = mem64[stack + frame.two_dx]
-                                        invoke fm.f64_div
+                                        invoke fm.div
                                         a0 := r0
                                         a1 = r0
-                                        invoke fm.f64_mul
+                                        invoke fm.mul
                                         a1 = r0
                                         a0 = mem64[stack + frame.gx]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         a0 := r0
                                         a1 = mem64[stack + frame.gy]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         a0 := r0
-                                        invoke fm.f64_sqrt
+                                        invoke fm.sqrt
                                         t0 = mem64[dst + FluidGrid.dens_tmp]
                                         t1 = mem64[stack + frame.off_b]
                                         mem64[t0 + t1] = r0
@@ -2312,7 +2312,7 @@ vol_apply_op:
                                                                 a3 = t0
                                                                 a3 -= t1
                                                                 a1 = mem64[a2 + a3]
-                                                                invoke fm.f64_sub
+                                                                invoke fm.sub
                                                                 mem64[stack + frame.tmp_v] = r0
 
                                                                 t0 = mem64[stack + frame.off_b]
@@ -2324,16 +2324,16 @@ vol_apply_op:
                                                                 a3 = t0
                                                                 a3 -= t1
                                                                 a1 = mem64[a2 + a3]
-                                                                invoke fm.f64_sub
+                                                                invoke fm.sub
                                                                 a1 = r0
                                                                 a0 = mem64[stack + frame.tmp_v]
-                                                                invoke fm.f64_sub
+                                                                invoke fm.sub
                                                                 a0 := r0
                                                                 a1 = mem64[stack + frame.two_dx]
-                                                                invoke fm.f64_div
+                                                                invoke fm.div
                                                                 a0 := r0
                                                                 a1 = r0
-                                                                invoke fm.f64_mul
+                                                                invoke fm.mul
                                                                 mem64[stack + frame.gx] = r0
 
                                                                 // cy = (vx[z+1]-vx[z-1] - (vz[x+1]-vz[x-1])) / (2*dx)
@@ -2346,7 +2346,7 @@ vol_apply_op:
                                                                 a3 = t0
                                                                 a3 -= t1
                                                                 a1 = mem64[a2 + a3]
-                                                                invoke fm.f64_sub
+                                                                invoke fm.sub
                                                                 mem64[stack + frame.tmp_v] = r0
 
                                                                 t0 = mem64[stack + frame.off_b]
@@ -2357,16 +2357,16 @@ vol_apply_op:
                                                                 a3 = t0
                                                                 a3 -= 8
                                                                 a1 = mem64[a2 + a3]
-                                                                invoke fm.f64_sub
+                                                                invoke fm.sub
                                                                 a1 = r0
                                                                 a0 = mem64[stack + frame.tmp_v]
-                                                                invoke fm.f64_sub
+                                                                invoke fm.sub
                                                                 a0 := r0
                                                                 a1 = mem64[stack + frame.two_dx]
-                                                                invoke fm.f64_div
+                                                                invoke fm.div
                                                                 a0 := r0
                                                                 a1 = r0
-                                                                invoke fm.f64_mul
+                                                                invoke fm.mul
                                                                 mem64[stack + frame.gy] = r0
 
                                                                 // cz = (vy[x+1]-vy[x-1] - (vx[y+1]-vx[y-1])) / (2*dx)
@@ -2378,7 +2378,7 @@ vol_apply_op:
                                                                 a3 = t0
                                                                 a3 -= 8
                                                                 a1 = mem64[a2 + a3]
-                                                                invoke fm.f64_sub
+                                                                invoke fm.sub
                                                                 mem64[stack + frame.tmp_v] = r0
 
                                                                 t0 = mem64[stack + frame.off_b]
@@ -2390,24 +2390,24 @@ vol_apply_op:
                                                                 a3 = t0
                                                                 a3 -= t1
                                                                 a1 = mem64[a2 + a3]
-                                                                invoke fm.f64_sub
+                                                                invoke fm.sub
                                                                 a1 = r0
                                                                 a0 = mem64[stack + frame.tmp_v]
-                                                                invoke fm.f64_sub
+                                                                invoke fm.sub
                                                                 a0 := r0
                                                                 a1 = mem64[stack + frame.two_dx]
-                                                                invoke fm.f64_div
+                                                                invoke fm.div
                                                                 a0 := r0
                                                                 a1 = r0
-                                                                invoke fm.f64_mul
+                                                                invoke fm.mul
                                                                 a1 = r0
                                                                 a0 = mem64[stack + frame.gx]
-                                                                invoke fm.f64_add
+                                                                invoke fm.add
                                                                 a0 := r0
                                                                 a1 = mem64[stack + frame.gy]
-                                                                invoke fm.f64_add
+                                                                invoke fm.add
                                                                 a0 := r0
-                                                                invoke fm.f64_sqrt
+                                                                invoke fm.sqrt
                                                                 a0 := r0
                                                             end
                                                         end
@@ -2436,7 +2436,7 @@ vol_apply_op:
                                             a1 = mem64[d_ptr + t0]
                                         end
                                         a0 = mem64[stack + frame.acc]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         mem64[stack + frame.acc] = r0
 
                                         // +X
@@ -2450,7 +2450,7 @@ vol_apply_op:
                                             a1 = mem64[d_ptr + t0]
                                         end
                                         a0 = mem64[stack + frame.acc]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         mem64[stack + frame.acc] = r0
 
                                         // -Y
@@ -2463,7 +2463,7 @@ vol_apply_op:
                                             a1 = mem64[d_ptr + t0]
                                         end
                                         a0 = mem64[stack + frame.acc]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         mem64[stack + frame.acc] = r0
 
                                         // +Y
@@ -2478,7 +2478,7 @@ vol_apply_op:
                                             a1 = mem64[d_ptr + t0]
                                         end
                                         a0 = mem64[stack + frame.acc]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         mem64[stack + frame.acc] = r0
 
                                         // -Z
@@ -2491,7 +2491,7 @@ vol_apply_op:
                                             a1 = mem64[d_ptr + t0]
                                         end
                                         a0 = mem64[stack + frame.acc]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         mem64[stack + frame.acc] = r0
 
                                         // +Z
@@ -2506,7 +2506,7 @@ vol_apply_op:
                                             a1 = mem64[d_ptr + t0]
                                         end
                                         a0 = mem64[stack + frame.acc]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         mem64[stack + frame.acc] = r0
 
                                         match kind
@@ -2514,50 +2514,50 @@ vol_apply_op:
                                             // 0.5 * center + sum_6 / 12.0
                                             a0 = mem64[stack + frame.acc]
                                             movi @a1, FV_F64_TWELVE
-                                            invoke fm.f64_div
+                                            invoke fm.div
                                             mem64[stack + frame.acc] = r0
                                             a0 = mem64[stack + frame.tmp_v]
                                             movi @a1, FV_F64_HALF
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             a0 := r0
                                             a1 = mem64[stack + frame.acc]
-                                            invoke fm.f64_add
+                                            invoke fm.add
                                         when VolOp.LAPLACIAN then
                                             // lap = (sum_6 - 6 * center) / dx^2
                                             a0 = mem64[stack + frame.tmp_v]
                                             movi @a1, FV_F64_SIX
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             a1 = r0
                                             a0 = mem64[stack + frame.acc]
-                                            invoke fm.f64_sub
+                                            invoke fm.sub
                                             a0 := r0
                                             a1 = mem64[stack + frame.dx2]
-                                            invoke fm.f64_div
+                                            invoke fm.div
                                         when VolOp.CURVATURE then
                                             // center + param * (sum_6 - 6 * center) / dx^2
                                             a0 = mem64[stack + frame.tmp_v]
                                             movi @a1, FV_F64_SIX
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             a1 = r0
                                             a0 = mem64[stack + frame.acc]
-                                            invoke fm.f64_sub
+                                            invoke fm.sub
                                             a0 := r0
                                             a1 = mem64[stack + frame.dx2]
-                                            invoke fm.f64_div
+                                            invoke fm.div
                                             a0 := r0
                                             a1 = mem64[stack + frame.param_v]
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             a1 = r0
                                             a0 = mem64[stack + frame.tmp_v]
-                                            invoke fm.f64_add
+                                            invoke fm.add
                                         else
                                             // SMOOTH_MEAN / BLUR / SMOOTH_MEDIAN: (sum_6 + center) / 7.0
                                             a0 = mem64[stack + frame.acc]
                                             a1 = mem64[stack + frame.tmp_v]
-                                            invoke fm.f64_add
+                                            invoke fm.add
                                             a0 := r0
                                             movi @a1, FV_F64_SEVEN
-                                            invoke fm.f64_div
+                                            invoke fm.div
                                         end
                                         t0 = mem64[dst + FluidGrid.dens_tmp]
                                         t1 = mem64[stack + frame.off_b]
@@ -2609,67 +2609,67 @@ vol_apply_op:
 
                             match kind
                             when VolOp.ADD, VolOp.OFFSET then
-                                invoke fm.f64_add
+                                invoke fm.add
                             when VolOp.SUB then
-                                invoke fm.f64_sub
+                                invoke fm.sub
                             when VolOp.MUL then
-                                invoke fm.f64_mul
+                                invoke fm.mul
                             when VolOp.MIN, VolOp.CSG_UNION, VolOp.SDF_FILLET then
-                                invoke fm.f64_min
+                                invoke fm.min
                             when VolOp.MAX, VolOp.CSG_INTERSECT, VolOp.TOPO_BOOL then
-                                invoke fm.f64_max
+                                invoke fm.max
                             when VolOp.CSG_DIFF then
                                 a0 = a1
-                                invoke fm.f64_neg
+                                invoke fm.neg
                                 a1 = r0
                                 a0 = mem64[stack + frame.tmp_v]
-                                invoke fm.f64_max
+                                invoke fm.max
                             when VolOp.CLAMP then
                                 a1 = FV_F64_ZERO
-                                invoke fm.f64_max
+                                invoke fm.max
                                 mem64[stack + frame.acc] = r0
                                 a0 = mem64[stack + frame.param_v]
                                 a1 = FV_F64_ZERO
-                                invoke fm.f64_cmp_gt
+                                invoke fm.cmp_gt
                                 if r0 ~= 0 then
                                     a0 = mem64[stack + frame.acc]
                                     a1 = mem64[stack + frame.param_v]
-                                    invoke fm.f64_min
+                                    invoke fm.min
                                 else
                                     r0 = mem64[stack + frame.acc]
                                 end
                             when VolOp.CLIP then
                                 a1 = mem64[stack + frame.param_v]
-                                invoke fm.f64_cmp_lt
+                                invoke fm.cmp_lt
                                 if r0 ~= 0 then
                                     r0 = FV_F64_ZERO
                                 else
                                     r0 = mem64[stack + frame.tmp_v]
                                 end
                             when VolOp.DEACTIVATE then
-                                invoke fm.f64_abs
+                                invoke fm.abs
                                 a0 := r0
                                 a1 = mem64[stack + frame.param_v]
-                                invoke fm.f64_cmp_le
+                                invoke fm.cmp_le
                                 if r0 ~= 0 then
                                     r0 = FV_F64_ZERO
                                 else
                                     r0 = mem64[stack + frame.tmp_v]
                                 end
                             when VolOp.PRUNE then
-                                invoke fm.f64_abs
+                                invoke fm.abs
                                 a0 := r0
                                 movi @a1, FV_F64_EPS
-                                invoke fm.f64_cmp_lt
+                                invoke fm.cmp_lt
                                 if r0 ~= 0 then
                                     r0 = FV_F64_ZERO
                                 else
                                     a0 = mem64[stack + frame.tmp_v]
-                                    invoke fm.f64_canon_zero
+                                    invoke fm.canon_zero
                                 end
                             when VolOp.VOXELIZE then
                                 a1 = mem64[stack + frame.param_v]
-                                invoke fm.f64_cmp_lt
+                                invoke fm.cmp_lt
                                 if r0 ~= 0 then
                                     r0 = FV_F64_ZERO
                                 else
@@ -2700,7 +2700,7 @@ vol_apply_op:
 // Converts every cell with dens >= threshold into negative SDF (-dens as IEEE-754 f16 via
 // bt.brick_set_sdf_f32 -> f16.f32_to_f16_bits) inside our unified BrickTree!
 align 4
-fluid_export_brick_tree:
+export_brick_tree:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -2754,29 +2754,29 @@ fluid_export_brick_tree:
                                 //   sdf = thr - dens, clamped to [-1.0, -1e-3] inside and [1e-3, +1.0] outside!
                                 a0 = thr
                                 a1 = mem64[stack + frame.d_val]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 mem64[stack + frame.d_val] = r0
 
                                 // Active interior if sdf <= 0 (i.e. dens >= thr)
                                 a0 := r0
                                 a1 = FV_F64_ZERO
-                                invoke fm.f64_cmp_le
+                                invoke fm.cmp_le
                                 if r0 ~= 0 then
                                     // Interior: clamp to [-1.0, -1e-3]
                                     a0 = mem64[stack + frame.d_val]
                                     movi @a1, 0xBFF0000000000000    // -1.0
-                                    invoke fm.f64_max
+                                    invoke fm.max
                                     a0 := r0
                                     movi @a1, 0xBF50624DD2F1A9FC    // -1e-3
-                                    invoke fm.f64_min
+                                    invoke fm.min
                                     a0 := r0
-                                    invoke fm.f64_to_f32_bits
+                                    invoke fm.to_f32
                                     a4 = r0
                                     a0 = tree
                                     a1 = mem64[stack + frame.ix]
                                     a2 = mem64[stack + frame.iy]
                                     a3 = mem64[stack + frame.iz]
-                                    invoke bt.brick_set_sdf_f32
+                                    invoke bt.set_sdf_f32
                                     if r0 == abi0.REGI_OK then
                                         active += 1
                                     end
@@ -2784,18 +2784,18 @@ fluid_export_brick_tree:
                                     // Exterior: clamp to [+1e-3, +1.0]
                                     a0 = mem64[stack + frame.d_val]
                                     movi @a1, 0x3F50624DD2F1A9FC    // +1e-3
-                                    invoke fm.f64_max
+                                    invoke fm.max
                                     a0 := r0
                                     movi @a1, FV_F64_ONE            // +1.0
-                                    invoke fm.f64_min
+                                    invoke fm.min
                                     a0 := r0
-                                    invoke fm.f64_to_f32_bits
+                                    invoke fm.to_f32
                                     a4 = r0
                                     a0 = tree
                                     a1 = mem64[stack + frame.ix]
                                     a2 = mem64[stack + frame.iy]
                                     a3 = mem64[stack + frame.iz]
-                                    invoke bt.brick_set_sdf_f32
+                                    invoke bt.set_sdf_f32
                                 end
 
                                 t0 = mem64[stack + frame.ix]

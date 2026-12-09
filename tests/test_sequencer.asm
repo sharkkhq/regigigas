@@ -113,7 +113,7 @@ run_tests:
             mem64[stack + frame.rc] = t0
 
             // ---- 1. Verify constants & query APIs ----
-            invoke seq.seq_max_channels
+            invoke seq.max_channels
             if r0 ~= 128 then
                 t0 = 1
                 mem64[stack + frame.rc] = t0
@@ -121,7 +121,7 @@ run_tests:
 
             t0 = mem64[stack + frame.rc]
             if t0 == 0 then
-                invoke seq.seq_trans_count
+                invoke seq.transition_count
                 if r0 ~= 13 then
                     t0 = 2
                     mem64[stack + frame.rc] = t0
@@ -130,7 +130,7 @@ run_tests:
 
             t0 = mem64[stack + frame.rc]
             if t0 == 0 then
-                invoke seq.seq_mod_count
+                invoke seq.modifier_count
                 if r0 ~= 12 then
                     t0 = 3
                     mem64[stack + frame.rc] = t0
@@ -217,7 +217,7 @@ run_tests:
                 a0 = tlp
                 a1 = 10
                 a2 = fb
-                invoke seq.seq_eval_frame_rgba8
+                invoke seq.eval_frame_rgba8
                 if r0 ~= 2 then
                     t0 = 4
                     mem64[stack + frame.rc] = t0
@@ -273,7 +273,7 @@ run_tests:
                 a0 = tlp
                 a1 = 10
                 a2 = fb
-                invoke seq.seq_eval_frame_rgba8
+                invoke seq.eval_frame_rgba8
                 if r0 ~= 3 then
                     t0 = 6
                     mem64[stack + frame.rc] = t0
@@ -329,7 +329,7 @@ run_tests:
                 a0 = tlp
                 a1 = 10
                 a2 = fb
-                invoke seq.seq_eval_frame_rgba8
+                invoke seq.eval_frame_rgba8
                 if r0 ~= 4 then
                     t0 = 9
                     mem64[stack + frame.rc] = t0
@@ -417,7 +417,7 @@ run_tests:
 
                 a1 = 0
                 a2 = fb
-                invoke seq.seq_eval_frame_rgba8
+                invoke seq.eval_frame_rgba8
                 t0 = mem32[fb + 0]
                 movi @t1, 0xFF196464
                 if t0 ~= t1 then
@@ -435,7 +435,7 @@ run_tests:
                 a2 = 8
                 movi @a3, fm.F64_HALF
                 movi @a4, fm.F64_ONE
-                invoke seq.seq_audio_dsp
+                invoke seq.audio_dsp
                 movi @t1, abi0.REGI_ERR_INVAL
                 if r0 ~= t1 then
                     t0 = 11
@@ -450,7 +450,7 @@ run_tests:
                 a2 = 13
                 movi @a3, fm.F64_HALF
                 movi @a4, fm.F64_ONE
-                invoke seq.seq_audio_dsp
+                invoke seq.audio_dsp
                 movi @t1, abi0.REGI_ERR_INVAL
                 if r0 ~= t1 then
                     t0 = 12
@@ -481,7 +481,7 @@ run_tests:
                 a2 = seq.SEQ_MOD_COMPRESSOR
                 movi @a3, fm.F64_HALF               // thresh = 0.5
                 movi @a4, 0x4010000000000000        // ratio = 4.0
-                invoke seq.seq_audio_dsp
+                invoke seq.audio_dsp
                 if r0 ~= abi0.REGI_OK then
                     t0 = 13
                     mem64[stack + frame.rc] = t0
@@ -526,7 +526,7 @@ run_tests:
                 a2 = seq.SEQ_MOD_ECHO
                 movi @a3, fm.F64_HALF               // gain = 0.5
                 movi @a4, fm.F64_ZERO
-                invoke seq.seq_audio_dsp
+                invoke seq.audio_dsp
                 if r0 ~= abi0.REGI_OK then
                     t0 = 14
                     mem64[stack + frame.rc] = t0
@@ -570,7 +570,7 @@ run_tests:
                 a2 = seq.SEQ_MOD_EQ
                 movi @a3, fm.F64_HALF
                 movi @a4, fm.F64_ZERO
-                invoke seq.seq_audio_dsp
+                invoke seq.audio_dsp
                 if r0 ~= abi0.REGI_OK then
                     t0 = 15
                     mem64[stack + frame.rc] = t0
@@ -598,7 +598,7 @@ run_tests:
                 a2 = seq.SEQ_MOD_PITCH
                 movi @a3, fm.F64_TWO
                 movi @a4, fm.F64_ZERO
-                invoke seq.seq_audio_dsp
+                invoke seq.audio_dsp
                 if r0 ~= abi0.REGI_OK then
                     t0 = 16
                     mem64[stack + frame.rc] = t0
@@ -622,7 +622,7 @@ run_tests:
 
                 a0 = tlp
                 a1 = bbp
-                invoke seq.seq_export_otio
+                invoke seq.export_otio
                 if r0 ~= abi0.REGI_OK then
                     t0 = 17
                     mem64[stack + frame.rc] = t0

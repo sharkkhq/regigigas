@@ -94,7 +94,7 @@ run_tests:
 
             a0 = st
             a1 = 4096
-            invoke store.store_init
+            invoke store.init
             if r0 ~= 0 then
                 r0 = 1
             else
@@ -114,7 +114,7 @@ run_tests:
                     a0 = st
                     a1 = tx
                     movi @a2, store.STORE_ANY_BASE
-                    invoke store.store_tx_begin
+                    invoke store.tx_begin
 
                     a0 = sess
                     a1 = tx
@@ -135,7 +135,7 @@ run_tests:
                     else
                         a0 = st
                         a1 = tx
-                        invoke store.store_tx_commit
+                        invoke store.tx_commit
                         if r1 ~= 0 then
                             r0 = 4
                         else
@@ -159,7 +159,7 @@ run_tests:
                                 a0 = st
                                 a1 = tx
                                 movi @a2, store.STORE_ANY_BASE
-                                invoke store.store_tx_begin
+                                invoke store.tx_begin
 
                                 a0 = sess
                                 a1 = tx
@@ -175,7 +175,7 @@ run_tests:
                                     // Abort failed tx and verify head is still r1 with 2 parts!
                                     a0 = st
                                     a1 = tx
-                                    invoke store.store_tx_abort
+                                    invoke store.tx_abort
 
                                     // ==== Script 3: Open plane with explicit mesh_intent(surface) succeeds! ====
                                     a0 = outb
@@ -183,7 +183,7 @@ run_tests:
                                     a0 = st
                                     a1 = tx
                                     movi @a2, store.STORE_ANY_BASE
-                                    invoke store.store_tx_begin
+                                    invoke store.tx_begin
                                     a0 = sess
                                     a1 = tx
                                     addr @a2, s_script_surf
@@ -196,7 +196,7 @@ run_tests:
                                     else
                                         a0 = st
                                         a1 = tx
-                                        invoke store.store_tx_commit
+                                        invoke store.tx_commit
                                         t0 = mem32[r0 + abi0.Revision.record_count]
                                         if t0 ~= 3 then
                                             r0 = 8
@@ -207,7 +207,7 @@ run_tests:
                                             a0 = st
                                             a1 = tx
                                             movi @a2, store.STORE_ANY_BASE
-                                            invoke store.store_tx_begin
+                                            invoke store.tx_begin
                                             a0 = sess
                                             a1 = tx
                                             addr @a2, s_script_relet
@@ -220,21 +220,21 @@ run_tests:
                                             else
                                                 a0 = st
                                                 a1 = tx
-                                                invoke store.store_tx_commit
+                                                invoke store.tx_commit
                                                 a0 := r0
                                                 addr @a1, s_name_relet
                                                 a2 = 8
-                                                invoke store.store_find_by_name
+                                                invoke store.find_by_name
                                                 if r0 == 0 then
                                                     r0 = 10
                                                 else
                                                     a0 = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
                                                     addr_stack @a1, frame.inv
-                                                    invoke em.mesh_compute_invariants
+                                                    invoke em.compute_invariants
                                                     addr_stack @t0, frame.inv
                                                     a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
                                                     a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
-                                                    invoke fm.f64_sub
+                                                    invoke fm.sub
                                                     movi @t0, 0x4014000000000000        // 5.0
                                                     if r0 ~= t0 then
                                                         r0 = 11
@@ -245,7 +245,7 @@ run_tests:
                                                         a0 = st
                                                         a1 = tx
                                                         movi @a2, store.STORE_ANY_BASE
-                                                        invoke store.store_tx_begin
+                                                        invoke store.tx_begin
                                                         a0 = sess
                                                         a1 = tx
                                                         addr @a2, s_script_trunc1
@@ -258,14 +258,14 @@ run_tests:
                                                         else
                                                             a0 = st
                                                             a1 = tx
-                                                            invoke store.store_tx_abort
+                                                            invoke store.tx_abort
                                                             // ==== Script 6 (P0 regression): unterminated load("... must return parse error cleanly ====
                                                             a0 = outb
                                                             invoke bb.reset
                                                             a0 = st
                                                             a1 = tx
                                                             movi @a2, store.STORE_ANY_BASE
-                                                            invoke store.store_tx_begin
+                                                            invoke store.tx_begin
                                                             a0 = sess
                                                             a1 = tx
                                                             addr @a2, s_script_trunc2
@@ -278,14 +278,14 @@ run_tests:
                                                             else
                                                                 a0 = st
                                                                 a1 = tx
-                                                                invoke store.store_tx_abort
+                                                                invoke store.tx_abort
                                                                 // ==== Script 7: Zero-copy CSG (cut + bevel) + multi-part ?observe() ====
                                                                 a0 = outb
                                                                 invoke bb.reset
                                                                 a0 = st
                                                                 a1 = tx
                                                                 movi @a2, store.STORE_ANY_BASE
-                                                                invoke store.store_tx_begin
+                                                                invoke store.tx_begin
                                                                 a0 = sess
                                                                 a1 = tx
                                                                 addr @a2, s_script_csg
@@ -298,7 +298,7 @@ run_tests:
                                                                 else
                                                                     a0 = st
                                                                     a1 = tx
-                                                                    invoke store.store_tx_commit
+                                                                    invoke store.tx_commit
                                                                     if r1 ~= 0 then
                                                                         r0 = 15
                                                                     else
@@ -314,7 +314,7 @@ run_tests:
                                                                             a0 = sess
                                                                             invoke ev.eval_session_destroy
                                                                             a0 = st
-                                                                            invoke store.store_destroy
+                                                                            invoke store.destroy
                                                                             a0 = 1
                                                                             addr @a1, s_pass
                                                                             addr @a2, s_pass_end
@@ -363,7 +363,7 @@ _test_script8:
             a0 = st
             a1 = tx
             movi @a2, store.STORE_ANY_BASE
-            invoke store.store_tx_begin
+            invoke store.tx_begin
 
             a0 = sess
             a1 = tx
@@ -384,7 +384,7 @@ _test_script8:
             else
                 a0 = st
                 a1 = tx
-                invoke store.store_tx_commit
+                invoke store.tx_commit
                 if r1 ~= 0 then
                     t0 = 17
                     mem64[stack + frame.errc] = t0
@@ -395,7 +395,7 @@ _test_script8:
                     a0 = mem64[stack + frame.revp]
                     addr @a1, s_n_paren
                     a2 = 8
-                    invoke store.store_find_by_name
+                    invoke store.find_by_name
                     if r0 == 0 then
                         t0 = 18
                         mem64[stack + frame.errc] = t0
@@ -403,11 +403,11 @@ _test_script8:
                         mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
                         a0 = mp
                         addr_stack @a1, frame.inv
-                        invoke em.mesh_compute_invariants
+                        invoke em.compute_invariants
                         addr_stack @t0, frame.inv
                         a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
                         a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         movi @t0, 0x4022000000000000    // 9.0
                         if r0 ~= t0 then
                             t0 = 19
@@ -421,7 +421,7 @@ _test_script8:
                         a0 = mem64[stack + frame.revp]
                         addr @a1, s_n_sci
                         a2 = 6
-                        invoke store.store_find_by_name
+                        invoke store.find_by_name
                         if r0 == 0 then
                             t0 = 20
                             mem64[stack + frame.errc] = t0
@@ -429,11 +429,11 @@ _test_script8:
                             mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
                             a0 = mp
                             addr_stack @a1, frame.inv
-                            invoke em.mesh_compute_invariants
+                            invoke em.compute_invariants
                             addr_stack @t0, frame.inv
                             a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
                             a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             movi @t0, 0x3FF0000000000000    // 1.0
                             if r0 ~= t0 then
                                 t0 = 21
@@ -443,7 +443,7 @@ _test_script8:
                                 addr_stack @t0, frame.inv
                                 a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
                                 a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 movi @t0, 0x4004000000000000    // 2.5
                                 if r0 ~= t0 then
                                     t0 = 22
@@ -452,7 +452,7 @@ _test_script8:
                                     addr_stack @t0, frame.inv
                                     a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
                                     a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
-                                    invoke fm.f64_sub
+                                    invoke fm.sub
                                     movi @t0, 0x3FF0000000000000    // 1.0 (1e3mm)
                                     if r0 ~= t0 then
                                         t0 = 32
@@ -469,7 +469,7 @@ _test_script8:
                         a0 = mem64[stack + frame.revp]
                         addr @a1, s_n_torus
                         a2 = 8
-                        invoke store.store_find_by_name
+                        invoke store.find_by_name
                         if r0 == 0 then
                             t0 = 23
                             mem64[stack + frame.errc] = t0
@@ -489,7 +489,7 @@ _test_script8:
                         a0 = mem64[stack + frame.revp]
                         addr @a1, s_n_mirror
                         a2 = 9
-                        invoke store.store_find_by_name
+                        invoke store.find_by_name
                         if r0 == 0 then
                             t0 = 24
                             mem64[stack + frame.errc] = t0
@@ -509,7 +509,7 @@ _test_script8:
                         a0 = mem64[stack + frame.revp]
                         addr @a1, s_n_hex
                         a2 = 6
-                        invoke store.store_find_by_name
+                        invoke store.find_by_name
                         if r0 == 0 then
                             t0 = 25
                             mem64[stack + frame.errc] = t0
@@ -528,7 +528,7 @@ _test_script8:
                         a0 = mem64[stack + frame.revp]
                         addr @a1, s_n_clay
                         a2 = 7
-                        invoke store.store_find_by_name
+                        invoke store.find_by_name
                         if r0 == 0 then
                             t0 = 26
                             mem64[stack + frame.errc] = t0
@@ -547,7 +547,7 @@ _test_script8:
                         a0 = mem64[stack + frame.revp]
                         addr @a1, s_n_alu
                         a2 = 6
-                        invoke store.store_find_by_name
+                        invoke store.find_by_name
                         if r0 == 0 then
                             t0 = 27
                             mem64[stack + frame.errc] = t0
@@ -568,7 +568,7 @@ _test_script8:
                         a0 = mem64[stack + frame.revp]
                         addr @a1, s_n_segcyl
                         a2 = 6
-                        invoke store.store_find_by_name
+                        invoke store.find_by_name
                         if r0 == 0 then
                             t0 = 28
                             mem64[stack + frame.errc] = t0
@@ -588,7 +588,7 @@ _test_script8:
                         a0 = mem64[stack + frame.revp]
                         addr @a1, s_n_fill
                         a2 = 8
-                        invoke store.store_find_by_name
+                        invoke store.find_by_name
                         if r0 == 0 then
                             t0 = 29
                             mem64[stack + frame.errc] = t0
@@ -606,7 +606,7 @@ _test_script8:
                         a0 = mem64[stack + frame.revp]
                         addr @a1, s_n_dotfill
                         a2 = 7
-                        invoke store.store_find_by_name
+                        invoke store.find_by_name
                         if r0 == 0 then
                             t0 = 30
                             mem64[stack + frame.errc] = t0
@@ -627,7 +627,7 @@ _test_script8:
                         a0 = mem64[stack + frame.revp]
                         addr @a1, s_n_align
                         a2 = 8
-                        invoke store.store_find_by_name
+                        invoke store.find_by_name
                         if r0 == 0 then
                             t0 = 31
                             mem64[stack + frame.errc] = t0
@@ -635,7 +635,7 @@ _test_script8:
                             mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
                             a0 = mp
                             addr_stack @a1, frame.inv
-                            invoke em.mesh_compute_invariants
+                            invoke em.compute_invariants
                             addr_stack @t0, frame.inv
                             a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
                             movi @t0, 0x4012000000000000    // 4.5
@@ -654,7 +654,7 @@ _test_script8:
                         a0 = st
                         a1 = tx
                         movi @a2, store.STORE_ANY_BASE
-                        invoke store.store_tx_begin
+                        invoke store.tx_begin
                         a0 = sess
                         a1 = tx
                         addr @a2, s_script_bad_sci
@@ -668,7 +668,7 @@ _test_script8:
                         end
                         a0 = st
                         a1 = tx
-                        invoke store.store_tx_abort
+                        invoke store.tx_abort
                     end
                 end
             end

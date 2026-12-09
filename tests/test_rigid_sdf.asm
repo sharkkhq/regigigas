@@ -88,7 +88,7 @@ run_tests:
                     addr_stack @t0, frame.fout
                     a0 = mem64[t0 + 0]
                     movi @a1, 0x4024000000000000    // exact 10.0
-                    invoke fm.f64_cmp_eq
+                    invoke fm.cmp_eq
                     if r0 == 0 then
                         r0 = 3
                     else
@@ -132,14 +132,14 @@ run_tests:
                         addr_stack @a2, frame.vel
                         movi @a3, 0x3FB999999999999A    // r = 0.1
                         movi @a4, phys.RB_F64_ONE       // inv_mass = 1.0
-                        invoke phys.rb_init
+                        invoke phys.init
 
                         addr_stack @a0, frame.rb1
                         addr_stack @a1, frame.df
                         a2 = 0
                         a3 = 0
                         movi @a4, 0x3FA999999999999A    // dt = 0.05 s
-                        invoke phys.rb_step_sdf_ccd
+                        invoke phys.step_sdf_ccd
                         if r0 == 0 then
                             r0 = 4
                         else
@@ -147,14 +147,14 @@ run_tests:
                             addr_stack @t0, frame.rb1
                             a0 = mem64[t0 + phys.RigidBody.px]
                             a1 = 0
-                            invoke fm.f64_cmp_gt
+                            invoke fm.cmp_gt
                             if r0 == 0 then
                                 r0 = 5
                             else
                                 addr_stack @t0, frame.rb1
                                 a0 = mem64[t0 + phys.RigidBody.vx]
                                 a1 = 0
-                                invoke fm.f64_cmp_gt
+                                invoke fm.cmp_gt
                                 if r0 == 0 then
                                     r0 = 6
                                 else
@@ -162,24 +162,24 @@ run_tests:
                                     addr_stack @a0, frame.rb1
                                     a1 = 1
                                     addr_stack @a2, frame.h1
-                                    invoke phys.rb_hash_state
+                                    invoke phys.hash_state
 
                                     addr_stack @a0, frame.rb2
                                     addr_stack @a1, frame.pos
                                     addr_stack @a2, frame.vel
                                     movi @a3, 0x3FB999999999999A
                                     movi @a4, phys.RB_F64_ONE
-                                    invoke phys.rb_init
+                                    invoke phys.init
                                     addr_stack @a0, frame.rb2
                                     addr_stack @a1, frame.df
                                     a2 = 0
                                     a3 = 0
                                     movi @a4, 0x3FA999999999999A
-                                    invoke phys.rb_step_sdf_ccd
+                                    invoke phys.step_sdf_ccd
                                     addr_stack @a0, frame.rb2
                                     a1 = 1
                                     addr_stack @a2, frame.h2
-                                    invoke phys.rb_hash_state
+                                    invoke phys.hash_state
 
                                     addr_stack @a0, frame.h1
                                     addr_stack @a1, frame.h2
@@ -200,7 +200,7 @@ run_tests:
                                         addr_stack @a2, frame.vel
                                         movi @a3, phys.RB_F64_ONE
                                         movi @a4, phys.RB_F64_ONE
-                                        invoke phys.rb_init
+                                        invoke phys.init
 
                                         addr_stack @a0, frame.pos
                                         movi @t0, 0x3FF8000000000000    // x = 1.5 (< rsum = 2.0!)
@@ -213,18 +213,18 @@ run_tests:
                                         addr_stack @a2, frame.vel
                                         movi @a3, phys.RB_F64_ONE
                                         movi @a4, phys.RB_F64_ONE
-                                        invoke phys.rb_init
+                                        invoke phys.init
 
                                         addr_stack @a0, frame.rb1
                                         addr_stack @a1, frame.rb2
-                                        invoke phys.rb_step_pair_collide
+                                        invoke phys.step_pair_collide
                                         if r0 ~= 1 then
                                             r0 = 8
                                         else
                                             addr_stack @t0, frame.rb1
                                             a0 = mem64[t0 + phys.RigidBody.vx]
                                             a1 = 0
-                                            invoke fm.f64_cmp_lt        // rb1 bounced left (< 0)!
+                                            invoke fm.cmp_lt        // rb1 bounced left (< 0)!
                                             if r0 == 0 then
                                                 r0 = 9
                                             else
@@ -233,10 +233,10 @@ run_tests:
                                                 a0 = mem64[t0 + phys.RigidBody.px]
                                                 addr_stack @t0, frame.rb1
                                                 a1 = mem64[t0 + phys.RigidBody.px]
-                                                invoke fm.f64_sub
+                                                invoke fm.sub
                                                 a0 := r0
                                                 movi @a1, 0x3FFFFBE76C8B4396    // 1.999
-                                                invoke fm.f64_cmp_gt
+                                                invoke fm.cmp_gt
                                                 if r0 == 0 then
                                                     r0 = 10
                                                 else
@@ -259,7 +259,7 @@ run_tests:
                                                     addr_stack @a2, frame.vel
                                                     movi @a3, 0x3FB999999999999A    // r = 0.1
                                                     movi @a4, phys.RB_F64_ONE
-                                                    invoke phys.rb_init
+                                                    invoke phys.init
                                                     addr_stack @a0, frame.rb1
                                                     movi @t0, 0x3FE999999999999A    // restitution = 0.8
                                                     mem64[a0 + phys.RigidBody.restitution] = t0
@@ -271,12 +271,12 @@ run_tests:
                                                     a2 = 0
                                                     a3 = 0
                                                     movi @a4, 0x3FA999999999999A    // dt = 0.05 s
-                                                    invoke phys.rb_step_sdf_ccd
+                                                    invoke phys.step_sdf_ccd
                                                     // vx must be ~ +8.0 (> 7.5), NOT damped by friction to 4.0!
                                                     addr_stack @t0, frame.rb1
                                                     a0 = mem64[t0 + phys.RigidBody.vx]
                                                     movi @a1, 0x401E000000000000    // 7.5
-                                                    invoke fm.f64_cmp_gt
+                                                    invoke fm.cmp_gt
                                                     if r0 == 0 then
                                                         r0 = 11
                                                     else
@@ -284,7 +284,7 @@ run_tests:
                                                         addr_stack @t0, frame.rb1
                                                         a0 = mem64[t0 + phys.RigidBody.vy]
                                                         movi @a1, 0x4018000000000000 // 6.0
-                                                        invoke fm.f64_cmp_lt
+                                                        invoke fm.cmp_lt
                                                         if r0 == 0 then
                                                             r0 = 12
                                                         else
@@ -316,7 +316,7 @@ run_tests:
                                                             addr_stack @t0, frame.fout
                                                             a0 = mem64[t0 + 0]
                                                             movi @a1, 0xC020000000000000 // exact -8.0
-                                                            invoke fm.f64_cmp_eq
+                                                            invoke fm.cmp_eq
                                                             if r0 == 0 then
                                                                 r0 = 13
                                                             else

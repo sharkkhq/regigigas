@@ -126,7 +126,7 @@ assert Store.head_rev == 304
 
 // ---- Contracts ----
 
-contract store_hash_128
+contract hash_128
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -134,7 +134,7 @@ contract store_hash_128
     stack_net 0
 end
 
-contract store_init
+contract init
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -142,7 +142,7 @@ contract store_init
     stack_net 0
 end
 
-contract store_destroy
+contract destroy
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -150,7 +150,7 @@ contract store_destroy
     stack_net 0
 end
 
-contract store_head_acquire
+contract head_acquire
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -158,7 +158,7 @@ contract store_head_acquire
     stack_net 0
 end
 
-contract store_rev_release
+contract revision_release
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -166,7 +166,7 @@ contract store_rev_release
     stack_net 0
 end
 
-contract store_rev_by_id
+contract revision_by_id
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1, flags
@@ -174,7 +174,7 @@ contract store_rev_by_id
     stack_net 0
 end
 
-contract store_rev_acquire_by_id
+contract revision_acquire_by_id
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -182,7 +182,7 @@ contract store_rev_acquire_by_id
     stack_net 0
 end
 
-contract store_get_slot
+contract get_slot
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1, flags
@@ -190,7 +190,7 @@ contract store_get_slot
     stack_net 0
 end
 
-contract store_find_by_name
+contract find_by_name
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -198,7 +198,7 @@ contract store_find_by_name
     stack_net 0
 end
 
-contract store_tx_begin
+contract tx_begin
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -206,7 +206,7 @@ contract store_tx_begin
     stack_net 0
 end
 
-contract store_tx_savepoint
+contract tx_savepoint
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.t0, flags
@@ -214,7 +214,7 @@ contract store_tx_savepoint
     stack_net 0
 end
 
-contract store_tx_rollback
+contract tx_rollback
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -222,7 +222,7 @@ contract store_tx_rollback
     stack_net 0
 end
 
-contract store_tx_abort
+contract tx_abort
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -230,7 +230,7 @@ contract store_tx_abort
     stack_net 0
 end
 
-contract store_tx_upsert
+contract tx_upsert
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile_gp, flags
@@ -238,7 +238,7 @@ contract store_tx_upsert
     stack_net 0
 end
 
-contract store_tx_commit
+contract tx_commit
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile_gp, flags
@@ -246,7 +246,7 @@ contract store_tx_commit
     stack_net 0
 end
 
-contract store_restore_rev
+contract restore_revision
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile_gp, flags
@@ -254,7 +254,7 @@ contract store_restore_rev
     stack_net 0
 end
 
-contract store_reclaim_drain
+contract reclaim_drain
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -320,7 +320,7 @@ _reclaim_push:
             if t0 >=u STORE_MAX_RECLAIM then
                 a0 = st
                 a1 = mem64[st + Store.reclaim_epoch]
-                invoke store_reclaim_drain
+                invoke reclaim_drain
                 t0 = mem32[st + Store.reclaim_len]
             end
             if t0 <u STORE_MAX_RECLAIM then
@@ -442,7 +442,7 @@ _trie_release:
 // store_hash_128(arg0=data_ptr, arg1=data_len, arg2=out16_ptr)
 // Computes deterministic BLAKE3-128 (first 16 bytes of BLAKE3) directly into out16_ptr.
 align 4
-store_hash_128:
+hash_128:
     do
         let a3 @ abi.arg3
         frame save abi.lr, align 16
@@ -454,7 +454,7 @@ store_hash_128:
 
 // store_init(arg0=*Store, arg1=page_size) -> ret0=REGI_OK or negative error
 align 4
-store_init:
+init:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -608,7 +608,7 @@ store_init:
 
 // store_destroy(arg0=*Store)
 align 4
-store_destroy:
+destroy:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let t0 @ abi.t0
@@ -644,7 +644,7 @@ store_destroy:
 
 // store_head_acquire(arg0=*Store) -> ret0=*Revision (atomic refcount incremented)
 align 4
-store_head_acquire:
+head_acquire:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0
@@ -674,7 +674,7 @@ store_head_acquire:
 
 // store_rev_release(arg0=*Store, arg1=*Revision)
 align 4
-store_rev_release:
+revision_release:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -707,7 +707,7 @@ store_rev_release:
 
 // store_rev_by_id(arg0=*Store, arg1=rev_id) -> ret0=*Revision or 0
 align 4
-store_rev_by_id:
+revision_by_id:
     do
         let st @ abi.arg0, rid @ abi.arg1, res @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -727,7 +727,7 @@ store_rev_by_id:
 
 // store_rev_acquire_by_id(arg0=*Store, arg1=rev_id) -> ret0=*Revision (refcount++) or 0
 align 4
-store_rev_acquire_by_id:
+revision_acquire_by_id:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0
@@ -741,7 +741,7 @@ store_rev_acquire_by_id:
                 seq = r0
                 a0 = st
                 a1 = rid
-                invoke store_rev_by_id
+                invoke revision_by_id
                 rev = r0
                 a0 = st
                 a1 = seq
@@ -761,7 +761,7 @@ store_rev_acquire_by_id:
 
 // store_get_slot(arg0=*Revision, arg1=slot_idx) -> ret0=*RecordChunk or 0
 align 4
-store_get_slot:
+get_slot:
     do
         let rev @ abi.arg0, slot @ abi.arg1, res @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -794,7 +794,7 @@ store_get_slot:
 
 // store_find_by_name(arg0=*Revision, arg1=name_ptr, arg2=name_len) -> ret0=*RecordChunk or 0
 align 4
-store_find_by_name:
+find_by_name:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -859,7 +859,7 @@ store_find_by_name:
 
 // store_tx_begin(arg0=*Store, arg1=*StoreTx, arg2=expected_base_rev_id or STORE_ANY_BASE) -> ret0=REGI_OK / REGI_ERR_CONFLICT
 align 4
-store_tx_begin:
+tx_begin:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -872,7 +872,7 @@ store_tx_begin:
             exp = a2
 
             a0 = st
-            invoke store_head_acquire
+            invoke head_acquire
             // r0 = *Revision (refcount incremented)
             t0 = mem64[r0 + abi0.Revision.revision_id]
 
@@ -881,7 +881,7 @@ store_tx_begin:
                 if t0 ~= exp then
                     a1 = r0
                     a0 = st
-                    invoke store_rev_release
+                    invoke revision_release
                     r0 = abi0.REGI_ERR_CONFLICT
                 else
                     mem64[tx + StoreTx.base_rev_ptr] = r0
@@ -921,7 +921,7 @@ store_tx_begin:
 
 // store_tx_savepoint(arg0=*StoreTx, arg1=*StoreSavepoint)
 align 4
-store_tx_savepoint:
+tx_savepoint:
     do
         let tx @ abi.arg0, svp @ abi.arg1, t0 @ abi.t0
         t0 = mem64[tx + StoreTx.work_root_trie]
@@ -936,7 +936,7 @@ store_tx_savepoint:
 // store_tx_rollback(arg0=*Store, arg1=*StoreTx, arg2=*StoreSavepoint)
 // O(1) rollback: retains savepoint root, releases current working root, restores counts.
 align 4
-store_tx_rollback:
+tx_rollback:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0
@@ -966,7 +966,7 @@ store_tx_rollback:
 
 // store_tx_abort(arg0=*Store, arg1=*StoreTx)
 align 4
-store_tx_abort:
+tx_abort:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0
@@ -984,7 +984,7 @@ store_tx_abort:
 
                 a1 = mem64[tx + StoreTx.base_rev_ptr]
                 a0 = st
-                invoke store_rev_release
+                invoke revision_release
 
                 t0 = 0
                 mem64[tx + StoreTx.work_root_trie] = t0
@@ -998,7 +998,7 @@ store_tx_abort:
 // store_tx_upsert(arg0=*Store, arg1=*StoreTx, arg2=*UpsertArgs) -> (ret0=*RecordChunk, ret1=status)
 // Performs O(1) Copy-on-Write path copy in the 2-level 64-way radix trie and hashes the new RecordChunk.
 align 4
-store_tx_upsert:
+tx_upsert:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -1026,7 +1026,7 @@ store_tx_upsert:
                 a0 = p
                 a1 = mem64[ua + UpsertArgs.name_ptr]
                 a2 = mem64[ua + UpsertArgs.name_len]
-                invoke store_find_by_name
+                invoke find_by_name
                 mem64[stack + frame.old_rec] = r0
 
                 if r0 ~= 0 then
@@ -1346,7 +1346,7 @@ store_tx_upsert:
 // store_tx_commit(arg0=*Store, arg1=*StoreTx) -> (ret0=*Revision, ret1=status)
 // Validates CAS against Store.head_rev, computes BLAKE3-256 scene_hash, publishes atomically via Seqlock.
 align 4
-store_tx_commit:
+tx_commit:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -1380,10 +1380,10 @@ store_tx_commit:
                         t1 = 0
                         mem64[t0] = t1
                         a0 = st
-                        invoke store_rev_release
+                        invoke revision_release
                         a0 = st
                         a1 = mem64[st + Store.reclaim_epoch]
-                        invoke store_reclaim_drain
+                        invoke reclaim_drain
                     end
 
                     // Allocate new Revision
@@ -1482,7 +1482,7 @@ store_tx_commit:
 
                         a1 = mem64[tx + StoreTx.base_rev_ptr]
                         a0 = st
-                        invoke store_rev_release
+                        invoke revision_release
 
                         t0 = 0
                         mem64[tx + StoreTx.work_root_trie] = t0
@@ -1501,7 +1501,7 @@ store_tx_commit:
 // store_restore_rev(arg0=*Store, arg1=target_rev_id) -> (ret0=*Revision, ret1=status)
 // O(1) non-destructive undo/restore: creates a NEW monotonic Revision sharing target_rev's trie root & scene_hash!
 align 4
-store_restore_rev:
+restore_revision:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -1511,7 +1511,7 @@ store_restore_rev:
             let st @ abi.s0, trev @ abi.s1, nrev @ abi.s2
             st = a0
 
-            invoke store_rev_by_id
+            invoke revision_by_id
             if r0 == 0 then
                 r0 = 0
                 r1 = abi0.REGI_ERR_INVAL
@@ -1543,10 +1543,10 @@ store_restore_rev:
                     t1 = 0
                     mem64[t0] = t1
                     a0 = st
-                    invoke store_rev_release
+                    invoke revision_release
                     a0 = st
                     a1 = mem64[st + Store.reclaim_epoch]
-                    invoke store_reclaim_drain
+                    invoke reclaim_drain
                 end
 
                 a0 = st
@@ -1617,7 +1617,7 @@ store_restore_rev:
 // store_reclaim_drain(arg0=*Store, arg1=safe_epoch) -> ret0=freed_count
 // Frees all deferred EBR items whose retire_ep <= safe_epoch back to their SlabPools.
 align 4
-store_reclaim_drain:
+reclaim_drain:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0

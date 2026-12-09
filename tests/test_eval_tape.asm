@@ -54,50 +54,50 @@ run_tests:
 
             // ---- 1. EvalGraph Diamond + Paint-Only Dirty Isolation ----
             a0 = g
-            invoke eg.eg_init
+            invoke eg.init
             a0 = g
             a1 = 100
             a2 = eg.EG_DIRTY_MAT                // A (0): paint-only dirty!
-            invoke eg.eg_add_node
+            invoke eg.add_node
             a0 = g
             a1 = 101
             a2 = 0                              // B (1): material consumer
-            invoke eg.eg_add_node
+            invoke eg.add_node
             a0 = g
             a1 = 102
             a2 = 0                              // C (2): geo-only consumer
-            invoke eg.eg_add_node
+            invoke eg.add_node
             a0 = g
             a1 = 103
             a2 = 0                              // D (3): joins B & C
-            invoke eg.eg_add_node
+            invoke eg.add_node
 
             // Edges: 0->1 (MAT|GEO), 0->2 (GEO), 1->3 (MAT), 2->3 (GEO)
             a0 = g
             a1 = 0
             a2 = 1
             a3 = eg.EG_DIRTY_MAT | eg.EG_DIRTY_GEO
-            invoke eg.eg_add_edge
+            invoke eg.add_edge
             a0 = g
             a1 = 0
             a2 = 2
             a3 = eg.EG_DIRTY_GEO
-            invoke eg.eg_add_edge
+            invoke eg.add_edge
             a0 = g
             a1 = 1
             a2 = 3
             a3 = eg.EG_DIRTY_MAT
-            invoke eg.eg_add_edge
+            invoke eg.add_edge
             a0 = g
             a1 = 2
             a2 = 3
             a3 = eg.EG_DIRTY_GEO
-            invoke eg.eg_add_edge
+            invoke eg.add_edge
 
             a0 = g
             addr_stack @a1, frame.ord
             addr_stack @a2, frame.dm
-            invoke eg.eg_schedule
+            invoke eg.schedule
             if r1 ~= abi0.REGI_OK then
                 r0 = 1
             elseif r0 ~= 4 then
@@ -114,11 +114,11 @@ run_tests:
                 else
                     // Verify eg_clear_dirty resets all dirty flags cleanly
                     a0 = g
-                    invoke eg.eg_clear_dirty
+                    invoke eg.clear_dirty
                     a0 = g
                     addr_stack @a1, frame.ord
                     addr_stack @a2, frame.dm
-                    invoke eg.eg_schedule
+                    invoke eg.schedule
                     addr_stack @a0, frame.dm
                     t0 = mem32[a0 + 0]
                     t1 = mem32[a0 + 12]
@@ -134,11 +134,11 @@ run_tests:
                     a1 = 3
                     a2 = 0
                     a3 = eg.EG_DIRTY_GEO
-                    invoke eg.eg_add_edge
+                    invoke eg.add_edge
                     a0 = g
                     addr_stack @a1, frame.ord
                     addr_stack @a2, frame.dm
-                    invoke eg.eg_schedule
+                    invoke eg.schedule
                     movi @t0, abi0.REGI_ERR_CYCLE
                     if r1 ~= t0 then
                         r0 = 5
@@ -166,14 +166,14 @@ run_tests:
                         a1 = 3
                         a2 = 0
                         a3 = 0
-                        invoke tv.tape_verify_field
+                        invoke tv.verify_field
                         if r1 ~= abi0.REGI_OK then
                             r0 = 6
                         else
                             // Certified L_chamfer must be > 1.41 (0x3FF68F5C28F5C28F)
                             a0 := r0
                             movi @a1, 0x3FF68F5C28F5C28F
-                            invoke fm.f64_cmp_gt
+                            invoke fm.cmp_gt
                             if r0 == 0 then
                                 r0 = 7
                             else
@@ -184,7 +184,7 @@ run_tests:
                                 a1 = 3
                                 a2 = 0
                                 a3 = 0
-                                invoke tv.tape_verify_field
+                                invoke tv.verify_field
                                 movi @t0, abi0.REGI_ERR_INVAL
                                 if r1 ~= t0 then
                                     r0 = 8
@@ -208,7 +208,7 @@ run_tests:
                                     a1 = 4
                                     a2 = 0
                                     a3 = 0
-                                    invoke tv.tape_verify_field
+                                    invoke tv.verify_field
                                     if r1 ~= abi0.REGI_OK then
                                         r0 = 9
                                     else
@@ -235,7 +235,7 @@ run_tests:
                                             a0 = dp
                                             a1 = 3
                                             a2 = 1
-                                            invoke tv.tape_verify_driver
+                                            invoke tv.verify_driver
                                             if r0 ~= abi0.REGI_OK then
                                                 r0 = 11
                                             else
@@ -243,7 +243,7 @@ run_tests:
                                                 a0 = dp
                                                 a1 = 3
                                                 a2 = 0
-                                                invoke tv.tape_verify_driver
+                                                invoke tv.verify_driver
                                                 movi @t0, abi0.REGI_ERR_INVAL
                                                 if r0 ~= t0 then
                                                     r0 = 12
@@ -265,7 +265,7 @@ run_tests:
                                                     a1 = 3
                                                     a2 = 0
                                                     a3 = 0
-                                                    invoke tv.tape_verify_field
+                                                    invoke tv.verify_field
                                                     movi @t0, abi0.REGI_ERR_INVAL
                                                     if r1 ~= t0 then
                                                         r0 = 13
@@ -277,7 +277,7 @@ run_tests:
                                                         a1 = 3
                                                         a2 = 0
                                                         a3 = 0
-                                                        invoke tv.tape_verify_field
+                                                        invoke tv.verify_field
                                                         if r1 ~= abi0.REGI_OK then
                                                             r0 = 14
                                                         else
@@ -292,7 +292,7 @@ run_tests:
                                                                 a1 = 3
                                                                 a2 = 0
                                                                 a3 = 2                  // xcnt = 2, idx = 2 -> OOB!
-                                                                invoke tv.tape_verify_field
+                                                                invoke tv.verify_field
                                                                 movi @t0, abi0.REGI_ERR_INVAL
                                                                 if r1 ~= t0 then
                                                                     r0 = 16
@@ -305,7 +305,7 @@ run_tests:
                                                                     a1 = 3
                                                                     a2 = 1              // pcnt = 1, param_offset = 1 -> OOB!
                                                                     a3 = 1
-                                                                    invoke tv.tape_verify_field
+                                                                    invoke tv.verify_field
                                                                     movi @t0, abi0.REGI_ERR_INVAL
                                                                     if r1 ~= t0 then
                                                                         r0 = 17

@@ -343,7 +343,7 @@ _anim_eval_channel:
                             t1 = mem64[stack + frame.in_off]
                             t0 += t1
                             a0 = mem32[binp + t0]
-                            invoke fm.f32_to_f64_bits
+                            invoke fm.from_f32
                             mem64[stack + frame.t_last] = r0
 
                             // Wrap t_wrap = t_sec modulo t_last (if t_last > 0)
@@ -351,30 +351,30 @@ _anim_eval_channel:
                             mem64[stack + frame.t_wrap] = t0
                             a0 = mem64[stack + frame.t_last]
                             a1 = fm.F64_ZERO
-                            invoke fm.f64_cmp_gt
+                            invoke fm.cmp_gt
                             t0 = r0
                             if t0 ~= 0 then
                                 a0 = mem64[stack + frame.t_sec]
                                 a1 = mem64[stack + frame.t_last]
-                                invoke fm.f64_div
+                                invoke fm.div
                                 t0 = r0
                                 a0 = t0
-                                invoke fm.f64_floor
+                                invoke fm.floor
                                 t0 = r0
                                 a0 = t0
                                 a1 = mem64[stack + frame.t_last]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 t0 = r0
                                 a0 = mem64[stack + frame.t_sec]
                                 a1 = t0
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 mem64[stack + frame.t_wrap] = r0
                             end
 
                             // Read t0 = times[0]
                             t0 = mem64[stack + frame.in_off]
                             a0 = mem32[binp + t0]
-                            invoke fm.f32_to_f64_bits
+                            invoke fm.from_f32
                             mem64[stack + frame.t_k0] = r0
 
                             // Find bracketing [k0, k1] and linear alpha in [0, 1]
@@ -387,7 +387,7 @@ _anim_eval_channel:
                             else
                                 a0 = mem64[stack + frame.t_wrap]
                                 a1 = mem64[stack + frame.t_k0]
-                                invoke fm.f64_cmp_le
+                                invoke fm.cmp_le
                                 t0 = r0
                                 if t0 ~= 0 then
                                     t0 = 0
@@ -396,7 +396,7 @@ _anim_eval_channel:
                                 else
                                     a0 = mem64[stack + frame.t_wrap]
                                     a1 = mem64[stack + frame.t_last]
-                                    invoke fm.f64_cmp_le
+                                    invoke fm.cmp_le
                                     t0 = r0
                                     if t0 == 0 then
                                         t0 = hi
@@ -422,11 +422,11 @@ _anim_eval_channel:
                                             t1 = mem64[stack + frame.in_off]
                                             t0 += t1
                                             a0 = mem32[binp + t0]
-                                            invoke fm.f32_to_f64_bits
+                                            invoke fm.from_f32
                                             t0 = r0
                                             a0 = t0
                                             a1 = mem64[stack + frame.t_wrap]
-                                            invoke fm.f64_cmp_le
+                                            invoke fm.cmp_le
                                             t0 = r0
                                             if t0 ~= 0 then
                                                 lo = mid
@@ -444,7 +444,7 @@ _anim_eval_channel:
                                         t1 = mem64[stack + frame.in_off]
                                         t0 += t1
                                         a0 = mem32[binp + t0]
-                                        invoke fm.f32_to_f64_bits
+                                        invoke fm.from_f32
                                         mem64[stack + frame.t_k0] = r0
 
                                         t0 = hi
@@ -453,36 +453,36 @@ _anim_eval_channel:
                                         t1 = mem64[stack + frame.in_off]
                                         t0 += t1
                                         a0 = mem32[binp + t0]
-                                        invoke fm.f32_to_f64_bits
+                                        invoke fm.from_f32
                                         mem64[stack + frame.t_k1] = r0
 
                                         a0 = mem64[stack + frame.t_k1]
                                         a1 = mem64[stack + frame.t_k0]
-                                        invoke fm.f64_sub
+                                        invoke fm.sub
                                         t0 = r0
                                         mem64[stack + frame.dot] = t0       // reuse dot slot for dt
 
                                         a0 = t0
                                         movi @a1, ANIM_F64_EPS12
-                                        invoke fm.f64_cmp_gt
+                                        invoke fm.cmp_gt
                                         t0 = r0
                                         if t0 ~= 0 then
                                             a0 = mem64[stack + frame.t_wrap]
                                             a1 = mem64[stack + frame.t_k0]
-                                            invoke fm.f64_sub
+                                            invoke fm.sub
                                             t0 = r0
                                             a0 = t0
                                             a1 = mem64[stack + frame.dot]
-                                            invoke fm.f64_div
+                                            invoke fm.div
                                             t0 = r0
                                             // Clamp alpha to [0.0, 1.0]
                                             a0 = t0
                                             a1 = fm.F64_ZERO
-                                            invoke fm.f64_max
+                                            invoke fm.max
                                             t0 = r0
                                             a0 = t0
                                             movi @a1, fm.F64_ONE
-                                            invoke fm.f64_min
+                                            invoke fm.min
                                             mem64[stack + frame.alpha] = r0
                                         end
                                     end
@@ -492,7 +492,7 @@ _anim_eval_channel:
                             // oma = 1.0 - alpha
                             movi @a0, fm.F64_ONE
                             a1 = mem64[stack + frame.alpha]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.oma] = r0
 
                             // Load v0[0..nc-1] and v1[0..nc-1] (nc = 4 for rotation, 3 for T/S)
@@ -515,7 +515,7 @@ _anim_eval_channel:
                                 t1 <<= 2
                                 t0 += t1
                                 a0 = mem32[binp + t0]
-                                invoke fm.f32_to_f64_bits
+                                invoke fm.from_f32
                                 t0 = r0
                                 addr_stack @mid, frame.v0
                                 t1 = lo
@@ -532,7 +532,7 @@ _anim_eval_channel:
                                 t1 <<= 2
                                 t0 += t1
                                 a0 = mem32[binp + t0]
-                                invoke fm.f32_to_f64_bits
+                                invoke fm.from_f32
                                 t0 = r0
                                 addr_stack @mid, frame.v1
                                 t1 = lo
@@ -552,7 +552,7 @@ _anim_eval_channel:
                                     addr_stack @mid, frame.v0
                                     a0 = mem64[mid + t1]
                                     a1 = mem64[stack + frame.oma]
-                                    invoke fm.f64_mul
+                                    invoke fm.mul
                                     mem64[stack + frame.dot] = r0
 
                                     t1 = lo
@@ -560,12 +560,12 @@ _anim_eval_channel:
                                     addr_stack @mid, frame.v1
                                     a0 = mem64[mid + t1]
                                     a1 = mem64[stack + frame.alpha]
-                                    invoke fm.f64_mul
+                                    invoke fm.mul
                                     t0 = r0
 
                                     a0 = mem64[stack + frame.dot]
                                     a1 = t0
-                                    invoke fm.f64_add
+                                    invoke fm.add
                                     t0 = r0
                                     t1 = lo
                                     t1 <<= 3
@@ -585,11 +585,11 @@ _anim_eval_channel:
                                     a0 = mem64[mid + t1]
                                     addr_stack @mid, frame.v1
                                     a1 = mem64[mid + t1]
-                                    invoke fm.f64_mul
+                                    invoke fm.mul
                                     t0 = r0
                                     a0 = mem64[stack + frame.dot]
                                     a1 = t0
-                                    invoke fm.f64_add
+                                    invoke fm.add
                                     mem64[stack + frame.dot] = r0
                                     lo += 1
                                 end
@@ -597,7 +597,7 @@ _anim_eval_channel:
                                 // If dot < 0.0, negate v1[0..3]
                                 a0 = mem64[stack + frame.dot]
                                 a1 = fm.F64_ZERO
-                                invoke fm.f64_cmp_lt
+                                invoke fm.cmp_lt
                                 t0 = r0
                                 if t0 ~= 0 then
                                     lo = 0
@@ -606,7 +606,7 @@ _anim_eval_channel:
                                         t1 <<= 3
                                         addr_stack @mid, frame.v1
                                         a0 = mem64[mid + t1]
-                                        invoke fm.f64_neg
+                                        invoke fm.neg
                                         t0 = r0
                                         t1 = lo
                                         t1 <<= 3
@@ -626,7 +626,7 @@ _anim_eval_channel:
                                     addr_stack @mid, frame.v0
                                     a0 = mem64[mid + t1]
                                     a1 = mem64[stack + frame.oma]
-                                    invoke fm.f64_mul
+                                    invoke fm.mul
                                     mem64[stack + frame.dot] = r0
 
                                     t1 = lo
@@ -634,12 +634,12 @@ _anim_eval_channel:
                                     addr_stack @mid, frame.v1
                                     a0 = mem64[mid + t1]
                                     a1 = mem64[stack + frame.alpha]
-                                    invoke fm.f64_mul
+                                    invoke fm.mul
                                     t0 = r0
 
                                     a0 = mem64[stack + frame.dot]
                                     a1 = t0
-                                    invoke fm.f64_add
+                                    invoke fm.add
                                     t0 = r0
                                     t1 = lo
                                     t1 <<= 3
@@ -648,11 +648,11 @@ _anim_eval_channel:
 
                                     a0 = t0
                                     a1 = t0
-                                    invoke fm.f64_mul
+                                    invoke fm.mul
                                     t0 = r0
                                     a0 = mem64[stack + frame.qlen]
                                     a1 = t0
-                                    invoke fm.f64_add
+                                    invoke fm.add
                                     mem64[stack + frame.qlen] = r0
 
                                     lo += 1
@@ -660,12 +660,12 @@ _anim_eval_channel:
 
                                 // Normalize qres -> dstp[0..3]
                                 a0 = mem64[stack + frame.qlen]
-                                invoke fm.f64_sqrt
+                                invoke fm.sqrt
                                 mem64[stack + frame.qlen] = r0
 
                                 a0 := r0
                                 movi @a1, ANIM_F64_EPS12
-                                invoke fm.f64_cmp_gt
+                                invoke fm.cmp_gt
                                 t0 = r0
                                 if t0 ~= 0 then
                                     lo = 0
@@ -675,7 +675,7 @@ _anim_eval_channel:
                                         addr_stack @mid, frame.qres
                                         a0 = mem64[mid + t1]
                                         a1 = mem64[stack + frame.qlen]
-                                        invoke fm.f64_div
+                                        invoke fm.div
                                         t0 = r0
                                         t1 = lo
                                         t1 <<= 3
@@ -751,10 +751,10 @@ _anim_skin_mesh:
                 t0 = 1
                 mem64[stack + frame.has_rot] = t0
                 a0 = mem64[stack + frame.post_rz]
-                invoke fm.f64_cos
+                invoke fm.cos
                 mem64[stack + frame.cos_rz] = r0
                 a0 = mem64[stack + frame.post_rz]
-                invoke fm.f64_sin
+                invoke fm.sin
                 mem64[stack + frame.sin_rz] = r0
             end
 
@@ -769,15 +769,15 @@ _anim_skin_mesh:
                 mp += t1
 
                 a0 = mem32[mp + 0]
-                invoke fm.f32_to_f64_bits
+                invoke fm.from_f32
                 mem64[stack + frame.rx] = r0
 
                 a0 = mem32[mp + 4]
-                invoke fm.f32_to_f64_bits
+                invoke fm.from_f32
                 mem64[stack + frame.ry] = r0
 
                 a0 = mem32[mp + 8]
-                invoke fm.f32_to_f64_bits
+                invoke fm.from_f32
                 mem64[stack + frame.rz] = r0
 
                 t0 = fm.F64_ZERO
@@ -798,13 +798,13 @@ _anim_skin_mesh:
                     t1 = mem64[stack + frame.wgt_p]
                     t0 += t1
                     a0 = mem32[t0]
-                    invoke fm.f32_to_f64_bits
+                    invoke fm.from_f32
                     mem64[stack + frame.w] = r0
 
                     // Skip weight slots with w <= 1e-6
                     a0 := r0
                     movi @a1, ANIM_F64_EPS_W
-                    invoke fm.f64_cmp_gt
+                    invoke fm.cmp_gt
                     t0 = r0
                     if t0 ~= 0 then
                         // j = joints[vi*4 + k] (u16)
@@ -830,109 +830,109 @@ _anim_skin_mesh:
                             // tx = M[0]*rx + M[4]*ry + M[8]*rz + M[12]
                             a0 = mem64[mp + 0]
                             a1 = mem64[stack + frame.rx]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.acc] = r0
 
                             a0 = mem64[mp + 32]
                             a1 = mem64[stack + frame.ry]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             t0 = r0
                             a0 = mem64[stack + frame.acc]
                             a1 = t0
-                            invoke fm.f64_add
+                            invoke fm.add
                             mem64[stack + frame.acc] = r0
 
                             a0 = mem64[mp + 64]
                             a1 = mem64[stack + frame.rz]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             t0 = r0
                             a0 = mem64[stack + frame.acc]
                             a1 = t0
-                            invoke fm.f64_add
+                            invoke fm.add
                             t0 = r0
                             a0 = t0
                             a1 = mem64[mp + 96]
-                            invoke fm.f64_add
+                            invoke fm.add
                             t0 = r0
                             a0 = t0
                             a1 = mem64[stack + frame.w]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             t0 = r0
                             a0 = mem64[stack + frame.px]
                             a1 = t0
-                            invoke fm.f64_add
+                            invoke fm.add
                             mem64[stack + frame.px] = r0
 
                             // ty = M[1]*rx + M[5]*ry + M[9]*rz + M[13]
                             a0 = mem64[mp + 8]
                             a1 = mem64[stack + frame.rx]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.acc] = r0
 
                             a0 = mem64[mp + 40]
                             a1 = mem64[stack + frame.ry]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             t0 = r0
                             a0 = mem64[stack + frame.acc]
                             a1 = t0
-                            invoke fm.f64_add
+                            invoke fm.add
                             mem64[stack + frame.acc] = r0
 
                             a0 = mem64[mp + 72]
                             a1 = mem64[stack + frame.rz]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             t0 = r0
                             a0 = mem64[stack + frame.acc]
                             a1 = t0
-                            invoke fm.f64_add
+                            invoke fm.add
                             t0 = r0
                             a0 = t0
                             a1 = mem64[mp + 104]
-                            invoke fm.f64_add
+                            invoke fm.add
                             t0 = r0
                             a0 = t0
                             a1 = mem64[stack + frame.w]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             t0 = r0
                             a0 = mem64[stack + frame.py]
                             a1 = t0
-                            invoke fm.f64_add
+                            invoke fm.add
                             mem64[stack + frame.py] = r0
 
                             // tz = M[2]*rx + M[6]*ry + M[10]*rz + M[14]
                             a0 = mem64[mp + 16]
                             a1 = mem64[stack + frame.rx]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.acc] = r0
 
                             a0 = mem64[mp + 48]
                             a1 = mem64[stack + frame.ry]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             t0 = r0
                             a0 = mem64[stack + frame.acc]
                             a1 = t0
-                            invoke fm.f64_add
+                            invoke fm.add
                             mem64[stack + frame.acc] = r0
 
                             a0 = mem64[mp + 80]
                             a1 = mem64[stack + frame.rz]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             t0 = r0
                             a0 = mem64[stack + frame.acc]
                             a1 = t0
-                            invoke fm.f64_add
+                            invoke fm.add
                             t0 = r0
                             a0 = t0
                             a1 = mem64[mp + 112]
-                            invoke fm.f64_add
+                            invoke fm.add
                             t0 = r0
                             a0 = t0
                             a1 = mem64[stack + frame.w]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             t0 = r0
                             a0 = mem64[stack + frame.pz]
                             a1 = t0
-                            invoke fm.f64_add
+                            invoke fm.add
                             mem64[stack + frame.pz] = r0
                         end
                     end
@@ -955,7 +955,7 @@ _anim_skin_mesh:
                 t0 = mem64[stack + frame.px]
                 mem64[stack + frame.zx] = t0
                 a0 = mem64[stack + frame.pz]
-                invoke fm.f64_neg
+                invoke fm.neg
                 mem64[stack + frame.zy] = r0
                 t0 = mem64[stack + frame.py]
                 mem64[stack + frame.zz] = t0
@@ -965,28 +965,28 @@ _anim_skin_mesh:
                 if t0 ~= 0 then
                     a0 = mem64[stack + frame.zx]
                     a1 = mem64[stack + frame.cos_rz]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.acc] = r0
                     a0 = mem64[stack + frame.zy]
                     a1 = mem64[stack + frame.sin_rz]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     t0 = r0
                     a0 = mem64[stack + frame.acc]
                     a1 = t0
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     mem64[stack + frame.px] = r0
 
                     a0 = mem64[stack + frame.zx]
                     a1 = mem64[stack + frame.sin_rz]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.acc] = r0
                     a0 = mem64[stack + frame.zy]
                     a1 = mem64[stack + frame.cos_rz]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     t0 = r0
                     a0 = mem64[stack + frame.acc]
                     a1 = t0
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.zy] = r0
 
                     t0 = mem64[stack + frame.px]
@@ -1000,7 +1000,7 @@ _anim_skin_mesh:
                 if t0 ~= 0 then
                     a0 = mem64[stack + frame.zx]
                     a1 = mem64[stack + frame.ptx]
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.zx] = r0
                 end
 
@@ -1010,7 +1010,7 @@ _anim_skin_mesh:
                 if t0 ~= 0 then
                     a0 = mem64[stack + frame.zy]
                     a1 = mem64[stack + frame.pty]
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.zy] = r0
                 end
 
@@ -1020,7 +1020,7 @@ _anim_skin_mesh:
                 if t0 ~= 0 then
                     a0 = mem64[stack + frame.zz]
                     a1 = mem64[stack + frame.ptz]
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.zz] = r0
                 end
 
@@ -1802,7 +1802,7 @@ glb_apply_anim_buf:
                                                                                         t1 = mem64[t1 + abi0.MeshExtra.ibms]
                                                                                         t0 += t1
                                                                                         a0 = mem32[t0]
-                                                                                        invoke fm.f32_to_f64_bits
+                                                                                        invoke fm.from_f32
                                                                                         t0 = r0
 
                                                                                         t1 = cur
@@ -2868,11 +2868,11 @@ _anim_build_cache:
                                                                                                                         if t1 <=u a0 then
                                                                                                                             a1 = mem64[stack + frame.bin_p]
                                                                                                                             a0 = mem32[a1 + t0]
-                                                                                                                            invoke fm.f32_to_f64_bits
+                                                                                                                            invoke fm.from_f32
                                                                                                                             cur = r0
                                                                                                                             a0 = cur
                                                                                                                             a1 = mem64[stack + frame.t_last_max]
-                                                                                                                            invoke fm.f64_cmp_gt
+                                                                                                                            invoke fm.cmp_gt
                                                                                                                             if r0 ~= 0 then
                                                                                                                                 mem64[stack + frame.t_last_max] = cur
                                                                                                                             end
@@ -2928,7 +2928,7 @@ _anim_build_cache:
                                                             t1 = mem64[t1 + abi0.MeshExtra.ibms]
                                                             t0 += t1
                                                             a0 = mem32[t0]
-                                                            invoke fm.f32_to_f64_bits
+                                                            invoke fm.from_f32
                                                             t0 = r0
 
                                                             base = cache
@@ -3135,14 +3135,14 @@ _anim_eval_cache:
                             a3 += t0
                             // X: dst[0] += tmp_t[0] - k0[0]
                             a0 = mem32[a3 + 0]
-                            invoke fm.f32_to_f64_bits
+                            invoke fm.from_f32
                             a1 = r0
                             a0 = mem64[stack + frame.tmp_t + 0]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a1 = r0
                             a2 = mem64[stack + frame.rt_dst]
                             a0 = mem64[a2 + 0]
-                            invoke fm.f64_add
+                            invoke fm.add
                             a2 = mem64[stack + frame.rt_dst]
                             mem64[a2 + 0] = r0
 
@@ -3151,14 +3151,14 @@ _anim_eval_cache:
                             a3 = mem64[stack + frame.bin_p]
                             a3 += t0
                             a0 = mem32[a3 + 4]
-                            invoke fm.f32_to_f64_bits
+                            invoke fm.from_f32
                             a1 = r0
                             a0 = mem64[stack + frame.tmp_t + 8]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a1 = r0
                             a2 = mem64[stack + frame.rt_dst]
                             a0 = mem64[a2 + 8]
-                            invoke fm.f64_add
+                            invoke fm.add
                             a2 = mem64[stack + frame.rt_dst]
                             mem64[a2 + 8] = r0
 
@@ -3167,14 +3167,14 @@ _anim_eval_cache:
                             a3 = mem64[stack + frame.bin_p]
                             a3 += t0
                             a0 = mem32[a3 + 8]
-                            invoke fm.f32_to_f64_bits
+                            invoke fm.from_f32
                             a1 = r0
                             a0 = mem64[stack + frame.tmp_t + 16]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a1 = r0
                             a2 = mem64[stack + frame.rt_dst]
                             a0 = mem64[a2 + 16]
-                            invoke fm.f64_add
+                            invoke fm.add
                             a2 = mem64[stack + frame.rt_dst]
                             mem64[a2 + 16] = r0
                         end
@@ -3843,10 +3843,10 @@ glb_update_attached_wm:
                                                     t0 = 1
                                                     mem64[stack + frame.has_rot] = t0
                                                     a0 = mem64[pex + abi0.MeshExtra.post_rot_z]
-                                                    invoke fm.f64_cos
+                                                    invoke fm.cos
                                                     mem64[stack + frame.cos_rz] = r0
                                                     a0 = mem64[pex + abi0.MeshExtra.post_rot_z]
-                                                    invoke fm.f64_sin
+                                                    invoke fm.sin
                                                     mem64[stack + frame.sin_rz] = r0
                                                 end
 
@@ -3864,7 +3864,7 @@ glb_update_attached_wm:
                                                     if t0 == 0 then
                                                         mem64[stack + frame.tot_tx] = a0
                                                     else
-                                                        invoke fm.f64_add
+                                                        invoke fm.add
                                                         mem64[stack + frame.tot_tx] = r0
                                                     end
                                                 end
@@ -3882,7 +3882,7 @@ glb_update_attached_wm:
                                                     if t0 == 0 then
                                                         mem64[stack + frame.tot_ty] = a0
                                                     else
-                                                        invoke fm.f64_add
+                                                        invoke fm.add
                                                         mem64[stack + frame.tot_ty] = r0
                                                     end
                                                 end
@@ -3900,7 +3900,7 @@ glb_update_attached_wm:
                                                     if t0 == 0 then
                                                         mem64[stack + frame.tot_tz] = a0
                                                     else
-                                                        invoke fm.f64_add
+                                                        invoke fm.add
                                                         mem64[stack + frame.tot_tz] = r0
                                                     end
                                                 end
@@ -3916,7 +3916,7 @@ glb_update_attached_wm:
                                                     t0 += t1
 
                                                     a0 = mem32[t0 + 0]
-                                                    invoke fm.f32_to_f64_bits
+                                                    invoke fm.from_f32
                                                     mem64[stack + frame.rx] = r0
 
                                                     t0 = vi
@@ -3925,7 +3925,7 @@ glb_update_attached_wm:
                                                     t1 = mem64[stack + frame.rest_p]
                                                     t0 += t1
                                                     a0 = mem32[t0 + 4]
-                                                    invoke fm.f32_to_f64_bits
+                                                    invoke fm.from_f32
                                                     mem64[stack + frame.ry] = r0
 
                                                     t0 = vi
@@ -3934,98 +3934,98 @@ glb_update_attached_wm:
                                                     t1 = mem64[stack + frame.rest_p]
                                                     t0 += t1
                                                     a0 = mem32[t0 + 8]
-                                                    invoke fm.f32_to_f64_bits
+                                                    invoke fm.from_f32
                                                     mem64[stack + frame.rz] = r0
 
                                                     // px = M[0]*rx + M[4]*ry + M[8]*rz + M[12]
                                                     a0 = mem64[mat + 0]
                                                     a1 = mem64[stack + frame.rx]
-                                                    invoke fm.f64_mul
+                                                    invoke fm.mul
                                                     mem64[stack + frame.acc] = r0
 
                                                     a0 = mem64[mat + 32]
                                                     a1 = mem64[stack + frame.ry]
-                                                    invoke fm.f64_mul
+                                                    invoke fm.mul
                                                     t0 = r0
                                                     a0 = mem64[stack + frame.acc]
                                                     a1 = t0
-                                                    invoke fm.f64_add
+                                                    invoke fm.add
                                                     mem64[stack + frame.acc] = r0
 
                                                     a0 = mem64[mat + 64]
                                                     a1 = mem64[stack + frame.rz]
-                                                    invoke fm.f64_mul
+                                                    invoke fm.mul
                                                     t0 = r0
                                                     a0 = mem64[stack + frame.acc]
                                                     a1 = t0
-                                                    invoke fm.f64_add
+                                                    invoke fm.add
                                                     t0 = r0
                                                     a0 = t0
                                                     a1 = mem64[mat + 96]
-                                                    invoke fm.f64_add
+                                                    invoke fm.add
                                                     mem64[stack + frame.px] = r0
 
                                                     // py = M[1]*rx + M[5]*ry + M[9]*rz + M[13]
                                                     a0 = mem64[mat + 8]
                                                     a1 = mem64[stack + frame.rx]
-                                                    invoke fm.f64_mul
+                                                    invoke fm.mul
                                                     mem64[stack + frame.acc] = r0
 
                                                     a0 = mem64[mat + 40]
                                                     a1 = mem64[stack + frame.ry]
-                                                    invoke fm.f64_mul
+                                                    invoke fm.mul
                                                     t0 = r0
                                                     a0 = mem64[stack + frame.acc]
                                                     a1 = t0
-                                                    invoke fm.f64_add
+                                                    invoke fm.add
                                                     mem64[stack + frame.acc] = r0
 
                                                     a0 = mem64[mat + 72]
                                                     a1 = mem64[stack + frame.rz]
-                                                    invoke fm.f64_mul
+                                                    invoke fm.mul
                                                     t0 = r0
                                                     a0 = mem64[stack + frame.acc]
                                                     a1 = t0
-                                                    invoke fm.f64_add
+                                                    invoke fm.add
                                                     t0 = r0
                                                     a0 = t0
                                                     a1 = mem64[mat + 104]
-                                                    invoke fm.f64_add
+                                                    invoke fm.add
                                                     mem64[stack + frame.py] = r0
 
                                                     // pz = M[2]*rx + M[6]*ry + M[10]*rz + M[14]
                                                     a0 = mem64[mat + 16]
                                                     a1 = mem64[stack + frame.rx]
-                                                    invoke fm.f64_mul
+                                                    invoke fm.mul
                                                     mem64[stack + frame.acc] = r0
 
                                                     a0 = mem64[mat + 48]
                                                     a1 = mem64[stack + frame.ry]
-                                                    invoke fm.f64_mul
+                                                    invoke fm.mul
                                                     t0 = r0
                                                     a0 = mem64[stack + frame.acc]
                                                     a1 = t0
-                                                    invoke fm.f64_add
+                                                    invoke fm.add
                                                     mem64[stack + frame.acc] = r0
 
                                                     a0 = mem64[mat + 80]
                                                     a1 = mem64[stack + frame.rz]
-                                                    invoke fm.f64_mul
+                                                    invoke fm.mul
                                                     t0 = r0
                                                     a0 = mem64[stack + frame.acc]
                                                     a1 = t0
-                                                    invoke fm.f64_add
+                                                    invoke fm.add
                                                     t0 = r0
                                                     a0 = t0
                                                     a1 = mem64[mat + 112]
-                                                    invoke fm.f64_add
+                                                    invoke fm.add
                                                     mem64[stack + frame.pz] = r0
 
                                                     // glTF Y-up (px, py, pz) -> Regigigas Z-up (zx=px, zy=-pz, zz=py)
                                                     t0 = mem64[stack + frame.px]
                                                     mem64[stack + frame.zx] = t0
                                                     a0 = mem64[stack + frame.pz]
-                                                    invoke fm.f64_neg
+                                                    invoke fm.neg
                                                     mem64[stack + frame.zy] = r0
                                                     t0 = mem64[stack + frame.py]
                                                     mem64[stack + frame.zz] = t0
@@ -4035,28 +4035,28 @@ glb_update_attached_wm:
                                                     if t0 ~= 0 then
                                                         a0 = mem64[stack + frame.zx]
                                                         a1 = mem64[stack + frame.cos_rz]
-                                                        invoke fm.f64_mul
+                                                        invoke fm.mul
                                                         mem64[stack + frame.acc] = r0
                                                         a0 = mem64[stack + frame.zy]
                                                         a1 = mem64[stack + frame.sin_rz]
-                                                        invoke fm.f64_mul
+                                                        invoke fm.mul
                                                         t0 = r0
                                                         a0 = mem64[stack + frame.acc]
                                                         a1 = t0
-                                                        invoke fm.f64_sub
+                                                        invoke fm.sub
                                                         mem64[stack + frame.px] = r0
 
                                                         a0 = mem64[stack + frame.zx]
                                                         a1 = mem64[stack + frame.sin_rz]
-                                                        invoke fm.f64_mul
+                                                        invoke fm.mul
                                                         mem64[stack + frame.acc] = r0
                                                         a0 = mem64[stack + frame.zy]
                                                         a1 = mem64[stack + frame.cos_rz]
-                                                        invoke fm.f64_mul
+                                                        invoke fm.mul
                                                         t0 = r0
                                                         a0 = mem64[stack + frame.acc]
                                                         a1 = t0
-                                                        invoke fm.f64_add
+                                                        invoke fm.add
                                                         mem64[stack + frame.zy] = r0
 
                                                         t0 = mem64[stack + frame.px]
@@ -4070,7 +4070,7 @@ glb_update_attached_wm:
                                                     if t0 ~= 0 then
                                                         a0 = mem64[stack + frame.zx]
                                                         a1 = mem64[stack + frame.tot_tx]
-                                                        invoke fm.f64_add
+                                                        invoke fm.add
                                                         mem64[stack + frame.zx] = r0
                                                     end
 
@@ -4080,7 +4080,7 @@ glb_update_attached_wm:
                                                     if t0 ~= 0 then
                                                         a0 = mem64[stack + frame.zy]
                                                         a1 = mem64[stack + frame.tot_ty]
-                                                        invoke fm.f64_add
+                                                        invoke fm.add
                                                         mem64[stack + frame.zy] = r0
                                                     end
 
@@ -4090,7 +4090,7 @@ glb_update_attached_wm:
                                                     if t0 ~= 0 then
                                                         a0 = mem64[stack + frame.zz]
                                                         a1 = mem64[stack + frame.tot_tz]
-                                                        invoke fm.f64_add
+                                                        invoke fm.add
                                                         mem64[stack + frame.zz] = r0
                                                     end
 

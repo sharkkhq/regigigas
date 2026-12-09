@@ -270,7 +270,7 @@ _worker_fn:
                     a2 = mem64[a0 + BenchJob.mcnt]
                     a0 = mem64[a0 + BenchJob.grid_p]
                     a3 = wid
-                    invoke gsdf.sdf_grid_build_zslab
+                    invoke gsdf.build_zslab
                 elseif t0 == 2 then
                     addr_stack @a1, frame.rt
                     a2 = mem64[a0 + BenchJob.fb_p]
@@ -297,13 +297,13 @@ _worker_fn:
                     t0 = mem64[a0 + BenchJob.cam_p]
                     mem64[a1 + gsdf.SdfRenderTarget.cam_p] = t0
                     a0 = mem64[a0 + BenchJob.grid_p]
-                    invoke gsdf.sdf_grid_render_vp
+                    invoke gsdf.render_viewport
                 elseif t0 == 3 then
                     a1 = mem64[a0 + BenchJob.arr_p]
                     a2 = mem64[a0 + BenchJob.mcnt]
                     a0 = mem64[a0 + BenchJob.grid_p]
                     a3 = wid
-                    invoke esdf.exact_sdf_build_zslab
+                    invoke esdf.build_zslab
                 elseif t0 == 4 then
                     addr_stack @a1, frame.rt
                     a2 = mem64[a0 + BenchJob.fb_p]
@@ -332,7 +332,7 @@ _worker_fn:
                     t0 = mem32[a0 + BenchJob.measure]
                     mem32[a1 + esdf.ExactRenderTarget.measure] = t0:32
                     a0 = mem64[a0 + BenchJob.grid_p]
-                    invoke esdf.exact_sdf_render_vp
+                    invoke esdf.render_viewport
                 end
 
                 addr @a0, g_bar_done
@@ -365,7 +365,7 @@ _run_exact_cfg:
 
             a0 = eg
             a1 = mem64[stack + frame.dn]
-            invoke esdf.exact_sdf_set_res
+            invoke esdf.set_resolution
             t0 = mem64[stack + frame.sm]
             mem32[eg + esdf.ExactSdf.shade_mode] = t0:32
 
@@ -382,7 +382,7 @@ _run_exact_cfg:
                 addr @a1, g_marr
                 a2 = 3
                 addr @a3, g_sinv
-                invoke esdf.exact_sdf_begin_build
+                invoke esdf.begin_build
                 t0 = 0
                 mem64[stack + frame.wi] = t0
                 while t0 <u 8 do
@@ -390,13 +390,13 @@ _run_exact_cfg:
                     addr @a1, g_marr
                     a2 = 3
                     a3 = t0
-                    invoke esdf.exact_sdf_build_zslab
+                    invoke esdf.build_zslab
                     t0 = mem64[stack + frame.wi]
                     t0 += 1
                     mem64[stack + frame.wi] = t0
                 end
                 a0 = eg
-                invoke esdf.exact_sdf_finish_build
+                invoke esdf.finish_build
                 invoke epl.clock_monotonic_ns
                 a0 := r0
                 a1 = mem64[stack + frame.t0_ns]
@@ -413,7 +413,7 @@ _run_exact_cfg:
             addr @a1, g_marr
             a2 = 3
             addr @a3, g_sinv
-            invoke esdf.exact_sdf_begin_build
+            invoke esdf.begin_build
             t0 = 3
             mem32[job + BenchJob.kind] = t0:32
             mem64[job + BenchJob.grid_p] = eg
@@ -427,11 +427,11 @@ _run_exact_cfg:
             addr @a1, g_marr
             a2 = 3
             a3 = 0
-            invoke esdf.exact_sdf_build_zslab
+            invoke esdf.build_zslab
             addr @a0, g_bar_done
             invoke thr.barrier_wait
             a0 = eg
-            invoke esdf.exact_sdf_finish_build
+            invoke esdf.finish_build
             invoke epl.clock_monotonic_ns
             a0 := r0
             a1 = mem64[stack + frame.t0_ns]
@@ -469,7 +469,7 @@ _run_exact_cfg:
                 t0 = 1
                 mem32[a1 + esdf.ExactRenderTarget.measure] = t0:32
                 a0 = eg
-                invoke esdf.exact_sdf_render_vp
+                invoke esdf.render_viewport
                 invoke epl.clock_monotonic_ns
                 a0 := r0
                 a1 = mem64[stack + frame.t0_ns]
@@ -517,7 +517,7 @@ _run_exact_cfg:
             t0 = 0
             mem32[a1 + esdf.ExactRenderTarget.measure] = t0:32
             a0 = eg
-            invoke esdf.exact_sdf_render_vp
+            invoke esdf.render_viewport
             addr @a0, g_bar_done
             invoke thr.barrier_wait
             invoke epl.clock_monotonic_ns
@@ -542,7 +542,7 @@ _run_exact_cfg:
             addr @t0, g_cam_face
             mem64[a1 + esdf.ExactRenderTarget.cam_p] = t0
             a0 = eg
-            invoke esdf.exact_sdf_render_vp
+            invoke esdf.render_viewport
             addr @a0, g_bar_done
             invoke thr.barrier_wait
             invoke epl.clock_monotonic_ns
@@ -740,47 +740,47 @@ bench_main:
                 a1 <<= 3
                 a0 = mem64[a0 + a1]
                 addr_stack @a1, frame.tmp_inv
-                invoke em.mesh_compute_invariants
+                invoke em.compute_invariants
                 addr @a0, g_sinv
                 a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_x]
                 addr_stack @a1, frame.tmp_inv
                 a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_x]
-                invoke fm.f64_min
+                invoke fm.min
                 addr @t0, g_sinv
                 mem64[t0 + abi0.MeshInvariants.bbox_min_x] = r0
                 addr @a0, g_sinv
                 a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_y]
                 addr_stack @a1, frame.tmp_inv
                 a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_y]
-                invoke fm.f64_min
+                invoke fm.min
                 addr @t0, g_sinv
                 mem64[t0 + abi0.MeshInvariants.bbox_min_y] = r0
                 addr @a0, g_sinv
                 a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_z]
                 addr_stack @a1, frame.tmp_inv
                 a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_z]
-                invoke fm.f64_min
+                invoke fm.min
                 addr @t0, g_sinv
                 mem64[t0 + abi0.MeshInvariants.bbox_min_z] = r0
                 addr @a0, g_sinv
                 a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_x]
                 addr_stack @a1, frame.tmp_inv
                 a1 = mem64[a1 + abi0.MeshInvariants.bbox_max_x]
-                invoke fm.f64_max
+                invoke fm.max
                 addr @t0, g_sinv
                 mem64[t0 + abi0.MeshInvariants.bbox_max_x] = r0
                 addr @a0, g_sinv
                 a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_y]
                 addr_stack @a1, frame.tmp_inv
                 a1 = mem64[a1 + abi0.MeshInvariants.bbox_max_y]
-                invoke fm.f64_max
+                invoke fm.max
                 addr @t0, g_sinv
                 mem64[t0 + abi0.MeshInvariants.bbox_max_y] = r0
                 addr @a0, g_sinv
                 a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_z]
                 addr_stack @a1, frame.tmp_inv
                 a1 = mem64[a1 + abi0.MeshInvariants.bbox_max_z]
-                invoke fm.f64_max
+                invoke fm.max
                 addr @t0, g_sinv
                 mem64[t0 + abi0.MeshInvariants.bbox_max_z] = r0
                 t0 = mem64[stack + frame.wi]
@@ -943,12 +943,12 @@ bench_main:
 
             // 4. Benchmark Baseline v2: 256^3 Unsigned-Shell (grid_sdf.asm)
             addr @a0, g_gsdf
-            invoke gsdf.sdf_grid_init
+            invoke gsdf.init
             invoke epl.clock_monotonic_ns
             mem64[stack + frame.t0_ns] = r0
             addr @a0, g_gsdf
             addr @a1, g_sinv
-            invoke gsdf.sdf_grid_begin_build
+            invoke gsdf.begin_build
             t0 = 1
             mem32[job + BenchJob.kind] = t0:32
             addr @t0, g_gsdf
@@ -963,11 +963,11 @@ bench_main:
             addr @a1, g_marr
             a2 = 3
             a3 = 0
-            invoke gsdf.sdf_grid_build_zslab
+            invoke gsdf.build_zslab
             addr @a0, g_bar_done
             invoke thr.barrier_wait
             addr @a0, g_gsdf
-            invoke gsdf.sdf_grid_finish_build
+            invoke gsdf.finish_build
             invoke epl.clock_monotonic_ns
             a0 := r0
             a1 = mem64[stack + frame.t0_ns]
@@ -1009,7 +1009,7 @@ bench_main:
             addr @t0, g_cam_body
             mem64[a1 + gsdf.SdfRenderTarget.cam_p] = t0
             addr @a0, g_gsdf
-            invoke gsdf.sdf_grid_render_vp
+            invoke gsdf.render_viewport
             addr @a0, g_bar_done
             invoke thr.barrier_wait
             invoke epl.clock_monotonic_ns
@@ -1031,7 +1031,7 @@ bench_main:
             addr @t0, g_cam_face
             mem64[a1 + gsdf.SdfRenderTarget.cam_p] = t0
             addr @a0, g_gsdf
-            invoke gsdf.sdf_grid_render_vp
+            invoke gsdf.render_viewport
             addr @a0, g_bar_done
             invoke thr.barrier_wait
             a0 = fb
@@ -1054,12 +1054,12 @@ bench_main:
             addr @a0, s_nl
             invoke _print_z
             addr @a0, g_gsdf
-            invoke gsdf.sdf_grid_destroy
+            invoke gsdf.destroy
 
             // 5. Run Full ExactSdf Fidelity Matrix: 256^3, 512^3, 1024^3!
             addr @a0, g_esdf
             a1 = 256
-            invoke esdf.exact_sdf_init
+            invoke esdf.init
 
             // 256^3: Mode 0 (Baked RGB), Mode 2 (SurfaceRef + TriLight + Error Probe), Mode 1 (SurfaceRef + SDF AO)
             a0 = 256
@@ -1135,7 +1135,7 @@ bench_main:
             end
 
             addr @a0, g_esdf
-            invoke esdf.exact_sdf_destroy
+            invoke esdf.destroy
             a0 = fb
             invoke studio.studio_fb_destroy
             r0 = 0

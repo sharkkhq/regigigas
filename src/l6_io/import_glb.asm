@@ -242,7 +242,7 @@ glb_import_mesh:
                                                                     a2 = 64
                                                                 end
                                                                 a0 = mp
-                                                                invoke em.mesh_init
+                                                                invoke em.init
                                                                 if r0 ~= 0 then
                                                                     mem64[stack + frame.res] = r0
                                                                     break
@@ -629,22 +629,22 @@ glb_import_mesh:
                                                                                     end
 
                                                                                     a0 = mem32[cur + 0]
-                                                                                    invoke fm.f32_to_f64_bits
+                                                                                    invoke fm.from_f32
                                                                                     mem64[stack + frame.vx] = r0
                                                                                     a0 = mem32[cur + 8]
-                                                                                    invoke fm.f32_to_f64_bits
+                                                                                    invoke fm.from_f32
                                                                                     a0 := r0
-                                                                                    invoke fm.f64_neg
+                                                                                    invoke fm.neg
                                                                                     mem64[stack + frame.vy] = r0
                                                                                     a0 = mem32[cur + 4]
-                                                                                    invoke fm.f32_to_f64_bits
+                                                                                    invoke fm.from_f32
                                                                                     mem64[stack + frame.vz] = r0
 
                                                                                     a0 = mp
                                                                                     a1 = mem64[stack + frame.vx]
                                                                                     a2 = mem64[stack + frame.vy]
                                                                                     a3 = mem64[stack + frame.vz]
-                                                                                    invoke em.mesh_add_vert
+                                                                                    invoke em.add_vertex
 
                                                                                     t0 = mem64[stack + frame.vi]
                                                                                     t0 += 1
@@ -916,7 +916,7 @@ glb_import_mesh:
                                                                                                     a3 += t0
                                                                                                     a0 = mp
                                                                                                     a4 = mem64[stack + frame.prim_mat]
-                                                                                                    invoke em.mesh_add_tri
+                                                                                                    invoke em.add_triangle
                                                                                                 end
                                                                                             end
                                                                                         end
@@ -944,7 +944,7 @@ glb_import_mesh:
                                                                                         a3 += 2
                                                                                         a0 = mp
                                                                                         a4 = mem64[stack + frame.prim_mat]
-                                                                                        invoke em.mesh_add_tri
+                                                                                        invoke em.add_triangle
                                                                                         t0 = mem64[stack + frame.vi]
                                                                                         t0 += 3
                                                                                         mem64[stack + frame.vi] = t0
@@ -987,7 +987,7 @@ glb_import_mesh:
                                                                 mem64[stack + frame.ex_p] = t0
                                                             end
                                                             a0 = mp
-                                                            invoke em.mesh_free
+                                                            invoke em.free
                                                         end
                                                     end
                                                     end

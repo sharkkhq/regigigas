@@ -61,12 +61,12 @@ _near:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, align 16
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
-            invoke fm.f64_abs
+            invoke fm.abs
             a0 := r0
             movi @a1, 0x3F50624DD2F1A9FC        // 1e-3
-            invoke fm.f64_cmp_lt
+            invoke fm.cmp_lt
         end
         ret
     end
@@ -231,18 +231,18 @@ run_tests:
                     a0 = m1
                     movi @a1, 4096
                     movi @a2, 8192
-                    invoke em.mesh_init
+                    invoke em.init
                     addr_stack @a0, frame.df
                     a1 = m1
                     movi @a2, 0x3FD6666666666666    // pitch = 0.35 (non-aligned to force corner QEF solve!)
                     a3 = 1
-                    invoke tm.to_mesh_qef
+                    invoke tm.extract_qef
                     if r0 ~= 0 then
                         r0 = 3
                     else
                         a0 = m1
                         addr_stack @a1, frame.inv
-                        invoke em.mesh_compute_invariants
+                        invoke em.compute_invariants
                         addr_stack @a0, frame.inv
                         t0 = mem32[a0 + abi0.MeshInvariants.watertight]
                         if t0 ~= 1 then
@@ -251,34 +251,34 @@ run_tests:
                             // Verify sharp QEF corner preserved: bbox_max_x > 0.99!
                             a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_x]
                             movi @a1, 0x3FEFAE147AE147AE    // 0.99
-                            invoke fm.f64_cmp_gt
+                            invoke fm.cmp_gt
                             if r0 == 0 then
                                 r0 = 5
                             else
                                 // ---- 3. Mesh-SDF -> QEF Voxel Remesh on EditMesh Box -> WT=1, NM=0, B=0! ----
                                 a0 = m1
-                                invoke em.mesh_free
+                                invoke em.free
                                 a0 = m1
                                 movi @a1, tm.QEF_F64_TWO
                                 movi @a2, tm.QEF_F64_TWO
                                 movi @a3, tm.QEF_F64_TWO
-                                invoke em.mesh_make_box
+                                invoke em.make_box
 
                                 a0 = m2
                                 movi @a1, 4096
                                 movi @a2, 8192
-                                invoke em.mesh_init
+                                invoke em.init
                                 a0 = m1
                                 a1 = m2
                                 movi @a2, 0x3FD999999999999A    // pitch = 0.4
                                 a3 = 1
-                                invoke tm.remesh_voxel_qef
+                                invoke tm.remesh_qef
                                 if r0 ~= 0 then
                                     r0 = 6
                                 else
                                     a0 = m2
                                     addr_stack @a1, frame.inv
-                                    invoke em.mesh_compute_invariants
+                                    invoke em.compute_invariants
                                     addr_stack @a0, frame.inv
                                     t0 = mem32[a0 + abi0.MeshInvariants.watertight]
                                     if t0 ~= 1 then
@@ -287,28 +287,28 @@ run_tests:
                                         // Verify remesh_voxel_qef preserves sharp QEF corner: bbox_max_x > 0.99!
                                         a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_x]
                                         movi @a1, 0x3FEFAE147AE147AE    // 0.99
-                                        invoke fm.f64_cmp_gt
+                                        invoke fm.cmp_gt
                                         if r0 == 0 then
                                             r0 = 16
                                         else
                                         // ---- 4. QEM Quadric Decimation on 16x10 Sphere (288 tris -> < 160 tris!) ----
                                         a0 = m1
-                                        invoke em.mesh_free
+                                        invoke em.free
                                         a0 = m2
-                                        invoke em.mesh_free
+                                        invoke em.free
                                         a0 = m1
                                         movi @a1, tm.QEF_F64_TWO
                                         a2 = 16
                                         a3 = 10
-                                        invoke em.mesh_make_sphere
+                                        invoke em.make_sphere
                                         a0 = m2
                                         movi @a1, 1024
                                         movi @a2, 2048
-                                        invoke em.mesh_init
+                                        invoke em.init
                                         a0 = m1
                                         a1 = m2
                                         movi @a2, 0x3FE999999999999A    // cell_step = 0.8 -> collapses dense sphere!
-                                        invoke rm.remesh_decimate_qem
+                                        invoke rm.decimate_qem
                                         if r0 ~= 0 then
                                             r0 = 8
                                         else
@@ -320,58 +320,58 @@ run_tests:
                                             else
                                                 // ---- 5. Regression: empty mesh (vc=0) + large mesh (vc=30000 > old 28672 cap) ----
                                                 a0 = m1
-                                                invoke em.mesh_free
+                                                invoke em.free
                                                 a0 = m2
-                                                invoke em.mesh_free
+                                                invoke em.free
                                                 a0 = m1
                                                 a1 = 16
                                                 a2 = 16
-                                                invoke em.mesh_init
+                                                invoke em.init
                                                 a0 = m2
                                                 a1 = 16
                                                 a2 = 16
-                                                invoke em.mesh_init
+                                                invoke em.init
                                                 a0 = m1
                                                 a1 = m2
                                                 movi @a2, 0x3FE999999999999A
-                                                invoke rm.remesh_decimate_qem
+                                                invoke rm.decimate_qem
                                                 if r0 ~= 0 then
                                                     r0 = 11
                                                 else
                                                     a0 = m1
-                                                    invoke em.mesh_free
+                                                    invoke em.free
                                                     a0 = m2
-                                                    invoke em.mesh_free
+                                                    invoke em.free
                                                     a0 = m1
                                                     movi @a1, 30000
                                                     a2 = 16
-                                                    invoke em.mesh_init
+                                                    invoke em.init
                                                     a0 = m2
                                                     movi @a1, 256
                                                     movi @a2, 256
-                                                    invoke em.mesh_init
+                                                    invoke em.init
                                                     // Add 3 triangle vertices + 29997 extra verts (> 28672 old fixed buffer cap!)
                                                     a0 = m1
                                                     a1 = 0
                                                     a2 = 0
                                                     a3 = 0
-                                                    invoke em.mesh_add_vert
+                                                    invoke em.add_vertex
                                                     a0 = m1
                                                     movi @a1, tm.QEF_F64_TWO
                                                     a2 = 0
                                                     a3 = 0
-                                                    invoke em.mesh_add_vert
+                                                    invoke em.add_vertex
                                                     a0 = m1
                                                     a1 = 0
                                                     movi @a2, tm.QEF_F64_TWO
                                                     a3 = 0
-                                                    invoke em.mesh_add_vert
+                                                    invoke em.add_vertex
                                                     a0 = m1
                                                     a1 = 0
                                                     a2 = 1
                                                     a3 = 2
                                                     a4 = 0
-                                                    invoke em.mesh_add_tri
+                                                    invoke em.add_triangle
                                                     k = 3
                                                     movi @t1, 30000
                                                     while k <u t1 do
@@ -379,14 +379,14 @@ run_tests:
                                                         a1 = 0
                                                         a2 = 0
                                                         a3 = 0
-                                                        invoke em.mesh_add_vert
+                                                        invoke em.add_vertex
                                                         k += 1
                                                         movi @t1, 30000
                                                     end
                                                     a0 = m1
                                                     a1 = m2
                                                     movi @a2, 0x3FE0000000000000    // cell_step = 0.5
-                                                    invoke rm.remesh_decimate_qem
+                                                    invoke rm.decimate_qem
                                                     if r0 ~= 0 then
                                                         r0 = 12
                                                     else
@@ -395,9 +395,9 @@ run_tests:
                                                             r0 = 13
                                                         else
                                                             a0 = m1
-                                                            invoke em.mesh_free
+                                                            invoke em.free
                                                             a0 = m2
-                                                            invoke em.mesh_free
+                                                            invoke em.free
                                                             a0 = 1
                                                             addr @a1, s_pass
                                                             addr @a2, s_pass_end

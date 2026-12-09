@@ -53,12 +53,12 @@ _near:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, align 16
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
-            invoke fm.f64_abs
+            invoke fm.abs
             a0 := r0
             movi @a1, 0x3F1A36E2EB1C432D        // 1e-4
-            invoke fm.f64_cmp_lt
+            invoke fm.cmp_lt
         end
         ret
     end
@@ -79,7 +79,7 @@ run_tests:
             movi @a1, 0x4000000000000000
             movi @a2, 0x4000000000000000
             movi @a3, 0x4000000000000000
-            invoke em.mesh_make_box
+            invoke em.make_box
 
             // 1. Inside center (0, 0, 0) -> exact signed_dist = -1.0 (GWN = 4*pi!)
             addr_stack @a0, frame.pt
@@ -90,7 +90,7 @@ run_tests:
             a0 = msh
             addr_stack @a1, frame.pt
             addr_stack @a2, frame.hit
-            invoke msdf.msdf_eval_mesh
+            invoke msdf.eval_mesh
             a0 := r0
             movi @a1, 0xBFF0000000000000        // -1.0
             invoke _near
@@ -104,7 +104,7 @@ run_tests:
                 a0 = msh
                 addr_stack @a1, frame.pt
                 addr_stack @a2, frame.hit
-                invoke msdf.msdf_eval_mesh
+                invoke msdf.eval_mesh
                 a0 := r0
                 movi @a1, 0x3FF8000000000000    // +1.5
                 invoke _near
@@ -120,7 +120,7 @@ run_tests:
                     a0 = msh
                     addr_stack @a1, frame.pt
                     addr_stack @a2, frame.hit
-                    invoke msdf.msdf_eval_mesh
+                    invoke msdf.eval_mesh
                     a0 := r0
                     movi @a1, 0x3FFBB67AE8584CAA    // sqrt(3)
                     invoke _near
@@ -137,7 +137,7 @@ run_tests:
                         a0 = msh
                         addr_stack @a1, frame.pt
                         addr_stack @a2, frame.hit
-                        invoke msdf.msdf_eval_mesh
+                        invoke msdf.eval_mesh
                         a0 := r0
                         a1 = 0
                         invoke _near
@@ -159,7 +159,7 @@ run_tests:
                             addr_stack @a0, frame.hit
                             addr_stack @a1, frame.uvs
                             addr_stack @a2, frame.out_uv
-                            invoke msdf.msdf_transfer_corner_uv
+                            invoke msdf.transfer_corner_uv
                             // Verify nearest_tri_id < 12!
                             addr_stack @a0, frame.hit
                             t0 = mem32[a0 + msdf.MeshSdfHit.ref + msdf.SurfaceRef.nearest_tri_id]
@@ -167,7 +167,7 @@ run_tests:
                                 r0 = 5
                             else
                                 a0 = msh
-                                invoke em.mesh_free
+                                invoke em.free
                                 a0 = 1
                                 addr @a1, s_pass
                                 addr @a2, s_pass_end

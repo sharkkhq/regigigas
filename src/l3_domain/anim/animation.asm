@@ -265,62 +265,62 @@ _bounce_out:
 
             a0 = tv0
             movi @a1, ANIM_F64_BOUNCE_T1
-            invoke fm.f64_cmp_lt
+            invoke fm.cmp_lt
             if r0 ~= 0 then
                 // n1 * t * t
                 a0 = tv0
                 a1 = tv0
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 movi @a1, ANIM_F64_BOUNCE_N1
-                invoke fm.f64_mul
+                invoke fm.mul
             else
                 a0 = tv0
                 movi @a1, ANIM_F64_BOUNCE_T2
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 ~= 0 then
                     a0 = tv0
                     movi @a1, ANIM_F64_BOUNCE_O1
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
                     a1 = r0
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     movi @a1, ANIM_F64_BOUNCE_N1
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     movi @a1, ANIM_F64_BOUNCE_C1
-                    invoke fm.f64_add
+                    invoke fm.add
                 else
                     a0 = tv0
                     movi @a1, ANIM_F64_BOUNCE_T3
-                    invoke fm.f64_cmp_lt
+                    invoke fm.cmp_lt
                     if r0 ~= 0 then
                         a0 = tv0
                         movi @a1, ANIM_F64_BOUNCE_O2
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
                         a1 = r0
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, ANIM_F64_BOUNCE_N1
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, ANIM_F64_BOUNCE_C2
-                        invoke fm.f64_add
+                        invoke fm.add
                     else
                         a0 = tv0
                         movi @a1, ANIM_F64_BOUNCE_O3
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
                         a1 = r0
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, ANIM_F64_BOUNCE_N1
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, ANIM_F64_BOUNCE_C3
-                        invoke fm.f64_add
+                        invoke fm.add
                     end
                 end
             end
@@ -344,119 +344,119 @@ _ease_in_base:
                 // 1 - cos((pi/2) * t)
                 a0 = tv0
                 movi @a1, ANIM_F64_HALF_PI
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
-                invoke fm.f64_cos
+                invoke fm.cos
                 a1 = r0
                 movi @a0, ANIM_F64_ONE
-                invoke fm.f64_sub
+                invoke fm.sub
             when Interp.QUAD then
                 // t^2
                 a0 = tv0
                 a1 = tv0
-                invoke fm.f64_mul
+                invoke fm.mul
             when Interp.CUBIC then
                 // t^3
                 a0 = tv0
                 a1 = tv0
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = tv0
-                invoke fm.f64_mul
+                invoke fm.mul
             when Interp.QUART then
                 // t^4 = (t^2)^2
                 a0 = tv0
                 a1 = tv0
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = r0
-                invoke fm.f64_mul
+                invoke fm.mul
             when Interp.QUINT then
                 // t^5 = (t^2)^2 * t
                 a0 = tv0
                 a1 = tv0
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = r0
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = tv0
-                invoke fm.f64_mul
+                invoke fm.mul
             when Interp.EXPO then
                 // 2^(10*(t - 1)) = exp(10*ln(2)*(t - 1))
                 a0 = tv0
                 movi @a1, ANIM_F64_ONE
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 movi @a1, ANIM_F64_TEN_LN2
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
-                invoke fm.f64_exp
+                invoke fm.exp
             when Interp.CIRC then
                 // 1 - sqrt(max(0, 1 - t^2))
                 a0 = tv0
                 a1 = tv0
-                invoke fm.f64_mul
+                invoke fm.mul
                 a1 = r0
                 movi @a0, ANIM_F64_ONE
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 a1 = 0
-                invoke fm.f64_max
+                invoke fm.max
                 a0 := r0
-                invoke fm.f64_sqrt
+                invoke fm.sqrt
                 a1 = r0
                 movi @a0, ANIM_F64_ONE
-                invoke fm.f64_sub
+                invoke fm.sub
             when Interp.BACK then
                 // t^2 * ((s + 1) * t - s)
                 a0 = tv0
                 movi @a1, ANIM_F64_BACK_S1
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 movi @a1, ANIM_F64_BACK_S
-                invoke fm.f64_sub
+                invoke fm.sub
                 tmp = r0
                 a0 = tv0
                 a1 = tv0
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = tmp
-                invoke fm.f64_mul
+                invoke fm.mul
             when Interp.BOUNCE then
                 // 1 - _bounce_out(1 - t)
                 movi @a0, ANIM_F64_ONE
                 a1 = tv0
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 invoke _bounce_out
                 a1 = r0
                 movi @a0, ANIM_F64_ONE
-                invoke fm.f64_sub
+                invoke fm.sub
             when Interp.ELASTIC then
                 // -exp(10*ln(2)*(t - 1)) * sin((t - 1.075) * (2*pi/0.3))
                 a0 = tv0
                 movi @a1, ANIM_F64_ONE
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 movi @a1, ANIM_F64_TEN_LN2
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
-                invoke fm.f64_exp
+                invoke fm.exp
                 tmp = r0
                 a0 = tv0
                 movi @a1, ANIM_F64_ELAS_SHF
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 movi @a1, ANIM_F64_ELAS_FRQ
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
-                invoke fm.f64_sin
+                invoke fm.sin
                 a0 := r0
                 a1 = tmp
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
-                invoke fm.f64_neg
+                invoke fm.neg
             else
                 r0 = tv0
             end
@@ -480,7 +480,7 @@ fcurve_ease:
             if itp == Interp.CONSTANT then
                 a0 = tv0
                 movi @a1, ANIM_F64_ONE
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 ~= 0 then
                     r0 = 0
                 else
@@ -489,13 +489,13 @@ fcurve_ease:
             else
                 a0 = tv0
                 a1 = 0
-                invoke fm.f64_cmp_le
+                invoke fm.cmp_le
                 if r0 ~= 0 then
                     r0 = 0
                 else
                     a0 = tv0
                     movi @a1, ANIM_F64_ONE
-                    invoke fm.f64_cmp_lt
+                    invoke fm.cmp_lt
                     if r0 == 0 then
                         movi @r0, ANIM_F64_ONE
                     elseif itp == Interp.LINEAR then
@@ -504,16 +504,16 @@ fcurve_ease:
                         // Standard smooth cubic Hermite S-curve: t*t*(3 - 2*t)
                         a0 = tv0
                         movi @a1, ANIM_F64_TWO
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         movi @a0, ANIM_F64_THREE
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
                         a1 = tv0
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         a1 = tv0
-                        invoke fm.f64_mul
+                        invoke fm.mul
                     else
                         // Resolve EASE_AUTO (Blender convention: OUT for BACK/BOUNCE/ELASTIC, IN for SINE..CIRC)
                         if eas == Ease.AUTO then
@@ -532,46 +532,46 @@ fcurve_ease:
                             // 1 - f_in(1 - t)
                             movi @a0, ANIM_F64_ONE
                             a1 = tv0
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = itp
                             invoke _ease_in_base
                             a1 = r0
                             movi @a0, ANIM_F64_ONE
-                            invoke fm.f64_sub
+                            invoke fm.sub
                         else
                             // EASE_IN_OUT
                             a0 = tv0
                             movi @a1, ANIM_F64_HALF
-                            invoke fm.f64_cmp_lt
+                            invoke fm.cmp_lt
                             if r0 ~= 0 then
                                 // 0.5 * f_in(2 * t)
                                 a0 = tv0
                                 movi @a1, ANIM_F64_TWO
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = itp
                                 invoke _ease_in_base
                                 a0 := r0
                                 movi @a1, ANIM_F64_HALF
-                                invoke fm.f64_mul
+                                invoke fm.mul
                             else
                                 // 1 - 0.5 * f_in(2 - 2 * t)
                                 a0 = tv0
                                 movi @a1, ANIM_F64_TWO
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 movi @a0, ANIM_F64_TWO
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a0 := r0
                                 a1 = itp
                                 invoke _ease_in_base
                                 a0 := r0
                                 movi @a1, ANIM_F64_HALF
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 movi @a0, ANIM_F64_ONE
-                                invoke fm.f64_sub
+                                invoke fm.sub
                             end
                         end
                     end
@@ -599,68 +599,68 @@ _bezier_eval_1d:
 
             movi @a0, ANIM_F64_ONE
             a1 = uv
-            invoke fm.f64_sub
+            invoke fm.sub
             om = r0
 
             a0 = uv
             a1 = uv
-            invoke fm.f64_mul
+            invoke fm.mul
             u2 = r0
 
             a0 = om
             a1 = om
-            invoke fm.f64_mul
+            invoke fm.mul
             om2 = r0
 
             // term0 = om^3 * p0
             a0 = om2
             a1 = om
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = mem64[stack + frame.p0]
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.acc] = r0
 
             // term1 = 3 * om^2 * u * p1
             a0 = om2
             a1 = uv
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             movi @a1, ANIM_F64_THREE
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = mem64[stack + frame.p1]
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = mem64[stack + frame.acc]
-            invoke fm.f64_add
+            invoke fm.add
             mem64[stack + frame.acc] = r0
 
             // term2 = 3 * om * u^2 * p2
             a0 = om
             a1 = u2
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             movi @a1, ANIM_F64_THREE
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = mem64[stack + frame.p2]
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = mem64[stack + frame.acc]
-            invoke fm.f64_add
+            invoke fm.add
             mem64[stack + frame.acc] = r0
 
             // term3 = u^3 * p3
             a0 = u2
             a1 = uv
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = mem64[stack + frame.p3]
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = mem64[stack + frame.acc]
-            invoke fm.f64_add
+            invoke fm.add
         end
         ret
     end
@@ -681,61 +681,61 @@ _bezier_deriv_1d:
 
             movi @a0, ANIM_F64_ONE
             a1 = uv
-            invoke fm.f64_sub
+            invoke fm.sub
             om = r0
 
             // 3 * om^2 * (p1 - p0)
             a0 = mem64[stack + frame.p1]
             a1 = mem64[stack + frame.p0]
-            invoke fm.f64_sub
+            invoke fm.sub
             tmp = r0
             a0 = om
             a1 = om
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             movi @a1, ANIM_F64_THREE
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = tmp
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.acc] = r0
 
             // + 6 * om * u * (p2 - p1)
             a0 = mem64[stack + frame.p2]
             a1 = mem64[stack + frame.p1]
-            invoke fm.f64_sub
+            invoke fm.sub
             tmp = r0
             a0 = om
             a1 = uv
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             movi @a1, ANIM_F64_SIX
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = tmp
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = mem64[stack + frame.acc]
-            invoke fm.f64_add
+            invoke fm.add
             mem64[stack + frame.acc] = r0
 
             // + 3 * u^2 * (p3 - p2)
             a0 = mem64[stack + frame.p3]
             a1 = mem64[stack + frame.p2]
-            invoke fm.f64_sub
+            invoke fm.sub
             tmp = r0
             a0 = uv
             a1 = uv
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             movi @a1, ANIM_F64_THREE
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = tmp
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = mem64[stack + frame.acc]
-            invoke fm.f64_add
+            invoke fm.add
         end
         ret
     end
@@ -760,18 +760,18 @@ _eval_cubic_bezier:
             // Clamp handles x1, x2 to [x0, x3] to guarantee monotonic X(u)
             a0 = mem64[kf0 + Keyframe.hr_x]
             a1 = mem64[stack + frame.x0]
-            invoke fm.f64_max
+            invoke fm.max
             a0 := r0
             a1 = mem64[stack + frame.x3]
-            invoke fm.f64_min
+            invoke fm.min
             mem64[stack + frame.x1] = r0
 
             a0 = mem64[kf1 + Keyframe.hl_x]
             a1 = mem64[stack + frame.x0]
-            invoke fm.f64_max
+            invoke fm.max
             a0 := r0
             a1 = mem64[stack + frame.x3]
-            invoke fm.f64_min
+            invoke fm.min
             mem64[stack + frame.x2] = r0
 
             // Initial guess u = (frm - x0) / (x3 - x0), bracket [0, 1]
@@ -782,14 +782,14 @@ _eval_cubic_bezier:
 
             a0 = frm
             a1 = mem64[stack + frame.x0]
-            invoke fm.f64_sub
+            invoke fm.sub
             uv = r0
             a0 = mem64[stack + frame.x3]
             a1 = mem64[stack + frame.x0]
-            invoke fm.f64_sub
+            invoke fm.sub
             a1 = r0
             a0 = uv
-            invoke fm.f64_div
+            invoke fm.div
             uv = r0
 
             iter = 0
@@ -802,14 +802,14 @@ _eval_cubic_bezier:
                 invoke _bezier_eval_1d
                 a0 := r0
                 a1 = frm
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[stack + frame.errv] = r0
 
                 a0 := r0
-                invoke fm.f64_abs
+                invoke fm.abs
                 a0 := r0
                 movi @a1, ANIM_F64_EPS
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 ~= 0 then
                     break
                 end
@@ -817,7 +817,7 @@ _eval_cubic_bezier:
                 // Update bracket [lo, hi]
                 a0 = mem64[stack + frame.errv]
                 a1 = 0
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 ~= 0 then
                     mem64[stack + frame.lo] = uv
                 else
@@ -834,51 +834,51 @@ _eval_cubic_bezier:
                 mem64[stack + frame.unew] = r0
                 a0 := r0
                 movi @a1, ANIM_F64_EPS
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     a0 = mem64[stack + frame.errv]
                     a1 = mem64[stack + frame.unew]
-                    invoke fm.f64_div
+                    invoke fm.div
                     a1 = r0
                     a0 = uv
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     mem64[stack + frame.unew] = r0
 
                     // Accept Newton step only if strictly inside (lo, hi)
                     a0 := r0
                     a1 = mem64[stack + frame.lo]
-                    invoke fm.f64_cmp_gt
+                    invoke fm.cmp_gt
                     if r0 ~= 0 then
                         a0 = mem64[stack + frame.unew]
                         a1 = mem64[stack + frame.hi]
-                        invoke fm.f64_cmp_lt
+                        invoke fm.cmp_lt
                         if r0 ~= 0 then
                             uv = mem64[stack + frame.unew]
                         else
                             a0 = mem64[stack + frame.lo]
                             a1 = mem64[stack + frame.hi]
-                            invoke fm.f64_add
+                            invoke fm.add
                             a0 := r0
                             movi @a1, ANIM_F64_HALF
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             uv = r0
                         end
                     else
                         a0 = mem64[stack + frame.lo]
                         a1 = mem64[stack + frame.hi]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a0 := r0
                         movi @a1, ANIM_F64_HALF
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         uv = r0
                     end
                 else
                     a0 = mem64[stack + frame.lo]
                     a1 = mem64[stack + frame.hi]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
                     movi @a1, ANIM_F64_HALF
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     uv = r0
                 end
 
@@ -928,16 +928,16 @@ _hash_i64_to_f64:
             // Top 53 bits -> non-negative i64 -> f64 in [0, 1) -> [-1, 1)
             t0 >>= 11
             a0 = t0
-            invoke fm.i64_to_f64
+            invoke fm.from_i64
             a0 := r0
             movi @a1, ANIM_F64_INV_2P53
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             movi @a1, ANIM_F64_TWO
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             movi @a1, ANIM_F64_ONE
-            invoke fm.f64_sub
+            invoke fm.sub
         end
         ret
     end
@@ -951,19 +951,19 @@ _noise_1d:
             let xv @ abi.s0, sdi @ abi.s1, ix @ abi.s2, frac @ abi.s3
             xv = a0
             a0 = a1
-            invoke fm.f64_to_i64_trunc
+            invoke fm.to_i64_trunc
             sdi = r0
 
             a0 = xv
-            invoke fm.f64_floor
+            invoke fm.floor
             frac = r0                           // temporarily holds floor(x)
             a0 = frac
-            invoke fm.f64_to_i64_trunc
+            invoke fm.to_i64_trunc
             ix = r0
 
             a0 = xv
             a1 = frac
-            invoke fm.f64_sub
+            invoke fm.sub
             frac = r0                           // frac = x - floor(x) in [0, 1)
 
             // h0 = hash(ix + seed), h1 = hash(ix + 1 + seed)
@@ -981,23 +981,23 @@ _noise_1d:
             // Smoothstep u = frac * frac * (3 - 2*frac)
             a0 = frac
             movi @a1, ANIM_F64_TWO
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             movi @a0, ANIM_F64_THREE
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             a1 = frac
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = frac
-            invoke fm.f64_mul
+            invoke fm.mul
             frac = r0
 
             // h0 + (h1 - h0) * u
             a0 = mem64[stack + frame.h0]
             a1 = mem64[stack + frame.h1]
             a2 = frac
-            invoke fm.f64_lerp
+            invoke fm.lerp
         end
         ret
     end
@@ -1033,50 +1033,50 @@ _fcurve_eval_raw:
                     // Check before/at first keyframe
                     a0 = frm
                     a1 = mem64[keys + Keyframe.frame]
-                    invoke fm.f64_cmp_le
+                    invoke fm.cmp_le
                     if r0 ~= 0 then
                         a0 = frm
                         a1 = mem64[keys + Keyframe.frame]
-                        invoke fm.f64_cmp_lt
+                        invoke fm.cmp_lt
                         if r0 == 0 then
                             r0 = mem64[keys + Keyframe.value]
                         elseif extr == EXTRAP_LINEAR then
                             // Left linear extrapolation using handle if valid, else keys[1] - keys[0]
                             a0 = mem64[keys + Keyframe.frame]
                             a1 = mem64[keys + Keyframe.hl_x]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.dx] = r0
                             t0 = mem16[keys + Keyframe.interp]
                             if t0 == Interp.BEZIER then
                                 a0 := r0
                                 movi @a1, ANIM_F64_EPS
-                                invoke fm.f64_cmp_gt
+                                invoke fm.cmp_gt
                             else
                                 r0 = 0
                             end
                             if r0 ~= 0 then
                                 a0 = mem64[keys + Keyframe.value]
                                 a1 = mem64[keys + Keyframe.hl_y]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a0 := r0
                                 a1 = mem64[stack + frame.dx]
-                                invoke fm.f64_div
+                                invoke fm.div
                                 mem64[stack + frame.dy] = r0    // slope
                             else
                                 a0 = mem64[keys + 64 + Keyframe.frame]
                                 a1 = mem64[keys + Keyframe.frame]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 mem64[stack + frame.dx] = r0
                                 a0 := r0
                                 movi @a1, ANIM_F64_EPS
-                                invoke fm.f64_cmp_gt
+                                invoke fm.cmp_gt
                                 if r0 ~= 0 then
                                     a0 = mem64[keys + 64 + Keyframe.value]
                                     a1 = mem64[keys + Keyframe.value]
-                                    invoke fm.f64_sub
+                                    invoke fm.sub
                                     a0 := r0
                                     a1 = mem64[stack + frame.dx]
-                                    invoke fm.f64_div
+                                    invoke fm.div
                                     mem64[stack + frame.dy] = r0
                                 else
                                     a0 = 0
@@ -1086,13 +1086,13 @@ _fcurve_eval_raw:
                             // first.value + slope * (frm - first.frame)
                             a0 = frm
                             a1 = mem64[keys + Keyframe.frame]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = mem64[stack + frame.dy]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[keys + Keyframe.value]
-                            invoke fm.f64_add
+                            invoke fm.add
                         else
                             r0 = mem64[keys + Keyframe.value]
                         end
@@ -1107,12 +1107,12 @@ _fcurve_eval_raw:
                         // Check at/after last keyframe
                         a0 = frm
                         a1 = mem64[t0 + Keyframe.frame]
-                        invoke fm.f64_cmp_lt
+                        invoke fm.cmp_lt
                         if r0 == 0 then
                             t0 = mem64[stack + frame.k1p]
                             a0 = frm
                             a1 = mem64[t0 + Keyframe.frame]
-                            invoke fm.f64_cmp_gt
+                            invoke fm.cmp_gt
                             if r0 == 0 then
                                 t0 = mem64[stack + frame.k1p]
                                 r0 = mem64[t0 + Keyframe.value]
@@ -1120,14 +1120,14 @@ _fcurve_eval_raw:
                                 t0 = mem64[stack + frame.k1p]
                                 a0 = mem64[t0 + Keyframe.hr_x]
                                 a1 = mem64[t0 + Keyframe.frame]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 mem64[stack + frame.dx] = r0
                                 t0 = mem64[stack + frame.k1p]
                                 t1 = mem16[t0 + Keyframe.interp]
                                 if t1 == Interp.BEZIER then
                                     a0 := r0
                                     movi @a1, ANIM_F64_EPS
-                                    invoke fm.f64_cmp_gt
+                                    invoke fm.cmp_gt
                                 else
                                     r0 = 0
                                 end
@@ -1135,10 +1135,10 @@ _fcurve_eval_raw:
                                     t0 = mem64[stack + frame.k1p]
                                     a0 = mem64[t0 + Keyframe.hr_y]
                                     a1 = mem64[t0 + Keyframe.value]
-                                    invoke fm.f64_sub
+                                    invoke fm.sub
                                     a0 := r0
                                     a1 = mem64[stack + frame.dx]
-                                    invoke fm.f64_div
+                                    invoke fm.div
                                     mem64[stack + frame.dy] = r0
                                 else
                                     t0 = mem64[stack + frame.k1p]
@@ -1147,20 +1147,20 @@ _fcurve_eval_raw:
                                     mem64[stack + frame.k0p] = t1
                                     a0 = mem64[t0 + Keyframe.frame]
                                     a1 = mem64[t1 + Keyframe.frame]
-                                    invoke fm.f64_sub
+                                    invoke fm.sub
                                     mem64[stack + frame.dx] = r0
                                     a0 := r0
                                     movi @a1, ANIM_F64_EPS
-                                    invoke fm.f64_cmp_gt
+                                    invoke fm.cmp_gt
                                     if r0 ~= 0 then
                                         t0 = mem64[stack + frame.k1p]
                                         t1 = mem64[stack + frame.k0p]
                                         a0 = mem64[t0 + Keyframe.value]
                                         a1 = mem64[t1 + Keyframe.value]
-                                        invoke fm.f64_sub
+                                        invoke fm.sub
                                         a0 := r0
                                         a1 = mem64[stack + frame.dx]
-                                        invoke fm.f64_div
+                                        invoke fm.div
                                         mem64[stack + frame.dy] = r0
                                     else
                                         a0 = 0
@@ -1171,14 +1171,14 @@ _fcurve_eval_raw:
                                 t0 = mem64[stack + frame.k1p]
                                 a0 = frm
                                 a1 = mem64[t0 + Keyframe.frame]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a0 := r0
                                 a1 = mem64[stack + frame.dy]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 t0 = mem64[stack + frame.k1p]
                                 a0 := r0
                                 a1 = mem64[t0 + Keyframe.value]
-                                invoke fm.f64_add
+                                invoke fm.add
                             else
                                 t0 = mem64[stack + frame.k1p]
                                 r0 = mem64[t0 + Keyframe.value]
@@ -1204,7 +1204,7 @@ _fcurve_eval_raw:
                                 a0 += keys
                                 a1 = mem64[a0 + Keyframe.frame]
                                 a0 = frm
-                                invoke fm.f64_cmp_lt
+                                invoke fm.cmp_lt
                                 t0 = mem64[stack + frame.k0p]
                                 if r0 ~= 0 then
                                     mem64[stack + frame.hi] = t0
@@ -1227,7 +1227,7 @@ _fcurve_eval_raw:
                             // Exact keyframe hit check
                             a0 = frm
                             a1 = mem64[t0 + Keyframe.frame]
-                            invoke fm.f64_cmp_eq
+                            invoke fm.cmp_eq
                             if r0 ~= 0 then
                                 t0 = mem64[stack + frame.k0p]
                                 r0 = mem64[t0 + Keyframe.value]
@@ -1236,12 +1236,12 @@ _fcurve_eval_raw:
                                 t1 = mem64[stack + frame.k1p]
                                 a0 = mem64[t1 + Keyframe.frame]
                                 a1 = mem64[t0 + Keyframe.frame]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 mem64[stack + frame.dx] = r0
 
                                 a0 := r0
                                 movi @a1, ANIM_F64_EPS
-                                invoke fm.f64_cmp_le
+                                invoke fm.cmp_le
                                 if r0 ~= 0 then
                                     t0 = mem64[stack + frame.k0p]
                                     r0 = mem64[t0 + Keyframe.value]
@@ -1259,10 +1259,10 @@ _fcurve_eval_raw:
                                         // t = (frm - k0.frame) / dx
                                         a0 = frm
                                         a1 = mem64[t0 + Keyframe.frame]
-                                        invoke fm.f64_sub
+                                        invoke fm.sub
                                         a0 := r0
                                         a1 = mem64[stack + frame.dx]
-                                        invoke fm.f64_div
+                                        invoke fm.div
                                         a0 := r0
                                         t0 = mem64[stack + frame.k0p]
                                         a1 = mem16[t0 + Keyframe.interp]
@@ -1275,7 +1275,7 @@ _fcurve_eval_raw:
                                         a0 = mem64[t0 + Keyframe.value]
                                         a1 = mem64[t1 + Keyframe.value]
                                         a2 = mem64[stack + frame.dx]
-                                        invoke fm.f64_lerp
+                                        invoke fm.lerp
                                     end
                                 end
                             end
@@ -1329,26 +1329,26 @@ fcurve_eval:
                             // frame = floor((frame - off) / step) * step + off
                             a0 = mem64[t0 + FMod.p0]            // step
                             a1 = 0
-                            invoke fm.f64_cmp_gt
+                            invoke fm.cmp_gt
                             if r0 ~= 0 then
                                 t0 = mem64[stack + frame.mp]
                                 a0 = frm
                                 a1 = mem64[t0 + FMod.p1]        // offset
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 t0 = mem64[stack + frame.mp]
                                 a0 := r0
                                 a1 = mem64[t0 + FMod.p0]        // step
-                                invoke fm.f64_div
+                                invoke fm.div
                                 a0 := r0
-                                invoke fm.f64_floor
+                                invoke fm.floor
                                 t0 = mem64[stack + frame.mp]
                                 a0 := r0
                                 a1 = mem64[t0 + FMod.p0]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 t0 = mem64[stack + frame.mp]
                                 a0 := r0
                                 a1 = mem64[t0 + FMod.p1]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 frm = r0
                             end
                         elseif kind == FModKind.CYCLES then
@@ -1361,7 +1361,7 @@ fcurve_eval:
                             // If p1 <= p0, derive [keys[0].frame, keys[n-1].frame]
                             a0 = mem64[stack + frame.tmp1]
                             a1 = mem64[stack + frame.tmp0]
-                            invoke fm.f64_cmp_le
+                            invoke fm.cmp_le
                             if r0 ~= 0 then
                                 t0 = mem64[fc + FCurve.keys_ptr]
                                 t1 = mem32[fc + FCurve.key_count]
@@ -1381,36 +1381,36 @@ fcurve_eval:
                             // span = t_end - t_start
                             a0 = mem64[stack + frame.tmp1]
                             a1 = mem64[stack + frame.tmp0]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.tmp2] = r0
                             a0 := r0
                             movi @a1, ANIM_F64_EPS
-                            invoke fm.f64_cmp_gt
+                            invoke fm.cmp_gt
                             if r0 ~= 0 then
                                 // Wrap if frm < t_start or frm > t_end
                                 a0 = frm
                                 a1 = mem64[stack + frame.tmp0]
-                                invoke fm.f64_cmp_lt
+                                invoke fm.cmp_lt
                                 if r0 == 0 then
                                     a0 = frm
                                     a1 = mem64[stack + frame.tmp1]
-                                    invoke fm.f64_cmp_gt
+                                    invoke fm.cmp_gt
                                 end
                                 if r0 ~= 0 then
                                     a0 = frm
                                     a1 = mem64[stack + frame.tmp0]
-                                    invoke fm.f64_sub
+                                    invoke fm.sub
                                     a0 := r0
                                     a1 = mem64[stack + frame.tmp2]
-                                    invoke fm.f64_div
+                                    invoke fm.div
                                     a0 := r0
-                                    invoke fm.f64_floor
+                                    invoke fm.floor
                                     a0 := r0
                                     a1 = mem64[stack + frame.tmp2]
-                                    invoke fm.f64_mul
+                                    invoke fm.mul
                                     a1 = r0
                                     a0 = frm
-                                    invoke fm.f64_sub
+                                    invoke fm.sub
                                     frm = r0
                                 end
                             end
@@ -1450,24 +1450,24 @@ fcurve_eval:
                             // poly = p0 + p1*frm + p2*frm^2
                             a0 = frm
                             a1 = frm
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             t0 = mem64[stack + frame.mp]
                             a0 := r0
                             a1 = mem64[t0 + FMod.p2]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.tmp0] = r0
 
                             t0 = mem64[stack + frame.mp]
                             a0 = frm
                             a1 = mem64[t0 + FMod.p1]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[stack + frame.tmp0]
-                            invoke fm.f64_add
+                            invoke fm.add
                             t0 = mem64[stack + frame.mp]
                             a0 := r0
                             a1 = mem64[t0 + FMod.p0]
-                            invoke fm.f64_add
+                            invoke fm.add
 
                             t1 = flg
                             t1 &= FMOD_FLAG_REPLACE
@@ -1476,28 +1476,28 @@ fcurve_eval:
                             else
                                 a0 := r0
                                 a1 = mem64[stack + frame.val]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[stack + frame.val] = r0
                             end
                         when FModKind.FNGENERATOR then
                             // fn = p0 * sin(p1 * frm + p2) + p3
                             a0 = frm
                             a1 = mem64[t0 + FMod.p1]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             t0 = mem64[stack + frame.mp]
                             a0 := r0
                             a1 = mem64[t0 + FMod.p2]
-                            invoke fm.f64_add
+                            invoke fm.add
                             a0 := r0
-                            invoke fm.f64_sin
+                            invoke fm.sin
                             t0 = mem64[stack + frame.mp]
                             a0 := r0
                             a1 = mem64[t0 + FMod.p0]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             t0 = mem64[stack + frame.mp]
                             a0 := r0
                             a1 = mem64[t0 + FMod.p3]
-                            invoke fm.f64_add
+                            invoke fm.add
 
                             t1 = flg
                             t1 &= FMOD_FLAG_REPLACE
@@ -1506,7 +1506,7 @@ fcurve_eval:
                             else
                                 a0 := r0
                                 a1 = mem64[stack + frame.val]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[stack + frame.val] = r0
                             end
                         when FModKind.ENVELOPE then
@@ -1514,7 +1514,7 @@ fcurve_eval:
                             a0 = mem64[t0 + FMod.p1]
                             mem64[stack + frame.tmp0] = a0
                             a1 = 0
-                            invoke fm.f64_cmp_eq
+                            invoke fm.cmp_eq
                             if r0 ~= 0 then
                                 movi @a0, ANIM_F64_ONE
                                 mem64[stack + frame.tmp0] = a0
@@ -1522,29 +1522,29 @@ fcurve_eval:
                             t0 = mem64[stack + frame.mp]
                             a0 = mem64[stack + frame.val]
                             a1 = mem64[t0 + FMod.p0]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = mem64[stack + frame.tmp0]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             t0 = mem64[stack + frame.mp]
                             a0 := r0
                             a1 = mem64[t0 + FMod.p0]
-                            invoke fm.f64_add
+                            invoke fm.add
                             mem64[stack + frame.val] = r0
 
                             t0 = mem64[stack + frame.mp]
                             a0 = mem64[t0 + FMod.p3]
                             a1 = mem64[t0 + FMod.p2]
-                            invoke fm.f64_cmp_gt
+                            invoke fm.cmp_gt
                             if r0 ~= 0 then
                                 t0 = mem64[stack + frame.mp]
                                 a0 = mem64[stack + frame.val]
                                 a1 = mem64[t0 + FMod.p2]
-                                invoke fm.f64_max
+                                invoke fm.max
                                 t0 = mem64[stack + frame.mp]
                                 a0 := r0
                                 a1 = mem64[t0 + FMod.p3]
-                                invoke fm.f64_min
+                                invoke fm.min
                                 mem64[stack + frame.val] = r0
                             end
                         when FModKind.NOISE then
@@ -1552,7 +1552,7 @@ fcurve_eval:
                             a0 = mem64[t0 + FMod.p0]            // scale
                             mem64[stack + frame.tmp0] = a0
                             a1 = 0
-                            invoke fm.f64_cmp_eq
+                            invoke fm.cmp_eq
                             if r0 ~= 0 then
                                 movi @a0, ANIM_F64_ONE
                                 mem64[stack + frame.tmp0] = a0
@@ -1561,49 +1561,49 @@ fcurve_eval:
                             a0 = mem64[t0 + FMod.p1]            // strength
                             mem64[stack + frame.tmp1] = a0
                             a1 = 0
-                            invoke fm.f64_cmp_eq
+                            invoke fm.cmp_eq
                             if r0 ~= 0 then
                                 movi @a0, ANIM_F64_ONE
                                 mem64[stack + frame.tmp1] = a0
                             end
                             a0 = frm
                             a1 = mem64[stack + frame.tmp0]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             t0 = mem64[stack + frame.mp]
                             a0 := r0
                             a1 = mem64[t0 + FMod.p2]            // phase
-                            invoke fm.f64_add
+                            invoke fm.add
                             t0 = mem64[stack + frame.mp]
                             a0 := r0
                             a1 = mem64[t0 + FMod.p3]            // seed
                             invoke _noise_1d
                             a0 := r0
                             a1 = mem64[stack + frame.tmp1]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[stack + frame.val]
-                            invoke fm.f64_add
+                            invoke fm.add
                             mem64[stack + frame.val] = r0
                         when FModKind.LIMITS then
                             // clamp val to [p0, p1] (flags: 0=both, 1=min only, 2=max only)
                             if flg == 1 then
                                 a0 = mem64[stack + frame.val]
                                 a1 = mem64[t0 + FMod.p0]
-                                invoke fm.f64_max
+                                invoke fm.max
                                 mem64[stack + frame.val] = r0
                             elseif flg == 2 then
                                 a0 = mem64[stack + frame.val]
                                 a1 = mem64[t0 + FMod.p1]
-                                invoke fm.f64_min
+                                invoke fm.min
                                 mem64[stack + frame.val] = r0
                             else
                                 a0 = mem64[stack + frame.val]
                                 a1 = mem64[t0 + FMod.p0]
-                                invoke fm.f64_max
+                                invoke fm.max
                                 t0 = mem64[stack + frame.mp]
                                 a0 := r0
                                 a1 = mem64[t0 + FMod.p1]
-                                invoke fm.f64_min
+                                invoke fm.min
                                 mem64[stack + frame.val] = r0
                             end
                         when FModKind.SMOOTH then
@@ -1611,7 +1611,7 @@ fcurve_eval:
                             a0 = mem64[t0 + FMod.p0]            // radius
                             mem64[stack + frame.tmp0] = a0
                             a1 = 0
-                            invoke fm.f64_cmp_le
+                            invoke fm.cmp_le
                             if r0 ~= 0 then
                                 movi @a0, ANIM_F64_ONE
                                 mem64[stack + frame.tmp0] = a0
@@ -1620,7 +1620,7 @@ fcurve_eval:
                             a0 = mem64[t0 + FMod.p1]            // factor
                             mem64[stack + frame.tmp1] = a0
                             a1 = 0
-                            invoke fm.f64_cmp_le
+                            invoke fm.cmp_le
                             if r0 ~= 0 then
                                 movi @a0, ANIM_F64_HALF
                                 mem64[stack + frame.tmp1] = a0
@@ -1629,7 +1629,7 @@ fcurve_eval:
                             // v_prev = raw(frm - radius)
                             a0 = frm
                             a1 = mem64[stack + frame.tmp0]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a1 = r0
                             a0 = fc
                             invoke _fcurve_eval_raw
@@ -1638,33 +1638,33 @@ fcurve_eval:
                             // v_next = raw(frm + radius)
                             a0 = frm
                             a1 = mem64[stack + frame.tmp0]
-                            invoke fm.f64_add
+                            invoke fm.add
                             a1 = r0
                             a0 = fc
                             invoke _fcurve_eval_raw
                             a0 := r0
                             a1 = mem64[stack + frame.tmp2]
-                            invoke fm.f64_add
+                            invoke fm.add
                             a0 := r0
                             movi @a1, ANIM_F64_QUARTER
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.tmp2] = r0      // 0.25 * (v_prev + v_next)
 
                             a0 = mem64[stack + frame.val]
                             movi @a1, ANIM_F64_HALF
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[stack + frame.tmp2]
-                            invoke fm.f64_add                   // avg
+                            invoke fm.add                   // avg
                             a0 := r0
                             a1 = mem64[stack + frame.val]
-                            invoke fm.f64_sub                   // avg - val
+                            invoke fm.sub                   // avg - val
                             a0 := r0
                             a1 = mem64[stack + frame.tmp1]      // factor
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[stack + frame.val]
-                            invoke fm.f64_add
+                            invoke fm.add
                             mem64[stack + frame.val] = r0
                         end
 
@@ -1712,18 +1712,18 @@ nla_eval_track:
                             // Active window check: frame_start <= frm <= frame_end
                             a0 = frm
                             a1 = mem64[t0 + NlaStrip.frame_start]
-                            invoke fm.f64_cmp_lt
+                            invoke fm.cmp_lt
                             if r0 == 0 then
                                 t0 = mem64[stack + frame.stp]
                                 a0 = frm
                                 a1 = mem64[t0 + NlaStrip.frame_end]
-                                invoke fm.f64_cmp_le
+                                invoke fm.cmp_le
                                 if r0 ~= 0 then
                                     // dt = frm - frame_start
                                     t0 = mem64[stack + frame.stp]
                                     a0 = frm
                                     a1 = mem64[t0 + NlaStrip.frame_start]
-                                    invoke fm.f64_sub
+                                    invoke fm.sub
                                     mem64[stack + frame.dt] = r0
 
                                     // Repeat wrap if repeat_cnt > 1
@@ -1732,35 +1732,35 @@ nla_eval_track:
                                     if t1 >u 1 then
                                         a0 = mem64[t0 + NlaStrip.frame_end]
                                         a1 = mem64[t0 + NlaStrip.frame_start]
-                                        invoke fm.f64_sub
+                                        invoke fm.sub
                                         mem64[stack + frame.dur] = r0
                                         a0 := r0
                                         movi @a1, ANIM_F64_EPS
-                                        invoke fm.f64_cmp_gt
+                                        invoke fm.cmp_gt
                                         if r0 ~= 0 then
                                             t0 = mem64[stack + frame.stp]
                                             a0 = mem64[t0 + NlaStrip.repeat_cnt]
-                                            invoke fm.i64_to_f64
+                                            invoke fm.from_i64
                                             a1 = r0
                                             a0 = mem64[stack + frame.dur]
-                                            invoke fm.f64_div
+                                            invoke fm.div
                                             mem64[stack + frame.cyc] = r0       // cycle_dur = dur / repeat_cnt
 
                                             a1 = r0
                                             a0 = mem64[stack + frame.dt]
-                                            invoke fm.f64_cmp_lt
+                                            invoke fm.cmp_lt
                                             if r0 == 0 then
                                                 a0 = mem64[stack + frame.dt]
                                                 a1 = mem64[stack + frame.cyc]
-                                                invoke fm.f64_div
+                                                invoke fm.div
                                                 a0 := r0
-                                                invoke fm.f64_floor
+                                                invoke fm.floor
                                                 a0 := r0
                                                 a1 = mem64[stack + frame.cyc]
-                                                invoke fm.f64_mul
+                                                invoke fm.mul
                                                 a1 = r0
                                                 a0 = mem64[stack + frame.dt]
-                                                invoke fm.f64_sub
+                                                invoke fm.sub
                                                 mem64[stack + frame.dt] = r0
                                             end
                                         end
@@ -1771,18 +1771,18 @@ nla_eval_track:
                                     a0 = mem64[t0 + NlaStrip.scale]
                                     mem64[stack + frame.sc] = a0
                                     a1 = 0
-                                    invoke fm.f64_cmp_le
+                                    invoke fm.cmp_le
                                     if r0 ~= 0 then
                                         movi @a0, ANIM_F64_ONE
                                         mem64[stack + frame.sc] = a0
                                     end
                                     a0 = mem64[stack + frame.dt]
                                     a1 = mem64[stack + frame.sc]
-                                    invoke fm.f64_div
+                                    invoke fm.div
                                     t0 = mem64[stack + frame.stp]
                                     a0 := r0
                                     a1 = mem64[t0 + NlaStrip.offset]
-                                    invoke fm.f64_add
+                                    invoke fm.add
 
                                     // Evaluate strip F-Curve
                                     a1 = r0
@@ -1800,41 +1800,41 @@ nla_eval_track:
                                         a0 = acc
                                         a1 = mem64[stack + frame.sval]
                                         a2 = mem64[t0 + NlaStrip.influence]
-                                        invoke fm.f64_lerp
+                                        invoke fm.lerp
                                         acc = r0
                                     when NlaBlend.ADD then
                                         // acc = acc + influence * sval
                                         a0 = mem64[stack + frame.sval]
                                         a1 = mem64[t0 + NlaStrip.influence]
-                                        invoke fm.f64_mul
+                                        invoke fm.mul
                                         a0 := r0
                                         a1 = acc
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         acc = r0
                                     when NlaBlend.SUB then
                                         // acc = acc - influence * sval
                                         a0 = mem64[stack + frame.sval]
                                         a1 = mem64[t0 + NlaStrip.influence]
-                                        invoke fm.f64_mul
+                                        invoke fm.mul
                                         a1 = r0
                                         a0 = acc
-                                        invoke fm.f64_sub
+                                        invoke fm.sub
                                         acc = r0
                                     when NlaBlend.MUL then
                                         // acc = acc * (1.0 + influence * (sval - 1.0))
                                         a0 = mem64[stack + frame.sval]
                                         movi @a1, ANIM_F64_ONE
-                                        invoke fm.f64_sub
+                                        invoke fm.sub
                                         t0 = mem64[stack + frame.stp]
                                         a0 := r0
                                         a1 = mem64[t0 + NlaStrip.influence]
-                                        invoke fm.f64_mul
+                                        invoke fm.mul
                                         a0 := r0
                                         movi @a1, ANIM_F64_ONE
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         a1 = r0
                                         a0 = acc
-                                        invoke fm.f64_mul
+                                        invoke fm.mul
                                         acc = r0
                                     end
                                 end
@@ -1873,7 +1873,7 @@ driver_eval:
             a0 = insns
             a1 = n
             a2 = a3
-            invoke tv.tape_verify_driver
+            invoke tv.verify_driver
             if r0 ~= abi0.REGI_OK then
                 t0 = r0
                 r0 = 0
@@ -1928,11 +1928,11 @@ driver_eval:
                             a1 = mem64[a3 + 8]
                             match t1
                             when tv.DRV_OP_ADD then
-                                invoke fm.f64_add
+                                invoke fm.add
                             when tv.DRV_OP_SUB then
-                                invoke fm.f64_sub
+                                invoke fm.sub
                             when tv.DRV_OP_MUL then
-                                invoke fm.f64_mul
+                                invoke fm.mul
                             when tv.DRV_OP_DIV then
                                 // Deterministic zero-division guard -> 0.0
                                 t0 = a1
@@ -1941,12 +1941,12 @@ driver_eval:
                                 if t0 == 0 then
                                     r0 = 0
                                 else
-                                    invoke fm.f64_div
+                                    invoke fm.div
                                 end
                             when tv.DRV_OP_MIN then
-                                invoke fm.f64_min
+                                invoke fm.min
                             else
-                                invoke fm.f64_max
+                                invoke fm.max
                             end
                             t0 = r0
                             a1 = depth
@@ -1962,11 +1962,11 @@ driver_eval:
                             addr_stack @a3, frame.estack
                             a0 = mem64[a3 + a2]
                             if t1 == tv.DRV_OP_SIN then
-                                invoke fm.f64_sin
+                                invoke fm.sin
                             elseif t1 == tv.DRV_OP_COS then
-                                invoke fm.f64_cos
+                                invoke fm.cos
                             else
-                                invoke fm.f64_abs
+                                invoke fm.abs
                             end
                             t0 = r0
                             a1 = depth
@@ -1985,10 +1985,10 @@ driver_eval:
                             a1 = mem64[a3 + 8]          // lo
                             t0 = mem64[a3 + 16]         // hi
                             mem64[stack + frame.op_hi] = t0
-                            invoke fm.f64_max
+                            invoke fm.max
                             a0 := r0
                             a1 = mem64[stack + frame.op_hi]
-                            invoke fm.f64_min
+                            invoke fm.min
                             t0 = r0
                             a1 = depth
                             a1 <<= 3

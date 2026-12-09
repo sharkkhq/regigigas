@@ -126,37 +126,37 @@ part_dist:
 
             a0 = mem64[p1p + sc.Particle.px]
             a1 = mem64[p0p + sc.Particle.px]
-            invoke fm.f64_sub
+            invoke fm.sub
             t0 = r0
             a0 = t0
             a1 = t0
-            invoke fm.f64_mul
+            invoke fm.mul
             acc = r0
 
             a0 = mem64[p1p + sc.Particle.py]
             a1 = mem64[p0p + sc.Particle.py]
-            invoke fm.f64_sub
+            invoke fm.sub
             t0 = r0
             a0 = t0
             a1 = t0
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = acc
-            invoke fm.f64_add
+            invoke fm.add
             acc = r0
 
             a0 = mem64[p1p + sc.Particle.pz]
             a1 = mem64[p0p + sc.Particle.pz]
-            invoke fm.f64_sub
+            invoke fm.sub
             t0 = r0
             a0 = t0
             a1 = t0
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = acc
-            invoke fm.f64_add
+            invoke fm.add
             a0 := r0
-            invoke fm.f64_sqrt
+            invoke fm.sqrt
         end
         ret
     end
@@ -184,14 +184,14 @@ run_hanging_cloth_test:
             mem64[stack + frame.row_i] = t0
             while t0 <u 4 do
                 a0 = t0
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 mem64[stack + frame.fy] = r0
 
                 t1 = 0
                 mem64[stack + frame.col_i] = t1
                 while t1 <u 4 do
                     a0 = t1
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     mem64[stack + frame.fx] = r0
 
                     t0 = mem64[stack + frame.row_i]
@@ -342,14 +342,14 @@ run_hanging_cloth_test:
             while step <u 4 do
                 a0 = mem64[pptr + sc.Particle.pz]
                 movi @a1, T_F64_450
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 == 0 then
                     a0 = 11
                     mem64[stack + frame.err_c] = a0
                 end
                 a0 = mem64[pptr + sc.Particle.pz]
                 a1 = 0
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 == 0 then
                     a0 = 12
                     mem64[stack + frame.err_c] = a0
@@ -381,7 +381,7 @@ run_hanging_cloth_test:
 
                 a0 := r0
                 movi @a1, T_F64_098
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 == 0 then
                     a0 = 13
                     mem64[stack + frame.err_c] = a0
@@ -389,7 +389,7 @@ run_hanging_cloth_test:
 
                 a0 = mem64[stack + frame.fx]
                 movi @a1, T_F64_102
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 == 0 then
                     a0 = 14
                     mem64[stack + frame.err_c] = a0
@@ -431,26 +431,26 @@ run_sphere_drop_test:
             mem64[stack + frame.row_i] = t0
             while t0 <u 4 do
                 a0 = t0
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 a0 := r0
                 movi @a1, T_F64_150
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 movi @a1, T_F64_075
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.fy] = r0
 
                 t1 = 0
                 mem64[stack + frame.col_i] = t1
                 while t1 <u 4 do
                     a0 = t1
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a0 := r0
                     movi @a1, T_F64_150
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
                     movi @a1, T_F64_075
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.fx] = r0
 
                     a0 = pptr
@@ -581,32 +581,32 @@ run_sphere_drop_test:
                 tmp = mem64[pptr + sc.Particle.px]
                 a0 = tmp
                 a1 = tmp
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.acc] = r0
 
                 tmp = mem64[pptr + sc.Particle.py]
                 a0 = tmp
                 a1 = tmp
-                invoke fm.f64_mul
+                invoke fm.mul
                 a1 = r0
                 a0 = mem64[stack + frame.acc]
-                invoke fm.f64_add
+                invoke fm.add
                 mem64[stack + frame.acc] = r0
 
                 tmp = mem64[pptr + sc.Particle.pz]
                 a0 = tmp
                 a1 = tmp
-                invoke fm.f64_mul
+                invoke fm.mul
                 a1 = r0
                 a0 = mem64[stack + frame.acc]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
-                invoke fm.f64_sqrt
+                invoke fm.sqrt
 
                 // dist >= 0.99 (using cmp_le(0.99, dist) which also rejects NaN)
                 a1 = r0
                 movi @a0, T_F64_099
-                invoke fm.f64_cmp_le
+                invoke fm.cmp_le
                 if r0 == 0 then
                     a0 = 20
                     mem64[stack + frame.err_c] = a0
@@ -615,7 +615,7 @@ run_sphere_drop_test:
                 // pz >= floor_z (-2.0)
                 movi @a0, T_F64_NEG_200
                 a1 = mem64[pptr + sc.Particle.pz]
-                invoke fm.f64_cmp_le
+                invoke fm.cmp_le
                 if r0 == 0 then
                     a0 = 21
                     mem64[stack + frame.err_c] = a0
@@ -624,7 +624,7 @@ run_sphere_drop_test:
                 // pz < 1.3 (actually fell under gravity!)
                 a0 = mem64[pptr + sc.Particle.pz]
                 movi @a1, T_F64_130
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 == 0 then
                     a0 = 22
                     mem64[stack + frame.err_c] = a0
@@ -658,10 +658,10 @@ run_hair_test:
             idx = 0
             while idx <u 6 do
                 a0 = idx
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 a0 := r0
                 movi @a1, T_F64_HALF
-                invoke fm.f64_mul
+                invoke fm.mul
                 a1 = r0
                 a0 = pptr
                 a2 = 0
@@ -711,14 +711,14 @@ run_hair_test:
             pptr += 400                         // 5 * 80
             a0 = mem64[pptr + sc.Particle.pz]
             movi @a1, T_F64_480
-            invoke fm.f64_cmp_lt
+            invoke fm.cmp_lt
             if r0 == 0 then
                 a0 = 33
                 mem64[stack + frame.err_c] = a0
             end
             a0 = mem64[pptr + sc.Particle.pz]
             movi @a1, T_F64_250
-            invoke fm.f64_cmp_gt
+            invoke fm.cmp_gt
             if r0 == 0 then
                 a0 = 34
                 mem64[stack + frame.err_c] = a0
@@ -737,7 +737,7 @@ run_hair_test:
 
                 a0 := r0
                 movi @a1, T_F64_0499
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 == 0 then
                     a0 = 35
                     mem64[stack + frame.err_c] = a0
@@ -745,7 +745,7 @@ run_hair_test:
 
                 a0 = mem64[stack + frame.d_len]
                 movi @a1, T_F64_0501
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 == 0 then
                     a0 = 36
                     mem64[stack + frame.err_c] = a0
@@ -782,7 +782,7 @@ run_dynpaint_and_sync_test:
             a0 = msh
             a1 = 32
             a2 = 64
-            invoke em.mesh_init
+            invoke em.init
             if r0 ~= 0 then
                 a0 = 40
                 mem64[stack + frame.err_c] = a0
@@ -792,7 +792,7 @@ run_dynpaint_and_sync_test:
                 while t0 <u 5 do
                     a0 = t0
                     a0 -= 2
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     mem64[stack + frame.fy] = r0
 
                     t1 = 0
@@ -800,14 +800,14 @@ run_dynpaint_and_sync_test:
                     while t1 <u 5 do
                         a0 = t1
                         a0 -= 2
-                        invoke fm.i64_to_f64
+                        invoke fm.from_i64
                         mem64[stack + frame.fx] = r0
 
                         a0 = msh
                         a1 = mem64[stack + frame.fx]
                         a2 = mem64[stack + frame.fy]
                         a3 = 0
-                        invoke em.mesh_add_vert
+                        invoke em.add_vertex
 
                         t1 = mem64[stack + frame.col_i]
                         t1 += 1
@@ -839,7 +839,7 @@ run_dynpaint_and_sync_test:
                         a4 += 5
                         a0 = msh
                         a5 = abi0.FaceTag.TOP
-                        invoke em.mesh_add_quad
+                        invoke em.add_quad
 
                         t1 = mem64[stack + frame.col_i]
                         t1 += 1
@@ -884,14 +884,14 @@ run_dynpaint_and_sync_test:
                 // Cardinal neighbors (idx 7, 11, 13, 17 -> byte offsets 56, 88, 104, 136): strictly > 0.5 and < 1.0
                 a0 = mem64[parr + 56]
                 movi @a1, T_F64_HALF
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 == 0 then
                     a0 = 43
                     mem64[stack + frame.err_c] = a0
                 end
                 a0 = mem64[parr + 56]
                 movi @a1, T_F64_ONE
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 == 0 then
                     a0 = 44
                     mem64[stack + frame.err_c] = a0
@@ -899,7 +899,7 @@ run_dynpaint_and_sync_test:
 
                 a0 = mem64[parr + 88]
                 movi @a1, T_F64_HALF
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 == 0 then
                     a0 = 45
                     mem64[stack + frame.err_c] = a0
@@ -907,7 +907,7 @@ run_dynpaint_and_sync_test:
 
                 a0 = mem64[parr + 104]
                 movi @a1, T_F64_HALF
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 == 0 then
                     a0 = 46
                     mem64[stack + frame.err_c] = a0
@@ -915,7 +915,7 @@ run_dynpaint_and_sync_test:
 
                 a0 = mem64[parr + 136]
                 movi @a1, T_F64_HALF
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 == 0 then
                     a0 = 47
                     mem64[stack + frame.err_c] = a0
@@ -944,14 +944,14 @@ run_dynpaint_and_sync_test:
                 end
 
                 a0 = msh
-                invoke em.mesh_free
+                invoke em.free
             end
 
             // Verify cloth_sync_to_mesh copies 16 cloth particle positions into EditMesh SoA arrays
             a0 = sync_m
             a1 = 16
             a2 = 32
-            invoke em.mesh_init
+            invoke em.init
             if r0 ~= 0 then
                 a0 = 49
                 mem64[stack + frame.err_c] = a0
@@ -962,7 +962,7 @@ run_dynpaint_and_sync_test:
                     a1 = 0
                     a2 = 0
                     a3 = 0
-                    invoke em.mesh_add_vert
+                    invoke em.add_vertex
                     idx += 1
                 end
 
@@ -996,7 +996,7 @@ run_dynpaint_and_sync_test:
                 end
 
                 a0 = sync_m
-                invoke em.mesh_free
+                invoke em.free
             end
 
             r0 = mem64[stack + frame.err_c]

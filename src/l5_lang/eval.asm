@@ -519,7 +519,7 @@ eval_session_destroy:
                             end
                         end
                         a0 = mp
-                        invoke em.mesh_free
+                        invoke em.free
                     end
                     i0 += 1
                     t1 = mem32[sess + EvalSession.alloc_count]
@@ -691,12 +691,12 @@ eval_observe_rev:
                 leaf += t1
                 a0 = mem64[rec + store.RecordChunk.rec + abi0.Record.payload_ptr]
                 a1 = leaf
-                invoke em.mesh_compute_invariants
+                invoke em.compute_invariants
 
                 if is_lint ~= 0 then
                     a0 = leaf
                     a1 = mem16[rec + store.RecordChunk.rec + abi0.Record.mesh_intent]
-                    invoke em.mesh_check_intent
+                    invoke em.check_intent
                     if r0 ~= 0 then
                         t0 = mem64[stack + frame.issues]
                         t0 += 1
@@ -822,7 +822,7 @@ eval_observe_rev:
                     a1 += t0
 
                     movi @a2, 0x3EB0C6F7A0B5ED8D    // 1e-6 m tolerance
-                    invoke em.mesh_check_contact
+                    invoke em.check_contact
                     if r0 ~= em.ContactKind.SEPARATED then
                         t0 = r0
                         t1 = r1
@@ -1143,7 +1143,7 @@ _eval_atom:
                                     if r0 ~= 0 then
                                         a0 = mem64[stack + frame.val]
                                         movi @a1, UNIT_MM_F64
-                                        invoke fm.f64_mul
+                                        invoke fm.mul
                                         mem64[stack + frame.val] = r0
                                     else
                                         a0 = mem64[stack + frame.idp]
@@ -1154,7 +1154,7 @@ _eval_atom:
                                         if r0 ~= 0 then
                                             a0 = mem64[stack + frame.val]
                                             movi @a1, UNIT_CM_F64
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             mem64[stack + frame.val] = r0
                                         else
                                             a0 = mem64[stack + frame.idp]
@@ -1165,7 +1165,7 @@ _eval_atom:
                                             if r0 ~= 0 then
                                                 a0 = mem64[stack + frame.val]
                                                 movi @a1, UNIT_IN_F64
-                                                invoke fm.f64_mul
+                                                invoke fm.mul
                                                 mem64[stack + frame.val] = r0
                                             end
                                             // 'm' and 'deg' have scale 1.0 (no-op)
@@ -1175,14 +1175,14 @@ _eval_atom:
                                     // No explicit suffix -> apply active session unit_scale!
                                     a0 = mem64[stack + frame.val]
                                     a1 = mem64[sess + EvalSession.unit_scale]
-                                    invoke fm.f64_mul
+                                    invoke fm.mul
                                     mem64[stack + frame.val] = r0
                                 end
 
                                 a0 = mem64[stack + frame.val]
                                 t0 = mem64[stack + frame.neg]
                                 if t0 ~= 0 then
-                                    invoke fm.f64_neg
+                                    invoke fm.neg
                                     a0 := r0
                                 end
                                 r0 := a0
@@ -1238,7 +1238,7 @@ _eval_atom:
                                     a0 = mem64[stack + frame.val]
                                     t0 = mem64[stack + frame.neg]
                                     if t0 ~= 0 then
-                                        invoke fm.f64_neg
+                                        invoke fm.neg
                                         a0 := r0
                                     end
                                     r0 := a0
@@ -1447,7 +1447,7 @@ _eval_expr:
                                 t0 -= 1
                                 t0 <<= 3
                                 a0 = mem64[a1 + t0]
-                                invoke fm.f64_neg
+                                invoke fm.neg
                                 addr_stack @a1, frame.val_stk
                                 t0 = vtop
                                 t0 -= 1
@@ -1469,13 +1469,13 @@ _eval_expr:
                                 a1 = mem64[a2 + 8]
                                 match t1
                                 when '+' then
-                                    invoke fm.f64_add
+                                    invoke fm.add
                                 when '-' then
-                                    invoke fm.f64_sub
+                                    invoke fm.sub
                                 when '*' then
-                                    invoke fm.f64_mul
+                                    invoke fm.mul
                                 else
-                                    invoke fm.f64_div
+                                    invoke fm.div
                                 end
                                 vtop -= 1
                                 addr_stack @a2, frame.val_stk
@@ -1518,13 +1518,13 @@ _eval_expr:
                             a1 = mem64[a2 + 8]
                             match t1
                             when '+' then
-                                invoke fm.f64_add
+                                invoke fm.add
                             when '-' then
-                                invoke fm.f64_sub
+                                invoke fm.sub
                             when '*' then
-                                invoke fm.f64_mul
+                                invoke fm.mul
                             else
-                                invoke fm.f64_div
+                                invoke fm.div
                             end
                             vtop -= 1
                             addr_stack @a2, frame.val_stk
@@ -1571,7 +1571,7 @@ _eval_expr:
                                 a2 += t0
                                 a0 = mem64[a2]
                                 a1 = mem64[a2 + 8]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 vtop -= 1
                                 addr_stack @a2, frame.val_stk
                                 t0 = vtop
@@ -1592,7 +1592,7 @@ _eval_expr:
                                 a2 += t0
                                 a0 = mem64[a2]
                                 a1 = mem64[a2 + 8]
-                                invoke fm.f64_div
+                                invoke fm.div
                                 vtop -= 1
                                 addr_stack @a2, frame.val_stk
                                 t0 = vtop
@@ -1665,13 +1665,13 @@ _eval_expr:
                         a1 = mem64[a2 + 8]
                         match t1
                         when '+' then
-                            invoke fm.f64_add
+                            invoke fm.add
                         when '-' then
-                            invoke fm.f64_sub
+                            invoke fm.sub
                         when '*' then
-                            invoke fm.f64_mul
+                            invoke fm.mul
                         else
-                            invoke fm.f64_div
+                            invoke fm.div
                         end
                         vtop -= 1
                         addr_stack @a2, frame.val_stk
@@ -1758,7 +1758,7 @@ _eval_find_mesh:
                 mem64[a0 + abi0.Revision.root_trie_ptr] = t0
                 a1 = nptr
                 a2 = nlen
-                invoke store.store_find_by_name
+                invoke store.find_by_name
                 if r0 ~= 0 then
                     found = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
                 end
@@ -1802,88 +1802,88 @@ _eval_make_sdf_prim:
                 t0 = tv.FOP_PRIM_TORUS
                 mem16[opp + tv.FieldOp.opcode] = t0
                 a0 = mem64[stack + frame.v0]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[opp + tv.FieldOp.p + 0] = r0:32
                 a0 = mem64[stack + frame.v1]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[opp + tv.FieldOp.p + 4] = r0:32
                 t0 = 1
                 mem32[dfp + tv.DistanceField.op_count] = t0:32
                 a0 = mem64[stack + frame.v0]
                 a1 = mem64[stack + frame.v1]
-                invoke fm.f64_add
+                invoke fm.add
                 mem64[stack + frame.ext] = r0
             when 1 then
                 // ellipsoid(rx=v0, ry=v1, rz=v2)
                 t0 = tv.FOP_PRIM_ELLIPSOID
                 mem16[opp + tv.FieldOp.opcode] = t0
                 a0 = mem64[stack + frame.v0]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[opp + tv.FieldOp.p + 0] = r0:32
                 a0 = mem64[stack + frame.v1]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[opp + tv.FieldOp.p + 4] = r0:32
                 a0 = mem64[stack + frame.v2]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[opp + tv.FieldOp.p + 8] = r0:32
                 t0 = 1
                 mem32[dfp + tv.DistanceField.op_count] = t0:32
                 a0 = mem64[stack + frame.v0]
                 a1 = mem64[stack + frame.v1]
-                invoke fm.f64_max
+                invoke fm.max
                 a0 := r0
                 a1 = mem64[stack + frame.v2]
-                invoke fm.f64_max
+                invoke fm.max
                 mem64[stack + frame.ext] = r0
             when 2 then
                 // helix(R=v0, pitch=v1, turns=v2, tube=0.22*R)
                 t0 = tv.FOP_PRIM_HELIX
                 mem16[opp + tv.FieldOp.opcode] = t0
                 a0 = mem64[stack + frame.v0]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[opp + tv.FieldOp.p + 0] = r0:32
                 a0 = mem64[stack + frame.v1]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[opp + tv.FieldOp.p + 4] = r0:32
                 a0 = mem64[stack + frame.v2]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[opp + tv.FieldOp.p + 8] = r0:32
                 a0 = mem64[stack + frame.v0]
                 movi @a1, 0x3FCC28F5C28F5C29    // 0.22
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[opp + tv.FieldOp.p + 12] = r0:32
                 t0 = 1
                 mem32[dfp + tv.DistanceField.op_count] = t0:32
                 a0 = mem64[stack + frame.v1]
                 a1 = mem64[stack + frame.v2]
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[stack + frame.v0]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
                 a1 = mem64[stack + frame.v0]
-                invoke fm.f64_max
+                invoke fm.max
                 mem64[stack + frame.ext] = r0
             when 3 then
                 // sdf_blend(R=v0, r=v1, k=v2): Torus(R, r) smooth-unioned with Sphere(0.75*R)
                 t0 = tv.FOP_PRIM_TORUS
                 mem16[opp + 0 + tv.FieldOp.opcode] = t0
                 a0 = mem64[stack + frame.v0]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[opp + 0 + tv.FieldOp.p + 0] = r0:32
                 a0 = mem64[stack + frame.v1]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[opp + 0 + tv.FieldOp.p + 4] = r0:32
 
                 t0 = tv.FOP_PRIM_SPHERE
                 mem16[opp + 64 + tv.FieldOp.opcode] = t0
                 a0 = mem64[stack + frame.v0]
                 movi @a1, 0x3FE999999999999A    // 0.80
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[opp + 64 + tv.FieldOp.p + 0] = r0:32
 
                 t0 = tv.FOP_BOOL_UNION
@@ -1891,14 +1891,14 @@ _eval_make_sdf_prim:
                 t0 = tv.FBLEND_SMOOTH << 4
                 mem16[opp + 128 + tv.FieldOp.flags] = t0
                 a0 = mem64[stack + frame.v2]
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[opp + 128 + tv.FieldOp.geo_blend_k] = r0:32
 
                 t0 = 3
                 mem32[dfp + tv.DistanceField.op_count] = t0:32
                 a0 = mem64[stack + frame.v0]
                 a1 = mem64[stack + frame.v1]
-                invoke fm.f64_add
+                invoke fm.add
                 mem64[stack + frame.ext] = r0
             else
                 // kind == 4: qef_box(w, d, h) — exact sharp-feature QEF Dual Contouring box!
@@ -1906,36 +1906,36 @@ _eval_make_sdf_prim:
                 mem16[opp + tv.FieldOp.opcode] = t0
                 a0 = mem64[stack + frame.v0]
                 movi @a1, 0x3FE0000000000000    // 0.5
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.ext] = r0
                 a0 := r0
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[opp + tv.FieldOp.p + 0] = r0:32
                 a0 = mem64[stack + frame.v1]
                 movi @a1, 0x3FE0000000000000
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[stack + frame.ext]
-                invoke fm.f64_max
+                invoke fm.max
                 mem64[stack + frame.ext] = r0
                 a0 = mem64[stack + frame.v1]
                 movi @a1, 0x3FE0000000000000
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[opp + tv.FieldOp.p + 4] = r0:32
                 a0 = mem64[stack + frame.v2]
                 movi @a1, 0x3FE0000000000000
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[stack + frame.ext]
-                invoke fm.f64_max
+                invoke fm.max
                 mem64[stack + frame.ext] = r0
                 a0 = mem64[stack + frame.v2]
                 movi @a1, 0x3FE0000000000000
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
-                invoke fm.f64_to_f32_bits
+                invoke fm.to_f32
                 mem32[opp + tv.FieldOp.p + 8] = r0:32
                 t0 = 1
                 mem32[dfp + tv.DistanceField.op_count] = t0:32
@@ -1943,21 +1943,21 @@ _eval_make_sdf_prim:
 
             // Populate conservative bbox [-ext, +ext]^3 and adaptive pitch = ext / 9.0
             a0 = mem64[stack + frame.ext]
-            invoke fm.f64_to_f32_bits
+            invoke fm.to_f32
             mem32[dfp + tv.DistanceField.bbox_max + 0] = r0:32
             mem32[dfp + tv.DistanceField.bbox_max + 4] = r0:32
             mem32[dfp + tv.DistanceField.bbox_max + 8] = r0:32
             a0 = mem64[stack + frame.ext]
-            invoke fm.f64_neg
+            invoke fm.neg
             a0 := r0
-            invoke fm.f64_to_f32_bits
+            invoke fm.to_f32
             mem32[dfp + tv.DistanceField.bbox_min + 0] = r0:32
             mem32[dfp + tv.DistanceField.bbox_min + 4] = r0:32
             mem32[dfp + tv.DistanceField.bbox_min + 8] = r0:32
 
             a0 = mem64[stack + frame.ext]
             movi @a1, 0x4022000000000000        // 9.0
-            invoke fm.f64_div
+            invoke fm.div
             mem64[stack + frame.pitch] = r0
 
             // W^X tape verification gate!
@@ -1965,23 +1965,23 @@ _eval_make_sdf_prim:
             a1 = mem32[dfp + tv.DistanceField.op_count]
             a2 = 0
             a3 = 0
-            invoke tv.tape_verify_field
+            invoke tv.verify_field
             if r1 ~= abi0.REGI_OK then
                 r0 = r1
             else
                 a0 = mp
                 movi @a1, 8192
                 movi @a2, 16384
-                invoke em.mesh_init
+                invoke em.init
                 if r0 == 0 then
                     a0 = dfp
                     a1 = mp
                     a2 = mem64[stack + frame.pitch]
                     a3 = 1
                     if kind == 4 then
-                        invoke tm.to_mesh_qef
+                        invoke tm.extract_qef
                     else
-                        invoke sdf.sdf_to_mesh_surface_nets
+                        invoke sdf.to_mesh_surface_nets
                     end
                 end
             end
@@ -2027,7 +2027,7 @@ _eval_try_m5_op:
                     addr_stack @a0, frame.tmp_m
                     movi @a1, 8192
                     movi @a2, 16384
-                    invoke em.mesh_init
+                    invoke em.init
                     if r0 ~= 0 then
                         matched = r0
                     else
@@ -2035,14 +2035,14 @@ _eval_try_m5_op:
                         addr_stack @a1, frame.tmp_m
                         a2 = mem64[stack + frame.v0]
                         a3 = 1
-                        invoke tm.remesh_voxel_qef
+                        invoke tm.remesh_qef
                         if r0 ~= 0 then
                             matched = r0
                             addr_stack @a0, frame.tmp_m
-                            invoke em.mesh_free
+                            invoke em.free
                         else
                             a0 = mp
-                            invoke em.mesh_free
+                            invoke em.free
                             a0 = mp
                             addr_stack @a1, frame.tmp_m
                             a2 = abi0.EditMesh.SIZE
@@ -2073,21 +2073,21 @@ _eval_try_m5_op:
                         addr_stack @a0, frame.tmp_m
                         movi @a1, 4096
                         movi @a2, 8192
-                        invoke em.mesh_init
+                        invoke em.init
                         if r0 ~= 0 then
                             matched = r0
                         else
                             a0 = mp
                             addr_stack @a1, frame.tmp_m
                             a2 = mem64[stack + frame.v0]
-                            invoke rm.remesh_decimate_qem
+                            invoke rm.decimate_qem
                             if r0 ~= 0 then
                                 matched = r0
                                 addr_stack @a0, frame.tmp_m
-                                invoke em.mesh_free
+                                invoke em.free
                             else
                                 a0 = mp
-                                invoke em.mesh_free
+                                invoke em.free
                                 a0 = mp
                                 addr_stack @a1, frame.tmp_m
                                 a2 = abi0.EditMesh.SIZE
@@ -2124,10 +2124,10 @@ _eval_try_m5_op:
                             a1 = r0
                             a0 = mp
                             movi @a2, 0x3F947AE147AE147B    // pad = 0.02
-                            invoke uv.uv_smart_box_unwrap
+                            invoke uv.smart_box_unwrap
                             a0 = mp
                             a1 = mem64[stack + frame.buf_p]
-                            invoke uv.uv_compute_mikktspace
+                            invoke uv.compute_mikktspace
 
                             // Attach per-vertex f32 UVs into MeshExtra (freed by eval_session_destroy) if not already attached
                             t0 = mem32[mp + abi0.EditMesh.vert_count]
@@ -2181,7 +2181,7 @@ _eval_try_m5_op:
                                                 a0 += a1
                                                 mem64[stack + frame.v1] = a0
                                                 a0 = mem64[a0 + uv.UvCorner.u]
-                                                invoke fm.f64_to_f32_bits
+                                                invoke fm.to_f32
                                                 a2 = mem64[stack + frame.ex_p]
                                                 a2 = mem64[a2 + abi0.MeshExtra.uv_u]
                                                 a1 = mem64[stack + frame.v0]
@@ -2189,7 +2189,7 @@ _eval_try_m5_op:
                                                 mem32[a2 + a1] = r0:32
                                                 a0 = mem64[stack + frame.v1]
                                                 a0 = mem64[a0 + uv.UvCorner.v]
-                                                invoke fm.f64_to_f32_bits
+                                                invoke fm.to_f32
                                                 a2 = mem64[stack + frame.ex_p]
                                                 a2 = mem64[a2 + abi0.MeshExtra.uv_v]
                                                 a1 = mem64[stack + frame.v0]
@@ -2214,7 +2214,7 @@ _eval_try_m5_op:
                                                 a0 += a1
                                                 mem64[stack + frame.v1] = a0
                                                 a0 = mem64[a0 + uv.UvCorner.u]
-                                                invoke fm.f64_to_f32_bits
+                                                invoke fm.to_f32
                                                 a2 = mem64[stack + frame.ex_p]
                                                 a2 = mem64[a2 + abi0.MeshExtra.uv_u]
                                                 a1 = mem64[stack + frame.v0]
@@ -2222,7 +2222,7 @@ _eval_try_m5_op:
                                                 mem32[a2 + a1] = r0:32
                                                 a0 = mem64[stack + frame.v1]
                                                 a0 = mem64[a0 + uv.UvCorner.v]
-                                                invoke fm.f64_to_f32_bits
+                                                invoke fm.to_f32
                                                 a2 = mem64[stack + frame.ex_p]
                                                 a2 = mem64[a2 + abi0.MeshExtra.uv_v]
                                                 a1 = mem64[stack + frame.v0]
@@ -2247,7 +2247,7 @@ _eval_try_m5_op:
                                                 a0 += a1
                                                 mem64[stack + frame.v1] = a0
                                                 a0 = mem64[a0 + uv.UvCorner.u]
-                                                invoke fm.f64_to_f32_bits
+                                                invoke fm.to_f32
                                                 a2 = mem64[stack + frame.ex_p]
                                                 a2 = mem64[a2 + abi0.MeshExtra.uv_u]
                                                 a1 = mem64[stack + frame.v0]
@@ -2255,7 +2255,7 @@ _eval_try_m5_op:
                                                 mem32[a2 + a1] = r0:32
                                                 a0 = mem64[stack + frame.v1]
                                                 a0 = mem64[a0 + uv.UvCorner.v]
-                                                invoke fm.f64_to_f32_bits
+                                                invoke fm.to_f32
                                                 a2 = mem64[stack + frame.ex_p]
                                                 a2 = mem64[a2 + abi0.MeshExtra.uv_v]
                                                 a1 = mem64[stack + frame.v0]
@@ -2431,7 +2431,7 @@ _eval_try_m5_op:
                                                 mem64[a0 + sc.SculptDab.strength] = t0
                                                 a0 = mp
                                                 addr_stack @a1, frame.dab
-                                                invoke sc.sculpt_apply_dab
+                                                invoke sc.apply_dab
                                                 matched = 0
                                             end
                                         end
@@ -2576,7 +2576,7 @@ _eval_try_m5_op:
                                                             invoke _eval_expr
                                                             if r1 == 0 then
                                                                 a0 := r0
-                                                                invoke fm.f64_to_i64_trunc
+                                                                invoke fm.to_i64_trunc
                                                                 mem64[stack + frame.v2] = r0
                                                             end
                                                         end
@@ -2788,41 +2788,41 @@ _eval_swirl_op:
             // Default radius when 0: 1.5 * max(|min_x|, |max_x|, |min_y|, |max_y|, 1.0)
             a0 = rad
             a1 = fm.F64_ZERO
-            invoke fm.f64_cmp_le
+            invoke fm.cmp_le
             if r0 ~= 0 then
                 a0 = mp
                 addr_stack @a1, frame.inv
-                invoke em.mesh_compute_invariants
+                invoke em.compute_invariants
                 addr_stack @t0, frame.inv
                 a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
-                invoke fm.f64_abs
+                invoke fm.abs
                 rad = r0
                 addr_stack @t0, frame.inv
                 a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
-                invoke fm.f64_abs
+                invoke fm.abs
                 a0 := r0
                 a1 = rad
-                invoke fm.f64_max
+                invoke fm.max
                 rad = r0
                 addr_stack @t0, frame.inv
                 a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
-                invoke fm.f64_abs
+                invoke fm.abs
                 a0 := r0
                 a1 = rad
-                invoke fm.f64_max
+                invoke fm.max
                 rad = r0
                 addr_stack @t0, frame.inv
                 a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
-                invoke fm.f64_abs
+                invoke fm.abs
                 a0 := r0
                 a1 = rad
-                invoke fm.f64_max
+                invoke fm.max
                 a0 := r0
                 movi @a1, 0x3FF8000000000000    // 1.5
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 movi @a1, fm.F64_ONE
-                invoke fm.f64_max
+                invoke fm.max
                 rad = r0
             end
 
@@ -2867,7 +2867,7 @@ _eval_swirl_op:
                 mem32[a0 + drw.DrawStroke.pt_count] = t0:32
                 a1 = amp
                 a2 = rad
-                invoke drw.drawing_fx_swirl
+                invoke drw.fx_swirl
 
                 j = 0
                 t1 = mem64[stack + frame.batch_n]
@@ -2918,16 +2918,16 @@ _eval_m6_rig_op:
 
             a0 = mp
             addr_stack @a1, frame.inv
-            invoke em.mesh_compute_invariants
+            invoke em.compute_invariants
 
             // cx = (min_x + max_x)/2, cy = (min_y + max_y)/2, z0 = min_z, z1 = (min_z+max_z)/2, z2 = max_z
             addr_stack @t0, frame.inv
             a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
             a1 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
-            invoke fm.f64_add
+            invoke fm.add
             a0 := r0
             movi @a1, 0x3FE0000000000000
-            invoke fm.f64_mul
+            invoke fm.mul
             addr_stack @t0, frame.h0
             mem64[t0 + 0] = r0
             addr_stack @t0, frame.h1
@@ -2938,10 +2938,10 @@ _eval_m6_rig_op:
             addr_stack @t0, frame.inv
             a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
             a1 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
-            invoke fm.f64_add
+            invoke fm.add
             a0 := r0
             movi @a1, 0x3FE0000000000000
-            invoke fm.f64_mul
+            invoke fm.mul
             addr_stack @t0, frame.h0
             mem64[t0 + 8] = r0
             addr_stack @t0, frame.h1
@@ -2956,10 +2956,10 @@ _eval_m6_rig_op:
             mem64[t1 + 16] = a0
             addr_stack @t1, frame.h2
             mem64[t1 + 16] = a1
-            invoke fm.f64_add
+            invoke fm.add
             a0 := r0
             movi @a1, 0x3FE0000000000000
-            invoke fm.f64_mul
+            invoke fm.mul
             addr_stack @t0, frame.h1
             mem64[t0 + 16] = r0
 
@@ -2980,7 +2980,7 @@ _eval_m6_rig_op:
             // Clone rest mesh & allocate SkinVertex array
             addr_stack @a0, frame.rest_m
             a1 = mp
-            invoke em.mesh_clone
+            invoke em.clone
             if r0 ~= 0 then
                 // propagate error
             else
@@ -2999,7 +2999,7 @@ _eval_m6_rig_op:
                 invoke linux.mmap_anon
                 if r0 <s 0 then
                     addr_stack @a0, frame.rest_m
-                    invoke em.mesh_free
+                    invoke em.free
                     r0 = abi0.REGI_ERR_OOM
                 else
                     mem64[stack + frame.sv_p] = r0
@@ -3028,7 +3028,7 @@ _eval_m6_rig_op:
                         // skin_twist(deg) around Z
                         a0 = mem64[stack + frame.v0]
                         movi @a1, 0x3F91DF46A2529D39    // pi/180
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         addr_stack @a0, frame.axv
                         t0 = 0
@@ -3057,7 +3057,7 @@ _eval_m6_rig_op:
                     a1 = mem64[stack + frame.sv_sz]
                     invoke linux.munmap
                     addr_stack @a0, frame.rest_m
-                    invoke em.mesh_free
+                    invoke em.free
                     r0 = abi0.REGI_OK
                 end
             end
@@ -3087,7 +3087,7 @@ _eval_make_m7_prim:
                 a0 = mp
                 movi @a1, 512
                 movi @a2, 1024
-                invoke em.mesh_init
+                invoke em.init
                 if r0 == 0 then
                     addr_stack @a0, frame.pts
                     movi @a1, 576
@@ -3098,11 +3098,11 @@ _eval_make_m7_prim:
 
                     a0 = mem64[stack + frame.v0]
                     movi @a1, 0x3FE0000000000000        // 0.5
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.half] = r0
                     a0 = mem64[stack + frame.v0]
                     movi @a1, 0x4020000000000000        // 8.0
-                    invoke fm.f64_div
+                    invoke fm.div
                     mem64[stack + frame.step] = r0
 
                     i = 0
@@ -3115,45 +3115,45 @@ _eval_make_m7_prim:
 
                         // x = -half + i * step
                         a0 = i
-                        invoke fm.i64_to_f64
+                        invoke fm.from_i64
                         a0 := r0
                         a1 = mem64[stack + frame.step]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         a1 = mem64[stack + frame.half]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         mem64[ptr + drw.DrawPoint.x] = r0
 
                         // y = 0.25 * len * sin(i * 0.785398)
                         a0 = i
-                        invoke fm.i64_to_f64
+                        invoke fm.from_i64
                         a0 := r0
                         movi @a1, 0x3FE921FB54442D18    // pi/4
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_sin
+                        invoke fm.sin
                         a0 := r0
                         a1 = mem64[stack + frame.v1]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[ptr + drw.DrawPoint.y] = r0
 
                         // pressure radius = (0.45 + 0.55 * sin(i * pi / 8)) * rad
                         a0 = i
-                        invoke fm.i64_to_f64
+                        invoke fm.from_i64
                         a0 := r0
                         movi @a1, 0x3FD921FB54442D18    // pi/8
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_sin
+                        invoke fm.sin
                         a0 := r0
                         movi @a1, 0x3FE199999999999A    // 0.55
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, 0x3FDCCCCCCCCCCCCD    // 0.45
-                        invoke fm.f64_add
+                        invoke fm.add
                         a0 := r0
                         a1 = mem64[stack + frame.v2]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[ptr + drw.DrawPoint.radius] = r0
 
                         movi @t0, 0x3FF0000000000000
@@ -3175,18 +3175,18 @@ _eval_make_m7_prim:
                     addr_stack @a0, frame.stk
                     a1 = mem64[stack + frame.v1]
                     movi @a2, 0x3FE921FB54442D18        // freq = pi/4
-                    invoke drw.drawing_fx_wave
+                    invoke drw.fx_wave
 
                     addr_stack @a0, frame.stk
                     a1 = mp
-                    invoke drw.drawing_stroke_to_mesh
+                    invoke drw.stroke_to_mesh
                 end
             when 1 then
                 // stroke_loop(R=v0, rad=v1, wave=v2): 12-pt closed genus-1 Drawing loop!
                 a0 = mp
                 movi @a1, 512
                 movi @a2, 1024
-                invoke em.mesh_init
+                invoke em.init
                 if r0 == 0 then
                     addr_stack @a0, frame.pts
                     movi @a1, 576
@@ -3204,23 +3204,23 @@ _eval_make_m7_prim:
                         ptr += t0
 
                         a0 = i
-                        invoke fm.i64_to_f64
+                        invoke fm.from_i64
                         a0 := r0
                         movi @a1, 0x3FE0C152382D7365    // 2*pi/12 = pi/6
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[stack + frame.ang] = r0
                         a0 := r0
-                        invoke fm.f64_cos
+                        invoke fm.cos
                         a0 := r0
                         a1 = mem64[stack + frame.v0]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[ptr + drw.DrawPoint.x] = r0
 
                         a0 = mem64[stack + frame.ang]
-                        invoke fm.f64_sin
+                        invoke fm.sin
                         a0 := r0
                         a1 = mem64[stack + frame.v0]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[ptr + drw.DrawPoint.y] = r0
 
                         t0 = mem64[stack + frame.v1]
@@ -3246,24 +3246,24 @@ _eval_make_m7_prim:
                     addr_stack @a0, frame.stk
                     a1 = mem64[stack + frame.v2]
                     movi @a2, 0x3FF0C152382D7365        // freq = pi/3 (2 full waves around loop!)
-                    invoke drw.drawing_fx_wave
+                    invoke drw.fx_wave
 
                     addr_stack @a0, frame.stk
                     a1 = mp
-                    invoke drw.drawing_stroke_to_mesh
+                    invoke drw.stroke_to_mesh
                 end
             when 3 then
                 // stroke_fill(radius=v0, thick=v1): 12-pt closed filled Drawing slab via drw.drawing_fill_to_mesh!
                 a0 = mem64[stack + frame.v0]
                 movi @a1, fm.F64_EPS
-                invoke fm.f64_cmp_le
+                invoke fm.cmp_le
                 if r0 ~= 0 then
                     movi @t0, 0x3FE0000000000000        // default radius = 0.5
                     mem64[stack + frame.v0] = t0
                 end
                 a0 = mem64[stack + frame.v1]
                 movi @a1, fm.F64_EPS
-                invoke fm.f64_cmp_le
+                invoke fm.cmp_le
                 if r0 ~= 0 then
                     movi @t0, 0x3FB999999999999A        // default thick = 0.1
                     mem64[stack + frame.v1] = t0
@@ -3285,23 +3285,23 @@ _eval_make_m7_prim:
                     ptr += t0
 
                     a0 = i
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a0 := r0
                     movi @a1, 0x3FE0C152382D7365        // pi/6
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.ang] = r0
                     a0 := r0
-                    invoke fm.f64_cos
+                    invoke fm.cos
                     a0 := r0
                     a1 = mem64[stack + frame.v0]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[ptr + drw.DrawPoint.x] = r0
 
                     a0 = mem64[stack + frame.ang]
-                    invoke fm.f64_sin
+                    invoke fm.sin
                     a0 := r0
                     a1 = mem64[stack + frame.v0]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[ptr + drw.DrawPoint.y] = r0
 
                     movi @t0, 0x3FB999999999999A        // radius = 0.1
@@ -3327,7 +3327,7 @@ _eval_make_m7_prim:
                 addr_stack @a0, frame.stk
                 a1 = mp
                 a2 = mem64[stack + frame.v1]
-                invoke drw.drawing_fill_to_mesh
+                invoke drw.fill_to_mesh
             else
                 // kind == 2: cloth_drape(size=v0, sph_r=v1, steps=v2): 6x6 XPBD cloth dropped over sphere -> watertight slab!
                 movi @a0, 8192                          // 36*80=2880 B particles + 60*32=1920 B constraints
@@ -3341,16 +3341,16 @@ _eval_make_m7_prim:
                     // Initialize 6x6 grid of particles at z = sph_r + 0.18
                     a0 = mem64[stack + frame.v0]
                     movi @a1, 0x3FE0000000000000        // 0.5
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.half] = r0
                     a0 = mem64[stack + frame.v0]
                     movi @a1, 0x4014000000000000        // 5.0 intervals
-                    invoke fm.f64_div
+                    invoke fm.div
                     mem64[stack + frame.step] = r0
 
                     a0 = mem64[stack + frame.v1]
                     movi @a1, 0x3FC70A3D70A3D70A        // +0.18 above sphere top
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.ang] = r0       // init_z
 
                     t0 = 0
@@ -3370,23 +3370,23 @@ _eval_make_m7_prim:
                             ptr += a0
 
                             a0 = t0
-                            invoke fm.i64_to_f64
+                            invoke fm.from_i64
                             a0 := r0
                             a1 = mem64[stack + frame.step]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[stack + frame.half]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.p0] = r0
 
                             a0 = mem64[stack + frame.iy]
-                            invoke fm.i64_to_f64
+                            invoke fm.from_i64
                             a0 := r0
                             a1 = mem64[stack + frame.step]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[stack + frame.half]
-                            invoke fm.f64_sub
+                            invoke fm.sub
 
                             a2 = r0
                             a0 = ptr
@@ -3478,7 +3478,7 @@ _eval_make_m7_prim:
                     movi @t0, 0x3FEEB851EB851EB8        // damping = 0.96
                     mem64[a0 + cloth.ClothParams.damping] = t0
                     a0 = mem64[stack + frame.v1]
-                    invoke fm.f64_neg
+                    invoke fm.neg
                     addr_stack @a1, frame.cpar
                     mem64[a1 + cloth.ClothParams.floor_z] = r0
                     t0 = mem64[stack + frame.v1]
@@ -3489,7 +3489,7 @@ _eval_make_m7_prim:
                     mem32[a1 + cloth.ClothParams.use_sphere] = t0:32
 
                     a0 = mem64[stack + frame.v2]
-                    invoke fm.f64_to_i64_trunc
+                    invoke fm.to_i64_trunc
                     if r0 <s 1 then
                         r0 = 20
                     end
@@ -3517,7 +3517,7 @@ _eval_make_m7_prim:
                     a0 = mp
                     movi @a1, 128
                     movi @a2, 256
-                    invoke em.mesh_init
+                    invoke em.init
                     if r0 == 0 then
                         // Top 36 verts (+0.03 Z)
                         i = 0
@@ -3529,12 +3529,12 @@ _eval_make_m7_prim:
                             ptr += a0
                             a0 = mem64[ptr + cloth.Particle.pz]
                             movi @a1, 0x3F9EB851EB851EB8    // +0.03
-                            invoke fm.f64_add
+                            invoke fm.add
                             a3 = r0
                             a0 = mp
                             a1 = mem64[ptr + cloth.Particle.px]
                             a2 = mem64[ptr + cloth.Particle.py]
-                            invoke em.mesh_add_vert
+                            invoke em.add_vertex
                             i += 1
                         end
                         // Bottom 36 verts (-0.03 Z)
@@ -3547,12 +3547,12 @@ _eval_make_m7_prim:
                             ptr += a0
                             a0 = mem64[ptr + cloth.Particle.pz]
                             movi @a1, 0x3F9EB851EB851EB8    // -0.03
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a3 = r0
                             a0 = mp
                             a1 = mem64[ptr + cloth.Particle.px]
                             a2 = mem64[ptr + cloth.Particle.py]
-                            invoke em.mesh_add_vert
+                            invoke em.add_vertex
                             i += 1
                         end
 
@@ -3584,13 +3584,13 @@ _eval_make_m7_prim:
                                 a2 = mem64[stack + frame.p1]
                                 a3 = mem64[stack + frame.p2]
                                 a4 = 1
-                                invoke em.mesh_add_tri
+                                invoke em.add_triangle
                                 a0 = mp
                                 a1 = mem64[stack + frame.p0]
                                 a2 = mem64[stack + frame.p2]
                                 a3 = mem64[stack + frame.p3]
                                 a4 = 1
-                                invoke em.mesh_add_tri
+                                invoke em.add_triangle
 
                                 // Bottom (-Z CW: p0+36, p2+36, p1+36 and p0+36, p3+36, p2+36)
                                 a0 = mp
@@ -3601,7 +3601,7 @@ _eval_make_m7_prim:
                                 a3 = mem64[stack + frame.p1]
                                 a3 += 36
                                 a4 = 1
-                                invoke em.mesh_add_tri
+                                invoke em.add_triangle
                                 a0 = mp
                                 a1 = mem64[stack + frame.p0]
                                 a1 += 36
@@ -3610,7 +3610,7 @@ _eval_make_m7_prim:
                                 a3 = mem64[stack + frame.p2]
                                 a3 += 36
                                 a4 = 1
-                                invoke em.mesh_add_tri
+                                invoke em.add_triangle
 
                                 t0 = mem64[stack + frame.ix]
                                 t0 += 1
@@ -3632,7 +3632,7 @@ _eval_make_m7_prim:
                             a3 = i
                             a3 += 37
                             a4 = 1
-                            invoke em.mesh_add_tri
+                            invoke em.add_triangle
                             a0 = mp
                             a1 = i
                             a2 = i
@@ -3640,7 +3640,7 @@ _eval_make_m7_prim:
                             a3 = i
                             a3 += 1
                             a4 = 1
-                            invoke em.mesh_add_tri
+                            invoke em.add_triangle
 
                             // North edge (iy=5 -> base 30+i; outward +Y: top_i1, bot_i1, bot_i, top_i)
                             a0 = mp
@@ -3651,7 +3651,7 @@ _eval_make_m7_prim:
                             a3 = i
                             a3 += 66
                             a4 = 1
-                            invoke em.mesh_add_tri
+                            invoke em.add_triangle
                             a0 = mp
                             a1 = i
                             a1 += 31
@@ -3660,7 +3660,7 @@ _eval_make_m7_prim:
                             a3 = i
                             a3 += 30
                             a4 = 1
-                            invoke em.mesh_add_tri
+                            invoke em.add_triangle
 
                             // West edge (ix=0, y: 6*i -> 6*(i+1); outward -X: top_n, bot_n, bot_c, top_c)
                             ptr = i
@@ -3674,7 +3674,7 @@ _eval_make_m7_prim:
                             a3 = ptr
                             a3 += 36
                             a4 = 1
-                            invoke em.mesh_add_tri
+                            invoke em.add_triangle
                             a0 = mp
                             a1 = ptr
                             a1 += 6
@@ -3682,7 +3682,7 @@ _eval_make_m7_prim:
                             a2 += 36
                             a3 = ptr
                             a4 = 1
-                            invoke em.mesh_add_tri
+                            invoke em.add_triangle
 
                             // East edge (ix=5, y: 6*i+5 -> 6*(i+1)+5; outward +X: top_c, bot_c, bot_n, top_n)
                             ptr += 5
@@ -3693,7 +3693,7 @@ _eval_make_m7_prim:
                             a3 = ptr
                             a3 += 42
                             a4 = 1
-                            invoke em.mesh_add_tri
+                            invoke em.add_triangle
                             a0 = mp
                             a1 = ptr
                             a2 = ptr
@@ -3701,7 +3701,7 @@ _eval_make_m7_prim:
                             a3 = ptr
                             a3 += 6
                             a4 = 1
-                            invoke em.mesh_add_tri
+                            invoke em.add_triangle
 
                             i += 1
                         end
@@ -3752,7 +3752,7 @@ eval_script:
             // Take O(1) StoreSavepoint so any failing statement leaves tx completely clean!
             a0 = tx
             addr_stack @a1, frame.spv
-            invoke store.store_tx_savepoint
+            invoke store.tx_savepoint
 
             // Main statement loop
             repeat
@@ -3896,14 +3896,14 @@ eval_script:
 
                             a0 = mem64[stack + frame.tmp_a]
                             addr_stack @a1, frame.inv_a
-                            invoke em.mesh_compute_invariants
+                            invoke em.compute_invariants
                             a0 = mem64[stack + frame.tmp_b]
                             addr_stack @a1, frame.inv_b
-                            invoke em.mesh_compute_invariants
+                            invoke em.compute_invariants
                             addr_stack @a0, frame.inv_a
                             addr_stack @a1, frame.inv_b
                             movi @a2, 0x3EB0C6F7A0B5ED8D
-                            invoke em.mesh_check_contact
+                            invoke em.check_contact
                             mem64[stack + frame.arg_v0] = r0
                             mem64[stack + frame.arg_v1] = r1
 
@@ -4369,7 +4369,7 @@ eval_script:
                                             break
                                         end
                                         a0 := r0
-                                        invoke fm.f64_to_i64_trunc
+                                        invoke fm.to_i64_trunc
                                         if r0 <s 6 then
                                             r0 = 6
                                         elseif r0 >s 64 then
@@ -4500,7 +4500,7 @@ eval_script:
                                     a1 = mem64[stack + frame.arg_v0]
                                     a2 = mem64[stack + frame.arg_v1]
                                     a3 = mem64[stack + frame.arg_v2]
-                                    invoke em.mesh_make_box
+                                    invoke em.make_box
                                 else
                                     a0 = mem64[stack + frame.kw_p]
                                     a1 = mem64[stack + frame.kw_l]
@@ -4515,7 +4515,7 @@ eval_script:
                                         if a3 == 0 then
                                             a3 = 24
                                         end
-                                        invoke em.mesh_make_cyl
+                                        invoke em.make_cylinder
                                     else
                                         a0 = mem64[stack + frame.kw_p]
                                         a1 = mem64[stack + frame.kw_l]
@@ -4530,7 +4530,7 @@ eval_script:
                                             if a3 == 0 then
                                                 a3 = 24
                                             end
-                                            invoke em.mesh_make_cone
+                                            invoke em.make_cone
                                         else
                                             a0 = mem64[stack + frame.kw_p]
                                             a1 = mem64[stack + frame.kw_l]
@@ -4551,7 +4551,7 @@ eval_script:
                                                         a3 = 4
                                                     end
                                                 end
-                                                invoke em.mesh_make_sphere
+                                                invoke em.make_sphere
                                             else
                                                 a0 = mem64[stack + frame.kw_p]
                                                 a1 = mem64[stack + frame.kw_l]
@@ -4562,7 +4562,7 @@ eval_script:
                                                     a0 = mp
                                                     a1 = mem64[stack + frame.arg_v0]
                                                     a2 = mem64[stack + frame.arg_v1]
-                                                    invoke em.mesh_make_plane
+                                                    invoke em.make_plane
                                                 else
                                                     a0 = mem64[stack + frame.kw_p]
                                                     a1 = mem64[stack + frame.kw_l]
@@ -4713,7 +4713,7 @@ eval_script:
                                 end
                                 a1 = r0
                                 a0 = mp
-                                invoke em.mesh_clone
+                                invoke em.clone
                             end
 
                             // ==== Pipeline Operator Loop: ('|' op(...))* ====
@@ -4812,9 +4812,9 @@ eval_script:
                                     a0 = mp
                                     a2 = mem64[stack + frame.tmp_b]
                                     addr_stack @a3, frame.tmp_mesh
-                                    invoke csg.csg_boolean
+                                    invoke csg.boolean
                                     a0 = mp
-                                    invoke em.mesh_free
+                                    invoke em.free
                                     a0 = mp
                                     addr_stack @a1, frame.tmp_mesh
                                     a2 = abi0.EditMesh.SIZE
@@ -4844,9 +4844,9 @@ eval_script:
                                     a0 = mp
                                     a2 = csg.CsgOp.UNION
                                     addr_stack @a3, frame.tmp_mesh
-                                    invoke csg.csg_boolean
+                                    invoke csg.boolean
                                     a0 = mp
-                                    invoke em.mesh_free
+                                    invoke em.free
                                     a0 = mp
                                     addr_stack @a1, frame.tmp_mesh
                                     a2 = abi0.EditMesh.SIZE
@@ -4876,9 +4876,9 @@ eval_script:
                                     a0 = mp
                                     a2 = csg.CsgOp.INTERSECT
                                     addr_stack @a3, frame.tmp_mesh
-                                    invoke csg.csg_boolean
+                                    invoke csg.boolean
                                     a0 = mp
-                                    invoke em.mesh_free
+                                    invoke em.free
                                     a0 = mp
                                     addr_stack @a1, frame.tmp_mesh
                                     a2 = abi0.EditMesh.SIZE
@@ -4900,9 +4900,9 @@ eval_script:
                                     a1 = r0
                                     a0 = mp
                                     addr_stack @a2, frame.tmp_mesh
-                                    invoke csg.mesh_bevel
+                                    invoke csg.bevel
                                     a0 = mp
-                                    invoke em.mesh_free
+                                    invoke em.free
                                     a0 = mp
                                     addr_stack @a1, frame.tmp_mesh
                                     a2 = abi0.EditMesh.SIZE
@@ -4924,9 +4924,9 @@ eval_script:
                                     a1 = r0
                                     a0 = mp
                                     addr_stack @a2, frame.tmp_mesh
-                                    invoke csg.mesh_shell
+                                    invoke csg.shell
                                     a0 = mp
-                                    invoke em.mesh_free
+                                    invoke em.free
                                     a0 = mp
                                     addr_stack @a1, frame.tmp_mesh
                                     a2 = abi0.EditMesh.SIZE
@@ -4943,7 +4943,7 @@ eval_script:
                                     a2 = 0
                                     a3 = 0
                                     a4 = 1
-                                    invoke mods.mod_apply_mesh
+                                    invoke mods.apply_mesh
                                 else
                                 a0 = mem64[stack + frame.kw_p]
                                 a1 = mem64[stack + frame.kw_l]
@@ -4956,7 +4956,7 @@ eval_script:
                                     a2 = 0
                                     a3 = 0
                                     a4 = 0
-                                    invoke mods.mod_apply_mesh
+                                    invoke mods.apply_mesh
                                 else
                                 a0 = mem64[stack + frame.kw_p]
                                 a1 = mem64[stack + frame.kw_l]
@@ -4976,7 +4976,7 @@ eval_script:
                                     a1 = mp
                                     a3 = 0
                                     a4 = 0
-                                    invoke mods.mod_apply_mesh
+                                    invoke mods.apply_mesh
                                 else
                                 a0 = mem64[stack + frame.kw_p]
                                 a1 = mem64[stack + frame.kw_l]
@@ -4996,7 +4996,7 @@ eval_script:
                                     a1 = mp
                                     a3 = 0
                                     a4 = 0
-                                    invoke mods.mod_apply_mesh
+                                    invoke mods.apply_mesh
                                 else
                                 a0 = mem64[stack + frame.kw_p]
                                 a1 = mem64[stack + frame.kw_l]
@@ -5016,7 +5016,7 @@ eval_script:
                                     a1 = mp
                                     a3 = 0
                                     a4 = 0
-                                    invoke mods.mod_apply_mesh
+                                    invoke mods.apply_mesh
                                 else
                                 a0 = mem64[stack + frame.kw_p]
                                 a1 = mem64[stack + frame.kw_l]
@@ -5036,7 +5036,7 @@ eval_script:
                                     a1 = mp
                                     a3 = 0
                                     a4 = 0
-                                    invoke mods.mod_apply_mesh
+                                    invoke mods.apply_mesh
                                 else
                                 a0 = mem64[stack + frame.kw_p]
                                 a1 = mem64[stack + frame.kw_l]
@@ -5052,7 +5052,7 @@ eval_script:
                                         break
                                     end
                                     a0 := r0
-                                    invoke fm.f64_to_i64_trunc
+                                    invoke fm.to_i64_trunc
                                     mem64[stack + frame.tmp_a] = r0
                                     a0 = curp
                                     invoke _cur_skip_ws
@@ -5078,7 +5078,7 @@ eval_script:
                                     a1 = mp
                                     a3 = 0
                                     a4 = mem64[stack + frame.tmp_a]
-                                    invoke mods.mod_apply_mesh
+                                    invoke mods.apply_mesh
                                 else
                                 a0 = sess
                                 a1 = curp
@@ -5194,7 +5194,7 @@ eval_script:
                                     end
                                     a1 = r0
                                     a0 = mp
-                                    invoke em.mesh_on
+                                    invoke em.place_on
                                 else
                                     a0 = mem64[stack + frame.kw_p]
                                     a1 = mem64[stack + frame.kw_l]
@@ -5283,7 +5283,7 @@ eval_script:
                                         a0 = mp
                                         a1 = mem64[stack + frame.tmp_a]
                                         a2 = mem64[stack + frame.arg_v0]
-                                        invoke em.mesh_align
+                                        invoke em.align_to
                                     else
                                         a0 = mem64[stack + frame.kw_p]
                                         a1 = mem64[stack + frame.kw_l]
@@ -5703,7 +5703,7 @@ eval_script:
                                                     a1 = mem64[stack + frame.arg_v0]
                                                     a2 = mem64[stack + frame.arg_v1]
                                                     a3 = mem64[stack + frame.arg_v2]
-                                                    invoke em.mesh_move
+                                                    invoke em.move
                                                     t0 = mem32[mp + abi0.EditMesh.flags]
                                                     t0 &= abi0.MESH_FLAG_HAS_EXTRA
                                                     if t0 ~= 0 then
@@ -5711,17 +5711,17 @@ eval_script:
                                                         if t1 ~= 0 then
                                                             a0 = mem64[t1 + abi0.MeshExtra.post_tx]
                                                             a1 = mem64[stack + frame.arg_v0]
-                                                            invoke fm.f64_add
+                                                            invoke fm.add
                                                             t1 = mem64[mp + abi0.EditMesh.name_off]
                                                             mem64[t1 + abi0.MeshExtra.post_tx] = r0
                                                             a0 = mem64[t1 + abi0.MeshExtra.post_ty]
                                                             a1 = mem64[stack + frame.arg_v1]
-                                                            invoke fm.f64_add
+                                                            invoke fm.add
                                                             t1 = mem64[mp + abi0.EditMesh.name_off]
                                                             mem64[t1 + abi0.MeshExtra.post_ty] = r0
                                                             a0 = mem64[t1 + abi0.MeshExtra.post_tz]
                                                             a1 = mem64[stack + frame.arg_v2]
-                                                            invoke fm.f64_add
+                                                            invoke fm.add
                                                             t1 = mem64[mp + abi0.EditMesh.name_off]
                                                             mem64[t1 + abi0.MeshExtra.post_tz] = r0
                                                         end
@@ -5737,7 +5737,7 @@ eval_script:
                                                         a1 = mem64[stack + frame.arg_v0]
                                                         a2 = mem64[stack + frame.arg_v1]
                                                         a3 = mem64[stack + frame.arg_v2]
-                                                        invoke em.mesh_rot_xyz
+                                                        invoke em.rotate_xyz
                                                         t0 = mem32[mp + abi0.EditMesh.flags]
                                                         t0 &= abi0.MESH_FLAG_HAS_EXTRA
                                                         if t0 ~= 0 then
@@ -5745,11 +5745,11 @@ eval_script:
                                                             if t1 ~= 0 then
                                                                 a0 = mem64[stack + frame.arg_v2]
                                                                 movi @a1, 0x3F91DF46A2529D39    // deg -> rad
-                                                                invoke fm.f64_mul
+                                                                invoke fm.mul
                                                                 t1 = mem64[mp + abi0.EditMesh.name_off]
                                                                 a0 := r0
                                                                 a1 = mem64[t1 + abi0.MeshExtra.post_rot_z]
-                                                                invoke fm.f64_add
+                                                                invoke fm.add
                                                                 t1 = mem64[mp + abi0.EditMesh.name_off]
                                                                 mem64[t1 + abi0.MeshExtra.post_rot_z] = r0
                                                             end
@@ -5772,7 +5772,7 @@ eval_script:
                                                                 a3 = mem64[stack + frame.arg_v2]
                                                             end
                                                             a0 = mp
-                                                            invoke em.mesh_scale
+                                                            invoke em.scale
                                                         else
                                                             t0 = abi0.REGI_ERR_PARSE
                                                             mem64[stack + frame.status] = t0
@@ -5900,10 +5900,10 @@ eval_script:
                                 // Automatic Domain Invariant Gate on persistent record!
                                 a0 = mp
                                 addr_stack @a1, frame.inv_a
-                                invoke em.mesh_compute_invariants
+                                invoke em.compute_invariants
                                 addr_stack @a0, frame.inv_a
                                 a1 = mem64[stack + frame.cur_intent]
-                                invoke em.mesh_check_intent
+                                invoke em.check_intent
                                 if r0 ~= 0 then
                                     mem64[stack + frame.status] = r0
                                     break
@@ -5912,13 +5912,13 @@ eval_script:
                                 // Compute BLAKE3-128 geo_hash & mat_hash
                                 a0 = mp
                                 addr_stack @a1, frame.h_geo
-                                invoke em.mesh_hash_geo
+                                invoke em.hash_geometry
 
                                 a0 = mp
                                 a0 += abi0.EditMesh.mat_rgba
                                 a1 = 8
                                 addr_stack @a2, frame.h_mat
-                                invoke store.store_hash_128
+                                invoke store.hash_128
 
                                 // Upsert into StoreTx!
                                 addr_stack @a0, frame.ua
@@ -5944,7 +5944,7 @@ eval_script:
                                 a0 = mem64[sess + EvalSession.store_ptr]
                                 a1 = tx
                                 addr_stack @a2, frame.ua
-                                invoke store.store_tx_upsert
+                                invoke store.tx_upsert
                                 if r1 ~= 0 then
                                     mem64[stack + frame.status] = r1
                                     break
@@ -5984,7 +5984,7 @@ eval_script:
                         end
                     end
                     a0 = mp
-                    invoke em.mesh_free
+                    invoke em.free
                     a0 = sess
                     a0 += EvalSession.mesh_pool
                     a1 = mp
@@ -5996,7 +5996,7 @@ eval_script:
                 a0 = mem64[sess + EvalSession.store_ptr]
                 a1 = tx
                 addr_stack @a2, frame.spv
-                invoke store.store_tx_rollback
+                invoke store.tx_rollback
 
                 a0 = outb
                 invoke bb.reset

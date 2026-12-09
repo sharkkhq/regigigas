@@ -116,7 +116,7 @@ end
 // ---- Public Contracts ----
 
 // warp_cage_build_box6(arg0=*WarpCage, arg1=*u64 rest_8x3, arg2=*u64 def_8x3, arg3=*TetCell tets_6, arg4=half_ext_f64)
-contract warp_cage_build_box6
+contract build_box6
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
     clobbers  abi.volatile, flags
@@ -125,7 +125,7 @@ contract warp_cage_build_box6
 end
 
 // warp_cage_certify(arg0=*WarpCage) -> ret0=REGI_OK | REGI_ERR_INVAL | SDF_WARP_UNCERTIFIED
-contract warp_cage_certify
+contract certify
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -134,7 +134,7 @@ contract warp_cage_certify
 end
 
 // warp_cage_pullback(arg0=*WarpCage, arg1=*Vec3 world_p, arg2=*Vec3 out_rest_p, arg3=*u64 out_lip) -> ret0=tet_idx | -1
-contract warp_cage_pullback
+contract pullback
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -143,7 +143,7 @@ contract warp_cage_pullback
 end
 
 // warp_cage_eval_mesh_sdf(arg0=*WarpCage, arg1=*EditMesh rest_mesh, arg2=*Vec3 world_p, arg3=*msdf.MeshSdfHit out_hit) -> ret0=safe_signed_dist_f64
-contract warp_cage_eval_mesh_sdf
+contract eval_mesh_sdf
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -167,55 +167,55 @@ _wc_mat3_det:
             // c00 = m4*m8 - m5*m7
             a0 = mem64[mp + 32]
             a1 = mem64[mp + 64]
-            invoke fm.f64_mul
+            invoke fm.mul
             tmp = r0
             a0 = mem64[mp + 40]
             a1 = mem64[mp + 56]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = tmp
-            invoke fm.f64_sub
+            invoke fm.sub
             a1 = r0
             a0 = mem64[mp + 0]
-            invoke fm.f64_mul
+            invoke fm.mul
             acc = r0
 
             // c01 = m5*m6 - m3*m8
             a0 = mem64[mp + 40]
             a1 = mem64[mp + 48]
-            invoke fm.f64_mul
+            invoke fm.mul
             tmp = r0
             a0 = mem64[mp + 24]
             a1 = mem64[mp + 64]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = tmp
-            invoke fm.f64_sub
+            invoke fm.sub
             a1 = r0
             a0 = mem64[mp + 8]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = acc
-            invoke fm.f64_add
+            invoke fm.add
             acc = r0
 
             // c02 = m3*m7 - m4*m6
             a0 = mem64[mp + 24]
             a1 = mem64[mp + 56]
-            invoke fm.f64_mul
+            invoke fm.mul
             tmp = r0
             a0 = mem64[mp + 32]
             a1 = mem64[mp + 48]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = tmp
-            invoke fm.f64_sub
+            invoke fm.sub
             a1 = r0
             a0 = mem64[mp + 16]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = acc
-            invoke fm.f64_add
+            invoke fm.add
         end
         ret
     end
@@ -233,151 +233,151 @@ _wc_mat3_inv:
 
             // inv_det = 1.0 / det
             movi @a0, WC_F64_ONE
-            invoke fm.f64_div
+            invoke fm.div
             inv_det = r0
 
             // out[0] = (m4*m8 - m5*m7) * inv_det
             a0 = mem64[mp + 32]
             a1 = mem64[mp + 64]
-            invoke fm.f64_mul
+            invoke fm.mul
             tmp = r0
             a0 = mem64[mp + 40]
             a1 = mem64[mp + 56]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = tmp
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             a1 = inv_det
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[op + 0] = r0
 
             // out[1] = (m2*m7 - m1*m8) * inv_det
             a0 = mem64[mp + 16]
             a1 = mem64[mp + 56]
-            invoke fm.f64_mul
+            invoke fm.mul
             tmp = r0
             a0 = mem64[mp + 8]
             a1 = mem64[mp + 64]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = tmp
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             a1 = inv_det
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[op + 8] = r0
 
             // out[2] = (m1*m5 - m2*m4) * inv_det
             a0 = mem64[mp + 8]
             a1 = mem64[mp + 40]
-            invoke fm.f64_mul
+            invoke fm.mul
             tmp = r0
             a0 = mem64[mp + 16]
             a1 = mem64[mp + 32]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = tmp
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             a1 = inv_det
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[op + 16] = r0
 
             // out[3] = (m5*m6 - m3*m8) * inv_det
             a0 = mem64[mp + 40]
             a1 = mem64[mp + 48]
-            invoke fm.f64_mul
+            invoke fm.mul
             tmp = r0
             a0 = mem64[mp + 24]
             a1 = mem64[mp + 64]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = tmp
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             a1 = inv_det
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[op + 24] = r0
 
             // out[4] = (m0*m8 - m2*m6) * inv_det
             a0 = mem64[mp + 0]
             a1 = mem64[mp + 64]
-            invoke fm.f64_mul
+            invoke fm.mul
             tmp = r0
             a0 = mem64[mp + 16]
             a1 = mem64[mp + 48]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = tmp
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             a1 = inv_det
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[op + 32] = r0
 
             // out[5] = (m2*m3 - m0*m5) * inv_det
             a0 = mem64[mp + 16]
             a1 = mem64[mp + 24]
-            invoke fm.f64_mul
+            invoke fm.mul
             tmp = r0
             a0 = mem64[mp + 0]
             a1 = mem64[mp + 40]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = tmp
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             a1 = inv_det
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[op + 40] = r0
 
             // out[6] = (m3*m7 - m4*m6) * inv_det
             a0 = mem64[mp + 24]
             a1 = mem64[mp + 56]
-            invoke fm.f64_mul
+            invoke fm.mul
             tmp = r0
             a0 = mem64[mp + 32]
             a1 = mem64[mp + 48]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = tmp
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             a1 = inv_det
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[op + 48] = r0
 
             // out[7] = (m1*m6 - m0*m7) * inv_det
             a0 = mem64[mp + 8]
             a1 = mem64[mp + 48]
-            invoke fm.f64_mul
+            invoke fm.mul
             tmp = r0
             a0 = mem64[mp + 0]
             a1 = mem64[mp + 56]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = tmp
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             a1 = inv_det
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[op + 56] = r0
 
             // out[8] = (m0*m4 - m1*m3) * inv_det
             a0 = mem64[mp + 0]
             a1 = mem64[mp + 32]
-            invoke fm.f64_mul
+            invoke fm.mul
             tmp = r0
             a0 = mem64[mp + 8]
             a1 = mem64[mp + 24]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = tmp
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             a1 = inv_det
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[op + 64] = r0
         end
         ret
@@ -421,7 +421,7 @@ _wc_mat3_mul:
                     a1 = mb
                     a1 += t1
                     a1 = mem64[a1 + 0]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.acc] = r0
 
                     // term 1: A[row,1] * B[1,col]
@@ -434,10 +434,10 @@ _wc_mat3_mul:
                     a1 = mb
                     a1 += t1
                     a1 = mem64[a1 + 24]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a1 = r0
                     a0 = mem64[stack + frame.acc]
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.acc] = r0
 
                     // term 2: A[row,2] * B[2,col]
@@ -450,10 +450,10 @@ _wc_mat3_mul:
                     a1 = mb
                     a1 += t1
                     a1 = mem64[a1 + 48]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a1 = r0
                     a0 = mem64[stack + frame.acc]
-                    invoke fm.f64_add
+                    invoke fm.add
 
                     // Store out[row*3 + col]
                     t0 = mem64[stack + frame.roff]
@@ -489,61 +489,61 @@ _wc_mat3_mul_vec3:
             // Row 0
             a0 = mem64[mp + 0]
             a1 = mem64[vp + 0]
-            invoke fm.f64_mul
+            invoke fm.mul
             acc = r0
             a0 = mem64[mp + 8]
             a1 = mem64[vp + 8]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = acc
-            invoke fm.f64_add
+            invoke fm.add
             acc = r0
             a0 = mem64[mp + 16]
             a1 = mem64[vp + 16]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = acc
-            invoke fm.f64_add
+            invoke fm.add
             mem64[op + 0] = r0
 
             // Row 1
             a0 = mem64[mp + 24]
             a1 = mem64[vp + 0]
-            invoke fm.f64_mul
+            invoke fm.mul
             acc = r0
             a0 = mem64[mp + 32]
             a1 = mem64[vp + 8]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = acc
-            invoke fm.f64_add
+            invoke fm.add
             acc = r0
             a0 = mem64[mp + 40]
             a1 = mem64[vp + 16]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = acc
-            invoke fm.f64_add
+            invoke fm.add
             mem64[op + 8] = r0
 
             // Row 2
             a0 = mem64[mp + 48]
             a1 = mem64[vp + 0]
-            invoke fm.f64_mul
+            invoke fm.mul
             acc = r0
             a0 = mem64[mp + 56]
             a1 = mem64[vp + 8]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = acc
-            invoke fm.f64_add
+            invoke fm.add
             acc = r0
             a0 = mem64[mp + 64]
             a1 = mem64[vp + 16]
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = acc
-            invoke fm.f64_add
+            invoke fm.add
             mem64[op + 16] = r0
         end
         ret
@@ -565,15 +565,15 @@ _wc_mat3_frob:
                 t0 <<= 3
                 a0 = mem64[mp + t0]
                 a1 = a0
-                invoke fm.f64_mul
+                invoke fm.mul
                 a1 = r0
                 a0 = acc
-                invoke fm.f64_add
+                invoke fm.add
                 acc = r0
                 idx += 1
             end
             a0 = acc
-            invoke fm.f64_sqrt
+            invoke fm.sqrt
         end
         ret
     end
@@ -594,7 +594,7 @@ _wc_mat3_spectral:
             mem64[stack + frame.frob] = r0
             a0 := r0
             movi @a1, WC_F64_TINY
-            invoke fm.f64_cmp_le
+            invoke fm.cmp_le
             if r0 ~= 0 then
                 r0 = mem64[stack + frame.frob]
             else
@@ -618,10 +618,10 @@ _wc_mat3_spectral:
                             t1 <<= 3
                             a0 = mem64[mp + t0]
                             a1 = mem64[mp + t1]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a1 = r0
                             a0 = mem64[stack + frame.acc]
-                            invoke fm.f64_add
+                            invoke fm.add
                             mem64[stack + frame.acc] = r0
                             k += 1
                         end
@@ -644,7 +644,7 @@ _wc_mat3_spectral:
                 a1 = mem64[t0 + 32]             // G[1,1]
                 k = 0
                 mem64[stack + frame.acc] = a0
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 ~= 0 then
                     k = 1
                     addr_stack @t0, frame.g
@@ -654,7 +654,7 @@ _wc_mat3_spectral:
                 addr_stack @t0, frame.g
                 a0 = mem64[stack + frame.acc]
                 a1 = mem64[t0 + 64]             // G[2,2]
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 ~= 0 then
                     k = 2
                 end
@@ -681,30 +681,30 @@ _wc_mat3_spectral:
                     a1 = a0
                     invoke fm.vec3_dot
                     a0 := r0
-                    invoke fm.f64_sqrt
+                    invoke fm.sqrt
                     mem64[stack + frame.norm] = r0
                     a0 := r0
                     movi @a1, WC_F64_TINY
-                    invoke fm.f64_cmp_gt
+                    invoke fm.cmp_gt
                     if r0 ~= 0 then
                         addr_stack @t0, frame.w
                         a0 = mem64[t0 + 0]
                         a1 = mem64[stack + frame.norm]
-                        invoke fm.f64_div
+                        invoke fm.div
                         addr_stack @t1, frame.v
                         mem64[t1 + 0] = r0
 
                         addr_stack @t0, frame.w
                         a0 = mem64[t0 + 8]
                         a1 = mem64[stack + frame.norm]
-                        invoke fm.f64_div
+                        invoke fm.div
                         addr_stack @t1, frame.v
                         mem64[t1 + 8] = r0
 
                         addr_stack @t0, frame.w
                         a0 = mem64[t0 + 16]
                         a1 = mem64[stack + frame.norm]
-                        invoke fm.f64_div
+                        invoke fm.div
                         addr_stack @t1, frame.v
                         mem64[t1 + 16] = r0
                     end
@@ -727,18 +727,18 @@ _wc_mat3_spectral:
                 invoke fm.vec3_dot
                 a1 = r0
                 a0 = mem64[stack + frame.acc]
-                invoke fm.f64_div
+                invoke fm.div
                 a0 := r0
                 a1 = 0
-                invoke fm.f64_max
+                invoke fm.max
                 a0 := r0
-                invoke fm.f64_sqrt
+                invoke fm.sqrt
                 a0 := r0
                 movi @a1, WC_F64_SAFETY
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[stack + frame.frob]
-                invoke fm.f64_min
+                invoke fm.min
             end
         end
         ret
@@ -747,7 +747,7 @@ _wc_mat3_spectral:
 // ---- 1. Canonical 6-Tet Conforming Cube Cage Builder (Kuhn Triangulation of [-h, +h]^3) ----
 // warp_cage_build_box6(arg0=*WarpCage, arg1=*u64 rest_8x3, arg2=*u64 def_8x3, arg3=*TetCell tets_6, arg4=half_ext_f64)
 align 4
-warp_cage_build_box6:
+build_box6:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -763,7 +763,7 @@ warp_cage_build_box6:
 
             // Compute -h
             a0 = a4
-            invoke fm.f64_neg
+            invoke fm.neg
             mem64[stack + frame.neg_h] = r0
 
             // Zero WarpCage (64 B) and 6 TetCells (1536 B)
@@ -916,7 +916,7 @@ warp_cage_build_box6:
 // ---- 2. Orientation & Lipschitz Certification ----
 // warp_cage_certify(arg0=*WarpCage) -> ret0=REGI_OK | SDF_WARP_UNCERTIFIED
 align 4
-warp_cage_certify:
+certify:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -1056,21 +1056,21 @@ warp_cage_certify:
                     t0 = mem64[stack + frame.v1p]
                     a0 = mem64[t0 + 0]
                     a1 = mem64[tet + TetCell.r0 + 0]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t1, frame.r_edge
                     mem64[t1 + 0] = r0
 
                     t0 = mem64[stack + frame.v1p]
                     a0 = mem64[t0 + 8]
                     a1 = mem64[tet + TetCell.r0 + 8]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t1, frame.r_edge
                     mem64[t1 + 24] = r0
 
                     t0 = mem64[stack + frame.v1p]
                     a0 = mem64[t0 + 16]
                     a1 = mem64[tet + TetCell.r0 + 16]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t1, frame.r_edge
                     mem64[t1 + 48] = r0
 
@@ -1078,21 +1078,21 @@ warp_cage_certify:
                     t0 = mem64[stack + frame.v2p]
                     a0 = mem64[t0 + 0]
                     a1 = mem64[tet + TetCell.r0 + 0]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t1, frame.r_edge
                     mem64[t1 + 8] = r0
 
                     t0 = mem64[stack + frame.v2p]
                     a0 = mem64[t0 + 8]
                     a1 = mem64[tet + TetCell.r0 + 8]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t1, frame.r_edge
                     mem64[t1 + 32] = r0
 
                     t0 = mem64[stack + frame.v2p]
                     a0 = mem64[t0 + 16]
                     a1 = mem64[tet + TetCell.r0 + 16]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t1, frame.r_edge
                     mem64[t1 + 56] = r0
 
@@ -1100,21 +1100,21 @@ warp_cage_certify:
                     t0 = mem64[stack + frame.v3p]
                     a0 = mem64[t0 + 0]
                     a1 = mem64[tet + TetCell.r0 + 0]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t1, frame.r_edge
                     mem64[t1 + 16] = r0
 
                     t0 = mem64[stack + frame.v3p]
                     a0 = mem64[t0 + 8]
                     a1 = mem64[tet + TetCell.r0 + 8]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t1, frame.r_edge
                     mem64[t1 + 40] = r0
 
                     t0 = mem64[stack + frame.v3p]
                     a0 = mem64[t0 + 16]
                     a1 = mem64[tet + TetCell.r0 + 16]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t1, frame.r_edge
                     mem64[t1 + 64] = r0
 
@@ -1162,21 +1162,21 @@ warp_cage_certify:
                     t0 = mem64[stack + frame.v1p]
                     a0 = mem64[t0 + 0]
                     a1 = mem64[tet + TetCell.d0 + 0]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t1, frame.d_edge
                     mem64[t1 + 0] = r0
 
                     t0 = mem64[stack + frame.v1p]
                     a0 = mem64[t0 + 8]
                     a1 = mem64[tet + TetCell.d0 + 8]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t1, frame.d_edge
                     mem64[t1 + 24] = r0
 
                     t0 = mem64[stack + frame.v1p]
                     a0 = mem64[t0 + 16]
                     a1 = mem64[tet + TetCell.d0 + 16]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t1, frame.d_edge
                     mem64[t1 + 48] = r0
 
@@ -1184,21 +1184,21 @@ warp_cage_certify:
                     t0 = mem64[stack + frame.v2p]
                     a0 = mem64[t0 + 0]
                     a1 = mem64[tet + TetCell.d0 + 0]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t1, frame.d_edge
                     mem64[t1 + 8] = r0
 
                     t0 = mem64[stack + frame.v2p]
                     a0 = mem64[t0 + 8]
                     a1 = mem64[tet + TetCell.d0 + 8]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t1, frame.d_edge
                     mem64[t1 + 32] = r0
 
                     t0 = mem64[stack + frame.v2p]
                     a0 = mem64[t0 + 16]
                     a1 = mem64[tet + TetCell.d0 + 16]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t1, frame.d_edge
                     mem64[t1 + 56] = r0
 
@@ -1206,21 +1206,21 @@ warp_cage_certify:
                     t0 = mem64[stack + frame.v3p]
                     a0 = mem64[t0 + 0]
                     a1 = mem64[tet + TetCell.d0 + 0]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t1, frame.d_edge
                     mem64[t1 + 16] = r0
 
                     t0 = mem64[stack + frame.v3p]
                     a0 = mem64[t0 + 8]
                     a1 = mem64[tet + TetCell.d0 + 8]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t1, frame.d_edge
                     mem64[t1 + 40] = r0
 
                     t0 = mem64[stack + frame.v3p]
                     a0 = mem64[t0 + 16]
                     a1 = mem64[tet + TetCell.d0 + 16]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t1, frame.d_edge
                     mem64[t1 + 64] = r0
 
@@ -1238,16 +1238,16 @@ warp_cage_certify:
                     // Scale-invariant orientation & non-degeneracy guard:
                     // |det_r| > 1e-18 AND |det_d| > 1e-18 AND same sign (sign bits equal)
                     a0 = mem64[stack + frame.det_r]
-                    invoke fm.f64_abs
+                    invoke fm.abs
                     a0 := r0
                     movi @a1, WC_F64_DET_EPS
-                    invoke fm.f64_cmp_gt
+                    invoke fm.cmp_gt
                     if r0 ~= 0 then
                         a0 = mem64[stack + frame.det_d]
-                        invoke fm.f64_abs
+                        invoke fm.abs
                         a0 := r0
                         movi @a1, WC_F64_DET_EPS
-                        invoke fm.f64_cmp_gt
+                        invoke fm.cmp_gt
                         if r0 ~= 0 then
                             t0 = mem64[stack + frame.det_r]
                             t1 = mem64[stack + frame.det_d]
@@ -1291,7 +1291,7 @@ warp_cage_certify:
                         // Update l_max = max(l_max, lip_t)
                         a1 = r0
                         a0 = mem64[stack + frame.l_max]
-                        invoke fm.f64_max
+                        invoke fm.max
                         mem64[stack + frame.l_max] = r0
 
                         t0 = WC_FLAG_CERTIFIED
@@ -1325,7 +1325,7 @@ warp_cage_certify:
 // ---- 3. Exact 1-Step Affine Pullback ----
 // warp_cage_pullback(arg0=*WarpCage, arg1=*Vec3 world_p, arg2=*Vec3 out_rest_p, arg3=*u64 out_lip) -> ret0=tet_idx | -1
 align 4
-warp_cage_pullback:
+pullback:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -1356,19 +1356,19 @@ warp_cage_pullback:
                     // dp = world_p - tet.d0
                     a0 = mem64[wp + 0]
                     a1 = mem64[tet + TetCell.d0 + 0]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t0, frame.dp
                     mem64[t0 + 0] = r0
 
                     a0 = mem64[wp + 8]
                     a1 = mem64[tet + TetCell.d0 + 8]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t0, frame.dp
                     mem64[t0 + 8] = r0
 
                     a0 = mem64[wp + 16]
                     a1 = mem64[tet + TetCell.d0 + 16]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t0, frame.dp
                     mem64[t0 + 16] = r0
 
@@ -1383,36 +1383,36 @@ warp_cage_pullback:
                     movi @a0, WC_F64_BARY_NEG_EPS
                     addr_stack @t0, frame.bary
                     a1 = mem64[t0 + 0]
-                    invoke fm.f64_cmp_le
+                    invoke fm.cmp_le
                     if r0 ~= 0 then
                         movi @a0, WC_F64_BARY_NEG_EPS
                         addr_stack @t0, frame.bary
                         a1 = mem64[t0 + 8]
-                        invoke fm.f64_cmp_le
+                        invoke fm.cmp_le
                     end
                     if r0 ~= 0 then
                         movi @a0, WC_F64_BARY_NEG_EPS
                         addr_stack @t0, frame.bary
                         a1 = mem64[t0 + 16]
-                        invoke fm.f64_cmp_le
+                        invoke fm.cmp_le
                     end
                     if r0 ~= 0 then
                         // b0 = 1 - b1 - b2 - b3
                         movi @a0, WC_F64_ONE
                         addr_stack @t0, frame.bary
                         a1 = mem64[t0 + 0]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
                         addr_stack @t0, frame.bary
                         a1 = mem64[t0 + 8]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
                         addr_stack @t0, frame.bary
                         a1 = mem64[t0 + 16]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a1 = r0
                         movi @a0, WC_F64_BARY_NEG_EPS
-                        invoke fm.f64_cmp_le
+                        invoke fm.cmp_le
                     end
 
                     if r0 ~= 0 then
@@ -1428,21 +1428,21 @@ warp_cage_pullback:
                             addr_stack @t0, frame.dr
                             a0 = mem64[tet + TetCell.r0 + 0]
                             a1 = mem64[t0 + 0]
-                            invoke fm.f64_add
+                            invoke fm.add
                             t1 = mem64[stack + frame.out_rp]
                             mem64[t1 + 0] = r0
 
                             addr_stack @t0, frame.dr
                             a0 = mem64[tet + TetCell.r0 + 8]
                             a1 = mem64[t0 + 8]
-                            invoke fm.f64_add
+                            invoke fm.add
                             t1 = mem64[stack + frame.out_rp]
                             mem64[t1 + 8] = r0
 
                             addr_stack @t0, frame.dr
                             a0 = mem64[tet + TetCell.r0 + 16]
                             a1 = mem64[t0 + 16]
-                            invoke fm.f64_add
+                            invoke fm.add
                             t1 = mem64[stack + frame.out_rp]
                             mem64[t1 + 16] = r0
                         end
@@ -1472,7 +1472,7 @@ warp_cage_pullback:
 // warp_cage_eval_mesh_sdf(arg0=*WarpCage, arg1=*EditMesh rest_mesh, arg2=*Vec3 world_p, arg3=*msdf.MeshSdfHit out_hit)
 //   -> ret0=safe_signed_dist_f64 (d_rest / lip_t; preserves exact rest SurfaceRef & barycentrics!)
 align 4
-warp_cage_eval_mesh_sdf:
+eval_mesh_sdf:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -1489,7 +1489,7 @@ warp_cage_eval_mesh_sdf:
             a1 = a2
             addr_stack @a2, frame.rest_p
             addr_stack @a3, frame.lip_t
-            invoke warp_cage_pullback
+            invoke pullback
 
             if r0 <s 0 then
                 if outh ~= 0 then
@@ -1507,12 +1507,12 @@ warp_cage_eval_mesh_sdf:
                 a0 = mp
                 addr_stack @a1, frame.rest_p
                 a2 = outh
-                invoke msdf.msdf_eval_mesh
+                invoke msdf.eval_mesh
 
                 // d_safe = d_rest / lip_t (guarantees Lipschitz <= 1 for conservative sphere tracing!)
                 a0 := r0
                 a1 = mem64[stack + frame.lip_t]
-                invoke fm.f64_div
+                invoke fm.div
 
                 if outh ~= 0 then
                     mem64[outh + msdf.MeshSdfHit.signed_dist] = r0

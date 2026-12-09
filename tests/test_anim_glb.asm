@@ -97,14 +97,14 @@ check_close:
         frame save abi.lr, abi.s0, align 16
             let tol @ abi.s0
             tol = a2
-            invoke fm.f64_sub
+            invoke fm.sub
             t0 = r0
             a0 = t0
-            invoke fm.f64_abs
+            invoke fm.abs
             t0 = r0
             a0 = t0
             a1 = tol
-            invoke fm.f64_cmp_le
+            invoke fm.cmp_le
         end
         ret
     end
@@ -540,7 +540,7 @@ test_hair_reordered:
                                             p = mem64[mp + abi0.EditMesh.verts_z]
                                             a0 = mem64[p + 0]
                                             movi @a1, 0x4000666666666666 // 2.05 m
-                                            invoke fm.f64_cmp_gt
+                                            invoke fm.cmp_gt
                                             if r0 == 0 then
                                                 t0 = 85
                                                 mem64[stack + frame.rc] = t0
@@ -565,7 +565,7 @@ test_hair_reordered:
                 end
 
                 a0 = mp
-                invoke em.mesh_free
+                invoke em.free
             end
 
             r0 = mem64[stack + frame.rc]
@@ -995,7 +995,7 @@ test_axe_attach:
                 end
 
                 a0 = axep
-                invoke em.mesh_free
+                invoke em.free
             end
 
             r0 = mem64[stack + frame.rc]
@@ -1021,14 +1021,14 @@ run_tests:
             a0 = mp
             a1 = 64
             a2 = 64
-            invoke em.mesh_init
+            invoke em.init
             t0 = r0
             if t0 == 0 then
                 a0 = mp
                 movi @a1, fm.F64_ONE
                 a2 = fm.F64_ZERO
                 a3 = fm.F64_ZERO
-                invoke em.mesh_add_vert
+                invoke em.add_vertex
 
                 addr @a0, s_syn_glb
                 addr @a1, s_syn_glb_end
@@ -1170,7 +1170,7 @@ run_tests:
                 mem32[mp + abi0.EditMesh.flags] = t0:32
                 mem64[mp + abi0.EditMesh.name_off] = t0
                 a0 = mp
-                invoke em.mesh_free
+                invoke em.free
             end
 
             // ---- Test 3: Real EverQuest 2 GLB Character + 2 Real Animations ----
@@ -1398,7 +1398,7 @@ run_tests:
                         end
 
                         a0 = mp
-                        invoke em.mesh_free
+                        invoke em.free
                     end
 
                     a0 = mem64[stack + frame.rfd]

@@ -56,7 +56,7 @@ run_tests:
             invoke rc.rc_rng_next_f64
             a0 := r0
             a1 = 0
-            invoke fm.f64_cmp_lt
+            invoke fm.cmp_lt
             if r0 ~= 0 then
                 r0 = 1
             else
@@ -96,7 +96,7 @@ run_tests:
                     invoke rc.rc_sample_cosine_hemi
                     a0 := r0
                     a1 = 0
-                    invoke fm.f64_cmp_gt
+                    invoke fm.cmp_gt
                     if r0 == 0 then
                         r0 = 3
                     else
@@ -108,7 +108,7 @@ run_tests:
                         invoke rc.rc_bsdf_eval_rgb
                         a0 := r0
                         a1 = 0
-                        invoke fm.f64_cmp_gt
+                        invoke fm.cmp_gt
                         if r0 == 0 then
                             r0 = 4
                         else
@@ -117,7 +117,7 @@ run_tests:
                             invoke rc.rc_ocio_agx_channel
                             a0 := r0
                             movi @a1, 0x3FE6666666666666    // 0.7
-                            invoke fm.f64_cmp_gt
+                            invoke fm.cmp_gt
                             if r0 == 0 then
                                 r0 = 5
                             else
@@ -219,19 +219,19 @@ run_tests:
 
                                 // Check pixel (3,3) (right next to depth/albedo edge!) stayed > 0.99 (edge preserved!)
                                 a0 = mem32[b_p + (27 * 12)]
-                                invoke fm.f32_to_f64_bits
+                                invoke fm.from_f32
                                 a0 := r0
                                 movi @a1, 0x3FEF5C28F5C28F5C        // 0.98
-                                invoke fm.f64_cmp_gt
+                                invoke fm.cmp_gt
                                 if r0 == 0 then
                                     r0 = 6
                                 else
                                     // Check noisy pixel (1,1) smoothed > 0.85!
                                     a0 = mem32[b_p + (9 * 12)]
-                                    invoke fm.f32_to_f64_bits
+                                    invoke fm.from_f32
                                     a0 := r0
                                     movi @a1, 0x3FEB333333333333    // 0.85
-                                    invoke fm.f64_cmp_gt
+                                    invoke fm.cmp_gt
                                     if r0 == 0 then
                                         r0 = 7
                                     else

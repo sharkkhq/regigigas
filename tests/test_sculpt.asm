@@ -57,10 +57,10 @@ run_tests:
             movi @a1, 0x4000000000000000        // r=2.0
             a2 = 16
             a3 = 10
-            invoke em.mesh_make_sphere
+            invoke em.make_sphere
             a0 = msh
             addr_stack @a1, frame.inv0
-            invoke em.mesh_compute_invariants
+            invoke em.compute_invariants
 
             // 1. Paint protection mask=1.0 on south pole (0, 0, -2.0) (vertex 0) -> DRAW there must affect 0 vertices!
             a0 = msk
@@ -82,7 +82,7 @@ run_tests:
 
             a0 = msh
             addr_stack @a1, frame.dab
-            invoke sc.sculpt_apply_dab
+            invoke sc.apply_dab
             if r0 == 0 then
                 r0 = 1
             else
@@ -108,7 +108,7 @@ run_tests:
 
                     a0 = msh
                     addr_stack @a1, frame.dab
-                    invoke sc.sculpt_apply_dab
+                    invoke sc.apply_dab
                     if r0 == 0 then
                         r0 = 3
                     else
@@ -120,20 +120,20 @@ run_tests:
                         mem64[a0 + sc.SculptDab.strength] = t0
                         a0 = msh
                         addr_stack @a1, frame.dab
-                        invoke sc.sculpt_apply_dab
+                        invoke sc.apply_dab
 
                         a0 = msh
                         addr_stack @a1, frame.dab
                         addr @a2, g_weights
                         movi @a3, sc.SC_F64_ONE
-                        invoke sc.sculpt_paint_weights
+                        invoke sc.paint_weights
                         if r0 == 0 then
                             r0 = 4
                         else
                             // Verify top pole stayed locked at z=2.0, bbox_max_x expanded > 2.1, AND mesh stayed WT=1!
                             a0 = msh
                             addr_stack @a1, frame.inv1
-                            invoke em.mesh_compute_invariants
+                            invoke em.compute_invariants
                             addr_stack @a0, frame.inv1
                             t0 = mem32[a0 + abi0.MeshInvariants.watertight]
                             if t0 ~= 1 then
@@ -141,7 +141,7 @@ run_tests:
                             else
                                 a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_x]
                                 movi @a1, 0x4000CCCCCCCCCCCD    // 2.1
-                                invoke fm.f64_cmp_gt
+                                invoke fm.cmp_gt
                                 if r0 == 0 then
                                     r0 = 6
                                 else
@@ -155,36 +155,36 @@ run_tests:
                                     mem64[a0 + sc.SculptDab.mask_ptr] = t0
                                     a0 = msh
                                     addr_stack @a1, frame.dab
-                                    invoke sc.sculpt_apply_dab
+                                    invoke sc.apply_dab
                                     a0 = msh
                                     addr_stack @a1, frame.dab
-                                    invoke sc.sculpt_apply_dab
+                                    invoke sc.apply_dab
                                     a0 = msh
                                     addr_stack @a1, frame.dab
-                                    invoke sc.sculpt_apply_dab
+                                    invoke sc.apply_dab
                                     a0 = msh
                                     addr_stack @a1, frame.dab
-                                    invoke sc.sculpt_apply_dab
+                                    invoke sc.apply_dab
 
                                     a0 = msh
                                     addr_stack @a1, frame.inv1
-                                    invoke em.mesh_compute_invariants
+                                    invoke em.compute_invariants
                                     addr_stack @a0, frame.inv1
                                     a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_x]
                                     movi @a1, 0x4008000000000000    // 3.0
-                                    invoke fm.f64_cmp_le
+                                    invoke fm.cmp_le
                                     if r0 == 0 then
                                         r0 = 7
                                     else
                                         a0 = msh
-                                        invoke em.mesh_free
+                                        invoke em.free
 
                                         // 5. Regression: SCULPT_CREASE differs from SCULPT_DRAW on identical sphere!
                                         a0 = msh
                                         movi @a1, 0x4000000000000000
                                         a2 = 16
                                         a3 = 10
-                                        invoke em.mesh_make_sphere
+                                        invoke em.make_sphere
                                         addr_stack @a0, frame.dab
                                         t0 = sc.Brush.DRAW
                                         mem32[a0 + sc.SculptDab.brush] = t0:32
@@ -192,36 +192,36 @@ run_tests:
                                         mem64[a0 + sc.SculptDab.strength] = t0
                                         a0 = msh
                                         addr_stack @a1, frame.dab
-                                        invoke sc.sculpt_apply_dab
+                                        invoke sc.apply_dab
                                         a0 = msh
                                         addr_stack @a1, frame.inv0
-                                        invoke em.mesh_compute_invariants
+                                        invoke em.compute_invariants
                                         a0 = msh
-                                        invoke em.mesh_free
+                                        invoke em.free
 
                                         a0 = msh
                                         movi @a1, 0x4000000000000000
                                         a2 = 16
                                         a3 = 10
-                                        invoke em.mesh_make_sphere
+                                        invoke em.make_sphere
                                         addr_stack @a0, frame.dab
                                         t0 = sc.Brush.CREASE
                                         mem32[a0 + sc.SculptDab.brush] = t0:32
                                         a0 = msh
                                         addr_stack @a1, frame.dab
-                                        invoke sc.sculpt_apply_dab
+                                        invoke sc.apply_dab
                                         a0 = msh
                                         addr_stack @a1, frame.inv1
-                                        invoke em.mesh_compute_invariants
+                                        invoke em.compute_invariants
                                         a0 = msh
-                                        invoke em.mesh_free
+                                        invoke em.free
 
                                         // CREASE indents inward so inv1.bbox_max_x < inv0.bbox_max_x!
                                         addr_stack @a0, frame.inv1
                                         a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_x]
                                         addr_stack @a1, frame.inv0
                                         a1 = mem64[a1 + abi0.MeshInvariants.bbox_max_x]
-                                        invoke fm.f64_cmp_lt
+                                        invoke fm.cmp_lt
                                         if r0 == 0 then
                                             r0 = 8
                                         else

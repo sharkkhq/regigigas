@@ -68,7 +68,7 @@ run_tests:
             // 1. Init Store, PreviewBus (enable channel 0) & ViewerLease
             a0 = st
             a1 = 4096
-            invoke store.store_init
+            invoke store.init
             a0 = bus
             invoke pev.preview_bus_init
             a0 = bus
@@ -84,10 +84,10 @@ run_tests:
                 a0 = st
                 a1 = tx
                 movi @a2, store.STORE_ANY_BASE
-                invoke store.store_tx_begin
+                invoke store.tx_begin
                 a0 = st
                 a1 = tx
-                invoke store.store_tx_commit
+                invoke store.tx_commit
                 mem64[stack + frame.rev1] = r0
 
                 a0 = bus
@@ -133,10 +133,10 @@ run_tests:
                             a0 = st
                             a1 = tx
                             movi @a2, store.STORE_ANY_BASE
-                            invoke store.store_tx_begin
+                            invoke store.tx_begin
                             a0 = st
                             a1 = tx
-                            invoke store.store_tx_commit
+                            invoke store.tx_commit
                             mem64[stack + frame.rev2] = r0
 
                             a0 = ls
@@ -160,10 +160,10 @@ run_tests:
                                     a0 = st
                                     a1 = tx
                                     movi @a2, store.STORE_ANY_BASE
-                                    invoke store.store_tx_begin
+                                    invoke store.tx_begin
                                     a0 = st
                                     a1 = tx
-                                    invoke store.store_tx_commit
+                                    invoke store.tx_commit
                                     mem64[stack + frame.rev3] = r0
 
                                     t0 = 0
@@ -233,7 +233,7 @@ run_tests:
                                                             a0 = bus
                                                             invoke pev.preview_bus_destroy
                                                             a0 = st
-                                                            invoke store.store_destroy
+                                                            invoke store.destroy
 
                                                             // 7. Per-Quadrant Workspace Layout & Bounded <=6 Revision-Pin Tests
                                                             invoke run_layout_tests
@@ -278,7 +278,7 @@ run_layout_tests:
             // Init fresh store (has r0) + layout
             a0 = st
             a1 = 4096
-            invoke store.store_init
+            invoke store.init
 
             a0 = lay
             invoke pev.preview_layout_init
@@ -348,25 +348,25 @@ run_layout_tests:
                                                 // Record r0 and commit r1, r2
                                                 a0 = st
                                                 a1 = 0
-                                                invoke store.store_rev_by_id
+                                                invoke store.revision_by_id
                                                 mem64[stack + frame.rev0] = r0
 
                                                 a0 = st
                                                 a1 = tx
                                                 movi @a2, store.STORE_ANY_BASE
-                                                invoke store.store_tx_begin
+                                                invoke store.tx_begin
                                                 a0 = st
                                                 a1 = tx
-                                                invoke store.store_tx_commit
+                                                invoke store.tx_commit
                                                 mem64[stack + frame.rev1] = r0
 
                                                 a0 = st
                                                 a1 = tx
                                                 movi @a2, store.STORE_ANY_BASE
-                                                invoke store.store_tx_begin
+                                                invoke store.tx_begin
                                                 a0 = st
                                                 a1 = tx
-                                                invoke store.store_tx_commit
+                                                invoke store.tx_commit
                                                 mem64[stack + frame.rev2] = r0
 
                                                 // Pin r0 on Q3 via preview_layout_set_quad
@@ -507,7 +507,7 @@ run_layout_tests:
             // Always destroy temporary store (preserving r0 result in a3? No, save on stack or in s0!)
             lay = r0
             a0 = st
-            invoke store.store_destroy
+            invoke store.destroy
             r0 = lay
         end
         ret

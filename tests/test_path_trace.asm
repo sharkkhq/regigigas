@@ -144,12 +144,12 @@ run_tests:
             movi @a1, 0x4030000000000000            // 16.0
             movi @a2, 0x4030000000000000
             movi @a3, 0x3FD999999999999A            // 0.4
-            invoke em.mesh_make_box
+            invoke em.make_box
             a0 = msh
             a1 = 0
             a2 = 0
             movi @a3, 0xBFF3333333333333            // -1.2
-            invoke em.mesh_move
+            invoke em.move
             a0 = sc
             a1 = msh
             a2 = 0
@@ -161,12 +161,12 @@ run_tests:
             movi @a1, 0x3FF6666666666666            // 1.4
             movi @a2, 0x3FF6666666666666
             movi @a3, 0x3FF6666666666666
-            invoke em.mesh_make_box
+            invoke em.make_box
             a0 = msh
             movi @a1, 0xC000CCCCCCCCCCCD            // -2.1
             movi @a2, 0x3FC999999999999A            // +0.2
             movi @a3, 0xBFD3333333333333            // -0.3
-            invoke em.mesh_move
+            invoke em.move
             a0 = sc
             a1 = msh
             a2 = 1
@@ -264,43 +264,43 @@ run_tests:
             a0 = tree
             movi @a1, 0x3FD999999999999A            // pitch = 0.4
             movi @a2, 4096
-            invoke bt.brick_tree_init
+            invoke bt.init
             a0 = tree
             a1 = 0
             a2 = 0
             a3 = 0
             a4 = 1
-            invoke bt.brick_set_voxel
+            invoke bt.set_voxel
             a0 = tree
             a1 = 1
             a2 = 0
             a3 = 0
             a4 = 1
-            invoke bt.brick_set_voxel
+            invoke bt.set_voxel
             a0 = tree
             a1 = 2
             a2 = 0
             a3 = 0
             a4 = 1
-            invoke bt.brick_set_voxel
+            invoke bt.set_voxel
             a0 = tree
             a1 = 1
             a2 = 0
             a3 = 1
             a4 = 1
-            invoke bt.brick_set_voxel
+            invoke bt.set_voxel
             a0 = tree
             a1 = 2
             a2 = 0
             a3 = 1
             a4 = 1
-            invoke bt.brick_set_voxel
+            invoke bt.set_voxel
             a0 = tree
             a1 = 2
             a2 = 0
             a3 = 2
             a4 = 1
-            invoke bt.brick_set_voxel
+            invoke bt.set_voxel
 
             addr_stack @a0, frame.off
             movi @t0, 0xBFE3333333333333            // -0.6
@@ -400,11 +400,11 @@ run_tests:
                 a0 = sc
                 invoke bvh.pt_scene_destroy
                 addr @a0, g_floor
-                invoke em.mesh_free
+                invoke em.free
                 addr @a0, g_cube
-                invoke em.mesh_free
+                invoke em.free
                 a0 = tree
-                invoke bt.brick_tree_destroy
+                invoke bt.destroy
 
                 a0 = 1
                 addr @a1, s_pass

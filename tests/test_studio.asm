@@ -71,7 +71,7 @@ run_tests:
             movi @a1, 0x4010000000000000    // 4.0
             movi @a2, 0x4008000000000000    // 3.0
             movi @a3, 0x3FF8000000000000    // 1.5
-            invoke em.mesh_make_box
+            invoke em.make_box
             if r0 ~= 0 then
                 r0 = 1
             else
@@ -79,7 +79,7 @@ run_tests:
                 movi @a1, fm.F64_ONE
                 movi @a2, fm.F64_TWO
                 a3 = 24
-                invoke em.mesh_make_cyl
+                invoke em.make_cylinder
                 if r0 ~= 0 then
                     r0 = 2
                 else
@@ -89,7 +89,7 @@ run_tests:
 
                     a0 = mb
                     a1 = ma
-                    invoke em.mesh_on
+                    invoke em.place_on
 
                     mem64[arr] = ma
                     mem64[arr + 8] = mb
@@ -162,9 +162,9 @@ run_tests:
                                                 a0 = fb
                                                 invoke studio.studio_fb_destroy
                                                 a0 = mb
-                                                invoke em.mesh_free
+                                                invoke em.free
                                                 a0 = ma
-                                                invoke em.mesh_free
+                                                invoke em.free
 
                                                 r0 = mem64[stack + frame.png_len]
                                                 if r0 == 0 then

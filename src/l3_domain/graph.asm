@@ -66,7 +66,7 @@ assert NodeGraph.SIZE == 4160
 
 // ---- Contracts ----
 
-contract ng_init
+contract init
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -74,7 +74,7 @@ contract ng_init
     stack_net 0
 end
 
-contract ng_add_node
+contract add_node
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg1, abi.t0, abi.t1, flags
@@ -82,7 +82,7 @@ contract ng_add_node
     stack_net 0
 end
 
-contract ng_link
+contract link
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1, flags
@@ -92,7 +92,7 @@ end
 
 // ng_eval_demand(arg0=*NodeGraph, arg1=out_node_idx, arg2=ext_input_f64, arg3=*eg.EvalGraph scratch)
 //   -> (ret0=f64_bits, ret1=eval_count_or_err)
-contract ng_eval_demand
+contract eval_demand
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile, flags
@@ -101,7 +101,7 @@ contract ng_eval_demand
 end
 
 // ng_eval_batch_f64(arg0=*NodeGraph, arg1=out_node_idx, arg2=*u64 in_f64, arg3=*u64 out_f64, arg4=count, arg5=*eg.EvalGraph scratch) -> ret0=REGI_OK|err
-contract ng_eval_batch_f64
+contract eval_batch_f64
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -133,7 +133,7 @@ region text
 
 // ng_init(arg0=*NodeGraph, arg1=domain)
 align 4
-ng_init:
+init:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -149,7 +149,7 @@ ng_init:
 
 // ng_add_node(arg0=*NodeGraph, arg1=op, arg2=p0_f64, arg3=p1_f64) -> ret0=node_idx or -1
 align 4
-ng_add_node:
+add_node:
     do
         let ng @ abi.arg0, op @ abi.arg1, p0 @ abi.arg2, p1 @ abi.arg3
         let r0 @ abi.ret0
@@ -179,7 +179,7 @@ ng_add_node:
 
 // ng_link(arg0=*NodeGraph, arg1=src_idx, arg2=dst_idx, arg3=dst_slot 0|1|2) -> ret0=REGI_OK|err
 align 4
-ng_link:
+link:
     do
         let ng @ abi.arg0, src @ abi.arg1, dst @ abi.arg2, slot @ abi.arg3
         let r0 @ abi.ret0
@@ -296,7 +296,7 @@ _ng_compile_demand:
 
                 // 2. Build EvalGraph over all nodes & run Kahn topological sort (catches cycles!)
                 a0 = g
-                invoke eg.eg_init
+                invoke eg.init
                 i = 0
                 t1 = mem64[stack + frame.ncnt]
                 while i <u t1 do
@@ -309,7 +309,7 @@ _ng_compile_demand:
                     a0 = g
                     a1 = i
                     a2 = eg.EG_DIRTY_NODE
-                    invoke eg.eg_add_node
+                    invoke eg.add_node
                     i += 1
                     t1 = mem64[stack + frame.ncnt]
                 end
@@ -327,21 +327,21 @@ _ng_compile_demand:
                         a0 = g
                         a2 = i
                         a3 = eg.EG_DIRTY_NODE
-                        invoke eg.eg_add_edge
+                        invoke eg.add_edge
                     end
                     a1 = mem32[np + GraphNode.in1]
                     if a1 <u NG_MAX_NODES then
                         a0 = g
                         a2 = i
                         a3 = eg.EG_DIRTY_NODE
-                        invoke eg.eg_add_edge
+                        invoke eg.add_edge
                     end
                     a1 = mem32[np + GraphNode.in2]
                     if a1 <u NG_MAX_NODES then
                         a0 = g
                         a2 = i
                         a3 = eg.EG_DIRTY_NODE
-                        invoke eg.eg_add_edge
+                        invoke eg.add_edge
                     end
                     i += 1
                     t1 = mem64[stack + frame.ncnt]
@@ -350,7 +350,7 @@ _ng_compile_demand:
                 a0 = g
                 addr_stack @a1, frame.ord
                 a2 = 0
-                invoke eg.eg_schedule
+                invoke eg.schedule
                 if r1 ~= abi0.REGI_OK then
                     r0 = 0
                 else
@@ -450,26 +450,26 @@ _ng_exec_schedule:
                 when NodeOp.ADD then
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[stack + frame.vb]
-                    invoke fm.f64_add
+                    invoke fm.add
                 when NodeOp.SUB then
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[stack + frame.vb]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                 when NodeOp.MUL then
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[stack + frame.vb]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                 when NodeOp.DIV then
                     // Guard |in1| < 1e-12: clamp denominator magnitude to 1e-12 with preserved sign!
                     a0 = mem64[stack + frame.vb]
-                    invoke fm.f64_abs
+                    invoke fm.abs
                     a0 := r0
                     movi @a1, NG_F64_DIV_EPS
-                    invoke fm.f64_cmp_lt
+                    invoke fm.cmp_lt
                     if r0 ~= 0 then
                         a0 = mem64[stack + frame.vb]
                         a1 = 0
-                        invoke fm.f64_cmp_lt
+                        invoke fm.cmp_lt
                         if r0 ~= 0 then
                             movi @t0, NG_F64_NDIV_EPS
                         else
@@ -479,42 +479,42 @@ _ng_exec_schedule:
                     end
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[stack + frame.vb]
-                    invoke fm.f64_div
+                    invoke fm.div
                 when NodeOp.MIN then
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[stack + frame.vb]
-                    invoke fm.f64_min
+                    invoke fm.min
                 when NodeOp.MAX then
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[stack + frame.vb]
-                    invoke fm.f64_max
+                    invoke fm.max
                 when NodeOp.SIN then
                     a0 = mem64[stack + frame.va]
-                    invoke fm.f64_sin
+                    invoke fm.sin
                 when NodeOp.COS then
                     a0 = mem64[stack + frame.va]
-                    invoke fm.f64_cos
+                    invoke fm.cos
                 when NodeOp.ABS then
                     a0 = mem64[stack + frame.va]
-                    invoke fm.f64_abs
+                    invoke fm.abs
                 when NodeOp.CLAMP then
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[np + GraphNode.p0]
-                    invoke fm.f64_max
+                    invoke fm.max
                     a0 := r0
                     a1 = mem64[np + GraphNode.p1]
-                    invoke fm.f64_min
+                    invoke fm.min
                 when NodeOp.MIX then
                     // va + vc * (vb - va)
                     a0 = mem64[stack + frame.vb]
                     a1 = mem64[stack + frame.va]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
                     a1 = mem64[stack + frame.vc]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     a1 = mem64[stack + frame.va]
-                    invoke fm.f64_add
+                    invoke fm.add
                 else
                     r0 = mem64[stack + frame.va]
                 end
@@ -537,7 +537,7 @@ _ng_exec_schedule:
 
 // ng_eval_demand(arg0=*NodeGraph, arg1=out_idx, arg2=ext_in_f64, arg3=*eg.EvalGraph scratch) -> (ret0=val_f64, ret1=eval_count_or_err)
 align 4
-ng_eval_demand:
+eval_demand:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -568,7 +568,7 @@ ng_eval_demand:
 // ng_eval_batch_f64(arg0=*NodeGraph, arg1=out_idx, arg2=*u64 in_arr, arg3=*u64 out_arr, arg4=count, arg5=*eg.EvalGraph scratch) -> ret0=REGI_OK|err
 // Compiles backward BFS + Kahn topological schedule ONCE per batch, then executes it N times!
 align 4
-ng_eval_batch_f64:
+eval_batch_f64:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1

@@ -190,67 +190,67 @@ _pt_trace_sample:
                     addr_stack @a0, frame.ray
                     a0 = mem64[a0 + bvh.PtRay.dz]
                     movi @a1, rc.RC_F64_HALF
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     movi @a1, rc.RC_F64_HALF
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
                     a1 = 0
-                    invoke fm.f64_max
+                    invoke fm.max
                     a0 := r0
                     movi @a1, rc.RC_F64_ONE
-                    invoke fm.f64_min
+                    invoke fm.min
                     mem64[stack + frame.atten] = r0     // t_sky in [0, 1]
 
                     // sky_r = 0.28 + 0.14 * t_sky, sky_g = 0.30 + 0.20 * t_sky, sky_b = 0.35 + 0.28 * t_sky
                     a0 := r0
                     movi @a1, 0x3FC1EB851EB851EC        // 0.14
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     movi @a1, 0x3FD1EB851EB851EC        // 0.28
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.thru
                     a0 := r0
                     a1 = mem64[t0 + 0]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.rad
                     a0 := r0
                     a1 = mem64[t0 + 0]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.rad
                     mem64[t0 + 0] = r0
 
                     a0 = mem64[stack + frame.atten]
                     movi @a1, 0x3FC999999999999A        // 0.20
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     movi @a1, 0x3FD3333333333333        // 0.30
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.thru
                     a0 := r0
                     a1 = mem64[t0 + 8]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.rad
                     a0 := r0
                     a1 = mem64[t0 + 8]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.rad
                     mem64[t0 + 8] = r0
 
                     a0 = mem64[stack + frame.atten]
                     movi @a1, 0x3FD1EB851EB851EC        // 0.28
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     movi @a1, 0x3FD6666666666666        // 0.35
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.thru
                     a0 := r0
                     a1 = mem64[t0 + 16]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.rad
                     a0 := r0
                     a1 = mem64[t0 + 16]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.rad
                     mem64[t0 + 16] = r0
                     break
@@ -275,19 +275,19 @@ _pt_trace_sample:
                 invoke fm.vec3_dot
                 a0 := r0
                 a1 = 0
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     addr_stack @t0, frame.hit
                     a0 = mem64[t0 + bvh.PtHit.nx]
-                    invoke fm.f64_neg
+                    invoke fm.neg
                     addr_stack @t0, frame.hit
                     mem64[t0 + bvh.PtHit.nx] = r0
                     a0 = mem64[t0 + bvh.PtHit.ny]
-                    invoke fm.f64_neg
+                    invoke fm.neg
                     addr_stack @t0, frame.hit
                     mem64[t0 + bvh.PtHit.ny] = r0
                     a0 = mem64[t0 + bvh.PtHit.nz]
-                    invoke fm.f64_neg
+                    invoke fm.neg
                     addr_stack @t0, frame.hit
                     mem64[t0 + bvh.PtHit.nz] = r0
                 end
@@ -318,47 +318,47 @@ _pt_trace_sample:
                 // Add self-emission if mat.emission > 0
                 a0 = mem64[mat + rc.RcMat.emission]
                 a1 = 0
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     a0 = mem64[mat + rc.RcMat.emission]
                     a1 = mem64[mat + rc.RcMat.albedo_r]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.thru
                     a0 := r0
                     a1 = mem64[t0 + 0]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.rad
                     a0 := r0
                     a1 = mem64[t0 + 0]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.rad
                     mem64[t0 + 0] = r0
 
                     a0 = mem64[mat + rc.RcMat.emission]
                     a1 = mem64[mat + rc.RcMat.albedo_g]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.thru
                     a0 := r0
                     a1 = mem64[t0 + 8]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.rad
                     a0 := r0
                     a1 = mem64[t0 + 8]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.rad
                     mem64[t0 + 8] = r0
 
                     a0 = mem64[mat + rc.RcMat.emission]
                     a1 = mem64[mat + rc.RcMat.albedo_b]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.thru
                     a0 := r0
                     a1 = mem64[t0 + 16]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.rad
                     a0 := r0
                     a1 = mem64[t0 + 16]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.rad
                     mem64[t0 + 16] = r0
                     break
@@ -382,10 +382,10 @@ _pt_trace_sample:
                     mem64[stack + frame.atten] = a0
                     a0 = a1
                     movi @a1, 0x3F60624DD2F1A9FC        // 0.002 step into medium
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     a1 = mem64[stack + frame.atten]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.sray
                     mem64[t0 + bvh.PtRay.ox] = r0
 
@@ -396,10 +396,10 @@ _pt_trace_sample:
                     mem64[stack + frame.atten] = a0
                     a0 = a1
                     movi @a1, 0x3F60624DD2F1A9FC
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     a1 = mem64[stack + frame.atten]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.sray
                     mem64[t0 + bvh.PtRay.oy] = r0
 
@@ -410,10 +410,10 @@ _pt_trace_sample:
                     mem64[stack + frame.atten] = a0
                     a0 = a1
                     movi @a1, 0x3F60624DD2F1A9FC
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     a1 = mem64[stack + frame.atten]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.sray
                     mem64[t0 + bvh.PtRay.oz] = r0
 
@@ -437,60 +437,60 @@ _pt_trace_sample:
                     invoke rc.rc_rng_next_f64
                     a1 = r0
                     movi @a0, rc.RC_F64_ONE
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
                     movi @a1, 0x3EB0C6F7A0B5ED8D        // 1e-6
-                    invoke fm.f64_max
+                    invoke fm.max
                     a0 := r0
-                    invoke fm.f64_log
+                    invoke fm.log
                     a0 := r0
-                    invoke fm.f64_neg
+                    invoke fm.neg
                     mem64[stack + frame.s_ff] = r0
 
                     a0 = mem64[stack + frame.inst_p]
                     a0 = mem32[a0 + bvh.RayInstance.sigma_t]
-                    invoke fm.f32_to_f64_bits
+                    invoke fm.from_f32
                     a1 = r0
                     a0 = mem64[stack + frame.s_ff]
-                    invoke fm.f64_div
+                    invoke fm.div
                     mem64[stack + frame.s_ff] = r0
 
                     // If s_ff < t_exit -> scatter inside medium! Else transmit straight out at t_exit + 0.002!
                     a0 := r0
                     a1 = mem64[stack + frame.t_exit]
-                    invoke fm.f64_cmp_lt
+                    invoke fm.cmp_lt
                     if r0 ~= 0 then
                         // In-medium isotropic scatter at sray.O + s_ff * sray.D!
                         addr_stack @a0, frame.sray
                         a0 = mem64[a0 + bvh.PtRay.dx]
                         a1 = mem64[stack + frame.s_ff]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         addr_stack @t0, frame.sray
                         a0 := r0
                         a1 = mem64[t0 + bvh.PtRay.ox]
-                        invoke fm.f64_add
+                        invoke fm.add
                         addr_stack @t0, frame.ray
                         mem64[t0 + bvh.PtRay.ox] = r0
 
                         addr_stack @a0, frame.sray
                         a0 = mem64[a0 + bvh.PtRay.dy]
                         a1 = mem64[stack + frame.s_ff]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         addr_stack @t0, frame.sray
                         a0 := r0
                         a1 = mem64[t0 + bvh.PtRay.oy]
-                        invoke fm.f64_add
+                        invoke fm.add
                         addr_stack @t0, frame.ray
                         mem64[t0 + bvh.PtRay.oy] = r0
 
                         addr_stack @a0, frame.sray
                         a0 = mem64[a0 + bvh.PtRay.dz]
                         a1 = mem64[stack + frame.s_ff]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         addr_stack @t0, frame.sray
                         a0 := r0
                         a1 = mem64[t0 + bvh.PtRay.oz]
-                        invoke fm.f64_add
+                        invoke fm.add
                         addr_stack @t0, frame.ray
                         mem64[t0 + bvh.PtRay.oz] = r0
 
@@ -498,17 +498,17 @@ _pt_trace_sample:
                         addr_stack @t0, frame.thru
                         a0 = mem64[t0 + 0]
                         a1 = mem64[mat + rc.RcMat.albedo_r]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         addr_stack @t0, frame.thru
                         mem64[t0 + 0] = r0
                         a0 = mem64[t0 + 8]
                         a1 = mem64[mat + rc.RcMat.albedo_g]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         addr_stack @t0, frame.thru
                         mem64[t0 + 8] = r0
                         a0 = mem64[t0 + 16]
                         a1 = mem64[mat + rc.RcMat.albedo_b]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         addr_stack @t0, frame.thru
                         mem64[t0 + 16] = r0
 
@@ -517,116 +517,116 @@ _pt_trace_sample:
                         invoke rc.rc_rng_next_f64
                         a0 := r0
                         movi @a1, rc.RC_F64_TWO
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         movi @a0, rc.RC_F64_ONE
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         mem64[stack + frame.ndotl] = r0     // cz
                         addr_stack @t0, frame.ray
                         mem64[t0 + bvh.PtRay.dz] = r0
 
                         a0 := r0
                         a1 = r0
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         movi @a0, rc.RC_F64_ONE
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
                         a1 = 0
-                        invoke fm.f64_max
+                        invoke fm.max
                         a0 := r0
-                        invoke fm.f64_sqrt
+                        invoke fm.sqrt
                         mem64[stack + frame.atten] = r0     // sz
 
                         a0 = rng
                         invoke rc.rc_rng_next_f64
                         a0 := r0
                         movi @a1, rc.RC_F64_TAU
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[stack + frame.pdf] = r0       // phi
 
                         a0 := r0
-                        invoke fm.f64_cos
+                        invoke fm.cos
                         a0 := r0
                         a1 = mem64[stack + frame.atten]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         addr_stack @t0, frame.ray
                         mem64[t0 + bvh.PtRay.dx] = r0
 
                         a0 = mem64[stack + frame.pdf]
-                        invoke fm.f64_sin
+                        invoke fm.sin
                         a0 := r0
                         a1 = mem64[stack + frame.atten]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         addr_stack @t0, frame.ray
                         mem64[t0 + bvh.PtRay.dy] = r0
                     else
                         // Apply Beer-Lambert transmittance T = exp(-sigma_t * t_exit) to throughput!
                         a0 = mem64[stack + frame.inst_p]
                         a0 = mem32[a0 + bvh.RayInstance.sigma_t]
-                        invoke fm.f32_to_f64_bits
+                        invoke fm.from_f32
                         a0 := r0
                         a1 = mem64[stack + frame.t_exit]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
-                        invoke fm.f64_neg
+                        invoke fm.neg
                         a0 := r0
-                        invoke fm.f64_exp
+                        invoke fm.exp
                         mem64[stack + frame.atten] = r0
 
                         addr_stack @t0, frame.thru
                         a0 = mem64[t0 + 0]
                         a1 = mem64[stack + frame.atten]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         addr_stack @t0, frame.thru
                         mem64[t0 + 0] = r0
                         a0 = mem64[t0 + 8]
                         a1 = mem64[stack + frame.atten]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         addr_stack @t0, frame.thru
                         mem64[t0 + 8] = r0
                         a0 = mem64[t0 + 16]
                         a1 = mem64[stack + frame.atten]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         addr_stack @t0, frame.thru
                         mem64[t0 + 16] = r0
 
                         // Exit cleanly at sray.O + (t_exit + 0.002) * sray.D!
                         a0 = mem64[stack + frame.t_exit]
                         movi @a1, 0x3F60624DD2F1A9FC
-                        invoke fm.f64_add
+                        invoke fm.add
                         mem64[stack + frame.t_exit] = r0
 
                         addr_stack @a0, frame.sray
                         a0 = mem64[a0 + bvh.PtRay.dx]
                         a1 = mem64[stack + frame.t_exit]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         addr_stack @t0, frame.sray
                         a0 := r0
                         a1 = mem64[t0 + bvh.PtRay.ox]
-                        invoke fm.f64_add
+                        invoke fm.add
                         addr_stack @t0, frame.ray
                         mem64[t0 + bvh.PtRay.ox] = r0
 
                         addr_stack @a0, frame.sray
                         a0 = mem64[a0 + bvh.PtRay.dy]
                         a1 = mem64[stack + frame.t_exit]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         addr_stack @t0, frame.sray
                         a0 := r0
                         a1 = mem64[t0 + bvh.PtRay.oy]
-                        invoke fm.f64_add
+                        invoke fm.add
                         addr_stack @t0, frame.ray
                         mem64[t0 + bvh.PtRay.oy] = r0
 
                         addr_stack @a0, frame.sray
                         a0 = mem64[a0 + bvh.PtRay.dz]
                         a1 = mem64[stack + frame.t_exit]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         addr_stack @t0, frame.sray
                         a0 := r0
                         a1 = mem64[t0 + bvh.PtRay.oz]
-                        invoke fm.f64_add
+                        invoke fm.add
                         addr_stack @t0, frame.ray
                         mem64[t0 + bvh.PtRay.oz] = r0
                     end
@@ -640,17 +640,17 @@ _pt_trace_sample:
                     // View vector V = -ray.D
                     addr_stack @a0, frame.ray
                     a0 = mem64[a0 + bvh.PtRay.dx]
-                    invoke fm.f64_neg
+                    invoke fm.neg
                     addr_stack @t0, frame.v_view
                     mem64[t0 + 0] = r0
                     addr_stack @a0, frame.ray
                     a0 = mem64[a0 + bvh.PtRay.dy]
-                    invoke fm.f64_neg
+                    invoke fm.neg
                     addr_stack @t0, frame.v_view
                     mem64[t0 + 8] = r0
                     addr_stack @a0, frame.ray
                     a0 = mem64[a0 + bvh.PtRay.dz]
-                    invoke fm.f64_neg
+                    invoke fm.neg
                     addr_stack @t0, frame.v_view
                     mem64[t0 + 16] = r0
 
@@ -659,17 +659,17 @@ _pt_trace_sample:
                     invoke rc.rc_rng_next_f64
                     a0 := r0
                     movi @a1, rc.RC_F64_HALF
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
                     a1 = mem64[cfg + PtConfig.light_radius]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     a1 = mem64[cfg + PtConfig.light_pos + 0]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.hit
                     a1 = mem64[t0 + bvh.PtHit.px]
                     a0 := r0
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t0, frame.v_l
                     mem64[t0 + 0] = r0
 
@@ -677,24 +677,24 @@ _pt_trace_sample:
                     invoke rc.rc_rng_next_f64
                     a0 := r0
                     movi @a1, rc.RC_F64_HALF
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
                     a1 = mem64[cfg + PtConfig.light_radius]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     a1 = mem64[cfg + PtConfig.light_pos + 8]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.hit
                     a1 = mem64[t0 + bvh.PtHit.py]
                     a0 := r0
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t0, frame.v_l
                     mem64[t0 + 8] = r0
 
                     a0 = mem64[cfg + PtConfig.light_pos + 16]
                     addr_stack @t0, frame.hit
                     a1 = mem64[t0 + bvh.PtHit.pz]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t0, frame.v_l
                     mem64[t0 + 16] = r0
 
@@ -710,39 +710,39 @@ _pt_trace_sample:
                     mem64[stack + frame.ndotl] = r0
                     a0 := r0
                     a1 = 0
-                    invoke fm.f64_cmp_gt
+                    invoke fm.cmp_gt
                     if r0 ~= 0 then
                         // Cast shadow ray from P + 1e-3*N toward light_pt
                         addr_stack @t0, frame.hit
                         a0 = mem64[t0 + bvh.PtHit.nx]
                         movi @a1, 0x3F50624DD2F1A9FC        // 1e-3
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         addr_stack @t0, frame.hit
                         a0 := r0
                         a1 = mem64[t0 + bvh.PtHit.px]
-                        invoke fm.f64_add
+                        invoke fm.add
                         addr_stack @t0, frame.sray
                         mem64[t0 + bvh.PtRay.ox] = r0
 
                         addr_stack @t0, frame.hit
                         a0 = mem64[t0 + bvh.PtHit.ny]
                         movi @a1, 0x3F50624DD2F1A9FC
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         addr_stack @t0, frame.hit
                         a0 := r0
                         a1 = mem64[t0 + bvh.PtHit.py]
-                        invoke fm.f64_add
+                        invoke fm.add
                         addr_stack @t0, frame.sray
                         mem64[t0 + bvh.PtRay.oy] = r0
 
                         addr_stack @t0, frame.hit
                         a0 = mem64[t0 + bvh.PtHit.nz]
                         movi @a1, 0x3F50624DD2F1A9FC
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         addr_stack @t0, frame.hit
                         a0 := r0
                         a1 = mem64[t0 + bvh.PtHit.pz]
-                        invoke fm.f64_add
+                        invoke fm.add
                         addr_stack @t0, frame.sray
                         mem64[t0 + bvh.PtRay.oz] = r0
 
@@ -757,7 +757,7 @@ _pt_trace_sample:
 
                         a0 = mem64[stack + frame.ldist]
                         movi @a1, 0x3F60624DD2F1A9FC
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a3 = r0
                         a0 = sc
                         addr_stack @a1, frame.sray
@@ -776,16 +776,16 @@ _pt_trace_sample:
 
                             a0 = mem64[stack + frame.ldist]
                             a1 = a0
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             movi @a1, 0x3FA47AE147AE147B    // 0.04 falloff
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             movi @a1, rc.RC_F64_ONE
-                            invoke fm.f64_add
+                            invoke fm.add
                             a1 = r0
                             a0 = mem64[stack + frame.ndotl]
-                            invoke fm.f64_div
+                            invoke fm.div
                             mem64[stack + frame.atten] = r0
 
                             // rad += thru * brdf * light_rgb * atten
@@ -793,54 +793,54 @@ _pt_trace_sample:
                             addr_stack @t0, frame.brdf
                             a0 = mem64[t0 + 0]
                             a1 = mem64[cfg + PtConfig.light_rgb + 0]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[stack + frame.atten]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             addr_stack @t0, frame.thru
                             a0 := r0
                             a1 = mem64[t0 + 0]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             addr_stack @t0, frame.rad
                             a0 := r0
                             a1 = mem64[t0 + 0]
-                            invoke fm.f64_add
+                            invoke fm.add
                             addr_stack @t0, frame.rad
                             mem64[t0 + 0] = r0
                             // G
                             addr_stack @t0, frame.brdf
                             a0 = mem64[t0 + 8]
                             a1 = mem64[cfg + PtConfig.light_rgb + 8]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[stack + frame.atten]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             addr_stack @t0, frame.thru
                             a0 := r0
                             a1 = mem64[t0 + 8]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             addr_stack @t0, frame.rad
                             a0 := r0
                             a1 = mem64[t0 + 8]
-                            invoke fm.f64_add
+                            invoke fm.add
                             addr_stack @t0, frame.rad
                             mem64[t0 + 8] = r0
                             // B
                             addr_stack @t0, frame.brdf
                             a0 = mem64[t0 + 16]
                             a1 = mem64[cfg + PtConfig.light_rgb + 16]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[stack + frame.atten]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             addr_stack @t0, frame.thru
                             a0 := r0
                             a1 = mem64[t0 + 16]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             addr_stack @t0, frame.rad
                             a0 := r0
                             a1 = mem64[t0 + 16]
-                            invoke fm.f64_add
+                            invoke fm.add
                             addr_stack @t0, frame.rad
                             mem64[t0 + 16] = r0
                         end
@@ -849,7 +849,7 @@ _pt_trace_sample:
                     // 2. Indirect Bounce: metallic mirror reflection or cosine-weighted diffuse bounce!
                     a0 = mem64[mat + rc.RcMat.metallic]
                     movi @a1, rc.RC_F64_HALF
-                    invoke fm.f64_cmp_gt
+                    invoke fm.cmp_gt
                     if r0 ~= 0 then
                         // Perfect/glossy specular reflection: R = D - 2*dot(D, N)*N
                         addr_stack @a0, frame.ray
@@ -859,39 +859,39 @@ _pt_trace_sample:
                         invoke fm.vec3_dot
                         a0 := r0
                         movi @a1, rc.RC_F64_TWO
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[stack + frame.atten] = r0
 
                         addr_stack @t0, frame.hit
                         a0 = mem64[t0 + bvh.PtHit.nx]
                         a1 = mem64[stack + frame.atten]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         addr_stack @t0, frame.ray
                         a0 = mem64[t0 + bvh.PtRay.dx]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.n_dir
                         mem64[t0 + 0] = r0
 
                         addr_stack @t0, frame.hit
                         a0 = mem64[t0 + bvh.PtHit.ny]
                         a1 = mem64[stack + frame.atten]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         addr_stack @t0, frame.ray
                         a0 = mem64[t0 + bvh.PtRay.dy]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.n_dir
                         mem64[t0 + 8] = r0
 
                         addr_stack @t0, frame.hit
                         a0 = mem64[t0 + bvh.PtHit.nz]
                         a1 = mem64[stack + frame.atten]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         addr_stack @t0, frame.ray
                         a0 = mem64[t0 + bvh.PtRay.dz]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.n_dir
                         mem64[t0 + 16] = r0
 
@@ -902,11 +902,11 @@ _pt_trace_sample:
                         // Perturb mirror reflection by roughness^2 (glossy GGX-like lobe blend toward cosine hemisphere!)
                         a0 = mem64[mat + rc.RcMat.roughness]
                         a1 = a0
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[stack + frame.pdf] = r0           // alpha = rough * rough
                         a0 := r0
                         movi @a1, 0x3F60624DD2F1A9FC            // 0.002
-                        invoke fm.f64_cmp_gt
+                        invoke fm.cmp_gt
                         if r0 ~= 0 then
                             a0 = rng
                             invoke rc.rc_rng_next_f64
@@ -926,7 +926,7 @@ _pt_trace_sample:
                             addr_stack @t1, frame.v_l
                             a1 = mem64[t1 + 0]
                             a2 = mem64[stack + frame.pdf]
-                            invoke fm.f64_lerp
+                            invoke fm.lerp
                             addr_stack @t0, frame.n_dir
                             mem64[t0 + 0] = r0
 
@@ -935,7 +935,7 @@ _pt_trace_sample:
                             addr_stack @t1, frame.v_l
                             a1 = mem64[t1 + 8]
                             a2 = mem64[stack + frame.pdf]
-                            invoke fm.f64_lerp
+                            invoke fm.lerp
                             addr_stack @t0, frame.n_dir
                             mem64[t0 + 8] = r0
 
@@ -944,7 +944,7 @@ _pt_trace_sample:
                             addr_stack @t1, frame.v_l
                             a1 = mem64[t1 + 16]
                             a2 = mem64[stack + frame.pdf]
-                            invoke fm.f64_lerp
+                            invoke fm.lerp
                             addr_stack @t0, frame.n_dir
                             mem64[t0 + 16] = r0
 
@@ -970,17 +970,17 @@ _pt_trace_sample:
                     addr_stack @t0, frame.thru
                     a0 = mem64[t0 + 0]
                     a1 = mem64[mat + rc.RcMat.albedo_r]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.thru
                     mem64[t0 + 0] = r0
                     a0 = mem64[t0 + 8]
                     a1 = mem64[mat + rc.RcMat.albedo_g]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.thru
                     mem64[t0 + 8] = r0
                     a0 = mem64[t0 + 16]
                     a1 = mem64[mat + rc.RcMat.albedo_b]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.thru
                     mem64[t0 + 16] = r0
 
@@ -990,24 +990,24 @@ _pt_trace_sample:
                         addr_stack @t0, frame.thru
                         a0 = mem64[t0 + 0]
                         a1 = mem64[t0 + 8]
-                        invoke fm.f64_max
+                        invoke fm.max
                         addr_stack @t0, frame.thru
                         a0 := r0
                         a1 = mem64[t0 + 16]
-                        invoke fm.f64_max
+                        invoke fm.max
                         a0 := r0
                         movi @a1, 0x3FB999999999999A        // 0.1
-                        invoke fm.f64_max
+                        invoke fm.max
                         a0 := r0
                         movi @a1, 0x3FEE666666666666        // 0.95
-                        invoke fm.f64_min
+                        invoke fm.min
                         mem64[stack + frame.atten] = r0     // survival prob p
 
                         a0 = rng
                         invoke rc.rc_rng_next_f64
                         a0 := r0
                         a1 = mem64[stack + frame.atten]
-                        invoke fm.f64_cmp_gt
+                        invoke fm.cmp_gt
                         if r0 ~= 0 then
                             break
                         end
@@ -1016,17 +1016,17 @@ _pt_trace_sample:
                         addr_stack @t0, frame.thru
                         a0 = mem64[t0 + 0]
                         a1 = mem64[stack + frame.atten]
-                        invoke fm.f64_div
+                        invoke fm.div
                         addr_stack @t0, frame.thru
                         mem64[t0 + 0] = r0
                         a0 = mem64[t0 + 8]
                         a1 = mem64[stack + frame.atten]
-                        invoke fm.f64_div
+                        invoke fm.div
                         addr_stack @t0, frame.thru
                         mem64[t0 + 8] = r0
                         a0 = mem64[t0 + 16]
                         a1 = mem64[stack + frame.atten]
-                        invoke fm.f64_div
+                        invoke fm.div
                         addr_stack @t0, frame.thru
                         mem64[t0 + 16] = r0
                     end
@@ -1035,33 +1035,33 @@ _pt_trace_sample:
                     addr_stack @t0, frame.hit
                     a0 = mem64[t0 + bvh.PtHit.nx]
                     movi @a1, 0x3F50624DD2F1A9FC
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.hit
                     a0 := r0
                     a1 = mem64[t0 + bvh.PtHit.px]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.ray
                     mem64[t0 + bvh.PtRay.ox] = r0
 
                     addr_stack @t0, frame.hit
                     a0 = mem64[t0 + bvh.PtHit.ny]
                     movi @a1, 0x3F50624DD2F1A9FC
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.hit
                     a0 := r0
                     a1 = mem64[t0 + bvh.PtHit.py]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.ray
                     mem64[t0 + bvh.PtRay.oy] = r0
 
                     addr_stack @t0, frame.hit
                     a0 = mem64[t0 + bvh.PtHit.nz]
                     movi @a1, 0x3F50624DD2F1A9FC
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.hit
                     a0 := r0
                     a1 = mem64[t0 + bvh.PtHit.pz]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.ray
                     mem64[t0 + bvh.PtRay.oz] = r0
 
@@ -1262,17 +1262,17 @@ pt_trace_tile_pass:
             // Precompute camera orthonormal basis (fwd, right, up)
             a0 = mem64[cfg + PtConfig.cam_target + 0]
             a1 = mem64[cfg + PtConfig.cam_pos + 0]
-            invoke fm.f64_sub
+            invoke fm.sub
             addr_stack @t0, frame.fwd
             mem64[t0 + 0] = r0
             a0 = mem64[cfg + PtConfig.cam_target + 8]
             a1 = mem64[cfg + PtConfig.cam_pos + 8]
-            invoke fm.f64_sub
+            invoke fm.sub
             addr_stack @t0, frame.fwd
             mem64[t0 + 8] = r0
             a0 = mem64[cfg + PtConfig.cam_target + 16]
             a1 = mem64[cfg + PtConfig.cam_pos + 16]
-            invoke fm.f64_sub
+            invoke fm.sub
             addr_stack @t0, frame.fwd
             mem64[t0 + 16] = r0
             addr_stack @a0, frame.fwd
@@ -1298,23 +1298,23 @@ pt_trace_tile_pass:
             invoke fm.vec3_cross
 
             a0 = mem64[stack + frame.w]
-            invoke fm.i64_to_f64
+            invoke fm.from_i64
             mem64[stack + frame.fw] = r0
             a0 = mem64[stack + frame.h]
-            invoke fm.i64_to_f64
+            invoke fm.from_i64
             mem64[stack + frame.fh] = r0
             a1 = r0
             a0 = mem64[stack + frame.fw]
-            invoke fm.f64_div
+            invoke fm.div
             mem64[stack + frame.aspect] = r0
 
             // Running-average weight w_new = 1.0 / (sample_idx + 1)
             a0 = mem64[stack + frame.sidx]
             a0 += 1
-            invoke fm.i64_to_f64
+            invoke fm.from_i64
             a1 = r0
             movi @a0, rc.RC_F64_ONE
-            invoke fm.f64_div
+            invoke fm.div
             mem64[stack + frame.w_new] = r0
 
             // Tile loop: y in [y0..y1), x in [x0..x1)
@@ -1351,47 +1351,47 @@ pt_trace_tile_pass:
                     invoke rc.rc_rng_next_f64
                     mem64[stack + frame.ndc_x] = r0
                     a0 = mem64[stack + frame.x]
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a0 := r0
                     a1 = mem64[stack + frame.ndc_x]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
                     a1 = mem64[stack + frame.fw]
-                    invoke fm.f64_div
+                    invoke fm.div
                     a0 := r0
                     movi @a1, rc.RC_F64_TWO
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     movi @a1, rc.RC_F64_ONE
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
                     a1 = mem64[stack + frame.aspect]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     a1 = mem64[cfg + PtConfig.cam_tan_half]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.ndc_x] = r0
 
                     addr_stack @a0, frame.rng
                     invoke rc.rc_rng_next_f64
                     mem64[stack + frame.ndc_y] = r0
                     a0 = mem64[stack + frame.y]
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a0 := r0
                     a1 = mem64[stack + frame.ndc_y]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
                     a1 = mem64[stack + frame.fh]
-                    invoke fm.f64_div
+                    invoke fm.div
                     a0 := r0
                     movi @a1, rc.RC_F64_TWO
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a1 = r0
                     movi @a0, rc.RC_F64_ONE
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
                     a1 = mem64[cfg + PtConfig.cam_tan_half]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.ndc_y] = r0
 
                     addr_stack @a0, frame.ray
@@ -1406,63 +1406,63 @@ pt_trace_tile_pass:
                     addr_stack @t0, frame.right
                     a0 = mem64[t0 + 0]
                     a1 = mem64[stack + frame.ndc_x]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.fwd
                     a0 := r0
                     a1 = mem64[t0 + 0]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.ray
                     mem64[t0 + bvh.PtRay.dx] = r0
                     addr_stack @t0, frame.up
                     a0 = mem64[t0 + 0]
                     a1 = mem64[stack + frame.ndc_y]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.ray
                     a0 := r0
                     a1 = mem64[t0 + bvh.PtRay.dx]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.ray
                     mem64[t0 + bvh.PtRay.dx] = r0
 
                     addr_stack @t0, frame.right
                     a0 = mem64[t0 + 8]
                     a1 = mem64[stack + frame.ndc_x]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.fwd
                     a0 := r0
                     a1 = mem64[t0 + 8]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.ray
                     mem64[t0 + bvh.PtRay.dy] = r0
                     addr_stack @t0, frame.up
                     a0 = mem64[t0 + 8]
                     a1 = mem64[stack + frame.ndc_y]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.ray
                     a0 := r0
                     a1 = mem64[t0 + bvh.PtRay.dy]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.ray
                     mem64[t0 + bvh.PtRay.dy] = r0
 
                     addr_stack @t0, frame.right
                     a0 = mem64[t0 + 16]
                     a1 = mem64[stack + frame.ndc_x]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.fwd
                     a0 := r0
                     a1 = mem64[t0 + 16]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.ray
                     mem64[t0 + bvh.PtRay.dz] = r0
                     addr_stack @t0, frame.up
                     a0 = mem64[t0 + 16]
                     a1 = mem64[stack + frame.ndc_y]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.ray
                     a0 := r0
                     a1 = mem64[t0 + bvh.PtRay.dz]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.ray
                     mem64[t0 + bvh.PtRay.dz] = r0
 
@@ -1495,14 +1495,14 @@ pt_trace_tile_pass:
                         addr_stack @t0, frame.srgb
                         a0 = mem64[t0 + 0]
                         mem64[stack + frame.br] = a0
-                        invoke fm.f64_to_f32_bits
+                        invoke fm.to_f32
                         t1 = mem64[acc + PtAccum.beauty_ptr]
                         mem32[t1 + k] = r0:32
 
                         addr_stack @t0, frame.srgb
                         a0 = mem64[t0 + 8]
                         mem64[stack + frame.bg] = a0
-                        invoke fm.f64_to_f32_bits
+                        invoke fm.to_f32
                         t1 = mem64[acc + PtAccum.beauty_ptr]
                         a1 = k
                         a1 += 4
@@ -1511,7 +1511,7 @@ pt_trace_tile_pass:
                         addr_stack @t0, frame.srgb
                         a0 = mem64[t0 + 16]
                         mem64[stack + frame.bb] = a0
-                        invoke fm.f64_to_f32_bits
+                        invoke fm.to_f32
                         t1 = mem64[acc + PtAccum.beauty_ptr]
                         a1 = k
                         a1 += 8
@@ -1520,19 +1520,19 @@ pt_trace_tile_pass:
                         // Store primary AOVs (albedo, normal, depth)
                         addr_stack @a0, frame.aov_s
                         a0 = mem64[a0 + 0]
-                        invoke fm.f64_to_f32_bits
+                        invoke fm.to_f32
                         t1 = mem64[acc + PtAccum.albedo_ptr]
                         mem32[t1 + k] = r0:32
                         addr_stack @a0, frame.aov_s
                         a0 = mem64[a0 + 8]
-                        invoke fm.f64_to_f32_bits
+                        invoke fm.to_f32
                         t1 = mem64[acc + PtAccum.albedo_ptr]
                         a1 = k
                         a1 += 4
                         mem32[t1 + a1] = r0:32
                         addr_stack @a0, frame.aov_s
                         a0 = mem64[a0 + 16]
-                        invoke fm.f64_to_f32_bits
+                        invoke fm.to_f32
                         t1 = mem64[acc + PtAccum.albedo_ptr]
                         a1 = k
                         a1 += 8
@@ -1540,19 +1540,19 @@ pt_trace_tile_pass:
 
                         addr_stack @a0, frame.aov_s
                         a0 = mem64[a0 + 24]
-                        invoke fm.f64_to_f32_bits
+                        invoke fm.to_f32
                         t1 = mem64[acc + PtAccum.normal_ptr]
                         mem32[t1 + k] = r0:32
                         addr_stack @a0, frame.aov_s
                         a0 = mem64[a0 + 32]
-                        invoke fm.f64_to_f32_bits
+                        invoke fm.to_f32
                         t1 = mem64[acc + PtAccum.normal_ptr]
                         a1 = k
                         a1 += 4
                         mem32[t1 + a1] = r0:32
                         addr_stack @a0, frame.aov_s
                         a0 = mem64[a0 + 40]
-                        invoke fm.f64_to_f32_bits
+                        invoke fm.to_f32
                         t1 = mem64[acc + PtAccum.normal_ptr]
                         a1 = k
                         a1 += 8
@@ -1560,7 +1560,7 @@ pt_trace_tile_pass:
 
                         addr_stack @a0, frame.aov_s
                         a0 = mem64[a0 + 48]
-                        invoke fm.f64_to_f32_bits
+                        invoke fm.to_f32
                         t1 = mem64[acc + PtAccum.depth_ptr]
                         a1 = mem64[stack + frame.idx]
                         a1 <<= 2
@@ -1569,15 +1569,15 @@ pt_trace_tile_pass:
                         // Incremental Welford running average: new = lerp(old, srgb, w_new)
                         t1 = mem64[acc + PtAccum.beauty_ptr]
                         a0 = mem32[t1 + k]
-                        invoke fm.f32_to_f64_bits
+                        invoke fm.from_f32
                         a0 := r0
                         addr_stack @t0, frame.srgb
                         a1 = mem64[t0 + 0]
                         a2 = mem64[stack + frame.w_new]
-                        invoke fm.f64_lerp
+                        invoke fm.lerp
                         mem64[stack + frame.br] = r0
                         a0 := r0
-                        invoke fm.f64_to_f32_bits
+                        invoke fm.to_f32
                         t1 = mem64[acc + PtAccum.beauty_ptr]
                         mem32[t1 + k] = r0:32
 
@@ -1585,15 +1585,15 @@ pt_trace_tile_pass:
                         a1 = k
                         a1 += 4
                         a0 = mem32[t1 + a1]
-                        invoke fm.f32_to_f64_bits
+                        invoke fm.from_f32
                         a0 := r0
                         addr_stack @t0, frame.srgb
                         a1 = mem64[t0 + 8]
                         a2 = mem64[stack + frame.w_new]
-                        invoke fm.f64_lerp
+                        invoke fm.lerp
                         mem64[stack + frame.bg] = r0
                         a0 := r0
-                        invoke fm.f64_to_f32_bits
+                        invoke fm.to_f32
                         t1 = mem64[acc + PtAccum.beauty_ptr]
                         a1 = k
                         a1 += 4
@@ -1603,15 +1603,15 @@ pt_trace_tile_pass:
                         a1 = k
                         a1 += 8
                         a0 = mem32[t1 + a1]
-                        invoke fm.f32_to_f64_bits
+                        invoke fm.from_f32
                         a0 := r0
                         addr_stack @t0, frame.srgb
                         a1 = mem64[t0 + 16]
                         a2 = mem64[stack + frame.w_new]
-                        invoke fm.f64_lerp
+                        invoke fm.lerp
                         mem64[stack + frame.bb] = r0
                         a0 := r0
-                        invoke fm.f64_to_f32_bits
+                        invoke fm.to_f32
                         t1 = mem64[acc + PtAccum.beauty_ptr]
                         a1 = k
                         a1 += 8
@@ -1623,12 +1623,12 @@ pt_trace_tile_pass:
                     invoke rc.rc_ocio_agx_channel
                     a0 := r0
                     movi @a1, rc.RC_F64_255
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     movi @a1, rc.RC_F64_HALF
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
-                    invoke fm.f64_to_i64_trunc
+                    invoke fm.to_i64_trunc
                     t0 = mem64[stack + frame.idx]
                     t0 <<= 2
                     t1 = mem64[acc + PtAccum.rgba_ptr]
@@ -1638,12 +1638,12 @@ pt_trace_tile_pass:
                     invoke rc.rc_ocio_agx_channel
                     a0 := r0
                     movi @a1, rc.RC_F64_255
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     movi @a1, rc.RC_F64_HALF
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
-                    invoke fm.f64_to_i64_trunc
+                    invoke fm.to_i64_trunc
                     t0 = mem64[stack + frame.idx]
                     t0 <<= 2
                     t0 += 1
@@ -1654,12 +1654,12 @@ pt_trace_tile_pass:
                     invoke rc.rc_ocio_agx_channel
                     a0 := r0
                     movi @a1, rc.RC_F64_255
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     movi @a1, rc.RC_F64_HALF
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
-                    invoke fm.f64_to_i64_trunc
+                    invoke fm.to_i64_trunc
                     t0 = mem64[stack + frame.idx]
                     t0 <<= 2
                     t0 += 2
@@ -1794,17 +1794,17 @@ pt_render_png:
                         a1 = mem64[a1 + PtAccum.beauty_ptr]
 
                         a0 = mem32[a1 + k]
-                        invoke fm.f32_to_f64_bits
+                        invoke fm.from_f32
                         a0 := r0
                         invoke rc.rc_ocio_agx_channel
                         a0 := r0
                         movi @a1, rc.RC_F64_255
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, rc.RC_F64_HALF
-                        invoke fm.f64_add
+                        invoke fm.add
                         a0 := r0
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         t0 = mem64[stack + frame.x]
                         t0 <<= 2
                         t1 = mem64[stack + frame.rgba_p]
@@ -1815,17 +1815,17 @@ pt_render_png:
                         a0 = k
                         a0 += 4
                         a0 = mem32[a1 + a0]
-                        invoke fm.f32_to_f64_bits
+                        invoke fm.from_f32
                         a0 := r0
                         invoke rc.rc_ocio_agx_channel
                         a0 := r0
                         movi @a1, rc.RC_F64_255
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, rc.RC_F64_HALF
-                        invoke fm.f64_add
+                        invoke fm.add
                         a0 := r0
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         t0 = mem64[stack + frame.x]
                         t0 <<= 2
                         t0 += 1
@@ -1837,17 +1837,17 @@ pt_render_png:
                         a0 = k
                         a0 += 8
                         a0 = mem32[a1 + a0]
-                        invoke fm.f32_to_f64_bits
+                        invoke fm.from_f32
                         a0 := r0
                         invoke rc.rc_ocio_agx_channel
                         a0 := r0
                         movi @a1, rc.RC_F64_255
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, rc.RC_F64_HALF
-                        invoke fm.f64_add
+                        invoke fm.add
                         a0 := r0
-                        invoke fm.f64_to_i64_trunc
+                        invoke fm.to_i64_trunc
                         t0 = mem64[stack + frame.x]
                         t0 <<= 2
                         t0 += 2
@@ -1957,7 +1957,7 @@ pt_render_png:
                     addr_stack @a0, frame.stl
                     a1 = 12
                     a2 = wbase
-                    invoke seq.seq_eval_frame_rgba8
+                    invoke seq.eval_frame_rgba8
 
                     a0 = mem64[stack + frame.rgba_p]
                     a1 = wbase
@@ -2045,7 +2045,7 @@ pt_render_meshes_png:
                 mem64[stack + frame.bmin + 8] = t0
                 mem64[stack + frame.bmin + 16] = t0
                 a0 = t0
-                invoke fm.f64_neg
+                invoke fm.neg
                 mem64[stack + frame.bmax + 0] = r0
                 mem64[stack + frame.bmax + 8] = r0
                 mem64[stack + frame.bmax + 16] = r0
@@ -2070,46 +2070,46 @@ pt_render_meshes_png:
                     a0 += bvh.PtScene.insts
                     mem64[stack + frame.cx] = a0            // reuse as inst ptr temporarily
                     a0 = mem32[a0 + bvh.RayInstance.bmin_x]
-                    invoke fm.f32_to_f64_bits
+                    invoke fm.from_f32
                     a0 := r0
                     a1 = mem64[stack + frame.bmin + 0]
-                    invoke fm.f64_min
+                    invoke fm.min
                     mem64[stack + frame.bmin + 0] = r0
                     a0 = mem64[stack + frame.cx]
                     a0 = mem32[a0 + bvh.RayInstance.bmin_y]
-                    invoke fm.f32_to_f64_bits
+                    invoke fm.from_f32
                     a0 := r0
                     a1 = mem64[stack + frame.bmin + 8]
-                    invoke fm.f64_min
+                    invoke fm.min
                     mem64[stack + frame.bmin + 8] = r0
                     a0 = mem64[stack + frame.cx]
                     a0 = mem32[a0 + bvh.RayInstance.bmin_z]
-                    invoke fm.f32_to_f64_bits
+                    invoke fm.from_f32
                     a0 := r0
                     a1 = mem64[stack + frame.bmin + 16]
-                    invoke fm.f64_min
+                    invoke fm.min
                     mem64[stack + frame.bmin + 16] = r0
 
                     a0 = mem64[stack + frame.cx]
                     a0 = mem32[a0 + bvh.RayInstance.bmax_x]
-                    invoke fm.f32_to_f64_bits
+                    invoke fm.from_f32
                     a0 := r0
                     a1 = mem64[stack + frame.bmax + 0]
-                    invoke fm.f64_max
+                    invoke fm.max
                     mem64[stack + frame.bmax + 0] = r0
                     a0 = mem64[stack + frame.cx]
                     a0 = mem32[a0 + bvh.RayInstance.bmax_y]
-                    invoke fm.f32_to_f64_bits
+                    invoke fm.from_f32
                     a0 := r0
                     a1 = mem64[stack + frame.bmax + 8]
-                    invoke fm.f64_max
+                    invoke fm.max
                     mem64[stack + frame.bmax + 8] = r0
                     a0 = mem64[stack + frame.cx]
                     a0 = mem32[a0 + bvh.RayInstance.bmax_z]
-                    invoke fm.f32_to_f64_bits
+                    invoke fm.from_f32
                     a0 := r0
                     a1 = mem64[stack + frame.bmax + 16]
-                    invoke fm.f64_max
+                    invoke fm.max
                     mem64[stack + frame.bmax + 16] = r0
 
                     // Extract linear albedo (approx srgb^2) & metallic/roughness into mats[i]
@@ -2119,58 +2119,58 @@ pt_render_meshes_png:
                     mat += t0
                     a0 = mem32[mp + abi0.EditMesh.mat_rgba]
                     a0 &= 0xFF
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a0 := r0
                     movi @a1, rc.RC_F64_255
-                    invoke fm.f64_div
+                    invoke fm.div
                     a0 := r0
                     a1 = r0
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[mat + rc.RcMat.albedo_r] = r0
 
                     a0 = mem32[mp + abi0.EditMesh.mat_rgba]
                     a0 >>= 8
                     a0 &= 0xFF
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a0 := r0
                     movi @a1, rc.RC_F64_255
-                    invoke fm.f64_div
+                    invoke fm.div
                     a0 := r0
                     a1 = r0
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[mat + rc.RcMat.albedo_g] = r0
 
                     a0 = mem32[mp + abi0.EditMesh.mat_rgba]
                     a0 >>= 16
                     a0 &= 0xFF
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a0 := r0
                     movi @a1, rc.RC_F64_255
-                    invoke fm.f64_div
+                    invoke fm.div
                     a0 := r0
                     a1 = r0
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[mat + rc.RcMat.albedo_b] = r0
 
                     // Wire EditMesh.mat_mr: [15:0]=metallic_u16/65535, [31:16]=max(0.04, roughness_u16/65535)
                     a0 = mem32[mp + abi0.EditMesh.mat_mr]
                     a0 &= 0xFFFF
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a0 := r0
                     movi @a1, 0x40EFFFE000000000            // 65535.0
-                    invoke fm.f64_div
+                    invoke fm.div
                     mem64[mat + rc.RcMat.metallic] = r0
 
                     a0 = mem32[mp + abi0.EditMesh.mat_mr]
                     a0 >>= 16
                     a0 &= 0xFFFF
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a0 := r0
                     movi @a1, 0x40EFFFE000000000            // 65535.0
-                    invoke fm.f64_div
+                    invoke fm.div
                     a0 := r0
                     movi @a1, 0x3FA47AE147AE147B            // 0.04 min roughness
-                    invoke fm.f64_max
+                    invoke fm.max
                     mem64[mat + rc.RcMat.roughness] = r0
 
                     i += 1
@@ -2189,48 +2189,48 @@ pt_render_meshes_png:
                 else
                     a0 = mem64[stack + frame.bmin + 0]
                     a1 = mem64[stack + frame.bmax + 0]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
                     movi @a1, rc.RC_F64_HALF
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.cx] = r0
 
                     a0 = mem64[stack + frame.bmin + 8]
                     a1 = mem64[stack + frame.bmax + 8]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
                     movi @a1, rc.RC_F64_HALF
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.cy] = r0
 
                     a0 = mem64[stack + frame.bmin + 16]
                     a1 = mem64[stack + frame.bmax + 16]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
                     movi @a1, rc.RC_F64_HALF
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.cz] = r0
 
                     a0 = mem64[stack + frame.bmax + 0]
                     a1 = mem64[stack + frame.bmin + 0]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     mem64[stack + frame.rad] = r0
                     a0 = mem64[stack + frame.bmax + 8]
                     a1 = mem64[stack + frame.bmin + 8]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
                     a1 = mem64[stack + frame.rad]
-                    invoke fm.f64_max
+                    invoke fm.max
                     mem64[stack + frame.rad] = r0
                     a0 = mem64[stack + frame.bmax + 16]
                     a1 = mem64[stack + frame.bmin + 16]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
                     a1 = mem64[stack + frame.rad]
-                    invoke fm.f64_max
+                    invoke fm.max
                     a0 := r0
                     movi @a1, 0x3F50624DD2F1A9FC            // >= 1e-3
-                    invoke fm.f64_max
+                    invoke fm.max
                     mem64[stack + frame.rad] = r0
                 end
 
@@ -2285,62 +2285,62 @@ pt_render_meshes_png:
 
                 a0 = mem64[stack + frame.rad]
                 movi @a1, 0x3FF7333333333333                // 1.45
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[stack + frame.cx]
-                invoke fm.f64_add
+                invoke fm.add
                 addr_stack @t0, frame.cfg
                 mem64[t0 + PtConfig.cam_pos + 0] = r0
 
                 a0 = mem64[stack + frame.rad]
                 movi @a1, 0xBFFA666666666666                // -1.65
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[stack + frame.cy]
-                invoke fm.f64_add
+                invoke fm.add
                 addr_stack @t0, frame.cfg
                 mem64[t0 + PtConfig.cam_pos + 8] = r0
 
                 a0 = mem64[stack + frame.rad]
                 movi @a1, 0x3FF2666666666666                // +1.15
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[stack + frame.cz]
-                invoke fm.f64_add
+                invoke fm.add
                 addr_stack @t0, frame.cfg
                 mem64[t0 + PtConfig.cam_pos + 16] = r0
 
                 // Soft key area light at center + (2.0*rad, -1.8*rad, 2.8*rad), radius = 0.4*rad, warm white (5.0, 4.7, 4.3)
                 a0 = mem64[stack + frame.rad]
                 movi @a1, rc.RC_F64_TWO
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[stack + frame.cx]
-                invoke fm.f64_add
+                invoke fm.add
                 addr_stack @t0, frame.cfg
                 mem64[t0 + PtConfig.light_pos + 0] = r0
 
                 a0 = mem64[stack + frame.rad]
                 movi @a1, 0xBFFCCCCCCCCCCCCD                // -1.8
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[stack + frame.cy]
-                invoke fm.f64_add
+                invoke fm.add
                 addr_stack @t0, frame.cfg
                 mem64[t0 + PtConfig.light_pos + 8] = r0
 
                 a0 = mem64[stack + frame.rad]
                 movi @a1, 0x4006666666666666                // +2.8
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[stack + frame.cz]
-                invoke fm.f64_add
+                invoke fm.add
                 addr_stack @t0, frame.cfg
                 mem64[t0 + PtConfig.light_pos + 16] = r0
 
                 a0 = mem64[stack + frame.rad]
                 movi @a1, 0x3FD999999999999A                // 0.4
-                invoke fm.f64_mul
+                invoke fm.mul
                 addr_stack @t0, frame.cfg
                 mem64[t0 + PtConfig.light_radius] = r0
                 movi @a0, 0x400199999999999A                // 2.2 (balanced AgX exposure across mm & m!)

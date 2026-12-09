@@ -168,37 +168,37 @@ lens_distort:
                     // x2 = x*x, y2 = y*y, r2 = x2 + y2
                     a0 = in_x
                     a1 = in_x
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.x2_v] = r0
 
                     a0 = in_y
                     a1 = in_y
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.y2_v] = r0
 
                     a1 = r0
                     a0 = mem64[stack + frame.x2_v]
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.r2_v] = r0
 
                     // rad = 1.0 + k1*r2 + k2*(r2*r2)
                     a0 := r0
                     a1 = mem64[lp_p + LensParams.k1]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a1 = r0
                     movi @a0, TRK_F64_ONE
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.rad_v] = r0
 
                     a0 = mem64[stack + frame.r2_v]
                     a1 = a0
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     a1 = mem64[lp_p + LensParams.k2]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a1 = r0
                     a0 = mem64[stack + frame.rad_v]
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.rad_v] = r0
 
                     t0 = mem64[stack + frame.kind_v]
@@ -206,12 +206,12 @@ lens_distort:
                         // dx = x * rad, dy = y * rad
                         a0 = in_x
                         a1 = mem64[stack + frame.rad_v]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[out_p + 0] = r0
 
                         a0 = in_y
                         a1 = mem64[stack + frame.rad_v]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[out_p + 8] = r0
                         r0 = abi0.REGI_OK
                     elseif t0 == LENS_BROWN then
@@ -219,66 +219,66 @@ lens_distort:
                         // two_xy = 2.0 * x * y
                         a0 = in_x
                         a1 = in_y
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, TRK_F64_TWO
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[stack + frame.two_xy] = r0
 
                         // out_x = x*rad + p1*two_xy + p2*(r2 + 2*x2)
                         a0 = in_x
                         a1 = mem64[stack + frame.rad_v]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[stack + frame.out_x] = r0
 
                         a0 = mem64[lp_p + LensParams.p1]
                         a1 = mem64[stack + frame.two_xy]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         a0 = mem64[stack + frame.out_x]
-                        invoke fm.f64_add
+                        invoke fm.add
                         mem64[stack + frame.out_x] = r0
 
                         a0 = mem64[stack + frame.x2_v]
                         movi @a1, TRK_F64_TWO
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         a0 = mem64[stack + frame.r2_v]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a0 := r0
                         a1 = mem64[lp_p + LensParams.p2]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         a0 = mem64[stack + frame.out_x]
-                        invoke fm.f64_add
+                        invoke fm.add
                         mem64[stack + frame.out_x] = r0
 
                         // out_y = y*rad + p1*(r2 + 2*y2) + p2*two_xy
                         a0 = in_y
                         a1 = mem64[stack + frame.rad_v]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[stack + frame.out_y] = r0
 
                         a0 = mem64[stack + frame.y2_v]
                         movi @a1, TRK_F64_TWO
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         a0 = mem64[stack + frame.r2_v]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a0 := r0
                         a1 = mem64[lp_p + LensParams.p1]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         a0 = mem64[stack + frame.out_y]
-                        invoke fm.f64_add
+                        invoke fm.add
                         mem64[stack + frame.out_y] = r0
 
                         a0 = mem64[lp_p + LensParams.p2]
                         a1 = mem64[stack + frame.two_xy]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         a0 = mem64[stack + frame.out_y]
-                        invoke fm.f64_add
+                        invoke fm.add
                         mem64[stack + frame.out_y] = r0
 
                         t1 = mem64[stack + frame.out_x]
@@ -289,26 +289,26 @@ lens_distort:
                     else
                         // LENS_DIVISION (2) or LENS_NUKE (3): scale = 1 / rad
                         a0 = mem64[stack + frame.rad_v]
-                        invoke fm.f64_abs
+                        invoke fm.abs
                         a0 := r0
                         movi @a1, TRK_F64_EPS9
-                        invoke fm.f64_cmp_lt
+                        invoke fm.cmp_lt
                         if r0 ~= 0 then
                             r0 = abi0.REGI_ERR_INVAL
                         else
                             movi @a0, TRK_F64_ONE
                             a1 = mem64[stack + frame.rad_v]
-                            invoke fm.f64_div
+                            invoke fm.div
                             mem64[stack + frame.rad_v] = r0
 
                             a0 = in_x
                             a1 = mem64[stack + frame.rad_v]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[out_p + 0] = r0
 
                             a0 = in_y
                             a1 = mem64[stack + frame.rad_v]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[out_p + 8] = r0
                             r0 = abi0.REGI_OK
                         end
@@ -367,28 +367,28 @@ lens_undistort:
                         addr_stack @t0, frame.fxy
                         a0 = mem64[t0 + 0]
                         a1 = mem64[stack + frame.tgt_x]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         mem64[stack + frame.err_x] = r0
 
                         // err_y = fxy[1] - tgt_y
                         addr_stack @t0, frame.fxy
                         a0 = mem64[t0 + 8]
                         a1 = mem64[stack + frame.tgt_y]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         mem64[stack + frame.err_y] = r0
 
                         // Early-exit once |err_x| + |err_y| < 1e-11
                         a0 = mem64[stack + frame.err_x]
-                        invoke fm.f64_abs
+                        invoke fm.abs
                         abs_ex = r0
                         a0 = mem64[stack + frame.err_y]
-                        invoke fm.f64_abs
+                        invoke fm.abs
                         a1 = r0
                         a0 = abs_ex
-                        invoke fm.f64_add
+                        invoke fm.add
                         a0 := r0
                         movi @a1, TRK_F64_TOL11
-                        invoke fm.f64_cmp_lt
+                        invoke fm.cmp_lt
                         if r0 ~= 0 then
                             break
                         end
@@ -396,18 +396,18 @@ lens_undistort:
                         // Damped fixed-point step: cur -= 0.5 * err
                         a0 = mem64[stack + frame.err_x]
                         movi @a1, TRK_F64_HALF
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         a0 = mem64[stack + frame.cur_x]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         mem64[stack + frame.cur_x] = r0
 
                         a0 = mem64[stack + frame.err_y]
                         movi @a1, TRK_F64_HALF
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         a0 = mem64[stack + frame.cur_y]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         mem64[stack + frame.cur_y] = r0
 
                         iter_i += 1
@@ -453,72 +453,72 @@ homography_apply:
                 // w = h[6]*x + h[7]*y + h[8]
                 a0 = mem64[hp_p + 48]
                 a1 = in_x
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.den_w] = r0
 
                 a0 = mem64[hp_p + 56]
                 a1 = in_y
-                invoke fm.f64_mul
+                invoke fm.mul
                 a1 = r0
                 a0 = mem64[stack + frame.den_w]
-                invoke fm.f64_add
+                invoke fm.add
                 a0 := r0
                 a1 = mem64[hp_p + 64]
-                invoke fm.f64_add
+                invoke fm.add
                 mem64[stack + frame.den_w] = r0
 
                 // Reject degenerate |w| < 1e-9
                 a0 := r0
-                invoke fm.f64_abs
+                invoke fm.abs
                 a0 := r0
                 movi @a1, TRK_F64_EPS9
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 ~= 0 then
                     r0 = abi0.REGI_ERR_INVAL
                 else
                     // num_x = h[0]*x + h[1]*y + h[2]
                     a0 = mem64[hp_p + 0]
                     a1 = in_x
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.num_x] = r0
 
                     a0 = mem64[hp_p + 8]
                     a1 = in_y
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a1 = r0
                     a0 = mem64[stack + frame.num_x]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
                     a1 = mem64[hp_p + 16]
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.num_x] = r0
 
                     // num_y = h[3]*x + h[4]*y + h[5]
                     a0 = mem64[hp_p + 24]
                     a1 = in_x
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.num_y] = r0
 
                     a0 = mem64[hp_p + 32]
                     a1 = in_y
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a1 = r0
                     a0 = mem64[stack + frame.num_y]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
                     a1 = mem64[hp_p + 40]
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.num_y] = r0
 
                     // out[0] = num_x / w, out[1] = num_y / w
                     a0 = mem64[stack + frame.num_x]
                     a1 = mem64[stack + frame.den_w]
-                    invoke fm.f64_div
+                    invoke fm.div
                     mem64[out_p + 0] = r0
 
                     a0 = mem64[stack + frame.num_y]
                     a1 = mem64[stack + frame.den_w]
-                    invoke fm.f64_div
+                    invoke fm.div
                     mem64[out_p + 8] = r0
 
                     r0 = abi0.REGI_OK
@@ -560,19 +560,19 @@ sfm_triangulate_rays:
                 // w0 = o1 - o2
                 a0 = mem64[o1_p + fm.Vec3f64.x]
                 a1 = mem64[o2_p + fm.Vec3f64.x]
-                invoke fm.f64_sub
+                invoke fm.sub
                 addr_stack @t0, frame.w0_v
                 mem64[t0 + fm.Vec3f64.x] = r0
 
                 a0 = mem64[o1_p + fm.Vec3f64.y]
                 a1 = mem64[o2_p + fm.Vec3f64.y]
-                invoke fm.f64_sub
+                invoke fm.sub
                 addr_stack @t0, frame.w0_v
                 mem64[t0 + fm.Vec3f64.y] = r0
 
                 a0 = mem64[o1_p + fm.Vec3f64.z]
                 a1 = mem64[o2_p + fm.Vec3f64.z]
-                invoke fm.f64_sub
+                invoke fm.sub
                 addr_stack @t0, frame.w0_v
                 mem64[t0 + fm.Vec3f64.z] = r0
 
@@ -606,129 +606,129 @@ sfm_triangulate_rays:
                 // det = a*c - b*b
                 a0 = mem64[stack + frame.daa]
                 a1 = mem64[stack + frame.dcc]
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.det_v] = r0
 
                 a0 = mem64[stack + frame.dab]
                 a1 = a0
-                invoke fm.f64_mul
+                invoke fm.mul
                 a1 = r0
                 a0 = mem64[stack + frame.det_v]
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[stack + frame.det_v] = r0
 
                 // Reject parallel or degenerate rays (|det| < 1e-9)
                 a0 := r0
-                invoke fm.f64_abs
+                invoke fm.abs
                 a0 := r0
                 movi @a1, TRK_F64_EPS9
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 ~= 0 then
                     r0 = abi0.REGI_ERR_INVAL
                 else
                     // s = (b*e - c*d) / det
                     a0 = mem64[stack + frame.dab]
                     a1 = mem64[stack + frame.de_v]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.s_par] = r0
 
                     a0 = mem64[stack + frame.dcc]
                     a1 = mem64[stack + frame.dd_v]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a1 = r0
                     a0 = mem64[stack + frame.s_par]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
                     a1 = mem64[stack + frame.det_v]
-                    invoke fm.f64_div
+                    invoke fm.div
                     mem64[stack + frame.s_par] = r0
 
                     // t = (a*e - b*d) / det
                     a0 = mem64[stack + frame.daa]
                     a1 = mem64[stack + frame.de_v]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.t_par] = r0
 
                     a0 = mem64[stack + frame.dab]
                     a1 = mem64[stack + frame.dd_v]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a1 = r0
                     a0 = mem64[stack + frame.t_par]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
                     a1 = mem64[stack + frame.det_v]
-                    invoke fm.f64_div
+                    invoke fm.div
                     mem64[stack + frame.t_par] = r0
 
                     // out.x = 0.5 * ((o1.x + s*d1.x) + (o2.x + t*d2.x))
                     a0 = mem64[stack + frame.s_par]
                     a1 = mem64[d1_p + fm.Vec3f64.x]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a1 = r0
                     a0 = mem64[o1_p + fm.Vec3f64.x]
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.p1_c] = r0
 
                     a0 = mem64[stack + frame.t_par]
                     a1 = mem64[d2_p + fm.Vec3f64.x]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a1 = r0
                     a0 = mem64[o2_p + fm.Vec3f64.x]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a1 = r0
                     a0 = mem64[stack + frame.p1_c]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
                     movi @a1, TRK_F64_HALF
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     t0 = mem64[stack + frame.out_p]
                     mem64[t0 + fm.Vec3f64.x] = r0
 
                     // out.y = 0.5 * ((o1.y + s*d1.y) + (o2.y + t*d2.y))
                     a0 = mem64[stack + frame.s_par]
                     a1 = mem64[d1_p + fm.Vec3f64.y]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a1 = r0
                     a0 = mem64[o1_p + fm.Vec3f64.y]
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.p1_c] = r0
 
                     a0 = mem64[stack + frame.t_par]
                     a1 = mem64[d2_p + fm.Vec3f64.y]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a1 = r0
                     a0 = mem64[o2_p + fm.Vec3f64.y]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a1 = r0
                     a0 = mem64[stack + frame.p1_c]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
                     movi @a1, TRK_F64_HALF
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     t0 = mem64[stack + frame.out_p]
                     mem64[t0 + fm.Vec3f64.y] = r0
 
                     // out.z = 0.5 * ((o1.z + s*d1.z) + (o2.z + t*d2.z))
                     a0 = mem64[stack + frame.s_par]
                     a1 = mem64[d1_p + fm.Vec3f64.z]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a1 = r0
                     a0 = mem64[o1_p + fm.Vec3f64.z]
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.p1_c] = r0
 
                     a0 = mem64[stack + frame.t_par]
                     a1 = mem64[d2_p + fm.Vec3f64.z]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a1 = r0
                     a0 = mem64[o2_p + fm.Vec3f64.z]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a1 = r0
                     a0 = mem64[stack + frame.p1_c]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
                     movi @a1, TRK_F64_HALF
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     t0 = mem64[stack + frame.out_p]
                     mem64[t0 + fm.Vec3f64.z] = r0
 
@@ -928,69 +928,69 @@ _bezier_eval_1d:
             // u = 1.0 - t
             movi @a0, TRK_F64_ONE
             a1 = mem64[stack + frame.t_v]
-            invoke fm.f64_sub
+            invoke fm.sub
             mem64[stack + frame.u_v] = r0
 
             // u2 = u*u, t2 = t*t
             a0 := r0
             a1 = r0
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.u2_v] = r0
 
             a0 = mem64[stack + frame.t_v]
             a1 = a0
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.t2_v] = r0
 
             // acc = u^3 * p0
             a0 = mem64[stack + frame.u2_v]
             a1 = mem64[stack + frame.u_v]
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = vp0
-            invoke fm.f64_mul
+            invoke fm.mul
             mem64[stack + frame.acc_v] = r0
 
             // acc += 3 * u^2 * t * c0
             movi @a0, TRK_F64_THREE
             a1 = mem64[stack + frame.u2_v]
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = mem64[stack + frame.t_v]
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = vc0
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = mem64[stack + frame.acc_v]
-            invoke fm.f64_add
+            invoke fm.add
             mem64[stack + frame.acc_v] = r0
 
             // acc += 3 * u * t^2 * c1
             movi @a0, TRK_F64_THREE
             a1 = mem64[stack + frame.u_v]
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = mem64[stack + frame.t2_v]
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = vc1
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = mem64[stack + frame.acc_v]
-            invoke fm.f64_add
+            invoke fm.add
             mem64[stack + frame.acc_v] = r0
 
             // acc += t^3 * p1
             a0 = mem64[stack + frame.t2_v]
             a1 = mem64[stack + frame.t_v]
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             a1 = vp1
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = mem64[stack + frame.acc_v]
-            invoke fm.f64_add
+            invoke fm.add
         end
         ret
     end
@@ -1020,53 +1020,53 @@ _mask_raster_edge:
             // Skip horizontal edges (ya == yb)
             a0 = mem64[stack + frame.ya_v]
             a1 = mem64[stack + frame.yb_v]
-            invoke fm.f64_cmp_eq
+            invoke fm.cmp_eq
             if r0 == 0 then
                 // wf_v = (f64)width, hf_v = (f64)height
                 a0 = w_val
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 mem64[stack + frame.wf_v] = r0
 
                 a0 = h_val
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 mem64[stack + frame.hf_v] = r0
 
                 // dy_v = yb - ya, dx_v = xb - xa
                 a0 = mem64[stack + frame.yb_v]
                 a1 = mem64[stack + frame.ya_v]
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[stack + frame.dy_v] = r0
 
                 a0 = mem64[stack + frame.xb_v]
                 a1 = mem64[stack + frame.xa_v]
-                invoke fm.f64_sub
+                invoke fm.sub
                 mem64[stack + frame.dx_v] = r0
 
                 // Compute clamped scanline range [iy_cur .. iy_end]
                 a0 = mem64[stack + frame.ya_v]
                 a1 = mem64[stack + frame.yb_v]
-                invoke fm.f64_min
+                invoke fm.min
                 a0 := r0
                 movi @a1, TRK_F64_ZERO
-                invoke fm.f64_max
+                invoke fm.max
                 a0 := r0
                 a1 = mem64[stack + frame.hf_v]
-                invoke fm.f64_min
+                invoke fm.min
                 a0 := r0
-                invoke fm.f64_to_i64_trunc
+                invoke fm.to_i64_trunc
                 mem64[stack + frame.iy_cur] = r0
 
                 a0 = mem64[stack + frame.ya_v]
                 a1 = mem64[stack + frame.yb_v]
-                invoke fm.f64_max
+                invoke fm.max
                 a0 := r0
                 movi @a1, TRK_F64_ZERO
-                invoke fm.f64_max
+                invoke fm.max
                 a0 := r0
                 a1 = mem64[stack + frame.hf_v]
-                invoke fm.f64_min
+                invoke fm.min
                 a0 := r0
-                invoke fm.f64_to_i64_trunc
+                invoke fm.to_i64_trunc
                 t0 = h_val
                 t0 -= 1
                 if r0 >s t0 then
@@ -1079,58 +1079,58 @@ _mask_raster_edge:
                 while t0 <=s t1 do
                     // py = iy_cur + 0.5
                     a0 = t0
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a0 := r0
                     movi @a1, TRK_F64_HALF
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.py_v] = r0
 
                     // Crosses iff (ya > py) != (yb > py)
                     a0 = mem64[stack + frame.ya_v]
                     a1 = mem64[stack + frame.py_v]
-                    invoke fm.f64_cmp_gt
+                    invoke fm.cmp_gt
                     mem64[stack + frame.c1_v] = r0
 
                     a0 = mem64[stack + frame.yb_v]
                     a1 = mem64[stack + frame.py_v]
-                    invoke fm.f64_cmp_gt
+                    invoke fm.cmp_gt
                     t0 = mem64[stack + frame.c1_v]
                     if r0 ~= t0 then
                         // x_int = xa + (py - ya) * (xb - xa) / (yb - ya)
                         a0 = mem64[stack + frame.py_v]
                         a1 = mem64[stack + frame.ya_v]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a0 := r0
                         a1 = mem64[stack + frame.dx_v]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         a1 = mem64[stack + frame.dy_v]
-                        invoke fm.f64_div
+                        invoke fm.div
                         a1 = r0
                         a0 = mem64[stack + frame.xa_v]
-                        invoke fm.f64_add
+                        invoke fm.add
                         mem64[stack + frame.x_int] = r0
 
                         // Toggle pixels ix in [0..width-1] where ix + 0.5 < x_int
                         a0 := r0
                         movi @a1, TRK_F64_HALF
-                        invoke fm.f64_cmp_gt
+                        invoke fm.cmp_gt
                         if r0 ~= 0 then
                             // Check if x_int >= width + 0.5
                             a0 = mem64[stack + frame.wf_v]
                             movi @a1, TRK_F64_HALF
-                            invoke fm.f64_add
+                            invoke fm.add
                             a1 = r0
                             a0 = mem64[stack + frame.x_int]
-                            invoke fm.f64_cmp_lt
+                            invoke fm.cmp_lt
                             if r0 == 0 then
                                 mem64[stack + frame.lim_i] = w_val
                             else
                                 a0 = mem64[stack + frame.x_int]
                                 movi @a1, TRK_F64_HALF
-                                invoke fm.f64_add
+                                invoke fm.add
                                 a0 := r0
-                                invoke fm.f64_to_i64_trunc
+                                invoke fm.to_i64_trunc
                                 if r0 >s w_val then
                                     r0 = w_val
                                 end
@@ -1141,13 +1141,13 @@ _mask_raster_edge:
                                 if t0 >s 0 then
                                     a0 = t0
                                     a0 -= 1
-                                    invoke fm.i64_to_f64
+                                    invoke fm.from_i64
                                     a0 := r0
                                     movi @a1, TRK_F64_HALF
-                                    invoke fm.f64_add
+                                    invoke fm.add
                                     a0 := r0
                                     a1 = mem64[stack + frame.x_int]
-                                    invoke fm.f64_cmp_lt
+                                    invoke fm.cmp_lt
                                     if r0 == 0 then
                                         t0 = mem64[stack + frame.lim_i]
                                         t0 -= 1
@@ -1250,10 +1250,10 @@ mask_rasterize_bezier:
                                         else
                                             // t_val = step_k * 0.125
                                             a0 = t0
-                                            invoke fm.i64_to_f64
+                                            invoke fm.from_i64
                                             a0 := r0
                                             movi @a1, TRK_F64_EIGHTH
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             mem64[stack + frame.t_val] = r0
 
                                             t1 = mem64[stack + frame.cur_seg]

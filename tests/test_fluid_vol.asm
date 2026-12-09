@@ -68,7 +68,7 @@ run_plume_sim:
             a2 = 4
             a3 = 2
             movi @a4, 0x4000000000000000        // 2.0
-            invoke fv.fluid_add_source
+            invoke fv.add_source
 
             step_i = 0
             while step_i <u 6 do
@@ -76,7 +76,7 @@ run_plume_sim:
                 movi @a1, 0x3FB999999999999A    // dt = 0.1
                 movi @a2, 0x4008000000000000    // buoyancy = 3.0
                 a3 = 12                         // jacobi_iters = 12
-                invoke fv.fluid_step_gas
+                invoke fv.step_gas
                 step_i += 1
             end
         end
@@ -112,7 +112,7 @@ run_tests:
                 a0 = g1
                 a1 = 8
                 movi @a2, 0x3FE0000000000000    // cell_size = 0.5
-                invoke fv.fluid_init
+                invoke fv.init
                 if r0 ~= abi0.REGI_OK then
                     t0 = 2
                     mem64[stack + frame.err_code] = t0
@@ -158,22 +158,22 @@ run_tests:
                 a1 = 4
                 a2 = 4
                 a3 = 3
-                invoke fv.fluid_get_dens
+                invoke fv.get_density
                 mem64[stack + frame.d_sum] = r0
 
                 a0 = g1
                 a1 = 4
                 a2 = 4
                 a3 = 4
-                invoke fv.fluid_get_dens
+                invoke fv.get_density
                 a1 = r0
                 a0 = mem64[stack + frame.d_sum]
-                invoke fm.f64_add
+                invoke fm.add
                 mem64[stack + frame.d_sum] = r0
 
                 a0 := r0
                 movi @a1, 0x3FB999999999999A    // 0.1
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 == 0 then
                     t0 = 5
                     mem64[stack + frame.err_code] = t0
@@ -192,7 +192,7 @@ run_tests:
                     t1 = mem64[g1 + fv.FluidGrid.dens]
                     a0 = mem64[t1 + t0]
                     a1 = a0
-                    invoke fm.f64_cmp_eq
+                    invoke fm.cmp_eq
                     if r0 == 0 then
                         t0 = 1
                         mem64[stack + frame.nan_err] = t0
@@ -203,7 +203,7 @@ run_tests:
                     t1 = mem64[g1 + fv.FluidGrid.dens]
                     a1 = mem64[t1 + t0]
                     a0 = mem64[stack + frame.mass]
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.mass] = r0
 
                     t0 = mem64[stack + frame.idx]
@@ -218,14 +218,14 @@ run_tests:
                 else
                     a0 = mem64[stack + frame.mass]
                     movi @a1, 0x3FB999999999999A // 0.1
-                    invoke fm.f64_cmp_gt
+                    invoke fm.cmp_gt
                     if r0 == 0 then
                         t0 = 7
                         mem64[stack + frame.err_code] = t0
                     else
                         a0 = mem64[stack + frame.mass]
                         movi @a1, 0x400004189374BC6A // 2.002
-                        invoke fm.f64_cmp_lt
+                        invoke fm.cmp_lt
                         if r0 == 0 then
                             t0 = 8
                             mem64[stack + frame.err_code] = t0
@@ -255,7 +255,7 @@ run_tests:
                 a0 = tr
                 movi @a1, 0x3FE0000000000000    // 0.5 m voxel size
                 a2 = 4096
-                invoke bt.brick_tree_init
+                invoke bt.init
                 if r0 ~= abi0.REGI_OK then
                     t0 = 9
                     mem64[stack + frame.err_code] = t0
@@ -263,7 +263,7 @@ run_tests:
                     a0 = g1
                     a1 = tr
                     movi @a2, 0x3FA999999999999A // threshold = 0.05
-                    invoke fv.fluid_export_brick_tree
+                    invoke fv.export_brick_tree
                     mem64[stack + frame.act_before] = r0
                     if r0 == 0 then
                         t0 = 10
@@ -274,16 +274,16 @@ run_tests:
                         a1 = 4
                         a2 = 4
                         a3 = 3
-                        invoke bt.brick_get_sdf_f32
+                        invoke bt.get_sdf_f32
                         if r1 ~= 1 then
                             t0 = 11
                             mem64[stack + frame.err_code] = t0
                         else
                             a0 := r0
-                            invoke fm.f32_to_f64_bits
+                            invoke fm.from_f32
                             a0 := r0
                             a1 = 0
-                            invoke fm.f64_cmp_lt
+                            invoke fm.cmp_lt
                             if r0 == 0 then
                                 t0 = 12
                                 mem64[stack + frame.err_code] = t0
@@ -291,7 +291,7 @@ run_tests:
                         end
                     end
                     a0 = tr
-                    invoke bt.brick_tree_destroy
+                    invoke bt.destroy
                 end
             end
 
@@ -330,7 +330,7 @@ run_tests:
                         t1 = mem64[g1 + fv.FluidGrid.dens]
                         a1 = mem64[t1 + t0]
                         a0 = mem64[stack + frame.max_v]
-                        invoke fm.f64_max
+                        invoke fm.max
                         mem64[stack + frame.max_v] = r0
                         t0 = mem64[stack + frame.idx]
                         t0 += 1
@@ -338,7 +338,7 @@ run_tests:
                     end
                     a0 = mem64[stack + frame.max_v]
                     movi @a1, 0x3FD0000000000000 // 0.25
-                    invoke fm.f64_cmp_le
+                    invoke fm.cmp_le
                     if r0 == 0 then
                         t0 = 15
                         mem64[stack + frame.err_code] = t0
@@ -357,7 +357,7 @@ run_tests:
                     t1 = mem64[g1 + fv.FluidGrid.dens]
                     a1 = mem64[t1 + t0]
                     movi @a0, 0x3FA999999999999A // 0.05
-                    invoke fm.f64_cmp_le
+                    invoke fm.cmp_le
                     if r0 ~= 0 then
                         t0 = mem64[stack + frame.act_before]
                         t0 += 1
@@ -385,7 +385,7 @@ run_tests:
                         t1 = mem64[g1 + fv.FluidGrid.dens]
                         a1 = mem64[t1 + t0]
                         movi @a0, 0x3FA999999999999A // 0.05
-                        invoke fm.f64_cmp_le
+                        invoke fm.cmp_le
                         if r0 ~= 0 then
                             t0 = mem64[stack + frame.act_after]
                             t0 += 1
@@ -429,7 +429,7 @@ run_tests:
 
             // Free g1
             a0 = g1
-            invoke fv.fluid_free
+            invoke fv.free
 
             // ---- Test 3: Pressure projection strictly reduces max divergence (div_after < div_before) ----
             t0 = mem64[stack + frame.err_code]
@@ -437,7 +437,7 @@ run_tests:
                 a0 = g1
                 a1 = 8
                 movi @a2, 0x3FE0000000000000    // cell_size = 0.5
-                invoke fv.fluid_init
+                invoke fv.init
                 if r0 ~= abi0.REGI_OK then
                     t0 = 18
                     mem64[stack + frame.err_code] = t0
@@ -450,32 +450,32 @@ run_tests:
                     mem64[t0 + t1] = a0
 
                     a0 = g1
-                    invoke fv.fluid_max_div
+                    invoke fv.max_divergence
                     mem64[stack + frame.div_before] = r0
 
                     // Confirm div_before > 1.0
                     a0 := r0
                     movi @a1, fv.FV_F64_ONE
-                    invoke fm.f64_cmp_gt
+                    invoke fm.cmp_gt
                     if r0 == 0 then
                         t0 = 19
                         mem64[stack + frame.err_code] = t0
                     else
                         a0 = g1
                         a1 = 16                 // 16 Jacobi passes
-                        invoke fv.fluid_project
+                        invoke fv.project
 
                         a0 = g1
-                        invoke fv.fluid_max_div
+                        invoke fv.max_divergence
                         mem64[stack + frame.div_after] = r0
 
                         // Confirm div_after < div_before (and < 0.25 * div_before!)
                         a0 = mem64[stack + frame.div_before]
                         movi @a1, 0x3FD0000000000000 // 0.25
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         a0 = mem64[stack + frame.div_after]
-                        invoke fm.f64_cmp_lt
+                        invoke fm.cmp_lt
                         if r0 == 0 then
                             t0 = 20
                             mem64[stack + frame.err_code] = t0
@@ -483,7 +483,7 @@ run_tests:
                     end
 
                     a0 = g1
-                    invoke fv.fluid_free
+                    invoke fv.free
                 end
             end
 
@@ -493,7 +493,7 @@ run_tests:
                 a0 = g2
                 a1 = 8
                 movi @a2, 0x3FE0000000000000
-                invoke fv.fluid_init
+                invoke fv.init
                 if r0 ~= abi0.REGI_OK then
                     t0 = 21
                     mem64[stack + frame.err_code] = t0
@@ -513,7 +513,7 @@ run_tests:
                     invoke blake3.finish
 
                     a0 = g2
-                    invoke fv.fluid_free
+                    invoke fv.free
 
                     // Verify hash1 is non-zero and hash1 == hash2 (32 bytes)
                     addr @t0, g_hash1

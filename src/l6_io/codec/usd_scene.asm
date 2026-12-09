@@ -259,12 +259,12 @@ _usd_f64_round_i64:
             t0 >>= 63
             movi @a1, USD_F64_HALF
             if t0 == 0 then
-                invoke fm.f64_add
+                invoke fm.add
             else
-                invoke fm.f64_sub
+                invoke fm.sub
             end
             a0 := r0
-            invoke fm.f64_to_i64_trunc
+            invoke fm.to_i64_trunc
         end
         ret
     end
@@ -301,7 +301,7 @@ _usd_push_i24_coord:
             bbp = a0
             a0 = a1
             movi @a1, USD_F64_4096
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             invoke _usd_f64_round_i64
             qv = r0
@@ -360,10 +360,10 @@ _usd_read_i24_coord:
             end
 
             a0 = t0
-            invoke fm.i64_to_f64
+            invoke fm.from_i64
             a0 := r0
             movi @a1, USD_F64_4096
-            invoke fm.f64_div
+            invoke fm.div
         end
         ret
     end
@@ -579,10 +579,10 @@ export_usda:
                         // R / 255.0
                         a0 = mem32[mp + abi0.EditMesh.mat_rgba]
                         a0 &= 0xFF
-                        invoke fm.i64_to_f64
+                        invoke fm.from_i64
                         a0 := r0
                         movi @a1, USD_F64_255
-                        invoke fm.f64_div
+                        invoke fm.div
                         a1 = r0
                         a0 = outb
                         invoke iou.bb_push_f64_short
@@ -596,10 +596,10 @@ export_usda:
                         a0 = mem32[mp + abi0.EditMesh.mat_rgba]
                         a0 >>= 8
                         a0 &= 0xFF
-                        invoke fm.i64_to_f64
+                        invoke fm.from_i64
                         a0 := r0
                         movi @a1, USD_F64_255
-                        invoke fm.f64_div
+                        invoke fm.div
                         a1 = r0
                         a0 = outb
                         invoke iou.bb_push_f64_short
@@ -613,10 +613,10 @@ export_usda:
                         a0 = mem32[mp + abi0.EditMesh.mat_rgba]
                         a0 >>= 16
                         a0 &= 0xFF
-                        invoke fm.i64_to_f64
+                        invoke fm.from_i64
                         a0 := r0
                         movi @a1, USD_F64_255
-                        invoke fm.f64_div
+                        invoke fm.div
                         a1 = r0
                         a0 = outb
                         invoke iou.bb_push_f64_short
@@ -869,7 +869,7 @@ export_bvh:
                         t1 = mem64[stack + frame.cur_ptr]
                         a0 = mem64[t0 + rig.Bone.rest_head + 0]
                         a1 = mem64[t1 + rig.Bone.rest_head + 0]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a1 = r0
                         a0 = outb
                         invoke iou.bb_push_f64_short
@@ -882,7 +882,7 @@ export_bvh:
                         t1 = mem64[stack + frame.cur_ptr]
                         a0 = mem64[t0 + rig.Bone.rest_head + 8]
                         a1 = mem64[t1 + rig.Bone.rest_head + 8]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a1 = r0
                         a0 = outb
                         invoke iou.bb_push_f64_short
@@ -895,7 +895,7 @@ export_bvh:
                         t1 = mem64[stack + frame.cur_ptr]
                         a0 = mem64[t0 + rig.Bone.rest_head + 16]
                         a1 = mem64[t1 + rig.Bone.rest_head + 16]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         a1 = r0
                         a0 = outb
                         invoke iou.bb_push_f64_short
@@ -980,7 +980,7 @@ export_bvh:
                             t0 = mem64[stack + frame.cur_ptr]
                             a0 = mem64[t0 + rig.Bone.rest_tail + 0]
                             a1 = mem64[t0 + rig.Bone.rest_head + 0]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a1 = r0
                             a0 = outb
                             invoke iou.bb_push_f64_short
@@ -992,7 +992,7 @@ export_bvh:
                             t0 = mem64[stack + frame.cur_ptr]
                             a0 = mem64[t0 + rig.Bone.rest_tail + 8]
                             a1 = mem64[t0 + rig.Bone.rest_head + 8]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a1 = r0
                             a0 = outb
                             invoke iou.bb_push_f64_short
@@ -1004,7 +1004,7 @@ export_bvh:
                             t0 = mem64[stack + frame.cur_ptr]
                             a0 = mem64[t0 + rig.Bone.rest_tail + 16]
                             a1 = mem64[t0 + rig.Bone.rest_head + 16]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a1 = r0
                             a0 = outb
                             invoke iou.bb_push_f64_short
@@ -1219,7 +1219,7 @@ spz_encode:
 
                         a0 = mem64[sptr + SpzSplat.alpha]
                         movi @a1, USD_F64_255
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         invoke _usd_quant_u8
                         a1 = r0
@@ -1238,7 +1238,7 @@ spz_encode:
 
                         a0 = mem64[sptr + SpzSplat.r]
                         movi @a1, USD_F64_255
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         invoke _usd_quant_u8
                         a1 = r0
@@ -1247,7 +1247,7 @@ spz_encode:
 
                         a0 = mem64[sptr + SpzSplat.g]
                         movi @a1, USD_F64_255
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         invoke _usd_quant_u8
                         a1 = r0
@@ -1256,7 +1256,7 @@ spz_encode:
 
                         a0 = mem64[sptr + SpzSplat.b]
                         movi @a1, USD_F64_255
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         invoke _usd_quant_u8
                         a1 = r0
@@ -1275,10 +1275,10 @@ spz_encode:
 
                         a0 = mem64[sptr + SpzSplat.scale]
                         movi @a1, USD_F64_TEN
-                        invoke fm.f64_add
+                        invoke fm.add
                         a0 := r0
                         movi @a1, USD_F64_SIXTEEN
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         invoke _usd_quant_u8
                         a1 = r0
@@ -1457,10 +1457,10 @@ spz_decode:
                                             // Alpha (u8 / 255.0)
                                             t0 = mem64[stack + frame.alp_base]
                                             a0 = mem8[t0 + idx]
-                                            invoke fm.i64_to_f64
+                                            invoke fm.from_i64
                                             a0 := r0
                                             movi @a1, USD_F64_255
-                                            invoke fm.f64_div
+                                            invoke fm.div
                                             mem64[sptr + SpzSplat.alpha] = r0
 
                                             // RGB (u8 / 255.0 each)
@@ -1470,10 +1470,10 @@ spz_decode:
                                             t1 = mem64[stack + frame.rgb_base]
                                             t0 += t1
                                             a0 = mem8[t0]
-                                            invoke fm.i64_to_f64
+                                            invoke fm.from_i64
                                             a0 := r0
                                             movi @a1, USD_F64_255
-                                            invoke fm.f64_div
+                                            invoke fm.div
                                             mem64[sptr + SpzSplat.r] = r0
 
                                             t0 = idx
@@ -1482,10 +1482,10 @@ spz_decode:
                                             t1 = mem64[stack + frame.rgb_base]
                                             t0 += t1
                                             a0 = mem8[t0 + 1]
-                                            invoke fm.i64_to_f64
+                                            invoke fm.from_i64
                                             a0 := r0
                                             movi @a1, USD_F64_255
-                                            invoke fm.f64_div
+                                            invoke fm.div
                                             mem64[sptr + SpzSplat.g] = r0
 
                                             t0 = idx
@@ -1494,22 +1494,22 @@ spz_decode:
                                             t1 = mem64[stack + frame.rgb_base]
                                             t0 += t1
                                             a0 = mem8[t0 + 2]
-                                            invoke fm.i64_to_f64
+                                            invoke fm.from_i64
                                             a0 := r0
                                             movi @a1, USD_F64_255
-                                            invoke fm.f64_div
+                                            invoke fm.div
                                             mem64[sptr + SpzSplat.b] = r0
 
                                             // Scale (u8 / 16.0 - 10.0)
                                             t0 = mem64[stack + frame.scl_base]
                                             a0 = mem8[t0 + idx]
-                                            invoke fm.i64_to_f64
+                                            invoke fm.from_i64
                                             a0 := r0
                                             movi @a1, USD_F64_SIXTEEN
-                                            invoke fm.f64_div
+                                            invoke fm.div
                                             a0 := r0
                                             movi @a1, USD_F64_TEN
-                                            invoke fm.f64_sub
+                                            invoke fm.sub
                                             mem64[sptr + SpzSplat.scale] = r0
 
                                             idx += 1

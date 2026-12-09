@@ -85,12 +85,12 @@ check_near:
         frame save abi.lr, abi.s0, align 16
             let tol_v @ abi.s0
             tol_v = a2
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
-            invoke fm.f64_abs
+            invoke fm.abs
             a0 := r0
             a1 = tol_v
-            invoke fm.f64_cmp_lt
+            invoke fm.cmp_lt
         end
         ret
     end

@@ -20,7 +20,7 @@ REMESH_MAX_DIM  = 16                        // 16^3 = 4096 cells max (4096 * 128
 // ---- Contracts ----
 
 // remesh_decimate_qem(arg0=*EditMesh src, arg1=*EditMesh dst, arg2=cell_size_f64) -> ret0=REGI_OK|err
-contract remesh_decimate_qem
+contract decimate_qem
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -31,7 +31,7 @@ end
 region text
 
 align 4
-remesh_decimate_qem:
+decimate_qem:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -56,18 +56,18 @@ remesh_decimate_qem:
             else
             a0 = src
             addr_stack @a1, frame.inv
-            invoke em.mesh_compute_invariants
+            invoke em.compute_invariants
 
             // Compute grid dimensions (clamped 2..16)
             addr_stack @t0, frame.inv
             a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
             a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             a1 = mem64[stack + frame.step]
-            invoke fm.f64_div
+            invoke fm.div
             a0 := r0
-            invoke fm.f64_to_i64_trunc
+            invoke fm.to_i64_trunc
             r0 += 1
             if r0 >u REMESH_MAX_DIM then
                 r0 = REMESH_MAX_DIM
@@ -80,12 +80,12 @@ remesh_decimate_qem:
             addr_stack @t0, frame.inv
             a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
             a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             a1 = mem64[stack + frame.step]
-            invoke fm.f64_div
+            invoke fm.div
             a0 := r0
-            invoke fm.f64_to_i64_trunc
+            invoke fm.to_i64_trunc
             r0 += 1
             if r0 >u REMESH_MAX_DIM then
                 r0 = REMESH_MAX_DIM
@@ -98,12 +98,12 @@ remesh_decimate_qem:
             addr_stack @t0, frame.inv
             a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
             a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
             a1 = mem64[stack + frame.step]
-            invoke fm.f64_div
+            invoke fm.div
             a0 := r0
-            invoke fm.f64_to_i64_trunc
+            invoke fm.to_i64_trunc
             r0 += 1
             if r0 >u REMESH_MAX_DIM then
                 r0 = REMESH_MAX_DIM
@@ -155,12 +155,12 @@ remesh_decimate_qem:
                     a0 = mem64[a0 + t0]
                     addr_stack @a1, frame.inv
                     a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_x]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
                     a1 = mem64[stack + frame.step]
-                    invoke fm.f64_div
+                    invoke fm.div
                     a0 := r0
-                    invoke fm.f64_to_i64_trunc
+                    invoke fm.to_i64_trunc
                     if r0 <s 0 then
                         r0 = 0
                     end
@@ -177,12 +177,12 @@ remesh_decimate_qem:
                     a0 = mem64[a0 + t0]
                     addr_stack @a1, frame.inv
                     a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_y]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
                     a1 = mem64[stack + frame.step]
-                    invoke fm.f64_div
+                    invoke fm.div
                     a0 := r0
-                    invoke fm.f64_to_i64_trunc
+                    invoke fm.to_i64_trunc
                     if r0 <s 0 then
                         r0 = 0
                     end
@@ -199,12 +199,12 @@ remesh_decimate_qem:
                     a0 = mem64[a0 + t0]
                     addr_stack @a1, frame.inv
                     a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_z]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
                     a1 = mem64[stack + frame.step]
-                    invoke fm.f64_div
+                    invoke fm.div
                     a0 := r0
-                    invoke fm.f64_to_i64_trunc
+                    invoke fm.to_i64_trunc
                     if r0 <s 0 then
                         r0 = 0
                     end
@@ -294,21 +294,21 @@ remesh_decimate_qem:
                     addr_stack @t1, frame.v0p
                     a0 = mem64[t0 + 0]
                     a1 = mem64[t1 + 0]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t0, frame.e1
                     mem64[t0 + 0] = r0
                     addr_stack @t0, frame.v1p
                     addr_stack @t1, frame.v0p
                     a0 = mem64[t0 + 8]
                     a1 = mem64[t1 + 8]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t0, frame.e1
                     mem64[t0 + 8] = r0
                     addr_stack @t0, frame.v1p
                     addr_stack @t1, frame.v0p
                     a0 = mem64[t0 + 16]
                     a1 = mem64[t1 + 16]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t0, frame.e1
                     mem64[t0 + 16] = r0
 
@@ -316,21 +316,21 @@ remesh_decimate_qem:
                     addr_stack @t1, frame.v0p
                     a0 = mem64[t0 + 0]
                     a1 = mem64[t1 + 0]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t0, frame.e2
                     mem64[t0 + 0] = r0
                     addr_stack @t0, frame.v2p
                     addr_stack @t1, frame.v0p
                     a0 = mem64[t0 + 8]
                     a1 = mem64[t1 + 8]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t0, frame.e2
                     mem64[t0 + 8] = r0
                     addr_stack @t0, frame.v2p
                     addr_stack @t1, frame.v0p
                     a0 = mem64[t0 + 16]
                     a1 = mem64[t1 + 16]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     addr_stack @t0, frame.e2
                     mem64[t0 + 16] = r0
                     addr_stack @a0, frame.e1
@@ -342,7 +342,7 @@ remesh_decimate_qem:
                     invoke fm.vec3_norm
                     a0 := r0
                     movi @a1, REMESH_F64_EPS
-                    invoke fm.f64_cmp_gt
+                    invoke fm.cmp_gt
                     if r0 ~= 0 then
                         // Add plane (v0, fn) to cell(v0), (v1, fn) to cell(v1), (v2, fn) to cell(v2)
                         t0 = mem64[stack + frame.ci0]
@@ -390,19 +390,19 @@ remesh_decimate_qem:
                 t1 = mem64[stack + frame.nz]
                 while t0 <u t1 do
                     a0 = t0
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a0 := r0
                     a1 = mem64[stack + frame.step]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     addr_stack @t0, frame.inv
                     a0 := r0
                     a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.cmin
                     mem64[t0 + 16] = r0
                     a0 := r0
                     a1 = mem64[stack + frame.step]
-                    invoke fm.f64_add
+                    invoke fm.add
                     addr_stack @t0, frame.cmax
                     mem64[t0 + 16] = r0
 
@@ -411,19 +411,19 @@ remesh_decimate_qem:
                     t1 = mem64[stack + frame.ny]
                     while t0 <u t1 do
                         a0 = t0
-                        invoke fm.i64_to_f64
+                        invoke fm.from_i64
                         a0 := r0
                         a1 = mem64[stack + frame.step]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         addr_stack @t0, frame.inv
                         a0 := r0
                         a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
-                        invoke fm.f64_add
+                        invoke fm.add
                         addr_stack @t0, frame.cmin
                         mem64[t0 + 8] = r0
                         a0 := r0
                         a1 = mem64[stack + frame.step]
-                        invoke fm.f64_add
+                        invoke fm.add
                         addr_stack @t0, frame.cmax
                         mem64[t0 + 8] = r0
 
@@ -438,19 +438,19 @@ remesh_decimate_qem:
                             a1 = mem64[a0 + tm.Qef3.count]
                             if a1 >u 0 then
                                 a0 = mem64[stack + frame.ix]
-                                invoke fm.i64_to_f64
+                                invoke fm.from_i64
                                 a0 := r0
                                 a1 = mem64[stack + frame.step]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 addr_stack @t0, frame.inv
                                 a0 := r0
                                 a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 addr_stack @t0, frame.cmin
                                 mem64[t0 + 0] = r0
                                 a0 := r0
                                 a1 = mem64[stack + frame.step]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 addr_stack @t0, frame.cmax
                                 mem64[t0 + 0] = r0
 
@@ -468,7 +468,7 @@ remesh_decimate_qem:
                                 a1 = mem64[t0 + 0]
                                 a2 = mem64[t0 + 8]
                                 a3 = mem64[t0 + 16]
-                                invoke em.mesh_add_vert
+                                invoke em.add_vertex
                                 t0 = cell
                                 t0 <<= 2
                                 t1 = mem64[stack + frame.vid_p]
@@ -541,7 +541,7 @@ remesh_decimate_qem:
                                         if a3 ~= t1 then
                                             a0 = dst
                                             a4 = mem64[stack + frame.mat]
-                                            invoke em.mesh_add_tri
+                                            invoke em.add_triangle
                                         end
                                     end
                                 end

@@ -47,7 +47,7 @@ assert SculptDab.SIZE == 80
 // ---- Contracts ----
 
 // sculpt_apply_dab(arg0=*EditMesh, arg1=*SculptDab) -> ret0=affected_vert_count
-contract sculpt_apply_dab
+contract apply_dab
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -56,7 +56,7 @@ contract sculpt_apply_dab
 end
 
 // sculpt_paint_weights(arg0=*EditMesh, arg1=*SculptDab, arg2=*u64 weights_f64, arg3=target_val_f64) -> ret0=affected_count
-contract sculpt_paint_weights
+contract paint_weights
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -68,7 +68,7 @@ region text
 
 // ---- Helper: Apply Sculpt Brush Dab (DRAW/INFLATE/GRAB/PINCH/FLATTEN/CREASE/SMOOTH/MASK_PAINT) ----
 align 4
-sculpt_apply_dab:
+apply_dab:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -89,10 +89,10 @@ sculpt_apply_dab:
             // r2 = radius^2
             a0 = mem64[dab + SculptDab.radius]
             a1 = a0
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             movi @a1, SC_F64_EPS
-            invoke fm.f64_max
+            invoke fm.max
             mem64[stack + frame.r2] = r0
 
             // Compute area-weighted average normal avg_n ONLY for brushes that use it
@@ -141,10 +141,10 @@ sculpt_apply_dab:
                             a0 = mem64[mp + abi0.EditMesh.verts_x]
                             a0 = mem64[a0 + a2]
                             a1 = mem64[dab + SculptDab.cx]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = r0
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.d2] = r0
 
                             t0 = mem64[stack + frame.vk]
@@ -153,13 +153,13 @@ sculpt_apply_dab:
                             a0 = mem64[mp + abi0.EditMesh.verts_y]
                             a0 = mem64[a0 + a2]
                             a1 = mem64[dab + SculptDab.cy]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = r0
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[stack + frame.d2]
-                            invoke fm.f64_add
+                            invoke fm.add
                             mem64[stack + frame.d2] = r0
 
                             t0 = mem64[stack + frame.vk]
@@ -168,16 +168,16 @@ sculpt_apply_dab:
                             a0 = mem64[mp + abi0.EditMesh.verts_z]
                             a0 = mem64[a0 + a2]
                             a1 = mem64[dab + SculptDab.cz]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = r0
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[stack + frame.d2]
-                            invoke fm.f64_add
+                            invoke fm.add
                             a0 := r0
                             a1 = mem64[stack + frame.r2]
-                            invoke fm.f64_cmp_le
+                            invoke fm.cmp_le
                             if r0 ~= 0 then
                                 t1 = 1
                                 mem64[stack + frame.hit] = t1
@@ -196,7 +196,7 @@ sculpt_apply_dab:
                         t1 = mem64[stack + frame.v0]
                         a1 = mem64[a0 + t1]
                         a0 = mem64[a0 + t0]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.e1
                         mem64[t0 + 0] = r0
                         a0 = mem64[mp + abi0.EditMesh.verts_y]
@@ -204,7 +204,7 @@ sculpt_apply_dab:
                         t1 = mem64[stack + frame.v0]
                         a1 = mem64[a0 + t1]
                         a0 = mem64[a0 + t0]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.e1
                         mem64[t0 + 8] = r0
                         a0 = mem64[mp + abi0.EditMesh.verts_z]
@@ -212,7 +212,7 @@ sculpt_apply_dab:
                         t1 = mem64[stack + frame.v0]
                         a1 = mem64[a0 + t1]
                         a0 = mem64[a0 + t0]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.e1
                         mem64[t0 + 16] = r0
 
@@ -221,7 +221,7 @@ sculpt_apply_dab:
                         t1 = mem64[stack + frame.v0]
                         a1 = mem64[a0 + t1]
                         a0 = mem64[a0 + t0]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.e2
                         mem64[t0 + 0] = r0
                         a0 = mem64[mp + abi0.EditMesh.verts_y]
@@ -229,7 +229,7 @@ sculpt_apply_dab:
                         t1 = mem64[stack + frame.v0]
                         a1 = mem64[a0 + t1]
                         a0 = mem64[a0 + t0]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.e2
                         mem64[t0 + 8] = r0
                         a0 = mem64[mp + abi0.EditMesh.verts_z]
@@ -237,7 +237,7 @@ sculpt_apply_dab:
                         t1 = mem64[stack + frame.v0]
                         a1 = mem64[a0 + t1]
                         a0 = mem64[a0 + t0]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.e2
                         mem64[t0 + 16] = r0
 
@@ -250,19 +250,19 @@ sculpt_apply_dab:
                         addr_stack @t1, frame.fn
                         a0 = mem64[t0 + 0]
                         a1 = mem64[t1 + 0]
-                        invoke fm.f64_add
+                        invoke fm.add
                         addr_stack @t0, frame.avg_n
                         mem64[t0 + 0] = r0
                         addr_stack @t1, frame.fn
                         a0 = mem64[t0 + 8]
                         a1 = mem64[t1 + 8]
-                        invoke fm.f64_add
+                        invoke fm.add
                         addr_stack @t0, frame.avg_n
                         mem64[t0 + 8] = r0
                         addr_stack @t1, frame.fn
                         a0 = mem64[t0 + 16]
                         a1 = mem64[t1 + 16]
-                        invoke fm.f64_add
+                        invoke fm.add
                         addr_stack @t0, frame.avg_n
                         mem64[t0 + 16] = r0
                     end
@@ -275,7 +275,7 @@ sculpt_apply_dab:
                 invoke fm.vec3_norm
                 a0 := r0
                 movi @a1, SC_F64_EPS
-                invoke fm.f64_cmp_le
+                invoke fm.cmp_le
                 if r0 ~= 0 then
                     // Fallback normal = (0, 0, 1)
                     addr_stack @t0, frame.avg_n
@@ -328,7 +328,7 @@ sculpt_apply_dab:
                         a0 = mem64[mp + abi0.EditMesh.verts_x]
                         a0 = mem64[a0 + t0]
                         a1 = mem64[a2 + 0]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a2 = mem64[stack + frame.v0]
                         a2 <<= 5
                         t1 = mem64[stack + frame.snap_p]
@@ -339,7 +339,7 @@ sculpt_apply_dab:
                         a0 = mem64[mp + abi0.EditMesh.verts_y]
                         a0 = mem64[a0 + t0]
                         a1 = mem64[a2 + 8]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a2 = mem64[stack + frame.v0]
                         a2 <<= 5
                         t1 = mem64[stack + frame.snap_p]
@@ -350,7 +350,7 @@ sculpt_apply_dab:
                         a0 = mem64[mp + abi0.EditMesh.verts_z]
                         a0 = mem64[a0 + t0]
                         a1 = mem64[a2 + 16]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a2 = mem64[stack + frame.v0]
                         a2 <<= 5
                         t1 = mem64[stack + frame.snap_p]
@@ -370,7 +370,7 @@ sculpt_apply_dab:
                         a0 = mem64[mp + abi0.EditMesh.verts_x]
                         a0 = mem64[a0 + t0]
                         a1 = mem64[a2 + 0]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a2 = mem64[stack + frame.v1]
                         a2 <<= 5
                         t1 = mem64[stack + frame.snap_p]
@@ -381,7 +381,7 @@ sculpt_apply_dab:
                         a0 = mem64[mp + abi0.EditMesh.verts_y]
                         a0 = mem64[a0 + t0]
                         a1 = mem64[a2 + 8]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a2 = mem64[stack + frame.v1]
                         a2 <<= 5
                         t1 = mem64[stack + frame.snap_p]
@@ -392,7 +392,7 @@ sculpt_apply_dab:
                         a0 = mem64[mp + abi0.EditMesh.verts_z]
                         a0 = mem64[a0 + t0]
                         a1 = mem64[a2 + 16]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a2 = mem64[stack + frame.v1]
                         a2 <<= 5
                         t1 = mem64[stack + frame.snap_p]
@@ -412,7 +412,7 @@ sculpt_apply_dab:
                         a0 = mem64[mp + abi0.EditMesh.verts_x]
                         a0 = mem64[a0 + t0]
                         a1 = mem64[a2 + 0]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a2 = mem64[stack + frame.v2]
                         a2 <<= 5
                         t1 = mem64[stack + frame.snap_p]
@@ -423,7 +423,7 @@ sculpt_apply_dab:
                         a0 = mem64[mp + abi0.EditMesh.verts_y]
                         a0 = mem64[a0 + t0]
                         a1 = mem64[a2 + 8]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a2 = mem64[stack + frame.v2]
                         a2 <<= 5
                         t1 = mem64[stack + frame.snap_p]
@@ -434,7 +434,7 @@ sculpt_apply_dab:
                         a0 = mem64[mp + abi0.EditMesh.verts_z]
                         a0 = mem64[a0 + t0]
                         a1 = mem64[a2 + 16]
-                        invoke fm.f64_add
+                        invoke fm.add
                         a2 = mem64[stack + frame.v2]
                         a2 <<= 5
                         t1 = mem64[stack + frame.snap_p]
@@ -487,7 +487,7 @@ sculpt_apply_dab:
                         a0 = mem64[mp + abi0.EditMesh.verts_x]
                         a1 = mem64[a0 + t1]
                         a0 = mem64[a0 + t0]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.e1
                         mem64[t0 + 0] = r0
                         t0 = mem64[stack + frame.v1]
@@ -497,7 +497,7 @@ sculpt_apply_dab:
                         a0 = mem64[mp + abi0.EditMesh.verts_y]
                         a1 = mem64[a0 + t1]
                         a0 = mem64[a0 + t0]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.e1
                         mem64[t0 + 8] = r0
                         t0 = mem64[stack + frame.v1]
@@ -507,7 +507,7 @@ sculpt_apply_dab:
                         a0 = mem64[mp + abi0.EditMesh.verts_z]
                         a1 = mem64[a0 + t1]
                         a0 = mem64[a0 + t0]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.e1
                         mem64[t0 + 16] = r0
 
@@ -518,7 +518,7 @@ sculpt_apply_dab:
                         a0 = mem64[mp + abi0.EditMesh.verts_x]
                         a1 = mem64[a0 + t1]
                         a0 = mem64[a0 + t0]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.e2
                         mem64[t0 + 0] = r0
                         t0 = mem64[stack + frame.v2]
@@ -528,7 +528,7 @@ sculpt_apply_dab:
                         a0 = mem64[mp + abi0.EditMesh.verts_y]
                         a1 = mem64[a0 + t1]
                         a0 = mem64[a0 + t0]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.e2
                         mem64[t0 + 8] = r0
                         t0 = mem64[stack + frame.v2]
@@ -538,7 +538,7 @@ sculpt_apply_dab:
                         a0 = mem64[mp + abi0.EditMesh.verts_z]
                         a1 = mem64[a0 + t1]
                         a0 = mem64[a0 + t0]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         addr_stack @t0, frame.e2
                         mem64[t0 + 16] = r0
 
@@ -559,7 +559,7 @@ sculpt_apply_dab:
                             a0 = mem64[a2 + 0]
                             addr_stack @t1, frame.fn
                             a1 = mem64[t1 + 0]
-                            invoke fm.f64_add
+                            invoke fm.add
                             t0 = mem64[stack + frame.vk]
                             addr_stack @a2, frame.tri_v
                             a2 = mem64[a2 + t0]
@@ -571,7 +571,7 @@ sculpt_apply_dab:
                             a0 = mem64[a2 + 8]
                             addr_stack @t1, frame.fn
                             a1 = mem64[t1 + 8]
-                            invoke fm.f64_add
+                            invoke fm.add
                             t0 = mem64[stack + frame.vk]
                             addr_stack @a2, frame.tri_v
                             a2 = mem64[a2 + t0]
@@ -583,7 +583,7 @@ sculpt_apply_dab:
                             a0 = mem64[a2 + 16]
                             addr_stack @t1, frame.fn
                             a1 = mem64[t1 + 16]
-                            invoke fm.f64_add
+                            invoke fm.add
                             t0 = mem64[stack + frame.vk]
                             addr_stack @a2, frame.tri_v
                             a2 = mem64[a2 + t0]
@@ -622,49 +622,49 @@ sculpt_apply_dab:
                 // d2 = ||v - center||^2
                 a0 = mem64[stack + frame.vx]
                 a1 = mem64[dab + SculptDab.cx]
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 a1 = r0
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.d2] = r0
                 a0 = mem64[stack + frame.vy]
                 a1 = mem64[dab + SculptDab.cy]
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 a1 = r0
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[stack + frame.d2]
-                invoke fm.f64_add
+                invoke fm.add
                 mem64[stack + frame.d2] = r0
                 a0 = mem64[stack + frame.vz]
                 a1 = mem64[dab + SculptDab.cz]
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 a1 = r0
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[stack + frame.d2]
-                invoke fm.f64_add
+                invoke fm.add
                 mem64[stack + frame.d2] = r0
 
                 a0 := r0
                 a1 = mem64[stack + frame.r2]
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 ~= 0 then
                     // Smooth quartic falloff: f = (1 - d2/r2)^2 * strength
                     a0 = mem64[stack + frame.d2]
                     a1 = mem64[stack + frame.r2]
-                    invoke fm.f64_div
+                    invoke fm.div
                     a1 = r0
                     movi @a0, SC_F64_ONE
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
                     a1 = r0
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     a1 = mem64[dab + SculptDab.strength]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.w] = r0
 
                     // If brush == MASK_PAINT, update mask_ptr[i] directly (clamped [0, 1])!
@@ -675,13 +675,13 @@ sculpt_apply_dab:
                             t0 <<= 3
                             a0 = mem64[a2 + t0]
                             a1 = mem64[stack + frame.w]
-                            invoke fm.f64_add
+                            invoke fm.add
                             a0 := r0
                             a1 = 0
-                            invoke fm.f64_max
+                            invoke fm.max
                             a0 := r0
                             movi @a1, SC_F64_ONE
-                            invoke fm.f64_min
+                            invoke fm.min
                             t0 = i
                             t0 <<= 3
                             t1 = mem64[dab + SculptDab.mask_ptr]
@@ -698,31 +698,31 @@ sculpt_apply_dab:
                             t0 <<= 3
                             a1 = mem64[a2 + t0]
                             movi @a0, SC_F64_ONE
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = 0
-                            invoke fm.f64_max
+                            invoke fm.max
                             a0 := r0
                             a1 = mem64[stack + frame.w]
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.w] = r0
                         end
 
                         a0 = mem64[stack + frame.w]
-                        invoke fm.f64_abs
+                        invoke fm.abs
                         a0 := r0
                         movi @a1, SC_F64_EPS
-                        invoke fm.f64_cmp_gt
+                        invoke fm.cmp_gt
                         if r0 ~= 0 then
                             match brush
                             when Brush.GRAB then
                                 // v += w * (dx, dy, dz)
                                 a0 = mem64[dab + SculptDab.dx]
                                 a1 = mem64[stack + frame.w]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.vx]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 t0 = i
                                 t0 <<= 3
                                 t1 = mem64[mp + abi0.EditMesh.verts_x]
@@ -730,10 +730,10 @@ sculpt_apply_dab:
 
                                 a0 = mem64[dab + SculptDab.dy]
                                 a1 = mem64[stack + frame.w]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.vy]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 t0 = i
                                 t0 <<= 3
                                 t1 = mem64[mp + abi0.EditMesh.verts_y]
@@ -741,10 +741,10 @@ sculpt_apply_dab:
 
                                 a0 = mem64[dab + SculptDab.dz]
                                 a1 = mem64[stack + frame.w]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.vz]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 t0 = i
                                 t0 <<= 3
                                 t1 = mem64[mp + abi0.EditMesh.verts_z]
@@ -754,13 +754,13 @@ sculpt_apply_dab:
                                 // v += w * (center - v)
                                 a0 = mem64[dab + SculptDab.cx]
                                 a1 = mem64[stack + frame.vx]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a0 := r0
                                 a1 = mem64[stack + frame.w]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.vx]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 t0 = i
                                 t0 <<= 3
                                 t1 = mem64[mp + abi0.EditMesh.verts_x]
@@ -768,13 +768,13 @@ sculpt_apply_dab:
 
                                 a0 = mem64[dab + SculptDab.cy]
                                 a1 = mem64[stack + frame.vy]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a0 := r0
                                 a1 = mem64[stack + frame.w]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.vy]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 t0 = i
                                 t0 <<= 3
                                 t1 = mem64[mp + abi0.EditMesh.verts_y]
@@ -782,13 +782,13 @@ sculpt_apply_dab:
 
                                 a0 = mem64[dab + SculptDab.cz]
                                 a1 = mem64[stack + frame.vz]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a0 := r0
                                 a1 = mem64[stack + frame.w]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.vz]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 t0 = i
                                 t0 <<= 3
                                 t1 = mem64[mp + abi0.EditMesh.verts_z]
@@ -798,45 +798,45 @@ sculpt_apply_dab:
                                 // Project toward tangent plane (center, avg_n): v -= w * dot(v - center, avg_n) * avg_n
                                 a0 = mem64[stack + frame.vx]
                                 a1 = mem64[dab + SculptDab.cx]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 addr_stack @t0, frame.avg_n
                                 a0 := r0
                                 a1 = mem64[t0 + 0]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 mem64[stack + frame.proj] = r0
                                 a0 = mem64[stack + frame.vy]
                                 a1 = mem64[dab + SculptDab.cy]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 addr_stack @t0, frame.avg_n
                                 a0 := r0
                                 a1 = mem64[t0 + 8]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.proj]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[stack + frame.proj] = r0
                                 a0 = mem64[stack + frame.vz]
                                 a1 = mem64[dab + SculptDab.cz]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 addr_stack @t0, frame.avg_n
                                 a0 := r0
                                 a1 = mem64[t0 + 16]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.proj]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 a0 := r0
                                 a1 = mem64[stack + frame.w]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 mem64[stack + frame.proj] = r0
 
                                 a1 = r0
                                 addr_stack @t0, frame.avg_n
                                 a0 = mem64[t0 + 0]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 a0 = mem64[stack + frame.vx]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 t0 = i
                                 t0 <<= 3
                                 t1 = mem64[mp + abi0.EditMesh.verts_x]
@@ -845,10 +845,10 @@ sculpt_apply_dab:
                                 addr_stack @t0, frame.avg_n
                                 a0 = mem64[t0 + 8]
                                 a1 = mem64[stack + frame.proj]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 a0 = mem64[stack + frame.vy]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 t0 = i
                                 t0 <<= 3
                                 t1 = mem64[mp + abi0.EditMesh.verts_y]
@@ -857,10 +857,10 @@ sculpt_apply_dab:
                                 addr_stack @t0, frame.avg_n
                                 a0 = mem64[t0 + 16]
                                 a1 = mem64[stack + frame.proj]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 a0 = mem64[stack + frame.vz]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 t0 = i
                                 t0 <<= 3
                                 t1 = mem64[mp + abi0.EditMesh.verts_z]
@@ -870,10 +870,10 @@ sculpt_apply_dab:
                                 // Snapshot Laplacian: v = lerp(v, sum_neighbors / deg, clamp(w, 0, 1))
                                 a0 = mem64[stack + frame.w]
                                 a1 = 0
-                                invoke fm.f64_max
+                                invoke fm.max
                                 a0 := r0
                                 movi @a1, SC_F64_ONE
-                                invoke fm.f64_min
+                                invoke fm.min
                                 mem64[stack + frame.w] = r0
 
                                 a2 = mem64[stack + frame.snap_p]
@@ -883,7 +883,7 @@ sculpt_apply_dab:
                                     a2 += t0
                                     a0 = mem64[a2 + 24]
                                     if a0 >u 0 then
-                                        invoke fm.i64_to_f64
+                                        invoke fm.from_i64
                                         mem64[stack + frame.proj] = r0  // deg_f64
                                         a2 = i
                                         a2 <<= 5
@@ -891,16 +891,16 @@ sculpt_apply_dab:
                                         a2 += t1
                                         a1 = r0
                                         a0 = mem64[a2 + 0]
-                                        invoke fm.f64_div
+                                        invoke fm.div
                                         a0 := r0
                                         a1 = mem64[stack + frame.vx]
-                                        invoke fm.f64_sub
+                                        invoke fm.sub
                                         a0 := r0
                                         a1 = mem64[stack + frame.w]
-                                        invoke fm.f64_mul
+                                        invoke fm.mul
                                         a0 := r0
                                         a1 = mem64[stack + frame.vx]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         t0 = i
                                         t0 <<= 3
                                         t1 = mem64[mp + abi0.EditMesh.verts_x]
@@ -912,16 +912,16 @@ sculpt_apply_dab:
                                         a2 += t1
                                         a0 = mem64[a2 + 8]
                                         a1 = mem64[stack + frame.proj]
-                                        invoke fm.f64_div
+                                        invoke fm.div
                                         a0 := r0
                                         a1 = mem64[stack + frame.vy]
-                                        invoke fm.f64_sub
+                                        invoke fm.sub
                                         a0 := r0
                                         a1 = mem64[stack + frame.w]
-                                        invoke fm.f64_mul
+                                        invoke fm.mul
                                         a0 := r0
                                         a1 = mem64[stack + frame.vy]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         t0 = i
                                         t0 <<= 3
                                         t1 = mem64[mp + abi0.EditMesh.verts_y]
@@ -933,16 +933,16 @@ sculpt_apply_dab:
                                         a2 += t1
                                         a0 = mem64[a2 + 16]
                                         a1 = mem64[stack + frame.proj]
-                                        invoke fm.f64_div
+                                        invoke fm.div
                                         a0 := r0
                                         a1 = mem64[stack + frame.vz]
-                                        invoke fm.f64_sub
+                                        invoke fm.sub
                                         a0 := r0
                                         a1 = mem64[stack + frame.w]
-                                        invoke fm.f64_mul
+                                        invoke fm.mul
                                         a0 := r0
                                         a1 = mem64[stack + frame.vz]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         t0 = i
                                         t0 <<= 3
                                         t1 = mem64[mp + abi0.EditMesh.verts_z]
@@ -965,7 +965,7 @@ sculpt_apply_dab:
                                     invoke fm.vec3_norm
                                     a0 := r0
                                     movi @a1, SC_F64_EPS
-                                    invoke fm.f64_cmp_le
+                                    invoke fm.cmp_le
                                     if r0 ~= 0 then
                                         addr_stack @a0, frame.fn
                                         addr_stack @a1, frame.avg_n
@@ -982,10 +982,10 @@ sculpt_apply_dab:
                                 addr_stack @t0, frame.fn
                                 a0 = mem64[t0 + 0]
                                 a1 = mem64[stack + frame.w]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.vx]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 t0 = i
                                 t0 <<= 3
                                 t1 = mem64[mp + abi0.EditMesh.verts_x]
@@ -994,10 +994,10 @@ sculpt_apply_dab:
                                 addr_stack @t0, frame.fn
                                 a0 = mem64[t0 + 8]
                                 a1 = mem64[stack + frame.w]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.vy]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 t0 = i
                                 t0 <<= 3
                                 t1 = mem64[mp + abi0.EditMesh.verts_y]
@@ -1006,10 +1006,10 @@ sculpt_apply_dab:
                                 addr_stack @t0, frame.fn
                                 a0 = mem64[t0 + 16]
                                 a1 = mem64[stack + frame.w]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.vz]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 t0 = i
                                 t0 <<= 3
                                 t1 = mem64[mp + abi0.EditMesh.verts_z]
@@ -1020,27 +1020,27 @@ sculpt_apply_dab:
                                 // v' = v + 0.5*w*(center - v) - w*avg_n
                                 a0 = mem64[stack + frame.w]
                                 movi @a1, SC_F64_HALF
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 mem64[stack + frame.proj] = r0          // 0.5 * w
 
                                 // X: vx + (0.5*w)*(cx - vx) - w*avg_n.x
                                 a0 = mem64[dab + SculptDab.cx]
                                 a1 = mem64[stack + frame.vx]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a0 := r0
                                 a1 = mem64[stack + frame.proj]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.vx]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[stack + frame.d2] = r0
                                 addr_stack @t0, frame.avg_n
                                 a0 = mem64[t0 + 0]
                                 a1 = mem64[stack + frame.w]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 a0 = mem64[stack + frame.d2]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 t0 = i
                                 t0 <<= 3
                                 t1 = mem64[mp + abi0.EditMesh.verts_x]
@@ -1049,21 +1049,21 @@ sculpt_apply_dab:
                                 // Y: vy + (0.5*w)*(cy - vy) - w*avg_n.y
                                 a0 = mem64[dab + SculptDab.cy]
                                 a1 = mem64[stack + frame.vy]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a0 := r0
                                 a1 = mem64[stack + frame.proj]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.vy]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[stack + frame.d2] = r0
                                 addr_stack @t0, frame.avg_n
                                 a0 = mem64[t0 + 8]
                                 a1 = mem64[stack + frame.w]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 a0 = mem64[stack + frame.d2]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 t0 = i
                                 t0 <<= 3
                                 t1 = mem64[mp + abi0.EditMesh.verts_y]
@@ -1072,21 +1072,21 @@ sculpt_apply_dab:
                                 // Z: vz + (0.5*w)*(cz - vz) - w*avg_n.z
                                 a0 = mem64[dab + SculptDab.cz]
                                 a1 = mem64[stack + frame.vz]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a0 := r0
                                 a1 = mem64[stack + frame.proj]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.vz]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[stack + frame.d2] = r0
                                 addr_stack @t0, frame.avg_n
                                 a0 = mem64[t0 + 16]
                                 a1 = mem64[stack + frame.w]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 a0 = mem64[stack + frame.d2]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 t0 = i
                                 t0 <<= 3
                                 t1 = mem64[mp + abi0.EditMesh.verts_z]
@@ -1097,10 +1097,10 @@ sculpt_apply_dab:
                                 addr_stack @t0, frame.avg_n
                                 a0 = mem64[t0 + 0]
                                 a1 = mem64[stack + frame.w]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.vx]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 t0 = i
                                 t0 <<= 3
                                 t1 = mem64[mp + abi0.EditMesh.verts_x]
@@ -1109,10 +1109,10 @@ sculpt_apply_dab:
                                 addr_stack @t0, frame.avg_n
                                 a0 = mem64[t0 + 8]
                                 a1 = mem64[stack + frame.w]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.vy]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 t0 = i
                                 t0 <<= 3
                                 t1 = mem64[mp + abi0.EditMesh.verts_y]
@@ -1121,10 +1121,10 @@ sculpt_apply_dab:
                                 addr_stack @t0, frame.avg_n
                                 a0 = mem64[t0 + 16]
                                 a1 = mem64[stack + frame.w]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a0 := r0
                                 a1 = mem64[stack + frame.vz]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 t0 = i
                                 t0 <<= 3
                                 t1 = mem64[mp + abi0.EditMesh.verts_z]
@@ -1155,7 +1155,7 @@ sculpt_apply_dab:
 
 // ---- Weight / Vertex Attribute Paint Brush ----
 align 4
-sculpt_paint_weights:
+paint_weights:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -1174,10 +1174,10 @@ sculpt_paint_weights:
 
             a0 = mem64[dab + SculptDab.radius]
             a1 = a0
-            invoke fm.f64_mul
+            invoke fm.mul
             a0 := r0
             movi @a1, SC_F64_EPS
-            invoke fm.f64_max
+            invoke fm.max
             mem64[stack + frame.r2] = r0
 
             i = 0
@@ -1188,79 +1188,79 @@ sculpt_paint_weights:
                 a0 = mem64[mp + abi0.EditMesh.verts_x]
                 a0 = mem64[a0 + t0]
                 a1 = mem64[dab + SculptDab.cx]
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 a1 = r0
-                invoke fm.f64_mul
+                invoke fm.mul
                 mem64[stack + frame.d2] = r0
                 t0 = i
                 t0 <<= 3
                 a0 = mem64[mp + abi0.EditMesh.verts_y]
                 a0 = mem64[a0 + t0]
                 a1 = mem64[dab + SculptDab.cy]
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 a1 = r0
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[stack + frame.d2]
-                invoke fm.f64_add
+                invoke fm.add
                 mem64[stack + frame.d2] = r0
                 t0 = i
                 t0 <<= 3
                 a0 = mem64[mp + abi0.EditMesh.verts_z]
                 a0 = mem64[a0 + t0]
                 a1 = mem64[dab + SculptDab.cz]
-                invoke fm.f64_sub
+                invoke fm.sub
                 a0 := r0
                 a1 = r0
-                invoke fm.f64_mul
+                invoke fm.mul
                 a0 := r0
                 a1 = mem64[stack + frame.d2]
-                invoke fm.f64_add
+                invoke fm.add
                 mem64[stack + frame.d2] = r0
 
                 a0 := r0
                 a1 = mem64[stack + frame.r2]
-                invoke fm.f64_cmp_lt
+                invoke fm.cmp_lt
                 if r0 ~= 0 then
                     // Blend wt[i] toward tval by falloff * strength
                     a0 = mem64[stack + frame.d2]
                     a1 = mem64[stack + frame.r2]
-                    invoke fm.f64_div
+                    invoke fm.div
                     a1 = r0
                     movi @a0, SC_F64_ONE
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
                     a1 = r0
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     a1 = mem64[dab + SculptDab.strength]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     a0 := r0
                     movi @a1, SC_F64_ONE
-                    invoke fm.f64_min
+                    invoke fm.min
                     mem64[stack + frame.d2] = r0        // alpha
 
                     t0 = i
                     t0 <<= 3
                     a1 = mem64[wt + t0]
                     a0 = mem64[stack + frame.tval]
-                    invoke fm.f64_sub
+                    invoke fm.sub
                     a0 := r0
                     a1 = mem64[stack + frame.d2]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     t0 = i
                     t0 <<= 3
                     a0 := r0
                     a1 = mem64[wt + t0]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
                     a1 = 0
-                    invoke fm.f64_max
+                    invoke fm.max
                     a0 := r0
                     movi @a1, SC_F64_ONE
-                    invoke fm.f64_min
+                    invoke fm.min
                     t0 = i
                     t0 <<= 3
                     mem64[wt + t0] = r0

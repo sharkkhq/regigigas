@@ -159,41 +159,41 @@ xpbd_step_cloth:
 
                 // sub_dt = dt / substeps
                 a0 = t0
-                invoke fm.i64_to_f64
+                invoke fm.from_i64
                 a1 = r0
                 a0 = mem64[prm + ClothParams.dt]
-                invoke fm.f64_div
+                invoke fm.div
                 mem64[stack + frame.sub_dt] = r0
 
                 // Guard sub_dt > EPS
                 a0 := r0
                 movi @a1, SC_F64_EPS
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     // sub_dt2 = sub_dt * sub_dt
                     t0 = mem64[stack + frame.sub_dt]
                     a0 = t0
                     a1 = t0
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.sub_dt2] = r0
 
                     // dv_x = sub_dt * (gx + wind_x), dv_y = sub_dt * gy, dv_z = sub_dt * gz
                     a0 = mem64[prm + ClothParams.gx]
                     a1 = mem64[prm + ClothParams.wind_x]
-                    invoke fm.f64_add
+                    invoke fm.add
                     a0 := r0
                     a1 = mem64[stack + frame.sub_dt]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.dv_x] = r0
 
                     a0 = mem64[prm + ClothParams.gy]
                     a1 = mem64[stack + frame.sub_dt]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.dv_y] = r0
 
                     a0 = mem64[prm + ClothParams.gz]
                     a1 = mem64[stack + frame.sub_dt]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.dv_z] = r0
 
                     // Main substep loop
@@ -207,7 +207,7 @@ xpbd_step_cloth:
                         while idx_i <u p_cnt do
                             a0 = mem64[pptr + Particle.inv_mass]
                             a1 = 0
-                            invoke fm.f64_cmp_gt
+                            invoke fm.cmp_gt
                             if r0 ~= 0 then
                                 // prev = pos
                                 t0 = mem64[pptr + Particle.px]
@@ -220,49 +220,49 @@ xpbd_step_cloth:
                                 // vx = (vx + dv_x) * damping; px += sub_dt * vx
                                 a0 = mem64[pptr + Particle.vx]
                                 a1 = mem64[stack + frame.dv_x]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 a0 := r0
                                 a1 = mem64[prm + ClothParams.damping]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 mem64[pptr + Particle.vx] = r0
                                 a0 := r0
                                 a1 = mem64[stack + frame.sub_dt]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 a0 = mem64[pptr + Particle.px]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[pptr + Particle.px] = r0
 
                                 // vy = (vy + dv_y) * damping; py += sub_dt * vy
                                 a0 = mem64[pptr + Particle.vy]
                                 a1 = mem64[stack + frame.dv_y]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 a0 := r0
                                 a1 = mem64[prm + ClothParams.damping]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 mem64[pptr + Particle.vy] = r0
                                 a0 := r0
                                 a1 = mem64[stack + frame.sub_dt]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 a0 = mem64[pptr + Particle.py]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[pptr + Particle.py] = r0
 
                                 // vz = (vz + dv_z) * damping; pz += sub_dt * vz
                                 a0 = mem64[pptr + Particle.vz]
                                 a1 = mem64[stack + frame.dv_z]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 a0 := r0
                                 a1 = mem64[prm + ClothParams.damping]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 mem64[pptr + Particle.vz] = r0
                                 a0 := r0
                                 a1 = mem64[stack + frame.sub_dt]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 a0 = mem64[pptr + Particle.pz]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 mem64[pptr + Particle.pz] = r0
                             end
                             pptr += Particle.SIZE
@@ -304,153 +304,153 @@ xpbd_step_cloth:
 
                                     a0 = t0
                                     a1 = t1
-                                    invoke fm.f64_add
+                                    invoke fm.add
                                     mem64[stack + frame.w_sum] = r0
 
                                     a0 := r0
                                     movi @a1, SC_F64_EPS
-                                    invoke fm.f64_cmp_gt
+                                    invoke fm.cmp_gt
                                     if r0 ~= 0 then
                                         // d = p1 - p0
                                         a0 = mem64[idx_i + Particle.px]
                                         a1 = mem64[pptr + Particle.px]
-                                        invoke fm.f64_sub
+                                        invoke fm.sub
                                         mem64[stack + frame.d_x] = r0
                                         t0 = r0
                                         a0 = t0
                                         a1 = t0
-                                        invoke fm.f64_mul
+                                        invoke fm.mul
                                         mem64[stack + frame.tmp_v] = r0
 
                                         a0 = mem64[idx_i + Particle.py]
                                         a1 = mem64[pptr + Particle.py]
-                                        invoke fm.f64_sub
+                                        invoke fm.sub
                                         mem64[stack + frame.d_y] = r0
                                         t0 = r0
                                         a0 = t0
                                         a1 = t0
-                                        invoke fm.f64_mul
+                                        invoke fm.mul
                                         a1 = r0
                                         a0 = mem64[stack + frame.tmp_v]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         mem64[stack + frame.tmp_v] = r0
 
                                         a0 = mem64[idx_i + Particle.pz]
                                         a1 = mem64[pptr + Particle.pz]
-                                        invoke fm.f64_sub
+                                        invoke fm.sub
                                         mem64[stack + frame.d_z] = r0
                                         t0 = r0
                                         a0 = t0
                                         a1 = t0
-                                        invoke fm.f64_mul
+                                        invoke fm.mul
                                         a1 = r0
                                         a0 = mem64[stack + frame.tmp_v]
-                                        invoke fm.f64_add
+                                        invoke fm.add
                                         a0 := r0
-                                        invoke fm.f64_sqrt
+                                        invoke fm.sqrt
                                         mem64[stack + frame.cur_len] = r0
 
                                         a0 := r0
                                         movi @a1, SC_F64_EPS
-                                        invoke fm.f64_cmp_gt
+                                        invoke fm.cmp_gt
                                         if r0 ~= 0 then
                                             // alpha = compliance / sub_dt2
                                             t0 = mem64[stack + frame.cptr]
                                             a0 = mem64[t0 + DistConstraint.compliance]
                                             a1 = mem64[stack + frame.sub_dt2]
-                                            invoke fm.f64_div
+                                            invoke fm.div
                                             // denom = w0 + w1 + alpha
                                             a0 := r0
                                             a1 = mem64[stack + frame.w_sum]
-                                            invoke fm.f64_add
+                                            invoke fm.add
                                             mem64[stack + frame.tmp_v] = r0
 
                                             a0 := r0
                                             movi @a1, SC_F64_EPS
-                                            invoke fm.f64_cmp_gt
+                                            invoke fm.cmp_gt
                                             if r0 ~= 0 then
                                                 // C = cur_len - rest_len; lambda = -C / denom; lol = lambda / cur_len
                                                 t0 = mem64[stack + frame.cptr]
                                                 a0 = mem64[stack + frame.cur_len]
                                                 a1 = mem64[t0 + DistConstraint.rest_len]
-                                                invoke fm.f64_sub
+                                                invoke fm.sub
                                                 a0 := r0
-                                                invoke fm.f64_neg
+                                                invoke fm.neg
                                                 a0 := r0
                                                 a1 = mem64[stack + frame.tmp_v]
-                                                invoke fm.f64_div
+                                                invoke fm.div
                                                 a0 := r0
                                                 a1 = mem64[stack + frame.cur_len]
-                                                invoke fm.f64_div
+                                                invoke fm.div
                                                 mem64[stack + frame.lol] = r0
 
                                                 // Update p0 if unpinned: p0 -= (w0 * lol) * d
                                                 a0 = mem64[stack + frame.w_0]
                                                 a1 = 0
-                                                invoke fm.f64_cmp_gt
+                                                invoke fm.cmp_gt
                                                 if r0 ~= 0 then
                                                     a0 = mem64[stack + frame.w_0]
                                                     a1 = mem64[stack + frame.lol]
-                                                    invoke fm.f64_mul
+                                                    invoke fm.mul
                                                     mem64[stack + frame.s_val] = r0
 
                                                     a0 := r0
                                                     a1 = mem64[stack + frame.d_x]
-                                                    invoke fm.f64_mul
+                                                    invoke fm.mul
                                                     a1 = r0
                                                     a0 = mem64[pptr + Particle.px]
-                                                    invoke fm.f64_sub
+                                                    invoke fm.sub
                                                     mem64[pptr + Particle.px] = r0
 
                                                     a0 = mem64[stack + frame.s_val]
                                                     a1 = mem64[stack + frame.d_y]
-                                                    invoke fm.f64_mul
+                                                    invoke fm.mul
                                                     a1 = r0
                                                     a0 = mem64[pptr + Particle.py]
-                                                    invoke fm.f64_sub
+                                                    invoke fm.sub
                                                     mem64[pptr + Particle.py] = r0
 
                                                     a0 = mem64[stack + frame.s_val]
                                                     a1 = mem64[stack + frame.d_z]
-                                                    invoke fm.f64_mul
+                                                    invoke fm.mul
                                                     a1 = r0
                                                     a0 = mem64[pptr + Particle.pz]
-                                                    invoke fm.f64_sub
+                                                    invoke fm.sub
                                                     mem64[pptr + Particle.pz] = r0
                                                 end
 
                                                 // Update p1 if unpinned: p1 += (w1 * lol) * d
                                                 a0 = mem64[stack + frame.w_1]
                                                 a1 = 0
-                                                invoke fm.f64_cmp_gt
+                                                invoke fm.cmp_gt
                                                 if r0 ~= 0 then
                                                     a0 = mem64[stack + frame.w_1]
                                                     a1 = mem64[stack + frame.lol]
-                                                    invoke fm.f64_mul
+                                                    invoke fm.mul
                                                     mem64[stack + frame.s_val] = r0
 
                                                     a0 := r0
                                                     a1 = mem64[stack + frame.d_x]
-                                                    invoke fm.f64_mul
+                                                    invoke fm.mul
                                                     a1 = r0
                                                     a0 = mem64[idx_i + Particle.px]
-                                                    invoke fm.f64_add
+                                                    invoke fm.add
                                                     mem64[idx_i + Particle.px] = r0
 
                                                     a0 = mem64[stack + frame.s_val]
                                                     a1 = mem64[stack + frame.d_y]
-                                                    invoke fm.f64_mul
+                                                    invoke fm.mul
                                                     a1 = r0
                                                     a0 = mem64[idx_i + Particle.py]
-                                                    invoke fm.f64_add
+                                                    invoke fm.add
                                                     mem64[idx_i + Particle.py] = r0
 
                                                     a0 = mem64[stack + frame.s_val]
                                                     a1 = mem64[stack + frame.d_z]
-                                                    invoke fm.f64_mul
+                                                    invoke fm.mul
                                                     a1 = r0
                                                     a0 = mem64[idx_i + Particle.pz]
-                                                    invoke fm.f64_add
+                                                    invoke fm.add
                                                     mem64[idx_i + Particle.pz] = r0
                                                 end
                                             end
@@ -471,12 +471,12 @@ xpbd_step_cloth:
                         while idx_i <u p_cnt do
                             a0 = mem64[pptr + Particle.inv_mass]
                             a1 = 0
-                            invoke fm.f64_cmp_gt
+                            invoke fm.cmp_gt
                             if r0 ~= 0 then
                                 // Floor collision: pz < floor_z -> pz = floor_z
                                 a0 = mem64[pptr + Particle.pz]
                                 a1 = mem64[prm + ClothParams.floor_z]
-                                invoke fm.f64_cmp_lt
+                                invoke fm.cmp_lt
                                 if r0 ~= 0 then
                                     t0 = mem64[prm + ClothParams.floor_z]
                                     mem64[pptr + Particle.pz] = t0
@@ -487,78 +487,78 @@ xpbd_step_cloth:
                                 if t0 ~= 0 then
                                     a0 = mem64[pptr + Particle.px]
                                     a1 = mem64[prm + ClothParams.sph_cx]
-                                    invoke fm.f64_sub
+                                    invoke fm.sub
                                     mem64[stack + frame.d_x] = r0
                                     t0 = r0
                                     a0 = t0
                                     a1 = t0
-                                    invoke fm.f64_mul
+                                    invoke fm.mul
                                     mem64[stack + frame.tmp_v] = r0
 
                                     a0 = mem64[pptr + Particle.py]
                                     a1 = mem64[prm + ClothParams.sph_cy]
-                                    invoke fm.f64_sub
+                                    invoke fm.sub
                                     mem64[stack + frame.d_y] = r0
                                     t0 = r0
                                     a0 = t0
                                     a1 = t0
-                                    invoke fm.f64_mul
+                                    invoke fm.mul
                                     a1 = r0
                                     a0 = mem64[stack + frame.tmp_v]
-                                    invoke fm.f64_add
+                                    invoke fm.add
                                     mem64[stack + frame.tmp_v] = r0
 
                                     a0 = mem64[pptr + Particle.pz]
                                     a1 = mem64[prm + ClothParams.sph_cz]
-                                    invoke fm.f64_sub
+                                    invoke fm.sub
                                     mem64[stack + frame.d_z] = r0
                                     t0 = r0
                                     a0 = t0
                                     a1 = t0
-                                    invoke fm.f64_mul
+                                    invoke fm.mul
                                     a1 = r0
                                     a0 = mem64[stack + frame.tmp_v]
-                                    invoke fm.f64_add
+                                    invoke fm.add
                                     a0 := r0
-                                    invoke fm.f64_sqrt
+                                    invoke fm.sqrt
                                     mem64[stack + frame.cur_len] = r0
 
                                     a0 := r0
                                     a1 = mem64[prm + ClothParams.sph_r]
-                                    invoke fm.f64_cmp_lt
+                                    invoke fm.cmp_lt
                                     if r0 ~= 0 then
                                         a0 = mem64[stack + frame.cur_len]
                                         movi @a1, SC_F64_EPS
-                                        invoke fm.f64_cmp_gt
+                                        invoke fm.cmp_gt
                                         if r0 ~= 0 then
                                             // scale = sph_r / dist
                                             a0 = mem64[prm + ClothParams.sph_r]
                                             a1 = mem64[stack + frame.cur_len]
-                                            invoke fm.f64_div
+                                            invoke fm.div
                                             mem64[stack + frame.s_val] = r0
 
                                             a0 := r0
                                             a1 = mem64[stack + frame.d_x]
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             a1 = r0
                                             a0 = mem64[prm + ClothParams.sph_cx]
-                                            invoke fm.f64_add
+                                            invoke fm.add
                                             mem64[pptr + Particle.px] = r0
 
                                             a0 = mem64[stack + frame.s_val]
                                             a1 = mem64[stack + frame.d_y]
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             a1 = r0
                                             a0 = mem64[prm + ClothParams.sph_cy]
-                                            invoke fm.f64_add
+                                            invoke fm.add
                                             mem64[pptr + Particle.py] = r0
 
                                             a0 = mem64[stack + frame.s_val]
                                             a1 = mem64[stack + frame.d_z]
-                                            invoke fm.f64_mul
+                                            invoke fm.mul
                                             a1 = r0
                                             a0 = mem64[prm + ClothParams.sph_cz]
-                                            invoke fm.f64_add
+                                            invoke fm.add
                                             mem64[pptr + Particle.pz] = r0
                                         else
                                             // Degenerate center: push to top of sphere
@@ -568,7 +568,7 @@ xpbd_step_cloth:
                                             mem64[pptr + Particle.py] = t0
                                             a0 = mem64[prm + ClothParams.sph_cz]
                                             a1 = mem64[prm + ClothParams.sph_r]
-                                            invoke fm.f64_add
+                                            invoke fm.add
                                             mem64[pptr + Particle.pz] = r0
                                         end
                                     end
@@ -584,30 +584,30 @@ xpbd_step_cloth:
                         while idx_i <u p_cnt do
                             a0 = mem64[pptr + Particle.inv_mass]
                             a1 = 0
-                            invoke fm.f64_cmp_gt
+                            invoke fm.cmp_gt
                             if r0 ~= 0 then
                                 a0 = mem64[pptr + Particle.px]
                                 a1 = mem64[pptr + Particle.prev_x]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a0 := r0
                                 a1 = mem64[stack + frame.sub_dt]
-                                invoke fm.f64_div
+                                invoke fm.div
                                 mem64[pptr + Particle.vx] = r0
 
                                 a0 = mem64[pptr + Particle.py]
                                 a1 = mem64[pptr + Particle.prev_y]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a0 := r0
                                 a1 = mem64[stack + frame.sub_dt]
-                                invoke fm.f64_div
+                                invoke fm.div
                                 mem64[pptr + Particle.vy] = r0
 
                                 a0 = mem64[pptr + Particle.pz]
                                 a1 = mem64[pptr + Particle.prev_z]
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 a0 := r0
                                 a1 = mem64[stack + frame.sub_dt]
-                                invoke fm.f64_div
+                                invoke fm.div
                                 mem64[pptr + Particle.vz] = r0
                             end
                             pptr += Particle.SIZE
@@ -645,12 +645,12 @@ hair_step_strand:
             if pt_n >=u 2 then
                 a0 = dt_v
                 movi @a1, SC_F64_EPS
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     // dv_z = dt * gz
                     a0 = dt_v
                     a1 = mem64[stack + frame.gz_v]
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.dv_z] = r0
 
                     // Pass 1: Integrate unpinned points under gravity + gentle damping
@@ -660,7 +660,7 @@ hair_step_strand:
                         t0 = mem64[stack + frame.pptr]
                         a0 = mem64[t0 + Particle.inv_mass]
                         a1 = 0
-                        invoke fm.f64_cmp_gt
+                        invoke fm.cmp_gt
                         if r0 ~= 0 then
                             t0 = mem64[stack + frame.pptr]
                             a0 = mem64[t0 + Particle.px]
@@ -673,51 +673,51 @@ hair_step_strand:
                             // vx *= damp; px += dt * vx
                             a0 = mem64[t0 + Particle.vx]
                             movi @a1, SC_HAIR_DAMP
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             t0 = mem64[stack + frame.pptr]
                             mem64[t0 + Particle.vx] = r0
                             a0 := r0
                             a1 = dt_v
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a1 = r0
                             t0 = mem64[stack + frame.pptr]
                             a0 = mem64[t0 + Particle.px]
-                            invoke fm.f64_add
+                            invoke fm.add
                             t0 = mem64[stack + frame.pptr]
                             mem64[t0 + Particle.px] = r0
 
                             // vy *= damp; py += dt * vy
                             a0 = mem64[t0 + Particle.vy]
                             movi @a1, SC_HAIR_DAMP
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             t0 = mem64[stack + frame.pptr]
                             mem64[t0 + Particle.vy] = r0
                             a0 := r0
                             a1 = dt_v
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a1 = r0
                             t0 = mem64[stack + frame.pptr]
                             a0 = mem64[t0 + Particle.py]
-                            invoke fm.f64_add
+                            invoke fm.add
                             t0 = mem64[stack + frame.pptr]
                             mem64[t0 + Particle.py] = r0
 
                             // vz = (vz + dv_z) * damp; pz += dt * vz
                             a0 = mem64[t0 + Particle.vz]
                             a1 = mem64[stack + frame.dv_z]
-                            invoke fm.f64_add
+                            invoke fm.add
                             a0 := r0
                             movi @a1, SC_HAIR_DAMP
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             t0 = mem64[stack + frame.pptr]
                             mem64[t0 + Particle.vz] = r0
                             a0 := r0
                             a1 = dt_v
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a1 = r0
                             t0 = mem64[stack + frame.pptr]
                             a0 = mem64[t0 + Particle.pz]
-                            invoke fm.f64_add
+                            invoke fm.add
                             t0 = mem64[stack + frame.pptr]
                             mem64[t0 + Particle.pz] = r0
                         end
@@ -738,90 +738,90 @@ hair_step_strand:
                         t0 = mem64[stack + frame.pptr]
                         a0 = mem64[t0 + Particle.inv_mass]
                         a1 = 0
-                        invoke fm.f64_cmp_gt
+                        invoke fm.cmp_gt
                         if r0 ~= 0 then
                             // d = curr - prev_pt
                             a0 = mem64[stack + frame.pptr]
                             a1 = mem64[stack + frame.p_prev]
                             a0 = mem64[a0 + Particle.px]
                             a1 = mem64[a1 + Particle.px]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.d_x] = r0
                             t0 = r0
                             a0 = t0
                             a1 = t0
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             mem64[stack + frame.tmp_v] = r0
 
                             a0 = mem64[stack + frame.pptr]
                             a1 = mem64[stack + frame.p_prev]
                             a0 = mem64[a0 + Particle.py]
                             a1 = mem64[a1 + Particle.py]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.d_y] = r0
                             t0 = r0
                             a0 = t0
                             a1 = t0
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a1 = r0
                             a0 = mem64[stack + frame.tmp_v]
-                            invoke fm.f64_add
+                            invoke fm.add
                             mem64[stack + frame.tmp_v] = r0
 
                             a0 = mem64[stack + frame.pptr]
                             a1 = mem64[stack + frame.p_prev]
                             a0 = mem64[a0 + Particle.pz]
                             a1 = mem64[a1 + Particle.pz]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             mem64[stack + frame.d_z] = r0
                             t0 = r0
                             a0 = t0
                             a1 = t0
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a1 = r0
                             a0 = mem64[stack + frame.tmp_v]
-                            invoke fm.f64_add
+                            invoke fm.add
                             a0 := r0
-                            invoke fm.f64_sqrt
+                            invoke fm.sqrt
                             mem64[stack + frame.tmp_v] = r0
 
                             a0 := r0
                             movi @a1, SC_F64_EPS
-                            invoke fm.f64_cmp_gt
+                            invoke fm.cmp_gt
                             if r0 ~= 0 then
                                 // scale = seg_len / len
                                 a0 = segl
                                 a1 = mem64[stack + frame.tmp_v]
-                                invoke fm.f64_div
+                                invoke fm.div
                                 mem64[stack + frame.s_val] = r0
 
                                 a0 := r0
                                 a1 = mem64[stack + frame.d_x]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 t0 = mem64[stack + frame.p_prev]
                                 a0 = mem64[t0 + Particle.px]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 t0 = mem64[stack + frame.pptr]
                                 mem64[t0 + Particle.px] = r0
 
                                 a0 = mem64[stack + frame.s_val]
                                 a1 = mem64[stack + frame.d_y]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 t0 = mem64[stack + frame.p_prev]
                                 a0 = mem64[t0 + Particle.py]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 t0 = mem64[stack + frame.pptr]
                                 mem64[t0 + Particle.py] = r0
 
                                 a0 = mem64[stack + frame.s_val]
                                 a1 = mem64[stack + frame.d_z]
-                                invoke fm.f64_mul
+                                invoke fm.mul
                                 a1 = r0
                                 t0 = mem64[stack + frame.p_prev]
                                 a0 = mem64[t0 + Particle.pz]
-                                invoke fm.f64_add
+                                invoke fm.add
                                 t0 = mem64[stack + frame.pptr]
                                 mem64[t0 + Particle.pz] = r0
                             else
@@ -834,7 +834,7 @@ hair_step_strand:
                                 mem64[a1 + Particle.py] = t0
                                 a0 = mem64[a0 + Particle.pz]
                                 a1 = segl
-                                invoke fm.f64_sub
+                                invoke fm.sub
                                 t0 = mem64[stack + frame.pptr]
                                 mem64[t0 + Particle.pz] = r0
                             end
@@ -856,33 +856,33 @@ hair_step_strand:
                         t0 = mem64[stack + frame.pptr]
                         a0 = mem64[t0 + Particle.inv_mass]
                         a1 = 0
-                        invoke fm.f64_cmp_gt
+                        invoke fm.cmp_gt
                         if r0 ~= 0 then
                             t0 = mem64[stack + frame.pptr]
                             a0 = mem64[t0 + Particle.px]
                             a1 = mem64[t0 + Particle.prev_x]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = dt_v
-                            invoke fm.f64_div
+                            invoke fm.div
                             t0 = mem64[stack + frame.pptr]
                             mem64[t0 + Particle.vx] = r0
 
                             a0 = mem64[t0 + Particle.py]
                             a1 = mem64[t0 + Particle.prev_y]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = dt_v
-                            invoke fm.f64_div
+                            invoke fm.div
                             t0 = mem64[stack + frame.pptr]
                             mem64[t0 + Particle.vy] = r0
 
                             a0 = mem64[t0 + Particle.pz]
                             a1 = mem64[t0 + Particle.prev_z]
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             a0 := r0
                             a1 = dt_v
-                            invoke fm.f64_div
+                            invoke fm.div
                             t0 = mem64[stack + frame.pptr]
                             mem64[t0 + Particle.vz] = r0
                         end
@@ -921,12 +921,12 @@ dynpaint_stamp:
                 mem64[stack + frame.br_r2] = a3
                 a0 = a3
                 movi @a1, SC_F64_EPS
-                invoke fm.f64_cmp_gt
+                invoke fm.cmp_gt
                 if r0 ~= 0 then
                     t0 = mem64[stack + frame.br_r2]
                     a0 = t0
                     a1 = t0
-                    invoke fm.f64_mul
+                    invoke fm.mul
                     mem64[stack + frame.br_r2] = r0
 
                     idx_i = 0
@@ -940,72 +940,72 @@ dynpaint_stamp:
                         a0 = mem64[msh + abi0.EditMesh.verts_x]
                         a0 = mem64[a0 + t0]
                         a1 = mem64[bpos + fm.Vec3f64.x]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         t0 = r0
                         a0 = t0
                         a1 = t0
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         mem64[stack + frame.d_sq] = r0
 
                         t0 = mem64[stack + frame.off_8]
                         a0 = mem64[msh + abi0.EditMesh.verts_y]
                         a0 = mem64[a0 + t0]
                         a1 = mem64[bpos + fm.Vec3f64.y]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         t0 = r0
                         a0 = t0
                         a1 = t0
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         a0 = mem64[stack + frame.d_sq]
-                        invoke fm.f64_add
+                        invoke fm.add
                         mem64[stack + frame.d_sq] = r0
 
                         t0 = mem64[stack + frame.off_8]
                         a0 = mem64[msh + abi0.EditMesh.verts_z]
                         a0 = mem64[a0 + t0]
                         a1 = mem64[bpos + fm.Vec3f64.z]
-                        invoke fm.f64_sub
+                        invoke fm.sub
                         t0 = r0
                         a0 = t0
                         a1 = t0
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a1 = r0
                         a0 = mem64[stack + frame.d_sq]
-                        invoke fm.f64_add
+                        invoke fm.add
                         mem64[stack + frame.d_sq] = r0
 
                         // Inside brush sphere? d_sq < br_r2
                         a0 := r0
                         a1 = mem64[stack + frame.br_r2]
-                        invoke fm.f64_cmp_lt
+                        invoke fm.cmp_lt
                         if r0 ~= 0 then
                             // Smooth quartic falloff: (1 - d_sq / br_r2)^2
                             a0 = mem64[stack + frame.d_sq]
                             a1 = mem64[stack + frame.br_r2]
-                            invoke fm.f64_div
+                            invoke fm.div
                             a1 = r0
                             movi @a0, SC_F64_ONE
-                            invoke fm.f64_sub
+                            invoke fm.sub
                             t0 = r0
                             a0 = t0
                             a1 = t0
-                            invoke fm.f64_mul
+                            invoke fm.mul
                             a0 := r0
                             a1 = mem64[stack + frame.str_v]
-                            invoke fm.f64_mul
+                            invoke fm.mul
 
                             // Clamp paint[i] + delta into [0.0, 1.0]
                             a1 = r0
                             t0 = mem64[stack + frame.off_8]
                             a0 = mem64[parr + t0]
-                            invoke fm.f64_add
+                            invoke fm.add
                             a0 := r0
                             movi @a1, SC_F64_ONE
-                            invoke fm.f64_min
+                            invoke fm.min
                             a0 := r0
                             a1 = 0
-                            invoke fm.f64_max
+                            invoke fm.max
 
                             t0 = mem64[stack + frame.off_8]
                             mem64[parr + t0] = r0

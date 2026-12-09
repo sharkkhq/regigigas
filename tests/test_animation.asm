@@ -93,12 +93,12 @@ near_f64:
         frame save abi.lr, abi.s0, align 16
             let tol @ abi.s0
             tol = a2
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
-            invoke fm.f64_abs
+            invoke fm.abs
             a0 := r0
             a1 = tol
-            invoke fm.f64_cmp_le
+            invoke fm.cmp_le
         end
         ret
     end
@@ -556,13 +556,13 @@ run_tests:
                     // Bounded in [40, 60]
                     a0 := r0
                     movi @a1, T_F64_40
-                    invoke fm.f64_cmp_lt
+                    invoke fm.cmp_lt
                     if r0 ~= 0 then
                         fail = 28
                     else
                         a0 = mem64[stack + frame.tmp]
                         movi @a1, T_F64_60
-                        invoke fm.f64_cmp_gt
+                        invoke fm.cmp_gt
                         if r0 ~= 0 then
                             fail = 29
                         end
@@ -855,7 +855,7 @@ run_tests:
                 idx = 0
                 while idx <u 240 do
                     a0 = idx
-                    invoke fm.i64_to_f64
+                    invoke fm.from_i64
                     a1 = r0
                     a0 = fcp
                     invoke anim.fcurve_eval
@@ -875,7 +875,7 @@ run_tests:
                     end
                     a0 = mem64[stack + frame.acc]
                     a1 = t0
-                    invoke fm.f64_add
+                    invoke fm.add
                     mem64[stack + frame.acc] = r0
 
                     idx += 1

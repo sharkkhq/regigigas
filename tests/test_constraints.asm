@@ -91,12 +91,12 @@ test_near:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, align 16
-            invoke fm.f64_sub
+            invoke fm.sub
             a0 := r0
-            invoke fm.f64_abs
+            invoke fm.abs
             a0 := r0
             movi @a1, T_F64_TOL
-            invoke fm.f64_cmp_le
+            invoke fm.cmp_le
         end
         ret
     end
@@ -124,31 +124,31 @@ check_quat_unit:
 
             a0 = mem64[xfp + con.Xform.qx]
             a1 = a0
-            invoke fm.f64_mul
+            invoke fm.mul
             acc = r0
 
             a0 = mem64[xfp + con.Xform.qy]
             a1 = a0
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = acc
-            invoke fm.f64_add
+            invoke fm.add
             acc = r0
 
             a0 = mem64[xfp + con.Xform.qz]
             a1 = a0
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = acc
-            invoke fm.f64_add
+            invoke fm.add
             acc = r0
 
             a0 = mem64[xfp + con.Xform.qw]
             a1 = a0
-            invoke fm.f64_mul
+            invoke fm.mul
             a1 = r0
             a0 = acc
-            invoke fm.f64_add
+            invoke fm.add
 
             a0 := r0
             movi @a1, T_F64_ONE
@@ -173,7 +173,7 @@ run_tests:
             fail = 0
 
             // ---- Test 1: constraint_count() == 29 & invalid kind 0 / 30 -> REGI_ERR_INVAL ----
-            invoke con.constraint_count
+            invoke con.count
             if r0 ~= 29 then
                 fail = 1
             end
@@ -193,7 +193,7 @@ run_tests:
                 mem64[spc + con.ConstraintSpec.target_ptr] = tgt
                 a0 = own
                 a1 = spc
-                invoke con.constraint_eval
+                invoke con.eval
                 t0 = abi0.REGI_ERR_INVAL
                 if r0 ~= t0 then
                     fail = 2
@@ -205,7 +205,7 @@ run_tests:
                 mem32[spc + con.ConstraintSpec.kind] = t0
                 a0 = own
                 a1 = spc
-                invoke con.constraint_eval
+                invoke con.eval
                 t0 = abi0.REGI_ERR_INVAL
                 if r0 ~= t0 then
                     fail = 3
@@ -236,7 +236,7 @@ run_tests:
                     mem64[spc + con.ConstraintSpec.target_ptr] = tgt
                     a0 = own
                     a1 = spc
-                    invoke con.constraint_eval
+                    invoke con.eval
                     if r0 ~= abi0.REGI_OK then
                         fail = 4
                     end
@@ -269,20 +269,20 @@ run_tests:
 
                 a0 = own
                 a1 = spc
-                invoke con.constraint_eval
+                invoke con.eval
                 if r0 ~= abi0.REGI_OK then
                     fail = 10
                 else
                     a0 = mem64[own + con.Xform.px]
                     movi @a1, T_F64_FIVE
-                    invoke fm.f64_cmp_eq
+                    invoke fm.cmp_eq
                     if r0 == 0 then
                         fail = 11
                     end
                     if fail == 0 then
                         a0 = mem64[own + con.Xform.py]
                         movi @a1, T_F64_TEN
-                        invoke fm.f64_cmp_eq
+                        invoke fm.cmp_eq
                         if r0 == 0 then
                             fail = 12
                         end
@@ -290,7 +290,7 @@ run_tests:
                     if fail == 0 then
                         a0 = mem64[own + con.Xform.pz]
                         movi @a1, T_F64_FIFTEEN
-                        invoke fm.f64_cmp_eq
+                        invoke fm.cmp_eq
                         if r0 == 0 then
                             fail = 13
                         end
@@ -326,20 +326,20 @@ run_tests:
 
                 a0 = own
                 a1 = spc
-                invoke con.constraint_eval
+                invoke con.eval
                 if r0 ~= abi0.REGI_OK then
                     fail = 20
                 else
                     a0 = mem64[own + con.Xform.px]
                     movi @a1, T_F64_TEN
-                    invoke fm.f64_cmp_eq
+                    invoke fm.cmp_eq
                     if r0 == 0 then
                         fail = 21
                     end
                     if fail == 0 then
                         a0 = mem64[own + con.Xform.py]
                         movi @a1, T_F64_NEG10
-                        invoke fm.f64_cmp_eq
+                        invoke fm.cmp_eq
                         if r0 == 0 then
                             fail = 22
                         end
@@ -347,7 +347,7 @@ run_tests:
                     if fail == 0 then
                         a0 = mem64[own + con.Xform.pz]
                         movi @a1, T_F64_FIVE
-                        invoke fm.f64_cmp_eq
+                        invoke fm.cmp_eq
                         if r0 == 0 then
                             fail = 23
                         end
@@ -378,7 +378,7 @@ run_tests:
 
                 a0 = own
                 a1 = spc
-                invoke con.constraint_eval
+                invoke con.eval
                 if r0 ~= abi0.REGI_OK then
                     fail = 30
                 else
@@ -428,13 +428,13 @@ run_tests:
 
                 a0 = own
                 a1 = spc
-                invoke con.constraint_eval
+                invoke con.eval
                 if r0 ~= abi0.REGI_OK then
                     fail = 40
                 else
                     a0 = mem64[own + con.Xform.pz]
                     movi @a1, T_F64_TWO
-                    invoke fm.f64_cmp_eq
+                    invoke fm.cmp_eq
                     if r0 == 0 then
                         fail = 41
                     end
@@ -457,20 +457,20 @@ run_tests:
 
                 a0 = own
                 a1 = spc
-                invoke con.constraint_eval
+                invoke con.eval
                 if r0 ~= abi0.REGI_OK then
                     fail = 50
                 else
                     a0 = mem64[own + con.Xform.sx]
                     movi @a1, T_F64_HALF
-                    invoke fm.f64_cmp_eq
+                    invoke fm.cmp_eq
                     if r0 == 0 then
                         fail = 51
                     end
                     if fail == 0 then
                         a0 = mem64[own + con.Xform.sy]
                         movi @a1, T_F64_HALF
-                        invoke fm.f64_cmp_eq
+                        invoke fm.cmp_eq
                         if r0 == 0 then
                             fail = 52
                         end
@@ -479,13 +479,13 @@ run_tests:
                         // Verify volume sx * sy * sz == 1.0
                         a0 = mem64[own + con.Xform.sx]
                         a1 = mem64[own + con.Xform.sy]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         a1 = mem64[own + con.Xform.sz]
-                        invoke fm.f64_mul
+                        invoke fm.mul
                         a0 := r0
                         movi @a1, T_F64_ONE
-                        invoke fm.f64_cmp_eq
+                        invoke fm.cmp_eq
                         if r0 == 0 then
                             fail = 53
                         end
@@ -514,7 +514,7 @@ run_tests:
 
                 a0 = own
                 a1 = spc
-                invoke con.constraint_eval
+                invoke con.eval
                 if r0 ~= abi0.REGI_OK then
                     fail = 60
                 else
@@ -527,7 +527,7 @@ run_tests:
                     // Ensure rotation actually moved away from identity (|qw| != 1.0)
                     if fail == 0 then
                         a0 = mem64[own + con.Xform.qw]
-                        invoke fm.f64_abs
+                        invoke fm.abs
                         a0 := r0
                         movi @a1, T_F64_ONE
                         invoke test_near
@@ -546,7 +546,7 @@ run_tests:
                         mem64[tgt + con.Xform.pz] = t0
                         a0 = own
                         a1 = spc
-                        invoke con.constraint_eval
+                        invoke con.eval
                         a0 = own
                         invoke check_quat_unit
                         if r0 == 0 then
@@ -562,7 +562,7 @@ run_tests:
                         mem64[tgt + con.Xform.py] = t0
                         a0 = own
                         a1 = spc
-                        invoke con.constraint_eval
+                        invoke con.eval
                         a0 = own
                         invoke check_quat_unit
                         if r0 == 0 then
@@ -635,21 +635,21 @@ run_tests:
                 a0 = own
                 a1 = stk
                 a2 = 4
-                invoke con.constraint_stack_eval
+                invoke con.stack_eval
                 if r0 ~= 4 then
                     fail = 70
                 else
                     // Check resulting position (5, 10, 2) and scale (0.5, 0.5, 4)
                     a0 = mem64[own + con.Xform.px]
                     movi @a1, T_F64_FIVE
-                    invoke fm.f64_cmp_eq
+                    invoke fm.cmp_eq
                     if r0 == 0 then
                         fail = 71
                     end
                     if fail == 0 then
                         a0 = mem64[own + con.Xform.pz]
                         movi @a1, T_F64_TWO
-                        invoke fm.f64_cmp_eq
+                        invoke fm.cmp_eq
                         if r0 == 0 then
                             fail = 72
                         end
@@ -657,7 +657,7 @@ run_tests:
                     if fail == 0 then
                         a0 = mem64[own + con.Xform.sx]
                         movi @a1, T_F64_HALF
-                        invoke fm.f64_cmp_eq
+                        invoke fm.cmp_eq
                         if r0 == 0 then
                             fail = 73
                         end
@@ -703,7 +703,7 @@ run_tests:
 
                 a0 = own
                 a1 = spc
-                invoke con.constraint_eval
+                invoke con.eval
                 if r0 ~= abi0.REGI_OK then
                     fail = 80
                 else
@@ -757,7 +757,7 @@ run_tests:
 
                 a0 = own
                 a1 = spc
-                invoke con.constraint_eval
+                invoke con.eval
                 if r0 ~= abi0.REGI_OK then
                     fail = 84
                 else
@@ -806,7 +806,7 @@ run_tests:
 
                 a0 = own
                 a1 = spc
-                invoke con.constraint_eval
+                invoke con.eval
                 if r0 ~= abi0.REGI_OK then
                     fail = 90
                 else
