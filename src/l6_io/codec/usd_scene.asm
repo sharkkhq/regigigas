@@ -285,6 +285,8 @@ s_usda_st0:     byte ")]\n        texCoord2f[] primvars:st = ["
 s_usda_st0_end:
 s_usda_st1:     byte "] (\n            interpolation = \"vertex\"\n        )\n    }\n"
 s_usda_st1_end:
+s_usda_st1_fv:  byte "] (\n            interpolation = \"faceVarying\"\n        )\n    }\n"
+s_usda_st1_fv_end:
 s_usda_mend:    byte ")]\n    }\n"
 s_usda_mend_end:
 s_usda_end:     byte "}\n"
@@ -1573,7 +1575,15 @@ export_usda:
 
 							t0 = 0
 							mem64[stack + frame.idx] = t0
-							t1 = mem32[mp + abi0.EditMesh.vert_count]
+							t1 = mem32[mp + abi0.EditMesh.flags]
+							t1 &= abi0.MESH_FLAG_CORNER_UV
+							if t1 ~= 0 then
+								t1 = mem32[mp + abi0.EditMesh.tri_count]
+								a0 = 3
+								t1 *= a0
+							else
+								t1 = mem32[mp + abi0.EditMesh.vert_count]
+							end
 							while t0 <u t1 do
 								if t0 >u 0 then
 									a0 = outb
@@ -1616,12 +1626,27 @@ export_usda:
 								t0 = mem64[stack + frame.idx]
 								t0 += 1
 								mem64[stack + frame.idx] = t0
-								t1 = mem32[mp + abi0.EditMesh.vert_count]
+								t1 = mem32[mp + abi0.EditMesh.flags]
+								t1 &= abi0.MESH_FLAG_CORNER_UV
+								if t1 ~= 0 then
+									t1 = mem32[mp + abi0.EditMesh.tri_count]
+									a0 = 3
+									t1 *= a0
+								else
+									t1 = mem32[mp + abi0.EditMesh.vert_count]
+								end
 							end
 
 							a0 = outb
-							addr @a1, s_usda_st1
-							addr @a2, s_usda_st1_end
+							t1 = mem32[mp + abi0.EditMesh.flags]
+							t1 &= abi0.MESH_FLAG_CORNER_UV
+							if t1 ~= 0 then
+								addr @a1, s_usda_st1_fv
+								addr @a2, s_usda_st1_fv_end
+							else
+								addr @a1, s_usda_st1
+								addr @a2, s_usda_st1_end
+							end
 							a2 -= a1
 							invoke bb.push_bytes
 						else

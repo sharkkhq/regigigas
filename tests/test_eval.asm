@@ -41,6 +41,7 @@ import "l3_domain/physics/soft_cloth.asm" as cloth
 import "l3_domain/drawing/drawing.asm" as drw
 import "l6_io/io_util.asm" as iou
 import "l6_io/import_glb.asm" as iglb
+import "l6_io/import_mesh.asm" as imesh
 import "l6_io/anim_glb.asm" as aglb
 import "l3_domain/modifiers.asm" as mods
 import "l5_lang/eval.asm" as ev
@@ -65,6 +66,14 @@ contract _test_script8
 end
 
 contract _test_m1c
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 7936
+	stack_net 0
+end
+
+contract _test_w4b
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
@@ -317,16 +326,26 @@ run_tests:
 																			if r0 ~= 0 then
 																				// propagate exact subtest error code (40..69)
 																			else
+																				// ==== Script 10 (Wave 4B regressions): dimensional units, deg/rad, +fn, 100 let vars, del(), uv_unwrap seams, cut at:[...], ?section, ?features, geom error msg, session_snapshot/restore ====
 																				a0 = sess
-																				invoke ev.session_destroy
-																				a0 = st
-																				invoke store.destroy
-																				a0 = 1
-																				addr @a1, s_pass
-																				addr @a2, s_pass_end
-																				a2 -= a1
-																				invoke linux.write_all
-																				r0 = 0
+																				a1 = st
+																				a2 = tx
+																				a3 = outb
+																				invoke _test_w4b
+																				if r0 ~= 0 then
+																					// propagate exact subtest error code (70..99)
+																				else
+																					a0 = sess
+																					invoke ev.session_destroy
+																					a0 = st
+																					invoke store.destroy
+																					a0 = 1
+																					addr @a1, s_pass
+																					addr @a2, s_pass_end
+																					a2 -= a1
+																					invoke linux.write_all
+																					r0 = 0
+																				end
 																			end
 																		end
 																	end
@@ -1385,6 +1404,714 @@ _test_m1c:
 		ret
 	end
 
+// _test_w4b(arg0=*EvalSession, arg1=*Store, arg2=*StoreTx, arg3=*ByteBuf) -> ret0=0 on pass, 70..99 on fail
+align 4
+_test_w4b:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(inv: u8[96], scr: u8[64], revp: u64, errc: u64, idx: u64, alloc_snap: u64), align 16
+			let sess @ abi.s0, st @ abi.s1, tx @ abi.s2, outb @ abi.s3, mp @ abi.s4
+			sess = a0
+			st = a1
+			tx = a2
+			outb = a3
+			t0 = 0
+			mem64[stack + frame.errc] = t0
+
+			// 1. Dimensional units, real deg/rad, unary +fn, seam-safe uv_unwrap, cut at:[...], del(Name), ?section, ?features
+			a0 = outb
+			invoke bb.reset
+			a0 = st
+			a1 = tx
+			movi @a2, store.ANY_BASE
+			invoke store.tx_begin
+
+			a0 = sess
+			a1 = tx
+			addr @a2, s_w4b_main
+			addr @a3, s_w4b_main_end
+			a3 -= a2
+			a4 = outb
+			invoke ev.run_script
+			if r0 ~= 0 then
+				a0 = outb
+				invoke bb.len
+				a2 = r0
+				a0 = 1
+				addr @a1, g_out_buf
+				invoke linux.write_all
+				t0 = 70
+				mem64[stack + frame.errc] = t0
+			else
+				a0 = st
+				a1 = tx
+				invoke store.tx_commit
+				if r1 ~= 0 then
+					t0 = 71
+					mem64[stack + frame.errc] = t0
+				else
+					mem64[stack + frame.revp] = r0
+
+					// Print ?section & ?features output for auditability
+					a0 = outb
+					invoke bb.len
+					mem64[stack + frame.idx] = r0
+					a2 = r0
+					a0 = 1
+					addr @a1, g_out_buf
+					invoke linux.write_all
+
+					// 1a. DimBox1: (a*2 = 0.02m, 10mm/2 = 0.005m, (cos(pi)+2)*10mm = 0.01m)
+					a0 = mem64[stack + frame.revp]
+					addr @a1, s_n_dim1
+					a2 = 7
+					invoke store.find_by_name
+					if r0 == 0 then
+						t0 = 72
+						mem64[stack + frame.errc] = t0
+					else
+						mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+						a0 = mp
+						addr_stack @a1, frame.inv
+						invoke em.compute_invariants
+						addr_stack @t0, frame.inv
+						a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
+						a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
+						invoke fm.sub
+						a0 := r0
+						movi @a1, 0x3F947AE147AE147B    // 0.02
+						invoke fm.sub
+						a0 := r0
+						invoke fm.abs
+						a0 := r0
+						movi @a1, 0x3EB0C6F7A0B5ED8D
+						invoke fm.cmp_lt
+						if r0 == 0 then
+							t0 = 72
+							mem64[stack + frame.errc] = t0
+						else
+							addr_stack @t0, frame.inv
+							a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
+							a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
+							invoke fm.sub
+							a0 := r0
+							movi @a1, 0x3F747AE147AE147B    // 0.005
+							invoke fm.sub
+							a0 := r0
+							invoke fm.abs
+							a0 := r0
+							movi @a1, 0x3EB0C6F7A0B5ED8D
+							invoke fm.cmp_lt
+							if r0 == 0 then
+								t0 = 73
+								mem64[stack + frame.errc] = t0
+							else
+								addr_stack @t0, frame.inv
+								a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
+								a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
+								invoke fm.sub
+								a0 := r0
+								movi @a1, 0x3F847AE147AE147B    // 0.01
+								invoke fm.sub
+								a0 := r0
+								invoke fm.abs
+								a0 := r0
+								movi @a1, 0x3EB0C6F7A0B5ED8D
+								invoke fm.cmp_lt
+								if r0 == 0 then
+									t0 = 74
+									mem64[stack + frame.errc] = t0
+								end
+							end
+						end
+					end
+
+					// 1b. DimBox2 under units mm: (e = 17 -> 0.017m, sin(90deg) = 1.0 -> 0.001m, +sin(pi/2) = 1.0 -> 0.001m)
+					t0 = mem64[stack + frame.errc]
+					if t0 == 0 then
+						a0 = mem64[stack + frame.revp]
+						addr @a1, s_n_dim2
+						a2 = 7
+						invoke store.find_by_name
+						if r0 == 0 then
+							t0 = 75
+							mem64[stack + frame.errc] = t0
+						else
+							mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+							a0 = mp
+							addr_stack @a1, frame.inv
+							invoke em.compute_invariants
+							addr_stack @t0, frame.inv
+							a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
+							a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
+							invoke fm.sub
+							a0 := r0
+							movi @a1, 0x3F916872B020C49C    // 0.017 (17mm)
+							invoke fm.sub
+							a0 := r0
+							invoke fm.abs
+							a0 := r0
+							movi @a1, 0x3EB0C6F7A0B5ED8D
+							invoke fm.cmp_lt
+							if r0 == 0 then
+								t0 = 75
+								mem64[stack + frame.errc] = t0
+							else
+								addr_stack @t0, frame.inv
+								a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
+								a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
+								invoke fm.sub
+								a0 := r0
+								movi @a1, 0x3F50624DD2F1A9FC    // 0.001 (sin(90deg)=1.0 in mm)
+								invoke fm.sub
+								a0 := r0
+								invoke fm.abs
+								a0 := r0
+								movi @a1, 0x3EB0C6F7A0B5ED8D
+								invoke fm.cmp_lt
+								if r0 == 0 then
+									t0 = 76
+									mem64[stack + frame.errc] = t0
+								else
+									addr_stack @t0, frame.inv
+									a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
+									a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
+									invoke fm.sub
+									a0 := r0
+									movi @a1, 0x3F50624DD2F1A9FC    // 0.001 (+sin(pi/2)=1.0 in mm)
+									invoke fm.sub
+									a0 := r0
+									invoke fm.abs
+									a0 := r0
+									movi @a1, 0x3EB0C6F7A0B5ED8D
+									invoke fm.cmp_lt
+									if r0 == 0 then
+										t0 = 77
+										mem64[stack + frame.errc] = t0
+									end
+								end
+							end
+						end
+					end
+
+					// 1c. RadRot: box(2,1,1) | rot((0,0,1.5707963rad)) -> size ~ (1, 2, 1)
+					t0 = mem64[stack + frame.errc]
+					if t0 == 0 then
+						a0 = mem64[stack + frame.revp]
+						addr @a1, s_n_radrot
+						a2 = 6
+						invoke store.find_by_name
+						if r0 == 0 then
+							t0 = 78
+							mem64[stack + frame.errc] = t0
+						else
+							mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+							a0 = mp
+							addr_stack @a1, frame.inv
+							invoke em.compute_invariants
+							addr_stack @t0, frame.inv
+							a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
+							a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
+							invoke fm.sub
+							a0 := r0
+							movi @a1, 0x3FF0000000000000    // 1.0
+							invoke fm.sub
+							a0 := r0
+							invoke fm.abs
+							a0 := r0
+							movi @a1, 0x3EE4F8B588E368F1    // 1e-5
+							invoke fm.cmp_lt
+							if r0 == 0 then
+								t0 = 78
+								mem64[stack + frame.errc] = t0
+							else
+								addr_stack @t0, frame.inv
+								a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
+								a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
+								invoke fm.sub
+								a0 := r0
+								movi @a1, 0x4000000000000000    // 2.0
+								invoke fm.sub
+								a0 := r0
+								invoke fm.abs
+								a0 := r0
+								movi @a1, 0x3EE4F8B588E368F1
+								invoke fm.cmp_lt
+								if r0 == 0 then
+									t0 = 79
+									mem64[stack + frame.errc] = t0
+								end
+							end
+						end
+					end
+
+					// 1d. UvCube: box(2,2,2) | uv_unwrap() -> watertight V=8, F=12 + MESH_FLAG_HAS_EXTRA|MESH_FLAG_CORNER_UV (36 corner UVs)
+					t0 = mem64[stack + frame.errc]
+					if t0 == 0 then
+						a0 = mem64[stack + frame.revp]
+						addr @a1, s_n_uvcube
+						a2 = 6
+						invoke store.find_by_name
+						if r0 == 0 then
+							t0 = 80
+							mem64[stack + frame.errc] = t0
+						else
+							mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+							t0 = mem32[mp + abi0.EditMesh.vert_count]
+							if t0 ~= 8 then
+								t0 = 80
+								mem64[stack + frame.errc] = t0
+							else
+								t0 = mem32[mp + abi0.EditMesh.flags]
+								t0 &= 3                         // MESH_FLAG_HAS_EXTRA | MESH_FLAG_CORNER_UV
+								if t0 ~= 3 then
+									t0 = 81
+									mem64[stack + frame.errc] = t0
+								else
+									a0 = mem64[mp + abi0.EditMesh.name_off]
+									t0 = mem32[a0 + abi0.MeshExtra.vert_count]
+									if t0 ~= 36 then
+										t0 = 81
+										mem64[stack + frame.errc] = t0
+									end
+								end
+							end
+						end
+					end
+
+					// 1e. Plate: cut(_hole, at:[(-10mm,0,0), (10mm,0,0)]) -> genus == 2, watertight == 1
+					t0 = mem64[stack + frame.errc]
+					if t0 == 0 then
+						a0 = mem64[stack + frame.revp]
+						addr @a1, s_n_plate
+						a2 = 5
+						invoke store.find_by_name
+						if r0 == 0 then
+							t0 = 82
+							mem64[stack + frame.errc] = t0
+						else
+							mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+							a0 = mp
+							addr_stack @a1, frame.inv
+							invoke em.compute_invariants
+							addr_stack @t0, frame.inv
+							a0 = mem32[t0 + abi0.MeshInvariants.watertight]
+							a1 = mem32[t0 + abi0.MeshInvariants.genus]
+							if a0 == 0 then
+								t0 = 82
+								mem64[stack + frame.errc] = t0
+							elseif a1 ~= 2 then
+								t0 = 83
+								mem64[stack + frame.errc] = t0
+							end
+						end
+					end
+
+					// 1f. del(DelA) and del("DelB") removed both records from rev!
+					t0 = mem64[stack + frame.errc]
+					if t0 == 0 then
+						a0 = mem64[stack + frame.revp]
+						addr @a1, s_n_dela
+						a2 = 4
+						invoke store.find_by_name
+						if r0 ~= 0 then
+							t0 = 84
+							mem64[stack + frame.errc] = t0
+						else
+							a0 = mem64[stack + frame.revp]
+							addr @a1, s_n_delb
+							a2 = 4
+							invoke store.find_by_name
+							if r0 ~= 0 then
+								t0 = 85
+								mem64[stack + frame.errc] = t0
+							end
+						end
+					end
+
+					// 1g. Verify ?section(SecBox, 0), ?section(Plate, 0), and ?features(SecBox) output strings!
+					t0 = mem64[stack + frame.errc]
+					if t0 == 0 then
+						addr @a0, g_out_buf
+						a1 = mem64[stack + frame.idx]
+						addr @a2, s_chk_sec1
+						addr @a3, s_chk_sec1_end
+						a3 -= a2
+						invoke strings.find_substr
+						if r1 == 0 then
+							t0 = 86
+							mem64[stack + frame.errc] = t0
+						else
+							addr @a0, g_out_buf
+							a1 = mem64[stack + frame.idx]
+							addr @a2, s_chk_sec2
+							addr @a3, s_chk_sec2_end
+							a3 -= a2
+							invoke strings.find_substr
+							if r1 == 0 then
+								t0 = 87
+								mem64[stack + frame.errc] = t0
+							else
+								addr @a0, g_out_buf
+								a1 = mem64[stack + frame.idx]
+								addr @a2, s_chk_feat1
+								addr @a3, s_chk_feat1_end
+								a3 -= a2
+								invoke strings.find_substr
+								if r1 == 0 then
+									t0 = 88
+									mem64[stack + frame.errc] = t0
+								else
+									addr @a0, g_out_buf
+									a1 = mem64[stack + frame.idx]
+									addr @a2, s_chk_feat2
+									addr @a3, s_chk_feat2_end
+									a3 -= a2
+									invoke strings.find_substr
+									if r1 == 0 then
+										t0 = 89
+										mem64[stack + frame.errc] = t0
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+
+			// 2. Define 100 let vars (v0..v99 -> grows vars_ptr past 64!) and verify v99 == 99!
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+
+				t0 = 0
+				mem64[stack + frame.idx] = t0
+				while t0 <u 100 do
+					// Build "let v<dd>=<dd>" (10 bytes) in stack frame.scr
+					addr_stack @a0, frame.scr
+					addr @a1, s_w4b_letv
+					a2 = 5
+					invoke mem.copy
+					t0 = mem64[stack + frame.idx]
+					a1 = t0
+					a2 = 0
+					while a1 >=u 10 do
+						a1 -= 10
+						a2 += 1
+					end
+					a2 += '0'
+					a1 += '0'
+					addr_stack @a0, frame.scr
+					mem8[a0 + 5] = a2
+					mem8[a0 + 6] = a1
+					t1 = '='
+					mem8[a0 + 7] = t1
+					mem8[a0 + 8] = a2
+					mem8[a0 + 9] = a1
+
+					a0 = outb
+					invoke bb.reset
+					a0 = sess
+					a1 = tx
+					addr_stack @a2, frame.scr
+					a3 = 10
+					a4 = outb
+					invoke ev.run_script
+					if r0 ~= 0 then
+						t0 = 90
+						mem64[stack + frame.errc] = t0
+						break
+					end
+					t0 = mem64[stack + frame.idx]
+					t0 += 1
+					mem64[stack + frame.idx] = t0
+				end
+
+				t0 = mem64[stack + frame.errc]
+				if t0 == 0 then
+					a0 = outb
+					invoke bb.reset
+					a0 = sess
+					a1 = tx
+					addr @a2, s_w4b_v99_chk
+					addr @a3, s_w4b_v99_chk_end
+					a3 -= a2
+					a4 = outb
+					invoke ev.run_script
+					if r0 ~= 0 then
+						t0 = 91
+						mem64[stack + frame.errc] = t0
+					else
+						a0 = st
+						a1 = tx
+						invoke store.tx_commit
+						a0 := r0
+						addr @a1, s_n_v99box
+						a2 = 6
+						invoke store.find_by_name
+						if r0 == 0 then
+							t0 = 91
+							mem64[stack + frame.errc] = t0
+						else
+							mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+							a0 = mp
+							addr_stack @a1, frame.inv
+							invoke em.compute_invariants
+							addr_stack @t0, frame.inv
+							a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
+							a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
+							invoke fm.sub
+							movi @t0, 0x4058C00000000000    // 99.0
+							if r0 ~= t0 then
+								t0 = 92
+								mem64[stack + frame.errc] = t0
+							end
+						end
+					end
+				else
+					a0 = st
+					a1 = tx
+					invoke store.tx_abort
+				end
+			end
+
+			// 3. Reject >31-byte let variable name + verify bevel(-2mm) produces geometry error message (NOT "undefined")!
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w4b_longvar
+				addr @a3, s_w4b_longvar_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_PARSE
+				if r0 ~= t0 then
+					t0 = 93
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w4b_badbev
+				addr @a3, s_w4b_badbev_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				if r0 >=s 0 then
+					t0 = 94
+					mem64[stack + frame.errc] = t0
+				else
+					a0 = outb
+					invoke bb.len
+					a1 := r0
+					addr @a0, g_out_buf
+					addr @a2, s_chk_geomerr
+					addr @a3, s_chk_geomerr_end
+					a3 -= a2
+					invoke strings.find_substr
+					if r1 == 0 then
+						t0 = 94
+						mem64[stack + frame.errc] = t0
+					end
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w4b_delmiss
+				addr @a3, s_w4b_delmiss_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_NOTFOUND
+				if r0 ~= t0 then
+					t0 = 94
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
+			// 4. session_snapshot / session_restore restores unit_scale, vars, and reclaims uncommitted meshes!
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w4b_snap_init
+				addr @a3, s_w4b_snap_init_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				if r0 ~= 0 then
+					t0 = 95
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_commit
+
+				t0 = mem64[stack + frame.errc]
+				if t0 == 0 then
+					t0 = mem32[sess + ev.EvalSession.alloc_count]
+					mem64[stack + frame.alloc_snap] = t0
+					a0 = sess
+					invoke ev.session_snapshot
+					if r0 ~= 0 then
+						t0 = 95
+						mem64[stack + frame.errc] = t0
+					else
+						a0 = outb
+						invoke bb.reset
+						a0 = st
+						a1 = tx
+						movi @a2, store.ANY_BASE
+						invoke store.tx_begin
+						a0 = sess
+						a1 = tx
+						addr @a2, s_w4b_snap_mut
+						addr @a3, s_w4b_snap_mut_end
+						a3 -= a2
+						a4 = outb
+						invoke ev.run_script
+						if r0 ~= 0 then
+							t0 = 96
+							mem64[stack + frame.errc] = t0
+						end
+						a0 = st
+						a1 = tx
+						invoke store.tx_abort
+
+						a0 = sess
+						invoke ev.session_restore
+
+						// Verify alloc_count reclaimed back to alloc_snap!
+						t0 = mem32[sess + ev.EvalSession.alloc_count]
+						t1 = mem64[stack + frame.alloc_snap]
+						if t0 ~= t1 then
+							t0 = 97
+							mem64[stack + frame.errc] = t0
+						else
+							// Verify snap_x == 3.0 and unit_scale == 1.0 (NOT 99 / mm!)
+							a0 = outb
+							invoke bb.reset
+							a0 = st
+							a1 = tx
+							movi @a2, store.ANY_BASE
+							invoke store.tx_begin
+							a0 = sess
+							a1 = tx
+							addr @a2, s_w4b_snap_chk
+							addr @a3, s_w4b_snap_chk_end
+							a3 -= a2
+							a4 = outb
+							invoke ev.run_script
+							if r0 ~= 0 then
+								t0 = 98
+								mem64[stack + frame.errc] = t0
+								a0 = st
+								a1 = tx
+								invoke store.tx_abort
+							else
+								a0 = st
+								a1 = tx
+								invoke store.tx_commit
+								a0 := r0
+								addr @a1, s_n_snapbox
+								a2 = 7
+								invoke store.find_by_name
+								if r0 == 0 then
+									t0 = 98
+									mem64[stack + frame.errc] = t0
+								else
+									mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+									a0 = mp
+									addr_stack @a1, frame.inv
+									invoke em.compute_invariants
+									addr_stack @t0, frame.inv
+									a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
+									a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
+									invoke fm.sub
+									movi @t0, 0x4008000000000000    // 3.0
+									if r0 ~= t0 then
+										t0 = 98
+										mem64[stack + frame.errc] = t0
+									else
+										// Verify snap_tmp is undefined after restore!
+										a0 = outb
+										invoke bb.reset
+										a0 = st
+										a1 = tx
+										movi @a2, store.ANY_BASE
+										invoke store.tx_begin
+										a0 = sess
+										a1 = tx
+										addr @a2, s_w4b_snap_undef
+										addr @a3, s_w4b_snap_undef_end
+										a3 -= a2
+										a4 = outb
+										invoke ev.run_script
+										t0 = abi0.REGI_ERR_INVAL
+										if r0 ~= t0 then
+											t0 = 99
+											mem64[stack + frame.errc] = t0
+										end
+										a0 = st
+										a1 = tx
+										invoke store.tx_abort
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+
+			r0 = mem64[stack + frame.errc]
+		end
+		ret
+	end
+
 emit mem.text
 emit strings.text
 emit atom.text
@@ -1427,6 +2154,7 @@ emit iou.text_f64
 emit iou.text_fs
 emit iou.text_glb
 emit iglb.text
+emit imesh.text
 emit aglb.text
 emit mods.text
 emit ev.text
@@ -1533,7 +2261,51 @@ s_n_mhexmr:  byte "MatHexMr"
 s_n_mgold:   byte "MatGold"
 s_n_chkrb:   byte "CheckRb"
 
-s_pass: byte "PASS: test_eval (Regigigas script units/let/_tmp/pipelines/?observe/?lint/?clearance + strict rollback + P0 relet/truncated + parens/sci/dotted/hex/seg/axis/fill/swirl/uv + M1C dimless/named/math/pbr/rollback/40parts/560evals)\n"
+s_w4b_main:
+	byte "units mm; let a = 10mm; let b = a * 2; let c = 10mm / 2; let d = (cos(pi) + 2) * 10mm; let e = abs(min(-5, max(-10, -2))) + floor(3.7) + ceil(1.2) + round(2.5) + sqrt(16); DimBox1 = box(b, c, d); DimBox2 = box(e, sin(90deg), +sin(pi / 2)); _hole = box(6mm, 6mm, 20mm); Plate = box(40mm, 20mm, 10mm) | cut(_hole, at:[(-10mm, 0, 0), (10mm, 0, 0)]); _boss = box(6mm, 6mm, 6mm); BossPlate = box(40mm, 20mm, 10mm) | union(_boss, at:[(-10mm, 0, 5mm), (10mm, 0, 5mm)]); units m; RadRot = box(2, 1, 1) | rot((0, 0, 1.5707963rad)); UvCube = box(2, 2, 2) | uv_unwrap(); SecBox = box(2, 2, 2); DelA = box(1, 1, 1); DelB = box(1, 1, 1); del(DelA); del(\"DelB\"); ?section(SecBox, 0); ?section(Plate, 0); ?features(SecBox)"
+s_w4b_main_end:
+
+s_n_dim1:    byte "DimBox1"
+s_n_dim2:    byte "DimBox2"
+s_n_radrot:  byte "RadRot"
+s_n_uvcube:  byte "UvCube"
+s_n_plate:   byte "Plate"
+s_n_dela:    byte "DelA"
+s_n_delb:    byte "DelB"
+s_n_v99box:  byte "V99Box"
+s_n_snapbox: byte "SnapBox"
+
+s_chk_sec1:      byte "section(SecBox, z=0): loops=1 area=4 perim=8"
+s_chk_sec1_end:
+s_chk_sec2:      byte "section(Plate, z=0): loops=3 "
+s_chk_sec2_end:
+s_chk_feat1:     byte "features(SecBox): size=(2,2,2) vol=8 g=0 sym=[1,1,1] "
+s_chk_feat1_end:
+s_chk_feat2:     byte "faces(+z=4 -z=4 +x=4 -x=4 +y=4 -y=4 oblique=0)"
+s_chk_feat2_end:
+
+s_w4b_letv:      byte "let v"
+s_w4b_v99_chk:   byte "units m; V99Box = box(v99, 1, 1)"
+s_w4b_v99_chk_end:
+s_w4b_longvar:   byte "let a_very_long_variable_name_over_31_bytes = 1"
+s_w4b_longvar_end:
+s_w4b_badbev:    byte "units mm; BadBev = box(10mm, 10mm, 10mm) | bevel(-2mm)"
+s_w4b_badbev_end:
+s_w4b_delmiss:   byte "del(NoSuchPart)"
+s_w4b_delmiss_end:
+s_chk_geomerr:   byte "invalid parameter or geometry operation"
+s_chk_geomerr_end:
+
+s_w4b_snap_init:  byte "units m; let snap_x = 3"
+s_w4b_snap_init_end:
+s_w4b_snap_mut:   byte "units mm; let snap_x = 99; let snap_tmp = 5; SnapPart = box(10, 10, 10)"
+s_w4b_snap_mut_end:
+s_w4b_snap_chk:   byte "SnapBox = box(snap_x, 1, 1)"
+s_w4b_snap_chk_end:
+s_w4b_snap_undef: byte "SnapUndef = box(snap_tmp, 1, 1)"
+s_w4b_snap_undef_end:
+
+s_pass: byte "PASS: test_eval (Regigigas script units/let/_tmp/pipelines/?observe/?lint/?clearance + strict rollback + P0 relet/truncated + parens/sci/dotted/hex/seg/axis/fill/swirl/uv + M1C dimless/named/math/pbr/rollback/40parts/560evals + W4B dim-units/deg-rad/+fn/100vars/del/seams/at-bool/?section/?features/snapshot)\n"
 s_pass_end:
 
 emit def.rodata

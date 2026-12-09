@@ -54,6 +54,7 @@ import "l6_io/codec/blend.asm" as blnd
 import "l6_io/codec/usd_scene.asm" as usdc
 import "l6_io/codec/image_io.asm" as imgio
 import "l6_io/import_glb.asm" as iglb
+import "l6_io/import_mesh.asm" as imesh
 import "l6_io/anim_glb.asm" as aglb
 
 ehdr:
@@ -436,6 +437,7 @@ emit blnd.text
 emit usdc.text
 emit imgio.text
 emit iglb.text
+emit imesh.text
 emit aglb.text
 
 align 0x1000

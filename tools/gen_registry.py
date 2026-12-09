@@ -180,9 +180,9 @@ def build_registry():
     # 1. language
     pages[("language", "1")] = {
         "topic": "language", "page": "1", "next": "2",
-        "syntax": "units um|mm|cm|m|in|ft; let k=expr; _tmp=src|op; Part=src|op(...); ?query();",
-        "math": "pi, +-*/% (floored mod), sqrt, sin, cos, tan, atan2, abs, floor, ceil, round, min, max, clamp, pow; suffixes um|mm|cm|m|in|ft|deg|rad",
-        "bindings": {"let": "persists scalar", "_name": "local temp mesh", "Name": "persists Record in Store"},
+        "syntax": "units um|mm|cm|m|in|ft; let k=expr; _tmp=src|op; Part=src|op(...); del(Name); ?query();",
+        "math": "pi, +-*/% (floored mod), unary +/-fn(), sqrt, sin, cos, tan, atan2, abs, floor, ceil, round, min, max, clamp, pow; dimensional suffixes um|mm|cm|m|in|ft (m) & deg|rad (exact rad/deg conversion)",
+        "bindings": {"let": "persists scalar (unbounded)", "_name": "local temp mesh", "Name": "persists Record in Store", "del": "del(Name|\"Name\") deletes Record"},
         "errors": "atomic rollback of StoreTx, let vars & unit_scale on any parse/eval/strict error",
     }
     pages[("language", "2")] = {
@@ -193,24 +193,24 @@ def build_registry():
             "tx(action:'begin'|'commit'|'abort'|'restore',tx?,rev?)",
             "export(spec,rev?,inline?)",
         ],
-        "out_keys": ["out.png", "out.svg", "part.glb", "part.obj", "part.stl", "part.ply", "part.3mf", "part.vox", "scene.blend", "scene.usda", "clip.bvh", "splat.spz"],
+        "out_keys": ["out.png", "out.svg", "part.glb", "part.obj", "part.stl", "part.ply", "part.3mf", "part.step", "part.vox", "scene.blend", "scene.usda", "clip.bvh", "splat.spz"],
         "roadmap_internal": "[roadmap/internal] script reflection op(name)/Properties(id) and non-MESH KIND_* script bindings",
     }
 
     # 2. scene
     pages[("scene", "1")] = {
         "topic": "scene", "page": "1", "next": None,
-        "transforms": ["move((x,y,z))", "rot((rx,ry,rz))", "scale((sx,sy,sz))", "scale(s)", "on(Target)", "align(Target)", "align(Target,axis:x|y|z|xy|xyz)"],
-        "import_attach": ["load(\"file.glb\")", "attach(Parent,\"BoneName\")"],
+        "transforms": ["move((x,y,z))", "rot((rx,ry,rz)) (deg or rad)", "scale((sx,sy,sz))", "scale(s)", "on(Target)", "align(Target)", "align(Target,axis:x|y|z|xy|xyz)"],
+        "import_attach": ["load(\"file.glb|obj|stl\")", "del(Name|\"Name\")", "attach(Parent,\"BoneName\")"],
         "roadmap_internal": "[roadmap/internal] scene.use, object, collection, instance, parent, view_layer, empty",
     }
 
     # 3. mesh
     pages[("mesh", "1")] = {
         "topic": "mesh", "page": "1", "next": "2",
-        "primitives": ["box(w,d,h)", "plane(w,d)", "cyl(r,h,seg:)", "cone(r,h,seg:)", "sphere(r,seg:)", "qef_box(w,d,h)", "load(\"file.glb\")"],
+        "primitives": ["box(w,d,h)", "plane(w,d)", "cyl(r,h,seg:)", "cone(r,h,seg:)", "sphere(r,seg:)", "qef_box(w,d,h)", "load(\"file.glb|obj|stl\")"],
         "kwargs": "box/qef_box: w|x,d|y,h|z; plane: w|x,d|y; cyl/cone: r|radius|r0,h|z,seg|segments; sphere: r|radius,seg|segments",
-        "booleans": ["Part|cut(Other)", "Part|union(Other)", "Part|intersect(Other)"],
+        "booleans": ["Part|cut(Other[,at:[(x,y,z),...]])", "Part|union(Other[,at:[(x,y,z),...]])", "Part|intersect(Other)"],
         "cad_ops": ["bevel(w)", "shell(t)", "move((x,y,z))", "rot((rx,ry,rz))", "scale(s|(sx,sy,sz))", "on(Target)", "align(Target,axis:)"],
         "intents": ["mesh_intent(solid) (default: WT=ok NM=0 B=0)", "mesh_intent(surface) (open 2-manifold)", "mesh_intent(general) (raw WIP)"],
     }
@@ -305,7 +305,7 @@ def build_registry():
     pages[("uv", "1")] = {
         "topic": "uv", "page": "1", "next": None,
         "callable": [
-            "Part|uv_unwrap() (6-chart smart box unwrap + MikkTSpace tangents)",
+            "Part|uv_unwrap() (seam-safe 6-chart smart box unwrap splitting chart seams)",
             "Part|tex(\"file.png\"[,slot]) (bind PNG texture slot 0..3; slot is dimensionless)",
         ],
         "roadmap_internal": "[roadmap/internal] abf, lscm, slim, uv.seam, uv.pin, uv.pack_islands, uv.udim",
@@ -407,10 +407,10 @@ def build_registry():
     # 16. io
     pages[("io", "1")] = {
         "topic": "io", "page": "1", "next": None,
-        "callable_import": ["load(\"file.glb\")", "tex(\"file.png\"[,slot])", "anim(\"clip.glb\",time_sec)", "play(\"clip.glb\")"],
+        "callable_import": ["load(\"file.glb|obj|stl\")", "tex(\"file.png\"[,slot])", "anim(\"clip.glb\",time_sec)", "play(\"clip.glb\")"],
         "native_formats": [
             "png", "svg", "qoi", "exr", "hdr",
-            "obj", "stl", "ply", "glb (Y-up PBR)", "3mf (PKZIP+OPC)",
+            "obj", "stl", "ply", "glb (Y-up PBR)", "3mf (PKZIP+OPC)", "step (ISO 10303-21 AP214)",
             "vox (MagicaVoxel v150)", "blend (SDNA 504.13)",
             "usda (OpenUSD)", "bvh (mocap)", "spz (Gaussian splat v2)", "otio",
         ],
@@ -420,8 +420,9 @@ def build_registry():
     # 17. verify
     pages[("verify", "1")] = {
         "topic": "verify", "page": "1", "next": None,
-        "callable_queries": ["?observe()", "?lint()", "?clearance(A,B)"],
+        "callable_queries": ["?observe()", "?lint()", "?clearance(A,B)", "?section(Part,z)", "?features(Part)"],
         "observe_format": "<Name>: V= F= WT=ok|bad NM= B= g= vol= size=(dx,dy,dz) + pairwise contacts (unbounded part count)",
+        "section_features": "?section(Part,z): loops/area/perim; ?features(Part): size/vol/g/sym=[x,y,z]/face-orientations",
         "roadmap_internal": "[roadmap/internal] ?sdf.audit(id) script query",
     }
 

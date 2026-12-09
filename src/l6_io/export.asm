@@ -1147,14 +1147,24 @@ glb:
 								while t1 <u 3 do
 									a0 = mem64[stack + frame.ti]
 									a0 <<= 2
-									if t1 == 0 then
-										a1 = mem64[mp + abi0.EditMesh.tris_i0]
-									elseif t1 == 1 then
-										a1 = mem64[mp + abi0.EditMesh.tris_i1]
+									t0 = mem32[mp + abi0.EditMesh.flags]
+									t0 &= abi0.MESH_FLAG_CORNER_UV
+									if t0 ~= 0 then
+										// Per-corner UVs indexed by ti * 3 + vi (watertight + seam-clean!)
+										a2 = mem64[stack + frame.ti]
+										a1 = 3
+										a2 *= a1
+										a2 += t1
 									else
-										a1 = mem64[mp + abi0.EditMesh.tris_i2]
+										if t1 == 0 then
+											a1 = mem64[mp + abi0.EditMesh.tris_i0]
+										elseif t1 == 1 then
+											a1 = mem64[mp + abi0.EditMesh.tris_i1]
+										else
+											a1 = mem64[mp + abi0.EditMesh.tris_i2]
+										end
+										a2 = mem32[a1 + a0]             // vid
 									end
-									a2 = mem32[a1 + a0]             // vid
 
 									t0 = mem64[mp + abi0.EditMesh.name_off]
 									t1 = mem32[t0 + abi0.MeshExtra.vert_count]

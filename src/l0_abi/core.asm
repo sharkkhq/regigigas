@@ -250,6 +250,7 @@ end
 assert EditMesh.SIZE == 96
 
 MESH_FLAG_HAS_EXTRA = 1
+MESH_FLAG_CORNER_UV = 2
 
 // ---- 8b. Optional Per-Mesh UV, Texture, glTF Skin, Live Anim & Bone-Socket Attachment (192 bytes) ----
 struct MeshExtra, layout=c
