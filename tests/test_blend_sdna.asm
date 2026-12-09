@@ -147,83 +147,163 @@ run_tests:
 												a0 += abi0.EditMesh.SIZE
 												invoke em.free
 
-												// 5. P0 regression: crafted blen = 0xFFFFFFFFFFFFFFE0 (64-bit wraparound) must fail cleanly
+												// 4b. Verify max_meshes=1 on 2-mesh .blend does not corrupt mesh 0 with mesh 1's DATA blocks
 												addr @a0, g_buf
-												a1 = 128
-												invoke mem.zero
-												addr @a0, g_buf
-												addr @a1, s_v1_hdr
-												a2 = 17
-												invoke mem.copy
-												addr @a0, g_buf
-												movi @t0, blnd.BLEND_CODE_GLOB
-												mem32[a0 + 17] = t0:32
-												movi @t0, 0xFFFFFFFFFFFFFFE0
-												mem64[a0 + 33] = t0             // LargeBHead8.len at 17 + 16
-												a1 = 64
+												a1 = mem64[stack + frame.blen]
 												addr @a2, g_dst
-												a3 = 2
+												a3 = 1
 												a4 = 0
 												invoke blnd.read_meshes
-												if r0 >=s 0 then
-													r0 = 10
+												if r0 ~= 1 then
+													r0 = 13
 												else
-													// 6. P0 regression: truncated ME block (blen = 8 < 32) must fail cleanly
-													addr @a0, g_buf
-													movi @t0, blnd.BLEND_CODE_ME
-													mem32[a0 + 17] = t0:32
-													t0 = 8
-													mem64[a0 + 33] = t0         // blen = 8
-													t0 = 1
-													mem64[a0 + 41] = t0         // nr = 1
-													a1 = 64
-													addr @a2, g_dst
-													a3 = 2
-													a4 = 0
-													invoke blnd.read_meshes
-													if r0 >=s 0 then
-														r0 = 11
+													addr @a0, g_dst
+													t0 = mem32[a0 + abi0.EditMesh.vert_count]
+													if t0 ~= 8 then
+														r0 = 14
 													else
-														// 7. P0 regression: valid ME + truncated VERT block (bnr=10, blen=24) must fail cleanly
+														addr @a0, g_dst
+														invoke em.free
+
+														// 5. P0 regression: crafted blen = 0xFFFFFFFFFFFFFFE0 (64-bit wraparound) must fail cleanly
 														addr @a0, g_buf
-														a1 = 160
+														a1 = 128
 														invoke mem.zero
 														addr @a0, g_buf
 														addr @a1, s_v1_hdr
 														a2 = 17
 														invoke mem.copy
 														addr @a0, g_buf
-														movi @t0, blnd.BLEND_CODE_ME
+														movi @t0, blnd.BLEND_CODE_GLOB
 														mem32[a0 + 17] = t0:32
-														t0 = 32
-														mem64[a0 + 33] = t0     // ME blen = 32
-														t0 = 1
-														mem64[a0 + 41] = t0     // ME nr = 1
-														t0 = 10
-														mem32[a0 + 49] = t0:32  // BlendMeshRec.vert_count = 10
-														// Second block at 17 + 32 + 32 = 81: DATA / SDNA_IDX_VERT with blen=24, bnr=10
-														movi @t0, blnd.BLEND_CODE_DATA
-														mem32[a0 + 81] = t0:32
-														t0 = blnd.SdnaIndex.VERT
-														mem32[a0 + 85] = t0:32
-														t0 = 24
-														mem64[a0 + 97] = t0     // blen = 24
-														t0 = 10
-														mem64[a0 + 105] = t0    // bnr = 10 (needs 240 B!)
-														a1 = 137
+														movi @t0, 0xFFFFFFFFFFFFFFE0
+														mem64[a0 + 33] = t0             // LargeBHead8.len at 17 + 16
+														a1 = 64
 														addr @a2, g_dst
 														a3 = 2
 														a4 = 0
 														invoke blnd.read_meshes
 														if r0 >=s 0 then
-															r0 = 12
+															r0 = 10
 														else
-															a0 = 1
-															addr @a1, s_pass
-															addr @a2, s_pass_end
-															a2 -= a1
-															invoke linux.write_all
-															r0 = 0
+															// 6. P0 regression: truncated ME block (blen = 8 < 32) must fail cleanly
+															addr @a0, g_buf
+															movi @t0, blnd.BLEND_CODE_ME
+															mem32[a0 + 17] = t0:32
+															t0 = 8
+															mem64[a0 + 33] = t0         // blen = 8
+															t0 = 1
+															mem64[a0 + 41] = t0         // nr = 1
+															a1 = 64
+															addr @a2, g_dst
+															a3 = 2
+															a4 = 0
+															invoke blnd.read_meshes
+															if r0 >=s 0 then
+																r0 = 11
+															else
+																// 7. P0 regression: valid ME + truncated VERT block (bnr=10, blen=24) must fail cleanly
+																addr @a0, g_buf
+																a1 = 160
+																invoke mem.zero
+																addr @a0, g_buf
+																addr @a1, s_v1_hdr
+																a2 = 17
+																invoke mem.copy
+																addr @a0, g_buf
+																movi @t0, blnd.BLEND_CODE_ME
+																mem32[a0 + 17] = t0:32
+																t0 = 32
+																mem64[a0 + 33] = t0     // ME blen = 32
+																t0 = 1
+																mem64[a0 + 41] = t0     // ME nr = 1
+																t0 = 10
+																mem32[a0 + 49] = t0:32  // BlendMeshRec.vert_count = 10
+																// Second block at 17 + 32 + 32 = 81: DATA / SDNA_IDX_VERT with blen=24, bnr=10
+																movi @t0, blnd.BLEND_CODE_DATA
+																mem32[a0 + 81] = t0:32
+																t0 = blnd.SdnaIndex.VERT
+																mem32[a0 + 85] = t0:32
+																t0 = 24
+																mem64[a0 + 97] = t0     // blen = 24
+																t0 = 10
+																mem64[a0 + 105] = t0    // bnr = 10 (needs 240 B!)
+																a1 = 137
+																addr @a2, g_dst
+																a3 = 2
+																a4 = 0
+																invoke blnd.read_meshes
+																if r0 >=s 0 then
+																	r0 = 12
+																else
+																	// 8. Dynamic bound regression: adversarial 50M vert claim in 100B buffer rejected without OOM
+																	addr @a0, g_buf
+																	movi @t0, 50000000
+																	mem32[a0 + 49] = t0:32
+																	a1 = 100
+																	addr @a2, g_dst
+																	a3 = 2
+																	a4 = 0
+																	invoke blnd.read_meshes
+																	if r0 >=s 0 then
+																		r0 = 15
+																	else
+																		// 9. Hardening regression: out-of-bounds tri index (i2=999 with vert_count=1) rejected
+																		addr @a0, g_buf
+																		a1 = 224
+																		invoke mem.zero
+																		addr @a0, g_buf
+																		addr @a1, s_v1_hdr
+																		a2 = 17
+																		invoke mem.copy
+																		addr @a0, g_buf
+																		movi @t0, blnd.BLEND_CODE_ME
+																		mem32[a0 + 17] = t0:32
+																		t0 = 32
+																		mem64[a0 + 33] = t0
+																		t0 = 1
+																		mem64[a0 + 41] = t0
+																		t0 = 1
+																		mem32[a0 + 49] = t0:32      // vert_count = 1
+																		mem32[a0 + 53] = t0:32      // tri_count = 1
+																		// Block 2 at +81: DATA(VERT), len=24, nr=1 -> ends at 81+32+24=137
+																		movi @t0, blnd.BLEND_CODE_DATA
+																		mem32[a0 + 81] = t0:32
+																		t0 = blnd.SdnaIndex.VERT
+																		mem32[a0 + 85] = t0:32
+																		t0 = 24
+																		mem64[a0 + 97] = t0
+																		t0 = 1
+																		mem64[a0 + 105] = t0
+																		// Block 3 at +137: DATA(TRI), len=16, nr=1, i2=999 -> ends at 137+32+16=185
+																		movi @t0, blnd.BLEND_CODE_DATA
+																		mem32[a0 + 137] = t0:32
+																		t0 = blnd.SdnaIndex.TRI
+																		mem32[a0 + 141] = t0:32
+																		t0 = 16
+																		mem64[a0 + 153] = t0
+																		t0 = 1
+																		mem64[a0 + 161] = t0
+																		movi @t0, 999
+																		mem32[a0 + 177] = t0:32     // i2 = 999 >= vert_count (1)!
+																		a1 = 185
+																		addr @a2, g_dst
+																		a3 = 2
+																		a4 = 0
+																		invoke blnd.read_meshes
+																		if r0 >=s 0 then
+																			r0 = 16
+																		else
+																			a0 = 1
+																			addr @a1, s_pass
+																			addr @a2, s_pass_end
+																			a2 -= a1
+																			invoke linux.write_all
+																			r0 = 0
+																		end
+																	end
+																end
+															end
 														end
 													end
 												end

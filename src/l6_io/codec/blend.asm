@@ -168,90 +168,55 @@ write_meshes:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(bh: u8[32], mrec: u8[32], glob: u8[16], vbuf: u8[24], tbuf: u8[16], mi: u64, vi: u64, vc: u64, tc: u64, old_tok: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(bh: u8[32], mrec: u8[32], glob: u8[16], vbuf: u8[24], tbuf: u8[16], mi: u64, vi: u64, vc: u64, tc: u64, old_tok: u64, errv: i64), align 16
 			let mlist @ abi.s0, mcnt @ abi.s1, outb @ abi.s2, mp @ abi.s3
 			mlist = a0
 			mcnt = a1
 			outb = a2
-			movi @t0, 0x0000100000001000
-			mem64[stack + frame.old_tok] = t0
+			t0 = abi0.REGI_OK
+			mem64[stack + frame.errv] = t0
 
-			// 1. Emit 17-byte v1 Header: "BLENDER17-01v0504"
-			a0 = outb
-			addr @a1, s_blend_hdr_v1
-			a2 = 17
-			invoke bb.push_bytes
+			if outb == 0 then
+				t0 = abi0.REGI_ERR_INVAL
+				mem64[stack + frame.errv] = t0
+			elseif mcnt >u 0 then
+				if mlist == 0 then
+					t0 = abi0.REGI_ERR_INVAL
+					mem64[stack + frame.errv] = t0
+				end
+			end
 
-			// 2. Emit GLOB block (FileGlobal subversion=13, 16 B)
-			addr_stack @a0, frame.glob
-			a1 = 16
-			invoke mem.zero
-			addr_stack @a0, frame.glob
-			t0 = BLEND_SUBVER_13
-			mem32[a0 + 0] = t0:32
-			t0 = BLEND_VERSION_504
-			mem32[a0 + 4] = t0:32
+			t0 = mem64[stack + frame.errv]
+			if t0 == abi0.REGI_OK then
+				movi @t0, 0x0000100000001000
+				mem64[stack + frame.old_tok] = t0
 
-			addr_stack @a0, frame.bh
-			movi @t0, BLEND_CODE_GLOB
-			mem32[a0 + LargeBHead8.code] = t0:32
-			t0 = SdnaIndex.FILEGLOBAL
-			mem32[a0 + LargeBHead8.sdna_nr] = t0:32
-			t0 = mem64[stack + frame.old_tok]
-			mem64[a0 + LargeBHead8.old_ptr] = t0
-			t0 += 64
-			mem64[stack + frame.old_tok] = t0
-			t0 = 16
-			mem64[a0 + LargeBHead8.len] = t0
-			t0 = 1
-			mem64[a0 + LargeBHead8.nr] = t0
-			a0 = outb
-			addr_stack @a1, frame.bh
-			a2 = 32
-			invoke bb.push_bytes
-			a0 = outb
-			addr_stack @a1, frame.glob
-			a2 = 16
-			invoke bb.push_bytes
+				// 1. Emit 17-byte v1 Header: "BLENDER17-01v0504"
+				a0 = outb
+				addr @a1, s_blend_hdr_v1
+				a2 = 17
+				invoke bb.push_bytes
 
-			// 3. Emit each EditMesh as ME + DATA(verts) + DATA(tris) blocks!
-			t0 = 0
-			mem64[stack + frame.mi] = t0
-			while t0 <u mcnt do
-				t1 = t0
-				t1 <<= 3
-				mp = mem64[mlist + t1]
-				a0 = mem32[mp + abi0.EditMesh.vert_count]
-				mem64[stack + frame.vc] = a0
-				a1 = mem32[mp + abi0.EditMesh.tri_count]
-				mem64[stack + frame.tc] = a1
-
-				// ME block (BlendMeshRec 32 B)
-				addr_stack @a0, frame.mrec
-				a1 = 32
+				// 2. Emit GLOB block (FileGlobal subversion=13, 16 B)
+				addr_stack @a0, frame.glob
+				a1 = 16
 				invoke mem.zero
-				addr_stack @a0, frame.mrec
-				t0 = mem64[stack + frame.vc]
-				mem32[a0 + BlendMeshRec.vert_count] = t0:32
-				t0 = mem64[stack + frame.tc]
-				mem32[a0 + BlendMeshRec.tri_count] = t0:32
-				t0 = mem32[mp + abi0.EditMesh.mat_rgba]
-				mem32[a0 + BlendMeshRec.mat_rgba] = t0:32
-				t0 = mem32[mp + abi0.EditMesh.mat_mr]
-				mem32[a0 + BlendMeshRec.mat_mr] = t0:32
+				addr_stack @a0, frame.glob
 				t0 = BLEND_SUBVER_13
-				mem32[a0 + BlendMeshRec.subversion] = t0:32
+				mem32[a0 + 0] = t0:32
+				t0 = BLEND_VERSION_504
+				mem32[a0 + 4] = t0:32
 
 				addr_stack @a0, frame.bh
-				movi @t0, BLEND_CODE_ME
+				movi @t0, BLEND_CODE_GLOB
 				mem32[a0 + LargeBHead8.code] = t0:32
-				t0 = SdnaIndex.MESH
+				t0 = SdnaIndex.FILEGLOBAL
 				mem32[a0 + LargeBHead8.sdna_nr] = t0:32
 				t0 = mem64[stack + frame.old_tok]
 				mem64[a0 + LargeBHead8.old_ptr] = t0
 				t0 += 64
 				mem64[stack + frame.old_tok] = t0
-				t0 = 32
+				t0 = 16
 				mem64[a0 + LargeBHead8.len] = t0
 				t0 = 1
 				mem64[a0 + LargeBHead8.nr] = t0
@@ -260,159 +225,262 @@ write_meshes:
 				a2 = 32
 				invoke bb.push_bytes
 				a0 = outb
-				addr_stack @a1, frame.mrec
-				a2 = 32
+				addr_stack @a1, frame.glob
+				a2 = 16
 				invoke bb.push_bytes
 
-				// DATA block 1: vc * 24 B exact f64 vertices (SDNA_IDX_VERT)
-				t0 = mem64[stack + frame.vc]
-				if t0 >u 0 then
+				// 3. Emit each EditMesh as ME + DATA(verts) + DATA(tris) blocks (no fixed vert/tri/mesh cap)
+				t0 = 0
+				mem64[stack + frame.mi] = t0
+				while t0 <u mcnt do
+					t1 = t0
+					t1 <<= 3
+					mp = mem64[mlist + t1]
+					if mp == 0 then
+						t0 = abi0.REGI_ERR_INVAL
+						mem64[stack + frame.errv] = t0
+						break
+					end
+					a0 = mem32[mp + abi0.EditMesh.vert_count]
+					mem64[stack + frame.vc] = a0
+					a1 = mem32[mp + abi0.EditMesh.tri_count]
+					mem64[stack + frame.tc] = a1
+
+					if a0 >u 0 then
+						t0 = mem64[mp + abi0.EditMesh.verts_x]
+						t1 = mem64[mp + abi0.EditMesh.verts_y]
+						a2 = mem64[mp + abi0.EditMesh.verts_z]
+						if t0 == 0 then
+							t0 = abi0.REGI_ERR_INVAL
+							mem64[stack + frame.errv] = t0
+							break
+						elseif t1 == 0 then
+							t0 = abi0.REGI_ERR_INVAL
+							mem64[stack + frame.errv] = t0
+							break
+						elseif a2 == 0 then
+							t0 = abi0.REGI_ERR_INVAL
+							mem64[stack + frame.errv] = t0
+							break
+						end
+					end
+					if a1 >u 0 then
+						t0 = mem64[mp + abi0.EditMesh.tris_i0]
+						t1 = mem64[mp + abi0.EditMesh.tris_i1]
+						a2 = mem64[mp + abi0.EditMesh.tris_i2]
+						if t0 == 0 then
+							t0 = abi0.REGI_ERR_INVAL
+							mem64[stack + frame.errv] = t0
+							break
+						elseif t1 == 0 then
+							t0 = abi0.REGI_ERR_INVAL
+							mem64[stack + frame.errv] = t0
+							break
+						elseif a2 == 0 then
+							t0 = abi0.REGI_ERR_INVAL
+							mem64[stack + frame.errv] = t0
+							break
+						else
+							t0 = mem64[mp + abi0.EditMesh.tri_tags]
+							if t0 == 0 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.errv] = t0
+								break
+							end
+						end
+					end
+
+					// ME block (BlendMeshRec 32 B)
+					addr_stack @a0, frame.mrec
+					a1 = 32
+					invoke mem.zero
+					addr_stack @a0, frame.mrec
+					t0 = mem64[stack + frame.vc]
+					mem32[a0 + BlendMeshRec.vert_count] = t0:32
+					t0 = mem64[stack + frame.tc]
+					mem32[a0 + BlendMeshRec.tri_count] = t0:32
+					t0 = mem32[mp + abi0.EditMesh.mat_rgba]
+					mem32[a0 + BlendMeshRec.mat_rgba] = t0:32
+					t0 = mem32[mp + abi0.EditMesh.mat_mr]
+					mem32[a0 + BlendMeshRec.mat_mr] = t0:32
+					t0 = BLEND_SUBVER_13
+					mem32[a0 + BlendMeshRec.subversion] = t0:32
+
 					addr_stack @a0, frame.bh
-					movi @t1, BLEND_CODE_DATA
-					mem32[a0 + LargeBHead8.code] = t1:32
-					t1 = SdnaIndex.VERT
-					mem32[a0 + LargeBHead8.sdna_nr] = t1:32
-					t1 = mem64[stack + frame.old_tok]
-					mem64[a0 + LargeBHead8.old_ptr] = t1
-					t1 += 64
-					mem64[stack + frame.old_tok] = t1
-					mem64[a0 + LargeBHead8.nr] = t0
-					t1 = 24
-					t0 *= t1
+					movi @t0, BLEND_CODE_ME
+					mem32[a0 + LargeBHead8.code] = t0:32
+					t0 = SdnaIndex.MESH
+					mem32[a0 + LargeBHead8.sdna_nr] = t0:32
+					t0 = mem64[stack + frame.old_tok]
+					mem64[a0 + LargeBHead8.old_ptr] = t0
+					t0 += 64
+					mem64[stack + frame.old_tok] = t0
+					t0 = 32
 					mem64[a0 + LargeBHead8.len] = t0
+					t0 = 1
+					mem64[a0 + LargeBHead8.nr] = t0
 					a0 = outb
 					addr_stack @a1, frame.bh
 					a2 = 32
 					invoke bb.push_bytes
+					a0 = outb
+					addr_stack @a1, frame.mrec
+					a2 = 32
+					invoke bb.push_bytes
 
-					t0 = 0
-					mem64[stack + frame.vi] = t0
-					t1 = mem64[stack + frame.vc]
-					while t0 <u t1 do
-						t0 <<= 3
-						addr_stack @a2, frame.vbuf
-						a0 = mem64[mp + abi0.EditMesh.verts_x]
-						a1 = mem64[a0 + t0]
-						mem64[a2 + 0] = a1
-						a0 = mem64[mp + abi0.EditMesh.verts_y]
-						a1 = mem64[a0 + t0]
-						mem64[a2 + 8] = a1
-						a0 = mem64[mp + abi0.EditMesh.verts_z]
-						a1 = mem64[a0 + t0]
-						mem64[a2 + 16] = a1
-
+					// DATA block 1: vc * 24 B exact f64 vertices (SDNA_IDX_VERT)
+					t0 = mem64[stack + frame.vc]
+					if t0 >u 0 then
+						addr_stack @a0, frame.bh
+						movi @t1, BLEND_CODE_DATA
+						mem32[a0 + LargeBHead8.code] = t1:32
+						t1 = SdnaIndex.VERT
+						mem32[a0 + LargeBHead8.sdna_nr] = t1:32
+						t1 = mem64[stack + frame.old_tok]
+						mem64[a0 + LargeBHead8.old_ptr] = t1
+						t1 += 64
+						mem64[stack + frame.old_tok] = t1
+						mem64[a0 + LargeBHead8.nr] = t0
+						t1 = 24
+						t0 *= t1
+						mem64[a0 + LargeBHead8.len] = t0
 						a0 = outb
-						addr_stack @a1, frame.vbuf
-						a2 = 24
+						addr_stack @a1, frame.bh
+						a2 = 32
 						invoke bb.push_bytes
 
-						t0 = mem64[stack + frame.vi]
-						t0 += 1
+						t0 = 0
 						mem64[stack + frame.vi] = t0
 						t1 = mem64[stack + frame.vc]
+						while t0 <u t1 do
+							t0 <<= 3
+							addr_stack @a2, frame.vbuf
+							a0 = mem64[mp + abi0.EditMesh.verts_x]
+							a1 = mem64[a0 + t0]
+							mem64[a2 + 0] = a1
+							a0 = mem64[mp + abi0.EditMesh.verts_y]
+							a1 = mem64[a0 + t0]
+							mem64[a2 + 8] = a1
+							a0 = mem64[mp + abi0.EditMesh.verts_z]
+							a1 = mem64[a0 + t0]
+							mem64[a2 + 16] = a1
+
+							a0 = outb
+							addr_stack @a1, frame.vbuf
+							a2 = 24
+							invoke bb.push_bytes
+
+							t0 = mem64[stack + frame.vi]
+							t0 += 1
+							mem64[stack + frame.vi] = t0
+							t1 = mem64[stack + frame.vc]
+						end
 					end
+
+					// DATA block 2: tc * 16 B triangles { i0:u32, i1:u32, i2:u32, tag:u32 } (SDNA_IDX_TRI)
+					t0 = mem64[stack + frame.tc]
+					if t0 >u 0 then
+						addr_stack @a0, frame.bh
+						movi @t1, BLEND_CODE_DATA
+						mem32[a0 + LargeBHead8.code] = t1:32
+						t1 = SdnaIndex.TRI
+						mem32[a0 + LargeBHead8.sdna_nr] = t1:32
+						t1 = mem64[stack + frame.old_tok]
+						mem64[a0 + LargeBHead8.old_ptr] = t1
+						t1 += 64
+						mem64[stack + frame.old_tok] = t1
+						mem64[a0 + LargeBHead8.nr] = t0
+						t0 <<= 4                    // * 16 B
+						mem64[a0 + LargeBHead8.len] = t0
+						a0 = outb
+						addr_stack @a1, frame.bh
+						a2 = 32
+						invoke bb.push_bytes
+
+						t0 = 0
+						mem64[stack + frame.vi] = t0
+						t1 = mem64[stack + frame.tc]
+						while t0 <u t1 do
+							t1 = t0
+							t1 <<= 2
+							addr_stack @a2, frame.tbuf
+							a0 = mem64[mp + abi0.EditMesh.tris_i0]
+							a1 = mem32[a0 + t1]
+							mem32[a2 + 0] = a1:32
+							a0 = mem64[mp + abi0.EditMesh.tris_i1]
+							a1 = mem32[a0 + t1]
+							mem32[a2 + 4] = a1:32
+							a0 = mem64[mp + abi0.EditMesh.tris_i2]
+							a1 = mem32[a0 + t1]
+							mem32[a2 + 8] = a1:32
+							t1 = t0
+							t1 <<= 1
+							a0 = mem64[mp + abi0.EditMesh.tri_tags]
+							a1 = mem16[a0 + t1]
+							mem32[a2 + 12] = a1:32
+
+							a0 = outb
+							addr_stack @a1, frame.tbuf
+							a2 = 16
+							invoke bb.push_bytes
+
+							t0 = mem64[stack + frame.vi]
+							t0 += 1
+							mem64[stack + frame.vi] = t0
+							t1 = mem64[stack + frame.tc]
+						end
+					end
+
+					t0 = mem64[stack + frame.mi]
+					t0 += 1
+					mem64[stack + frame.mi] = t0
 				end
 
-				// DATA block 2: tc * 16 B triangles { i0:u32, i1:u32, i2:u32, tag:u32 } (SDNA_IDX_TRI)
-				t0 = mem64[stack + frame.tc]
-				if t0 >u 0 then
+				t0 = mem64[stack + frame.errv]
+				if t0 == abi0.REGI_OK then
+					// 4. Emit DNA1 (Self-Describing SDNA block!)
 					addr_stack @a0, frame.bh
-					movi @t1, BLEND_CODE_DATA
-					mem32[a0 + LargeBHead8.code] = t1:32
-					t1 = SdnaIndex.TRI
-					mem32[a0 + LargeBHead8.sdna_nr] = t1:32
-					t1 = mem64[stack + frame.old_tok]
-					mem64[a0 + LargeBHead8.old_ptr] = t1
-					t1 += 64
-					mem64[stack + frame.old_tok] = t1
+					movi @t0, BLEND_CODE_DNA1
+					mem32[a0 + LargeBHead8.code] = t0:32
+					t0 = 0
+					mem32[a0 + LargeBHead8.sdna_nr] = t0:32
+					mem64[a0 + LargeBHead8.old_ptr] = t0
+					addr @t0, s_sdna_blob
+					addr @t1, s_sdna_blob_end
+					t1 -= t0
+					mem64[a0 + LargeBHead8.len] = t1
+					t0 = 1
 					mem64[a0 + LargeBHead8.nr] = t0
-					t0 <<= 4                    // * 16 B
-					mem64[a0 + LargeBHead8.len] = t0
 					a0 = outb
 					addr_stack @a1, frame.bh
 					a2 = 32
 					invoke bb.push_bytes
+					a0 = outb
+					addr @a1, s_sdna_blob
+					addr @a2, s_sdna_blob_end
+					a2 -= a1
+					invoke bb.push_bytes
 
-					t0 = 0
-					mem64[stack + frame.vi] = t0
-					t1 = mem64[stack + frame.tc]
-					while t0 <u t1 do
-						t1 = t0
-						t1 <<= 2
-						addr_stack @a2, frame.tbuf
-						a0 = mem64[mp + abi0.EditMesh.tris_i0]
-						a1 = mem32[a0 + t1]
-						mem32[a2 + 0] = a1:32
-						a0 = mem64[mp + abi0.EditMesh.tris_i1]
-						a1 = mem32[a0 + t1]
-						mem32[a2 + 4] = a1:32
-						a0 = mem64[mp + abi0.EditMesh.tris_i2]
-						a1 = mem32[a0 + t1]
-						mem32[a2 + 8] = a1:32
-						t1 = t0
-						t1 <<= 1
-						a0 = mem64[mp + abi0.EditMesh.tri_tags]
-						a1 = mem16[a0 + t1]
-						mem32[a2 + 12] = a1:32
-
-						a0 = outb
-						addr_stack @a1, frame.tbuf
-						a2 = 16
-						invoke bb.push_bytes
-
-						t0 = mem64[stack + frame.vi]
-						t0 += 1
-						mem64[stack + frame.vi] = t0
-						t1 = mem64[stack + frame.tc]
+					// 5. Emit ENDB terminator block (len=0, nr=0)
+					addr_stack @a0, frame.bh
+					a1 = 32
+					invoke mem.zero
+					addr_stack @a0, frame.bh
+					movi @t0, BLEND_CODE_ENDB
+					mem32[a0 + LargeBHead8.code] = t0:32
+					a0 = outb
+					addr_stack @a1, frame.bh
+					a2 = 32
+					invoke bb.push_bytes
+					a0 = outb
+					invoke bb.error
+					if r0 ~= 0 then
+						t0 = abi0.REGI_ERR_CAP
+						mem64[stack + frame.errv] = t0
 					end
 				end
-
-				t0 = mem64[stack + frame.mi]
-				t0 += 1
-				mem64[stack + frame.mi] = t0
 			end
-
-			// 4. Emit DNA1 (Self-Describing SDNA block!)
-			addr_stack @a0, frame.bh
-			movi @t0, BLEND_CODE_DNA1
-			mem32[a0 + LargeBHead8.code] = t0:32
-			t0 = 0
-			mem32[a0 + LargeBHead8.sdna_nr] = t0:32
-			mem64[a0 + LargeBHead8.old_ptr] = t0
-			addr @t0, s_sdna_blob
-			addr @t1, s_sdna_blob_end
-			t1 -= t0
-			mem64[a0 + LargeBHead8.len] = t1
-			t0 = 1
-			mem64[a0 + LargeBHead8.nr] = t0
-			a0 = outb
-			addr_stack @a1, frame.bh
-			a2 = 32
-			invoke bb.push_bytes
-			a0 = outb
-			addr @a1, s_sdna_blob
-			addr @a2, s_sdna_blob_end
-			a2 -= a1
-			invoke bb.push_bytes
-
-			// 5. Emit ENDB terminator block (len=0, nr=0)
-			addr_stack @a0, frame.bh
-			a1 = 32
-			invoke mem.zero
-			addr_stack @a0, frame.bh
-			movi @t0, BLEND_CODE_ENDB
-			mem32[a0 + LargeBHead8.code] = t0:32
-			a0 = outb
-			addr_stack @a1, frame.bh
-			a2 = 32
-			invoke bb.push_bytes
-			a0 = outb
-			invoke bb.error
-			if r0 ~= 0 then
-				r0 = abi0.REGI_ERR_CAP
-			else
-				r0 = abi0.REGI_OK
-			end
+			r0 = mem64[stack + frame.errv]
 		end
 		ret
 	end
@@ -431,123 +499,129 @@ parse_header:
 			dlen = a1
 			outp = a2
 
-			a0 = outp
-			a1 = BlendHeaderInfo.SIZE
-			invoke mem.zero
-
-			if dlen <u 12 then
+			if dp == 0 then
+				r0 = abi0.REGI_ERR_INVAL
+			elseif outp == 0 then
 				r0 = abi0.REGI_ERR_INVAL
 			else
-				a0 = dp
-				addr @a1, s_blend_magic
-				a2 = 7
-				invoke mem.eq
-				if r0 == 0 then
+				a0 = outp
+				a1 = BlendHeaderInfo.SIZE
+				invoke mem.zero
+
+				if dlen <u 12 then
 					r0 = abi0.REGI_ERR_INVAL
 				else
-					// Check byte 7: '-' or '_' -> v0 12-byte header; ASCII digit '0'..'9' -> v1 17-byte header!
-					t0 = mem8[dp + 7]
-					if t0 == '-' then
-						t1 = 0
-						mem32[outp + BlendHeaderInfo.format_ver] = t1:32
-						t1 = 8
-						mem32[outp + BlendHeaderInfo.ptr_size] = t1:32
-						t1 = 12
-						mem32[outp + BlendHeaderInfo.header_size] = t1:32
-						t1 = 24
-						mem32[outp + BlendHeaderInfo.bhead_size] = t1:32
-						t1 = mem8[dp + 8]
-						if t1 == 'v' then
-							t0 = 1
-						else
-							t0 = 0
-						end
-						mem32[outp + BlendHeaderInfo.little_end] = t0:32
-						// Parse 3 ASCII digits at dp[9..11]
-						t0 = mem8[dp + 9]
-						t0 -= '0'
-						a0 = 100
-						t0 *= a0
-						t1 = mem8[dp + 10]
-						t1 -= '0'
-						a0 = 10
-						t1 *= a0
-						t0 += t1
-						t1 = mem8[dp + 11]
-						t1 -= '0'
-						t0 += t1
-						mem32[outp + BlendHeaderInfo.file_version] = t0:32
-						r0 = abi0.REGI_OK
-					elseif t0 == '_' then
-						t1 = 0
-						mem32[outp + BlendHeaderInfo.format_ver] = t1:32
-						t1 = 4
-						mem32[outp + BlendHeaderInfo.ptr_size] = t1:32
-						t1 = 12
-						mem32[outp + BlendHeaderInfo.header_size] = t1:32
-						t1 = 20
-						mem32[outp + BlendHeaderInfo.bhead_size] = t1:32
-						t1 = mem8[dp + 8]
-						if t1 == 'v' then
-							t0 = 1
-						else
-							t0 = 0
-						end
-						mem32[outp + BlendHeaderInfo.little_end] = t0:32
-						t0 = mem8[dp + 9]
-						t0 -= '0'
-						a0 = 100
-						t0 *= a0
-						t1 = mem8[dp + 10]
-						t1 -= '0'
-						a0 = 10
-						t1 *= a0
-						t0 += t1
-						t1 = mem8[dp + 11]
-						t1 -= '0'
-						t0 += t1
-						mem32[outp + BlendHeaderInfo.file_version] = t0:32
-						r0 = abi0.REGI_OK
+					a0 = dp
+					addr @a1, s_blend_magic
+					a2 = 7
+					invoke mem.eq
+					if r0 == 0 then
+						r0 = abi0.REGI_ERR_INVAL
 					else
-						// v1 17-byte header: "BLENDER17-01v0504"
-						if dlen <u 17 then
-							r0 = abi0.REGI_ERR_INVAL
-						else
-							t1 = 1
+						// Check byte 7: '-' or '_' -> v0 12-byte header; ASCII digit '0'..'9' -> v1 17-byte header!
+						t0 = mem8[dp + 7]
+						if t0 == '-' then
+							t1 = 0
 							mem32[outp + BlendHeaderInfo.format_ver] = t1:32
 							t1 = 8
 							mem32[outp + BlendHeaderInfo.ptr_size] = t1:32
-							t1 = 17
+							t1 = 12
 							mem32[outp + BlendHeaderInfo.header_size] = t1:32
-							t1 = 32
+							t1 = 24
 							mem32[outp + BlendHeaderInfo.bhead_size] = t1:32
-							t1 = mem8[dp + 12]
+							t1 = mem8[dp + 8]
 							if t1 == 'v' then
 								t0 = 1
 							else
 								t0 = 0
 							end
 							mem32[outp + BlendHeaderInfo.little_end] = t0:32
-							// Parse 4 ASCII digits at dp[13..16]
-							t0 = mem8[dp + 13]
+							// Parse 3 ASCII digits at dp[9..11]
+							t0 = mem8[dp + 9]
 							t0 -= '0'
-							movi @a0, 1000
-							t0 *= a0
-							t1 = mem8[dp + 14]
-							t1 -= '0'
 							a0 = 100
-							t1 *= a0
-							t0 += t1
-							t1 = mem8[dp + 15]
+							t0 *= a0
+							t1 = mem8[dp + 10]
 							t1 -= '0'
 							a0 = 10
 							t1 *= a0
 							t0 += t1
-							t1 = mem8[dp + 16]
+							t1 = mem8[dp + 11]
 							t1 -= '0'
 							t0 += t1
 							mem32[outp + BlendHeaderInfo.file_version] = t0:32
 							r0 = abi0.REGI_OK
+						elseif t0 == '_' then
+							t1 = 0
+							mem32[outp + BlendHeaderInfo.format_ver] = t1:32
+							t1 = 4
+							mem32[outp + BlendHeaderInfo.ptr_size] = t1:32
+							t1 = 12
+							mem32[outp + BlendHeaderInfo.header_size] = t1:32
+							t1 = 20
+							mem32[outp + BlendHeaderInfo.bhead_size] = t1:32
+							t1 = mem8[dp + 8]
+							if t1 == 'v' then
+								t0 = 1
+							else
+								t0 = 0
+							end
+							mem32[outp + BlendHeaderInfo.little_end] = t0:32
+							t0 = mem8[dp + 9]
+							t0 -= '0'
+							a0 = 100
+							t0 *= a0
+							t1 = mem8[dp + 10]
+							t1 -= '0'
+							a0 = 10
+							t1 *= a0
+							t0 += t1
+							t1 = mem8[dp + 11]
+							t1 -= '0'
+							t0 += t1
+							mem32[outp + BlendHeaderInfo.file_version] = t0:32
+							r0 = abi0.REGI_OK
+						else
+							// v1 17-byte header: "BLENDER17-01v0504"
+							if dlen <u 17 then
+								r0 = abi0.REGI_ERR_INVAL
+							else
+								t1 = 1
+								mem32[outp + BlendHeaderInfo.format_ver] = t1:32
+								t1 = 8
+								mem32[outp + BlendHeaderInfo.ptr_size] = t1:32
+								t1 = 17
+								mem32[outp + BlendHeaderInfo.header_size] = t1:32
+								t1 = 32
+								mem32[outp + BlendHeaderInfo.bhead_size] = t1:32
+								t1 = mem8[dp + 12]
+								if t1 == 'v' then
+									t0 = 1
+								else
+									t0 = 0
+								end
+								mem32[outp + BlendHeaderInfo.little_end] = t0:32
+								// Parse 4 ASCII digits at dp[13..16]
+								t0 = mem8[dp + 13]
+								t0 -= '0'
+								movi @a0, 1000
+								t0 *= a0
+								t1 = mem8[dp + 14]
+								t1 -= '0'
+								a0 = 100
+								t1 *= a0
+								t0 += t1
+								t1 = mem8[dp + 15]
+								t1 -= '0'
+								a0 = 10
+								t1 *= a0
+								t0 += t1
+								t1 = mem8[dp + 16]
+								t1 -= '0'
+								t0 += t1
+								mem32[outp + BlendHeaderInfo.file_version] = t0:32
+								r0 = abi0.REGI_OK
+							end
 						end
 					end
 				end
@@ -577,13 +651,32 @@ read_meshes:
 			mem64[stack + frame.bcnt] = t0
 			mem64[stack + frame.err] = t0
 
-			a0 = dp
-			a1 = dlen
-			addr_stack @a2, frame.hinfo
-			invoke parse_header
-			if r0 ~= 0 then
-				mem64[stack + frame.err] = r0
+			if dp == 0 then
+				a2 = abi0.REGI_ERR_INVAL
+				mem64[stack + frame.err] = a2
 			else
+				a1 = mem64[stack + frame.max_m]
+				if a1 >u 0 then
+					if outm == 0 then
+						a2 = abi0.REGI_ERR_INVAL
+						mem64[stack + frame.err] = a2
+					end
+				end
+			end
+
+			t0 = mem64[stack + frame.err]
+			if t0 == 0 then
+				a0 = dp
+				a1 = dlen
+				addr_stack @a2, frame.hinfo
+				invoke parse_header
+				if r0 ~= 0 then
+					mem64[stack + frame.err] = r0
+				end
+			end
+
+			t0 = mem64[stack + frame.err]
+			if t0 == 0 then
 				addr_stack @t0, frame.hinfo
 				t1 = mem32[t0 + BlendHeaderInfo.header_size]
 				mem64[stack + frame.off] = t1
@@ -678,20 +771,30 @@ read_meshes:
 						a0 = mem64[stack + frame.mcnt]
 						a1 = mem64[stack + frame.max_m]
 						if a0 <u a1 then
+							// Dynamic file-size bound (zero arbitrary vert/tri cap, OOM-proof against crafted headers):
+							// vert_count * 24 + tri_count * 16 must fit within remaining unread file bytes!
+							t0 = dlen
+							t1 = mem64[stack + frame.off]
+							t0 -= t1                        // rem_bytes
 							a1 = mem32[pp + BlendMeshRec.vert_count]
-							movi @t1, 1048576
-							if a1 >u t1 then
-								a2 = abi0.REGI_ERR_CAP
+							a2 = 24
+							a3 = a1
+							a3 *= a2                        // v_bytes (u32 * 24 cannot overflow u64)
+							if a3 >u t0 then
+								a2 = abi0.REGI_ERR_INVAL
 								mem64[stack + frame.err] = a2
 								break
 							end
+							t0 -= a3                        // rem_bytes - v_bytes
 							a2 = mem32[pp + BlendMeshRec.tri_count]
-							movi @t1, 2097152
-							if a2 >u t1 then
-								a2 = abi0.REGI_ERR_CAP
+							a3 = a2
+							a3 <<= 4                        // t_bytes (u32 * 16 cannot overflow u64)
+							if a3 >u t0 then
+								a2 = abi0.REGI_ERR_INVAL
 								mem64[stack + frame.err] = a2
 								break
 							end
+
 							t0 = abi0.EditMesh.SIZE
 							a0 *= t0
 							a0 += outm
@@ -718,6 +821,10 @@ read_meshes:
 								mem64[stack + frame.err] = r0
 								break
 							end
+						else
+							// Exceeded max_meshes: detach cur_m so extra DATA blocks never corrupt previous mesh
+							t0 = 0
+							mem64[stack + frame.cur_m] = t0
 						end
 					else
 						movi @t1, BLEND_CODE_DATA
@@ -727,7 +834,8 @@ read_meshes:
 								t1 = mem64[stack + frame.bsdna]
 								if t1 == SdnaIndex.VERT then
 									t1 = mem64[stack + frame.bnr]
-									movi @a0, 1048576
+									// Overflow-safe check without fixed cap: bnr <= (2^64-1)/24 and bnr*24 <= blen
+									movi @a0, 0x0555555555555555
 									if t1 >u a0 then
 										a2 = abi0.REGI_ERR_INVAL
 										mem64[stack + frame.err] = a2
@@ -754,15 +862,26 @@ read_meshes:
 										a3 = mem64[a0 + 16]
 										a0 = mem64[stack + frame.cur_m]
 										invoke em.add_vertex
+										if r0 <s 0 then
+											a2 = abi0.REGI_ERR_INVAL
+											mem64[stack + frame.err] = a2
+											break
+										end
 										t0 = mem64[stack + frame.i]
 										t0 += 1
 										mem64[stack + frame.i] = t0
 										t1 = mem64[stack + frame.bnr]
 									end
+									t0 = mem64[stack + frame.err]
+									if t0 <s 0 then
+										break
+									end
 								elseif t1 == SdnaIndex.TRI then
 									t1 = mem64[stack + frame.bnr]
-									movi @a0, 2097152
-									if t1 >u a0 then
+									// Overflow-safe check without fixed cap: bnr < 2^60 and bnr*16 <= blen
+									a0 = t1
+									a0 >>= 60
+									if a0 ~= 0 then
 										a2 = abi0.REGI_ERR_INVAL
 										mem64[stack + frame.err] = a2
 										break
@@ -786,11 +905,35 @@ read_meshes:
 										a3 = mem32[a0 + 8]
 										a4 = mem32[a0 + 12]
 										a0 = mem64[stack + frame.cur_m]
+										// Validate triangle vertex indices < cur_m.vert_count
+										t0 = mem32[a0 + abi0.EditMesh.vert_count]
+										if a1 >=u t0 then
+											a2 = abi0.REGI_ERR_INVAL
+											mem64[stack + frame.err] = a2
+											break
+										elseif a2 >=u t0 then
+											a2 = abi0.REGI_ERR_INVAL
+											mem64[stack + frame.err] = a2
+											break
+										elseif a3 >=u t0 then
+											a2 = abi0.REGI_ERR_INVAL
+											mem64[stack + frame.err] = a2
+											break
+										end
 										invoke em.add_triangle
+										if r0 <s 0 then
+											a2 = abi0.REGI_ERR_INVAL
+											mem64[stack + frame.err] = a2
+											break
+										end
 										t0 = mem64[stack + frame.i]
 										t0 += 1
 										mem64[stack + frame.i] = t0
 										t1 = mem64[stack + frame.bnr]
+									end
+									t0 = mem64[stack + frame.err]
+									if t0 <s 0 then
+										break
 									end
 								end
 							end

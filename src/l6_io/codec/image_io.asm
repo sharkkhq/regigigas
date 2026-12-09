@@ -20,6 +20,14 @@ QOI_MAGIC_LE        = 0x66696F71        // "qoif" little-endian
 EXR_MAGIC_LE        = 0x01312F76        // OpenEXR 2.0 magic: 76 2F 31 01
 EXR_VERSION         = 2
 
+// ---- IEEE-754 f64 Constants (IEC 61966-2-1 sRGB -> Linear) ----
+IMG_F64_255         = 0x406FE00000000000    // 255.0
+IMG_F64_SRGB_THRESH = 0x3FA4B5DCC63F1412    // 0.04045
+IMG_F64_SRGB_SLOPE  = 0x4029D70A3D70A3D7    // 12.92
+IMG_F64_SRGB_A      = 0x3FAC28F5C28F5C29    // 0.055
+IMG_F64_SRGB_A1     = 0x3FF0E147AE147AE1    // 1.055
+IMG_F64_SRGB_GAMMA  = 0x4003333333333333    // 2.4
+
 // ---- Portable Contracts ----
 
 // qoi_encode_rgba8(arg0=*u8 rgba8, arg1=w, arg2=h, arg3=*bb.ByteBuf out_bb) -> ret0=REGI_OK|err
@@ -49,12 +57,72 @@ contract exr_encode_rgba8
 	stack_net 0
 end
 
+// exr_encode_rgb_f32(arg0=*f32 rgb_interleaved_3ch, arg1=w, arg2=h, arg3=*bb.ByteBuf out_bb) -> ret0=REGI_OK|err
+contract exr_encode_rgb_f32
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 1024
+	stack_net 0
+end
+
 // hdr_encode_rgba8(arg0=*u8 rgba8, arg1=w, arg2=h, arg3=*bb.ByteBuf out_bb) -> ret0=REGI_OK|err
 contract hdr_encode_rgba8
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
 	stack_max 512
+	stack_net 0
+end
+
+// hdr_encode_rgb_f32(arg0=*f32 rgb_interleaved_3ch, arg1=w, arg2=h, arg3=*bb.ByteBuf out_bb) -> ret0=REGI_OK|err
+contract hdr_encode_rgb_f32
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 512
+	stack_net 0
+end
+
+// ---- Private Helper Contracts ----
+
+contract _img_srgb_u8_to_linear
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 128
+	stack_net 0
+end
+
+contract _img_sanitize_f32
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _img_exr_emit_header
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+
+contract _img_hdr_emit_header
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+
+contract _img_rgbe_pack_f64
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 192
 	stack_net 0
 end
 
@@ -305,7 +373,331 @@ qoi_decode_rgba8:
 	end
 
 // ============================================================================
-// 2. OpenEXR 2.0 HALF-float (f16) Scanline Encoder
+// Private Helpers (IEC 61966-2-1 sRGB->Linear, f32 Sanitizer, Headers, RGBE)
+// ============================================================================
+
+// _img_srgb_u8_to_linear(arg0=u8_val) -> ret0=linear_f64_bits (exact 0->0.0, 255->1.0)
+align 4
+_img_srgb_u8_to_linear:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0
+
+		frame save abi.lr, abi.s0, align 16
+			let c @ abi.s0
+			a0 &= 0xFF
+			if a0 == 0 then
+				r0 = 0
+			elseif a0 == 255 then
+				movi @r0, fm.F64_ONE
+			else
+				invoke fm.from_i64
+				a0 := r0
+				movi @a1, IMG_F64_255
+				invoke fm.div
+				c = r0
+
+				a0 = c
+				movi @a1, IMG_F64_SRGB_THRESH
+				invoke fm.cmp_le
+				if r0 ~= 0 then
+					a0 = c
+					movi @a1, IMG_F64_SRGB_SLOPE
+					invoke fm.div
+				else
+					a0 = c
+					movi @a1, IMG_F64_SRGB_A
+					invoke fm.add
+					a0 := r0
+					movi @a1, IMG_F64_SRGB_A1
+					invoke fm.div
+					a0 := r0
+					invoke fm.log
+					a0 := r0
+					movi @a1, IMG_F64_SRGB_GAMMA
+					invoke fm.mul
+					a0 := r0
+					invoke fm.exp
+				end
+			end
+		end
+		ret
+	end
+
+// _img_sanitize_f32(arg0=f32_bits) -> ret0=nonneg_finite_f32_bits
+align 4
+_img_sanitize_f32:
+	do
+		let a0 @ abi.arg0
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		r0:32 = a0:32
+		t0:32 = r0:32
+		t0:32 &= 0x80000000
+		if t0:32 ~= 0 then
+			r0 = 0
+		else
+			t0:32 = r0:32
+			t0:32 >>= 23
+			t0:32 &= 0xFF
+			if t0:32 == 0xFF then
+				t1:32 = r0:32
+				t1:32 &= 0x7FFFFF
+				if t1:32 ~= 0 then
+					r0 = 0
+				else
+					movi @r0, 0x7F7FFFFF
+				end
+			end
+		end
+		ret
+	end
+
+// _img_exr_emit_header(arg0=*bb.ByteBuf out_bb, arg1=w, arg2=h)
+align 4
+_img_exr_emit_header:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(start_off: u64, cur_off: u64, chunk_stride: u64, row_y: u64), align 16
+			let out_b @ abi.s0, img_w @ abi.s1, img_h @ abi.s2
+			out_b = a0
+			img_w = a1
+			img_h = a2
+
+			// Record starting ByteBuf offset for exact file-relative scanline offsets
+			a0 = out_b
+			invoke bb.len
+			mem64[stack + frame.start_off] = r0
+
+			// Emit OpenEXR 2.0 header part 1: magic, version, channels(A,B,G,R), compression, dataWindow header
+			a0 = out_b
+			addr @a1, s_exr_hdr_pre
+			addr @a2, s_exr_hdr_pre_end
+			a2 -= a1
+			invoke bb.push_bytes
+
+			// dataWindow: (0, 0, w-1, h-1)
+			a0 = out_b
+			a1 = 0
+			invoke bb.push_u32_le
+			a0 = out_b
+			a1 = 0
+			invoke bb.push_u32_le
+			a0 = out_b
+			a1 = img_w
+			a1 -= 1
+			invoke bb.push_u32_le
+			a0 = out_b
+			a1 = img_h
+			a1 -= 1
+			invoke bb.push_u32_le
+
+			// Emit displayWindow header
+			a0 = out_b
+			addr @a1, s_exr_hdr_mid
+			addr @a2, s_exr_hdr_mid_end
+			a2 -= a1
+			invoke bb.push_bytes
+
+			// displayWindow: (0, 0, w-1, h-1)
+			a0 = out_b
+			a1 = 0
+			invoke bb.push_u32_le
+			a0 = out_b
+			a1 = 0
+			invoke bb.push_u32_le
+			a0 = out_b
+			a1 = img_w
+			a1 -= 1
+			invoke bb.push_u32_le
+			a0 = out_b
+			a1 = img_h
+			a1 -= 1
+			invoke bb.push_u32_le
+
+			// Emit lineOrder, pixelAspectRatio, screenWindowCenter, screenWindowWidth, end-of-header NUL
+			a0 = out_b
+			addr @a1, s_exr_hdr_post
+			addr @a2, s_exr_hdr_post_end
+			a2 -= a1
+			invoke bb.push_bytes
+
+			// Compute scanline offset table entries (h * u64 LE)
+			a0 = out_b
+			invoke bb.len
+			t0 = r0
+			t1 = mem64[stack + frame.start_off]
+			t0 -= t1                        // header byte length
+			t1 = img_h
+			t1 <<= 3                        // offset table byte length = h * 8
+			t0 += t1
+			mem64[stack + frame.cur_off] = t0
+
+			t0 = img_w
+			t0 <<= 3                        // payload per scanline = w * 4 * 2
+			t0 += 8                         // + y:i32 + data_size:u32
+			mem64[stack + frame.chunk_stride] = t0
+
+			t0 = 0
+			mem64[stack + frame.row_y] = t0
+			while t0 <u img_h do
+				a0 = out_b
+				a1 = mem64[stack + frame.cur_off]
+				invoke bb.push_u64_le
+
+				t0 = mem64[stack + frame.cur_off]
+				t1 = mem64[stack + frame.chunk_stride]
+				t0 += t1
+				mem64[stack + frame.cur_off] = t0
+
+				t0 = mem64[stack + frame.row_y]
+				t0 += 1
+				mem64[stack + frame.row_y] = t0
+			end
+		end
+		ret
+	end
+
+// _img_hdr_emit_header(arg0=*bb.ByteBuf out_bb, arg1=w, arg2=h)
+align 4
+_img_hdr_emit_header:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			let out_b @ abi.s0, img_w @ abi.s1, img_h @ abi.s2
+			out_b = a0
+			img_w = a1
+			img_h = a2
+
+			// Emit Radiance header: "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y <h> +X <w>\n"
+			a0 = out_b
+			addr @a1, s_hdr_pre
+			addr @a2, s_hdr_pre_end
+			a2 -= a1
+			invoke bb.push_bytes
+
+			a0 = out_b
+			a1 = img_h
+			invoke bb.push_u64_dec
+
+			a0 = out_b
+			addr @a1, s_hdr_mid
+			addr @a2, s_hdr_mid_end
+			a2 -= a1
+			invoke bb.push_bytes
+
+			a0 = out_b
+			a1 = img_w
+			invoke bb.push_u64_dec
+
+			a0 = out_b
+			a1 = 10
+			invoke bb.push_u8
+		end
+		ret
+	end
+
+// _img_rgbe_pack_f64(arg0=r_f64, arg1=g_f64, arg2=b_f64) -> ret0=rgbe_u32
+// Expects non-negative finite IEEE-754 f64 linear radiance (including > 1.0 HDR values).
+align 4
+_img_rgbe_pack_f64:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(scale_f: u64, rgbe_e: u64, out_r: u64, out_g: u64), align 16
+			let rv @ abi.s0, gv @ abi.s1, bv @ abi.s2, maxv @ abi.s3
+			rv = a0
+			gv = a1
+			bv = a2
+
+			// Non-negative finite IEEE-754 f64 values compare identically as unsigned u64
+			maxv = rv
+			if gv >u maxv then
+				maxv = gv
+			end
+			if bv >u maxv then
+				maxv = bv
+			end
+
+			// Extract biased f64 exponent: valid RGBE E = exp_bits - 894 in [1..255] => exp_bits in [895..1149]
+			t0 = maxv
+			t0 >>= 52
+			t0 &= 0x7FF
+			movi @t1, 895
+			if t0 <u t1 then
+				r0 = 0
+			else
+				movi @t1, 1149
+				if t0 >u t1 then
+					t0 = t1
+				end
+
+				t1 = t0
+				t1 -= 894
+				mem64[stack + frame.rgbe_e] = t1
+
+				// scale = 2^(8 - e) = 2^(1030 - exp_bits) -> f64 biased exp = 2053 - exp_bits
+				movi @t1, 2053
+				t1 -= t0
+				t1 <<= 52
+				mem64[stack + frame.scale_f] = t1
+
+				a0 = rv
+				a1 = mem64[stack + frame.scale_f]
+				invoke fm.mul
+				a0 := r0
+				invoke fm.to_i64_trunc
+				t0 = r0
+				if t0 >u 255 then
+					t0 = 255
+				end
+				mem64[stack + frame.out_r] = t0
+
+				a0 = gv
+				a1 = mem64[stack + frame.scale_f]
+				invoke fm.mul
+				a0 := r0
+				invoke fm.to_i64_trunc
+				t0 = r0
+				if t0 >u 255 then
+					t0 = 255
+				end
+				mem64[stack + frame.out_g] = t0
+
+				a0 = bv
+				a1 = mem64[stack + frame.scale_f]
+				invoke fm.mul
+				a0 := r0
+				invoke fm.to_i64_trunc
+				t0 = r0
+				if t0 >u 255 then
+					t0 = 255
+				end
+
+				// Pack (R, G, B, E) as LE u32
+				r0 = mem64[stack + frame.out_r]
+				t1 = mem64[stack + frame.out_g]
+				t1 <<= 8
+				r0 |= t1
+				t0 <<= 16
+				r0 |= t0
+				t1 = mem64[stack + frame.rgbe_e]
+				t1 <<= 24
+				r0 |= t1
+			end
+		end
+		ret
+	end
+
+// ============================================================================
+// 2. OpenEXR 2.0 HALF-float (f16) Scanline Encoders (sRGB->Linear RGBA8 + Linear HDR RGB f32)
 // ============================================================================
 
 // exr_encode_rgba8(arg0=*u8 rgba8, arg1=w, arg2=h, arg3=*bb.ByteBuf out_bb) -> ret0=REGI_OK|err
@@ -316,7 +708,7 @@ exr_encode_rgba8:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f16_lut: u8[512], f255: u64, start_off: u64, chunk_stride: u64, cur_off: u64, row_y: u64, col_x: u64, ch_pass: u64, lut_i: u64, row_base: u64, chan_ptr: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f16_lut: u8[512], row_y: u64, col_x: u64, ch_pass: u64, lut_i: u64, row_base: u64, chan_ptr: u64), align 16
 			let src_p @ abi.s0, img_w @ abi.s1, img_h @ abi.s2, out_b @ abi.s3, err_st @ abi.s4
 			src_p = a0
 			img_w = a1
@@ -344,19 +736,12 @@ exr_encode_rgba8:
 			end
 
 			if a2 ~= 0 then
-				// Build exact 256-entry u8 -> IEEE-754 binary16 (f16) LUT via std/math_f16.f32_to_f16_bits
-				a0 = 255
-				invoke fm.from_i64
-				mem64[stack + frame.f255] = r0
-
+				// Build 256-entry IEC 61966-2-1 sRGB u8 -> linear IEEE-754 binary16 (f16) LUT for RGB
 				t0 = 0
 				mem64[stack + frame.lut_i] = t0
 				while t0 <u 256 do
 					a0 = t0
-					invoke fm.from_i64
-					a0 := r0
-					a1 = mem64[stack + frame.f255]
-					invoke fm.div
+					invoke _img_srgb_u8_to_linear
 					a0 := r0
 					invoke fm.to_f32
 					a0 := r0
@@ -375,98 +760,12 @@ exr_encode_rgba8:
 					t0 = t1
 				end
 
-				// Record starting ByteBuf offset for exact file-relative scanline offsets
-				a0 = out_b
-				invoke bb.len
-				mem64[stack + frame.start_off] = r0
-
-				// Emit OpenEXR 2.0 header part 1: magic, version, channels(A,B,G,R), compression, dataWindow header
-				a0 = out_b
-				addr @a1, s_exr_hdr_pre
-				addr @a2, s_exr_hdr_pre_end
-				a2 -= a1
-				invoke bb.push_bytes
-
-				// dataWindow: (0, 0, w-1, h-1)
-				a0 = out_b
-				a1 = 0
-				invoke bb.push_u32_le
-				a0 = out_b
-				a1 = 0
-				invoke bb.push_u32_le
 				a0 = out_b
 				a1 = img_w
-				a1 -= 1
-				invoke bb.push_u32_le
-				a0 = out_b
-				a1 = img_h
-				a1 -= 1
-				invoke bb.push_u32_le
+				a2 = img_h
+				invoke _img_exr_emit_header
 
-				// Emit displayWindow header
-				a0 = out_b
-				addr @a1, s_exr_hdr_mid
-				addr @a2, s_exr_hdr_mid_end
-				a2 -= a1
-				invoke bb.push_bytes
-
-				// displayWindow: (0, 0, w-1, h-1)
-				a0 = out_b
-				a1 = 0
-				invoke bb.push_u32_le
-				a0 = out_b
-				a1 = 0
-				invoke bb.push_u32_le
-				a0 = out_b
-				a1 = img_w
-				a1 -= 1
-				invoke bb.push_u32_le
-				a0 = out_b
-				a1 = img_h
-				a1 -= 1
-				invoke bb.push_u32_le
-
-				// Emit lineOrder, pixelAspectRatio, screenWindowCenter, screenWindowWidth, end-of-header NUL
-				a0 = out_b
-				addr @a1, s_exr_hdr_post
-				addr @a2, s_exr_hdr_post_end
-				a2 -= a1
-				invoke bb.push_bytes
-
-				// Compute scanline offset table entries (h * u64 LE)
-				a0 = out_b
-				invoke bb.len
-				t0 = r0
-				t1 = mem64[stack + frame.start_off]
-				t0 -= t1                        // header byte length
-				t1 = img_h
-				t1 <<= 3                        // offset table byte length = h * 8
-				t0 += t1
-				mem64[stack + frame.cur_off] = t0
-
-				t0 = img_w
-				t0 <<= 3                        // payload per scanline = w * 4 * 2
-				t0 += 8                         // + y:i32 + data_size:u32
-				mem64[stack + frame.chunk_stride] = t0
-
-				t0 = 0
-				mem64[stack + frame.row_y] = t0
-				while t0 <u img_h do
-					a0 = out_b
-					a1 = mem64[stack + frame.cur_off]
-					invoke bb.push_u64_le
-
-					t0 = mem64[stack + frame.cur_off]
-					t1 = mem64[stack + frame.chunk_stride]
-					t0 += t1
-					mem64[stack + frame.cur_off] = t0
-
-					t0 = mem64[stack + frame.row_y]
-					t0 += 1
-					mem64[stack + frame.row_y] = t0
-				end
-
-				// Emit h scanline chunks: y:i32, data_size:u32 (w*8), planar A[w], B[w], G[w], R[w] in f16 LE
+				// Emit h scanline chunks: y:i32, data_size:u32 (w*8), planar A[w] (linear), B[w], G[w], R[w] (sRGB->linear)
 				t0 = 0
 				mem64[stack + frame.row_y] = t0
 				mem64[stack + frame.row_base] = src_p
@@ -498,10 +797,31 @@ exr_encode_rgba8:
 							a2 += 4
 							mem64[stack + frame.chan_ptr] = a2
 
-							t1 <<= 1
-							addr_stack @a3, frame.f16_lut
-							a3 += t1
-							a1 = mem16[a3]
+							a3 = mem64[stack + frame.ch_pass]
+							if a3 == 0 then
+								// Alpha channel stays linear (u8 / 255.0 -> f16)
+								if t1 == 0 then
+									a1 = 0
+								elseif t1 == 255 then
+									movi @a1, 0x3C00
+								else
+									a0 = t1
+									invoke fm.from_i64
+									a0 := r0
+									movi @a1, IMG_F64_255
+									invoke fm.div
+									a0 := r0
+									invoke fm.to_f32
+									a0 := r0
+									invoke f16.f32_to_f16_bits
+									a1 = r0
+								end
+							else
+								t1 <<= 1
+								addr_stack @a3, frame.f16_lut
+								a3 += t1
+								a1 = mem16[a3]
+							end
 							a0 = out_b
 							invoke bb.push_u16_le
 
@@ -540,8 +860,150 @@ exr_encode_rgba8:
 		ret
 	end
 
+// exr_encode_rgb_f32(arg0=*f32 rgb_interleaved_3ch, arg1=w, arg2=h, arg3=*bb.ByteBuf out_bb) -> ret0=REGI_OK|err
+// Encodes true linear floating-point RGB radiance (including HDR values > 1.0) directly to OpenEXR 2.0 HALF f16.
+align 4
+exr_encode_rgb_f32:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(row_y: u64, col_x: u64, ch_pass: u64, row_base: u64, chan_ptr: u64, row_bytes: u64), align 16
+			let src_p @ abi.s0, img_w @ abi.s1, img_h @ abi.s2, out_b @ abi.s3, err_st @ abi.s4
+			src_p = a0
+			img_w = a1
+			img_h = a2
+			out_b = a3
+			err_st = abi0.REGI_ERR_INVAL
+
+			// Validate inputs (w, h fit in positive i32 for box2i and w*h*12 cannot overflow)
+			a2 = 1
+			if src_p == 0 then
+				a2 = 0
+			elseif out_b == 0 then
+				a2 = 0
+			elseif img_w == 0 then
+				a2 = 0
+			elseif img_h == 0 then
+				a2 = 0
+			else
+				movi @t0, 0x7FFFFFFF
+				if img_w >u t0 then
+					a2 = 0
+				elseif img_h >u t0 then
+					a2 = 0
+				else
+					t0 = img_w
+					t0 *= img_h
+					t0 >>= 59
+					if t0 ~= 0 then
+						a2 = 0
+					end
+				end
+			end
+
+			if a2 ~= 0 then
+				a0 = out_b
+				a1 = img_w
+				a2 = img_h
+				invoke _img_exr_emit_header
+
+				// Row byte stride = w * 12 (3 f32 channels per pixel)
+				t0 = img_w
+				t1 = 12
+				t0 *= t1
+				mem64[stack + frame.row_bytes] = t0
+
+				// Emit h scanline chunks: y:i32, data_size:u32 (w*8), planar A[w]=1.0h, B[w], G[w], R[w] in f16 LE
+				t0 = 0
+				mem64[stack + frame.row_y] = t0
+				mem64[stack + frame.row_base] = src_p
+				while t0 <u img_h do
+					a0 = out_b
+					a1 = t0
+					invoke bb.push_u32_le
+
+					a0 = out_b
+					a1 = img_w
+					a1 <<= 3
+					invoke bb.push_u32_le
+
+					// Channel A: w copies of 1.0h (0x3C00)
+					t0 = 0
+					mem64[stack + frame.col_x] = t0
+					while t0 <u img_w do
+						a0 = out_b
+						movi @a1, 0x3C00
+						invoke bb.push_u16_le
+
+						t0 = mem64[stack + frame.col_x]
+						t0 += 1
+						mem64[stack + frame.col_x] = t0
+					end
+
+					// Channels B (+8), G (+4), R (+0): ch_pass = 1..3 -> byte offset = (3 - ch_pass) * 4
+					t0 = 1
+					mem64[stack + frame.ch_pass] = t0
+					while t0 <u 4 do
+						t1 = 3
+						t1 -= t0
+						t1 <<= 2
+						a2 = mem64[stack + frame.row_base]
+						a2 += t1
+						mem64[stack + frame.chan_ptr] = a2
+
+						t0 = 0
+						mem64[stack + frame.col_x] = t0
+						while t0 <u img_w do
+							a2 = mem64[stack + frame.chan_ptr]
+							a0 = mem32[a2]
+							a2 += 12
+							mem64[stack + frame.chan_ptr] = a2
+
+							invoke _img_sanitize_f32
+							a0 := r0
+							invoke f16.f32_to_f16_bits
+							a1 = r0
+							a0 = out_b
+							invoke bb.push_u16_le
+
+							t0 = mem64[stack + frame.col_x]
+							t0 += 1
+							mem64[stack + frame.col_x] = t0
+						end
+
+						t0 = mem64[stack + frame.ch_pass]
+						t0 += 1
+						mem64[stack + frame.ch_pass] = t0
+					end
+
+					t0 = mem64[stack + frame.row_base]
+					t1 = mem64[stack + frame.row_bytes]
+					t0 += t1
+					mem64[stack + frame.row_base] = t0
+
+					t0 = mem64[stack + frame.row_y]
+					t0 += 1
+					mem64[stack + frame.row_y] = t0
+				end
+
+				a0 = out_b
+				invoke bb.error
+				if r0 ~= 0 then
+					err_st = abi0.REGI_ERR_CAP
+				else
+					err_st = abi0.REGI_OK
+				end
+			end
+
+			r0 = err_st
+		end
+		ret
+	end
+
 // ============================================================================
-// 3. Radiance RGBE (.hdr) Shared-Exponent HDR Encoder
+// 3. Radiance RGBE (.hdr) Shared-Exponent HDR Encoders (sRGB->Linear RGBA8 + Linear HDR RGB f32)
 // ============================================================================
 
 // hdr_encode_rgba8(arg0=*u8 rgba8, arg1=w, arg2=h, arg3=*bb.ByteBuf out_bb) -> ret0=REGI_OK|err
@@ -552,7 +1014,7 @@ hdr_encode_rgba8:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f255: u64, total_px: u64, px_i: u64, cur_r: u64, cur_g: u64, cur_b: u64, scale_f: u64, rgbe_e: u64, out_r: u64, out_g: u64, out_bv: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(total_px: u64, px_i: u64, lin_r: u64, lin_g: u64), align 16
 			let src_p @ abi.s0, img_w @ abi.s1, img_h @ abi.s2, out_b @ abi.s3, err_st @ abi.s4
 			src_p = a0
 			img_w = a1
@@ -569,38 +1031,27 @@ hdr_encode_rgba8:
 				a2 = 0
 			elseif img_h == 0 then
 				a2 = 0
+			else
+				movi @t0, 0xFFFFFFFF
+				if img_w >u t0 then
+					a2 = 0
+				elseif img_h >u t0 then
+					a2 = 0
+				else
+					t0 = img_w
+					t0 *= img_h
+					t0 >>= 61
+					if t0 ~= 0 then
+						a2 = 0
+					end
+				end
 			end
 
 			if a2 ~= 0 then
-				// Emit Radiance header: "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y <h> +X <w>\n"
-				a0 = out_b
-				addr @a1, s_hdr_pre
-				addr @a2, s_hdr_pre_end
-				a2 -= a1
-				invoke bb.push_bytes
-
-				a0 = out_b
-				a1 = img_h
-				invoke bb.push_u64_dec
-
-				a0 = out_b
-				addr @a1, s_hdr_mid
-				addr @a2, s_hdr_mid_end
-				a2 -= a1
-				invoke bb.push_bytes
-
 				a0 = out_b
 				a1 = img_w
-				invoke bb.push_u64_dec
-
-				a0 = out_b
-				a1 = 10
-				invoke bb.push_u8
-
-				// Prepare 255.0 constant and pixel count
-				a0 = 255
-				invoke fm.from_i64
-				mem64[stack + frame.f255] = r0
+				a2 = img_h
+				invoke _img_hdr_emit_header
 
 				t0 = img_w
 				t0 *= img_h
@@ -611,114 +1062,128 @@ hdr_encode_rgba8:
 				t0 = mem64[stack + frame.px_i]
 				t1 = mem64[stack + frame.total_px]
 				while t0 <u t1 do
-					t0 = mem8[src_p + 0]
-					mem64[stack + frame.cur_r] = t0
-					t1 = mem8[src_p + 1]
-					mem64[stack + frame.cur_g] = t1
-					a2 = mem8[src_p + 2]
-					mem64[stack + frame.cur_b] = a2
+					a0 = mem8[src_p + 0]
+					invoke _img_srgb_u8_to_linear
+					mem64[stack + frame.lin_r] = r0
+
+					a0 = mem8[src_p + 1]
+					invoke _img_srgb_u8_to_linear
+					mem64[stack + frame.lin_g] = r0
+
+					a0 = mem8[src_p + 2]
+					invoke _img_srgb_u8_to_linear
+					a2 = r0
+					a0 = mem64[stack + frame.lin_r]
+					a1 = mem64[stack + frame.lin_g]
 					src_p += 4
 
-					// max_c = max(r, max(g, b))
-					if t1 >u t0 then
-						t0 = t1
+					invoke _img_rgbe_pack_f64
+					a1 = r0
+					a0 = out_b
+					invoke bb.push_u32_le
+
+					t0 = mem64[stack + frame.px_i]
+					t0 += 1
+					mem64[stack + frame.px_i] = t0
+					t1 = mem64[stack + frame.total_px]
+				end
+
+				a0 = out_b
+				invoke bb.error
+				if r0 ~= 0 then
+					err_st = abi0.REGI_ERR_CAP
+				else
+					err_st = abi0.REGI_OK
+				end
+			end
+
+			r0 = err_st
+		end
+		ret
+	end
+
+// hdr_encode_rgb_f32(arg0=*f32 rgb_interleaved_3ch, arg1=w, arg2=h, arg3=*bb.ByteBuf out_bb) -> ret0=REGI_OK|err
+// Encodes true linear floating-point RGB radiance (including HDR values > 1.0) into Radiance RGBE.
+align 4
+hdr_encode_rgb_f32:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(total_px: u64, px_i: u64, lin_r: u64, lin_g: u64), align 16
+			let src_p @ abi.s0, img_w @ abi.s1, img_h @ abi.s2, out_b @ abi.s3, err_st @ abi.s4
+			src_p = a0
+			img_w = a1
+			img_h = a2
+			out_b = a3
+			err_st = abi0.REGI_ERR_INVAL
+
+			a2 = 1
+			if src_p == 0 then
+				a2 = 0
+			elseif out_b == 0 then
+				a2 = 0
+			elseif img_w == 0 then
+				a2 = 0
+			elseif img_h == 0 then
+				a2 = 0
+			else
+				movi @t0, 0xFFFFFFFF
+				if img_w >u t0 then
+					a2 = 0
+				elseif img_h >u t0 then
+					a2 = 0
+				else
+					t0 = img_w
+					t0 *= img_h
+					t0 >>= 59
+					if t0 ~= 0 then
+						a2 = 0
 					end
-					if a2 >u t0 then
-						t0 = a2
-					end
+				end
+			end
 
-					if t0 == 0 then
-						// Black pixel -> (0, 0, 0, 0)
-						a0 = out_b
-						a1 = 0
-						invoke bb.push_u32_le
-					else
-						// v = max_c / 255.0; IEEE-754 f64 exp_bits -> frexp exponent e = exp_bits - 1022
-						// E = e + 128 = exp_bits - 894; scale = 2^(8 - e) = 2^(1030 - exp_bits) -> f64 exp = 2053 - exp_bits
-						a0 = t0
-						invoke fm.from_i64
-						a0 := r0
-						a1 = mem64[stack + frame.f255]
-						invoke fm.div
+			if a2 ~= 0 then
+				a0 = out_b
+				a1 = img_w
+				a2 = img_h
+				invoke _img_hdr_emit_header
 
-						t0 = r0
-						t0 >>= 52
-						t0 &= 0x7FF             // exp_bits
+				t0 = img_w
+				t0 *= img_h
+				mem64[stack + frame.total_px] = t0
+				t0 = 0
+				mem64[stack + frame.px_i] = t0
 
-						t1 = t0
-						t1 -= 894
-						mem64[stack + frame.rgbe_e] = t1
+				t0 = mem64[stack + frame.px_i]
+				t1 = mem64[stack + frame.total_px]
+				while t0 <u t1 do
+					a0 = mem32[src_p + 0]
+					invoke _img_sanitize_f32
+					a0 := r0
+					invoke fm.from_f32
+					mem64[stack + frame.lin_r] = r0
 
-						t1 = 2053
-						t1 -= t0
-						t1 <<= 52
-						mem64[stack + frame.scale_f] = t1
+					a0 = mem32[src_p + 4]
+					invoke _img_sanitize_f32
+					a0 := r0
+					invoke fm.from_f32
+					mem64[stack + frame.lin_g] = r0
 
-						// Encode R
-						a0 = mem64[stack + frame.cur_r]
-						invoke fm.from_i64
-						a0 := r0
-						a1 = mem64[stack + frame.f255]
-						invoke fm.div
-						a0 := r0
-						a1 = mem64[stack + frame.scale_f]
-						invoke fm.mul
-						a0 := r0
-						invoke fm.to_i64_trunc
-						t0 = r0
-						if t0 >u 255 then
-							t0 = 255
-						end
-						mem64[stack + frame.out_r] = t0
+					a0 = mem32[src_p + 8]
+					invoke _img_sanitize_f32
+					a0 := r0
+					invoke fm.from_f32
+					a2 = r0
+					a0 = mem64[stack + frame.lin_r]
+					a1 = mem64[stack + frame.lin_g]
+					src_p += 12
 
-						// Encode G
-						a0 = mem64[stack + frame.cur_g]
-						invoke fm.from_i64
-						a0 := r0
-						a1 = mem64[stack + frame.f255]
-						invoke fm.div
-						a0 := r0
-						a1 = mem64[stack + frame.scale_f]
-						invoke fm.mul
-						a0 := r0
-						invoke fm.to_i64_trunc
-						t0 = r0
-						if t0 >u 255 then
-							t0 = 255
-						end
-						mem64[stack + frame.out_g] = t0
-
-						// Encode B
-						a0 = mem64[stack + frame.cur_b]
-						invoke fm.from_i64
-						a0 := r0
-						a1 = mem64[stack + frame.f255]
-						invoke fm.div
-						a0 := r0
-						a1 = mem64[stack + frame.scale_f]
-						invoke fm.mul
-						a0 := r0
-						invoke fm.to_i64_trunc
-						t0 = r0
-						if t0 >u 255 then
-							t0 = 255
-						end
-						mem64[stack + frame.out_bv] = t0
-
-						// Pack (R, G, B, E) as LE u32 and emit
-						a1 = mem64[stack + frame.out_r]
-						t0 = mem64[stack + frame.out_g]
-						t0 <<= 8
-						a1 |= t0
-						t0 = mem64[stack + frame.out_bv]
-						t0 <<= 16
-						a1 |= t0
-						t0 = mem64[stack + frame.rgbe_e]
-						t0 <<= 24
-						a1 |= t0
-						a0 = out_b
-						invoke bb.push_u32_le
-					end
+					invoke _img_rgbe_pack_f64
+					a1 = r0
+					a0 = out_b
+					invoke bb.push_u32_le
 
 					t0 = mem64[stack + frame.px_i]
 					t0 += 1

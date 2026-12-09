@@ -506,6 +506,7 @@ run_tests:
 						// Planar A[16] at +8, B[16] at +40, G[16] at +72, R[16] at +104
 						// Pixel (0,0) = (0,0,0,255): A[0] == 0x3C00 (1.0h), R[0] == 0x0000 (0.0h)
 						// Pixel (1,0) = (255,255,255,255): R[1] == 0x3C00 (1.0h)
+						// Pixel (2,0) = (40,120,200,255): G[2] sRGB 120 -> linear ~0.188 (< 0.25, > 0.15)
 						t0 = mem16[a0 + 8]          // A[0]
 						t1 = mem16[a0 + 104]        // R[0]
 						a3 = mem16[a0 + 106]        // R[1]
@@ -519,6 +520,27 @@ run_tests:
 						elseif a3 ~= a1 then
 							t0 = 23
 							mem64[stack + frame.fail_rc] = t0
+						else
+							a0 = mem16[a0 + 76]     // G[2] at +72 + 2*2
+							invoke f16.f16_to_f32_bits
+							a0 := r0
+							invoke fm.from_f32
+							mem64[stack + frame.cur_g] = r0
+							a0 := r0
+							movi @a1, 0x3FD0000000000000    // 0.25
+							invoke fm.cmp_lt
+							if r0 == 0 then
+								t0 = 31
+								mem64[stack + frame.fail_rc] = t0
+							else
+								a0 = mem64[stack + frame.cur_g]
+								movi @a1, 0x3FC3333333333333    // 0.15
+								invoke fm.cmp_gt
+								if r0 == 0 then
+									t0 = 32
+									mem64[stack + frame.fail_rc] = t0
+								end
+							end
 						end
 					end
 				end
@@ -587,6 +609,7 @@ run_tests:
 						mem64[stack + frame.fail_rc] = t0
 					else
 						// Pixel (0,0) black -> (0,0,0,0); Pixel (1,0) white -> (128,128,128,129) = 0x81808080
+						// Pixel (2,0) (40,120,200) sRGB->linear: B=200/255 -> linear ~0.5776 -> E=128, B_byte ~147 (< 160)
 						a1 = hdr_buf
 						a1 += 47
 						t0 = mem32[a1 + 0]
@@ -598,6 +621,216 @@ run_tests:
 						elseif t1 ~= a0 then
 							t0 = 30
 							mem64[stack + frame.fail_rc] = t0
+						else
+							t0 = mem8[a1 + 10]      // B mantissa of pixel (2,0)
+							t1 = mem8[a1 + 11]      // E exponent of pixel (2,0)
+							if t1 ~= 128 then
+								t0 = 33
+								mem64[stack + frame.fail_rc] = t0
+							elseif t0 >=u 160 then
+								t0 = 34
+								mem64[stack + frame.fail_rc] = t0
+							end
+						end
+					end
+				end
+			end
+
+			// ================================================================
+			// 5. True Linear HDR f32 Encoders (exr_encode_rgb_f32 & hdr_encode_rgb_f32)
+			//    2x2 RGB f32 radiance image with > 1.0 highlights:
+			//      (0,0) = (4.0, 2.0, 0.5)
+			//      (1,0) = (20.0, 5.0, 1.25)
+			//      (0,1) = (0.0, 0.0, 0.0)
+			//      (1,1) = (-1.0, 0.25, 10.0) -> negative clamped to 0.0
+			// ================================================================
+			t0 = mem64[stack + frame.fail_rc]
+			if t0 == 0 then
+				addr @a0, g_hdr_f32
+				// (0,0) = (4.0f, 2.0f, 0.5f)
+				movi @t0, 0x40800000
+				mem32[a0 + 0] = t0:32
+				movi @t0, 0x40000000
+				mem32[a0 + 4] = t0:32
+				movi @t0, 0x3F000000
+				mem32[a0 + 8] = t0:32
+				// (1,0) = (20.0f, 5.0f, 1.25f)
+				movi @t0, 0x41A00000
+				mem32[a0 + 12] = t0:32
+				movi @t0, 0x40A00000
+				mem32[a0 + 16] = t0:32
+				movi @t0, 0x3FA00000
+				mem32[a0 + 20] = t0:32
+				// (0,1) = (0.0f, 0.0f, 0.0f)
+				t0 = 0
+				mem32[a0 + 24] = t0:32
+				mem32[a0 + 28] = t0:32
+				mem32[a0 + 32] = t0:32
+				// (1,1) = (-1.0f, 0.25f, 10.0f)
+				movi @t0, 0xBF800000
+				mem32[a0 + 36] = t0:32
+				movi @t0, 0x3E800000
+				mem32[a0 + 40] = t0:32
+				movi @t0, 0x41200000
+				mem32[a0 + 44] = t0:32
+
+				// 5a. exr_encode_rgb_f32 on 2x2 HDR radiance
+				addr_stack @a0, frame.bb_exr
+				a1 = exr_buf
+				movi @a2, 8192
+				invoke bb.init
+
+				addr @a0, g_hdr_f32
+				a1 = 2
+				a2 = 2
+				addr_stack @a3, frame.bb_exr
+				invoke img.exr_encode_rgb_f32
+				if r0 ~= abi0.REGI_OK then
+					t0 = 35
+					mem64[stack + frame.fail_rc] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.fail_rc]
+			if t0 == 0 then
+				addr_stack @a0, frame.bb_exr
+				invoke bb.len
+				// Expected: 331 (header) + 16 (2 offsets) + 2 * (8 + 16) = 395 bytes
+				movi @t1, 395
+				if r0 ~= t1 then
+					t0 = 36
+					mem64[stack + frame.fail_rc] = t0
+				else
+					// Scanline 0 at +347: y=0 (+0), data_size=16 (+4), A[2] (+8), B[2] (+12), G[2] (+16), R[2] (+20)
+					a0 = exr_buf
+					a0 += 347
+					t0 = mem16[a0 + 8]              // A[0] == 1.0h (0x3C00)
+					movi @t1, 0x3C00
+					if t0 ~= t1 then
+						t0 = 37
+						mem64[stack + frame.fail_rc] = t0
+					else
+						// Decode R[0] -> must recover exact 4.0f (0x40800000 > 1.0!)
+						a0 = exr_buf
+						a0 += 347
+						a0 = mem16[a0 + 20]
+						invoke f16.f16_to_f32_bits
+						movi @t1, 0x40800000
+						if r0 ~= t1 then
+							t0 = 38
+							mem64[stack + frame.fail_rc] = t0
+						else
+							// Decode G[0] -> 2.0f (0x40000000), B[0] -> 0.5f (0x3F000000)
+							a0 = exr_buf
+							a0 += 347
+							a0 = mem16[a0 + 16]
+							invoke f16.f16_to_f32_bits
+							movi @t1, 0x40000000
+							if r0 ~= t1 then
+								t0 = 39
+								mem64[stack + frame.fail_rc] = t0
+							else
+								a0 = exr_buf
+								a0 += 347
+								a0 = mem16[a0 + 12]
+								invoke f16.f16_to_f32_bits
+								movi @t1, 0x3F000000
+								if r0 ~= t1 then
+									t0 = 40
+									mem64[stack + frame.fail_rc] = t0
+								else
+									// Decode R[1] -> 20.0f (0x41A00000), G[1] -> 5.0f (0x40A00000), B[1] -> 1.25f (0x3FA00000)
+									a0 = exr_buf
+									a0 += 347
+									a0 = mem16[a0 + 22]
+									invoke f16.f16_to_f32_bits
+									movi @t1, 0x41A00000
+									if r0 ~= t1 then
+										t0 = 41
+										mem64[stack + frame.fail_rc] = t0
+									else
+										// Scanline 1 at +371: pixel (1,1) R clamped to 0.0h, B == 10.0f (0x41200000)
+										a0 = exr_buf
+										a0 += 371
+										t0 = mem16[a0 + 22]     // R[1] of row 1
+										if t0 ~= 0 then
+											t0 = 42
+											mem64[stack + frame.fail_rc] = t0
+										else
+											a0 = exr_buf
+											a0 += 371
+											a0 = mem16[a0 + 14] // B[1] of row 1
+											invoke f16.f16_to_f32_bits
+											movi @t1, 0x41200000
+											if r0 ~= t1 then
+												t0 = 43
+												mem64[stack + frame.fail_rc] = t0
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+
+			// 5b. hdr_encode_rgb_f32 on 2x2 HDR radiance
+			t0 = mem64[stack + frame.fail_rc]
+			if t0 == 0 then
+				addr_stack @a0, frame.bb_hdr
+				a1 = hdr_buf
+				movi @a2, 8192
+				invoke bb.init
+
+				addr @a0, g_hdr_f32
+				a1 = 2
+				a2 = 2
+				addr_stack @a3, frame.bb_hdr
+				invoke img.hdr_encode_rgb_f32
+				if r0 ~= abi0.REGI_OK then
+					t0 = 44
+					mem64[stack + frame.fail_rc] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.fail_rc]
+			if t0 == 0 then
+				addr_stack @a0, frame.bb_hdr
+				invoke bb.len
+				// Expected: "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 2 +X 2\n" (45 B) + 16 B = 61 B
+				if r0 ~= 61 then
+					t0 = 45
+					mem64[stack + frame.fail_rc] = t0
+				else
+					a1 = hdr_buf
+					a1 += 45
+					// Pixel (0,0) = (4.0, 2.0, 0.5) -> RGBE (128, 64, 16, 131) = 0x83104080
+					t0 = mem32[a1 + 0]
+					movi @t1, 0x83104080
+					if t0 ~= t1 then
+						t0 = 46
+						mem64[stack + frame.fail_rc] = t0
+					else
+						// Pixel (1,0) = (20.0, 5.0, 1.25) -> RGBE (160, 40, 10, 133) = 0x850A28A0
+						t0 = mem32[a1 + 4]
+						movi @t1, 0x850A28A0
+						if t0 ~= t1 then
+							t0 = 47
+							mem64[stack + frame.fail_rc] = t0
+						else
+							// Pixel (0,1) = (0,0,0) -> 0x00000000
+							t0 = mem32[a1 + 8]
+							// Pixel (1,1) = (-1.0->0, 0.25, 10.0) -> RGBE (0, 4, 160, 132) = 0x84A00400
+							t1 = mem32[a1 + 12]
+							movi @a0, 0x84A00400
+							if t0 ~= 0 then
+								t0 = 48
+								mem64[stack + frame.fail_rc] = t0
+							elseif t1 ~= a0 then
+								t0 = 49
+								mem64[stack + frame.fail_rc] = t0
+							end
 						end
 					end
 				end
@@ -636,7 +869,7 @@ rx_end:
 
 ro_start:
 s_pass:
-	byte "PASS: test_image_io (QOI 16x16 lossless 1024/1024 bit-exact + bad-magic/trunc reject, OpenEXR 2.0 HALF f16 scanline, Radiance RGBE HDR 1024B)\n"
+	byte "PASS: test_image_io (QOI 16x16 lossless, sRGB->linear EXR/HDR rgba8, true linear HDR f32 EXR & RGBE >1.0)\n"
 s_pass_end:
 
 s_exp_channels:
@@ -654,10 +887,11 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-g_src: reserve u8[1024], align=64
-g_dec: reserve u8[1024], align=64
-g_qoi: reserve u8[8192], align=64
-g_exr: reserve u8[8192], align=64
-g_hdr: reserve u8[8192], align=64
+g_src:     reserve u8[1024], align=64
+g_dec:     reserve u8[1024], align=64
+g_qoi:     reserve u8[8192], align=64
+g_exr:     reserve u8[8192], align=64
+g_hdr:     reserve u8[8192], align=64
+g_hdr_f32: reserve u8[64], align=64
 mem_end:
 end

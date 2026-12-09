@@ -45,6 +45,17 @@ T_F64_0_4       = 0x3FD999999999999A    // 0.4
 T_F64_0_6       = 0x3FE3333333333333    // 0.6
 T_F64_0_9       = 0x3FECCCCCCCCCCCCD    // 0.9
 T_F64_NEG_4_0   = 0xC010000000000000    // -4.0
+T_F64_SQRT2_2   = 0x3FE6A09E667F3BCD    // 0.7071067811865476 (sin/cos 45 deg)
+T_F64_SQRT3_2   = 0x3FEBB67AE8584CAA    // 0.8660254037844386 (cos 30 deg)
+T_F64_NEG_0_5   = 0xBFE0000000000000    // -0.5
+T_F64_NEG_0_2   = 0xBFC999999999999A    // -0.2
+T_F64_NEG_0_4   = 0xBFD999999999999A    // -0.4
+T_F64_NEG_0_6   = 0xBFE3333333333333    // -0.6
+T_F64_POS_QW    = 0x3FE539F5433125C3    // +0.66332495807108
+T_F64_NEG_QW    = 0xBFE539F5433125C3    // -0.66332495807108
+T_F64_1_5       = 0x3FF8000000000000    // 1.5
+T_F64_NEG_3_5   = 0xC00C000000000000    // -3.5
+T_F64_NEG_0_25  = 0xBFD0000000000000    // -0.25
 
 ehdr:
 	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
@@ -129,7 +140,7 @@ run_tests:
 			invoke bb.init
 
 			// ================================================================
-			// TEST 1: export_usda on a 2x2x2 EditMesh box
+			// TEST 1: export_usda on a 2x2x2 EditMesh box with PBR material & MeshExtra UVs
 			// ================================================================
 			a0 = ma
 			movi @a1, fm.F64_TWO
@@ -143,6 +154,31 @@ run_tests:
 
 			t0 = mem64[stack + frame.error_code]
 			if t0 == 0 then
+				// Configure custom PBR mat_rgba & mat_mr (metallic=0.5, roughness=0.25)
+				movi @t0, 0xFF4080C0
+				mem32[ma + abi0.EditMesh.mat_rgba] = t0:32
+				movi @t0, 0x40008000
+				mem32[ma + abi0.EditMesh.mat_mr] = t0:32
+
+				// Attach MeshExtra with vertex UVs (8 vertices)
+				addr @a0, g_extra
+				movi @a1, abi0.MeshExtra.SIZE
+				invoke mem.zero
+				addr @t0, g_uv_u
+				movi @t1, 0x3F000000            // 0.5f
+				mem32[t0 + 0] = t1:32
+				addr @t0, g_uv_v
+				movi @t1, 0x3E800000            // 0.25f
+				mem32[t0 + 0] = t1:32
+				addr @t0, g_extra
+				addr @t1, g_uv_u
+				mem64[t0 + abi0.MeshExtra.uv_u] = t1
+				addr @t1, g_uv_v
+				mem64[t0 + abi0.MeshExtra.uv_v] = t1
+				mem64[ma + abi0.EditMesh.name_off] = t0
+				t1 = abi0.MESH_FLAG_HAS_EXTRA
+				mem32[ma + abi0.EditMesh.flags] = t1:32
+
 				addr @t1, g_mesh_arr
 				mem64[t1] = ma
 				a0 = t1
@@ -247,11 +283,95 @@ run_tests:
 				end
 			end
 
+			t0 = mem64[stack + frame.error_code]
+			if t0 == 0 then
+				a0 = buf
+				a1 = mem64[stack + frame.out_len]
+				addr @a2, s_chk_preview
+				addr @a3, s_chk_preview_end
+				a3 -= a2
+				invoke _has_substr
+				if r0 == 0 then
+					t0 = 60
+					mem64[stack + frame.error_code] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.error_code]
+			if t0 == 0 then
+				a0 = buf
+				a1 = mem64[stack + frame.out_len]
+				addr @a2, s_chk_met
+				addr @a3, s_chk_met_end
+				a3 -= a2
+				invoke _has_substr
+				if r0 == 0 then
+					t0 = 61
+					mem64[stack + frame.error_code] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.error_code]
+			if t0 == 0 then
+				a0 = buf
+				a1 = mem64[stack + frame.out_len]
+				addr @a2, s_chk_rgh
+				addr @a3, s_chk_rgh_end
+				a3 -= a2
+				invoke _has_substr
+				if r0 == 0 then
+					t0 = 62
+					mem64[stack + frame.error_code] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.error_code]
+			if t0 == 0 then
+				a0 = buf
+				a1 = mem64[stack + frame.out_len]
+				addr @a2, s_chk_bind
+				addr @a3, s_chk_bind_end
+				a3 -= a2
+				invoke _has_substr
+				if r0 == 0 then
+					t0 = 63
+					mem64[stack + frame.error_code] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.error_code]
+			if t0 == 0 then
+				a0 = buf
+				a1 = mem64[stack + frame.out_len]
+				addr @a2, s_chk_nrms
+				addr @a3, s_chk_nrms_end
+				a3 -= a2
+				invoke _has_substr
+				if r0 == 0 then
+					t0 = 64
+					mem64[stack + frame.error_code] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.error_code]
+			if t0 == 0 then
+				a0 = buf
+				a1 = mem64[stack + frame.out_len]
+				addr @a2, s_chk_st
+				addr @a3, s_chk_st_end
+				a3 -= a2
+				invoke _has_substr
+				if r0 == 0 then
+					t0 = 65
+					mem64[stack + frame.error_code] = t0
+				end
+			end
+
 			a0 = ma
 			invoke em.free
 
 			// ================================================================
-			// TEST 2: export_bvh on a 2-bone rig.Bone arm (3 frames, dt=0.0416667)
+			// TEST 2: export_bvh on a 2-bone rig.Bone arm with real rotations (90 deg Z root, 60 deg X child)
 			// ================================================================
 			t0 = mem64[stack + frame.error_code]
 			if t0 == 0 then
@@ -264,13 +384,16 @@ run_tests:
 				invoke mem.zero
 
 				addr @t0, g_bones
-				// Bone 0: root (parent = -1), head=(0,0,0), tail=(1,0,0)
+				// Bone 0: root (parent = -1), head=(0,0,0), tail=(1,0,0), pose_rot = 90 deg around Z
 				movi @t1, 0xFFFFFFFF
 				mem32[t0 + rig.Bone.parent_idx] = t1:32
 				movi @t1, fm.F64_ONE
 				mem64[t0 + rig.Bone.rest_tail + 0] = t1
+				movi @t1, T_F64_SQRT2_2
+				mem64[t0 + rig.Bone.pose_rot + rig.Quat.z] = t1
+				mem64[t0 + rig.Bone.pose_rot + rig.Quat.w] = t1
 
-				// Bone 1: child of 0 (parent = 0), head=(1,0,0), tail=(2,0,0)
+				// Bone 1: child of 0 (parent = 0), head=(1,0,0), tail=(2,0,0), pose_rot = 60 deg around X
 				t0 += rig.Bone.SIZE
 				t1 = 0
 				mem32[t0 + rig.Bone.parent_idx] = t1:32
@@ -278,6 +401,10 @@ run_tests:
 				mem64[t0 + rig.Bone.rest_head + 0] = t1
 				movi @t1, fm.F64_TWO
 				mem64[t0 + rig.Bone.rest_tail + 0] = t1
+				movi @t1, T_F64_0_5
+				mem64[t0 + rig.Bone.pose_rot + rig.Quat.x] = t1
+				movi @t1, T_F64_SQRT3_2
+				mem64[t0 + rig.Bone.pose_rot + rig.Quat.w] = t1
 
 				addr @a0, g_bones
 				a1 = 2
@@ -375,6 +502,49 @@ run_tests:
 				invoke _has_substr
 				if r0 == 0 then
 					t0 = 26
+					mem64[stack + frame.error_code] = t0
+				end
+			end
+
+			// Verify BVH emits real non-zero joint rotations (root ~90 deg Z, child ~60 deg X; NOT hardcoded "0 0 0")
+			t0 = mem64[stack + frame.error_code]
+			if t0 == 0 then
+				a0 = buf
+				a1 = mem64[stack + frame.out_len]
+				addr @a2, s_chk_bvh_zeros
+				addr @a3, s_chk_bvh_zeros_end
+				a3 -= a2
+				invoke _has_substr
+				if r0 ~= 0 then
+					t0 = 27
+					mem64[stack + frame.error_code] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.error_code]
+			if t0 == 0 then
+				a0 = buf
+				a1 = mem64[stack + frame.out_len]
+				addr @a2, s_chk_bvh_rot90
+				addr @a3, s_chk_bvh_rot90_end
+				a3 -= a2
+				invoke _has_substr
+				if r0 == 0 then
+					t0 = 28
+					mem64[stack + frame.error_code] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.error_code]
+			if t0 == 0 then
+				a0 = buf
+				a1 = mem64[stack + frame.out_len]
+				addr @a2, s_chk_bvh_rot60
+				addr @a3, s_chk_bvh_rot60_end
+				a3 -= a2
+				invoke _has_substr
+				if r0 == 0 then
+					t0 = 29
 					mem64[stack + frame.error_code] = t0
 				end
 			end
@@ -481,8 +651,8 @@ run_tests:
 				a0 = bbp
 				invoke bb.len
 				mem64[stack + frame.out_len] = r0
-				// Expect exact 16 + 4 * 14 = 72 bytes
-				if r0 ~= 72 then
+				// Expect exact 16 + 4 * 19 = 92 bytes (pos9 + alpha1 + rgb3 + scale3 + rot3)
+				if r0 ~= 92 then
 					t0 = 31
 					mem64[stack + frame.error_code] = t0
 				else
@@ -632,7 +802,7 @@ run_tests:
 			t0 = mem64[stack + frame.error_code]
 			if t0 == 0 then
 				a0 = buf
-				a1 = 71                         // 1 byte short
+				a1 = 91                         // 1 byte short
 				a2 = sp_out
 				a3 = 4
 				invoke usd.spz_decode
@@ -663,7 +833,7 @@ run_tests:
 				t1 = 0x58                       // 'X' instead of 'N'
 				mem8[buf] = t1
 				a0 = buf
-				a1 = 72
+				a1 = 92
 				a2 = sp_out
 				a3 = 4
 				invoke usd.spz_decode
@@ -671,6 +841,216 @@ run_tests:
 				if r0 ~= t0 then
 					t0 = 45
 					mem64[stack + frame.error_code] = t0
+				end
+			end
+
+			// ================================================================
+			// TEST 3b: spz_encode_full -> spz_decode_full (anisotropic scale + quaternion rotation)
+			// ================================================================
+			t0 = mem64[stack + frame.error_code]
+			if t0 == 0 then
+				a0 = bbp
+				invoke bb.reset
+
+				addr @sp_in, g_full_in
+				addr @sp_out, g_full_out
+
+				// Splat 0: pos=(-1.5, 2.25, 0.5), scale=(-2.0, 0.5, 3.0), rot=(0.5, -0.5, 0.5, 0.5)
+				t0 = sp_in
+				movi @t1, T_F64_NEG_1_5
+				mem64[t0 + usd.SpzSplatFull.x] = t1
+				movi @t1, T_F64_2_25
+				mem64[t0 + usd.SpzSplatFull.y] = t1
+				movi @t1, T_F64_0_5
+				mem64[t0 + usd.SpzSplatFull.z] = t1
+				movi @t1, fm.F64_ONE
+				mem64[t0 + usd.SpzSplatFull.r] = t1
+				movi @t1, T_F64_0_5
+				mem64[t0 + usd.SpzSplatFull.g] = t1
+				movi @t1, T_F64_0_25
+				mem64[t0 + usd.SpzSplatFull.b] = t1
+				movi @t1, T_F64_0_8
+				mem64[t0 + usd.SpzSplatFull.alpha] = t1
+				movi @t1, T_F64_NEG_2_0
+				mem64[t0 + usd.SpzSplatFull.scale_x] = t1
+				movi @t1, T_F64_0_5
+				mem64[t0 + usd.SpzSplatFull.scale_y] = t1
+				movi @t1, T_F64_3_0
+				mem64[t0 + usd.SpzSplatFull.scale_z] = t1
+				movi @t1, T_F64_0_5
+				mem64[t0 + usd.SpzSplatFull.rot_x] = t1
+				movi @t1, T_F64_NEG_0_5
+				mem64[t0 + usd.SpzSplatFull.rot_y] = t1
+				movi @t1, T_F64_0_5
+				mem64[t0 + usd.SpzSplatFull.rot_z] = t1
+				movi @t1, T_F64_0_5
+				mem64[t0 + usd.SpzSplatFull.rot_w] = t1
+
+				// Splat 1: pos=(3.0, -0.75, -2.0), scale=(1.5, -3.5, -0.25),
+				//          rot=(-0.2, 0.4, -0.6, -0.663325) -> canonicalizes to (+0.2, -0.4, +0.6, +0.663325)!
+				t0 += usd.SpzSplatFull.SIZE
+				movi @t1, T_F64_3_0
+				mem64[t0 + usd.SpzSplatFull.x] = t1
+				movi @t1, T_F64_NEG_0_75
+				mem64[t0 + usd.SpzSplatFull.y] = t1
+				movi @t1, T_F64_NEG_2_0
+				mem64[t0 + usd.SpzSplatFull.z] = t1
+				movi @t1, T_F64_0_2
+				mem64[t0 + usd.SpzSplatFull.r] = t1
+				movi @t1, T_F64_0_4
+				mem64[t0 + usd.SpzSplatFull.g] = t1
+				movi @t1, T_F64_0_6
+				mem64[t0 + usd.SpzSplatFull.b] = t1
+				movi @t1, fm.F64_ONE
+				mem64[t0 + usd.SpzSplatFull.alpha] = t1
+				movi @t1, T_F64_1_5
+				mem64[t0 + usd.SpzSplatFull.scale_x] = t1
+				movi @t1, T_F64_NEG_3_5
+				mem64[t0 + usd.SpzSplatFull.scale_y] = t1
+				movi @t1, T_F64_NEG_0_25
+				mem64[t0 + usd.SpzSplatFull.scale_z] = t1
+				movi @t1, T_F64_NEG_0_2
+				mem64[t0 + usd.SpzSplatFull.rot_x] = t1
+				movi @t1, T_F64_0_4
+				mem64[t0 + usd.SpzSplatFull.rot_y] = t1
+				movi @t1, T_F64_NEG_0_6
+				mem64[t0 + usd.SpzSplatFull.rot_z] = t1
+				movi @t1, T_F64_NEG_QW
+				mem64[t0 + usd.SpzSplatFull.rot_w] = t1
+
+				a0 = sp_in
+				a1 = 2
+				a2 = bbp
+				invoke usd.spz_encode_full
+				if r0 ~= abi0.REGI_OK then
+					t0 = 70
+					mem64[stack + frame.error_code] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.error_code]
+			if t0 == 0 then
+				a0 = bbp
+				invoke bb.len
+				mem64[stack + frame.out_len] = r0
+				// Expect exact 16 + 2 * 19 = 54 bytes
+				if r0 ~= 54 then
+					t0 = 71
+					mem64[stack + frame.error_code] = t0
+				else
+					a0 = buf
+					a1 = 54
+					a2 = sp_out
+					a3 = 2
+					invoke usd.spz_decode_full
+					if r0 ~= 2 then
+						t0 = 72
+						mem64[stack + frame.error_code] = t0
+					else
+						// Verify splat 0 anisotropic scale_x/y/z & rot_x/y/z/w
+						a0 = mem64[sp_in + usd.SpzSplatFull.scale_x]
+						a1 = mem64[sp_out + usd.SpzSplatFull.scale_x]
+						movi @a2, T_F64_TOL_SCL
+						invoke _f64_near
+						if r0 == 0 then
+							t0 = 73
+							mem64[stack + frame.error_code] = t0
+						end
+						a0 = mem64[sp_in + usd.SpzSplatFull.scale_y]
+						a1 = mem64[sp_out + usd.SpzSplatFull.scale_y]
+						movi @a2, T_F64_TOL_SCL
+						invoke _f64_near
+						if r0 == 0 then
+							t0 = 74
+							mem64[stack + frame.error_code] = t0
+						end
+						a0 = mem64[sp_in + usd.SpzSplatFull.scale_z]
+						a1 = mem64[sp_out + usd.SpzSplatFull.scale_z]
+						movi @a2, T_F64_TOL_SCL
+						invoke _f64_near
+						if r0 == 0 then
+							t0 = 75
+							mem64[stack + frame.error_code] = t0
+						end
+						a0 = mem64[sp_in + usd.SpzSplatFull.rot_x]
+						a1 = mem64[sp_out + usd.SpzSplatFull.rot_x]
+						movi @a2, T_F64_TOL_COL
+						invoke _f64_near
+						if r0 == 0 then
+							t0 = 76
+							mem64[stack + frame.error_code] = t0
+						end
+						a0 = mem64[sp_in + usd.SpzSplatFull.rot_y]
+						a1 = mem64[sp_out + usd.SpzSplatFull.rot_y]
+						movi @a2, T_F64_TOL_COL
+						invoke _f64_near
+						if r0 == 0 then
+							t0 = 77
+							mem64[stack + frame.error_code] = t0
+						end
+						a0 = mem64[sp_in + usd.SpzSplatFull.rot_z]
+						a1 = mem64[sp_out + usd.SpzSplatFull.rot_z]
+						movi @a2, T_F64_TOL_COL
+						invoke _f64_near
+						if r0 == 0 then
+							t0 = 78
+							mem64[stack + frame.error_code] = t0
+						end
+						a0 = mem64[sp_in + usd.SpzSplatFull.rot_w]
+						a1 = mem64[sp_out + usd.SpzSplatFull.rot_w]
+						movi @a2, T_F64_TOL_COL
+						invoke _f64_near
+						if r0 == 0 then
+							t0 = 79
+							mem64[stack + frame.error_code] = t0
+						end
+
+						// Verify splat 1 anisotropic scale_x/y/z & hemisphere-canonicalized (+0.2, -0.4, +0.6, +0.663325)
+						ma = sp_out
+						ma += usd.SpzSplatFull.SIZE
+						t0 = sp_in
+						t0 += usd.SpzSplatFull.SIZE
+						a0 = mem64[t0 + usd.SpzSplatFull.scale_y]
+						a1 = mem64[ma + usd.SpzSplatFull.scale_y]
+						movi @a2, T_F64_TOL_SCL
+						invoke _f64_near
+						if r0 == 0 then
+							t0 = 80
+							mem64[stack + frame.error_code] = t0
+						end
+						movi @a0, T_F64_0_2
+						a1 = mem64[ma + usd.SpzSplatFull.rot_x]
+						movi @a2, T_F64_TOL_COL
+						invoke _f64_near
+						if r0 == 0 then
+							t0 = 81
+							mem64[stack + frame.error_code] = t0
+						end
+						movi @a0, T_F64_NEG_0_4
+						a1 = mem64[ma + usd.SpzSplatFull.rot_y]
+						movi @a2, T_F64_TOL_COL
+						invoke _f64_near
+						if r0 == 0 then
+							t0 = 82
+							mem64[stack + frame.error_code] = t0
+						end
+						movi @a0, T_F64_0_6
+						a1 = mem64[ma + usd.SpzSplatFull.rot_z]
+						movi @a2, T_F64_TOL_COL
+						invoke _f64_near
+						if r0 == 0 then
+							t0 = 83
+							mem64[stack + frame.error_code] = t0
+						end
+						movi @a0, T_F64_POS_QW
+						a1 = mem64[ma + usd.SpzSplatFull.rot_w]
+						movi @a2, T_F64_TOL_COL
+						invoke _f64_near
+						if r0 == 0 then
+							t0 = 84
+							mem64[stack + frame.error_code] = t0
+						end
+					end
 				end
 			end
 
@@ -737,6 +1117,49 @@ run_tests:
 				end
 			end
 
+			// Spot-check honest loss disclosure for BLEND (id=1) & SPZ (id=11)
+			t0 = mem64[stack + frame.error_code]
+			if t0 == 0 then
+				a0 = bbp
+				invoke bb.reset
+				a0 = usd.FormatId.BLEND
+				a1 = bbp
+				invoke usd.io_loss_report
+				a0 = bbp
+				invoke bb.len
+				a1 = r0
+				a0 = buf
+				addr @a2, s_chk_blend_honest
+				addr @a3, s_chk_blend_honest_end
+				a3 -= a2
+				invoke _has_substr
+				if r0 == 0 then
+					t0 = 55
+					mem64[stack + frame.error_code] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.error_code]
+			if t0 == 0 then
+				a0 = bbp
+				invoke bb.reset
+				a0 = usd.FormatId.SPZ
+				a1 = bbp
+				invoke usd.io_loss_report
+				a0 = bbp
+				invoke bb.len
+				a1 = r0
+				a0 = buf
+				addr @a2, s_chk_spz_honest
+				addr @a3, s_chk_spz_honest_end
+				a3 -= a2
+				invoke _has_substr
+				if r0 == 0 then
+					t0 = 56
+					mem64[stack + frame.error_code] = t0
+				end
+			end
+
 			// ================================================================
 			// Final Result
 			// ================================================================
@@ -785,23 +1208,45 @@ s_chk_fvc:      byte "faceVertexCounts"
 s_chk_fvc_end:
 s_chk_fvi:      byte "faceVertexIndices"
 s_chk_fvi_end:
-s_chk_pts:      byte "point3f[] points"
+s_chk_pts:          byte "point3f[] points"
 s_chk_pts_end:
-s_chk_hier:     byte "HIERARCHY"
+s_chk_preview:      byte "UsdPreviewSurface"
+s_chk_preview_end:
+s_chk_met:          byte "inputs:metallic"
+s_chk_met_end:
+s_chk_rgh:          byte "inputs:roughness"
+s_chk_rgh_end:
+s_chk_bind:         byte "rel material:binding = </World/Mat_0>"
+s_chk_bind_end:
+s_chk_nrms:         byte "normal3f[] normals"
+s_chk_nrms_end:
+s_chk_st:           byte "texCoord2f[] primvars:st"
+s_chk_st_end:
+s_chk_hier:         byte "HIERARCHY"
 s_chk_hier_end:
-s_chk_root0:    byte "ROOT Bone_0"
+s_chk_root0:        byte "ROOT Bone_0"
 s_chk_root0_end:
-s_chk_joint1:   byte "JOINT Bone_1"
+s_chk_joint1:       byte "JOINT Bone_1"
 s_chk_joint1_end:
-s_chk_endsite:  byte "End Site"
+s_chk_endsite:      byte "End Site"
 s_chk_endsite_end:
-s_chk_motion:   byte "MOTION"
+s_chk_motion:       byte "MOTION"
 s_chk_motion_end:
-s_chk_frames3:  byte "Frames: 3"
+s_chk_frames3:      byte "Frames: 3"
 s_chk_frames3_end:
-s_chk_lost:     byte "\"lost\":"
+s_chk_bvh_zeros:    byte "0 0 0 0 0 0 0 0 0"
+s_chk_bvh_zeros_end:
+s_chk_bvh_rot90:    byte " 90"
+s_chk_bvh_rot90_end:
+s_chk_bvh_rot60:    byte " 60"
+s_chk_bvh_rot60_end:
+s_chk_lost:         byte "\"lost\":"
 s_chk_lost_end:
-s_pass:         byte "PASS: test_usd_scene (OpenUSD .usda, Biovision .bvh, Niantic SPZ v2 encode/decode, Loss Disclosure 1..13)\n"
+s_chk_blend_honest: byte "regigigas_sdna_meshes"
+s_chk_blend_honest_end:
+s_chk_spz_honest:   byte "quaternion_rot_u24"
+s_chk_spz_honest_end:
+s_pass:             byte "PASS: test_usd_scene (OpenUSD UsdPreviewSurface+normals+UVs, BVH real ZXY rotations, SPZ v2 aniso+quat, Honest Loss 1..13)\n"
 s_pass_end:
 
 emit usd.rodata
@@ -812,10 +1257,15 @@ ro_end:
 rw_start:
 region bss, address=rw_start
 g_box:        reserve abi0.EditMesh, align=8
+g_extra:      reserve abi0.MeshExtra, align=8
+g_uv_u:       reserve u32[8], align=8
+g_uv_v:       reserve u32[8], align=8
 g_mesh_arr:   reserve u64[4], align=8
 g_bones:      reserve rig.Bone[2], align=8
 g_splats_in:  reserve usd.SpzSplat[4], align=8
 g_splats_out: reserve usd.SpzSplat[4], align=8
+g_full_in:    reserve usd.SpzSplatFull[2], align=8
+g_full_out:   reserve usd.SpzSplatFull[2], align=8
 g_out_bb:     reserve bb.ByteBuf, align=8
 g_out_buf:    reserve u8[65536], align=16
 mem_end:
