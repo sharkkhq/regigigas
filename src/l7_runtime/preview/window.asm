@@ -1423,15 +1423,12 @@ _nwin_poll_input:
 
                 addr_stack @a0, frame.ev
                 t0 = mem32[a0 + wl.InputEvent.type]
-                if t0 == wl.WIN_EV_EXPOSE then
+                match t0
+                when wl.WIN_EV_EXPOSE, wl.WIN_EV_CONFIGURE then
                     t0 = 0x1F
                     mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
                     dirty = 1
-                elseif t0 == wl.WIN_EV_CONFIGURE then
-                    t0 = 0x1F
-                    mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
-                    dirty = 1
-                elseif t0 == wl.WIN_EV_BUTTON then
+                when wl.WIN_EV_BUTTON then
                     t1 = mem32[a0 + wl.InputEvent.val]
                     a1 = mem64[stack + frame.inp_p]
                     if t1 == 1 then
@@ -1488,7 +1485,7 @@ _nwin_poll_input:
                         end
                     end
 
-                elseif t0 == wl.WIN_EV_MOTION then
+                when wl.WIN_EV_MOTION then
                     a1 = mem32[a0 + wl.InputEvent.val]      // x (i32)
                     a2 = mem32[a0 + wl.InputEvent.aux]      // y (i32)
                     // Sign-extend dx = x - last_mx, dy = y - last_my
@@ -1661,7 +1658,7 @@ _nwin_poll_input:
                         end
                     end
 
-                elseif t0 == wl.WIN_EV_SCROLL then
+                when wl.WIN_EV_SCROLL then
                     t1 = mem32[a0 + wl.InputEvent.code]
                     if t1 == 0 then
                         a3 = mem32[a0 + wl.InputEvent.val]
@@ -1687,17 +1684,18 @@ _nwin_poll_input:
                         dirty = 1
                     end
 
-                elseif t0 == wl.WIN_EV_KEY then
+                when wl.WIN_EV_KEY then
                     t1 = mem32[a0 + wl.InputEvent.val]
                     if t1 == 1 then
                         t0 = mem32[a0 + wl.InputEvent.code]
-                        if t0 == wl.LINUX_KEY_SPACE then
+                        match t0
+                        when wl.LINUX_KEY_SPACE then
                             // Pause / resume animation
                             t1 = mem32[np + NativePreview.anim_paused]
                             t1 ^= 1
                             mem32[np + NativePreview.anim_paused] = t1:32
                             dirty = 1
-                        elseif t0 == NWIN_KEY_TAB then
+                        when NWIN_KEY_TAB then
                             // Cycle ws_kind = (ws_kind + 1) % WS_KIND_COUNT on focused_quad!
                             a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
                             a1 &= 3
@@ -1722,31 +1720,31 @@ _nwin_poll_input:
                             t1 |= t0
                             mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t1
                             dirty = 1
-                        elseif t0 == wl.LINUX_KEY_1 then
+                        when wl.LINUX_KEY_1 then
                             a0 = np
                             a0 += NativePreview.layout
                             a1 = pev.PRESET_CLASSIC_QUAD
                             invoke pev.preview_layout_apply_preset
                             dirty = 1
-                        elseif t0 == wl.LINUX_KEY_2 then
+                        when wl.LINUX_KEY_2 then
                             a0 = np
                             a0 += NativePreview.layout
                             a1 = pev.PRESET_MODELING
                             invoke pev.preview_layout_apply_preset
                             dirty = 1
-                        elseif t0 == wl.LINUX_KEY_3 then
+                        when wl.LINUX_KEY_3 then
                             a0 = np
                             a0 += NativePreview.layout
                             a1 = pev.PRESET_AGENT_DIFF
                             invoke pev.preview_layout_apply_preset
                             dirty = 1
-                        elseif t0 == wl.LINUX_KEY_4 then
+                        when wl.LINUX_KEY_4 then
                             a0 = np
                             a0 += NativePreview.layout
                             a1 = pev.PRESET_LOOKDEV
                             invoke pev.preview_layout_apply_preset
                             dirty = 1
-                        elseif t0 == wl.LINUX_KEY_5 then
+                        when wl.LINUX_KEY_5 then
                             a0 = np
                             a0 += NativePreview.layout
                             a1 = pev.PRESET_MULTI_REV
@@ -1756,7 +1754,7 @@ _nwin_poll_input:
                             a1 = mem64[np + NativePreview.st]
                             invoke pev.preview_layout_sync_live
                             dirty = 1
-                        elseif t0 == NWIN_KEY_F then
+                        when NWIN_KEY_F then
                             // Toggle solo_quad (0xFF <-> focused_quad) & mark dirty_mask = 0x1F
                             t1 = mem8[np + NativePreview.layout + pev.PreviewLayout.solo_quad]
                             if t1 >=u 4 then
@@ -1769,7 +1767,7 @@ _nwin_poll_input:
                             t0 = 0x1F
                             mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
                             dirty = 1
-                        elseif t0 == NWIN_KEY_H then
+                        when NWIN_KEY_H then
                             // Toggle HUD visibility (0/1) & mark full redraw so hiding HUD restores top 20px
                             t1 = mem8[np + NativePreview.layout + pev.PreviewLayout.hud_visible]
                             t1 ^= 1
@@ -1777,7 +1775,7 @@ _nwin_poll_input:
                             t0 = 0x1F
                             mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
                             dirty = 1
-                        elseif t0 == wl.LINUX_KEY_C then
+                        when wl.LINUX_KEY_C then
                             // Toggle cam_sync_mask bit for focused_quad
                             a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
                             a1 &= 3
@@ -1793,7 +1791,7 @@ _nwin_poll_input:
                             t0 |= 0x10
                             mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
                             dirty = 1
-                        elseif t0 == wl.LINUX_KEY_R then
+                        when wl.LINUX_KEY_R then
                             // Reset ONLY focused_quad's camera to its default preset!
                             qc = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
                             qc &= 3
@@ -1819,27 +1817,27 @@ _nwin_poll_input:
                             t1 |= t0
                             mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t1
                             dirty = 1
-                        elseif t0 == wl.LINUX_KEY_W then
+                        when wl.LINUX_KEY_W then
                             a0 = np
                             a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
                             movi @a2, 0x3FF1EB851EB851EC    // * 1.12
                             invoke _nwin_apply_zoom_sync
                             dirty = 1
-                        elseif t0 == wl.LINUX_KEY_A then
+                        when wl.LINUX_KEY_A then
                             a0 = np
                             a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
                             movi @a2, 0xBFC3333333333333    // -0.15 rad
                             a3 = 0
                             invoke _nwin_apply_orbit_sync
                             dirty = 1
-                        elseif t0 == wl.LINUX_KEY_D then
+                        when wl.LINUX_KEY_D then
                             a0 = np
                             a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
                             movi @a2, 0x3FC3333333333333    // +0.15 rad
                             a3 = 0
                             invoke _nwin_apply_orbit_sync
                             dirty = 1
-                        elseif t0 == NWIN_KEY_LBRACKET then
+                        when NWIN_KEY_LBRACKET, wl.LINUX_KEY_LEFT then
                             // Scrub ONLY focused_quad backward (clamped >= 0)
                             a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
                             a1 &= 3
@@ -1868,36 +1866,7 @@ _nwin_poll_input:
                                 mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
                                 dirty = 1
                             end
-                        elseif t0 == wl.LINUX_KEY_LEFT then
-                            // Scrub ONLY focused_quad backward (clamped >= 0)
-                            a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
-                            a1 &= 3
-                            mem64[stack + frame.fq_tmp] = a1
-                            a0 = np
-                            a0 += NativePreview.layout
-                            invoke pev.preview_layout_resolve_rev
-                            if r0 ~= 0 then
-                                a5 = mem64[r0 + abi0.Revision.revision_id]
-                                if a5 >u 0 then
-                                    a5 -= 1
-                                end
-                                a2 = mem64[stack + frame.fq_tmp]
-                                t0 = a2
-                                t0 <<= 7
-                                t0 += np
-                                t0 += NativePreview.layout
-                                a3 = mem8[t0 + pev.QuadSlot.ws_kind]
-                                a4 = pev.QSRC_PINNED_REV
-                                a0 = np
-                                a0 += NativePreview.layout
-                                a1 = mem64[np + NativePreview.st]
-                                invoke pev.preview_layout_set_quad
-                                t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
-                                t0 |= 0x10
-                                mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
-                                dirty = 1
-                            end
-                        elseif t0 == NWIN_KEY_RBRACKET then
+                        when NWIN_KEY_RBRACKET, wl.LINUX_KEY_RIGHT then
                             // Scrub ONLY focused_quad forward (clamped <= live_rev.revision_id)
                             a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
                             a1 &= 3
@@ -1932,42 +1901,7 @@ _nwin_poll_input:
                                 mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
                                 dirty = 1
                             end
-                        elseif t0 == wl.LINUX_KEY_RIGHT then
-                            // Scrub ONLY focused_quad forward (clamped <= live_rev.revision_id)
-                            a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
-                            a1 &= 3
-                            mem64[stack + frame.fq_tmp] = a1
-                            a0 = np
-                            a0 += NativePreview.layout
-                            invoke pev.preview_layout_resolve_rev
-                            if r0 ~= 0 then
-                                a5 = mem64[r0 + abi0.Revision.revision_id]
-                                t1 = mem64[np + NativePreview.layout + pev.PreviewLayout.live_rev]
-                                if t1 ~= 0 then
-                                    t1 = mem64[t1 + abi0.Revision.revision_id]
-                                    if a5 <u t1 then
-                                        a5 += 1
-                                    end
-                                else
-                                    a5 += 1
-                                end
-                                a2 = mem64[stack + frame.fq_tmp]
-                                t0 = a2
-                                t0 <<= 7
-                                t0 += np
-                                t0 += NativePreview.layout
-                                a3 = mem8[t0 + pev.QuadSlot.ws_kind]
-                                a4 = pev.QSRC_PINNED_REV
-                                a0 = np
-                                a0 += NativePreview.layout
-                                a1 = mem64[np + NativePreview.st]
-                                invoke pev.preview_layout_set_quad
-                                t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
-                                t0 |= 0x10
-                                mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
-                                dirty = 1
-                            end
-                        elseif t0 == NWIN_KEY_L then
+                        when NWIN_KEY_L then
                             // Return focused_quad to QSRC_LIVE_HEAD
                             a2 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
                             a2 &= 3
@@ -1997,7 +1931,7 @@ _nwin_poll_input:
                             t0 |= 0x10
                             mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
                             dirty = 1
-                        elseif t0 == wl.LINUX_KEY_S then
+                        when wl.LINUX_KEY_S, NWIN_KEY_M then
                             // Cycle MagicaCSG SDF smooth-union preset
                             a0 = np
                             a0 += NativePreview.sdf_grid
@@ -2006,16 +1940,7 @@ _nwin_poll_input:
                             t0 |= 0x0F
                             mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
                             dirty = 1
-                        elseif t0 == NWIN_KEY_M then
-                            // Legacy alias: cycle MagicaCSG SDF smooth-union preset
-                            a0 = np
-                            a0 += NativePreview.sdf_grid
-                            invoke gsdf.sdf_grid_cycle_smooth
-                            t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
-                            t0 |= 0x0F
-                            mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
-                            dirty = 1
-                        elseif t0 == NWIN_KEY_V then
+                        when NWIN_KEY_V then
                             // Toggle SDF enabled
                             t1 = mem32[np + NativePreview.sdf_enabled]
                             t1 ^= 1
@@ -2024,7 +1949,7 @@ _nwin_poll_input:
                             t0 |= 0x0F
                             mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
                             dirty = 1
-                        elseif t0 == wl.LINUX_KEY_ESC then
+                        when wl.LINUX_KEY_ESC then
                             // Cancel solo mode / active drag without closing the persistent live preview window
                             t1 = 0xFF
                             mem8[np + NativePreview.layout + pev.PreviewLayout.solo_quad] = t1
@@ -2035,7 +1960,7 @@ _nwin_poll_input:
                             t0 = 0x1F
                             mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
                             dirty = 1
-                        elseif t0 == wl.LINUX_KEY_Q then
+                        when wl.LINUX_KEY_Q then
                             // Close preview window
                             a1 = mem64[stack + frame.inp_p]
                             t1 = 1

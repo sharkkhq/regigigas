@@ -36,13 +36,22 @@ import "std/os/linux_fs.asm" as linux_fs
 
 // ---- Workspace Buffer Layout inside 3 MiB mmap (3,145,728 bytes) ----
 MCP_WORK_TOTAL      = 3145728
-MCP_OFF_TOKS        = 0                 // 256 * 24 = 6,144 B (8 KiB reserved)
-MCP_OFF_SRC         = 8192              // 64 KiB unescaped script / spec
-MCP_OFF_TEXT        = 73728             // 64 KiB eval / inspect text output
-MCP_OFF_EXP         = 139264            // 512 KiB OBJ / STL / GLB binary output
-MCP_OFF_B64         = 663552            // 768 KiB base64 PNG buffer (512 KiB cap -> ~700 KiB b64)
-MCP_OFF_RESP        = 1450000           // ~1.6 MiB JSON-RPC response buffer
 MCP_RESP_CAP        = 1572864
+struct McpScratch, layout=c
+    toks: u8[8192]                      // +0       256 * 24 = 6,144 B (8 KiB reserved)
+    src:  u8[65536]                     // +8192    64 KiB unescaped script / spec
+    text: u8[65536]                     // +73728   64 KiB eval / inspect text output
+    exp:  u8[524288]                    // +139264  512 KiB OBJ / STL / GLB binary output
+    b64:  u8[786432]                    // +663552  768 KiB base64 PNG buffer (512 KiB cap -> ~700 KiB b64)
+    resp: u8[1572864]                   // +1449984 1.5 MiB JSON-RPC response buffer (MCP_RESP_CAP)
+end
+assert McpScratch.toks == 0
+assert McpScratch.src == 8192
+assert McpScratch.text == 73728
+assert McpScratch.exp == 139264
+assert McpScratch.b64 == 663552
+assert McpScratch.resp == 1449984
+assert McpScratch.SIZE <= MCP_WORK_TOTAL
 MCP_INLINE_PNG_MAX  = 524288            // 512 KiB per-image inline cap (spec §03)
 MCP_MAX_TOKS        = 256
 MCP_SPZ_MAX         = 32768             // max Gaussian splats per SPZ export (<= 460 KiB in exp_bb)
@@ -839,7 +848,7 @@ mcp_export_artifact:
                                     a0 = mem64[srv + McpServer.fb + studio.StudioFb.png_out]
                                     a1 = t0
                                     a2 = mem64[srv + McpServer.work_base]
-                                    movi @t1, MCP_OFF_B64
+                                    movi @t1, McpScratch.b64
                                     a2 += t1
                                     movi @a3, 760000
                                     invoke codec.base64_encode
@@ -855,10 +864,10 @@ mcp_export_artifact:
                         end
                     end
                 else
-                    // Init export ByteBuf inside work_base + MCP_OFF_EXP (512 KiB)
+                    // Init export ByteBuf inside work_base + McpScratch.exp (512 KiB)
                     addr_stack @a0, frame.exp_bb
                     a1 = mem64[srv + McpServer.work_base]
-                    movi @t0, MCP_OFF_EXP
+                    movi @t0, McpScratch.exp
                     a1 += t0
                     movi @a2, 524288
                     invoke bb.init
@@ -1036,7 +1045,7 @@ mcp_export_artifact:
                             a1 = sp_ptr
                             a2 = sp_len
                             a3 = mem64[srv + McpServer.work_base]
-                            movi @t0, MCP_OFF_EXP
+                            movi @t0, McpScratch.exp
                             a3 += t0
                             invoke mcp_write_jailed
                         end
@@ -1482,7 +1491,7 @@ mcp_handle_line:
             mem64[stack + frame.line_l] = a2
 
             resp_buf = mem64[srv + McpServer.work_base]
-            movi @t0, MCP_OFF_RESP
+            movi @t0, McpScratch.resp
             resp_buf += t0
             mem64[a3] = resp_buf
 
@@ -1595,7 +1604,7 @@ mcp_handle_line:
                                         // ==== tools/call ====
                                         a0 = tbb
                                         a1 = mem64[srv + McpServer.work_base]
-                                        movi @t0, MCP_OFF_TEXT
+                                        movi @t0, McpScratch.text
                                         a1 += t0
                                         movi @a2, 65536
                                         invoke bb.init
@@ -1661,7 +1670,7 @@ mcp_handle_line:
                                                     a1 = r0
                                                     a0 = docp
                                                     a2 = mem64[srv + McpServer.work_base]
-                                                    movi @t0, MCP_OFF_SRC
+                                                    movi @t0, McpScratch.src
                                                     a2 += t0
                                                     movi @a3, 65535
                                                     invoke js.unescape
@@ -1712,7 +1721,7 @@ mcp_handle_line:
                                                                 a1 = srv
                                                                 a1 += McpServer.open_tx
                                                                 a2 = mem64[srv + McpServer.work_base]
-                                                                movi @t1, MCP_OFF_SRC
+                                                                movi @t1, McpScratch.src
                                                                 a2 += t1
                                                                 a3 = mem64[stack + frame.src_len]
                                                                 a4 = tbb
@@ -1746,14 +1755,14 @@ mcp_handle_line:
                                                                     a1 = r0
                                                                     a0 = docp
                                                                     a2 = mem64[srv + McpServer.work_base]
-                                                                    movi @t1, MCP_OFF_EXP
+                                                                    movi @t1, McpScratch.exp
                                                                     a2 += t1
                                                                     a3 = 64
                                                                     invoke js.unescape
                                                                     if r0 >s 0 then
                                                                         a1 = r0
                                                                         a0 = mem64[srv + McpServer.work_base]
-                                                                        movi @t1, MCP_OFF_EXP
+                                                                        movi @t1, McpScratch.exp
                                                                         a0 += t1
                                                                         invoke _parse_rev_str
                                                                         if r1 ~= 0 then
@@ -1788,7 +1797,7 @@ mcp_handle_line:
                                                                     a0 += McpServer.sess
                                                                     addr_stack @a1, frame.auto_tx
                                                                     a2 = mem64[srv + McpServer.work_base]
-                                                                    movi @t1, MCP_OFF_SRC
+                                                                    movi @t1, McpScratch.src
                                                                     a2 += t1
                                                                     a3 = mem64[stack + frame.src_len]
                                                                     a4 = tbb
@@ -1878,7 +1887,7 @@ mcp_handle_line:
                                                                                         a1 = r0
                                                                                         a0 = docp
                                                                                         a2 = mem64[srv + McpServer.work_base]
-                                                                                        movi @t1, MCP_OFF_SRC
+                                                                                        movi @t1, McpScratch.src
                                                                                         a2 += t1
                                                                                         a3 = 250
                                                                                         invoke js.unescape
@@ -1888,7 +1897,7 @@ mcp_handle_line:
                                                                                             a0 = srv
                                                                                             a1 = mem64[stack + frame.rev_ptr]
                                                                                             a2 = mem64[srv + McpServer.work_base]
-                                                                                            movi @t1, MCP_OFF_SRC
+                                                                                            movi @t1, McpScratch.src
                                                                                             a2 += t1
                                                                                             a4 = mem64[stack + frame.inl_flag]
                                                                                             addr_stack @a5, frame.b64_len
@@ -1942,7 +1951,7 @@ mcp_handle_line:
                                                         a1 = r0
                                                         a0 = docp
                                                         a2 = mem64[srv + McpServer.work_base]
-                                                        movi @t0, MCP_OFF_SRC
+                                                        movi @t0, McpScratch.src
                                                         a2 += t0
                                                         a3 = 64
                                                         invoke js.unescape
@@ -1958,7 +1967,7 @@ mcp_handle_line:
                                                             a1 = r0
                                                             a0 = docp
                                                             a2 = mem64[srv + McpServer.work_base]
-                                                            movi @t0, MCP_OFF_SRC + 128
+                                                            movi @t0, McpScratch.src + 128
                                                             a2 += t0
                                                             a3 = 56
                                                             invoke js.unescape
@@ -1968,14 +1977,14 @@ mcp_handle_line:
                                                         end
 
                                                         a0 = mem64[srv + McpServer.work_base]
-                                                        movi @t0, MCP_OFF_SRC
+                                                        movi @t0, McpScratch.src
                                                         a0 += t0
                                                         a1 = mem64[stack + frame.src_len]
                                                         a2 = a0
                                                         a2 += 128
                                                         a3 = mem64[stack + frame.tmp_len]
                                                         a4 = mem64[srv + McpServer.work_base]
-                                                        movi @t0, MCP_OFF_EXP
+                                                        movi @t0, McpScratch.exp
                                                         a4 += t0
                                                         movi @a5, 4096
                                                         invoke topics.topics_lookup
@@ -2007,14 +2016,14 @@ mcp_handle_line:
                                                             a1 = r0
                                                             a0 = docp
                                                             a2 = mem64[srv + McpServer.work_base]
-                                                            movi @t0, MCP_OFF_SRC
+                                                            movi @t0, McpScratch.src
                                                             a2 += t0
                                                             a3 = 64
                                                             invoke js.unescape
                                                             if r0 >s 0 then
                                                                 a1 = r0
                                                                 a0 = mem64[srv + McpServer.work_base]
-                                                                movi @t0, MCP_OFF_SRC
+                                                                movi @t0, McpScratch.src
                                                                 a0 += t0
                                                                 invoke _parse_rev_str
                                                                 if r1 ~= 0 then
@@ -2045,13 +2054,13 @@ mcp_handle_line:
                                                             a1 = r0
                                                             a0 = docp
                                                             a2 = mem64[srv + McpServer.work_base]
-                                                            movi @t0, MCP_OFF_SRC
+                                                            movi @t0, McpScratch.src
                                                             a2 += t0
                                                             a3 = 250
                                                             invoke js.unescape
                                                             a1 = r0
                                                             a0 = mem64[srv + McpServer.work_base]
-                                                            movi @t0, MCP_OFF_SRC
+                                                            movi @t0, McpScratch.src
                                                             a0 += t0
                                                             addr @a2, s_q_lint
                                                             a3 = 4
@@ -2078,13 +2087,13 @@ mcp_handle_line:
                                                                 a1 = r0
                                                                 a0 = docp
                                                                 a2 = mem64[srv + McpServer.work_base]
-                                                                movi @t0, MCP_OFF_SRC
+                                                                movi @t0, McpScratch.src
                                                                 a2 += t0
                                                                 a3 = 64
                                                                 invoke js.unescape
                                                                 a1 = r0
                                                                 a0 = mem64[srv + McpServer.work_base]
-                                                                movi @t0, MCP_OFF_SRC
+                                                                movi @t0, McpScratch.src
                                                                 a0 += t0
                                                                 invoke _parse_rev_str
                                                                 mem64[stack + frame.base_id] = r0
@@ -2124,7 +2133,7 @@ mcp_handle_line:
                                                                     a1 = r0
                                                                     a0 = docp
                                                                     a2 = mem64[srv + McpServer.work_base]
-                                                                    movi @t0, MCP_OFF_SRC
+                                                                    movi @t0, McpScratch.src
                                                                     a2 += t0
                                                                     a3 = 64
                                                                     invoke js.unescape
@@ -2132,7 +2141,7 @@ mcp_handle_line:
                                                                     a2 = r0
                                                                     a0 = mem64[stack + frame.rev_ptr]
                                                                     a1 = mem64[srv + McpServer.work_base]
-                                                                    movi @t0, MCP_OFF_SRC
+                                                                    movi @t0, McpScratch.src
                                                                     a1 += t0
                                                                     invoke store.store_find_by_name
                                                                     if r0 == 0 then
@@ -2154,7 +2163,7 @@ mcp_handle_line:
                                                                         invoke bb.push_bytes
                                                                         a0 = tbb
                                                                         a1 = mem64[srv + McpServer.work_base]
-                                                                        movi @t0, MCP_OFF_SRC
+                                                                        movi @t0, McpScratch.src
                                                                         a1 += t0
                                                                         a2 = mem64[stack + frame.tmp_len]
                                                                         invoke bb.push_bytes
@@ -2464,13 +2473,13 @@ mcp_handle_line:
                                                                                 a1 = r0
                                                                                 a0 = docp
                                                                                 a2 = mem64[srv + McpServer.work_base]
-                                                                                movi @t0, MCP_OFF_SRC
+                                                                                movi @t0, McpScratch.src
                                                                                 a2 += t0
                                                                                 a3 = 64
                                                                                 invoke js.unescape
                                                                                 a1 = r0
                                                                                 a0 = mem64[srv + McpServer.work_base]
-                                                                                movi @t0, MCP_OFF_SRC
+                                                                                movi @t0, McpScratch.src
                                                                                 a0 += t0
                                                                                 invoke _parse_rev_str
                                                                                 mem64[stack + frame.base_id] = r0
@@ -2574,7 +2583,7 @@ mcp_handle_line:
                                                             a1 = r0
                                                             a0 = docp
                                                             a2 = mem64[srv + McpServer.work_base]
-                                                            movi @t0, MCP_OFF_SRC
+                                                            movi @t0, McpScratch.src
                                                             a2 += t0
                                                             a3 = 250
                                                             invoke js.unescape
@@ -2593,14 +2602,14 @@ mcp_handle_line:
                                                                 a1 = r0
                                                                 a0 = docp
                                                                 a2 = mem64[srv + McpServer.work_base]
-                                                                movi @t0, MCP_OFF_EXP
+                                                                movi @t0, McpScratch.exp
                                                                 a2 += t0
                                                                 a3 = 64
                                                                 invoke js.unescape
                                                                 if r0 >s 0 then
                                                                     a1 = r0
                                                                     a0 = mem64[srv + McpServer.work_base]
-                                                                    movi @t0, MCP_OFF_EXP
+                                                                    movi @t0, McpScratch.exp
                                                                     a0 += t0
                                                                     invoke _parse_rev_str
                                                                     if r1 ~= 0 then
@@ -2626,7 +2635,7 @@ mcp_handle_line:
                                                             a0 = srv
                                                             a1 = mem64[stack + frame.rev_ptr]
                                                             a2 = mem64[srv + McpServer.work_base]
-                                                            movi @t0, MCP_OFF_SRC
+                                                            movi @t0, McpScratch.src
                                                             a2 += t0
                                                             a3 = mem64[stack + frame.tmp_len]
                                                             a4 = mem64[stack + frame.inl_flag]
@@ -2648,7 +2657,7 @@ mcp_handle_line:
                                                                 invoke bb.push_bytes
                                                                 a0 = tbb
                                                                 a1 = mem64[srv + McpServer.work_base]
-                                                                movi @t0, MCP_OFF_SRC
+                                                                movi @t0, McpScratch.src
                                                                 a1 += t0
                                                                 a2 = mem64[stack + frame.tmp_len]
                                                                 invoke bb.push_bytes
@@ -2691,7 +2700,7 @@ mcp_handle_line:
                                         a2 = r0
                                         a0 = jwp
                                         a1 = mem64[srv + McpServer.work_base]
-                                        movi @t0, MCP_OFF_TEXT
+                                        movi @t0, McpScratch.text
                                         a1 += t0
                                         invoke js.writer_string
 
@@ -2705,7 +2714,7 @@ mcp_handle_line:
 
                                             a0 = jwp
                                             a1 = mem64[srv + McpServer.work_base]
-                                            movi @t0, MCP_OFF_B64
+                                            movi @t0, McpScratch.b64
                                             a1 += t0
                                             a2 = mem64[stack + frame.b64_len]
                                             invoke js.writer_raw
@@ -2819,7 +2828,7 @@ mcp_cli_eval:
 
             addr_stack @a0, frame.tbb
             a1 = mem64[srv + McpServer.work_base]
-            movi @t0, MCP_OFF_TEXT
+            movi @t0, McpScratch.text
             a1 += t0
             movi @a2, 65536
             invoke bb.init
@@ -2843,7 +2852,7 @@ mcp_cli_eval:
                 a2 = r0
                 a0 = 1
                 a1 = mem64[srv + McpServer.work_base]
-                movi @t0, MCP_OFF_TEXT
+                movi @t0, McpScratch.text
                 a1 += t0
                 invoke linux.write_all
                 a0 = srv
@@ -2874,7 +2883,7 @@ mcp_cli_eval:
                 a2 = r0
                 a0 = 1
                 a1 = mem64[srv + McpServer.work_base]
-                movi @t0, MCP_OFF_TEXT
+                movi @t0, McpScratch.text
                 a1 += t0
                 invoke linux.write_all
 

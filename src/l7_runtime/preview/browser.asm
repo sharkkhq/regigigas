@@ -62,21 +62,27 @@ BRW_TAG_EFD          = 2
 BRW_TAG_CLIENT_BASE  = 16                // 16 + slot_idx (0..7)
 
 // Workspace mmap layout (1,638,400 B):
-//   [0 .. 8192):          BrwClient[8] (8 * 1024 B = 8192 B)
-//   [8192 .. 8448):       FrameCacheMeta[4] (4 * 64 B = 256 B)
-//   [12288 .. 77824):     Per-client recv buffers (8 * 8192 = 65536 B)
-//   [81920 .. 737280):    Binary packet scratch (30 B hdr + <= 655330 B payload = 655360 B)
-//   [737280 .. 1458176):  WS encoded frame scratch (720896 B)
-//   [1458176 .. 1523712): HTTP response scratch (65536 B)
-//   [1572864 .. 1638400): Dedicated 64 KiB thread stack (top = base + 1638400)
 BRW_WORK_BYTES       = 1638400
-BRW_OFF_CLIENTS      = 0
-BRW_OFF_CACHE_META   = 8192
-BRW_OFF_RECV         = 12288
-BRW_OFF_PKT          = 81920
-BRW_OFF_WS_OUT       = 737280
-BRW_OFF_HTTP_OUT     = 1458176
-BRW_OFF_STACK_TOP    = 1638400
+struct BrowserWork, layout=c
+    clients:      u8[8192]               // +0        BrwClient[8] (8 * 1024 B)
+    cache_meta:   u8[256]                // +8192     FrameCacheMeta[4] (4 * 64 B)
+    _pad_cache:   u8[3840]               // +8448     align recv to 4 KiB page boundary
+    recv:         u8[65536]              // +12288    Per-client recv buffers (8 * 8192 B)
+    _pad_recv:    u8[4096]               // +77824    4 KiB page alignment pad
+    pkt:          u8[655360]             // +81920    Binary packet scratch (30 B hdr + <= 655330 B payload)
+    ws_out:       u8[720896]             // +737280   WS encoded frame scratch (720896 B)
+    http_out:     u8[65536]              // +1458176  HTTP response scratch (65536 B)
+    _pad_stack:   u8[49152]              // +1523712  align thread_stack to 64 KiB boundary
+    thread_stack: u8[65536]              // +1572864  Dedicated 64 KiB thread stack (top = +1638400)
+end
+assert BrowserWork.clients == 0
+assert BrowserWork.cache_meta == 8192
+assert BrowserWork.recv == 12288
+assert BrowserWork.pkt == 81920
+assert BrowserWork.ws_out == 737280
+assert BrowserWork.http_out == 1458176
+assert BrowserWork.thread_stack == 1572864
+assert BrowserWork.SIZE <= BRW_WORK_BYTES
 
 // FNV-1a 64-bit hash constants
 BRW_FNV_OFFSET       = 0xCBF29CE484222325
@@ -1071,7 +1077,7 @@ _brw_send_frame:
 
                 // Probe 4-entry deduplicated encoded-frame cache!
                 cmeta = mem64[bsrv + BrowserPreview.work_base]
-                movi @t0, BRW_OFF_CACHE_META
+                movi @t0, BrowserWork.cache_meta
                 cmeta += t0
                 hit = 0
                 t0 = 0
@@ -1223,9 +1229,9 @@ _brw_send_frame:
                 elseif t1 >u a2 then
                     r0 = abi0.REGI_ERR_CAP
                 else
-                    // Assemble frozen 30-byte LE binary header + encoded payload in work_base + BRW_OFF_PKT
+                    // Assemble frozen 30-byte LE binary header + encoded payload in work_base + BrowserWork.pkt
                     t0 = mem64[bsrv + BrowserPreview.work_base]
-                    movi @t1, BRW_OFF_PKT
+                    movi @t1, BrowserWork.pkt
                     t0 += t1
                     mem64[stack + frame.pkt_p] = t0
 
@@ -1261,7 +1267,7 @@ _brw_send_frame:
 
                     // Wrap in unmasked server->client RFC 6455 binary WebSocket frame!
                     t0 = mem64[bsrv + BrowserPreview.work_base]
-                    movi @t1, BRW_OFF_WS_OUT
+                    movi @t1, BrowserWork.ws_out
                     t0 += t1
                     mem64[stack + frame.ws_p] = t0
 
@@ -1387,11 +1393,11 @@ _brw_handle_http:
             rbuf = a1
             rbuf <<= 13                     // * 8192 (BRW_MAX_HDR)
             rbuf += t0
-            movi @t1, BRW_OFF_RECV
+            movi @t1, BrowserWork.recv
             rbuf += t1
 
             hbuf = t0
-            movi @t1, BRW_OFF_HTTP_OUT
+            movi @t1, BrowserWork.http_out
             hbuf += t1
 
             // Parse HTTP/1.1 request
@@ -1716,7 +1722,7 @@ _brw_handle_ws:
             rbuf = a1
             rbuf <<= 13
             rbuf += t0
-            movi @t1, BRW_OFF_RECV
+            movi @t1, BrowserWork.recv
             rbuf += t1
             addr_stack @docp, frame.doc
 
@@ -1781,11 +1787,12 @@ _brw_handle_ws:
 
                 addr_stack @t0, frame.wf
                 t1 = mem8[t0 + ws.WsFrame.opcode]
-                if t1 == ws.WS_OP_CLOSE then
+                match t1
+                when ws.WS_OP_CLOSE then
                     t0 = 0
                     mem64[stack + frame.keep] = t0
                     break
-                elseif t1 == ws.WS_OP_PING then
+                when ws.WS_OP_PING then
                     a0 = ws.WS_FIN | ws.WS_OP_PONG
                     a1 = 0
                     a2 = mem64[stack + frame.pay_p]
@@ -1802,7 +1809,7 @@ _brw_handle_ws:
                         addr_stack @a1, frame.pong_buf
                         invoke net.send_all
                     end
-                elseif t1 == ws.WS_OP_TEXT then
+                when ws.WS_OP_TEXT then
                     // Parse JSON command
                     a0 = mem64[stack + frame.pay_p]
                     a1 = mem64[stack + frame.pay_l]
@@ -2131,11 +2138,12 @@ _brw_handle_ws:
                                                         t0 = mem64[stack + frame.p_q]
                                                         mem8[bcl + BrwClient.layout + pev.PreviewLayout.focused_quad] = t0
                                                         t1 = 1
-                                                        if t0 == 1 then
+                                                        match t0
+                                                        when 1 then
                                                             t1 = 2
-                                                        elseif t0 == 2 then
+                                                        when 2 then
                                                             t1 = 4
-                                                        elseif t0 == 3 then
+                                                        when 3 then
                                                             t1 = 8
                                                         end
                                                         a0 = mem8[bcl + BrwClient.layout + pev.PreviewLayout.cam_sync_mask]
@@ -2150,11 +2158,12 @@ _brw_handle_ws:
                                                         k = 0
                                                         while k <u 4 do
                                                             t0 = 1
-                                                            if k == 1 then
+                                                            match k
+                                                            when 1 then
                                                                 t0 = 2
-                                                            elseif k == 2 then
+                                                            when 2 then
                                                                 t0 = 4
-                                                            elseif k == 3 then
+                                                            when 3 then
                                                                 t0 = 8
                                                             end
                                                             t1 = mem64[stack + frame.mask_q]
@@ -2417,7 +2426,8 @@ browser_thread_main:
 
                                 addr_stack @a0, frame.ev_tmp
                                 t1 = mem16[a0 + abi0.PreviewEvent.kind]
-                                if t1 == abi0.EV_AGENT_OP_BEGIN then
+                                match t1
+                                when abi0.EV_AGENT_OP_BEGIN then
                                     t0 = 1
                                     mem32[bsrv + BrowserPreview.hud_in_flight] = t0:32
                                     a0 = bsrv
@@ -2428,12 +2438,12 @@ browser_thread_main:
                                     invoke mem.copy
                                     t0 = 1
                                     mem64[stack + frame.hud_chg] = t0
-                                elseif t1 == abi0.EV_AGENT_OP_END then
+                                when abi0.EV_AGENT_OP_END then
                                     t0 = 0
                                     mem32[bsrv + BrowserPreview.hud_in_flight] = t0:32
                                     t0 = 1
                                     mem64[stack + frame.hud_chg] = t0
-                                elseif t1 == abi0.EV_REVISION_COMMITTED then
+                                when abi0.EV_REVISION_COMMITTED then
                                     t0 = mem64[a0 + abi0.PreviewEvent.revision_id]
                                     mem64[bsrv + BrowserPreview.hud_rev] = t0
                                     t0 = 0
@@ -2441,7 +2451,7 @@ browser_thread_main:
                                     t0 = 1
                                     mem64[stack + frame.rev_chg] = t0
                                     mem64[stack + frame.hud_chg] = t0
-                                elseif t1 == abi0.EV_LINT_WARNING then
+                                when abi0.EV_LINT_WARNING then
                                     t0 = mem32[bsrv + BrowserPreview.hud_lint]
                                     t0 += 1
                                     mem32[bsrv + BrowserPreview.hud_lint] = t0:32
@@ -2552,7 +2562,7 @@ browser_thread_main:
                                         a1 <<= 13
                                         t0 = mem64[bsrv + BrowserPreview.work_base]
                                         a1 += t0
-                                        movi @t0, BRW_OFF_RECV
+                                        movi @t0, BrowserWork.recv
                                         a1 += t0
                                         a1 += a2
                                         movi @t0, BRW_MAX_HDR
@@ -2754,7 +2764,7 @@ browser_preview_start:
                                     addr @a0, browser_thread_main
                                     a1 = bsrv
                                     a2 = wbase
-                                    movi @t0, BRW_OFF_STACK_TOP
+                                    movi @t0, BrowserWork.thread_stack + 65536
                                     a2 += t0
                                     a3 = bsrv
                                     a3 += BrowserPreview.ctid

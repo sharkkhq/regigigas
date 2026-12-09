@@ -194,7 +194,8 @@ wal_intent_open:
                                 addr_stack @a0, frame.rec
                                 a1 = mem32[a0 + IntentRec.phase]
                                 a2 = mem64[a0 + IntentRec.rev_id]
-                                if a1 == WAL_PHASE_PREPARED then
+                                match a1
+                                when WAL_PHASE_PREPARED then
                                     mem64[iw + IntentWal.last_prepared] = a2
                                     if pend_n <u 32 then
                                         addr_stack @a3, frame.pending
@@ -205,9 +206,9 @@ wal_intent_open:
                                     else
                                         pend_ovf += 1
                                     end
-                                elseif a1 == WAL_PHASE_COMMITTED then
+                                when WAL_PHASE_COMMITTED then
                                     mem64[iw + IntentWal.last_committed] = a2
-                                elseif a1 == WAL_PHASE_APPLIED then
+                                when WAL_PHASE_APPLIED then
                                     mem64[iw + IntentWal.last_applied] = a2
                                     // Match & remove one pending PREPARED intent for this rev_id
                                     addr_stack @a3, frame.pending
@@ -413,11 +414,12 @@ bomb_guard_zlib_inflate:
                     t1 += a0
                     mem64[stack + frame.in_off] = t1
 
-                    if r1 == def.DEFLATE_STREAM_DONE then
+                    match r1
+                    when def.DEFLATE_STREAM_DONE then
                         t0 = abi0.REGI_OK
                         mem64[stack + frame.ret_st] = t0
                         break
-                    elseif r1 == def.DEFLATE_STREAM_NEED_OUT then
+                    when def.DEFLATE_STREAM_NEED_OUT then
                         t0 = mem64[stack + frame.out_off]
                         t1 = mem64[stack + frame.max_out]
                         if t0 >=u t1 then
@@ -426,7 +428,7 @@ bomb_guard_zlib_inflate:
                             mem64[stack + frame.ret_st] = t0
                             break
                         end
-                    elseif r1 == def.DEFLATE_STREAM_NEED_IN then
+                    when def.DEFLATE_STREAM_NEED_IN then
                         // NEED_IN with no more input -> truncated/corrupt stream
                         t0 = mem64[stack + frame.in_off]
                         if t0 >=u slen then

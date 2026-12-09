@@ -830,11 +830,12 @@ viewer_lease_consume_chan:
 
                 // Update HUD op state & revision dirty flag
                 t1 = mem16[a0 + abi0.PreviewEvent.kind]
-                if t1 == abi0.EV_REVISION_COMMITTED then
+                match t1
+                when abi0.EV_REVISION_COMMITTED then
                     t0 = 1
                     mem64[stack + frame.need_sync] = t0
                     dirty = 1
-                elseif t1 == abi0.EV_AGENT_OP_BEGIN then
+                when abi0.EV_AGENT_OP_BEGIN then
                     t0 = 1
                     mem32[ls + ViewerLease.op_in_flight] = t0:32
                     a0 = ls
@@ -844,7 +845,7 @@ viewer_lease_consume_chan:
                     a2 = 24
                     invoke mem.copy
                     dirty = 1
-                elseif t1 == abi0.EV_AGENT_OP_END then
+                when abi0.EV_AGENT_OP_END then
                     t0 = 0
                     mem32[ls + ViewerLease.op_in_flight] = t0:32
                     dirty = 1
@@ -894,7 +895,8 @@ preview_layout_apply_preset:
             pid = PRESET_CLASSIC_QUAD
         end
 
-        if pid == PRESET_CLASSIC_QUAD then
+        match pid
+        when PRESET_CLASSIC_QUAD then
             t0 = WS_STUDIO_CLAY
             t1 = QSRC_LIVE_HEAD
             mem8[lay + QuadSlot.ws_kind] = t0
@@ -908,7 +910,7 @@ preview_layout_apply_preset:
             mem8[lay + 384 + QuadSlot.src_kind] = t1
             t0 = 0
             mem8[lay + PreviewLayout.cam_sync_mask] = t0
-        elseif pid == PRESET_MODELING then
+        when PRESET_MODELING then
             t1 = QSRC_LIVE_HEAD
             t0 = WS_STUDIO_CLAY
             mem8[lay + QuadSlot.ws_kind] = t0
@@ -924,7 +926,7 @@ preview_layout_apply_preset:
             mem8[lay + 384 + QuadSlot.src_kind] = t1
             t0 = 7
             mem8[lay + PreviewLayout.cam_sync_mask] = t0
-        elseif pid == PRESET_AGENT_DIFF then
+        when PRESET_AGENT_DIFF then
             t0 = WS_STUDIO_CLAY
             t1 = QSRC_PREV_REV
             mem8[lay + QuadSlot.ws_kind] = t0
@@ -941,7 +943,7 @@ preview_layout_apply_preset:
             mem8[lay + 384 + QuadSlot.src_kind] = t1
             t0 = 7
             mem8[lay + PreviewLayout.cam_sync_mask] = t0
-        elseif pid == PRESET_LOOKDEV then
+        when PRESET_LOOKDEV then
             // PRESET_LOOKDEV
             t1 = QSRC_LIVE_HEAD
             t0 = WS_STUDIO_CLAY
@@ -1071,17 +1073,13 @@ preview_layout_sync_live:
                 t0 <<= 7
                 t0 += lay
                 t1 = mem8[t0 + QuadSlot.src_kind]
-                if t1 == QSRC_LIVE_HEAD then
+                match t1
+                when QSRC_LIVE_HEAD, QSRC_OBJECT_ISO then
                     t0 = mem64[stack + frame.old_live]
                     if nlive ~= t0 then
                         a2 |= a1
                     end
-                elseif t1 == QSRC_OBJECT_ISO then
-                    t0 = mem64[stack + frame.old_live]
-                    if nlive ~= t0 then
-                        a2 |= a1
-                    end
-                elseif t1 == QSRC_PREV_REV then
+                when QSRC_PREV_REV then
                     t0 = mem64[stack + frame.old_prev]
                     if t0 == 0 then
                         t0 = mem64[stack + frame.old_live]
@@ -1093,7 +1091,7 @@ preview_layout_sync_live:
                     if t1 ~= t0 then
                         a2 |= a1
                     end
-                elseif t1 == QSRC_DIFF_VIEW then
+                when QSRC_DIFF_VIEW then
                     t0 = mem64[stack + frame.old_live]
                     if nlive ~= t0 then
                         a2 |= a1
@@ -1235,11 +1233,12 @@ preview_layout_set_quad:
             // Mark bit q_idx dirty in layout.dirty_mask
             t1 = mem64[stack + frame.qidx]
             t0 = 1
-            if t1 == 1 then
+            match t1
+            when 1 then
                 t0 = 2
-            elseif t1 == 2 then
+            when 2 then
                 t0 = 4
-            elseif t1 == 3 then
+            when 3 then
                 t0 = 8
             end
             t1 = mem8[lay + PreviewLayout.dirty_mask]
@@ -1264,19 +1263,14 @@ preview_layout_resolve_rev:
             t0 <<= 7
             t0 += lay
             t1 = mem8[t0 + QuadSlot.src_kind]
-            if t1 == QSRC_PINNED_REV then
+            match t1
+            when QSRC_PINNED_REV, QSRC_STORE_SLOT then
                 t1 = mem64[t0 + QuadSlot.pinned_rev]
                 if t1 == 0 then
                     t1 = mem64[lay + PreviewLayout.live_rev]
                 end
                 res = t1
-            elseif t1 == QSRC_STORE_SLOT then
-                t1 = mem64[t0 + QuadSlot.pinned_rev]
-                if t1 == 0 then
-                    t1 = mem64[lay + PreviewLayout.live_rev]
-                end
-                res = t1
-            elseif t1 == QSRC_PREV_REV then
+            when QSRC_PREV_REV then
                 t1 = mem64[lay + PreviewLayout.prev_rev]
                 if t1 == 0 then
                     t1 = mem64[lay + PreviewLayout.live_rev]
