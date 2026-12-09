@@ -31,7 +31,7 @@ import "std/math_ops.asm" as mops
 import "std/gfx/font5x7.asm" as f57
 import "std/os/linux.asm" as linux
 import "std/os/epoll_linux.asm" as epl
-import "std/os/sync_linux.asm" as sync
+import "std/os/sync.asm" as sync
 import "std/os/thread_linux.asm" as thr
 import "std/os/linux_window.asm" as lwin
 

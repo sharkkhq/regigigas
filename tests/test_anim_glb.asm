@@ -24,7 +24,8 @@ import "std/mem.asm" as mem
 import "std/str.asm" as strings
 import "std/os/linux.asm" as linux
 import "std/os/linux_fs.asm" as linux_fs
-import "std/math_f64.asm" as math
+import "std/math_f64_bits.asm" as fb
+import "std/gfx/math3d_f64.asm" as m3d
 import "std/parse.asm" as prs
 import "std/json.asm" as js
 import "std/compress/deflate.asm" as def
@@ -1423,9 +1424,12 @@ emit mem.text
 emit strings.text
 emit linux.text
 emit linux_fs.text
-emit math.text
+emit fb.text
+emit m3d.text
 emit prs.text
+emit prs.text_fp
 emit js.text
+emit js.text_fp
 emit def.text
 emit png.text
 emit blake3.text
@@ -1473,7 +1477,6 @@ s_bone_bad_end:
 s_pass: byte "PASS: test_anim_glb (synthetic + EQ2 humanfemale + princesshair2 151-bone name-map + axe weaponrootright attach + post_rot_z)\n"
 s_pass_end:
 
-emit math.rodata
 emit def.rodata
 emit png.rodata
 emit iou.rodata

@@ -1,7 +1,8 @@
 // src/l6_io/anim_glb.asm — Layer 6: Native Pure-Kyogre glTF 2.0 Skeletal Animation Evaluator & 4-Bone LBS Skinner
 // Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm,
-//               std/{abi/linux,mem,json,os/linux,os/linux_fs}.asm
+//               std/{abi/linux,mem,json,gfx/math3d_f64,os/linux,os/linux_fs}.asm
 // Regions: rodata, text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
+// Callers emitting aglb.text must also emit fb.text (std/math_f64_bits.asm), m3d.text, prs.text_fp, and js.text_fp.
 //
 // Evaluates glTF 2.0 .glb skeletal animation files (nodes TRS hierarchy + animations[0] channels/samplers)
 // at an arbitrary IEEE-754 f64 timestamp (wrapped modulo clip duration), computes world & skin matrices
@@ -14,6 +15,7 @@ import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/str.asm" as strings
 import "std/json.asm" as js
+import "std/gfx/math3d_f64.asm" as m3d
 import "std/os/linux.asm" as linux
 import "l6_io/io_util.asm" as iou
 
@@ -90,7 +92,6 @@ SCR_TMP_IBM         = 120320                // f64[16]       = 128 B
 // IEEE-754 f64 Constants
 ANIM_F64_EPS_W      = 0x3EB0C6F7A0B5ED8D    // 1e-6 weight skip threshold
 ANIM_F64_EPS12      = 0x3D719799812DEA11    // 1e-12 dt / quaternion norm guard
-ANIM_F64_TEN        = 0x4024000000000000    // 10.0
 
 // ---- Contracts ----
 
@@ -220,42 +221,6 @@ contract _anim_build_joint_map
     stack_net 0
 end
 
-// Internal: _anim_pow10_f64(arg0=u64 exp_nonneg) -> ret0=f64_bits
-contract _anim_pow10_f64
-    inputs    abi.arg0
-    outputs   abi.ret0
-    clobbers  abi.volatile, flags
-    stack_max 256
-    stack_net 0
-end
-
-// Internal: _anim_json_tok_f64(arg0=*JsonDoc doc, arg1=tok_idx) -> ret0=1 ok|0 fail, ret1=f64_bits
-contract _anim_json_tok_f64
-    inputs    abi.arg0, abi.arg1
-    outputs   abi.ret0, abi.ret1
-    clobbers  abi.volatile, flags
-    stack_max 512
-    stack_net 0
-end
-
-// Internal: _anim_trs_to_mat4(arg0=*f64 t3, arg1=*f64 q4, arg2=*f64 s3, arg3=*f64 out_m16)
-contract _anim_trs_to_mat4
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-    outputs   none
-    clobbers  abi.volatile, flags
-    stack_max 512
-    stack_net 0
-end
-
-// Internal: _anim_mat4_mul(arg0=*f64 A, arg1=*f64 B, arg2=*f64 out_C)
-contract _anim_mat4_mul
-    inputs    abi.arg0, abi.arg1, abi.arg2
-    outputs   none
-    clobbers  abi.volatile, flags
-    stack_max 256
-    stack_net 0
-end
-
 // Internal: _anim_eval_channel(arg0=*u8 bin_p, arg1=bin_len, arg2=time_sec, arg3=*u64 ch_desc7, arg4=*f64 dst_out)
 contract _anim_eval_channel
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
@@ -297,649 +262,6 @@ s_ak_bufferViews:   byte "bufferViews", 0
 end
 
 region text
-
-// ---- Helper 1: Compute 10^exp (f64 bits) by binary exponentiation (0 <= exp <= 308) ----
-align 4
-_anim_pow10_f64:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1
-        let r0 @ abi.ret0
-        let t0 @ abi.t0
-
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-            let exp_n @ abi.s0, acc @ abi.s1, base @ abi.s2
-            exp_n = a0
-            movi @acc, fm.F64_ONE
-            movi @base, ANIM_F64_TEN
-
-            while exp_n >u 0 do
-                t0 = exp_n
-                t0 &= 1
-                if t0 ~= 0 then
-                    a0 = acc
-                    a1 = base
-                    invoke fm.f64_mul
-                    acc = r0
-                end
-                exp_n >>= 1
-                if exp_n >u 0 then
-                    a0 = base
-                    a1 = base
-                    invoke fm.f64_mul
-                    base = r0
-                end
-            end
-
-            r0 = acc
-        end
-        ret
-    end
-
-// ---- Helper 2: Portable GP-Bit JSON Number Token -> IEEE-754 f64 Bits ----
-// Supports optional '-', integer, fractional digits, and 'e'/'E' scientific notation.
-// Returns ret0 = 1 ok | 0 fail, ret1 = f64_bits.
-align 4
-_anim_json_tok_f64:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0, t1 @ abi.t1
-
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(neg: u64, ndig: u64, in_frac: u64, exp10: i64, ok: u64, val: u64), align 16
-            let cur @ abi.s0, endp @ abi.s1, mant @ abi.s2, byt @ abi.s3, e_val @ abi.s4
-            t0 = 0
-            mem64[stack + frame.ok] = t0
-            mem64[stack + frame.val] = t0
-
-            if a0 ~= 0 then
-                if a1 >=s 0 then
-                    t0 = mem32[a0 + js.JsonDoc.count]
-                    if a1 <u t0 then
-                        // tok_ptr = doc.tokens + tok_idx * 24
-                        t1 = a1
-                        t0 = js.JsonToken.SIZE
-                        t1 *= t0
-                        cur = mem64[a0 + js.JsonDoc.tokens]
-                        cur += t1
-                        t0 = mem8[cur + js.JsonToken.kind]
-                        if t0 == js.JSON_NUMBER then
-                            t0 = mem32[cur + js.JsonToken.start]
-                            t1 = mem32[cur + js.JsonToken.end_off]
-                            endp = mem64[a0 + js.JsonDoc.src]
-                            cur = endp
-                            cur += t0
-                            endp += t1
-
-                            t0 = 0
-                            mem64[stack + frame.neg] = t0
-                            mem64[stack + frame.ndig] = t0
-                            mem64[stack + frame.in_frac] = t0
-                            mem64[stack + frame.exp10] = t0
-                            mant = 0
-
-                            if cur <u endp then
-                                // Optional leading '-'
-                                byt = mem8[cur]
-                                if byt == 45 then
-                                    t0 = 1
-                                    mem64[stack + frame.neg] = t0
-                                    cur += 1
-                                end
-
-                                // Parse integer + fractional digits
-                                while cur <u endp do
-                                    byt = mem8[cur]
-                                    if byt == 46 then
-                                        t0 = 1
-                                        mem64[stack + frame.in_frac] = t0
-                                        cur += 1
-                                    else
-                                        if byt >=u 48 then
-                                            if byt <=u 57 then
-                                                byt -= 48
-                                                t0 = mem64[stack + frame.ndig]
-                                                if t0 <u 18 then
-                                                    t1 = mant
-                                                    a0 = 10
-                                                    t1 *= a0
-                                                    t1 += byt
-                                                    mant = t1
-                                                    if mant ~= 0 then
-                                                        t0 += 1
-                                                        mem64[stack + frame.ndig] = t0
-                                                    end
-                                                    t1 = mem64[stack + frame.in_frac]
-                                                    if t1 ~= 0 then
-                                                        t0 = mem64[stack + frame.exp10]
-                                                        t0 -= 1
-                                                        mem64[stack + frame.exp10] = t0
-                                                    end
-                                                else
-                                                    t1 = mem64[stack + frame.in_frac]
-                                                    if t1 == 0 then
-                                                        t0 = mem64[stack + frame.exp10]
-                                                        t0 += 1
-                                                        mem64[stack + frame.exp10] = t0
-                                                    end
-                                                end
-                                                cur += 1
-                                            else
-                                                break
-                                            end
-                                        else
-                                            break
-                                        end
-                                    end
-                                end
-
-                                // Optional exponent ('e' = 101, 'E' = 69)
-                                if cur <u endp then
-                                    byt = mem8[cur]
-                                    t0 = 0
-                                    if byt == 101 then
-                                        t0 = 1
-                                    end
-                                    if byt == 69 then
-                                        t0 = 1
-                                    end
-                                    if t0 ~= 0 then
-                                        cur += 1
-                                        byt = 0             // exp_neg flag
-                                        if cur <u endp then
-                                            t0 = mem8[cur]
-                                            if t0 == 45 then
-                                                byt = 1
-                                                cur += 1
-                                            else
-                                                if t0 == 43 then
-                                                    cur += 1
-                                                end
-                                            end
-                                        end
-                                        e_val = 0
-                                        while cur <u endp do
-                                            t0 = mem8[cur]
-                                            if t0 >=u 48 then
-                                                if t0 <=u 57 then
-                                                    movi @t1, 10000
-                                                    if e_val <u t1 then
-                                                        t1 = 10
-                                                        e_val *= t1
-                                                        t0 -= 48
-                                                        e_val += t0
-                                                    end
-                                                    cur += 1
-                                                else
-                                                    break
-                                                end
-                                            else
-                                                break
-                                            end
-                                        end
-                                        t0 = mem64[stack + frame.exp10]
-                                        if byt ~= 0 then
-                                            t0 -= e_val
-                                        else
-                                            t0 += e_val
-                                        end
-                                        mem64[stack + frame.exp10] = t0
-                                    end
-                                end
-
-                                // Convert mantissa * 10^exp10 -> IEEE-754 f64 bits
-                                if mant == 0 then
-                                    t0 = fm.F64_ZERO
-                                    mem64[stack + frame.val] = t0
-                                    t0 = 1
-                                    mem64[stack + frame.ok] = t0
-                                else
-                                    a0 = mant
-                                    invoke fm.i64_to_f64
-                                    mem64[stack + frame.val] = r0
-
-                                    e_val = mem64[stack + frame.exp10]
-                                    t0 = 308
-                                    if e_val <=s t0 then
-                                        t0 = -340
-                                        if e_val <s t0 then
-                                            t0 = fm.F64_ZERO
-                                            mem64[stack + frame.val] = t0
-                                            t0 = 1
-                                            mem64[stack + frame.ok] = t0
-                                        else
-                                            if e_val >s 0 then
-                                                a0 = e_val
-                                                invoke _anim_pow10_f64
-                                                t0 = r0
-                                                a0 = mem64[stack + frame.val]
-                                                a1 = t0
-                                                invoke fm.f64_mul
-                                                mem64[stack + frame.val] = r0
-                                            else
-                                                if e_val <s 0 then
-                                                    // e_abs = -e_val
-                                                    t0 = 0
-                                                    t0 -= e_val
-                                                    e_val = t0
-                                                    if e_val >u 300 then
-                                                        a0 = 300
-                                                        invoke _anim_pow10_f64
-                                                        t0 = r0
-                                                        a0 = mem64[stack + frame.val]
-                                                        a1 = t0
-                                                        invoke fm.f64_div
-                                                        mem64[stack + frame.val] = r0
-                                                        e_val -= 300
-                                                    end
-                                                    if e_val >u 0 then
-                                                        a0 = e_val
-                                                        invoke _anim_pow10_f64
-                                                        t0 = r0
-                                                        a0 = mem64[stack + frame.val]
-                                                        a1 = t0
-                                                        invoke fm.f64_div
-                                                        mem64[stack + frame.val] = r0
-                                                    end
-                                                end
-                                            end
-                                            t0 = 1
-                                            mem64[stack + frame.ok] = t0
-                                        end
-                                    end
-                                end
-
-                                // Apply sign if negative
-                                t0 = mem64[stack + frame.ok]
-                                if t0 ~= 0 then
-                                    t1 = mem64[stack + frame.neg]
-                                    if t1 ~= 0 then
-                                        a0 = mem64[stack + frame.val]
-                                        invoke fm.f64_neg
-                                        mem64[stack + frame.val] = r0
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-
-            r0 = mem64[stack + frame.ok]
-            r1 = mem64[stack + frame.val]
-        end
-        ret
-    end
-
-// ---- Helper 4: Build Column-Major 4x4 Matrix M = T * R(q) * S ----
-// q4 is in glTF [qx, qy, qz, qw] order (normalized defensively).
-align 4
-_anim_trs_to_mat4:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-        let r0 @ abi.ret0
-        let t0 @ abi.t0, t1 @ abi.t1
-
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(qx: u64, qy: u64, qz: u64, qw: u64, xx: u64, yy: u64, zz: u64, xy: u64, xz: u64, yz: u64, wx: u64, wy: u64, wz: u64, sx: u64, sy: u64, sz: u64), align 16
-            let tp @ abi.s0, qp @ abi.s1, scp @ abi.s2, mp @ abi.s3
-            tp = a0
-            qp = a1
-            scp = a2
-            mp = a3
-
-            // Load & normalize quaternion q = [qx, qy, qz, qw]
-            t0 = mem64[qp + 0]
-            mem64[stack + frame.qx] = t0
-            t0 = mem64[qp + 8]
-            mem64[stack + frame.qy] = t0
-            t0 = mem64[qp + 16]
-            mem64[stack + frame.qz] = t0
-            t0 = mem64[qp + 24]
-            mem64[stack + frame.qw] = t0
-
-            a0 = mem64[stack + frame.qx]
-            a1 = a0
-            invoke fm.f64_mul
-            mem64[stack + frame.xx] = r0
-
-            a0 = mem64[stack + frame.qy]
-            a1 = a0
-            invoke fm.f64_mul
-            mem64[stack + frame.yy] = r0
-
-            a0 = mem64[stack + frame.qz]
-            a1 = a0
-            invoke fm.f64_mul
-            mem64[stack + frame.zz] = r0
-
-            a0 = mem64[stack + frame.qw]
-            a1 = a0
-            invoke fm.f64_mul
-            mem64[stack + frame.wy] = r0
-
-            a0 = mem64[stack + frame.xx]
-            a1 = mem64[stack + frame.yy]
-            invoke fm.f64_add
-            t1 = r0
-            a0 = t1
-            a1 = mem64[stack + frame.zz]
-            invoke fm.f64_add
-            t1 = r0
-            a0 = t1
-            a1 = mem64[stack + frame.wy]
-            invoke fm.f64_add
-            t0 = r0
-            a0 = t0
-            invoke fm.f64_sqrt
-            t0 = r0
-            mem64[stack + frame.wx] = t0            // temp norm
-
-            a0 = t0
-            movi @a1, ANIM_F64_EPS12
-            invoke fm.f64_cmp_gt
-            t0 = r0
-            if t0 ~= 0 then
-                a0 = mem64[stack + frame.qx]
-                a1 = mem64[stack + frame.wx]
-                invoke fm.f64_div
-                mem64[stack + frame.qx] = r0
-
-                a0 = mem64[stack + frame.qy]
-                a1 = mem64[stack + frame.wx]
-                invoke fm.f64_div
-                mem64[stack + frame.qy] = r0
-
-                a0 = mem64[stack + frame.qz]
-                a1 = mem64[stack + frame.wx]
-                invoke fm.f64_div
-                mem64[stack + frame.qz] = r0
-
-                a0 = mem64[stack + frame.qw]
-                a1 = mem64[stack + frame.wx]
-                invoke fm.f64_div
-                mem64[stack + frame.qw] = r0
-            else
-                t0 = fm.F64_ZERO
-                mem64[stack + frame.qx] = t0
-                mem64[stack + frame.qy] = t0
-                mem64[stack + frame.qz] = t0
-                movi @t0, fm.F64_ONE
-                mem64[stack + frame.qw] = t0
-            end
-
-            // Products xx, yy, zz, xy, xz, yz, wx, wy, wz
-            a0 = mem64[stack + frame.qx]
-            a1 = a0
-            invoke fm.f64_mul
-            mem64[stack + frame.xx] = r0
-
-            a0 = mem64[stack + frame.qy]
-            a1 = a0
-            invoke fm.f64_mul
-            mem64[stack + frame.yy] = r0
-
-            a0 = mem64[stack + frame.qz]
-            a1 = a0
-            invoke fm.f64_mul
-            mem64[stack + frame.zz] = r0
-
-            a0 = mem64[stack + frame.qx]
-            a1 = mem64[stack + frame.qy]
-            invoke fm.f64_mul
-            mem64[stack + frame.xy] = r0
-
-            a0 = mem64[stack + frame.qx]
-            a1 = mem64[stack + frame.qz]
-            invoke fm.f64_mul
-            mem64[stack + frame.xz] = r0
-
-            a0 = mem64[stack + frame.qy]
-            a1 = mem64[stack + frame.qz]
-            invoke fm.f64_mul
-            mem64[stack + frame.yz] = r0
-
-            a0 = mem64[stack + frame.qw]
-            a1 = mem64[stack + frame.qx]
-            invoke fm.f64_mul
-            mem64[stack + frame.wx] = r0
-
-            a0 = mem64[stack + frame.qw]
-            a1 = mem64[stack + frame.qy]
-            invoke fm.f64_mul
-            mem64[stack + frame.wy] = r0
-
-            a0 = mem64[stack + frame.qw]
-            a1 = mem64[stack + frame.qz]
-            invoke fm.f64_mul
-            mem64[stack + frame.wz] = r0
-
-            // Load scale
-            t0 = mem64[scp + 0]
-            mem64[stack + frame.sx] = t0
-            t0 = mem64[scp + 8]
-            mem64[stack + frame.sy] = t0
-            t0 = mem64[scp + 16]
-            mem64[stack + frame.sz] = t0
-
-            // Col 0: [(1 - 2*(yy+zz))*sx, 2*(xy+wz)*sx, 2*(xz-wy)*sx, 0]
-            a0 = mem64[stack + frame.yy]
-            a1 = mem64[stack + frame.zz]
-            invoke fm.f64_add
-            t0 = r0
-            a0 = t0
-            movi @a1, fm.F64_TWO
-            invoke fm.f64_mul
-            t0 = r0
-            movi @a0, fm.F64_ONE
-            a1 = t0
-            invoke fm.f64_sub
-            t0 = r0
-            a0 = t0
-            a1 = mem64[stack + frame.sx]
-            invoke fm.f64_mul
-            mem64[mp + 0] = r0
-
-            a0 = mem64[stack + frame.xy]
-            a1 = mem64[stack + frame.wz]
-            invoke fm.f64_add
-            t0 = r0
-            a0 = t0
-            movi @a1, fm.F64_TWO
-            invoke fm.f64_mul
-            t0 = r0
-            a0 = t0
-            a1 = mem64[stack + frame.sx]
-            invoke fm.f64_mul
-            mem64[mp + 8] = r0
-
-            a0 = mem64[stack + frame.xz]
-            a1 = mem64[stack + frame.wy]
-            invoke fm.f64_sub
-            t0 = r0
-            a0 = t0
-            movi @a1, fm.F64_TWO
-            invoke fm.f64_mul
-            t0 = r0
-            a0 = t0
-            a1 = mem64[stack + frame.sx]
-            invoke fm.f64_mul
-            mem64[mp + 16] = r0
-
-            t0 = fm.F64_ZERO
-            mem64[mp + 24] = t0
-
-            // Col 1: [2*(xy-wz)*sy, (1 - 2*(xx+zz))*sy, 2*(yz+wx)*sy, 0]
-            a0 = mem64[stack + frame.xy]
-            a1 = mem64[stack + frame.wz]
-            invoke fm.f64_sub
-            t0 = r0
-            a0 = t0
-            movi @a1, fm.F64_TWO
-            invoke fm.f64_mul
-            t0 = r0
-            a0 = t0
-            a1 = mem64[stack + frame.sy]
-            invoke fm.f64_mul
-            mem64[mp + 32] = r0
-
-            a0 = mem64[stack + frame.xx]
-            a1 = mem64[stack + frame.zz]
-            invoke fm.f64_add
-            t0 = r0
-            a0 = t0
-            movi @a1, fm.F64_TWO
-            invoke fm.f64_mul
-            t0 = r0
-            movi @a0, fm.F64_ONE
-            a1 = t0
-            invoke fm.f64_sub
-            t0 = r0
-            a0 = t0
-            a1 = mem64[stack + frame.sy]
-            invoke fm.f64_mul
-            mem64[mp + 40] = r0
-
-            a0 = mem64[stack + frame.yz]
-            a1 = mem64[stack + frame.wx]
-            invoke fm.f64_add
-            t0 = r0
-            a0 = t0
-            movi @a1, fm.F64_TWO
-            invoke fm.f64_mul
-            t0 = r0
-            a0 = t0
-            a1 = mem64[stack + frame.sy]
-            invoke fm.f64_mul
-            mem64[mp + 48] = r0
-
-            t0 = fm.F64_ZERO
-            mem64[mp + 56] = t0
-
-            // Col 2: [2*(xz+wy)*sz, 2*(yz-wx)*sz, (1 - 2*(xx+yy))*sz, 0]
-            a0 = mem64[stack + frame.xz]
-            a1 = mem64[stack + frame.wy]
-            invoke fm.f64_add
-            t0 = r0
-            a0 = t0
-            movi @a1, fm.F64_TWO
-            invoke fm.f64_mul
-            t0 = r0
-            a0 = t0
-            a1 = mem64[stack + frame.sz]
-            invoke fm.f64_mul
-            mem64[mp + 64] = r0
-
-            a0 = mem64[stack + frame.yz]
-            a1 = mem64[stack + frame.wx]
-            invoke fm.f64_sub
-            t0 = r0
-            a0 = t0
-            movi @a1, fm.F64_TWO
-            invoke fm.f64_mul
-            t0 = r0
-            a0 = t0
-            a1 = mem64[stack + frame.sz]
-            invoke fm.f64_mul
-            mem64[mp + 72] = r0
-
-            a0 = mem64[stack + frame.xx]
-            a1 = mem64[stack + frame.yy]
-            invoke fm.f64_add
-            t0 = r0
-            a0 = t0
-            movi @a1, fm.F64_TWO
-            invoke fm.f64_mul
-            t0 = r0
-            movi @a0, fm.F64_ONE
-            a1 = t0
-            invoke fm.f64_sub
-            t0 = r0
-            a0 = t0
-            a1 = mem64[stack + frame.sz]
-            invoke fm.f64_mul
-            mem64[mp + 80] = r0
-
-            t0 = fm.F64_ZERO
-            mem64[mp + 88] = t0
-
-            // Col 3: [tx, ty, tz, 1.0]
-            t0 = mem64[tp + 0]
-            mem64[mp + 96] = t0
-            t0 = mem64[tp + 8]
-            mem64[mp + 104] = t0
-            t0 = mem64[tp + 16]
-            mem64[mp + 112] = t0
-            movi @t0, fm.F64_ONE
-            mem64[mp + 120] = t0
-        end
-        ret
-    end
-
-// ---- Helper 5: Column-Major 4x4 f64 Matrix Multiply: out_C = A * B (non-aliasing) ----
-align 4
-_anim_mat4_mul:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0
-        let t0 @ abi.t0, t1 @ abi.t1
-
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(acc: u64, row: u64), align 16
-            let ap @ abi.s0, bptr @ abi.s1, cp @ abi.s2, col @ abi.s3, k @ abi.s4
-            ap = a0
-            bptr = a1
-            cp = a2
-
-            col = 0
-            while col <u 4 do
-                t0 = 0
-                mem64[stack + frame.row] = t0
-                while t0 <u 4 do
-                    t1 = fm.F64_ZERO
-                    mem64[stack + frame.acc] = t1
-                    k = 0
-                    while k <u 4 do
-                        // A[k*4 + row]
-                        t0 = k
-                        t0 <<= 2
-                        t1 = mem64[stack + frame.row]
-                        t0 += t1
-                        t0 <<= 3
-                        a0 = mem64[ap + t0]
-
-                        // B[col*4 + k]
-                        t0 = col
-                        t0 <<= 2
-                        t0 += k
-                        t0 <<= 3
-                        a1 = mem64[bptr + t0]
-
-                        invoke fm.f64_mul
-                        t0 = r0
-                        a0 = mem64[stack + frame.acc]
-                        a1 = t0
-                        invoke fm.f64_add
-                        mem64[stack + frame.acc] = r0
-
-                        k += 1
-                    end
-
-                    // C[col*4 + row] = acc
-                    t0 = col
-                    t0 <<= 2
-                    t1 = mem64[stack + frame.row]
-                    t0 += t1
-                    t0 <<= 3
-                    t1 = mem64[stack + frame.acc]
-                    mem64[cp + t0] = t1
-
-                    t0 = mem64[stack + frame.row]
-                    t0 += 1
-                    mem64[stack + frame.row] = t0
-                end
-                col += 1
-            end
-        end
-        ret
-    end
 
 // ---- Helper 6: Evaluate One Animation Channel at time_sec (wrapped modulo t_last) ----
 // ch_desc7: [0]=path_kind(0=T,1=R,2=S), [1]=in_cnt, [2]=in_off, [3]=in_stride,
@@ -1970,10 +1292,9 @@ glb_apply_anim_buf:
                                                                                             end
                                                                                             a0 = docp
                                                                                             a1 = t0
-                                                                                            invoke _anim_json_tok_f64
-                                                                                            t0 = r0
-                                                                                            t1 = r1
-                                                                                            if t0 ~= 0 then
+                                                                                            invoke js.as_f64_bits
+                                                                                            t1 = r0
+                                                                                            if r1 ~= 0 then
                                                                                                 t0 = idx
                                                                                                 a0 = 24
                                                                                                 t0 *= a0
@@ -2012,10 +1333,9 @@ glb_apply_anim_buf:
                                                                                             end
                                                                                             a0 = docp
                                                                                             a1 = t0
-                                                                                            invoke _anim_json_tok_f64
-                                                                                            t0 = r0
-                                                                                            t1 = r1
-                                                                                            if t0 ~= 0 then
+                                                                                            invoke js.as_f64_bits
+                                                                                            t1 = r0
+                                                                                            if r1 ~= 0 then
                                                                                                 t0 = idx
                                                                                                 t0 <<= 5
                                                                                                 movi @a0, SCR_LOCAL_R
@@ -2053,10 +1373,9 @@ glb_apply_anim_buf:
                                                                                             end
                                                                                             a0 = docp
                                                                                             a1 = t0
-                                                                                            invoke _anim_json_tok_f64
-                                                                                            t0 = r0
-                                                                                            t1 = r1
-                                                                                            if t0 ~= 0 then
+                                                                                            invoke js.as_f64_bits
+                                                                                            t1 = r0
+                                                                                            if r1 ~= 0 then
                                                                                                 t0 = idx
                                                                                                 a0 = 24
                                                                                                 t0 *= a0
@@ -2336,32 +1655,32 @@ glb_apply_anim_buf:
                                                                                 t0 = mem64[stack + frame.num_nodes]
                                                                                 while idx <u t0 do
                                                                                     t1 = idx
-                                                                                    a0 = 24
-                                                                                    t1 *= a0
-                                                                                    movi @a0, SCR_LOCAL_T
+                                                                                    t1 <<= 7
+                                                                                    movi @a0, SCR_LOCAL_M
                                                                                     a0 += t1
                                                                                     a0 += scr
 
                                                                                     t1 = idx
-                                                                                    t1 <<= 5
-                                                                                    movi @a1, SCR_LOCAL_R
+                                                                                    a1 = 24
+                                                                                    t1 *= a1
+                                                                                    movi @a1, SCR_LOCAL_T
                                                                                     a1 += t1
                                                                                     a1 += scr
 
                                                                                     t1 = idx
-                                                                                    a2 = 24
-                                                                                    t1 *= a2
-                                                                                    movi @a2, SCR_LOCAL_S
+                                                                                    t1 <<= 5
+                                                                                    movi @a2, SCR_LOCAL_R
                                                                                     a2 += t1
                                                                                     a2 += scr
 
                                                                                     t1 = idx
-                                                                                    t1 <<= 7
-                                                                                    movi @a3, SCR_LOCAL_M
+                                                                                    a3 = 24
+                                                                                    t1 *= a3
+                                                                                    movi @a3, SCR_LOCAL_S
                                                                                     a3 += t1
                                                                                     a3 += scr
 
-                                                                                    invoke _anim_trs_to_mat4
+                                                                                    invoke m3d.mat4_from_trs
                                                                                     idx += 1
                                                                                     t0 = mem64[stack + frame.num_nodes]
                                                                                 end
@@ -2407,21 +1726,21 @@ glb_apply_anim_buf:
                                                                                                     // world_m[idx] = world_m[parent] * local_m[idx]
                                                                                                     t0 = t1
                                                                                                     t0 <<= 7
+                                                                                                    movi @a1, SCR_WORLD_M
+                                                                                                    a1 += t0
+                                                                                                    a1 += scr
+
+                                                                                                    t0 = idx
+                                                                                                    t0 <<= 7
                                                                                                     movi @a0, SCR_WORLD_M
                                                                                                     a0 += t0
                                                                                                     a0 += scr
 
-                                                                                                    t0 = idx
-                                                                                                    t0 <<= 7
-                                                                                                    movi @a1, SCR_LOCAL_M
-                                                                                                    a1 += t0
-                                                                                                    a1 += scr
-
-                                                                                                    movi @a2, SCR_WORLD_M
+                                                                                                    movi @a2, SCR_LOCAL_M
                                                                                                     a2 += t0
                                                                                                     a2 += scr
 
-                                                                                                    invoke _anim_mat4_mul
+                                                                                                    invoke m3d.mat4_mul
 
                                                                                                     t0 = idx
                                                                                                     t0 += SCR_WDONE
@@ -2528,22 +1847,22 @@ glb_apply_anim_buf:
                                                                                     end
 
                                                                                     // skin_m[idx] = world_m[anim_node] * IBM[idx]
-                                                                                    t0 = mem64[stack + frame.anim_node]
+                                                                                    t0 = idx
                                                                                     t0 <<= 7
-                                                                                    movi @a0, SCR_WORLD_M
+                                                                                    movi @a0, SCR_SKIN_M
                                                                                     a0 += t0
                                                                                     a0 += scr
 
-                                                                                    movi @a1, SCR_TMP_IBM
+                                                                                    t0 = mem64[stack + frame.anim_node]
+                                                                                    t0 <<= 7
+                                                                                    movi @a1, SCR_WORLD_M
+                                                                                    a1 += t0
                                                                                     a1 += scr
 
-                                                                                    t0 = idx
-                                                                                    t0 <<= 7
-                                                                                    movi @a2, SCR_SKIN_M
-                                                                                    a2 += t0
+                                                                                    movi @a2, SCR_TMP_IBM
                                                                                     a2 += scr
 
-                                                                                    invoke _anim_mat4_mul
+                                                                                    invoke m3d.mat4_mul
 
                                                                                     idx += 1
                                                                                     t0 = mem64[stack + frame.jcnt]
@@ -3244,10 +2563,9 @@ _anim_build_cache:
                                                                 end
                                                                 a0 = docp
                                                                 a1 = t0
-                                                                invoke _anim_json_tok_f64
-                                                                t0 = r0
-                                                                t1 = r1
-                                                                if t0 ~= 0 then
+                                                                invoke js.as_f64_bits
+                                                                t1 = r0
+                                                                if r1 ~= 0 then
                                                                     base = cache
                                                                     a0 = mem64[stack + frame.off_rest_t]
                                                                     base += a0
@@ -3287,10 +2605,9 @@ _anim_build_cache:
                                                                 end
                                                                 a0 = docp
                                                                 a1 = t0
-                                                                invoke _anim_json_tok_f64
-                                                                t0 = r0
-                                                                t1 = r1
-                                                                if t0 ~= 0 then
+                                                                invoke js.as_f64_bits
+                                                                t1 = r0
+                                                                if r1 ~= 0 then
                                                                     base = cache
                                                                     a0 = mem64[stack + frame.off_rest_r]
                                                                     base += a0
@@ -3329,10 +2646,9 @@ _anim_build_cache:
                                                                 end
                                                                 a0 = docp
                                                                 a1 = t0
-                                                                invoke _anim_json_tok_f64
-                                                                t0 = r0
-                                                                t1 = r1
-                                                                if t0 ~= 0 then
+                                                                invoke js.as_f64_bits
+                                                                t1 = r0
+                                                                if r1 ~= 0 then
                                                                     base = cache
                                                                     a0 = mem64[stack + frame.off_rest_s]
                                                                     base += a0
@@ -3897,32 +3213,32 @@ _anim_eval_cache:
             cur = mem64[stack + frame.num_nodes]
             while idx <u cur do
                 t1 = idx
-                a0 = 24
-                t1 *= a0
-                a0 = mem64[cache + AnimClipCache.scr_local_t]
+                t1 <<= 7
+                a0 = mem64[cache + AnimClipCache.scr_local_m]
                 a0 += t1
                 a0 += scr
 
                 t1 = idx
-                t1 <<= 5
-                a1 = mem64[cache + AnimClipCache.scr_local_r]
+                a1 = 24
+                t1 *= a1
+                a1 = mem64[cache + AnimClipCache.scr_local_t]
                 a1 += t1
                 a1 += scr
 
                 t1 = idx
-                a2 = 24
-                t1 *= a2
-                a2 = mem64[cache + AnimClipCache.scr_local_s]
+                t1 <<= 5
+                a2 = mem64[cache + AnimClipCache.scr_local_r]
                 a2 += t1
                 a2 += scr
 
                 t1 = idx
-                t1 <<= 7
-                a3 = mem64[cache + AnimClipCache.scr_local_m]
+                a3 = 24
+                t1 *= a3
+                a3 = mem64[cache + AnimClipCache.scr_local_s]
                 a3 += t1
                 a3 += scr
 
-                invoke _anim_trs_to_mat4
+                invoke m3d.mat4_from_trs
                 idx += 1
             end
 
@@ -3969,21 +3285,21 @@ _anim_eval_cache:
                                 // world_m[idx] = world_m[parent] * local_m[idx]
                                 t0 = t1
                                 t0 <<= 7
+                                a1 = mem64[cache + AnimClipCache.scr_world_m]
+                                a1 += t0
+                                a1 += scr
+
+                                t0 = idx
+                                t0 <<= 7
                                 a0 = mem64[cache + AnimClipCache.scr_world_m]
                                 a0 += t0
                                 a0 += scr
 
-                                t0 = idx
-                                t0 <<= 7
-                                a1 = mem64[cache + AnimClipCache.scr_local_m]
-                                a1 += t0
-                                a1 += scr
-
-                                a2 = mem64[cache + AnimClipCache.scr_world_m]
+                                a2 = mem64[cache + AnimClipCache.scr_local_m]
                                 a2 += t0
                                 a2 += scr
 
-                                invoke _anim_mat4_mul
+                                invoke m3d.mat4_mul
 
                                 t1 = 1
                                 mem8[scr + idx] = t1
@@ -4058,25 +3374,25 @@ _anim_eval_cache:
                 t0 <<= 2
                 t1 = mem32[base + t0]
 
-                a0 = t1
+                a0 = idx
                 a0 <<= 7
-                t0 = mem64[cache + AnimClipCache.scr_world_m]
+                t0 = mem64[cache + AnimClipCache.scr_skin_m]
                 a0 += t0
                 a0 += scr
 
-                a1 = idx
+                a1 = t1
                 a1 <<= 7
-                t0 = mem64[cache + AnimClipCache.off_ibm]
+                t0 = mem64[cache + AnimClipCache.scr_world_m]
                 a1 += t0
-                a1 += cache
+                a1 += scr
 
                 a2 = idx
                 a2 <<= 7
-                t0 = mem64[cache + AnimClipCache.scr_skin_m]
+                t0 = mem64[cache + AnimClipCache.off_ibm]
                 a2 += t0
-                a2 += scr
+                a2 += cache
 
-                invoke _anim_mat4_mul
+                invoke m3d.mat4_mul
                 idx += 1
             end
 

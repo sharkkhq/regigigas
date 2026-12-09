@@ -11,11 +11,12 @@ import "std/str.asm" as strings
 import "std/fmt.asm" as fmt
 import "std/parse.asm" as prs
 import "std/math_ops.asm" as mops
-import "std/math_f64.asm" as math
+import "std/math_f64_bits.asm" as fb
+import "std/gfx/math3d_f64.asm" as m3d
 import "std/os/linux.asm" as linux
 import "std/os/linux_fs.asm" as linux_fs
 import "std/os/epoll_linux.asm" as epl
-import "std/os/sync_linux.asm" as sync
+import "std/os/sync.asm" as sync
 import "std/os/thread_linux.asm" as thr
 import "std/atomic.asm" as atom
 import "std/json.asm" as js
@@ -1147,8 +1148,10 @@ emit mem.text
 emit strings.text
 emit fmt.text
 emit prs.text
+emit prs.text_fp
 emit mops.text
-emit math.text
+emit fb.text
+emit m3d.text
 emit linux.text
 emit linux_fs.text
 emit epl.text
@@ -1156,6 +1159,7 @@ emit sync.text
 emit thr.text
 emit atom.text
 emit js.text
+emit js.text_fp
 emit def.text
 emit png.text
 emit blake3.text
@@ -1174,7 +1178,6 @@ rx_end:
 
 ro_start:
 emit ro_local
-emit math.rodata
 emit def.rodata
 emit png.rodata
 emit iou.rodata

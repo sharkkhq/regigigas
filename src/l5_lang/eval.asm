@@ -1,7 +1,7 @@
 // src/l5_lang/eval.asm — Layer 5: Regigigas Script Lexer, Parser & Transactional Evaluator
 // Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, src/l2_core/store.asm,
 //               src/l2_core/edit_mesh.asm, std/abi/linux.asm, std/mem.asm, std/slab.asm,
-//               std/os/linux.asm, std/fmt.asm, std/fmt_float.asm, std/ds/bytebuf.asm
+//               std/os/linux.asm, std/fmt.asm, std/fmt_float.asm, std/parse.asm, std/ds/bytebuf.asm
 // Regions: rodata, text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 //
 // Supported M1 Regigigas Script Grammar:
@@ -39,6 +39,7 @@ import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/slab.asm" as slab
 import "std/os/linux.asm" as linux
+import "std/parse.asm" as prs
 import "std/ds/bytebuf.asm" as bb
 
 // ---- Unit Scale Constants (to meters, IEEE-754 f64 bits) ----
@@ -46,7 +47,6 @@ UNIT_MM_F64         = 0x3F50624DD2F1A9FC    // 0.001
 UNIT_CM_F64         = 0x3F847AE147AE147B    // 0.01
 UNIT_M_F64          = 0x3FF0000000000000    // 1.0
 UNIT_IN_F64         = 0x3F9A027525460AA6    // 0.0254
-F64_TEN             = 0x4024000000000000    // 10.0
 
 EVAL_MAX_VARS       = 64
 EVAL_MAX_LOCALS     = 16
@@ -232,14 +232,6 @@ contract _eval_find_mesh
     stack_net 0
 end
 
-contract _bb_push_str
-    inputs    abi.arg0, abi.arg1, abi.arg2
-    outputs   none
-    clobbers  abi.volatile_gp, flags
-    stack_max 64
-    stack_net 0
-end
-
 region rodata
 s_kw_units:      byte "units"
 s_kw_let:        byte "let"
@@ -360,15 +352,6 @@ end
 region text
 
 // ---- Small Formatting Helpers ----
-
-align 4
-_bb_push_str:
-    do
-        frame save abi.lr, align 16
-            invoke bb.push_bytes
-        end
-        ret
-    end
 
 align 4
 _span_eq_lit:
@@ -673,14 +656,14 @@ eval_observe_rev:
                 a0 = outb
                 addr @a1, s_obs_rev
                 a2 = 5
-                invoke _bb_push_str
+                invoke bb.push_bytes
                 a0 = outb
                 a1 = mem64[rev + abi0.Revision.revision_id]
                 invoke iou.bb_push_u64_dec
                 a0 = outb
                 addr @a1, s_obs_parts
                 a2 = 7
-                invoke _bb_push_str
+                invoke bb.push_bytes
                 a0 = outb
                 a1 = mem64[stack + frame.nrecs]
                 invoke iou.bb_push_u64_dec
@@ -721,12 +704,12 @@ eval_observe_rev:
                         a0 = outb
                         addr @a1, s_lint_bad
                         a2 = 11
-                        invoke _bb_push_str
+                        invoke bb.push_bytes
                         a0 = outb
                         a1 = rec
                         a1 += store.RecordChunk.name
                         a2 = mem32[rec + store.RecordChunk.name_len]
-                        invoke _bb_push_str
+                        invoke bb.push_bytes
                         a0 = outb
                         a1 = 10
                         invoke bb.push_u8
@@ -737,12 +720,12 @@ eval_observe_rev:
                     a1 = rec
                     a1 += store.RecordChunk.name
                     a2 = mem32[rec + store.RecordChunk.name_len]
-                    invoke _bb_push_str
+                    invoke bb.push_bytes
 
                     a0 = outb
                     addr @a1, s_obs_colon
                     a2 = 4
-                    invoke _bb_push_str
+                    invoke bb.push_bytes
                     a1 = mem32[leaf + abi0.MeshInvariants.v_count]
                     a0 = outb
                     invoke iou.bb_push_u64_dec
@@ -750,7 +733,7 @@ eval_observe_rev:
                     a0 = outb
                     addr @a1, s_obs_f
                     a2 = 3
-                    invoke _bb_push_str
+                    invoke bb.push_bytes
                     a1 = mem32[leaf + abi0.MeshInvariants.f_count]
                     a0 = outb
                     invoke iou.bb_push_u64_dec
@@ -764,12 +747,12 @@ eval_observe_rev:
                         addr @a1, s_obs_wt_bad
                         a2 = 7
                     end
-                    invoke _bb_push_str
+                    invoke bb.push_bytes
 
                     a0 = outb
                     addr @a1, s_obs_nm
                     a2 = 4
-                    invoke _bb_push_str
+                    invoke bb.push_bytes
                     a1 = mem32[leaf + abi0.MeshInvariants.nm_edges]
                     a0 = outb
                     invoke iou.bb_push_u64_dec
@@ -777,7 +760,7 @@ eval_observe_rev:
                     a0 = outb
                     addr @a1, s_obs_b
                     a2 = 3
-                    invoke _bb_push_str
+                    invoke bb.push_bytes
                     a1 = mem32[leaf + abi0.MeshInvariants.b_edges]
                     a0 = outb
                     invoke iou.bb_push_u64_dec
@@ -785,7 +768,7 @@ eval_observe_rev:
                     a0 = outb
                     addr @a1, s_obs_vol
                     a2 = 5
-                    invoke _bb_push_str
+                    invoke bb.push_bytes
                     a1 = mem64[leaf + abi0.MeshInvariants.volume]
                     a0 = outb
                     invoke iou.bb_push_f64_short
@@ -857,21 +840,21 @@ eval_observe_rev:
                         a0 = outb
                         addr @a1, s_obs_contact
                         a2 = 8
-                        invoke _bb_push_str
+                        invoke bb.push_bytes
                         a0 = outb
                         a1 = rec
                         a1 += store.RecordChunk.name
                         a2 = mem32[rec + store.RecordChunk.name_len]
-                        invoke _bb_push_str
+                        invoke bb.push_bytes
                         a0 = outb
                         addr @a1, s_obs_arrow
                         a2 = 5
-                        invoke _bb_push_str
+                        invoke bb.push_bytes
                         a0 = outb
                         a1 = leaf
                         a1 += store.RecordChunk.name
                         a2 = mem32[leaf + store.RecordChunk.name_len]
-                        invoke _bb_push_str
+                        invoke bb.push_bytes
 
                         t0 = mem64[stack + frame.i1]
                         a0 = outb
@@ -882,7 +865,7 @@ eval_observe_rev:
                             addr @a1, s_obs_over
                             a2 = 18
                         end
-                        invoke _bb_push_str
+                        invoke bb.push_bytes
                         a0 = outb
                         a1 = mem64[stack + frame.i0]
                         invoke iou.bb_push_f64_short
@@ -910,7 +893,7 @@ eval_observe_rev:
                     addr @a1, s_lint_ok
                     addr @a2, s_lint_ok_end
                     a2 -= a1
-                    invoke _bb_push_str
+                    invoke bb.push_bytes
                 end
             end
 
@@ -1096,7 +1079,7 @@ _eval_atom:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(neg: u64, intp: u64, frac: u64, fdiv: u64, val: u64, idp: u64, idl: u64, exp_neg: u64, exp_val: u64, pscale: u64, pbase: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(neg: u64, val: u64, idp: u64, idl: u64), align 16
             let sess @ abi.s0, cur @ abi.s1, src @ abi.s2, pos @ abi.s3, len @ abi.s4
             sess = a0
             cur = a1
@@ -1135,215 +1118,79 @@ _eval_atom:
                     t1 = mem8[src + pos]
                     if t1 >=u '0' then
                         if t1 <=u '9' then
-                            // Scan integer part
-                            t0 = 0
-                            while pos <u len do
-                                t1 = mem8[src + pos]
-                                if t1 <u '0' then
-                                    break
-                                elseif t1 >u '9' then
-                                    break
-                                end
-                                a0 = t0
-                                t0 <<= 3
-                                a0 <<= 1
-                                t0 += a0
-                                t1 -= '0'
-                                t0 += t1
-                                pos += 1
-                            end
-                            a0 = t0
-                            invoke fm.i64_to_f64
-                            mem64[stack + frame.val] = r0
+                            // Scan decimal + scientific notation f64 via std/parse.asm scan_f64_bits
+                            a0 = src
+                            a0 += pos
+                            a1 = src
+                            a1 += len
+                            invoke prs.scan_f64_bits
+                            if r0 == 0 then
+                                r1 = abi0.REGI_ERR_PARSE
+                            else
+                                mem64[stack + frame.val] = r1
+                                pos = r0
+                                pos -= src
+                                mem64[cur + EvalCur.pos] = pos
 
-                            // Optional fractional part '.digits'
-                            if pos <u len then
-                                t1 = mem8[src + pos]
-                                if t1 == '.' then
-                                    pos += 1
-                                    t0 = 0
-                                    movi @a0, fm.F64_ONE
-                                    mem64[stack + frame.fdiv] = a0
-                                    while pos <u len do
-                                        t1 = mem8[src + pos]
-                                        if t1 <u '0' then
-                                            break
-                                        elseif t1 >u '9' then
-                                            break
-                                        end
-                                        a0 = t0
-                                        t0 <<= 3
-                                        a0 <<= 1
-                                        t0 += a0
-                                        t1 -= '0'
-                                        t0 += t1
-                                        mem64[stack + frame.frac] = t0
-                                        a0 = mem64[stack + frame.fdiv]
-                                        movi @a1, F64_TEN
-                                        invoke fm.f64_mul
-                                        mem64[stack + frame.fdiv] = r0
-                                        t0 = mem64[stack + frame.frac]
-                                        pos += 1
-                                    end
-                                    a0 = t0
-                                    invoke fm.i64_to_f64
+                                // Check optional immediate unit suffix (mm|cm|m|in|deg)
+                                a0 = cur
+                                invoke _cur_scan_ident
+                                if r1 >u 0 then
+                                    mem64[stack + frame.idp] = r0
+                                    mem64[stack + frame.idl] = r1
                                     a0 := r0
-                                    a1 = mem64[stack + frame.fdiv]
-                                    invoke fm.f64_div
-                                    a1 = r0
-                                    a0 = mem64[stack + frame.val]
-                                    invoke fm.f64_add
-                                    mem64[stack + frame.val] = r0
-                                end
-                            end
-
-                            // Optional scientific notation exponent [eE][+-]?[0-9]+ BEFORE unit suffix!
-                            if pos <u len then
-                                t1 = mem8[src + pos]
-                                a0 = 0
-                                if t1 == 'e' then
-                                    a0 = 1
-                                elseif t1 == 'E' then
-                                    a0 = 1
-                                end
-                                if a0 ~= 0 then
-                                    a0 = pos
-                                    a0 += 1
-                                    t0 = 0
-                                    mem64[stack + frame.exp_neg] = t0
-                                    if a0 <u len then
-                                        t1 = mem8[src + a0]
-                                        if t1 == '-' then
-                                            t0 = 1
-                                            mem64[stack + frame.exp_neg] = t0
-                                            a0 += 1
-                                        elseif t1 == '+' then
-                                            a0 += 1
-                                        end
-                                    end
-                                    if a0 <u len then
-                                        t1 = mem8[src + a0]
-                                        if t1 >=u '0' then
-                                            if t1 <=u '9' then
-                                                pos = a0
-                                                t0 = 0
-                                                while pos <u len do
-                                                    t1 = mem8[src + pos]
-                                                    if t1 <u '0' then
-                                                        break
-                                                    elseif t1 >u '9' then
-                                                        break
-                                                    end
-                                                    if t0 <u 308 then
-                                                        a0 = t0
-                                                        t0 <<= 3
-                                                        a0 <<= 1
-                                                        t0 += a0
-                                                        t1 -= '0'
-                                                        t0 += t1
-                                                        if t0 >u 308 then
-                                                            t0 = 308
-                                                        end
-                                                    end
-                                                    pos += 1
-                                                end
-                                                mem64[stack + frame.exp_val] = t0
-                                                movi @t0, fm.F64_ONE
-                                                mem64[stack + frame.pscale] = t0
-                                                movi @t0, F64_TEN
-                                                mem64[stack + frame.pbase] = t0
-                                                t0 = mem64[stack + frame.exp_val]
-                                                while t0 >u 0 do
-                                                    t1 = t0
-                                                    t1 &= 1
-                                                    if t1 ~= 0 then
-                                                        a0 = mem64[stack + frame.pscale]
-                                                        a1 = mem64[stack + frame.pbase]
-                                                        invoke fm.f64_mul
-                                                        mem64[stack + frame.pscale] = r0
-                                                    end
-                                                    a0 = mem64[stack + frame.pbase]
-                                                    a1 = a0
-                                                    invoke fm.f64_mul
-                                                    mem64[stack + frame.pbase] = r0
-                                                    t0 = mem64[stack + frame.exp_val]
-                                                    t0 >>= 1
-                                                    mem64[stack + frame.exp_val] = t0
-                                                end
-                                                a0 = mem64[stack + frame.val]
-                                                a1 = mem64[stack + frame.pscale]
-                                                t0 = mem64[stack + frame.exp_neg]
-                                                if t0 ~= 0 then
-                                                    invoke fm.f64_div
-                                                else
-                                                    invoke fm.f64_mul
-                                                end
-                                                mem64[stack + frame.val] = r0
-                                            end
-                                        end
-                                    end
-                                end
-                            end
-                            mem64[cur + EvalCur.pos] = pos
-
-                            // Check optional immediate unit suffix (mm|cm|m|in|deg)
-                            a0 = cur
-                            invoke _cur_scan_ident
-                            if r1 >u 0 then
-                                mem64[stack + frame.idp] = r0
-                                mem64[stack + frame.idl] = r1
-                                a0 := r0
-                                a1 := r1
-                                addr @a2, s_kw_mm
-                                a3 = 2
-                                invoke _span_eq_lit
-                                if r0 ~= 0 then
-                                    a0 = mem64[stack + frame.val]
-                                    movi @a1, UNIT_MM_F64
-                                    invoke fm.f64_mul
-                                    mem64[stack + frame.val] = r0
-                                else
-                                    a0 = mem64[stack + frame.idp]
-                                    a1 = mem64[stack + frame.idl]
-                                    addr @a2, s_kw_cm
+                                    a1 := r1
+                                    addr @a2, s_kw_mm
                                     a3 = 2
                                     invoke _span_eq_lit
                                     if r0 ~= 0 then
                                         a0 = mem64[stack + frame.val]
-                                        movi @a1, UNIT_CM_F64
+                                        movi @a1, UNIT_MM_F64
                                         invoke fm.f64_mul
                                         mem64[stack + frame.val] = r0
                                     else
                                         a0 = mem64[stack + frame.idp]
                                         a1 = mem64[stack + frame.idl]
-                                        addr @a2, s_kw_in
+                                        addr @a2, s_kw_cm
                                         a3 = 2
                                         invoke _span_eq_lit
                                         if r0 ~= 0 then
                                             a0 = mem64[stack + frame.val]
-                                            movi @a1, UNIT_IN_F64
+                                            movi @a1, UNIT_CM_F64
                                             invoke fm.f64_mul
                                             mem64[stack + frame.val] = r0
+                                        else
+                                            a0 = mem64[stack + frame.idp]
+                                            a1 = mem64[stack + frame.idl]
+                                            addr @a2, s_kw_in
+                                            a3 = 2
+                                            invoke _span_eq_lit
+                                            if r0 ~= 0 then
+                                                a0 = mem64[stack + frame.val]
+                                                movi @a1, UNIT_IN_F64
+                                                invoke fm.f64_mul
+                                                mem64[stack + frame.val] = r0
+                                            end
+                                            // 'm' and 'deg' have scale 1.0 (no-op)
                                         end
-                                        // 'm' and 'deg' have scale 1.0 (no-op)
                                     end
+                                else
+                                    // No explicit suffix -> apply active session unit_scale!
+                                    a0 = mem64[stack + frame.val]
+                                    a1 = mem64[sess + EvalSession.unit_scale]
+                                    invoke fm.f64_mul
+                                    mem64[stack + frame.val] = r0
                                 end
-                            else
-                                // No explicit suffix -> apply active session unit_scale!
-                                a0 = mem64[stack + frame.val]
-                                a1 = mem64[sess + EvalSession.unit_scale]
-                                invoke fm.f64_mul
-                                mem64[stack + frame.val] = r0
-                            end
 
-                            a0 = mem64[stack + frame.val]
-                            t0 = mem64[stack + frame.neg]
-                            if t0 ~= 0 then
-                                invoke fm.f64_neg
-                                a0 := r0
+                                a0 = mem64[stack + frame.val]
+                                t0 = mem64[stack + frame.neg]
+                                if t0 ~= 0 then
+                                    invoke fm.f64_neg
+                                    a0 := r0
+                                end
+                                r0 := a0
+                                r1 = abi0.REGI_OK
                             end
-                            r0 := a0
-                            r1 = abi0.REGI_OK
                         else
                             // Identifier lookup in sess.vars_ptr
                             a0 = cur
@@ -4182,15 +4029,15 @@ eval_script:
                             a0 = outb
                             a1 = mem64[stack + frame.lhs_p]
                             a2 = mem64[stack + frame.lhs_l]
-                            invoke _bb_push_str
+                            invoke bb.push_bytes
                             a0 = outb
                             addr @a1, s_obs_arrow
                             a2 = 5
-                            invoke _bb_push_str
+                            invoke bb.push_bytes
                             a0 = outb
                             a1 = mem64[stack + frame.kw_p]
                             a2 = mem64[stack + frame.kw_l]
-                            invoke _bb_push_str
+                            invoke bb.push_bytes
                             t0 = mem64[stack + frame.arg_v0]
                             a0 = outb
                             if t0 == em.CONTACT_TOUCHING then
@@ -4203,7 +4050,7 @@ eval_script:
                                 addr @a1, s_obs_sep
                                 a2 = 16
                             end
-                            invoke _bb_push_str
+                            invoke bb.push_bytes
                             a0 = outb
                             a1 = mem64[stack + frame.arg_v1]
                             invoke iou.bb_push_f64_short
@@ -6281,7 +6128,7 @@ eval_script:
                     addr @a1, s_err_strict
                     addr @a2, s_err_strict_end
                     a2 -= a1
-                    invoke _bb_push_str
+                    invoke bb.push_bytes
                 else
                     t1 = abi0.REGI_ERR_INVAL
                     if t0 == t1 then
@@ -6289,12 +6136,12 @@ eval_script:
                         addr @a1, s_err_undef
                         addr @a2, s_err_undef_end
                         a2 -= a1
-                        invoke _bb_push_str
+                        invoke bb.push_bytes
                     else
                         a0 = outb
                         addr @a1, s_err_parse
                         a2 = 30
-                        invoke _bb_push_str
+                        invoke bb.push_bytes
                         a0 = outb
                         a1 = mem32[curp + EvalCur.line]
                         invoke iou.bb_push_u64_dec
@@ -6311,7 +6158,7 @@ eval_script:
                     a0 = outb
                     addr @a1, s_eval_ok
                     a2 = 3
-                    invoke _bb_push_str
+                    invoke bb.push_bytes
                 end
                 r0 = abi0.REGI_OK
             end

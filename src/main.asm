@@ -21,7 +21,8 @@ import "std/ds/seqlock.asm" as seqlock
 import "std/ds/spsc.asm" as spsc
 import "std/ds/bytebuf.asm" as bb
 import "std/math_f16.asm" as f16
-import "std/math_f64.asm" as math
+import "std/math_f64_bits.asm" as fb
+import "std/gfx/math3d_f64.asm" as m3d
 import "std/fmt.asm" as fmt
 import "std/fmt_float.asm" as ff
 import "std/parse.asm" as prs
@@ -30,15 +31,16 @@ import "std/enc/codec.asm" as codec
 import "std/compress/deflate.asm" as def
 import "std/compress/lz4.asm" as lz4
 import "std/gfx/png.asm" as png
+import "std/gfx/qoi.asm" as qoi
 import "std/gfx/font5x7.asm" as f57
 import "std/crypto/blake3.asm" as blake3
 import "std/hash/crc32c.asm" as crc32c
 import "std/storage/wal.asm" as wal
 import "std/os/linux.asm" as linux
 import "std/os/linux_fs.asm" as linux_fs
-import "std/os/linux_proc.asm" as lproc
+import "std/os/proc.asm" as proc
 import "std/os/epoll_linux.asm" as epl
-import "std/os/sync_linux.asm" as sync
+import "std/os/sync.asm" as sync
 import "std/os/thread_linux.asm" as thr
 import "std/os/wayland.asm" as wayland
 import "std/os/x11.asm" as x11c
@@ -46,7 +48,7 @@ import "std/os/linux_window.asm" as lwin
 import "std/net/http.asm" as http
 import "std/net/dns.asm" as dns
 import "std/net/ws.asm" as ws
-import "std/os/net_linux.asm" as net
+import "std/os/net.asm" as net
 import "std/cli_posix.asm" as cli
 
 import "l2_core/f64_ops.asm" as fm
@@ -484,15 +486,19 @@ emit seqlock.text
 emit spsc.text
 emit bb.text
 emit f16.text
-emit math.text
+emit fb.text
+emit m3d.text
 emit fmt.text
 emit ff.text
 emit prs.text
+emit prs.text_fp
 emit js.text
+emit js.text_fp
 emit codec.text
 emit def.text
 emit lz4.text
 emit png.text
+emit qoi.text
 emit f57.text
 emit blake3.text
 emit crc32c.text
@@ -501,7 +507,7 @@ emit linux.text
 emit linux.ipc
 emit linux.net
 emit linux_fs.text
-emit lproc.text
+emit proc.text
 emit epl.text
 emit sync.text
 emit thr.text
@@ -593,7 +599,6 @@ s_cold_spec:
     byte "Regigigas script: units mm; let w=20mm; _tmp=box(w,10mm,5mm); Pad=_tmp|move((0mm,0mm,2mm)); ?observe(); Named args use key:value. let persists; _ names are local. Primitives: box,cyl,cone,sphere,plane; place: move,rot,scale,on,align; finish: mat,mesh_intent. Queries: ?observe(),?lint(),?clearance(a,b). Inspect topic root for syntax and capabilities.\n"
 s_cold_spec_end:
 
-emit math.rodata
 emit codec.rodata
 emit def.rodata
 emit crc32c.rodata

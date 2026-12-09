@@ -17,7 +17,7 @@ import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
 import "std/ds/spsc.asm" as spsc
 import "std/os/linux.asm" as linux
-import "std/os/linux_proc.asm" as lproc
+import "std/os/proc.asm" as proc
 import "std/os/epoll_linux.asm" as epl
 
 // ---- Preview Bus Constants ----
@@ -394,7 +394,7 @@ preview_bus_enable_chan:
                             // Create non-blocking eventfd2 for epoll wakeups
                             a0 = 0
                             movi @a1, sys.EFD_NONBLOCK | sys.EFD_CLOEXEC
-                            invoke lproc.eventfd2
+                            invoke proc.eventfd2
                             if r0 <s 0 then
                                 a0 = buf
                                 movi @a1, PREVIEW_RING_BYTES

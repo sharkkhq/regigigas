@@ -13,7 +13,7 @@ import "std/ds/seqlock.asm" as seqlock
 import "std/ds/spsc.asm" as spsc
 import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
-import "std/os/linux_proc.asm" as lproc
+import "std/os/proc.asm" as proc
 import "std/os/epoll_linux.asm" as epl
 import "l2_core/store.asm" as store
 import "l7_runtime/preview/events.asm" as pev
@@ -516,7 +516,7 @@ run_layout_tests:
 emit mem.text
 emit atom.text
 emit linux.text
-emit lproc.text
+emit proc.text
 emit epl.text
 emit slab.text
 emit slab.linux

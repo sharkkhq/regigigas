@@ -19,13 +19,15 @@ import "std/slab.asm" as slab
 import "std/ds/seqlock.asm" as seqlock
 import "std/ds/bytebuf.asm" as bb
 import "std/math_f16.asm" as f16
-import "std/math_f64.asm" as math
+import "std/math_f64_bits.asm" as fb
+import "std/gfx/math3d_f64.asm" as m3d
 import "std/fmt.asm" as fmt
 import "std/fmt_float.asm" as ff
 import "std/parse.asm" as prs
 import "std/json.asm" as js
 import "std/compress/deflate.asm" as def
 import "std/gfx/png.asm" as png
+import "std/gfx/qoi.asm" as qoi
 import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
 import "std/os/linux_fs.asm" as linux_fs
@@ -404,13 +406,17 @@ emit slab.linux
 emit seqlock.text
 emit bb.text
 emit f16.text
-emit math.text
+emit fb.text
+emit m3d.text
 emit fmt.text
 emit ff.text
 emit prs.text
+emit prs.text_fp
 emit js.text
+emit js.text_fp
 emit def.text
 emit png.text
+emit qoi.text
 emit blake3.text
 emit linux.text
 emit linux_fs.text
@@ -452,7 +458,6 @@ s_spz_hdr: byte "NGSP", 2, 0, 0, 0, 4, 0, 0, 0, 0, 12, 0, 0
 s_pass:    byte "PASS: test_fuzz_cert (82,000 adversarial inputs across .blend 504.13, W^X tapes, QOI, SPZ v2, Script parser & WarpCage: 0 faults)\n"
 s_pass_end:
 
-emit math.rodata
 emit def.rodata
 emit png.rodata
 emit ev.rodata

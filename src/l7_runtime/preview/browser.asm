@@ -32,7 +32,7 @@ import "std/net/http.asm" as http
 import "std/net/ws.asm" as ws
 import "std/os/linux.asm" as linux
 import "std/os/epoll_linux.asm" as epl
-import "std/os/net_linux.asm" as net
+import "std/os/net.asm" as net
 import "std/os/thread_linux.asm" as thr
 
 // ---- Constants ----

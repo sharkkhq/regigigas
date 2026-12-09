@@ -15,7 +15,8 @@ import "std/ds/bytebuf.asm" as bb
 import "std/os/linux.asm" as linux
 import "std/os/linux_fs.asm" as linux_fs
 import "std/math_f16.asm" as f16
-import "std/math_f64.asm" as math
+import "std/math_f64_bits.asm" as fb
+import "std/gfx/math3d_f64.asm" as m3d
 import "std/fmt.asm" as fmt
 import "std/fmt_float.asm" as ff
 import "std/parse.asm" as prs
@@ -438,6 +439,7 @@ _test_script8:
                                 t0 = 21
                                 mem64[stack + frame.errc] = t0
                             else
+                                // 2. SciBox: 1e-3 * 1000 == 1.0, 2.5E+2 * 1e-2 == 2.5, 1e3mm == 1.0
                                 addr_stack @t0, frame.inv
                                 a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
                                 a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
@@ -446,6 +448,16 @@ _test_script8:
                                 if r0 ~= t0 then
                                     t0 = 22
                                     mem64[stack + frame.errc] = t0
+                                else
+                                    addr_stack @t0, frame.inv
+                                    a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
+                                    a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
+                                    invoke fm.f64_sub
+                                    movi @t0, 0x3FF0000000000000    // 1.0 (1e3mm)
+                                    if r0 ~= t0 then
+                                        t0 = 32
+                                        mem64[stack + frame.errc] = t0
+                                    end
                                 end
                             end
                         end
@@ -633,6 +645,31 @@ _test_script8:
                             end
                         end
                     end
+
+                    // 9. Malformed scientific notation ("10e") must return REGI_ERR_PARSE cleanly
+                    t0 = mem64[stack + frame.errc]
+                    if t0 == 0 then
+                        a0 = outb
+                        invoke bb.reset
+                        a0 = st
+                        a1 = tx
+                        movi @a2, store.STORE_ANY_BASE
+                        invoke store.store_tx_begin
+                        a0 = sess
+                        a1 = tx
+                        addr @a2, s_script_bad_sci
+                        addr @a3, s_script_bad_sci_end
+                        a3 -= a2
+                        a4 = outb
+                        invoke ev.eval_script
+                        if r0 >=s 0 then
+                            t0 = 33
+                            mem64[stack + frame.errc] = t0
+                        end
+                        a0 = st
+                        a1 = tx
+                        invoke store.store_tx_abort
+                    end
                 end
             end
 
@@ -651,11 +688,14 @@ emit slab.linux
 emit seqlock.text
 emit bb.text
 emit f16.text
-emit math.text
+emit fb.text
+emit m3d.text
 emit fmt.text
 emit ff.text
 emit prs.text
+emit prs.text_fp
 emit js.text
+emit js.text_fp
 emit def.text
 emit png.text
 emit blake3.text
@@ -719,8 +759,12 @@ s_script_csg:
 s_script_csg_end:
 
 s_script8:
-    byte "units m; ParenBox = box((1 + 2) * 3, 1, 1); SciBox = box(1e-3 * 1000, 2.5E+2 * 1e-2, 1); DotTorus = sdf.torus(1.0, 0.35); ModMirror = box(1, 1, 1) | move((1, 0, 0)) | mod.mirror(); HexBox = box(1, 1, 1) | mat(\"#FF8800\"); ClayBox = box(1, 1, 1) | mat(clay); AluBox = box(1, 1, 1) | mat(aluminum); SegCyl = cyl(1, 2, seg:12); FillSlab = stroke_fill(1.0, 0.2); DotFill = drawing.fill(1.0, 0.2) | swirl(0.5) | uv_unwrap(); AlignBox = box(1, 1, 1) | move((5, 0, 10)) | align(ParenBox, axis:z)"
+    byte "units m; ParenBox = box((1 + 2) * 3, 1, 1); SciBox = box(1e-3 * 1000, 2.5E+2 * 1e-2, 1e3mm); DotTorus = sdf.torus(1.0, 0.35); ModMirror = box(1, 1, 1) | move((1, 0, 0)) | mod.mirror(); HexBox = box(1, 1, 1) | mat(\"#FF8800\"); ClayBox = box(1, 1, 1) | mat(clay); AluBox = box(1, 1, 1) | mat(aluminum); SegCyl = cyl(1, 2, seg:12); FillSlab = stroke_fill(1.0, 0.2); DotFill = drawing.fill(1.0, 0.2) | swirl(0.5) | uv_unwrap(); AlignBox = box(1, 1, 1) | move((5, 0, 10)) | align(ParenBox, axis:z)"
 s_script8_end:
+
+s_script_bad_sci:
+    byte "BadSci = box(10e, 1, 1)"
+s_script_bad_sci_end:
 
 s_n_paren:   byte "ParenBox"
 s_n_sci:     byte "SciBox"
@@ -737,7 +781,6 @@ s_n_align:   byte "AlignBox"
 s_pass: byte "PASS: test_eval (Regigigas script units/let/_tmp/pipelines/?observe/?lint/?clearance + strict rollback + P0 relet/truncated + parens/sci/dotted/hex/seg/axis/fill/swirl/uv)\n"
 s_pass_end:
 
-emit math.rodata
 emit def.rodata
 emit png.rodata
 emit ev.rodata
