@@ -22,6 +22,7 @@ import "l3_domain/sdf/field.asm" as sdf
 import "l3_domain/sdf/mesh_sdf.asm" as msdf
 import "l3_domain/sdf/to_mesh.asm" as tm
 import "l3_domain/remesh.asm" as rm
+import "l3_domain/modifiers.asm" as mods
 
 ehdr:
 	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
@@ -307,92 +308,198 @@ run_tests:
 														elseif t0 >=u 200 then
 															r0 = 10
 														else
-															// ---- 5. Regression: empty mesh (vc=0) + large mesh (vc=30000 > old 28672 cap) ----
-															a0 = m1
-															invoke em.free
+															// Wave 5A: Verify QEM edge-collapse decimated sphere stays 100% WT=1, NM=0, B=0!
 															a0 = m2
-															invoke em.free
-															a0 = m1
-															a1 = 16
-															a2 = 16
-															invoke em.init
-															a0 = m2
-															a1 = 16
-															a2 = 16
-															invoke em.init
-															a0 = m1
-															a1 = m2
-															movi @a2, 0x3FE999999999999A
-															invoke rm.decimate_qem
-															if r0 ~= 0 then
-																r0 = 11
+															addr_stack @a1, frame.inv
+															invoke em.compute_invariants
+															addr_stack @a0, frame.inv
+															t0 = mem32[a0 + abi0.MeshInvariants.nm_edges]
+															if t0 ~= 0 then
+																r0 = 17
 															else
-																a0 = m1
-																invoke em.free
-																a0 = m2
-																invoke em.free
-																a0 = m1
-																movi @a1, 30000
-																a2 = 16
-																invoke em.init
-																a0 = m2
-																movi @a1, 256
-																movi @a2, 256
-																invoke em.init
-																// Add 3 triangle vertices + 29997 extra verts (> 28672 old fixed buffer cap!)
-																a0 = m1
-																a1 = 0
-																a2 = 0
-																a3 = 0
-																invoke em.add_vertex
-																a0 = m1
-																movi @a1, tm.QEF_F64_TWO
-																a2 = 0
-																a3 = 0
-																invoke em.add_vertex
-																a0 = m1
-																a1 = 0
-																movi @a2, tm.QEF_F64_TWO
-																a3 = 0
-																invoke em.add_vertex
-																a0 = m1
-																a1 = 0
-																a2 = 1
-																a3 = 2
-																a4 = 0
-																invoke em.add_triangle
-																k = 3
-																movi @t1, 30000
-																while k <u t1 do
-																	a0 = m1
-																	a1 = 0
-																	a2 = 0
-																	a3 = 0
-																	invoke em.add_vertex
-																	k += 1
-																	movi @t1, 30000
-																end
-																a0 = m1
-																a1 = m2
-																movi @a2, 0x3FE0000000000000    // cell_step = 0.5
-																invoke rm.decimate_qem
-																if r0 ~= 0 then
-																	r0 = 12
+																t0 = mem32[a0 + abi0.MeshInvariants.b_edges]
+																if t0 ~= 0 then
+																	r0 = 18
 																else
-																	t0 = mem32[m2 + abi0.EditMesh.tri_count]
+																	t0 = mem32[a0 + abi0.MeshInvariants.watertight]
 																	if t0 ~= 1 then
-																		r0 = 13
+																		r0 = 19
 																	else
+																		// ---- 4b. Wave 5A: Subdivided sphere (1152 tris) -> QEM decimate -> WT=1, NM=0, B=0, < 600 tris! ----
 																		a0 = m1
-																		invoke em.free
-																		a0 = m2
-																		invoke em.free
-																		a0 = 1
-																		addr @a1, s_pass
-																		addr @a2, s_pass_end
-																		a2 -= a1
-																		invoke linux.write_all
-																		r0 = 0
+																		invoke mods.subdivide_mid
+																		if r0 ~= 0 then
+																			r0 = 20
+																		else
+																			a0 = m2
+																			invoke em.free
+																			a0 = m2
+																			movi @a1, 2048
+																			movi @a2, 4096
+																			invoke em.init
+																			a0 = m1
+																			a1 = m2
+																			movi @a2, 0x3FE3333333333333 // cell_size = 0.6
+																			invoke rm.decimate_qem
+																			if r0 ~= 0 then
+																				r0 = 21
+																			else
+																				t0 = mem32[m2 + abi0.EditMesh.tri_count]
+																				movi @a1, 600
+																				if t0 <=u 40 then
+																					r0 = 22
+																				elseif t0 >=u a1 then
+																					r0 = 23
+																				else
+																					a0 = m2
+																					addr_stack @a1, frame.inv
+																					invoke em.compute_invariants
+																					addr_stack @a0, frame.inv
+																					t0 = mem32[a0 + abi0.MeshInvariants.nm_edges]
+																					if t0 ~= 0 then
+																						r0 = 24
+																					else
+																						t0 = mem32[a0 + abi0.MeshInvariants.b_edges]
+																						if t0 ~= 0 then
+																							r0 = 25
+																						else
+																							t0 = mem32[a0 + abi0.MeshInvariants.watertight]
+																							if t0 ~= 1 then
+																								r0 = 26
+																							else
+																								// ---- 4c. Wave 5A: Dynamic QEF extract_qef > 36^3 (44^3 box, pitch=0.055) -> WT=1, sharp corner > 0.995, > 10000 tris! ----
+																								a0 = m2
+																								invoke em.free
+																								a0 = m2
+																								movi @a1, 24576
+																								movi @a2, 49152
+																								invoke em.init
+																								addr_stack @a0, frame.df
+																								a1 = m2
+																								movi @a2, 0x3FAC28F5C28F5C29 // pitch = 0.055 -> 42^3 grid (> 36!)
+																								a3 = 1
+																								invoke tm.extract_qef
+																								if r0 ~= 0 then
+																									r0 = 27
+																								else
+																									a0 = m2
+																									addr_stack @a1, frame.inv
+																									invoke em.compute_invariants
+																									addr_stack @a0, frame.inv
+																									t0 = mem32[a0 + abi0.MeshInvariants.watertight]
+																									if t0 ~= 1 then
+																										r0 = 28
+																									else
+																										t0 = mem32[m2 + abi0.EditMesh.tri_count]
+																										movi @a1, 10000
+																										if t0 <u a1 then
+																											r0 = 29
+																										else
+																											a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_x]
+																											movi @a1, 0x3FEFD70A3D70A3D7 // 0.995
+																											invoke fm.cmp_gt
+																											if r0 == 0 then
+																												r0 = 30
+																											else
+																												// ---- 5. Regression: empty mesh (vc=0) + large mesh (vc=30000 > old 28672 cap) ----
+																												a0 = m1
+																												invoke em.free
+																												a0 = m2
+																												invoke em.free
+																												a0 = m1
+																												a1 = 16
+																												a2 = 16
+																												invoke em.init
+																												a0 = m2
+																												a1 = 16
+																												a2 = 16
+																												invoke em.init
+																												a0 = m1
+																												a1 = m2
+																												movi @a2, 0x3FE999999999999A
+																												invoke rm.decimate_qem
+																												if r0 ~= 0 then
+																													r0 = 11
+																												else
+																													a0 = m1
+																													invoke em.free
+																													a0 = m2
+																													invoke em.free
+																													a0 = m1
+																													movi @a1, 30000
+																													a2 = 16
+																													invoke em.init
+																													a0 = m2
+																													movi @a1, 256
+																													movi @a2, 256
+																													invoke em.init
+																													// Add 3 triangle vertices + 29997 extra verts (> 28672 old fixed buffer cap!)
+																													a0 = m1
+																													a1 = 0
+																													a2 = 0
+																													a3 = 0
+																													invoke em.add_vertex
+																													a0 = m1
+																													movi @a1, tm.QEF_F64_TWO
+																													a2 = 0
+																													a3 = 0
+																													invoke em.add_vertex
+																													a0 = m1
+																													a1 = 0
+																													movi @a2, tm.QEF_F64_TWO
+																													a3 = 0
+																													invoke em.add_vertex
+																													a0 = m1
+																													a1 = 0
+																													a2 = 1
+																													a3 = 2
+																													a4 = 0
+																													invoke em.add_triangle
+																													k = 3
+																													movi @t1, 30000
+																													while k <u t1 do
+																														a0 = m1
+																														a1 = 0
+																														a2 = 0
+																														a3 = 0
+																														invoke em.add_vertex
+																														k += 1
+																														movi @t1, 30000
+																													end
+																													a0 = m1
+																													a1 = m2
+																													movi @a2, 0x3FE0000000000000 // cell_step = 0.5
+																													invoke rm.decimate_qem
+																													if r0 ~= 0 then
+																														r0 = 12
+																													else
+																														t0 = mem32[m2 + abi0.EditMesh.tri_count]
+																														if t0 ~= 1 then
+																															r0 = 13
+																														else
+																															a0 = m1
+																															invoke em.free
+																															a0 = m2
+																															invoke em.free
+																															a0 = 1
+																															addr @a1, s_pass
+																															addr @a2, s_pass_end
+																															a2 -= a1
+																															invoke linux.write_all
+																															r0 = 0
+																														end
+																													end
+																												end
+																											end
+																										end
+																									end
+																								end
+																							end
+																						end
+																					end
+																				end
+																			end
+																		end
 																	end
 																end
 															end
@@ -430,6 +537,7 @@ emit sdf.text
 emit msdf.text
 emit tm.text
 emit rm.text
+emit mods.text
 
 align 0x1000
 rx_end:

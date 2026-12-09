@@ -31,6 +31,14 @@ F64_INV_SQRT2 = 0x3FE6A09E667F3BCD  // 1 / sqrt(2)
 F64_TAU       = 0x401921FB54442D18  // 2 * pi
 F64_EPS       = 0x3E112E0BE826D695  // 1e-9
 F64_BIG       = 0x42A2309CE5400000  // 1e13
+F64_PINCH_POS = 0x3EB0C6F7A0B5ED8D  // +1e-6 (resolved pinch corner outside value)
+SN_MAX_DIM    = 128                 // dynamic Surface Nets grid cap per axis (up to 128^3)
+
+// Sculta 256-entry MANIFOLD_MASK Q3 lookup table (bit m == 1 iff 2x2x2 sign config m is Q3 6-connected manifold!)
+MANIFOLD_MASK_Q3_0 = 0x8CAFCC8DA8ABFDBF  // configs   0..63
+MANIFOLD_MASK_Q3_1 = 0x80BF0000B0BBF0B1  // configs  64..127
+MANIFOLD_MASK_Q3_2 = 0x8D0FDD0D0000FD01  // configs 128..191
+MANIFOLD_MASK_Q3_3 = 0xFDBFD515B133F531  // configs 192..255
 
 // Domain context frame (64 bytes, 16-deep stack)
 struct SdfCtx, layout=c
@@ -98,10 +106,28 @@ contract sample_to_bricks
 	stack_net 0
 end
 
-// sdf_emit_dual_quads(arg0=*f64 vals, arg1=*u32 vids, arg2=*u64 dims[3]{nx,ny,nz}, arg3=*em.EditMesh out, arg4=mat_id)
+// _sdf_is_manifold_q3(arg0=mask_0_255) -> ret0=1 manifold / 0 pinched
+contract _sdf_is_manifold_q3
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+// sdf_enforce_manifold_q3(arg0=*f64 vals, arg1=*u64 dims[3]{nx,ny,nz}) -> ret0=total_flips
+contract enforce_manifold_q3
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 384
+	stack_net 0
+end
+
+// sdf_emit_dual_quads(arg0=*f64 vals, arg1=*u32 vids, arg2=*u64 dims[3]{nx,ny,nz}, arg3=*em.EditMesh out, arg4=mat_id) -> ret0=REGI_OK|err
 contract build_dual_quads
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-	outputs   none
+	outputs   abi.ret0
 	clobbers  abi.volatile, flags
 	stack_max 256
 	stack_net 0
@@ -2361,9 +2387,326 @@ sample_to_bricks:
 		ret
 	end
 
+// ---- Sculta 256-Entry MANIFOLD_MASK Q3 Lookup & Pinch-Free Sign-Grid Pre-Pass ----
+
+// _sdf_is_manifold_q3(arg0=mask_0_255) -> ret0=1 manifold / 0 pinched
+align 4
+_sdf_is_manifold_q3:
+	do
+		let m @ abi.arg0, r0 @ abi.ret0
+		let w @ abi.t0, b @ abi.t1
+
+		b = m
+		b >>= 6
+		b &= 3
+		if b == 0 then
+			movi @w, MANIFOLD_MASK_Q3_0
+		elseif b == 1 then
+			movi @w, MANIFOLD_MASK_Q3_1
+		elseif b == 2 then
+			movi @w, MANIFOLD_MASK_Q3_2
+		else
+			movi @w, MANIFOLD_MASK_Q3_3
+		end
+
+		b = m
+		b &= 63
+		r0 = b
+		r0 &= 32
+		if r0 ~= 0 then
+			w >>= 32
+		end
+		r0 = b
+		r0 &= 16
+		if r0 ~= 0 then
+			w >>= 16
+		end
+		r0 = b
+		r0 &= 8
+		if r0 ~= 0 then
+			w >>= 8
+		end
+		r0 = b
+		r0 &= 4
+		if r0 ~= 0 then
+			w >>= 4
+		end
+		r0 = b
+		r0 &= 2
+		if r0 ~= 0 then
+			w >>= 2
+		end
+		r0 = b
+		r0 &= 1
+		if r0 ~= 0 then
+			w >>= 1
+		end
+		w &= 1
+		r0 = w
+		ret
+	end
+
+// sdf_enforce_manifold_q3(arg0=*f64 vals, arg1=*u64 dims[3]{nx,ny,nz}) -> ret0=total_flips
+// Resolves every non-manifold 2x2x2 voxel configuration (edge/face checkerboard or vertex pinch)
+// by monotonically flipping the shallowest inside corner to +1e-6 (never touches positive outer border!).
+align 4
+enforce_manifold_q3:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nx: u64, ny: u64, nz: u64, ix: u64, iy: u64, iz: u64, pass: u64, flips: u64, total: u64, mask: u64, b: u64, bit_m: u64, best_c: u64, best_fix: u64, best_val: u64, cur_c: u64, cur_v: u64, cur_fix: u64), align 16
+			let valsp @ abi.s0, stride_y @ abi.s1, plane_s @ abi.s2, idx @ abi.s3, cidx @ abi.s4
+			valsp = a0
+			t0 = mem64[a1 + 0]
+			mem64[stack + frame.nx] = t0
+			stride_y = t0
+			t0 = mem64[a1 + 8]
+			mem64[stack + frame.ny] = t0
+			plane_s = t0
+			plane_s *= stride_y
+			t0 = mem64[a1 + 16]
+			mem64[stack + frame.nz] = t0
+
+			t0 = 0
+			mem64[stack + frame.total] = t0
+			mem64[stack + frame.pass] = t0
+
+			while t0 <u 32 do
+				t1 = 0
+				mem64[stack + frame.flips] = t1
+
+				t0 = 0
+				mem64[stack + frame.iz] = t0
+				t1 = mem64[stack + frame.nz]
+				t1 -= 1
+				while t0 <u t1 do
+					t0 = 0
+					mem64[stack + frame.iy] = t0
+					t1 = mem64[stack + frame.ny]
+					t1 -= 1
+					while t0 <u t1 do
+						t0 = 0
+						mem64[stack + frame.ix] = t0
+						t1 = mem64[stack + frame.nx]
+						t1 -= 1
+						while t0 <u t1 do
+							idx = mem64[stack + frame.iz]
+							idx *= plane_s
+							a0 = mem64[stack + frame.iy]
+							a0 *= stride_y
+							idx += a0
+							a0 = mem64[stack + frame.ix]
+							idx += a0
+
+							// Build 8-bit corner sign mask m (bit b = 1 iff corner b < 0)
+							a1 = 0
+							// b=0 (0,0,0)
+							a0 = idx
+							a0 <<= 3
+							t0 = mem64[valsp + a0]
+							t0 >>= 63
+							a1 |= t0
+							// b=1 (1,0,0)
+							a0 = idx
+							a0 += 1
+							a0 <<= 3
+							t0 = mem64[valsp + a0]
+							t0 >>= 63
+							t0 <<= 1
+							a1 |= t0
+							// b=2 (0,1,0)
+							a0 = idx
+							a0 += stride_y
+							a0 <<= 3
+							t0 = mem64[valsp + a0]
+							t0 >>= 63
+							t0 <<= 2
+							a1 |= t0
+							// b=3 (1,1,0)
+							a0 = idx
+							a0 += stride_y
+							a0 += 1
+							a0 <<= 3
+							t0 = mem64[valsp + a0]
+							t0 >>= 63
+							t0 <<= 3
+							a1 |= t0
+							// b=4 (0,0,1)
+							a0 = idx
+							a0 += plane_s
+							a0 <<= 3
+							t0 = mem64[valsp + a0]
+							t0 >>= 63
+							t0 <<= 4
+							a1 |= t0
+							// b=5 (1,0,1)
+							a0 = idx
+							a0 += plane_s
+							a0 += 1
+							a0 <<= 3
+							t0 = mem64[valsp + a0]
+							t0 >>= 63
+							t0 <<= 5
+							a1 |= t0
+							// b=6 (0,1,1)
+							a0 = idx
+							a0 += plane_s
+							a0 += stride_y
+							a0 <<= 3
+							t0 = mem64[valsp + a0]
+							t0 >>= 63
+							t0 <<= 6
+							a1 |= t0
+							// b=7 (1,1,1)
+							a0 = idx
+							a0 += plane_s
+							a0 += stride_y
+							a0 += 1
+							a0 <<= 3
+							t0 = mem64[valsp + a0]
+							t0 >>= 63
+							t0 <<= 7
+							a1 |= t0
+
+							mem64[stack + frame.mask] = a1
+							a0 = a1
+							invoke _sdf_is_manifold_q3
+							if r0 == 0 then
+								// Non-manifold cell! Select inside corner to flip to +1e-6:
+								// Prefer 1-flip manifold fix, breaking ties by largest val (closest to 0).
+								movi @t0, 0xFFFFFFFFFFFFFFFF
+								mem64[stack + frame.best_c] = t0
+								t0 = 0
+								mem64[stack + frame.best_fix] = t0
+								movi @t0, 0xC3E0000000000000        // -inf
+								mem64[stack + frame.best_val] = t0
+
+								t0 = 0
+								mem64[stack + frame.b] = t0
+								t1 = 1
+								mem64[stack + frame.bit_m] = t1
+								while t0 <u 8 do
+									a0 = mem64[stack + frame.mask]
+									a1 = mem64[stack + frame.bit_m]
+									t1 = a0
+									t1 &= a1
+									if t1 ~= 0 then
+										// Compute corner linear index cidx
+										cidx = idx
+										t1 = t0
+										t1 &= 1
+										cidx += t1
+										t1 = t0
+										t1 &= 2
+										if t1 ~= 0 then
+											cidx += stride_y
+										end
+										t1 = t0
+										t1 &= 4
+										if t1 ~= 0 then
+											cidx += plane_s
+										end
+										mem64[stack + frame.cur_c] = cidx
+										t1 = cidx
+										t1 <<= 3
+										t1 = mem64[valsp + t1]
+										mem64[stack + frame.cur_v] = t1
+
+										// Test if flipping this bit immediately yields a manifold Q3 config
+										a0 ^= a1
+										invoke _sdf_is_manifold_q3
+										mem64[stack + frame.cur_fix] = r0
+
+										// Compare (cur_fix, cur_v) > (best_fix, best_val)
+										t0 = mem64[stack + frame.best_c]
+										movi @t1, 0xFFFFFFFFFFFFFFFF
+										a1 = 0
+										if t0 == t1 then
+											a1 = 1
+										else
+											t0 = mem64[stack + frame.cur_fix]
+											t1 = mem64[stack + frame.best_fix]
+											if t0 >u t1 then
+												a1 = 1
+											elseif t0 == t1 then
+												a0 = mem64[stack + frame.cur_v]
+												a1 = mem64[stack + frame.best_val]
+												invoke fm.cmp_gt
+												a1 = r0
+											end
+										end
+										if a1 ~= 0 then
+											t0 = mem64[stack + frame.cur_c]
+											mem64[stack + frame.best_c] = t0
+											t0 = mem64[stack + frame.cur_fix]
+											mem64[stack + frame.best_fix] = t0
+											t0 = mem64[stack + frame.cur_v]
+											mem64[stack + frame.best_val] = t0
+										end
+									end
+
+									t0 = mem64[stack + frame.bit_m]
+									t0 <<= 1
+									mem64[stack + frame.bit_m] = t0
+									t0 = mem64[stack + frame.b]
+									t0 += 1
+									mem64[stack + frame.b] = t0
+								end
+
+								t0 = mem64[stack + frame.best_c]
+								movi @t1, 0xFFFFFFFFFFFFFFFF
+								if t0 ~= t1 then
+									t0 <<= 3
+									movi @t1, F64_PINCH_POS
+									mem64[valsp + t0] = t1
+									t0 = mem64[stack + frame.flips]
+									t0 += 1
+									mem64[stack + frame.flips] = t0
+								end
+							end
+
+							t0 = mem64[stack + frame.ix]
+							t0 += 1
+							mem64[stack + frame.ix] = t0
+							t1 = mem64[stack + frame.nx]
+							t1 -= 1
+						end
+						t0 = mem64[stack + frame.iy]
+						t0 += 1
+						mem64[stack + frame.iy] = t0
+						t1 = mem64[stack + frame.ny]
+						t1 -= 1
+					end
+					t0 = mem64[stack + frame.iz]
+					t0 += 1
+					mem64[stack + frame.iz] = t0
+					t1 = mem64[stack + frame.nz]
+					t1 -= 1
+				end
+
+				t0 = mem64[stack + frame.flips]
+				t1 = mem64[stack + frame.total]
+				t1 += t0
+				mem64[stack + frame.total] = t1
+				if t0 == 0 then
+					break
+				end
+
+				t0 = mem64[stack + frame.pass]
+				t0 += 1
+				mem64[stack + frame.pass] = t0
+			end
+
+			r0 = mem64[stack + frame.total]
+		end
+		ret
+	end
+
 // ---- Watertight Dual Surface Nets Contourer (sdf_to_mesh_surface_nets) ----
 // Extracts smooth, curved, strictly watertight (WT=1, NM=0, B=0) EditMesh from any DistanceField!
-// Grid cap: <= 48^3 corners (110,592 f64 samples = 884 KiB + 442 KiB vertex-id map = 1.4 MiB temp mmap).
+// Dynamic grid sizing up to 128^3 corners (exact page-aligned nx*ny*nz*12 B mmap) + Sculta MANIFOLD_MASK Q3 pre-pass!
 align 4
 to_mesh_surface_nets:
 	do
@@ -2371,12 +2714,14 @@ to_mesh_surface_nets:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(pt: u8[24], bmin: u64[3], dims: u64[3], nx: u64, ny: u64, nz: u64, pitch: u64, mat_id: u64, grid_sz: u64, vals_p: u64, vids_p: u64, ix: u64, iy: u64, iz: u64, sx: u64, sy: u64, sz: u64, ecnt: u64, c0: u64, c1: u64, v0: u64, v1: u64, v2: u64, v3: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(pt: u8[24], bmin: u64[3], dims: u64[3], nx: u64, ny: u64, nz: u64, pitch: u64, mat_id: u64, grid_sz: u64, vals_p: u64, vids_p: u64, ix: u64, iy: u64, iz: u64, sx: u64, sy: u64, sz: u64, ecnt: u64, c0: u64, c1: u64, v0: u64, v1: u64, v2: u64, v3: u64, rc: u64), align 16
 			let df @ abi.s0, mesh @ abi.s1, idx @ abi.s2, stride_y @ abi.s3
 			df = a0
 			mesh = a1
 			mem64[stack + frame.pitch] = a2
 			mem64[stack + frame.mat_id] = a3
+			t0 = abi0.REGI_OK
+			mem64[stack + frame.rc] = t0
 
 			// Expand bbox by 2*pitch on every side so closed fields are 100% strictly positive on grid border!
 			a0 = mem64[stack + frame.pitch]
@@ -2404,8 +2749,8 @@ to_mesh_surface_nets:
 			a0 := r0
 			invoke fm.to_i64_trunc
 			r0 += 2
-			if r0 >u 48 then
-				r0 = 48
+			if r0 >u SN_MAX_DIM then
+				r0 = SN_MAX_DIM
 			end
 			if r0 <u 4 then
 				r0 = 4
@@ -2432,8 +2777,8 @@ to_mesh_surface_nets:
 			a0 := r0
 			invoke fm.to_i64_trunc
 			r0 += 2
-			if r0 >u 48 then
-				r0 = 48
+			if r0 >u SN_MAX_DIM then
+				r0 = SN_MAX_DIM
 			end
 			if r0 <u 4 then
 				r0 = 4
@@ -2460,23 +2805,37 @@ to_mesh_surface_nets:
 			a0 := r0
 			invoke fm.to_i64_trunc
 			r0 += 2
-			if r0 >u 48 then
-				r0 = 48
+			if r0 >u SN_MAX_DIM then
+				r0 = SN_MAX_DIM
 			end
 			if r0 <u 4 then
 				r0 = 4
 			end
 			mem64[stack + frame.nz] = r0
 
-			// Allocate single temp mmap: 1.5 MiB (vals: 48^3 * 8 B + vids: 48^3 * 4 B)
-			movi @a0, 1572864
+			// Dynamically allocate exact page-aligned (nx * ny * nz * 12) bytes:
+			//   vals: N * 8 B (f64)  +  vids: N * 4 B (u32)
+			t0 = mem64[stack + frame.nx]
+			t1 = mem64[stack + frame.ny]
+			t0 *= t1
+			t1 = mem64[stack + frame.nz]
+			t0 *= t1                                // N = nx * ny * nz
+			a1 = t0
+			a1 <<= 3                                // vals_bytes = N * 8
+			mem64[stack + frame.c0] = a1
+			a0 = t0
+			a0 <<= 2                                // vids_bytes = N * 4
+			a0 += a1                                // N * 12
+			a0 += 4095
+			movi @t1, 0xFFFFFFFFFFFFF000
+			a0 &= t1
 			mem64[stack + frame.grid_sz] = a0
 			invoke vm.alloc_rw
 			if r0 == 0 then
 				r0 = abi0.REGI_ERR_OOM
 			else
 				mem64[stack + frame.vals_p] = r0
-				movi @t0, 1048576
+				t0 = mem64[stack + frame.c0]
 				r0 += t0
 				mem64[stack + frame.vids_p] = r0
 
@@ -2560,8 +2919,19 @@ to_mesh_surface_nets:
 					t1 = mem64[stack + frame.nz]
 				end
 
+				// 1b. Sculta MANIFOLD_MASK Q3 pre-pass: resolve all edge/vertex pinches before dual meshing!
+				t0 = mem64[stack + frame.nx]
+				mem64[stack + frame.dims + 0] = t0
+				t0 = mem64[stack + frame.ny]
+				mem64[stack + frame.dims + 8] = t0
+				t0 = mem64[stack + frame.nz]
+				mem64[stack + frame.dims + 16] = t0
+				a0 = mem64[stack + frame.vals_p]
+				addr_stack @a1, frame.dims
+				invoke enforce_manifold_q3
+
 				// 2. For every sign-change cell (ix, iy, iz) in [0..nx-2, 0..ny-2, 0..nz-2]:
-				//    average zero-crossing interpolation points on its 8 corners/edges -> smooth Surface Nets vertex!
+				//    project cell center onto zero isosurface -> smooth Surface Nets vertex!
 				t0 = 0
 				mem64[stack + frame.iz] = t0
 				t1 = mem64[stack + frame.nz]
@@ -2656,8 +3026,7 @@ to_mesh_surface_nets:
 
 							if a2 >u 0 then
 								if a2 <u 8 then
-									// Sign-change cell! Compute smooth Surface Nets vertex via trilinear gradient projection
-									// Start at cell center + 1 Newton step toward zero isosurface!
+									// Sign-change cell! Compute smooth Surface Nets vertex via Newton projection
 									a0 = mem64[stack + frame.ix]
 									invoke fm.from_i64
 									a0 := r0
@@ -2697,8 +3066,6 @@ to_mesh_surface_nets:
 									invoke fm.add
 									mem64[stack + frame.sz] = r0
 
-									// Compute cell center value d_c and central-difference gradient (gx, gy, gz) from 8 corners,
-									// then clamp projection inside cell [-0.45*pitch, +0.45*pitch] -> smooth curved surface!
 									addr_stack @a0, frame.pt
 									t0 = mem64[stack + frame.sx]
 									mem64[a0 + fm.Vec3f64.x] = t0
@@ -2795,7 +3162,6 @@ to_mesh_surface_nets:
 									movi @a1, F64_EPS
 									a0 := r0
 									invoke fm.max
-									// step = clamp(f(center) / ||g||^2, -0.45*pitch, +0.45*pitch)
 									a1 = r0
 									a0 = mem64[stack + frame.c0]
 									invoke fm.div
@@ -2845,6 +3211,10 @@ to_mesh_surface_nets:
 									a2 = mem64[stack + frame.sy]
 									a3 = mem64[stack + frame.sz]
 									invoke em.add_vertex
+									if r0 <s 0 then
+										mem64[stack + frame.rc] = r0
+										break
+									end
 									t0 = idx
 									t0 <<= 2
 									t1 = mem64[stack + frame.vids_p]
@@ -2858,11 +3228,19 @@ to_mesh_surface_nets:
 							t1 = mem64[stack + frame.nx]
 							t1 -= 1
 						end
+						t0 = mem64[stack + frame.rc]
+						if t0 ~= abi0.REGI_OK then
+							break
+						end
 						t0 = mem64[stack + frame.iy]
 						t0 += 1
 						mem64[stack + frame.iy] = t0
 						t1 = mem64[stack + frame.ny]
 						t1 -= 1
+					end
+					t0 = mem64[stack + frame.rc]
+					if t0 ~= abi0.REGI_OK then
+						break
 					end
 					t0 = mem64[stack + frame.iz]
 					t0 += 1
@@ -2872,40 +3250,38 @@ to_mesh_surface_nets:
 				end
 
 				// 3. Emit oriented quads (2 tris) for every interior grid edge (X, Y, Z) with a sign flip!
-				//    Because border is strictly positive, every sign-change edge has all 4 surrounding cells valid -> WT=1!
-				t0 = mem64[stack + frame.nx]
-				mem64[stack + frame.dims + 0] = t0
-				t0 = mem64[stack + frame.ny]
-				mem64[stack + frame.dims + 8] = t0
-				t0 = mem64[stack + frame.nz]
-				mem64[stack + frame.dims + 16] = t0
-				a0 = mem64[stack + frame.vals_p]
-				a1 = mem64[stack + frame.vids_p]
-				addr_stack @a2, frame.dims
-				a3 = mesh
-				a4 = mem64[stack + frame.mat_id]
-				invoke build_dual_quads
+				t0 = mem64[stack + frame.rc]
+				if t0 == abi0.REGI_OK then
+					a0 = mem64[stack + frame.vals_p]
+					a1 = mem64[stack + frame.vids_p]
+					addr_stack @a2, frame.dims
+					a3 = mesh
+					a4 = mem64[stack + frame.mat_id]
+					invoke build_dual_quads
+					mem64[stack + frame.rc] = r0
+				end
 
 				// Free temp mmap!
 				a0 = mem64[stack + frame.vals_p]
 				a1 = mem64[stack + frame.grid_sz]
 				invoke vm.free
-				r0 = abi0.REGI_OK
+				r0 = mem64[stack + frame.rc]
 			end
 		end
 		ret
 	end
 
 // ---- Shared Dual-Grid Quad Emitter (Surface Nets, QEF Analytic Contourer, Mesh-SDF Voxel Remesher) ----
-// Emits 2 oriented triangles for every interior +X/+Y/+Z grid edge with a sign flip.
-// sdf_emit_dual_quads(arg0=*f64 vals, arg1=*u32 vids, arg2=*u64 dims[3]{nx,ny,nz}, arg3=*em.EditMesh out, arg4=mat_id)
+// Emits 2 oriented triangles for every interior +X/+Y/+Z grid edge with a sign flip; checks em.add_triangle errors!
+// sdf_emit_dual_quads(arg0=*f64 vals, arg1=*u32 vids, arg2=*u64 dims[3]{nx,ny,nz}, arg3=*em.EditMesh out, arg4=mat_id) -> ret0=REGI_OK|err
 align 4
 build_dual_quads:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(vals_p: u64, vids_p: u64, nx: u64, ny: u64, nz: u64, mat_id: u64, ix: u64, iy: u64, iz: u64, c0: u64, v0: u64, v1: u64, v2: u64, v3: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(vals_p: u64, vids_p: u64, nx: u64, ny: u64, nz: u64, mat_id: u64, ix: u64, iy: u64, iz: u64, c0: u64, v0: u64, v1: u64, v2: u64, v3: u64, rc: u64), align 16
 			let mesh @ abi.s0, idx @ abi.s1, stride_y @ abi.s2, plane_s @ abi.s3
 			mem64[stack + frame.vals_p] = a0
 			mem64[stack + frame.vids_p] = a1
@@ -2920,6 +3296,8 @@ build_dual_quads:
 			mem64[stack + frame.nz] = t0
 			mesh = a3
 			mem64[stack + frame.mat_id] = a4
+			t0 = abi0.REGI_OK
+			mem64[stack + frame.rc] = t0
 
 			t0 = 1
 			mem64[stack + frame.iz] = t0
@@ -2983,7 +3361,6 @@ build_dual_quads:
 							a0 = mem32[a2 + a0]
 							mem64[stack + frame.v3] = a0
 
-							// If c0==1 (inside->outside along +X), outward normal is +X -> CCW (v0, v1, v2, v3)
 							if t0 ~= 0 then
 								a0 = mesh
 								a1 = mem64[stack + frame.v0]
@@ -2991,12 +3368,20 @@ build_dual_quads:
 								a3 = mem64[stack + frame.v2]
 								a4 = mem64[stack + frame.mat_id]
 								invoke em.add_triangle
+								if r0 <s 0 then
+									mem64[stack + frame.rc] = r0
+									break
+								end
 								a0 = mesh
 								a1 = mem64[stack + frame.v0]
 								a2 = mem64[stack + frame.v2]
 								a3 = mem64[stack + frame.v3]
 								a4 = mem64[stack + frame.mat_id]
 								invoke em.add_triangle
+								if r0 <s 0 then
+									mem64[stack + frame.rc] = r0
+									break
+								end
 							else
 								a0 = mesh
 								a1 = mem64[stack + frame.v0]
@@ -3004,12 +3389,20 @@ build_dual_quads:
 								a3 = mem64[stack + frame.v1]
 								a4 = mem64[stack + frame.mat_id]
 								invoke em.add_triangle
+								if r0 <s 0 then
+									mem64[stack + frame.rc] = r0
+									break
+								end
 								a0 = mesh
 								a1 = mem64[stack + frame.v0]
 								a2 = mem64[stack + frame.v3]
 								a3 = mem64[stack + frame.v2]
 								a4 = mem64[stack + frame.mat_id]
 								invoke em.add_triangle
+								if r0 <s 0 then
+									mem64[stack + frame.rc] = r0
+									break
+								end
 							end
 						end
 
@@ -3051,12 +3444,20 @@ build_dual_quads:
 								a3 = mem64[stack + frame.v2]
 								a4 = mem64[stack + frame.mat_id]
 								invoke em.add_triangle
+								if r0 <s 0 then
+									mem64[stack + frame.rc] = r0
+									break
+								end
 								a0 = mesh
 								a1 = mem64[stack + frame.v0]
 								a2 = mem64[stack + frame.v2]
 								a3 = mem64[stack + frame.v3]
 								a4 = mem64[stack + frame.mat_id]
 								invoke em.add_triangle
+								if r0 <s 0 then
+									mem64[stack + frame.rc] = r0
+									break
+								end
 							else
 								a0 = mesh
 								a1 = mem64[stack + frame.v0]
@@ -3064,12 +3465,20 @@ build_dual_quads:
 								a3 = mem64[stack + frame.v1]
 								a4 = mem64[stack + frame.mat_id]
 								invoke em.add_triangle
+								if r0 <s 0 then
+									mem64[stack + frame.rc] = r0
+									break
+								end
 								a0 = mesh
 								a1 = mem64[stack + frame.v0]
 								a2 = mem64[stack + frame.v3]
 								a3 = mem64[stack + frame.v2]
 								a4 = mem64[stack + frame.mat_id]
 								invoke em.add_triangle
+								if r0 <s 0 then
+									mem64[stack + frame.rc] = r0
+									break
+								end
 							end
 						end
 
@@ -3111,12 +3520,20 @@ build_dual_quads:
 								a3 = mem64[stack + frame.v2]
 								a4 = mem64[stack + frame.mat_id]
 								invoke em.add_triangle
+								if r0 <s 0 then
+									mem64[stack + frame.rc] = r0
+									break
+								end
 								a0 = mesh
 								a1 = mem64[stack + frame.v0]
 								a2 = mem64[stack + frame.v2]
 								a3 = mem64[stack + frame.v3]
 								a4 = mem64[stack + frame.mat_id]
 								invoke em.add_triangle
+								if r0 <s 0 then
+									mem64[stack + frame.rc] = r0
+									break
+								end
 							else
 								a0 = mesh
 								a1 = mem64[stack + frame.v0]
@@ -3124,12 +3541,20 @@ build_dual_quads:
 								a3 = mem64[stack + frame.v1]
 								a4 = mem64[stack + frame.mat_id]
 								invoke em.add_triangle
+								if r0 <s 0 then
+									mem64[stack + frame.rc] = r0
+									break
+								end
 								a0 = mesh
 								a1 = mem64[stack + frame.v0]
 								a2 = mem64[stack + frame.v3]
 								a3 = mem64[stack + frame.v2]
 								a4 = mem64[stack + frame.mat_id]
 								invoke em.add_triangle
+								if r0 <s 0 then
+									mem64[stack + frame.rc] = r0
+									break
+								end
 							end
 						end
 
@@ -3139,11 +3564,19 @@ build_dual_quads:
 						t1 = mem64[stack + frame.nx]
 						t1 -= 1
 					end
+					t0 = mem64[stack + frame.rc]
+					if t0 ~= abi0.REGI_OK then
+						break
+					end
 					t0 = mem64[stack + frame.iy]
 					t0 += 1
 					mem64[stack + frame.iy] = t0
 					t1 = mem64[stack + frame.ny]
 					t1 -= 1
+				end
+				t0 = mem64[stack + frame.rc]
+				if t0 ~= abi0.REGI_OK then
+					break
 				end
 				t0 = mem64[stack + frame.iz]
 				t0 += 1
@@ -3151,6 +3584,7 @@ build_dual_quads:
 				t1 = mem64[stack + frame.nz]
 				t1 -= 1
 			end
+			r0 = mem64[stack + frame.rc]
 		end
 		ret
 	end

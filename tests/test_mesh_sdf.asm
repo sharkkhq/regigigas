@@ -59,7 +59,7 @@ run_tests:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0
 
-		frame save abi.lr, abi.s0, locals(pt: u8[24], hit: u8[64], uvs: u64[6], out_uv: u64[2]), align 16
+		frame save abi.lr, abi.s0, locals(pt: u8[24], hit: u8[64], hit2: u8[64], bvh: u8[64], pts3: u8[72], dists3: u64[3], uvs: u64[6], out_uv: u64[2]), align 16
 			let msh @ abi.s0
 			addr @msh, g_mesh
 
@@ -155,14 +155,113 @@ run_tests:
 							if t0 >=u 12 then
 								r0 = 5
 							else
+								// 5. Wave 5A: Multi-level BVH2 on 16x10 Sphere (288 tris) + eval_mesh_batch + bit-exact match!
 								a0 = msh
 								invoke em.free
-								a0 = 1
-								addr @a1, s_pass
-								addr @a2, s_pass_end
-								a2 -= a1
-								invoke linux.write_all
-								r0 = 0
+								a0 = msh
+								movi @a1, 0x4000000000000000        // r = 2.0
+								a2 = 16
+								a3 = 10
+								invoke em.make_sphere
+
+								a0 = msh
+								addr_stack @a1, frame.bvh
+								invoke msdf.bvh_build
+								if r0 ~= 0 then
+									r0 = 6
+								else
+									addr_stack @a0, frame.bvh
+									t0 = mem32[a0 + msdf.MeshBvh.node_count]
+									if t0 <u 20 then
+										r0 = 7
+									else
+										// Query (0, 0, 0) via bvh_eval & eval_mesh -> bit-exact signed_dist & winding_sum!
+										addr_stack @a0, frame.pt
+										t0 = 0
+										mem64[a0 + 0] = t0
+										mem64[a0 + 8] = t0
+										mem64[a0 + 16] = t0
+										addr_stack @a0, frame.bvh
+										addr_stack @a1, frame.pt
+										addr_stack @a2, frame.hit
+										invoke msdf.bvh_eval
+										a0 = msh
+										addr_stack @a1, frame.pt
+										addr_stack @a2, frame.hit2
+										invoke msdf.eval_mesh
+										addr_stack @a0, frame.hit
+										addr_stack @a1, frame.hit2
+										t0 = mem64[a0 + msdf.MeshSdfHit.signed_dist]
+										a2 = mem64[a1 + msdf.MeshSdfHit.signed_dist]
+										if t0 ~= a2 then
+											r0 = 8
+										else
+											t0 = mem64[a0 + msdf.MeshSdfHit.winding_sum]
+											a2 = mem64[a1 + msdf.MeshSdfHit.winding_sum]
+											if t0 ~= a2 then
+												r0 = 9
+											else
+												addr_stack @a0, frame.bvh
+												invoke msdf.bvh_free
+
+												// Batch query: [(0,0,0), (3.5,0,0), (2.0,0,0)] -> [-1.95..-2.0, +1.5, 0.0]
+												addr_stack @a0, frame.pts3
+												a1 = 72
+												invoke mem.zero
+												addr_stack @a0, frame.pts3
+												movi @t0, 0x400C000000000000    // 3.5
+												mem64[a0 + 24] = t0
+												movi @t0, 0x4000000000000000    // 2.0
+												mem64[a0 + 48] = t0
+
+												a0 = msh
+												addr_stack @a1, frame.pts3
+												a2 = 3
+												addr_stack @a3, frame.dists3
+												invoke msdf.eval_mesh_batch
+												if r0 ~= 0 then
+													r0 = 10
+												else
+													// dists3[0] < -1.9 (inside sphere)
+													addr_stack @a0, frame.dists3
+													a0 = mem64[a0 + 0]
+													movi @a1, 0xBFFE666666666666 // -1.9
+													invoke fm.cmp_lt
+													if r0 == 0 then
+														r0 = 11
+													else
+														// dists3[1] ~ +1.5 (outside sphere at x=3.5, vertex at (2,0,0))
+														addr_stack @a0, frame.dists3
+														a0 = mem64[a0 + 8]
+														movi @a1, 0x3FF8000000000000 // +1.5
+														invoke _near
+														if r0 == 0 then
+															r0 = 12
+														else
+															// dists3[2] == 0.0 (on vertex (2,0,0))
+															addr_stack @a0, frame.dists3
+															a0 = mem64[a0 + 16]
+															a1 = 0
+															invoke _near
+															if r0 == 0 then
+																r0 = 13
+															else
+																a0 = msh
+																invoke em.free
+																a0 = 1
+																addr @a1, s_pass
+																addr @a2, s_pass_end
+																a2 -= a1
+																invoke linux.write_all
+																r0 = 0
+															end
+														end
+													end
+												end
+											end
+										end
+									end
+								end
 							end
 						end
 					end

@@ -259,14 +259,190 @@ run_tests:
 												if r0 ~= t0 then
 													r0 = 11
 												else
+													// ---- 4. Wave 5A: Loop Smooth Subsurf on Box(2,2,2) -> WT=1, NM=0, B=0, 48 tris, vol < 8.0! ----
 													a0 = msh
 													invoke em.free
-													a0 = 1
-													addr @a1, s_pass
-													addr @a2, s_pass_end
-													a2 -= a1
-													invoke linux.write_all
-													r0 = 0
+													a0 = msh
+													movi @a1, 0x4000000000000000
+													movi @a2, 0x4000000000000000
+													movi @a3, 0x4000000000000000
+													invoke em.make_box
+													a0 = mods.ModKind.SUBSURF
+													a1 = msh
+													a2 = 0
+													a3 = 0
+													a4 = 0
+													invoke mods.apply_mesh
+													if r0 ~= 0 then
+														r0 = 12
+													else
+														a0 = msh
+														addr_stack @a1, frame.inv
+														invoke em.compute_invariants
+														addr_stack @a0, frame.inv
+														t0 = mem32[a0 + abi0.MeshInvariants.watertight]
+														if t0 ~= 1 then
+															r0 = 13
+														else
+															t0 = mem32[a0 + abi0.MeshInvariants.nm_edges]
+															if t0 ~= 0 then
+																r0 = 14
+															else
+																t0 = mem32[a0 + abi0.MeshInvariants.b_edges]
+																if t0 ~= 0 then
+																	r0 = 15
+																else
+																	t0 = mem32[msh + abi0.EditMesh.tri_count]
+																	if t0 ~= 48 then
+																		r0 = 16
+																	else
+																		// Volume must be strictly < 8.0 (corners round inward!) and > 4.0
+																		addr_stack @a0, frame.inv
+																		a0 = mem64[a0 + abi0.MeshInvariants.volume]
+																		movi @a1, 0x4020000000000000        // 8.0
+																		invoke fm.cmp_lt
+																		if r0 == 0 then
+																			r0 = 17
+																		else
+																			addr_stack @a0, frame.inv
+																			a0 = mem64[a0 + abi0.MeshInvariants.volume]
+																			movi @a1, 0x4010000000000000    // 4.0
+																			invoke fm.cmp_gt
+																			if r0 == 0 then
+																				r0 = 18
+																			else
+																				// ---- 5. Wave 5A: Real BEND on subdivided box -> WT=1, NM=0, B=0, bbox_max_y > 1.05! ----
+																				a0 = mods.ModKind.BEND
+																				a1 = msh
+																				movi @a2, 0x3FF0000000000000 // 1.0 rad
+																				a3 = 0
+																				a4 = 0
+																				invoke mods.apply_mesh
+																				if r0 ~= 0 then
+																					r0 = 19
+																				else
+																					a0 = msh
+																					addr_stack @a1, frame.inv
+																					invoke em.compute_invariants
+																					addr_stack @a0, frame.inv
+																					t0 = mem32[a0 + abi0.MeshInvariants.watertight]
+																					if t0 ~= 1 then
+																						r0 = 20
+																					else
+																						a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_y]
+																						movi @a1, 0x3FF0CCCCCCCCCCCD // 1.05
+																						invoke fm.cmp_gt
+																						if r0 == 0 then
+																							r0 = 21
+																						else
+																							// ---- 6. Wave 5A: Flush Symmetry-Plane Welding MIRROR (box(2,2,2) | move(1,0,0) -> comps==1, WT=1, vol==16.0!) ----
+																							a0 = msh
+																							invoke em.free
+																							a0 = msh
+																							movi @a1, 0x4000000000000000
+																							movi @a2, 0x4000000000000000
+																							movi @a3, 0x4000000000000000
+																							invoke em.make_box
+																							a0 = msh
+																							movi @a1, 0x3FF0000000000000 // x = +1.0 (flush with X=0!)
+																							a2 = 0
+																							a3 = 0
+																							invoke em.move
+																							a0 = mods.ModKind.MIRROR
+																							a1 = msh
+																							a2 = 0
+																							a3 = 0
+																							a4 = 1                       // X axis
+																							invoke mods.apply_mesh
+																							if r0 ~= 0 then
+																								r0 = 22
+																							else
+																								a0 = msh
+																								addr_stack @a1, frame.inv
+																								invoke em.compute_invariants
+																								addr_stack @a0, frame.inv
+																								t0 = mem32[a0 + abi0.MeshInvariants.watertight]
+																								if t0 ~= 1 then
+																									r0 = 23
+																								else
+																									t0 = mem32[a0 + abi0.MeshInvariants.comps]
+																									if t0 ~= 1 then
+																										r0 = 24
+																									else
+																										t0 = mem32[msh + abi0.EditMesh.tri_count]
+																										if t0 ~= 20 then
+																											r0 = 25
+																										else
+																											// |vol - 16.0| < 1e-6
+																											addr_stack @a0, frame.inv
+																											a0 = mem64[a0 + abi0.MeshInvariants.volume]
+																											movi @a1, 0x4030000000000000 // 16.0
+																											invoke fm.sub
+																											a0 := r0
+																											invoke fm.abs
+																											a0 := r0
+																											movi @a1, 0x3EB0C6F7A0B5ED8D // 1e-6
+																											invoke fm.cmp_lt
+																											if r0 == 0 then
+																												r0 = 26
+																											else
+																												// ---- 7. Wave 5A: 3D ARRAY with dz=5.0 packed in p2 -> bbox_max_z > 5.99, WT=1! ----
+																												a0 = msh
+																												invoke em.free
+																												a0 = msh
+																												movi @a1, 0x4000000000000000
+																												movi @a2, 0x4000000000000000
+																												movi @a3, 0x4000000000000000
+																												invoke em.make_box
+																												a0 = mods.ModKind.ARRAY
+																												a1 = msh
+																												a2 = 0                       // dx = 0.0
+																												a3 = 0                       // dy = 0.0
+																												movi @a4, 0x40A0000000000002 // dz=5.0f (0x40A00000) | count=2
+																												invoke mods.apply_mesh
+																												if r0 ~= 0 then
+																													r0 = 27
+																												else
+																													a0 = msh
+																													addr_stack @a1, frame.inv
+																													invoke em.compute_invariants
+																													addr_stack @a0, frame.inv
+																													t0 = mem32[a0 + abi0.MeshInvariants.watertight]
+																													if t0 ~= 1 then
+																														r0 = 28
+																													else
+																														a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_z]
+																														movi @a1, 0x4017F5C28F5C28F6 // 5.99
+																														invoke fm.cmp_gt
+																														if r0 == 0 then
+																															r0 = 29
+																														else
+																															a0 = msh
+																															invoke em.free
+																															a0 = 1
+																															addr @a1, s_pass
+																															addr @a2, s_pass_end
+																															a2 -= a1
+																															invoke linux.write_all
+																															r0 = 0
+																														end
+																													end
+																												end
+																											end
+																										end
+																									end
+																								end
+																							end
+																						end
+																					end
+																				end
+																			end
+																		end
+																	end
+																end
+															end
+														end
+													end
 												end
 											end
 										end

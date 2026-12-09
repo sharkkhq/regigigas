@@ -80,12 +80,21 @@ contract deform_twist_taper
 	stack_net 0
 end
 
-// _mod_find_or_add_vert(arg0=*EditMesh, arg1=*EdgeMap, arg2=mask, arg3=u, arg4=v) -> ret0=mid_vert_idx
+// _mod_find_or_add_vert(arg0=*EditMesh, arg1=*EdgeMap, arg2=mask, arg3=u, arg4=v, arg5=opp) -> ret0=mid_vert_idx
 contract _mod_find_or_add_vert
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
 	stack_max 256
+	stack_net 0
+end
+
+// _mod_loop_smooth(arg0=*EditMesh, arg1=*EdgeMap, arg2=cap, arg3=vc0) -> ret0=REGI_OK|err
+contract _mod_loop_smooth
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 384
 	stack_net 0
 end
 
@@ -214,9 +223,9 @@ _mod_ensure_cap:
 		ret
 	end
 
-// ---- Mirror Modifier (Watertight! Flips triangle winding so mirrored half keeps outward normals) ----
+// ---- Mirror Modifier (Watertight! Symmetry-Plane Welding + Discards Coplanar Symmetry Faces + Flips Winding) ----
 
-// mod_mirror_mesh(arg0=*EditMesh, arg1=axis_mask b0=X,b1=Y,b2=Z) -> ret0=REGI_OK
+// mod_mirror_mesh(arg0=*EditMesh, arg1=axis_mask b0=X,b1=Y,b2=Z) -> ret0=REGI_OK|err
 align 4
 mirror_mesh:
 	do
@@ -224,105 +233,214 @@ mirror_mesh:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(vc: u64, tc: u64, vx: u64, vy: u64, vz: u64, msk: u64, bit_m: u64, rc: u64), align 16
-			let mp @ abi.s0, i @ abi.s1, axi @ abi.s2, vbase @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(vc: u64, tc: u64, vx: u64, vy: u64, vz: u64, msk: u64, vmap_sz: u64, w_tri: u64, rc: u64), align 16
+			let mp @ abi.s0, i @ abi.s1, axi @ abi.s2, vmap @ abi.s3
 			mp = a0
 			mem64[stack + frame.msk] = a1
 			t0 = abi0.REGI_OK
 			mem64[stack + frame.rc] = t0
 
 			// Apply mirroring sequentially for each set axis bit (X=0, Y=1, Z=2)
-			t0 = 1
-			mem64[stack + frame.bit_m] = t0
 			axi = 0
 			while axi <u 3 do
-				t0 = mem64[stack + frame.bit_m]
-				t1 = mem64[stack + frame.msk]
-				t0 &= t1
+				t0 = mem64[stack + frame.msk]
+				t1 = t0
+				t1 >>= 1
+				mem64[stack + frame.msk] = t1
+				t0 &= 1
 				if t0 ~= 0 then
 					t0 = mem32[mp + abi0.EditMesh.vert_count]
 					mem64[stack + frame.vc] = t0
-					vbase = t0
-					a1 = t0
-					a1 <<= 1
-					t0 = mem32[mp + abi0.EditMesh.tri_count]
-					mem64[stack + frame.tc] = t0
-					a2 = t0
-					a2 <<= 1
-					a0 = mp
-					invoke _mod_ensure_cap
-					if r0 ~= 0 then
-						mem64[stack + frame.rc] = r0
-						break
-					end
-
-					// Duplicate vertices with negated coordinate along axi
-					i = 0
-					t1 = mem64[stack + frame.vc]
-					while i <u t1 do
-						t0 = i
-						t0 <<= 3
-						a0 = mem64[mp + abi0.EditMesh.verts_x]
-						a0 = mem64[a0 + t0]
-						mem64[stack + frame.vx] = a0
-						a0 = mem64[mp + abi0.EditMesh.verts_y]
-						a0 = mem64[a0 + t0]
-						mem64[stack + frame.vy] = a0
-						a0 = mem64[mp + abi0.EditMesh.verts_z]
-						a0 = mem64[a0 + t0]
-						mem64[stack + frame.vz] = a0
-
-						if axi == 0 then
-							a0 = mem64[stack + frame.vx]
-							invoke fm.neg
-							mem64[stack + frame.vx] = r0
-						elseif axi == 1 then
-							a0 = mem64[stack + frame.vy]
-							invoke fm.neg
-							mem64[stack + frame.vy] = r0
-						else
-							a0 = mem64[stack + frame.vz]
-							invoke fm.neg
-							mem64[stack + frame.vz] = r0
+					t1 = mem32[mp + abi0.EditMesh.tri_count]
+					mem64[stack + frame.tc] = t1
+					if t0 >u 0 then
+						a1 = t0
+						a1 <<= 1
+						a2 = t1
+						a2 <<= 1
+						a0 = mp
+						invoke _mod_ensure_cap
+						if r0 ~= 0 then
+							mem64[stack + frame.rc] = r0
+							break
 						end
 
-						a0 = mp
-						a1 = mem64[stack + frame.vx]
-						a2 = mem64[stack + frame.vy]
-						a3 = mem64[stack + frame.vz]
-						invoke em.add_vertex
-						i += 1
-						t1 = mem64[stack + frame.vc]
-					end
+						// Allocate old_vid -> mirrored_vid map (u32[vc], page-aligned)
+						// Vertices on symmetry plane |coord[axi]| <= 1e-6 weld to themselves (vmap[i] == i < vc)!
+						a0 = mem64[stack + frame.vc]
+						a0 <<= 2
+						a0 += 4095
+						movi @t0, 0xFFFFFFFFFFFFF000
+						a0 &= t0
+						mem64[stack + frame.vmap_sz] = a0
+						invoke vm.alloc_rw
+						if r0 == 0 then
+							t0 = abi0.REGI_ERR_OOM
+							mem64[stack + frame.rc] = t0
+							break
+						end
+						vmap = r0
 
-					// Duplicate triangles with REVERSED winding (i0, i2, i1) so reflection preserves outward normal!
-					i = 0
-					t1 = mem64[stack + frame.tc]
-					while i <u t1 do
-						t0 = i
-						t0 <<= 2
-						a0 = mem64[mp + abi0.EditMesh.tris_i0]
-						a1 = mem32[a0 + t0]
-						a1 += vbase
-						a0 = mem64[mp + abi0.EditMesh.tris_i2]
-						a2 = mem32[a0 + t0]
-						a2 += vbase
-						a0 = mem64[mp + abi0.EditMesh.tris_i1]
-						a3 = mem32[a0 + t0]
-						a3 += vbase
-						a0 = mem64[mp + abi0.EditMesh.tri_tags]
-						t0 = i
-						t0 <<= 1
-						a4 = mem16[a0 + t0]
-						a0 = mp
-						invoke em.add_triangle
-						i += 1
+						// 1. Mirror vertices, welding any vertex within 1e-6 of coord[axi] == 0 onto itself!
+						i = 0
+						t1 = mem64[stack + frame.vc]
+						while i <u t1 do
+							t0 = i
+							t0 <<= 3
+							a0 = mem64[mp + abi0.EditMesh.verts_x]
+							a0 = mem64[a0 + t0]
+							mem64[stack + frame.vx] = a0
+							a0 = mem64[mp + abi0.EditMesh.verts_y]
+							a0 = mem64[a0 + t0]
+							mem64[stack + frame.vy] = a0
+							a0 = mem64[mp + abi0.EditMesh.verts_z]
+							a0 = mem64[a0 + t0]
+							mem64[stack + frame.vz] = a0
+
+							if axi == 0 then
+								a0 = mem64[stack + frame.vx]
+							elseif axi == 1 then
+								a0 = mem64[stack + frame.vy]
+							else
+								a0 = mem64[stack + frame.vz]
+							end
+							invoke fm.abs
+							a0 := r0
+							movi @a1, 0x3EB0C6F7A0B5ED8D        // 1e-6 symmetry-plane weld tolerance
+							invoke fm.cmp_le
+							if r0 ~= 0 then
+								// Weld onto original vertex index i!
+								t0 = i
+								t0 <<= 2
+								mem32[vmap + t0] = i:32
+							else
+								if axi == 0 then
+									a0 = mem64[stack + frame.vx]
+									invoke fm.neg
+									mem64[stack + frame.vx] = r0
+								elseif axi == 1 then
+									a0 = mem64[stack + frame.vy]
+									invoke fm.neg
+									mem64[stack + frame.vy] = r0
+								else
+									a0 = mem64[stack + frame.vz]
+									invoke fm.neg
+									mem64[stack + frame.vz] = r0
+								end
+
+								a0 = mp
+								a1 = mem64[stack + frame.vx]
+								a2 = mem64[stack + frame.vy]
+								a3 = mem64[stack + frame.vz]
+								invoke em.add_vertex
+								t0 = i
+								t0 <<= 2
+								mem32[vmap + t0] = r0:32
+							end
+							i += 1
+							t1 = mem64[stack + frame.vc]
+						end
+
+						// 2. Compact original triangles, discarding any triangle whose 3 vertices all lie on the symmetry plane!
+						t0 = 0
+						mem64[stack + frame.w_tri] = t0
+						i = 0
 						t1 = mem64[stack + frame.tc]
+						while i <u t1 do
+							t0 = i
+							t0 <<= 2
+							a0 = mem64[mp + abi0.EditMesh.tris_i0]
+							a1 = mem32[a0 + t0]
+							mem64[stack + frame.vx] = a1        // a
+							a0 = mem64[mp + abi0.EditMesh.tris_i1]
+							a2 = mem32[a0 + t0]
+							mem64[stack + frame.vy] = a2        // b
+							a0 = mem64[mp + abi0.EditMesh.tris_i2]
+							a3 = mem32[a0 + t0]
+							mem64[stack + frame.vz] = a3        // c
+
+							// On-plane iff vmap[a]==a && vmap[b]==b && vmap[c]==c
+							a4 = 1
+							t0 = a1
+							t0 <<= 2
+							t0 = mem32[vmap + t0]
+							if t0 ~= a1 then
+								a4 = 0
+							end
+							t0 = a2
+							t0 <<= 2
+							t0 = mem32[vmap + t0]
+							if t0 ~= a2 then
+								a4 = 0
+							end
+							t0 = a3
+							t0 <<= 2
+							t0 = mem32[vmap + t0]
+							if t0 ~= a3 then
+								a4 = 0
+							end
+
+							if a4 == 0 then
+								a4 = mem64[stack + frame.w_tri]
+								if a4 ~= i then
+									t0 = a4
+									t0 <<= 2
+									a0 = mem64[mp + abi0.EditMesh.tris_i0]
+									mem32[a0 + t0] = a1:32
+									a0 = mem64[mp + abi0.EditMesh.tris_i1]
+									mem32[a0 + t0] = a2:32
+									a0 = mem64[mp + abi0.EditMesh.tris_i2]
+									mem32[a0 + t0] = a3:32
+									a0 = mem64[mp + abi0.EditMesh.tri_tags]
+									t0 = i
+									t0 <<= 1
+									a1 = mem16[a0 + t0]
+									t0 = a4
+									t0 <<= 1
+									mem16[a0 + t0] = a1
+								end
+								a4 += 1
+								mem64[stack + frame.w_tri] = a4
+							end
+							i += 1
+							t1 = mem64[stack + frame.tc]
+						end
+						t0 = mem64[stack + frame.w_tri]
+						mem32[mp + abi0.EditMesh.tri_count] = t0:32
+
+						// 3. Append mirrored triangles with REVERSED winding (vmap[i0], vmap[i2], vmap[i1])!
+						i = 0
+						t1 = mem64[stack + frame.w_tri]
+						while i <u t1 do
+							t0 = i
+							t0 <<= 2
+							a0 = mem64[mp + abi0.EditMesh.tris_i0]
+							a1 = mem32[a0 + t0]
+							a1 <<= 2
+							a1 = mem32[vmap + a1]
+							a0 = mem64[mp + abi0.EditMesh.tris_i2]
+							a2 = mem32[a0 + t0]
+							a2 <<= 2
+							a2 = mem32[vmap + a2]
+							a0 = mem64[mp + abi0.EditMesh.tris_i1]
+							a3 = mem32[a0 + t0]
+							a3 <<= 2
+							a3 = mem32[vmap + a3]
+							a0 = mem64[mp + abi0.EditMesh.tri_tags]
+							t0 = i
+							t0 <<= 1
+							a4 = mem16[a0 + t0]
+							a0 = mp
+							invoke em.add_triangle
+							i += 1
+							t1 = mem64[stack + frame.w_tri]
+						end
+
+						a0 = vmap
+						a1 = mem64[stack + frame.vmap_sz]
+						invoke vm.free
 					end
 				end
-				t0 = mem64[stack + frame.bit_m]
-				t0 <<= 1
-				mem64[stack + frame.bit_m] = t0
 				axi += 1
 			end
 			r0 = mem64[stack + frame.rc]
@@ -597,6 +715,61 @@ deform_twist_taper:
 						t1 = mem64[mp + abi0.EditMesh.verts_z]
 						mem64[t1 + t0] = r0
 
+					when 4 then
+						// BEND: smooth circular arc along Z around X axis by angle_rad = fac
+						// R = zspan / angle, theta = angle * u, r = R - y, y' = R - r*cos(theta), z' = zmin + r*sin(theta)
+						a0 = mem64[stack + frame.fac]
+						invoke fm.abs
+						a0 := r0
+						movi @a1, 0x3E112E0BE826D695    // 1e-9
+						invoke fm.cmp_gt
+						if r0 ~= 0 then
+							a0 = mem64[stack + frame.nx]
+							a1 = mem64[stack + frame.fac]
+							invoke fm.mul
+							mem64[stack + frame.nx] = r0    // theta
+							a0 := r0
+							invoke fm.cos
+							mem64[stack + frame.cth] = r0   // cos(theta)
+							a0 = mem64[stack + frame.nx]
+							invoke fm.sin
+							mem64[stack + frame.sth] = r0   // sin(theta)
+
+							a0 = mem64[stack + frame.zspan]
+							a1 = mem64[stack + frame.fac]
+							invoke fm.div
+							mem64[stack + frame.nx] = r0    // R = zspan / angle
+
+							a0 := r0
+							a1 = mem64[stack + frame.vy]
+							invoke fm.sub
+							mem64[stack + frame.vz] = r0    // r = R - y
+
+							// y' = R - r * cos(theta)
+							a0 := r0
+							a1 = mem64[stack + frame.cth]
+							invoke fm.mul
+							a1 = r0
+							a0 = mem64[stack + frame.nx]
+							invoke fm.sub
+							t0 = i
+							t0 <<= 3
+							t1 = mem64[mp + abi0.EditMesh.verts_y]
+							mem64[t1 + t0] = r0
+
+							// z' = zmin + r * sin(theta)
+							a0 = mem64[stack + frame.vz]
+							a1 = mem64[stack + frame.sth]
+							invoke fm.mul
+							a0 := r0
+							a1 = mem64[stack + frame.zmin]
+							invoke fm.add
+							t0 = i
+							t0 <<= 3
+							t1 = mem64[mp + abi0.EditMesh.verts_z]
+							mem64[t1 + t0] = r0
+						end
+
 					else
 						// STRETCH: z' = zmin + (z - zmin)*(1 + factor), (x',y') /= sqrt(1+factor)
 						movi @a0, fm.F64_ONE
@@ -648,30 +821,34 @@ deform_twist_taper:
 		ret
 	end
 
-// ---- Helper: O(1) Open-Addressed Edge-Midpoint Hash Map for Watertight Subdivision ----
-// Slot layout (16 B): +0 u64 key = (min(u,v) << 32) | max(u,v); +8 u64 val = mid_vid + 1 (0 = empty)
+// ---- Helper: O(1) Open-Addressed Edge-Midpoint Hash Map for Watertight Loop Subdivision ----
+// Slot layout (32 B):
+//   +0  u64 key = (min(u,v) << 32) | max(u,v)
+//   +8  u32 val = mid_vid + 1 (0 = empty)
+//   +12 u32 count = incident face count
+//   +16 u32 opp0 = first opposite vertex index
+//   +20 u32 opp1 = second opposite vertex index
+//   +24 u64 _pad
 align 4
 _mod_find_or_add_vert:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(lo: u64, hi: u64, key: u64, mx: u64, my: u64, eptr: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(key: u64, opp: u64, eptr: u64), align 16
 			let mp @ abi.s0, mptr @ abi.s1, mask @ abi.s2, slot @ abi.s3
 			mp = a0
 			mptr = a1
 			mask = a2
+			mem64[stack + frame.opp] = a5
+
 			// Canonical edge key = (min(u,v) << 32) | max(u,v)
 			if a3 <=u a4 then
-				mem64[stack + frame.lo] = a3
-				mem64[stack + frame.hi] = a4
 				t0 = a3
 				t0 <<= 32
 				t0 |= a4
 			else
-				mem64[stack + frame.lo] = a4
-				mem64[stack + frame.hi] = a3
 				t0 = a4
 				t0 <<= 32
 				t0 |= a3
@@ -694,54 +871,16 @@ _mod_find_or_add_vert:
 			r0 = 0
 			while slot <=u mask do
 				t0 = slot
-				t0 <<= 4
+				t0 <<= 5
 				t0 += mptr
-				t1 = mem64[t0 + 8]
+				t1 = mem32[t0 + 8]
 				if t1 == 0 then
-					// Cache miss: compute midpoint 0.5*(v_lo + v_hi), insert into mesh & hash map
+					// Cache miss: reserve odd vertex in mesh (Loop smoothing computes exact coords after splitting!)
 					mem64[stack + frame.eptr] = t0
-					t0 = mem64[stack + frame.lo]
-					t0 <<= 3
-					t1 = mem64[stack + frame.hi]
-					t1 <<= 3
-					a0 = mem64[mp + abi0.EditMesh.verts_x]
-					a1 = mem64[a0 + t1]
-					a0 = mem64[a0 + t0]
-					invoke fm.add
-					a0 := r0
-					movi @a1, 0x3FE0000000000000
-					invoke fm.mul
-					mem64[stack + frame.mx] = r0
-
-					t0 = mem64[stack + frame.lo]
-					t0 <<= 3
-					t1 = mem64[stack + frame.hi]
-					t1 <<= 3
-					a0 = mem64[mp + abi0.EditMesh.verts_y]
-					a1 = mem64[a0 + t1]
-					a0 = mem64[a0 + t0]
-					invoke fm.add
-					a0 := r0
-					movi @a1, 0x3FE0000000000000
-					invoke fm.mul
-					mem64[stack + frame.my] = r0
-
-					t0 = mem64[stack + frame.lo]
-					t0 <<= 3
-					t1 = mem64[stack + frame.hi]
-					t1 <<= 3
-					a0 = mem64[mp + abi0.EditMesh.verts_z]
-					a1 = mem64[a0 + t1]
-					a0 = mem64[a0 + t0]
-					invoke fm.add
-					a0 := r0
-					movi @a1, 0x3FE0000000000000
-					invoke fm.mul
-
-					a3 = r0
 					a0 = mp
-					a1 = mem64[stack + frame.mx]
-					a2 = mem64[stack + frame.my]
+					a1 = 0
+					a2 = 0
+					a3 = 0
 					invoke em.add_vertex
 
 					t0 = mem64[stack + frame.eptr]
@@ -749,12 +888,23 @@ _mod_find_or_add_vert:
 					mem64[t0 + 0] = t1
 					t1 = r0
 					t1 += 1
-					mem64[t0 + 8] = t1
+					mem32[t0 + 8] = t1:32
+					t1 = 1
+					mem32[t0 + 12] = t1:32
+					t1 = mem64[stack + frame.opp]
+					mem32[t0 + 16] = t1:32
 					break
 				end
 				a0 = mem64[t0 + 0]
 				a1 = mem64[stack + frame.key]
 				if a0 == a1 then
+					a2 = mem32[t0 + 12]
+					if a2 == 1 then
+						a3 = mem64[stack + frame.opp]
+						mem32[t0 + 20] = a3:32
+					end
+					a2 += 1
+					mem32[t0 + 12] = a2:32
 					r0 = t1
 					r0 -= 1
 					break
@@ -766,17 +916,361 @@ _mod_find_or_add_vert:
 		ret
 	end
 
-// ---- 1-to-4 Midpoint Subdivision Modifier (Subsurf — O(T) hash-deduped, preserves closed watertightness!) ----
-
-// mod_subdivide_mid(arg0=*EditMesh) -> ret0=REGI_OK
+// ---- Helper: Exact Loop Subdivision Odd (3/8 + 1/8) & Even (Warren beta) Vertex Smoothing ----
+// _mod_loop_smooth(arg0=*EditMesh, arg1=*EdgeMap, arg2=cap, arg3=vc0) -> ret0=REGI_OK|err
 align 4
-subdivide_mid:
+_mod_loop_smooth:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(tc: u64, vc0: u64, v0: u64, v1: u64, v2: u64, m01: u64, m12: u64, m20: u64, tag: u64, map_sz: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cap: u64, vc0: u64, ev_sz: u64, lo: u64, hi: u64, mid: u64, cnt: u64, opp0: u64, opp1: u64, ax: u64, w0: u64, beta: u64, acc: u64), align 16
+			let mp @ abi.s0, mptr @ abi.s1, evp @ abi.s2, idx @ abi.s3, slotp @ abi.s4
+			mp = a0
+			mptr = a1
+			mem64[stack + frame.cap] = a2
+			mem64[stack + frame.vc0] = a3
+
+			// Allocate zero-initialized per-even-vertex accumulator buffer: vc0 * 64 B
+			//   +0..23:  f64 int_sum[3]
+			//   +24..47: f64 bnd_sum[3]
+			//   +48:     u32 val
+			//   +52:     u32 bnd_cnt
+			a0 = a3
+			a0 <<= 6
+			a0 += 4095
+			movi @t0, 0xFFFFFFFFFFFFF000
+			a0 &= t0
+			if a0 == 0 then
+				a0 = 4096
+			end
+			mem64[stack + frame.ev_sz] = a0
+			invoke vm.alloc_rw
+			if r0 == 0 then
+				r0 = abi0.REGI_ERR_OOM
+			else
+				evp = r0
+
+				// Pass 1: Walk all occupied edge slots -> compute odd vertex coords + accumulate even 1-ring sums!
+				idx = 0
+				t1 = mem64[stack + frame.cap]
+				while idx <u t1 do
+					slotp = idx
+					slotp <<= 5
+					slotp += mptr
+					t0 = mem32[slotp + 8]
+					if t0 ~= 0 then
+						t0 -= 1
+						mem64[stack + frame.mid] = t0
+						t0 = mem32[slotp + 12]
+						mem64[stack + frame.cnt] = t0
+						t0 = mem32[slotp + 16]
+						mem64[stack + frame.opp0] = t0
+						t0 = mem32[slotp + 20]
+						mem64[stack + frame.opp1] = t0
+
+						t0 = mem64[slotp + 0]
+						t1 = t0
+						t1 >>= 32
+						mem64[stack + frame.lo] = t1
+						movi @a0, 0xFFFFFFFF
+						t0 &= a0
+						mem64[stack + frame.hi] = t0
+
+						// Increment valence of lo and hi (and bnd_cnt if cnt == 1)
+						a0 = mem64[stack + frame.lo]
+						a0 <<= 6
+						a0 += evp
+						t0 = mem32[a0 + 48]
+						t0 += 1
+						mem32[a0 + 48] = t0:32
+						a1 = mem64[stack + frame.cnt]
+						if a1 == 1 then
+							t0 = mem32[a0 + 52]
+							t0 += 1
+							mem32[a0 + 52] = t0:32
+						end
+
+						a0 = mem64[stack + frame.hi]
+						a0 <<= 6
+						a0 += evp
+						t0 = mem32[a0 + 48]
+						t0 += 1
+						mem32[a0 + 48] = t0:32
+						a1 = mem64[stack + frame.cnt]
+						if a1 == 1 then
+							t0 = mem32[a0 + 52]
+							t0 += 1
+							mem32[a0 + 52] = t0:32
+						end
+
+						// Loop over axis = 0 (X), 1 (Y), 2 (Z)
+						t0 = 0
+						mem64[stack + frame.ax] = t0
+						while t0 <u 3 do
+							// Load base pointer to mp->verts_{x,y,z}
+							if t0 == 0 then
+								a3 = mem64[mp + abi0.EditMesh.verts_x]
+							elseif t0 == 1 then
+								a3 = mem64[mp + abi0.EditMesh.verts_y]
+							else
+								a3 = mem64[mp + abi0.EditMesh.verts_z]
+							end
+							mem64[stack + frame.w0] = a3            // cache coord array ptr
+
+							// Load V[lo] and V[hi]
+							t0 = mem64[stack + frame.lo]
+							t0 <<= 3
+							a0 = mem64[a3 + t0]
+							mem64[stack + frame.beta] = a0          // V[lo]
+							t1 = mem64[stack + frame.hi]
+							t1 <<= 3
+							a1 = mem64[a3 + t1]
+							mem64[stack + frame.acc] = a1           // V[hi]
+
+							// Odd vertex position: interior (cnt == 2) -> 3/8*(V[lo]+V[hi]) + 1/8*(V[opp0]+V[opp1]), else 0.5*(V[lo]+V[hi])
+							invoke fm.add
+							t0 = mem64[stack + frame.cnt]
+							if t0 == 2 then
+								a0 := r0
+								movi @a1, 0x3FD8000000000000        // 3/8 = 0.375
+								invoke fm.mul
+								a2 = r0                             // save 3/8*(V[lo]+V[hi])
+								a3 = mem64[stack + frame.w0]
+								t0 = mem64[stack + frame.opp0]
+								t0 <<= 3
+								a0 = mem64[a3 + t0]
+								t1 = mem64[stack + frame.opp1]
+								t1 <<= 3
+								a1 = mem64[a3 + t1]
+								// Preserve a2 on stack? Use slotp? No, save in frame.w0? Wait: w0 is coord ptr!
+								// Re-load coord ptr after fm calls instead of clobbering w0!
+								mem64[stack + frame.w0] = a2        // temporarily hold 3/8*(V[lo]+V[hi])
+								invoke fm.add
+								a0 := r0
+								movi @a1, 0x3FC0000000000000        // 1/8 = 0.125
+								invoke fm.mul
+								a0 := r0
+								a1 = mem64[stack + frame.w0]
+								invoke fm.add
+							else
+								a0 := r0
+								movi @a1, 0x3FE0000000000000        // 0.5
+								invoke fm.mul
+							end
+
+							// Store odd vertex coord to mp->verts_{x,y,z}[mid]
+							t0 = mem64[stack + frame.ax]
+							if t0 == 0 then
+								a3 = mem64[mp + abi0.EditMesh.verts_x]
+							elseif t0 == 1 then
+								a3 = mem64[mp + abi0.EditMesh.verts_y]
+							else
+								a3 = mem64[mp + abi0.EditMesh.verts_z]
+							end
+							t1 = mem64[stack + frame.mid]
+							t1 <<= 3
+							mem64[a3 + t1] = r0
+
+							// Accumulate even neighbor sums: int_sum[lo] += V[hi], int_sum[hi] += V[lo]
+							t0 = mem64[stack + frame.ax]
+							t0 <<= 3
+							a2 = mem64[stack + frame.lo]
+							a2 <<= 6
+							a2 += evp
+							a2 += t0
+							a0 = mem64[a2 + 0]
+							a1 = mem64[stack + frame.acc]           // V[hi]
+							invoke fm.add
+							t0 = mem64[stack + frame.ax]
+							t0 <<= 3
+							a2 = mem64[stack + frame.lo]
+							a2 <<= 6
+							a2 += evp
+							a2 += t0
+							mem64[a2 + 0] = r0
+
+							a2 = mem64[stack + frame.hi]
+							a2 <<= 6
+							a2 += evp
+							a2 += t0
+							a0 = mem64[a2 + 0]
+							a1 = mem64[stack + frame.beta]          // V[lo]
+							invoke fm.add
+							t0 = mem64[stack + frame.ax]
+							t0 <<= 3
+							a2 = mem64[stack + frame.hi]
+							a2 <<= 6
+							a2 += evp
+							a2 += t0
+							mem64[a2 + 0] = r0
+
+							// If boundary edge (cnt == 1), also accumulate into bnd_sum (+24)
+							t1 = mem64[stack + frame.cnt]
+							if t1 == 1 then
+								t0 = mem64[stack + frame.ax]
+								t0 <<= 3
+								t0 += 24
+								a2 = mem64[stack + frame.lo]
+								a2 <<= 6
+								a2 += evp
+								a2 += t0
+								a0 = mem64[a2 + 0]
+								a1 = mem64[stack + frame.acc]
+								invoke fm.add
+								t0 = mem64[stack + frame.ax]
+								t0 <<= 3
+								t0 += 24
+								a2 = mem64[stack + frame.lo]
+								a2 <<= 6
+								a2 += evp
+								a2 += t0
+								mem64[a2 + 0] = r0
+
+								a2 = mem64[stack + frame.hi]
+								a2 <<= 6
+								a2 += evp
+								a2 += t0
+								a0 = mem64[a2 + 0]
+								a1 = mem64[stack + frame.beta]
+								invoke fm.add
+								t0 = mem64[stack + frame.ax]
+								t0 <<= 3
+								t0 += 24
+								a2 = mem64[stack + frame.hi]
+								a2 <<= 6
+								a2 += evp
+								a2 += t0
+								mem64[a2 + 0] = r0
+							end
+
+							t0 = mem64[stack + frame.ax]
+							t0 += 1
+							mem64[stack + frame.ax] = t0
+						end
+					end
+					idx += 1
+					t1 = mem64[stack + frame.cap]
+				end
+
+				// Pass 2: Update original (even) vertices 0..vc0-1 using Warren's exact Loop weights!
+				idx = 0
+				t1 = mem64[stack + frame.vc0]
+				while idx <u t1 do
+					slotp = idx
+					slotp <<= 6
+					slotp += evp
+					a0 = mem32[slotp + 52]                          // bnd_cnt
+					a1 = mem32[slotp + 48]                          // val
+
+					if a0 == 2 then
+						// Boundary vertex: 3/4 * v + 1/8 * bnd_sum
+						movi @t0, 0x3FE8000000000000                // 0.75
+						mem64[stack + frame.w0] = t0
+						movi @t0, 0x3FC0000000000000                // 0.125
+						mem64[stack + frame.beta] = t0
+						t0 = 24                                     // bnd_sum offset
+						mem64[stack + frame.cnt] = t0
+					elseif a1 >=u 3 then
+						// Interior vertex: beta = (n == 3) ? 3/16 : 3/(8*n); w0 = 1 - n*beta
+						if a1 == 3 then
+							movi @t0, 0x3FDC000000000000            // 7/16 = 0.4375
+							mem64[stack + frame.w0] = t0
+							movi @t0, 0x3FC8000000000000            // 3/16 = 0.1875
+							mem64[stack + frame.beta] = t0
+						else
+							a0 = a1
+							invoke fm.from_i64
+							a0 := r0
+							movi @a1, 0x4020000000000000            // 8.0
+							invoke fm.mul
+							a1 = r0
+							movi @a0, 0x4008000000000000            // 3.0
+							invoke fm.div
+							mem64[stack + frame.beta] = r0          // 3/(8*n)
+							movi @t0, 0x3FE4000000000000            // 5/8 = 1 - n*(3/(8*n))
+							mem64[stack + frame.w0] = t0
+						end
+						t0 = 0                                      // int_sum offset
+						mem64[stack + frame.cnt] = t0
+					else
+						t0 = 64                                     // sentinel: skip isolated/deg<3 vertex
+						mem64[stack + frame.cnt] = t0
+					end
+
+					t0 = mem64[stack + frame.cnt]
+					if t0 <u 64 then
+						t0 = 0
+						mem64[stack + frame.ax] = t0
+						while t0 <u 3 do
+							if t0 == 0 then
+								a3 = mem64[mp + abi0.EditMesh.verts_x]
+							elseif t0 == 1 then
+								a3 = mem64[mp + abi0.EditMesh.verts_y]
+							else
+								a3 = mem64[mp + abi0.EditMesh.verts_z]
+							end
+							t1 = idx
+							t1 <<= 3
+							a0 = mem64[a3 + t1]
+							a1 = mem64[stack + frame.w0]
+							invoke fm.mul
+							mem64[stack + frame.acc] = r0
+
+							t0 = mem64[stack + frame.ax]
+							t0 <<= 3
+							t1 = mem64[stack + frame.cnt]
+							t0 += t1
+							a0 = mem64[slotp + t0]
+							a1 = mem64[stack + frame.beta]
+							invoke fm.mul
+							a0 := r0
+							a1 = mem64[stack + frame.acc]
+							invoke fm.add
+
+							t0 = mem64[stack + frame.ax]
+							if t0 == 0 then
+								a3 = mem64[mp + abi0.EditMesh.verts_x]
+							elseif t0 == 1 then
+								a3 = mem64[mp + abi0.EditMesh.verts_y]
+							else
+								a3 = mem64[mp + abi0.EditMesh.verts_z]
+							end
+							t1 = idx
+							t1 <<= 3
+							mem64[a3 + t1] = r0
+
+							t0 = mem64[stack + frame.ax]
+							t0 += 1
+							mem64[stack + frame.ax] = t0
+						end
+					end
+
+					idx += 1
+					t1 = mem64[stack + frame.vc0]
+				end
+
+				a0 = evp
+				a1 = mem64[stack + frame.ev_sz]
+				invoke vm.free
+				r0 = abi0.REGI_OK
+			end
+		end
+		ret
+	end
+
+// ---- Real Loop Smooth Subdivision Modifier (Subsurf — 1-to-4 Split + Exact Odd 3/8+1/8 & Even Warren Rules!) ----
+
+// mod_subdivide_mid(arg0=*EditMesh) -> ret0=REGI_OK|err
+align 4
+subdivide_mid:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(tc: u64, vc0: u64, v0: u64, v1: u64, v2: u64, m01: u64, m12: u64, m20: u64, tag: u64, map_cap: u64, map_sz: u64, rc: u64), align 16
 			let mp @ abi.s0, i @ abi.s1, mptr @ abi.s2, mask @ abi.s3
 			mp = a0
 			t0 = mem32[mp + abi0.EditMesh.vert_count]
@@ -792,7 +1286,7 @@ subdivide_mid:
 			a0 = mp
 			invoke _mod_ensure_cap
 			if r0 == 0 then
-				// Allocate open-addressed edge-midpoint hash map: cap = next_pow2(>= 6 * tc), 16 B/slot
+				// Allocate open-addressed edge hash map: cap = next_pow2(>= 6 * tc), 32 B/slot
 				t0 = mem64[stack + frame.tc]
 				t1 = 6
 				t0 *= t1
@@ -800,9 +1294,10 @@ subdivide_mid:
 				while a0 <u t0 do
 					a0 <<= 1
 				end
+				mem64[stack + frame.map_cap] = a0
 				mask = a0
 				mask -= 1
-				a0 <<= 4                        // cap * 16 B
+				a0 <<= 5                        // cap * 32 B
 				a0 += 4095
 				movi @t0, 0xFFFFFFFFFFFFF000
 				a0 &= t0
@@ -812,7 +1307,7 @@ subdivide_mid:
 					r0 = abi0.REGI_ERR_OOM
 				else
 					mptr = r0
-					// Split every triangle (v0,v1,v2) into 4 sub-triangles with O(1) hash-deduped shared edge midpoints!
+					// 1. Split every triangle (v0,v1,v2) into 4 sub-triangles and record opposite vertices per edge!
 					i = 0
 					t1 = mem64[stack + frame.tc]
 					while i <u t1 do
@@ -833,30 +1328,33 @@ subdivide_mid:
 						a1 = mem16[a0 + t0]
 						mem64[stack + frame.tag] = a1
 
-						// m01 = midpoint(v0, v1)
+						// m01 = edge(v0, v1), opp = v2
 						a0 = mp
 						a1 = mptr
 						a2 = mask
 						a3 = mem64[stack + frame.v0]
 						a4 = mem64[stack + frame.v1]
+						a5 = mem64[stack + frame.v2]
 						invoke _mod_find_or_add_vert
 						mem64[stack + frame.m01] = r0
 
-						// m12 = midpoint(v1, v2)
+						// m12 = edge(v1, v2), opp = v0
 						a0 = mp
 						a1 = mptr
 						a2 = mask
 						a3 = mem64[stack + frame.v1]
 						a4 = mem64[stack + frame.v2]
+						a5 = mem64[stack + frame.v0]
 						invoke _mod_find_or_add_vert
 						mem64[stack + frame.m12] = r0
 
-						// m20 = midpoint(v2, v0)
+						// m20 = edge(v2, v0), opp = v1
 						a0 = mp
 						a1 = mptr
 						a2 = mask
 						a3 = mem64[stack + frame.v2]
 						a4 = mem64[stack + frame.v0]
+						a5 = mem64[stack + frame.v1]
 						invoke _mod_find_or_add_vert
 						mem64[stack + frame.m20] = r0
 
@@ -898,10 +1396,18 @@ subdivide_mid:
 						t1 = mem64[stack + frame.tc]
 					end
 
+					// 2. Apply true Loop subdivision smoothing rules to odd & even vertices!
+					a0 = mp
+					a1 = mptr
+					a2 = mem64[stack + frame.map_cap]
+					a3 = mem64[stack + frame.vc0]
+					invoke _mod_loop_smooth
+					mem64[stack + frame.rc] = r0
+
 					a0 = mptr
 					a1 = mem64[stack + frame.map_sz]
 					invoke vm.free
-					r0 = abi0.REGI_OK
+					r0 = mem64[stack + frame.rc]
 				end
 			end
 		end
@@ -911,13 +1417,15 @@ subdivide_mid:
 // ---- Canonical 85-Modifier Unified Dispatcher ----
 
 // mod_apply_mesh(arg0=mod_id 0..84, arg1=*EditMesh dst_inout, arg2=p0_f64, arg3=p1_f64, arg4=p2_u64) -> ret0=REGI_OK|err
+// For ARRAY: p0=dx_f64, p1=dy_f64, p2 = (f32_bits(dz) << 32) | count_u32 (count_u32 in low 32b; high 32b=0 => dz=0.0).
 align 4
 apply_mesh:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0
+		let t0 @ abi.t0
 
-		frame save abi.lr, align 16
+		frame save abi.lr, locals(mp: u64, dx: u64, dy: u64, cnt: u64), align 16
 			if a0 >=u 85 then
 				r0 = abi0.REGI_ERR_INVAL
 			else
@@ -930,13 +1438,23 @@ apply_mesh:
 						end
 						invoke mirror_mesh
 					when ModKind.ARRAY then
-						a0 = a1
-						a1 = a4
-						if a1 <u 2 then
-							a1 = 2
+						mem64[stack + frame.mp] = a1
+						mem64[stack + frame.dx] = a2
+						mem64[stack + frame.dy] = a3
+						movi @t0, 0xFFFFFFFF
+						t0 &= a4
+						if t0 <u 2 then
+							t0 = 2
 						end
-						// a2 = dx_f64, a3 = dy_f64, a4 = 0.0
-						a4 = 0
+						mem64[stack + frame.cnt] = t0
+						a0 = a4
+						a0 >>= 32
+						invoke fm.from_f32
+						a4 = r0
+						a0 = mem64[stack + frame.mp]
+						a1 = mem64[stack + frame.cnt]
+						a2 = mem64[stack + frame.dx]
+						a3 = mem64[stack + frame.dy]
 						invoke array_linear
 					when ModKind.SUBSURF then
 						a0 = a1
@@ -958,6 +1476,10 @@ apply_mesh:
 					when ModKind.STRETCH then
 						a0 = a1
 						a1 = 3
+						invoke deform_twist_taper
+					when ModKind.BEND then
+						a0 = a1
+						a1 = 4
 						invoke deform_twist_taper
 					when ModKind.SIMPLE_DEFORM then
 						a0 = a1
