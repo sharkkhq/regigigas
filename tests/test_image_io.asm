@@ -11,6 +11,7 @@ import "std/math_f64.asm" as math
 import "std/math_f16.asm" as f16
 import "std/fmt.asm" as fmt
 import "std/ds/bytebuf.asm" as bb
+import "std/gfx/qoi.asm" as qoi
 import "std/os/linux.asm" as linux
 import "l2_core/f64_ops.asm" as fm
 import "l6_io/io_util.asm" as iou
@@ -634,6 +635,7 @@ emit math.text
 emit f16.text
 emit fmt.text
 emit bb.text
+emit qoi.text
 emit linux.text
 emit fm.text
 emit iou.text

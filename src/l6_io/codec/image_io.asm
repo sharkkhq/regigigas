@@ -4,25 +4,19 @@
 //   3. Radiance RGBE (.hdr) shared-exponent HDR encoder
 //
 // Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, std/math_f16.asm,
-//               std/mem.asm, std/fmt.asm, std/ds/bytebuf.asm
+//               std/ds/bytebuf.asm, std/gfx/qoi.asm
 // Regions: rodata, text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "std/math_f16.asm" as f16
-import "std/mem.asm" as mem
 import "l6_io/io_util.asm" as iou
 import "std/ds/bytebuf.asm" as bb
+import "std/gfx/qoi.asm" as qoi
 
 // ---- Format Magic Constants ----
-QOI_MAGIC_BE        = 0x716F6966        // "qoif" big-endian
+QOI_MAGIC_BE        = qoi.MAGIC_BE      // "qoif" big-endian
 QOI_MAGIC_LE        = 0x66696F71        // "qoif" little-endian
-QOI_OP_INDEX        = 0x00
-QOI_OP_DIFF         = 0x40
-QOI_OP_LUMA         = 0x80
-QOI_OP_RUN          = 0xC0
-QOI_OP_RGB          = 0xFE
-QOI_OP_RGBA         = 0xFF
 
 EXR_MAGIC_LE        = 0x01312F76        // OpenEXR 2.0 magic: 76 2F 31 01
 EXR_VERSION         = 2
@@ -34,7 +28,7 @@ contract qoi_encode_rgba8
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
-    stack_max 512
+    stack_max 640
     stack_net 0
 end
 
@@ -43,7 +37,7 @@ contract qoi_decode_rgba8
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile_gp, flags
-    stack_max 512
+    stack_max 640
     stack_net 0
 end
 
@@ -176,354 +170,101 @@ end
 region text
 
 // ============================================================================
-// 1. QOI (Quite OK Image) Lossless RGBA8 Encoder & Decoder
+// 1. QOI (Quite OK Image) Lossless RGBA8 Encoder & Decoder (via std/gfx/qoi.asm)
 // ============================================================================
 
 // qoi_encode_rgba8(arg0=*u8 rgba8, arg1=w, arg2=h, arg3=*bb.ByteBuf out_bb) -> ret0=REGI_OK|err
 align 4
 qoi_encode_rgba8:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-        let r0 @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(idx_tbl: u8[256], total_px: u64, last_px: u64, px_i: u64, run_cnt: u64, cur_px: u64, prev_px: u64, cur_r: u64, cur_g: u64, cur_b: u64, cur_a: u64, dr_u: u64, dg_u: u64, db_u: u64, hash_i: u64, luma_b2: u64), align 16
-            let src_p @ abi.s0, img_w @ abi.s1, img_h @ abi.s2, out_b @ abi.s3, err_st @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            let src_p @ abi.s0, img_w @ abi.s1, img_h @ abi.s2, out_b @ abi.s3, dst_p @ abi.s4
             src_p = a0
             img_w = a1
             img_h = a2
             out_b = a3
-            err_st = abi0.REGI_ERR_INVAL
 
-            // Validate pointers & u32 non-zero dimensions
-            a2 = 1
+            // Validate pointers, non-zero u32 dimensions, and pixel-count overflow
+            t1 = 1
             if src_p == 0 then
-                a2 = 0
+                t1 = 0
             elseif out_b == 0 then
-                a2 = 0
+                t1 = 0
             elseif img_w == 0 then
-                a2 = 0
+                t1 = 0
             elseif img_h == 0 then
-                a2 = 0
+                t1 = 0
             else
                 movi @t0, 0xFFFFFFFF
                 if img_w >u t0 then
-                    a2 = 0
+                    t1 = 0
                 elseif img_h >u t0 then
-                    a2 = 0
+                    t1 = 0
+                else
+                    t0 = img_w
+                    t0 *= img_h
+                    t0 >>= 62
+                    if t0 ~= 0 then
+                        t1 = 0
+                    end
                 end
             end
 
-            if a2 ~= 0 then
-                t0 = img_w
-                t0 *= img_h
-                mem64[stack + frame.total_px] = t0
-                t0 -= 1
-                mem64[stack + frame.last_px] = t0
-
-                // Zero 64-entry running pixel table (256 bytes)
-                addr_stack @a0, frame.idx_tbl
-                a1 = 256
-                invoke mem.zero
-
-                // Emit 14-byte big-endian QOI header: "qoif", w, h, channels=4, colorspace=0
-                a0 = out_b
-                movi @a1, QOI_MAGIC_BE
-                invoke bb.push_u32_be
-
-                a0 = out_b
-                a1 = img_w
-                invoke bb.push_u32_be
-
-                a0 = out_b
-                a1 = img_h
-                invoke bb.push_u32_be
-
-                a0 = out_b
-                a1 = 4
-                invoke bb.push_u8
-
-                a0 = out_b
-                a1 = 0
-                invoke bb.push_u8
-
-                // Initial state: prev = (0, 0, 0, 255) -> LE u32 0xFF000000, run = 0
-                movi @t0, 0xFF000000
-                mem64[stack + frame.prev_px] = t0
-                t0 = 0
-                mem64[stack + frame.run_cnt] = t0
-                mem64[stack + frame.px_i] = t0
-
-                t0 = mem64[stack + frame.px_i]
-                t1 = mem64[stack + frame.total_px]
-                while t0 <u t1 do
-                    t0 = mem32[src_p]
-                    mem64[stack + frame.cur_px] = t0
-                    t1 = mem64[stack + frame.prev_px]
-
-                    if t0 == t1 then
-                        t0 = mem64[stack + frame.run_cnt]
-                        t0 += 1
-                        mem64[stack + frame.run_cnt] = t0
-
-                        t1 = mem64[stack + frame.px_i]
-                        a2 = mem64[stack + frame.last_px]
-                        a3 = 0
-                        if t0 == 62 then
-                            a3 = 1
-                        elseif t1 == a2 then
-                            a3 = 1
-                        end
-
-                        if a3 ~= 0 then
-                            t0 -= 1
-                            t0 |= QOI_OP_RUN
-                            a0 = out_b
-                            a1 = t0
-                            invoke bb.push_u8
-                            t0 = 0
-                            mem64[stack + frame.run_cnt] = t0
-                        end
-                    else
-                        // Flush pending run before encoding new pixel
-                        t0 = mem64[stack + frame.run_cnt]
-                        if t0 ~= 0 then
-                            t0 -= 1
-                            t0 |= QOI_OP_RUN
-                            a0 = out_b
-                            a1 = t0
-                            invoke bb.push_u8
-                            t0 = 0
-                            mem64[stack + frame.run_cnt] = t0
-                        end
-
-                        // Unpack cur_px into cur_r, cur_g, cur_b, cur_a
-                        t0 = mem64[stack + frame.cur_px]
-                        t1 = t0
-                        t1 &= 0xFF
-                        mem64[stack + frame.cur_r] = t1
-
-                        t1 = t0
-                        t1 >>= 8
-                        t1 &= 0xFF
-                        mem64[stack + frame.cur_g] = t1
-
-                        t1 = t0
-                        t1 >>= 16
-                        t1 &= 0xFF
-                        mem64[stack + frame.cur_b] = t1
-
-                        t1 = t0
-                        t1 >>= 24
-                        t1 &= 0xFF
-                        mem64[stack + frame.cur_a] = t1
-
-                        // hash = (r*3 + g*5 + b*7 + a*11) & 63
-                        t0 = mem64[stack + frame.cur_r]
-                        t1 = t0
-                        t1 <<= 1
-                        t1 += t0            // r*3
-
-                        t0 = mem64[stack + frame.cur_g]
-                        a2 = t0
-                        a2 <<= 2
-                        a2 += t0            // g*5
-                        t1 += a2
-
-                        t0 = mem64[stack + frame.cur_b]
-                        a2 = t0
-                        a2 <<= 3
-                        a2 -= t0            // b*7
-                        t1 += a2
-
-                        t0 = mem64[stack + frame.cur_a]
-                        a2 = t0
-                        a2 <<= 3
-                        a3 = t0
-                        a3 <<= 1
-                        a2 += a3
-                        a2 += t0            // a*11
-                        t1 += a2
-                        t1 &= 63
-                        mem64[stack + frame.hash_i] = t1
-
-                        // Look up idx_tbl[hash_i]
-                        addr_stack @a2, frame.idx_tbl
-                        t0 = t1
-                        t0 <<= 2
-                        a2 += t0
-                        t0 = mem32[a2]
-                        t1 = mem64[stack + frame.cur_px]
-
-                        if t0 == t1 then
-                            // QOI_OP_INDEX
-                            a0 = out_b
-                            a1 = mem64[stack + frame.hash_i]
-                            invoke bb.push_u8
-                        else
-                            // Store pixel in hash table
-                            mem32[a2] = t1:32
-
-                            // Compare alpha against prev_a
-                            t0 = mem64[stack + frame.prev_px]
-                            t1 = t0
-                            t1 >>= 24
-                            t1 &= 0xFF
-                            a2 = mem64[stack + frame.cur_a]
-
-                            if a2 == t1 then
-                                // Compute 8-bit modular channel deltas (dr, dg, db)
-                                t1 = t0
-                                t1 &= 0xFF
-                                a2 = mem64[stack + frame.cur_r]
-                                a2 -= t1
-                                a2 &= 0xFF
-                                mem64[stack + frame.dr_u] = a2
-
-                                t1 = t0
-                                t1 >>= 8
-                                t1 &= 0xFF
-                                a2 = mem64[stack + frame.cur_g]
-                                a2 -= t1
-                                a2 &= 0xFF
-                                mem64[stack + frame.dg_u] = a2
-
-                                t1 = t0
-                                t1 >>= 16
-                                t1 &= 0xFF
-                                a2 = mem64[stack + frame.cur_b]
-                                a2 -= t1
-                                a2 &= 0xFF
-                                mem64[stack + frame.db_u] = a2
-
-                                // Check QOI_OP_DIFF: dr, dg, db in [-2..1] <=> (d + 2) & 0xFF <=u 3
-                                t0 = mem64[stack + frame.dr_u]
-                                t0 += 2
-                                t0 &= 0xFF
-                                t1 = mem64[stack + frame.dg_u]
-                                t1 += 2
-                                t1 &= 0xFF
-                                a2 = mem64[stack + frame.db_u]
-                                a2 += 2
-                                a2 &= 0xFF
-
-                                a3 = 0
-                                if t0 <=u 3 then
-                                    if t1 <=u 3 then
-                                        if a2 <=u 3 then
-                                            a3 = 1
-                                        end
-                                    end
-                                end
-
-                                if a3 ~= 0 then
-                                    t0 <<= 4
-                                    t1 <<= 2
-                                    t0 |= t1
-                                    t0 |= a2
-                                    t0 |= QOI_OP_DIFF
-                                    a0 = out_b
-                                    a1 = t0
-                                    invoke bb.push_u8
-                                else
-                                    // Check QOI_OP_LUMA: dg in [-32..31], (dr-dg),(db-dg) in [-8..7]
-                                    t0 = mem64[stack + frame.dg_u]
-                                    t1 = t0
-                                    t1 += 32
-                                    t1 &= 0xFF          // dg_off
-
-                                    a2 = mem64[stack + frame.dr_u]
-                                    a2 -= t0
-                                    a2 += 8
-                                    a2 &= 0xFF          // dr_dg_off
-
-                                    a3 = mem64[stack + frame.db_u]
-                                    a3 -= t0
-                                    a3 += 8
-                                    a3 &= 0xFF          // db_dg_off
-
-                                    t0 = 0
-                                    if t1 <=u 63 then
-                                        if a2 <=u 15 then
-                                            if a3 <=u 15 then
-                                                t0 = 1
-                                            end
-                                        end
-                                    end
-
-                                    if t0 ~= 0 then
-                                        a2 <<= 4
-                                        a2 |= a3
-                                        mem64[stack + frame.luma_b2] = a2
-                                        t1 |= QOI_OP_LUMA
-                                        a0 = out_b
-                                        a1 = t1
-                                        invoke bb.push_u8
-                                        a0 = out_b
-                                        a1 = mem64[stack + frame.luma_b2]
-                                        invoke bb.push_u8
-                                    else
-                                        // QOI_OP_RGB
-                                        a0 = out_b
-                                        a1 = QOI_OP_RGB
-                                        invoke bb.push_u8
-                                        a0 = out_b
-                                        a1 = mem64[stack + frame.cur_r]
-                                        invoke bb.push_u8
-                                        a0 = out_b
-                                        a1 = mem64[stack + frame.cur_g]
-                                        invoke bb.push_u8
-                                        a0 = out_b
-                                        a1 = mem64[stack + frame.cur_b]
-                                        invoke bb.push_u8
-                                    end
-                                end
-                            else
-                                // QOI_OP_RGBA
-                                a0 = out_b
-                                a1 = QOI_OP_RGBA
-                                invoke bb.push_u8
-                                a0 = out_b
-                                a1 = mem64[stack + frame.cur_r]
-                                invoke bb.push_u8
-                                a0 = out_b
-                                a1 = mem64[stack + frame.cur_g]
-                                invoke bb.push_u8
-                                a0 = out_b
-                                a1 = mem64[stack + frame.cur_b]
-                                invoke bb.push_u8
-                                a0 = out_b
-                                a1 = mem64[stack + frame.cur_a]
-                                invoke bb.push_u8
-                            end
-                        end
-
-                        t0 = mem64[stack + frame.cur_px]
-                        mem64[stack + frame.prev_px] = t0
-                    end
-
-                    src_p += 4
-                    t0 = mem64[stack + frame.px_i]
-                    t0 += 1
-                    mem64[stack + frame.px_i] = t0
-                    t1 = mem64[stack + frame.total_px]
-                end
-
-                // Emit 8-byte QOI end marker: 00 00 00 00 00 00 00 01
-                a0 = out_b
-                a1 = 1
-                invoke bb.push_u64_be
-
+            if t1 == 0 then
+                r0 = abi0.REGI_ERR_INVAL
+            else
                 a0 = out_b
                 invoke bb.error
                 if r0 ~= 0 then
-                    err_st = abi0.REGI_ERR_CAP
+                    r0 = abi0.REGI_ERR_CAP
                 else
-                    err_st = abi0.REGI_OK
+                    a0 = out_b
+                    invoke bb.data
+                    dst_p = r0
+                    if dst_p == 0 then
+                        a0 = out_b
+                        a1 = 22
+                        invoke bb.ensure_capacity
+                        r0 = abi0.REGI_ERR_CAP
+                    else
+                        a0 = out_b
+                        invoke bb.len
+                        dst_p += r0
+
+                        a0 = out_b
+                        invoke bb.remaining
+                        t0 = r0
+                        if t0 <u 22 then
+                            a0 = out_b
+                            a1 = 22
+                            invoke bb.ensure_capacity
+                            r0 = abi0.REGI_ERR_CAP
+                        else
+                            a0 = src_p
+                            a1 = img_w
+                            a2 = img_h
+                            a3 = dst_p
+                            a4 = t0
+                            invoke qoi.encode_rgba8
+                            if r1 == 0 then
+                                t0 = mem32[out_b + bb.ByteBuf.err]
+                                t0 |= bb.ERR_OVERFLOW
+                                mem32[out_b + bb.ByteBuf.err] = t0:32
+                                r0 = abi0.REGI_ERR_CAP
+                            else
+                                t0 = mem64[out_b + bb.ByteBuf.len]
+                                t0 += r0
+                                mem64[out_b + bb.ByteBuf.len] = t0
+                                r0 = abi0.REGI_OK
+                            end
+                        end
+                    end
                 end
             end
-
-            r0 = err_st
         end
         ret
     end
@@ -532,363 +273,34 @@ qoi_encode_rgba8:
 align 4
 qoi_decode_rgba8:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(idx_tbl: u8[256], max_px: u64, img_w: u64, img_h: u64, total_px: u64, chunks_end: u64, px_i: u64, run_cnt: u64, cur_r: u64, cur_g: u64, cur_b: u64, cur_a: u64, packed_wh: u64, op_b: u64), align 16
-            let src_p @ abi.s0, src_len @ abi.s1, dst_p @ abi.s2, pos @ abi.s3, err_st @ abi.s4
-            src_p = a0
-            src_len = a1
-            dst_p = a2
-            mem64[stack + frame.max_px] = a3
-            err_st = abi0.REGI_ERR_INVAL
-            t0 = 0
-            mem64[stack + frame.packed_wh] = t0
-
-            // Validate pointers, minimum length (14 header + 8 end marker = 22), magic & end marker
-            a2 = 1
-            if src_p == 0 then
-                a2 = 0
-            elseif dst_p == 0 then
-                a2 = 0
-            elseif src_len <u 22 then
-                a2 = 0
+        frame save abi.lr, locals(info: qoi.QoiInfo), align 16
+            // Convert max_pixels -> dst_cap in bytes (saturating if max_pixels >= 2^62)
+            t0 = a3
+            t0 >>= 62
+            if t0 ~= 0 then
+                movi @a3, -4
             else
-                t0 = mem32[src_p]
-                movi @t1, QOI_MAGIC_LE
-                if t0 ~= t1 then
-                    a2 = 0
-                else
-                    // Check trailing 8-byte end marker: 00 00 00 00 00 00 00 01
-                    t0 = src_len
-                    t0 -= 8
-                    mem64[stack + frame.chunks_end] = t0
-                    a3 = src_p
-                    a3 += t0
-                    t0 = mem32[a3]
-                    t1 = mem32[a3 + 4]
-                    if t0 ~= 0 then
-                        a2 = 0
-                    else
-                        movi @t0, 0x01000000
-                        if t1 ~= t0 then
-                            a2 = 0
-                        end
-                    end
-                end
+                a3 <<= 2
             end
 
-            // Parse header dimensions, channels, colorspace
-            if a2 ~= 0 then
-                t0 = mem8[src_p + 4]
-                t0 <<= 24
-                t1 = mem8[src_p + 5]
-                t1 <<= 16
+            addr_stack @a4, frame.info
+            invoke qoi.decode_rgba8
+            if r0 == 0 then
+                r0 = 0
+                r1 = abi0.REGI_ERR_INVAL
+            else
+                addr_stack @a0, frame.info
+                t0 = mem32[a0 + qoi.QoiInfo.height]
+                t0 <<= 32
+                t1 = mem32[a0 + qoi.QoiInfo.width]
                 t0 |= t1
-                t1 = mem8[src_p + 6]
-                t1 <<= 8
-                t0 |= t1
-                t1 = mem8[src_p + 7]
-                t0 |= t1
-                mem64[stack + frame.img_w] = t0
-
-                t0 = mem8[src_p + 8]
-                t0 <<= 24
-                t1 = mem8[src_p + 9]
-                t1 <<= 16
-                t0 |= t1
-                t1 = mem8[src_p + 10]
-                t1 <<= 8
-                t0 |= t1
-                t1 = mem8[src_p + 11]
-                t0 |= t1
-                mem64[stack + frame.img_h] = t0
-
-                t0 = mem8[src_p + 12]       // channels
-                t1 = mem8[src_p + 13]       // colorspace
-                if t0 <u 3 then
-                    a2 = 0
-                elseif t0 >u 4 then
-                    a2 = 0
-                elseif t1 >u 1 then
-                    a2 = 0
-                else
-                    t0 = mem64[stack + frame.img_w]
-                    t1 = mem64[stack + frame.img_h]
-                    if t0 == 0 then
-                        a2 = 0
-                    elseif t1 == 0 then
-                        a2 = 0
-                    else
-                        t0 *= t1
-                        mem64[stack + frame.total_px] = t0
-                        t1 = mem64[stack + frame.max_px]
-                        if t0 >u t1 then
-                            a2 = 0
-                        end
-                    end
-                end
+                r0 = t0
+                r1 = abi0.REGI_OK
             end
-
-            if a2 ~= 0 then
-                // Zero 64-entry hash table
-                addr_stack @a0, frame.idx_tbl
-                a1 = 256
-                invoke mem.zero
-
-                t0 = 0
-                mem64[stack + frame.cur_r] = t0
-                mem64[stack + frame.cur_g] = t0
-                mem64[stack + frame.cur_b] = t0
-                mem64[stack + frame.run_cnt] = t0
-                mem64[stack + frame.px_i] = t0
-                t0 = 255
-                mem64[stack + frame.cur_a] = t0
-                pos = 14
-                err_st = abi0.REGI_OK
-
-                t0 = mem64[stack + frame.px_i]
-                t1 = mem64[stack + frame.total_px]
-                while t0 <u t1 do
-                    if err_st ~= abi0.REGI_OK then
-                        break
-                    end
-
-                    t0 = mem64[stack + frame.run_cnt]
-                    if t0 >u 0 then
-                        t0 -= 1
-                        mem64[stack + frame.run_cnt] = t0
-                    else
-                        t1 = mem64[stack + frame.chunks_end]
-                        if pos >=u t1 then
-                            err_st = abi0.REGI_ERR_INVAL
-                        else
-                            t0 = mem8[src_p + pos]
-                            pos += 1
-                            mem64[stack + frame.op_b] = t0
-
-                            if t0 == QOI_OP_RGB then
-                                t0 = pos
-                                t0 += 3
-                                t1 = mem64[stack + frame.chunks_end]
-                                if t0 >u t1 then
-                                    err_st = abi0.REGI_ERR_INVAL
-                                else
-                                    t0 = mem8[src_p + pos]
-                                    mem64[stack + frame.cur_r] = t0
-                                    pos += 1
-                                    t0 = mem8[src_p + pos]
-                                    mem64[stack + frame.cur_g] = t0
-                                    pos += 1
-                                    t0 = mem8[src_p + pos]
-                                    mem64[stack + frame.cur_b] = t0
-                                    pos += 1
-                                end
-                            elseif t0 == QOI_OP_RGBA then
-                                t0 = pos
-                                t0 += 4
-                                t1 = mem64[stack + frame.chunks_end]
-                                if t0 >u t1 then
-                                    err_st = abi0.REGI_ERR_INVAL
-                                else
-                                    t0 = mem8[src_p + pos]
-                                    mem64[stack + frame.cur_r] = t0
-                                    pos += 1
-                                    t0 = mem8[src_p + pos]
-                                    mem64[stack + frame.cur_g] = t0
-                                    pos += 1
-                                    t0 = mem8[src_p + pos]
-                                    mem64[stack + frame.cur_b] = t0
-                                    pos += 1
-                                    t0 = mem8[src_p + pos]
-                                    mem64[stack + frame.cur_a] = t0
-                                    pos += 1
-                                end
-                            else
-                                t1 = t0
-                                t1 &= 0xC0
-                                if t1 == QOI_OP_INDEX then
-                                    t0 &= 0x3F
-                                    t0 <<= 2
-                                    addr_stack @a2, frame.idx_tbl
-                                    a2 += t0
-                                    t0 = mem32[a2]
-
-                                    t1 = t0
-                                    t1 &= 0xFF
-                                    mem64[stack + frame.cur_r] = t1
-                                    t1 = t0
-                                    t1 >>= 8
-                                    t1 &= 0xFF
-                                    mem64[stack + frame.cur_g] = t1
-                                    t1 = t0
-                                    t1 >>= 16
-                                    t1 &= 0xFF
-                                    mem64[stack + frame.cur_b] = t1
-                                    t1 = t0
-                                    t1 >>= 24
-                                    t1 &= 0xFF
-                                    mem64[stack + frame.cur_a] = t1
-                                elseif t1 == QOI_OP_DIFF then
-                                    // dr = ((op >> 4) & 3) - 2, dg = ((op >> 2) & 3) - 2, db = (op & 3) - 2
-                                    t1 = t0
-                                    t1 >>= 4
-                                    t1 &= 3
-                                    a2 = mem64[stack + frame.cur_r]
-                                    a2 += t1
-                                    a2 -= 2
-                                    a2 &= 0xFF
-                                    mem64[stack + frame.cur_r] = a2
-
-                                    t1 = t0
-                                    t1 >>= 2
-                                    t1 &= 3
-                                    a2 = mem64[stack + frame.cur_g]
-                                    a2 += t1
-                                    a2 -= 2
-                                    a2 &= 0xFF
-                                    mem64[stack + frame.cur_g] = a2
-
-                                    t1 = t0
-                                    t1 &= 3
-                                    a2 = mem64[stack + frame.cur_b]
-                                    a2 += t1
-                                    a2 -= 2
-                                    a2 &= 0xFF
-                                    mem64[stack + frame.cur_b] = a2
-                                elseif t1 == QOI_OP_LUMA then
-                                    t1 = mem64[stack + frame.chunks_end]
-                                    if pos >=u t1 then
-                                        err_st = abi0.REGI_ERR_INVAL
-                                    else
-                                        a2 = mem8[src_p + pos]      // byte 2: (dr_dg+8)<<4 | (db_dg+8)
-                                        pos += 1
-                                        t0 &= 0x3F                  // dg + 32
-
-                                        // cur_g = (cur_g + (dg+32) - 32) & 0xFF
-                                        t1 = mem64[stack + frame.cur_g]
-                                        t1 += t0
-                                        t1 -= 32
-                                        t1 &= 0xFF
-                                        mem64[stack + frame.cur_g] = t1
-
-                                        // cur_r = (cur_r + (dg+32) + ((b2>>4)&15) - 40) & 0xFF
-                                        a3 = a2
-                                        a3 >>= 4
-                                        a3 &= 0x0F
-                                        t1 = mem64[stack + frame.cur_r]
-                                        t1 += t0
-                                        t1 += a3
-                                        t1 -= 40
-                                        t1 &= 0xFF
-                                        mem64[stack + frame.cur_r] = t1
-
-                                        // cur_b = (cur_b + (dg+32) + (b2&15) - 40) & 0xFF
-                                        a3 = a2
-                                        a3 &= 0x0F
-                                        t1 = mem64[stack + frame.cur_b]
-                                        t1 += t0
-                                        t1 += a3
-                                        t1 -= 40
-                                        t1 &= 0xFF
-                                        mem64[stack + frame.cur_b] = t1
-                                    end
-                                else
-                                    // QOI_OP_RUN (0xC0..0xFD): run_cnt = op & 0x3F
-                                    t0 &= 0x3F
-                                    mem64[stack + frame.run_cnt] = t0
-                                end
-                            end
-
-                            // Update hash table with current pixel (matches reference qoi.h)
-                            if err_st == abi0.REGI_OK then
-                                t0 = mem64[stack + frame.cur_r]
-                                t1 = t0
-                                t1 <<= 1
-                                t1 += t0                // r*3
-
-                                t0 = mem64[stack + frame.cur_g]
-                                a2 = t0
-                                a2 <<= 2
-                                a2 += t0                // g*5
-                                t1 += a2
-
-                                t0 = mem64[stack + frame.cur_b]
-                                a2 = t0
-                                a2 <<= 3
-                                a2 -= t0                // b*7
-                                t1 += a2
-
-                                t0 = mem64[stack + frame.cur_a]
-                                a2 = t0
-                                a2 <<= 3
-                                a3 = t0
-                                a3 <<= 1
-                                a2 += a3
-                                a2 += t0                // a*11
-                                t1 += a2
-                                t1 &= 63
-                                t1 <<= 2
-
-                                // Pack pixel into a3
-                                a3 = mem64[stack + frame.cur_r]
-                                t0 = mem64[stack + frame.cur_g]
-                                t0 <<= 8
-                                a3 |= t0
-                                t0 = mem64[stack + frame.cur_b]
-                                t0 <<= 16
-                                a3 |= t0
-                                t0 = mem64[stack + frame.cur_a]
-                                t0 <<= 24
-                                a3 |= t0
-
-                                addr_stack @a2, frame.idx_tbl
-                                a2 += t1
-                                mem32[a2] = a3:32
-                            end
-                        end
-                    end
-
-                    // Write decoded RGBA8 pixel to output buffer
-                    if err_st == abi0.REGI_OK then
-                        a3 = mem64[stack + frame.cur_r]
-                        t0 = mem64[stack + frame.cur_g]
-                        t0 <<= 8
-                        a3 |= t0
-                        t0 = mem64[stack + frame.cur_b]
-                        t0 <<= 16
-                        a3 |= t0
-                        t0 = mem64[stack + frame.cur_a]
-                        t0 <<= 24
-                        a3 |= t0
-                        mem32[dst_p] = a3:32
-                        dst_p += 4
-                    end
-
-                    t0 = mem64[stack + frame.px_i]
-                    t0 += 1
-                    mem64[stack + frame.px_i] = t0
-                    t1 = mem64[stack + frame.total_px]
-                end
-
-                // Reject leftover run pixels extending past image bounds
-                if err_st == abi0.REGI_OK then
-                    t0 = mem64[stack + frame.run_cnt]
-                    if t0 ~= 0 then
-                        err_st = abi0.REGI_ERR_INVAL
-                    else
-                        t0 = mem64[stack + frame.img_h]
-                        t0 <<= 32
-                        t1 = mem64[stack + frame.img_w]
-                        t0 |= t1
-                        mem64[stack + frame.packed_wh] = t0
-                    end
-                end
-            end
-
-            r0 = mem64[stack + frame.packed_wh]
-            r1 = err_st
         end
         ret
     end
