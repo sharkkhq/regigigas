@@ -1,20 +1,17 @@
 // tests/test_topics.asm — Dual-Arch Verification of 19-Topic LZ4 Registry, Direct Record Selectors,
 //                         Scratch Overflow Guard, and 85-Modifier Canonical Table
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/str.asm" as str
+import "std/str.asm" as strings
 import "std/algo.asm" as algo
 import "std/compress/lz4.asm" as lz4
 import "std/os/linux.asm" as linux
-import "src/l5_lang/topics_data.asm" as tdata
-import "src/l5_lang/topics.asm" as topics
+import "l5_lang/topics_data.asm" as tdata
+import "l5_lang/topics.asm" as topics
 
 ehdr:
     emit elf.elf64_wx3_header(entry=_start, base=ehdr, rx_size=rx_end - ehdr, ro_off=ro_start - ehdr, ro_vaddr=ro_start, ro_size=ro_end - ro_start, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=mem_end - rw_start)
@@ -66,7 +63,7 @@ run_tests:
                 a0 = r0
                 addr @a2, s_fields
                 a3 = 6
-                invoke str.find_substr
+                invoke strings.find_substr
                 if r1 == 0 then
                     r0 = 2
                 else
@@ -85,7 +82,7 @@ run_tests:
                         a0 = r0
                         addr @a2, s_bishop
                         a3 = 6
-                        invoke str.find_substr
+                        invoke strings.find_substr
                         if r1 == 0 then
                             r0 = 4
                         else
@@ -104,7 +101,7 @@ run_tests:
                                 a0 = r0
                                 addr @a2, s_sdef
                                 a3 = 13
-                                invoke str.find_substr
+                                invoke strings.find_substr
                                 if r1 == 0 then
                                     r0 = 6
                                 else
@@ -164,7 +161,7 @@ run_tests:
                                                             a0 = r0
                                                             addr @a2, s_spz
                                                             a3 = 3
-                                                            invoke str.find_substr
+                                                            invoke strings.find_substr
                                                             if r1 == 0 then
                                                                 r0 = 13
                                                             else
@@ -179,7 +176,7 @@ run_tests:
                                                                 a0 = r0
                                                                 addr @a2, s_vdb
                                                                 a3 = 3
-                                                                invoke str.find_substr
+                                                                invoke strings.find_substr
                                                                 if r1 ~= 0 then
                                                                     r0 = 14
                                                                 else
@@ -198,7 +195,7 @@ run_tests:
                                                                         a0 = r0
                                                                         addr @a2, s_terra
                                                                         a3 = 10
-                                                                        invoke str.find_substr
+                                                                        invoke strings.find_substr
                                                                         if r1 == 0 then
                                                                             r0 = 16
                                                                         else
@@ -217,7 +214,7 @@ run_tests:
                                                                                 a0 = r0
                                                                                 addr @a2, s_qoi_cmd
                                                                                 a3 = 9
-                                                                                invoke str.find_substr
+                                                                                invoke strings.find_substr
                                                                                 if r1 == 0 then
                                                                                     r0 = 18
                                                                                 else
@@ -250,7 +247,7 @@ run_tests:
     end
 
 emit mem.text
-emit str.text
+emit strings.text
 emit algo.text
 emit lz4.text
 emit linux.text

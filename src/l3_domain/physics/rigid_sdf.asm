@@ -4,16 +4,12 @@
 //               std/{mem,crypto/blake3}.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l3_domain/tape_verify.asm" as tv
-import "src/l3_domain/sdf/field.asm" as sdf
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
+import "l3_domain/tape_verify.asm" as tv
+import "l3_domain/sdf/field.asm" as sdf
 import "std/mem.asm" as mem
 import "std/crypto/blake3.asm" as blake3
-
-if_arch x86
-    bits 64
-end
 
 // ---- All 13 Blender Force Field Types ----
 FORCE_NONE          = 0

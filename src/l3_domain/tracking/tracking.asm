@@ -3,12 +3,8 @@
 // Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-
-if_arch x86
-    bits 64
-end
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
 
 // ---- Canonical 4 Lens Distortion Models ----
 LENS_POLYNOMIAL = 1

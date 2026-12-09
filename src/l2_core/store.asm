@@ -12,7 +12,7 @@
 //   - O(1) Transaction savepoint/rollback, stale-base CAS rejection (REGI_ERR_CONFLICT), and
 //     O(1) undo/restore as a new monotonic Revision sharing historical trie roots.
 
-import "src/l0_abi/core.asm" as abi0
+import "l0_abi/core.asm" as abi0
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
@@ -20,10 +20,6 @@ import "std/slab.asm" as slab
 import "std/ds/seqlock.asm" as seqlock
 import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
-
-if_arch x86
-    bits 64
-end
 
 // ---- Store Capacity & Sentinel Constants ----
 STORE_MAX_SLOTS     = 4096              // 64 x 64 persistent radix trie

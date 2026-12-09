@@ -5,16 +5,12 @@
 // Brushes: DRAW, INFLATE, GRAB, PINCH, FLATTEN, CREASE, SMOOTH (snapshot Laplacian), MASK_PAINT.
 // Smooth quartic falloff (1 - (r/R)^2)^2 modulated by per-vertex [0..1] protection mask.
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l2_core/edit_mesh.asm" as em
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
+import "l2_core/edit_mesh.asm" as em
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
-
-if_arch x86
-    bits 64
-end
 
 SCULPT_DRAW       = 0
 SCULPT_INFLATE    = 1

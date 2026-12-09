@@ -3,15 +3,11 @@
 // Dependencies: src/l0_abi/core.asm, std/gpu/{shader_ir,adreno/ir3,amd/rdna,spirv}.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
-import "src/l0_abi/core.asm" as abi0
+import "l0_abi/core.asm" as abi0
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/adreno/ir3.asm" as ir3
 import "std/gpu/amd/rdna.asm" as rdna
 import "std/gpu/spirv.asm" as spirv
-
-if_arch x86
-    bits 64
-end
 
 // Canonical Adreno-Safe Wavefront Kernel Budgets (docs/spec/05 §2.2)
 GPU_WF_LOCAL_X       = 64

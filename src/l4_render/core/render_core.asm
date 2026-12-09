@@ -3,13 +3,9 @@
 // Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, std/mem.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
 import "std/mem.asm" as mem
-
-if_arch x86
-    bits 64
-end
 
 // ---- Shared Constants ----
 RC_F64_ZERO        = 0x0000000000000000

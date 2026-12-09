@@ -4,14 +4,10 @@
 // Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, std/fmt.asm, std/ds/bytebuf.asm
 // Regions: rodata, text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l6_io/io_util.asm" as iou
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
+import "l6_io/io_util.asm" as iou
 import "std/ds/bytebuf.asm" as bb
-
-if_arch x86
-    bits 64
-end
 
 // ---- Canonical Constants ----
 

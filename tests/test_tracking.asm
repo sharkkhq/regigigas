@@ -2,18 +2,15 @@
 //   4 Lens Distortion Models + Iterative Undistort, Projective Homography,
 //   SfM Two-Ray Midpoint Triangulation, 2D 5x5 SSD Patch Tracker, Cubic Bezier Mask Rasterizer
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
-import "src/l0_abi/core.asm" as abi0
+import "l0_abi/core.asm" as abi0
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/math_f64.asm" as math
 import "std/os/linux.asm" as linux
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l3_domain/tracking/tracking.asm" as trk
+import "l2_core/f64_ops.asm" as fm
+import "l3_domain/tracking/tracking.asm" as trk
 
 T_F64_ZERO      = 0x0000000000000000    //  0.0
 T_F64_QTR       = 0x3FD0000000000000    //  0.25

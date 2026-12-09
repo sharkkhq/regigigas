@@ -10,12 +10,8 @@
 //   - dynpaint_stamp:     Smooth quartic falloff Dynamic Paint wetness stamp [0..1] onto EditMesh
 //   - cloth_sync_to_mesh: Copy Particle positions back into EditMesh SoA vertex arrays
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-
-if_arch x86
-    bits 64
-end
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
 
 // ---- Local IEEE-754 f64 Constants ----
 SC_F64_ZERO  = 0x0000000000000000

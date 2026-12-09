@@ -1,27 +1,24 @@
 // tests/test_usd_scene.asm — Dual-Arch Verification of OpenUSD (.usda), Biovision (.bvh),
 //                            Niantic SPZ v2 Gaussian Splatting Codec & Interchange Loss Disclosure
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
-import "src/l0_abi/core.asm" as abi0
+import "l0_abi/core.asm" as abi0
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/str.asm" as str
+import "std/str.asm" as strings
 import "std/os/linux.asm" as linux
 import "std/math_f64.asm" as math
 import "std/fmt.asm" as fmt
 import "std/fmt_float.asm" as ff
 import "std/ds/bytebuf.asm" as bb
 import "std/crypto/blake3.asm" as blake3
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l2_core/edit_mesh.asm" as em
-import "src/l3_domain/rig/armature.asm" as rig
-import "src/l6_io/io_util.asm" as iou
-import "src/l6_io/codec/usd_scene.asm" as usd
+import "l2_core/f64_ops.asm" as fm
+import "l2_core/edit_mesh.asm" as em
+import "l3_domain/rig/armature.asm" as rig
+import "l6_io/io_util.asm" as iou
+import "l6_io/codec/usd_scene.asm" as usd
 
 // ---- Test f64 Constants ----
 T_F64_DT        = 0x3FA5555673AA1BC8    // 0.0416667
@@ -95,7 +92,7 @@ _has_substr:
     do
         let r0 @ abi.ret0, r1 @ abi.ret1
         frame save abi.lr, align 16
-            invoke str.find_substr
+            invoke strings.find_substr
             r0 = r1
         end
         ret
@@ -180,7 +177,7 @@ run_tests:
                 addr @a2, s_chk_usda_hdr
                 addr @a3, s_chk_usda_hdr_end
                 a3 -= a2
-                invoke str.find_substr
+                invoke strings.find_substr
                 if r1 == 0 then
                     t0 = 12
                     mem64[stack + frame.err_code] = t0
@@ -769,7 +766,7 @@ run_tests:
     end
 
 emit mem.text
-emit str.text
+emit strings.text
 emit linux.text
 emit math.text
 emit fmt.text

@@ -10,16 +10,12 @@
 //   - Quantized vertex welding (1e-6) + iterative T-junction edge splitting -> guaranteed WT=ok, NM=0, B=0.
 //   - Half-space sharp-edge beveling (exact watertight chamfers) & vertex-normal hollow shelling.
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l2_core/edit_mesh.asm" as em
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
+import "l2_core/edit_mesh.asm" as em
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
-
-if_arch x86
-    bits 64
-end
 
 // ---- CSG Operation Codes ----
 CSG_UNION           = 0

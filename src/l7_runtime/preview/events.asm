@@ -10,8 +10,8 @@
 //     on disconnect, timeout, resync, or shutdown.
 //   - Up to 2 independent SPSC preview channels (slot 0 = native desktop window, slot 1 = HTTP/WS browser).
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/store.asm" as store
+import "l0_abi/core.asm" as abi0
+import "l2_core/store.asm" as store
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
@@ -19,10 +19,6 @@ import "std/ds/spsc.asm" as spsc
 import "std/os/linux.asm" as linux
 import "std/os/linux_proc.asm" as lproc
 import "std/os/epoll_linux.asm" as epl
-
-if_arch x86
-    bits 64
-end
 
 // ---- Preview Bus Constants ----
 PREVIEW_RING_CAP    = 1024              // 1024 * 64 B = 64 KiB per active channel

@@ -2,14 +2,10 @@
 // Dependencies: src/l0_abi/core.asm, src/l2_core/{f64_ops,eval_graph}.asm, std/mem.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64, zero recursion!)
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l2_core/eval_graph.asm" as eg
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
+import "l2_core/eval_graph.asm" as eg
 import "std/mem.asm" as mem
-
-if_arch x86
-    bits 64
-end
 
 NG_MAX_NODES    = 64
 NG_MAX_LINKS    = 128

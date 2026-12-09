@@ -3,12 +3,9 @@
 //                              Exit-Bounded Woodcock Scattering SDF + Sparse Voxel BrickTree ->
 //                              5-Pass A-Trous Denoiser -> OCIO AgX PNG)
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
-import "src/l0_abi/core.asm" as abi0
+import "l0_abi/core.asm" as abi0
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
@@ -22,17 +19,17 @@ import "std/compress/deflate.asm" as def
 import "std/gfx/png.asm" as png
 import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l2_core/edit_mesh.asm" as em
-import "src/l2_core/brick_tree.asm" as bt
-import "src/l3_domain/tape_verify.asm" as tv
-import "src/l3_domain/sdf/field.asm" as sdf
-import "src/l4_render/core/render_core.asm" as rc
-import "src/l4_render/path_trace/scene_bvh.asm" as bvh
-import "src/l4_render/compositor/compositor.asm" as comp
-import "src/l6_io/io_util.asm" as iou
-import "src/l3_domain/sequencer/sequencer.asm" as seq
-import "src/l4_render/path_trace/integrator.asm" as pt
+import "l2_core/f64_ops.asm" as fm
+import "l2_core/edit_mesh.asm" as em
+import "l2_core/brick_tree.asm" as bt
+import "l3_domain/tape_verify.asm" as tv
+import "l3_domain/sdf/field.asm" as sdf
+import "l4_render/core/render_core.asm" as rc
+import "l4_render/path_trace/scene_bvh.asm" as bvh
+import "l4_render/compositor/compositor.asm" as comp
+import "l6_io/io_util.asm" as iou
+import "l3_domain/sequencer/sequencer.asm" as seq
+import "l4_render/path_trace/integrator.asm" as pt
 
 ehdr:
     emit elf.elf64_wx3_header(entry=_start, base=ehdr, rx_size=rx_end - ehdr, ro_off=ro_start - ehdr, ro_vaddr=ro_start, ro_size=ro_end - ro_start, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=mem_end - rw_start)

@@ -8,18 +8,14 @@
 // against MeshExtra.ibms, and applies 4-bone Linear Blend Skinning (LBS) with glTF Y-up -> Regigigas Z-up
 // conversion directly into EditMesh.{verts_x, verts_y, verts_z}.
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/str.asm" as str
+import "std/str.asm" as strings
 import "std/json.asm" as js
 import "std/os/linux.asm" as linux
-import "src/l6_io/io_util.asm" as iou
-
-if_arch x86
-    bits 64
-end
+import "l6_io/io_util.asm" as iou
 
 ANIM_MAX_TOKS       = 40960                 // Up to 40,960 JSON tokens (handles large multi-channel clips)
 ANIM_TOKS_BYTES     = 1048576               // 1 MiB mmap token arena (only touched pages resident)
@@ -2762,7 +2758,7 @@ _anim_build_joint_map:
                                                     t0 <<= 5
                                                     a0 = mem64[ex + abi0.MeshExtra.bone_names]
                                                     a0 += t0
-                                                    invoke str.eq
+                                                    invoke strings.eq
                                                     t0 = r0
                                                     if t0 ~= 0 then
                                                         found_k = k_idx

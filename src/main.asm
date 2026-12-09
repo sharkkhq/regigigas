@@ -6,16 +6,13 @@
 //   regigigas eval "<script>" [--out file.png|file.obj|file.stl|file.glb]
 //   regigigas mcp
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
-import "src/l0_abi/core.asm" as abi0
+import "l0_abi/core.asm" as abi0
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/str.asm" as str
+import "std/str.asm" as strings
 import "std/algo.asm" as algo
 import "std/io.asm" as io
 import "std/atomic.asm" as atom
@@ -52,55 +49,55 @@ import "std/net/ws.asm" as ws
 import "std/os/net_linux.asm" as net
 import "std/cli_posix.asm" as cli
 
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l2_core/store.asm" as store
-import "src/l2_core/eval_graph.asm" as eg
-import "src/l2_core/edit_mesh.asm" as em
-import "src/l2_core/csg.asm" as csg
-import "src/l2_core/brick_tree.asm" as bt
-import "src/l3_domain/tape_verify.asm" as tv
-import "src/l3_domain/sdf/field.asm" as sdf
-import "src/l3_domain/sdf/mesh_sdf.asm" as msdf
-import "src/l3_domain/sdf/grid_sdf.asm" as gsdf
-import "src/l3_domain/sdf/to_mesh.asm" as tm
+import "l2_core/f64_ops.asm" as fm
+import "l2_core/store.asm" as store
+import "l2_core/eval_graph.asm" as eg
+import "l2_core/edit_mesh.asm" as em
+import "l2_core/csg.asm" as csg
+import "l2_core/brick_tree.asm" as bt
+import "l3_domain/tape_verify.asm" as tv
+import "l3_domain/sdf/field.asm" as sdf
+import "l3_domain/sdf/mesh_sdf.asm" as msdf
+import "l3_domain/sdf/grid_sdf.asm" as gsdf
+import "l3_domain/sdf/to_mesh.asm" as tm
 import "std/math_ops.asm" as mops
-import "src/l3_domain/remesh.asm" as rm
-import "src/l3_domain/sculpt/sculpt.asm" as sc
-import "src/l3_domain/uv/uv.asm" as uv
-import "src/l3_domain/rig/armature.asm" as rig
-import "src/l3_domain/rig/constraints.asm" as con
-import "src/l3_domain/anim/animation.asm" as anim
-import "src/l3_domain/sdf/warp_cage.asm" as wc
-import "src/l3_domain/physics/rigid_sdf.asm" as phys
-import "src/l3_domain/physics/soft_cloth.asm" as cloth
-import "src/l3_domain/physics/fluid_vol.asm" as fvol
-import "src/l3_domain/drawing/drawing.asm" as drw
-import "src/l3_domain/sequencer/sequencer.asm" as seq
-import "src/l3_domain/tracking/tracking.asm" as trk
-import "src/l3_domain/graph.asm" as ng
-import "src/l3_domain/modifiers.asm" as mods
-import "src/l4_render/studio.asm" as studio
-import "src/l4_render/core/render_core.asm" as rc
-import "src/l4_render/compositor/compositor.asm" as comp
-import "src/l4_render/path_trace/scene_bvh.asm" as bvh
-import "src/l4_render/path_trace/integrator.asm" as pt
-import "src/l5_lang/eval.asm" as ev
-import "src/l5_lang/topics_data.asm" as tdata
-import "src/l5_lang/topics.asm" as topics
-import "src/l6_io/io_util.asm" as iou
-import "src/l6_io/export.asm" as exp
-import "src/l6_io/codec_vox.asm" as vox
-import "src/l6_io/codec_extra.asm" as extio
-import "src/l6_io/codec/blend.asm" as blnd
-import "src/l6_io/codec/usd_scene.asm" as usdc
-import "src/l6_io/codec/image_io.asm" as imgio
-import "src/l6_io/import_glb.asm" as iglb
-import "src/l6_io/anim_glb.asm" as aglb
-import "src/l7_runtime/wal_intent.asm" as wiw
-import "src/l7_runtime/preview/events.asm" as pev
-import "src/l7_runtime/preview/browser.asm" as brw
-import "src/l7_runtime/preview/window.asm" as nwin
-import "src/l7_runtime/mcp.asm" as mcp
+import "l3_domain/remesh.asm" as rm
+import "l3_domain/sculpt/sculpt.asm" as sc
+import "l3_domain/uv/uv.asm" as uv
+import "l3_domain/rig/armature.asm" as rig
+import "l3_domain/rig/constraints.asm" as con
+import "l3_domain/anim/animation.asm" as anim
+import "l3_domain/sdf/warp_cage.asm" as wc
+import "l3_domain/physics/rigid_sdf.asm" as phys
+import "l3_domain/physics/soft_cloth.asm" as cloth
+import "l3_domain/physics/fluid_vol.asm" as fvol
+import "l3_domain/drawing/drawing.asm" as drw
+import "l3_domain/sequencer/sequencer.asm" as seq
+import "l3_domain/tracking/tracking.asm" as trk
+import "l3_domain/graph.asm" as ng
+import "l3_domain/modifiers.asm" as mods
+import "l4_render/studio.asm" as studio
+import "l4_render/core/render_core.asm" as rc
+import "l4_render/compositor/compositor.asm" as comp
+import "l4_render/path_trace/scene_bvh.asm" as bvh
+import "l4_render/path_trace/integrator.asm" as pt
+import "l5_lang/eval.asm" as ev
+import "l5_lang/topics_data.asm" as tdata
+import "l5_lang/topics.asm" as topics
+import "l6_io/io_util.asm" as iou
+import "l6_io/export.asm" as exp
+import "l6_io/codec_vox.asm" as vox
+import "l6_io/codec_extra.asm" as extio
+import "l6_io/codec/blend.asm" as blnd
+import "l6_io/codec/usd_scene.asm" as usdc
+import "l6_io/codec/image_io.asm" as imgio
+import "l6_io/import_glb.asm" as iglb
+import "l6_io/anim_glb.asm" as aglb
+import "l7_runtime/wal_intent.asm" as wiw
+import "l7_runtime/preview/events.asm" as pev
+import "l7_runtime/preview/browser.asm" as brw
+import "l7_runtime/preview/window.asm" as nwin
+import "l7_runtime/mcp.asm" as mcp
 
 // Pin ThreadCtx pointer across both architectures (reserves abi.s5)
 pin rt @ sysv_x64:r15, aapcs64:x28
@@ -189,7 +186,7 @@ regi_main:
                 else
                     a0 = mem64[argv + 8]
                     addr @a1, s_cmd_spec
-                    invoke str.eq
+                    invoke strings.eq
                     if r0 ~= 0 then
                         a0 = 1
                         addr @a1, s_cold_spec
@@ -200,7 +197,7 @@ regi_main:
                     else
                         a0 = mem64[argv + 8]
                         addr @a1, s_cmd_mcp
-                        invoke str.eq
+                        invoke strings.eq
                         if r0 ~= 0 then
                             addr @a0, g_mcp
                             a1 = mem64[rt + abi0.ThreadCtx.page_size]
@@ -238,7 +235,7 @@ regi_main:
                                     if r0 ~= 0 then
                                         srcp = r0
                                         a0 = srcp
-                                        invoke str.len
+                                        invoke strings.len
                                         a1 = srcp
                                         a1 += r0
                                         a0 = srcp
@@ -268,7 +265,7 @@ regi_main:
                                 if r0 ~= 0 then
                                     srcp = r0
                                     a0 = srcp
-                                    invoke str.len
+                                    invoke strings.len
                                     a1 = srcp
                                     a1 += r0
                                     a0 = srcp
@@ -283,7 +280,7 @@ regi_main:
                                     if r0 ~= 0 then
                                         mem64[stack + frame.tok_p] = r0
                                         a0 = r0
-                                        invoke str.len
+                                        invoke strings.len
                                         mem64[stack + frame.tok_l] = r0
                                     end
                                     addr @a0, g_browser
@@ -331,7 +328,7 @@ regi_main:
                         else
                             a0 = mem64[argv + 8]
                             addr @a1, s_cmd_eval
-                            invoke str.eq
+                            invoke strings.eq
                             if r0 ~= 0 then
                                 if argc <u 3 then
                                     a0 = 1
@@ -343,7 +340,7 @@ regi_main:
                                 else
                                     srcp = mem64[argv + 16]
                                     a0 = srcp
-                                    invoke str.len
+                                    invoke strings.len
                                     srcl = r0
 
                                     // Optional --out <path>
@@ -357,7 +354,7 @@ regi_main:
                                     if r0 ~= 0 then
                                         mem64[stack + frame.out_p] = r0
                                         a0 = r0
-                                        invoke str.len
+                                        invoke strings.len
                                         mem64[stack + frame.out_l] = r0
                                     end
 
@@ -399,7 +396,7 @@ regi_main:
                                         if r0 ~= 0 then
                                             a0 = r0
                                             mem64[stack + frame.tok_p] = r0
-                                            invoke str.len
+                                            invoke strings.len
                                             a1 = mem64[stack + frame.tok_p]
                                             a1 += r0
                                             a0 = mem64[stack + frame.tok_p]
@@ -416,7 +413,7 @@ regi_main:
                                             if r0 ~= 0 then
                                                 mem64[stack + frame.tok_p] = r0
                                                 a0 = r0
-                                                invoke str.len
+                                                invoke strings.len
                                                 mem64[stack + frame.tok_l] = r0
                                             end
                                             addr @a0, g_browser
@@ -477,7 +474,7 @@ regi_main:
 
 // ---- Emit All RX Code Regions ----
 emit mem.text
-emit str.text
+emit strings.text
 emit algo.text
 emit io.text
 emit atom.text

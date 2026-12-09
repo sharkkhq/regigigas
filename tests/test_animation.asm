@@ -5,20 +5,17 @@
 //   4. NLA Track Blending (REPLACE + ADD with influence=0.5, SUB, MUL, repeat_cnt)
 //   5. W^X Verified Driver VM coupled to F-Curve output across a deterministic 240-frame loop
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
-import "src/l0_abi/core.asm" as abi0
+import "l0_abi/core.asm" as abi0
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/math_f64.asm" as math
 import "std/os/linux.asm" as linux
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l3_domain/tape_verify.asm" as tv
-import "src/l3_domain/anim/animation.asm" as anim
+import "l2_core/f64_ops.asm" as fm
+import "l3_domain/tape_verify.asm" as tv
+import "l3_domain/anim/animation.asm" as anim
 
 // ---- Test f64 Constants ----
 T_F64_0          = 0x0000000000000000   // 0.0

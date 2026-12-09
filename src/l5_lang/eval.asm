@@ -16,34 +16,30 @@
 //   expr      := term (('+'|'-') term)* ; term := primary (('*'|'/') primary)*
 //   number    := ['-'] digits ['.' digits] ['mm'|'cm'|'m'|'in'|'deg']
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l2_core/store.asm" as store
-import "src/l2_core/edit_mesh.asm" as em
-import "src/l2_core/csg.asm" as csg
-import "src/l3_domain/tape_verify.asm" as tv
-import "src/l3_domain/sdf/field.asm" as sdf
-import "src/l3_domain/sdf/mesh_sdf.asm" as msdf
-import "src/l3_domain/sdf/to_mesh.asm" as tm
-import "src/l3_domain/remesh.asm" as rm
-import "src/l3_domain/sculpt/sculpt.asm" as sc
-import "src/l3_domain/uv/uv.asm" as uv
-import "src/l3_domain/rig/armature.asm" as rig
-import "src/l3_domain/physics/soft_cloth.asm" as cloth
-import "src/l3_domain/drawing/drawing.asm" as drw
-import "src/l6_io/io_util.asm" as iou
-import "src/l6_io/import_glb.asm" as iglb
-import "src/l6_io/anim_glb.asm" as aglb
-import "src/l3_domain/modifiers.asm" as mods
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
+import "l2_core/store.asm" as store
+import "l2_core/edit_mesh.asm" as em
+import "l2_core/csg.asm" as csg
+import "l3_domain/tape_verify.asm" as tv
+import "l3_domain/sdf/field.asm" as sdf
+import "l3_domain/sdf/mesh_sdf.asm" as msdf
+import "l3_domain/sdf/to_mesh.asm" as tm
+import "l3_domain/remesh.asm" as rm
+import "l3_domain/sculpt/sculpt.asm" as sc
+import "l3_domain/uv/uv.asm" as uv
+import "l3_domain/rig/armature.asm" as rig
+import "l3_domain/physics/soft_cloth.asm" as cloth
+import "l3_domain/drawing/drawing.asm" as drw
+import "l6_io/io_util.asm" as iou
+import "l6_io/import_glb.asm" as iglb
+import "l6_io/anim_glb.asm" as aglb
+import "l3_domain/modifiers.asm" as mods
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/slab.asm" as slab
 import "std/os/linux.asm" as linux
 import "std/ds/bytebuf.asm" as bb
-
-if_arch x86
-    bits 64
-end
 
 // ---- Unit Scale Constants (to meters, IEEE-754 f64 bits) ----
 UNIT_MM_F64         = 0x3F50624DD2F1A9FC    // 0.001

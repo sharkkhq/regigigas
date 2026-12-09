@@ -6,15 +6,11 @@
 // Implements real separable 2-pass Blur, Fog-Glow / Bloom Glare, Bright/Contrast, Color Balance,
 // Porter-Duff Alpha Over, Chroma Key matte, Invert, Pixelate, Radial Vignette, & Sobel Edge Detection.
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
-
-if_arch x86
-    bits 64
-end
 
 COMP_NODE_COUNT      = 87
 

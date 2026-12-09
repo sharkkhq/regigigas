@@ -12,16 +12,12 @@
 //     - Exact linear zero-crossing refinement on d = 0
 //     - Baked per-voxel barycentric RGB vs SurfaceRef ((mesh_id<<24)|tri_id) exact continuous UV
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/math_ops.asm" as mops
 import "std/os/linux.asm" as linux
-
-if_arch x86
-    bits 64
-end
 
 // ---- Multi-Resolution Sparse Brick Constants ----
 ESDF_UNIT       = 256                   // 1.0 fine voxel in Q8.8

@@ -4,28 +4,28 @@
 //               std/ds/bytebuf.asm, std/enc/codec.asm, std/os/{linux,linux_fs}.asm
 // Regions: rodata, text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l2_core/store.asm" as store
-import "src/l2_core/edit_mesh.asm" as em
-import "src/l4_render/studio.asm" as studio
-import "src/l4_render/path_trace/integrator.asm" as pt
-import "src/l3_domain/rig/armature.asm" as rig
-import "src/l3_domain/sequencer/sequencer.asm" as seq
-import "src/l5_lang/eval.asm" as ev
-import "src/l5_lang/topics.asm" as topics
-import "src/l6_io/io_util.asm" as iou
-import "src/l6_io/export.asm" as exp
-import "src/l6_io/codec_vox.asm" as vox
-import "src/l6_io/codec_extra.asm" as extio
-import "src/l6_io/codec/blend.asm" as blnd
-import "src/l6_io/codec/usd_scene.asm" as usdc
-import "src/l6_io/codec/image_io.asm" as imgio
-import "src/l7_runtime/wal_intent.asm" as wiw
-import "src/l7_runtime/preview/events.asm" as pev
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
+import "l2_core/store.asm" as store
+import "l2_core/edit_mesh.asm" as em
+import "l4_render/studio.asm" as studio
+import "l4_render/path_trace/integrator.asm" as pt
+import "l3_domain/rig/armature.asm" as rig
+import "l3_domain/sequencer/sequencer.asm" as seq
+import "l5_lang/eval.asm" as ev
+import "l5_lang/topics.asm" as topics
+import "l6_io/io_util.asm" as iou
+import "l6_io/export.asm" as exp
+import "l6_io/codec_vox.asm" as vox
+import "l6_io/codec_extra.asm" as extio
+import "l6_io/codec/blend.asm" as blnd
+import "l6_io/codec/usd_scene.asm" as usdc
+import "l6_io/codec/image_io.asm" as imgio
+import "l7_runtime/wal_intent.asm" as wiw
+import "l7_runtime/preview/events.asm" as pev
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/str.asm" as str
+import "std/str.asm" as strings
 import "std/io.asm" as io
 import "std/fmt.asm" as fmt
 import "std/parse.asm" as prs
@@ -34,10 +34,6 @@ import "std/ds/bytebuf.asm" as bb
 import "std/enc/codec.asm" as codec
 import "std/os/linux.asm" as linux
 import "std/os/linux_fs.asm" as linux_fs
-
-if_arch x86
-    bits 64
-end
 
 // ---- Workspace Buffer Layout inside 3 MiB mmap (3,145,728 bytes) ----
 MCP_WORK_TOTAL      = 3145728
@@ -454,13 +450,13 @@ _mcp_check_lint_emit:
                 a1 = tlen
                 addr @a2, s_lint_fail_needle
                 a3 = 10
-                invoke str.find_substr
+                invoke strings.find_substr
                 if r1 == 0 then
                     a0 = tptr
                     a1 = tlen
                     addr @a2, s_lint_over_needle
                     a3 = 18
-                    invoke str.find_substr
+                    invoke strings.find_substr
                 end
                 if r1 ~= 0 then
                     a0 = srv
@@ -766,7 +762,7 @@ mcp_export_artifact:
                     a1 = sp_len
                     addr @a2, s_pt_sub
                     a3 = 9
-                    invoke str.find_substr
+                    invoke strings.find_substr
                     if r1 ~= 0 then
                         addr_stack @a0, frame.meshes
                         a1 = mem64[stack + frame.mcnt]
@@ -779,7 +775,7 @@ mcp_export_artifact:
                         a1 = sp_len
                         addr @a2, s_fgi_sub
                         a3 = 7
-                        invoke str.find_substr
+                        invoke strings.find_substr
                         if r1 ~= 0 then
                             addr_stack @a0, frame.meshes
                             a1 = mem64[stack + frame.mcnt]
@@ -792,7 +788,7 @@ mcp_export_artifact:
                             a1 = sp_len
                             addr @a2, s_comp_sub
                             a3 = 4
-                            invoke str.find_substr
+                            invoke strings.find_substr
                             if r1 ~= 0 then
                                 addr_stack @a0, frame.meshes
                                 a1 = mem64[stack + frame.mcnt]
@@ -806,7 +802,7 @@ mcp_export_artifact:
                                 a1 = sp_len
                                 addr @a2, s_iso_sub
                                 a3 = 3
-                                invoke str.find_substr
+                                invoke strings.find_substr
                                 if r1 ~= 0 then
                                     a0 = srv
                                     a0 += McpServer.fb
@@ -2060,7 +2056,7 @@ mcp_handle_line:
                                                             a0 += t0
                                                             addr @a2, s_q_lint
                                                             a3 = 4
-                                                            invoke str.find_substr
+                                                            invoke strings.find_substr
                                                             if r1 ~= 0 then
                                                                 a2 = 1
                                                             else

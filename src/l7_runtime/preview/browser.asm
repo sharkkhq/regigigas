@@ -14,16 +14,16 @@
 //   - Independent 4-quadrant multi-workspace rendering via studio_render_pane_ws + 4-entry 2 MiB encoded frame cache.
 //   - Fast QOI live streaming (codec=2) + backwards-compatible PNG (codec=1 default) + 0-token MCP HUD telemetry push.
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l2_core/store.asm" as store
-import "src/l4_render/studio.asm" as studio
-import "src/l5_lang/eval.asm" as ev
-import "src/l6_io/codec/image_io.asm" as imgio
-import "src/l7_runtime/preview/events.asm" as pev
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
+import "l2_core/store.asm" as store
+import "l4_render/studio.asm" as studio
+import "l5_lang/eval.asm" as ev
+import "l6_io/codec/image_io.asm" as imgio
+import "l7_runtime/preview/events.asm" as pev
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/str.asm" as str
+import "std/str.asm" as strings
 import "std/atomic.asm" as atom
 import "std/ds/bytebuf.asm" as bb
 import "std/gfx/png.asm" as png
@@ -34,10 +34,6 @@ import "std/os/linux.asm" as linux
 import "std/os/epoll_linux.asm" as epl
 import "std/os/net_linux.asm" as net
 import "std/os/thread_linux.asm" as thr
-
-if_arch x86
-    bits 64
-end
 
 // ---- Constants ----
 BRW_MAX_CLIENTS      = 8

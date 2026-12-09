@@ -6,17 +6,13 @@
 // Accumulates exact Garland-Heckbert face-plane quadrics (Qef3) per spatial cell and solves the
 // Tikhonov-regularized 3x3 QEF per occupied cell so sharp creases & 90-deg corners stay crisp under decimation!
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l2_core/edit_mesh.asm" as em
-import "src/l3_domain/sdf/to_mesh.asm" as tm
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
+import "l2_core/edit_mesh.asm" as em
+import "l3_domain/sdf/to_mesh.asm" as tm
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
-
-if_arch x86
-    bits 64
-end
 
 REMESH_F64_EPS  = 0x3E112E0BE826D695        // 1e-9
 REMESH_MAX_DIM  = 16                        // 16^3 = 4096 cells max (4096 * 128 B = 512 KiB)

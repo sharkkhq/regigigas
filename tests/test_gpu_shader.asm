@@ -1,12 +1,9 @@
 // tests/test_gpu_shader.asm — Dual-Arch Verification of Adreno-Safe (<=31 vreg, <=16 KiB LDS) Portable
 //                             GPU ShaderIr Wavefront SDF Path-Trace Kernel across ir3, RDNA3, and SPIR-V 1.0
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
-import "src/l0_abi/core.asm" as abi0
+import "l0_abi/core.asm" as abi0
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
@@ -14,7 +11,7 @@ import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/adreno/ir3.asm" as ir3
 import "std/gpu/amd/rdna.asm" as rdna
 import "std/gpu/spirv.asm" as spirv
-import "src/l4_render/path_trace/gpu_kernel.asm" as gpk
+import "l4_render/path_trace/gpu_kernel.asm" as gpk
 
 ehdr:
     emit elf.elf64_wx3_header(entry=_start, base=ehdr, rx_size=rx_end - ehdr, ro_off=ro_start - ehdr, ro_vaddr=ro_start, ro_size=ro_end - ro_start, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=mem_end - rw_start)

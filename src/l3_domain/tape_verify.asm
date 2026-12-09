@@ -8,12 +8,8 @@
 //     - Zero backward jumps, valid opcodes, in-range pool/xform indices, finite float operands
 //     - Bottom-up conservative Lipschitz L_max certification (>= 1.0)
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-
-if_arch x86
-    bits 64
-end
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
 
 // ---- Verifier Bounds ----
 TAPE_MAX_OPS       = 4096

@@ -2,12 +2,8 @@
 // Dependencies: src/l0_abi/core.asm, std/mem.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64, zero recursion!)
 
-import "src/l0_abi/core.asm" as abi0
+import "l0_abi/core.asm" as abi0
 import "std/mem.asm" as mem
-
-if_arch x86
-    bits 64
-end
 
 EG_MAX_NODES   = 256
 EG_MAX_EDGES   = 1024

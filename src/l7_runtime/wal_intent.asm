@@ -4,17 +4,13 @@
 //               std/storage/wal.asm, std/compress/deflate.asm
 // Regions: rodata, text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
-import "src/l0_abi/core.asm" as abi0
+import "l0_abi/core.asm" as abi0
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
 import "std/os/linux_fs.asm" as linux_fs
 import "std/storage/wal.asm" as wal
 import "std/compress/deflate.asm" as def
-
-if_arch x86
-    bits 64
-end
 
 // ---- Intent WAL Phase Flags ----
 WAL_PHASE_PREPARED  = 1

@@ -3,14 +3,10 @@
 // Dependencies: src/l0_abi/core.asm, src/l2_core/{f64_ops,edit_mesh}.asm, std/mem.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l2_core/edit_mesh.asm" as em
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
+import "l2_core/edit_mesh.asm" as em
 import "std/mem.asm" as mem
-
-if_arch x86
-    bits 64
-end
 
 MSDF_F64_ZERO    = 0x0000000000000000
 MSDF_F64_ONE     = 0x3FF0000000000000

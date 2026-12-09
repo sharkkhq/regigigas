@@ -7,19 +7,15 @@
 //   (A^T A + lambda * I) * (x - p_bar) = A^T (b - A * p_bar)
 // Handles rank-1 planes, rank-2 creases, and rank-3 sharp 90-degree corners accurately with zero NaN/div-by-zero!
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l2_core/edit_mesh.asm" as em
-import "src/l3_domain/tape_verify.asm" as tv
-import "src/l3_domain/sdf/field.asm" as sdf
-import "src/l3_domain/sdf/mesh_sdf.asm" as msdf
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
+import "l2_core/edit_mesh.asm" as em
+import "l3_domain/tape_verify.asm" as tv
+import "l3_domain/sdf/field.asm" as sdf
+import "l3_domain/sdf/mesh_sdf.asm" as msdf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
-
-if_arch x86
-    bits 64
-end
 
 QEF_F64_ZERO    = 0x0000000000000000
 QEF_F64_QUARTER = 0x3FD0000000000000    // 0.25 (grad_h = pitch * 0.25)

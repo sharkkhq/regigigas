@@ -2,10 +2,6 @@
 // 19 topics (root + 18 domains), multi-page + 1-hop record selectors, raw LZ4 compressed.
 // Pages: 33, Max est tokens/page: 303, Compressed blob: 9751 B
 
-if_arch x86
-    bits 64
-end
-
 TOPIC_ENTRY_COUNT = 33
 TOPIC_BLOB_BYTES  = 9751
 MOD_REGISTRY_COUNT = 85

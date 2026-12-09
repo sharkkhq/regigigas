@@ -10,10 +10,6 @@
 
 import "std/math_f64.asm" as math
 
-if_arch x86
-    bits 64
-end
-
 // ---- Canonical IEEE-754 f64 Bit Constants ----
 F64_ZERO       = 0x0000000000000000
 F64_NEG_ZERO   = 0x8000000000000000

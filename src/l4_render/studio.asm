@@ -9,19 +9,15 @@
 //   - Exact f64 per-triangle projection & 3-point studio clay lighting + pure-integer inner scanloop
 //   - Depth-discontinuity silhouette & SSAO-lite crease pass + RFC 2083 PNG encoding via std/gfx/png.asm
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l2_core/edit_mesh.asm" as em
-import "src/l3_domain/sdf/grid_sdf.asm" as gsdf
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
+import "l2_core/edit_mesh.asm" as em
+import "l3_domain/sdf/grid_sdf.asm" as gsdf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/math_ops.asm" as mops
 import "std/os/linux.asm" as linux
 import "std/gfx/png.asm" as png
-
-if_arch x86
-    bits 64
-end
 
 // ---- Studio Camera View Presets ----
 STUDIO_VIEW_ISO     = 0                 // 3/4 Isometric

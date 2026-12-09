@@ -2,13 +2,9 @@
 // Dependencies: src/l0_abi/core.asm, src/l2_core/brick_tree.asm, std/ds/bytebuf.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/brick_tree.asm" as bt
+import "l0_abi/core.asm" as abi0
+import "l2_core/brick_tree.asm" as bt
 import "std/ds/bytebuf.asm" as bb
-
-if_arch x86
-    bits 64
-end
 
 VOX_MAGIC           = 0x20584F56        // "VOX "
 VOX_VERSION         = 150

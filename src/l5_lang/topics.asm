@@ -2,14 +2,10 @@
 // Dependencies: src/l5_lang/topics_data.asm, std/{mem,algo}.asm, std/compress/lz4.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
-import "src/l5_lang/topics_data.asm" as tdata
+import "l5_lang/topics_data.asm" as tdata
 import "std/mem.asm" as mem
 import "std/algo.asm" as algo
 import "std/compress/lz4.asm" as lz4
-
-if_arch x86
-    bits 64
-end
 
 TOPICS_MAX_RAW = 4096
 

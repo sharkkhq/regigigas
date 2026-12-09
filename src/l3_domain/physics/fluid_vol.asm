@@ -12,16 +12,12 @@
 //   - All 35 Volume/Grid operations (VOP_SAMPLE=1 .. VOP_BLUR=35) + rodata table.
 //   - Active plume/liquid export into unified 2-level sparse BrickTree (f16 DistanceBrick SDF).
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l2_core/brick_tree.asm" as bt
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
+import "l2_core/brick_tree.asm" as bt
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
-
-if_arch x86
-    bits 64
-end
 
 // ---- Canonical 35 Volume / Grid Operation IDs (1..35; 0 = invalid) ----
 VOP_SAMPLE          = 1

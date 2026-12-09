@@ -2,13 +2,9 @@
 // Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, src/l3_domain/rig/armature.asm
 // Regions: rodata, text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l3_domain/rig/armature.asm" as rig
-
-if_arch x86
-    bits 64
-end
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
+import "l3_domain/rig/armature.asm" as rig
 
 // ---- Canonical 29 Active Blender Constraint Type IDs (1..29) ----
 CON_COPY_LOCATION    = 1

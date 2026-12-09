@@ -10,18 +10,14 @@
 //   - Mesh <-> Voxel coexistence: exact Z-ray triangle parity voxelizer (`brick_voxelize_mesh`) and
 //     exposed-face-culled welded `brick_voxels_to_mesh` producing watertight WT=ok EditMeshes.
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l2_core/edit_mesh.asm" as em
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
+import "l2_core/edit_mesh.asm" as em
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/slab.asm" as slab
 import "std/math_f16.asm" as f16
 import "std/os/linux.asm" as linux
-
-if_arch x86
-    bits 64
-end
 
 // ---- BrickTree Constants ----
 BRICK_HASH_CAP      = 256               // power-of-2 hash buckets

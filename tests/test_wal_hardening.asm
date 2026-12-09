@@ -1,12 +1,9 @@
 // tests/test_wal_hardening.asm — Dual-Arch Verification of Crash-Safe .regigigas/intent.wal Recovery
 //                                (Torn Tail Truncation + Incomplete Intent Detection) & Streaming Zlib Bomb Guard
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
-import "src/l0_abi/core.asm" as abi0
+import "l0_abi/core.asm" as abi0
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
@@ -15,7 +12,7 @@ import "std/os/linux_fs.asm" as linux_fs
 import "std/hash/crc32c.asm" as crc32c
 import "std/storage/wal.asm" as wal
 import "std/compress/deflate.asm" as def
-import "src/l7_runtime/wal_intent.asm" as wiw
+import "l7_runtime/wal_intent.asm" as wiw
 
 ehdr:
     emit elf.elf64_wx3_header(entry=_start, base=ehdr, rx_size=rx_end - ehdr, ro_off=ro_start - ehdr, ro_vaddr=ro_start, ro_size=ro_end - ro_start, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=mem_end - rw_start)

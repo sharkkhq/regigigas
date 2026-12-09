@@ -1,12 +1,9 @@
 // tests/test_brick_vox.asm — Dual-Arch Verification of Unified 2-Level Sparse BrickTree (Voxels + f16 SDF),
 //                            Mesh <-> Voxel Coexistence & MagicaVoxel (.vox v150) Round-Trip
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
-import "src/l0_abi/core.asm" as abi0
+import "l0_abi/core.asm" as abi0
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
@@ -17,10 +14,10 @@ import "std/math_f16.asm" as f16
 import "std/math_f64.asm" as math
 import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l2_core/edit_mesh.asm" as em
-import "src/l2_core/brick_tree.asm" as bt
-import "src/l6_io/codec_vox.asm" as vox
+import "l2_core/f64_ops.asm" as fm
+import "l2_core/edit_mesh.asm" as em
+import "l2_core/brick_tree.asm" as bt
+import "l6_io/codec_vox.asm" as vox
 
 ehdr:
     emit elf.elf64_wx3_header(entry=_start, base=ehdr, rx_size=rx_end - ehdr, ro_off=ro_start - ehdr, ro_vaddr=ro_start, ro_size=ro_end - ro_start, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=mem_end - rw_start)

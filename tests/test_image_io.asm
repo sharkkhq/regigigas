@@ -1,12 +1,9 @@
 // tests/test_image_io.asm — Dual-Arch Verification of M9c Production HDR & Lossless Image Codecs
 //                           (QOI lossless encode+decode, OpenEXR 2.0 HALF f16 scanline, Radiance RGBE HDR)
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
-import "src/l0_abi/core.asm" as abi0
+import "l0_abi/core.asm" as abi0
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
@@ -15,9 +12,9 @@ import "std/math_f16.asm" as f16
 import "std/fmt.asm" as fmt
 import "std/ds/bytebuf.asm" as bb
 import "std/os/linux.asm" as linux
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l6_io/io_util.asm" as iou
-import "src/l6_io/codec/image_io.asm" as img
+import "l2_core/f64_ops.asm" as fm
+import "l6_io/io_util.asm" as iou
+import "l6_io/codec/image_io.asm" as img
 
 ehdr:
     emit elf.elf64_wx3_header(entry=_start, base=ehdr, rx_size=rx_end - ehdr, ro_off=ro_start - ehdr, ro_vaddr=ro_start, ro_size=ro_end - ro_start, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=mem_end - rw_start)

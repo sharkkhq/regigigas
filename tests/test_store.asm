@@ -1,12 +1,9 @@
 // tests/test_store.asm — Dual-Arch Verification of O(1) CoW Store, Persistent Trie, BLAKE3 Change Hashes,
 //                        Savepoint Rollback, Stale-Base CAS Conflict, O(1) Restore & Deferred EBR Reclamation
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
-import "src/l0_abi/core.asm" as abi0
+import "l0_abi/core.asm" as abi0
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
@@ -15,7 +12,7 @@ import "std/os/linux.asm" as linux
 import "std/slab.asm" as slab
 import "std/ds/seqlock.asm" as seqlock
 import "std/crypto/blake3.asm" as blake3
-import "src/l2_core/store.asm" as store
+import "l2_core/store.asm" as store
 
 ehdr:
     emit elf.elf64_wx3_header(entry=_start, base=ehdr, rx_size=rx_end - ehdr, ro_off=ro_start - ehdr, ro_vaddr=ro_start, ro_size=ro_end - ro_start, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=mem_end - rw_start)

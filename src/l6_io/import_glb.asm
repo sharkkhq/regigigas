@@ -6,19 +6,15 @@
 // Extracts POSITION (Y-up -> Z-up), INDICES (u8/u16/u32), TEXCOORD_0 (f32 UVs), JOINTS_0 (u8/u16 x4),
 // WEIGHTS_0 (f32 x4), skins[0].inverseBindMatrices (f32 x16 x J), and jailed PNG textures via std/gfx/png.asm!
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l2_core/edit_mesh.asm" as em
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
+import "l2_core/edit_mesh.asm" as em
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/json.asm" as js
 import "std/gfx/png.asm" as png
 import "std/os/linux.asm" as linux
-import "src/l6_io/io_util.asm" as iou
-
-if_arch x86
-    bits 64
-end
+import "l6_io/io_util.asm" as iou
 
 GLB_MAX_TOKS        = 16384                 // 512 KiB token arena
 GLB_TOKS_BYTES      = 524288

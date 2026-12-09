@@ -5,20 +5,16 @@
 //               src/l4_render/path_trace/scene_bvh.asm, std/{abi/linux,mem,os/linux,gfx/png}.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l4_render/core/render_core.asm" as rc
-import "src/l4_render/path_trace/scene_bvh.asm" as bvh
-import "src/l4_render/compositor/compositor.asm" as comp
-import "src/l3_domain/sequencer/sequencer.asm" as seq
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
+import "l4_render/core/render_core.asm" as rc
+import "l4_render/path_trace/scene_bvh.asm" as bvh
+import "l4_render/compositor/compositor.asm" as comp
+import "l3_domain/sequencer/sequencer.asm" as seq
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
 import "std/gfx/png.asm" as png
-
-if_arch x86
-    bits 64
-end
 
 // ---- Path Tracer Config (160 B, caller-owned) ----
 struct PtConfig, layout=c

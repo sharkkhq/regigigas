@@ -7,16 +7,13 @@
 //                              5. Regigigas Script parser + StoreTx savepoint rollback (1,000 inputs)
 //                              6. Certified WarpCage orientation & QEF invariants (1,000 inputs)
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
-import "src/l0_abi/core.asm" as abi0
+import "l0_abi/core.asm" as abi0
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/str.asm" as str
+import "std/str.asm" as strings
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
 import "std/ds/seqlock.asm" as seqlock
@@ -32,30 +29,30 @@ import "std/gfx/png.asm" as png
 import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
 import "std/os/linux_fs.asm" as linux_fs
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l2_core/store.asm" as store
-import "src/l2_core/edit_mesh.asm" as em
-import "src/l2_core/csg.asm" as csg
-import "src/l2_core/brick_tree.asm" as bt
-import "src/l3_domain/tape_verify.asm" as tv
-import "src/l3_domain/sdf/field.asm" as sdf
-import "src/l3_domain/sdf/mesh_sdf.asm" as msdf
-import "src/l3_domain/sdf/to_mesh.asm" as tm
-import "src/l3_domain/sdf/warp_cage.asm" as wc
-import "src/l3_domain/remesh.asm" as rm
-import "src/l3_domain/sculpt/sculpt.asm" as sc
-import "src/l3_domain/uv/uv.asm" as uv
-import "src/l3_domain/rig/armature.asm" as rig
-import "src/l3_domain/physics/soft_cloth.asm" as cloth
-import "src/l3_domain/drawing/drawing.asm" as drw
-import "src/l3_domain/modifiers.asm" as mods
-import "src/l5_lang/eval.asm" as ev
-import "src/l6_io/io_util.asm" as iou
-import "src/l6_io/codec/blend.asm" as blnd
-import "src/l6_io/codec/usd_scene.asm" as usdc
-import "src/l6_io/codec/image_io.asm" as imgio
-import "src/l6_io/import_glb.asm" as iglb
-import "src/l6_io/anim_glb.asm" as aglb
+import "l2_core/f64_ops.asm" as fm
+import "l2_core/store.asm" as store
+import "l2_core/edit_mesh.asm" as em
+import "l2_core/csg.asm" as csg
+import "l2_core/brick_tree.asm" as bt
+import "l3_domain/tape_verify.asm" as tv
+import "l3_domain/sdf/field.asm" as sdf
+import "l3_domain/sdf/mesh_sdf.asm" as msdf
+import "l3_domain/sdf/to_mesh.asm" as tm
+import "l3_domain/sdf/warp_cage.asm" as wc
+import "l3_domain/remesh.asm" as rm
+import "l3_domain/sculpt/sculpt.asm" as sc
+import "l3_domain/uv/uv.asm" as uv
+import "l3_domain/rig/armature.asm" as rig
+import "l3_domain/physics/soft_cloth.asm" as cloth
+import "l3_domain/drawing/drawing.asm" as drw
+import "l3_domain/modifiers.asm" as mods
+import "l5_lang/eval.asm" as ev
+import "l6_io/io_util.asm" as iou
+import "l6_io/codec/blend.asm" as blnd
+import "l6_io/codec/usd_scene.asm" as usdc
+import "l6_io/codec/image_io.asm" as imgio
+import "l6_io/import_glb.asm" as iglb
+import "l6_io/anim_glb.asm" as aglb
 
 ehdr:
     emit elf.elf64_wx3_header(entry=_start, base=ehdr, rx_size=rx_end - ehdr, ro_off=ro_start - ehdr, ro_vaddr=ro_start, ro_size=ro_end - ro_start, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=mem_end - rw_start)
@@ -400,7 +397,7 @@ run_tests:
     end
 
 emit mem.text
-emit str.text
+emit strings.text
 emit atom.text
 emit slab.text
 emit slab.linux

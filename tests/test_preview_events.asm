@@ -1,12 +1,9 @@
 // tests/test_preview_events.asm — Dual-Arch Verification of Out-of-Band PreviewEvent SPSC Bus,
 //                                 Overflow Gap Resync, Bounded <=2 ViewerLeases & Zero Refcount Leaks
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
-import "src/l0_abi/core.asm" as abi0
+import "l0_abi/core.asm" as abi0
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
@@ -18,8 +15,8 @@ import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
 import "std/os/linux_proc.asm" as lproc
 import "std/os/epoll_linux.asm" as epl
-import "src/l2_core/store.asm" as store
-import "src/l7_runtime/preview/events.asm" as pev
+import "l2_core/store.asm" as store
+import "l7_runtime/preview/events.asm" as pev
 
 ehdr:
     emit elf.elf64_wx3_header(entry=_start, base=ehdr, rx_size=rx_end - ehdr, ro_off=ro_start - ehdr, ro_vaddr=ro_start, ro_size=ro_end - ro_start, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=mem_end - rw_start)

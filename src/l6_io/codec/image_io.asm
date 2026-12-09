@@ -7,16 +7,12 @@
 //               std/mem.asm, std/fmt.asm, std/ds/bytebuf.asm
 // Regions: rodata, text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
 import "std/math_f16.asm" as f16
 import "std/mem.asm" as mem
-import "src/l6_io/io_util.asm" as iou
+import "l6_io/io_util.asm" as iou
 import "std/ds/bytebuf.asm" as bb
-
-if_arch x86
-    bits 64
-end
 
 // ---- Format Magic Constants ----
 QOI_MAGIC_BE        = 0x716F6966        // "qoif" big-endian

@@ -7,9 +7,9 @@ TARGET ?= sysv_x64
 endif
 
 CHECK_TARGETS ?= sysv_x64,aapcs64
-# Temporary hides for upstream sharkkhq/kyogre#61 (portable ret0<->arg0) and std pin-clobber
+# Temporary hide until redundant-move := migration lands in Commit 1c
 PORTABLE_HIDE ?= -H redundant-move
-STD_CHECK_HIDE ?= -H redundant-move -H pin-clobber
+STD_CHECK_HIDE ?= -H redundant-move
 
 SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/store.asm \
            src/l2_core/eval_graph.asm src/l2_core/edit_mesh.asm src/l2_core/csg.asm src/l2_core/brick_tree.asm \
@@ -48,8 +48,8 @@ ASM_TEST_TARGETS += $(1)
 ASM_CHECK_TARGETS += check-$(1)
 
 tests/bin/$(basename $(notdir $(2))): $(2) $$(SRC_ALL) $(4) | tests/bin
-	$$(KYOGRE) check --target $$(CHECK_TARGETS) --contracts $(3) -I . $(2)
-	$$(KYOGRE) build --target $$(TARGET) --prune -I . $(2) -o $$@
+	$$(KYOGRE) check --target $$(CHECK_TARGETS) --contracts $(3) $(2)
+	$$(KYOGRE) build --target $$(TARGET) --prune $(2) -o $$@
 	$$(call VERIFY_WX,$$@)
 
 .PHONY: $(1) check-$(1)
@@ -57,7 +57,7 @@ $(1): tests/bin/$(basename $(notdir $(2)))
 	./tests/bin/$(basename $(notdir $(2)))
 
 check-$(1):
-	$$(KYOGRE) check --target $$(CHECK_TARGETS) --contracts $(3) -I . $(2)
+	$$(KYOGRE) check --target $$(CHECK_TARGETS) --contracts $(3) $(2)
 endef
 
 .PHONY: all check check-main check-bench test gen-topics clean \
@@ -66,8 +66,9 @@ endef
 all: regigigas
 
 regigigas: $(SRC_ALL)
-	$(KYOGRE) build --target $(TARGET) --prune -I . src/main.asm -o $@
-	$(call VERIFY_WX,$@)
+	$(KYOGRE) build --target $(TARGET) --prune src/main.asm -o $@.tmp
+	$(call VERIFY_WX,$@.tmp)
+	mv -f $@.tmp $@
 
 gen-topics:
 	python3 tools/gen_registry.py
@@ -116,10 +117,10 @@ $(eval $(call ASM_TEST,test-wal,tests/test_wal_hardening.asm,$(STD_CHECK_HIDE)))
 $(eval $(call ASM_TEST,test-preview-events,tests/test_preview_events.asm,$(PORTABLE_HIDE)))
 
 check-main:
-	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . src/main.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) src/main.asm
 
 check-bench:
-	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . tests/bench_tri_to_sdf.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) tests/bench_tri_to_sdf.asm
 
 check: check-main $(ASM_CHECK_TARGETS) check-bench
 
@@ -136,7 +137,7 @@ test-m10: regigigas tests/test_e2e_m10_cert.py
 	python3 tests/test_e2e_m10_cert.py
 
 test-mcp: regigigas tests/test_e2e_mcp.py
-	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) -I . src/main.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) src/main.asm
 	python3 tests/test_e2e_mcp.py
 
 test: $(ASM_TEST_TARGETS) test-mcp test-preview-http test-preview-window test-m3 test-m10

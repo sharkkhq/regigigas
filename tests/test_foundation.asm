@@ -6,16 +6,13 @@
 //   4. std/crypto/blake3.asm (BLAKE3-256 deterministic hash) + std/ds/seqlock.asm + std/ds/bytebuf.asm
 //   5. 3-segment strict W^X ELF64 (RX + RO + RW + NX stack) & ±4 GiB `addr`
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
-import "src/l0_abi/core.asm" as abi0
+import "l0_abi/core.asm" as abi0
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/str.asm" as str
+import "std/str.asm" as strings
 import "std/atomic.asm" as atom
 import "std/os/linux.asm" as linux
 import "std/slab.asm" as slab
@@ -250,7 +247,7 @@ run_tests:
 
 // ---- Emit RX Code Regions ----
 emit mem.text
-emit str.text
+emit strings.text
 emit atom.text
 emit linux.text
 emit slab.text

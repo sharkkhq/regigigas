@@ -3,20 +3,17 @@
 //           Limit Distance, Floor, Maintain Volume, Track To (unit quat), Stretch To, Child Of,
 //           and multi-constraint stack evaluation.
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
-import "src/l0_abi/core.asm" as abi0
+import "l0_abi/core.asm" as abi0
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/math_f64.asm" as math
 import "std/os/linux.asm" as linux
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l3_domain/rig/armature.asm" as rig
-import "src/l3_domain/rig/constraints.asm" as con
+import "l2_core/f64_ops.asm" as fm
+import "l3_domain/rig/armature.asm" as rig
+import "l3_domain/rig/constraints.asm" as con
 
 // ---- IEEE-754 f64 Test Constants ----
 T_F64_ZERO    = 0x0000000000000000      // 0.0

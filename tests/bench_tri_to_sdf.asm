@@ -7,7 +7,7 @@
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/str.asm" as str
+import "std/str.asm" as strings
 import "std/fmt.asm" as fmt
 import "std/parse.asm" as prs
 import "std/math_ops.asm" as mops
@@ -22,19 +22,16 @@ import "std/json.asm" as js
 import "std/compress/deflate.asm" as def
 import "std/gfx/png.asm" as png
 import "std/crypto/blake3.asm" as blake3
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l2_core/edit_mesh.asm" as em
-import "src/l3_domain/sdf/grid_sdf.asm" as gsdf
-import "src/l3_domain/sdf/exact_sdf.asm" as esdf
-import "src/l4_render/studio.asm" as studio
-import "src/l6_io/io_util.asm" as iou
-import "src/l6_io/import_glb.asm" as iglb
-import "src/l6_io/anim_glb.asm" as aglb
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
+import "l2_core/edit_mesh.asm" as em
+import "l3_domain/sdf/grid_sdf.asm" as gsdf
+import "l3_domain/sdf/exact_sdf.asm" as esdf
+import "l4_render/studio.asm" as studio
+import "l6_io/io_util.asm" as iou
+import "l6_io/import_glb.asm" as iglb
+import "l6_io/anim_glb.asm" as aglb
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -182,7 +179,7 @@ _print_z:
         frame save abi.lr, abi.s0, align 16
             let p @ abi.s0
             p = a0
-            invoke str.len
+            invoke strings.len
             a2 = r0
             a1 = p
             a0 = 1
@@ -1147,7 +1144,7 @@ bench_main:
 
 // ---- Emit Regions ----
 emit mem.text
-emit str.text
+emit strings.text
 emit fmt.text
 emit prs.text
 emit mops.text

@@ -15,14 +15,14 @@
 //   - Coarse-to-fine drag tracking (sdf_step = 2 while dragging, fine refinement pass sdf_step = 1 on release).
 //   - Toggleable 20px top HUD bar (f57) showing rev, preset, focused quadrant/ws, LIVE/SCRUB/PREV, and active MCP op.
 
-import "src/l0_abi/core.asm" as abi0
-import "src/l2_core/f64_ops.asm" as fm
-import "src/l2_core/store.asm" as store
-import "src/l3_domain/sdf/grid_sdf.asm" as gsdf
-import "src/l4_render/studio.asm" as studio
-import "src/l5_lang/eval.asm" as ev
-import "src/l6_io/anim_glb.asm" as aglb
-import "src/l7_runtime/preview/events.asm" as pev
+import "l0_abi/core.asm" as abi0
+import "l2_core/f64_ops.asm" as fm
+import "l2_core/store.asm" as store
+import "l3_domain/sdf/grid_sdf.asm" as gsdf
+import "l4_render/studio.asm" as studio
+import "l5_lang/eval.asm" as ev
+import "l6_io/anim_glb.asm" as aglb
+import "l7_runtime/preview/events.asm" as pev
 import "std/abi/linux.asm" as sys
 import "std/abi/wayland.asm" as wl
 import "std/mem.asm" as mem
@@ -34,10 +34,6 @@ import "std/os/epoll_linux.asm" as epl
 import "std/os/sync_linux.asm" as sync
 import "std/os/thread_linux.asm" as thr
 import "std/os/linux_window.asm" as lwin
-
-if_arch x86
-    bits 64
-end
 
 // ---- Geometry & Linux Evdev Keycode Constants ----
 NWIN_W              = 1024
