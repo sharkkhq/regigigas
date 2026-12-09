@@ -1,12 +1,14 @@
 // src/l3_domain/sdf/warp_cage.asm — Layer 3: Certified Piecewise-Affine Tetrahedral WarpCage
 //                                   (Exact 1-Step Affine Pullback + Frobenius Lipschitz Bound + Mesh-SDF Evaluation)
-// Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, src/l3_domain/sdf/mesh_sdf.asm, std/mem.asm
+// Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, src/l3_domain/sdf/mesh_sdf.asm,
+//               std/mem.asm, std/gfx/math3d_f64.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l3_domain/sdf/mesh_sdf.asm" as msdf
 import "std/mem.asm" as mem
+import "std/gfx/math3d_f64.asm" as m3d
 
 // ---- Error & Certification Constants ----
 SDF_WARP_UNCERTIFIED = -19
@@ -63,16 +65,12 @@ assert WarpCage.SIZE == 64
 assert WarpCage.l_max == 32
 assert WarpCage.certified == 40
 
-// ---- Internal Helper Contracts ----
+// ---- Internal Helper Aliases & Contracts ----
 
-contract _wc_mat3_det
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 160
-	stack_net 0
-end
+// det(M^T) == det(M): column-major m3d.mat3_det is bit-for-bit identical for row-major 3x3 arrays.
+alias _wc_mat3_det = m3d.mat3_det
 
+// _wc_mat3_inv kept local: m3d.mat3_inv rejects |det| < 1e-12, whereas certify uses WC_F64_DET_EPS = 1e-18.
 contract _wc_mat3_inv
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
@@ -154,71 +152,6 @@ end
 region text
 
 // ---- Internal 3x3 Row-Major f64 Matrix Helpers ----
-
-// _wc_mat3_det(arg0=*u64 m9) -> ret0=det_f64
-align 4
-_wc_mat3_det:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-			let mp @ abi.s0, acc @ abi.s1, tmp @ abi.s2
-			mp = a0
-
-			// c00 = m4*m8 - m5*m7
-			a0 = mem64[mp + 32]
-			a1 = mem64[mp + 64]
-			invoke fm.mul
-			tmp = r0
-			a0 = mem64[mp + 40]
-			a1 = mem64[mp + 56]
-			invoke fm.mul
-			a1 = r0
-			a0 = tmp
-			invoke fm.sub
-			a1 = r0
-			a0 = mem64[mp + 0]
-			invoke fm.mul
-			acc = r0
-
-			// c01 = m5*m6 - m3*m8
-			a0 = mem64[mp + 40]
-			a1 = mem64[mp + 48]
-			invoke fm.mul
-			tmp = r0
-			a0 = mem64[mp + 24]
-			a1 = mem64[mp + 64]
-			invoke fm.mul
-			a1 = r0
-			a0 = tmp
-			invoke fm.sub
-			a1 = r0
-			a0 = mem64[mp + 8]
-			invoke fm.mul
-			a1 = r0
-			a0 = acc
-			invoke fm.add
-			acc = r0
-
-			// c02 = m3*m7 - m4*m6
-			a0 = mem64[mp + 24]
-			a1 = mem64[mp + 56]
-			invoke fm.mul
-			tmp = r0
-			a0 = mem64[mp + 32]
-			a1 = mem64[mp + 48]
-			invoke fm.mul
-			a1 = r0
-			a0 = tmp
-			invoke fm.sub
-			a1 = r0
-			a0 = mem64[mp + 16]
-			invoke fm.mul
-			a1 = r0
-			a0 = acc
-			invoke fm.add
-		end
-		ret
-	end
 
 // _wc_mat3_inv(arg0=*u64 m9, arg1=det_f64, arg2=*u64 out9)
 // Exact row-major inverse adj(M) / det; out9 must not alias m9.
@@ -384,97 +317,20 @@ _wc_mat3_inv:
 	end
 
 // _wc_mat3_mul(arg0=*u64 a9, arg1=*u64 b9, arg2=*u64 out9)
-// Row-major out = A * B; out9 must not alias a9 or b9.
+// Row-major out = A * B via column-major m3d.mat3_mul(out, B, A): (A * B)^T = B^T * A^T.
 align 4
 _wc_mat3_mul:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
-		let t0 @ abi.t0, t1 @ abi.t1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(col: u64, acc: u64, roff: u64), align 16
-			let ma @ abi.s0, mb @ abi.s1, mo @ abi.s2, row @ abi.s3
-			ma = a0
-			mb = a1
-			mo = a2
-
-			row = 0
-			while row <u 3 do
-				// roff = row * 24
-				t0 = row
-				t0 <<= 4
-				t1 = row
-				t1 <<= 3
-				t0 += t1
-				mem64[stack + frame.roff] = t0
-
-				t0 = 0
-				mem64[stack + frame.col] = t0
-				t1 = 0
-				while t1 <u 3 do
-					// coff = col * 8
-					t1 <<= 3
-					t0 = mem64[stack + frame.roff]
-
-					// term 0: A[row,0] * B[0,col]
-					a0 = ma
-					a0 += t0
-					a0 = mem64[a0 + 0]
-					a1 = mb
-					a1 += t1
-					a1 = mem64[a1 + 0]
-					invoke fm.mul
-					mem64[stack + frame.acc] = r0
-
-					// term 1: A[row,1] * B[1,col]
-					t0 = mem64[stack + frame.roff]
-					t1 = mem64[stack + frame.col]
-					t1 <<= 3
-					a0 = ma
-					a0 += t0
-					a0 = mem64[a0 + 8]
-					a1 = mb
-					a1 += t1
-					a1 = mem64[a1 + 24]
-					invoke fm.mul
-					a1 = r0
-					a0 = mem64[stack + frame.acc]
-					invoke fm.add
-					mem64[stack + frame.acc] = r0
-
-					// term 2: A[row,2] * B[2,col]
-					t0 = mem64[stack + frame.roff]
-					t1 = mem64[stack + frame.col]
-					t1 <<= 3
-					a0 = ma
-					a0 += t0
-					a0 = mem64[a0 + 16]
-					a1 = mb
-					a1 += t1
-					a1 = mem64[a1 + 48]
-					invoke fm.mul
-					a1 = r0
-					a0 = mem64[stack + frame.acc]
-					invoke fm.add
-
-					// Store out[row*3 + col]
-					t0 = mem64[stack + frame.roff]
-					t1 = mem64[stack + frame.col]
-					t1 <<= 3
-					t0 += t1
-					t0 += mo
-					mem64[t0 + 0] = r0
-
-					t1 = mem64[stack + frame.col]
-					t1 += 1
-					mem64[stack + frame.col] = t1
-				end
-
-				row += 1
-			end
-		end
-		ret
+		let a0 @ abi.arg0, a2 @ abi.arg2
+		let t0 @ abi.t0
+		t0 = a0
+		a0 = a2
+		a2 = t0
+		tail_invoke m3d.mat3_mul
 	end
 
 // _wc_mat3_mul_vec3(arg0=*u64 m9, arg1=*Vec3 v, arg2=*Vec3 out)
+// Kept local: row-major M * v != column-major m3d.mat3_mul_vec3 (M^T * v) for non-symmetric M.
 // out = M * v; out must not alias v.
 align 4
 _wc_mat3_mul_vec3:

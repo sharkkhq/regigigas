@@ -34,7 +34,7 @@ assert Quat.y == m3d.Quat.y
 assert Quat.z == m3d.Quat.z
 assert Quat.w == m3d.Quat.w
 
-// ---- Dual Quaternion (64 B: real qr + dual qd, each Quat x, y, z, w) ----
+// ---- Dual Quaternion (64 B: real qr + dual qd, each Quat x, y, z, w — layout-identical to m3d.DualQuat) ----
 struct DualQuat, layout=c
 	rx: u64                                 // +0
 	ry: u64                                 // +8
@@ -45,7 +45,15 @@ struct DualQuat, layout=c
 	dz: u64                                 // +48
 	dw: u64                                 // +56
 end
-assert DualQuat.SIZE == 64
+assert DualQuat.SIZE == m3d.DualQuat.SIZE
+assert DualQuat.rx == m3d.DualQuat.real + m3d.Quat.x
+assert DualQuat.ry == m3d.DualQuat.real + m3d.Quat.y
+assert DualQuat.rz == m3d.DualQuat.real + m3d.Quat.z
+assert DualQuat.rw == m3d.DualQuat.real + m3d.Quat.w
+assert DualQuat.dx == m3d.DualQuat.dual + m3d.Quat.x
+assert DualQuat.dy == m3d.DualQuat.dual + m3d.Quat.y
+assert DualQuat.dz == m3d.DualQuat.dual + m3d.Quat.z
+assert DualQuat.dw == m3d.DualQuat.dual + m3d.Quat.w
 
 // ---- Armature Bone (264 B) ----
 struct Bone, layout=c
@@ -280,133 +288,30 @@ quat_rotate_vec3:
 		tail_invoke m3d.quat_rotate_vec3
 	end
 
-// dq_from_rt(arg0=*Quat rot, arg1=*Vec3 trans, arg2=*DualQuat out): qr = rot, qd = 0.5 * (0, tx, ty, tz) * qr
+// dq_from_rt(arg0=*Quat rot, arg1=*Vec3 trans, arg2=*DualQuat out) -> m3d.dualquat_from_rt(out, rot, trans)
 align 4
 dq_from_rt:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let r0 @ abi.ret0
 		let t0 @ abi.t0
-
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(tq: u8[32]), align 16
-			let rp @ abi.s0, tp @ abi.s1, outp @ abi.s2
-			rp = a0
-			tp = a1
-			outp = a2
-
-			// Copy qr = rot
-			a0 = outp
-			a1 = rp
-			a2 = 32
-			invoke mem.copy
-
-			// tq = (0, 0.5*tx, 0.5*ty, 0.5*tz)
-			addr_stack @t0, frame.tq
-			a0 = 0
-			mem64[t0 + Quat.w] = a0
-			a0 = mem64[tp + 0]
-			movi @a1, RIG_F64_HALF
-			invoke fm.mul
-			addr_stack @t0, frame.tq
-			mem64[t0 + Quat.x] = r0
-			a0 = mem64[tp + 8]
-			movi @a1, RIG_F64_HALF
-			invoke fm.mul
-			addr_stack @t0, frame.tq
-			mem64[t0 + Quat.y] = r0
-			a0 = mem64[tp + 16]
-			movi @a1, RIG_F64_HALF
-			invoke fm.mul
-			addr_stack @t0, frame.tq
-			mem64[t0 + Quat.z] = r0
-
-			// qd = tq * qr
-			addr_stack @a0, frame.tq
-			a1 = outp
-			a2 = outp
-			a2 += 32
-			invoke quat_mul
-		end
-		ret
+		t0 = a2
+		a2 = a1
+		a1 = a0
+		a0 = t0
+		tail_invoke m3d.dualquat_from_rt
 	end
 
-// dq_transform_point(arg0=*DualQuat dq, arg1=*Vec3 p, arg2=*Vec3 out):
-//   t = 2 * qd * conj(qr); out = quat_rotate_vec3(qr, p) + t.xyz
+// dq_transform_point(arg0=*DualQuat dq, arg1=*Vec3 p, arg2=*Vec3 out) -> m3d.dualquat_transform_point(out, dq, p)
 align 4
 dq_transform_point:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let r0 @ abi.ret0
 		let t0 @ abi.t0
-
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(qr_c: u8[32], tq: u8[32], rp: u8[24]), align 16
-			let dqp @ abi.s0, pp @ abi.s1, outp @ abi.s2
-			dqp = a0
-			pp = a1
-			outp = a2
-
-			// rp = rotate(qr, p)
-			a0 = dqp
-			a1 = pp
-			addr_stack @a2, frame.rp
-			invoke quat_rotate_vec3
-
-			// qr_c = conj(qr) = (rw, -rx, -ry, -rz)
-			addr_stack @t0, frame.qr_c
-			a0 = mem64[dqp + DualQuat.rw]
-			mem64[t0 + Quat.w] = a0
-			a0 = mem64[dqp + DualQuat.rx]
-			invoke fm.neg
-			addr_stack @t0, frame.qr_c
-			mem64[t0 + Quat.x] = r0
-			a0 = mem64[dqp + DualQuat.ry]
-			invoke fm.neg
-			addr_stack @t0, frame.qr_c
-			mem64[t0 + Quat.y] = r0
-			a0 = mem64[dqp + DualQuat.rz]
-			invoke fm.neg
-			addr_stack @t0, frame.qr_c
-			mem64[t0 + Quat.z] = r0
-
-			// tq = qd * conj(qr)
-			a0 = dqp
-			a0 += 32
-			addr_stack @a1, frame.qr_c
-			addr_stack @a2, frame.tq
-			invoke quat_mul
-
-			// out = rp + 2 * tq.xyz
-			addr_stack @t0, frame.tq
-			a0 = mem64[t0 + Quat.x]
-			movi @a1, RIG_F64_TWO
-			invoke fm.mul
-			addr_stack @t0, frame.rp
-			a0 := r0
-			a1 = mem64[t0 + 0]
-			invoke fm.add
-			mem64[outp + 0] = r0
-
-			addr_stack @t0, frame.tq
-			a0 = mem64[t0 + Quat.y]
-			movi @a1, RIG_F64_TWO
-			invoke fm.mul
-			addr_stack @t0, frame.rp
-			a0 := r0
-			a1 = mem64[t0 + 8]
-			invoke fm.add
-			mem64[outp + 8] = r0
-
-			addr_stack @t0, frame.tq
-			a0 = mem64[t0 + Quat.z]
-			movi @a1, RIG_F64_TWO
-			invoke fm.mul
-			addr_stack @t0, frame.rp
-			a0 := r0
-			a1 = mem64[t0 + 16]
-			invoke fm.add
-			mem64[outp + 16] = r0
-		end
-		ret
+		t0 = a2
+		a2 = a1
+		a1 = a0
+		a0 = t0
+		tail_invoke m3d.dualquat_transform_point
 	end
 
 // ---- 2. Bone Initialization & Forward Kinematics ----
