@@ -439,26 +439,26 @@ cycle_smooth:
 		t0 &= 3
 		mem32[a0 + SdfGrid.smooth_preset] = t0:32
 		match t0
-		when 0 then
-			t1 = 0
-			mem32[a0 + SdfGrid.smooth_k] = t1:32
-			movi @t1, 148
-			mem32[a0 + SdfGrid.shell_r] = t1:32
-		when 1 then
-			movi @t1, 384
-			mem32[a0 + SdfGrid.smooth_k] = t1:32
-			movi @t1, 154
-			mem32[a0 + SdfGrid.shell_r] = t1:32
-		when 2 then
-			movi @t1, 896
-			mem32[a0 + SdfGrid.smooth_k] = t1:32
-			movi @t1, 179
-			mem32[a0 + SdfGrid.shell_r] = t1:32
-		else
-			movi @t1, 1792
-			mem32[a0 + SdfGrid.smooth_k] = t1:32
-			movi @t1, 210
-			mem32[a0 + SdfGrid.shell_r] = t1:32
+			when 0 then
+				t1 = 0
+				mem32[a0 + SdfGrid.smooth_k] = t1:32
+				movi @t1, 148
+				mem32[a0 + SdfGrid.shell_r] = t1:32
+			when 1 then
+				movi @t1, 384
+				mem32[a0 + SdfGrid.smooth_k] = t1:32
+				movi @t1, 154
+				mem32[a0 + SdfGrid.shell_r] = t1:32
+			when 2 then
+				movi @t1, 896
+				mem32[a0 + SdfGrid.smooth_k] = t1:32
+				movi @t1, 179
+				mem32[a0 + SdfGrid.shell_r] = t1:32
+			else
+				movi @t1, 1792
+				mem32[a0 + SdfGrid.smooth_k] = t1:32
+				movi @t1, 210
+				mem32[a0 + SdfGrid.shell_r] = t1:32
 		end
 		r0 = t0
 		ret
@@ -1435,831 +1435,831 @@ build_zslab:
 						end
 
 						if a3 ~= 0 then
-						a0 = mem64[stack + frame.s + _G2_MP]
-						t0 = 0
-						mem64[stack + frame.s + _G2_TEX_P] = t0
-						t0 = mem64[stack + frame.s + _G2_EX_P]
-						if t0 ~= 0 then
-							a1 = 0
-							a2 = mem64[a0 + abi0.EditMesh.tri_tags]
-							if a2 ~= 0 then
-								t1 = mem64[stack + frame.s + _G2_TI]
-								t1 <<= 1
-								a1 = mem16[a2 + t1]
-								if a1 >u 3 then
-									a1 = 0
+							a0 = mem64[stack + frame.s + _G2_MP]
+							t0 = 0
+							mem64[stack + frame.s + _G2_TEX_P] = t0
+							t0 = mem64[stack + frame.s + _G2_EX_P]
+							if t0 ~= 0 then
+								a1 = 0
+								a2 = mem64[a0 + abi0.EditMesh.tri_tags]
+								if a2 ~= 0 then
+									t1 = mem64[stack + frame.s + _G2_TI]
+									t1 <<= 1
+									a1 = mem16[a2 + t1]
+									if a1 >u 3 then
+										a1 = 0
+									end
 								end
-							end
-							a3 = 0
-							a2 = 0
-							t1 = 0
-							if a1 >=u 1 then
-								a1 -= 1
-								a2 = 24
-								a1 *= a2
-								a2 = t0
-								a2 += abi0.MeshExtra.tex_extra
-								a2 += a1
-								a3 = mem64[a2 + 0]
+								a3 = 0
+								a2 = 0
+								t1 = 0
+								if a1 >=u 1 then
+									a1 -= 1
+									a2 = 24
+									a1 *= a2
+									a2 = t0
+									a2 += abi0.MeshExtra.tex_extra
+									a2 += a1
+									a3 = mem64[a2 + 0]
+									if a3 ~= 0 then
+										t1 = mem32[a2 + 12]
+										a2 = mem32[a2 + 8]
+									end
+								end
+								if a3 == 0 then
+									a3 = mem64[t0 + abi0.MeshExtra.tex_rgba]
+									a2 = mem32[t0 + abi0.MeshExtra.tex_w]
+									t1 = mem32[t0 + abi0.MeshExtra.tex_h]
+								end
 								if a3 ~= 0 then
-									t1 = mem32[a2 + 12]
-									a2 = mem32[a2 + 8]
-								end
-							end
-							if a3 == 0 then
-								a3 = mem64[t0 + abi0.MeshExtra.tex_rgba]
-								a2 = mem32[t0 + abi0.MeshExtra.tex_w]
-								t1 = mem32[t0 + abi0.MeshExtra.tex_h]
-							end
-							if a3 ~= 0 then
-								if a2 >u 0 then
-									if t1 >u 0 then
-										mem64[stack + frame.s + _G2_TEX_P] = a3
-										mem64[stack + frame.s + _G2_TEX_W] = a2
-										mem64[stack + frame.s + _G2_TEX_H] = t1
-										a0 = a2
-										a0 <<= 12
-										invoke fm.from_i64
-										mem64[stack + frame.s + _G2_FTW] = r0
-										a0 = mem64[stack + frame.s + _G2_TEX_H]
-										a0 <<= 12
-										invoke fm.from_i64
-										mem64[stack + frame.s + _G2_FTH] = r0
+									if a2 >u 0 then
+										if t1 >u 0 then
+											mem64[stack + frame.s + _G2_TEX_P] = a3
+											mem64[stack + frame.s + _G2_TEX_W] = a2
+											mem64[stack + frame.s + _G2_TEX_H] = t1
+											a0 = a2
+											a0 <<= 12
+											invoke fm.from_i64
+											mem64[stack + frame.s + _G2_FTW] = r0
+											a0 = mem64[stack + frame.s + _G2_TEX_H]
+											a0 <<= 12
+											invoke fm.from_i64
+											mem64[stack + frame.s + _G2_FTH] = r0
 
-										t0 = mem64[stack + frame.s + _G2_EX_P]
-										a2 = mem64[t0 + abi0.MeshExtra.uv_u]
-										a0 = mem64[stack + frame.s + _G2_CX]
-										a0 <<= 2
-										a0 = mem32[a2 + a0]
-										invoke fm.from_f32
-										a0 := r0
-										a1 = mem64[stack + frame.s + _G2_FTW]
-										invoke fm.mul
-										a0 := r0
-										invoke fm.to_i64_trunc
-										mem64[stack + frame.s + _G2_U0] = r0
+											t0 = mem64[stack + frame.s + _G2_EX_P]
+											a2 = mem64[t0 + abi0.MeshExtra.uv_u]
+											a0 = mem64[stack + frame.s + _G2_CX]
+											a0 <<= 2
+											a0 = mem32[a2 + a0]
+											invoke fm.from_f32
+											a0 := r0
+											a1 = mem64[stack + frame.s + _G2_FTW]
+											invoke fm.mul
+											a0 := r0
+											invoke fm.to_i64_trunc
+											mem64[stack + frame.s + _G2_U0] = r0
 
-										t0 = mem64[stack + frame.s + _G2_EX_P]
-										a2 = mem64[t0 + abi0.MeshExtra.uv_u]
-										a0 = mem64[stack + frame.s + _G2_CY]
-										a0 <<= 2
-										a0 = mem32[a2 + a0]
-										invoke fm.from_f32
-										a0 := r0
-										a1 = mem64[stack + frame.s + _G2_FTW]
-										invoke fm.mul
-										a0 := r0
-										invoke fm.to_i64_trunc
-										mem64[stack + frame.s + _G2_U1] = r0
+											t0 = mem64[stack + frame.s + _G2_EX_P]
+											a2 = mem64[t0 + abi0.MeshExtra.uv_u]
+											a0 = mem64[stack + frame.s + _G2_CY]
+											a0 <<= 2
+											a0 = mem32[a2 + a0]
+											invoke fm.from_f32
+											a0 := r0
+											a1 = mem64[stack + frame.s + _G2_FTW]
+											invoke fm.mul
+											a0 := r0
+											invoke fm.to_i64_trunc
+											mem64[stack + frame.s + _G2_U1] = r0
 
-										t0 = mem64[stack + frame.s + _G2_EX_P]
-										a2 = mem64[t0 + abi0.MeshExtra.uv_u]
-										a0 = mem64[stack + frame.s + _G2_CZ]
-										a0 <<= 2
-										a0 = mem32[a2 + a0]
-										invoke fm.from_f32
-										a0 := r0
-										a1 = mem64[stack + frame.s + _G2_FTW]
-										invoke fm.mul
-										a0 := r0
-										invoke fm.to_i64_trunc
-										mem64[stack + frame.s + _G2_U2] = r0
+											t0 = mem64[stack + frame.s + _G2_EX_P]
+											a2 = mem64[t0 + abi0.MeshExtra.uv_u]
+											a0 = mem64[stack + frame.s + _G2_CZ]
+											a0 <<= 2
+											a0 = mem32[a2 + a0]
+											invoke fm.from_f32
+											a0 := r0
+											a1 = mem64[stack + frame.s + _G2_FTW]
+											invoke fm.mul
+											a0 := r0
+											invoke fm.to_i64_trunc
+											mem64[stack + frame.s + _G2_U2] = r0
 
-										t0 = mem64[stack + frame.s + _G2_EX_P]
-										a2 = mem64[t0 + abi0.MeshExtra.uv_v]
-										a0 = mem64[stack + frame.s + _G2_CX]
-										a0 <<= 2
-										a0 = mem32[a2 + a0]
-										invoke fm.from_f32
-										a0 := r0
-										a1 = mem64[stack + frame.s + _G2_FTH]
-										invoke fm.mul
-										a0 := r0
-										invoke fm.to_i64_trunc
-										mem64[stack + frame.s + _G2_V0] = r0
+											t0 = mem64[stack + frame.s + _G2_EX_P]
+											a2 = mem64[t0 + abi0.MeshExtra.uv_v]
+											a0 = mem64[stack + frame.s + _G2_CX]
+											a0 <<= 2
+											a0 = mem32[a2 + a0]
+											invoke fm.from_f32
+											a0 := r0
+											a1 = mem64[stack + frame.s + _G2_FTH]
+											invoke fm.mul
+											a0 := r0
+											invoke fm.to_i64_trunc
+											mem64[stack + frame.s + _G2_V0] = r0
 
-										t0 = mem64[stack + frame.s + _G2_EX_P]
-										a2 = mem64[t0 + abi0.MeshExtra.uv_v]
-										a0 = mem64[stack + frame.s + _G2_CY]
-										a0 <<= 2
-										a0 = mem32[a2 + a0]
-										invoke fm.from_f32
-										a0 := r0
-										a1 = mem64[stack + frame.s + _G2_FTH]
-										invoke fm.mul
-										a0 := r0
-										invoke fm.to_i64_trunc
-										mem64[stack + frame.s + _G2_V1] = r0
+											t0 = mem64[stack + frame.s + _G2_EX_P]
+											a2 = mem64[t0 + abi0.MeshExtra.uv_v]
+											a0 = mem64[stack + frame.s + _G2_CY]
+											a0 <<= 2
+											a0 = mem32[a2 + a0]
+											invoke fm.from_f32
+											a0 := r0
+											a1 = mem64[stack + frame.s + _G2_FTH]
+											invoke fm.mul
+											a0 := r0
+											invoke fm.to_i64_trunc
+											mem64[stack + frame.s + _G2_V1] = r0
 
-										t0 = mem64[stack + frame.s + _G2_EX_P]
-										a2 = mem64[t0 + abi0.MeshExtra.uv_v]
-										a0 = mem64[stack + frame.s + _G2_CZ]
-										a0 <<= 2
-										a0 = mem32[a2 + a0]
-										invoke fm.from_f32
-										a0 := r0
-										a1 = mem64[stack + frame.s + _G2_FTH]
-										invoke fm.mul
-										a0 := r0
-										invoke fm.to_i64_trunc
-										mem64[stack + frame.s + _G2_V2] = r0
+											t0 = mem64[stack + frame.s + _G2_EX_P]
+											a2 = mem64[t0 + abi0.MeshExtra.uv_v]
+											a0 = mem64[stack + frame.s + _G2_CZ]
+											a0 <<= 2
+											a0 = mem32[a2 + a0]
+											invoke fm.from_f32
+											a0 := r0
+											a1 = mem64[stack + frame.s + _G2_FTH]
+											invoke fm.mul
+											a0 := r0
+											invoke fm.to_i64_trunc
+											mem64[stack + frame.s + _G2_V2] = r0
+										end
 									end
 								end
 							end
-						end
 
-						// Convert v0, v1, v2 to grid Q6.6 (64 = 1.0 fine voxel)
-						a2 = mem64[stack + frame.s + _G2_MP]
-						a3 = mem64[stack + frame.s + _G2_CX]
-						a3 <<= 3
-						a0 = mem64[a2 + abi0.EditMesh.verts_x]
-						a0 = mem64[a0 + a3]
-						a1 = mem64[g + SdfGrid.ox]
-						invoke fm.sub
-						a0 := r0
-						a1 = mem64[g + SdfGrid.inv_cell]
-						invoke fm.mul
-						a0 := r0
-						movi @a1, 0x4050000000000000
-						invoke fm.mul
-						a0 := r0
-						invoke fm.to_i64_trunc
-						mem64[stack + frame.s + _G2_PA + 0] = r0
+							// Convert v0, v1, v2 to grid Q6.6 (64 = 1.0 fine voxel)
+							a2 = mem64[stack + frame.s + _G2_MP]
+							a3 = mem64[stack + frame.s + _G2_CX]
+							a3 <<= 3
+							a0 = mem64[a2 + abi0.EditMesh.verts_x]
+							a0 = mem64[a0 + a3]
+							a1 = mem64[g + SdfGrid.ox]
+							invoke fm.sub
+							a0 := r0
+							a1 = mem64[g + SdfGrid.inv_cell]
+							invoke fm.mul
+							a0 := r0
+							movi @a1, 0x4050000000000000
+							invoke fm.mul
+							a0 := r0
+							invoke fm.to_i64_trunc
+							mem64[stack + frame.s + _G2_PA + 0] = r0
 
-						a2 = mem64[stack + frame.s + _G2_MP]
-						a3 = mem64[stack + frame.s + _G2_CX]
-						a3 <<= 3
-						a0 = mem64[a2 + abi0.EditMesh.verts_y]
-						a0 = mem64[a0 + a3]
-						a1 = mem64[g + SdfGrid.oy]
-						invoke fm.sub
-						a0 := r0
-						a1 = mem64[g + SdfGrid.inv_cell]
-						invoke fm.mul
-						a0 := r0
-						movi @a1, 0x4050000000000000
-						invoke fm.mul
-						a0 := r0
-						invoke fm.to_i64_trunc
-						mem64[stack + frame.s + _G2_PA + 8] = r0
+							a2 = mem64[stack + frame.s + _G2_MP]
+							a3 = mem64[stack + frame.s + _G2_CX]
+							a3 <<= 3
+							a0 = mem64[a2 + abi0.EditMesh.verts_y]
+							a0 = mem64[a0 + a3]
+							a1 = mem64[g + SdfGrid.oy]
+							invoke fm.sub
+							a0 := r0
+							a1 = mem64[g + SdfGrid.inv_cell]
+							invoke fm.mul
+							a0 := r0
+							movi @a1, 0x4050000000000000
+							invoke fm.mul
+							a0 := r0
+							invoke fm.to_i64_trunc
+							mem64[stack + frame.s + _G2_PA + 8] = r0
 
-						a2 = mem64[stack + frame.s + _G2_MP]
-						a3 = mem64[stack + frame.s + _G2_CX]
-						a3 <<= 3
-						a0 = mem64[a2 + abi0.EditMesh.verts_z]
-						a0 = mem64[a0 + a3]
-						a1 = mem64[g + SdfGrid.oz]
-						invoke fm.sub
-						a0 := r0
-						a1 = mem64[g + SdfGrid.inv_cell]
-						invoke fm.mul
-						a0 := r0
-						movi @a1, 0x4050000000000000
-						invoke fm.mul
-						a0 := r0
-						invoke fm.to_i64_trunc
-						mem64[stack + frame.s + _G2_PA + 16] = r0
+							a2 = mem64[stack + frame.s + _G2_MP]
+							a3 = mem64[stack + frame.s + _G2_CX]
+							a3 <<= 3
+							a0 = mem64[a2 + abi0.EditMesh.verts_z]
+							a0 = mem64[a0 + a3]
+							a1 = mem64[g + SdfGrid.oz]
+							invoke fm.sub
+							a0 := r0
+							a1 = mem64[g + SdfGrid.inv_cell]
+							invoke fm.mul
+							a0 := r0
+							movi @a1, 0x4050000000000000
+							invoke fm.mul
+							a0 := r0
+							invoke fm.to_i64_trunc
+							mem64[stack + frame.s + _G2_PA + 16] = r0
 
-						a2 = mem64[stack + frame.s + _G2_MP]
-						a3 = mem64[stack + frame.s + _G2_CY]
-						a3 <<= 3
-						a0 = mem64[a2 + abi0.EditMesh.verts_x]
-						a0 = mem64[a0 + a3]
-						a1 = mem64[g + SdfGrid.ox]
-						invoke fm.sub
-						a0 := r0
-						a1 = mem64[g + SdfGrid.inv_cell]
-						invoke fm.mul
-						a0 := r0
-						movi @a1, 0x4050000000000000
-						invoke fm.mul
-						a0 := r0
-						invoke fm.to_i64_trunc
-						mem64[stack + frame.s + _G2_PB + 0] = r0
+							a2 = mem64[stack + frame.s + _G2_MP]
+							a3 = mem64[stack + frame.s + _G2_CY]
+							a3 <<= 3
+							a0 = mem64[a2 + abi0.EditMesh.verts_x]
+							a0 = mem64[a0 + a3]
+							a1 = mem64[g + SdfGrid.ox]
+							invoke fm.sub
+							a0 := r0
+							a1 = mem64[g + SdfGrid.inv_cell]
+							invoke fm.mul
+							a0 := r0
+							movi @a1, 0x4050000000000000
+							invoke fm.mul
+							a0 := r0
+							invoke fm.to_i64_trunc
+							mem64[stack + frame.s + _G2_PB + 0] = r0
 
-						a2 = mem64[stack + frame.s + _G2_MP]
-						a3 = mem64[stack + frame.s + _G2_CY]
-						a3 <<= 3
-						a0 = mem64[a2 + abi0.EditMesh.verts_y]
-						a0 = mem64[a0 + a3]
-						a1 = mem64[g + SdfGrid.oy]
-						invoke fm.sub
-						a0 := r0
-						a1 = mem64[g + SdfGrid.inv_cell]
-						invoke fm.mul
-						a0 := r0
-						movi @a1, 0x4050000000000000
-						invoke fm.mul
-						a0 := r0
-						invoke fm.to_i64_trunc
-						mem64[stack + frame.s + _G2_PB + 8] = r0
+							a2 = mem64[stack + frame.s + _G2_MP]
+							a3 = mem64[stack + frame.s + _G2_CY]
+							a3 <<= 3
+							a0 = mem64[a2 + abi0.EditMesh.verts_y]
+							a0 = mem64[a0 + a3]
+							a1 = mem64[g + SdfGrid.oy]
+							invoke fm.sub
+							a0 := r0
+							a1 = mem64[g + SdfGrid.inv_cell]
+							invoke fm.mul
+							a0 := r0
+							movi @a1, 0x4050000000000000
+							invoke fm.mul
+							a0 := r0
+							invoke fm.to_i64_trunc
+							mem64[stack + frame.s + _G2_PB + 8] = r0
 
-						a2 = mem64[stack + frame.s + _G2_MP]
-						a3 = mem64[stack + frame.s + _G2_CY]
-						a3 <<= 3
-						a0 = mem64[a2 + abi0.EditMesh.verts_z]
-						a0 = mem64[a0 + a3]
-						a1 = mem64[g + SdfGrid.oz]
-						invoke fm.sub
-						a0 := r0
-						a1 = mem64[g + SdfGrid.inv_cell]
-						invoke fm.mul
-						a0 := r0
-						movi @a1, 0x4050000000000000
-						invoke fm.mul
-						a0 := r0
-						invoke fm.to_i64_trunc
-						mem64[stack + frame.s + _G2_PB + 16] = r0
+							a2 = mem64[stack + frame.s + _G2_MP]
+							a3 = mem64[stack + frame.s + _G2_CY]
+							a3 <<= 3
+							a0 = mem64[a2 + abi0.EditMesh.verts_z]
+							a0 = mem64[a0 + a3]
+							a1 = mem64[g + SdfGrid.oz]
+							invoke fm.sub
+							a0 := r0
+							a1 = mem64[g + SdfGrid.inv_cell]
+							invoke fm.mul
+							a0 := r0
+							movi @a1, 0x4050000000000000
+							invoke fm.mul
+							a0 := r0
+							invoke fm.to_i64_trunc
+							mem64[stack + frame.s + _G2_PB + 16] = r0
 
-						a2 = mem64[stack + frame.s + _G2_MP]
-						a3 = mem64[stack + frame.s + _G2_CZ]
-						a3 <<= 3
-						a0 = mem64[a2 + abi0.EditMesh.verts_x]
-						a0 = mem64[a0 + a3]
-						a1 = mem64[g + SdfGrid.ox]
-						invoke fm.sub
-						a0 := r0
-						a1 = mem64[g + SdfGrid.inv_cell]
-						invoke fm.mul
-						a0 := r0
-						movi @a1, 0x4050000000000000
-						invoke fm.mul
-						a0 := r0
-						invoke fm.to_i64_trunc
-						mem64[stack + frame.s + _G2_PC + 0] = r0
+							a2 = mem64[stack + frame.s + _G2_MP]
+							a3 = mem64[stack + frame.s + _G2_CZ]
+							a3 <<= 3
+							a0 = mem64[a2 + abi0.EditMesh.verts_x]
+							a0 = mem64[a0 + a3]
+							a1 = mem64[g + SdfGrid.ox]
+							invoke fm.sub
+							a0 := r0
+							a1 = mem64[g + SdfGrid.inv_cell]
+							invoke fm.mul
+							a0 := r0
+							movi @a1, 0x4050000000000000
+							invoke fm.mul
+							a0 := r0
+							invoke fm.to_i64_trunc
+							mem64[stack + frame.s + _G2_PC + 0] = r0
 
-						a2 = mem64[stack + frame.s + _G2_MP]
-						a3 = mem64[stack + frame.s + _G2_CZ]
-						a3 <<= 3
-						a0 = mem64[a2 + abi0.EditMesh.verts_y]
-						a0 = mem64[a0 + a3]
-						a1 = mem64[g + SdfGrid.oy]
-						invoke fm.sub
-						a0 := r0
-						a1 = mem64[g + SdfGrid.inv_cell]
-						invoke fm.mul
-						a0 := r0
-						movi @a1, 0x4050000000000000
-						invoke fm.mul
-						a0 := r0
-						invoke fm.to_i64_trunc
-						mem64[stack + frame.s + _G2_PC + 8] = r0
+							a2 = mem64[stack + frame.s + _G2_MP]
+							a3 = mem64[stack + frame.s + _G2_CZ]
+							a3 <<= 3
+							a0 = mem64[a2 + abi0.EditMesh.verts_y]
+							a0 = mem64[a0 + a3]
+							a1 = mem64[g + SdfGrid.oy]
+							invoke fm.sub
+							a0 := r0
+							a1 = mem64[g + SdfGrid.inv_cell]
+							invoke fm.mul
+							a0 := r0
+							movi @a1, 0x4050000000000000
+							invoke fm.mul
+							a0 := r0
+							invoke fm.to_i64_trunc
+							mem64[stack + frame.s + _G2_PC + 8] = r0
 
-						a2 = mem64[stack + frame.s + _G2_MP]
-						a3 = mem64[stack + frame.s + _G2_CZ]
-						a3 <<= 3
-						a0 = mem64[a2 + abi0.EditMesh.verts_z]
-						a0 = mem64[a0 + a3]
-						a1 = mem64[g + SdfGrid.oz]
-						invoke fm.sub
-						a0 := r0
-						a1 = mem64[g + SdfGrid.inv_cell]
-						invoke fm.mul
-						a0 := r0
-						movi @a1, 0x4050000000000000
-						invoke fm.mul
-						a0 := r0
-						invoke fm.to_i64_trunc
-						mem64[stack + frame.s + _G2_PC + 16] = r0
+							a2 = mem64[stack + frame.s + _G2_MP]
+							a3 = mem64[stack + frame.s + _G2_CZ]
+							a3 <<= 3
+							a0 = mem64[a2 + abi0.EditMesh.verts_z]
+							a0 = mem64[a0 + a3]
+							a1 = mem64[g + SdfGrid.oz]
+							invoke fm.sub
+							a0 := r0
+							a1 = mem64[g + SdfGrid.inv_cell]
+							invoke fm.mul
+							a0 := r0
+							movi @a1, 0x4050000000000000
+							invoke fm.mul
+							a0 := r0
+							invoke fm.to_i64_trunc
+							mem64[stack + frame.s + _G2_PC + 16] = r0
 
-						// Unit plane normal (nx, ny, nz) in Q12
-						a0 = mem64[stack + frame.s + _G2_PB + 8]
-						t0 = mem64[stack + frame.s + _G2_PA + 8]
-						a0 -= t0
-						a1 = mem64[stack + frame.s + _G2_PC + 16]
-						t0 = mem64[stack + frame.s + _G2_PA + 16]
-						a1 -= t0
-						a0 *= a1
-						a2 = mem64[stack + frame.s + _G2_PB + 16]
-						t0 = mem64[stack + frame.s + _G2_PA + 16]
-						a2 -= t0
-						a3 = mem64[stack + frame.s + _G2_PC + 8]
-						t0 = mem64[stack + frame.s + _G2_PA + 8]
-						a3 -= t0
-						a2 *= a3
-						a0 -= a2
-						mem64[stack + frame.s + _G2_NX] = a0
+							// Unit plane normal (nx, ny, nz) in Q12
+							a0 = mem64[stack + frame.s + _G2_PB + 8]
+							t0 = mem64[stack + frame.s + _G2_PA + 8]
+							a0 -= t0
+							a1 = mem64[stack + frame.s + _G2_PC + 16]
+							t0 = mem64[stack + frame.s + _G2_PA + 16]
+							a1 -= t0
+							a0 *= a1
+							a2 = mem64[stack + frame.s + _G2_PB + 16]
+							t0 = mem64[stack + frame.s + _G2_PA + 16]
+							a2 -= t0
+							a3 = mem64[stack + frame.s + _G2_PC + 8]
+							t0 = mem64[stack + frame.s + _G2_PA + 8]
+							a3 -= t0
+							a2 *= a3
+							a0 -= a2
+							mem64[stack + frame.s + _G2_NX] = a0
 
-						a0 = mem64[stack + frame.s + _G2_PB + 16]
-						t0 = mem64[stack + frame.s + _G2_PA + 16]
-						a0 -= t0
-						a1 = mem64[stack + frame.s + _G2_PC + 0]
-						t0 = mem64[stack + frame.s + _G2_PA + 0]
-						a1 -= t0
-						a0 *= a1
-						a2 = mem64[stack + frame.s + _G2_PB + 0]
-						t0 = mem64[stack + frame.s + _G2_PA + 0]
-						a2 -= t0
-						a3 = mem64[stack + frame.s + _G2_PC + 16]
-						t0 = mem64[stack + frame.s + _G2_PA + 16]
-						a3 -= t0
-						a2 *= a3
-						a0 -= a2
-						mem64[stack + frame.s + _G2_NY] = a0
+							a0 = mem64[stack + frame.s + _G2_PB + 16]
+							t0 = mem64[stack + frame.s + _G2_PA + 16]
+							a0 -= t0
+							a1 = mem64[stack + frame.s + _G2_PC + 0]
+							t0 = mem64[stack + frame.s + _G2_PA + 0]
+							a1 -= t0
+							a0 *= a1
+							a2 = mem64[stack + frame.s + _G2_PB + 0]
+							t0 = mem64[stack + frame.s + _G2_PA + 0]
+							a2 -= t0
+							a3 = mem64[stack + frame.s + _G2_PC + 16]
+							t0 = mem64[stack + frame.s + _G2_PA + 16]
+							a3 -= t0
+							a2 *= a3
+							a0 -= a2
+							mem64[stack + frame.s + _G2_NY] = a0
 
-						a0 = mem64[stack + frame.s + _G2_PB + 0]
-						t0 = mem64[stack + frame.s + _G2_PA + 0]
-						a0 -= t0
-						a1 = mem64[stack + frame.s + _G2_PC + 8]
-						t0 = mem64[stack + frame.s + _G2_PA + 8]
-						a1 -= t0
-						a0 *= a1
-						a2 = mem64[stack + frame.s + _G2_PB + 8]
-						t0 = mem64[stack + frame.s + _G2_PA + 8]
-						a2 -= t0
-						a3 = mem64[stack + frame.s + _G2_PC + 0]
-						t0 = mem64[stack + frame.s + _G2_PA + 0]
-						a3 -= t0
-						a2 *= a3
-						a0 -= a2
-						mem64[stack + frame.s + _G2_NZ] = a0
+							a0 = mem64[stack + frame.s + _G2_PB + 0]
+							t0 = mem64[stack + frame.s + _G2_PA + 0]
+							a0 -= t0
+							a1 = mem64[stack + frame.s + _G2_PC + 8]
+							t0 = mem64[stack + frame.s + _G2_PA + 8]
+							a1 -= t0
+							a0 *= a1
+							a2 = mem64[stack + frame.s + _G2_PB + 8]
+							t0 = mem64[stack + frame.s + _G2_PA + 8]
+							a2 -= t0
+							a3 = mem64[stack + frame.s + _G2_PC + 0]
+							t0 = mem64[stack + frame.s + _G2_PA + 0]
+							a3 -= t0
+							a2 *= a3
+							a0 -= a2
+							mem64[stack + frame.s + _G2_NZ] = a0
 
-						a0 = mem64[stack + frame.s + _G2_NX]
-						invoke fm.from_i64
-						a0 := r0
-						a1 = r0
-						invoke fm.mul
-						mem64[stack + frame.s + _G2_DNEW] = r0
-						a0 = mem64[stack + frame.s + _G2_NY]
-						invoke fm.from_i64
-						a0 := r0
-						a1 = r0
-						invoke fm.mul
-						a0 := r0
-						a1 = mem64[stack + frame.s + _G2_DNEW]
-						invoke fm.add
-						mem64[stack + frame.s + _G2_DNEW] = r0
-						a0 = mem64[stack + frame.s + _G2_NZ]
-						invoke fm.from_i64
-						a0 := r0
-						a1 = r0
-						invoke fm.mul
-						a0 := r0
-						a1 = mem64[stack + frame.s + _G2_DNEW]
-						invoke fm.add
-						a0 := r0
-						invoke fm.sqrt
-						mem64[stack + frame.s + _G2_DNEW] = r0
-						a0 := r0
-						invoke fm.to_i64_trunc
-						if r0 >=s 1 then
-							movi @a0, 0x40B0000000000000
-							a1 = mem64[stack + frame.s + _G2_DNEW]
-							invoke fm.div
-							mem64[stack + frame.s + _G2_DNEW] = r0
 							a0 = mem64[stack + frame.s + _G2_NX]
 							invoke fm.from_i64
 							a0 := r0
-							a1 = mem64[stack + frame.s + _G2_DNEW]
+							a1 = r0
 							invoke fm.mul
-							a0 := r0
-							invoke fm.to_i64_trunc
-							mem64[stack + frame.s + _G2_NX] = r0
+							mem64[stack + frame.s + _G2_DNEW] = r0
 							a0 = mem64[stack + frame.s + _G2_NY]
 							invoke fm.from_i64
 							a0 := r0
-							a1 = mem64[stack + frame.s + _G2_DNEW]
+							a1 = r0
 							invoke fm.mul
 							a0 := r0
-							invoke fm.to_i64_trunc
-							mem64[stack + frame.s + _G2_NY] = r0
+							a1 = mem64[stack + frame.s + _G2_DNEW]
+							invoke fm.add
+							mem64[stack + frame.s + _G2_DNEW] = r0
 							a0 = mem64[stack + frame.s + _G2_NZ]
 							invoke fm.from_i64
 							a0 := r0
-							a1 = mem64[stack + frame.s + _G2_DNEW]
+							a1 = r0
 							invoke fm.mul
 							a0 := r0
+							a1 = mem64[stack + frame.s + _G2_DNEW]
+							invoke fm.add
+							a0 := r0
+							invoke fm.sqrt
+							mem64[stack + frame.s + _G2_DNEW] = r0
+							a0 := r0
 							invoke fm.to_i64_trunc
-							mem64[stack + frame.s + _G2_NZ] = r0
-						else
-							t0 = 0
-							mem64[stack + frame.s + _G2_NX] = t0
-							mem64[stack + frame.s + _G2_NY] = t0
-							mem64[stack + frame.s + _G2_NZ] = t0
-						end
+							if r0 >=s 1 then
+								movi @a0, 0x40B0000000000000
+								a1 = mem64[stack + frame.s + _G2_DNEW]
+								invoke fm.div
+								mem64[stack + frame.s + _G2_DNEW] = r0
+								a0 = mem64[stack + frame.s + _G2_NX]
+								invoke fm.from_i64
+								a0 := r0
+								a1 = mem64[stack + frame.s + _G2_DNEW]
+								invoke fm.mul
+								a0 := r0
+								invoke fm.to_i64_trunc
+								mem64[stack + frame.s + _G2_NX] = r0
+								a0 = mem64[stack + frame.s + _G2_NY]
+								invoke fm.from_i64
+								a0 := r0
+								a1 = mem64[stack + frame.s + _G2_DNEW]
+								invoke fm.mul
+								a0 := r0
+								invoke fm.to_i64_trunc
+								mem64[stack + frame.s + _G2_NY] = r0
+								a0 = mem64[stack + frame.s + _G2_NZ]
+								invoke fm.from_i64
+								a0 := r0
+								a1 = mem64[stack + frame.s + _G2_DNEW]
+								invoke fm.mul
+								a0 := r0
+								invoke fm.to_i64_trunc
+								mem64[stack + frame.s + _G2_NZ] = r0
+							else
+								t0 = 0
+								mem64[stack + frame.s + _G2_NX] = t0
+								mem64[stack + frame.s + _G2_NY] = t0
+								mem64[stack + frame.s + _G2_NZ] = t0
+							end
 
-						// Tight padded voxel AABB [1..254]
-						t0 = mem64[stack + frame.s + _G2_PA + 0]
-						t1 = mem64[stack + frame.s + _G2_PB + 0]
-						if t1 <s t0 then
-							t0 = t1
-						end
-						t1 = mem64[stack + frame.s + _G2_PC + 0]
-						if t1 <s t0 then
-							t0 = t1
-						end
-						t0 >>>= 6
-						t1 = mem64[stack + frame.s + _G2_PAD]
-						t0 -= t1
-						if t0 <s 1 then
-							t0 = 1
-						end
-						if t0 >s 254 then
-							t0 = 254
-						end
-						mem64[stack + frame.s + _G2_IX0] = t0
-						t1 = mem64[stack + frame.s + _G2_GMIN_X]
-						if t0 <s t1 then
-							mem64[stack + frame.s + _G2_GMIN_X] = t0
-						end
+							// Tight padded voxel AABB [1..254]
+							t0 = mem64[stack + frame.s + _G2_PA + 0]
+							t1 = mem64[stack + frame.s + _G2_PB + 0]
+							if t1 <s t0 then
+								t0 = t1
+							end
+							t1 = mem64[stack + frame.s + _G2_PC + 0]
+							if t1 <s t0 then
+								t0 = t1
+							end
+							t0 >>>= 6
+							t1 = mem64[stack + frame.s + _G2_PAD]
+							t0 -= t1
+							if t0 <s 1 then
+								t0 = 1
+							end
+							if t0 >s 254 then
+								t0 = 254
+							end
+							mem64[stack + frame.s + _G2_IX0] = t0
+							t1 = mem64[stack + frame.s + _G2_GMIN_X]
+							if t0 <s t1 then
+								mem64[stack + frame.s + _G2_GMIN_X] = t0
+							end
 
-						t0 = mem64[stack + frame.s + _G2_PA + 0]
-						t1 = mem64[stack + frame.s + _G2_PB + 0]
-						if t1 >s t0 then
-							t0 = t1
-						end
-						t1 = mem64[stack + frame.s + _G2_PC + 0]
-						if t1 >s t0 then
-							t0 = t1
-						end
-						t0 >>>= 6
-						t1 = mem64[stack + frame.s + _G2_PAD]
-						t0 += t1
-						if t0 <s 1 then
-							t0 = 1
-						end
-						if t0 >s 254 then
-							t0 = 254
-						end
-						mem64[stack + frame.s + _G2_IX1] = t0
-						t1 = mem64[stack + frame.s + _G2_GMAX_X]
-						if t0 >s t1 then
-							mem64[stack + frame.s + _G2_GMAX_X] = t0
-						end
+							t0 = mem64[stack + frame.s + _G2_PA + 0]
+							t1 = mem64[stack + frame.s + _G2_PB + 0]
+							if t1 >s t0 then
+								t0 = t1
+							end
+							t1 = mem64[stack + frame.s + _G2_PC + 0]
+							if t1 >s t0 then
+								t0 = t1
+							end
+							t0 >>>= 6
+							t1 = mem64[stack + frame.s + _G2_PAD]
+							t0 += t1
+							if t0 <s 1 then
+								t0 = 1
+							end
+							if t0 >s 254 then
+								t0 = 254
+							end
+							mem64[stack + frame.s + _G2_IX1] = t0
+							t1 = mem64[stack + frame.s + _G2_GMAX_X]
+							if t0 >s t1 then
+								mem64[stack + frame.s + _G2_GMAX_X] = t0
+							end
 
-						t0 = mem64[stack + frame.s + _G2_PA + 8]
-						t1 = mem64[stack + frame.s + _G2_PB + 8]
-						if t1 <s t0 then
-							t0 = t1
-						end
-						t1 = mem64[stack + frame.s + _G2_PC + 8]
-						if t1 <s t0 then
-							t0 = t1
-						end
-						t0 >>>= 6
-						t1 = mem64[stack + frame.s + _G2_PAD]
-						t0 -= t1
-						if t0 <s 1 then
-							t0 = 1
-						end
-						if t0 >s 254 then
-							t0 = 254
-						end
-						mem64[stack + frame.s + _G2_IY0] = t0
-						t1 = mem64[stack + frame.s + _G2_GMIN_Y]
-						if t0 <s t1 then
-							mem64[stack + frame.s + _G2_GMIN_Y] = t0
-						end
+							t0 = mem64[stack + frame.s + _G2_PA + 8]
+							t1 = mem64[stack + frame.s + _G2_PB + 8]
+							if t1 <s t0 then
+								t0 = t1
+							end
+							t1 = mem64[stack + frame.s + _G2_PC + 8]
+							if t1 <s t0 then
+								t0 = t1
+							end
+							t0 >>>= 6
+							t1 = mem64[stack + frame.s + _G2_PAD]
+							t0 -= t1
+							if t0 <s 1 then
+								t0 = 1
+							end
+							if t0 >s 254 then
+								t0 = 254
+							end
+							mem64[stack + frame.s + _G2_IY0] = t0
+							t1 = mem64[stack + frame.s + _G2_GMIN_Y]
+							if t0 <s t1 then
+								mem64[stack + frame.s + _G2_GMIN_Y] = t0
+							end
 
-						t0 = mem64[stack + frame.s + _G2_PA + 8]
-						t1 = mem64[stack + frame.s + _G2_PB + 8]
-						if t1 >s t0 then
-							t0 = t1
-						end
-						t1 = mem64[stack + frame.s + _G2_PC + 8]
-						if t1 >s t0 then
-							t0 = t1
-						end
-						t0 >>>= 6
-						t1 = mem64[stack + frame.s + _G2_PAD]
-						t0 += t1
-						if t0 <s 1 then
-							t0 = 1
-						end
-						if t0 >s 254 then
-							t0 = 254
-						end
-						mem64[stack + frame.s + _G2_IY1] = t0
-						t1 = mem64[stack + frame.s + _G2_GMAX_Y]
-						if t0 >s t1 then
-							mem64[stack + frame.s + _G2_GMAX_Y] = t0
-						end
+							t0 = mem64[stack + frame.s + _G2_PA + 8]
+							t1 = mem64[stack + frame.s + _G2_PB + 8]
+							if t1 >s t0 then
+								t0 = t1
+							end
+							t1 = mem64[stack + frame.s + _G2_PC + 8]
+							if t1 >s t0 then
+								t0 = t1
+							end
+							t0 >>>= 6
+							t1 = mem64[stack + frame.s + _G2_PAD]
+							t0 += t1
+							if t0 <s 1 then
+								t0 = 1
+							end
+							if t0 >s 254 then
+								t0 = 254
+							end
+							mem64[stack + frame.s + _G2_IY1] = t0
+							t1 = mem64[stack + frame.s + _G2_GMAX_Y]
+							if t0 >s t1 then
+								mem64[stack + frame.s + _G2_GMAX_Y] = t0
+							end
 
-						t0 = mem64[stack + frame.s + _G2_PA + 16]
-						t1 = mem64[stack + frame.s + _G2_PB + 16]
-						if t1 <s t0 then
-							t0 = t1
-						end
-						t1 = mem64[stack + frame.s + _G2_PC + 16]
-						if t1 <s t0 then
-							t0 = t1
-						end
-						t0 >>>= 6
-						t1 = mem64[stack + frame.s + _G2_PAD]
-						t0 -= t1
-						if t0 <s 1 then
-							t0 = 1
-						end
-						if t0 >s 254 then
-							t0 = 254
-						end
-						mem64[stack + frame.s + _G2_IZ0] = t0
-						t1 = mem64[stack + frame.s + _G2_GMIN_Z]
-						if t0 <s t1 then
-							mem64[stack + frame.s + _G2_GMIN_Z] = t0
-						end
-
-						t0 = mem64[stack + frame.s + _G2_PA + 16]
-						t1 = mem64[stack + frame.s + _G2_PB + 16]
-						if t1 >s t0 then
-							t0 = t1
-						end
-						t1 = mem64[stack + frame.s + _G2_PC + 16]
-						if t1 >s t0 then
-							t0 = t1
-						end
-						t0 >>>= 6
-						t1 = mem64[stack + frame.s + _G2_PAD]
-						t0 += t1
-						if t0 <s 1 then
-							t0 = 1
-						end
-						if t0 >s 254 then
-							t0 = 254
-						end
-						mem64[stack + frame.s + _G2_IZ1] = t0
-						t1 = mem64[stack + frame.s + _G2_GMAX_Z]
-						if t0 >s t1 then
-							mem64[stack + frame.s + _G2_GMAX_Z] = t0
-						end
-
-						// Clamp [iz0..iz1] to THIS worker's disjoint Z-slab [ZLO..ZHI]!
-						t0 = mem64[stack + frame.s + _G2_IZ0]
-						t1 = mem64[stack + frame.s + _G2_ZLO]
-						if t0 <s t1 then
-							t0 = t1
+							t0 = mem64[stack + frame.s + _G2_PA + 16]
+							t1 = mem64[stack + frame.s + _G2_PB + 16]
+							if t1 <s t0 then
+								t0 = t1
+							end
+							t1 = mem64[stack + frame.s + _G2_PC + 16]
+							if t1 <s t0 then
+								t0 = t1
+							end
+							t0 >>>= 6
+							t1 = mem64[stack + frame.s + _G2_PAD]
+							t0 -= t1
+							if t0 <s 1 then
+								t0 = 1
+							end
+							if t0 >s 254 then
+								t0 = 254
+							end
 							mem64[stack + frame.s + _G2_IZ0] = t0
-						end
-						t0 = mem64[stack + frame.s + _G2_IZ1]
-						t1 = mem64[stack + frame.s + _G2_ZHI]
-						if t0 >s t1 then
-							t0 = t1
+							t1 = mem64[stack + frame.s + _G2_GMIN_Z]
+							if t0 <s t1 then
+								mem64[stack + frame.s + _G2_GMIN_Z] = t0
+							end
+
+							t0 = mem64[stack + frame.s + _G2_PA + 16]
+							t1 = mem64[stack + frame.s + _G2_PB + 16]
+							if t1 >s t0 then
+								t0 = t1
+							end
+							t1 = mem64[stack + frame.s + _G2_PC + 16]
+							if t1 >s t0 then
+								t0 = t1
+							end
+							t0 >>>= 6
+							t1 = mem64[stack + frame.s + _G2_PAD]
+							t0 += t1
+							if t0 <s 1 then
+								t0 = 1
+							end
+							if t0 >s 254 then
+								t0 = 254
+							end
 							mem64[stack + frame.s + _G2_IZ1] = t0
-						end
+							t1 = mem64[stack + frame.s + _G2_GMAX_Z]
+							if t0 >s t1 then
+								mem64[stack + frame.s + _G2_GMAX_Z] = t0
+							end
 
-						t0 = mem64[stack + frame.s + _G2_IZ0]
-						mem64[stack + frame.s + _G2_IZ] = t0
-						t1 = mem64[stack + frame.s + _G2_IZ1]
-						while t0 <=s t1 do
-							a0 = t0
-							a0 <<= 6
-							a0 += 32
-							mem64[stack + frame.s + _G2_PV + 16] = a0
+							// Clamp [iz0..iz1] to THIS worker's disjoint Z-slab [ZLO..ZHI]!
+							t0 = mem64[stack + frame.s + _G2_IZ0]
+							t1 = mem64[stack + frame.s + _G2_ZLO]
+							if t0 <s t1 then
+								t0 = t1
+								mem64[stack + frame.s + _G2_IZ0] = t0
+							end
+							t0 = mem64[stack + frame.s + _G2_IZ1]
+							t1 = mem64[stack + frame.s + _G2_ZHI]
+							if t0 >s t1 then
+								t0 = t1
+								mem64[stack + frame.s + _G2_IZ1] = t0
+							end
 
-							t0 = mem64[stack + frame.s + _G2_IY0]
-							mem64[stack + frame.s + _G2_IY] = t0
-							t1 = mem64[stack + frame.s + _G2_IY1]
+							t0 = mem64[stack + frame.s + _G2_IZ0]
+							mem64[stack + frame.s + _G2_IZ] = t0
+							t1 = mem64[stack + frame.s + _G2_IZ1]
 							while t0 <=s t1 do
 								a0 = t0
 								a0 <<= 6
 								a0 += 32
-								mem64[stack + frame.s + _G2_PV + 8] = a0
+								mem64[stack + frame.s + _G2_PV + 16] = a0
 
-								t0 = mem64[stack + frame.s + _G2_IX0]
-								mem64[stack + frame.s + _G2_IX] = t0
-								t1 = mem64[stack + frame.s + _G2_IX1]
+								t0 = mem64[stack + frame.s + _G2_IY0]
+								mem64[stack + frame.s + _G2_IY] = t0
+								t1 = mem64[stack + frame.s + _G2_IY1]
 								while t0 <=s t1 do
 									a0 = t0
 									a0 <<= 6
 									a0 += 32
-									mem64[stack + frame.s + _G2_PV + 0] = a0
+									mem64[stack + frame.s + _G2_PV + 8] = a0
 
-									// Fast 1-step plane-distance early reject
-									a1 = mem64[stack + frame.s + _G2_PA + 0]
-									a0 -= a1
-									a1 = mem64[stack + frame.s + _G2_NX]
-									a0 *= a1
-									a2 = mem64[stack + frame.s + _G2_PV + 8]
-									a3 = mem64[stack + frame.s + _G2_PA + 8]
-									a2 -= a3
-									a3 = mem64[stack + frame.s + _G2_NY]
-									a2 *= a3
-									a0 += a2
-									a2 = mem64[stack + frame.s + _G2_PV + 16]
-									a3 = mem64[stack + frame.s + _G2_PA + 16]
-									a2 -= a3
-									a3 = mem64[stack + frame.s + _G2_NZ]
-									a2 *= a3
-									a0 += a2
-									a0 >>>= 12
-									if a0 <s 0 then
-										a0 = -a0
-									end
-									a1 = mem64[stack + frame.s + _G2_MAXDP]
-									if a0 <=s a1 then
-										addr_stack @a0, frame.s
-										a0 += _G2_PV
-										addr_stack @a1, frame.s
-										a1 += _G2_PA
-										addr_stack @a2, frame.s
-										a2 += _G2_PB
-										addr_stack @a3, frame.s
-										a3 += _G2_PC
-										addr_stack @a4, frame.s
-										a4 += _G2_VW
-										invoke _gsdf_pt_tri_d2_bary
-										a1 = mem64[stack + frame.s + _G2_MAXD2]
-										if r0 <=u a1 then
-											a0 := r0
-											invoke fm.from_i64
-											a0 := r0
-											invoke fm.sqrt
-											a0 := r0
-											movi @a1, 0x4010000000000000
-											invoke fm.mul
-											a0 := r0
-											invoke fm.to_i64_trunc
-											movi @t0, GSDF_BIAS
-											r0 += t0
-											mem64[stack + frame.s + _G2_DNEW] = r0
+									t0 = mem64[stack + frame.s + _G2_IX0]
+									mem64[stack + frame.s + _G2_IX] = t0
+									t1 = mem64[stack + frame.s + _G2_IX1]
+									while t0 <=s t1 do
+										a0 = t0
+										a0 <<= 6
+										a0 += 32
+										mem64[stack + frame.s + _G2_PV + 0] = a0
 
-											a0 = g
-											a1 = mem64[stack + frame.s + _G2_IX]
-											a1 >>= 3
-											a2 = mem64[stack + frame.s + _G2_IY]
-											a2 >>= 3
-											a3 = mem64[stack + frame.s + _G2_IZ]
-											a3 >>= 3
-											a4 = wid
-											invoke _gsdf_get_or_alloc_brick
-											if r0 >=s 0 then
+										// Fast 1-step plane-distance early reject
+										a1 = mem64[stack + frame.s + _G2_PA + 0]
+										a0 -= a1
+										a1 = mem64[stack + frame.s + _G2_NX]
+										a0 *= a1
+										a2 = mem64[stack + frame.s + _G2_PV + 8]
+										a3 = mem64[stack + frame.s + _G2_PA + 8]
+										a2 -= a3
+										a3 = mem64[stack + frame.s + _G2_NY]
+										a2 *= a3
+										a0 += a2
+										a2 = mem64[stack + frame.s + _G2_PV + 16]
+										a3 = mem64[stack + frame.s + _G2_PA + 16]
+										a2 -= a3
+										a3 = mem64[stack + frame.s + _G2_NZ]
+										a2 *= a3
+										a0 += a2
+										a0 >>>= 12
+										if a0 <s 0 then
+											a0 = -a0
+										end
+										a1 = mem64[stack + frame.s + _G2_MAXDP]
+										if a0 <=s a1 then
+											addr_stack @a0, frame.s
+											a0 += _G2_PV
+											addr_stack @a1, frame.s
+											a1 += _G2_PA
+											addr_stack @a2, frame.s
+											a2 += _G2_PB
+											addr_stack @a3, frame.s
+											a3 += _G2_PC
+											addr_stack @a4, frame.s
+											a4 += _G2_VW
+											invoke _gsdf_pt_tri_d2_bary
+											a1 = mem64[stack + frame.s + _G2_MAXD2]
+											if r0 <=u a1 then
 												a0 := r0
-												a0 <<= 9
-												t0 = mem64[stack + frame.s + _G2_IZ]
-												t0 &= 7
-												t0 <<= 6
-												a0 |= t0
-												t0 = mem64[stack + frame.s + _G2_IY]
-												t0 &= 7
-												t0 <<= 3
-												a0 |= t0
-												t0 = mem64[stack + frame.s + _G2_IX]
-												t0 &= 7
-												a0 |= t0
-												mem64[stack + frame.s + _G2_VOXOFF] = a0
+												invoke fm.from_i64
+												a0 := r0
+												invoke fm.sqrt
+												a0 := r0
+												movi @a1, 0x4010000000000000
+												invoke fm.mul
+												a0 := r0
+												invoke fm.to_i64_trunc
+												movi @t0, GSDF_BIAS
+												r0 += t0
+												mem64[stack + frame.s + _G2_DNEW] = r0
 
-												a1 = a0
-												a1 <<= 1
-												r0 = mem16[bdist + a1]
-												a2 = mem64[g + SdfGrid.b_mtag_p]
-												t1 = mem16[a2 + a1]
-												a3 = mem64[stack + frame.s + _G2_DNEW]
-												t0 = mem64[stack + frame.s + _G2_MI]
+												a0 = g
+												a1 = mem64[stack + frame.s + _G2_IX]
+												a1 >>= 3
+												a2 = mem64[stack + frame.s + _G2_IY]
+												a2 >>= 3
+												a3 = mem64[stack + frame.s + _G2_IZ]
+												a3 >>= 3
+												a4 = wid
+												invoke _gsdf_get_or_alloc_brick
+												if r0 >=s 0 then
+													a0 := r0
+													a0 <<= 9
+													t0 = mem64[stack + frame.s + _G2_IZ]
+													t0 &= 7
+													t0 <<= 6
+													a0 |= t0
+													t0 = mem64[stack + frame.s + _G2_IY]
+													t0 &= 7
+													t0 <<= 3
+													a0 |= t0
+													t0 = mem64[stack + frame.s + _G2_IX]
+													t0 &= 7
+													a0 |= t0
+													mem64[stack + frame.s + _G2_VOXOFF] = a0
 
-												a4 = 0
-												movi @a5, 0xFFFF
-												if t1 == a5 then
-													a4 = 1
-												elseif t1 == t0 then
-													if a3 <s r0 then
+													a1 = a0
+													a1 <<= 1
+													r0 = mem16[bdist + a1]
+													a2 = mem64[g + SdfGrid.b_mtag_p]
+													t1 = mem16[a2 + a1]
+													a3 = mem64[stack + frame.s + _G2_DNEW]
+													t0 = mem64[stack + frame.s + _G2_MI]
+
+													a4 = 0
+													movi @a5, 0xFFFF
+													if t1 == a5 then
 														a4 = 1
-													end
-												else
-													a5 = mem64[stack + frame.s + _G2_KSM]
-													if a5 <=s 0 then
+													elseif t1 == t0 then
 														if a3 <s r0 then
 															a4 = 1
 														end
 													else
-														t0 = r0
-														t0 -= a3
-														if t0 <s 0 then
-															t0 = -t0
-														end
-														if t0 <s a5 then
-															a4 = 2
-														elseif a3 <s r0 then
-															a4 = 1
-														end
-													end
-												end
-
-												if a4 ~= 0 then
-													a0 = mem64[stack + frame.s + _G2_FLATRGB]
-													mem64[stack + frame.s + _G2_TRI_RGB] = a0
-													a2 = mem64[stack + frame.s + _G2_TEX_P]
-													if a2 ~= 0 then
-														a0 = mem64[stack + frame.s + _G2_VW + 0]
-														a1 = mem64[stack + frame.s + _G2_VW + 8]
-														t0 = mem64[stack + frame.s + _G2_U1]
-														t1 = mem64[stack + frame.s + _G2_U0]
-														t0 -= t1
-														t0 *= a0
-														a3 = mem64[stack + frame.s + _G2_U2]
-														a3 -= t1
-														a3 *= a1
-														t0 += a3
-														t0 >>>= 12
-														t0 += t1
-														t0 >>>= 12
-														t1 = mem64[stack + frame.s + _G2_TEX_W]
-														t1 -= 1
-														t0 &= t1
-														a5 = t0
-
-														t0 = mem64[stack + frame.s + _G2_V1]
-														t1 = mem64[stack + frame.s + _G2_V0]
-														t0 -= t1
-														t0 *= a0
-														a3 = mem64[stack + frame.s + _G2_V2]
-														a3 -= t1
-														a3 *= a1
-														t0 += a3
-														t0 >>>= 12
-														t0 += t1
-														t0 >>>= 12
-														t1 = mem64[stack + frame.s + _G2_TEX_H]
-														t1 -= 1
-														t0 &= t1
-
-														t1 = mem64[stack + frame.s + _G2_TEX_W]
-														t0 *= t1
-														t0 += a5
-														t0 <<= 2
-														t0 = mem32[a2 + t0]
-														t0 &= 0x00FFFFFF
-														mem64[stack + frame.s + _G2_TRI_RGB] = t0
-													end
-
-													a0 = mem64[stack + frame.s + _G2_VOXOFF]
-													a1 = a0
-													a1 <<= 1
-													a2 = a0
-													a2 <<= 2
-													a3 = mem64[stack + frame.s + _G2_DNEW]
-
-													if a4 == 1 then
-														mem16[bdist + a1] = a3
-														t0 = mem64[stack + frame.s + _G2_TRI_RGB]
-														mem32[brgb + a2] = t0:32
-														t0 = mem64[stack + frame.s + _G2_MI]
-														a5 = mem64[g + SdfGrid.b_mtag_p]
-														mem16[a5 + a1] = t0
-													else
-														a2 = mem16[bdist + a1]
-														t0 = a2
-														t0 -= a3
-														t1 = t0
-														if t1 <s 0 then
-															t1 = -t1
-														end
 														a5 = mem64[stack + frame.s + _G2_KSM]
-														a5 -= t1
-														a5 *= a5
-														a5 >>= 8
-														a0 = mem64[stack + frame.s + _G2_INV4K]
-														a5 *= a0
-														a5 >>= 16
-														a0 = a2
-														if a3 <s a0 then
-															a0 = a3
+														if a5 <=s 0 then
+															if a3 <s r0 then
+																a4 = 1
+															end
+														else
+															t0 = r0
+															t0 -= a3
+															if t0 <s 0 then
+																t0 = -t0
+															end
+															if t0 <s a5 then
+																a4 = 2
+															elseif a3 <s r0 then
+																a4 = 1
+															end
 														end
-														a0 -= a5
-														if a0 <s 0 then
-															a0 = 0
-														end
-														mem16[bdist + a1] = a0
-														if a3 <s a2 then
-															a5 = mem64[g + SdfGrid.b_mtag_p]
-															a0 = mem64[stack + frame.s + _G2_MI]
-															mem16[a5 + a1] = a0
+													end
+
+													if a4 ~= 0 then
+														a0 = mem64[stack + frame.s + _G2_FLATRGB]
+														mem64[stack + frame.s + _G2_TRI_RGB] = a0
+														a2 = mem64[stack + frame.s + _G2_TEX_P]
+														if a2 ~= 0 then
+															a0 = mem64[stack + frame.s + _G2_VW + 0]
+															a1 = mem64[stack + frame.s + _G2_VW + 8]
+															t0 = mem64[stack + frame.s + _G2_U1]
+															t1 = mem64[stack + frame.s + _G2_U0]
+															t0 -= t1
+															t0 *= a0
+															a3 = mem64[stack + frame.s + _G2_U2]
+															a3 -= t1
+															a3 *= a1
+															t0 += a3
+															t0 >>>= 12
+															t0 += t1
+															t0 >>>= 12
+															t1 = mem64[stack + frame.s + _G2_TEX_W]
+															t1 -= 1
+															t0 &= t1
+															a5 = t0
+
+															t0 = mem64[stack + frame.s + _G2_V1]
+															t1 = mem64[stack + frame.s + _G2_V0]
+															t0 -= t1
+															t0 *= a0
+															a3 = mem64[stack + frame.s + _G2_V2]
+															a3 -= t1
+															a3 *= a1
+															t0 += a3
+															t0 >>>= 12
+															t0 += t1
+															t0 >>>= 12
+															t1 = mem64[stack + frame.s + _G2_TEX_H]
+															t1 -= 1
+															t0 &= t1
+
+															t1 = mem64[stack + frame.s + _G2_TEX_W]
+															t0 *= t1
+															t0 += a5
+															t0 <<= 2
+															t0 = mem32[a2 + t0]
+															t0 &= 0x00FFFFFF
+															mem64[stack + frame.s + _G2_TRI_RGB] = t0
 														end
 
-														a0 = t0
-														a1 = mem64[stack + frame.s + _G2_INVK128]
-														a0 *= a1
-														a0 >>>= 8
+														a0 = mem64[stack + frame.s + _G2_VOXOFF]
+														a1 = a0
+														a1 <<= 1
 														a2 = a0
-														a2 += 128
-														t0 = mem64[stack + frame.s + _G2_VOXOFF]
-														t0 <<= 2
-														a0 = mem32[brgb + t0]
-														a1 = mem64[stack + frame.s + _G2_TRI_RGB]
-														invoke _gsdf_lerp_rgb
-														t0 = mem64[stack + frame.s + _G2_VOXOFF]
-														t0 <<= 2
-														mem32[brgb + t0] = r0:32
+														a2 <<= 2
+														a3 = mem64[stack + frame.s + _G2_DNEW]
+
+														if a4 == 1 then
+															mem16[bdist + a1] = a3
+															t0 = mem64[stack + frame.s + _G2_TRI_RGB]
+															mem32[brgb + a2] = t0:32
+															t0 = mem64[stack + frame.s + _G2_MI]
+															a5 = mem64[g + SdfGrid.b_mtag_p]
+															mem16[a5 + a1] = t0
+														else
+															a2 = mem16[bdist + a1]
+															t0 = a2
+															t0 -= a3
+															t1 = t0
+															if t1 <s 0 then
+																t1 = -t1
+															end
+															a5 = mem64[stack + frame.s + _G2_KSM]
+															a5 -= t1
+															a5 *= a5
+															a5 >>= 8
+															a0 = mem64[stack + frame.s + _G2_INV4K]
+															a5 *= a0
+															a5 >>= 16
+															a0 = a2
+															if a3 <s a0 then
+																a0 = a3
+															end
+															a0 -= a5
+															if a0 <s 0 then
+																a0 = 0
+															end
+															mem16[bdist + a1] = a0
+															if a3 <s a2 then
+																a5 = mem64[g + SdfGrid.b_mtag_p]
+																a0 = mem64[stack + frame.s + _G2_MI]
+																mem16[a5 + a1] = a0
+															end
+
+															a0 = t0
+															a1 = mem64[stack + frame.s + _G2_INVK128]
+															a0 *= a1
+															a0 >>>= 8
+															a2 = a0
+															a2 += 128
+															t0 = mem64[stack + frame.s + _G2_VOXOFF]
+															t0 <<= 2
+															a0 = mem32[brgb + t0]
+															a1 = mem64[stack + frame.s + _G2_TRI_RGB]
+															invoke _gsdf_lerp_rgb
+															t0 = mem64[stack + frame.s + _G2_VOXOFF]
+															t0 <<= 2
+															mem32[brgb + t0] = r0:32
+														end
 													end
 												end
 											end
 										end
-									end
 
-									t0 = mem64[stack + frame.s + _G2_IX]
+										t0 = mem64[stack + frame.s + _G2_IX]
+										t0 += 1
+										mem64[stack + frame.s + _G2_IX] = t0
+										t1 = mem64[stack + frame.s + _G2_IX1]
+									end
+									t0 = mem64[stack + frame.s + _G2_IY]
 									t0 += 1
-									mem64[stack + frame.s + _G2_IX] = t0
-									t1 = mem64[stack + frame.s + _G2_IX1]
+									mem64[stack + frame.s + _G2_IY] = t0
+									t1 = mem64[stack + frame.s + _G2_IY1]
 								end
-								t0 = mem64[stack + frame.s + _G2_IY]
+								t0 = mem64[stack + frame.s + _G2_IZ]
 								t0 += 1
-								mem64[stack + frame.s + _G2_IY] = t0
-								t1 = mem64[stack + frame.s + _G2_IY1]
+								mem64[stack + frame.s + _G2_IZ] = t0
+								t1 = mem64[stack + frame.s + _G2_IZ1]
 							end
-							t0 = mem64[stack + frame.s + _G2_IZ]
-							t0 += 1
-							mem64[stack + frame.s + _G2_IZ] = t0
-							t1 = mem64[stack + frame.s + _G2_IZ1]
-						end
 						end
 
 						t0 = mem64[stack + frame.s + _G2_TI]

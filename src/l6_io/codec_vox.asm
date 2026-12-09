@@ -337,104 +337,104 @@ import_vox:
 					if t0 ~= t1 then
 						r0 = abi0.REGI_ERR_PARSE
 					else
-					// Skip 8-byte header + 12-byte MAIN chunk header -> pos = 20
-					pos = 20
-					r0 = abi0.REGI_OK
-					mem64[stack + frame.vc] = r0
-					while pos <u slen do
-						t0 = slen
-						t0 -= pos
-						if t0 <u 12 then
-							break
-						end
-						t0 = mem32[src + pos]
-						mem64[stack + frame.cid] = t0
-						t1 = pos
-						t1 += 4
-						t0 = mem32[src + t1]
-						mem64[stack + frame.csz] = t0
-						t1 = pos
-						t1 += 8
-						t0 = mem32[src + t1]
-						mem64[stack + frame.chsz] = t0
-						pos += 12
+						// Skip 8-byte header + 12-byte MAIN chunk header -> pos = 20
+						pos = 20
+						r0 = abi0.REGI_OK
+						mem64[stack + frame.vc] = r0
+						while pos <u slen do
+							t0 = slen
+							t0 -= pos
+							if t0 <u 12 then
+								break
+							end
+							t0 = mem32[src + pos]
+							mem64[stack + frame.cid] = t0
+							t1 = pos
+							t1 += 4
+							t0 = mem32[src + t1]
+							mem64[stack + frame.csz] = t0
+							t1 = pos
+							t1 += 8
+							t0 = mem32[src + t1]
+							mem64[stack + frame.chsz] = t0
+							pos += 12
 
-						t0 = slen
-						t0 -= pos
-						t1 = mem64[stack + frame.csz]
-						if t1 >u t0 then
-							t0 = abi0.REGI_ERR_PARSE
-							mem64[stack + frame.vc] = t0
-							break
-						end
-
-						t0 = mem64[stack + frame.cid]
-						movi @t1, VOX_CHUNK_XYZI
-						if t0 == t1 then
-							a0 = mem64[stack + frame.csz]
-							if a0 <u 4 then
+							t0 = slen
+							t0 -= pos
+							t1 = mem64[stack + frame.csz]
+							if t1 >u t0 then
 								t0 = abi0.REGI_ERR_PARSE
 								mem64[stack + frame.vc] = t0
 								break
 							end
-							t1 = mem32[src + pos]
-							mem64[stack + frame.vcnt] = t1
-							a1 = t1
-							a1 <<= 2
-							a1 += 4
-							if a1 >u a0 then
-								t0 = abi0.REGI_ERR_PARSE
-								mem64[stack + frame.vc] = t0
-								break
-							end
-							endp = pos
-							endp += 4
-							t0 = 0
-							mem64[stack + frame.vi] = t0
-							while t0 <u t1 do
-								a1 = mem8[src + endp]
-								a2 = endp
-								a2 += 1
-								a2 = mem8[src + a2]
-								a3 = endp
-								a3 += 2
-								a3 = mem8[src + a3]
-								a4 = endp
-								a4 += 3
-								a4 = mem8[src + a4]
-								a0 = tr
-								invoke bt.set_voxel
-								endp += 4
-								t0 = mem64[stack + frame.vi]
-								t0 += 1
-								mem64[stack + frame.vi] = t0
-								t1 = mem64[stack + frame.vcnt]
-							end
-						else
-							movi @t1, VOX_CHUNK_RGBA
+
+							t0 = mem64[stack + frame.cid]
+							movi @t1, VOX_CHUNK_XYZI
 							if t0 == t1 then
-								t1 = mem64[stack + frame.csz]
-								if t1 >=u 1020 then
-									a1 = mem64[tr + bt.BrickTree.palette]
-									t0 = 0
-									while t0 <u 255 do
-										a2 = t0
-										a2 <<= 2
-										a3 = pos
-										a3 += a2
-										a3 = mem32[src + a3]
-										a2 += 4             // RGBA[i] -> palette[i+1]
-										mem32[a1 + a2] = a3:32
-										t0 += 1
+								a0 = mem64[stack + frame.csz]
+								if a0 <u 4 then
+									t0 = abi0.REGI_ERR_PARSE
+									mem64[stack + frame.vc] = t0
+									break
+								end
+								t1 = mem32[src + pos]
+								mem64[stack + frame.vcnt] = t1
+								a1 = t1
+								a1 <<= 2
+								a1 += 4
+								if a1 >u a0 then
+									t0 = abi0.REGI_ERR_PARSE
+									mem64[stack + frame.vc] = t0
+									break
+								end
+								endp = pos
+								endp += 4
+								t0 = 0
+								mem64[stack + frame.vi] = t0
+								while t0 <u t1 do
+									a1 = mem8[src + endp]
+									a2 = endp
+									a2 += 1
+									a2 = mem8[src + a2]
+									a3 = endp
+									a3 += 2
+									a3 = mem8[src + a3]
+									a4 = endp
+									a4 += 3
+									a4 = mem8[src + a4]
+									a0 = tr
+									invoke bt.set_voxel
+									endp += 4
+									t0 = mem64[stack + frame.vi]
+									t0 += 1
+									mem64[stack + frame.vi] = t0
+									t1 = mem64[stack + frame.vcnt]
+								end
+							else
+								movi @t1, VOX_CHUNK_RGBA
+								if t0 == t1 then
+									t1 = mem64[stack + frame.csz]
+									if t1 >=u 1020 then
+										a1 = mem64[tr + bt.BrickTree.palette]
+										t0 = 0
+										while t0 <u 255 do
+											a2 = t0
+											a2 <<= 2
+											a3 = pos
+											a3 += a2
+											a3 = mem32[src + a3]
+											a2 += 4             // RGBA[i] -> palette[i+1]
+											mem32[a1 + a2] = a3:32
+											t0 += 1
+										end
 									end
 								end
 							end
-						end
 
-						t0 = mem64[stack + frame.csz]
-						pos += t0
-					end
-					r0 = mem64[stack + frame.vc]
+							t0 = mem64[stack + frame.csz]
+							pos += t0
+						end
+						r0 = mem64[stack + frame.vc]
 					end
 				end
 			end

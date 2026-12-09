@@ -26,8 +26,6 @@ import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/str.asm" as strings
 import "std/io.asm" as io
-import "std/fmt.asm" as fmt
-import "std/parse.asm" as prs
 import "std/json.asm" as js
 import "std/ds/bytebuf.asm" as bb
 import "std/enc/codec.asm" as codec
@@ -262,7 +260,7 @@ s_res_ping_tail:
 	byte ",\"result\":{}}\n"
 s_res_ping_tail_end:
 
-// Frozen CI-gated cold tools/list payload tail (with id:0 prefix = exact 1,952 bytes / 501 o200k_base tokens!)
+	// Frozen CI-gated cold tools/list payload tail (with id:0 prefix = exact 1,952 bytes / 501 o200k_base tokens!)
 s_res_tools_tail:
 	byte ",\"result\":{\"tools\":[{\"name\":\"eval\",\"description\":\"Regigigas script: units mm; let w=20mm; _tmp=box(w,10mm,5mm); Pad=_tmp|move((0mm,0mm,2mm)); ?observe(); Named args use key:value. let persists; _ names are local. Primitives: box,cyl,cone,sphere,plane; place: move,rot,scale,on,align; finish: mat,mesh_intent. Queries: ?observe(),?lint(),?clearance(a,b). Inspect topic root for syntax and capabilities. out[] accepts save() recipes or workspace-relative keys; PNG previews are inline unless inline:false.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"src\":{\"type\":\"string\"},\"tx\":{\"type\":\"string\"},\"base\":{\"type\":\"string\"},\"out\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"inline\":{\"type\":\"boolean\"}},\"required\":[\"src\"],\"additionalProperties\":false}},{\"name\":\"inspect\",\"description\":\"Read a topic, ID, job, delta since rev, or pure query. Use topic root for index.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\"},\"id\":{\"type\":\"string\"},\"job\":{\"type\":\"string\"},\"since\":{\"type\":\"string\"},\"query\":{\"type\":\"string\"},\"page\":{\"type\":\"string\"},\"rev\":{\"type\":\"string\"},\"tx\":{\"type\":\"string\"}},\"oneOf\":[{\"required\":[\"topic\"]},{\"required\":[\"id\"]},{\"required\":[\"job\"]},{\"required\":[\"since\"]},{\"required\":[\"query\"]}],\"additionalProperties\":false}},{\"name\":\"tx\",\"description\":\"Begin, commit, abort, restore revision, or cancel job.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"begin\",\"commit\",\"abort\",\"restore\",\"cancel\"]},\"tx\":{\"type\":\"string\"},\"rev\":{\"type\":\"string\"},\"job\":{\"type\":\"string\"},\"out\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"inline\":{\"type\":\"boolean\"}},\"required\":[\"action\"],\"additionalProperties\":false}},{\"name\":\"export\",\"description\":\"Save an artifact from head or a pinned revision.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"spec\":{\"type\":\"string\"},\"rev\":{\"type\":\"string\"},\"inline\":{\"type\":\"boolean\"}},\"required\":[\"spec\"],\"additionalProperties\":false}}]}}\n"
 s_res_tools_tail_end:
@@ -1296,110 +1294,110 @@ _mcp_export_m9:
 							a2 = mem64[stack + frame.exp_bb]
 							invoke _mcp_export_bvh
 						else
-					// 3. Check .qoi (4 bytes)
-					t0 = mem64[stack + frame.sp_l]
-					if t0 >=u 4 then
-						a0 = sp_p
-						a0 += t0
-						a0 -= 4
-						addr @a1, s_ext_qoi
-						a2 = 4
-						invoke mem.eq
-					else
-						r0 = 0
-					end
-					if r0 ~= 0 then
-						a0 = srv
-						a0 += McpServer.fb
-						a1 = mlist
-						a2 = mem64[stack + frame.mcnt]
-						invoke studio.render_quad_png
-						a0 = mem64[srv + McpServer.fb + studio.Framebuffer.rgba]
-						movi @a1, 512
-						movi @a2, 512
-						a3 = mem64[stack + frame.exp_bb]
-						invoke imgio.qoi_encode_rgba8
-					else
-						// 4. Check .exr or .hdr (4 bytes; uses temp 3 MiB mmap so full 512x512 EXR/HDR fits!)
-						is_exr = 0
-						t0 = mem64[stack + frame.sp_l]
-						if t0 >=u 4 then
-							a0 = sp_p
-							a0 += t0
-							a0 -= 4
-							addr @a1, s_ext_exr
-							a2 = 4
-							invoke mem.eq
-							if r0 ~= 0 then
-								is_exr = 1
-							else
-								t0 = mem64[stack + frame.sp_l]
+							// 3. Check .qoi (4 bytes)
+							t0 = mem64[stack + frame.sp_l]
+							if t0 >=u 4 then
 								a0 = sp_p
 								a0 += t0
 								a0 -= 4
-								addr @a1, s_ext_hdr
+								addr @a1, s_ext_qoi
 								a2 = 4
 								invoke mem.eq
-								if r0 ~= 0 then
-									is_exr = 2
-								end
-							end
-						end
-
-						if is_exr == 0 then
-							r0 = 1
-						else
-							a0 = srv
-							a0 += McpServer.fb
-							a1 = mlist
-							a2 = mem64[stack + frame.mcnt]
-							invoke studio.render_quad_png
-
-							movi @a0, 3145728               // 3 MiB
-							mem64[stack + frame.m_sz] = a0
-							invoke vm.alloc_rw
-							if r0 == 0 then
-								r0 = abi0.REGI_ERR_OOM
 							else
-								mem64[stack + frame.m_ptr] = r0
-								a1 = r0
-								addr_stack @a0, frame.tmp_bb
-								a2 = mem64[stack + frame.m_sz]
-								invoke bb.init
-
+								r0 = 0
+							end
+							if r0 ~= 0 then
+								a0 = srv
+								a0 += McpServer.fb
+								a1 = mlist
+								a2 = mem64[stack + frame.mcnt]
+								invoke studio.render_quad_png
 								a0 = mem64[srv + McpServer.fb + studio.Framebuffer.rgba]
 								movi @a1, 512
 								movi @a2, 512
-								addr_stack @a3, frame.tmp_bb
-								if is_exr == 1 then
-									invoke imgio.exr_encode_rgba8
-								else
-									invoke imgio.hdr_encode_rgba8
-								end
-								mem64[stack + frame.res] = r0
-								if r0 == 0 then
-									addr_stack @a0, frame.tmp_bb
-									invoke bb.len
-									a4 = r0
-									a0 = mem32[srv + McpServer.root_fd]
-									a1 = sp_p
-									a2 = mem64[stack + frame.sp_l]
-									a3 = mem64[stack + frame.m_ptr]
-									invoke write_jailed
-									if r0 == 0 then
-										t0 = 2
-										mem64[stack + frame.res] = t0
+								a3 = mem64[stack + frame.exp_bb]
+								invoke imgio.qoi_encode_rgba8
+							else
+								// 4. Check .exr or .hdr (4 bytes; uses temp 3 MiB mmap so full 512x512 EXR/HDR fits!)
+								is_exr = 0
+								t0 = mem64[stack + frame.sp_l]
+								if t0 >=u 4 then
+									a0 = sp_p
+									a0 += t0
+									a0 -= 4
+									addr @a1, s_ext_exr
+									a2 = 4
+									invoke mem.eq
+									if r0 ~= 0 then
+										is_exr = 1
 									else
-										mem64[stack + frame.res] = r0
+										t0 = mem64[stack + frame.sp_l]
+										a0 = sp_p
+										a0 += t0
+										a0 -= 4
+										addr @a1, s_ext_hdr
+										a2 = 4
+										invoke mem.eq
+										if r0 ~= 0 then
+											is_exr = 2
+										end
 									end
 								end
-								a0 = mem64[stack + frame.m_ptr]
-								a1 = mem64[stack + frame.m_sz]
-								invoke vm.free
-								r0 = mem64[stack + frame.res]
+
+								if is_exr == 0 then
+									r0 = 1
+								else
+									a0 = srv
+									a0 += McpServer.fb
+									a1 = mlist
+									a2 = mem64[stack + frame.mcnt]
+									invoke studio.render_quad_png
+
+									movi @a0, 3145728               // 3 MiB
+									mem64[stack + frame.m_sz] = a0
+									invoke vm.alloc_rw
+									if r0 == 0 then
+										r0 = abi0.REGI_ERR_OOM
+									else
+										mem64[stack + frame.m_ptr] = r0
+										a1 = r0
+										addr_stack @a0, frame.tmp_bb
+										a2 = mem64[stack + frame.m_sz]
+										invoke bb.init
+
+										a0 = mem64[srv + McpServer.fb + studio.Framebuffer.rgba]
+										movi @a1, 512
+										movi @a2, 512
+										addr_stack @a3, frame.tmp_bb
+										if is_exr == 1 then
+											invoke imgio.exr_encode_rgba8
+										else
+											invoke imgio.hdr_encode_rgba8
+										end
+										mem64[stack + frame.res] = r0
+										if r0 == 0 then
+											addr_stack @a0, frame.tmp_bb
+											invoke bb.len
+											a4 = r0
+											a0 = mem32[srv + McpServer.root_fd]
+											a1 = sp_p
+											a2 = mem64[stack + frame.sp_l]
+											a3 = mem64[stack + frame.m_ptr]
+											invoke write_jailed
+											if r0 == 0 then
+												t0 = 2
+												mem64[stack + frame.res] = t0
+											else
+												mem64[stack + frame.res] = r0
+											end
+										end
+										a0 = mem64[stack + frame.m_ptr]
+										a1 = mem64[stack + frame.m_sz]
+										invoke vm.free
+										r0 = mem64[stack + frame.res]
+									end
+								end
 							end
-						end
-					end
 						end
 					end
 				end

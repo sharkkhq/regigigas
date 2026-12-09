@@ -3,7 +3,6 @@
 org 0x400000
 
 import "std/elf64_exe.asm" as elf_exe
-import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
 import "std/math_f64_bits.asm" as fb
@@ -256,8 +255,8 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_va: reserve fm.Vec3f64, align=8
-	g_vb: reserve fm.Vec3f64, align=8
-	g_vc: reserve fm.Vec3f64, align=8
+g_va: reserve fm.Vec3f64, align=8
+g_vb: reserve fm.Vec3f64, align=8
+g_vc: reserve fm.Vec3f64, align=8
 mem_end:
 end

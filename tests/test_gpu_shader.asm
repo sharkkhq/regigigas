@@ -203,7 +203,7 @@ align 0x1000
 rx_end:
 
 ro_start:
-emit gpk.rodata
+	emit gpk.rodata
 
 s_p0: byte "PASS: test_gpu_shader (adreno_a7xx="
 s_p0_end:

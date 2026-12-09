@@ -5,7 +5,6 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
 import "std/os/linux.asm" as linux
@@ -429,13 +428,13 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_store:    reserve store.Store, align=64
-	g_tx:       reserve store.StoreTx, align=8
-	g_sp:       reserve store.StoreSavepoint, align=8
-	g_ua:       reserve store.UpsertArgs, align=8
-	g_h_geo1:   reserve u8[16], align=8
-	g_h_mat1:   reserve u8[16], align=8
-	g_h_mat2:   reserve u8[16], align=8
-	g_h_xform1: reserve u8[16], align=8
+g_store:    reserve store.Store, align=64
+g_tx:       reserve store.StoreTx, align=8
+g_sp:       reserve store.StoreSavepoint, align=8
+g_ua:       reserve store.UpsertArgs, align=8
+g_h_geo1:   reserve u8[16], align=8
+g_h_mat1:   reserve u8[16], align=8
+g_h_mat2:   reserve u8[16], align=8
+g_h_xform1: reserve u8[16], align=8
 mem_end:
 end

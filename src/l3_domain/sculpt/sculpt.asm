@@ -7,7 +7,6 @@
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
-import "l2_core/edit_mesh.asm" as em
 import "std/mem.asm" as mem
 import "std/os/vm.asm" as vm
 
@@ -98,8 +97,8 @@ apply_dab:
 			// (DRAW, INFLATE, FLATTEN, CREASE); skip O(T) scan for GRAB, PINCH, SMOOTH, MASK_PAINT!
 			t0 = 0
 			match brush
-			when Brush.DRAW, Brush.INFLATE, Brush.FLATTEN, Brush.CREASE then
-				t0 = 1
+				when Brush.DRAW, Brush.INFLATE, Brush.FLATTEN, Brush.CREASE then
+					t0 = 1
 			end
 			if t0 ~= 0 then
 				addr_stack @a0, frame.avg_n
@@ -712,420 +711,420 @@ apply_dab:
 						invoke fm.cmp_gt
 						if r0 ~= 0 then
 							match brush
-							when Brush.GRAB then
-								// v += w * (dx, dy, dz)
-								a0 = mem64[dab + SculptDab.dx]
-								a1 = mem64[stack + frame.w]
-								invoke fm.mul
-								a0 := r0
-								a1 = mem64[stack + frame.vx]
-								invoke fm.add
-								t0 = i
-								t0 <<= 3
-								t1 = mem64[mp + abi0.EditMesh.verts_x]
-								mem64[t1 + t0] = r0
-
-								a0 = mem64[dab + SculptDab.dy]
-								a1 = mem64[stack + frame.w]
-								invoke fm.mul
-								a0 := r0
-								a1 = mem64[stack + frame.vy]
-								invoke fm.add
-								t0 = i
-								t0 <<= 3
-								t1 = mem64[mp + abi0.EditMesh.verts_y]
-								mem64[t1 + t0] = r0
-
-								a0 = mem64[dab + SculptDab.dz]
-								a1 = mem64[stack + frame.w]
-								invoke fm.mul
-								a0 := r0
-								a1 = mem64[stack + frame.vz]
-								invoke fm.add
-								t0 = i
-								t0 <<= 3
-								t1 = mem64[mp + abi0.EditMesh.verts_z]
-								mem64[t1 + t0] = r0
-
-							when Brush.PINCH then
-								// v += w * (center - v)
-								a0 = mem64[dab + SculptDab.cx]
-								a1 = mem64[stack + frame.vx]
-								invoke fm.sub
-								a0 := r0
-								a1 = mem64[stack + frame.w]
-								invoke fm.mul
-								a0 := r0
-								a1 = mem64[stack + frame.vx]
-								invoke fm.add
-								t0 = i
-								t0 <<= 3
-								t1 = mem64[mp + abi0.EditMesh.verts_x]
-								mem64[t1 + t0] = r0
-
-								a0 = mem64[dab + SculptDab.cy]
-								a1 = mem64[stack + frame.vy]
-								invoke fm.sub
-								a0 := r0
-								a1 = mem64[stack + frame.w]
-								invoke fm.mul
-								a0 := r0
-								a1 = mem64[stack + frame.vy]
-								invoke fm.add
-								t0 = i
-								t0 <<= 3
-								t1 = mem64[mp + abi0.EditMesh.verts_y]
-								mem64[t1 + t0] = r0
-
-								a0 = mem64[dab + SculptDab.cz]
-								a1 = mem64[stack + frame.vz]
-								invoke fm.sub
-								a0 := r0
-								a1 = mem64[stack + frame.w]
-								invoke fm.mul
-								a0 := r0
-								a1 = mem64[stack + frame.vz]
-								invoke fm.add
-								t0 = i
-								t0 <<= 3
-								t1 = mem64[mp + abi0.EditMesh.verts_z]
-								mem64[t1 + t0] = r0
-
-							when Brush.FLATTEN then
-								// Project toward tangent plane (center, avg_n): v -= w * dot(v - center, avg_n) * avg_n
-								a0 = mem64[stack + frame.vx]
-								a1 = mem64[dab + SculptDab.cx]
-								invoke fm.sub
-								addr_stack @t0, frame.avg_n
-								a0 := r0
-								a1 = mem64[t0 + 0]
-								invoke fm.mul
-								mem64[stack + frame.proj] = r0
-								a0 = mem64[stack + frame.vy]
-								a1 = mem64[dab + SculptDab.cy]
-								invoke fm.sub
-								addr_stack @t0, frame.avg_n
-								a0 := r0
-								a1 = mem64[t0 + 8]
-								invoke fm.mul
-								a0 := r0
-								a1 = mem64[stack + frame.proj]
-								invoke fm.add
-								mem64[stack + frame.proj] = r0
-								a0 = mem64[stack + frame.vz]
-								a1 = mem64[dab + SculptDab.cz]
-								invoke fm.sub
-								addr_stack @t0, frame.avg_n
-								a0 := r0
-								a1 = mem64[t0 + 16]
-								invoke fm.mul
-								a0 := r0
-								a1 = mem64[stack + frame.proj]
-								invoke fm.add
-								a0 := r0
-								a1 = mem64[stack + frame.w]
-								invoke fm.mul
-								mem64[stack + frame.proj] = r0
-
-								a1 = r0
-								addr_stack @t0, frame.avg_n
-								a0 = mem64[t0 + 0]
-								invoke fm.mul
-								a1 = r0
-								a0 = mem64[stack + frame.vx]
-								invoke fm.sub
-								t0 = i
-								t0 <<= 3
-								t1 = mem64[mp + abi0.EditMesh.verts_x]
-								mem64[t1 + t0] = r0
-
-								addr_stack @t0, frame.avg_n
-								a0 = mem64[t0 + 8]
-								a1 = mem64[stack + frame.proj]
-								invoke fm.mul
-								a1 = r0
-								a0 = mem64[stack + frame.vy]
-								invoke fm.sub
-								t0 = i
-								t0 <<= 3
-								t1 = mem64[mp + abi0.EditMesh.verts_y]
-								mem64[t1 + t0] = r0
-
-								addr_stack @t0, frame.avg_n
-								a0 = mem64[t0 + 16]
-								a1 = mem64[stack + frame.proj]
-								invoke fm.mul
-								a1 = r0
-								a0 = mem64[stack + frame.vz]
-								invoke fm.sub
-								t0 = i
-								t0 <<= 3
-								t1 = mem64[mp + abi0.EditMesh.verts_z]
-								mem64[t1 + t0] = r0
-
-							when Brush.SMOOTH then
-								// Snapshot Laplacian: v = lerp(v, sum_neighbors / deg, clamp(w, 0, 1))
-								a0 = mem64[stack + frame.w]
-								a1 = 0
-								invoke fm.max
-								a0 := r0
-								movi @a1, SC_F64_ONE
-								invoke fm.min
-								mem64[stack + frame.w] = r0
-
-								a2 = mem64[stack + frame.snap_p]
-								if a2 ~= 0 then
-									t0 = i
-									t0 <<= 5
-									a2 += t0
-									a0 = mem64[a2 + 24]
-									if a0 >u 0 then
-										invoke fm.from_i64
-										mem64[stack + frame.proj] = r0  // deg_f64
-										a2 = i
-										a2 <<= 5
-										t1 = mem64[stack + frame.snap_p]
-										a2 += t1
-										a1 = r0
-										a0 = mem64[a2 + 0]
-										invoke fm.div
-										a0 := r0
-										a1 = mem64[stack + frame.vx]
-										invoke fm.sub
-										a0 := r0
-										a1 = mem64[stack + frame.w]
-										invoke fm.mul
-										a0 := r0
-										a1 = mem64[stack + frame.vx]
-										invoke fm.add
-										t0 = i
-										t0 <<= 3
-										t1 = mem64[mp + abi0.EditMesh.verts_x]
-										mem64[t1 + t0] = r0
-
-										a2 = i
-										a2 <<= 5
-										t1 = mem64[stack + frame.snap_p]
-										a2 += t1
-										a0 = mem64[a2 + 8]
-										a1 = mem64[stack + frame.proj]
-										invoke fm.div
-										a0 := r0
-										a1 = mem64[stack + frame.vy]
-										invoke fm.sub
-										a0 := r0
-										a1 = mem64[stack + frame.w]
-										invoke fm.mul
-										a0 := r0
-										a1 = mem64[stack + frame.vy]
-										invoke fm.add
-										t0 = i
-										t0 <<= 3
-										t1 = mem64[mp + abi0.EditMesh.verts_y]
-										mem64[t1 + t0] = r0
-
-										a2 = i
-										a2 <<= 5
-										t1 = mem64[stack + frame.snap_p]
-										a2 += t1
-										a0 = mem64[a2 + 16]
-										a1 = mem64[stack + frame.proj]
-										invoke fm.div
-										a0 := r0
-										a1 = mem64[stack + frame.vz]
-										invoke fm.sub
-										a0 := r0
-										a1 = mem64[stack + frame.w]
-										invoke fm.mul
-										a0 := r0
-										a1 = mem64[stack + frame.vz]
-										invoke fm.add
-										t0 = i
-										t0 <<= 3
-										t1 = mem64[mp + abi0.EditMesh.verts_z]
-										mem64[t1 + t0] = r0
-									end
-								end
-							when Brush.INFLATE then
-								// INFLATE: displace each vertex along its own smooth per-vertex normal!
-								a2 = mem64[stack + frame.snap_p]
-								if a2 ~= 0 then
-									t0 = i
-									t0 <<= 5
-									a1 = a2
-									a1 += t0
-									addr_stack @a0, frame.fn
-									a2 = 24
-									invoke mem.copy
-									addr_stack @a0, frame.fn
-									addr_stack @a1, frame.fn
-									invoke fm.vec3_norm
+								when Brush.GRAB then
+									// v += w * (dx, dy, dz)
+									a0 = mem64[dab + SculptDab.dx]
+									a1 = mem64[stack + frame.w]
+									invoke fm.mul
 									a0 := r0
-									movi @a1, SC_F64_EPS
-									invoke fm.cmp_le
-									if r0 ~= 0 then
+									a1 = mem64[stack + frame.vx]
+									invoke fm.add
+									t0 = i
+									t0 <<= 3
+									t1 = mem64[mp + abi0.EditMesh.verts_x]
+									mem64[t1 + t0] = r0
+
+									a0 = mem64[dab + SculptDab.dy]
+									a1 = mem64[stack + frame.w]
+									invoke fm.mul
+									a0 := r0
+									a1 = mem64[stack + frame.vy]
+									invoke fm.add
+									t0 = i
+									t0 <<= 3
+									t1 = mem64[mp + abi0.EditMesh.verts_y]
+									mem64[t1 + t0] = r0
+
+									a0 = mem64[dab + SculptDab.dz]
+									a1 = mem64[stack + frame.w]
+									invoke fm.mul
+									a0 := r0
+									a1 = mem64[stack + frame.vz]
+									invoke fm.add
+									t0 = i
+									t0 <<= 3
+									t1 = mem64[mp + abi0.EditMesh.verts_z]
+									mem64[t1 + t0] = r0
+
+								when Brush.PINCH then
+									// v += w * (center - v)
+									a0 = mem64[dab + SculptDab.cx]
+									a1 = mem64[stack + frame.vx]
+									invoke fm.sub
+									a0 := r0
+									a1 = mem64[stack + frame.w]
+									invoke fm.mul
+									a0 := r0
+									a1 = mem64[stack + frame.vx]
+									invoke fm.add
+									t0 = i
+									t0 <<= 3
+									t1 = mem64[mp + abi0.EditMesh.verts_x]
+									mem64[t1 + t0] = r0
+
+									a0 = mem64[dab + SculptDab.cy]
+									a1 = mem64[stack + frame.vy]
+									invoke fm.sub
+									a0 := r0
+									a1 = mem64[stack + frame.w]
+									invoke fm.mul
+									a0 := r0
+									a1 = mem64[stack + frame.vy]
+									invoke fm.add
+									t0 = i
+									t0 <<= 3
+									t1 = mem64[mp + abi0.EditMesh.verts_y]
+									mem64[t1 + t0] = r0
+
+									a0 = mem64[dab + SculptDab.cz]
+									a1 = mem64[stack + frame.vz]
+									invoke fm.sub
+									a0 := r0
+									a1 = mem64[stack + frame.w]
+									invoke fm.mul
+									a0 := r0
+									a1 = mem64[stack + frame.vz]
+									invoke fm.add
+									t0 = i
+									t0 <<= 3
+									t1 = mem64[mp + abi0.EditMesh.verts_z]
+									mem64[t1 + t0] = r0
+
+								when Brush.FLATTEN then
+									// Project toward tangent plane (center, avg_n): v -= w * dot(v - center, avg_n) * avg_n
+									a0 = mem64[stack + frame.vx]
+									a1 = mem64[dab + SculptDab.cx]
+									invoke fm.sub
+									addr_stack @t0, frame.avg_n
+									a0 := r0
+									a1 = mem64[t0 + 0]
+									invoke fm.mul
+									mem64[stack + frame.proj] = r0
+									a0 = mem64[stack + frame.vy]
+									a1 = mem64[dab + SculptDab.cy]
+									invoke fm.sub
+									addr_stack @t0, frame.avg_n
+									a0 := r0
+									a1 = mem64[t0 + 8]
+									invoke fm.mul
+									a0 := r0
+									a1 = mem64[stack + frame.proj]
+									invoke fm.add
+									mem64[stack + frame.proj] = r0
+									a0 = mem64[stack + frame.vz]
+									a1 = mem64[dab + SculptDab.cz]
+									invoke fm.sub
+									addr_stack @t0, frame.avg_n
+									a0 := r0
+									a1 = mem64[t0 + 16]
+									invoke fm.mul
+									a0 := r0
+									a1 = mem64[stack + frame.proj]
+									invoke fm.add
+									a0 := r0
+									a1 = mem64[stack + frame.w]
+									invoke fm.mul
+									mem64[stack + frame.proj] = r0
+
+									a1 = r0
+									addr_stack @t0, frame.avg_n
+									a0 = mem64[t0 + 0]
+									invoke fm.mul
+									a1 = r0
+									a0 = mem64[stack + frame.vx]
+									invoke fm.sub
+									t0 = i
+									t0 <<= 3
+									t1 = mem64[mp + abi0.EditMesh.verts_x]
+									mem64[t1 + t0] = r0
+
+									addr_stack @t0, frame.avg_n
+									a0 = mem64[t0 + 8]
+									a1 = mem64[stack + frame.proj]
+									invoke fm.mul
+									a1 = r0
+									a0 = mem64[stack + frame.vy]
+									invoke fm.sub
+									t0 = i
+									t0 <<= 3
+									t1 = mem64[mp + abi0.EditMesh.verts_y]
+									mem64[t1 + t0] = r0
+
+									addr_stack @t0, frame.avg_n
+									a0 = mem64[t0 + 16]
+									a1 = mem64[stack + frame.proj]
+									invoke fm.mul
+									a1 = r0
+									a0 = mem64[stack + frame.vz]
+									invoke fm.sub
+									t0 = i
+									t0 <<= 3
+									t1 = mem64[mp + abi0.EditMesh.verts_z]
+									mem64[t1 + t0] = r0
+
+								when Brush.SMOOTH then
+									// Snapshot Laplacian: v = lerp(v, sum_neighbors / deg, clamp(w, 0, 1))
+									a0 = mem64[stack + frame.w]
+									a1 = 0
+									invoke fm.max
+									a0 := r0
+									movi @a1, SC_F64_ONE
+									invoke fm.min
+									mem64[stack + frame.w] = r0
+
+									a2 = mem64[stack + frame.snap_p]
+									if a2 ~= 0 then
+										t0 = i
+										t0 <<= 5
+										a2 += t0
+										a0 = mem64[a2 + 24]
+										if a0 >u 0 then
+											invoke fm.from_i64
+											mem64[stack + frame.proj] = r0  // deg_f64
+											a2 = i
+											a2 <<= 5
+											t1 = mem64[stack + frame.snap_p]
+											a2 += t1
+											a1 = r0
+											a0 = mem64[a2 + 0]
+											invoke fm.div
+											a0 := r0
+											a1 = mem64[stack + frame.vx]
+											invoke fm.sub
+											a0 := r0
+											a1 = mem64[stack + frame.w]
+											invoke fm.mul
+											a0 := r0
+											a1 = mem64[stack + frame.vx]
+											invoke fm.add
+											t0 = i
+											t0 <<= 3
+											t1 = mem64[mp + abi0.EditMesh.verts_x]
+											mem64[t1 + t0] = r0
+
+											a2 = i
+											a2 <<= 5
+											t1 = mem64[stack + frame.snap_p]
+											a2 += t1
+											a0 = mem64[a2 + 8]
+											a1 = mem64[stack + frame.proj]
+											invoke fm.div
+											a0 := r0
+											a1 = mem64[stack + frame.vy]
+											invoke fm.sub
+											a0 := r0
+											a1 = mem64[stack + frame.w]
+											invoke fm.mul
+											a0 := r0
+											a1 = mem64[stack + frame.vy]
+											invoke fm.add
+											t0 = i
+											t0 <<= 3
+											t1 = mem64[mp + abi0.EditMesh.verts_y]
+											mem64[t1 + t0] = r0
+
+											a2 = i
+											a2 <<= 5
+											t1 = mem64[stack + frame.snap_p]
+											a2 += t1
+											a0 = mem64[a2 + 16]
+											a1 = mem64[stack + frame.proj]
+											invoke fm.div
+											a0 := r0
+											a1 = mem64[stack + frame.vz]
+											invoke fm.sub
+											a0 := r0
+											a1 = mem64[stack + frame.w]
+											invoke fm.mul
+											a0 := r0
+											a1 = mem64[stack + frame.vz]
+											invoke fm.add
+											t0 = i
+											t0 <<= 3
+											t1 = mem64[mp + abi0.EditMesh.verts_z]
+											mem64[t1 + t0] = r0
+										end
+									end
+								when Brush.INFLATE then
+									// INFLATE: displace each vertex along its own smooth per-vertex normal!
+									a2 = mem64[stack + frame.snap_p]
+									if a2 ~= 0 then
+										t0 = i
+										t0 <<= 5
+										a1 = a2
+										a1 += t0
+										addr_stack @a0, frame.fn
+										a2 = 24
+										invoke mem.copy
+										addr_stack @a0, frame.fn
+										addr_stack @a1, frame.fn
+										invoke fm.vec3_norm
+										a0 := r0
+										movi @a1, SC_F64_EPS
+										invoke fm.cmp_le
+										if r0 ~= 0 then
+											addr_stack @a0, frame.fn
+											addr_stack @a1, frame.avg_n
+											a2 = 24
+											invoke mem.copy
+										end
+									else
 										addr_stack @a0, frame.fn
 										addr_stack @a1, frame.avg_n
 										a2 = 24
 										invoke mem.copy
 									end
+
+									addr_stack @t0, frame.fn
+									a0 = mem64[t0 + 0]
+									a1 = mem64[stack + frame.w]
+									invoke fm.mul
+									a0 := r0
+									a1 = mem64[stack + frame.vx]
+									invoke fm.add
+									t0 = i
+									t0 <<= 3
+									t1 = mem64[mp + abi0.EditMesh.verts_x]
+									mem64[t1 + t0] = r0
+
+									addr_stack @t0, frame.fn
+									a0 = mem64[t0 + 8]
+									a1 = mem64[stack + frame.w]
+									invoke fm.mul
+									a0 := r0
+									a1 = mem64[stack + frame.vy]
+									invoke fm.add
+									t0 = i
+									t0 <<= 3
+									t1 = mem64[mp + abi0.EditMesh.verts_y]
+									mem64[t1 + t0] = r0
+
+									addr_stack @t0, frame.fn
+									a0 = mem64[t0 + 16]
+									a1 = mem64[stack + frame.w]
+									invoke fm.mul
+									a0 := r0
+									a1 = mem64[stack + frame.vz]
+									invoke fm.add
+									t0 = i
+									t0 <<= 3
+									t1 = mem64[mp + abi0.EditMesh.verts_z]
+									mem64[t1 + t0] = r0
+
+								when Brush.CREASE then
+									// CREASE: pinch toward brush center + indent inward along -avg_n!
+									// v' = v + 0.5*w*(center - v) - w*avg_n
+									a0 = mem64[stack + frame.w]
+									movi @a1, SC_F64_HALF
+									invoke fm.mul
+									mem64[stack + frame.proj] = r0          // 0.5 * w
+
+									// X: vx + (0.5*w)*(cx - vx) - w*avg_n.x
+									a0 = mem64[dab + SculptDab.cx]
+									a1 = mem64[stack + frame.vx]
+									invoke fm.sub
+									a0 := r0
+									a1 = mem64[stack + frame.proj]
+									invoke fm.mul
+									a0 := r0
+									a1 = mem64[stack + frame.vx]
+									invoke fm.add
+									mem64[stack + frame.d2] = r0
+									addr_stack @t0, frame.avg_n
+									a0 = mem64[t0 + 0]
+									a1 = mem64[stack + frame.w]
+									invoke fm.mul
+									a1 = r0
+									a0 = mem64[stack + frame.d2]
+									invoke fm.sub
+									t0 = i
+									t0 <<= 3
+									t1 = mem64[mp + abi0.EditMesh.verts_x]
+									mem64[t1 + t0] = r0
+
+									// Y: vy + (0.5*w)*(cy - vy) - w*avg_n.y
+									a0 = mem64[dab + SculptDab.cy]
+									a1 = mem64[stack + frame.vy]
+									invoke fm.sub
+									a0 := r0
+									a1 = mem64[stack + frame.proj]
+									invoke fm.mul
+									a0 := r0
+									a1 = mem64[stack + frame.vy]
+									invoke fm.add
+									mem64[stack + frame.d2] = r0
+									addr_stack @t0, frame.avg_n
+									a0 = mem64[t0 + 8]
+									a1 = mem64[stack + frame.w]
+									invoke fm.mul
+									a1 = r0
+									a0 = mem64[stack + frame.d2]
+									invoke fm.sub
+									t0 = i
+									t0 <<= 3
+									t1 = mem64[mp + abi0.EditMesh.verts_y]
+									mem64[t1 + t0] = r0
+
+									// Z: vz + (0.5*w)*(cz - vz) - w*avg_n.z
+									a0 = mem64[dab + SculptDab.cz]
+									a1 = mem64[stack + frame.vz]
+									invoke fm.sub
+									a0 := r0
+									a1 = mem64[stack + frame.proj]
+									invoke fm.mul
+									a0 := r0
+									a1 = mem64[stack + frame.vz]
+									invoke fm.add
+									mem64[stack + frame.d2] = r0
+									addr_stack @t0, frame.avg_n
+									a0 = mem64[t0 + 16]
+									a1 = mem64[stack + frame.w]
+									invoke fm.mul
+									a1 = r0
+									a0 = mem64[stack + frame.d2]
+									invoke fm.sub
+									t0 = i
+									t0 <<= 3
+									t1 = mem64[mp + abi0.EditMesh.verts_z]
+									mem64[t1 + t0] = r0
+
 								else
-									addr_stack @a0, frame.fn
-									addr_stack @a1, frame.avg_n
-									a2 = 24
-									invoke mem.copy
-								end
+									// DRAW: displace along avg_n by w!
+									addr_stack @t0, frame.avg_n
+									a0 = mem64[t0 + 0]
+									a1 = mem64[stack + frame.w]
+									invoke fm.mul
+									a0 := r0
+									a1 = mem64[stack + frame.vx]
+									invoke fm.add
+									t0 = i
+									t0 <<= 3
+									t1 = mem64[mp + abi0.EditMesh.verts_x]
+									mem64[t1 + t0] = r0
 
-								addr_stack @t0, frame.fn
-								a0 = mem64[t0 + 0]
-								a1 = mem64[stack + frame.w]
-								invoke fm.mul
-								a0 := r0
-								a1 = mem64[stack + frame.vx]
-								invoke fm.add
-								t0 = i
-								t0 <<= 3
-								t1 = mem64[mp + abi0.EditMesh.verts_x]
-								mem64[t1 + t0] = r0
+									addr_stack @t0, frame.avg_n
+									a0 = mem64[t0 + 8]
+									a1 = mem64[stack + frame.w]
+									invoke fm.mul
+									a0 := r0
+									a1 = mem64[stack + frame.vy]
+									invoke fm.add
+									t0 = i
+									t0 <<= 3
+									t1 = mem64[mp + abi0.EditMesh.verts_y]
+									mem64[t1 + t0] = r0
 
-								addr_stack @t0, frame.fn
-								a0 = mem64[t0 + 8]
-								a1 = mem64[stack + frame.w]
-								invoke fm.mul
-								a0 := r0
-								a1 = mem64[stack + frame.vy]
-								invoke fm.add
-								t0 = i
-								t0 <<= 3
-								t1 = mem64[mp + abi0.EditMesh.verts_y]
-								mem64[t1 + t0] = r0
-
-								addr_stack @t0, frame.fn
-								a0 = mem64[t0 + 16]
-								a1 = mem64[stack + frame.w]
-								invoke fm.mul
-								a0 := r0
-								a1 = mem64[stack + frame.vz]
-								invoke fm.add
-								t0 = i
-								t0 <<= 3
-								t1 = mem64[mp + abi0.EditMesh.verts_z]
-								mem64[t1 + t0] = r0
-
-							when Brush.CREASE then
-								// CREASE: pinch toward brush center + indent inward along -avg_n!
-								// v' = v + 0.5*w*(center - v) - w*avg_n
-								a0 = mem64[stack + frame.w]
-								movi @a1, SC_F64_HALF
-								invoke fm.mul
-								mem64[stack + frame.proj] = r0          // 0.5 * w
-
-								// X: vx + (0.5*w)*(cx - vx) - w*avg_n.x
-								a0 = mem64[dab + SculptDab.cx]
-								a1 = mem64[stack + frame.vx]
-								invoke fm.sub
-								a0 := r0
-								a1 = mem64[stack + frame.proj]
-								invoke fm.mul
-								a0 := r0
-								a1 = mem64[stack + frame.vx]
-								invoke fm.add
-								mem64[stack + frame.d2] = r0
-								addr_stack @t0, frame.avg_n
-								a0 = mem64[t0 + 0]
-								a1 = mem64[stack + frame.w]
-								invoke fm.mul
-								a1 = r0
-								a0 = mem64[stack + frame.d2]
-								invoke fm.sub
-								t0 = i
-								t0 <<= 3
-								t1 = mem64[mp + abi0.EditMesh.verts_x]
-								mem64[t1 + t0] = r0
-
-								// Y: vy + (0.5*w)*(cy - vy) - w*avg_n.y
-								a0 = mem64[dab + SculptDab.cy]
-								a1 = mem64[stack + frame.vy]
-								invoke fm.sub
-								a0 := r0
-								a1 = mem64[stack + frame.proj]
-								invoke fm.mul
-								a0 := r0
-								a1 = mem64[stack + frame.vy]
-								invoke fm.add
-								mem64[stack + frame.d2] = r0
-								addr_stack @t0, frame.avg_n
-								a0 = mem64[t0 + 8]
-								a1 = mem64[stack + frame.w]
-								invoke fm.mul
-								a1 = r0
-								a0 = mem64[stack + frame.d2]
-								invoke fm.sub
-								t0 = i
-								t0 <<= 3
-								t1 = mem64[mp + abi0.EditMesh.verts_y]
-								mem64[t1 + t0] = r0
-
-								// Z: vz + (0.5*w)*(cz - vz) - w*avg_n.z
-								a0 = mem64[dab + SculptDab.cz]
-								a1 = mem64[stack + frame.vz]
-								invoke fm.sub
-								a0 := r0
-								a1 = mem64[stack + frame.proj]
-								invoke fm.mul
-								a0 := r0
-								a1 = mem64[stack + frame.vz]
-								invoke fm.add
-								mem64[stack + frame.d2] = r0
-								addr_stack @t0, frame.avg_n
-								a0 = mem64[t0 + 16]
-								a1 = mem64[stack + frame.w]
-								invoke fm.mul
-								a1 = r0
-								a0 = mem64[stack + frame.d2]
-								invoke fm.sub
-								t0 = i
-								t0 <<= 3
-								t1 = mem64[mp + abi0.EditMesh.verts_z]
-								mem64[t1 + t0] = r0
-
-							else
-								// DRAW: displace along avg_n by w!
-								addr_stack @t0, frame.avg_n
-								a0 = mem64[t0 + 0]
-								a1 = mem64[stack + frame.w]
-								invoke fm.mul
-								a0 := r0
-								a1 = mem64[stack + frame.vx]
-								invoke fm.add
-								t0 = i
-								t0 <<= 3
-								t1 = mem64[mp + abi0.EditMesh.verts_x]
-								mem64[t1 + t0] = r0
-
-								addr_stack @t0, frame.avg_n
-								a0 = mem64[t0 + 8]
-								a1 = mem64[stack + frame.w]
-								invoke fm.mul
-								a0 := r0
-								a1 = mem64[stack + frame.vy]
-								invoke fm.add
-								t0 = i
-								t0 <<= 3
-								t1 = mem64[mp + abi0.EditMesh.verts_y]
-								mem64[t1 + t0] = r0
-
-								addr_stack @t0, frame.avg_n
-								a0 = mem64[t0 + 16]
-								a1 = mem64[stack + frame.w]
-								invoke fm.mul
-								a0 := r0
-								a1 = mem64[stack + frame.vz]
-								invoke fm.add
-								t0 = i
-								t0 <<= 3
-								t1 = mem64[mp + abi0.EditMesh.verts_z]
-								mem64[t1 + t0] = r0
+									addr_stack @t0, frame.avg_n
+									a0 = mem64[t0 + 16]
+									a1 = mem64[stack + frame.w]
+									invoke fm.mul
+									a0 := r0
+									a1 = mem64[stack + frame.vz]
+									invoke fm.add
+									t0 = i
+									t0 <<= 3
+									t1 = mem64[mp + abi0.EditMesh.verts_z]
+									mem64[t1 + t0] = r0
 							end
 
 							t0 = mem64[stack + frame.aff]

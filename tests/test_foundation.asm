@@ -8,9 +8,7 @@
 
 org 0x400000
 
-import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/str.asm" as strings
 import "std/atomic.asm" as atom
@@ -273,19 +271,19 @@ ro_end:
 // ---- Strict Page-Isolated RW BSS Segment (PF_R | PF_W, NX) ----
 rw_start:
 region bss, address=rw_start
-	g_pool:            reserve slab.SlabPool, align=64
-	g_seq:             reserve seqlock.Seqlock, align=64
-	g_bb:              reserve bb.ByteBuf, align=8
-	g_jw:              reserve js.JsonWriter, align=8
-	g_png_scratch:     reserve png.PngScratch, align=8
-	g_png_info:        reserve png.PngInfo, align=4
-	g_b3_ctx:          reserve blake3.Blake3Ctx, align=8
-	g_hash_out:        reserve u8[32], align=8
-	g_jbuf:            reserve u8[128], align=8
-	g_fbuf:            reserve u8[48], align=8
-	g_bb_buf:          reserve u8[64], align=8
-	g_rgba_dec:        reserve u8[16], align=8
-	g_png_out:         reserve u8[1024], align=8
-	g_png_scratch_buf: reserve u8[16384], align=16
+g_pool:            reserve slab.SlabPool, align=64
+g_seq:             reserve seqlock.Seqlock, align=64
+g_bb:              reserve bb.ByteBuf, align=8
+g_jw:              reserve js.JsonWriter, align=8
+g_png_scratch:     reserve png.PngScratch, align=8
+g_png_info:        reserve png.PngInfo, align=4
+g_b3_ctx:          reserve blake3.Blake3Ctx, align=8
+g_hash_out:        reserve u8[32], align=8
+g_jbuf:            reserve u8[128], align=8
+g_fbuf:            reserve u8[48], align=8
+g_bb_buf:          reserve u8[64], align=8
+g_rgba_dec:        reserve u8[16], align=8
+g_png_out:         reserve u8[1024], align=8
+g_png_scratch_buf: reserve u8[16384], align=16
 mem_end:
 end

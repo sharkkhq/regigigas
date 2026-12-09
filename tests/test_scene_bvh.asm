@@ -5,7 +5,6 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
@@ -158,157 +157,159 @@ run_tests:
 			elseif t0 <u 3 then
 				r0 = 21
 			else
-			// Verify BLAS for instance 0 (12-tri box) was built with >= 3 nodes!
-			a0 = mem64[sc + bvh.PtScene.blas_table]
-			t0 = mem32[a0 + bvh.BlasEntry.node_count]
-			if t0 <u 3 then
-				r0 = 22
-			else
-
-			// ---- Test 1: Ray along +Z from (-4, 0, -5) -> hits Tri-Mesh Box at t = 4.0 (z = -1) ----
-			addr_stack @a0, frame.ray
-			movi @t0, 0xC010000000000000        // -4.0
-			mem64[a0 + bvh.PtRay.ox] = t0
-			t0 = 0
-			mem64[a0 + bvh.PtRay.oy] = t0
-			movi @t0, 0xC014000000000000        // -5.0
-			mem64[a0 + bvh.PtRay.oz] = t0
-			t0 = 0
-			mem64[a0 + bvh.PtRay.dx] = t0
-			mem64[a0 + bvh.PtRay.dy] = t0
-			movi @t0, bvh.PT_F64_ONE
-			mem64[a0 + bvh.PtRay.dz] = t0
-
-			a0 = sc
-			addr_stack @a1, frame.ray
-			movi @a2, bvh.PT_F64_SDF_TOL
-			movi @a3, 0x4059000000000000        // 100.0
-			addr_stack @a4, frame.hit
-			invoke bvh.trace_closest
-			if r0 ~= 1 then
-				r0 = 1
-			else
-				addr_stack @a0, frame.hit
-				t0 = mem32[a0 + bvh.PtHit.kind]
-				if t0 ~= bvh.RAY_INST_TRI_MESH then
-					r0 = 2
+				// Verify BLAS for instance 0 (12-tri box) was built with >= 3 nodes!
+				a0 = mem64[sc + bvh.PtScene.blas_table]
+				t0 = mem32[a0 + bvh.BlasEntry.node_count]
+				if t0 <u 3 then
+					r0 = 22
 				else
-					a0 = mem64[a0 + bvh.PtHit.t]
-					movi @a1, 0x4010000000000000    // 4.0
-					invoke _near
-					if r0 == 0 then
-						r0 = 3
-					else
-						// ---- Test 2: Ray from (0, 0, -5) -> hits Analytic SDF Sphere at t = 4.0 ----
-						addr_stack @a0, frame.ray
-						t0 = 0
-						mem64[a0 + bvh.PtRay.ox] = t0
-						a0 = sc
-						addr_stack @a1, frame.ray
-						movi @a2, bvh.PT_F64_SDF_TOL
-						movi @a3, 0x4059000000000000
-						addr_stack @a4, frame.hit
-						invoke bvh.trace_closest
-						if r0 ~= 1 then
-							r0 = 4
-						else
-							addr_stack @a0, frame.hit
-							t0 = mem32[a0 + bvh.PtHit.kind]
-							if t0 ~= bvh.RAY_INST_SDF then
-								r0 = 5
-							else
-								a0 = mem64[a0 + bvh.PtHit.t]
-								movi @a1, 0x4010000000000000    // 4.0
-								invoke _near
-								if r0 == 0 then
-									r0 = 6
-								else
-									// ---- Test 3: Ray from (4.5, 0, -5) -> hits Voxel DDA at t = 4.5 (z=-0.5), color=7 ----
-									addr_stack @a0, frame.ray
-									movi @t0, 0x4012000000000000    // 4.5
-									mem64[a0 + bvh.PtRay.ox] = t0
-									a0 = sc
-									addr_stack @a1, frame.ray
-									movi @a2, bvh.PT_F64_SDF_TOL
-									movi @a3, 0x4059000000000000
-									addr_stack @a4, frame.hit
-									invoke bvh.trace_closest
-									if r0 ~= 1 then
-										r0 = 7
-									else
-										addr_stack @a0, frame.hit
-										t0 = mem32[a0 + bvh.PtHit.kind]
-										if t0 ~= bvh.RAY_INST_VOXEL then
-											r0 = 8
-										else
-											t0 = mem32[a0 + bvh.PtHit.prim_id]
-											if t0 ~= 7 then
-												r0 = 9
-											else
-												a0 = mem64[a0 + bvh.PtHit.t]
-												movi @a1, 0x4012000000000000    // 4.5
-												invoke _near
-												if r0 == 0 then
-													r0 = 10
-												else
-													// ---- Test 4: Certified SDF Interior Exit Trace: from (0,0,-0.5) along +Z -> exact exit at t = 1.5! ----
-													addr_stack @a0, frame.ray
-													t0 = 0
-													mem64[a0 + bvh.PtRay.ox] = t0
-													movi @t0, 0xBFE0000000000000    // -0.5
-													mem64[a0 + bvh.PtRay.oz] = t0
-													addr_stack @a0, frame.ray
-													a1 = sc
-													a1 += bvh.PtScene.insts + 64    // Instance 1 = SDF Sphere
-													movi @a2, 0x4024000000000000    // 10.0
-													invoke bvh.sdf_trace_exit
-													a0 := r0
-													movi @a1, 0x3FF8000000000000    // exact 1.5
-													invoke _near
-													if r0 == 0 then
-														r0 = 11
-													else
-														// ---- Test 5: Step-0 Voxel X-Face Normal: ray from (2.0, 0, 0) along +X hits [4..5]x[-0.5..0.5]^2 at t=2.0 with nx=-1.0! ----
-														addr_stack @a0, frame.ray
-														movi @t0, 0x4000000000000000        // ox = 2.0
-														mem64[a0 + bvh.PtRay.ox] = t0
-														t0 = 0
-														mem64[a0 + bvh.PtRay.oy] = t0
-														mem64[a0 + bvh.PtRay.oz] = t0
-														movi @t0, bvh.PT_F64_ONE            // dx = +1.0
-														mem64[a0 + bvh.PtRay.dx] = t0
-														t0 = 0
-														mem64[a0 + bvh.PtRay.dy] = t0
-														mem64[a0 + bvh.PtRay.dz] = t0
 
-														a0 = sc
-														addr_stack @a1, frame.ray
-														movi @a2, bvh.PT_F64_SDF_TOL
-														movi @a3, 0x4059000000000000
-														addr_stack @a4, frame.hit
-														invoke bvh.trace_closest
-														if r0 ~= 1 then
-															r0 = 12
+					// ---- Test 1: Ray along +Z from (-4, 0, -5) -> hits Tri-Mesh Box at t = 4.0 (z = -1) ----
+					addr_stack @a0, frame.ray
+					movi @t0, 0xC010000000000000        // -4.0
+					mem64[a0 + bvh.PtRay.ox] = t0
+					t0 = 0
+					mem64[a0 + bvh.PtRay.oy] = t0
+					movi @t0, 0xC014000000000000        // -5.0
+					mem64[a0 + bvh.PtRay.oz] = t0
+					t0 = 0
+					mem64[a0 + bvh.PtRay.dx] = t0
+					mem64[a0 + bvh.PtRay.dy] = t0
+					movi @t0, bvh.PT_F64_ONE
+					mem64[a0 + bvh.PtRay.dz] = t0
+
+					a0 = sc
+					addr_stack @a1, frame.ray
+					movi @a2, bvh.PT_F64_SDF_TOL
+					movi @a3, 0x4059000000000000        // 100.0
+					addr_stack @a4, frame.hit
+					invoke bvh.trace_closest
+					if r0 ~= 1 then
+						r0 = 1
+					else
+						addr_stack @a0, frame.hit
+						t0 = mem32[a0 + bvh.PtHit.kind]
+						if t0 ~= bvh.RAY_INST_TRI_MESH then
+							r0 = 2
+						else
+							a0 = mem64[a0 + bvh.PtHit.t]
+							movi @a1, 0x4010000000000000    // 4.0
+							invoke _near
+							if r0 == 0 then
+								r0 = 3
+							else
+								// ---- Test 2: Ray from (0, 0, -5) -> hits Analytic SDF Sphere at t = 4.0 ----
+								addr_stack @a0, frame.ray
+								t0 = 0
+								mem64[a0 + bvh.PtRay.ox] = t0
+								a0 = sc
+								addr_stack @a1, frame.ray
+								movi @a2, bvh.PT_F64_SDF_TOL
+								movi @a3, 0x4059000000000000
+								addr_stack @a4, frame.hit
+								invoke bvh.trace_closest
+								if r0 ~= 1 then
+									r0 = 4
+								else
+									addr_stack @a0, frame.hit
+									t0 = mem32[a0 + bvh.PtHit.kind]
+									if t0 ~= bvh.RAY_INST_SDF then
+										r0 = 5
+									else
+										a0 = mem64[a0 + bvh.PtHit.t]
+										movi @a1, 0x4010000000000000    // 4.0
+										invoke _near
+										if r0 == 0 then
+											r0 = 6
+										else
+											// ---- Test 3: Ray from (4.5, 0, -5) -> hits Voxel DDA at t = 4.5 (z=-0.5), color=7 ----
+											addr_stack @a0, frame.ray
+											movi @t0, 0x4012000000000000    // 4.5
+											mem64[a0 + bvh.PtRay.ox] = t0
+											a0 = sc
+											addr_stack @a1, frame.ray
+											movi @a2, bvh.PT_F64_SDF_TOL
+											movi @a3, 0x4059000000000000
+											addr_stack @a4, frame.hit
+											invoke bvh.trace_closest
+											if r0 ~= 1 then
+												r0 = 7
+											else
+												addr_stack @a0, frame.hit
+												t0 = mem32[a0 + bvh.PtHit.kind]
+												if t0 ~= bvh.RAY_INST_VOXEL then
+													r0 = 8
+												else
+													t0 = mem32[a0 + bvh.PtHit.prim_id]
+													if t0 ~= 7 then
+														r0 = 9
+													else
+														a0 = mem64[a0 + bvh.PtHit.t]
+														movi @a1, 0x4012000000000000    // 4.5
+														invoke _near
+														if r0 == 0 then
+															r0 = 10
 														else
-															addr_stack @a0, frame.hit
-															a0 = mem64[a0 + bvh.PtHit.nx]
-															movi @a1, bvh.PT_F64_NEG_ONE    // exact -1.0
+															// ---- Test 4: Certified SDF Interior Exit Trace: from (0,0,-0.5) along +Z -> exact exit at t = 1.5! ----
+															addr_stack @a0, frame.ray
+															t0 = 0
+															mem64[a0 + bvh.PtRay.ox] = t0
+															movi @t0, 0xBFE0000000000000    // -0.5
+															mem64[a0 + bvh.PtRay.oz] = t0
+															addr_stack @a0, frame.ray
+															a1 = sc
+															a1 += bvh.PtScene.insts + 64    // Instance 1 = SDF Sphere
+															movi @a2, 0x4024000000000000    // 10.0
+															invoke bvh.sdf_trace_exit
+															a0 := r0
+															movi @a1, 0x3FF8000000000000    // exact 1.5
 															invoke _near
 															if r0 == 0 then
-																r0 = 13
+																r0 = 11
 															else
+																// ---- Test 5: Step-0 Voxel X-Face Normal: ray from (2.0, 0, 0) along +X hits [4..5]x[-0.5..0.5]^2 at t=2.0 with nx=-1.0! ----
+																addr_stack @a0, frame.ray
+																movi @t0, 0x4000000000000000        // ox = 2.0
+																mem64[a0 + bvh.PtRay.ox] = t0
+																t0 = 0
+																mem64[a0 + bvh.PtRay.oy] = t0
+																mem64[a0 + bvh.PtRay.oz] = t0
+																movi @t0, bvh.PT_F64_ONE            // dx = +1.0
+																mem64[a0 + bvh.PtRay.dx] = t0
+																t0 = 0
+																mem64[a0 + bvh.PtRay.dy] = t0
+																mem64[a0 + bvh.PtRay.dz] = t0
+
 																a0 = sc
-																invoke bvh.destroy
-																a0 = msh
-																invoke em.free
-																a0 = tree
-																invoke bt.destroy
-																a0 = 1
-																addr @a1, s_pass
-																addr @a2, s_pass_end
-																a2 -= a1
-																invoke linux.write_all
-																r0 = 0
+																addr_stack @a1, frame.ray
+																movi @a2, bvh.PT_F64_SDF_TOL
+																movi @a3, 0x4059000000000000
+																addr_stack @a4, frame.hit
+																invoke bvh.trace_closest
+																if r0 ~= 1 then
+																	r0 = 12
+																else
+																	addr_stack @a0, frame.hit
+																	a0 = mem64[a0 + bvh.PtHit.nx]
+																	movi @a1, bvh.PT_F64_NEG_ONE    // exact -1.0
+																	invoke _near
+																	if r0 == 0 then
+																		r0 = 13
+																	else
+																		a0 = sc
+																		invoke bvh.destroy
+																		a0 = msh
+																		invoke em.free
+																		a0 = tree
+																		invoke bt.destroy
+																		a0 = 1
+																		addr @a1, s_pass
+																		addr @a2, s_pass_end
+																		a2 -= a1
+																		invoke linux.write_all
+																		r0 = 0
+																	end
+																end
 															end
 														end
 													end
@@ -321,8 +322,6 @@ run_tests:
 						end
 					end
 				end
-			end
-			end
 			end
 		end
 		ret
@@ -358,8 +357,8 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_scene: reserve bvh.PtScene, align=64
-	g_mesh:  reserve abi0.EditMesh, align=64
-	g_tree:  reserve bt.BrickTree, align=64
+g_scene: reserve bvh.PtScene, align=64
+g_mesh:  reserve abi0.EditMesh, align=64
+g_tree:  reserve bt.BrickTree, align=64
 mem_end:
 end

@@ -1168,31 +1168,31 @@ align 0x1000
 rx_end:
 
 ro_start:
-emit ro_local
-emit def.rodata
-emit png.rodata
-emit iou.rodata
-emit iglb.rodata
-emit aglb.rodata
+	emit ro_local
+	emit def.rodata
+	emit png.rodata
+	emit iou.rodata
+	emit iglb.rodata
+	emit aglb.rodata
 
 align 0x1000
 ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_m0:        reserve abi0.EditMesh, align=16
-	g_m1:        reserve abi0.EditMesh, align=16
-	g_m2:        reserve abi0.EditMesh, align=16
-	g_marr:      reserve u64[4], align=16
-	g_sinv:      reserve abi0.MeshInvariants, align=16
-	g_cam_body:  reserve studio.StudioCam, align=16
-	g_cam_face:  reserve studio.StudioCam, align=16
-	g_fb:        reserve studio.Framebuffer, align=16
-	g_gsdf:      reserve gsdf.SdfGrid, align=64
-	g_esdf:      reserve esdf.ExactSdf, align=64
-	g_job:       reserve BenchJob, align=64
-	g_bar_start: reserve thr.Barrier, align=16
-	g_bar_done:  reserve thr.Barrier, align=16
-	g_ctids:     reserve u32[8], align=16
+g_m0:        reserve abi0.EditMesh, align=16
+g_m1:        reserve abi0.EditMesh, align=16
+g_m2:        reserve abi0.EditMesh, align=16
+g_marr:      reserve u64[4], align=16
+g_sinv:      reserve abi0.MeshInvariants, align=16
+g_cam_body:  reserve studio.StudioCam, align=16
+g_cam_face:  reserve studio.StudioCam, align=16
+g_fb:        reserve studio.Framebuffer, align=16
+g_gsdf:      reserve gsdf.SdfGrid, align=64
+g_esdf:      reserve esdf.ExactSdf, align=64
+g_job:       reserve BenchJob, align=64
+g_bar_start: reserve thr.Barrier, align=16
+g_bar_done:  reserve thr.Barrier, align=16
+g_ctids:     reserve u32[8], align=16
 mem_end:
 end

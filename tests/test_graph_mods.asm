@@ -5,7 +5,6 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
@@ -171,103 +170,104 @@ run_tests:
 						if t0 ~= a1 then
 							r0 = 5
 						else
-						// ---- 2. Modifier Stack: Box(2,2,2) -> move(+3,0,0) -> Mirror(X) -> WT=1, 24 tris! ----
-						a0 = msh
-						movi @a1, 2048
-						movi @a2, 4096
-						invoke em.init
-						a0 = msh
-						movi @a1, 0x4000000000000000    // 2.0
-						movi @a2, 0x4000000000000000
-						movi @a3, 0x4000000000000000
-						invoke em.make_box
-						a0 = msh
-						movi @a1, 0x4008000000000000    // move x=+3.0 so mirrored copy is disjoint!
-						a2 = 0
-						a3 = 0
-						invoke em.move
-
-						a0 = mods.ModKind.MIRROR
-						a1 = msh
-						a2 = 0
-						a3 = 0
-						a4 = 1                          // X axis mirror
-						invoke mods.apply_mesh
-						if r0 ~= 0 then
-							r0 = 6
-						else
+							// ---- 2. Modifier Stack: Box(2,2,2) -> move(+3,0,0) -> Mirror(X) -> WT=1, 24 tris! ----
 							a0 = msh
-							addr_stack @a1, frame.inv
-							invoke em.compute_invariants
-							addr_stack @a0, frame.inv
-							t0 = mem32[a0 + abi0.MeshInvariants.watertight]
-							if t0 ~= 1 then
-								r0 = 7
-							else
-								t0 = mem32[msh + abi0.EditMesh.tri_count]
-								if t0 ~= 24 then
-									r0 = 8
-								else
-									// ---- 3. Subsurf (24 -> 96 tris) + Twist(0.5) + Taper(0.2) + Array(2) (96 -> 192 tris) ----
-									a0 = mods.ModKind.SUBSURF
-									a1 = msh
-									a2 = 0
-									a3 = 0
-									a4 = 0
-									invoke mods.apply_mesh
-									a0 = mods.ModKind.TWIST
-									a1 = msh
-									movi @a2, 0x3FE0000000000000    // 0.5 rad
-									a3 = 0
-									a4 = 0
-									invoke mods.apply_mesh
-									a0 = mods.ModKind.TAPER
-									a1 = msh
-									movi @a2, 0x3FC999999999999A    // 0.2
-									a3 = 0
-									a4 = 0
-									invoke mods.apply_mesh
-									a0 = mods.ModKind.ARRAY
-									a1 = msh
-									movi @a2, 0x4024000000000000    // step_x = 10.0
-									a3 = 0
-									a4 = 2
-									invoke mods.apply_mesh
+							movi @a1, 2048
+							movi @a2, 4096
+							invoke em.init
+							a0 = msh
+							movi @a1, 0x4000000000000000    // 2.0
+							movi @a2, 0x4000000000000000
+							movi @a3, 0x4000000000000000
+							invoke em.make_box
+							a0 = msh
+							movi @a1, 0x4008000000000000    // move x=+3.0 so mirrored copy is disjoint!
+							a2 = 0
+							a3 = 0
+							invoke em.move
 
+							a0 = mods.ModKind.MIRROR
+							a1 = msh
+							a2 = 0
+							a3 = 0
+							a4 = 1                          // X axis mirror
+							invoke mods.apply_mesh
+							if r0 ~= 0 then
+								r0 = 6
+							else
+								a0 = msh
+								addr_stack @a1, frame.inv
+								invoke em.compute_invariants
+								addr_stack @a0, frame.inv
+								t0 = mem32[a0 + abi0.MeshInvariants.watertight]
+								if t0 ~= 1 then
+									r0 = 7
+								else
 									t0 = mem32[msh + abi0.EditMesh.tri_count]
-									if t0 ~= 192 then
-										r0 = 9
+									if t0 ~= 24 then
+										r0 = 8
 									else
-										// Registered metadata-only modifier (57=cloth) -> clean REGI_ERR_UNSUP!
-										a0 = 57
+										// ---- 3. Subsurf (24 -> 96 tris) + Twist(0.5) + Taper(0.2) + Array(2) (96 -> 192 tris) ----
+										a0 = mods.ModKind.SUBSURF
 										a1 = msh
 										a2 = 0
 										a3 = 0
 										a4 = 0
 										invoke mods.apply_mesh
-										movi @t0, abi0.REGI_ERR_UNSUP
-										if r0 ~= t0 then
-											r0 = 10
+										a0 = mods.ModKind.TWIST
+										a1 = msh
+										movi @a2, 0x3FE0000000000000    // 0.5 rad
+										a3 = 0
+										a4 = 0
+										invoke mods.apply_mesh
+										a0 = mods.ModKind.TAPER
+										a1 = msh
+										movi @a2, 0x3FC999999999999A    // 0.2
+										a3 = 0
+										a4 = 0
+										invoke mods.apply_mesh
+										a0 = mods.ModKind.ARRAY
+										a1 = msh
+										movi @a2, 0x4024000000000000    // step_x = 10.0
+										a3 = 0
+										a4 = 2
+										invoke mods.apply_mesh
+
+										t0 = mem32[msh + abi0.EditMesh.tri_count]
+										if t0 ~= 192 then
+											r0 = 9
 										else
-											// Regression: huge array count triggers _mod_ensure_cap OOM -> REGI_ERR_OOM without crash/corruption
-											a0 = msh
-											movi @a1, 0x10000000
+											// Registered metadata-only modifier (57=cloth) -> clean REGI_ERR_UNSUP!
+											a0 = 57
+											a1 = msh
 											a2 = 0
 											a3 = 0
 											a4 = 0
-											invoke mods.array_linear
-											movi @t0, abi0.REGI_ERR_OOM
+											invoke mods.apply_mesh
+											movi @t0, abi0.REGI_ERR_UNSUP
 											if r0 ~= t0 then
-												r0 = 11
+												r0 = 10
 											else
+												// Regression: huge array count triggers _mod_ensure_cap OOM -> REGI_ERR_OOM without crash/corruption
 												a0 = msh
-												invoke em.free
-												a0 = 1
-												addr @a1, s_pass
-												addr @a2, s_pass_end
-												a2 -= a1
-												invoke linux.write_all
-												r0 = 0
+												movi @a1, 0x10000000
+												a2 = 0
+												a3 = 0
+												a4 = 0
+												invoke mods.array_linear
+												movi @t0, abi0.REGI_ERR_OOM
+												if r0 ~= t0 then
+													r0 = 11
+												else
+													a0 = msh
+													invoke em.free
+													a0 = 1
+													addr @a1, s_pass
+													addr @a2, s_pass_end
+													a2 -= a1
+													invoke linux.write_all
+													r0 = 0
+												end
 											end
 										end
 									end
@@ -277,7 +277,6 @@ run_tests:
 					end
 				end
 			end
-		end
 		end
 		ret
 	end
@@ -315,8 +314,8 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_ng:   reserve ng.NodeGraph, align=64
-	g_eg:   reserve eg.EvalGraph, align=64
-	g_mesh: reserve abi0.EditMesh, align=64
+g_ng:   reserve ng.NodeGraph, align=64
+g_eg:   reserve eg.EvalGraph, align=64
+g_mesh: reserve abi0.EditMesh, align=64
 mem_end:
 end

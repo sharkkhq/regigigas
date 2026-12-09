@@ -443,80 +443,80 @@ _ng_exec_schedule:
 
 				t0 = mem32[np + GraphNode.op]
 				match t0
-				when NodeOp.CONST then
-					r0 = mem64[np + GraphNode.p0]
-				when NodeOp.INPUT then
-					r0 = mem64[stack + frame.ext_x]
-				when NodeOp.ADD then
-					a0 = mem64[stack + frame.va]
-					a1 = mem64[stack + frame.vb]
-					invoke fm.add
-				when NodeOp.SUB then
-					a0 = mem64[stack + frame.va]
-					a1 = mem64[stack + frame.vb]
-					invoke fm.sub
-				when NodeOp.MUL then
-					a0 = mem64[stack + frame.va]
-					a1 = mem64[stack + frame.vb]
-					invoke fm.mul
-				when NodeOp.DIV then
-					// Guard |in1| < 1e-12: clamp denominator magnitude to 1e-12 with preserved sign!
-					a0 = mem64[stack + frame.vb]
-					invoke fm.abs
-					a0 := r0
-					movi @a1, NG_F64_DIV_EPS
-					invoke fm.cmp_lt
-					if r0 ~= 0 then
+					when NodeOp.CONST then
+						r0 = mem64[np + GraphNode.p0]
+					when NodeOp.INPUT then
+						r0 = mem64[stack + frame.ext_x]
+					when NodeOp.ADD then
+						a0 = mem64[stack + frame.va]
+						a1 = mem64[stack + frame.vb]
+						invoke fm.add
+					when NodeOp.SUB then
+						a0 = mem64[stack + frame.va]
+						a1 = mem64[stack + frame.vb]
+						invoke fm.sub
+					when NodeOp.MUL then
+						a0 = mem64[stack + frame.va]
+						a1 = mem64[stack + frame.vb]
+						invoke fm.mul
+					when NodeOp.DIV then
+						// Guard |in1| < 1e-12: clamp denominator magnitude to 1e-12 with preserved sign!
 						a0 = mem64[stack + frame.vb]
-						a1 = 0
+						invoke fm.abs
+						a0 := r0
+						movi @a1, NG_F64_DIV_EPS
 						invoke fm.cmp_lt
 						if r0 ~= 0 then
-							movi @t0, NG_F64_NDIV_EPS
-						else
-							movi @t0, NG_F64_DIV_EPS
+							a0 = mem64[stack + frame.vb]
+							a1 = 0
+							invoke fm.cmp_lt
+							if r0 ~= 0 then
+								movi @t0, NG_F64_NDIV_EPS
+							else
+								movi @t0, NG_F64_DIV_EPS
+							end
+							mem64[stack + frame.vb] = t0
 						end
-						mem64[stack + frame.vb] = t0
-					end
-					a0 = mem64[stack + frame.va]
-					a1 = mem64[stack + frame.vb]
-					invoke fm.div
-				when NodeOp.MIN then
-					a0 = mem64[stack + frame.va]
-					a1 = mem64[stack + frame.vb]
-					invoke fm.min
-				when NodeOp.MAX then
-					a0 = mem64[stack + frame.va]
-					a1 = mem64[stack + frame.vb]
-					invoke fm.max
-				when NodeOp.SIN then
-					a0 = mem64[stack + frame.va]
-					invoke fm.sin
-				when NodeOp.COS then
-					a0 = mem64[stack + frame.va]
-					invoke fm.cos
-				when NodeOp.ABS then
-					a0 = mem64[stack + frame.va]
-					invoke fm.abs
-				when NodeOp.CLAMP then
-					a0 = mem64[stack + frame.va]
-					a1 = mem64[np + GraphNode.p0]
-					invoke fm.max
-					a0 := r0
-					a1 = mem64[np + GraphNode.p1]
-					invoke fm.min
-				when NodeOp.MIX then
-					// va + vc * (vb - va)
-					a0 = mem64[stack + frame.vb]
-					a1 = mem64[stack + frame.va]
-					invoke fm.sub
-					a0 := r0
-					a1 = mem64[stack + frame.vc]
-					invoke fm.mul
-					a0 := r0
-					a1 = mem64[stack + frame.va]
-					invoke fm.add
-				else
-					r0 = mem64[stack + frame.va]
+						a0 = mem64[stack + frame.va]
+						a1 = mem64[stack + frame.vb]
+						invoke fm.div
+					when NodeOp.MIN then
+						a0 = mem64[stack + frame.va]
+						a1 = mem64[stack + frame.vb]
+						invoke fm.min
+					when NodeOp.MAX then
+						a0 = mem64[stack + frame.va]
+						a1 = mem64[stack + frame.vb]
+						invoke fm.max
+					when NodeOp.SIN then
+						a0 = mem64[stack + frame.va]
+						invoke fm.sin
+					when NodeOp.COS then
+						a0 = mem64[stack + frame.va]
+						invoke fm.cos
+					when NodeOp.ABS then
+						a0 = mem64[stack + frame.va]
+						invoke fm.abs
+					when NodeOp.CLAMP then
+						a0 = mem64[stack + frame.va]
+						a1 = mem64[np + GraphNode.p0]
+						invoke fm.max
+						a0 := r0
+						a1 = mem64[np + GraphNode.p1]
+						invoke fm.min
+					when NodeOp.MIX then
+						// va + vc * (vb - va)
+						a0 = mem64[stack + frame.vb]
+						a1 = mem64[stack + frame.va]
+						invoke fm.sub
+						a0 := r0
+						a1 = mem64[stack + frame.vc]
+						invoke fm.mul
+						a0 := r0
+						a1 = mem64[stack + frame.va]
+						invoke fm.add
+					else
+						r0 = mem64[stack + frame.va]
 				end
 
 				mem64[np + GraphNode.out_val] = r0

@@ -6,7 +6,6 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/math_f64_bits.asm" as fb
 import "std/gfx/math3d_f64.asm" as m3d
@@ -496,10 +495,10 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_mesh:     reserve abi0.EditMesh, align=64
-	g_cage:     reserve wc.WarpCage, align=64
-	g_rest_xyz: reserve u64[24], align=64
-	g_def_xyz:  reserve u64[24], align=64
-	g_tets:     reserve wc.TetCell[6], align=64
+g_mesh:     reserve abi0.EditMesh, align=64
+g_cage:     reserve wc.WarpCage, align=64
+g_rest_xyz: reserve u64[24], align=64
+g_def_xyz:  reserve u64[24], align=64
+g_tets:     reserve wc.TetCell[6], align=64
 mem_end:
 end

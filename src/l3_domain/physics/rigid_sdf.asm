@@ -6,7 +6,6 @@
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
-import "l3_domain/tape_verify.asm" as tv
 import "l3_domain/sdf/field.asm" as sdf
 import "std/mem.asm" as mem
 import "std/crypto/blake3.asm" as blake3
@@ -193,167 +192,167 @@ force_field_eval:
 
 				t0 = mem32[ff + ForceField.kind]
 				match t0
-				when FORCE_WIND then
-					// F = strength * dir
-					a0 = mem64[ff + ForceField.dx]
-					a1 = mem64[ff + ForceField.strength]
-					invoke fm.mul
-					mem64[outp + 0] = r0
-					a0 = mem64[ff + ForceField.dy]
-					a1 = mem64[ff + ForceField.strength]
-					invoke fm.mul
-					mem64[outp + 8] = r0
-					a0 = mem64[ff + ForceField.dz]
-					a1 = mem64[ff + ForceField.strength]
-					invoke fm.mul
-					mem64[outp + 16] = r0
+					when FORCE_WIND then
+						// F = strength * dir
+						a0 = mem64[ff + ForceField.dx]
+						a1 = mem64[ff + ForceField.strength]
+						invoke fm.mul
+						mem64[outp + 0] = r0
+						a0 = mem64[ff + ForceField.dy]
+						a1 = mem64[ff + ForceField.strength]
+						invoke fm.mul
+						mem64[outp + 8] = r0
+						a0 = mem64[ff + ForceField.dz]
+						a1 = mem64[ff + ForceField.strength]
+						invoke fm.mul
+						mem64[outp + 16] = r0
 
-				when FORCE_DRAG then
-					// F = -strength * vel
-					a0 = mem64[ff + ForceField.strength]
-					invoke fm.neg
-					mem64[stack + frame.scale] = r0
-					a1 = r0
-					a0 = mem64[vp + 0]
-					invoke fm.mul
-					mem64[outp + 0] = r0
-					a0 = mem64[vp + 8]
-					a1 = mem64[stack + frame.scale]
-					invoke fm.mul
-					mem64[outp + 8] = r0
-					a0 = mem64[vp + 16]
-					a1 = mem64[stack + frame.scale]
-					invoke fm.mul
-					mem64[outp + 16] = r0
+					when FORCE_DRAG then
+						// F = -strength * vel
+						a0 = mem64[ff + ForceField.strength]
+						invoke fm.neg
+						mem64[stack + frame.scale] = r0
+						a1 = r0
+						a0 = mem64[vp + 0]
+						invoke fm.mul
+						mem64[outp + 0] = r0
+						a0 = mem64[vp + 8]
+						a1 = mem64[stack + frame.scale]
+						invoke fm.mul
+						mem64[outp + 8] = r0
+						a0 = mem64[vp + 16]
+						a1 = mem64[stack + frame.scale]
+						invoke fm.mul
+						mem64[outp + 16] = r0
 
-				when FORCE_HARMONIC then
-					// Spring pull toward origin with damping: F = -strength * rv - falloff * vel
-					a0 = mem64[ff + ForceField.strength]
-					invoke fm.neg
-					mem64[stack + frame.scale] = r0
+					when FORCE_HARMONIC then
+						// Spring pull toward origin with damping: F = -strength * rv - falloff * vel
+						a0 = mem64[ff + ForceField.strength]
+						invoke fm.neg
+						mem64[stack + frame.scale] = r0
 
-					a1 = r0
-					addr_stack @t0, frame.rv
-					a0 = mem64[t0 + 0]
-					invoke fm.mul
-					mem64[outp + 0] = r0
-					a0 = mem64[ff + ForceField.falloff]
-					a1 = mem64[vp + 0]
-					invoke fm.mul
-					a1 = r0
-					a0 = mem64[outp + 0]
-					invoke fm.sub
-					mem64[outp + 0] = r0
+						a1 = r0
+						addr_stack @t0, frame.rv
+						a0 = mem64[t0 + 0]
+						invoke fm.mul
+						mem64[outp + 0] = r0
+						a0 = mem64[ff + ForceField.falloff]
+						a1 = mem64[vp + 0]
+						invoke fm.mul
+						a1 = r0
+						a0 = mem64[outp + 0]
+						invoke fm.sub
+						mem64[outp + 0] = r0
 
-					addr_stack @t0, frame.rv
-					a0 = mem64[t0 + 8]
-					a1 = mem64[stack + frame.scale]
-					invoke fm.mul
-					mem64[outp + 8] = r0
-					a0 = mem64[ff + ForceField.falloff]
-					a1 = mem64[vp + 8]
-					invoke fm.mul
-					a1 = r0
-					a0 = mem64[outp + 8]
-					invoke fm.sub
-					mem64[outp + 8] = r0
+						addr_stack @t0, frame.rv
+						a0 = mem64[t0 + 8]
+						a1 = mem64[stack + frame.scale]
+						invoke fm.mul
+						mem64[outp + 8] = r0
+						a0 = mem64[ff + ForceField.falloff]
+						a1 = mem64[vp + 8]
+						invoke fm.mul
+						a1 = r0
+						a0 = mem64[outp + 8]
+						invoke fm.sub
+						mem64[outp + 8] = r0
 
-					addr_stack @t0, frame.rv
-					a0 = mem64[t0 + 16]
-					a1 = mem64[stack + frame.scale]
-					invoke fm.mul
-					mem64[outp + 16] = r0
-					a0 = mem64[ff + ForceField.falloff]
-					a1 = mem64[vp + 16]
-					invoke fm.mul
-					a1 = r0
-					a0 = mem64[outp + 16]
-					invoke fm.sub
-					mem64[outp + 16] = r0
+						addr_stack @t0, frame.rv
+						a0 = mem64[t0 + 16]
+						a1 = mem64[stack + frame.scale]
+						invoke fm.mul
+						mem64[outp + 16] = r0
+						a0 = mem64[ff + ForceField.falloff]
+						a1 = mem64[vp + 16]
+						invoke fm.mul
+						a1 = r0
+						a0 = mem64[outp + 16]
+						invoke fm.sub
+						mem64[outp + 16] = r0
 
-				when FORCE_VORTEX then
-					// Tangential swirl: F = strength * normalize(cross(dir, rv))
-					a0 = ff
-					a0 += ForceField.dx
-					addr_stack @a1, frame.rv
-					addr_stack @a2, frame.cv
-					invoke fm.vec3_cross
-					addr_stack @a0, frame.cv
-					a1 = a0
-					invoke fm.vec3_norm
-					addr_stack @t0, frame.cv
-					a0 = mem64[t0 + 0]
-					a1 = mem64[ff + ForceField.strength]
-					invoke fm.mul
-					mem64[outp + 0] = r0
-					addr_stack @t0, frame.cv
-					a0 = mem64[t0 + 8]
-					a1 = mem64[ff + ForceField.strength]
-					invoke fm.mul
-					mem64[outp + 8] = r0
-					addr_stack @t0, frame.cv
-					a0 = mem64[t0 + 16]
-					a1 = mem64[ff + ForceField.strength]
-					invoke fm.mul
-					mem64[outp + 16] = r0
+					when FORCE_VORTEX then
+						// Tangential swirl: F = strength * normalize(cross(dir, rv))
+						a0 = ff
+						a0 += ForceField.dx
+						addr_stack @a1, frame.rv
+						addr_stack @a2, frame.cv
+						invoke fm.vec3_cross
+						addr_stack @a0, frame.cv
+						a1 = a0
+						invoke fm.vec3_norm
+						addr_stack @t0, frame.cv
+						a0 = mem64[t0 + 0]
+						a1 = mem64[ff + ForceField.strength]
+						invoke fm.mul
+						mem64[outp + 0] = r0
+						addr_stack @t0, frame.cv
+						a0 = mem64[t0 + 8]
+						a1 = mem64[ff + ForceField.strength]
+						invoke fm.mul
+						mem64[outp + 8] = r0
+						addr_stack @t0, frame.cv
+						a0 = mem64[t0 + 16]
+						a1 = mem64[ff + ForceField.strength]
+						invoke fm.mul
+						mem64[outp + 16] = r0
 
-				when FORCE_MAGNETIC then
-					// Lorentz-like F = strength * cross(vel, dir)
-					a0 = vp
-					a1 = ff
-					a1 += ForceField.dx
-					addr_stack @a2, frame.cv
-					invoke fm.vec3_cross
-					addr_stack @t0, frame.cv
-					a0 = mem64[t0 + 0]
-					a1 = mem64[ff + ForceField.strength]
-					invoke fm.mul
-					mem64[outp + 0] = r0
-					addr_stack @t0, frame.cv
-					a0 = mem64[t0 + 8]
-					a1 = mem64[ff + ForceField.strength]
-					invoke fm.mul
-					mem64[outp + 8] = r0
-					addr_stack @t0, frame.cv
-					a0 = mem64[t0 + 16]
-					a1 = mem64[ff + ForceField.strength]
-					invoke fm.mul
-					mem64[outp + 16] = r0
+					when FORCE_MAGNETIC then
+						// Lorentz-like F = strength * cross(vel, dir)
+						a0 = vp
+						a1 = ff
+						a1 += ForceField.dx
+						addr_stack @a2, frame.cv
+						invoke fm.vec3_cross
+						addr_stack @t0, frame.cv
+						a0 = mem64[t0 + 0]
+						a1 = mem64[ff + ForceField.strength]
+						invoke fm.mul
+						mem64[outp + 0] = r0
+						addr_stack @t0, frame.cv
+						a0 = mem64[t0 + 8]
+						a1 = mem64[ff + ForceField.strength]
+						invoke fm.mul
+						mem64[outp + 8] = r0
+						addr_stack @t0, frame.cv
+						a0 = mem64[t0 + 16]
+						a1 = mem64[ff + ForceField.strength]
+						invoke fm.mul
+						mem64[outp + 16] = r0
 
-				else
-					// Radial inverse-square FORCE / CHARGE / LENNARD_JONES / TURBULENCE / etc.
-					addr_stack @a0, frame.rv
-					addr_stack @a1, frame.cv
-					invoke fm.vec3_norm
-					a0 := r0
-					a1 = mem64[ff + ForceField.min_dist]
-					invoke fm.max
-					a0 := r0
-					movi @a1, RB_F64_TOL
-					invoke fm.max
-					a0 := r0
-					a1 = r0
-					invoke fm.mul
-					a1 = r0
-					a0 = mem64[ff + ForceField.strength]
-					invoke fm.div
-					mem64[stack + frame.scale] = r0
+					else
+						// Radial inverse-square FORCE / CHARGE / LENNARD_JONES / TURBULENCE / etc.
+						addr_stack @a0, frame.rv
+						addr_stack @a1, frame.cv
+						invoke fm.vec3_norm
+						a0 := r0
+						a1 = mem64[ff + ForceField.min_dist]
+						invoke fm.max
+						a0 := r0
+						movi @a1, RB_F64_TOL
+						invoke fm.max
+						a0 := r0
+						a1 = r0
+						invoke fm.mul
+						a1 = r0
+						a0 = mem64[ff + ForceField.strength]
+						invoke fm.div
+						mem64[stack + frame.scale] = r0
 
-					addr_stack @t0, frame.cv
-					a0 = mem64[t0 + 0]
-					a1 = mem64[stack + frame.scale]
-					invoke fm.mul
-					mem64[outp + 0] = r0
-					addr_stack @t0, frame.cv
-					a0 = mem64[t0 + 8]
-					a1 = mem64[stack + frame.scale]
-					invoke fm.mul
-					mem64[outp + 8] = r0
-					addr_stack @t0, frame.cv
-					a0 = mem64[t0 + 16]
-					a1 = mem64[stack + frame.scale]
-					invoke fm.mul
-					mem64[outp + 16] = r0
+						addr_stack @t0, frame.cv
+						a0 = mem64[t0 + 0]
+						a1 = mem64[stack + frame.scale]
+						invoke fm.mul
+						mem64[outp + 0] = r0
+						addr_stack @t0, frame.cv
+						a0 = mem64[t0 + 8]
+						a1 = mem64[stack + frame.scale]
+						invoke fm.mul
+						mem64[outp + 8] = r0
+						addr_stack @t0, frame.cv
+						a0 = mem64[t0 + 16]
+						a1 = mem64[stack + frame.scale]
+						invoke fm.mul
+						mem64[outp + 16] = r0
 				end
 				r0 = abi0.REGI_OK
 			end

@@ -1048,184 +1048,119 @@ tx_upsert:
 						r0 = 0
 						r1 = abi0.REGI_ERR_OOM
 					else
-					mem64[stack + frame.new_rec] = r0
-					p = r0
-
-					// Initialize Chunk header (refcount = 1, byte_len = 192, CHUNK_FLAG_PUBLISHED | CHUNK_FLAG_HAS_HASH)
-					t0 = 1
-					mem32[p + abi0.Chunk.refcount] = t0:32
-					t0 = abi0.CHUNK_FLAG_PUBLISHED | abi0.CHUNK_FLAG_HAS_HASH
-					mem16[p + abi0.Chunk.flags] = t0
-					t0 = 192
-					mem32[p + abi0.Chunk.byte_len] = t0:32
-
-					// Pack Handle = (gen:32 << 32) | (kind:8 << 24) | slot:24
-					t0 = mem32[st + Store.next_gen]
-					t1 = t0
-					t1 += 1
-					mem32[st + Store.next_gen] = t1:32
-					t0 <<= 32
-					t1 = mem32[ua + UpsertArgs.kind]
-					t1 &= 0xFF
-					t1 <<= 24
-					t0 |= t1
-					t1 = mem64[stack + frame.slot]
-					t1 &= 0xFFFFFF
-					t0 |= t1
-					mem64[p + RecordChunk.rec + abi0.Record.handle] = t0
-
-					t0 = mem64[ua + UpsertArgs.payload_ptr]
-					mem64[p + RecordChunk.rec + abi0.Record.payload_ptr] = t0
-					t0 = mem16[ua + UpsertArgs.mesh_intent]
-					mem16[p + RecordChunk.rec + abi0.Record.mesh_intent] = t0
-					t0 = mem16[ua + UpsertArgs.dirty_mask]
-					mem16[p + RecordChunk.rec + abi0.Record.dirty_mask] = t0
-
-					// Copy any provided 16-byte BLAKE3-128 category hashes (inherit from old_rec if 0!)
-					q = mem64[stack + frame.old_rec]
-					if q ~= 0 then
-						a0 = p
-						a0 += RecordChunk.rec + abi0.Record.geo_hash
-						a1 = q
-						a1 += RecordChunk.rec + abi0.Record.geo_hash
-						a2 = 96                 // 6 x 16 bytes
-						invoke mem.copy
-					end
-
-					t0 = mem64[ua + UpsertArgs.geo_hash]
-					if t0 ~= 0 then
-						t1 = mem64[t0]
-						mem64[p + RecordChunk.rec + abi0.Record.geo_hash] = t1
-						t1 = mem64[t0 + 8]
-						mem64[p + RecordChunk.rec + abi0.Record.geo_hash + 8] = t1
-					end
-					t0 = mem64[ua + UpsertArgs.mat_hash]
-					if t0 ~= 0 then
-						t1 = mem64[t0]
-						mem64[p + RecordChunk.rec + abi0.Record.mat_hash] = t1
-						t1 = mem64[t0 + 8]
-						mem64[p + RecordChunk.rec + abi0.Record.mat_hash + 8] = t1
-					end
-					t0 = mem64[ua + UpsertArgs.xform_hash]
-					if t0 ~= 0 then
-						t1 = mem64[t0]
-						mem64[p + RecordChunk.rec + abi0.Record.xform_hash] = t1
-						t1 = mem64[t0 + 8]
-						mem64[p + RecordChunk.rec + abi0.Record.xform_hash + 8] = t1
-					end
-					t0 = mem64[ua + UpsertArgs.node_hash]
-					if t0 ~= 0 then
-						t1 = mem64[t0]
-						mem64[p + RecordChunk.rec + abi0.Record.node_hash] = t1
-						t1 = mem64[t0 + 8]
-						mem64[p + RecordChunk.rec + abi0.Record.node_hash + 8] = t1
-					end
-					t0 = mem64[ua + UpsertArgs.anim_hash]
-					if t0 ~= 0 then
-						t1 = mem64[t0]
-						mem64[p + RecordChunk.rec + abi0.Record.anim_hash] = t1
-						t1 = mem64[t0 + 8]
-						mem64[p + RecordChunk.rec + abi0.Record.anim_hash + 8] = t1
-					end
-					t0 = mem64[ua + UpsertArgs.sim_hash]
-					if t0 ~= 0 then
-						t1 = mem64[t0]
-						mem64[p + RecordChunk.rec + abi0.Record.sim_hash] = t1
-						t1 = mem64[t0 + 8]
-						mem64[p + RecordChunk.rec + abi0.Record.sim_hash + 8] = t1
-					end
-
-					// Copy name and slot_idx
-					t0 = mem64[ua + UpsertArgs.name_len]
-					mem32[p + RecordChunk.name_len] = t0:32
-					t1 = mem64[stack + frame.slot]
-					mem32[p + RecordChunk.slot_idx] = t1:32
-					a0 = p
-					a0 += RecordChunk.name
-					a1 = mem64[ua + UpsertArgs.name_ptr]
-					a2 = t0
-					invoke mem.copy
-
-					// Compute BLAKE3-256 Chunk.content_hash over RecordChunk[64..256] (192 bytes)
-					let a3 @ abi.arg3
-					a0 = p
-					a0 += RecordChunk.rec
-					a1 = 192
-					a2 = p
-					a2 += abi0.Chunk.content_hash
-					a3 = 32
-					invoke blake3.hash
-
-					// CoW-clone root TrieNode (L0) and leaf TrieNode (L1)
-					a0 = st
-					a0 += Store.trie_pool
-					invoke slab.alloc
-					if r1 ~= 0 then
-						a0 = st
-						a0 += Store.rec_pool
-						a1 = mem64[stack + frame.new_rec]
-						invoke slab.free
-						r0 = 0
-						r1 = abi0.REGI_ERR_OOM
-					else
-						mem64[stack + frame.new_root] = r0
+						mem64[stack + frame.new_rec] = r0
 						p = r0
+
+						// Initialize Chunk header (refcount = 1, byte_len = 192, CHUNK_FLAG_PUBLISHED | CHUNK_FLAG_HAS_HASH)
 						t0 = 1
 						mem32[p + abi0.Chunk.refcount] = t0:32
+						t0 = abi0.CHUNK_FLAG_PUBLISHED | abi0.CHUNK_FLAG_HAS_HASH
+						mem16[p + abi0.Chunk.flags] = t0
+						t0 = 192
+						mem32[p + abi0.Chunk.byte_len] = t0:32
 
-						// Copy existing L0 entries & retain siblings
-						q = mem64[tx + StoreTx.work_root_trie]
+						// Pack Handle = (gen:32 << 32) | (kind:8 << 24) | slot:24
+						t0 = mem32[st + Store.next_gen]
+						t1 = t0
+						t1 += 1
+						mem32[st + Store.next_gen] = t1:32
+						t0 <<= 32
+						t1 = mem32[ua + UpsertArgs.kind]
+						t1 &= 0xFF
+						t1 <<= 24
+						t0 |= t1
+						t1 = mem64[stack + frame.slot]
+						t1 &= 0xFFFFFF
+						t0 |= t1
+						mem64[p + RecordChunk.rec + abi0.Record.handle] = t0
+
+						t0 = mem64[ua + UpsertArgs.payload_ptr]
+						mem64[p + RecordChunk.rec + abi0.Record.payload_ptr] = t0
+						t0 = mem16[ua + UpsertArgs.mesh_intent]
+						mem16[p + RecordChunk.rec + abi0.Record.mesh_intent] = t0
+						t0 = mem16[ua + UpsertArgs.dirty_mask]
+						mem16[p + RecordChunk.rec + abi0.Record.dirty_mask] = t0
+
+						// Copy any provided 16-byte BLAKE3-128 category hashes (inherit from old_rec if 0!)
+						q = mem64[stack + frame.old_rec]
 						if q ~= 0 then
 							a0 = p
-							a0 += TrieNode.entries
+							a0 += RecordChunk.rec + abi0.Record.geo_hash
 							a1 = q
-							a1 += TrieNode.entries
-							a2 = 512
+							a1 += RecordChunk.rec + abi0.Record.geo_hash
+							a2 = 96                 // 6 x 16 bytes
 							invoke mem.copy
-
-							t0 = 0
-							mem64[stack + frame.idx] = t0
-							while t0 <u 64 do
-								t1 = t0
-								t1 <<= 3
-								t1 += p
-								a0 = mem64[t1 + TrieNode.entries]
-								if a0 ~= 0 then
-									invoke _chunk_retain
-								end
-								t0 = mem64[stack + frame.idx]
-								t0 += 1
-								mem64[stack + frame.idx] = t0
-							end
 						end
 
-						// Allocate new L1 leaf TrieNode
+						t0 = mem64[ua + UpsertArgs.geo_hash]
+						if t0 ~= 0 then
+							t1 = mem64[t0]
+							mem64[p + RecordChunk.rec + abi0.Record.geo_hash] = t1
+							t1 = mem64[t0 + 8]
+							mem64[p + RecordChunk.rec + abi0.Record.geo_hash + 8] = t1
+						end
+						t0 = mem64[ua + UpsertArgs.mat_hash]
+						if t0 ~= 0 then
+							t1 = mem64[t0]
+							mem64[p + RecordChunk.rec + abi0.Record.mat_hash] = t1
+							t1 = mem64[t0 + 8]
+							mem64[p + RecordChunk.rec + abi0.Record.mat_hash + 8] = t1
+						end
+						t0 = mem64[ua + UpsertArgs.xform_hash]
+						if t0 ~= 0 then
+							t1 = mem64[t0]
+							mem64[p + RecordChunk.rec + abi0.Record.xform_hash] = t1
+							t1 = mem64[t0 + 8]
+							mem64[p + RecordChunk.rec + abi0.Record.xform_hash + 8] = t1
+						end
+						t0 = mem64[ua + UpsertArgs.node_hash]
+						if t0 ~= 0 then
+							t1 = mem64[t0]
+							mem64[p + RecordChunk.rec + abi0.Record.node_hash] = t1
+							t1 = mem64[t0 + 8]
+							mem64[p + RecordChunk.rec + abi0.Record.node_hash + 8] = t1
+						end
+						t0 = mem64[ua + UpsertArgs.anim_hash]
+						if t0 ~= 0 then
+							t1 = mem64[t0]
+							mem64[p + RecordChunk.rec + abi0.Record.anim_hash] = t1
+							t1 = mem64[t0 + 8]
+							mem64[p + RecordChunk.rec + abi0.Record.anim_hash + 8] = t1
+						end
+						t0 = mem64[ua + UpsertArgs.sim_hash]
+						if t0 ~= 0 then
+							t1 = mem64[t0]
+							mem64[p + RecordChunk.rec + abi0.Record.sim_hash] = t1
+							t1 = mem64[t0 + 8]
+							mem64[p + RecordChunk.rec + abi0.Record.sim_hash + 8] = t1
+						end
+
+						// Copy name and slot_idx
+						t0 = mem64[ua + UpsertArgs.name_len]
+						mem32[p + RecordChunk.name_len] = t0:32
+						t1 = mem64[stack + frame.slot]
+						mem32[p + RecordChunk.slot_idx] = t1:32
+						a0 = p
+						a0 += RecordChunk.name
+						a1 = mem64[ua + UpsertArgs.name_ptr]
+						a2 = t0
+						invoke mem.copy
+
+						// Compute BLAKE3-256 Chunk.content_hash over RecordChunk[64..256] (192 bytes)
+						let a3 @ abi.arg3
+						a0 = p
+						a0 += RecordChunk.rec
+						a1 = 192
+						a2 = p
+						a2 += abi0.Chunk.content_hash
+						a3 = 32
+						invoke blake3.hash
+
+						// CoW-clone root TrieNode (L0) and leaf TrieNode (L1)
 						a0 = st
 						a0 += Store.trie_pool
 						invoke slab.alloc
 						if r1 ~= 0 then
-							// Release retained sibling L1 leaves in new_root, then free new_root & new_rec
-							p = mem64[stack + frame.new_root]
-							t0 = 0
-							mem64[stack + frame.idx] = t0
-							while t0 <u 64 do
-								t1 = t0
-								t1 <<= 3
-								t1 += p
-								a1 = mem64[t1 + TrieNode.entries]
-								if a1 ~= 0 then
-									a0 = st
-									a2 = 1
-									invoke _trie_release
-								end
-								t0 = mem64[stack + frame.idx]
-								t0 += 1
-								mem64[stack + frame.idx] = t0
-							end
-							a0 = st
-							a0 += Store.trie_pool
-							a1 = p
-							invoke slab.free
 							a0 = st
 							a0 += Store.rec_pool
 							a1 = mem64[stack + frame.new_rec]
@@ -1233,20 +1168,14 @@ tx_upsert:
 							r0 = 0
 							r1 = abi0.REGI_ERR_OOM
 						else
-							mem64[stack + frame.new_leaf] = r0
+							mem64[stack + frame.new_root] = r0
 							p = r0
 							t0 = 1
 							mem32[p + abi0.Chunk.refcount] = t0:32
 
-							// Look up old L1 leaf in new_root
-							t0 = mem64[stack + frame.slot]
-							t0 >>= 6
-							t0 <<= 3
-							t1 = mem64[stack + frame.new_root]
-							t0 += t1
-							q = mem64[t0 + TrieNode.entries]
+							// Copy existing L0 entries & retain siblings
+							q = mem64[tx + StoreTx.work_root_trie]
 							if q ~= 0 then
-								// Copy existing L1 entries & retain sibling RecordChunks
 								a0 = p
 								a0 += TrieNode.entries
 								a1 = q
@@ -1268,72 +1197,143 @@ tx_upsert:
 									t0 += 1
 									mem64[stack + frame.idx] = t0
 								end
-
-								// Release our extra ref to the replaced old leaf q
-								a0 = st
-								a1 = q
-								a2 = 1
-								invoke _trie_release
 							end
 
-							// Install new_rec into new_leaf[slot & 63], releasing replaced entry if any
-							t0 = mem64[stack + frame.slot]
-							t0 &= 63
-							t0 <<= 3
-							t0 += p
-							q = mem64[t0 + TrieNode.entries]
-							if q ~= 0 then
-								a0 = q
-								a1 = 1
-								invoke atom.fetch_sub_u32
-								if r0 == 1 then
+							// Allocate new L1 leaf TrieNode
+							a0 = st
+							a0 += Store.trie_pool
+							invoke slab.alloc
+							if r1 ~= 0 then
+								// Release retained sibling L1 leaves in new_root, then free new_root & new_rec
+								p = mem64[stack + frame.new_root]
+								t0 = 0
+								mem64[stack + frame.idx] = t0
+								while t0 <u 64 do
+									t1 = t0
+									t1 <<= 3
+									t1 += p
+									a1 = mem64[t1 + TrieNode.entries]
+									if a1 ~= 0 then
+										a0 = st
+										a2 = 1
+										invoke _trie_release
+									end
+									t0 = mem64[stack + frame.idx]
+									t0 += 1
+									mem64[stack + frame.idx] = t0
+								end
+								a0 = st
+								a0 += Store.trie_pool
+								a1 = p
+								invoke slab.free
+								a0 = st
+								a0 += Store.rec_pool
+								a1 = mem64[stack + frame.new_rec]
+								invoke slab.free
+								r0 = 0
+								r1 = abi0.REGI_ERR_OOM
+							else
+								mem64[stack + frame.new_leaf] = r0
+								p = r0
+								t0 = 1
+								mem32[p + abi0.Chunk.refcount] = t0:32
+
+								// Look up old L1 leaf in new_root
+								t0 = mem64[stack + frame.slot]
+								t0 >>= 6
+								t0 <<= 3
+								t1 = mem64[stack + frame.new_root]
+								t0 += t1
+								q = mem64[t0 + TrieNode.entries]
+								if q ~= 0 then
+									// Copy existing L1 entries & retain sibling RecordChunks
+									a0 = p
+									a0 += TrieNode.entries
+									a1 = q
+									a1 += TrieNode.entries
+									a2 = 512
+									invoke mem.copy
+
+									t0 = 0
+									mem64[stack + frame.idx] = t0
+									while t0 <u 64 do
+										t1 = t0
+										t1 <<= 3
+										t1 += p
+										a0 = mem64[t1 + TrieNode.entries]
+										if a0 ~= 0 then
+											invoke _chunk_retain
+										end
+										t0 = mem64[stack + frame.idx]
+										t0 += 1
+										mem64[stack + frame.idx] = t0
+									end
+
+									// Release our extra ref to the replaced old leaf q
 									a0 = st
 									a1 = q
-									a2 = 2
-									invoke _reclaim_push
+									a2 = 1
+									invoke _trie_release
 								end
+
+								// Install new_rec into new_leaf[slot & 63], releasing replaced entry if any
+								t0 = mem64[stack + frame.slot]
+								t0 &= 63
+								t0 <<= 3
+								t0 += p
+								q = mem64[t0 + TrieNode.entries]
+								if q ~= 0 then
+									a0 = q
+									a1 = 1
+									invoke atom.fetch_sub_u32
+									if r0 == 1 then
+										a0 = st
+										a1 = q
+										a2 = 2
+										invoke _reclaim_push
+									end
+								end
+								t0 = mem64[stack + frame.slot]
+								t0 &= 63
+								t0 <<= 3
+								t0 += p
+								t1 = mem64[stack + frame.new_rec]
+								mem64[t0 + TrieNode.entries] = t1
+
+								// Install new_leaf into new_root[slot >> 6]
+								t0 = mem64[stack + frame.slot]
+								t0 >>= 6
+								t0 <<= 3
+								t1 = mem64[stack + frame.new_root]
+								t0 += t1
+								mem64[t0 + TrieNode.entries] = p
+
+								// Swap tx.work_root_trie -> new_root (releasing old working root)
+								a1 = mem64[tx + StoreTx.work_root_trie]
+								t0 = mem64[stack + frame.new_root]
+								mem64[tx + StoreTx.work_root_trie] = t0
+								if a1 ~= 0 then
+									a0 = st
+									a2 = 0
+									invoke _trie_release
+								end
+
+								// Commit tx-local slot & record count increments for newly inserted records
+								t0 = mem64[stack + frame.old_rec]
+								if t0 == 0 then
+									t1 = mem32[tx + StoreTx.next_slot_snap]
+									t1 += 1
+									mem32[tx + StoreTx.next_slot_snap] = t1:32
+									t1 = mem32[tx + StoreTx.record_count]
+									t1 += 1
+									mem32[tx + StoreTx.record_count] = t1:32
+								end
+
+								r0 = mem64[stack + frame.new_rec]
+								r1 = abi0.REGI_OK
 							end
-							t0 = mem64[stack + frame.slot]
-							t0 &= 63
-							t0 <<= 3
-							t0 += p
-							t1 = mem64[stack + frame.new_rec]
-							mem64[t0 + TrieNode.entries] = t1
-
-							// Install new_leaf into new_root[slot >> 6]
-							t0 = mem64[stack + frame.slot]
-							t0 >>= 6
-							t0 <<= 3
-							t1 = mem64[stack + frame.new_root]
-							t0 += t1
-							mem64[t0 + TrieNode.entries] = p
-
-							// Swap tx.work_root_trie -> new_root (releasing old working root)
-							a1 = mem64[tx + StoreTx.work_root_trie]
-							t0 = mem64[stack + frame.new_root]
-							mem64[tx + StoreTx.work_root_trie] = t0
-							if a1 ~= 0 then
-								a0 = st
-								a2 = 0
-								invoke _trie_release
-							end
-
-							// Commit tx-local slot & record count increments for newly inserted records
-							t0 = mem64[stack + frame.old_rec]
-							if t0 == 0 then
-								t1 = mem32[tx + StoreTx.next_slot_snap]
-								t1 += 1
-								mem32[tx + StoreTx.next_slot_snap] = t1:32
-								t1 = mem32[tx + StoreTx.record_count]
-								t1 += 1
-								mem32[tx + StoreTx.record_count] = t1:32
-							end
-
-							r0 = mem64[stack + frame.new_rec]
-							r1 = abi0.REGI_OK
 						end
 					end
-				end
 				end
 			end
 		end

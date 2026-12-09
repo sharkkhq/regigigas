@@ -130,57 +130,57 @@ read_file_jailed:
 			res_p = 0
 
 			if p_ptr ~= 0 then
-			if p_len >u 0 then
-			if p_len <u 255 then
-				// Reject embedded NUL bytes in rel_path slice
-				t0 = 0
-				a0 = 1
-				while t0 <u p_len do
-					t1 = mem8[p_ptr + t0]
-					if t1 == 0 then
-						a0 = 0
-						break
-					end
-					t0 += 1
-				end
-
-				if a0 ~= 0 then
-					addr_stack @a0, frame.path_z
-					a1 = p_ptr
-					a2 = p_len
-					invoke mem.copy
-					addr_stack @a0, frame.path_z
-					t1 = 0
-					mem8[a0 + p_len] = t1
-
-					a0 = rfd
-					addr_stack @a1, frame.path_z
-					a2 = max_b
-					invoke os_fs.read_file_jailed
-					if r0 >=s 0 then
-						if r1 >u 0 then
-							res_p = r0
-							t0 = mem64[stack + frame.out_len_p]
-							if t0 ~= 0 then
-								mem64[t0] = r1
+				if p_len >u 0 then
+					if p_len <u 255 then
+						// Reject embedded NUL bytes in rel_path slice
+						t0 = 0
+						a0 = 1
+						while t0 <u p_len do
+							t1 = mem8[p_ptr + t0]
+							if t1 == 0 then
+								a0 = 0
+								break
 							end
-							t0 = mem64[stack + frame.out_msz_p]
-							if t0 ~= 0 then
-								a0 = r1
-								a0 += 4095
-								movi @t1, 0xFFFFFFFFFFFFF000
-								a0 &= t1
-								mem64[t0] = a0
+							t0 += 1
+						end
+
+						if a0 ~= 0 then
+							addr_stack @a0, frame.path_z
+							a1 = p_ptr
+							a2 = p_len
+							invoke mem.copy
+							addr_stack @a0, frame.path_z
+							t1 = 0
+							mem8[a0 + p_len] = t1
+
+							a0 = rfd
+							addr_stack @a1, frame.path_z
+							a2 = max_b
+							invoke os_fs.read_file_jailed
+							if r0 >=s 0 then
+								if r1 >u 0 then
+									res_p = r0
+									t0 = mem64[stack + frame.out_len_p]
+									if t0 ~= 0 then
+										mem64[t0] = r1
+									end
+									t0 = mem64[stack + frame.out_msz_p]
+									if t0 ~= 0 then
+										a0 = r1
+										a0 += 4095
+										movi @t1, 0xFFFFFFFFFFFFF000
+										a0 &= t1
+										mem64[t0] = a0
+									end
+								else
+									a0 := r0
+									movi @a1, 4096
+									invoke vm.free
+								end
 							end
-						else
-							a0 := r0
-							movi @a1, 4096
-							invoke vm.free
 						end
 					end
 				end
-			end
-			end
 			end
 
 			r0 = res_p
@@ -210,62 +210,62 @@ parse_glb_chunks:
 			ok = 0
 
 			if buf ~= 0 then
-			if outp ~= 0 then
-			if a1 >=u 20 then
-				t0 = mem32[buf + 0]
-				movi @t1, GLB_MAGIC
-				if t0 == t1 then
-					t0 = mem32[buf + 4]
-					if t0 == 2 then
-						// total_len from GLB header: must be >= 20 and <= blen
-						a2 = mem32[buf + 8]
-						if a2 >=u 20 then
-						if a2 <=u a1 then
-							// JSON chunk at offset 12
-							t0 = mem32[buf + 12]        // json_len (u32 -> 20 + json_len cannot overflow u64)
-							t1 = mem32[buf + 16]        // json_type
-							movi @a3, GLB_CHUNK_JSON
-							if t1 == a3 then
-								a3 = 20
-								a3 += t0                // json_end
-								if a3 <=u a2 then
-									t1 = buf
-									t1 += 20
-									mem64[outp + GlbChunks.json_ptr] = t1
-									mem64[outp + GlbChunks.json_len] = t0
-									t1 = 0
-									mem64[outp + GlbChunks.bin_ptr] = t1
-									mem64[outp + GlbChunks.bin_len] = t1
-									ok = 1
+				if outp ~= 0 then
+					if a1 >=u 20 then
+						t0 = mem32[buf + 0]
+						movi @t1, GLB_MAGIC
+						if t0 == t1 then
+							t0 = mem32[buf + 4]
+							if t0 == 2 then
+								// total_len from GLB header: must be >= 20 and <= blen
+								a2 = mem32[buf + 8]
+								if a2 >=u 20 then
+									if a2 <=u a1 then
+										// JSON chunk at offset 12
+										t0 = mem32[buf + 12]        // json_len (u32 -> 20 + json_len cannot overflow u64)
+										t1 = mem32[buf + 16]        // json_type
+										movi @a3, GLB_CHUNK_JSON
+										if t1 == a3 then
+											a3 = 20
+											a3 += t0                // json_end
+											if a3 <=u a2 then
+												t1 = buf
+												t1 += 20
+												mem64[outp + GlbChunks.json_ptr] = t1
+												mem64[outp + GlbChunks.json_len] = t0
+												t1 = 0
+												mem64[outp + GlbChunks.bin_ptr] = t1
+												mem64[outp + GlbChunks.bin_len] = t1
+												ok = 1
 
-									// Optional BIN chunk at json_end
-									t1 = a3
-									t1 += 8
-									if t1 <=u a2 then
-										t0 = buf
-										t0 += a3        // bin_hdr
-										a1 = mem32[t0 + 4]
-										movi @a3, GLB_CHUNK_BIN
-										if a1 == a3 then
-											a1 = mem32[t0 + 0]  // bin_len (u32 -> t1 + bin_len cannot overflow u64)
-											t1 += a1
-											if t1 <=u a2 then
-												t0 += 8
-												mem64[outp + GlbChunks.bin_ptr] = t0
-												mem64[outp + GlbChunks.bin_len] = a1
-											else
-												ok = 0
+												// Optional BIN chunk at json_end
+												t1 = a3
+												t1 += 8
+												if t1 <=u a2 then
+													t0 = buf
+													t0 += a3        // bin_hdr
+													a1 = mem32[t0 + 4]
+													movi @a3, GLB_CHUNK_BIN
+													if a1 == a3 then
+														a1 = mem32[t0 + 0]  // bin_len (u32 -> t1 + bin_len cannot overflow u64)
+														t1 += a1
+														if t1 <=u a2 then
+															t0 += 8
+															mem64[outp + GlbChunks.bin_ptr] = t0
+															mem64[outp + GlbChunks.bin_len] = a1
+														else
+															ok = 0
+														end
+													end
+												end
 											end
 										end
 									end
 								end
 							end
 						end
-						end
 					end
 				end
-			end
-			end
 			end
 
 			r0 = ok

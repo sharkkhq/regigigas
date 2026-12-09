@@ -122,58 +122,319 @@ import_mesh:
 					movi @a0, GLB_TOKS_BYTES
 					invoke vm.alloc_rw
 					if r0 ~= 0 then
-												mem64[stack + frame.tok_p] = r0
+						mem64[stack + frame.tok_p] = r0
 
-												a2 = r0
-												a0 = mem64[stack + frame.j_p]
-												a1 = mem64[stack + frame.j_len]
-												movi @a3, GLB_MAX_TOKS
-												a4 = docp
-												invoke js.parse
+						a2 = r0
+						a0 = mem64[stack + frame.j_p]
+						a1 = mem64[stack + frame.j_len]
+						movi @a3, GLB_MAX_TOKS
+						a4 = docp
+						invoke js.parse
+						if r0 ~= 0 then
+							a0 = docp
+							a1 = 0
+							addr @a2, s_k_meshes
+							invoke js.object_get
+							mem64[stack + frame.meshes_t] = r0
+							a0 = docp
+							a1 = 0
+							addr @a2, s_k_accessors
+							invoke js.object_get
+							mem64[stack + frame.accs_t] = r0
+							a0 = docp
+							a1 = 0
+							addr @a2, s_k_bufferViews
+							invoke js.object_get
+							mem64[stack + frame.bvs_t] = r0
+
+							// Optional nodes + skins[0].joints & inverseBindMatrices
+							a0 = docp
+							a1 = 0
+							addr @a2, s_k_nodes
+							invoke js.object_get
+							mem64[stack + frame.nodes_t] = r0
+
+							a0 = docp
+							a1 = 0
+							addr @a2, s_k_skins
+							invoke js.object_get
+							if r0 >=s 0 then
+								a1 = r0
+								a0 = docp
+								a2 = 0
+								invoke js.array_get
+								if r0 >=s 0 then
+									mem64[stack + frame.m_tok] = r0
+									a1 = r0
+									a0 = docp
+									addr @a2, s_k_joints
+									invoke js.object_get
+									mem64[stack + frame.sjoints_t] = r0
+
+									a0 = docp
+									a1 = mem64[stack + frame.m_tok]
+									addr @a2, s_k_ibms
+									invoke js.object_get
+									if r0 >=s 0 then
+										a1 = r0
+										a0 = docp
+										invoke js.as_u32
+										if r0 ~= 0 then
+											a2 := r1
+											a0 = docp
+											a1 = mem64[stack + frame.accs_t]
+											invoke js.array_get
+											mem64[stack + frame.ibm_acc] = r0
+											a3 = r0
+											a0 = docp
+											a1 = -1
+											a2 = mem64[stack + frame.bvs_t]
+											a4 = 64
+											addr_stack @a5, frame.abuf
+											invoke iou.resolve_glb_accessor
+											addr_stack @t0, frame.abuf
+											r0 = mem64[t0 + iou.GlbAccessor.count]
+											if r0 >u GLB_MAX_JOINTS then
+												r0 = GLB_MAX_JOINTS
+											end
+											mem64[stack + frame.jcnt] = r0
+										end
+									end
+								end
+							end
+
+							t0 = mem64[stack + frame.meshes_t]
+							if t0 >=s 0 then
+								t0 = mem64[stack + frame.accs_t]
+								if t0 >=s 0 then
+									t0 = mem64[stack + frame.bvs_t]
+									if t0 >=s 0 then
+										t0 = 0
+										mem64[stack + frame.tot_v] = t0
+										mem64[stack + frame.tot_t] = t0
+
+										pass = 0
+										while pass <u 2 do
+											if pass == 1 then
+												a1 = mem64[stack + frame.tot_v]
+												a2 = mem64[stack + frame.tot_t]
+												if a1 == 0 then
+													break
+												end
+												movi @t0, 2097152
+												if a1 >u t0 then
+													t0 = abi0.REGI_ERR_CAP
+													mem64[stack + frame.res] = t0
+													break
+												end
+												movi @t0, 4194304
+												if a2 >u t0 then
+													t0 = abi0.REGI_ERR_CAP
+													mem64[stack + frame.res] = t0
+													break
+												end
+												if a1 <u 64 then
+													a1 = 64
+												end
+												if a2 <u 64 then
+													a2 = 64
+												end
+												a0 = mp
+												invoke em.init
 												if r0 ~= 0 then
-													a0 = docp
-													a1 = 0
-													addr @a2, s_k_meshes
-													invoke js.object_get
-													mem64[stack + frame.meshes_t] = r0
-													a0 = docp
-													a1 = 0
-													addr @a2, s_k_accessors
-													invoke js.object_get
-													mem64[stack + frame.accs_t] = r0
-													a0 = docp
-													a1 = 0
-													addr @a2, s_k_bufferViews
-													invoke js.object_get
-													mem64[stack + frame.bvs_t] = r0
+													mem64[stack + frame.res] = r0
+													break
+												end
 
-													// Optional nodes + skins[0].joints & inverseBindMatrices
-													a0 = docp
-													a1 = 0
-													addr @a2, s_k_nodes
-													invoke js.object_get
-													mem64[stack + frame.nodes_t] = r0
+												// Allocate single mmap for MeshExtra(256) + UVs + RestXYZ + Joints + Weights + IBMs(16K) + bone_names(8K) + world_mats(32K) + joint_map(1K)!
+												a0 = mem64[stack + frame.tot_v]
+												a1 = 48
+												a0 *= a1
+												movi @a1, 65536
+												a0 += a1
+												a0 += 4095
+												movi @a1, 0xFFFFFFFFFFFFF000
+												a0 &= a1
+												mem64[stack + frame.i0] = a0
+												invoke vm.alloc_rw
+												if r0 ~= 0 then
+													mem64[stack + frame.ex_p] = r0
+													cur = r0
+													mem64[cur + abi0.MeshExtra.skin_map_p] = cur
+													t0 = mem64[stack + frame.i0]
+													mem64[cur + abi0.MeshExtra.skin_map_size] = t0
+													t0 = mem64[stack + frame.tot_v]
+													mem32[cur + abi0.MeshExtra.vert_count] = t0:32
+													t1 = mem64[stack + frame.jcnt]
+													mem32[cur + abi0.MeshExtra.joint_count] = t1:32
+													t1 = -1
+													mem32[cur + abi0.MeshExtra.attach_bone_idx] = t1:32
 
-													a0 = docp
-													a1 = 0
-													addr @a2, s_k_skins
-													invoke js.object_get
-													if r0 >=s 0 then
-														a1 = r0
+													// Sub-slice pointers inside cur (MeshExtra is 192 B -> start arrays at +256!):
+													a0 = cur
+													a0 += 256
+													mem64[cur + abi0.MeshExtra.uv_u] = a0
+													t1 = t0
+													t1 <<= 2
+													a0 += t1
+													mem64[cur + abi0.MeshExtra.uv_v] = a0
+													a0 += t1
+													mem64[cur + abi0.MeshExtra.rest_xyz] = a0
+													a1 = t0
+													a2 = 12
+													a1 *= a2
+													a0 += a1
+													mem64[cur + abi0.MeshExtra.joints] = a0
+													a1 = t0
+													a1 <<= 3
+													a0 += a1
+													mem64[cur + abi0.MeshExtra.weights] = a0
+													a1 = t0
+													a1 <<= 4
+													a0 += a1
+													mem64[cur + abi0.MeshExtra.ibms] = a0
+													movi @a1, 16384                 // 256 * 64 B IBMs
+													a0 += a1
+													mem64[cur + abi0.MeshExtra.bone_names] = a0
+													movi @a1, 8192                  // 256 * 32 B bone names
+													a0 += a1
+													mem64[cur + abi0.MeshExtra.world_mats] = a0
+													movi @a1, 32768                 // 256 * 128 B f64 world_mats
+													a0 += a1
+													mem64[cur + abi0.MeshExtra.joint_map] = a0
+
+													// Attach MeshExtra to EditMesh!
+													mem64[mp + abi0.EditMesh.name_off] = cur
+													t0 = mem32[mp + abi0.EditMesh.flags]
+													t0 |= abi0.MESH_FLAG_HAS_EXTRA
+													mem32[mp + abi0.EditMesh.flags] = t0:32
+
+													// Copy IBMs & extract glTF joint bone names from nodes[skins[0].joints[j]].name!
+													t0 = mem64[stack + frame.jcnt]
+													if t0 >u 0 then
 														a0 = docp
-														a2 = 0
-														invoke js.array_get
+														a1 = -1
+														a2 = mem64[stack + frame.bvs_t]
+														a3 = mem64[stack + frame.ibm_acc]
+														a4 = 64
+														addr_stack @a5, frame.abuf
+														invoke iou.resolve_glb_accessor
+														addr_stack @t0, frame.abuf
+														a1 = mem64[t0 + 0]
+														a2 = mem64[stack + frame.jcnt]
+														a2 <<= 6
+														t1 = a1
+														t1 += a2
+														a3 = mem64[stack + frame.bin_len]
+														if t1 <=u a3 then
+															a0 = mem64[cur + abi0.MeshExtra.ibms]
+															t0 = mem64[stack + frame.bin_p]
+															a1 += t0
+															invoke mem.copy
+														end
+
+														// Extract null-terminated bone names (up to 31 chars each) & default joint_map[j] = j
+														t0 = mem64[stack + frame.sjoints_t]
+														t1 = mem64[stack + frame.nodes_t]
+														if t0 >=s 0 then
+															if t1 >=s 0 then
+																a0 = 0
+																mem64[stack + frame.vi] = a0
+																a1 = mem64[stack + frame.jcnt]
+																while a0 <u a1 do
+																	// default joint_map[vi] = vi
+																	t0 = a0
+																	t0 <<= 2
+																	a2 = mem64[cur + abi0.MeshExtra.joint_map]
+																	mem32[a2 + t0] = a0:32
+
+																	a2 = a0
+																	a0 = docp
+																	a1 = mem64[stack + frame.sjoints_t]
+																	invoke js.array_get
+																	if r0 >=s 0 then
+																		a1 = r0
+																		a0 = docp
+																		invoke js.as_u32
+																		if r0 ~= 0 then
+																			a2 := r1
+																			a0 = docp
+																			a1 = mem64[stack + frame.nodes_t]
+																			invoke js.array_get
+																			if r0 >=s 0 then
+																				a1 = r0
+																				a0 = docp
+																				addr @a2, s_k_name
+																				invoke js.object_get
+																				if r0 >=s 0 then
+																					a1 = r0
+																					a0 = docp
+																					t0 = mem64[stack + frame.vi]
+																					t0 <<= 5
+																					a2 = mem64[cur + abi0.MeshExtra.bone_names]
+																					a2 += t0
+																					a3 = 31
+																					invoke js.unescape
+																					if r0 >=s 0 then
+																						t0 = mem64[stack + frame.vi]
+																						t0 <<= 5
+																						a2 = mem64[cur + abi0.MeshExtra.bone_names]
+																						a2 += t0
+																						t1 = 0
+																						mem8[a2 + r0] = t1
+																					end
+																				end
+																			end
+																		end
+																	end
+
+																	a0 = mem64[stack + frame.vi]
+																	a0 += 1
+																	mem64[stack + frame.vi] = a0
+																	a1 = mem64[stack + frame.jcnt]
+																end
+															end
+														end
+													end
+												end
+											end
+
+											a0 = docp
+											a1 = mem64[stack + frame.meshes_t]
+											invoke js.first_child
+											mem64[stack + frame.m_tok] = r0
+
+											t0 = mem64[stack + frame.m_tok]
+											while t0 >=s 0 do
+												a0 = docp
+												a1 = t0
+												addr @a2, s_k_primitives
+												invoke js.object_get
+												if r0 >=s 0 then
+													a1 = r0
+													a0 = docp
+													invoke js.first_child
+													mem64[stack + frame.pr_tok] = r0
+
+													t0 = mem64[stack + frame.pr_tok]
+													while t0 >=s 0 do
+														t1 = -1
+														mem64[stack + frame.pos_acc] = t1
+														mem64[stack + frame.uv_acc] = t1
+														mem64[stack + frame.jnt_acc] = t1
+														mem64[stack + frame.wgt_acc] = t1
+														mem64[stack + frame.idx_acc] = t1
+
+														a0 = docp
+														a1 = t0
+														addr @a2, s_k_attributes
+														invoke js.object_get
+														mem64[stack + frame.attr_t] = r0
 														if r0 >=s 0 then
-															mem64[stack + frame.m_tok] = r0
+															// POSITION
 															a1 = r0
 															a0 = docp
-															addr @a2, s_k_joints
-															invoke js.object_get
-															mem64[stack + frame.sjoints_t] = r0
-
-															a0 = docp
-															a1 = mem64[stack + frame.m_tok]
-															addr @a2, s_k_ibms
+															addr @a2, s_k_position
 															invoke js.object_get
 															if r0 >=s 0 then
 																a1 = r0
@@ -184,816 +445,555 @@ import_mesh:
 																	a0 = docp
 																	a1 = mem64[stack + frame.accs_t]
 																	invoke js.array_get
-																	mem64[stack + frame.ibm_acc] = r0
-																	a3 = r0
+																	mem64[stack + frame.pos_acc] = r0
+																end
+															end
+															// TEXCOORD_0
+															a0 = docp
+															a1 = mem64[stack + frame.attr_t]
+															addr @a2, s_k_texcoord0
+															invoke js.object_get
+															if r0 >=s 0 then
+																a1 = r0
+																a0 = docp
+																invoke js.as_u32
+																if r0 ~= 0 then
+																	a2 := r1
 																	a0 = docp
-																	a1 = -1
-																	a2 = mem64[stack + frame.bvs_t]
-																	a4 = 64
-																	addr_stack @a5, frame.abuf
-																	invoke iou.resolve_glb_accessor
-																	addr_stack @t0, frame.abuf
-																	r0 = mem64[t0 + iou.GlbAccessor.count]
-																	if r0 >u GLB_MAX_JOINTS then
-																		r0 = GLB_MAX_JOINTS
-																	end
-																	mem64[stack + frame.jcnt] = r0
+																	a1 = mem64[stack + frame.accs_t]
+																	invoke js.array_get
+																	mem64[stack + frame.uv_acc] = r0
+																end
+															end
+															// JOINTS_0
+															a0 = docp
+															a1 = mem64[stack + frame.attr_t]
+															addr @a2, s_k_joints0
+															invoke js.object_get
+															if r0 >=s 0 then
+																a1 = r0
+																a0 = docp
+																invoke js.as_u32
+																if r0 ~= 0 then
+																	a2 := r1
+																	a0 = docp
+																	a1 = mem64[stack + frame.accs_t]
+																	invoke js.array_get
+																	mem64[stack + frame.jnt_acc] = r0
+																end
+															end
+															// WEIGHTS_0
+															a0 = docp
+															a1 = mem64[stack + frame.attr_t]
+															addr @a2, s_k_weights0
+															invoke js.object_get
+															if r0 >=s 0 then
+																a1 = r0
+																a0 = docp
+																invoke js.as_u32
+																if r0 ~= 0 then
+																	a2 := r1
+																	a0 = docp
+																	a1 = mem64[stack + frame.accs_t]
+																	invoke js.array_get
+																	mem64[stack + frame.wgt_acc] = r0
 																end
 															end
 														end
-													end
 
-													t0 = mem64[stack + frame.meshes_t]
-													if t0 >=s 0 then
-													t0 = mem64[stack + frame.accs_t]
-													if t0 >=s 0 then
-													t0 = mem64[stack + frame.bvs_t]
-													if t0 >=s 0 then
-														t0 = 0
-														mem64[stack + frame.tot_v] = t0
-														mem64[stack + frame.tot_t] = t0
-
-														pass = 0
-														while pass <u 2 do
-															if pass == 1 then
-																a1 = mem64[stack + frame.tot_v]
-																a2 = mem64[stack + frame.tot_t]
-																if a1 == 0 then
-																	break
-																end
-																movi @t0, 2097152
-																if a1 >u t0 then
-																	t0 = abi0.REGI_ERR_CAP
-																	mem64[stack + frame.res] = t0
-																	break
-																end
-																movi @t0, 4194304
-																if a2 >u t0 then
-																	t0 = abi0.REGI_ERR_CAP
-																	mem64[stack + frame.res] = t0
-																	break
-																end
-																if a1 <u 64 then
-																	a1 = 64
-																end
-																if a2 <u 64 then
-																	a2 = 64
-																end
-																a0 = mp
-																invoke em.init
-																if r0 ~= 0 then
-																	mem64[stack + frame.res] = r0
-																	break
-																end
-
-																// Allocate single mmap for MeshExtra(256) + UVs + RestXYZ + Joints + Weights + IBMs(16K) + bone_names(8K) + world_mats(32K) + joint_map(1K)!
-																a0 = mem64[stack + frame.tot_v]
-																a1 = 48
-																a0 *= a1
-																movi @a1, 65536
-																a0 += a1
-																a0 += 4095
-																movi @a1, 0xFFFFFFFFFFFFF000
-																a0 &= a1
-																mem64[stack + frame.i0] = a0
-																invoke vm.alloc_rw
-																if r0 ~= 0 then
-																	mem64[stack + frame.ex_p] = r0
-																	cur = r0
-																	mem64[cur + abi0.MeshExtra.skin_map_p] = cur
-																	t0 = mem64[stack + frame.i0]
-																	mem64[cur + abi0.MeshExtra.skin_map_size] = t0
-																	t0 = mem64[stack + frame.tot_v]
-																	mem32[cur + abi0.MeshExtra.vert_count] = t0:32
-																	t1 = mem64[stack + frame.jcnt]
-																	mem32[cur + abi0.MeshExtra.joint_count] = t1:32
-																	t1 = -1
-																	mem32[cur + abi0.MeshExtra.attach_bone_idx] = t1:32
-
-																	// Sub-slice pointers inside cur (MeshExtra is 192 B -> start arrays at +256!):
-																	a0 = cur
-																	a0 += 256
-																	mem64[cur + abi0.MeshExtra.uv_u] = a0
-																	t1 = t0
-																	t1 <<= 2
-																	a0 += t1
-																	mem64[cur + abi0.MeshExtra.uv_v] = a0
-																	a0 += t1
-																	mem64[cur + abi0.MeshExtra.rest_xyz] = a0
-																	a1 = t0
-																	a2 = 12
-																	a1 *= a2
-																	a0 += a1
-																	mem64[cur + abi0.MeshExtra.joints] = a0
-																	a1 = t0
-																	a1 <<= 3
-																	a0 += a1
-																	mem64[cur + abi0.MeshExtra.weights] = a0
-																	a1 = t0
-																	a1 <<= 4
-																	a0 += a1
-																	mem64[cur + abi0.MeshExtra.ibms] = a0
-																	movi @a1, 16384                 // 256 * 64 B IBMs
-																	a0 += a1
-																	mem64[cur + abi0.MeshExtra.bone_names] = a0
-																	movi @a1, 8192                  // 256 * 32 B bone names
-																	a0 += a1
-																	mem64[cur + abi0.MeshExtra.world_mats] = a0
-																	movi @a1, 32768                 // 256 * 128 B f64 world_mats
-																	a0 += a1
-																	mem64[cur + abi0.MeshExtra.joint_map] = a0
-
-																	// Attach MeshExtra to EditMesh!
-																	mem64[mp + abi0.EditMesh.name_off] = cur
-																	t0 = mem32[mp + abi0.EditMesh.flags]
-																	t0 |= abi0.MESH_FLAG_HAS_EXTRA
-																	mem32[mp + abi0.EditMesh.flags] = t0:32
-
-																	// Copy IBMs & extract glTF joint bone names from nodes[skins[0].joints[j]].name!
-																	t0 = mem64[stack + frame.jcnt]
-																	if t0 >u 0 then
-																		a0 = docp
-																		a1 = -1
-																		a2 = mem64[stack + frame.bvs_t]
-																		a3 = mem64[stack + frame.ibm_acc]
-																		a4 = 64
-																		addr_stack @a5, frame.abuf
-																		invoke iou.resolve_glb_accessor
-																		addr_stack @t0, frame.abuf
-																		a1 = mem64[t0 + 0]
-																		a2 = mem64[stack + frame.jcnt]
-																		a2 <<= 6
-																		t1 = a1
-																		t1 += a2
-																		a3 = mem64[stack + frame.bin_len]
-																		if t1 <=u a3 then
-																			a0 = mem64[cur + abi0.MeshExtra.ibms]
-																			t0 = mem64[stack + frame.bin_p]
-																			a1 += t0
-																			invoke mem.copy
-																		end
-
-																		// Extract null-terminated bone names (up to 31 chars each) & default joint_map[j] = j
-																		t0 = mem64[stack + frame.sjoints_t]
-																		t1 = mem64[stack + frame.nodes_t]
-																		if t0 >=s 0 then
-																			if t1 >=s 0 then
-																				a0 = 0
-																				mem64[stack + frame.vi] = a0
-																				a1 = mem64[stack + frame.jcnt]
-																				while a0 <u a1 do
-																					// default joint_map[vi] = vi
-																					t0 = a0
-																					t0 <<= 2
-																					a2 = mem64[cur + abi0.MeshExtra.joint_map]
-																					mem32[a2 + t0] = a0:32
-
-																					a2 = a0
-																					a0 = docp
-																					a1 = mem64[stack + frame.sjoints_t]
-																					invoke js.array_get
-																					if r0 >=s 0 then
-																						a1 = r0
-																						a0 = docp
-																						invoke js.as_u32
-																						if r0 ~= 0 then
-																							a2 := r1
-																							a0 = docp
-																							a1 = mem64[stack + frame.nodes_t]
-																							invoke js.array_get
-																							if r0 >=s 0 then
-																								a1 = r0
-																								a0 = docp
-																								addr @a2, s_k_name
-																								invoke js.object_get
-																								if r0 >=s 0 then
-																									a1 = r0
-																									a0 = docp
-																									t0 = mem64[stack + frame.vi]
-																									t0 <<= 5
-																									a2 = mem64[cur + abi0.MeshExtra.bone_names]
-																									a2 += t0
-																									a3 = 31
-																									invoke js.unescape
-																									if r0 >=s 0 then
-																										t0 = mem64[stack + frame.vi]
-																										t0 <<= 5
-																										a2 = mem64[cur + abi0.MeshExtra.bone_names]
-																										a2 += t0
-																										t1 = 0
-																										mem8[a2 + r0] = t1
-																									end
-																								end
-																							end
-																						end
-																					end
-
-																					a0 = mem64[stack + frame.vi]
-																					a0 += 1
-																					mem64[stack + frame.vi] = a0
-																					a1 = mem64[stack + frame.jcnt]
-																				end
-																			end
-																		end
-																	end
-																end
-															end
-
+														// material index (0..N-1, default 0) -> stored in EditMesh.tri_tags
+														t1 = 0
+														mem64[stack + frame.prim_mat] = t1
+														a0 = docp
+														a1 = mem64[stack + frame.pr_tok]
+														addr @a2, s_k_material
+														invoke js.object_get
+														if r0 >=s 0 then
+															a1 = r0
 															a0 = docp
-															a1 = mem64[stack + frame.meshes_t]
-															invoke js.first_child
-															mem64[stack + frame.m_tok] = r0
+															invoke js.as_u32
+															if r0 ~= 0 then
+																mem64[stack + frame.prim_mat] = r1
+															end
+														end
 
-															t0 = mem64[stack + frame.m_tok]
-															while t0 >=s 0 do
+														// indices
+														a0 = docp
+														a1 = mem64[stack + frame.pr_tok]
+														addr @a2, s_k_indices
+														invoke js.object_get
+														if r0 >=s 0 then
+															a1 = r0
+															a0 = docp
+															invoke js.as_u32
+															if r0 ~= 0 then
+																a2 := r1
 																a0 = docp
-																a1 = t0
-																addr @a2, s_k_primitives
+																a1 = mem64[stack + frame.accs_t]
+																invoke js.array_get
+																mem64[stack + frame.idx_acc] = r0
+															end
+														end
+
+														t0 = mem64[stack + frame.pos_acc]
+														if t0 >=s 0 then
+															a0 = docp
+															a1 = -1
+															a2 = mem64[stack + frame.bvs_t]
+															a3 = t0
+															a4 = 12
+															addr_stack @a5, frame.abuf
+															invoke iou.resolve_glb_accessor
+															addr_stack @t0, frame.abuf
+															t0 = mem64[t0 + iou.GlbAccessor.count]
+															mem64[stack + frame.vcnt] = t0
+
+															t1 = mem64[stack + frame.idx_acc]
+															if t1 >=s 0 then
+																a0 = docp
+																a1 = t1
+																addr @a2, s_k_count
 																invoke js.object_get
 																if r0 >=s 0 then
 																	a1 = r0
 																	a0 = docp
-																	invoke js.first_child
-																	mem64[stack + frame.pr_tok] = r0
+																	invoke js.as_u32
+																	mem64[stack + frame.icnt] = r1
+																else
+																	t0 = 0
+																	mem64[stack + frame.icnt] = t0
+																end
+															else
+																t0 = mem64[stack + frame.vcnt]
+																mem64[stack + frame.icnt] = t0
+															end
 
-																	t0 = mem64[stack + frame.pr_tok]
-																	while t0 >=s 0 do
-																		t1 = -1
-																		mem64[stack + frame.pos_acc] = t1
-																		mem64[stack + frame.uv_acc] = t1
-																		mem64[stack + frame.jnt_acc] = t1
-																		mem64[stack + frame.wgt_acc] = t1
-																		mem64[stack + frame.idx_acc] = t1
+															if pass == 0 then
+																t0 = mem64[stack + frame.tot_v]
+																t1 = mem64[stack + frame.vcnt]
+																t0 += t1
+																mem64[stack + frame.tot_v] = t0
+																t0 = mem64[stack + frame.tot_t]
+																t1 = mem64[stack + frame.icnt]
+																t0 += t1
+																mem64[stack + frame.tot_t] = t0
+															else
+																t0 = mem32[mp + abi0.EditMesh.vert_count]
+																mem64[stack + frame.base_v] = t0
 
+																// 1. Read POSITION + store rest_xyz (glTF Y-up) & EditMesh verts (Z-up)
+																a0 = docp
+																a1 = -1
+																a2 = mem64[stack + frame.bvs_t]
+																a3 = mem64[stack + frame.pos_acc]
+																a4 = 12
+																addr_stack @a5, frame.abuf
+																invoke iou.resolve_glb_accessor
+
+																t0 = 0
+																mem64[stack + frame.vi] = t0
+																t1 = mem64[stack + frame.vcnt]
+																while t0 <u t1 do
+																	addr_stack @a2, frame.abuf
+																	a0 = mem64[a2 + 8]          // stride
+																	a0 *= t0
+																	a1 = mem64[a2 + 0]          // off
+																	a0 += a1
+																	a2 = a0
+																	a2 += 12
+																	a3 = mem64[stack + frame.bin_len]
+																	if a2 >u a3 then
+																		break
+																	end
+																	cur = mem64[stack + frame.bin_p]
+																	cur += a0
+
+																	// Save raw f32[3] rest_xyz for skeletal animation!
+																	a2 = mem64[stack + frame.ex_p]
+																	if a2 ~= 0 then
+																		a3 = mem64[stack + frame.base_v]
+																		a3 += t0
+																		a1 = 12
+																		a3 *= a1
+																		a2 = mem64[a2 + abi0.MeshExtra.rest_xyz]
+																		a2 += a3
+																		a0 = mem32[cur + 0]
+																		mem32[a2 + 0] = a0:32
+																		a0 = mem32[cur + 4]
+																		mem32[a2 + 4] = a0:32
+																		a0 = mem32[cur + 8]
+																		mem32[a2 + 8] = a0:32
+																	end
+
+																	a0 = mem32[cur + 0]
+																	invoke fm.from_f32
+																	mem64[stack + frame.vx] = r0
+																	a0 = mem32[cur + 8]
+																	invoke fm.from_f32
+																	a0 := r0
+																	invoke fm.neg
+																	mem64[stack + frame.vy] = r0
+																	a0 = mem32[cur + 4]
+																	invoke fm.from_f32
+																	mem64[stack + frame.vz] = r0
+
+																	a0 = mp
+																	a1 = mem64[stack + frame.vx]
+																	a2 = mem64[stack + frame.vy]
+																	a3 = mem64[stack + frame.vz]
+																	invoke em.add_vertex
+
+																	t0 = mem64[stack + frame.vi]
+																	t0 += 1
+																	mem64[stack + frame.vi] = t0
+																	t1 = mem64[stack + frame.vcnt]
+																end
+
+																// 2. Read TEXCOORD_0 (f32 u, v) into MeshExtra.uv_u / uv_v!
+																cur = mem64[stack + frame.ex_p]
+																if cur ~= 0 then
+																	t0 = mem64[stack + frame.uv_acc]
+																	if t0 >=s 0 then
 																		a0 = docp
-																		a1 = t0
-																		addr @a2, s_k_attributes
-																		invoke js.object_get
-																		mem64[stack + frame.attr_t] = r0
-																		if r0 >=s 0 then
-																			// POSITION
-																			a1 = r0
-																			a0 = docp
-																			addr @a2, s_k_position
-																			invoke js.object_get
-																			if r0 >=s 0 then
-																				a1 = r0
-																				a0 = docp
-																				invoke js.as_u32
-																				if r0 ~= 0 then
-																					a2 := r1
-																					a0 = docp
-																					a1 = mem64[stack + frame.accs_t]
-																					invoke js.array_get
-																					mem64[stack + frame.pos_acc] = r0
-																				end
+																		a1 = -1
+																		a2 = mem64[stack + frame.bvs_t]
+																		a3 = t0
+																		a4 = 8
+																		addr_stack @a5, frame.abuf
+																		invoke iou.resolve_glb_accessor
+																		t0 = 0
+																		mem64[stack + frame.vi] = t0
+																		t1 = mem64[stack + frame.vcnt]
+																		while t0 <u t1 do
+																			addr_stack @a2, frame.abuf
+																			a0 = mem64[a2 + 8]
+																			a0 *= t0
+																			a1 = mem64[a2 + 0]
+																			a0 += a1
+																			a2 = a0
+																			a2 += 8
+																			a3 = mem64[stack + frame.bin_len]
+																			if a2 >u a3 then
+																				break
 																			end
-																			// TEXCOORD_0
-																			a0 = docp
-																			a1 = mem64[stack + frame.attr_t]
-																			addr @a2, s_k_texcoord0
-																			invoke js.object_get
-																			if r0 >=s 0 then
-																				a1 = r0
-																				a0 = docp
-																				invoke js.as_u32
-																				if r0 ~= 0 then
-																					a2 := r1
-																					a0 = docp
-																					a1 = mem64[stack + frame.accs_t]
-																					invoke js.array_get
-																					mem64[stack + frame.uv_acc] = r0
-																				end
+																			a1 = mem64[stack + frame.bin_p]
+																			a1 += a0
+																			a2 = mem64[stack + frame.base_v]
+																			a2 += t0
+																			a2 <<= 2
+																			a0 = mem32[a1 + 0]
+																			a3 = mem64[cur + abi0.MeshExtra.uv_u]
+																			mem32[a3 + a2] = a0:32
+																			a0 = mem32[a1 + 4]
+																			a3 = mem64[cur + abi0.MeshExtra.uv_v]
+																			mem32[a3 + a2] = a0:32
+																			t0 += 1
+																		end
+																	end
+
+																	// 3. Read JOINTS_0 (u16[4] or u8[4]) into MeshExtra.joints!
+																	t0 = mem64[stack + frame.jnt_acc]
+																	if t0 >=s 0 then
+																		a0 = docp
+																		a1 = -1
+																		a2 = mem64[stack + frame.bvs_t]
+																		a3 = t0
+																		a4 = 0
+																		addr_stack @a5, frame.abuf
+																		invoke iou.resolve_glb_accessor
+																		addr_stack @a2, frame.abuf
+																		a0 = mem64[a2 + iou.GlbAccessor.comp_type]
+																		movi @a1, 5121              // UNSIGNED_BYTE
+																		if a0 == a1 then
+																			// u8[4] respecting byteStride (default 4)
+																			a0 = mem64[a2 + 8]
+																			if a0 <u 4 then
+																				a0 = 4
+																				mem64[a2 + 8] = a0
 																			end
-																			// JOINTS_0
-																			a0 = docp
-																			a1 = mem64[stack + frame.attr_t]
-																			addr @a2, s_k_joints0
-																			invoke js.object_get
-																			if r0 >=s 0 then
-																				a1 = r0
-																				a0 = docp
-																				invoke js.as_u32
-																				if r0 ~= 0 then
-																					a2 := r1
-																					a0 = docp
-																					a1 = mem64[stack + frame.accs_t]
-																					invoke js.array_get
-																					mem64[stack + frame.jnt_acc] = r0
+																			t0 = 0
+																			t1 = mem64[stack + frame.vcnt]
+																			while t0 <u t1 do
+																				addr_stack @a2, frame.abuf
+																				a0 = mem64[a2 + 8]
+																				a0 *= t0
+																				a1 = mem64[a2 + 0]
+																				a0 += a1
+																				a2 = a0
+																				a2 += 4
+																				a3 = mem64[stack + frame.bin_len]
+																				if a2 >u a3 then
+																					break
 																				end
+																				a1 = mem64[stack + frame.bin_p]
+																				a1 += a0
+																				a2 = mem64[stack + frame.base_v]
+																				a2 += t0
+																				a2 <<= 3
+																				a3 = mem64[cur + abi0.MeshExtra.joints]
+																				a3 += a2
+																				a0 = mem8[a1 + 0]
+																				mem16[a3 + 0] = a0
+																				a0 = mem8[a1 + 1]
+																				mem16[a3 + 2] = a0
+																				a0 = mem8[a1 + 2]
+																				mem16[a3 + 4] = a0
+																				a0 = mem8[a1 + 3]
+																				mem16[a3 + 6] = a0
+																				t0 += 1
 																			end
-																			// WEIGHTS_0
-																			a0 = docp
-																			a1 = mem64[stack + frame.attr_t]
-																			addr @a2, s_k_weights0
-																			invoke js.object_get
-																			if r0 >=s 0 then
-																				a1 = r0
-																				a0 = docp
-																				invoke js.as_u32
-																				if r0 ~= 0 then
-																					a2 := r1
-																					a0 = docp
-																					a1 = mem64[stack + frame.accs_t]
-																					invoke js.array_get
-																					mem64[stack + frame.wgt_acc] = r0
+																		else
+																			// u16[4] respecting byteStride (default 8)
+																			a0 = mem64[a2 + 8]
+																			if a0 <u 8 then
+																				a0 = 8
+																				mem64[a2 + 8] = a0
+																			end
+																			t0 = 0
+																			t1 = mem64[stack + frame.vcnt]
+																			while t0 <u t1 do
+																				addr_stack @a2, frame.abuf
+																				a0 = mem64[a2 + 8]
+																				a0 *= t0
+																				a1 = mem64[a2 + 0]
+																				a0 += a1
+																				a2 = a0
+																				a2 += 8
+																				a3 = mem64[stack + frame.bin_len]
+																				if a2 >u a3 then
+																					break
 																				end
+																				a1 = mem64[stack + frame.bin_p]
+																				a1 += a0
+																				a2 = mem64[stack + frame.base_v]
+																				a2 += t0
+																				a2 <<= 3
+																				a3 = mem64[cur + abi0.MeshExtra.joints]
+																				a0 = mem64[a1 + 0]
+																				mem64[a3 + a2] = a0
+																				t0 += 1
 																			end
 																		end
+																	end
 
-																		// material index (0..N-1, default 0) -> stored in EditMesh.tri_tags
-																		t1 = 0
-																		mem64[stack + frame.prim_mat] = t1
+																	// 4. Read WEIGHTS_0 (f32[4]) into MeshExtra.weights!
+																	t0 = mem64[stack + frame.wgt_acc]
+																	if t0 >=s 0 then
 																		a0 = docp
-																		a1 = mem64[stack + frame.pr_tok]
-																		addr @a2, s_k_material
-																		invoke js.object_get
-																		if r0 >=s 0 then
-																			a1 = r0
-																			a0 = docp
-																			invoke js.as_u32
-																			if r0 ~= 0 then
-																				mem64[stack + frame.prim_mat] = r1
+																		a1 = -1
+																		a2 = mem64[stack + frame.bvs_t]
+																		a3 = t0
+																		a4 = 16
+																		addr_stack @a5, frame.abuf
+																		invoke iou.resolve_glb_accessor
+																		t0 = 0
+																		t1 = mem64[stack + frame.vcnt]
+																		while t0 <u t1 do
+																			addr_stack @a2, frame.abuf
+																			a0 = mem64[a2 + 8]
+																			a0 *= t0
+																			a1 = mem64[a2 + 0]
+																			a0 += a1
+																			a2 = a0
+																			a2 += 16
+																			a3 = mem64[stack + frame.bin_len]
+																			if a2 >u a3 then
+																				break
 																			end
+																			a1 = mem64[stack + frame.bin_p]
+																			a1 += a0
+																			a2 = mem64[stack + frame.base_v]
+																			a2 += t0
+																			a2 <<= 4
+																			a3 = mem64[cur + abi0.MeshExtra.weights]
+																			a3 += a2
+																			a0 = mem64[a1 + 0]
+																			mem64[a3 + 0] = a0
+																			a0 = mem64[a1 + 8]
+																			mem64[a3 + 8] = a0
+																			t0 += 1
 																		end
-
-																		// indices
-																		a0 = docp
-																		a1 = mem64[stack + frame.pr_tok]
-																		addr @a2, s_k_indices
-																		invoke js.object_get
-																		if r0 >=s 0 then
-																			a1 = r0
-																			a0 = docp
-																			invoke js.as_u32
-																			if r0 ~= 0 then
-																				a2 := r1
-																				a0 = docp
-																				a1 = mem64[stack + frame.accs_t]
-																				invoke js.array_get
-																				mem64[stack + frame.idx_acc] = r0
-																			end
-																		end
-
-																		t0 = mem64[stack + frame.pos_acc]
-																		if t0 >=s 0 then
-																			a0 = docp
-																			a1 = -1
-																			a2 = mem64[stack + frame.bvs_t]
-																			a3 = t0
-																			a4 = 12
-																			addr_stack @a5, frame.abuf
-																			invoke iou.resolve_glb_accessor
-																			addr_stack @t0, frame.abuf
-																			t0 = mem64[t0 + iou.GlbAccessor.count]
-																			mem64[stack + frame.vcnt] = t0
-
-																			t1 = mem64[stack + frame.idx_acc]
-																			if t1 >=s 0 then
-																				a0 = docp
-																				a1 = t1
-																				addr @a2, s_k_count
-																				invoke js.object_get
-																				if r0 >=s 0 then
-																					a1 = r0
-																					a0 = docp
-																					invoke js.as_u32
-																					mem64[stack + frame.icnt] = r1
-																				else
-																					t0 = 0
-																					mem64[stack + frame.icnt] = t0
-																				end
-																			else
-																				t0 = mem64[stack + frame.vcnt]
-																				mem64[stack + frame.icnt] = t0
-																			end
-
-																			if pass == 0 then
-																				t0 = mem64[stack + frame.tot_v]
-																				t1 = mem64[stack + frame.vcnt]
-																				t0 += t1
-																				mem64[stack + frame.tot_v] = t0
-																				t0 = mem64[stack + frame.tot_t]
-																				t1 = mem64[stack + frame.icnt]
-																				t0 += t1
-																				mem64[stack + frame.tot_t] = t0
-																			else
-																				t0 = mem32[mp + abi0.EditMesh.vert_count]
-																				mem64[stack + frame.base_v] = t0
-
-																				// 1. Read POSITION + store rest_xyz (glTF Y-up) & EditMesh verts (Z-up)
-																				a0 = docp
-																				a1 = -1
-																				a2 = mem64[stack + frame.bvs_t]
-																				a3 = mem64[stack + frame.pos_acc]
-																				a4 = 12
-																				addr_stack @a5, frame.abuf
-																				invoke iou.resolve_glb_accessor
-
-																				t0 = 0
-																				mem64[stack + frame.vi] = t0
-																				t1 = mem64[stack + frame.vcnt]
-																				while t0 <u t1 do
-																					addr_stack @a2, frame.abuf
-																					a0 = mem64[a2 + 8]          // stride
-																					a0 *= t0
-																					a1 = mem64[a2 + 0]          // off
-																					a0 += a1
-																					a2 = a0
-																					a2 += 12
-																					a3 = mem64[stack + frame.bin_len]
-																					if a2 >u a3 then
-																						break
-																					end
-																					cur = mem64[stack + frame.bin_p]
-																					cur += a0
-
-																					// Save raw f32[3] rest_xyz for skeletal animation!
-																					a2 = mem64[stack + frame.ex_p]
-																					if a2 ~= 0 then
-																						a3 = mem64[stack + frame.base_v]
-																						a3 += t0
-																						a1 = 12
-																						a3 *= a1
-																						a2 = mem64[a2 + abi0.MeshExtra.rest_xyz]
-																						a2 += a3
-																						a0 = mem32[cur + 0]
-																						mem32[a2 + 0] = a0:32
-																						a0 = mem32[cur + 4]
-																						mem32[a2 + 4] = a0:32
-																						a0 = mem32[cur + 8]
-																						mem32[a2 + 8] = a0:32
-																					end
-
-																					a0 = mem32[cur + 0]
-																					invoke fm.from_f32
-																					mem64[stack + frame.vx] = r0
-																					a0 = mem32[cur + 8]
-																					invoke fm.from_f32
-																					a0 := r0
-																					invoke fm.neg
-																					mem64[stack + frame.vy] = r0
-																					a0 = mem32[cur + 4]
-																					invoke fm.from_f32
-																					mem64[stack + frame.vz] = r0
-
-																					a0 = mp
-																					a1 = mem64[stack + frame.vx]
-																					a2 = mem64[stack + frame.vy]
-																					a3 = mem64[stack + frame.vz]
-																					invoke em.add_vertex
-
-																					t0 = mem64[stack + frame.vi]
-																					t0 += 1
-																					mem64[stack + frame.vi] = t0
-																					t1 = mem64[stack + frame.vcnt]
-																				end
-
-																				// 2. Read TEXCOORD_0 (f32 u, v) into MeshExtra.uv_u / uv_v!
-																				cur = mem64[stack + frame.ex_p]
-																				if cur ~= 0 then
-																					t0 = mem64[stack + frame.uv_acc]
-																					if t0 >=s 0 then
-																						a0 = docp
-																						a1 = -1
-																						a2 = mem64[stack + frame.bvs_t]
-																						a3 = t0
-																						a4 = 8
-																						addr_stack @a5, frame.abuf
-																						invoke iou.resolve_glb_accessor
-																						t0 = 0
-																						mem64[stack + frame.vi] = t0
-																						t1 = mem64[stack + frame.vcnt]
-																						while t0 <u t1 do
-																							addr_stack @a2, frame.abuf
-																							a0 = mem64[a2 + 8]
-																							a0 *= t0
-																							a1 = mem64[a2 + 0]
-																							a0 += a1
-																							a2 = a0
-																							a2 += 8
-																							a3 = mem64[stack + frame.bin_len]
-																							if a2 >u a3 then
-																								break
-																							end
-																							a1 = mem64[stack + frame.bin_p]
-																							a1 += a0
-																							a2 = mem64[stack + frame.base_v]
-																							a2 += t0
-																							a2 <<= 2
-																							a0 = mem32[a1 + 0]
-																							a3 = mem64[cur + abi0.MeshExtra.uv_u]
-																							mem32[a3 + a2] = a0:32
-																							a0 = mem32[a1 + 4]
-																							a3 = mem64[cur + abi0.MeshExtra.uv_v]
-																							mem32[a3 + a2] = a0:32
-																							t0 += 1
-																						end
-																					end
-
-																					// 3. Read JOINTS_0 (u16[4] or u8[4]) into MeshExtra.joints!
-																					t0 = mem64[stack + frame.jnt_acc]
-																					if t0 >=s 0 then
-																						a0 = docp
-																						a1 = -1
-																						a2 = mem64[stack + frame.bvs_t]
-																						a3 = t0
-																						a4 = 0
-																						addr_stack @a5, frame.abuf
-																						invoke iou.resolve_glb_accessor
-																						addr_stack @a2, frame.abuf
-																						a0 = mem64[a2 + iou.GlbAccessor.comp_type]
-																						movi @a1, 5121              // UNSIGNED_BYTE
-																						if a0 == a1 then
-																							// u8[4] respecting byteStride (default 4)
-																							a0 = mem64[a2 + 8]
-																							if a0 <u 4 then
-																								a0 = 4
-																								mem64[a2 + 8] = a0
-																							end
-																							t0 = 0
-																							t1 = mem64[stack + frame.vcnt]
-																							while t0 <u t1 do
-																								addr_stack @a2, frame.abuf
-																								a0 = mem64[a2 + 8]
-																								a0 *= t0
-																								a1 = mem64[a2 + 0]
-																								a0 += a1
-																								a2 = a0
-																								a2 += 4
-																								a3 = mem64[stack + frame.bin_len]
-																								if a2 >u a3 then
-																									break
-																								end
-																								a1 = mem64[stack + frame.bin_p]
-																								a1 += a0
-																								a2 = mem64[stack + frame.base_v]
-																								a2 += t0
-																								a2 <<= 3
-																								a3 = mem64[cur + abi0.MeshExtra.joints]
-																								a3 += a2
-																								a0 = mem8[a1 + 0]
-																								mem16[a3 + 0] = a0
-																								a0 = mem8[a1 + 1]
-																								mem16[a3 + 2] = a0
-																								a0 = mem8[a1 + 2]
-																								mem16[a3 + 4] = a0
-																								a0 = mem8[a1 + 3]
-																								mem16[a3 + 6] = a0
-																								t0 += 1
-																							end
-																						else
-																							// u16[4] respecting byteStride (default 8)
-																							a0 = mem64[a2 + 8]
-																							if a0 <u 8 then
-																								a0 = 8
-																								mem64[a2 + 8] = a0
-																							end
-																							t0 = 0
-																							t1 = mem64[stack + frame.vcnt]
-																							while t0 <u t1 do
-																								addr_stack @a2, frame.abuf
-																								a0 = mem64[a2 + 8]
-																								a0 *= t0
-																								a1 = mem64[a2 + 0]
-																								a0 += a1
-																								a2 = a0
-																								a2 += 8
-																								a3 = mem64[stack + frame.bin_len]
-																								if a2 >u a3 then
-																									break
-																								end
-																								a1 = mem64[stack + frame.bin_p]
-																								a1 += a0
-																								a2 = mem64[stack + frame.base_v]
-																								a2 += t0
-																								a2 <<= 3
-																								a3 = mem64[cur + abi0.MeshExtra.joints]
-																								a0 = mem64[a1 + 0]
-																								mem64[a3 + a2] = a0
-																								t0 += 1
-																							end
-																						end
-																					end
-
-																					// 4. Read WEIGHTS_0 (f32[4]) into MeshExtra.weights!
-																					t0 = mem64[stack + frame.wgt_acc]
-																					if t0 >=s 0 then
-																						a0 = docp
-																						a1 = -1
-																						a2 = mem64[stack + frame.bvs_t]
-																						a3 = t0
-																						a4 = 16
-																						addr_stack @a5, frame.abuf
-																						invoke iou.resolve_glb_accessor
-																						t0 = 0
-																						t1 = mem64[stack + frame.vcnt]
-																						while t0 <u t1 do
-																							addr_stack @a2, frame.abuf
-																							a0 = mem64[a2 + 8]
-																							a0 *= t0
-																							a1 = mem64[a2 + 0]
-																							a0 += a1
-																							a2 = a0
-																							a2 += 16
-																							a3 = mem64[stack + frame.bin_len]
-																							if a2 >u a3 then
-																								break
-																							end
-																							a1 = mem64[stack + frame.bin_p]
-																							a1 += a0
-																							a2 = mem64[stack + frame.base_v]
-																							a2 += t0
-																							a2 <<= 4
-																							a3 = mem64[cur + abi0.MeshExtra.weights]
-																							a3 += a2
-																							a0 = mem64[a1 + 0]
-																							mem64[a3 + 0] = a0
-																							a0 = mem64[a1 + 8]
-																							mem64[a3 + 8] = a0
-																							t0 += 1
-																						end
-																					end
-																				end
-
-																				// 5. Read indices (u16=5123, u32=5125, u8=5121) or non-indexed triangles!
-																				t0 = mem64[stack + frame.idx_acc]
-																				if t0 >=s 0 then
-																					a0 = docp
-																					a1 = -1
-																					a2 = mem64[stack + frame.bvs_t]
-																					a3 = t0
-																					a4 = 2
-																					addr_stack @a5, frame.abuf
-																					invoke iou.resolve_glb_accessor
-
-																					t0 = 0
-																					mem64[stack + frame.vi] = t0
-																					t1 = mem64[stack + frame.icnt]
-																					while t0 <u t1 do
-																						a0 = t0
-																						a0 += 3
-																						if a0 >u t1 then
-																							break
-																						end
-																						addr_stack @a2, frame.abuf
-																						a0 = mem64[a2 + iou.GlbAccessor.comp_type]
-																						movi @a3, 5123
-																						if a0 == a3 then
-																							a0 = t0
-																							a0 <<= 1
-																							a1 = mem64[a2 + 0]
-																							a0 += a1
-																							a2 = a0
-																							a2 += 6
-																							a3 = mem64[stack + frame.bin_len]
-																							if a2 >u a3 then
-																								break
-																							end
-																							a1 = mem64[stack + frame.bin_p]
-																							a1 += a0
-																							a0 = mem16[a1 + 0]
-																							mem64[stack + frame.i0] = a0
-																							a0 = mem16[a1 + 2]
-																							mem64[stack + frame.i1] = a0
-																							a0 = mem16[a1 + 4]
-																							mem64[stack + frame.i2] = a0
-																						else
-																							movi @a3, 5125
-																							if a0 == a3 then
-																								a0 = t0
-																								a0 <<= 2
-																								a1 = mem64[a2 + 0]
-																								a0 += a1
-																								a2 = a0
-																								a2 += 12
-																								a3 = mem64[stack + frame.bin_len]
-																								if a2 >u a3 then
-																									break
-																								end
-																								a1 = mem64[stack + frame.bin_p]
-																								a1 += a0
-																								a0 = mem32[a1 + 0]
-																								mem64[stack + frame.i0] = a0
-																								a0 = mem32[a1 + 4]
-																								mem64[stack + frame.i1] = a0
-																								a0 = mem32[a1 + 8]
-																								mem64[stack + frame.i2] = a0
-																							else
-																								a0 = t0
-																								a1 = mem64[a2 + 0]
-																								a0 += a1
-																								a2 = a0
-																								a2 += 3
-																								a3 = mem64[stack + frame.bin_len]
-																								if a2 >u a3 then
-																									break
-																								end
-																								a1 = mem64[stack + frame.bin_p]
-																								a1 += a0
-																								a0 = mem8[a1 + 0]
-																								mem64[stack + frame.i0] = a0
-																								a0 = mem8[a1 + 1]
-																								mem64[stack + frame.i1] = a0
-																								a0 = mem8[a1 + 2]
-																								mem64[stack + frame.i2] = a0
-																							end
-																						end
-
-																						t1 = mem64[stack + frame.vcnt]
-																						a1 = mem64[stack + frame.i0]
-																						a2 = mem64[stack + frame.i1]
-																						a3 = mem64[stack + frame.i2]
-																						if a1 <u t1 then
-																							if a2 <u t1 then
-																								if a3 <u t1 then
-																									t0 = mem64[stack + frame.base_v]
-																									a1 += t0
-																									a2 += t0
-																									a3 += t0
-																									a0 = mp
-																									a4 = mem64[stack + frame.prim_mat]
-																									invoke em.add_triangle
-																								end
-																							end
-																						end
-
-																						t0 = mem64[stack + frame.vi]
-																						t0 += 3
-																						mem64[stack + frame.vi] = t0
-																						t1 = mem64[stack + frame.icnt]
-																					end
-																				else
-																					t0 = 0
-																					mem64[stack + frame.vi] = t0
-																					t1 = mem64[stack + frame.vcnt]
-																					while t0 <u t1 do
-																						a0 = t0
-																						a0 += 3
-																						if a0 >u t1 then
-																							break
-																						end
-																						a1 = mem64[stack + frame.base_v]
-																						a1 += t0
-																						a2 = a1
-																						a2 += 1
-																						a3 = a1
-																						a3 += 2
-																						a0 = mp
-																						a4 = mem64[stack + frame.prim_mat]
-																						invoke em.add_triangle
-																						t0 = mem64[stack + frame.vi]
-																						t0 += 3
-																						mem64[stack + frame.vi] = t0
-																						t1 = mem64[stack + frame.vcnt]
-																					end
-																				end
-																			end
-																		end
-
-																		a0 = docp
-																		a1 = mem64[stack + frame.pr_tok]
-																		invoke js.next
-																		mem64[stack + frame.pr_tok] = r0
-																		t0 = r0
 																	end
 																end
 
-																a0 = docp
-																a1 = mem64[stack + frame.m_tok]
-																invoke js.next
-																mem64[stack + frame.m_tok] = r0
-																t0 = r0
-															end
+																// 5. Read indices (u16=5123, u32=5125, u8=5121) or non-indexed triangles!
+																t0 = mem64[stack + frame.idx_acc]
+																if t0 >=s 0 then
+																	a0 = docp
+																	a1 = -1
+																	a2 = mem64[stack + frame.bvs_t]
+																	a3 = t0
+																	a4 = 2
+																	addr_stack @a5, frame.abuf
+																	invoke iou.resolve_glb_accessor
 
-															pass += 1
-														end
+																	t0 = 0
+																	mem64[stack + frame.vi] = t0
+																	t1 = mem64[stack + frame.icnt]
+																	while t0 <u t1 do
+																		a0 = t0
+																		a0 += 3
+																		if a0 >u t1 then
+																			break
+																		end
+																		addr_stack @a2, frame.abuf
+																		a0 = mem64[a2 + iou.GlbAccessor.comp_type]
+																		movi @a3, 5123
+																		if a0 == a3 then
+																			a0 = t0
+																			a0 <<= 1
+																			a1 = mem64[a2 + 0]
+																			a0 += a1
+																			a2 = a0
+																			a2 += 6
+																			a3 = mem64[stack + frame.bin_len]
+																			if a2 >u a3 then
+																				break
+																			end
+																			a1 = mem64[stack + frame.bin_p]
+																			a1 += a0
+																			a0 = mem16[a1 + 0]
+																			mem64[stack + frame.i0] = a0
+																			a0 = mem16[a1 + 2]
+																			mem64[stack + frame.i1] = a0
+																			a0 = mem16[a1 + 4]
+																			mem64[stack + frame.i2] = a0
+																		else
+																			movi @a3, 5125
+																			if a0 == a3 then
+																				a0 = t0
+																				a0 <<= 2
+																				a1 = mem64[a2 + 0]
+																				a0 += a1
+																				a2 = a0
+																				a2 += 12
+																				a3 = mem64[stack + frame.bin_len]
+																				if a2 >u a3 then
+																					break
+																				end
+																				a1 = mem64[stack + frame.bin_p]
+																				a1 += a0
+																				a0 = mem32[a1 + 0]
+																				mem64[stack + frame.i0] = a0
+																				a0 = mem32[a1 + 4]
+																				mem64[stack + frame.i1] = a0
+																				a0 = mem32[a1 + 8]
+																				mem64[stack + frame.i2] = a0
+																			else
+																				a0 = t0
+																				a1 = mem64[a2 + 0]
+																				a0 += a1
+																				a2 = a0
+																				a2 += 3
+																				a3 = mem64[stack + frame.bin_len]
+																				if a2 >u a3 then
+																					break
+																				end
+																				a1 = mem64[stack + frame.bin_p]
+																				a1 += a0
+																				a0 = mem8[a1 + 0]
+																				mem64[stack + frame.i0] = a0
+																				a0 = mem8[a1 + 1]
+																				mem64[stack + frame.i1] = a0
+																				a0 = mem8[a1 + 2]
+																				mem64[stack + frame.i2] = a0
+																			end
+																		end
 
-														t0 = mem32[mp + abi0.EditMesh.tri_count]
-														if t0 >u 0 then
-															t0 = abi0.REGI_OK
-															mem64[stack + frame.res] = t0
-														else
-															a0 = mem64[stack + frame.ex_p]
-															if a0 ~= 0 then
-																a1 = mem64[a0 + abi0.MeshExtra.skin_map_size]
-																if a1 ~= 0 then
-																	invoke vm.free
+																		t1 = mem64[stack + frame.vcnt]
+																		a1 = mem64[stack + frame.i0]
+																		a2 = mem64[stack + frame.i1]
+																		a3 = mem64[stack + frame.i2]
+																		if a1 <u t1 then
+																			if a2 <u t1 then
+																				if a3 <u t1 then
+																					t0 = mem64[stack + frame.base_v]
+																					a1 += t0
+																					a2 += t0
+																					a3 += t0
+																					a0 = mp
+																					a4 = mem64[stack + frame.prim_mat]
+																					invoke em.add_triangle
+																				end
+																			end
+																		end
+
+																		t0 = mem64[stack + frame.vi]
+																		t0 += 3
+																		mem64[stack + frame.vi] = t0
+																		t1 = mem64[stack + frame.icnt]
+																	end
+																else
+																	t0 = 0
+																	mem64[stack + frame.vi] = t0
+																	t1 = mem64[stack + frame.vcnt]
+																	while t0 <u t1 do
+																		a0 = t0
+																		a0 += 3
+																		if a0 >u t1 then
+																			break
+																		end
+																		a1 = mem64[stack + frame.base_v]
+																		a1 += t0
+																		a2 = a1
+																		a2 += 1
+																		a3 = a1
+																		a3 += 2
+																		a0 = mp
+																		a4 = mem64[stack + frame.prim_mat]
+																		invoke em.add_triangle
+																		t0 = mem64[stack + frame.vi]
+																		t0 += 3
+																		mem64[stack + frame.vi] = t0
+																		t1 = mem64[stack + frame.vcnt]
+																	end
 																end
-																t0 = 0
-																mem64[stack + frame.ex_p] = t0
 															end
-															a0 = mp
-															invoke em.free
 														end
-													end
-													end
+
+														a0 = docp
+														a1 = mem64[stack + frame.pr_tok]
+														invoke js.next
+														mem64[stack + frame.pr_tok] = r0
+														t0 = r0
 													end
 												end
 
-												a0 = mem64[stack + frame.tok_p]
-												movi @a1, GLB_TOKS_BYTES
-												invoke vm.free
+												a0 = docp
+												a1 = mem64[stack + frame.m_tok]
+												invoke js.next
+												mem64[stack + frame.m_tok] = r0
+												t0 = r0
+											end
+
+											pass += 1
+										end
+
+										t0 = mem32[mp + abi0.EditMesh.tri_count]
+										if t0 >u 0 then
+											t0 = abi0.REGI_OK
+											mem64[stack + frame.res] = t0
+										else
+											a0 = mem64[stack + frame.ex_p]
+											if a0 ~= 0 then
+												a1 = mem64[a0 + abi0.MeshExtra.skin_map_size]
+												if a1 ~= 0 then
+													invoke vm.free
+												end
+												t0 = 0
+												mem64[stack + frame.ex_p] = t0
+											end
+											a0 = mp
+											invoke em.free
+										end
+									end
+								end
+							end
+						end
+
+						a0 = mem64[stack + frame.tok_p]
+						movi @a1, GLB_TOKS_BYTES
+						invoke vm.free
 					end
 				end
 			end
@@ -1077,144 +1077,144 @@ load_png_texture_slot_jailed:
 					a0 = mem64[stack + frame.nread]
 					if a0 >=u 32 then
 
-											// Compute exact page-aligned RGBA buffer size from PNG IHDR (w, h at +16..23), capped at 16 MiB
-											t0 = 0
-											mem64[stack + frame.tex_sz] = t0
-											a0 = mem64[stack + frame.nread]
-											if a0 >=u 24 then
-												a1 = mem64[stack + frame.m_p]
-												t0 = mem8[a1 + 16]
-												t0 <<= 24
-												a2 = mem8[a1 + 17]
-												a2 <<= 16
-												t0 |= a2
-												a2 = mem8[a1 + 18]
-												a2 <<= 8
-												t0 |= a2
-												a2 = mem8[a1 + 19]
-												t0 |= a2                    // w
-												t1 = mem8[a1 + 20]
-												t1 <<= 24
-												a2 = mem8[a1 + 21]
-												a2 <<= 16
-												t1 |= a2
-												a2 = mem8[a1 + 22]
-												a2 <<= 8
-												t1 |= a2
-												a2 = mem8[a1 + 23]
-												t1 |= a2                    // h
-												if t0 >u 0 then
-													if t1 >u 0 then
-														movi @a2, 4096
-														if t0 <=u a2 then
-															if t1 <=u a2 then
-																t0 *= t1
-																t0 <<= 2
-																movi @a2, 16777216
-																if t0 <=u a2 then
-																	t0 += 4095
-																	movi @a2, 0xFFFFFFFFFFFFF000
-																	t0 &= a2
-																	mem64[stack + frame.tex_sz] = t0
-																end
-															end
-														end
-													end
+						// Compute exact page-aligned RGBA buffer size from PNG IHDR (w, h at +16..23), capped at 16 MiB
+						t0 = 0
+						mem64[stack + frame.tex_sz] = t0
+						a0 = mem64[stack + frame.nread]
+						if a0 >=u 24 then
+							a1 = mem64[stack + frame.m_p]
+							t0 = mem8[a1 + 16]
+							t0 <<= 24
+							a2 = mem8[a1 + 17]
+							a2 <<= 16
+							t0 |= a2
+							a2 = mem8[a1 + 18]
+							a2 <<= 8
+							t0 |= a2
+							a2 = mem8[a1 + 19]
+							t0 |= a2                    // w
+							t1 = mem8[a1 + 20]
+							t1 <<= 24
+							a2 = mem8[a1 + 21]
+							a2 <<= 16
+							t1 |= a2
+							a2 = mem8[a1 + 22]
+							a2 <<= 8
+							t1 |= a2
+							a2 = mem8[a1 + 23]
+							t1 |= a2                    // h
+							if t0 >u 0 then
+								if t1 >u 0 then
+									movi @a2, 4096
+									if t0 <=u a2 then
+										if t1 <=u a2 then
+											t0 *= t1
+											t0 <<= 2
+											movi @a2, 16777216
+											if t0 <=u a2 then
+												t0 += 4095
+												movi @a2, 0xFFFFFFFFFFFFF000
+												t0 &= a2
+												mem64[stack + frame.tex_sz] = t0
+											end
+										end
+									end
+								end
+							end
+						end
+
+						t0 = mem64[stack + frame.tex_sz]
+						if t0 >u 0 then
+							// Allocate 4 MiB PNG decode scratch + exact-sized RGBA texture buffer
+							movi @a0, 4194304
+							invoke vm.alloc_rw
+							if r0 ~= 0 then
+								mem64[stack + frame.scr_p] = r0
+								a0 = mem64[stack + frame.tex_sz]
+								invoke vm.alloc_rw
+								if r0 ~= 0 then
+									mem64[stack + frame.tex_p] = r0
+									addr_stack @t0, frame.pscr
+									t1 = mem64[stack + frame.scr_p]
+									mem64[t0 + png.PngScratch.buf] = t1
+									movi @t1, 4194304
+									mem64[t0 + png.PngScratch.cap] = t1
+
+									a0 = mem64[stack + frame.m_p]
+									a1 = mem64[stack + frame.nread]
+									a2 = mem64[stack + frame.tex_p]
+									a3 = mem64[stack + frame.tex_sz]
+									addr_stack @a4, frame.pinfo
+									addr_stack @a5, frame.pscr
+									invoke png.decode
+									if r0 ~= 0 then
+										t0 = mem64[mp + abi0.EditMesh.name_off]
+										a1 = mem64[stack + frame.slot]
+										if a1 == 0 then
+											a0 = mem64[t0 + abi0.MeshExtra.tex_rgba]
+											a1 = mem64[t0 + abi0.MeshExtra.tex_map_size]
+											if a0 ~= 0 then
+												if a1 ~= 0 then
+													invoke vm.free
 												end
 											end
-
-											t0 = mem64[stack + frame.tex_sz]
-											if t0 >u 0 then
-											// Allocate 4 MiB PNG decode scratch + exact-sized RGBA texture buffer
-											movi @a0, 4194304
-											invoke vm.alloc_rw
-											if r0 ~= 0 then
-												mem64[stack + frame.scr_p] = r0
-												a0 = mem64[stack + frame.tex_sz]
-												invoke vm.alloc_rw
-												if r0 ~= 0 then
-													mem64[stack + frame.tex_p] = r0
-													addr_stack @t0, frame.pscr
-													t1 = mem64[stack + frame.scr_p]
-													mem64[t0 + png.PngScratch.buf] = t1
-													movi @t1, 4194304
-													mem64[t0 + png.PngScratch.cap] = t1
-
-													a0 = mem64[stack + frame.m_p]
-													a1 = mem64[stack + frame.nread]
-													a2 = mem64[stack + frame.tex_p]
-													a3 = mem64[stack + frame.tex_sz]
-													addr_stack @a4, frame.pinfo
-													addr_stack @a5, frame.pscr
-													invoke png.decode
-													if r0 ~= 0 then
-														t0 = mem64[mp + abi0.EditMesh.name_off]
-														a1 = mem64[stack + frame.slot]
-														if a1 == 0 then
-															a0 = mem64[t0 + abi0.MeshExtra.tex_rgba]
-															a1 = mem64[t0 + abi0.MeshExtra.tex_map_size]
-															if a0 ~= 0 then
-																if a1 ~= 0 then
-																	invoke vm.free
-																end
-															end
-															t0 = mem64[mp + abi0.EditMesh.name_off]
-															t1 = mem64[stack + frame.tex_p]
-															mem64[t0 + abi0.MeshExtra.tex_rgba] = t1
-															addr_stack @a0, frame.pinfo
-															t1 = mem32[a0 + png.PngInfo.width]
-															mem32[t0 + abi0.MeshExtra.tex_w] = t1:32
-															t1 = mem32[a0 + png.PngInfo.height]
-															mem32[t0 + abi0.MeshExtra.tex_h] = t1:32
-															t1 = mem64[stack + frame.tex_sz]
-															mem64[t0 + abi0.MeshExtra.tex_map_size] = t1
-															res = abi0.REGI_OK
-														elseif a1 <=u 3 then
-															a1 -= 1
-															a2 = 24
-															a1 *= a2
-															t0 += abi0.MeshExtra.tex_extra
-															t0 += a1
-															a0 = mem64[t0 + 0]
-															a1 = mem64[t0 + 16]
-															if a0 ~= 0 then
-																if a1 ~= 0 then
-																	invoke vm.free
-																end
-															end
-															t0 = mem64[mp + abi0.EditMesh.name_off]
-															a1 = mem64[stack + frame.slot]
-															a1 -= 1
-															a2 = 24
-															a1 *= a2
-															t0 += abi0.MeshExtra.tex_extra
-															t0 += a1
-															t1 = mem64[stack + frame.tex_p]
-															mem64[t0 + 0] = t1
-															addr_stack @a0, frame.pinfo
-															t1 = mem32[a0 + png.PngInfo.width]
-															mem32[t0 + 8] = t1:32
-															t1 = mem32[a0 + png.PngInfo.height]
-															mem32[t0 + 12] = t1:32
-															t1 = mem64[stack + frame.tex_sz]
-															mem64[t0 + 16] = t1
-															res = abi0.REGI_OK
-														else
-															a0 = mem64[stack + frame.tex_p]
-															a1 = mem64[stack + frame.tex_sz]
-															invoke vm.free
-														end
-													else
-														a0 = mem64[stack + frame.tex_p]
-														a1 = mem64[stack + frame.tex_sz]
-														invoke vm.free
-													end
+											t0 = mem64[mp + abi0.EditMesh.name_off]
+											t1 = mem64[stack + frame.tex_p]
+											mem64[t0 + abi0.MeshExtra.tex_rgba] = t1
+											addr_stack @a0, frame.pinfo
+											t1 = mem32[a0 + png.PngInfo.width]
+											mem32[t0 + abi0.MeshExtra.tex_w] = t1:32
+											t1 = mem32[a0 + png.PngInfo.height]
+											mem32[t0 + abi0.MeshExtra.tex_h] = t1:32
+											t1 = mem64[stack + frame.tex_sz]
+											mem64[t0 + abi0.MeshExtra.tex_map_size] = t1
+											res = abi0.REGI_OK
+										elseif a1 <=u 3 then
+											a1 -= 1
+											a2 = 24
+											a1 *= a2
+											t0 += abi0.MeshExtra.tex_extra
+											t0 += a1
+											a0 = mem64[t0 + 0]
+											a1 = mem64[t0 + 16]
+											if a0 ~= 0 then
+												if a1 ~= 0 then
+													invoke vm.free
 												end
-												a0 = mem64[stack + frame.scr_p]
-												movi @a1, 4194304
-												invoke vm.free
 											end
-											end
+											t0 = mem64[mp + abi0.EditMesh.name_off]
+											a1 = mem64[stack + frame.slot]
+											a1 -= 1
+											a2 = 24
+											a1 *= a2
+											t0 += abi0.MeshExtra.tex_extra
+											t0 += a1
+											t1 = mem64[stack + frame.tex_p]
+											mem64[t0 + 0] = t1
+											addr_stack @a0, frame.pinfo
+											t1 = mem32[a0 + png.PngInfo.width]
+											mem32[t0 + 8] = t1:32
+											t1 = mem32[a0 + png.PngInfo.height]
+											mem32[t0 + 12] = t1:32
+											t1 = mem64[stack + frame.tex_sz]
+											mem64[t0 + 16] = t1
+											res = abi0.REGI_OK
+										else
+											a0 = mem64[stack + frame.tex_p]
+											a1 = mem64[stack + frame.tex_sz]
+											invoke vm.free
+										end
+									else
+										a0 = mem64[stack + frame.tex_p]
+										a1 = mem64[stack + frame.tex_sz]
+										invoke vm.free
+									end
+								end
+								a0 = mem64[stack + frame.scr_p]
+								movi @a1, 4194304
+								invoke vm.free
+							end
+						end
 					end
 
 					a0 = mem64[stack + frame.m_p]

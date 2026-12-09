@@ -6,7 +6,6 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/math_f64_bits.asm" as fb
 import "std/gfx/math3d_f64.asm" as m3d
@@ -549,9 +548,9 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_mesh:   reserve abi0.EditMesh, align=64
-	g_inv:    reserve abi0.MeshInvariants, align=64
-	g_stroke: reserve drw.DrawStroke, align=64
-	g_pts:    reserve u8[1024], align=16
+g_mesh:   reserve abi0.EditMesh, align=64
+g_inv:    reserve abi0.MeshInvariants, align=64
+g_stroke: reserve drw.DrawStroke, align=64
+g_pts:    reserve u8[1024], align=16
 mem_end:
 end

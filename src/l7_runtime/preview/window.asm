@@ -17,7 +17,6 @@
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
-import "l2_core/store.asm" as store
 import "l3_domain/sdf/grid_sdf.asm" as gsdf
 import "l4_render/studio.asm" as studio
 import "l5_lang/eval.asm" as ev
@@ -1361,7 +1360,7 @@ _nwin_render_and_present:
 			t0 = 1
 			mem32[np + NativePreview.frame_drawn] = t0:32
 
-		.hud_present:
+			.hud_present:
 			// 6. Toggleable 20px top HUD overlay (std/gfx/font5x7.asm)
 			t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.hud_visible]
 			if t0 ~= 0 then
@@ -1424,549 +1423,549 @@ _nwin_poll_input:
 				addr_stack @a0, frame.ev
 				t0 = mem32[a0 + wl.InputEvent.type]
 				match t0
-				when wl.WIN_EV_EXPOSE, wl.WIN_EV_CONFIGURE then
-					t0 = 0x1F
-					mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
-					dirty = 1
-				when wl.WIN_EV_BUTTON then
-					t1 = mem32[a0 + wl.InputEvent.val]
-					a1 = mem64[stack + frame.inp_p]
-					if t1 == 1 then
-						// Mouse button press: lock active quadrant, update focused_quad, start coarse drag!
-						a2 = mem32[a1 + wl.LinuxInput.mouse_x]
-						a3 = mem32[a1 + wl.LinuxInput.mouse_y]
-						mem32[np + NativePreview.last_mx] = a2:32
-						mem32[np + NativePreview.last_my] = a3:32
-
-						a0 = np
-						a1 = a2
-						a2 = a3
-						invoke _nwin_hover_quad
-						mem32[np + NativePreview.drag_quad] = r0:32
-						mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad] = r0
-
-						// LMB (bit 0) -> orbit (1); RMB/MMB (bits 1|2) -> pan (2)
-						a1 = mem64[stack + frame.inp_p]
-						t0 = mem32[a1 + wl.LinuxInput.mouse_buttons]
-						t1 = t0
-						t1 &= 6
-						if t1 ~= 0 then
-							t0 = 2
-						else
-							t0 = 1
-						end
-						mem32[np + NativePreview.drag_mode] = t0:32
-
-						// Coarse 2x2 step during interactive drag
-						t0 = 2
-						mem32[np + NativePreview.sdf_step] = t0:32
-						t0 = 0
-						mem32[np + NativePreview.refine_pending] = t0:32
-
+					when wl.WIN_EV_EXPOSE, wl.WIN_EV_CONFIGURE then
 						t0 = 0x1F
 						mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
 						dirty = 1
-					else
-						t0 = mem32[a1 + wl.LinuxInput.mouse_buttons]
-						t0 &= 7
-						if t0 == 0 then
-							t1 = mem32[np + NativePreview.drag_mode]
-							mem32[np + NativePreview.drag_mode] = t0:32
-							if t1 ~= 0 then
-								// Drag release: restore fine sdf_step=1 & schedule refinement pass!
-								t0 = 1
-								mem32[np + NativePreview.sdf_step] = t0:32
-								mem32[np + NativePreview.refine_pending] = t0:32
-								t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
-								t0 |= 0x0F
-								mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
-								dirty = 1
-							end
-						end
-					end
+					when wl.WIN_EV_BUTTON then
+						t1 = mem32[a0 + wl.InputEvent.val]
+						a1 = mem64[stack + frame.inp_p]
+						if t1 == 1 then
+							// Mouse button press: lock active quadrant, update focused_quad, start coarse drag!
+							a2 = mem32[a1 + wl.LinuxInput.mouse_x]
+							a3 = mem32[a1 + wl.LinuxInput.mouse_y]
+							mem32[np + NativePreview.last_mx] = a2:32
+							mem32[np + NativePreview.last_my] = a3:32
 
-				when wl.WIN_EV_MOTION then
-					a1 = mem32[a0 + wl.InputEvent.val]      // x (i32)
-					a2 = mem32[a0 + wl.InputEvent.aux]      // y (i32)
-					// Sign-extend dx = x - last_mx, dy = y - last_my
-					t0 = mem32[np + NativePreview.last_mx]
-					a3 = a1
-					a3 -= t0
-					a3 <<= 32
-					if a3 <s 0 then
-						a3 = -a3
-						a3 >>= 32
-						a3 = -a3
-					else
-						a3 >>= 32
-					end
-					mem64[stack + frame.dx] = a3
-
-					t0 = mem32[np + NativePreview.last_my]
-					a3 = a2
-					a3 -= t0
-					a3 <<= 32
-					if a3 <s 0 then
-						a3 = -a3
-						a3 >>= 32
-						a3 = -a3
-					else
-						a3 >>= 32
-					end
-					mem64[stack + frame.dy] = a3
-
-					mem32[np + NativePreview.last_mx] = a1:32
-					mem32[np + NativePreview.last_my] = a2:32
-
-					// Update focused_quad on hover (only mark dirty when crossing quadrant boundary)
-					t0 = mem32[np + NativePreview.drag_mode]
-					if t0 == 0 then
-						a0 = np
-						invoke _nwin_hover_quad
-						t1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
-						if r0 ~= t1 then
+							a0 = np
+							a1 = a2
+							a2 = a3
+							invoke _nwin_hover_quad
+							mem32[np + NativePreview.drag_quad] = r0:32
 							mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad] = r0
+
+							// LMB (bit 0) -> orbit (1); RMB/MMB (bits 1|2) -> pan (2)
+							a1 = mem64[stack + frame.inp_p]
+							t0 = mem32[a1 + wl.LinuxInput.mouse_buttons]
+							t1 = t0
+							t1 &= 6
+							if t1 ~= 0 then
+								t0 = 2
+							else
+								t0 = 1
+							end
+							mem32[np + NativePreview.drag_mode] = t0:32
+
+							// Coarse 2x2 step during interactive drag
+							t0 = 2
+							mem32[np + NativePreview.sdf_step] = t0:32
+							t0 = 0
+							mem32[np + NativePreview.refine_pending] = t0:32
+
 							t0 = 0x1F
 							mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
 							dirty = 1
-						end
-					else
-						if t0 == 1 then
-							// FREE ORBIT (synced across cam_sync_mask if drag_quad bit is set!)
-							a0 = mem64[stack + frame.dx]
-							invoke fm.from_i64
-							a0 := r0
-							movi @a1, 0x3F80624DD2F1A9FC    // 0.008
-							invoke fm.mul
-							mem64[stack + frame.dyaw] = r0
-
-							a0 = mem64[stack + frame.dy]
-							invoke fm.from_i64
-							a0 := r0
-							movi @a1, 0x3F80624DD2F1A9FC    // 0.008
-							invoke fm.mul
-							mem64[stack + frame.dpitch] = r0
-
-							a0 = np
-							a1 = mem32[np + NativePreview.drag_quad]
-							a2 = mem64[stack + frame.dyaw]
-							a3 = mem64[stack + frame.dpitch]
-							invoke _nwin_apply_orbit_sync
-							dirty = 1
 						else
-							// FREE PAN along this quadrant's camera right/up vectors (scaled inversely by zoom!)
-							a1 = mem32[np + NativePreview.drag_quad]
-							a1 &= 3
-							mem64[stack + frame.fq_tmp] = a1
-							a1 <<= 6                        // * 64 B (QuadCam.SIZE)
-							qc = np
-							qc += NativePreview.quad_cams
-							qc += a1
-
-							movi @a0, 0x3F747AE147AE147B    // 0.005 world units/px
-							a1 = mem64[qc + studio.QuadCam.zoom]
-							invoke fm.div
-							mem64[stack + frame.pstep] = r0
-
-							a0 = mem64[stack + frame.dx]
-							invoke fm.from_i64
-							a0 := r0
-							a1 = mem64[stack + frame.pstep]
-							invoke fm.mul
-							mem64[stack + frame.fdx] = r0
-
-							a0 = mem64[stack + frame.dy]
-							invoke fm.from_i64
-							a0 := r0
-							a1 = mem64[stack + frame.pstep]
-							invoke fm.mul
-							mem64[stack + frame.fdy] = r0
-
-							a0 = mem64[qc + studio.QuadCam.yaw]
-							invoke fm.cos
-							mem64[stack + frame.cy] = r0
-							a0 = mem64[qc + studio.QuadCam.yaw]
-							invoke fm.sin
-							mem64[stack + frame.sy] = r0
-							a0 = mem64[qc + studio.QuadCam.pitch]
-							invoke fm.cos
-							mem64[stack + frame.cp] = r0
-							a0 = mem64[qc + studio.QuadCam.pitch]
-							invoke fm.sin
-							mem64[stack + frame.sp] = r0
-
-							// pan_x -= fdx * cy + fdy * sp * sy
-							a0 = mem64[stack + frame.fdx]
-							a1 = mem64[stack + frame.cy]
-							invoke fm.mul
-							a1 = r0
-							a0 = mem64[qc + studio.QuadCam.pan_x]
-							invoke fm.sub
-							mem64[qc + studio.QuadCam.pan_x] = r0
-
-							a0 = mem64[stack + frame.fdy]
-							a1 = mem64[stack + frame.sp]
-							invoke fm.mul
-							a0 := r0
-							a1 = mem64[stack + frame.sy]
-							invoke fm.mul
-							a1 = r0
-							a0 = mem64[qc + studio.QuadCam.pan_x]
-							invoke fm.sub
-							mem64[qc + studio.QuadCam.pan_x] = r0
-
-							// pan_y -= fdx * sy - fdy * sp * cy
-							a0 = mem64[stack + frame.fdx]
-							a1 = mem64[stack + frame.sy]
-							invoke fm.mul
-							a1 = r0
-							a0 = mem64[qc + studio.QuadCam.pan_y]
-							invoke fm.sub
-							mem64[qc + studio.QuadCam.pan_y] = r0
-
-							a0 = mem64[stack + frame.fdy]
-							a1 = mem64[stack + frame.sp]
-							invoke fm.mul
-							a0 := r0
-							a1 = mem64[stack + frame.cy]
-							invoke fm.mul
-							a0 := r0
-							a1 = mem64[qc + studio.QuadCam.pan_y]
-							invoke fm.add
-							mem64[qc + studio.QuadCam.pan_y] = r0
-
-							// pan_z += fdy * cp
-							a0 = mem64[stack + frame.fdy]
-							a1 = mem64[stack + frame.cp]
-							invoke fm.mul
-							a0 := r0
-							a1 = mem64[qc + studio.QuadCam.pan_z]
-							invoke fm.add
-							mem64[qc + studio.QuadCam.pan_z] = r0
-
-							// Mark dragged quadrant dirty
-							t1 = mem64[stack + frame.fq_tmp]
-							t0 = 1
-							while t1 >u 0 do
-								t0 <<= 1
-								t1 -= 1
+							t0 = mem32[a1 + wl.LinuxInput.mouse_buttons]
+							t0 &= 7
+							if t0 == 0 then
+								t1 = mem32[np + NativePreview.drag_mode]
+								mem32[np + NativePreview.drag_mode] = t0:32
+								if t1 ~= 0 then
+									// Drag release: restore fine sdf_step=1 & schedule refinement pass!
+									t0 = 1
+									mem32[np + NativePreview.sdf_step] = t0:32
+									mem32[np + NativePreview.refine_pending] = t0:32
+									t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
+									t0 |= 0x0F
+									mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
+									dirty = 1
+								end
 							end
-							t1 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
-							t1 |= t0
-							mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t1
-							dirty = 1
 						end
-					end
 
-				when wl.WIN_EV_SCROLL then
-					t1 = mem32[a0 + wl.InputEvent.code]
-					if t1 == 0 then
-						a3 = mem32[a0 + wl.InputEvent.val]
-						a3 <<= 32                           // sign bit in bit 63
+					when wl.WIN_EV_MOTION then
+						a1 = mem32[a0 + wl.InputEvent.val]      // x (i32)
+						a2 = mem32[a0 + wl.InputEvent.aux]      // y (i32)
+						// Sign-extend dx = x - last_mx, dy = y - last_my
+						t0 = mem32[np + NativePreview.last_mx]
+						a3 = a1
+						a3 -= t0
+						a3 <<= 32
+						if a3 <s 0 then
+							a3 = -a3
+							a3 >>= 32
+							a3 = -a3
+						else
+							a3 >>= 32
+						end
+						mem64[stack + frame.dx] = a3
+
+						t0 = mem32[np + NativePreview.last_my]
+						a3 = a2
+						a3 -= t0
+						a3 <<= 32
+						if a3 <s 0 then
+							a3 = -a3
+							a3 >>= 32
+							a3 = -a3
+						else
+							a3 >>= 32
+						end
 						mem64[stack + frame.dy] = a3
 
-						a1 = mem64[stack + frame.inp_p]
-						a0 = np
-						a2 = mem32[a1 + wl.LinuxInput.mouse_y]
-						a1 = mem32[a1 + wl.LinuxInput.mouse_x]
-						invoke _nwin_hover_quad
-						mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad] = r0
+						mem32[np + NativePreview.last_mx] = a1:32
+						mem32[np + NativePreview.last_my] = a2:32
 
-						a1 = r0
-						a0 = np
-						a3 = mem64[stack + frame.dy]
-						if a3 <s 0 then
-							movi @a2, 0x3FF1EB851EB851EC    // * 1.12 (zoom in)
+						// Update focused_quad on hover (only mark dirty when crossing quadrant boundary)
+						t0 = mem32[np + NativePreview.drag_mode]
+						if t0 == 0 then
+							a0 = np
+							invoke _nwin_hover_quad
+							t1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
+							if r0 ~= t1 then
+								mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad] = r0
+								t0 = 0x1F
+								mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
+								dirty = 1
+							end
 						else
-							movi @a2, 0x3FEC7AE147AE147B    // * 0.89 (zoom out)
-						end
-						invoke _nwin_apply_zoom_sync
-						dirty = 1
-					end
+							if t0 == 1 then
+								// FREE ORBIT (synced across cam_sync_mask if drag_quad bit is set!)
+								a0 = mem64[stack + frame.dx]
+								invoke fm.from_i64
+								a0 := r0
+								movi @a1, 0x3F80624DD2F1A9FC    // 0.008
+								invoke fm.mul
+								mem64[stack + frame.dyaw] = r0
 
-				when wl.WIN_EV_KEY then
-					t1 = mem32[a0 + wl.InputEvent.val]
-					if t1 == 1 then
-						t0 = mem32[a0 + wl.InputEvent.code]
-						match t0
-						when wl.LINUX_KEY_SPACE then
-							// Pause / resume animation
-							t1 = mem32[np + NativePreview.anim_paused]
-							t1 ^= 1
-							mem32[np + NativePreview.anim_paused] = t1:32
-							dirty = 1
-						when NWIN_KEY_TAB then
-							// Cycle ws_kind = (ws_kind + 1) % WS_KIND_COUNT on focused_quad!
-							a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
-							a1 &= 3
-							a2 = a1
-							a2 <<= 7
-							a2 += np
-							a2 += NativePreview.layout
-							t1 = mem8[a2 + pev.QuadSlot.ws_kind]
-							t1 += 1
-							if t1 >=u pev.WS_KIND_COUNT then
-								t1 = 0
-							end
-							mem8[a2 + pev.QuadSlot.ws_kind] = t1
+								a0 = mem64[stack + frame.dy]
+								invoke fm.from_i64
+								a0 := r0
+								movi @a1, 0x3F80624DD2F1A9FC    // 0.008
+								invoke fm.mul
+								mem64[stack + frame.dpitch] = r0
 
-							t0 = 1
-							while a1 >u 0 do
-								t0 <<= 1
-								a1 -= 1
-							end
-							t0 |= 0x10                      // + HUD dirty
-							t1 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
-							t1 |= t0
-							mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t1
-							dirty = 1
-						when wl.LINUX_KEY_1 then
-							a0 = np
-							a0 += NativePreview.layout
-							a1 = pev.PRESET_CLASSIC_QUAD
-							invoke pev.layout_apply_preset
-							dirty = 1
-						when wl.LINUX_KEY_2 then
-							a0 = np
-							a0 += NativePreview.layout
-							a1 = pev.PRESET_MODELING
-							invoke pev.layout_apply_preset
-							dirty = 1
-						when wl.LINUX_KEY_3 then
-							a0 = np
-							a0 += NativePreview.layout
-							a1 = pev.PRESET_AGENT_DIFF
-							invoke pev.layout_apply_preset
-							dirty = 1
-						when wl.LINUX_KEY_4 then
-							a0 = np
-							a0 += NativePreview.layout
-							a1 = pev.PRESET_LOOKDEV
-							invoke pev.layout_apply_preset
-							dirty = 1
-						when wl.LINUX_KEY_5 then
-							a0 = np
-							a0 += NativePreview.layout
-							a1 = pev.PRESET_MULTI_REV
-							invoke pev.layout_apply_preset
-							a0 = np
-							a0 += NativePreview.layout
-							a1 = mem64[np + NativePreview.st]
-							invoke pev.layout_sync_live
-							dirty = 1
-						when NWIN_KEY_F then
-							// Toggle solo_quad (0xFF <-> focused_quad) & mark dirty_mask = 0x1F
-							t1 = mem8[np + NativePreview.layout + pev.PreviewLayout.solo_quad]
-							if t1 >=u 4 then
-								t1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
-								t1 &= 3
+								a0 = np
+								a1 = mem32[np + NativePreview.drag_quad]
+								a2 = mem64[stack + frame.dyaw]
+								a3 = mem64[stack + frame.dpitch]
+								invoke _nwin_apply_orbit_sync
+								dirty = 1
 							else
-								t1 = 0xFF
-							end
-							mem8[np + NativePreview.layout + pev.PreviewLayout.solo_quad] = t1
-							t0 = 0x1F
-							mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
-							dirty = 1
-						when NWIN_KEY_H then
-							// Toggle HUD visibility (0/1) & mark full redraw so hiding HUD restores top 20px
-							t1 = mem8[np + NativePreview.layout + pev.PreviewLayout.hud_visible]
-							t1 ^= 1
-							mem8[np + NativePreview.layout + pev.PreviewLayout.hud_visible] = t1
-							t0 = 0x1F
-							mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
-							dirty = 1
-						when wl.LINUX_KEY_C then
-							// Toggle cam_sync_mask bit for focused_quad
-							a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
-							a1 &= 3
-							t0 = 1
-							while a1 >u 0 do
-								t0 <<= 1
-								a1 -= 1
-							end
-							t1 = mem8[np + NativePreview.layout + pev.PreviewLayout.cam_sync_mask]
-							t1 ^= t0
-							mem8[np + NativePreview.layout + pev.PreviewLayout.cam_sync_mask] = t1
-							t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
-							t0 |= 0x10
-							mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
-							dirty = 1
-						when wl.LINUX_KEY_R then
-							// Reset ONLY focused_quad's camera to its default preset!
-							qc = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
-							qc &= 3
-							mem64[stack + frame.fq_tmp] = qc
-							qc <<= 6
-							addr_stack @a0, frame.tmp_cams
-							invoke studio.quad_cams_init
-							a0 = np
-							a0 += NativePreview.quad_cams
-							a0 += qc
-							addr_stack @a1, frame.tmp_cams
-							a1 += qc
-							a2 = 64
-							invoke mem.copy
+								// FREE PAN along this quadrant's camera right/up vectors (scaled inversely by zoom!)
+								a1 = mem32[np + NativePreview.drag_quad]
+								a1 &= 3
+								mem64[stack + frame.fq_tmp] = a1
+								a1 <<= 6                        // * 64 B (QuadCam.SIZE)
+								qc = np
+								qc += NativePreview.quad_cams
+								qc += a1
 
-							a1 = mem64[stack + frame.fq_tmp]
-							t0 = 1
-							while a1 >u 0 do
-								t0 <<= 1
-								a1 -= 1
+								movi @a0, 0x3F747AE147AE147B    // 0.005 world units/px
+								a1 = mem64[qc + studio.QuadCam.zoom]
+								invoke fm.div
+								mem64[stack + frame.pstep] = r0
+
+								a0 = mem64[stack + frame.dx]
+								invoke fm.from_i64
+								a0 := r0
+								a1 = mem64[stack + frame.pstep]
+								invoke fm.mul
+								mem64[stack + frame.fdx] = r0
+
+								a0 = mem64[stack + frame.dy]
+								invoke fm.from_i64
+								a0 := r0
+								a1 = mem64[stack + frame.pstep]
+								invoke fm.mul
+								mem64[stack + frame.fdy] = r0
+
+								a0 = mem64[qc + studio.QuadCam.yaw]
+								invoke fm.cos
+								mem64[stack + frame.cy] = r0
+								a0 = mem64[qc + studio.QuadCam.yaw]
+								invoke fm.sin
+								mem64[stack + frame.sy] = r0
+								a0 = mem64[qc + studio.QuadCam.pitch]
+								invoke fm.cos
+								mem64[stack + frame.cp] = r0
+								a0 = mem64[qc + studio.QuadCam.pitch]
+								invoke fm.sin
+								mem64[stack + frame.sp] = r0
+
+								// pan_x -= fdx * cy + fdy * sp * sy
+								a0 = mem64[stack + frame.fdx]
+								a1 = mem64[stack + frame.cy]
+								invoke fm.mul
+								a1 = r0
+								a0 = mem64[qc + studio.QuadCam.pan_x]
+								invoke fm.sub
+								mem64[qc + studio.QuadCam.pan_x] = r0
+
+								a0 = mem64[stack + frame.fdy]
+								a1 = mem64[stack + frame.sp]
+								invoke fm.mul
+								a0 := r0
+								a1 = mem64[stack + frame.sy]
+								invoke fm.mul
+								a1 = r0
+								a0 = mem64[qc + studio.QuadCam.pan_x]
+								invoke fm.sub
+								mem64[qc + studio.QuadCam.pan_x] = r0
+
+								// pan_y -= fdx * sy - fdy * sp * cy
+								a0 = mem64[stack + frame.fdx]
+								a1 = mem64[stack + frame.sy]
+								invoke fm.mul
+								a1 = r0
+								a0 = mem64[qc + studio.QuadCam.pan_y]
+								invoke fm.sub
+								mem64[qc + studio.QuadCam.pan_y] = r0
+
+								a0 = mem64[stack + frame.fdy]
+								a1 = mem64[stack + frame.sp]
+								invoke fm.mul
+								a0 := r0
+								a1 = mem64[stack + frame.cy]
+								invoke fm.mul
+								a0 := r0
+								a1 = mem64[qc + studio.QuadCam.pan_y]
+								invoke fm.add
+								mem64[qc + studio.QuadCam.pan_y] = r0
+
+								// pan_z += fdy * cp
+								a0 = mem64[stack + frame.fdy]
+								a1 = mem64[stack + frame.cp]
+								invoke fm.mul
+								a0 := r0
+								a1 = mem64[qc + studio.QuadCam.pan_z]
+								invoke fm.add
+								mem64[qc + studio.QuadCam.pan_z] = r0
+
+								// Mark dragged quadrant dirty
+								t1 = mem64[stack + frame.fq_tmp]
+								t0 = 1
+								while t1 >u 0 do
+									t0 <<= 1
+									t1 -= 1
+								end
+								t1 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
+								t1 |= t0
+								mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t1
+								dirty = 1
 							end
-							t1 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
-							t1 |= t0
-							mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t1
-							dirty = 1
-						when wl.LINUX_KEY_W then
+						end
+
+					when wl.WIN_EV_SCROLL then
+						t1 = mem32[a0 + wl.InputEvent.code]
+						if t1 == 0 then
+							a3 = mem32[a0 + wl.InputEvent.val]
+							a3 <<= 32                           // sign bit in bit 63
+							mem64[stack + frame.dy] = a3
+
+							a1 = mem64[stack + frame.inp_p]
 							a0 = np
-							a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
-							movi @a2, 0x3FF1EB851EB851EC    // * 1.12
+							a2 = mem32[a1 + wl.LinuxInput.mouse_y]
+							a1 = mem32[a1 + wl.LinuxInput.mouse_x]
+							invoke _nwin_hover_quad
+							mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad] = r0
+
+							a1 = r0
+							a0 = np
+							a3 = mem64[stack + frame.dy]
+							if a3 <s 0 then
+								movi @a2, 0x3FF1EB851EB851EC    // * 1.12 (zoom in)
+							else
+								movi @a2, 0x3FEC7AE147AE147B    // * 0.89 (zoom out)
+							end
 							invoke _nwin_apply_zoom_sync
 							dirty = 1
-						when wl.LINUX_KEY_A then
-							a0 = np
-							a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
-							movi @a2, 0xBFC3333333333333    // -0.15 rad
-							a3 = 0
-							invoke _nwin_apply_orbit_sync
-							dirty = 1
-						when wl.LINUX_KEY_D then
-							a0 = np
-							a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
-							movi @a2, 0x3FC3333333333333    // +0.15 rad
-							a3 = 0
-							invoke _nwin_apply_orbit_sync
-							dirty = 1
-						when NWIN_KEY_LBRACKET, wl.LINUX_KEY_LEFT then
-							// Scrub ONLY focused_quad backward (clamped >= 0)
-							a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
-							a1 &= 3
-							mem64[stack + frame.fq_tmp] = a1
-							a0 = np
-							a0 += NativePreview.layout
-							invoke pev.layout_resolve_revision
-							if r0 ~= 0 then
-								a5 = mem64[r0 + abi0.Revision.revision_id]
-								if a5 >u 0 then
-									a5 -= 1
-								end
-								a2 = mem64[stack + frame.fq_tmp]
-								t0 = a2
-								t0 <<= 7
-								t0 += np
-								t0 += NativePreview.layout
-								a3 = mem8[t0 + pev.QuadSlot.ws_kind]
-								a4 = pev.QSRC_PINNED_REV
-								a0 = np
-								a0 += NativePreview.layout
-								a1 = mem64[np + NativePreview.st]
-								invoke pev.layout_set_quad
-								t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
-								t0 |= 0x10
-								mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
-								dirty = 1
-							end
-						when NWIN_KEY_RBRACKET, wl.LINUX_KEY_RIGHT then
-							// Scrub ONLY focused_quad forward (clamped <= live_rev.revision_id)
-							a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
-							a1 &= 3
-							mem64[stack + frame.fq_tmp] = a1
-							a0 = np
-							a0 += NativePreview.layout
-							invoke pev.layout_resolve_revision
-							if r0 ~= 0 then
-								a5 = mem64[r0 + abi0.Revision.revision_id]
-								t1 = mem64[np + NativePreview.layout + pev.PreviewLayout.live_rev]
-								if t1 ~= 0 then
-									t1 = mem64[t1 + abi0.Revision.revision_id]
-									if a5 <u t1 then
-										a5 += 1
-									end
-								else
-									a5 += 1
-								end
-								a2 = mem64[stack + frame.fq_tmp]
-								t0 = a2
-								t0 <<= 7
-								t0 += np
-								t0 += NativePreview.layout
-								a3 = mem8[t0 + pev.QuadSlot.ws_kind]
-								a4 = pev.QSRC_PINNED_REV
-								a0 = np
-								a0 += NativePreview.layout
-								a1 = mem64[np + NativePreview.st]
-								invoke pev.layout_set_quad
-								t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
-								t0 |= 0x10
-								mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
-								dirty = 1
-							end
-						when NWIN_KEY_L then
-							// Return focused_quad to QSRC_LIVE_HEAD
-							a2 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
-							a2 &= 3
-							t0 = a2
-							t0 <<= 7
-							t0 += np
-							t0 += NativePreview.layout
-							a3 = mem8[t0 + pev.QuadSlot.ws_kind]
-							a4 = pev.QSRC_LIVE_HEAD
-							a5 = 0
-							a0 = np
-							a0 += NativePreview.layout
-							a1 = mem64[np + NativePreview.st]
-							invoke pev.layout_set_quad
-
-							a0 = np
-							a0 += NativePreview.lease
-							a1 = mem64[np + NativePreview.st]
-							invoke pev.viewer_lease_set_live
-
-							a0 = np
-							a0 += NativePreview.layout
-							a1 = mem64[np + NativePreview.st]
-							invoke pev.layout_sync_live
-
-							t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
-							t0 |= 0x10
-							mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
-							dirty = 1
-						when wl.LINUX_KEY_S, NWIN_KEY_M then
-							// Cycle MagicaCSG SDF smooth-union preset
-							a0 = np
-							a0 += NativePreview.sdf_grid
-							invoke gsdf.cycle_smooth
-							t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
-							t0 |= 0x0F
-							mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
-							dirty = 1
-						when NWIN_KEY_V then
-							// Toggle SDF enabled
-							t1 = mem32[np + NativePreview.sdf_enabled]
-							t1 ^= 1
-							mem32[np + NativePreview.sdf_enabled] = t1:32
-							t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
-							t0 |= 0x0F
-							mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
-							dirty = 1
-						when wl.LINUX_KEY_ESC then
-							// Cancel solo mode / active drag without closing the persistent live preview window
-							t1 = 0xFF
-							mem8[np + NativePreview.layout + pev.PreviewLayout.solo_quad] = t1
-							t1 = 0
-							mem32[np + NativePreview.drag_mode] = t1:32
-							t1 = 1
-							mem32[np + NativePreview.sdf_step] = t1:32
-							t0 = 0x1F
-							mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
-							dirty = 1
-						when wl.LINUX_KEY_Q then
-							// Close preview window
-							a1 = mem64[stack + frame.inp_p]
-							t1 = 1
-							mem32[a1 + wl.LinuxInput.quit_req] = t1:32
 						end
-					end
+
+					when wl.WIN_EV_KEY then
+						t1 = mem32[a0 + wl.InputEvent.val]
+						if t1 == 1 then
+							t0 = mem32[a0 + wl.InputEvent.code]
+							match t0
+								when wl.LINUX_KEY_SPACE then
+									// Pause / resume animation
+									t1 = mem32[np + NativePreview.anim_paused]
+									t1 ^= 1
+									mem32[np + NativePreview.anim_paused] = t1:32
+									dirty = 1
+								when NWIN_KEY_TAB then
+									// Cycle ws_kind = (ws_kind + 1) % WS_KIND_COUNT on focused_quad!
+									a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
+									a1 &= 3
+									a2 = a1
+									a2 <<= 7
+									a2 += np
+									a2 += NativePreview.layout
+									t1 = mem8[a2 + pev.QuadSlot.ws_kind]
+									t1 += 1
+									if t1 >=u pev.WS_KIND_COUNT then
+										t1 = 0
+									end
+									mem8[a2 + pev.QuadSlot.ws_kind] = t1
+
+									t0 = 1
+									while a1 >u 0 do
+										t0 <<= 1
+										a1 -= 1
+									end
+									t0 |= 0x10                      // + HUD dirty
+									t1 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
+									t1 |= t0
+									mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t1
+									dirty = 1
+								when wl.LINUX_KEY_1 then
+									a0 = np
+									a0 += NativePreview.layout
+									a1 = pev.PRESET_CLASSIC_QUAD
+									invoke pev.layout_apply_preset
+									dirty = 1
+								when wl.LINUX_KEY_2 then
+									a0 = np
+									a0 += NativePreview.layout
+									a1 = pev.PRESET_MODELING
+									invoke pev.layout_apply_preset
+									dirty = 1
+								when wl.LINUX_KEY_3 then
+									a0 = np
+									a0 += NativePreview.layout
+									a1 = pev.PRESET_AGENT_DIFF
+									invoke pev.layout_apply_preset
+									dirty = 1
+								when wl.LINUX_KEY_4 then
+									a0 = np
+									a0 += NativePreview.layout
+									a1 = pev.PRESET_LOOKDEV
+									invoke pev.layout_apply_preset
+									dirty = 1
+								when wl.LINUX_KEY_5 then
+									a0 = np
+									a0 += NativePreview.layout
+									a1 = pev.PRESET_MULTI_REV
+									invoke pev.layout_apply_preset
+									a0 = np
+									a0 += NativePreview.layout
+									a1 = mem64[np + NativePreview.st]
+									invoke pev.layout_sync_live
+									dirty = 1
+								when NWIN_KEY_F then
+									// Toggle solo_quad (0xFF <-> focused_quad) & mark dirty_mask = 0x1F
+									t1 = mem8[np + NativePreview.layout + pev.PreviewLayout.solo_quad]
+									if t1 >=u 4 then
+										t1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
+										t1 &= 3
+									else
+										t1 = 0xFF
+									end
+									mem8[np + NativePreview.layout + pev.PreviewLayout.solo_quad] = t1
+									t0 = 0x1F
+									mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
+									dirty = 1
+								when NWIN_KEY_H then
+									// Toggle HUD visibility (0/1) & mark full redraw so hiding HUD restores top 20px
+									t1 = mem8[np + NativePreview.layout + pev.PreviewLayout.hud_visible]
+									t1 ^= 1
+									mem8[np + NativePreview.layout + pev.PreviewLayout.hud_visible] = t1
+									t0 = 0x1F
+									mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
+									dirty = 1
+								when wl.LINUX_KEY_C then
+									// Toggle cam_sync_mask bit for focused_quad
+									a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
+									a1 &= 3
+									t0 = 1
+									while a1 >u 0 do
+										t0 <<= 1
+										a1 -= 1
+									end
+									t1 = mem8[np + NativePreview.layout + pev.PreviewLayout.cam_sync_mask]
+									t1 ^= t0
+									mem8[np + NativePreview.layout + pev.PreviewLayout.cam_sync_mask] = t1
+									t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
+									t0 |= 0x10
+									mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
+									dirty = 1
+								when wl.LINUX_KEY_R then
+									// Reset ONLY focused_quad's camera to its default preset!
+									qc = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
+									qc &= 3
+									mem64[stack + frame.fq_tmp] = qc
+									qc <<= 6
+									addr_stack @a0, frame.tmp_cams
+									invoke studio.quad_cams_init
+									a0 = np
+									a0 += NativePreview.quad_cams
+									a0 += qc
+									addr_stack @a1, frame.tmp_cams
+									a1 += qc
+									a2 = 64
+									invoke mem.copy
+
+									a1 = mem64[stack + frame.fq_tmp]
+									t0 = 1
+									while a1 >u 0 do
+										t0 <<= 1
+										a1 -= 1
+									end
+									t1 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
+									t1 |= t0
+									mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t1
+									dirty = 1
+								when wl.LINUX_KEY_W then
+									a0 = np
+									a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
+									movi @a2, 0x3FF1EB851EB851EC    // * 1.12
+									invoke _nwin_apply_zoom_sync
+									dirty = 1
+								when wl.LINUX_KEY_A then
+									a0 = np
+									a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
+									movi @a2, 0xBFC3333333333333    // -0.15 rad
+									a3 = 0
+									invoke _nwin_apply_orbit_sync
+									dirty = 1
+								when wl.LINUX_KEY_D then
+									a0 = np
+									a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
+									movi @a2, 0x3FC3333333333333    // +0.15 rad
+									a3 = 0
+									invoke _nwin_apply_orbit_sync
+									dirty = 1
+								when NWIN_KEY_LBRACKET, wl.LINUX_KEY_LEFT then
+									// Scrub ONLY focused_quad backward (clamped >= 0)
+									a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
+									a1 &= 3
+									mem64[stack + frame.fq_tmp] = a1
+									a0 = np
+									a0 += NativePreview.layout
+									invoke pev.layout_resolve_revision
+									if r0 ~= 0 then
+										a5 = mem64[r0 + abi0.Revision.revision_id]
+										if a5 >u 0 then
+											a5 -= 1
+										end
+										a2 = mem64[stack + frame.fq_tmp]
+										t0 = a2
+										t0 <<= 7
+										t0 += np
+										t0 += NativePreview.layout
+										a3 = mem8[t0 + pev.QuadSlot.ws_kind]
+										a4 = pev.QSRC_PINNED_REV
+										a0 = np
+										a0 += NativePreview.layout
+										a1 = mem64[np + NativePreview.st]
+										invoke pev.layout_set_quad
+										t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
+										t0 |= 0x10
+										mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
+										dirty = 1
+									end
+								when NWIN_KEY_RBRACKET, wl.LINUX_KEY_RIGHT then
+									// Scrub ONLY focused_quad forward (clamped <= live_rev.revision_id)
+									a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
+									a1 &= 3
+									mem64[stack + frame.fq_tmp] = a1
+									a0 = np
+									a0 += NativePreview.layout
+									invoke pev.layout_resolve_revision
+									if r0 ~= 0 then
+										a5 = mem64[r0 + abi0.Revision.revision_id]
+										t1 = mem64[np + NativePreview.layout + pev.PreviewLayout.live_rev]
+										if t1 ~= 0 then
+											t1 = mem64[t1 + abi0.Revision.revision_id]
+											if a5 <u t1 then
+												a5 += 1
+											end
+										else
+											a5 += 1
+										end
+										a2 = mem64[stack + frame.fq_tmp]
+										t0 = a2
+										t0 <<= 7
+										t0 += np
+										t0 += NativePreview.layout
+										a3 = mem8[t0 + pev.QuadSlot.ws_kind]
+										a4 = pev.QSRC_PINNED_REV
+										a0 = np
+										a0 += NativePreview.layout
+										a1 = mem64[np + NativePreview.st]
+										invoke pev.layout_set_quad
+										t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
+										t0 |= 0x10
+										mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
+										dirty = 1
+									end
+								when NWIN_KEY_L then
+									// Return focused_quad to QSRC_LIVE_HEAD
+									a2 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
+									a2 &= 3
+									t0 = a2
+									t0 <<= 7
+									t0 += np
+									t0 += NativePreview.layout
+									a3 = mem8[t0 + pev.QuadSlot.ws_kind]
+									a4 = pev.QSRC_LIVE_HEAD
+									a5 = 0
+									a0 = np
+									a0 += NativePreview.layout
+									a1 = mem64[np + NativePreview.st]
+									invoke pev.layout_set_quad
+
+									a0 = np
+									a0 += NativePreview.lease
+									a1 = mem64[np + NativePreview.st]
+									invoke pev.viewer_lease_set_live
+
+									a0 = np
+									a0 += NativePreview.layout
+									a1 = mem64[np + NativePreview.st]
+									invoke pev.layout_sync_live
+
+									t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
+									t0 |= 0x10
+									mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
+									dirty = 1
+								when wl.LINUX_KEY_S, NWIN_KEY_M then
+									// Cycle MagicaCSG SDF smooth-union preset
+									a0 = np
+									a0 += NativePreview.sdf_grid
+									invoke gsdf.cycle_smooth
+									t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
+									t0 |= 0x0F
+									mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
+									dirty = 1
+								when NWIN_KEY_V then
+									// Toggle SDF enabled
+									t1 = mem32[np + NativePreview.sdf_enabled]
+									t1 ^= 1
+									mem32[np + NativePreview.sdf_enabled] = t1:32
+									t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
+									t0 |= 0x0F
+									mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
+									dirty = 1
+								when wl.LINUX_KEY_ESC then
+									// Cancel solo mode / active drag without closing the persistent live preview window
+									t1 = 0xFF
+									mem8[np + NativePreview.layout + pev.PreviewLayout.solo_quad] = t1
+									t1 = 0
+									mem32[np + NativePreview.drag_mode] = t1:32
+									t1 = 1
+									mem32[np + NativePreview.sdf_step] = t1:32
+									t0 = 0x1F
+									mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
+									dirty = 1
+								when wl.LINUX_KEY_Q then
+									// Close preview window
+									a1 = mem64[stack + frame.inp_p]
+									t1 = 1
+									mem32[a1 + wl.LinuxInput.quit_req] = t1:32
+							end
+						end
 				end
 			until np == 0
 

@@ -7,7 +7,6 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/math_f64_bits.asm" as fb
 import "std/gfx/math3d_f64.asm" as m3d
@@ -853,10 +852,10 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_owner:     reserve con.Xform, align=16
-	g_target:    reserve con.Xform, align=16
-	g_floor_tgt: reserve con.Xform, align=16
-	g_spec:      reserve con.ConstraintSpec, align=64
-	g_stack:     reserve u8[512], align=64
+g_owner:     reserve con.Xform, align=16
+g_target:    reserve con.Xform, align=16
+g_floor_tgt: reserve con.Xform, align=16
+g_spec:      reserve con.ConstraintSpec, align=64
+g_stack:     reserve u8[512], align=64
 mem_end:
 end

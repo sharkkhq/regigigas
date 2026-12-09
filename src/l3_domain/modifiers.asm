@@ -366,84 +366,84 @@ array_linear:
 					k = 1
 					t1 = mem64[stack + frame.cnt]
 					while k <u t1 do
-					vbase = mem32[mp + abi0.EditMesh.vert_count]
-					a0 = k
-					invoke fm.from_i64
-					mem64[stack + frame.ox] = r0        // fk
-					a0 := r0
-					a1 = mem64[stack + frame.dx]
-					invoke fm.mul
-					mem64[stack + frame.vx] = r0        // k*dx
-					a0 = mem64[stack + frame.ox]
-					a1 = mem64[stack + frame.dy]
-					invoke fm.mul
-					mem64[stack + frame.vy] = r0        // k*dy
-					a0 = mem64[stack + frame.ox]
-					a1 = mem64[stack + frame.dz]
-					invoke fm.mul
-					mem64[stack + frame.vz] = r0        // k*dz
+						vbase = mem32[mp + abi0.EditMesh.vert_count]
+						a0 = k
+						invoke fm.from_i64
+						mem64[stack + frame.ox] = r0        // fk
+						a0 := r0
+						a1 = mem64[stack + frame.dx]
+						invoke fm.mul
+						mem64[stack + frame.vx] = r0        // k*dx
+						a0 = mem64[stack + frame.ox]
+						a1 = mem64[stack + frame.dy]
+						invoke fm.mul
+						mem64[stack + frame.vy] = r0        // k*dy
+						a0 = mem64[stack + frame.ox]
+						a1 = mem64[stack + frame.dz]
+						invoke fm.mul
+						mem64[stack + frame.vz] = r0        // k*dz
 
-					i = 0
-					t1 = mem64[stack + frame.vc]
-					while i <u t1 do
-						t0 = i
-						t0 <<= 3
-						a0 = mem64[mp + abi0.EditMesh.verts_x]
-						a0 = mem64[a0 + t0]
-						a1 = mem64[stack + frame.vx]
-						invoke fm.add
-						mem64[stack + frame.ox] = r0
-
-						t0 = i
-						t0 <<= 3
-						a0 = mem64[mp + abi0.EditMesh.verts_y]
-						a0 = mem64[a0 + t0]
-						a1 = mem64[stack + frame.vy]
-						invoke fm.add
-						mem64[stack + frame.oy] = r0
-
-						t0 = i
-						t0 <<= 3
-						a0 = mem64[mp + abi0.EditMesh.verts_z]
-						a0 = mem64[a0 + t0]
-						a1 = mem64[stack + frame.vz]
-						invoke fm.add
-						a3 = r0
-						a0 = mp
-						a1 = mem64[stack + frame.ox]
-						a2 = mem64[stack + frame.oy]
-						invoke em.add_vertex
-						i += 1
+						i = 0
 						t1 = mem64[stack + frame.vc]
-					end
+						while i <u t1 do
+							t0 = i
+							t0 <<= 3
+							a0 = mem64[mp + abi0.EditMesh.verts_x]
+							a0 = mem64[a0 + t0]
+							a1 = mem64[stack + frame.vx]
+							invoke fm.add
+							mem64[stack + frame.ox] = r0
 
-					i = 0
-					t1 = mem64[stack + frame.tc]
-					while i <u t1 do
-						t0 = i
-						t0 <<= 2
-						a0 = mem64[mp + abi0.EditMesh.tris_i0]
-						a1 = mem32[a0 + t0]
-						a1 += vbase
-						a0 = mem64[mp + abi0.EditMesh.tris_i1]
-						a2 = mem32[a0 + t0]
-						a2 += vbase
-						a0 = mem64[mp + abi0.EditMesh.tris_i2]
-						a3 = mem32[a0 + t0]
-						a3 += vbase
-						a0 = mem64[mp + abi0.EditMesh.tri_tags]
-						t0 = i
-						t0 <<= 1
-						a4 = mem16[a0 + t0]
-						a0 = mp
-						invoke em.add_triangle
-						i += 1
+							t0 = i
+							t0 <<= 3
+							a0 = mem64[mp + abi0.EditMesh.verts_y]
+							a0 = mem64[a0 + t0]
+							a1 = mem64[stack + frame.vy]
+							invoke fm.add
+							mem64[stack + frame.oy] = r0
+
+							t0 = i
+							t0 <<= 3
+							a0 = mem64[mp + abi0.EditMesh.verts_z]
+							a0 = mem64[a0 + t0]
+							a1 = mem64[stack + frame.vz]
+							invoke fm.add
+							a3 = r0
+							a0 = mp
+							a1 = mem64[stack + frame.ox]
+							a2 = mem64[stack + frame.oy]
+							invoke em.add_vertex
+							i += 1
+							t1 = mem64[stack + frame.vc]
+						end
+
+						i = 0
 						t1 = mem64[stack + frame.tc]
-					end
+						while i <u t1 do
+							t0 = i
+							t0 <<= 2
+							a0 = mem64[mp + abi0.EditMesh.tris_i0]
+							a1 = mem32[a0 + t0]
+							a1 += vbase
+							a0 = mem64[mp + abi0.EditMesh.tris_i1]
+							a2 = mem32[a0 + t0]
+							a2 += vbase
+							a0 = mem64[mp + abi0.EditMesh.tris_i2]
+							a3 = mem32[a0 + t0]
+							a3 += vbase
+							a0 = mem64[mp + abi0.EditMesh.tri_tags]
+							t0 = i
+							t0 <<= 1
+							a4 = mem16[a0 + t0]
+							a0 = mp
+							invoke em.add_triangle
+							i += 1
+							t1 = mem64[stack + frame.tc]
+						end
 
-					k += 1
-					t1 = mem64[stack + frame.cnt]
-				end
+						k += 1
+						t1 = mem64[stack + frame.cnt]
+					end
 					r0 = abi0.REGI_OK
 				end
 			end
@@ -507,138 +507,138 @@ deform_twist_taper:
 				mem64[stack + frame.nx] = r0        // u
 
 				match mode
-				when 0 then
-					// TWIST: theta = factor * u; (x', y') = (x*cos - y*sin, x*sin + y*cos)
-					a0 := r0
-					a1 = mem64[stack + frame.fac]
-					invoke fm.mul
-					mem64[stack + frame.nx] = r0    // theta
-					a0 := r0
-					invoke fm.cos
-					mem64[stack + frame.cth] = r0
-					a0 = mem64[stack + frame.nx]
-					invoke fm.sin
-					mem64[stack + frame.sth] = r0
+					when 0 then
+						// TWIST: theta = factor * u; (x', y') = (x*cos - y*sin, x*sin + y*cos)
+						a0 := r0
+						a1 = mem64[stack + frame.fac]
+						invoke fm.mul
+						mem64[stack + frame.nx] = r0    // theta
+						a0 := r0
+						invoke fm.cos
+						mem64[stack + frame.cth] = r0
+						a0 = mem64[stack + frame.nx]
+						invoke fm.sin
+						mem64[stack + frame.sth] = r0
 
-					a0 = mem64[stack + frame.vx]
-					a1 = mem64[stack + frame.cth]
-					invoke fm.mul
-					mem64[stack + frame.nx] = r0
-					a0 = mem64[stack + frame.vy]
-					a1 = mem64[stack + frame.sth]
-					invoke fm.mul
-					a1 = r0
-					a0 = mem64[stack + frame.nx]
-					invoke fm.sub
-					t0 = i
-					t0 <<= 3
-					t1 = mem64[mp + abi0.EditMesh.verts_x]
-					mem64[t1 + t0] = r0
+						a0 = mem64[stack + frame.vx]
+						a1 = mem64[stack + frame.cth]
+						invoke fm.mul
+						mem64[stack + frame.nx] = r0
+						a0 = mem64[stack + frame.vy]
+						a1 = mem64[stack + frame.sth]
+						invoke fm.mul
+						a1 = r0
+						a0 = mem64[stack + frame.nx]
+						invoke fm.sub
+						t0 = i
+						t0 <<= 3
+						t1 = mem64[mp + abi0.EditMesh.verts_x]
+						mem64[t1 + t0] = r0
 
-					a0 = mem64[stack + frame.vx]
-					a1 = mem64[stack + frame.sth]
-					invoke fm.mul
-					mem64[stack + frame.nx] = r0
-					a0 = mem64[stack + frame.vy]
-					a1 = mem64[stack + frame.cth]
-					invoke fm.mul
-					a0 := r0
-					a1 = mem64[stack + frame.nx]
-					invoke fm.add
-					t0 = i
-					t0 <<= 3
-					t1 = mem64[mp + abi0.EditMesh.verts_y]
-					mem64[t1 + t0] = r0
+						a0 = mem64[stack + frame.vx]
+						a1 = mem64[stack + frame.sth]
+						invoke fm.mul
+						mem64[stack + frame.nx] = r0
+						a0 = mem64[stack + frame.vy]
+						a1 = mem64[stack + frame.cth]
+						invoke fm.mul
+						a0 := r0
+						a1 = mem64[stack + frame.nx]
+						invoke fm.add
+						t0 = i
+						t0 <<= 3
+						t1 = mem64[mp + abi0.EditMesh.verts_y]
+						mem64[t1 + t0] = r0
 
-				when 1 then
-					// TAPER: s = max(0.05, 1.0 + factor * u); (x', y') = (x*s, y*s)
-					a0 := r0
-					a1 = mem64[stack + frame.fac]
-					invoke fm.mul
-					a0 := r0
-					movi @a1, fm.F64_ONE
-					invoke fm.add
-					a0 := r0
-					movi @a1, 0x3FA999999999999A    // 0.05
-					invoke fm.max
-					mem64[stack + frame.cth] = r0   // s
+					when 1 then
+						// TAPER: s = max(0.05, 1.0 + factor * u); (x', y') = (x*s, y*s)
+						a0 := r0
+						a1 = mem64[stack + frame.fac]
+						invoke fm.mul
+						a0 := r0
+						movi @a1, fm.F64_ONE
+						invoke fm.add
+						a0 := r0
+						movi @a1, 0x3FA999999999999A    // 0.05
+						invoke fm.max
+						mem64[stack + frame.cth] = r0   // s
 
-					a1 = r0
-					a0 = mem64[stack + frame.vx]
-					invoke fm.mul
-					t0 = i
-					t0 <<= 3
-					t1 = mem64[mp + abi0.EditMesh.verts_x]
-					mem64[t1 + t0] = r0
+						a1 = r0
+						a0 = mem64[stack + frame.vx]
+						invoke fm.mul
+						t0 = i
+						t0 <<= 3
+						t1 = mem64[mp + abi0.EditMesh.verts_x]
+						mem64[t1 + t0] = r0
 
-					a0 = mem64[stack + frame.vy]
-					a1 = mem64[stack + frame.cth]
-					invoke fm.mul
-					t0 = i
-					t0 <<= 3
-					t1 = mem64[mp + abi0.EditMesh.verts_y]
-					mem64[t1 + t0] = r0
+						a0 = mem64[stack + frame.vy]
+						a1 = mem64[stack + frame.cth]
+						invoke fm.mul
+						t0 = i
+						t0 <<= 3
+						t1 = mem64[mp + abi0.EditMesh.verts_y]
+						mem64[t1 + t0] = r0
 
-				when 2 then
-					// WAVE: z' = z + factor * cos(hypot(x, y))
-					a0 = mem64[stack + frame.vx]
-					a1 = mem64[stack + frame.vy]
-					invoke fm.hypot
-					a0 := r0
-					invoke fm.cos
-					a0 := r0
-					a1 = mem64[stack + frame.fac]
-					invoke fm.mul
-					a0 := r0
-					a1 = mem64[stack + frame.vz]
-					invoke fm.add
-					t0 = i
-					t0 <<= 3
-					t1 = mem64[mp + abi0.EditMesh.verts_z]
-					mem64[t1 + t0] = r0
+					when 2 then
+						// WAVE: z' = z + factor * cos(hypot(x, y))
+						a0 = mem64[stack + frame.vx]
+						a1 = mem64[stack + frame.vy]
+						invoke fm.hypot
+						a0 := r0
+						invoke fm.cos
+						a0 := r0
+						a1 = mem64[stack + frame.fac]
+						invoke fm.mul
+						a0 := r0
+						a1 = mem64[stack + frame.vz]
+						invoke fm.add
+						t0 = i
+						t0 <<= 3
+						t1 = mem64[mp + abi0.EditMesh.verts_z]
+						mem64[t1 + t0] = r0
 
-				else
-					// STRETCH: z' = zmin + (z - zmin)*(1 + factor), (x',y') /= sqrt(1+factor)
-					movi @a0, fm.F64_ONE
-					a1 = mem64[stack + frame.fac]
-					invoke fm.add
-					a0 := r0
-					movi @a1, 0x3FA999999999999A
-					invoke fm.max
-					mem64[stack + frame.cth] = r0   // sf
-					a0 := r0
-					invoke fm.sqrt
-					mem64[stack + frame.sth] = r0   // sqrt(sf)
+					else
+						// STRETCH: z' = zmin + (z - zmin)*(1 + factor), (x',y') /= sqrt(1+factor)
+						movi @a0, fm.F64_ONE
+						a1 = mem64[stack + frame.fac]
+						invoke fm.add
+						a0 := r0
+						movi @a1, 0x3FA999999999999A
+						invoke fm.max
+						mem64[stack + frame.cth] = r0   // sf
+						a0 := r0
+						invoke fm.sqrt
+						mem64[stack + frame.sth] = r0   // sqrt(sf)
 
-					a1 = r0
-					a0 = mem64[stack + frame.vx]
-					invoke fm.div
-					t0 = i
-					t0 <<= 3
-					t1 = mem64[mp + abi0.EditMesh.verts_x]
-					mem64[t1 + t0] = r0
+						a1 = r0
+						a0 = mem64[stack + frame.vx]
+						invoke fm.div
+						t0 = i
+						t0 <<= 3
+						t1 = mem64[mp + abi0.EditMesh.verts_x]
+						mem64[t1 + t0] = r0
 
-					a0 = mem64[stack + frame.vy]
-					a1 = mem64[stack + frame.sth]
-					invoke fm.div
-					t0 = i
-					t0 <<= 3
-					t1 = mem64[mp + abi0.EditMesh.verts_y]
-					mem64[t1 + t0] = r0
+						a0 = mem64[stack + frame.vy]
+						a1 = mem64[stack + frame.sth]
+						invoke fm.div
+						t0 = i
+						t0 <<= 3
+						t1 = mem64[mp + abi0.EditMesh.verts_y]
+						mem64[t1 + t0] = r0
 
-					a0 = mem64[stack + frame.vz]
-					a1 = mem64[stack + frame.zmin]
-					invoke fm.sub
-					a0 := r0
-					a1 = mem64[stack + frame.cth]
-					invoke fm.mul
-					a0 := r0
-					a1 = mem64[stack + frame.zmin]
-					invoke fm.add
-					t0 = i
-					t0 <<= 3
-					t1 = mem64[mp + abi0.EditMesh.verts_z]
-					mem64[t1 + t0] = r0
+						a0 = mem64[stack + frame.vz]
+						a1 = mem64[stack + frame.zmin]
+						invoke fm.sub
+						a0 := r0
+						a1 = mem64[stack + frame.cth]
+						invoke fm.mul
+						a0 := r0
+						a1 = mem64[stack + frame.zmin]
+						invoke fm.add
+						t0 = i
+						t0 <<= 3
+						t1 = mem64[mp + abi0.EditMesh.verts_z]
+						mem64[t1 + t0] = r0
 				end
 
 				i += 1
@@ -922,50 +922,50 @@ apply_mesh:
 				r0 = abi0.REGI_ERR_INVAL
 			else
 				match a0
-				when ModKind.MIRROR then
-					a0 = a1
-					a1 = a4
-					if a1 == 0 then
+					when ModKind.MIRROR then
+						a0 = a1
+						a1 = a4
+						if a1 == 0 then
+							a1 = 1
+						end
+						invoke mirror_mesh
+					when ModKind.ARRAY then
+						a0 = a1
+						a1 = a4
+						if a1 <u 2 then
+							a1 = 2
+						end
+						// a2 = dx_f64, a3 = dy_f64, a4 = 0.0
+						a4 = 0
+						invoke array_linear
+					when ModKind.SUBSURF then
+						a0 = a1
+						invoke subdivide_mid
+					when ModKind.TRIANGULATE then
+						r0 = abi0.REGI_OK
+					when ModKind.TWIST then
+						a0 = a1
+						a1 = 0
+						invoke deform_twist_taper
+					when ModKind.TAPER then
+						a0 = a1
 						a1 = 1
-					end
-					invoke mirror_mesh
-				when ModKind.ARRAY then
-					a0 = a1
-					a1 = a4
-					if a1 <u 2 then
+						invoke deform_twist_taper
+					when ModKind.WAVE then
+						a0 = a1
 						a1 = 2
-					end
-					// a2 = dx_f64, a3 = dy_f64, a4 = 0.0
-					a4 = 0
-					invoke array_linear
-				when ModKind.SUBSURF then
-					a0 = a1
-					invoke subdivide_mid
-				when ModKind.TRIANGULATE then
-					r0 = abi0.REGI_OK
-				when ModKind.TWIST then
-					a0 = a1
-					a1 = 0
-					invoke deform_twist_taper
-				when ModKind.TAPER then
-					a0 = a1
-					a1 = 1
-					invoke deform_twist_taper
-				when ModKind.WAVE then
-					a0 = a1
-					a1 = 2
-					invoke deform_twist_taper
-				when ModKind.STRETCH then
-					a0 = a1
-					a1 = 3
-					invoke deform_twist_taper
-				when ModKind.SIMPLE_DEFORM then
-					a0 = a1
-					a1 = a4
-					invoke deform_twist_taper
-				else
-					// Registered capability (metadata verified via 85-mod table; kernel scheduled M5-M8)
-					r0 = abi0.REGI_ERR_UNSUP
+						invoke deform_twist_taper
+					when ModKind.STRETCH then
+						a0 = a1
+						a1 = 3
+						invoke deform_twist_taper
+					when ModKind.SIMPLE_DEFORM then
+						a0 = a1
+						a1 = a4
+						invoke deform_twist_taper
+					else
+						// Registered capability (metadata verified via 85-mod table; kernel scheduled M5-M8)
+						r0 = abi0.REGI_ERR_UNSUP
 				end
 			end
 		end

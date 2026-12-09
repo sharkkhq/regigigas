@@ -9,7 +9,6 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/math_f64_bits.asm" as fb
 import "std/gfx/math3d_f64.asm" as m3d
@@ -1076,17 +1075,17 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_cloth_a:   reserve u8[1280], align=64
-	g_cons_a:    reserve u8[768], align=64
-	g_cloth_b:   reserve u8[1280], align=64
-	g_cons_b:    reserve u8[768], align=64
-	g_cloth_sph: reserve u8[1280], align=64
-	g_cons_sph:  reserve u8[768], align=64
-	g_hair:      reserve u8[480], align=64
-	g_hash_a:    reserve u8[32], align=16
-	g_hash_b:    reserve u8[32], align=16
-	g_canvas:    reserve abi0.EditMesh, align=64
-	g_sync_mesh: reserve abi0.EditMesh, align=64
-	g_paint:     reserve u8[256], align=16
+g_cloth_a:   reserve u8[1280], align=64
+g_cons_a:    reserve u8[768], align=64
+g_cloth_b:   reserve u8[1280], align=64
+g_cons_b:    reserve u8[768], align=64
+g_cloth_sph: reserve u8[1280], align=64
+g_cons_sph:  reserve u8[768], align=64
+g_hair:      reserve u8[480], align=64
+g_hash_a:    reserve u8[32], align=16
+g_hash_b:    reserve u8[32], align=16
+g_canvas:    reserve abi0.EditMesh, align=64
+g_sync_mesh: reserve abi0.EditMesh, align=64
+g_paint:     reserve u8[256], align=16
 mem_end:
 end

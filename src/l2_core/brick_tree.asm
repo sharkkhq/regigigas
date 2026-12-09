@@ -1012,78 +1012,78 @@ voxels_to_mesh:
 													a0 = mem64[stack + frame.payload]
 													a4 = mem64[stack + frame.v_idx]
 													match t0
-													when 0 then
-														if gx <u 7 then
-															a4 += 1
-															r0 = mem8[a0 + a4]
+														when 0 then
+															if gx <u 7 then
+																a4 += 1
+																r0 = mem8[a0 + a4]
+															else
+																a0 = tr
+																a1 = mem64[stack + frame.ix]
+																a1 += 1
+																a2 = mem64[stack + frame.iy]
+																a3 = mem64[stack + frame.iz]
+																invoke get_voxel
+															end
+														when 1 then
+															if gx >u 0 then
+																a4 -= 1
+																r0 = mem8[a0 + a4]
+															else
+																a0 = tr
+																a1 = mem64[stack + frame.ix]
+																a1 -= 1
+																a2 = mem64[stack + frame.iy]
+																a3 = mem64[stack + frame.iz]
+																invoke get_voxel
+															end
+														when 2 then
+															if gy <u 7 then
+																a4 += 8
+																r0 = mem8[a0 + a4]
+															else
+																a0 = tr
+																a1 = mem64[stack + frame.ix]
+																a2 = mem64[stack + frame.iy]
+																a2 += 1
+																a3 = mem64[stack + frame.iz]
+																invoke get_voxel
+															end
+														when 3 then
+															if gy >u 0 then
+																a4 -= 8
+																r0 = mem8[a0 + a4]
+															else
+																a0 = tr
+																a1 = mem64[stack + frame.ix]
+																a2 = mem64[stack + frame.iy]
+																a2 -= 1
+																a3 = mem64[stack + frame.iz]
+																invoke get_voxel
+															end
+														when 4 then
+															if gz <u 7 then
+																a4 += 64
+																r0 = mem8[a0 + a4]
+															else
+																a0 = tr
+																a1 = mem64[stack + frame.ix]
+																a2 = mem64[stack + frame.iy]
+																a3 = mem64[stack + frame.iz]
+																a3 += 1
+																invoke get_voxel
+															end
 														else
-															a0 = tr
-															a1 = mem64[stack + frame.ix]
-															a1 += 1
-															a2 = mem64[stack + frame.iy]
-															a3 = mem64[stack + frame.iz]
-															invoke get_voxel
-														end
-													when 1 then
-														if gx >u 0 then
-															a4 -= 1
-															r0 = mem8[a0 + a4]
-														else
-															a0 = tr
-															a1 = mem64[stack + frame.ix]
-															a1 -= 1
-															a2 = mem64[stack + frame.iy]
-															a3 = mem64[stack + frame.iz]
-															invoke get_voxel
-														end
-													when 2 then
-														if gy <u 7 then
-															a4 += 8
-															r0 = mem8[a0 + a4]
-														else
-															a0 = tr
-															a1 = mem64[stack + frame.ix]
-															a2 = mem64[stack + frame.iy]
-															a2 += 1
-															a3 = mem64[stack + frame.iz]
-															invoke get_voxel
-														end
-													when 3 then
-														if gy >u 0 then
-															a4 -= 8
-															r0 = mem8[a0 + a4]
-														else
-															a0 = tr
-															a1 = mem64[stack + frame.ix]
-															a2 = mem64[stack + frame.iy]
-															a2 -= 1
-															a3 = mem64[stack + frame.iz]
-															invoke get_voxel
-														end
-													when 4 then
-														if gz <u 7 then
-															a4 += 64
-															r0 = mem8[a0 + a4]
-														else
-															a0 = tr
-															a1 = mem64[stack + frame.ix]
-															a2 = mem64[stack + frame.iy]
-															a3 = mem64[stack + frame.iz]
-															a3 += 1
-															invoke get_voxel
-														end
-													else
-														if gz >u 0 then
-															a4 -= 64
-															r0 = mem8[a0 + a4]
-														else
-															a0 = tr
-															a1 = mem64[stack + frame.ix]
-															a2 = mem64[stack + frame.iy]
-															a3 = mem64[stack + frame.iz]
-															a3 -= 1
-															invoke get_voxel
-														end
+															if gz >u 0 then
+																a4 -= 64
+																r0 = mem8[a0 + a4]
+															else
+																a0 = tr
+																a1 = mem64[stack + frame.ix]
+																a2 = mem64[stack + frame.iy]
+																a3 = mem64[stack + frame.iz]
+																a3 -= 1
+																invoke get_voxel
+															end
 													end
 
 													if r0 == 0 then
@@ -1104,129 +1104,129 @@ voxels_to_mesh:
 																mem64[stack + frame.vz] = a0
 																t0 = mem64[stack + frame.dir]
 																match t0
-																when 0 then
-																	// +X: (1,0,0), (1,1,0), (1,1,1), (1,0,1)
-																	a0 = mem64[stack + frame.vx]
-																	a0 += 1
-																	mem64[stack + frame.vx] = a0
-																	match t1
+																	when 0 then
+																		// +X: (1,0,0), (1,1,0), (1,1,1), (1,0,1)
+																		a0 = mem64[stack + frame.vx]
+																		a0 += 1
+																		mem64[stack + frame.vx] = a0
+																		match t1
+																			when 1 then
+																				a0 = mem64[stack + frame.vy]
+																				a0 += 1
+																				mem64[stack + frame.vy] = a0
+																			when 2 then
+																				a0 = mem64[stack + frame.vy]
+																				a0 += 1
+																				mem64[stack + frame.vy] = a0
+																				a0 = mem64[stack + frame.vz]
+																				a0 += 1
+																				mem64[stack + frame.vz] = a0
+																			when 3 then
+																				a0 = mem64[stack + frame.vz]
+																				a0 += 1
+																				mem64[stack + frame.vz] = a0
+																		end
 																	when 1 then
-																		a0 = mem64[stack + frame.vy]
-																		a0 += 1
-																		mem64[stack + frame.vy] = a0
+																		// -X: (0,0,0), (0,0,1), (0,1,1), (0,1,0)
+																		match t1
+																			when 1 then
+																				a0 = mem64[stack + frame.vz]
+																				a0 += 1
+																				mem64[stack + frame.vz] = a0
+																			when 2 then
+																				a0 = mem64[stack + frame.vy]
+																				a0 += 1
+																				mem64[stack + frame.vy] = a0
+																				a0 = mem64[stack + frame.vz]
+																				a0 += 1
+																				mem64[stack + frame.vz] = a0
+																			when 3 then
+																				a0 = mem64[stack + frame.vy]
+																				a0 += 1
+																				mem64[stack + frame.vy] = a0
+																		end
 																	when 2 then
+																		// +Y: (0,1,0), (0,1,1), (1,1,1), (1,1,0)
 																		a0 = mem64[stack + frame.vy]
 																		a0 += 1
 																		mem64[stack + frame.vy] = a0
-																		a0 = mem64[stack + frame.vz]
-																		a0 += 1
-																		mem64[stack + frame.vz] = a0
+																		match t1
+																			when 1 then
+																				a0 = mem64[stack + frame.vz]
+																				a0 += 1
+																				mem64[stack + frame.vz] = a0
+																			when 2 then
+																				a0 = mem64[stack + frame.vx]
+																				a0 += 1
+																				mem64[stack + frame.vx] = a0
+																				a0 = mem64[stack + frame.vz]
+																				a0 += 1
+																				mem64[stack + frame.vz] = a0
+																			when 3 then
+																				a0 = mem64[stack + frame.vx]
+																				a0 += 1
+																				mem64[stack + frame.vx] = a0
+																		end
 																	when 3 then
+																		// -Y: (0,0,0), (1,0,0), (1,0,1), (0,0,1)
+																		match t1
+																			when 1 then
+																				a0 = mem64[stack + frame.vx]
+																				a0 += 1
+																				mem64[stack + frame.vx] = a0
+																			when 2 then
+																				a0 = mem64[stack + frame.vx]
+																				a0 += 1
+																				mem64[stack + frame.vx] = a0
+																				a0 = mem64[stack + frame.vz]
+																				a0 += 1
+																				mem64[stack + frame.vz] = a0
+																			when 3 then
+																				a0 = mem64[stack + frame.vz]
+																				a0 += 1
+																				mem64[stack + frame.vz] = a0
+																		end
+																	when 4 then
+																		// +Z: (0,0,1), (1,0,1), (1,1,1), (0,1,1)
 																		a0 = mem64[stack + frame.vz]
 																		a0 += 1
 																		mem64[stack + frame.vz] = a0
-																	end
-																when 1 then
-																	// -X: (0,0,0), (0,0,1), (0,1,1), (0,1,0)
-																	match t1
-																	when 1 then
-																		a0 = mem64[stack + frame.vz]
-																		a0 += 1
-																		mem64[stack + frame.vz] = a0
-																	when 2 then
-																		a0 = mem64[stack + frame.vy]
-																		a0 += 1
-																		mem64[stack + frame.vy] = a0
-																		a0 = mem64[stack + frame.vz]
-																		a0 += 1
-																		mem64[stack + frame.vz] = a0
-																	when 3 then
-																		a0 = mem64[stack + frame.vy]
-																		a0 += 1
-																		mem64[stack + frame.vy] = a0
-																	end
-																when 2 then
-																	// +Y: (0,1,0), (0,1,1), (1,1,1), (1,1,0)
-																	a0 = mem64[stack + frame.vy]
-																	a0 += 1
-																	mem64[stack + frame.vy] = a0
-																	match t1
-																	when 1 then
-																		a0 = mem64[stack + frame.vz]
-																		a0 += 1
-																		mem64[stack + frame.vz] = a0
-																	when 2 then
-																		a0 = mem64[stack + frame.vx]
-																		a0 += 1
-																		mem64[stack + frame.vx] = a0
-																		a0 = mem64[stack + frame.vz]
-																		a0 += 1
-																		mem64[stack + frame.vz] = a0
-																	when 3 then
-																		a0 = mem64[stack + frame.vx]
-																		a0 += 1
-																		mem64[stack + frame.vx] = a0
-																	end
-																when 3 then
-																	// -Y: (0,0,0), (1,0,0), (1,0,1), (0,0,1)
-																	match t1
-																	when 1 then
-																		a0 = mem64[stack + frame.vx]
-																		a0 += 1
-																		mem64[stack + frame.vx] = a0
-																	when 2 then
-																		a0 = mem64[stack + frame.vx]
-																		a0 += 1
-																		mem64[stack + frame.vx] = a0
-																		a0 = mem64[stack + frame.vz]
-																		a0 += 1
-																		mem64[stack + frame.vz] = a0
-																	when 3 then
-																		a0 = mem64[stack + frame.vz]
-																		a0 += 1
-																		mem64[stack + frame.vz] = a0
-																	end
-																when 4 then
-																	// +Z: (0,0,1), (1,0,1), (1,1,1), (0,1,1)
-																	a0 = mem64[stack + frame.vz]
-																	a0 += 1
-																	mem64[stack + frame.vz] = a0
-																	match t1
-																	when 1 then
-																		a0 = mem64[stack + frame.vx]
-																		a0 += 1
-																		mem64[stack + frame.vx] = a0
-																	when 2 then
-																		a0 = mem64[stack + frame.vx]
-																		a0 += 1
-																		mem64[stack + frame.vx] = a0
-																		a0 = mem64[stack + frame.vy]
-																		a0 += 1
-																		mem64[stack + frame.vy] = a0
-																	when 3 then
-																		a0 = mem64[stack + frame.vy]
-																		a0 += 1
-																		mem64[stack + frame.vy] = a0
-																	end
-																else
-																	// -Z: (0,0,0), (0,1,0), (1,1,0), (1,0,0)
-																	match t1
-																	when 1 then
-																		a0 = mem64[stack + frame.vy]
-																		a0 += 1
-																		mem64[stack + frame.vy] = a0
-																	when 2 then
-																		a0 = mem64[stack + frame.vx]
-																		a0 += 1
-																		mem64[stack + frame.vx] = a0
-																		a0 = mem64[stack + frame.vy]
-																		a0 += 1
-																		mem64[stack + frame.vy] = a0
-																	when 3 then
-																		a0 = mem64[stack + frame.vx]
-																		a0 += 1
-																		mem64[stack + frame.vx] = a0
-																	end
+																		match t1
+																			when 1 then
+																				a0 = mem64[stack + frame.vx]
+																				a0 += 1
+																				mem64[stack + frame.vx] = a0
+																			when 2 then
+																				a0 = mem64[stack + frame.vx]
+																				a0 += 1
+																				mem64[stack + frame.vx] = a0
+																				a0 = mem64[stack + frame.vy]
+																				a0 += 1
+																				mem64[stack + frame.vy] = a0
+																			when 3 then
+																				a0 = mem64[stack + frame.vy]
+																				a0 += 1
+																				mem64[stack + frame.vy] = a0
+																		end
+																	else
+																		// -Z: (0,0,0), (0,1,0), (1,1,0), (1,0,0)
+																		match t1
+																			when 1 then
+																				a0 = mem64[stack + frame.vy]
+																				a0 += 1
+																				mem64[stack + frame.vy] = a0
+																			when 2 then
+																				a0 = mem64[stack + frame.vx]
+																				a0 += 1
+																				mem64[stack + frame.vx] = a0
+																				a0 = mem64[stack + frame.vy]
+																				a0 += 1
+																				mem64[stack + frame.vy] = a0
+																			when 3 then
+																				a0 = mem64[stack + frame.vx]
+																				a0 += 1
+																				mem64[stack + frame.vx] = a0
+																		end
 																end
 
 																mem64[stack + frame.k_i] = t1
@@ -1323,14 +1323,14 @@ voxels_to_mesh:
 
 																t1 = mem64[stack + frame.k_i]
 																match t1
-																when 0 then
-																	mem64[stack + frame.c0] = a2
-																when 1 then
-																	mem64[stack + frame.c1] = a2
-																when 2 then
-																	mem64[stack + frame.c2] = a2
-																else
-																	mem64[stack + frame.c3] = a2
+																	when 0 then
+																		mem64[stack + frame.c0] = a2
+																	when 1 then
+																		mem64[stack + frame.c1] = a2
+																	when 2 then
+																		mem64[stack + frame.c2] = a2
+																	else
+																		mem64[stack + frame.c3] = a2
 																end
 																t1 += 1
 															end

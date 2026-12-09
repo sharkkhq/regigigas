@@ -16,14 +16,12 @@
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
-import "l2_core/store.asm" as store
 import "l4_render/studio.asm" as studio
 import "l5_lang/eval.asm" as ev
 import "l6_io/codec/image_io.asm" as imgio
 import "l7_runtime/preview/events.asm" as pev
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/str.asm" as strings
 import "std/atomic.asm" as atom
 import "std/ds/bytebuf.asm" as bb
 import "std/gfx/png.asm" as png
@@ -1789,455 +1787,456 @@ _brw_handle_ws:
 				addr_stack @t0, frame.wf
 				t1 = mem8[t0 + ws.WsFrame.opcode]
 				match t1
-				when ws.WS_OP_CLOSE then
-					t0 = 0
-					mem64[stack + frame.keep] = t0
-					break
-				when ws.WS_OP_PING then
-					a0 = ws.WS_FIN | ws.WS_OP_PONG
-					a1 = 0
-					a2 = mem64[stack + frame.pay_p]
-					a3 = mem64[stack + frame.pay_l]
-					if a3 >u 125 then
-						a3 = 125
-					end
-					addr_stack @a4, frame.pong_buf
-					a5 = 160
-					invoke ws.encode_frame
-					if r1 ~= 0 then
-						a2 = r0
-						a0 = mem32[bcl + BrowserClient.fd]
-						addr_stack @a1, frame.pong_buf
-						invoke net.send_all
-					end
-				when ws.WS_OP_TEXT then
-					// Parse JSON command
-					a0 = mem64[stack + frame.pay_p]
-					a1 = mem64[stack + frame.pay_l]
-					addr_stack @a2, frame.toks
-					a3 = 32
-					a4 = docp
-					invoke js.parse
-					if r0 ~= 0 then
-						a0 = docp
+					when ws.WS_OP_CLOSE then
+						t0 = 0
+						mem64[stack + frame.keep] = t0
+						break
+					when ws.WS_OP_PING then
+						a0 = ws.WS_FIN | ws.WS_OP_PONG
 						a1 = 0
-						addr @a2, s_k_cmd
-						invoke js.object_get
-						if r0 >=s 0 then
-							mem64[stack + frame.cmd_tok] = r0
-
-							// 1. "view": {"cmd":"view","mode":0..4}
-							a1 = r0
+						a2 = mem64[stack + frame.pay_p]
+						a3 = mem64[stack + frame.pay_l]
+						if a3 >u 125 then
+							a3 = 125
+						end
+						addr_stack @a4, frame.pong_buf
+						a5 = 160
+						invoke ws.encode_frame
+						if r1 ~= 0 then
+							a2 = r0
+							a0 = mem32[bcl + BrowserClient.fd]
+							addr_stack @a1, frame.pong_buf
+							invoke net.send_all
+						end
+					when ws.WS_OP_TEXT then
+						// Parse JSON command
+						a0 = mem64[stack + frame.pay_p]
+						a1 = mem64[stack + frame.pay_l]
+						addr_stack @a2, frame.toks
+						a3 = 32
+						a4 = docp
+						invoke js.parse
+						if r0 ~= 0 then
 							a0 = docp
-							addr @a2, s_c_view
-							invoke js.token_equals
-							if r0 ~= 0 then
+							a1 = 0
+							addr @a2, s_k_cmd
+							invoke js.object_get
+							if r0 >=s 0 then
+								mem64[stack + frame.cmd_tok] = r0
+
+								// 1. "view": {"cmd":"view","mode":0..4}
+								a1 = r0
 								a0 = docp
-								a1 = 0
-								addr @a2, s_k_mode
-								invoke js.object_get
-								if r0 >=s 0 then
-									a1 = r0
-									a0 = docp
-									invoke js.as_u32
-									if r0 ~= 0 then
-										if r1 <=u 4 then
-											mem32[bcl + pev.ViewerLease.view_mode] = r1:32
-											t0 = 1
-											mem32[bcl + BrowserClient.dirty] = t0:32
-										end
-									end
-								end
-							else
-								// 2. "scrub": {"cmd":"scrub","rev":R}
-								a0 = docp
-								a1 = mem64[stack + frame.cmd_tok]
-								addr @a2, s_c_scrub
+								addr @a2, s_c_view
 								invoke js.token_equals
 								if r0 ~= 0 then
 									a0 = docp
 									a1 = 0
-									addr @a2, s_k_rev
+									addr @a2, s_k_mode
 									invoke js.object_get
 									if r0 >=s 0 then
 										a1 = r0
 										a0 = docp
 										invoke js.as_u32
 										if r0 ~= 0 then
-											a2 := r1
-											a0 = bcl
-											a1 = mem64[bsrv + BrowserPreview.st]
-											invoke pev.viewer_lease_scrub
-											if r0 ~= 0 then
+											if r1 <=u 4 then
+												mem32[bcl + pev.ViewerLease.view_mode] = r1:32
 												t0 = 1
 												mem32[bcl + BrowserClient.dirty] = t0:32
 											end
 										end
 									end
 								else
-									// 3. "live": {"cmd":"live"}
+									// 2. "scrub": {"cmd":"scrub","rev":R}
 									a0 = docp
 									a1 = mem64[stack + frame.cmd_tok]
-									addr @a2, s_c_live
+									addr @a2, s_c_scrub
 									invoke js.token_equals
 									if r0 ~= 0 then
-										a0 = bcl
-										a1 = mem64[bsrv + BrowserPreview.st]
-										invoke pev.viewer_lease_set_live
-										a0 = bcl
-										a0 += BrowserClient.layout
-										a1 = mem64[bsrv + BrowserPreview.st]
-										invoke pev.layout_sync_live
-										t0 = 1
-										mem32[bcl + BrowserClient.dirty] = t0:32
+										a0 = docp
+										a1 = 0
+										addr @a2, s_k_rev
+										invoke js.object_get
+										if r0 >=s 0 then
+											a1 = r0
+											a0 = docp
+											invoke js.as_u32
+											if r0 ~= 0 then
+												a2 := r1
+												a0 = bcl
+												a1 = mem64[bsrv + BrowserPreview.st]
+												invoke pev.viewer_lease_scrub
+												if r0 ~= 0 then
+													t0 = 1
+													mem32[bcl + BrowserClient.dirty] = t0:32
+												end
+											end
+										end
 									else
-										// 4. "quad": {"cmd":"quad","q":0..3,"ws":0..10,"src":0..5,"rev":0}
+										// 3. "live": {"cmd":"live"}
 										a0 = docp
 										a1 = mem64[stack + frame.cmd_tok]
-										addr @a2, s_c_quad
+										addr @a2, s_c_live
 										invoke js.token_equals
 										if r0 ~= 0 then
-											t0 = 0
-											mem64[stack + frame.p_q] = t0
-											mem64[stack + frame.p_ws] = t0
-											mem64[stack + frame.p_src] = t0
-											mem64[stack + frame.p_rev] = t0
-
-											a0 = docp
-											a1 = 0
-											addr @a2, s_k_q
-											invoke js.object_get
-											if r0 >=s 0 then
-												a1 = r0
-												a0 = docp
-												invoke js.as_u32
-												if r0 ~= 0 then
-													if r1 >=u 4 then
-														r1 = 3
-													end
-													mem64[stack + frame.p_q] = r1
-												end
-											end
-
-											a0 = docp
-											a1 = 0
-											addr @a2, s_k_ws
-											invoke js.object_get
-											if r0 >=s 0 then
-												a1 = r0
-												a0 = docp
-												invoke js.as_u32
-												if r0 ~= 0 then
-													if r1 >=u pev.WS_KIND_COUNT then
-														r1 = pev.WS_KIND_COUNT - 1
-													end
-													mem64[stack + frame.p_ws] = r1
-												end
-											end
-
-											a0 = docp
-											a1 = 0
-											addr @a2, s_k_src
-											invoke js.object_get
-											if r0 >=s 0 then
-												a1 = r0
-												a0 = docp
-												invoke js.as_u32
-												if r0 ~= 0 then
-													if r1 >=u pev.QSRC_KIND_COUNT then
-														r1 = pev.QSRC_KIND_COUNT - 1
-													end
-													mem64[stack + frame.p_src] = r1
-												end
-											end
-
-											a0 = docp
-											a1 = 0
-											addr @a2, s_k_rev
-											invoke js.object_get
-											if r0 >=s 0 then
-												a1 = r0
-												a0 = docp
-												invoke js.as_u32
-												if r0 ~= 0 then
-													mem64[stack + frame.p_rev] = r1
-												end
-											end
-
+											a0 = bcl
+											a1 = mem64[bsrv + BrowserPreview.st]
+											invoke pev.viewer_lease_set_live
 											a0 = bcl
 											a0 += BrowserClient.layout
 											a1 = mem64[bsrv + BrowserPreview.st]
-											a2 = mem64[stack + frame.p_q]
-											a3 = mem64[stack + frame.p_ws]
-											a4 = mem64[stack + frame.p_src]
-											a5 = mem64[stack + frame.p_rev]
-											invoke pev.layout_set_quad
-
-											t0 = mem64[stack + frame.p_q]
-											mem8[bcl + BrowserClient.layout + pev.PreviewLayout.focused_quad] = t0
-											t0 = 4
-											mem32[bcl + pev.ViewerLease.view_mode] = t0:32
+											invoke pev.layout_sync_live
 											t0 = 1
 											mem32[bcl + BrowserClient.dirty] = t0:32
 										else
-											// 5. "preset": {"cmd":"preset","id":0..3}
+											// 4. "quad": {"cmd":"quad","q":0..3,"ws":0..10,"src":0..5,"rev":0}
 											a0 = docp
 											a1 = mem64[stack + frame.cmd_tok]
-											addr @a2, s_c_preset
+											addr @a2, s_c_quad
 											invoke js.token_equals
 											if r0 ~= 0 then
+												t0 = 0
+												mem64[stack + frame.p_q] = t0
+												mem64[stack + frame.p_ws] = t0
+												mem64[stack + frame.p_src] = t0
+												mem64[stack + frame.p_rev] = t0
+
 												a0 = docp
 												a1 = 0
-												addr @a2, s_k_id
+												addr @a2, s_k_q
 												invoke js.object_get
-												t0 = 0
 												if r0 >=s 0 then
 													a1 = r0
 													a0 = docp
 													invoke js.as_u32
 													if r0 ~= 0 then
-														t0 = r1
+														if r1 >=u 4 then
+															r1 = 3
+														end
+														mem64[stack + frame.p_q] = r1
 													end
 												end
-												a0 = bcl
-												a0 += BrowserClient.layout
-												a1 = t0
-												invoke pev.layout_apply_preset
+
+												a0 = docp
+												a1 = 0
+												addr @a2, s_k_ws
+												invoke js.object_get
+												if r0 >=s 0 then
+													a1 = r0
+													a0 = docp
+													invoke js.as_u32
+													if r0 ~= 0 then
+														if r1 >=u pev.WS_KIND_COUNT then
+															r1 = pev.WS_KIND_COUNT - 1
+														end
+														mem64[stack + frame.p_ws] = r1
+													end
+												end
+
+												a0 = docp
+												a1 = 0
+												addr @a2, s_k_src
+												invoke js.object_get
+												if r0 >=s 0 then
+													a1 = r0
+													a0 = docp
+													invoke js.as_u32
+													if r0 ~= 0 then
+														if r1 >=u pev.QSRC_KIND_COUNT then
+															r1 = pev.QSRC_KIND_COUNT - 1
+														end
+														mem64[stack + frame.p_src] = r1
+													end
+												end
+
+												a0 = docp
+												a1 = 0
+												addr @a2, s_k_rev
+												invoke js.object_get
+												if r0 >=s 0 then
+													a1 = r0
+													a0 = docp
+													invoke js.as_u32
+													if r0 ~= 0 then
+														mem64[stack + frame.p_rev] = r1
+													end
+												end
+
 												a0 = bcl
 												a0 += BrowserClient.layout
 												a1 = mem64[bsrv + BrowserPreview.st]
-												invoke pev.layout_sync_live
+												a2 = mem64[stack + frame.p_q]
+												a3 = mem64[stack + frame.p_ws]
+												a4 = mem64[stack + frame.p_src]
+												a5 = mem64[stack + frame.p_rev]
+												invoke pev.layout_set_quad
+
+												t0 = mem64[stack + frame.p_q]
+												mem8[bcl + BrowserClient.layout + pev.PreviewLayout.focused_quad] = t0
 												t0 = 4
 												mem32[bcl + pev.ViewerLease.view_mode] = t0:32
 												t0 = 1
 												mem32[bcl + BrowserClient.dirty] = t0:32
 											else
-												// 6. "layout": {"cmd":"layout","solo":-1..3,"sync":0..15}
+												// 5. "preset": {"cmd":"preset","id":0..3}
 												a0 = docp
 												a1 = mem64[stack + frame.cmd_tok]
-												addr @a2, s_c_layout
+												addr @a2, s_c_preset
 												invoke js.token_equals
 												if r0 ~= 0 then
 													a0 = docp
 													a1 = 0
-													addr @a2, s_k_solo
+													addr @a2, s_k_id
 													invoke js.object_get
-													if r0 >=s 0 then
-														a1 = r0
-														a0 = docp
-														invoke js.as_i64
-														if r0 ~= 0 then
-															if r1 <s 0 then
-																t0 = 0xFF
-															elseif r1 >=s 4 then
-																t0 = 0xFF
-															else
-																t0 = r1
-															end
-															mem8[bcl + BrowserClient.layout + pev.PreviewLayout.solo_quad] = t0
-														end
-													end
-													a0 = docp
-													a1 = 0
-													addr @a2, s_k_sync
-													invoke js.object_get
+													t0 = 0
 													if r0 >=s 0 then
 														a1 = r0
 														a0 = docp
 														invoke js.as_u32
 														if r0 ~= 0 then
-															r1 &= 0x0F
-															mem8[bcl + BrowserClient.layout + pev.PreviewLayout.cam_sync_mask] = r1
+															t0 = r1
 														end
 													end
+													a0 = bcl
+													a0 += BrowserClient.layout
+													a1 = t0
+													invoke pev.layout_apply_preset
+													a0 = bcl
+													a0 += BrowserClient.layout
+													a1 = mem64[bsrv + BrowserPreview.st]
+													invoke pev.layout_sync_live
+													t0 = 4
+													mem32[bcl + pev.ViewerLease.view_mode] = t0:32
 													t0 = 1
 													mem32[bcl + BrowserClient.dirty] = t0:32
 												else
-													// 7. "cam": {"cmd":"cam","q":0..3,"dyaw":i,"dpitch":i,"dzoom":i}
+													// 6. "layout": {"cmd":"layout","solo":-1..3,"sync":0..15}
 													a0 = docp
 													a1 = mem64[stack + frame.cmd_tok]
-													addr @a2, s_c_cam
+													addr @a2, s_c_layout
 													invoke js.token_equals
 													if r0 ~= 0 then
-														t0 = 0
-														mem64[stack + frame.p_q] = t0
-														mem64[stack + frame.dyaw_f] = t0
-														mem64[stack + frame.dpitch_f] = t0
-														mem64[stack + frame.dzoom_f] = t0
-
 														a0 = docp
 														a1 = 0
-														addr @a2, s_k_q
+														addr @a2, s_k_solo
+														invoke js.object_get
+														if r0 >=s 0 then
+															a1 = r0
+															a0 = docp
+															invoke js.as_i64
+															if r0 ~= 0 then
+																if r1 <s 0 then
+																	t0 = 0xFF
+																elseif r1 >=s 4 then
+																	t0 = 0xFF
+																else
+																	t0 = r1
+																end
+																mem8[bcl + BrowserClient.layout + pev.PreviewLayout.solo_quad] = t0
+															end
+														end
+														a0 = docp
+														a1 = 0
+														addr @a2, s_k_sync
 														invoke js.object_get
 														if r0 >=s 0 then
 															a1 = r0
 															a0 = docp
 															invoke js.as_u32
 															if r0 ~= 0 then
-																if r1 >=u 4 then
-																	r1 = 3
-																end
-																mem64[stack + frame.p_q] = r1
+																r1 &= 0x0F
+																mem8[bcl + BrowserClient.layout + pev.PreviewLayout.cam_sync_mask] = r1
 															end
 														end
-
-														a0 = docp
-														a1 = 0
-														addr @a2, s_k_dyaw
-														invoke js.object_get
-														if r0 >=s 0 then
-															a1 = r0
-															a0 = docp
-															invoke js.as_i64
-															if r0 ~= 0 then
-																a0 = r1
-																invoke fm.from_i64
-																a0 := r0
-																movi @a1, BRW_F64_001
-																invoke fm.mul
-																mem64[stack + frame.dyaw_f] = r0
-															end
-														end
-
-														a0 = docp
-														a1 = 0
-														addr @a2, s_k_dpitch
-														invoke js.object_get
-														if r0 >=s 0 then
-															a1 = r0
-															a0 = docp
-															invoke js.as_i64
-															if r0 ~= 0 then
-																a0 = r1
-																invoke fm.from_i64
-																a0 := r0
-																movi @a1, BRW_F64_001
-																invoke fm.mul
-																mem64[stack + frame.dpitch_f] = r0
-															end
-														end
-
-														a0 = docp
-														a1 = 0
-														addr @a2, s_k_dzoom
-														invoke js.object_get
-														if r0 >=s 0 then
-															a1 = r0
-															a0 = docp
-															invoke js.as_i64
-															if r0 ~= 0 then
-																a0 = r1
-																invoke fm.from_i64
-																a0 := r0
-																movi @a1, BRW_F64_005
-																invoke fm.mul
-																mem64[stack + frame.dzoom_f] = r0
-															end
-														end
-
-														// Target mask = (1 << q) | (if q in cam_sync_mask then cam_sync_mask else 0)
-														t0 = mem64[stack + frame.p_q]
-														mem8[bcl + BrowserClient.layout + pev.PreviewLayout.focused_quad] = t0
-														t1 = 1
-														match t0
-														when 1 then
-															t1 = 2
-														when 2 then
-															t1 = 4
-														when 3 then
-															t1 = 8
-														end
-														a0 = mem8[bcl + BrowserClient.layout + pev.PreviewLayout.cam_sync_mask]
-														a1 = a0
-														a1 &= t1
-														if a1 ~= 0 then
-															t1 |= a0
-														end
-														mem64[stack + frame.mask_q] = t1
-
-														// Apply orbit/zoom deltas to all selected quadrants
-														k = 0
-														while k <u 4 do
-															t0 = 1
-															match k
-															when 1 then
-																t0 = 2
-															when 2 then
-																t0 = 4
-															when 3 then
-																t0 = 8
-															end
-															t1 = mem64[stack + frame.mask_q]
-															t0 &= t1
-															if t0 ~= 0 then
-																a2 = k
-																a2 <<= 7
-																a2 += bcl
-																a2 += BrowserClient.layout
-																mem64[stack + frame.p_rev] = a2
-
-																// yaw += dyaw_f
-																a0 = mem64[a2 + studio.QuadCam.yaw]
-																a1 = mem64[stack + frame.dyaw_f]
-																invoke fm.add
-																a2 = mem64[stack + frame.p_rev]
-																mem64[a2 + studio.QuadCam.yaw] = r0
-
-																// pitch = clamp(pitch + dpitch_f, -1.55, +1.55)
-																a0 = mem64[a2 + studio.QuadCam.pitch]
-																a1 = mem64[stack + frame.dpitch_f]
-																invoke fm.add
-																a0 := r0
-																movi @a1, BRW_F64_NEG_155
-																invoke fm.max
-																a0 := r0
-																movi @a1, BRW_F64_POS_155
-																invoke fm.min
-																a2 = mem64[stack + frame.p_rev]
-																mem64[a2 + studio.QuadCam.pitch] = r0
-
-																// zoom = clamp(zoom + dzoom_f, 0.1, 20.0)
-																a0 = mem64[a2 + studio.QuadCam.zoom]
-																a1 = mem64[stack + frame.dzoom_f]
-																invoke fm.add
-																a0 := r0
-																movi @a1, BRW_F64_01
-																invoke fm.max
-																a0 := r0
-																movi @a1, BRW_F64_20
-																invoke fm.min
-																a2 = mem64[stack + frame.p_rev]
-																mem64[a2 + studio.QuadCam.zoom] = r0
-															end
-															k += 1
-														end
-
 														t0 = 1
 														mem32[bcl + BrowserClient.dirty] = t0:32
 													else
-														// 8. "codec": {"cmd":"codec","codec":1|2}
+														// 7. "cam": {"cmd":"cam","q":0..3,"dyaw":i,"dpitch":i,"dzoom":i}
 														a0 = docp
 														a1 = mem64[stack + frame.cmd_tok]
-														addr @a2, s_c_codec
+														addr @a2, s_c_cam
 														invoke js.token_equals
 														if r0 ~= 0 then
+															t0 = 0
+															mem64[stack + frame.p_q] = t0
+															mem64[stack + frame.dyaw_f] = t0
+															mem64[stack + frame.dpitch_f] = t0
+															mem64[stack + frame.dzoom_f] = t0
+
 															a0 = docp
 															a1 = 0
-															addr @a2, s_k_codec
+															addr @a2, s_k_q
 															invoke js.object_get
 															if r0 >=s 0 then
 																a1 = r0
 																a0 = docp
 																invoke js.as_u32
 																if r0 ~= 0 then
-																	if r1 == BRW_CODEC_PNG then
-																		mem32[bcl + BrowserClient.codec] = r1:32
-																		t0 = 1
-																		mem32[bcl + BrowserClient.dirty] = t0:32
-																	elseif r1 == BRW_CODEC_QOI then
-																		mem32[bcl + BrowserClient.codec] = r1:32
-																		t0 = 1
-																		mem32[bcl + BrowserClient.dirty] = t0:32
+																	if r1 >=u 4 then
+																		r1 = 3
+																	end
+																	mem64[stack + frame.p_q] = r1
+																end
+															end
+
+															a0 = docp
+															a1 = 0
+															addr @a2, s_k_dyaw
+															invoke js.object_get
+															if r0 >=s 0 then
+																a1 = r0
+																a0 = docp
+																invoke js.as_i64
+																if r0 ~= 0 then
+																	a0 = r1
+																	invoke fm.from_i64
+																	a0 := r0
+																	movi @a1, BRW_F64_001
+																	invoke fm.mul
+																	mem64[stack + frame.dyaw_f] = r0
+																end
+															end
+
+															a0 = docp
+															a1 = 0
+															addr @a2, s_k_dpitch
+															invoke js.object_get
+															if r0 >=s 0 then
+																a1 = r0
+																a0 = docp
+																invoke js.as_i64
+																if r0 ~= 0 then
+																	a0 = r1
+																	invoke fm.from_i64
+																	a0 := r0
+																	movi @a1, BRW_F64_001
+																	invoke fm.mul
+																	mem64[stack + frame.dpitch_f] = r0
+																end
+															end
+
+															a0 = docp
+															a1 = 0
+															addr @a2, s_k_dzoom
+															invoke js.object_get
+															if r0 >=s 0 then
+																a1 = r0
+																a0 = docp
+																invoke js.as_i64
+																if r0 ~= 0 then
+																	a0 = r1
+																	invoke fm.from_i64
+																	a0 := r0
+																	movi @a1, BRW_F64_005
+																	invoke fm.mul
+																	mem64[stack + frame.dzoom_f] = r0
+																end
+															end
+
+															// Target mask = (1 << q) | (if q in cam_sync_mask then cam_sync_mask else 0)
+															t0 = mem64[stack + frame.p_q]
+															mem8[bcl + BrowserClient.layout + pev.PreviewLayout.focused_quad] = t0
+															t1 = 1
+															match t0
+																when 1 then
+																	t1 = 2
+																when 2 then
+																	t1 = 4
+																when 3 then
+																	t1 = 8
+															end
+															a0 = mem8[bcl + BrowserClient.layout + pev.PreviewLayout.cam_sync_mask]
+															a1 = a0
+															a1 &= t1
+															if a1 ~= 0 then
+																t1 |= a0
+															end
+															mem64[stack + frame.mask_q] = t1
+
+															// Apply orbit/zoom deltas to all selected quadrants
+															k = 0
+															while k <u 4 do
+																t0 = 1
+																match k
+																	when 1 then
+																		t0 = 2
+																	when 2 then
+																		t0 = 4
+																	when 3 then
+																		t0 = 8
+																end
+																t1 = mem64[stack + frame.mask_q]
+																t0 &= t1
+																if t0 ~= 0 then
+																	a2 = k
+																	a2 <<= 7
+																	a2 += bcl
+																	a2 += BrowserClient.layout
+																	mem64[stack + frame.p_rev] = a2
+
+																	// yaw += dyaw_f
+																	a0 = mem64[a2 + studio.QuadCam.yaw]
+																	a1 = mem64[stack + frame.dyaw_f]
+																	invoke fm.add
+																	a2 = mem64[stack + frame.p_rev]
+																	mem64[a2 + studio.QuadCam.yaw] = r0
+
+																	// pitch = clamp(pitch + dpitch_f, -1.55, +1.55)
+																	a0 = mem64[a2 + studio.QuadCam.pitch]
+																	a1 = mem64[stack + frame.dpitch_f]
+																	invoke fm.add
+																	a0 := r0
+																	movi @a1, BRW_F64_NEG_155
+																	invoke fm.max
+																	a0 := r0
+																	movi @a1, BRW_F64_POS_155
+																	invoke fm.min
+																	a2 = mem64[stack + frame.p_rev]
+																	mem64[a2 + studio.QuadCam.pitch] = r0
+
+																	// zoom = clamp(zoom + dzoom_f, 0.1, 20.0)
+																	a0 = mem64[a2 + studio.QuadCam.zoom]
+																	a1 = mem64[stack + frame.dzoom_f]
+																	invoke fm.add
+																	a0 := r0
+																	movi @a1, BRW_F64_01
+																	invoke fm.max
+																	a0 := r0
+																	movi @a1, BRW_F64_20
+																	invoke fm.min
+																	a2 = mem64[stack + frame.p_rev]
+																	mem64[a2 + studio.QuadCam.zoom] = r0
+																end
+																k += 1
+															end
+
+															t0 = 1
+															mem32[bcl + BrowserClient.dirty] = t0:32
+														else
+															// 8. "codec": {"cmd":"codec","codec":1|2}
+															a0 = docp
+															a1 = mem64[stack + frame.cmd_tok]
+															addr @a2, s_c_codec
+															invoke js.token_equals
+															if r0 ~= 0 then
+																a0 = docp
+																a1 = 0
+																addr @a2, s_k_codec
+																invoke js.object_get
+																if r0 >=s 0 then
+																	a1 = r0
+																	a0 = docp
+																	invoke js.as_u32
+																	if r0 ~= 0 then
+																		if r1 == BRW_CODEC_PNG then
+																			mem32[bcl + BrowserClient.codec] = r1:32
+																			t0 = 1
+																			mem32[bcl + BrowserClient.dirty] = t0:32
+																		elseif r1 == BRW_CODEC_QOI then
+																			mem32[bcl + BrowserClient.codec] = r1:32
+																			t0 = 1
+																			mem32[bcl + BrowserClient.dirty] = t0:32
+																		end
 																	end
 																end
 															end
@@ -2250,7 +2249,6 @@ _brw_handle_ws:
 								end
 							end
 						end
-					end
 				end
 
 				// Overlap-safe compaction of remaining pipelined RX bytes (ALL opcodes!)
@@ -2428,36 +2426,36 @@ thread_main:
 								addr_stack @a0, frame.ev_tmp
 								t1 = mem16[a0 + abi0.PreviewEvent.kind]
 								match t1
-								when abi0.EventKind.AGENT_OP_BEGIN then
-									t0 = 1
-									mem32[bsrv + BrowserPreview.hud_in_flight] = t0:32
-									a0 = bsrv
-									a0 += BrowserPreview.hud_op
-									addr_stack @a1, frame.ev_tmp
-									a1 += abi0.PreviewEvent.label
-									a2 = 24
-									invoke mem.copy
-									t0 = 1
-									mem64[stack + frame.hud_chg] = t0
-								when abi0.EventKind.AGENT_OP_END then
-									t0 = 0
-									mem32[bsrv + BrowserPreview.hud_in_flight] = t0:32
-									t0 = 1
-									mem64[stack + frame.hud_chg] = t0
-								when abi0.EventKind.REVISION_COMMITTED then
-									t0 = mem64[a0 + abi0.PreviewEvent.revision_id]
-									mem64[bsrv + BrowserPreview.hud_rev] = t0
-									t0 = 0
-									mem32[bsrv + BrowserPreview.hud_lint] = t0:32
-									t0 = 1
-									mem64[stack + frame.rev_chg] = t0
-									mem64[stack + frame.hud_chg] = t0
-								when abi0.EventKind.LINT_WARNING then
-									t0 = mem32[bsrv + BrowserPreview.hud_lint]
-									t0 += 1
-									mem32[bsrv + BrowserPreview.hud_lint] = t0:32
-									t0 = 1
-									mem64[stack + frame.hud_chg] = t0
+									when abi0.EventKind.AGENT_OP_BEGIN then
+										t0 = 1
+										mem32[bsrv + BrowserPreview.hud_in_flight] = t0:32
+										a0 = bsrv
+										a0 += BrowserPreview.hud_op
+										addr_stack @a1, frame.ev_tmp
+										a1 += abi0.PreviewEvent.label
+										a2 = 24
+										invoke mem.copy
+										t0 = 1
+										mem64[stack + frame.hud_chg] = t0
+									when abi0.EventKind.AGENT_OP_END then
+										t0 = 0
+										mem32[bsrv + BrowserPreview.hud_in_flight] = t0:32
+										t0 = 1
+										mem64[stack + frame.hud_chg] = t0
+									when abi0.EventKind.REVISION_COMMITTED then
+										t0 = mem64[a0 + abi0.PreviewEvent.revision_id]
+										mem64[bsrv + BrowserPreview.hud_rev] = t0
+										t0 = 0
+										mem32[bsrv + BrowserPreview.hud_lint] = t0:32
+										t0 = 1
+										mem64[stack + frame.rev_chg] = t0
+										mem64[stack + frame.hud_chg] = t0
+									when abi0.EventKind.LINT_WARNING then
+										t0 = mem32[bsrv + BrowserPreview.hud_lint]
+										t0 += 1
+										mem32[bsrv + BrowserPreview.hud_lint] = t0:32
+										t0 = 1
+										mem64[stack + frame.hud_chg] = t0
 								end
 							until bsrv == 0
 

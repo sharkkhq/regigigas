@@ -5,7 +5,6 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
@@ -134,144 +133,144 @@ run_tests:
 											a0 = tr1
 											invoke bt.destroy
 
-							// 2. Mesh -> BrickTree (8x8x8 box = 512 voxels!) -> .vox -> BrickTree -> Watertight EditMesh!
-							a0 = tr1
-							movi @a1, 0x3FD0000000000000
-							a2 = 4096
-							invoke bt.init
+											// 2. Mesh -> BrickTree (8x8x8 box = 512 voxels!) -> .vox -> BrickTree -> Watertight EditMesh!
+											a0 = tr1
+											movi @a1, 0x3FD0000000000000
+											a2 = 4096
+											invoke bt.init
 
-							a0 = mp
-							movi @a1, fm.F64_TWO
-							movi @a2, fm.F64_TWO
-							movi @a3, fm.F64_TWO
-							invoke em.make_box
+											a0 = mp
+											movi @a1, fm.F64_TWO
+											movi @a2, fm.F64_TWO
+											movi @a3, fm.F64_TWO
+											invoke em.make_box
 
-							a0 = mp
-							a1 = tr1
-							a2 = 8
-							a3 = 2
-							invoke bt.voxelize_mesh
-							t0 = mem32[tr1 + bt.BrickTree.voxel_count]
-							if t0 ~= 512 then
-								r0 = 5
-							else
-								a0 = mp
-								invoke em.free
-
-								// Encode MagicaVoxel 150 .vox (exact 20 + 24 + 16 + 4*512 + 1036 = 3144 bytes!)
-								a0 = bbp
-								addr @a1, g_vox_buf
-								movi @a2, 65536
-								invoke bb.init
-								a0 = tr1
-								a1 = bbp
-								invoke vox.export_vox_tree
-								if r0 ~= 0 then
-									r0 = 6
-								else
-									a0 = bbp
-									invoke bb.len
-									movi @t0, 3144
-									if r0 ~= t0 then
-										r0 = 7
-									else
-										// Decode .vox back into tr2 and verify 512 voxels!
-										a0 = tr2
-										movi @a1, 0x3FD0000000000000
-										a2 = 4096
-										invoke bt.init
-
-										addr @a0, g_vox_buf
-										movi @a1, 3144
-										a2 = tr2
-										invoke vox.import_vox
-										if r0 ~= 0 then
-											r0 = 8
-										else
-											t0 = mem32[tr2 + bt.BrickTree.voxel_count]
+											a0 = mp
+											a1 = tr1
+											a2 = 8
+											a3 = 2
+											invoke bt.voxelize_mesh
+											t0 = mem32[tr1 + bt.BrickTree.voxel_count]
 											if t0 ~= 512 then
-												r0 = 9
+												r0 = 5
 											else
-												// Convert tr2 voxels -> exposed-face-culled watertight EditMesh!
-												// 8x8x8 cube has 6 * 64 = 384 exposed quads = 768 triangles (interior faces culled!)
-												a0 = tr2
-												a1 = mp
-												invoke bt.voxels_to_mesh
-												if r0 ~= 0 then
-													r0 = 10
-												else
-													a0 = mp
-													addr @a1, g_inv
-													invoke em.compute_invariants
-													addr @a0, g_inv
-													t0 = mem32[a0 + abi0.MeshInvariants.watertight]
-													if t0 ~= 1 then
-														r0 = 11
-													else
-														t0 = mem32[a0 + abi0.MeshInvariants.f_count]
-														movi @t1, 768
-														if t0 ~= t1 then
-															r0 = 12
-														else
-															a0 = mp
-															invoke em.free
-															a0 = tr2
-															invoke bt.destroy
-															a0 = tr1
-															invoke bt.destroy
+												a0 = mp
+												invoke em.free
 
-															// 3. Regression: 2 sparse voxels at (0,0,0) and (1000,1000,1000) -> zero OOM, 24 tris, WT=1!
-															a0 = tr1
-															movi @a1, fm.F64_ONE
-															a2 = 4096
-															invoke bt.init
-															if r0 ~= 0 then
-																r0 = 25
+												// Encode MagicaVoxel 150 .vox (exact 20 + 24 + 16 + 4*512 + 1036 = 3144 bytes!)
+												a0 = bbp
+												addr @a1, g_vox_buf
+												movi @a2, 65536
+												invoke bb.init
+												a0 = tr1
+												a1 = bbp
+												invoke vox.export_vox_tree
+												if r0 ~= 0 then
+													r0 = 6
+												else
+													a0 = bbp
+													invoke bb.len
+													movi @t0, 3144
+													if r0 ~= t0 then
+														r0 = 7
+													else
+														// Decode .vox back into tr2 and verify 512 voxels!
+														a0 = tr2
+														movi @a1, 0x3FD0000000000000
+														a2 = 4096
+														invoke bt.init
+
+														addr @a0, g_vox_buf
+														movi @a1, 3144
+														a2 = tr2
+														invoke vox.import_vox
+														if r0 ~= 0 then
+															r0 = 8
+														else
+															t0 = mem32[tr2 + bt.BrickTree.voxel_count]
+															if t0 ~= 512 then
+																r0 = 9
 															else
-																a0 = tr1
-																a1 = 0
-																a2 = 0
-																a3 = 0
-																a4 = 1
-																invoke bt.set_voxel
-																a0 = tr1
-																movi @a1, 1000
-																movi @a2, 1000
-																movi @a3, 1000
-																a4 = 2
-																invoke bt.set_voxel
-																a0 = tr1
+																// Convert tr2 voxels -> exposed-face-culled watertight EditMesh!
+																// 8x8x8 cube has 6 * 64 = 384 exposed quads = 768 triangles (interior faces culled!)
+																a0 = tr2
 																a1 = mp
 																invoke bt.voxels_to_mesh
 																if r0 ~= 0 then
-																	r0 = 26
+																	r0 = 10
 																else
 																	a0 = mp
 																	addr @a1, g_inv
 																	invoke em.compute_invariants
 																	addr @a0, g_inv
-																	t0 = mem32[a0 + abi0.MeshInvariants.f_count]
-																	t1 = mem32[a0 + abi0.MeshInvariants.watertight]
-																	if t0 ~= 24 then
-																		r0 = 27
-																	elseif t1 ~= 1 then
-																		r0 = 28
+																	t0 = mem32[a0 + abi0.MeshInvariants.watertight]
+																	if t0 ~= 1 then
+																		r0 = 11
 																	else
-																		a0 = mp
-																		invoke em.free
-																		a0 = tr1
-																		invoke bt.destroy
+																		t0 = mem32[a0 + abi0.MeshInvariants.f_count]
+																		movi @t1, 768
+																		if t0 ~= t1 then
+																			r0 = 12
+																		else
+																			a0 = mp
+																			invoke em.free
+																			a0 = tr2
+																			invoke bt.destroy
+																			a0 = tr1
+																			invoke bt.destroy
 
-																		a0 = 1
-																		addr @a1, s_pass
-																		addr @a2, s_pass_end
-																		a2 -= a1
-																		invoke linux.write_all
-																		r0 = 0
-																	end
-																end
-															end
-														end
+																			// 3. Regression: 2 sparse voxels at (0,0,0) and (1000,1000,1000) -> zero OOM, 24 tris, WT=1!
+																			a0 = tr1
+																			movi @a1, fm.F64_ONE
+																			a2 = 4096
+																			invoke bt.init
+																			if r0 ~= 0 then
+																				r0 = 25
+																			else
+																				a0 = tr1
+																				a1 = 0
+																				a2 = 0
+																				a3 = 0
+																				a4 = 1
+																				invoke bt.set_voxel
+																				a0 = tr1
+																				movi @a1, 1000
+																				movi @a2, 1000
+																				movi @a3, 1000
+																				a4 = 2
+																				invoke bt.set_voxel
+																				a0 = tr1
+																				a1 = mp
+																				invoke bt.voxels_to_mesh
+																				if r0 ~= 0 then
+																					r0 = 26
+																				else
+																					a0 = mp
+																					addr @a1, g_inv
+																					invoke em.compute_invariants
+																					addr @a0, g_inv
+																					t0 = mem32[a0 + abi0.MeshInvariants.f_count]
+																					t1 = mem32[a0 + abi0.MeshInvariants.watertight]
+																					if t0 ~= 24 then
+																						r0 = 27
+																					elseif t1 ~= 1 then
+																						r0 = 28
+																					else
+																						a0 = mp
+																						invoke em.free
+																						a0 = tr1
+																						invoke bt.destroy
+
+																						a0 = 1
+																						addr @a1, s_pass
+																						addr @a2, s_pass_end
+																						a2 -= a1
+																						invoke linux.write_all
+																						r0 = 0
+																					end
+																				end
+																			end
+																		end
 																	end
 																end
 															end
@@ -319,11 +318,11 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_tree1:   reserve bt.BrickTree, align=8
-	g_tree2:   reserve bt.BrickTree, align=8
-	g_mesh:    reserve abi0.EditMesh, align=8
-	g_inv:     reserve abi0.MeshInvariants, align=8
-	g_vox_bb:  reserve bb.ByteBuf, align=8
-	g_vox_buf: reserve u8[65536], align=16
+g_tree1:   reserve bt.BrickTree, align=8
+g_tree2:   reserve bt.BrickTree, align=8
+g_mesh:    reserve abi0.EditMesh, align=8
+g_inv:     reserve abi0.MeshInvariants, align=8
+g_vox_bb:  reserve bb.ByteBuf, align=8
+g_vox_buf: reserve u8[65536], align=16
 mem_end:
 end

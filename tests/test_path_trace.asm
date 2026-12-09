@@ -371,39 +371,39 @@ run_tests:
 				if r0 <u t0 then
 					r0 = 2
 				else
-				mem64[stack + frame.png_len] = r0
-				// Save rendered PNG to /tmp/opencode/m4c_pathtrace.png for local Molmo3-8B visual verification!
-				movi @a0, sys.AT_FDCWD
-				addr @a1, s_out_path
-				movi @a2, sys.O_WRONLY | sys.O_CREAT | sys.O_TRUNC
-				movi @a3, 0x1A4                     // 0644
-				invoke linux.openat
-				if r0 >=s 0 then
-					mem64[stack + frame.fd] = r0
-					a0 := r0
-					addr @a1, g_png_out
-					a2 = mem64[stack + frame.png_len]
+					mem64[stack + frame.png_len] = r0
+					// Save rendered PNG to /tmp/opencode/m4c_pathtrace.png for local Molmo3-8B visual verification!
+					movi @a0, sys.AT_FDCWD
+					addr @a1, s_out_path
+					movi @a2, sys.O_WRONLY | sys.O_CREAT | sys.O_TRUNC
+					movi @a3, 0x1A4                     // 0644
+					invoke linux.openat
+					if r0 >=s 0 then
+						mem64[stack + frame.fd] = r0
+						a0 := r0
+						addr @a1, g_png_out
+						a2 = mem64[stack + frame.png_len]
+						invoke linux.write_all
+						a0 = mem64[stack + frame.fd]
+						invoke linux.close
+					end
+
+					a0 = sc
+					invoke bvh.destroy
+					addr @a0, g_floor
+					invoke em.free
+					addr @a0, g_cube
+					invoke em.free
+					a0 = tree
+					invoke bt.destroy
+
+					a0 = 1
+					addr @a1, s_pass
+					addr @a2, s_pass_end
+					a2 -= a1
 					invoke linux.write_all
-					a0 = mem64[stack + frame.fd]
-					invoke linux.close
+					r0 = 0
 				end
-
-				a0 = sc
-				invoke bvh.destroy
-				addr @a0, g_floor
-				invoke em.free
-				addr @a0, g_cube
-				invoke em.free
-				a0 = tree
-				invoke bt.destroy
-
-				a0 = 1
-				addr @a1, s_pass
-				addr @a2, s_pass_end
-				a2 -= a1
-				invoke linux.write_all
-				r0 = 0
-			end
 			end
 		end
 		ret
@@ -452,11 +452,11 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_scene:   reserve bvh.PtScene, align=64
-	g_mats:    reserve u8[320], align=64
-	g_floor:   reserve abi0.EditMesh, align=64
-	g_cube:    reserve abi0.EditMesh, align=64
-	g_tree:    reserve bt.BrickTree, align=64
-	g_png_out: reserve u8[524288], align=16
+g_scene:   reserve bvh.PtScene, align=64
+g_mats:    reserve u8[320], align=64
+g_floor:   reserve abi0.EditMesh, align=64
+g_cube:    reserve abi0.EditMesh, align=64
+g_tree:    reserve bt.BrickTree, align=64
+g_png_out: reserve u8[524288], align=16
 mem_end:
 end

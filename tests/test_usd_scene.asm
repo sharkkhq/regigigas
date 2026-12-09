@@ -5,7 +5,6 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/str.asm" as strings
 import "std/os/linux.asm" as linux
@@ -812,12 +811,12 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_box:        reserve abi0.EditMesh, align=8
-	g_mesh_arr:   reserve u64[4], align=8
-	g_bones:      reserve rig.Bone[2], align=8
-	g_splats_in:  reserve usd.SpzSplat[4], align=8
-	g_splats_out: reserve usd.SpzSplat[4], align=8
-	g_out_bb:     reserve bb.ByteBuf, align=8
-	g_out_buf:    reserve u8[65536], align=16
+g_box:        reserve abi0.EditMesh, align=8
+g_mesh_arr:   reserve u64[4], align=8
+g_bones:      reserve rig.Bone[2], align=8
+g_splats_in:  reserve usd.SpzSplat[4], align=8
+g_splats_out: reserve usd.SpzSplat[4], align=8
+g_out_bb:     reserve bb.ByteBuf, align=8
+g_out_buf:    reserve u8[65536], align=16
 mem_end:
 end

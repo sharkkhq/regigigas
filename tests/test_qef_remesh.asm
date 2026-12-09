@@ -5,7 +5,6 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
@@ -191,209 +190,212 @@ run_tests:
 						if r0 == 0 then
 							r0 = 15
 						else
-					// ---- 2. Sharp-Feature QEF Dual Contouring on Analytic Box (2x2x2) -> WT=1, NM=0, B=0, sharp bbox_max_x ~ 1.0! ----
-					addr_stack @a0, frame.df
-					a1 = 96
-					invoke mem.zero
-					addr_stack @a0, frame.op
-					a1 = 64
-					invoke mem.zero
-					addr_stack @a0, frame.op
-					t0 = tv.FOP_PRIM_BOX
-					mem16[a0 + tv.FieldOp.opcode] = t0
-					movi @t0, 0x3F800000            // hx=hy=hz=1.0f
-					mem32[a0 + tv.FieldOp.p + 0] = t0:32
-					mem32[a0 + tv.FieldOp.p + 4] = t0:32
-					mem32[a0 + tv.FieldOp.p + 8] = t0:32
-					addr_stack @a1, frame.df
-					mem64[a1 + tv.DistanceField.op_tape_ptr] = a0
-					t0 = 1
-					mem32[a1 + tv.DistanceField.op_count] = t0:32
-					movi @t0, 0xBF800000
-					mem32[a1 + tv.DistanceField.bbox_min + 0] = t0:32
-					mem32[a1 + tv.DistanceField.bbox_min + 4] = t0:32
-					mem32[a1 + tv.DistanceField.bbox_min + 8] = t0:32
-					movi @t0, 0x3F800000
-					mem32[a1 + tv.DistanceField.bbox_max + 0] = t0:32
-					mem32[a1 + tv.DistanceField.bbox_max + 4] = t0:32
-					mem32[a1 + tv.DistanceField.bbox_max + 8] = t0:32
+							// ---- 2. Sharp-Feature QEF Dual Contouring on Analytic Box (2x2x2) -> WT=1, NM=0, B=0, sharp bbox_max_x ~ 1.0! ----
+							addr_stack @a0, frame.df
+							a1 = 96
+							invoke mem.zero
+							addr_stack @a0, frame.op
+							a1 = 64
+							invoke mem.zero
+							addr_stack @a0, frame.op
+							t0 = tv.FOP_PRIM_BOX
+							mem16[a0 + tv.FieldOp.opcode] = t0
+							movi @t0, 0x3F800000            // hx=hy=hz=1.0f
+							mem32[a0 + tv.FieldOp.p + 0] = t0:32
+							mem32[a0 + tv.FieldOp.p + 4] = t0:32
+							mem32[a0 + tv.FieldOp.p + 8] = t0:32
+							addr_stack @a1, frame.df
+							mem64[a1 + tv.DistanceField.op_tape_ptr] = a0
+							t0 = 1
+							mem32[a1 + tv.DistanceField.op_count] = t0:32
+							movi @t0, 0xBF800000
+							mem32[a1 + tv.DistanceField.bbox_min + 0] = t0:32
+							mem32[a1 + tv.DistanceField.bbox_min + 4] = t0:32
+							mem32[a1 + tv.DistanceField.bbox_min + 8] = t0:32
+							movi @t0, 0x3F800000
+							mem32[a1 + tv.DistanceField.bbox_max + 0] = t0:32
+							mem32[a1 + tv.DistanceField.bbox_max + 4] = t0:32
+							mem32[a1 + tv.DistanceField.bbox_max + 8] = t0:32
 
-					a0 = m1
-					movi @a1, 4096
-					movi @a2, 8192
-					invoke em.init
-					addr_stack @a0, frame.df
-					a1 = m1
-					movi @a2, 0x3FD6666666666666    // pitch = 0.35 (non-aligned to force corner QEF solve!)
-					a3 = 1
-					invoke tm.extract_qef
-					if r0 ~= 0 then
-						r0 = 3
-					else
-						a0 = m1
-						addr_stack @a1, frame.inv
-						invoke em.compute_invariants
-						addr_stack @a0, frame.inv
-						t0 = mem32[a0 + abi0.MeshInvariants.watertight]
-						if t0 ~= 1 then
-							r0 = 4
-						else
-							// Verify sharp QEF corner preserved: bbox_max_x > 0.99!
-							a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_x]
-							movi @a1, 0x3FEFAE147AE147AE    // 0.99
-							invoke fm.cmp_gt
-							if r0 == 0 then
-								r0 = 5
+							a0 = m1
+							movi @a1, 4096
+							movi @a2, 8192
+							invoke em.init
+							addr_stack @a0, frame.df
+							a1 = m1
+							movi @a2, 0x3FD6666666666666    // pitch = 0.35 (non-aligned to force corner QEF solve!)
+							a3 = 1
+							invoke tm.extract_qef
+							if r0 ~= 0 then
+								r0 = 3
 							else
-								// ---- 3. Mesh-SDF -> QEF Voxel Remesh on EditMesh Box -> WT=1, NM=0, B=0! ----
 								a0 = m1
-								invoke em.free
-								a0 = m1
-								movi @a1, tm.QEF_F64_TWO
-								movi @a2, tm.QEF_F64_TWO
-								movi @a3, tm.QEF_F64_TWO
-								invoke em.make_box
-
-								a0 = m2
-								movi @a1, 4096
-								movi @a2, 8192
-								invoke em.init
-								a0 = m1
-								a1 = m2
-								movi @a2, 0x3FD999999999999A    // pitch = 0.4
-								a3 = 1
-								invoke tm.remesh_qef
-								if r0 ~= 0 then
-									r0 = 6
+								addr_stack @a1, frame.inv
+								invoke em.compute_invariants
+								addr_stack @a0, frame.inv
+								t0 = mem32[a0 + abi0.MeshInvariants.watertight]
+								if t0 ~= 1 then
+									r0 = 4
 								else
-									a0 = m2
-									addr_stack @a1, frame.inv
-									invoke em.compute_invariants
-									addr_stack @a0, frame.inv
-									t0 = mem32[a0 + abi0.MeshInvariants.watertight]
-									if t0 ~= 1 then
-										r0 = 7
+									// Verify sharp QEF corner preserved: bbox_max_x > 0.99!
+									a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_x]
+									movi @a1, 0x3FEFAE147AE147AE    // 0.99
+									invoke fm.cmp_gt
+									if r0 == 0 then
+										r0 = 5
 									else
-										// Verify remesh_voxel_qef preserves sharp QEF corner: bbox_max_x > 0.99!
-										a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_x]
-										movi @a1, 0x3FEFAE147AE147AE    // 0.99
-										invoke fm.cmp_gt
-										if r0 == 0 then
-											r0 = 16
-										else
-										// ---- 4. QEM Quadric Decimation on 16x10 Sphere (288 tris -> < 160 tris!) ----
+										// ---- 3. Mesh-SDF -> QEF Voxel Remesh on EditMesh Box -> WT=1, NM=0, B=0! ----
 										a0 = m1
-										invoke em.free
-										a0 = m2
 										invoke em.free
 										a0 = m1
 										movi @a1, tm.QEF_F64_TWO
-										a2 = 16
-										a3 = 10
-										invoke em.make_sphere
+										movi @a2, tm.QEF_F64_TWO
+										movi @a3, tm.QEF_F64_TWO
+										invoke em.make_box
+
 										a0 = m2
-										movi @a1, 1024
-										movi @a2, 2048
+										movi @a1, 4096
+										movi @a2, 8192
 										invoke em.init
 										a0 = m1
 										a1 = m2
-										movi @a2, 0x3FE999999999999A    // cell_step = 0.8 -> collapses dense sphere!
-										invoke rm.decimate_qem
+										movi @a2, 0x3FD999999999999A    // pitch = 0.4
+										a3 = 1
+										invoke tm.remesh_qef
 										if r0 ~= 0 then
-											r0 = 8
+											r0 = 6
 										else
-											t0 = mem32[m2 + abi0.EditMesh.tri_count]
-											if t0 == 0 then
-												r0 = 9
-											elseif t0 >=u 200 then
-												r0 = 10
+											a0 = m2
+											addr_stack @a1, frame.inv
+											invoke em.compute_invariants
+											addr_stack @a0, frame.inv
+											t0 = mem32[a0 + abi0.MeshInvariants.watertight]
+											if t0 ~= 1 then
+												r0 = 7
 											else
-												// ---- 5. Regression: empty mesh (vc=0) + large mesh (vc=30000 > old 28672 cap) ----
-												a0 = m1
-												invoke em.free
-												a0 = m2
-												invoke em.free
-												a0 = m1
-												a1 = 16
-												a2 = 16
-												invoke em.init
-												a0 = m2
-												a1 = 16
-												a2 = 16
-												invoke em.init
-												a0 = m1
-												a1 = m2
-												movi @a2, 0x3FE999999999999A
-												invoke rm.decimate_qem
-												if r0 ~= 0 then
-													r0 = 11
+												// Verify remesh_voxel_qef preserves sharp QEF corner: bbox_max_x > 0.99!
+												a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_x]
+												movi @a1, 0x3FEFAE147AE147AE    // 0.99
+												invoke fm.cmp_gt
+												if r0 == 0 then
+													r0 = 16
 												else
+													// ---- 4. QEM Quadric Decimation on 16x10 Sphere (288 tris -> < 160 tris!) ----
 													a0 = m1
 													invoke em.free
 													a0 = m2
 													invoke em.free
-													a0 = m1
-													movi @a1, 30000
-													a2 = 16
-													invoke em.init
-													a0 = m2
-													movi @a1, 256
-													movi @a2, 256
-													invoke em.init
-													// Add 3 triangle vertices + 29997 extra verts (> 28672 old fixed buffer cap!)
-													a0 = m1
-													a1 = 0
-													a2 = 0
-													a3 = 0
-													invoke em.add_vertex
 													a0 = m1
 													movi @a1, tm.QEF_F64_TWO
-													a2 = 0
-													a3 = 0
-													invoke em.add_vertex
-													a0 = m1
-													a1 = 0
-													movi @a2, tm.QEF_F64_TWO
-													a3 = 0
-													invoke em.add_vertex
-													a0 = m1
-													a1 = 0
-													a2 = 1
-													a3 = 2
-													a4 = 0
-													invoke em.add_triangle
-													k = 3
-													movi @t1, 30000
-													while k <u t1 do
-														a0 = m1
-														a1 = 0
-														a2 = 0
-														a3 = 0
-														invoke em.add_vertex
-														k += 1
-														movi @t1, 30000
-													end
+													a2 = 16
+													a3 = 10
+													invoke em.make_sphere
+													a0 = m2
+													movi @a1, 1024
+													movi @a2, 2048
+													invoke em.init
 													a0 = m1
 													a1 = m2
-													movi @a2, 0x3FE0000000000000    // cell_step = 0.5
+													movi @a2, 0x3FE999999999999A    // cell_step = 0.8 -> collapses dense sphere!
 													invoke rm.decimate_qem
 													if r0 ~= 0 then
-														r0 = 12
+														r0 = 8
 													else
 														t0 = mem32[m2 + abi0.EditMesh.tri_count]
-														if t0 ~= 1 then
-															r0 = 13
+														if t0 == 0 then
+															r0 = 9
+														elseif t0 >=u 200 then
+															r0 = 10
 														else
+															// ---- 5. Regression: empty mesh (vc=0) + large mesh (vc=30000 > old 28672 cap) ----
 															a0 = m1
 															invoke em.free
 															a0 = m2
 															invoke em.free
-															a0 = 1
-															addr @a1, s_pass
-															addr @a2, s_pass_end
-															a2 -= a1
-															invoke linux.write_all
-															r0 = 0
+															a0 = m1
+															a1 = 16
+															a2 = 16
+															invoke em.init
+															a0 = m2
+															a1 = 16
+															a2 = 16
+															invoke em.init
+															a0 = m1
+															a1 = m2
+															movi @a2, 0x3FE999999999999A
+															invoke rm.decimate_qem
+															if r0 ~= 0 then
+																r0 = 11
+															else
+																a0 = m1
+																invoke em.free
+																a0 = m2
+																invoke em.free
+																a0 = m1
+																movi @a1, 30000
+																a2 = 16
+																invoke em.init
+																a0 = m2
+																movi @a1, 256
+																movi @a2, 256
+																invoke em.init
+																// Add 3 triangle vertices + 29997 extra verts (> 28672 old fixed buffer cap!)
+																a0 = m1
+																a1 = 0
+																a2 = 0
+																a3 = 0
+																invoke em.add_vertex
+																a0 = m1
+																movi @a1, tm.QEF_F64_TWO
+																a2 = 0
+																a3 = 0
+																invoke em.add_vertex
+																a0 = m1
+																a1 = 0
+																movi @a2, tm.QEF_F64_TWO
+																a3 = 0
+																invoke em.add_vertex
+																a0 = m1
+																a1 = 0
+																a2 = 1
+																a3 = 2
+																a4 = 0
+																invoke em.add_triangle
+																k = 3
+																movi @t1, 30000
+																while k <u t1 do
+																	a0 = m1
+																	a1 = 0
+																	a2 = 0
+																	a3 = 0
+																	invoke em.add_vertex
+																	k += 1
+																	movi @t1, 30000
+																end
+																a0 = m1
+																a1 = m2
+																movi @a2, 0x3FE0000000000000    // cell_step = 0.5
+																invoke rm.decimate_qem
+																if r0 ~= 0 then
+																	r0 = 12
+																else
+																	t0 = mem32[m2 + abi0.EditMesh.tri_count]
+																	if t0 ~= 1 then
+																		r0 = 13
+																	else
+																		a0 = m1
+																		invoke em.free
+																		a0 = m2
+																		invoke em.free
+																		a0 = 1
+																		addr @a1, s_pass
+																		addr @a2, s_pass_end
+																		a2 -= a1
+																		invoke linux.write_all
+																		r0 = 0
+																	end
+																end
+															end
 														end
 													end
 												end
@@ -405,9 +407,6 @@ run_tests:
 						end
 					end
 				end
-			end
-			end
-			end
 			end
 		end
 		ret
@@ -445,7 +444,7 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_mesh1: reserve abi0.EditMesh, align=64
-	g_mesh2: reserve abi0.EditMesh, align=64
+g_mesh1: reserve abi0.EditMesh, align=64
+g_mesh2: reserve abi0.EditMesh, align=64
 mem_end:
 end

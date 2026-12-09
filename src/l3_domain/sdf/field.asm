@@ -16,7 +16,6 @@ import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "l2_core/brick_tree.asm" as bt
 import "l3_domain/tape_verify.asm" as tv
-import "std/mem.asm" as mem
 import "std/os/vm.asm" as vm
 
 // Useful IEEE-754 f64 constants
@@ -535,116 +534,116 @@ _sdf_eval_helix:
 			kmax = 15
 			while k <u kmax do
 				match k
-				when 0 then
-					t0 = 0
-					mem64[stack + frame.phi] = t0
-				when 1 then
-					t0 = mem64[stack + frame.pmax]
-					mem64[stack + frame.phi] = t0
-				else
-					// seed = pbase + (k - 8) * (tau / 4)
-					a0 = k
-					a0 -= 8
-					invoke fm.from_i64
-					a0 := r0
-					movi @a1, 0x3FF921FB54442D18    // pi/2 = tau/4
-					invoke fm.mul
-					a0 := r0
-					a1 = mem64[stack + frame.pbase]
-					invoke fm.add
-					a0 := r0
-					a1 = 0
-					invoke fm.max
-					a0 := r0
-					a1 = mem64[stack + frame.pmax]
-					invoke fm.min
-					mem64[stack + frame.phi] = r0
-
-					// 5 Newton steps: f'(phi) = R*(px*sin - py*cos) + b*(b*phi - pz),
-					//                 f''(phi) = R*(px*cos + py*sin) + b^2
-					it = 0
-					while it <u 5 do
-						a0 = mem64[stack + frame.phi]
-						invoke fm.cos
-						mem64[stack + frame.cphi] = r0
-						a0 = mem64[stack + frame.phi]
-						invoke fm.sin
-						mem64[stack + frame.sphi] = r0
-
-						// num = R*(px*sphi - py*cphi) + b*(b*phi - pz)
-						a0 = mem64[stack + frame.px]
-						a1 = mem64[stack + frame.sphi]
-						invoke fm.mul
-						mem64[stack + frame.dx] = r0
-						a0 = mem64[stack + frame.py]
-						a1 = mem64[stack + frame.cphi]
-						invoke fm.mul
-						a1 = r0
-						a0 = mem64[stack + frame.dx]
-						invoke fm.sub
+					when 0 then
+						t0 = 0
+						mem64[stack + frame.phi] = t0
+					when 1 then
+						t0 = mem64[stack + frame.pmax]
+						mem64[stack + frame.phi] = t0
+					else
+						// seed = pbase + (k - 8) * (tau / 4)
+						a0 = k
+						a0 -= 8
+						invoke fm.from_i64
 						a0 := r0
-						a1 = mem64[stack + frame.R]
-						invoke fm.mul
-						mem64[stack + frame.dx] = r0
-
-						a0 = mem64[stack + frame.b]
-						a1 = mem64[stack + frame.phi]
+						movi @a1, 0x3FF921FB54442D18    // pi/2 = tau/4
 						invoke fm.mul
 						a0 := r0
-						a1 = mem64[stack + frame.pz]
-						invoke fm.sub
-						a0 := r0
-						a1 = mem64[stack + frame.b]
-						invoke fm.mul
-						a0 := r0
-						a1 = mem64[stack + frame.dx]
-						invoke fm.add
-						mem64[stack + frame.dx] = r0        // f'(phi)
-
-						// den = R*(px*cphi + py*sphi) + b^2
-						a0 = mem64[stack + frame.px]
-						a1 = mem64[stack + frame.cphi]
-						invoke fm.mul
-						mem64[stack + frame.dy] = r0
-						a0 = mem64[stack + frame.py]
-						a1 = mem64[stack + frame.sphi]
-						invoke fm.mul
-						a0 := r0
-						a1 = mem64[stack + frame.dy]
+						a1 = mem64[stack + frame.pbase]
 						invoke fm.add
 						a0 := r0
-						a1 = mem64[stack + frame.R]
-						invoke fm.mul
-						mem64[stack + frame.dy] = r0
-						a0 = mem64[stack + frame.b]
-						a1 = a0
-						invoke fm.mul
+						a1 = 0
+						invoke fm.max
 						a0 := r0
-						a1 = mem64[stack + frame.dy]
-						invoke fm.add                   // f''(phi)
+						a1 = mem64[stack + frame.pmax]
+						invoke fm.min
+						mem64[stack + frame.phi] = r0
 
-						// Only take Newton step when f''(phi) > 1e-9
-						mem64[stack + frame.dz] = r0
-						a0 := r0
-						movi @a1, SDF_F64_EPS
-						invoke fm.cmp_gt
-						if r0 ~= 0 then
-							a0 = mem64[stack + frame.dx]
-							a1 = mem64[stack + frame.dz]
-							invoke fm.div
-							a1 = r0
+						// 5 Newton steps: f'(phi) = R*(px*sin - py*cos) + b*(b*phi - pz),
+						//                 f''(phi) = R*(px*cos + py*sin) + b^2
+						it = 0
+						while it <u 5 do
 							a0 = mem64[stack + frame.phi]
+							invoke fm.cos
+							mem64[stack + frame.cphi] = r0
+							a0 = mem64[stack + frame.phi]
+							invoke fm.sin
+							mem64[stack + frame.sphi] = r0
+
+							// num = R*(px*sphi - py*cphi) + b*(b*phi - pz)
+							a0 = mem64[stack + frame.px]
+							a1 = mem64[stack + frame.sphi]
+							invoke fm.mul
+							mem64[stack + frame.dx] = r0
+							a0 = mem64[stack + frame.py]
+							a1 = mem64[stack + frame.cphi]
+							invoke fm.mul
+							a1 = r0
+							a0 = mem64[stack + frame.dx]
 							invoke fm.sub
 							a0 := r0
-							a1 = 0
-							invoke fm.max
+							a1 = mem64[stack + frame.R]
+							invoke fm.mul
+							mem64[stack + frame.dx] = r0
+
+							a0 = mem64[stack + frame.b]
+							a1 = mem64[stack + frame.phi]
+							invoke fm.mul
 							a0 := r0
-							a1 = mem64[stack + frame.pmax]
-							invoke fm.min
-							mem64[stack + frame.phi] = r0
+							a1 = mem64[stack + frame.pz]
+							invoke fm.sub
+							a0 := r0
+							a1 = mem64[stack + frame.b]
+							invoke fm.mul
+							a0 := r0
+							a1 = mem64[stack + frame.dx]
+							invoke fm.add
+							mem64[stack + frame.dx] = r0        // f'(phi)
+
+							// den = R*(px*cphi + py*sphi) + b^2
+							a0 = mem64[stack + frame.px]
+							a1 = mem64[stack + frame.cphi]
+							invoke fm.mul
+							mem64[stack + frame.dy] = r0
+							a0 = mem64[stack + frame.py]
+							a1 = mem64[stack + frame.sphi]
+							invoke fm.mul
+							a0 := r0
+							a1 = mem64[stack + frame.dy]
+							invoke fm.add
+							a0 := r0
+							a1 = mem64[stack + frame.R]
+							invoke fm.mul
+							mem64[stack + frame.dy] = r0
+							a0 = mem64[stack + frame.b]
+							a1 = a0
+							invoke fm.mul
+							a0 := r0
+							a1 = mem64[stack + frame.dy]
+							invoke fm.add                   // f''(phi)
+
+							// Only take Newton step when f''(phi) > 1e-9
+							mem64[stack + frame.dz] = r0
+							a0 := r0
+							movi @a1, SDF_F64_EPS
+							invoke fm.cmp_gt
+							if r0 ~= 0 then
+								a0 = mem64[stack + frame.dx]
+								a1 = mem64[stack + frame.dz]
+								invoke fm.div
+								a1 = r0
+								a0 = mem64[stack + frame.phi]
+								invoke fm.sub
+								a0 := r0
+								a1 = 0
+								invoke fm.max
+								a0 := r0
+								a1 = mem64[stack + frame.pmax]
+								invoke fm.min
+								mem64[stack + frame.phi] = r0
+							end
+							it += 1
 						end
-						it += 1
-					end
 				end
 
 				// Evaluate exact ||S(phi) - p||
@@ -724,618 +723,618 @@ _sdf_eval_prim:
 			opc = mem16[op + tv.FieldOp.opcode]
 
 			match opc
-			when tv.FOP_PRIM_SPHERE then
-				// ||p|| - r
-				a0 = mem64[stack + frame.px]
-				a1 = mem64[stack + frame.py]
-				invoke fm.hypot
-				a0 := r0
-				a1 = mem64[stack + frame.pz]
-				invoke fm.hypot
-				acc = r0
-				a0 = mem32[op + tv.FieldOp.p + 0]
-				invoke fm.from_f32
-				a1 = r0
-				a0 = acc
-				invoke fm.sub
-
-			when tv.FOP_PRIM_BOX then
-				// Exact rounded box: q = |p| - h; out = ||max(q,0)||; in = min(max(qx,qy,qz),0); out + in - round
-				a0 = mem32[op + tv.FieldOp.p + 0]
-				invoke fm.from_f32
-				mem64[stack + frame.p0] = r0
-				a0 = mem32[op + tv.FieldOp.p + 4]
-				invoke fm.from_f32
-				mem64[stack + frame.p1] = r0
-				a0 = mem32[op + tv.FieldOp.p + 8]
-				invoke fm.from_f32
-				mem64[stack + frame.p2] = r0
-				a0 = mem32[op + tv.FieldOp.p + 12]
-				invoke fm.from_f32
-				mem64[stack + frame.p3] = r0
-
-				a0 = mem64[stack + frame.px]
-				invoke fm.abs
-				a0 := r0
-				a1 = mem64[stack + frame.p0]
-				invoke fm.sub
-				mem64[stack + frame.qx] = r0
-
-				a0 = mem64[stack + frame.py]
-				invoke fm.abs
-				a0 := r0
-				a1 = mem64[stack + frame.p1]
-				invoke fm.sub
-				mem64[stack + frame.qy] = r0
-
-				a0 = mem64[stack + frame.pz]
-				invoke fm.abs
-				a0 := r0
-				a1 = mem64[stack + frame.p2]
-				invoke fm.sub
-				mem64[stack + frame.qz] = r0
-
-				// out = hypot(hypot(max(qx,0), max(qy,0)), max(qz,0))
-				a0 = mem64[stack + frame.qx]
-				a1 = 0
-				invoke fm.max
-				acc = r0
-				a0 = mem64[stack + frame.qy]
-				a1 = 0
-				invoke fm.max
-				a1 = r0
-				a0 = acc
-				invoke fm.hypot
-				acc = r0
-				a0 = mem64[stack + frame.qz]
-				a1 = 0
-				invoke fm.max
-				a1 = r0
-				a0 = acc
-				invoke fm.hypot
-				acc = r0
-
-				// in = min(max(qx, max(qy, qz)), 0)
-				a0 = mem64[stack + frame.qy]
-				a1 = mem64[stack + frame.qz]
-				invoke fm.max
-				a0 := r0
-				a1 = mem64[stack + frame.qx]
-				invoke fm.max
-				a0 := r0
-				a1 = 0
-				invoke fm.min
-				a0 := r0
-				a1 = acc
-				invoke fm.add
-				a0 := r0
-				a1 = mem64[stack + frame.p3]
-				invoke fm.sub
-
-			when tv.FOP_PRIM_CYL then
-				// Exact capped cylinder: d = (hypot(x,y) - r, |z| - half_h)
-				a0 = mem32[op + tv.FieldOp.p + 0]
-				invoke fm.from_f32
-				mem64[stack + frame.p0] = r0
-				a0 = mem32[op + tv.FieldOp.p + 4]
-				invoke fm.from_f32
-				mem64[stack + frame.p1] = r0
-				a0 = mem32[op + tv.FieldOp.p + 8]
-				invoke fm.from_f32
-				mem64[stack + frame.p2] = r0
-
-				a0 = mem64[stack + frame.px]
-				a1 = mem64[stack + frame.py]
-				invoke fm.hypot
-				a0 := r0
-				a1 = mem64[stack + frame.p0]
-				invoke fm.sub
-				mem64[stack + frame.qx] = r0
-
-				a0 = mem64[stack + frame.pz]
-				invoke fm.abs
-				a0 := r0
-				a1 = mem64[stack + frame.p1]
-				invoke fm.sub
-				mem64[stack + frame.qy] = r0
-
-				a0 = mem64[stack + frame.qx]
-				a1 = 0
-				invoke fm.max
-				acc = r0
-				a0 = mem64[stack + frame.qy]
-				a1 = 0
-				invoke fm.max
-				a1 = r0
-				a0 = acc
-				invoke fm.hypot
-				acc = r0
-
-				a0 = mem64[stack + frame.qx]
-				a1 = mem64[stack + frame.qy]
-				invoke fm.max
-				a0 := r0
-				a1 = 0
-				invoke fm.min
-				a0 := r0
-				a1 = acc
-				invoke fm.add
-				a0 := r0
-				a1 = mem64[stack + frame.p2]
-				invoke fm.sub
-
-			when tv.FOP_PRIM_CONE then
-				// Exact capped cone / frustum (z in [-hh, +hh], bottom radius r0, top radius r1, optional round & wall)
-				a0 = mem32[op + tv.FieldOp.p + 0]   // h
-				invoke fm.from_f32
-				a0 := r0
-				movi @a1, SDF_F64_HALF
-				invoke fm.mul
-				mem64[stack + frame.p0] = r0        // hh = h/2
-				a0 = mem32[op + tv.FieldOp.p + 4]   // r0
-				invoke fm.from_f32
-				mem64[stack + frame.p1] = r0
-				a0 = mem32[op + tv.FieldOp.p + 8]   // r1
-				invoke fm.from_f32
-				mem64[stack + frame.p2] = r0
-				a0 = mem32[op + tv.FieldOp.p + 12]  // round
-				invoke fm.from_f32
-				mem64[stack + frame.p3] = r0
-
-				// q = (hypot(x,y), z); k1 = (r1, hh), k2 = (r1 - r0, 2*hh)
-				a0 = mem64[stack + frame.px]
-				a1 = mem64[stack + frame.py]
-				invoke fm.hypot
-				mem64[stack + frame.qx] = r0        // q.x
-				t0 = mem64[stack + frame.pz]
-				mem64[stack + frame.qy] = t0        // q.y = z
-
-				// ca = (qx - min(qx, (z<0 ? r0 : r1)), |z| - hh)
-				a0 = mem64[stack + frame.qy]
-				a1 = 0
-				invoke fm.cmp_lt
-				if r0 ~= 0 then
-					a1 = mem64[stack + frame.p1]
-				else
-					a1 = mem64[stack + frame.p2]
-				end
-				a0 = mem64[stack + frame.qx]
-				invoke fm.min
-				a1 = r0
-				a0 = mem64[stack + frame.qx]
-				invoke fm.sub
-				acc = r0                            // ca.x
-				a0 = mem64[stack + frame.qy]
-				invoke fm.abs
-				a0 := r0
-				a1 = mem64[stack + frame.p0]
-				invoke fm.sub
-				a1 = r0
-				a0 = acc
-				invoke fm.hypot
-				mem64[stack + frame.tmp] = r0       // |ca|
-
-				// cb: project q onto slant segment from (r0, -hh) to (r1, +hh)
-				// k2x = r1 - r0, k2y = 2*hh
-				a0 = mem64[stack + frame.p2]
-				a1 = mem64[stack + frame.p1]
-				invoke fm.sub
-				acc = r0                            // k2x
-				a0 = mem64[stack + frame.p0]
-				movi @a1, SDF_F64_TWO
-				invoke fm.mul
-				t2 = r0                             // k2y
-
-				// t_param = clamp(((qx - r0)*k2x + (qy + hh)*k2y) / (k2x^2 + k2y^2), 0, 1)
-				a0 = mem64[stack + frame.qx]
-				a1 = mem64[stack + frame.p1]
-				invoke fm.sub
-				a0 := r0
-				a1 = acc
-				invoke fm.mul
-				mem64[stack + frame.qz] = r0
-				a0 = mem64[stack + frame.qy]
-				a1 = mem64[stack + frame.p0]
-				invoke fm.add
-				a0 := r0
-				a1 = t2
-				invoke fm.mul
-				a0 := r0
-				a1 = mem64[stack + frame.qz]
-				invoke fm.add
-				mem64[stack + frame.qz] = r0        // dot(q - A, k2)
-
-				a0 = acc
-				a1 = acc
-				invoke fm.mul
-				mem64[stack + frame.px] = r0
-				a0 = t2
-				a1 = t2
-				invoke fm.mul
-				a0 := r0
-				a1 = mem64[stack + frame.px]
-				invoke fm.add
-				a1 = r0
-				a0 = mem64[stack + frame.qz]
-				invoke fm.div
-				a0 := r0
-				a1 = 0
-				invoke fm.max
-				a0 := r0
-				movi @a1, SDF_F64_ONE
-				invoke fm.min
-				mem64[stack + frame.qz] = r0        // t_param
-
-				// cbx = (qx - r0) - t*k2x, cby = (qy + hh) - t*k2y
-				a0 = mem64[stack + frame.qz]
-				a1 = acc
-				invoke fm.mul
-				a1 = r0
-				a0 = mem64[stack + frame.qx]
-				invoke fm.sub
-				a0 := r0
-				a1 = mem64[stack + frame.p1]
-				invoke fm.sub
-				mem64[stack + frame.px] = r0        // cbx
-
-				a0 = mem64[stack + frame.qz]
-				a1 = t2
-				invoke fm.mul
-				a1 = r0
-				a0 = mem64[stack + frame.qy]
-				invoke fm.sub
-				a0 := r0
-				a1 = mem64[stack + frame.p0]
-				invoke fm.add
-				mem64[stack + frame.py] = r0        // cby
-
-				a0 = mem64[stack + frame.px]
-				a1 = mem64[stack + frame.py]
-				invoke fm.hypot
-				a0 := r0
-				a1 = mem64[stack + frame.tmp]
-				invoke fm.min
-				acc = r0                            // min(|ca|, |cb|)
-
-				// Inside sign: if cbx < 0 && |z| < hh -> negative!
-				a0 = mem64[stack + frame.px]
-				a1 = 0
-				invoke fm.cmp_lt
-				if r0 ~= 0 then
-					a0 = mem64[stack + frame.qy]
-					invoke fm.abs
-					a0 := r0
-					a1 = mem64[stack + frame.p0]
-					invoke fm.cmp_lt
-					if r0 ~= 0 then
-						a0 = acc
-						invoke fm.neg
-						acc = r0
-					end
-				end
-				a0 = acc
-				a1 = mem64[stack + frame.p3]
-				invoke fm.sub
-
-			when tv.FOP_PRIM_TORUS then
-				// Exact torus: hypot(hypot(x, y) - R, z) - r
-				a0 = mem32[op + tv.FieldOp.p + 0]
-				invoke fm.from_f32
-				mem64[stack + frame.p0] = r0
-				a0 = mem32[op + tv.FieldOp.p + 4]
-				invoke fm.from_f32
-				mem64[stack + frame.p1] = r0
-
-				a0 = mem64[stack + frame.px]
-				a1 = mem64[stack + frame.py]
-				invoke fm.hypot
-				a0 := r0
-				a1 = mem64[stack + frame.p0]
-				invoke fm.sub
-				a0 := r0
-				a1 = mem64[stack + frame.pz]
-				invoke fm.hypot
-				a0 := r0
-				a1 = mem64[stack + frame.p1]
-				invoke fm.sub
-
-			when tv.FOP_PRIM_CAPSULE then
-				// Exact 3D capsule segment A=(p0..p2), B=(p3..p5), r=p6
-				a0 = mem32[op + tv.FieldOp.p + 0]
-				invoke fm.from_f32
-				a1 = r0
-				a0 = mem64[stack + frame.px]
-				invoke fm.sub
-				mem64[stack + frame.qx] = r0        // pa.x
-				a0 = mem32[op + tv.FieldOp.p + 4]
-				invoke fm.from_f32
-				a1 = r0
-				a0 = mem64[stack + frame.py]
-				invoke fm.sub
-				mem64[stack + frame.qy] = r0        // pa.y
-				a0 = mem32[op + tv.FieldOp.p + 8]
-				invoke fm.from_f32
-				a1 = r0
-				a0 = mem64[stack + frame.pz]
-				invoke fm.sub
-				mem64[stack + frame.qz] = r0        // pa.z
-
-				// ba = B - A
-				a0 = mem32[op + tv.FieldOp.p + 12]
-				invoke fm.from_f32
-				mem64[stack + frame.p0] = r0
-				a0 = mem32[op + tv.FieldOp.p + 0]
-				invoke fm.from_f32
-				a1 = r0
-				a0 = mem64[stack + frame.p0]
-				invoke fm.sub
-				mem64[stack + frame.p0] = r0        // ba.x
-
-				a0 = mem32[op + tv.FieldOp.p + 16]
-				invoke fm.from_f32
-				mem64[stack + frame.p1] = r0
-				a0 = mem32[op + tv.FieldOp.p + 4]
-				invoke fm.from_f32
-				a1 = r0
-				a0 = mem64[stack + frame.p1]
-				invoke fm.sub
-				mem64[stack + frame.p1] = r0        // ba.y
-
-				a0 = mem32[op + tv.FieldOp.p + 20]
-				invoke fm.from_f32
-				mem64[stack + frame.p2] = r0
-				a0 = mem32[op + tv.FieldOp.p + 8]
-				invoke fm.from_f32
-				a1 = r0
-				a0 = mem64[stack + frame.p2]
-				invoke fm.sub
-				mem64[stack + frame.p2] = r0        // ba.z
-
-				// dot(pa, ba) / dot(ba, ba)
-				a0 = mem64[stack + frame.qx]
-				a1 = mem64[stack + frame.p0]
-				invoke fm.mul
-				acc = r0
-				a0 = mem64[stack + frame.qy]
-				a1 = mem64[stack + frame.p1]
-				invoke fm.mul
-				a0 := r0
-				a1 = acc
-				invoke fm.add
-				acc = r0
-				a0 = mem64[stack + frame.qz]
-				a1 = mem64[stack + frame.p2]
-				invoke fm.mul
-				a0 := r0
-				a1 = acc
-				invoke fm.add
-				acc = r0                            // dot(pa, ba)
-
-				a0 = mem64[stack + frame.p0]
-				a1 = a0
-				invoke fm.mul
-				t2 = r0
-				a0 = mem64[stack + frame.p1]
-				a1 = a0
-				invoke fm.mul
-				a0 := r0
-				a1 = t2
-				invoke fm.add
-				t2 = r0
-				a0 = mem64[stack + frame.p2]
-				a1 = a0
-				invoke fm.mul
-				a0 := r0
-				a1 = t2
-				invoke fm.add
-				movi @a1, SDF_F64_EPS
-				a0 := r0
-				invoke fm.max
-				a1 = r0
-				a0 = acc
-				invoke fm.div
-				a0 := r0
-				a1 = 0
-				invoke fm.max
-				a0 := r0
-				movi @a1, SDF_F64_ONE
-				invoke fm.min
-				mem64[stack + frame.tmp] = r0       // h = clamp(...)
-
-				a0 := r0
-				a1 = mem64[stack + frame.p0]
-				invoke fm.mul
-				a1 = r0
-				a0 = mem64[stack + frame.qx]
-				invoke fm.sub
-				acc = r0
-				a0 = mem64[stack + frame.tmp]
-				a1 = mem64[stack + frame.p1]
-				invoke fm.mul
-				a1 = r0
-				a0 = mem64[stack + frame.qy]
-				invoke fm.sub
-				a1 = r0
-				a0 = acc
-				invoke fm.hypot
-				acc = r0
-				a0 = mem64[stack + frame.tmp]
-				a1 = mem64[stack + frame.p2]
-				invoke fm.mul
-				a1 = r0
-				a0 = mem64[stack + frame.qz]
-				invoke fm.sub
-				a1 = r0
-				a0 = acc
-				invoke fm.hypot
-				acc = r0
-				a0 = mem32[op + tv.FieldOp.p + 24]
-				invoke fm.from_f32
-				a1 = r0
-				a0 = acc
-				invoke fm.sub
-
-			when tv.FOP_PRIM_ELLIPSOID then
-				a0 = mem32[op + tv.FieldOp.p + 0]
-				invoke fm.from_f32
-				mem64[stack + frame.p0] = r0
-				a0 = mem32[op + tv.FieldOp.p + 4]
-				invoke fm.from_f32
-				mem64[stack + frame.p1] = r0
-				a0 = mem32[op + tv.FieldOp.p + 8]
-				invoke fm.from_f32
-				a5 = r0
-				a0 = mem64[stack + frame.px]
-				a1 = mem64[stack + frame.py]
-				a2 = mem64[stack + frame.pz]
-				a3 = mem64[stack + frame.p0]
-				a4 = mem64[stack + frame.p1]
-				invoke _sdf_eval_ellipsoid
-
-			when tv.FOP_PRIM_HELIX then
-				a0 = mem64[stack + frame.px]
-				a1 = mem64[stack + frame.py]
-				a2 = mem64[stack + frame.pz]
-				a3 = op
-				invoke _sdf_eval_helix
-
-			when tv.FOP_PRIM_PLANE then
-				// n.x*px + n.y*py + n.z*pz - offset
-				a0 = mem32[op + tv.FieldOp.p + 0]
-				invoke fm.from_f32
-				a0 := r0
-				a1 = mem64[stack + frame.px]
-				invoke fm.mul
-				acc = r0
-				a0 = mem32[op + tv.FieldOp.p + 4]
-				invoke fm.from_f32
-				a0 := r0
-				a1 = mem64[stack + frame.py]
-				invoke fm.mul
-				a0 := r0
-				a1 = acc
-				invoke fm.add
-				acc = r0
-				a0 = mem32[op + tv.FieldOp.p + 8]
-				invoke fm.from_f32
-				a0 := r0
-				a1 = mem64[stack + frame.pz]
-				invoke fm.mul
-				a0 := r0
-				a1 = acc
-				invoke fm.add
-				acc = r0
-				a0 = mem32[op + tv.FieldOp.p + 12]
-				invoke fm.from_f32
-				a1 = r0
-				a0 = acc
-				invoke fm.sub
-
-			when tv.FOP_PRIM_CIRCLE2D then
-				// Exact 2D Circle Family (0=circle, 1=annulus, 2=vesica) + 3D extrude/revolve lift!
-				// p[0]=kind(u32), p[1]=r, p[2]=inner/off, p[4]=lift(0=extrude,1=revolve), p[5]=hh/rev_off, p[6]=bevel
-				a0 = mem32[op + tv.FieldOp.p + 4]
-				invoke fm.from_f32
-				mem64[stack + frame.p0] = r0        // r
-				a0 = mem32[op + tv.FieldOp.p + 8]
-				invoke fm.from_f32
-				mem64[stack + frame.p1] = r0        // inner or half_w
-				a0 = mem32[op + tv.FieldOp.p + 20]
-				invoke fm.from_f32
-				mem64[stack + frame.p2] = r0        // half_h or rev_off
-				a0 = mem32[op + tv.FieldOp.p + 24]
-				invoke fm.from_f32
-				mem64[stack + frame.p3] = r0        // bevel
-
-				t0 = mem32[op + tv.FieldOp.p + 16]  // lift kind
-				if t0 == 1 then
-					// Revolve: 2D coords = (hypot(x,y) - rev_off, z)
+				when tv.FOP_PRIM_SPHERE then
+					// ||p|| - r
 					a0 = mem64[stack + frame.px]
 					a1 = mem64[stack + frame.py]
 					invoke fm.hypot
 					a0 := r0
-					a1 = mem64[stack + frame.p2]
-					invoke fm.sub
-					mem64[stack + frame.qx] = r0
-					t0 = mem64[stack + frame.pz]
-					mem64[stack + frame.qy] = t0
-				else
-					// Extrude: 2D coords = (x, y)
-					t0 = mem64[stack + frame.px]
-					mem64[stack + frame.qx] = t0
-					t0 = mem64[stack + frame.py]
-					mem64[stack + frame.qy] = t0
-				end
-
-				// Compute 2D signed distance d2
-				t0 = mem32[op + tv.FieldOp.p + 0]
-				if t0 == 1 then
-					// Annulus: |hypot(qx, qy) - r| - half_w
-					a0 = mem64[stack + frame.qx]
-					a1 = mem64[stack + frame.qy]
+					a1 = mem64[stack + frame.pz]
 					invoke fm.hypot
+					acc = r0
+					a0 = mem32[op + tv.FieldOp.p + 0]
+					invoke fm.from_f32
+					a1 = r0
+					a0 = acc
+					invoke fm.sub
+
+				when tv.FOP_PRIM_BOX then
+					// Exact rounded box: q = |p| - h; out = ||max(q,0)||; in = min(max(qx,qy,qz),0); out + in - round
+					a0 = mem32[op + tv.FieldOp.p + 0]
+					invoke fm.from_f32
+					mem64[stack + frame.p0] = r0
+					a0 = mem32[op + tv.FieldOp.p + 4]
+					invoke fm.from_f32
+					mem64[stack + frame.p1] = r0
+					a0 = mem32[op + tv.FieldOp.p + 8]
+					invoke fm.from_f32
+					mem64[stack + frame.p2] = r0
+					a0 = mem32[op + tv.FieldOp.p + 12]
+					invoke fm.from_f32
+					mem64[stack + frame.p3] = r0
+
+					a0 = mem64[stack + frame.px]
+					invoke fm.abs
 					a0 := r0
 					a1 = mem64[stack + frame.p0]
 					invoke fm.sub
-					a0 := r0
+					mem64[stack + frame.qx] = r0
+
+					a0 = mem64[stack + frame.py]
 					invoke fm.abs
 					a0 := r0
 					a1 = mem64[stack + frame.p1]
 					invoke fm.sub
-					acc = r0
-				else
-					// Circle: hypot(qx, qy) - r
-					a0 = mem64[stack + frame.qx]
-					a1 = mem64[stack + frame.qy]
-					invoke fm.hypot
-					a0 := r0
-					a1 = mem64[stack + frame.p0]
-					invoke fm.sub
-					acc = r0
-				end
+					mem64[stack + frame.qy] = r0
 
-				t0 = mem32[op + tv.FieldOp.p + 16]
-				if t0 == 1 then
-					// Revolve already 3D! Subtract bevel
-					a0 = acc
-					a1 = mem64[stack + frame.p3]
-					invoke fm.sub
-				else
-					// Exact L=1 3D extrusion along Z: hypot(max(d2,0), max(|z|-hh,0)) + min(max(d2, |z|-hh), 0) - bevel
 					a0 = mem64[stack + frame.pz]
 					invoke fm.abs
 					a0 := r0
 					a1 = mem64[stack + frame.p2]
 					invoke fm.sub
-					mem64[stack + frame.qz] = r0    // dz = |z| - hh
+					mem64[stack + frame.qz] = r0
 
-					a0 = acc
+					// out = hypot(hypot(max(qx,0), max(qy,0)), max(qz,0))
+					a0 = mem64[stack + frame.qx]
 					a1 = 0
 					invoke fm.max
-					t2 = r0
+					acc = r0
+					a0 = mem64[stack + frame.qy]
+					a1 = 0
+					invoke fm.max
+					a1 = r0
+					a0 = acc
+					invoke fm.hypot
+					acc = r0
 					a0 = mem64[stack + frame.qz]
 					a1 = 0
 					invoke fm.max
 					a1 = r0
-					a0 = t2
-					invoke fm.hypot
-					t2 = r0                         // out
-
 					a0 = acc
+					invoke fm.hypot
+					acc = r0
+
+					// in = min(max(qx, max(qy, qz)), 0)
+					a0 = mem64[stack + frame.qy]
 					a1 = mem64[stack + frame.qz]
+					invoke fm.max
+					a0 := r0
+					a1 = mem64[stack + frame.qx]
 					invoke fm.max
 					a0 := r0
 					a1 = 0
 					invoke fm.min
 					a0 := r0
-					a1 = t2
+					a1 = acc
 					invoke fm.add
 					a0 := r0
 					a1 = mem64[stack + frame.p3]
 					invoke fm.sub
-				end
-			else
-				movi @r0, SDF_F64_BIG
+
+				when tv.FOP_PRIM_CYL then
+					// Exact capped cylinder: d = (hypot(x,y) - r, |z| - half_h)
+					a0 = mem32[op + tv.FieldOp.p + 0]
+					invoke fm.from_f32
+					mem64[stack + frame.p0] = r0
+					a0 = mem32[op + tv.FieldOp.p + 4]
+					invoke fm.from_f32
+					mem64[stack + frame.p1] = r0
+					a0 = mem32[op + tv.FieldOp.p + 8]
+					invoke fm.from_f32
+					mem64[stack + frame.p2] = r0
+
+					a0 = mem64[stack + frame.px]
+					a1 = mem64[stack + frame.py]
+					invoke fm.hypot
+					a0 := r0
+					a1 = mem64[stack + frame.p0]
+					invoke fm.sub
+					mem64[stack + frame.qx] = r0
+
+					a0 = mem64[stack + frame.pz]
+					invoke fm.abs
+					a0 := r0
+					a1 = mem64[stack + frame.p1]
+					invoke fm.sub
+					mem64[stack + frame.qy] = r0
+
+					a0 = mem64[stack + frame.qx]
+					a1 = 0
+					invoke fm.max
+					acc = r0
+					a0 = mem64[stack + frame.qy]
+					a1 = 0
+					invoke fm.max
+					a1 = r0
+					a0 = acc
+					invoke fm.hypot
+					acc = r0
+
+					a0 = mem64[stack + frame.qx]
+					a1 = mem64[stack + frame.qy]
+					invoke fm.max
+					a0 := r0
+					a1 = 0
+					invoke fm.min
+					a0 := r0
+					a1 = acc
+					invoke fm.add
+					a0 := r0
+					a1 = mem64[stack + frame.p2]
+					invoke fm.sub
+
+				when tv.FOP_PRIM_CONE then
+					// Exact capped cone / frustum (z in [-hh, +hh], bottom radius r0, top radius r1, optional round & wall)
+					a0 = mem32[op + tv.FieldOp.p + 0]   // h
+					invoke fm.from_f32
+					a0 := r0
+					movi @a1, SDF_F64_HALF
+					invoke fm.mul
+					mem64[stack + frame.p0] = r0        // hh = h/2
+					a0 = mem32[op + tv.FieldOp.p + 4]   // r0
+					invoke fm.from_f32
+					mem64[stack + frame.p1] = r0
+					a0 = mem32[op + tv.FieldOp.p + 8]   // r1
+					invoke fm.from_f32
+					mem64[stack + frame.p2] = r0
+					a0 = mem32[op + tv.FieldOp.p + 12]  // round
+					invoke fm.from_f32
+					mem64[stack + frame.p3] = r0
+
+					// q = (hypot(x,y), z); k1 = (r1, hh), k2 = (r1 - r0, 2*hh)
+					a0 = mem64[stack + frame.px]
+					a1 = mem64[stack + frame.py]
+					invoke fm.hypot
+					mem64[stack + frame.qx] = r0        // q.x
+					t0 = mem64[stack + frame.pz]
+					mem64[stack + frame.qy] = t0        // q.y = z
+
+					// ca = (qx - min(qx, (z<0 ? r0 : r1)), |z| - hh)
+					a0 = mem64[stack + frame.qy]
+					a1 = 0
+					invoke fm.cmp_lt
+					if r0 ~= 0 then
+						a1 = mem64[stack + frame.p1]
+					else
+						a1 = mem64[stack + frame.p2]
+					end
+					a0 = mem64[stack + frame.qx]
+					invoke fm.min
+					a1 = r0
+					a0 = mem64[stack + frame.qx]
+					invoke fm.sub
+					acc = r0                            // ca.x
+					a0 = mem64[stack + frame.qy]
+					invoke fm.abs
+					a0 := r0
+					a1 = mem64[stack + frame.p0]
+					invoke fm.sub
+					a1 = r0
+					a0 = acc
+					invoke fm.hypot
+					mem64[stack + frame.tmp] = r0       // |ca|
+
+					// cb: project q onto slant segment from (r0, -hh) to (r1, +hh)
+					// k2x = r1 - r0, k2y = 2*hh
+					a0 = mem64[stack + frame.p2]
+					a1 = mem64[stack + frame.p1]
+					invoke fm.sub
+					acc = r0                            // k2x
+					a0 = mem64[stack + frame.p0]
+					movi @a1, SDF_F64_TWO
+					invoke fm.mul
+					t2 = r0                             // k2y
+
+					// t_param = clamp(((qx - r0)*k2x + (qy + hh)*k2y) / (k2x^2 + k2y^2), 0, 1)
+					a0 = mem64[stack + frame.qx]
+					a1 = mem64[stack + frame.p1]
+					invoke fm.sub
+					a0 := r0
+					a1 = acc
+					invoke fm.mul
+					mem64[stack + frame.qz] = r0
+					a0 = mem64[stack + frame.qy]
+					a1 = mem64[stack + frame.p0]
+					invoke fm.add
+					a0 := r0
+					a1 = t2
+					invoke fm.mul
+					a0 := r0
+					a1 = mem64[stack + frame.qz]
+					invoke fm.add
+					mem64[stack + frame.qz] = r0        // dot(q - A, k2)
+
+					a0 = acc
+					a1 = acc
+					invoke fm.mul
+					mem64[stack + frame.px] = r0
+					a0 = t2
+					a1 = t2
+					invoke fm.mul
+					a0 := r0
+					a1 = mem64[stack + frame.px]
+					invoke fm.add
+					a1 = r0
+					a0 = mem64[stack + frame.qz]
+					invoke fm.div
+					a0 := r0
+					a1 = 0
+					invoke fm.max
+					a0 := r0
+					movi @a1, SDF_F64_ONE
+					invoke fm.min
+					mem64[stack + frame.qz] = r0        // t_param
+
+					// cbx = (qx - r0) - t*k2x, cby = (qy + hh) - t*k2y
+					a0 = mem64[stack + frame.qz]
+					a1 = acc
+					invoke fm.mul
+					a1 = r0
+					a0 = mem64[stack + frame.qx]
+					invoke fm.sub
+					a0 := r0
+					a1 = mem64[stack + frame.p1]
+					invoke fm.sub
+					mem64[stack + frame.px] = r0        // cbx
+
+					a0 = mem64[stack + frame.qz]
+					a1 = t2
+					invoke fm.mul
+					a1 = r0
+					a0 = mem64[stack + frame.qy]
+					invoke fm.sub
+					a0 := r0
+					a1 = mem64[stack + frame.p0]
+					invoke fm.add
+					mem64[stack + frame.py] = r0        // cby
+
+					a0 = mem64[stack + frame.px]
+					a1 = mem64[stack + frame.py]
+					invoke fm.hypot
+					a0 := r0
+					a1 = mem64[stack + frame.tmp]
+					invoke fm.min
+					acc = r0                            // min(|ca|, |cb|)
+
+					// Inside sign: if cbx < 0 && |z| < hh -> negative!
+					a0 = mem64[stack + frame.px]
+					a1 = 0
+					invoke fm.cmp_lt
+					if r0 ~= 0 then
+						a0 = mem64[stack + frame.qy]
+						invoke fm.abs
+						a0 := r0
+						a1 = mem64[stack + frame.p0]
+						invoke fm.cmp_lt
+						if r0 ~= 0 then
+							a0 = acc
+							invoke fm.neg
+							acc = r0
+						end
+					end
+					a0 = acc
+					a1 = mem64[stack + frame.p3]
+					invoke fm.sub
+
+				when tv.FOP_PRIM_TORUS then
+					// Exact torus: hypot(hypot(x, y) - R, z) - r
+					a0 = mem32[op + tv.FieldOp.p + 0]
+					invoke fm.from_f32
+					mem64[stack + frame.p0] = r0
+					a0 = mem32[op + tv.FieldOp.p + 4]
+					invoke fm.from_f32
+					mem64[stack + frame.p1] = r0
+
+					a0 = mem64[stack + frame.px]
+					a1 = mem64[stack + frame.py]
+					invoke fm.hypot
+					a0 := r0
+					a1 = mem64[stack + frame.p0]
+					invoke fm.sub
+					a0 := r0
+					a1 = mem64[stack + frame.pz]
+					invoke fm.hypot
+					a0 := r0
+					a1 = mem64[stack + frame.p1]
+					invoke fm.sub
+
+				when tv.FOP_PRIM_CAPSULE then
+					// Exact 3D capsule segment A=(p0..p2), B=(p3..p5), r=p6
+					a0 = mem32[op + tv.FieldOp.p + 0]
+					invoke fm.from_f32
+					a1 = r0
+					a0 = mem64[stack + frame.px]
+					invoke fm.sub
+					mem64[stack + frame.qx] = r0        // pa.x
+					a0 = mem32[op + tv.FieldOp.p + 4]
+					invoke fm.from_f32
+					a1 = r0
+					a0 = mem64[stack + frame.py]
+					invoke fm.sub
+					mem64[stack + frame.qy] = r0        // pa.y
+					a0 = mem32[op + tv.FieldOp.p + 8]
+					invoke fm.from_f32
+					a1 = r0
+					a0 = mem64[stack + frame.pz]
+					invoke fm.sub
+					mem64[stack + frame.qz] = r0        // pa.z
+
+					// ba = B - A
+					a0 = mem32[op + tv.FieldOp.p + 12]
+					invoke fm.from_f32
+					mem64[stack + frame.p0] = r0
+					a0 = mem32[op + tv.FieldOp.p + 0]
+					invoke fm.from_f32
+					a1 = r0
+					a0 = mem64[stack + frame.p0]
+					invoke fm.sub
+					mem64[stack + frame.p0] = r0        // ba.x
+
+					a0 = mem32[op + tv.FieldOp.p + 16]
+					invoke fm.from_f32
+					mem64[stack + frame.p1] = r0
+					a0 = mem32[op + tv.FieldOp.p + 4]
+					invoke fm.from_f32
+					a1 = r0
+					a0 = mem64[stack + frame.p1]
+					invoke fm.sub
+					mem64[stack + frame.p1] = r0        // ba.y
+
+					a0 = mem32[op + tv.FieldOp.p + 20]
+					invoke fm.from_f32
+					mem64[stack + frame.p2] = r0
+					a0 = mem32[op + tv.FieldOp.p + 8]
+					invoke fm.from_f32
+					a1 = r0
+					a0 = mem64[stack + frame.p2]
+					invoke fm.sub
+					mem64[stack + frame.p2] = r0        // ba.z
+
+					// dot(pa, ba) / dot(ba, ba)
+					a0 = mem64[stack + frame.qx]
+					a1 = mem64[stack + frame.p0]
+					invoke fm.mul
+					acc = r0
+					a0 = mem64[stack + frame.qy]
+					a1 = mem64[stack + frame.p1]
+					invoke fm.mul
+					a0 := r0
+					a1 = acc
+					invoke fm.add
+					acc = r0
+					a0 = mem64[stack + frame.qz]
+					a1 = mem64[stack + frame.p2]
+					invoke fm.mul
+					a0 := r0
+					a1 = acc
+					invoke fm.add
+					acc = r0                            // dot(pa, ba)
+
+					a0 = mem64[stack + frame.p0]
+					a1 = a0
+					invoke fm.mul
+					t2 = r0
+					a0 = mem64[stack + frame.p1]
+					a1 = a0
+					invoke fm.mul
+					a0 := r0
+					a1 = t2
+					invoke fm.add
+					t2 = r0
+					a0 = mem64[stack + frame.p2]
+					a1 = a0
+					invoke fm.mul
+					a0 := r0
+					a1 = t2
+					invoke fm.add
+					movi @a1, SDF_F64_EPS
+					a0 := r0
+					invoke fm.max
+					a1 = r0
+					a0 = acc
+					invoke fm.div
+					a0 := r0
+					a1 = 0
+					invoke fm.max
+					a0 := r0
+					movi @a1, SDF_F64_ONE
+					invoke fm.min
+					mem64[stack + frame.tmp] = r0       // h = clamp(...)
+
+					a0 := r0
+					a1 = mem64[stack + frame.p0]
+					invoke fm.mul
+					a1 = r0
+					a0 = mem64[stack + frame.qx]
+					invoke fm.sub
+					acc = r0
+					a0 = mem64[stack + frame.tmp]
+					a1 = mem64[stack + frame.p1]
+					invoke fm.mul
+					a1 = r0
+					a0 = mem64[stack + frame.qy]
+					invoke fm.sub
+					a1 = r0
+					a0 = acc
+					invoke fm.hypot
+					acc = r0
+					a0 = mem64[stack + frame.tmp]
+					a1 = mem64[stack + frame.p2]
+					invoke fm.mul
+					a1 = r0
+					a0 = mem64[stack + frame.qz]
+					invoke fm.sub
+					a1 = r0
+					a0 = acc
+					invoke fm.hypot
+					acc = r0
+					a0 = mem32[op + tv.FieldOp.p + 24]
+					invoke fm.from_f32
+					a1 = r0
+					a0 = acc
+					invoke fm.sub
+
+				when tv.FOP_PRIM_ELLIPSOID then
+					a0 = mem32[op + tv.FieldOp.p + 0]
+					invoke fm.from_f32
+					mem64[stack + frame.p0] = r0
+					a0 = mem32[op + tv.FieldOp.p + 4]
+					invoke fm.from_f32
+					mem64[stack + frame.p1] = r0
+					a0 = mem32[op + tv.FieldOp.p + 8]
+					invoke fm.from_f32
+					a5 = r0
+					a0 = mem64[stack + frame.px]
+					a1 = mem64[stack + frame.py]
+					a2 = mem64[stack + frame.pz]
+					a3 = mem64[stack + frame.p0]
+					a4 = mem64[stack + frame.p1]
+					invoke _sdf_eval_ellipsoid
+
+				when tv.FOP_PRIM_HELIX then
+					a0 = mem64[stack + frame.px]
+					a1 = mem64[stack + frame.py]
+					a2 = mem64[stack + frame.pz]
+					a3 = op
+					invoke _sdf_eval_helix
+
+				when tv.FOP_PRIM_PLANE then
+					// n.x*px + n.y*py + n.z*pz - offset
+					a0 = mem32[op + tv.FieldOp.p + 0]
+					invoke fm.from_f32
+					a0 := r0
+					a1 = mem64[stack + frame.px]
+					invoke fm.mul
+					acc = r0
+					a0 = mem32[op + tv.FieldOp.p + 4]
+					invoke fm.from_f32
+					a0 := r0
+					a1 = mem64[stack + frame.py]
+					invoke fm.mul
+					a0 := r0
+					a1 = acc
+					invoke fm.add
+					acc = r0
+					a0 = mem32[op + tv.FieldOp.p + 8]
+					invoke fm.from_f32
+					a0 := r0
+					a1 = mem64[stack + frame.pz]
+					invoke fm.mul
+					a0 := r0
+					a1 = acc
+					invoke fm.add
+					acc = r0
+					a0 = mem32[op + tv.FieldOp.p + 12]
+					invoke fm.from_f32
+					a1 = r0
+					a0 = acc
+					invoke fm.sub
+
+				when tv.FOP_PRIM_CIRCLE2D then
+					// Exact 2D Circle Family (0=circle, 1=annulus, 2=vesica) + 3D extrude/revolve lift!
+					// p[0]=kind(u32), p[1]=r, p[2]=inner/off, p[4]=lift(0=extrude,1=revolve), p[5]=hh/rev_off, p[6]=bevel
+					a0 = mem32[op + tv.FieldOp.p + 4]
+					invoke fm.from_f32
+					mem64[stack + frame.p0] = r0        // r
+					a0 = mem32[op + tv.FieldOp.p + 8]
+					invoke fm.from_f32
+					mem64[stack + frame.p1] = r0        // inner or half_w
+					a0 = mem32[op + tv.FieldOp.p + 20]
+					invoke fm.from_f32
+					mem64[stack + frame.p2] = r0        // half_h or rev_off
+					a0 = mem32[op + tv.FieldOp.p + 24]
+					invoke fm.from_f32
+					mem64[stack + frame.p3] = r0        // bevel
+
+					t0 = mem32[op + tv.FieldOp.p + 16]  // lift kind
+					if t0 == 1 then
+						// Revolve: 2D coords = (hypot(x,y) - rev_off, z)
+						a0 = mem64[stack + frame.px]
+						a1 = mem64[stack + frame.py]
+						invoke fm.hypot
+						a0 := r0
+						a1 = mem64[stack + frame.p2]
+						invoke fm.sub
+						mem64[stack + frame.qx] = r0
+						t0 = mem64[stack + frame.pz]
+						mem64[stack + frame.qy] = t0
+					else
+						// Extrude: 2D coords = (x, y)
+						t0 = mem64[stack + frame.px]
+						mem64[stack + frame.qx] = t0
+						t0 = mem64[stack + frame.py]
+						mem64[stack + frame.qy] = t0
+					end
+
+					// Compute 2D signed distance d2
+					t0 = mem32[op + tv.FieldOp.p + 0]
+					if t0 == 1 then
+						// Annulus: |hypot(qx, qy) - r| - half_w
+						a0 = mem64[stack + frame.qx]
+						a1 = mem64[stack + frame.qy]
+						invoke fm.hypot
+						a0 := r0
+						a1 = mem64[stack + frame.p0]
+						invoke fm.sub
+						a0 := r0
+						invoke fm.abs
+						a0 := r0
+						a1 = mem64[stack + frame.p1]
+						invoke fm.sub
+						acc = r0
+					else
+						// Circle: hypot(qx, qy) - r
+						a0 = mem64[stack + frame.qx]
+						a1 = mem64[stack + frame.qy]
+						invoke fm.hypot
+						a0 := r0
+						a1 = mem64[stack + frame.p0]
+						invoke fm.sub
+						acc = r0
+					end
+
+					t0 = mem32[op + tv.FieldOp.p + 16]
+					if t0 == 1 then
+						// Revolve already 3D! Subtract bevel
+						a0 = acc
+						a1 = mem64[stack + frame.p3]
+						invoke fm.sub
+					else
+						// Exact L=1 3D extrusion along Z: hypot(max(d2,0), max(|z|-hh,0)) + min(max(d2, |z|-hh), 0) - bevel
+						a0 = mem64[stack + frame.pz]
+						invoke fm.abs
+						a0 := r0
+						a1 = mem64[stack + frame.p2]
+						invoke fm.sub
+						mem64[stack + frame.qz] = r0    // dz = |z| - hh
+
+						a0 = acc
+						a1 = 0
+						invoke fm.max
+						t2 = r0
+						a0 = mem64[stack + frame.qz]
+						a1 = 0
+						invoke fm.max
+						a1 = r0
+						a0 = t2
+						invoke fm.hypot
+						t2 = r0                         // out
+
+						a0 = acc
+						a1 = mem64[stack + frame.qz]
+						invoke fm.max
+						a0 := r0
+						a1 = 0
+						invoke fm.min
+						a0 := r0
+						a1 = t2
+						invoke fm.add
+						a0 := r0
+						a1 = mem64[stack + frame.p3]
+						invoke fm.sub
+					end
+				else
+					movi @r0, SDF_F64_BIG
 			end
 		end
 		ret
@@ -1360,253 +1359,253 @@ _sdf_eval_blend:
 			mem64[stack + frame.p1] = a5
 
 			match kind
-			when tv.FBLEND_HARD then
-				a0 = va
-				a1 = vb
-				invoke fm.min
-
-			when tv.FBLEND_SMOOTH then
-				// m - 0.25 * k * t^2,  t = max(0, 1 - |a-b|/k)
-				a0 = mem64[stack + frame.k]
-				movi @a1, SDF_F64_EPS
-				invoke fm.cmp_le
-				if r0 ~= 0 then
+				when tv.FBLEND_HARD then
 					a0 = va
 					a1 = vb
 					invoke fm.min
-				else
+
+				when tv.FBLEND_SMOOTH then
+					// m - 0.25 * k * t^2,  t = max(0, 1 - |a-b|/k)
+					a0 = mem64[stack + frame.k]
+					movi @a1, SDF_F64_EPS
+					invoke fm.cmp_le
+					if r0 ~= 0 then
+						a0 = va
+						a1 = vb
+						invoke fm.min
+					else
+						a0 = va
+						a1 = vb
+						invoke fm.min
+						mem64[stack + frame.m] = r0
+						a0 = va
+						a1 = vb
+						invoke fm.sub
+						a0 := r0
+						invoke fm.abs
+						a0 := r0
+						a1 = mem64[stack + frame.k]
+						invoke fm.div
+						a1 = r0
+						movi @a0, SDF_F64_ONE
+						invoke fm.sub
+						a0 := r0
+						a1 = 0
+						invoke fm.max
+						a0 := r0
+						a1 = r0
+						invoke fm.mul
+						a0 := r0
+						a1 = mem64[stack + frame.k]
+						invoke fm.mul
+						a0 := r0
+						movi @a1, SDF_F64_QUARTER
+						invoke fm.mul
+						a1 = r0
+						a0 = mem64[stack + frame.m]
+						invoke fm.sub
+					end
+
+				when tv.FBLEND_CUBIC then
+					// m - (1/6) * k * t^3
+					a0 = mem64[stack + frame.k]
+					movi @a1, SDF_F64_EPS
+					invoke fm.cmp_le
+					if r0 ~= 0 then
+						a0 = va
+						a1 = vb
+						invoke fm.min
+					else
+						a0 = va
+						a1 = vb
+						invoke fm.min
+						mem64[stack + frame.m] = r0
+						a0 = va
+						a1 = vb
+						invoke fm.sub
+						a0 := r0
+						invoke fm.abs
+						a0 := r0
+						a1 = mem64[stack + frame.k]
+						invoke fm.div
+						a1 = r0
+						movi @a0, SDF_F64_ONE
+						invoke fm.sub
+						a0 := r0
+						a1 = 0
+						invoke fm.max
+						mem64[stack + frame.t] = r0
+						a0 := r0
+						a1 = r0
+						invoke fm.mul
+						a0 := r0
+						a1 = mem64[stack + frame.t]
+						invoke fm.mul
+						a0 := r0
+						a1 = mem64[stack + frame.k]
+						invoke fm.mul
+						a0 := r0
+						movi @a1, SDF_F64_SIXTH
+						invoke fm.mul
+						a1 = r0
+						a0 = mem64[stack + frame.m]
+						invoke fm.sub
+					end
+
+				when tv.FBLEND_EXP then
+					// m - (k / (2*lam)) * max(0, log(1 + exp(-lam*|a-b|/k)) - log(1 + exp(-lam))), lam = 8
+					a0 = mem64[stack + frame.k]
+					movi @a1, SDF_F64_EPS
+					invoke fm.cmp_le
+					if r0 ~= 0 then
+						a0 = va
+						a1 = vb
+						invoke fm.min
+					else
+						a0 = va
+						a1 = vb
+						invoke fm.min
+						mem64[stack + frame.m] = r0
+						a0 = va
+						a1 = vb
+						invoke fm.sub
+						a0 := r0
+						invoke fm.abs
+						a0 := r0
+						a1 = mem64[stack + frame.k]
+						invoke fm.div
+						a0 := r0
+						movi @a1, SDF_F64_EIGHT
+						invoke fm.mul
+						a0 := r0
+						invoke fm.neg
+						a0 := r0
+						invoke fm.exp
+						a0 := r0
+						movi @a1, SDF_F64_ONE
+						invoke fm.add
+						a0 := r0
+						invoke fm.log
+						// log(1 + exp(-8)) = 0.00033540637289566238 (0x3F35FB21D1D99C9E)
+						a0 := r0
+						movi @a1, 0x3F35FB21D1D99C9E
+						invoke fm.sub
+						a0 := r0
+						a1 = 0
+						invoke fm.max
+						a0 := r0
+						a1 = mem64[stack + frame.k]
+						invoke fm.mul
+						// divide by 2*8 = 16 (0x4030000000000000)
+						a0 := r0
+						movi @a1, 0x4030000000000000
+						invoke fm.div
+						a1 = r0
+						a0 = mem64[stack + frame.m]
+						invoke fm.sub
+					end
+
+				when tv.FBLEND_CHAMFER then
+					// min(min(a, b), (a + b - k) / sqrt(2))
 					a0 = va
 					a1 = vb
 					invoke fm.min
 					mem64[stack + frame.m] = r0
 					a0 = va
 					a1 = vb
-					invoke fm.sub
-					a0 := r0
-					invoke fm.abs
+					invoke fm.add
 					a0 := r0
 					a1 = mem64[stack + frame.k]
-					invoke fm.div
-					a1 = r0
-					movi @a0, SDF_F64_ONE
 					invoke fm.sub
 					a0 := r0
-					a1 = 0
+					movi @a1, SDF_F64_INV_SQRT2
+					invoke fm.mul
+					a0 := r0
+					a1 = mem64[stack + frame.m]
+					invoke fm.min
+
+				when tv.FBLEND_GROOVE then
+					// max(a, min(a + depth, width/2 - |b|))
+					a0 = vb
+					invoke fm.abs
+					acc = r0
+					a0 = mem64[stack + frame.p0]        // width
+					movi @a1, SDF_F64_HALF
+					invoke fm.mul
+					a0 := r0
+					a1 = acc
+					invoke fm.sub
+					acc = r0                            // width/2 - |b|
+					a0 = va
+					a1 = mem64[stack + frame.p1]        // depth
+					invoke fm.add
+					a0 := r0
+					a1 = acc
+					invoke fm.min
+					a0 := r0
+					a1 = va
 					invoke fm.max
-					a0 := r0
-					a1 = r0
-					invoke fm.mul
-					a0 := r0
-					a1 = mem64[stack + frame.k]
-					invoke fm.mul
-					a0 := r0
-					movi @a1, SDF_F64_QUARTER
-					invoke fm.mul
-					a1 = r0
-					a0 = mem64[stack + frame.m]
-					invoke fm.sub
-				end
 
-			when tv.FBLEND_CUBIC then
-				// m - (1/6) * k * t^3
-				a0 = mem64[stack + frame.k]
-				movi @a1, SDF_F64_EPS
-				invoke fm.cmp_le
-				if r0 ~= 0 then
-					a0 = va
-					a1 = vb
-					invoke fm.min
-				else
-					a0 = va
-					a1 = vb
-					invoke fm.min
-					mem64[stack + frame.m] = r0
-					a0 = va
-					a1 = vb
-					invoke fm.sub
-					a0 := r0
+				when tv.FBLEND_ENGRAVE then
+					// max(a, (a + depth - s*|b|) / sqrt(1 + s^2))
+					a0 = mem64[stack + frame.p1]        // s (default 1.0 if 0)
+					if a0 == 0 then
+						movi @a0, SDF_F64_ONE
+						mem64[stack + frame.p1] = a0
+					end
+					a0 = vb
 					invoke fm.abs
 					a0 := r0
-					a1 = mem64[stack + frame.k]
-					invoke fm.div
-					a1 = r0
-					movi @a0, SDF_F64_ONE
-					invoke fm.sub
-					a0 := r0
-					a1 = 0
-					invoke fm.max
-					mem64[stack + frame.t] = r0
-					a0 := r0
-					a1 = r0
+					a1 = mem64[stack + frame.p1]
 					invoke fm.mul
-					a0 := r0
-					a1 = mem64[stack + frame.t]
-					invoke fm.mul
-					a0 := r0
-					a1 = mem64[stack + frame.k]
-					invoke fm.mul
-					a0 := r0
-					movi @a1, SDF_F64_SIXTH
-					invoke fm.mul
-					a1 = r0
-					a0 = mem64[stack + frame.m]
-					invoke fm.sub
-				end
-
-			when tv.FBLEND_EXP then
-				// m - (k / (2*lam)) * max(0, log(1 + exp(-lam*|a-b|/k)) - log(1 + exp(-lam))), lam = 8
-				a0 = mem64[stack + frame.k]
-				movi @a1, SDF_F64_EPS
-				invoke fm.cmp_le
-				if r0 ~= 0 then
+					acc = r0                            // s * |b|
 					a0 = va
-					a1 = vb
-					invoke fm.min
-				else
-					a0 = va
-					a1 = vb
-					invoke fm.min
-					mem64[stack + frame.m] = r0
-					a0 = va
-					a1 = vb
+					a1 = mem64[stack + frame.p0]        // depth
+					invoke fm.add
+					a0 := r0
+					a1 = acc
 					invoke fm.sub
-					a0 := r0
-					invoke fm.abs
-					a0 := r0
-					a1 = mem64[stack + frame.k]
-					invoke fm.div
-					a0 := r0
-					movi @a1, SDF_F64_EIGHT
+					mem64[stack + frame.m] = r0         // num = a + depth - s*|b|
+					a0 = mem64[stack + frame.p1]
+					a1 = a0
 					invoke fm.mul
-					a0 := r0
-					invoke fm.neg
-					a0 := r0
-					invoke fm.exp
 					a0 := r0
 					movi @a1, SDF_F64_ONE
 					invoke fm.add
 					a0 := r0
-					invoke fm.log
-					// log(1 + exp(-8)) = 0.00033540637289566238 (0x3F35FB21D1D99C9E)
-					a0 := r0
-					movi @a1, 0x3F35FB21D1D99C9E
-					invoke fm.sub
-					a0 := r0
-					a1 = 0
-					invoke fm.max
-					a0 := r0
-					a1 = mem64[stack + frame.k]
-					invoke fm.mul
-					// divide by 2*8 = 16 (0x4030000000000000)
-					a0 := r0
-					movi @a1, 0x4030000000000000
-					invoke fm.div
+					invoke fm.sqrt
 					a1 = r0
 					a0 = mem64[stack + frame.m]
+					invoke fm.div
+					a0 := r0
+					a1 = va
+					invoke fm.max
+
+				when tv.FBLEND_TONGUE then
+					// min(a, max(a - depth, |b| - width/2))
+					a0 = mem64[stack + frame.p0]        // width
+					movi @a1, SDF_F64_HALF
+					invoke fm.mul
+					acc = r0
+					a0 = vb
+					invoke fm.abs
+					a0 := r0
+					a1 = acc
 					invoke fm.sub
-				end
-
-			when tv.FBLEND_CHAMFER then
-				// min(min(a, b), (a + b - k) / sqrt(2))
-				a0 = va
-				a1 = vb
-				invoke fm.min
-				mem64[stack + frame.m] = r0
-				a0 = va
-				a1 = vb
-				invoke fm.add
-				a0 := r0
-				a1 = mem64[stack + frame.k]
-				invoke fm.sub
-				a0 := r0
-				movi @a1, SDF_F64_INV_SQRT2
-				invoke fm.mul
-				a0 := r0
-				a1 = mem64[stack + frame.m]
-				invoke fm.min
-
-			when tv.FBLEND_GROOVE then
-				// max(a, min(a + depth, width/2 - |b|))
-				a0 = vb
-				invoke fm.abs
-				acc = r0
-				a0 = mem64[stack + frame.p0]        // width
-				movi @a1, SDF_F64_HALF
-				invoke fm.mul
-				a0 := r0
-				a1 = acc
-				invoke fm.sub
-				acc = r0                            // width/2 - |b|
-				a0 = va
-				a1 = mem64[stack + frame.p1]        // depth
-				invoke fm.add
-				a0 := r0
-				a1 = acc
-				invoke fm.min
-				a0 := r0
-				a1 = va
-				invoke fm.max
-
-			when tv.FBLEND_ENGRAVE then
-				// max(a, (a + depth - s*|b|) / sqrt(1 + s^2))
-				a0 = mem64[stack + frame.p1]        // s (default 1.0 if 0)
-				if a0 == 0 then
-					movi @a0, SDF_F64_ONE
-					mem64[stack + frame.p1] = a0
-				end
-				a0 = vb
-				invoke fm.abs
-				a0 := r0
-				a1 = mem64[stack + frame.p1]
-				invoke fm.mul
-				acc = r0                            // s * |b|
-				a0 = va
-				a1 = mem64[stack + frame.p0]        // depth
-				invoke fm.add
-				a0 := r0
-				a1 = acc
-				invoke fm.sub
-				mem64[stack + frame.m] = r0         // num = a + depth - s*|b|
-				a0 = mem64[stack + frame.p1]
-				a1 = a0
-				invoke fm.mul
-				a0 := r0
-				movi @a1, SDF_F64_ONE
-				invoke fm.add
-				a0 := r0
-				invoke fm.sqrt
-				a1 = r0
-				a0 = mem64[stack + frame.m]
-				invoke fm.div
-				a0 := r0
-				a1 = va
-				invoke fm.max
-
-			when tv.FBLEND_TONGUE then
-				// min(a, max(a - depth, |b| - width/2))
-				a0 = mem64[stack + frame.p0]        // width
-				movi @a1, SDF_F64_HALF
-				invoke fm.mul
-				acc = r0
-				a0 = vb
-				invoke fm.abs
-				a0 := r0
-				a1 = acc
-				invoke fm.sub
-				acc = r0                            // |b| - width/2
-				a0 = va
-				a1 = mem64[stack + frame.p1]        // depth
-				invoke fm.sub
-				a0 := r0
-				a1 = acc
-				invoke fm.max
-				a0 := r0
-				a1 = va
-				invoke fm.min
-			else
-				a0 = va
-				a1 = vb
-				invoke fm.min
+					acc = r0                            // |b| - width/2
+					a0 = va
+					a1 = mem64[stack + frame.p1]        // depth
+					invoke fm.sub
+					a0 := r0
+					a1 = acc
+					invoke fm.max
+					a0 := r0
+					a1 = va
+					invoke fm.min
+				else
+					a0 = va
+					a1 = vb
+					invoke fm.min
 			end
 		end
 		ret
@@ -1668,51 +1667,41 @@ eval_point:
 
 					elseif t0 >=u tv.FOP_BOOL_UNION then
 						match t0
-						when tv.FOP_BOOL_UNION, tv.FOP_BOOL_CUT, tv.FOP_BOOL_INTERSECT then
-							t1 = mem64[stack + frame.sp_v]
-							t1 -= 2
-							mem64[stack + frame.sp_v] = t1
-							a1 = t1
-							a1 <<= 3
-							addr_stack @a2, frame.val_st
-							a2 += a1
-							a0 = mem64[a2]
-							mem64[stack + frame.va] = a0
-							a0 = mem64[a2 + 8]
-							mem64[stack + frame.vb] = a0
+							when tv.FOP_BOOL_UNION, tv.FOP_BOOL_CUT, tv.FOP_BOOL_INTERSECT then
+								t1 = mem64[stack + frame.sp_v]
+								t1 -= 2
+								mem64[stack + frame.sp_v] = t1
+								a1 = t1
+								a1 <<= 3
+								addr_stack @a2, frame.val_st
+								a2 += a1
+								a0 = mem64[a2]
+								mem64[stack + frame.va] = a0
+								a0 = mem64[a2 + 8]
+								mem64[stack + frame.vb] = a0
 
-							a0 = mem64[stack + frame.op_p]
-							a0 = mem32[a0 + tv.FieldOp.geo_blend_k]
-							invoke fm.from_f32
-							mem64[stack + frame.k_v] = r0
+								a0 = mem64[stack + frame.op_p]
+								a0 = mem32[a0 + tv.FieldOp.geo_blend_k]
+								invoke fm.from_f32
+								mem64[stack + frame.k_v] = r0
 
-							a0 = mem64[stack + frame.op_p]
-							a0 = mem32[a0 + tv.FieldOp.p + 0]
-							invoke fm.from_f32
-							mem64[stack + frame.h_hard] = r0        // p0
-							a0 = mem64[stack + frame.op_p]
-							a0 = mem32[a0 + tv.FieldOp.p + 4]
-							invoke fm.from_f32
-							mem64[stack + frame.h_soft] = r0        // p1
+								a0 = mem64[stack + frame.op_p]
+								a0 = mem32[a0 + tv.FieldOp.p + 0]
+								invoke fm.from_f32
+								mem64[stack + frame.h_hard] = r0        // p0
+								a0 = mem64[stack + frame.op_p]
+								a0 = mem32[a0 + tv.FieldOp.p + 4]
+								invoke fm.from_f32
+								mem64[stack + frame.h_soft] = r0        // p1
 
-							a0 = mem64[stack + frame.op_p]
-							t0 = mem16[a0 + tv.FieldOp.opcode]
-							t1 = mem16[a0 + tv.FieldOp.flags]
-							t1 >>= 4
-							t1 &= 0xF
+								a0 = mem64[stack + frame.op_p]
+								t0 = mem16[a0 + tv.FieldOp.opcode]
+								t1 = mem16[a0 + tv.FieldOp.flags]
+								t1 >>= 4
+								t1 &= 0xF
 
-							// Groove / Engrave / Tongue evaluate directly on (a, b)
-							if t1 >=u tv.FBLEND_GROOVE then
-								a0 = t1
-								a1 = mem64[stack + frame.va]
-								a2 = mem64[stack + frame.vb]
-								a3 = mem64[stack + frame.k_v]
-								a4 = mem64[stack + frame.h_hard]
-								a5 = mem64[stack + frame.h_soft]
-								invoke _sdf_eval_blend
-							else
-								match t0
-								when tv.FOP_BOOL_UNION then
+								// Groove / Engrave / Tongue evaluate directly on (a, b)
+								if t1 >=u tv.FBLEND_GROOVE then
 									a0 = t1
 									a1 = mem64[stack + frame.va]
 									a2 = mem64[stack + frame.vb]
@@ -1720,463 +1709,473 @@ eval_point:
 									a4 = mem64[stack + frame.h_hard]
 									a5 = mem64[stack + frame.h_soft]
 									invoke _sdf_eval_blend
-								when tv.FOP_BOOL_CUT then
-									// -U(-a, b)
-									a0 = mem64[stack + frame.va]
-									invoke fm.neg
-									a1 = r0
-									a0 = mem64[stack + frame.op_p]
-									a0 = mem16[a0 + tv.FieldOp.flags]
-									a0 >>= 4
-									a0 &= 0xF
-									a2 = mem64[stack + frame.vb]
-									a3 = mem64[stack + frame.k_v]
-									a4 = mem64[stack + frame.h_hard]
-									a5 = mem64[stack + frame.h_soft]
-									invoke _sdf_eval_blend
-									a0 := r0
-									invoke fm.neg
 								else
-									// Intersect: -U(-a, -b)
-									a0 = mem64[stack + frame.va]
-									invoke fm.neg
-									mem64[stack + frame.va] = r0
-									a0 = mem64[stack + frame.vb]
-									invoke fm.neg
-									a2 = r0
-									a0 = mem64[stack + frame.op_p]
-									a0 = mem16[a0 + tv.FieldOp.flags]
-									a0 >>= 4
-									a0 &= 0xF
-									a1 = mem64[stack + frame.va]
-									a3 = mem64[stack + frame.k_v]
-									a4 = mem64[stack + frame.h_hard]
-									a5 = mem64[stack + frame.h_soft]
-									invoke _sdf_eval_blend
-									a0 := r0
-									invoke fm.neg
+									match t0
+										when tv.FOP_BOOL_UNION then
+											a0 = t1
+											a1 = mem64[stack + frame.va]
+											a2 = mem64[stack + frame.vb]
+											a3 = mem64[stack + frame.k_v]
+											a4 = mem64[stack + frame.h_hard]
+											a5 = mem64[stack + frame.h_soft]
+											invoke _sdf_eval_blend
+										when tv.FOP_BOOL_CUT then
+											// -U(-a, b)
+											a0 = mem64[stack + frame.va]
+											invoke fm.neg
+											a1 = r0
+											a0 = mem64[stack + frame.op_p]
+											a0 = mem16[a0 + tv.FieldOp.flags]
+											a0 >>= 4
+											a0 &= 0xF
+											a2 = mem64[stack + frame.vb]
+											a3 = mem64[stack + frame.k_v]
+											a4 = mem64[stack + frame.h_hard]
+											a5 = mem64[stack + frame.h_soft]
+											invoke _sdf_eval_blend
+											a0 := r0
+											invoke fm.neg
+										else
+											// Intersect: -U(-a, -b)
+											a0 = mem64[stack + frame.va]
+											invoke fm.neg
+											mem64[stack + frame.va] = r0
+											a0 = mem64[stack + frame.vb]
+											invoke fm.neg
+											a2 = r0
+											a0 = mem64[stack + frame.op_p]
+											a0 = mem16[a0 + tv.FieldOp.flags]
+											a0 >>= 4
+											a0 &= 0xF
+											a1 = mem64[stack + frame.va]
+											a3 = mem64[stack + frame.k_v]
+											a4 = mem64[stack + frame.h_hard]
+											a5 = mem64[stack + frame.h_soft]
+											invoke _sdf_eval_blend
+											a0 := r0
+											invoke fm.neg
+									end
 								end
-							end
 
-							t1 = mem64[stack + frame.sp_v]
-							a1 = t1
-							a1 <<= 3
-							addr_stack @a2, frame.val_st
-							mem64[a2 + a1] = r0
-							t1 += 1
-							mem64[stack + frame.sp_v] = t1
+								t1 = mem64[stack + frame.sp_v]
+								a1 = t1
+								a1 <<= 3
+								addr_stack @a2, frame.val_st
+								mem64[a2 + a1] = r0
+								t1 += 1
+								mem64[stack + frame.sp_v] = t1
 
-						when tv.FOP_BOOL_LIMIT then
-							// Reconciled Blend Limiter / Avoid: F = H + g(D)*(G - H), u=clamp((D-c)/w,0,1), g=u^2*(3-2u)
-							t1 = mem64[stack + frame.sp_v]
-							t1 -= 3
-							mem64[stack + frame.sp_v] = t1
-							a1 = t1
-							a1 <<= 3
-							addr_stack @a2, frame.val_st
-							a2 += a1
-							a0 = mem64[a2]
-							mem64[stack + frame.va] = a0
-							a0 = mem64[a2 + 8]
-							mem64[stack + frame.vb] = a0
-							a0 = mem64[a2 + 16]
-							mem64[stack + frame.vp] = a0            // D = protect distance
+							when tv.FOP_BOOL_LIMIT then
+								// Reconciled Blend Limiter / Avoid: F = H + g(D)*(G - H), u=clamp((D-c)/w,0,1), g=u^2*(3-2u)
+								t1 = mem64[stack + frame.sp_v]
+								t1 -= 3
+								mem64[stack + frame.sp_v] = t1
+								a1 = t1
+								a1 <<= 3
+								addr_stack @a2, frame.val_st
+								a2 += a1
+								a0 = mem64[a2]
+								mem64[stack + frame.va] = a0
+								a0 = mem64[a2 + 8]
+								mem64[stack + frame.vb] = a0
+								a0 = mem64[a2 + 16]
+								mem64[stack + frame.vp] = a0            // D = protect distance
 
-							a0 = mem64[stack + frame.op_p]
-							a0 = mem32[a0 + tv.FieldOp.p + 0]       // blend_k
-							invoke fm.from_f32
-							mem64[stack + frame.k_v] = r0
+								a0 = mem64[stack + frame.op_p]
+								a0 = mem32[a0 + tv.FieldOp.p + 0]       // blend_k
+								invoke fm.from_f32
+								mem64[stack + frame.k_v] = r0
 
-							// H = min(a, b) (hard union)
-							a0 = mem64[stack + frame.va]
-							a1 = mem64[stack + frame.vb]
-							invoke fm.min
-							mem64[stack + frame.h_hard] = r0
-
-							// G = smooth_union(a, b, k)
-							a0 = tv.FBLEND_SMOOTH
-							a1 = mem64[stack + frame.va]
-							a2 = mem64[stack + frame.vb]
-							a3 = mem64[stack + frame.k_v]
-							a4 = 0
-							a5 = 0
-							invoke _sdf_eval_blend
-							mem64[stack + frame.h_soft] = r0
-
-							// u = clamp((D - c) / w, 0, 1); g = u*u*(3 - 2*u)
-							a0 = mem64[stack + frame.op_p]
-							a0 = mem32[a0 + tv.FieldOp.p + 4]       // c
-							invoke fm.from_f32
-							a1 = r0
-							a0 = mem64[stack + frame.vp]
-							invoke fm.sub
-							mem64[stack + frame.g_u] = r0
-							a0 = mem64[stack + frame.op_p]
-							a0 = mem32[a0 + tv.FieldOp.p + 8]       // w
-							invoke fm.from_f32
-							a1 = r0
-							a0 = mem64[stack + frame.g_u]
-							invoke fm.div
-							a0 := r0
-							a1 = 0
-							invoke fm.max
-							a0 := r0
-							movi @a1, SDF_F64_ONE
-							invoke fm.min
-							mem64[stack + frame.g_u] = r0           // u
-
-							a0 := r0
-							movi @a1, SDF_F64_TWO
-							invoke fm.mul
-							a1 = r0
-							movi @a0, SDF_F64_THREE
-							invoke fm.sub                       // 3 - 2u
-							a0 := r0
-							a1 = mem64[stack + frame.g_u]
-							invoke fm.mul
-							a0 := r0
-							a1 = mem64[stack + frame.g_u]
-							invoke fm.mul                       // g(u)
-							mem64[stack + frame.g_u] = r0
-
-							a0 = mem64[stack + frame.h_soft]
-							a1 = mem64[stack + frame.h_hard]
-							invoke fm.sub
-							a0 := r0
-							a1 = mem64[stack + frame.g_u]
-							invoke fm.mul
-							a0 := r0
-							a1 = mem64[stack + frame.h_hard]
-							invoke fm.add
-
-							t1 = mem64[stack + frame.sp_v]
-							a1 = t1
-							a1 <<= 3
-							addr_stack @a2, frame.val_st
-							mem64[a2 + a1] = r0
-							t1 += 1
-							mem64[stack + frame.sp_v] = t1
-
-						when tv.FOP_DOM_ONION then
-							// |d| - t
-							t1 = mem64[stack + frame.sp_v]
-							t1 -= 1
-							a1 = t1
-							a1 <<= 3
-							addr_stack @a2, frame.val_st
-							a0 = mem64[a2 + a1]
-							invoke fm.abs
-							mem64[stack + frame.va] = r0
-							a0 = mem64[stack + frame.op_p]
-							a0 = mem32[a0 + tv.FieldOp.p + 0]
-							invoke fm.from_f32
-							a1 = r0
-							a0 = mem64[stack + frame.va]
-							invoke fm.sub
-							t1 = mem64[stack + frame.sp_v]
-							t1 -= 1
-							a1 = t1
-							a1 <<= 3
-							addr_stack @a2, frame.val_st
-							mem64[a2 + a1] = r0
-
-						when tv.FOP_DOM_ROUND then
-							// d - r
-							a0 = mem64[stack + frame.op_p]
-							a0 = mem32[a0 + tv.FieldOp.p + 0]
-							invoke fm.from_f32
-							a1 = r0
-							t1 = mem64[stack + frame.sp_v]
-							t1 -= 1
-							a0 = t1
-							a0 <<= 3
-							addr_stack @a2, frame.val_st
-							a0 = mem64[a2 + a0]
-							invoke fm.sub
-							t1 = mem64[stack + frame.sp_v]
-							t1 -= 1
-							a1 = t1
-							a1 <<= 3
-							addr_stack @a2, frame.val_st
-							mem64[a2 + a1] = r0
-
-						when tv.FOP_DOM_TRIM_PLANE then
-							// Clip against plane n.p - off; mode 0=solid: max(d, clip), mode 2=shell: max(|d|-t/2, clip)
-							a0 = mem64[stack + frame.op_p]
-							a0 = mem32[a0 + tv.FieldOp.p + 0]
-							invoke fm.from_f32
-							a0 := r0
-							a1 = mem64[stack + frame.px]
-							invoke fm.mul
-							mem64[stack + frame.va] = r0
-							a0 = mem64[stack + frame.op_p]
-							a0 = mem32[a0 + tv.FieldOp.p + 4]
-							invoke fm.from_f32
-							a0 := r0
-							a1 = mem64[stack + frame.py]
-							invoke fm.mul
-							a0 := r0
-							a1 = mem64[stack + frame.va]
-							invoke fm.add
-							mem64[stack + frame.va] = r0
-							a0 = mem64[stack + frame.op_p]
-							a0 = mem32[a0 + tv.FieldOp.p + 8]
-							invoke fm.from_f32
-							a0 := r0
-							a1 = mem64[stack + frame.pz]
-							invoke fm.mul
-							a0 := r0
-							a1 = mem64[stack + frame.va]
-							invoke fm.add
-							mem64[stack + frame.va] = r0
-							a0 = mem64[stack + frame.op_p]
-							a0 = mem32[a0 + tv.FieldOp.p + 12]
-							invoke fm.from_f32
-							a1 = r0
-							a0 = mem64[stack + frame.va]
-							invoke fm.sub
-							mem64[stack + frame.vb] = r0            // clip distance
-
-							t1 = mem64[stack + frame.sp_v]
-							t1 -= 1
-							a1 = t1
-							a1 <<= 3
-							addr_stack @a2, frame.val_st
-							a0 = mem64[a2 + a1]
-							mem64[stack + frame.va] = a0
-							a0 = mem64[stack + frame.op_p]
-							t0 = mem32[a0 + tv.FieldOp.p + 16]      // mode
-							if t0 == 2 then
+								// H = min(a, b) (hard union)
 								a0 = mem64[stack + frame.va]
-								invoke fm.abs
-								mem64[stack + frame.va] = r0
-								a0 = mem64[stack + frame.op_p]
-								a0 = mem32[a0 + tv.FieldOp.p + 20]  // thickness
-								invoke fm.from_f32
-								a0 := r0
-								movi @a1, SDF_F64_HALF
-								invoke fm.mul
-								a1 = r0
-								a0 = mem64[stack + frame.va]
-								invoke fm.sub
-								mem64[stack + frame.va] = r0
-							end
-							a0 = mem64[stack + frame.va]
-							a1 = mem64[stack + frame.vb]
-							invoke fm.max
-							t1 = mem64[stack + frame.sp_v]
-							t1 -= 1
-							a1 = t1
-							a1 <<= 3
-							addr_stack @a2, frame.val_st
-							mem64[a2 + a1] = r0
+								a1 = mem64[stack + frame.vb]
+								invoke fm.min
+								mem64[stack + frame.h_hard] = r0
 
-						when tv.FOP_CTX_PUSH_XFORM then
-							// Save current (px, py, pz, sc) onto ctx_st and apply translate + mirror + uniform scale!
-							t1 = mem64[stack + frame.cp_v]
-							a1 = t1
-							a1 <<= 6                                // * 64 B (SdfCtx.SIZE)
-							addr_stack @a2, frame.ctx_st
-							a2 += a1
-							a0 = mem64[stack + frame.px]
-							mem64[a2 + SdfCtx.px] = a0
-							a0 = mem64[stack + frame.py]
-							mem64[a2 + SdfCtx.py] = a0
-							a0 = mem64[stack + frame.pz]
-							mem64[a2 + SdfCtx.pz] = a0
-							a0 = mem64[stack + frame.sc]
-							mem64[a2 + SdfCtx.scale] = a0
-							t1 += 1
-							mem64[stack + frame.cp_v] = t1
-
-							// p -= (tx, ty, tz)
-							a0 = mem64[stack + frame.op_p]
-							a0 = mem32[a0 + tv.FieldOp.p + 0]
-							invoke fm.from_f32
-							a1 = r0
-							a0 = mem64[stack + frame.px]
-							invoke fm.sub
-							mem64[stack + frame.px] = r0
-
-							a0 = mem64[stack + frame.op_p]
-							a0 = mem32[a0 + tv.FieldOp.p + 4]
-							invoke fm.from_f32
-							a1 = r0
-							a0 = mem64[stack + frame.py]
-							invoke fm.sub
-							mem64[stack + frame.py] = r0
-
-							a0 = mem64[stack + frame.op_p]
-							a0 = mem32[a0 + tv.FieldOp.p + 8]
-							invoke fm.from_f32
-							a1 = r0
-							a0 = mem64[stack + frame.pz]
-							invoke fm.sub
-							mem64[stack + frame.pz] = r0
-
-							// Optional mirror mask in p[5] (b0=X, b1=Y, b2=Z)
-							a0 = mem64[stack + frame.op_p]
-							t0 = mem32[a0 + tv.FieldOp.p + 20]
-							if t0 ~= 0 then
-								t1 = t0
-								t1 &= 1
-								if t1 ~= 0 then
-									a0 = mem64[stack + frame.px]
-									invoke fm.abs
-									mem64[stack + frame.px] = r0
-								end
-								a0 = mem64[stack + frame.op_p]
-								t1 = mem32[a0 + tv.FieldOp.p + 20]
-								t1 &= 2
-								if t1 ~= 0 then
-									a0 = mem64[stack + frame.py]
-									invoke fm.abs
-									mem64[stack + frame.py] = r0
-								end
-								a0 = mem64[stack + frame.op_p]
-								t1 = mem32[a0 + tv.FieldOp.p + 20]
-								t1 &= 4
-								if t1 ~= 0 then
-									a0 = mem64[stack + frame.pz]
-									invoke fm.abs
-									mem64[stack + frame.pz] = r0
-								end
-							end
-
-							// Optional uniform scale s in p[3] (if > 0: p /= s, sc *= s)
-							a0 = mem64[stack + frame.op_p]
-							t0 = mem32[a0 + tv.FieldOp.p + 12]
-							if t0 ~= 0 then
-								a0 = t0
-								invoke fm.from_f32
-								mem64[stack + frame.va] = r0
-								a0 := r0
-								movi @a1, SDF_F64_EPS
-								invoke fm.cmp_gt
-								if r0 ~= 0 then
-									a0 = mem64[stack + frame.px]
-									a1 = mem64[stack + frame.va]
-									invoke fm.div
-									mem64[stack + frame.px] = r0
-									a0 = mem64[stack + frame.py]
-									a1 = mem64[stack + frame.va]
-									invoke fm.div
-									mem64[stack + frame.py] = r0
-									a0 = mem64[stack + frame.pz]
-									a1 = mem64[stack + frame.va]
-									invoke fm.div
-									mem64[stack + frame.pz] = r0
-									a0 = mem64[stack + frame.sc]
-									a1 = mem64[stack + frame.va]
-									invoke fm.mul
-									mem64[stack + frame.sc] = r0
-								end
-							end
-
-						when tv.FOP_CTX_PUSH_ARRAY then
-							// Finite integer-domain array: p_i -= step_i * clamp(round(p_i / step_i), 0, count_i - 1)
-							t1 = mem64[stack + frame.cp_v]
-							a1 = t1
-							a1 <<= 6
-							addr_stack @a2, frame.ctx_st
-							a2 += a1
-							a0 = mem64[stack + frame.px]
-							mem64[a2 + SdfCtx.px] = a0
-							a0 = mem64[stack + frame.py]
-							mem64[a2 + SdfCtx.py] = a0
-							a0 = mem64[stack + frame.pz]
-							mem64[a2 + SdfCtx.pz] = a0
-							a0 = mem64[stack + frame.sc]
-							mem64[a2 + SdfCtx.scale] = a0
-							t1 += 1
-							mem64[stack + frame.cp_v] = t1
-
-							// X axis repetition if count_x > 1
-							a0 = mem64[stack + frame.op_p]
-							t0 = mem32[a0 + tv.FieldOp.p + 12]
-							if t0 >u 1 then
-								t0 -= 1
-								a0 = t0
-								invoke fm.from_i64
-								mem64[stack + frame.vb] = r0        // max_idx
-								a0 = mem64[stack + frame.op_p]
-								a0 = mem32[a0 + tv.FieldOp.p + 0]   // step_x
-								invoke fm.from_f32
-								mem64[stack + frame.va] = r0
-								a0 = mem64[stack + frame.px]
+								// G = smooth_union(a, b, k)
+								a0 = tv.FBLEND_SMOOTH
 								a1 = mem64[stack + frame.va]
+								a2 = mem64[stack + frame.vb]
+								a3 = mem64[stack + frame.k_v]
+								a4 = 0
+								a5 = 0
+								invoke _sdf_eval_blend
+								mem64[stack + frame.h_soft] = r0
+
+								// u = clamp((D - c) / w, 0, 1); g = u*u*(3 - 2*u)
+								a0 = mem64[stack + frame.op_p]
+								a0 = mem32[a0 + tv.FieldOp.p + 4]       // c
+								invoke fm.from_f32
+								a1 = r0
+								a0 = mem64[stack + frame.vp]
+								invoke fm.sub
+								mem64[stack + frame.g_u] = r0
+								a0 = mem64[stack + frame.op_p]
+								a0 = mem32[a0 + tv.FieldOp.p + 8]       // w
+								invoke fm.from_f32
+								a1 = r0
+								a0 = mem64[stack + frame.g_u]
 								invoke fm.div
-								a0 := r0
-								movi @a1, SDF_F64_HALF
-								invoke fm.add
-								a0 := r0
-								invoke fm.floor
 								a0 := r0
 								a1 = 0
 								invoke fm.max
 								a0 := r0
-								a1 = mem64[stack + frame.vb]
+								movi @a1, SDF_F64_ONE
 								invoke fm.min
+								mem64[stack + frame.g_u] = r0           // u
+
+								a0 := r0
+								movi @a1, SDF_F64_TWO
+								invoke fm.mul
+								a1 = r0
+								movi @a0, SDF_F64_THREE
+								invoke fm.sub                       // 3 - 2u
+								a0 := r0
+								a1 = mem64[stack + frame.g_u]
+								invoke fm.mul
+								a0 := r0
+								a1 = mem64[stack + frame.g_u]
+								invoke fm.mul                       // g(u)
+								mem64[stack + frame.g_u] = r0
+
+								a0 = mem64[stack + frame.h_soft]
+								a1 = mem64[stack + frame.h_hard]
+								invoke fm.sub
+								a0 := r0
+								a1 = mem64[stack + frame.g_u]
+								invoke fm.mul
+								a0 := r0
+								a1 = mem64[stack + frame.h_hard]
+								invoke fm.add
+
+								t1 = mem64[stack + frame.sp_v]
+								a1 = t1
+								a1 <<= 3
+								addr_stack @a2, frame.val_st
+								mem64[a2 + a1] = r0
+								t1 += 1
+								mem64[stack + frame.sp_v] = t1
+
+							when tv.FOP_DOM_ONION then
+								// |d| - t
+								t1 = mem64[stack + frame.sp_v]
+								t1 -= 1
+								a1 = t1
+								a1 <<= 3
+								addr_stack @a2, frame.val_st
+								a0 = mem64[a2 + a1]
+								invoke fm.abs
+								mem64[stack + frame.va] = r0
+								a0 = mem64[stack + frame.op_p]
+								a0 = mem32[a0 + tv.FieldOp.p + 0]
+								invoke fm.from_f32
+								a1 = r0
+								a0 = mem64[stack + frame.va]
+								invoke fm.sub
+								t1 = mem64[stack + frame.sp_v]
+								t1 -= 1
+								a1 = t1
+								a1 <<= 3
+								addr_stack @a2, frame.val_st
+								mem64[a2 + a1] = r0
+
+							when tv.FOP_DOM_ROUND then
+								// d - r
+								a0 = mem64[stack + frame.op_p]
+								a0 = mem32[a0 + tv.FieldOp.p + 0]
+								invoke fm.from_f32
+								a1 = r0
+								t1 = mem64[stack + frame.sp_v]
+								t1 -= 1
+								a0 = t1
+								a0 <<= 3
+								addr_stack @a2, frame.val_st
+								a0 = mem64[a2 + a0]
+								invoke fm.sub
+								t1 = mem64[stack + frame.sp_v]
+								t1 -= 1
+								a1 = t1
+								a1 <<= 3
+								addr_stack @a2, frame.val_st
+								mem64[a2 + a1] = r0
+
+							when tv.FOP_DOM_TRIM_PLANE then
+								// Clip against plane n.p - off; mode 0=solid: max(d, clip), mode 2=shell: max(|d|-t/2, clip)
+								a0 = mem64[stack + frame.op_p]
+								a0 = mem32[a0 + tv.FieldOp.p + 0]
+								invoke fm.from_f32
+								a0 := r0
+								a1 = mem64[stack + frame.px]
+								invoke fm.mul
+								mem64[stack + frame.va] = r0
+								a0 = mem64[stack + frame.op_p]
+								a0 = mem32[a0 + tv.FieldOp.p + 4]
+								invoke fm.from_f32
+								a0 := r0
+								a1 = mem64[stack + frame.py]
+								invoke fm.mul
 								a0 := r0
 								a1 = mem64[stack + frame.va]
+								invoke fm.add
+								mem64[stack + frame.va] = r0
+								a0 = mem64[stack + frame.op_p]
+								a0 = mem32[a0 + tv.FieldOp.p + 8]
+								invoke fm.from_f32
+								a0 := r0
+								a1 = mem64[stack + frame.pz]
 								invoke fm.mul
+								a0 := r0
+								a1 = mem64[stack + frame.va]
+								invoke fm.add
+								mem64[stack + frame.va] = r0
+								a0 = mem64[stack + frame.op_p]
+								a0 = mem32[a0 + tv.FieldOp.p + 12]
+								invoke fm.from_f32
+								a1 = r0
+								a0 = mem64[stack + frame.va]
+								invoke fm.sub
+								mem64[stack + frame.vb] = r0            // clip distance
+
+								t1 = mem64[stack + frame.sp_v]
+								t1 -= 1
+								a1 = t1
+								a1 <<= 3
+								addr_stack @a2, frame.val_st
+								a0 = mem64[a2 + a1]
+								mem64[stack + frame.va] = a0
+								a0 = mem64[stack + frame.op_p]
+								t0 = mem32[a0 + tv.FieldOp.p + 16]      // mode
+								if t0 == 2 then
+									a0 = mem64[stack + frame.va]
+									invoke fm.abs
+									mem64[stack + frame.va] = r0
+									a0 = mem64[stack + frame.op_p]
+									a0 = mem32[a0 + tv.FieldOp.p + 20]  // thickness
+									invoke fm.from_f32
+									a0 := r0
+									movi @a1, SDF_F64_HALF
+									invoke fm.mul
+									a1 = r0
+									a0 = mem64[stack + frame.va]
+									invoke fm.sub
+									mem64[stack + frame.va] = r0
+								end
+								a0 = mem64[stack + frame.va]
+								a1 = mem64[stack + frame.vb]
+								invoke fm.max
+								t1 = mem64[stack + frame.sp_v]
+								t1 -= 1
+								a1 = t1
+								a1 <<= 3
+								addr_stack @a2, frame.val_st
+								mem64[a2 + a1] = r0
+
+							when tv.FOP_CTX_PUSH_XFORM then
+								// Save current (px, py, pz, sc) onto ctx_st and apply translate + mirror + uniform scale!
+								t1 = mem64[stack + frame.cp_v]
+								a1 = t1
+								a1 <<= 6                                // * 64 B (SdfCtx.SIZE)
+								addr_stack @a2, frame.ctx_st
+								a2 += a1
+								a0 = mem64[stack + frame.px]
+								mem64[a2 + SdfCtx.px] = a0
+								a0 = mem64[stack + frame.py]
+								mem64[a2 + SdfCtx.py] = a0
+								a0 = mem64[stack + frame.pz]
+								mem64[a2 + SdfCtx.pz] = a0
+								a0 = mem64[stack + frame.sc]
+								mem64[a2 + SdfCtx.scale] = a0
+								t1 += 1
+								mem64[stack + frame.cp_v] = t1
+
+								// p -= (tx, ty, tz)
+								a0 = mem64[stack + frame.op_p]
+								a0 = mem32[a0 + tv.FieldOp.p + 0]
+								invoke fm.from_f32
 								a1 = r0
 								a0 = mem64[stack + frame.px]
 								invoke fm.sub
 								mem64[stack + frame.px] = r0
-							end
 
-							// Y axis repetition if count_y > 1
-							a0 = mem64[stack + frame.op_p]
-							t0 = mem32[a0 + tv.FieldOp.p + 16]
-							if t0 >u 1 then
-								t0 -= 1
-								a0 = t0
-								invoke fm.from_i64
-								mem64[stack + frame.vb] = r0
 								a0 = mem64[stack + frame.op_p]
-								a0 = mem32[a0 + tv.FieldOp.p + 4]   // step_y
+								a0 = mem32[a0 + tv.FieldOp.p + 4]
 								invoke fm.from_f32
-								mem64[stack + frame.va] = r0
-								a0 = mem64[stack + frame.py]
-								a1 = mem64[stack + frame.va]
-								invoke fm.div
-								a0 := r0
-								movi @a1, SDF_F64_HALF
-								invoke fm.add
-								a0 := r0
-								invoke fm.floor
-								a0 := r0
-								a1 = 0
-								invoke fm.max
-								a0 := r0
-								a1 = mem64[stack + frame.vb]
-								invoke fm.min
-								a0 := r0
-								a1 = mem64[stack + frame.va]
-								invoke fm.mul
 								a1 = r0
 								a0 = mem64[stack + frame.py]
 								invoke fm.sub
 								mem64[stack + frame.py] = r0
-							end
 
-						when tv.FOP_CTX_POP then
-							t1 = mem64[stack + frame.cp_v]
-							t1 -= 1
-							mem64[stack + frame.cp_v] = t1
-							a1 = t1
-							a1 <<= 6
-							addr_stack @a2, frame.ctx_st
-							a2 += a1
-							a0 = mem64[a2 + SdfCtx.px]
-							mem64[stack + frame.px] = a0
-							a0 = mem64[a2 + SdfCtx.py]
-							mem64[stack + frame.py] = a0
-							a0 = mem64[a2 + SdfCtx.pz]
-							mem64[stack + frame.pz] = a0
-							a0 = mem64[a2 + SdfCtx.scale]
-							mem64[stack + frame.sc] = a0
+								a0 = mem64[stack + frame.op_p]
+								a0 = mem32[a0 + tv.FieldOp.p + 8]
+								invoke fm.from_f32
+								a1 = r0
+								a0 = mem64[stack + frame.pz]
+								invoke fm.sub
+								mem64[stack + frame.pz] = r0
+
+								// Optional mirror mask in p[5] (b0=X, b1=Y, b2=Z)
+								a0 = mem64[stack + frame.op_p]
+								t0 = mem32[a0 + tv.FieldOp.p + 20]
+								if t0 ~= 0 then
+									t1 = t0
+									t1 &= 1
+									if t1 ~= 0 then
+										a0 = mem64[stack + frame.px]
+										invoke fm.abs
+										mem64[stack + frame.px] = r0
+									end
+									a0 = mem64[stack + frame.op_p]
+									t1 = mem32[a0 + tv.FieldOp.p + 20]
+									t1 &= 2
+									if t1 ~= 0 then
+										a0 = mem64[stack + frame.py]
+										invoke fm.abs
+										mem64[stack + frame.py] = r0
+									end
+									a0 = mem64[stack + frame.op_p]
+									t1 = mem32[a0 + tv.FieldOp.p + 20]
+									t1 &= 4
+									if t1 ~= 0 then
+										a0 = mem64[stack + frame.pz]
+										invoke fm.abs
+										mem64[stack + frame.pz] = r0
+									end
+								end
+
+								// Optional uniform scale s in p[3] (if > 0: p /= s, sc *= s)
+								a0 = mem64[stack + frame.op_p]
+								t0 = mem32[a0 + tv.FieldOp.p + 12]
+								if t0 ~= 0 then
+									a0 = t0
+									invoke fm.from_f32
+									mem64[stack + frame.va] = r0
+									a0 := r0
+									movi @a1, SDF_F64_EPS
+									invoke fm.cmp_gt
+									if r0 ~= 0 then
+										a0 = mem64[stack + frame.px]
+										a1 = mem64[stack + frame.va]
+										invoke fm.div
+										mem64[stack + frame.px] = r0
+										a0 = mem64[stack + frame.py]
+										a1 = mem64[stack + frame.va]
+										invoke fm.div
+										mem64[stack + frame.py] = r0
+										a0 = mem64[stack + frame.pz]
+										a1 = mem64[stack + frame.va]
+										invoke fm.div
+										mem64[stack + frame.pz] = r0
+										a0 = mem64[stack + frame.sc]
+										a1 = mem64[stack + frame.va]
+										invoke fm.mul
+										mem64[stack + frame.sc] = r0
+									end
+								end
+
+							when tv.FOP_CTX_PUSH_ARRAY then
+								// Finite integer-domain array: p_i -= step_i * clamp(round(p_i / step_i), 0, count_i - 1)
+								t1 = mem64[stack + frame.cp_v]
+								a1 = t1
+								a1 <<= 6
+								addr_stack @a2, frame.ctx_st
+								a2 += a1
+								a0 = mem64[stack + frame.px]
+								mem64[a2 + SdfCtx.px] = a0
+								a0 = mem64[stack + frame.py]
+								mem64[a2 + SdfCtx.py] = a0
+								a0 = mem64[stack + frame.pz]
+								mem64[a2 + SdfCtx.pz] = a0
+								a0 = mem64[stack + frame.sc]
+								mem64[a2 + SdfCtx.scale] = a0
+								t1 += 1
+								mem64[stack + frame.cp_v] = t1
+
+								// X axis repetition if count_x > 1
+								a0 = mem64[stack + frame.op_p]
+								t0 = mem32[a0 + tv.FieldOp.p + 12]
+								if t0 >u 1 then
+									t0 -= 1
+									a0 = t0
+									invoke fm.from_i64
+									mem64[stack + frame.vb] = r0        // max_idx
+									a0 = mem64[stack + frame.op_p]
+									a0 = mem32[a0 + tv.FieldOp.p + 0]   // step_x
+									invoke fm.from_f32
+									mem64[stack + frame.va] = r0
+									a0 = mem64[stack + frame.px]
+									a1 = mem64[stack + frame.va]
+									invoke fm.div
+									a0 := r0
+									movi @a1, SDF_F64_HALF
+									invoke fm.add
+									a0 := r0
+									invoke fm.floor
+									a0 := r0
+									a1 = 0
+									invoke fm.max
+									a0 := r0
+									a1 = mem64[stack + frame.vb]
+									invoke fm.min
+									a0 := r0
+									a1 = mem64[stack + frame.va]
+									invoke fm.mul
+									a1 = r0
+									a0 = mem64[stack + frame.px]
+									invoke fm.sub
+									mem64[stack + frame.px] = r0
+								end
+
+								// Y axis repetition if count_y > 1
+								a0 = mem64[stack + frame.op_p]
+								t0 = mem32[a0 + tv.FieldOp.p + 16]
+								if t0 >u 1 then
+									t0 -= 1
+									a0 = t0
+									invoke fm.from_i64
+									mem64[stack + frame.vb] = r0
+									a0 = mem64[stack + frame.op_p]
+									a0 = mem32[a0 + tv.FieldOp.p + 4]   // step_y
+									invoke fm.from_f32
+									mem64[stack + frame.va] = r0
+									a0 = mem64[stack + frame.py]
+									a1 = mem64[stack + frame.va]
+									invoke fm.div
+									a0 := r0
+									movi @a1, SDF_F64_HALF
+									invoke fm.add
+									a0 := r0
+									invoke fm.floor
+									a0 := r0
+									a1 = 0
+									invoke fm.max
+									a0 := r0
+									a1 = mem64[stack + frame.vb]
+									invoke fm.min
+									a0 := r0
+									a1 = mem64[stack + frame.va]
+									invoke fm.mul
+									a1 = r0
+									a0 = mem64[stack + frame.py]
+									invoke fm.sub
+									mem64[stack + frame.py] = r0
+								end
+
+							when tv.FOP_CTX_POP then
+								t1 = mem64[stack + frame.cp_v]
+								t1 -= 1
+								mem64[stack + frame.cp_v] = t1
+								a1 = t1
+								a1 <<= 6
+								addr_stack @a2, frame.ctx_st
+								a2 += a1
+								a0 = mem64[a2 + SdfCtx.px]
+								mem64[stack + frame.px] = a0
+								a0 = mem64[a2 + SdfCtx.py]
+								mem64[stack + frame.py] = a0
+								a0 = mem64[a2 + SdfCtx.pz]
+								mem64[stack + frame.pz] = a0
+								a0 = mem64[a2 + SdfCtx.scale]
+								mem64[stack + frame.sc] = a0
 						end
 					end
 				end

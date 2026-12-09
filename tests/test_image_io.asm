@@ -5,7 +5,6 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/math_f64_bits.asm" as fb
 import "std/gfx/math3d_f64.asm" as m3d
@@ -655,10 +654,10 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_src: reserve u8[1024], align=64
-	g_dec: reserve u8[1024], align=64
-	g_qoi: reserve u8[8192], align=64
-	g_exr: reserve u8[8192], align=64
-	g_hdr: reserve u8[8192], align=64
+g_src: reserve u8[1024], align=64
+g_dec: reserve u8[1024], align=64
+g_qoi: reserve u8[8192], align=64
+g_exr: reserve u8[8192], align=64
+g_hdr: reserve u8[8192], align=64
 mem_end:
 end

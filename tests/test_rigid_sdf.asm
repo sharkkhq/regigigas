@@ -3,9 +3,7 @@
 
 org 0x400000
 
-import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
@@ -363,6 +361,6 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_pad: reserve u8[64], align=64
+g_pad: reserve u8[64], align=64
 mem_end:
 end

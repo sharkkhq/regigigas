@@ -1117,65 +1117,65 @@ cam_setup:
 			// Basis vectors for the 4 presets (right-handed: right x up = forward toward eye)
 			t1 = 0
 			match preset
-			when STUDIO_VIEW_FRONT then
-				// Eye at -Y: right=(+1,0,0), up=(0,0,+1), fwd=(0,-1,0)
-				movi @t0, fm.F64_ONE
-				mem64[cam + StudioCam.rx] = t0
-				mem64[cam + StudioCam.ry] = t1
-				mem64[cam + StudioCam.rz] = t1
-				mem64[cam + StudioCam.ux] = t1
-				mem64[cam + StudioCam.uy] = t1
-				mem64[cam + StudioCam.uz] = t0
-				movi @t0, fm.F64_NEG_ONE
-				mem64[cam + StudioCam.fx] = t1
-				mem64[cam + StudioCam.fy] = t0
-				mem64[cam + StudioCam.fz] = t1
-			when STUDIO_VIEW_RIGHT then
-				// Eye at +X: right=(0,+1,0), up=(0,0,+1), fwd=(+1,0,0)
-				movi @t0, fm.F64_ONE
-				mem64[cam + StudioCam.rx] = t1
-				mem64[cam + StudioCam.ry] = t0
-				mem64[cam + StudioCam.rz] = t1
-				mem64[cam + StudioCam.ux] = t1
-				mem64[cam + StudioCam.uy] = t1
-				mem64[cam + StudioCam.uz] = t0
-				mem64[cam + StudioCam.fx] = t0
-				mem64[cam + StudioCam.fy] = t1
-				mem64[cam + StudioCam.fz] = t1
-			when STUDIO_VIEW_TOP then
-				// Eye at +Z: right=(+1,0,0), up=(0,+1,0), fwd=(0,0,+1)
-				movi @t0, fm.F64_ONE
-				mem64[cam + StudioCam.rx] = t0
-				mem64[cam + StudioCam.ry] = t1
-				mem64[cam + StudioCam.rz] = t1
-				mem64[cam + StudioCam.ux] = t1
-				mem64[cam + StudioCam.uy] = t0
-				mem64[cam + StudioCam.uz] = t1
-				mem64[cam + StudioCam.fx] = t1
-				mem64[cam + StudioCam.fy] = t1
-				mem64[cam + StudioCam.fz] = t0
-			else
-				// STUDIO_VIEW_ISO: eye toward (+0.612372, -0.612372, +0.500000)
-				// right = (+0.707107, +0.707107, 0)
-				// up    = (-0.353553, +0.353553, +0.866025)
-				movi @t0, 0x3FE6A09E667F3BCD    // +0.70710678
-				mem64[cam + StudioCam.rx] = t0
-				mem64[cam + StudioCam.ry] = t0
-				mem64[cam + StudioCam.rz] = t1
+				when STUDIO_VIEW_FRONT then
+					// Eye at -Y: right=(+1,0,0), up=(0,0,+1), fwd=(0,-1,0)
+					movi @t0, fm.F64_ONE
+					mem64[cam + StudioCam.rx] = t0
+					mem64[cam + StudioCam.ry] = t1
+					mem64[cam + StudioCam.rz] = t1
+					mem64[cam + StudioCam.ux] = t1
+					mem64[cam + StudioCam.uy] = t1
+					mem64[cam + StudioCam.uz] = t0
+					movi @t0, fm.F64_NEG_ONE
+					mem64[cam + StudioCam.fx] = t1
+					mem64[cam + StudioCam.fy] = t0
+					mem64[cam + StudioCam.fz] = t1
+				when STUDIO_VIEW_RIGHT then
+					// Eye at +X: right=(0,+1,0), up=(0,0,+1), fwd=(+1,0,0)
+					movi @t0, fm.F64_ONE
+					mem64[cam + StudioCam.rx] = t1
+					mem64[cam + StudioCam.ry] = t0
+					mem64[cam + StudioCam.rz] = t1
+					mem64[cam + StudioCam.ux] = t1
+					mem64[cam + StudioCam.uy] = t1
+					mem64[cam + StudioCam.uz] = t0
+					mem64[cam + StudioCam.fx] = t0
+					mem64[cam + StudioCam.fy] = t1
+					mem64[cam + StudioCam.fz] = t1
+				when STUDIO_VIEW_TOP then
+					// Eye at +Z: right=(+1,0,0), up=(0,+1,0), fwd=(0,0,+1)
+					movi @t0, fm.F64_ONE
+					mem64[cam + StudioCam.rx] = t0
+					mem64[cam + StudioCam.ry] = t1
+					mem64[cam + StudioCam.rz] = t1
+					mem64[cam + StudioCam.ux] = t1
+					mem64[cam + StudioCam.uy] = t0
+					mem64[cam + StudioCam.uz] = t1
+					mem64[cam + StudioCam.fx] = t1
+					mem64[cam + StudioCam.fy] = t1
+					mem64[cam + StudioCam.fz] = t0
+				else
+					// STUDIO_VIEW_ISO: eye toward (+0.612372, -0.612372, +0.500000)
+					// right = (+0.707107, +0.707107, 0)
+					// up    = (-0.353553, +0.353553, +0.866025)
+					movi @t0, 0x3FE6A09E667F3BCD    // +0.70710678
+					mem64[cam + StudioCam.rx] = t0
+					mem64[cam + StudioCam.ry] = t0
+					mem64[cam + StudioCam.rz] = t1
 
-				movi @t0, 0xBFD6A09E667F3BCD    // -0.35355339
-				mem64[cam + StudioCam.ux] = t0
-				movi @t0, 0x3FD6A09E667F3BCD    // +0.35355339
-				mem64[cam + StudioCam.uy] = t0
-				movi @t0, 0x3FEBB67AE8584CAA    // +0.86602540
-				mem64[cam + StudioCam.uz] = t0
+					movi @t0, 0xBFD6A09E667F3BCD    // -0.35355339
+					mem64[cam + StudioCam.ux] = t0
+					movi @t0, 0x3FD6A09E667F3BCD    // +0.35355339
+					mem64[cam + StudioCam.uy] = t0
+					movi @t0, 0x3FEBB67AE8584CAA    // +0.86602540
+					mem64[cam + StudioCam.uz] = t0
 
-				movi @t0, 0x3FE3988E1409212E    // +0.61237244
-				mem64[cam + StudioCam.fx] = t0
-				movi @t0, 0xBFE3988E1409212E    // -0.61237244
-				mem64[cam + StudioCam.fy] = t0
-				movi @t0, fm.F64_HALF           // +0.5
-				mem64[cam + StudioCam.fz] = t0
+					movi @t0, 0x3FE3988E1409212E    // +0.61237244
+					mem64[cam + StudioCam.fx] = t0
+					movi @t0, 0xBFE3988E1409212E    // -0.61237244
+					mem64[cam + StudioCam.fy] = t0
+					movi @t0, fm.F64_HALF           // +0.5
+					mem64[cam + StudioCam.fz] = t0
 			end
 		end
 		ret
@@ -1950,366 +1950,366 @@ draw_mesh_viewport_mode:
 					invoke draw_line_viewport
 				else
 
-				// Signed 2D triangle area = (sx1-sx0)*(sy2-sy0) - (sy1-sy0)*(sx2-sx0)
-				t0 = mem64[stack + frame.sx1]
-				t1 = mem64[stack + frame.sx0]
-				t0 -= t1
-				a0 = mem64[stack + frame.sy2]
-				a1 = mem64[stack + frame.sy0]
-				a0 -= a1
-				t0 *= a0
+					// Signed 2D triangle area = (sx1-sx0)*(sy2-sy0) - (sy1-sy0)*(sx2-sx0)
+					t0 = mem64[stack + frame.sx1]
+					t1 = mem64[stack + frame.sx0]
+					t0 -= t1
+					a0 = mem64[stack + frame.sy2]
+					a1 = mem64[stack + frame.sy0]
+					a0 -= a1
+					t0 *= a0
 
-				t1 = mem64[stack + frame.sy1]
-				a0 = mem64[stack + frame.sy0]
-				t1 -= a0
-				a0 = mem64[stack + frame.sx2]
-				a1 = mem64[stack + frame.sx0]
-				a0 -= a1
-				t1 *= a0
-				t0 -= t1
-				// Render both orientations cleanly (swap v1<->v2 if area < 0 so edge functions are >= 0!)
-				if t0 <s 0 then
-					t1 = 0
-					t1 -= t0
-					t0 = t1
-					a0 = mem64[stack + frame.sx1]
-					a1 = mem64[stack + frame.sx2]
-					mem64[stack + frame.sx1] = a1
-					mem64[stack + frame.sx2] = a0
-					a0 = mem64[stack + frame.sy1]
-					a1 = mem64[stack + frame.sy2]
-					mem64[stack + frame.sy1] = a1
-					mem64[stack + frame.sy2] = a0
-					a0 = mem64[stack + frame.sz1]
-					a1 = mem64[stack + frame.sz2]
-					mem64[stack + frame.sz1] = a1
-					mem64[stack + frame.sz2] = a0
-					a0 = mem64[stack + frame.u1]
-					a1 = mem64[stack + frame.u2]
-					mem64[stack + frame.u1] = a1
-					mem64[stack + frame.u2] = a0
-					a0 = mem64[stack + frame.tv1]
-					a1 = mem64[stack + frame.tv2]
-					mem64[stack + frame.tv1] = a1
-					mem64[stack + frame.tv2] = a0
-				end
-				mem64[stack + frame.area] = t0
-
-				if t0 >s 0 then
-					// Precompute fixed-point reciprocal inv_area = floor(16777216.0 / area) ONCE per triangle!
-					a0 = t0
-					invoke fm.from_i64
-					a1 = r0
-					movi @a0, 0x4170000000000000        // 16777216.0 (2^24)
-					invoke fm.div
-					a0 := r0
-					invoke fm.to_i64_trunc
-					mem64[stack + frame.inv_area] = r0
-
-					// Screen-space bounding box clipped to viewport [vpx0..vpx1-1] x [vpy0..vpy1-1]
-					t0 = mem64[stack + frame.sx0]
-					t1 = mem64[stack + frame.sx1]
-					if t1 <s t0 then
-						t0 = t1
-					end
-					t1 = mem64[stack + frame.sx2]
-					if t1 <s t0 then
-						t0 = t1
-					end
-					t1 = mem64[stack + frame.vpx0]
-					if t0 <s t1 then
-						t0 = t1
-					end
-					mem64[stack + frame.minx] = t0
-
-					t0 = mem64[stack + frame.sx0]
-					t1 = mem64[stack + frame.sx1]
-					if t1 >s t0 then
-						t0 = t1
-					end
-					t1 = mem64[stack + frame.sx2]
-					if t1 >s t0 then
-						t0 = t1
-					end
-					t1 = mem64[stack + frame.vpx1]
-					t1 -= 1
-					if t0 >s t1 then
-						t0 = t1
-					end
-					mem64[stack + frame.maxx] = t0
-
-					t0 = mem64[stack + frame.sy0]
 					t1 = mem64[stack + frame.sy1]
-					if t1 <s t0 then
+					a0 = mem64[stack + frame.sy0]
+					t1 -= a0
+					a0 = mem64[stack + frame.sx2]
+					a1 = mem64[stack + frame.sx0]
+					a0 -= a1
+					t1 *= a0
+					t0 -= t1
+					// Render both orientations cleanly (swap v1<->v2 if area < 0 so edge functions are >= 0!)
+					if t0 <s 0 then
+						t1 = 0
+						t1 -= t0
 						t0 = t1
+						a0 = mem64[stack + frame.sx1]
+						a1 = mem64[stack + frame.sx2]
+						mem64[stack + frame.sx1] = a1
+						mem64[stack + frame.sx2] = a0
+						a0 = mem64[stack + frame.sy1]
+						a1 = mem64[stack + frame.sy2]
+						mem64[stack + frame.sy1] = a1
+						mem64[stack + frame.sy2] = a0
+						a0 = mem64[stack + frame.sz1]
+						a1 = mem64[stack + frame.sz2]
+						mem64[stack + frame.sz1] = a1
+						mem64[stack + frame.sz2] = a0
+						a0 = mem64[stack + frame.u1]
+						a1 = mem64[stack + frame.u2]
+						mem64[stack + frame.u1] = a1
+						mem64[stack + frame.u2] = a0
+						a0 = mem64[stack + frame.tv1]
+						a1 = mem64[stack + frame.tv2]
+						mem64[stack + frame.tv1] = a1
+						mem64[stack + frame.tv2] = a0
 					end
-					t1 = mem64[stack + frame.sy2]
-					if t1 <s t0 then
-						t0 = t1
-					end
-					t1 = mem64[stack + frame.vpy0]
-					if t0 <s t1 then
-						t0 = t1
-					end
-					mem64[stack + frame.miny] = t0
+					mem64[stack + frame.area] = t0
 
-					t0 = mem64[stack + frame.sy0]
-					t1 = mem64[stack + frame.sy1]
-					if t1 >s t0 then
-						t0 = t1
-					end
-					t1 = mem64[stack + frame.sy2]
-					if t1 >s t0 then
-						t0 = t1
-					end
-					t1 = mem64[stack + frame.vpy1]
-					t1 -= 1
-					if t0 >s t1 then
-						t0 = t1
-					end
-					mem64[stack + frame.maxy] = t0
+					if t0 >s 0 then
+						// Precompute fixed-point reciprocal inv_area = floor(16777216.0 / area) ONCE per triangle!
+						a0 = t0
+						invoke fm.from_i64
+						a1 = r0
+						movi @a0, 0x4170000000000000        // 16777216.0 (2^24)
+						invoke fm.div
+						a0 := r0
+						invoke fm.to_i64_trunc
+						mem64[stack + frame.inv_area] = r0
 
-					// Pure-integer half-space rasterization loop!
-					t0 = mem64[stack + frame.miny]
-					mem64[stack + frame.py] = t0
-					t1 = mem64[stack + frame.maxy]
-					while t0 <=s t1 do
-						a0 = mem64[stack + frame.minx]
-						mem64[stack + frame.px] = a0
-						a1 = mem64[stack + frame.maxx]
-						while a0 <=s a1 do
-							// w0 = (sx2-sx1)*(py-sy1) - (sy2-sy1)*(px-sx1)
-							t0 = mem64[stack + frame.sx2]
-							t1 = mem64[stack + frame.sx1]
-							t0 -= t1
-							k = mem64[stack + frame.py]
-							t1 = mem64[stack + frame.sy1]
-							k -= t1
-							t0 *= k
-							t1 = mem64[stack + frame.sy2]
-							k = mem64[stack + frame.sy1]
-							t1 -= k
-							k = a0
-							a2 = mem64[stack + frame.sx1]
-							k -= a2
-							t1 *= k
-							t0 -= t1
-							if t0 >=s 0 then
-								mem64[stack + frame.w0] = t0
-								// w1 = (sx0-sx2)*(py-sy2) - (sy0-sy2)*(px-sx2)
-								t0 = mem64[stack + frame.sx0]
-								t1 = mem64[stack + frame.sx2]
+						// Screen-space bounding box clipped to viewport [vpx0..vpx1-1] x [vpy0..vpy1-1]
+						t0 = mem64[stack + frame.sx0]
+						t1 = mem64[stack + frame.sx1]
+						if t1 <s t0 then
+							t0 = t1
+						end
+						t1 = mem64[stack + frame.sx2]
+						if t1 <s t0 then
+							t0 = t1
+						end
+						t1 = mem64[stack + frame.vpx0]
+						if t0 <s t1 then
+							t0 = t1
+						end
+						mem64[stack + frame.minx] = t0
+
+						t0 = mem64[stack + frame.sx0]
+						t1 = mem64[stack + frame.sx1]
+						if t1 >s t0 then
+							t0 = t1
+						end
+						t1 = mem64[stack + frame.sx2]
+						if t1 >s t0 then
+							t0 = t1
+						end
+						t1 = mem64[stack + frame.vpx1]
+						t1 -= 1
+						if t0 >s t1 then
+							t0 = t1
+						end
+						mem64[stack + frame.maxx] = t0
+
+						t0 = mem64[stack + frame.sy0]
+						t1 = mem64[stack + frame.sy1]
+						if t1 <s t0 then
+							t0 = t1
+						end
+						t1 = mem64[stack + frame.sy2]
+						if t1 <s t0 then
+							t0 = t1
+						end
+						t1 = mem64[stack + frame.vpy0]
+						if t0 <s t1 then
+							t0 = t1
+						end
+						mem64[stack + frame.miny] = t0
+
+						t0 = mem64[stack + frame.sy0]
+						t1 = mem64[stack + frame.sy1]
+						if t1 >s t0 then
+							t0 = t1
+						end
+						t1 = mem64[stack + frame.sy2]
+						if t1 >s t0 then
+							t0 = t1
+						end
+						t1 = mem64[stack + frame.vpy1]
+						t1 -= 1
+						if t0 >s t1 then
+							t0 = t1
+						end
+						mem64[stack + frame.maxy] = t0
+
+						// Pure-integer half-space rasterization loop!
+						t0 = mem64[stack + frame.miny]
+						mem64[stack + frame.py] = t0
+						t1 = mem64[stack + frame.maxy]
+						while t0 <=s t1 do
+							a0 = mem64[stack + frame.minx]
+							mem64[stack + frame.px] = a0
+							a1 = mem64[stack + frame.maxx]
+							while a0 <=s a1 do
+								// w0 = (sx2-sx1)*(py-sy1) - (sy2-sy1)*(px-sx1)
+								t0 = mem64[stack + frame.sx2]
+								t1 = mem64[stack + frame.sx1]
 								t0 -= t1
 								k = mem64[stack + frame.py]
-								t1 = mem64[stack + frame.sy2]
+								t1 = mem64[stack + frame.sy1]
 								k -= t1
 								t0 *= k
-								t1 = mem64[stack + frame.sy0]
-								k = mem64[stack + frame.sy2]
+								t1 = mem64[stack + frame.sy2]
+								k = mem64[stack + frame.sy1]
 								t1 -= k
 								k = a0
-								a2 = mem64[stack + frame.sx2]
+								a2 = mem64[stack + frame.sx1]
 								k -= a2
 								t1 *= k
 								t0 -= t1
 								if t0 >=s 0 then
-									mem64[stack + frame.w1] = t0
-									// w2 = area - w0 - w1
-									t1 = mem64[stack + frame.area]
-									k = mem64[stack + frame.w0]
+									mem64[stack + frame.w0] = t0
+									// w1 = (sx0-sx2)*(py-sy2) - (sy0-sy2)*(px-sx2)
+									t0 = mem64[stack + frame.sx0]
+									t1 = mem64[stack + frame.sx2]
+									t0 -= t1
+									k = mem64[stack + frame.py]
+									t1 = mem64[stack + frame.sy2]
+									k -= t1
+									t0 *= k
+									t1 = mem64[stack + frame.sy0]
+									k = mem64[stack + frame.sy2]
 									t1 -= k
-									t1 -= t0
-									if t1 >=s 0 then
-										mem64[stack + frame.w2] = t1
-										// Interpolate depth z = (w0*sz0 + w1*sz1 + w2*sz2) / area
+									k = a0
+									a2 = mem64[stack + frame.sx2]
+									k -= a2
+									t1 *= k
+									t0 -= t1
+									if t0 >=s 0 then
+										mem64[stack + frame.w1] = t0
+										// w2 = area - w0 - w1
+										t1 = mem64[stack + frame.area]
 										k = mem64[stack + frame.w0]
-										a2 = mem64[stack + frame.sz0]
-										k *= a2
-										a2 = mem64[stack + frame.w1]
-										a3 = mem64[stack + frame.sz1]
-										a2 *= a3
-										k += a2
-										a2 = mem64[stack + frame.sz2]
-										t1 *= a2
-										k += t1
-										// Non-negative fixed-point depth multiply: (k >> 8) * inv_area >> 16
-										if k <s 0 then
-											k = 0
-										end
-										k >>= 8
-										a2 = mem64[stack + frame.inv_area]
-										k *= a2
-										k >>= 16
+										t1 -= k
+										t1 -= t0
+										if t1 >=s 0 then
+											mem64[stack + frame.w2] = t1
+											// Interpolate depth z = (w0*sz0 + w1*sz1 + w2*sz2) / area
+											k = mem64[stack + frame.w0]
+											a2 = mem64[stack + frame.sz0]
+											k *= a2
+											a2 = mem64[stack + frame.w1]
+											a3 = mem64[stack + frame.sz1]
+											a2 *= a3
+											k += a2
+											a2 = mem64[stack + frame.sz2]
+											t1 *= a2
+											k += t1
+											// Non-negative fixed-point depth multiply: (k >> 8) * inv_area >> 16
+											if k <s 0 then
+												k = 0
+											end
+											k >>= 8
+											a2 = mem64[stack + frame.inv_area]
+											k *= a2
+											k >>= 16
 
-										// Pixel index = (py * fb.width + px) * 4
-										t0 = mem64[stack + frame.py]
-										t1 = mem32[fb + Framebuffer.width]
-										t0 *= t1
-										t0 += a0
-										t0 <<= 2
+											// Pixel index = (py * fb.width + px) * 4
+											t0 = mem64[stack + frame.py]
+											t1 = mem32[fb + Framebuffer.width]
+											t0 *= t1
+											t0 += a0
+											t0 <<= 2
 
-										a2 = mem64[fb + Framebuffer.zbuf]
-										t1 = mem32[a2 + t0]
-										if k <u t1 then
-											a3 = mem64[stack + frame.tex_p]
-											if a3 == 0 then
-												mem32[a2 + t0] = k:32
-												a2 = mem64[fb + Framebuffer.rgba]
-												t1 = mem64[stack + frame.shade_rgba]
-												mem32[a2 + t0] = t1:32
-											else
-												// Barycentric UV sample + 3-point lighting modulation + alpha cutout!
-												mem64[stack + frame.tmp_v] = k      // save z
-												// ux = (w0*u0 + w1*u1 + w2*u2) * inv_area >> 32 (signed-safe!)
-												k = mem64[stack + frame.w0]
-												a2 = mem64[stack + frame.u0]
-												k *= a2
-												a2 = mem64[stack + frame.w1]
-												t1 = mem64[stack + frame.u1]
-												a2 *= t1
-												k += a2
-												a2 = mem64[stack + frame.w2]
-												t1 = mem64[stack + frame.u2]
-												a2 *= t1
-												k += a2
-												if k <s 0 then
-													k = -k
-													k >>= 8
-													a2 = mem64[stack + frame.inv_area]
-													k *= a2
-													k >>= 24
-													k = -k
+											a2 = mem64[fb + Framebuffer.zbuf]
+											t1 = mem32[a2 + t0]
+											if k <u t1 then
+												a3 = mem64[stack + frame.tex_p]
+												if a3 == 0 then
+													mem32[a2 + t0] = k:32
+													a2 = mem64[fb + Framebuffer.rgba]
+													t1 = mem64[stack + frame.shade_rgba]
+													mem32[a2 + t0] = t1:32
 												else
-													k >>= 8
-													a2 = mem64[stack + frame.inv_area]
+													// Barycentric UV sample + 3-point lighting modulation + alpha cutout!
+													mem64[stack + frame.tmp_v] = k      // save z
+													// ux = (w0*u0 + w1*u1 + w2*u2) * inv_area >> 32 (signed-safe!)
+													k = mem64[stack + frame.w0]
+													a2 = mem64[stack + frame.u0]
 													k *= a2
-													k >>= 24
-												end
-												a2 = mem64[stack + frame.tex_w]
-												a3 = a2
-												a3 -= 1
-												t1 = a2
-												t1 &= a3
-												if t1 == 0 then
-													k &= a3                         // fast POT wrap
-												else
-													// Safe O(1) NPOT modulo wrap [0..tex_w-1]
-													mem64[stack + frame.pix_off] = t0
-													a0 = k
-													a1 = a2
-													invoke mops.mod_s64_checked
-													k = r0
+													a2 = mem64[stack + frame.w1]
+													t1 = mem64[stack + frame.u1]
+													a2 *= t1
+													k += a2
+													a2 = mem64[stack + frame.w2]
+													t1 = mem64[stack + frame.u2]
+													a2 *= t1
+													k += a2
 													if k <s 0 then
-														a2 = mem64[stack + frame.tex_w]
-														k += a2
+														k = -k
+														k >>= 8
+														a2 = mem64[stack + frame.inv_area]
+														k *= a2
+														k >>= 24
+														k = -k
+													else
+														k >>= 8
+														a2 = mem64[stack + frame.inv_area]
+														k *= a2
+														k >>= 24
 													end
-													t0 = mem64[stack + frame.pix_off]
-												end
-												mem64[stack + frame.tx_tmp] = k     // save tx
+													a2 = mem64[stack + frame.tex_w]
+													a3 = a2
+													a3 -= 1
+													t1 = a2
+													t1 &= a3
+													if t1 == 0 then
+														k &= a3                         // fast POT wrap
+													else
+														// Safe O(1) NPOT modulo wrap [0..tex_w-1]
+														mem64[stack + frame.pix_off] = t0
+														a0 = k
+														a1 = a2
+														invoke mops.mod_s64_checked
+														k = r0
+														if k <s 0 then
+															a2 = mem64[stack + frame.tex_w]
+															k += a2
+														end
+														t0 = mem64[stack + frame.pix_off]
+													end
+													mem64[stack + frame.tx_tmp] = k     // save tx
 
-												// ty = (w0*tv0 + w1*tv1 + w2*tv2) * inv_area >> 32
-												k = mem64[stack + frame.w0]
-												a2 = mem64[stack + frame.tv0]
-												k *= a2
-												a2 = mem64[stack + frame.w1]
-												t1 = mem64[stack + frame.tv1]
-												a2 *= t1
-												k += a2
-												a2 = mem64[stack + frame.w2]
-												t1 = mem64[stack + frame.tv2]
-												a2 *= t1
-												k += a2
-												if k <s 0 then
-													k = -k
-													k >>= 8
-													a2 = mem64[stack + frame.inv_area]
+													// ty = (w0*tv0 + w1*tv1 + w2*tv2) * inv_area >> 32
+													k = mem64[stack + frame.w0]
+													a2 = mem64[stack + frame.tv0]
 													k *= a2
-													k >>= 24
-													k = -k
-												else
-													k >>= 8
-													a2 = mem64[stack + frame.inv_area]
-													k *= a2
-													k >>= 24
-												end
-												a2 = mem64[stack + frame.tex_h]
-												a3 = a2
-												a3 -= 1
-												t1 = a2
-												t1 &= a3
-												if t1 == 0 then
-													k &= a3                         // fast POT wrap
-												else
-													// Safe O(1) NPOT modulo wrap [0..tex_h-1]
-													mem64[stack + frame.pix_off] = t0
-													a0 = k
-													a1 = a2
-													invoke mops.mod_s64_checked
-													k = r0
+													a2 = mem64[stack + frame.w1]
+													t1 = mem64[stack + frame.tv1]
+													a2 *= t1
+													k += a2
+													a2 = mem64[stack + frame.w2]
+													t1 = mem64[stack + frame.tv2]
+													a2 *= t1
+													k += a2
 													if k <s 0 then
-														a2 = mem64[stack + frame.tex_h]
-														k += a2
+														k = -k
+														k >>= 8
+														a2 = mem64[stack + frame.inv_area]
+														k *= a2
+														k >>= 24
+														k = -k
+													else
+														k >>= 8
+														a2 = mem64[stack + frame.inv_area]
+														k *= a2
+														k >>= 24
 													end
-													t0 = mem64[stack + frame.pix_off]
+													a2 = mem64[stack + frame.tex_h]
+													a3 = a2
+													a3 -= 1
+													t1 = a2
+													t1 &= a3
+													if t1 == 0 then
+														k &= a3                         // fast POT wrap
+													else
+														// Safe O(1) NPOT modulo wrap [0..tex_h-1]
+														mem64[stack + frame.pix_off] = t0
+														a0 = k
+														a1 = a2
+														invoke mops.mod_s64_checked
+														k = r0
+														if k <s 0 then
+															a2 = mem64[stack + frame.tex_h]
+															k += a2
+														end
+														t0 = mem64[stack + frame.pix_off]
+													end
+
+													// Sample texel at (ty * tex_w + tx) * 4
+													a2 = mem64[stack + frame.tex_w]
+													k *= a2
+													a3 = mem64[stack + frame.tx_tmp]
+													k += a3
+													k <<= 2
+													a2 = mem64[stack + frame.tex_p]
+													t1 = mem32[a2 + k]                  // [R, G, B, A]
+
+													// Opaque PBR albedo modulated by studio shading (EQ2 alpha stores specular gloss!)
+													k = mem64[stack + frame.shade_fp]
+													k += 96
+													if k >u 256 then
+														k = 256
+													end
+													a2 = t1
+													a2 &= 0xFF
+													a2 *= k
+													a2 >>= 8                        // R
+													a3 = t1
+													a3 >>= 8
+													a3 &= 0xFF
+													a3 *= k
+													a3 >>= 8                        // G
+													a3 <<= 8
+													a2 |= a3
+													a3 = t1
+													a3 >>= 16
+													a3 &= 0xFF
+													a3 *= k
+													a3 >>= 8                        // B
+													a3 <<= 16
+													a2 |= a3
+													movi @a3, 0xFF000000
+													a2 |= a3
+
+													a3 = mem64[fb + Framebuffer.zbuf]
+													k = mem64[stack + frame.tmp_v]
+													mem32[a3 + t0] = k:32
+													a3 = mem64[fb + Framebuffer.rgba]
+													mem32[a3 + t0] = a2:32
 												end
-
-												// Sample texel at (ty * tex_w + tx) * 4
-												a2 = mem64[stack + frame.tex_w]
-												k *= a2
-												a3 = mem64[stack + frame.tx_tmp]
-												k += a3
-												k <<= 2
-												a2 = mem64[stack + frame.tex_p]
-												t1 = mem32[a2 + k]                  // [R, G, B, A]
-
-												// Opaque PBR albedo modulated by studio shading (EQ2 alpha stores specular gloss!)
-												k = mem64[stack + frame.shade_fp]
-												k += 96
-												if k >u 256 then
-													k = 256
-												end
-												a2 = t1
-												a2 &= 0xFF
-												a2 *= k
-												a2 >>= 8                        // R
-												a3 = t1
-												a3 >>= 8
-												a3 &= 0xFF
-												a3 *= k
-												a3 >>= 8                        // G
-												a3 <<= 8
-												a2 |= a3
-												a3 = t1
-												a3 >>= 16
-												a3 &= 0xFF
-												a3 *= k
-												a3 >>= 8                        // B
-												a3 <<= 16
-												a2 |= a3
-												movi @a3, 0xFF000000
-												a2 |= a3
-
-												a3 = mem64[fb + Framebuffer.zbuf]
-												k = mem64[stack + frame.tmp_v]
-												mem32[a3 + t0] = k:32
-												a3 = mem64[fb + Framebuffer.rgba]
-												mem32[a3 + t0] = a2:32
 											end
 										end
 									end
 								end
+								a0 = mem64[stack + frame.px]
+								a0 += 1
+								mem64[stack + frame.px] = a0
+								a1 = mem64[stack + frame.maxx]
 							end
-							a0 = mem64[stack + frame.px]
-							a0 += 1
-							mem64[stack + frame.px] = a0
-							a1 = mem64[stack + frame.maxx]
+							t0 = mem64[stack + frame.py]
+							t0 += 1
+							mem64[stack + frame.py] = t0
+							t1 = mem64[stack + frame.maxy]
 						end
-						t0 = mem64[stack + frame.py]
-						t0 += 1
-						mem64[stack + frame.py] = t0
-						t1 = mem64[stack + frame.maxy]
 					end
-				end
 				end
 
 				t0 = mem64[stack + frame.tri_i]
@@ -4246,244 +4246,244 @@ render_pane_workspace:
 			end
 
 			match ws
-			when STUDIO_WS_SDF_SLICE then
-				a0 = fb
-				a1 = mem64[desc + StudioPaneDesc.sdf_g]
-				a2 = mem64[desc + StudioPaneDesc.param0]
-				a3 = vp
-				invoke render_sdf_slice_viewport
-			when STUDIO_WS_UV_ATLAS then
-				a0 = fb
-				a1 = mem64[desc + StudioPaneDesc.arr]
-				a2 = mem64[desc + StudioPaneDesc.cnt]
-				a3 = vp
-				invoke render_uv_atlas_viewport
-			when STUDIO_WS_NODE_GRAPH then
-				a0 = fb
-				a1 = mem64[desc + StudioPaneDesc.arr]
-				a2 = mem64[desc + StudioPaneDesc.cnt]
-				a3 = vp
-				invoke render_graph_viewport
-			when STUDIO_WS_TIMELINE then
-				a0 = fb
-				a1 = vp
-				a2 = mem64[desc + StudioPaneDesc.param0]
-				a3 = mem64[desc + StudioPaneDesc.param1]
-				a4 = 0
-				if a3 >u 0 then
-					a4 = 1
-				end
-				a5 = mem32[desc + StudioPaneDesc.diff_mask]
-				a5 &= 1
-				invoke render_timeline_viewport
-			when STUDIO_WS_DIAGNOSTICS then
-				// Sum total triangles across all meshes
-				t0 = 0
-				mem64[stack + frame.tri_tot] = t0
-				a0 = mem64[desc + StudioPaneDesc.arr]
-				t1 = mem64[desc + StudioPaneDesc.cnt]
-				if a0 ~= 0 then
-					i = 0
-					while i <u t1 do
-						a1 = i
-						a1 <<= 3
-						a2 = mem64[a0 + a1]
-						if a2 ~= 0 then
-							a3 = mem32[a2 + abi0.EditMesh.tri_count]
-							t0 = mem64[stack + frame.tri_tot]
-							t0 += a3
-							mem64[stack + frame.tri_tot] = t0
-						end
-						i += 1
-					end
-				end
-				a0 = fb
-				a1 = vp
-				a2 = mem64[desc + StudioPaneDesc.param0]
-				a3 = mem64[desc + StudioPaneDesc.cnt]
-				a4 = mem64[stack + frame.tri_tot]
-				a5 = mem64[desc + StudioPaneDesc.param1]
-				invoke render_diag_viewport
-			when STUDIO_WS_SDF_VOLUME then
-				// Handled by sparse SDF volume raymarcher
-			else
-				// Mesh-based 3D workspaces: CLAY (0), WIREFRAME (1), NORMALS_AOV (2), PATHTRACE (5), COMPOSITOR (9)
-				if ws == STUDIO_WS_WIREFRAME then
+				when STUDIO_WS_SDF_SLICE then
+					a0 = fb
+					a1 = mem64[desc + StudioPaneDesc.sdf_g]
+					a2 = mem64[desc + StudioPaneDesc.param0]
+					a3 = vp
+					invoke render_sdf_slice_viewport
+				when STUDIO_WS_UV_ATLAS then
+					a0 = fb
+					a1 = mem64[desc + StudioPaneDesc.arr]
+					a2 = mem64[desc + StudioPaneDesc.cnt]
+					a3 = vp
+					invoke render_uv_atlas_viewport
+				when STUDIO_WS_NODE_GRAPH then
+					a0 = fb
+					a1 = mem64[desc + StudioPaneDesc.arr]
+					a2 = mem64[desc + StudioPaneDesc.cnt]
+					a3 = vp
+					invoke render_graph_viewport
+				when STUDIO_WS_TIMELINE then
 					a0 = fb
 					a1 = vp
-					movi @a2, STUDIO_GRID_BG_RGBA
-					invoke clear_viewport
-					// Subtle engineering grid behind wireframe
-					i = 1
-					while i <u 8 do
-						a0 = mem32[vp + StudioVp.w]
-						a0 *= i
-						a0 >>= 3
-						a1 = mem32[vp + StudioVp.x]
-						a0 += a1
-						movi @t1, 0xFFFFFFFF
-						a0 &= t1
-						a2 = mem32[vp + StudioVp.y]
-						a3 = a2
-						t0 = mem32[vp + StudioVp.h]
-						a3 += t0
-						a2 <<= 32
-						a2 |= a0
-						a3 <<= 32
-						a3 |= a0
-						a0 = fb
-						a1 = vp
-						movi @a4, STUDIO_GRID_LINE_RGBA
-						invoke draw_line_viewport
-
-						a0 = mem32[vp + StudioVp.h]
-						a0 *= i
-						a0 >>= 3
-						a1 = mem32[vp + StudioVp.y]
-						a0 += a1
-						a0 <<= 32
-						a2 = mem32[vp + StudioVp.x]
-						a3 = a2
-						t0 = mem32[vp + StudioVp.w]
-						a3 += t0
-						movi @t1, 0xFFFFFFFF
-						a2 &= t1
-						a3 &= t1
-						a2 |= a0
-						a3 |= a0
-						a0 = fb
-						a1 = vp
-						movi @a4, STUDIO_GRID_LINE_RGBA
-						invoke draw_line_viewport
-						i += 1
+					a2 = mem64[desc + StudioPaneDesc.param0]
+					a3 = mem64[desc + StudioPaneDesc.param1]
+					a4 = 0
+					if a3 >u 0 then
+						a4 = 1
 					end
-				end
-
-				// Rasterize all meshes in arr[0..cnt-1]
-				t0 = mem64[desc + StudioPaneDesc.arr]
-				t1 = mem64[desc + StudioPaneDesc.cnt]
-				if t0 ~= 0 then
-					i = 0
-					while i <u t1 do
-						a0 = fb
-						a1 = i
-						a1 <<= 3
-						a1 = mem64[t0 + a1]
-						if a1 ~= 0 then
-							a2 = mem64[desc + StudioPaneDesc.cam]
-							a3 = vp
-							a4 = ws
-							if a4 == STUDIO_WS_COMPOSITOR then
-								a4 = STUDIO_WS_STUDIO_CLAY
+					a5 = mem32[desc + StudioPaneDesc.diff_mask]
+					a5 &= 1
+					invoke render_timeline_viewport
+				when STUDIO_WS_DIAGNOSTICS then
+					// Sum total triangles across all meshes
+					t0 = 0
+					mem64[stack + frame.tri_tot] = t0
+					a0 = mem64[desc + StudioPaneDesc.arr]
+					t1 = mem64[desc + StudioPaneDesc.cnt]
+					if a0 ~= 0 then
+						i = 0
+						while i <u t1 do
+							a1 = i
+							a1 <<= 3
+							a2 = mem64[a0 + a1]
+							if a2 ~= 0 then
+								a3 = mem32[a2 + abi0.EditMesh.tri_count]
+								t0 = mem64[stack + frame.tri_tot]
+								t0 += a3
+								mem64[stack + frame.tri_tot] = t0
 							end
-							// Per-object diff/selection tint via diff_mask bit i
-							a5 = 0
-							if i <u 32 then
-								t0 = mem32[desc + StudioPaneDesc.diff_mask]
-								a5 = 1
-								// Shift check via bit mask: test bit i
-								t1 = i
-								while t1 >u 0 do
-									a5 <<= 1
-									t1 -= 1
+							i += 1
+						end
+					end
+					a0 = fb
+					a1 = vp
+					a2 = mem64[desc + StudioPaneDesc.param0]
+					a3 = mem64[desc + StudioPaneDesc.cnt]
+					a4 = mem64[stack + frame.tri_tot]
+					a5 = mem64[desc + StudioPaneDesc.param1]
+					invoke render_diag_viewport
+				when STUDIO_WS_SDF_VOLUME then
+					// Handled by sparse SDF volume raymarcher
+				else
+					// Mesh-based 3D workspaces: CLAY (0), WIREFRAME (1), NORMALS_AOV (2), PATHTRACE (5), COMPOSITOR (9)
+					if ws == STUDIO_WS_WIREFRAME then
+						a0 = fb
+						a1 = vp
+						movi @a2, STUDIO_GRID_BG_RGBA
+						invoke clear_viewport
+						// Subtle engineering grid behind wireframe
+						i = 1
+						while i <u 8 do
+							a0 = mem32[vp + StudioVp.w]
+							a0 *= i
+							a0 >>= 3
+							a1 = mem32[vp + StudioVp.x]
+							a0 += a1
+							movi @t1, 0xFFFFFFFF
+							a0 &= t1
+							a2 = mem32[vp + StudioVp.y]
+							a3 = a2
+							t0 = mem32[vp + StudioVp.h]
+							a3 += t0
+							a2 <<= 32
+							a2 |= a0
+							a3 <<= 32
+							a3 |= a0
+							a0 = fb
+							a1 = vp
+							movi @a4, STUDIO_GRID_LINE_RGBA
+							invoke draw_line_viewport
+
+							a0 = mem32[vp + StudioVp.h]
+							a0 *= i
+							a0 >>= 3
+							a1 = mem32[vp + StudioVp.y]
+							a0 += a1
+							a0 <<= 32
+							a2 = mem32[vp + StudioVp.x]
+							a3 = a2
+							t0 = mem32[vp + StudioVp.w]
+							a3 += t0
+							movi @t1, 0xFFFFFFFF
+							a2 &= t1
+							a3 &= t1
+							a2 |= a0
+							a3 |= a0
+							a0 = fb
+							a1 = vp
+							movi @a4, STUDIO_GRID_LINE_RGBA
+							invoke draw_line_viewport
+							i += 1
+						end
+					end
+
+					// Rasterize all meshes in arr[0..cnt-1]
+					t0 = mem64[desc + StudioPaneDesc.arr]
+					t1 = mem64[desc + StudioPaneDesc.cnt]
+					if t0 ~= 0 then
+						i = 0
+						while i <u t1 do
+							a0 = fb
+							a1 = i
+							a1 <<= 3
+							a1 = mem64[t0 + a1]
+							if a1 ~= 0 then
+								a2 = mem64[desc + StudioPaneDesc.cam]
+								a3 = vp
+								a4 = ws
+								if a4 == STUDIO_WS_COMPOSITOR then
+									a4 = STUDIO_WS_STUDIO_CLAY
 								end
-								t0 &= a5
-								if t0 ~= 0 then
-									a5 = mem32[desc + StudioPaneDesc.tint_rgba]
-									if a5 == 0 then
-										movi @a5, STUDIO_ACCENT_AMBER
+								// Per-object diff/selection tint via diff_mask bit i
+								a5 = 0
+								if i <u 32 then
+									t0 = mem32[desc + StudioPaneDesc.diff_mask]
+									a5 = 1
+									// Shift check via bit mask: test bit i
+									t1 = i
+									while t1 >u 0 do
+										a5 <<= 1
+										t1 -= 1
 									end
+									t0 &= a5
+									if t0 ~= 0 then
+										a5 = mem32[desc + StudioPaneDesc.tint_rgba]
+										if a5 == 0 then
+											movi @a5, STUDIO_ACCENT_AMBER
+										end
+									else
+										a5 = 0
+									end
+								end
+								invoke draw_mesh_viewport_mode
+							end
+							i += 1
+							t0 = mem64[desc + StudioPaneDesc.arr]
+							t1 = mem64[desc + StudioPaneDesc.cnt]
+						end
+					end
+
+					// Compositor post-pass: warm grade + subtle edge vignette strictly inside vp!
+					if ws == STUDIO_WS_COMPOSITOR then
+						t0 = mem32[fb + Framebuffer.width]
+						mem64[stack + frame.fb_w] = t0
+						a0 = mem32[vp + StudioVp.x]
+						mem64[stack + frame.x0] = a0
+						a1 = mem32[vp + StudioVp.w]
+						a0 += a1
+						if a0 >u t0 then
+							a0 = t0
+						end
+						mem64[stack + frame.x1] = a0
+
+						t0 = mem32[fb + Framebuffer.height]
+						a0 = mem32[vp + StudioVp.y]
+						mem64[stack + frame.y0] = a0
+						a1 = mem32[vp + StudioVp.h]
+						a0 += a1
+						if a0 >u t0 then
+							a0 = t0
+						end
+						mem64[stack + frame.y1] = a0
+
+						t0 = mem64[stack + frame.y0]
+						mem64[stack + frame.py] = t0
+						t1 = mem64[stack + frame.y1]
+						while t0 <u t1 do
+							a0 = mem64[stack + frame.x0]
+							mem64[stack + frame.px] = a0
+							a1 = mem64[stack + frame.x1]
+							while a0 <u a1 do
+								t0 = mem64[stack + frame.py]
+								t1 = mem64[stack + frame.fb_w]
+								t0 *= t1
+								t0 += a0
+								t0 <<= 2
+								a2 = mem64[fb + Framebuffer.rgba]
+								a3 = mem32[a2 + t0]
+								// Subtle warm filmic lift: R + 12 (clamped 255), G + 4, B - 6 (clamped 0)
+								a4 = a3
+								a4 &= 0xFF
+								a4 += 12
+								if a4 >u 255 then
+									a4 = 255
+								end
+								a5 = a3
+								a5 >>= 8
+								a5 &= 0xFF
+								a5 += 4
+								if a5 >u 255 then
+									a5 = 255
+								end
+								a5 <<= 8
+								a4 |= a5
+								a5 = a3
+								a5 >>= 16
+								a5 &= 0xFF
+								if a5 >u 6 then
+									a5 -= 6
 								else
 									a5 = 0
 								end
+								a5 <<= 16
+								a4 |= a5
+								movi @t1, 0xFF000000
+								a4 |= t1
+								mem32[a2 + t0] = a4:32
+
+								a0 = mem64[stack + frame.px]
+								a0 += 1
+								mem64[stack + frame.px] = a0
+								a1 = mem64[stack + frame.x1]
 							end
-							invoke draw_mesh_viewport_mode
-						end
-						i += 1
-						t0 = mem64[desc + StudioPaneDesc.arr]
-						t1 = mem64[desc + StudioPaneDesc.cnt]
-					end
-				end
-
-				// Compositor post-pass: warm grade + subtle edge vignette strictly inside vp!
-				if ws == STUDIO_WS_COMPOSITOR then
-					t0 = mem32[fb + Framebuffer.width]
-					mem64[stack + frame.fb_w] = t0
-					a0 = mem32[vp + StudioVp.x]
-					mem64[stack + frame.x0] = a0
-					a1 = mem32[vp + StudioVp.w]
-					a0 += a1
-					if a0 >u t0 then
-						a0 = t0
-					end
-					mem64[stack + frame.x1] = a0
-
-					t0 = mem32[fb + Framebuffer.height]
-					a0 = mem32[vp + StudioVp.y]
-					mem64[stack + frame.y0] = a0
-					a1 = mem32[vp + StudioVp.h]
-					a0 += a1
-					if a0 >u t0 then
-						a0 = t0
-					end
-					mem64[stack + frame.y1] = a0
-
-					t0 = mem64[stack + frame.y0]
-					mem64[stack + frame.py] = t0
-					t1 = mem64[stack + frame.y1]
-					while t0 <u t1 do
-						a0 = mem64[stack + frame.x0]
-						mem64[stack + frame.px] = a0
-						a1 = mem64[stack + frame.x1]
-						while a0 <u a1 do
 							t0 = mem64[stack + frame.py]
-							t1 = mem64[stack + frame.fb_w]
-							t0 *= t1
-							t0 += a0
-							t0 <<= 2
-							a2 = mem64[fb + Framebuffer.rgba]
-							a3 = mem32[a2 + t0]
-							// Subtle warm filmic lift: R + 12 (clamped 255), G + 4, B - 6 (clamped 0)
-							a4 = a3
-							a4 &= 0xFF
-							a4 += 12
-							if a4 >u 255 then
-								a4 = 255
-							end
-							a5 = a3
-							a5 >>= 8
-							a5 &= 0xFF
-							a5 += 4
-							if a5 >u 255 then
-								a5 = 255
-							end
-							a5 <<= 8
-							a4 |= a5
-							a5 = a3
-							a5 >>= 16
-							a5 &= 0xFF
-							if a5 >u 6 then
-								a5 -= 6
-							else
-								a5 = 0
-							end
-							a5 <<= 16
-							a4 |= a5
-							movi @t1, 0xFF000000
-							a4 |= t1
-							mem32[a2 + t0] = a4:32
-
-							a0 = mem64[stack + frame.px]
-							a0 += 1
-							mem64[stack + frame.px] = a0
-							a1 = mem64[stack + frame.x1]
+							t0 += 1
+							mem64[stack + frame.py] = t0
+							t1 = mem64[stack + frame.y1]
 						end
-						t0 = mem64[stack + frame.py]
-						t0 += 1
-						mem64[stack + frame.py] = t0
-						t1 = mem64[stack + frame.y1]
 					end
-				end
 			end
 		end
 		ret
@@ -5198,8 +5198,8 @@ quad_finish:
 				a1 = mem8[a0]
 				t0 = 0
 				match a1
-				when STUDIO_WS_STUDIO_CLAY, STUDIO_WS_NORMALS_AOV, STUDIO_WS_PATHTRACE, STUDIO_WS_COMPOSITOR then
-					t0 = 1
+					when STUDIO_WS_STUDIO_CLAY, STUDIO_WS_NORMALS_AOV, STUDIO_WS_PATHTRACE, STUDIO_WS_COMPOSITOR then
+						t0 = 1
 				end
 				if t0 ~= 0 then
 					a0 = fb
@@ -5227,8 +5227,8 @@ quad_finish:
 							a1 = mem8[a0]
 							t0 = 0
 							match a1
-							when STUDIO_WS_STUDIO_CLAY, STUDIO_WS_NORMALS_AOV, STUDIO_WS_PATHTRACE, STUDIO_WS_COMPOSITOR then
-								t0 = 1
+								when STUDIO_WS_STUDIO_CLAY, STUDIO_WS_NORMALS_AOV, STUDIO_WS_PATHTRACE, STUDIO_WS_COMPOSITOR then
+									t0 = 1
 							end
 						end
 					end

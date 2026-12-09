@@ -829,335 +829,335 @@ certify:
 
 				t0 = mem64[stack + frame.failed]
 				if t0 == 0 then
-				idx = 0
-				t1 = mem64[stack + frame.tc]
-				while idx <u t1 do
-					// tet = tets_ptr + (idx << 8)
-					tet = idx
-					tet <<= 8
-					t0 = mem64[cage + WarpCage.tets_ptr]
-					tet += t0
+					idx = 0
+					t1 = mem64[stack + frame.tc]
+					while idx <u t1 do
+						// tet = tets_ptr + (idx << 8)
+						tet = idx
+						tet <<= 8
+						t0 = mem64[cage + WarpCage.tets_ptr]
+						tet += t0
 
-					// Bounds check TetCell.i0..i3 < vert_count
-					t1 = mem64[stack + frame.vc]
-					t0 = mem32[tet + TetCell.i0]
-					if t0 >=u t1 then
-						t0 = abi0.REGI_ERR_INVAL
-						mem64[stack + frame.failed] = t0
-					else
-						t0 = mem32[tet + TetCell.i1]
+						// Bounds check TetCell.i0..i3 < vert_count
+						t1 = mem64[stack + frame.vc]
+						t0 = mem32[tet + TetCell.i0]
 						if t0 >=u t1 then
 							t0 = abi0.REGI_ERR_INVAL
 							mem64[stack + frame.failed] = t0
 						else
-							t0 = mem32[tet + TetCell.i2]
+							t0 = mem32[tet + TetCell.i1]
 							if t0 >=u t1 then
 								t0 = abi0.REGI_ERR_INVAL
 								mem64[stack + frame.failed] = t0
 							else
-								t0 = mem32[tet + TetCell.i3]
+								t0 = mem32[tet + TetCell.i2]
 								if t0 >=u t1 then
 									t0 = abi0.REGI_ERR_INVAL
 									mem64[stack + frame.failed] = t0
+								else
+									t0 = mem32[tet + TetCell.i3]
+									if t0 >=u t1 then
+										t0 = abi0.REGI_ERR_INVAL
+										mem64[stack + frame.failed] = t0
+									end
 								end
 							end
 						end
-					end
-					t0 = mem64[stack + frame.failed]
-					if t0 ~= 0 then
-						idx = mem64[stack + frame.tc]
-					else
+						t0 = mem64[stack + frame.failed]
+						if t0 ~= 0 then
+							idx = mem64[stack + frame.tc]
+						else
 
-					// ---- Rest vertices & R_edge = [r1-r0 | r2-r0 | r3-r0] ----
-					base_p = mem64[cage + WarpCage.rest_xyz]
-					t0 = mem32[tet + TetCell.i0]
-					t1 = t0
-					t0 <<= 4
-					t1 <<= 3
-					t0 += t1
-					a0 = base_p
-					a0 += t0
-					t1 = mem64[a0 + 0]
-					mem64[tet + TetCell.r0 + 0] = t1
-					t1 = mem64[a0 + 8]
-					mem64[tet + TetCell.r0 + 8] = t1
-					t1 = mem64[a0 + 16]
-					mem64[tet + TetCell.r0 + 16] = t1
+							// ---- Rest vertices & R_edge = [r1-r0 | r2-r0 | r3-r0] ----
+							base_p = mem64[cage + WarpCage.rest_xyz]
+							t0 = mem32[tet + TetCell.i0]
+							t1 = t0
+							t0 <<= 4
+							t1 <<= 3
+							t0 += t1
+							a0 = base_p
+							a0 += t0
+							t1 = mem64[a0 + 0]
+							mem64[tet + TetCell.r0 + 0] = t1
+							t1 = mem64[a0 + 8]
+							mem64[tet + TetCell.r0 + 8] = t1
+							t1 = mem64[a0 + 16]
+							mem64[tet + TetCell.r0 + 16] = t1
 
-					t0 = mem32[tet + TetCell.i1]
-					t1 = t0
-					t0 <<= 4
-					t1 <<= 3
-					t0 += t1
-					t0 += base_p
-					mem64[stack + frame.v1p] = t0
+							t0 = mem32[tet + TetCell.i1]
+							t1 = t0
+							t0 <<= 4
+							t1 <<= 3
+							t0 += t1
+							t0 += base_p
+							mem64[stack + frame.v1p] = t0
 
-					t0 = mem32[tet + TetCell.i2]
-					t1 = t0
-					t0 <<= 4
-					t1 <<= 3
-					t0 += t1
-					t0 += base_p
-					mem64[stack + frame.v2p] = t0
+							t0 = mem32[tet + TetCell.i2]
+							t1 = t0
+							t0 <<= 4
+							t1 <<= 3
+							t0 += t1
+							t0 += base_p
+							mem64[stack + frame.v2p] = t0
 
-					t0 = mem32[tet + TetCell.i3]
-					t1 = t0
-					t0 <<= 4
-					t1 <<= 3
-					t0 += t1
-					t0 += base_p
-					mem64[stack + frame.v3p] = t0
+							t0 = mem32[tet + TetCell.i3]
+							t1 = t0
+							t0 <<= 4
+							t1 <<= 3
+							t0 += t1
+							t0 += base_p
+							mem64[stack + frame.v3p] = t0
 
-					// Column 0 of R_edge: r1 - r0 -> r_edge[0], r_edge[3], r_edge[6]
-					t0 = mem64[stack + frame.v1p]
-					a0 = mem64[t0 + 0]
-					a1 = mem64[tet + TetCell.r0 + 0]
-					invoke fm.sub
-					addr_stack @t1, frame.r_edge
-					mem64[t1 + 0] = r0
+							// Column 0 of R_edge: r1 - r0 -> r_edge[0], r_edge[3], r_edge[6]
+							t0 = mem64[stack + frame.v1p]
+							a0 = mem64[t0 + 0]
+							a1 = mem64[tet + TetCell.r0 + 0]
+							invoke fm.sub
+							addr_stack @t1, frame.r_edge
+							mem64[t1 + 0] = r0
 
-					t0 = mem64[stack + frame.v1p]
-					a0 = mem64[t0 + 8]
-					a1 = mem64[tet + TetCell.r0 + 8]
-					invoke fm.sub
-					addr_stack @t1, frame.r_edge
-					mem64[t1 + 24] = r0
+							t0 = mem64[stack + frame.v1p]
+							a0 = mem64[t0 + 8]
+							a1 = mem64[tet + TetCell.r0 + 8]
+							invoke fm.sub
+							addr_stack @t1, frame.r_edge
+							mem64[t1 + 24] = r0
 
-					t0 = mem64[stack + frame.v1p]
-					a0 = mem64[t0 + 16]
-					a1 = mem64[tet + TetCell.r0 + 16]
-					invoke fm.sub
-					addr_stack @t1, frame.r_edge
-					mem64[t1 + 48] = r0
+							t0 = mem64[stack + frame.v1p]
+							a0 = mem64[t0 + 16]
+							a1 = mem64[tet + TetCell.r0 + 16]
+							invoke fm.sub
+							addr_stack @t1, frame.r_edge
+							mem64[t1 + 48] = r0
 
-					// Column 1 of R_edge: r2 - r0 -> r_edge[1], r_edge[4], r_edge[7]
-					t0 = mem64[stack + frame.v2p]
-					a0 = mem64[t0 + 0]
-					a1 = mem64[tet + TetCell.r0 + 0]
-					invoke fm.sub
-					addr_stack @t1, frame.r_edge
-					mem64[t1 + 8] = r0
+							// Column 1 of R_edge: r2 - r0 -> r_edge[1], r_edge[4], r_edge[7]
+							t0 = mem64[stack + frame.v2p]
+							a0 = mem64[t0 + 0]
+							a1 = mem64[tet + TetCell.r0 + 0]
+							invoke fm.sub
+							addr_stack @t1, frame.r_edge
+							mem64[t1 + 8] = r0
 
-					t0 = mem64[stack + frame.v2p]
-					a0 = mem64[t0 + 8]
-					a1 = mem64[tet + TetCell.r0 + 8]
-					invoke fm.sub
-					addr_stack @t1, frame.r_edge
-					mem64[t1 + 32] = r0
+							t0 = mem64[stack + frame.v2p]
+							a0 = mem64[t0 + 8]
+							a1 = mem64[tet + TetCell.r0 + 8]
+							invoke fm.sub
+							addr_stack @t1, frame.r_edge
+							mem64[t1 + 32] = r0
 
-					t0 = mem64[stack + frame.v2p]
-					a0 = mem64[t0 + 16]
-					a1 = mem64[tet + TetCell.r0 + 16]
-					invoke fm.sub
-					addr_stack @t1, frame.r_edge
-					mem64[t1 + 56] = r0
+							t0 = mem64[stack + frame.v2p]
+							a0 = mem64[t0 + 16]
+							a1 = mem64[tet + TetCell.r0 + 16]
+							invoke fm.sub
+							addr_stack @t1, frame.r_edge
+							mem64[t1 + 56] = r0
 
-					// Column 2 of R_edge: r3 - r0 -> r_edge[2], r_edge[5], r_edge[8]
-					t0 = mem64[stack + frame.v3p]
-					a0 = mem64[t0 + 0]
-					a1 = mem64[tet + TetCell.r0 + 0]
-					invoke fm.sub
-					addr_stack @t1, frame.r_edge
-					mem64[t1 + 16] = r0
+							// Column 2 of R_edge: r3 - r0 -> r_edge[2], r_edge[5], r_edge[8]
+							t0 = mem64[stack + frame.v3p]
+							a0 = mem64[t0 + 0]
+							a1 = mem64[tet + TetCell.r0 + 0]
+							invoke fm.sub
+							addr_stack @t1, frame.r_edge
+							mem64[t1 + 16] = r0
 
-					t0 = mem64[stack + frame.v3p]
-					a0 = mem64[t0 + 8]
-					a1 = mem64[tet + TetCell.r0 + 8]
-					invoke fm.sub
-					addr_stack @t1, frame.r_edge
-					mem64[t1 + 40] = r0
+							t0 = mem64[stack + frame.v3p]
+							a0 = mem64[t0 + 8]
+							a1 = mem64[tet + TetCell.r0 + 8]
+							invoke fm.sub
+							addr_stack @t1, frame.r_edge
+							mem64[t1 + 40] = r0
 
-					t0 = mem64[stack + frame.v3p]
-					a0 = mem64[t0 + 16]
-					a1 = mem64[tet + TetCell.r0 + 16]
-					invoke fm.sub
-					addr_stack @t1, frame.r_edge
-					mem64[t1 + 64] = r0
+							t0 = mem64[stack + frame.v3p]
+							a0 = mem64[t0 + 16]
+							a1 = mem64[tet + TetCell.r0 + 16]
+							invoke fm.sub
+							addr_stack @t1, frame.r_edge
+							mem64[t1 + 64] = r0
 
-					// ---- Deformed vertices & D_edge = [d1-d0 | d2-d0 | d3-d0] ----
-					base_p = mem64[cage + WarpCage.def_xyz]
-					t0 = mem32[tet + TetCell.i0]
-					t1 = t0
-					t0 <<= 4
-					t1 <<= 3
-					t0 += t1
-					a0 = base_p
-					a0 += t0
-					t1 = mem64[a0 + 0]
-					mem64[tet + TetCell.d0 + 0] = t1
-					t1 = mem64[a0 + 8]
-					mem64[tet + TetCell.d0 + 8] = t1
-					t1 = mem64[a0 + 16]
-					mem64[tet + TetCell.d0 + 16] = t1
+							// ---- Deformed vertices & D_edge = [d1-d0 | d2-d0 | d3-d0] ----
+							base_p = mem64[cage + WarpCage.def_xyz]
+							t0 = mem32[tet + TetCell.i0]
+							t1 = t0
+							t0 <<= 4
+							t1 <<= 3
+							t0 += t1
+							a0 = base_p
+							a0 += t0
+							t1 = mem64[a0 + 0]
+							mem64[tet + TetCell.d0 + 0] = t1
+							t1 = mem64[a0 + 8]
+							mem64[tet + TetCell.d0 + 8] = t1
+							t1 = mem64[a0 + 16]
+							mem64[tet + TetCell.d0 + 16] = t1
 
-					t0 = mem32[tet + TetCell.i1]
-					t1 = t0
-					t0 <<= 4
-					t1 <<= 3
-					t0 += t1
-					t0 += base_p
-					mem64[stack + frame.v1p] = t0
+							t0 = mem32[tet + TetCell.i1]
+							t1 = t0
+							t0 <<= 4
+							t1 <<= 3
+							t0 += t1
+							t0 += base_p
+							mem64[stack + frame.v1p] = t0
 
-					t0 = mem32[tet + TetCell.i2]
-					t1 = t0
-					t0 <<= 4
-					t1 <<= 3
-					t0 += t1
-					t0 += base_p
-					mem64[stack + frame.v2p] = t0
+							t0 = mem32[tet + TetCell.i2]
+							t1 = t0
+							t0 <<= 4
+							t1 <<= 3
+							t0 += t1
+							t0 += base_p
+							mem64[stack + frame.v2p] = t0
 
-					t0 = mem32[tet + TetCell.i3]
-					t1 = t0
-					t0 <<= 4
-					t1 <<= 3
-					t0 += t1
-					t0 += base_p
-					mem64[stack + frame.v3p] = t0
+							t0 = mem32[tet + TetCell.i3]
+							t1 = t0
+							t0 <<= 4
+							t1 <<= 3
+							t0 += t1
+							t0 += base_p
+							mem64[stack + frame.v3p] = t0
 
-					// Column 0 of D_edge: d1 - d0
-					t0 = mem64[stack + frame.v1p]
-					a0 = mem64[t0 + 0]
-					a1 = mem64[tet + TetCell.d0 + 0]
-					invoke fm.sub
-					addr_stack @t1, frame.d_edge
-					mem64[t1 + 0] = r0
+							// Column 0 of D_edge: d1 - d0
+							t0 = mem64[stack + frame.v1p]
+							a0 = mem64[t0 + 0]
+							a1 = mem64[tet + TetCell.d0 + 0]
+							invoke fm.sub
+							addr_stack @t1, frame.d_edge
+							mem64[t1 + 0] = r0
 
-					t0 = mem64[stack + frame.v1p]
-					a0 = mem64[t0 + 8]
-					a1 = mem64[tet + TetCell.d0 + 8]
-					invoke fm.sub
-					addr_stack @t1, frame.d_edge
-					mem64[t1 + 24] = r0
+							t0 = mem64[stack + frame.v1p]
+							a0 = mem64[t0 + 8]
+							a1 = mem64[tet + TetCell.d0 + 8]
+							invoke fm.sub
+							addr_stack @t1, frame.d_edge
+							mem64[t1 + 24] = r0
 
-					t0 = mem64[stack + frame.v1p]
-					a0 = mem64[t0 + 16]
-					a1 = mem64[tet + TetCell.d0 + 16]
-					invoke fm.sub
-					addr_stack @t1, frame.d_edge
-					mem64[t1 + 48] = r0
+							t0 = mem64[stack + frame.v1p]
+							a0 = mem64[t0 + 16]
+							a1 = mem64[tet + TetCell.d0 + 16]
+							invoke fm.sub
+							addr_stack @t1, frame.d_edge
+							mem64[t1 + 48] = r0
 
-					// Column 1 of D_edge: d2 - d0
-					t0 = mem64[stack + frame.v2p]
-					a0 = mem64[t0 + 0]
-					a1 = mem64[tet + TetCell.d0 + 0]
-					invoke fm.sub
-					addr_stack @t1, frame.d_edge
-					mem64[t1 + 8] = r0
+							// Column 1 of D_edge: d2 - d0
+							t0 = mem64[stack + frame.v2p]
+							a0 = mem64[t0 + 0]
+							a1 = mem64[tet + TetCell.d0 + 0]
+							invoke fm.sub
+							addr_stack @t1, frame.d_edge
+							mem64[t1 + 8] = r0
 
-					t0 = mem64[stack + frame.v2p]
-					a0 = mem64[t0 + 8]
-					a1 = mem64[tet + TetCell.d0 + 8]
-					invoke fm.sub
-					addr_stack @t1, frame.d_edge
-					mem64[t1 + 32] = r0
+							t0 = mem64[stack + frame.v2p]
+							a0 = mem64[t0 + 8]
+							a1 = mem64[tet + TetCell.d0 + 8]
+							invoke fm.sub
+							addr_stack @t1, frame.d_edge
+							mem64[t1 + 32] = r0
 
-					t0 = mem64[stack + frame.v2p]
-					a0 = mem64[t0 + 16]
-					a1 = mem64[tet + TetCell.d0 + 16]
-					invoke fm.sub
-					addr_stack @t1, frame.d_edge
-					mem64[t1 + 56] = r0
+							t0 = mem64[stack + frame.v2p]
+							a0 = mem64[t0 + 16]
+							a1 = mem64[tet + TetCell.d0 + 16]
+							invoke fm.sub
+							addr_stack @t1, frame.d_edge
+							mem64[t1 + 56] = r0
 
-					// Column 2 of D_edge: d3 - d0
-					t0 = mem64[stack + frame.v3p]
-					a0 = mem64[t0 + 0]
-					a1 = mem64[tet + TetCell.d0 + 0]
-					invoke fm.sub
-					addr_stack @t1, frame.d_edge
-					mem64[t1 + 16] = r0
+							// Column 2 of D_edge: d3 - d0
+							t0 = mem64[stack + frame.v3p]
+							a0 = mem64[t0 + 0]
+							a1 = mem64[tet + TetCell.d0 + 0]
+							invoke fm.sub
+							addr_stack @t1, frame.d_edge
+							mem64[t1 + 16] = r0
 
-					t0 = mem64[stack + frame.v3p]
-					a0 = mem64[t0 + 8]
-					a1 = mem64[tet + TetCell.d0 + 8]
-					invoke fm.sub
-					addr_stack @t1, frame.d_edge
-					mem64[t1 + 40] = r0
+							t0 = mem64[stack + frame.v3p]
+							a0 = mem64[t0 + 8]
+							a1 = mem64[tet + TetCell.d0 + 8]
+							invoke fm.sub
+							addr_stack @t1, frame.d_edge
+							mem64[t1 + 40] = r0
 
-					t0 = mem64[stack + frame.v3p]
-					a0 = mem64[t0 + 16]
-					a1 = mem64[tet + TetCell.d0 + 16]
-					invoke fm.sub
-					addr_stack @t1, frame.d_edge
-					mem64[t1 + 64] = r0
+							t0 = mem64[stack + frame.v3p]
+							a0 = mem64[t0 + 16]
+							a1 = mem64[tet + TetCell.d0 + 16]
+							invoke fm.sub
+							addr_stack @t1, frame.d_edge
+							mem64[t1 + 64] = r0
 
-					// Compute det_r and det_d
-					addr_stack @a0, frame.r_edge
-					invoke _wc_mat3_det
-					mem64[stack + frame.det_r] = r0
-					mem64[tet + TetCell.det_r] = r0
+							// Compute det_r and det_d
+							addr_stack @a0, frame.r_edge
+							invoke _wc_mat3_det
+							mem64[stack + frame.det_r] = r0
+							mem64[tet + TetCell.det_r] = r0
 
-					addr_stack @a0, frame.d_edge
-					invoke _wc_mat3_det
-					mem64[stack + frame.det_d] = r0
-					mem64[tet + TetCell.det_d] = r0
+							addr_stack @a0, frame.d_edge
+							invoke _wc_mat3_det
+							mem64[stack + frame.det_d] = r0
+							mem64[tet + TetCell.det_d] = r0
 
-					// Scale-invariant orientation & non-degeneracy guard:
-					// |det_r| > 1e-18 AND |det_d| > 1e-18 AND same sign (sign bits equal)
-					a0 = mem64[stack + frame.det_r]
-					invoke fm.abs
-					a0 := r0
-					movi @a1, WC_F64_DET_EPS
-					invoke fm.cmp_gt
-					if r0 ~= 0 then
-						a0 = mem64[stack + frame.det_d]
-						invoke fm.abs
-						a0 := r0
-						movi @a1, WC_F64_DET_EPS
-						invoke fm.cmp_gt
-						if r0 ~= 0 then
-							t0 = mem64[stack + frame.det_r]
-							t1 = mem64[stack + frame.det_d]
-							t0 ^= t1
-							t0 >>= 63
-							if t0 ~= 0 then
-								r0 = 0
+							// Scale-invariant orientation & non-degeneracy guard:
+							// |det_r| > 1e-18 AND |det_d| > 1e-18 AND same sign (sign bits equal)
+							a0 = mem64[stack + frame.det_r]
+							invoke fm.abs
+							a0 := r0
+							movi @a1, WC_F64_DET_EPS
+							invoke fm.cmp_gt
+							if r0 ~= 0 then
+								a0 = mem64[stack + frame.det_d]
+								invoke fm.abs
+								a0 := r0
+								movi @a1, WC_F64_DET_EPS
+								invoke fm.cmp_gt
+								if r0 ~= 0 then
+									t0 = mem64[stack + frame.det_r]
+									t1 = mem64[stack + frame.det_d]
+									t0 ^= t1
+									t0 >>= 63
+									if t0 ~= 0 then
+										r0 = 0
+									end
+								end
+							end
+
+							if r0 == 0 then
+								t0 = 0
+								mem32[tet + TetCell.flags] = t0:32
+								movi @t0, SDF_WARP_UNCERTIFIED
+								mem64[stack + frame.failed] = t0
+								// Terminate loop cleanly
+								idx = mem64[stack + frame.tc]
+							else
+								// d_inv = D_edge^-1
+								addr_stack @a0, frame.d_edge
+								a1 = mem64[stack + frame.det_d]
+								a2 = tet
+								a2 += TetCell.d_inv
+								invoke _wc_mat3_inv
+
+								// j_inv = R_edge * d_inv
+								addr_stack @a0, frame.r_edge
+								a1 = tet
+								a1 += TetCell.d_inv
+								a2 = tet
+								a2 += TetCell.j_inv
+								invoke _wc_mat3_mul
+
+								// lip_t = tight conservative spectral bound <= ||j_inv||_F
+								a0 = tet
+								a0 += TetCell.j_inv
+								invoke _wc_mat3_spectral
+								mem64[tet + TetCell.lip_t] = r0
+
+								// Update l_max = max(l_max, lip_t)
+								a1 = r0
+								a0 = mem64[stack + frame.l_max]
+								invoke fm.max
+								mem64[stack + frame.l_max] = r0
+
+								t0 = WC_FLAG_CERTIFIED
+								mem32[tet + TetCell.flags] = t0:32
+								idx += 1
 							end
 						end
+
+						t1 = mem64[stack + frame.tc]
 					end
-
-					if r0 == 0 then
-						t0 = 0
-						mem32[tet + TetCell.flags] = t0:32
-						movi @t0, SDF_WARP_UNCERTIFIED
-						mem64[stack + frame.failed] = t0
-						// Terminate loop cleanly
-						idx = mem64[stack + frame.tc]
-					else
-						// d_inv = D_edge^-1
-						addr_stack @a0, frame.d_edge
-						a1 = mem64[stack + frame.det_d]
-						a2 = tet
-						a2 += TetCell.d_inv
-						invoke _wc_mat3_inv
-
-						// j_inv = R_edge * d_inv
-						addr_stack @a0, frame.r_edge
-						a1 = tet
-						a1 += TetCell.d_inv
-						a2 = tet
-						a2 += TetCell.j_inv
-						invoke _wc_mat3_mul
-
-						// lip_t = tight conservative spectral bound <= ||j_inv||_F
-						a0 = tet
-						a0 += TetCell.j_inv
-						invoke _wc_mat3_spectral
-						mem64[tet + TetCell.lip_t] = r0
-
-						// Update l_max = max(l_max, lip_t)
-						a1 = r0
-						a0 = mem64[stack + frame.l_max]
-						invoke fm.max
-						mem64[stack + frame.l_max] = r0
-
-						t0 = WC_FLAG_CERTIFIED
-						mem32[tet + TetCell.flags] = t0:32
-						idx += 1
-					end
-					end
-
-					t1 = mem64[stack + frame.tc]
-				end
 				end
 
 				t0 = mem64[stack + frame.failed]

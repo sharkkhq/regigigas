@@ -230,58 +230,58 @@ run_tests:
 																	elseif r0 ~= 0 then
 																		r0 = 20
 																	else
-																	// 5. Regression: wal_intent_open honors root_fd != CWD!
-																	a0 = sys.AT_FDCWD
-																	addr @a1, s_sub_dir
-																	a2 = 493
-																	invoke os_fs.mkdirat
-																	a0 = sys.AT_FDCWD
-																	addr @a1, s_sub_dir
-																	movi @a2, sys.O_RDONLY | sys.O_DIRECTORY | sys.O_CLOEXEC
-																	a3 = 0
-																	invoke linux.openat
-																	if r0 <s 0 then
-																		r0 = 16
-																	else
-																		mem64[stack + frame.rfd] = r0
-																		a0 := r0
-																		addr @a1, s_wal_rel
-																		a2 = 0
-																		invoke os_fs.unlinkat
-																		a0 = iw
-																		a1 = mem64[stack + frame.rfd]
-																		invoke wiw.open
-																		if r0 ~= 0 then
-																			r0 = 17
+																		// 5. Regression: wal_intent_open honors root_fd != CWD!
+																		a0 = sys.AT_FDCWD
+																		addr @a1, s_sub_dir
+																		a2 = 493
+																		invoke os_fs.mkdirat
+																		a0 = sys.AT_FDCWD
+																		addr @a1, s_sub_dir
+																		movi @a2, sys.O_RDONLY | sys.O_DIRECTORY | sys.O_CLOEXEC
+																		a3 = 0
+																		invoke linux.openat
+																		if r0 <s 0 then
+																			r0 = 16
 																		else
-																			a0 = iw
-																			a1 = wiw.WalPhase.PREPARED
-																			a2 = 7
-																			addr @a3, s_art1
-																			a4 = 8
-																			invoke wiw.log
-																			a0 = iw
-																			invoke wiw.close
+																			mem64[stack + frame.rfd] = r0
+																			a0 := r0
+																			addr @a1, s_wal_rel
+																			a2 = 0
+																			invoke os_fs.unlinkat
 																			a0 = iw
 																			a1 = mem64[stack + frame.rfd]
 																			invoke wiw.open
-																			blen = mem64[iw + wiw.IntentWal.recovered_recs]
-																			a0 = iw
-																			invoke wiw.close
-																			a0 = mem64[stack + frame.rfd]
-																			invoke linux.close
-																			if blen ~= 1 then
-																				r0 = 18
+																			if r0 ~= 0 then
+																				r0 = 17
 																			else
-																				a0 = 1
-																				addr @a1, s_pass
-																				addr @a2, s_pass_end
-																				a2 -= a1
-																				invoke linux.write_all
-																				r0 = 0
+																				a0 = iw
+																				a1 = wiw.WalPhase.PREPARED
+																				a2 = 7
+																				addr @a3, s_art1
+																				a4 = 8
+																				invoke wiw.log
+																				a0 = iw
+																				invoke wiw.close
+																				a0 = iw
+																				a1 = mem64[stack + frame.rfd]
+																				invoke wiw.open
+																				blen = mem64[iw + wiw.IntentWal.recovered_recs]
+																				a0 = iw
+																				invoke wiw.close
+																				a0 = mem64[stack + frame.rfd]
+																				invoke linux.close
+																				if blen ~= 1 then
+																					r0 = 18
+																				else
+																					a0 = 1
+																					addr @a1, s_pass
+																					addr @a2, s_pass_end
+																					a2 -= a1
+																					invoke linux.write_all
+																					r0 = 0
+																				end
 																			end
 																		end
-																	end
 																	end
 																end
 															end
@@ -334,10 +334,10 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_iw:     reserve wiw.IntentWal, align=8
-	g_zeros:  reserve u8[32768], align=16
-	g_zbuf:   reserve u8[4096], align=16
-	g_outbuf: reserve u8[32768], align=16
-	g_dscr:   reserve u8[8192], align=16
+g_iw:     reserve wiw.IntentWal, align=8
+g_zeros:  reserve u8[32768], align=16
+g_zbuf:   reserve u8[4096], align=16
+g_outbuf: reserve u8[32768], align=16
+g_dscr:   reserve u8[8192], align=16
 mem_end:
 end

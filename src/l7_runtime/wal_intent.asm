@@ -198,40 +198,40 @@ open:
 								a1 = mem32[a0 + IntentRecord.phase]
 								a2 = mem64[a0 + IntentRecord.rev_id]
 								match a1
-								when WalPhase.PREPARED then
-									mem64[iw + IntentWal.last_prepared] = a2
-									if pend_n <u 32 then
-										addr_stack @a3, frame.pending
-										t1 = pend_n
-										t1 <<= 3
-										mem64[a3 + t1] = a2
-										pend_n += 1
-									else
-										pend_ovf += 1
-									end
-								when WalPhase.COMMITTED then
-									mem64[iw + IntentWal.last_committed] = a2
-								when WalPhase.APPLIED then
-									mem64[iw + IntentWal.last_applied] = a2
-									// Match & remove one pending PREPARED intent for this rev_id
-									addr_stack @a3, frame.pending
-									a4 = 0
-									while a4 <u pend_n do
-										t1 = a4
-										t1 <<= 3
-										a0 = mem64[a3 + t1]
-										if a0 == a2 then
-											pend_n -= 1
-											if a4 <u pend_n then
-												a0 = pend_n
-												a0 <<= 3
-												a0 = mem64[a3 + a0]
-												mem64[a3 + t1] = a0
-											end
-											break
+									when WalPhase.PREPARED then
+										mem64[iw + IntentWal.last_prepared] = a2
+										if pend_n <u 32 then
+											addr_stack @a3, frame.pending
+											t1 = pend_n
+											t1 <<= 3
+											mem64[a3 + t1] = a2
+											pend_n += 1
+										else
+											pend_ovf += 1
 										end
-										a4 += 1
-									end
+									when WalPhase.COMMITTED then
+										mem64[iw + IntentWal.last_committed] = a2
+									when WalPhase.APPLIED then
+										mem64[iw + IntentWal.last_applied] = a2
+										// Match & remove one pending PREPARED intent for this rev_id
+										addr_stack @a3, frame.pending
+										a4 = 0
+										while a4 <u pend_n do
+											t1 = a4
+											t1 <<= 3
+											a0 = mem64[a3 + t1]
+											if a0 == a2 then
+												pend_n -= 1
+												if a4 <u pend_n then
+													a0 = pend_n
+													a0 <<= 3
+													a0 = mem64[a3 + a0]
+													mem64[a3 + t1] = a0
+												end
+												break
+											end
+											a4 += 1
+										end
 								end
 							end
 

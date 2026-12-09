@@ -261,72 +261,72 @@ _seq_blend_chan:
 			da = a4
 
 			match tk
-			when SEQ_TRANS_ADD, SEQ_TRANS_GLOW then
-				t0 = sc
-				t0 *= ea
-				t0 >>= 8
-				t0 += dc
-				if t0 >s 255 then
-					t0 = 255
-				end
-				r0 = t0
-			when SEQ_TRANS_SUBTRACT then
-				t0 = sc
-				t0 *= ea
-				t0 >>= 8
-				t1 = dc
-				t1 -= t0
-				if t1 <s 0 then
-					t1 = 0
-				end
-				r0 = t1
-			when SEQ_TRANS_MULTIPLY then
-				// Exact floor((dc * sc) / 255) = ((prod + 1 + (prod >> 8)) >> 8) for 0..65025
-				t0 = dc
-				t0 *= sc
-				t1 = t0
-				t1 >>= 8
-				t0 += t1
-				t0 += 1
-				t0 >>= 8
-				// Blend dc toward mul_c by effa
-				t0 *= ea
-				t1 = 256
-				t1 -= ea
-				t1 *= dc
-				t0 += t1
-				t0 >>= 8
-				r0 = t0
-			when SEQ_TRANS_ALPHA_UNDER then
-				if da <u 255 then
-					t0 = da
-					t0 >>= 7
-					t0 += da
-					t1 = 256
+				when SEQ_TRANS_ADD, SEQ_TRANS_GLOW then
+					t0 = sc
+					t0 *= ea
+					t0 >>= 8
+					t0 += dc
+					if t0 >s 255 then
+						t0 = 255
+					end
+					r0 = t0
+				when SEQ_TRANS_SUBTRACT then
+					t0 = sc
+					t0 *= ea
+					t0 >>= 8
+					t1 = dc
 					t1 -= t0
-					t1 *= ea
+					if t1 <s 0 then
+						t1 = 0
+					end
+					r0 = t1
+				when SEQ_TRANS_MULTIPLY then
+					// Exact floor((dc * sc) / 255) = ((prod + 1 + (prod >> 8)) >> 8) for 0..65025
+					t0 = dc
+					t0 *= sc
+					t1 = t0
 					t1 >>= 8
-					// ua in t1
-					t0 = 256
-					t0 -= t1
-					t0 *= dc
-					t1 *= sc
+					t0 += t1
+					t0 += 1
+					t0 >>= 8
+					// Blend dc toward mul_c by effa
+					t0 *= ea
+					t1 = 256
+					t1 -= ea
+					t1 *= dc
 					t0 += t1
 					t0 >>= 8
 					r0 = t0
+				when SEQ_TRANS_ALPHA_UNDER then
+					if da <u 255 then
+						t0 = da
+						t0 >>= 7
+						t0 += da
+						t1 = 256
+						t1 -= t0
+						t1 *= ea
+						t1 >>= 8
+						// ua in t1
+						t0 = 256
+						t0 -= t1
+						t0 *= dc
+						t1 *= sc
+						t0 += t1
+						t0 >>= 8
+						r0 = t0
+					else
+						r0 = dc
+					end
 				else
-					r0 = dc
-				end
-			else
-				// Standard alpha-over / cross / wipe / gamma-cross / fallback
-				t0 = 256
-				t0 -= ea
-				t0 *= dc
-				t1 = sc
-				t1 *= ea
-				t0 += t1
-				t0 >>= 8
-				r0 = t0
+					// Standard alpha-over / cross / wipe / gamma-cross / fallback
+					t0 = 256
+					t0 -= ea
+					t0 *= dc
+					t1 = sc
+					t1 *= ea
+					t0 += t1
+					t0 >>= 8
+					r0 = t0
 			end
 		end
 		ret
@@ -787,130 +787,130 @@ audio_dsp:
 			elseif cnt ~= 0 then
 				t0 = mem64[stack + frame.mkind]
 				match t0
-				when SEQ_MOD_EQ then
-					// 1-pole low-pass filter: y[i] = p0 * x[i] + (1 - p0) * y[i-1]
-					movi @a0, fm.F64_ONE
-					a1 = p0
-					invoke fm.sub
-					mem64[stack + frame.onem] = r0
-					t1 = fm.F64_ZERO
-					mem64[stack + frame.yprev] = t1
-
-					tmp = 0
-					while tmp <u cnt do
-						t0 = tmp
-						t0 <<= 3
-						a1 = mem64[sbuf + t0]
-						a0 = p0
-						invoke fm.mul
-						mem64[stack + frame.xval] = r0
-
-						a0 = mem64[stack + frame.onem]
-						a1 = mem64[stack + frame.yprev]
-						invoke fm.mul
-						a1 = r0
-						a0 = mem64[stack + frame.xval]
-						invoke fm.add
-
-						mem64[stack + frame.yprev] = r0
-						t0 = tmp
-						t0 <<= 3
-						mem64[sbuf + t0] = r0
-						tmp += 1
-					end
-				when SEQ_MOD_PITCH then
-					// Gain / scaling modulation: y[i] = x[i] * p0
-					tmp = 0
-					while tmp <u cnt do
-						t0 = tmp
-						t0 <<= 3
-						a0 = mem64[sbuf + t0]
+					when SEQ_MOD_EQ then
+						// 1-pole low-pass filter: y[i] = p0 * x[i] + (1 - p0) * y[i-1]
+						movi @a0, fm.F64_ONE
 						a1 = p0
-						invoke fm.mul
-						t0 = tmp
-						t0 <<= 3
-						mem64[sbuf + t0] = r0
-						tmp += 1
-					end
-				when SEQ_MOD_ECHO then
-					// Feedforward echo: y[i] = x[i] + p0 * x[i - SEQ_ECHO_DELAY]
-					// Reverse iteration preserves dry input x[i - delay] in-place!
-					if cnt >u SEQ_ECHO_DELAY then
-						tmp = cnt
-						tmp -= 1
-						while tmp >=u SEQ_ECHO_DELAY do
+						invoke fm.sub
+						mem64[stack + frame.onem] = r0
+						t1 = fm.F64_ZERO
+						mem64[stack + frame.yprev] = t1
+
+						tmp = 0
+						while tmp <u cnt do
 							t0 = tmp
-							t0 -= SEQ_ECHO_DELAY
 							t0 <<= 3
 							a1 = mem64[sbuf + t0]
 							a0 = p0
 							invoke fm.mul
+							mem64[stack + frame.xval] = r0
+
+							a0 = mem64[stack + frame.onem]
+							a1 = mem64[stack + frame.yprev]
+							invoke fm.mul
 							a1 = r0
-							t0 = tmp
-							t0 <<= 3
-							a0 = mem64[sbuf + t0]
+							a0 = mem64[stack + frame.xval]
 							invoke fm.add
+
+							mem64[stack + frame.yprev] = r0
 							t0 = tmp
 							t0 <<= 3
 							mem64[sbuf + t0] = r0
-							tmp -= 1
+							tmp += 1
 						end
-					end
-				else
-					// SEQ_MOD_COMPRESSOR (12): threshold p0 >= 0, ratio p1 > 0
-					// If |x| > p0: new_mag = p0 + (|x| - p0) / p1, preserving sign of x
-					a0 = p1
-					movi @a1, fm.F64_ZERO
-					invoke fm.cmp_le
-					if r0 ~= 0 then
-						t0 = abi0.REGI_ERR_INVAL
-						mem64[stack + frame.retv] = t0
+					when SEQ_MOD_PITCH then
+						// Gain / scaling modulation: y[i] = x[i] * p0
+						tmp = 0
+						while tmp <u cnt do
+							t0 = tmp
+							t0 <<= 3
+							a0 = mem64[sbuf + t0]
+							a1 = p0
+							invoke fm.mul
+							t0 = tmp
+							t0 <<= 3
+							mem64[sbuf + t0] = r0
+							tmp += 1
+						end
+					when SEQ_MOD_ECHO then
+						// Feedforward echo: y[i] = x[i] + p0 * x[i - SEQ_ECHO_DELAY]
+						// Reverse iteration preserves dry input x[i - delay] in-place!
+						if cnt >u SEQ_ECHO_DELAY then
+							tmp = cnt
+							tmp -= 1
+							while tmp >=u SEQ_ECHO_DELAY do
+								t0 = tmp
+								t0 -= SEQ_ECHO_DELAY
+								t0 <<= 3
+								a1 = mem64[sbuf + t0]
+								a0 = p0
+								invoke fm.mul
+								a1 = r0
+								t0 = tmp
+								t0 <<= 3
+								a0 = mem64[sbuf + t0]
+								invoke fm.add
+								t0 = tmp
+								t0 <<= 3
+								mem64[sbuf + t0] = r0
+								tmp -= 1
+							end
+						end
 					else
-						a0 = p0
+						// SEQ_MOD_COMPRESSOR (12): threshold p0 >= 0, ratio p1 > 0
+						// If |x| > p0: new_mag = p0 + (|x| - p0) / p1, preserving sign of x
+						a0 = p1
 						movi @a1, fm.F64_ZERO
-						invoke fm.cmp_lt
+						invoke fm.cmp_le
 						if r0 ~= 0 then
 							t0 = abi0.REGI_ERR_INVAL
 							mem64[stack + frame.retv] = t0
 						else
-							tmp = 0
-							while tmp <u cnt do
-								t0 = tmp
-								t0 <<= 3
-								a0 = mem64[sbuf + t0]
-								mem64[stack + frame.xval] = a0
-								invoke fm.abs
-								mem64[stack + frame.idx] = r0
-								a0 := r0
-								a1 = p0
-								invoke fm.cmp_gt
-								if r0 ~= 0 then
-									a0 = mem64[stack + frame.idx]
-									a1 = p0
-									invoke fm.sub
-									a0 := r0
-									a1 = p1
-									invoke fm.div
-									a1 = r0
-									a0 = p0
-									invoke fm.add
-
-									t1 = mem64[stack + frame.xval]
-									movi @t0, fm.F64_SIGN_MASK
-									t1 &= t0
-									if t1 ~= 0 then
-										a0 := r0
-										invoke fm.neg
-									end
-
+							a0 = p0
+							movi @a1, fm.F64_ZERO
+							invoke fm.cmp_lt
+							if r0 ~= 0 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.retv] = t0
+							else
+								tmp = 0
+								while tmp <u cnt do
 									t0 = tmp
 									t0 <<= 3
-									mem64[sbuf + t0] = r0
+									a0 = mem64[sbuf + t0]
+									mem64[stack + frame.xval] = a0
+									invoke fm.abs
+									mem64[stack + frame.idx] = r0
+									a0 := r0
+									a1 = p0
+									invoke fm.cmp_gt
+									if r0 ~= 0 then
+										a0 = mem64[stack + frame.idx]
+										a1 = p0
+										invoke fm.sub
+										a0 := r0
+										a1 = p1
+										invoke fm.div
+										a1 = r0
+										a0 = p0
+										invoke fm.add
+
+										t1 = mem64[stack + frame.xval]
+										movi @t0, fm.F64_SIGN_MASK
+										t1 &= t0
+										if t1 ~= 0 then
+											a0 := r0
+											invoke fm.neg
+										end
+
+										t0 = tmp
+										t0 <<= 3
+										mem64[sbuf + t0] = r0
+									end
+									tmp += 1
 								end
-								tmp += 1
 							end
 						end
-					end
 				end
 			end
 

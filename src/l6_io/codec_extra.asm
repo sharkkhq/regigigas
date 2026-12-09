@@ -79,7 +79,7 @@ s_svg_poly1_end:
 s_svg_close: byte "</g>\n</svg>\n"
 s_svg_close_end:
 
-// 3MF OPC Package Strings
+	// 3MF OPC Package Strings
 s_3mf_fn0:  byte "[Content_Types].xml"
 s_3mf_fn0_end:
 s_3mf_ct:   byte "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"model\" ContentType=\"application/vnd.ms-package.3dmanufacturing-3dmodel+xml\"/></Types>\n"

@@ -4,7 +4,6 @@
 org 0x400000
 
 import "std/elf64_exe.asm" as elf_exe
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/str.asm" as strings
 import "std/algo.asm" as algo
@@ -275,6 +274,6 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_scratch: reserve u8[4096], align=16
+g_scratch: reserve u8[4096], align=16
 mem_end:
 end

@@ -3059,29 +3059,29 @@ trace_closest:
 						a2 = mem64[stack + frame.ip]
 						t0 = mem32[a2 + RayInstance.kind]
 						match t0
-						when RAY_INST_TRI_MESH then
-							a0 = ray
-							addr_stack @a1, frame.rinv
-							a3 = i
-							a4 = 0
-							a5 = outh
-							invoke _pt_hit_tri_mesh
-						when RAY_INST_SDF then
-							a0 = ray
-							a1 = a2
-							a2 = i
-							a3 = outh
-							a4 = mem64[stack + frame.te]
-							a5 = mem64[stack + frame.tx]
-							invoke _pt_hit_sdf
-						when RAY_INST_VOXEL then
-							a0 = ray
-							a1 = a2
-							a2 = i
-							a3 = outh
-							a4 = mem64[stack + frame.te]
-							a5 = mem64[stack + frame.tx]
-							invoke _pt_hit_voxel
+							when RAY_INST_TRI_MESH then
+								a0 = ray
+								addr_stack @a1, frame.rinv
+								a3 = i
+								a4 = 0
+								a5 = outh
+								invoke _pt_hit_tri_mesh
+							when RAY_INST_SDF then
+								a0 = ray
+								a1 = a2
+								a2 = i
+								a3 = outh
+								a4 = mem64[stack + frame.te]
+								a5 = mem64[stack + frame.tx]
+								invoke _pt_hit_sdf
+							when RAY_INST_VOXEL then
+								a0 = ray
+								a1 = a2
+								a2 = i
+								a3 = outh
+								a4 = mem64[stack + frame.te]
+								a5 = mem64[stack + frame.tx]
+								invoke _pt_hit_voxel
 						end
 					end
 					i += 1
@@ -3171,34 +3171,34 @@ trace_closest:
 										a2 = mem64[stack + frame.ip]
 										t0 = mem32[a2 + RayInstance.kind]
 										match t0
-										when RAY_INST_TRI_MESH then
-											a0 = ray
-											addr_stack @a1, frame.rinv
-											a3 = i
-											// Pass &blas_table[i]
-											a4 = i
-											t0 = 24
-											a4 *= t0
-											t0 = mem64[sc + PtScene.blas_table]
-											a4 += t0
-											a5 = outh
-											invoke _pt_hit_tri_mesh
-										when RAY_INST_SDF then
-											a0 = ray
-											a1 = a2
-											a2 = i
-											a3 = outh
-											a4 = mem64[stack + frame.te]
-											a5 = mem64[stack + frame.tx]
-											invoke _pt_hit_sdf
-										when RAY_INST_VOXEL then
-											a0 = ray
-											a1 = a2
-											a2 = i
-											a3 = outh
-											a4 = mem64[stack + frame.te]
-											a5 = mem64[stack + frame.tx]
-											invoke _pt_hit_voxel
+											when RAY_INST_TRI_MESH then
+												a0 = ray
+												addr_stack @a1, frame.rinv
+												a3 = i
+												// Pass &blas_table[i]
+												a4 = i
+												t0 = 24
+												a4 *= t0
+												t0 = mem64[sc + PtScene.blas_table]
+												a4 += t0
+												a5 = outh
+												invoke _pt_hit_tri_mesh
+											when RAY_INST_SDF then
+												a0 = ray
+												a1 = a2
+												a2 = i
+												a3 = outh
+												a4 = mem64[stack + frame.te]
+												a5 = mem64[stack + frame.tx]
+												invoke _pt_hit_sdf
+											when RAY_INST_VOXEL then
+												a0 = ray
+												a1 = a2
+												a2 = i
+												a3 = outh
+												a4 = mem64[stack + frame.te]
+												a5 = mem64[stack + frame.tx]
+												invoke _pt_hit_voxel
 										end
 									end
 									t0 = mem64[stack + frame.k]

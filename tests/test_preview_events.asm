@@ -5,7 +5,6 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
@@ -530,10 +529,10 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_store:  reserve store.Store, align=64
-	g_bus:    reserve pev.PreviewBus, align=64
-	g_lease:  reserve pev.ViewerLease, align=8
-	g_layout: reserve pev.PreviewLayout, align=64
-	g_tx:     reserve store.StoreTx, align=8
+g_store:  reserve store.Store, align=64
+g_bus:    reserve pev.PreviewBus, align=64
+g_lease:  reserve pev.ViewerLease, align=8
+g_layout: reserve pev.PreviewLayout, align=64
+g_tx:     reserve store.StoreTx, align=8
 mem_end:
 end

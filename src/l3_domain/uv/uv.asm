@@ -251,18 +251,18 @@ smart_box_unwrap:
 
 				// Track bitmask of used charts (0..5)
 				match t0
-				when 0 then
-					a0 = 1
-				when 1 then
-					a0 = 2
-				when 2 then
-					a0 = 4
-				when 3 then
-					a0 = 8
-				when 4 then
-					a0 = 16
-				else
-					a0 = 32
+					when 0 then
+						a0 = 1
+					when 1 then
+						a0 = 2
+					when 2 then
+						a0 = 4
+					when 3 then
+						a0 = 8
+					when 4 then
+						a0 = 16
+					else
+						a0 = 32
 				end
 				t1 = mem64[stack + frame.used]
 				t1 |= a0

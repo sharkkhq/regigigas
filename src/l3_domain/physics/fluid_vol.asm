@@ -1999,694 +1999,694 @@ vol_apply_op:
 					//   3 = pointwise unary/binary
 					t0 = 3
 					match kind
-					when VolOp.ADVECT, VolOp.DIVERGENCE, VolOp.POISSON then
-						t0 = 0
-					when VolOp.CURL, VolOp.GRADIENT, VolOp.LAPLACIAN, VolOp.DILATE, VolOp.ERODE, VolOp.SMOOTH_MEAN, VolOp.SMOOTH_GAUSS, VolOp.SMOOTH_MEDIAN, VolOp.CURVATURE, VolOp.BLUR then
-						t0 = 1
-					when VolOp.SAMPLE, VolOp.READ, VolOp.INFO, VolOp.GRID_TO_MESH then
-						t0 = 2
+						when VolOp.ADVECT, VolOp.DIVERGENCE, VolOp.POISSON then
+							t0 = 0
+						when VolOp.CURL, VolOp.GRADIENT, VolOp.LAPLACIAN, VolOp.DILATE, VolOp.ERODE, VolOp.SMOOTH_MEAN, VolOp.SMOOTH_GAUSS, VolOp.SMOOTH_MEDIAN, VolOp.CURVATURE, VolOp.BLUR then
+							t0 = 1
+						when VolOp.SAMPLE, VolOp.READ, VolOp.INFO, VolOp.GRID_TO_MESH then
+							t0 = 2
 					end
 
 					// ---- Group 0: Fluid / Solver Dispatch Ops ----
 					match t0
-					when 0 then
-						if kind == VolOp.ADVECT then
-							a1 = mem64[stack + frame.param_v]
-							if a1 == 0 then
-								movi @a1, FV_F64_DEFAULT_DT
+						when 0 then
+							if kind == VolOp.ADVECT then
+								a1 = mem64[stack + frame.param_v]
+								if a1 == 0 then
+									movi @a1, FV_F64_DEFAULT_DT
+								end
+								a0 = dst
+								invoke advect_scalar
+							elseif kind == VolOp.DIVERGENCE then
+								a0 = dst
+								invoke _fv_compute_div
+								a0 = d_ptr
+								a1 = mem64[dst + FluidGrid.div_p]
+								a2 = mem64[stack + frame.arr_bytes]
+								invoke mem.copy
+							else
+								// VOP_POISSON
+								a0 = mem64[stack + frame.param_v]
+								invoke fm.to_i64_trunc
+								if r0 <=s 0 then
+									r0 = 12
+								elseif r0 >s 64 then
+									r0 = 64
+								end
+								a1 = r0
+								a0 = dst
+								invoke project
 							end
-							a0 = dst
-							invoke advect_scalar
-						elseif kind == VolOp.DIVERGENCE then
-							a0 = dst
-							invoke _fv_compute_div
-							a0 = d_ptr
-							a1 = mem64[dst + FluidGrid.div_p]
-							a2 = mem64[stack + frame.arr_bytes]
-							invoke mem.copy
-						else
-							// VOP_POISSON
-							a0 = mem64[stack + frame.param_v]
-							invoke fm.to_i64_trunc
-							if r0 <=s 0 then
-								r0 = 12
-							elseif r0 >s 64 then
-								r0 = 64
-							end
-							a1 = r0
-							a0 = dst
-							invoke project
-						end
-						r0 = abi0.REGI_OK
-					// ---- Group 1: 3D 6-Neighbor Stencil Ops ----
-					when 1 then
-						a0 = mem64[dst + FluidGrid.cell_size]
-						movi @a1, FV_F64_TWO
-						invoke fm.mul
-						mem64[stack + frame.two_dx] = r0
+							r0 = abi0.REGI_OK
+							// ---- Group 1: 3D 6-Neighbor Stencil Ops ----
+						when 1 then
+							a0 = mem64[dst + FluidGrid.cell_size]
+							movi @a1, FV_F64_TWO
+							invoke fm.mul
+							mem64[stack + frame.two_dx] = r0
 
-						a0 = mem64[dst + FluidGrid.cell_size]
-						a1 = a0
-						invoke fm.mul
-						mem64[stack + frame.dx2] = r0
+							a0 = mem64[dst + FluidGrid.cell_size]
+							a1 = a0
+							invoke fm.mul
+							mem64[stack + frame.dx2] = r0
 
-						t0 = 0
-						mem64[stack + frame.iz] = t0
-						t1 = mem64[stack + frame.nz]
-						while t0 <u t1 do
 							t0 = 0
-							mem64[stack + frame.iy] = t0
-							t1 = mem64[stack + frame.ny]
+							mem64[stack + frame.iz] = t0
+							t1 = mem64[stack + frame.nz]
 							while t0 <u t1 do
 								t0 = 0
-								mem64[stack + frame.ix] = t0
-								t1 = mem64[stack + frame.nx]
+								mem64[stack + frame.iy] = t0
+								t1 = mem64[stack + frame.ny]
 								while t0 <u t1 do
-									// off_b = ((iz * ny + iy) * nx + ix) << 3
-									t0 = mem64[stack + frame.iz]
-									t1 = mem64[stack + frame.ny]
-									t0 *= t1
-									t1 = mem64[stack + frame.iy]
-									t0 += t1
+									t0 = 0
+									mem64[stack + frame.ix] = t0
 									t1 = mem64[stack + frame.nx]
-									t0 *= t1
-									t1 = mem64[stack + frame.ix]
-									t0 += t1
-									t0 <<= 3
-									mem64[stack + frame.off_b] = t0
-
-									// Sub-dispatch stencil: 0=DILATE/ERODE, 1=GRADIENT, 2=CURL, 3=6-neighbor sum
-									a1 = 3
-									match kind
-									when VolOp.DILATE, VolOp.ERODE then
-										a1 = 0
-									when VolOp.GRADIENT then
-										a1 = 1
-									when VolOp.CURL then
-										a1 = 2
-									end
-
-									match a1
-									when 0 then
-										a0 = mem64[d_ptr + t0]
-										mem64[stack + frame.acc] = a0
-
-										// -X
-										t0 = mem64[stack + frame.ix]
-										if t0 >u 0 then
-											t0 = mem64[stack + frame.off_b]
-											t0 -= 8
-											a0 = mem64[stack + frame.acc]
-											a1 = mem64[d_ptr + t0]
-											if kind == VolOp.DILATE then
-												invoke fm.max
-											else
-												invoke fm.min
-											end
-											mem64[stack + frame.acc] = r0
-										end
-										// +X
-										t0 = mem64[stack + frame.ix]
-										t0 += 1
-										t1 = mem64[stack + frame.nx]
-										if t0 <u t1 then
-											t0 = mem64[stack + frame.off_b]
-											t0 += 8
-											a0 = mem64[stack + frame.acc]
-											a1 = mem64[d_ptr + t0]
-											if kind == VolOp.DILATE then
-												invoke fm.max
-											else
-												invoke fm.min
-											end
-											mem64[stack + frame.acc] = r0
-										end
-										// -Y
-										t0 = mem64[stack + frame.iy]
-										if t0 >u 0 then
-											t0 = mem64[stack + frame.off_b]
-											t1 = mem64[stack + frame.sy]
-											t0 -= t1
-											a0 = mem64[stack + frame.acc]
-											a1 = mem64[d_ptr + t0]
-											if kind == VolOp.DILATE then
-												invoke fm.max
-											else
-												invoke fm.min
-											end
-											mem64[stack + frame.acc] = r0
-										end
-										// +Y
-										t0 = mem64[stack + frame.iy]
-										t0 += 1
+									while t0 <u t1 do
+										// off_b = ((iz * ny + iy) * nx + ix) << 3
+										t0 = mem64[stack + frame.iz]
 										t1 = mem64[stack + frame.ny]
-										if t0 <u t1 then
-											t0 = mem64[stack + frame.off_b]
-											t1 = mem64[stack + frame.sy]
-											t0 += t1
-											a0 = mem64[stack + frame.acc]
-											a1 = mem64[d_ptr + t0]
-											if kind == VolOp.DILATE then
-												invoke fm.max
-											else
-												invoke fm.min
-											end
-											mem64[stack + frame.acc] = r0
-										end
-										// -Z
-										t0 = mem64[stack + frame.iz]
-										if t0 >u 0 then
-											t0 = mem64[stack + frame.off_b]
-											t1 = mem64[stack + frame.sz]
-											t0 -= t1
-											a0 = mem64[stack + frame.acc]
-											a1 = mem64[d_ptr + t0]
-											if kind == VolOp.DILATE then
-												invoke fm.max
-											else
-												invoke fm.min
-											end
-											mem64[stack + frame.acc] = r0
-										end
-										// +Z
-										t0 = mem64[stack + frame.iz]
-										t0 += 1
-										t1 = mem64[stack + frame.nz]
-										if t0 <u t1 then
-											t0 = mem64[stack + frame.off_b]
-											t1 = mem64[stack + frame.sz]
-											t0 += t1
-											a0 = mem64[stack + frame.acc]
-											a1 = mem64[d_ptr + t0]
-											if kind == VolOp.DILATE then
-												invoke fm.max
-											else
-												invoke fm.min
-											end
-											mem64[stack + frame.acc] = r0
-										end
-										t0 = mem64[dst + FluidGrid.dens_tmp]
-										t1 = mem64[stack + frame.off_b]
-										a0 = mem64[stack + frame.acc]
-										mem64[t0 + t1] = a0
-									when 1 then
-										// Central-diff |grad(dens)| (clamped at boundaries)
-										// gx = (d[x+1] - d[x-1]) / (2*dx)
-										t0 = mem64[stack + frame.off_b]
-										a0 = mem64[d_ptr + t0]
-										t1 = mem64[stack + frame.ix]
-										t1 += 1
-										a2 = mem64[stack + frame.nx]
-										if t1 <u a2 then
-											t0 += 8
-											a0 = mem64[d_ptr + t0]
-										end
-										t0 = mem64[stack + frame.off_b]
-										a1 = mem64[d_ptr + t0]
-										t1 = mem64[stack + frame.ix]
-										if t1 >u 0 then
-											t0 -= 8
-											a1 = mem64[d_ptr + t0]
-										end
-										invoke fm.sub
-										a0 := r0
-										a1 = mem64[stack + frame.two_dx]
-										invoke fm.div
-										a0 := r0
-										a1 = r0
-										invoke fm.mul
-										mem64[stack + frame.gx] = r0
-
-										// gy
-										t0 = mem64[stack + frame.off_b]
-										a0 = mem64[d_ptr + t0]
+										t0 *= t1
 										t1 = mem64[stack + frame.iy]
-										t1 += 1
-										a2 = mem64[stack + frame.ny]
-										if t1 <u a2 then
-											a2 = mem64[stack + frame.sy]
-											t0 += a2
-											a0 = mem64[d_ptr + t0]
-										end
-										t0 = mem64[stack + frame.off_b]
-										a1 = mem64[d_ptr + t0]
-										t1 = mem64[stack + frame.iy]
-										if t1 >u 0 then
-											a2 = mem64[stack + frame.sy]
-											t0 -= a2
-											a1 = mem64[d_ptr + t0]
-										end
-										invoke fm.sub
-										a0 := r0
-										a1 = mem64[stack + frame.two_dx]
-										invoke fm.div
-										a0 := r0
-										a1 = r0
-										invoke fm.mul
-										mem64[stack + frame.gy] = r0
-
-										// gz
-										t0 = mem64[stack + frame.off_b]
-										a0 = mem64[d_ptr + t0]
-										t1 = mem64[stack + frame.iz]
-										t1 += 1
-										a2 = mem64[stack + frame.nz]
-										if t1 <u a2 then
-											a2 = mem64[stack + frame.sz]
-											t0 += a2
-											a0 = mem64[d_ptr + t0]
-										end
-										t0 = mem64[stack + frame.off_b]
-										a1 = mem64[d_ptr + t0]
-										t1 = mem64[stack + frame.iz]
-										if t1 >u 0 then
-											a2 = mem64[stack + frame.sz]
-											t0 -= a2
-											a1 = mem64[d_ptr + t0]
-										end
-										invoke fm.sub
-										a0 := r0
-										a1 = mem64[stack + frame.two_dx]
-										invoke fm.div
-										a0 := r0
-										a1 = r0
-										invoke fm.mul
-										a1 = r0
-										a0 = mem64[stack + frame.gx]
-										invoke fm.add
-										a0 := r0
-										a1 = mem64[stack + frame.gy]
-										invoke fm.add
-										a0 := r0
-										invoke fm.sqrt
-										t0 = mem64[dst + FluidGrid.dens_tmp]
-										t1 = mem64[stack + frame.off_b]
-										mem64[t0 + t1] = r0
-									when 2 then
-										// Curl magnitude |curl(v)| on interior cells (0 on boundary)
-										a0 = 0
-										t0 = mem64[stack + frame.ix]
+										t0 += t1
 										t1 = mem64[stack + frame.nx]
-										t1 -= 1
-										if t0 >u 0 then
-											if t0 <u t1 then
+										t0 *= t1
+										t1 = mem64[stack + frame.ix]
+										t0 += t1
+										t0 <<= 3
+										mem64[stack + frame.off_b] = t0
+
+										// Sub-dispatch stencil: 0=DILATE/ERODE, 1=GRADIENT, 2=CURL, 3=6-neighbor sum
+										a1 = 3
+										match kind
+											when VolOp.DILATE, VolOp.ERODE then
+												a1 = 0
+											when VolOp.GRADIENT then
+												a1 = 1
+											when VolOp.CURL then
+												a1 = 2
+										end
+
+										match a1
+											when 0 then
+												a0 = mem64[d_ptr + t0]
+												mem64[stack + frame.acc] = a0
+
+												// -X
+												t0 = mem64[stack + frame.ix]
+												if t0 >u 0 then
+													t0 = mem64[stack + frame.off_b]
+													t0 -= 8
+													a0 = mem64[stack + frame.acc]
+													a1 = mem64[d_ptr + t0]
+													if kind == VolOp.DILATE then
+														invoke fm.max
+													else
+														invoke fm.min
+													end
+													mem64[stack + frame.acc] = r0
+												end
+												// +X
+												t0 = mem64[stack + frame.ix]
+												t0 += 1
+												t1 = mem64[stack + frame.nx]
+												if t0 <u t1 then
+													t0 = mem64[stack + frame.off_b]
+													t0 += 8
+													a0 = mem64[stack + frame.acc]
+													a1 = mem64[d_ptr + t0]
+													if kind == VolOp.DILATE then
+														invoke fm.max
+													else
+														invoke fm.min
+													end
+													mem64[stack + frame.acc] = r0
+												end
+												// -Y
 												t0 = mem64[stack + frame.iy]
+												if t0 >u 0 then
+													t0 = mem64[stack + frame.off_b]
+													t1 = mem64[stack + frame.sy]
+													t0 -= t1
+													a0 = mem64[stack + frame.acc]
+													a1 = mem64[d_ptr + t0]
+													if kind == VolOp.DILATE then
+														invoke fm.max
+													else
+														invoke fm.min
+													end
+													mem64[stack + frame.acc] = r0
+												end
+												// +Y
+												t0 = mem64[stack + frame.iy]
+												t0 += 1
 												t1 = mem64[stack + frame.ny]
+												if t0 <u t1 then
+													t0 = mem64[stack + frame.off_b]
+													t1 = mem64[stack + frame.sy]
+													t0 += t1
+													a0 = mem64[stack + frame.acc]
+													a1 = mem64[d_ptr + t0]
+													if kind == VolOp.DILATE then
+														invoke fm.max
+													else
+														invoke fm.min
+													end
+													mem64[stack + frame.acc] = r0
+												end
+												// -Z
+												t0 = mem64[stack + frame.iz]
+												if t0 >u 0 then
+													t0 = mem64[stack + frame.off_b]
+													t1 = mem64[stack + frame.sz]
+													t0 -= t1
+													a0 = mem64[stack + frame.acc]
+													a1 = mem64[d_ptr + t0]
+													if kind == VolOp.DILATE then
+														invoke fm.max
+													else
+														invoke fm.min
+													end
+													mem64[stack + frame.acc] = r0
+												end
+												// +Z
+												t0 = mem64[stack + frame.iz]
+												t0 += 1
+												t1 = mem64[stack + frame.nz]
+												if t0 <u t1 then
+													t0 = mem64[stack + frame.off_b]
+													t1 = mem64[stack + frame.sz]
+													t0 += t1
+													a0 = mem64[stack + frame.acc]
+													a1 = mem64[d_ptr + t0]
+													if kind == VolOp.DILATE then
+														invoke fm.max
+													else
+														invoke fm.min
+													end
+													mem64[stack + frame.acc] = r0
+												end
+												t0 = mem64[dst + FluidGrid.dens_tmp]
+												t1 = mem64[stack + frame.off_b]
+												a0 = mem64[stack + frame.acc]
+												mem64[t0 + t1] = a0
+											when 1 then
+												// Central-diff |grad(dens)| (clamped at boundaries)
+												// gx = (d[x+1] - d[x-1]) / (2*dx)
+												t0 = mem64[stack + frame.off_b]
+												a0 = mem64[d_ptr + t0]
+												t1 = mem64[stack + frame.ix]
+												t1 += 1
+												a2 = mem64[stack + frame.nx]
+												if t1 <u a2 then
+													t0 += 8
+													a0 = mem64[d_ptr + t0]
+												end
+												t0 = mem64[stack + frame.off_b]
+												a1 = mem64[d_ptr + t0]
+												t1 = mem64[stack + frame.ix]
+												if t1 >u 0 then
+													t0 -= 8
+													a1 = mem64[d_ptr + t0]
+												end
+												invoke fm.sub
+												a0 := r0
+												a1 = mem64[stack + frame.two_dx]
+												invoke fm.div
+												a0 := r0
+												a1 = r0
+												invoke fm.mul
+												mem64[stack + frame.gx] = r0
+
+												// gy
+												t0 = mem64[stack + frame.off_b]
+												a0 = mem64[d_ptr + t0]
+												t1 = mem64[stack + frame.iy]
+												t1 += 1
+												a2 = mem64[stack + frame.ny]
+												if t1 <u a2 then
+													a2 = mem64[stack + frame.sy]
+													t0 += a2
+													a0 = mem64[d_ptr + t0]
+												end
+												t0 = mem64[stack + frame.off_b]
+												a1 = mem64[d_ptr + t0]
+												t1 = mem64[stack + frame.iy]
+												if t1 >u 0 then
+													a2 = mem64[stack + frame.sy]
+													t0 -= a2
+													a1 = mem64[d_ptr + t0]
+												end
+												invoke fm.sub
+												a0 := r0
+												a1 = mem64[stack + frame.two_dx]
+												invoke fm.div
+												a0 := r0
+												a1 = r0
+												invoke fm.mul
+												mem64[stack + frame.gy] = r0
+
+												// gz
+												t0 = mem64[stack + frame.off_b]
+												a0 = mem64[d_ptr + t0]
+												t1 = mem64[stack + frame.iz]
+												t1 += 1
+												a2 = mem64[stack + frame.nz]
+												if t1 <u a2 then
+													a2 = mem64[stack + frame.sz]
+													t0 += a2
+													a0 = mem64[d_ptr + t0]
+												end
+												t0 = mem64[stack + frame.off_b]
+												a1 = mem64[d_ptr + t0]
+												t1 = mem64[stack + frame.iz]
+												if t1 >u 0 then
+													a2 = mem64[stack + frame.sz]
+													t0 -= a2
+													a1 = mem64[d_ptr + t0]
+												end
+												invoke fm.sub
+												a0 := r0
+												a1 = mem64[stack + frame.two_dx]
+												invoke fm.div
+												a0 := r0
+												a1 = r0
+												invoke fm.mul
+												a1 = r0
+												a0 = mem64[stack + frame.gx]
+												invoke fm.add
+												a0 := r0
+												a1 = mem64[stack + frame.gy]
+												invoke fm.add
+												a0 := r0
+												invoke fm.sqrt
+												t0 = mem64[dst + FluidGrid.dens_tmp]
+												t1 = mem64[stack + frame.off_b]
+												mem64[t0 + t1] = r0
+											when 2 then
+												// Curl magnitude |curl(v)| on interior cells (0 on boundary)
+												a0 = 0
+												t0 = mem64[stack + frame.ix]
+												t1 = mem64[stack + frame.nx]
 												t1 -= 1
 												if t0 >u 0 then
 													if t0 <u t1 then
-														t0 = mem64[stack + frame.iz]
-														t1 = mem64[stack + frame.nz]
+														t0 = mem64[stack + frame.iy]
+														t1 = mem64[stack + frame.ny]
 														t1 -= 1
 														if t0 >u 0 then
 															if t0 <u t1 then
-																// cx = (vz[y+1]-vz[y-1] - (vy[z+1]-vy[z-1])) / (2*dx)
-																t0 = mem64[stack + frame.off_b]
-																t1 = mem64[stack + frame.sy]
-																a2 = mem64[dst + FluidGrid.vz]
-																a3 = t0
-																a3 += t1
-																a0 = mem64[a2 + a3]
-																a3 = t0
-																a3 -= t1
-																a1 = mem64[a2 + a3]
-																invoke fm.sub
-																mem64[stack + frame.tmp_v] = r0
+																t0 = mem64[stack + frame.iz]
+																t1 = mem64[stack + frame.nz]
+																t1 -= 1
+																if t0 >u 0 then
+																	if t0 <u t1 then
+																		// cx = (vz[y+1]-vz[y-1] - (vy[z+1]-vy[z-1])) / (2*dx)
+																		t0 = mem64[stack + frame.off_b]
+																		t1 = mem64[stack + frame.sy]
+																		a2 = mem64[dst + FluidGrid.vz]
+																		a3 = t0
+																		a3 += t1
+																		a0 = mem64[a2 + a3]
+																		a3 = t0
+																		a3 -= t1
+																		a1 = mem64[a2 + a3]
+																		invoke fm.sub
+																		mem64[stack + frame.tmp_v] = r0
 
-																t0 = mem64[stack + frame.off_b]
-																t1 = mem64[stack + frame.sz]
-																a2 = mem64[dst + FluidGrid.vy]
-																a3 = t0
-																a3 += t1
-																a0 = mem64[a2 + a3]
-																a3 = t0
-																a3 -= t1
-																a1 = mem64[a2 + a3]
-																invoke fm.sub
-																a1 = r0
-																a0 = mem64[stack + frame.tmp_v]
-																invoke fm.sub
-																a0 := r0
-																a1 = mem64[stack + frame.two_dx]
-																invoke fm.div
-																a0 := r0
-																a1 = r0
-																invoke fm.mul
-																mem64[stack + frame.gx] = r0
+																		t0 = mem64[stack + frame.off_b]
+																		t1 = mem64[stack + frame.sz]
+																		a2 = mem64[dst + FluidGrid.vy]
+																		a3 = t0
+																		a3 += t1
+																		a0 = mem64[a2 + a3]
+																		a3 = t0
+																		a3 -= t1
+																		a1 = mem64[a2 + a3]
+																		invoke fm.sub
+																		a1 = r0
+																		a0 = mem64[stack + frame.tmp_v]
+																		invoke fm.sub
+																		a0 := r0
+																		a1 = mem64[stack + frame.two_dx]
+																		invoke fm.div
+																		a0 := r0
+																		a1 = r0
+																		invoke fm.mul
+																		mem64[stack + frame.gx] = r0
 
-																// cy = (vx[z+1]-vx[z-1] - (vz[x+1]-vz[x-1])) / (2*dx)
-																t0 = mem64[stack + frame.off_b]
-																t1 = mem64[stack + frame.sz]
-																a2 = mem64[dst + FluidGrid.vx]
-																a3 = t0
-																a3 += t1
-																a0 = mem64[a2 + a3]
-																a3 = t0
-																a3 -= t1
-																a1 = mem64[a2 + a3]
-																invoke fm.sub
-																mem64[stack + frame.tmp_v] = r0
+																		// cy = (vx[z+1]-vx[z-1] - (vz[x+1]-vz[x-1])) / (2*dx)
+																		t0 = mem64[stack + frame.off_b]
+																		t1 = mem64[stack + frame.sz]
+																		a2 = mem64[dst + FluidGrid.vx]
+																		a3 = t0
+																		a3 += t1
+																		a0 = mem64[a2 + a3]
+																		a3 = t0
+																		a3 -= t1
+																		a1 = mem64[a2 + a3]
+																		invoke fm.sub
+																		mem64[stack + frame.tmp_v] = r0
 
-																t0 = mem64[stack + frame.off_b]
-																a2 = mem64[dst + FluidGrid.vz]
-																a3 = t0
-																a3 += 8
-																a0 = mem64[a2 + a3]
-																a3 = t0
-																a3 -= 8
-																a1 = mem64[a2 + a3]
-																invoke fm.sub
-																a1 = r0
-																a0 = mem64[stack + frame.tmp_v]
-																invoke fm.sub
-																a0 := r0
-																a1 = mem64[stack + frame.two_dx]
-																invoke fm.div
-																a0 := r0
-																a1 = r0
-																invoke fm.mul
-																mem64[stack + frame.gy] = r0
+																		t0 = mem64[stack + frame.off_b]
+																		a2 = mem64[dst + FluidGrid.vz]
+																		a3 = t0
+																		a3 += 8
+																		a0 = mem64[a2 + a3]
+																		a3 = t0
+																		a3 -= 8
+																		a1 = mem64[a2 + a3]
+																		invoke fm.sub
+																		a1 = r0
+																		a0 = mem64[stack + frame.tmp_v]
+																		invoke fm.sub
+																		a0 := r0
+																		a1 = mem64[stack + frame.two_dx]
+																		invoke fm.div
+																		a0 := r0
+																		a1 = r0
+																		invoke fm.mul
+																		mem64[stack + frame.gy] = r0
 
-																// cz = (vy[x+1]-vy[x-1] - (vx[y+1]-vx[y-1])) / (2*dx)
-																t0 = mem64[stack + frame.off_b]
-																a2 = mem64[dst + FluidGrid.vy]
-																a3 = t0
-																a3 += 8
-																a0 = mem64[a2 + a3]
-																a3 = t0
-																a3 -= 8
-																a1 = mem64[a2 + a3]
-																invoke fm.sub
-																mem64[stack + frame.tmp_v] = r0
+																		// cz = (vy[x+1]-vy[x-1] - (vx[y+1]-vx[y-1])) / (2*dx)
+																		t0 = mem64[stack + frame.off_b]
+																		a2 = mem64[dst + FluidGrid.vy]
+																		a3 = t0
+																		a3 += 8
+																		a0 = mem64[a2 + a3]
+																		a3 = t0
+																		a3 -= 8
+																		a1 = mem64[a2 + a3]
+																		invoke fm.sub
+																		mem64[stack + frame.tmp_v] = r0
 
-																t0 = mem64[stack + frame.off_b]
-																t1 = mem64[stack + frame.sy]
-																a2 = mem64[dst + FluidGrid.vx]
-																a3 = t0
-																a3 += t1
-																a0 = mem64[a2 + a3]
-																a3 = t0
-																a3 -= t1
-																a1 = mem64[a2 + a3]
-																invoke fm.sub
-																a1 = r0
-																a0 = mem64[stack + frame.tmp_v]
-																invoke fm.sub
-																a0 := r0
-																a1 = mem64[stack + frame.two_dx]
-																invoke fm.div
-																a0 := r0
-																a1 = r0
-																invoke fm.mul
-																a1 = r0
-																a0 = mem64[stack + frame.gx]
-																invoke fm.add
-																a0 := r0
-																a1 = mem64[stack + frame.gy]
-																invoke fm.add
-																a0 := r0
-																invoke fm.sqrt
-																a0 := r0
+																		t0 = mem64[stack + frame.off_b]
+																		t1 = mem64[stack + frame.sy]
+																		a2 = mem64[dst + FluidGrid.vx]
+																		a3 = t0
+																		a3 += t1
+																		a0 = mem64[a2 + a3]
+																		a3 = t0
+																		a3 -= t1
+																		a1 = mem64[a2 + a3]
+																		invoke fm.sub
+																		a1 = r0
+																		a0 = mem64[stack + frame.tmp_v]
+																		invoke fm.sub
+																		a0 := r0
+																		a1 = mem64[stack + frame.two_dx]
+																		invoke fm.div
+																		a0 := r0
+																		a1 = r0
+																		invoke fm.mul
+																		a1 = r0
+																		a0 = mem64[stack + frame.gx]
+																		invoke fm.add
+																		a0 := r0
+																		a1 = mem64[stack + frame.gy]
+																		invoke fm.add
+																		a0 := r0
+																		invoke fm.sqrt
+																		a0 := r0
+																	end
+																end
 															end
 														end
 													end
 												end
-											end
-										end
-										t0 = mem64[dst + FluidGrid.dens_tmp]
-										t1 = mem64[stack + frame.off_b]
-										mem64[t0 + t1] = a0
-									else
-										// 6-neighbor sum (boundary-clamped to center cell)
-										// Used by SMOOTH_MEAN, BLUR, SMOOTH_MEDIAN, SMOOTH_GAUSS, LAPLACIAN, CURVATURE
-										t0 = mem64[stack + frame.off_b]
-										a0 = mem64[d_ptr + t0]
-										mem64[stack + frame.tmp_v] = a0
-										t1 = 0
-										mem64[stack + frame.acc] = t1
+												t0 = mem64[dst + FluidGrid.dens_tmp]
+												t1 = mem64[stack + frame.off_b]
+												mem64[t0 + t1] = a0
+											else
+												// 6-neighbor sum (boundary-clamped to center cell)
+												// Used by SMOOTH_MEAN, BLUR, SMOOTH_MEDIAN, SMOOTH_GAUSS, LAPLACIAN, CURVATURE
+												t0 = mem64[stack + frame.off_b]
+												a0 = mem64[d_ptr + t0]
+												mem64[stack + frame.tmp_v] = a0
+												t1 = 0
+												mem64[stack + frame.acc] = t1
 
-										// -X
-										t0 = mem64[stack + frame.off_b]
-										a1 = mem64[d_ptr + t0]
-										t1 = mem64[stack + frame.ix]
-										if t1 >u 0 then
-											t0 -= 8
-											a1 = mem64[d_ptr + t0]
-										end
-										a0 = mem64[stack + frame.acc]
-										invoke fm.add
-										mem64[stack + frame.acc] = r0
+												// -X
+												t0 = mem64[stack + frame.off_b]
+												a1 = mem64[d_ptr + t0]
+												t1 = mem64[stack + frame.ix]
+												if t1 >u 0 then
+													t0 -= 8
+													a1 = mem64[d_ptr + t0]
+												end
+												a0 = mem64[stack + frame.acc]
+												invoke fm.add
+												mem64[stack + frame.acc] = r0
 
-										// +X
-										t0 = mem64[stack + frame.off_b]
-										a1 = mem64[d_ptr + t0]
-										t1 = mem64[stack + frame.ix]
-										t1 += 1
-										a2 = mem64[stack + frame.nx]
-										if t1 <u a2 then
-											t0 += 8
-											a1 = mem64[d_ptr + t0]
-										end
-										a0 = mem64[stack + frame.acc]
-										invoke fm.add
-										mem64[stack + frame.acc] = r0
+												// +X
+												t0 = mem64[stack + frame.off_b]
+												a1 = mem64[d_ptr + t0]
+												t1 = mem64[stack + frame.ix]
+												t1 += 1
+												a2 = mem64[stack + frame.nx]
+												if t1 <u a2 then
+													t0 += 8
+													a1 = mem64[d_ptr + t0]
+												end
+												a0 = mem64[stack + frame.acc]
+												invoke fm.add
+												mem64[stack + frame.acc] = r0
 
-										// -Y
-										t0 = mem64[stack + frame.off_b]
-										a1 = mem64[d_ptr + t0]
-										t1 = mem64[stack + frame.iy]
-										if t1 >u 0 then
-											a2 = mem64[stack + frame.sy]
-											t0 -= a2
-											a1 = mem64[d_ptr + t0]
-										end
-										a0 = mem64[stack + frame.acc]
-										invoke fm.add
-										mem64[stack + frame.acc] = r0
+												// -Y
+												t0 = mem64[stack + frame.off_b]
+												a1 = mem64[d_ptr + t0]
+												t1 = mem64[stack + frame.iy]
+												if t1 >u 0 then
+													a2 = mem64[stack + frame.sy]
+													t0 -= a2
+													a1 = mem64[d_ptr + t0]
+												end
+												a0 = mem64[stack + frame.acc]
+												invoke fm.add
+												mem64[stack + frame.acc] = r0
 
-										// +Y
-										t0 = mem64[stack + frame.off_b]
-										a1 = mem64[d_ptr + t0]
-										t1 = mem64[stack + frame.iy]
-										t1 += 1
-										a2 = mem64[stack + frame.ny]
-										if t1 <u a2 then
-											a2 = mem64[stack + frame.sy]
-											t0 += a2
-											a1 = mem64[d_ptr + t0]
-										end
-										a0 = mem64[stack + frame.acc]
-										invoke fm.add
-										mem64[stack + frame.acc] = r0
+												// +Y
+												t0 = mem64[stack + frame.off_b]
+												a1 = mem64[d_ptr + t0]
+												t1 = mem64[stack + frame.iy]
+												t1 += 1
+												a2 = mem64[stack + frame.ny]
+												if t1 <u a2 then
+													a2 = mem64[stack + frame.sy]
+													t0 += a2
+													a1 = mem64[d_ptr + t0]
+												end
+												a0 = mem64[stack + frame.acc]
+												invoke fm.add
+												mem64[stack + frame.acc] = r0
 
-										// -Z
-										t0 = mem64[stack + frame.off_b]
-										a1 = mem64[d_ptr + t0]
-										t1 = mem64[stack + frame.iz]
-										if t1 >u 0 then
-											a2 = mem64[stack + frame.sz]
-											t0 -= a2
-											a1 = mem64[d_ptr + t0]
-										end
-										a0 = mem64[stack + frame.acc]
-										invoke fm.add
-										mem64[stack + frame.acc] = r0
+												// -Z
+												t0 = mem64[stack + frame.off_b]
+												a1 = mem64[d_ptr + t0]
+												t1 = mem64[stack + frame.iz]
+												if t1 >u 0 then
+													a2 = mem64[stack + frame.sz]
+													t0 -= a2
+													a1 = mem64[d_ptr + t0]
+												end
+												a0 = mem64[stack + frame.acc]
+												invoke fm.add
+												mem64[stack + frame.acc] = r0
 
-										// +Z
-										t0 = mem64[stack + frame.off_b]
-										a1 = mem64[d_ptr + t0]
-										t1 = mem64[stack + frame.iz]
-										t1 += 1
-										a2 = mem64[stack + frame.nz]
-										if t1 <u a2 then
-											a2 = mem64[stack + frame.sz]
-											t0 += a2
-											a1 = mem64[d_ptr + t0]
-										end
-										a0 = mem64[stack + frame.acc]
-										invoke fm.add
-										mem64[stack + frame.acc] = r0
+												// +Z
+												t0 = mem64[stack + frame.off_b]
+												a1 = mem64[d_ptr + t0]
+												t1 = mem64[stack + frame.iz]
+												t1 += 1
+												a2 = mem64[stack + frame.nz]
+												if t1 <u a2 then
+													a2 = mem64[stack + frame.sz]
+													t0 += a2
+													a1 = mem64[d_ptr + t0]
+												end
+												a0 = mem64[stack + frame.acc]
+												invoke fm.add
+												mem64[stack + frame.acc] = r0
 
-										match kind
-										when VolOp.SMOOTH_GAUSS then
-											// 0.5 * center + sum_6 / 12.0
-											a0 = mem64[stack + frame.acc]
-											movi @a1, FV_F64_TWELVE
-											invoke fm.div
-											mem64[stack + frame.acc] = r0
-											a0 = mem64[stack + frame.tmp_v]
-											movi @a1, FV_F64_HALF
-											invoke fm.mul
-											a0 := r0
-											a1 = mem64[stack + frame.acc]
-											invoke fm.add
-										when VolOp.LAPLACIAN then
-											// lap = (sum_6 - 6 * center) / dx^2
-											a0 = mem64[stack + frame.tmp_v]
-											movi @a1, FV_F64_SIX
-											invoke fm.mul
-											a1 = r0
-											a0 = mem64[stack + frame.acc]
-											invoke fm.sub
-											a0 := r0
-											a1 = mem64[stack + frame.dx2]
-											invoke fm.div
-										when VolOp.CURVATURE then
-											// center + param * (sum_6 - 6 * center) / dx^2
-											a0 = mem64[stack + frame.tmp_v]
-											movi @a1, FV_F64_SIX
-											invoke fm.mul
-											a1 = r0
-											a0 = mem64[stack + frame.acc]
-											invoke fm.sub
-											a0 := r0
-											a1 = mem64[stack + frame.dx2]
-											invoke fm.div
-											a0 := r0
-											a1 = mem64[stack + frame.param_v]
-											invoke fm.mul
-											a1 = r0
-											a0 = mem64[stack + frame.tmp_v]
-											invoke fm.add
-										else
-											// SMOOTH_MEAN / BLUR / SMOOTH_MEDIAN: (sum_6 + center) / 7.0
-											a0 = mem64[stack + frame.acc]
-											a1 = mem64[stack + frame.tmp_v]
-											invoke fm.add
-											a0 := r0
-											movi @a1, FV_F64_SEVEN
-											invoke fm.div
+												match kind
+													when VolOp.SMOOTH_GAUSS then
+														// 0.5 * center + sum_6 / 12.0
+														a0 = mem64[stack + frame.acc]
+														movi @a1, FV_F64_TWELVE
+														invoke fm.div
+														mem64[stack + frame.acc] = r0
+														a0 = mem64[stack + frame.tmp_v]
+														movi @a1, FV_F64_HALF
+														invoke fm.mul
+														a0 := r0
+														a1 = mem64[stack + frame.acc]
+														invoke fm.add
+													when VolOp.LAPLACIAN then
+														// lap = (sum_6 - 6 * center) / dx^2
+														a0 = mem64[stack + frame.tmp_v]
+														movi @a1, FV_F64_SIX
+														invoke fm.mul
+														a1 = r0
+														a0 = mem64[stack + frame.acc]
+														invoke fm.sub
+														a0 := r0
+														a1 = mem64[stack + frame.dx2]
+														invoke fm.div
+													when VolOp.CURVATURE then
+														// center + param * (sum_6 - 6 * center) / dx^2
+														a0 = mem64[stack + frame.tmp_v]
+														movi @a1, FV_F64_SIX
+														invoke fm.mul
+														a1 = r0
+														a0 = mem64[stack + frame.acc]
+														invoke fm.sub
+														a0 := r0
+														a1 = mem64[stack + frame.dx2]
+														invoke fm.div
+														a0 := r0
+														a1 = mem64[stack + frame.param_v]
+														invoke fm.mul
+														a1 = r0
+														a0 = mem64[stack + frame.tmp_v]
+														invoke fm.add
+													else
+														// SMOOTH_MEAN / BLUR / SMOOTH_MEDIAN: (sum_6 + center) / 7.0
+														a0 = mem64[stack + frame.acc]
+														a1 = mem64[stack + frame.tmp_v]
+														invoke fm.add
+														a0 := r0
+														movi @a1, FV_F64_SEVEN
+														invoke fm.div
+												end
+												t0 = mem64[dst + FluidGrid.dens_tmp]
+												t1 = mem64[stack + frame.off_b]
+												mem64[t0 + t1] = r0
 										end
-										t0 = mem64[dst + FluidGrid.dens_tmp]
-										t1 = mem64[stack + frame.off_b]
-										mem64[t0 + t1] = r0
+
+										t0 = mem64[stack + frame.ix]
+										t0 += 1
+										mem64[stack + frame.ix] = t0
+										t1 = mem64[stack + frame.nx]
 									end
-
-									t0 = mem64[stack + frame.ix]
+									t0 = mem64[stack + frame.iy]
 									t0 += 1
-									mem64[stack + frame.ix] = t0
-									t1 = mem64[stack + frame.nx]
+									mem64[stack + frame.iy] = t0
+									t1 = mem64[stack + frame.ny]
 								end
-								t0 = mem64[stack + frame.iy]
+								t0 = mem64[stack + frame.iz]
 								t0 += 1
-								mem64[stack + frame.iy] = t0
-								t1 = mem64[stack + frame.ny]
-							end
-							t0 = mem64[stack + frame.iz]
-							t0 += 1
-							mem64[stack + frame.iz] = t0
-							t1 = mem64[stack + frame.nz]
-						end
-
-						a0 = d_ptr
-						a1 = mem64[dst + FluidGrid.dens_tmp]
-						a2 = mem64[stack + frame.arr_bytes]
-						invoke mem.copy
-						r0 = abi0.REGI_OK
-					// ---- Group 2: Metadata / Read-Only Query Ops ----
-					when 2 then
-						r0 = abi0.REGI_OK
-					// ---- Group 3: Pointwise Unary / Binary Ops ----
-					else
-						t0 = 0
-						mem64[stack + frame.idx] = t0
-						t1 = mem64[stack + frame.n_cells]
-						while t0 <u t1 do
-							t0 <<= 3
-							mem64[stack + frame.off_b] = t0
-							a0 = mem64[d_ptr + t0]
-							mem64[stack + frame.tmp_v] = a0
-
-							// Load operand b = src_b.dens[i] (if src_b != 0) else param_v
-							if src_b ~= 0 then
-								t1 = mem64[src_b + FluidGrid.dens]
-								a1 = mem64[t1 + t0]
-							else
-								a1 = mem64[stack + frame.param_v]
+								mem64[stack + frame.iz] = t0
+								t1 = mem64[stack + frame.nz]
 							end
 
-							match kind
-							when VolOp.ADD, VolOp.OFFSET then
-								invoke fm.add
-							when VolOp.SUB then
-								invoke fm.sub
-							when VolOp.MUL then
-								invoke fm.mul
-							when VolOp.MIN, VolOp.CSG_UNION, VolOp.SDF_FILLET then
-								invoke fm.min
-							when VolOp.MAX, VolOp.CSG_INTERSECT, VolOp.TOPO_BOOL then
-								invoke fm.max
-							when VolOp.CSG_DIFF then
-								a0 = a1
-								invoke fm.neg
-								a1 = r0
-								a0 = mem64[stack + frame.tmp_v]
-								invoke fm.max
-							when VolOp.CLAMP then
-								a1 = FV_F64_ZERO
-								invoke fm.max
-								mem64[stack + frame.acc] = r0
-								a0 = mem64[stack + frame.param_v]
-								a1 = FV_F64_ZERO
-								invoke fm.cmp_gt
-								if r0 ~= 0 then
-									a0 = mem64[stack + frame.acc]
-									a1 = mem64[stack + frame.param_v]
-									invoke fm.min
-								else
-									r0 = mem64[stack + frame.acc]
-								end
-							when VolOp.CLIP then
-								a1 = mem64[stack + frame.param_v]
-								invoke fm.cmp_lt
-								if r0 ~= 0 then
-									r0 = FV_F64_ZERO
-								else
-									r0 = mem64[stack + frame.tmp_v]
-								end
-							when VolOp.DEACTIVATE then
-								invoke fm.abs
-								a0 := r0
-								a1 = mem64[stack + frame.param_v]
-								invoke fm.cmp_le
-								if r0 ~= 0 then
-									r0 = FV_F64_ZERO
-								else
-									r0 = mem64[stack + frame.tmp_v]
-								end
-							when VolOp.PRUNE then
-								invoke fm.abs
-								a0 := r0
-								movi @a1, FV_F64_EPS
-								invoke fm.cmp_lt
-								if r0 ~= 0 then
-									r0 = FV_F64_ZERO
-								else
-									a0 = mem64[stack + frame.tmp_v]
-									invoke fm.canon_zero
-								end
-							when VolOp.VOXELIZE then
-								a1 = mem64[stack + frame.param_v]
-								invoke fm.cmp_lt
-								if r0 ~= 0 then
-									r0 = FV_F64_ZERO
-								else
-									movi @r0, FV_F64_ONE
-								end
-							else
-								// VOP_WRITE / VOP_FIELD_TO_GRID: fill with param_v
-								r0 = mem64[stack + frame.param_v]
-							end
-
-							t0 = mem64[stack + frame.off_b]
-							mem64[d_ptr + t0] = r0
-
-							t0 = mem64[stack + frame.idx]
-							t0 += 1
+							a0 = d_ptr
+							a1 = mem64[dst + FluidGrid.dens_tmp]
+							a2 = mem64[stack + frame.arr_bytes]
+							invoke mem.copy
+							r0 = abi0.REGI_OK
+							// ---- Group 2: Metadata / Read-Only Query Ops ----
+						when 2 then
+							r0 = abi0.REGI_OK
+							// ---- Group 3: Pointwise Unary / Binary Ops ----
+						else
+							t0 = 0
 							mem64[stack + frame.idx] = t0
 							t1 = mem64[stack + frame.n_cells]
-						end
-						r0 = abi0.REGI_OK
+							while t0 <u t1 do
+								t0 <<= 3
+								mem64[stack + frame.off_b] = t0
+								a0 = mem64[d_ptr + t0]
+								mem64[stack + frame.tmp_v] = a0
+
+								// Load operand b = src_b.dens[i] (if src_b != 0) else param_v
+								if src_b ~= 0 then
+									t1 = mem64[src_b + FluidGrid.dens]
+									a1 = mem64[t1 + t0]
+								else
+									a1 = mem64[stack + frame.param_v]
+								end
+
+								match kind
+									when VolOp.ADD, VolOp.OFFSET then
+										invoke fm.add
+									when VolOp.SUB then
+										invoke fm.sub
+									when VolOp.MUL then
+										invoke fm.mul
+									when VolOp.MIN, VolOp.CSG_UNION, VolOp.SDF_FILLET then
+										invoke fm.min
+									when VolOp.MAX, VolOp.CSG_INTERSECT, VolOp.TOPO_BOOL then
+										invoke fm.max
+									when VolOp.CSG_DIFF then
+										a0 = a1
+										invoke fm.neg
+										a1 = r0
+										a0 = mem64[stack + frame.tmp_v]
+										invoke fm.max
+									when VolOp.CLAMP then
+										a1 = FV_F64_ZERO
+										invoke fm.max
+										mem64[stack + frame.acc] = r0
+										a0 = mem64[stack + frame.param_v]
+										a1 = FV_F64_ZERO
+										invoke fm.cmp_gt
+										if r0 ~= 0 then
+											a0 = mem64[stack + frame.acc]
+											a1 = mem64[stack + frame.param_v]
+											invoke fm.min
+										else
+											r0 = mem64[stack + frame.acc]
+										end
+									when VolOp.CLIP then
+										a1 = mem64[stack + frame.param_v]
+										invoke fm.cmp_lt
+										if r0 ~= 0 then
+											r0 = FV_F64_ZERO
+										else
+											r0 = mem64[stack + frame.tmp_v]
+										end
+									when VolOp.DEACTIVATE then
+										invoke fm.abs
+										a0 := r0
+										a1 = mem64[stack + frame.param_v]
+										invoke fm.cmp_le
+										if r0 ~= 0 then
+											r0 = FV_F64_ZERO
+										else
+											r0 = mem64[stack + frame.tmp_v]
+										end
+									when VolOp.PRUNE then
+										invoke fm.abs
+										a0 := r0
+										movi @a1, FV_F64_EPS
+										invoke fm.cmp_lt
+										if r0 ~= 0 then
+											r0 = FV_F64_ZERO
+										else
+											a0 = mem64[stack + frame.tmp_v]
+											invoke fm.canon_zero
+										end
+									when VolOp.VOXELIZE then
+										a1 = mem64[stack + frame.param_v]
+										invoke fm.cmp_lt
+										if r0 ~= 0 then
+											r0 = FV_F64_ZERO
+										else
+											movi @r0, FV_F64_ONE
+										end
+									else
+										// VOP_WRITE / VOP_FIELD_TO_GRID: fill with param_v
+										r0 = mem64[stack + frame.param_v]
+								end
+
+								t0 = mem64[stack + frame.off_b]
+								mem64[d_ptr + t0] = r0
+
+								t0 = mem64[stack + frame.idx]
+								t0 += 1
+								mem64[stack + frame.idx] = t0
+								t1 = mem64[stack + frame.n_cells]
+							end
+							r0 = abi0.REGI_OK
 					end
 				end
 			end

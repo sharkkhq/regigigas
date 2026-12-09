@@ -9,7 +9,6 @@
 //   - DNA1 Block: "SDNA" + "NAME" + "TYPE" + "TLEN" + "STRC" (4-byte aligned)
 
 import "l0_abi/core.asm" as abi0
-import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "std/mem.asm" as mem
 import "std/ds/bytebuf.asm" as bb
@@ -104,8 +103,8 @@ s_blend_hdr_v1:
 s_blend_magic:
 	byte "BLENDER"
 
-// Exact 4-byte aligned self-describing SDNA schema (NAME / TYPE / TLEN / STRC) for 504.13!
-// 4 types: char(1), int(4), float(4), double(8), FileGlobal(16), RegiMesh(32), RegiVert(24), RegiTri(16)
+	// Exact 4-byte aligned self-describing SDNA schema (NAME / TYPE / TLEN / STRC) for 504.13!
+	// 4 types: char(1), int(4), float(4), double(8), FileGlobal(16), RegiMesh(32), RegiVert(24), RegiTri(16)
 s_sdna_blob:
 	byte "SDNA"
 	// NAME: 12 field names (padded to 4 B)
@@ -719,109 +718,109 @@ read_meshes:
 							end
 						end
 					else
-					movi @t1, BLEND_CODE_DATA
-					if t0 == t1 then
-						a0 = mem64[stack + frame.cur_m]
-						if a0 ~= 0 then
-							t1 = mem64[stack + frame.bsdna]
-							if t1 == SDNA_IDX_VERT then
-								t1 = mem64[stack + frame.bnr]
-								movi @a0, 1048576
-								if t1 >u a0 then
-									a2 = abi0.REGI_ERR_INVAL
-									mem64[stack + frame.err] = a2
-									break
-								end
-								a0 = t1
-								a1 = 24
-								a0 *= a1
-								a1 = mem64[stack + frame.blen]
-								if a0 >u a1 then
-									a2 = abi0.REGI_ERR_INVAL
-									mem64[stack + frame.err] = a2
-									break
-								end
-								t0 = 0
-								mem64[stack + frame.i] = t0
-								while t0 <u t1 do
-									a0 = t0
-									a1 = 24
-									a0 *= a1
-									a0 += pp
-									a1 = mem64[a0 + 0]
-									a2 = mem64[a0 + 8]
-									a3 = mem64[a0 + 16]
-									a0 = mem64[stack + frame.cur_m]
-									invoke em.add_vertex
-									t0 = mem64[stack + frame.i]
-									t0 += 1
-									mem64[stack + frame.i] = t0
+						movi @t1, BLEND_CODE_DATA
+						if t0 == t1 then
+							a0 = mem64[stack + frame.cur_m]
+							if a0 ~= 0 then
+								t1 = mem64[stack + frame.bsdna]
+								if t1 == SDNA_IDX_VERT then
 									t1 = mem64[stack + frame.bnr]
-								end
-							elseif t1 == SDNA_IDX_TRI then
-								t1 = mem64[stack + frame.bnr]
-								movi @a0, 2097152
-								if t1 >u a0 then
-									a2 = abi0.REGI_ERR_INVAL
-									mem64[stack + frame.err] = a2
-									break
-								end
-								a0 = t1
-								a0 <<= 4
-								a1 = mem64[stack + frame.blen]
-								if a0 >u a1 then
-									a2 = abi0.REGI_ERR_INVAL
-									mem64[stack + frame.err] = a2
-									break
-								end
-								t0 = 0
-								mem64[stack + frame.i] = t0
-								while t0 <u t1 do
-									a0 = t0
-									a0 <<= 4
-									a0 += pp
-									a1 = mem32[a0 + 0]
-									a2 = mem32[a0 + 4]
-									a3 = mem32[a0 + 8]
-									a4 = mem32[a0 + 12]
-									a0 = mem64[stack + frame.cur_m]
-									invoke em.add_triangle
-									t0 = mem64[stack + frame.i]
-									t0 += 1
-									mem64[stack + frame.i] = t0
-									t1 = mem64[stack + frame.bnr]
-								end
-							end
-						end
-					else
-					movi @t1, BLEND_CODE_DNA1
-					if t0 == t1 then
-						// Validate "SDNA" magic & scan STRC count in DNA1 block!
-						a0 = mem64[stack + frame.blen]
-						if a0 >=u 16 then
-							t0 = mem32[pp + 0]
-							movi @t1, 0x414E4453        // "SDNA"
-							if t0 == t1 then
-								// Scan for "STRC" marker inside DNA1
-								t0 = 4
-								a1 = mem64[stack + frame.blen]
-								a1 -= 8
-								movi @a2, 0x43525453    // "STRC"
-								while t0 <=u a1 do
-									t1 = mem32[pp + t0]
-									if t1 == a2 then
-										t0 += 4
-										t1 = mem32[pp + t0]
-										addr_stack @a0, frame.hinfo
-										mem32[a0 + BlendHeaderInfo.sdna_structs] = t1:32
+									movi @a0, 1048576
+									if t1 >u a0 then
+										a2 = abi0.REGI_ERR_INVAL
+										mem64[stack + frame.err] = a2
 										break
 									end
-									t0 += 4
+									a0 = t1
+									a1 = 24
+									a0 *= a1
+									a1 = mem64[stack + frame.blen]
+									if a0 >u a1 then
+										a2 = abi0.REGI_ERR_INVAL
+										mem64[stack + frame.err] = a2
+										break
+									end
+									t0 = 0
+									mem64[stack + frame.i] = t0
+									while t0 <u t1 do
+										a0 = t0
+										a1 = 24
+										a0 *= a1
+										a0 += pp
+										a1 = mem64[a0 + 0]
+										a2 = mem64[a0 + 8]
+										a3 = mem64[a0 + 16]
+										a0 = mem64[stack + frame.cur_m]
+										invoke em.add_vertex
+										t0 = mem64[stack + frame.i]
+										t0 += 1
+										mem64[stack + frame.i] = t0
+										t1 = mem64[stack + frame.bnr]
+									end
+								elseif t1 == SDNA_IDX_TRI then
+									t1 = mem64[stack + frame.bnr]
+									movi @a0, 2097152
+									if t1 >u a0 then
+										a2 = abi0.REGI_ERR_INVAL
+										mem64[stack + frame.err] = a2
+										break
+									end
+									a0 = t1
+									a0 <<= 4
+									a1 = mem64[stack + frame.blen]
+									if a0 >u a1 then
+										a2 = abi0.REGI_ERR_INVAL
+										mem64[stack + frame.err] = a2
+										break
+									end
+									t0 = 0
+									mem64[stack + frame.i] = t0
+									while t0 <u t1 do
+										a0 = t0
+										a0 <<= 4
+										a0 += pp
+										a1 = mem32[a0 + 0]
+										a2 = mem32[a0 + 4]
+										a3 = mem32[a0 + 8]
+										a4 = mem32[a0 + 12]
+										a0 = mem64[stack + frame.cur_m]
+										invoke em.add_triangle
+										t0 = mem64[stack + frame.i]
+										t0 += 1
+										mem64[stack + frame.i] = t0
+										t1 = mem64[stack + frame.bnr]
+									end
+								end
+							end
+						else
+							movi @t1, BLEND_CODE_DNA1
+							if t0 == t1 then
+								// Validate "SDNA" magic & scan STRC count in DNA1 block!
+								a0 = mem64[stack + frame.blen]
+								if a0 >=u 16 then
+									t0 = mem32[pp + 0]
+									movi @t1, 0x414E4453        // "SDNA"
+									if t0 == t1 then
+										// Scan for "STRC" marker inside DNA1
+										t0 = 4
+										a1 = mem64[stack + frame.blen]
+										a1 -= 8
+										movi @a2, 0x43525453    // "STRC"
+										while t0 <=u a1 do
+											t1 = mem32[pp + t0]
+											if t1 == a2 then
+												t0 += 4
+												t1 = mem32[pp + t0]
+												addr_stack @a0, frame.hinfo
+												mem32[a0 + BlendHeaderInfo.sdna_structs] = t1:32
+												break
+											end
+											t0 += 4
+										end
+									end
 								end
 							end
 						end
-					end
-					end
 					end
 				until dp == 0
 

@@ -5,7 +5,6 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
@@ -395,10 +394,10 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_mesh_a:   reserve abi0.EditMesh, align=8
-	g_mesh_b:   reserve abi0.EditMesh, align=8
-	g_inv_a:    reserve abi0.MeshInvariants, align=8
-	g_inv_b:    reserve abi0.MeshInvariants, align=8
-	g_geo_hash: reserve u8[16], align=8
+g_mesh_a:   reserve abi0.EditMesh, align=8
+g_mesh_b:   reserve abi0.EditMesh, align=8
+g_inv_a:    reserve abi0.MeshInvariants, align=8
+g_inv_b:    reserve abi0.MeshInvariants, align=8
+g_geo_hash: reserve u8[16], align=8
 mem_end:
 end

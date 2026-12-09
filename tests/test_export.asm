@@ -4,7 +4,6 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
@@ -183,17 +182,17 @@ s_stl_path: byte "/tmp/opencode/scene.stl", 0
 s_glb_path: byte "/tmp/opencode/scene.glb", 0
 s_pass:     byte "PASS: test_export (Wavefront OBJ, exact 5484-byte binary STL, glTF 2.0 Y-up PBR GLB)\n"
 s_pass_end:
-emit exp.rodata
+	emit exp.rodata
 
 align 0x1000
 ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_box:      reserve abi0.EditMesh, align=8
-	g_cyl:      reserve abi0.EditMesh, align=8
-	g_mesh_arr: reserve u64[4], align=8
-	g_out_bb:   reserve bb.ByteBuf, align=8
-	g_out_buf:  reserve u8[131072], align=16
+g_box:      reserve abi0.EditMesh, align=8
+g_cyl:      reserve abi0.EditMesh, align=8
+g_mesh_arr: reserve u64[4], align=8
+g_out_bb:   reserve bb.ByteBuf, align=8
+g_out_buf:  reserve u8[131072], align=16
 mem_end:
 end

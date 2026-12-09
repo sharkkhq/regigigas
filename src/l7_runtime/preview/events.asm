@@ -831,24 +831,24 @@ viewer_lease_consume_chan:
 				// Update HUD op state & revision dirty flag
 				t1 = mem16[a0 + abi0.PreviewEvent.kind]
 				match t1
-				when abi0.EventKind.REVISION_COMMITTED then
-					t0 = 1
-					mem64[stack + frame.need_sync] = t0
-					dirty = 1
-				when abi0.EventKind.AGENT_OP_BEGIN then
-					t0 = 1
-					mem32[ls + ViewerLease.op_in_flight] = t0:32
-					a0 = ls
-					a0 += ViewerLease.op_label
-					addr_stack @a1, frame.ev
-					a1 += abi0.PreviewEvent.label
-					a2 = 24
-					invoke mem.copy
-					dirty = 1
-				when abi0.EventKind.AGENT_OP_END then
-					t0 = 0
-					mem32[ls + ViewerLease.op_in_flight] = t0:32
-					dirty = 1
+					when abi0.EventKind.REVISION_COMMITTED then
+						t0 = 1
+						mem64[stack + frame.need_sync] = t0
+						dirty = 1
+					when abi0.EventKind.AGENT_OP_BEGIN then
+						t0 = 1
+						mem32[ls + ViewerLease.op_in_flight] = t0:32
+						a0 = ls
+						a0 += ViewerLease.op_label
+						addr_stack @a1, frame.ev
+						a1 += abi0.PreviewEvent.label
+						a2 = 24
+						invoke mem.copy
+						dirty = 1
+					when abi0.EventKind.AGENT_OP_END then
+						t0 = 0
+						mem32[ls + ViewerLease.op_in_flight] = t0:32
+						dirty = 1
 				end
 			until chn == 0
 
@@ -896,85 +896,85 @@ layout_apply_preset:
 		end
 
 		match pid
-		when PRESET_CLASSIC_QUAD then
-			t0 = WS_STUDIO_CLAY
-			t1 = QSRC_LIVE_HEAD
-			mem8[lay + QuadSlot.ws_kind] = t0
-			mem8[lay + QuadSlot.src_kind] = t1
-			mem8[lay + QuadSlot.SIZE + QuadSlot.ws_kind] = t0
-			mem8[lay + QuadSlot.SIZE + QuadSlot.src_kind] = t1
-			mem8[lay + 256 + QuadSlot.ws_kind] = t0
-			mem8[lay + 256 + QuadSlot.src_kind] = t1
-			t0 = WS_SDF_VOLUME
-			mem8[lay + 384 + QuadSlot.ws_kind] = t0
-			mem8[lay + 384 + QuadSlot.src_kind] = t1
-			t0 = 0
-			mem8[lay + PreviewLayout.cam_sync_mask] = t0
-		when PRESET_MODELING then
-			t1 = QSRC_LIVE_HEAD
-			t0 = WS_STUDIO_CLAY
-			mem8[lay + QuadSlot.ws_kind] = t0
-			mem8[lay + QuadSlot.src_kind] = t1
-			t0 = WS_WIREFRAME
-			mem8[lay + QuadSlot.SIZE + QuadSlot.ws_kind] = t0
-			mem8[lay + QuadSlot.SIZE + QuadSlot.src_kind] = t1
-			t0 = WS_SDF_VOLUME
-			mem8[lay + 256 + QuadSlot.ws_kind] = t0
-			mem8[lay + 256 + QuadSlot.src_kind] = t1
-			t0 = WS_DIAGNOSTICS
-			mem8[lay + 384 + QuadSlot.ws_kind] = t0
-			mem8[lay + 384 + QuadSlot.src_kind] = t1
-			t0 = 7
-			mem8[lay + PreviewLayout.cam_sync_mask] = t0
-		when PRESET_AGENT_DIFF then
-			t0 = WS_STUDIO_CLAY
-			t1 = QSRC_PREV_REV
-			mem8[lay + QuadSlot.ws_kind] = t0
-			mem8[lay + QuadSlot.src_kind] = t1
-			t1 = QSRC_LIVE_HEAD
-			mem8[lay + QuadSlot.SIZE + QuadSlot.ws_kind] = t0
-			mem8[lay + QuadSlot.SIZE + QuadSlot.src_kind] = t1
-			t1 = QSRC_DIFF_VIEW
-			mem8[lay + 256 + QuadSlot.ws_kind] = t0
-			mem8[lay + 256 + QuadSlot.src_kind] = t1
-			t0 = WS_DIAGNOSTICS
-			t1 = QSRC_LIVE_HEAD
-			mem8[lay + 384 + QuadSlot.ws_kind] = t0
-			mem8[lay + 384 + QuadSlot.src_kind] = t1
-			t0 = 7
-			mem8[lay + PreviewLayout.cam_sync_mask] = t0
-		when PRESET_LOOKDEV then
-			// PRESET_LOOKDEV
-			t1 = QSRC_LIVE_HEAD
-			t0 = WS_STUDIO_CLAY
-			mem8[lay + QuadSlot.ws_kind] = t0
-			mem8[lay + QuadSlot.src_kind] = t1
-			t0 = WS_PATHTRACE
-			mem8[lay + QuadSlot.SIZE + QuadSlot.ws_kind] = t0
-			mem8[lay + QuadSlot.SIZE + QuadSlot.src_kind] = t1
-			t0 = WS_UV_ATLAS
-			mem8[lay + 256 + QuadSlot.ws_kind] = t0
-			mem8[lay + 256 + QuadSlot.src_kind] = t1
-			t0 = WS_COMPOSITOR
-			mem8[lay + 384 + QuadSlot.ws_kind] = t0
-			mem8[lay + 384 + QuadSlot.src_kind] = t1
-			t0 = 3
-			mem8[lay + PreviewLayout.cam_sync_mask] = t0
-		else
-			// PRESET_MULTI_REV: 4 independent revisions side-by-side (rN-3, rN-2, rN-1, rN)
-			t0 = WS_STUDIO_CLAY
-			t1 = QSRC_PINNED_REV
-			mem8[lay + QuadSlot.ws_kind] = t0
-			mem8[lay + QuadSlot.src_kind] = t1
-			mem8[lay + QuadSlot.SIZE + QuadSlot.ws_kind] = t0
-			mem8[lay + QuadSlot.SIZE + QuadSlot.src_kind] = t1
-			mem8[lay + 256 + QuadSlot.ws_kind] = t0
-			mem8[lay + 256 + QuadSlot.src_kind] = t1
-			t1 = QSRC_LIVE_HEAD
-			mem8[lay + 384 + QuadSlot.ws_kind] = t0
-			mem8[lay + 384 + QuadSlot.src_kind] = t1
-			t0 = 0
-			mem8[lay + PreviewLayout.cam_sync_mask] = t0
+			when PRESET_CLASSIC_QUAD then
+				t0 = WS_STUDIO_CLAY
+				t1 = QSRC_LIVE_HEAD
+				mem8[lay + QuadSlot.ws_kind] = t0
+				mem8[lay + QuadSlot.src_kind] = t1
+				mem8[lay + QuadSlot.SIZE + QuadSlot.ws_kind] = t0
+				mem8[lay + QuadSlot.SIZE + QuadSlot.src_kind] = t1
+				mem8[lay + 256 + QuadSlot.ws_kind] = t0
+				mem8[lay + 256 + QuadSlot.src_kind] = t1
+				t0 = WS_SDF_VOLUME
+				mem8[lay + 384 + QuadSlot.ws_kind] = t0
+				mem8[lay + 384 + QuadSlot.src_kind] = t1
+				t0 = 0
+				mem8[lay + PreviewLayout.cam_sync_mask] = t0
+			when PRESET_MODELING then
+				t1 = QSRC_LIVE_HEAD
+				t0 = WS_STUDIO_CLAY
+				mem8[lay + QuadSlot.ws_kind] = t0
+				mem8[lay + QuadSlot.src_kind] = t1
+				t0 = WS_WIREFRAME
+				mem8[lay + QuadSlot.SIZE + QuadSlot.ws_kind] = t0
+				mem8[lay + QuadSlot.SIZE + QuadSlot.src_kind] = t1
+				t0 = WS_SDF_VOLUME
+				mem8[lay + 256 + QuadSlot.ws_kind] = t0
+				mem8[lay + 256 + QuadSlot.src_kind] = t1
+				t0 = WS_DIAGNOSTICS
+				mem8[lay + 384 + QuadSlot.ws_kind] = t0
+				mem8[lay + 384 + QuadSlot.src_kind] = t1
+				t0 = 7
+				mem8[lay + PreviewLayout.cam_sync_mask] = t0
+			when PRESET_AGENT_DIFF then
+				t0 = WS_STUDIO_CLAY
+				t1 = QSRC_PREV_REV
+				mem8[lay + QuadSlot.ws_kind] = t0
+				mem8[lay + QuadSlot.src_kind] = t1
+				t1 = QSRC_LIVE_HEAD
+				mem8[lay + QuadSlot.SIZE + QuadSlot.ws_kind] = t0
+				mem8[lay + QuadSlot.SIZE + QuadSlot.src_kind] = t1
+				t1 = QSRC_DIFF_VIEW
+				mem8[lay + 256 + QuadSlot.ws_kind] = t0
+				mem8[lay + 256 + QuadSlot.src_kind] = t1
+				t0 = WS_DIAGNOSTICS
+				t1 = QSRC_LIVE_HEAD
+				mem8[lay + 384 + QuadSlot.ws_kind] = t0
+				mem8[lay + 384 + QuadSlot.src_kind] = t1
+				t0 = 7
+				mem8[lay + PreviewLayout.cam_sync_mask] = t0
+			when PRESET_LOOKDEV then
+				// PRESET_LOOKDEV
+				t1 = QSRC_LIVE_HEAD
+				t0 = WS_STUDIO_CLAY
+				mem8[lay + QuadSlot.ws_kind] = t0
+				mem8[lay + QuadSlot.src_kind] = t1
+				t0 = WS_PATHTRACE
+				mem8[lay + QuadSlot.SIZE + QuadSlot.ws_kind] = t0
+				mem8[lay + QuadSlot.SIZE + QuadSlot.src_kind] = t1
+				t0 = WS_UV_ATLAS
+				mem8[lay + 256 + QuadSlot.ws_kind] = t0
+				mem8[lay + 256 + QuadSlot.src_kind] = t1
+				t0 = WS_COMPOSITOR
+				mem8[lay + 384 + QuadSlot.ws_kind] = t0
+				mem8[lay + 384 + QuadSlot.src_kind] = t1
+				t0 = 3
+				mem8[lay + PreviewLayout.cam_sync_mask] = t0
+			else
+				// PRESET_MULTI_REV: 4 independent revisions side-by-side (rN-3, rN-2, rN-1, rN)
+				t0 = WS_STUDIO_CLAY
+				t1 = QSRC_PINNED_REV
+				mem8[lay + QuadSlot.ws_kind] = t0
+				mem8[lay + QuadSlot.src_kind] = t1
+				mem8[lay + QuadSlot.SIZE + QuadSlot.ws_kind] = t0
+				mem8[lay + QuadSlot.SIZE + QuadSlot.src_kind] = t1
+				mem8[lay + 256 + QuadSlot.ws_kind] = t0
+				mem8[lay + 256 + QuadSlot.src_kind] = t1
+				t1 = QSRC_LIVE_HEAD
+				mem8[lay + 384 + QuadSlot.ws_kind] = t0
+				mem8[lay + 384 + QuadSlot.src_kind] = t1
+				t0 = 0
+				mem8[lay + PreviewLayout.cam_sync_mask] = t0
 		end
 
 		mem8[lay + PreviewLayout.active_preset] = pid
@@ -1074,33 +1074,33 @@ layout_sync_live:
 				t0 += lay
 				t1 = mem8[t0 + QuadSlot.src_kind]
 				match t1
-				when QSRC_LIVE_HEAD, QSRC_OBJECT_ISO then
-					t0 = mem64[stack + frame.old_live]
-					if nlive ~= t0 then
-						a2 |= a1
-					end
-				when QSRC_PREV_REV then
-					t0 = mem64[stack + frame.old_prev]
-					if t0 == 0 then
+					when QSRC_LIVE_HEAD, QSRC_OBJECT_ISO then
 						t0 = mem64[stack + frame.old_live]
-					end
-					t1 = nprev
-					if t1 == 0 then
-						t1 = nlive
-					end
-					if t1 ~= t0 then
-						a2 |= a1
-					end
-				when QSRC_DIFF_VIEW then
-					t0 = mem64[stack + frame.old_live]
-					if nlive ~= t0 then
-						a2 |= a1
-					else
-						t0 = mem64[stack + frame.old_prev]
-						if nprev ~= t0 then
+						if nlive ~= t0 then
 							a2 |= a1
 						end
-					end
+					when QSRC_PREV_REV then
+						t0 = mem64[stack + frame.old_prev]
+						if t0 == 0 then
+							t0 = mem64[stack + frame.old_live]
+						end
+						t1 = nprev
+						if t1 == 0 then
+							t1 = nlive
+						end
+						if t1 ~= t0 then
+							a2 |= a1
+						end
+					when QSRC_DIFF_VIEW then
+						t0 = mem64[stack + frame.old_live]
+						if nlive ~= t0 then
+							a2 |= a1
+						else
+							t0 = mem64[stack + frame.old_prev]
+							if nprev ~= t0 then
+								a2 |= a1
+							end
+						end
 				end
 				a1 <<= 1
 				a0 += 1
@@ -1234,12 +1234,12 @@ layout_set_quad:
 			t1 = mem64[stack + frame.qidx]
 			t0 = 1
 			match t1
-			when 1 then
-				t0 = 2
-			when 2 then
-				t0 = 4
-			when 3 then
-				t0 = 8
+				when 1 then
+					t0 = 2
+				when 2 then
+					t0 = 4
+				when 3 then
+					t0 = 8
 			end
 			t1 = mem8[lay + PreviewLayout.dirty_mask]
 			t1 |= t0
@@ -1264,20 +1264,20 @@ layout_resolve_revision:
 			t0 += lay
 			t1 = mem8[t0 + QuadSlot.src_kind]
 			match t1
-			when QSRC_PINNED_REV, QSRC_STORE_SLOT then
-				t1 = mem64[t0 + QuadSlot.pinned_rev]
-				if t1 == 0 then
-					t1 = mem64[lay + PreviewLayout.live_rev]
-				end
-				res = t1
-			when QSRC_PREV_REV then
-				t1 = mem64[lay + PreviewLayout.prev_rev]
-				if t1 == 0 then
-					t1 = mem64[lay + PreviewLayout.live_rev]
-				end
-				res = t1
-			else
-				res = mem64[lay + PreviewLayout.live_rev]
+				when QSRC_PINNED_REV, QSRC_STORE_SLOT then
+					t1 = mem64[t0 + QuadSlot.pinned_rev]
+					if t1 == 0 then
+						t1 = mem64[lay + PreviewLayout.live_rev]
+					end
+					res = t1
+				when QSRC_PREV_REV then
+					t1 = mem64[lay + PreviewLayout.prev_rev]
+					if t1 == 0 then
+						t1 = mem64[lay + PreviewLayout.live_rev]
+					end
+					res = t1
+				else
+					res = mem64[lay + PreviewLayout.live_rev]
 			end
 		end
 		ret

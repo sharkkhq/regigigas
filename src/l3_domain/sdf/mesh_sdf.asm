@@ -5,7 +5,6 @@
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
-import "l2_core/edit_mesh.asm" as em
 import "std/mem.asm" as mem
 
 MSDF_F64_ZERO    = 0x0000000000000000

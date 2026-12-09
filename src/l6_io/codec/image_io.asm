@@ -150,7 +150,7 @@ s_exr_hdr_post:
 	byte 0
 s_exr_hdr_post_end:
 
-// ---- Radiance RGBE HDR Static Header Strings ----
+	// ---- Radiance RGBE HDR Static Header Strings ----
 
 s_hdr_pre:
 	byte "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y "

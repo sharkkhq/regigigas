@@ -53,360 +53,339 @@ decimate_qem:
 			if t0 == 0 then
 				r0 = abi0.REGI_OK
 			else
-			a0 = src
-			addr_stack @a1, frame.inv
-			invoke em.compute_invariants
+				a0 = src
+				addr_stack @a1, frame.inv
+				invoke em.compute_invariants
 
-			// Compute grid dimensions (clamped 2..16)
-			addr_stack @t0, frame.inv
-			a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
-			a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
-			invoke fm.sub
-			a0 := r0
-			a1 = mem64[stack + frame.step]
-			invoke fm.div
-			a0 := r0
-			invoke fm.to_i64_trunc
-			r0 += 1
-			if r0 >u REMESH_MAX_DIM then
-				r0 = REMESH_MAX_DIM
-			end
-			if r0 <u 2 then
-				r0 = 2
-			end
-			mem64[stack + frame.nx] = r0
-
-			addr_stack @t0, frame.inv
-			a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
-			a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
-			invoke fm.sub
-			a0 := r0
-			a1 = mem64[stack + frame.step]
-			invoke fm.div
-			a0 := r0
-			invoke fm.to_i64_trunc
-			r0 += 1
-			if r0 >u REMESH_MAX_DIM then
-				r0 = REMESH_MAX_DIM
-			end
-			if r0 <u 2 then
-				r0 = 2
-			end
-			mem64[stack + frame.ny] = r0
-
-			addr_stack @t0, frame.inv
-			a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
-			a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
-			invoke fm.sub
-			a0 := r0
-			a1 = mem64[stack + frame.step]
-			invoke fm.div
-			a0 := r0
-			invoke fm.to_i64_trunc
-			r0 += 1
-			if r0 >u REMESH_MAX_DIM then
-				r0 = REMESH_MAX_DIM
-			end
-			if r0 <u 2 then
-				r0 = 2
-			end
-			mem64[stack + frame.nz] = r0
-
-			// Dynamically allocate working buffer:
-			//   +0..524287:          4096 * 128 B Qef3 slots (zero-initialized)
-			//   +524288..540671:     4096 * 4 B cell->new_vid table (0xFFFFFFFF sentinel)
-			//   +540672..buf_sz-1:   page-aligned src.vert_count * 4 B old_vid->cell_idx table
-			a0 = mem64[stack + frame.vc]
-			a0 <<= 2
-			a0 += 4095
-			movi @t0, 0xFFFFFFFFFFFFF000
-			a0 &= t0
-			movi @t0, 540672
-			a0 += t0
-			mem64[stack + frame.buf_sz] = a0
-			invoke vm.alloc_rw
-			if r0 == 0 then
-				r0 = abi0.REGI_ERR_OOM
-			else
-				mem64[stack + frame.buf_p] = r0
-				movi @t0, 524288
+				// Compute grid dimensions (clamped 2..16)
+				addr_stack @t0, frame.inv
+				a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
+				a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
+				invoke fm.sub
 				a0 := r0
+				a1 = mem64[stack + frame.step]
+				invoke fm.div
+				a0 := r0
+				invoke fm.to_i64_trunc
+				r0 += 1
+				if r0 >u REMESH_MAX_DIM then
+					r0 = REMESH_MAX_DIM
+				end
+				if r0 <u 2 then
+					r0 = 2
+				end
+				mem64[stack + frame.nx] = r0
+
+				addr_stack @t0, frame.inv
+				a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
+				a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
+				invoke fm.sub
+				a0 := r0
+				a1 = mem64[stack + frame.step]
+				invoke fm.div
+				a0 := r0
+				invoke fm.to_i64_trunc
+				r0 += 1
+				if r0 >u REMESH_MAX_DIM then
+					r0 = REMESH_MAX_DIM
+				end
+				if r0 <u 2 then
+					r0 = 2
+				end
+				mem64[stack + frame.ny] = r0
+
+				addr_stack @t0, frame.inv
+				a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
+				a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
+				invoke fm.sub
+				a0 := r0
+				a1 = mem64[stack + frame.step]
+				invoke fm.div
+				a0 := r0
+				invoke fm.to_i64_trunc
+				r0 += 1
+				if r0 >u REMESH_MAX_DIM then
+					r0 = REMESH_MAX_DIM
+				end
+				if r0 <u 2 then
+					r0 = 2
+				end
+				mem64[stack + frame.nz] = r0
+
+				// Dynamically allocate working buffer:
+				//   +0..524287:          4096 * 128 B Qef3 slots (zero-initialized)
+				//   +524288..540671:     4096 * 4 B cell->new_vid table (0xFFFFFFFF sentinel)
+				//   +540672..buf_sz-1:   page-aligned src.vert_count * 4 B old_vid->cell_idx table
+				a0 = mem64[stack + frame.vc]
+				a0 <<= 2
+				a0 += 4095
+				movi @t0, 0xFFFFFFFFFFFFF000
+				a0 &= t0
+				movi @t0, 540672
 				a0 += t0
-				mem64[stack + frame.vid_p] = a0
-				movi @t0, 16384
-				a0 += t0
-				mem64[stack + frame.map_p] = a0
-
-				// Sentinel-fill vid_p with 0xFFFFFFFF so unallocated cells never snap to vertex 0
-				a0 = mem64[stack + frame.vid_p]
-				a1 = 0xFF
-				movi @a2, 16384
-				invoke mem.set
-
-				// 1. Assign every source vertex to its spatial cell index
-				i = 0
-				t1 = mem64[stack + frame.vc]
-				while i <u t1 do
-					t0 = i
-					t0 <<= 3
-					a0 = mem64[src + abi0.EditMesh.verts_x]
-					a0 = mem64[a0 + t0]
-					addr_stack @a1, frame.inv
-					a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_x]
-					invoke fm.sub
+				mem64[stack + frame.buf_sz] = a0
+				invoke vm.alloc_rw
+				if r0 == 0 then
+					r0 = abi0.REGI_ERR_OOM
+				else
+					mem64[stack + frame.buf_p] = r0
+					movi @t0, 524288
 					a0 := r0
-					a1 = mem64[stack + frame.step]
-					invoke fm.div
-					a0 := r0
-					invoke fm.to_i64_trunc
-					if r0 <s 0 then
-						r0 = 0
-					end
-					t0 = mem64[stack + frame.nx]
-					t0 -= 1
-					if r0 >u t0 then
-						r0 = t0
-					end
-					mem64[stack + frame.ix] = r0
+					a0 += t0
+					mem64[stack + frame.vid_p] = a0
+					movi @t0, 16384
+					a0 += t0
+					mem64[stack + frame.map_p] = a0
 
-					t0 = i
-					t0 <<= 3
-					a0 = mem64[src + abi0.EditMesh.verts_y]
-					a0 = mem64[a0 + t0]
-					addr_stack @a1, frame.inv
-					a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_y]
-					invoke fm.sub
-					a0 := r0
-					a1 = mem64[stack + frame.step]
-					invoke fm.div
-					a0 := r0
-					invoke fm.to_i64_trunc
-					if r0 <s 0 then
-						r0 = 0
-					end
-					t0 = mem64[stack + frame.ny]
-					t0 -= 1
-					if r0 >u t0 then
-						r0 = t0
-					end
-					mem64[stack + frame.iy] = r0
+					// Sentinel-fill vid_p with 0xFFFFFFFF so unallocated cells never snap to vertex 0
+					a0 = mem64[stack + frame.vid_p]
+					a1 = 0xFF
+					movi @a2, 16384
+					invoke mem.set
 
-					t0 = i
-					t0 <<= 3
-					a0 = mem64[src + abi0.EditMesh.verts_z]
-					a0 = mem64[a0 + t0]
-					addr_stack @a1, frame.inv
-					a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_z]
-					invoke fm.sub
-					a0 := r0
-					a1 = mem64[stack + frame.step]
-					invoke fm.div
-					a0 := r0
-					invoke fm.to_i64_trunc
-					if r0 <s 0 then
-						r0 = 0
-					end
-					t0 = mem64[stack + frame.nz]
-					t0 -= 1
-					if r0 >u t0 then
-						r0 = t0
-					end
-
-					// cell = (iz * ny + iy) * nx + ix
-					t0 = mem64[stack + frame.ny]
-					r0 *= t0
-					t0 = mem64[stack + frame.iy]
-					r0 += t0
-					t0 = mem64[stack + frame.nx]
-					r0 *= t0
-					t0 = mem64[stack + frame.ix]
-					r0 += t0
-
-					t0 = i
-					t0 <<= 2
-					t1 = mem64[stack + frame.map_p]
-					mem32[t1 + t0] = r0:32
-
-					i += 1
+					// 1. Assign every source vertex to its spatial cell index
+					i = 0
 					t1 = mem64[stack + frame.vc]
-				end
+					while i <u t1 do
+						t0 = i
+						t0 <<= 3
+						a0 = mem64[src + abi0.EditMesh.verts_x]
+						a0 = mem64[a0 + t0]
+						addr_stack @a1, frame.inv
+						a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_x]
+						invoke fm.sub
+						a0 := r0
+						a1 = mem64[stack + frame.step]
+						invoke fm.div
+						a0 := r0
+						invoke fm.to_i64_trunc
+						if r0 <s 0 then
+							r0 = 0
+						end
+						t0 = mem64[stack + frame.nx]
+						t0 -= 1
+						if r0 >u t0 then
+							r0 = t0
+						end
+						mem64[stack + frame.ix] = r0
 
-				// 2. Accumulate face-plane QEM quadrics into all 3 incident cells of every triangle!
-				i = 0
-				t1 = mem64[stack + frame.tc]
-				while i <u t1 do
-					t0 = i
-					t0 <<= 2
-					a0 = mem64[src + abi0.EditMesh.tris_i0]
-					a1 = mem32[a0 + t0]
-					mem64[stack + frame.ci0] = a1
-					a0 = mem64[src + abi0.EditMesh.tris_i1]
-					a1 = mem32[a0 + t0]
-					mem64[stack + frame.ci1] = a1
-					a0 = mem64[src + abi0.EditMesh.tris_i2]
-					a1 = mem32[a0 + t0]
-					mem64[stack + frame.ci2] = a1
+						t0 = i
+						t0 <<= 3
+						a0 = mem64[src + abi0.EditMesh.verts_y]
+						a0 = mem64[a0 + t0]
+						addr_stack @a1, frame.inv
+						a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_y]
+						invoke fm.sub
+						a0 := r0
+						a1 = mem64[stack + frame.step]
+						invoke fm.div
+						a0 := r0
+						invoke fm.to_i64_trunc
+						if r0 <s 0 then
+							r0 = 0
+						end
+						t0 = mem64[stack + frame.ny]
+						t0 -= 1
+						if r0 >u t0 then
+							r0 = t0
+						end
+						mem64[stack + frame.iy] = r0
 
-					// Load v0, v1, v2
-					a2 = mem64[stack + frame.ci0]
-					a2 <<= 3
-					addr_stack @t0, frame.v0p
-					a0 = mem64[src + abi0.EditMesh.verts_x]
-					a1 = mem64[a0 + a2]
-					mem64[t0 + 0] = a1
-					a0 = mem64[src + abi0.EditMesh.verts_y]
-					a1 = mem64[a0 + a2]
-					mem64[t0 + 8] = a1
-					a0 = mem64[src + abi0.EditMesh.verts_z]
-					a1 = mem64[a0 + a2]
-					mem64[t0 + 16] = a1
+						t0 = i
+						t0 <<= 3
+						a0 = mem64[src + abi0.EditMesh.verts_z]
+						a0 = mem64[a0 + t0]
+						addr_stack @a1, frame.inv
+						a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_z]
+						invoke fm.sub
+						a0 := r0
+						a1 = mem64[stack + frame.step]
+						invoke fm.div
+						a0 := r0
+						invoke fm.to_i64_trunc
+						if r0 <s 0 then
+							r0 = 0
+						end
+						t0 = mem64[stack + frame.nz]
+						t0 -= 1
+						if r0 >u t0 then
+							r0 = t0
+						end
 
-					a2 = mem64[stack + frame.ci1]
-					a2 <<= 3
-					addr_stack @t0, frame.v1p
-					a0 = mem64[src + abi0.EditMesh.verts_x]
-					a1 = mem64[a0 + a2]
-					mem64[t0 + 0] = a1
-					a0 = mem64[src + abi0.EditMesh.verts_y]
-					a1 = mem64[a0 + a2]
-					mem64[t0 + 8] = a1
-					a0 = mem64[src + abi0.EditMesh.verts_z]
-					a1 = mem64[a0 + a2]
-					mem64[t0 + 16] = a1
+						// cell = (iz * ny + iy) * nx + ix
+						t0 = mem64[stack + frame.ny]
+						r0 *= t0
+						t0 = mem64[stack + frame.iy]
+						r0 += t0
+						t0 = mem64[stack + frame.nx]
+						r0 *= t0
+						t0 = mem64[stack + frame.ix]
+						r0 += t0
 
-					a2 = mem64[stack + frame.ci2]
-					a2 <<= 3
-					addr_stack @t0, frame.v2p
-					a0 = mem64[src + abi0.EditMesh.verts_x]
-					a1 = mem64[a0 + a2]
-					mem64[t0 + 0] = a1
-					a0 = mem64[src + abi0.EditMesh.verts_y]
-					a1 = mem64[a0 + a2]
-					mem64[t0 + 8] = a1
-					a0 = mem64[src + abi0.EditMesh.verts_z]
-					a1 = mem64[a0 + a2]
-					mem64[t0 + 16] = a1
-
-					// fn = normalize(cross(v1 - v0, v2 - v0))
-					addr_stack @t0, frame.v1p
-					addr_stack @t1, frame.v0p
-					a0 = mem64[t0 + 0]
-					a1 = mem64[t1 + 0]
-					invoke fm.sub
-					addr_stack @t0, frame.e1
-					mem64[t0 + 0] = r0
-					addr_stack @t0, frame.v1p
-					addr_stack @t1, frame.v0p
-					a0 = mem64[t0 + 8]
-					a1 = mem64[t1 + 8]
-					invoke fm.sub
-					addr_stack @t0, frame.e1
-					mem64[t0 + 8] = r0
-					addr_stack @t0, frame.v1p
-					addr_stack @t1, frame.v0p
-					a0 = mem64[t0 + 16]
-					a1 = mem64[t1 + 16]
-					invoke fm.sub
-					addr_stack @t0, frame.e1
-					mem64[t0 + 16] = r0
-
-					addr_stack @t0, frame.v2p
-					addr_stack @t1, frame.v0p
-					a0 = mem64[t0 + 0]
-					a1 = mem64[t1 + 0]
-					invoke fm.sub
-					addr_stack @t0, frame.e2
-					mem64[t0 + 0] = r0
-					addr_stack @t0, frame.v2p
-					addr_stack @t1, frame.v0p
-					a0 = mem64[t0 + 8]
-					a1 = mem64[t1 + 8]
-					invoke fm.sub
-					addr_stack @t0, frame.e2
-					mem64[t0 + 8] = r0
-					addr_stack @t0, frame.v2p
-					addr_stack @t1, frame.v0p
-					a0 = mem64[t0 + 16]
-					a1 = mem64[t1 + 16]
-					invoke fm.sub
-					addr_stack @t0, frame.e2
-					mem64[t0 + 16] = r0
-					addr_stack @a0, frame.e1
-					addr_stack @a1, frame.e2
-					addr_stack @a2, frame.fn
-					invoke fm.vec3_cross
-					addr_stack @a0, frame.fn
-					addr_stack @a1, frame.fn
-					invoke fm.vec3_norm
-					a0 := r0
-					movi @a1, REMESH_F64_EPS
-					invoke fm.cmp_gt
-					if r0 ~= 0 then
-						// Add plane (v0, fn) to cell(v0), (v1, fn) to cell(v1), (v2, fn) to cell(v2)
-						t0 = mem64[stack + frame.ci0]
+						t0 = i
 						t0 <<= 2
-						a0 = mem64[stack + frame.map_p]
-						a0 = mem32[a0 + t0]
-						a0 <<= 7
-						t1 = mem64[stack + frame.buf_p]
-						a0 += t1
-						addr_stack @a1, frame.v0p
-						addr_stack @a2, frame.fn
-						invoke tm.qef_add_plane
+						t1 = mem64[stack + frame.map_p]
+						mem32[t1 + t0] = r0:32
 
-						t0 = mem64[stack + frame.ci1]
-						t0 <<= 2
-						a0 = mem64[stack + frame.map_p]
-						a0 = mem32[a0 + t0]
-						a0 <<= 7
-						t1 = mem64[stack + frame.buf_p]
-						a0 += t1
-						addr_stack @a1, frame.v1p
-						addr_stack @a2, frame.fn
-						invoke tm.qef_add_plane
-
-						t0 = mem64[stack + frame.ci2]
-						t0 <<= 2
-						a0 = mem64[stack + frame.map_p]
-						a0 = mem32[a0 + t0]
-						a0 <<= 7
-						t1 = mem64[stack + frame.buf_p]
-						a0 += t1
-						addr_stack @a1, frame.v2p
-						addr_stack @a2, frame.fn
-						invoke tm.qef_add_plane
+						i += 1
+						t1 = mem64[stack + frame.vc]
 					end
 
-					i += 1
+					// 2. Accumulate face-plane QEM quadrics into all 3 incident cells of every triangle!
+					i = 0
 					t1 = mem64[stack + frame.tc]
-				end
+					while i <u t1 do
+						t0 = i
+						t0 <<= 2
+						a0 = mem64[src + abi0.EditMesh.tris_i0]
+						a1 = mem32[a0 + t0]
+						mem64[stack + frame.ci0] = a1
+						a0 = mem64[src + abi0.EditMesh.tris_i1]
+						a1 = mem32[a0 + t0]
+						mem64[stack + frame.ci1] = a1
+						a0 = mem64[src + abi0.EditMesh.tris_i2]
+						a1 = mem32[a0 + t0]
+						mem64[stack + frame.ci2] = a1
 
-				// 3. Solve QEF for every occupied cell -> emit optimal vertex in dst!
-				cell = 0
-				t0 = 0
-				mem64[stack + frame.iz] = t0
-				t1 = mem64[stack + frame.nz]
-				while t0 <u t1 do
-					a0 = t0
-					invoke fm.from_i64
-					a0 := r0
-					a1 = mem64[stack + frame.step]
-					invoke fm.mul
-					addr_stack @t0, frame.inv
-					a0 := r0
-					a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
-					invoke fm.add
-					addr_stack @t0, frame.cmin
-					mem64[t0 + 16] = r0
-					a0 := r0
-					a1 = mem64[stack + frame.step]
-					invoke fm.add
-					addr_stack @t0, frame.cmax
-					mem64[t0 + 16] = r0
+						// Load v0, v1, v2
+						a2 = mem64[stack + frame.ci0]
+						a2 <<= 3
+						addr_stack @t0, frame.v0p
+						a0 = mem64[src + abi0.EditMesh.verts_x]
+						a1 = mem64[a0 + a2]
+						mem64[t0 + 0] = a1
+						a0 = mem64[src + abi0.EditMesh.verts_y]
+						a1 = mem64[a0 + a2]
+						mem64[t0 + 8] = a1
+						a0 = mem64[src + abi0.EditMesh.verts_z]
+						a1 = mem64[a0 + a2]
+						mem64[t0 + 16] = a1
 
+						a2 = mem64[stack + frame.ci1]
+						a2 <<= 3
+						addr_stack @t0, frame.v1p
+						a0 = mem64[src + abi0.EditMesh.verts_x]
+						a1 = mem64[a0 + a2]
+						mem64[t0 + 0] = a1
+						a0 = mem64[src + abi0.EditMesh.verts_y]
+						a1 = mem64[a0 + a2]
+						mem64[t0 + 8] = a1
+						a0 = mem64[src + abi0.EditMesh.verts_z]
+						a1 = mem64[a0 + a2]
+						mem64[t0 + 16] = a1
+
+						a2 = mem64[stack + frame.ci2]
+						a2 <<= 3
+						addr_stack @t0, frame.v2p
+						a0 = mem64[src + abi0.EditMesh.verts_x]
+						a1 = mem64[a0 + a2]
+						mem64[t0 + 0] = a1
+						a0 = mem64[src + abi0.EditMesh.verts_y]
+						a1 = mem64[a0 + a2]
+						mem64[t0 + 8] = a1
+						a0 = mem64[src + abi0.EditMesh.verts_z]
+						a1 = mem64[a0 + a2]
+						mem64[t0 + 16] = a1
+
+						// fn = normalize(cross(v1 - v0, v2 - v0))
+						addr_stack @t0, frame.v1p
+						addr_stack @t1, frame.v0p
+						a0 = mem64[t0 + 0]
+						a1 = mem64[t1 + 0]
+						invoke fm.sub
+						addr_stack @t0, frame.e1
+						mem64[t0 + 0] = r0
+						addr_stack @t0, frame.v1p
+						addr_stack @t1, frame.v0p
+						a0 = mem64[t0 + 8]
+						a1 = mem64[t1 + 8]
+						invoke fm.sub
+						addr_stack @t0, frame.e1
+						mem64[t0 + 8] = r0
+						addr_stack @t0, frame.v1p
+						addr_stack @t1, frame.v0p
+						a0 = mem64[t0 + 16]
+						a1 = mem64[t1 + 16]
+						invoke fm.sub
+						addr_stack @t0, frame.e1
+						mem64[t0 + 16] = r0
+
+						addr_stack @t0, frame.v2p
+						addr_stack @t1, frame.v0p
+						a0 = mem64[t0 + 0]
+						a1 = mem64[t1 + 0]
+						invoke fm.sub
+						addr_stack @t0, frame.e2
+						mem64[t0 + 0] = r0
+						addr_stack @t0, frame.v2p
+						addr_stack @t1, frame.v0p
+						a0 = mem64[t0 + 8]
+						a1 = mem64[t1 + 8]
+						invoke fm.sub
+						addr_stack @t0, frame.e2
+						mem64[t0 + 8] = r0
+						addr_stack @t0, frame.v2p
+						addr_stack @t1, frame.v0p
+						a0 = mem64[t0 + 16]
+						a1 = mem64[t1 + 16]
+						invoke fm.sub
+						addr_stack @t0, frame.e2
+						mem64[t0 + 16] = r0
+						addr_stack @a0, frame.e1
+						addr_stack @a1, frame.e2
+						addr_stack @a2, frame.fn
+						invoke fm.vec3_cross
+						addr_stack @a0, frame.fn
+						addr_stack @a1, frame.fn
+						invoke fm.vec3_norm
+						a0 := r0
+						movi @a1, REMESH_F64_EPS
+						invoke fm.cmp_gt
+						if r0 ~= 0 then
+							// Add plane (v0, fn) to cell(v0), (v1, fn) to cell(v1), (v2, fn) to cell(v2)
+							t0 = mem64[stack + frame.ci0]
+							t0 <<= 2
+							a0 = mem64[stack + frame.map_p]
+							a0 = mem32[a0 + t0]
+							a0 <<= 7
+							t1 = mem64[stack + frame.buf_p]
+							a0 += t1
+							addr_stack @a1, frame.v0p
+							addr_stack @a2, frame.fn
+							invoke tm.qef_add_plane
+
+							t0 = mem64[stack + frame.ci1]
+							t0 <<= 2
+							a0 = mem64[stack + frame.map_p]
+							a0 = mem32[a0 + t0]
+							a0 <<= 7
+							t1 = mem64[stack + frame.buf_p]
+							a0 += t1
+							addr_stack @a1, frame.v1p
+							addr_stack @a2, frame.fn
+							invoke tm.qef_add_plane
+
+							t0 = mem64[stack + frame.ci2]
+							t0 <<= 2
+							a0 = mem64[stack + frame.map_p]
+							a0 = mem32[a0 + t0]
+							a0 <<= 7
+							t1 = mem64[stack + frame.buf_p]
+							a0 += t1
+							addr_stack @a1, frame.v2p
+							addr_stack @a2, frame.fn
+							invoke tm.qef_add_plane
+						end
+
+						i += 1
+						t1 = mem64[stack + frame.tc]
+					end
+
+					// 3. Solve QEF for every occupied cell -> emit optimal vertex in dst!
+					cell = 0
 					t0 = 0
-					mem64[stack + frame.iy] = t0
-					t1 = mem64[stack + frame.ny]
+					mem64[stack + frame.iz] = t0
+					t1 = mem64[stack + frame.nz]
 					while t0 <u t1 do
 						a0 = t0
 						invoke fm.from_i64
@@ -415,147 +394,168 @@ decimate_qem:
 						invoke fm.mul
 						addr_stack @t0, frame.inv
 						a0 := r0
-						a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
+						a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
 						invoke fm.add
 						addr_stack @t0, frame.cmin
-						mem64[t0 + 8] = r0
+						mem64[t0 + 16] = r0
 						a0 := r0
 						a1 = mem64[stack + frame.step]
 						invoke fm.add
 						addr_stack @t0, frame.cmax
-						mem64[t0 + 8] = r0
+						mem64[t0 + 16] = r0
 
 						t0 = 0
-						mem64[stack + frame.ix] = t0
-						t1 = mem64[stack + frame.nx]
+						mem64[stack + frame.iy] = t0
+						t1 = mem64[stack + frame.ny]
 						while t0 <u t1 do
-							a0 = cell
-							a0 <<= 7
-							a1 = mem64[stack + frame.buf_p]
-							a0 += a1
-							a1 = mem64[a0 + tm.Qef3.count]
-							if a1 >u 0 then
-								a0 = mem64[stack + frame.ix]
-								invoke fm.from_i64
-								a0 := r0
-								a1 = mem64[stack + frame.step]
-								invoke fm.mul
-								addr_stack @t0, frame.inv
-								a0 := r0
-								a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
-								invoke fm.add
-								addr_stack @t0, frame.cmin
-								mem64[t0 + 0] = r0
-								a0 := r0
-								a1 = mem64[stack + frame.step]
-								invoke fm.add
-								addr_stack @t0, frame.cmax
-								mem64[t0 + 0] = r0
+							a0 = t0
+							invoke fm.from_i64
+							a0 := r0
+							a1 = mem64[stack + frame.step]
+							invoke fm.mul
+							addr_stack @t0, frame.inv
+							a0 := r0
+							a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
+							invoke fm.add
+							addr_stack @t0, frame.cmin
+							mem64[t0 + 8] = r0
+							a0 := r0
+							a1 = mem64[stack + frame.step]
+							invoke fm.add
+							addr_stack @t0, frame.cmax
+							mem64[t0 + 8] = r0
 
+							t0 = 0
+							mem64[stack + frame.ix] = t0
+							t1 = mem64[stack + frame.nx]
+							while t0 <u t1 do
 								a0 = cell
 								a0 <<= 7
 								a1 = mem64[stack + frame.buf_p]
 								a0 += a1
-								addr_stack @a1, frame.cmin
-								addr_stack @a2, frame.cmax
-								addr_stack @a3, frame.outv
-								invoke tm.qef_solve
+								a1 = mem64[a0 + tm.Qef3.count]
+								if a1 >u 0 then
+									a0 = mem64[stack + frame.ix]
+									invoke fm.from_i64
+									a0 := r0
+									a1 = mem64[stack + frame.step]
+									invoke fm.mul
+									addr_stack @t0, frame.inv
+									a0 := r0
+									a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
+									invoke fm.add
+									addr_stack @t0, frame.cmin
+									mem64[t0 + 0] = r0
+									a0 := r0
+									a1 = mem64[stack + frame.step]
+									invoke fm.add
+									addr_stack @t0, frame.cmax
+									mem64[t0 + 0] = r0
 
-								addr_stack @t0, frame.outv
-								a0 = dst
-								a1 = mem64[t0 + 0]
-								a2 = mem64[t0 + 8]
-								a3 = mem64[t0 + 16]
-								invoke em.add_vertex
-								t0 = cell
-								t0 <<= 2
-								t1 = mem64[stack + frame.vid_p]
-								mem32[t1 + t0] = r0:32
+									a0 = cell
+									a0 <<= 7
+									a1 = mem64[stack + frame.buf_p]
+									a0 += a1
+									addr_stack @a1, frame.cmin
+									addr_stack @a2, frame.cmax
+									addr_stack @a3, frame.outv
+									invoke tm.qef_solve
+
+									addr_stack @t0, frame.outv
+									a0 = dst
+									a1 = mem64[t0 + 0]
+									a2 = mem64[t0 + 8]
+									a3 = mem64[t0 + 16]
+									invoke em.add_vertex
+									t0 = cell
+									t0 <<= 2
+									t1 = mem64[stack + frame.vid_p]
+									mem32[t1 + t0] = r0:32
+								end
+								cell += 1
+								t0 = mem64[stack + frame.ix]
+								t0 += 1
+								mem64[stack + frame.ix] = t0
+								t1 = mem64[stack + frame.nx]
 							end
-							cell += 1
-							t0 = mem64[stack + frame.ix]
+							t0 = mem64[stack + frame.iy]
 							t0 += 1
-							mem64[stack + frame.ix] = t0
-							t1 = mem64[stack + frame.nx]
+							mem64[stack + frame.iy] = t0
+							t1 = mem64[stack + frame.ny]
 						end
-						t0 = mem64[stack + frame.iy]
+						t0 = mem64[stack + frame.iz]
 						t0 += 1
-						mem64[stack + frame.iy] = t0
-						t1 = mem64[stack + frame.ny]
+						mem64[stack + frame.iz] = t0
+						t1 = mem64[stack + frame.nz]
 					end
-					t0 = mem64[stack + frame.iz]
-					t0 += 1
-					mem64[stack + frame.iz] = t0
-					t1 = mem64[stack + frame.nz]
-				end
 
-				// 4. Emit every non-degenerate decimated triangle (3 distinct cells)
-				i = 0
-				t1 = mem64[stack + frame.tc]
-				while i <u t1 do
-					t0 = i
-					t0 <<= 2
-					a0 = mem64[src + abi0.EditMesh.tris_i0]
-					a1 = mem32[a0 + t0]
-					a1 <<= 2
-					a2 = mem64[stack + frame.map_p]
-					a1 = mem32[a2 + a1]
-					mem64[stack + frame.ci0] = a1
+					// 4. Emit every non-degenerate decimated triangle (3 distinct cells)
+					i = 0
+					t1 = mem64[stack + frame.tc]
+					while i <u t1 do
+						t0 = i
+						t0 <<= 2
+						a0 = mem64[src + abi0.EditMesh.tris_i0]
+						a1 = mem32[a0 + t0]
+						a1 <<= 2
+						a2 = mem64[stack + frame.map_p]
+						a1 = mem32[a2 + a1]
+						mem64[stack + frame.ci0] = a1
 
-					a0 = mem64[src + abi0.EditMesh.tris_i1]
-					a1 = mem32[a0 + t0]
-					a1 <<= 2
-					a1 = mem32[a2 + a1]
-					mem64[stack + frame.ci1] = a1
+						a0 = mem64[src + abi0.EditMesh.tris_i1]
+						a1 = mem32[a0 + t0]
+						a1 <<= 2
+						a1 = mem32[a2 + a1]
+						mem64[stack + frame.ci1] = a1
 
-					a0 = mem64[src + abi0.EditMesh.tris_i2]
-					a1 = mem32[a0 + t0]
-					a1 <<= 2
-					a1 = mem32[a2 + a1]
-					mem64[stack + frame.ci2] = a1
+						a0 = mem64[src + abi0.EditMesh.tris_i2]
+						a1 = mem32[a0 + t0]
+						a1 <<= 2
+						a1 = mem32[a2 + a1]
+						mem64[stack + frame.ci2] = a1
 
-					a0 = mem64[src + abi0.EditMesh.tri_tags]
-					t0 = i
-					t0 <<= 1
-					a1 = mem16[a0 + t0]
-					mem64[stack + frame.mat] = a1
+						a0 = mem64[src + abi0.EditMesh.tri_tags]
+						t0 = i
+						t0 <<= 1
+						a1 = mem16[a0 + t0]
+						mem64[stack + frame.mat] = a1
 
-					a0 = mem64[stack + frame.ci0]
-					a1 = mem64[stack + frame.ci1]
-					a2 = mem64[stack + frame.ci2]
-					if a0 ~= a1 then
-						if a1 ~= a2 then
-							if a0 ~= a2 then
-								t0 = mem64[stack + frame.vid_p]
-								a0 <<= 2
-								a1 <<= 2
-								a2 <<= 2
-								a3 = mem32[t0 + a2]
-								a2 = mem32[t0 + a1]
-								a1 = mem32[t0 + a0]
-								movi @t1, 0xFFFFFFFF
-								if a1 ~= t1 then
-									if a2 ~= t1 then
-										if a3 ~= t1 then
-											a0 = dst
-											a4 = mem64[stack + frame.mat]
-											invoke em.add_triangle
+						a0 = mem64[stack + frame.ci0]
+						a1 = mem64[stack + frame.ci1]
+						a2 = mem64[stack + frame.ci2]
+						if a0 ~= a1 then
+							if a1 ~= a2 then
+								if a0 ~= a2 then
+									t0 = mem64[stack + frame.vid_p]
+									a0 <<= 2
+									a1 <<= 2
+									a2 <<= 2
+									a3 = mem32[t0 + a2]
+									a2 = mem32[t0 + a1]
+									a1 = mem32[t0 + a0]
+									movi @t1, 0xFFFFFFFF
+									if a1 ~= t1 then
+										if a2 ~= t1 then
+											if a3 ~= t1 then
+												a0 = dst
+												a4 = mem64[stack + frame.mat]
+												invoke em.add_triangle
+											end
 										end
 									end
 								end
 							end
 						end
+
+						i += 1
+						t1 = mem64[stack + frame.tc]
 					end
 
-					i += 1
-					t1 = mem64[stack + frame.tc]
+					a0 = mem64[stack + frame.buf_p]
+					a1 = mem64[stack + frame.buf_sz]
+					invoke vm.free
+					r0 = abi0.REGI_OK
 				end
-
-				a0 = mem64[stack + frame.buf_p]
-				a1 = mem64[stack + frame.buf_sz]
-				invoke vm.free
-				r0 = abi0.REGI_OK
-			end
 			end
 		end
 		ret

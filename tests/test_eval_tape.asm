@@ -5,7 +5,6 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/math_f64_bits.asm" as fb
 import "std/gfx/math3d_f64.asm" as m3d
@@ -119,194 +118,194 @@ run_tests:
 					elseif t1 ~= 0 then
 						r0 = 20
 					else
-					// ---- 2. Cycle Detection: add 3->0 -> must return REGI_ERR_CYCLE! ----
-					a0 = g
-					a1 = 3
-					a2 = 0
-					a3 = eg.EG_DIRTY_GEO
-					invoke eg.add_edge
-					a0 = g
-					addr_stack @a1, frame.ord
-					addr_stack @a2, frame.dm
-					invoke eg.schedule
-					movi @t0, abi0.REGI_ERR_CYCLE
-					if r1 ~= t0 then
-						r0 = 5
-					else
-						// ---- 3. tape_verify_field: sphere + box | union(chamfer) -> L_max ~ 1.4142 ----
-						a0 = op
-						a1 = 256
-						invoke mem.zero
-						t0 = tv.FOP_PRIM_SPHERE
-						mem16[op + tv.FieldOp.opcode] = t0
-						movi @t0, 0x3F800000            // 1.0f
-						mem32[op + tv.FieldOp.p] = t0:32
-
-						t0 = tv.FOP_PRIM_BOX
-						mem16[op + 64 + tv.FieldOp.opcode] = t0
-						movi @t0, 0x3F800000
-						mem32[op + 64 + tv.FieldOp.p] = t0:32
-
-						t0 = tv.FOP_BOOL_UNION
-						mem16[op + 128 + tv.FieldOp.opcode] = t0
-						t0 = tv.FBLEND_CHAMFER << 4
-						mem16[op + 128 + tv.FieldOp.flags] = t0
-
-						a0 = op
+						// ---- 2. Cycle Detection: add 3->0 -> must return REGI_ERR_CYCLE! ----
+						a0 = g
 						a1 = 3
 						a2 = 0
-						a3 = 0
-						invoke tv.verify_field
-						if r1 ~= abi0.REGI_OK then
-							r0 = 6
+						a3 = eg.EG_DIRTY_GEO
+						invoke eg.add_edge
+						a0 = g
+						addr_stack @a1, frame.ord
+						addr_stack @a2, frame.dm
+						invoke eg.schedule
+						movi @t0, abi0.REGI_ERR_CYCLE
+						if r1 ~= t0 then
+							r0 = 5
 						else
-							// Certified L_chamfer must be > 1.41 (0x3FF68F5C28F5C28F)
-							a0 := r0
-							movi @a1, 0x3FF68F5C28F5C28F
-							invoke fm.cmp_gt
-							if r0 == 0 then
-								r0 = 7
+							// ---- 3. tape_verify_field: sphere + box | union(chamfer) -> L_max ~ 1.4142 ----
+							a0 = op
+							a1 = 256
+							invoke mem.zero
+							t0 = tv.FOP_PRIM_SPHERE
+							mem16[op + tv.FieldOp.opcode] = t0
+							movi @t0, 0x3F800000            // 1.0f
+							mem32[op + tv.FieldOp.p] = t0:32
+
+							t0 = tv.FOP_PRIM_BOX
+							mem16[op + 64 + tv.FieldOp.opcode] = t0
+							movi @t0, 0x3F800000
+							mem32[op + 64 + tv.FieldOp.p] = t0:32
+
+							t0 = tv.FOP_BOOL_UNION
+							mem16[op + 128 + tv.FieldOp.opcode] = t0
+							t0 = tv.FBLEND_CHAMFER << 4
+							mem16[op + 128 + tv.FieldOp.flags] = t0
+
+							a0 = op
+							a1 = 3
+							a2 = 0
+							a3 = 0
+							invoke tv.verify_field
+							if r1 ~= abi0.REGI_OK then
+								r0 = 6
 							else
-								// ---- 4. tape_verify_field: NaN operand rejected! ----
-								movi @t0, 0x7FC00000    // quiet NaN f32
-								mem32[op + tv.FieldOp.p] = t0:32
-								a0 = op
-								a1 = 3
-								a2 = 0
-								a3 = 0
-								invoke tv.verify_field
-								movi @t0, abi0.REGI_ERR_INVAL
-								if r1 ~= t0 then
-									r0 = 8
+								// Certified L_chamfer must be > 1.41 (0x3FF68F5C28F5C28F)
+								a0 := r0
+								movi @a1, 0x3FF68F5C28F5C28F
+								invoke fm.cmp_gt
+								if r0 == 0 then
+									r0 = 7
 								else
-									// ---- 5. tape_verify_field: FOP_BOOL_LIMIT (k=1.0, c=0.5, w=0.5 -> L=4.0) ----
+									// ---- 4. tape_verify_field: NaN operand rejected! ----
+									movi @t0, 0x7FC00000    // quiet NaN f32
+									mem32[op + tv.FieldOp.p] = t0:32
 									a0 = op
-									a1 = 256
-									invoke mem.zero
-									t0 = tv.FOP_PRIM_SPHERE
-									mem16[op + 0 + tv.FieldOp.opcode] = t0
-									mem16[op + 64 + tv.FieldOp.opcode] = t0
-									mem16[op + 128 + tv.FieldOp.opcode] = t0
-									t0 = tv.FOP_BOOL_LIMIT
-									mem16[op + 192 + tv.FieldOp.opcode] = t0
-									movi @t0, 0x3F800000    // k = 1.0f
-									mem32[op + 192 + tv.FieldOp.p + 0] = t0:32
-									movi @t0, 0x3F000000    // c = 0.5f, w = 0.5f
-									mem32[op + 192 + tv.FieldOp.p + 4] = t0:32
-									mem32[op + 192 + tv.FieldOp.p + 8] = t0:32
-									a0 = op
-									a1 = 4
+									a1 = 3
 									a2 = 0
 									a3 = 0
 									invoke tv.verify_field
-									if r1 ~= abi0.REGI_OK then
-										r0 = 9
+									movi @t0, abi0.REGI_ERR_INVAL
+									if r1 ~= t0 then
+										r0 = 8
 									else
-										// L = 1.0 + 1.5 * (1.0 / 0.5) = 4.0 (0x4010000000000000)
-										movi @t0, 0x4010000000000000
-										if r0 ~= t0 then
-											r0 = 10
+										// ---- 5. tape_verify_field: FOP_BOOL_LIMIT (k=1.0, c=0.5, w=0.5 -> L=4.0) ----
+										a0 = op
+										a1 = 256
+										invoke mem.zero
+										t0 = tv.FOP_PRIM_SPHERE
+										mem16[op + 0 + tv.FieldOp.opcode] = t0
+										mem16[op + 64 + tv.FieldOp.opcode] = t0
+										mem16[op + 128 + tv.FieldOp.opcode] = t0
+										t0 = tv.FOP_BOOL_LIMIT
+										mem16[op + 192 + tv.FieldOp.opcode] = t0
+										movi @t0, 0x3F800000    // k = 1.0f
+										mem32[op + 192 + tv.FieldOp.p + 0] = t0:32
+										movi @t0, 0x3F000000    // c = 0.5f, w = 0.5f
+										mem32[op + 192 + tv.FieldOp.p + 4] = t0:32
+										mem32[op + 192 + tv.FieldOp.p + 8] = t0:32
+										a0 = op
+										a1 = 4
+										a2 = 0
+										a3 = 0
+										invoke tv.verify_field
+										if r1 ~= abi0.REGI_OK then
+											r0 = 9
 										else
-											// ---- 6. tape_verify_driver: valid & invalid var bounds ----
-											a0 = dp
-											a1 = 64
-											invoke mem.zero
-											t0 = tv.DRV_OP_CONST
-											mem32[dp + 0 + tv.DriverInsn.opcode] = t0:32
-											movi @t0, fm.F64_ONE
-											mem64[dp + 0 + tv.DriverInsn.imm] = t0
-											t0 = tv.DRV_OP_VAR
-											mem32[dp + 16 + tv.DriverInsn.opcode] = t0:32
-											t0 = 0
-											mem32[dp + 16 + tv.DriverInsn.arg] = t0:32
-											t0 = tv.DRV_OP_ADD
-											mem32[dp + 32 + tv.DriverInsn.opcode] = t0:32
-
-											a0 = dp
-											a1 = 3
-											a2 = 1
-											invoke tv.verify_driver
-											if r0 ~= abi0.REGI_OK then
-												r0 = 11
+											// L = 1.0 + 1.5 * (1.0 / 0.5) = 4.0 (0x4010000000000000)
+											movi @t0, 0x4010000000000000
+											if r0 ~= t0 then
+												r0 = 10
 											else
-												// Out-of-bounds var_idx (vcnt=0) -> REGI_ERR_INVAL!
+												// ---- 6. tape_verify_driver: valid & invalid var bounds ----
+												a0 = dp
+												a1 = 64
+												invoke mem.zero
+												t0 = tv.DRV_OP_CONST
+												mem32[dp + 0 + tv.DriverInsn.opcode] = t0:32
+												movi @t0, fm.F64_ONE
+												mem64[dp + 0 + tv.DriverInsn.imm] = t0
+												t0 = tv.DRV_OP_VAR
+												mem32[dp + 16 + tv.DriverInsn.opcode] = t0:32
+												t0 = 0
+												mem32[dp + 16 + tv.DriverInsn.arg] = t0:32
+												t0 = tv.DRV_OP_ADD
+												mem32[dp + 32 + tv.DriverInsn.opcode] = t0:32
+
 												a0 = dp
 												a1 = 3
-												a2 = 0
+												a2 = 1
 												invoke tv.verify_driver
-												movi @t0, abi0.REGI_ERR_INVAL
-												if r0 ~= t0 then
-													r0 = 12
+												if r0 ~= abi0.REGI_OK then
+													r0 = 11
 												else
-													// ---- 7. Regression: FOP_CTX_PUSH_XFORM with inv_scale <= 0 rejected! ----
-													a0 = op
-													a1 = 256
-													invoke mem.zero
-													t0 = tv.FOP_CTX_PUSH_XFORM
-													mem16[op + 0 + tv.FieldOp.opcode] = t0
-													// p[3] = 0.0f (inv_scale <= 0)
-													t0 = tv.FOP_PRIM_SPHERE
-													mem16[op + 64 + tv.FieldOp.opcode] = t0
-													movi @t0, 0x3F800000
-													mem32[op + 64 + tv.FieldOp.p + 0] = t0:32
-													t0 = tv.FOP_CTX_POP
-													mem16[op + 128 + tv.FieldOp.opcode] = t0
-													a0 = op
+													// Out-of-bounds var_idx (vcnt=0) -> REGI_ERR_INVAL!
+													a0 = dp
 													a1 = 3
 													a2 = 0
-													a3 = 0
-													invoke tv.verify_field
+													invoke tv.verify_driver
 													movi @t0, abi0.REGI_ERR_INVAL
-													if r1 ~= t0 then
-														r0 = 13
+													if r0 ~= t0 then
+														r0 = 12
 													else
-														// ---- 8. Regression: FOP_CTX_PUSH_XFORM inv_scale = 2.0f -> L_max == 2.0! ----
-														movi @t0, 0x40000000            // 2.0f
-														mem32[op + 0 + tv.FieldOp.p + 12] = t0:32
+														// ---- 7. Regression: FOP_CTX_PUSH_XFORM with inv_scale <= 0 rejected! ----
+														a0 = op
+														a1 = 256
+														invoke mem.zero
+														t0 = tv.FOP_CTX_PUSH_XFORM
+														mem16[op + 0 + tv.FieldOp.opcode] = t0
+														// p[3] = 0.0f (inv_scale <= 0)
+														t0 = tv.FOP_PRIM_SPHERE
+														mem16[op + 64 + tv.FieldOp.opcode] = t0
+														movi @t0, 0x3F800000
+														mem32[op + 64 + tv.FieldOp.p + 0] = t0:32
+														t0 = tv.FOP_CTX_POP
+														mem16[op + 128 + tv.FieldOp.opcode] = t0
 														a0 = op
 														a1 = 3
 														a2 = 0
 														a3 = 0
 														invoke tv.verify_field
-														if r1 ~= abi0.REGI_OK then
-															r0 = 14
+														movi @t0, abi0.REGI_ERR_INVAL
+														if r1 ~= t0 then
+															r0 = 13
 														else
-															movi @t0, 0x4000000000000000 // exact 2.0 f64
-															if r0 ~= t0 then
-																r0 = 15
+															// ---- 8. Regression: FOP_CTX_PUSH_XFORM inv_scale = 2.0f -> L_max == 2.0! ----
+															movi @t0, 0x40000000            // 2.0f
+															mem32[op + 0 + tv.FieldOp.p + 12] = t0:32
+															a0 = op
+															a1 = 3
+															a2 = 0
+															a3 = 0
+															invoke tv.verify_field
+															if r1 ~= abi0.REGI_OK then
+																r0 = 14
 															else
-																// ---- 9. Regression: OOB xform_idx & OOB param_offset rejected! ----
-																t0 = 2
-																mem32[op + 0 + tv.FieldOp.xform_idx] = t0:32
-																a0 = op
-																a1 = 3
-																a2 = 0
-																a3 = 2                  // xcnt = 2, idx = 2 -> OOB!
-																invoke tv.verify_field
-																movi @t0, abi0.REGI_ERR_INVAL
-																if r1 ~= t0 then
-																	r0 = 16
+																movi @t0, 0x4000000000000000 // exact 2.0 f64
+																if r0 ~= t0 then
+																	r0 = 15
 																else
-																	t0 = 0
+																	// ---- 9. Regression: OOB xform_idx & OOB param_offset rejected! ----
+																	t0 = 2
 																	mem32[op + 0 + tv.FieldOp.xform_idx] = t0:32
-																	t0 = 1
-																	mem16[op + 64 + tv.FieldOp.param_offset] = t0
 																	a0 = op
 																	a1 = 3
-																	a2 = 1              // pcnt = 1, param_offset = 1 -> OOB!
-																	a3 = 1
+																	a2 = 0
+																	a3 = 2                  // xcnt = 2, idx = 2 -> OOB!
 																	invoke tv.verify_field
 																	movi @t0, abi0.REGI_ERR_INVAL
 																	if r1 ~= t0 then
-																		r0 = 17
+																		r0 = 16
 																	else
-																		a0 = 1
-																		addr @a1, s_pass
-																		addr @a2, s_pass_end
-																		a2 -= a1
-																		invoke linux.write_all
-																		r0 = 0
-																	end
+																		t0 = 0
+																		mem32[op + 0 + tv.FieldOp.xform_idx] = t0:32
+																		t0 = 1
+																		mem16[op + 64 + tv.FieldOp.param_offset] = t0
+																		a0 = op
+																		a1 = 3
+																		a2 = 1              // pcnt = 1, param_offset = 1 -> OOB!
+																		a3 = 1
+																		invoke tv.verify_field
+																		movi @t0, abi0.REGI_ERR_INVAL
+																		if r1 ~= t0 then
+																			r0 = 17
+																		else
+																			a0 = 1
+																			addr @a1, s_pass
+																			addr @a2, s_pass_end
+																			a2 -= a1
+																			invoke linux.write_all
+																			r0 = 0
+																		end
 																	end
 																end
 															end
@@ -348,6 +347,6 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_eg: reserve eg.EvalGraph, align=16
+g_eg: reserve eg.EvalGraph, align=16
 mem_end:
 end

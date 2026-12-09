@@ -418,304 +418,304 @@ _poly_split_plane:
 
 			t0 = mem64[stack + frame.ptype]
 			match t0
-			when PolyClass.COPLANAR then
-				// Compare normal orientation dot(pp.n, pln.n) >= 0 -> coplanar-front, else coplanar-back
-				a0 = pp
-				a1 = pln
-				invoke fm.vec3_dot
-				a0 := r0
-				a1 = 0
-				invoke fm.cmp_lt
-				t1 = mem64[stack + frame.pidx]
-				if r0 == 0 then
+				when PolyClass.COPLANAR then
+					// Compare normal orientation dot(pp.n, pln.n) >= 0 -> coplanar-front, else coplanar-back
+					a0 = pp
+					a1 = pln
+					invoke fm.vec3_dot
+					a0 := r0
+					a1 = 0
+					invoke fm.cmp_lt
+					t1 = mem64[stack + frame.pidx]
+					if r0 == 0 then
+						a0 = mem64[stack + frame.out_f]
+						mem64[a0] = t1
+					else
+						a0 = mem64[stack + frame.out_b]
+						mem64[a0] = t1
+					end
+					r0 = PolyClass.COPLANAR
+				when PolyClass.FRONT then
+					t1 = mem64[stack + frame.pidx]
 					a0 = mem64[stack + frame.out_f]
 					mem64[a0] = t1
-				else
+					r0 = PolyClass.FRONT
+				when PolyClass.BACK then
+					t1 = mem64[stack + frame.pidx]
 					a0 = mem64[stack + frame.out_b]
 					mem64[a0] = t1
-				end
-				r0 = PolyClass.COPLANAR
-			when PolyClass.FRONT then
-				t1 = mem64[stack + frame.pidx]
-				a0 = mem64[stack + frame.out_f]
-				mem64[a0] = t1
-				r0 = PolyClass.FRONT
-			when PolyClass.BACK then
-				t1 = mem64[stack + frame.pidx]
-				a0 = mem64[stack + frame.out_b]
-				mem64[a0] = t1
-				r0 = PolyClass.BACK
-			else
-				// POLY_SPANNING: split polygon into front_poly and back_poly!
-				a0 = ctx
-				invoke _poly_alloc
-				if r0 <s 0 then
-					r0 = PolyClass.COPLANAR
+					r0 = PolyClass.BACK
 				else
-					a1 = r0
-					t0 = mem64[stack + frame.out_f]
-					mem64[t0] = a1
-					a0 = ctx
-					invoke _poly_ptr
-					mem64[stack + frame.f_ptr] = r0
-
+					// POLY_SPANNING: split polygon into front_poly and back_poly!
 					a0 = ctx
 					invoke _poly_alloc
 					if r0 <s 0 then
 						r0 = PolyClass.COPLANAR
 					else
 						a1 = r0
-						t0 = mem64[stack + frame.out_b]
+						t0 = mem64[stack + frame.out_f]
 						mem64[t0] = a1
 						a0 = ctx
 						invoke _poly_ptr
-						mem64[stack + frame.b_ptr] = r0
+						mem64[stack + frame.f_ptr] = r0
 
-						// Copy plane/mat/tag headers to front & back polys, set nverts = 0
-						a0 = mem64[stack + frame.f_ptr]
-						a1 = pp
-						a2 = 48
-						invoke mem.copy
-						a0 = mem64[stack + frame.f_ptr]
-						t0 = 0
-						mem32[a0 + CsgPoly.nverts] = t0:32
+						a0 = ctx
+						invoke _poly_alloc
+						if r0 <s 0 then
+							r0 = PolyClass.COPLANAR
+						else
+							a1 = r0
+							t0 = mem64[stack + frame.out_b]
+							mem64[t0] = a1
+							a0 = ctx
+							invoke _poly_ptr
+							mem64[stack + frame.b_ptr] = r0
 
-						a0 = mem64[stack + frame.b_ptr]
-						a1 = pp
-						a2 = 48
-						invoke mem.copy
-						a0 = mem64[stack + frame.b_ptr]
-						t0 = 0
-						mem32[a0 + CsgPoly.nverts] = t0:32
+							// Copy plane/mat/tag headers to front & back polys, set nverts = 0
+							a0 = mem64[stack + frame.f_ptr]
+							a1 = pp
+							a2 = 48
+							invoke mem.copy
+							a0 = mem64[stack + frame.f_ptr]
+							t0 = 0
+							mem32[a0 + CsgPoly.nverts] = t0:32
 
-						// Walk edges (i -> j = (i+1) % nverts)
-						i = 0
-						t0 = mem64[stack + frame.nverts]
-						while i <u t0 do
-							j = i
-							j += 1
-							if j == t0 then
-								j = 0
-							end
-							addr_stack @a0, frame.vtype
-							t1 = mem8[a0 + i]
-							mem64[stack + frame.ti] = t1
-							t1 = mem8[a0 + j]
-							mem64[stack + frame.tj] = t1
+							a0 = mem64[stack + frame.b_ptr]
+							a1 = pp
+							a2 = 48
+							invoke mem.copy
+							a0 = mem64[stack + frame.b_ptr]
+							t0 = 0
+							mem32[a0 + CsgPoly.nverts] = t0:32
 
-							// Append vi to front if ti != POLY_BACK
-							t0 = mem64[stack + frame.ti]
-							if t0 ~= PolyClass.BACK then
-								a0 = mem64[stack + frame.f_ptr]
-								t1 = mem32[a0 + CsgPoly.nverts]
-								if t1 <u CSG_POLY_MAX_V then
-									a1 = t1
-									a1 <<= 3
-									a2 = i
-									a2 <<= 3
-									a3 = pp
-									a3 += CsgPoly.vx
-									a4 = mem64[a3 + a2]
-									a3 = a0
-									a3 += CsgPoly.vx
-									mem64[a3 + a1] = a4
-
-									a3 = pp
-									a3 += CsgPoly.vy
-									a4 = mem64[a3 + a2]
-									a3 = a0
-									a3 += CsgPoly.vy
-									mem64[a3 + a1] = a4
-
-									a3 = pp
-									a3 += CsgPoly.vz
-									a4 = mem64[a3 + a2]
-									a3 = a0
-									a3 += CsgPoly.vz
-									mem64[a3 + a1] = a4
-
-									t1 += 1
-									mem32[a0 + CsgPoly.nverts] = t1:32
-								end
-							end
-
-							// Append vi to back if ti != POLY_FRONT
-							t0 = mem64[stack + frame.ti]
-							if t0 ~= PolyClass.FRONT then
-								a0 = mem64[stack + frame.b_ptr]
-								t1 = mem32[a0 + CsgPoly.nverts]
-								if t1 <u CSG_POLY_MAX_V then
-									a1 = t1
-									a1 <<= 3
-									a2 = i
-									a2 <<= 3
-									a3 = pp
-									a3 += CsgPoly.vx
-									a4 = mem64[a3 + a2]
-									a3 = a0
-									a3 += CsgPoly.vx
-									mem64[a3 + a1] = a4
-
-									a3 = pp
-									a3 += CsgPoly.vy
-									a4 = mem64[a3 + a2]
-									a3 = a0
-									a3 += CsgPoly.vy
-									mem64[a3 + a1] = a4
-
-									a3 = pp
-									a3 += CsgPoly.vz
-									a4 = mem64[a3 + a2]
-									a3 = a0
-									a3 += CsgPoly.vz
-									mem64[a3 + a1] = a4
-
-									t1 += 1
-									mem32[a0 + CsgPoly.nverts] = t1:32
-								end
-							end
-
-							// If edge (i -> j) strictly straddles plane (ti | tj == POLY_SPANNING), compute intersection!
-							t0 = mem64[stack + frame.ti]
-							t1 = mem64[stack + frame.tj]
-							t0 |= t1
-							if t0 == PolyClass.SPANNING then
-								// Reuse cached signed plane distances dist[i], dist[j] from classification pass
-								addr_stack @a0, frame.dist
-								a2 = i
-								a2 <<= 3
-								a1 = mem64[a0 + a2]
-								mem64[stack + frame.di] = a1
-								a2 = j
-								a2 <<= 3
-								a1 = mem64[a0 + a2]
-								mem64[stack + frame.dj] = a1
-
-								// frac = di / (di - dj)
-								a0 = mem64[stack + frame.di]
-								a1 = mem64[stack + frame.dj]
-								invoke fm.sub
-								a1 = r0
-								a0 = mem64[stack + frame.di]
-								invoke fm.div
-								mem64[stack + frame.frac] = r0
-
-								// ix = vi.x + frac * (vj.x - vi.x)
-								a2 = i
-								a2 <<= 3
-								a3 = j
-								a3 <<= 3
-								a4 = pp
-								a4 += CsgPoly.vx
-								a0 = mem64[a4 + a3]
-								a1 = mem64[a4 + a2]
-								invoke fm.sub
-								a0 := r0
-								a1 = mem64[stack + frame.frac]
-								invoke fm.mul
-								a1 = r0
-								a2 = i
-								a2 <<= 3
-								a4 = pp
-								a4 += CsgPoly.vx
-								a0 = mem64[a4 + a2]
-								invoke fm.add
-								mem64[stack + frame.ix] = r0
-
-								// iy = vi.y + frac * (vj.y - vi.y)
-								a2 = i
-								a2 <<= 3
-								a3 = j
-								a3 <<= 3
-								a4 = pp
-								a4 += CsgPoly.vy
-								a0 = mem64[a4 + a3]
-								a1 = mem64[a4 + a2]
-								invoke fm.sub
-								a0 := r0
-								a1 = mem64[stack + frame.frac]
-								invoke fm.mul
-								a1 = r0
-								a2 = i
-								a2 <<= 3
-								a4 = pp
-								a4 += CsgPoly.vy
-								a0 = mem64[a4 + a2]
-								invoke fm.add
-								mem64[stack + frame.iy] = r0
-
-								// iz = vi.z + frac * (vj.z - vi.z)
-								a2 = i
-								a2 <<= 3
-								a3 = j
-								a3 <<= 3
-								a4 = pp
-								a4 += CsgPoly.vz
-								a0 = mem64[a4 + a3]
-								a1 = mem64[a4 + a2]
-								invoke fm.sub
-								a0 := r0
-								a1 = mem64[stack + frame.frac]
-								invoke fm.mul
-								a1 = r0
-								a2 = i
-								a2 <<= 3
-								a4 = pp
-								a4 += CsgPoly.vz
-								a0 = mem64[a4 + a2]
-								invoke fm.add
-								mem64[stack + frame.iz] = r0
-
-								// Append (ix, iy, iz) to BOTH front and back polys!
-								a0 = mem64[stack + frame.f_ptr]
-								t1 = mem32[a0 + CsgPoly.nverts]
-								if t1 <u CSG_POLY_MAX_V then
-									a1 = t1
-									a1 <<= 3
-									a3 = a0
-									a3 += CsgPoly.vx
-									a4 = mem64[stack + frame.ix]
-									mem64[a3 + a1] = a4
-									a3 = a0
-									a3 += CsgPoly.vy
-									a4 = mem64[stack + frame.iy]
-									mem64[a3 + a1] = a4
-									a3 = a0
-									a3 += CsgPoly.vz
-									a4 = mem64[stack + frame.iz]
-									mem64[a3 + a1] = a4
-									t1 += 1
-									mem32[a0 + CsgPoly.nverts] = t1:32
-								end
-
-								a0 = mem64[stack + frame.b_ptr]
-								t1 = mem32[a0 + CsgPoly.nverts]
-								if t1 <u CSG_POLY_MAX_V then
-									a1 = t1
-									a1 <<= 3
-									a3 = a0
-									a3 += CsgPoly.vx
-									a4 = mem64[stack + frame.ix]
-									mem64[a3 + a1] = a4
-									a3 = a0
-									a3 += CsgPoly.vy
-									a4 = mem64[stack + frame.iy]
-									mem64[a3 + a1] = a4
-									a3 = a0
-									a3 += CsgPoly.vz
-									a4 = mem64[stack + frame.iz]
-									mem64[a3 + a1] = a4
-									t1 += 1
-									mem32[a0 + CsgPoly.nverts] = t1:32
-								end
-							end
-
-							i += 1
+							// Walk edges (i -> j = (i+1) % nverts)
+							i = 0
 							t0 = mem64[stack + frame.nverts]
+							while i <u t0 do
+								j = i
+								j += 1
+								if j == t0 then
+									j = 0
+								end
+								addr_stack @a0, frame.vtype
+								t1 = mem8[a0 + i]
+								mem64[stack + frame.ti] = t1
+								t1 = mem8[a0 + j]
+								mem64[stack + frame.tj] = t1
+
+								// Append vi to front if ti != POLY_BACK
+								t0 = mem64[stack + frame.ti]
+								if t0 ~= PolyClass.BACK then
+									a0 = mem64[stack + frame.f_ptr]
+									t1 = mem32[a0 + CsgPoly.nverts]
+									if t1 <u CSG_POLY_MAX_V then
+										a1 = t1
+										a1 <<= 3
+										a2 = i
+										a2 <<= 3
+										a3 = pp
+										a3 += CsgPoly.vx
+										a4 = mem64[a3 + a2]
+										a3 = a0
+										a3 += CsgPoly.vx
+										mem64[a3 + a1] = a4
+
+										a3 = pp
+										a3 += CsgPoly.vy
+										a4 = mem64[a3 + a2]
+										a3 = a0
+										a3 += CsgPoly.vy
+										mem64[a3 + a1] = a4
+
+										a3 = pp
+										a3 += CsgPoly.vz
+										a4 = mem64[a3 + a2]
+										a3 = a0
+										a3 += CsgPoly.vz
+										mem64[a3 + a1] = a4
+
+										t1 += 1
+										mem32[a0 + CsgPoly.nverts] = t1:32
+									end
+								end
+
+								// Append vi to back if ti != POLY_FRONT
+								t0 = mem64[stack + frame.ti]
+								if t0 ~= PolyClass.FRONT then
+									a0 = mem64[stack + frame.b_ptr]
+									t1 = mem32[a0 + CsgPoly.nverts]
+									if t1 <u CSG_POLY_MAX_V then
+										a1 = t1
+										a1 <<= 3
+										a2 = i
+										a2 <<= 3
+										a3 = pp
+										a3 += CsgPoly.vx
+										a4 = mem64[a3 + a2]
+										a3 = a0
+										a3 += CsgPoly.vx
+										mem64[a3 + a1] = a4
+
+										a3 = pp
+										a3 += CsgPoly.vy
+										a4 = mem64[a3 + a2]
+										a3 = a0
+										a3 += CsgPoly.vy
+										mem64[a3 + a1] = a4
+
+										a3 = pp
+										a3 += CsgPoly.vz
+										a4 = mem64[a3 + a2]
+										a3 = a0
+										a3 += CsgPoly.vz
+										mem64[a3 + a1] = a4
+
+										t1 += 1
+										mem32[a0 + CsgPoly.nverts] = t1:32
+									end
+								end
+
+								// If edge (i -> j) strictly straddles plane (ti | tj == POLY_SPANNING), compute intersection!
+								t0 = mem64[stack + frame.ti]
+								t1 = mem64[stack + frame.tj]
+								t0 |= t1
+								if t0 == PolyClass.SPANNING then
+									// Reuse cached signed plane distances dist[i], dist[j] from classification pass
+									addr_stack @a0, frame.dist
+									a2 = i
+									a2 <<= 3
+									a1 = mem64[a0 + a2]
+									mem64[stack + frame.di] = a1
+									a2 = j
+									a2 <<= 3
+									a1 = mem64[a0 + a2]
+									mem64[stack + frame.dj] = a1
+
+									// frac = di / (di - dj)
+									a0 = mem64[stack + frame.di]
+									a1 = mem64[stack + frame.dj]
+									invoke fm.sub
+									a1 = r0
+									a0 = mem64[stack + frame.di]
+									invoke fm.div
+									mem64[stack + frame.frac] = r0
+
+									// ix = vi.x + frac * (vj.x - vi.x)
+									a2 = i
+									a2 <<= 3
+									a3 = j
+									a3 <<= 3
+									a4 = pp
+									a4 += CsgPoly.vx
+									a0 = mem64[a4 + a3]
+									a1 = mem64[a4 + a2]
+									invoke fm.sub
+									a0 := r0
+									a1 = mem64[stack + frame.frac]
+									invoke fm.mul
+									a1 = r0
+									a2 = i
+									a2 <<= 3
+									a4 = pp
+									a4 += CsgPoly.vx
+									a0 = mem64[a4 + a2]
+									invoke fm.add
+									mem64[stack + frame.ix] = r0
+
+									// iy = vi.y + frac * (vj.y - vi.y)
+									a2 = i
+									a2 <<= 3
+									a3 = j
+									a3 <<= 3
+									a4 = pp
+									a4 += CsgPoly.vy
+									a0 = mem64[a4 + a3]
+									a1 = mem64[a4 + a2]
+									invoke fm.sub
+									a0 := r0
+									a1 = mem64[stack + frame.frac]
+									invoke fm.mul
+									a1 = r0
+									a2 = i
+									a2 <<= 3
+									a4 = pp
+									a4 += CsgPoly.vy
+									a0 = mem64[a4 + a2]
+									invoke fm.add
+									mem64[stack + frame.iy] = r0
+
+									// iz = vi.z + frac * (vj.z - vi.z)
+									a2 = i
+									a2 <<= 3
+									a3 = j
+									a3 <<= 3
+									a4 = pp
+									a4 += CsgPoly.vz
+									a0 = mem64[a4 + a3]
+									a1 = mem64[a4 + a2]
+									invoke fm.sub
+									a0 := r0
+									a1 = mem64[stack + frame.frac]
+									invoke fm.mul
+									a1 = r0
+									a2 = i
+									a2 <<= 3
+									a4 = pp
+									a4 += CsgPoly.vz
+									a0 = mem64[a4 + a2]
+									invoke fm.add
+									mem64[stack + frame.iz] = r0
+
+									// Append (ix, iy, iz) to BOTH front and back polys!
+									a0 = mem64[stack + frame.f_ptr]
+									t1 = mem32[a0 + CsgPoly.nverts]
+									if t1 <u CSG_POLY_MAX_V then
+										a1 = t1
+										a1 <<= 3
+										a3 = a0
+										a3 += CsgPoly.vx
+										a4 = mem64[stack + frame.ix]
+										mem64[a3 + a1] = a4
+										a3 = a0
+										a3 += CsgPoly.vy
+										a4 = mem64[stack + frame.iy]
+										mem64[a3 + a1] = a4
+										a3 = a0
+										a3 += CsgPoly.vz
+										a4 = mem64[stack + frame.iz]
+										mem64[a3 + a1] = a4
+										t1 += 1
+										mem32[a0 + CsgPoly.nverts] = t1:32
+									end
+
+									a0 = mem64[stack + frame.b_ptr]
+									t1 = mem32[a0 + CsgPoly.nverts]
+									if t1 <u CSG_POLY_MAX_V then
+										a1 = t1
+										a1 <<= 3
+										a3 = a0
+										a3 += CsgPoly.vx
+										a4 = mem64[stack + frame.ix]
+										mem64[a3 + a1] = a4
+										a3 = a0
+										a3 += CsgPoly.vy
+										a4 = mem64[stack + frame.iy]
+										mem64[a3 + a1] = a4
+										a3 = a0
+										a3 += CsgPoly.vz
+										a4 = mem64[stack + frame.iz]
+										mem64[a3 + a1] = a4
+										t1 += 1
+										mem32[a0 + CsgPoly.nverts] = t1:32
+									end
+								end
+
+								i += 1
+								t0 = mem64[stack + frame.nverts]
+							end
+							r0 = PolyClass.SPANNING
 						end
-						r0 = PolyClass.SPANNING
 					end
-				end
 			end
 		end
 		ret
@@ -1753,15 +1753,15 @@ _mesh_repair_tjunctions:
 					tmp = 0             // split flag for current tri
 					while t0 <u 3 do
 						match t0
-						when 0 then
-							p1 = mem64[stack + frame.ia]
-							p2 = mem64[stack + frame.ib]
-						when 1 then
-							p1 = mem64[stack + frame.ib]
-							p2 = mem64[stack + frame.ic]
-						else
-							p1 = mem64[stack + frame.ic]
-							p2 = mem64[stack + frame.ia]
+							when 0 then
+								p1 = mem64[stack + frame.ia]
+								p2 = mem64[stack + frame.ib]
+							when 1 then
+								p1 = mem64[stack + frame.ib]
+								p2 = mem64[stack + frame.ic]
+							else
+								p1 = mem64[stack + frame.ic]
+								p2 = mem64[stack + frame.ia]
 						end
 
 						// Load va, vb and ab = vb - va, len2 = dot(ab, ab)
@@ -1928,112 +1928,112 @@ _mesh_repair_tjunctions:
 																a1 = mem64[stack + frame.emax_z]
 																invoke fm.cmp_gt
 																if r0 == 0 then
-											// av = vv - va
-											a2 = mem64[stack + frame.vi]
-											a2 <<= 3
-											addr_stack @a3, frame.va
-											a0 = mem64[mp + abi0.EditMesh.verts_x]
-											a0 = mem64[a0 + a2]
-											a1 = mem64[a3 + fm.Vec3f64.x]
-											invoke fm.sub
-											addr_stack @t1, frame.av
-											mem64[t1 + fm.Vec3f64.x] = r0
+																	// av = vv - va
+																	a2 = mem64[stack + frame.vi]
+																	a2 <<= 3
+																	addr_stack @a3, frame.va
+																	a0 = mem64[mp + abi0.EditMesh.verts_x]
+																	a0 = mem64[a0 + a2]
+																	a1 = mem64[a3 + fm.Vec3f64.x]
+																	invoke fm.sub
+																	addr_stack @t1, frame.av
+																	mem64[t1 + fm.Vec3f64.x] = r0
 
-											a2 = mem64[stack + frame.vi]
-											a2 <<= 3
-											addr_stack @a3, frame.va
-											a0 = mem64[mp + abi0.EditMesh.verts_y]
-											a0 = mem64[a0 + a2]
-											a1 = mem64[a3 + fm.Vec3f64.y]
-											invoke fm.sub
-											addr_stack @t1, frame.av
-											mem64[t1 + fm.Vec3f64.y] = r0
+																	a2 = mem64[stack + frame.vi]
+																	a2 <<= 3
+																	addr_stack @a3, frame.va
+																	a0 = mem64[mp + abi0.EditMesh.verts_y]
+																	a0 = mem64[a0 + a2]
+																	a1 = mem64[a3 + fm.Vec3f64.y]
+																	invoke fm.sub
+																	addr_stack @t1, frame.av
+																	mem64[t1 + fm.Vec3f64.y] = r0
 
-											a2 = mem64[stack + frame.vi]
-											a2 <<= 3
-											addr_stack @a3, frame.va
-											a0 = mem64[mp + abi0.EditMesh.verts_z]
-											a0 = mem64[a0 + a2]
-											a1 = mem64[a3 + fm.Vec3f64.z]
-											invoke fm.sub
-											addr_stack @t1, frame.av
-											mem64[t1 + fm.Vec3f64.z] = r0
+																	a2 = mem64[stack + frame.vi]
+																	a2 <<= 3
+																	addr_stack @a3, frame.va
+																	a0 = mem64[mp + abi0.EditMesh.verts_z]
+																	a0 = mem64[a0 + a2]
+																	a1 = mem64[a3 + fm.Vec3f64.z]
+																	invoke fm.sub
+																	addr_stack @t1, frame.av
+																	mem64[t1 + fm.Vec3f64.z] = r0
 
-											// t = dot(av, ab) / len2; must satisfy 1e-5 < t < 1 - 1e-5
-											addr_stack @a0, frame.av
-											addr_stack @a1, frame.ab
-											invoke fm.vec3_dot
-											a0 := r0
-											a1 = mem64[stack + frame.len2]
-											invoke fm.div
-											mem64[stack + frame.proj] = r0
+																	// t = dot(av, ab) / len2; must satisfy 1e-5 < t < 1 - 1e-5
+																	addr_stack @a0, frame.av
+																	addr_stack @a1, frame.ab
+																	invoke fm.vec3_dot
+																	a0 := r0
+																	a1 = mem64[stack + frame.len2]
+																	invoke fm.div
+																	mem64[stack + frame.proj] = r0
 
-											a0 := r0
-											movi @a1, CSG_TJ_EPS
-											invoke fm.cmp_gt
-											if r0 ~= 0 then
-												a0 = mem64[stack + frame.proj]
-												movi @a1, 0x3FEFFFF7CED91687    // 1.0 - 1e-6
-												invoke fm.cmp_lt
-												if r0 ~= 0 then
-													// Perpendicular distance^2 = |av x ab|^2 / len2 < 1e-12!
-													addr_stack @a0, frame.av
-													addr_stack @a1, frame.ab
-													addr_stack @a2, frame.cr
-													invoke fm.vec3_cross
-													addr_stack @a0, frame.cr
-													addr_stack @a1, frame.cr
-													invoke fm.vec3_dot
-													a0 := r0
-													a1 = mem64[stack + frame.len2]
-													invoke fm.div
-													a0 := r0
-													movi @a1, CSG_WELD_EPS2
-													invoke fm.cmp_lt
-													if r0 ~= 0 then
-														// SPLIT triangle ti along edge ei at vertex vi!
-														t1 = mem64[stack + frame.ti]
-														t1 <<= 2
-														a4 = mem64[stack + frame.vi]
-														t0 = mem64[stack + frame.ei]
-														match t0
-														when 0 then
-															// (ia, ib, ic) -> (ia, vi, ic) + (vi, ib, ic)
-															a0 = mem64[mp + abi0.EditMesh.tris_i1]
-															mem32[a0 + t1] = a4:32
-															a0 = mp
-															a1 = a4
-															a2 = mem64[stack + frame.ib]
-															a3 = mem64[stack + frame.ic]
-															a4 = mem64[stack + frame.tag_v]
-															invoke em.add_triangle
-														when 1 then
-															// (ia, ib, ic) -> (ia, ib, vi) + (ia, vi, ic)
-															a0 = mem64[mp + abi0.EditMesh.tris_i2]
-															mem32[a0 + t1] = a4:32
-															a0 = mp
-															a1 = mem64[stack + frame.ia]
-															a2 = a4
-															a3 = mem64[stack + frame.ic]
-															a4 = mem64[stack + frame.tag_v]
-															invoke em.add_triangle
-														else
-															// (ia, ib, ic) -> (vi, ib, ic) + (ia, ib, vi)
-															a0 = mem64[mp + abi0.EditMesh.tris_i0]
-															mem32[a0 + t1] = a4:32
-															a0 = mp
-															a1 = mem64[stack + frame.ia]
-															a2 = mem64[stack + frame.ib]
-															a3 = a4
-															a4 = mem64[stack + frame.tag_v]
-															invoke em.add_triangle
-														end
-														k += 1
-														tmp = 1
-														break
-													end
-												end
-											end
+																	a0 := r0
+																	movi @a1, CSG_TJ_EPS
+																	invoke fm.cmp_gt
+																	if r0 ~= 0 then
+																		a0 = mem64[stack + frame.proj]
+																		movi @a1, 0x3FEFFFF7CED91687    // 1.0 - 1e-6
+																		invoke fm.cmp_lt
+																		if r0 ~= 0 then
+																			// Perpendicular distance^2 = |av x ab|^2 / len2 < 1e-12!
+																			addr_stack @a0, frame.av
+																			addr_stack @a1, frame.ab
+																			addr_stack @a2, frame.cr
+																			invoke fm.vec3_cross
+																			addr_stack @a0, frame.cr
+																			addr_stack @a1, frame.cr
+																			invoke fm.vec3_dot
+																			a0 := r0
+																			a1 = mem64[stack + frame.len2]
+																			invoke fm.div
+																			a0 := r0
+																			movi @a1, CSG_WELD_EPS2
+																			invoke fm.cmp_lt
+																			if r0 ~= 0 then
+																				// SPLIT triangle ti along edge ei at vertex vi!
+																				t1 = mem64[stack + frame.ti]
+																				t1 <<= 2
+																				a4 = mem64[stack + frame.vi]
+																				t0 = mem64[stack + frame.ei]
+																				match t0
+																					when 0 then
+																						// (ia, ib, ic) -> (ia, vi, ic) + (vi, ib, ic)
+																						a0 = mem64[mp + abi0.EditMesh.tris_i1]
+																						mem32[a0 + t1] = a4:32
+																						a0 = mp
+																						a1 = a4
+																						a2 = mem64[stack + frame.ib]
+																						a3 = mem64[stack + frame.ic]
+																						a4 = mem64[stack + frame.tag_v]
+																						invoke em.add_triangle
+																					when 1 then
+																						// (ia, ib, ic) -> (ia, ib, vi) + (ia, vi, ic)
+																						a0 = mem64[mp + abi0.EditMesh.tris_i2]
+																						mem32[a0 + t1] = a4:32
+																						a0 = mp
+																						a1 = mem64[stack + frame.ia]
+																						a2 = a4
+																						a3 = mem64[stack + frame.ic]
+																						a4 = mem64[stack + frame.tag_v]
+																						invoke em.add_triangle
+																					else
+																						// (ia, ib, ic) -> (vi, ib, ic) + (ia, ib, vi)
+																						a0 = mem64[mp + abi0.EditMesh.tris_i0]
+																						mem32[a0 + t1] = a4:32
+																						a0 = mp
+																						a1 = mem64[stack + frame.ia]
+																						a2 = mem64[stack + frame.ib]
+																						a3 = a4
+																						a4 = mem64[stack + frame.tag_v]
+																						invoke em.add_triangle
+																				end
+																				k += 1
+																				tmp = 1
+																				break
+																			end
+																		end
+																	end
 																end
 															end
 														end
@@ -2156,122 +2156,122 @@ boolean:
 				mem64[stack + frame.bsp_b] = r0
 
 				match op
-				when CsgOp.UNION then
-					// UNION: keep A outside B (cop->front) + keep B outside A (cop->back so no dup coplanar!)
-					a0 = ctxp
-					a1 = mem64[stack + frame.bsp_b]
-					a2 = mem64[ctxp + CsgCtx.base]
-					movi @t0, CsgWorkspace.list_a
-					a2 += t0
-					a3 = mem64[stack + frame.cnt_a]
-					a4 = mem64[ctxp + CsgCtx.base]
-					movi @t0, CsgWorkspace.list_c
-					a4 += t0
-					invoke _bsp_clip_list
-					mem64[stack + frame.out_a] = r0
-
-					a0 = ctxp
-					a1 = mem64[stack + frame.bsp_a]
-					movi @t0, 0x40000000            // cop_back=1
-					a1 |= t0
-					a2 = mem64[ctxp + CsgCtx.base]
-					movi @t0, CsgWorkspace.list_b
-					a2 += t0
-					a3 = mem64[stack + frame.cnt_b]
-					a4 = mem64[ctxp + CsgCtx.base]
-					movi @t0, CsgWorkspace.list_c
-					a4 += t0
-					t1 = mem64[stack + frame.out_a]
-					t1 <<= 2
-					a4 += t1
-					invoke _bsp_clip_list
-					mem64[stack + frame.out_b] = r0
-				when CsgOp.CUT then
-					// CUT (A - B): keep A outside B (cop->back) + keep B inside A (cop->back) with B flipped!
-					a0 = ctxp
-					a1 = mem64[stack + frame.bsp_b]
-					movi @t0, 0x40000000            // cop_back=1 (discard coplanar-same faces of A on B)
-					a1 |= t0
-					a2 = mem64[ctxp + CsgCtx.base]
-					movi @t0, CsgWorkspace.list_a
-					a2 += t0
-					a3 = mem64[stack + frame.cnt_a]
-					a4 = mem64[ctxp + CsgCtx.base]
-					movi @t0, CsgWorkspace.list_c
-					a4 += t0
-					invoke _bsp_clip_list
-					mem64[stack + frame.out_a] = r0
-
-					a0 = ctxp
-					a1 = mem64[stack + frame.bsp_a]
-					movi @t0, 0x80000000            // keep_in=1, cop_back=0 (keep B strictly inside A!)
-					a1 |= t0
-					a2 = mem64[ctxp + CsgCtx.base]
-					movi @t0, CsgWorkspace.list_b
-					a2 += t0
-					a3 = mem64[stack + frame.cnt_b]
-					a4 = mem64[ctxp + CsgCtx.base]
-					movi @t0, CsgWorkspace.list_c
-					a4 += t0
-					t1 = mem64[stack + frame.out_a]
-					t1 <<= 2
-					a4 += t1
-					invoke _bsp_clip_list
-					mem64[stack + frame.out_b] = r0
-
-					// Flip all kept B-inside-A polygons so the cut cavity faces outward!
-					t0 = 0
-					mem64[stack + frame.i] = t0
-					t1 = mem64[stack + frame.out_b]
-					while t0 <u t1 do
-						a0 = mem64[stack + frame.out_a]
-						a0 += t0
-						a0 <<= 2
-						a1 = mem64[ctxp + CsgCtx.base]
-						movi @t1, CsgWorkspace.list_c
-						a1 += t1
-						a1 = mem32[a1 + a0]
+					when CsgOp.UNION then
+						// UNION: keep A outside B (cop->front) + keep B outside A (cop->back so no dup coplanar!)
 						a0 = ctxp
-						invoke _poly_ptr
-						a0 := r0
-						invoke _poly_flip
-						t0 = mem64[stack + frame.i]
-						t0 += 1
+						a1 = mem64[stack + frame.bsp_b]
+						a2 = mem64[ctxp + CsgCtx.base]
+						movi @t0, CsgWorkspace.list_a
+						a2 += t0
+						a3 = mem64[stack + frame.cnt_a]
+						a4 = mem64[ctxp + CsgCtx.base]
+						movi @t0, CsgWorkspace.list_c
+						a4 += t0
+						invoke _bsp_clip_list
+						mem64[stack + frame.out_a] = r0
+
+						a0 = ctxp
+						a1 = mem64[stack + frame.bsp_a]
+						movi @t0, 0x40000000            // cop_back=1
+						a1 |= t0
+						a2 = mem64[ctxp + CsgCtx.base]
+						movi @t0, CsgWorkspace.list_b
+						a2 += t0
+						a3 = mem64[stack + frame.cnt_b]
+						a4 = mem64[ctxp + CsgCtx.base]
+						movi @t0, CsgWorkspace.list_c
+						a4 += t0
+						t1 = mem64[stack + frame.out_a]
+						t1 <<= 2
+						a4 += t1
+						invoke _bsp_clip_list
+						mem64[stack + frame.out_b] = r0
+					when CsgOp.CUT then
+						// CUT (A - B): keep A outside B (cop->back) + keep B inside A (cop->back) with B flipped!
+						a0 = ctxp
+						a1 = mem64[stack + frame.bsp_b]
+						movi @t0, 0x40000000            // cop_back=1 (discard coplanar-same faces of A on B)
+						a1 |= t0
+						a2 = mem64[ctxp + CsgCtx.base]
+						movi @t0, CsgWorkspace.list_a
+						a2 += t0
+						a3 = mem64[stack + frame.cnt_a]
+						a4 = mem64[ctxp + CsgCtx.base]
+						movi @t0, CsgWorkspace.list_c
+						a4 += t0
+						invoke _bsp_clip_list
+						mem64[stack + frame.out_a] = r0
+
+						a0 = ctxp
+						a1 = mem64[stack + frame.bsp_a]
+						movi @t0, 0x80000000            // keep_in=1, cop_back=0 (keep B strictly inside A!)
+						a1 |= t0
+						a2 = mem64[ctxp + CsgCtx.base]
+						movi @t0, CsgWorkspace.list_b
+						a2 += t0
+						a3 = mem64[stack + frame.cnt_b]
+						a4 = mem64[ctxp + CsgCtx.base]
+						movi @t0, CsgWorkspace.list_c
+						a4 += t0
+						t1 = mem64[stack + frame.out_a]
+						t1 <<= 2
+						a4 += t1
+						invoke _bsp_clip_list
+						mem64[stack + frame.out_b] = r0
+
+						// Flip all kept B-inside-A polygons so the cut cavity faces outward!
+						t0 = 0
 						mem64[stack + frame.i] = t0
 						t1 = mem64[stack + frame.out_b]
-					end
-				else
-					// INTERSECT (A & B): keep A inside B (cop->back) + keep B inside A (cop->front)
-					a0 = ctxp
-					a1 = mem64[stack + frame.bsp_b]
-					movi @t0, 0xC0000000            // keep_in=1, cop_back=1
-					a1 |= t0
-					a2 = mem64[ctxp + CsgCtx.base]
-					movi @t0, CsgWorkspace.list_a
-					a2 += t0
-					a3 = mem64[stack + frame.cnt_a]
-					a4 = mem64[ctxp + CsgCtx.base]
-					movi @t0, CsgWorkspace.list_c
-					a4 += t0
-					invoke _bsp_clip_list
-					mem64[stack + frame.out_a] = r0
+						while t0 <u t1 do
+							a0 = mem64[stack + frame.out_a]
+							a0 += t0
+							a0 <<= 2
+							a1 = mem64[ctxp + CsgCtx.base]
+							movi @t1, CsgWorkspace.list_c
+							a1 += t1
+							a1 = mem32[a1 + a0]
+							a0 = ctxp
+							invoke _poly_ptr
+							a0 := r0
+							invoke _poly_flip
+							t0 = mem64[stack + frame.i]
+							t0 += 1
+							mem64[stack + frame.i] = t0
+							t1 = mem64[stack + frame.out_b]
+						end
+					else
+						// INTERSECT (A & B): keep A inside B (cop->back) + keep B inside A (cop->front)
+						a0 = ctxp
+						a1 = mem64[stack + frame.bsp_b]
+						movi @t0, 0xC0000000            // keep_in=1, cop_back=1
+						a1 |= t0
+						a2 = mem64[ctxp + CsgCtx.base]
+						movi @t0, CsgWorkspace.list_a
+						a2 += t0
+						a3 = mem64[stack + frame.cnt_a]
+						a4 = mem64[ctxp + CsgCtx.base]
+						movi @t0, CsgWorkspace.list_c
+						a4 += t0
+						invoke _bsp_clip_list
+						mem64[stack + frame.out_a] = r0
 
-					a0 = ctxp
-					a1 = mem64[stack + frame.bsp_a]
-					movi @t0, 0x80000000            // keep_in=1, cop_back=0
-					a1 |= t0
-					a2 = mem64[ctxp + CsgCtx.base]
-					movi @t0, CsgWorkspace.list_b
-					a2 += t0
-					a3 = mem64[stack + frame.cnt_b]
-					a4 = mem64[ctxp + CsgCtx.base]
-					movi @t0, CsgWorkspace.list_c
-					a4 += t0
-					t1 = mem64[stack + frame.out_a]
-					t1 <<= 2
-					a4 += t1
-					invoke _bsp_clip_list
-					mem64[stack + frame.out_b] = r0
+						a0 = ctxp
+						a1 = mem64[stack + frame.bsp_a]
+						movi @t0, 0x80000000            // keep_in=1, cop_back=0
+						a1 |= t0
+						a2 = mem64[ctxp + CsgCtx.base]
+						movi @t0, CsgWorkspace.list_b
+						a2 += t0
+						a3 = mem64[stack + frame.cnt_b]
+						a4 = mem64[ctxp + CsgCtx.base]
+						movi @t0, CsgWorkspace.list_c
+						a4 += t0
+						t1 = mem64[stack + frame.out_a]
+						t1 <<= 2
+						a4 += t1
+						invoke _bsp_clip_list
+						mem64[stack + frame.out_b] = r0
 				end
 
 				// Check if BSP build/clip/poly_alloc overflowed before building output mesh

@@ -612,9 +612,9 @@ ro_end:
 // ---- Strict Page-Isolated RW BSS Segment (PF_R | PF_W, NX) ----
 rw_start:
 region bss, address=rw_start
-	thread_context: reserve abi0.ThreadContext, align=64
-	mcp_server:        reserve mcp.McpServer, align=64
-	browser_preview:    reserve brw.BrowserPreview, align=64
-	native_preview:       reserve nwin.NativePreview, align=64
+thread_context: reserve abi0.ThreadContext, align=64
+mcp_server:        reserve mcp.McpServer, align=64
+browser_preview:    reserve brw.BrowserPreview, align=64
+native_preview:       reserve nwin.NativePreview, align=64
 mem_end:
 end

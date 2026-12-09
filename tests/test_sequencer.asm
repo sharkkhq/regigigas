@@ -5,7 +5,6 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/abi/linux.asm" as sys
 import "std/math_f64_bits.asm" as fb
 import "std/gfx/math3d_f64.asm" as m3d
 import "std/fmt.asm" as fmt
@@ -716,14 +715,14 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_timeline:   reserve seq.SeqTimeline, align=16
-	g_strips:     reserve u8[512], align=16
-	g_img_tl:     reserve seq.SeqTimeline, align=16
-	g_img_strips: reserve u8[256], align=16
-	g_img_pix:    reserve u8[64], align=16
-	g_framebuf:   reserve u8[1024], align=16
-	g_audio:      reserve u8[128], align=16
-	g_otio_bb:    reserve bb.ByteBuf, align=16
-	g_otio_buf:   reserve u8[4096], align=16
+g_timeline:   reserve seq.SeqTimeline, align=16
+g_strips:     reserve u8[512], align=16
+g_img_tl:     reserve seq.SeqTimeline, align=16
+g_img_strips: reserve u8[256], align=16
+g_img_pix:    reserve u8[64], align=16
+g_framebuf:   reserve u8[1024], align=16
+g_audio:      reserve u8[128], align=16
+g_otio_bb:    reserve bb.ByteBuf, align=16
+g_otio_buf:   reserve u8[4096], align=16
 mem_end:
 end

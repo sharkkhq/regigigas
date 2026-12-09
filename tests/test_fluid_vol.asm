@@ -6,7 +6,6 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
@@ -560,18 +559,18 @@ rx_end:
 ro_start:
 s_pass: byte "PASS: test_fluid_vol (35 VOPs, 8x8x8 buoyant Z-up smoke plume, MAC Jacobi projection div_after<0.25*div_before, VOP_SMOOTH_MEAN/CLAMP/DILATE, unified BrickTree f16 SDF export, deterministic BLAKE3)\n"
 s_pass_end:
-emit fv.rodata
+	emit fv.rodata
 
 align 0x1000
 ro_end:
 
 rw_start:
 region bss, address=rw_start
-	g_fluid1: reserve fv.FluidGrid, align=8
-	g_fluid2: reserve fv.FluidGrid, align=8
-	g_tree:   reserve bt.BrickTree, align=8
-	g_b3_ctx: reserve blake3.Blake3Ctx, align=8
-	g_hash1:  reserve u8[32], align=8
-	g_hash2:  reserve u8[32], align=8
+g_fluid1: reserve fv.FluidGrid, align=8
+g_fluid2: reserve fv.FluidGrid, align=8
+g_tree:   reserve bt.BrickTree, align=8
+g_b3_ctx: reserve blake3.Blake3Ctx, align=8
+g_hash1:  reserve u8[32], align=8
+g_hash2:  reserve u8[32], align=8
 mem_end:
 end
