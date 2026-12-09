@@ -780,10 +780,100 @@ def main() -> None:
     assert "MacroPlate:" in rw5c.stdout and "WT=ok NM=0 B=0 g=1" in rw5c.stdout, rw5c.stdout
     assert "lint: OK" in rw5c.stdout, rw5c.stdout
 
+    # 9. Wave 7B: Rubber-Duck Review #3 regressions (all 4 blocking + 3 should-fix)
+    ws7b = "/tmp/opencode/regigigas_e2e_w7b"
+    shutil.rmtree(ws7b, ignore_errors=True)
+    os.makedirs(ws7b, exist_ok=True)
+
+    # 9a. tx_sess + shared MeshExtra* Variants A, B, C (formerly SIGSEGV -11!)
+    reqs_9a = [
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "A = box(10,10,10) | uv_unwrap()"}}},
+        # Variant A: _tmp copies shared MeshExtra* inside tx1 -> abort -> export a.glb
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "tx", "arguments": {"action": "begin"}}},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "eval", "arguments": {"tx": "tx1", "src": "_tmp = A | move((10,0,0))"}}},
+        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "tx", "arguments": {"action": "abort", "tx": "tx1"}}},
+        {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "export", "arguments": {"spec": "a.glb"}}},
+        # Variant B: uv_unwrap() allocated inside tx1 -> commit -> export uv_tx.glb
+        {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "tx", "arguments": {"action": "begin"}}},
+        {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "eval", "arguments": {"tx": "tx1", "src": "B = A | uv_unwrap()"}}},
+        {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "tx", "arguments": {"action": "commit", "tx": "tx1"}}},
+        {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "export", "arguments": {"spec": "uv_tx.glb"}}},
+        # Variant C: shared MeshExtra* + strict-check rollback inside tx1 -> abort -> export rb_tx.glb
+        {"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "tx", "arguments": {"action": "begin"}}},
+        {"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "eval", "arguments": {"tx": "tx1", "src": "C = A | move((10,0,0)); Bad = plane(10,10)"}}},
+        {"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "tx", "arguments": {"action": "abort", "tx": "tx1"}}},
+        {"jsonrpc": "2.0", "id": 13, "method": "tools/call", "params": {"name": "export", "arguments": {"spec": "rb_tx.glb"}}},
+    ]
+    p9a = subprocess.run(
+        [REGI, "mcp"], cwd=ws7b, input="".join(json.dumps(x) + "\n" for x in reqs_9a), capture_output=True, text=True, check=True
+    )
+    l9a = [json.loads(l) for l in p9a.stdout.splitlines()]
+    assert len(l9a) == len(reqs_9a), len(l9a)
+    for idx in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12):
+        assert not l9a[idx]["result"].get("isError"), f"9a req #{idx} failed: {l9a[idx]}"
+    assert l9a[10]["result"]["isError"] is True, l9a[10]
+    for gname in ("a.glb", "uv_tx.glb", "rb_tx.glb"):
+        gdata = open(f"{ws7b}/{gname}", "rb").read()
+        assert struct.unpack_from("<III", gdata, 0) == (0x46546C67, 2, len(gdata)), f"invalid {gname}"
+
+    # 9b. sdf_cut & sdf_onion manifold + fast (WT=ok NM=0 B=0)
+    sdf_scripts = [
+        "units mm; A = sdf.box(20,20,10) | sdf_cut(sdf.cyl(4,20), 1); ?observe()",
+        "units mm; A = sdf.sphere(12) | sdf_onion(2); ?observe()",
+        "units mm; A = sphere(12) | sdf_onion(2); ?observe()",
+    ]
+    for s_sdf in sdf_scripts:
+        r_sdf = subprocess.run(
+            [REGI, "eval", s_sdf], cwd=ws7b, capture_output=True, text=True, check=True, timeout=15
+        )
+        assert "A:" in r_sdf.stdout and "WT=ok NM=0 B=0" in r_sdf.stdout, f"{s_sdf} -> {r_sdf.stdout}"
+
+    # 9c. def macro redefinition atomic rollback on failed eval
+    reqs_9c = [
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "units mm; def f(x) = x + 1; A = box(f(9), 10, 10); ?observe()"}}},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "def f(x) = x + 100; Bad = plane(10, 10)"}}},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "B = box(f(9), 10, 10) | move((30,0,0)); ?observe()"}}},
+    ]
+    p9c = subprocess.run(
+        [REGI, "mcp"], cwd=ws7b, input="".join(json.dumps(x) + "\n" for x in reqs_9c), capture_output=True, text=True, check=True
+    )
+    l9c = [json.loads(l) for l in p9c.stdout.splitlines()]
+    assert len(l9c) == len(reqs_9c), len(l9c)
+    assert not l9c[0]["result"].get("isError"), l9c[0]
+    txt_9c_a = l9c[0]["result"]["content"][0]["text"]
+    assert "A: V=8 F=12 WT=ok NM=0 B=0 g=0" in txt_9c_a and "size=(0.01,0.01,0.01)" in txt_9c_a, txt_9c_a
+    assert l9c[1]["result"]["isError"] is True, l9c[1]
+    assert not l9c[2]["result"].get("isError"), l9c[2]
+    txt_9c_b = l9c[2]["result"]["content"][0]["text"]
+    assert "B: V=8 F=12 WT=ok NM=0 B=0 g=0" in txt_9c_b and "size=(0.01,0.01,0.01)" in txt_9c_b and "0.109" not in txt_9c_b, txt_9c_b
+
+    # 9d. decimate >9k verts + reject negative cell + spec --gbnf exact parser parity
+    reqs_9d = [
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "D = sphere(10) | subsurf() | subsurf() | subsurf() | decimate(0.1); ?observe()"}}},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "BadDec = sphere(10) | decimate(-1)"}}},
+    ]
+    p9d = subprocess.run(
+        [REGI, "mcp"], cwd=ws7b, input="".join(json.dumps(x) + "\n" for x in reqs_9d), capture_output=True, text=True, check=True, timeout=30
+    )
+    l9d = [json.loads(l) for l in p9d.stdout.splitlines()]
+    assert len(l9d) == len(reqs_9d), len(l9d)
+    assert not l9d[0]["result"].get("isError"), l9d[0]
+    txt_9d = l9d[0]["result"]["content"][0]["text"]
+    assert "D:" in txt_9d and "WT=ok NM=0 B=0" in txt_9d, txt_9d
+    assert l9d[1]["result"]["isError"] is True, l9d[1]
+
+    r_gbnf_9d = subprocess.run([REGI, "spec", "--gbnf"], capture_output=True, text=True, check=True)
+    assert "[*/%]" in r_gbnf_9d.stdout, r_gbnf_9d.stdout
+    assert '("mod.")?' in r_gbnf_9d.stdout, r_gbnf_9d.stdout
+    assert '"range" "(" ws expr (ws "," ws expr)? ws ")"' in r_gbnf_9d.stdout, r_gbnf_9d.stdout
+    assert '(ws "," ws expr (ws "," ws expr)?)?' not in r_gbnf_9d.stdout, r_gbnf_9d.stdout
+    mat_arg_lines = [ln for ln in r_gbnf_9d.stdout.splitlines() if ln.startswith("mat-arg ::=")]
+    assert len(mat_arg_lines) == 1 and "string" in mat_arg_lines[0], mat_arg_lines
+
     print(
         f"PASS: test_e2e_mcp ({os.path.getsize(REGI)} B binary; CLI bevel+CSG+4-view PNG in {cli_ms:.1f}ms; "
         f"M5-M9 sculpt+IK+cloth+drawing+Comp/Seq+OTIO+.blend504+.usda+.exr+.qoi+.hdr+.step WT=ok; "
-        f"true HDR EXR peak={peak_exr:.2f}; WAL1 + openat2 jail + CAS + O(1) restore + M1D/W4C/W4I/W6B hardening)"
+        f"true HDR EXR peak={peak_exr:.2f}; WAL1 + openat2 jail + CAS + O(1) restore + M1D/W4C/W4I/W6B/W7B hardening)"
     )
 
 
