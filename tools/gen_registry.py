@@ -180,213 +180,234 @@ def build_registry():
     # 1. language
     pages[("language", "1")] = {
         "topic": "language", "page": "1", "next": "2",
-        "syntax": "units mm|cm|m; let k=expr; _tmp=expr; Part=expr|op(...); ?query();",
-        "bindings": {"let": "persists param", "_name": "local temp", "Name": "persists Record in Store"},
-        "records": "39 KIND_* IDs (Mesh,Volume,Object,Scene,Mat,Graph,Armature,Clip,Sim...)",
-        "errors": "{rev,rev_hash,committed,rollback,error:{code,phase,message,at,hint}}",
+        "syntax": "units um|mm|cm|m|in|ft; let k=expr; _tmp=src|op; Part=src|op(...); ?query();",
+        "math": "pi, +-*/% (floored mod), sqrt, sin, cos, tan, atan2, abs, floor, ceil, round, min, max, clamp, pow; suffixes um|mm|cm|m|in|ft|deg|rad",
+        "bindings": {"let": "persists scalar", "_name": "local temp mesh", "Name": "persists Record in Store"},
+        "errors": "atomic rollback of StoreTx, let vars & unit_scale on any parse/eval/strict error",
     }
     pages[("language", "2")] = {
         "topic": "language", "page": "2", "next": None,
-        "recipes": ["save(scene,key:'out.png',view:'four_views')", "save(scene,key:'part.glb')", "run(render(...))"],
-        "tx": ["tx(action:'begin')", "tx(action:'commit',tx:'tx1')", "tx(action:'abort',tx:'tx1')", "tx(action:'restore',rev:'r1')"],
-        "reflection": ["op(name)", "Properties(id)"],
+        "mcp_tools": [
+            "eval(src,tx?,base?,out?,inline?)",
+            "inspect(topic|id|since|query,page?,rev?,tx?)",
+            "tx(action:'begin'|'commit'|'abort'|'restore',tx?,rev?)",
+            "export(spec,rev?,inline?)",
+        ],
+        "out_keys": ["out.png", "out.svg", "part.glb", "part.obj", "part.stl", "part.ply", "part.3mf", "part.vox", "scene.blend", "scene.usda", "clip.bvh", "splat.spz"],
+        "roadmap_internal": "[roadmap/internal] script reflection op(name)/Properties(id) and non-MESH KIND_* script bindings",
     }
 
     # 2. scene
     pages[("scene", "1")] = {
         "topic": "scene", "page": "1", "next": None,
-        "ops": ["scene.use(name)", "object(data:,xform:)", "collection(name,items:[])", "instance(proto,xform:,overrides:)"],
-        "transforms": ["move((x,y,z))", "rot((rx,ry,rz))", "scale((sx,sy,sz))", "on(target)", "align(target,axis:)"],
-        "extras": ["parent(child,parent)", "view_layer(...)", "empty(image:)"],
+        "transforms": ["move((x,y,z))", "rot((rx,ry,rz))", "scale((sx,sy,sz))", "scale(s)", "on(Target)", "align(Target)", "align(Target,axis:x|y|z|xy|xyz)"],
+        "import_attach": ["load(\"file.glb\")", "attach(Parent,\"BoneName\")"],
+        "roadmap_internal": "[roadmap/internal] scene.use, object, collection, instance, parent, view_layer, empty",
     }
 
     # 3. mesh
     pages[("mesh", "1")] = {
         "topic": "mesh", "page": "1", "next": "2",
-        "primitives": ["box(w,d,h)", "plane(w,d)", "cyl(r,h,seg:)", "cone(r0,h,r1:)", "sphere(r,seg:)"],
-        "booleans": ["cut(a,b)", "union(a,b)", "intersect(a,b)"],
-        "cad_ops": ["bevel(w)", "shell(t)", "move((x,y,z))", "scale((x,y,z))", "rot((rx,ry,rz))", "on(other)"],
-        "intents": ["solid (WT=ok NM=0 B=0)", "surface (open 2-manifold)", "general (raw WIP)"],
+        "primitives": ["box(w,d,h)", "plane(w,d)", "cyl(r,h,seg:)", "cone(r,h,seg:)", "sphere(r,seg:)", "qef_box(w,d,h)", "load(\"file.glb\")"],
+        "kwargs": "box/qef_box: w|x,d|y,h|z; plane: w|x,d|y; cyl/cone: r|radius|r0,h|z,seg|segments; sphere: r|radius,seg|segments",
+        "booleans": ["Part|cut(Other)", "Part|union(Other)", "Part|intersect(Other)"],
+        "cad_ops": ["bevel(w)", "shell(t)", "move((x,y,z))", "rot((rx,ry,rz))", "scale(s|(sx,sy,sz))", "on(Target)", "align(Target,axis:)"],
+        "intents": ["mesh_intent(solid) (default: WT=ok NM=0 B=0)", "mesh_intent(surface) (open 2-manifold)", "mesh_intent(general) (raw WIP)"],
     }
     pages[("mesh", "2")] = {
         "topic": "mesh", "page": "2", "next": None,
-        "domains": ["vert", "edge", "face", "corner", "point", "curve", "instance"],
-        "components": ["Mesh", "Curves", "Points", "Volume", "Instances", "Drawing", "EditMesh"],
-        "invariants": "Automatic WT/NM/B/genus/volume/area/AABB + Contacts on every commit",
+        "remesh_ops": ["Part|remesh(pitch)", "Part|decimate(cell)", "Part|uv_unwrap()"],
+        "invariants": "Automatic V/F/WT/NM/B/genus/volume/size + Contacts on every commit and ?observe()",
+        "roadmap_internal": "[roadmap/internal] sub-element selection domains (vert/edge/face/corner) and Curves/Points/Instances components",
     }
 
     # 4. curves
     pages[("curves", "1")] = {
         "topic": "curves", "page": "1", "next": None,
-        "types": ["bezier", "poly", "nurbs", "text3d", "metaball", "drawing (GPv3)"],
-        "ops": ["curve.bezier(pts:)", "curve.sweep(profile,path:)", "drawing.layer(name)", "drawing.stroke(pts:,radius:)"],
+        "callable_drawing": [
+            "stroke_ribbon(len,amp,rad) | drawing.ribbon(len,amp,rad)",
+            "stroke_loop(R,rad,wave) | drawing.loop(R,rad,wave)",
+            "stroke_fill(radius,thick) | drawing.fill(radius,thick)",
+            "Part|swirl(amp[,radius])",
+        ],
+        "roadmap_internal": "[roadmap/internal] curve.bezier, curve.sweep, nurbs, text3d, metaball, drawing.layer, drawing.stroke",
     }
 
     # 5. fields (SDF + Voxel + Volume + 1-hop record selectors!)
     pages[("fields", "1")] = {
         "topic": "fields", "page": "1", "next": "2",
-        "primitives_3d": ["sdf.sphere(r:)", "sdf.box(size:,round:)", "sdf.cyl(r:,h:)", "sdf.cone(h:,r0:,r1:,angle:,round:,wall:)", "sdf.torus(R:,r:)", "sdf.capsule(a:,b:,r:)", "sdf.ellipsoid(radii:)", "sdf.helix(radius:,pitch:,turns:,tube:)"],
-        "primitives_2d": ["sdf.circle(kind:,r:,inner:)", "sdf.polyline(pts:,closed:,fillets:)", "sdf.bezier(segments:,radii:)"],
-        "lifts": ["sdf.extrude(height:,bevel:)", "sdf.revolve(axis:,start:,sweep:,pitch:)", "sdf.sweep(profile,path:,frame:'rmf')"],
+        "callable_sdf": [
+            "torus(R,r) | sdf.torus(R,r)",
+            "ellipsoid(rx,ry,rz) | sdf.ellipsoid(rx,ry,rz)",
+            "helix(radius,pitch,turns) | sdf.helix(radius,pitch,turns)",
+            "sdf_blend(R,r,k) | sdf.blend(R,r,k)",
+            "qef_box(w,d,h)",
+        ],
+        "kwargs": "torus: R,r|radius; ellipsoid: rx|x,ry|y,rz|z; helix: r|radius,pitch|h,turns (dimless); sdf_blend: R,r,k|width",
         "records": ["sdf.blend", "sdf.trim", "sdf.sweep", "sdf.cone", "sdf.ellipsoid", "sdf.helix", "voxel"],
+        "roadmap_internal": "[roadmap/internal] sdf.sphere/box/cyl/cone/capsule, 2D sdf.circle/polyline/bezier, sdf.extrude/revolve/sweep",
     }
     pages[("fields", "2")] = {
         "topic": "fields", "page": "2", "next": None,
-        "blends": ["hard", "smooth", "cubic", "exp", "chamfer", "stairs", "columns", "groove", "engrave", "tongue", "limit (avoid)"],
-        "domain_ops": ["sdf.trim(clip:,mode:'solid'|'surface'|'shell')", "sdf.onion(t:)", "array(kind:'linear'|'grid'|'radial')", "mirror(kind:'planes'|'dihedral'|'radial')"],
-        "bridges": ["to_sdf(mesh)", "to_voxel(mesh,pitch:)", "to_mesh(field,method:'surface_nets'|'qef',pitch:)", "sdf.bricks(pitch:,band:)"],
-        "voxels": ["load/save(.vox)", "voxel.grid(pitch:)", "voxel.fill", "voxel.erase", "voxel.remap"],
+        "callable_ops": ["Part|remesh(pitch) (Mesh->SDF->QEF)", "qef_box(w,d,h)", "Part|array(count,spacing)", "Part|mirror()"],
+        "voxels": "MagicaVoxel v150 .vox export via MCP export/out[]",
+        "roadmap_internal": "[roadmap/internal] sdf.trim, sdf.onion, to_sdf, to_voxel, to_mesh, sdf.bricks, voxel.grid/fill/erase/remap, cubic/exp/chamfer/groove/engrave/limit blends",
     }
     pages[("fields", "sdf.blend")] = {
         "topic": "fields", "page": "sdf.blend", "next": None,
-        "sig": "union|cut|intersect(a, b, geo_blend:sdf.blend(kind, width:, depth:, protect:, clearance:, feather:))",
-        "kinds": {
-            "smooth": "m - 0.25*k*t^2 (L<=max)",
-            "cubic": "m - (1/6)*k*t^3 (L<=max)",
-            "chamfer": "min(m,(a+b-k)/sqrt2) (L<=(La+Lb)/sqrt2)",
-            "groove": "max(a,min(a+d,w/2-|b|))",
-            "engrave": "max(a,(a+d-s|b|)/sqrt(1+s^2))",
-            "limit": "H + g(D)*(G-H) with clearance c, feather w",
-        },
+        "callable": "sdf_blend(R,r,k) or sdf.blend(R,r,k) (smooth-union of torus(R,r) + sphere(0.8*R) with blend width k)",
+        "roadmap_internal": "[roadmap/internal] general union|cut|intersect(..., geo_blend:sdf.blend(kind,...)) & chamfer/groove/engrave/limit modes",
     }
     pages[("fields", "sdf.sweep")] = {
         "topic": "fields", "page": "sdf.sweep", "next": None,
-        "sig": "sdf.sweep(profile:Sdf<2>, path:Curve, frame:'rmf'|'explicit', twist:0, scale:1, cap:true)",
+        "status": "[roadmap/internal] kernel in l3_domain/sdf; not yet exposed as script syntax",
         "contract": "Bishop Rotation-Minimizing Frame; Lipschitz certified L_sweep; exact end-caps.",
     }
     pages[("fields", "sdf.cone")] = {
         "topic": "fields", "page": "sdf.cone", "next": None,
-        "sig": "sdf.cone(h:, r0:, r1:0, angle?:, round:0, wall?:, curve:0, cap:true)",
-        "modes": "standard (r1=0), frustum (r1>0), iso-cone (angle), rounded, hollow (wall), curved meridian.",
+        "status": "[roadmap/internal] exact SDF cone kernel in l3_domain/sdf; callable mesh primitive is cone(r,h,seg:)",
     }
     pages[("fields", "sdf.ellipsoid")] = {
         "topic": "fields", "page": "sdf.ellipsoid", "next": None,
-        "sig": "sdf.ellipsoid(radii:(rx,ry,rz))",
-        "contract": "Exact L=1 Euclidean distance via shifted Lagrange Newton-bisection; handles spheres, spheroids & evolute.",
+        "callable": "ellipsoid(rx,ry,rz) or sdf.ellipsoid(rx:,ry:,rz:)",
+        "contract": "Exact L=1 Euclidean distance via shifted Lagrange Newton-bisection; extracted via Surface Nets.",
     }
     pages[("fields", "sdf.helix")] = {
         "topic": "fields", "page": "sdf.helix", "next": None,
-        "sig": "sdf.helix(radius:, pitch:, turns:, tube:, phase:0, hand:1, cap:true)",
+        "callable": "helix(radius,pitch,turns) or sdf.helix(radius:,pitch:,turns:) (turns is dimensionless)",
         "contract": "Exact L=1 finite helical spine via meridian projection across candidate turns + endpoints.",
     }
     pages[("fields", "sdf.trim")] = {
         "topic": "fields", "page": "sdf.trim", "next": None,
-        "sig": "sdf.trim(field, clip:, mode:'solid'|'surface'|'shell', thickness:, cap:true)",
-        "contract": "Clips field against plane/curved/bent carrier; shell extracts |d|-t/2.",
+        "status": "[roadmap/internal] kernel in l3_domain/sdf; not yet exposed as script syntax",
     }
     pages[("fields", "voxel")] = {
         "topic": "fields", "page": "voxel", "next": None,
         "storage": "Unified 2-level sparse BrickTree (32^3 BrickTile -> 8^3 VoxelBrick u8 palette 1..255)",
-        "io": "MagicaVoxel v150 .vox R/W preserving palette indices & MATL; watertight face-culled to_mesh.",
+        "io": "MagicaVoxel v150 .vox export via MCP export/out[]; [roadmap/internal] script voxel.grid/fill/erase/remap",
     }
 
     # 6. sculpt
     pages[("sculpt", "1")] = {
         "topic": "sculpt", "page": "1", "next": None,
-        "engines": ["brush_tree (BVH)", "adaptive_topology", "multilevel_sculpt"],
-        "brushes": ["draw", "clay", "crease", "inflate", "grab", "smooth", "pinch", "flatten", "scrape", "mask"],
-        "remesh": ["voxel_remesh", "quadriflow", "dualcon", "decimate"],
+        "callable_brushes": [
+            "Part|sculpt(cx,cy,cz,radius,strength)",
+            "Part|smooth(cx,cy,cz,radius,strength)",
+            "Part|flatten(cx,cy,cz,radius,strength)",
+            "Part|pinch(cx,cy,cz,radius,strength)",
+        ],
+        "callable_remesh": ["Part|remesh(pitch)", "Part|decimate(cell)"],
+        "note": "strength is dimensionless (unscaled by active units)",
+        "roadmap_internal": "[roadmap/internal] clay/crease/inflate/grab/scrape/mask brushes, adaptive_topology, multilevel_sculpt, quadriflow",
     }
 
     # 7. uv
     pages[("uv", "1")] = {
         "topic": "uv", "page": "1", "next": None,
-        "unwrap": ["abf", "lscm", "slim", "smart_project", "box_project"],
-        "ops": ["uv.seam", "uv.pin", "uv.pack_islands", "uv.udim", "uv.mikktspace"],
+        "callable": [
+            "Part|uv_unwrap() (6-chart smart box unwrap + MikkTSpace tangents)",
+            "Part|tex(\"file.png\"[,slot]) (bind PNG texture slot 0..3; slot is dimensionless)",
+        ],
+        "roadmap_internal": "[roadmap/internal] abf, lscm, slim, uv.seam, uv.pin, uv.pack_islands, uv.udim",
     }
 
     # 8. modifiers (all 85 split cleanly across 3 pages + direct records!)
-    m_gen = [m[0] for m in MODIFIERS_85 if m[1] == "generate"]
-    m_def = [m[0] for m in MODIFIERS_85 if m[1] == "deform"]
-    m_mod = [m[0] for m in MODIFIERS_85 if m[1] in ("modify", "physics", "drawing")]
     pages[("modifiers", "1")] = {
         "topic": "modifiers", "page": "1", "next": "2",
         "count": 85, "category": "generate (22)",
-        "ops": m_gen,
-        "usage": "Part | mod.<name>(...)  (non-destructive EvalGraph stack)",
+        "callable_script": ["array(count,spacing)", "bevel(w)", "cut/union/intersect(Other)", "decimate(cell)", "mirror()", "remesh(pitch)", "shell(t)", "subsurf()"],
+        "usage": "Part | op(...) or Part | mod.<name>(...) (array count is dimensionless)",
+        "roadmap_internal": "[roadmap/internal] metadata-only generate modifiers: build, edge_split, mask, multires, screw, skin, solidify, triangulate, volume_to_mesh, weld, wireframe, to_sdf, to_voxel, to_mesh, geometry_nodes",
     }
     pages[("modifiers", "2")] = {
         "topic": "modifiers", "page": "2", "next": "3",
         "category": "deform (22)",
-        "ops": m_def,
-        "core_deform": "simple_deform(mode:'twist'|'bend'|'taper'|'stretch', angle:, factor:), smooth, displace, wave, cast, sdf_warp",
+        "callable_script": ["twist(factor)", "taper(factor)", "wave(factor)", "stretch(factor)", "smooth(cx,cy,cz,r,strength)", "bend_ik(tx,ty,tz)", "skin_twist(deg)"],
+        "note": "twist/taper/wave/stretch factors and skin_twist deg are dimensionless (accept optional mod. prefix)",
+        "roadmap_internal": "[roadmap/internal] simple_deform(mode:...), armature, cast, curve, displace, hook, laplacian_deform, laplacian_smooth, lattice, mesh_deform, shrinkwrap, corrective_smooth, surface_deform, warp, volume_displace, sdf_warp, bend",
     }
     pages[("modifiers", "3")] = {
         "topic": "modifiers", "page": "3", "next": None,
         "category": "modify (13) + physics (13) + drawing (15)",
-        "ops": m_mod,
+        "callable_script": ["cloth_drape(size,sph_r,steps)", "stroke_ribbon/loop/fill", "swirl(amp[,radius])", "uv_unwrap()"],
+        "roadmap_internal": "[roadmap/internal] 85-modifier registry metadata for modify/physics/gp_* stacks",
     }
     pages[("modifiers", "mod.to_sdf")] = {
         "topic": "modifiers", "page": "mod.to_sdf", "next": None,
-        "sig": "mod.to_sdf(sign:'closed'|'unsigned'|'shell', pitch:)",
-        "contract": "Converts mesh to DistanceField in BrickTree while preserving live source mesh.",
+        "status": "[roadmap/internal] internal Mesh->DistanceField kernel (callable script bridge: Part|remesh(pitch))",
     }
     pages[("modifiers", "mod.to_mesh")] = {
         "topic": "modifiers", "page": "mod.to_mesh", "next": None,
-        "sig": "mod.to_mesh(method:'surface_nets'|'qef', pitch:, intent:'solid'|'surface')",
-        "contract": "Extracts watertight triangle mesh from DistanceField or BrickTree with invariant audit.",
+        "status": "[roadmap/internal] internal DistanceField->EditMesh kernel (callable script primitives: qef_box, torus, ellipsoid, helix, sdf_blend)",
     }
 
     # 9. graphs
     pages[("graphs", "1")] = {
         "topic": "graphs", "page": "1", "next": None,
-        "domains": ["graph geo", "graph shader", "graph comp", "graph tex"],
-        "eval": "Demand-evaluated acyclic Kahn DAG; unused branches stay unevaluated; batch SIMD kernels.",
-        "nodes": ["math", "vec_math", "mix", "clamp", "map_range", "noise", "transform", "mesh_prim", "join_geo", "sdf_prim", "sdf_bool", "sdf_to_mesh"],
+        "status": "[roadmap/internal] acyclic Kahn DAG & SIMD EvalGraph kernel in l3_domain/graph.asm; not yet exposed as script syntax",
+        "domains": ["geo", "shader", "comp", "tex"],
     }
 
     # 10. materials
     pages[("materials", "1")] = {
         "topic": "materials", "page": "1", "next": None,
+        "callable": "Part|mat(preset|\"#RRGGBB\", color:(r,g,b)|\"#RRGGBB\", metallic:0..1, roughness:0..1, alpha:0..1)",
         "presets": [
-            "terracotta", "clay", "steel", "brass", "slate", "oak",
+            "terracotta", "clay", "steel", "brass", "copper", "gold",
+            "aluminum", "aluminium", "chrome", "titanium",
+            "slate", "oak", "wood", "plastic", "rubber", "ceramic",
             "red", "green", "blue", "white", "black", "gray",
-            "aluminum", "copper", "gold", "#RRGGBB",
         ],
-        "shaders": ["principled_v2", "openpbr", "hair", "principled_volume", "emission"],
-        "sdf_mats": ["sdf.slot(name,color:,roughness:)", "sdf.materials(slots:,color_blend:,mat_blend:)", "sdf.paint(stroke,material:)"],
+        "textures": ["Part|tex(\"file.png\"[,slot]) (slots 0..3)"],
+        "roadmap_internal": "[roadmap/internal] principled_v2/openpbr/hair/emission shader graphs, sdf.slot/materials/paint",
     }
 
     # 11. render
     pages[("render", "1")] = {
         "topic": "render", "page": "1", "next": None,
-        "engines": ["studio (512x512 4-view CPU PNG ~4ms + SVG)", "path_trace (mixed Tri+SDF+Voxel+SSS, Fast GI)"],
-        "views": ["iso", "front", "right", "top", "four_views (quad)"],
+        "engines": ["studio (512x512 4-view CPU PNG + SVG)", "path_trace (CPU path tracer via MCP export/out[])"],
+        "views": ["four_views (default .png)", "iso", "front", "right", "top"],
         "workspaces": "per-quadrant live preview (Clay/Wire/Normals/SDF/Slice/PathTrace/UV/Graph/Timeline/Comp/Diag)",
-        "aovs": ["beauty", "normal", "depth", "albedo", "cryptomatte"],
+        "roadmap_internal": "[roadmap/internal] separate AOV pass & cryptomatte exports",
     }
 
     # 12. animation
     pages[("animation", "1")] = {
         "topic": "animation", "page": "1", "next": None,
-        "rigging": ["armature", "b_bones", "lbs", "dual_quat", "ik (dls/sdls/itasc)", "29 constraints"],
-        "timeline": ["clips (slotted actions)", "key_curves (13 interps, 8 mods)", "clip_tracks (NLA)", "shape_keys", "W^X drivers"],
+        "callable_script": [
+            "Part|bend_ik(tx,ty,tz) (2-bone DLS IK + DQ skin)",
+            "Part|skin_twist(deg) (DQ twist)",
+            "Part|anim(\"clip.glb\",time_sec) (time_sec dimless)",
+            "Part|play(\"clip.glb\") (live loop)",
+            "Part|attach(Parent,\"BoneName\")",
+        ],
+        "roadmap_internal": "[roadmap/internal] b_bones, 29 constraints, key_curves/NLA clips, shape_keys, W^X drivers (internal kernels in l3_domain/{anim,rig})",
     }
 
     # 13. simulation
     pages[("simulation", "1")] = {
         "topic": "simulation", "page": "1", "next": None,
-        "solvers": ["rigid_body (Bullet + native SDF CCD)", "cloth", "soft_body", "fluid (FLIP/APIC/Gas on BrickTree)", "particles"],
-        "determinism": "Seeded rational ticks; bit-exact across sysv_x64 & aapcs64.",
+        "callable_script": ["cloth_drape(size,sph_r,steps) (6x6 XPBD cloth drape -> watertight slab; steps is dimensionless)"],
+        "determinism": "Deterministic f64 kernels bit-exact across sysv_x64 & aapcs64.",
+        "roadmap_internal": "[roadmap/internal] rigid_body, soft_body, fluid, particles script ops (internal kernels in l3_domain/physics)",
     }
 
     # 14. compositor
     pages[("compositor", "1")] = {
         "topic": "compositor", "page": "1", "next": None,
-        "nodes": "87 compositor nodes + drawing FX + repeat/closure/bundle blocks",
-        "ops": ["glare", "blur", "color_balance", "cryptomatte", "ocio_convert", "alpha_over", "denoise"],
+        "status": "[roadmap/internal] internal compositor kernels in l4_render/compositor; not yet exposed as script ops",
     }
 
     # 15. media
     pages[("media", "1")] = {
         "topic": "media", "page": "1", "next": None,
-        "sequence": "128-channel VSE + 13 transitions + 12 strip modifiers + audio DSP + OTIO",
-        "tracking": "2D/Planar/SfM motion tracking + 4 lens models + Bezier masks",
+        "status": "[roadmap/internal] internal sequencer & tracking kernels in l3_domain/{sequencer,tracking}; OTIO export via MCP export",
     }
 
     # 16. io
     pages[("io", "1")] = {
         "topic": "io", "page": "1", "next": None,
+        "callable_import": ["load(\"file.glb\")", "tex(\"file.png\"[,slot])", "anim(\"clip.glb\",time_sec)", "play(\"clip.glb\")"],
         "native_formats": [
             "png", "svg", "qoi", "exr", "hdr",
             "obj", "stl", "ply", "glb (Y-up PBR)", "3mf (PKZIP+OPC)",
@@ -399,9 +420,9 @@ def build_registry():
     # 17. verify
     pages[("verify", "1")] = {
         "topic": "verify", "page": "1", "next": None,
-        "queries": ["?observe()", "?lint()", "?clearance(a,b)", "?sdf.audit(id)"],
-        "mesh_invariants": "WT (watertight), NM (non-manifold), B (boundary), genus, volume, area, AABB, Contacts",
-        "field_invariants": "SDF_LIPSCHITZ, SDF_EMPTY_BOUNDS, SDF_TRIM_DEGENERATE, FIELD_BRICK_BUDGET",
+        "callable_queries": ["?observe()", "?lint()", "?clearance(A,B)"],
+        "observe_format": "<Name>: V= F= WT=ok|bad NM= B= g= vol= size=(dx,dy,dz) + pairwise contacts (unbounded part count)",
+        "roadmap_internal": "[roadmap/internal] ?sdf.audit(id) script query",
     }
 
     # 18. preview
