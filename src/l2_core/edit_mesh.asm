@@ -29,8 +29,18 @@ DEFAULT_MAT_MR      = 0x80000000
 // IEEE-754 f64 constants for topology & narrow-phase geometry
 F64_EXP_MASK        = 0x7FF0000000000000
 F64_1E_9            = 0x3E112E0BE826D695 // 1e-9
+F64_NEG_1E_9        = 0xBE112E0BE826D695 // -1e-9
+F64_1E_6            = 0x3EB0C6F7A0B5ED8D // 1e-6
+F64_NEG_1E_12       = 0xBD719799812DEA11 // -1e-12
+F64_1E_12           = 0x3D719799812DEA11 // 1e-12
+F64_1E_15           = 0x3CD203AF9EE75616 // 1e-15
+F64_NEG_1E_15       = 0xBCD203AF9EE75616 // -1e-15
+F64_1E_18           = 0x3C32725DD1D243AC // 1e-18
 F64_1E_24           = 0x3AF357C299A88EA7 // 1e-24
 F64_THREE           = 0x4008000000000000 // 3.0
+F64_1P25            = 0x3FF4000000000000 // 1.25
+F64_0P30            = 0x3FD3333333333333 // 0.30
+F64_0P16            = 0x3FC47AE147AE147B // 0.16
 
 // ---- Contracts ----
 
@@ -119,6 +129,54 @@ contract make_sphere
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
 	stack_max 448
+	stack_net 0
+end
+
+contract make_pipe
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 512
+	stack_net 0
+end
+
+contract make_loft
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 512
+	stack_net 0
+end
+
+contract make_gear
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 512
+	stack_net 0
+end
+
+contract make_revolve
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 512
+	stack_net 0
+end
+
+contract _cross2d_pts
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 256
+	stack_net 0
+end
+
+contract make_extrude2d
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 768
 	stack_net 0
 end
 
@@ -1331,6 +1389,2077 @@ make_sphere:
 				end
 				r0 = abi0.REGI_OK
 			end
+		end
+		ret
+	end
+
+// make_pipe(arg0=*EditMesh, arg1=r_outer_f64, arg2=r_inner_f64, arg3=h_f64, arg4=segs_u64) -> ret0=REGI_OK|err
+// Watertight hollow cylinder centered at origin (z in [-h/2, +h/2], 0 < r_inner < r_outer, segs >= 3, genus=1, WT=ok).
+align 4
+make_pipe:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hz: u64, nhz: u64, dtheta: u64, cth: u64, sth: u64, i: u64, ok: u64), align 16
+			let mp @ abi.s0, rout @ abi.s1, rin @ abi.s2, segs @ abi.s3, tmp @ abi.s4
+			mp = a0
+			rout = a1
+			rin = a2
+			mem64[stack + frame.hz] = a3            // hold h temporarily
+			segs = a4
+			if segs == 0 then
+				segs = 24
+			end
+			t0 = 1
+			mem64[stack + frame.ok] = t0
+
+			// Validate segs >= 3, rin > 0, rout > rin, h > 0
+			if segs <u 3 then
+				t0 = 0
+				mem64[stack + frame.ok] = t0
+			end
+			t0 = mem64[stack + frame.ok]
+			if t0 ~= 0 then
+				a0 = rin
+				a1 = 0
+				invoke fm.cmp_le
+				if r0 ~= 0 then
+					t0 = 0
+					mem64[stack + frame.ok] = t0
+				end
+			end
+			t0 = mem64[stack + frame.ok]
+			if t0 ~= 0 then
+				a0 = rout
+				a1 = rin
+				invoke fm.cmp_le
+				if r0 ~= 0 then
+					t0 = 0
+					mem64[stack + frame.ok] = t0
+				end
+			end
+			t0 = mem64[stack + frame.ok]
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.hz]
+				a1 = 0
+				invoke fm.cmp_le
+				if r0 ~= 0 then
+					t0 = 0
+					mem64[stack + frame.ok] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.ok]
+			if t0 == 0 then
+				r0 = abi0.REGI_ERR_INVAL
+			else
+				a0 = mem64[stack + frame.hz]
+				movi @a1, fm.F64_HALF
+				invoke fm.mul
+				mem64[stack + frame.hz] = r0
+				a0 := r0
+				invoke fm.neg
+				mem64[stack + frame.nhz] = r0
+
+				// 4*segs verts, 8*segs tris
+				a0 = mp
+				a1 = segs
+				a1 <<= 2
+				a1 += 4
+				a2 = segs
+				a2 <<= 3
+				a2 += 4
+				invoke init
+				if r0 == 0 then
+					a0 = segs
+					invoke fm.from_i64
+					a1 = r0
+					movi @a0, fm.F64_TAU
+					invoke fm.div
+					mem64[stack + frame.dtheta] = r0
+
+					// Emit 4 rings: [0..S-1]=ob, [S..2S-1]=ot, [2S..3S-1]=ib, [3S..4S-1]=it
+					t0 = 0
+					mem64[stack + frame.i] = t0
+					while t0 <u segs do
+						a0 = t0
+						invoke fm.from_i64
+						a0 := r0
+						a1 = mem64[stack + frame.dtheta]
+						invoke fm.mul
+						tmp = r0
+						a0 = tmp
+						invoke fm.cos
+						mem64[stack + frame.cth] = r0
+						a0 = tmp
+						invoke fm.sin
+						mem64[stack + frame.sth] = r0
+
+						// Outer x, y
+						a0 = mem64[stack + frame.cth]
+						a1 = rout
+						invoke fm.mul
+						tmp = r0                    // ox
+						t0 = mem64[stack + frame.i]
+						t1 = t0
+						t1 <<= 3
+						a4 = t0
+						a4 += segs
+						a4 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_x]
+						mem64[a0 + t1] = tmp
+						mem64[a0 + a4] = tmp
+
+						a0 = mem64[stack + frame.sth]
+						a1 = rout
+						invoke fm.mul
+						tmp = r0                    // oy
+						t0 = mem64[stack + frame.i]
+						t1 = t0
+						t1 <<= 3
+						a4 = t0
+						a4 += segs
+						a4 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_y]
+						mem64[a0 + t1] = tmp
+						mem64[a0 + a4] = tmp
+
+						a0 = mem64[mp + abi0.EditMesh.verts_z]
+						a1 = mem64[stack + frame.nhz]
+						a2 = mem64[stack + frame.hz]
+						mem64[a0 + t1] = a1
+						mem64[a0 + a4] = a2
+
+						// Inner x, y (ring 2 = 2*S + i, ring 3 = 3*S + i)
+						a0 = mem64[stack + frame.cth]
+						a1 = rin
+						invoke fm.mul
+						tmp = r0                    // ix
+						t0 = mem64[stack + frame.i]
+						t1 = segs
+						t1 <<= 1
+						t1 += t0
+						a4 = t1
+						a4 += segs
+						t1 <<= 3
+						a4 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_x]
+						mem64[a0 + t1] = tmp
+						mem64[a0 + a4] = tmp
+
+						a0 = mem64[stack + frame.sth]
+						a1 = rin
+						invoke fm.mul
+						tmp = r0                    // iy
+						t0 = mem64[stack + frame.i]
+						t1 = segs
+						t1 <<= 1
+						t1 += t0
+						a4 = t1
+						a4 += segs
+						t1 <<= 3
+						a4 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_y]
+						mem64[a0 + t1] = tmp
+						mem64[a0 + a4] = tmp
+
+						a0 = mem64[mp + abi0.EditMesh.verts_z]
+						a1 = mem64[stack + frame.nhz]
+						a2 = mem64[stack + frame.hz]
+						mem64[a0 + t1] = a1
+						mem64[a0 + a4] = a2
+
+						t0 = mem64[stack + frame.i]
+						t0 += 1
+						mem64[stack + frame.i] = t0
+					end
+					t0 = segs
+					t0 <<= 2
+					mem32[mp + abi0.EditMesh.vert_count] = t0:32
+
+					// Emit 4 quads per segment: outer wall, inner wall, top annulus, bottom annulus
+					t0 = 0
+					mem64[stack + frame.i] = t0
+					while t0 <u segs do
+						tmp = t0
+						tmp += 1
+						if tmp == segs then
+							tmp = 0
+						end
+						// 1. Outer wall: (ob[i], ob[j], ot[j], ot[i])
+						a0 = mp
+						a1 = t0
+						a2 = tmp
+						a3 = tmp
+						a3 += segs
+						a4 = t0
+						a4 += segs
+						a5 = abi0.FaceTag.SIDE
+						invoke add_quad
+
+						// 2. Inner wall: (ib[j], ib[i], it[i], it[j])
+						t0 = mem64[stack + frame.i]
+						t1 = segs
+						t1 <<= 1                    // 2*S
+						a0 = mp
+						a1 = t1
+						a1 += tmp                   // ib[j]
+						a2 = t1
+						a2 += t0                    // ib[i]
+						a3 = a2
+						a3 += segs                  // it[i]
+						a4 = a1
+						a4 += segs                  // it[j]
+						a5 = abi0.FaceTag.HOLE
+						invoke add_quad
+
+						// 3. Top annulus (+Z): (ot[i], ot[j], it[j], it[i])
+						t0 = mem64[stack + frame.i]
+						t1 = segs
+						t1 <<= 1
+						t1 += segs                  // 3*S
+						a0 = mp
+						a1 = t0
+						a1 += segs                  // ot[i]
+						a2 = tmp
+						a2 += segs                  // ot[j]
+						a3 = t1
+						a3 += tmp                   // it[j]
+						a4 = t1
+						a4 += t0                    // it[i]
+						a5 = abi0.FaceTag.TOP
+						invoke add_quad
+
+						// 4. Bottom annulus (-Z): (ob[j], ob[i], ib[i], ib[j])
+						t0 = mem64[stack + frame.i]
+						t1 = segs
+						t1 <<= 1                    // 2*S
+						a0 = mp
+						a1 = tmp                    // ob[j]
+						a2 = t0                     // ob[i]
+						a3 = t1
+						a3 += t0                    // ib[i]
+						a4 = t1
+						a4 += tmp                   // ib[j]
+						a5 = abi0.FaceTag.BOTTOM
+						invoke add_quad
+
+						t0 = mem64[stack + frame.i]
+						t0 += 1
+						mem64[stack + frame.i] = t0
+					end
+					r0 = abi0.REGI_OK
+				end
+			end
+		end
+		ret
+	end
+
+// make_loft(arg0=*EditMesh, arg1=r0_f64, arg2=r1_f64, arg3=h_f64, arg4=segs_u64) -> ret0=REGI_OK|err
+// Watertight tapered frustum centered at origin (z in [-h/2, +h/2], r0>0, r1>0, h>0, segs>=3, WT=ok, g=0).
+align 4
+make_loft:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hz: u64, nhz: u64, dtheta: u64, cth: u64, sth: u64, i: u64, ok: u64, bot_c: u64, top_c: u64), align 16
+			let mp @ abi.s0, rad0 @ abi.s1, rad1 @ abi.s2, segs @ abi.s3, tmp @ abi.s4
+			mp = a0
+			rad0 = a1
+			rad1 = a2
+			mem64[stack + frame.hz] = a3
+			segs = a4
+			if segs == 0 then
+				segs = 24
+			end
+			t0 = 1
+			mem64[stack + frame.ok] = t0
+			if segs <u 3 then
+				t0 = 0
+				mem64[stack + frame.ok] = t0
+			end
+			t0 = mem64[stack + frame.ok]
+			if t0 ~= 0 then
+				a0 = rad0
+				a1 = 0
+				invoke fm.cmp_le
+				if r0 ~= 0 then
+					t0 = 0
+					mem64[stack + frame.ok] = t0
+				end
+			end
+			t0 = mem64[stack + frame.ok]
+			if t0 ~= 0 then
+				a0 = rad1
+				a1 = 0
+				invoke fm.cmp_le
+				if r0 ~= 0 then
+					t0 = 0
+					mem64[stack + frame.ok] = t0
+				end
+			end
+			t0 = mem64[stack + frame.ok]
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.hz]
+				a1 = 0
+				invoke fm.cmp_le
+				if r0 ~= 0 then
+					t0 = 0
+					mem64[stack + frame.ok] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.ok]
+			if t0 == 0 then
+				r0 = abi0.REGI_ERR_INVAL
+			else
+				a0 = mem64[stack + frame.hz]
+				movi @a1, fm.F64_HALF
+				invoke fm.mul
+				mem64[stack + frame.hz] = r0
+				a0 := r0
+				invoke fm.neg
+				mem64[stack + frame.nhz] = r0
+
+				a0 = mp
+				a1 = segs
+				a1 <<= 1
+				a1 += 4
+				a2 = segs
+				a2 <<= 2
+				a2 += 4
+				invoke init
+				if r0 == 0 then
+					a0 = segs
+					invoke fm.from_i64
+					a1 = r0
+					movi @a0, fm.F64_TAU
+					invoke fm.div
+					mem64[stack + frame.dtheta] = r0
+
+					t0 = 0
+					mem64[stack + frame.i] = t0
+					while t0 <u segs do
+						a0 = t0
+						invoke fm.from_i64
+						a0 := r0
+						a1 = mem64[stack + frame.dtheta]
+						invoke fm.mul
+						tmp = r0
+						a0 = tmp
+						invoke fm.cos
+						mem64[stack + frame.cth] = r0
+						a0 = tmp
+						invoke fm.sin
+						mem64[stack + frame.sth] = r0
+
+						// Bottom ring (r0, -hz)
+						a0 = mem64[stack + frame.cth]
+						a1 = rad0
+						invoke fm.mul
+						a1 = r0
+						t0 = mem64[stack + frame.i]
+						t1 = t0
+						t1 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_x]
+						mem64[a0 + t1] = a1
+
+						a0 = mem64[stack + frame.sth]
+						a1 = rad0
+						invoke fm.mul
+						a1 = r0
+						t0 = mem64[stack + frame.i]
+						t1 = t0
+						t1 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_y]
+						mem64[a0 + t1] = a1
+
+						a0 = mem64[mp + abi0.EditMesh.verts_z]
+						a1 = mem64[stack + frame.nhz]
+						mem64[a0 + t1] = a1
+
+						// Top ring (r1, +hz)
+						a0 = mem64[stack + frame.cth]
+						a1 = rad1
+						invoke fm.mul
+						a1 = r0
+						t0 = mem64[stack + frame.i]
+						t1 = t0
+						t1 += segs
+						t1 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_x]
+						mem64[a0 + t1] = a1
+
+						a0 = mem64[stack + frame.sth]
+						a1 = rad1
+						invoke fm.mul
+						a1 = r0
+						t0 = mem64[stack + frame.i]
+						t1 = t0
+						t1 += segs
+						t1 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_y]
+						mem64[a0 + t1] = a1
+
+						a0 = mem64[mp + abi0.EditMesh.verts_z]
+						a1 = mem64[stack + frame.hz]
+						mem64[a0 + t1] = a1
+
+						t0 = mem64[stack + frame.i]
+						t0 += 1
+						mem64[stack + frame.i] = t0
+					end
+					t0 = segs
+					t0 <<= 1
+					mem32[mp + abi0.EditMesh.vert_count] = t0:32
+
+					a0 = mp
+					a1 = 0
+					a2 = 0
+					a3 = mem64[stack + frame.nhz]
+					invoke add_vertex
+					mem64[stack + frame.bot_c] = r0
+
+					a0 = mp
+					a1 = 0
+					a2 = 0
+					a3 = mem64[stack + frame.hz]
+					invoke add_vertex
+					mem64[stack + frame.top_c] = r0
+
+					t0 = 0
+					mem64[stack + frame.i] = t0
+					while t0 <u segs do
+						tmp = t0
+						tmp += 1
+						if tmp == segs then
+							tmp = 0
+						end
+						// Side quad: (b0, b1, t1, t0)
+						a0 = mp
+						a1 = t0
+						a2 = tmp
+						a3 = tmp
+						a3 += segs
+						a4 = t0
+						a4 += segs
+						a5 = abi0.FaceTag.SIDE
+						invoke add_quad
+
+						t0 = mem64[stack + frame.i]
+						// Bottom cap: (bot_c, b1, b0)
+						a0 = mp
+						a1 = mem64[stack + frame.bot_c]
+						a2 = tmp
+						a3 = t0
+						a4 = abi0.FaceTag.BOTTOM
+						invoke add_triangle
+
+						t0 = mem64[stack + frame.i]
+						// Top cap: (top_c, t0, t1)
+						a0 = mp
+						a1 = mem64[stack + frame.top_c]
+						a2 = t0
+						a2 += segs
+						a3 = tmp
+						a3 += segs
+						a4 = abi0.FaceTag.TOP
+						invoke add_triangle
+
+						t0 = mem64[stack + frame.i]
+						t0 += 1
+						mem64[stack + frame.i] = t0
+					end
+					r0 = abi0.REGI_OK
+				end
+			end
+		end
+		ret
+	end
+
+// make_gear(arg0=*EditMesh, arg1=teeth_u64, arg2=module_f64, arg3=h_f64, arg4=bore_r_f64) -> ret0=REGI_OK|err
+// Watertight involute-style trapezoidal spur gear (teeth>=6, module>0, h>0, tooth 0 centered on +X,
+// r_p = m*z/2, r_tip = r_p + m, r_root = r_p - 1.25*m, optional bore_r in (0, r_root - 1e-6), WT=ok, g=0|1).
+align 4
+make_gear:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mod_f: u64, hz: u64, nhz: u64, bore: u64, r_tip: u64, r_root: u64, dphi: u64, phi_k: u64, ang: u64, cth: u64, sth: u64, cur_r: u64, k: u64, sub: u64, nverts: u64, has_bore: u64, ok: u64, bot_c: u64, top_c: u64), align 16
+			let mp @ abi.s0, teeth @ abi.s1, nring @ abi.s2, idx @ abi.s3, tmp @ abi.s4
+			mp = a0
+			teeth = a1
+			mem64[stack + frame.mod_f] = a2
+			mem64[stack + frame.hz] = a3
+			mem64[stack + frame.bore] = a4
+			t0 = 1
+			mem64[stack + frame.ok] = t0
+			t0 = 0
+			mem64[stack + frame.has_bore] = t0
+
+			if teeth <u 6 then
+				t0 = 0
+				mem64[stack + frame.ok] = t0
+			end
+			t0 = mem64[stack + frame.ok]
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.mod_f]
+				a1 = 0
+				invoke fm.cmp_le
+				if r0 ~= 0 then
+					t0 = 0
+					mem64[stack + frame.ok] = t0
+				end
+			end
+			t0 = mem64[stack + frame.ok]
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.hz]
+				a1 = 0
+				invoke fm.cmp_le
+				if r0 ~= 0 then
+					t0 = 0
+					mem64[stack + frame.ok] = t0
+				end
+			end
+			t0 = mem64[stack + frame.ok]
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.bore]
+				a1 = 0
+				invoke fm.cmp_lt
+				if r0 ~= 0 then
+					t0 = 0
+					mem64[stack + frame.ok] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.ok]
+			if t0 ~= 0 then
+				// r_p = module * teeth * 0.5; r_tip = r_p + module; r_root = r_p - 1.25 * module
+				a0 = teeth
+				invoke fm.from_i64
+				a0 := r0
+				a1 = mem64[stack + frame.mod_f]
+				invoke fm.mul
+				a0 := r0
+				movi @a1, fm.F64_HALF
+				invoke fm.mul
+				tmp = r0                            // r_p
+
+				a0 = tmp
+				a1 = mem64[stack + frame.mod_f]
+				invoke fm.add
+				mem64[stack + frame.r_tip] = r0
+
+				a0 = mem64[stack + frame.mod_f]
+				movi @a1, F64_1P25
+				invoke fm.mul
+				a1 = r0
+				a0 = tmp
+				invoke fm.sub
+				mem64[stack + frame.r_root] = r0
+
+				// Check optional bore_r: if bore > 0 then require bore < r_root - 1e-6
+				a0 = mem64[stack + frame.bore]
+				a1 = 0
+				invoke fm.cmp_gt
+				if r0 ~= 0 then
+					a0 = mem64[stack + frame.r_root]
+					movi @a1, F64_1E_6
+					invoke fm.sub
+					a1 = r0
+					a0 = mem64[stack + frame.bore]
+					invoke fm.cmp_lt
+					if r0 == 0 then
+						t0 = 0
+						mem64[stack + frame.ok] = t0
+					else
+						t0 = 1
+						mem64[stack + frame.has_bore] = t0
+					end
+				end
+			end
+
+			t0 = mem64[stack + frame.ok]
+			if t0 == 0 then
+				r0 = abi0.REGI_ERR_INVAL
+			else
+				a0 = mem64[stack + frame.hz]
+				movi @a1, fm.F64_HALF
+				invoke fm.mul
+				mem64[stack + frame.hz] = r0
+				a0 := r0
+				invoke fm.neg
+				mem64[stack + frame.nhz] = r0
+
+				// nring = 4 * teeth
+				nring = teeth
+				nring <<= 2
+
+				// Capacity: with bore -> 4*nring verts, 8*nring tris; without -> 2*nring+2 verts, 4*nring tris
+				t0 = mem64[stack + frame.has_bore]
+				if t0 ~= 0 then
+					a1 = nring
+					a1 <<= 2
+					a1 += 4
+					a2 = nring
+					a2 <<= 3
+					a2 += 4
+				else
+					a1 = nring
+					a1 <<= 1
+					a1 += 4
+					a2 = nring
+					a2 <<= 2
+					a2 += 4
+				end
+				a0 = mp
+				invoke init
+				if r0 == 0 then
+					// dphi = 2*pi / teeth
+					a0 = teeth
+					invoke fm.from_i64
+					a1 = r0
+					movi @a0, fm.F64_TAU
+					invoke fm.div
+					mem64[stack + frame.dphi] = r0
+
+					// Generate outer rings (0..nring-1 bottom, nring..2*nring-1 top) and optional inner bore rings (2*nring..4*nring-1)
+					t0 = 0
+					mem64[stack + frame.k] = t0
+					while t0 <u teeth do
+						a0 = t0
+						invoke fm.from_i64
+						a0 := r0
+						a1 = mem64[stack + frame.dphi]
+						invoke fm.mul
+						mem64[stack + frame.phi_k] = r0
+
+						t1 = 0
+						mem64[stack + frame.sub] = t1
+						while t1 <u 4 do
+							// sub=0: phi_k - 0.30*dphi (r_root)
+							// sub=1: phi_k - 0.16*dphi (r_tip)
+							// sub=2: phi_k + 0.16*dphi (r_tip)
+							// sub=3: phi_k + 0.30*dphi (r_root)
+							match t1
+								when 0 then
+									a0 = mem64[stack + frame.dphi]
+									movi @a1, F64_0P30
+									invoke fm.mul
+									a1 = r0
+									a0 = mem64[stack + frame.phi_k]
+									invoke fm.sub
+									mem64[stack + frame.ang] = r0
+									t0 = mem64[stack + frame.r_root]
+									mem64[stack + frame.cur_r] = t0
+								when 1 then
+									a0 = mem64[stack + frame.dphi]
+									movi @a1, F64_0P16
+									invoke fm.mul
+									a1 = r0
+									a0 = mem64[stack + frame.phi_k]
+									invoke fm.sub
+									mem64[stack + frame.ang] = r0
+									t0 = mem64[stack + frame.r_tip]
+									mem64[stack + frame.cur_r] = t0
+								when 2 then
+									a0 = mem64[stack + frame.dphi]
+									movi @a1, F64_0P16
+									invoke fm.mul
+									a0 := r0
+									a1 = mem64[stack + frame.phi_k]
+									invoke fm.add
+									mem64[stack + frame.ang] = r0
+									t0 = mem64[stack + frame.r_tip]
+									mem64[stack + frame.cur_r] = t0
+								else
+									a0 = mem64[stack + frame.dphi]
+									movi @a1, F64_0P30
+									invoke fm.mul
+									a0 := r0
+									a1 = mem64[stack + frame.phi_k]
+									invoke fm.add
+									mem64[stack + frame.ang] = r0
+									t0 = mem64[stack + frame.r_root]
+									mem64[stack + frame.cur_r] = t0
+							end
+
+							a0 = mem64[stack + frame.ang]
+							invoke fm.cos
+							mem64[stack + frame.cth] = r0
+							a0 = mem64[stack + frame.ang]
+							invoke fm.sin
+							mem64[stack + frame.sth] = r0
+
+							idx = mem64[stack + frame.k]
+							idx <<= 2
+							t1 = mem64[stack + frame.sub]
+							idx += t1
+
+							// Outer bottom [idx] & outer top [idx + nring]
+							a0 = mem64[stack + frame.cth]
+							a1 = mem64[stack + frame.cur_r]
+							invoke fm.mul
+							a1 = r0
+							t0 = idx
+							t0 <<= 3
+							a4 = idx
+							a4 += nring
+							a4 <<= 3
+							a0 = mem64[mp + abi0.EditMesh.verts_x]
+							mem64[a0 + t0] = a1
+							mem64[a0 + a4] = a1
+
+							a0 = mem64[stack + frame.sth]
+							a1 = mem64[stack + frame.cur_r]
+							invoke fm.mul
+							a1 = r0
+							t0 = idx
+							t0 <<= 3
+							a4 = idx
+							a4 += nring
+							a4 <<= 3
+							a0 = mem64[mp + abi0.EditMesh.verts_y]
+							mem64[a0 + t0] = a1
+							mem64[a0 + a4] = a1
+
+							a0 = mem64[mp + abi0.EditMesh.verts_z]
+							a1 = mem64[stack + frame.nhz]
+							a2 = mem64[stack + frame.hz]
+							mem64[a0 + t0] = a1
+							mem64[a0 + a4] = a2
+
+							// Optional inner bore rings [2*nring + idx] & [3*nring + idx] on exact same ray!
+							t0 = mem64[stack + frame.has_bore]
+							if t0 ~= 0 then
+								a0 = mem64[stack + frame.cth]
+								a1 = mem64[stack + frame.bore]
+								invoke fm.mul
+								a1 = r0
+								t0 = nring
+								t0 <<= 1
+								t0 += idx
+								a4 = t0
+								a4 += nring
+								t0 <<= 3
+								a4 <<= 3
+								a0 = mem64[mp + abi0.EditMesh.verts_x]
+								mem64[a0 + t0] = a1
+								mem64[a0 + a4] = a1
+
+								a0 = mem64[stack + frame.sth]
+								a1 = mem64[stack + frame.bore]
+								invoke fm.mul
+								a1 = r0
+								t0 = nring
+								t0 <<= 1
+								t0 += idx
+								a4 = t0
+								a4 += nring
+								t0 <<= 3
+								a4 <<= 3
+								a0 = mem64[mp + abi0.EditMesh.verts_y]
+								mem64[a0 + t0] = a1
+								mem64[a0 + a4] = a1
+
+								a0 = mem64[mp + abi0.EditMesh.verts_z]
+								a1 = mem64[stack + frame.nhz]
+								a2 = mem64[stack + frame.hz]
+								mem64[a0 + t0] = a1
+								mem64[a0 + a4] = a2
+							end
+
+							t1 = mem64[stack + frame.sub]
+							t1 += 1
+							mem64[stack + frame.sub] = t1
+						end
+
+						t0 = mem64[stack + frame.k]
+						t0 += 1
+						mem64[stack + frame.k] = t0
+					end
+
+					t0 = mem64[stack + frame.has_bore]
+					if t0 ~= 0 then
+						t1 = nring
+						t1 <<= 2
+						mem32[mp + abi0.EditMesh.vert_count] = t1:32
+
+						idx = 0
+						while idx <u nring do
+							tmp = idx
+							tmp += 1
+							if tmp == nring then
+								tmp = 0
+							end
+							// Outer wall
+							a0 = mp
+							a1 = idx
+							a2 = tmp
+							a3 = tmp
+							a3 += nring
+							a4 = idx
+							a4 += nring
+							a5 = abi0.FaceTag.SIDE
+							invoke add_quad
+
+							// Inner bore wall
+							t1 = nring
+							t1 <<= 1
+							a0 = mp
+							a1 = t1
+							a1 += tmp
+							a2 = t1
+							a2 += idx
+							a3 = a2
+							a3 += nring
+							a4 = a1
+							a4 += nring
+							a5 = abi0.FaceTag.HOLE
+							invoke add_quad
+
+							// Top annular face
+							t1 = nring
+							t1 <<= 1
+							t1 += nring
+							a0 = mp
+							a1 = idx
+							a1 += nring
+							a2 = tmp
+							a2 += nring
+							a3 = t1
+							a3 += tmp
+							a4 = t1
+							a4 += idx
+							a5 = abi0.FaceTag.TOP
+							invoke add_quad
+
+							// Bottom annular face
+							t1 = nring
+							t1 <<= 1
+							a0 = mp
+							a1 = tmp
+							a2 = idx
+							a3 = t1
+							a3 += idx
+							a4 = t1
+							a4 += tmp
+							a5 = abi0.FaceTag.BOTTOM
+							invoke add_quad
+
+							idx += 1
+						end
+					else
+						t1 = nring
+						t1 <<= 1
+						mem32[mp + abi0.EditMesh.vert_count] = t1:32
+
+						a0 = mp
+						a1 = 0
+						a2 = 0
+						a3 = mem64[stack + frame.nhz]
+						invoke add_vertex
+						mem64[stack + frame.bot_c] = r0
+
+						a0 = mp
+						a1 = 0
+						a2 = 0
+						a3 = mem64[stack + frame.hz]
+						invoke add_vertex
+						mem64[stack + frame.top_c] = r0
+
+						idx = 0
+						while idx <u nring do
+							tmp = idx
+							tmp += 1
+							if tmp == nring then
+								tmp = 0
+							end
+							// Outer side wall
+							a0 = mp
+							a1 = idx
+							a2 = tmp
+							a3 = tmp
+							a3 += nring
+							a4 = idx
+							a4 += nring
+							a5 = abi0.FaceTag.SIDE
+							invoke add_quad
+
+							// Bottom cap
+							a0 = mp
+							a1 = mem64[stack + frame.bot_c]
+							a2 = tmp
+							a3 = idx
+							a4 = abi0.FaceTag.BOTTOM
+							invoke add_triangle
+
+							// Top cap
+							a0 = mp
+							a1 = mem64[stack + frame.top_c]
+							a2 = idx
+							a2 += nring
+							a3 = tmp
+							a3 += nring
+							a4 = abi0.FaceTag.TOP
+							invoke add_triangle
+
+							idx += 1
+						end
+					end
+					r0 = abi0.REGI_OK
+				end
+			end
+		end
+		ret
+	end
+
+// make_revolve(arg0=*EditMesh, arg1=*f64 pts_rz_pairs, arg2=npts, arg3=segs) -> ret0=REGI_OK|err
+// Watertight solid of revolution around Z-axis from 2D (r, z) profile (npts>=3, segs>=3).
+// Merges pole vertices (r <= 1e-9) cleanly with zero degenerate triangles; normalizes winding to outward CCW!
+align 4
+make_revolve:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(in_pts: u64, npts: u64, work_p: u64, work_sz: u64, rbase_p: u64, pole_p: u64, nc: u64, nrings: u64, npoles: u64, dtheta: u64, area2: u64, cur_r: u64, cur_z: u64, ang: u64, vx: u64, k: u64, kn: u64, s: u64, sn: u64, rc: i64), align 16
+			let mp @ abi.s0, segs @ abi.s1, pts @ abi.s2, i @ abi.s3, j @ abi.s4
+			mp = a0
+			mem64[stack + frame.in_pts] = a1
+			mem64[stack + frame.npts] = a2
+			segs = a3
+			if segs == 0 then
+				segs = 24
+			end
+			t0 = abi0.REGI_OK
+			mem64[stack + frame.rc] = t0
+			t0 = 0
+			mem64[stack + frame.work_p] = t0
+			mem64[stack + frame.work_sz] = t0
+
+			if a1 == 0 then
+				t0 = abi0.REGI_ERR_INVAL
+				mem64[stack + frame.rc] = t0
+			elseif a2 <u 3 then
+				t0 = abi0.REGI_ERR_INVAL
+				mem64[stack + frame.rc] = t0
+			elseif segs <u 3 then
+				t0 = abi0.REGI_ERR_INVAL
+				mem64[stack + frame.rc] = t0
+			else
+				// Allocate work buffer: pts_copy (npts*16) + rbase (npts*4) + is_pole (npts*4)
+				a0 = a2
+				a0 <<= 4
+				t0 = a2
+				t0 <<= 3
+				a0 += t0
+				a0 += 4095
+				movi @a1, 0xFFFFFFFFFFFFF000
+				a0 &= a1
+				mem64[stack + frame.work_sz] = a0
+				invoke vm.alloc_rw
+				if r0 == 0 then
+					t0 = abi0.REGI_ERR_OOM
+					mem64[stack + frame.rc] = t0
+				else
+					mem64[stack + frame.work_p] = r0
+					pts = r0
+					t0 = mem64[stack + frame.npts]
+					t0 <<= 4
+					a0 = pts
+					a0 += t0
+					mem64[stack + frame.rbase_p] = a0
+					t0 = mem64[stack + frame.npts]
+					t0 <<= 2
+					a0 += t0
+					mem64[stack + frame.pole_p] = a0
+
+					// Copy & clean profile points: reject r < -1e-9, snap r <= 1e-9 to 0, dedupe consecutive
+					i = 0
+					j = 0                           // nc
+					t1 = mem64[stack + frame.npts]
+					while i <u t1 do
+						a0 = mem64[stack + frame.in_pts]
+						t0 = i
+						t0 <<= 4
+						a0 += t0
+						a1 = mem64[a0 + 0]          // r
+						a2 = mem64[a0 + 8]          // z
+						mem64[stack + frame.cur_r] = a1
+						mem64[stack + frame.cur_z] = a2
+
+						a0 = a1
+						movi @a1, F64_NEG_1E_9
+						invoke fm.cmp_lt
+						if r0 ~= 0 then
+							t0 = abi0.REGI_ERR_INVAL
+							mem64[stack + frame.rc] = t0
+							break
+						end
+						a0 = mem64[stack + frame.cur_r]
+						movi @a1, F64_1E_9
+						invoke fm.cmp_le
+						if r0 ~= 0 then
+							t0 = 0
+							mem64[stack + frame.cur_r] = t0
+						end
+
+						// Skip if duplicate of previous cleaned point
+						t0 = 0
+						if j >u 0 then
+							a2 = j
+							a2 -= 1
+							a2 <<= 4
+							a2 += pts
+							a0 = mem64[a2 + 0]
+							a1 = mem64[stack + frame.cur_r]
+							invoke fm.sub
+							a0 := r0
+							invoke fm.abs
+							a0 := r0
+							movi @a1, F64_1E_9
+							invoke fm.cmp_le
+							if r0 ~= 0 then
+								a2 = j
+								a2 -= 1
+								a2 <<= 4
+								a2 += pts
+								a0 = mem64[a2 + 8]
+								a1 = mem64[stack + frame.cur_z]
+								invoke fm.sub
+								a0 := r0
+								invoke fm.abs
+								a0 := r0
+								movi @a1, F64_1E_9
+								invoke fm.cmp_le
+								if r0 ~= 0 then
+									t0 = 1
+								end
+							end
+						end
+						if t0 == 0 then
+							a2 = j
+							a2 <<= 4
+							a2 += pts
+							a0 = mem64[stack + frame.cur_r]
+							a1 = mem64[stack + frame.cur_z]
+							mem64[a2 + 0] = a0
+							mem64[a2 + 8] = a1
+							j += 1
+						end
+						i += 1
+						t1 = mem64[stack + frame.npts]
+					end
+
+					// Drop trailing point if it duplicates point 0
+					t0 = mem64[stack + frame.rc]
+					if t0 == 0 then
+						if j >u 1 then
+							a2 = j
+							a2 -= 1
+							a2 <<= 4
+							a2 += pts
+							a0 = mem64[a2 + 0]
+							a1 = mem64[pts + 0]
+							invoke fm.sub
+							a0 := r0
+							invoke fm.abs
+							a0 := r0
+							movi @a1, F64_1E_9
+							invoke fm.cmp_le
+							if r0 ~= 0 then
+								a2 = j
+								a2 -= 1
+								a2 <<= 4
+								a2 += pts
+								a0 = mem64[a2 + 8]
+								a1 = mem64[pts + 8]
+								invoke fm.sub
+								a0 := r0
+								invoke fm.abs
+								a0 := r0
+								movi @a1, F64_1E_9
+								invoke fm.cmp_le
+								if r0 ~= 0 then
+									j -= 1
+								end
+							end
+						end
+						mem64[stack + frame.nc] = j
+						if j <u 3 then
+							t0 = abi0.REGI_ERR_INVAL
+							mem64[stack + frame.rc] = t0
+						end
+					end
+
+					// Compute signed 2D area A2 = sum (r_i*z_next - r_next*z_i)
+					t0 = mem64[stack + frame.rc]
+					if t0 == 0 then
+						t0 = 0
+						mem64[stack + frame.area2] = t0
+						i = 0
+						j = mem64[stack + frame.nc]
+						while i <u j do
+							t0 = i
+							t0 += 1
+							if t0 == j then
+								t0 = 0
+							end
+							mem64[stack + frame.kn] = t0
+							a2 = i
+							a2 <<= 4
+							a2 += pts
+							a3 = t0
+							a3 <<= 4
+							a3 += pts
+							a0 = mem64[a2 + 0]
+							a1 = mem64[a3 + 8]
+							invoke fm.mul
+							mem64[stack + frame.cur_r] = r0
+							a2 = i
+							a2 <<= 4
+							a2 += pts
+							a3 = mem64[stack + frame.kn]
+							a3 <<= 4
+							a3 += pts
+							a0 = mem64[a3 + 0]
+							a1 = mem64[a2 + 8]
+							invoke fm.mul
+							a1 = r0
+							a0 = mem64[stack + frame.cur_r]
+							invoke fm.sub
+							a0 := r0
+							a1 = mem64[stack + frame.area2]
+							invoke fm.add
+							mem64[stack + frame.area2] = r0
+							i += 1
+							j = mem64[stack + frame.nc]
+						end
+
+						a0 = mem64[stack + frame.area2]
+						invoke fm.abs
+						a0 := r0
+						movi @a1, F64_1E_18
+						invoke fm.cmp_le
+						if r0 ~= 0 then
+							t0 = abi0.REGI_ERR_INVAL
+							mem64[stack + frame.rc] = t0
+						else
+							// If A2 < 0, reverse pts[0..nc-1] so normals point outward!
+							a0 = mem64[stack + frame.area2]
+							a1 = 0
+							invoke fm.cmp_lt
+							if r0 ~= 0 then
+								i = 0
+								j = mem64[stack + frame.nc]
+								j -= 1
+								while i <u j do
+									a2 = i
+									a2 <<= 4
+									a2 += pts
+									a3 = j
+									a3 <<= 4
+									a3 += pts
+									t0 = mem64[a2 + 0]
+									t1 = mem64[a3 + 0]
+									mem64[a2 + 0] = t1
+									mem64[a3 + 0] = t0
+									t0 = mem64[a2 + 8]
+									t1 = mem64[a3 + 8]
+									mem64[a2 + 8] = t1
+									mem64[a3 + 8] = t0
+									i += 1
+									j -= 1
+								end
+							end
+						end
+					end
+
+					// Mark poles & count rings/poles, then init EditMesh
+					t0 = mem64[stack + frame.rc]
+					if t0 == 0 then
+						t0 = 0
+						mem64[stack + frame.nrings] = t0
+						mem64[stack + frame.npoles] = t0
+						i = 0
+						j = mem64[stack + frame.nc]
+						while i <u j do
+							a2 = i
+							a2 <<= 4
+							a2 += pts
+							a0 = mem64[a2 + 0]
+							movi @a1, F64_1E_9
+							invoke fm.cmp_le
+							a3 = mem64[stack + frame.pole_p]
+							a2 = i
+							a2 <<= 2
+							if r0 ~= 0 then
+								t0 = 1
+								mem32[a3 + a2] = t0:32
+								t0 = mem64[stack + frame.npoles]
+								t0 += 1
+								mem64[stack + frame.npoles] = t0
+							else
+								t0 = 0
+								mem32[a3 + a2] = t0:32
+								t0 = mem64[stack + frame.nrings]
+								t0 += 1
+								mem64[stack + frame.nrings] = t0
+							end
+							i += 1
+							j = mem64[stack + frame.nc]
+						end
+
+						t0 = mem64[stack + frame.nrings]
+						if t0 == 0 then
+							t0 = abi0.REGI_ERR_INVAL
+							mem64[stack + frame.rc] = t0
+						else
+							a1 = t0
+							a1 *= segs
+							t1 = mem64[stack + frame.npoles]
+							a1 += t1
+							a1 += 4
+							a2 = mem64[stack + frame.nc]
+							a2 *= segs
+							a2 <<= 1
+							a2 += 4
+							a0 = mp
+							invoke init
+							if r0 ~= 0 then
+								mem64[stack + frame.rc] = r0
+							else
+								a0 = segs
+								invoke fm.from_i64
+								a1 = r0
+								movi @a0, fm.F64_TAU
+								invoke fm.div
+								mem64[stack + frame.dtheta] = r0
+
+								// Emit vertices for each profile point
+								t0 = 0
+								mem64[stack + frame.k] = t0
+								t1 = mem64[stack + frame.nc]
+								while t0 <u t1 do
+									a2 = t0
+									a2 <<= 4
+									a2 += pts
+									a0 = mem64[a2 + 0]
+									mem64[stack + frame.cur_r] = a0
+									a1 = mem64[a2 + 8]
+									mem64[stack + frame.cur_z] = a1
+
+									a3 = mem64[stack + frame.pole_p]
+									a2 = t0
+									a2 <<= 2
+									a0 = mem32[a3 + a2]
+									if a0 ~= 0 then
+										a0 = mp
+										a1 = 0
+										a2 = 0
+										a3 = mem64[stack + frame.cur_z]
+										invoke add_vertex
+										a3 = mem64[stack + frame.rbase_p]
+										a2 = mem64[stack + frame.k]
+										a2 <<= 2
+										mem32[a3 + a2] = r0:32
+									else
+										a0 = mem32[mp + abi0.EditMesh.vert_count]
+										a3 = mem64[stack + frame.rbase_p]
+										a2 = t0
+										a2 <<= 2
+										mem32[a3 + a2] = a0:32
+
+										t0 = 0
+										mem64[stack + frame.s] = t0
+										while t0 <u segs do
+											a0 = t0
+											invoke fm.from_i64
+											a0 := r0
+											a1 = mem64[stack + frame.dtheta]
+											invoke fm.mul
+											mem64[stack + frame.ang] = r0
+											a0 := r0
+											invoke fm.cos
+											a0 := r0
+											a1 = mem64[stack + frame.cur_r]
+											invoke fm.mul
+											mem64[stack + frame.vx] = r0
+											a0 = mem64[stack + frame.ang]
+											invoke fm.sin
+											a0 := r0
+											a1 = mem64[stack + frame.cur_r]
+											invoke fm.mul
+											a2 = r0
+											a0 = mp
+											a1 = mem64[stack + frame.vx]
+											a3 = mem64[stack + frame.cur_z]
+											invoke add_vertex
+
+											t0 = mem64[stack + frame.s]
+											t0 += 1
+											mem64[stack + frame.s] = t0
+										end
+									end
+
+									t0 = mem64[stack + frame.k]
+									t0 += 1
+									mem64[stack + frame.k] = t0
+									t1 = mem64[stack + frame.nc]
+								end
+
+								// Emit revolved faces for each edge k -> kn
+								t0 = 0
+								mem64[stack + frame.k] = t0
+								t1 = mem64[stack + frame.nc]
+								while t0 <u t1 do
+									a0 = t0
+									a0 += 1
+									if a0 == t1 then
+										a0 = 0
+									end
+									mem64[stack + frame.kn] = a0
+
+									a3 = mem64[stack + frame.pole_p]
+									a2 = t0
+									a2 <<= 2
+									i = mem32[a3 + a2]          // pk
+									a2 = a0
+									a2 <<= 2
+									j = mem32[a3 + a2]          // pkn
+
+									a3 = mem64[stack + frame.rbase_p]
+									a2 = t0
+									a2 <<= 2
+									a1 = mem32[a3 + a2]
+									mem64[stack + frame.cur_r] = a1     // bk
+									a2 = a0
+									a2 <<= 2
+									a1 = mem32[a3 + a2]
+									mem64[stack + frame.cur_z] = a1     // bkn
+
+									if i ~= 0 then
+										if j == 0 then
+											// Pole k -> Ring kn: tri (bk, bkn+sn, bkn+s)
+											t0 = 0
+											mem64[stack + frame.s] = t0
+											while t0 <u segs do
+												t1 = t0
+												t1 += 1
+												if t1 == segs then
+													t1 = 0
+												end
+												a0 = mp
+												a1 = mem64[stack + frame.cur_r]
+												a2 = mem64[stack + frame.cur_z]
+												a3 = a2
+												a2 += t1
+												a3 += t0
+												a4 = abi0.FaceTag.SIDE
+												invoke add_triangle
+												t0 = mem64[stack + frame.s]
+												t0 += 1
+												mem64[stack + frame.s] = t0
+											end
+										end
+									else
+										if j ~= 0 then
+											// Ring k -> Pole kn: tri (bk+s, bk+sn, bkn)
+											t0 = 0
+											mem64[stack + frame.s] = t0
+											while t0 <u segs do
+												t1 = t0
+												t1 += 1
+												if t1 == segs then
+													t1 = 0
+												end
+												a0 = mp
+												a1 = mem64[stack + frame.cur_r]
+												a2 = a1
+												a1 += t0
+												a2 += t1
+												a3 = mem64[stack + frame.cur_z]
+												a4 = abi0.FaceTag.SIDE
+												invoke add_triangle
+												t0 = mem64[stack + frame.s]
+												t0 += 1
+												mem64[stack + frame.s] = t0
+											end
+										else
+											// Ring k -> Ring kn: quad (bk+s, bk+sn, bkn+sn, bkn+s)
+											t0 = 0
+											mem64[stack + frame.s] = t0
+											while t0 <u segs do
+												t1 = t0
+												t1 += 1
+												if t1 == segs then
+													t1 = 0
+												end
+												a0 = mp
+												a1 = mem64[stack + frame.cur_r]
+												a2 = a1
+												a1 += t0
+												a2 += t1
+												a3 = mem64[stack + frame.cur_z]
+												a4 = a3
+												a3 += t1
+												a4 += t0
+												a5 = abi0.FaceTag.SIDE
+												invoke add_quad
+												t0 = mem64[stack + frame.s]
+												t0 += 1
+												mem64[stack + frame.s] = t0
+											end
+										end
+									end
+
+									t0 = mem64[stack + frame.k]
+									t0 += 1
+									mem64[stack + frame.k] = t0
+									t1 = mem64[stack + frame.nc]
+								end
+							end
+						end
+					end
+				end
+			end
+
+			a0 = mem64[stack + frame.work_p]
+			if a0 ~= 0 then
+				a1 = mem64[stack + frame.work_sz]
+				invoke vm.free
+			end
+			r0 = mem64[stack + frame.rc]
+		end
+		ret
+	end
+
+// _cross2d_pts(arg0=*f64 pts_xy, arg1=ia, arg2=ib, arg3=ic) -> ret0=f64_bits
+// Computes 2D signed cross product (B - A) x (C - A).
+align 4
+_cross2d_pts:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(abx: u64, aby: u64, acx: u64, acy: u64), align 16
+			let pa @ abi.s1, pb @ abi.s2, pc @ abi.s3
+			pa = a1
+			pa <<= 4
+			pa += a0
+			pb = a2
+			pb <<= 4
+			pb += a0
+			pc = a3
+			pc <<= 4
+			pc += a0
+
+			// abx = xb - xa
+			a0 = mem64[pb + 0]
+			a1 = mem64[pa + 0]
+			invoke fm.sub
+			mem64[stack + frame.abx] = r0
+
+			// aby = yb - ya
+			a0 = mem64[pb + 8]
+			a1 = mem64[pa + 8]
+			invoke fm.sub
+			mem64[stack + frame.aby] = r0
+
+			// acx = xc - xa
+			a0 = mem64[pc + 0]
+			a1 = mem64[pa + 0]
+			invoke fm.sub
+			mem64[stack + frame.acx] = r0
+
+			// acy = yc - ya
+			a0 = mem64[pc + 8]
+			a1 = mem64[pa + 8]
+			invoke fm.sub
+			mem64[stack + frame.acy] = r0
+
+			// abx * acy - aby * acx
+			a0 = mem64[stack + frame.abx]
+			a1 = mem64[stack + frame.acy]
+			invoke fm.mul
+			mem64[stack + frame.abx] = r0
+
+			a0 = mem64[stack + frame.aby]
+			a1 = mem64[stack + frame.acx]
+			invoke fm.mul
+			a1 = r0
+			a0 = mem64[stack + frame.abx]
+			invoke fm.sub
+		end
+		ret
+	end
+
+// make_extrude2d(arg0=*EditMesh, arg1=*f64 pts_xy_pairs, arg2=npts, arg3=h_f64) -> ret0=REGI_OK|err
+// Watertight 2D simple polygon extrusion (z in [-h/2, +h/2]) with CCW normalization + ear-clipping triangulation!
+// Handles BOTH convex and concave simple polygons (L-shapes, T-slots, stars, brackets) -> WT=ok NM=0 B=0 g=0.
+align 4
+make_extrude2d:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(in_pts: u64, npts: u64, hz: u64, nhz: u64, work_p: u64, work_sz: u64, idx_p: u64, nc: u64, area2: u64, cur_x: u64, cur_y: u64, pass: u64, found: u64, k: u64, kp: u64, kn: u64, va: u64, vb: u64, vc: u64, j: u64, blocked: u64, rc: i64), align 16
+			let mp @ abi.s0, pts @ abi.s1, idxp @ abi.s2, rem @ abi.s3, tmp @ abi.s4
+			mp = a0
+			mem64[stack + frame.in_pts] = a1
+			mem64[stack + frame.npts] = a2
+			mem64[stack + frame.hz] = a3
+			t0 = abi0.REGI_OK
+			mem64[stack + frame.rc] = t0
+			t0 = 0
+			mem64[stack + frame.work_p] = t0
+			mem64[stack + frame.work_sz] = t0
+
+			if a1 == 0 then
+				t0 = abi0.REGI_ERR_INVAL
+				mem64[stack + frame.rc] = t0
+			elseif a2 <u 3 then
+				t0 = abi0.REGI_ERR_INVAL
+				mem64[stack + frame.rc] = t0
+			else
+				a0 = mem64[stack + frame.hz]
+				a1 = 0
+				invoke fm.cmp_le
+				if r0 ~= 0 then
+					t0 = abi0.REGI_ERR_INVAL
+					mem64[stack + frame.rc] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				a0 = mem64[stack + frame.hz]
+				movi @a1, fm.F64_HALF
+				invoke fm.mul
+				mem64[stack + frame.hz] = r0
+				a0 := r0
+				invoke fm.neg
+				mem64[stack + frame.nhz] = r0
+
+				// Work buffer: pts_copy (npts*16) + idx_arr (npts*4)
+				t0 = mem64[stack + frame.npts]
+				a0 = t0
+				a0 <<= 4
+				t0 <<= 2
+				a0 += t0
+				a0 += 4095
+				movi @a1, 0xFFFFFFFFFFFFF000
+				a0 &= a1
+				mem64[stack + frame.work_sz] = a0
+				invoke vm.alloc_rw
+				if r0 == 0 then
+					t0 = abi0.REGI_ERR_OOM
+					mem64[stack + frame.rc] = t0
+				else
+					mem64[stack + frame.work_p] = r0
+					pts = r0
+					t0 = mem64[stack + frame.npts]
+					t0 <<= 4
+					idxp = pts
+					idxp += t0
+					mem64[stack + frame.idx_p] = idxp
+
+					// Copy & dedupe consecutive vertices
+					rem = 0                         // loop index i
+					tmp = 0                         // nc
+					t1 = mem64[stack + frame.npts]
+					while rem <u t1 do
+						a0 = mem64[stack + frame.in_pts]
+						t0 = rem
+						t0 <<= 4
+						a0 += t0
+						a1 = mem64[a0 + 0]
+						a2 = mem64[a0 + 8]
+						mem64[stack + frame.cur_x] = a1
+						mem64[stack + frame.cur_y] = a2
+
+						t0 = 0
+						if tmp >u 0 then
+							a2 = tmp
+							a2 -= 1
+							a2 <<= 4
+							a2 += pts
+							a0 = mem64[a2 + 0]
+							a1 = mem64[stack + frame.cur_x]
+							invoke fm.sub
+							a0 := r0
+							invoke fm.abs
+							a0 := r0
+							movi @a1, F64_1E_9
+							invoke fm.cmp_le
+							if r0 ~= 0 then
+								a2 = tmp
+								a2 -= 1
+								a2 <<= 4
+								a2 += pts
+								a0 = mem64[a2 + 8]
+								a1 = mem64[stack + frame.cur_y]
+								invoke fm.sub
+								a0 := r0
+								invoke fm.abs
+								a0 := r0
+								movi @a1, F64_1E_9
+								invoke fm.cmp_le
+								if r0 ~= 0 then
+									t0 = 1
+								end
+							end
+						end
+						if t0 == 0 then
+							a2 = tmp
+							a2 <<= 4
+							a2 += pts
+							a0 = mem64[stack + frame.cur_x]
+							a1 = mem64[stack + frame.cur_y]
+							mem64[a2 + 0] = a0
+							mem64[a2 + 8] = a1
+							tmp += 1
+						end
+						rem += 1
+						t1 = mem64[stack + frame.npts]
+					end
+
+					// Drop trailing point if duplicate of point 0
+					if tmp >u 1 then
+						a2 = tmp
+						a2 -= 1
+						a2 <<= 4
+						a2 += pts
+						a0 = mem64[a2 + 0]
+						a1 = mem64[pts + 0]
+						invoke fm.sub
+						a0 := r0
+						invoke fm.abs
+						a0 := r0
+						movi @a1, F64_1E_9
+						invoke fm.cmp_le
+						if r0 ~= 0 then
+							a2 = tmp
+							a2 -= 1
+							a2 <<= 4
+							a2 += pts
+							a0 = mem64[a2 + 8]
+							a1 = mem64[pts + 8]
+							invoke fm.sub
+							a0 := r0
+							invoke fm.abs
+							a0 := r0
+							movi @a1, F64_1E_9
+							invoke fm.cmp_le
+							if r0 ~= 0 then
+								tmp -= 1
+							end
+						end
+					end
+
+					mem64[stack + frame.nc] = tmp
+					if tmp <u 3 then
+						t0 = abi0.REGI_ERR_INVAL
+						mem64[stack + frame.rc] = t0
+					end
+
+					// Compute signed 2D area A2 = sum (x_i*y_next - x_next*y_i)
+					t0 = mem64[stack + frame.rc]
+					if t0 == 0 then
+						t0 = 0
+						mem64[stack + frame.area2] = t0
+						rem = 0
+						tmp = mem64[stack + frame.nc]
+						while rem <u tmp do
+							t0 = rem
+							t0 += 1
+							if t0 == tmp then
+								t0 = 0
+							end
+							mem64[stack + frame.kn] = t0
+							a2 = rem
+							a2 <<= 4
+							a2 += pts
+							a3 = t0
+							a3 <<= 4
+							a3 += pts
+							a0 = mem64[a2 + 0]
+							a1 = mem64[a3 + 8]
+							invoke fm.mul
+							mem64[stack + frame.cur_x] = r0
+							a2 = rem
+							a2 <<= 4
+							a2 += pts
+							a3 = mem64[stack + frame.kn]
+							a3 <<= 4
+							a3 += pts
+							a0 = mem64[a3 + 0]
+							a1 = mem64[a2 + 8]
+							invoke fm.mul
+							a1 = r0
+							a0 = mem64[stack + frame.cur_x]
+							invoke fm.sub
+							a0 := r0
+							a1 = mem64[stack + frame.area2]
+							invoke fm.add
+							mem64[stack + frame.area2] = r0
+							rem += 1
+							tmp = mem64[stack + frame.nc]
+						end
+
+						a0 = mem64[stack + frame.area2]
+						invoke fm.abs
+						a0 := r0
+						movi @a1, F64_1E_18
+						invoke fm.cmp_le
+						if r0 ~= 0 then
+							t0 = abi0.REGI_ERR_INVAL
+							mem64[stack + frame.rc] = t0
+						else
+							// Reverse CW input to CCW so A2 > 0
+							a0 = mem64[stack + frame.area2]
+							a1 = 0
+							invoke fm.cmp_lt
+							if r0 ~= 0 then
+								rem = 0
+								tmp = mem64[stack + frame.nc]
+								tmp -= 1
+								while rem <u tmp do
+									a2 = rem
+									a2 <<= 4
+									a2 += pts
+									a3 = tmp
+									a3 <<= 4
+									a3 += pts
+									t0 = mem64[a2 + 0]
+									t1 = mem64[a3 + 0]
+									mem64[a2 + 0] = t1
+									mem64[a3 + 0] = t0
+									t0 = mem64[a2 + 8]
+									t1 = mem64[a3 + 8]
+									mem64[a2 + 8] = t1
+									mem64[a3 + 8] = t0
+									rem += 1
+									tmp -= 1
+								end
+							end
+						end
+					end
+
+					// Init EditMesh: 2*nc verts, 4*nc tris
+					t0 = mem64[stack + frame.rc]
+					if t0 == 0 then
+						tmp = mem64[stack + frame.nc]
+						a0 = mp
+						a1 = tmp
+						a1 <<= 1
+						a1 += 4
+						a2 = tmp
+						a2 <<= 2
+						a2 += 4
+						invoke init
+						if r0 ~= 0 then
+							mem64[stack + frame.rc] = r0
+						else
+							// Emit bottom ring 0..nc-1 and top ring nc..2*nc-1
+							rem = 0
+							while rem <u tmp do
+								a2 = rem
+								a2 <<= 4
+								a2 += pts
+								a1 = mem64[a2 + 0]
+								a3 = mem64[a2 + 8]
+								t0 = rem
+								t0 <<= 3
+								t1 = rem
+								t1 += tmp
+								t1 <<= 3
+
+								a0 = mem64[mp + abi0.EditMesh.verts_x]
+								mem64[a0 + t0] = a1
+								mem64[a0 + t1] = a1
+								a0 = mem64[mp + abi0.EditMesh.verts_y]
+								mem64[a0 + t0] = a3
+								mem64[a0 + t1] = a3
+								a0 = mem64[mp + abi0.EditMesh.verts_z]
+								a1 = mem64[stack + frame.nhz]
+								a3 = mem64[stack + frame.hz]
+								mem64[a0 + t0] = a1
+								mem64[a0 + t1] = a3
+
+								// Also initialize active index list idxp[rem] = rem
+								a2 = rem
+								a2 <<= 2
+								mem32[idxp + a2] = rem:32
+								rem += 1
+							end
+							t0 = tmp
+							t0 <<= 1
+							mem32[mp + abi0.EditMesh.vert_count] = t0:32
+
+							// Emit side quads
+							rem = 0
+							while rem <u tmp do
+								t0 = rem
+								t0 += 1
+								if t0 == tmp then
+									t0 = 0
+								end
+								a0 = mp
+								a1 = rem
+								a2 = t0
+								a3 = t0
+								a3 += tmp
+								a4 = rem
+								a4 += tmp
+								a5 = abi0.FaceTag.SIDE
+								invoke add_quad
+								rem += 1
+							end
+
+							// Ear-clipping triangulation of CCW polygon idxp[0..rem-1]
+							rem = tmp
+							while rem >u 3 do
+								t0 = 0
+								mem64[stack + frame.found] = t0
+								mem64[stack + frame.pass] = t0
+								while t0 <u 2 do
+									t1 = mem64[stack + frame.found]
+									if t1 ~= 0 then
+										break
+									end
+									t1 = 0
+									mem64[stack + frame.k] = t1
+									while t1 <u rem do
+										// kp = (k == 0) ? rem-1 : k-1; kn = (k+1 == rem) ? 0 : k+1
+										if t1 == 0 then
+											a0 = rem
+											a0 -= 1
+										else
+											a0 = t1
+											a0 -= 1
+										end
+										mem64[stack + frame.kp] = a0
+										a1 = t1
+										a1 += 1
+										if a1 == rem then
+											a1 = 0
+										end
+										mem64[stack + frame.kn] = a1
+
+										a0 <<= 2
+										a0 = mem32[idxp + a0]
+										mem64[stack + frame.va] = a0
+										a2 = t1
+										a2 <<= 2
+										a2 = mem32[idxp + a2]
+										mem64[stack + frame.vb] = a2
+										a1 <<= 2
+										a1 = mem32[idxp + a1]
+										mem64[stack + frame.vc] = a1
+
+										// Convexity check: cross(va, vb, vc)
+										a0 = pts
+										a1 = mem64[stack + frame.va]
+										a2 = mem64[stack + frame.vb]
+										a3 = mem64[stack + frame.vc]
+										invoke _cross2d_pts
+										t0 = mem64[stack + frame.pass]
+										if t0 == 0 then
+											a0 := r0
+											movi @a1, F64_1E_15
+											invoke fm.cmp_gt
+										else
+											a1 = r0
+											movi @a0, F64_NEG_1E_15
+											invoke fm.cmp_le
+										end
+
+										if r0 ~= 0 then
+											// Verify no other active vertex lies inside triangle (va, vb, vc)
+											t0 = 0
+											mem64[stack + frame.blocked] = t0
+											mem64[stack + frame.j] = t0
+											while t0 <u rem do
+												a0 = mem64[stack + frame.kp]
+												a1 = mem64[stack + frame.k]
+												a2 = mem64[stack + frame.kn]
+												if t0 ~= a0 then
+													if t0 ~= a1 then
+														if t0 ~= a2 then
+															a3 = t0
+															a3 <<= 2
+															a3 = mem32[idxp + a3]
+															mem64[stack + frame.cur_x] = a3     // vq
+
+															// c0 = cross(va, vb, vq)
+															a0 = pts
+															a1 = mem64[stack + frame.va]
+															a2 = mem64[stack + frame.vb]
+															invoke _cross2d_pts
+															t1 = mem64[stack + frame.pass]
+															if t1 == 0 then
+																a1 = r0
+																movi @a0, F64_NEG_1E_12
+																invoke fm.cmp_le
+															else
+																a0 := r0
+																movi @a1, F64_1E_12
+																invoke fm.cmp_gt
+															end
+															if r0 ~= 0 then
+																// c1 = cross(vb, vc, vq)
+																a0 = pts
+																a1 = mem64[stack + frame.vb]
+																a2 = mem64[stack + frame.vc]
+																a3 = mem64[stack + frame.cur_x]
+																invoke _cross2d_pts
+																t1 = mem64[stack + frame.pass]
+																if t1 == 0 then
+																	a1 = r0
+																	movi @a0, F64_NEG_1E_12
+																	invoke fm.cmp_le
+																else
+																	a0 := r0
+																	movi @a1, F64_1E_12
+																	invoke fm.cmp_gt
+																end
+																if r0 ~= 0 then
+																	// c2 = cross(vc, va, vq)
+																	a0 = pts
+																	a1 = mem64[stack + frame.vc]
+																	a2 = mem64[stack + frame.va]
+																	a3 = mem64[stack + frame.cur_x]
+																	invoke _cross2d_pts
+																	t1 = mem64[stack + frame.pass]
+																	if t1 == 0 then
+																		a1 = r0
+																		movi @a0, F64_NEG_1E_12
+																		invoke fm.cmp_le
+																	else
+																		a0 := r0
+																		movi @a1, F64_1E_12
+																		invoke fm.cmp_gt
+																	end
+																	if r0 ~= 0 then
+																		t0 = 1
+																		mem64[stack + frame.blocked] = t0
+																		break
+																	end
+																end
+															end
+														end
+													end
+												end
+												t0 = mem64[stack + frame.j]
+												t0 += 1
+												mem64[stack + frame.j] = t0
+											end
+
+											t0 = mem64[stack + frame.blocked]
+											if t0 == 0 then
+												// Valid ear! Emit top (+Z) & bottom (-Z) triangles
+												a0 = mp
+												a1 = mem64[stack + frame.va]
+												a1 += tmp
+												a2 = mem64[stack + frame.vb]
+												a2 += tmp
+												a3 = mem64[stack + frame.vc]
+												a3 += tmp
+												a4 = abi0.FaceTag.TOP
+												invoke add_triangle
+
+												a0 = mp
+												a1 = mem64[stack + frame.va]
+												a2 = mem64[stack + frame.vc]
+												a3 = mem64[stack + frame.vb]
+												a4 = abi0.FaceTag.BOTTOM
+												invoke add_triangle
+
+												// Remove idxp[k] by shifting k+1..rem-1 down
+												t0 = mem64[stack + frame.k]
+												rem -= 1
+												while t0 <u rem do
+													a1 = t0
+													a1 += 1
+													a1 <<= 2
+													a2 = mem32[idxp + a1]
+													a0 = t0
+													a0 <<= 2
+													mem32[idxp + a0] = a2:32
+													t0 += 1
+												end
+												t0 = 1
+												mem64[stack + frame.found] = t0
+												break
+											end
+										end
+
+										t1 = mem64[stack + frame.k]
+										t1 += 1
+										mem64[stack + frame.k] = t1
+									end
+
+									t0 = mem64[stack + frame.pass]
+									t0 += 1
+									mem64[stack + frame.pass] = t0
+								end
+
+								t0 = mem64[stack + frame.found]
+								if t0 == 0 then
+									// Self-intersecting polygon
+									a0 = mp
+									invoke free
+									t0 = abi0.REGI_ERR_INVAL
+									mem64[stack + frame.rc] = t0
+									break
+								end
+							end
+
+							// Emit final triangle (rem == 3)
+							t0 = mem64[stack + frame.rc]
+							if t0 == 0 then
+								a1 = mem32[idxp + 0]
+								a2 = mem32[idxp + 4]
+								a3 = mem32[idxp + 8]
+								mem64[stack + frame.va] = a1
+								mem64[stack + frame.vb] = a2
+								mem64[stack + frame.vc] = a3
+
+								a0 = mp
+								a1 += tmp
+								a2 += tmp
+								a3 += tmp
+								a4 = abi0.FaceTag.TOP
+								invoke add_triangle
+
+								a0 = mp
+								a1 = mem64[stack + frame.va]
+								a2 = mem64[stack + frame.vc]
+								a3 = mem64[stack + frame.vb]
+								a4 = abi0.FaceTag.BOTTOM
+								invoke add_triangle
+							end
+						end
+					end
+				end
+			end
+
+			a0 = mem64[stack + frame.work_p]
+			if a0 ~= 0 then
+				a1 = mem64[stack + frame.work_sz]
+				invoke vm.free
+			end
+			r0 = mem64[stack + frame.rc]
 		end
 		ret
 	end

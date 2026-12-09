@@ -33,6 +33,14 @@ contract _test_hardening
 	stack_net 0
 end
 
+contract _test_w5c_prims
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 1280
+	stack_net 0
+end
+
 align 16
 emit elf_exe.start_main(entry_fn=run_tests)
 
@@ -356,12 +364,20 @@ run_tests:
 																									a3 = ib
 																									invoke _test_hardening
 																									if r0 == 0 then
-																										a0 = 1
-																										addr @a1, s_pass
-																										addr @a2, s_pass_end
-																										a2 -= a1
-																										invoke linux.write_all
-																										r0 = 0
+																										// 11. Wave 5C CAD primitives: pipe, gear (solid & bored), revolve (vase & torus), extrude2d (concave L), loft
+																										a0 = ma
+																										a1 = mb
+																										a2 = ia
+																										a3 = ib
+																										invoke _test_w5c_prims
+																										if r0 == 0 then
+																											a0 = 1
+																											addr @a1, s_pass
+																											addr @a2, s_pass_end
+																											a2 -= a1
+																											invoke linux.write_all
+																											r0 = 0
+																										end
 																									end
 																								end
 																							end
@@ -799,6 +815,350 @@ _test_hardening:
 
 				a0 = ma
 				invoke em.free
+			end
+
+			r0 = err
+		end
+		ret
+	end
+
+// _test_w5c_prims(arg0=*EditMesh ma, arg1=*EditMesh mb, arg2=*MeshInvariants ia, arg3=*MeshInvariants ib) -> ret0=0 or fail code 50..79
+align 4
+_test_w5c_prims:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pts: u64[16]), align 16
+			let ma @ abi.s0, mb @ abi.s1, ia @ abi.s2, ib @ abi.s3, err @ abi.s4
+			ma = a0
+			mb = a1
+			ia = a2
+			ib = a3
+			err = 0
+
+			// 11a. make_pipe(r_out=2.0, r_in=1.0, h=4.0, segs=32) -> WT=1, NM=0, B=0, genus=1, vol in [36.0, 38.5]
+			a0 = ma
+			movi @a1, fm.F64_TWO
+			movi @a2, fm.F64_ONE
+			movi @a3, 0x4010000000000000            // 4.0
+			a4 = 32
+			invoke em.make_pipe
+			if r0 ~= abi0.REGI_OK then
+				err = 50
+			else
+				a0 = ma
+				a1 = ia
+				invoke em.compute_invariants
+				t0 = mem32[ia + abi0.MeshInvariants.watertight]
+				t1 = mem32[ia + abi0.MeshInvariants.genus]
+				if t0 ~= 1 then
+					err = 51
+				elseif t1 ~= 1 then
+					err = 52
+				else
+					t0 = mem32[ia + abi0.MeshInvariants.nm_edges]
+					t1 = mem32[ia + abi0.MeshInvariants.b_edges]
+					if t0 ~= 0 then
+						err = 53
+					elseif t1 ~= 0 then
+						err = 54
+					else
+						a0 = mem64[ia + abi0.MeshInvariants.volume]
+						movi @a1, 0x4042000000000000        // 36.0
+						invoke fm.cmp_gt
+						if r0 == 0 then
+							err = 55
+						else
+							a0 = mem64[ia + abi0.MeshInvariants.volume]
+							movi @a1, 0x4043400000000000    // 38.5
+							invoke fm.cmp_lt
+							if r0 == 0 then
+								err = 56
+							end
+						end
+					end
+				end
+				a0 = ma
+				invoke em.free
+			end
+
+			// Invalid pipe (r_inner >= r_outer) must fail cleanly
+			if err == 0 then
+				a0 = ma
+				movi @a1, fm.F64_ONE
+				movi @a2, fm.F64_TWO
+				movi @a3, fm.F64_ONE
+				a4 = 16
+				invoke em.make_pipe
+				if r0 == abi0.REGI_OK then
+					err = 57
+					a0 = ma
+					invoke em.free
+				end
+			end
+
+			// 11b. make_gear solid (teeth=12, module=0.5, h=1.0, bore_r=0.0) -> WT=1, NM=0, B=0, genus=0
+			if err == 0 then
+				a0 = ma
+				a1 = 12
+				movi @a2, fm.F64_HALF
+				movi @a3, fm.F64_ONE
+				a4 = 0
+				invoke em.make_gear
+				if r0 ~= abi0.REGI_OK then
+					err = 58
+				else
+					a0 = ma
+					a1 = ia
+					invoke em.compute_invariants
+					t0 = mem32[ia + abi0.MeshInvariants.watertight]
+					t1 = mem32[ia + abi0.MeshInvariants.genus]
+					if t0 ~= 1 then
+						err = 59
+					elseif t1 ~= 0 then
+						err = 60
+					else
+						a0 = mem64[ia + abi0.MeshInvariants.volume]
+						a1 = 0
+						invoke fm.cmp_gt
+						if r0 == 0 then
+							err = 61
+						end
+					end
+					a0 = ma
+					invoke em.free
+				end
+			end
+
+			// 11c. make_gear bored (teeth=12, module=0.5, h=1.0, bore_r=1.0) -> WT=1, NM=0, B=0, genus=1
+			if err == 0 then
+				a0 = ma
+				a1 = 12
+				movi @a2, fm.F64_HALF
+				movi @a3, fm.F64_ONE
+				movi @a4, fm.F64_ONE
+				invoke em.make_gear
+				if r0 ~= abi0.REGI_OK then
+					err = 62
+				else
+					a0 = ma
+					a1 = ia
+					invoke em.compute_invariants
+					t0 = mem32[ia + abi0.MeshInvariants.watertight]
+					t1 = mem32[ia + abi0.MeshInvariants.genus]
+					if t0 ~= 1 then
+						err = 63
+					elseif t1 ~= 1 then
+						err = 64
+					end
+					a0 = ma
+					invoke em.free
+				end
+			end
+
+			// 11d. make_revolve vase with poles: [(0,-1), (1,-1), (1.5,0), (0.8,1), (0,1)], segs=24 -> WT=1, g=0
+			if err == 0 then
+				addr_stack @a0, frame.pts
+				t0 = 0
+				mem64[a0 + 0] = t0
+				movi @t0, fm.F64_NEG_ONE
+				mem64[a0 + 8] = t0
+				movi @t0, fm.F64_ONE
+				mem64[a0 + 16] = t0
+				movi @t0, fm.F64_NEG_ONE
+				mem64[a0 + 24] = t0
+				movi @t0, 0x3FF8000000000000        // 1.5
+				mem64[a0 + 32] = t0
+				t0 = 0
+				mem64[a0 + 40] = t0
+				movi @t0, 0x3FE999999999999A        // 0.8
+				mem64[a0 + 48] = t0
+				movi @t0, fm.F64_ONE
+				mem64[a0 + 56] = t0
+				t0 = 0
+				mem64[a0 + 64] = t0
+				movi @t0, fm.F64_ONE
+				mem64[a0 + 72] = t0
+
+				a0 = ma
+				addr_stack @a1, frame.pts
+				a2 = 5
+				a3 = 24
+				invoke em.make_revolve
+				if r0 ~= abi0.REGI_OK then
+					err = 65
+				else
+					a0 = ma
+					a1 = ia
+					invoke em.compute_invariants
+					t0 = mem32[ia + abi0.MeshInvariants.watertight]
+					t1 = mem32[ia + abi0.MeshInvariants.genus]
+					if t0 ~= 1 then
+						err = 66
+					elseif t1 ~= 0 then
+						err = 67
+					end
+					a0 = ma
+					invoke em.free
+				end
+			end
+
+			// 11e. make_revolve closed loop (torus-like hollow ring, CW input reversed automatically):
+			//      [(2, 0.5), (3, 0.5), (3, -0.5), (2, -0.5)] -> WT=1, g=1, vol in [14.5, 16.5]
+			if err == 0 then
+				addr_stack @a0, frame.pts
+				movi @t0, fm.F64_TWO
+				mem64[a0 + 0] = t0
+				movi @t0, fm.F64_HALF
+				mem64[a0 + 8] = t0
+				movi @t0, 0x4008000000000000        // 3.0
+				mem64[a0 + 16] = t0
+				movi @t0, fm.F64_HALF
+				mem64[a0 + 24] = t0
+				movi @t0, 0x4008000000000000        // 3.0
+				mem64[a0 + 32] = t0
+				movi @t0, 0xBFE0000000000000        // -0.5
+				mem64[a0 + 40] = t0
+				movi @t0, fm.F64_TWO
+				mem64[a0 + 48] = t0
+				movi @t0, 0xBFE0000000000000        // -0.5
+				mem64[a0 + 56] = t0
+
+				a0 = ma
+				addr_stack @a1, frame.pts
+				a2 = 4
+				a3 = 24
+				invoke em.make_revolve
+				if r0 ~= abi0.REGI_OK then
+					err = 68
+				else
+					a0 = ma
+					a1 = ia
+					invoke em.compute_invariants
+					t0 = mem32[ia + abi0.MeshInvariants.watertight]
+					t1 = mem32[ia + abi0.MeshInvariants.genus]
+					if t0 ~= 1 then
+						err = 69
+					elseif t1 ~= 1 then
+						err = 70
+					else
+						a0 = mem64[ia + abi0.MeshInvariants.volume]
+						movi @a1, 0x402D000000000000        // 14.5
+						invoke fm.cmp_gt
+						if r0 == 0 then
+							err = 71
+						else
+							a0 = mem64[ia + abi0.MeshInvariants.volume]
+							movi @a1, 0x4030800000000000    // 16.5
+							invoke fm.cmp_lt
+							if r0 == 0 then
+								err = 72
+							end
+						end
+					end
+					a0 = ma
+					invoke em.free
+				end
+			end
+
+			// 11f. make_extrude2d concave L-shape (passed CW to test CW->CCW normalization!):
+			//      [(0,0), (0,2), (1,2), (1,1), (2,1), (2,0)], h=1.0 -> WT=1, g=0, exact vol == 3.0!
+			if err == 0 then
+				addr_stack @a0, frame.pts
+				t0 = 0
+				mem64[a0 + 0] = t0
+				mem64[a0 + 8] = t0
+				mem64[a0 + 16] = t0
+				movi @t1, fm.F64_TWO
+				mem64[a0 + 24] = t1
+				movi @t0, fm.F64_ONE
+				mem64[a0 + 32] = t0
+				mem64[a0 + 40] = t1
+				mem64[a0 + 48] = t0
+				mem64[a0 + 56] = t0
+				mem64[a0 + 64] = t1
+				mem64[a0 + 72] = t0
+				mem64[a0 + 80] = t1
+				t0 = 0
+				mem64[a0 + 88] = t0
+
+				a0 = ma
+				addr_stack @a1, frame.pts
+				a2 = 6
+				movi @a3, fm.F64_ONE
+				invoke em.make_extrude2d
+				if r0 ~= abi0.REGI_OK then
+					err = 73
+				else
+					a0 = ma
+					a1 = ia
+					invoke em.compute_invariants
+					t0 = mem32[ia + abi0.MeshInvariants.watertight]
+					t1 = mem32[ia + abi0.MeshInvariants.genus]
+					if t0 ~= 1 then
+						err = 74
+					elseif t1 ~= 0 then
+						err = 75
+					else
+						a0 = mem64[ia + abi0.MeshInvariants.volume]
+						movi @a1, 0x4007FFFF79C842FA        // 2.999999
+						invoke fm.cmp_gt
+						if r0 == 0 then
+							err = 76
+						else
+							a0 = mem64[ia + abi0.MeshInvariants.volume]
+							movi @a1, 0x400800008637BD06    // 3.000001
+							invoke fm.cmp_lt
+							if r0 == 0 then
+								err = 77
+							end
+						end
+					end
+					a0 = ma
+					invoke em.free
+				end
+			end
+
+			// 11g. make_loft(r0=2.0, r1=1.0, h=3.0, segs=32) -> WT=1, g=0, vol in [21.0, 22.5]
+			if err == 0 then
+				a0 = ma
+				movi @a1, fm.F64_TWO
+				movi @a2, fm.F64_ONE
+				movi @a3, 0x4008000000000000        // 3.0
+				a4 = 32
+				invoke em.make_loft
+				if r0 ~= abi0.REGI_OK then
+					err = 78
+				else
+					a0 = ma
+					a1 = ia
+					invoke em.compute_invariants
+					t0 = mem32[ia + abi0.MeshInvariants.watertight]
+					t1 = mem32[ia + abi0.MeshInvariants.genus]
+					if t0 ~= 1 then
+						err = 79
+					elseif t1 ~= 0 then
+						err = 80
+					else
+						a0 = mem64[ia + abi0.MeshInvariants.volume]
+						movi @a1, 0x4035000000000000        // 21.0
+						invoke fm.cmp_gt
+						if r0 == 0 then
+							err = 81
+						else
+							a0 = mem64[ia + abi0.MeshInvariants.volume]
+							movi @a1, 0x4036800000000000    // 22.5
+							invoke fm.cmp_lt
+							if r0 == 0 then
+								err = 82
+							end
+						end
+					end
+					a0 = ma
+					invoke em.free
+				end
 			end
 
 			r0 = err

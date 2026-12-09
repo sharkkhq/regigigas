@@ -180,10 +180,11 @@ def build_registry():
     # 1. language
     pages[("language", "1")] = {
         "topic": "language", "page": "1", "next": "2",
-        "syntax": "units um|mm|cm|m|in|ft; let k=expr; _tmp=src|op; Part=src|op(...); del(Name); ?query();",
-        "math": "pi, +-*/% (floored mod), unary +/-fn(), sqrt, sin, cos, tan, atan2, abs, floor, ceil, round, min, max, clamp, pow; dimensional suffixes um|mm|cm|m|in|ft (m) & deg|rad (exact rad/deg conversion)",
-        "bindings": {"let": "persists scalar (unbounded)", "_name": "local temp mesh", "Name": "persists Record in Store", "del": "del(Name|\"Name\") deletes Record"},
-        "errors": "atomic rollback of StoreTx, let vars & unit_scale on any parse/eval/strict error",
+        "syntax": "units um|mm|cm|m|in|ft; let k=expr; def fn(a,b)=expr_or_pipe; _tmp=src|op; Part=src|op(...); del(Name); ?query();",
+        "math": "pi, +-*/% (floored mod), unary +/-fn(), sqrt, sin, cos, tan, atan2, abs, floor, ceil, round, min, max, clamp, pow; suffixes um|mm|cm|m|in|ft & deg|rad",
+        "bindings": {"let": "persists scalar (unbounded)", "def": "parametric scalar/mesh macro (unbounded)", "_name": "local temp mesh", "Name": "persists Record in Store", "del": "deletes Record"},
+        "patterns": "inline cut/union/intersect(prim(...)|ops) & bounded at:[(x,y,z) for i in range(n)] point comprehensions",
+        "errors": "atomic rollback of StoreTx, let vars, def macros & unit_scale on any parse/eval/strict error",
     }
     pages[("language", "2")] = {
         "topic": "language", "page": "2", "next": None,
@@ -208,9 +209,13 @@ def build_registry():
     # 3. mesh
     pages[("mesh", "1")] = {
         "topic": "mesh", "page": "1", "next": "2",
-        "primitives": ["box(w,d,h)", "plane(w,d)", "cyl(r,h,seg:)", "cone(r,h,seg:)", "sphere(r,seg:)", "qef_box(w,d,h)", "load(\"file.glb|obj|stl\")"],
-        "kwargs": "box/qef_box: w|x,d|y,h|z; plane: w|x,d|y; cyl/cone: r|radius|r0,h|z,seg|segments; sphere: r|radius,seg|segments",
-        "booleans": ["Part|cut(Other[,at:[(x,y,z),...]])", "Part|union(Other[,at:[(x,y,z),...]])", "Part|intersect(Other)"],
+        "primitives": [
+            "box(w,d,h)", "plane(w,d)", "cyl(r,h,seg:)", "cone(r,h,seg:)", "sphere(r,seg:)", "qef_box(w,d,h)",
+            "pipe(r_out,r_in,h,seg:)", "gear(teeth,module,h,bore:)", "loft(r0,r1,h,seg:)",
+            "revolve([(r,z),...],seg:)", "extrude2d([(x,y),...],h)", "load(\"file.glb|obj|stl\")",
+        ],
+        "kwargs": "box: w|x,d|y,h|z; cyl/cone: r|radius,h|z,seg:; pipe: r_out|ro,r_in|ri,h,seg:; gear: teeth|z (dimless),module|m,h,bore:; loft: r0,r1,h,seg:",
+        "booleans": ["Part|cut(ToolExpr[,at:[(x,y,z),...]|[(...) for i in range(n)]])", "Part|union(ToolExpr[,at:[...]])", "Part|intersect(ToolExpr)"],
         "cad_ops": ["bevel(w)", "shell(t)", "move((x,y,z))", "rot((rx,ry,rz))", "scale(s|(sx,sy,sz))", "on(Target)", "align(Target,axis:)"],
         "intents": ["mesh_intent(solid) (default: WT=ok NM=0 B=0)", "mesh_intent(surface) (open 2-manifold)", "mesh_intent(general) (raw WIP)"],
     }
@@ -237,21 +242,20 @@ def build_registry():
     pages[("fields", "1")] = {
         "topic": "fields", "page": "1", "next": "2",
         "callable_sdf": [
-            "torus(R,r) | sdf.torus(R,r)",
-            "ellipsoid(rx,ry,rz) | sdf.ellipsoid(rx,ry,rz)",
+            "sdf.box(w,d,h)", "sdf.sphere(r)", "sdf.cyl(r,h)", "sdf.cone(r0,r1,h)", "sdf.capsule(r,h)",
+            "torus(R,r) | sdf.torus(R,r)", "ellipsoid(rx,ry,rz) | sdf.ellipsoid(rx,ry,rz)",
             "helix(radius,pitch,turns) | sdf.helix(radius,pitch,turns)",
-            "sdf_blend(R,r,k) | sdf.blend(R,r,k)",
-            "qef_box(w,d,h)",
+            "sdf_blend(R,r,k) | sdf.blend(R,r,k)", "qef_box(w,d,h)",
         ],
-        "kwargs": "torus: R,r|radius; ellipsoid: rx|x,ry|y,rz|z; helix: r|radius,pitch|h,turns (dimless); sdf_blend: R,r,k|width",
+        "composable_blends": ["Part|sdf_union(ToolExpr,k[,pitch])", "Part|sdf_cut(ToolExpr,k[,pitch])", "Part|sdf_onion(thick[,pitch])"],
         "records": ["sdf.blend", "sdf.trim", "sdf.sweep", "sdf.cone", "sdf.ellipsoid", "sdf.helix", "voxel"],
-        "roadmap_internal": "[roadmap/internal] sdf.sphere/box/cyl/cone/capsule, 2D sdf.circle/polyline/bezier, sdf.extrude/revolve/sweep",
+        "roadmap_internal": "[roadmap/internal] 2D sdf.circle/polyline/bezier, sdf.extrude/revolve/sweep",
     }
     pages[("fields", "2")] = {
         "topic": "fields", "page": "2", "next": None,
-        "callable_ops": ["Part|remesh(pitch) (Mesh->SDF->QEF)", "qef_box(w,d,h)", "Part|array(count,spacing)", "Part|mirror()"],
+        "callable_ops": ["Part|remesh(pitch) (Mesh->SDF->QEF)", "Part|sdf_union/sdf_cut/sdf_onion", "Part|array(n,dx[,dy,dz])", "Part|mirror(axis:x|y|z)"],
         "voxels": "MagicaVoxel v150 .vox export via MCP export/out[]",
-        "roadmap_internal": "[roadmap/internal] sdf.trim, sdf.onion, to_sdf, to_voxel, to_mesh, sdf.bricks, voxel.grid/fill/erase/remap, cubic/exp/chamfer/groove/engrave/limit blends",
+        "roadmap_internal": "[roadmap/internal] sdf.trim, to_sdf, to_voxel, to_mesh, sdf.bricks, voxel.grid/fill/erase/remap, cubic/exp/chamfer/groove/engrave/limit blends",
     }
     pages[("fields", "sdf.blend")] = {
         "topic": "fields", "page": "sdf.blend", "next": None,
@@ -265,7 +269,7 @@ def build_registry():
     }
     pages[("fields", "sdf.cone")] = {
         "topic": "fields", "page": "sdf.cone", "next": None,
-        "status": "[roadmap/internal] exact SDF cone kernel in l3_domain/sdf; callable mesh primitive is cone(r,h,seg:)",
+        "callable": "sdf.cone(r0,r1,h) (analytic frustum/cone SDF via Surface Nets) or mesh cone(r,h,seg:)/loft(r0,r1,h,seg:)",
     }
     pages[("fields", "sdf.ellipsoid")] = {
         "topic": "fields", "page": "sdf.ellipsoid", "next": None,
@@ -315,16 +319,16 @@ def build_registry():
     pages[("modifiers", "1")] = {
         "topic": "modifiers", "page": "1", "next": "2",
         "count": 85, "category": "generate (22)",
-        "callable_script": ["array(count,spacing)", "bevel(w)", "cut/union/intersect(Other)", "decimate(cell)", "mirror()", "remesh(pitch)", "shell(t)", "subsurf()"],
+        "callable_script": ["array(n,dx[,dy,dz])", "bevel(w)", "cut/union/intersect(ToolExpr[,at:[...]])", "decimate(cell)", "mirror([axis:x|y|z])", "remesh(pitch)", "shell(t)", "subsurf()"],
         "usage": "Part | op(...) or Part | mod.<name>(...) (array count is dimensionless)",
         "roadmap_internal": "[roadmap/internal] metadata-only generate modifiers: build, edge_split, mask, multires, screw, skin, solidify, triangulate, volume_to_mesh, weld, wireframe, to_sdf, to_voxel, to_mesh, geometry_nodes",
     }
     pages[("modifiers", "2")] = {
         "topic": "modifiers", "page": "2", "next": "3",
         "category": "deform (22)",
-        "callable_script": ["twist(factor)", "taper(factor)", "wave(factor)", "stretch(factor)", "smooth(cx,cy,cz,r,strength)", "bend_ik(tx,ty,tz)", "skin_twist(deg)"],
-        "note": "twist/taper/wave/stretch factors and skin_twist deg are dimensionless (accept optional mod. prefix)",
-        "roadmap_internal": "[roadmap/internal] simple_deform(mode:...), armature, cast, curve, displace, hook, laplacian_deform, laplacian_smooth, lattice, mesh_deform, shrinkwrap, corrective_smooth, surface_deform, warp, volume_displace, sdf_warp, bend",
+        "callable_script": ["twist(factor)", "taper(factor)", "bend(angle)", "wave(factor)", "stretch(factor)", "smooth(cx,cy,cz,r,strength)", "bend_ik(tx,ty,tz)", "skin_twist(deg)"],
+        "note": "bend(angle) accepts deg/rad; twist/taper/wave/stretch factors and skin_twist deg are dimensionless (optional mod. prefix)",
+        "roadmap_internal": "[roadmap/internal] simple_deform(mode:...), armature, cast, curve, displace, hook, laplacian_deform, laplacian_smooth, lattice, mesh_deform, shrinkwrap, corrective_smooth, surface_deform, warp, volume_displace, sdf_warp",
     }
     pages[("modifiers", "3")] = {
         "topic": "modifiers", "page": "3", "next": None,

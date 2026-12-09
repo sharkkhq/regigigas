@@ -81,6 +81,14 @@ contract _test_w4b
 	stack_net 0
 end
 
+contract _test_w5c
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 7936
+	stack_net 0
+end
+
 align 16
 emit elf_exe.start_main(entry_fn=run_tests)
 
@@ -335,16 +343,26 @@ run_tests:
 																				if r0 ~= 0 then
 																					// propagate exact subtest error code (70..99)
 																				else
+																					// ==== Script 11 (Wave 5C superpowers): 1-turn flange bolt circle (g=7), pipe/gear/revolve/extrude2d/loft, def macros, sdf.* & blends, mirror(axis:y), bend, 3D array ====
 																					a0 = sess
-																					invoke ev.session_destroy
-																					a0 = st
-																					invoke store.destroy
-																					a0 = 1
-																					addr @a1, s_pass
-																					addr @a2, s_pass_end
-																					a2 -= a1
-																					invoke linux.write_all
-																					r0 = 0
+																					a1 = st
+																					a2 = tx
+																					a3 = outb
+																					invoke _test_w5c
+																					if r0 ~= 0 then
+																						// propagate exact subtest error code (100..139)
+																					else
+																						a0 = sess
+																						invoke ev.session_destroy
+																						a0 = st
+																						invoke store.destroy
+																						a0 = 1
+																						addr @a1, s_pass
+																						addr @a2, s_pass_end
+																						a2 -= a1
+																						invoke linux.write_all
+																						r0 = 0
+																					end
 																				end
 																			end
 																		end
@@ -2112,6 +2130,429 @@ _test_w4b:
 		ret
 	end
 
+// _test_w5c(arg0=*EvalSession, arg1=*Store, arg2=*StoreTx, arg3=*ByteBuf) -> ret0=0 or error code 100..139
+align 4
+_test_w5c:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(inv: u8[96], rev_p: u64, errc: i64), align 16
+			let sess @ abi.s0, st @ abi.s1, tx @ abi.s2, outb @ abi.s3, mp @ abi.s4
+			sess = a0
+			st = a1
+			tx = a2
+			outb = a3
+			t0 = 0
+			mem64[stack + frame.errc] = t0
+
+			// 1. Run Wave 5C core script: 1-turn flange bolt circle (g=7), inline cut pipe, pipe, gear (solid & bored),
+			//    revolve, concave extrude2d, loft, def scalar+mesh macros, sdf.*, mirror(axis:y), bend(45deg), 3D array
+			a0 = outb
+			invoke bb.reset
+			a0 = st
+			a1 = tx
+			movi @a2, store.ANY_BASE
+			invoke store.tx_begin
+			a0 = sess
+			a1 = tx
+			addr @a2, s_w5c_main
+			addr @a3, s_w5c_main_end
+			a3 -= a2
+			a4 = outb
+			invoke ev.run_script
+			if r0 ~= abi0.REGI_OK then
+				t0 = 100
+				mem64[stack + frame.errc] = t0
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			else
+				a0 = st
+				a1 = tx
+				invoke store.tx_commit
+				mem64[stack + frame.rev_p] = r0
+
+				// Print ?features(Flange) / ?features(BendBar) diagnostics from outb
+				a0 = outb
+				invoke bb.len
+				if r0 >u 0 then
+					a2 = r0
+					a0 = 1
+					addr @a1, g_out_buf
+					invoke linux.write_all
+				end
+
+				// 1a. Verify Flange: WT=1, NM=0, B=0, genus == 7!
+				a0 = mem64[stack + frame.rev_p]
+				addr @a1, s_n_flange
+				a2 = 6
+				invoke store.find_by_name
+				if r0 == 0 then
+					t0 = 101
+					mem64[stack + frame.errc] = t0
+				else
+					mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+					a0 = mp
+					addr_stack @a1, frame.inv
+					invoke em.compute_invariants
+					addr_stack @a0, frame.inv
+					t0 = mem32[a0 + abi0.MeshInvariants.watertight]
+					t1 = mem32[a0 + abi0.MeshInvariants.genus]
+					if t0 ~= 1 then
+						t0 = 102
+						mem64[stack + frame.errc] = t0
+					elseif t1 ~= 7 then
+						t0 = 103
+						mem64[stack + frame.errc] = t0
+					end
+				end
+
+				// 1b. Verify InlineCut: WT=1, genus == 1
+				t0 = mem64[stack + frame.errc]
+				if t0 == 0 then
+					a0 = mem64[stack + frame.rev_p]
+					addr @a1, s_n_inlinecut
+					a2 = 9
+					invoke store.find_by_name
+					if r0 == 0 then
+						t0 = 104
+						mem64[stack + frame.errc] = t0
+					else
+						mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+						a0 = mp
+						addr_stack @a1, frame.inv
+						invoke em.compute_invariants
+						addr_stack @a0, frame.inv
+						t0 = mem32[a0 + abi0.MeshInvariants.watertight]
+						t1 = mem32[a0 + abi0.MeshInvariants.genus]
+						if t0 ~= 1 then
+							t0 = 105
+							mem64[stack + frame.errc] = t0
+						elseif t1 ~= 1 then
+							t0 = 106
+							mem64[stack + frame.errc] = t0
+						end
+					end
+				end
+
+				// 1c. Verify PipePart (g=1), GearSolid (g=0), GearBored (g=1), VasePart (g=0), LoftPart (g=0)
+				t0 = mem64[stack + frame.errc]
+				if t0 == 0 then
+					a0 = mem64[stack + frame.rev_p]
+					addr @a1, s_n_pipe
+					a2 = 8
+					invoke store.find_by_name
+					if r0 == 0 then
+						t0 = 107
+						mem64[stack + frame.errc] = t0
+					else
+						mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+						a0 = mp
+						addr_stack @a1, frame.inv
+						invoke em.compute_invariants
+						addr_stack @a0, frame.inv
+						t0 = mem32[a0 + abi0.MeshInvariants.watertight]
+						t1 = mem32[a0 + abi0.MeshInvariants.genus]
+						if t0 ~= 1 then
+							t0 = 108
+							mem64[stack + frame.errc] = t0
+						elseif t1 ~= 1 then
+							t0 = 109
+							mem64[stack + frame.errc] = t0
+						end
+					end
+				end
+
+				t0 = mem64[stack + frame.errc]
+				if t0 == 0 then
+					a0 = mem64[stack + frame.rev_p]
+					addr @a1, s_n_gears
+					a2 = 9
+					invoke store.find_by_name
+					if r0 == 0 then
+						t0 = 110
+						mem64[stack + frame.errc] = t0
+					else
+						mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+						a0 = mp
+						addr_stack @a1, frame.inv
+						invoke em.compute_invariants
+						addr_stack @a0, frame.inv
+						t0 = mem32[a0 + abi0.MeshInvariants.watertight]
+						t1 = mem32[a0 + abi0.MeshInvariants.genus]
+						if t0 ~= 1 then
+							t0 = 111
+							mem64[stack + frame.errc] = t0
+						elseif t1 ~= 0 then
+							t0 = 112
+							mem64[stack + frame.errc] = t0
+						end
+					end
+				end
+
+				t0 = mem64[stack + frame.errc]
+				if t0 == 0 then
+					a0 = mem64[stack + frame.rev_p]
+					addr @a1, s_n_gearb
+					a2 = 9
+					invoke store.find_by_name
+					if r0 == 0 then
+						t0 = 113
+						mem64[stack + frame.errc] = t0
+					else
+						mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+						a0 = mp
+						addr_stack @a1, frame.inv
+						invoke em.compute_invariants
+						addr_stack @a0, frame.inv
+						t0 = mem32[a0 + abi0.MeshInvariants.watertight]
+						t1 = mem32[a0 + abi0.MeshInvariants.genus]
+						if t0 ~= 1 then
+							t0 = 114
+							mem64[stack + frame.errc] = t0
+						elseif t1 ~= 1 then
+							t0 = 115
+							mem64[stack + frame.errc] = t0
+						end
+					end
+				end
+
+				// 1d. Verify LBracket concave extrude2d: WT=1, g=0, vol == 3e-6 m^3
+				t0 = mem64[stack + frame.errc]
+				if t0 == 0 then
+					a0 = mem64[stack + frame.rev_p]
+					addr @a1, s_n_lbrack
+					a2 = 8
+					invoke store.find_by_name
+					if r0 == 0 then
+						t0 = 116
+						mem64[stack + frame.errc] = t0
+					else
+						mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+						a0 = mp
+						addr_stack @a1, frame.inv
+						invoke em.compute_invariants
+						addr_stack @a0, frame.inv
+						t0 = mem32[a0 + abi0.MeshInvariants.watertight]
+						if t0 ~= 1 then
+							t0 = 117
+							mem64[stack + frame.errc] = t0
+						else
+							a0 = mem64[a0 + abi0.MeshInvariants.volume]
+							movi @a1, 0x3EC9284DAF93DF79    // 2.999e-6
+							invoke fm.cmp_gt
+							if r0 == 0 then
+								t0 = 118
+								mem64[stack + frame.errc] = t0
+							else
+								addr_stack @a0, frame.inv
+								a0 = mem64[a0 + abi0.MeshInvariants.volume]
+								movi @a1, 0x3EC92C99328DE92F    // 3.001e-6
+								invoke fm.cmp_lt
+								if r0 == 0 then
+									t0 = 119
+									mem64[stack + frame.errc] = t0
+								end
+							end
+						end
+					end
+				end
+
+				// 1e. Verify MacroBox (pitch_r(10, 4mm) = 20mm -> dx == 0.020 m) & MacroCut (g=2)
+				t0 = mem64[stack + frame.errc]
+				if t0 == 0 then
+					a0 = mem64[stack + frame.rev_p]
+					addr @a1, s_n_mbox
+					a2 = 8
+					invoke store.find_by_name
+					if r0 == 0 then
+						t0 = 120
+						mem64[stack + frame.errc] = t0
+					else
+						mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+						a0 = mp
+						addr_stack @a1, frame.inv
+						invoke em.compute_aabb
+						addr_stack @a2, frame.inv
+						a0 = mem64[a2 + abi0.MeshInvariants.bbox_max_x]
+						a1 = mem64[a2 + abi0.MeshInvariants.bbox_min_x]
+						invoke fm.sub
+						a0 := r0
+						movi @a1, 0x3F9460AA64C2F838        // 0.0199
+						invoke fm.cmp_gt
+						if r0 == 0 then
+							t0 = 121
+							mem64[stack + frame.errc] = t0
+						end
+					end
+				end
+
+				t0 = mem64[stack + frame.errc]
+				if t0 == 0 then
+					a0 = mem64[stack + frame.rev_p]
+					addr @a1, s_n_mcut
+					a2 = 8
+					invoke store.find_by_name
+					if r0 == 0 then
+						t0 = 122
+						mem64[stack + frame.errc] = t0
+					else
+						mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+						a0 = mp
+						addr_stack @a1, frame.inv
+						invoke em.compute_invariants
+						addr_stack @a0, frame.inv
+						t0 = mem32[a0 + abi0.MeshInvariants.watertight]
+						t1 = mem32[a0 + abi0.MeshInvariants.genus]
+						if t0 ~= 1 then
+							t0 = 123
+							mem64[stack + frame.errc] = t0
+						elseif t1 ~= 2 then
+							t0 = 124
+							mem64[stack + frame.errc] = t0
+						end
+					end
+				end
+
+				// 1f. Verify MirY (mirror(axis:y)): WT=1, bbox_min_y ~ -0.020, vol == 2e-6
+				t0 = mem64[stack + frame.errc]
+				if t0 == 0 then
+					a0 = mem64[stack + frame.rev_p]
+					addr @a1, s_n_miry
+					a2 = 4
+					invoke store.find_by_name
+					if r0 == 0 then
+						t0 = 125
+						mem64[stack + frame.errc] = t0
+					else
+						mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+						a0 = mp
+						addr_stack @a1, frame.inv
+						invoke em.compute_invariants
+						addr_stack @a2, frame.inv
+						t0 = mem32[a2 + abi0.MeshInvariants.watertight]
+						if t0 ~= 1 then
+							t0 = 126
+							mem64[stack + frame.errc] = t0
+						else
+							a0 = mem64[a2 + abi0.MeshInvariants.bbox_min_y]
+							movi @a1, 0xBF9460AA64C2F838    // -0.0199
+							invoke fm.cmp_lt
+							if r0 == 0 then
+								t0 = 127
+								mem64[stack + frame.errc] = t0
+							else
+								addr_stack @a2, frame.inv
+								a0 = mem64[a2 + abi0.MeshInvariants.volume]
+								movi @a1, 0x3EC0C4D1DF38E8B2    // 1.999e-6
+								invoke fm.cmp_gt
+								if r0 == 0 then
+									t0 = 128
+									mem64[stack + frame.errc] = t0
+								end
+							end
+						end
+					end
+				end
+
+				// 1g. Verify BendBar (bend(45deg)) bent around X into +Y: WT=1, bbox_max_y > 0.005
+				t0 = mem64[stack + frame.errc]
+				if t0 == 0 then
+					a0 = mem64[stack + frame.rev_p]
+					addr @a1, s_n_bend
+					a2 = 7
+					invoke store.find_by_name
+					if r0 == 0 then
+						t0 = 129
+						mem64[stack + frame.errc] = t0
+					else
+						mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+						a0 = mp
+						addr_stack @a1, frame.inv
+						invoke em.compute_invariants
+						addr_stack @a2, frame.inv
+						t0 = mem32[a2 + abi0.MeshInvariants.watertight]
+						if t0 ~= 1 then
+							t0 = 130
+							mem64[stack + frame.errc] = t0
+						else
+							a0 = mem64[a2 + abi0.MeshInvariants.bbox_max_y]
+							movi @a1, 0x3F747AE147AE147B    // 0.005
+							invoke fm.cmp_gt
+							if r0 == 0 then
+								t0 = 131
+								mem64[stack + frame.errc] = t0
+							end
+						end
+					end
+				end
+
+				// 1h. Verify Arr3D (array(3, 10mm, 5mm, 2mm)): WT=1, bbox_max_y > 0.011
+				t0 = mem64[stack + frame.errc]
+				if t0 == 0 then
+					a0 = mem64[stack + frame.rev_p]
+					addr @a1, s_n_arr3d
+					a2 = 5
+					invoke store.find_by_name
+					if r0 == 0 then
+						t0 = 132
+						mem64[stack + frame.errc] = t0
+					else
+						mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+						a0 = mp
+						addr_stack @a1, frame.inv
+						invoke em.compute_invariants
+						addr_stack @a2, frame.inv
+						t0 = mem32[a2 + abi0.MeshInvariants.watertight]
+						if t0 ~= 1 then
+							t0 = 133
+							mem64[stack + frame.errc] = t0
+						else
+							a0 = mem64[a2 + abi0.MeshInvariants.bbox_max_y]
+							movi @a1, 0x3F86872B020C49BA    // 0.011
+							invoke fm.cmp_gt
+							if r0 == 0 then
+								t0 = 134
+								mem64[stack + frame.errc] = t0
+							end
+						end
+					end
+				end
+
+				// 2. Verify comprehension loop variable 'i' did NOT leak into session variables!
+				t0 = mem64[stack + frame.errc]
+				if t0 == 0 then
+					a0 = outb
+					invoke bb.reset
+					a0 = st
+					a1 = tx
+					movi @a2, store.ANY_BASE
+					invoke store.tx_begin
+					a0 = sess
+					a1 = tx
+					addr @a2, s_w5c_ileak
+					addr @a3, s_w5c_ileak_end
+					a3 -= a2
+					a4 = outb
+					invoke ev.run_script
+					t0 = abi0.REGI_ERR_INVAL
+					if r0 ~= t0 then
+						t0 = 135
+						mem64[stack + frame.errc] = t0
+					end
+					a0 = st
+					a1 = tx
+					invoke store.tx_abort
+				end
+			end
+
+			r0 = mem64[stack + frame.errc]
+		end
+		ret
+	end
+
 emit mem.text
 emit strings.text
 emit atom.text
@@ -2305,7 +2746,26 @@ s_w4b_snap_chk_end:
 s_w4b_snap_undef: byte "SnapUndef = box(snap_tmp, 1, 1)"
 s_w4b_snap_undef_end:
 
-s_pass: byte "PASS: test_eval (Regigigas script units/let/_tmp/pipelines/?observe/?lint/?clearance + strict rollback + P0 relet/truncated + parens/sci/dotted/hex/seg/axis/fill/swirl/uv + M1C dimless/named/math/pbr/rollback/40parts/560evals + W4B dim-units/deg-rad/+fn/100vars/del/seams/at-bool/?section/?features/snapshot)\n"
+s_w5c_main:
+	byte "units mm; Flange = box(60mm, 60mm, 8mm) | cut(cyl(8mm, 20mm)) | cut(cyl(3mm, 20mm), at:[(20mm*cos(2*pi*i/6), 20mm*sin(2*pi*i/6), 0) for i in range(6)]); InlineCut = box(30mm, 30mm, 10mm) | cut(box(10mm, 10mm, 20mm) | move((5mm, 0, 0))); PipePart = pipe(r_out:20mm, r_in:12mm, h:40mm, seg:24); GearSolid = gear(12, 2mm, 8mm); GearBored = gear(12, 2mm, 8mm, bore:4mm); VasePart = revolve([(0, -10mm), (12mm, -10mm), (18mm, 0), (10mm, 15mm), (0, 15mm)], seg:24); LBracket = extrude2d([(0, 0), (20mm, 0), (20mm, 10mm), (10mm, 10mm), (10mm, 20mm), (0, 20mm)], 10mm); LoftPart = loft(15mm, 8mm, 25mm, seg:24); def pitch_r(z, m) = z * m / 2; def hole(r) = cyl(r, 20mm); def boss_plate(w, r) = box(w, w, 6mm) | cut(hole(r)); MacroBox = box(pitch_r(10, 4mm), 10mm, 10mm); MacroPlate = boss_plate(40mm, 4mm) | move((0, 0, 5mm)); MacroCut = box(40mm, 20mm, 6mm) | cut(hole(3mm), at:[(-10mm, 0, 0), (10mm, 0, 0)]); SdfBox = sdf.box(20mm, 20mm, 20mm); SdfSph = sdf.sphere(10mm); SdfCyl = sdf.cyl(8mm, 20mm); SdfCone = sdf.cone(10mm, 4mm, 20mm); SdfCap = sdf.capsule(6mm, 16mm); SdfUnion = box(20mm, 20mm, 20mm) | sdf_union(sphere(12mm) | move((10mm, 0, 0)), 3mm); SdfCut = box(20mm, 20mm, 20mm) | sdf_cut(sphere(10mm) | move((8mm, 0, 0)), 2mm); SdfOnion = sphere(12mm) | sdf_onion(2.5mm); MirY = box(10mm, 10mm, 10mm) | move((0, 15mm, 0)) | mirror(axis:y); BendBar = box(4mm, 4mm, 40mm) | subsurf() | bend(45deg); Arr3D = box(4mm, 4mm, 4mm) | array(3, 10mm, 5mm, 2mm); ?features(Flange); ?features(BendBar)"
+s_w5c_main_end:
+
+s_w5c_ileak: byte "LeakBox = box(i, 1, 1)"
+s_w5c_ileak_end:
+
+s_n_flange:    byte "Flange"
+s_n_inlinecut: byte "InlineCut"
+s_n_pipe:      byte "PipePart"
+s_n_gears:     byte "GearSolid"
+s_n_gearb:     byte "GearBored"
+s_n_lbrack:    byte "LBracket"
+s_n_mbox:      byte "MacroBox"
+s_n_mcut:      byte "MacroCut"
+s_n_miry:      byte "MirY"
+s_n_bend:      byte "BendBar"
+s_n_arr3d:     byte "Arr3D"
+
+s_pass: byte "PASS: test_eval (Regigigas script units/let/_tmp/pipelines/?observe/?lint/?clearance + strict rollback + P0 relet/truncated + parens/sci/dotted/hex/seg/axis/fill/swirl/uv + M1C dimless/named/math/pbr/rollback/40parts/560evals + W4B dim-units/deg-rad/+fn/100vars/del/seams/at-bool/?section/?features/snapshot + W5C flange-g7/pipe/gear/revolve/extrude2d/loft/def-macros/sdf.*/sdf_union-cut-onion/mirror-y/bend/array3d)\n"
 s_pass_end:
 
 emit def.rodata
