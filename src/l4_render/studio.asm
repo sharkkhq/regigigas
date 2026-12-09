@@ -24,6 +24,8 @@ enum ViewPreset
 	FRONT
 	RIGHT
 	TOP
+	BACK
+	LEFT
 end
 
 // ---- Per-Quadrant Workspace Modes (mirrors l7_runtime WS_* without upward dependency!) ----
@@ -53,8 +55,16 @@ HDR_BG_RGBA    = 0xFF3C332C      // workspace header bar
 ACCENT_GREEN   = 0xFF58D068      // ok / active
 ACCENT_AMBER   = 0xFF48B0F0      // diff / highlight / paused
 ACCENT_RED     = 0xFF4848E8      // playhead / error
-ACCENT_CYAN    = 0xFFE8C848      // metric / node accent
-Z_FAR          = 0x7FFFFFFF
+ACCENT_CYAN       = 0xFFE8C848      // metric / node accent
+FEATURE_EDGE_RGBA = 0xFF1E1A18      // crisp dark charcoal sharp dihedral edge ink
+LABEL_BG_RGBA     = 0xFF1C1815      // dark badge pill behind quadrant label
+LABEL_FG_RGBA     = 0xFFF0F4F8      // crisp off-white 5x7 quadrant label text
+Z_FAR             = 0x7FFFFFFF
+SIL_DEPTH_THR     = 650000          // silhouette depth-jump threshold (24-bit Z)
+AO_DEPTH_MIN      = 48000           // minimum depth step to filter coplanar jitter & gentle slopes
+AO_DEPTH_BAND     = 3500000         // cavity SSAO-lite local occlusion band (24-bit Z)
+EDGE_Z_BIAS       = 120000          // sharp feature-edge Z-bias toward camera
+COS_22_Q28        = 248889021       // cos(22 deg) * 16384^2 in Q28 fixed-point
 
 // ---- Studio Framebuffer Workspace (96 bytes, backed by 1 contiguous mmap) ----
 struct Framebuffer, layout=c
@@ -388,6 +398,56 @@ contract quad_finish
 	stack_max 768
 	stack_net 0
 end
+
+contract _studio_cam_fit_2d
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 256
+	stack_net 0
+end
+
+contract _studio_draw_line_z_vp
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 160
+	stack_net 0
+end
+
+contract _studio_build_edge_table
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 320
+	stack_net 0
+end
+
+contract _studio_draw_sharp_edges
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 320
+	stack_net 0
+end
+
+contract _studio_draw_quad_label
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 160
+	stack_net 0
+end
+
+// Open-addressed dihedral edge hash slot (16 bytes)
+struct EdgeSlot, layout=c
+	key:   u64                          // +0  (min_v << 32) | max_v; 0 = empty
+	nx:    u16                          // +8  i16 Q14 face normal X
+	ny:    u16                          // +10 i16 Q14 face normal Y
+	nz:    u16                          // +12 i16 Q14 face normal Z
+	state: u16                          // +14 1=boundary, 2=sharp (>22 deg), 3=smooth
+end
+assert EdgeSlot.SIZE == 16
 
 // Viewport rect helper struct (16 bytes)
 struct StudioVp, layout=c
@@ -1158,6 +1218,33 @@ cam_setup:
 					mem64[cam + StudioCam.fx] = t1
 					mem64[cam + StudioCam.fy] = t1
 					mem64[cam + StudioCam.fz] = t0
+				when ViewPreset.BACK then
+					// Eye at +Y (-Y view): right=(-1,0,0), up=(0,0,+1), fwd=(0,+1,0)
+					movi @t0, fm.F64_NEG_ONE
+					mem64[cam + StudioCam.rx] = t0
+					mem64[cam + StudioCam.ry] = t1
+					mem64[cam + StudioCam.rz] = t1
+					movi @t0, fm.F64_ONE
+					mem64[cam + StudioCam.ux] = t1
+					mem64[cam + StudioCam.uy] = t1
+					mem64[cam + StudioCam.uz] = t0
+					mem64[cam + StudioCam.fx] = t1
+					mem64[cam + StudioCam.fy] = t0
+					mem64[cam + StudioCam.fz] = t1
+				when ViewPreset.LEFT then
+					// Eye at -X (+X view from -X side): right=(0,-1,0), up=(0,0,+1), fwd=(-1,0,0)
+					movi @t0, fm.F64_NEG_ONE
+					mem64[cam + StudioCam.rx] = t1
+					mem64[cam + StudioCam.ry] = t0
+					mem64[cam + StudioCam.rz] = t1
+					movi @t0, fm.F64_ONE
+					mem64[cam + StudioCam.ux] = t1
+					mem64[cam + StudioCam.uy] = t1
+					mem64[cam + StudioCam.uz] = t0
+					movi @t0, fm.F64_NEG_ONE
+					mem64[cam + StudioCam.fx] = t0
+					mem64[cam + StudioCam.fy] = t1
+					mem64[cam + StudioCam.fz] = t1
 				else
 					// STUDIO_VIEW_ISO: eye toward (+0.612372, -0.612372, +0.500000)
 					// right = (+0.707107, +0.707107, 0)
@@ -1180,6 +1267,1041 @@ cam_setup:
 					mem64[cam + StudioCam.fy] = t0
 					movi @t0, fm.F64_HALF           // +0.5
 					mem64[cam + StudioCam.fz] = t0
+			end
+		end
+		ret
+	end
+
+// _studio_cam_fit_2d(arg0=*StudioCam cam, arg1=**EditMesh arr, arg2=cnt, arg3=vp_w, arg4=vp_h)
+// Projects all mesh vertices onto cam's (right, up, fwd) basis to compute exact 2D (u, v) bounds,
+// centers cam at the 2D+depth midpoint, and sets cam.scale so the scene fills ~86% of the viewport.
+align 4
+_studio_cam_fit_2d:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vp_w: u64, vp_h: u64, u_min: u64, u_max: u64, v_min: u64, v_max: u64, f_min: u64, f_max: u64, vi: u64, has_v: u64, pt: u8[24], tmp0: u64, tmp1: u64), align 16
+			let cam @ abi.s0, arr @ abi.s1, cnt @ abi.s2, mi @ abi.s3, mp @ abi.s4
+			cam = a0
+			arr = a1
+			cnt = a2
+			mem64[stack + frame.vp_w] = a3
+			mem64[stack + frame.vp_h] = a4
+
+			if arr ~= 0 then
+				if cnt >u 0 then
+					movi @t0, fm.F64_POS_INF
+					mem64[stack + frame.u_min] = t0
+					mem64[stack + frame.v_min] = t0
+					mem64[stack + frame.f_min] = t0
+					movi @t0, fm.F64_NEG_INF
+					mem64[stack + frame.u_max] = t0
+					mem64[stack + frame.v_max] = t0
+					mem64[stack + frame.f_max] = t0
+					t0 = 0
+					mem64[stack + frame.has_v] = t0
+
+					mi = 0
+					while mi <u cnt do
+						t0 = mi
+						t0 <<= 3
+						mp = mem64[arr + t0]
+						if mp ~= 0 then
+							t0 = 0
+							mem64[stack + frame.vi] = t0
+							t1 = mem32[mp + abi0.EditMesh.vert_count]
+							while t0 <u t1 do
+								t1 = t0
+								t1 <<= 3
+								addr_stack @a2, frame.pt
+								a0 = mem64[mp + abi0.EditMesh.verts_x]
+								a0 = mem64[a0 + t1]
+								mem64[a2 + fm.Vec3f64.x] = a0
+								a0 = mem64[mp + abi0.EditMesh.verts_y]
+								a0 = mem64[a0 + t1]
+								mem64[a2 + fm.Vec3f64.y] = a0
+								a0 = mem64[mp + abi0.EditMesh.verts_z]
+								a0 = mem64[a0 + t1]
+								mem64[a2 + fm.Vec3f64.z] = a0
+
+								// pu = dot(pt, cam.right)
+								addr_stack @a0, frame.pt
+								a1 = cam
+								a1 += StudioCam.rx
+								invoke fm.vec3_dot
+								mem64[stack + frame.tmp0] = r0
+								a1 = r0
+								a0 = mem64[stack + frame.u_min]
+								invoke fm.min
+								mem64[stack + frame.u_min] = r0
+								a0 = mem64[stack + frame.u_max]
+								a1 = mem64[stack + frame.tmp0]
+								invoke fm.max
+								mem64[stack + frame.u_max] = r0
+
+								// pv = dot(pt, cam.up)
+								addr_stack @a0, frame.pt
+								a1 = cam
+								a1 += StudioCam.ux
+								invoke fm.vec3_dot
+								mem64[stack + frame.tmp0] = r0
+								a1 = r0
+								a0 = mem64[stack + frame.v_min]
+								invoke fm.min
+								mem64[stack + frame.v_min] = r0
+								a0 = mem64[stack + frame.v_max]
+								a1 = mem64[stack + frame.tmp0]
+								invoke fm.max
+								mem64[stack + frame.v_max] = r0
+
+								// pf = dot(pt, cam.fwd)
+								addr_stack @a0, frame.pt
+								a1 = cam
+								a1 += StudioCam.fx
+								invoke fm.vec3_dot
+								mem64[stack + frame.tmp0] = r0
+								a1 = r0
+								a0 = mem64[stack + frame.f_min]
+								invoke fm.min
+								mem64[stack + frame.f_min] = r0
+								a0 = mem64[stack + frame.f_max]
+								a1 = mem64[stack + frame.tmp0]
+								invoke fm.max
+								mem64[stack + frame.f_max] = r0
+
+								t0 = 1
+								mem64[stack + frame.has_v] = t0
+
+								t0 = mem64[stack + frame.vi]
+								t0 += 1
+								mem64[stack + frame.vi] = t0
+								t1 = mem32[mp + abi0.EditMesh.vert_count]
+							end
+						end
+						mi += 1
+					end
+
+					t0 = mem64[stack + frame.has_v]
+					if t0 ~= 0 then
+						// du = max(u_max - u_min, 0.001), dv = max(v_max - v_min, 0.001)
+						a0 = mem64[stack + frame.u_max]
+						a1 = mem64[stack + frame.u_min]
+						invoke fm.sub
+						a0 := r0
+						movi @a1, 0x3F50624DD2F1A9FC    // 0.001
+						invoke fm.max
+						mem64[stack + frame.tmp0] = r0
+
+						a0 = mem64[stack + frame.v_max]
+						a1 = mem64[stack + frame.v_min]
+						invoke fm.sub
+						a0 := r0
+						movi @a1, 0x3F50624DD2F1A9FC    // 0.001
+						invoke fm.max
+						mem64[stack + frame.tmp1] = r0
+
+						// scale = min((vp_w * 0.86) / du, (vp_h * 0.86) / dv)
+						a0 = mem64[stack + frame.vp_w]
+						invoke fm.from_i64
+						a0 := r0
+						movi @a1, 0x3FEB851EB851EB85    // 0.86
+						invoke fm.mul
+						a0 := r0
+						a1 = mem64[stack + frame.tmp0]
+						invoke fm.div
+						mem64[stack + frame.tmp0] = r0
+
+						a0 = mem64[stack + frame.vp_h]
+						invoke fm.from_i64
+						a0 := r0
+						movi @a1, 0x3FEB851EB851EB85    // 0.86
+						invoke fm.mul
+						a0 := r0
+						a1 = mem64[stack + frame.tmp1]
+						invoke fm.div
+						a0 := r0
+						a1 = mem64[stack + frame.tmp0]
+						invoke fm.min
+						mem64[cam + StudioCam.scale] = r0
+
+						// Midpoints u_mid, v_mid, f_mid (stored back in u_min, v_min, f_min)
+						a0 = mem64[stack + frame.u_min]
+						a1 = mem64[stack + frame.u_max]
+						invoke fm.add
+						a0 := r0
+						movi @a1, fm.F64_HALF
+						invoke fm.mul
+						mem64[stack + frame.u_min] = r0
+
+						a0 = mem64[stack + frame.v_min]
+						a1 = mem64[stack + frame.v_max]
+						invoke fm.add
+						a0 := r0
+						movi @a1, fm.F64_HALF
+						invoke fm.mul
+						mem64[stack + frame.v_min] = r0
+
+						a0 = mem64[stack + frame.f_min]
+						a1 = mem64[stack + frame.f_max]
+						invoke fm.add
+						a0 := r0
+						movi @a1, fm.F64_HALF
+						invoke fm.mul
+						mem64[stack + frame.f_min] = r0
+
+						// cam.cx = u_mid*rx + v_mid*ux + f_mid*fx
+						a0 = mem64[stack + frame.u_min]
+						a1 = mem64[cam + StudioCam.rx]
+						invoke fm.mul
+						mem64[stack + frame.tmp0] = r0
+						a0 = mem64[stack + frame.v_min]
+						a1 = mem64[cam + StudioCam.ux]
+						invoke fm.mul
+						a0 := r0
+						a1 = mem64[stack + frame.tmp0]
+						invoke fm.add
+						mem64[stack + frame.tmp0] = r0
+						a0 = mem64[stack + frame.f_min]
+						a1 = mem64[cam + StudioCam.fx]
+						invoke fm.mul
+						a0 := r0
+						a1 = mem64[stack + frame.tmp0]
+						invoke fm.add
+						mem64[cam + StudioCam.cx] = r0
+
+						// cam.cy = u_mid*ry + v_mid*uy + f_mid*fy
+						a0 = mem64[stack + frame.u_min]
+						a1 = mem64[cam + StudioCam.ry]
+						invoke fm.mul
+						mem64[stack + frame.tmp0] = r0
+						a0 = mem64[stack + frame.v_min]
+						a1 = mem64[cam + StudioCam.uy]
+						invoke fm.mul
+						a0 := r0
+						a1 = mem64[stack + frame.tmp0]
+						invoke fm.add
+						mem64[stack + frame.tmp0] = r0
+						a0 = mem64[stack + frame.f_min]
+						a1 = mem64[cam + StudioCam.fy]
+						invoke fm.mul
+						a0 := r0
+						a1 = mem64[stack + frame.tmp0]
+						invoke fm.add
+						mem64[cam + StudioCam.cy] = r0
+
+						// cam.cz = u_mid*rz + v_mid*uz + f_mid*fz
+						a0 = mem64[stack + frame.u_min]
+						a1 = mem64[cam + StudioCam.rz]
+						invoke fm.mul
+						mem64[stack + frame.tmp0] = r0
+						a0 = mem64[stack + frame.v_min]
+						a1 = mem64[cam + StudioCam.uz]
+						invoke fm.mul
+						a0 := r0
+						a1 = mem64[stack + frame.tmp0]
+						invoke fm.add
+						mem64[stack + frame.tmp0] = r0
+						a0 = mem64[stack + frame.f_min]
+						a1 = mem64[cam + StudioCam.fz]
+						invoke fm.mul
+						a0 := r0
+						a1 = mem64[stack + frame.tmp0]
+						invoke fm.add
+						mem64[cam + StudioCam.cz] = r0
+					end
+				end
+			end
+		end
+		ret
+	end
+
+// ---- Sharp Dihedral Feature-Edge Overlay Helpers (O(T) Open-Addressed Hash + Z-Tested Lines) ----
+
+// _studio_draw_line_z_vp(arg0=*StudioFb, arg1=*StudioVp, arg2=p0_xy, arg3=p1_xy, arg4=z0_z1_packed, arg5=rgba32)
+// Fast clipped integer Bresenham line drawer with linear Z interpolation and EDGE_Z_BIAS toward camera.
+// Reads fb.zbuf without overwriting it so edge_pass_viewport depth remains uncorrupted.
+align 4
+_studio_draw_line_z_vp:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cx0: i64, cy0: i64, cx1: i64, cy1: i64, x1: i64, y1: i64, dx: i64, dy: i64, sx: i64, sy: i64, fb_w: u64, col: u64, zbuf: u64, dz_fp: i64), align 16
+			let rgba @ abi.s0, lx0 @ abi.s1, ly0 @ abi.s2, err @ abi.s3, z_fp @ abi.s4
+			rgba = mem64[a0 + Framebuffer.rgba]
+			t0 = mem64[a0 + Framebuffer.zbuf]
+			mem64[stack + frame.zbuf] = t0
+			mem64[stack + frame.col] = a5
+
+			// Clip rect = vp intersected with fb
+			t0 = mem32[a0 + Framebuffer.width]
+			mem64[stack + frame.fb_w] = t0
+			t1 = mem32[a1 + StudioVp.x]
+			mem64[stack + frame.cx0] = t1
+			a5 = mem32[a1 + StudioVp.w]
+			t1 += a5
+			if t1 >u t0 then
+				t1 = t0
+			end
+			mem64[stack + frame.cx1] = t1
+
+			t0 = mem32[a0 + Framebuffer.height]
+			t1 = mem32[a1 + StudioVp.y]
+			mem64[stack + frame.cy0] = t1
+			a5 = mem32[a1 + StudioVp.h]
+			t1 += a5
+			if t1 >u t0 then
+				t1 = t0
+			end
+			mem64[stack + frame.cy1] = t1
+
+			// Unpack signed lx0, ly0, x1, y1
+			lx0 = a2
+			movi @t1, 0xFFFFFFFF
+			lx0 &= t1
+			movi @t1, 0x80000000
+			if lx0 >=u t1 then
+				movi @t1, 0xFFFFFFFF00000000
+				lx0 |= t1
+			end
+
+			ly0 = a2
+			ly0 >>= 32
+			movi @t1, 0x80000000
+			if ly0 >=u t1 then
+				movi @t1, 0xFFFFFFFF00000000
+				ly0 |= t1
+			end
+
+			t0 = a3
+			movi @t1, 0xFFFFFFFF
+			t0 &= t1
+			movi @t1, 0x80000000
+			if t0 >=u t1 then
+				movi @t1, 0xFFFFFFFF00000000
+				t0 |= t1
+			end
+			mem64[stack + frame.x1] = t0
+
+			t0 = a3
+			t0 >>= 32
+			movi @t1, 0x80000000
+			if t0 >=u t1 then
+				movi @t1, 0xFFFFFFFF00000000
+				t0 |= t1
+			end
+			mem64[stack + frame.y1] = t0
+
+			// Unpack z0 (low32) and z1 (high32)
+			z_fp = a4
+			movi @t1, 0xFFFFFFFF
+			z_fp &= t1
+			a3 = a4
+			a3 >>= 32                           // a3 = z1
+
+			// Trivial off-side reject
+			a0 = 0
+			t0 = mem64[stack + frame.cx0]
+			t1 = mem64[stack + frame.x1]
+			if lx0 <s t0 then
+				if t1 <s t0 then
+					a0 = 1
+				end
+			end
+			t0 = mem64[stack + frame.cx1]
+			if lx0 >=s t0 then
+				if t1 >=s t0 then
+					a0 = 1
+				end
+			end
+			t0 = mem64[stack + frame.cy0]
+			t1 = mem64[stack + frame.y1]
+			if ly0 <s t0 then
+				if t1 <s t0 then
+					a0 = 1
+				end
+			end
+			t0 = mem64[stack + frame.cy1]
+			if ly0 >=s t0 then
+				if t1 >=s t0 then
+					a0 = 1
+				end
+			end
+
+			if a0 == 0 then
+				// dx = abs(x1 - lx0), sx = (lx0 < x1) ? 1 : -1
+				t0 = mem64[stack + frame.x1]
+				t0 -= lx0
+				if t0 <s 0 then
+					t0 = -t0
+					t1 = -1
+				else
+					t1 = 1
+				end
+				mem64[stack + frame.dx] = t0
+				mem64[stack + frame.sx] = t1
+
+				// dy = -abs(y1 - ly0), sy = (ly0 < y1) ? 1 : -1
+				t0 = mem64[stack + frame.y1]
+				t0 -= ly0
+				if t0 <s 0 then
+					t1 = -1
+				else
+					t0 = -t0
+					t1 = 1
+				end
+				mem64[stack + frame.dy] = t0
+				mem64[stack + frame.sy] = t1
+
+				err = mem64[stack + frame.dx]
+				err += t0
+
+				// major_steps = max(dx, -dy)
+				a1 = mem64[stack + frame.dx]
+				t1 = t0
+				t1 = -t1
+				if t1 >u a1 then
+					a1 = t1
+				end
+
+				// Linear depth step dz_fp = ((z1 - z0) << 16) / major_steps
+				if a1 >u 0 then
+					a0 = a3
+					a0 -= z_fp
+					a0 <<= 16
+					invoke mops.div_s64_checked
+					mem64[stack + frame.dz_fp] = r0
+				else
+					t0 = 0
+					mem64[stack + frame.dz_fp] = t0
+				end
+				z_fp <<= 16
+
+				// a5 = steps_remaining (capped at 8192)
+				a5 = a1
+				a5 += 1
+				movi @t0, 8192
+				if a5 >u t0 then
+					a5 = t0
+				end
+
+				while a5 >u 0 do
+					t0 = mem64[stack + frame.cx0]
+					if lx0 >=s t0 then
+						t0 = mem64[stack + frame.cx1]
+						if lx0 <s t0 then
+							t0 = mem64[stack + frame.cy0]
+							if ly0 >=s t0 then
+								t0 = mem64[stack + frame.cy1]
+								if ly0 <s t0 then
+									t0 = ly0
+									a0 = mem64[stack + frame.fb_w]
+									t0 *= a0
+									t0 += lx0
+									t0 <<= 2
+
+									// Z-test with camera-facing bias (without overwriting zbuf!)
+									a1 = z_fp
+									a1 >>= 16
+									movi @a2, EDGE_Z_BIAS
+									if a1 >u a2 then
+										a1 -= a2
+									else
+										a1 = 0
+									end
+									a3 = mem64[stack + frame.zbuf]
+									a4 = mem32[a3 + t0]
+									if a1 <=u a4 then
+										a2 = mem64[stack + frame.col]
+										mem32[rgba + t0] = a2:32
+									end
+								end
+							end
+						end
+					end
+
+					a0 = mem64[stack + frame.x1]
+					if lx0 == a0 then
+						a1 = mem64[stack + frame.y1]
+						if ly0 == a1 then
+							a5 = 0
+						end
+					end
+
+					if a5 >u 0 then
+						a0 = err
+						a0 += err
+						a1 = mem64[stack + frame.dy]
+						if a0 >=s a1 then
+							err += a1
+							a1 = mem64[stack + frame.sx]
+							lx0 += a1
+						end
+						a1 = mem64[stack + frame.dx]
+						if a0 <=s a1 then
+							err += a1
+							a1 = mem64[stack + frame.sy]
+							ly0 += a1
+						end
+						a1 = mem64[stack + frame.dz_fp]
+						z_fp += a1
+						a5 -= 1
+					end
+				end
+			end
+		end
+		ret
+	end
+
+// _studio_build_edge_table(arg0=*EditMesh mp, arg1=*u64 out_meta3)
+// Builds an O(T) open-addressed edge hash table sized to next_pow2(tri_count * 6) via vm.alloc_rw.
+// Writes out_meta3 = [tab_ptr, cap_slots, alloc_bytes] (zeros on empty or OOM).
+align 4
+_studio_build_edge_table:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v0: u8[24], e1: u8[24], e2: u8[24], nrm: u8[24], vi0: u64, vi1: u64, vi2: u64, nx_q: i64, ny_q: i64, nz_q: i64), align 16
+			let mp @ abi.s0, out @ abi.s1, tab @ abi.s2, mask @ abi.s3, tri_i @ abi.s4
+			mp = a0
+			out = a1
+
+			t0 = 0
+			mem64[out + 0] = t0
+			mem64[out + 8] = t0
+			mem64[out + 16] = t0
+
+			t1 = mem32[mp + abi0.EditMesh.tri_count]
+			if t1 >u 0 then
+				// cap = next_pow2(tri_count * 6), minimum 16 slots
+				t0 = t1
+				a0 = 6
+				t0 *= a0
+				a0 = 16
+				while a0 <u t0 do
+					a0 <<= 1
+				end
+				mem64[out + 8] = a0
+				mask = a0
+				mask -= 1
+
+				// alloc_sz = page_align(cap * 16)
+				a0 <<= 4
+				a0 += 4095
+				movi @t0, 0xFFFFFFFFFFFFF000
+				a0 &= t0
+				mem64[out + 16] = a0
+				invoke vm.alloc_rw
+				if r0 ~= 0 then
+					tab = r0
+					mem64[out + 0] = tab
+
+					tri_i = 0
+					t1 = mem32[mp + abi0.EditMesh.tri_count]
+					while tri_i <u t1 do
+						t0 = tri_i
+						t0 <<= 2
+
+						// Load vi0, vi1, vi2
+						a0 = mem64[mp + abi0.EditMesh.tris_i0]
+						a1 = mem32[a0 + t0]
+						mem64[stack + frame.vi0] = a1
+						a0 = mem64[mp + abi0.EditMesh.tris_i1]
+						a2 = mem32[a0 + t0]
+						mem64[stack + frame.vi1] = a2
+						a0 = mem64[mp + abi0.EditMesh.tris_i2]
+						a3 = mem32[a0 + t0]
+						mem64[stack + frame.vi2] = a3
+
+						// Load v0 into frame.v0
+						a1 <<= 3
+						addr_stack @t0, frame.v0
+						a0 = mem64[mp + abi0.EditMesh.verts_x]
+						a4 = mem64[a0 + a1]
+						mem64[t0 + fm.Vec3f64.x] = a4
+						a0 = mem64[mp + abi0.EditMesh.verts_y]
+						a4 = mem64[a0 + a1]
+						mem64[t0 + fm.Vec3f64.y] = a4
+						a0 = mem64[mp + abi0.EditMesh.verts_z]
+						a4 = mem64[a0 + a1]
+						mem64[t0 + fm.Vec3f64.z] = a4
+
+						// e1 = v1 - v0
+						a2 = mem64[stack + frame.vi1]
+						a2 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_x]
+						a0 = mem64[a0 + a2]
+						addr_stack @t0, frame.v0
+						a1 = mem64[t0 + fm.Vec3f64.x]
+						invoke fm.sub
+						addr_stack @t0, frame.e1
+						mem64[t0 + fm.Vec3f64.x] = r0
+
+						a2 = mem64[stack + frame.vi1]
+						a2 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_y]
+						a0 = mem64[a0 + a2]
+						addr_stack @t0, frame.v0
+						a1 = mem64[t0 + fm.Vec3f64.y]
+						invoke fm.sub
+						addr_stack @t0, frame.e1
+						mem64[t0 + fm.Vec3f64.y] = r0
+
+						a2 = mem64[stack + frame.vi1]
+						a2 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_z]
+						a0 = mem64[a0 + a2]
+						addr_stack @t0, frame.v0
+						a1 = mem64[t0 + fm.Vec3f64.z]
+						invoke fm.sub
+						addr_stack @t0, frame.e1
+						mem64[t0 + fm.Vec3f64.z] = r0
+
+						// e2 = v2 - v0
+						a2 = mem64[stack + frame.vi2]
+						a2 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_x]
+						a0 = mem64[a0 + a2]
+						addr_stack @t0, frame.v0
+						a1 = mem64[t0 + fm.Vec3f64.x]
+						invoke fm.sub
+						addr_stack @t0, frame.e2
+						mem64[t0 + fm.Vec3f64.x] = r0
+
+						a2 = mem64[stack + frame.vi2]
+						a2 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_y]
+						a0 = mem64[a0 + a2]
+						addr_stack @t0, frame.v0
+						a1 = mem64[t0 + fm.Vec3f64.y]
+						invoke fm.sub
+						addr_stack @t0, frame.e2
+						mem64[t0 + fm.Vec3f64.y] = r0
+
+						a2 = mem64[stack + frame.vi2]
+						a2 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_z]
+						a0 = mem64[a0 + a2]
+						addr_stack @t0, frame.v0
+						a1 = mem64[t0 + fm.Vec3f64.z]
+						invoke fm.sub
+						addr_stack @t0, frame.e2
+						mem64[t0 + fm.Vec3f64.z] = r0
+
+						addr_stack @a0, frame.e1
+						addr_stack @a1, frame.e2
+						addr_stack @a2, frame.nrm
+						invoke fm.vec3_cross
+						addr_stack @a0, frame.nrm
+						addr_stack @a1, frame.nrm
+						invoke fm.vec3_norm
+
+						if r0 ~= 0 then
+							// Quantize unit normal to Q14 i16 [-16384..+16384]
+							addr_stack @t0, frame.nrm
+							a0 = mem64[t0 + fm.Vec3f64.x]
+							movi @a1, 0x40D0000000000000    // 16384.0
+							invoke fm.mul
+							a0 := r0
+							invoke fm.to_i64_trunc
+							mem64[stack + frame.nx_q] = r0
+
+							addr_stack @t0, frame.nrm
+							a0 = mem64[t0 + fm.Vec3f64.y]
+							movi @a1, 0x40D0000000000000
+							invoke fm.mul
+							a0 := r0
+							invoke fm.to_i64_trunc
+							mem64[stack + frame.ny_q] = r0
+
+							addr_stack @t0, frame.nrm
+							a0 = mem64[t0 + fm.Vec3f64.z]
+							movi @a1, 0x40D0000000000000
+							invoke fm.mul
+							a0 := r0
+							invoke fm.to_i64_trunc
+							mem64[stack + frame.nz_q] = r0
+
+							// Insert the 3 undirected triangle edges into the hash table (pure integer loop)
+							a5 = 0
+							while a5 <u 3 do
+								if a5 == 0 then
+									a0 = mem64[stack + frame.vi0]
+									a1 = mem64[stack + frame.vi1]
+								elseif a5 == 1 then
+									a0 = mem64[stack + frame.vi1]
+									a1 = mem64[stack + frame.vi2]
+								else
+									a0 = mem64[stack + frame.vi2]
+									a1 = mem64[stack + frame.vi0]
+								end
+								if a0 ~= a1 then
+									if a0 >u a1 then
+										t0 = a0
+										a0 = a1
+										a1 = t0
+									end
+									a0 <<= 32
+									a0 |= a1                // a0 = canonical edge key != 0
+
+									// SplitMix hash -> slot index a1
+									a1 = a0
+									t0 = a1
+									t0 >>= 33
+									a1 ^= t0
+									movi @t0, 0xFF51AFD7ED558CCD
+									a1 *= t0
+									t0 = a1
+									t0 >>= 33
+									a1 ^= t0
+									a1 &= mask
+
+									a4 = 1                  // probing flag
+									while a4 ~= 0 do
+										a2 = a1
+										a2 <<= 4
+										a2 += tab           // a2 = *EdgeSlot
+										t0 = mem64[a2 + EdgeSlot.key]
+										if t0 == 0 then
+											mem64[a2 + EdgeSlot.key] = a0
+											t1 = mem64[stack + frame.nx_q]
+											mem16[a2 + EdgeSlot.nx] = t1
+											t1 = mem64[stack + frame.ny_q]
+											mem16[a2 + EdgeSlot.ny] = t1
+											t1 = mem64[stack + frame.nz_q]
+											mem16[a2 + EdgeSlot.nz] = t1
+											t1 = 1
+											mem16[a2 + EdgeSlot.state] = t1
+											a4 = 0
+										elseif t0 == a0 then
+											t1 = mem16[a2 + EdgeSlot.state]
+											if t1 == 1 then
+												// Compute Q28 dot(n1, n2) = snx*nx_q + sny*ny_q + snz*nz_q
+												a3 = mem16[a2 + EdgeSlot.nx]
+												movi @t0, 32768
+												if a3 >=u t0 then
+													movi @t0, 0xFFFFFFFFFFFF0000
+													a3 |= t0
+												end
+												t0 = mem64[stack + frame.nx_q]
+												a3 *= t0
+
+												t1 = mem16[a2 + EdgeSlot.ny]
+												movi @t0, 32768
+												if t1 >=u t0 then
+													movi @t0, 0xFFFFFFFFFFFF0000
+													t1 |= t0
+												end
+												t0 = mem64[stack + frame.ny_q]
+												t1 *= t0
+												a3 += t1
+
+												t1 = mem16[a2 + EdgeSlot.nz]
+												movi @t0, 32768
+												if t1 >=u t0 then
+													movi @t0, 0xFFFFFFFFFFFF0000
+													t1 |= t0
+												end
+												t0 = mem64[stack + frame.nz_q]
+												t1 *= t0
+												a3 += t1
+
+												movi @t0, COS_22_Q28
+												if a3 <s t0 then
+													t1 = 2          // sharp dihedral (> 22 deg)
+												else
+													t1 = 3          // smooth
+												end
+												mem16[a2 + EdgeSlot.state] = t1
+											elseif t1 == 3 then
+												t1 = 2              // non-manifold (3+ tris) -> sharp
+												mem16[a2 + EdgeSlot.state] = t1
+											end
+											a4 = 0
+										else
+											a1 += 1
+											a1 &= mask
+										end
+									end
+								end
+								a5 += 1
+							end
+						end
+
+						tri_i += 1
+						t1 = mem32[mp + abi0.EditMesh.tri_count]
+					end
+				end
+			end
+		end
+		ret
+	end
+
+// _studio_draw_sharp_edges(arg0=*StudioFb, arg1=*EditMesh, arg2=*StudioCam, arg3=*StudioVp, arg4=tab, arg5=cap)
+// Projects and draws all sharp dihedral (state==2) and boundary (state==1) edges with Z-testing + camera bias.
+align 4
+_studio_draw_sharp_edges:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v: u8[24], vp_cx: u64, vp_cy: u64, sx0: i64, sy0: i64, sz0: i64, sx1: i64, sy1: i64, sz1: i64, tab: u64, cap: u64), align 16
+			let fb @ abi.s0, mp @ abi.s1, cam @ abi.s2, vp @ abi.s3, slot_i @ abi.s4
+			fb = a0
+			mp = a1
+			cam = a2
+			vp = a3
+			mem64[stack + frame.tab] = a4
+			mem64[stack + frame.cap] = a5
+
+			// Precompute f64 viewport center (vp_cx, vp_cy)
+			t1 = mem32[vp + StudioVp.w]
+			t1 >>= 1
+			t0 = mem32[vp + StudioVp.x]
+			t0 += t1
+			a0 = t0
+			invoke fm.from_i64
+			mem64[stack + frame.vp_cx] = r0
+
+			t1 = mem32[vp + StudioVp.h]
+			t1 >>= 1
+			t0 = mem32[vp + StudioVp.y]
+			t0 += t1
+			a0 = t0
+			invoke fm.from_i64
+			mem64[stack + frame.vp_cy] = r0
+
+			slot_i = 0
+			t1 = mem64[stack + frame.cap]
+			while slot_i <u t1 do
+				t0 = slot_i
+				t0 <<= 4
+				a0 = mem64[stack + frame.tab]
+				a0 += t0
+				a1 = mem64[a0 + EdgeSlot.key]
+				if a1 ~= 0 then
+					a2 = mem16[a0 + EdgeSlot.state]
+					if a2 <=u 2 then
+						// Endpoint 0: vi0 = key >> 32
+						a3 = a1
+						a3 >>= 32
+						a3 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_x]
+						a0 = mem64[a0 + a3]
+						a1 = mem64[cam + StudioCam.cx]
+						invoke fm.sub
+						addr_stack @t0, frame.v
+						mem64[t0 + fm.Vec3f64.x] = r0
+
+						t0 = slot_i
+						t0 <<= 4
+						a0 = mem64[stack + frame.tab]
+						a0 += t0
+						a3 = mem64[a0 + EdgeSlot.key]
+						a3 >>= 32
+						a3 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_y]
+						a0 = mem64[a0 + a3]
+						a1 = mem64[cam + StudioCam.cy]
+						invoke fm.sub
+						addr_stack @t0, frame.v
+						mem64[t0 + fm.Vec3f64.y] = r0
+
+						t0 = slot_i
+						t0 <<= 4
+						a0 = mem64[stack + frame.tab]
+						a0 += t0
+						a3 = mem64[a0 + EdgeSlot.key]
+						a3 >>= 32
+						a3 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_z]
+						a0 = mem64[a0 + a3]
+						a1 = mem64[cam + StudioCam.cz]
+						invoke fm.sub
+						addr_stack @t0, frame.v
+						mem64[t0 + fm.Vec3f64.z] = r0
+
+						addr_stack @a0, frame.v
+						a1 = cam
+						a1 += StudioCam.rx
+						invoke fm.vec3_dot
+						a0 := r0
+						a1 = mem64[cam + StudioCam.scale]
+						invoke fm.mul
+						a0 := r0
+						a1 = mem64[stack + frame.vp_cx]
+						invoke fm.add
+						a0 := r0
+						invoke fm.to_i64_trunc
+						mem64[stack + frame.sx0] = r0
+
+						addr_stack @a0, frame.v
+						a1 = cam
+						a1 += StudioCam.ux
+						invoke fm.vec3_dot
+						a0 := r0
+						a1 = mem64[cam + StudioCam.scale]
+						invoke fm.mul
+						a1 = r0
+						a0 = mem64[stack + frame.vp_cy]
+						invoke fm.sub
+						a0 := r0
+						invoke fm.to_i64_trunc
+						mem64[stack + frame.sy0] = r0
+
+						addr_stack @a0, frame.v
+						a1 = cam
+						a1 += StudioCam.fx
+						invoke fm.vec3_dot
+						a0 := r0
+						a1 = mem64[cam + StudioCam.inv_span]
+						invoke fm.mul
+						a1 = r0
+						movi @a0, fm.F64_HALF
+						invoke fm.sub
+						a0 := r0
+						movi @a1, 0x416FFFFFE0000000
+						invoke fm.mul
+						a0 := r0
+						invoke fm.to_i64_trunc
+						if r0 <s 0 then
+							r0 = 0
+						end
+						movi @t0, 0x00FFFFFF
+						if r0 >s t0 then
+							r0 = t0
+						end
+						mem64[stack + frame.sz0] = r0
+
+						// Endpoint 1: vi1 = key & 0xFFFFFFFF
+						t0 = slot_i
+						t0 <<= 4
+						a0 = mem64[stack + frame.tab]
+						a0 += t0
+						a3 = mem64[a0 + EdgeSlot.key]
+						movi @t1, 0xFFFFFFFF
+						a3 &= t1
+						a3 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_x]
+						a0 = mem64[a0 + a3]
+						a1 = mem64[cam + StudioCam.cx]
+						invoke fm.sub
+						addr_stack @t0, frame.v
+						mem64[t0 + fm.Vec3f64.x] = r0
+
+						t0 = slot_i
+						t0 <<= 4
+						a0 = mem64[stack + frame.tab]
+						a0 += t0
+						a3 = mem64[a0 + EdgeSlot.key]
+						movi @t1, 0xFFFFFFFF
+						a3 &= t1
+						a3 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_y]
+						a0 = mem64[a0 + a3]
+						a1 = mem64[cam + StudioCam.cy]
+						invoke fm.sub
+						addr_stack @t0, frame.v
+						mem64[t0 + fm.Vec3f64.y] = r0
+
+						t0 = slot_i
+						t0 <<= 4
+						a0 = mem64[stack + frame.tab]
+						a0 += t0
+						a3 = mem64[a0 + EdgeSlot.key]
+						movi @t1, 0xFFFFFFFF
+						a3 &= t1
+						a3 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_z]
+						a0 = mem64[a0 + a3]
+						a1 = mem64[cam + StudioCam.cz]
+						invoke fm.sub
+						addr_stack @t0, frame.v
+						mem64[t0 + fm.Vec3f64.z] = r0
+
+						addr_stack @a0, frame.v
+						a1 = cam
+						a1 += StudioCam.rx
+						invoke fm.vec3_dot
+						a0 := r0
+						a1 = mem64[cam + StudioCam.scale]
+						invoke fm.mul
+						a0 := r0
+						a1 = mem64[stack + frame.vp_cx]
+						invoke fm.add
+						a0 := r0
+						invoke fm.to_i64_trunc
+						mem64[stack + frame.sx1] = r0
+
+						addr_stack @a0, frame.v
+						a1 = cam
+						a1 += StudioCam.ux
+						invoke fm.vec3_dot
+						a0 := r0
+						a1 = mem64[cam + StudioCam.scale]
+						invoke fm.mul
+						a1 = r0
+						a0 = mem64[stack + frame.vp_cy]
+						invoke fm.sub
+						a0 := r0
+						invoke fm.to_i64_trunc
+						mem64[stack + frame.sy1] = r0
+
+						addr_stack @a0, frame.v
+						a1 = cam
+						a1 += StudioCam.fx
+						invoke fm.vec3_dot
+						a0 := r0
+						a1 = mem64[cam + StudioCam.inv_span]
+						invoke fm.mul
+						a1 = r0
+						movi @a0, fm.F64_HALF
+						invoke fm.sub
+						a0 := r0
+						movi @a1, 0x416FFFFFE0000000
+						invoke fm.mul
+						a0 := r0
+						invoke fm.to_i64_trunc
+						if r0 <s 0 then
+							r0 = 0
+						end
+						movi @t0, 0x00FFFFFF
+						if r0 >s t0 then
+							r0 = t0
+						end
+						mem64[stack + frame.sz1] = r0
+
+						// Draw Z-tested biased sharp edge line
+						movi @t1, 0xFFFFFFFF
+						a0 = fb
+						a1 = vp
+						a2 = mem64[stack + frame.sx0]
+						a2 &= t1
+						t0 = mem64[stack + frame.sy0]
+						t0 <<= 32
+						a2 |= t0
+						a3 = mem64[stack + frame.sx1]
+						a3 &= t1
+						t0 = mem64[stack + frame.sy1]
+						t0 <<= 32
+						a3 |= t0
+						a4 = mem64[stack + frame.sz0]
+						a4 &= t1
+						t0 = mem64[stack + frame.sz1]
+						t0 <<= 32
+						a4 |= t0
+						movi @a5, FEATURE_EDGE_RGBA
+						invoke _studio_draw_line_z_vp
+					end
+				end
+				slot_i += 1
+				t1 = mem64[stack + frame.cap]
 			end
 		end
 		ret
@@ -1208,7 +2330,7 @@ draw_mesh_viewport_mode:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v0: u8[24], v1: u8[24], v2: u8[24], e1: u8[24], e2: u8[24], nrm: u8[24], sx0: i64, sy0: i64, sz0: i64, sx1: i64, sy1: i64, sz1: i64, sx2: i64, sy2: i64, sz2: i64, minx: i64, maxx: i64, miny: i64, maxy: i64, area: i64, inv_area: i64, shade_rgba: u64, shade_fp: u64, vp_cx: u64, vp_cy: u64, vpx0: i64, vpy0: i64, vpx1: i64, vpy1: i64, px: i64, py: i64, tri_i: u64, tmp_v: u64, w0: i64, w1: i64, w2: i64, ex_p: u64, cur_slot: i64, tex_p: u64, tex_w: u64, tex_h: u64, uv_u_p: u64, uv_v_p: u64, ftw: u64, fth: u64, u0: i64, u1: i64, u2: i64, tv0: i64, tv1: i64, tv2: i64, vi0: u64, vi1: u64, vi2: u64, ws_mode: u64, tint_rgba: u64, pix_off: u64, tx_tmp: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v0: u8[24], v1: u8[24], v2: u8[24], e1: u8[24], e2: u8[24], nrm: u8[24], sx0: i64, sy0: i64, sz0: i64, sx1: i64, sy1: i64, sz1: i64, sx2: i64, sy2: i64, sz2: i64, minx: i64, maxx: i64, miny: i64, maxy: i64, area: i64, inv_area: i64, shade_rgba: u64, shade_fp: u64, vp_cx: u64, vp_cy: u64, vpx0: i64, vpy0: i64, vpx1: i64, vpy1: i64, px: i64, py: i64, tri_i: u64, tmp_v: u64, w0: i64, w1: i64, w2: i64, ex_p: u64, cur_slot: i64, tex_p: u64, tex_w: u64, tex_h: u64, uv_u_p: u64, uv_v_p: u64, ftw: u64, fth: u64, u0: i64, u1: i64, u2: i64, tv0: i64, tv1: i64, tv2: i64, vi0: u64, vi1: u64, vi2: u64, ws_mode: u64, tint_rgba: u64, pix_off: u64, tx_tmp: u64, mesh_alpha: u64), align 16
 			let fb @ abi.s0, mp @ abi.s1, cam @ abi.s2, vp @ abi.s3, k @ abi.s4
 			fb = a0
 			mp = a1
@@ -1216,6 +2338,15 @@ draw_mesh_viewport_mode:
 			vp = a3
 			mem64[stack + frame.ws_mode] = a4
 			mem64[stack + frame.tint_rgba] = a5
+
+			// Extract mesh material alpha (0..255); force opaque for Normals AOV
+			t0 = 255
+			if a4 ~= Workspace.NORMALS_AOV then
+				t0 = mem32[mp + abi0.EditMesh.mat_rgba]
+				t0 >>= 24
+				t0 &= 0xFF
+			end
+			mem64[stack + frame.mesh_alpha] = t0
 
 			// Check if mesh has UV + decoded RGBA8 textures (slots 0..3) attached via MeshExtra!
 			// Disable textures for Normals AOV and Wireframe modes.
@@ -2157,10 +3288,60 @@ draw_mesh_viewport_mode:
 											if k <u t1 then
 												a3 = mem64[stack + frame.tex_p]
 												if a3 == 0 then
-													mem32[a2 + t0] = k:32
-													a2 = mem64[fb + Framebuffer.rgba]
-													t1 = mem64[stack + frame.shade_rgba]
-													mem32[a2 + t0] = t1:32
+													a3 = mem64[stack + frame.mesh_alpha]
+													if a3 == 255 then
+														mem32[a2 + t0] = k:32
+														a2 = mem64[fb + Framebuffer.rgba]
+														t1 = mem64[stack + frame.shade_rgba]
+														mem32[a2 + t0] = t1:32
+													else
+														// Translucent blend: dst = (src * alpha + dst * (255 - alpha)) >> 8 (no Z write)
+														a2 = mem64[fb + Framebuffer.rgba]
+														t1 = mem32[a2 + t0]             // dst
+														k = mem64[stack + frame.shade_rgba] // src
+														a4 = 255
+														a4 -= a3                        // inv_alpha
+
+														a0 = k
+														a0 &= 0xFF
+														a0 *= a3
+														a1 = t1
+														a1 &= 0xFF
+														a1 *= a4
+														a0 += a1
+														a0 >>= 8
+														a5 = a0
+
+														a0 = k
+														a0 >>= 8
+														a0 &= 0xFF
+														a0 *= a3
+														a1 = t1
+														a1 >>= 8
+														a1 &= 0xFF
+														a1 *= a4
+														a0 += a1
+														a0 >>= 8
+														a0 <<= 8
+														a5 |= a0
+
+														a0 = k
+														a0 >>= 16
+														a0 &= 0xFF
+														a0 *= a3
+														a1 = t1
+														a1 >>= 16
+														a1 &= 0xFF
+														a1 *= a4
+														a0 += a1
+														a0 >>= 8
+														a0 <<= 16
+														a5 |= a0
+
+														movi @a0, 0xFF000000
+														a5 |= a0
+														mem32[a2 + t0] = a5:32
+													end
 												else
 													// Barycentric UV sample + 3-point lighting modulation + alpha cutout!
 													mem64[stack + frame.tmp_v] = k      // save z
@@ -2293,11 +3474,61 @@ draw_mesh_viewport_mode:
 													movi @a3, 0xFF000000
 													a2 |= a3
 
-													a3 = mem64[fb + Framebuffer.zbuf]
-													k = mem64[stack + frame.tmp_v]
-													mem32[a3 + t0] = k:32
-													a3 = mem64[fb + Framebuffer.rgba]
-													mem32[a3 + t0] = a2:32
+													a3 = mem64[stack + frame.mesh_alpha]
+													if a3 == 255 then
+														a3 = mem64[fb + Framebuffer.zbuf]
+														k = mem64[stack + frame.tmp_v]
+														mem32[a3 + t0] = k:32
+														a3 = mem64[fb + Framebuffer.rgba]
+														mem32[a3 + t0] = a2:32
+													else
+														// Translucent textured blend without overwriting Z-buffer
+														k = a2                          // src
+														a2 = mem64[fb + Framebuffer.rgba]
+														t1 = mem32[a2 + t0]             // dst
+														a4 = 255
+														a4 -= a3                        // inv_alpha
+
+														a0 = k
+														a0 &= 0xFF
+														a0 *= a3
+														a1 = t1
+														a1 &= 0xFF
+														a1 *= a4
+														a0 += a1
+														a0 >>= 8
+														a5 = a0
+
+														a0 = k
+														a0 >>= 8
+														a0 &= 0xFF
+														a0 *= a3
+														a1 = t1
+														a1 >>= 8
+														a1 &= 0xFF
+														a1 *= a4
+														a0 += a1
+														a0 >>= 8
+														a0 <<= 8
+														a5 |= a0
+
+														a0 = k
+														a0 >>= 16
+														a0 &= 0xFF
+														a0 *= a3
+														a1 = t1
+														a1 >>= 16
+														a1 &= 0xFF
+														a1 *= a4
+														a0 += a1
+														a0 >>= 8
+														a0 <<= 16
+														a5 |= a0
+
+														movi @a0, 0xFF000000
+														a5 |= a0
+														mem32[a2 + t0] = a5:32
+													end
 												end
 											end
 										end
@@ -2321,27 +3552,53 @@ draw_mesh_viewport_mode:
 				mem64[stack + frame.tri_i] = t0
 				t1 = mem32[mp + abi0.EditMesh.tri_count]
 			end
+
+			// Sharp dihedral feature-edge overlay (> 22 deg or boundary) for opaque STUDIO_CLAY meshes
+			t0 = mem64[stack + frame.ws_mode]
+			if t0 == Workspace.STUDIO_CLAY then
+				t1 = mem64[stack + frame.mesh_alpha]
+				if t1 == 255 then
+					a0 = mp
+					addr_stack @a1, frame.v0
+					invoke _studio_build_edge_table
+					addr_stack @t0, frame.v0
+					a4 = mem64[t0 + 0]
+					if a4 ~= 0 then
+						a0 = fb
+						a1 = mp
+						a2 = cam
+						a3 = vp
+						a5 = mem64[t0 + 8]
+						invoke _studio_draw_sharp_edges
+						addr_stack @t0, frame.v0
+						a0 = mem64[t0 + 0]
+						a1 = mem64[t0 + 16]
+						invoke vm.free
+					end
+				end
+			end
 		end
 		ret
 	end
 
-// ---- Depth-Discontinuity Silhouette & SSAO-Lite Crease Post-Pass ----
+// ---- Depth-Discontinuity 8-Neighbor Silhouette & Cavity SSAO-Lite Post-Pass ----
 
 // studio_edge_pass_vp(arg0=*StudioFb fb, arg1=*StudioVp vp)
-// Runs silhouette depth-discontinuity darkening STRICTLY inside [vp.x .. vp.x+vp.w-2] x [vp.y .. vp.y+vp.h-2].
+// Inspects all 8 neighbors strictly inside [vp.x+1 .. vp.x+vp.w-2] x [vp.y+1 .. vp.y+vp.h-2]:
+//   - Symmetric silhouette darkening (50% RGB) when max(neighbor_z - center_z) > SIL_DEPTH_THR
+//   - Cavity SSAO-lite darkening (factor = 1.0 - 0.35 * occ/8) for closer neighbors within AO_DEPTH_BAND
 align 4
 edge_pass_viewport:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fb_w: u64, x0: u64, x1: u64, y0: u64, y1: u64, y: u64, x: u64), align 16
-			let fbp @ abi.s0, rgba @ abi.s1, zbuf @ abi.s2, stride @ abi.s3, thr @ abi.s4
-			fbp = a0
-			rgba = mem64[fbp + Framebuffer.rgba]
-			zbuf = mem64[fbp + Framebuffer.zbuf]
+			let rgba @ abi.s0, zbuf @ abi.s1, stride @ abi.s2, sil_thr @ abi.s3, ao_band @ abi.s4
+			rgba = mem64[a0 + Framebuffer.rgba]
+			zbuf = mem64[a0 + Framebuffer.zbuf]
 
-			t0 = mem32[fbp + Framebuffer.width]
+			t0 = mem32[a0 + Framebuffer.width]
 			mem64[stack + frame.fb_w] = t0
 			stride = t0
 			stride <<= 2
@@ -2356,7 +3613,7 @@ edge_pass_viewport:
 			end
 			mem64[stack + frame.x1] = a2
 
-			t0 = mem32[fbp + Framebuffer.height]
+			t0 = mem32[a0 + Framebuffer.height]
 			a2 = mem32[a1 + StudioVp.y]
 			mem64[stack + frame.y0] = a2
 			a3 = mem32[a1 + StudioVp.h]
@@ -2366,22 +3623,25 @@ edge_pass_viewport:
 			end
 			mem64[stack + frame.y1] = a2
 
-			movi @thr, 650000
+			movi @sil_thr, SIL_DEPTH_THR
+			movi @ao_band, AO_DEPTH_BAND
 
 			t0 = mem64[stack + frame.x0]
-			t0 += 1
+			t0 += 2
 			t1 = mem64[stack + frame.x1]
-			if t0 <u t1 then
+			if t0 <=u t1 then
 				t0 = mem64[stack + frame.y0]
-				t0 += 1
+				t0 += 2
 				t1 = mem64[stack + frame.y1]
-				if t0 <u t1 then
+				if t0 <=u t1 then
 					t0 = mem64[stack + frame.y0]
+					t0 += 1
 					mem64[stack + frame.y] = t0
 					t1 = mem64[stack + frame.y1]
 					t1 -= 1
 					while t0 <u t1 do
 						a1 = mem64[stack + frame.x0]
+						a1 += 1
 						mem64[stack + frame.x] = a1
 						a2 = mem64[stack + frame.x1]
 						a2 -= 1
@@ -2393,33 +3653,169 @@ edge_pass_viewport:
 							t0 += a1
 							t0 <<= 2
 
-							a3 = mem32[zbuf + t0]
+							a0 = mem32[zbuf + t0]
 							movi @t1, Z_FAR
-							if a3 <u t1 then
-								// Check right & bottom neighbor depth difference (strictly inside vp!)
+							if a0 <u t1 then
+								a4 = 0              // silhouette flag
+								a5 = 0              // occluded closer-neighbor count (0..8)
+
+								// Top row: TL, T, TR
 								a1 = t0
-								a1 += 4
-								t1 = mem32[zbuf + a1]
-								if t1 >u a3 then
+								a1 -= stride
+								a2 = a1
+								a2 -= 4
+								a3 = mem32[zbuf + a2]
+								if a3 >u a0 then
+									a3 -= a0
+									if a3 >u sil_thr then
+										a4 = 1
+									end
+								elseif a3 <u a0 then
+									t1 = a0
 									t1 -= a3
-								else
-									a1 = a3
-									a1 -= t1
-									t1 = a1
-								end
-								if t1 <=u thr then
-									t1 = t0
-									t1 += stride
-									t1 = mem32[zbuf + t1]
+									movi @a3, AO_DEPTH_MIN
 									if t1 >u a3 then
-										t1 -= a3
-									else
-										a3 -= t1
-										t1 = a3
+										if t1 <u ao_band then
+											a5 += 1
+										end
 									end
 								end
-								if t1 >u thr then
-									// Crisp dark silhouette / crease outline (50% RGB)
+
+								a3 = mem32[zbuf + a1]
+								if a3 >u a0 then
+									a3 -= a0
+									if a3 >u sil_thr then
+										a4 = 1
+									end
+								elseif a3 <u a0 then
+									t1 = a0
+									t1 -= a3
+									movi @a3, AO_DEPTH_MIN
+									if t1 >u a3 then
+										if t1 <u ao_band then
+											a5 += 1
+										end
+									end
+								end
+
+								a2 = a1
+								a2 += 4
+								a3 = mem32[zbuf + a2]
+								if a3 >u a0 then
+									a3 -= a0
+									if a3 >u sil_thr then
+										a4 = 1
+									end
+								elseif a3 <u a0 then
+									t1 = a0
+									t1 -= a3
+									movi @a3, AO_DEPTH_MIN
+									if t1 >u a3 then
+										if t1 <u ao_band then
+											a5 += 1
+										end
+									end
+								end
+
+								// Middle row: L, R
+								a2 = t0
+								a2 -= 4
+								a3 = mem32[zbuf + a2]
+								if a3 >u a0 then
+									a3 -= a0
+									if a3 >u sil_thr then
+										a4 = 1
+									end
+								elseif a3 <u a0 then
+									t1 = a0
+									t1 -= a3
+									movi @a3, AO_DEPTH_MIN
+									if t1 >u a3 then
+										if t1 <u ao_band then
+											a5 += 1
+										end
+									end
+								end
+
+								a2 = t0
+								a2 += 4
+								a3 = mem32[zbuf + a2]
+								if a3 >u a0 then
+									a3 -= a0
+									if a3 >u sil_thr then
+										a4 = 1
+									end
+								elseif a3 <u a0 then
+									t1 = a0
+									t1 -= a3
+									movi @a3, AO_DEPTH_MIN
+									if t1 >u a3 then
+										if t1 <u ao_band then
+											a5 += 1
+										end
+									end
+								end
+
+								// Bottom row: BL, B, BR
+								a1 = t0
+								a1 += stride
+								a2 = a1
+								a2 -= 4
+								a3 = mem32[zbuf + a2]
+								if a3 >u a0 then
+									a3 -= a0
+									if a3 >u sil_thr then
+										a4 = 1
+									end
+								elseif a3 <u a0 then
+									t1 = a0
+									t1 -= a3
+									movi @a3, AO_DEPTH_MIN
+									if t1 >u a3 then
+										if t1 <u ao_band then
+											a5 += 1
+										end
+									end
+								end
+
+								a3 = mem32[zbuf + a1]
+								if a3 >u a0 then
+									a3 -= a0
+									if a3 >u sil_thr then
+										a4 = 1
+									end
+								elseif a3 <u a0 then
+									t1 = a0
+									t1 -= a3
+									movi @a3, AO_DEPTH_MIN
+									if t1 >u a3 then
+										if t1 <u ao_band then
+											a5 += 1
+										end
+									end
+								end
+
+								a2 = a1
+								a2 += 4
+								a3 = mem32[zbuf + a2]
+								if a3 >u a0 then
+									a3 -= a0
+									if a3 >u sil_thr then
+										a4 = 1
+									end
+								elseif a3 <u a0 then
+									t1 = a0
+									t1 -= a3
+									movi @a3, AO_DEPTH_MIN
+									if t1 >u a3 then
+										if t1 <u ao_band then
+											a5 += 1
+										end
+									end
+								end
+
+								if a4 ~= 0 then
+									// Crisp symmetric dark silhouette outline (50% RGB)
 									a3 = mem32[rgba + t0]
 									t1 = a3
 									t1 &= 0xFF
@@ -2434,6 +3830,34 @@ edge_pass_viewport:
 									a1 >>= 16
 									a1 &= 0xFF
 									a1 >>= 1
+									a1 <<= 16
+									t1 |= a1
+									movi @a1, 0xFF000000
+									t1 |= a1
+									mem32[rgba + t0] = t1:32
+								elseif a5 >u 0 then
+									// Cavity SSAO-lite darkening: factor = (256 - occ * 11) / 256 (~1.0 - 0.35 * occ/8)
+									a2 = 11
+									a5 *= a2
+									a2 = 256
+									a2 -= a5
+									a3 = mem32[rgba + t0]
+									t1 = a3
+									t1 &= 0xFF
+									t1 *= a2
+									t1 >>= 8
+									a1 = a3
+									a1 >>= 8
+									a1 &= 0xFF
+									a1 *= a2
+									a1 >>= 8
+									a1 <<= 8
+									t1 |= a1
+									a1 = a3
+									a1 >>= 16
+									a1 &= 0xFF
+									a1 *= a2
+									a1 >>= 8
 									a1 <<= 16
 									t1 |= a1
 									movi @a1, 0xFF000000
@@ -2480,6 +3904,167 @@ edge_pass:
 		ret
 	end
 
+// _studio_draw_quad_label(arg0=*StudioFb fb, arg1=ox, arg2=oy, arg3=preset_0_to_3)
+// Draws a crisp dark badge pill + 5x7 ASCII label (ISO / FRONT / RIGHT / TOP) at (ox, oy)
+// using the exact 5x7 glyph bitmaps from std/gfx/font5x7.asm.
+align 4
+_studio_draw_quad_label:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fb_w: u64, fb_h: u64, ox: u64, oy: u64, nch: u64, bw: u64, ci: u64, str_pack: u64), align 16
+			let rgba @ abi.s0, row @ abi.s1, col @ abi.s2, glyph @ abi.s3, px @ abi.s4
+			rgba = mem64[a0 + Framebuffer.rgba]
+			t0 = mem32[a0 + Framebuffer.width]
+			mem64[stack + frame.fb_w] = t0
+			t0 = mem32[a0 + Framebuffer.height]
+			mem64[stack + frame.fb_h] = t0
+			mem64[stack + frame.ox] = a1
+			mem64[stack + frame.oy] = a2
+
+			// Pack up to 5 ASCII chars into str_pack (char 0 in LSB)
+			match a3
+				when ViewPreset.FRONT then
+					// "FRONT" = 0x46, 0x52, 0x4F, 0x4E, 0x54
+					movi @t0, 0x000000544E4F5246
+					t1 = 5
+				when ViewPreset.RIGHT then
+					// "RIGHT" = 0x52, 0x49, 0x47, 0x48, 0x54
+					movi @t0, 0x0000005448474952
+					t1 = 5
+				when ViewPreset.TOP then
+					// "TOP" = 0x54, 0x4F, 0x50
+					movi @t0, 0x0000000000504F54
+					t1 = 3
+				else
+					// "ISO" = 0x49, 0x53, 0x4F
+					movi @t0, 0x00000000004F5349
+					t1 = 3
+			end
+			mem64[stack + frame.str_pack] = t0
+			mem64[stack + frame.nch] = t1
+			t0 = t1
+			a0 = 6
+			t0 *= a0
+			t0 += 4
+			mem64[stack + frame.bw] = t0
+
+			// 1. Dark badge pill [ox .. ox+bw-1] x [oy .. oy+10]
+			row = 0
+			while row <u 11 do
+				a4 = mem64[stack + frame.oy]
+				a4 += row
+				t0 = mem64[stack + frame.fb_h]
+				if a4 <u t0 then
+					col = 0
+					t1 = mem64[stack + frame.bw]
+					while col <u t1 do
+						px = mem64[stack + frame.ox]
+						px += col
+						a5 = mem64[stack + frame.fb_w]
+						if px <u a5 then
+							a0 = a4
+							a0 *= a5
+							a0 += px
+							a0 <<= 2
+							movi @a1, LABEL_BG_RGBA
+							mem32[rgba + a0] = a1:32
+						end
+						col += 1
+						t1 = mem64[stack + frame.bw]
+					end
+				end
+				row += 1
+			end
+
+			// 2. Render each 5x7 character glyph at (ox + 2 + ci*6, oy + 2)
+			t0 = 0
+			mem64[stack + frame.ci] = t0
+			t1 = mem64[stack + frame.nch]
+			while t0 <u t1 do
+				a0 = mem64[stack + frame.str_pack]
+				a1 = a0
+				a1 &= 0xFF
+				a0 >>= 8
+				mem64[stack + frame.str_pack] = a0
+
+				// Exact 5x7 glyph rows from std/gfx/font5x7.asm (row 0 in byte 0 .. row 6 in byte 6)
+				glyph = 0
+				match a1
+					when 0x46 then
+						movi @glyph, 0x001010101E10101F // 'F'
+					when 0x47 then
+						movi @glyph, 0x000F11111710110E // 'G'
+					when 0x48 then
+						movi @glyph, 0x001111111F111111 // 'H'
+					when 0x49 then
+						movi @glyph, 0x000E04040404040E // 'I'
+					when 0x4E then
+						movi @glyph, 0x0011111113151911 // 'N'
+					when 0x4F then
+						movi @glyph, 0x000E11111111110E // 'O'
+					when 0x50 then
+						movi @glyph, 0x001010101E11111E // 'P'
+					when 0x52 then
+						movi @glyph, 0x001112141E11111E // 'R'
+					when 0x53 then
+						movi @glyph, 0x001E01010E10100F // 'S'
+					when 0x54 then
+						movi @glyph, 0x000404040404041F // 'T'
+				end
+
+				row = 0
+				while row <u 7 do
+					a2 = glyph
+					a2 &= 0x1F                      // 5-bit row mask (bit 4 = leftmost col 0)
+					glyph >>= 8
+					if a2 ~= 0 then
+						a4 = mem64[stack + frame.oy]
+						a4 += 2
+						a4 += row
+						a5 = mem64[stack + frame.fb_h]
+						if a4 <u a5 then
+							col = 0
+							a3 = 16                 // bit mask 0x10 -> 0x01
+							while col <u 5 do
+								a1 = a2
+								a1 &= a3
+								if a1 ~= 0 then
+									px = mem64[stack + frame.ci]
+									a0 = 6
+									px *= a0
+									px += 2
+									px += col
+									a0 = mem64[stack + frame.ox]
+									px += a0
+									a0 = mem64[stack + frame.fb_w]
+									if px <u a0 then
+										a1 = a4
+										a1 *= a0
+										a1 += px
+										a1 <<= 2
+										movi @a0, LABEL_FG_RGBA
+										mem32[rgba + a1] = a0:32
+									end
+								end
+								a3 >>= 1
+								col += 1
+							end
+						end
+					end
+					row += 1
+				end
+
+				t0 = mem64[stack + frame.ci]
+				t0 += 1
+				mem64[stack + frame.ci] = t0
+				t1 = mem64[stack + frame.nch]
+			end
+		end
+		ret
+	end
+
 // ---- High-Level Scene Renderers (Single View & Four-View / Quad PNG) ----
 
 // studio_render_single_png(arg0=*StudioFb, arg1=**EditMesh array, arg2=mesh_count, arg3=view_preset)
@@ -2508,7 +4093,7 @@ render_single_png:
 			addr_stack @a2, frame.scene_inv
 			invoke _studio_compute_scene_aabb
 
-			// Setup full-viewport camera (using min(w, h) for true 1:1 aspect ratio!) & rasterize all meshes
+			// Setup orthographic camera basis + tight 2D projected (u, v) AABB framing (~86% fill)
 			addr_stack @a0, frame.cam
 			addr_stack @a1, frame.scene_inv
 			a2 = mem32[fb + Framebuffer.width]
@@ -2519,6 +4104,13 @@ render_single_png:
 			a3 = preset
 			invoke cam_setup
 
+			addr_stack @a0, frame.cam
+			a1 = arr
+			a2 = cnt
+			a3 = mem32[fb + Framebuffer.width]
+			a4 = mem32[fb + Framebuffer.height]
+			invoke _studio_cam_fit_2d
+
 			addr_stack @t0, frame.vp
 			t1 = 0
 			mem32[t0 + StudioVp.x] = t1:32
@@ -2528,19 +4120,47 @@ render_single_png:
 			t1 = mem32[fb + Framebuffer.height]
 			mem32[t0 + StudioVp.h] = t1:32
 
+			// Pass 0: opaque meshes (alpha == 255, writing Z-buffer)
 			i = 0
 			while i <u cnt do
 				t0 = i
 				t0 <<= 3
-				a0 = fb
 				a1 = mem64[arr + t0]
-				addr_stack @a2, frame.cam
-				addr_stack @a3, frame.vp
-				invoke draw_mesh_viewport
+				if a1 ~= 0 then
+					t1 = mem32[a1 + abi0.EditMesh.mat_rgba]
+					t1 >>= 24
+					t1 &= 0xFF
+					if t1 == 255 then
+						a0 = fb
+						addr_stack @a2, frame.cam
+						addr_stack @a3, frame.vp
+						invoke draw_mesh_viewport
+					end
+				end
 				i += 1
 			end
 
-			// Silhouette edge pass
+			// Pass 1: translucent meshes (alpha < 255, alpha-blended without overwriting Z-buffer)
+			i = 0
+			while i <u cnt do
+				t0 = i
+				t0 <<= 3
+				a1 = mem64[arr + t0]
+				if a1 ~= 0 then
+					t1 = mem32[a1 + abi0.EditMesh.mat_rgba]
+					t1 >>= 24
+					t1 &= 0xFF
+					if t1 <u 255 then
+						a0 = fb
+						addr_stack @a2, frame.cam
+						addr_stack @a3, frame.vp
+						invoke draw_mesh_viewport
+					end
+				end
+				i += 1
+			end
+
+			// 8-neighbor silhouette & cavity SSAO-lite edge pass
 			a0 = fb
 			invoke edge_pass
 
@@ -2613,6 +4233,14 @@ render_quad_png:
 				a3 = q
 				invoke cam_setup
 
+				// Tight per-view 2D projected (u, v) framing (~86% fill)
+				addr_stack @a0, frame.cam
+				a1 = arr
+				a2 = cnt
+				a3 = mem64[stack + frame.hw]
+				a4 = mem64[stack + frame.hh]
+				invoke _studio_cam_fit_2d
+
 				addr_stack @t0, frame.vp
 				t1 = q
 				t1 &= 1
@@ -2633,23 +4261,52 @@ render_quad_png:
 				t1 = mem64[stack + frame.hh]
 				mem32[t0 + StudioVp.h] = t1:32
 
+				// Pass 0: opaque meshes (alpha == 255)
 				i = 0
 				while i <u cnt do
 					t0 = i
 					t0 <<= 3
-					a0 = fb
 					a1 = mem64[arr + t0]
-					addr_stack @a2, frame.cam
-					addr_stack @a3, frame.vp
-					invoke draw_mesh_viewport
+					if a1 ~= 0 then
+						t1 = mem32[a1 + abi0.EditMesh.mat_rgba]
+						t1 >>= 24
+						t1 &= 0xFF
+						if t1 == 255 then
+							a0 = fb
+							addr_stack @a2, frame.cam
+							addr_stack @a3, frame.vp
+							invoke draw_mesh_viewport
+						end
+					end
 					i += 1
 				end
+
+				// Pass 1: translucent meshes (alpha < 255)
+				i = 0
+				while i <u cnt do
+					t0 = i
+					t0 <<= 3
+					a1 = mem64[arr + t0]
+					if a1 ~= 0 then
+						t1 = mem32[a1 + abi0.EditMesh.mat_rgba]
+						t1 >>= 24
+						t1 &= 0xFF
+						if t1 <u 255 then
+							a0 = fb
+							addr_stack @a2, frame.cam
+							addr_stack @a3, frame.vp
+							invoke draw_mesh_viewport
+						end
+					end
+					i += 1
+				end
+
+				// Viewport-scoped 8-neighbor silhouette & cavity SSAO-lite pass (never bleeds across seams)
+				a0 = fb
+				addr_stack @a1, frame.vp
+				invoke edge_pass_viewport
 				q += 1
 			end
-
-			// Silhouette edge pass
-			a0 = fb
-			invoke edge_pass
 
 			// Draw clean 1px quadrant divider crosshair
 			i = 0
@@ -2676,6 +4333,35 @@ render_quad_png:
 				mem32[a1 + t1] = a2:32
 				i += 1
 			end
+
+			// Draw crisp quadrant labels (ISO, FRONT, RIGHT, TOP) in top-left corner of each quadrant
+			a0 = fb
+			a1 = 4
+			a2 = 4
+			a3 = ViewPreset.ISO
+			invoke _studio_draw_quad_label
+
+			a0 = fb
+			a1 = mem64[stack + frame.hw]
+			a1 += 4
+			a2 = 4
+			a3 = ViewPreset.FRONT
+			invoke _studio_draw_quad_label
+
+			a0 = fb
+			a1 = 4
+			a2 = mem64[stack + frame.hh]
+			a2 += 4
+			a3 = ViewPreset.RIGHT
+			invoke _studio_draw_quad_label
+
+			a0 = fb
+			a1 = mem64[stack + frame.hw]
+			a1 += 4
+			a2 = mem64[stack + frame.hh]
+			a2 += 4
+			a3 = ViewPreset.TOP
+			invoke _studio_draw_quad_label
 
 			// Encode RFC 2083 PNG (skip if png_cap == 0 for native live preview!)
 			a4 = mem64[fb + Framebuffer.png_cap]
@@ -2953,28 +4639,82 @@ render_quad_free:
 							invoke gsdf.render_viewport
 						end
 					else
+						// Pass 0: opaque meshes (alpha == 255)
 						i = 0
 						while i <u cnt do
 							t0 = i
 							t0 <<= 3
-							a0 = fb
 							a1 = mem64[arr + t0]
-							addr_stack @a2, frame.cam
-							addr_stack @a3, frame.vp
-							invoke draw_mesh_viewport
+							if a1 ~= 0 then
+								t1 = mem32[a1 + abi0.EditMesh.mat_rgba]
+								t1 >>= 24
+								t1 &= 0xFF
+								if t1 == 255 then
+									a0 = fb
+									addr_stack @a2, frame.cam
+									addr_stack @a3, frame.vp
+									invoke draw_mesh_viewport
+								end
+							end
+							i += 1
+						end
+						// Pass 1: translucent meshes (alpha < 255)
+						i = 0
+						while i <u cnt do
+							t0 = i
+							t0 <<= 3
+							a1 = mem64[arr + t0]
+							if a1 ~= 0 then
+								t1 = mem32[a1 + abi0.EditMesh.mat_rgba]
+								t1 >>= 24
+								t1 &= 0xFF
+								if t1 <u 255 then
+									a0 = fb
+									addr_stack @a2, frame.cam
+									addr_stack @a3, frame.vp
+									invoke draw_mesh_viewport
+								end
+							end
 							i += 1
 						end
 					end
 				else
+					// Pass 0: opaque meshes (alpha == 255)
 					i = 0
 					while i <u cnt do
 						t0 = i
 						t0 <<= 3
-						a0 = fb
 						a1 = mem64[arr + t0]
-						addr_stack @a2, frame.cam
-						addr_stack @a3, frame.vp
-						invoke draw_mesh_viewport
+						if a1 ~= 0 then
+							t1 = mem32[a1 + abi0.EditMesh.mat_rgba]
+							t1 >>= 24
+							t1 &= 0xFF
+							if t1 == 255 then
+								a0 = fb
+								addr_stack @a2, frame.cam
+								addr_stack @a3, frame.vp
+								invoke draw_mesh_viewport
+							end
+						end
+						i += 1
+					end
+					// Pass 1: translucent meshes (alpha < 255)
+					i = 0
+					while i <u cnt do
+						t0 = i
+						t0 <<= 3
+						a1 = mem64[arr + t0]
+						if a1 ~= 0 then
+							t1 = mem32[a1 + abi0.EditMesh.mat_rgba]
+							t1 >>= 24
+							t1 &= 0xFF
+							if t1 <u 255 then
+								a0 = fb
+								addr_stack @a2, frame.cam
+								addr_stack @a3, frame.vp
+								invoke draw_mesh_viewport
+							end
+						end
 						i += 1
 					end
 				end
@@ -4363,49 +6103,73 @@ render_pane_workspace:
 						end
 					end
 
-					// Rasterize all meshes in arr[0..cnt-1]
+					// Rasterize all meshes in arr[0..cnt-1]: Pass 0 = opaque (alpha==255), Pass 1 = translucent (alpha<255)
 					t0 = mem64[desc + StudioPaneDesc.arr]
-					t1 = mem64[desc + StudioPaneDesc.cnt]
 					if t0 ~= 0 then
-						i = 0
-						while i <u t1 do
-							a0 = fb
-							a1 = i
-							a1 <<= 3
-							a1 = mem64[t0 + a1]
-							if a1 ~= 0 then
-								a2 = mem64[desc + StudioPaneDesc.cam]
-								a3 = vp
-								a4 = ws
-								if a4 == Workspace.COMPOSITOR then
-									a4 = Workspace.STUDIO_CLAY
-								end
-								// Per-object diff/selection tint via diff_mask bit i
-								a5 = 0
-								if i <u 32 then
-									t0 = mem32[desc + StudioPaneDesc.diff_mask]
-									a5 = 1
-									// Shift check via bit mask: test bit i
-									t1 = i
-									while t1 >u 0 do
-										a5 <<= 1
-										t1 -= 1
-									end
-									t0 &= a5
-									if t0 ~= 0 then
-										a5 = mem32[desc + StudioPaneDesc.tint_rgba]
-										if a5 == 0 then
-											movi @a5, ACCENT_AMBER
-										end
-									else
-										a5 = 0
-									end
-								end
-								invoke draw_mesh_viewport_mode
-							end
-							i += 1
+						t0 = 0
+						mem64[stack + frame.py] = t0
+						while t0 <u 2 do
+							i = 0
 							t0 = mem64[desc + StudioPaneDesc.arr]
 							t1 = mem64[desc + StudioPaneDesc.cnt]
+							while i <u t1 do
+								a1 = i
+								a1 <<= 3
+								a1 = mem64[t0 + a1]
+								if a1 ~= 0 then
+									a2 = mem32[a1 + abi0.EditMesh.mat_rgba]
+									a2 >>= 24
+									a2 &= 0xFF
+									a3 = mem64[stack + frame.py]
+									a4 = 0
+									if a3 == 0 then
+										if a2 == 255 then
+											a4 = 1
+										end
+									else
+										if a2 <u 255 then
+											a4 = 1
+										end
+									end
+									if a4 ~= 0 then
+										a0 = fb
+										a2 = mem64[desc + StudioPaneDesc.cam]
+										a3 = vp
+										a4 = ws
+										if a4 == Workspace.COMPOSITOR then
+											a4 = Workspace.STUDIO_CLAY
+										end
+										// Per-object diff/selection tint via diff_mask bit i
+										a5 = 0
+										if i <u 32 then
+											t0 = mem32[desc + StudioPaneDesc.diff_mask]
+											a5 = 1
+											// Shift check via bit mask: test bit i
+											t1 = i
+											while t1 >u 0 do
+												a5 <<= 1
+												t1 -= 1
+											end
+											t0 &= a5
+											if t0 ~= 0 then
+												a5 = mem32[desc + StudioPaneDesc.tint_rgba]
+												if a5 == 0 then
+													movi @a5, ACCENT_AMBER
+												end
+											else
+												a5 = 0
+											end
+										end
+										invoke draw_mesh_viewport_mode
+									end
+								end
+								i += 1
+								t0 = mem64[desc + StudioPaneDesc.arr]
+								t1 = mem64[desc + StudioPaneDesc.cnt]
+							end
+							t0 = mem64[stack + frame.py]
+							t0 += 1
+							mem64[stack + frame.py] = t0
 						end
 					end
 
@@ -5066,20 +6830,53 @@ quad_run_slice:
 					addr_stack @a2, frame.s
 					invoke _studio_quad_vp
 
+					// Pass 0: opaque meshes (alpha == 255)
 					i = 0
 					while i <u cnt do
 						t0 = i
 						t0 <<= 3
-						a0 = mem64[job + QuadJob.fb]
 						a1 = mem64[job + QuadJob.arr]
 						a1 = mem64[a1 + t0]
-						a2 = wid
-						t0 = 112
-						a2 *= t0
-						a2 += job
-						a2 += QuadJob.cams
-						addr_stack @a3, frame.s
-						invoke draw_mesh_viewport
+						if a1 ~= 0 then
+							t1 = mem32[a1 + abi0.EditMesh.mat_rgba]
+							t1 >>= 24
+							t1 &= 0xFF
+							if t1 == 255 then
+								a0 = mem64[job + QuadJob.fb]
+								a2 = wid
+								t0 = 112
+								a2 *= t0
+								a2 += job
+								a2 += QuadJob.cams
+								addr_stack @a3, frame.s
+								invoke draw_mesh_viewport
+							end
+						end
+						i += 1
+					end
+
+					// Pass 1: translucent meshes (alpha < 255)
+					i = 0
+					while i <u cnt do
+						t0 = i
+						t0 <<= 3
+						a1 = mem64[job + QuadJob.arr]
+						a1 = mem64[a1 + t0]
+						if a1 ~= 0 then
+							t1 = mem32[a1 + abi0.EditMesh.mat_rgba]
+							t1 >>= 24
+							t1 &= 0xFF
+							if t1 <u 255 then
+								a0 = mem64[job + QuadJob.fb]
+								a2 = wid
+								t0 = 112
+								a2 *= t0
+								a2 += job
+								a2 += QuadJob.cams
+								addr_stack @a3, frame.s
+								invoke draw_mesh_viewport
+							end
+						end
 						i += 1
 					end
 				end
@@ -5154,18 +6951,48 @@ quad_run_slice:
 						a1 = 3
 						addr_stack @a2, frame.s
 						invoke _studio_quad_vp
+						// Pass 0: opaque meshes (alpha == 255)
 						i = 0
 						while i <u cnt do
 							t0 = i
 							t0 <<= 3
-							a0 = mem64[job + QuadJob.fb]
 							a1 = mem64[job + QuadJob.arr]
 							a1 = mem64[a1 + t0]
-							a2 = job
-							a2 += QuadJob.cams
-							a2 += 336
-							addr_stack @a3, frame.s
-							invoke draw_mesh_viewport
+							if a1 ~= 0 then
+								t1 = mem32[a1 + abi0.EditMesh.mat_rgba]
+								t1 >>= 24
+								t1 &= 0xFF
+								if t1 == 255 then
+									a0 = mem64[job + QuadJob.fb]
+									a2 = job
+									a2 += QuadJob.cams
+									a2 += 336
+									addr_stack @a3, frame.s
+									invoke draw_mesh_viewport
+								end
+							end
+							i += 1
+						end
+						// Pass 1: translucent meshes (alpha < 255)
+						i = 0
+						while i <u cnt do
+							t0 = i
+							t0 <<= 3
+							a1 = mem64[job + QuadJob.arr]
+							a1 = mem64[a1 + t0]
+							if a1 ~= 0 then
+								t1 = mem32[a1 + abi0.EditMesh.mat_rgba]
+								t1 >>= 24
+								t1 &= 0xFF
+								if t1 <u 255 then
+									a0 = mem64[job + QuadJob.fb]
+									a2 = job
+									a2 += QuadJob.cams
+									a2 += 336
+									addr_stack @a3, frame.s
+									invoke draw_mesh_viewport
+								end
+							end
 							i += 1
 						end
 					end
