@@ -477,16 +477,44 @@ run_tests:
 																														if t0 ~= 1 then
 																															r0 = 13
 																														else
+																															// ---- 6. Wave 7A: decimate_qem rejects negative, zero, and NaN cell_size with REGI_ERR_INVAL ----
 																															a0 = m1
-																															invoke em.free
-																															a0 = m2
-																															invoke em.free
-																															a0 = 1
-																															addr @a1, s_pass
-																															addr @a2, s_pass_end
-																															a2 -= a1
-																															invoke linux.write_all
-																															r0 = 0
+																															a1 = m2
+																															movi @a2, 0xBFF0000000000000 // -1.0
+																															invoke rm.decimate_qem
+																															t0 = abi0.REGI_ERR_INVAL
+																															if r0 ~= t0 then
+																																r0 = 31
+																															else
+																																a0 = m1
+																																a1 = m2
+																																a2 = 0                   // 0.0
+																																invoke rm.decimate_qem
+																																t0 = abi0.REGI_ERR_INVAL
+																																if r0 ~= t0 then
+																																	r0 = 32
+																																else
+																																	a0 = m1
+																																	a1 = m2
+																																	movi @a2, 0x7FF8000000000000 // qNaN
+																																	invoke rm.decimate_qem
+																																	t0 = abi0.REGI_ERR_INVAL
+																																	if r0 ~= t0 then
+																																		r0 = 33
+																																	else
+																																		a0 = m1
+																																		invoke em.free
+																																		a0 = m2
+																																		invoke em.free
+																																		a0 = 1
+																																		addr @a1, s_pass
+																																		addr @a2, s_pass_end
+																																		a2 -= a1
+																																		invoke linux.write_all
+																																		r0 = 0
+																																	end
+																																end
+																															end
 																														end
 																													end
 																												end

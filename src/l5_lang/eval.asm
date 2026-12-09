@@ -109,10 +109,13 @@ assert EvalMacro.SIZE == 352
 
 // ---- Dynamic Macro Table + Scratch Frames (lives in 4096 B mmap page) ----
 // +0..63 header; +64..1407 expr macro frames (4 * 336 B); +1408..1679 mesh macro save_buf (272 B);
-// +1680..1951 tool macro save_buf (272 B); +1952..2303 scratch EvalMacroSpec (352 B)
+// +1680..1951 tool macro save_buf (272 B); +1952..2303 scratch EvalMacroSpec (352 B);
+// +2304..2319 macro snapshot ptr/sz for session_snapshot/restore
 MACRO_EXPR_FRAMES_OFF = 64
 MACRO_MESH_SAVE_OFF   = 1408
 MACRO_TOOL_SAVE_OFF   = 1680
+MACRO_SNAP_PTR_OFF    = 2304
+MACRO_SNAP_SZ_OFF     = 2312
 
 struct EvalMacroTable, layout=c
 	entries_ptr: u64                        // +0   *EvalMacro[entries_cap]
@@ -385,11 +388,19 @@ contract _eval_parse_pts2d
 	stack_net 0
 end
 
-contract _eval_sdf_mesh_op
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+contract _eval_bvh_unsigned_dist
+	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 2560
+	stack_max 1280
+	stack_net 0
+end
+
+contract _eval_sdf_mesh_op
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 2816
 	stack_net 0
 end
 
@@ -1094,12 +1105,17 @@ _eval_reclaim_mesh:
 					end
 				end
 
-				// Free MeshExtra ONLY if not shared with any remaining live EditMesh
+				// Free MeshExtra ONLY if owned (not borrowed, not committed) and not shared with any remaining live EditMesh
 				ex = 0
 				t0 = mem32[mp + abi0.EditMesh.flags]
-				t0 &= abi0.MESH_FLAG_HAS_EXTRA
-				if t0 ~= 0 then
-					ex = mem64[mp + abi0.EditMesh.name_off]
+				t1 = t0
+				t1 &= abi0.MESH_FLAG_HAS_EXTRA
+				if t1 ~= 0 then
+					t1 = t0
+					t1 &= (abi0.MESH_FLAG_BORROWED_EXTRA | abi0.MESH_FLAG_COMMITTED)
+					if t1 == 0 then
+						ex = mem64[mp + abi0.EditMesh.name_off]
+					end
 				end
 				if ex ~= 0 then
 					a0 = mem64[sess + EvalSession.alloc_ptr]
@@ -1238,6 +1254,13 @@ session_destroy:
 				end
 				a0 = mem64[mp + EvalMacroTable.arena_ptr]
 				a1 = mem64[mp + EvalMacroTable.arena_cap]
+				if a0 ~= 0 then
+					if a1 ~= 0 then
+						invoke vm.free
+					end
+				end
+				a0 = mem64[mp + MACRO_SNAP_PTR_OFF]
+				a1 = mem64[mp + MACRO_SNAP_SZ_OFF]
 				if a0 ~= 0 then
 					if a1 ~= 0 then
 						invoke vm.free
@@ -1815,22 +1838,74 @@ session_snapshot:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-			let sess @ abi.s0, vc @ abi.s1, need_sz @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(mc: u64, ok: u64), align 16
+			let sess @ abi.s0, vc @ abi.s1, need_sz @ abi.s2, mt @ abi.s3
 			sess = a0
+			t0 = 1
+			mem64[stack + frame.ok] = t0
 			t0 = mem64[sess + EvalSession.unit_scale]
 			mem64[sess + EvalSession.snap_unit_scale] = t0
 			vc = mem32[sess + EvalSession.var_count]
 			mem32[sess + EvalSession.snap_var_count] = vc:32
 			t0 = mem32[sess + EvalSession.alloc_count]
 			mem32[sess + EvalSession.snap_alloc_count] = t0:32
-			t0 = mem64[sess + EvalSession.macros_ptr]
-			if t0 ~= 0 then
-				t1 = mem64[t0 + EvalMacroTable.count]
-				mem64[t0 + EvalMacroTable.snap_count] = t1
+
+			// Snapshot macro count AND entries[0..count] so redefined macros roll back cleanly!
+			mt = mem64[sess + EvalSession.macros_ptr]
+			if mt ~= 0 then
+				t1 = mem64[mt + EvalMacroTable.count]
+				mem64[mt + EvalMacroTable.snap_count] = t1
+				mem64[stack + frame.mc] = t1
+				if t1 >u 0 then
+					a2 = t1
+					a1 = EvalMacro.SIZE
+					a2 *= a1
+					t0 = a2
+					t0 += 4095
+					movi @t1, 0xFFFFFFFFFFFFF000
+					t0 &= t1
+					need_sz = t0
+
+					t1 = mem64[mt + MACRO_SNAP_SZ_OFF]
+					if t1 <u need_sz then
+						a0 = mem64[mt + MACRO_SNAP_PTR_OFF]
+						if a0 ~= 0 then
+							a1 = t1
+							if a1 ~= 0 then
+								invoke vm.free
+							end
+							t0 = 0
+							mem64[mt + MACRO_SNAP_PTR_OFF] = t0
+							mem64[mt + MACRO_SNAP_SZ_OFF] = t0
+						end
+						a0 = need_sz
+						invoke vm.alloc_rw
+						if r0 == 0 then
+							t0 = 0
+							mem64[stack + frame.ok] = t0
+							mem32[sess + EvalSession.snap_valid] = t0:32
+						else
+							mem64[mt + MACRO_SNAP_PTR_OFF] = r0
+							mem64[mt + MACRO_SNAP_SZ_OFF] = need_sz
+						end
+					end
+
+					t0 = mem64[stack + frame.ok]
+					if t0 ~= 0 then
+						a0 = mem64[mt + MACRO_SNAP_PTR_OFF]
+						a1 = mem64[mt + EvalMacroTable.entries_ptr]
+						a2 = mem64[stack + frame.mc]
+						t1 = EvalMacro.SIZE
+						a2 *= t1
+						invoke mem.copy
+					end
+				end
 			end
 
-			if vc == 0 then
+			t0 = mem64[stack + frame.ok]
+			if t0 == 0 then
+				r0 = abi0.REGI_ERR_OOM
+			elseif vc == 0 then
 				t0 = 1
 				mem32[sess + EvalSession.snap_valid] = t0:32
 				r0 = abi0.REGI_OK
@@ -1930,6 +2005,16 @@ session_restore:
 				if t0 ~= 0 then
 					t1 = mem64[t0 + EvalMacroTable.snap_count]
 					mem64[t0 + EvalMacroTable.count] = t1
+					if t1 >u 0 then
+						a1 = mem64[t0 + MACRO_SNAP_PTR_OFF]
+						if a1 ~= 0 then
+							a0 = mem64[t0 + EvalMacroTable.entries_ptr]
+							a2 = t1
+							t1 = EvalMacro.SIZE
+							a2 *= t1
+							invoke mem.copy
+						end
+					end
 				end
 				t0 = mem64[sess + EvalSession.snap_unit_scale]
 				mem64[sess + EvalSession.unit_scale] = t0
@@ -5111,9 +5196,17 @@ _eval_try_m5_op:
 						matched = r1
 					else
 						mem64[stack + frame.v0] = r0
+						a1 = mem32[mp + abi0.EditMesh.vert_count]
+						movi @t0, 4096
+						if a1 <u t0 then
+							a1 = t0
+						end
+						a2 = mem32[mp + abi0.EditMesh.tri_count]
+						movi @t0, 8192
+						if a2 <u t0 then
+							a2 = t0
+						end
 						addr_stack @a0, frame.tmp_m
-						movi @a1, 4096
-						movi @a2, 8192
 						invoke em.init
 						if r0 ~= 0 then
 							matched = r0
@@ -5240,13 +5333,13 @@ _eval_try_m5_op:
 										t1 = mem64[stack + frame.v0]
 									end
 
-									// Free previous unshared, uncommitted MeshExtra before overwriting name_off
+									// Free previous unshared, unborrowed, uncommitted MeshExtra before overwriting name_off
 									t0 = mem32[mp + abi0.EditMesh.flags]
 									t1 = t0
 									t1 &= abi0.MESH_FLAG_HAS_EXTRA
 									if t1 ~= 0 then
 										t1 = t0
-										t1 &= abi0.MESH_FLAG_COMMITTED
+										t1 &= (abi0.MESH_FLAG_BORROWED_EXTRA | abi0.MESH_FLAG_COMMITTED)
 										if t1 == 0 then
 											a3 = mem64[mp + abi0.EditMesh.name_off]
 											if a3 ~= 0 then
@@ -5287,6 +5380,8 @@ _eval_try_m5_op:
 									t0 = mem32[mp + abi0.EditMesh.flags]
 									t0 |= abi0.MESH_FLAG_HAS_EXTRA
 									t0 |= abi0.MESH_FLAG_CORNER_UV
+									movi @t1, 0xFFFFFFF7        // clear MESH_FLAG_BORROWED_EXTRA
+									t0 &= t1
 									mem32[mp + abi0.EditMesh.flags] = t0:32
 									matched = 0
 								end
@@ -8567,8 +8662,189 @@ _eval_parse_pts2d:
 		ret
 	end
 
+// ---- Wave 7A Helper: O(log T) BVH2 Unsigned Closest-Triangle Distance (for sdf_onion |dA| - thick) ----
+// _eval_bvh_unsigned_dist(arg0=*msdf.MeshBvh, arg1=*Vec3 P) -> ret0=unsigned_dist_f64
+align 4
+_eval_bvh_unsigned_dist:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(tstack: u32[64], va: u8[24], vb: u8[24], vc: u8[24], tbary: u8[24], best_d2: u64, d2_tmp: u64, sp: u64, lc: u64, rc: u64, dl: u64, dr: u64, k: u64, lim: u64), align 16
+			let bvh @ abi.s0, pp @ abi.s1, mp @ abi.s2, nodes @ abi.s3
+			bvh = a0
+			pp = a1
+			mp = mem64[bvh + msdf.MeshBvh.mesh_ptr]
+			nodes = mem64[bvh + msdf.MeshBvh.nodes_ptr]
+			movi @t1, msdf.F64_INF
+			mem64[stack + frame.best_d2] = t1
+
+			t0 = mem32[bvh + msdf.MeshBvh.tri_count]
+			if t0 >u 0 then
+				addr_stack @a0, frame.tstack
+				t0 = 0
+				mem32[a0 + 0] = t0:32
+				t0 = 1
+				mem64[stack + frame.sp] = t0
+
+				while t0 >u 0 do
+					t0 -= 1
+					mem64[stack + frame.sp] = t0
+					t0 <<= 2
+					addr_stack @a0, frame.tstack
+					a0 = mem32[a0 + t0]
+					a0 <<= 6
+					a0 += nodes
+					mem64[stack + frame.lc] = a0
+
+					a1 = pp
+					invoke msdf._aabb_pt_dist2
+					a0 := r0
+					a1 = mem64[stack + frame.best_d2]
+					invoke fm.cmp_lt
+					if r0 ~= 0 then
+						a2 = mem64[stack + frame.lc]
+						t0 = mem32[a2 + msdf.Bvh2Node.count]
+						if t0 >u 0 then
+							t1 = mem32[a2 + msdf.Bvh2Node.left_or_first]
+							mem64[stack + frame.k] = t1
+							t1 += t0
+							mem64[stack + frame.lim] = t1
+							t0 = mem64[stack + frame.k]
+							while t0 <u t1 do
+								a0 = mem64[bvh + msdf.MeshBvh.tri_ids_ptr]
+								t0 <<= 2
+								a1 = mem32[a0 + t0]
+								a0 = mp
+								addr_stack @a2, frame.va
+								addr_stack @a3, frame.vb
+								addr_stack @a4, frame.vc
+								invoke msdf._load_tri_verts
+
+								a0 = pp
+								addr_stack @a1, frame.va
+								addr_stack @a2, frame.vb
+								addr_stack @a3, frame.vc
+								addr_stack @a4, frame.tbary
+								invoke msdf.closest_point_tri
+								mem64[stack + frame.d2_tmp] = r0
+								a0 := r0
+								a1 = mem64[stack + frame.best_d2]
+								invoke fm.cmp_lt
+								if r0 ~= 0 then
+									t0 = mem64[stack + frame.d2_tmp]
+									mem64[stack + frame.best_d2] = t0
+								end
+
+								t0 = mem64[stack + frame.k]
+								t0 += 1
+								mem64[stack + frame.k] = t0
+								t1 = mem64[stack + frame.lim]
+							end
+						else
+							t0 = mem32[a2 + msdf.Bvh2Node.left_or_first]
+							t1 = mem32[a2 + msdf.Bvh2Node.right_child]
+							mem64[stack + frame.lc] = t0
+							mem64[stack + frame.rc] = t1
+
+							a0 = t0
+							a0 <<= 6
+							a0 += nodes
+							a1 = pp
+							invoke msdf._aabb_pt_dist2
+							mem64[stack + frame.dl] = r0
+
+							a0 = mem64[stack + frame.rc]
+							a0 <<= 6
+							a0 += nodes
+							a1 = pp
+							invoke msdf._aabb_pt_dist2
+							mem64[stack + frame.dr] = r0
+
+							a0 = mem64[stack + frame.dl]
+							a1 = mem64[stack + frame.dr]
+							invoke fm.cmp_le
+							if r0 ~= 0 then
+								a0 = mem64[stack + frame.dr]
+								a1 = mem64[stack + frame.best_d2]
+								invoke fm.cmp_lt
+								if r0 ~= 0 then
+									t0 = mem64[stack + frame.sp]
+									if t0 <u msdf.BVH_STACK_MAX then
+										a0 = t0
+										a0 <<= 2
+										addr_stack @a1, frame.tstack
+										t1 = mem64[stack + frame.rc]
+										mem32[a1 + a0] = t1:32
+										t0 += 1
+										mem64[stack + frame.sp] = t0
+									end
+								end
+								a0 = mem64[stack + frame.dl]
+								a1 = mem64[stack + frame.best_d2]
+								invoke fm.cmp_lt
+								if r0 ~= 0 then
+									t0 = mem64[stack + frame.sp]
+									if t0 <u msdf.BVH_STACK_MAX then
+										a0 = t0
+										a0 <<= 2
+										addr_stack @a1, frame.tstack
+										t1 = mem64[stack + frame.lc]
+										mem32[a1 + a0] = t1:32
+										t0 += 1
+										mem64[stack + frame.sp] = t0
+									end
+								end
+							else
+								a0 = mem64[stack + frame.dl]
+								a1 = mem64[stack + frame.best_d2]
+								invoke fm.cmp_lt
+								if r0 ~= 0 then
+									t0 = mem64[stack + frame.sp]
+									if t0 <u msdf.BVH_STACK_MAX then
+										a0 = t0
+										a0 <<= 2
+										addr_stack @a1, frame.tstack
+										t1 = mem64[stack + frame.lc]
+										mem32[a1 + a0] = t1:32
+										t0 += 1
+										mem64[stack + frame.sp] = t0
+									end
+								end
+								a0 = mem64[stack + frame.dr]
+								a1 = mem64[stack + frame.best_d2]
+								invoke fm.cmp_lt
+								if r0 ~= 0 then
+									t0 = mem64[stack + frame.sp]
+									if t0 <u msdf.BVH_STACK_MAX then
+										a0 = t0
+										a0 <<= 2
+										addr_stack @a1, frame.tstack
+										t1 = mem64[stack + frame.rc]
+										mem32[a1 + a0] = t1:32
+										t0 += 1
+										mem64[stack + frame.sp] = t0
+									end
+								end
+							end
+						end
+					end
+
+					t0 = mem64[stack + frame.sp]
+				end
+
+				a0 = mem64[stack + frame.best_d2]
+				invoke fm.sqrt
+			else
+				r0 = mem64[stack + frame.best_d2]
+			end
+		end
+		ret
+	end
+
 // ---- Wave 5C Helper: Composable Mesh-SDF Smooth Blend & Onion (sdf_union / sdf_cut / sdf_onion) ----
-// _eval_sdf_mesh_op(arg0=*EditMesh mp, arg1=*EditMesh tool_or_0, arg2=kind 0=union|1=cut|2=onion, arg3=k_or_thick, arg4=pitch_or_0) -> ret0=REGI_OK|err
+// _eval_sdf_mesh_op(arg0=*EditMesh mp, arg1=*EditMesh tool_or_0, arg2=kind 0=union|1=cut|2=onion, arg3=k_or_thick, arg4=pitch_or_0, arg5=*EvalSession) -> ret0=REGI_OK|err
 align 4
 _eval_sdf_mesh_op:
 	do
@@ -8576,18 +8852,21 @@ _eval_sdf_mesh_op:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(inv_a: u8[96], inv_b: u8[96], tmp_m: u8[96], hit: u8[64], pt: u64[3], dims: u64[3], bmin: u64[3], bmax: u64[3], k_f: u64, pitch: u64, vals_p: u64, vids_p: u64, grid_sz: u64, ix: u64, iy: u64, iz: u64, plane_s: u64, da: u64, db: u64, cx: u64, cy: u64, cz: u64, ecnt: u64, v_c0: u64, v_c1: u64, m_rgba: u64, m_mr: u64, rc: i64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(inv_a: u8[96], inv_b: u8[96], tmp_m: u8[96], bvh_a: u8[64], bvh_b: u8[64], pt: u64[3], dims: u64[3], bmin: u64[3], bmax: u64[3], k_f: u64, pitch: u64, neg_pitch: u64, band: u64, neg_band: u64, b_thresh: u64, neg_b_thresh: u64, sa: u64, sb: u64, vals_p: u64, vids_p: u64, grid_sz: u64, n_cells: u64, sess_p: u64, has_bvh_a: u64, has_bvh_b: u64, ix: u64, iy: u64, iz: u64, plane_s: u64, da: u64, db: u64, cx: u64, cy: u64, cz: u64, ecnt: u64, v_c0: u64, v_c1: u64, m_rgba: u64, m_mr: u64, rc: i64), align 16
 			let mp @ abi.s0, tool @ abi.s1, kind @ abi.s2, stride_y @ abi.s3, idx @ abi.s4
 			mp = a0
 			tool = a1
 			kind = a2
 			mem64[stack + frame.k_f] = a3
 			mem64[stack + frame.pitch] = a4
+			mem64[stack + frame.sess_p] = a5
 			t0 = abi0.REGI_OK
 			mem64[stack + frame.rc] = t0
 			t0 = 0
 			mem64[stack + frame.vals_p] = t0
 			mem64[stack + frame.grid_sz] = t0
+			mem64[stack + frame.has_bvh_a] = t0
+			mem64[stack + frame.has_bvh_b] = t0
 
 			// 1. Compute combined AABB
 			a0 = mp
@@ -8692,6 +8971,22 @@ _eval_sdf_mesh_op:
 				mem64[stack + frame.pitch] = r0
 			end
 
+			// Refine pitch for sdf_onion(thick) so thin walls (2*thick) are always cleanly resolved
+			if kind == 2 then
+				a0 = mem64[stack + frame.k_f]
+				a1 = 0
+				invoke fm.cmp_gt
+				if r0 ~= 0 then
+					a0 = mem64[stack + frame.k_f]
+					movi @a1, 0x3FE199999999999A    // 0.55
+					invoke fm.mul
+					a0 := r0
+					a1 = mem64[stack + frame.pitch]
+					invoke fm.min
+					mem64[stack + frame.pitch] = r0
+				end
+			end
+
 			// Pad bbox by |k| + 2.5 * pitch on all sides
 			a0 = mem64[stack + frame.k_f]
 			invoke fm.abs
@@ -8704,7 +8999,7 @@ _eval_sdf_mesh_op:
 			invoke fm.add
 			mem64[stack + frame.db] = r0            // pad
 
-			// Apply pad and compute grid dims [nx, ny, nz] clamped to [4, 20]
+			// Apply pad and compute grid dims [nx, ny, nz] clamped to [4, 48]
 			idx = 0
 			while idx <u 3 do
 				t0 = idx
@@ -8739,8 +9034,8 @@ _eval_sdf_mesh_op:
 				r0 += 2
 				if r0 <s 4 then
 					r0 = 4
-				elseif r0 >s 20 then
-					r0 = 20
+				elseif r0 >s 48 then
+					r0 = 48
 				end
 				addr_stack @a2, frame.dims
 				t0 = idx
@@ -8749,7 +9044,7 @@ _eval_sdf_mesh_op:
 				idx += 1
 			end
 
-			// If any axis hit cap 20, ensure pitch covers full padded span
+			// If any axis hit cap 48, ensure pitch covers full padded span
 			addr_stack @a2, frame.bmax
 			addr_stack @a3, frame.bmin
 			a0 = mem64[a2 + 0]
@@ -8774,7 +9069,7 @@ _eval_sdf_mesh_op:
 			a1 = mem64[stack + frame.da]
 			invoke fm.max
 			a0 := r0
-			movi @a1, 0x4033000000000000            // 19.0
+			movi @a1, 0x4047800000000000            // 47.0
 			invoke fm.div
 			a0 := r0
 			a1 = mem64[stack + frame.pitch]
@@ -8789,6 +9084,7 @@ _eval_sdf_mesh_op:
 			mem64[stack + frame.plane_s] = t0
 			t1 = mem64[a2 + 16]
 			t0 *= t1                                // N
+			mem64[stack + frame.n_cells] = t0
 			a0 = t0
 			a0 <<= 3
 			a1 = t0
@@ -8812,28 +9108,58 @@ _eval_sdf_mesh_op:
 				t0 += r0
 				mem64[stack + frame.vids_p] = t0
 
-				// 4. Sample composed SDF on every grid corner (ix, iy, iz)
-				t0 = 0
-				mem64[stack + frame.iz] = t0
-				addr_stack @a2, frame.dims
-				t1 = mem64[a2 + 16]
-				while t0 <u t1 do
-					a0 = t0
-					invoke fm.from_i64
+				// 4. Build MeshBvh ONCE per input mesh, then sample composed SDF on every grid corner (ix, iy, iz)
+				a0 = mp
+				addr_stack @a1, frame.bvh_a
+				invoke msdf.bvh_build
+				if r0 ~= abi0.REGI_OK then
+					mem64[stack + frame.rc] = r0
+				else
+					t0 = 1
+					mem64[stack + frame.has_bvh_a] = t0
+					if kind ~= 2 then
+						a0 = tool
+						addr_stack @a1, frame.bvh_b
+						invoke msdf.bvh_build
+						if r0 ~= abi0.REGI_OK then
+							mem64[stack + frame.rc] = r0
+						else
+							t0 = 1
+							mem64[stack + frame.has_bvh_b] = t0
+						end
+					end
+				end
+
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					// Precompute 1-Lipschitz scanline skip bounds:
+					//   b_thresh = |k| + pitch; band = |k| + 2 * pitch
+					a0 = mem64[stack + frame.pitch]
+					invoke fm.neg
+					mem64[stack + frame.neg_pitch] = r0
+
+					a0 = mem64[stack + frame.k_f]
+					invoke fm.abs
 					a0 := r0
 					a1 = mem64[stack + frame.pitch]
-					invoke fm.mul
-					addr_stack @a2, frame.bmin
-					a0 := r0
-					a1 = mem64[a2 + 16]
 					invoke fm.add
-					addr_stack @a2, frame.pt
-					mem64[a2 + 16] = r0
+					mem64[stack + frame.b_thresh] = r0
+					a0 := r0
+					invoke fm.neg
+					mem64[stack + frame.neg_b_thresh] = r0
+
+					a0 = mem64[stack + frame.b_thresh]
+					a1 = mem64[stack + frame.pitch]
+					invoke fm.add
+					mem64[stack + frame.band] = r0
+					a0 := r0
+					invoke fm.neg
+					mem64[stack + frame.neg_band] = r0
 
 					t0 = 0
-					mem64[stack + frame.iy] = t0
+					mem64[stack + frame.iz] = t0
 					addr_stack @a2, frame.dims
-					t1 = mem64[a2 + 8]
+					t1 = mem64[a2 + 16]
 					while t0 <u t1 do
 						a0 = t0
 						invoke fm.from_i64
@@ -8842,15 +9168,15 @@ _eval_sdf_mesh_op:
 						invoke fm.mul
 						addr_stack @a2, frame.bmin
 						a0 := r0
-						a1 = mem64[a2 + 8]
+						a1 = mem64[a2 + 16]
 						invoke fm.add
 						addr_stack @a2, frame.pt
-						mem64[a2 + 8] = r0
+						mem64[a2 + 16] = r0
 
 						t0 = 0
-						mem64[stack + frame.ix] = t0
+						mem64[stack + frame.iy] = t0
 						addr_stack @a2, frame.dims
-						t1 = mem64[a2 + 0]
+						t1 = mem64[a2 + 8]
 						while t0 <u t1 do
 							a0 = t0
 							invoke fm.from_i64
@@ -8859,101 +9185,236 @@ _eval_sdf_mesh_op:
 							invoke fm.mul
 							addr_stack @a2, frame.bmin
 							a0 := r0
-							a1 = mem64[a2 + 0]
+							a1 = mem64[a2 + 8]
 							invoke fm.add
 							addr_stack @a2, frame.pt
-							mem64[a2 + 0] = r0
+							mem64[a2 + 8] = r0
 
-							a0 = mp
-							addr_stack @a1, frame.pt
-							addr_stack @a2, frame.hit
-							invoke msdf.eval_mesh
-							mem64[stack + frame.da] = r0
-
-							if kind == 2 then
-								// sdf_onion(thick): |dA| - thick
-								a0 := r0
-								invoke fm.abs
-								a0 := r0
-								a1 = mem64[stack + frame.k_f]
-								invoke fm.sub
-							else
-								a0 = tool
-								addr_stack @a1, frame.pt
-								addr_stack @a2, frame.hit
-								invoke msdf.eval_mesh
-								mem64[stack + frame.db] = r0
-
-								if kind == 0 then
-									// sdf_union(A, B, k): smin(dA, dB, k)
-									a0 = tv.BlendKind.SMOOTH
-									a1 = mem64[stack + frame.da]
-									a2 = mem64[stack + frame.db]
-									a3 = mem64[stack + frame.k_f]
-									a4 = 0
-									a5 = 0
-									invoke sdf._sdf_eval_blend
-								else
-									// sdf_cut(A, B, k): -smin(-dA, dB, k)
-									a0 = mem64[stack + frame.da]
-									invoke fm.neg
-									a1 = r0
-									a0 = tv.BlendKind.SMOOTH
-									a2 = mem64[stack + frame.db]
-									a3 = mem64[stack + frame.k_f]
-									a4 = 0
-									a5 = 0
-									invoke sdf._sdf_eval_blend
-									a0 := r0
-									invoke fm.neg
-								end
-							end
-
-							a1 = r0
-							idx = mem64[stack + frame.iz]
-							t0 = mem64[stack + frame.plane_s]
-							idx *= t0
-							t0 = mem64[stack + frame.iy]
-							t0 *= stride_y
-							idx += t0
-							t0 = mem64[stack + frame.ix]
-							idx += t0
-							idx <<= 3
-							a0 = mem64[stack + frame.vals_p]
-							mem64[a0 + idx] = a1
-
-							t0 = mem64[stack + frame.ix]
-							t0 += 1
+							t0 = 0
 							mem64[stack + frame.ix] = t0
+							mem64[stack + frame.sa] = t0
+							mem64[stack + frame.sb] = t0
 							addr_stack @a2, frame.dims
 							t1 = mem64[a2 + 0]
+							while t0 <u t1 do
+								a0 = t0
+								invoke fm.from_i64
+								a0 := r0
+								a1 = mem64[stack + frame.pitch]
+								invoke fm.mul
+								addr_stack @a2, frame.bmin
+								a0 := r0
+								a1 = mem64[a2 + 0]
+								invoke fm.add
+								addr_stack @a2, frame.pt
+								mem64[a2 + 0] = r0
+
+								// 1-Lipschitz scanline bound for dA (exact everywhere within |dA| <= band)
+								a0 = mem64[stack + frame.sa]
+								a1 = mem64[stack + frame.band]
+								invoke fm.cmp_gt
+								if r0 ~= 0 then
+									a0 = mem64[stack + frame.sa]
+									a1 = mem64[stack + frame.pitch]
+									invoke fm.sub
+									mem64[stack + frame.sa] = r0
+									mem64[stack + frame.da] = r0
+								else
+									a0 = mem64[stack + frame.sa]
+									a1 = mem64[stack + frame.neg_band]
+									invoke fm.cmp_lt
+									if r0 ~= 0 then
+										a0 = mem64[stack + frame.sa]
+										a1 = mem64[stack + frame.pitch]
+										invoke fm.add
+										mem64[stack + frame.sa] = r0
+										mem64[stack + frame.da] = r0
+									elseif kind == 2 then
+										// sdf_onion(|dA| - thick): unsigned BVH2 distance only (O(log T), skips O(T) GWN!)
+										addr_stack @a0, frame.bvh_a
+										addr_stack @a1, frame.pt
+										invoke _eval_bvh_unsigned_dist
+										mem64[stack + frame.sa] = r0
+										mem64[stack + frame.da] = r0
+									else
+										addr_stack @a0, frame.bvh_a
+										addr_stack @a1, frame.pt
+										a2 = 0
+										invoke msdf.bvh_eval
+										mem64[stack + frame.sa] = r0
+										mem64[stack + frame.da] = r0
+									end
+								end
+
+								if kind == 2 then
+									// sdf_onion(thick): |dA| - thick (da is already >= 0!)
+									a0 = mem64[stack + frame.da]
+									a1 = mem64[stack + frame.k_f]
+									invoke fm.sub
+								else
+									// Advance 1-Lipschitz bound sb by 1 pitch toward 0
+									a0 = mem64[stack + frame.sb]
+									a1 = mem64[stack + frame.pitch]
+									invoke fm.cmp_gt
+									if r0 ~= 0 then
+										a0 = mem64[stack + frame.sb]
+										a1 = mem64[stack + frame.pitch]
+										invoke fm.sub
+										mem64[stack + frame.sb] = r0
+									else
+										a0 = mem64[stack + frame.sb]
+										a1 = mem64[stack + frame.neg_pitch]
+										invoke fm.cmp_lt
+										if r0 ~= 0 then
+											a0 = mem64[stack + frame.sb]
+											a1 = mem64[stack + frame.pitch]
+											invoke fm.add
+											mem64[stack + frame.sb] = r0
+										else
+											t0 = 0
+											mem64[stack + frame.sb] = t0
+										end
+									end
+
+									// Exact early skips: CUT with dA >= 0 is always >= dA >= 0; UNION with dA < -band is always < -b_thresh < 0
+									t0 = 0
+									if kind == 1 then
+										a0 = 0
+										a1 = mem64[stack + frame.da]
+										invoke fm.cmp_le
+										t0 = r0
+									else
+										a0 = mem64[stack + frame.da]
+										a1 = mem64[stack + frame.neg_band]
+										invoke fm.cmp_lt
+										t0 = r0
+									end
+
+									if t0 ~= 0 then
+										r0 = mem64[stack + frame.da]
+									else
+										// Check if 1-Lipschitz bound sb already proves |dB| > |k| + pitch
+										a0 = mem64[stack + frame.sb]
+										a1 = mem64[stack + frame.b_thresh]
+										invoke fm.cmp_gt
+										if r0 ~= 0 then
+											t0 = mem64[stack + frame.sb]
+											mem64[stack + frame.db] = t0
+										else
+											a0 = mem64[stack + frame.sb]
+											a1 = mem64[stack + frame.neg_b_thresh]
+											invoke fm.cmp_lt
+											if r0 ~= 0 then
+												t0 = mem64[stack + frame.sb]
+												mem64[stack + frame.db] = t0
+											else
+												addr_stack @a0, frame.bvh_b
+												addr_stack @a1, frame.pt
+												a2 = 0
+												invoke msdf.bvh_eval
+												mem64[stack + frame.sb] = r0
+												mem64[stack + frame.db] = r0
+											end
+										end
+
+										if kind == 0 then
+											// sdf_union(A, B, k): smin(dA, dB, k)
+											a0 = tv.BlendKind.SMOOTH
+											a1 = mem64[stack + frame.da]
+											a2 = mem64[stack + frame.db]
+											a3 = mem64[stack + frame.k_f]
+											a4 = 0
+											a5 = 0
+											invoke sdf._sdf_eval_blend
+										else
+											// sdf_cut(A, B, k): -smin(-dA, dB, k)
+											a0 = mem64[stack + frame.da]
+											invoke fm.neg
+											a1 = r0
+											a0 = tv.BlendKind.SMOOTH
+											a2 = mem64[stack + frame.db]
+											a3 = mem64[stack + frame.k_f]
+											a4 = 0
+											a5 = 0
+											invoke sdf._sdf_eval_blend
+											a0 := r0
+											invoke fm.neg
+										end
+									end
+								end
+
+								a1 = r0
+								idx = mem64[stack + frame.iz]
+								t0 = mem64[stack + frame.plane_s]
+								idx *= t0
+								t0 = mem64[stack + frame.iy]
+								t0 *= stride_y
+								idx += t0
+								t0 = mem64[stack + frame.ix]
+								idx += t0
+								idx <<= 3
+								a0 = mem64[stack + frame.vals_p]
+								mem64[a0 + idx] = a1
+
+								t0 = mem64[stack + frame.ix]
+								t0 += 1
+								mem64[stack + frame.ix] = t0
+								addr_stack @a2, frame.dims
+								t1 = mem64[a2 + 0]
+							end
+							t0 = mem64[stack + frame.iy]
+							t0 += 1
+							mem64[stack + frame.iy] = t0
+							addr_stack @a2, frame.dims
+							t1 = mem64[a2 + 8]
 						end
-						t0 = mem64[stack + frame.iy]
+						t0 = mem64[stack + frame.iz]
 						t0 += 1
-						mem64[stack + frame.iy] = t0
+						mem64[stack + frame.iz] = t0
 						addr_stack @a2, frame.dims
-						t1 = mem64[a2 + 8]
+						t1 = mem64[a2 + 16]
 					end
-					t0 = mem64[stack + frame.iz]
-					t0 += 1
-					mem64[stack + frame.iz] = t0
-					addr_stack @a2, frame.dims
-					t1 = mem64[a2 + 16]
 				end
 
-				// 5. Surface Nets: emit 1 dual vertex per sign-changing cell (centroid of cell center), then build_dual_quads!
-				t0 = mem32[mp + abi0.EditMesh.mat_rgba]
-				mem64[stack + frame.m_rgba] = t0
-				t0 = mem32[mp + abi0.EditMesh.mat_mr]
-				mem64[stack + frame.m_mr] = t0
+				// Free BVHs immediately after sampling loop
+				t0 = mem64[stack + frame.has_bvh_b]
+				if t0 ~= 0 then
+					addr_stack @a0, frame.bvh_b
+					invoke msdf.bvh_free
+				end
+				t0 = mem64[stack + frame.has_bvh_a]
+				if t0 ~= 0 then
+					addr_stack @a0, frame.bvh_a
+					invoke msdf.bvh_free
+				end
 
-				addr_stack @a0, frame.tmp_m
-				movi @a1, 8192
-				movi @a2, 16384
-				invoke em.init
-				if r0 ~= 0 then
-					mem64[stack + frame.rc] = r0
-				else
+				// 4b. Enforce Q3 manifold sign topology before dual meshing (eliminates non-manifold pinches!)
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					a0 = mem64[stack + frame.vals_p]
+					addr_stack @a1, frame.dims
+					invoke sdf.enforce_manifold_q3
+
+					// 5. Surface Nets: emit 1 dual vertex per sign-changing cell (centroid of cell center), then build_dual_quads!
+					t0 = mem32[mp + abi0.EditMesh.mat_rgba]
+					mem64[stack + frame.m_rgba] = t0
+					t0 = mem32[mp + abi0.EditMesh.mat_mr]
+					mem64[stack + frame.m_mr] = t0
+
+					a1 = mem64[stack + frame.n_cells]
+					a1 >>= 1
+					movi @t0, 8192
+					if a1 <u t0 then
+						a1 = t0
+					end
+					a2 = a1
+					t0 = 3
+					a2 *= t0
+					addr_stack @a0, frame.tmp_m
+					invoke em.init
+					if r0 ~= 0 then
+						mem64[stack + frame.rc] = r0
+					else
 					t0 = 0
 					mem64[stack + frame.iz] = t0
 					addr_stack @a2, frame.dims
@@ -9152,6 +9613,51 @@ _eval_sdf_mesh_op:
 						t0 = abi0.REGI_ERR_INVAL
 						mem64[stack + frame.rc] = t0
 					else
+						// Free previous owned, unshared, uncommitted MeshExtra before overwriting mp
+						t0 = mem32[mp + abi0.EditMesh.flags]
+						t1 = t0
+						t1 &= abi0.MESH_FLAG_HAS_EXTRA
+						if t1 ~= 0 then
+							t1 = t0
+							t1 &= (abi0.MESH_FLAG_BORROWED_EXTRA | abi0.MESH_FLAG_COMMITTED)
+							if t1 == 0 then
+								a3 = mem64[mp + abi0.EditMesh.name_off]
+								if a3 ~= 0 then
+									a0 = mem64[stack + frame.sess_p]
+									if a0 ~= 0 then
+										t1 = mem32[a0 + EvalSession.alloc_count]
+										a0 = mem64[a0 + EvalSession.alloc_ptr]
+										if a0 ~= 0 then
+											t0 = 0
+											while t0 <u t1 do
+												a1 = t0
+												a1 <<= 3
+												a1 = mem64[a0 + a1]
+												if a1 ~= 0 then
+													if a1 ~= mp then
+														a2 = mem32[a1 + abi0.EditMesh.flags]
+														a2 &= abi0.MESH_FLAG_HAS_EXTRA
+														if a2 ~= 0 then
+															a2 = mem64[a1 + abi0.EditMesh.name_off]
+															if a2 == a3 then
+																a3 = 0
+																break
+															end
+														end
+													end
+												end
+												t0 += 1
+											end
+										end
+									end
+									if a3 ~= 0 then
+										a0 = a3
+										invoke _eval_free_extra
+									end
+								end
+							end
+						end
+
 						a0 = mp
 						invoke em.free
 						a0 = mp
@@ -9163,6 +9669,7 @@ _eval_sdf_mesh_op:
 						t0 = mem64[stack + frame.m_mr]
 						mem32[mp + abi0.EditMesh.mat_mr] = t0:32
 					end
+				end
 				end
 
 				a0 = mem64[stack + frame.vals_p]
@@ -9318,6 +9825,11 @@ _eval_prim_or_ident:
 												mem64[stack + frame.status] = r0
 												t0 = 2
 												mem64[stack + frame.ekind] = t0
+											else
+												t0 = mem32[mp + abi0.EditMesh.flags]
+												movi @t1, 0xFFFFFFF7        // clear MESH_FLAG_BORROWED_EXTRA
+												t0 &= t1
+												mem32[mp + abi0.EditMesh.flags] = t0:32
 											end
 										else
 											mem64[stack + frame.arg_v0] = t0
@@ -9956,10 +10468,15 @@ _eval_prim_or_ident:
 							t0 = 2
 							mem64[stack + frame.ekind] = t0
 						else
-							// Freshly cloned mesh is NOT committed yet!
+							// Freshly cloned mesh is NOT committed yet; mark borrowed MeshExtra if HAS_EXTRA!
 							t0 = mem32[mp + abi0.EditMesh.flags]
 							movi @t1, 0xFFFFFFFB        // clear MESH_FLAG_COMMITTED
 							t0 &= t1
+							t1 = t0
+							t1 &= abi0.MESH_FLAG_HAS_EXTRA
+							if t1 ~= 0 then
+								t0 |= abi0.MESH_FLAG_BORROWED_EXTRA
+							end
 							mem32[mp + abi0.EditMesh.flags] = t0:32
 						end
 					end
@@ -10438,6 +10955,7 @@ _eval_pipe_op_non_csg:
 													a2 = 2
 													a3 = mem64[stack + frame.arg_v0]
 													a4 = mem64[stack + frame.arg_v1]
+													a5 = sess
 													invoke _eval_sdf_mesh_op
 													if r0 ~= abi0.REGI_OK then
 														mem64[stack + frame.status] = r0
@@ -12315,6 +12833,7 @@ _eval_full_pipe:
 									a2 = mem64[stack + frame.sdf_kind]
 									a3 = mem64[stack + frame.arg_v0]
 									a4 = mem64[stack + frame.arg_v1]
+									a5 = sess
 									invoke _eval_sdf_mesh_op
 									mem64[stack + frame.status] = r0
 									addr_stack @a0, frame.tool_mesh
@@ -13936,7 +14455,7 @@ run_script:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur: u8[32], sub_cur: u8[32], spv: u8[24], ua: u8[80], inv_a: u8[96], tmp_rev: u8[128], h_geo: u8[16], h_mat: u8[16], mvals: u64[8], muks: u8[8], lhs_p: u64, lhs_l: u64, kw_p: u64, kw_l: u64, arg_v0: u64, arg_v1: u64, arg_cnt: u64, cur_mesh: u64, cur_intent: u64, status: i64, err_kind: u64, tmp_a: u64, tmp_b: u64, snap_unit_scale: u64, snap_var_count: u64, snap_vars_p: u64, snap_vars_sz: u64, snap_alloc_count: u64, snap_macro_cnt: u64, mac_p: u64, var_uk: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur: u8[32], sub_cur: u8[32], spv: u8[24], ua: u8[80], inv_a: u8[96], tmp_rev: u8[128], h_geo: u8[16], h_mat: u8[16], mvals: u64[8], muks: u8[8], lhs_p: u64, lhs_l: u64, kw_p: u64, kw_l: u64, arg_v0: u64, arg_v1: u64, arg_cnt: u64, cur_mesh: u64, cur_intent: u64, status: i64, err_kind: u64, tmp_a: u64, tmp_b: u64, snap_unit_scale: u64, snap_var_count: u64, snap_vars_p: u64, snap_vars_sz: u64, snap_alloc_count: u64, snap_macro_cnt: u64, snap_macros_p: u64, snap_macros_sz: u64, mac_p: u64, var_uk: u64), align 16
 			let sess @ abi.s0, tx @ abi.s1, outb @ abi.s2, curp @ abi.s3, mp @ abi.s4
 			sess = a0
 			tx = a1
@@ -13959,10 +14478,36 @@ run_script:
 			mem64[stack + frame.snap_vars_p] = t0
 			mem64[stack + frame.snap_vars_sz] = t0
 			mem64[stack + frame.snap_macro_cnt] = t0
+			mem64[stack + frame.snap_macros_p] = t0
+			mem64[stack + frame.snap_macros_sz] = t0
 			t0 = mem64[sess + EvalSession.macros_ptr]
 			if t0 ~= 0 then
 				t1 = mem64[t0 + EvalMacroTable.count]
 				mem64[stack + frame.snap_macro_cnt] = t1
+				if t1 >u 0 then
+					a2 = t1
+					a1 = EvalMacro.SIZE
+					a2 *= a1
+					a0 = a2
+					a0 += 4095
+					movi @t1, 0xFFFFFFFFFFFFF000
+					a0 &= t1
+					mem64[stack + frame.snap_macros_sz] = a0
+					invoke vm.alloc_rw
+					if r0 == 0 then
+						t0 = abi0.REGI_ERR_OOM
+						mem64[stack + frame.status] = t0
+					else
+						mem64[stack + frame.snap_macros_p] = r0
+						a0 := r0
+						t0 = mem64[sess + EvalSession.macros_ptr]
+						a1 = mem64[t0 + EvalMacroTable.entries_ptr]
+						a2 = mem64[stack + frame.snap_macro_cnt]
+						t1 = EvalMacro.SIZE
+						a2 *= t1
+						invoke mem.copy
+					end
+				end
 			end
 
 			// Snapshot unit_scale, let variables (separate dynamic mmap so session_snapshot stays intact!), and alloc_count
@@ -15044,11 +15589,26 @@ run_script:
 				mem64[stack + frame.cur_mesh] = t0
 				mem32[sess + EvalSession.local_count] = t0:32
 
-				// Restore snapshotted unit_scale, let variables, and macro count atomically!
+				// Restore snapshotted unit_scale, let variables, and macros (count + entries) atomically!
 				t0 = mem64[sess + EvalSession.macros_ptr]
 				if t0 ~= 0 then
 					t1 = mem64[stack + frame.snap_macro_cnt]
 					mem64[t0 + EvalMacroTable.count] = t1
+					if t1 >u 0 then
+						a1 = mem64[stack + frame.snap_macros_p]
+						if a1 ~= 0 then
+							a0 = mem64[t0 + EvalMacroTable.entries_ptr]
+							a2 = t1
+							t1 = EvalMacro.SIZE
+							a2 *= t1
+							invoke mem.copy
+						end
+					end
+				end
+				a0 = mem64[stack + frame.snap_macros_p]
+				if a0 ~= 0 then
+					a1 = mem64[stack + frame.snap_macros_sz]
+					invoke vm.free
 				end
 				t0 = mem64[stack + frame.snap_unit_scale]
 				mem64[sess + EvalSession.unit_scale] = t0
@@ -15121,10 +15681,15 @@ run_script:
 				addr_stack @a1, frame.spv
 				invoke store.tx_savepoint_drop
 
-				// Free per-script vars snapshot mmap
+				// Free per-script vars & macros snapshot mmaps
 				a0 = mem64[stack + frame.snap_vars_p]
 				if a0 ~= 0 then
 					a1 = mem64[stack + frame.snap_vars_sz]
+					invoke vm.free
+				end
+				a0 = mem64[stack + frame.snap_macros_p]
+				if a0 ~= 0 then
+					a1 = mem64[stack + frame.snap_macros_sz]
 					invoke vm.free
 				end
 

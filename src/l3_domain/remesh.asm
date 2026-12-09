@@ -1780,7 +1780,14 @@ decimate_qem:
 			mem64[ctxp + DecimCtx.tc] = t1
 			mem64[ctxp + DecimCtx.alive_tc] = t1
 
-			if t0 == 0 then
+			// Validate cell_size > 0.0 and finite (not 0, negative, NaN, or Inf)
+			a0 = mem64[stack + frame.step]
+			movi @a1, 0x7FF0000000000000
+			if a0 == 0 then
+				r0 = abi0.REGI_ERR_INVAL
+			elseif a0 >=u a1 then
+				r0 = abi0.REGI_ERR_INVAL
+			elseif t0 == 0 then
 				r0 = abi0.REGI_OK
 			elseif t1 == 0 then
 				r0 = abi0.REGI_OK

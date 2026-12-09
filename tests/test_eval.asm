@@ -97,6 +97,14 @@ contract _test_w6a
 	stack_net 0
 end
 
+contract _test_w7a
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 7936
+	stack_net 0
+end
+
 align 16
 emit elf_exe.start_main(entry_fn=run_tests)
 
@@ -369,16 +377,26 @@ run_tests:
 																						if r0 ~= 0 then
 																							// propagate exact subtest error code (140..169)
 																						else
+																							// ==== Script 13 (Wave 7A regressions): BVH-cached manifold sdf_cut/sdf_onion, atomic macro redefine rollback, dynamic decimate cap & cell<=0 reject, MESH_FLAG_BORROWED_EXTRA UAF protection ====
 																							a0 = sess
-																							invoke ev.session_destroy
-																							a0 = st
-																							invoke store.destroy
-																							a0 = 1
-																							addr @a1, s_pass
-																							addr @a2, s_pass_end
-																							a2 -= a1
-																							invoke linux.write_all
-																							r0 = 0
+																							a1 = st
+																							a2 = tx
+																							a3 = outb
+																							invoke _test_w7a
+																							if r0 ~= 0 then
+																								// propagate exact subtest error code (170..199)
+																							else
+																								a0 = sess
+																								invoke ev.session_destroy
+																								a0 = st
+																								invoke store.destroy
+																								a0 = 1
+																								addr @a1, s_pass
+																								addr @a2, s_pass_end
+																								a2 -= a1
+																								invoke linux.write_all
+																								r0 = 0
+																							end
 																						end
 																					end
 																				end
@@ -3260,6 +3278,789 @@ _test_w6a:
 		ret
 	end
 
+// _test_w7a(arg0=*EvalSession, arg1=*Store, arg2=*StoreTx, arg3=*ByteBuf) -> ret0=0 on pass, 170..199 on fail
+align 4
+_test_w7a:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(inv: u8[96], rev_p: u64, ex_p: u64, errc: u64), align 16
+			let sess @ abi.s0, st @ abi.s1, tx @ abi.s2, outb @ abi.s3, mp @ abi.s4
+			tx = a2
+			outb = a3
+			addr @st, g_store2
+			addr @sess, g_sess_w7
+			t0 = 0
+			mem64[stack + frame.errc] = t0
+			mem64[stack + frame.ex_p] = t0
+
+			a0 = st
+			a1 = 4096
+			invoke store.init
+			a0 = sess
+			a1 = st
+			a2 = 4096
+			invoke ev.session_init
+
+			// 1a. Repro #1: units mm; A = sdf.box(20,20,10) | sdf_cut(sdf.cyl(4,20), 1); ?observe() -> WT=ok NM=0 B=0
+			a0 = outb
+			invoke bb.reset
+			a0 = st
+			a1 = tx
+			movi @a2, store.ANY_BASE
+			invoke store.tx_begin
+			a0 = sess
+			a1 = tx
+			addr @a2, s_w7a_cut
+			addr @a3, s_w7a_cut_end
+			a3 -= a2
+			a4 = outb
+			invoke ev.run_script
+			if r0 ~= 0 then
+				t0 = 170
+				mem64[stack + frame.errc] = t0
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			else
+				a0 = st
+				a1 = tx
+				invoke store.tx_commit
+				if r1 ~= 0 then
+					t0 = 171
+					mem64[stack + frame.errc] = t0
+				else
+					a0 := r0
+					addr @a1, s_n_w7a_a
+					a2 = 1
+					invoke store.find_by_name
+					if r0 == 0 then
+						t0 = 172
+						mem64[stack + frame.errc] = t0
+					else
+						mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+						a0 = mp
+						addr_stack @a1, frame.inv
+						invoke em.compute_invariants
+						addr_stack @a2, frame.inv
+						t0 = mem32[a2 + abi0.MeshInvariants.watertight]
+						t1 = mem32[a2 + abi0.MeshInvariants.nm_edges]
+						a0 = mem32[a2 + abi0.MeshInvariants.b_edges]
+						if t0 ~= 1 then
+							t0 = 173
+							mem64[stack + frame.errc] = t0
+						elseif t1 ~= 0 then
+							t0 = 173
+							mem64[stack + frame.errc] = t0
+						elseif a0 ~= 0 then
+							t0 = 173
+							mem64[stack + frame.errc] = t0
+						end
+					end
+				end
+			end
+
+			// 1b. Repro #2: units mm; A = sdf.sphere(12) | sdf_onion(2); ?observe() -> WT=ok NM=0 B=0
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w7a_onion1
+				addr @a3, s_w7a_onion1_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				if r0 ~= 0 then
+					t0 = 174
+					mem64[stack + frame.errc] = t0
+					a0 = st
+					a1 = tx
+					invoke store.tx_abort
+				else
+					a0 = st
+					a1 = tx
+					invoke store.tx_commit
+					if r1 ~= 0 then
+						t0 = 175
+						mem64[stack + frame.errc] = t0
+					else
+						a0 := r0
+						addr @a1, s_n_w7a_a
+						a2 = 1
+						invoke store.find_by_name
+						if r0 == 0 then
+							t0 = 176
+							mem64[stack + frame.errc] = t0
+						else
+							mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+							a0 = mp
+							addr_stack @a1, frame.inv
+							invoke em.compute_invariants
+							addr_stack @a2, frame.inv
+							t0 = mem32[a2 + abi0.MeshInvariants.watertight]
+							t1 = mem32[a2 + abi0.MeshInvariants.nm_edges]
+							a0 = mem32[a2 + abi0.MeshInvariants.b_edges]
+							if t0 ~= 1 then
+								t0 = 177
+								mem64[stack + frame.errc] = t0
+							elseif t1 ~= 0 then
+								t0 = 177
+								mem64[stack + frame.errc] = t0
+							elseif a0 ~= 0 then
+								t0 = 177
+								mem64[stack + frame.errc] = t0
+							end
+						end
+					end
+				end
+			end
+
+			// 1c. Repro #3: units mm; A = sphere(12) | sdf_onion(2); ?observe() -> WT=ok NM=0 B=0
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w7a_onion2
+				addr @a3, s_w7a_onion2_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				if r0 ~= 0 then
+					t0 = 178
+					mem64[stack + frame.errc] = t0
+					a0 = st
+					a1 = tx
+					invoke store.tx_abort
+				else
+					a0 = st
+					a1 = tx
+					invoke store.tx_commit
+					if r1 ~= 0 then
+						t0 = 179
+						mem64[stack + frame.errc] = t0
+					else
+						a0 := r0
+						addr @a1, s_n_w7a_a
+						a2 = 1
+						invoke store.find_by_name
+						if r0 == 0 then
+							t0 = 180
+							mem64[stack + frame.errc] = t0
+						else
+							mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+							a0 = mp
+							addr_stack @a1, frame.inv
+							invoke em.compute_invariants
+							addr_stack @a2, frame.inv
+							t0 = mem32[a2 + abi0.MeshInvariants.watertight]
+							t1 = mem32[a2 + abi0.MeshInvariants.nm_edges]
+							a0 = mem32[a2 + abi0.MeshInvariants.b_edges]
+							if t0 ~= 1 then
+								t0 = 181
+								mem64[stack + frame.errc] = t0
+							elseif t1 ~= 0 then
+								t0 = 181
+								mem64[stack + frame.errc] = t0
+							elseif a0 ~= 0 then
+								t0 = 181
+								mem64[stack + frame.errc] = t0
+							end
+						end
+					end
+				end
+			end
+
+			// 1d. Repro #4: units mm; A = sdf.box(10,10,10) | sdf_cut(sdf.box(30,30,30), 1); ?observe() -> fast REGI_ERR_INVAL (empty)
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w7a_cut_empty
+				addr @a3, s_w7a_cut_empty_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					t0 = 182
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
+			// 2. Blocking #4: Atomic rollback of redefined def macros (run_script + session_snapshot/restore)
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w7a_mac_def
+				addr @a3, s_w7a_mac_def_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				if r0 ~= 0 then
+					t0 = 183
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				// Failing script redefines f(x) = x + 100 -> must roll back!
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w7a_mac_fail
+				addr @a3, s_w7a_mac_fail_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				if r0 == 0 then
+					t0 = 184
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				// Verify f(9) == 10.0 (not 109.0!)
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w7a_mac_use
+				addr @a3, s_w7a_mac_use_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				if r0 ~= 0 then
+					t0 = 185
+					mem64[stack + frame.errc] = t0
+					a0 = st
+					a1 = tx
+					invoke store.tx_abort
+				else
+					a0 = st
+					a1 = tx
+					invoke store.tx_commit
+					if r1 ~= 0 then
+						t0 = 185
+						mem64[stack + frame.errc] = t0
+					else
+						a0 := r0
+						addr @a1, s_n_w7mac
+						a2 = 5
+						invoke store.find_by_name
+						if r0 == 0 then
+							t0 = 185
+							mem64[stack + frame.errc] = t0
+						else
+							mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+							a0 = mp
+							addr_stack @a1, frame.inv
+							invoke em.compute_invariants
+							addr_stack @t0, frame.inv
+							a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
+							a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
+							invoke fm.sub
+							a0 := r0
+							movi @a1, 0x4024000000000000 // 10.0
+							invoke fm.sub
+							a0 := r0
+							invoke fm.abs
+							a0 := r0
+							movi @a1, 0x3EB0C6F7A0B5ED8D // 1e-6
+							invoke fm.cmp_lt
+							if r0 == 0 then
+								t0 = 186
+								mem64[stack + frame.errc] = t0
+							end
+						end
+					end
+				end
+			end
+
+			// 2b. Verify session_snapshot / session_restore also restores redefined macros!
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = sess
+				invoke ev.session_snapshot
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w7a_mac_redef
+				addr @a3, s_w7a_mac_redef_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+				a0 = sess
+				invoke ev.session_restore
+
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w7a_mac_use
+				addr @a3, s_w7a_mac_use_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				if r0 ~= 0 then
+					t0 = 187
+					mem64[stack + frame.errc] = t0
+					a0 = st
+					a1 = tx
+					invoke store.tx_abort
+				else
+					a0 = st
+					a1 = tx
+					invoke store.tx_commit
+					if r1 ~= 0 then
+						t0 = 187
+						mem64[stack + frame.errc] = t0
+					else
+						a0 := r0
+						addr @a1, s_n_w7mac
+						a2 = 5
+						invoke store.find_by_name
+						mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+						a0 = mp
+						addr_stack @a1, frame.inv
+						invoke em.compute_invariants
+						addr_stack @t0, frame.inv
+						a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
+						a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
+						invoke fm.sub
+						a0 := r0
+						movi @a1, 0x4024000000000000 // 10.0
+						invoke fm.sub
+						a0 := r0
+						invoke fm.abs
+						a0 := r0
+						movi @a1, 0x3EB0C6F7A0B5ED8D
+						invoke fm.cmp_lt
+						if r0 == 0 then
+							t0 = 187
+							mem64[stack + frame.errc] = t0
+						end
+					end
+				end
+			end
+
+			// 3. Should-Fix #6: Dynamic decimate cap (>9k verts!) & reject decimate(-1) / decimate(0)
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w7a_dec_hi
+				addr @a3, s_w7a_dec_hi_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				if r0 ~= 0 then
+					t0 = 188
+					mem64[stack + frame.errc] = t0
+					a0 = st
+					a1 = tx
+					invoke store.tx_abort
+				else
+					a0 = st
+					a1 = tx
+					invoke store.tx_commit
+					if r1 ~= 0 then
+						t0 = 188
+						mem64[stack + frame.errc] = t0
+					else
+						a0 := r0
+						addr @a1, s_n_w7dec
+						a2 = 5
+						invoke store.find_by_name
+						if r0 == 0 then
+							t0 = 189
+							mem64[stack + frame.errc] = t0
+						else
+							mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+							t0 = mem32[mp + abi0.EditMesh.vert_count]
+							movi @t1, 9000
+							if t0 <=u t1 then
+								t0 = 189
+								mem64[stack + frame.errc] = t0
+							else
+								a0 = mp
+								addr_stack @a1, frame.inv
+								invoke em.compute_invariants
+								addr_stack @a2, frame.inv
+								t0 = mem32[a2 + abi0.MeshInvariants.watertight]
+								t1 = mem32[a2 + abi0.MeshInvariants.nm_edges]
+								a0 = mem32[a2 + abi0.MeshInvariants.b_edges]
+								if t0 ~= 1 then
+									t0 = 190
+									mem64[stack + frame.errc] = t0
+								elseif t1 ~= 0 then
+									t0 = 190
+									mem64[stack + frame.errc] = t0
+								elseif a0 ~= 0 then
+									t0 = 190
+									mem64[stack + frame.errc] = t0
+								end
+							end
+						end
+					end
+				end
+			end
+
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w7a_dec_neg
+				addr @a3, s_w7a_dec_neg_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					t0 = 191
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
+			// 4. Blocking #1 & Should-Fix #7: MESH_FLAG_BORROWED_EXTRA on clones + isolated session Variants A/B/C + sdf_onion MeshExtra guard
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w7a_uv_src
+				addr @a3, s_w7a_uv_src_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				if r0 ~= 0 then
+					t0 = 192
+					mem64[stack + frame.errc] = t0
+					a0 = st
+					a1 = tx
+					invoke store.tx_abort
+				else
+					a0 = st
+					a1 = tx
+					invoke store.tx_commit
+					if r1 ~= 0 then
+						t0 = 192
+						mem64[stack + frame.errc] = t0
+					else
+						mem64[stack + frame.rev_p] = r0
+						a0 := r0
+						invoke ev.session_mark_committed
+
+						// Verify W7UvSrc owns MeshExtra (HAS_EXTRA=1, BORROWED_EXTRA=0, vert_count==36)
+						a0 = mem64[stack + frame.rev_p]
+						addr @a1, s_n_w7uvs
+						a2 = 7
+						invoke store.find_by_name
+						if r0 == 0 then
+							t0 = 193
+							mem64[stack + frame.errc] = t0
+						else
+							mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+							t0 = mem32[mp + abi0.EditMesh.flags]
+							t1 = t0
+							t1 &= abi0.MESH_FLAG_HAS_EXTRA
+							a0 = t0
+							a0 &= abi0.MESH_FLAG_BORROWED_EXTRA
+							if t1 == 0 then
+								t0 = 193
+								mem64[stack + frame.errc] = t0
+							elseif a0 ~= 0 then
+								t0 = 193
+								mem64[stack + frame.errc] = t0
+							else
+								t0 = mem64[mp + abi0.EditMesh.name_off]
+								mem64[stack + frame.ex_p] = t0
+								if t0 == 0 then
+									t0 = 193
+									mem64[stack + frame.errc] = t0
+								end
+							end
+						end
+
+						// Verify W7UvCln has MESH_FLAG_BORROWED_EXTRA set and shares name_off
+						t0 = mem64[stack + frame.errc]
+						if t0 == 0 then
+							a0 = mem64[stack + frame.rev_p]
+							addr @a1, s_n_w7uvc
+							a2 = 7
+							invoke store.find_by_name
+							if r0 == 0 then
+								t0 = 194
+								mem64[stack + frame.errc] = t0
+							else
+								mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+								t0 = mem32[mp + abi0.EditMesh.flags]
+								t0 &= abi0.MESH_FLAG_BORROWED_EXTRA
+								t1 = mem64[mp + abi0.EditMesh.name_off]
+								a0 = mem64[stack + frame.ex_p]
+								if t0 == 0 then
+									t0 = 194
+									mem64[stack + frame.errc] = t0
+								elseif t1 ~= a0 then
+									t0 = 194
+									mem64[stack + frame.errc] = t0
+								end
+							end
+						end
+
+						// Test isolated session g_sess2: Variants A (_tmp), B (uv_unwrap), C (rollback), and sdf_onion on borrowed + owned MeshExtra
+						t0 = mem64[stack + frame.errc]
+						if t0 == 0 then
+							addr @a0, g_sess2
+							a1 = st
+							a2 = 4096
+							invoke ev.session_init
+							if r0 ~= 0 then
+								t0 = 195
+								mem64[stack + frame.errc] = t0
+							else
+								addr @a0, g_sess2
+								a1 = sess
+								invoke ev.session_copy_vars
+
+								// Variant A: _tmp = W7UvSrc | move(...) -> reclaimed at end of run_script; W7UvSrc MeshExtra MUST stay intact!
+								a0 = outb
+								invoke bb.reset
+								a0 = st
+								a1 = tx
+								movi @a2, store.ANY_BASE
+								invoke store.tx_begin
+								addr @a0, g_sess2
+								a1 = tx
+								addr @a2, s_w7a_var_a
+								addr @a3, s_w7a_var_a_end
+								a3 -= a2
+								a4 = outb
+								invoke ev.run_script
+								if r0 ~= 0 then
+									t0 = 195
+									mem64[stack + frame.errc] = t0
+								end
+								a0 = st
+								a1 = tx
+								invoke store.tx_abort
+
+								t0 = mem64[stack + frame.errc]
+								if t0 == 0 then
+									a0 = mem64[stack + frame.ex_p]
+									t0 = mem32[a0 + abi0.MeshExtra.vert_count]
+									if t0 ~= 36 then
+										t0 = 196
+										mem64[stack + frame.errc] = t0
+									end
+								end
+
+								// Variant B: W7UvB = W7UvSrc | uv_unwrap() -> new owned MeshExtra (BORROWED_EXTRA=0); W7UvSrc MeshExtra MUST stay intact!
+								t0 = mem64[stack + frame.errc]
+								if t0 == 0 then
+									a0 = outb
+									invoke bb.reset
+									a0 = st
+									a1 = tx
+									movi @a2, store.ANY_BASE
+									invoke store.tx_begin
+									addr @a0, g_sess2
+									a1 = tx
+									addr @a2, s_w7a_var_b
+									addr @a3, s_w7a_var_b_end
+									a3 -= a2
+									a4 = outb
+									invoke ev.run_script
+									if r0 ~= 0 then
+										t0 = 196
+										mem64[stack + frame.errc] = t0
+									end
+									a0 = st
+									a1 = tx
+									invoke store.tx_abort
+									t0 = mem64[stack + frame.errc]
+									if t0 == 0 then
+										a0 = mem64[stack + frame.ex_p]
+										t0 = mem32[a0 + abi0.MeshExtra.vert_count]
+										if t0 ~= 36 then
+											t0 = 197
+											mem64[stack + frame.errc] = t0
+										end
+									end
+								end
+
+								// Variant C: failed staged script cloning W7UvSrc -> rollback; W7UvSrc MeshExtra MUST stay intact!
+								t0 = mem64[stack + frame.errc]
+								if t0 == 0 then
+									a0 = outb
+									invoke bb.reset
+									a0 = st
+									a1 = tx
+									movi @a2, store.ANY_BASE
+									invoke store.tx_begin
+									addr @a0, g_sess2
+									a1 = tx
+									addr @a2, s_w7a_var_c
+									addr @a3, s_w7a_var_c_end
+									a3 -= a2
+									a4 = outb
+									invoke ev.run_script
+									if r0 == 0 then
+										t0 = 197
+										mem64[stack + frame.errc] = t0
+									end
+									a0 = st
+									a1 = tx
+									invoke store.tx_abort
+									t0 = mem64[stack + frame.errc]
+									if t0 == 0 then
+										a0 = mem64[stack + frame.ex_p]
+										t0 = mem32[a0 + abi0.MeshExtra.vert_count]
+										if t0 ~= 36 then
+											t0 = 198
+											mem64[stack + frame.errc] = t0
+										end
+									end
+								end
+
+								// Should-Fix #7: sdf_onion on W7UvSrc (borrowed) AND on owned uv_unwrap() mesh -> zero UAF, zero leak!
+								t0 = mem64[stack + frame.errc]
+								if t0 == 0 then
+									a0 = outb
+									invoke bb.reset
+									a0 = st
+									a1 = tx
+									movi @a2, store.ANY_BASE
+									invoke store.tx_begin
+									addr @a0, g_sess2
+									a1 = tx
+									addr @a2, s_w7a_uv_onion
+									addr @a3, s_w7a_uv_onion_end
+									a3 -= a2
+									a4 = outb
+									invoke ev.run_script
+									if r0 ~= 0 then
+										t0 = 198
+										mem64[stack + frame.errc] = t0
+									end
+									a0 = st
+									a1 = tx
+									invoke store.tx_abort
+									t0 = mem64[stack + frame.errc]
+									if t0 == 0 then
+										a0 = mem64[stack + frame.ex_p]
+										t0 = mem32[a0 + abi0.MeshExtra.vert_count]
+										if t0 ~= 36 then
+											t0 = 199
+											mem64[stack + frame.errc] = t0
+										end
+									end
+								end
+
+								addr @a0, g_sess2
+								invoke ev.session_destroy
+								t0 = mem64[stack + frame.errc]
+								if t0 == 0 then
+									a0 = mem64[stack + frame.ex_p]
+									t0 = mem32[a0 + abi0.MeshExtra.vert_count]
+									if t0 ~= 36 then
+										t0 = 199
+										mem64[stack + frame.errc] = t0
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+
+			a0 = sess
+			invoke ev.session_destroy
+			a0 = st
+			invoke store.destroy
+			r0 = mem64[stack + frame.errc]
+		end
+		ret
+	end
+
 emit mem.text
 emit strings.text
 emit atom.text
@@ -3510,7 +4311,47 @@ s_w6a_cv_src_end:
 s_w6a_cv_use:      byte "W6Copied = box(w6_dbl(w6_k), 1, 1)"
 s_w6a_cv_use_end:
 
-s_pass: byte "PASS: test_eval (Regigigas script units/let/_tmp/pipelines/?observe/?lint/?clearance + strict rollback + P0 relet/truncated + parens/sci/dotted/hex/seg/axis/fill/swirl/uv + M1C dimless/named/math/pbr/rollback/40parts/560evals + W4B dim-units/deg-rad/+fn/100vars/del/seams/at-bool/?section/?features/snapshot + W5C flange-g7/pipe/gear/revolve/extrude2d/loft/def-macros/sdf.*/sdf_union-cut-onion/mirror-y/bend/array3d + W6A section-boundary/L-sym/uv-repeat/strict-parse/committed-restore/copy-vars)\n"
+s_n_w7a_a:         byte "A"
+s_n_w7mac:         byte "W7Mac"
+s_n_w7dec:         byte "W7Dec"
+s_n_w7uvs:         byte "W7UvSrc"
+s_n_w7uvc:         byte "W7UvCln"
+
+s_w7a_cut:         byte "units mm; A = sdf.box(20, 20, 10) | sdf_cut(sdf.cyl(4, 20), 1); ?observe()"
+s_w7a_cut_end:
+s_w7a_onion1:      byte "units mm; A = sdf.sphere(12) | sdf_onion(2); ?observe()"
+s_w7a_onion1_end:
+s_w7a_onion2:      byte "units mm; A = sphere(12) | sdf_onion(2); ?observe()"
+s_w7a_onion2_end:
+s_w7a_cut_empty:   byte "units mm; A = sdf.box(10, 10, 10) | sdf_cut(sdf.box(30, 30, 30), 1); ?observe()"
+s_w7a_cut_empty_end:
+
+s_w7a_mac_def:     byte "units m; def f(x) = x + 1"
+s_w7a_mac_def_end:
+s_w7a_mac_fail:    byte "def f(x) = x + 100; W7BadMac = plane(1, 1)"
+s_w7a_mac_fail_end:
+s_w7a_mac_redef:   byte "def f(x) = x + 200"
+s_w7a_mac_redef_end:
+s_w7a_mac_use:     byte "units m; W7Mac = box(f(9), 1, 1)"
+s_w7a_mac_use_end:
+
+s_w7a_dec_hi:      byte "units mm; W7Dec = sphere(10) | subsurf() | subsurf() | subsurf() | decimate(0.1)"
+s_w7a_dec_hi_end:
+s_w7a_dec_neg:     byte "units mm; W7BadDec = sphere(10) | decimate(-1)"
+s_w7a_dec_neg_end:
+
+s_w7a_uv_src:      byte "units mm; W7UvSrc = box(10, 10, 10) | uv_unwrap(); W7UvCln = W7UvSrc | move((20, 0, 0))"
+s_w7a_uv_src_end:
+s_w7a_var_a:       byte "units mm; _tmp = W7UvSrc | move((1, 0, 0))"
+s_w7a_var_a_end:
+s_w7a_var_b:       byte "units mm; W7UvB = W7UvSrc | uv_unwrap()"
+s_w7a_var_b_end:
+s_w7a_var_c:       byte "units mm; W7UvC = W7UvSrc | move((1, 0, 0)); W7BadC = plane(1, 1)"
+s_w7a_var_c_end:
+s_w7a_uv_onion:    byte "units mm; W7UvO1 = W7UvSrc | sdf_onion(2); W7UvO2 = box(10, 10, 10) | uv_unwrap() | sdf_onion(2)"
+s_w7a_uv_onion_end:
+
+s_pass: byte "PASS: test_eval (Regigigas script units/let/_tmp/pipelines/?observe/?lint/?clearance + strict rollback + P0 relet/truncated + parens/sci/dotted/hex/seg/axis/fill/swirl/uv + M1C dimless/named/math/pbr/rollback/40parts/560evals + W4B dim-units/deg-rad/+fn/100vars/del/seams/at-bool/?section/?features/snapshot + W5C flange-g7/pipe/gear/revolve/extrude2d/loft/def-macros/sdf.*/sdf_union-cut-onion/mirror-y/bend/array3d + W6A section-boundary/L-sym/uv-repeat/strict-parse/committed-restore/copy-vars + W7A bvh-manifold-sdf/macro-redef-rollback/decimate-dyn-cap/borrowed-extra)\n"
 s_pass_end:
 
 emit def.rodata
@@ -3526,8 +4367,10 @@ ro_end:
 rw_start:
 region bss, address=rw_start
 g_store:   reserve store.Store, align=64
+g_store2:  reserve store.Store, align=64
 g_sess:    reserve ev.EvalSession, align=8
 g_sess2:   reserve ev.EvalSession, align=8
+g_sess_w7: reserve ev.EvalSession, align=8
 g_tx:      reserve store.StoreTx, align=8
 g_out_bb:  reserve bb.ByteBuf, align=8
 g_out_buf: reserve u8[8192], align=16
