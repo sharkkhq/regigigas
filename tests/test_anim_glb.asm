@@ -149,6 +149,32 @@ test_hair_reordered:
                     mem64[stack + frame.rc] = t0
                 end
 
+                // Regression: glb_apply_anim_jailed (static anim()) MUST also build bone-name joint_map!
+                t0 = mem64[stack + frame.rc]
+                if t0 == 0 then
+                    a0 = rfd
+                    addr @a1, s_anim_2hs
+                    addr @a2, s_anim_2hs_end
+                    a2 -= a1
+                    a3 = fm.F64_ZERO
+                    a4 = mp
+                    invoke aglb.glb_apply_anim_jailed
+                    if r0 ~= 0 then
+                        t0 = 47
+                        mem64[stack + frame.rc] = t0
+                    else
+                        p = mem64[mp + abi0.EditMesh.verts_z]
+                        a0 = mem64[p + 0]
+                        movi @a1, 0x40008A86264940CE
+                        a2 = tol
+                        invoke check_close
+                        if r0 == 0 then
+                            t0 = 48
+                            mem64[stack + frame.rc] = t0
+                        end
+                    end
+                end
+
                 // Bind 2hs_idle-humanfemale_l0.glb via glb_bind_anim_jailed
                 t0 = mem64[stack + frame.rc]
                 if t0 == 0 then
@@ -514,11 +540,11 @@ test_hair_reordered:
 align 4
 test_axe_attach:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rc: i64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rc: i64, sh_p: u64, sh_sz: u64, sh_vy: u64, sh_vz: u64, sh_wm: u64, orig_hx: u64, orig_wm: u64), align 16
             let rfd @ abi.s0, hfp @ abi.s1, tol @ abi.s2, axep @ abi.s3, p @ abi.s4
             rfd = a0
             hfp = a1
@@ -631,6 +657,127 @@ test_axe_attach:
                         if t0 == 0 then
                             t0 = 65
                             mem64[stack + frame.rc] = t0
+                        end
+                    end
+
+                    // Regression: race-free glb_tick_mesh_anim_into_wm(hfp, t=2.5, svx, svy, svz, swm)
+                    // + glb_update_attached_wm(axep, swm) MUST move axe to t=2.5 while keeping hfp.verts_x & hfp.world_mats UNTOUCHED!
+                    t0 = mem64[stack + frame.rc]
+                    if t0 == 0 then
+                        p = mem64[hfp + abi0.EditMesh.verts_x]
+                        t0 = mem64[p + 0]
+                        mem64[stack + frame.orig_hx] = t0
+                        p = mem64[hfp + abi0.EditMesh.name_off]
+                        p = mem64[p + abi0.MeshExtra.world_mats]
+                        t0 = mem64[p + 2016]                // bone 15 * 128 + 96 (m[12] tx)
+                        mem64[stack + frame.orig_wm] = t0
+
+                        // Alloc shadow vx/vy/vz + 151 * 128 B world_mats (page-aligned)
+                        t1 = mem32[hfp + abi0.EditMesh.vert_count]
+                        t1 <<= 3
+                        a0 = t1
+                        a0 += t1
+                        a0 += t1
+                        movi @t0, 32768                     // >= 256 * 128 B world_mats
+                        a0 += t0
+                        a0 += 4095
+                        movi @t0, 0xFFFFFFFFFFFFF000
+                        a0 &= t0
+                        mem64[stack + frame.sh_sz] = a0
+                        a1 = sys.PROT_READ | sys.PROT_WRITE
+                        invoke linux.mmap_anon
+                        if r0 <s 0 then
+                            t0 = 77
+                            mem64[stack + frame.rc] = t0
+                        else
+                            mem64[stack + frame.sh_p] = r0
+                            t1 = mem32[hfp + abi0.EditMesh.vert_count]
+                            t1 <<= 3
+                            t0 = r0
+                            t0 += t1
+                            mem64[stack + frame.sh_vy] = t0
+                            t0 += t1
+                            mem64[stack + frame.sh_vz] = t0
+                            t0 += t1
+                            mem64[stack + frame.sh_wm] = t0
+
+                            a0 = hfp
+                            movi @a1, 0x4004000000000000    // t = 2.5
+                            a2 = mem64[stack + frame.sh_p]
+                            a3 = mem64[stack + frame.sh_vy]
+                            a4 = mem64[stack + frame.sh_vz]
+                            a5 = mem64[stack + frame.sh_wm]
+                            invoke aglb.glb_tick_mesh_anim_into_wm
+                            if r0 ~= 0 then
+                                t0 = 78
+                                mem64[stack + frame.rc] = t0
+                            else
+                                a0 = axep
+                                a1 = mem64[stack + frame.sh_wm]
+                                invoke aglb.glb_update_attached_wm
+
+                                // Axe v[0] must match t=2.5 reference within 1e-12
+                                p = mem64[axep + abi0.EditMesh.verts_x]
+                                a0 = mem64[p + 0]
+                                movi @a1, 0xBFCFEBD8840A2AFC
+                                a2 = tol
+                                invoke check_close
+                                if r0 == 0 then
+                                    t0 = 79
+                                    mem64[stack + frame.rc] = t0
+                                end
+                                t0 = mem64[stack + frame.rc]
+                                if t0 == 0 then
+                                    p = mem64[axep + abi0.EditMesh.verts_y]
+                                    a0 = mem64[p + 0]
+                                    movi @a1, 0x3FE3AFC63BE15A5D
+                                    a2 = tol
+                                    invoke check_close
+                                    if r0 == 0 then
+                                        t0 = 79
+                                        mem64[stack + frame.rc] = t0
+                                    end
+                                end
+                                t0 = mem64[stack + frame.rc]
+                                if t0 == 0 then
+                                    p = mem64[axep + abi0.EditMesh.verts_z]
+                                    a0 = mem64[p + 0]
+                                    movi @a1, 0x3FFC96CA1E8EEBAC
+                                    a2 = tol
+                                    invoke check_close
+                                    if r0 == 0 then
+                                        t0 = 79
+                                        mem64[stack + frame.rc] = t0
+                                    end
+                                end
+
+                                // Parent hfp.verts_x[0] & hfp.extra.world_mats[15] MUST remain untouched!
+                                t0 = mem64[stack + frame.rc]
+                                if t0 == 0 then
+                                    p = mem64[hfp + abi0.EditMesh.verts_x]
+                                    t0 = mem64[p + 0]
+                                    t1 = mem64[stack + frame.orig_hx]
+                                    if t0 ~= t1 then
+                                        t0 = 80
+                                        mem64[stack + frame.rc] = t0
+                                    end
+                                end
+                                t0 = mem64[stack + frame.rc]
+                                if t0 == 0 then
+                                    p = mem64[hfp + abi0.EditMesh.name_off]
+                                    p = mem64[p + abi0.MeshExtra.world_mats]
+                                    t0 = mem64[p + 2016]
+                                    t1 = mem64[stack + frame.orig_wm]
+                                    if t0 ~= t1 then
+                                        t0 = 81
+                                        mem64[stack + frame.rc] = t0
+                                    end
+                                end
+                            end
+
+                            a0 = mem64[stack + frame.sh_p]
+                            a1 = mem64[stack + frame.sh_sz]
+                            invoke linux.munmap
                         end
                     end
 

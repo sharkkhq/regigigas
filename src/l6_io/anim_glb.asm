@@ -69,6 +69,15 @@ struct AnimCacheChan, layout=c
 end
 assert AnimCacheChan.SIZE == 64
 
+// Output target bundle for _anim_eval_cache (32 B, caller-owned stack struct)
+struct AnimOutBuf, layout=c
+    vx:              u64                    // +0   *f64 destination X
+    vy:              u64                    // +8   *f64 destination Y
+    vz:              u64                    // +16  *f64 destination Z
+    wm:              u64                    // +24  *f64 optional destination world_mats (jcnt * 128 B; 0 = skip)
+end
+assert AnimOutBuf.SIZE == 32
+
 // Scratch mmap layout (all offsets 64B aligned, total used = 120,448 B < 262,144 B)
 SCR_PARENT          = 0                     // i32[256]      = 1,024 B  (0xFFFFFFFF = root)
 SCR_WDONE           = 1024                  // u8[256]       = 256 B
@@ -114,12 +123,21 @@ contract glb_bind_anim_jailed
     stack_net 0
 end
 
+// Public: glb_tick_mesh_anim_into_wm(arg0=*EditMesh mesh, arg1=time_sec_f64, arg2=*f64 out_vx, arg3=*f64 out_vy, arg4=*f64 out_vz, arg5=*f64 out_wm_or_0) -> ret0=REGI_OK|err
+contract glb_tick_mesh_anim_into_wm
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 3840
+    stack_net 0
+end
+
 // Public: glb_tick_mesh_anim_into(arg0=*EditMesh mesh, arg1=time_sec_f64, arg2=*f64 out_vx, arg3=*f64 out_vy, arg4=*f64 out_vz) -> ret0=REGI_OK|err
 contract glb_tick_mesh_anim_into
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 3840
+    stack_max 3904
     stack_net 0
 end
 
@@ -141,9 +159,9 @@ contract _anim_build_cache
     stack_net 0
 end
 
-// Internal: _anim_eval_cache(arg0=*AnimClipCache cache, arg1=time_sec_f64, arg2=*EditMesh mesh, arg3=*f64 out_vx, arg4=*f64 out_vy, arg5=*f64 out_vz) -> ret0=REGI_OK|err
+// Internal: _anim_eval_cache(arg0=*AnimClipCache cache, arg1=time_sec_f64, arg2=*EditMesh mesh, arg3=*AnimOutBuf out) -> ret0=REGI_OK|err
 contract _anim_eval_cache
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
     stack_max 1024
@@ -159,12 +177,21 @@ contract glb_attach_to_bone
     stack_net 0
 end
 
+// Public: glb_update_attached_wm(arg0=*EditMesh child, arg1=*f64 parent_wm_override_or_0) -> ret0=REGI_OK
+contract glb_update_attached_wm
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 768
+    stack_net 0
+end
+
 // Public: glb_update_attached(arg0=*EditMesh child) -> ret0=REGI_OK
 contract glb_update_attached
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 768
+    stack_max 832
     stack_net 0
 end
 
@@ -1738,6 +1765,19 @@ glb_apply_anim_buf:
                                             mem64[stack + frame.j_p] = t0
                                             t0 = mem64[t1 + iou.GlbChunks.json_len]
                                             mem64[stack + frame.j_len] = t0
+
+                                            // 2b. Build bone-name -> anim-node joint_map if mesh has bone_names & joint_map
+                                            t1 = mem64[stack + frame.extra_p]
+                                            t0 = mem64[t1 + abi0.MeshExtra.bone_names]
+                                            if t0 ~= 0 then
+                                                t0 = mem64[t1 + abi0.MeshExtra.joint_map]
+                                                if t0 ~= 0 then
+                                                    a0 = mem64[stack + frame.j_p]
+                                                    a1 = mem64[stack + frame.j_len]
+                                                    a2 = t1
+                                                    invoke _anim_build_joint_map
+                                                end
+                                            end
 
                                             // 3. Allocate JSON token arena & parse JSON chunk
                                             movi @a0, ANIM_TOKS_BYTES
@@ -3645,7 +3685,7 @@ _anim_build_cache:
     end
 
 // ---- Internal: Zero-Allocation Frame Evaluation from Pre-Parsed AnimClipCache ----
-// _anim_eval_cache(arg0=*AnimClipCache cache, arg1=time_sec_f64, arg2=*EditMesh mesh, arg3=*f64 out_vx, arg4=*f64 out_vy, arg5=*f64 out_vz) -> ret0=REGI_OK|err
+// _anim_eval_cache(arg0=*AnimClipCache cache, arg1=time_sec_f64, arg2=*EditMesh mesh, arg3=*AnimOutBuf out) -> ret0=REGI_OK|err
 align 4
 _anim_eval_cache:
     do
@@ -3653,14 +3693,19 @@ _anim_eval_cache:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(t_sec: u64, mp: u64, extra_p: u64, out_vx: u64, out_vy: u64, out_vz: u64, num_nodes: u64, jcnt: u64, ccnt: u64, bin_p: u64, bin_len: u64, pass: u64, all_done: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(t_sec: u64, mp: u64, extra_p: u64, out_vx: u64, out_vy: u64, out_vz: u64, out_wm: u64, num_nodes: u64, jcnt: u64, ccnt: u64, bin_p: u64, bin_len: u64, pass: u64, all_done: u64), align 16
             let cache @ abi.s0, scr @ abi.s1, idx @ abi.s2, cur @ abi.s3, base @ abi.s4
             cache = a0
             mem64[stack + frame.t_sec] = a1
             mem64[stack + frame.mp] = a2
-            mem64[stack + frame.out_vx] = a3
-            mem64[stack + frame.out_vy] = a4
-            mem64[stack + frame.out_vz] = a5
+            t0 = mem64[a3 + AnimOutBuf.vx]
+            mem64[stack + frame.out_vx] = t0
+            t0 = mem64[a3 + AnimOutBuf.vy]
+            mem64[stack + frame.out_vy] = t0
+            t0 = mem64[a3 + AnimOutBuf.vz]
+            mem64[stack + frame.out_vz] = t0
+            t0 = mem64[a3 + AnimOutBuf.wm]
+            mem64[stack + frame.out_wm] = t0
 
             t0 = mem64[a2 + abi0.EditMesh.name_off]
             mem64[stack + frame.extra_p] = t0
@@ -3904,25 +3949,19 @@ _anim_eval_cache:
                 t0 <<= 2
                 t1 = mem32[base + t0]               // anim_node
 
-                // Only write extra.world_mats when writing into mesh.verts_x (keeps _into non-mutating!)
-                a0 = mem64[stack + frame.mp]
-                a1 = mem64[a0 + abi0.EditMesh.verts_x]
-                a0 = mem64[stack + frame.out_vx]
-                if a0 == a1 then
-                    a0 = mem64[stack + frame.extra_p]
-                    a0 = mem64[a0 + abi0.MeshExtra.world_mats]
-                    if a0 ~= 0 then
-                        t0 = idx
-                        t0 <<= 7
-                        a0 += t0
-                        a1 = t1
-                        a1 <<= 7
-                        t0 = mem64[cache + AnimClipCache.scr_world_m]
-                        a1 += t0
-                        a1 += scr
-                        a2 = 128
-                        invoke mem.copy
-                    end
+                // Export evaluated world_m[anim_node] (128 B) into caller-supplied out_wm (race-free!)
+                a0 = mem64[stack + frame.out_wm]
+                if a0 ~= 0 then
+                    t0 = idx
+                    t0 <<= 7
+                    a0 += t0
+                    a1 = t1
+                    a1 <<= 7
+                    t0 = mem64[cache + AnimClipCache.scr_world_m]
+                    a1 += t0
+                    a1 += scr
+                    a2 = 128
+                    invoke mem.copy
                 end
 
                 // Reload anim_node after possible mem.copy
@@ -4090,22 +4129,27 @@ glb_bind_anim_jailed:
         ret
     end
 
-// ---- Public 4a: Race-Free Non-Mutating Cached Animation Tick ----
-// glb_tick_mesh_anim_into(arg0=*EditMesh mesh, arg1=time_sec_f64, arg2=*f64 out_vx, arg3=*f64 out_vy, arg4=*f64 out_vz) -> ret0=REGI_OK|err
+// ---- Public 4a: Race-Free Non-Mutating Cached Animation Tick (+ Optional Shadow world_mats) ----
+// glb_tick_mesh_anim_into_wm(arg0=*EditMesh mesh, arg1=time_sec_f64, arg2=*f64 out_vx, arg3=*f64 out_vy, arg4=*f64 out_vz, arg5=*f64 out_wm_or_0) -> ret0=REGI_OK|err
 align 4
-glb_tick_mesh_anim_into:
+glb_tick_mesh_anim_into_wm:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(res: i64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(outb: u8[32], res: i64), align 16
             let mp @ abi.s0, t_sec @ abi.s1, ovx @ abi.s2, ovy @ abi.s3, ovz @ abi.s4
             mp = a0
             t_sec = a1
             ovx = a2
             ovy = a3
             ovz = a4
+            addr_stack @t0, frame.outb
+            mem64[t0 + AnimOutBuf.vx] = a2
+            mem64[t0 + AnimOutBuf.vy] = a3
+            mem64[t0 + AnimOutBuf.vz] = a4
+            mem64[t0 + AnimOutBuf.wm] = a5
             t0 = abi0.REGI_ERR_INVAL
             mem64[stack + frame.res] = t0
 
@@ -4130,9 +4174,7 @@ glb_tick_mesh_anim_into:
                                         // Fast zero-alloc pre-parsed AnimClipCache path
                                         a1 = t_sec
                                         a2 = mp
-                                        a3 = ovx
-                                        a4 = ovy
-                                        a5 = ovz
+                                        addr_stack @a3, frame.outb
                                         invoke _anim_eval_cache
                                         mem64[stack + frame.res] = r0
                                     else
@@ -4157,13 +4199,27 @@ glb_tick_mesh_anim_into:
         ret
     end
 
-// ---- Public 4b: Zero-I/O Zero-Alloc Cached Animation Tick (In-Place) ----
+// ---- Public 4b: Race-Free Non-Mutating Cached Animation Tick (Vertices Only) ----
+// glb_tick_mesh_anim_into(arg0=*EditMesh mesh, arg1=time_sec_f64, arg2=*f64 out_vx, arg3=*f64 out_vy, arg4=*f64 out_vz) -> ret0=REGI_OK|err
+align 4
+glb_tick_mesh_anim_into:
+    do
+        let a5 @ abi.arg5
+        frame save abi.lr, align 16
+            a5 = 0
+            invoke glb_tick_mesh_anim_into_wm
+        end
+        ret
+    end
+
+// ---- Public 4c: Zero-I/O Zero-Alloc Cached Animation Tick (In-Place) ----
 // glb_tick_mesh_anim(arg0=*EditMesh mesh, arg1=time_sec_f64) -> ret0=REGI_OK|err
 align 4
 glb_tick_mesh_anim:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
+        let t0 @ abi.t0
 
         frame save abi.lr, align 16
             if a0 == 0 then
@@ -4172,7 +4228,16 @@ glb_tick_mesh_anim:
                 a2 = mem64[a0 + abi0.EditMesh.verts_x]
                 a3 = mem64[a0 + abi0.EditMesh.verts_y]
                 a4 = mem64[a0 + abi0.EditMesh.verts_z]
-                invoke glb_tick_mesh_anim_into
+                a5 = 0
+                t0 = mem32[a0 + abi0.EditMesh.flags]
+                t0 &= abi0.MESH_FLAG_HAS_EXTRA
+                if t0 ~= 0 then
+                    t0 = mem64[a0 + abi0.EditMesh.name_off]
+                    if t0 ~= 0 then
+                        a5 = mem64[t0 + abi0.MeshExtra.world_mats]
+                    end
+                end
+                invoke glb_tick_mesh_anim_into_wm
             end
         end
         ret
@@ -4275,18 +4340,19 @@ glb_attach_to_bone:
         ret
     end
 
-// ---- Public 6: Transform Bone-Attached Child Mesh Vertices from Parent World Bone Matrix ----
-// glb_update_attached(arg0=*EditMesh child) -> ret0=REGI_OK
+// ---- Public 6a: Transform Bone-Attached Child Mesh Vertices from Parent World Bone Matrix (+ Optional Shadow Override) ----
+// glb_update_attached_wm(arg0=*EditMesh child, arg1=*f64 parent_wm_override_or_0) -> ret0=REGI_OK
 align 4
-glb_update_attached:
+glb_update_attached_wm:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vcnt: u64, rest_p: u64, vx_p: u64, vy_p: u64, vz_p: u64, has_rot: u64, cos_rz: u64, sin_rz: u64, tot_tx: u64, tot_ty: u64, tot_tz: u64, rx: u64, ry: u64, rz: u64, px: u64, py: u64, pz: u64, zx: u64, zy: u64, zz: u64, acc: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wm_ovr: u64, vcnt: u64, rest_p: u64, vx_p: u64, vy_p: u64, vz_p: u64, has_rot: u64, cos_rz: u64, sin_rz: u64, tot_tx: u64, tot_ty: u64, tot_tz: u64, rx: u64, ry: u64, rz: u64, px: u64, py: u64, pz: u64, zx: u64, zy: u64, zz: u64, acc: u64), align 16
             let child @ abi.s0, cex @ abi.s1, pex @ abi.s2, mat @ abi.s3, vi @ abi.s4
             child = a0
+            mem64[stack + frame.wm_ovr] = a1
 
             if child ~= 0 then
                 t0 = mem32[child + abi0.EditMesh.flags]
@@ -4305,7 +4371,10 @@ glb_update_attached:
                                     t1 = mem32[pex + abi0.MeshExtra.joint_count]
                                     if t1 <=u ANIM_MAX_JOINTS then
                                     if t0 <u t1 then
-                                        mat = mem64[pex + abi0.MeshExtra.world_mats]
+                                        mat = mem64[stack + frame.wm_ovr]
+                                        if mat == 0 then
+                                            mat = mem64[pex + abi0.MeshExtra.world_mats]
+                                        end
                                         if mat ~= 0 then
                                             t1 = mem64[cex + abi0.MeshExtra.rest_xyz]
                                             if t1 ~= 0 then
@@ -4618,6 +4687,19 @@ glb_update_attached:
             end
 
             r0 = abi0.REGI_OK
+        end
+        ret
+    end
+
+// ---- Public 6b: Transform Bone-Attached Child Mesh Vertices from Parent MeshExtra.world_mats ----
+// glb_update_attached(arg0=*EditMesh child) -> ret0=REGI_OK
+align 4
+glb_update_attached:
+    do
+        let a1 @ abi.arg1
+        frame save abi.lr, align 16
+            a1 = 0
+            invoke glb_update_attached_wm
         end
         ret
     end
