@@ -251,15 +251,16 @@ uv_smart_box_unwrap:
                 mem64[stack + frame.chart] = t0
 
                 // Track bitmask of used charts (0..5)
-                if t0 == 0 then
+                match t0
+                when 0 then
                     a0 = 1
-                elseif t0 == 1 then
+                when 1 then
                     a0 = 2
-                elseif t0 == 2 then
+                when 2 then
                     a0 = 4
-                elseif t0 == 3 then
+                when 3 then
                     a0 = 8
-                elseif t0 == 4 then
+                when 4 then
                     a0 = 16
                 else
                     a0 = 32

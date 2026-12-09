@@ -438,23 +438,24 @@ _ng_exec_schedule:
                 end
 
                 t0 = mem32[np + GraphNode.op]
-                if t0 == GN_CONST then
+                match t0
+                when GN_CONST then
                     r0 = mem64[np + GraphNode.p0]
-                elseif t0 == GN_INPUT then
+                when GN_INPUT then
                     r0 = mem64[stack + frame.ext_x]
-                elseif t0 == GN_ADD then
+                when GN_ADD then
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[stack + frame.vb]
                     invoke fm.f64_add
-                elseif t0 == GN_SUB then
+                when GN_SUB then
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[stack + frame.vb]
                     invoke fm.f64_sub
-                elseif t0 == GN_MUL then
+                when GN_MUL then
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[stack + frame.vb]
                     invoke fm.f64_mul
-                elseif t0 == GN_DIV then
+                when GN_DIV then
                     // Guard |in1| < 1e-12: clamp denominator magnitude to 1e-12 with preserved sign!
                     a0 = mem64[stack + frame.vb]
                     invoke fm.f64_abs
@@ -475,31 +476,31 @@ _ng_exec_schedule:
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[stack + frame.vb]
                     invoke fm.f64_div
-                elseif t0 == GN_MIN then
+                when GN_MIN then
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[stack + frame.vb]
                     invoke fm.f64_min
-                elseif t0 == GN_MAX then
+                when GN_MAX then
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[stack + frame.vb]
                     invoke fm.f64_max
-                elseif t0 == GN_SIN then
+                when GN_SIN then
                     a0 = mem64[stack + frame.va]
                     invoke fm.f64_sin
-                elseif t0 == GN_COS then
+                when GN_COS then
                     a0 = mem64[stack + frame.va]
                     invoke fm.f64_cos
-                elseif t0 == GN_ABS then
+                when GN_ABS then
                     a0 = mem64[stack + frame.va]
                     invoke fm.f64_abs
-                elseif t0 == GN_CLAMP then
+                when GN_CLAMP then
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[np + GraphNode.p0]
                     invoke fm.f64_max
                     a0 := r0
                     a1 = mem64[np + GraphNode.p1]
                     invoke fm.f64_min
-                elseif t0 == GN_MIX then
+                when GN_MIX then
                     // va + vc * (vb - va)
                     a0 = mem64[stack + frame.vb]
                     a1 = mem64[stack + frame.va]

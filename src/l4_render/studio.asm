@@ -1118,7 +1118,8 @@ studio_cam_setup:
 
             // Basis vectors for the 4 presets (right-handed: right x up = forward toward eye)
             t1 = 0
-            if preset == STUDIO_VIEW_FRONT then
+            match preset
+            when STUDIO_VIEW_FRONT then
                 // Eye at -Y: right=(+1,0,0), up=(0,0,+1), fwd=(0,-1,0)
                 movi @t0, fm.F64_ONE
                 mem64[cam + StudioCam.rx] = t0
@@ -1131,7 +1132,7 @@ studio_cam_setup:
                 mem64[cam + StudioCam.fx] = t1
                 mem64[cam + StudioCam.fy] = t0
                 mem64[cam + StudioCam.fz] = t1
-            elseif preset == STUDIO_VIEW_RIGHT then
+            when STUDIO_VIEW_RIGHT then
                 // Eye at +X: right=(0,+1,0), up=(0,0,+1), fwd=(+1,0,0)
                 movi @t0, fm.F64_ONE
                 mem64[cam + StudioCam.rx] = t1
@@ -1143,7 +1144,7 @@ studio_cam_setup:
                 mem64[cam + StudioCam.fx] = t0
                 mem64[cam + StudioCam.fy] = t1
                 mem64[cam + StudioCam.fz] = t1
-            elseif preset == STUDIO_VIEW_TOP then
+            when STUDIO_VIEW_TOP then
                 // Eye at +Z: right=(+1,0,0), up=(0,+1,0), fwd=(0,0,+1)
                 movi @t0, fm.F64_ONE
                 mem64[cam + StudioCam.rx] = t0
@@ -4246,25 +4247,26 @@ studio_render_pane_ws:
                 end
             end
 
-            if ws == STUDIO_WS_SDF_SLICE then
+            match ws
+            when STUDIO_WS_SDF_SLICE then
                 a0 = fb
                 a1 = mem64[desc + StudioPaneDesc.sdf_g]
                 a2 = mem64[desc + StudioPaneDesc.param0]
                 a3 = vp
                 invoke studio_render_sdf_slice_vp
-            elseif ws == STUDIO_WS_UV_ATLAS then
+            when STUDIO_WS_UV_ATLAS then
                 a0 = fb
                 a1 = mem64[desc + StudioPaneDesc.arr]
                 a2 = mem64[desc + StudioPaneDesc.cnt]
                 a3 = vp
                 invoke studio_render_uv_atlas_vp
-            elseif ws == STUDIO_WS_NODE_GRAPH then
+            when STUDIO_WS_NODE_GRAPH then
                 a0 = fb
                 a1 = mem64[desc + StudioPaneDesc.arr]
                 a2 = mem64[desc + StudioPaneDesc.cnt]
                 a3 = vp
                 invoke studio_render_graph_vp
-            elseif ws == STUDIO_WS_TIMELINE then
+            when STUDIO_WS_TIMELINE then
                 a0 = fb
                 a1 = vp
                 a2 = mem64[desc + StudioPaneDesc.param0]
@@ -4276,7 +4278,7 @@ studio_render_pane_ws:
                 a5 = mem32[desc + StudioPaneDesc.diff_mask]
                 a5 &= 1
                 invoke studio_render_timeline_vp
-            elseif ws == STUDIO_WS_DIAGNOSTICS then
+            when STUDIO_WS_DIAGNOSTICS then
                 // Sum total triangles across all meshes
                 t0 = 0
                 mem64[stack + frame.tri_tot] = t0
@@ -4304,7 +4306,9 @@ studio_render_pane_ws:
                 a4 = mem64[stack + frame.tri_tot]
                 a5 = mem64[desc + StudioPaneDesc.param1]
                 invoke studio_render_diag_vp
-            elseif ws ~= STUDIO_WS_SDF_VOLUME then
+            when STUDIO_WS_SDF_VOLUME then
+                // Handled by sparse SDF volume raymarcher
+            else
                 // Mesh-based 3D workspaces: CLAY (0), WIREFRAME (1), NORMALS_AOV (2), PATHTRACE (5), COMPOSITOR (9)
                 if ws == STUDIO_WS_WIREFRAME then
                     a0 = fb
@@ -5195,13 +5199,8 @@ studio_quad_finish:
                 a0 += t1
                 a1 = mem8[a0]
                 t0 = 0
-                if a1 == STUDIO_WS_STUDIO_CLAY then
-                    t0 = 1
-                elseif a1 == STUDIO_WS_NORMALS_AOV then
-                    t0 = 1
-                elseif a1 == STUDIO_WS_PATHTRACE then
-                    t0 = 1
-                elseif a1 == STUDIO_WS_COMPOSITOR then
+                match a1
+                when STUDIO_WS_STUDIO_CLAY, STUDIO_WS_NORMALS_AOV, STUDIO_WS_PATHTRACE, STUDIO_WS_COMPOSITOR then
                     t0 = 1
                 end
                 if t0 ~= 0 then
@@ -5229,13 +5228,8 @@ studio_quad_finish:
                             a0 += q
                             a1 = mem8[a0]
                             t0 = 0
-                            if a1 == STUDIO_WS_STUDIO_CLAY then
-                                t0 = 1
-                            elseif a1 == STUDIO_WS_NORMALS_AOV then
-                                t0 = 1
-                            elseif a1 == STUDIO_WS_PATHTRACE then
-                                t0 = 1
-                            elseif a1 == STUDIO_WS_COMPOSITOR then
+                            match a1
+                            when STUDIO_WS_STUDIO_CLAY, STUDIO_WS_NORMALS_AOV, STUDIO_WS_PATHTRACE, STUDIO_WS_COMPOSITOR then
                                 t0 = 1
                             end
                         end

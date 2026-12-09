@@ -258,7 +258,8 @@ _seq_blend_chan:
             ea = a3
             da = a4
 
-            if tk == SEQ_TRANS_ADD then
+            match tk
+            when SEQ_TRANS_ADD, SEQ_TRANS_GLOW then
                 t0 = sc
                 t0 *= ea
                 t0 >>= 8
@@ -267,16 +268,7 @@ _seq_blend_chan:
                     t0 = 255
                 end
                 r0 = t0
-            elseif tk == SEQ_TRANS_GLOW then
-                t0 = sc
-                t0 *= ea
-                t0 >>= 8
-                t0 += dc
-                if t0 >s 255 then
-                    t0 = 255
-                end
-                r0 = t0
-            elseif tk == SEQ_TRANS_SUBTRACT then
+            when SEQ_TRANS_SUBTRACT then
                 t0 = sc
                 t0 *= ea
                 t0 >>= 8
@@ -286,7 +278,7 @@ _seq_blend_chan:
                     t1 = 0
                 end
                 r0 = t1
-            elseif tk == SEQ_TRANS_MULTIPLY then
+            when SEQ_TRANS_MULTIPLY then
                 // Exact floor((dc * sc) / 255) = ((prod + 1 + (prod >> 8)) >> 8) for 0..65025
                 t0 = dc
                 t0 *= sc
@@ -303,7 +295,7 @@ _seq_blend_chan:
                 t0 += t1
                 t0 >>= 8
                 r0 = t0
-            elseif tk == SEQ_TRANS_ALPHA_UNDER then
+            when SEQ_TRANS_ALPHA_UNDER then
                 if da <u 255 then
                     t0 = da
                     t0 >>= 7
@@ -792,7 +784,8 @@ seq_audio_dsp:
                 mem64[stack + frame.retv] = t0
             elseif cnt ~= 0 then
                 t0 = mem64[stack + frame.mkind]
-                if t0 == SEQ_MOD_EQ then
+                match t0
+                when SEQ_MOD_EQ then
                     // 1-pole low-pass filter: y[i] = p0 * x[i] + (1 - p0) * y[i-1]
                     movi @a0, fm.F64_ONE
                     a1 = p0
@@ -823,7 +816,7 @@ seq_audio_dsp:
                         mem64[sbuf + t0] = r0
                         tmp += 1
                     end
-                elseif t0 == SEQ_MOD_PITCH then
+                when SEQ_MOD_PITCH then
                     // Gain / scaling modulation: y[i] = x[i] * p0
                     tmp = 0
                     while tmp <u cnt do
@@ -837,7 +830,7 @@ seq_audio_dsp:
                         mem64[sbuf + t0] = r0
                         tmp += 1
                     end
-                elseif t0 == SEQ_MOD_ECHO then
+                when SEQ_MOD_ECHO then
                     // Feedforward echo: y[i] = x[i] + p0 * x[i - SEQ_ECHO_DELAY]
                     // Reverse iteration preserves dry input x[i - delay] in-place!
                     if cnt >u SEQ_ECHO_DELAY then

@@ -96,13 +96,8 @@ sculpt_apply_dab:
             // Compute area-weighted average normal avg_n ONLY for brushes that use it
             // (DRAW, INFLATE, FLATTEN, CREASE); skip O(T) scan for GRAB, PINCH, SMOOTH, MASK_PAINT!
             t0 = 0
-            if brush == SCULPT_DRAW then
-                t0 = 1
-            elseif brush == SCULPT_INFLATE then
-                t0 = 1
-            elseif brush == SCULPT_FLATTEN then
-                t0 = 1
-            elseif brush == SCULPT_CREASE then
+            match brush
+            when SCULPT_DRAW, SCULPT_INFLATE, SCULPT_FLATTEN, SCULPT_CREASE then
                 t0 = 1
             end
             if t0 ~= 0 then
@@ -717,7 +712,8 @@ sculpt_apply_dab:
                         movi @a1, SC_F64_EPS
                         invoke fm.f64_cmp_gt
                         if r0 ~= 0 then
-                            if brush == SCULPT_GRAB then
+                            match brush
+                            when SCULPT_GRAB then
                                 // v += w * (dx, dy, dz)
                                 a0 = mem64[dab + SculptDab.dx]
                                 a1 = mem64[stack + frame.w]
@@ -752,7 +748,7 @@ sculpt_apply_dab:
                                 t1 = mem64[mp + abi0.EditMesh.verts_z]
                                 mem64[t1 + t0] = r0
 
-                            elseif brush == SCULPT_PINCH then
+                            when SCULPT_PINCH then
                                 // v += w * (center - v)
                                 a0 = mem64[dab + SculptDab.cx]
                                 a1 = mem64[stack + frame.vx]
@@ -796,7 +792,7 @@ sculpt_apply_dab:
                                 t1 = mem64[mp + abi0.EditMesh.verts_z]
                                 mem64[t1 + t0] = r0
 
-                            elseif brush == SCULPT_FLATTEN then
+                            when SCULPT_FLATTEN then
                                 // Project toward tangent plane (center, avg_n): v -= w * dot(v - center, avg_n) * avg_n
                                 a0 = mem64[stack + frame.vx]
                                 a1 = mem64[dab + SculptDab.cx]
@@ -868,7 +864,7 @@ sculpt_apply_dab:
                                 t1 = mem64[mp + abi0.EditMesh.verts_z]
                                 mem64[t1 + t0] = r0
 
-                            elseif brush == SCULPT_SMOOTH then
+                            when SCULPT_SMOOTH then
                                 // Snapshot Laplacian: v = lerp(v, sum_neighbors / deg, clamp(w, 0, 1))
                                 a0 = mem64[stack + frame.w]
                                 a1 = 0
@@ -951,7 +947,7 @@ sculpt_apply_dab:
                                         mem64[t1 + t0] = r0
                                     end
                                 end
-                            elseif brush == SCULPT_INFLATE then
+                            when SCULPT_INFLATE then
                                 // INFLATE: displace each vertex along its own smooth per-vertex normal!
                                 a2 = mem64[stack + frame.snap_p]
                                 if a2 ~= 0 then
@@ -1017,7 +1013,7 @@ sculpt_apply_dab:
                                 t1 = mem64[mp + abi0.EditMesh.verts_z]
                                 mem64[t1 + t0] = r0
 
-                            elseif brush == SCULPT_CREASE then
+                            when SCULPT_CREASE then
                                 // CREASE: pinch toward brush center + indent inward along -avg_n!
                                 // v' = v + 0.5*w*(center - v) - w*avg_n
                                 a0 = mem64[stack + frame.w]

@@ -1998,44 +1998,18 @@ vol_apply_op:
                     //   2 = metadata/query no-op (SAMPLE, READ, INFO, GRID_TO_MESH)
                     //   3 = pointwise unary/binary
                     t0 = 3
-                    if kind == VOP_ADVECT then
+                    match kind
+                    when VOP_ADVECT, VOP_DIVERGENCE, VOP_POISSON then
                         t0 = 0
-                    elseif kind == VOP_DIVERGENCE then
-                        t0 = 0
-                    elseif kind == VOP_POISSON then
-                        t0 = 0
-                    elseif kind == VOP_CURL then
+                    when VOP_CURL, VOP_GRADIENT, VOP_LAPLACIAN, VOP_DILATE, VOP_ERODE, VOP_SMOOTH_MEAN, VOP_SMOOTH_GAUSS, VOP_SMOOTH_MEDIAN, VOP_CURVATURE, VOP_BLUR then
                         t0 = 1
-                    elseif kind == VOP_GRADIENT then
-                        t0 = 1
-                    elseif kind == VOP_LAPLACIAN then
-                        t0 = 1
-                    elseif kind == VOP_DILATE then
-                        t0 = 1
-                    elseif kind == VOP_ERODE then
-                        t0 = 1
-                    elseif kind == VOP_SMOOTH_MEAN then
-                        t0 = 1
-                    elseif kind == VOP_SMOOTH_GAUSS then
-                        t0 = 1
-                    elseif kind == VOP_SMOOTH_MEDIAN then
-                        t0 = 1
-                    elseif kind == VOP_CURVATURE then
-                        t0 = 1
-                    elseif kind == VOP_BLUR then
-                        t0 = 1
-                    elseif kind == VOP_SAMPLE then
-                        t0 = 2
-                    elseif kind == VOP_READ then
-                        t0 = 2
-                    elseif kind == VOP_INFO then
-                        t0 = 2
-                    elseif kind == VOP_GRID_TO_MESH then
+                    when VOP_SAMPLE, VOP_READ, VOP_INFO, VOP_GRID_TO_MESH then
                         t0 = 2
                     end
 
                     // ---- Group 0: Fluid / Solver Dispatch Ops ----
-                    if t0 == 0 then
+                    match t0
+                    when 0 then
                         if kind == VOP_ADVECT then
                             a1 = mem64[stack + frame.param_v]
                             if a1 == 0 then
@@ -2065,7 +2039,7 @@ vol_apply_op:
                         end
                         r0 = abi0.REGI_OK
                     // ---- Group 1: 3D 6-Neighbor Stencil Ops ----
-                    elseif t0 == 1 then
+                    when 1 then
                         a0 = mem64[dst + FluidGrid.cell_size]
                         movi @a1, FV_F64_TWO
                         invoke fm.f64_mul
@@ -2103,17 +2077,17 @@ vol_apply_op:
 
                                     // Sub-dispatch stencil: 0=DILATE/ERODE, 1=GRADIENT, 2=CURL, 3=6-neighbor sum
                                     a1 = 3
-                                    if kind == VOP_DILATE then
+                                    match kind
+                                    when VOP_DILATE, VOP_ERODE then
                                         a1 = 0
-                                    elseif kind == VOP_ERODE then
-                                        a1 = 0
-                                    elseif kind == VOP_GRADIENT then
+                                    when VOP_GRADIENT then
                                         a1 = 1
-                                    elseif kind == VOP_CURL then
+                                    when VOP_CURL then
                                         a1 = 2
                                     end
 
-                                    if a1 == 0 then
+                                    match a1
+                                    when 0 then
                                         a0 = mem64[d_ptr + t0]
                                         mem64[stack + frame.acc] = a0
 
@@ -2215,7 +2189,7 @@ vol_apply_op:
                                         t1 = mem64[stack + frame.off_b]
                                         a0 = mem64[stack + frame.acc]
                                         mem64[t0 + t1] = a0
-                                    elseif a1 == 1 then
+                                    when 1 then
                                         // Central-diff |grad(dens)| (clamped at boundaries)
                                         // gx = (d[x+1] - d[x-1]) / (2*dx)
                                         t0 = mem64[stack + frame.off_b]
@@ -2308,7 +2282,7 @@ vol_apply_op:
                                         t0 = mem64[dst + FluidGrid.dens_tmp]
                                         t1 = mem64[stack + frame.off_b]
                                         mem64[t0 + t1] = r0
-                                    elseif a1 == 2 then
+                                    when 2 then
                                         // Curl magnitude |curl(v)| on interior cells (0 on boundary)
                                         a0 = 0
                                         t0 = mem64[stack + frame.ix]
@@ -2533,7 +2507,8 @@ vol_apply_op:
                                         invoke fm.f64_add
                                         mem64[stack + frame.acc] = r0
 
-                                        if kind == VOP_SMOOTH_GAUSS then
+                                        match kind
+                                        when VOP_SMOOTH_GAUSS then
                                             // 0.5 * center + sum_6 / 12.0
                                             a0 = mem64[stack + frame.acc]
                                             movi @a1, FV_F64_TWELVE
@@ -2545,7 +2520,7 @@ vol_apply_op:
                                             a0 := r0
                                             a1 = mem64[stack + frame.acc]
                                             invoke fm.f64_add
-                                        elseif kind == VOP_LAPLACIAN then
+                                        when VOP_LAPLACIAN then
                                             // lap = (sum_6 - 6 * center) / dx^2
                                             a0 = mem64[stack + frame.tmp_v]
                                             movi @a1, FV_F64_SIX
@@ -2556,7 +2531,7 @@ vol_apply_op:
                                             a0 := r0
                                             a1 = mem64[stack + frame.dx2]
                                             invoke fm.f64_div
-                                        elseif kind == VOP_CURVATURE then
+                                        when VOP_CURVATURE then
                                             // center + param * (sum_6 - 6 * center) / dx^2
                                             a0 = mem64[stack + frame.tmp_v]
                                             movi @a1, FV_F64_SIX
@@ -2609,7 +2584,7 @@ vol_apply_op:
                         invoke mem.copy
                         r0 = abi0.REGI_OK
                     // ---- Group 2: Metadata / Read-Only Query Ops ----
-                    elseif t0 == 2 then
+                    when 2 then
                         r0 = abi0.REGI_OK
                     // ---- Group 3: Pointwise Unary / Binary Ops ----
                     else
@@ -2630,33 +2605,24 @@ vol_apply_op:
                                 a1 = mem64[stack + frame.param_v]
                             end
 
-                            if kind == VOP_ADD then
+                            match kind
+                            when VOP_ADD, VOP_OFFSET then
                                 invoke fm.f64_add
-                            elseif kind == VOP_OFFSET then
-                                invoke fm.f64_add
-                            elseif kind == VOP_SUB then
+                            when VOP_SUB then
                                 invoke fm.f64_sub
-                            elseif kind == VOP_MUL then
+                            when VOP_MUL then
                                 invoke fm.f64_mul
-                            elseif kind == VOP_MIN then
+                            when VOP_MIN, VOP_CSG_UNION, VOP_SDF_FILLET then
                                 invoke fm.f64_min
-                            elseif kind == VOP_CSG_UNION then
-                                invoke fm.f64_min
-                            elseif kind == VOP_SDF_FILLET then
-                                invoke fm.f64_min
-                            elseif kind == VOP_MAX then
+                            when VOP_MAX, VOP_CSG_INTERSECT, VOP_TOPO_BOOL then
                                 invoke fm.f64_max
-                            elseif kind == VOP_CSG_INTERSECT then
-                                invoke fm.f64_max
-                            elseif kind == VOP_TOPO_BOOL then
-                                invoke fm.f64_max
-                            elseif kind == VOP_CSG_DIFF then
+                            when VOP_CSG_DIFF then
                                 a0 = a1
                                 invoke fm.f64_neg
                                 a1 = r0
                                 a0 = mem64[stack + frame.tmp_v]
                                 invoke fm.f64_max
-                            elseif kind == VOP_CLAMP then
+                            when VOP_CLAMP then
                                 a1 = FV_F64_ZERO
                                 invoke fm.f64_max
                                 mem64[stack + frame.acc] = r0
@@ -2670,7 +2636,7 @@ vol_apply_op:
                                 else
                                     r0 = mem64[stack + frame.acc]
                                 end
-                            elseif kind == VOP_CLIP then
+                            when VOP_CLIP then
                                 a1 = mem64[stack + frame.param_v]
                                 invoke fm.f64_cmp_lt
                                 if r0 ~= 0 then
@@ -2678,7 +2644,7 @@ vol_apply_op:
                                 else
                                     r0 = mem64[stack + frame.tmp_v]
                                 end
-                            elseif kind == VOP_DEACTIVATE then
+                            when VOP_DEACTIVATE then
                                 invoke fm.f64_abs
                                 a0 := r0
                                 a1 = mem64[stack + frame.param_v]
@@ -2688,7 +2654,7 @@ vol_apply_op:
                                 else
                                     r0 = mem64[stack + frame.tmp_v]
                                 end
-                            elseif kind == VOP_PRUNE then
+                            when VOP_PRUNE then
                                 invoke fm.f64_abs
                                 a0 := r0
                                 movi @a1, FV_F64_EPS
@@ -2699,7 +2665,7 @@ vol_apply_op:
                                     a0 = mem64[stack + frame.tmp_v]
                                     invoke fm.f64_canon_zero
                                 end
-                            elseif kind == VOP_VOXELIZE then
+                            when VOP_VOXELIZE then
                                 a1 = mem64[stack + frame.param_v]
                                 invoke fm.f64_cmp_lt
                                 if r0 ~= 0 then

@@ -3061,14 +3061,15 @@ pt_trace_closest:
                     if r0 ~= 0 then
                         a2 = mem64[stack + frame.ip]
                         t0 = mem32[a2 + RayInstance.kind]
-                        if t0 == RAY_INST_TRI_MESH then
+                        match t0
+                        when RAY_INST_TRI_MESH then
                             a0 = ray
                             addr_stack @a1, frame.rinv
                             a3 = i
                             a4 = 0
                             a5 = outh
                             invoke _pt_hit_tri_mesh
-                        elseif t0 == RAY_INST_SDF then
+                        when RAY_INST_SDF then
                             a0 = ray
                             a1 = a2
                             a2 = i
@@ -3076,7 +3077,7 @@ pt_trace_closest:
                             a4 = mem64[stack + frame.te]
                             a5 = mem64[stack + frame.tx]
                             invoke _pt_hit_sdf
-                        elseif t0 == RAY_INST_VOXEL then
+                        when RAY_INST_VOXEL then
                             a0 = ray
                             a1 = a2
                             a2 = i
@@ -3172,7 +3173,8 @@ pt_trace_closest:
                                     if r0 ~= 0 then
                                         a2 = mem64[stack + frame.ip]
                                         t0 = mem32[a2 + RayInstance.kind]
-                                        if t0 == RAY_INST_TRI_MESH then
+                                        match t0
+                                        when RAY_INST_TRI_MESH then
                                             a0 = ray
                                             addr_stack @a1, frame.rinv
                                             a3 = i
@@ -3184,7 +3186,7 @@ pt_trace_closest:
                                             a4 += t0
                                             a5 = outh
                                             invoke _pt_hit_tri_mesh
-                                        elseif t0 == RAY_INST_SDF then
+                                        when RAY_INST_SDF then
                                             a0 = ray
                                             a1 = a2
                                             a2 = i
@@ -3192,7 +3194,7 @@ pt_trace_closest:
                                             a4 = mem64[stack + frame.te]
                                             a5 = mem64[stack + frame.tx]
                                             invoke _pt_hit_sdf
-                                        elseif t0 == RAY_INST_VOXEL then
+                                        when RAY_INST_VOXEL then
                                             a0 = ray
                                             a1 = a2
                                             a2 = i

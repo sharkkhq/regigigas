@@ -505,7 +505,8 @@ mod_deform_twist_taper:
                 invoke fm.f64_div
                 mem64[stack + frame.nx] = r0        // u
 
-                if mode == 0 then
+                match mode
+                when 0 then
                     // TWIST: theta = factor * u; (x', y') = (x*cos - y*sin, x*sin + y*cos)
                     a0 := r0
                     a1 = mem64[stack + frame.fac]
@@ -548,7 +549,7 @@ mod_deform_twist_taper:
                     t1 = mem64[mp + abi0.EditMesh.verts_y]
                     mem64[t1 + t0] = r0
 
-                elseif mode == 1 then
+                when 1 then
                     // TAPER: s = max(0.05, 1.0 + factor * u); (x', y') = (x*s, y*s)
                     a0 := r0
                     a1 = mem64[stack + frame.fac]
@@ -577,7 +578,7 @@ mod_deform_twist_taper:
                     t1 = mem64[mp + abi0.EditMesh.verts_y]
                     mem64[t1 + t0] = r0
 
-                elseif mode == 2 then
+                when 2 then
                     // WAVE: z' = z + factor * cos(hypot(x, y))
                     a0 = mem64[stack + frame.vx]
                     a1 = mem64[stack + frame.vy]
@@ -919,50 +920,53 @@ mod_apply_mesh:
         frame save abi.lr, align 16
             if a0 >=u 85 then
                 r0 = abi0.REGI_ERR_INVAL
-            elseif a0 == MOD_MIRROR then
-                a0 = a1
-                a1 = a4
-                if a1 == 0 then
-                    a1 = 1
-                end
-                invoke mod_mirror_mesh
-            elseif a0 == MOD_ARRAY then
-                a0 = a1
-                a1 = a4
-                if a1 <u 2 then
-                    a1 = 2
-                end
-                // a2 = dx_f64, a3 = dy_f64, a4 = 0.0
-                a4 = 0
-                invoke mod_array_linear
-            elseif a0 == MOD_SUBSURF then
-                a0 = a1
-                invoke mod_subdivide_mid
-            elseif a0 == MOD_TRIANGULATE then
-                r0 = abi0.REGI_OK
-            elseif a0 == MOD_TWIST then
-                a0 = a1
-                a1 = 0
-                invoke mod_deform_twist_taper
-            elseif a0 == MOD_TAPER then
-                a0 = a1
-                a1 = 1
-                invoke mod_deform_twist_taper
-            elseif a0 == MOD_WAVE then
-                a0 = a1
-                a1 = 2
-                invoke mod_deform_twist_taper
-            elseif a0 == MOD_STRETCH then
-                a0 = a1
-                a1 = 3
-                invoke mod_deform_twist_taper
-            elseif a0 == MOD_SIMPLE_DEFORM then
-                a0 = a1
-                a1 = a4
-                invoke mod_deform_twist_taper
             else
-                // Registered capability (metadata verified via 85-mod table; kernel scheduled M5-M8)
-                r0 = abi0.REGI_ERR_UNSUP
+                match a0
+                when MOD_MIRROR then
+                    a0 = a1
+                    a1 = a4
+                    if a1 == 0 then
+                        a1 = 1
+                    end
+                    invoke mod_mirror_mesh
+                when MOD_ARRAY then
+                    a0 = a1
+                    a1 = a4
+                    if a1 <u 2 then
+                        a1 = 2
+                    end
+                    // a2 = dx_f64, a3 = dy_f64, a4 = 0.0
+                    a4 = 0
+                    invoke mod_array_linear
+                when MOD_SUBSURF then
+                    a0 = a1
+                    invoke mod_subdivide_mid
+                when MOD_TRIANGULATE then
+                    r0 = abi0.REGI_OK
+                when MOD_TWIST then
+                    a0 = a1
+                    a1 = 0
+                    invoke mod_deform_twist_taper
+                when MOD_TAPER then
+                    a0 = a1
+                    a1 = 1
+                    invoke mod_deform_twist_taper
+                when MOD_WAVE then
+                    a0 = a1
+                    a1 = 2
+                    invoke mod_deform_twist_taper
+                when MOD_STRETCH then
+                    a0 = a1
+                    a1 = 3
+                    invoke mod_deform_twist_taper
+                when MOD_SIMPLE_DEFORM then
+                    a0 = a1
+                    a1 = a4
+                    invoke mod_deform_twist_taper
+                else
+                    // Registered capability (metadata verified via 85-mod table; kernel scheduled M5-M8)
+                    r0 = abi0.REGI_ERR_UNSUP
+                end
             end
         end
         ret

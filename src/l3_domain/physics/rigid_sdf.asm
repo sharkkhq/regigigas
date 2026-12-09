@@ -190,7 +190,8 @@ force_field_eval:
                 mem64[t0 + 16] = r0
 
                 t0 = mem32[ff + ForceField.kind]
-                if t0 == FORCE_WIND then
+                match t0
+                when FORCE_WIND then
                     // F = strength * dir
                     a0 = mem64[ff + ForceField.dx]
                     a1 = mem64[ff + ForceField.strength]
@@ -205,7 +206,7 @@ force_field_eval:
                     invoke fm.f64_mul
                     mem64[outp + 16] = r0
 
-                elseif t0 == FORCE_DRAG then
+                when FORCE_DRAG then
                     // F = -strength * vel
                     a0 = mem64[ff + ForceField.strength]
                     invoke fm.f64_neg
@@ -223,7 +224,7 @@ force_field_eval:
                     invoke fm.f64_mul
                     mem64[outp + 16] = r0
 
-                elseif t0 == FORCE_HARMONIC then
+                when FORCE_HARMONIC then
                     // Spring pull toward origin with damping: F = -strength * rv - falloff * vel
                     a0 = mem64[ff + ForceField.strength]
                     invoke fm.f64_neg
@@ -268,7 +269,7 @@ force_field_eval:
                     invoke fm.f64_sub
                     mem64[outp + 16] = r0
 
-                elseif t0 == FORCE_VORTEX then
+                when FORCE_VORTEX then
                     // Tangential swirl: F = strength * normalize(cross(dir, rv))
                     a0 = ff
                     a0 += ForceField.dx
@@ -294,7 +295,7 @@ force_field_eval:
                     invoke fm.f64_mul
                     mem64[outp + 16] = r0
 
-                elseif t0 == FORCE_MAGNETIC then
+                when FORCE_MAGNETIC then
                     // Lorentz-like F = strength * cross(vel, dir)
                     a0 = vp
                     a1 = ff
