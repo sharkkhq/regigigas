@@ -70,7 +70,7 @@ run_tests:
 			t0 = 0
 			mem64[a0 + 0] = t0
 			mem64[a0 + 8] = t0
-			movi @t0, rig.RIG_F64_ONE
+			movi @t0, rig.F64_ONE
 			mem64[a0 + 16] = t0
 			movi @a1, 0x3FF921FB54442D18        // pi/2
 			addr_stack @a2, frame.q0
@@ -106,7 +106,7 @@ run_tests:
 					invoke rig.dq_from_rt
 
 					addr_stack @a0, frame.pt
-					movi @t0, rig.RIG_F64_ONE
+					movi @t0, rig.F64_ONE
 					mem64[a0 + 0] = t0
 					t0 = 0
 					mem64[a0 + 8] = t0
@@ -225,7 +225,7 @@ run_tests:
 								t0 = 0
 								mem64[a0 + 0] = t0
 								mem64[a0 + 8] = t0
-								movi @t0, rig.RIG_F64_ONE
+								movi @t0, rig.F64_ONE
 								mem64[a0 + 16] = t0
 								movi @a1, 0x4006666666666666    // 2.8 rad
 								a2 = bones
@@ -297,11 +297,11 @@ run_tests:
 										movi @a1, 4096
 										invoke mem.zero
 										addr @t0, g_deltas
-										movi @a0, rig.RIG_F64_ONE
+										movi @a0, rig.F64_ONE
 										mem64[t0 + 16] = a0         // vertex 0 dz = +1.0
 										a0 = m_dst
 										addr @a1, g_deltas
-										movi @a2, rig.RIG_F64_HALF  // weight 0.5
+										movi @a2, rig.F64_HALF  // weight 0.5
 										invoke rig.shape_key_apply
 
 										a0 = m_rest

@@ -7,7 +7,7 @@ import "std/mem.asm" as mem
 import "std/algo.asm" as algo
 import "std/compress/lz4.asm" as lz4
 
-TOPICS_MAX_RAW = 4096
+MAX_RAW = 4096
 
 // ---- Contracts ----
 
@@ -169,7 +169,7 @@ lookup:
 						if t0 <=u a1 then
 							t0 = mem32[a0 + tdata.TopicEntry.rlen]
 							mem64[stack + frame.rlen_v] = t0
-							movi @a1, TOPICS_MAX_RAW
+							movi @a1, MAX_RAW
 							a2 = mem64[stack + frame.scap]
 							if t0 >u 0 then
 								if t0 <=u a1 then

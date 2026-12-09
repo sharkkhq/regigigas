@@ -12,19 +12,19 @@ import "std/math_ops.asm" as mops
 import "std/os/vm.asm" as vm
 
 // ---- Sparse 256^3 Brick Volume Constants ----
-GSDF_N           = 256
-GSDF_B           = 32
+GRID_N           = 256
+GRID_B           = 32
 GSDF_B3          = 32768
-GSDF_MAX_BRICKS  = 16384
+MAX_BRICKS  = 16384
 
 // Fixed-point scales:
 //   - Stored voxel distance: i16 Q8.8 (256 = 1.0 fine voxel, range -128..+127 voxels)
 //   - Narrow-band triangle math: Q6.6 (64 = 1.0 fine voxel -> 0..16384, guaranteed zero i64 overflow!)
-GSDF_UNIT        = 256
-GSDF_HALF        = 128
-GSDF_GRAD_H      = 64                   // 0.25 fine voxel gradient delta (strictly < shell_r!)
-GSDF_BIAS        = 4096
-GSDF_EMPTY_DIST  = 2048
+UNIT        = 256
+HALF        = 128
+GRAD_H      = 64                   // 0.25 fine voxel gradient delta (strictly < shell_r!)
+BIAS        = 4096
+EMPTY_DIST  = 2048
 
 // Demand-paged mmap layout (67,338,240 B = ~64.2 MiB virtual, only ~2-6 MiB faulted):
 struct GridSdfArena, layout=c
@@ -35,7 +35,7 @@ struct GridSdfArena, layout=c
 	rgb:        u32[8388608]            // +17006592  u32[16384 * 512] = 33,554,432 B
 	mtag:       u16[8388608]            // +50561024  u16[16384 * 512] = 16,777,216 B
 end
-GSDF_MAP_BYTES   = GridSdfArena.SIZE
+MAP_BYTES   = GridSdfArena.SIZE
 assert GridSdfArena.dir        == 0
 assert GridSdfArena.macro_grid == 131072
 assert GridSdfArena.active     == 163840
@@ -45,8 +45,8 @@ assert GridSdfArena.mtag       == 50561024
 assert GridSdfArena.SIZE       == 67338240
 
 // Default crisp high-detail MagicaCSG parameters (Q8.8 fine voxels):
-GSDF_DEF_SMOOTH  = 384                  // 1.5 fine voxels (~12mm subtle fillet across distinct parts!)
-GSDF_DEF_SHELL   = 154                  // 0.60 fine voxels (~5mm crisp solid thickness, > 2 * GSDF_GRAD_H!)
+DEF_SMOOTH  = 384                  // 1.5 fine voxels (~12mm subtle fillet across distinct parts!)
+DEF_SHELL   = 154                  // 0.60 fine voxels (~5mm crisp solid thickness, > 2 * GSDF_GRAD_H!)
 
 // ---- SdfGrid Descriptor (128 bytes, caller-owned) ----
 struct SdfGrid, layout=c
@@ -367,13 +367,13 @@ init:
 			a1 = SdfGrid.SIZE
 			invoke mem.zero
 
-			movi @a0, GSDF_MAP_BYTES
+			movi @a0, MAP_BYTES
 			invoke vm.alloc_rw
 			if r0 == 0 then
 				r0 = abi0.REGI_ERR_OOM
 			else
 				mem64[g + SdfGrid.map_p] = r0
-				movi @t0, GSDF_MAP_BYTES
+				movi @t0, MAP_BYTES
 				mem64[g + SdfGrid.map_sz] = t0
 
 				t1 = r0
@@ -391,9 +391,9 @@ init:
 				t1 += t0
 				mem64[g + SdfGrid.b_mtag_p] = t1
 
-				movi @t0, GSDF_DEF_SMOOTH
+				movi @t0, DEF_SMOOTH
 				mem32[g + SdfGrid.smooth_k] = t0:32
-				movi @t0, GSDF_DEF_SHELL
+				movi @t0, DEF_SHELL
 				mem32[g + SdfGrid.shell_r] = t0:32
 				t0 = 1
 				mem32[g + SdfGrid.smooth_preset] = t0:32
@@ -2069,7 +2069,7 @@ build_zslab:
 												invoke fm.mul
 												a0 := r0
 												invoke fm.to_i64_trunc
-												movi @t0, GSDF_BIAS
+												movi @t0, BIAS
 												r0 += t0
 												mem64[stack + frame.s + _G2_DNEW] = r0
 
@@ -2319,7 +2319,7 @@ build_zslab:
 							t1 = a3
 							t1 -= 2
 							t0 = mem16[a5 + t1]
-							t0 += GSDF_UNIT
+							t0 += UNIT
 							if t0 <s r0 then
 								r0 = t0
 								mem16[a5 + a3] = r0
@@ -2338,7 +2338,7 @@ build_zslab:
 							t1 = a3
 							t1 -= 16
 							t0 = mem16[a5 + t1]
-							t0 += GSDF_UNIT
+							t0 += UNIT
 							if t0 <s r0 then
 								r0 = t0
 								mem16[a5 + a3] = r0
@@ -2355,7 +2355,7 @@ build_zslab:
 							t1 = a3
 							t1 -= 128
 							t0 = mem16[a5 + t1]
-							t0 += GSDF_UNIT
+							t0 += UNIT
 							if t0 <s r0 then
 								r0 = t0
 								mem16[a5 + a3] = r0
@@ -2382,7 +2382,7 @@ build_zslab:
 							t1 = a3
 							t1 += 2
 							t0 = mem16[a5 + t1]
-							t0 += GSDF_UNIT
+							t0 += UNIT
 							if t0 <s r0 then
 								r0 = t0
 								mem16[a5 + a3] = r0
@@ -2401,7 +2401,7 @@ build_zslab:
 							t1 = a3
 							t1 += 16
 							t0 = mem16[a5 + t1]
-							t0 += GSDF_UNIT
+							t0 += UNIT
 							if t0 <s r0 then
 								r0 = t0
 								mem16[a5 + a3] = r0
@@ -2418,7 +2418,7 @@ build_zslab:
 							t1 = a3
 							t1 += 128
 							t0 = mem16[a5 + t1]
-							t0 += GSDF_UNIT
+							t0 += UNIT
 							if t0 <s r0 then
 								r0 = t0
 								mem16[a5 + a3] = r0
@@ -2436,7 +2436,7 @@ build_zslab:
 
 					// Separate final pass: subtract (GSDF_BIAS + shell_r) AFTER sweep finishes!
 					a4 = mem32[g + SdfGrid.shell_r]
-					movi @t0, GSDF_BIAS
+					movi @t0, BIAS
 					a4 += t0
 					a2 = 0
 					while a2 <u 512 do
@@ -2729,7 +2729,7 @@ _gsdf_sample_vox_dist:
 		r0 = t0
 		movi @t0, 0xFFFFFFFF
 		if r0 == t0 then
-			movi @r0, GSDF_EMPTY_DIST
+			movi @r0, EMPTY_DIST
 		else
 			r0 <<= 9
 			t0 = a3
@@ -2804,9 +2804,9 @@ sample:
 			let g @ abi.s0, base @ abi.s1, sv0 @ abi.s2, sv1 @ abi.s3
 			g = a0
 
-			a1 -= GSDF_HALF
-			a2 -= GSDF_HALF
-			a3 -= GSDF_HALF
+			a1 -= HALF
+			a2 -= HALF
+			a3 -= HALF
 
 			movi @t0, 65279
 			if a1 <s 0 then
@@ -2845,7 +2845,7 @@ sample:
 			mem64[stack + frame.s + _G3_VY] = a2
 			mem64[stack + frame.s + _G3_VZ] = a3
 
-			movi @r0, GSDF_EMPTY_DIST
+			movi @r0, EMPTY_DIST
 			t0 = a1
 			t0 &= 7
 			t1 = a2
@@ -2870,7 +2870,7 @@ sample:
 						r0 = mem32[sv1 + a0]
 						movi @sv1, 0xFFFFFFFF
 						if r0 == sv1 then
-							movi @r0, GSDF_EMPTY_DIST
+							movi @r0, EMPTY_DIST
 						else
 							base = r0
 							base <<= 9
@@ -3070,9 +3070,9 @@ _gsdf_sample_rgb:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(s: u8[80]), align 16
 			let g @ abi.s0, base @ abi.s1, sv0 @ abi.s2, sv1 @ abi.s3
 			g = a0
-			a1 -= GSDF_HALF
-			a2 -= GSDF_HALF
-			a3 -= GSDF_HALF
+			a1 -= HALF
+			a2 -= HALF
+			a3 -= HALF
 			movi @t0, 65279
 			if a1 <s 0 then
 				a1 = 0
@@ -3741,14 +3741,14 @@ render_viewport:
 					if t0 ~= 0 then
 						a0 = g
 						a1 = mem64[stack + frame.s + _G4_GX]
-						a1 += GSDF_GRAD_H
+						a1 += GRAD_H
 						a2 = mem64[stack + frame.s + _G4_GY]
 						a3 = mem64[stack + frame.s + _G4_GZ]
 						invoke sample
 						mem64[stack + frame.s + _G4_NX] = r0
 						a0 = g
 						a1 = mem64[stack + frame.s + _G4_GX]
-						a1 -= GSDF_GRAD_H
+						a1 -= GRAD_H
 						a2 = mem64[stack + frame.s + _G4_GY]
 						a3 = mem64[stack + frame.s + _G4_GZ]
 						invoke sample
@@ -3759,14 +3759,14 @@ render_viewport:
 						a0 = g
 						a1 = mem64[stack + frame.s + _G4_GX]
 						a2 = mem64[stack + frame.s + _G4_GY]
-						a2 += GSDF_GRAD_H
+						a2 += GRAD_H
 						a3 = mem64[stack + frame.s + _G4_GZ]
 						invoke sample
 						mem64[stack + frame.s + _G4_NY] = r0
 						a0 = g
 						a1 = mem64[stack + frame.s + _G4_GX]
 						a2 = mem64[stack + frame.s + _G4_GY]
-						a2 -= GSDF_GRAD_H
+						a2 -= GRAD_H
 						a3 = mem64[stack + frame.s + _G4_GZ]
 						invoke sample
 						t0 = mem64[stack + frame.s + _G4_NY]
@@ -3777,14 +3777,14 @@ render_viewport:
 						a1 = mem64[stack + frame.s + _G4_GX]
 						a2 = mem64[stack + frame.s + _G4_GY]
 						a3 = mem64[stack + frame.s + _G4_GZ]
-						a3 += GSDF_GRAD_H
+						a3 += GRAD_H
 						invoke sample
 						mem64[stack + frame.s + _G4_NZ] = r0
 						a0 = g
 						a1 = mem64[stack + frame.s + _G4_GX]
 						a2 = mem64[stack + frame.s + _G4_GY]
 						a3 = mem64[stack + frame.s + _G4_GZ]
-						a3 -= GSDF_GRAD_H
+						a3 -= GRAD_H
 						invoke sample
 						t0 = mem64[stack + frame.s + _G4_NZ]
 						t0 -= r0

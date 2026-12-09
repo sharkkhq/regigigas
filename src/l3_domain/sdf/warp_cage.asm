@@ -13,15 +13,15 @@ import "std/gfx/math3d_f64.asm" as m3d
 // ---- Error & Certification Constants ----
 SDF_WARP_UNCERTIFIED = -19
 
-WC_F64_ZERO          = 0x0000000000000000
-WC_F64_ONE           = 0x3FF0000000000000
-WC_F64_EPS           = 0x3D719799812DEA11   // 1e-12 determinant / orientation guard (legacy)
-WC_F64_DET_EPS       = 0x3C32725DD1D243AC   // 1e-18 scale-invariant determinant guard
-WC_F64_TINY          = 0x39B4484BFEEBC2A0   // 1e-30 power-iteration norm floor
-WC_F64_SAFETY        = 0x3FF028F5C28F5C29   // 1.01 conservative spectral norm margin
-WC_F64_BARY_NEG_EPS  = 0xBEB0C6F7A0B5ED8D   // -1e-6 barycentric inclusion tolerance
+F64_ZERO          = 0x0000000000000000
+F64_ONE           = 0x3FF0000000000000
+F64_EPS           = 0x3D719799812DEA11   // 1e-12 determinant / orientation guard (legacy)
+F64_DET_EPS       = 0x3C32725DD1D243AC   // 1e-18 scale-invariant determinant guard
+F64_TINY          = 0x39B4484BFEEBC2A0   // 1e-30 power-iteration norm floor
+F64_SAFETY        = 0x3FF028F5C28F5C29   // 1.01 conservative spectral norm margin
+F64_BARY_NEG_EPS  = 0xBEB0C6F7A0B5ED8D   // -1e-6 barycentric inclusion tolerance
 
-WC_FLAG_CERTIFIED    = 1
+FLAG_CERTIFIED    = 1
 
 // ---- Certified Tetrahedral Cell (256 B; power-of-2 stride <<= 8) ----
 struct TetCell, layout=c
@@ -165,7 +165,7 @@ _wc_mat3_inv:
 			op = a2
 
 			// inv_det = 1.0 / det
-			movi @a0, WC_F64_ONE
+			movi @a0, F64_ONE
 			invoke fm.div
 			inv_det = r0
 
@@ -449,7 +449,7 @@ _wc_mat3_spectral:
 			invoke _wc_mat3_frob
 			mem64[stack + frame.frob] = r0
 			a0 := r0
-			movi @a1, WC_F64_TINY
+			movi @a1, F64_TINY
 			invoke fm.cmp_le
 			if r0 ~= 0 then
 				r0 = mem64[stack + frame.frob]
@@ -522,7 +522,7 @@ _wc_mat3_spectral:
 				mem64[t0 + 16] = t1
 				t1 = k
 				t1 <<= 3
-				movi @a0, WC_F64_ONE
+				movi @a0, F64_ONE
 				mem64[t0 + t1] = a0
 
 				// 3 iterations of power iteration: w = G * v; v = w / ||w||
@@ -540,7 +540,7 @@ _wc_mat3_spectral:
 					invoke fm.sqrt
 					mem64[stack + frame.norm] = r0
 					a0 := r0
-					movi @a1, WC_F64_TINY
+					movi @a1, F64_TINY
 					invoke fm.cmp_gt
 					if r0 ~= 0 then
 						addr_stack @t0, frame.w
@@ -590,7 +590,7 @@ _wc_mat3_spectral:
 				a0 := r0
 				invoke fm.sqrt
 				a0 := r0
-				movi @a1, WC_F64_SAFETY
+				movi @a1, F64_SAFETY
 				invoke fm.mul
 				a0 := r0
 				a1 = mem64[stack + frame.frob]
@@ -1096,13 +1096,13 @@ certify:
 							a0 = mem64[stack + frame.det_r]
 							invoke fm.abs
 							a0 := r0
-							movi @a1, WC_F64_DET_EPS
+							movi @a1, F64_DET_EPS
 							invoke fm.cmp_gt
 							if r0 ~= 0 then
 								a0 = mem64[stack + frame.det_d]
 								invoke fm.abs
 								a0 := r0
-								movi @a1, WC_F64_DET_EPS
+								movi @a1, F64_DET_EPS
 								invoke fm.cmp_gt
 								if r0 ~= 0 then
 									t0 = mem64[stack + frame.det_r]
@@ -1150,7 +1150,7 @@ certify:
 								invoke fm.max
 								mem64[stack + frame.l_max] = r0
 
-								t0 = WC_FLAG_CERTIFIED
+								t0 = FLAG_CERTIFIED
 								mem32[tet + TetCell.flags] = t0:32
 								idx += 1
 							end
@@ -1236,25 +1236,25 @@ pullback:
 					invoke _wc_mat3_mul_vec3
 
 					// Check b1 >= -1e-6, b2 >= -1e-6, b3 >= -1e-6, and b0 = 1 - b1 - b2 - b3 >= -1e-6
-					movi @a0, WC_F64_BARY_NEG_EPS
+					movi @a0, F64_BARY_NEG_EPS
 					addr_stack @t0, frame.bary
 					a1 = mem64[t0 + 0]
 					invoke fm.cmp_le
 					if r0 ~= 0 then
-						movi @a0, WC_F64_BARY_NEG_EPS
+						movi @a0, F64_BARY_NEG_EPS
 						addr_stack @t0, frame.bary
 						a1 = mem64[t0 + 8]
 						invoke fm.cmp_le
 					end
 					if r0 ~= 0 then
-						movi @a0, WC_F64_BARY_NEG_EPS
+						movi @a0, F64_BARY_NEG_EPS
 						addr_stack @t0, frame.bary
 						a1 = mem64[t0 + 16]
 						invoke fm.cmp_le
 					end
 					if r0 ~= 0 then
 						// b0 = 1 - b1 - b2 - b3
-						movi @a0, WC_F64_ONE
+						movi @a0, F64_ONE
 						addr_stack @t0, frame.bary
 						a1 = mem64[t0 + 0]
 						invoke fm.sub
@@ -1267,7 +1267,7 @@ pullback:
 						a1 = mem64[t0 + 16]
 						invoke fm.sub
 						a1 = r0
-						movi @a0, WC_F64_BARY_NEG_EPS
+						movi @a0, F64_BARY_NEG_EPS
 						invoke fm.cmp_le
 					end
 

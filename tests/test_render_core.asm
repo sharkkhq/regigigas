@@ -51,7 +51,7 @@ run_tests:
 				r0 = 1
 			else
 				a0 = b_p
-				movi @a1, rc.RC_F64_ONE
+				movi @a1, rc.F64_ONE
 				invoke fm.cmp_lt
 				if r0 == 0 then
 					r0 = 9
@@ -75,7 +75,7 @@ run_tests:
 						r0 = 10
 					else
 						// ---- 2. Fresnel Schlick + GGX G2 + BSDF eval + Cosine Hemisphere Sample ----
-						movi @a0, rc.RC_F64_ONE
+						movi @a0, rc.F64_ONE
 						movi @a1, 0x3FA47AE147AE147B        // f0 = 0.04
 						invoke rc.fresnel_schlick
 						movi @t0, 0x3FA47AE147AE147B
@@ -100,7 +100,7 @@ run_tests:
 							t0 = 0
 							mem64[a0 + 0] = t0
 							mem64[a0 + 8] = t0
-							movi @t0, rc.RC_F64_ONE
+							movi @t0, rc.F64_ONE
 							mem64[a0 + 16] = t0
 
 							addr_stack @a0, frame.vn
@@ -127,7 +127,7 @@ run_tests:
 									r0 = 4
 								else
 									// ---- 3. OCIO AgX Tone Mapping: 0->0, 1.0 in (0.7, 1.0), 10.0 <= 1.0 ----
-									movi @a0, rc.RC_F64_ONE
+									movi @a0, rc.F64_ONE
 									invoke rc.ocio_agx_channel
 									a0 := r0
 									movi @a1, 0x3FE6666666666666    // 0.7

@@ -45,7 +45,7 @@ ASM_TEST_TARGETS += $(1)
 ASM_CHECK_TARGETS += check-$(1)
 
 tests/bin/$(basename $(notdir $(2))): $(2) $$(SRC_ALL) $(3) | tests/bin
-	$$(KYOGRE) check --target $$(CHECK_TARGETS) --contracts $(2)
+	$$(KYOGRE) check --target $$(CHECK_TARGETS) --contracts --lint --fmt $(2)
 	$$(KYOGRE) build --target $$(TARGET) --prune $(2) -o $$@
 	$$(call VERIFY_WX,$$@)
 
@@ -54,7 +54,7 @@ $(1): tests/bin/$(basename $(notdir $(2)))
 	./tests/bin/$(basename $(notdir $(2)))
 
 check-$(1):
-	$$(KYOGRE) check --target $$(CHECK_TARGETS) --contracts $(2)
+	$$(KYOGRE) check --target $$(CHECK_TARGETS) --contracts --lint --fmt $(2)
 endef
 
 .PHONY: all check check-main check-bench test gen-topics clean \
@@ -114,10 +114,10 @@ $(eval $(call ASM_TEST,test-wal,tests/test_wal_hardening.asm))
 $(eval $(call ASM_TEST,test-preview-events,tests/test_preview_events.asm))
 
 check-main:
-	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts src/main.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt src/main.asm
 
 check-bench:
-	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts tests/bench_tri_to_sdf.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt tests/bench_tri_to_sdf.asm
 
 check: check-main $(ASM_CHECK_TARGETS) check-bench
 
@@ -134,7 +134,7 @@ test-m10: regigigas tests/test_e2e_m10_cert.py
 	python3 tests/test_e2e_m10_cert.py
 
 test-mcp: regigigas tests/test_e2e_mcp.py
-	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts src/main.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt src/main.asm
 	python3 tests/test_e2e_mcp.py
 
 test: $(ASM_TEST_TARGETS) test-mcp test-preview-http test-preview-window test-m3 test-m10

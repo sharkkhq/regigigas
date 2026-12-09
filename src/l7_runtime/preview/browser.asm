@@ -35,33 +35,33 @@ import "std/os/net.asm" as net
 import "std/os/thread_linux.asm" as thr
 
 // ---- Constants ----
-BRW_MAX_CLIENTS      = 8
-BRW_MAX_HDR          = 8192
-BRW_IPV4_LOOPBACK    = 0x0100007F        // 127.0.0.1 in network byte order
-BRW_WS_HDR_LEN       = 30                // Frozen 30-byte LE binary header
-BRW_CODEC_PNG        = 1
-BRW_CODEC_QOI        = 2
+MAX_CLIENTS      = 8
+MAX_HDR          = 8192
+IPV4_LOOPBACK    = 0x0100007F        // 127.0.0.1 in network byte order
+WS_HDR_LEN       = 30                // Frozen 30-byte LE binary header
+CODEC_PNG        = 1
+CODEC_QOI        = 2
 
-BRW_CL_FREE          = 0
-BRW_CL_HTTP          = 1
-BRW_CL_WS            = 2
+CL_FREE          = 0
+CL_HTTP          = 1
+CL_WS            = 2
 
 // Idle socket eviction timeouts (nanoseconds)
-BRW_IDLE_HTTP_NS     = 15000000000       // 15 s for idle HTTP keep-alive / slowloris sockets
-BRW_IDLE_WS_NS       = 60000000000       // 60 s for completely idle WebSocket clients
+IDLE_HTTP_NS     = 15000000000       // 15 s for idle HTTP keep-alive / slowloris sockets
+IDLE_WS_NS       = 60000000000       // 60 s for completely idle WebSocket clients
 
 // 4-Entry Deduplicated Encoded-Frame Cache (4 * 512 KiB = 2 MiB)
-BRW_CACHE_SLOTS      = 4
-BRW_CACHE_SLOT_BYTES = 524288            // 512 KiB per slot (1 << 19)
-BRW_CACHE_BYTES      = 2097152           // 2 MiB total
+CACHE_SLOTS      = 4
+CACHE_SLOT_BYTES = 524288            // 512 KiB per slot (1 << 19)
+CACHE_BYTES      = 2097152           // 2 MiB total
 
 // Epoll user_data tags
-BRW_TAG_LISTEN       = 1
-BRW_TAG_EFD          = 2
-BRW_TAG_CLIENT_BASE  = 16                // 16 + slot_idx (0..7)
+TAG_LISTEN       = 1
+TAG_EFD          = 2
+TAG_CLIENT_BASE  = 16                // 16 + slot_idx (0..7)
 
 // Workspace mmap layout (1,638,400 B):
-BRW_WORK_BYTES       = 1638400
+WORK_BYTES       = 1638400
 struct BrowserWork, layout=c
 	clients:      u8[8192]               // +0        BrwClient[8] (8 * 1024 B)
 	cache_meta:   u8[256]                // +8192     FrameCacheMeta[4] (4 * 64 B)
@@ -81,19 +81,19 @@ assert BrowserWork.pkt == 81920
 assert BrowserWork.ws_out == 737280
 assert BrowserWork.http_out == 1458176
 assert BrowserWork.thread_stack == 1572864
-assert BrowserWork.SIZE <= BRW_WORK_BYTES
+assert BrowserWork.SIZE <= WORK_BYTES
 
 // FNV-1a 64-bit hash constants
-BRW_FNV_OFFSET       = 0xCBF29CE484222325
-BRW_FNV_PRIME        = 0x00000100000001B3
+FNV_OFFSET       = 0xCBF29CE484222325
+FNV_PRIME        = 0x00000100000001B3
 
 // IEEE-754 f64 constants for camera orbit/zoom
-BRW_F64_001          = 0x3F847AE147AE147B // 0.01
-BRW_F64_005          = 0x3FA999999999999A // 0.05
-BRW_F64_NEG_155      = 0xBFF8CCCCCCCCCCCD // -1.55
-BRW_F64_POS_155      = 0x3FF8CCCCCCCCCCCD // +1.55
-BRW_F64_01           = 0x3FB999999999999A // 0.1
-BRW_F64_20           = 0x4034000000000000 // 20.0
+F64_001          = 0x3F847AE147AE147B // 0.01
+F64_005          = 0x3FA999999999999A // 0.05
+F64_NEG_155      = 0xBFF8CCCCCCCCCCCD // -1.55
+F64_POS_155      = 0x3FF8CCCCCCCCCCCD // +1.55
+F64_01           = 0x3FB999999999999A // 0.1
+F64_20           = 0x4034000000000000 // 20.0
 
 // ---- Encoded-Frame Cache Entry Metadata (64 bytes = 1 cache line) ----
 struct FrameCacheMeta, layout=c
@@ -336,7 +336,7 @@ _brw_close_client:
 			invoke pev.layout_release_all
 
 			t0 = mem32[bcl + BrowserClient.state]
-			if t0 ~= BRW_CL_FREE then
+			if t0 ~= CL_FREE then
 				a2 = mem32[bcl + BrowserClient.fd]
 				if a2 >=s 0 then
 					a0 = mem32[bsrv + BrowserPreview.epfd]
@@ -349,7 +349,7 @@ _brw_close_client:
 				end
 				t0 = -1
 				mem32[bcl + BrowserClient.fd] = t0:32
-				t0 = BRW_CL_FREE
+				t0 = CL_FREE
 				mem32[bcl + BrowserClient.state] = t0:32
 				mem32[bcl + BrowserClient.recv_len] = t0:32
 				mem32[bcl + BrowserClient.dirty] = t0:32
@@ -377,8 +377,8 @@ _brw_layout_hash:
 			let bcl @ abi.s0, arev @ abi.s1, h @ abi.s2, prime @ abi.s3, q @ abi.s4
 			bcl = a0
 			arev = a1
-			movi @h, BRW_FNV_OFFSET
-			movi @prime, BRW_FNV_PRIME
+			movi @h, FNV_OFFSET
+			movi @prime, FNV_PRIME
 
 			// Mix view_mode, scrub_active, focused_quad, solo_quad, cam_sync_mask, split_x/y, lint_warnings
 			t0 = mem32[bcl + pev.ViewerLease.view_mode]
@@ -820,7 +820,7 @@ _brw_render_quad_layout:
 
 				// Horizontal 1px divider at y = hh
 				a0 = 0
-				movi @a2, studio.STUDIO_DIV_RGBA
+				movi @a2, studio.DIV_RGBA
 				t1 = mem64[stack + frame.hh]
 				t1 *= fb_w
 				while a0 <u fb_w do
@@ -869,7 +869,7 @@ _brw_render_quad_layout:
 
 					if a2 >u a0 then
 						if a3 >u a1 then
-							movi @t1, studio.STUDIO_FOCUS_RGBA
+							movi @t1, studio.FOCUS_RGBA
 							// Top & bottom border rows: fy0 and fy1-1
 							let bpx @ abi.arg4, bpy1 @ abi.arg5
 							bpy1 = a3
@@ -1063,8 +1063,8 @@ _brw_send_frame:
 				mem64[stack + frame.prev_id] = t0
 
 				t0 = mem32[bcl + BrowserClient.codec]
-				if t0 ~= BRW_CODEC_QOI then
-					t0 = BRW_CODEC_PNG
+				if t0 ~= CODEC_QOI then
+					t0 = CODEC_PNG
 				end
 				mem64[stack + frame.codec] = t0
 
@@ -1084,7 +1084,7 @@ _brw_send_frame:
 				mem64[stack + frame.enc_len] = t0
 
 				a0 = 0
-				while a0 <u BRW_CACHE_SLOTS do
+				while a0 <u CACHE_SLOTS do
 					a1 = a0
 					a1 <<= 6                         // * 64 (FrameCacheMeta.SIZE)
 					a1 += cmeta
@@ -1137,7 +1137,7 @@ _brw_send_frame:
 					end
 
 					t0 = mem64[stack + frame.codec]
-					if t0 == BRW_CODEC_QOI then
+					if t0 == CODEC_QOI then
 						addr_stack @a0, frame.qoi_bb
 						a1 = mem64[bsrv + BrowserPreview.fb + studio.Framebuffer.png_out]
 						a2 = mem64[bsrv + BrowserPreview.fb + studio.Framebuffer.png_cap]
@@ -1175,7 +1175,7 @@ _brw_send_frame:
 					t0 = mem64[stack + frame.enc_ptr]
 					if t0 ~= 0 then
 						t1 = mem64[stack + frame.enc_len]
-						movi @a2, BRW_CACHE_SLOT_BYTES
+						movi @a2, CACHE_SLOT_BYTES
 						if t1 <=u a2 then
 							a0 = mem64[bsrv + BrowserPreview.cache_base]
 							if a0 ~= 0 then
@@ -1259,7 +1259,7 @@ _brw_send_frame:
 
 					// Copy encoded payload right after 30-byte header
 					a0 = t0
-					a0 += BRW_WS_HDR_LEN
+					a0 += WS_HDR_LEN
 					a1 = mem64[stack + frame.enc_ptr]
 					a2 = mem64[stack + frame.enc_len]
 					invoke mem.copy
@@ -1274,7 +1274,7 @@ _brw_send_frame:
 					a1 = 0
 					a2 = mem64[stack + frame.pkt_p]
 					a3 = mem64[stack + frame.enc_len]
-					a3 += BRW_WS_HDR_LEN
+					a3 += WS_HDR_LEN
 					a4 = t0
 					movi @a5, 720896
 					invoke ws.encode_frame
@@ -1618,13 +1618,13 @@ _brw_handle_http:
 											r0 = 0
 										else
 											// Promote client to BRW_CL_WS, sync ViewerLease + PreviewLayout & push initial PNG frame!
-											t0 = BRW_CL_WS
+											t0 = CL_WS
 											mem32[bcl + BrowserClient.state] = t0:32
 											t0 = 0
 											mem32[bcl + BrowserClient.recv_len] = t0:32
 											t0 = 4                  // default Quad 4-view
 											mem32[bcl + pev.ViewerLease.view_mode] = t0:32
-											t0 = BRW_CODEC_PNG      // default PNG for backwards compatibility
+											t0 = CODEC_PNG      // default PNG for backwards compatibility
 											mem32[bcl + BrowserClient.codec] = t0:32
 
 											a0 = bcl
@@ -2091,7 +2091,7 @@ _brw_handle_ws:
 																	a0 = r1
 																	invoke fm.from_i64
 																	a0 := r0
-																	movi @a1, BRW_F64_001
+																	movi @a1, F64_001
 																	invoke fm.mul
 																	mem64[stack + frame.dyaw_f] = r0
 																end
@@ -2109,7 +2109,7 @@ _brw_handle_ws:
 																	a0 = r1
 																	invoke fm.from_i64
 																	a0 := r0
-																	movi @a1, BRW_F64_001
+																	movi @a1, F64_001
 																	invoke fm.mul
 																	mem64[stack + frame.dpitch_f] = r0
 																end
@@ -2127,7 +2127,7 @@ _brw_handle_ws:
 																	a0 = r1
 																	invoke fm.from_i64
 																	a0 := r0
-																	movi @a1, BRW_F64_005
+																	movi @a1, F64_005
 																	invoke fm.mul
 																	mem64[stack + frame.dzoom_f] = r0
 																end
@@ -2186,10 +2186,10 @@ _brw_handle_ws:
 																	a1 = mem64[stack + frame.dpitch_f]
 																	invoke fm.add
 																	a0 := r0
-																	movi @a1, BRW_F64_NEG_155
+																	movi @a1, F64_NEG_155
 																	invoke fm.max
 																	a0 := r0
-																	movi @a1, BRW_F64_POS_155
+																	movi @a1, F64_POS_155
 																	invoke fm.min
 																	a2 = mem64[stack + frame.p_rev]
 																	mem64[a2 + studio.QuadCam.pitch] = r0
@@ -2199,10 +2199,10 @@ _brw_handle_ws:
 																	a1 = mem64[stack + frame.dzoom_f]
 																	invoke fm.add
 																	a0 := r0
-																	movi @a1, BRW_F64_01
+																	movi @a1, F64_01
 																	invoke fm.max
 																	a0 := r0
-																	movi @a1, BRW_F64_20
+																	movi @a1, F64_20
 																	invoke fm.min
 																	a2 = mem64[stack + frame.p_rev]
 																	mem64[a2 + studio.QuadCam.zoom] = r0
@@ -2228,11 +2228,11 @@ _brw_handle_ws:
 																	a0 = docp
 																	invoke js.as_u32
 																	if r0 ~= 0 then
-																		if r1 == BRW_CODEC_PNG then
+																		if r1 == CODEC_PNG then
 																			mem32[bcl + BrowserClient.codec] = r1:32
 																			t0 = 1
 																			mem32[bcl + BrowserClient.dirty] = t0:32
-																		elseif r1 == BRW_CODEC_QOI then
+																		elseif r1 == CODEC_QOI then
 																			mem32[bcl + BrowserClient.codec] = r1:32
 																			t0 = 1
 																			mem32[bcl + BrowserClient.dirty] = t0:32
@@ -2323,7 +2323,7 @@ thread_main:
 						addr_stack @a0, frame.evs
 						a0 += t1
 						a1 = mem64[a0 + epl.EvResult.data]
-						if a1 == BRW_TAG_LISTEN then
+						if a1 == TAG_LISTEN then
 							// Accept incoming TCP client!
 							a0 = mem32[bsrv + BrowserPreview.listen_fd]
 							a1 = 1              // SOCK_NONBLOCK
@@ -2332,18 +2332,18 @@ thread_main:
 								mem64[stack + frame.cfd] = r0
 								// Find free BrwClient slot (0..7)
 								i = 0
-								while i <u BRW_MAX_CLIENTS do
+								while i <u MAX_CLIENTS do
 									bcl = i
 									bcl <<= 10
 									t0 = mem64[bsrv + BrowserPreview.work_base]
 									bcl += t0
 									t1 = mem32[bcl + BrowserClient.state]
-									if t1 == BRW_CL_FREE then
+									if t1 == CL_FREE then
 										break
 									end
 									i += 1
 								end
-								if i >=u BRW_MAX_CLIENTS then
+								if i >=u MAX_CLIENTS then
 									a0 = mem64[stack + frame.cfd]
 									invoke linux.close
 								else
@@ -2382,13 +2382,13 @@ thread_main:
 
 									a0 = mem64[stack + frame.cfd]
 									mem32[bcl + BrowserClient.fd] = a0:32
-									t0 = BRW_CL_HTTP
+									t0 = CL_HTTP
 									mem32[bcl + BrowserClient.state] = t0:32
 									t0 = 0
 									mem32[bcl + BrowserClient.recv_len] = t0:32
 									mem32[bcl + BrowserClient.frame_id] = t0:32
 									mem32[bcl + BrowserClient.dirty] = t0:32
-									t0 = BRW_CODEC_PNG
+									t0 = CODEC_PNG
 									mem32[bcl + BrowserClient.codec] = t0:32
 									invoke epl.clock_monotonic_ns
 									mem64[bcl + BrowserClient.last_active_ns] = r0
@@ -2402,11 +2402,11 @@ thread_main:
 									a2 = mem64[stack + frame.cfd]
 									a3 = sys.EPOLLIN | sys.EPOLLHUP
 									a4 = i
-									a4 += BRW_TAG_CLIENT_BASE
+									a4 += TAG_CLIENT_BASE
 									invoke epl.ctl
 								end
 							end
-						elseif a1 == BRW_TAG_EFD then
+						elseif a1 == TAG_EFD then
 							// PreviewBus woke us! Drain PREVIEW_CHAN_HTTP & track op/lint/rev state!
 							a0 = chn
 							invoke pev.channel_drain_efd
@@ -2461,13 +2461,13 @@ thread_main:
 
 							// Sync all connected WS clients' ViewerLease + PreviewLayout & push HUD/frame!
 							i = 0
-							while i <u BRW_MAX_CLIENTS do
+							while i <u MAX_CLIENTS do
 								bcl = i
 								bcl <<= 10
 								t0 = mem64[bsrv + BrowserPreview.work_base]
 								bcl += t0
 								t1 = mem32[bcl + BrowserClient.state]
-								if t1 == BRW_CL_WS then
+								if t1 == CL_WS then
 									t0 = mem64[bcl + pev.ViewerLease.live_rev]
 									mem64[stack + frame.cfd] = t0
 
@@ -2522,7 +2522,7 @@ thread_main:
 										end
 
 										t1 = mem32[bcl + BrowserClient.state]
-										if t1 == BRW_CL_WS then
+										if t1 == CL_WS then
 											t0 = mem64[stack + frame.slot]
 											if t0 ~= 0 then
 												a0 = bsrv
@@ -2539,19 +2539,19 @@ thread_main:
 								end
 								i += 1
 							end
-						elseif a1 >=u BRW_TAG_CLIENT_BASE then
-							a1 -= BRW_TAG_CLIENT_BASE
+						elseif a1 >=u TAG_CLIENT_BASE then
+							a1 -= TAG_CLIENT_BASE
 							mem64[stack + frame.slot] = a1
-							if a1 <u BRW_MAX_CLIENTS then
+							if a1 <u MAX_CLIENTS then
 								bcl = a1
 								bcl <<= 10
 								t0 = mem64[bsrv + BrowserPreview.work_base]
 								bcl += t0
 								t1 = mem32[bcl + BrowserClient.state]
-								if t1 ~= BRW_CL_FREE then
+								if t1 ~= CL_FREE then
 									// Read available bytes into client's 8 KiB recv buffer
 									a2 = mem32[bcl + BrowserClient.recv_len]
-									movi @t0, BRW_MAX_HDR
+									movi @t0, MAX_HDR
 									if a2 >=u t0 then
 										a0 = bsrv
 										a1 = mem64[stack + frame.slot]
@@ -2564,7 +2564,7 @@ thread_main:
 										movi @t0, BrowserWork.recv
 										a1 += t0
 										a1 += a2
-										movi @t0, BRW_MAX_HDR
+										movi @t0, MAX_HDR
 										t0 -= a2
 										a2 = t0
 										a0 = mem32[bcl + BrowserClient.fd]
@@ -2586,7 +2586,7 @@ thread_main:
 											t1 = mem32[bcl + BrowserClient.state]
 											a0 = bsrv
 											a1 = mem64[stack + frame.slot]
-											if t1 == BRW_CL_HTTP then
+											if t1 == CL_HTTP then
 												invoke _brw_handle_http
 											else
 												invoke _brw_handle_ws
@@ -2615,21 +2615,21 @@ thread_main:
 					invoke epl.clock_monotonic_ns
 					mem64[stack + frame.now_ns] = r0
 					i = 0
-					while i <u BRW_MAX_CLIENTS do
+					while i <u MAX_CLIENTS do
 						bcl = i
 						bcl <<= 10
 						t0 = mem64[bsrv + BrowserPreview.work_base]
 						bcl += t0
 						t1 = mem32[bcl + BrowserClient.state]
-						if t1 ~= BRW_CL_FREE then
+						if t1 ~= CL_FREE then
 							a0 = mem64[stack + frame.now_ns]
 							a1 = mem64[bcl + BrowserClient.last_active_ns]
 							if a0 >u a1 then
 								a0 -= a1
-								if t1 == BRW_CL_HTTP then
-									movi @a2, BRW_IDLE_HTTP_NS
+								if t1 == CL_HTTP then
+									movi @a2, IDLE_HTTP_NS
 								else
-									movi @a2, BRW_IDLE_WS_NS
+									movi @a2, IDLE_WS_NS
 								end
 								if a0 >u a2 then
 									a0 = bsrv
@@ -2645,7 +2645,7 @@ thread_main:
 
 			// Graceful shutdown: release ALL client ViewerLeases & PreviewLayouts before thread exits!
 			i = 0
-			while i <u BRW_MAX_CLIENTS do
+			while i <u MAX_CLIENTS do
 				a0 = bsrv
 				a1 = i
 				invoke _brw_close_client
@@ -2709,7 +2709,7 @@ start:
 					r0 = abi0.REGI_ERR_OOM
 				else
 					// 3. Allocate 1.56 MiB workspace + 64 KiB thread stack
-					movi @a0, BRW_WORK_BYTES
+					movi @a0, WORK_BYTES
 					invoke vm.alloc_rw
 					if r0 == 0 then
 						r0 = abi0.REGI_ERR_OOM
@@ -2718,7 +2718,7 @@ start:
 						mem64[bsrv + BrowserPreview.work_base] = wbase
 
 						// 4. Allocate 2 MiB 4-entry deduplicated encoded-frame cache (4 * 512 KiB)
-						movi @a0, BRW_CACHE_BYTES
+						movi @a0, CACHE_BYTES
 						invoke vm.alloc_rw
 						if r0 == 0 then
 							r0 = abi0.REGI_ERR_OOM
@@ -2726,7 +2726,7 @@ start:
 							mem64[bsrv + BrowserPreview.cache_base] = r0
 
 							// 5. Listen on 127.0.0.1:<port>
-							movi @a0, BRW_IPV4_LOOPBACK
+							movi @a0, IPV4_LOOPBACK
 							a1 = mem16[bsrv + BrowserPreview.port]
 							a2 = 16
 							invoke net.tcp_listen
@@ -2747,14 +2747,14 @@ start:
 									a1 = sys.EPOLL_CTL_ADD
 									a2 = mem32[bsrv + BrowserPreview.listen_fd]
 									a3 = sys.EPOLLIN
-									a4 = BRW_TAG_LISTEN
+									a4 = TAG_LISTEN
 									invoke epl.ctl
 
 									a0 = mem32[bsrv + BrowserPreview.epfd]
 									a1 = sys.EPOLL_CTL_ADD
 									a2 = mem32[bus + pev.PreviewChan.SIZE + pev.PreviewChan.efd]
 									a3 = sys.EPOLLIN
-									a4 = BRW_TAG_EFD
+									a4 = TAG_EFD
 									invoke epl.ctl
 
 									// 7. Spawn background preview server thread!
@@ -2813,12 +2813,12 @@ stop:
 			end
 			a0 = mem64[bsrv + BrowserPreview.cache_base]
 			if a0 ~= 0 then
-				movi @a1, BRW_CACHE_BYTES
+				movi @a1, CACHE_BYTES
 				invoke vm.free
 			end
 			a0 = mem64[bsrv + BrowserPreview.work_base]
 			if a0 ~= 0 then
-				movi @a1, BRW_WORK_BYTES
+				movi @a1, WORK_BYTES
 				invoke vm.free
 			end
 			a0 = bsrv

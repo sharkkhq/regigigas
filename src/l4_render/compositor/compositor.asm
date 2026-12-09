@@ -10,7 +10,7 @@ import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "std/os/vm.asm" as vm
 
-COMP_NODE_COUNT      = 87
+NODE_COUNT      = 87
 
 enum NodeKind
 	BRIGHT_CONTRAST = 1
@@ -111,7 +111,7 @@ align 4
 node_count:
 	do
 		let r0 @ abi.ret0
-		r0 = COMP_NODE_COUNT
+		r0 = NODE_COUNT
 		ret
 	end
 
@@ -860,7 +860,7 @@ apply_node:
 
 			if nid == 0 then
 				r0 = abi0.REGI_ERR_INVAL
-			elseif nid >u COMP_NODE_COUNT then
+			elseif nid >u NODE_COUNT then
 				r0 = abi0.REGI_ERR_INVAL
 			else
 				match nid

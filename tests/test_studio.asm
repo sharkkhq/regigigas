@@ -109,7 +109,7 @@ run_tests:
 							else
 								// Verify center pixel of ALL 4 quadrants (128,128), (384,128), (128,384), (384,384) is NOT background!
 								a0 = mem64[fb + studio.Framebuffer.rgba]
-								movi @t1, studio.STUDIO_BG_RGBA
+								movi @t1, studio.BG_RGBA
 
 								// TL (128, 128): idx = (128*512 + 128)*4 = 262656
 								movi @a1, 262656
@@ -236,7 +236,7 @@ test_workspaces:
 					a0 = mem64[fb + studio.Framebuffer.rgba]
 					movi @t0, (10 * 512 + 300) * 4
 					t1 = mem32[a0 + t0]
-					movi @a2, studio.STUDIO_BG_RGBA
+					movi @a2, studio.BG_RGBA
 					if t1 ~= a2 then
 						r0 = 12
 					else
@@ -306,7 +306,7 @@ test_workspaces:
 										t1 <<= 2
 										a0 = mem64[fb + studio.Framebuffer.rgba]
 										a2 = mem32[a0 + t1]
-										movi @a3, studio.STUDIO_WIRE_RGBA
+										movi @a3, studio.WIRE_RGBA
 										if a2 == a3 then
 											a3 = mem64[stack + frame.found]
 											a3 += 1
@@ -338,7 +338,7 @@ test_workspaces:
 									a0 = mem64[fb + studio.Framebuffer.rgba]
 									movi @t0, (128 * 512 + 384) * 4
 									t1 = mem32[a0 + t0]
-									movi @a2, studio.STUDIO_BG_RGBA
+									movi @a2, studio.BG_RGBA
 									if t1 == a2 then
 										r0 = 16
 									else
@@ -366,7 +366,7 @@ test_workspaces:
 												t1 <<= 2
 												a0 = mem64[fb + studio.Framebuffer.rgba]
 												a2 = mem32[a0 + t1]
-												movi @a3, studio.STUDIO_WIRE_RGBA
+												movi @a3, studio.WIRE_RGBA
 												if a2 == a3 then
 													a3 = mem64[stack + frame.found]
 													a3 += 1
@@ -394,7 +394,7 @@ test_workspaces:
 											a0 = mem64[fb + studio.Framebuffer.rgba]
 											movi @t0, (448 * 512 + 384) * 4
 											t1 = mem32[a0 + t0]
-											movi @a2, studio.STUDIO_HDR_BG_RGBA
+											movi @a2, studio.HDR_BG_RGBA
 											if t1 ~= a2 then
 												r0 = 18
 											else
@@ -412,7 +412,7 @@ test_workspaces:
 												a0 = mem64[fb + studio.Framebuffer.rgba]
 												movi @t0, (384 * 512 + 384) * 4
 												t1 = mem32[a0 + t0]
-												movi @a2, studio.STUDIO_ACCENT_RED
+												movi @a2, studio.ACCENT_RED
 												if t1 ~= a2 then
 													r0 = 19
 												else
@@ -430,7 +430,7 @@ test_workspaces:
 													a0 = mem64[fb + studio.Framebuffer.rgba]
 													movi @t0, (260 * 512 + 260) * 4
 													t1 = mem32[a0 + t0]
-													movi @a2, studio.STUDIO_HDR_BG_RGBA
+													movi @a2, studio.HDR_BG_RGBA
 													if t1 ~= a2 then
 														r0 = 20
 													else
@@ -488,7 +488,7 @@ test_workspaces:
 														a0 = mem64[fb + studio.Framebuffer.rgba]
 														movi @t0, 256 * 4
 														t1 = mem32[a0 + t0]
-														movi @a2, studio.STUDIO_FOCUS_RGBA
+														movi @a2, studio.FOCUS_RGBA
 														if t1 ~= a2 then
 															r0 = 21
 														else

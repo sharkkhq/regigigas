@@ -34,8 +34,8 @@ import "std/os/vm.asm" as vm
 import "std/os/fs.asm" as os_fs
 
 // ---- Workspace Buffer Layout inside 3 MiB mmap (3,145,728 bytes) ----
-MCP_WORK_TOTAL      = 3145728
-MCP_RESP_CAP        = 1572864
+WORK_TOTAL      = 3145728
+RESP_CAP        = 1572864
 struct McpScratch, layout=c
 	toks: u8[8192]                      // +0       256 * 24 = 6,144 B (8 KiB reserved)
 	src:  u8[65536]                     // +8192    64 KiB unescaped script / spec
@@ -50,15 +50,15 @@ assert McpScratch.text == 73728
 assert McpScratch.exp == 139264
 assert McpScratch.b64 == 663552
 assert McpScratch.resp == 1449984
-assert McpScratch.SIZE <= MCP_WORK_TOTAL
-MCP_INLINE_PNG_MAX  = 524288            // 512 KiB per-image inline cap (spec §03)
-MCP_MAX_TOKS        = 256
-MCP_SPZ_MAX         = 32768             // max Gaussian splats per SPZ export (<= 460 KiB in exp_bb)
-MCP_F64_ONE         = 0x3FF0000000000000
-MCP_F64_TWO         = 0x4000000000000000
-MCP_F64_255         = 0x406FE00000000000
-MCP_F64_NEG4        = 0xC010000000000000
-MCP_F64_FT24        = 0x3FA5555555555555
+assert McpScratch.SIZE <= WORK_TOTAL
+INLINE_PNG_MAX  = 524288            // 512 KiB per-image inline cap (spec §03)
+MAX_TOKS        = 256
+SPZ_MAX         = 32768             // max Gaussian splats per SPZ export (<= 460 KiB in exp_bb)
+F64_ONE         = 0x3FF0000000000000
+F64_TWO         = 0x4000000000000000
+F64_255         = 0x406FE00000000000
+F64_NEG4        = 0xC010000000000000
+F64_FT24        = 0x3FA5555555555555
 
 // ---- MCP Server State (1408 bytes) ----
 struct McpServer, layout=c
@@ -535,7 +535,7 @@ init:
 						r0 = abi0.REGI_ERR_OOM
 					else
 						// 4. Allocate 3 MiB scratch mmap
-						movi @a0, MCP_WORK_TOTAL
+						movi @a0, WORK_TOTAL
 						invoke vm.alloc_rw
 						if r0 == 0 then
 							a0 = srv
@@ -558,7 +558,7 @@ init:
 							invoke linux.openat
 							if r0 <s 0 then
 								a0 = mem64[srv + McpServer.work_base]
-								movi @a1, MCP_WORK_TOTAL
+								movi @a1, WORK_TOTAL
 								invoke vm.free
 								a0 = 0
 								mem64[srv + McpServer.work_base] = a0
@@ -616,7 +616,7 @@ destroy:
 			end
 			a0 = mem64[srv + McpServer.work_base]
 			if a0 ~= 0 then
-				movi @a1, MCP_WORK_TOTAL
+				movi @a1, WORK_TOTAL
 				invoke vm.free
 			end
 			a0 = srv
@@ -777,7 +777,7 @@ export_artifact:
 							t0 = mem64[stack + frame.inl]
 							if t0 ~= 0 then
 								t0 = mem64[stack + frame.png_len]
-								movi @t1, MCP_INLINE_PNG_MAX
+								movi @t1, INLINE_PNG_MAX
 								if t0 <=u t1 then
 									a0 = mem64[srv + McpServer.fb + studio.Framebuffer.png_out]
 									a1 = t0
@@ -1021,7 +1021,7 @@ _mcp_export_spz:
 			t0 = 0
 			mem64[stack + frame.total] = t0
 			mem64[stack + frame.mi] = t0
-			movi @cap, MCP_SPZ_MAX
+			movi @cap, SPZ_MAX
 			t1 = mem64[stack + frame.mcnt]
 			while t0 <u t1 do
 				a0 = t0
@@ -1073,7 +1073,7 @@ _mcp_export_spz:
 								a0 &= 0xFF
 								invoke fm.from_i64
 								a0 := r0
-								movi @a1, MCP_F64_255
+								movi @a1, F64_255
 								invoke fm.div
 								mem64[stack + frame.col_r] = r0
 
@@ -1082,7 +1082,7 @@ _mcp_export_spz:
 								a0 &= 0xFF
 								invoke fm.from_i64
 								a0 := r0
-								movi @a1, MCP_F64_255
+								movi @a1, F64_255
 								invoke fm.div
 								mem64[stack + frame.col_g] = r0
 
@@ -1091,7 +1091,7 @@ _mcp_export_spz:
 								a0 &= 0xFF
 								invoke fm.from_i64
 								a0 := r0
-								movi @a1, MCP_F64_255
+								movi @a1, F64_255
 								invoke fm.div
 								mem64[stack + frame.col_b] = r0
 
@@ -1128,9 +1128,9 @@ _mcp_export_spz:
 									a2 = mem64[stack + frame.col_b]
 									mem64[sptr + usdc.SpzSplat.b] = a2
 
-									movi @a2, MCP_F64_ONE
+									movi @a2, F64_ONE
 									mem64[sptr + usdc.SpzSplat.alpha] = a2
-									movi @a2, MCP_F64_NEG4
+									movi @a2, F64_NEG4
 									mem64[sptr + usdc.SpzSplat.scale] = a2
 
 									sidx += 1
@@ -1182,7 +1182,7 @@ _mcp_export_bvh:
 			addr_stack @a0, frame.bones
 			t0 = -1
 			mem32[a0 + rig.Bone.parent_idx] = t0:32
-			movi @t0, MCP_F64_ONE
+			movi @t0, F64_ONE
 			mem64[a0 + rig.Bone.rest_tail + 16] = t0
 			mem64[a0 + rig.Bone.pose_rot + rig.Quat.w] = t0
 
@@ -1190,13 +1190,13 @@ _mcp_export_bvh:
 			a0 += rig.Bone.SIZE
 			mem64[a0 + rig.Bone.rest_head + 16] = t0
 			mem64[a0 + rig.Bone.pose_rot + rig.Quat.w] = t0
-			movi @t0, MCP_F64_TWO
+			movi @t0, F64_TWO
 			mem64[a0 + rig.Bone.rest_tail + 16] = t0
 
 			addr_stack @a0, frame.bones
 			a1 = 2
 			a2 = 1
-			movi @a3, MCP_F64_FT24
+			movi @a3, F64_FT24
 			a4 = exp_bb
 			invoke usdc.export_bvh
 		end
@@ -1433,14 +1433,14 @@ handle_line:
 
 			a0 = jwp
 			a1 = resp_buf
-			movi @a2, MCP_RESP_CAP
+			movi @a2, RESP_CAP
 			invoke js.writer_init
 
 			// Parse JSON-RPC request line
 			a0 = mem64[stack + frame.line_p]
 			a1 = mem64[stack + frame.line_l]
 			a2 = mem64[srv + McpServer.work_base]
-			a3 = MCP_MAX_TOKS
+			a3 = MAX_TOKS
 			a4 = docp
 			invoke js.parse
 			if r0 == 0 then
@@ -1677,7 +1677,7 @@ handle_line:
 																invoke pev.bus_emit
 															else
 																// Check optional "base" CAS pin
-																movi @t0, store.STORE_ANY_BASE
+																movi @t0, store.ANY_BASE
 																mem64[stack + frame.base_id] = t0
 																a0 = docp
 																a1 = mem64[stack + frame.args_tok]
@@ -2189,7 +2189,7 @@ handle_line:
 																	a0 = srv
 																	a1 = srv
 																	a1 += McpServer.open_tx
-																	movi @a2, store.STORE_ANY_BASE
+																	movi @a2, store.ANY_BASE
 																	invoke store.tx_begin
 																	if r0 ~= 0 then
 																		t0 = 1
@@ -2766,7 +2766,7 @@ cli_eval:
 
 			a0 = srv
 			addr_stack @a1, frame.tx
-			movi @a2, store.STORE_ANY_BASE
+			movi @a2, store.ANY_BASE
 			invoke store.tx_begin
 
 			a0 = srv

@@ -16,14 +16,14 @@ end
 LENS_COUNT      = 4
 
 // ---- Internal IEEE-754 f64 Constants ----
-TRK_F64_ZERO    = 0x0000000000000000    // 0.0
-TRK_F64_EIGHTH  = 0x3FC0000000000000    // 0.125 (1/8)
-TRK_F64_HALF    = 0x3FE0000000000000    // 0.5
-TRK_F64_ONE     = 0x3FF0000000000000    // 1.0
-TRK_F64_TWO     = 0x4000000000000000    // 2.0
-TRK_F64_THREE   = 0x4008000000000000    // 3.0
-TRK_F64_EPS9    = 0x3E112E0BE826D695    // 1e-9
-TRK_F64_TOL11   = 0x3DA5FD7FE1796495    // 1e-11
+F64_ZERO    = 0x0000000000000000    // 0.0
+F64_EIGHTH  = 0x3FC0000000000000    // 0.125 (1/8)
+F64_HALF    = 0x3FE0000000000000    // 0.5
+F64_ONE     = 0x3FF0000000000000    // 1.0
+F64_TWO     = 0x4000000000000000    // 2.0
+F64_THREE   = 0x4008000000000000    // 3.0
+F64_EPS9    = 0x3E112E0BE826D695    // 1e-9
+F64_TOL11   = 0x3DA5FD7FE1796495    // 1e-11
 
 // ---- Structs (Exact C-ABI Layouts) ----
 
@@ -188,7 +188,7 @@ lens_distort:
 					a1 = mem64[lp_p + LensParams.k1]
 					invoke fm.mul
 					a1 = r0
-					movi @a0, TRK_F64_ONE
+					movi @a0, F64_ONE
 					invoke fm.add
 					mem64[stack + frame.rad_v] = r0
 
@@ -223,7 +223,7 @@ lens_distort:
 						a1 = in_y
 						invoke fm.mul
 						a0 := r0
-						movi @a1, TRK_F64_TWO
+						movi @a1, F64_TWO
 						invoke fm.mul
 						mem64[stack + frame.two_xy] = r0
 
@@ -242,7 +242,7 @@ lens_distort:
 						mem64[stack + frame.out_x] = r0
 
 						a0 = mem64[stack + frame.x2_v]
-						movi @a1, TRK_F64_TWO
+						movi @a1, F64_TWO
 						invoke fm.mul
 						a1 = r0
 						a0 = mem64[stack + frame.r2_v]
@@ -262,7 +262,7 @@ lens_distort:
 						mem64[stack + frame.out_y] = r0
 
 						a0 = mem64[stack + frame.y2_v]
-						movi @a1, TRK_F64_TWO
+						movi @a1, F64_TWO
 						invoke fm.mul
 						a1 = r0
 						a0 = mem64[stack + frame.r2_v]
@@ -293,12 +293,12 @@ lens_distort:
 						a0 = mem64[stack + frame.rad_v]
 						invoke fm.abs
 						a0 := r0
-						movi @a1, TRK_F64_EPS9
+						movi @a1, F64_EPS9
 						invoke fm.cmp_lt
 						if r0 ~= 0 then
 							r0 = abi0.REGI_ERR_INVAL
 						else
-							movi @a0, TRK_F64_ONE
+							movi @a0, F64_ONE
 							a1 = mem64[stack + frame.rad_v]
 							invoke fm.div
 							mem64[stack + frame.rad_v] = r0
@@ -389,7 +389,7 @@ lens_undistort:
 						a0 = abs_ex
 						invoke fm.add
 						a0 := r0
-						movi @a1, TRK_F64_TOL11
+						movi @a1, F64_TOL11
 						invoke fm.cmp_lt
 						if r0 ~= 0 then
 							break
@@ -397,7 +397,7 @@ lens_undistort:
 
 						// Damped fixed-point step: cur -= 0.5 * err
 						a0 = mem64[stack + frame.err_x]
-						movi @a1, TRK_F64_HALF
+						movi @a1, F64_HALF
 						invoke fm.mul
 						a1 = r0
 						a0 = mem64[stack + frame.cur_x]
@@ -405,7 +405,7 @@ lens_undistort:
 						mem64[stack + frame.cur_x] = r0
 
 						a0 = mem64[stack + frame.err_y]
-						movi @a1, TRK_F64_HALF
+						movi @a1, F64_HALF
 						invoke fm.mul
 						a1 = r0
 						a0 = mem64[stack + frame.cur_y]
@@ -473,7 +473,7 @@ homography_apply:
 				a0 := r0
 				invoke fm.abs
 				a0 := r0
-				movi @a1, TRK_F64_EPS9
+				movi @a1, F64_EPS9
 				invoke fm.cmp_lt
 				if r0 ~= 0 then
 					r0 = abi0.REGI_ERR_INVAL
@@ -623,7 +623,7 @@ sfm_triangulate_rays:
 				a0 := r0
 				invoke fm.abs
 				a0 := r0
-				movi @a1, TRK_F64_EPS9
+				movi @a1, F64_EPS9
 				invoke fm.cmp_lt
 				if r0 ~= 0 then
 					r0 = abi0.REGI_ERR_INVAL
@@ -681,7 +681,7 @@ sfm_triangulate_rays:
 					a0 = mem64[stack + frame.p1_c]
 					invoke fm.add
 					a0 := r0
-					movi @a1, TRK_F64_HALF
+					movi @a1, F64_HALF
 					invoke fm.mul
 					t0 = mem64[stack + frame.out_p]
 					mem64[t0 + fm.Vec3f64.x] = r0
@@ -705,7 +705,7 @@ sfm_triangulate_rays:
 					a0 = mem64[stack + frame.p1_c]
 					invoke fm.add
 					a0 := r0
-					movi @a1, TRK_F64_HALF
+					movi @a1, F64_HALF
 					invoke fm.mul
 					t0 = mem64[stack + frame.out_p]
 					mem64[t0 + fm.Vec3f64.y] = r0
@@ -729,7 +729,7 @@ sfm_triangulate_rays:
 					a0 = mem64[stack + frame.p1_c]
 					invoke fm.add
 					a0 := r0
-					movi @a1, TRK_F64_HALF
+					movi @a1, F64_HALF
 					invoke fm.mul
 					t0 = mem64[stack + frame.out_p]
 					mem64[t0 + fm.Vec3f64.z] = r0
@@ -928,7 +928,7 @@ _bezier_eval_1d:
 			mem64[stack + frame.t_v] = a4
 
 			// u = 1.0 - t
-			movi @a0, TRK_F64_ONE
+			movi @a0, F64_ONE
 			a1 = mem64[stack + frame.t_v]
 			invoke fm.sub
 			mem64[stack + frame.u_v] = r0
@@ -954,7 +954,7 @@ _bezier_eval_1d:
 			mem64[stack + frame.acc_v] = r0
 
 			// acc += 3 * u^2 * t * c0
-			movi @a0, TRK_F64_THREE
+			movi @a0, F64_THREE
 			a1 = mem64[stack + frame.u2_v]
 			invoke fm.mul
 			a0 := r0
@@ -969,7 +969,7 @@ _bezier_eval_1d:
 			mem64[stack + frame.acc_v] = r0
 
 			// acc += 3 * u * t^2 * c1
-			movi @a0, TRK_F64_THREE
+			movi @a0, F64_THREE
 			a1 = mem64[stack + frame.u_v]
 			invoke fm.mul
 			a0 := r0
@@ -1049,7 +1049,7 @@ _mask_raster_edge:
 				a1 = mem64[stack + frame.yb_v]
 				invoke fm.min
 				a0 := r0
-				movi @a1, TRK_F64_ZERO
+				movi @a1, F64_ZERO
 				invoke fm.max
 				a0 := r0
 				a1 = mem64[stack + frame.hf_v]
@@ -1062,7 +1062,7 @@ _mask_raster_edge:
 				a1 = mem64[stack + frame.yb_v]
 				invoke fm.max
 				a0 := r0
-				movi @a1, TRK_F64_ZERO
+				movi @a1, F64_ZERO
 				invoke fm.max
 				a0 := r0
 				a1 = mem64[stack + frame.hf_v]
@@ -1083,7 +1083,7 @@ _mask_raster_edge:
 					a0 = t0
 					invoke fm.from_i64
 					a0 := r0
-					movi @a1, TRK_F64_HALF
+					movi @a1, F64_HALF
 					invoke fm.add
 					mem64[stack + frame.py_v] = r0
 
@@ -1115,12 +1115,12 @@ _mask_raster_edge:
 
 						// Toggle pixels ix in [0..width-1] where ix + 0.5 < x_int
 						a0 := r0
-						movi @a1, TRK_F64_HALF
+						movi @a1, F64_HALF
 						invoke fm.cmp_gt
 						if r0 ~= 0 then
 							// Check if x_int >= width + 0.5
 							a0 = mem64[stack + frame.wf_v]
-							movi @a1, TRK_F64_HALF
+							movi @a1, F64_HALF
 							invoke fm.add
 							a1 = r0
 							a0 = mem64[stack + frame.x_int]
@@ -1129,7 +1129,7 @@ _mask_raster_edge:
 								mem64[stack + frame.lim_i] = w_val
 							else
 								a0 = mem64[stack + frame.x_int]
-								movi @a1, TRK_F64_HALF
+								movi @a1, F64_HALF
 								invoke fm.add
 								a0 := r0
 								invoke fm.to_i64_trunc
@@ -1145,7 +1145,7 @@ _mask_raster_edge:
 									a0 -= 1
 									invoke fm.from_i64
 									a0 := r0
-									movi @a1, TRK_F64_HALF
+									movi @a1, F64_HALF
 									invoke fm.add
 									a0 := r0
 									a1 = mem64[stack + frame.x_int]
@@ -1254,7 +1254,7 @@ mask_rasterize_bezier:
 											a0 = t0
 											invoke fm.from_i64
 											a0 := r0
-											movi @a1, TRK_F64_EIGHTH
+											movi @a1, F64_EIGHTH
 											invoke fm.mul
 											mem64[stack + frame.t_val] = r0
 

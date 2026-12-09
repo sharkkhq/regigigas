@@ -7,10 +7,10 @@ import "l2_core/f64_ops.asm" as fm
 import "l2_core/eval_graph.asm" as eg
 import "std/mem.asm" as mem
 
-NG_MAX_NODES    = 64
-NG_MAX_LINKS    = 128
-NG_F64_DIV_EPS  = 0x3D719799812DEA11    // +1e-12
-NG_F64_NDIV_EPS = 0xBD719799812DEA11    // -1e-12
+MAX_NODES    = 64
+MAX_LINKS    = 128
+F64_DIV_EPS  = 0x3D719799812DEA11    // +1e-12
+F64_NDIV_EPS = 0xBD719799812DEA11    // -1e-12
 
 // Graph domains
 enum Domain
@@ -156,7 +156,7 @@ add_node:
 		let t0 @ abi.t0, t1 @ abi.t1
 
 		t0 = mem32[ng + NodeGraph.node_count]
-		if t0 >=u NG_MAX_NODES then
+		if t0 >=u MAX_NODES then
 			r0 = -1
 		else
 			t1 = t0
@@ -272,7 +272,7 @@ _ng_compile_demand:
 						a0 <<= 2
 						a0 += np
 						a1 = mem32[a0 + GraphNode.in0]
-						if a1 <u NG_MAX_NODES then
+						if a1 <u MAX_NODES then
 							addr_stack @a2, frame.reach
 							t0 = mem8[a2 + a1]
 							if t0 == 0 then
@@ -308,7 +308,7 @@ _ng_compile_demand:
 					mem32[np + NodeGraph.nodes + GraphNode.eval_flag] = t0:32
 					a0 = g
 					a1 = i
-					a2 = eg.EG_DIRTY_NODE
+					a2 = eg.DIRTY_NODE
 					invoke eg.add_node
 					i += 1
 					t1 = mem64[stack + frame.ncnt]
@@ -323,24 +323,24 @@ _ng_compile_demand:
 					np += NodeGraph.nodes
 
 					a1 = mem32[np + GraphNode.in0]
-					if a1 <u NG_MAX_NODES then
+					if a1 <u MAX_NODES then
 						a0 = g
 						a2 = i
-						a3 = eg.EG_DIRTY_NODE
+						a3 = eg.DIRTY_NODE
 						invoke eg.add_edge
 					end
 					a1 = mem32[np + GraphNode.in1]
-					if a1 <u NG_MAX_NODES then
+					if a1 <u MAX_NODES then
 						a0 = g
 						a2 = i
-						a3 = eg.EG_DIRTY_NODE
+						a3 = eg.DIRTY_NODE
 						invoke eg.add_edge
 					end
 					a1 = mem32[np + GraphNode.in2]
-					if a1 <u NG_MAX_NODES then
+					if a1 <u MAX_NODES then
 						a0 = g
 						a2 = i
-						a3 = eg.EG_DIRTY_NODE
+						a3 = eg.DIRTY_NODE
 						invoke eg.add_edge
 					end
 					i += 1
@@ -420,21 +420,21 @@ _ng_exec_schedule:
 				mem64[stack + frame.vb] = t0
 				mem64[stack + frame.vc] = t0
 				a0 = mem32[np + GraphNode.in0]
-				if a0 <u NG_MAX_NODES then
+				if a0 <u MAX_NODES then
 					a0 <<= 6
 					a0 += ng
 					a0 = mem64[a0 + NodeGraph.nodes + GraphNode.out_val]
 					mem64[stack + frame.va] = a0
 				end
 				a0 = mem32[np + GraphNode.in1]
-				if a0 <u NG_MAX_NODES then
+				if a0 <u MAX_NODES then
 					a0 <<= 6
 					a0 += ng
 					a0 = mem64[a0 + NodeGraph.nodes + GraphNode.out_val]
 					mem64[stack + frame.vb] = a0
 				end
 				a0 = mem32[np + GraphNode.in2]
-				if a0 <u NG_MAX_NODES then
+				if a0 <u MAX_NODES then
 					a0 <<= 6
 					a0 += ng
 					a0 = mem64[a0 + NodeGraph.nodes + GraphNode.out_val]
@@ -464,16 +464,16 @@ _ng_exec_schedule:
 						a0 = mem64[stack + frame.vb]
 						invoke fm.abs
 						a0 := r0
-						movi @a1, NG_F64_DIV_EPS
+						movi @a1, F64_DIV_EPS
 						invoke fm.cmp_lt
 						if r0 ~= 0 then
 							a0 = mem64[stack + frame.vb]
 							a1 = 0
 							invoke fm.cmp_lt
 							if r0 ~= 0 then
-								movi @t0, NG_F64_NDIV_EPS
+								movi @t0, F64_NDIV_EPS
 							else
-								movi @t0, NG_F64_DIV_EPS
+								movi @t0, F64_DIV_EPS
 							end
 							mem64[stack + frame.vb] = t0
 						end

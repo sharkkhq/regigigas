@@ -270,7 +270,7 @@ run_tests:
 																						mem64[stack + frame.slot_before] = t0
 																						a0 = st
 																						a1 = tx
-																						movi @a2, store.STORE_ANY_BASE
+																						movi @a2, store.ANY_BASE
 																						invoke store.tx_begin
 																						if r0 ~= 0 then
 																							r0 = 20
@@ -315,7 +315,7 @@ run_tests:
 																								while t0 <u 270 do
 																									a0 = st
 																									a1 = tx
-																									movi @a2, store.STORE_ANY_BASE
+																									movi @a2, store.ANY_BASE
 																									invoke store.tx_begin
 																									if r0 ~= 0 then
 																										r0 = 22

@@ -8,14 +8,14 @@ import "l2_core/f64_ops.asm" as fm
 import "std/mem.asm" as mem
 import "std/gfx/math3d_f64.asm" as m3d
 
-RIG_F64_ZERO    = 0x0000000000000000
-RIG_F64_HALF    = 0x3FE0000000000000
-RIG_F64_ONE     = 0x3FF0000000000000
-RIG_F64_TWO     = 0x4000000000000000
-RIG_F64_EPS     = 0x3E112E0BE826D695        // 1e-9
-RIG_F64_HEAT_E  = 0x3F847AE147AE147B        // 0.01 heat smoothness floor
-RIG_F64_IK_TOL  = 0x3EE4F8B588E368F1        // 1e-5 convergence tolerance
-RIG_F64_MAX_ANG = 0x3FD6666666666666        // 0.35 rad max IK step per iter
+F64_ZERO    = 0x0000000000000000
+F64_HALF    = 0x3FE0000000000000
+F64_ONE     = 0x3FF0000000000000
+F64_TWO     = 0x4000000000000000
+F64_EPS     = 0x3E112E0BE826D695        // 1e-9
+F64_HEAT_E  = 0x3F847AE147AE147B        // 0.01 heat smoothness floor
+F64_IK_TOL  = 0x3EE4F8B588E368F1        // 1e-5 convergence tolerance
+F64_MAX_ANG = 0x3FD6666666666666        // 0.35 rad max IK step per iter
 
 SKIN_MODE_LBS   = 0
 SKIN_MODE_DQ    = 1
@@ -206,7 +206,7 @@ quat_from_axis_angle:
 
 			invoke m3d.vec3_len
 			a0 := r0
-			movi @a1, RIG_F64_EPS
+			movi @a1, F64_EPS
 			invoke fm.cmp_le
 			if r0 ~= 0 then
 				a0 = outp
@@ -260,7 +260,7 @@ quat_norm:
 			nrm = r0
 
 			a0 := r0
-			movi @a1, RIG_F64_EPS
+			movi @a1, F64_EPS
 			invoke fm.cmp_gt
 			if r0 ~= 0 then
 				a0 = outp
@@ -349,7 +349,7 @@ bone_init:
 			a2 = 24
 			invoke mem.copy
 
-			movi @t0, RIG_F64_ONE
+			movi @t0, F64_ONE
 			mem64[bnp + Bone.pose_rot + Quat.w] = t0
 			mem64[bnp + Bone.world_rot + Quat.w] = t0
 			mem64[bnp + Bone.skin_dq + DualQuat.rw] = t0
@@ -576,7 +576,7 @@ armature_eval_ik_dls:
 
 			t0 = 0
 			mem64[stack + frame.iter] = t0
-			movi @t0, RIG_F64_ONE
+			movi @t0, F64_ONE
 			mem64[stack + frame.err] = t0
 
 			t0 = mem64[stack + frame.iter]
@@ -621,7 +621,7 @@ armature_eval_ik_dls:
 				mem64[stack + frame.err] = r0
 
 				a0 := r0
-				movi @a1, RIG_F64_IK_TOL
+				movi @a1, F64_IK_TOL
 				invoke fm.cmp_le
 				if r0 ~= 0 then
 					break
@@ -702,11 +702,11 @@ armature_eval_ik_dls:
 
 					// Handle collinear anti-parallel singularity: cross(r, e) == 0 when dot(r, e) < 0!
 					a0 := r0
-					movi @a1, RIG_F64_EPS
+					movi @a1, F64_EPS
 					invoke fm.cmp_le
 					if r0 ~= 0 then
 						a0 = mem64[stack + frame.r2]
-						movi @a1, RIG_F64_EPS
+						movi @a1, F64_EPS
 						invoke fm.cmp_gt
 						if r0 ~= 0 then
 							addr_stack @a0, frame.rv
@@ -720,7 +720,7 @@ armature_eval_ik_dls:
 								addr_stack @t0, frame.fbv
 								t1 = 0
 								mem64[t0 + 0] = t1
-								movi @t1, RIG_F64_ONE
+								movi @t1, F64_ONE
 								mem64[t0 + 8] = t1
 								t1 = 0
 								mem64[t0 + 16] = t1
@@ -732,11 +732,11 @@ armature_eval_ik_dls:
 								a1 = a0
 								invoke fm.vec3_norm
 								a0 := r0
-								movi @a1, RIG_F64_EPS
+								movi @a1, F64_EPS
 								invoke fm.cmp_le
 								if r0 ~= 0 then
 									addr_stack @t0, frame.fbv
-									movi @t1, RIG_F64_ONE
+									movi @t1, F64_ONE
 									mem64[t0 + 0] = t1
 									t1 = 0
 									mem64[t0 + 8] = t1
@@ -761,7 +761,7 @@ armature_eval_ik_dls:
 					end
 
 					a0 = mem64[stack + frame.om_len]
-					movi @a1, RIG_F64_EPS
+					movi @a1, F64_EPS
 					invoke fm.cmp_gt
 					if r0 ~= 0 then
 						// Damped angle: dtheta = min(om_len / (r2 + 0.05), 0.35)
@@ -772,7 +772,7 @@ armature_eval_ik_dls:
 						a0 = mem64[stack + frame.om_len]
 						invoke fm.div
 						a0 := r0
-						movi @a1, RIG_F64_MAX_ANG
+						movi @a1, F64_MAX_ANG
 						invoke fm.min
 
 						// Convert world rotation axis into joint's parent-local frame if parent < bcnt!
@@ -976,7 +976,7 @@ skin_auto_weights:
 					a1 = a0
 					invoke fm.vec3_dot
 					a0 := r0
-					movi @a1, RIG_F64_EPS
+					movi @a1, F64_EPS
 					invoke fm.max
 					mem64[stack + frame.d2] = r0
 					addr_stack @a0, frame.ap
@@ -989,7 +989,7 @@ skin_auto_weights:
 					a1 = 0
 					invoke fm.max
 					a0 := r0
-					movi @a1, RIG_F64_ONE
+					movi @a1, F64_ONE
 					invoke fm.min
 					mem64[stack + frame.tparam] = r0
 
@@ -1040,13 +1040,13 @@ skin_auto_weights:
 
 					// wval = 1.0 / (d2 + 0.01)^2
 					a0 := r0
-					movi @a1, RIG_F64_HEAT_E
+					movi @a1, F64_HEAT_E
 					invoke fm.add
 					a0 := r0
 					a1 = r0
 					invoke fm.mul
 					a1 = r0
-					movi @a0, RIG_F64_ONE
+					movi @a0, F64_ONE
 					invoke fm.div
 					mem64[stack + frame.wval] = r0
 
@@ -1141,7 +1141,7 @@ skin_auto_weights:
 				a1 = mem64[stack + frame.wsum]
 				invoke fm.add
 				a0 := r0
-				movi @a1, RIG_F64_EPS
+				movi @a1, F64_EPS
 				invoke fm.max
 				mem64[stack + frame.wsum] = r0
 
@@ -1231,7 +1231,7 @@ skin_deform_mesh:
 						a2 += a1
 						a0 = mem64[a2 + SkinVertex.weights]
 						mem64[stack + frame.wv] = a0
-						movi @a1, RIG_F64_EPS
+						movi @a1, F64_EPS
 						invoke fm.cmp_gt
 						if r0 ~= 0 then
 							a2 = vi
@@ -1306,7 +1306,7 @@ skin_deform_mesh:
 						a2 += a1
 						a0 = mem64[a2 + SkinVertex.weights]
 						mem64[stack + frame.wv] = a0
-						movi @a1, RIG_F64_EPS
+						movi @a1, F64_EPS
 						invoke fm.cmp_gt
 						if r0 ~= 0 then
 							a2 = vi
@@ -1404,7 +1404,7 @@ skin_deform_mesh:
 					invoke quat_norm
 					mem64[stack + frame.wv] = r0
 					a0 := r0
-					movi @a1, RIG_F64_EPS
+					movi @a1, F64_EPS
 					invoke fm.cmp_gt
 					if r0 ~= 0 then
 						t0 = 4

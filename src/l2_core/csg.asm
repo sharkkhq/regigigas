@@ -32,21 +32,21 @@ enum PolyClass
 end
 
 // ---- Flat Workspace Capacities (8 MiB temporary mmap per CSG op) ----
-CSG_WORK_BYTES      = 8388608
-CSG_MAX_POLYS       = 6144              // 6144 * 800 B = 4,915,200 B
-CSG_MAX_NODES       = 4096              // 4096 * 64 B  = 262,144 B
-CSG_MAX_STACK       = 16384             // 16384 * 16 B = 262,144 B (iterative workstack)
-CSG_POLY_MAX_V      = 30                // max vertices per convex polygon
+WORK_BYTES      = 8388608
+MAX_POLYS       = 6144              // 6144 * 800 B = 4,915,200 B
+MAX_NODES       = 4096              // 4096 * 64 B  = 262,144 B
+MAX_STACK       = 16384             // 16384 * 16 B = 262,144 B (iterative workstack)
+POLY_MAX_V      = 30                // max vertices per convex polygon
 
-CSG_WELD_BUCKETS    = 4096
-CSG_WELD_MASK       = 4095
-CSG_WELD_INV_CELL   = 0x40C3880000000000 // 10000.0 (cell = 1e-4 m >> 1e-7 m weld eps)
+WELD_BUCKETS    = 4096
+WELD_MASK       = 4095
+WELD_INV_CELL   = 0x40C3880000000000 // 10000.0 (cell = 1e-4 m >> 1e-7 m weld eps)
 
 // IEEE-754 f64 CSG tolerances (scale-clean from sub-millimeter to multi-meter CAD!)
-CSG_EPS             = 0x3E112E0BE826D695 // 1e-9
-CSG_NEG_EPS         = 0xBE112E0BE826D695 // -1e-9
-CSG_WELD_EPS2       = 0x3D06849B86A12B9B // 1e-14 (dist < 1e-7 m = 0.1 um)
-CSG_TJ_EPS          = 0x3E7AD7F29ABCAF48 // 1e-7
+EPS             = 0x3E112E0BE826D695 // 1e-9
+NEG_EPS         = 0xBE112E0BE826D695 // -1e-9
+WELD_EPS2       = 0x3D06849B86A12B9B // 1e-14 (dist < 1e-7 m = 0.1 um)
+TJ_EPS          = 0x3E7AD7F29ABCAF48 // 1e-7
 
 // ---- Convex Polygon (800 bytes: plane + tag/mat + up to 30 f64 Vec3 vertices) ----
 struct CsgPoly, layout=c
@@ -95,8 +95,8 @@ struct CsgWorkspace, layout=c
 end
 assert CsgWorkspace.polys == 0
 assert (CsgWorkspace.nodes & 63) == 0
-assert CsgWorkspace.nodes + CSG_MAX_NODES * BspNode.SIZE <= CsgWorkspace.workstack
-assert CsgWorkspace.SIZE <= CSG_WORK_BYTES
+assert CsgWorkspace.nodes + MAX_NODES * BspNode.SIZE <= CsgWorkspace.workstack
+assert CsgWorkspace.SIZE <= WORK_BYTES
 
 // ---- CSG Arena State (64 bytes, on stack) ----
 struct CsgCtx, layout=c
@@ -241,7 +241,7 @@ _poly_alloc:
 		let ctx @ abi.arg0, res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		t0 = mem32[ctx + CsgCtx.poly_count]
-		movi @t1, CSG_MAX_POLYS
+		movi @t1, MAX_POLYS
 		if t0 >=u t1 then
 			t1 = abi0.REGI_ERR_CAP
 			mem64[ctx + CsgCtx.err] = t1
@@ -392,13 +392,13 @@ _poly_split_plane:
 				mem64[a0 + j] = a1
 
 				a0 = a1
-				movi @a1, CSG_NEG_EPS
+				movi @a1, NEG_EPS
 				invoke fm.cmp_lt
 				if r0 ~= 0 then
 					t1 = PolyClass.BACK
 				else
 					a0 = mem64[stack + frame.di]
-					movi @a1, CSG_EPS
+					movi @a1, EPS
 					invoke fm.cmp_gt
 					if r0 ~= 0 then
 						t1 = PolyClass.FRONT
@@ -508,7 +508,7 @@ _poly_split_plane:
 								if t0 ~= PolyClass.BACK then
 									a0 = mem64[stack + frame.f_ptr]
 									t1 = mem32[a0 + CsgPoly.nverts]
-									if t1 <u CSG_POLY_MAX_V then
+									if t1 <u POLY_MAX_V then
 										a1 = t1
 										a1 <<= 3
 										a2 = i
@@ -544,7 +544,7 @@ _poly_split_plane:
 								if t0 ~= PolyClass.FRONT then
 									a0 = mem64[stack + frame.b_ptr]
 									t1 = mem32[a0 + CsgPoly.nverts]
-									if t1 <u CSG_POLY_MAX_V then
+									if t1 <u POLY_MAX_V then
 										a1 = t1
 										a1 <<= 3
 										a2 = i
@@ -669,7 +669,7 @@ _poly_split_plane:
 									// Append (ix, iy, iz) to BOTH front and back polys!
 									a0 = mem64[stack + frame.f_ptr]
 									t1 = mem32[a0 + CsgPoly.nverts]
-									if t1 <u CSG_POLY_MAX_V then
+									if t1 <u POLY_MAX_V then
 										a1 = t1
 										a1 <<= 3
 										a3 = a0
@@ -690,7 +690,7 @@ _poly_split_plane:
 
 									a0 = mem64[stack + frame.b_ptr]
 									t1 = mem32[a0 + CsgPoly.nverts]
-									if t1 <u CSG_POLY_MAX_V then
+									if t1 <u POLY_MAX_V then
 										a1 = t1
 										a1 <<= 3
 										a3 = a0
@@ -944,7 +944,7 @@ _bsp_build:
 			else
 				// Allocate root node from plist[0]'s plane
 				t0 = mem32[ctx + CsgCtx.node_count]
-				movi @t1, CSG_MAX_NODES
+				movi @t1, MAX_NODES
 				if t0 >=u t1 then
 					t1 = abi0.REGI_ERR_CAP
 					mem64[ctx + CsgCtx.err] = t1
@@ -981,7 +981,7 @@ _bsp_build:
 						a0 <<= 2
 						a1 = mem32[plist + a0]
 						a0 = mem64[stack + frame.stk_top]
-						movi @a2, CSG_MAX_STACK
+						movi @a2, MAX_STACK
 						if a0 <u a2 then
 							a2 = a0
 							a2 <<= 3
@@ -1034,7 +1034,7 @@ _bsp_build:
 								if t1 <s 0 then
 									// Create new front child node with f_idx's plane
 									a0 = mem32[ctx + CsgCtx.node_count]
-									movi @a1, CSG_MAX_NODES
+									movi @a1, MAX_NODES
 									if a0 <u a1 then
 										mem64[np + BspNode.front_idx] = a0
 										a1 = a0
@@ -1061,7 +1061,7 @@ _bsp_build:
 									end
 								else
 									a0 = mem64[stack + frame.stk_top]
-									movi @a1, CSG_MAX_STACK
+									movi @a1, MAX_STACK
 									if a0 <u a1 then
 										a2 = a0
 										a2 <<= 3
@@ -1083,7 +1083,7 @@ _bsp_build:
 								t1 = mem64[np + BspNode.back_idx]
 								if t1 <s 0 then
 									a0 = mem32[ctx + CsgCtx.node_count]
-									movi @a1, CSG_MAX_NODES
+									movi @a1, MAX_NODES
 									if a0 <u a1 then
 										mem64[np + BspNode.back_idx] = a0
 										a1 = a0
@@ -1110,7 +1110,7 @@ _bsp_build:
 									end
 								else
 									a0 = mem64[stack + frame.stk_top]
-									movi @a1, CSG_MAX_STACK
+									movi @a1, MAX_STACK
 									if a0 <u a1 then
 										a2 = a0
 										a2 <<= 3
@@ -1187,7 +1187,7 @@ _bsp_clip_list:
 				a0 <<= 2
 				a1 = mem32[inl + a0]
 				a0 = mem64[stack + frame.stk_top]
-				movi @a3, CSG_MAX_STACK
+				movi @a3, MAX_STACK
 				if a0 <u a3 then
 					a3 = a0
 					a3 <<= 3
@@ -1250,7 +1250,7 @@ _bsp_clip_list:
 					t1 = mem64[np + BspNode.front_idx]
 					if t1 >=s 0 then
 						a0 = mem64[stack + frame.stk_top]
-						movi @a1, CSG_MAX_STACK
+						movi @a1, MAX_STACK
 						if a0 <u a1 then
 							a2 = a0
 							a2 <<= 3
@@ -1268,7 +1268,7 @@ _bsp_clip_list:
 						a0 = mem64[stack + frame.keep_in]
 						if a0 == 0 then
 							a1 = mem64[stack + frame.out_cnt]
-							movi @a2, CSG_MAX_POLYS
+							movi @a2, MAX_POLYS
 							if a1 <u a2 then
 								a2 = a1
 								a2 <<= 2
@@ -1289,7 +1289,7 @@ _bsp_clip_list:
 					t1 = mem64[np + BspNode.back_idx]
 					if t1 >=s 0 then
 						a0 = mem64[stack + frame.stk_top]
-						movi @a1, CSG_MAX_STACK
+						movi @a1, MAX_STACK
 						if a0 <u a1 then
 							a2 = a0
 							a2 <<= 3
@@ -1307,7 +1307,7 @@ _bsp_clip_list:
 						a0 = mem64[stack + frame.keep_in]
 						if a0 ~= 0 then
 							a1 = mem64[stack + frame.out_cnt]
-							movi @a2, CSG_MAX_POLYS
+							movi @a2, MAX_POLYS
 							if a1 <u a2 then
 								a2 = a1
 								a2 <<= 2
@@ -1408,7 +1408,7 @@ _polylist_to_mesh:
 
 							// Compute quantized cell (qx, qy, qz) and nearest neighbor step (ox, oy, oz) in {-1, +1}
 							a0 = mem64[stack + frame.vx]
-							movi @a1, CSG_WELD_INV_CELL
+							movi @a1, WELD_INV_CELL
 							invoke fm.mul
 							mem64[stack + frame.d2] = r0
 							a0 := r0
@@ -1432,7 +1432,7 @@ _polylist_to_mesh:
 							mem64[stack + frame.qx] = r0
 
 							a0 = mem64[stack + frame.vy]
-							movi @a1, CSG_WELD_INV_CELL
+							movi @a1, WELD_INV_CELL
 							invoke fm.mul
 							mem64[stack + frame.d2] = r0
 							a0 := r0
@@ -1456,7 +1456,7 @@ _polylist_to_mesh:
 							mem64[stack + frame.qy] = r0
 
 							a0 = mem64[stack + frame.vz]
-							movi @a1, CSG_WELD_INV_CELL
+							movi @a1, WELD_INV_CELL
 							invoke fm.mul
 							mem64[stack + frame.d2] = r0
 							a0 := r0
@@ -1517,7 +1517,7 @@ _polylist_to_mesh:
 								a2 *= t0
 								a1 ^= a2
 
-								movi @t0, CSG_WELD_MASK
+								movi @t0, WELD_MASK
 								a1 &= t0
 								a1 <<= 2
 								a2 = mem64[stack + frame.w_head]
@@ -1564,7 +1564,7 @@ _polylist_to_mesh:
 									invoke fm.add
 
 									a0 := r0
-									movi @a1, CSG_WELD_EPS2
+									movi @a1, WELD_EPS2
 									invoke fm.cmp_lt
 									if r0 ~= 0 then
 										a0 = mem64[stack + frame.scan_v]
@@ -1615,7 +1615,7 @@ _polylist_to_mesh:
 								movi @t0, 83492791
 								a2 *= t0
 								a1 ^= a2
-								movi @t0, CSG_WELD_MASK
+								movi @t0, WELD_MASK
 								a1 &= t0
 								a1 <<= 2
 								a2 = mem64[stack + frame.w_head]
@@ -1819,7 +1819,7 @@ _mesh_repair_tjunctions:
 						mem64[stack + frame.len2] = r0
 
 						a0 := r0
-						movi @a1, CSG_WELD_EPS2
+						movi @a1, WELD_EPS2
 						invoke fm.cmp_gt
 						if r0 ~= 0 then
 							// Precompute expanded edge AABB [min - CSG_TJ_EPS, max + CSG_TJ_EPS] for fast rejection
@@ -1829,7 +1829,7 @@ _mesh_repair_tjunctions:
 							a1 = mem64[a3 + fm.Vec3f64.x]
 							invoke fm.min
 							a0 := r0
-							movi @a1, CSG_TJ_EPS
+							movi @a1, TJ_EPS
 							invoke fm.sub
 							mem64[stack + frame.emin_x] = r0
 							addr_stack @a2, frame.va
@@ -1838,7 +1838,7 @@ _mesh_repair_tjunctions:
 							a1 = mem64[a3 + fm.Vec3f64.x]
 							invoke fm.max
 							a0 := r0
-							movi @a1, CSG_TJ_EPS
+							movi @a1, TJ_EPS
 							invoke fm.add
 							mem64[stack + frame.emax_x] = r0
 
@@ -1848,7 +1848,7 @@ _mesh_repair_tjunctions:
 							a1 = mem64[a3 + fm.Vec3f64.y]
 							invoke fm.min
 							a0 := r0
-							movi @a1, CSG_TJ_EPS
+							movi @a1, TJ_EPS
 							invoke fm.sub
 							mem64[stack + frame.emin_y] = r0
 							addr_stack @a2, frame.va
@@ -1857,7 +1857,7 @@ _mesh_repair_tjunctions:
 							a1 = mem64[a3 + fm.Vec3f64.y]
 							invoke fm.max
 							a0 := r0
-							movi @a1, CSG_TJ_EPS
+							movi @a1, TJ_EPS
 							invoke fm.add
 							mem64[stack + frame.emax_y] = r0
 
@@ -1867,7 +1867,7 @@ _mesh_repair_tjunctions:
 							a1 = mem64[a3 + fm.Vec3f64.z]
 							invoke fm.min
 							a0 := r0
-							movi @a1, CSG_TJ_EPS
+							movi @a1, TJ_EPS
 							invoke fm.sub
 							mem64[stack + frame.emin_z] = r0
 							addr_stack @a2, frame.va
@@ -1876,7 +1876,7 @@ _mesh_repair_tjunctions:
 							a1 = mem64[a3 + fm.Vec3f64.z]
 							invoke fm.max
 							a0 := r0
-							movi @a1, CSG_TJ_EPS
+							movi @a1, TJ_EPS
 							invoke fm.add
 							mem64[stack + frame.emax_z] = r0
 
@@ -1969,7 +1969,7 @@ _mesh_repair_tjunctions:
 																	mem64[stack + frame.proj] = r0
 
 																	a0 := r0
-																	movi @a1, CSG_TJ_EPS
+																	movi @a1, TJ_EPS
 																	invoke fm.cmp_gt
 																	if r0 ~= 0 then
 																		a0 = mem64[stack + frame.proj]
@@ -1988,7 +1988,7 @@ _mesh_repair_tjunctions:
 																			a1 = mem64[stack + frame.len2]
 																			invoke fm.div
 																			a0 := r0
-																			movi @a1, CSG_WELD_EPS2
+																			movi @a1, WELD_EPS2
 																			invoke fm.cmp_lt
 																			if r0 ~= 0 then
 																				// SPLIT triangle ti along edge ei at vertex vi!
@@ -2099,7 +2099,7 @@ boolean:
 			addr_stack @ctxp, frame.ctx
 
 			// Allocate 8 MiB temporary BSP workspace
-			movi @a0, CSG_WORK_BYTES
+			movi @a0, WORK_BYTES
 			invoke vm.alloc_rw
 			if r0 == 0 then
 				r0 = abi0.REGI_ERR_OOM
@@ -2125,7 +2125,7 @@ boolean:
 				a2 = mem64[ctxp + CsgCtx.base]
 				movi @t0, CsgWorkspace.list_a
 				a2 += t0
-				movi @a3, CSG_MAX_POLYS
+				movi @a3, MAX_POLYS
 				invoke _mesh_to_polylist
 				mem64[stack + frame.cnt_a] = r0
 
@@ -2134,7 +2134,7 @@ boolean:
 				a2 = mem64[ctxp + CsgCtx.base]
 				movi @t0, CsgWorkspace.list_b
 				a2 += t0
-				movi @a3, CSG_MAX_POLYS
+				movi @a3, MAX_POLYS
 				invoke _mesh_to_polylist
 				mem64[stack + frame.cnt_b] = r0
 
@@ -2294,7 +2294,7 @@ boolean:
 
 				// Release 8 MiB workspace
 				a0 = mem64[ctxp + CsgCtx.base]
-				movi @a1, CSG_WORK_BYTES
+				movi @a1, WORK_BYTES
 				invoke vm.free
 
 				r0 = mem64[stack + frame.i]

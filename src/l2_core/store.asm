@@ -21,12 +21,12 @@ import "std/crypto/blake3.asm" as blake3
 import "std/os/vm.asm" as vm
 
 // ---- Store Capacity & Sentinel Constants ----
-STORE_MAX_SLOTS     = 4096              // 64 x 64 persistent radix trie
-STORE_MAX_REVS      = 256               // Revision history ring capacity
-STORE_MAX_TRIE      = 1024              // Persistent TrieNode slab slots
-STORE_MAX_RECS      = 2048              // Persistent RecordChunk slab slots
-STORE_MAX_RECLAIM   = 256               // Deferred EBR reclamation queue capacity
-STORE_ANY_BASE      = 0xFFFFFFFFFFFFFFFF
+MAX_SLOTS     = 4096              // 64 x 64 persistent radix trie
+MAX_REVS      = 256               // Revision history ring capacity
+MAX_TRIE      = 1024              // Persistent TrieNode slab slots
+MAX_RECS      = 2048              // Persistent RecordChunk slab slots
+MAX_RECLAIM   = 256               // Deferred EBR reclamation queue capacity
+ANY_BASE      = 0xFFFFFFFFFFFFFFFF
 
 // ---- Persistent 64-way Radix Trie Node (576 bytes = 64 B Chunk hdr + 512 B u64[64]) ----
 struct TrieNode, layout=c
@@ -316,13 +316,13 @@ _reclaim_push:
 			ptr = a1
 			pkind = a2
 			t0 = mem32[st + Store.reclaim_len]
-			if t0 >=u STORE_MAX_RECLAIM then
+			if t0 >=u MAX_RECLAIM then
 				a0 = st
 				a1 = mem64[st + Store.reclaim_epoch]
 				invoke reclaim_drain
 				t0 = mem32[st + Store.reclaim_len]
 			end
-			if t0 <u STORE_MAX_RECLAIM then
+			if t0 <u MAX_RECLAIM then
 				t1 = t0
 				t1 <<= 5
 				t0 = mem64[st + Store.reclaim_buf]
@@ -483,7 +483,7 @@ init:
 			a0 = st
 			a0 += Store.rev_pool
 			a1 = abi0.Revision.SIZE
-			a2 = STORE_MAX_REVS
+			a2 = MAX_REVS
 			a3 = slab.FLAG_GUARD_PAGES | slab.FLAG_ZERO_ALLOC
 			a4 = pgsz
 			invoke slab.init_mmap
@@ -494,7 +494,7 @@ init:
 				a0 = st
 				a0 += Store.trie_pool
 				a1 = TrieNode.SIZE
-				a2 = STORE_MAX_TRIE
+				a2 = MAX_TRIE
 				a3 = slab.FLAG_GUARD_PAGES | slab.FLAG_ZERO_ALLOC
 				a4 = pgsz
 				invoke slab.init_mmap
@@ -508,7 +508,7 @@ init:
 					a0 = st
 					a0 += Store.rec_pool
 					a1 = RecordChunk.SIZE
-					a2 = STORE_MAX_RECS
+					a2 = MAX_RECS
 					a3 = slab.FLAG_GUARD_PAGES | slab.FLAG_ZERO_ALLOC
 					a4 = pgsz
 					invoke slab.init_mmap
@@ -762,7 +762,7 @@ get_slot:
 	do
 		let rev @ abi.arg0, slot @ abi.arg1, res @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		movi @t0, STORE_MAX_SLOTS
+		movi @t0, MAX_SLOTS
 		if slot <u t0 then
 			t0 = mem64[rev + abi0.Revision.root_trie_ptr]
 			if t0 ~= 0 then
@@ -873,7 +873,7 @@ tx_begin:
 			// r0 = *Revision (refcount incremented)
 			t0 = mem64[r0 + abi0.Revision.revision_id]
 
-			movi @t1, STORE_ANY_BASE
+			movi @t1, ANY_BASE
 			if exp ~= t1 then
 				if t0 ~= exp then
 					a1 = r0
@@ -1035,7 +1035,7 @@ tx_upsert:
 				end
 
 				t0 = mem64[stack + frame.slot]
-				movi @t1, STORE_MAX_SLOTS
+				movi @t1, MAX_SLOTS
 				if t0 >=u t1 then
 					r0 = 0
 					r1 = abi0.REGI_ERR_CAP

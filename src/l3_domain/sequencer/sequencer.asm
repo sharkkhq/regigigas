@@ -10,7 +10,7 @@ import "std/ds/bytebuf.asm" as bb
 
 // ---- Canonical Constants ----
 
-SEQ_MAX_CHANNELS        = 128
+MAX_CHANNELS        = 128
 
 // All 13 Canonical Transitions (1..13; 0 = NONE / default alpha-over)
 enum TransKind
@@ -29,7 +29,7 @@ enum TransKind
 	TRANSFORM
 	COLORMIX
 end
-SEQ_TRANS_COUNT         = 13
+TRANS_COUNT         = 13
 
 // All 12 Strip Modifiers (1..8 Video + 9..12 Audio; 0 = NONE)
 enum ModKind
@@ -47,7 +47,7 @@ enum ModKind
 	ECHO
 	COMPRESSOR
 end
-SEQ_MOD_COUNT           = 12
+MOD_COUNT           = 12
 
 // Strip Kinds
 enum StripKind
@@ -59,10 +59,10 @@ enum StripKind
 end
 
 // Audio Echo Fixed Delay (samples)
-SEQ_ECHO_DELAY          = 4
+ECHO_DELAY          = 4
 
 // Internal f64 Constants
-SEQ_F64_256             = 0x4070000000000000    // 256.0
+F64_256             = 0x4070000000000000    // 256.0
 
 // ---- ABI Structs ----
 
@@ -212,7 +212,7 @@ align 4
 max_channels:
 	do
 		let r0 @ abi.ret0
-		r0 = SEQ_MAX_CHANNELS
+		r0 = MAX_CHANNELS
 		ret
 	end
 
@@ -221,7 +221,7 @@ align 4
 transition_count:
 	do
 		let r0 @ abi.ret0
-		r0 = SEQ_TRANS_COUNT
+		r0 = TRANS_COUNT
 		ret
 	end
 
@@ -230,7 +230,7 @@ align 4
 modifier_count:
 	do
 		let r0 @ abi.ret0
-		r0 = SEQ_MOD_COUNT
+		r0 = MOD_COUNT
 		ret
 	end
 
@@ -550,7 +550,7 @@ _seq_eval_strip:
 					end
 
 					a0 = py
-					movi @a1, SEQ_F64_256
+					movi @a1, F64_256
 					invoke fm.mul
 					a0 := r0
 					invoke fm.to_i64_trunc
@@ -707,7 +707,7 @@ eval_frame_rgba8:
 							if t1 ~= 0 then
 								// Evaluate active strips in ascending channel order 1..128
 								chan = 1
-								while chan <=u SEQ_MAX_CHANNELS do
+								while chan <=u MAX_CHANNELS do
 									sidx = 0
 									t1 = mem64[stack + frame.scnt]
 									while sidx <u t1 do
@@ -839,12 +839,12 @@ audio_dsp:
 					when ModKind.ECHO then
 						// Feedforward echo: y[i] = x[i] + p0 * x[i - SEQ_ECHO_DELAY]
 						// Reverse iteration preserves dry input x[i - delay] in-place!
-						if cnt >u SEQ_ECHO_DELAY then
+						if cnt >u ECHO_DELAY then
 							tmp = cnt
 							tmp -= 1
-							while tmp >=u SEQ_ECHO_DELAY do
+							while tmp >=u ECHO_DELAY do
 								t0 = tmp
-								t0 -= SEQ_ECHO_DELAY
+								t0 -= ECHO_DELAY
 								t0 <<= 3
 								a1 = mem64[sbuf + t0]
 								a0 = p0

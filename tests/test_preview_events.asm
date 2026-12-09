@@ -72,7 +72,7 @@ run_tests:
 				// 2. Commit r1 and emit OP_BEGIN -> REV_COMMIT(1) -> OP_END
 				a0 = st
 				a1 = tx
-				movi @a2, store.STORE_ANY_BASE
+				movi @a2, store.ANY_BASE
 				invoke store.tx_begin
 				a0 = st
 				a1 = tx
@@ -121,7 +121,7 @@ run_tests:
 							// 3. Commit r2, sync live to r2, scrub back to r1 -> both r1 & r2 have refcount == 2!
 							a0 = st
 							a1 = tx
-							movi @a2, store.STORE_ANY_BASE
+							movi @a2, store.ANY_BASE
 							invoke store.tx_begin
 							a0 = st
 							a1 = tx
@@ -148,7 +148,7 @@ run_tests:
 									// 4. OVERFLOW STRESS TEST: commit r3 and blast 1,500 events (> 1,024 ring cap!)
 									a0 = st
 									a1 = tx
-									movi @a2, store.STORE_ANY_BASE
+									movi @a2, store.ANY_BASE
 									invoke store.tx_begin
 									a0 = st
 									a1 = tx
@@ -342,7 +342,7 @@ run_layout_tests:
 
 												a0 = st
 												a1 = tx
-												movi @a2, store.STORE_ANY_BASE
+												movi @a2, store.ANY_BASE
 												invoke store.tx_begin
 												a0 = st
 												a1 = tx
@@ -351,7 +351,7 @@ run_layout_tests:
 
 												a0 = st
 												a1 = tx
-												movi @a2, store.STORE_ANY_BASE
+												movi @a2, store.ANY_BASE
 												invoke store.tx_begin
 												a0 = st
 												a1 = tx

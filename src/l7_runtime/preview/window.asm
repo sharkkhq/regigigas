@@ -36,21 +36,21 @@ import "std/os/thread_linux.asm" as thr
 import "std/os/linux_window.asm" as lwin
 
 // ---- Geometry & Linux Evdev Keycode Constants ----
-NWIN_W              = 1024
-NWIN_H              = 768
-NWIN_MAX_DIM        = 2048              // dynamic resize up to 2048x2048 (demand-paged!)
+DEFAULT_W              = 1024
+DEFAULT_H              = 768
+MAX_DIM        = 2048              // dynamic resize up to 2048x2048 (demand-paged!)
 
-NWIN_KEY_TAB        = 15                // Tab (evdev KEY_TAB)
-NWIN_KEY_LBRACKET   = 26                // '[' (evdev KEY_LEFTBRACE)
-NWIN_KEY_RBRACKET   = 27                // ']' (evdev KEY_RIGHTBRACE)
-NWIN_KEY_F          = 33                // 'F' (evdev KEY_F) toggle solo_quad
-NWIN_KEY_H          = 35                // 'H' (evdev KEY_H) toggle HUD visibility
-NWIN_KEY_L          = 38                // 'L' (evdev KEY_L) return focused_quad to LIVE_HEAD
-NWIN_KEY_V          = 47                // 'V' toggle SDF enabled
-NWIN_KEY_M          = 50                // 'M' cycle MagicaCSG smooth-union radius k
+KEY_TAB        = 15                // Tab (evdev KEY_TAB)
+KEY_LBRACKET   = 26                // '[' (evdev KEY_LEFTBRACE)
+KEY_RBRACKET   = 27                // ']' (evdev KEY_RIGHTBRACE)
+KEY_F          = 33                // 'F' (evdev KEY_F) toggle solo_quad
+KEY_H          = 35                // 'H' (evdev KEY_H) toggle HUD visibility
+KEY_L          = 38                // 'L' (evdev KEY_L) return focused_quad to LIVE_HEAD
+KEY_V          = 47                // 'V' toggle SDF enabled
+KEY_M          = 50                // 'M' cycle MagicaCSG smooth-union radius k
 
-NWIN_TAG_EFD        = 1
-NWIN_TAG_WIN        = 2
+TAG_EFD        = 1
+TAG_WIN        = 2
 CLOCK_MONOTONIC     = 1
 
 // Workspace mmap layout (demand-paged):
@@ -59,11 +59,11 @@ CLOCK_MONOTONIC     = 1
 //   [16896 .. 16794112):     XRGB8888 pixel buffer (up to 2048 * 2048 * 4 = 16 MiB)
 //   [16797696 .. 16863232):  Dedicated 64 KiB preview thread stack
 //   [16863232 .. 17321984):  7 x 64 KiB persistent render worker stacks (8-core parallel quadrants + 256^3 SDF!)
-NWIN_OFF_LW         = 0
-NWIN_OFF_INP        = 16512
-NWIN_OFF_XRGB       = 16896
-NWIN_OFF_STACK_TOP  = 16863232
-NWIN_WORK_BYTES     = 17321984
+OFF_LW         = 0
+OFF_INP        = 16512
+OFF_XRGB       = 16896
+OFF_STACK_TOP  = 16863232
+WORK_BYTES     = 17321984
 
 // ---- Native Window Preview State (2160 bytes, caller-owned) ----
 struct NativePreview, layout=c
@@ -616,21 +616,21 @@ _nwin_render_and_present:
 			ww = mem32[xrgb + lwin.LinuxWindow.width]
 			t0 = mem32[xrgb + lwin.LinuxWindow.height]
 			if ww <u 256 then
-				ww = NWIN_W
+				ww = DEFAULT_W
 			end
-			if ww >u NWIN_MAX_DIM then
-				ww = NWIN_MAX_DIM
+			if ww >u MAX_DIM then
+				ww = MAX_DIM
 			end
 			if t0 <u 256 then
-				t0 = NWIN_H
+				t0 = DEFAULT_H
 			end
-			if t0 >u NWIN_MAX_DIM then
-				t0 = NWIN_MAX_DIM
+			if t0 >u MAX_DIM then
+				t0 = MAX_DIM
 			end
 			mem64[stack + frame.win_w] = ww
 			mem64[stack + frame.win_h] = t0
 
-			movi @t0, NWIN_OFF_XRGB
+			movi @t0, OFF_XRGB
 			xrgb += t0
 
 			// Fast path (<0.2ms): HUD-only dirty update (e.g. EV_AGENT_OP_BEGIN/END while loading new models/textures!)
@@ -1396,15 +1396,15 @@ _nwin_poll_input:
 			np = a0
 			lw = mem64[np + NativePreview.work_base]
 			a1 = lw
-			movi @t0, NWIN_OFF_INP
+			movi @t0, OFF_INP
 			a1 += t0
 			mem64[stack + frame.inp_p] = a1
 			dirty = 0
 
 			// Handle dynamic compositor resize cleanly (up to 2048x2048!)
 			a0 = lw
-			movi @a2, NWIN_MAX_DIM
-			movi @a3, NWIN_MAX_DIM
+			movi @a2, MAX_DIM
+			movi @a3, MAX_DIM
 			invoke lwin.check_resize
 			if r0 == 1 then
 				t0 = 0x1F
@@ -1694,7 +1694,7 @@ _nwin_poll_input:
 									t1 ^= 1
 									mem32[np + NativePreview.anim_paused] = t1:32
 									dirty = 1
-								when NWIN_KEY_TAB then
+								when KEY_TAB then
 									// Cycle ws_kind = (ws_kind + 1) % WS_KIND_COUNT on focused_quad!
 									a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
 									a1 &= 3
@@ -1753,7 +1753,7 @@ _nwin_poll_input:
 									a1 = mem64[np + NativePreview.st]
 									invoke pev.layout_sync_live
 									dirty = 1
-								when NWIN_KEY_F then
+								when KEY_F then
 									// Toggle solo_quad (0xFF <-> focused_quad) & mark dirty_mask = 0x1F
 									t1 = mem8[np + NativePreview.layout + pev.PreviewLayout.solo_quad]
 									if t1 >=u 4 then
@@ -1766,7 +1766,7 @@ _nwin_poll_input:
 									t0 = 0x1F
 									mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
 									dirty = 1
-								when NWIN_KEY_H then
+								when KEY_H then
 									// Toggle HUD visibility (0/1) & mark full redraw so hiding HUD restores top 20px
 									t1 = mem8[np + NativePreview.layout + pev.PreviewLayout.hud_visible]
 									t1 ^= 1
@@ -1836,7 +1836,7 @@ _nwin_poll_input:
 									a3 = 0
 									invoke _nwin_apply_orbit_sync
 									dirty = 1
-								when NWIN_KEY_LBRACKET, wl.LINUX_KEY_LEFT then
+								when KEY_LBRACKET, wl.LINUX_KEY_LEFT then
 									// Scrub ONLY focused_quad backward (clamped >= 0)
 									a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
 									a1 &= 3
@@ -1865,7 +1865,7 @@ _nwin_poll_input:
 										mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
 										dirty = 1
 									end
-								when NWIN_KEY_RBRACKET, wl.LINUX_KEY_RIGHT then
+								when KEY_RBRACKET, wl.LINUX_KEY_RIGHT then
 									// Scrub ONLY focused_quad forward (clamped <= live_rev.revision_id)
 									a1 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
 									a1 &= 3
@@ -1900,7 +1900,7 @@ _nwin_poll_input:
 										mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
 										dirty = 1
 									end
-								when NWIN_KEY_L then
+								when KEY_L then
 									// Return focused_quad to QSRC_LIVE_HEAD
 									a2 = mem8[np + NativePreview.layout + pev.PreviewLayout.focused_quad]
 									a2 &= 3
@@ -1930,7 +1930,7 @@ _nwin_poll_input:
 									t0 |= 0x10
 									mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
 									dirty = 1
-								when wl.LINUX_KEY_S, NWIN_KEY_M then
+								when wl.LINUX_KEY_S, KEY_M then
 									// Cycle MagicaCSG SDF smooth-union preset
 									a0 = np
 									a0 += NativePreview.sdf_grid
@@ -1939,7 +1939,7 @@ _nwin_poll_input:
 									t0 |= 0x0F
 									mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
 									dirty = 1
-								when NWIN_KEY_V then
+								when KEY_V then
 									// Toggle SDF enabled
 									t1 = mem32[np + NativePreview.sdf_enabled]
 									t1 ^= 1
@@ -2044,7 +2044,7 @@ thread_main:
 			np = a0
 			lw = mem64[np + NativePreview.work_base]
 			inp = lw
-			movi @t0, NWIN_OFF_INP
+			movi @t0, OFF_INP
 			inp += t0
 			epfd = mem32[np + NativePreview.epfd]
 			t0 = 0
@@ -2066,8 +2066,8 @@ thread_main:
 			a0 = lw
 			a1 = inp
 			a2 = mem64[np + NativePreview.envp]
-			movi @a3, NWIN_W
-			movi @a4, NWIN_H
+			movi @a3, DEFAULT_W
+			movi @a4, DEFAULT_H
 			addr @a5, s_win_title
 			invoke lwin.open
 			if r0 == 0 then
@@ -2081,7 +2081,7 @@ thread_main:
 					a0 = epfd
 					a1 = sys.EPOLL_CTL_ADD
 					a3 = sys.EPOLLIN
-					a4 = NWIN_TAG_WIN
+					a4 = TAG_WIN
 					invoke epl.ctl
 				end
 
@@ -2187,7 +2187,7 @@ thread_main:
 						addr_stack @a1, frame.ev_arr
 						a1 += a0
 						a2 = mem64[a1 + epl.EvResult.data]
-						if a2 == NWIN_TAG_EFD then
+						if a2 == TAG_EFD then
 							a0 = np
 							a0 += NativePreview.lease
 							a1 = mem64[np + NativePreview.bus]
@@ -2370,8 +2370,8 @@ start:
 			else
 				a0 = np
 				a0 += NativePreview.fb
-				movi @a1, NWIN_MAX_DIM
-				movi @a2, NWIN_MAX_DIM
+				movi @a1, MAX_DIM
+				movi @a2, MAX_DIM
 				invoke studio.fb_init
 				if r0 ~= 0 then
 					a0 = np
@@ -2382,7 +2382,7 @@ start:
 					t0 = 0
 					mem64[np + NativePreview.fb + studio.Framebuffer.png_cap] = t0
 
-					movi @a0, NWIN_WORK_BYTES
+					movi @a0, WORK_BYTES
 					invoke vm.alloc_rw
 					if r0 == 0 then
 						a0 = np
@@ -2400,7 +2400,7 @@ start:
 						invoke epl.create
 						if r0 <s 0 then
 							a0 = wbase
-							movi @a1, NWIN_WORK_BYTES
+							movi @a1, WORK_BYTES
 							invoke vm.free
 							t0 = 0
 							mem64[np + NativePreview.work_base] = t0
@@ -2417,7 +2417,7 @@ start:
 							a1 = sys.EPOLL_CTL_ADD
 							a2 = mem32[bus + pev.PreviewChan.efd]
 							a3 = sys.EPOLLIN
-							a4 = NWIN_TAG_EFD
+							a4 = TAG_EFD
 							invoke epl.ctl
 
 							// Initialize 8-thread futex barriers & spawn 7 persistent render workers!
@@ -2449,7 +2449,7 @@ start:
 
 								a2 = a4
 								a2 <<= 16                   // + a4 * 65536 (top of worker a4's 64KiB stack!)
-								movi @a3, NWIN_OFF_STACK_TOP
+								movi @a3, OFF_STACK_TOP
 								a2 += a3
 								a2 += wbase
 
@@ -2477,7 +2477,7 @@ start:
 								addr @a0, thread_main
 								a1 = np
 								a2 = wbase
-								movi @t0, NWIN_OFF_STACK_TOP
+								movi @t0, OFF_STACK_TOP
 								a2 += t0
 								a3 = np
 								a3 += NativePreview.ctid
@@ -2553,7 +2553,7 @@ start:
 								a0 += NativePreview.sdf_grid
 								invoke gsdf.destroy
 								a0 = wbase
-								movi @a1, NWIN_WORK_BYTES
+								movi @a1, WORK_BYTES
 								invoke vm.free
 								t0 = 0
 								mem64[np + NativePreview.work_base] = t0
@@ -2674,7 +2674,7 @@ stop:
 
 			a0 = mem64[np + NativePreview.work_base]
 			if a0 ~= 0 then
-				movi @a1, NWIN_WORK_BYTES
+				movi @a1, WORK_BYTES
 				invoke vm.free
 				t0 = 0
 				mem64[np + NativePreview.work_base] = t0

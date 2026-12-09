@@ -77,7 +77,7 @@ run_tests:
 			else
 				// Verify vertex 0 (top pole at (0,0,+2)) is now masked == 1.0!
 				t0 = mem64[msk + 0]
-				movi @a0, sc.SC_F64_ONE
+				movi @a0, sc.F64_ONE
 				if t0 ~= a0 then
 					r0 = 2
 				else
@@ -114,7 +114,7 @@ run_tests:
 						a0 = msh
 						addr_stack @a1, frame.dab
 						addr @a2, g_weights
-						movi @a3, sc.SC_F64_ONE
+						movi @a3, sc.F64_ONE
 						invoke sc.paint_weights
 						if r0 == 0 then
 							r0 = 4

@@ -9,16 +9,16 @@ import "std/mem.asm" as mem
 import "std/algo.asm" as algo
 
 // ---- Shared Constants ----
-RC_F64_ZERO        = 0x0000000000000000
-RC_F64_HALF        = 0x3FE0000000000000  // 0.5
-RC_F64_ONE         = 0x3FF0000000000000  // 1.0
-RC_F64_TWO         = 0x4000000000000000  // 2.0
-RC_F64_PI          = 0x400921FB54442D18  // pi
-RC_F64_TAU         = 0x401921FB54442D18  // 2*pi
-RC_F64_INV_PI      = 0x3FD45F306DC9C883  // 1/pi
-RC_F64_EPS         = 0x3E45798EE2308C3A  // 1e-8
-RC_F64_255         = 0x406FE00000000000  // 255.0
-RC_F64_INV_2P32    = 0x3DF0000000000000  // 2^-32
+F64_ZERO        = 0x0000000000000000
+F64_HALF        = 0x3FE0000000000000  // 0.5
+F64_ONE         = 0x3FF0000000000000  // 1.0
+F64_TWO         = 0x4000000000000000  // 2.0
+F64_PI          = 0x400921FB54442D18  // pi
+F64_TAU         = 0x401921FB54442D18  // 2*pi
+F64_INV_PI      = 0x3FD45F306DC9C883  // 1/pi
+F64_EPS         = 0x3E45798EE2308C3A  // 1e-8
+F64_255         = 0x406FE00000000000  // 255.0
+F64_INV_2P32    = 0x3DF0000000000000  // 2^-32
 
 // Tone mapping modes
 enum ToneMode
@@ -249,13 +249,13 @@ fresnel_schlick:
 			f0 = a1
 			// m = clamp(1 - cos_t, 0, 1)
 			a1 = a0
-			movi @a0, RC_F64_ONE
+			movi @a0, F64_ONE
 			invoke fm.sub
 			a0 := r0
 			a1 = 0
 			invoke fm.max
 			a0 := r0
-			movi @a1, RC_F64_ONE
+			movi @a1, F64_ONE
 			invoke fm.min
 			m = r0
 			// m^5 = m^2 * m^2 * m
@@ -270,7 +270,7 @@ fresnel_schlick:
 			invoke fm.mul
 			m = r0
 			// f0 + (1 - f0) * m^5
-			movi @a0, RC_F64_ONE
+			movi @a0, F64_ONE
 			a1 = f0
 			invoke fm.sub
 			a0 := r0
@@ -295,7 +295,7 @@ ggx_ndf:
 			a1 = a0
 			invoke fm.mul
 			a0 := r0
-			movi @a1, RC_F64_EPS
+			movi @a1, F64_EPS
 			invoke fm.max
 			a2 = r0
 
@@ -305,21 +305,21 @@ ggx_ndf:
 			nh = r0                     // ndoth^2
 
 			a0 = a2
-			movi @a1, RC_F64_ONE
+			movi @a1, F64_ONE
 			invoke fm.sub
 			a0 := r0
 			a1 = nh
 			invoke fm.mul
 			a0 := r0
-			movi @a1, RC_F64_ONE
+			movi @a1, F64_ONE
 			invoke fm.add
 			a0 := r0
 			a1 = r0
 			invoke fm.mul
 			a0 := r0
-			movi @a1, RC_F64_PI
+			movi @a1, F64_PI
 			invoke fm.mul
-			movi @a1, RC_F64_EPS
+			movi @a1, F64_EPS
 			a0 := r0
 			invoke fm.max
 			a1 = r0
@@ -344,7 +344,7 @@ ggx_smith_g2:
 			a2v = r0                    // alpha^2
 
 			// G1(nv) = 2*nv / (nv + sqrt(a^2 + (1-a^2)*nv^2))
-			movi @a0, RC_F64_ONE
+			movi @a0, F64_ONE
 			a1 = a2v
 			invoke fm.sub
 			gv = r0                     // 1 - a^2
@@ -363,12 +363,12 @@ ggx_smith_g2:
 			a0 := r0
 			a1 = nv
 			invoke fm.add
-			movi @a1, RC_F64_EPS
+			movi @a1, F64_EPS
 			a0 := r0
 			invoke fm.max
 			a1 = r0
 			a0 = nv
-			movi @a2, RC_F64_TWO
+			movi @a2, F64_TWO
 			// 2*nv / den
 			gv = a1                     // reuse gv briefly? No, keep 1-a^2!
 			// Compute 2*nv first
@@ -381,7 +381,7 @@ ggx_smith_g2:
 			nv = r0                     // nv now holds G1(v)!
 
 			// G1(nl)
-			movi @a0, RC_F64_ONE
+			movi @a0, F64_ONE
 			a1 = a2v
 			invoke fm.sub
 			gv = r0
@@ -399,12 +399,12 @@ ggx_smith_g2:
 			a0 := r0
 			a1 = nl
 			invoke fm.add
-			movi @a1, RC_F64_EPS
+			movi @a1, F64_EPS
 			a0 := r0
 			invoke fm.max
 			gv = r0
 			a0 = nl
-			movi @a1, RC_F64_TWO
+			movi @a1, F64_TWO
 			invoke fm.mul
 			a0 := r0
 			a1 = gv
@@ -444,7 +444,7 @@ bsdf_eval_rgb:
 			invoke fm.vec3_dot
 			mem64[stack + frame.ndotl] = r0
 			a0 := r0
-			movi @a1, RC_F64_EPS
+			movi @a1, F64_EPS
 			invoke fm.cmp_le
 			if r0 ~= 0 then
 				r0 = 0
@@ -453,7 +453,7 @@ bsdf_eval_rgb:
 				a1 = vp
 				invoke fm.vec3_dot
 				a0 := r0
-				movi @a1, RC_F64_EPS
+				movi @a1, F64_EPS
 				invoke fm.max
 				mem64[stack + frame.ndotv] = r0
 
@@ -524,7 +524,7 @@ bsdf_eval_rgb:
 				movi @a1, 0x4010000000000000        // 4.0
 				invoke fm.mul
 				a0 := r0
-				movi @a1, RC_F64_EPS
+				movi @a1, F64_EPS
 				invoke fm.max
 				a1 = r0
 				a0 = mem64[stack + frame.spec_dg]
@@ -532,11 +532,11 @@ bsdf_eval_rgb:
 				mem64[stack + frame.spec_dg] = r0   // D*G2 / (4*nv*nl)
 
 				// kd = (1 - metallic) / pi
-				movi @a0, RC_F64_ONE
+				movi @a0, F64_ONE
 				a1 = mem64[mat + Material.metallic]
 				invoke fm.sub
 				a0 := r0
-				movi @a1, RC_F64_INV_PI
+				movi @a1, F64_INV_PI
 				invoke fm.mul
 				mem64[stack + frame.kd] = r0
 
@@ -557,7 +557,7 @@ bsdf_eval_rgb:
 				invoke fresnel_schlick
 				mem64[stack + frame.fr] = r0
 				a1 = r0
-				movi @a0, RC_F64_ONE
+				movi @a0, F64_ONE
 				invoke fm.sub
 				a0 := r0
 				a1 = mem64[stack + frame.kd]
@@ -592,7 +592,7 @@ bsdf_eval_rgb:
 				invoke fresnel_schlick
 				mem64[stack + frame.fr] = r0
 				a1 = r0
-				movi @a0, RC_F64_ONE
+				movi @a0, F64_ONE
 				invoke fm.sub
 				a0 := r0
 				a1 = mem64[stack + frame.kd]
@@ -627,7 +627,7 @@ bsdf_eval_rgb:
 				invoke fresnel_schlick
 				mem64[stack + frame.fr] = r0
 				a1 = r0
-				movi @a0, RC_F64_ONE
+				movi @a0, F64_ONE
 				invoke fm.sub
 				a0 := r0
 				a1 = mem64[stack + frame.kd]
@@ -649,7 +649,7 @@ bsdf_eval_rgb:
 
 				// Return cosine-weighted hemisphere pdf = ndotl / pi
 				a0 = mem64[stack + frame.ndotl]
-				movi @a1, RC_F64_INV_PI
+				movi @a1, F64_INV_PI
 				invoke fm.mul
 			end
 		end
@@ -677,7 +677,7 @@ sample_cosine_hemi:
 			mem64[stack + frame.rr] = r0
 
 			a0 = u2
-			movi @a1, RC_F64_TAU
+			movi @a1, F64_TAU
 			invoke fm.mul
 			mem64[stack + frame.phi] = r0
 			a0 := r0
@@ -694,7 +694,7 @@ sample_cosine_hemi:
 			invoke fm.mul
 			mem64[stack + frame.ly] = r0
 
-			movi @a0, RC_F64_ONE
+			movi @a0, F64_ONE
 			a1 = u1
 			invoke fm.sub
 			a0 := r0
@@ -715,10 +715,10 @@ sample_cosine_hemi:
 				a0 = 0
 				mem64[t0 + 0] = a0
 				mem64[t0 + 8] = a0
-				movi @a0, RC_F64_ONE
+				movi @a0, F64_ONE
 				mem64[t0 + 16] = a0
 			else
-				movi @a0, RC_F64_ONE
+				movi @a0, F64_ONE
 				mem64[t0 + 0] = a0
 				a0 = 0
 				mem64[t0 + 8] = a0
@@ -810,7 +810,7 @@ sample_cosine_hemi:
 
 			// pdf = lz / pi
 			a0 = mem64[stack + frame.lz]
-			movi @a1, RC_F64_INV_PI
+			movi @a1, F64_INV_PI
 			invoke fm.mul
 		end
 		ret
@@ -862,7 +862,7 @@ ocio_agx_channel:
 			a1 = 0
 			invoke fm.max
 			a0 := r0
-			movi @a1, RC_F64_ONE
+			movi @a1, F64_ONE
 			invoke fm.min
 			x = r0
 			a0 = x
@@ -891,7 +891,7 @@ ocio_agx_channel:
 				a1 = 0
 				invoke fm.max
 				a0 := r0
-				movi @a1, RC_F64_ONE
+				movi @a1, F64_ONE
 				invoke fm.min
 			end
 		end
@@ -918,7 +918,7 @@ ocio_lut33_sample:
 			a1 = 0
 			invoke fm.max
 			a0 := r0
-			movi @a1, RC_F64_ONE
+			movi @a1, F64_ONE
 			invoke fm.min
 			a0 := r0
 			movi @a1, 0x4040000000000000
@@ -941,7 +941,7 @@ ocio_lut33_sample:
 			a1 = 0
 			invoke fm.max
 			a0 := r0
-			movi @a1, RC_F64_ONE
+			movi @a1, F64_ONE
 			invoke fm.min
 			a0 := r0
 			movi @a1, 0x4040000000000000
@@ -964,7 +964,7 @@ ocio_lut33_sample:
 			a1 = 0
 			invoke fm.max
 			a0 := r0
-			movi @a1, RC_F64_ONE
+			movi @a1, F64_ONE
 			invoke fm.min
 			a0 := r0
 			movi @a1, 0x4040000000000000
@@ -997,7 +997,7 @@ ocio_lut33_sample:
 					if t0 ~= 0 then
 						a0 = mem64[stack + frame.fx]
 					else
-						movi @a0, RC_F64_ONE
+						movi @a0, F64_ONE
 						a1 = mem64[stack + frame.fx]
 						invoke fm.sub
 						a0 := r0
@@ -1010,7 +1010,7 @@ ocio_lut33_sample:
 					if t0 ~= 0 then
 						a1 = mem64[stack + frame.fy]
 					else
-						movi @a0, RC_F64_ONE
+						movi @a0, F64_ONE
 						a1 = mem64[stack + frame.fy]
 						invoke fm.sub
 						a1 = r0
@@ -1025,7 +1025,7 @@ ocio_lut33_sample:
 					if t0 ~= 0 then
 						a1 = mem64[stack + frame.fz]
 					else
-						movi @a0, RC_F64_ONE
+						movi @a0, F64_ONE
 						a1 = mem64[stack + frame.fz]
 						invoke fm.sub
 						a1 = r0
@@ -1217,7 +1217,7 @@ denoise_atrous:
 						mem64[stack + frame.clum] = r0
 						// sig_l = 0.25 * max(clum, 1.0)
 						a0 := r0
-						movi @a1, RC_F64_ONE
+						movi @a1, F64_ONE
 						invoke fm.max
 						a0 := r0
 						movi @a1, 0x3FD0000000000000    // 0.25
@@ -1265,12 +1265,12 @@ denoise_atrous:
 												t1 = mem64[stack + frame.dy]
 												if t0 == 0 then
 													if t1 == 0 then
-														movi @a0, RC_F64_ONE
+														movi @a0, F64_ONE
 													else
-														movi @a0, RC_F64_HALF
+														movi @a0, F64_HALF
 													end
 												elseif t1 == 0 then
-													movi @a0, RC_F64_HALF
+													movi @a0, F64_HALF
 												else
 													movi @a0, 0x3FD0000000000000 // 0.25
 												end
@@ -1289,7 +1289,7 @@ denoise_atrous:
 												invoke fm.abs
 												mem64[stack + frame.tmp] = r0
 												a0 = mem64[stack + frame.cz]
-												movi @a1, RC_F64_ONE
+												movi @a1, F64_ONE
 												invoke fm.max
 												a0 := r0
 												movi @a1, 0x3FC3333333333333    // 0.15
@@ -1424,7 +1424,7 @@ denoise_atrous:
 															a1 = r0
 															invoke fm.mul
 															a0 := r0
-															movi @a1, RC_F64_ONE
+															movi @a1, F64_ONE
 															invoke fm.add
 															a1 = r0
 															a0 = mem64[stack + frame.wt]
@@ -1481,7 +1481,7 @@ denoise_atrous:
 						a1 = 12
 						k *= a1
 						a0 = mem64[stack + frame.wsum]
-						movi @a1, RC_F64_EPS
+						movi @a1, F64_EPS
 						invoke fm.max
 						mem64[stack + frame.wsum] = r0
 

@@ -8,12 +8,12 @@ import "l2_core/edit_mesh.asm" as em
 import "std/mem.asm" as mem
 import "std/os/vm.asm" as vm
 
-UV_F64_ZERO    = 0x0000000000000000
-UV_F64_ONE     = 0x3FF0000000000000
-UV_F64_NEG_ONE = 0xBFF0000000000000
-UV_F64_THIRD   = 0x3FD5555555555555     // 1/3 (3-col shelf)
-UV_F64_HALF    = 0x3FE0000000000000     // 1/2 (2-row shelf)
-UV_F64_EPS     = 0x3E112E0BE826D695     // 1e-9
+F64_ZERO    = 0x0000000000000000
+F64_ONE     = 0x3FF0000000000000
+F64_NEG_ONE = 0xBFF0000000000000
+F64_THIRD   = 0x3FD5555555555555     // 1/3 (3-col shelf)
+F64_HALF    = 0x3FE0000000000000     // 1/2 (2-row shelf)
+F64_EPS     = 0x3E112E0BE826D695     // 1e-9
 
 // ---- Per-Corner UV + MikkTSpace Tangent Record (56 B; 3 per triangle) ----
 struct UvCorner, layout=c
@@ -106,10 +106,10 @@ smart_box_unwrap:
 			invoke fm.mul
 			mem64[stack + frame.ox] = r0            // 2*pad
 			a1 = r0
-			movi @a0, UV_F64_THIRD
+			movi @a0, F64_THIRD
 			invoke fm.sub
 			mem64[stack + frame.sw] = r0
-			movi @a0, UV_F64_HALF
+			movi @a0, F64_HALF
 			a1 = mem64[stack + frame.ox]
 			invoke fm.sub
 			a1 = r0
@@ -280,7 +280,7 @@ smart_box_unwrap:
 				mem64[stack + frame.oy] = a1            // row
 				invoke fm.from_i64
 				a0 := r0
-				movi @a1, UV_F64_THIRD
+				movi @a1, F64_THIRD
 				invoke fm.mul
 				a0 := r0
 				a1 = mem64[stack + frame.pad]
@@ -290,7 +290,7 @@ smart_box_unwrap:
 				a0 = mem64[stack + frame.oy]
 				invoke fm.from_i64
 				a0 := r0
-				movi @a1, UV_F64_HALF
+				movi @a1, F64_HALF
 				invoke fm.mul
 				a0 := r0
 				a1 = mem64[stack + frame.pad]
@@ -675,10 +675,10 @@ compute_mikktspace:
 				a0 := r0
 				invoke fm.abs
 				a0 := r0
-				movi @a1, UV_F64_EPS
+				movi @a1, F64_EPS
 				invoke fm.cmp_gt
 				if r0 ~= 0 then
-					movi @a0, UV_F64_ONE
+					movi @a0, F64_ONE
 					a1 = mem64[stack + frame.inv_d]
 					invoke fm.div
 					mem64[stack + frame.inv_d] = r0
@@ -850,10 +850,10 @@ compute_mikktspace:
 					a1 = 0
 					invoke fm.cmp_lt
 					if r0 ~= 0 then
-						movi @t0, UV_F64_NEG_ONE
+						movi @t0, F64_NEG_ONE
 						t1 = 48
 					else
-						movi @t0, UV_F64_ONE
+						movi @t0, F64_ONE
 						t1 = 24
 					end
 					mem64[stack + frame.sgn] = t0
@@ -923,12 +923,12 @@ compute_mikktspace:
 				else
 					// Degenerate UV fallback: T = (1, 0, 0), sign = +1.0
 					addr_stack @t0, frame.vt
-					movi @a0, UV_F64_ONE
+					movi @a0, F64_ONE
 					mem64[t0 + 0] = a0
 					a0 = 0
 					mem64[t0 + 8] = a0
 					mem64[t0 + 16] = a0
-					movi @a0, UV_F64_ONE
+					movi @a0, F64_ONE
 					mem64[stack + frame.sgn] = a0
 				end
 
@@ -1027,14 +1027,14 @@ compute_mikktspace:
 						a1 = a0
 						invoke fm.vec3_dot
 						a0 := r0
-						movi @a1, UV_F64_EPS
+						movi @a1, F64_EPS
 						invoke fm.cmp_gt
 						if r0 ~= 0 then
 							addr_stack @a0, frame.vt
 							addr_stack @a1, frame.vt
 							invoke fm.vec3_dot
 							a0 := r0
-							movi @a1, UV_F64_EPS
+							movi @a1, F64_EPS
 							invoke fm.cmp_gt
 							if r0 ~= 0 then
 								// T' = normalize(T - N * dot(N, T))
@@ -1080,7 +1080,7 @@ compute_mikktspace:
 								addr_stack @a1, frame.vt
 								invoke fm.vec3_norm
 								a0 := r0
-								movi @a1, UV_F64_EPS
+								movi @a1, F64_EPS
 								invoke fm.cmp_gt
 								if r0 ~= 0 then
 									a2 = mem64[stack + frame.cptr]

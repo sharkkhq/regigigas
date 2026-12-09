@@ -70,31 +70,31 @@ end
 NLA_FLAG_MUTED     = 1
 
 // ---- Canonical IEEE-754 f64 Constants ----
-ANIM_F64_ZERO      = 0x0000000000000000  // 0.0
-ANIM_F64_QUARTER   = 0x3FD0000000000000  // 0.25
-ANIM_F64_HALF      = 0x3FE0000000000000  // 0.5
-ANIM_F64_ONE       = 0x3FF0000000000000  // 1.0
-ANIM_F64_TWO       = 0x4000000000000000  // 2.0
-ANIM_F64_THREE     = 0x4008000000000000  // 3.0
-ANIM_F64_SIX       = 0x4018000000000000  // 6.0
-ANIM_F64_HALF_PI   = 0x3FF921FB54442D18  // pi / 2
-ANIM_F64_TEN_LN2   = 0x401BB9D3BEB8C86B  // 10 * ln(2)
-ANIM_F64_BACK_S    = 0x3FFB39ABF3387161  // 1.70158
-ANIM_F64_BACK_S1   = 0x40059CD5F99C38B0  // 2.70158
-ANIM_F64_BOUNCE_N1 = 0x401E400000000000  // 7.5625
-ANIM_F64_BOUNCE_T1 = 0x3FD745D1745D1746  // 1.0 / 2.75
-ANIM_F64_BOUNCE_T2 = 0x3FE745D1745D1746  // 2.0 / 2.75
-ANIM_F64_BOUNCE_T3 = 0x3FED1745D1745D17  // 2.5 / 2.75
-ANIM_F64_BOUNCE_O1 = 0x3FE1745D1745D174  // 1.5 / 2.75
-ANIM_F64_BOUNCE_O2 = 0x3FEA2E8BA2E8BA2F  // 2.25 / 2.75
-ANIM_F64_BOUNCE_O3 = 0x3FEE8BA2E8BA2E8C  // 2.625 / 2.75
-ANIM_F64_BOUNCE_C1 = 0x3FE8000000000000  // 0.75
-ANIM_F64_BOUNCE_C2 = 0x3FEE000000000000  // 0.9375
-ANIM_F64_BOUNCE_C3 = 0x3FEF800000000000  // 0.984375
-ANIM_F64_ELAS_SHF  = 0x3FF1333333333333  // 1.075
-ANIM_F64_ELAS_FRQ  = 0x4034F1A6C638D03F  // 2*pi / 0.3
-ANIM_F64_INV_2P53  = 0x3CA0000000000000  // 2^-53
-ANIM_F64_EPS       = 0x3D719799812DEA11  // 1e-12
+F64_ZERO      = 0x0000000000000000  // 0.0
+F64_QUARTER   = 0x3FD0000000000000  // 0.25
+F64_HALF      = 0x3FE0000000000000  // 0.5
+F64_ONE       = 0x3FF0000000000000  // 1.0
+F64_TWO       = 0x4000000000000000  // 2.0
+F64_THREE     = 0x4008000000000000  // 3.0
+F64_SIX       = 0x4018000000000000  // 6.0
+F64_HALF_PI   = 0x3FF921FB54442D18  // pi / 2
+F64_TEN_LN2   = 0x401BB9D3BEB8C86B  // 10 * ln(2)
+F64_BACK_S    = 0x3FFB39ABF3387161  // 1.70158
+F64_BACK_S1   = 0x40059CD5F99C38B0  // 2.70158
+F64_BOUNCE_N1 = 0x401E400000000000  // 7.5625
+F64_BOUNCE_T1 = 0x3FD745D1745D1746  // 1.0 / 2.75
+F64_BOUNCE_T2 = 0x3FE745D1745D1746  // 2.0 / 2.75
+F64_BOUNCE_T3 = 0x3FED1745D1745D17  // 2.5 / 2.75
+F64_BOUNCE_O1 = 0x3FE1745D1745D174  // 1.5 / 2.75
+F64_BOUNCE_O2 = 0x3FEA2E8BA2E8BA2F  // 2.25 / 2.75
+F64_BOUNCE_O3 = 0x3FEE8BA2E8BA2E8C  // 2.625 / 2.75
+F64_BOUNCE_C1 = 0x3FE8000000000000  // 0.75
+F64_BOUNCE_C2 = 0x3FEE000000000000  // 0.9375
+F64_BOUNCE_C3 = 0x3FEF800000000000  // 0.984375
+F64_ELAS_SHF  = 0x3FF1333333333333  // 1.075
+F64_ELAS_FRQ  = 0x4034F1A6C638D03F  // 2*pi / 0.3
+F64_INV_2P53  = 0x3CA0000000000000  // 2^-53
+F64_EPS       = 0x3D719799812DEA11  // 1e-12
 
 // ---- Canonical Animation Structs ----
 
@@ -264,7 +264,7 @@ struct Keyframe, layout=c
 				tv0 = a0
 
 				a0 = tv0
-				movi @a1, ANIM_F64_BOUNCE_T1
+				movi @a1, F64_BOUNCE_T1
 				invoke fm.cmp_lt
 				if r0 ~= 0 then
 					// n1 * t * t
@@ -272,54 +272,54 @@ struct Keyframe, layout=c
 					a1 = tv0
 					invoke fm.mul
 					a0 := r0
-					movi @a1, ANIM_F64_BOUNCE_N1
+					movi @a1, F64_BOUNCE_N1
 					invoke fm.mul
 				else
 					a0 = tv0
-					movi @a1, ANIM_F64_BOUNCE_T2
+					movi @a1, F64_BOUNCE_T2
 					invoke fm.cmp_lt
 					if r0 ~= 0 then
 						a0 = tv0
-						movi @a1, ANIM_F64_BOUNCE_O1
+						movi @a1, F64_BOUNCE_O1
 						invoke fm.sub
 						a0 := r0
 						a1 = r0
 						invoke fm.mul
 						a0 := r0
-						movi @a1, ANIM_F64_BOUNCE_N1
+						movi @a1, F64_BOUNCE_N1
 						invoke fm.mul
 						a0 := r0
-						movi @a1, ANIM_F64_BOUNCE_C1
+						movi @a1, F64_BOUNCE_C1
 						invoke fm.add
 					else
 						a0 = tv0
-						movi @a1, ANIM_F64_BOUNCE_T3
+						movi @a1, F64_BOUNCE_T3
 						invoke fm.cmp_lt
 						if r0 ~= 0 then
 							a0 = tv0
-							movi @a1, ANIM_F64_BOUNCE_O2
+							movi @a1, F64_BOUNCE_O2
 							invoke fm.sub
 							a0 := r0
 							a1 = r0
 							invoke fm.mul
 							a0 := r0
-							movi @a1, ANIM_F64_BOUNCE_N1
+							movi @a1, F64_BOUNCE_N1
 							invoke fm.mul
 							a0 := r0
-							movi @a1, ANIM_F64_BOUNCE_C2
+							movi @a1, F64_BOUNCE_C2
 							invoke fm.add
 						else
 							a0 = tv0
-							movi @a1, ANIM_F64_BOUNCE_O3
+							movi @a1, F64_BOUNCE_O3
 							invoke fm.sub
 							a0 := r0
 							a1 = r0
 							invoke fm.mul
 							a0 := r0
-							movi @a1, ANIM_F64_BOUNCE_N1
+							movi @a1, F64_BOUNCE_N1
 							invoke fm.mul
 							a0 := r0
-							movi @a1, ANIM_F64_BOUNCE_C3
+							movi @a1, F64_BOUNCE_C3
 							invoke fm.add
 						end
 					end
@@ -343,12 +343,12 @@ struct Keyframe, layout=c
 					when Interp.SINE then
 						// 1 - cos((pi/2) * t)
 						a0 = tv0
-						movi @a1, ANIM_F64_HALF_PI
+						movi @a1, F64_HALF_PI
 						invoke fm.mul
 						a0 := r0
 						invoke fm.cos
 						a1 = r0
-						movi @a0, ANIM_F64_ONE
+						movi @a0, F64_ONE
 						invoke fm.sub
 					when Interp.QUAD then
 						// t^2
@@ -385,10 +385,10 @@ struct Keyframe, layout=c
 					when Interp.EXPO then
 						// 2^(10*(t - 1)) = exp(10*ln(2)*(t - 1))
 						a0 = tv0
-						movi @a1, ANIM_F64_ONE
+						movi @a1, F64_ONE
 						invoke fm.sub
 						a0 := r0
-						movi @a1, ANIM_F64_TEN_LN2
+						movi @a1, F64_TEN_LN2
 						invoke fm.mul
 						a0 := r0
 						invoke fm.exp
@@ -398,7 +398,7 @@ struct Keyframe, layout=c
 						a1 = tv0
 						invoke fm.mul
 						a1 = r0
-						movi @a0, ANIM_F64_ONE
+						movi @a0, F64_ONE
 						invoke fm.sub
 						a0 := r0
 						a1 = 0
@@ -406,15 +406,15 @@ struct Keyframe, layout=c
 						a0 := r0
 						invoke fm.sqrt
 						a1 = r0
-						movi @a0, ANIM_F64_ONE
+						movi @a0, F64_ONE
 						invoke fm.sub
 					when Interp.BACK then
 						// t^2 * ((s + 1) * t - s)
 						a0 = tv0
-						movi @a1, ANIM_F64_BACK_S1
+						movi @a1, F64_BACK_S1
 						invoke fm.mul
 						a0 := r0
-						movi @a1, ANIM_F64_BACK_S
+						movi @a1, F64_BACK_S
 						invoke fm.sub
 						tmp = r0
 						a0 = tv0
@@ -425,30 +425,30 @@ struct Keyframe, layout=c
 						invoke fm.mul
 					when Interp.BOUNCE then
 						// 1 - _bounce_out(1 - t)
-						movi @a0, ANIM_F64_ONE
+						movi @a0, F64_ONE
 						a1 = tv0
 						invoke fm.sub
 						a0 := r0
 						invoke _bounce_out
 						a1 = r0
-						movi @a0, ANIM_F64_ONE
+						movi @a0, F64_ONE
 						invoke fm.sub
 					when Interp.ELASTIC then
 						// -exp(10*ln(2)*(t - 1)) * sin((t - 1.075) * (2*pi/0.3))
 						a0 = tv0
-						movi @a1, ANIM_F64_ONE
+						movi @a1, F64_ONE
 						invoke fm.sub
 						a0 := r0
-						movi @a1, ANIM_F64_TEN_LN2
+						movi @a1, F64_TEN_LN2
 						invoke fm.mul
 						a0 := r0
 						invoke fm.exp
 						tmp = r0
 						a0 = tv0
-						movi @a1, ANIM_F64_ELAS_SHF
+						movi @a1, F64_ELAS_SHF
 						invoke fm.sub
 						a0 := r0
-						movi @a1, ANIM_F64_ELAS_FRQ
+						movi @a1, F64_ELAS_FRQ
 						invoke fm.mul
 						a0 := r0
 						invoke fm.sin
@@ -479,12 +479,12 @@ struct Keyframe, layout=c
 				// Exact endpoint clamping & CONSTANT special case
 				if itp == Interp.CONSTANT then
 					a0 = tv0
-					movi @a1, ANIM_F64_ONE
+					movi @a1, F64_ONE
 					invoke fm.cmp_lt
 					if r0 ~= 0 then
 						r0 = 0
 					else
-						movi @r0, ANIM_F64_ONE
+						movi @r0, F64_ONE
 					end
 				else
 					a0 = tv0
@@ -494,19 +494,19 @@ struct Keyframe, layout=c
 						r0 = 0
 					else
 						a0 = tv0
-						movi @a1, ANIM_F64_ONE
+						movi @a1, F64_ONE
 						invoke fm.cmp_lt
 						if r0 == 0 then
-							movi @r0, ANIM_F64_ONE
+							movi @r0, F64_ONE
 						elseif itp == Interp.LINEAR then
 							r0 = tv0
 						elseif itp == Interp.BEZIER then
 							// Standard smooth cubic Hermite S-curve: t*t*(3 - 2*t)
 							a0 = tv0
-							movi @a1, ANIM_F64_TWO
+							movi @a1, F64_TWO
 							invoke fm.mul
 							a1 = r0
-							movi @a0, ANIM_F64_THREE
+							movi @a0, F64_THREE
 							invoke fm.sub
 							a0 := r0
 							a1 = tv0
@@ -530,47 +530,47 @@ struct Keyframe, layout=c
 								invoke _ease_in_base
 							elseif eas == Ease.OUT then
 								// 1 - f_in(1 - t)
-								movi @a0, ANIM_F64_ONE
+								movi @a0, F64_ONE
 								a1 = tv0
 								invoke fm.sub
 								a0 := r0
 								a1 = itp
 								invoke _ease_in_base
 								a1 = r0
-								movi @a0, ANIM_F64_ONE
+								movi @a0, F64_ONE
 								invoke fm.sub
 							else
 								// EASE_IN_OUT
 								a0 = tv0
-								movi @a1, ANIM_F64_HALF
+								movi @a1, F64_HALF
 								invoke fm.cmp_lt
 								if r0 ~= 0 then
 									// 0.5 * f_in(2 * t)
 									a0 = tv0
-									movi @a1, ANIM_F64_TWO
+									movi @a1, F64_TWO
 									invoke fm.mul
 									a0 := r0
 									a1 = itp
 									invoke _ease_in_base
 									a0 := r0
-									movi @a1, ANIM_F64_HALF
+									movi @a1, F64_HALF
 									invoke fm.mul
 								else
 									// 1 - 0.5 * f_in(2 - 2 * t)
 									a0 = tv0
-									movi @a1, ANIM_F64_TWO
+									movi @a1, F64_TWO
 									invoke fm.mul
 									a1 = r0
-									movi @a0, ANIM_F64_TWO
+									movi @a0, F64_TWO
 									invoke fm.sub
 									a0 := r0
 									a1 = itp
 									invoke _ease_in_base
 									a0 := r0
-									movi @a1, ANIM_F64_HALF
+									movi @a1, F64_HALF
 									invoke fm.mul
 									a1 = r0
-									movi @a0, ANIM_F64_ONE
+									movi @a0, F64_ONE
 									invoke fm.sub
 								end
 							end
@@ -597,7 +597,7 @@ struct Keyframe, layout=c
 				mem64[stack + frame.p2] = a3
 				mem64[stack + frame.p3] = a4
 
-				movi @a0, ANIM_F64_ONE
+				movi @a0, F64_ONE
 				a1 = uv
 				invoke fm.sub
 				om = r0
@@ -626,7 +626,7 @@ struct Keyframe, layout=c
 				a1 = uv
 				invoke fm.mul
 				a0 := r0
-				movi @a1, ANIM_F64_THREE
+				movi @a1, F64_THREE
 				invoke fm.mul
 				a0 := r0
 				a1 = mem64[stack + frame.p1]
@@ -641,7 +641,7 @@ struct Keyframe, layout=c
 				a1 = u2
 				invoke fm.mul
 				a0 := r0
-				movi @a1, ANIM_F64_THREE
+				movi @a1, F64_THREE
 				invoke fm.mul
 				a0 := r0
 				a1 = mem64[stack + frame.p2]
@@ -679,7 +679,7 @@ struct Keyframe, layout=c
 				mem64[stack + frame.p2] = a3
 				mem64[stack + frame.p3] = a4
 
-				movi @a0, ANIM_F64_ONE
+				movi @a0, F64_ONE
 				a1 = uv
 				invoke fm.sub
 				om = r0
@@ -693,7 +693,7 @@ struct Keyframe, layout=c
 				a1 = om
 				invoke fm.mul
 				a0 := r0
-				movi @a1, ANIM_F64_THREE
+				movi @a1, F64_THREE
 				invoke fm.mul
 				a0 := r0
 				a1 = tmp
@@ -709,7 +709,7 @@ struct Keyframe, layout=c
 				a1 = uv
 				invoke fm.mul
 				a0 := r0
-				movi @a1, ANIM_F64_SIX
+				movi @a1, F64_SIX
 				invoke fm.mul
 				a0 := r0
 				a1 = tmp
@@ -728,7 +728,7 @@ struct Keyframe, layout=c
 				a1 = uv
 				invoke fm.mul
 				a0 := r0
-				movi @a1, ANIM_F64_THREE
+				movi @a1, F64_THREE
 				invoke fm.mul
 				a0 := r0
 				a1 = tmp
@@ -777,7 +777,7 @@ struct Keyframe, layout=c
 				// Initial guess u = (frm - x0) / (x3 - x0), bracket [0, 1]
 				a0 = 0
 				mem64[stack + frame.lo] = a0
-				movi @a0, ANIM_F64_ONE
+				movi @a0, F64_ONE
 				mem64[stack + frame.hi] = a0
 
 				a0 = frm
@@ -808,7 +808,7 @@ struct Keyframe, layout=c
 					a0 := r0
 					invoke fm.abs
 					a0 := r0
-					movi @a1, ANIM_F64_EPS
+					movi @a1, F64_EPS
 					invoke fm.cmp_lt
 					if r0 ~= 0 then
 						break
@@ -833,7 +833,7 @@ struct Keyframe, layout=c
 					invoke _bezier_deriv_1d
 					mem64[stack + frame.unew] = r0
 					a0 := r0
-					movi @a1, ANIM_F64_EPS
+					movi @a1, F64_EPS
 					invoke fm.cmp_gt
 					if r0 ~= 0 then
 						a0 = mem64[stack + frame.errv]
@@ -859,7 +859,7 @@ struct Keyframe, layout=c
 								a1 = mem64[stack + frame.hi]
 								invoke fm.add
 								a0 := r0
-								movi @a1, ANIM_F64_HALF
+								movi @a1, F64_HALF
 								invoke fm.mul
 								uv = r0
 							end
@@ -868,7 +868,7 @@ struct Keyframe, layout=c
 							a1 = mem64[stack + frame.hi]
 							invoke fm.add
 							a0 := r0
-							movi @a1, ANIM_F64_HALF
+							movi @a1, F64_HALF
 							invoke fm.mul
 							uv = r0
 						end
@@ -877,7 +877,7 @@ struct Keyframe, layout=c
 						a1 = mem64[stack + frame.hi]
 						invoke fm.add
 						a0 := r0
-						movi @a1, ANIM_F64_HALF
+						movi @a1, F64_HALF
 						invoke fm.mul
 						uv = r0
 					end
@@ -930,13 +930,13 @@ struct Keyframe, layout=c
 				a0 = t0
 				invoke fm.from_i64
 				a0 := r0
-				movi @a1, ANIM_F64_INV_2P53
+				movi @a1, F64_INV_2P53
 				invoke fm.mul
 				a0 := r0
-				movi @a1, ANIM_F64_TWO
+				movi @a1, F64_TWO
 				invoke fm.mul
 				a0 := r0
-				movi @a1, ANIM_F64_ONE
+				movi @a1, F64_ONE
 				invoke fm.sub
 			end
 			ret
@@ -980,10 +980,10 @@ struct Keyframe, layout=c
 
 				// Smoothstep u = frac * frac * (3 - 2*frac)
 				a0 = frac
-				movi @a1, ANIM_F64_TWO
+				movi @a1, F64_TWO
 				invoke fm.mul
 				a1 = r0
-				movi @a0, ANIM_F64_THREE
+				movi @a0, F64_THREE
 				invoke fm.sub
 				a0 := r0
 				a1 = frac
@@ -1049,7 +1049,7 @@ struct Keyframe, layout=c
 								t0 = mem16[keys + Keyframe.interp]
 								if t0 == Interp.BEZIER then
 									a0 := r0
-									movi @a1, ANIM_F64_EPS
+									movi @a1, F64_EPS
 									invoke fm.cmp_gt
 								else
 									r0 = 0
@@ -1068,7 +1068,7 @@ struct Keyframe, layout=c
 									invoke fm.sub
 									mem64[stack + frame.dx] = r0
 									a0 := r0
-									movi @a1, ANIM_F64_EPS
+									movi @a1, F64_EPS
 									invoke fm.cmp_gt
 									if r0 ~= 0 then
 										a0 = mem64[keys + 64 + Keyframe.value]
@@ -1126,7 +1126,7 @@ struct Keyframe, layout=c
 									t1 = mem16[t0 + Keyframe.interp]
 									if t1 == Interp.BEZIER then
 										a0 := r0
-										movi @a1, ANIM_F64_EPS
+										movi @a1, F64_EPS
 										invoke fm.cmp_gt
 									else
 										r0 = 0
@@ -1150,7 +1150,7 @@ struct Keyframe, layout=c
 										invoke fm.sub
 										mem64[stack + frame.dx] = r0
 										a0 := r0
-										movi @a1, ANIM_F64_EPS
+										movi @a1, F64_EPS
 										invoke fm.cmp_gt
 										if r0 ~= 0 then
 											t0 = mem64[stack + frame.k1p]
@@ -1240,7 +1240,7 @@ struct Keyframe, layout=c
 									mem64[stack + frame.dx] = r0
 
 									a0 := r0
-									movi @a1, ANIM_F64_EPS
+									movi @a1, F64_EPS
 									invoke fm.cmp_le
 									if r0 ~= 0 then
 										t0 = mem64[stack + frame.k0p]
@@ -1384,7 +1384,7 @@ struct Keyframe, layout=c
 								invoke fm.sub
 								mem64[stack + frame.tmp2] = r0
 								a0 := r0
-								movi @a1, ANIM_F64_EPS
+								movi @a1, F64_EPS
 								invoke fm.cmp_gt
 								if r0 ~= 0 then
 									// Wrap if frm < t_start or frm > t_end
@@ -1516,7 +1516,7 @@ struct Keyframe, layout=c
 									a1 = 0
 									invoke fm.cmp_eq
 									if r0 ~= 0 then
-										movi @a0, ANIM_F64_ONE
+										movi @a0, F64_ONE
 										mem64[stack + frame.tmp0] = a0
 									end
 									t0 = mem64[stack + frame.mp]
@@ -1554,7 +1554,7 @@ struct Keyframe, layout=c
 									a1 = 0
 									invoke fm.cmp_eq
 									if r0 ~= 0 then
-										movi @a0, ANIM_F64_ONE
+										movi @a0, F64_ONE
 										mem64[stack + frame.tmp0] = a0
 									end
 									t0 = mem64[stack + frame.mp]
@@ -1563,7 +1563,7 @@ struct Keyframe, layout=c
 									a1 = 0
 									invoke fm.cmp_eq
 									if r0 ~= 0 then
-										movi @a0, ANIM_F64_ONE
+										movi @a0, F64_ONE
 										mem64[stack + frame.tmp1] = a0
 									end
 									a0 = frm
@@ -1613,7 +1613,7 @@ struct Keyframe, layout=c
 									a1 = 0
 									invoke fm.cmp_le
 									if r0 ~= 0 then
-										movi @a0, ANIM_F64_ONE
+										movi @a0, F64_ONE
 										mem64[stack + frame.tmp0] = a0
 									end
 									t0 = mem64[stack + frame.mp]
@@ -1622,7 +1622,7 @@ struct Keyframe, layout=c
 									a1 = 0
 									invoke fm.cmp_le
 									if r0 ~= 0 then
-										movi @a0, ANIM_F64_HALF
+										movi @a0, F64_HALF
 										mem64[stack + frame.tmp1] = a0
 									end
 
@@ -1646,12 +1646,12 @@ struct Keyframe, layout=c
 									a1 = mem64[stack + frame.tmp2]
 									invoke fm.add
 									a0 := r0
-									movi @a1, ANIM_F64_QUARTER
+									movi @a1, F64_QUARTER
 									invoke fm.mul
 									mem64[stack + frame.tmp2] = r0      // 0.25 * (v_prev + v_next)
 
 									a0 = mem64[stack + frame.val]
-									movi @a1, ANIM_F64_HALF
+									movi @a1, F64_HALF
 									invoke fm.mul
 									a0 := r0
 									a1 = mem64[stack + frame.tmp2]
@@ -1735,7 +1735,7 @@ struct Keyframe, layout=c
 											invoke fm.sub
 											mem64[stack + frame.dur] = r0
 											a0 := r0
-											movi @a1, ANIM_F64_EPS
+											movi @a1, F64_EPS
 											invoke fm.cmp_gt
 											if r0 ~= 0 then
 												t0 = mem64[stack + frame.stp]
@@ -1773,7 +1773,7 @@ struct Keyframe, layout=c
 										a1 = 0
 										invoke fm.cmp_le
 										if r0 ~= 0 then
-											movi @a0, ANIM_F64_ONE
+											movi @a0, F64_ONE
 											mem64[stack + frame.sc] = a0
 										end
 										a0 = mem64[stack + frame.dt]
@@ -1823,14 +1823,14 @@ struct Keyframe, layout=c
 											when NlaBlend.MUL then
 												// acc = acc * (1.0 + influence * (sval - 1.0))
 												a0 = mem64[stack + frame.sval]
-												movi @a1, ANIM_F64_ONE
+												movi @a1, F64_ONE
 												invoke fm.sub
 												t0 = mem64[stack + frame.stp]
 												a0 := r0
 												a1 = mem64[t0 + NlaStrip.influence]
 												invoke fm.mul
 												a0 := r0
-												movi @a1, ANIM_F64_ONE
+												movi @a1, F64_ONE
 												invoke fm.add
 												a1 = r0
 												a0 = acc

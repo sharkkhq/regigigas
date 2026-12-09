@@ -6,12 +6,12 @@ import "l0_abi/core.asm" as abi0
 import "l2_core/brick_tree.asm" as bt
 import "std/ds/bytebuf.asm" as bb
 
-VOX_MAGIC           = 0x20584F56        // "VOX "
-VOX_VERSION         = 150
-VOX_CHUNK_MAIN      = 0x4E49414D        // "MAIN"
-VOX_CHUNK_SIZE      = 0x455A4953        // "SIZE"
-VOX_CHUNK_XYZI      = 0x495A5958        // "XYZI"
-VOX_CHUNK_RGBA      = 0x41424752        // "RGBA"
+MAGIC           = 0x20584F56        // "VOX "
+VERSION         = 150
+CHUNK_MAIN      = 0x4E49414D        // "MAIN"
+CHUNK_SIZE      = 0x455A4953        // "SIZE"
+CHUNK_XYZI      = 0x495A5958        // "XYZI"
+CHUNK_RGBA      = 0x41424752        // "RGBA"
 
 // ---- Contracts ----
 
@@ -98,15 +98,15 @@ export_vox_tree:
 
 			// Header: "VOX " + u32(150)
 			a0 = outb
-			movi @a1, VOX_MAGIC
+			movi @a1, MAGIC
 			invoke bb.push_u32_le
 			a0 = outb
-			a1 = VOX_VERSION
+			a1 = VERSION
 			invoke bb.push_u32_le
 
 			// MAIN chunk: children_size = 24 (SIZE) + (16 + 4*vcnt) (XYZI) + 1036 (RGBA) = 1076 + 4*vcnt
 			a0 = outb
-			movi @a1, VOX_CHUNK_MAIN
+			movi @a1, CHUNK_MAIN
 			invoke bb.push_u32_le
 			a0 = outb
 			a1 = 0
@@ -120,7 +120,7 @@ export_vox_tree:
 
 			// SIZE chunk (24 B)
 			a0 = outb
-			movi @a1, VOX_CHUNK_SIZE
+			movi @a1, CHUNK_SIZE
 			invoke bb.push_u32_le
 			a0 = outb
 			a1 = 12
@@ -140,7 +140,7 @@ export_vox_tree:
 
 			// XYZI chunk (16 + 4*vcnt B)
 			a0 = outb
-			movi @a1, VOX_CHUNK_XYZI
+			movi @a1, CHUNK_XYZI
 			invoke bb.push_u32_le
 			a1 = mem64[stack + frame.vcnt]
 			a1 <<= 2
@@ -211,7 +211,7 @@ export_vox_tree:
 
 			// RGBA palette chunk (1036 B; MagicaVoxel maps color c in 1..255 -> RGBA[c-1])
 			a0 = outb
-			movi @a1, VOX_CHUNK_RGBA
+			movi @a1, CHUNK_RGBA
 			invoke bb.push_u32_le
 			a0 = outb
 			movi @a1, 1024
@@ -327,13 +327,13 @@ import_vox:
 				r0 = abi0.REGI_ERR_PARSE
 			else
 				t0 = mem32[src]
-				movi @t1, VOX_MAGIC
+				movi @t1, MAGIC
 				if t0 ~= t1 then
 					r0 = abi0.REGI_ERR_PARSE
 				else
 					// Verify MAIN chunk FourCC at offset +8 (slen >= 20 already verified)
 					t0 = mem32[src + 8]
-					movi @t1, VOX_CHUNK_MAIN
+					movi @t1, CHUNK_MAIN
 					if t0 ~= t1 then
 						r0 = abi0.REGI_ERR_PARSE
 					else
@@ -369,7 +369,7 @@ import_vox:
 							end
 
 							t0 = mem64[stack + frame.cid]
-							movi @t1, VOX_CHUNK_XYZI
+							movi @t1, CHUNK_XYZI
 							if t0 == t1 then
 								a0 = mem64[stack + frame.csz]
 								if a0 <u 4 then
@@ -411,7 +411,7 @@ import_vox:
 									t1 = mem64[stack + frame.vcnt]
 								end
 							else
-								movi @t1, VOX_CHUNK_RGBA
+								movi @t1, CHUNK_RGBA
 								if t0 == t1 then
 									t1 = mem64[stack + frame.csz]
 									if t1 >=u 1020 then

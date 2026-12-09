@@ -7,13 +7,13 @@ import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "std/mem.asm" as mem
 
-MSDF_F64_ZERO    = 0x0000000000000000
-MSDF_F64_ONE     = 0x3FF0000000000000
-MSDF_F64_TWO     = 0x4000000000000000
-MSDF_F64_TWO_PI  = 0x401921FB54442D18   // 2 * pi (GWN interior threshold!)
-MSDF_F64_EPS     = 0x3E112E0BE826D695   // 1e-9
-MSDF_F64_SURF    = 0x3EB0C6F7A0B5ED8D   // 1e-6 on-surface guard
-MSDF_F64_INF     = 0x43E0000000000000
+F64_ZERO    = 0x0000000000000000
+F64_ONE     = 0x3FF0000000000000
+F64_TWO     = 0x4000000000000000
+F64_TWO_PI  = 0x401921FB54442D18   // 2 * pi (GWN interior threshold!)
+F64_EPS     = 0x3E112E0BE826D695   // 1e-9
+F64_SURF    = 0x3EB0C6F7A0B5ED8D   // 1e-6 on-surface guard
+F64_INF     = 0x43E0000000000000
 
 // ---- Canonical 8-Byte SurfaceRef (docs/spec/08 §4.1, 09 §3) ----
 // 512 SurfaceRefs = 4,096 B SurfaceBrick; 15 bricks pack into one 64 KiB Chunk (zero UV seam blur!)
@@ -171,7 +171,7 @@ closest_point_tri:
 			t0 = mem64[stack + frame.px]
 			t0 &= r0
 			if t0 ~= 0 then
-				movi @t0, MSDF_F64_ONE
+				movi @t0, F64_ONE
 				mem64[stack + frame.u] = t0
 				t0 = 0
 				mem64[stack + frame.v] = t0
@@ -217,7 +217,7 @@ closest_point_tri:
 				if r0 ~= 0 then
 					t0 = 0
 					mem64[stack + frame.u] = t0
-					movi @t0, MSDF_F64_ONE
+					movi @t0, F64_ONE
 					mem64[stack + frame.v] = t0
 					t0 = 0
 					mem64[stack + frame.w] = t0
@@ -255,7 +255,7 @@ closest_point_tri:
 						a0 = mem64[stack + frame.d1]
 						a1 = mem64[stack + frame.d3]
 						invoke fm.sub
-						movi @a1, MSDF_F64_EPS
+						movi @a1, F64_EPS
 						a0 := r0
 						invoke fm.max
 						a1 = r0
@@ -263,7 +263,7 @@ closest_point_tri:
 						invoke fm.div
 						mem64[stack + frame.v] = r0
 						a1 = r0
-						movi @a0, MSDF_F64_ONE
+						movi @a0, F64_ONE
 						invoke fm.sub
 						mem64[stack + frame.u] = r0
 						t0 = 0
@@ -310,7 +310,7 @@ closest_point_tri:
 							t0 = 0
 							mem64[stack + frame.u] = t0
 							mem64[stack + frame.v] = t0
-							movi @t0, MSDF_F64_ONE
+							movi @t0, F64_ONE
 							mem64[stack + frame.w] = t0
 						else
 							// Edge AC: vb = d5*d2 - d1*d6 <= 0 && d2 >= 0 && d6 <= 0
@@ -345,7 +345,7 @@ closest_point_tri:
 								a0 = mem64[stack + frame.d2]
 								a1 = mem64[stack + frame.d6]
 								invoke fm.sub
-								movi @a1, MSDF_F64_EPS
+								movi @a1, F64_EPS
 								a0 := r0
 								invoke fm.max
 								a1 = r0
@@ -353,7 +353,7 @@ closest_point_tri:
 								invoke fm.div
 								mem64[stack + frame.w] = r0
 								a1 = r0
-								movi @a0, MSDF_F64_ONE
+								movi @a0, F64_ONE
 								invoke fm.sub
 								mem64[stack + frame.u] = r0
 								t0 = 0
@@ -410,7 +410,7 @@ closest_point_tri:
 									a0 := r0
 									a1 = mem64[stack + frame.px]
 									invoke fm.add
-									movi @a1, MSDF_F64_EPS
+									movi @a1, F64_EPS
 									a0 := r0
 									invoke fm.max
 									a1 = r0
@@ -418,7 +418,7 @@ closest_point_tri:
 									invoke fm.div
 									mem64[stack + frame.w] = r0
 									a1 = r0
-									movi @a0, MSDF_F64_ONE
+									movi @a0, F64_ONE
 									invoke fm.sub
 									mem64[stack + frame.v] = r0
 									t0 = 0
@@ -431,11 +431,11 @@ closest_point_tri:
 									a0 := r0
 									a1 = mem64[stack + frame.vc]
 									invoke fm.add
-									movi @a1, MSDF_F64_EPS
+									movi @a1, F64_EPS
 									a0 := r0
 									invoke fm.max
 									a1 = r0
-									movi @a0, MSDF_F64_ONE
+									movi @a0, F64_ONE
 									invoke fm.div
 									mem64[stack + frame.px] = r0
 
@@ -449,7 +449,7 @@ closest_point_tri:
 									invoke fm.mul
 									mem64[stack + frame.w] = r0
 
-									movi @a0, MSDF_F64_ONE
+									movi @a0, F64_ONE
 									a1 = mem64[stack + frame.v]
 									invoke fm.sub
 									a0 := r0
@@ -702,7 +702,7 @@ solid_angle_tri:
 			a0 = mem64[stack + frame.num]
 			invoke fm.atan2
 			a0 := r0
-			movi @a1, MSDF_F64_TWO
+			movi @a1, F64_TWO
 			invoke fm.mul
 		end
 		ret
@@ -722,7 +722,7 @@ eval_mesh:
 			pp = a1
 			outh = a2
 
-			movi @t0, MSDF_F64_INF
+			movi @t0, F64_INF
 			mem64[stack + frame.best_d2] = t0
 			movi @t0, 0xFFFFFFFF
 			mem64[stack + frame.best_tri] = t0
@@ -886,13 +886,13 @@ eval_mesh:
 			mem64[stack + frame.best_d2] = r0           // unsigned distance
 
 			a0 := r0
-			movi @a1, MSDF_F64_SURF
+			movi @a1, F64_SURF
 			invoke fm.cmp_gt
 			if r0 ~= 0 then
 				a0 = mem64[stack + frame.wsum]
 				invoke fm.abs
 				a0 := r0
-				movi @a1, MSDF_F64_TWO_PI
+				movi @a1, F64_TWO_PI
 				invoke fm.cmp_gt
 				if r0 ~= 0 then
 					a0 = mem64[stack + frame.best_d2]

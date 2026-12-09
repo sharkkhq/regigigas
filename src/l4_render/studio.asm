@@ -42,19 +42,19 @@ enum Workspace
 end
 
 // Studio palette (RGBA8 little-endian: 0xAABBGGRR)
-STUDIO_BG_RGBA        = 0xFF2C2622      // cool drafting slate (R=34, G=38, B=44)
-STUDIO_DIV_RGBA       = 0xFF48423C      // 1px quadrant divider
-STUDIO_FOCUS_RGBA     = 0xFFE8A838      // crisp cyan-blue focused quadrant border
-STUDIO_GRID_BG_RGBA   = 0xFF221D1A      // dark engineering grid background
-STUDIO_GRID_LINE_RGBA = 0xFF342E2A      // subtle grid line
-STUDIO_WIRE_RGBA      = 0xFFF0D858      // crisp cyan wireframe edges
-STUDIO_PANEL_BG_RGBA  = 0xFF241F1C      // dark 2D workspace panel background
-STUDIO_HDR_BG_RGBA    = 0xFF3C332C      // workspace header bar
-STUDIO_ACCENT_GREEN   = 0xFF58D068      // ok / active
-STUDIO_ACCENT_AMBER   = 0xFF48B0F0      // diff / highlight / paused
-STUDIO_ACCENT_RED     = 0xFF4848E8      // playhead / error
-STUDIO_ACCENT_CYAN    = 0xFFE8C848      // metric / node accent
-STUDIO_Z_FAR          = 0x7FFFFFFF
+BG_RGBA        = 0xFF2C2622      // cool drafting slate (R=34, G=38, B=44)
+DIV_RGBA       = 0xFF48423C      // 1px quadrant divider
+FOCUS_RGBA     = 0xFFE8A838      // crisp cyan-blue focused quadrant border
+GRID_BG_RGBA   = 0xFF221D1A      // dark engineering grid background
+GRID_LINE_RGBA = 0xFF342E2A      // subtle grid line
+WIRE_RGBA      = 0xFFF0D858      // crisp cyan wireframe edges
+PANEL_BG_RGBA  = 0xFF241F1C      // dark 2D workspace panel background
+HDR_BG_RGBA    = 0xFF3C332C      // workspace header bar
+ACCENT_GREEN   = 0xFF58D068      // ok / active
+ACCENT_AMBER   = 0xFF48B0F0      // diff / highlight / paused
+ACCENT_RED     = 0xFF4848E8      // playhead / error
+ACCENT_CYAN    = 0xFFE8C848      // metric / node accent
+Z_FAR          = 0x7FFFFFFF
 
 // ---- Studio Framebuffer Workspace (96 bytes, backed by 1 contiguous mmap) ----
 struct Framebuffer, layout=c
@@ -523,7 +523,7 @@ clear:
 		t0 *= t1
 		p = mem64[fb + Framebuffer.rgba]
 		z = mem64[fb + Framebuffer.zbuf]
-		movi @t1, STUDIO_BG_RGBA
+		movi @t1, BG_RGBA
 		while t0 >u 0 do
 			mem32[p] = t1:32
 			p += 4
@@ -533,7 +533,7 @@ clear:
 		t0 = mem32[fb + Framebuffer.width]
 		t1 = mem32[fb + Framebuffer.height]
 		t0 *= t1
-		movi @t1, STUDIO_Z_FAR
+		movi @t1, Z_FAR
 		while t0 >u 0 do
 			mem32[z] = t1:32
 			z += 4
@@ -651,7 +651,7 @@ clear_viewport:
 			let fb @ abi.s0, rgba @ abi.s1, zbuf @ abi.s2, y @ abi.s3, zfar @ abi.s4
 			fb = a0
 			if a2 == 0 then
-				movi @a2, STUDIO_BG_RGBA
+				movi @a2, BG_RGBA
 			end
 			mem64[stack + frame.bg] = a2
 
@@ -1894,7 +1894,7 @@ draw_mesh_viewport_mode:
 					// Wireframe mode: draw 3 projected triangle edges directly with studio_draw_line_vp!
 					a4 = mem64[stack + frame.tint_rgba]
 					if a4 == 0 then
-						movi @a4, STUDIO_WIRE_RGBA
+						movi @a4, WIRE_RGBA
 					end
 					movi @t1, 0xFFFFFFFF
 
@@ -1916,7 +1916,7 @@ draw_mesh_viewport_mode:
 					// Edge v1 -> v2
 					a4 = mem64[stack + frame.tint_rgba]
 					if a4 == 0 then
-						movi @a4, STUDIO_WIRE_RGBA
+						movi @a4, WIRE_RGBA
 					end
 					movi @t1, 0xFFFFFFFF
 					a0 = fb
@@ -1936,7 +1936,7 @@ draw_mesh_viewport_mode:
 					// Edge v2 -> v0
 					a4 = mem64[stack + frame.tint_rgba]
 					if a4 == 0 then
-						movi @a4, STUDIO_WIRE_RGBA
+						movi @a4, WIRE_RGBA
 					end
 					movi @t1, 0xFFFFFFFF
 					a0 = fb
@@ -2394,7 +2394,7 @@ edge_pass_viewport:
 							t0 <<= 2
 
 							a3 = mem32[zbuf + t0]
-							movi @t1, STUDIO_Z_FAR
+							movi @t1, Z_FAR
 							if a3 <u t1 then
 								// Check right & bottom neighbor depth difference (strictly inside vp!)
 								a1 = t0
@@ -2655,7 +2655,7 @@ render_quad_png:
 			i = 0
 			t0 = mem32[fb + Framebuffer.width]
 			a1 = mem64[fb + Framebuffer.rgba]
-			movi @a2, STUDIO_DIV_RGBA
+			movi @a2, DIV_RGBA
 			while i <u t0 do
 				t1 = mem64[stack + frame.hh]
 				t1 *= t0
@@ -2988,7 +2988,7 @@ render_quad_free:
 			i = 0
 			t0 = mem32[fb + Framebuffer.width]
 			a1 = mem64[fb + Framebuffer.rgba]
-			movi @a2, STUDIO_DIV_RGBA
+			movi @a2, DIV_RGBA
 			while i <u t0 do
 				t1 = mem64[stack + frame.hh]
 				t1 *= t0
@@ -3043,7 +3043,7 @@ render_sdf_slice_viewport:
 			if t0 == 0 then
 				a0 = fb
 				a1 = vp
-				movi @a2, STUDIO_GRID_BG_RGBA
+				movi @a2, GRID_BG_RGBA
 				invoke clear_viewport
 				t0 = mem32[vp + StudioVp.w]
 				t1 = mem32[vp + StudioVp.h]
@@ -3069,7 +3069,7 @@ render_sdf_slice_viewport:
 							a3 |= a0
 							a0 = fb
 							a1 = vp
-							movi @a4, STUDIO_GRID_LINE_RGBA
+							movi @a4, GRID_LINE_RGBA
 							invoke draw_line_viewport
 
 							a0 = mem32[vp + StudioVp.h]
@@ -3089,7 +3089,7 @@ render_sdf_slice_viewport:
 							a3 |= a0
 							a0 = fb
 							a1 = vp
-							movi @a4, STUDIO_GRID_LINE_RGBA
+							movi @a4, GRID_LINE_RGBA
 							invoke draw_line_viewport
 							i += 1
 						end
@@ -3266,7 +3266,7 @@ render_uv_atlas_viewport:
 
 			a0 = fb
 			a1 = vp
-			movi @a2, STUDIO_GRID_BG_RGBA
+			movi @a2, GRID_BG_RGBA
 			invoke clear_viewport
 
 			// Square UV tile centered in vp with 12px margin
@@ -3318,11 +3318,11 @@ render_uv_atlas_viewport:
 					a0 = fb
 					a1 = vp
 					if i == 0 then
-						movi @a4, STUDIO_DIV_RGBA
+						movi @a4, DIV_RGBA
 					elseif i == 8 then
-						movi @a4, STUDIO_DIV_RGBA
+						movi @a4, DIV_RGBA
 					else
-						movi @a4, STUDIO_GRID_LINE_RGBA
+						movi @a4, GRID_LINE_RGBA
 					end
 					invoke draw_line_viewport
 
@@ -3344,11 +3344,11 @@ render_uv_atlas_viewport:
 					a0 = fb
 					a1 = vp
 					if i == 0 then
-						movi @a4, STUDIO_DIV_RGBA
+						movi @a4, DIV_RGBA
 					elseif i == 8 then
-						movi @a4, STUDIO_DIV_RGBA
+						movi @a4, DIV_RGBA
 					else
-						movi @a4, STUDIO_GRID_LINE_RGBA
+						movi @a4, GRID_LINE_RGBA
 					end
 					invoke draw_line_viewport
 					i += 1
@@ -3365,7 +3365,7 @@ render_uv_atlas_viewport:
 						mem64[stack + frame.mp] = a0
 						if a0 ~= 0 then
 							// Color UVs with cyan (or mesh mat_rgba blended bright)
-							movi @t1, STUDIO_WIRE_RGBA
+							movi @t1, WIRE_RGBA
 							mem64[stack + frame.pcol] = t1
 
 							t1 = 0
@@ -3633,7 +3633,7 @@ render_diag_viewport:
 			// Panel background
 			a0 = fb
 			a1 = vp
-			movi @a2, STUDIO_PANEL_BG_RGBA
+			movi @a2, PANEL_BG_RGBA
 			invoke clear_viewport
 
 			vpx = mem32[vp + StudioVp.x]
@@ -3651,7 +3651,7 @@ render_diag_viewport:
 					a3 = 22
 					a3 <<= 32
 					a3 |= vpw
-					movi @a4, STUDIO_HDR_BG_RGBA
+					movi @a4, HDR_BG_RGBA
 					invoke fill_rect_viewport
 
 					// Status indicator pill in top-right of header (14x10)
@@ -3672,14 +3672,14 @@ render_diag_viewport:
 					t1 = t0
 					t1 &= 2
 					if t1 ~= 0 then
-						movi @a4, STUDIO_ACCENT_RED
+						movi @a4, ACCENT_RED
 					else
 						t1 = t0
 						t1 &= 1
 						if t1 ~= 0 then
-							movi @a4, STUDIO_ACCENT_AMBER
+							movi @a4, ACCENT_AMBER
 						else
-							movi @a4, STUDIO_ACCENT_GREEN
+							movi @a4, ACCENT_GREEN
 						end
 					end
 					invoke fill_rect_viewport
@@ -3707,7 +3707,7 @@ render_diag_viewport:
 					a3 <<= 32
 					t1 = mem64[stack + frame.bw]
 					a3 |= t1
-					movi @a4, STUDIO_GRID_LINE_RGBA
+					movi @a4, GRID_LINE_RGBA
 					invoke fill_rect_viewport
 					// Fill bar: min(rev, 64) * bw / 64 (min 8px if rev > 0)
 					t0 = mem64[stack + frame.rev]
@@ -3729,7 +3729,7 @@ render_diag_viewport:
 					a3 = 14
 					a3 <<= 32
 					a3 |= t0
-					movi @a4, STUDIO_ACCENT_CYAN
+					movi @a4, ACCENT_CYAN
 					invoke fill_rect_viewport
 
 					// Row 1: Part count metric bar (green)
@@ -3746,7 +3746,7 @@ render_diag_viewport:
 					a3 <<= 32
 					t1 = mem64[stack + frame.bw]
 					a3 |= t1
-					movi @a4, STUDIO_GRID_LINE_RGBA
+					movi @a4, GRID_LINE_RGBA
 					invoke fill_rect_viewport
 					t0 = mem64[stack + frame.parts]
 					if t0 >u 16 then
@@ -3767,7 +3767,7 @@ render_diag_viewport:
 					a3 = 14
 					a3 <<= 32
 					a3 |= t0
-					movi @a4, STUDIO_ACCENT_GREEN
+					movi @a4, ACCENT_GREEN
 					invoke fill_rect_viewport
 
 					// Row 2: Triangle count metric bar (amber)
@@ -3784,7 +3784,7 @@ render_diag_viewport:
 					a3 <<= 32
 					t1 = mem64[stack + frame.bw]
 					a3 |= t1
-					movi @a4, STUDIO_GRID_LINE_RGBA
+					movi @a4, GRID_LINE_RGBA
 					invoke fill_rect_viewport
 					t0 = mem64[stack + frame.tris]
 					t0 >>= 4
@@ -3806,7 +3806,7 @@ render_diag_viewport:
 					a3 = 14
 					a3 <<= 32
 					a3 |= t0
-					movi @a4, STUDIO_ACCENT_AMBER
+					movi @a4, ACCENT_AMBER
 					invoke fill_rect_viewport
 
 					// Row 3: Lint / Op-In-Flight status bar
@@ -3825,14 +3825,14 @@ render_diag_viewport:
 					a3 |= t1
 					t0 = mem64[stack + frame.flg]
 					if t0 == 0 then
-						movi @a4, STUDIO_ACCENT_GREEN
+						movi @a4, ACCENT_GREEN
 					else
 						t1 = t0
 						t1 &= 2
 						if t1 ~= 0 then
-							movi @a4, STUDIO_ACCENT_RED
+							movi @a4, ACCENT_RED
 						else
-							movi @a4, STUDIO_ACCENT_AMBER
+							movi @a4, ACCENT_AMBER
 						end
 					end
 					invoke fill_rect_viewport
@@ -3860,7 +3860,7 @@ render_graph_viewport:
 
 			a0 = fb
 			a1 = vp
-			movi @a2, STUDIO_GRID_BG_RGBA
+			movi @a2, GRID_BG_RGBA
 			invoke clear_viewport
 
 			t0 = mem32[vp + StudioVp.x]
@@ -3936,7 +3936,7 @@ render_graph_viewport:
 							t0 -= 12
 							t0 <<= 32
 							a3 |= t0
-							movi @a4, STUDIO_ACCENT_CYAN
+							movi @a4, ACCENT_CYAN
 							invoke draw_line_viewport
 
 							// Part node card (28x20)
@@ -3953,11 +3953,11 @@ render_graph_viewport:
 							a3 = 20
 							a3 <<= 32
 							a3 |= 28
-							movi @a4, STUDIO_HDR_BG_RGBA
+							movi @a4, HDR_BG_RGBA
 							invoke fill_rect_viewport
 
 							// Top accent strip using mesh.mat_rgba (if available)
-							movi @a4, STUDIO_ACCENT_GREEN
+							movi @a4, ACCENT_GREEN
 							if arr ~= 0 then
 								t0 = i
 								t0 <<= 3
@@ -4000,7 +4000,7 @@ render_graph_viewport:
 					a3 = 24
 					a3 <<= 32
 					a3 |= 56
-					movi @a4, STUDIO_HDR_BG_RGBA
+					movi @a4, HDR_BG_RGBA
 					invoke fill_rect_viewport
 
 					a0 = fb
@@ -4016,7 +4016,7 @@ render_graph_viewport:
 					a3 = 4
 					a3 <<= 32
 					a3 |= 56
-					movi @a4, STUDIO_ACCENT_CYAN
+					movi @a4, ACCENT_CYAN
 					invoke fill_rect_viewport
 				end
 			end
@@ -4044,7 +4044,7 @@ render_timeline_viewport:
 
 			a0 = fb
 			a1 = vp
-			movi @a2, STUDIO_PANEL_BG_RGBA
+			movi @a2, PANEL_BG_RGBA
 			invoke clear_viewport
 
 			vpx = mem32[vp + StudioVp.x]
@@ -4062,7 +4062,7 @@ render_timeline_viewport:
 					a3 = 20
 					a3 <<= 32
 					a3 |= t0
-					movi @a4, STUDIO_HDR_BG_RGBA
+					movi @a4, HDR_BG_RGBA
 					invoke fill_rect_viewport
 
 					// Play/Pause/Idle status indicator box
@@ -4080,13 +4080,13 @@ render_timeline_viewport:
 					a3 += 10
 					t0 = mem64[stack + frame.has_a]
 					if t0 == 0 then
-						movi @a4, STUDIO_DIV_RGBA
+						movi @a4, DIV_RGBA
 					else
 						t1 = mem64[stack + frame.paused]
 						if t1 ~= 0 then
-							movi @a4, STUDIO_ACCENT_AMBER
+							movi @a4, ACCENT_AMBER
 						else
-							movi @a4, STUDIO_ACCENT_GREEN
+							movi @a4, ACCENT_GREEN
 						end
 					end
 					invoke fill_rect_viewport
@@ -4114,7 +4114,7 @@ render_timeline_viewport:
 					a3 <<= 32
 					t1 = mem64[stack + frame.tw]
 					a3 |= t1
-					movi @a4, STUDIO_GRID_LINE_RGBA
+					movi @a4, GRID_LINE_RGBA
 					invoke fill_rect_viewport
 
 					// Compute playhead X: tx + ((t_ms % dur) * tw) / dur
@@ -4147,7 +4147,7 @@ render_timeline_viewport:
 						a3 = 18
 						a3 <<= 32
 						a3 |= t0
-						movi @a4, STUDIO_ACCENT_CYAN
+						movi @a4, ACCENT_CYAN
 						invoke fill_rect_viewport
 					end
 
@@ -4172,7 +4172,7 @@ render_timeline_viewport:
 						a3 |= t0
 						a0 = fb
 						a1 = vp
-						movi @a4, STUDIO_DIV_RGBA
+						movi @a4, DIV_RGBA
 						invoke draw_line_viewport
 						i += 1
 					end
@@ -4189,7 +4189,7 @@ render_timeline_viewport:
 					a3 = 38
 					a3 <<= 32
 					a3 |= 2
-					movi @a4, STUDIO_ACCENT_RED
+					movi @a4, ACCENT_RED
 					invoke fill_rect_viewport
 				end
 			end
@@ -4315,7 +4315,7 @@ render_pane_workspace:
 					if ws == Workspace.WIREFRAME then
 						a0 = fb
 						a1 = vp
-						movi @a2, STUDIO_GRID_BG_RGBA
+						movi @a2, GRID_BG_RGBA
 						invoke clear_viewport
 						// Subtle engineering grid behind wireframe
 						i = 1
@@ -4337,7 +4337,7 @@ render_pane_workspace:
 							a3 |= a0
 							a0 = fb
 							a1 = vp
-							movi @a4, STUDIO_GRID_LINE_RGBA
+							movi @a4, GRID_LINE_RGBA
 							invoke draw_line_viewport
 
 							a0 = mem32[vp + StudioVp.h]
@@ -4357,7 +4357,7 @@ render_pane_workspace:
 							a3 |= a0
 							a0 = fb
 							a1 = vp
-							movi @a4, STUDIO_GRID_LINE_RGBA
+							movi @a4, GRID_LINE_RGBA
 							invoke draw_line_viewport
 							i += 1
 						end
@@ -4395,7 +4395,7 @@ render_pane_workspace:
 									if t0 ~= 0 then
 										a5 = mem32[desc + StudioPaneDesc.tint_rgba]
 										if a5 == 0 then
-											movi @a5, STUDIO_ACCENT_AMBER
+											movi @a5, ACCENT_AMBER
 										end
 									else
 										a5 = 0
@@ -5252,7 +5252,7 @@ quad_finish:
 				a0 = 0
 				t0 = mem32[fb + Framebuffer.width]
 				a1 = mem64[fb + Framebuffer.rgba]
-				movi @a2, STUDIO_DIV_RGBA
+				movi @a2, DIV_RGBA
 				while a0 <u t0 do
 					t1 = mem64[job + QuadJob.hh]
 					t1 *= t0
@@ -5270,7 +5270,7 @@ quad_finish:
 					a2 = mem64[job + QuadJob.hw]
 					t1 += a2
 					t1 <<= 2
-					movi @a2, STUDIO_DIV_RGBA
+					movi @a2, DIV_RGBA
 					mem32[a1 + t1] = a2:32
 					a0 += 1
 				end
@@ -5297,7 +5297,7 @@ quad_finish:
 						a3 = 2
 						a3 <<= 32
 						a3 |= t0
-						movi @a4, STUDIO_FOCUS_RGBA
+						movi @a4, FOCUS_RGBA
 						invoke fill_rect_viewport
 
 						// Bottom 2px bar
@@ -5317,7 +5317,7 @@ quad_finish:
 						a3 = 2
 						a3 <<= 32
 						a3 |= t0
-						movi @a4, STUDIO_FOCUS_RGBA
+						movi @a4, FOCUS_RGBA
 						invoke fill_rect_viewport
 
 						// Left 2px bar
@@ -5332,7 +5332,7 @@ quad_finish:
 						a3 = t0
 						a3 <<= 32
 						a3 |= 2
-						movi @a4, STUDIO_FOCUS_RGBA
+						movi @a4, FOCUS_RGBA
 						invoke fill_rect_viewport
 
 						// Right 2px bar
@@ -5352,7 +5352,7 @@ quad_finish:
 						a3 = t0
 						a3 <<= 32
 						a3 |= 2
-						movi @a4, STUDIO_FOCUS_RGBA
+						movi @a4, FOCUS_RGBA
 						invoke fill_rect_viewport
 					end
 				end

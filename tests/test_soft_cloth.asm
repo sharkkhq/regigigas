@@ -957,7 +957,7 @@ run_dynpaint_and_sync_test:
 
 				a0 = parts
 				a1 = sync_m
-				invoke sc.cloth_sync_to_mesh
+				invoke sc.sync_to_mesh
 
 				// Check bottom-right particle (idx 15) matches synced mesh verts_x/y/z[15] bit-for-bit
 				a0 = parts

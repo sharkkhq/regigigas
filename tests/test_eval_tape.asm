@@ -46,7 +46,7 @@ run_tests:
 			invoke eg.init
 			a0 = g
 			a1 = 100
-			a2 = eg.EG_DIRTY_MAT                // A (0): paint-only dirty!
+			a2 = eg.DIRTY_MAT                // A (0): paint-only dirty!
 			invoke eg.add_node
 			a0 = g
 			a1 = 101
@@ -65,22 +65,22 @@ run_tests:
 			a0 = g
 			a1 = 0
 			a2 = 1
-			a3 = eg.EG_DIRTY_MAT | eg.EG_DIRTY_GEO
+			a3 = eg.DIRTY_MAT | eg.DIRTY_GEO
 			invoke eg.add_edge
 			a0 = g
 			a1 = 0
 			a2 = 2
-			a3 = eg.EG_DIRTY_GEO
+			a3 = eg.DIRTY_GEO
 			invoke eg.add_edge
 			a0 = g
 			a1 = 1
 			a2 = 3
-			a3 = eg.EG_DIRTY_MAT
+			a3 = eg.DIRTY_MAT
 			invoke eg.add_edge
 			a0 = g
 			a1 = 2
 			a2 = 3
-			a3 = eg.EG_DIRTY_GEO
+			a3 = eg.DIRTY_GEO
 			invoke eg.add_edge
 
 			a0 = g
@@ -98,7 +98,7 @@ run_tests:
 				t1 = mem32[a0 + 12]             // dm[3] for node D
 				if t0 ~= 0 then
 					r0 = 3
-				elseif t1 ~= eg.EG_DIRTY_MAT then
+				elseif t1 ~= eg.DIRTY_MAT then
 					r0 = 4
 				else
 					// Verify eg_clear_dirty resets all dirty flags cleanly
@@ -122,7 +122,7 @@ run_tests:
 						a0 = g
 						a1 = 3
 						a2 = 0
-						a3 = eg.EG_DIRTY_GEO
+						a3 = eg.DIRTY_GEO
 						invoke eg.add_edge
 						a0 = g
 						addr_stack @a1, frame.ord

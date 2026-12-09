@@ -102,7 +102,7 @@ run_tests:
 
 					a0 = st
 					a1 = tx
-					movi @a2, store.STORE_ANY_BASE
+					movi @a2, store.ANY_BASE
 					invoke store.tx_begin
 
 					a0 = sess
@@ -147,7 +147,7 @@ run_tests:
 								invoke bb.reset
 								a0 = st
 								a1 = tx
-								movi @a2, store.STORE_ANY_BASE
+								movi @a2, store.ANY_BASE
 								invoke store.tx_begin
 
 								a0 = sess
@@ -171,7 +171,7 @@ run_tests:
 									invoke bb.reset
 									a0 = st
 									a1 = tx
-									movi @a2, store.STORE_ANY_BASE
+									movi @a2, store.ANY_BASE
 									invoke store.tx_begin
 									a0 = sess
 									a1 = tx
@@ -195,7 +195,7 @@ run_tests:
 											invoke bb.reset
 											a0 = st
 											a1 = tx
-											movi @a2, store.STORE_ANY_BASE
+											movi @a2, store.ANY_BASE
 											invoke store.tx_begin
 											a0 = sess
 											a1 = tx
@@ -233,7 +233,7 @@ run_tests:
 														invoke bb.reset
 														a0 = st
 														a1 = tx
-														movi @a2, store.STORE_ANY_BASE
+														movi @a2, store.ANY_BASE
 														invoke store.tx_begin
 														a0 = sess
 														a1 = tx
@@ -253,7 +253,7 @@ run_tests:
 															invoke bb.reset
 															a0 = st
 															a1 = tx
-															movi @a2, store.STORE_ANY_BASE
+															movi @a2, store.ANY_BASE
 															invoke store.tx_begin
 															a0 = sess
 															a1 = tx
@@ -273,7 +273,7 @@ run_tests:
 																invoke bb.reset
 																a0 = st
 																a1 = tx
-																movi @a2, store.STORE_ANY_BASE
+																movi @a2, store.ANY_BASE
 																invoke store.tx_begin
 																a0 = sess
 																a1 = tx
@@ -351,7 +351,7 @@ _test_script8:
 			invoke bb.reset
 			a0 = st
 			a1 = tx
-			movi @a2, store.STORE_ANY_BASE
+			movi @a2, store.ANY_BASE
 			invoke store.tx_begin
 
 			a0 = sess
@@ -642,7 +642,7 @@ _test_script8:
 						invoke bb.reset
 						a0 = st
 						a1 = tx
-						movi @a2, store.STORE_ANY_BASE
+						movi @a2, store.ANY_BASE
 						invoke store.tx_begin
 						a0 = sess
 						a1 = tx

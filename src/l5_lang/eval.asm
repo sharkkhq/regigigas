@@ -3029,7 +3029,7 @@ _eval_m6_rig_op:
 						t0 = 0
 						mem64[a0 + 0] = t0
 						mem64[a0 + 8] = t0
-						movi @t0, rig.RIG_F64_ONE
+						movi @t0, rig.F64_ONE
 						mem64[a0 + 16] = t0
 						a2 = bnp
 						a2 += rig.Bone.SIZE

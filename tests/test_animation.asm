@@ -568,7 +568,7 @@ run_tests:
 				mem32[mp + anim.FMod.kind] = t0:32
 				movi @t0, T_F64_10
 				mem64[mp + anim.FMod.p0] = t0
-				movi @t0, anim.ANIM_F64_HALF_PI
+				movi @t0, anim.F64_HALF_PI
 				mem64[mp + anim.FMod.p2] = t0
 				movi @t0, T_F64_5
 				mem64[mp + anim.FMod.p3] = t0

@@ -5,17 +5,17 @@
 import "l0_abi/core.asm" as abi0
 import "std/mem.asm" as mem
 
-EG_MAX_NODES   = 256
-EG_MAX_EDGES   = 1024
+MAX_NODES   = 256
+MAX_EDGES   = 1024
 
 // Orthogonal 6-category dirty mask (mirrors Record's 6 BLAKE3-128 change hashes!)
-EG_DIRTY_GEO   = 1 << 0
-EG_DIRTY_MAT   = 1 << 1
-EG_DIRTY_XFORM = 1 << 2
-EG_DIRTY_NODE  = 1 << 3
-EG_DIRTY_ANIM  = 1 << 4
-EG_DIRTY_SIM   = 1 << 5
-EG_DIRTY_ALL   = 0x3F
+DIRTY_GEO   = 1 << 0
+DIRTY_MAT   = 1 << 1
+DIRTY_XFORM = 1 << 2
+DIRTY_NODE  = 1 << 3
+DIRTY_ANIM  = 1 << 4
+DIRTY_SIM   = 1 << 5
+DIRTY_ALL   = 0x3F
 
 // Directed dependency edge: src -> dst filtered by dirty mask (16 bytes)
 struct EgEdge, layout=c
@@ -114,7 +114,7 @@ add_node:
 		let t0 @ abi.t0, t1 @ abi.t1
 
 		t0 = mem32[eg + EvalGraph.node_count]
-		if t0 >=u EG_MAX_NODES then
+		if t0 >=u MAX_NODES then
 			r0 = -1
 		else
 			t1 = t0
@@ -152,7 +152,7 @@ add_edge:
 			r0 = abi0.REGI_ERR_CYCLE
 		else
 			t0 = mem32[eg + EvalGraph.edge_count]
-			movi @t1, EG_MAX_EDGES
+			movi @t1, MAX_EDGES
 			if t0 >=u t1 then
 				r0 = abi0.REGI_ERR_CAP
 			else

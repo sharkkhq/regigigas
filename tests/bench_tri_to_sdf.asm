@@ -253,76 +253,77 @@ _worker_fn:
 
 				addr @a0, g_job
 				t0 = mem32[a0 + BenchJob.kind]
-				if t0 == 0 then
-					break
-				elseif t0 == 1 then
-					a1 = mem64[a0 + BenchJob.arr_p]
-					a2 = mem64[a0 + BenchJob.mcnt]
-					a0 = mem64[a0 + BenchJob.grid_p]
-					a3 = wid
-					invoke gsdf.build_zslab
-				elseif t0 == 2 then
-					addr_stack @a1, frame.rt
-					a2 = mem64[a0 + BenchJob.fb_p]
-					t0 = mem64[a2 + studio.Framebuffer.rgba]
-					mem64[a1 + gsdf.SdfRenderTarget.rgba] = t0
-					t0 = mem64[a2 + studio.Framebuffer.zbuf]
-					mem64[a1 + gsdf.SdfRenderTarget.zbuf] = t0
-					t0 = BENCH_W
-					mem32[a1 + gsdf.SdfRenderTarget.fb_w] = t0:32
-					mem32[a1 + gsdf.SdfRenderTarget.vp_w] = t0:32
-					t0 = BENCH_H
-					mem32[a1 + gsdf.SdfRenderTarget.fb_h] = t0:32
-					mem32[a1 + gsdf.SdfRenderTarget.vp_h] = t0:32
-					t0 = 0
-					mem32[a1 + gsdf.SdfRenderTarget.vp_x] = t0:32
-					mem32[a1 + gsdf.SdfRenderTarget.vp_y] = t0:32
-					t0 = 1
-					mem32[a1 + gsdf.SdfRenderTarget.step] = t0:32
-					t0 = wid
-					t0 <<= 6
-					mem32[a1 + gsdf.SdfRenderTarget.y_start] = t0:32
-					t0 += 64
-					mem32[a1 + gsdf.SdfRenderTarget.y_end] = t0:32
-					t0 = mem64[a0 + BenchJob.cam_p]
-					mem64[a1 + gsdf.SdfRenderTarget.cam_p] = t0
-					a0 = mem64[a0 + BenchJob.grid_p]
-					invoke gsdf.render_viewport
-				elseif t0 == 3 then
-					a1 = mem64[a0 + BenchJob.arr_p]
-					a2 = mem64[a0 + BenchJob.mcnt]
-					a0 = mem64[a0 + BenchJob.grid_p]
-					a3 = wid
-					invoke esdf.build_zslab
-				elseif t0 == 4 then
-					addr_stack @a1, frame.rt
-					a2 = mem64[a0 + BenchJob.fb_p]
-					t0 = mem64[a2 + studio.Framebuffer.rgba]
-					mem64[a1 + esdf.ExactRenderTarget.rgba] = t0
-					t0 = mem64[a2 + studio.Framebuffer.zbuf]
-					mem64[a1 + esdf.ExactRenderTarget.zbuf] = t0
-					t0 = BENCH_W
-					mem32[a1 + esdf.ExactRenderTarget.fb_w] = t0:32
-					mem32[a1 + esdf.ExactRenderTarget.vp_w] = t0:32
-					t0 = BENCH_H
-					mem32[a1 + esdf.ExactRenderTarget.fb_h] = t0:32
-					mem32[a1 + esdf.ExactRenderTarget.vp_h] = t0:32
-					t0 = 0
-					mem32[a1 + esdf.ExactRenderTarget.vp_x] = t0:32
-					mem32[a1 + esdf.ExactRenderTarget.vp_y] = t0:32
-					t0 = 1
-					mem32[a1 + esdf.ExactRenderTarget.step] = t0:32
-					t0 = wid
-					t0 <<= 6
-					mem32[a1 + esdf.ExactRenderTarget.y_start] = t0:32
-					t0 += 64
-					mem32[a1 + esdf.ExactRenderTarget.y_end] = t0:32
-					t0 = mem64[a0 + BenchJob.cam_p]
-					mem64[a1 + esdf.ExactRenderTarget.cam_p] = t0
-					t0 = mem32[a0 + BenchJob.measure]
-					mem32[a1 + esdf.ExactRenderTarget.measure] = t0:32
-					a0 = mem64[a0 + BenchJob.grid_p]
-					invoke esdf.render_viewport
+				match t0
+					when 0 then
+						break
+					when 1 then
+						a1 = mem64[a0 + BenchJob.arr_p]
+						a2 = mem64[a0 + BenchJob.mcnt]
+						a0 = mem64[a0 + BenchJob.grid_p]
+						a3 = wid
+						invoke gsdf.build_zslab
+					when 2 then
+						addr_stack @a1, frame.rt
+						a2 = mem64[a0 + BenchJob.fb_p]
+						t0 = mem64[a2 + studio.Framebuffer.rgba]
+						mem64[a1 + gsdf.SdfRenderTarget.rgba] = t0
+						t0 = mem64[a2 + studio.Framebuffer.zbuf]
+						mem64[a1 + gsdf.SdfRenderTarget.zbuf] = t0
+						t0 = BENCH_W
+						mem32[a1 + gsdf.SdfRenderTarget.fb_w] = t0:32
+						mem32[a1 + gsdf.SdfRenderTarget.vp_w] = t0:32
+						t0 = BENCH_H
+						mem32[a1 + gsdf.SdfRenderTarget.fb_h] = t0:32
+						mem32[a1 + gsdf.SdfRenderTarget.vp_h] = t0:32
+						t0 = 0
+						mem32[a1 + gsdf.SdfRenderTarget.vp_x] = t0:32
+						mem32[a1 + gsdf.SdfRenderTarget.vp_y] = t0:32
+						t0 = 1
+						mem32[a1 + gsdf.SdfRenderTarget.step] = t0:32
+						t0 = wid
+						t0 <<= 6
+						mem32[a1 + gsdf.SdfRenderTarget.y_start] = t0:32
+						t0 += 64
+						mem32[a1 + gsdf.SdfRenderTarget.y_end] = t0:32
+						t0 = mem64[a0 + BenchJob.cam_p]
+						mem64[a1 + gsdf.SdfRenderTarget.cam_p] = t0
+						a0 = mem64[a0 + BenchJob.grid_p]
+						invoke gsdf.render_viewport
+					when 3 then
+						a1 = mem64[a0 + BenchJob.arr_p]
+						a2 = mem64[a0 + BenchJob.mcnt]
+						a0 = mem64[a0 + BenchJob.grid_p]
+						a3 = wid
+						invoke esdf.build_zslab
+					when 4 then
+						addr_stack @a1, frame.rt
+						a2 = mem64[a0 + BenchJob.fb_p]
+						t0 = mem64[a2 + studio.Framebuffer.rgba]
+						mem64[a1 + esdf.ExactRenderTarget.rgba] = t0
+						t0 = mem64[a2 + studio.Framebuffer.zbuf]
+						mem64[a1 + esdf.ExactRenderTarget.zbuf] = t0
+						t0 = BENCH_W
+						mem32[a1 + esdf.ExactRenderTarget.fb_w] = t0:32
+						mem32[a1 + esdf.ExactRenderTarget.vp_w] = t0:32
+						t0 = BENCH_H
+						mem32[a1 + esdf.ExactRenderTarget.fb_h] = t0:32
+						mem32[a1 + esdf.ExactRenderTarget.vp_h] = t0:32
+						t0 = 0
+						mem32[a1 + esdf.ExactRenderTarget.vp_x] = t0:32
+						mem32[a1 + esdf.ExactRenderTarget.vp_y] = t0:32
+						t0 = 1
+						mem32[a1 + esdf.ExactRenderTarget.step] = t0:32
+						t0 = wid
+						t0 <<= 6
+						mem32[a1 + esdf.ExactRenderTarget.y_start] = t0:32
+						t0 += 64
+						mem32[a1 + esdf.ExactRenderTarget.y_end] = t0:32
+						t0 = mem64[a0 + BenchJob.cam_p]
+						mem64[a1 + esdf.ExactRenderTarget.cam_p] = t0
+						t0 = mem32[a0 + BenchJob.measure]
+						mem32[a1 + esdf.ExactRenderTarget.measure] = t0:32
+						a0 = mem64[a0 + BenchJob.grid_p]
+						invoke esdf.render_viewport
 				end
 
 				addr @a0, g_bar_done

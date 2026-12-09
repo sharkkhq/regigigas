@@ -102,7 +102,7 @@ contract dynpaint_stamp
 end
 
 // cloth_sync_to_mesh(arg0=*Particle parts, arg1=*EditMesh mesh)
-contract cloth_sync_to_mesh
+contract sync_to_mesh
 	inputs    abi.arg0, abi.arg1
 	outputs   none
 	clobbers  abi.volatile_gp, flags
@@ -1025,7 +1025,7 @@ dynpaint_stamp:
 
 // ---- 5. cloth_sync_to_mesh(arg0=*Particle parts, arg1=*EditMesh mesh) ----
 align 4
-cloth_sync_to_mesh:
+sync_to_mesh:
 	do
 		let pptr @ abi.arg0, msh @ abi.arg1
 		let vx_p @ abi.arg2, vy_p @ abi.arg3, vz_p @ abi.arg4, end_off @ abi.arg5

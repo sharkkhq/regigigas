@@ -21,10 +21,10 @@ enum Brush
 	MASK_PAINT
 end
 
-SC_F64_ZERO       = 0x0000000000000000
-SC_F64_HALF       = 0x3FE0000000000000
-SC_F64_ONE        = 0x3FF0000000000000
-SC_F64_EPS        = 0x3E112E0BE826D695
+F64_ZERO       = 0x0000000000000000
+F64_HALF       = 0x3FE0000000000000
+F64_ONE        = 0x3FF0000000000000
+F64_EPS        = 0x3E112E0BE826D695
 
 // ---- Sculpt Dab Descriptor (80 B) ----
 struct SculptDab, layout=c
@@ -89,7 +89,7 @@ apply_dab:
 			a1 = a0
 			invoke fm.mul
 			a0 := r0
-			movi @a1, SC_F64_EPS
+			movi @a1, F64_EPS
 			invoke fm.max
 			mem64[stack + frame.r2] = r0
 
@@ -272,7 +272,7 @@ apply_dab:
 				addr_stack @a1, frame.avg_n
 				invoke fm.vec3_norm
 				a0 := r0
-				movi @a1, SC_F64_EPS
+				movi @a1, F64_EPS
 				invoke fm.cmp_le
 				if r0 ~= 0 then
 					// Fallback normal = (0, 0, 1)
@@ -280,7 +280,7 @@ apply_dab:
 					t1 = 0
 					mem64[t0 + 0] = t1
 					mem64[t0 + 8] = t1
-					movi @t1, SC_F64_ONE
+					movi @t1, F64_ONE
 					mem64[t0 + 16] = t1
 				end
 			end
@@ -653,7 +653,7 @@ apply_dab:
 					a1 = mem64[stack + frame.r2]
 					invoke fm.div
 					a1 = r0
-					movi @a0, SC_F64_ONE
+					movi @a0, F64_ONE
 					invoke fm.sub
 					a0 := r0
 					a1 = r0
@@ -676,7 +676,7 @@ apply_dab:
 							a1 = 0
 							invoke fm.max
 							a0 := r0
-							movi @a1, SC_F64_ONE
+							movi @a1, F64_ONE
 							invoke fm.min
 							t0 = i
 							t0 <<= 3
@@ -693,7 +693,7 @@ apply_dab:
 							t0 = i
 							t0 <<= 3
 							a1 = mem64[a2 + t0]
-							movi @a0, SC_F64_ONE
+							movi @a0, F64_ONE
 							invoke fm.sub
 							a0 := r0
 							a1 = 0
@@ -707,7 +707,7 @@ apply_dab:
 						a0 = mem64[stack + frame.w]
 						invoke fm.abs
 						a0 := r0
-						movi @a1, SC_F64_EPS
+						movi @a1, F64_EPS
 						invoke fm.cmp_gt
 						if r0 ~= 0 then
 							match brush
@@ -868,7 +868,7 @@ apply_dab:
 									a1 = 0
 									invoke fm.max
 									a0 := r0
-									movi @a1, SC_F64_ONE
+									movi @a1, F64_ONE
 									invoke fm.min
 									mem64[stack + frame.w] = r0
 
@@ -960,7 +960,7 @@ apply_dab:
 										addr_stack @a1, frame.fn
 										invoke fm.vec3_norm
 										a0 := r0
-										movi @a1, SC_F64_EPS
+										movi @a1, F64_EPS
 										invoke fm.cmp_le
 										if r0 ~= 0 then
 											addr_stack @a0, frame.fn
@@ -1015,7 +1015,7 @@ apply_dab:
 									// CREASE: pinch toward brush center + indent inward along -avg_n!
 									// v' = v + 0.5*w*(center - v) - w*avg_n
 									a0 = mem64[stack + frame.w]
-									movi @a1, SC_F64_HALF
+									movi @a1, F64_HALF
 									invoke fm.mul
 									mem64[stack + frame.proj] = r0          // 0.5 * w
 
@@ -1172,7 +1172,7 @@ paint_weights:
 			a1 = a0
 			invoke fm.mul
 			a0 := r0
-			movi @a1, SC_F64_EPS
+			movi @a1, F64_EPS
 			invoke fm.max
 			mem64[stack + frame.r2] = r0
 
@@ -1225,7 +1225,7 @@ paint_weights:
 					a1 = mem64[stack + frame.r2]
 					invoke fm.div
 					a1 = r0
-					movi @a0, SC_F64_ONE
+					movi @a0, F64_ONE
 					invoke fm.sub
 					a0 := r0
 					a1 = r0
@@ -1234,7 +1234,7 @@ paint_weights:
 					a1 = mem64[dab + SculptDab.strength]
 					invoke fm.mul
 					a0 := r0
-					movi @a1, SC_F64_ONE
+					movi @a1, F64_ONE
 					invoke fm.min
 					mem64[stack + frame.d2] = r0        // alpha
 
@@ -1255,7 +1255,7 @@ paint_weights:
 					a1 = 0
 					invoke fm.max
 					a0 := r0
-					movi @a1, SC_F64_ONE
+					movi @a1, F64_ONE
 					invoke fm.min
 					t0 = i
 					t0 <<= 3

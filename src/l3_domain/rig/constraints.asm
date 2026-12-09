@@ -39,23 +39,23 @@ enum ConstraintKind
 	RIGID_BODY_JOINT
 end
 
-CON_COUNT            = 29
+COUNT            = 29
 
 // ---- Constraint Flags ----
 // Axis masks (Copy Location / Copy Scale)
-CON_FLAG_X           = (1 << 0)
-CON_FLAG_Y           = (1 << 1)
-CON_FLAG_Z           = (1 << 2)
-CON_FLAG_XYZ         = 7
+FLAG_X           = (1 << 0)
+FLAG_Y           = (1 << 1)
+FLAG_Z           = (1 << 2)
+FLAG_XYZ         = 7
 
 // Limit Location / Limit Scale min-max enable bits (default: all 6 when flags==0)
-CON_FLAG_MIN_X       = (1 << 0)
-CON_FLAG_MIN_Y       = (1 << 1)
-CON_FLAG_MIN_Z       = (1 << 2)
-CON_FLAG_MAX_X       = (1 << 3)
-CON_FLAG_MAX_Y       = (1 << 4)
-CON_FLAG_MAX_Z       = (1 << 5)
-CON_FLAG_LIMIT_ALL   = 0x3F
+FLAG_MIN_X       = (1 << 0)
+FLAG_MIN_Y       = (1 << 1)
+FLAG_MIN_Z       = (1 << 2)
+FLAG_MAX_X       = (1 << 3)
+FLAG_MAX_Y       = (1 << 4)
+FLAG_MAX_Z       = (1 << 5)
+FLAG_LIMIT_ALL   = 0x3F
 
 // Limit Distance clamp modes (bits 0..1)
 enum DistMode
@@ -80,12 +80,12 @@ enum FloorAxis
 end
 
 // Track axis selection (bit 0)
-CON_TRACK_AXIS_Z     = 0
-CON_TRACK_AXIS_Y     = 1
+TRACK_AXIS_Z     = 0
+TRACK_AXIS_Y     = 1
 
 // ---- Internal IEEE-754 f64 Constants ----
-CON_F64_QUARTER      = 0x3FD0000000000000
-CON_F64_NEAR_ONE     = 0x3FEFF7CED916872B   // 0.999
+F64_QUARTER      = 0x3FD0000000000000
+F64_NEAR_ONE     = 0x3FEFF7CED916872B   // 0.999
 
 // ---- Rigid/Deform Transform (80 bytes; all IEEE-754 f64 bit-patterns) ----
 struct Xform, layout=c
@@ -297,13 +297,13 @@ region rodata
 
 // Capability bitmask per constraint kind (index = kind - 1):
 // bit0 = uses target, bit1 = pos, bit2 = rot, bit3 = scale
-con_kind_caps:
+kind_caps:
 	byte 0x03, 0x05, 0x09, 0x0F, 0x02, 0x04, 0x08, 0x03
 	byte 0x08, 0x0F, 0x0F, 0x02, 0x05, 0x05, 0x05, 0x0D
 	byte 0x0D, 0x05, 0x0F, 0x0F, 0x0F, 0x03, 0x03, 0x03
 	byte 0x03, 0x06, 0x02, 0x0F, 0x07
 
-con_kind_names:
+kind_names:
 	byte "copy_location\0copy_rotation\0copy_scale\0copy_transforms\0"
 	byte "limit_location\0limit_rotation\0limit_scale\0limit_distance\0"
 	byte "maintain_volume\0transform\0transform_cache\0clamp_to\0"
@@ -321,7 +321,7 @@ align 4
 count:
 	do
 		let r0 @ abi.ret0
-		r0 = CON_COUNT
+		r0 = COUNT
 		ret
 	end
 
@@ -524,7 +524,7 @@ _con_quat_from_basis:
 
 				// qw = 0.25 * s
 				a0 := r0
-				movi @a1, CON_F64_QUARTER
+				movi @a1, F64_QUARTER
 				invoke fm.mul
 				mem64[qo + 24] = r0
 
@@ -585,7 +585,7 @@ _con_quat_from_basis:
 
 						// qx = 0.25 * s
 						a0 := r0
-						movi @a1, CON_F64_QUARTER
+						movi @a1, F64_QUARTER
 						invoke fm.mul
 						mem64[qo + 0] = r0
 
@@ -644,7 +644,7 @@ _con_quat_from_basis:
 
 					// qy = 0.25 * s
 					a0 := r0
-					movi @a1, CON_F64_QUARTER
+					movi @a1, F64_QUARTER
 					invoke fm.mul
 					mem64[qo + 8] = r0
 
@@ -698,7 +698,7 @@ _con_quat_from_basis:
 
 				// qz = 0.25 * s
 				a0 := r0
-				movi @a1, CON_F64_QUARTER
+				movi @a1, F64_QUARTER
 				invoke fm.mul
 				mem64[qo + 16] = r0
 
@@ -751,12 +751,12 @@ _con_eval_copy_loc:
 			inf = a2
 			tgt = mem64[a1 + ConstraintSpec.target_ptr]
 			if a3 ~= 0 then
-				msk = CON_FLAG_XYZ
+				msk = FLAG_XYZ
 			else
 				msk = mem32[a1 + ConstraintSpec.flags]
-				msk &= CON_FLAG_XYZ
+				msk &= FLAG_XYZ
 				if msk == 0 then
-					msk = CON_FLAG_XYZ
+					msk = FLAG_XYZ
 				end
 			end
 
@@ -764,7 +764,7 @@ _con_eval_copy_loc:
 				r0 = abi0.REGI_ERR_INVAL
 			else
 				t0 = msk
-				t0 &= CON_FLAG_X
+				t0 &= FLAG_X
 				if t0 ~= 0 then
 					a0 = mem64[own + Xform.px]
 					a1 = mem64[tgt + Xform.px]
@@ -774,7 +774,7 @@ _con_eval_copy_loc:
 				end
 
 				t0 = msk
-				t0 &= CON_FLAG_Y
+				t0 &= FLAG_Y
 				if t0 ~= 0 then
 					a0 = mem64[own + Xform.py]
 					a1 = mem64[tgt + Xform.py]
@@ -784,7 +784,7 @@ _con_eval_copy_loc:
 				end
 
 				t0 = msk
-				t0 &= CON_FLAG_Z
+				t0 &= FLAG_Z
 				if t0 ~= 0 then
 					a0 = mem64[own + Xform.pz]
 					a1 = mem64[tgt + Xform.pz]
@@ -838,12 +838,12 @@ _con_eval_copy_scale:
 			inf = a2
 			tgt = mem64[a1 + ConstraintSpec.target_ptr]
 			if a3 ~= 0 then
-				msk = CON_FLAG_XYZ
+				msk = FLAG_XYZ
 			else
 				msk = mem32[a1 + ConstraintSpec.flags]
-				msk &= CON_FLAG_XYZ
+				msk &= FLAG_XYZ
 				if msk == 0 then
-					msk = CON_FLAG_XYZ
+					msk = FLAG_XYZ
 				end
 			end
 
@@ -851,7 +851,7 @@ _con_eval_copy_scale:
 				r0 = abi0.REGI_ERR_INVAL
 			else
 				t0 = msk
-				t0 &= CON_FLAG_X
+				t0 &= FLAG_X
 				if t0 ~= 0 then
 					a0 = mem64[own + Xform.sx]
 					a1 = mem64[tgt + Xform.sx]
@@ -861,7 +861,7 @@ _con_eval_copy_scale:
 				end
 
 				t0 = msk
-				t0 &= CON_FLAG_Y
+				t0 &= FLAG_Y
 				if t0 ~= 0 then
 					a0 = mem64[own + Xform.sy]
 					a1 = mem64[tgt + Xform.sy]
@@ -871,7 +871,7 @@ _con_eval_copy_scale:
 				end
 
 				t0 = msk
-				t0 &= CON_FLAG_Z
+				t0 &= FLAG_Z
 				if t0 ~= 0 then
 					a0 = mem64[own + Xform.sz]
 					a1 = mem64[tgt + Xform.sz]
@@ -900,15 +900,15 @@ _con_eval_limit_vec:
 			spc = a1
 			inf = a2
 			msk = mem32[spc + ConstraintSpec.flags]
-			msk &= CON_FLAG_LIMIT_ALL
+			msk &= FLAG_LIMIT_ALL
 			if msk == 0 then
-				msk = CON_FLAG_LIMIT_ALL
+				msk = FLAG_LIMIT_ALL
 			end
 
 			// Axis X
 			cur = mem64[vecp + 0]
 			t0 = msk
-			t0 &= CON_FLAG_MIN_X
+			t0 &= FLAG_MIN_X
 			if t0 ~= 0 then
 				a0 = cur
 				a1 = mem64[spc + ConstraintSpec.min_x]
@@ -916,7 +916,7 @@ _con_eval_limit_vec:
 				cur = r0
 			end
 			t0 = msk
-			t0 &= CON_FLAG_MAX_X
+			t0 &= FLAG_MAX_X
 			if t0 ~= 0 then
 				a0 = cur
 				a1 = mem64[spc + ConstraintSpec.max_x]
@@ -932,7 +932,7 @@ _con_eval_limit_vec:
 			// Axis Y
 			cur = mem64[vecp + 8]
 			t0 = msk
-			t0 &= CON_FLAG_MIN_Y
+			t0 &= FLAG_MIN_Y
 			if t0 ~= 0 then
 				a0 = cur
 				a1 = mem64[spc + ConstraintSpec.min_y]
@@ -940,7 +940,7 @@ _con_eval_limit_vec:
 				cur = r0
 			end
 			t0 = msk
-			t0 &= CON_FLAG_MAX_Y
+			t0 &= FLAG_MAX_Y
 			if t0 ~= 0 then
 				a0 = cur
 				a1 = mem64[spc + ConstraintSpec.max_y]
@@ -956,7 +956,7 @@ _con_eval_limit_vec:
 			// Axis Z
 			cur = mem64[vecp + 16]
 			t0 = msk
-			t0 &= CON_FLAG_MIN_Z
+			t0 &= FLAG_MIN_Z
 			if t0 ~= 0 then
 				a0 = cur
 				a1 = mem64[spc + ConstraintSpec.min_z]
@@ -964,7 +964,7 @@ _con_eval_limit_vec:
 				cur = r0
 			end
 			t0 = msk
-			t0 &= CON_FLAG_MAX_Z
+			t0 &= FLAG_MAX_Z
 			if t0 ~= 0 then
 				a0 = cur
 				a1 = mem64[spc + ConstraintSpec.max_z]
@@ -1387,7 +1387,7 @@ _con_eval_track:
 				invoke fm.cmp_gt
 				if r0 ~= 0 then
 					flg &= 1
-					if flg == CON_TRACK_AXIS_Y then
+					if flg == TRACK_AXIS_Y then
 						// Track +Y toward target: ry = fwd, ref up = (0,0,1) or fallback (1,0,0)
 						a0 = mem64[stack + frame.fwd + 0]
 						mem64[stack + frame.ryv + 0] = a0
@@ -1399,7 +1399,7 @@ _con_eval_track:
 						a0 = mem64[stack + frame.fwd + 16]
 						invoke fm.abs
 						a0 := r0
-						movi @a1, CON_F64_NEAR_ONE
+						movi @a1, F64_NEAR_ONE
 						invoke fm.cmp_gt
 						if r0 ~= 0 then
 							movi @a0, fm.F64_ONE
@@ -1441,7 +1441,7 @@ _con_eval_track:
 						a0 = mem64[stack + frame.fwd + 8]
 						invoke fm.abs
 						a0 := r0
-						movi @a1, CON_F64_NEAR_ONE
+						movi @a1, F64_NEAR_ONE
 						invoke fm.cmp_gt
 						if r0 ~= 0 then
 							movi @a0, fm.F64_ONE
@@ -1913,7 +1913,7 @@ eval:
 					if knd == 0 then
 						r0 = abi0.REGI_ERR_INVAL
 					else
-						if knd >u CON_COUNT then
+						if knd >u COUNT then
 							r0 = abi0.REGI_ERR_INVAL
 						else
 							a0 = mem64[spc + ConstraintSpec.influence]
