@@ -8,7 +8,8 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
-import "std/os/linux_fs.asm" as linux_fs
+import "std/os/fs.asm" as os_fs
+import "std/os/vm.asm" as vm
 import "std/hash/crc32c.asm" as crc32c
 import "std/storage/wal.asm" as wal
 import "std/compress/deflate.asm" as def
@@ -43,9 +44,9 @@ run_tests:
 			a0 = sys.AT_FDCWD
 			addr @a1, s_wal_dir
 			a2 = 493
-			invoke linux_fs.mkdirat
+			invoke os_fs.mkdirat
 			addr @a0, s_wal_dir
-			invoke linux_fs.chdir
+			invoke os_fs.chdir
 			if r0 <s 0 then
 				r0 = 1
 			else
@@ -53,7 +54,7 @@ run_tests:
 				a0 = sys.AT_FDCWD
 				addr @a1, s_wal_rel
 				a2 = 0
-				invoke linux_fs.unlinkat
+				invoke os_fs.unlinkat
 
 				a0 = sys.AT_FDCWD
 				addr @a1, s_dot
@@ -111,7 +112,7 @@ run_tests:
 					addr @a1, s_torn
 					a2 = 9
 					a3 = t0
-					invoke linux_fs.pwrite64
+					invoke os_fs.pwrite
 
 					a0 = iw
 					invoke wiw.close
@@ -216,11 +217,24 @@ run_tests:
 																if t1 ~= 0xAA then
 																	r0 = 15
 																else
+																	// 4b. Corrupt zlib stream -> REGI_ERR_PARSE with out_len == 0!
+																	addr @a0, s_torn
+																	a1 = 9
+																	addr @a2, g_outbuf
+																	movi @a3, 4096
+																	a4 = 20
+																	invoke wiw.bomb_guard_zlib_inflate
+																	t0 = abi0.REGI_ERR_PARSE
+																	if r1 ~= t0 then
+																		r0 = 19
+																	elseif r0 ~= 0 then
+																		r0 = 20
+																	else
 																	// 5. Regression: wal_intent_open honors root_fd != CWD!
 																	a0 = sys.AT_FDCWD
 																	addr @a1, s_sub_dir
 																	a2 = 493
-																	invoke linux_fs.mkdirat
+																	invoke os_fs.mkdirat
 																	a0 = sys.AT_FDCWD
 																	addr @a1, s_sub_dir
 																	movi @a2, sys.O_RDONLY | sys.O_DIRECTORY | sys.O_CLOEXEC
@@ -233,7 +247,7 @@ run_tests:
 																		a0 := r0
 																		addr @a1, s_wal_rel
 																		a2 = 0
-																		invoke linux_fs.unlinkat
+																		invoke os_fs.unlinkat
 																		a0 = iw
 																		a1 = mem64[stack + frame.rfd]
 																		invoke wiw.open
@@ -268,6 +282,7 @@ run_tests:
 																			end
 																		end
 																	end
+																	end
 																end
 															end
 														end
@@ -288,7 +303,8 @@ run_tests:
 
 emit mem.text
 emit linux.text
-emit linux_fs.text
+emit os_fs.text
+emit vm.text
 emit crc32c.text
 emit wal.text
 emit def.text

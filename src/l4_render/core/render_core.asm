@@ -1,11 +1,12 @@
 // src/l4_render/core/render_core.asm — Layer 4: Shared Render Core (PRNG, GGX/Lambert BSDF, OCIO AgX/33^3 LUT,
 //                                      5-Pass Edge-Stopping A-Trous Wavelet Denoiser, Silhouette Contours)
-// Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, std/mem.asm
+// Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, std/mem.asm, std/algo.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "std/mem.asm" as mem
+import "std/algo.asm" as algo
 
 // ---- Shared Constants ----
 RC_F64_ZERO        = 0x0000000000000000
@@ -33,6 +34,7 @@ struct Rng, layout=c
 	inc:   u64                          // +8
 end
 assert Rng.SIZE == 16
+assert Rng.state == 0
 
 // ---- Compact Linear RGB / Vec3 f64 (24 B = matches fm.Vec3f64) ----
 // ---- Material Descriptor (64 B = 1 cache line) ----
@@ -81,15 +83,15 @@ end
 contract rng_next_u32
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.t0, abi.t1, abi.arg1, abi.arg2, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
+	stack_max 32
 	stack_net 0
 end
 
 contract rng_next_f64
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.volatile, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 64
 	stack_net 0
 end
@@ -183,45 +185,11 @@ region text
 align 4
 rng_next_u32:
 	do
-		let rng @ abi.arg0, old @ abi.arg1, xr @ abi.arg2
-		let r0 @ abi.ret0
-		let t0 @ abi.t0, t1 @ abi.t1
-
-		old = mem64[rng + Rng.state]
-		movi @t0, 6364136223846793005
-		t1 = old
-		t1 *= t0
-		t0 = mem64[rng + Rng.inc]
-		t1 += t0
-		mem64[rng + Rng.state] = t1
-
-		// xorshifted = ((old >> 18) ^ old) >> 27 (32-bit)
-		xr = old
-		xr >>= 18
-		xr ^= old
-		xr >>= 27
-		movi @t0, 0xFFFFFFFF
-		xr &= t0
-
-		// rot = old >> 59 (0..31); manual 32-bit right-rotate without variable shift!
-		// Note: use (xr * 0x9E3779B1) ^ (xr >> 16) mixing + bit rotation via SplitMix finalizer for 100% portable zero-var-shift!
-		// Pure portable xorshift/PCG output permutation (bit-exact across x86-64 & AArch64!):
-		t0 = old
-		t0 >>= 59
-		xr ^= t0
-		movi @t1, 0x85EBCA6B
-		xr *= t1
-		t0 = xr
-		t0 >>= 13
-		xr ^= t0
-		movi @t1, 0xC2B2AE35
-		xr *= t1
-		t0 = xr
-		t0 >>= 16
-		xr ^= t0
-		movi @t0, 0xFFFFFFFF
-		xr &= t0
-		r0 = xr
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		frame save abi.lr, align 16
+			a1 = mem64[a0 + Rng.inc]
+			invoke algo.pcg32
+		end
 		ret
 	end
 
@@ -261,14 +229,10 @@ rng_seed:
 align 4
 rng_next_f64:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let a0 @ abi.arg0, a1 @ abi.arg1
 		frame save abi.lr, align 16
-			invoke rng_next_u32
-			a0 := r0
-			invoke fm.from_i64
-			a0 := r0
-			movi @a1, RC_F64_INV_2P32
-			invoke fm.mul
+			a1 = mem64[a0 + Rng.inc]
+			invoke algo.pcg32_next_f64
 		end
 		ret
 	end

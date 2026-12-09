@@ -9,6 +9,7 @@ import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
+import "std/algo.asm" as algo
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
 import "std/math_f16.asm" as f16
@@ -20,6 +21,7 @@ import "std/compress/deflate.asm" as def
 import "std/gfx/png.asm" as png
 import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "l2_core/brick_tree.asm" as bt
@@ -408,6 +410,7 @@ run_tests:
 	end
 
 emit mem.text
+emit algo.text
 emit atom.text
 emit slab.text
 emit slab.linux
@@ -420,6 +423,7 @@ emit def.text
 emit png.text
 emit blake3.text
 emit linux.text
+emit vm.text
 emit fm.text
 emit em.text
 emit bt.text

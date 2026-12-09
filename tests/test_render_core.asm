@@ -7,9 +7,11 @@ import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
+import "std/algo.asm" as algo
 import "std/math_f64_bits.asm" as fb
 import "std/gfx/math3d_f64.asm" as m3d
 import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "l2_core/f64_ops.asm" as fm
 import "l4_render/core/render_core.asm" as rc
 
@@ -36,19 +38,44 @@ run_tests:
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(rng: u8[16], mat: u8[64], vn: u8[24], vv: u8[24], vl: u8[24], outc: u8[24], aov: u8[64], mask: u8[64], y: u64, x: u64), align 16
 			let b_p @ abi.s0, a_p @ abi.s1, n_p @ abi.s2
-			// ---- 1. Deterministic PRNG [0, 1) ----
+			// ---- 1. Deterministic PRNG [0, 1) & algo.pcg32 parity ----
 			addr_stack @a0, frame.rng
 			a1 = 42
 			a2 = 7
 			invoke rc.rng_seed
 			addr_stack @a0, frame.rng
 			invoke rc.rng_next_f64
+			b_p = r0
 			a0 := r0
 			a1 = 0
 			invoke fm.cmp_lt
 			if r0 ~= 0 then
 				r0 = 1
 			else
+				a0 = b_p
+				movi @a1, rc.RC_F64_ONE
+				invoke fm.cmp_lt
+				if r0 == 0 then
+					r0 = 9
+				else
+					// Verify rc.rng_next_u32 matches algo.pcg32 on identical state/inc
+					addr_stack @a0, frame.rng
+					a1 = 42
+					a2 = 7
+					invoke rc.rng_seed
+					addr_stack @a0, frame.rng
+					invoke rc.rng_next_u32
+					b_p = r0
+					addr_stack @a0, frame.rng
+					a1 = 42
+					a2 = 7
+					invoke rc.rng_seed
+					addr_stack @a0, frame.rng
+					a1 = mem64[a0 + rc.Rng.inc]
+					invoke algo.pcg32
+					if r0 ~= b_p then
+						r0 = 10
+					else
 				// ---- 2. Fresnel Schlick + GGX G2 + BSDF eval + Cosine Hemisphere Sample ----
 				movi @a0, rc.RC_F64_ONE
 				movi @a1, 0x3FA47AE147AE147B        // f0 = 0.04
@@ -247,14 +274,18 @@ run_tests:
 					end
 				end
 			end
+			end
+			end
 		end
 		ret
 	end
 
 emit mem.text
+emit algo.text
 emit fb.text
 emit m3d.text
 emit linux.text
+emit vm.text
 emit fm.text
 emit rc.text
 
