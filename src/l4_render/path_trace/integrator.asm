@@ -56,7 +56,7 @@ assert PtAccum.SIZE == 80
 // ---- Contracts ----
 
 // pt_accum_init(arg0=*PtAccum, arg1=width, arg2=height) -> ret0=REGI_OK|err
-contract pt_accum_init
+contract accum_init
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -65,7 +65,7 @@ contract pt_accum_init
 end
 
 // pt_accum_reset(arg0=*PtAccum)
-contract pt_accum_reset
+contract accum_reset
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -74,7 +74,7 @@ contract pt_accum_reset
 end
 
 // pt_accum_destroy(arg0=*PtAccum)
-contract pt_accum_destroy
+contract accum_destroy
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -83,7 +83,7 @@ contract pt_accum_destroy
 end
 
 // pt_trace_tile_pass(arg0=*bvh.PtScene, arg1=*PtConfig, arg2=*PtAccum, arg3=sample_idx, arg4=x0|(y0<<32), arg5=x1|(y1<<32))
-contract pt_trace_tile_pass
+contract trace_tile_pass
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   none
     clobbers  abi.volatile, flags
@@ -92,7 +92,7 @@ contract pt_trace_tile_pass
 end
 
 // pt_render_png(arg0=*bvh.PtScene, arg1=*PtConfig, arg2=*u8 out_png, arg3=out_cap) -> (ret0=png_len, ret1=REGI_OK|err)
-contract pt_render_png
+contract render_png
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile, flags
@@ -101,7 +101,7 @@ contract pt_render_png
 end
 
 // pt_render_meshes_png(arg0=**EditMesh meshes, arg1=mcnt, arg2=fast_gi, arg3=*u8 out_png, arg4=out_cap) -> (ret0=png_len, ret1=REGI_OK|err)
-contract pt_render_meshes_png
+contract render_meshes_png
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile, flags
@@ -183,7 +183,7 @@ _pt_trace_sample:
                 movi @a2, 0x3F1A36E2EB1C432D        // t_min = 1e-4
                 movi @a3, 0x4059000000000000        // t_max = 100.0
                 addr_stack @a4, frame.hit
-                invoke bvh.pt_trace_closest
+                invoke bvh.trace_closest
 
                 if r0 == 0 then
                     // ---- Environment Sky Gradient: horizon warm-gray (0.28,0.32,0.38) -> zenith (0.14,0.22,0.36) ----
@@ -429,12 +429,12 @@ _pt_trace_sample:
                     addr_stack @a0, frame.sray
                     a1 = mem64[stack + frame.inst_p]
                     movi @a2, 0x4034000000000000        // max 20.0
-                    invoke bvh.pt_sdf_trace_exit
+                    invoke bvh.sdf_trace_exit
                     mem64[stack + frame.t_exit] = r0
 
                     // Sample free-flight s = -log(max(1 - u, 1e-6)) / sigma_t
                     a0 = rng
-                    invoke rc.rc_rng_next_f64
+                    invoke rc.rng_next_f64
                     a1 = r0
                     movi @a0, rc.RC_F64_ONE
                     invoke fm.sub
@@ -514,7 +514,7 @@ _pt_trace_sample:
 
                         // Isotropic random sphere scatter: cz = 1 - 2*u1, sz = sqrt(max(0, 1 - cz^2)), phi = 2*pi*u2
                         a0 = rng
-                        invoke rc.rc_rng_next_f64
+                        invoke rc.rng_next_f64
                         a0 := r0
                         movi @a1, rc.RC_F64_TWO
                         invoke fm.mul
@@ -539,7 +539,7 @@ _pt_trace_sample:
                         mem64[stack + frame.atten] = r0     // sz
 
                         a0 = rng
-                        invoke rc.rc_rng_next_f64
+                        invoke rc.rng_next_f64
                         a0 := r0
                         movi @a1, rc.RC_F64_TAU
                         invoke fm.mul
@@ -656,7 +656,7 @@ _pt_trace_sample:
 
                     // 1. NEE: jittered point on soft key light -> L = normalize(light_pt - hit.P)
                     a0 = rng
-                    invoke rc.rc_rng_next_f64
+                    invoke rc.rng_next_f64
                     a0 := r0
                     movi @a1, rc.RC_F64_HALF
                     invoke fm.sub
@@ -674,7 +674,7 @@ _pt_trace_sample:
                     mem64[t0 + 0] = r0
 
                     a0 = rng
-                    invoke rc.rc_rng_next_f64
+                    invoke rc.rng_next_f64
                     a0 := r0
                     movi @a1, rc.RC_F64_HALF
                     invoke fm.sub
@@ -763,7 +763,7 @@ _pt_trace_sample:
                         addr_stack @a1, frame.sray
                         movi @a2, 0x3F1A36E2EB1C432D
                         addr_stack @a4, frame.shit
-                        invoke bvh.pt_trace_closest
+                        invoke bvh.trace_closest
                         if r0 == 0 then
                             // Unoccluded direct light! Evaluate GGX+Lambert BRDF * light_rgb * ndotl / (1 + 0.04*d^2)
                             a0 = mat
@@ -772,7 +772,7 @@ _pt_trace_sample:
                             addr_stack @a2, frame.v_view
                             addr_stack @a3, frame.v_l
                             addr_stack @a4, frame.brdf
-                            invoke rc.rc_bsdf_eval_rgb
+                            invoke rc.bsdf_eval_rgb
 
                             a0 = mem64[stack + frame.ldist]
                             a1 = a0
@@ -909,16 +909,16 @@ _pt_trace_sample:
                         invoke fm.cmp_gt
                         if r0 ~= 0 then
                             a0 = rng
-                            invoke rc.rc_rng_next_f64
+                            invoke rc.rng_next_f64
                             mem64[stack + frame.atten] = r0
                             a0 = rng
-                            invoke rc.rc_rng_next_f64
+                            invoke rc.rng_next_f64
                             a2 = r0
                             addr_stack @a0, frame.hit
                             a0 += bvh.PtHit.nx
                             a1 = mem64[stack + frame.atten]
                             addr_stack @a3, frame.v_l           // diffuse hemisphere sample H
-                            invoke rc.rc_sample_cosine_hemi
+                            invoke rc.sample_cosine_hemi
 
                             // n_dir = normalize(lerp(R, H, alpha))
                             addr_stack @t0, frame.n_dir
@@ -954,16 +954,16 @@ _pt_trace_sample:
                         end
                     else
                         a0 = rng
-                        invoke rc.rc_rng_next_f64
+                        invoke rc.rng_next_f64
                         mem64[stack + frame.atten] = r0
                         a0 = rng
-                        invoke rc.rc_rng_next_f64
+                        invoke rc.rng_next_f64
                         a2 = r0
                         addr_stack @a0, frame.hit
                         a0 += bvh.PtHit.nx
                         a1 = mem64[stack + frame.atten]
                         addr_stack @a3, frame.n_dir
-                        invoke rc.rc_sample_cosine_hemi
+                        invoke rc.sample_cosine_hemi
                     end
 
                     // Update throughput *= albedo (exact cosine-weighted Lambertian cancellation: (albedo/pi)*cos / (cos/pi) = albedo!)
@@ -1004,7 +1004,7 @@ _pt_trace_sample:
                         mem64[stack + frame.atten] = r0     // survival prob p
 
                         a0 = rng
-                        invoke rc.rc_rng_next_f64
+                        invoke rc.rng_next_f64
                         a0 := r0
                         a1 = mem64[stack + frame.atten]
                         invoke fm.cmp_gt
@@ -1098,7 +1098,7 @@ _pt_trace_sample:
 
 // pt_accum_init(arg0=*PtAccum, arg1=width, arg2=height) -> ret0=REGI_OK|err
 align 4
-pt_accum_init:
+accum_init:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -1166,7 +1166,7 @@ pt_accum_init:
 
 // pt_accum_reset(arg0=*PtAccum)
 align 4
-pt_accum_reset:
+accum_reset:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let t0 @ abi.t0
@@ -1188,7 +1188,7 @@ pt_accum_reset:
 
 // pt_accum_destroy(arg0=*PtAccum)
 align 4
-pt_accum_destroy:
+accum_destroy:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         frame save abi.lr, abi.s0, align 16
@@ -1212,7 +1212,7 @@ pt_accum_destroy:
 // Traces 1 sample (sample_idx) across tile [x0..x1) x [y0..y1), incrementally updates running-average HDR beauty
 // (writing primary AOVs on sample_idx == 0), and immediately tonemaps [x0..x1) x [y0..y1) into accum.rgba_ptr!
 align 4
-pt_trace_tile_pass:
+trace_tile_pass:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -1344,11 +1344,11 @@ pt_trace_tile_pass:
                     t0 = mem64[stack + frame.sidx]
                     a2 += t0
                     addr_stack @a0, frame.rng
-                    invoke rc.rc_rng_seed
+                    invoke rc.rng_seed
 
                     // Jittered primary ray
                     addr_stack @a0, frame.rng
-                    invoke rc.rc_rng_next_f64
+                    invoke rc.rng_next_f64
                     mem64[stack + frame.ndc_x] = r0
                     a0 = mem64[stack + frame.x]
                     invoke fm.from_i64
@@ -1373,7 +1373,7 @@ pt_trace_tile_pass:
                     mem64[stack + frame.ndc_x] = r0
 
                     addr_stack @a0, frame.rng
-                    invoke rc.rc_rng_next_f64
+                    invoke rc.rng_next_f64
                     mem64[stack + frame.ndc_y] = r0
                     a0 = mem64[stack + frame.y]
                     invoke fm.from_i64
@@ -1620,7 +1620,7 @@ pt_trace_tile_pass:
 
                     // Immediate OCIO AgX tonemap into accum.rgba_ptr for live progressive preview!
                     a0 = mem64[stack + frame.br]
-                    invoke rc.rc_ocio_agx_channel
+                    invoke rc.ocio_agx_channel
                     a0 := r0
                     movi @a1, rc.RC_F64_255
                     invoke fm.mul
@@ -1635,7 +1635,7 @@ pt_trace_tile_pass:
                     mem8[t1 + t0] = r0
 
                     a0 = mem64[stack + frame.bg]
-                    invoke rc.rc_ocio_agx_channel
+                    invoke rc.ocio_agx_channel
                     a0 := r0
                     movi @a1, rc.RC_F64_255
                     invoke fm.mul
@@ -1651,7 +1651,7 @@ pt_trace_tile_pass:
                     mem8[t1 + t0] = r0
 
                     a0 = mem64[stack + frame.bb]
-                    invoke rc.rc_ocio_agx_channel
+                    invoke rc.ocio_agx_channel
                     a0 := r0
                     movi @a1, rc.RC_F64_255
                     invoke fm.mul
@@ -1698,7 +1698,7 @@ pt_trace_tile_pass:
 
 // pt_render_png(arg0=*bvh.PtScene, arg1=*PtConfig, arg2=*u8 out_png, arg3=out_cap) -> (ret0=png_len, ret1=REGI_OK|err)
 align 4
-pt_render_png:
+render_png:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -1724,7 +1724,7 @@ pt_render_png:
             addr_stack @a0, frame.acc
             a1 = mem64[stack + frame.w]
             a2 = mem64[stack + frame.h]
-            invoke pt_accum_init
+            invoke accum_init
             if r0 ~= 0 then
                 r0 = 0
                 r1 = abi0.REGI_ERR_OOM
@@ -1748,7 +1748,7 @@ pt_render_png:
                     a5 <<= 32
                     t1 = mem64[stack + frame.w]
                     a5 |= t1
-                    invoke pt_trace_tile_pass
+                    invoke trace_tile_pass
                     t0 = mem64[stack + frame.s]
                     t0 += 1
                     mem64[stack + frame.s] = t0
@@ -1776,7 +1776,7 @@ pt_render_png:
                     mem64[t0 + rc.RcAovBuf.depth] = a0
 
                     addr_stack @a0, frame.aov
-                    invoke rc.rc_denoise_atrous
+                    invoke rc.denoise_atrous
 
                     // Re-tonemap denoised HDR beauty -> rgba_p
                     t0 = mem64[stack + frame.w]
@@ -1796,7 +1796,7 @@ pt_render_png:
                         a0 = mem32[a1 + k]
                         invoke fm.from_f32
                         a0 := r0
-                        invoke rc.rc_ocio_agx_channel
+                        invoke rc.ocio_agx_channel
                         a0 := r0
                         movi @a1, rc.RC_F64_255
                         invoke fm.mul
@@ -1817,7 +1817,7 @@ pt_render_png:
                         a0 = mem32[a1 + a0]
                         invoke fm.from_f32
                         a0 := r0
-                        invoke rc.rc_ocio_agx_channel
+                        invoke rc.ocio_agx_channel
                         a0 := r0
                         movi @a1, rc.RC_F64_255
                         invoke fm.mul
@@ -1839,7 +1839,7 @@ pt_render_png:
                         a0 = mem32[a1 + a0]
                         invoke fm.from_f32
                         a0 := r0
-                        invoke rc.rc_ocio_agx_channel
+                        invoke rc.ocio_agx_channel
                         a0 := r0
                         movi @a1, rc.RC_F64_255
                         invoke fm.mul
@@ -1885,7 +1885,7 @@ pt_render_png:
                     a2 = comp.COMP_GLARE_BLOOM
                     a3 = 190
                     a4 = 3
-                    invoke comp.comp_apply_node
+                    invoke comp.apply_node
 
                     // 2. Compositor Radial Cinematic Vignette (32% edge darkening)
                     addr_stack @a0, frame.cimg
@@ -1893,7 +1893,7 @@ pt_render_png:
                     a2 = comp.COMP_VIGNETTE
                     a3 = 32
                     a4 = 0
-                    invoke comp.comp_apply_node
+                    invoke comp.apply_node
 
                     // 3. 128-Ch Sequence Timeline evaluation (Ch1: Rendered+Composited Image, Ch2: Warm Cinema Grade)
                     addr_stack @a0, frame.strips
@@ -1987,7 +1987,7 @@ pt_render_png:
 
                 // Free accumulation buffer cleanly via pt_accum_destroy!
                 addr_stack @a0, frame.acc
-                invoke pt_accum_destroy
+                invoke accum_destroy
 
                 t0 = mem64[stack + frame.s]
                 if t0 ~= 0 then
@@ -2005,7 +2005,7 @@ pt_render_png:
 // ---- High-Level Revision Mesh Auto-Framed Path Trace Helper (CLI & MCP engine:"path_trace" / "fast_gi") ----
 // pt_render_meshes_png(arg0=**EditMesh meshes, arg1=mcnt, arg2=fast_gi, arg3=*u8 out_png, arg4=out_cap) -> (ret0=png_len, ret1=err)
 align 4
-pt_render_meshes_png:
+render_meshes_png:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -2037,7 +2037,7 @@ pt_render_meshes_png:
                 mem64[stack + frame.mbase] = a0
 
                 a0 = mem64[stack + frame.sbase]
-                invoke bvh.pt_scene_init
+                invoke bvh.init
 
                 // Initialize union AABB
                 movi @t0, bvh.PT_F64_INF
@@ -2060,7 +2060,7 @@ pt_render_meshes_png:
                     a0 = mem64[stack + frame.sbase]
                     a1 = mp
                     a2 = i
-                    invoke bvh.pt_scene_add_mesh
+                    invoke bvh.add_mesh
 
                     // Accumulate world AABB from newly added RayInstance[i]
                     a0 = i
@@ -2352,18 +2352,18 @@ pt_render_meshes_png:
 
                 // Build 2-level BVH2 (TLAS + per-mesh BLAS) before tracing!
                 a0 = mem64[stack + frame.sbase]
-                invoke bvh.pt_scene_build_bvh
+                invoke bvh.build_bvh
 
                 a0 = mem64[stack + frame.sbase]
                 addr_stack @a1, frame.cfg
                 a2 = mem64[stack + frame.out_p]
                 a3 = mem64[stack + frame.out_c]
-                invoke pt_render_png
+                invoke render_png
                 mem64[stack + frame.cx] = r0
                 mem64[stack + frame.cy] = r1
 
                 a0 = mem64[stack + frame.sbase]
-                invoke bvh.pt_scene_destroy
+                invoke bvh.destroy
 
                 a0 = mem64[stack + frame.sbase]
                 movi @a1, 8192

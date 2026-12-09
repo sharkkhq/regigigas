@@ -154,7 +154,7 @@ assert BrowserPreview.fb == 64
 
 // ---- Contracts ----
 
-contract browser_preview_start
+contract start
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -162,7 +162,7 @@ contract browser_preview_start
     stack_net 0
 end
 
-contract browser_preview_stop
+contract stop
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -170,7 +170,7 @@ contract browser_preview_stop
     stack_net 0
 end
 
-contract browser_thread_main
+contract thread_main
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile, flags
@@ -334,7 +334,7 @@ _brw_close_client:
             a0 = bcl
             a0 += BrwClient.layout
             a1 = mem64[bsrv + BrowserPreview.st]
-            invoke pev.preview_layout_release_all
+            invoke pev.layout_release_all
 
             t0 = mem32[bcl + BrwClient.state]
             if t0 ~= BRW_CL_FREE then
@@ -461,13 +461,13 @@ _brw_layout_hash:
                         a0 = bcl
                         a0 += BrwClient.layout
                         a1 = q
-                        invoke pev.preview_layout_resolve_rev
+                        invoke pev.layout_resolve_revision
                     end
                 else
                     a0 = bcl
                     a0 += BrwClient.layout
                     a1 = q
-                    invoke pev.preview_layout_resolve_rev
+                    invoke pev.layout_resolve_revision
                 end
                 if r0 == 0 then
                     r0 = arev
@@ -508,11 +508,11 @@ _brw_render_single:
             a0 = rev
             addr_stack @a1, frame.meshes
             a2 = 64
-            invoke ev.eval_collect_meshes
+            invoke ev.collect_meshes
             mcnt = r0
 
             a0 = fb
-            invoke studio.studio_clear
+            invoke studio.clear
 
             addr_stack @a0, frame.meshes
             a1 = mcnt
@@ -527,7 +527,7 @@ _brw_render_single:
                 a2 = t0
             end
             a3 = mem64[stack + frame.vmode]
-            invoke studio.studio_cam_setup
+            invoke studio.cam_setup
 
             addr_stack @t0, frame.vp
             t1 = 0
@@ -547,12 +547,12 @@ _brw_render_single:
                 a0 = fb
                 addr_stack @a2, frame.cam
                 addr_stack @a3, frame.vp
-                invoke studio.studio_draw_mesh_vp
+                invoke studio.draw_mesh_viewport
                 i += 1
             end
 
             a0 = fb
-            invoke studio.studio_edge_pass
+            invoke studio.edge_pass
         end
         ret
     end
@@ -674,13 +674,13 @@ _brw_render_quad_layout:
                             a0 = bcl
                             a0 += BrwClient.layout
                             a1 = q
-                            invoke pev.preview_layout_resolve_rev
+                            invoke pev.layout_resolve_revision
                         end
                     else
                         a0 = bcl
                         a0 += BrwClient.layout
                         a1 = q
-                        invoke pev.preview_layout_resolve_rev
+                        invoke pev.layout_resolve_revision
                     end
                     if r0 == 0 then
                         r0 = arev
@@ -692,7 +692,7 @@ _brw_render_quad_layout:
                         a0 := r0
                         addr_stack @a1, frame.meshes
                         a2 = 64
-                        invoke ev.eval_collect_meshes
+                        invoke ev.collect_meshes
                         mem64[stack + frame.mcnt] = r0
                     else
                         t0 = 0
@@ -714,13 +714,13 @@ _brw_render_quad_layout:
                     addr_stack @a0, frame.cam
                     addr_stack @a1, frame.scene_inv
                     a3 = slot                        // QuadSlot.cam is at +0
-                    invoke studio.studio_cam_from_quad
+                    invoke studio.cam_from_quad
 
                     // Clear quadrant viewport
                     a0 = fb
                     addr_stack @a1, frame.vp
                     a2 = 0
-                    invoke studio.studio_clear_vp
+                    invoke studio.clear_viewport
 
                     // Build StudioPaneDesc for studio_render_pane_ws
                     addr_stack @a0, frame.desc
@@ -772,7 +772,7 @@ _brw_render_quad_layout:
                             a0 = a1
                             addr_stack @a1, frame.prev_meshes
                             a2 = 64
-                            invoke ev.eval_collect_meshes
+                            invoke ev.collect_meshes
                             // Highlight meshes at indices >= prev_cnt (or all if counts match)
                             t0 = mem64[stack + frame.mcnt]
                             if t0 >u r0 then
@@ -802,11 +802,11 @@ _brw_render_quad_layout:
 
                     // Render quadrant workspace & run viewport-scoped edge pass
                     addr_stack @a0, frame.desc
-                    invoke studio.studio_render_pane_ws
+                    invoke studio.render_pane_workspace
 
                     a0 = fb
                     addr_stack @a1, frame.vp
-                    invoke studio.studio_edge_pass_vp
+                    invoke studio.edge_pass_viewport
                 end
 
                 q += 1
@@ -1635,7 +1635,7 @@ _brw_handle_http:
                                             a0 = bcl
                                             a0 += BrwClient.layout
                                             a1 = mem64[bsrv + BrowserPreview.st]
-                                            invoke pev.preview_layout_sync_live
+                                            invoke pev.layout_sync_live
 
                                             // Copy current server HUD state into client layout
                                             t0 = mem32[bsrv + BrowserPreview.hud_in_flight]
@@ -1886,7 +1886,7 @@ _brw_handle_ws:
                                         a0 = bcl
                                         a0 += BrwClient.layout
                                         a1 = mem64[bsrv + BrowserPreview.st]
-                                        invoke pev.preview_layout_sync_live
+                                        invoke pev.layout_sync_live
                                         t0 = 1
                                         mem32[bcl + BrwClient.dirty] = t0:32
                                     else
@@ -1970,7 +1970,7 @@ _brw_handle_ws:
                                             a3 = mem64[stack + frame.p_ws]
                                             a4 = mem64[stack + frame.p_src]
                                             a5 = mem64[stack + frame.p_rev]
-                                            invoke pev.preview_layout_set_quad
+                                            invoke pev.layout_set_quad
 
                                             t0 = mem64[stack + frame.p_q]
                                             mem8[bcl + BrwClient.layout + pev.PreviewLayout.focused_quad] = t0
@@ -2001,11 +2001,11 @@ _brw_handle_ws:
                                                 a0 = bcl
                                                 a0 += BrwClient.layout
                                                 a1 = t0
-                                                invoke pev.preview_layout_apply_preset
+                                                invoke pev.layout_apply_preset
                                                 a0 = bcl
                                                 a0 += BrwClient.layout
                                                 a1 = mem64[bsrv + BrowserPreview.st]
-                                                invoke pev.preview_layout_sync_live
+                                                invoke pev.layout_sync_live
                                                 t0 = 4
                                                 mem32[bcl + pev.ViewerLease.view_mode] = t0:32
                                                 t0 = 1
@@ -2285,7 +2285,7 @@ _brw_handle_ws:
 
 // browser_thread_main(arg0=*BrowserPreview)
 align 4
-browser_thread_main:
+thread_main:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -2352,11 +2352,11 @@ browser_thread_main:
                                     invoke pev.viewer_lease_init
                                     a0 = bcl
                                     a0 += BrwClient.layout
-                                    invoke pev.preview_layout_init
+                                    invoke pev.layout_init
 
                                     // Initialize default per-quadrant QuadCams into layout.slots[0..3].cam
                                     addr_stack @a0, frame.qcams_tmp
-                                    invoke studio.studio_quad_cams_init
+                                    invoke studio.quad_cams_init
                                     a0 = bcl
                                     a0 += BrwClient.layout
                                     addr_stack @a1, frame.qcams_tmp
@@ -2410,7 +2410,7 @@ browser_thread_main:
                         elseif a1 == BRW_TAG_EFD then
                             // PreviewBus woke us! Drain PREVIEW_CHAN_HTTP & track op/lint/rev state!
                             a0 = chn
-                            invoke pev.preview_chan_drain_efd
+                            invoke pev.channel_drain_efd
 
                             t0 = 0
                             mem64[stack + frame.hud_chg] = t0
@@ -2419,7 +2419,7 @@ browser_thread_main:
                             repeat
                                 a0 = chn
                                 addr_stack @a1, frame.ev_tmp
-                                invoke pev.preview_chan_pop
+                                invoke pev.channel_pop
                                 if r0 == 0 then
                                     break
                                 end
@@ -2491,7 +2491,7 @@ browser_thread_main:
                                     a0 = bcl
                                     a0 += BrwClient.layout
                                     a1 = mem64[bsrv + BrowserPreview.st]
-                                    invoke pev.preview_layout_sync_live
+                                    invoke pev.layout_sync_live
 
                                     // Update client layout HUD fields
                                     t0 = mem32[bsrv + BrowserPreview.hud_in_flight]
@@ -2660,7 +2660,7 @@ browser_thread_main:
 
 // browser_preview_start(arg0=*BrowserPreview, arg1=*Store, arg2=*PreviewBus, arg3=port_u16, arg4=token_ptr, arg5=token_len) -> ret0=REGI_OK / error
 align 4
-browser_preview_start:
+start:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -2696,7 +2696,7 @@ browser_preview_start:
             // 1. Enable PREVIEW_CHAN_HTTP on PreviewBus
             a0 = bus
             a1 = pev.PREVIEW_CHAN_HTTP
-            invoke pev.preview_bus_enable_chan
+            invoke pev.bus_enable_channel
             if r0 ~= 0 then
                 r0 = abi0.REGI_ERR_IO
             else
@@ -2705,7 +2705,7 @@ browser_preview_start:
                 a0 += BrowserPreview.fb
                 a1 = 512
                 a2 = 512
-                invoke studio.studio_fb_init
+                invoke studio.fb_init
                 if r0 ~= 0 then
                     r0 = abi0.REGI_ERR_OOM
                 else
@@ -2761,7 +2761,7 @@ browser_preview_start:
                                     invoke epl.ctl
 
                                     // 7. Spawn background preview server thread!
-                                    addr @a0, browser_thread_main
+                                    addr @a0, thread_main
                                     a1 = bsrv
                                     a2 = wbase
                                     movi @t0, BrowserWork.thread_stack + 65536
@@ -2788,7 +2788,7 @@ browser_preview_start:
 
 // browser_preview_stop(arg0=*BrowserPreview)
 align 4
-browser_preview_stop:
+stop:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0
         frame save abi.lr, abi.s0, align 16
@@ -2798,7 +2798,7 @@ browser_preview_stop:
             t0 = mem32[bsrv + BrowserPreview.started]
             if t0 ~= 0 then
                 a0 = mem64[bsrv + BrowserPreview.bus]
-                invoke pev.preview_bus_signal_stop
+                invoke pev.bus_signal_stop
                 a0 = bsrv
                 a0 += BrowserPreview.ctid
                 invoke thr.join
@@ -2826,7 +2826,7 @@ browser_preview_stop:
             end
             a0 = bsrv
             a0 += BrowserPreview.fb
-            invoke studio.studio_fb_destroy
+            invoke studio.fb_destroy
         end
         ret
     end

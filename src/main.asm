@@ -109,7 +109,7 @@ ehdr:
     emit elf_exe.wx3(entry=_start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
 
 // ---- Contract ----
-contract regi_main
+contract run_main
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, rt, flags
@@ -125,7 +125,7 @@ if_arch aarch64
     add x1, sp, 8
     add x2, x0, 1
     add x2, x1, x2, lsl 3
-    bl regi_main
+    bl run_main
     mov x8, sys.SYS_EXIT_GROUP
     svc 0
 elseif_arch x86
@@ -133,7 +133,7 @@ elseif_arch x86
     lea rsi, [rsp + 8]
     lea rdx, [rsi + rdi*8 + 8]
     and rsp, -16
-    call regi_main
+    call run_main
     mov rdi, rax
     mov eax, sys.SYS_EXIT_GROUP
     syscall
@@ -141,7 +141,7 @@ end
 
 // ---- Main Dispatcher ----
 align 4
-regi_main:
+run_main:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -154,7 +154,7 @@ regi_main:
             mem64[stack + frame.envp_v] = a2
 
             // Pin ThreadCtx in rt (r15 / x28) and detect runtime page_size via AT_PAGESZ
-            addr @t0, g_thread_ctx
+            addr @t0, thread_context
             rt = t0
             a0 = mem64[stack + frame.envp_v]
             a1 = sys.AT_PAGESZ
@@ -201,9 +201,9 @@ regi_main:
                         addr @a1, s_cmd_mcp
                         invoke strings.eq
                         if r0 ~= 0 then
-                            addr @a0, g_mcp
+                            addr @a0, mcp_server
                             a1 = mem64[rt + abi0.ThreadCtx.page_size]
-                            invoke mcp.mcp_init
+                            invoke mcp.init
                             if r0 ~= 0 then
                                 r0 = 1
                             else
@@ -243,17 +243,17 @@ regi_main:
                                         a0 = srcp
                                         invoke prs.scan_u32
                                         if r0 ~= 0 then
-                                            addr @a0, g_nwin
+                                            addr @a0, native_preview
                                             a1 := r1
-                                            invoke nwin.native_preview_set_init_preset
+                                            invoke nwin.set_init_preset
                                         end
                                     end
-                                    addr @a0, g_nwin
-                                    addr @a1, g_mcp
-                                    addr @a2, g_mcp
+                                    addr @a0, native_preview
+                                    addr @a1, mcp_server
+                                    addr @a2, mcp_server
                                     a2 += mcp.McpServer.bus
                                     a3 = mem64[stack + frame.envp_v]
-                                    invoke nwin.native_preview_start
+                                    invoke nwin.start
                                     if r0 == 0 then
                                         t0 = 1
                                         mem64[stack + frame.win_on] = t0
@@ -285,46 +285,46 @@ regi_main:
                                         invoke strings.len
                                         mem64[stack + frame.tok_l] = r0
                                     end
-                                    addr @a0, g_browser
-                                    addr @a1, g_mcp
-                                    addr @a2, g_mcp
+                                    addr @a0, browser_preview
+                                    addr @a1, mcp_server
+                                    addr @a2, mcp_server
                                     a2 += mcp.McpServer.bus
                                     a3 = mem64[stack + frame.http_port]
                                     a4 = mem64[stack + frame.tok_p]
                                     a5 = mem64[stack + frame.tok_l]
-                                    invoke brw.browser_preview_start
+                                    invoke brw.start
                                     if r0 == 0 then
                                         t0 = 1
                                         mem64[stack + frame.http_on] = t0
                                     end
                                 end
 
-                                addr @a0, g_mcp
-                                invoke mcp.mcp_run_stdio
+                                addr @a0, mcp_server
+                                invoke mcp.run_stdio
 
                                 // If --keep-open was set, keep the live preview window open until the user closes it!
                                 t0 = mem64[stack + frame.win_on]
                                 if t0 ~= 0 then
                                     t0 = mem64[stack + frame.keep_open]
                                     if t0 ~= 0 then
-                                        addr @a0, g_nwin
-                                        invoke nwin.native_preview_wait_close
+                                        addr @a0, native_preview
+                                        invoke nwin.wait_close
                                     end
                                 end
 
                                 // Strict shutdown ordering: join ALL preview threads & release ALL leases BEFORE store_destroy!
                                 t0 = mem64[stack + frame.win_on]
                                 if t0 ~= 0 then
-                                    addr @a0, g_nwin
-                                    invoke nwin.native_preview_stop
+                                    addr @a0, native_preview
+                                    invoke nwin.stop
                                 end
                                 t0 = mem64[stack + frame.http_on]
                                 if t0 ~= 0 then
-                                    addr @a0, g_browser
-                                    invoke brw.browser_preview_stop
+                                    addr @a0, browser_preview
+                                    invoke brw.stop
                                 end
-                                addr @a0, g_mcp
-                                invoke mcp.mcp_destroy
+                                addr @a0, mcp_server
+                                invoke mcp.destroy
                                 r0 = 0
                             end
                         else
@@ -360,9 +360,9 @@ regi_main:
                                         mem64[stack + frame.out_l] = r0
                                     end
 
-                                    addr @a0, g_mcp
+                                    addr @a0, mcp_server
                                     a1 = mem64[rt + abi0.ThreadCtx.page_size]
-                                    invoke mcp.mcp_init
+                                    invoke mcp.init
                                     if r0 ~= 0 then
                                         r0 = 1
                                     else
@@ -379,12 +379,12 @@ regi_main:
                                         addr @a2, s_flag_preview_win
                                         invoke cli.argv_has_flag
                                         if r0 ~= 0 then
-                                            addr @a0, g_nwin
-                                            addr @a1, g_mcp
-                                            addr @a2, g_mcp
+                                            addr @a0, native_preview
+                                            addr @a1, mcp_server
+                                            addr @a2, mcp_server
                                             a2 += mcp.McpServer.bus
                                             a3 = mem64[stack + frame.envp_v]
-                                            invoke nwin.native_preview_start
+                                            invoke nwin.start
                                             if r0 == 0 then
                                                 t0 = 1
                                                 mem64[stack + frame.win_on] = t0
@@ -418,43 +418,43 @@ regi_main:
                                                 invoke strings.len
                                                 mem64[stack + frame.tok_l] = r0
                                             end
-                                            addr @a0, g_browser
-                                            addr @a1, g_mcp
-                                            addr @a2, g_mcp
+                                            addr @a0, browser_preview
+                                            addr @a1, mcp_server
+                                            addr @a2, mcp_server
                                             a2 += mcp.McpServer.bus
                                             a3 = mem64[stack + frame.http_port]
                                             a4 = mem64[stack + frame.tok_p]
                                             a5 = mem64[stack + frame.tok_l]
-                                            invoke brw.browser_preview_start
+                                            invoke brw.start
                                             if r0 == 0 then
                                                 t0 = 1
                                                 mem64[stack + frame.http_on] = t0
                                             end
                                         end
 
-                                        addr @a0, g_mcp
+                                        addr @a0, mcp_server
                                         a1 = srcp
                                         a2 = srcl
                                         a3 = mem64[stack + frame.out_p]
                                         a4 = mem64[stack + frame.out_l]
-                                        invoke mcp.mcp_cli_eval
+                                        invoke mcp.cli_eval
                                         srcl = r0
 
                                         t0 = mem64[stack + frame.win_on]
                                         if t0 ~= 0 then
-                                            addr @a0, g_nwin
-                                            invoke nwin.native_preview_wait_close
-                                            addr @a0, g_nwin
-                                            invoke nwin.native_preview_stop
+                                            addr @a0, native_preview
+                                            invoke nwin.wait_close
+                                            addr @a0, native_preview
+                                            invoke nwin.stop
                                         end
                                         t0 = mem64[stack + frame.http_on]
                                         if t0 ~= 0 then
-                                            addr @a0, g_browser
-                                            invoke brw.browser_preview_stop
+                                            addr @a0, browser_preview
+                                            invoke brw.stop
                                         end
 
-                                        addr @a0, g_mcp
-                                        invoke mcp.mcp_destroy
+                                        addr @a0, mcp_server
+                                        invoke mcp.destroy
                                         r0 = srcl
                                     end
                                 end
@@ -628,9 +628,9 @@ ro_end:
 // ---- Strict Page-Isolated RW BSS Segment (PF_R | PF_W, NX) ----
 rw_start:
 region bss, address=rw_start
-    g_thread_ctx: reserve abi0.ThreadCtx, align=64
-    g_mcp:        reserve mcp.McpServer, align=64
-    g_browser:    reserve brw.BrowserPreview, align=64
-    g_nwin:       reserve nwin.NativePreview, align=64
+    thread_context: reserve abi0.ThreadCtx, align=64
+    mcp_server:        reserve mcp.McpServer, align=64
+    browser_preview:    reserve brw.BrowserPreview, align=64
+    native_preview:       reserve nwin.NativePreview, align=64
 mem_end:
 end

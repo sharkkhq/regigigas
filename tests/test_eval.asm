@@ -101,7 +101,7 @@ run_tests:
                 a0 = sess
                 a1 = st
                 a2 = 4096
-                invoke ev.eval_session_init
+                invoke ev.session_init
                 if r0 ~= 0 then
                     r0 = 2
                 else
@@ -122,7 +122,7 @@ run_tests:
                     addr @a3, s_script1_end
                     a3 -= a2
                     a4 = outb
-                    invoke ev.eval_script
+                    invoke ev.run_script
                     if r0 ~= 0 then
                         // Print error for diagnostics
                         a0 = outb
@@ -167,7 +167,7 @@ run_tests:
                                 addr @a3, s_script_fail_end
                                 a3 -= a2
                                 a4 = outb
-                                invoke ev.eval_script
+                                invoke ev.run_script
                                 t0 = abi0.REGI_ERR_STRICT
                                 if r0 ~= t0 then
                                     r0 = 6
@@ -190,7 +190,7 @@ run_tests:
                                     addr @a3, s_script_surf_end
                                     a3 -= a2
                                     a4 = outb
-                                    invoke ev.eval_script
+                                    invoke ev.run_script
                                     if r0 ~= 0 then
                                         r0 = 7
                                     else
@@ -214,7 +214,7 @@ run_tests:
                                             addr @a3, s_script_relet_end
                                             a3 -= a2
                                             a4 = outb
-                                            invoke ev.eval_script
+                                            invoke ev.run_script
                                             if r0 ~= 0 then
                                                 r0 = 9
                                             else
@@ -252,7 +252,7 @@ run_tests:
                                                         addr @a3, s_script_trunc1_end
                                                         a3 -= a2
                                                         a4 = outb
-                                                        invoke ev.eval_script
+                                                        invoke ev.run_script
                                                         if r0 >=s 0 then
                                                             r0 = 12
                                                         else
@@ -272,7 +272,7 @@ run_tests:
                                                             addr @a3, s_script_trunc2_end
                                                             a3 -= a2
                                                             a4 = outb
-                                                            invoke ev.eval_script
+                                                            invoke ev.run_script
                                                             if r0 >=s 0 then
                                                                 r0 = 13
                                                             else
@@ -292,7 +292,7 @@ run_tests:
                                                                 addr @a3, s_script_csg_end
                                                                 a3 -= a2
                                                                 a4 = outb
-                                                                invoke ev.eval_script
+                                                                invoke ev.run_script
                                                                 if r0 ~= 0 then
                                                                     r0 = 14
                                                                 else
@@ -312,7 +312,7 @@ run_tests:
                                                                             // propagate exact subtest error code (16..31)
                                                                         else
                                                                             a0 = sess
-                                                                            invoke ev.eval_session_destroy
+                                                                            invoke ev.session_destroy
                                                                             a0 = st
                                                                             invoke store.destroy
                                                                             a0 = 1
@@ -371,7 +371,7 @@ _test_script8:
             addr @a3, s_script8_end
             a3 -= a2
             a4 = outb
-            invoke ev.eval_script
+            invoke ev.run_script
             if r0 ~= 0 then
                 a0 = outb
                 invoke bb.len
@@ -661,7 +661,7 @@ _test_script8:
                         addr @a3, s_script_bad_sci_end
                         a3 -= a2
                         a4 = outb
-                        invoke ev.eval_script
+                        invoke ev.run_script
                         if r0 >=s 0 then
                             t0 = 33
                             mem64[stack + frame.errc] = t0

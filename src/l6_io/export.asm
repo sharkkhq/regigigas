@@ -39,7 +39,7 @@ assert GlbPartMeta.SIZE == 80
 
 // ---- Contracts ----
 
-contract export_obj
+contract obj
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -47,7 +47,7 @@ contract export_obj
     stack_net 0
 end
 
-contract export_stl
+contract stl
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -55,7 +55,7 @@ contract export_stl
     stack_net 0
 end
 
-contract export_glb
+contract glb
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -129,7 +129,7 @@ region text
 
 // export_obj(arg0=**EditMesh array, arg1=mesh_count, arg2=*ByteBuf out) -> ret0=REGI_OK / error
 align 4
-export_obj:
+obj:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -188,7 +188,7 @@ export_obj:
                     invoke fm.canon_zero
                     a1 = r0
                     a0 = outb
-                    invoke iou.bb_push_f64_short
+                    invoke iou.push_f64_short
                     a0 = outb
                     a1 = 32
                     invoke bb.push_u8
@@ -200,7 +200,7 @@ export_obj:
                     invoke fm.canon_zero
                     a1 = r0
                     a0 = outb
-                    invoke iou.bb_push_f64_short
+                    invoke iou.push_f64_short
                     a0 = outb
                     a1 = 32
                     invoke bb.push_u8
@@ -212,7 +212,7 @@ export_obj:
                     invoke fm.canon_zero
                     a1 = r0
                     a0 = outb
-                    invoke iou.bb_push_f64_short
+                    invoke iou.push_f64_short
                     a0 = outb
                     a1 = 10
                     invoke bb.push_u8
@@ -300,7 +300,7 @@ export_obj:
 
 // export_stl(arg0=**EditMesh array, arg1=mesh_count, arg2=*ByteBuf out) -> ret0=REGI_OK / error
 align 4
-export_stl:
+stl:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -552,7 +552,7 @@ export_stl:
 // export_glb(arg0=**EditMesh array, arg1=mesh_count, arg2=*ByteBuf out) -> ret0=REGI_OK / error
 // Converts Z-up -> glTF Y-up: (x, y, z) -> (x, z, -y), emits flat POSITION + NORMAL + INDICES + PBR materials.
 align 4
-export_glb:
+glb:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -1040,7 +1040,7 @@ export_glb:
                         invoke fm.div
                         a1 = r0
                         addr_stack @a0, frame.json_bb
-                        invoke iou.bb_push_f64_short
+                        invoke iou.push_f64_short
                         addr_stack @a0, frame.json_bb
                         a1 = ','
                         invoke bb.push_u8
@@ -1054,7 +1054,7 @@ export_glb:
                         invoke fm.div
                         a1 = r0
                         addr_stack @a0, frame.json_bb
-                        invoke iou.bb_push_f64_short
+                        invoke iou.push_f64_short
                         addr_stack @a0, frame.json_bb
                         a1 = ','
                         invoke bb.push_u8
@@ -1068,7 +1068,7 @@ export_glb:
                         invoke fm.div
                         a1 = r0
                         addr_stack @a0, frame.json_bb
-                        invoke iou.bb_push_f64_short
+                        invoke iou.push_f64_short
 
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_mat1
@@ -1134,19 +1134,19 @@ export_glb:
                         // min [x, y, z]
                         addr_stack @a0, frame.json_bb
                         a1 = mem64[k + GlbPartMeta.min_x]
-                        invoke iou.bb_push_f64_short
+                        invoke iou.push_f64_short
                         addr_stack @a0, frame.json_bb
                         a1 = ','
                         invoke bb.push_u8
                         addr_stack @a0, frame.json_bb
                         a1 = mem64[k + GlbPartMeta.min_y]
-                        invoke iou.bb_push_f64_short
+                        invoke iou.push_f64_short
                         addr_stack @a0, frame.json_bb
                         a1 = ','
                         invoke bb.push_u8
                         addr_stack @a0, frame.json_bb
                         a1 = mem64[k + GlbPartMeta.min_z]
-                        invoke iou.bb_push_f64_short
+                        invoke iou.push_f64_short
                         // max [x, y, z]
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_acc_pos3
@@ -1155,19 +1155,19 @@ export_glb:
                         invoke bb.push_bytes
                         addr_stack @a0, frame.json_bb
                         a1 = mem64[k + GlbPartMeta.max_x]
-                        invoke iou.bb_push_f64_short
+                        invoke iou.push_f64_short
                         addr_stack @a0, frame.json_bb
                         a1 = ','
                         invoke bb.push_u8
                         addr_stack @a0, frame.json_bb
                         a1 = mem64[k + GlbPartMeta.max_y]
-                        invoke iou.bb_push_f64_short
+                        invoke iou.push_f64_short
                         addr_stack @a0, frame.json_bb
                         a1 = ','
                         invoke bb.push_u8
                         addr_stack @a0, frame.json_bb
                         a1 = mem64[k + GlbPartMeta.max_z]
-                        invoke iou.bb_push_f64_short
+                        invoke iou.push_f64_short
                         addr_stack @a0, frame.json_bb
                         addr @a1, s_glb_acc_pos4
                         addr @a2, s_glb_acc_pos4_end

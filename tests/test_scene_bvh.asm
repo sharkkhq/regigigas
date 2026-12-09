@@ -83,7 +83,7 @@ run_tests:
             addr @tree, g_tree
 
             a0 = sc
-            invoke bvh.pt_scene_init
+            invoke bvh.init
 
             // ---- Instance 0: Tri-Mesh Box(2,2,2) at (-4, 0, 0) ----
             a0 = msh
@@ -99,7 +99,7 @@ run_tests:
             a0 = sc
             a1 = msh
             a2 = 1
-            invoke bvh.pt_scene_add_mesh
+            invoke bvh.add_mesh
 
             // ---- Instance 1: Analytic SDF Sphere(r=1.0) at (0, 0, 0) ----
             addr_stack @a0, frame.df
@@ -132,7 +132,7 @@ run_tests:
             a2 = 2
             a3 = 0
             movi @a4, 0x3F000000                // sigma_t = 0.5f
-            invoke bvh.pt_scene_add_sdf
+            invoke bvh.add_sdf
 
             // ---- Instance 2: Sparse Voxel BrickTree (1x1x1 voxel at (0,0,0), world origin (4, -0.5, -0.5), pitch=1.0) ----
             a0 = tree
@@ -157,11 +157,11 @@ run_tests:
             a2 = 3
             addr_stack @a3, frame.off
             a4 = 4
-            invoke bvh.pt_scene_add_voxel
+            invoke bvh.add_voxel
 
             // Build 2-level BVH2 (TLAS over 3 instances + BLAS over 12-tri box mesh)!
             a0 = sc
-            invoke bvh.pt_scene_build_bvh
+            invoke bvh.build_bvh
             t0 = mem32[sc + bvh.PtScene.tlas_count]
             if r0 ~= 0 then
                 r0 = 20
@@ -194,7 +194,7 @@ run_tests:
             movi @a2, bvh.PT_F64_SDF_TOL
             movi @a3, 0x4059000000000000        // 100.0
             addr_stack @a4, frame.hit
-            invoke bvh.pt_trace_closest
+            invoke bvh.trace_closest
             if r0 ~= 1 then
                 r0 = 1
             else
@@ -218,7 +218,7 @@ run_tests:
                         movi @a2, bvh.PT_F64_SDF_TOL
                         movi @a3, 0x4059000000000000
                         addr_stack @a4, frame.hit
-                        invoke bvh.pt_trace_closest
+                        invoke bvh.trace_closest
                         if r0 ~= 1 then
                             r0 = 4
                         else
@@ -242,7 +242,7 @@ run_tests:
                                     movi @a2, bvh.PT_F64_SDF_TOL
                                     movi @a3, 0x4059000000000000
                                     addr_stack @a4, frame.hit
-                                    invoke bvh.pt_trace_closest
+                                    invoke bvh.trace_closest
                                     if r0 ~= 1 then
                                         r0 = 7
                                     else
@@ -271,7 +271,7 @@ run_tests:
                                                     a1 = sc
                                                     a1 += bvh.PtScene.insts + 64    // Instance 1 = SDF Sphere
                                                     movi @a2, 0x4024000000000000    // 10.0
-                                                    invoke bvh.pt_sdf_trace_exit
+                                                    invoke bvh.sdf_trace_exit
                                                     a0 := r0
                                                     movi @a1, 0x3FF8000000000000    // exact 1.5
                                                     invoke _near
@@ -296,7 +296,7 @@ run_tests:
                                                         movi @a2, bvh.PT_F64_SDF_TOL
                                                         movi @a3, 0x4059000000000000
                                                         addr_stack @a4, frame.hit
-                                                        invoke bvh.pt_trace_closest
+                                                        invoke bvh.trace_closest
                                                         if r0 ~= 1 then
                                                             r0 = 12
                                                         else
@@ -308,7 +308,7 @@ run_tests:
                                                                 r0 = 13
                                                             else
                                                                 a0 = sc
-                                                                invoke bvh.pt_scene_destroy
+                                                                invoke bvh.destroy
                                                                 a0 = msh
                                                                 invoke em.free
                                                                 a0 = tree

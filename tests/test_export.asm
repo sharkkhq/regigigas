@@ -87,7 +87,7 @@ run_tests:
             a0 = arr
             a1 = 2
             a2 = bbp
-            invoke exp.export_obj
+            invoke exp.obj
             if r0 ~= 0 then
                 r0 = 1
             else
@@ -104,7 +104,7 @@ run_tests:
                 a0 = arr
                 a1 = 2
                 a2 = bbp
-                invoke exp.export_stl
+                invoke exp.stl
                 if r0 ~= 0 then
                     r0 = 2
                 else
@@ -125,7 +125,7 @@ run_tests:
                         a0 = arr
                         a1 = 2
                         a2 = bbp
-                        invoke exp.export_glb
+                        invoke exp.glb
                         if r0 ~= 0 then
                             r0 = 4
                         else

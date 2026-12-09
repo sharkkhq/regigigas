@@ -76,7 +76,7 @@ run_tests:
                 // Open fresh WAL and write PREPARED(r1)->COMMITTED(r1)->APPLIED(r1) + incomplete PREPARED(r2)
                 a1 = r0
                 a0 = iw
-                invoke wiw.wal_intent_open
+                invoke wiw.open
                 if r0 ~= 0 then
                     r0 = 2
                 else
@@ -85,21 +85,21 @@ run_tests:
                     a2 = 1
                     addr @a3, s_art1
                     a4 = 8
-                    invoke wiw.wal_intent_log
+                    invoke wiw.log
 
                     a0 = iw
                     a1 = wiw.WalPhase.COMMITTED
                     a2 = 1
                     addr @a3, s_art1
                     a4 = 8
-                    invoke wiw.wal_intent_log
+                    invoke wiw.log
 
                     a0 = iw
                     a1 = wiw.WalPhase.APPLIED
                     a2 = 1
                     addr @a3, s_art1
                     a4 = 8
-                    invoke wiw.wal_intent_log
+                    invoke wiw.log
 
                     // Duplicate APPLIED(r1) MUST NOT cancel out incomplete PREPARED(r2)!
                     a0 = iw
@@ -107,14 +107,14 @@ run_tests:
                     a2 = 1
                     addr @a3, s_art1
                     a4 = 8
-                    invoke wiw.wal_intent_log
+                    invoke wiw.log
 
                     a0 = iw
                     a1 = wiw.WalPhase.PREPARED
                     a2 = 2
                     addr @a3, s_art2
                     a4 = 8
-                    invoke wiw.wal_intent_log
+                    invoke wiw.log
 
                     // Simulate unclean crash: append 9 torn garbage bytes to .regigigas/intent.wal!
                     t0 = mem64[iw + wal.Wal.write_off]
@@ -125,12 +125,12 @@ run_tests:
                     invoke linux_fs.pwrite64
 
                     a0 = iw
-                    invoke wiw.wal_intent_close
+                    invoke wiw.close
 
                     // 2. Re-open & recover! Must truncate torn tail, recover 4 valid recs, detect 1 incomplete PREPARED(r2)!
                     a0 = iw
                     a1 = mem64[stack + frame.rfd]
-                    invoke wiw.wal_intent_open
+                    invoke wiw.open
                     if r0 ~= 0 then
                         r0 = 3
                     else
@@ -155,7 +155,7 @@ run_tests:
                                             r0 = 8
                                         else
                                             a0 = iw
-                                            invoke wiw.wal_intent_close
+                                            invoke wiw.close
                                             a0 = mem64[stack + frame.rfd]
                                             invoke linux.close
 
@@ -247,7 +247,7 @@ run_tests:
                                                                         invoke linux_fs.unlinkat
                                                                         a0 = iw
                                                                         a1 = mem64[stack + frame.rfd]
-                                                                        invoke wiw.wal_intent_open
+                                                                        invoke wiw.open
                                                                         if r0 ~= 0 then
                                                                             r0 = 17
                                                                         else
@@ -256,15 +256,15 @@ run_tests:
                                                                             a2 = 7
                                                                             addr @a3, s_art1
                                                                             a4 = 8
-                                                                            invoke wiw.wal_intent_log
+                                                                            invoke wiw.log
                                                                             a0 = iw
-                                                                            invoke wiw.wal_intent_close
+                                                                            invoke wiw.close
                                                                             a0 = iw
                                                                             a1 = mem64[stack + frame.rfd]
-                                                                            invoke wiw.wal_intent_open
+                                                                            invoke wiw.open
                                                                             blen = mem64[iw + wiw.IntentWal.recovered_recs]
                                                                             a0 = iw
-                                                                            invoke wiw.wal_intent_close
+                                                                            invoke wiw.close
                                                                             a0 = mem64[stack + frame.rfd]
                                                                             invoke linux.close
                                                                             if blen ~= 1 then

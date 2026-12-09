@@ -190,7 +190,7 @@ run_tests:
                 addr @a2, g_meshes
                 a3 = 2
                 addr_stack @a4, frame.hinfo
-                invoke blnd.blend_read_meshes
+                invoke blnd.read_meshes
                 // Free any meshes if a random input happened to form a valid ME block
                 if r0 >s 0 then
                     j = 0
@@ -305,7 +305,7 @@ run_tests:
             addr @a0, g_sess
             addr @a1, g_store
             movi @a2, 4096
-            invoke ev.eval_session_init
+            invoke ev.session_init
             addr @a0, g_store
             addr @a1, g_tx
             a2 = 0
@@ -337,7 +337,7 @@ run_tests:
                 a2 = buf
                 a3 = 64
                 addr @a4, g_out_bb
-                invoke ev.eval_script
+                invoke ev.run_script
 
                 i += 1
                 movi @t1, 1000
@@ -347,7 +347,7 @@ run_tests:
             addr @a1, g_tx
             invoke store.tx_abort
             addr @a0, g_sess
-            invoke ev.eval_session_destroy
+            invoke ev.session_destroy
             addr @a0, g_store
             invoke store.destroy
 

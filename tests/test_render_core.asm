@@ -51,9 +51,9 @@ run_tests:
             addr_stack @a0, frame.rng
             a1 = 42
             a2 = 7
-            invoke rc.rc_rng_seed
+            invoke rc.rng_seed
             addr_stack @a0, frame.rng
-            invoke rc.rc_rng_next_f64
+            invoke rc.rng_next_f64
             a0 := r0
             a1 = 0
             invoke fm.cmp_lt
@@ -63,7 +63,7 @@ run_tests:
                 // ---- 2. Fresnel Schlick + GGX G2 + BSDF eval + Cosine Hemisphere Sample ----
                 movi @a0, rc.RC_F64_ONE
                 movi @a1, 0x3FA47AE147AE147B        // f0 = 0.04
-                invoke rc.rc_fresnel_schlick
+                invoke rc.fresnel_schlick
                 movi @t0, 0x3FA47AE147AE147B
                 if r0 ~= t0 then
                     r0 = 2
@@ -93,7 +93,7 @@ run_tests:
                     movi @a1, 0x3FD0000000000000    // u1=0.25
                     movi @a2, 0x3FE0000000000000    // u2=0.5
                     addr_stack @a3, frame.vl
-                    invoke rc.rc_sample_cosine_hemi
+                    invoke rc.sample_cosine_hemi
                     a0 := r0
                     a1 = 0
                     invoke fm.cmp_gt
@@ -105,7 +105,7 @@ run_tests:
                         addr_stack @a2, frame.vn
                         addr_stack @a3, frame.vl
                         addr_stack @a4, frame.outc
-                        invoke rc.rc_bsdf_eval_rgb
+                        invoke rc.bsdf_eval_rgb
                         a0 := r0
                         a1 = 0
                         invoke fm.cmp_gt
@@ -114,7 +114,7 @@ run_tests:
                         else
                             // ---- 3. OCIO AgX Tone Mapping: 0->0, 1.0 in (0.7, 1.0), 10.0 <= 1.0 ----
                             movi @a0, rc.RC_F64_ONE
-                            invoke rc.rc_ocio_agx_channel
+                            invoke rc.ocio_agx_channel
                             a0 := r0
                             movi @a1, 0x3FE6666666666666    // 0.7
                             invoke fm.cmp_gt
@@ -215,7 +215,7 @@ run_tests:
 
                                 addr_stack @a0, frame.aov
                                 a1 = 5
-                                invoke rc.rc_denoise_atrous
+                                invoke rc.denoise_atrous
 
                                 // Check pixel (3,3) (right next to depth/albedo edge!) stayed > 0.99 (edge preserved!)
                                 a0 = mem32[b_p + (27 * 12)]
@@ -240,7 +240,7 @@ run_tests:
                                         addr_stack @a1, frame.mask
                                         movi @a2, 0x3FF0000000000000    // depth_thresh = 1.0
                                         movi @a3, 0x3FE999999999999A    // norm_cos = 0.8
-                                        invoke rc.rc_detect_contours
+                                        invoke rc.detect_contours
                                         if r0 ~= 7 then
                                             r0 = 8
                                         else

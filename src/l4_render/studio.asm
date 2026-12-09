@@ -90,7 +90,7 @@ assert StudioCam.SIZE == 112
 
 // ---- Contracts ----
 
-contract studio_fb_init
+contract fb_init
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -98,7 +98,7 @@ contract studio_fb_init
     stack_net 0
 end
 
-contract studio_fb_destroy
+contract fb_destroy
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -106,7 +106,7 @@ contract studio_fb_destroy
     stack_net 0
 end
 
-contract studio_clear
+contract clear
     inputs    abi.arg0
     outputs   none
     clobbers  abi.t0, abi.t1, abi.arg1, abi.arg2, flags
@@ -114,7 +114,7 @@ contract studio_clear
     stack_net 0
 end
 
-contract studio_cam_setup
+contract cam_setup
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.volatile, flags
@@ -122,7 +122,7 @@ contract studio_cam_setup
     stack_net 0
 end
 
-contract studio_draw_mesh_vp
+contract draw_mesh_viewport
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.volatile, flags
@@ -130,7 +130,7 @@ contract studio_draw_mesh_vp
     stack_net 0
 end
 
-contract studio_edge_pass
+contract edge_pass
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -138,7 +138,7 @@ contract studio_edge_pass
     stack_net 0
 end
 
-contract studio_render_single_png
+contract render_single_png
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile, flags
@@ -146,7 +146,7 @@ contract studio_render_single_png
     stack_net 0
 end
 
-contract studio_render_quad_png
+contract render_quad_png
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile, flags
@@ -168,7 +168,7 @@ struct QuadCam, layout=c
 end
 assert QuadCam.SIZE == 64
 
-contract studio_quad_cams_init
+contract quad_cams_init
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -176,7 +176,7 @@ contract studio_quad_cams_init
     stack_net 0
 end
 
-contract studio_cam_from_quad
+contract cam_from_quad
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.volatile, flags
@@ -184,7 +184,7 @@ contract studio_cam_from_quad
     stack_net 0
 end
 
-contract studio_render_quad_free
+contract render_quad_free
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
     clobbers  abi.volatile, flags
@@ -258,7 +258,7 @@ contract _studio_compute_scene_aabb
     stack_net 0
 end
 
-contract studio_clear_vp
+contract clear_viewport
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -266,7 +266,7 @@ contract studio_clear_vp
     stack_net 0
 end
 
-contract studio_edge_pass_vp
+contract edge_pass_viewport
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -274,7 +274,7 @@ contract studio_edge_pass_vp
     stack_net 0
 end
 
-contract studio_fill_rect_vp
+contract fill_rect_viewport
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -282,7 +282,7 @@ contract studio_fill_rect_vp
     stack_net 0
 end
 
-contract studio_draw_line_vp
+contract draw_line_viewport
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -290,7 +290,7 @@ contract studio_draw_line_vp
     stack_net 0
 end
 
-contract studio_draw_mesh_vp_mode
+contract draw_mesh_viewport_mode
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   none
     clobbers  abi.volatile, flags
@@ -298,7 +298,7 @@ contract studio_draw_mesh_vp_mode
     stack_net 0
 end
 
-contract studio_render_sdf_slice_vp
+contract render_sdf_slice_viewport
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.volatile, flags
@@ -306,7 +306,7 @@ contract studio_render_sdf_slice_vp
     stack_net 0
 end
 
-contract studio_render_uv_atlas_vp
+contract render_uv_atlas_viewport
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.volatile, flags
@@ -314,7 +314,7 @@ contract studio_render_uv_atlas_vp
     stack_net 0
 end
 
-contract studio_render_diag_vp
+contract render_diag_viewport
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -322,7 +322,7 @@ contract studio_render_diag_vp
     stack_net 0
 end
 
-contract studio_render_graph_vp
+contract render_graph_viewport
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -330,7 +330,7 @@ contract studio_render_graph_vp
     stack_net 0
 end
 
-contract studio_render_timeline_vp
+contract render_timeline_viewport
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -338,7 +338,7 @@ contract studio_render_timeline_vp
     stack_net 0
 end
 
-contract studio_render_pane_ws
+contract render_pane_workspace
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile, flags
@@ -346,7 +346,7 @@ contract studio_render_pane_ws
     stack_net 0
 end
 
-contract studio_quad_set_workspaces
+contract quad_set_workspaces
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.t0, abi.t1, flags
@@ -362,7 +362,7 @@ contract _studio_quad_vp
     stack_net 0
 end
 
-contract studio_quad_prepare
+contract quad_prepare
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile, flags
@@ -370,7 +370,7 @@ contract studio_quad_prepare
     stack_net 0
 end
 
-contract studio_quad_run_slice
+contract quad_run_slice
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.volatile, flags
@@ -378,7 +378,7 @@ contract studio_quad_run_slice
     stack_net 0
 end
 
-contract studio_quad_finish
+contract quad_finish
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile, flags
@@ -402,7 +402,7 @@ region text
 // studio_fb_init(arg0=*StudioFb, arg1=width, arg2=height) -> ret0=REGI_OK / error
 // Allocates one flat mmap covering rgba + zbuf + PngScratch + png_out.
 align 4
-studio_fb_init:
+fb_init:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -491,7 +491,7 @@ studio_fb_init:
 
 // studio_fb_destroy(arg0=*StudioFb)
 align 4
-studio_fb_destroy:
+fb_destroy:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         frame save abi.lr, abi.s0, align 16
@@ -511,7 +511,7 @@ studio_fb_destroy:
 
 // studio_clear(arg0=*StudioFb)
 align 4
-studio_clear:
+clear:
     do
         let fb @ abi.arg0, p @ abi.arg1, z @ abi.arg2
         let t0 @ abi.t0, t1 @ abi.t1
@@ -640,7 +640,7 @@ _studio_compute_scene_aabb:
 // Clears ONLY [vp.x .. vp.x+vp.w-1] x [vp.y .. vp.y+vp.h-1] in fb.rgba (bg or STUDIO_BG_RGBA)
 // and resets fb.zbuf in that rect to 0xFFFFFFFF.
 align 4
-studio_clear_vp:
+clear_viewport:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0, t1 @ abi.t1
@@ -708,7 +708,7 @@ studio_clear_vp:
 
 // studio_fill_rect_vp(arg0=*StudioFb fb, arg1=*StudioVp vp, arg2=xy_packed(i32 x | i32 y<<32), arg3=wh_packed(u32 w | u32 h<<32), arg4=rgba32)
 align 4
-studio_fill_rect_vp:
+fill_rect_viewport:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1
@@ -825,7 +825,7 @@ studio_fill_rect_vp:
 // studio_draw_line_vp(arg0=*StudioFb fb, arg1=*StudioVp vp, arg2=p0_xy_packed, arg3=p1_xy_packed, arg4=rgba32)
 // Fast clipped integer Bresenham line drawer in fb.rgba.
 align 4
-studio_draw_line_vp:
+draw_line_viewport:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1017,7 +1017,7 @@ studio_draw_line_vp:
 
 // studio_cam_setup(arg0=*StudioCam, arg1=*MeshInvariants scene_bbox, arg2=vp_dim_u64, arg3=view_preset)
 align 4
-studio_cam_setup:
+cam_setup:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -1187,20 +1187,20 @@ studio_cam_setup:
 
 // studio_draw_mesh_vp(arg0=*StudioFb, arg1=*EditMesh, arg2=*StudioCam, arg3=*StudioVp)
 align 4
-studio_draw_mesh_vp:
+draw_mesh_viewport:
     do
         let a4 @ abi.arg4, a5 @ abi.arg5
         frame save abi.lr, align 16
             a4 = STUDIO_WS_STUDIO_CLAY
             a5 = 0
-            invoke studio_draw_mesh_vp_mode
+            invoke draw_mesh_viewport_mode
         end
         ret
     end
 
 // studio_draw_mesh_vp_mode(arg0=*StudioFb, arg1=*EditMesh, arg2=*StudioCam, arg3=*StudioVp, arg4=ws_mode, arg5=tint_rgba)
 align 4
-studio_draw_mesh_vp_mode:
+draw_mesh_viewport_mode:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -1909,7 +1909,7 @@ studio_draw_mesh_vp_mode:
                     t0 = mem64[stack + frame.sy1]
                     t0 <<= 32
                     a3 |= t0
-                    invoke studio_draw_line_vp
+                    invoke draw_line_viewport
 
                     // Edge v1 -> v2
                     a4 = mem64[stack + frame.tint_rgba]
@@ -1929,7 +1929,7 @@ studio_draw_mesh_vp_mode:
                     t0 = mem64[stack + frame.sy2]
                     t0 <<= 32
                     a3 |= t0
-                    invoke studio_draw_line_vp
+                    invoke draw_line_viewport
 
                     // Edge v2 -> v0
                     a4 = mem64[stack + frame.tint_rgba]
@@ -1949,7 +1949,7 @@ studio_draw_mesh_vp_mode:
                     t0 = mem64[stack + frame.sy0]
                     t0 <<= 32
                     a3 |= t0
-                    invoke studio_draw_line_vp
+                    invoke draw_line_viewport
                 else
 
                 // Signed 2D triangle area = (sx1-sx0)*(sy2-sy0) - (sy1-sy0)*(sx2-sx0)
@@ -2328,7 +2328,7 @@ studio_draw_mesh_vp_mode:
 // studio_edge_pass_vp(arg0=*StudioFb fb, arg1=*StudioVp vp)
 // Runs silhouette depth-discontinuity darkening STRICTLY inside [vp.x .. vp.x+vp.w-2] x [vp.y .. vp.y+vp.h-2].
 align 4
-studio_edge_pass_vp:
+edge_pass_viewport:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1
@@ -2460,7 +2460,7 @@ studio_edge_pass_vp:
 
 // studio_edge_pass(arg0=*StudioFb)
 align 4
-studio_edge_pass:
+edge_pass:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let t0 @ abi.t0
@@ -2473,7 +2473,7 @@ studio_edge_pass:
             mem32[a1 + StudioVp.w] = t0:32
             t0 = mem32[a0 + StudioFb.height]
             mem32[a1 + StudioVp.h] = t0:32
-            invoke studio_edge_pass_vp
+            invoke edge_pass_viewport
         end
         ret
     end
@@ -2483,7 +2483,7 @@ studio_edge_pass:
 // studio_render_single_png(arg0=*StudioFb, arg1=**EditMesh array, arg2=mesh_count, arg3=view_preset)
 //   -> (ret0=png_bytes, ret1=status)
 align 4
-studio_render_single_png:
+render_single_png:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -2498,7 +2498,7 @@ studio_render_single_png:
 
             // Clear framebuffer
             a0 = fb
-            invoke studio_clear
+            invoke clear
 
             // Fast O(V) zero-allocation combined scene AABB
             a0 = arr
@@ -2515,7 +2515,7 @@ studio_render_single_png:
                 a2 = t0
             end
             a3 = preset
-            invoke studio_cam_setup
+            invoke cam_setup
 
             addr_stack @t0, frame.vp
             t1 = 0
@@ -2534,13 +2534,13 @@ studio_render_single_png:
                 a1 = mem64[arr + t0]
                 addr_stack @a2, frame.cam
                 addr_stack @a3, frame.vp
-                invoke studio_draw_mesh_vp
+                invoke draw_mesh_viewport
                 i += 1
             end
 
             // Silhouette edge pass
             a0 = fb
-            invoke studio_edge_pass
+            invoke edge_pass
 
             // Encode RFC 2083 PNG via official std/gfx/png.asm (skip if png_cap == 0 for live native preview!)
             a4 = mem64[fb + StudioFb.png_cap]
@@ -2570,7 +2570,7 @@ studio_render_single_png:
 //   -> (ret0=png_bytes, ret1=status)
 // Renders 4-view orthographic/isometric sheet (TL=Iso, TR=Front, BL=Right, BR=Top) into one PNG!
 align 4
-studio_render_quad_png:
+render_quad_png:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -2583,7 +2583,7 @@ studio_render_quad_png:
             cnt = a2
 
             a0 = fb
-            invoke studio_clear
+            invoke clear
 
             t0 = mem32[fb + StudioFb.width]
             t0 >>= 1
@@ -2609,7 +2609,7 @@ studio_render_quad_png:
                     a2 = t0
                 end
                 a3 = q
-                invoke studio_cam_setup
+                invoke cam_setup
 
                 addr_stack @t0, frame.vp
                 t1 = q
@@ -2639,7 +2639,7 @@ studio_render_quad_png:
                     a1 = mem64[arr + t0]
                     addr_stack @a2, frame.cam
                     addr_stack @a3, frame.vp
-                    invoke studio_draw_mesh_vp
+                    invoke draw_mesh_viewport
                     i += 1
                 end
                 q += 1
@@ -2647,7 +2647,7 @@ studio_render_quad_png:
 
             // Silhouette edge pass
             a0 = fb
-            invoke studio_edge_pass
+            invoke edge_pass
 
             // Draw clean 1px quadrant divider crosshair
             i = 0
@@ -2703,7 +2703,7 @@ studio_render_quad_png:
 
 // studio_quad_cams_init(arg0=*QuadCam cams_4)
 align 4
-studio_quad_cams_init:
+quad_cams_init:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let t0 @ abi.t0
@@ -2745,7 +2745,7 @@ studio_quad_cams_init:
 
 // studio_cam_from_quad(arg0=*StudioCam out, arg1=*MeshInvariants scene_inv, arg2=vp_dim_u64, arg3=*QuadCam qcam)
 align 4
-studio_cam_from_quad:
+cam_from_quad:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -2763,7 +2763,7 @@ studio_cam_from_quad:
             a1 = inv
             a2 = mem64[stack + frame.vp_d]
             a3 = 0
-            invoke studio_cam_setup
+            invoke cam_setup
 
             // Apply per-quadrant pan offset & zoom multiplier
             a0 = mem64[cam + StudioCam.cx]
@@ -2844,7 +2844,7 @@ studio_cam_from_quad:
 
 // studio_render_quad_free(arg0=*StudioFb, arg1=**EditMesh arr, arg2=mcnt, arg3=*QuadCam cams_4, arg4=*gsdf.SdfGrid opt_sdf)
 align 4
-studio_render_quad_free:
+render_quad_free:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -2859,7 +2859,7 @@ studio_render_quad_free:
             mem64[stack + frame.sdf_g] = a4
 
             a0 = fb
-            invoke studio_clear
+            invoke clear
 
             t0 = mem32[fb + StudioFb.width]
             t0 >>= 1
@@ -2888,7 +2888,7 @@ studio_render_quad_free:
                 a3 <<= 6                        // * 64 B (QuadCam.SIZE)
                 t0 = mem64[stack + frame.qcams]
                 a3 += t0
-                invoke studio_cam_from_quad
+                invoke cam_from_quad
 
                 addr_stack @t0, frame.vp
                 t1 = q
@@ -2959,7 +2959,7 @@ studio_render_quad_free:
                             a1 = mem64[arr + t0]
                             addr_stack @a2, frame.cam
                             addr_stack @a3, frame.vp
-                            invoke studio_draw_mesh_vp
+                            invoke draw_mesh_viewport
                             i += 1
                         end
                     end
@@ -2972,7 +2972,7 @@ studio_render_quad_free:
                         a1 = mem64[arr + t0]
                         addr_stack @a2, frame.cam
                         addr_stack @a3, frame.vp
-                        invoke studio_draw_mesh_vp
+                        invoke draw_mesh_viewport
                         i += 1
                     end
                 end
@@ -2980,7 +2980,7 @@ studio_render_quad_free:
             end
 
             a0 = fb
-            invoke studio_edge_pass
+            invoke edge_pass
 
             // Crisp 1px quadrant divider crosshair across full window
             i = 0
@@ -3017,7 +3017,7 @@ studio_render_quad_free:
 // Samples gsdf.sdf_grid_sample across a 2D XY slice at Z = slice_z_q16 (0..65535) and maps
 // signed distance to a crisp isoline heatmap (deep blue interior, bright white zero-contour, teal/amber exterior).
 align 4
-studio_render_sdf_slice_vp:
+render_sdf_slice_viewport:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -3042,7 +3042,7 @@ studio_render_sdf_slice_vp:
                 a0 = fb
                 a1 = vp
                 movi @a2, STUDIO_GRID_BG_RGBA
-                invoke studio_clear_vp
+                invoke clear_viewport
                 t0 = mem32[vp + StudioVp.w]
                 t1 = mem32[vp + StudioVp.h]
                 if t0 >u 16 then
@@ -3068,7 +3068,7 @@ studio_render_sdf_slice_vp:
                             a0 = fb
                             a1 = vp
                             movi @a4, STUDIO_GRID_LINE_RGBA
-                            invoke studio_draw_line_vp
+                            invoke draw_line_viewport
 
                             a0 = mem32[vp + StudioVp.h]
                             a0 *= i
@@ -3088,7 +3088,7 @@ studio_render_sdf_slice_vp:
                             a0 = fb
                             a1 = vp
                             movi @a4, STUDIO_GRID_LINE_RGBA
-                            invoke studio_draw_line_vp
+                            invoke draw_line_viewport
                             i += 1
                         end
                     end
@@ -3249,7 +3249,7 @@ studio_render_sdf_slice_vp:
 // studio_render_uv_atlas_vp(arg0=*StudioFb fb, arg1=**EditMesh arr, arg2=cnt, arg3=*StudioVp vp)
 // Draws a [0,1]^2 UV tile background grid inside vp and plots all mesh triangle UVs (or normalized XY fallback).
 align 4
-studio_render_uv_atlas_vp:
+render_uv_atlas_viewport:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -3265,7 +3265,7 @@ studio_render_uv_atlas_vp:
             a0 = fb
             a1 = vp
             movi @a2, STUDIO_GRID_BG_RGBA
-            invoke studio_clear_vp
+            invoke clear_viewport
 
             // Square UV tile centered in vp with 12px margin
             t0 = mem32[vp + StudioVp.w]
@@ -3322,7 +3322,7 @@ studio_render_uv_atlas_vp:
                     else
                         movi @a4, STUDIO_GRID_LINE_RGBA
                     end
-                    invoke studio_draw_line_vp
+                    invoke draw_line_viewport
 
                     t0 = mem64[stack + frame.side]
                     t0 *= i
@@ -3348,7 +3348,7 @@ studio_render_uv_atlas_vp:
                     else
                         movi @a4, STUDIO_GRID_LINE_RGBA
                     end
-                    invoke studio_draw_line_vp
+                    invoke draw_line_viewport
                     i += 1
                 end
 
@@ -3556,7 +3556,7 @@ studio_render_uv_atlas_vp:
                                 t0 <<= 32
                                 a3 |= t0
                                 a4 = mem64[stack + frame.pcol]
-                                invoke studio_draw_line_vp
+                                invoke draw_line_viewport
 
                                 movi @t1, 0xFFFFFFFF
                                 a0 = fb
@@ -3572,7 +3572,7 @@ studio_render_uv_atlas_vp:
                                 t0 <<= 32
                                 a3 |= t0
                                 a4 = mem64[stack + frame.pcol]
-                                invoke studio_draw_line_vp
+                                invoke draw_line_viewport
 
                                 movi @t1, 0xFFFFFFFF
                                 a0 = fb
@@ -3588,7 +3588,7 @@ studio_render_uv_atlas_vp:
                                 t0 <<= 32
                                 a3 |= t0
                                 a4 = mem64[stack + frame.pcol]
-                                invoke studio_draw_line_vp
+                                invoke draw_line_viewport
 
                                 t0 = mem64[stack + frame.ti]
                                 t0 += 1
@@ -3614,7 +3614,7 @@ studio_render_uv_atlas_vp:
 // studio_render_diag_vp(arg0=*StudioFb fb, arg1=*StudioVp vp, arg2=rev_id, arg3=part_cnt, arg4=tri_cnt, arg5=flags_packed)
 // Draws a crisp 2D diagnostics card (header + status pill + 4 color-coded metric bars) clipped to vp.
 align 4
-studio_render_diag_vp:
+render_diag_viewport:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -3632,7 +3632,7 @@ studio_render_diag_vp:
             a0 = fb
             a1 = vp
             movi @a2, STUDIO_PANEL_BG_RGBA
-            invoke studio_clear_vp
+            invoke clear_viewport
 
             vpx = mem32[vp + StudioVp.x]
             vpy = mem32[vp + StudioVp.y]
@@ -3650,7 +3650,7 @@ studio_render_diag_vp:
                     a3 <<= 32
                     a3 |= vpw
                     movi @a4, STUDIO_HDR_BG_RGBA
-                    invoke studio_fill_rect_vp
+                    invoke fill_rect_viewport
 
                     // Status indicator pill in top-right of header (14x10)
                     a0 = fb
@@ -3680,7 +3680,7 @@ studio_render_diag_vp:
                             movi @a4, STUDIO_ACCENT_GREEN
                         end
                     end
-                    invoke studio_fill_rect_vp
+                    invoke fill_rect_viewport
 
                     // Metric bar track geometry: bx = vpx + 14, bw = vpw - 28
                     t0 = vpx
@@ -3706,7 +3706,7 @@ studio_render_diag_vp:
                     t1 = mem64[stack + frame.bw]
                     a3 |= t1
                     movi @a4, STUDIO_GRID_LINE_RGBA
-                    invoke studio_fill_rect_vp
+                    invoke fill_rect_viewport
                     // Fill bar: min(rev, 64) * bw / 64 (min 8px if rev > 0)
                     t0 = mem64[stack + frame.rev]
                     if t0 >u 64 then
@@ -3728,7 +3728,7 @@ studio_render_diag_vp:
                     a3 <<= 32
                     a3 |= t0
                     movi @a4, STUDIO_ACCENT_CYAN
-                    invoke studio_fill_rect_vp
+                    invoke fill_rect_viewport
 
                     // Row 1: Part count metric bar (green)
                     t0 = mem64[stack + frame.row_y]
@@ -3745,7 +3745,7 @@ studio_render_diag_vp:
                     t1 = mem64[stack + frame.bw]
                     a3 |= t1
                     movi @a4, STUDIO_GRID_LINE_RGBA
-                    invoke studio_fill_rect_vp
+                    invoke fill_rect_viewport
                     t0 = mem64[stack + frame.parts]
                     if t0 >u 16 then
                         t0 = 16
@@ -3766,7 +3766,7 @@ studio_render_diag_vp:
                     a3 <<= 32
                     a3 |= t0
                     movi @a4, STUDIO_ACCENT_GREEN
-                    invoke studio_fill_rect_vp
+                    invoke fill_rect_viewport
 
                     // Row 2: Triangle count metric bar (amber)
                     t0 = mem64[stack + frame.row_y]
@@ -3783,7 +3783,7 @@ studio_render_diag_vp:
                     t1 = mem64[stack + frame.bw]
                     a3 |= t1
                     movi @a4, STUDIO_GRID_LINE_RGBA
-                    invoke studio_fill_rect_vp
+                    invoke fill_rect_viewport
                     t0 = mem64[stack + frame.tris]
                     t0 >>= 4
                     if t0 >u 64 then
@@ -3805,7 +3805,7 @@ studio_render_diag_vp:
                     a3 <<= 32
                     a3 |= t0
                     movi @a4, STUDIO_ACCENT_AMBER
-                    invoke studio_fill_rect_vp
+                    invoke fill_rect_viewport
 
                     // Row 3: Lint / Op-In-Flight status bar
                     t0 = mem64[stack + frame.row_y]
@@ -3833,7 +3833,7 @@ studio_render_diag_vp:
                             movi @a4, STUDIO_ACCENT_AMBER
                         end
                     end
-                    invoke studio_fill_rect_vp
+                    invoke fill_rect_viewport
                 end
             end
         end
@@ -3843,7 +3843,7 @@ studio_render_diag_vp:
 // studio_render_graph_vp(arg0=*StudioFb fb, arg1=**EditMesh arr, arg2=cnt, arg3=*StudioVp vp)
 // Draws a clean 2D procedural/scene DAG diagram (part nodes -> root Scene node) clipped to vp.
 align 4
-studio_render_graph_vp:
+render_graph_viewport:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -3859,7 +3859,7 @@ studio_render_graph_vp:
             a0 = fb
             a1 = vp
             movi @a2, STUDIO_GRID_BG_RGBA
-            invoke studio_clear_vp
+            invoke clear_viewport
 
             t0 = mem32[vp + StudioVp.x]
             mem64[stack + frame.vpx] = t0
@@ -3935,7 +3935,7 @@ studio_render_graph_vp:
                             t0 <<= 32
                             a3 |= t0
                             movi @a4, STUDIO_ACCENT_CYAN
-                            invoke studio_draw_line_vp
+                            invoke draw_line_viewport
 
                             // Part node card (28x20)
                             a0 = fb
@@ -3952,7 +3952,7 @@ studio_render_graph_vp:
                             a3 <<= 32
                             a3 |= 28
                             movi @a4, STUDIO_HDR_BG_RGBA
-                            invoke studio_fill_rect_vp
+                            invoke fill_rect_viewport
 
                             // Top accent strip using mesh.mat_rgba (if available)
                             movi @a4, STUDIO_ACCENT_GREEN
@@ -3977,7 +3977,7 @@ studio_render_graph_vp:
                             a3 = 5
                             a3 <<= 32
                             a3 |= 28
-                            invoke studio_fill_rect_vp
+                            invoke fill_rect_viewport
 
                             i += 1
                             t1 = mem64[stack + frame.nshow]
@@ -3999,7 +3999,7 @@ studio_render_graph_vp:
                     a3 <<= 32
                     a3 |= 56
                     movi @a4, STUDIO_HDR_BG_RGBA
-                    invoke studio_fill_rect_vp
+                    invoke fill_rect_viewport
 
                     a0 = fb
                     a1 = vp
@@ -4015,7 +4015,7 @@ studio_render_graph_vp:
                     a3 <<= 32
                     a3 |= 56
                     movi @a4, STUDIO_ACCENT_CYAN
-                    invoke studio_fill_rect_vp
+                    invoke fill_rect_viewport
                 end
             end
         end
@@ -4025,7 +4025,7 @@ studio_render_graph_vp:
 // studio_render_timeline_vp(arg0=*StudioFb fb, arg1=*StudioVp vp, arg2=anim_t_ms, arg3=duration_ms, arg4=has_anim, arg5=paused)
 // Draws a 2D track/playhead timeline bar with keyframe ticks and live red playhead scrub bar.
 align 4
-studio_render_timeline_vp:
+render_timeline_viewport:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -4043,7 +4043,7 @@ studio_render_timeline_vp:
             a0 = fb
             a1 = vp
             movi @a2, STUDIO_PANEL_BG_RGBA
-            invoke studio_clear_vp
+            invoke clear_viewport
 
             vpx = mem32[vp + StudioVp.x]
             vpy = mem32[vp + StudioVp.y]
@@ -4061,7 +4061,7 @@ studio_render_timeline_vp:
                     a3 <<= 32
                     a3 |= t0
                     movi @a4, STUDIO_HDR_BG_RGBA
-                    invoke studio_fill_rect_vp
+                    invoke fill_rect_viewport
 
                     // Play/Pause/Idle status indicator box
                     a0 = fb
@@ -4087,7 +4087,7 @@ studio_render_timeline_vp:
                             movi @a4, STUDIO_ACCENT_GREEN
                         end
                     end
-                    invoke studio_fill_rect_vp
+                    invoke fill_rect_viewport
 
                     // Track lane centered vertically
                     t0 = vpx
@@ -4113,7 +4113,7 @@ studio_render_timeline_vp:
                     t1 = mem64[stack + frame.tw]
                     a3 |= t1
                     movi @a4, STUDIO_GRID_LINE_RGBA
-                    invoke studio_fill_rect_vp
+                    invoke fill_rect_viewport
 
                     // Compute playhead X: tx + ((t_ms % dur) * tw) / dur
                     t0 = mem64[stack + frame.tx]
@@ -4146,7 +4146,7 @@ studio_render_timeline_vp:
                         a3 <<= 32
                         a3 |= t0
                         movi @a4, STUDIO_ACCENT_CYAN
-                        invoke studio_fill_rect_vp
+                        invoke fill_rect_viewport
                     end
 
                     // 10 evenly spaced keyframe ticks along the track
@@ -4171,7 +4171,7 @@ studio_render_timeline_vp:
                         a0 = fb
                         a1 = vp
                         movi @a4, STUDIO_DIV_RGBA
-                        invoke studio_draw_line_vp
+                        invoke draw_line_viewport
                         i += 1
                     end
 
@@ -4188,7 +4188,7 @@ studio_render_timeline_vp:
                     a3 <<= 32
                     a3 |= 2
                     movi @a4, STUDIO_ACCENT_RED
-                    invoke studio_fill_rect_vp
+                    invoke fill_rect_viewport
                 end
             end
         end
@@ -4198,7 +4198,7 @@ studio_render_timeline_vp:
 // studio_render_pane_ws(arg0=*StudioPaneDesc desc)
 // Unified clean dispatcher for rendering any single quadrant workspace mode (0..10).
 align 4
-studio_render_pane_ws:
+render_pane_workspace:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -4253,19 +4253,19 @@ studio_render_pane_ws:
                 a1 = mem64[desc + StudioPaneDesc.sdf_g]
                 a2 = mem64[desc + StudioPaneDesc.param0]
                 a3 = vp
-                invoke studio_render_sdf_slice_vp
+                invoke render_sdf_slice_viewport
             when STUDIO_WS_UV_ATLAS then
                 a0 = fb
                 a1 = mem64[desc + StudioPaneDesc.arr]
                 a2 = mem64[desc + StudioPaneDesc.cnt]
                 a3 = vp
-                invoke studio_render_uv_atlas_vp
+                invoke render_uv_atlas_viewport
             when STUDIO_WS_NODE_GRAPH then
                 a0 = fb
                 a1 = mem64[desc + StudioPaneDesc.arr]
                 a2 = mem64[desc + StudioPaneDesc.cnt]
                 a3 = vp
-                invoke studio_render_graph_vp
+                invoke render_graph_viewport
             when STUDIO_WS_TIMELINE then
                 a0 = fb
                 a1 = vp
@@ -4277,7 +4277,7 @@ studio_render_pane_ws:
                 end
                 a5 = mem32[desc + StudioPaneDesc.diff_mask]
                 a5 &= 1
-                invoke studio_render_timeline_vp
+                invoke render_timeline_viewport
             when STUDIO_WS_DIAGNOSTICS then
                 // Sum total triangles across all meshes
                 t0 = 0
@@ -4305,7 +4305,7 @@ studio_render_pane_ws:
                 a3 = mem64[desc + StudioPaneDesc.cnt]
                 a4 = mem64[stack + frame.tri_tot]
                 a5 = mem64[desc + StudioPaneDesc.param1]
-                invoke studio_render_diag_vp
+                invoke render_diag_viewport
             when STUDIO_WS_SDF_VOLUME then
                 // Handled by sparse SDF volume raymarcher
             else
@@ -4314,7 +4314,7 @@ studio_render_pane_ws:
                     a0 = fb
                     a1 = vp
                     movi @a2, STUDIO_GRID_BG_RGBA
-                    invoke studio_clear_vp
+                    invoke clear_viewport
                     // Subtle engineering grid behind wireframe
                     i = 1
                     while i <u 8 do
@@ -4336,7 +4336,7 @@ studio_render_pane_ws:
                         a0 = fb
                         a1 = vp
                         movi @a4, STUDIO_GRID_LINE_RGBA
-                        invoke studio_draw_line_vp
+                        invoke draw_line_viewport
 
                         a0 = mem32[vp + StudioVp.h]
                         a0 *= i
@@ -4356,7 +4356,7 @@ studio_render_pane_ws:
                         a0 = fb
                         a1 = vp
                         movi @a4, STUDIO_GRID_LINE_RGBA
-                        invoke studio_draw_line_vp
+                        invoke draw_line_viewport
                         i += 1
                     end
                 end
@@ -4399,7 +4399,7 @@ studio_render_pane_ws:
                                     a5 = 0
                                 end
                             end
-                            invoke studio_draw_mesh_vp_mode
+                            invoke draw_mesh_viewport_mode
                         end
                         i += 1
                         t0 = mem64[desc + StudioPaneDesc.arr]
@@ -4496,7 +4496,7 @@ studio_render_pane_ws:
 // studio_quad_set_workspaces(arg0=*QuadJob qjob, arg1=*QuadWsConfig cfg)
 // Configures per-quadrant workspace modes, dirty mask, focus/solo pane, split ratios, and per-quad mesh overrides.
 align 4
-studio_quad_set_workspaces:
+quad_set_workspaces:
     do
         let job @ abi.arg0, cfg @ abi.arg1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -4570,7 +4570,7 @@ _studio_quad_vp:
 
 // studio_quad_prepare(arg0=*QuadJob)
 align 4
-studio_quad_prepare:
+quad_prepare:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1
@@ -4636,18 +4636,18 @@ studio_quad_prepare:
             t0 = mem32[job + QuadJob.ws_flags]
             if t0 == 0 then
                 a0 = fb
-                invoke studio_clear
+                invoke clear
             else
                 t1 = mem8[job + QuadJob.solo_q]
                 if t1 <u 4 then
                     a0 = fb
-                    invoke studio_clear
+                    invoke clear
                 else
                     t0 = mem8[job + QuadJob.dirty_mask]
                     t0 &= 0x0F
                     if t0 == 0x0F then
                         a0 = fb
-                        invoke studio_clear
+                        invoke clear
                     else
                         i = 0
                         while i <u 4 do
@@ -4667,7 +4667,7 @@ studio_quad_prepare:
                                 a0 = fb
                                 addr_stack @a1, frame.vp
                                 a2 = 0
-                                invoke studio_clear_vp
+                                invoke clear_viewport
                             end
                             i += 1
                         end
@@ -4750,7 +4750,7 @@ studio_quad_prepare:
                 a3 <<= 6
                 t0 = mem64[job + QuadJob.qcams]
                 a3 += t0
-                invoke studio_cam_from_quad
+                invoke cam_from_quad
                 i += 1
             end
 
@@ -4778,7 +4778,7 @@ studio_quad_prepare:
 //       * Quad mode: W0..W3 render dirty Q0..Q3 independent workspaces (+ per-quad rev_arr4/rev_cnt4);
 //                    if Q3 is dirty SDF_VOLUME, W3..W7 split Q3 SDF into 5 parallel scanline bands!
 align 4
-studio_quad_run_slice:
+quad_run_slice:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -4898,7 +4898,7 @@ studio_quad_run_slice:
                         mem32[a2 + StudioPaneDesc.diff_mask] = t0:32
                         mem32[a2 + StudioPaneDesc.tint_rgba] = t0:32
                         a0 = a2
-                        invoke studio_render_pane_ws
+                        invoke render_pane_workspace
                     end
                 else
                     // 2x2 Per-Quadrant Workspace Dispatch
@@ -4974,7 +4974,7 @@ studio_quad_run_slice:
                                 mem32[a2 + StudioPaneDesc.diff_mask] = t0:32
                                 mem32[a2 + StudioPaneDesc.tint_rgba] = t0:32
                                 a0 = a2
-                                invoke studio_render_pane_ws
+                                invoke render_pane_workspace
                             end
                         end
                     end
@@ -5077,7 +5077,7 @@ studio_quad_run_slice:
                         a2 += job
                         a2 += QuadJob.cams
                         addr_stack @a3, frame.s
-                        invoke studio_draw_mesh_vp
+                        invoke draw_mesh_viewport
                         i += 1
                     end
                 end
@@ -5163,7 +5163,7 @@ studio_quad_run_slice:
                             a2 += QuadJob.cams
                             a2 += 336
                             addr_stack @a3, frame.s
-                            invoke studio_draw_mesh_vp
+                            invoke draw_mesh_viewport
                             i += 1
                         end
                     end
@@ -5176,7 +5176,7 @@ studio_quad_run_slice:
 // studio_quad_finish(arg0=*QuadJob)
 // Runs viewport-scoped edge pass strictly on dirty 3D quadrants, draws divider crosshair, and highlights focus_q!
 align 4
-studio_quad_finish:
+quad_finish:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1
@@ -5205,7 +5205,7 @@ studio_quad_finish:
                 end
                 if t0 ~= 0 then
                     a0 = fb
-                    invoke studio_edge_pass
+                    invoke edge_pass
                 end
             else
                 // 2x2 Quad mode: viewport-scoped edge pass strictly inside each dirty 3D quadrant!
@@ -5241,7 +5241,7 @@ studio_quad_finish:
                         invoke _studio_quad_vp
                         a0 = fb
                         addr_stack @a1, frame.vp
-                        invoke studio_edge_pass_vp
+                        invoke edge_pass_viewport
                     end
                     q += 1
                 end
@@ -5296,7 +5296,7 @@ studio_quad_finish:
                         a3 <<= 32
                         a3 |= t0
                         movi @a4, STUDIO_FOCUS_RGBA
-                        invoke studio_fill_rect_vp
+                        invoke fill_rect_viewport
 
                         // Bottom 2px bar
                         addr_stack @a1, frame.vp
@@ -5316,7 +5316,7 @@ studio_quad_finish:
                         a3 <<= 32
                         a3 |= t0
                         movi @a4, STUDIO_FOCUS_RGBA
-                        invoke studio_fill_rect_vp
+                        invoke fill_rect_viewport
 
                         // Left 2px bar
                         addr_stack @a1, frame.vp
@@ -5331,7 +5331,7 @@ studio_quad_finish:
                         a3 <<= 32
                         a3 |= 2
                         movi @a4, STUDIO_FOCUS_RGBA
-                        invoke studio_fill_rect_vp
+                        invoke fill_rect_viewport
 
                         // Right 2px bar
                         addr_stack @a1, frame.vp
@@ -5351,7 +5351,7 @@ studio_quad_finish:
                         a3 <<= 32
                         a3 |= 2
                         movi @a4, STUDIO_FOCUS_RGBA
-                        invoke studio_fill_rect_vp
+                        invoke fill_rect_viewport
                     end
                 end
             end

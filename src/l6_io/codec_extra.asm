@@ -195,7 +195,7 @@ export_ply:
                     invoke fm.canon_zero
                     a1 = r0
                     a0 = outb
-                    invoke iou.bb_push_f64_short
+                    invoke iou.push_f64_short
                     a0 = outb
                     a1 = 32
                     invoke bb.push_u8
@@ -207,7 +207,7 @@ export_ply:
                     invoke fm.canon_zero
                     a1 = r0
                     a0 = outb
-                    invoke iou.bb_push_f64_short
+                    invoke iou.push_f64_short
                     a0 = outb
                     a1 = 32
                     invoke bb.push_u8
@@ -219,7 +219,7 @@ export_ply:
                     invoke fm.canon_zero
                     a1 = r0
                     a0 = outb
-                    invoke iou.bb_push_f64_short
+                    invoke iou.push_f64_short
                     a0 = outb
                     a1 = 32
                     invoke bb.push_u8
@@ -872,7 +872,7 @@ export_3mf:
                         invoke fm.canon_zero
                         a1 = r0
                         a0 = xbb
-                        invoke iou.bb_push_f64_short
+                        invoke iou.push_f64_short
 
                         a0 = xbb
                         addr @a1, s_3mf_v1
@@ -890,7 +890,7 @@ export_3mf:
                         invoke fm.canon_zero
                         a1 = r0
                         a0 = xbb
-                        invoke iou.bb_push_f64_short
+                        invoke iou.push_f64_short
 
                         a0 = xbb
                         addr @a1, s_3mf_v2
@@ -908,7 +908,7 @@ export_3mf:
                         invoke fm.canon_zero
                         a1 = r0
                         a0 = xbb
-                        invoke iou.bb_push_f64_short
+                        invoke iou.push_f64_short
 
                         a0 = xbb
                         addr @a1, s_3mf_v3

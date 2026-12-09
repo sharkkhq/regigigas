@@ -163,7 +163,7 @@ end
 // ---- Contracts ----
 
 // gpu_wf_get_artifacts(arg0=*GpuWfArtifacts out) -> ret0=REGI_OK|REGI_ERR_INVAL
-contract gpu_wf_get_artifacts
+contract get_artifacts
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -172,7 +172,7 @@ contract gpu_wf_get_artifacts
 end
 
 // gpu_wf_verify_artifacts(arg0=*GpuWfArtifacts out_opt) -> ret0=REGI_OK|err
-contract gpu_wf_verify_artifacts
+contract verify_artifacts
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -184,7 +184,7 @@ region text
 
 // ---- Accessor: Populate GpuWfArtifacts with pointers, sizes, and register footprints ----
 align 4
-gpu_wf_get_artifacts:
+get_artifacts:
     do
         let a0 @ abi.arg0
         let r0 @ abi.ret0
@@ -219,7 +219,7 @@ gpu_wf_get_artifacts:
 
 // ---- Runtime Verification of Embedded Adreno A7xx, AMD RDNA3, and SPIR-V 1.0 Binaries ----
 align 4
-gpu_wf_verify_artifacts:
+verify_artifacts:
     do
         let a0 @ abi.arg0
         let r0 @ abi.ret0
@@ -260,7 +260,7 @@ gpu_wf_verify_artifacts:
                         else
                             if out_p ~= 0 then
                                 a0 = out_p
-                                invoke gpu_wf_get_artifacts
+                                invoke get_artifacts
                             else
                                 r0 = abi0.REGI_OK
                             end

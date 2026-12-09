@@ -43,7 +43,7 @@ assert CompImage.SIZE == 32
 
 // ---- Contracts ----
 
-contract comp_node_count
+contract node_count
     inputs    none
     outputs   abi.ret0
     clobbers  abi.ret0
@@ -52,7 +52,7 @@ contract comp_node_count
 end
 
 // comp_blur_separable_scratch(arg0=*CompImage img, arg1=radius_u64, arg2=*u8 scratch_rgba) -> ret0=REGI_OK|err
-contract comp_blur_separable_scratch
+contract blur_separable_scratch
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -61,7 +61,7 @@ contract comp_blur_separable_scratch
 end
 
 // comp_blur_separable(arg0=*CompImage img, arg1=radius_u64) -> ret0=REGI_OK|err
-contract comp_blur_separable
+contract blur_separable
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -70,7 +70,7 @@ contract comp_blur_separable
 end
 
 // comp_glare_bloom(arg0=*CompImage img, arg1=thresh_u8, arg2=radius_u64, arg3=strength_pct) -> ret0=REGI_OK|err
-contract comp_glare_bloom
+contract glare_bloom
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -79,7 +79,7 @@ contract comp_glare_bloom
 end
 
 // comp_alpha_over(arg0=*CompImage dst, arg1=*CompImage fg, arg2=mix_u8_0_255) -> ret0=REGI_OK|err
-contract comp_alpha_over
+contract alpha_over
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -88,7 +88,7 @@ contract comp_alpha_over
 end
 
 // comp_chroma_key(arg0=*CompImage img, arg1=key_rgba32, arg2=tol_u64) -> ret0=keyed_pixel_count
-contract comp_chroma_key
+contract chroma_key
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -97,7 +97,7 @@ contract comp_chroma_key
 end
 
 // comp_apply_node(arg0=*CompImage dst, arg1=*CompImage src_b, arg2=node_id, arg3=p0_i64, arg4=p1_i64) -> ret0=REGI_OK|err
-contract comp_apply_node
+contract apply_node
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -108,7 +108,7 @@ end
 region text
 
 align 4
-comp_node_count:
+node_count:
     do
         let r0 @ abi.ret0
         r0 = COMP_NODE_COUNT
@@ -118,7 +118,7 @@ comp_node_count:
 // ---- 1. Fast O(W*H) Sliding-Window Separable 2-Pass Box Blur (Horizontal + Vertical) ----
 // comp_blur_separable_scratch(arg0=*CompImage img, arg1=radius_u64, arg2=*u8 scratch_rgba) -> ret0=REGI_OK|err
 align 4
-comp_blur_separable_scratch:
+blur_separable_scratch:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -469,7 +469,7 @@ comp_blur_separable_scratch:
 
 // comp_blur_separable(arg0=*CompImage img, arg1=radius_u64) -> ret0=REGI_OK|err
 align 4
-comp_blur_separable:
+blur_separable:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -503,7 +503,7 @@ comp_blur_separable:
                     a0 = img
                     a1 = rad_i
                     a2 = tmp
-                    invoke comp_blur_separable_scratch
+                    invoke blur_separable_scratch
                     a0 = tmp
                     a1 = mem64[stack + frame.tmp_sz]
                     invoke linux.munmap
@@ -516,7 +516,7 @@ comp_blur_separable:
 
 // ---- 2. Fog Glow / Bloom Glare (Bright-Pass Extraction + 2-Pass Separable Blur + Additive Mix!) ----
 align 4
-comp_glare_bloom:
+glare_bloom:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -596,13 +596,13 @@ comp_glare_bloom:
                 a2 = gbuf
                 t0 = mem64[stack + frame.half_sz]
                 a2 += t0
-                invoke comp_blur_separable_scratch
+                invoke blur_separable_scratch
                 addr_stack @a0, frame.glow_img
                 a1 = mem64[stack + frame.rad]
                 a2 = gbuf
                 t0 = mem64[stack + frame.half_sz]
                 a2 += t0
-                invoke comp_blur_separable_scratch
+                invoke blur_separable_scratch
 
                 // 3. Additive mix: pix.rgb = min(255, pix.rgb + (gbuf.rgb * pct * 655) >> 16)
                 i = 0
@@ -665,7 +665,7 @@ comp_glare_bloom:
 
 // ---- 3. Porter-Duff Alpha Over Compositing ----
 align 4
-comp_alpha_over:
+alpha_over:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -761,7 +761,7 @@ comp_alpha_over:
 
 // ---- 4. Chroma Key Matte Extraction ----
 align 4
-comp_chroma_key:
+chroma_key:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -846,7 +846,7 @@ comp_chroma_key:
 // ---- 5. Unified 87-Node Compositor Dispatcher ----
 // comp_apply_node(arg0=*CompImage dst, arg1=*CompImage src_b, arg2=node_id, arg3=p0_i64, arg4=p1_i64) -> ret0=REGI_OK|err
 align 4
-comp_apply_node:
+apply_node:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -869,13 +869,13 @@ comp_apply_node:
                 when COMP_BLUR then
                     a0 = dst
                     a1 = mem64[stack + frame.p0]
-                    invoke comp_blur_separable
+                    invoke blur_separable
                 when COMP_GLARE_BLOOM then
                     a0 = dst
                     a1 = mem64[stack + frame.p0]    // thresh 0..255
                     a2 = mem64[stack + frame.p1]    // radius
                     a3 = 65                         // 65% bloom mix
-                    invoke comp_glare_bloom
+                    invoke glare_bloom
                 when COMP_ALPHA_OVER then
                     if srcb == 0 then
                         r0 = abi0.REGI_ERR_INVAL
@@ -883,13 +883,13 @@ comp_apply_node:
                         a0 = dst
                         a1 = srcb
                         a2 = mem64[stack + frame.p0]
-                        invoke comp_alpha_over
+                        invoke alpha_over
                     end
                 when COMP_CHROMA_KEY then
                     a0 = dst
                     a1 = mem64[stack + frame.p0]
                     a2 = mem64[stack + frame.p1]
-                    invoke comp_chroma_key
+                    invoke chroma_key
                     r0 = abi0.REGI_OK
                 when COMP_INVERT then
                     t0 = mem32[dst + CompImage.width]

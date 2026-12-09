@@ -130,7 +130,7 @@ test_hair_reordered:
             addr @a2, s_hair_glb_end
             a2 -= a1
             a3 = mp
-            invoke iglb.glb_load_file_jailed
+            invoke iglb.load_file_jailed
             t0 = r0
             if t0 ~= 0 then
                 t0 = 50
@@ -139,7 +139,7 @@ test_hair_reordered:
                 // Negative check: glb_tick_mesh_anim before binding must return REGI_ERR_INVAL
                 a0 = mp
                 a1 = fm.F64_ZERO
-                invoke aglb.glb_tick_mesh_anim
+                invoke aglb.tick_mesh_anim
                 t0 = r0
                 t1 = abi0.REGI_ERR_INVAL
                 if t0 ~= t1 then
@@ -156,7 +156,7 @@ test_hair_reordered:
                     a2 -= a1
                     a3 = fm.F64_ZERO
                     a4 = mp
-                    invoke aglb.glb_apply_anim_jailed
+                    invoke aglb.apply_anim_jailed
                     if r0 ~= 0 then
                         t0 = 47
                         mem64[stack + frame.rc] = t0
@@ -181,7 +181,7 @@ test_hair_reordered:
                 addr @a2, s_anim_2hs_end
                 a2 -= a1
                 a3 = mp
-                invoke aglb.glb_bind_anim_jailed
+                invoke aglb.bind_anim_jailed
                 t0 = r0
                 if t0 ~= 0 then
                     t0 = 51
@@ -288,7 +288,7 @@ test_hair_reordered:
                             if t0 == 0 then
                                 a0 = mp
                                 movi @a1, 0x4004000000000000
-                                invoke aglb.glb_tick_mesh_anim
+                                invoke aglb.tick_mesh_anim
                                 t0 = r0
                                 if t0 ~= 0 then
                                     t0 = 56
@@ -304,7 +304,7 @@ test_hair_reordered:
                                 addr @a2, s_anim_peace_end
                                 a2 -= a1
                                 a3 = mp
-                                invoke aglb.glb_bind_anim_jailed
+                                invoke aglb.bind_anim_jailed
                                 t0 = r0
                                 if t0 ~= 0 then
                                     t0 = 57
@@ -369,7 +369,7 @@ test_hair_reordered:
                                     a2 = 0
                                     a3 = mem64[stack + frame.out_vy]
                                     a4 = mem64[stack + frame.out_vz]
-                                    invoke aglb.glb_tick_mesh_anim_into
+                                    invoke aglb.tick_mesh_anim_into
                                     t0 = r0
                                     t1 = abi0.REGI_ERR_INVAL
                                     if t0 ~= t1 then
@@ -382,7 +382,7 @@ test_hair_reordered:
                                         a2 = mem64[stack + frame.out_p]
                                         a3 = mem64[stack + frame.out_vy]
                                         a4 = mem64[stack + frame.out_vz]
-                                        invoke aglb.glb_tick_mesh_anim_into
+                                        invoke aglb.tick_mesh_anim_into
                                         if r0 ~= 0 then
                                             t0 = 74
                                             mem64[stack + frame.rc] = t0
@@ -464,7 +464,7 @@ test_hair_reordered:
                             if t0 == 0 then
                                 a0 = mp
                                 movi @a1, 0x3FF0000000000000
-                                invoke aglb.glb_tick_mesh_anim
+                                invoke aglb.tick_mesh_anim
                                 t0 = r0
                                 if t0 ~= 0 then
                                     t0 = 58
@@ -518,7 +518,7 @@ test_hair_reordered:
                                 addr @a2, s_anim_peace_end
                                 a2 -= a1
                                 a3 = mp
-                                invoke aglb.glb_bind_anim_retarget_jailed
+                                invoke aglb.bind_anim_retarget_jailed
                                 if r0 ~= 0 then
                                     t0 = 82
                                     mem64[stack + frame.rc] = t0
@@ -531,7 +531,7 @@ test_hair_reordered:
                                     else
                                         a0 = mp
                                         movi @a1, 0x3FF0000000000000    // t = 1.0
-                                        invoke aglb.glb_tick_mesh_anim
+                                        invoke aglb.tick_mesh_anim
                                         if r0 ~= 0 then
                                             t0 = 84
                                             mem64[stack + frame.rc] = t0
@@ -595,7 +595,7 @@ test_axe_attach:
             addr @a2, s_axe_glb_end
             a2 -= a1
             a3 = axep
-            invoke iglb.glb_load_file_jailed
+            invoke iglb.load_file_jailed
             t0 = r0
             if t0 ~= 0 then
                 t0 = 60
@@ -607,7 +607,7 @@ test_axe_attach:
                 addr @a2, s_anim_2hs_end
                 a2 -= a1
                 a3 = hfp
-                invoke aglb.glb_bind_anim_jailed
+                invoke aglb.bind_anim_jailed
                 t0 = r0
                 if t0 ~= 0 then
                     t0 = 61
@@ -619,7 +619,7 @@ test_axe_attach:
                     addr @a2, s_bone_bad
                     addr @a3, s_bone_bad_end
                     a3 -= a2
-                    invoke aglb.glb_attach_to_bone
+                    invoke aglb.attach_to_bone
                     t0 = r0
                     t1 = abi0.REGI_ERR_INVAL
                     if t0 ~= t1 then
@@ -635,7 +635,7 @@ test_axe_attach:
                         addr @a2, s_bone_wrr
                         addr @a3, s_bone_wrr_end
                         a3 -= a2
-                        invoke aglb.glb_attach_to_bone
+                        invoke aglb.attach_to_bone
                         t0 = r0
                         if t0 ~= 0 then
                             t0 = 63
@@ -744,14 +744,14 @@ test_axe_attach:
                             a3 = mem64[stack + frame.sh_vy]
                             a4 = mem64[stack + frame.sh_vz]
                             a5 = mem64[stack + frame.sh_wm]
-                            invoke aglb.glb_tick_mesh_anim_into_wm
+                            invoke aglb.tick_mesh_anim_into_wm
                             if r0 ~= 0 then
                                 t0 = 78
                                 mem64[stack + frame.rc] = t0
                             else
                                 a0 = axep
                                 a1 = mem64[stack + frame.sh_wm]
-                                invoke aglb.glb_update_attached_wm
+                                invoke aglb.update_attached_wm
 
                                 // Axe v[0] must match t=2.5 reference within 1e-12
                                 p = mem64[axep + abi0.EditMesh.verts_x]
@@ -823,14 +823,14 @@ test_axe_attach:
                     if t0 == 0 then
                         a0 = hfp
                         movi @a1, 0x4004000000000000
-                        invoke aglb.glb_tick_mesh_anim
+                        invoke aglb.tick_mesh_anim
                         t0 = r0
                         if t0 ~= 0 then
                             t0 = 66
                             mem64[stack + frame.rc] = t0
                         else
                             a0 = axep
-                            invoke aglb.glb_update_attached
+                            invoke aglb.update_attached
                         end
                     end
 
@@ -894,14 +894,14 @@ test_axe_attach:
 
                         a0 = hfp
                         movi @a1, 0x4004000000000000
-                        invoke aglb.glb_tick_mesh_anim
+                        invoke aglb.tick_mesh_anim
                         t0 = r0
                         if t0 ~= 0 then
                             t0 = 68
                             mem64[stack + frame.rc] = t0
                         else
                             a0 = axep
-                            invoke aglb.glb_update_attached
+                            invoke aglb.update_attached
                         end
                     end
                     t0 = mem64[stack + frame.rc]
@@ -1035,7 +1035,7 @@ run_tests:
                 a1 -= a0
                 movi @a2, 0x4004000000000000        // 2.5
                 a3 = mp
-                invoke aglb.glb_apply_anim_buf
+                invoke aglb.apply_anim_buffer
                 t0 = r0
                 t1 = abi0.REGI_ERR_INVAL
                 if t0 ~= t1 then
@@ -1044,7 +1044,7 @@ run_tests:
                 else
                     // glb_update_attached on mesh without MESH_FLAG_HAS_EXTRA must return REGI_OK
                     a0 = mp
-                    invoke aglb.glb_update_attached
+                    invoke aglb.update_attached
                     t0 = r0
                     if t0 ~= 0 then
                         t0 = 11
@@ -1119,7 +1119,7 @@ run_tests:
                     a1 -= a0
                     movi @a2, 0x4004000000000000    // 2.5
                     a3 = mp
-                    invoke aglb.glb_apply_anim_buf
+                    invoke aglb.apply_anim_buffer
                     t0 = r0
                     if t0 ~= 0 then
                         t0 = 20
@@ -1191,7 +1191,7 @@ run_tests:
                     addr @a2, s_hf_glb_end
                     a2 -= a1
                     a3 = mp
-                    invoke iglb.glb_load_file_jailed
+                    invoke iglb.load_file_jailed
                     t0 = r0
                     if t0 ~= 0 then
                         t0 = 30
@@ -1204,7 +1204,7 @@ run_tests:
                         a2 -= a1
                         a3 = fm.F64_ZERO
                         a4 = mp
-                        invoke aglb.glb_apply_anim_jailed
+                        invoke aglb.apply_anim_jailed
                         t0 = r0
                         if t0 ~= 0 then
                             t0 = 31
@@ -1248,7 +1248,7 @@ run_tests:
                                         a2 -= a1
                                         movi @a3, 0x4004000000000000    // 2.5
                                         a4 = mp
-                                        invoke aglb.glb_apply_anim_jailed
+                                        invoke aglb.apply_anim_jailed
                                         t0 = r0
                                         if t0 ~= 0 then
                                             t0 = 35
@@ -1292,7 +1292,7 @@ run_tests:
                                                         a2 -= a1
                                                         movi @a3, 0x3FF0000000000000    // 1.0
                                                         a4 = mp
-                                                        invoke aglb.glb_apply_anim_jailed
+                                                        invoke aglb.apply_anim_jailed
                                                         t0 = r0
                                                         if t0 ~= 0 then
                                                             t0 = 39

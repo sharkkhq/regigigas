@@ -55,7 +55,7 @@ run_tests:
             a3 = 0
             a4 = sc
             movi @a5, 4096
-            invoke topics.topics_lookup
+            invoke topics.lookup
             if r0 == 0 then
                 r0 = 1
             else
@@ -74,7 +74,7 @@ run_tests:
                     a3 = 9
                     a4 = sc
                     movi @a5, 4096
-                    invoke topics.topics_lookup
+                    invoke topics.lookup
                     if r0 == 0 then
                         r0 = 3
                     else
@@ -93,7 +93,7 @@ run_tests:
                             a3 = 1
                             a4 = sc
                             movi @a5, 4096
-                            invoke topics.topics_lookup
+                            invoke topics.lookup
                             if r0 == 0 then
                                 r0 = 5
                             else
@@ -112,7 +112,7 @@ run_tests:
                                     a3 = 0
                                     a4 = sc
                                     movi @a5, 4096
-                                    invoke topics.topics_lookup
+                                    invoke topics.lookup
                                     if r0 ~= 0 then
                                         r0 = 7
                                     else
@@ -123,26 +123,26 @@ run_tests:
                                         a3 = 0
                                         a4 = sc
                                         a5 = 16
-                                        invoke topics.topics_lookup
+                                        invoke topics.lookup
                                         if r0 ~= 0 then
                                             r0 = 8
                                         else
                                             // 6. 85-modifier registry lookup ("bevel" -> 1, "sdf_warp" -> 39, "gp_thick" -> 84, "nope" -> -1)
                                             addr @a0, s_m_bevel
                                             a1 = 5
-                                            invoke topics.topics_find_modifier
+                                            invoke topics.find_modifier
                                             if r0 ~= 1 then
                                                 r0 = 9
                                             else
                                                 addr @a0, s_m_gp_thick
                                                 a1 = 8
-                                                invoke topics.topics_find_modifier
+                                                invoke topics.find_modifier
                                                 if r0 ~= 84 then
                                                     r0 = 10
                                                 else
                                                     addr @a0, s_nope
                                                     a1 = 4
-                                                    invoke topics.topics_find_modifier
+                                                    invoke topics.find_modifier
                                                     if r0 >=s 0 then
                                                         r0 = 11
                                                     else
@@ -153,7 +153,7 @@ run_tests:
                                                         a3 = 0
                                                         a4 = sc
                                                         movi @a5, 4096
-                                                        invoke topics.topics_lookup
+                                                        invoke topics.lookup
                                                         if r0 == 0 then
                                                             r0 = 12
                                                         else
@@ -171,7 +171,7 @@ run_tests:
                                                                 a3 = 0
                                                                 a4 = sc
                                                                 movi @a5, 4096
-                                                                invoke topics.topics_lookup
+                                                                invoke topics.lookup
                                                                 a1 := r1
                                                                 a0 := r0
                                                                 addr @a2, s_vdb
@@ -187,7 +187,7 @@ run_tests:
                                                                     a3 = 0
                                                                     a4 = sc
                                                                     movi @a5, 4096
-                                                                    invoke topics.topics_lookup
+                                                                    invoke topics.lookup
                                                                     if r0 == 0 then
                                                                         r0 = 15
                                                                     else
@@ -206,7 +206,7 @@ run_tests:
                                                                             a3 = 0
                                                                             a4 = sc
                                                                             movi @a5, 4096
-                                                                            invoke topics.topics_lookup
+                                                                            invoke topics.lookup
                                                                             if r0 == 0 then
                                                                                 r0 = 17
                                                                             else

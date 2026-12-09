@@ -125,7 +125,7 @@ assert NativePreview.shadow_base == 2128
 
 // ---- Contracts ----
 
-contract native_preview_set_init_preset
+contract set_init_preset
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg1, flags
@@ -133,7 +133,7 @@ contract native_preview_set_init_preset
     stack_net 0
 end
 
-contract native_preview_start
+contract start
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -141,7 +141,7 @@ contract native_preview_start
     stack_net 0
 end
 
-contract native_preview_wait_close
+contract wait_close
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -149,7 +149,7 @@ contract native_preview_wait_close
     stack_net 0
 end
 
-contract native_preview_stop
+contract stop
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -157,7 +157,7 @@ contract native_preview_stop
     stack_net 0
 end
 
-contract native_thread_main
+contract thread_main
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile, flags
@@ -465,7 +465,7 @@ _nwin_draw_hud:
             a0 = np
             a0 += NativePreview.layout
             a1 = t0
-            invoke pev.preview_layout_resolve_rev
+            invoke pev.layout_resolve_revision
             t1 = 0
             if r0 ~= 0 then
                 t1 = mem64[r0 + abi0.Revision.revision_id]
@@ -668,7 +668,7 @@ _nwin_render_and_present:
                 a0 = np
                 a0 += NativePreview.layout
                 a1 = t0
-                invoke pev.preview_layout_resolve_rev
+                invoke pev.layout_resolve_revision
                 mem64[stack + frame.mp] = r0                // save resolved *Revision (avoids a0/r0 alias on aapcs64)
 
                 t0 = mem64[stack + frame.qi]
@@ -719,7 +719,7 @@ _nwin_render_and_present:
                     if a0 ~= 0 then
                         a1 = a3
                         a2 = 64
-                        invoke ev.eval_collect_meshes
+                        invoke ev.collect_meshes
                         t0 = mem64[stack + frame.qi]
                         a1 = t0
                         a1 <<= 3
@@ -942,7 +942,7 @@ _nwin_render_and_present:
                                                 a3 = mem64[stack + frame.svy]
                                                 a4 = mem64[stack + frame.svz]
                                                 a5 = mem64[stack + frame.sh_wm]
-                                                invoke aglb.glb_tick_mesh_anim_into_wm
+                                                invoke aglb.tick_mesh_anim_into_wm
 
                                                 // Record (orig_mp -> sh_wm) so Pass B bone-attached props follow live animated joints!
                                                 t1 = mem64[stack + frame.sh_wm]
@@ -1065,7 +1065,7 @@ _nwin_render_and_present:
                                                 end
 
                                                 a0 = mem64[stack + frame.sh_mp]
-                                                invoke aglb.glb_update_attached_wm
+                                                invoke aglb.update_attached_wm
 
                                                 t0 = mem64[stack + frame.qi]
                                                 t0 <<= 3
@@ -1266,12 +1266,12 @@ _nwin_render_and_present:
             t0 = 0
             mem64[a1 + studio.QuadWsConfig.param1] = t0
 
-            invoke studio.studio_quad_set_workspaces
+            invoke studio.quad_set_workspaces
 
             // Prepare scene AABB, 4 cameras, viewport-scoped clear, & SDF directory (if sdf_dirty)
             a0 = np
             a0 += NativePreview.qjob
-            invoke studio.studio_quad_prepare
+            invoke studio.quad_prepare
 
             t0 = mem32[np + NativePreview.pool_up]
             if t0 ~= 0 then
@@ -1306,7 +1306,7 @@ _nwin_render_and_present:
                 a0 = np
                 a0 += NativePreview.qjob
                 a1 = 0
-                invoke studio.studio_quad_run_slice
+                invoke studio.quad_run_slice
 
                 // Join all 8 threads at frame-done barrier
                 a0 = np
@@ -1321,14 +1321,14 @@ _nwin_render_and_present:
                 a3 = np
                 a3 += NativePreview.quad_cams
                 a4 = mem64[np + NativePreview.qjob + studio.QuadJob.sdf_g]
-                invoke studio.studio_render_quad_free
+                invoke studio.render_quad_free
             end
 
             t0 = mem32[np + NativePreview.pool_up]
             if t0 ~= 0 then
                 a0 = np
                 a0 += NativePreview.qjob
-                invoke studio.studio_quad_finish
+                invoke studio.quad_finish
             end
 
             // 5. Crisp 1:1 native pixel-for-pixel RGBA8888 -> XRGB8888 blit across entire win_w x win_h!
@@ -1724,35 +1724,35 @@ _nwin_poll_input:
                             a0 = np
                             a0 += NativePreview.layout
                             a1 = pev.PRESET_CLASSIC_QUAD
-                            invoke pev.preview_layout_apply_preset
+                            invoke pev.layout_apply_preset
                             dirty = 1
                         when wl.LINUX_KEY_2 then
                             a0 = np
                             a0 += NativePreview.layout
                             a1 = pev.PRESET_MODELING
-                            invoke pev.preview_layout_apply_preset
+                            invoke pev.layout_apply_preset
                             dirty = 1
                         when wl.LINUX_KEY_3 then
                             a0 = np
                             a0 += NativePreview.layout
                             a1 = pev.PRESET_AGENT_DIFF
-                            invoke pev.preview_layout_apply_preset
+                            invoke pev.layout_apply_preset
                             dirty = 1
                         when wl.LINUX_KEY_4 then
                             a0 = np
                             a0 += NativePreview.layout
                             a1 = pev.PRESET_LOOKDEV
-                            invoke pev.preview_layout_apply_preset
+                            invoke pev.layout_apply_preset
                             dirty = 1
                         when wl.LINUX_KEY_5 then
                             a0 = np
                             a0 += NativePreview.layout
                             a1 = pev.PRESET_MULTI_REV
-                            invoke pev.preview_layout_apply_preset
+                            invoke pev.layout_apply_preset
                             a0 = np
                             a0 += NativePreview.layout
                             a1 = mem64[np + NativePreview.st]
-                            invoke pev.preview_layout_sync_live
+                            invoke pev.layout_sync_live
                             dirty = 1
                         when NWIN_KEY_F then
                             // Toggle solo_quad (0xFF <-> focused_quad) & mark dirty_mask = 0x1F
@@ -1798,7 +1798,7 @@ _nwin_poll_input:
                             mem64[stack + frame.fq_tmp] = qc
                             qc <<= 6
                             addr_stack @a0, frame.tmp_cams
-                            invoke studio.studio_quad_cams_init
+                            invoke studio.quad_cams_init
                             a0 = np
                             a0 += NativePreview.quad_cams
                             a0 += qc
@@ -1844,7 +1844,7 @@ _nwin_poll_input:
                             mem64[stack + frame.fq_tmp] = a1
                             a0 = np
                             a0 += NativePreview.layout
-                            invoke pev.preview_layout_resolve_rev
+                            invoke pev.layout_resolve_revision
                             if r0 ~= 0 then
                                 a5 = mem64[r0 + abi0.Revision.revision_id]
                                 if a5 >u 0 then
@@ -1860,7 +1860,7 @@ _nwin_poll_input:
                                 a0 = np
                                 a0 += NativePreview.layout
                                 a1 = mem64[np + NativePreview.st]
-                                invoke pev.preview_layout_set_quad
+                                invoke pev.layout_set_quad
                                 t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
                                 t0 |= 0x10
                                 mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
@@ -1873,7 +1873,7 @@ _nwin_poll_input:
                             mem64[stack + frame.fq_tmp] = a1
                             a0 = np
                             a0 += NativePreview.layout
-                            invoke pev.preview_layout_resolve_rev
+                            invoke pev.layout_resolve_revision
                             if r0 ~= 0 then
                                 a5 = mem64[r0 + abi0.Revision.revision_id]
                                 t1 = mem64[np + NativePreview.layout + pev.PreviewLayout.live_rev]
@@ -1895,7 +1895,7 @@ _nwin_poll_input:
                                 a0 = np
                                 a0 += NativePreview.layout
                                 a1 = mem64[np + NativePreview.st]
-                                invoke pev.preview_layout_set_quad
+                                invoke pev.layout_set_quad
                                 t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
                                 t0 |= 0x10
                                 mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
@@ -1915,7 +1915,7 @@ _nwin_poll_input:
                             a0 = np
                             a0 += NativePreview.layout
                             a1 = mem64[np + NativePreview.st]
-                            invoke pev.preview_layout_set_quad
+                            invoke pev.layout_set_quad
 
                             a0 = np
                             a0 += NativePreview.lease
@@ -1925,7 +1925,7 @@ _nwin_poll_input:
                             a0 = np
                             a0 += NativePreview.layout
                             a1 = mem64[np + NativePreview.st]
-                            invoke pev.preview_layout_sync_live
+                            invoke pev.layout_sync_live
 
                             t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
                             t0 |= 0x10
@@ -2022,7 +2022,7 @@ _nwin_worker_main:
                 a0 = np
                 a0 += NativePreview.qjob
                 a1 = wid
-                invoke studio.studio_quad_run_slice
+                invoke studio.quad_run_slice
 
                 a0 = np
                 a0 += NativePreview.bar_done
@@ -2034,7 +2034,7 @@ _nwin_worker_main:
 
 // ---- Native Window Background Thread Entry (Adaptive 60/30 Hz Paced Live Loop!) ----
 align 4
-native_thread_main:
+thread_main:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -2098,7 +2098,7 @@ native_thread_main:
                 a0 = np
                 a0 += NativePreview.layout
                 a1 = mem64[np + NativePreview.st]
-                invoke pev.preview_layout_sync_live
+                invoke pev.layout_sync_live
 
                 invoke epl.clock_monotonic_ns
                 mem64[stack + frame.t_frame0] = r0
@@ -2208,7 +2208,7 @@ native_thread_main:
                                 a0 = np
                                 a0 += NativePreview.layout
                                 a1 = mem64[np + NativePreview.st]
-                                invoke pev.preview_layout_sync_live
+                                invoke pev.layout_sync_live
 
                                 t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
                                 t0 |= 0x10
@@ -2270,7 +2270,7 @@ native_thread_main:
             a0 = np
             a0 += NativePreview.layout
             a1 = mem64[np + NativePreview.st]
-            invoke pev.preview_layout_release_all
+            invoke pev.layout_release_all
 
             a0 = np
             a0 += NativePreview.lease
@@ -2289,7 +2289,7 @@ native_thread_main:
 // ---- Public Lifecycle API ----
 
 align 4
-native_preview_set_init_preset:
+set_init_preset:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         if a1 >=u pev.PRESET_COUNT then
@@ -2300,7 +2300,7 @@ native_preview_set_init_preset:
     end
 
 align 4
-native_preview_start:
+start:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -2338,17 +2338,17 @@ native_preview_start:
 
             a0 = np
             a0 += NativePreview.quad_cams
-            invoke studio.studio_quad_cams_init
+            invoke studio.quad_cams_init
 
             // Initialize declarative 4-quadrant PreviewLayout (HUD visible by default, toggleable with 'H')
             a0 = np
             a0 += NativePreview.layout
-            invoke pev.preview_layout_init
+            invoke pev.layout_init
             a1 = mem32[np + NativePreview.init_preset]
             if a1 ~= 0 then
                 a0 = np
                 a0 += NativePreview.layout
-                invoke pev.preview_layout_apply_preset
+                invoke pev.layout_apply_preset
             end
             t0 = 1
             mem8[np + NativePreview.layout + pev.PreviewLayout.hud_visible] = t0
@@ -2362,7 +2362,7 @@ native_preview_start:
 
             a0 = bus
             a1 = pev.PREVIEW_CHAN_WIN
-            invoke pev.preview_bus_enable_chan
+            invoke pev.bus_enable_channel
             if r0 ~= 0 then
                 a0 = np
                 a0 += NativePreview.sdf_grid
@@ -2373,7 +2373,7 @@ native_preview_start:
                 a0 += NativePreview.fb
                 movi @a1, NWIN_MAX_DIM
                 movi @a2, NWIN_MAX_DIM
-                invoke studio.studio_fb_init
+                invoke studio.fb_init
                 if r0 ~= 0 then
                     a0 = np
                     a0 += NativePreview.sdf_grid
@@ -2389,7 +2389,7 @@ native_preview_start:
                     if r0 <s 0 then
                         a0 = np
                         a0 += NativePreview.fb
-                        invoke studio.studio_fb_destroy
+                        invoke studio.fb_destroy
                         a0 = np
                         a0 += NativePreview.sdf_grid
                         invoke gsdf.destroy
@@ -2408,7 +2408,7 @@ native_preview_start:
                             mem64[np + NativePreview.work_base] = t0
                             a0 = np
                             a0 += NativePreview.fb
-                            invoke studio.studio_fb_destroy
+                            invoke studio.fb_destroy
                             a0 = np
                             a0 += NativePreview.sdf_grid
                             invoke gsdf.destroy
@@ -2476,7 +2476,7 @@ native_preview_start:
                                 t0 = 1
                                 mem32[np + NativePreview.pool_up] = t0:32
 
-                                addr @a0, native_thread_main
+                                addr @a0, thread_main
                                 a1 = np
                                 a2 = wbase
                                 movi @t0, NWIN_OFF_STACK_TOP
@@ -2550,7 +2550,7 @@ native_preview_start:
                                 end
                                 a0 = np
                                 a0 += NativePreview.fb
-                                invoke studio.studio_fb_destroy
+                                invoke studio.fb_destroy
                                 a0 = np
                                 a0 += NativePreview.sdf_grid
                                 invoke gsdf.destroy
@@ -2570,7 +2570,7 @@ native_preview_start:
     end
 
 align 4
-native_preview_wait_close:
+wait_close:
     do
         let a0 @ abi.arg0, t0 @ abi.t0
 
@@ -2590,7 +2590,7 @@ native_preview_wait_close:
     end
 
 align 4
-native_preview_stop:
+stop:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let t0 @ abi.t0
@@ -2602,7 +2602,7 @@ native_preview_stop:
             t0 = mem32[np + NativePreview.started]
             if t0 ~= 0 then
                 a0 = mem64[np + NativePreview.bus]
-                invoke pev.preview_bus_signal_stop
+                invoke pev.bus_signal_stop
 
                 a0 = np
                 a0 += NativePreview.ctid
@@ -2645,7 +2645,7 @@ native_preview_stop:
             if a1 ~= 0 then
                 a0 = np
                 a0 += NativePreview.layout
-                invoke pev.preview_layout_release_all
+                invoke pev.layout_release_all
             end
 
             // Unmap viewer-owned shadow animation scratch buffer if allocated
@@ -2668,7 +2668,7 @@ native_preview_stop:
 
             a0 = np
             a0 += NativePreview.fb
-            invoke studio.studio_fb_destroy
+            invoke studio.fb_destroy
 
             a0 = np
             a0 += NativePreview.sdf_grid

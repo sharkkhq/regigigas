@@ -98,7 +98,7 @@ run_tests:
                     a0 = fb
                     a1 = 512
                     a2 = 512
-                    invoke studio.studio_fb_init
+                    invoke studio.fb_init
                     if r0 ~= 0 then
                         r0 = 3
                     else
@@ -106,7 +106,7 @@ run_tests:
                         a0 = fb
                         a1 = arr
                         a2 = 2
-                        invoke studio.studio_render_quad_png
+                        invoke studio.render_quad_png
                         if r1 ~= 0 then
                             r0 = 4
                         else
@@ -160,7 +160,7 @@ run_tests:
                                                 mem64[stack + frame.png_len] = r0
 
                                                 a0 = fb
-                                                invoke studio.studio_fb_destroy
+                                                invoke studio.fb_destroy
                                                 a0 = mb
                                                 invoke em.free
                                                 a0 = ma
@@ -212,11 +212,11 @@ test_workspaces:
             addr_stack @a1, frame.inv
             a2 = 256
             a3 = studio.STUDIO_VIEW_ISO
-            invoke studio.studio_cam_setup
+            invoke studio.cam_setup
 
             // ---- Test A: studio_clear_vp isolates strictly to [0..255] x [0..255] ----
             a0 = fb
-            invoke studio.studio_clear
+            invoke studio.clear
 
             addr_stack @a1, frame.vp
             t0 = 0
@@ -227,7 +227,7 @@ test_workspaces:
             mem32[a1 + studio.StudioVp.h] = t0:32
             a0 = fb
             movi @a2, 0xFF112233
-            invoke studio.studio_clear_vp
+            invoke studio.clear_viewport
 
             // Inside Q0 (10,10) must be 0xFF112233 and zbuf == 0xFFFFFFFF
             a0 = mem64[fb + studio.StudioFb.rgba]
@@ -270,7 +270,7 @@ test_workspaces:
 
                         a0 = fb
                         addr_stack @a1, frame.vp
-                        invoke studio.studio_edge_pass_vp
+                        invoke studio.edge_pass_viewport
 
                         a0 = mem64[fb + studio.StudioFb.rgba]
                         movi @t0, (20 * 512 + 20) * 4
@@ -302,7 +302,7 @@ test_workspaces:
                                 mem32[a0 + studio.StudioPaneDesc.tint_rgba] = t0:32
                                 t0 = studio.STUDIO_WS_WIREFRAME
                                 mem32[a0 + studio.StudioPaneDesc.ws_kind] = t0:32
-                                invoke studio.studio_render_pane_ws
+                                invoke studio.render_pane_workspace
 
                                 // Scan Q0 for STUDIO_WIRE_RGBA pixels
                                 t0 = 0
@@ -339,12 +339,12 @@ test_workspaces:
                                     mem32[a1 + studio.StudioVp.y] = t0:32
                                     a0 = fb
                                     a2 = 0
-                                    invoke studio.studio_clear_vp
+                                    invoke studio.clear_viewport
 
                                     addr_stack @a0, frame.desc
                                     t0 = studio.STUDIO_WS_NORMALS_AOV
                                     mem32[a0 + studio.StudioPaneDesc.ws_kind] = t0:32
-                                    invoke studio.studio_render_pane_ws
+                                    invoke studio.render_pane_workspace
 
                                     a0 = mem64[fb + studio.StudioFb.rgba]
                                     movi @t0, (128 * 512 + 384) * 4
@@ -362,7 +362,7 @@ test_workspaces:
                                         addr_stack @a0, frame.desc
                                         t0 = studio.STUDIO_WS_UV_ATLAS
                                         mem32[a0 + studio.StudioPaneDesc.ws_kind] = t0:32
-                                        invoke studio.studio_render_pane_ws
+                                        invoke studio.render_pane_workspace
 
                                         // Scan Q2 for UV wire pixels (STUDIO_WIRE_RGBA)
                                         t0 = 0
@@ -399,7 +399,7 @@ test_workspaces:
                                             addr_stack @a0, frame.desc
                                             t0 = studio.STUDIO_WS_NODE_GRAPH
                                             mem32[a0 + studio.StudioPaneDesc.ws_kind] = t0:32
-                                            invoke studio.studio_render_pane_ws
+                                            invoke studio.render_pane_workspace
 
                                             // Root Scene node is centered at (384, 448) with STUDIO_HDR_BG_RGBA
                                             a0 = mem64[fb + studio.StudioFb.rgba]
@@ -417,7 +417,7 @@ test_workspaces:
                                                 mem64[a0 + studio.StudioPaneDesc.param1] = t0
                                                 t0 = studio.STUDIO_WS_TIMELINE
                                                 mem32[a0 + studio.StudioPaneDesc.ws_kind] = t0:32
-                                                invoke studio.studio_render_pane_ws
+                                                invoke studio.render_pane_workspace
 
                                                 // Playhead at 50% of track: tx=270, tw=228 -> px=384, ty=384
                                                 a0 = mem64[fb + studio.StudioFb.rgba]
@@ -435,7 +435,7 @@ test_workspaces:
                                                     mem64[a0 + studio.StudioPaneDesc.param1] = t0
                                                     t0 = studio.STUDIO_WS_DIAGNOSTICS
                                                     mem32[a0 + studio.StudioPaneDesc.ws_kind] = t0:32
-                                                    invoke studio.studio_render_pane_ws
+                                                    invoke studio.render_pane_workspace
 
                                                     // Header bar at (260, 260) must be STUDIO_HDR_BG_RGBA
                                                     a0 = mem64[fb + studio.StudioFb.rgba]
@@ -447,7 +447,7 @@ test_workspaces:
                                                     else
                                                         // ---- Test I: Parallel QuadJob with 4 distinct workspaces + focus border ----
                                                         addr @a0, g_qcams
-                                                        invoke studio.studio_quad_cams_init
+                                                        invoke studio.quad_cams_init
 
                                                         addr @a0, g_qjob
                                                         a1 = studio.QuadJob.SIZE
@@ -479,21 +479,21 @@ test_workspaces:
                                                         mem32[a1 + studio.QuadWsConfig.split_y_q16] = t0:32
                                                         mem64[a1 + studio.QuadWsConfig.rev_arr4] = t0
                                                         mem64[a1 + studio.QuadWsConfig.rev_cnt4] = t0
-                                                        invoke studio.studio_quad_set_workspaces
+                                                        invoke studio.quad_set_workspaces
 
                                                         addr @a0, g_qjob
-                                                        invoke studio.studio_quad_prepare
+                                                        invoke studio.quad_prepare
 
                                                         i = 0
                                                         while i <u 8 do
                                                             addr @a0, g_qjob
                                                             a1 = i
-                                                            invoke studio.studio_quad_run_slice
+                                                            invoke studio.quad_run_slice
                                                             i += 1
                                                         end
 
                                                         addr @a0, g_qjob
-                                                        invoke studio.studio_quad_finish
+                                                        invoke studio.quad_finish
 
                                                         // Focus border on Q1 top-left corner (256, 0) must be STUDIO_FOCUS_RGBA!
                                                         a0 = mem64[fb + studio.StudioFb.rgba]

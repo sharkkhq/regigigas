@@ -79,7 +79,7 @@ run_tests:
             addr_stack @a0, frame.mptrs
             a1 = 2
             addr_stack @a2, frame.outb
-            invoke blnd.blend_write_meshes
+            invoke blnd.write_meshes
             if r0 ~= 0 then
                 r0 = 1
             else
@@ -93,7 +93,7 @@ run_tests:
                 addr @a2, g_dst
                 a3 = 2
                 addr_stack @a4, frame.hinfo
-                invoke blnd.blend_read_meshes
+                invoke blnd.read_meshes
                 if r0 ~= 2 then
                     r0 = 2
                 else
@@ -139,7 +139,7 @@ run_tests:
                                         addr @a0, s_v0_hdr
                                         a1 = 12
                                         addr_stack @a2, frame.hinfo
-                                        invoke blnd.blend_parse_header
+                                        invoke blnd.parse_header
                                         if r0 ~= 0 then
                                             r0 = 8
                                         else
@@ -175,7 +175,7 @@ run_tests:
                                                 addr @a2, g_dst
                                                 a3 = 2
                                                 a4 = 0
-                                                invoke blnd.blend_read_meshes
+                                                invoke blnd.read_meshes
                                                 if r0 >=s 0 then
                                                     r0 = 10
                                                 else
@@ -191,7 +191,7 @@ run_tests:
                                                     addr @a2, g_dst
                                                     a3 = 2
                                                     a4 = 0
-                                                    invoke blnd.blend_read_meshes
+                                                    invoke blnd.read_meshes
                                                     if r0 >=s 0 then
                                                         r0 = 11
                                                     else
@@ -225,7 +225,7 @@ run_tests:
                                                         addr @a2, g_dst
                                                         a3 = 2
                                                         a4 = 0
-                                                        invoke blnd.blend_read_meshes
+                                                        invoke blnd.read_meshes
                                                         if r0 >=s 0 then
                                                             r0 = 12
                                                         else

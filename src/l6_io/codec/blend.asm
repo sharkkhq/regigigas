@@ -70,7 +70,7 @@ assert BlendMeshRec.SIZE == 32
 // ---- Contracts ----
 
 // blend_write_meshes(arg0=**EditMesh meshes, arg1=mcnt, arg2=*bb.ByteBuf out_bb) -> ret0=REGI_OK|err
-contract blend_write_meshes
+contract write_meshes
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -79,7 +79,7 @@ contract blend_write_meshes
 end
 
 // blend_parse_header(arg0=*u8 data, arg1=len, arg2=*BlendHeaderInfo out_info) -> ret0=REGI_OK|err
-contract blend_parse_header
+contract parse_header
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -88,7 +88,7 @@ contract blend_parse_header
 end
 
 // blend_read_meshes(arg0=*u8 data, arg1=len, arg2=*EditMesh out_meshes, arg3=max_meshes, arg4=*BlendHeaderInfo opt_info) -> ret0=mesh_count_or_neg_err
-contract blend_read_meshes
+contract read_meshes
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -161,7 +161,7 @@ region text
 
 // ---- 1. Native Blender 504.13 (.blend v1 + LargeBHead8 + SDNA) Writer ----
 align 4
-blend_write_meshes:
+write_meshes:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -418,7 +418,7 @@ blend_write_meshes:
 
 // ---- 2. .blend Header Parser (Supports BOTH v1 17-byte "BLENDER17-01v0504" AND v0 12-byte "BLENDER-v305"!) ----
 align 4
-blend_parse_header:
+parse_header:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -557,7 +557,7 @@ blend_parse_header:
 
 // ---- 3. .blend v1 LargeBHead8 + SDNA Round-Trip Reader ----
 align 4
-blend_read_meshes:
+read_meshes:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -579,7 +579,7 @@ blend_read_meshes:
             a0 = dp
             a1 = dlen
             addr_stack @a2, frame.hinfo
-            invoke blend_parse_header
+            invoke parse_header
             if r0 ~= 0 then
                 mem64[stack + frame.err] = r0
             else

@@ -51,7 +51,7 @@ run_tests:
             addr @buf2, g_buf2
 
             // 1. Registry count == 87 & invalid node rejected
-            invoke comp.comp_node_count
+            invoke comp.node_count
             if r0 ~= 87 then
                 r0 = 1
             else
@@ -64,7 +64,7 @@ run_tests:
                 a2 = 88
                 a3 = 0
                 a4 = 0
-                invoke comp.comp_apply_node
+                invoke comp.apply_node
                 t0 = abi0.REGI_ERR_INVAL
                 if r0 ~= t0 then
                     r0 = 2
@@ -94,7 +94,7 @@ run_tests:
                     a2 = comp.COMP_GLARE_BLOOM
                     a3 = 200                    // threshold 200
                     a4 = 3                      // blur radius 3
-                    invoke comp.comp_apply_node
+                    invoke comp.apply_node
                     if r0 ~= 0 then
                         r0 = 3
                     else
@@ -117,7 +117,7 @@ run_tests:
                             a2 = comp.COMP_VIGNETTE
                             a3 = 45             // 45% corner darkening
                             a4 = 0
-                            invoke comp.comp_apply_node
+                            invoke comp.apply_node
                             t0 = mem8[buf1 + 0]   // corner (0,0)
                             a0 = 16
                             a0 <<= 5
@@ -162,7 +162,7 @@ run_tests:
                                 addr_stack @a0, frame.img2
                                 movi @a1, 0xFF00FF00
                                 a2 = 20
-                                invoke comp.comp_chroma_key
+                                invoke comp.chroma_key
                                 if r0 ~= 1023 then
                                     r0 = 6
                                 else
@@ -172,7 +172,7 @@ run_tests:
                                     a2 = comp.COMP_ALPHA_OVER
                                     a3 = 255
                                     a4 = 0
-                                    invoke comp.comp_apply_node
+                                    invoke comp.apply_node
                                     t0 = mem8[buf1 + 0]       // pix 0 R == 255
                                     t1 = mem8[buf1 + 6]       // pix 1 B == 255
                                     if t0 ~= 255 then
@@ -186,7 +186,7 @@ run_tests:
                                         a2 = comp.COMP_INVERT
                                         a3 = 0
                                         a4 = 0
-                                        invoke comp.comp_apply_node
+                                        invoke comp.apply_node
                                         t0 = mem8[buf1 + 0]
                                         if t0 ~= 0 then
                                             r0 = 9
@@ -201,7 +201,7 @@ run_tests:
                                             a2 = comp.COMP_COLOR_BALANCE
                                             movi @a3, (150 | (100 << 16) | (50 << 32))
                                             a4 = 0
-                                            invoke comp.comp_apply_node
+                                            invoke comp.apply_node
                                             t0 = mem8[buf1 + 0]     // R ~ 150
                                             t1 = mem8[buf1 + 2]     // B ~ 50
                                             if t0 <=u 140 then
@@ -220,7 +220,7 @@ run_tests:
                                                 a2 = comp.COMP_PIXELATE
                                                 a3 = 4
                                                 a4 = 0
-                                                invoke comp.comp_apply_node
+                                                invoke comp.apply_node
                                                 a0 = 3
                                                 a0 <<= 5
                                                 a0 += 3
@@ -256,7 +256,7 @@ run_tests:
                                                     a2 = comp.COMP_SOBEL_EDGE
                                                     a3 = 0
                                                     a4 = 0
-                                                    invoke comp.comp_apply_node
+                                                    invoke comp.apply_node
                                                     a0 = 16
                                                     a0 <<= 5
                                                     a0 += 16
@@ -284,7 +284,7 @@ run_tests:
                                                         a2 = comp.COMP_WARM_GRADE
                                                         a3 = 50
                                                         a4 = 0
-                                                        invoke comp.comp_apply_node
+                                                        invoke comp.apply_node
                                                         t0 = mem8[buf1 + 0]     // hi R
                                                         t1 = mem8[buf1 + 2]     // hi B
                                                         if t0 <=u t1 then

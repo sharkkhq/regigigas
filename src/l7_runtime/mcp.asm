@@ -83,7 +83,7 @@ assert McpServer.bus == 832
 
 // ---- Contracts ----
 
-contract mcp_init
+contract init
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -91,7 +91,7 @@ contract mcp_init
     stack_net 0
 end
 
-contract mcp_destroy
+contract destroy
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -99,7 +99,7 @@ contract mcp_destroy
     stack_net 0
 end
 
-contract mcp_write_jailed
+contract write_jailed
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -107,7 +107,7 @@ contract mcp_write_jailed
     stack_net 0
 end
 
-contract mcp_export_artifact
+contract export_artifact
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -139,7 +139,7 @@ contract _mcp_export_bvh
     stack_net 0
 end
 
-contract mcp_handle_line
+contract handle_line
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -147,7 +147,7 @@ contract mcp_handle_line
     stack_net 0
 end
 
-contract mcp_run_stdio
+contract run_stdio
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -155,7 +155,7 @@ contract mcp_run_stdio
     stack_net 0
 end
 
-contract mcp_cli_eval
+contract cli_eval
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -473,7 +473,7 @@ _mcp_check_lint_emit:
                     a2 = rid
                     addr @a3, s_ev_lint
                     a4 = 4
-                    invoke pev.preview_bus_emit
+                    invoke pev.bus_emit
                 end
             end
         end
@@ -484,7 +484,7 @@ _mcp_check_lint_emit:
 
 // mcp_init(arg0=*McpServer, arg1=page_size) -> ret0=REGI_OK / error
 align 4
-mcp_init:
+init:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -515,7 +515,7 @@ mcp_init:
                 a0 += McpServer.sess
                 a1 = srv
                 a2 = pgsz
-                invoke ev.eval_session_init
+                invoke ev.session_init
                 if r0 ~= 0 then
                     a0 = srv
                     invoke store.destroy
@@ -526,11 +526,11 @@ mcp_init:
                     a0 += McpServer.fb
                     a1 = 512
                     a2 = 512
-                    invoke studio.studio_fb_init
+                    invoke studio.fb_init
                     if r0 ~= 0 then
                         a0 = srv
                         a0 += McpServer.sess
-                        invoke ev.eval_session_destroy
+                        invoke ev.session_destroy
                         a0 = srv
                         invoke store.destroy
                         r0 = abi0.REGI_ERR_OOM
@@ -542,10 +542,10 @@ mcp_init:
                         if r0 <s 0 then
                             a0 = srv
                             a0 += McpServer.fb
-                            invoke studio.studio_fb_destroy
+                            invoke studio.fb_destroy
                             a0 = srv
                             a0 += McpServer.sess
-                            invoke ev.eval_session_destroy
+                            invoke ev.session_destroy
                             a0 = srv
                             invoke store.destroy
                             r0 = abi0.REGI_ERR_OOM
@@ -566,10 +566,10 @@ mcp_init:
                                 mem64[srv + McpServer.work_base] = a0
                                 a0 = srv
                                 a0 += McpServer.fb
-                                invoke studio.studio_fb_destroy
+                                invoke studio.fb_destroy
                                 a0 = srv
                                 a0 += McpServer.sess
-                                invoke ev.eval_session_destroy
+                                invoke ev.session_destroy
                                 a0 = srv
                                 invoke store.destroy
                                 r0 = abi0.REGI_ERR_IO
@@ -579,11 +579,11 @@ mcp_init:
                                 a1 = r0
                                 a0 = srv
                                 a0 += McpServer.iw
-                                invoke wiw.wal_intent_open
+                                invoke wiw.open
                                 // 7. Init lock-free out-of-band PreviewBus (channels disabled until --preview/--preview-http)
                                 a0 = srv
                                 a0 += McpServer.bus
-                                invoke pev.preview_bus_init
+                                invoke pev.bus_init
                                 r0 = abi0.REGI_OK
                             end
                         end
@@ -596,7 +596,7 @@ mcp_init:
 
 // mcp_destroy(arg0=*McpServer)
 align 4
-mcp_destroy:
+destroy:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         frame save abi.lr, abi.s0, align 16
@@ -605,13 +605,13 @@ mcp_destroy:
 
             a0 = srv
             a0 += McpServer.bus
-            invoke pev.preview_bus_signal_stop
+            invoke pev.bus_signal_stop
             a0 = srv
             a0 += McpServer.bus
-            invoke pev.preview_bus_destroy
+            invoke pev.bus_destroy
             a0 = srv
             a0 += McpServer.iw
-            invoke wiw.wal_intent_close
+            invoke wiw.close
             a0 = mem32[srv + McpServer.root_fd]
             if a0 >s 2 then
                 invoke linux.close
@@ -623,10 +623,10 @@ mcp_destroy:
             end
             a0 = srv
             a0 += McpServer.fb
-            invoke studio.studio_fb_destroy
+            invoke studio.fb_destroy
             a0 = srv
             a0 += McpServer.sess
-            invoke ev.eval_session_destroy
+            invoke ev.session_destroy
             a0 = srv
             invoke store.destroy
         end
@@ -637,7 +637,7 @@ mcp_destroy:
 
 // mcp_write_jailed(arg0=root_fd, arg1=rel_path_ptr, arg2=rel_path_len, arg3=data_ptr, arg4=data_len) -> ret0=REGI_OK / REGI_ERR_IO
 align 4
-mcp_write_jailed:
+write_jailed:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -721,7 +721,7 @@ mcp_write_jailed:
 // mcp_export_artifact(arg0=*McpServer, arg1=*Revision, arg2=spec_ptr, arg3=spec_len, arg4=inline_flag, arg5=*u64 b64_len_out)
 //   -> ret0=REGI_OK / error
 align 4
-mcp_export_artifact:
+export_artifact:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -740,7 +740,7 @@ mcp_export_artifact:
             a0 = rev
             addr_stack @a1, frame.meshes
             a2 = 64
-            invoke ev.eval_collect_meshes
+            invoke ev.collect_meshes
             mem64[stack + frame.mcnt] = r0
 
             if sp_len <u 4 then
@@ -753,7 +753,7 @@ mcp_export_artifact:
                 a2 = mem64[rev + abi0.Revision.revision_id]
                 a3 = sp_ptr
                 a4 = sp_len
-                invoke wiw.wal_intent_log
+                invoke wiw.log
 
                 ext_ptr = sp_ptr
                 ext_ptr += sp_len
@@ -777,7 +777,7 @@ mcp_export_artifact:
                         a2 = 0                  // full path trace (8 spp, 3 bounces, 5-pass A-Trous, AgX)
                         a3 = mem64[srv + McpServer.fb + studio.StudioFb.png_out]
                         movi @a4, 524288
-                        invoke pt.pt_render_meshes_png
+                        invoke pt.render_meshes_png
                     else
                         a0 = sp_ptr
                         a1 = sp_len
@@ -790,7 +790,7 @@ mcp_export_artifact:
                             a2 = 1              // Fast GI preset (4 spp, 2 bounces, 5-pass A-Trous, AgX)
                             a3 = mem64[srv + McpServer.fb + studio.StudioFb.png_out]
                             movi @a4, 524288
-                            invoke pt.pt_render_meshes_png
+                            invoke pt.render_meshes_png
                         else
                             a0 = sp_ptr
                             a1 = sp_len
@@ -803,7 +803,7 @@ mcp_export_artifact:
                                 a2 = 2          // M8 End-to-End Job Recipe: Path Trace -> Compositor -> Sequencer!
                                 a3 = mem64[srv + McpServer.fb + studio.StudioFb.png_out]
                                 movi @a4, 524288
-                                invoke pt.pt_render_meshes_png
+                                invoke pt.render_meshes_png
                             else
                                 // Check if "iso" appears in spec -> single iso view, else 4-view quad!
                                 a0 = sp_ptr
@@ -817,13 +817,13 @@ mcp_export_artifact:
                                     addr_stack @a1, frame.meshes
                                     a2 = mem64[stack + frame.mcnt]
                                     a3 = studio.STUDIO_VIEW_ISO
-                                    invoke studio.studio_render_single_png
+                                    invoke studio.render_single_png
                                 else
                                     a0 = srv
                                     a0 += McpServer.fb
                                     addr_stack @a1, frame.meshes
                                     a2 = mem64[stack + frame.mcnt]
-                                    invoke studio.studio_render_quad_png
+                                    invoke studio.render_quad_png
                                 end
                             end
                         end
@@ -837,7 +837,7 @@ mcp_export_artifact:
                         a1 = sp_ptr
                         a2 = sp_len
                         a3 = mem64[srv + McpServer.fb + studio.StudioFb.png_out]
-                        invoke mcp_write_jailed
+                        invoke write_jailed
                         if r0 == 0 then
                             // Base64-encode PNG for inline MCP image if inline != 0 and png_len <= 512 KiB
                             t0 = mem64[stack + frame.inl]
@@ -881,7 +881,7 @@ mcp_export_artifact:
                         addr_stack @a0, frame.meshes
                         a1 = mem64[stack + frame.mcnt]
                         addr_stack @a2, frame.exp_bb
-                        invoke exp.export_obj
+                        invoke exp.obj
                     else
                         // 3. Check .stl
                         a0 = ext_ptr
@@ -892,7 +892,7 @@ mcp_export_artifact:
                             addr_stack @a0, frame.meshes
                             a1 = mem64[stack + frame.mcnt]
                             addr_stack @a2, frame.exp_bb
-                            invoke exp.export_stl
+                            invoke exp.stl
                         else
                             // 4. Check .glb
                             a0 = ext_ptr
@@ -903,7 +903,7 @@ mcp_export_artifact:
                                 addr_stack @a0, frame.meshes
                                 a1 = mem64[stack + frame.mcnt]
                                 addr_stack @a2, frame.exp_bb
-                                invoke exp.export_glb
+                                invoke exp.glb
                             else
                                 // 5. Check .vox (MagicaVoxel 150)
                                 a0 = ext_ptr
@@ -1047,7 +1047,7 @@ mcp_export_artifact:
                             a3 = mem64[srv + McpServer.work_base]
                             movi @t0, McpScratch.exp
                             a3 += t0
-                            invoke mcp_write_jailed
+                            invoke write_jailed
                         end
                     end
                 end
@@ -1059,7 +1059,7 @@ mcp_export_artifact:
                     a2 = mem64[rev + abi0.Revision.revision_id]
                     a3 = sp_ptr
                     a4 = sp_len
-                    invoke wiw.wal_intent_log
+                    invoke wiw.log
                     r0 = abi0.REGI_OK
                 end
             end
@@ -1305,7 +1305,7 @@ _mcp_export_m9:
                 a0 = mlist
                 a1 = mem64[stack + frame.mcnt]
                 a2 = mem64[stack + frame.exp_bb]
-                invoke blnd.blend_write_meshes
+                invoke blnd.write_meshes
             else
                 // 2. Check .usda (5 bytes)
                 t0 = mem64[stack + frame.sp_l]
@@ -1378,7 +1378,7 @@ _mcp_export_m9:
                         a0 += McpServer.fb
                         a1 = mlist
                         a2 = mem64[stack + frame.mcnt]
-                        invoke studio.studio_render_quad_png
+                        invoke studio.render_quad_png
                         a0 = mem64[srv + McpServer.fb + studio.StudioFb.rgba]
                         movi @a1, 512
                         movi @a2, 512
@@ -1418,7 +1418,7 @@ _mcp_export_m9:
                             a0 += McpServer.fb
                             a1 = mlist
                             a2 = mem64[stack + frame.mcnt]
-                            invoke studio.studio_render_quad_png
+                            invoke studio.render_quad_png
 
                             movi @a0, 3145728               // 3 MiB
                             mem64[stack + frame.m_sz] = a0
@@ -1451,7 +1451,7 @@ _mcp_export_m9:
                                     a1 = sp_p
                                     a2 = mem64[stack + frame.sp_l]
                                     a3 = mem64[stack + frame.m_ptr]
-                                    invoke mcp_write_jailed
+                                    invoke write_jailed
                                     if r0 == 0 then
                                         t0 = 2
                                         mem64[stack + frame.res] = t0
@@ -1478,7 +1478,7 @@ _mcp_export_m9:
 
 // mcp_handle_line(arg0=*McpServer, arg1=line_ptr, arg2=line_len, arg3=*u64 out_ptr_out) -> ret0=resp_len (0=silent)
 align 4
-mcp_handle_line:
+handle_line:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -1714,7 +1714,7 @@ mcp_handle_line:
                                                                 a2 = 0
                                                                 addr @a3, s_ev_eval_tx
                                                                 a4 = 7
-                                                                invoke pev.preview_bus_emit
+                                                                invoke pev.bus_emit
 
                                                                 a0 = srv
                                                                 a0 += McpServer.sess
@@ -1725,7 +1725,7 @@ mcp_handle_line:
                                                                 a2 += t1
                                                                 a3 = mem64[stack + frame.src_len]
                                                                 a4 = tbb
-                                                                invoke ev.eval_script
+                                                                invoke ev.run_script
                                                                 if r0 ~= 0 then
                                                                     t0 = 1
                                                                     mem64[stack + frame.is_err] = t0
@@ -1742,7 +1742,7 @@ mcp_handle_line:
                                                                 a2 = 0
                                                                 addr @a3, s_ev_eval_tx
                                                                 a4 = 7
-                                                                invoke pev.preview_bus_emit
+                                                                invoke pev.bus_emit
                                                             else
                                                                 // Check optional "base" CAS pin
                                                                 movi @t0, store.STORE_ANY_BASE
@@ -1791,7 +1791,7 @@ mcp_handle_line:
                                                                     a2 = 0
                                                                     addr @a3, s_ev_eval
                                                                     a4 = 4
-                                                                    invoke pev.preview_bus_emit
+                                                                    invoke pev.bus_emit
 
                                                                     a0 = srv
                                                                     a0 += McpServer.sess
@@ -1801,7 +1801,7 @@ mcp_handle_line:
                                                                     a2 += t1
                                                                     a3 = mem64[stack + frame.src_len]
                                                                     a4 = tbb
-                                                                    invoke ev.eval_script
+                                                                    invoke ev.run_script
                                                                     if r0 ~= 0 then
                                                                         t0 = 1
                                                                         mem64[stack + frame.is_err] = t0
@@ -1814,7 +1814,7 @@ mcp_handle_line:
                                                                         a2 = 0
                                                                         addr @a3, s_ev_eval
                                                                         a4 = 4
-                                                                        invoke pev.preview_bus_emit
+                                                                        invoke pev.bus_emit
                                                                     else
                                                                         a0 = srv
                                                                         addr_stack @a1, frame.auto_tx
@@ -1828,7 +1828,7 @@ mcp_handle_line:
                                                                             a2 = 0
                                                                             addr @a3, s_ev_eval
                                                                             a4 = 4
-                                                                            invoke pev.preview_bus_emit
+                                                                            invoke pev.bus_emit
                                                                         else
                                                                             mem64[stack + frame.rev_ptr] = r0
                                                                             a2 = mem64[r0 + abi0.Revision.revision_id]
@@ -1837,7 +1837,7 @@ mcp_handle_line:
                                                                             a1 = abi0.EventKind.REVISION_COMMITTED
                                                                             addr @a3, s_ev_eval
                                                                             a4 = 4
-                                                                            invoke pev.preview_bus_emit
+                                                                            invoke pev.bus_emit
                                                                             a0 = mem64[stack + frame.rev_ptr]
                                                                             a2 = mem64[a0 + abi0.Revision.revision_id]
                                                                             a0 = srv
@@ -1850,7 +1850,7 @@ mcp_handle_line:
                                                                             a1 = abi0.EventKind.AGENT_OP_END
                                                                             addr @a3, s_ev_eval
                                                                             a4 = 4
-                                                                            invoke pev.preview_bus_emit
+                                                                            invoke pev.bus_emit
                                                                             // Drain deferred EBR objects from prior epochs
                                                                             t0 = mem64[srv + store.Store.reclaim_epoch]
                                                                             if t0 >=u 1 then
@@ -1901,7 +1901,7 @@ mcp_handle_line:
                                                                                             a2 += t1
                                                                                             a4 = mem64[stack + frame.inl_flag]
                                                                                             addr_stack @a5, frame.b64_len
-                                                                                            invoke mcp_export_artifact
+                                                                                            invoke export_artifact
                                                                                             if r0 ~= 0 then
                                                                                                 t0 = 1
                                                                                                 mem64[stack + frame.is_err] = t0
@@ -1940,7 +1940,7 @@ mcp_handle_line:
                                                     a2 = 0
                                                     addr @a3, s_ev_inspect
                                                     a4 = 7
-                                                    invoke pev.preview_bus_emit
+                                                    invoke pev.bus_emit
 
                                                     a0 = docp
                                                     a1 = mem64[stack + frame.args_tok]
@@ -1987,7 +1987,7 @@ mcp_handle_line:
                                                         movi @t0, McpScratch.exp
                                                         a4 += t0
                                                         movi @a5, 4096
-                                                        invoke topics.topics_lookup
+                                                        invoke topics.lookup
                                                         if r0 ~= 0 then
                                                             a2 := r1
                                                             a1 = r0
@@ -2072,7 +2072,7 @@ mcp_handle_line:
                                                             end
                                                             a0 = mem64[stack + frame.rev_ptr]
                                                             a1 = tbb
-                                                            invoke ev.eval_observe_rev
+                                                            invoke ev.observe_revision
                                                             a0 = mem64[stack + frame.rev_ptr]
                                                             a2 = mem64[a0 + abi0.Revision.revision_id]
                                                             a0 = srv
@@ -2196,7 +2196,7 @@ mcp_handle_line:
                                                                     a0 = mem64[stack + frame.rev_ptr]
                                                                     a1 = tbb
                                                                     a2 = 0
-                                                                    invoke ev.eval_observe_rev
+                                                                    invoke ev.observe_revision
                                                                 end
                                                             end
                                                         end
@@ -2214,7 +2214,7 @@ mcp_handle_line:
                                                     a2 = 0
                                                     addr @a3, s_ev_inspect
                                                     a4 = 7
-                                                    invoke pev.preview_bus_emit
+                                                    invoke pev.bus_emit
                                                 else
                                                     a0 = docp
                                                     a1 = mem64[stack + frame.name_tok]
@@ -2242,7 +2242,7 @@ mcp_handle_line:
                                                                 a2 = 0
                                                                 addr @a3, s_ev_tx_begin
                                                                 a4 = 8
-                                                                invoke pev.preview_bus_emit
+                                                                invoke pev.bus_emit
 
                                                                 t0 = mem32[srv + McpServer.tx_open]
                                                                 if t0 ~= 0 then
@@ -2291,7 +2291,7 @@ mcp_handle_line:
                                                                 a2 = 0
                                                                 addr @a3, s_ev_tx_begin
                                                                 a4 = 8
-                                                                invoke pev.preview_bus_emit
+                                                                invoke pev.bus_emit
                                                             else
                                                                 a0 = docp
                                                                 a1 = mem64[stack + frame.out_arr_tok]
@@ -2304,7 +2304,7 @@ mcp_handle_line:
                                                                     a2 = 0
                                                                     addr @a3, s_ev_commit
                                                                     a4 = 9
-                                                                    invoke pev.preview_bus_emit
+                                                                    invoke pev.bus_emit
 
                                                                     t0 = mem32[srv + McpServer.tx_open]
                                                                     if t0 == 0 then
@@ -2321,7 +2321,7 @@ mcp_handle_line:
                                                                         a2 = 0
                                                                         addr @a3, s_ev_commit
                                                                         a4 = 9
-                                                                        invoke pev.preview_bus_emit
+                                                                        invoke pev.bus_emit
                                                                     else
                                                                         a0 = srv
                                                                         a1 = srv
@@ -2343,7 +2343,7 @@ mcp_handle_line:
                                                                             a2 = 0
                                                                             addr @a3, s_ev_commit
                                                                             a4 = 9
-                                                                            invoke pev.preview_bus_emit
+                                                                            invoke pev.bus_emit
                                                                         else
                                                                             mem64[stack + frame.rev_ptr] = r0
                                                                             a2 = mem64[r0 + abi0.Revision.revision_id]
@@ -2352,7 +2352,7 @@ mcp_handle_line:
                                                                             a1 = abi0.EventKind.REVISION_COMMITTED
                                                                             addr @a3, s_ev_commit
                                                                             a4 = 9
-                                                                            invoke pev.preview_bus_emit
+                                                                            invoke pev.bus_emit
                                                                             a0 = mem64[stack + frame.rev_ptr]
                                                                             a2 = mem64[a0 + abi0.Revision.revision_id]
                                                                             a0 = srv
@@ -2360,7 +2360,7 @@ mcp_handle_line:
                                                                             a1 = abi0.EventKind.AGENT_OP_END
                                                                             addr @a3, s_ev_commit
                                                                             a4 = 9
-                                                                            invoke pev.preview_bus_emit
+                                                                            invoke pev.bus_emit
                                                                             t0 = mem64[srv + store.Store.reclaim_epoch]
                                                                             if t0 >=u 1 then
                                                                                 a0 = srv
@@ -2404,7 +2404,7 @@ mcp_handle_line:
                                                                         a2 = 0
                                                                         addr @a3, s_ev_tx_abort
                                                                         a4 = 8
-                                                                        invoke pev.preview_bus_emit
+                                                                        invoke pev.bus_emit
 
                                                                         t0 = mem32[srv + McpServer.tx_open]
                                                                         if t0 == 0 then
@@ -2435,7 +2435,7 @@ mcp_handle_line:
                                                                         a2 = 0
                                                                         addr @a3, s_ev_tx_abort
                                                                         a4 = 8
-                                                                        invoke pev.preview_bus_emit
+                                                                        invoke pev.bus_emit
                                                                     else
                                                                         a0 = docp
                                                                         a1 = mem64[stack + frame.out_arr_tok]
@@ -2448,7 +2448,7 @@ mcp_handle_line:
                                                                             a2 = 0
                                                                             addr @a3, s_ev_restore
                                                                             a4 = 10
-                                                                            invoke pev.preview_bus_emit
+                                                                            invoke pev.bus_emit
 
                                                                             a0 = docp
                                                                             a1 = mem64[stack + frame.args_tok]
@@ -2468,7 +2468,7 @@ mcp_handle_line:
                                                                                 a2 = 0
                                                                                 addr @a3, s_ev_restore
                                                                                 a4 = 10
-                                                                                invoke pev.preview_bus_emit
+                                                                                invoke pev.bus_emit
                                                                             else
                                                                                 a1 = r0
                                                                                 a0 = docp
@@ -2500,7 +2500,7 @@ mcp_handle_line:
                                                                                     a2 = 0
                                                                                     addr @a3, s_ev_restore
                                                                                     a4 = 10
-                                                                                    invoke pev.preview_bus_emit
+                                                                                    invoke pev.bus_emit
                                                                                 else
                                                                                     mem64[stack + frame.rev_ptr] = r0
                                                                                     a2 = mem64[r0 + abi0.Revision.revision_id]
@@ -2509,7 +2509,7 @@ mcp_handle_line:
                                                                                     a1 = abi0.EventKind.REVISION_COMMITTED
                                                                                     addr @a3, s_ev_restore
                                                                                     a4 = 10
-                                                                                    invoke pev.preview_bus_emit
+                                                                                    invoke pev.bus_emit
                                                                                     a0 = mem64[stack + frame.rev_ptr]
                                                                                     a2 = mem64[a0 + abi0.Revision.revision_id]
                                                                                     a0 = srv
@@ -2517,7 +2517,7 @@ mcp_handle_line:
                                                                                     a1 = abi0.EventKind.AGENT_OP_END
                                                                                     addr @a3, s_ev_restore
                                                                                     a4 = 10
-                                                                                    invoke pev.preview_bus_emit
+                                                                                    invoke pev.bus_emit
                                                                                     t0 = mem64[srv + store.Store.reclaim_epoch]
                                                                                     if t0 >=u 1 then
                                                                                         a0 = srv
@@ -2570,7 +2570,7 @@ mcp_handle_line:
                                                         a2 = 0
                                                         addr @a3, s_ev_export
                                                         a4 = 6
-                                                        invoke pev.preview_bus_emit
+                                                        invoke pev.bus_emit
 
                                                         a0 = docp
                                                         a1 = mem64[stack + frame.args_tok]
@@ -2640,7 +2640,7 @@ mcp_handle_line:
                                                             a3 = mem64[stack + frame.tmp_len]
                                                             a4 = mem64[stack + frame.inl_flag]
                                                             addr_stack @a5, frame.b64_len
-                                                            invoke mcp_export_artifact
+                                                            invoke export_artifact
                                                             if r0 ~= 0 then
                                                                 t0 = 1
                                                                 mem64[stack + frame.is_err] = t0
@@ -2676,7 +2676,7 @@ mcp_handle_line:
                                                         a2 = 0
                                                         addr @a3, s_ev_export
                                                         a4 = 6
-                                                        invoke pev.preview_bus_emit
+                                                        invoke pev.bus_emit
                                                     end
                                                 end
                                             end
@@ -2748,7 +2748,7 @@ mcp_handle_line:
 
 // mcp_run_stdio(arg0=*McpServer) -> ret0=0
 align 4
-mcp_run_stdio:
+run_stdio:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -2790,7 +2790,7 @@ mcp_run_stdio:
                     a0 = srv
                     a1 = mem64[stack + frame.lbuf_p]
                     addr_stack @a3, frame.resp_p
-                    invoke mcp_handle_line
+                    invoke handle_line
                     if r0 >u 0 then
                         a2 = r0
                         a0 = 1
@@ -2812,7 +2812,7 @@ mcp_run_stdio:
 
 // mcp_cli_eval(arg0=*McpServer, arg1=src_ptr, arg2=src_len, arg3=out_path_ptr_or_0, arg4=out_path_len) -> ret0=0 ok / 1 err
 align 4
-mcp_cli_eval:
+cli_eval:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -2844,7 +2844,7 @@ mcp_cli_eval:
             a2 = srcp
             a3 = srcl
             addr_stack @a4, frame.tbb
-            invoke ev.eval_script
+            invoke ev.run_script
             if r0 ~= 0 then
                 // Print error to stdout & abort tx
                 addr_stack @a0, frame.tbb
@@ -2870,7 +2870,7 @@ mcp_cli_eval:
                 a1 = abi0.EventKind.REVISION_COMMITTED
                 addr @a3, s_ev_eval
                 a4 = 4
-                invoke pev.preview_bus_emit
+                invoke pev.bus_emit
                 a0 = mem64[stack + frame.revp]
                 a2 = mem64[a0 + abi0.Revision.revision_id]
                 a0 = srv
@@ -2895,7 +2895,7 @@ mcp_cli_eval:
                     a3 = outl
                     a4 = 0
                     addr_stack @a5, frame.b64_l
-                    invoke mcp_export_artifact
+                    invoke export_artifact
                     if r0 ~= 0 then
                         a0 = 1
                         addr @a1, s_err_io

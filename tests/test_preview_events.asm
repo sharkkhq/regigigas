@@ -70,10 +70,10 @@ run_tests:
             a1 = 4096
             invoke store.init
             a0 = bus
-            invoke pev.preview_bus_init
+            invoke pev.bus_init
             a0 = bus
             a1 = pev.PREVIEW_CHAN_WIN
-            invoke pev.preview_bus_enable_chan
+            invoke pev.bus_enable_channel
             if r0 ~= 0 then
                 r0 = 1
             else
@@ -95,21 +95,21 @@ run_tests:
                 a2 = 0
                 addr @a3, s_op_eval
                 a4 = 4
-                invoke pev.preview_bus_emit
+                invoke pev.bus_emit
 
                 a0 = bus
                 a1 = abi0.EventKind.REVISION_COMMITTED
                 a2 = 1
                 addr @a3, s_op_eval
                 a4 = 4
-                invoke pev.preview_bus_emit
+                invoke pev.bus_emit
 
                 a0 = bus
                 a1 = abi0.EventKind.AGENT_OP_END
                 a2 = 1
                 addr @a3, s_op_eval
                 a4 = 4
-                invoke pev.preview_bus_emit
+                invoke pev.bus_emit
 
                 // Consume -> live_rev == rev1, rev1.refcount == 2, gap_resyncs == 0
                 a0 = ls
@@ -175,7 +175,7 @@ run_tests:
                                         a2 = 3
                                         addr @a3, s_op_eval
                                         a4 = 4
-                                        invoke pev.preview_bus_emit
+                                        invoke pev.bus_emit
                                         t0 = mem64[stack + frame.i]
                                         t0 += 1
                                         mem64[stack + frame.i] = t0
@@ -229,9 +229,9 @@ run_tests:
                                                             r0 = 12
                                                         else
                                                             a0 = bus
-                                                            invoke pev.preview_bus_signal_stop
+                                                            invoke pev.bus_signal_stop
                                                             a0 = bus
-                                                            invoke pev.preview_bus_destroy
+                                                            invoke pev.bus_destroy
                                                             a0 = st
                                                             invoke store.destroy
 
@@ -281,7 +281,7 @@ run_layout_tests:
             invoke store.init
 
             a0 = lay
-            invoke pev.preview_layout_init
+            invoke pev.layout_init
 
             // Verify init defaults: solo=0xFF, dirty=0x1F, split_x/y=0x8000, preset=CLASSIC_QUAD
             t0 = mem8[lay + pev.PreviewLayout.solo_quad]
@@ -311,7 +311,7 @@ run_layout_tests:
                                 // Test PRESET_MODELING
                                 a0 = lay
                                 a1 = pev.PRESET_MODELING
-                                invoke pev.preview_layout_apply_preset
+                                invoke pev.layout_apply_preset
                                 t0 = mem8[lay + pev.QuadSlot.SIZE + pev.QuadSlot.ws_kind]
                                 t1 = mem8[lay + 384 + pev.QuadSlot.ws_kind]
                                 if t0 ~= pev.WS_WIREFRAME then
@@ -322,7 +322,7 @@ run_layout_tests:
                                     // Test PRESET_LOOKDEV
                                     a0 = lay
                                     a1 = pev.PRESET_LOOKDEV
-                                    invoke pev.preview_layout_apply_preset
+                                    invoke pev.layout_apply_preset
                                     t0 = mem8[lay + pev.QuadSlot.SIZE + pev.QuadSlot.ws_kind]
                                     t1 = mem8[lay + 256 + pev.QuadSlot.ws_kind]
                                     if t0 ~= pev.WS_PATHTRACE then
@@ -337,7 +337,7 @@ run_layout_tests:
                                             // Test PRESET_AGENT_DIFF
                                             a0 = lay
                                             a1 = pev.PRESET_AGENT_DIFF
-                                            invoke pev.preview_layout_apply_preset
+                                            invoke pev.layout_apply_preset
                                             t0 = mem8[lay + pev.QuadSlot.src_kind]
                                             t1 = mem8[lay + 256 + pev.QuadSlot.src_kind]
                                             if t0 ~= pev.QSRC_PREV_REV then
@@ -378,7 +378,7 @@ run_layout_tests:
                                                 a3 = pev.WS_PATHTRACE
                                                 a4 = pev.QSRC_PINNED_REV
                                                 a5 = 0
-                                                invoke pev.preview_layout_set_quad
+                                                invoke pev.layout_set_quad
 
                                                 t0 = mem8[lay + pev.PreviewLayout.dirty_mask]
                                                 if t0 ~= 8 then
@@ -389,7 +389,7 @@ run_layout_tests:
                                                     mem8[lay + pev.PreviewLayout.dirty_mask] = t0
                                                     a0 = lay
                                                     a1 = st
-                                                    invoke pev.preview_layout_sync_live
+                                                    invoke pev.layout_sync_live
 
                                                     t0 = mem64[lay + pev.PreviewLayout.live_rev]
                                                     t1 = mem64[stack + frame.rev2]
@@ -410,7 +410,7 @@ run_layout_tests:
                                                                 mem8[lay + pev.PreviewLayout.dirty_mask] = t0
                                                                 a0 = lay
                                                                 a1 = st
-                                                                invoke pev.preview_layout_sync_live
+                                                                invoke pev.layout_sync_live
                                                                 t0 = mem8[lay + pev.PreviewLayout.dirty_mask]
                                                                 if t0 ~= 0 then
                                                                     r0 = 37
@@ -418,21 +418,21 @@ run_layout_tests:
                                                                     // Verify resolve_rev: Q0(PREV)->r1, Q1(LIVE)->r2, Q2(DIFF)->r2, Q3(PINNED)->r0
                                                                     a0 = lay
                                                                     a1 = 0
-                                                                    invoke pev.preview_layout_resolve_rev
+                                                                    invoke pev.layout_resolve_revision
                                                                     t0 = mem64[stack + frame.rev1]
                                                                     if r0 ~= t0 then
                                                                         r0 = 38
                                                                     else
                                                                         a0 = lay
                                                                         a1 = 1
-                                                                        invoke pev.preview_layout_resolve_rev
+                                                                        invoke pev.layout_resolve_revision
                                                                         t0 = mem64[stack + frame.rev2]
                                                                         if r0 ~= t0 then
                                                                             r0 = 39
                                                                         else
                                                                             a0 = lay
                                                                             a1 = 3
-                                                                            invoke pev.preview_layout_resolve_rev
+                                                                            invoke pev.layout_resolve_revision
                                                                             t0 = mem64[stack + frame.rev0]
                                                                             if r0 ~= t0 then
                                                                                 r0 = 40
@@ -444,7 +444,7 @@ run_layout_tests:
                                                                                 a3 = 99
                                                                                 a4 = pev.QSRC_LIVE_HEAD
                                                                                 a5 = 0
-                                                                                invoke pev.preview_layout_set_quad
+                                                                                invoke pev.layout_set_quad
                                                                                 t0 = mem64[stack + frame.rev0]
                                                                                 t1 = mem32[t0 + abi0.Revision.refcount]
                                                                                 if t1 ~= 1 then
@@ -457,14 +457,14 @@ run_layout_tests:
                                                                                     a3 = pev.WS_STUDIO_CLAY
                                                                                     a4 = pev.QSRC_PINNED_REV
                                                                                     a5 = 0
-                                                                                    invoke pev.preview_layout_set_quad
+                                                                                    invoke pev.layout_set_quad
 
                                                                                     a0 = lay
                                                                                     a1 = st
-                                                                                    invoke pev.preview_layout_release_all
+                                                                                    invoke pev.layout_release_all
                                                                                     a0 = lay
                                                                                     a1 = st
-                                                                                    invoke pev.preview_layout_release_all
+                                                                                    invoke pev.layout_release_all
 
                                                                                     t0 = mem64[stack + frame.rev0]
                                                                                     t1 = mem32[t0 + abi0.Revision.refcount]

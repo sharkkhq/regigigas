@@ -645,74 +645,74 @@ bench_main:
             addr @a1, s_human_glb
             a2 = 15
             addr @a3, g_m0
-            invoke iglb.glb_load_file_jailed
+            invoke iglb.load_file_jailed
             movi @a0, sys.AT_FDCWD
             addr @a1, s_human_tex0
             a2 = 26
             addr @a3, g_m0
             a4 = 0
-            invoke iglb.glb_load_png_tex_slot_jailed
+            invoke iglb.load_png_texture_slot_jailed
             movi @a0, sys.AT_FDCWD
             addr @a1, s_human_tex1
             a2 = 17
             addr @a3, g_m0
             a4 = 1
-            invoke iglb.glb_load_png_tex_slot_jailed
+            invoke iglb.load_png_texture_slot_jailed
             movi @a0, sys.AT_FDCWD
             addr @a1, s_clip_glb
             a2 = 27
             addr @a3, g_m0
-            invoke aglb.glb_bind_anim_jailed
+            invoke aglb.bind_anim_jailed
             addr @a0, g_m0
             a1 = mem64[a0 + abi0.EditMesh.name_off]
             movi @t0, fm.F64_PI
             mem64[a1 + abi0.MeshExtra.post_rot_z] = t0
             addr @a0, g_m0
             a1 = 0
-            invoke aglb.glb_tick_mesh_anim
+            invoke aglb.tick_mesh_anim
 
             movi @a0, sys.AT_FDCWD
             addr @a1, s_hair_glb
             a2 = 17
             addr @a3, g_m1
-            invoke iglb.glb_load_file_jailed
+            invoke iglb.load_file_jailed
             movi @a0, sys.AT_FDCWD
             addr @a1, s_hair_tex
             a2 = 21
             addr @a3, g_m1
             a4 = 0
-            invoke iglb.glb_load_png_tex_slot_jailed
+            invoke iglb.load_png_texture_slot_jailed
             movi @a0, sys.AT_FDCWD
             addr @a1, s_clip_glb
             a2 = 27
             addr @a3, g_m1
-            invoke aglb.glb_bind_anim_jailed
+            invoke aglb.bind_anim_jailed
             addr @a0, g_m1
             a1 = mem64[a0 + abi0.EditMesh.name_off]
             movi @t0, fm.F64_PI
             mem64[a1 + abi0.MeshExtra.post_rot_z] = t0
             addr @a0, g_m1
             a1 = 0
-            invoke aglb.glb_tick_mesh_anim
+            invoke aglb.tick_mesh_anim
 
             movi @a0, sys.AT_FDCWD
             addr @a1, s_axe_glb
             a2 = 25
             addr @a3, g_m2
-            invoke iglb.glb_load_file_jailed
+            invoke iglb.load_file_jailed
             movi @a0, sys.AT_FDCWD
             addr @a1, s_axe_tex
             a2 = 23
             addr @a3, g_m2
             a4 = 0
-            invoke iglb.glb_load_png_tex_slot_jailed
+            invoke iglb.load_png_texture_slot_jailed
             addr @a0, g_m2
             addr @a1, g_m0
             addr @a2, s_bone_r
             a3 = 15
-            invoke aglb.glb_attach_to_bone
+            invoke aglb.attach_to_bone
             addr @a0, g_m2
-            invoke aglb.glb_update_attached
+            invoke aglb.update_attached
 
             addr @a0, g_marr
             addr @t0, g_m0
@@ -805,7 +805,7 @@ bench_main:
             addr @a1, g_sinv
             a2 = BENCH_W
             addr_stack @a3, frame.qc
-            invoke studio.studio_cam_from_quad
+            invoke studio.cam_from_quad
 
             addr_stack @a0, frame.qc
             a1 = 64
@@ -823,13 +823,13 @@ bench_main:
             addr @a1, g_sinv
             a2 = BENCH_W
             addr_stack @a3, frame.qc
-            invoke studio.studio_cam_from_quad
+            invoke studio.cam_from_quad
 
             // Init StudioFb (512x512)
             a0 = fb
             a1 = BENCH_W
             a2 = BENCH_H
-            invoke studio.studio_fb_init
+            invoke studio.fb_init
 
             // 2. Render Ground-Truth Triangles (body + 3.2x face close-up)!
             addr_stack @t0, frame.vp
@@ -843,22 +843,22 @@ bench_main:
             invoke epl.clock_monotonic_ns
             mem64[stack + frame.t0_ns] = r0
             a0 = fb
-            invoke studio.studio_clear
+            invoke studio.clear
             a0 = fb
             addr @a1, g_m0
             addr @a2, g_cam_body
             addr_stack @a3, frame.vp
-            invoke studio.studio_draw_mesh_vp
+            invoke studio.draw_mesh_viewport
             a0 = fb
             addr @a1, g_m1
             addr @a2, g_cam_body
             addr_stack @a3, frame.vp
-            invoke studio.studio_draw_mesh_vp
+            invoke studio.draw_mesh_viewport
             a0 = fb
             addr @a1, g_m2
             addr @a2, g_cam_body
             addr_stack @a3, frame.vp
-            invoke studio.studio_draw_mesh_vp
+            invoke studio.draw_mesh_viewport
             invoke epl.clock_monotonic_ns
             a0 := r0
             a1 = mem64[stack + frame.t0_ns]
@@ -873,22 +873,22 @@ bench_main:
             invoke epl.clock_monotonic_ns
             mem64[stack + frame.t0_ns] = r0
             a0 = fb
-            invoke studio.studio_clear
+            invoke studio.clear
             a0 = fb
             addr @a1, g_m0
             addr @a2, g_cam_face
             addr_stack @a3, frame.vp
-            invoke studio.studio_draw_mesh_vp
+            invoke studio.draw_mesh_viewport
             a0 = fb
             addr @a1, g_m1
             addr @a2, g_cam_face
             addr_stack @a3, frame.vp
-            invoke studio.studio_draw_mesh_vp
+            invoke studio.draw_mesh_viewport
             a0 = fb
             addr @a1, g_m2
             addr @a2, g_cam_face
             addr_stack @a3, frame.vp
-            invoke studio.studio_draw_mesh_vp
+            invoke studio.draw_mesh_viewport
             invoke epl.clock_monotonic_ns
             a0 := r0
             a1 = mem64[stack + frame.t0_ns]
@@ -1137,7 +1137,7 @@ bench_main:
             addr @a0, g_esdf
             invoke esdf.destroy
             a0 = fb
-            invoke studio.studio_fb_destroy
+            invoke studio.fb_destroy
             r0 = 0
         end
         ret

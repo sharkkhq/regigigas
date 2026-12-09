@@ -39,7 +39,7 @@ end
 // ---- Contracts ----
 
 // bb_push_f64_short(arg0=*ByteBuf, arg1=f64_bits) -> ret0=1 ok / 0 fail
-contract bb_push_f64_short
+contract push_f64_short
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -49,7 +49,7 @@ end
 
 // io_read_file_jailed(arg0=root_fd, arg1=rel_path, arg2=rel_len, arg3=max_bytes,
 //                     arg4=*u64 out_len, arg5=*u64 out_map_sz) -> ret0=mapped_ptr (0 on err)
-contract io_read_file_jailed
+contract read_file_jailed
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -58,7 +58,7 @@ contract io_read_file_jailed
 end
 
 // glb_parse_chunks(arg0=buf, arg1=blen, arg2=*GlbChunks out) -> ret0=1 ok / 0 fail
-contract glb_parse_chunks
+contract parse_glb_chunks
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -68,7 +68,7 @@ end
 
 // glb_resolve_accessor(arg0=*JsonDoc, arg1=accs_tok_or_neg1, arg2=bvs_tok,
 //                      arg3=acc_idx_or_tok, arg4=def_stride, arg5=*GlbAccInfo out) -> ret0=1 ok / 0 fail
-contract glb_resolve_accessor
+contract resolve_glb_accessor
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -93,7 +93,7 @@ end
 region text_f64
 
 align 4
-bb_push_f64_short:
+push_f64_short:
     do
         let a1 @ abi.arg1, t0 @ abi.t0
         movi @t0, 0x8000000000000000
@@ -112,7 +112,7 @@ end
 region text_fs
 
 align 4
-io_read_file_jailed:
+read_file_jailed:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5
@@ -197,7 +197,7 @@ end
 region text_glb
 
 align 4
-glb_parse_chunks:
+parse_glb_chunks:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -274,7 +274,7 @@ glb_parse_chunks:
     end
 
 align 4
-glb_resolve_accessor:
+resolve_glb_accessor:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5

@@ -170,7 +170,7 @@ assert PreviewLayout.op_label == 552
 
 // ---- Contracts ----
 
-contract preview_bus_init
+contract bus_init
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -178,7 +178,7 @@ contract preview_bus_init
     stack_net 0
 end
 
-contract preview_bus_enable_chan
+contract bus_enable_channel
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -186,7 +186,7 @@ contract preview_bus_enable_chan
     stack_net 0
 end
 
-contract preview_bus_signal_stop
+contract bus_signal_stop
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -194,7 +194,7 @@ contract preview_bus_signal_stop
     stack_net 0
 end
 
-contract preview_bus_destroy
+contract bus_destroy
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -202,7 +202,7 @@ contract preview_bus_destroy
     stack_net 0
 end
 
-contract preview_bus_emit
+contract bus_emit
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -210,7 +210,7 @@ contract preview_bus_emit
     stack_net 0
 end
 
-contract preview_chan_drain_efd
+contract channel_drain_efd
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -218,7 +218,7 @@ contract preview_chan_drain_efd
     stack_net 0
 end
 
-contract preview_chan_pop
+contract channel_pop
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -282,7 +282,7 @@ contract viewer_lease_consume_chan
     stack_net 0
 end
 
-contract preview_layout_init
+contract layout_init
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -290,7 +290,7 @@ contract preview_layout_init
     stack_net 0
 end
 
-contract preview_layout_apply_preset
+contract layout_apply_preset
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -298,7 +298,7 @@ contract preview_layout_apply_preset
     stack_net 0
 end
 
-contract preview_layout_sync_live
+contract layout_sync_live
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -306,7 +306,7 @@ contract preview_layout_sync_live
     stack_net 0
 end
 
-contract preview_layout_set_quad
+contract layout_set_quad
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -314,7 +314,7 @@ contract preview_layout_set_quad
     stack_net 0
 end
 
-contract preview_layout_resolve_rev
+contract layout_resolve_revision
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1, flags
@@ -322,7 +322,7 @@ contract preview_layout_resolve_rev
     stack_net 0
 end
 
-contract preview_layout_release_all
+contract layout_release_all
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -336,7 +336,7 @@ region text
 
 // preview_bus_init(arg0=*PreviewBus)
 align 4
-preview_bus_init:
+bus_init:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0
         frame save abi.lr, abi.s0, align 16
@@ -353,7 +353,7 @@ preview_bus_init:
 
 // preview_bus_enable_chan(arg0=*PreviewBus, arg1=chan_idx 0|1) -> ret0=REGI_OK / error
 align 4
-preview_bus_enable_chan:
+bus_enable_channel:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -420,7 +420,7 @@ preview_bus_enable_chan:
 // preview_bus_signal_stop(arg0=*PreviewBus)
 // Sets atomic stop_flag=1 and wakes all active channel eventfd2 descriptors.
 align 4
-preview_bus_signal_stop:
+bus_signal_stop:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0
@@ -458,7 +458,7 @@ preview_bus_signal_stop:
 
 // preview_bus_destroy(arg0=*PreviewBus)
 align 4
-preview_bus_destroy:
+bus_destroy:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let t0 @ abi.t0
@@ -499,7 +499,7 @@ preview_bus_destroy:
 
 // preview_bus_emit(arg0=*PreviewBus, arg1=kind, arg2=rev_id, arg3=label_ptr, arg4=label_len) -> ret0=seq_no
 align 4
-preview_bus_emit:
+bus_emit:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -602,7 +602,7 @@ preview_bus_emit:
 
 // preview_chan_drain_efd(arg0=*PreviewChan)
 align 4
-preview_chan_drain_efd:
+channel_drain_efd:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         frame save abi.lr, locals(cnt_u64: u64), align 16
@@ -618,7 +618,7 @@ preview_chan_drain_efd:
 
 // preview_chan_pop(arg0=*PreviewChan, arg1=*PreviewEvent out) -> ret0=1 popped / 0 empty
 align 4
-preview_chan_pop:
+channel_pop:
     do
         frame save abi.lr, align 16
             invoke spsc.pop
@@ -802,13 +802,13 @@ viewer_lease_consume_chan:
 
             // Drain eventfd2 counter
             a0 = chn
-            invoke preview_chan_drain_efd
+            invoke channel_drain_efd
 
             // Pop all queued PreviewEvents
             repeat
                 a0 = chn
                 addr_stack @a1, frame.ev
-                invoke preview_chan_pop
+                invoke channel_pop
                 if r0 == 0 then
                     break
                 end
@@ -886,7 +886,7 @@ viewer_lease_consume_chan:
 // Configures all 4 quadrants' ws_kind/src_kind, cam_sync_mask, active_preset, and dirty_mask=0x1F.
 // Preserves live_rev, prev_rev, and all slot.pinned_rev pins intact.
 align 4
-preview_layout_apply_preset:
+layout_apply_preset:
     do
         let lay @ abi.arg0, pid @ abi.arg1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -986,7 +986,7 @@ preview_layout_apply_preset:
 // preview_layout_init(arg0=*PreviewLayout)
 // Zeroes layout, sets solo_quad=0xFF, dirty_mask=0x1F, split_x/y=0x8000, applies PRESET_CLASSIC_QUAD.
 align 4
-preview_layout_init:
+layout_init:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0
 
@@ -1006,7 +1006,7 @@ preview_layout_init:
 
             a0 = lay
             a1 = PRESET_CLASSIC_QUAD
-            invoke preview_layout_apply_preset
+            invoke layout_apply_preset
         end
         ret
     end
@@ -1016,7 +1016,7 @@ preview_layout_init:
 // Marks dirty ONLY quadrants whose source is LIVE_HEAD, PREV_REV, DIFF_VIEW, or OBJECT_ISO
 // when their resolved revision changed.
 align 4
-preview_layout_sync_live:
+layout_sync_live:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -1129,7 +1129,7 @@ preview_layout_sync_live:
                         a1 = st
                         a2 = 0
                         a4 = QSRC_PINNED_REV
-                        invoke preview_layout_set_quad
+                        invoke layout_set_quad
 
                         // Q1 = max(1, head_id - 2)
                         t1 = mem64[nlive + abi0.Revision.revision_id]
@@ -1143,7 +1143,7 @@ preview_layout_sync_live:
                         a1 = st
                         a2 = 1
                         a4 = QSRC_PINNED_REV
-                        invoke preview_layout_set_quad
+                        invoke layout_set_quad
 
                         // Q2 = max(1, head_id - 1)
                         t1 = mem64[nlive + abi0.Revision.revision_id]
@@ -1157,7 +1157,7 @@ preview_layout_sync_live:
                         a1 = st
                         a2 = 2
                         a4 = QSRC_PINNED_REV
-                        invoke preview_layout_set_quad
+                        invoke layout_set_quad
                     end
                 end
             end
@@ -1170,7 +1170,7 @@ preview_layout_sync_live:
 // preview_layout_set_quad(arg0=*PreviewLayout, arg1=*Store, arg2=q_idx, arg3=ws_kind, arg4=src_kind, arg5=rev_id)
 // Clamps indices/kinds, updates slot, acquires/releases slot.pinned_rev as needed, and marks bit q_idx dirty.
 align 4
-preview_layout_set_quad:
+layout_set_quad:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -1251,7 +1251,7 @@ preview_layout_set_quad:
 // preview_layout_resolve_rev(arg0=*PreviewLayout, arg1=q_idx) -> ret0=*Revision
 // Returns effective *Revision for quadrant q_idx with safe fallback to live_rev.
 align 4
-preview_layout_resolve_rev:
+layout_resolve_revision:
     do
         let lay @ abi.arg0, qidx @ abi.arg1, res @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1286,7 +1286,7 @@ preview_layout_resolve_rev:
 // preview_layout_release_all(arg0=*PreviewLayout, arg1=*Store)
 // Idempotently releases live_rev, prev_rev, and all 4 slot.pinned_rev (bounded <= 6 pins, zero leaks).
 align 4
-preview_layout_release_all:
+layout_release_all:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let t0 @ abi.t0

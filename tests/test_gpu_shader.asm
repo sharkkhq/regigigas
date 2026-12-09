@@ -95,20 +95,20 @@ run_tests:
         frame save abi.lr, locals(art: u8[gpk.GpuWfArtifacts.SIZE]), align 16
             // 1. Negative contract check: NULL output pointer rejected by gpu_wf_get_artifacts
             a0 = 0
-            invoke gpk.gpu_wf_get_artifacts
+            invoke gpk.get_artifacts
             t0 = abi0.REGI_ERR_INVAL
             if r0 ~= t0 then
                 r0 = 1
             else
                 // 2. Verify artifacts with NULL out_opt (optional descriptor path)
                 a0 = 0
-                invoke gpk.gpu_wf_verify_artifacts
+                invoke gpk.verify_artifacts
                 if r0 ~= abi0.REGI_OK then
                     r0 = 2
                 else
                     // 3. Verify all 3 assembly-time lowered GPU shader artifacts and populate descriptor
                     addr_stack @a0, frame.art
-                    invoke gpk.gpu_wf_verify_artifacts
+                    invoke gpk.verify_artifacts
                     if r0 ~= abi0.REGI_OK then
                         r0 = 3
                     else

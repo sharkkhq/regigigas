@@ -70,7 +70,7 @@ assert RcAovBuf.SIZE == 64
 
 // ---- Contracts ----
 
-contract rc_rng_seed
+contract rng_seed
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -78,7 +78,7 @@ contract rc_rng_seed
     stack_net 0
 end
 
-contract rc_rng_next_u32
+contract rng_next_u32
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1, abi.arg1, abi.arg2, flags
@@ -86,7 +86,7 @@ contract rc_rng_next_u32
     stack_net 0
 end
 
-contract rc_rng_next_f64
+contract rng_next_f64
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -95,7 +95,7 @@ contract rc_rng_next_f64
 end
 
 // rc_fresnel_schlick(arg0=cos_theta_f64, arg1=f0_f64) -> ret0=F_f64
-contract rc_fresnel_schlick
+contract fresnel_schlick
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -104,7 +104,7 @@ contract rc_fresnel_schlick
 end
 
 // rc_ggx_ndf(arg0=ndoth_f64, arg1=alpha_f64) -> ret0=D_f64
-contract rc_ggx_ndf
+contract ggx_ndf
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -113,7 +113,7 @@ contract rc_ggx_ndf
 end
 
 // rc_ggx_smith_g2(arg0=ndotv_f64, arg1=ndotl_f64, arg2=alpha_f64) -> ret0=G2_f64
-contract rc_ggx_smith_g2
+contract ggx_smith_g2
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -122,7 +122,7 @@ contract rc_ggx_smith_g2
 end
 
 // rc_bsdf_eval_rgb(arg0=*RcMat, arg1=*Vec3 N, arg2=*Vec3 V, arg3=*Vec3 L, arg4=*Vec3 out_rgb) -> ret0=pdf_f64
-contract rc_bsdf_eval_rgb
+contract bsdf_eval_rgb
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -131,7 +131,7 @@ contract rc_bsdf_eval_rgb
 end
 
 // rc_sample_cosine_hemi(arg0=*Vec3 N, arg1=u1_f64, arg2=u2_f64, arg3=*Vec3 out_dir) -> ret0=pdf_f64
-contract rc_sample_cosine_hemi
+contract sample_cosine_hemi
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -140,7 +140,7 @@ contract rc_sample_cosine_hemi
 end
 
 // rc_ocio_agx_channel(arg0=lin_f64) -> ret0=srgb_0_1_f64
-contract rc_ocio_agx_channel
+contract ocio_agx_channel
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -149,7 +149,7 @@ contract rc_ocio_agx_channel
 end
 
 // rc_ocio_lut33_sample(arg0=*f32 lut_33x33x33x3, arg1=*Vec3 in_rgb, arg2=*Vec3 out_rgb)
-contract rc_ocio_lut33_sample
+contract ocio_lut33_sample
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.volatile, flags
@@ -158,7 +158,7 @@ contract rc_ocio_lut33_sample
 end
 
 // rc_denoise_atrous(arg0=*RcAovBuf, arg1=passes 1..5) -> ret0=REGI_OK
-contract rc_denoise_atrous
+contract denoise_atrous
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -167,7 +167,7 @@ contract rc_denoise_atrous
 end
 
 // rc_detect_contours(arg0=*RcAovBuf, arg1=*u8 out_mask_wh, arg2=depth_thresh_f64, arg3=norm_cos_thresh_f64) -> ret0=edge_count
-contract rc_detect_contours
+contract detect_contours
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -181,7 +181,7 @@ region text
 
 // rc_rng_next_u32(arg0=*RcRng) -> ret0=u32
 align 4
-rc_rng_next_u32:
+rng_next_u32:
     do
         let rng @ abi.arg0, old @ abi.arg1, xr @ abi.arg2
         let r0 @ abi.ret0
@@ -227,7 +227,7 @@ rc_rng_next_u32:
 
 // rc_rng_seed(arg0=*RcRng, arg1=seed_u64, arg2=stream_u64)
 align 4
-rc_rng_seed:
+rng_seed:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0, t1 @ abi.t1
@@ -252,18 +252,18 @@ rc_rng_seed:
             a1 *= t0
             mem64[rng + RcRng.state] = a1
             a0 = rng
-            invoke rc_rng_next_u32
+            invoke rng_next_u32
         end
         ret
     end
 
 // rc_rng_next_f64(arg0=*RcRng) -> ret0=f64 in [0, 1)
 align 4
-rc_rng_next_f64:
+rng_next_f64:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, align 16
-            invoke rc_rng_next_u32
+            invoke rng_next_u32
             a0 := r0
             invoke fm.from_i64
             a0 := r0
@@ -277,7 +277,7 @@ rc_rng_next_f64:
 
 // rc_fresnel_schlick(arg0=cos_t, arg1=f0) -> ret0=f0 + (1-f0)*(1-cos_t)^5
 align 4
-rc_fresnel_schlick:
+fresnel_schlick:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -321,7 +321,7 @@ rc_fresnel_schlick:
 
 // rc_ggx_ndf(arg0=ndoth, arg1=alpha) -> ret0=a^2 / (pi * ((ndoth^2)*(a^2 - 1) + 1)^2)
 align 4
-rc_ggx_ndf:
+ggx_ndf:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -367,7 +367,7 @@ rc_ggx_ndf:
 
 // rc_ggx_smith_g2(arg0=ndotv, arg1=ndotl, arg2=alpha) -> ret0=G1(v)*G1(l)
 align 4
-rc_ggx_smith_g2:
+ggx_smith_g2:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
@@ -455,7 +455,7 @@ rc_ggx_smith_g2:
 // rc_bsdf_eval_rgb(arg0=*RcMat, arg1=*Vec3 N, arg2=*Vec3 V, arg3=*Vec3 L, arg4=*Vec3 out_rgb) -> ret0=pdf_f64
 // Evaluates physically-based (1-metallic)*Lambert + Cook-Torrance GGX specular BRDF (energy conserving!).
 align 4
-rc_bsdf_eval_rgb:
+bsdf_eval_rgb:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -541,13 +541,13 @@ rc_bsdf_eval_rgb:
                 // D * G2 / (4 * ndotv * ndotl)
                 a0 = mem64[stack + frame.ndoth]
                 a1 = mem64[stack + frame.alpha]
-                invoke rc_ggx_ndf
+                invoke ggx_ndf
                 mem64[stack + frame.spec_dg] = r0
 
                 a0 = mem64[stack + frame.ndotv]
                 a1 = mem64[stack + frame.ndotl]
                 a2 = mem64[stack + frame.alpha]
-                invoke rc_ggx_smith_g2
+                invoke ggx_smith_g2
                 a0 := r0
                 a1 = mem64[stack + frame.spec_dg]
                 invoke fm.mul
@@ -590,7 +590,7 @@ rc_bsdf_eval_rgb:
                 invoke fm.add
                 a1 = r0
                 a0 = mem64[stack + frame.vdoth]
-                invoke rc_fresnel_schlick
+                invoke fresnel_schlick
                 mem64[stack + frame.fr] = r0
                 a1 = r0
                 movi @a0, RC_F64_ONE
@@ -625,7 +625,7 @@ rc_bsdf_eval_rgb:
                 invoke fm.add
                 a1 = r0
                 a0 = mem64[stack + frame.vdoth]
-                invoke rc_fresnel_schlick
+                invoke fresnel_schlick
                 mem64[stack + frame.fr] = r0
                 a1 = r0
                 movi @a0, RC_F64_ONE
@@ -660,7 +660,7 @@ rc_bsdf_eval_rgb:
                 invoke fm.add
                 a1 = r0
                 a0 = mem64[stack + frame.vdoth]
-                invoke rc_fresnel_schlick
+                invoke fresnel_schlick
                 mem64[stack + frame.fr] = r0
                 a1 = r0
                 movi @a0, RC_F64_ONE
@@ -694,7 +694,7 @@ rc_bsdf_eval_rgb:
 
 // rc_sample_cosine_hemi(arg0=*Vec3 N, arg1=u1, arg2=u2, arg3=*Vec3 out_dir) -> ret0=pdf_f64
 align 4
-rc_sample_cosine_hemi:
+sample_cosine_hemi:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -857,7 +857,7 @@ rc_sample_cosine_hemi:
 // rc_ocio_agx_channel(arg0=lin_f64) -> ret0=srgb_0_1_f64
 // ACES/AgX-style filmic S-curve + sRGB gamma OETF (monotonic, C1, preserves highlights without hard clipping!)
 align 4
-rc_ocio_agx_channel:
+ocio_agx_channel:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -937,7 +937,7 @@ rc_ocio_agx_channel:
 // rc_ocio_lut33_sample(arg0=*f32 lut_33x33x33x3, arg1=*Vec3 in_rgb, arg2=*Vec3 out_rgb)
 // Exact 33^3 trilinear 3D LUT lookup with domain clamping [0, 1]^3.
 align 4
-rc_ocio_lut33_sample:
+ocio_lut33_sample:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -1125,7 +1125,7 @@ rc_ocio_lut33_sample:
 // 3x3 B-spline separable weights [0.25, 0.5, 0.25] x [0.25, 0.5, 0.25], strides 1,2,4,8,16,
 // edge-stopping weights on albedo + normal + depth! Ping-pongs between beauty & tmp_rgb with 0 heap allocs.
 align 4
-rc_denoise_atrous:
+denoise_atrous:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -1589,7 +1589,7 @@ rc_denoise_atrous:
 
 // rc_detect_contours(arg0=*RcAovBuf, arg1=*u8 out_mask, arg2=depth_thresh_f64, arg3=norm_cos_thresh_f64) -> ret0=edge_count
 align 4
-rc_detect_contours:
+detect_contours:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0

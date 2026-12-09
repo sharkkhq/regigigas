@@ -98,7 +98,7 @@ assert EvalCur.SIZE == 32
 
 // ---- Contracts ----
 
-contract eval_session_init
+contract session_init
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -106,7 +106,7 @@ contract eval_session_init
     stack_net 0
 end
 
-contract eval_session_destroy
+contract session_destroy
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -114,7 +114,7 @@ contract eval_session_destroy
     stack_net 0
 end
 
-contract eval_collect_meshes
+contract collect_meshes
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -122,7 +122,7 @@ contract eval_collect_meshes
     stack_net 0
 end
 
-contract eval_observe_rev
+contract observe_revision
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -130,7 +130,7 @@ contract eval_observe_rev
     stack_net 0
 end
 
-contract eval_script
+contract run_script
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -374,7 +374,7 @@ _span_eq_lit:
 
 // eval_session_init(arg0=*EvalSession, arg1=*Store, arg2=page_size) -> ret0=REGI_OK / error
 align 4
-eval_session_init:
+session_init:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -430,7 +430,7 @@ eval_session_init:
 
 // eval_session_destroy(arg0=*EvalSession)
 align 4
-eval_session_destroy:
+session_destroy:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -542,7 +542,7 @@ eval_session_destroy:
 
 // eval_collect_meshes(arg0=*Revision, arg1=**EditMesh out_arr, arg2=max_cnt) -> ret0=count
 align 4
-eval_collect_meshes:
+collect_meshes:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -595,7 +595,7 @@ eval_collect_meshes:
 
 // eval_observe_rev(arg0=*Revision, arg1=*ByteBuf out_bb, arg2=is_lint_u64) -> ret0=REGI_OK
 align 4
-eval_observe_rev:
+observe_revision:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -771,7 +771,7 @@ eval_observe_rev:
                     invoke bb.push_bytes
                     a1 = mem64[leaf + abi0.MeshInvariants.volume]
                     a0 = outb
-                    invoke iou.bb_push_f64_short
+                    invoke iou.push_f64_short
 
                     a0 = outb
                     a1 = 10
@@ -868,7 +868,7 @@ eval_observe_rev:
                         invoke bb.push_bytes
                         a0 = outb
                         a1 = mem64[stack + frame.i0]
-                        invoke iou.bb_push_f64_short
+                        invoke iou.push_f64_short
                         a0 = outb
                         a1 = 10
                         invoke bb.push_u8
@@ -2588,7 +2588,7 @@ _eval_try_m5_op:
                                                     a2 = mem64[stack + frame.v1]
                                                     a3 = mp
                                                     a4 = mem64[stack + frame.v2]
-                                                    invoke iglb.glb_load_png_tex_slot_jailed
+                                                    invoke iglb.load_png_texture_slot_jailed
                                                     matched = r0
                                                 end
                                             else
@@ -2658,7 +2658,7 @@ _eval_try_m5_op:
                                                             a1 += t0
                                                             a2 = mem64[stack + frame.v1]
                                                             a4 = mp
-                                                            invoke aglb.glb_apply_anim_jailed
+                                                            invoke aglb.apply_anim_jailed
                                                             matched = r0
                                                         end
                                                     end
@@ -2706,7 +2706,7 @@ _eval_try_m5_op:
                                                             t0 = mem64[stack + frame.v0]
                                                             a1 += t0
                                                             a3 = mp
-                                                            invoke aglb.glb_bind_anim_retarget_jailed
+                                                            invoke aglb.bind_anim_retarget_jailed
                                                             matched = r0
                                                         end
                                                     else
@@ -3723,7 +3723,7 @@ _eval_make_m7_prim:
 
 // eval_script(arg0=*EvalSession, arg1=*StoreTx, arg2=src_ptr, arg3=src_len, arg4=*ByteBuf out_bb) -> ret0=REGI_OK / error
 align 4
-eval_script:
+run_script:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -3817,7 +3817,7 @@ eval_script:
                         mem64[a0 + abi0.Revision.root_trie_ptr] = t0
                         a1 = outb
                         a2 = 0
-                        invoke eval_observe_rev
+                        invoke observe_revision
                     else
                         a0 = mem64[stack + frame.kw_p]
                         a1 = mem64[stack + frame.kw_l]
@@ -3833,7 +3833,7 @@ eval_script:
                             mem64[a0 + abi0.Revision.root_trie_ptr] = t0
                             a1 = outb
                             a2 = 1
-                            invoke eval_observe_rev
+                            invoke observe_revision
                         else
                             a0 = mem64[stack + frame.kw_p]
                             a1 = mem64[stack + frame.kw_l]
@@ -3935,7 +3935,7 @@ eval_script:
                             invoke bb.push_bytes
                             a0 = outb
                             a1 = mem64[stack + frame.arg_v1]
-                            invoke iou.bb_push_f64_short
+                            invoke iou.push_f64_short
                             a0 = outb
                             a1 = 10
                             invoke bb.push_u8
@@ -4270,7 +4270,7 @@ eval_script:
                                         a1 += t0
                                         a2 = mem64[stack + frame.tmp_b]
                                         a3 = mp
-                                        invoke iglb.glb_load_file_jailed
+                                        invoke iglb.load_file_jailed
                                         if r0 ~= 0 then
                                             mem64[stack + frame.status] = r0
                                             break
@@ -5166,7 +5166,7 @@ eval_script:
                                     a2 += t0
                                     a0 = mp
                                     a1 = mem64[stack + frame.tmp_a]
-                                    invoke aglb.glb_attach_to_bone
+                                    invoke aglb.attach_to_bone
                                     if r0 ~= 0 then
                                         mem64[stack + frame.status] = r0
                                         break

@@ -43,7 +43,7 @@ assert IntentWal.SIZE == 80
 
 // ---- Contracts ----
 
-contract wal_intent_open
+contract open
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -51,7 +51,7 @@ contract wal_intent_open
     stack_net 0
 end
 
-contract wal_intent_close
+contract close
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -59,7 +59,7 @@ contract wal_intent_close
     stack_net 0
 end
 
-contract wal_intent_log
+contract log
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -89,7 +89,7 @@ region text
 // Creates .regigigas/, opens .regigigas/intent.wal, recovers valid CRC32C records,
 // truncates torn tails, detects incomplete PREPARED intents, and unlinks any stale temp file.
 align 4
-wal_intent_open:
+open:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -251,7 +251,7 @@ wal_intent_open:
 
 // wal_intent_close(arg0=*IntentWal)
 align 4
-wal_intent_close:
+close:
     do
         let a0 @ abi.arg0, t0 @ abi.t0
         frame save abi.lr, abi.s0, align 16
@@ -270,7 +270,7 @@ wal_intent_close:
 
 // wal_intent_log(arg0=*IntentWal, arg1=phase, arg2=rev_id, arg3=path_ptr, arg4=path_len) -> ret0=REGI_OK / error
 align 4
-wal_intent_log:
+log:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0

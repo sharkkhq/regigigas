@@ -131,7 +131,7 @@ assert PtScene.SIZE == 4160
 
 // ---- Contracts ----
 
-contract pt_scene_init
+contract init
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -139,7 +139,7 @@ contract pt_scene_init
     stack_net 0
 end
 
-contract pt_scene_destroy
+contract destroy
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -147,7 +147,7 @@ contract pt_scene_destroy
     stack_net 0
 end
 
-contract pt_scene_build_bvh
+contract build_bvh
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -189,7 +189,7 @@ contract _pt_hit_tri_one
     stack_net 0
 end
 
-contract pt_scene_add_mesh
+contract add_mesh
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -197,7 +197,7 @@ contract pt_scene_add_mesh
     stack_net 0
 end
 
-contract pt_scene_add_sdf
+contract add_sdf
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -205,7 +205,7 @@ contract pt_scene_add_sdf
     stack_net 0
 end
 
-contract pt_scene_add_voxel
+contract add_voxel
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -233,7 +233,7 @@ end
 
 // pt_sdf_trace_exit(arg0=*PtRay, arg1=*RayInstance, arg2=t_max) -> ret0=t_exit_f64
 // Certified first boundary exit distance along a ray starting INSIDE a negative-SDF scattering medium!
-contract pt_sdf_trace_exit
+contract sdf_trace_exit
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -251,7 +251,7 @@ contract _pt_hit_voxel
 end
 
 // pt_trace_closest(arg0=*PtScene, arg1=*PtRay, arg2=t_min, arg3=t_max, arg4=*PtHit out_hit) -> ret0=1 hit / 0 miss
-contract pt_trace_closest
+contract trace_closest
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -264,7 +264,7 @@ region text
 // ---- 1. Scene Construction ----
 
 align 4
-pt_scene_init:
+init:
     do
         let a1 @ abi.arg1
         frame save abi.lr, align 16
@@ -276,7 +276,7 @@ pt_scene_init:
 
 // pt_scene_destroy(arg0=*PtScene) — frees BVH pool cleanly
 align 4
-pt_scene_destroy:
+destroy:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let t0 @ abi.t0
@@ -839,7 +839,7 @@ _pt_bvh2_build:
 // pt_scene_build_bvh(arg0=*PtScene) -> ret0=REGI_OK|err
 // Builds flat BVH2 TLAS (<=2 insts/leaf) + per-mesh BVH2 BLAS (<=4 tris/leaf) in a single mmap pool!
 align 4
-pt_scene_build_bvh:
+build_bvh:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -851,7 +851,7 @@ pt_scene_build_bvh:
 
             // Free any previous BVH pool
             a0 = sc
-            invoke pt_scene_destroy
+            invoke destroy
 
             t0 = mem32[sc + PtScene.inst_count]
             mem64[stack + frame.ninst] = t0
@@ -934,7 +934,7 @@ pt_scene_build_bvh:
                     invoke linux.mmap_anon
                     if r0 <s 0 then
                         a0 = sc
-                        invoke pt_scene_destroy
+                        invoke destroy
                         r0 = abi0.REGI_ERR_OOM
                     else
                         mem64[stack + frame.scr_p] = r0
@@ -1167,7 +1167,7 @@ pt_scene_build_bvh:
         ret
     end
 align 4
-pt_scene_add_mesh:
+add_mesh:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -1239,7 +1239,7 @@ pt_scene_add_mesh:
 
 // pt_scene_add_sdf(arg0=*PtScene, arg1=*tv.DistanceField, arg2=mat_id, arg3=*Vec3 offset_or_0, arg4=sigma_t_f32_bits_or_0) -> ret0=inst_idx or -1
 align 4
-pt_scene_add_sdf:
+add_sdf:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -1374,7 +1374,7 @@ pt_scene_add_sdf:
 
 // pt_scene_add_voxel(arg0=*PtScene, arg1=*bt.BrickTree, arg2=mat_id, arg3=*Vec3 origin_or_0, arg4=grid_dim_u32) -> ret0=inst_idx or -1
 align 4
-pt_scene_add_voxel:
+add_voxel:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
@@ -2371,7 +2371,7 @@ _pt_hit_sdf:
 // pt_sdf_trace_exit(arg0=*PtRay, arg1=*RayInstance, arg2=t_max) -> ret0=t_exit_f64
 // Certified exact first boundary exit distance along a ray starting INSIDE a negative-SDF medium (traces -d(p))!
 align 4
-pt_sdf_trace_exit:
+sdf_trace_exit:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -3008,7 +3008,7 @@ _pt_hit_voxel:
 
 // pt_trace_closest(arg0=*PtScene, arg1=*PtRay, arg2=t_min, arg3=t_max, arg4=*PtHit out) -> ret0=1 hit / 0 miss
 align 4
-pt_trace_closest:
+trace_closest:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1

@@ -23,7 +23,7 @@ GLB_MAX_JOINTS      = 256
 // ---- Contracts ----
 
 // glb_import_mesh(arg0=*u8 data, arg1=len, arg2=*EditMesh out_mesh) -> ret0=REGI_OK|err
-contract glb_import_mesh
+contract import_mesh
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -32,7 +32,7 @@ contract glb_import_mesh
 end
 
 // glb_load_file_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=*EditMesh out_mesh) -> ret0=REGI_OK|err
-contract glb_load_file_jailed
+contract load_file_jailed
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -41,7 +41,7 @@ contract glb_load_file_jailed
 end
 
 // glb_load_png_tex_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=*EditMesh mesh) -> ret0=REGI_OK|err
-contract glb_load_png_tex_jailed
+contract load_png_texture_jailed
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -50,7 +50,7 @@ contract glb_load_png_tex_jailed
 end
 
 // glb_load_png_tex_slot_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=*EditMesh mesh, arg4=mat_slot_0_to_3) -> ret0=REGI_OK|err
-contract glb_load_png_tex_slot_jailed
+contract load_png_texture_slot_jailed
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -84,7 +84,7 @@ region text
 
 // ---- 1. glTF 2.0 .glb Binary Mesh + UV + Skin Importer ----
 align 4
-glb_import_mesh:
+import_mesh:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -107,7 +107,7 @@ glb_import_mesh:
             mem64[stack + frame.sjoints_t] = t0
 
             addr_stack @a2, frame.chunks
-            invoke iou.glb_parse_chunks
+            invoke iou.parse_glb_chunks
             if r0 ~= 0 then
                 addr_stack @t1, frame.chunks
                 t0 = mem64[t1 + iou.GlbChunks.bin_ptr]
@@ -193,7 +193,7 @@ glb_import_mesh:
                                                                     a2 = mem64[stack + frame.bvs_t]
                                                                     a4 = 64
                                                                     addr_stack @a5, frame.abuf
-                                                                    invoke iou.glb_resolve_accessor
+                                                                    invoke iou.resolve_glb_accessor
                                                                     addr_stack @t0, frame.abuf
                                                                     r0 = mem64[t0 + iou.GlbAccInfo.count]
                                                                     if r0 >u GLB_MAX_JOINTS then
@@ -321,7 +321,7 @@ glb_import_mesh:
                                                                         a3 = mem64[stack + frame.ibm_acc]
                                                                         a4 = 64
                                                                         addr_stack @a5, frame.abuf
-                                                                        invoke iou.glb_resolve_accessor
+                                                                        invoke iou.resolve_glb_accessor
                                                                         addr_stack @t0, frame.abuf
                                                                         a1 = mem64[t0 + 0]
                                                                         a2 = mem64[stack + frame.jcnt]
@@ -546,7 +546,7 @@ glb_import_mesh:
                                                                             a3 = t0
                                                                             a4 = 12
                                                                             addr_stack @a5, frame.abuf
-                                                                            invoke iou.glb_resolve_accessor
+                                                                            invoke iou.resolve_glb_accessor
                                                                             addr_stack @t0, frame.abuf
                                                                             t0 = mem64[t0 + iou.GlbAccInfo.count]
                                                                             mem64[stack + frame.vcnt] = t0
@@ -591,7 +591,7 @@ glb_import_mesh:
                                                                                 a3 = mem64[stack + frame.pos_acc]
                                                                                 a4 = 12
                                                                                 addr_stack @a5, frame.abuf
-                                                                                invoke iou.glb_resolve_accessor
+                                                                                invoke iou.resolve_glb_accessor
 
                                                                                 t0 = 0
                                                                                 mem64[stack + frame.vi] = t0
@@ -663,7 +663,7 @@ glb_import_mesh:
                                                                                         a3 = t0
                                                                                         a4 = 8
                                                                                         addr_stack @a5, frame.abuf
-                                                                                        invoke iou.glb_resolve_accessor
+                                                                                        invoke iou.resolve_glb_accessor
                                                                                         t0 = 0
                                                                                         mem64[stack + frame.vi] = t0
                                                                                         t1 = mem64[stack + frame.vcnt]
@@ -703,7 +703,7 @@ glb_import_mesh:
                                                                                         a3 = t0
                                                                                         a4 = 0
                                                                                         addr_stack @a5, frame.abuf
-                                                                                        invoke iou.glb_resolve_accessor
+                                                                                        invoke iou.resolve_glb_accessor
                                                                                         addr_stack @a2, frame.abuf
                                                                                         a0 = mem64[a2 + iou.GlbAccInfo.comp_type]
                                                                                         movi @a1, 5121              // UNSIGNED_BYTE
@@ -788,7 +788,7 @@ glb_import_mesh:
                                                                                         a3 = t0
                                                                                         a4 = 16
                                                                                         addr_stack @a5, frame.abuf
-                                                                                        invoke iou.glb_resolve_accessor
+                                                                                        invoke iou.resolve_glb_accessor
                                                                                         t0 = 0
                                                                                         t1 = mem64[stack + frame.vcnt]
                                                                                         while t0 <u t1 do
@@ -828,7 +828,7 @@ glb_import_mesh:
                                                                                     a3 = t0
                                                                                     a4 = 2
                                                                                     addr_stack @a5, frame.abuf
-                                                                                    invoke iou.glb_resolve_accessor
+                                                                                    invoke iou.resolve_glb_accessor
 
                                                                                     t0 = 0
                                                                                     mem64[stack + frame.vi] = t0
@@ -1008,7 +1008,7 @@ glb_import_mesh:
 
 // ---- 2. Jailed Read-Only .glb Loader ----
 align 4
-glb_load_file_jailed:
+load_file_jailed:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -1021,14 +1021,14 @@ glb_load_file_jailed:
             movi @a3, 16777216
             addr_stack @a4, frame.nread
             addr_stack @a5, frame.m_sz
-            invoke iou.io_read_file_jailed
+            invoke iou.read_file_jailed
             if r0 ~= 0 then
                 mem64[stack + frame.m_p] = r0
                 a0 := r0
                 a1 = mem64[stack + frame.nread]
                 if a1 >=u 28 then
                     a2 = mp
-                    invoke glb_import_mesh
+                    invoke import_mesh
                     res = r0
                 end
                 a0 = mem64[stack + frame.m_p]
@@ -1042,18 +1042,18 @@ glb_load_file_jailed:
 
 // ---- 3. Jailed Read-Only Multi-Material PNG Texture Loader (Slots 0..3) via std/gfx/png.asm! ----
 align 4
-glb_load_png_tex_jailed:
+load_png_texture_jailed:
     do
         let a4 @ abi.arg4
         frame save abi.lr, align 16
             a4 = 0
-            invoke glb_load_png_tex_slot_jailed
+            invoke load_png_texture_slot_jailed
         end
         ret
     end
 
 align 4
-glb_load_png_tex_slot_jailed:
+load_png_texture_slot_jailed:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -1074,7 +1074,7 @@ glb_load_png_tex_slot_jailed:
                 movi @a3, 8388608       // 8 MiB PNG cap
                 addr_stack @a4, frame.nread
                 addr_stack @a5, frame.m_sz
-                invoke iou.io_read_file_jailed
+                invoke iou.read_file_jailed
                 if r0 ~= 0 then
                     mem64[stack + frame.m_p] = r0
                     a0 = mem64[stack + frame.nread]

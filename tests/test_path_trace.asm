@@ -71,7 +71,7 @@ run_tests:
             addr @tree, g_tree
 
             a0 = sc
-            invoke bvh.pt_scene_init
+            invoke bvh.init
 
             // ---- Setup 5 PBR Materials ----
             // Mat 0: Matte warm studio floor (0.65, 0.63, 0.60, met=0, rough=0.8)
@@ -153,7 +153,7 @@ run_tests:
             a0 = sc
             a1 = msh
             a2 = 0
-            invoke bvh.pt_scene_add_mesh
+            invoke bvh.add_mesh
 
             // ---- Instance 1: Tri-Mesh Gold Cube (1.4^3 at (-2.1, 0.2, -0.3)) ----
             addr @msh, g_cube
@@ -170,7 +170,7 @@ run_tests:
             a0 = sc
             a1 = msh
             a2 = 1
-            invoke bvh.pt_scene_add_mesh
+            invoke bvh.add_mesh
 
             // ---- Instance 2: Analytic SDF Smooth-Blended Copper Torus + Sphere at (0, 0, 0) ----
             addr_stack @a0, frame.df1
@@ -217,7 +217,7 @@ run_tests:
             a2 = 2
             a3 = 0
             a4 = 0
-            invoke bvh.pt_scene_add_sdf
+            invoke bvh.add_sdf
 
             // ---- Instance 3: Translucent Teal Scattering SDF Sphere (r=0.85, sigma_t=1.2) at (+2.1, -0.2, -0.15) ----
             addr_stack @a0, frame.df2
@@ -258,7 +258,7 @@ run_tests:
             a2 = 3
             addr_stack @a3, frame.off
             movi @a4, 0x3F99999A                    // sigma_t = 1.2f (Exit-Bounded Woodcock!)
-            invoke bvh.pt_scene_add_sdf
+            invoke bvh.add_sdf
 
             // ---- Instance 4: Sparse Voxel BrickTree 3-step stair block at (-0.6, -2.0, -1.0) ----
             a0 = tree
@@ -314,7 +314,7 @@ run_tests:
             a2 = 4
             addr_stack @a3, frame.off
             a4 = 4
-            invoke bvh.pt_scene_add_voxel
+            invoke bvh.add_voxel
 
             // ---- Configure 256x256 @ 8 spp, 3 bounces, 5-pass A-Trous Denoiser, AgX PNG ----
             addr_stack @a0, frame.cfg
@@ -366,13 +366,13 @@ run_tests:
             mem64[a0 + pt.PtConfig.light_radius] = t0
 
             a0 = sc
-            invoke bvh.pt_scene_build_bvh
+            invoke bvh.build_bvh
 
             a0 = sc
             addr_stack @a1, frame.cfg
             addr @a2, g_png_out
             movi @a3, 524288
-            invoke pt.pt_render_png
+            invoke pt.render_png
             if r1 ~= abi0.REGI_OK then
                 r0 = 1
             else
@@ -398,7 +398,7 @@ run_tests:
                 end
 
                 a0 = sc
-                invoke bvh.pt_scene_destroy
+                invoke bvh.destroy
                 addr @a0, g_floor
                 invoke em.free
                 addr @a0, g_cube

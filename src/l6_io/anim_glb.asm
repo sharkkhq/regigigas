@@ -96,7 +96,7 @@ ANIM_F64_EPS12      = 0x3D719799812DEA11    // 1e-12 dt / quaternion norm guard
 // ---- Contracts ----
 
 // Public: glb_apply_anim_buf(arg0=*u8 anim_glb_data, arg1=anim_len, arg2=time_sec_f64, arg3=*EditMesh mesh) -> ret0=REGI_OK|err
-contract glb_apply_anim_buf
+contract apply_anim_buffer
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -105,7 +105,7 @@ contract glb_apply_anim_buf
 end
 
 // Public: glb_apply_anim_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=time_sec_f64, arg4=*EditMesh mesh) -> ret0=REGI_OK|err
-contract glb_apply_anim_jailed
+contract apply_anim_jailed
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -114,7 +114,7 @@ contract glb_apply_anim_jailed
 end
 
 // Public: glb_bind_anim_ex_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=*EditMesh mesh, arg4=retarget_flag) -> ret0=REGI_OK|err
-contract glb_bind_anim_ex_jailed
+contract bind_anim_ex_jailed
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -123,7 +123,7 @@ contract glb_bind_anim_ex_jailed
 end
 
 // Public: glb_bind_anim_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=*EditMesh mesh) -> ret0=REGI_OK|err
-contract glb_bind_anim_jailed
+contract bind_anim_jailed
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -132,7 +132,7 @@ contract glb_bind_anim_jailed
 end
 
 // Public: glb_bind_anim_retarget_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=*EditMesh mesh) -> ret0=REGI_OK|err
-contract glb_bind_anim_retarget_jailed
+contract bind_anim_retarget_jailed
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -141,7 +141,7 @@ contract glb_bind_anim_retarget_jailed
 end
 
 // Public: glb_tick_mesh_anim_into_wm(arg0=*EditMesh mesh, arg1=time_sec_f64, arg2=*f64 out_vx, arg3=*f64 out_vy, arg4=*f64 out_vz, arg5=*f64 out_wm_or_0) -> ret0=REGI_OK|err
-contract glb_tick_mesh_anim_into_wm
+contract tick_mesh_anim_into_wm
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -150,7 +150,7 @@ contract glb_tick_mesh_anim_into_wm
 end
 
 // Public: glb_tick_mesh_anim_into(arg0=*EditMesh mesh, arg1=time_sec_f64, arg2=*f64 out_vx, arg3=*f64 out_vy, arg4=*f64 out_vz) -> ret0=REGI_OK|err
-contract glb_tick_mesh_anim_into
+contract tick_mesh_anim_into
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -159,7 +159,7 @@ contract glb_tick_mesh_anim_into
 end
 
 // Public: glb_tick_mesh_anim(arg0=*EditMesh mesh, arg1=time_sec_f64) -> ret0=REGI_OK|err
-contract glb_tick_mesh_anim
+contract tick_mesh_anim
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -186,7 +186,7 @@ contract _anim_eval_cache
 end
 
 // Public: glb_attach_to_bone(arg0=*EditMesh child, arg1=*EditMesh parent, arg2=bone_name_ptr, arg3=bone_name_len) -> ret0=REGI_OK|err
-contract glb_attach_to_bone
+contract attach_to_bone
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -195,7 +195,7 @@ contract glb_attach_to_bone
 end
 
 // Public: glb_update_attached_wm(arg0=*EditMesh child, arg1=*f64 parent_wm_override_or_0) -> ret0=REGI_OK
-contract glb_update_attached_wm
+contract update_attached_wm
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -204,7 +204,7 @@ contract glb_update_attached_wm
 end
 
 // Public: glb_update_attached(arg0=*EditMesh child) -> ret0=REGI_OK
-contract glb_update_attached
+contract update_attached
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -1047,7 +1047,7 @@ _anim_skin_mesh:
 
 // ---- Public 1: glb_apply_anim_buf(arg0=*u8 anim_glb_data, arg1=anim_len, arg2=time_sec_f64, arg3=*EditMesh mesh) -> ret0=REGI_OK|err ----
 align 4
-glb_apply_anim_buf:
+apply_anim_buffer:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -1091,7 +1091,7 @@ glb_apply_anim_buf:
                                     a0 = mem64[stack + frame.d_p]
                                     a1 = mem64[stack + frame.d_len]
                                     addr_stack @a2, frame.chunks
-                                    invoke iou.glb_parse_chunks
+                                    invoke iou.parse_glb_chunks
                                     if r0 ~= 0 then
                                         addr_stack @t1, frame.chunks
                                         t0 = mem64[t1 + iou.GlbChunks.bin_ptr]
@@ -1543,7 +1543,7 @@ glb_apply_anim_buf:
                                                                                                                                     a3 = t1
                                                                                                                                     a4 = 0
                                                                                                                                     addr_stack @a5, frame.info3
-                                                                                                                                    invoke iou.glb_resolve_accessor
+                                                                                                                                    invoke iou.resolve_glb_accessor
                                                                                                                                     t0 = r0
                                                                                                                                     if t0 ~= 0 then
                                                                                                                                     addr_stack @t1, frame.info3
@@ -1579,7 +1579,7 @@ glb_apply_anim_buf:
                                                                                                                                                 a3 = t1
                                                                                                                                                 a4 = 0
                                                                                                                                                 addr_stack @a5, frame.info3
-                                                                                                                                                invoke iou.glb_resolve_accessor
+                                                                                                                                                invoke iou.resolve_glb_accessor
                                                                                                                                                 t0 = r0
                                                                                                                                                 if t0 ~= 0 then
                                                                                                                                                 addr_stack @t1, frame.info3
@@ -1918,7 +1918,7 @@ glb_apply_anim_buf:
 // ---- Public 2: Jailed Read-Only Animation Loader & Evaluator ----
 // glb_apply_anim_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=time_sec_f64, arg4=*EditMesh mesh) -> ret0=REGI_OK|err
 align 4
-glb_apply_anim_jailed:
+apply_anim_jailed:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -1932,7 +1932,7 @@ glb_apply_anim_jailed:
             movi @a3, ANIM_MAX_FILE_BYTES
             addr_stack @a4, frame.nread
             addr_stack @a5, frame.m_sz
-            invoke iou.io_read_file_jailed
+            invoke iou.read_file_jailed
             if r0 ~= 0 then
                 mem64[stack + frame.m_p] = r0
                 a0 := r0
@@ -1940,7 +1940,7 @@ glb_apply_anim_jailed:
                 if a1 >=u 28 then
                     a2 = t_sec
                     a3 = mp
-                    invoke glb_apply_anim_buf
+                    invoke apply_anim_buffer
                     res = r0
                 end
                 a0 = mem64[stack + frame.m_p]
@@ -2164,7 +2164,7 @@ _anim_build_cache:
                             a0 = mem64[stack + frame.raw_p]
                             a1 = mem64[stack + frame.raw_len]
                             addr_stack @a2, frame.chunks
-                            invoke iou.glb_parse_chunks
+                            invoke iou.parse_glb_chunks
                             if r0 ~= 0 then
                                 addr_stack @t1, frame.chunks
                                 t0 = mem64[t1 + iou.GlbChunks.bin_ptr]
@@ -2795,7 +2795,7 @@ _anim_build_cache:
                                                                                                     a3 = t1
                                                                                                     a4 = 0
                                                                                                     addr_stack @a5, frame.info3
-                                                                                                    invoke iou.glb_resolve_accessor
+                                                                                                    invoke iou.resolve_glb_accessor
                                                                                                     if r0 ~= 0 then
                                                                                                     addr_stack @t1, frame.info3
                                                                                                     a0 = mem64[t1 + iou.GlbAccInfo.comp_type]
@@ -2836,7 +2836,7 @@ _anim_build_cache:
                                                                                                                 a3 = t1
                                                                                                                 a4 = 0
                                                                                                                 addr_stack @a5, frame.info3
-                                                                                                                invoke iou.glb_resolve_accessor
+                                                                                                                invoke iou.resolve_glb_accessor
                                                                                                                 if r0 ~= 0 then
                                                                                                                 addr_stack @t1, frame.info3
                                                                                                                 a0 = mem64[t1 + iou.GlbAccInfo.comp_type]
@@ -3414,7 +3414,7 @@ _anim_eval_cache:
 // ---- Public 3a: Bind Animation GLB (+ Optional Delta-Translation Retargeting) ----
 // glb_bind_anim_ex_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=*EditMesh mesh, arg4=retarget_flag) -> ret0=REGI_OK|err
 align 4
-glb_bind_anim_ex_jailed:
+bind_anim_ex_jailed:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -3442,7 +3442,7 @@ glb_bind_anim_ex_jailed:
                         movi @a3, ANIM_MAX_FILE_BYTES
                         addr_stack @a4, frame.nread
                         addr_stack @a5, frame.m_sz
-                        invoke iou.io_read_file_jailed
+                        invoke iou.read_file_jailed
                         if r0 ~= 0 then
                             mem64[stack + frame.m_p] = r0
 
@@ -3451,7 +3451,7 @@ glb_bind_anim_ex_jailed:
                             a0 := r0
                             a1 = mem64[stack + frame.nread]
                             addr_stack @a2, frame.chunks
-                            invoke iou.glb_parse_chunks
+                            invoke iou.parse_glb_chunks
                             if r0 ~= 0 then
                                 // Build bone-name -> anim-node joint_map if mesh has bone_names & joint_map
                                 res = abi0.REGI_OK
@@ -3508,7 +3508,7 @@ glb_bind_anim_ex_jailed:
                                         // Evaluate initial frame at t = 0.0 via zero-alloc cache path
                                         a0 = mp
                                         a1 = fm.F64_ZERO
-                                        invoke glb_tick_mesh_anim
+                                        invoke tick_mesh_anim
                                         res = r0
 
                                         if res ~= 0 then
@@ -3542,12 +3542,12 @@ glb_bind_anim_ex_jailed:
 // ---- Public 3b: Bind Animation GLB (Raw glTF 2.0 Spec) ----
 // glb_bind_anim_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=*EditMesh mesh) -> ret0=REGI_OK|err
 align 4
-glb_bind_anim_jailed:
+bind_anim_jailed:
     do
         let a4 @ abi.arg4
         frame save abi.lr, align 16
             a4 = 0
-            invoke glb_bind_anim_ex_jailed
+            invoke bind_anim_ex_jailed
         end
         ret
     end
@@ -3555,12 +3555,12 @@ glb_bind_anim_jailed:
 // ---- Public 3c: Bind Animation GLB (Delta-Translation Skeleton Retargeting) ----
 // glb_bind_anim_retarget_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=*EditMesh mesh) -> ret0=REGI_OK|err
 align 4
-glb_bind_anim_retarget_jailed:
+bind_anim_retarget_jailed:
     do
         let a4 @ abi.arg4
         frame save abi.lr, align 16
             a4 = 1
-            invoke glb_bind_anim_ex_jailed
+            invoke bind_anim_ex_jailed
         end
         ret
     end
@@ -3568,7 +3568,7 @@ glb_bind_anim_retarget_jailed:
 // ---- Public 4a: Race-Free Non-Mutating Cached Animation Tick (+ Optional Shadow world_mats) ----
 // glb_tick_mesh_anim_into_wm(arg0=*EditMesh mesh, arg1=time_sec_f64, arg2=*f64 out_vx, arg3=*f64 out_vy, arg4=*f64 out_vz, arg5=*f64 out_wm_or_0) -> ret0=REGI_OK|err
 align 4
-glb_tick_mesh_anim_into_wm:
+tick_mesh_anim_into_wm:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -3617,7 +3617,7 @@ glb_tick_mesh_anim_into_wm:
                                         // Legacy raw GLB buffer fallback
                                         a2 = t_sec
                                         a3 = mp
-                                        invoke glb_apply_anim_buf
+                                        invoke apply_anim_buffer
                                         mem64[stack + frame.res] = r0
                                     end
                                 end
@@ -3638,12 +3638,12 @@ glb_tick_mesh_anim_into_wm:
 // ---- Public 4b: Race-Free Non-Mutating Cached Animation Tick (Vertices Only) ----
 // glb_tick_mesh_anim_into(arg0=*EditMesh mesh, arg1=time_sec_f64, arg2=*f64 out_vx, arg3=*f64 out_vy, arg4=*f64 out_vz) -> ret0=REGI_OK|err
 align 4
-glb_tick_mesh_anim_into:
+tick_mesh_anim_into:
     do
         let a5 @ abi.arg5
         frame save abi.lr, align 16
             a5 = 0
-            invoke glb_tick_mesh_anim_into_wm
+            invoke tick_mesh_anim_into_wm
         end
         ret
     end
@@ -3651,7 +3651,7 @@ glb_tick_mesh_anim_into:
 // ---- Public 4c: Zero-I/O Zero-Alloc Cached Animation Tick (In-Place) ----
 // glb_tick_mesh_anim(arg0=*EditMesh mesh, arg1=time_sec_f64) -> ret0=REGI_OK|err
 align 4
-glb_tick_mesh_anim:
+tick_mesh_anim:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -3673,7 +3673,7 @@ glb_tick_mesh_anim:
                         a5 = mem64[t0 + abi0.MeshExtra.world_mats]
                     end
                 end
-                invoke glb_tick_mesh_anim_into_wm
+                invoke tick_mesh_anim_into_wm
             end
         end
         ret
@@ -3682,7 +3682,7 @@ glb_tick_mesh_anim:
 // ---- Public 5: Attach Child Mesh to Named Parent Bone Socket ----
 // glb_attach_to_bone(arg0=*EditMesh child, arg1=*EditMesh parent, arg2=bone_name_ptr, arg3=bone_name_len) -> ret0=REGI_OK|err
 align 4
-glb_attach_to_bone:
+attach_to_bone:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -3749,7 +3749,7 @@ glb_attach_to_bone:
                                                     mem64[t1 + abi0.MeshExtra.attach_parent] = parent
                                                     mem32[t1 + abi0.MeshExtra.attach_bone_idx] = j:32
                                                     a0 = child
-                                                    invoke glb_update_attached
+                                                    invoke update_attached
                                                     mem64[stack + frame.res] = r0
                                                     break
                                                 end
@@ -3779,7 +3779,7 @@ glb_attach_to_bone:
 // ---- Public 6a: Transform Bone-Attached Child Mesh Vertices from Parent World Bone Matrix (+ Optional Shadow Override) ----
 // glb_update_attached_wm(arg0=*EditMesh child, arg1=*f64 parent_wm_override_or_0) -> ret0=REGI_OK
 align 4
-glb_update_attached_wm:
+update_attached_wm:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0
@@ -4130,12 +4130,12 @@ glb_update_attached_wm:
 // ---- Public 6b: Transform Bone-Attached Child Mesh Vertices from Parent MeshExtra.world_mats ----
 // glb_update_attached(arg0=*EditMesh child) -> ret0=REGI_OK
 align 4
-glb_update_attached:
+update_attached:
     do
         let a1 @ abi.arg1
         frame save abi.lr, align 16
             a1 = 0
-            invoke glb_update_attached_wm
+            invoke update_attached_wm
         end
         ret
     end

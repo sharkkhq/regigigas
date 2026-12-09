@@ -13,7 +13,7 @@ TOPICS_MAX_RAW = 4096
 
 // topics_lookup(arg0=topic_ptr, arg1=topic_len, arg2=page_ptr_or_0, arg3=page_len, arg4=scratch, arg5=scratch_cap)
 //   -> (ret0=json_ptr, ret1=json_len) or (0, 0) on miss/malformed
-contract topics_lookup
+contract lookup
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile_gp, flags
@@ -22,7 +22,7 @@ contract topics_lookup
 end
 
 // topics_find_modifier(arg0=name_ptr, arg1=name_len) -> (ret0=mod_id 0..84 or -1, ret1=flags)
-contract topics_find_modifier
+contract find_modifier
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile_gp, flags
@@ -34,7 +34,7 @@ region text
 
 // topics_lookup(arg0=topic_p, arg1=topic_l, arg2=page_p, arg3=page_l, arg4=scratch, arg5=scap) -> (ret0=ptr, ret1=len)
 align 4
-topics_lookup:
+lookup:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -229,7 +229,7 @@ topics_lookup:
 
 // topics_find_modifier(arg0=name_p, arg1=name_l) -> (ret0=mod_id 0..84 or -1, ret1=cat_tier_flags)
 align 4
-topics_find_modifier:
+find_modifier:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
