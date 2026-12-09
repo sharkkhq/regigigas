@@ -106,7 +106,8 @@ struct NativePreview, layout=c
     sdf_last_t:     u64                 // +1528 cached anim_t bits
     sdf_last_pre:   u32                 // +1536 cached smooth_preset
     sdf_cached:     u32                 // +1540 1 if SDF cache valid
-    _pad3:          u64                 // +1544..1551
+    frame_drawn:    u32                 // +1544 1 once initial framebuffer rendered (enables <0.2ms HUD-only fast path)
+    _pad3:          u32                 // +1548..1551
     layout:         u8[576]             // +1552 pev.PreviewLayout (per-quadrant ws/src/focus/solo/dirty/HUD)
     shadow_base:    u64                 // +2128 viewer-owned shadow EditMesh + vx/vy/vz scratch mmap
     shadow_cap:     u64                 // +2136 byte capacity of shadow_base
@@ -133,6 +134,14 @@ contract native_preview_start
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
     stack_max 384
+    stack_net 0
+end
+
+contract native_preview_wait_close
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.volatile_gp, flags
+    stack_max 128
     stack_net 0
 end
 
@@ -188,7 +197,7 @@ contract _nwin_render_and_present
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 8192
+    stack_max 10240
     stack_net 0
 end
 
@@ -211,6 +220,7 @@ end
 region rodata
 
 s_win_title: byte "Regigigas Live Preview", 0
+s_app_id:    byte "regigigas", 0
 s_hud_r:     byte "R", 0
 s_hud_sep_p: byte " / P", 0
 s_hud_sep_q: byte " / Q", 0
@@ -590,11 +600,11 @@ _nwin_draw_hud:
 align 4
 _nwin_render_and_present:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(q_meshes: u64[256], q_revs: u64[4], q_arr_ptrs: u64[4], q_cnt: u64[4], q_uniq: u64[4], ws_cfg: u8[48], win_w: u64, win_h: u64, qi: u64, mi: u64, mp: u64, any_a: u64, need_b: u64, cursor: u64, sh_mp: u64, svx: u64, svy: u64, svz: u64, prim_q: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(q_meshes: u64[256], q_revs: u64[4], q_arr_ptrs: u64[4], q_cnt: u64[4], q_uniq: u64[4], wm_orig: u64[64], wm_sh: u64[64], ws_cfg: u8[48], win_w: u64, win_h: u64, qi: u64, mi: u64, mp: u64, any_a: u64, need_b: u64, cursor: u64, sh_mp: u64, svx: u64, svy: u64, svz: u64, sh_wm: u64, wm_cnt: u64, prim_q: u64), align 16
             let np @ abi.s0, xrgb @ abi.s1, rgba @ abi.s2, ww @ abi.s3
             np = a0
 
@@ -618,6 +628,34 @@ _nwin_render_and_present:
 
             movi @t0, NWIN_OFF_XRGB
             xrgb += t0
+
+            // Fast path (<0.2ms): HUD-only dirty update (e.g. EV_AGENT_OP_BEGIN/END while loading new models/textures!)
+            t0 = mem32[np + NativePreview.frame_drawn]
+            if t0 ~= 0 then
+                t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask]
+                t1 = t0
+                t1 &= 0x0F
+                if t1 == 0 then
+                    t0 &= 0x10
+                    if t0 ~= 0 then
+                        t0 = 0
+                        t1 = mem32[np + NativePreview.has_anim]
+                        if t1 ~= 0 then
+                            t1 = mem32[np + NativePreview.anim_paused]
+                            if t1 == 0 then
+                                t0 = 1
+                            end
+                        end
+                        t1 = mem32[np + NativePreview.refine_pending]
+                        if t1 ~= 0 then
+                            t0 = 1
+                        end
+                        if t0 == 0 then
+                            goto .hud_present
+                        end
+                    end
+                end
+            end
 
             // 1. Resolve per-quadrant Revisions from PreviewLayout (deduplicating identical Revision* pins!)
             t0 = 0
@@ -735,11 +773,20 @@ _nwin_render_and_present:
                             t1 = mem64[a0 + abi0.EditMesh.name_off]
                             if t1 ~= 0 then
                                 a2 = mem32[t1 + abi0.MeshExtra.anim_active]
-                                if a2 == 0 then
+                                if a2 ~= 0 then
+                                    // Reserve optional shadow world_mats (joint_count * 128 B) for race-free live bone attachments
+                                    a5 = mem32[t1 + abi0.MeshExtra.joint_count]
+                                    if a5 <=u aglb.ANIM_MAX_JOINTS then
+                                        a5 <<= 7
+                                    else
+                                        a5 = 0
+                                    end
+                                else
+                                    a5 = 0
                                     a2 = mem64[t1 + abi0.MeshExtra.attach_parent]
                                 end
                                 if a2 ~= 0 then
-                                    // Need 96B EditMesh header + 3 * align16(vert_count * 8)
+                                    // Need 96B EditMesh header + 3 * align16(vert_count * 8) + optional shadow world_mats
                                     t1 = mem32[a0 + abi0.EditMesh.vert_count]
                                     t1 <<= 3
                                     t1 += 15
@@ -749,6 +796,7 @@ _nwin_render_and_present:
                                     a2 += t1
                                     a2 += t1
                                     a2 += abi0.EditMesh.SIZE
+                                    a2 += a5
                                     t1 = mem64[stack + frame.need_b]
                                     t1 += a2
                                     mem64[stack + frame.need_b] = t1
@@ -804,8 +852,9 @@ _nwin_render_and_present:
                     if t1 >=u t0 then
                         mem64[stack + frame.cursor] = a0
 
-                        // Pass A: Evaluate skeletal animation into shadow buffers via glb_tick_mesh_anim_into!
+                        // Pass A: Evaluate skeletal animation (+ shadow world_mats) via glb_tick_mesh_anim_into_wm!
                         t0 = 0
+                        mem64[stack + frame.wm_cnt] = t0
                         mem64[stack + frame.qi] = t0
                         while t0 <u 4 do
                             a1 = t0
@@ -833,7 +882,7 @@ _nwin_render_and_present:
                                                 t0 = 1
                                                 mem64[stack + frame.any_a] = t0
 
-                                                // Carve shadow EditMesh (96B) + svx/svy/svz from viewer-owned scratch
+                                                // Carve shadow EditMesh (96B) + svx/svy/svz + shadow world_mats from viewer-owned scratch
                                                 a0 = mem64[stack + frame.cursor]
                                                 mem64[stack + frame.sh_mp] = a0
                                                 a1 = mem64[stack + frame.mp]
@@ -855,6 +904,23 @@ _nwin_render_and_present:
                                                 a0 += t1
                                                 mem64[stack + frame.svz] = a0
                                                 a0 += t1
+
+                                                // Carve shadow world_mats (joint_count * 128 B) when joints <= ANIM_MAX_JOINTS
+                                                a2 = mem64[a1 + abi0.EditMesh.name_off]
+                                                t1 = mem32[a2 + abi0.MeshExtra.joint_count]
+                                                if t1 >u 0 then
+                                                    if t1 <=u aglb.ANIM_MAX_JOINTS then
+                                                        mem64[stack + frame.sh_wm] = a0
+                                                        t1 <<= 7
+                                                        a0 += t1
+                                                    else
+                                                        t0 = 0
+                                                        mem64[stack + frame.sh_wm] = t0
+                                                    end
+                                                else
+                                                    t0 = 0
+                                                    mem64[stack + frame.sh_wm] = t0
+                                                end
                                                 mem64[stack + frame.cursor] = a0
 
                                                 a0 = mem64[stack + frame.sh_mp]
@@ -865,13 +931,31 @@ _nwin_render_and_present:
                                                 t0 = mem64[stack + frame.svz]
                                                 mem64[a0 + abi0.EditMesh.verts_z] = t0
 
-                                                // Tick animation into shadow buffers (NEVER mutates shared Revision!)
+                                                // Tick animation + shadow world_mats into viewer-owned buffers (NEVER mutates shared Revision!)
                                                 a0 = mem64[stack + frame.mp]
                                                 a1 = mem64[np + NativePreview.anim_t]
                                                 a2 = mem64[stack + frame.svx]
                                                 a3 = mem64[stack + frame.svy]
                                                 a4 = mem64[stack + frame.svz]
-                                                invoke aglb.glb_tick_mesh_anim_into
+                                                a5 = mem64[stack + frame.sh_wm]
+                                                invoke aglb.glb_tick_mesh_anim_into_wm
+
+                                                // Record (orig_mp -> sh_wm) so Pass B bone-attached props follow live animated joints!
+                                                t1 = mem64[stack + frame.sh_wm]
+                                                if t1 ~= 0 then
+                                                    t0 = mem64[stack + frame.wm_cnt]
+                                                    if t0 <u 64 then
+                                                        a2 = t0
+                                                        a2 <<= 3
+                                                        addr_stack @a0, frame.wm_orig
+                                                        a1 = mem64[stack + frame.mp]
+                                                        mem64[a0 + a2] = a1
+                                                        addr_stack @a0, frame.wm_sh
+                                                        mem64[a0 + a2] = t1
+                                                        t0 += 1
+                                                        mem64[stack + frame.wm_cnt] = t0
+                                                    end
+                                                end
 
                                                 // Swap shadow EditMesh* into this quadrant's mesh pointer array
                                                 t0 = mem64[stack + frame.qi]
@@ -900,7 +984,7 @@ _nwin_render_and_present:
                             mem64[stack + frame.qi] = t0
                         end
 
-                        // Pass B: Update bone-socket attached children into viewer-owned shadow EditMesh!
+                        // Pass B: Update bone-socket attached children into viewer-owned shadow EditMesh using live parent sh_wm!
                         t0 = 0
                         mem64[stack + frame.qi] = t0
                         while t0 <u 4 do
@@ -926,6 +1010,7 @@ _nwin_render_and_present:
                                         if a2 ~= 0 then
                                             a2 = mem64[a2 + abi0.MeshExtra.attach_parent]
                                             if a2 ~= 0 then
+                                                mem64[stack + frame.sh_wm] = a2             // temporarily hold parent_orig ptr
                                                 a0 = mem64[stack + frame.cursor]
                                                 mem64[stack + frame.sh_mp] = a0
                                                 a1 = mem64[stack + frame.mp]
@@ -957,7 +1042,26 @@ _nwin_render_and_present:
                                                 t0 = mem64[stack + frame.svz]
                                                 mem64[a0 + abi0.EditMesh.verts_z] = t0
 
-                                                invoke aglb.glb_update_attached
+                                                // Lookup parent's freshly ticked shadow world_mats (0 fallback if parent static)
+                                                a1 = 0
+                                                a2 = mem64[stack + frame.sh_wm]             // parent_orig
+                                                t0 = 0
+                                                t1 = mem64[stack + frame.wm_cnt]
+                                                while t0 <u t1 do
+                                                    a3 = t0
+                                                    a3 <<= 3
+                                                    addr_stack @a4, frame.wm_orig
+                                                    a4 = mem64[a4 + a3]
+                                                    if a4 == a2 then
+                                                        addr_stack @a4, frame.wm_sh
+                                                        a1 = mem64[a4 + a3]
+                                                        break
+                                                    end
+                                                    t0 += 1
+                                                end
+
+                                                a0 = mem64[stack + frame.sh_mp]
+                                                invoke aglb.glb_update_attached_wm
 
                                                 t0 = mem64[stack + frame.qi]
                                                 t0 <<= 3
@@ -1083,6 +1187,16 @@ _nwin_render_and_present:
                                 else
                                     t1 = 0
                                 end
+                            end
+                        end
+                    end
+                    if t1 ~= 0 then
+                        // Avoid starving active MCP model/texture loads with 8-core 256^3 SDF rebuilds when a cached SDF is already present
+                        a1 = mem32[np + NativePreview.lease + pev.ViewerLease.op_in_flight]
+                        if a1 ~= 0 then
+                            a2 = mem32[np + NativePreview.sdf_cached]
+                            if a2 ~= 0 then
+                                t1 = 0
                             end
                         end
                     end
@@ -1240,6 +1354,10 @@ _nwin_render_and_present:
                 t0 += 1
             end
 
+            t0 = 1
+            mem32[np + NativePreview.frame_drawn] = t0:32
+
+        .hud_present:
             // 6. Toggleable 20px top HUD overlay (std/gfx/font5x7.asm)
             t0 = mem8[np + NativePreview.layout + pev.PreviewLayout.hud_visible]
             if t0 ~= 0 then
@@ -1892,6 +2010,17 @@ _nwin_poll_input:
                             t0 |= 0x0F
                             mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
                             dirty = 1
+                        elseif t0 == wl.LINUX_KEY_ESC then
+                            // Cancel solo mode / active drag without closing the persistent live preview window
+                            t1 = 0xFF
+                            mem8[np + NativePreview.layout + pev.PreviewLayout.solo_quad] = t1
+                            t1 = 0
+                            mem32[np + NativePreview.drag_mode] = t1:32
+                            t1 = 1
+                            mem32[np + NativePreview.sdf_step] = t1:32
+                            t0 = 0x1F
+                            mem8[np + NativePreview.layout + pev.PreviewLayout.dirty_mask] = t0
+                            dirty = 1
                         elseif t0 == wl.LINUX_KEY_Q then
                             // Close preview window
                             a1 = mem64[stack + frame.inp_p]
@@ -1987,6 +2116,15 @@ native_thread_main:
             mem64[np + NativePreview.t0_sec] = r0
 
             // 1. Open native Wayland / X11 window
+            // Configure persistent live preview window (app_id="regigigas", never auto-close on ESC)
+            a0 = lw
+            addr @a1, s_app_id
+            invoke lwin.set_app_id
+
+            a0 = lw
+            a1 = wl.WIN_CFG_NO_ESC_QUIT
+            invoke lwin.set_config
+
             a0 = lw
             a1 = inp
             a2 = mem64[np + NativePreview.envp]
@@ -2462,6 +2600,26 @@ native_preview_start:
                         end
                     end
                 end
+            end
+        end
+        ret
+    end
+
+align 4
+native_preview_wait_close:
+    do
+        let a0 @ abi.arg0, t0 @ abi.t0
+
+        frame save abi.lr, abi.s0, align 16
+            let np @ abi.s0
+            np = a0
+            t0 = mem32[np + NativePreview.started]
+            if t0 ~= 0 then
+                a0 = np
+                a0 += NativePreview.ctid
+                invoke thr.join
+                t0 = 0
+                mem32[np + NativePreview.started] = t0:32
             end
         end
         ret
