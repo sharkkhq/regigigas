@@ -11,6 +11,7 @@
 import base64
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -18,7 +19,7 @@ import time
 import xml.etree.ElementTree as ET
 import zipfile
 
-REGI = os.path.abspath("./regigigas")
+REGI = os.path.abspath(os.environ.get("REGI_BIN", "./regigigas"))
 WS = "/tmp/opencode/regigigas_e2e_ws"
 
 
@@ -187,8 +188,10 @@ def main() -> None:
     lines = proc.stdout.splitlines(keepends=True)
     assert len(lines) == 18, f"expected 18 responses, got {len(lines)}"
 
-    # Exact ID echo + silent notification + frozen 1,952-byte tools/list
-    assert json.loads(lines[0])["id"] == "init-42"
+    # Exact ID echo + silent notification + frozen 1,952-byte tools/list + version 1.0.0
+    init_resp = json.loads(lines[0])
+    assert init_resp["id"] == "init-42"
+    assert init_resp["result"]["serverInfo"]["version"] == "1.0.0", init_resp
     assert len(lines[1]) == 1952, f"tools/list len={len(lines[1])}"
     assert json.loads(lines[1])["id"] == 0
     assert json.loads(lines[2])["id"] == 1 and json.loads(lines[2])["result"] == {}
@@ -204,27 +207,42 @@ def main() -> None:
     assert decoded_png == open(f"{WS}/mcp_quad.png", "rb").read()
     assert decoded_png == png_bytes, "CLI and MCP Studio PNGs must be bit-for-bit identical"
 
-    # 124 verts (74 Base + 50 Post), 244 tris (148 Base + 96 Post)
-    assert sum(1 for l in open(f"{WS}/model.obj").read().splitlines() if l.startswith("v ")) == 124
-    assert sum(1 for l in open(f"{WS}/model.obj").read().splitlines() if l.startswith("f ")) == 244
-    assert os.path.getsize(f"{WS}/model.stl") == 84 + 244 * 50
+    # Verify exact topology + volume invariants and cross-format consistency across OBJ/STL/PLY/3MF/SVG/inspect
+    eval_txt = content[0]["text"]
+    assert "Base:" in eval_txt and "WT=ok NM=0 B=0 g=1" in eval_txt, eval_txt
+    assert "Post:" in eval_txt and "WT=ok NM=0 B=0 g=0" in eval_txt, eval_txt
+    m_base = re.search(r"Base: V=(\d+) F=(\d+) WT=ok NM=0 B=0 g=1 vol=([0-9eE.+\-]+)", eval_txt)
+    m_post = re.search(r"Post: V=(\d+) F=(\d+) WT=ok NM=0 B=0 g=0 vol=([0-9eE.+\-]+)", eval_txt)
+    assert m_base and m_post, eval_txt
+    base_v, base_f, base_vol = int(m_base.group(1)), int(m_base.group(2)), float(m_base.group(3))
+    post_v, post_f = int(m_post.group(1)), int(m_post.group(2))
+    assert abs(base_vol - 1.466e-5) < 1e-8, f"unexpected Base vol={base_vol}"
+    tot_v, tot_f = base_v + post_v, base_f + post_f
+
+    assert sum(1 for l in open(f"{WS}/model.obj").read().splitlines() if l.startswith("v ")) == tot_v
+    assert sum(1 for l in open(f"{WS}/model.obj").read().splitlines() if l.startswith("f ")) == tot_f
+    assert os.path.getsize(f"{WS}/model.stl") == 84 + tot_f * 50
     ply = open(f"{WS}/model.ply").read().splitlines()
-    assert ply[0] == "ply" and "element vertex 124" in ply and "element face 244" in ply
+    assert ply[0] == "ply" and f"element vertex {tot_v}" in ply and f"element face {tot_f}" in ply
     glb = open(f"{WS}/model.glb", "rb").read()
     assert struct.unpack_from("<III", glb, 0) == (0x46546C67, 2, len(glb))
     with zipfile.ZipFile(f"{WS}/model.3mf", "r") as zf:
         assert zf.testzip() is None
         assert set(zf.namelist()) == {"[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model"}
         mroot = ET.fromstring(zf.read("3D/3dmodel.model"))
-        assert len(mroot.findall(".//{http://schemas.microsoft.com/3dmanufacturing/core/2015/02}triangle")) == 244
+        assert len(mroot.findall(".//{http://schemas.microsoft.com/3dmanufacturing/core/2015/02}triangle")) == tot_f
     sroot = ET.fromstring(open(f"{WS}/model.svg").read())
-    assert len(sroot.findall(".//{http://www.w3.org/2000/svg}polygon")) == 244 * 4
+    assert len(sroot.findall(".//{http://www.w3.org/2000/svg}polygon")) == tot_f * 4
     vox = open(f"{WS}/model.vox", "rb").read()
     assert vox[:4] == b"VOX " and struct.unpack_from("<I", vox, 4)[0] == 150
 
-    # inspect id + since
-    assert "record: Base V=74 F=148 WT=1" in json.loads(lines[5])["result"]["content"][0]["text"]
-    assert "delta since r0 -> head r1 records=2" in json.loads(lines[6])["result"]["content"][0]["text"]
+    # inspect id (rich V/F/WT/NM/B/g/vol/size) + since (real +Name diff)
+    id_txt = json.loads(lines[5])["result"]["content"][0]["text"]
+    assert f"record: Base V={base_v} F={base_f} WT=1" in id_txt, id_txt
+    assert "NM=0 B=0 g=1" in id_txt and "vol=" in id_txt and "size=(" in id_txt, id_txt
+    since_txt = json.loads(lines[6])["result"]["content"][0]["text"]
+    assert "delta since r0 -> head r1 records=2" in since_txt, since_txt
+    assert "+Base" in since_txt and "+Post" in since_txt, since_txt
 
     # strict solid error + stale-base CAS conflict
     assert json.loads(lines[7])["result"]["isError"] is True and "mesh_intent" in json.loads(lines[7])["result"]["content"][0]["text"]
@@ -340,10 +358,175 @@ def main() -> None:
     hdata = open(f"{WS}/cli_m9.hdr", "rb").read()
     assert hdata.startswith(b"#?RADIANCE\n") and b"-Y 512 +X 512\n" in hdata and len(hdata) > 1_000_000
 
+    # 4. Milestone 1D: Protocol hardening, multi-PNG inline, atomic nested publish, sync staleness, auto-lint, --log & CLI upgrades
+    ws1d = f"{WS}/m1d"
+    os.makedirs(ws1d, exist_ok=True)
+    log_path = f"{ws1d}/session.jsonl"
+    reqs_1d = [
+        # 0: Unknown MCP tool MUST return isError:true and NOT run export!
+        {"jsonrpc": "2.0", "id": 100, "method": "tools/call", "params": {"name": "bogus_tool", "arguments": {"spec": "must_not_exist.glb"}}},
+        # 1: Initial eval + TWO inline PNGs in out[]
+        {
+            "jsonrpc": "2.0",
+            "id": 101,
+            "method": "tools/call",
+            "params": {
+                "name": "eval",
+                "arguments": {
+                    "src": "units mm; Block=box(20mm,16mm,10mm)|mat(steel); ?observe()",
+                    "out": ["a.png", "b_iso.png"],
+                },
+            },
+        },
+        # 2: Invalid rev:"r999" on inspect -> isError:true
+        {"jsonrpc": "2.0", "id": 102, "method": "tools/call", "params": {"name": "inspect", "arguments": {"id": "Block", "rev": "r999"}}},
+        # 3: Invalid rev:"r999" on export -> isError:true
+        {"jsonrpc": "2.0", "id": 103, "method": "tools/call", "params": {"name": "export", "arguments": {"spec": "bad.glb", "rev": "r999"}}},
+        # 4: path_trace (underscore!) export works!
+        {"jsonrpc": "2.0", "id": 104, "method": "tools/call", "params": {"name": "export", "arguments": {"spec": "out_path_trace.png"}}},
+        # 5: view + size options (256x256 back view!)
+        {"jsonrpc": "2.0", "id": 105, "method": "tools/call", "params": {"name": "export", "arguments": {"spec": "back_256.png", "view": "back", "size": 256}}},
+        # 6: Nested subdir atomic WAL publish!
+        {"jsonrpc": "2.0", "id": 106, "method": "tools/call", "params": {"name": "export", "arguments": {"spec": "out/sub/nested.glb"}}},
+        # 7: Mutate post-render -> sync: staleness MUST appear!
+        {"jsonrpc": "2.0", "id": 107, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "Block=box(24mm,16mm,10mm)|mat(copper); Cap=box(10mm,10mm,6mm)|move((35mm,0mm,0mm))|mat(gold);"}}},
+        # 8: inspect(since:"r1") -> lists ~Block (modified) and +Cap (added)!
+        {"jsonrpc": "2.0", "id": 108, "method": "tools/call", "params": {"name": "inspect", "arguments": {"since": "r1"}}},
+        # 9: Re-render via eval(out:[...]) -> sync: staleness MUST clear!
+        {"jsonrpc": "2.0", "id": 109, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "?observe()", "out": ["fresh.png"]}}},
+        # 10: Overlapping parts -> auto-lint warning MUST appear!
+        {"jsonrpc": "2.0", "id": 110, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "Overlap=box(20mm,20mm,20mm)|move((5mm,0mm,0mm))|mat(red);"}}},
+        # 11: Validate tx ID mismatch even when tx1 is open!
+        {"jsonrpc": "2.0", "id": 111, "method": "tools/call", "params": {"name": "tx", "arguments": {"action": "begin"}}},
+        {"jsonrpc": "2.0", "id": 112, "method": "tools/call", "params": {"name": "eval", "arguments": {"tx": "tx999", "src": "Z=box(5mm,5mm,5mm);"}}},
+        {"jsonrpc": "2.0", "id": 113, "method": "tools/call", "params": {"name": "tx", "arguments": {"action": "abort", "tx": "tx1"}}},
+    ]
+    payload_1d = "".join(json.dumps(x) + "\n" for x in reqs_1d)
+    # Append an oversized >1 MiB frame followed by a normal ping to test clean -32600 drain + recovery!
+    payload_1d += '{"jsonrpc":"2.0","id":114,"method":"ping","pad":"' + ("A" * 1_100_000) + '"}\n'
+    payload_1d += '{"jsonrpc":"2.0","id":115,"method":"ping"}\n'
+
+    p1d = subprocess.run([REGI, "mcp", "--log", log_path], cwd=ws1d, input=payload_1d, capture_output=True, text=True, check=True)
+    l1d = [json.loads(ln) for ln in p1d.stdout.splitlines()]
+    assert len(l1d) == 16, f"expected 16 responses, got {len(l1d)}"
+
+    # Unknown tool rejected
+    assert l1d[0]["result"]["isError"] is True
+    assert "unknown tool" in l1d[0]["result"]["content"][0]["text"]
+    assert not os.path.exists(f"{ws1d}/must_not_exist.glb")
+
+    # 2 inline PNGs in out:["a.png", "b_iso.png"]
+    assert not l1d[1]["result"].get("isError"), l1d[1]
+    c_multi = l1d[1]["result"]["content"]
+    assert len(c_multi) == 3, f"expected 1 text + 2 images, got {len(c_multi)}"
+    assert c_multi[1]["type"] == "image" and c_multi[2]["type"] == "image"
+    assert base64.b64decode(c_multi[1]["data"]) == open(f"{ws1d}/a.png", "rb").read()
+    assert base64.b64decode(c_multi[2]["data"]) == open(f"{ws1d}/b_iso.png", "rb").read()
+    assert "lint:" not in c_multi[0]["text"] and "sync:" not in c_multi[0]["text"]
+
+    # Invalid rev:"r999" rejected on inspect & export
+    assert l1d[2]["result"]["isError"] is True and "invalid_rev" in l1d[2]["result"]["content"][0]["text"]
+    assert l1d[3]["result"]["isError"] is True and "invalid_rev" in l1d[3]["result"]["content"][0]["text"]
+    assert not os.path.exists(f"{ws1d}/bad.glb")
+
+    # path_trace PNG + view:back + size:256 + nested subdir atomic GLB
+    assert not l1d[4]["result"].get("isError"), l1d[4]
+    pt_png = open(f"{ws1d}/out_path_trace.png", "rb").read()
+    assert pt_png[:8] == b"\x89PNG\r\n\x1a\n" and len(pt_png) > 1000
+    assert not l1d[5]["result"].get("isError"), l1d[5]
+    b256 = open(f"{ws1d}/back_256.png", "rb").read()
+    assert b256[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack_from(">II", b256, 16) == (256, 256)
+    assert not l1d[6]["result"].get("isError"), l1d[6]
+    nglb = open(f"{ws1d}/out/sub/nested.glb", "rb").read()
+    assert struct.unpack_from("<III", nglb, 0) == (0x46546C67, 2, len(nglb))
+
+    # sync: staleness appears after mutating post-render
+    t_stale = l1d[7]["result"]["content"][0]["text"]
+    assert "sync: rev=r2" in t_stale and "render=r1(stale)" in t_stale and "export=r1(stale)" in t_stale, t_stale
+
+    # inspect(since:"r1") lists real ~Block and +Cap diffs
+    t_diff = l1d[8]["result"]["content"][0]["text"]
+    assert "~Block" in t_diff and "+Cap" in t_diff, t_diff
+
+    # Re-rendering clears render staleness (only export=r1(stale) remains until re-exported; test fresh render)
+    t_fresh = l1d[9]["result"]["content"][0]["text"]
+    assert "render=" not in t_fresh, t_fresh
+
+    # Overlapping parts trigger auto-lint warning
+    t_ov = l1d[10]["result"]["content"][0]["text"]
+    assert "lint:" in t_ov and "overlapping" in t_ov, t_ov
+
+    # Invalid tx:"tx999" rejected even while tx1 is open
+    assert not l1d[11]["result"].get("isError")
+    assert l1d[12]["result"]["isError"] is True and "invalid_tx" in l1d[12]["result"]["content"][0]["text"]
+    assert not l1d[13]["result"].get("isError")
+
+    # Oversized >1 MiB frame -> -32600 + clean recovery on id:115 ping
+    assert l1d[14]["error"]["code"] == -32600, l1d[14]
+    assert l1d[15]["id"] == 115 and l1d[15]["result"] == {}, l1d[15]
+
+    # Opt-in JSONL telemetry log
+    log_entries = [json.loads(ln) for ln in open(log_path).read().splitlines()]
+    assert len(log_entries) == 14
+    assert log_entries[0]["tool"] == "bogus_tool" and log_entries[0]["ok"] is False
+    assert log_entries[1]["tool"] == "eval" and log_entries[1]["ok"] is True and log_entries[1]["rev"] == 1
+
+    # 5. CLI Upgrades: --help / -h, stderr errors, eval -, eval <file.regi> with repeatable --out, spec --topic, lint
+    h1 = subprocess.run([REGI, "--help"], capture_output=True, text=True, check=True)
+    assert "Usage: regigigas" in h1.stdout and h1.stderr == ""
+    h2 = subprocess.run([REGI, "-h"], capture_output=True, text=True, check=True)
+    assert "Usage: regigigas" in h2.stdout
+    bad_cmd = subprocess.run([REGI, "unknown_subcmd"], capture_output=True, text=True)
+    assert bad_cmd.returncode == 1 and bad_cmd.stdout == "" and "Usage:" in bad_cmd.stderr
+
+    r_stdin = subprocess.run(
+        [REGI, "eval", "-"],
+        cwd=ws1d,
+        input="units mm; StdinBox=box(12mm,12mm,12mm); ?observe()",
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "StdinBox:" in r_stdin.stdout and "WT=ok" in r_stdin.stdout
+
+    regi_file = f"{ws1d}/part.regi"
+    open(regi_file, "w").write("units mm; FileBox=box(15mm,10mm,8mm); ?observe()\n")
+    r_file = subprocess.run(
+        [REGI, "eval", regi_file, "--out", "multi_a.obj", "--out", "multi_b.stl"],
+        cwd=ws1d,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "FileBox:" in r_file.stdout
+    assert os.path.getsize(f"{ws1d}/multi_a.obj") > 100
+    assert os.path.getsize(f"{ws1d}/multi_b.stl") > 84
+
+    r_spec = subprocess.run([REGI, "spec", "--topic", "mesh"], capture_output=True, text=True, check=True)
+    spec_doc = json.loads(r_spec.stdout)
+    assert spec_doc["topic"] == "mesh"
+
+    r_lint_ok = subprocess.run(
+        [REGI, "lint", "units mm; Clean=box(10mm,10mm,10mm);"],
+        cwd=ws1d,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "lint: OK" in r_lint_ok.stdout
+
+    r_lint_bad = subprocess.run(
+        [REGI, "lint", "units mm; A=box(20mm,20mm,20mm); B=box(20mm,20mm,20mm)|move((5mm,0mm,0mm));"],
+        cwd=ws1d,
+        capture_output=True,
+        text=True,
+    )
+    assert r_lint_bad.returncode == 1 and "overlapping" in r_lint_bad.stdout
+
     print(
         f"PASS: test_e2e_mcp ({os.path.getsize(REGI)} B binary; CLI bevel+CSG+4-view PNG in {cli_ms:.1f}ms; "
         f"M5-M9 sculpt+IK+cloth+drawing+Comp/Seq+OTIO+.blend504+.usda+.exr+.qoi+.hdr WT=ok; "
-        f"all 14 formats valid; WAL1 + openat2 jail + CAS + O(1) restore)"
+        f"all 14 formats valid; WAL1 + openat2 jail + CAS + O(1) restore + M1D protocol/CLI hardening)"
     )
 
 

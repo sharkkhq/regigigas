@@ -196,7 +196,7 @@ bpy.ops.object.mode_set(mode="OBJECT")""",
         elif k == 2:
             hostile_lines.append('{"jsonrpc":"2.0","id":' + str(i) + ',"method":"nonexistent/op"}')
         elif k == 3:
-            hostile_lines.append('{"jsonrpc":"2.0","id":' + str(i) + ',"method":"tools/call","params":{"name":"eval","arguments":{"script":"???invalid!!!"}}}')
+            hostile_lines.append('{"jsonrpc":"2.0","id":' + str(i) + ',"method":"tools/call","params":{"name":"eval","arguments":{"src":"???invalid!!!"}}}')
         elif k == 4:
             hostile_lines.append('{"jsonrpc":"2.0","id":' + str(i) + ',"method":"tools/call","params":{"name":"export","arguments":{"spec":"../../../etc/passwd"}}}')
         elif k == 5:
@@ -206,7 +206,7 @@ bpy.ops.object.mode_set(mode="OBJECT")""",
         elif k == 7:
             hostile_lines.append('{"jsonrpc":"2.0","id":"str_' + str(i) + '","method":"tools/call","params":{"name":"inspect","arguments":{"topic":"does_not_exist"}}}')
         elif k == 8:
-            hostile_lines.append('{"jsonrpc":"2.0","id":' + str(i) + ',"method":"tools/call","params":{"name":"tx","arguments":{"op":"commit"}}}')
+            hostile_lines.append('{"jsonrpc":"2.0","id":' + str(i) + ',"method":"tools/call","params":{"name":"tx","arguments":{"action":"commit"}}}')
         else:
             hostile_lines.append('{"jsonrpc":"2.0","id":' + str(i) + ',"method":"tools/call","params":{}}')
     hostile_lines.append('{"jsonrpc":"2.0","id":"final_ok","method":"tools/list"}')
