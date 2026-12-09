@@ -49,6 +49,17 @@ contract compute_mikktspace
 	stack_net 0
 end
 
+// uv_unwrap_split_seams(arg0=*EditMesh, arg1=*MeshExtra) -> ret0=REGI_OK / error
+// Runs smart_box_unwrap, splits vertices shared across UV chart seams so no chart overwrites
+// another chart's UVs, populates MeshExtra.uv_u/uv_v, and attaches MeshExtra to EditMesh.
+contract unwrap_split_seams
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 1536
+	stack_net 0
+end
+
 region text
 
 // ---- 1. Smart 6-Chart Box Projection + Padded 3x2 Shelf Atlas Packing + UDIM ----
@@ -1113,6 +1124,359 @@ compute_mikktspace:
 			end
 
 			r0 = mem64[stack + frame.vcnt]
+		end
+		ret
+	end
+
+// ---- 3. Seam-Safe UV Unwrap (Splits Shared Vertices Across Box-Projection Chart Seams) ----
+align 4
+unwrap_split_seams:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_mesh: u8[96], crn_p: u64, crn_sz: u64, remap_p: u64, remap_sz: u64, orig_vc: u64, tc: u64, new_vc: u64, uv_p: u64, uv_sz: u64, old_rgba: u64, old_mr: u64, old_flags: u64, ni0: u64, ni1: u64, ni2: u64, ci: u64, res: i64), align 16
+			let mp @ abi.s0, ex @ abi.s1, ti @ abi.s2, cptr @ abi.s3, nv @ abi.s4
+			mp = a0
+			ex = a1
+			t0 = abi0.REGI_ERR_INVAL
+			mem64[stack + frame.res] = t0
+
+			if mp ~= 0 then
+				if ex ~= 0 then
+					t0 = mem32[mp + abi0.EditMesh.vert_count]
+					t1 = mem32[mp + abi0.EditMesh.tri_count]
+					mem64[stack + frame.orig_vc] = t0
+					mem64[stack + frame.tc] = t1
+					if t0 >u 0 then
+						if t1 >u 0 then
+							// 1. Allocate temporary UvCorner[tc * 3] buffer (tc * 168 B)
+							a0 = t1
+							a1 = 168
+							a0 *= a1
+							a0 += 4095
+							movi @a1, 0xFFFFFFFFFFFFF000
+							a0 &= a1
+							mem64[stack + frame.crn_sz] = a0
+							invoke vm.alloc_rw
+							if r0 == 0 then
+								t0 = abi0.REGI_ERR_OOM
+								mem64[stack + frame.res] = t0
+							else
+								mem64[stack + frame.crn_p] = r0
+
+								// 2. Run 6-chart smart box unwrap with pad = 0.02
+								a1 = r0
+								a0 = mp
+								movi @a2, 0x3F947AE147AE147B
+								invoke smart_box_unwrap
+
+								// 3. Allocate remap table u32[orig_vc * 6] (24 B per orig vert)
+								a0 = mem64[stack + frame.orig_vc]
+								a1 = 24
+								a0 *= a1
+								a0 += 4095
+								movi @a1, 0xFFFFFFFFFFFFF000
+								a0 &= a1
+								mem64[stack + frame.remap_sz] = a0
+								invoke vm.alloc_rw
+								if r0 == 0 then
+									t0 = abi0.REGI_ERR_OOM
+									mem64[stack + frame.res] = t0
+								else
+									mem64[stack + frame.remap_p] = r0
+
+									// Fill remap table with 0xFFFFFFFF (unassigned)
+									a0 := r0
+									a1 = 0xFF
+									a2 = mem64[stack + frame.orig_vc]
+									t0 = 24
+									a2 *= t0
+									invoke mem.set
+
+									// 4. Pass 1: Assign unique split vertex index for each (orig_v, chart_id) pair
+									t0 = 0
+									mem64[stack + frame.new_vc] = t0
+									ti = 0
+									t1 = mem64[stack + frame.tc]
+									while ti <u t1 do
+										a0 = 0
+										mem64[stack + frame.ci] = a0
+										while a0 <u 3 do
+											t0 = ti
+											t0 <<= 2
+											if a0 == 0 then
+												a1 = mem64[mp + abi0.EditMesh.tris_i0]
+											elseif a0 == 1 then
+												a1 = mem64[mp + abi0.EditMesh.tris_i1]
+											else
+												a1 = mem64[mp + abi0.EditMesh.tris_i2]
+											end
+											a2 = mem32[a1 + t0]
+											t0 = mem64[stack + frame.orig_vc]
+											if a2 >=u t0 then
+												a2 = 0
+											end
+
+											// cptr = crn_p + (ti * 3 + ci) * 56
+											cptr = ti
+											t0 = 3
+											cptr *= t0
+											cptr += a0
+											t0 = UvCorner.SIZE
+											cptr *= t0
+											t0 = mem64[stack + frame.crn_p]
+											cptr += t0
+
+											a3 = mem16[cptr + UvCorner.chart_id]
+											if a3 >=u 6 then
+												a3 = 0
+											end
+
+											// slot_off = (orig_v * 6 + chart_id) * 4
+											t0 = a2
+											t1 = 6
+											t0 *= t1
+											t0 += a3
+											t0 <<= 2
+											a1 = mem64[stack + frame.remap_p]
+											nv = mem32[a1 + t0]
+											movi @t1, 0xFFFFFFFF
+											if nv == t1 then
+												nv = mem64[stack + frame.new_vc]
+												mem32[a1 + t0] = nv:32
+												nv += 1
+												mem64[stack + frame.new_vc] = nv
+											end
+
+											a0 = mem64[stack + frame.ci]
+											a0 += 1
+											mem64[stack + frame.ci] = a0
+										end
+										ti += 1
+										t1 = mem64[stack + frame.tc]
+									end
+
+									// 5. Initialize replacement EditMesh with new_vc vertices & tc triangles
+									addr_stack @a0, frame.tmp_mesh
+									a1 = mem64[stack + frame.new_vc]
+									a2 = mem64[stack + frame.tc]
+									invoke em.init
+									if r0 ~= 0 then
+										mem64[stack + frame.res] = r0
+									else
+										// 6. Ensure MeshExtra.uv_u/uv_v have capacity >= new_vc
+										t0 = 1
+										a0 = mem64[ex + abi0.MeshExtra.uv_u]
+										a1 = mem64[ex + abi0.MeshExtra.uv_v]
+										a2 = mem32[ex + abi0.MeshExtra.vert_count]
+										t1 = mem64[stack + frame.new_vc]
+										if a0 ~= 0 then
+											if a1 ~= 0 then
+												if a2 >=u t1 then
+													t0 = 0
+												end
+											end
+										end
+
+										t1 = abi0.REGI_OK
+										mem64[stack + frame.res] = t1
+										if t0 ~= 0 then
+											a0 = mem64[stack + frame.new_vc]
+											a0 <<= 3
+											a0 += 4095
+											movi @a1, 0xFFFFFFFFFFFFF000
+											a0 &= a1
+											mem64[stack + frame.uv_sz] = a0
+											invoke vm.alloc_rw
+											if r0 == 0 then
+												t0 = abi0.REGI_ERR_OOM
+												mem64[stack + frame.res] = t0
+												addr_stack @a0, frame.tmp_mesh
+												invoke em.free
+											else
+												mem64[stack + frame.uv_p] = r0
+												mem64[ex + abi0.MeshExtra.uv_u] = r0
+												t0 = mem64[stack + frame.new_vc]
+												t1 = t0
+												t1 <<= 2
+												a0 := r0
+												a0 += t1
+												mem64[ex + abi0.MeshExtra.uv_v] = a0
+												mem32[ex + abi0.MeshExtra.vert_count] = t0:32
+												a1 = mem64[ex + abi0.MeshExtra.skin_map_p]
+												if a1 == 0 then
+													t0 = mem64[stack + frame.uv_p]
+													mem64[ex + abi0.MeshExtra.skin_map_p] = t0
+													t1 = mem64[stack + frame.uv_sz]
+													mem64[ex + abi0.MeshExtra.skin_map_size] = t1
+													t1 = -1
+													mem32[ex + abi0.MeshExtra.attach_bone_idx] = t1:32
+												end
+											end
+										end
+
+										t0 = mem64[stack + frame.res]
+										if t0 == abi0.REGI_OK then
+											// 7. Pass 2: Populate split vertices, per-vertex f32 UVs & remapped triangles
+											addr_stack @a0, frame.tmp_mesh
+											t0 = mem64[stack + frame.new_vc]
+											mem32[a0 + abi0.EditMesh.vert_count] = t0:32
+
+											ti = 0
+											t1 = mem64[stack + frame.tc]
+											while ti <u t1 do
+												a0 = 0
+												mem64[stack + frame.ci] = a0
+												while a0 <u 3 do
+													t0 = ti
+													t0 <<= 2
+													if a0 == 0 then
+														a1 = mem64[mp + abi0.EditMesh.tris_i0]
+													elseif a0 == 1 then
+														a1 = mem64[mp + abi0.EditMesh.tris_i1]
+													else
+														a1 = mem64[mp + abi0.EditMesh.tris_i2]
+													end
+													a2 = mem32[a1 + t0]
+													t0 = mem64[stack + frame.orig_vc]
+													if a2 >=u t0 then
+														a2 = 0
+													end
+
+													// cptr = crn_p + (ti * 3 + ci) * 56
+													cptr = ti
+													t0 = 3
+													cptr *= t0
+													cptr += a0
+													t0 = UvCorner.SIZE
+													cptr *= t0
+													t0 = mem64[stack + frame.crn_p]
+													cptr += t0
+
+													a3 = mem16[cptr + UvCorner.chart_id]
+													if a3 >=u 6 then
+														a3 = 0
+													end
+
+													t0 = a2
+													t1 = 6
+													t0 *= t1
+													t0 += a3
+													t0 <<= 2
+													a1 = mem64[stack + frame.remap_p]
+													nv = mem32[a1 + t0]
+
+													// Copy vertex position orig_mp[a2] -> tmp_mesh[nv]
+													a2 <<= 3
+													t0 = nv
+													t0 <<= 3
+													addr_stack @a3, frame.tmp_mesh
+
+													a0 = mem64[mp + abi0.EditMesh.verts_x]
+													a1 = mem64[a0 + a2]
+													a0 = mem64[a3 + abi0.EditMesh.verts_x]
+													mem64[a0 + t0] = a1
+
+													a0 = mem64[mp + abi0.EditMesh.verts_y]
+													a1 = mem64[a0 + a2]
+													a0 = mem64[a3 + abi0.EditMesh.verts_y]
+													mem64[a0 + t0] = a1
+
+													a0 = mem64[mp + abi0.EditMesh.verts_z]
+													a1 = mem64[a0 + a2]
+													a0 = mem64[a3 + abi0.EditMesh.verts_z]
+													mem64[a0 + t0] = a1
+
+													// Write exact chart UV (f32) into ex.uv_u[nv] / ex.uv_v[nv]
+													a0 = mem64[cptr + UvCorner.u]
+													invoke fm.to_f32
+													a1 = nv
+													a1 <<= 2
+													a2 = mem64[ex + abi0.MeshExtra.uv_u]
+													mem32[a2 + a1] = r0:32
+
+													a0 = mem64[cptr + UvCorner.v]
+													invoke fm.to_f32
+													a1 = nv
+													a1 <<= 2
+													a2 = mem64[ex + abi0.MeshExtra.uv_v]
+													mem32[a2 + a1] = r0:32
+
+													a0 = mem64[stack + frame.ci]
+													if a0 == 0 then
+														mem64[stack + frame.ni0] = nv
+													elseif a0 == 1 then
+														mem64[stack + frame.ni1] = nv
+													else
+														mem64[stack + frame.ni2] = nv
+													end
+
+													a0 += 1
+													mem64[stack + frame.ci] = a0
+												end
+
+												// Add triangle preserving face tag
+												t0 = ti
+												t0 <<= 1
+												a0 = mem64[mp + abi0.EditMesh.tri_tags]
+												a4 = mem16[a0 + t0]
+												addr_stack @a0, frame.tmp_mesh
+												a1 = mem64[stack + frame.ni0]
+												a2 = mem64[stack + frame.ni1]
+												a3 = mem64[stack + frame.ni2]
+												invoke em.add_triangle
+
+												ti += 1
+												t1 = mem64[stack + frame.tc]
+											end
+
+											// 8. Preserve material + flags, swap tmp_mesh into mp, attach ex
+											t0 = mem32[mp + abi0.EditMesh.mat_rgba]
+											mem64[stack + frame.old_rgba] = t0
+											t0 = mem32[mp + abi0.EditMesh.mat_mr]
+											mem64[stack + frame.old_mr] = t0
+											t0 = mem32[mp + abi0.EditMesh.flags]
+											t0 |= abi0.MESH_FLAG_HAS_EXTRA
+											mem64[stack + frame.old_flags] = t0
+
+											a0 = mp
+											invoke em.free
+
+											a0 = mp
+											addr_stack @a1, frame.tmp_mesh
+											a2 = abi0.EditMesh.SIZE
+											invoke mem.copy
+
+											t0 = mem64[stack + frame.old_rgba]
+											mem32[mp + abi0.EditMesh.mat_rgba] = t0:32
+											t0 = mem64[stack + frame.old_mr]
+											mem32[mp + abi0.EditMesh.mat_mr] = t0:32
+											t0 = mem64[stack + frame.old_flags]
+											mem32[mp + abi0.EditMesh.flags] = t0:32
+											mem64[mp + abi0.EditMesh.name_off] = ex
+
+											t0 = abi0.REGI_OK
+											mem64[stack + frame.res] = t0
+										end
+									end
+
+									a0 = mem64[stack + frame.remap_p]
+									a1 = mem64[stack + frame.remap_sz]
+									invoke vm.free
+								end
+
+								a0 = mem64[stack + frame.crn_p]
+								a1 = mem64[stack + frame.crn_sz]
+								invoke vm.free
+							end
+						end
+					end
+				end
+			end
+
+			r0 = mem64[stack + frame.res]
 		end
 		ret
 	end
