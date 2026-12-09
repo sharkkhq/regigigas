@@ -676,10 +676,114 @@ def main() -> None:
     assert "section(Plate, z=0): loops=3" in e2e_txt, e2e_txt
     assert "features(Plate):" in e2e_txt, e2e_txt
 
+    # 8. Wave 6B: Rubber-Duck Review #2 regressions + spec --gbnf + Wave 5C E2E
+    ws6b = "/tmp/opencode/regigigas_e2e_w6b"
+    shutil.rmtree(ws6b, ignore_errors=True)
+    os.makedirs(ws6b, exist_ok=True)
+
+    # 8a. CLI regigigas spec --gbnf
+    r_gbnf = subprocess.run([REGI, "spec", "--gbnf"], capture_output=True, text=True, check=True)
+    assert r_gbnf.stderr == "", r_gbnf.stderr
+    assert r_gbnf.stdout.startswith('root ::= ws stmt (ws ";" ws stmt)* ws ";"? ws\n'), r_gbnf.stdout[:120]
+    for gtok in ("pipe", "gear", "extrude2d", "revolve", "for", "range", "sdf.box", "drawing.ribbon", "cloth_drape"):
+        assert gtok in r_gbnf.stdout, f"missing {gtok} in GBNF grammar"
+
+    # 8b. Repro #1a (non-tx eval during open tx1 + tx abort + NewCyl -> ZERO UAF/aliasing!)
+    #     + Empty-scene .step error + Repro #2 (u64 overflow) + Repro #5 (missing tx action)
+    reqs_6b_a = [
+        # Empty-scene .step export -> clear "empty scene or invalid export"
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "export", "arguments": {"spec": "empty.step"}}},
+        # Repro #1a
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "units mm; Base=box(10,10,10)"}}},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "tx", "arguments": {"action": "begin"}}},
+        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "CommittedWhileTxOpen=box(20,20,20)"}}},
+        {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "tx", "arguments": {"action": "abort", "tx": "tx1"}}},
+        {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "NewCyl=cyl(5,15)|move((40,0,0)); ?observe()"}}},
+        # Repro #2: u64 overflow / ANY_BASE in _parse_rev_str
+        {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "Ov1=box(5,5,5)", "base": "r18446744073709551615"}}},
+        {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "Ov2=box(5,5,5)", "base": "r18446744073709551619"}}},
+        # Repro #5: tx with {} missing action -> non-empty error
+        {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "tx", "arguments": {}}},
+    ]
+    p6ba = subprocess.run(
+        [REGI, "mcp"], cwd=ws6b, input="".join(json.dumps(x) + "\n" for x in reqs_6b_a), capture_output=True, text=True, check=True
+    )
+    l6ba = [json.loads(l) for l in p6ba.stdout.splitlines()]
+    assert len(l6ba) == len(reqs_6b_a), len(l6ba)
+    assert l6ba[0]["result"]["isError"] is True and "empty scene or invalid export" in l6ba[0]["result"]["content"][0]["text"], l6ba[0]
+    obs_1a = l6ba[5]["result"]["content"][0]["text"]
+    assert not l6ba[5]["result"].get("isError"), l6ba[5]
+    assert "CommittedWhileTxOpen: V=8 F=12 WT=ok NM=0 B=0" in obs_1a, obs_1a
+    assert "NewCyl:" in obs_1a and "WT=ok NM=0 B=0" in obs_1a, obs_1a
+    assert l6ba[6]["result"]["isError"] is True and "invalid_rev" in l6ba[6]["result"]["content"][0]["text"], l6ba[6]
+    assert l6ba[7]["result"]["isError"] is True and "invalid_rev" in l6ba[7]["result"]["content"][0]["text"], l6ba[7]
+    assert l6ba[8]["result"]["isError"] is True and "unknown tx action" in l6ba[8]["result"]["content"][0]["text"], l6ba[8]
+
+    # 8c. Repro #1b (non-tx eval isolation while tx1 open + tx commit CAS conflict rollback + tx commit macro/var transfer)
+    reqs_6b_b = [
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "units mm; let w=20; Base=box(10,10,10)"}}},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "tx", "arguments": {"action": "begin"}}},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "eval", "arguments": {"tx": "tx1", "src": "units m; let w=500; let tx_only=99; Staged=box(1,1,1)"}}},
+        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "Other=box(5,5,5)|move((30,0,0)); ?observe()"}}},
+        {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "tx", "arguments": {"action": "commit", "tx": "tx1"}}},
+        {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "After=box(w,10,10)|move((60,0,0)); ?observe()"}}},
+        {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "BadLeak=box(tx_only,10,10)"}}},
+        # Clean tx commit MUST persist units/let/def macros to subsequent non-tx evals
+        {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "tx", "arguments": {"action": "begin"}}},
+        {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "eval", "arguments": {"tx": "tx1", "src": "def dbl(x) = x * 2; let k=12; TxPart=box(dbl(k),10,10)|move((100,0,0))"}}},
+        {"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "tx", "arguments": {"action": "commit", "tx": "tx1"}}},
+        {"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "PostTx=box(dbl(k),8,8)|move((140,0,0)); ?observe()"}}},
+    ]
+    p6bb = subprocess.run(
+        [REGI, "mcp"], cwd=ws6b, input="".join(json.dumps(x) + "\n" for x in reqs_6b_b), capture_output=True, text=True, check=True
+    )
+    l6bb = [json.loads(l) for l in p6bb.stdout.splitlines()]
+    assert len(l6bb) == len(reqs_6b_b), len(l6bb)
+    other_txt = l6bb[3]["result"]["content"][0]["text"]
+    m_other = re.search(r"Other: V=8 F=12 WT=ok NM=0 B=0 g=0 vol=([0-9eE.+\-]+) size=\(([0-9eE.+\-]+),([0-9eE.+\-]+),([0-9eE.+\-]+)\)", other_txt)
+    assert m_other and abs(float(m_other.group(2)) - 0.005) < 1e-6 and abs(float(m_other.group(3)) - 0.005) < 1e-6, other_txt
+    assert l6bb[4]["result"]["isError"] is True and "conflict" in l6bb[4]["result"]["content"][0]["text"], l6bb[4]
+    after_1b = l6bb[5]["result"]["content"][0]["text"]
+    m_after = re.search(r"After: V=8 F=12 WT=ok NM=0 B=0 g=0 vol=([0-9eE.+\-]+) size=\(([0-9eE.+\-]+),([0-9eE.+\-]+),([0-9eE.+\-]+)\)", after_1b)
+    assert m_after and abs(float(m_after.group(2)) - 0.02) < 1e-6 and abs(float(m_after.group(3)) - 0.01) < 1e-6, after_1b
+    assert l6bb[6]["result"]["isError"] is True, l6bb[6]
+    assert not l6bb[9]["result"].get("isError"), l6bb[9]
+    post_tx = l6bb[10]["result"]["content"][0]["text"]
+    assert not l6bb[10]["result"].get("isError"), l6bb[10]
+    m_post = re.search(r"PostTx: V=8 F=12 WT=ok NM=0 B=0 g=0 vol=([0-9eE.+\-]+) size=\(([0-9eE.+\-]+),([0-9eE.+\-]+),([0-9eE.+\-]+)\)", post_tx)
+    assert m_post and abs(float(m_post.group(2)) - 0.024) < 1e-6 and abs(float(m_post.group(3)) - 0.008) < 1e-6, post_tx
+
+    # 8d. Wave 5C E2E: 1-turn bolt-circle flange (g=7 WT=ok) + gear + pipe + def macro!
+    script_w5c = (
+        "units mm; "
+        "def pitch_r(z, m) = z * m / 2; "
+        "def hole(r) = cyl(r, 20mm); "
+        "def boss_plate(w, r) = box(w, w, 6mm) | cut(hole(r)); "
+        "Flange = box(60mm, 60mm, 8mm) | cut(cyl(8mm, 20mm)) | "
+        "cut(cyl(3mm, 20mm), at:[(20mm*cos(2*pi*i/6), 20mm*sin(2*pi*i/6), 0) for i in range(6)]) | mat(steel); "
+        "Gear = gear(12, 2mm, 8mm, bore:4mm) | move((80mm, 0, 0)) | mat(brass); "
+        "Pipe = pipe(r_out:20mm, r_in:12mm, h:40mm, seg:24) | move((-80mm, 0, 0)) | mat(copper); "
+        "MacroPlate = boss_plate(pitch_r(20, 4mm), 4mm) | move((0, 80mm, 0)) | mat(gold); "
+        "?observe(); ?lint()"
+    )
+    rw5c = subprocess.run(
+        [REGI, "eval", script_w5c],
+        cwd=ws6b,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "rev=r1 parts=4" in rw5c.stdout, rw5c.stdout
+    assert "Flange:" in rw5c.stdout and "WT=ok NM=0 B=0 g=7" in rw5c.stdout, rw5c.stdout
+    assert "Gear:" in rw5c.stdout and "WT=ok NM=0 B=0 g=1" in rw5c.stdout, rw5c.stdout
+    assert "Pipe:" in rw5c.stdout and "WT=ok NM=0 B=0 g=1" in rw5c.stdout, rw5c.stdout
+    assert "MacroPlate:" in rw5c.stdout and "WT=ok NM=0 B=0 g=1" in rw5c.stdout, rw5c.stdout
+    assert "lint: OK" in rw5c.stdout, rw5c.stdout
+
     print(
         f"PASS: test_e2e_mcp ({os.path.getsize(REGI)} B binary; CLI bevel+CSG+4-view PNG in {cli_ms:.1f}ms; "
         f"M5-M9 sculpt+IK+cloth+drawing+Comp/Seq+OTIO+.blend504+.usda+.exr+.qoi+.hdr+.step WT=ok; "
-        f"true HDR EXR peak={peak_exr:.2f}; WAL1 + openat2 jail + CAS + O(1) restore + M1D/W4C/W4I hardening)"
+        f"true HDR EXR peak={peak_exr:.2f}; WAL1 + openat2 jail + CAS + O(1) restore + M1D/W4C/W4I/W6B hardening)"
     )
 
 

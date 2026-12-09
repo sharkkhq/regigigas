@@ -46,19 +46,21 @@ EXP_CAP         = 8388608           // 8 MiB OBJ / STL / GLB / EXR / HDR binary 
 B64_CAP         = 786432            // 768 KiB single-PNG base64 scratch (512 KiB PNG -> ~700 KiB b64)
 IMGS_CAP        = 8388608           // 8 MiB concatenated inline PNG JSON fragments
 RESP_CAP        = 10485760          // 10 MiB JSON-RPC response buffer
-WORK_TOTAL      = 29491200          // exact sum (7200 * 4096)
+TX_SESS_CAP     = 4096              // 4 KiB isolated staged-tx EvalSession page
+WORK_TOTAL      = 29495296          // exact sum (7201 * 4096)
 STDIO_READ_CAP  = 65536             // 64 KiB BufReader backing buffer
 STDIO_LINE_CAP  = 1048576           // 1 MiB max incoming NDJSON frame
 STDIO_BUF_TOTAL = 1114112           // STDIO_READ_CAP + STDIO_LINE_CAP
 
 struct McpScratch, layout=c
-	toks: u8[131072]                    // +0        4096 * 24 = 98,304 B (128 KiB)
-	src:  u8[1048576]                   // +131072   1 MiB unescaped script / spec
-	text: u8[262144]                    // +1179648  256 KiB eval / inspect text output
-	exp:  u8[8388608]                   // +1441792  8 MiB binary artifact export buffer
-	b64:  u8[786432]                    // +9830400  768 KiB single-PNG base64 scratch
-	imgs: u8[8388608]                   // +10616832 8 MiB multi-PNG inline image array fragments
-	resp: u8[10485760]                  // +19005440 10 MiB JSON-RPC response buffer
+	toks:    u8[131072]                 // +0        4096 * 24 = 98,304 B (128 KiB)
+	src:     u8[1048576]                // +131072   1 MiB unescaped script / spec
+	text:    u8[262144]                 // +1179648  256 KiB eval / inspect text output
+	exp:     u8[8388608]                // +1441792  8 MiB binary artifact export buffer
+	b64:     u8[786432]                 // +9830400  768 KiB single-PNG base64 scratch
+	imgs:    u8[8388608]                // +10616832 8 MiB multi-PNG inline image array fragments
+	resp:    u8[10485760]               // +19005440 10 MiB JSON-RPC response buffer
+	tx_sess: u8[4096]                   // +29491200 4 KiB isolated staged-tx EvalSession
 end
 assert McpScratch.toks == 0
 assert McpScratch.src == 131072
@@ -67,6 +69,7 @@ assert McpScratch.exp == 1441792
 assert McpScratch.b64 == 9830400
 assert McpScratch.imgs == 10616832
 assert McpScratch.resp == 19005440
+assert McpScratch.tx_sess == 29491200
 assert McpScratch.SIZE == WORK_TOTAL
 
 INLINE_PNG_MAX  = 524288            // 512 KiB per-image inline cap (spec §03)
@@ -137,7 +140,7 @@ contract destroy
 	inputs    abi.arg0
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 256
+	stack_max 1024
 	stack_net 0
 end
 
@@ -251,6 +254,30 @@ contract _parse_rev_str
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
 	stack_max 0
+	stack_net 0
+end
+
+contract _mcp_tx_sess_begin
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 512
+	stack_net 0
+end
+
+contract _mcp_tx_sess_abort
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 512
+	stack_net 0
+end
+
+contract _mcp_tx_sess_commit
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 512
 	stack_net 0
 end
 
@@ -423,6 +450,10 @@ s_err_conflict:    byte "{\"error\":\"conflict\",\"message\":\"stale base revisi
 s_err_conflict_end:
 s_err_io:          byte "{\"error\":\"io_error\",\"message\":\"path rejected by workspace openat2 jail or unsupported format\"}"
 s_err_io_end:
+s_err_exp_inval:   byte "{\"error\":\"invalid_export\",\"message\":\"empty scene or invalid export\"}"
+s_err_exp_inval_end:
+s_err_oom:         byte "{\"error\":\"oom\",\"message\":\"out of memory\"}"
+s_err_oom_end:
 s_err_cancel:      byte "{\"error\":\"unavailable\",\"message\":\"background jobs/cancel unavailable in M1\"}"
 s_err_cancel_end:
 s_err_bad_action:  byte "{\"error\":\"invalid_action\",\"message\":\"unknown tx action\"}"
@@ -535,6 +566,17 @@ _parse_rev_str:
 					break
 				end
 				t1 -= '0'
+				// Reject u64 overflow AND UINT64_MAX (18446744073709551615 == store.ANY_BASE)
+				movi @r0, 1844674407370955161
+				if t0 >u r0 then
+					r1 = 0
+					break
+				elseif t0 == r0 then
+					if t1 >u 4 then
+						r1 = 0
+						break
+					end
+				end
 				r0 = t0
 				t0 <<= 3
 				r0 <<= 1
@@ -542,7 +584,426 @@ _parse_rev_str:
 				t0 += t1
 				i += 1
 			end
-			r0 = t0
+			if r1 == 0 then
+				r0 = 0
+			else
+				r0 = t0
+			end
+		end
+		ret
+	end
+
+// ---- Isolated Staged-Tx EvalSession Lifecycle (Zero Cross-Tx Aliasing / UAF / State Leak) ----
+
+// _mcp_tx_sess_begin(arg0=*McpServer) -> ret0=REGI_OK | REGI_ERR_OOM
+// Initializes work_base + McpScratch.tx_sess and clones committed unit_scale, EvalVars, and EvalMacros from srv.sess.
+align 4
+_mcp_tx_sess_begin:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vc: u64, ncap: u64, nsz: u64, np: u64, rc: i64), align 16
+			let srv @ abi.s0, txs @ abi.s1, base_s @ abi.s2, smt @ abi.s3, dmt @ abi.s4
+			srv = a0
+			txs = mem64[srv + McpServer.work_base]
+			movi @t0, McpScratch.tx_sess
+			txs += t0
+			base_s = srv
+			base_s += McpServer.sess
+
+			a0 = txs
+			a1 = srv
+			movi @a2, 4096
+			invoke ev.session_init
+			if r0 ~= 0 then
+				r0 = abi0.REGI_ERR_OOM
+			else
+				t0 = abi0.REGI_OK
+				mem64[stack + frame.rc] = t0
+
+				// 1. Copy active unit_scale
+				t0 = mem64[base_s + ev.EvalSession.unit_scale]
+				mem64[txs + ev.EvalSession.unit_scale] = t0
+
+				// 2. Clone committed scalar EvalVars into txs
+				t0 = mem32[base_s + ev.EvalSession.var_count]
+				mem64[stack + frame.vc] = t0
+				if t0 >u 0 then
+					t1 = mem64[txs + ev.EvalSession.var_cap]
+					if t0 >u t1 then
+						if t1 == 0 then
+							t1 = ev.EVAL_INIT_VARS
+						end
+						while t1 <u t0 do
+							t1 <<= 1
+						end
+						mem64[stack + frame.ncap] = t1
+						// nsz = align4096(ncap * 48)
+						a0 = t1
+						a0 <<= 5
+						t1 <<= 4
+						a0 += t1
+						movi @t1, 4095
+						a0 += t1
+						movi @t1, 0xFFFFFFFFFFFFF000
+						a0 &= t1
+						mem64[stack + frame.nsz] = a0
+						invoke vm.alloc_rw
+						if r0 == 0 then
+							t0 = abi0.REGI_ERR_OOM
+							mem64[stack + frame.rc] = t0
+						else
+							mem64[stack + frame.np] = r0
+							a0 = mem64[txs + ev.EvalSession.vars_ptr]
+							a1 = mem64[txs + ev.EvalSession.vars_map_sz]
+							if a0 ~= 0 then
+								if a1 ~= 0 then
+									invoke vm.free
+								end
+							end
+							t0 = mem64[stack + frame.np]
+							mem64[txs + ev.EvalSession.vars_ptr] = t0
+							t0 = mem64[stack + frame.ncap]
+							mem64[txs + ev.EvalSession.var_cap] = t0
+							t0 = mem64[stack + frame.nsz]
+							mem64[txs + ev.EvalSession.vars_map_sz] = t0
+						end
+					end
+
+					t0 = mem64[stack + frame.rc]
+					if t0 == 0 then
+						t0 = mem64[stack + frame.vc]
+						a2 = t0
+						a2 <<= 5
+						t1 = t0
+						t1 <<= 4
+						a2 += t1
+						a0 = mem64[txs + ev.EvalSession.vars_ptr]
+						a1 = mem64[base_s + ev.EvalSession.vars_ptr]
+						invoke mem.copy
+						t0 = mem64[stack + frame.vc]
+						mem32[txs + ev.EvalSession.var_count] = t0:32
+					end
+				end
+
+				// 3. Deep-clone committed EvalMacroTable if any def macros exist
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					smt = mem64[base_s + ev.EvalSession.macros_ptr]
+					if smt ~= 0 then
+						t0 = mem64[smt + ev.EvalMacroTable.count]
+						if t0 >u 0 then
+							movi @a0, 4096
+							invoke vm.alloc_rw
+							if r0 == 0 then
+								t0 = abi0.REGI_ERR_OOM
+								mem64[stack + frame.rc] = t0
+							else
+								dmt = r0
+								mem64[txs + ev.EvalSession.macros_ptr] = dmt
+								a0 = mem64[smt + ev.EvalMacroTable.entries_msz]
+								invoke vm.alloc_rw
+								if r0 == 0 then
+									t0 = abi0.REGI_ERR_OOM
+									mem64[stack + frame.rc] = t0
+								else
+									mem64[dmt + ev.EvalMacroTable.entries_ptr] = r0
+									t0 = mem64[smt + ev.EvalMacroTable.entries_cap]
+									mem64[dmt + ev.EvalMacroTable.entries_cap] = t0
+									t0 = mem64[smt + ev.EvalMacroTable.entries_msz]
+									mem64[dmt + ev.EvalMacroTable.entries_msz] = t0
+									t0 = mem64[smt + ev.EvalMacroTable.count]
+									mem64[dmt + ev.EvalMacroTable.count] = t0
+									a0 := r0
+									a1 = mem64[smt + ev.EvalMacroTable.entries_ptr]
+									a2 = t0
+									movi @t1, ev.EvalMacro.SIZE
+									a2 *= t1
+									invoke mem.copy
+
+									a0 = mem64[smt + ev.EvalMacroTable.arena_cap]
+									invoke vm.alloc_rw
+									if r0 == 0 then
+										t0 = abi0.REGI_ERR_OOM
+										mem64[stack + frame.rc] = t0
+									else
+										mem64[dmt + ev.EvalMacroTable.arena_ptr] = r0
+										t0 = mem64[smt + ev.EvalMacroTable.arena_cap]
+										mem64[dmt + ev.EvalMacroTable.arena_cap] = t0
+										t0 = mem64[smt + ev.EvalMacroTable.arena_used]
+										mem64[dmt + ev.EvalMacroTable.arena_used] = t0
+										if t0 >u 0 then
+											a0 := r0
+											a1 = mem64[smt + ev.EvalMacroTable.arena_ptr]
+											a2 = t0
+											invoke mem.copy
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+
+				t0 = mem64[stack + frame.rc]
+				if t0 ~= 0 then
+					a0 = txs
+					invoke ev.session_destroy
+					a0 = txs
+					a1 = ev.EvalSession.SIZE
+					invoke mem.zero
+				end
+				r0 = mem64[stack + frame.rc]
+			end
+		end
+		ret
+	end
+
+// _mcp_tx_sess_abort(arg0=*McpServer)
+// Safely destroys isolated tx_sess without touching srv.sess or any MeshExtra shared with srv.sess.
+align 4
+_mcp_tx_sess_abort:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			let srv @ abi.s0, txs @ abi.s1, base_s @ abi.s2, i @ abi.s3, j @ abi.s4
+			srv = a0
+			txs = mem64[srv + McpServer.work_base]
+			movi @t0, McpScratch.tx_sess
+			txs += t0
+			base_s = srv
+			base_s += McpServer.sess
+
+			// Clear name_off on any tx_sess EditMesh sharing a MeshExtra* with a live srv.sess EditMesh
+			a0 = mem64[txs + ev.EvalSession.alloc_ptr]
+			a1 = mem64[base_s + ev.EvalSession.alloc_ptr]
+			if a0 ~= 0 then
+				if a1 ~= 0 then
+					i = 0
+					t1 = mem32[txs + ev.EvalSession.alloc_count]
+					while i <u t1 do
+						t0 = i
+						t0 <<= 3
+						a0 = mem64[txs + ev.EvalSession.alloc_ptr]
+						a0 = mem64[a0 + t0]
+						if a0 ~= 0 then
+							t0 = mem32[a0 + abi0.EditMesh.flags]
+							t0 &= abi0.MESH_FLAG_HAS_EXTRA
+							if t0 ~= 0 then
+								a1 = mem64[a0 + abi0.EditMesh.name_off]
+								if a1 ~= 0 then
+									j = 0
+									t1 = mem32[base_s + ev.EvalSession.alloc_count]
+									while j <u t1 do
+										t0 = j
+										t0 <<= 3
+										t1 = mem64[base_s + ev.EvalSession.alloc_ptr]
+										t0 = mem64[t1 + t0]
+										if t0 ~= 0 then
+											t0 = mem64[t0 + abi0.EditMesh.name_off]
+											if t0 == a1 then
+												t0 = 0
+												mem64[a0 + abi0.EditMesh.name_off] = t0
+												break
+											end
+										end
+										j += 1
+										t1 = mem32[base_s + ev.EvalSession.alloc_count]
+									end
+								end
+							end
+						end
+						i += 1
+						t1 = mem32[txs + ev.EvalSession.alloc_count]
+					end
+				end
+			end
+
+			a0 = txs
+			invoke ev.session_destroy
+			a0 = txs
+			a1 = ev.EvalSession.SIZE
+			invoke mem.zero
+		end
+		ret
+	end
+
+// _mcp_tx_sess_commit(arg0=*McpServer)
+// Transfers committed tx_sess unit_scale, vars, macros, MeshChunks, and live EditMesh* entries into srv.sess.
+align 4
+_mcp_tx_sess_commit:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(need: u64, ncap: u64, np: u64), align 16
+			let srv @ abi.s0, txs @ abi.s1, base_s @ abi.s2, p @ abi.s3, tc @ abi.s4
+			srv = a0
+			txs = mem64[srv + McpServer.work_base]
+			movi @t0, McpScratch.tx_sess
+			txs += t0
+			base_s = srv
+			base_s += McpServer.sess
+
+			// 1. Transfer unit_scale
+			t0 = mem64[txs + ev.EvalSession.unit_scale]
+			mem64[base_s + ev.EvalSession.unit_scale] = t0
+
+			// 2. Transfer authoritative EvalVars table from txs -> base_s
+			a0 = mem64[base_s + ev.EvalSession.vars_ptr]
+			a1 = mem64[base_s + ev.EvalSession.vars_map_sz]
+			if a0 ~= 0 then
+				if a1 ~= 0 then
+					invoke vm.free
+				end
+			end
+			t0 = mem64[txs + ev.EvalSession.vars_ptr]
+			mem64[base_s + ev.EvalSession.vars_ptr] = t0
+			t0 = mem64[txs + ev.EvalSession.var_cap]
+			mem64[base_s + ev.EvalSession.var_cap] = t0
+			t0 = mem64[txs + ev.EvalSession.vars_map_sz]
+			mem64[base_s + ev.EvalSession.vars_map_sz] = t0
+			t0 = mem32[txs + ev.EvalSession.var_count]
+			mem32[base_s + ev.EvalSession.var_count] = t0:32
+			t0 = 0
+			mem64[txs + ev.EvalSession.vars_ptr] = t0
+			mem64[txs + ev.EvalSession.var_cap] = t0
+			mem64[txs + ev.EvalSession.vars_map_sz] = t0
+			mem32[txs + ev.EvalSession.var_count] = t0:32
+
+			// 3. Transfer EvalMacroTable if txs owns one
+			t0 = mem64[txs + ev.EvalSession.macros_ptr]
+			if t0 ~= 0 then
+				p = mem64[base_s + ev.EvalSession.macros_ptr]
+				if p ~= 0 then
+					a0 = mem64[p + ev.EvalMacroTable.entries_ptr]
+					a1 = mem64[p + ev.EvalMacroTable.entries_msz]
+					if a0 ~= 0 then
+						if a1 ~= 0 then
+							invoke vm.free
+						end
+					end
+					a0 = mem64[p + ev.EvalMacroTable.arena_ptr]
+					a1 = mem64[p + ev.EvalMacroTable.arena_cap]
+					if a0 ~= 0 then
+						if a1 ~= 0 then
+							invoke vm.free
+						end
+					end
+					a0 = p
+					movi @a1, 4096
+					invoke vm.free
+				end
+				t0 = mem64[txs + ev.EvalSession.macros_ptr]
+				mem64[base_s + ev.EvalSession.macros_ptr] = t0
+				t0 = 0
+				mem64[txs + ev.EvalSession.macros_ptr] = t0
+			end
+
+			// 4. Splice txs.mesh_head chunk list onto base_s.mesh_head
+			p = mem64[txs + ev.EvalSession.mesh_head]
+			if p ~= 0 then
+				t0 = mem64[p]
+				while t0 ~= 0 do
+					p = t0
+					t0 = mem64[p]
+				end
+				t0 = mem64[base_s + ev.EvalSession.mesh_head]
+				mem64[p] = t0
+				t0 = mem64[txs + ev.EvalSession.mesh_head]
+				mem64[base_s + ev.EvalSession.mesh_head] = t0
+				t0 = 0
+				mem64[txs + ev.EvalSession.mesh_head] = t0
+			end
+
+			// 5. Splice txs.mesh_free_head intrusive free-list onto base_s.mesh_free_head
+			p = mem64[txs + ev.EvalSession.mesh_free_head]
+			if p ~= 0 then
+				t0 = mem64[p]
+				while t0 ~= 0 do
+					p = t0
+					t0 = mem64[p]
+				end
+				t0 = mem64[base_s + ev.EvalSession.mesh_free_head]
+				mem64[p] = t0
+				t0 = mem64[txs + ev.EvalSession.mesh_free_head]
+				mem64[base_s + ev.EvalSession.mesh_free_head] = t0
+				t0 = 0
+				mem64[txs + ev.EvalSession.mesh_free_head] = t0
+			end
+
+			// 6. Append txs.alloc_ptr[0..tc] into base_s.alloc_ptr (grow 2x if needed)
+			tc = mem32[txs + ev.EvalSession.alloc_count]
+			if tc >u 0 then
+				p = mem32[base_s + ev.EvalSession.alloc_count]
+				t0 = p
+				t0 += tc
+				mem64[stack + frame.need] = t0
+				t1 = mem64[base_s + ev.EvalSession.alloc_cap]
+				if t0 >u t1 then
+					if t1 == 0 then
+						t1 = ev.EVAL_ALLOC_INIT_CAP
+					end
+					while t1 <u t0 do
+						t1 <<= 1
+					end
+					mem64[stack + frame.ncap] = t1
+					a0 = t1
+					a0 <<= 3
+					invoke vm.alloc_rw
+					if r0 ~= 0 then
+						mem64[stack + frame.np] = r0
+						if p >u 0 then
+							a0 := r0
+							a1 = mem64[base_s + ev.EvalSession.alloc_ptr]
+							a2 = p
+							a2 <<= 3
+							invoke mem.copy
+						end
+						a0 = mem64[base_s + ev.EvalSession.alloc_ptr]
+						a1 = mem64[base_s + ev.EvalSession.alloc_cap]
+						a1 <<= 3
+						if a0 ~= 0 then
+							if a1 ~= 0 then
+								invoke vm.free
+							end
+						end
+						t0 = mem64[stack + frame.np]
+						mem64[base_s + ev.EvalSession.alloc_ptr] = t0
+						t0 = mem64[stack + frame.ncap]
+						mem64[base_s + ev.EvalSession.alloc_cap] = t0
+					end
+				end
+
+				t0 = mem64[stack + frame.need]
+				t1 = mem64[base_s + ev.EvalSession.alloc_cap]
+				if t0 <=u t1 then
+					a0 = p
+					a0 <<= 3
+					t0 = mem64[base_s + ev.EvalSession.alloc_ptr]
+					a0 += t0
+					a1 = mem64[txs + ev.EvalSession.alloc_ptr]
+					a2 = tc
+					a2 <<= 3
+					invoke mem.copy
+					t0 = mem64[stack + frame.need]
+					mem32[base_s + ev.EvalSession.alloc_count] = t0:32
+				end
+				t0 = 0
+				mem32[txs + ev.EvalSession.alloc_count] = t0:32
+			end
+
+			// 7. Destroy remaining empty tx_sess shell (locals_ptr, alloc_ptr, snap_ptr)
+			a0 = txs
+			invoke ev.session_destroy
+			a0 = txs
+			a1 = ev.EvalSession.SIZE
+			invoke mem.zero
 		end
 		ret
 	end
@@ -1605,6 +2066,17 @@ destroy:
 						invoke linux.close
 					end
 				end
+			end
+			t0 = mem32[srv + McpServer.tx_open]
+			if t0 ~= 0 then
+				a0 = srv
+				a1 = srv
+				a1 += McpServer.open_tx
+				invoke store.tx_abort
+				a0 = srv
+				invoke _mcp_tx_sess_abort
+				t0 = 0
+				mem32[srv + McpServer.tx_open] = t0:32
 			end
 			a0 = mem64[srv + McpServer.work_base]
 			if a0 ~= 0 then
@@ -3230,8 +3702,9 @@ handle_line:
 																	a4 = 7
 																	invoke pev.bus_emit
 
-																	a0 = srv
-																	a0 += McpServer.sess
+																	a0 = mem64[srv + McpServer.work_base]
+																	movi @t1, McpScratch.tx_sess
+																	a0 += t1
 																	a1 = srv
 																	a1 += McpServer.open_tx
 																	a2 = mem64[srv + McpServer.work_base]
@@ -3360,6 +3833,8 @@ handle_line:
 																					invoke pev.bus_emit
 																				else
 																					mem64[stack + frame.rev_ptr] = r0
+																					a0 := r0
+																					invoke ev.session_mark_committed
 																					// Auto-lint critique on mutating eval (0 bytes emitted when clean!)
 																					t0 = mem64[stack + frame.was_dirty]
 																					if t0 ~= 0 then
@@ -3443,9 +3918,15 @@ handle_line:
 																									if r0 ~= 0 then
 																										t0 = 1
 																										mem64[stack + frame.is_err] = t0
+																										t0 = abi0.REGI_ERR_INVAL
+																										if r0 == t0 then
+																											addr @a1, s_err_exp_inval
+																											addr @a2, s_err_exp_inval_end
+																										else
+																											addr @a1, s_err_io
+																											addr @a2, s_err_io_end
+																										end
 																										a0 = tbb
-																										addr @a1, s_err_io
-																										addr @a2, s_err_io_end
 																										a2 -= a1
 																										invoke bb.push_bytes
 																										break
@@ -3918,6 +4399,11 @@ handle_line:
 															if r0 <s 0 then
 																t0 = 1
 																mem64[stack + frame.is_err] = t0
+																a0 = tbb
+																addr @a1, s_err_bad_action
+																addr @a2, s_err_bad_action_end
+																a2 -= a1
+																invoke bb.push_bytes
 															else
 																a1 = r0
 																a0 = docp
@@ -3956,23 +4442,36 @@ handle_line:
 																			a2 -= a1
 																			invoke bb.push_bytes
 																		else
-																			t0 = 1
-																			mem32[srv + McpServer.tx_open] = t0:32
 																			a0 = srv
-																			a0 += McpServer.sess
-																			invoke ev.session_snapshot
-																			a0 = tbb
-																			addr @a1, s_tx_opened
-																			addr @a2, s_tx_opened_end
-																			a2 -= a1
-																			invoke bb.push_bytes
-																			a0 = tbb
-																			a1 = mem64[srv + McpServer.open_tx + store.StoreTx.base_rev_id]
-																			invoke bb.push_u64_dec
-																			a0 = tbb
-																			addr @a1, s_quote_close
-																			a2 = 2
-																			invoke bb.push_bytes
+																			invoke _mcp_tx_sess_begin
+																			if r0 ~= 0 then
+																				a0 = srv
+																				a1 = srv
+																				a1 += McpServer.open_tx
+																				invoke store.tx_abort
+																				t0 = 1
+																				mem64[stack + frame.is_err] = t0
+																				a0 = tbb
+																				addr @a1, s_err_oom
+																				addr @a2, s_err_oom_end
+																				a2 -= a1
+																				invoke bb.push_bytes
+																			else
+																				t0 = 1
+																				mem32[srv + McpServer.tx_open] = t0:32
+																				a0 = tbb
+																				addr @a1, s_tx_opened
+																				addr @a2, s_tx_opened_end
+																				a2 -= a1
+																				invoke bb.push_bytes
+																				a0 = tbb
+																				a1 = mem64[srv + McpServer.open_tx + store.StoreTx.base_rev_id]
+																				invoke bb.push_u64_dec
+																				a0 = tbb
+																				addr @a1, s_quote_close
+																				a2 = 2
+																				invoke bb.push_bytes
+																			end
 																		end
 																	end
 
@@ -4045,6 +4544,12 @@ handle_line:
 																			t0 = 0
 																			mem32[srv + McpServer.tx_open] = t0:32
 																			if r1 ~= 0 then
+																				a0 = srv
+																				a1 = srv
+																				a1 += McpServer.open_tx
+																				invoke store.tx_abort
+																				a0 = srv
+																				invoke _mcp_tx_sess_abort
 																				t0 = 1
 																				mem64[stack + frame.is_err] = t0
 																				a0 = tbb
@@ -4061,7 +4566,12 @@ handle_line:
 																				invoke pev.bus_emit
 																			else
 																				mem64[stack + frame.rev_ptr] = r0
-																				a2 = mem64[r0 + abi0.Revision.revision_id]
+																				a0 := r0
+																				invoke ev.session_mark_committed
+																				a0 = srv
+																				invoke _mcp_tx_sess_commit
+																				a0 = mem64[stack + frame.rev_ptr]
+																				a2 = mem64[a0 + abi0.Revision.revision_id]
 																				a0 = srv
 																				a0 += McpServer.bus
 																				a1 = abi0.EventKind.REVISION_COMMITTED
@@ -4157,8 +4667,7 @@ handle_line:
 																					a1 += McpServer.open_tx
 																					invoke store.tx_abort
 																					a0 = srv
-																					a0 += McpServer.sess
-																					invoke ev.session_restore
+																					invoke _mcp_tx_sess_abort
 																					t0 = 0
 																					mem32[srv + McpServer.tx_open] = t0:32
 																					a0 = tbb
@@ -4455,9 +4964,15 @@ handle_line:
 																			if r0 ~= 0 then
 																				t0 = 1
 																				mem64[stack + frame.is_err] = t0
+																				t0 = abi0.REGI_ERR_INVAL
+																				if r0 == t0 then
+																					addr @a1, s_err_exp_inval
+																					addr @a2, s_err_exp_inval_end
+																				else
+																					addr @a1, s_err_io
+																					addr @a2, s_err_io_end
+																				end
 																				a0 = tbb
-																				addr @a1, s_err_io
-																				addr @a2, s_err_io_end
 																				a2 -= a1
 																				invoke bb.push_bytes
 																			else
@@ -4768,9 +5283,15 @@ cli_eval:
 					a5 = 0
 					invoke export_artifact
 					if r0 ~= 0 then
+						t0 = abi0.REGI_ERR_INVAL
+						if r0 == t0 then
+							addr @a1, s_err_exp_inval
+							addr @a2, s_err_exp_inval_end
+						else
+							addr @a1, s_err_io
+							addr @a2, s_err_io_end
+						end
 						a0 = 2
-						addr @a1, s_err_io
-						addr @a2, s_err_io_end
 						a2 -= a1
 						invoke linux.write_all
 						r0 = 1
@@ -4884,9 +5405,15 @@ cli_eval_multi:
 					a5 = 0
 					invoke export_artifact
 					if r0 ~= 0 then
+						t0 = abi0.REGI_ERR_INVAL
+						if r0 == t0 then
+							addr @a1, s_err_exp_inval
+							addr @a2, s_err_exp_inval_end
+						else
+							addr @a1, s_err_io
+							addr @a2, s_err_io_end
+						end
 						a0 = 2
-						addr @a1, s_err_io
-						addr @a2, s_err_io_end
 						a2 -= a1
 						invoke linux.write_all
 						t0 = 1

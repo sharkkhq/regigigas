@@ -403,7 +403,7 @@ _collect_out_flags:
 		ret
 	end
 
-// ---- CLI Helper: `regigigas spec [--topic <t>] [--page <p>]` ----
+// ---- CLI Helper: `regigigas spec [--gbnf | --topic <t> [--page <p>]]` ----
 // _cli_spec(arg0=argc, arg1=argv) -> ret0=exit_code
 align 4
 _cli_spec:
@@ -419,79 +419,92 @@ _cli_spec:
 
 			a0 = argc
 			a1 = argv
-			addr @a2, s_flag_topic
-			invoke cli.find_flag
-			if r0 == 0 then
+			addr @a2, s_flag_gbnf
+			invoke cli.has_flag
+			if r0 ~= 0 then
 				a0 = 1
-				addr @a1, s_cold_spec
-				addr @a2, s_cold_spec_end
+				addr @a1, s_gbnf_grammar
+				addr @a2, s_gbnf_grammar_end
 				a2 -= a1
 				invoke linux.write_all
 				r0 = 0
 			else
-				topic_p = r0
-				a0 = topic_p
-				invoke strings.len
-				topic_l = r0
-
-				t0 = 0
-				mem64[stack + frame.page_p] = t0
-				mem64[stack + frame.page_l] = t0
 				a0 = argc
 				a1 = argv
-				addr @a2, s_flag_page
+				addr @a2, s_flag_topic
 				invoke cli.find_flag
-				if r0 ~= 0 then
-					mem64[stack + frame.page_p] = r0
-					a0 := r0
-					invoke strings.len
-					mem64[stack + frame.page_l] = r0
-				end
-
-				movi @a0, 4096
-				invoke vm.alloc_rw
 				if r0 == 0 then
-					a0 = 2
-					addr @a1, s_err_init
-					addr @a2, s_err_init_end
+					a0 = 1
+					addr @a1, s_cold_spec
+					addr @a2, s_cold_spec_end
 					a2 -= a1
 					invoke linux.write_all
-					r0 = 1
+					r0 = 0
 				else
-					tbuf = r0
+					topic_p = r0
 					a0 = topic_p
-					a1 = topic_l
-					a2 = mem64[stack + frame.page_p]
-					a3 = mem64[stack + frame.page_l]
-					a4 = tbuf
-					movi @a5, 4096
-					invoke topics.lookup
+					invoke strings.len
+					topic_l = r0
+
+					t0 = 0
+					mem64[stack + frame.page_p] = t0
+					mem64[stack + frame.page_l] = t0
+					a0 = argc
+					a1 = argv
+					addr @a2, s_flag_page
+					invoke cli.find_flag
 					if r0 ~= 0 then
-						a2 := r1
-						a1 = r0
-						a0 = 1
-						invoke linux.write_all
-						t0 = 10
-						mem8[stack + frame.nl] = t0
-						a0 = 1
-						addr_stack @a1, frame.nl
-						a2 = 1
-						invoke linux.write_all
-						t0 = 0
-						mem64[stack + frame.rc] = t0
-					else
+						mem64[stack + frame.page_p] = r0
+						a0 := r0
+						invoke strings.len
+						mem64[stack + frame.page_l] = r0
+					end
+
+					movi @a0, 4096
+					invoke vm.alloc_rw
+					if r0 == 0 then
 						a0 = 2
-						addr @a1, s_err_spec_topic
-						addr @a2, s_err_spec_topic_end
+						addr @a1, s_err_init
+						addr @a2, s_err_init_end
 						a2 -= a1
 						invoke linux.write_all
-						t0 = 1
-						mem64[stack + frame.rc] = t0
+						r0 = 1
+					else
+						tbuf = r0
+						a0 = topic_p
+						a1 = topic_l
+						a2 = mem64[stack + frame.page_p]
+						a3 = mem64[stack + frame.page_l]
+						a4 = tbuf
+						movi @a5, 4096
+						invoke topics.lookup
+						if r0 ~= 0 then
+							a2 := r1
+							a1 = r0
+							a0 = 1
+							invoke linux.write_all
+							t0 = 10
+							mem8[stack + frame.nl] = t0
+							a0 = 1
+							addr_stack @a1, frame.nl
+							a2 = 1
+							invoke linux.write_all
+							t0 = 0
+							mem64[stack + frame.rc] = t0
+						else
+							a0 = 2
+							addr @a1, s_err_spec_topic
+							addr @a2, s_err_spec_topic_end
+							a2 -= a1
+							invoke linux.write_all
+							t0 = 1
+							mem64[stack + frame.rc] = t0
+						end
+						a0 = tbuf
+						movi @a1, 4096
+						invoke vm.free
+						r0 = mem64[stack + frame.rc]
 					end
-					a0 = tbuf
-					movi @a1, 4096
-					invoke vm.free
-					r0 = mem64[stack + frame.rc]
 				end
 			end
 		end
@@ -1130,6 +1143,7 @@ s_flag_out:          byte "--out", 0
 s_flag_out_eq:       byte "--out="
 s_flag_topic:        byte "--topic", 0
 s_flag_page:         byte "--page", 0
+s_flag_gbnf:         byte "--gbnf", 0
 s_flag_log:          byte "--log", 0
 s_flag_preview_win:  byte "--preview", 0
 s_flag_preview_http: byte "--preview-http", 0
@@ -1148,7 +1162,7 @@ s_version:
 s_version_end:
 
 s_usage:
-	byte "Usage: regigigas [--help | -h | --version | spec [--topic <t>] [--page <p>] | eval <script|file|-> [--out path]... [--preview] [--preview-http <port>] [--keep-open] | lint <script|file|-> | mcp [--log <path>] [--preview] [--keep-open] [--preview-http <port>] [--preview-token <tok>]]\n"
+	byte "Usage: regigigas [--help | -h | --version | spec [--gbnf | --topic <t> [--page <p>]] | eval <script|file|-> [--out path]... [--preview] [--preview-http <port>] [--keep-open] | lint <script|file|-> | mcp [--log <path>] [--preview] [--keep-open] [--preview-http <port>] [--preview-token <tok>]]\n"
 s_usage_end:
 
 s_err_init:
@@ -1174,6 +1188,46 @@ s_err_preview_http_end:
 s_cold_spec:
 	byte "Regigigas script: units mm; let w=20mm; _tmp=box(w,10mm,5mm); Pad=_tmp|move((0mm,0mm,2mm)); ?observe(); Named args use key:value. let persists; _ names are local. Primitives: box,cyl,cone,sphere,plane; place: move,rot,scale,on,align; finish: mat,mesh_intent. Queries: ?observe(),?lint(),?clearance(a,b). Inspect topic root for syntax and capabilities.\n"
 s_cold_spec_end:
+
+s_gbnf_grammar:
+	byte "root ::= ws stmt (ws \";\" ws stmt)* ws \";\"? ws\n"
+	byte "stmt ::= units-stmt | let-stmt | def-stmt | del-stmt | query-stmt | assign-stmt\n"
+	byte "units-stmt ::= \"units\" ws1 (\"um\" | \"mm\" | \"cm\" | \"m\" | \"in\" | \"ft\")\n"
+	byte "let-stmt ::= \"let\" ws1 ident ws \"=\" ws expr\n"
+	byte "def-stmt ::= \"def\" ws1 ident \"(\" ws param-list? ws \")\" ws \"=\" ws (mesh-pipe | expr)\n"
+	byte "del-stmt ::= \"del\" \"(\" ws ident ws \")\"\n"
+	byte "query-stmt ::= \"?\" query-call\n"
+	byte "query-call ::= \"observe\" \"(\" ws \")\" | \"lint\" \"(\" ws \")\" | \"clearance\" \"(\" ws ident ws \",\" ws ident ws \")\" | \"section\" \"(\" ws ident ws \",\" ws expr ws \")\" | \"features\" \"(\" ws ident ws \")\"\n"
+	byte "assign-stmt ::= ident ws \"=\" ws mesh-pipe\n"
+	byte "mesh-pipe ::= mesh-src (ws \"|\" ws mesh-op)*\n"
+	byte "mesh-src ::= \"load\" \"(\" ws string ws \")\" | prim-name \"(\" ws arg-list? ws \")\" | ident \"(\" ws arg-list? ws \")\" | ident\n"
+	byte "prim-name ::= \"box\" | \"cyl\" | \"cone\" | \"sphere\" | \"plane\" | \"pipe\" | \"gear\" | \"revolve\" | \"extrude2d\" | \"loft\" | \"qef_box\" | \"torus\" | \"ellipsoid\" | \"helix\" | \"sdf_blend\" | \"sdf.box\" | \"sdf.sphere\" | \"sdf.cyl\" | \"sdf.cone\" | \"sdf.capsule\" | \"sdf.torus\" | \"sdf.ellipsoid\" | \"sdf.helix\" | \"sdf.blend\" | \"drawing.ribbon\" | \"drawing.loop\" | \"drawing.fill\" | \"stroke_ribbon\" | \"stroke_loop\" | \"stroke_fill\" | \"cloth_drape\"\n"
+	byte "mesh-op ::= bool-op | sdf-bool-op | mat-op | intent-op | std-op\n"
+	byte "bool-op ::= (\"cut\" | \"union\" | \"intersect\") \"(\" ws mesh-pipe (ws \",\" ws \"at\" ws \":\" ws vec3-list)? ws \")\"\n"
+	byte "sdf-bool-op ::= (\"sdf_union\" | \"sdf_cut\") \"(\" ws mesh-pipe (ws \",\" ws expr)? ws \")\"\n"
+	byte "mat-op ::= \"mat\" \"(\" ws mat-arg (ws \",\" ws mat-arg)* ws \")\"\n"
+	byte "mat-arg ::= mat-preset | (\"color\" | \"metallic\" | \"roughness\" | \"alpha\") ws \":\" ws (vec3 | expr | mat-preset)\n"
+	byte "mat-preset ::= \"clay\" | \"terracotta\" | \"steel\" | \"brass\" | \"copper\" | \"gold\" | \"chrome\" | \"titanium\" | \"slate\" | \"oak\" | \"wood\" | \"plastic\" | \"rubber\" | \"ceramic\" | \"red\" | \"green\" | \"blue\" | \"white\" | \"black\" | \"gray\" | \"aluminum\" | \"aluminium\"\n"
+	byte "intent-op ::= \"mesh_intent\" \"(\" ws (\"solid\" | \"surface\" | \"general\") ws \")\"\n"
+	byte "std-op ::= (\"move\" | \"rot\" | \"scale\" | \"on\" | \"align\" | \"bevel\" | \"shell\" | \"mirror\" | \"array\" | \"subsurf\" | \"twist\" | \"taper\" | \"wave\" | \"stretch\" | \"bend\" | \"swirl\" | \"sdf_onion\" | \"remesh\" | \"decimate\" | \"sculpt\" | \"smooth\" | \"flatten\" | \"pinch\" | \"uv_unwrap\" | \"bend_ik\" | \"skin_twist\" | \"tex\" | \"anim\" | \"play\" | \"attach\") \"(\" ws arg-list? ws \")\"\n"
+	byte "param-list ::= ident (ws \",\" ws ident)*\n"
+	byte "arg-list ::= arg (ws \",\" ws arg)*\n"
+	byte "arg ::= (ident ws \":\" ws)? (vec3 | vec2 | pts2d | vec3-list | string | expr | ident)\n"
+	byte "vec2 ::= \"(\" ws expr ws \",\" ws expr ws \")\"\n"
+	byte "vec3 ::= \"(\" ws expr ws \",\" ws expr ws \",\" ws expr ws \")\"\n"
+	byte "pts2d ::= \"[\" ws vec2 (ws \",\" ws vec2)* ws \"]\"\n"
+	byte "vec3-list ::= \"[\" ws vec3 ws \"for\" ws1 ident ws1 \"in\" ws1 \"range\" \"(\" ws expr (ws \",\" ws expr (ws \",\" ws expr)?)? ws \")\" ws \"]\" | \"[\" ws vec3 (ws \",\" ws vec3)* ws \"]\"\n"
+	byte "expr ::= term (ws [+-] ws term)*\n"
+	byte "term ::= unary (ws [*/] ws unary)*\n"
+	byte "unary ::= (\"-\" ws)? primary\n"
+	byte "primary ::= number | \"pi\" | math-fn \"(\" ws expr (ws \",\" ws expr)* ws \")\" | ident \"(\" ws (expr (ws \",\" ws expr)*)? ws \")\" | ident | \"(\" ws expr ws \")\"\n"
+	byte "math-fn ::= \"sqrt\" | \"sin\" | \"cos\" | \"tan\" | \"atan2\" | \"abs\" | \"floor\" | \"ceil\" | \"round\" | \"min\" | \"max\" | \"clamp\" | \"pow\"\n"
+	byte "number ::= \"-\"? [0-9]+ (\".\" [0-9]+)? (\"um\" | \"mm\" | \"cm\" | \"m\" | \"in\" | \"ft\" | \"deg\" | \"rad\")?\n"
+	byte "ident ::= [A-Za-z_] [A-Za-z0-9_]*\n"
+	byte "string ::= \"\\\"\" [^\"\\\\\\n]* \"\\\"\"\n"
+	byte "ws ::= [ \\t\\r\\n]*\n"
+	byte "ws1 ::= [ \\t\\r\\n]+\n"
+s_gbnf_grammar_end:
 
 emit codec.rodata
 emit def.rodata

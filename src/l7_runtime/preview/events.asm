@@ -450,7 +450,8 @@ bus_signal_stop:
 				t0 = mem32[a0 + PreviewChan.active]
 				if t0 ~= 0 then
 					a0 = mem32[a0 + PreviewChan.efd]
-					if a0 >=s 0 then
+					movi @t0, 0x80000000
+					if a0 <u t0 then
 						addr_stack @a1, frame.one_u64
 						a2 = 8
 						invoke linux.write
@@ -482,7 +483,8 @@ bus_destroy:
 					t0 = 0
 					mem32[a0 + PreviewChan.active] = t0:32
 					a1 = mem32[a0 + PreviewChan.efd]
-					if a1 >=s 0 then
+					movi @t0, 0x80000000
+					if a1 <u t0 then
 						a0 = a1
 						invoke linux.close
 					end
@@ -592,7 +594,8 @@ bus_emit:
 					a0 <<= 8
 					a0 += bus
 					a0 = mem32[a0 + PreviewChan.efd]
-					if a0 >=s 0 then
+					movi @t0, 0x80000000
+					if a0 <u t0 then
 						addr_stack @a1, frame.one_u64
 						a2 = 8
 						invoke linux.write
@@ -611,9 +614,11 @@ align 4
 channel_drain_efd:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0
 		frame save abi.lr, locals(cnt_u64: u64), align 16
 			a0 = mem32[a0 + PreviewChan.efd]
-			if a0 >=s 0 then
+			movi @t0, 0x80000000
+			if a0 <u t0 then
 				addr_stack @a1, frame.cnt_u64
 				a2 = 8
 				invoke linux.read
