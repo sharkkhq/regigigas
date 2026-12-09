@@ -8,7 +8,7 @@
 org 0x400000
 
 import "l0_abi/core.asm" as abi0
-import "std/abi/elf64.asm" as elf
+import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/math_f64.asm" as math
@@ -52,7 +52,7 @@ T_F64_TOL        = 0x3EB0C6F7A0B5ED8D   // 1e-6
 T_F64_SUM_240    = 0x40D62B0000000000   // 22700.0
 
 ehdr:
-    emit elf.elf64_wx3_header(entry=_start, base=ehdr, rx_size=rx_end - ehdr, ro_off=ro_start - ehdr, ro_vaddr=ro_start, ro_size=ro_end - ro_start, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=mem_end - rw_start)
+    emit elf_exe.wx3(entry=_start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
 
 // near_f64(arg0=got, arg1=want, arg2=tol) -> ret0=1 if |got - want| <= tol else 0
 contract near_f64

@@ -3,7 +3,7 @@
 
 org 0x400000
 
-import "std/abi/elf64.asm" as elf
+import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/str.asm" as strings
@@ -14,7 +14,7 @@ import "l5_lang/topics_data.asm" as tdata
 import "l5_lang/topics.asm" as topics
 
 ehdr:
-    emit elf.elf64_wx3_header(entry=_start, base=ehdr, rx_size=rx_end - ehdr, ro_off=ro_start - ehdr, ro_vaddr=ro_start, ro_size=ro_end - ro_start, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=mem_end - rw_start)
+    emit elf_exe.wx3(entry=_start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
 
 contract run_tests
     inputs    none

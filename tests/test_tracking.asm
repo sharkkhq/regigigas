@@ -5,7 +5,7 @@
 org 0x400000
 
 import "l0_abi/core.asm" as abi0
-import "std/abi/elf64.asm" as elf
+import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/math_f64.asm" as math
 import "std/os/linux.asm" as linux
@@ -35,7 +35,7 @@ T_F64_P2        = 0xBF847AE147AE147B    // -0.01
 T_F64_TOL5      = 0x3EE4F8B588E368F1    //  1e-5
 
 ehdr:
-    emit elf.elf64_wx3_header(entry=_start, base=ehdr, rx_size=rx_end - ehdr, ro_off=ro_start - ehdr, ro_vaddr=ro_start, ro_size=ro_end - ro_start, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=mem_end - rw_start)
+    emit elf_exe.wx3(entry=_start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
 
 contract check_near
     inputs    abi.arg0, abi.arg1, abi.arg2

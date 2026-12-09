@@ -4,7 +4,7 @@
 //             exact 3D geometric surface error (mean/max micrometers, <=0.1mm/<=0.5mm/<=2.0mm),
 //             and writes apples-to-apples 512x512 full-body + 3.2x face-closeup PNGs!
 
-import "std/abi/elf64.asm" as elf
+import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/str.asm" as strings
@@ -35,7 +35,7 @@ import "l6_io/anim_glb.asm" as aglb
 org 0x400000
 
 ehdr:
-    emit elf.elf64_wx3_header(entry=_start, base=ehdr, rx_size=rx_end - ehdr, ro_off=ro_start - ehdr, ro_vaddr=ro_start, ro_size=ro_end - ro_start, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=mem_end - rw_start)
+    emit elf_exe.wx3(entry=_start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
 
 BENCH_W = 512
 BENCH_H = 512
