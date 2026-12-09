@@ -4575,7 +4575,7 @@ studio_quad_prepare:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(vp: u8[16]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(vp: u8[16], q_inv: u8[104], vpd: u64), align 16
             let job @ abi.s0, fb @ abi.s1, i @ abi.s2, cnt @ abi.s3
             job = a0
             fb = mem64[job + QuadJob.fb]
@@ -4709,13 +4709,43 @@ studio_quad_prepare:
                     end
                 end
 
+                mem64[stack + frame.vpd] = a2
+
+                // Compute per-quadrant AABB when this quadrant displays a different revision/mesh array!
+                a1 = job
+                a1 += QuadJob.scene_inv
+                t0 = mem32[job + QuadJob.ws_flags]
+                if t0 ~= 0 then
+                    t0 = mem64[job + QuadJob.rev_arr4]
+                    if t0 ~= 0 then
+                        a0 = i
+                        a0 <<= 3
+                        t1 = mem64[t0 + a0]
+                        a3 = mem64[job + QuadJob.arr]
+                        if t1 ~= 0 then
+                            if t1 ~= a3 then
+                                a0 = t1
+                                t0 = mem64[job + QuadJob.rev_cnt4]
+                                a1 = cnt
+                                if t0 ~= 0 then
+                                    a3 = i
+                                    a3 <<= 3
+                                    a1 = mem64[t0 + a3]
+                                end
+                                addr_stack @a2, frame.q_inv
+                                invoke _studio_compute_scene_aabb
+                                addr_stack @a1, frame.q_inv
+                            end
+                        end
+                    end
+                end
+
                 a0 = i
                 t0 = 112
                 a0 *= t0
                 a0 += job
                 a0 += QuadJob.cams
-                a1 = job
-                a1 += QuadJob.scene_inv
+                a2 = mem64[stack + frame.vpd]
                 a3 = i
                 a3 <<= 6
                 t0 = mem64[job + QuadJob.qcams]

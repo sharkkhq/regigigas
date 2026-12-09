@@ -107,7 +107,7 @@ struct NativePreview, layout=c
     sdf_last_pre:   u32                 // +1536 cached smooth_preset
     sdf_cached:     u32                 // +1540 1 if SDF cache valid
     frame_drawn:    u32                 // +1544 1 once initial framebuffer rendered (enables <0.2ms HUD-only fast path)
-    _pad3:          u32                 // +1548..1551
+    init_preset:    u32                 // +1548 initial PRESET_* applied on thread start (0=Classic, 4=Multi-Rev)
     layout:         u8[576]             // +1552 pev.PreviewLayout (per-quadrant ws/src/focus/solo/dirty/HUD)
     shadow_base:    u64                 // +2128 viewer-owned shadow EditMesh + vx/vy/vz scratch mmap
     shadow_cap:     u64                 // +2136 byte capacity of shadow_base
@@ -128,6 +128,14 @@ assert NativePreview.layout == 1552
 assert NativePreview.shadow_base == 2128
 
 // ---- Contracts ----
+
+contract native_preview_set_init_preset
+    inputs    abi.arg0, abi.arg1
+    outputs   none
+    clobbers  abi.arg1, flags
+    stack_max 0
+    stack_net 0
+end
 
 contract native_preview_start
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
@@ -205,7 +213,7 @@ contract _nwin_poll_input
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 1536
+    stack_max 2560
     stack_net 0
 end
 
@@ -1742,6 +1750,16 @@ _nwin_poll_input:
                             a1 = pev.PRESET_LOOKDEV
                             invoke pev.preview_layout_apply_preset
                             dirty = 1
+                        elseif t0 == wl.LINUX_KEY_5 then
+                            a0 = np
+                            a0 += NativePreview.layout
+                            a1 = pev.PRESET_MULTI_REV
+                            invoke pev.preview_layout_apply_preset
+                            a0 = np
+                            a0 += NativePreview.layout
+                            a1 = mem64[np + NativePreview.st]
+                            invoke pev.preview_layout_sync_live
+                            dirty = 1
                         elseif t0 == NWIN_KEY_F then
                             // Toggle solo_quad (0xFF <-> focused_quad) & mark dirty_mask = 0x1F
                             t1 = mem8[np + NativePreview.layout + pev.PreviewLayout.solo_quad]
@@ -2350,24 +2368,43 @@ native_thread_main:
 // ---- Public Lifecycle API ----
 
 align 4
+native_preview_set_init_preset:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        if a1 >=u pev.PRESET_COUNT then
+            a1 = pev.PRESET_CLASSIC_QUAD
+        end
+        mem32[a0 + NativePreview.init_preset] = a1:32
+        ret
+    end
+
+align 4
 native_preview_start:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
         let t0 @ abi.t0
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(env_v: u64, spawned: u64, err_c: i64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(env_v: u64, spawned: u64, err_c: i64, save_pre: u64), align 16
             let np @ abi.s0, st @ abi.s1, bus @ abi.s2, wbase @ abi.s3
             np = a0
             st = a1
             bus = a2
             mem64[stack + frame.env_v] = a3
+            t0 = mem32[np + NativePreview.init_preset]
+            mem64[stack + frame.save_pre] = t0
             t0 = 0
             mem64[stack + frame.spawned] = t0
 
             a0 = np
             movi @a1, NativePreview.SIZE
             invoke mem.zero
+
+            t0 = mem64[stack + frame.save_pre]
+            if t0 >=u pev.PRESET_COUNT then
+                t0 = pev.PRESET_CLASSIC_QUAD
+            end
+            mem32[np + NativePreview.init_preset] = t0:32
 
             mem64[np + NativePreview.st] = st
             mem64[np + NativePreview.bus] = bus
@@ -2386,6 +2423,12 @@ native_preview_start:
             a0 = np
             a0 += NativePreview.layout
             invoke pev.preview_layout_init
+            a1 = mem32[np + NativePreview.init_preset]
+            if a1 ~= 0 then
+                a0 = np
+                a0 += NativePreview.layout
+                invoke pev.preview_layout_apply_preset
+            end
             t0 = 1
             mem8[np + NativePreview.layout + pev.PreviewLayout.hud_visible] = t0
 

@@ -231,6 +231,24 @@ regi_main:
                                 addr @a2, s_flag_preview_win
                                 invoke cli.argv_has_flag
                                 if r0 ~= 0 then
+                                    a0 = argc
+                                    a1 = argv
+                                    addr @a2, s_flag_preset
+                                    invoke cli.argv_find_flag
+                                    if r0 ~= 0 then
+                                        srcp = r0
+                                        a0 = srcp
+                                        invoke str.len
+                                        a1 = srcp
+                                        a1 += r0
+                                        a0 = srcp
+                                        invoke prs.scan_u32
+                                        if r0 ~= 0 then
+                                            addr @a0, g_nwin
+                                            a1 = r1
+                                            invoke nwin.native_preview_set_init_preset
+                                        end
+                                    end
                                     addr @a0, g_nwin
                                     addr @a1, g_mcp
                                     addr @a2, g_mcp
@@ -561,6 +579,7 @@ s_flag_preview_win:  byte "--preview", 0
 s_flag_preview_http: byte "--preview-http", 0
 s_flag_preview_tok:  byte "--preview-token", 0
 s_flag_keep_open:    byte "--keep-open", 0
+s_flag_preset:       byte "--preset", 0
 s_cmd_spec:          byte "spec", 0
 s_cmd_mcp:           byte "mcp", 0
 s_cmd_eval:          byte "eval", 0
