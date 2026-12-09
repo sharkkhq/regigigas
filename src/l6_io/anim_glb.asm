@@ -24,6 +24,8 @@ end
 ANIM_MAX_TOKS       = 40960                 // Up to 40,960 JSON tokens (handles large multi-channel clips)
 ANIM_TOKS_BYTES     = 1048576               // 1 MiB mmap token arena (only touched pages resident)
 ANIM_MAX_JOINTS     = 256
+ANIM_ACTIVE_FLAG    = 1                     // MeshExtra.anim_active bit 0: animation bound & active
+ANIM_RETARGET_FLAG  = 2                     // MeshExtra.anim_active bit 1: delta-translation retargeting (rest_t + val(t) - val(0))
 ANIM_SCRATCH_BYTES  = 262144                // 256 KiB scratch mmap for hierarchy + matrices
 ANIM_NAMES_BYTES    = 8192                  // 8 KiB temporary mmap for 256 * 32 B node names
 ANIM_MAX_FILE_BYTES = 16777216              // 16 MiB jailed file cap
@@ -114,12 +116,30 @@ contract glb_apply_anim_jailed
     stack_net 0
 end
 
+// Public: glb_bind_anim_ex_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=*EditMesh mesh, arg4=retarget_flag) -> ret0=REGI_OK|err
+contract glb_bind_anim_ex_jailed
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 4608
+    stack_net 0
+end
+
 // Public: glb_bind_anim_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=*EditMesh mesh) -> ret0=REGI_OK|err
 contract glb_bind_anim_jailed
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
-    stack_max 4608
+    stack_max 4672
+    stack_net 0
+end
+
+// Public: glb_bind_anim_retarget_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=*EditMesh mesh) -> ret0=REGI_OK|err
+contract glb_bind_anim_retarget_jailed
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 4672
     stack_net 0
 end
 
@@ -3693,7 +3713,7 @@ _anim_eval_cache:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(t_sec: u64, mp: u64, extra_p: u64, out_vx: u64, out_vy: u64, out_vz: u64, out_wm: u64, num_nodes: u64, jcnt: u64, ccnt: u64, bin_p: u64, bin_len: u64, pass: u64, all_done: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(t_sec: u64, mp: u64, extra_p: u64, out_vx: u64, out_vy: u64, out_vz: u64, out_wm: u64, num_nodes: u64, jcnt: u64, ccnt: u64, bin_p: u64, bin_len: u64, pass: u64, all_done: u64, rt_flag: u64, rt_dst: u64, tmp_t: u64[3]), align 16
             let cache @ abi.s0, scr @ abi.s1, idx @ abi.s2, cur @ abi.s3, base @ abi.s4
             cache = a0
             mem64[stack + frame.t_sec] = a1
@@ -3709,6 +3729,9 @@ _anim_eval_cache:
 
             t0 = mem64[a2 + abi0.EditMesh.name_off]
             mem64[stack + frame.extra_p] = t0
+            t1 = mem32[t0 + abi0.MeshExtra.anim_active]
+            t1 &= ANIM_RETARGET_FLAG
+            mem64[stack + frame.rt_flag] = t1
 
             scr = cache
             t0 = mem64[cache + AnimClipCache.off_scratch]
@@ -3779,6 +3802,77 @@ _anim_eval_cache:
                     a4 = mem64[cache + AnimClipCache.scr_local_t]
                     a4 += t0
                     a4 += scr
+                    t1 = mem64[stack + frame.rt_flag]
+                    if t1 ~= 0 then
+                        // Delta-translation retargeting: local_t = rest_t + (val(t) - val(0))
+                        // Preserves target skeleton bone lengths while keeping all animated root/bone motion!
+                        mem64[stack + frame.rt_dst] = a4
+                        a0 = mem64[stack + frame.bin_p]
+                        a1 = mem64[stack + frame.bin_len]
+                        a2 = mem64[stack + frame.t_sec]
+                        a3 = base
+                        addr_stack @a4, frame.tmp_t
+                        invoke _anim_eval_channel
+
+                        t0 = mem64[base + AnimCacheChan.out_off]
+                        a1 = t0
+                        a1 += 12
+                        a2 = mem64[stack + frame.bin_len]
+                        if a1 <=u a2 then
+                            a3 = mem64[stack + frame.bin_p]
+                            a3 += t0
+                            // X: dst[0] += tmp_t[0] - k0[0]
+                            a0 = mem32[a3 + 0]
+                            invoke fm.f32_to_f64_bits
+                            a1 = r0
+                            a0 = mem64[stack + frame.tmp_t + 0]
+                            invoke fm.f64_sub
+                            a1 = r0
+                            a2 = mem64[stack + frame.rt_dst]
+                            a0 = mem64[a2 + 0]
+                            invoke fm.f64_add
+                            a2 = mem64[stack + frame.rt_dst]
+                            mem64[a2 + 0] = r0
+
+                            // Y: dst[1] += tmp_t[1] - k0[1]
+                            t0 = mem64[base + AnimCacheChan.out_off]
+                            a3 = mem64[stack + frame.bin_p]
+                            a3 += t0
+                            a0 = mem32[a3 + 4]
+                            invoke fm.f32_to_f64_bits
+                            a1 = r0
+                            a0 = mem64[stack + frame.tmp_t + 8]
+                            invoke fm.f64_sub
+                            a1 = r0
+                            a2 = mem64[stack + frame.rt_dst]
+                            a0 = mem64[a2 + 8]
+                            invoke fm.f64_add
+                            a2 = mem64[stack + frame.rt_dst]
+                            mem64[a2 + 8] = r0
+
+                            // Z: dst[2] += tmp_t[2] - k0[2]
+                            t0 = mem64[base + AnimCacheChan.out_off]
+                            a3 = mem64[stack + frame.bin_p]
+                            a3 += t0
+                            a0 = mem32[a3 + 8]
+                            invoke fm.f32_to_f64_bits
+                            a1 = r0
+                            a0 = mem64[stack + frame.tmp_t + 16]
+                            invoke fm.f64_sub
+                            a1 = r0
+                            a2 = mem64[stack + frame.rt_dst]
+                            a0 = mem64[a2 + 16]
+                            invoke fm.f64_add
+                            a2 = mem64[stack + frame.rt_dst]
+                            mem64[a2 + 16] = r0
+                        end
+                    else
+                        a0 = mem64[stack + frame.bin_p]
+                        a1 = mem64[stack + frame.bin_len]
+                        a2 = mem64[stack + frame.t_sec]
+                        a3 = base
+                        invoke _anim_eval_channel
+                    end
                 else
                     if t1 == 1 then
                         t0 <<= 5
@@ -3792,13 +3886,12 @@ _anim_eval_cache:
                         a4 += t0
                         a4 += scr
                     end
+                    a0 = mem64[stack + frame.bin_p]
+                    a1 = mem64[stack + frame.bin_len]
+                    a2 = mem64[stack + frame.t_sec]
+                    a3 = base
+                    invoke _anim_eval_channel
                 end
-
-                a0 = mem64[stack + frame.bin_p]
-                a1 = mem64[stack + frame.bin_len]
-                a2 = mem64[stack + frame.t_sec]
-                a3 = base
-                invoke _anim_eval_channel
 
                 idx += 1
             end
@@ -4006,21 +4099,22 @@ _anim_eval_cache:
         ret
     end
 
-// ---- Public 3: Bind Animation GLB (Pre-Parsed AnimClipCache + Bone-Name Joint Mapping + t=0 Eval) ----
-// glb_bind_anim_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=*EditMesh mesh) -> ret0=REGI_OK|err
+// ---- Public 3a: Bind Animation GLB (+ Optional Delta-Translation Retargeting) ----
+// glb_bind_anim_ex_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=*EditMesh mesh, arg4=retarget_flag) -> ret0=REGI_OK|err
 align 4
-glb_bind_anim_jailed:
+glb_bind_anim_ex_jailed:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(chunks: u8[32], p_ptr: u64, m_p: u64, m_sz: u64, nread: u64, cache_p: u64, cache_sz: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(chunks: u8[32], p_ptr: u64, m_p: u64, m_sz: u64, nread: u64, cache_p: u64, cache_sz: u64, rt_flg: u64), align 16
             let rfd @ abi.s0, mp @ abi.s1, ex @ abi.s2, res @ abi.s3, plen @ abi.s4
             rfd = a0
             mem64[stack + frame.p_ptr] = a1
             plen = a2
             mp = a3
+            mem64[stack + frame.rt_flg] = a4
             res = abi0.REGI_ERR_INVAL
 
             if mp ~= 0 then
@@ -4086,13 +4180,17 @@ glb_bind_anim_jailed:
                                             end
                                         end
 
-                                        // Store persistent AnimClipCache mmap and activate live animation
+                                        // Store persistent AnimClipCache mmap and activate live animation (+ retarget bit if requested)
                                         t0 = mem64[stack + frame.cache_p]
                                         mem64[ex + abi0.MeshExtra.anim_buf] = t0
                                         t0 = mem64[stack + frame.cache_sz]
                                         mem64[ex + abi0.MeshExtra.anim_len] = t0
                                         mem64[ex + abi0.MeshExtra.anim_map_sz] = t0
-                                        t0 = 1
+                                        t0 = ANIM_ACTIVE_FLAG
+                                        t1 = mem64[stack + frame.rt_flg]
+                                        if t1 ~= 0 then
+                                            t0 |= ANIM_RETARGET_FLAG
+                                        end
                                         mem32[ex + abi0.MeshExtra.anim_active] = t0:32
 
                                         // Evaluate initial frame at t = 0.0 via zero-alloc cache path
@@ -4125,6 +4223,32 @@ glb_bind_anim_jailed:
             end
 
             r0 = res
+        end
+        ret
+    end
+
+// ---- Public 3b: Bind Animation GLB (Raw glTF 2.0 Spec) ----
+// glb_bind_anim_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=*EditMesh mesh) -> ret0=REGI_OK|err
+align 4
+glb_bind_anim_jailed:
+    do
+        let a4 @ abi.arg4
+        frame save abi.lr, align 16
+            a4 = 0
+            invoke glb_bind_anim_ex_jailed
+        end
+        ret
+    end
+
+// ---- Public 3c: Bind Animation GLB (Delta-Translation Skeleton Retargeting) ----
+// glb_bind_anim_retarget_jailed(arg0=root_fd, arg1=path_ptr, arg2=path_len, arg3=*EditMesh mesh) -> ret0=REGI_OK|err
+align 4
+glb_bind_anim_retarget_jailed:
+    do
+        let a4 @ abi.arg4
+        frame save abi.lr, align 16
+            a4 = 1
+            invoke glb_bind_anim_ex_jailed
         end
         ret
     end

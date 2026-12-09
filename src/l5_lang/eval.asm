@@ -2984,7 +2984,7 @@ _eval_try_m5_op:
                                                             t0 = mem64[stack + frame.v0]
                                                             a1 += t0
                                                             a3 = mp
-                                                            invoke aglb.glb_bind_anim_jailed
+                                                            invoke aglb.glb_bind_anim_retarget_jailed
                                                             matched = r0
                                                         end
                                                     else

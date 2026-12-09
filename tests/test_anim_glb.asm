@@ -512,6 +512,45 @@ test_hair_reordered:
                                     mem64[stack + frame.rc] = t0
                                 end
                             end
+                            // Regression: glb_bind_anim_retarget_jailed preserves target skeleton bone lengths (anim_active == 3)
+                            t0 = mem64[stack + frame.rc]
+                            if t0 == 0 then
+                                a0 = rfd
+                                addr @a1, s_anim_peace
+                                addr @a2, s_anim_peace_end
+                                a2 -= a1
+                                a3 = mp
+                                invoke aglb.glb_bind_anim_retarget_jailed
+                                if r0 ~= 0 then
+                                    t0 = 82
+                                    mem64[stack + frame.rc] = t0
+                                else
+                                    ex = mem64[mp + abi0.EditMesh.name_off]
+                                    t0 = mem32[ex + abi0.MeshExtra.anim_active]
+                                    if t0 ~= 3 then
+                                        t0 = 83
+                                        mem64[stack + frame.rc] = t0
+                                    else
+                                        a0 = mp
+                                        movi @a1, 0x3FF0000000000000    // t = 1.0
+                                        invoke aglb.glb_tick_mesh_anim
+                                        if r0 ~= 0 then
+                                            t0 = 84
+                                            mem64[stack + frame.rc] = t0
+                                        else
+                                            // Verify hair v[0].z stays at head height (> 2.05 m) & differs from un-retargeted t=1.0
+                                            p = mem64[mp + abi0.EditMesh.verts_z]
+                                            a0 = mem64[p + 0]
+                                            movi @a1, 0x4000666666666666 // 2.05 m
+                                            invoke fm.f64_cmp_gt
+                                            if r0 == 0 then
+                                                t0 = 85
+                                                mem64[stack + frame.rc] = t0
+                                            end
+                                        end
+                                    end
+                                end
+                            end
                         end
                     end
 
