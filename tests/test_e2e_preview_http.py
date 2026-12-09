@@ -303,12 +303,16 @@ def run_tests():
             pqoi2 = decode_preview_packet(pay, expected_codec=2)
             assert pqoi2["rev"] == 3 and pqoi2["codec"] == 2 and pqoi2["img"] != pqoi["img"], pqoi2
 
-            # 13. Deduplicated frame cache: second WS client on initial connect gets exact cached r3 Quad PNG!
+            # 13. Deduplicated frame cache: second WS client on initial connect gets exact cached r3 Quad PNG + initial HUD!
             ws2, buf2 = ws_connect(port)
             op2, pay2, buf2 = ws_recv_frame(ws2, buf2)
             assert op2 == 2
             p2_init = decode_preview_packet(pay2, expected_codec=1)
             assert p2_init["rev"] == 3 and p2_init["png"] == p3["png"], "Cache hit should match r3 Classic Quad PNG"
+            op2_h, pay2_h, buf2 = ws_recv_frame(ws2, buf2)
+            assert op2_h == 1, f"Expected initial HUD text frame on /ws connect, got opcode {op2_h}"
+            hud2_init = json.loads(pay2_h.decode("utf-8"))
+            assert hud2_init.get("type") == "hud" and hud2_init.get("rev") == 3, hud2_init
             ws2.close()
 
             ws.close()
@@ -317,7 +321,7 @@ def run_tests():
             rc = proc.wait(timeout=5)
             assert rc == 0, f"MCP preview process exited with {rc}"
 
-    # 14. Constant-time Bearer token & /ws?token= query-param auth test (--preview-token)
+    # 14. Constant-time Bearer token & ?token= query-param auth test (--preview-token)
     with tempfile.TemporaryDirectory(prefix="regi_m2b_auth_") as tmp:
         port_auth = 18766
         proc = subprocess.Popen(
@@ -336,13 +340,25 @@ def run_tests():
             code, _, body = http_req(port_auth, "/health", headers={"Authorization": "Bearer tok-regigigas-42"})
             assert code == 200 and b'"ok":true' in body, f"Valid token failed: {code} {body}"
 
-            # /ws?token= query-param auth
+            # GET /?token= query-param auth for real browser navigation
+            code, _, _ = http_req(port_auth, "/")
+            assert code == 401, f"Missing token on / must be 401, got {code}"
+            code, _, _ = http_req(port_auth, "/?token=wrong-token-0000")
+            assert code == 401, f"Wrong /?token= must be 401, got {code}"
+            code, _, body = http_req(port_auth, "/?token=tok-regigigas-42")
+            assert code == 200 and b"<canvas" in body, f"Valid /?token= failed: {code} len={len(body)}"
+
+            # /ws?token= query-param auth + initial HUD frame
             code, _, _ = http_req(port_auth, "/ws?token=wrong-token-0000")
             assert code == 401, f"Wrong ?token= must be 401, got {code}"
             ws_tok, buf_tok = ws_connect(port_auth, path="/ws?token=tok-regigigas-42")
             op, pay, buf_tok = ws_recv_frame(ws_tok, buf_tok)
             assert op == 2
             decode_preview_packet(pay, expected_codec=1)
+            op_h, pay_h, buf_tok = ws_recv_frame(ws_tok, buf_tok)
+            assert op_h == 1, f"Expected initial HUD text frame on /ws?token= connect, got opcode {op_h}"
+            hud_tok = json.loads(pay_h.decode("utf-8"))
+            assert hud_tok.get("type") == "hud" and hud_tok.get("rev") == 0, hud_tok
             ws_tok.close()
         finally:
             proc.stdin.close()

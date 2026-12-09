@@ -16,6 +16,7 @@
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
+import "l2_core/store.asm" as store
 import "l4_render/studio.asm" as studio
 import "l5_lang/eval.asm" as ev
 import "l6_io/codec/image_io.asm" as imgio
@@ -199,6 +200,14 @@ contract _brw_render_single
 	outputs   none
 	clobbers  abi.volatile, flags
 	stack_max 2560
+	stack_net 0
+end
+
+contract _brw_compute_diff_mask
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
 	stack_net 0
 end
 
@@ -556,6 +565,112 @@ _brw_render_single:
 		ret
 	end
 
+// ---- Helper: Compute Per-Record QSRC_DIFF_VIEW Bitmask by Comparing geo_hash vs prev_rev ----
+
+// _brw_compute_diff_mask(arg0=*Revision qrev, arg1=*Revision prev_rev) -> ret0=u32 diff_mask
+// Walks qrev->root_trie_ptr in ev.collect_meshes order and sets bit i (0..31) iff record i is
+// newly added or its handle/geo_hash differs from the record at the same slot in prev_rev.
+align 4
+_brw_compute_diff_mask:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(i0: u64, i1: u64, idx: u64, l1_node: u64), align 16
+			let root @ abi.s0, prev @ abi.s1, mask @ abi.s2, bit @ abi.s3, cur_rc @ abi.s4
+			if a0 == 0 then
+				mask = 0
+			elseif a1 == 0 then
+				movi @mask, 0xFFFFFFFF
+			else
+				root = mem64[a0 + abi0.Revision.root_trie_ptr]
+				prev = a1
+				mask = 0
+				bit = 1
+				t0 = 0
+				mem64[stack + frame.idx] = t0
+				if root ~= 0 then
+					mem64[stack + frame.i0] = t0
+					while t0 <u 64 do
+						t1 = t0
+						t1 <<= 3
+						t1 += root
+						t1 = mem64[t1 + store.TrieNode.entries]
+						if t1 ~= 0 then
+							mem64[stack + frame.l1_node] = t1
+							t0 = 0
+							mem64[stack + frame.i1] = t0
+							while t0 <u 64 do
+								t1 = t0
+								t1 <<= 3
+								a0 = mem64[stack + frame.l1_node]
+								t1 += a0
+								cur_rc = mem64[t1 + store.TrieNode.entries]
+								if cur_rc ~= 0 then
+									t0 = mem64[cur_rc + store.RecordChunk.rec + abi0.Record.payload_ptr]
+									if t0 ~= 0 then
+										a1 = mem64[stack + frame.i0]
+										a1 <<= 6
+										t0 = mem64[stack + frame.i1]
+										a1 |= t0
+										a0 = prev
+										invoke store.get_slot
+										if r0 == 0 then
+											mask |= bit
+										elseif r0 ~= cur_rc then
+											t0 = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+											if t0 == 0 then
+												mask |= bit
+											else
+												t0 = mem32[cur_rc + store.RecordChunk.rec + abi0.Record.handle]
+												t1 = mem32[r0 + store.RecordChunk.rec + abi0.Record.handle]
+												if t0 ~= t1 then
+													mask |= bit
+												else
+													t0 = mem64[cur_rc + store.RecordChunk.rec + abi0.Record.geo_hash]
+													t1 = mem64[r0 + store.RecordChunk.rec + abi0.Record.geo_hash]
+													if t0 ~= t1 then
+														mask |= bit
+													else
+														t0 = mem64[cur_rc + store.RecordChunk.rec + abi0.Record.geo_hash + 8]
+														t1 = mem64[r0 + store.RecordChunk.rec + abi0.Record.geo_hash + 8]
+														if t0 ~= t1 then
+															mask |= bit
+														end
+													end
+												end
+											end
+										end
+										bit <<= 1
+										t0 = mem64[stack + frame.idx]
+										t0 += 1
+										mem64[stack + frame.idx] = t0
+										if t0 >=u 32 then
+											break
+										end
+									end
+								end
+								t0 = mem64[stack + frame.i1]
+								t0 += 1
+								mem64[stack + frame.i1] = t0
+							end
+						end
+						t0 = mem64[stack + frame.idx]
+						if t0 >=u 32 then
+							break
+						end
+						t0 = mem64[stack + frame.i0]
+						t0 += 1
+						mem64[stack + frame.i0] = t0
+					end
+				end
+			end
+			r0 = mask
+		end
+		ret
+	end
+
 // ---- Helper: Render Independent 4-Quadrant Multi-Workspace Layout into bsrv.fb ----
 
 // _brw_render_quad_layout(arg0=*BrowserPreview, arg1=*BrwClient, arg2=*Revision active_rev)
@@ -566,7 +681,7 @@ _brw_render_quad_layout:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(meshes: u64[64], prev_meshes: u64[64], scene_inv: u8[96], cam: u8[112], vp: u8[16], desc: u8[80], hw: u64, hh: u64, solo: u64, qrev: u64, mcnt: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(meshes: u64[64], scene_inv: u8[96], cam: u8[112], vp: u8[16], desc: u8[80], hw: u64, hh: u64, solo: u64, qrev: u64, mcnt: u64), align 16
 			let fb @ abi.s0, bcl @ abi.s1, arev @ abi.s2, q @ abi.s3, slot @ abi.s4
 			fb = a0
 			fb += BrowserPreview.fb
@@ -763,40 +878,14 @@ _brw_render_quad_layout:
 						mem64[a0 + studio.StudioPaneDesc.param1] = t1
 					end
 
-					// If QSRC_DIFF_VIEW, highlight newly added/changed meshes vs prev_rev
+					// If QSRC_DIFF_VIEW, highlight newly added or geo_hash-changed records vs prev_rev
 					t0 = mem8[slot + pev.QuadSlot.src_kind]
 					if t0 == pev.QuadSource.DIFF_VIEW then
+						a0 = mem64[stack + frame.qrev]
 						a1 = mem64[bcl + BrowserClient.layout + pev.PreviewLayout.prev_rev]
-						if a1 ~= 0 then
-							a0 = a1
-							addr_stack @a1, frame.prev_meshes
-							a2 = 64
-							invoke ev.collect_meshes
-							// Highlight meshes at indices >= prev_cnt (or all if counts match)
-							t0 = mem64[stack + frame.mcnt]
-							if t0 >u r0 then
-								t1 = 0
-								a2 = r0
-								while a2 <u t0 do
-									if a2 <u 32 then
-										a3 = 1
-										a1 = a2
-										while a1 >u 0 do
-											a3 <<= 1
-											a1 -= 1
-										end
-										t1 |= a3
-									end
-									a2 += 1
-								end
-							else
-								movi @t1, 0xFFFFFFFF
-							end
-						else
-							movi @t1, 0xFFFFFFFF
-						end
-						addr_stack @a0, frame.desc
-						mem32[a0 + studio.StudioPaneDesc.diff_mask] = t1:32
+						invoke _brw_compute_diff_mask
+						addr_stack @t0, frame.desc
+						mem32[t0 + studio.StudioPaneDesc.diff_mask] = r0:32
 					end
 
 					// Render quadrant workspace & run viewport-scoped edge pass
@@ -1521,23 +1610,20 @@ _brw_handle_http:
 							end
 						end
 
-						// If still unauthorized and path is /ws, check ?token=<tok>
+						// If still unauthorized, check ?token=<tok> (works for GET /?token=, /ws?token=, /health?token=)
 						t0 = mem64[stack + frame.auth_ok]
 						if t0 == 0 then
-							t1 = mem64[stack + frame.is_ws]
-							if t1 ~= 0 then
-								addr_stack @t0, frame.req
-								a1 = mem32[t0 + http.HttpRequest.query_len]
-								if a1 >u 0 then
-									a0 = mem32[t0 + http.HttpRequest.query_off]
-									a0 += rbuf
-									a2 = mem64[bsrv + BrowserPreview.token_ptr]
-									a3 = mem64[bsrv + BrowserPreview.token_len]
-									invoke _brw_check_query_token
-									if r0 ~= 0 then
-										t0 = 1
-										mem64[stack + frame.auth_ok] = t0
-									end
+							addr_stack @t0, frame.req
+							a1 = mem32[t0 + http.HttpRequest.query_len]
+							if a1 >u 0 then
+								a0 = mem32[t0 + http.HttpRequest.query_off]
+								a0 += rbuf
+								a2 = mem64[bsrv + BrowserPreview.token_ptr]
+								a3 = mem64[bsrv + BrowserPreview.token_len]
+								invoke _brw_check_query_token
+								if r0 ~= 0 then
+									t0 = 1
+									mem64[stack + frame.auth_ok] = t0
 								end
 							end
 						end
@@ -1630,6 +1716,13 @@ _brw_handle_http:
 											a0 = bcl
 											a1 = mem64[bsrv + BrowserPreview.st]
 											invoke pev.viewer_lease_sync_live
+											if r0 ~= 0 then
+												t0 = mem64[r0 + abi0.Revision.revision_id]
+												t1 = mem64[bsrv + BrowserPreview.hud_rev]
+												if t0 >u t1 then
+													mem64[bsrv + BrowserPreview.hud_rev] = t0
+												end
+											end
 
 											a0 = bcl
 											a0 += BrowserClient.layout
@@ -1641,6 +1734,12 @@ _brw_handle_http:
 											mem32[bcl + BrowserClient.layout + pev.PreviewLayout.op_in_flight] = t0:32
 											t0 = mem32[bsrv + BrowserPreview.hud_lint]
 											mem32[bcl + BrowserClient.layout + pev.PreviewLayout.lint_warnings] = t0:32
+											a0 = bcl
+											a0 += BrowserClient.layout + pev.PreviewLayout.op_label
+											a1 = bsrv
+											a1 += BrowserPreview.hud_op
+											a2 = 24
+											invoke mem.copy
 
 											a0 = bsrv
 											a1 = mem64[stack + frame.slot_i]
@@ -1648,7 +1747,14 @@ _brw_handle_http:
 											if r0 ~= 0 then
 												r0 = 0
 											else
-												r0 = 1
+												a0 = bsrv
+												a1 = mem64[stack + frame.slot_i]
+												invoke _brw_send_hud
+												if r0 ~= 0 then
+													r0 = 0
+												else
+													r0 = 1
+												end
 											end
 										end
 									end
@@ -2665,7 +2771,7 @@ start:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(tok_p: u64, tok_l: u64, port_v: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(tok_p: u64, tok_l: u64, port_v: u64, rc: i64), align 16
 			let bsrv @ abi.s0, st @ abi.s1, bus @ abi.s2, wbase @ abi.s3
 			bsrv = a0
 			st = a1
@@ -2749,35 +2855,76 @@ start:
 									a3 = sys.EPOLLIN
 									a4 = TAG_LISTEN
 									invoke epl.ctl
-
-									a0 = mem32[bsrv + BrowserPreview.epfd]
-									a1 = sys.EPOLL_CTL_ADD
-									a2 = mem32[bus + pev.PreviewChan.SIZE + pev.PreviewChan.efd]
-									a3 = sys.EPOLLIN
-									a4 = TAG_EFD
-									invoke epl.ctl
-
-									// 7. Spawn background preview server thread!
-									addr @a0, thread_main
-									a1 = bsrv
-									a2 = wbase
-									movi @t0, BrowserWork.thread_stack + 65536
-									a2 += t0
-									a3 = bsrv
-									a3 += BrowserPreview.ctid
-									invoke thr.spawn
-									if r0 <=s 0 then
+									if r0 <s 0 then
 										r0 = abi0.REGI_ERR_IO
 									else
-										t0 = 1
-										mem32[bsrv + BrowserPreview.started] = t0:32
-										r0 = abi0.REGI_OK
+										a0 = mem32[bsrv + BrowserPreview.epfd]
+										a1 = sys.EPOLL_CTL_ADD
+										a2 = mem32[bus + pev.PreviewChan.SIZE + pev.PreviewChan.efd]
+										a3 = sys.EPOLLIN
+										a4 = TAG_EFD
+										invoke epl.ctl
+										if r0 <s 0 then
+											r0 = abi0.REGI_ERR_IO
+										else
+											// 7. Spawn background preview server thread!
+											addr @a0, thread_main
+											a1 = bsrv
+											a2 = wbase
+											movi @t0, BrowserWork.thread_stack + 65536
+											a2 += t0
+											a3 = bsrv
+											a3 += BrowserPreview.ctid
+											invoke thr.spawn
+											if r0 <=s 0 then
+												r0 = abi0.REGI_ERR_IO
+											else
+												t0 = 1
+												mem32[bsrv + BrowserPreview.started] = t0:32
+												r0 = abi0.REGI_OK
+											end
+										end
 									end
 								end
 							end
 						end
 					end
 				end
+			end
+
+			// Roll back all partially acquired resources on any init failure (zero leaked fds or mappings)
+			if r0 ~= abi0.REGI_OK then
+				mem64[stack + frame.rc] = r0
+				a0 = mem32[bsrv + BrowserPreview.epfd]
+				if a0 >=s 0 then
+					invoke linux.close
+					t0 = -1
+					mem32[bsrv + BrowserPreview.epfd] = t0:32
+				end
+				a0 = mem32[bsrv + BrowserPreview.listen_fd]
+				if a0 >=s 0 then
+					invoke linux.close
+					t0 = -1
+					mem32[bsrv + BrowserPreview.listen_fd] = t0:32
+				end
+				a0 = mem64[bsrv + BrowserPreview.cache_base]
+				if a0 ~= 0 then
+					movi @a1, CACHE_BYTES
+					invoke vm.free
+					t0 = 0
+					mem64[bsrv + BrowserPreview.cache_base] = t0
+				end
+				a0 = mem64[bsrv + BrowserPreview.work_base]
+				if a0 ~= 0 then
+					movi @a1, WORK_BYTES
+					invoke vm.free
+					t0 = 0
+					mem64[bsrv + BrowserPreview.work_base] = t0
+				end
+				a0 = bsrv
+				a0 += BrowserPreview.fb
+				invoke studio.fb_destroy
+				r0 = mem64[stack + frame.rc]
 			end
 		end
 		ret

@@ -76,10 +76,19 @@ contract bomb_guard_zlib_inflate
 	stack_net 0
 end
 
+contract publish_jailed_atomic
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 1024
+	stack_net 0
+end
+
 region rodata
 s_regi_dir:     byte ".regigigas", 0
 s_wal_path:     byte ".regigigas/intent.wal", 0
 s_tmp_stale:    byte ".regigigas/tmp_pub", 0
+s_tmp_name:     byte "tmp_pub", 0
 end
 
 region text
@@ -386,6 +395,477 @@ bomb_guard_zlib_inflate:
 					end
 				end
 			end
+		end
+		ret
+	end
+
+// ---- 3. Atomic Jailed Temp-File Publish (openat2 + mkdirat + fsync + renameat2 + Intent WAL) ----
+
+// publish_jailed_atomic(arg0=*IntentWal_or_0, arg1=root_fd, arg2=path_z_ptr, arg3=data_ptr, arg4=data_len, arg5=rev_id)
+//   -> ret0=REGI_OK / REGI_ERR_IO
+// Validates relative path (non-empty, <= 4095 bytes, no leading/trailing '/', no empty or '..' segments),
+// creates missing intermediate dirs strictly beneath root_fd via openat2(RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_MAGICLINKS),
+// rejects symlink targets, writes all bytes to .regigigas/tmp_pub with fsync, atomically renames onto target,
+// and logs PREPARED -> COMMITTED -> APPLIED when iw != 0.
+align 4
+publish_jailed_atomic:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(seg_buf: u8[256], how: u8[24], probe: u8[8], path_p: u64, path_l: u64, data_p: u64, data_l: u64, rev_id: u64, base_p: u64, tmp_fd: i64, seg_start: u64, parent_end: u64, ok: u64, status: i64), align 16
+			let iw @ abi.s0, rfd @ abi.s1, pfd @ abi.s2, regi_fd @ abi.s3, cur @ abi.s4
+			iw = a0
+			rfd = a1
+			mem64[stack + frame.path_p] = a2
+			mem64[stack + frame.data_p] = a3
+			mem64[stack + frame.data_l] = a4
+			mem64[stack + frame.rev_id] = a5
+			pfd = -1
+			regi_fd = -1
+			t0 = -1
+			mem64[stack + frame.tmp_fd] = t0
+			t0 = 1
+			mem64[stack + frame.ok] = t0
+			t0 = abi0.REGI_ERR_IO
+			mem64[stack + frame.status] = t0
+
+			// 1. Validate root_fd, pointers, path length (1..4095), and every path segment
+			a0 = mem64[stack + frame.path_p]
+			a1 = mem64[stack + frame.data_p]
+			a2 = mem64[stack + frame.data_l]
+			t0 = 1
+			if rfd <s 0 then
+				t0 = 0
+			elseif a0 == 0 then
+				t0 = 0
+			elseif a2 ~= 0 then
+				if a1 == 0 then
+					t0 = 0
+				end
+			end
+
+			if t0 ~= 0 then
+				cur = 0
+				movi @t1, 4096
+				while cur <u t1 do
+					a1 = mem8[a0 + cur]
+					if a1 == 0 then
+						break
+					end
+					cur += 1
+				end
+				if cur == 0 then
+					t0 = 0
+				elseif cur >=u t1 then
+					t0 = 0
+				else
+					mem64[stack + frame.path_l] = cur
+					a1 = mem8[a0]
+					if a1 == '/' then
+						t0 = 0
+					else
+						a2 = cur
+						a2 -= 1
+						a1 = mem8[a0 + a2]
+						if a1 == '/' then
+							t0 = 0
+						end
+					end
+				end
+			end
+
+			// Validate every segment: non-empty, <= 255 bytes, no "..", final segment != "."
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.path_p]
+				a1 = mem64[stack + frame.path_l]
+				a2 = 0                      // pos
+				while a2 <u a1 do
+					a3 = a2                 // seg_s
+					while a2 <u a1 do
+						a4 = mem8[a0 + a2]
+						if a4 == '/' then
+							break
+						end
+						a2 += 1
+					end
+					a4 = a2
+					a4 -= a3                // seg_len
+					if a4 == 0 then
+						t0 = 0
+						break
+					elseif a4 >u 255 then
+						t0 = 0
+						break
+					elseif a4 == 2 then
+						a5 = mem8[a0 + a3]
+						if a5 == '.' then
+							t1 = a3
+							t1 += 1
+							a5 = mem8[a0 + t1]
+							if a5 == '.' then
+								t0 = 0
+								break
+							end
+						end
+					end
+					if a2 == a1 then
+						if a4 == 1 then
+							a5 = mem8[a0 + a3]
+							if a5 == '.' then
+								t0 = 0
+								break
+							end
+						end
+						a5 = a0
+						a5 += a3
+						mem64[stack + frame.base_p] = a5
+						mem64[stack + frame.parent_end] = a3
+					else
+						a2 += 1
+					end
+				end
+			end
+			mem64[stack + frame.ok] = t0
+
+			// 2 & 3. Walk & create missing intermediate parent dirs safely beneath root_fd
+			t0 = mem64[stack + frame.ok]
+			if t0 ~= 0 then
+				pfd = rfd
+				cur = 0
+				a1 = mem64[stack + frame.parent_end]
+				while cur <u a1 do
+					mem64[stack + frame.seg_start] = cur
+					a0 = mem64[stack + frame.path_p]
+					while cur <u a1 do
+						t1 = mem8[a0 + cur]
+						if t1 == '/' then
+							break
+						end
+						cur += 1
+					end
+					a2 = mem64[stack + frame.seg_start]
+					a3 = cur
+					a3 -= a2                // seg_len (1..255)
+					cur += 1                // skip '/'
+
+					// Skip benign "." intermediate segments
+					t1 = 1
+					if a3 == 1 then
+						a4 = mem8[a0 + a2]
+						if a4 == '.' then
+							t1 = 0
+						end
+					end
+
+					if t1 ~= 0 then
+						// Copy segment into NUL-terminated seg_buf
+						addr_stack @a4, frame.seg_buf
+						a5 = 0
+						while a5 <u a3 do
+							t1 = a2
+							t1 += a5
+							t1 = mem8[a0 + t1]
+							mem8[a4 + a5] = t1
+							a5 += 1
+						end
+						t1 = 0
+						mem8[a4 + a3] = t1
+
+						// Open existing dir strictly beneath pfd (no symlinks / magiclinks)
+						addr_stack @a2, frame.how
+						movi @t1, sys.O_RDONLY | sys.O_DIRECTORY | sys.O_CLOEXEC
+						mem64[a2 + sys.OpenHow.flags] = t1
+						t1 = 0
+						mem64[a2 + sys.OpenHow.mode] = t1
+						t1 = sys.RESOLVE_BENEATH | sys.RESOLVE_NO_MAGICLINKS | sys.RESOLVE_NO_SYMLINKS
+						mem64[a2 + sys.OpenHow.resolve] = t1
+
+						a0 = pfd
+						addr_stack @a1, frame.seg_buf
+						a3 = sys.OpenHow.SIZE
+						invoke os_fs.openat2
+						if r0 <s 0 then
+							t1 = -sys.ENOENT
+							if r0 == t1 then
+								a0 = pfd
+								addr_stack @a1, frame.seg_buf
+								a2 = 493        // 0755
+								invoke os_fs.mkdirat
+								t1 = -sys.EEXIST
+								if r0 <s 0 then
+									if r0 ~= t1 then
+										t1 = 0
+										mem64[stack + frame.ok] = t1
+										break
+									end
+								end
+								a0 = pfd
+								addr_stack @a1, frame.seg_buf
+								addr_stack @a2, frame.how
+								a3 = sys.OpenHow.SIZE
+								invoke os_fs.openat2
+								if r0 <s 0 then
+									t1 = 0
+									mem64[stack + frame.ok] = t1
+									break
+								end
+							else
+								t1 = 0
+								mem64[stack + frame.ok] = t1
+								break
+							end
+						end
+
+						if pfd ~= rfd then
+							mem64[stack + frame.tmp_fd] = r0
+							a0 = pfd
+							invoke linux.close
+							pfd = mem64[stack + frame.tmp_fd]
+							t1 = -1
+							mem64[stack + frame.tmp_fd] = t1
+						else
+							pfd = r0
+						end
+					end
+
+					a1 = mem64[stack + frame.parent_end]
+				end
+			end
+
+			// Reject if target basename is already a symlink
+			t0 = mem64[stack + frame.ok]
+			if t0 ~= 0 then
+				a0 = pfd
+				a1 = mem64[stack + frame.base_p]
+				addr_stack @a2, frame.probe
+				a3 = 1
+				invoke os_fs.readlinkat
+				if r0 >=s 0 then
+					t1 = 0
+					mem64[stack + frame.ok] = t1
+				end
+			end
+
+			// 4. Log WalPhase.PREPARED if IntentWal provided
+			t0 = mem64[stack + frame.ok]
+			if t0 ~= 0 then
+				if iw ~= 0 then
+					a0 = iw
+					a1 = WalPhase.PREPARED
+					a2 = mem64[stack + frame.rev_id]
+					a3 = mem64[stack + frame.path_p]
+					a4 = mem64[stack + frame.path_l]
+					invoke log
+					if r0 ~= abi0.REGI_OK then
+						t1 = 0
+						mem64[stack + frame.ok] = t1
+					end
+				end
+			end
+
+			// 5. Ensure .regigigas exists beneath root_fd & open as jailed dirfd
+			t0 = mem64[stack + frame.ok]
+			if t0 ~= 0 then
+				addr_stack @a2, frame.how
+				movi @t1, sys.O_RDONLY | sys.O_DIRECTORY | sys.O_CLOEXEC
+				mem64[a2 + sys.OpenHow.flags] = t1
+				t1 = 0
+				mem64[a2 + sys.OpenHow.mode] = t1
+				t1 = sys.RESOLVE_BENEATH | sys.RESOLVE_NO_MAGICLINKS | sys.RESOLVE_NO_SYMLINKS
+				mem64[a2 + sys.OpenHow.resolve] = t1
+
+				a0 = rfd
+				addr @a1, s_regi_dir
+				a3 = sys.OpenHow.SIZE
+				invoke os_fs.openat2
+				if r0 <s 0 then
+					t1 = -sys.ENOENT
+					if r0 == t1 then
+						a0 = rfd
+						addr @a1, s_regi_dir
+						a2 = 493            // 0755
+						invoke os_fs.mkdirat
+						a0 = rfd
+						addr @a1, s_regi_dir
+						addr_stack @a2, frame.how
+						a3 = sys.OpenHow.SIZE
+						invoke os_fs.openat2
+					end
+				end
+				if r0 <s 0 then
+					t1 = 0
+					mem64[stack + frame.ok] = t1
+				else
+					regi_fd = r0
+				end
+			end
+
+			// Open .regigigas/tmp_pub, write all bytes (partial write + EINTR), fsync, close
+			t0 = mem64[stack + frame.ok]
+			if t0 ~= 0 then
+				addr_stack @a2, frame.how
+				movi @t1, sys.O_WRONLY | sys.O_CREAT | sys.O_TRUNC | sys.O_CLOEXEC
+				mem64[a2 + sys.OpenHow.flags] = t1
+				t1 = 420                    // 0644
+				mem64[a2 + sys.OpenHow.mode] = t1
+				t1 = sys.RESOLVE_BENEATH | sys.RESOLVE_NO_MAGICLINKS | sys.RESOLVE_NO_SYMLINKS
+				mem64[a2 + sys.OpenHow.resolve] = t1
+
+				a0 = regi_fd
+				addr @a1, s_tmp_name
+				a3 = sys.OpenHow.SIZE
+				invoke os_fs.openat2
+				if r0 <s 0 then
+					t1 = 0
+					mem64[stack + frame.ok] = t1
+				else
+					mem64[stack + frame.tmp_fd] = r0
+					cur = 0
+					a4 = mem64[stack + frame.data_l]
+					while cur <u a4 do
+						a0 = mem64[stack + frame.tmp_fd]
+						a1 = mem64[stack + frame.data_p]
+						a1 += cur
+						a2 = a4
+						a2 -= cur
+						invoke linux.write
+						if r0 >s 0 then
+							cur += r0
+						elseif r0 == 0 then
+							t1 = 0
+							mem64[stack + frame.ok] = t1
+							break
+						else
+							t1 = -sys.EINTR
+							if r0 ~= t1 then
+								t1 = 0
+								mem64[stack + frame.ok] = t1
+								break
+							end
+						end
+						a4 = mem64[stack + frame.data_l]
+					end
+
+					t0 = mem64[stack + frame.ok]
+					if t0 ~= 0 then
+						a0 = mem64[stack + frame.tmp_fd]
+						invoke os_fs.flush
+						if r0 <s 0 then
+							t1 = 0
+							mem64[stack + frame.ok] = t1
+						end
+					end
+
+					a0 = mem64[stack + frame.tmp_fd]
+					invoke linux.close
+					if r0 <s 0 then
+						t1 = 0
+						mem64[stack + frame.ok] = t1
+					end
+					t1 = -1
+					mem64[stack + frame.tmp_fd] = t1
+
+					t0 = mem64[stack + frame.ok]
+					if t0 == 0 then
+						a0 = regi_fd
+						addr @a1, s_tmp_name
+						a2 = 0
+						invoke os_fs.unlinkat
+					end
+				end
+			end
+
+			// 6. Log WalPhase.COMMITTED if IntentWal provided
+			t0 = mem64[stack + frame.ok]
+			if t0 ~= 0 then
+				if iw ~= 0 then
+					a0 = iw
+					a1 = WalPhase.COMMITTED
+					a2 = mem64[stack + frame.rev_id]
+					a3 = mem64[stack + frame.path_p]
+					a4 = mem64[stack + frame.path_l]
+					invoke log
+					if r0 ~= abi0.REGI_OK then
+						t1 = 0
+						mem64[stack + frame.ok] = t1
+						a0 = regi_fd
+						addr @a1, s_tmp_name
+						a2 = 0
+						invoke os_fs.unlinkat
+					end
+				end
+			end
+
+			// 7. Re-verify target is not a symlink & atomically rename tmp_pub -> target
+			t0 = mem64[stack + frame.ok]
+			if t0 ~= 0 then
+				a0 = pfd
+				a1 = mem64[stack + frame.base_p]
+				addr_stack @a2, frame.probe
+				a3 = 1
+				invoke os_fs.readlinkat
+				if r0 >=s 0 then
+					t1 = 0
+					mem64[stack + frame.ok] = t1
+					a0 = regi_fd
+					addr @a1, s_tmp_name
+					a2 = 0
+					invoke os_fs.unlinkat
+				else
+					a0 = regi_fd
+					addr @a1, s_tmp_name
+					a2 = pfd
+					a3 = mem64[stack + frame.base_p]
+					a4 = 0
+					invoke os_fs.renameat2
+					if r0 <s 0 then
+						t1 = 0
+						mem64[stack + frame.ok] = t1
+						a0 = regi_fd
+						addr @a1, s_tmp_name
+						a2 = 0
+						invoke os_fs.unlinkat
+					else
+						a0 = pfd
+						invoke os_fs.flush
+					end
+				end
+			end
+
+			// 8. Log WalPhase.APPLIED if IntentWal provided
+			t0 = mem64[stack + frame.ok]
+			if t0 ~= 0 then
+				if iw ~= 0 then
+					a0 = iw
+					a1 = WalPhase.APPLIED
+					a2 = mem64[stack + frame.rev_id]
+					a3 = mem64[stack + frame.path_p]
+					a4 = mem64[stack + frame.path_l]
+					invoke log
+					if r0 == abi0.REGI_OK then
+						t1 = abi0.REGI_OK
+						mem64[stack + frame.status] = t1
+					end
+				else
+					t1 = abi0.REGI_OK
+					mem64[stack + frame.status] = t1
+				end
+			end
+
+			// Always close owned directory fds
+			if regi_fd >=s 0 then
+				a0 = regi_fd
+				invoke linux.close
+			end
+			if pfd >=s 0 then
+				if pfd ~= rfd then
+					a0 = pfd
+					invoke linux.close
+				end
+			end
+			r0 = mem64[stack + frame.status]
 		end
 		ret
 	end
