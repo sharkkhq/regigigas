@@ -91,6 +91,8 @@ import "l6_io/io_util.asm" as iou
 import "l6_io/export.asm" as exp
 import "l6_io/codec_vox.asm" as vox
 import "l6_io/codec_extra.asm" as extio
+import "l6_io/codec_step.asm" as step
+import "l6_io/import_mesh.asm" as imesh
 import "l6_io/codec/blend.asm" as blnd
 import "l6_io/codec/usd_scene.asm" as usdc
 import "l6_io/codec/image_io.asm" as imgio
@@ -1103,6 +1105,8 @@ emit iou.text_glb
 emit exp.text
 emit vox.text
 emit extio.text
+emit step.text
+emit imesh.text
 emit blnd.text
 emit usdc.text
 emit imgio.text
@@ -1184,6 +1188,7 @@ emit tdata.rodata
 emit iou.rodata
 emit exp.rodata
 emit extio.rodata
+emit step.rodata
 emit blnd.rodata
 emit usdc.rodata
 emit imgio.rodata

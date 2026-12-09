@@ -526,10 +526,160 @@ def main() -> None:
     )
     assert r_lint_bad.returncode == 1 and "overlapping" in r_lint_bad.stdout
 
+    # 6. Wave 4C: Malformed base: CAS rejection, unknown tx action, native .step/.stp AP214 & true linear HDR f32 .exr/.hdr
+    ws4c = f"{WS}/w4c"
+    os.makedirs(ws4c, exist_ok=True)
+
+    # 6a. CLI --out cli_model.step produces valid ISO 10303-21 AP214
+    r_step_cli = subprocess.run(
+        [REGI, "eval", script_bracket, "--out", "cli_model.step", "--out", "cli_model.stp"],
+        cwd=ws4c,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "rev=r1 parts=2" in r_step_cli.stdout, r_step_cli.stdout
+    for sname in ("cli_model.step", "cli_model.stp"):
+        stxt = open(f"{ws4c}/{sname}", "r", encoding="ascii").read()
+        for tok in ("ISO-10303-21;", "MANIFOLD_SOLID_BREP", "CLOSED_SHELL", "COLOUR_RGB", "END-ISO-10303-21;"):
+            assert tok in stxt, f"missing {tok} in {sname}"
+
+    # 6b. MCP session: malformed base:, unknown tx action, out:["model.step", "pathtrace.exr", "pathtrace.hdr"]
+    reqs_4c = [
+        {
+            "jsonrpc": "2.0",
+            "id": 200,
+            "method": "tools/call",
+            "params": {
+                "name": "eval",
+                "arguments": {
+                    "src": "units mm; Block=box(20mm,16mm,10mm)|mat(white); ?observe()",
+                    "out": ["model.step", "pathtrace.exr", "pathtrace.hdr"],
+                },
+            },
+        },
+        # Malformed base: strings MUST return isError:true and NEVER fall through to ANY_BASE!
+        {"jsonrpc": "2.0", "id": 201, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "Leak1=box(5mm,5mm,5mm);", "base": "bogus"}}},
+        {"jsonrpc": "2.0", "id": 202, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "Leak2=box(5mm,5mm,5mm);", "base": "r-1"}}},
+        {"jsonrpc": "2.0", "id": 203, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "Leak3=box(5mm,5mm,5mm);", "base": "r2junk"}}},
+        {"jsonrpc": "2.0", "id": 204, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "Leak4=box(5mm,5mm,5mm);", "base": "r"}}},
+        {"jsonrpc": "2.0", "id": 205, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "Leak5=box(5mm,5mm,5mm);", "base": ""}}},
+        # Verify none of the malformed-base calls mutated head (still rev=r1, parts=1!)
+        {"jsonrpc": "2.0", "id": 206, "method": "tools/call", "params": {"name": "inspect", "arguments": {"since": "r0"}}},
+        # Unknown tx action MUST return isError:true with "unknown tx action" and NOT mention "cancel"!
+        {"jsonrpc": "2.0", "id": 207, "method": "tools/call", "params": {"name": "tx", "arguments": {"action": "bogus_action"}}},
+    ]
+    p4c = subprocess.run(
+        [REGI, "mcp"],
+        cwd=ws4c,
+        input="".join(json.dumps(x) + "\n" for x in reqs_4c),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    l4c = [json.loads(ln) for ln in p4c.stdout.splitlines()]
+    assert len(l4c) == 8, f"expected 8 responses, got {len(l4c)}"
+    assert not l4c[0]["result"].get("isError"), l4c[0]
+
+    # Validate MCP .step export
+    mcp_step = open(f"{ws4c}/model.step", "r", encoding="ascii").read()
+    for tok in ("ISO-10303-21;", "MANIFOLD_SOLID_BREP", "CLOSED_SHELL", "COLOUR_RGB", "END-ISO-10303-21;"):
+        assert tok in mcp_step, f"missing {tok} in MCP model.step"
+
+    # Validate true HDR path-traced OpenEXR 2.0 (.exr) & Radiance RGBE (.hdr)
+    pt_exr = open(f"{ws4c}/pathtrace.exr", "rb").read()
+    assert pt_exr[:4] == b"\x76\x2f\x31\x01" and len(pt_exr) > 100_000, f"bad pathtrace.exr len={len(pt_exr)}"
+    # Parse OpenEXR 2.0 header + scanline data to confirm true HDR linear f16 radiance (> 1.0)
+    off = 8
+    while pt_exr[off] != 0:
+        off = pt_exr.index(0, off) + 1  # attribute name
+        off = pt_exr.index(0, off) + 1  # attribute type
+        attr_sz = struct.unpack_from("<I", pt_exr, off)[0]
+        off += 4 + attr_sz
+    off += 1  # terminating empty attribute name
+    first_off = struct.unpack_from("<Q", pt_exr, off)[0]
+    peak_exr = 0.0
+    pos = first_off
+    for _ in range(128):
+        _y, plen = struct.unpack_from("<ii", pt_exr, pos)
+        pos += 8
+        # Planar A, B, G, R (each 128 f16 half-floats = 256 bytes); skip A (first 256 bytes)
+        vals = struct.unpack_from(f"<{128 * 3}e", pt_exr, pos + 256)
+        row_max = max(vals)
+        if row_max > peak_exr:
+            peak_exr = row_max
+        pos += plen
+    assert peak_exr > 1.0, f"expected true HDR linear radiance > 1.0 in pathtrace.exr, got {peak_exr}"
+
+    pt_hdr = open(f"{ws4c}/pathtrace.hdr", "rb").read()
+    assert pt_hdr.startswith(b"#?RADIANCE\n") and b"-Y 128 +X 128\n" in pt_hdr, "bad pathtrace.hdr header"
+
+    # Malformed base: strings all rejected with invalid_rev and ZERO state mutation
+    for idx in range(1, 6):
+        assert l4c[idx]["result"]["isError"] is True, f"malformed base #{idx} bypassed CAS: {l4c[idx]}"
+        assert "invalid_rev" in l4c[idx]["result"]["content"][0]["text"], l4c[idx]
+    since_4c = l4c[6]["result"]["content"][0]["text"]
+    assert "head r1 records=1" in since_4c and "Leak" not in since_4c, since_4c
+
+    # Unknown tx action rejected with "unknown tx action" and NOT "cancel"
+    assert l4c[7]["result"]["isError"] is True, l4c[7]
+    bad_act_txt = l4c[7]["result"]["content"][0]["text"]
+    assert "unknown tx action" in bad_act_txt and "cancel" not in bad_act_txt.lower(), bad_act_txt
+
+    # 7. Wave 4 integration: staged-tx savepoint UAF regression, tx abort session restore,
+    #    del(), load(.obj/.stl), batch at:[...], ?section(), ?features()
+    ws4i = "/tmp/opencode/regigigas_e2e_w4i"
+    shutil.rmtree(ws4i, ignore_errors=True)
+    os.makedirs(ws4i, exist_ok=True)
+    reqs_4i = [
+        # Repro #1 (staged tx savepoint rollback + 6 commits + pinned r1 export — formerly SIGSEGV!)
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "tx", "arguments": {"action": "begin"}}},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "eval", "arguments": {"tx": "tx1", "src": "units mm; A=box(10mm,10mm,10mm)"}}},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "eval", "arguments": {"tx": "tx1", "src": "B=box(20mm,20mm,20mm); Bad=plane(10mm,10mm)"}}},
+        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "tx", "arguments": {"action": "commit", "tx": "tx1"}}},
+        {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "C=box(30mm,30mm,30mm)"}}},
+        {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "D=box(40mm,40mm,40mm)"}}},
+        {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "E=box(50mm,50mm,50mm)"}}},
+        {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "F=box(60mm,60mm,60mm)"}}},
+        {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "export", "arguments": {"spec": "r1.obj", "rev": "r1"}}},
+        {"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "export", "arguments": {"spec": "r1.stl", "rev": "r1"}}},
+        # Repro #7 (tx abort must restore units & let vars)
+        {"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "units mm; let w=20; Keep=box(w,10,10); ?observe()"}}},
+        {"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "tx", "arguments": {"action": "begin"}}},
+        {"jsonrpc": "2.0", "id": 13, "method": "tools/call", "params": {"name": "eval", "arguments": {"tx": "tx1", "src": "units m; let w=500; let leaked=42; Tmp=box(1,1,1)"}}},
+        {"jsonrpc": "2.0", "id": 14, "method": "tools/call", "params": {"name": "tx", "arguments": {"action": "abort", "tx": "tx1"}}},
+        {"jsonrpc": "2.0", "id": 15, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "After=box(w,10,10); ?observe()"}}},
+        {"jsonrpc": "2.0", "id": 16, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "BadLeak=box(leaked,10,10)"}}},
+        # Wave 4B end-to-end: load(.obj & .stl), del(), batch at:[...], ?section(), ?features()
+        {"jsonrpc": "2.0", "id": 17, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": "units mm; ImpObj=load(\"r1.obj\"); ImpStl=load(\"r1.stl\"); del(F); _p=cyl(2mm,20mm); Plate=box(40mm,20mm,6mm)|cut(_p, at:[(-10mm,0,0),(10mm,0,0)]); ?section(Plate, 0); ?features(Plate); ?observe()"}}},
+    ]
+    p4i = subprocess.run(
+        [REGI, "mcp"], cwd=ws4i, input="".join(json.dumps(x) + "\n" for x in reqs_4i), capture_output=True, text=True, check=True
+    )
+    l4i = [json.loads(l) for l in p4i.stdout.splitlines()]
+    assert len(l4i) == len(reqs_4i), len(l4i)
+    assert l4i[2]["result"]["isError"] is True, l4i[2]
+    assert not l4i[3]["result"].get("isError"), l4i[3]
+    assert not l4i[8]["result"].get("isError") and os.path.exists(f"{ws4i}/r1.obj"), l4i[8]
+    assert sum(1 for l in open(f"{ws4i}/r1.obj").read().splitlines() if l.startswith("v ")) == 8
+    # tx abort restored units=mm & w=20, and rejected leaked var
+    after_txt = l4i[14]["result"]["content"][0]["text"]
+    assert "After: V=8 F=12 WT=ok NM=0 B=0 g=0" in after_txt and "size=(0.02,0.01,0.01)" in after_txt, after_txt
+    assert l4i[15]["result"]["isError"] is True, l4i[15]
+    # load(.obj/.stl), del(F), at:[...] g=2, ?section, ?features
+    e2e_txt = l4i[16]["result"]["content"][0]["text"]
+    assert not l4i[16]["result"].get("isError"), l4i[16]
+    assert "ImpObj: V=8 F=12 WT=ok NM=0 B=0" in e2e_txt, e2e_txt
+    assert "ImpStl: V=8 F=12 WT=ok NM=0 B=0" in e2e_txt, e2e_txt
+    assert "\nF:" not in e2e_txt, e2e_txt
+    assert "Plate:" in e2e_txt and "WT=ok NM=0 B=0 g=2" in e2e_txt, e2e_txt
+    assert "section(Plate, z=0): loops=3" in e2e_txt, e2e_txt
+    assert "features(Plate):" in e2e_txt, e2e_txt
+
     print(
         f"PASS: test_e2e_mcp ({os.path.getsize(REGI)} B binary; CLI bevel+CSG+4-view PNG in {cli_ms:.1f}ms; "
-        f"M5-M9 sculpt+IK+cloth+drawing+Comp/Seq+OTIO+.blend504+.usda+.exr+.qoi+.hdr WT=ok; "
-        f"all 14 formats valid; WAL1 + openat2 jail + CAS + O(1) restore + M1D protocol/CLI hardening)"
+        f"M5-M9 sculpt+IK+cloth+drawing+Comp/Seq+OTIO+.blend504+.usda+.exr+.qoi+.hdr+.step WT=ok; "
+        f"true HDR EXR peak={peak_exr:.2f}; WAL1 + openat2 jail + CAS + O(1) restore + M1D/W4C/W4I hardening)"
     )
 
 

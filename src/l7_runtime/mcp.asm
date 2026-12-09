@@ -9,6 +9,8 @@ import "l2_core/f64_ops.asm" as fm
 import "l2_core/store.asm" as store
 import "l2_core/edit_mesh.asm" as em
 import "l4_render/studio.asm" as studio
+import "l4_render/core/render_core.asm" as rc
+import "l4_render/path_trace/scene_bvh.asm" as bvh
 import "l4_render/path_trace/integrator.asm" as pt
 import "l3_domain/rig/armature.asm" as rig
 import "l3_domain/sequencer/sequencer.asm" as seq
@@ -18,6 +20,7 @@ import "l6_io/io_util.asm" as iou
 import "l6_io/export.asm" as exp
 import "l6_io/codec_vox.asm" as vox
 import "l6_io/codec_extra.asm" as extio
+import "l6_io/codec_step.asm" as step
 import "l6_io/codec/blend.asm" as blnd
 import "l6_io/codec/usd_scene.asm" as usdc
 import "l6_io/codec/image_io.asm" as imgio
@@ -33,7 +36,6 @@ import "std/enc/codec.asm" as codec
 import "std/gfx/png.asm" as png
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
-import "std/os/fs.asm" as os_fs
 
 // ---- Workspace Buffer Layout inside demand-paged 29,491,200 B mmap (28.125 MiB virtual, 0 untouched RSS) ----
 MAX_TOKS        = 4096
@@ -167,7 +169,15 @@ contract _mcp_export_m9
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 5120
+	stack_max 9728
+	stack_net 0
+end
+
+contract _mcp_export_pt_hdr
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 9216
 	stack_net 0
 end
 
@@ -363,9 +373,12 @@ s_ext_qoi:        byte ".qoi"
 s_ext_hdr:        byte ".hdr"
 s_ext_spz:        byte ".spz"
 s_ext_bvh:        byte ".bvh"
+s_ext_step:       byte ".step"
+s_ext_stp:        byte ".stp"
 s_iso_sub:        byte "iso"
 s_pt_sub:         byte "pathtrace"
 s_pt_sub2:        byte "path_trace"
+s_hdr_sub:        byte "hdr"
 s_fgi_sub:        byte "fast_gi"
 s_comp_sub:       byte "comp"
 s_clip_render:    byte "Render3D", 0
@@ -412,6 +425,8 @@ s_err_io:          byte "{\"error\":\"io_error\",\"message\":\"path rejected by 
 s_err_io_end:
 s_err_cancel:      byte "{\"error\":\"unavailable\",\"message\":\"background jobs/cancel unavailable in M1\"}"
 s_err_cancel_end:
+s_err_bad_action:  byte "{\"error\":\"invalid_action\",\"message\":\"unknown tx action\"}"
+s_err_bad_action_end:
 s_err_no_tx:       byte "{\"error\":\"invalid_tx\",\"message\":\"no open transaction\"}"
 s_err_no_tx_end:
 s_err_bad_tx:      byte "{\"error\":\"invalid_tx\",\"message\":\"unknown transaction id; expected tx1\"}"
@@ -1303,7 +1318,7 @@ align 4
 _mcp_log_call:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-		let t0 @ abi.t0
+		let t0 @ abi.t0, t1 @ abi.t1
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(jw: u8[32], buf: u8[256], ok_v: u64), align 16
 			let srv @ abi.s0, tp @ abi.s1, tl @ abi.s2, rid @ abi.s3, jwp @ abi.s4
@@ -1314,7 +1329,8 @@ _mcp_log_call:
 			mem64[stack + frame.ok_v] = a4
 
 			t0 = mem32[srv + McpServer.log_fd]
-			if t0 >=s 0 then
+			movi @t1, 0x80000000
+			if t0 <u t1 then
 				addr_stack @jwp, frame.jw
 				a0 = jwp
 				addr_stack @a1, frame.buf
@@ -1532,8 +1548,14 @@ set_log_path:
 				else
 					pptr = r0
 					a0 = mem32[srv + McpServer.log_fd]
-					if a0 >s 2 then
-						invoke linux.close
+					movi @t0, 0xFFFFFFFF
+					if a0 ~= t0 then
+						if a0 >u 2 then
+							movi @t1, 0x80000000
+							if a0 <u t1 then
+								invoke linux.close
+							end
+						end
 					end
 					mem32[srv + McpServer.log_fd] = pptr:32
 					r0 = abi0.REGI_OK
@@ -1548,6 +1570,7 @@ align 4
 destroy:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1
+		let t0 @ abi.t0, t1 @ abi.t1
 		frame save abi.lr, abi.s0, align 16
 			let srv @ abi.s0
 			srv = a0
@@ -1562,14 +1585,26 @@ destroy:
 			a0 += McpServer.iw
 			invoke wiw.close
 			a0 = mem32[srv + McpServer.log_fd]
-			if a0 >s 2 then
-				invoke linux.close
+			movi @t0, 0xFFFFFFFF
+			if a0 ~= t0 then
+				if a0 >u 2 then
+					movi @t1, 0x80000000
+					if a0 <u t1 then
+						invoke linux.close
+					end
+				end
 			end
 			a0 = -1
 			mem32[srv + McpServer.log_fd] = a0:32
 			a0 = mem32[srv + McpServer.root_fd]
-			if a0 >s 2 then
-				invoke linux.close
+			movi @t0, 0xFFFFFFFF
+			if a0 ~= t0 then
+				if a0 >u 2 then
+					movi @t1, 0x80000000
+					if a0 <u t1 then
+						invoke linux.close
+					end
+				end
 			end
 			a0 = mem64[srv + McpServer.work_base]
 			if a0 ~= 0 then
@@ -2306,14 +2341,387 @@ _mcp_export_bvh:
 		ret
 	end
 
-// ---- M9 Interchange Export Dispatcher (.blend 504.13, .usda, .spz, .bvh, .qoi, .exr, .hdr) ----
+// _mcp_export_pt_hdr(arg0=**EditMesh mlist, arg1=mcnt, arg2=fmt_1exr_2hdr, arg3=*ByteBuf exp_bb) -> ret0=REGI_OK|err
+// Auto-framed 128x128 4-spp 3-bounce linear HDR f32 path trace -> direct OpenEXR 2.0 or Radiance RGBE encoding!
+align 4
+_mcp_export_pt_hdr:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(cfg: u8[160], acc: u8[80], bmin: u64[3], bmax: u64[3], cx: u64, cy: u64, cz: u64, rad: u64, mcnt: u64, fmt: u64, exp_bb: u64, mbase: u64, sbase: u64, samp: u64, res: i64), align 16
+			let marr @ abi.s0, i @ abi.s1, mp @ abi.s2, mat @ abi.s3
+			marr = a0
+			if a1 >u 32 then
+				a1 = 32
+			end
+			mem64[stack + frame.mcnt] = a1
+			mem64[stack + frame.fmt] = a2
+			mem64[stack + frame.exp_bb] = a3
+
+			movi @a0, 8192
+			invoke vm.alloc_rw
+			if r0 == 0 then
+				r0 = abi0.REGI_ERR_OOM
+			else
+				mem64[stack + frame.sbase] = r0
+				a0 := r0
+				movi @t0, 4160
+				a0 += t0
+				mem64[stack + frame.mbase] = a0
+
+				a0 = mem64[stack + frame.sbase]
+				invoke bvh.init
+
+				movi @t0, bvh.PT_F64_INF
+				mem64[stack + frame.bmin + 0] = t0
+				mem64[stack + frame.bmin + 8] = t0
+				mem64[stack + frame.bmin + 16] = t0
+				a0 = t0
+				invoke fm.neg
+				mem64[stack + frame.bmax + 0] = r0
+				mem64[stack + frame.bmax + 8] = r0
+				mem64[stack + frame.bmax + 16] = r0
+
+				i = 0
+				t1 = mem64[stack + frame.mcnt]
+				while i <u t1 do
+					t0 = i
+					t0 <<= 3
+					mp = mem64[marr + t0]
+					a0 = mem64[stack + frame.sbase]
+					a1 = mp
+					a2 = i
+					invoke bvh.add_mesh
+
+					a0 = i
+					a0 <<= 6
+					t0 = mem64[stack + frame.sbase]
+					a0 += t0
+					a0 += bvh.PtScene.insts
+					mem64[stack + frame.cx] = a0
+					a0 = mem32[a0 + bvh.RayInstance.bmin_x]
+					invoke fm.from_f32
+					a0 := r0
+					a1 = mem64[stack + frame.bmin + 0]
+					invoke fm.min
+					mem64[stack + frame.bmin + 0] = r0
+					a0 = mem64[stack + frame.cx]
+					a0 = mem32[a0 + bvh.RayInstance.bmin_y]
+					invoke fm.from_f32
+					a0 := r0
+					a1 = mem64[stack + frame.bmin + 8]
+					invoke fm.min
+					mem64[stack + frame.bmin + 8] = r0
+					a0 = mem64[stack + frame.cx]
+					a0 = mem32[a0 + bvh.RayInstance.bmin_z]
+					invoke fm.from_f32
+					a0 := r0
+					a1 = mem64[stack + frame.bmin + 16]
+					invoke fm.min
+					mem64[stack + frame.bmin + 16] = r0
+
+					a0 = mem64[stack + frame.cx]
+					a0 = mem32[a0 + bvh.RayInstance.bmax_x]
+					invoke fm.from_f32
+					a0 := r0
+					a1 = mem64[stack + frame.bmax + 0]
+					invoke fm.max
+					mem64[stack + frame.bmax + 0] = r0
+					a0 = mem64[stack + frame.cx]
+					a0 = mem32[a0 + bvh.RayInstance.bmax_y]
+					invoke fm.from_f32
+					a0 := r0
+					a1 = mem64[stack + frame.bmax + 8]
+					invoke fm.max
+					mem64[stack + frame.bmax + 8] = r0
+					a0 = mem64[stack + frame.cx]
+					a0 = mem32[a0 + bvh.RayInstance.bmax_z]
+					invoke fm.from_f32
+					a0 := r0
+					a1 = mem64[stack + frame.bmax + 16]
+					invoke fm.max
+					mem64[stack + frame.bmax + 16] = r0
+
+					mat = i
+					mat <<= 6
+					t0 = mem64[stack + frame.mbase]
+					mat += t0
+					a0 = mem32[mp + abi0.EditMesh.mat_rgba]
+					a0 &= 0xFF
+					invoke fm.from_i64
+					a0 := r0
+					movi @a1, rc.F64_255
+					invoke fm.div
+					a0 := r0
+					a1 = r0
+					invoke fm.mul
+					mem64[mat + rc.Material.albedo_r] = r0
+
+					a0 = mem32[mp + abi0.EditMesh.mat_rgba]
+					a0 >>= 8
+					a0 &= 0xFF
+					invoke fm.from_i64
+					a0 := r0
+					movi @a1, rc.F64_255
+					invoke fm.div
+					a0 := r0
+					a1 = r0
+					invoke fm.mul
+					mem64[mat + rc.Material.albedo_g] = r0
+
+					a0 = mem32[mp + abi0.EditMesh.mat_rgba]
+					a0 >>= 16
+					a0 &= 0xFF
+					invoke fm.from_i64
+					a0 := r0
+					movi @a1, rc.F64_255
+					invoke fm.div
+					a0 := r0
+					a1 = r0
+					invoke fm.mul
+					mem64[mat + rc.Material.albedo_b] = r0
+
+					a0 = mem32[mp + abi0.EditMesh.mat_mr]
+					a0 &= 0xFFFF
+					invoke fm.from_i64
+					a0 := r0
+					movi @a1, 0x40EFFFE000000000
+					invoke fm.div
+					mem64[mat + rc.Material.metallic] = r0
+
+					a0 = mem32[mp + abi0.EditMesh.mat_mr]
+					a0 >>= 16
+					a0 &= 0xFFFF
+					invoke fm.from_i64
+					a0 := r0
+					movi @a1, 0x40EFFFE000000000
+					invoke fm.div
+					a0 := r0
+					movi @a1, 0x3FA47AE147AE147B
+					invoke fm.max
+					mem64[mat + rc.Material.roughness] = r0
+
+					i += 1
+					t1 = mem64[stack + frame.mcnt]
+				end
+
+				t0 = mem64[stack + frame.mcnt]
+				if t0 == 0 then
+					t0 = 0
+					mem64[stack + frame.cx] = t0
+					mem64[stack + frame.cy] = t0
+					mem64[stack + frame.cz] = t0
+					movi @t0, rc.F64_ONE
+					mem64[stack + frame.rad] = t0
+				else
+					a0 = mem64[stack + frame.bmin + 0]
+					a1 = mem64[stack + frame.bmax + 0]
+					invoke fm.add
+					a0 := r0
+					movi @a1, rc.F64_HALF
+					invoke fm.mul
+					mem64[stack + frame.cx] = r0
+
+					a0 = mem64[stack + frame.bmin + 8]
+					a1 = mem64[stack + frame.bmax + 8]
+					invoke fm.add
+					a0 := r0
+					movi @a1, rc.F64_HALF
+					invoke fm.mul
+					mem64[stack + frame.cy] = r0
+
+					a0 = mem64[stack + frame.bmin + 16]
+					a1 = mem64[stack + frame.bmax + 16]
+					invoke fm.add
+					a0 := r0
+					movi @a1, rc.F64_HALF
+					invoke fm.mul
+					mem64[stack + frame.cz] = r0
+
+					a0 = mem64[stack + frame.bmax + 0]
+					a1 = mem64[stack + frame.bmin + 0]
+					invoke fm.sub
+					mem64[stack + frame.rad] = r0
+					a0 = mem64[stack + frame.bmax + 8]
+					a1 = mem64[stack + frame.bmin + 8]
+					invoke fm.sub
+					a0 := r0
+					a1 = mem64[stack + frame.rad]
+					invoke fm.max
+					mem64[stack + frame.rad] = r0
+					a0 = mem64[stack + frame.bmax + 16]
+					a1 = mem64[stack + frame.bmin + 16]
+					invoke fm.sub
+					a0 := r0
+					a1 = mem64[stack + frame.rad]
+					invoke fm.max
+					a0 := r0
+					movi @a1, 0x3F50624DD2F1A9FC
+					invoke fm.max
+					mem64[stack + frame.rad] = r0
+				end
+
+				addr_stack @a0, frame.cfg
+				a1 = pt.PtConfig.SIZE
+				invoke mem.zero
+				addr_stack @a0, frame.cfg
+				t0 = 128
+				mem32[a0 + pt.PtConfig.width] = t0:32
+				mem32[a0 + pt.PtConfig.height] = t0:32
+				t0 = 4
+				mem32[a0 + pt.PtConfig.spp] = t0:32
+				t0 = 3
+				mem32[a0 + pt.PtConfig.max_bounces] = t0:32
+				t0 = mem64[stack + frame.mcnt]
+				if t0 == 0 then
+					t0 = 1
+				end
+				mem32[a0 + pt.PtConfig.mat_count] = t0:32
+				t0 = mem64[stack + frame.mbase]
+				mem64[a0 + pt.PtConfig.mats_ptr] = t0
+				t0 = 42
+				mem64[a0 + pt.PtConfig.seed] = t0
+
+				t0 = mem64[stack + frame.cx]
+				mem64[a0 + pt.PtConfig.cam_target + 0] = t0
+				t0 = mem64[stack + frame.cy]
+				mem64[a0 + pt.PtConfig.cam_target + 8] = t0
+				t0 = mem64[stack + frame.cz]
+				mem64[a0 + pt.PtConfig.cam_target + 16] = t0
+				movi @t0, 0x3FDC000000000000
+				mem64[a0 + pt.PtConfig.cam_tan_half] = t0
+
+				a0 = mem64[stack + frame.rad]
+				movi @a1, 0x3FF7333333333333
+				invoke fm.mul
+				a0 := r0
+				a1 = mem64[stack + frame.cx]
+				invoke fm.add
+				addr_stack @t0, frame.cfg
+				mem64[t0 + pt.PtConfig.cam_pos + 0] = r0
+
+				a0 = mem64[stack + frame.rad]
+				movi @a1, 0xBFFA666666666666
+				invoke fm.mul
+				a0 := r0
+				a1 = mem64[stack + frame.cy]
+				invoke fm.add
+				addr_stack @t0, frame.cfg
+				mem64[t0 + pt.PtConfig.cam_pos + 8] = r0
+
+				a0 = mem64[stack + frame.rad]
+				movi @a1, 0x3FF2666666666666
+				invoke fm.mul
+				a0 := r0
+				a1 = mem64[stack + frame.cz]
+				invoke fm.add
+				addr_stack @t0, frame.cfg
+				mem64[t0 + pt.PtConfig.cam_pos + 16] = r0
+
+				a0 = mem64[stack + frame.rad]
+				movi @a1, rc.F64_TWO
+				invoke fm.mul
+				a0 := r0
+				a1 = mem64[stack + frame.cx]
+				invoke fm.add
+				addr_stack @t0, frame.cfg
+				mem64[t0 + pt.PtConfig.light_pos + 0] = r0
+
+				a0 = mem64[stack + frame.rad]
+				movi @a1, 0xBFFCCCCCCCCCCCCD
+				invoke fm.mul
+				a0 := r0
+				a1 = mem64[stack + frame.cy]
+				invoke fm.add
+				addr_stack @t0, frame.cfg
+				mem64[t0 + pt.PtConfig.light_pos + 8] = r0
+
+				a0 = mem64[stack + frame.rad]
+				movi @a1, 0x4006666666666666
+				invoke fm.mul
+				a0 := r0
+				a1 = mem64[stack + frame.cz]
+				invoke fm.add
+				addr_stack @t0, frame.cfg
+				mem64[t0 + pt.PtConfig.light_pos + 16] = r0
+
+				a0 = mem64[stack + frame.rad]
+				movi @a1, 0x3FD999999999999A
+				invoke fm.mul
+				addr_stack @t0, frame.cfg
+				mem64[t0 + pt.PtConfig.light_radius] = r0
+				// True HDR warm-white area light (5.0, 4.7, 4.3) -> produces genuine > 1.0 linear radiance!
+				movi @a0, 0x4014000000000000
+				mem64[t0 + pt.PtConfig.light_rgb + 0] = a0
+				movi @a0, 0x4012CCCCCCCCCCCD
+				mem64[t0 + pt.PtConfig.light_rgb + 8] = a0
+				movi @a0, 0x4011333333333333
+				mem64[t0 + pt.PtConfig.light_rgb + 16] = a0
+
+				a0 = mem64[stack + frame.sbase]
+				invoke bvh.build_bvh
+
+				addr_stack @a0, frame.acc
+				a1 = 128
+				a2 = 128
+				invoke pt.accum_init
+				if r0 ~= 0 then
+					t0 = abi0.REGI_ERR_OOM
+					mem64[stack + frame.res] = t0
+				else
+					t0 = 0
+					mem64[stack + frame.samp] = t0
+					while t0 <u 4 do
+						a0 = mem64[stack + frame.sbase]
+						addr_stack @a1, frame.cfg
+						addr_stack @a2, frame.acc
+						a3 = t0
+						a4 = 0
+						movi @a5, 0x0000008000000080
+						invoke pt.trace_tile_pass
+						t0 = mem64[stack + frame.samp]
+						t0 += 1
+						mem64[stack + frame.samp] = t0
+					end
+
+					addr_stack @t0, frame.acc
+					a0 = mem64[t0 + pt.PtAccum.beauty_ptr]
+					a1 = 128
+					a2 = 128
+					a3 = mem64[stack + frame.exp_bb]
+					t0 = mem64[stack + frame.fmt]
+					if t0 == 1 then
+						invoke imgio.exr_encode_rgb_f32
+					else
+						invoke imgio.hdr_encode_rgb_f32
+					end
+					mem64[stack + frame.res] = r0
+
+					addr_stack @a0, frame.acc
+					invoke pt.accum_destroy
+				end
+
+				a0 = mem64[stack + frame.sbase]
+				invoke bvh.destroy
+				a0 = mem64[stack + frame.sbase]
+				movi @a1, 8192
+				invoke vm.free
+				r0 = mem64[stack + frame.res]
+			end
+		end
+		ret
+	end
+
+// ---- M9 Interchange Export Dispatcher (.step, .stp, .blend 504.13, .usda, .spz, .bvh, .qoi, .exr, .hdr) ----
 // _mcp_export_m9(arg0=*McpServer, arg1=**EditMesh, arg2=mcnt, arg3=sp_ptr, arg4=sp_len, arg5=*ByteBuf exp_bb)
 // -> ret0 = 0 (wrote into exp_bb) | 1 (not M9 ext) | <0 err
 align 4
 _mcp_export_m9:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-		let r0 @ abi.ret0
+		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(mcnt: u64, sp_l: u64, exp_bb: u64), align 16
@@ -2325,32 +2733,43 @@ _mcp_export_m9:
 			mem64[stack + frame.sp_l] = a4
 			mem64[stack + frame.exp_bb] = a5
 
-			// 1. Check .blend (6 bytes)
+			// 0. Check .step (5 bytes) or .stp (4 bytes) — ISO 10303-21 AP214 Manifold Solid B-Rep!
 			t0 = mem64[stack + frame.sp_l]
-			if t0 >=u 6 then
+			if t0 >=u 5 then
 				a0 = sp_p
 				a0 += t0
-				a0 -= 6
-				addr @a1, s_ext_blend
-				a2 = 6
+				a0 -= 5
+				addr @a1, s_ext_step
+				a2 = 5
 				invoke mem.eq
 			else
 				r0 = 0
+			end
+			if r0 == 0 then
+				t0 = mem64[stack + frame.sp_l]
+				if t0 >=u 4 then
+					a0 = sp_p
+					a0 += t0
+					a0 -= 4
+					addr @a1, s_ext_stp
+					a2 = 4
+					invoke mem.eq
+				end
 			end
 			if r0 ~= 0 then
 				a0 = mlist
 				a1 = mem64[stack + frame.mcnt]
 				a2 = mem64[stack + frame.exp_bb]
-				invoke blnd.write_meshes
+				invoke step.export_step
 			else
-				// 2. Check .usda (5 bytes)
+				// 1. Check .blend (6 bytes)
 				t0 = mem64[stack + frame.sp_l]
-				if t0 >=u 5 then
+				if t0 >=u 6 then
 					a0 = sp_p
 					a0 += t0
-					a0 -= 5
-					addr @a1, s_ext_usda
-					a2 = 5
+					a0 -= 6
+					addr @a1, s_ext_blend
+					a2 = 6
 					invoke mem.eq
 				else
 					r0 = 0
@@ -2359,16 +2778,16 @@ _mcp_export_m9:
 					a0 = mlist
 					a1 = mem64[stack + frame.mcnt]
 					a2 = mem64[stack + frame.exp_bb]
-					invoke usdc.export_usda
+					invoke blnd.write_meshes
 				else
-					// 2b. Check .spz (4 bytes; Niantic Gaussian Splat v2)
+					// 2. Check .usda (5 bytes)
 					t0 = mem64[stack + frame.sp_l]
-					if t0 >=u 4 then
+					if t0 >=u 5 then
 						a0 = sp_p
 						a0 += t0
-						a0 -= 4
-						addr @a1, s_ext_spz
-						a2 = 4
+						a0 -= 5
+						addr @a1, s_ext_usda
+						a2 = 5
 						invoke mem.eq
 					else
 						r0 = 0
@@ -2377,15 +2796,15 @@ _mcp_export_m9:
 						a0 = mlist
 						a1 = mem64[stack + frame.mcnt]
 						a2 = mem64[stack + frame.exp_bb]
-						invoke _mcp_export_spz
+						invoke usdc.export_usda
 					else
-						// 2c. Check .bvh (4 bytes; Biovision mocap skeleton)
+						// 2b. Check .spz (4 bytes; Niantic Gaussian Splat v2)
 						t0 = mem64[stack + frame.sp_l]
 						if t0 >=u 4 then
 							a0 = sp_p
 							a0 += t0
 							a0 -= 4
-							addr @a1, s_ext_bvh
+							addr @a1, s_ext_spz
 							a2 = 4
 							invoke mem.eq
 						else
@@ -2395,75 +2814,128 @@ _mcp_export_m9:
 							a0 = mlist
 							a1 = mem64[stack + frame.mcnt]
 							a2 = mem64[stack + frame.exp_bb]
-							invoke _mcp_export_bvh
+							invoke _mcp_export_spz
 						else
-							// 3. Check .qoi (4 bytes)
+							// 2c. Check .bvh (4 bytes; Biovision mocap skeleton)
 							t0 = mem64[stack + frame.sp_l]
 							if t0 >=u 4 then
 								a0 = sp_p
 								a0 += t0
 								a0 -= 4
-								addr @a1, s_ext_qoi
+								addr @a1, s_ext_bvh
 								a2 = 4
 								invoke mem.eq
 							else
 								r0 = 0
 							end
 							if r0 ~= 0 then
-								a0 = srv
-								a0 += McpServer.fb
-								a1 = mlist
-								a2 = mem64[stack + frame.mcnt]
-								invoke studio.render_quad_png
-								a0 = mem64[srv + McpServer.fb + studio.Framebuffer.rgba]
-								movi @a1, 512
-								movi @a2, 512
-								a3 = mem64[stack + frame.exp_bb]
-								invoke imgio.qoi_encode_rgba8
+								a0 = mlist
+								a1 = mem64[stack + frame.mcnt]
+								a2 = mem64[stack + frame.exp_bb]
+								invoke _mcp_export_bvh
 							else
-								// 4. Check .exr or .hdr (4 bytes; encodes directly into 8 MiB exp_bb -> atomic publish!)
-								is_exr = 0
+								// 3. Check .qoi (4 bytes)
 								t0 = mem64[stack + frame.sp_l]
 								if t0 >=u 4 then
 									a0 = sp_p
 									a0 += t0
 									a0 -= 4
-									addr @a1, s_ext_exr
+									addr @a1, s_ext_qoi
 									a2 = 4
 									invoke mem.eq
-									if r0 ~= 0 then
-										is_exr = 1
-									else
-										t0 = mem64[stack + frame.sp_l]
-										a0 = sp_p
-										a0 += t0
-										a0 -= 4
-										addr @a1, s_ext_hdr
-										a2 = 4
-										invoke mem.eq
-										if r0 ~= 0 then
-											is_exr = 2
-										end
-									end
-								end
-
-								if is_exr == 0 then
-									r0 = 1
 								else
+									r0 = 0
+								end
+								if r0 ~= 0 then
 									a0 = srv
 									a0 += McpServer.fb
 									a1 = mlist
 									a2 = mem64[stack + frame.mcnt]
 									invoke studio.render_quad_png
-
 									a0 = mem64[srv + McpServer.fb + studio.Framebuffer.rgba]
 									movi @a1, 512
 									movi @a2, 512
 									a3 = mem64[stack + frame.exp_bb]
-									if is_exr == 1 then
-										invoke imgio.exr_encode_rgba8
+									invoke imgio.qoi_encode_rgba8
+								else
+									// 4. Check .exr or .hdr (4 bytes; encodes directly into 8 MiB exp_bb -> atomic publish!)
+									is_exr = 0
+									t0 = mem64[stack + frame.sp_l]
+									if t0 >=u 4 then
+										a0 = sp_p
+										a0 += t0
+										a0 -= 4
+										addr @a1, s_ext_exr
+										a2 = 4
+										invoke mem.eq
+										if r0 ~= 0 then
+											is_exr = 1
+										else
+											t0 = mem64[stack + frame.sp_l]
+											a0 = sp_p
+											a0 += t0
+											a0 -= 4
+											addr @a1, s_ext_hdr
+											a2 = 4
+											invoke mem.eq
+											if r0 ~= 0 then
+												is_exr = 2
+											end
+										end
+									end
+
+									if is_exr == 0 then
+										r0 = 1
 									else
-										invoke imgio.hdr_encode_rgba8
+										// If stem contains "pathtrace" / "path_trace" / "hdr", render true linear HDR f32 beauty buffer!
+										t0 = mem64[stack + frame.sp_l]
+										t0 -= 4
+										a0 = sp_p
+										a1 = t0
+										addr @a2, s_pt_sub
+										a3 = 9
+										invoke strings.find_substr
+										if r1 == 0 then
+											t0 = mem64[stack + frame.sp_l]
+											t0 -= 4
+											a0 = sp_p
+											a1 = t0
+											addr @a2, s_pt_sub2
+											a3 = 10
+											invoke strings.find_substr
+										end
+										if r1 == 0 then
+											t0 = mem64[stack + frame.sp_l]
+											t0 -= 4
+											a0 = sp_p
+											a1 = t0
+											addr @a2, s_hdr_sub
+											a3 = 3
+											invoke strings.find_substr
+										end
+										if r1 ~= 0 then
+											a0 = mlist
+											a1 = mem64[stack + frame.mcnt]
+											a2 = is_exr
+											a3 = mem64[stack + frame.exp_bb]
+											invoke _mcp_export_pt_hdr
+										else
+											a0 = srv
+											a0 += McpServer.fb
+											a1 = mlist
+											a2 = mem64[stack + frame.mcnt]
+											invoke studio.render_quad_png
+
+											a0 = mem64[srv + McpServer.fb + studio.Framebuffer.rgba]
+											movi @a1, 512
+											movi @a2, 512
+											a3 = mem64[stack + frame.exp_bb]
+											if is_exr == 1 then
+												invoke imgio.exr_encode_rgba8
+											else
+												invoke imgio.hdr_encode_rgba8
+											end
+										end
 									end
 								end
 							end
@@ -2786,7 +3258,7 @@ handle_line:
 																	a4 = 7
 																	invoke pev.bus_emit
 																else
-																	// Check optional "base" CAS pin
+																	// Check optional "base" CAS pin (strictly reject malformed rev — NEVER fall through to ANY_BASE!)
 																	movi @t0, store.ANY_BASE
 																	mem64[stack + frame.base_id] = t0
 																	a0 = docp
@@ -2801,72 +3273,67 @@ handle_line:
 																		a2 += t1
 																		a3 = 64
 																		invoke js.unescape
-																		if r0 >s 0 then
+																		if r0 <=s 0 then
+																			r1 = 0
+																		else
 																			a1 = r0
 																			a0 = mem64[srv + McpServer.work_base]
 																			movi @t1, McpScratch.exp
 																			a0 += t1
 																			invoke _parse_rev_str
-																			if r1 ~= 0 then
-																				mem64[stack + frame.base_id] = r0
-																			end
+																		end
+																		if r1 == 0 then
+																			t0 = 1
+																			mem64[stack + frame.is_err] = t0
+																			a0 = tbb
+																			addr @a1, s_err_bad_rev
+																			addr @a2, s_err_bad_rev_end
+																			a2 -= a1
+																			invoke bb.push_bytes
+																		else
+																			mem64[stack + frame.base_id] = r0
 																		end
 																	end
 
-																	// Begin auto_tx
-																	a0 = srv
-																	addr_stack @a1, frame.auto_tx
-																	a2 = mem64[stack + frame.base_id]
-																	invoke store.tx_begin
-																	if r0 ~= 0 then
-																		t0 = 1
-																		mem64[stack + frame.is_err] = t0
-																		a0 = tbb
-																		addr @a1, s_err_conflict
-																		addr @a2, s_err_conflict_end
-																		a2 -= a1
-																		invoke bb.push_bytes
-																	else
+																	// Begin auto_tx (only when base was absent or parsed validly)
+																	t0 = mem64[stack + frame.is_err]
+																	if t0 == 0 then
 																		a0 = srv
-																		a0 += McpServer.bus
-																		a1 = abi0.EventKind.AGENT_OP_BEGIN
-																		a2 = 0
-																		addr @a3, s_ev_eval
-																		a4 = 4
-																		invoke pev.bus_emit
-
-																		a0 = srv
-																		a0 += McpServer.sess
 																		addr_stack @a1, frame.auto_tx
-																		a2 = mem64[srv + McpServer.work_base]
-																		movi @t1, McpScratch.src
-																		a2 += t1
-																		a3 = mem64[stack + frame.src_len]
-																		a4 = tbb
-																		invoke ev.run_script
+																		a2 = mem64[stack + frame.base_id]
+																		invoke store.tx_begin
 																		if r0 ~= 0 then
 																			t0 = 1
 																			mem64[stack + frame.is_err] = t0
-																			a0 = srv
-																			addr_stack @a1, frame.auto_tx
-																			invoke store.tx_abort
+																			a0 = tbb
+																			addr @a1, s_err_conflict
+																			addr @a2, s_err_conflict_end
+																			a2 -= a1
+																			invoke bb.push_bytes
+																		else
 																			a0 = srv
 																			a0 += McpServer.bus
-																			a1 = abi0.EventKind.AGENT_OP_END
+																			a1 = abi0.EventKind.AGENT_OP_BEGIN
 																			a2 = 0
 																			addr @a3, s_ev_eval
 																			a4 = 4
 																			invoke pev.bus_emit
-																		else
-																			t0 = mem32[stack + frame.auto_tx + store.StoreTx.dirty]
-																			mem64[stack + frame.was_dirty] = t0
 
 																			a0 = srv
+																			a0 += McpServer.sess
 																			addr_stack @a1, frame.auto_tx
-																			invoke store.tx_commit
-																			if r1 ~= 0 then
+																			a2 = mem64[srv + McpServer.work_base]
+																			movi @t1, McpScratch.src
+																			a2 += t1
+																			a3 = mem64[stack + frame.src_len]
+																			a4 = tbb
+																			invoke ev.run_script
+																			if r0 ~= 0 then
 																				t0 = 1
 																				mem64[stack + frame.is_err] = t0
+																				a0 = srv
+																				addr_stack @a1, frame.auto_tx
+																				invoke store.tx_abort
 																				a0 = srv
 																				a0 += McpServer.bus
 																				a1 = abi0.EventKind.AGENT_OP_END
@@ -2875,114 +3342,132 @@ handle_line:
 																				a4 = 4
 																				invoke pev.bus_emit
 																			else
-																				mem64[stack + frame.rev_ptr] = r0
-																				// Auto-lint critique on mutating eval (0 bytes emitted when clean!)
-																				t0 = mem64[stack + frame.was_dirty]
-																				if t0 ~= 0 then
-																					a0 = srv
-																					a1 = mem64[stack + frame.rev_ptr]
-																					a2 = tbb
-																					invoke _mcp_auto_lint
-																				end
+																				t0 = mem32[stack + frame.auto_tx + store.StoreTx.dirty]
+																				mem64[stack + frame.was_dirty] = t0
 
-																				a0 = mem64[stack + frame.rev_ptr]
-																				a2 = mem64[a0 + abi0.Revision.revision_id]
 																				a0 = srv
-																				a0 += McpServer.bus
-																				a1 = abi0.EventKind.REVISION_COMMITTED
-																				addr @a3, s_ev_eval
-																				a4 = 4
-																				invoke pev.bus_emit
-																				a0 = mem64[stack + frame.rev_ptr]
-																				a2 = mem64[a0 + abi0.Revision.revision_id]
-																				a0 = srv
-																				a1 = tbb
-																				invoke _mcp_check_lint_emit
-																				a0 = mem64[stack + frame.rev_ptr]
-																				a2 = mem64[a0 + abi0.Revision.revision_id]
-																				a0 = srv
-																				a0 += McpServer.bus
-																				a1 = abi0.EventKind.AGENT_OP_END
-																				addr @a3, s_ev_eval
-																				a4 = 4
-																				invoke pev.bus_emit
-																				// Drain deferred EBR objects from prior epochs
-																				t0 = mem64[srv + store.Store.reclaim_epoch]
-																				if t0 >=u 1 then
+																				addr_stack @a1, frame.auto_tx
+																				invoke store.tx_commit
+																				if r1 ~= 0 then
+																					t0 = 1
+																					mem64[stack + frame.is_err] = t0
 																					a0 = srv
-																					a1 = t0
-																					a1 -= 1
-																					invoke store.reclaim_drain
-																				end
-																				// Process optional fused out[] array (supports multiple inline PNGs!)
-																				a0 = docp
-																				a1 = mem64[stack + frame.args_tok]
-																				addr @a2, s_k_out
-																				invoke js.object_get
-																				if r0 >=s 0 then
-																					mem64[stack + frame.out_arr_tok] = r0
-																					t0 = r0
-																					t0 <<= 4
-																					t1 = r0
-																					t1 <<= 3
-																					t0 += t1
-																					a0 = mem64[docp + js.JsonDoc.tokens]
-																					t0 += a0
-																					t1 = mem32[t0 + js.JsonToken.size]
-																					mem64[stack + frame.out_cnt] = t1
-																					t0 = 0
-																					mem64[stack + frame.out_idx] = t0
-																					while t0 <u t1 do
-																						a0 = docp
-																						a1 = mem64[stack + frame.out_arr_tok]
-																						a2 = t0
-																						invoke js.array_get
-																						if r0 >=s 0 then
-																							a1 = r0
+																					a0 += McpServer.bus
+																					a1 = abi0.EventKind.AGENT_OP_END
+																					a2 = 0
+																					addr @a3, s_ev_eval
+																					a4 = 4
+																					invoke pev.bus_emit
+																				else
+																					mem64[stack + frame.rev_ptr] = r0
+																					// Auto-lint critique on mutating eval (0 bytes emitted when clean!)
+																					t0 = mem64[stack + frame.was_dirty]
+																					if t0 ~= 0 then
+																						a0 = srv
+																						a1 = mem64[stack + frame.rev_ptr]
+																						a2 = tbb
+																						invoke _mcp_auto_lint
+																					end
+
+																					a0 = mem64[stack + frame.rev_ptr]
+																					a2 = mem64[a0 + abi0.Revision.revision_id]
+																					a0 = srv
+																					a0 += McpServer.bus
+																					a1 = abi0.EventKind.REVISION_COMMITTED
+																					addr @a3, s_ev_eval
+																					a4 = 4
+																					invoke pev.bus_emit
+																					a0 = mem64[stack + frame.rev_ptr]
+																					a2 = mem64[a0 + abi0.Revision.revision_id]
+																					a0 = srv
+																					a1 = tbb
+																					invoke _mcp_check_lint_emit
+																					a0 = mem64[stack + frame.rev_ptr]
+																					a2 = mem64[a0 + abi0.Revision.revision_id]
+																					a0 = srv
+																					a0 += McpServer.bus
+																					a1 = abi0.EventKind.AGENT_OP_END
+																					addr @a3, s_ev_eval
+																					a4 = 4
+																					invoke pev.bus_emit
+																					// Drain deferred EBR objects from prior epochs
+																					t0 = mem64[srv + store.Store.reclaim_epoch]
+																					if t0 >=u 1 then
+																						a0 = srv
+																						a1 = t0
+																						a1 -= 1
+																						invoke store.reclaim_drain
+																					end
+																					// Process optional fused out[] array (supports multiple inline PNGs!)
+																					a0 = docp
+																					a1 = mem64[stack + frame.args_tok]
+																					addr @a2, s_k_out
+																					invoke js.object_get
+																					if r0 >=s 0 then
+																						mem64[stack + frame.out_arr_tok] = r0
+																						t0 = r0
+																						t0 <<= 4
+																						t1 = r0
+																						t1 <<= 3
+																						t0 += t1
+																						a0 = mem64[docp + js.JsonDoc.tokens]
+																						t0 += a0
+																						t1 = mem32[t0 + js.JsonToken.size]
+																						mem64[stack + frame.out_cnt] = t1
+																						t0 = 0
+																						mem64[stack + frame.out_idx] = t0
+																						while t0 <u t1 do
 																							a0 = docp
-																							a2 = mem64[srv + McpServer.work_base]
-																							movi @t1, McpScratch.src
-																							a2 += t1
-																							movi @a3, 4095
-																							invoke js.unescape
-																							if r0 >s 0 then
-																								mem64[stack + frame.tmp_len] = r0
-																								a3 = r0
-																								a0 = srv
-																								a1 = mem64[stack + frame.rev_ptr]
+																							a1 = mem64[stack + frame.out_arr_tok]
+																							a2 = t0
+																							invoke js.array_get
+																							if r0 >=s 0 then
+																								a1 = r0
+																								a0 = docp
 																								a2 = mem64[srv + McpServer.work_base]
 																								movi @t1, McpScratch.src
 																								a2 += t1
-																								a4 = mem64[stack + frame.inl_flag]
-																								addr_stack @a5, frame.imgs_bb
-																								invoke export_artifact
-																								if r0 ~= 0 then
-																									t0 = 1
-																									mem64[stack + frame.is_err] = t0
-																									a0 = tbb
-																									addr @a1, s_err_io
-																									addr @a2, s_err_io_end
-																									a2 -= a1
-																									invoke bb.push_bytes
-																									break
+																								movi @a3, 4095
+																								invoke js.unescape
+																								if r0 >s 0 then
+																									mem64[stack + frame.tmp_len] = r0
+																									a3 = r0
+																									a0 = srv
+																									a1 = mem64[stack + frame.rev_ptr]
+																									a2 = mem64[srv + McpServer.work_base]
+																									movi @t1, McpScratch.src
+																									a2 += t1
+																									a4 = mem64[stack + frame.inl_flag]
+																									addr_stack @a5, frame.imgs_bb
+																									invoke export_artifact
+																									if r0 ~= 0 then
+																										t0 = 1
+																										mem64[stack + frame.is_err] = t0
+																										a0 = tbb
+																										addr @a1, s_err_io
+																										addr @a2, s_err_io_end
+																										a2 -= a1
+																										invoke bb.push_bytes
+																										break
+																									end
 																								end
 																							end
+																							t0 = mem64[stack + frame.out_idx]
+																							t0 += 1
+																							mem64[stack + frame.out_idx] = t0
+																							t1 = mem64[stack + frame.out_cnt]
 																						end
-																						t0 = mem64[stack + frame.out_idx]
-																						t0 += 1
-																						mem64[stack + frame.out_idx] = t0
-																						t1 = mem64[stack + frame.out_cnt]
 																					end
-																				end
 
-																				// Emit sync: staleness footer if prior render/export is now stale (0 bytes when fresh!)
-																				t0 = mem64[stack + frame.is_err]
-																				if t0 == 0 then
-																					a0 = mem64[stack + frame.rev_ptr]
-																					a1 = mem64[a0 + abi0.Revision.revision_id]
-																					a0 = srv
-																					a2 = tbb
-																					invoke _mcp_append_sync
+																					// Emit sync: staleness footer if prior render/export is now stale (0 bytes when fresh!)
+																					t0 = mem64[stack + frame.is_err]
+																					if t0 == 0 then
+																						a0 = mem64[stack + frame.rev_ptr]
+																						a1 = mem64[a0 + abi0.Revision.revision_id]
+																						a0 = srv
+																						a2 = tbb
+																						invoke _mcp_append_sync
+																					end
 																				end
 																			end
 																		end
@@ -3473,6 +3958,9 @@ handle_line:
 																		else
 																			t0 = 1
 																			mem32[srv + McpServer.tx_open] = t0:32
+																			a0 = srv
+																			a0 += McpServer.sess
+																			invoke ev.session_snapshot
 																			a0 = tbb
 																			addr @a1, s_tx_opened
 																			addr @a2, s_tx_opened_end
@@ -3668,6 +4156,9 @@ handle_line:
 																					a1 = srv
 																					a1 += McpServer.open_tx
 																					invoke store.tx_abort
+																					a0 = srv
+																					a0 += McpServer.sess
+																					invoke ev.session_restore
 																					t0 = 0
 																					mem32[srv + McpServer.tx_open] = t0:32
 																					a0 = tbb
@@ -3819,14 +4310,27 @@ handle_line:
 																					end
 																				end
 																			else
-																				// cancel or unsupported action -> structured unavailable error
-																				t0 = 1
-																				mem64[stack + frame.is_err] = t0
-																				a0 = tbb
-																				addr @a1, s_err_cancel
-																				addr @a2, s_err_cancel_end
-																				a2 -= a1
-																				invoke bb.push_bytes
+																				a0 = docp
+																				a1 = mem64[stack + frame.out_arr_tok]
+																				addr @a2, s_act_cancel
+																				invoke js.token_equals
+																				if r0 ~= 0 then
+																					t0 = 1
+																					mem64[stack + frame.is_err] = t0
+																					a0 = tbb
+																					addr @a1, s_err_cancel
+																					addr @a2, s_err_cancel_end
+																					a2 -= a1
+																					invoke bb.push_bytes
+																				else
+																					t0 = 1
+																					mem64[stack + frame.is_err] = t0
+																					a0 = tbb
+																					addr @a1, s_err_bad_action
+																					addr @a2, s_err_bad_action_end
+																					a2 -= a1
+																					invoke bb.push_bytes
+																				end
 																			end
 																		end
 																	end
@@ -4044,7 +4548,8 @@ handle_line:
 
 										// Optional JSONL telemetry log (--log <path>)
 										t0 = mem32[srv + McpServer.log_fd]
-										if t0 >=s 0 then
+										movi @t1, 0x80000000
+										if t0 <u t1 then
 											a1 = 0
 											a2 = 0
 											t0 = mem64[stack + frame.name_tok]
