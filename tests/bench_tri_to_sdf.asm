@@ -36,7 +36,7 @@ import "l6_io/anim_glb.asm" as aglb
 org 0x400000
 
 ehdr:
-	emit elf_exe.wx3(entry=_start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
+	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
 
 BENCH_W = 512
 BENCH_H = 512
@@ -159,18 +159,7 @@ s_nl:          byte "\n", 0
 end
 
 align 16
-_start:
-if_arch aarch64
-	bl bench_main
-	mov x8, sys.SYS_EXIT_GROUP
-	svc 0
-elseif_arch x86
-	and rsp, -16
-	call bench_main
-	mov rdi, rax
-	mov eax, sys.SYS_EXIT_GROUP
-	syscall
-end
+emit elf_exe.start_main(entry_fn=bench_main)
 
 align 4
 _print_z:

@@ -21,7 +21,7 @@ import "l2_core/brick_tree.asm" as bt
 import "l3_domain/physics/fluid_vol.asm" as fv
 
 ehdr:
-	emit elf_exe.wx3(entry=_start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
+	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
 
 contract run_plume_sim
 	inputs    abi.arg0
@@ -40,18 +40,7 @@ contract run_tests
 end
 
 align 16
-_start:
-if_arch aarch64
-	bl run_tests
-	mov x8, sys.SYS_EXIT_GROUP
-	svc 0
-elseif_arch x86
-	and rsp, -16
-	call run_tests
-	mov rdi, rax
-	mov eax, sys.SYS_EXIT_GROUP
-	syscall
-end
+emit elf_exe.start_main(entry_fn=run_tests)
 
 // Helper: run_plume_sim(arg0=*FluidGrid g)
 // Injects dens=2.0 at (4,4,2) and steps 6 gas frames (dt=0.1, buoyancy=3.0, jacobi_iters=12).

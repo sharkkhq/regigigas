@@ -15,7 +15,7 @@ import "l2_core/f64_ops.asm" as fm
 import "l3_domain/sequencer/sequencer.asm" as seq
 
 ehdr:
-	emit elf_exe.wx3(entry=_start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
+	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
 
 contract _find_substr
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
@@ -34,18 +34,7 @@ contract run_tests
 end
 
 align 16
-_start:
-if_arch aarch64
-	bl run_tests
-	mov x8, sys.SYS_EXIT_GROUP
-	svc 0
-elseif_arch x86
-	and rsp, -16
-	call run_tests
-	mov rdi, rax
-	mov eax, sys.SYS_EXIT_GROUP
-	syscall
-end
+emit elf_exe.start_main(entry_fn=run_tests)
 
 // _find_substr(arg0=hay, arg1=hay_len, arg2=needle, arg3=needle_len) -> ret0=1 found / 0 not found
 align 4

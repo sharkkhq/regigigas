@@ -53,7 +53,7 @@ T_F64_TOL        = 0x3EB0C6F7A0B5ED8D   // 1e-6
 T_F64_SUM_240    = 0x40D62B0000000000   // 22700.0
 
 ehdr:
-	emit elf_exe.wx3(entry=_start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
+	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
 
 // near_f64(arg0=got, arg1=want, arg2=tol) -> ret0=1 if |got - want| <= tol else 0
 contract near_f64
@@ -73,18 +73,7 @@ contract run_tests
 end
 
 align 16
-_start:
-if_arch aarch64
-	bl run_tests
-	mov x8, sys.SYS_EXIT_GROUP
-	svc 0
-elseif_arch x86
-	and rsp, -16
-	call run_tests
-	mov rdi, rax
-	mov eax, sys.SYS_EXIT_GROUP
-	syscall
-end
+emit elf_exe.start_main(entry_fn=run_tests)
 
 align 4
 near_f64:

@@ -36,7 +36,7 @@ F64_2P50     = 0x4004000000000000   //  2.50
 TEST_RGBA    = 0xFF3388EE
 
 ehdr:
-	emit elf_exe.wx3(entry=_start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
+	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
 
 contract _set_draw_pt
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
@@ -63,18 +63,7 @@ contract run_tests
 end
 
 align 16
-_start:
-if_arch aarch64
-	bl run_tests
-	mov x8, sys.SYS_EXIT_GROUP
-	svc 0
-elseif_arch x86
-	and rsp, -16
-	call run_tests
-	mov rdi, rax
-	mov eax, sys.SYS_EXIT_GROUP
-	syscall
-end
+emit elf_exe.start_main(entry_fn=run_tests)
 
 // _set_draw_pt(arg0=*DrawPoint pt, arg1=x, arg2=y, arg3=z, arg4=rad)
 align 4

@@ -12,7 +12,7 @@ import "std/os/linux.asm" as linux
 import "l4_render/path_trace/gpu_kernel.asm" as gpk
 
 ehdr:
-	emit elf_exe.wx3(entry=_start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
+	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
 
 contract print_slice
 	inputs    abi.arg0, abi.arg1
@@ -39,18 +39,7 @@ contract run_tests
 end
 
 align 16
-_start:
-if_arch aarch64
-	bl run_tests
-	mov x8, sys.SYS_EXIT_GROUP
-	svc 0
-elseif_arch x86
-	and rsp, -16
-	call run_tests
-	mov rdi, rax
-	mov eax, sys.SYS_EXIT_GROUP
-	syscall
-end
+emit elf_exe.start_main(entry_fn=run_tests)
 
 align 4
 print_slice:

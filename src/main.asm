@@ -49,7 +49,7 @@ import "std/net/http.asm" as http
 import "std/net/dns.asm" as dns
 import "std/net/ws.asm" as ws
 import "std/os/net.asm" as net
-import "std/cli_posix.asm" as cli
+import "std/cli.asm" as cli
 
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/store.asm" as store
@@ -106,7 +106,7 @@ pin rt @ sysv_x64:r15, aapcs64:x28
 
 // ---- 3-Segment Strict W^X ELF64 Header (288 B: Ehdr + RX + RO + RW + NX-Stack) ----
 ehdr:
-	emit elf_exe.wx3(entry=_start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
+	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
 
 // ---- Contract ----
 contract run_main
@@ -119,25 +119,7 @@ end
 
 // ---- Entrypoint ----
 align 16
-_start:
-if_arch aarch64
-	ldr x0, [sp]
-	add x1, sp, 8
-	add x2, x0, 1
-	add x2, x1, x2, lsl 3
-	bl run_main
-	mov x8, sys.SYS_EXIT_GROUP
-	svc 0
-elseif_arch x86
-	mov rdi, qword [rsp]
-	lea rsi, [rsp + 8]
-	lea rdx, [rsi + rdi*8 + 8]
-	and rsp, -16
-	call run_main
-	mov rdi, rax
-	mov eax, sys.SYS_EXIT_GROUP
-	syscall
-end
+emit elf_exe.start_main(entry_fn=run_main)
 
 // ---- Main Dispatcher ----
 align 4
@@ -177,7 +159,7 @@ run_main:
 				a0 = argc
 				a1 = argv
 				addr @a2, s_flag_version
-				invoke cli.argv_has_flag
+				invoke cli.has_flag
 				if r0 ~= 0 then
 					a0 = 1
 					addr @a1, s_version
@@ -219,7 +201,7 @@ run_main:
 								a0 = argc
 								a1 = argv
 								addr @a2, s_flag_keep_open
-								invoke cli.argv_has_flag
+								invoke cli.has_flag
 								if r0 ~= 0 then
 									t0 = 1
 									mem64[stack + frame.keep_open] = t0
@@ -228,12 +210,12 @@ run_main:
 								a0 = argc
 								a1 = argv
 								addr @a2, s_flag_preview_win
-								invoke cli.argv_has_flag
+								invoke cli.has_flag
 								if r0 ~= 0 then
 									a0 = argc
 									a1 = argv
 									addr @a2, s_flag_preset
-									invoke cli.argv_find_flag
+									invoke cli.find_flag
 									if r0 ~= 0 then
 										srcp = r0
 										a0 = srcp
@@ -263,7 +245,7 @@ run_main:
 								a0 = argc
 								a1 = argv
 								addr @a2, s_flag_preview_http
-								invoke cli.argv_find_flag
+								invoke cli.find_flag
 								if r0 ~= 0 then
 									srcp = r0
 									a0 = srcp
@@ -278,7 +260,7 @@ run_main:
 									a0 = argc
 									a1 = argv
 									addr @a2, s_flag_preview_tok
-									invoke cli.argv_find_flag
+									invoke cli.find_flag
 									if r0 ~= 0 then
 										mem64[stack + frame.tok_p] = r0
 										a0 := r0
@@ -352,7 +334,7 @@ run_main:
 									a0 = argc
 									a1 = argv
 									addr @a2, s_flag_out
-									invoke cli.argv_find_flag
+									invoke cli.find_flag
 									if r0 ~= 0 then
 										mem64[stack + frame.out_p] = r0
 										a0 := r0
@@ -377,7 +359,7 @@ run_main:
 										a0 = argc
 										a1 = argv
 										addr @a2, s_flag_preview_win
-										invoke cli.argv_has_flag
+										invoke cli.has_flag
 										if r0 ~= 0 then
 											addr @a0, native_preview
 											addr @a1, mcp_server
@@ -394,7 +376,7 @@ run_main:
 										a0 = argc
 										a1 = argv
 										addr @a2, s_flag_preview_http
-										invoke cli.argv_find_flag
+										invoke cli.find_flag
 										if r0 ~= 0 then
 											a0 := r0
 											mem64[stack + frame.tok_p] = r0
@@ -411,7 +393,7 @@ run_main:
 											a0 = argc
 											a1 = argv
 											addr @a2, s_flag_preview_tok
-											invoke cli.argv_find_flag
+											invoke cli.find_flag
 											if r0 ~= 0 then
 												mem64[stack + frame.tok_p] = r0
 												a0 := r0

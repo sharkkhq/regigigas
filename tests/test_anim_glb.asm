@@ -38,7 +38,7 @@ import "l6_io/import_glb.asm" as iglb
 import "l6_io/anim_glb.asm" as aglb
 
 ehdr:
-	emit elf_exe.wx3(entry=_start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
+	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
 
 contract check_close
 	inputs    abi.arg0, abi.arg1, abi.arg2
@@ -73,18 +73,7 @@ contract run_tests
 end
 
 align 16
-_start:
-if_arch aarch64
-	bl run_tests
-	mov x8, sys.SYS_EXIT_GROUP
-	svc 0
-elseif_arch x86
-	and rsp, -16
-	call run_tests
-	mov rdi, rax
-	mov eax, sys.SYS_EXIT_GROUP
-	syscall
-end
+emit elf_exe.start_main(entry_fn=run_tests)
 
 // check_close(arg0=a_f64, arg1=b_f64, arg2=tol_f64) -> ret0=1 if |a-b| <= tol else 0
 align 4

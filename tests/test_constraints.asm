@@ -37,7 +37,7 @@ T_F64_SQRT1_2 = 0x3FE6A09E667F3BCD      // sqrt(2)/2
 T_F64_TOL     = 0x3E112E0BE826D695      // 1e-9
 
 ehdr:
-	emit elf_exe.wx3(entry=_start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
+	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
 
 contract test_near
 	inputs    abi.arg0, abi.arg1
@@ -72,18 +72,7 @@ contract run_tests
 end
 
 align 16
-_start:
-if_arch aarch64
-	bl run_tests
-	mov x8, sys.SYS_EXIT_GROUP
-	svc 0
-elseif_arch x86
-	and rsp, -16
-	call run_tests
-	mov rdi, rax
-	mov eax, sys.SYS_EXIT_GROUP
-	syscall
-end
+emit elf_exe.start_main(entry_fn=run_tests)
 
 // test_near(arg0=a, arg1=b) -> 1 if |a - b| <= 1e-9 else 0
 align 4

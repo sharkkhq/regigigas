@@ -45,7 +45,7 @@ T_F64_GRAV_Z    = 0xC0239EB851EB851F    // -9.81
 T_F64_DT_60     = 0x3F91111111111111    // 1/60
 
 ehdr:
-	emit elf_exe.wx3(entry=_start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
+	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
 
 // ---- Contracts ----
 
@@ -98,18 +98,7 @@ contract run_tests
 end
 
 align 16
-_start:
-if_arch aarch64
-	bl run_tests
-	mov x8, sys.SYS_EXIT_GROUP
-	svc 0
-elseif_arch x86
-	and rsp, -16
-	call run_tests
-	mov rdi, rax
-	mov eax, sys.SYS_EXIT_GROUP
-	syscall
-end
+emit elf_exe.start_main(entry_fn=run_tests)
 
 // ---- Helper: part_dist(arg0=*Particle p0, arg1=*Particle p1) -> ret0=f64 distance ----
 align 4
