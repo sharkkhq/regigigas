@@ -7,7 +7,8 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
-import "std/os/linux_fs.asm" as linux_fs
+import "std/os/vm.asm" as vm
+import "std/os/fs.asm" as os_fs
 import "std/math_f64_bits.asm" as fb
 import "std/gfx/math3d_f64.asm" as m3d
 import "std/fmt.asm" as fmt
@@ -85,7 +86,7 @@ run_tests:
 				a2 = r0
 				addr @a0, s_obj_path
 				addr @a1, g_out_buf
-				invoke linux_fs.write_file_all
+				invoke os_fs.write_file_all
 
 				// 3. Export Binary STL -> exact 84 + 108 * 50 == 5484 bytes!
 				a0 = bbp
@@ -106,7 +107,7 @@ run_tests:
 						a2 = r0
 						addr @a0, s_stl_path
 						addr @a1, g_out_buf
-						invoke linux_fs.write_file_all
+						invoke os_fs.write_file_all
 
 						// 4. Export Native glTF 2.0 GLB (Y-up PBR)
 						a0 = bbp
@@ -134,7 +135,7 @@ run_tests:
 									a2 = r0
 									addr @a0, s_glb_path
 									addr @a1, g_out_buf
-									invoke linux_fs.write_file_all
+									invoke os_fs.write_file_all
 
 									a0 = mb
 									invoke em.free
@@ -159,7 +160,8 @@ run_tests:
 
 emit mem.text
 emit linux.text
-emit linux_fs.text
+emit vm.text
+emit os_fs.text
 emit fb.text
 emit m3d.text
 emit fmt.text

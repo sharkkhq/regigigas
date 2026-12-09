@@ -1,6 +1,6 @@
 // src/l2_core/store.asm — Layer 2: O(1) Copy-on-Write Persistent Store, Revision, Record & Chunk Engine
 // Dependencies: src/l0_abi/core.asm, std/mem.asm, std/atomic.asm, std/slab.asm,
-//               std/ds/seqlock.asm, std/crypto/blake3.asm, std/os/linux.asm
+//               std/ds/seqlock.asm, std/crypto/blake3.asm, std/os/vm.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 //
 // Design:
@@ -13,13 +13,12 @@
 //     O(1) undo/restore as a new monotonic Revision sharing historical trie roots.
 
 import "l0_abi/core.asm" as abi0
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
 import "std/ds/seqlock.asm" as seqlock
 import "std/crypto/blake3.asm" as blake3
-import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 
 // ---- Store Capacity & Sentinel Constants ----
 STORE_MAX_SLOTS     = 4096              // 64 x 64 persistent radix trie
@@ -524,9 +523,8 @@ init:
 					else
 						// Allocate rev_history table (STORE_MAX_REVS * 8 = 2048 B -> 4096 B)
 						a0 = 4096
-						a1 = sys.PROT_READ | sys.PROT_WRITE
-						invoke linux.mmap_anon
-						if r0 <s 0 then
+						invoke vm.alloc_rw
+						if r0 == 0 then
 							a0 = st
 							a0 += Store.rec_pool
 							invoke slab.destroy_mmap
@@ -542,12 +540,11 @@ init:
 
 							// Allocate reclaim_buf (STORE_MAX_RECLAIM * 32 = 8192 B)
 							a0 = 8192
-							a1 = sys.PROT_READ | sys.PROT_WRITE
-							invoke linux.mmap_anon
-							if r0 <s 0 then
+							invoke vm.alloc_rw
+							if r0 == 0 then
 								a0 = mem64[st + Store.rev_history]
 								a1 = 4096
-								invoke linux.munmap
+								invoke vm.free
 								t0 = 0
 								mem64[st + Store.rev_history] = t0
 								a0 = st
@@ -570,10 +567,10 @@ init:
 								if r1 ~= 0 then
 									a0 = mem64[st + Store.reclaim_buf]
 									a1 = 8192
-									invoke linux.munmap
+									invoke vm.free
 									a0 = mem64[st + Store.rev_history]
 									a1 = 4096
-									invoke linux.munmap
+									invoke vm.free
 									t0 = 0
 									mem64[st + Store.reclaim_buf] = t0
 									mem64[st + Store.rev_history] = t0
@@ -620,13 +617,13 @@ destroy:
 			if t0 ~= 0 then
 				a0 = t0
 				a1 = 4096
-				invoke linux.munmap
+				invoke vm.free
 			end
 			t0 = mem64[st + Store.reclaim_buf]
 			if t0 ~= 0 then
 				a0 = t0
 				a1 = 8192
-				invoke linux.munmap
+				invoke vm.free
 			end
 
 			a0 = st

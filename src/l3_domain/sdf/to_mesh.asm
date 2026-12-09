@@ -1,6 +1,6 @@
 // src/l3_domain/sdf/to_mesh.asm — Layer 3: Sharp-Feature 3x3 QEF Dual Contouring (Analytic SDF & Mesh-SDF Voxel Remesh)
 // Dependencies: src/l0_abi/core.asm, src/l2_core/{f64_ops,edit_mesh}.asm, src/l3_domain/{tape_verify,sdf/field,sdf/mesh_sdf}.asm,
-//               std/{abi/linux,mem,os/linux}.asm
+//               std/{mem,os/vm}.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 //
 // Solves mass-point-centered Tikhonov-regularized 3x3 symmetric QEF:
@@ -13,9 +13,8 @@ import "l2_core/edit_mesh.asm" as em
 import "l3_domain/tape_verify.asm" as tv
 import "l3_domain/sdf/field.asm" as sdf
 import "l3_domain/sdf/mesh_sdf.asm" as msdf
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 
 QEF_F64_ZERO    = 0x0000000000000000
 QEF_F64_QUARTER = 0x3FD0000000000000    // 0.25 (grad_h = pitch * 0.25)
@@ -758,9 +757,8 @@ _dc_qef_contour:
 			a0 += t1                                    // N * 192 = 3 * N * 64
 			a0 += a3                                    // total grid_sz
 			mem64[stack + frame.grid_sz] = a0
-			a1 = sys.PROT_READ | sys.PROT_WRITE
-			invoke linux.mmap_anon
-			if r0 <s 0 then
+			invoke vm.alloc_rw
+			if r0 == 0 then
 				r0 = abi0.REGI_ERR_OOM
 			else
 				mem64[stack + frame.vals_p] = r0
@@ -1268,7 +1266,7 @@ _dc_qef_contour:
 
 				a0 = mem64[stack + frame.vals_p]
 				a1 = mem64[stack + frame.grid_sz]
-				invoke linux.munmap
+				invoke vm.free
 				r0 = abi0.REGI_OK
 			end
 		end

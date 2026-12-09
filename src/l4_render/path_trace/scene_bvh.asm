@@ -1,7 +1,7 @@
 // src/l4_render/path_trace/scene_bvh.asm — Layer 4: Unified Mixed-Scene TLAS & Native Ray Intersectors
 //                                          (Tri-Mesh Moller-Trumbore + Lipschitz-Certified SDF + Voxel 3D DDA)
 // Dependencies: src/l0_abi/core.asm, src/l2_core/{f64_ops,edit_mesh,brick_tree}.asm,
-//               src/l3_domain/{tape_verify,sdf/field}.asm, std/mem.asm
+//               src/l3_domain/{tape_verify,sdf/field}.asm, std/{mem,os/vm}.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64, zero recursion!)
 
 import "l0_abi/core.asm" as abi0
@@ -10,9 +10,8 @@ import "l2_core/edit_mesh.asm" as em
 import "l2_core/brick_tree.asm" as bt
 import "l3_domain/tape_verify.asm" as tv
 import "l3_domain/sdf/field.asm" as sdf
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 
 // ---- Constants ----
 PT_MAX_INSTANCES   = 64
@@ -287,7 +286,7 @@ destroy:
 			a1 = mem64[sc + PtScene.bvh_pool_sz]
 			if a0 ~= 0 then
 				if a1 ~= 0 then
-					invoke linux.munmap
+					invoke vm.free
 				end
 			end
 			t0 = 0
@@ -897,9 +896,8 @@ build_bvh:
 				movi @t0, 0xFFFFFFFFFFFFF000
 				a0 &= t0
 				mem64[stack + frame.pool_sz] = a0
-				a1 = sys.PROT_READ | sys.PROT_WRITE
-				invoke linux.mmap_anon
-				if r0 <s 0 then
+				invoke vm.alloc_rw
+				if r0 == 0 then
 					r0 = abi0.REGI_ERR_OOM
 				else
 					pool = r0
@@ -930,9 +928,8 @@ build_bvh:
 						a0 = 4096
 					end
 					mem64[stack + frame.scr_sz] = a0
-					a1 = sys.PROT_READ | sys.PROT_WRITE
-					invoke linux.mmap_anon
-					if r0 <s 0 then
+					invoke vm.alloc_rw
+					if r0 == 0 then
 						a0 = sc
 						invoke destroy
 						r0 = abi0.REGI_ERR_OOM
@@ -1158,7 +1155,7 @@ build_bvh:
 						// Free temporary prim_aabbs scratch!
 						a0 = mem64[stack + frame.scr_p]
 						a1 = mem64[stack + frame.scr_sz]
-						invoke linux.munmap
+						invoke vm.free
 						r0 = abi0.REGI_OK
 					end
 				end

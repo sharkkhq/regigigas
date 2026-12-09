@@ -15,6 +15,7 @@ import "std/mem.asm" as mem
 import "std/str.asm" as strings
 import "std/atomic.asm" as atom
 import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "std/slab.asm" as slab
 import "std/ds/seqlock.asm" as seqlock
 import "std/ds/bytebuf.asm" as bb
@@ -239,6 +240,7 @@ emit mem.text
 emit strings.text
 emit atom.text
 emit linux.text
+emit vm.text
 emit slab.text
 emit slab.linux
 emit seqlock.text

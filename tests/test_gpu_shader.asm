@@ -9,6 +9,7 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/fmt.asm" as fmt
 import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "l4_render/path_trace/gpu_kernel.asm" as gpk
 
 ehdr:
@@ -194,6 +195,7 @@ run_tests:
 	end
 
 emit linux.text
+emit vm.text
 emit fmt.text
 emit gpk.text
 

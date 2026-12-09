@@ -1,5 +1,5 @@
 // src/l3_domain/sculpt/sculpt.asm — Layer 3: Deterministic Sculpt & Paint Brush Engine over EditMesh
-// Dependencies: src/l0_abi/core.asm, src/l2_core/{f64_ops,edit_mesh}.asm, std/{abi/linux,mem,os/linux}.asm
+// Dependencies: src/l0_abi/core.asm, src/l2_core/{f64_ops,edit_mesh}.asm, std/{mem,os/vm}.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 //
 // Brushes: DRAW, INFLATE, GRAB, PINCH, FLATTEN, CREASE, SMOOTH (snapshot Laplacian), MASK_PAINT.
@@ -8,9 +8,8 @@
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 
 enum Brush
 	DRAW
@@ -297,9 +296,8 @@ apply_dab:
 				movi @t0, 0xFFFFFFFFFFFFF000
 				a0 &= t0
 				mem64[stack + frame.snap_sz] = a0
-				a1 = sys.PROT_READ | sys.PROT_WRITE
-				invoke linux.mmap_anon
-				if r0 >=s 0 then
+				invoke vm.alloc_rw
+				if r0 ~= 0 then
 					mem64[stack + frame.snap_p] = r0
 					// Accumulate neighbor positions for every triangle edge
 					i = 0
@@ -456,9 +454,8 @@ apply_dab:
 				movi @t0, 0xFFFFFFFFFFFFF000
 				a0 &= t0
 				mem64[stack + frame.snap_sz] = a0
-				a1 = sys.PROT_READ | sys.PROT_WRITE
-				invoke linux.mmap_anon
-				if r0 >=s 0 then
+				invoke vm.alloc_rw
+				if r0 ~= 0 then
 					mem64[stack + frame.snap_p] = r0
 					i = 0
 					t1 = mem64[stack + frame.tc]
@@ -1145,7 +1142,7 @@ apply_dab:
 			a0 = mem64[stack + frame.snap_p]
 			if a0 ~= 0 then
 				a1 = mem64[stack + frame.snap_sz]
-				invoke linux.munmap
+				invoke vm.free
 			end
 
 			r0 = mem64[stack + frame.aff]

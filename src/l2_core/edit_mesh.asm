@@ -1,14 +1,13 @@
 // src/l2_core/edit_mesh.asm — Layer 2: Double-Precision (f64) SoA EditMesh, Primitives, Transforms,
 //                             Automatic MeshInvariants (WT/NM/B/Genus/Vol/AABB) & Contacts
-// Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, std/abi/linux.asm,
-//               std/mem.asm, std/os/linux.asm, std/crypto/blake3.asm
+// Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm,
+//               std/mem.asm, std/os/vm.asm, std/crypto/blake3.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "std/crypto/blake3.asm" as blake3
 
 // ---- Contact Classification Constants ----
@@ -240,9 +239,8 @@ init:
 			t0 &= t1
 
 			a0 = t0
-			a1 = sys.PROT_READ | sys.PROT_WRITE
-			invoke linux.mmap_anon
-			if r0 <s 0 then
+			invoke vm.alloc_rw
+			if r0 == 0 then
 				r0 = abi0.REGI_ERR_OOM
 			else
 				base = r0
@@ -300,7 +298,7 @@ free:
 				movi @t1, 0xFFFFFFFFFFFFF000
 				t0 &= t1
 				a1 = t0
-				invoke linux.munmap
+				invoke vm.free
 			end
 			a0 = mp
 			a1 = abi0.EditMesh.SIZE
@@ -1742,9 +1740,8 @@ compute_invariants:
 				end
 				mem64[stack + frame.edge_cap] = t0
 				a0 = t0
-				a1 = sys.PROT_READ | sys.PROT_WRITE
-				invoke linux.mmap_anon
-				if r0 <s 0 then
+				invoke vm.alloc_rw
+				if r0 == 0 then
 					r0 = abi0.REGI_ERR_OOM
 				else
 					mem64[stack + frame.edge_buf] = r0
@@ -2157,7 +2154,7 @@ compute_invariants:
 					// Free temp edge + union-find buffer
 					a0 = mem64[stack + frame.edge_buf]
 					a1 = mem64[stack + frame.edge_cap]
-					invoke linux.munmap
+					invoke vm.free
 
 					// Store connected components and compute Euler genus g = (2*comps - (V - E + F)) / 2
 					t0 = mem64[stack + frame.comps]

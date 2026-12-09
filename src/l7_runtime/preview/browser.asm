@@ -31,6 +31,7 @@ import "std/json.asm" as js
 import "std/net/http.asm" as http
 import "std/net/ws.asm" as ws
 import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "std/os/epoll_linux.asm" as epl
 import "std/os/net.asm" as net
 import "std/os/thread_linux.asm" as thr
@@ -2711,9 +2712,8 @@ start:
 				else
 					// 3. Allocate 1.56 MiB workspace + 64 KiB thread stack
 					movi @a0, BRW_WORK_BYTES
-					a1 = sys.PROT_READ | sys.PROT_WRITE
-					invoke linux.mmap_anon
-					if r0 <s 0 then
+					invoke vm.alloc_rw
+					if r0 == 0 then
 						r0 = abi0.REGI_ERR_OOM
 					else
 						wbase = r0
@@ -2721,9 +2721,8 @@ start:
 
 						// 4. Allocate 2 MiB 4-entry deduplicated encoded-frame cache (4 * 512 KiB)
 						movi @a0, BRW_CACHE_BYTES
-						a1 = sys.PROT_READ | sys.PROT_WRITE
-						invoke linux.mmap_anon
-						if r0 <s 0 then
+						invoke vm.alloc_rw
+						if r0 == 0 then
 							r0 = abi0.REGI_ERR_OOM
 						else
 							mem64[bsrv + BrowserPreview.cache_base] = r0
@@ -2817,12 +2816,12 @@ stop:
 			a0 = mem64[bsrv + BrowserPreview.cache_base]
 			if a0 ~= 0 then
 				movi @a1, BRW_CACHE_BYTES
-				invoke linux.munmap
+				invoke vm.free
 			end
 			a0 = mem64[bsrv + BrowserPreview.work_base]
 			if a0 ~= 0 then
 				movi @a1, BRW_WORK_BYTES
-				invoke linux.munmap
+				invoke vm.free
 			end
 			a0 = bsrv
 			a0 += BrowserPreview.fb

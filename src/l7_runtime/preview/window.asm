@@ -30,6 +30,7 @@ import "std/atomic.asm" as atom
 import "std/math_ops.asm" as mops
 import "std/gfx/font5x7.asm" as f57
 import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "std/os/epoll_linux.asm" as epl
 import "std/os/sync.asm" as sync
 import "std/os/thread_linux.asm" as thr
@@ -833,16 +834,15 @@ _nwin_render_and_present:
 					a0 = mem64[np + NativePreview.shadow_base]
 					if a0 ~= 0 then
 						a1 = mem64[np + NativePreview.shadow_cap]
-						invoke linux.munmap
+						invoke vm.free
 						t0 = 0
 						mem64[np + NativePreview.shadow_base] = t0
 						mem64[np + NativePreview.shadow_cap] = t0
 					end
 
 					a0 = mem64[stack + frame.cursor]
-					a1 = sys.PROT_READ | sys.PROT_WRITE
-					invoke linux.mmap_anon
-					if r0 >=s 0 then
+					invoke vm.alloc_rw
+					if r0 ~= 0 then
 						mem64[np + NativePreview.shadow_base] = r0
 						t0 = mem64[stack + frame.cursor]
 						mem64[np + NativePreview.shadow_cap] = t0
@@ -2384,9 +2384,8 @@ start:
 					mem64[np + NativePreview.fb + studio.Framebuffer.png_cap] = t0
 
 					movi @a0, NWIN_WORK_BYTES
-					a1 = sys.PROT_READ | sys.PROT_WRITE
-					invoke linux.mmap_anon
-					if r0 <s 0 then
+					invoke vm.alloc_rw
+					if r0 == 0 then
 						a0 = np
 						a0 += NativePreview.fb
 						invoke studio.fb_destroy
@@ -2403,7 +2402,7 @@ start:
 						if r0 <s 0 then
 							a0 = wbase
 							movi @a1, NWIN_WORK_BYTES
-							invoke linux.munmap
+							invoke vm.free
 							t0 = 0
 							mem64[np + NativePreview.work_base] = t0
 							a0 = np
@@ -2556,7 +2555,7 @@ start:
 								invoke gsdf.destroy
 								a0 = wbase
 								movi @a1, NWIN_WORK_BYTES
-								invoke linux.munmap
+								invoke vm.free
 								t0 = 0
 								mem64[np + NativePreview.work_base] = t0
 							end
@@ -2652,7 +2651,7 @@ stop:
 			a0 = mem64[np + NativePreview.shadow_base]
 			if a0 ~= 0 then
 				a1 = mem64[np + NativePreview.shadow_cap]
-				invoke linux.munmap
+				invoke vm.free
 				t0 = 0
 				mem64[np + NativePreview.shadow_base] = t0
 				mem64[np + NativePreview.shadow_cap] = t0
@@ -2677,7 +2676,7 @@ stop:
 			a0 = mem64[np + NativePreview.work_base]
 			if a0 ~= 0 then
 				movi @a1, NWIN_WORK_BYTES
-				invoke linux.munmap
+				invoke vm.free
 				t0 = 0
 				mem64[np + NativePreview.work_base] = t0
 			end

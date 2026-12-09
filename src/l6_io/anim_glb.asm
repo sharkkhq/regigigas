@@ -1,6 +1,6 @@
 // src/l6_io/anim_glb.asm — Layer 6: Native Pure-Kyogre glTF 2.0 Skeletal Animation Evaluator & 4-Bone LBS Skinner
-// Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm,
-//               std/{abi/linux,mem,json,gfx/math3d_f64,os/linux,os/linux_fs}.asm
+// Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, src/l6_io/io_util.asm,
+//               std/{mem,json,gfx/math3d_f64,os/vm}.asm
 // Regions: rodata, text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 // Callers emitting aglb.text must also emit fb.text (std/math_f64_bits.asm), m3d.text, prs.text_fp, and js.text_fp.
 //
@@ -11,12 +11,11 @@
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/str.asm" as strings
 import "std/json.asm" as js
 import "std/gfx/math3d_f64.asm" as m3d
-import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "l6_io/io_util.asm" as iou
 
 ANIM_MAX_TOKS       = 40960                 // Up to 40,960 JSON tokens (handles large multi-channel clips)
@@ -1119,10 +1118,9 @@ apply_anim_buffer:
 
 											// 3. Allocate JSON token arena & parse JSON chunk
 											movi @a0, ANIM_TOKS_BYTES
-											a1 = sys.PROT_READ | sys.PROT_WRITE
-											invoke linux.mmap_anon
+											invoke vm.alloc_rw
 											t0 = r0
-											if t0 >=s 0 then
+											if t0 ~= 0 then
 																	mem64[stack + frame.tok_p] = t0
 
 																	a0 = mem64[stack + frame.j_p]
@@ -1133,12 +1131,11 @@ apply_anim_buffer:
 																	invoke js.parse
 																	t0 = r0
 																	if t0 ~= 0 then
-																		// 4. Allocate 256 KiB scratch mmap
+																		// 4. Allocate 256 KiB scratch buffer
 																		movi @a0, ANIM_SCRATCH_BYTES
-																		a1 = sys.PROT_READ | sys.PROT_WRITE
-																		invoke linux.mmap_anon
+																		invoke vm.alloc_rw
 																		scr = r0
-																		if scr >=s 0 then
+																		if scr ~= 0 then
 																			// Lookup root "nodes", "animations", "accessors", "bufferViews"
 																			a0 = docp
 																			a1 = 0
@@ -1887,13 +1884,13 @@ apply_anim_buffer:
 
 																			a0 = scr
 																			movi @a1, ANIM_SCRATCH_BYTES
-																			invoke linux.munmap
+																			invoke vm.free
 																		end
 																	end
 
 																	a0 = mem64[stack + frame.tok_p]
 																	movi @a1, ANIM_TOKS_BYTES
-																	invoke linux.munmap
+																	invoke vm.free
 											end
 										end
 									end
@@ -1945,7 +1942,7 @@ apply_anim_jailed:
 				end
 				a0 = mem64[stack + frame.m_p]
 				a1 = mem64[stack + frame.m_sz]
-				invoke linux.munmap
+				invoke vm.free
 			end
 
 			r0 = res
@@ -1971,10 +1968,9 @@ _anim_build_joint_map:
 			mem64[stack + frame.res] = t0
 
 			movi @a0, ANIM_TOKS_BYTES
-			a1 = sys.PROT_READ | sys.PROT_WRITE
-			invoke linux.mmap_anon
+			invoke vm.alloc_rw
 			t0 = r0
-			if t0 >=s 0 then
+			if t0 ~= 0 then
 				mem64[stack + frame.tok_p] = t0
 
 				a0 = mem64[stack + frame.j_p]
@@ -1994,10 +1990,9 @@ _anim_build_joint_map:
 						mem64[stack + frame.cur_t] = t0
 
 						movi @a0, ANIM_NAMES_BYTES
-						a1 = sys.PROT_READ | sys.PROT_WRITE
-						invoke linux.mmap_anon
+						invoke vm.alloc_rw
 						names = r0
-						if names >=s 0 then
+						if names ~= 0 then
 							// Extract anim.nodes[0..ncnt-1].name into names[k * 32]
 							a0 = docp
 							a1 = mem64[stack + frame.cur_t]
@@ -2107,14 +2102,14 @@ _anim_build_joint_map:
 
 							a0 = names
 							movi @a1, ANIM_NAMES_BYTES
-							invoke linux.munmap
+							invoke vm.free
 						end
 					end
 				end
 
 				a0 = mem64[stack + frame.tok_p]
 				movi @a1, ANIM_TOKS_BYTES
-				invoke linux.munmap
+				invoke vm.free
 			end
 
 			r0 = mem64[stack + frame.res]
@@ -2179,10 +2174,9 @@ _anim_build_cache:
 
 									// 2. Allocate temporary JSON token arena & parse JSON once
 									movi @a0, ANIM_TOKS_BYTES
-									a1 = sys.PROT_READ | sys.PROT_WRITE
-									invoke linux.mmap_anon
+									invoke vm.alloc_rw
 									t0 = r0
-									if t0 >=s 0 then
+									if t0 ~= 0 then
 										mem64[stack + frame.tok_p] = t0
 
 										a0 = mem64[stack + frame.j_p]
@@ -2390,10 +2384,9 @@ _anim_build_cache:
 
 												// 6. Allocate single AnimClipCache buffer
 												a0 = cur
-												a1 = sys.PROT_READ | sys.PROT_WRITE
-												invoke linux.mmap_anon
+												invoke vm.alloc_rw
 												cache = r0
-												if cache >=s 0 then
+												if cache ~= 0 then
 													// Write header
 													movi @t0, ANIM_CACHE_MAGIC
 													mem32[cache + AnimClipCache.magic] = t0:32
@@ -2995,7 +2988,7 @@ _anim_build_cache:
 										// Always unmap temporary 1 MiB JSON token arena
 										a0 = mem64[stack + frame.tok_p]
 										movi @a1, ANIM_TOKS_BYTES
-										invoke linux.munmap
+										invoke vm.free
 									end
 								end
 							end
@@ -3488,7 +3481,7 @@ bind_anim_ex_jailed:
 										a1 = mem64[ex + abi0.MeshExtra.anim_map_sz]
 										if a0 ~= 0 then
 											if a1 >u 0 then
-												invoke linux.munmap
+												invoke vm.free
 											end
 										end
 
@@ -3519,7 +3512,7 @@ bind_anim_ex_jailed:
 											mem64[ex + abi0.MeshExtra.anim_map_sz] = t0
 											a0 = mem64[stack + frame.cache_p]
 											a1 = mem64[stack + frame.cache_sz]
-											invoke linux.munmap
+											invoke vm.free
 										end
 									end
 								end
@@ -3528,7 +3521,7 @@ bind_anim_ex_jailed:
 							// Always unmap temporary raw GLB buffer (only compact AnimClipCache stays mapped!)
 							a0 = mem64[stack + frame.m_p]
 							a1 = mem64[stack + frame.m_sz]
-							invoke linux.munmap
+							invoke vm.free
 						end
 					end
 				end

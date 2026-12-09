@@ -30,7 +30,8 @@ import "std/gfx/png.asm" as png
 import "std/gfx/qoi.asm" as qoi
 import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
-import "std/os/linux_fs.asm" as linux_fs
+import "std/os/vm.asm" as vm
+import "std/os/fs.asm" as os_fs
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/store.asm" as store
 import "l2_core/edit_mesh.asm" as em
@@ -409,7 +410,8 @@ emit png.text
 emit qoi.text
 emit blake3.text
 emit linux.text
-emit linux_fs.text
+emit vm.text
+emit os_fs.text
 emit fm.text
 emit store.text
 emit em.text

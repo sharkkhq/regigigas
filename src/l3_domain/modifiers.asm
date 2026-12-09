@@ -1,14 +1,13 @@
 // src/l3_domain/modifiers.asm — Layer 3: Canonical 85-Modifier Stack Dispatch & Procedural Mesh/Deform/SDF Kernels
 // Dependencies: src/l0_abi/core.asm, src/l2_core/{f64_ops,edit_mesh,csg,brick_tree}.asm,
-//               src/l3_domain/sdf/field.asm, src/l5_lang/topics.asm
+//               src/l3_domain/sdf/field.asm, src/l5_lang/topics.asm, std/mem.asm, std/os/vm.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 
 // Canonical Modifier IDs (1:1 synchronized with tools/gen_registry.py MODIFIERS_85!)
 enum ModKind
@@ -808,9 +807,8 @@ subdivide_mid:
 				movi @t0, 0xFFFFFFFFFFFFF000
 				a0 &= t0
 				mem64[stack + frame.map_sz] = a0
-				a1 = sys.PROT_READ | sys.PROT_WRITE
-				invoke linux.mmap_anon
-				if r0 <s 0 then
+				invoke vm.alloc_rw
+				if r0 == 0 then
 					r0 = abi0.REGI_ERR_OOM
 				else
 					mptr = r0
@@ -902,7 +900,7 @@ subdivide_mid:
 
 					a0 = mptr
 					a1 = mem64[stack + frame.map_sz]
-					invoke linux.munmap
+					invoke vm.free
 					r0 = abi0.REGI_OK
 				end
 			end

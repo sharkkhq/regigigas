@@ -1,6 +1,6 @@
 // src/l6_io/import_glb.asm — Layer 6: Native Pure-Kyogre glTF 2.0 (.glb) Mesh, UV, Skin & PNG Texture Loader
-// Dependencies: src/l0_abi/core.asm, src/l2_core/{f64_ops,edit_mesh}.asm,
-//               std/{abi/linux,mem,json,gfx/png,os/linux,os/linux_fs}.asm
+// Dependencies: src/l0_abi/core.asm, src/l2_core/{f64_ops,edit_mesh}.asm, src/l6_io/io_util.asm,
+//               std/{mem,json,gfx/png,os/vm}.asm
 // Regions: rodata, text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 //
 // Extracts POSITION (Y-up -> Z-up), INDICES (u8/u16/u32), TEXCOORD_0 (f32 UVs), JOINTS_0 (u8/u16 x4),
@@ -9,11 +9,10 @@
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/json.asm" as js
 import "std/gfx/png.asm" as png
-import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "l6_io/io_util.asm" as iou
 
 GLB_MAX_TOKS        = 16384                 // 512 KiB token arena
@@ -121,9 +120,8 @@ import_mesh:
 					mem64[stack + frame.j_len] = t0
 
 					movi @a0, GLB_TOKS_BYTES
-					a1 = sys.PROT_READ | sys.PROT_WRITE
-					invoke linux.mmap_anon
-					if r0 >=s 0 then
+					invoke vm.alloc_rw
+					if r0 ~= 0 then
 												mem64[stack + frame.tok_p] = r0
 
 												a2 = r0
@@ -258,9 +256,8 @@ import_mesh:
 																movi @a1, 0xFFFFFFFFFFFFF000
 																a0 &= a1
 																mem64[stack + frame.i0] = a0
-																a1 = sys.PROT_READ | sys.PROT_WRITE
-																invoke linux.mmap_anon
-																if r0 >=s 0 then
+																invoke vm.alloc_rw
+																if r0 ~= 0 then
 																	mem64[stack + frame.ex_p] = r0
 																	cur = r0
 																	mem64[cur + abi0.MeshExtra.skin_map_p] = cur
@@ -981,7 +978,7 @@ import_mesh:
 															if a0 ~= 0 then
 																a1 = mem64[a0 + abi0.MeshExtra.skin_map_size]
 																if a1 ~= 0 then
-																	invoke linux.munmap
+																	invoke vm.free
 																end
 																t0 = 0
 																mem64[stack + frame.ex_p] = t0
@@ -996,7 +993,7 @@ import_mesh:
 
 												a0 = mem64[stack + frame.tok_p]
 												movi @a1, GLB_TOKS_BYTES
-												invoke linux.munmap
+												invoke vm.free
 					end
 				end
 			end
@@ -1033,7 +1030,7 @@ load_file_jailed:
 				end
 				a0 = mem64[stack + frame.m_p]
 				a1 = mem64[stack + frame.m_sz]
-				invoke linux.munmap
+				invoke vm.free
 			end
 			r0 = res
 		end
@@ -1130,14 +1127,12 @@ load_png_texture_slot_jailed:
 											if t0 >u 0 then
 											// Allocate 4 MiB PNG decode scratch + exact-sized RGBA texture buffer
 											movi @a0, 4194304
-											a1 = sys.PROT_READ | sys.PROT_WRITE
-											invoke linux.mmap_anon
-											if r0 >=s 0 then
+											invoke vm.alloc_rw
+											if r0 ~= 0 then
 												mem64[stack + frame.scr_p] = r0
 												a0 = mem64[stack + frame.tex_sz]
-												a1 = sys.PROT_READ | sys.PROT_WRITE
-												invoke linux.mmap_anon
-												if r0 >=s 0 then
+												invoke vm.alloc_rw
+												if r0 ~= 0 then
 													mem64[stack + frame.tex_p] = r0
 													addr_stack @t0, frame.pscr
 													t1 = mem64[stack + frame.scr_p]
@@ -1160,7 +1155,7 @@ load_png_texture_slot_jailed:
 															a1 = mem64[t0 + abi0.MeshExtra.tex_map_size]
 															if a0 ~= 0 then
 																if a1 ~= 0 then
-																	invoke linux.munmap
+																	invoke vm.free
 																end
 															end
 															t0 = mem64[mp + abi0.EditMesh.name_off]
@@ -1184,7 +1179,7 @@ load_png_texture_slot_jailed:
 															a1 = mem64[t0 + 16]
 															if a0 ~= 0 then
 																if a1 ~= 0 then
-																	invoke linux.munmap
+																	invoke vm.free
 																end
 															end
 															t0 = mem64[mp + abi0.EditMesh.name_off]
@@ -1207,24 +1202,24 @@ load_png_texture_slot_jailed:
 														else
 															a0 = mem64[stack + frame.tex_p]
 															a1 = mem64[stack + frame.tex_sz]
-															invoke linux.munmap
+															invoke vm.free
 														end
 													else
 														a0 = mem64[stack + frame.tex_p]
 														a1 = mem64[stack + frame.tex_sz]
-														invoke linux.munmap
+														invoke vm.free
 													end
 												end
 												a0 = mem64[stack + frame.scr_p]
 												movi @a1, 4194304
-												invoke linux.munmap
+												invoke vm.free
 											end
 											end
 					end
 
 					a0 = mem64[stack + frame.m_p]
 					a1 = mem64[stack + frame.m_sz]
-					invoke linux.munmap
+					invoke vm.free
 				end
 			end
 			r0 = res

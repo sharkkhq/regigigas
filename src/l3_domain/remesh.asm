@@ -1,6 +1,6 @@
 // src/l3_domain/remesh.asm — Layer 3: QEM Quadric Vertex-Clustering Mesh Decimation (Sharp-Feature Preserving)
 // Dependencies: src/l0_abi/core.asm, src/l2_core/{f64_ops,edit_mesh}.asm, src/l3_domain/sdf/to_mesh.asm,
-//               std/{abi/linux,mem,os/linux}.asm
+//               std/{mem,os/vm}.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 //
 // Accumulates exact Garland-Heckbert face-plane quadrics (Qef3) per spatial cell and solves the
@@ -10,9 +10,8 @@ import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "l3_domain/sdf/to_mesh.asm" as tm
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 
 REMESH_F64_EPS  = 0x3E112E0BE826D695        // 1e-9
 REMESH_MAX_DIM  = 16                        // 16^3 = 4096 cells max (4096 * 128 B = 512 KiB)
@@ -125,9 +124,8 @@ decimate_qem:
 			movi @t0, 540672
 			a0 += t0
 			mem64[stack + frame.buf_sz] = a0
-			a1 = sys.PROT_READ | sys.PROT_WRITE
-			invoke linux.mmap_anon
-			if r0 <s 0 then
+			invoke vm.alloc_rw
+			if r0 == 0 then
 				r0 = abi0.REGI_ERR_OOM
 			else
 				mem64[stack + frame.buf_p] = r0
@@ -555,7 +553,7 @@ decimate_qem:
 
 				a0 = mem64[stack + frame.buf_p]
 				a1 = mem64[stack + frame.buf_sz]
-				invoke linux.munmap
+				invoke vm.free
 				r0 = abi0.REGI_OK
 			end
 			end

@@ -17,6 +17,7 @@ import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
 import "std/ds/spsc.asm" as spsc
 import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "std/os/proc.asm" as proc
 import "std/os/epoll_linux.asm" as epl
 
@@ -375,9 +376,8 @@ bus_enable_channel:
 				else
 					// Allocate 64 KiB SPSC ring buffer (1024 * 64 B)
 					movi @a0, PREVIEW_RING_BYTES
-					a1 = sys.PROT_READ | sys.PROT_WRITE
-					invoke linux.mmap_anon
-					if r0 <s 0 then
+					invoke vm.alloc_rw
+					if r0 == 0 then
 						r0 = abi0.REGI_ERR_OOM
 					else
 						buf = r0
@@ -398,7 +398,7 @@ bus_enable_channel:
 							if r0 <s 0 then
 								a0 = buf
 								movi @a1, PREVIEW_RING_BYTES
-								invoke linux.munmap
+								invoke vm.free
 								r0 = abi0.REGI_ERR_IO
 							else
 								mem32[chn + PreviewChan.efd] = r0:32
@@ -486,7 +486,7 @@ bus_destroy:
 					a0 = mem64[a0 + PreviewChan.ring_buf]
 					if a0 ~= 0 then
 						movi @a1, PREVIEW_RING_BYTES
-						invoke linux.munmap
+						invoke vm.free
 					end
 				end
 				i += 1

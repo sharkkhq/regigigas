@@ -1,5 +1,5 @@
 // src/l4_render/compositor/compositor.asm — Layer 4: Unified 87-Node Compositor + 9 Drawing FX
-// Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, std/{abi/linux,mem,os/linux}.asm
+// Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, std/{mem,os/vm}.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 //
 // Operates directly on linear/sRGB RGBA8 framebuffers produced by Studio & Path Trace!
@@ -8,9 +8,8 @@
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 
 COMP_NODE_COUNT      = 87
 
@@ -494,9 +493,8 @@ blur_separable:
 					a0 = 4096
 				end
 				mem64[stack + frame.tmp_sz] = a0
-				a1 = sys.PROT_READ | sys.PROT_WRITE
-				invoke linux.mmap_anon
-				if r0 <s 0 then
+				invoke vm.alloc_rw
+				if r0 == 0 then
 					r0 = abi0.REGI_ERR_OOM
 				else
 					tmp = r0
@@ -506,7 +504,7 @@ blur_separable:
 					invoke blur_separable_scratch
 					a0 = tmp
 					a1 = mem64[stack + frame.tmp_sz]
-					invoke linux.munmap
+					invoke vm.free
 					r0 = abi0.REGI_OK
 				end
 			end
@@ -535,7 +533,7 @@ glare_bloom:
 			t0 *= t1
 			mem64[stack + frame.npix] = t0
 
-			// Single mmap_anon for BOTH glow buffer + reusable blur scratch buffer!
+			// Single vm.alloc_rw for BOTH glow buffer + reusable blur scratch buffer!
 			a0 = t0
 			a0 <<= 2
 			a0 += 4095
@@ -547,9 +545,8 @@ glare_bloom:
 			mem64[stack + frame.half_sz] = a0
 			a0 <<= 1
 			mem64[stack + frame.sz] = a0
-			a1 = sys.PROT_READ | sys.PROT_WRITE
-			invoke linux.mmap_anon
-			if r0 <s 0 then
+			invoke vm.alloc_rw
+			if r0 == 0 then
 				r0 = abi0.REGI_ERR_OOM
 			else
 				gbuf = r0
@@ -656,7 +653,7 @@ glare_bloom:
 
 				a0 = gbuf
 				a1 = mem64[stack + frame.sz]
-				invoke linux.munmap
+				invoke vm.free
 				r0 = abi0.REGI_OK
 			end
 		end
@@ -1272,9 +1269,8 @@ apply_node:
 						movi @t1, 0xFFFFFFFFFFFFF000
 						a0 &= t1
 						mem64[stack + frame.lsz] = a0
-						a1 = sys.PROT_READ | sys.PROT_WRITE
-						invoke linux.mmap_anon
-						if r0 <s 0 then
+						invoke vm.alloc_rw
+						if r0 == 0 then
 							r0 = abi0.REGI_ERR_OOM
 						else
 							mem64[stack + frame.lbuf] = r0
@@ -1476,7 +1472,7 @@ apply_node:
 
 							a0 = mem64[stack + frame.lbuf]
 							a1 = mem64[stack + frame.lsz]
-							invoke linux.munmap
+							invoke vm.free
 							r0 = abi0.REGI_OK
 						end
 					end

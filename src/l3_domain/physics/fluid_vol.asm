@@ -1,7 +1,7 @@
 // src/l3_domain/physics/fluid_vol.asm — Layer 3: 3D Eulerian MAC Gas/Liquid Fluid Solver
 //                                       & 35 Volume/Grid Ops over Unified BrickTree
 // Dependencies: src/l0_abi/core.asm, src/l2_core/{f64_ops,brick_tree}.asm,
-//               std/{abi/linux,mem,os/linux}.asm
+//               std/{mem,os/vm}.asm
 // Regions: rodata, text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 //
 // Physics (Z-up, matching Regigigas convention):
@@ -15,9 +15,8 @@
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/brick_tree.asm" as bt
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 
 // ---- Canonical 35 Volume / Grid Operation IDs (1..35; 0 = invalid) ----
 enum VolOp
@@ -309,9 +308,8 @@ init:
 					mem64[stack + frame.map_sz] = t1
 
 					a0 = t1
-					a1 = sys.PROT_READ | sys.PROT_WRITE
-					invoke linux.mmap_anon
-					if r0 <s 0 then
+					invoke vm.alloc_rw
+					if r0 == 0 then
 						r0 = abi0.REGI_ERR_OOM
 					else
 						base_p = r0
@@ -364,7 +362,7 @@ free:
 				a1 = mem64[g + FluidGrid.buf_sz]
 				if a0 ~= 0 then
 					if a1 ~= 0 then
-						invoke linux.munmap
+						invoke vm.free
 					end
 				end
 				a0 = g

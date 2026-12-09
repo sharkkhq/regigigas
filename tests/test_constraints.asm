@@ -12,6 +12,7 @@ import "std/mem.asm" as mem
 import "std/math_f64_bits.asm" as fb
 import "std/gfx/math3d_f64.asm" as m3d
 import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "l2_core/f64_ops.asm" as fm
 import "l3_domain/rig/constraints.asm" as con
 
@@ -834,6 +835,7 @@ emit mem.text
 emit fb.text
 emit m3d.text
 emit linux.text
+emit vm.text
 emit fm.text
 emit con.text
 

@@ -1,6 +1,6 @@
 // src/l4_render/studio.asm — Layer 4: Zero-GPU CPU Studio Rasterizer (Single & Four-View 512x512 PNG)
 // Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, src/l2_core/edit_mesh.asm,
-//               std/abi/linux.asm, std/mem.asm, std/os/linux.asm, std/gfx/png.asm
+//               std/mem.asm, std/os/vm.asm, std/gfx/png.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 //
 // Features:
@@ -13,10 +13,9 @@ import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "l3_domain/sdf/grid_sdf.asm" as gsdf
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/math_ops.asm" as mops
-import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "std/gfx/png.asm" as png
 
 // ---- Studio Camera View Presets ----
@@ -458,9 +457,8 @@ fb_init:
 			mem64[stack + frame.tot_sz] = t0
 
 			a0 = t0
-			a1 = sys.PROT_READ | sys.PROT_WRITE
-			invoke linux.mmap_anon
-			if r0 <s 0 then
+			invoke vm.alloc_rw
+			if r0 == 0 then
 				r0 = abi0.REGI_ERR_OOM
 			else
 				base = r0
@@ -500,7 +498,7 @@ fb_destroy:
 			a0 = mem64[fb + Framebuffer.map_base]
 			if a0 ~= 0 then
 				a1 = mem64[fb + Framebuffer.map_len]
-				invoke linux.munmap
+				invoke vm.free
 			end
 			a0 = fb
 			a1 = Framebuffer.SIZE

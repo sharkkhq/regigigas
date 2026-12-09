@@ -11,6 +11,7 @@ import "std/math_f64_bits.asm" as fb
 import "std/gfx/math3d_f64.asm" as m3d
 import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "l3_domain/sdf/mesh_sdf.asm" as msdf
@@ -177,6 +178,7 @@ emit fb.text
 emit m3d.text
 emit blake3.text
 emit linux.text
+emit vm.text
 emit fm.text
 emit em.text
 emit msdf.text

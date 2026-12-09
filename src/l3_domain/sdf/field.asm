@@ -1,6 +1,6 @@
 // src/l3_domain/sdf/field.asm — Layer 3: Certified f64 Analytic DistanceField Evaluator & Watertight Surface Nets to_mesh
 // Dependencies: src/l0_abi/core.asm, src/l2_core/{f64_ops,edit_mesh,brick_tree}.asm, src/l3_domain/tape_verify.asm,
-//               std/abi/linux.asm, std/mem.asm, std/os/linux.asm
+//               std/mem.asm, std/os/vm.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 //
 // Features:
@@ -16,9 +16,8 @@ import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "l2_core/brick_tree.asm" as bt
 import "l3_domain/tape_verify.asm" as tv
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 
 // Useful IEEE-754 f64 constants
 SDF_F64_ZERO      = 0x0000000000000000
@@ -2473,9 +2472,8 @@ to_mesh_surface_nets:
 			// Allocate single temp mmap: 1.5 MiB (vals: 48^3 * 8 B + vids: 48^3 * 4 B)
 			movi @a0, 1572864
 			mem64[stack + frame.grid_sz] = a0
-			a1 = sys.PROT_READ | sys.PROT_WRITE
-			invoke linux.mmap_anon
-			if r0 <s 0 then
+			invoke vm.alloc_rw
+			if r0 == 0 then
 				r0 = abi0.REGI_ERR_OOM
 			else
 				mem64[stack + frame.vals_p] = r0
@@ -2892,7 +2890,7 @@ to_mesh_surface_nets:
 				// Free temp mmap!
 				a0 = mem64[stack + frame.vals_p]
 				a1 = mem64[stack + frame.grid_sz]
-				invoke linux.munmap
+				invoke vm.free
 				r0 = abi0.REGI_OK
 			end
 		end

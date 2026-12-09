@@ -13,7 +13,8 @@ import "std/slab.asm" as slab
 import "std/ds/seqlock.asm" as seqlock
 import "std/ds/bytebuf.asm" as bb
 import "std/os/linux.asm" as linux
-import "std/os/linux_fs.asm" as linux_fs
+import "std/os/vm.asm" as vm
+import "std/os/fs.asm" as os_fs
 import "std/math_f16.asm" as f16
 import "std/math_f64_bits.asm" as fb
 import "std/gfx/math3d_f64.asm" as m3d
@@ -671,7 +672,8 @@ emit mem.text
 emit strings.text
 emit atom.text
 emit linux.text
-emit linux_fs.text
+emit vm.text
+emit os_fs.text
 emit slab.text
 emit slab.linux
 emit seqlock.text

@@ -1,14 +1,13 @@
 // src/l6_io/codec_extra.asm — Layer 6: Native Dual-Arch PLY, 3MF (ZIP+CRC32+OPC XML) & SVG Drafting Exporters
 // Dependencies: src/l0_abi/core.asm, src/l2_core/{f64_ops,edit_mesh}.asm, src/l6_io/export.asm,
-//               std/abi/linux.asm, std/os/linux.asm, std/compress/deflate.asm, std/ds/bytebuf.asm
+//               std/os/vm.asm, std/compress/deflate.asm, std/ds/bytebuf.asm
 // Regions: rodata, text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "l6_io/io_util.asm" as iou
-import "std/abi/linux.asm" as sys
-import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "std/compress/deflate.asm" as def
 import "std/ds/bytebuf.asm" as bb
 
@@ -828,9 +827,8 @@ export_3mf:
 
 			// Allocate 512 KiB temp buffer for 3D/3dmodel.model XML
 			movi @a0, 524288
-			a1 = sys.PROT_READ | sys.PROT_WRITE
-			invoke linux.mmap_anon
-			if r0 <s 0 then
+			invoke vm.alloc_rw
+			if r0 == 0 then
 				r0 = abi0.REGI_ERR_OOM
 			else
 				mem64[stack + frame.xml_buf] = r0
@@ -1145,10 +1143,10 @@ export_3mf:
 				invoke bb.error
 				mem64[stack + frame.cd_len] = r0
 
-				// Release temp XML mmap
+				// Release temp XML buffer
 				a0 = mem64[stack + frame.xml_buf]
 				movi @a1, 524288
-				invoke linux.munmap
+				invoke vm.free
 
 				a0 = outb
 				invoke bb.error

@@ -1,7 +1,7 @@
 // src/l3_domain/sdf/exact_sdf.asm — Layer 3: Multi-Resolution (256^3 / 512^3 / 1024^3) Zero-Inflation
 //                                   True-Signed Sparse-Brick SDF + SurfaceRef Exact-UV Engine
-// Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, std/abi/linux.asm, std/mem.asm,
-//               std/math_ops.asm, std/os/linux.asm
+// Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, std/mem.asm,
+//               std/math_ops.asm, std/os/vm.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 //
 // Scientific Goal:
@@ -14,10 +14,9 @@
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/math_ops.asm" as mops
-import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 
 // ---- Multi-Resolution Sparse Brick Constants ----
 ESDF_UNIT       = 256                   // 1.0 fine voxel in Q8.8
@@ -436,9 +435,8 @@ init:
 			invoke mem.zero
 
 			movi @a0, ESDF_MAP_BYTES
-			a1 = sys.PROT_READ | sys.PROT_WRITE
-			invoke linux.mmap_anon
-			if r0 <s 0 then
+			invoke vm.alloc_rw
+			if r0 == 0 then
 				r0 = abi0.REGI_ERR_OOM
 			else
 				mem64[g + ExactSdf.map_p] = r0
@@ -484,7 +482,7 @@ destroy:
 			a0 = mem64[g + ExactSdf.map_p]
 			if a0 ~= 0 then
 				a1 = mem64[g + ExactSdf.map_sz]
-				invoke linux.munmap
+				invoke vm.free
 				t0 = 0
 				mem64[g + ExactSdf.map_p] = t0
 				mem64[g + ExactSdf.b_dist_p] = t0

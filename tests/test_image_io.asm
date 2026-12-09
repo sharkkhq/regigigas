@@ -14,6 +14,7 @@ import "std/fmt.asm" as fmt
 import "std/ds/bytebuf.asm" as bb
 import "std/gfx/qoi.asm" as qoi
 import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "l2_core/f64_ops.asm" as fm
 import "l6_io/codec/image_io.asm" as img
 
@@ -627,6 +628,7 @@ emit fmt.text
 emit bb.text
 emit qoi.text
 emit linux.text
+emit vm.text
 emit fm.text
 emit img.text
 

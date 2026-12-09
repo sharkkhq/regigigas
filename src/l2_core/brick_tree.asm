@@ -1,6 +1,6 @@
 // src/l2_core/brick_tree.asm — Layer 2: Unified 2-Level Sparse BrickTree (Voxels + f16 DistanceField)
 // Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, src/l2_core/edit_mesh.asm,
-//               std/abi/linux.asm, std/mem.asm, std/slab.asm, std/math_f16.asm, std/os/linux.asm
+//               std/mem.asm, std/slab.asm, std/math_f16.asm, std/os/vm.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 //
 // Unified Sparse 3D Storage (docs/spec/08, 09, 10):
@@ -13,11 +13,10 @@
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/slab.asm" as slab
 import "std/math_f16.asm" as f16
-import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 
 // ---- BrickTree Constants ----
 BRICK_HASH_CAP      = 256               // power-of-2 hash buckets
@@ -343,9 +342,8 @@ init:
 					else
 						// 1 page (4096 B): [0..2048) hash buckets + [2048..3072) 256-color RGBA palette
 						a0 = 4096
-						a1 = sys.PROT_READ | sys.PROT_WRITE
-						invoke linux.mmap_anon
-						if r0 <s 0 then
+						invoke vm.alloc_rw
+						if r0 == 0 then
 							a0 = tr
 							a0 += BrickTree.sbrick_pool
 							invoke slab.destroy_mmap
@@ -396,7 +394,7 @@ destroy:
 			a0 = mem64[tr + BrickTree.buckets]
 			if a0 ~= 0 then
 				a1 = 4096
-				invoke linux.munmap
+				invoke vm.free
 			end
 			a0 = tr
 			a0 += BrickTree.sbrick_pool
@@ -896,9 +894,8 @@ voxels_to_mesh:
 						movi @t1, 0xFFFFFFFFFFFFF000
 						a0 &= t1
 						mem64[stack + frame.ht_bytes] = a0
-						a1 = sys.PROT_READ | sys.PROT_WRITE
-						invoke linux.mmap_anon
-						if r0 <s 0 then
+						invoke vm.alloc_rw
+						if r0 == 0 then
 							a0 = mp
 							invoke em.free
 							movi @t0, abi0.REGI_ERR_OOM
@@ -1385,7 +1382,7 @@ voxels_to_mesh:
 				a0 = mem64[stack + frame.ht_ptr]
 				if a0 ~= 0 then
 					a1 = mem64[stack + frame.ht_bytes]
-					invoke linux.munmap
+					invoke vm.free
 				end
 				r0 = mem64[stack + frame.err]
 			end
@@ -1520,9 +1517,8 @@ voxelize_mesh:
 					end
 					mem64[stack + frame.par_bytes] = t0
 					a0 = t0
-					a1 = sys.PROT_READ | sys.PROT_WRITE
-					invoke linux.mmap_anon
-					if r0 <s 0 then
+					invoke vm.alloc_rw
+					if r0 == 0 then
 						r0 = abi0.REGI_ERR_OOM
 					else
 						mem64[stack + frame.par_ptr] = r0
@@ -1974,7 +1970,7 @@ voxelize_mesh:
 
 						a0 = mem64[stack + frame.par_ptr]
 						a1 = mem64[stack + frame.par_bytes]
-						invoke linux.munmap
+						invoke vm.free
 						r0 = abi0.REGI_OK
 					end
 				end

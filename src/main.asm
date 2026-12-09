@@ -37,7 +37,8 @@ import "std/crypto/blake3.asm" as blake3
 import "std/hash/crc32c.asm" as crc32c
 import "std/storage/wal.asm" as wal
 import "std/os/linux.asm" as linux
-import "std/os/linux_fs.asm" as linux_fs
+import "std/os/vm.asm" as vm
+import "std/os/fs.asm" as os_fs
 import "std/os/proc.asm" as proc
 import "std/os/epoll_linux.asm" as epl
 import "std/os/sync.asm" as sync
@@ -140,7 +141,7 @@ run_main:
 			rt = t0
 			a0 = mem64[stack + frame.envp_v]
 			a1 = sys.AT_PAGESZ
-			invoke linux_fs.auxv_get
+			invoke os_fs.auxv_get
 			if r1 == 0 then
 				r0 = 4096
 			elseif r0 == 0 then
@@ -489,7 +490,8 @@ emit wal.text
 emit linux.text
 emit linux.ipc
 emit linux.net
-emit linux_fs.text
+emit vm.text
+emit os_fs.text
 emit proc.text
 emit epl.text
 emit sync.text

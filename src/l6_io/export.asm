@@ -1,13 +1,12 @@
 // src/l6_io/export.asm — Layer 6: Native Dual-Arch OBJ, Binary STL & glTF 2.0 GLB (Y-up PBR) Exporters
-// Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, std/abi/linux.asm,
-//               std/mem.asm, std/os/linux.asm, std/fmt.asm, std/fmt_float.asm, std/ds/bytebuf.asm
+// Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm,
+//               std/mem.asm, std/os/vm.asm, std/fmt.asm, std/fmt_float.asm, std/ds/bytebuf.asm
 // Regions: rodata, text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "l6_io/io_util.asm" as iou
 import "std/ds/bytebuf.asm" as bb
 
@@ -574,9 +573,8 @@ glb:
 				//   [16 KiB .. 144 KiB): JSON chunk ByteBuf (128 KiB)
 				//   [144 KiB .. 2 MiB):  BIN chunk ByteBuf (~1.85 MiB)
 				movi @a0, 2097152
-				a1 = sys.PROT_READ | sys.PROT_WRITE
-				invoke linux.mmap_anon
-				if r0 <s 0 then
+				invoke vm.alloc_rw
+				if r0 == 0 then
 					r0 = abi0.REGI_ERR_OOM
 				else
 					mem64[stack + frame.scr_base] = r0
@@ -1425,10 +1423,10 @@ glb:
 					t0 |= r0
 					mem64[stack + frame.px] = t0
 
-					// Release scratch mmap
+					// Release scratch buffer
 					a0 = mem64[stack + frame.scr_base]
 					movi @a1, 2097152
-					invoke linux.munmap
+					invoke vm.free
 
 					a0 = outb
 					invoke bb.error

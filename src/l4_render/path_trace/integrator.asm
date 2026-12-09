@@ -2,7 +2,7 @@
 //                                           (Tri + SDF + Voxel + NEE Soft Shadows + Exit-Bounded Woodcock Scattering +
 //                                            AOVs + 5-Pass A-Trous Denoiser + OCIO AgX PNG)
 // Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, src/l4_render/core/render_core.asm,
-//               src/l4_render/path_trace/scene_bvh.asm, std/{abi/linux,mem,os/linux,gfx/png}.asm
+//               src/l4_render/path_trace/scene_bvh.asm, std/{mem,os/vm,gfx/png}.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
 import "l0_abi/core.asm" as abi0
@@ -11,9 +11,8 @@ import "l4_render/core/render_core.asm" as rc
 import "l4_render/path_trace/scene_bvh.asm" as bvh
 import "l4_render/compositor/compositor.asm" as comp
 import "l3_domain/sequencer/sequencer.asm" as seq
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "std/gfx/png.asm" as png
 
 // ---- Path Tracer Config (160 B, caller-owned) ----
@@ -1129,9 +1128,8 @@ accum_init:
 				a0 = 4096
 			end
 			mem64[stack + frame.sz] = a0
-			a1 = sys.PROT_READ | sys.PROT_WRITE
-			invoke linux.mmap_anon
-			if r0 <s 0 then
+			invoke vm.alloc_rw
+			if r0 == 0 then
 				r0 = abi0.REGI_ERR_OOM
 			else
 				mem64[acc + PtAccum.buf_base] = r0
@@ -1198,7 +1196,7 @@ accum_destroy:
 			a1 = mem64[acc + PtAccum.buf_sz]
 			if a0 ~= 0 then
 				if a1 ~= 0 then
-					invoke linux.munmap
+					invoke vm.free
 				end
 			end
 			a0 = acc
@@ -2022,11 +2020,10 @@ render_meshes_png:
 			mem64[stack + frame.out_p] = a3
 			mem64[stack + frame.out_c] = a4
 
-			// Allocate 8 KiB temporary scene + 32-material table via mmap_anon (keeps stack_max tiny!)
+			// Allocate 8 KiB temporary scene + 32-material table via vm.alloc_rw (keeps stack_max tiny!)
 			movi @a0, 8192
-			a1 = sys.PROT_READ | sys.PROT_WRITE
-			invoke linux.mmap_anon
-			if r0 <s 0 then
+			invoke vm.alloc_rw
+			if r0 == 0 then
 				r0 = 0
 				r1 = abi0.REGI_ERR_OOM
 			else
@@ -2367,7 +2364,7 @@ render_meshes_png:
 
 				a0 = mem64[stack + frame.sbase]
 				movi @a1, 8192
-				invoke linux.munmap
+				invoke vm.free
 
 				r0 = mem64[stack + frame.cx]
 				r1 = mem64[stack + frame.cy]

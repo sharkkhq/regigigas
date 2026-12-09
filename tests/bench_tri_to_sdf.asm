@@ -14,7 +14,8 @@ import "std/math_ops.asm" as mops
 import "std/math_f64_bits.asm" as fb
 import "std/gfx/math3d_f64.asm" as m3d
 import "std/os/linux.asm" as linux
-import "std/os/linux_fs.asm" as linux_fs
+import "std/os/vm.asm" as vm
+import "std/os/fs.asm" as os_fs
 import "std/os/epoll_linux.asm" as epl
 import "std/os/sync.asm" as sync
 import "std/os/thread_linux.asm" as thr
@@ -1142,7 +1143,8 @@ emit mops.text
 emit fb.text
 emit m3d.text
 emit linux.text
-emit linux_fs.text
+emit vm.text
+emit os_fs.text
 emit epl.text
 emit sync.text
 emit thr.text

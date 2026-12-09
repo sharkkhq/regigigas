@@ -1,13 +1,12 @@
 // src/l3_domain/uv/uv.asm — Layer 3: Smart Box-Projection UV Unwrap, Padded Shelf Packing, UDIM & MikkTSpace Tangents
-// Dependencies: src/l0_abi/core.asm, src/l2_core/{f64_ops,edit_mesh}.asm, std/mem.asm
+// Dependencies: src/l0_abi/core.asm, src/l2_core/{f64_ops,edit_mesh}.asm, std/mem.asm, std/os/vm.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 
 UV_F64_ZERO    = 0x0000000000000000
 UV_F64_ONE     = 0x3FF0000000000000
@@ -468,9 +467,8 @@ compute_mikktspace:
 				movi @t0, 0xFFFFFFFFFFFFF000
 				a0 &= t0
 				mem64[stack + frame.acc_sz] = a0
-				a1 = sys.PROT_READ | sys.PROT_WRITE
-				invoke linux.mmap_anon
-				if r0 >=s 0 then
+				invoke vm.alloc_rw
+				if r0 ~= 0 then
 					mem64[stack + frame.acc_p] = r0
 				end
 			end
@@ -1111,7 +1109,7 @@ compute_mikktspace:
 
 				a0 = mem64[stack + frame.acc_p]
 				a1 = mem64[stack + frame.acc_sz]
-				invoke linux.munmap
+				invoke vm.free
 			end
 
 			r0 = mem64[stack + frame.vcnt]

@@ -3,15 +3,15 @@
 //
 // Regions:
 //   - text_f64 : bb_push_f64_short                           (deps: bb.text_fmt)
-//   - text_fs  : io_read_file_jailed                         (deps: mem, linux, linux_fs)
+//   - text_fs  : io_read_file_jailed                         (deps: mem, vm, os_fs)
 //   - text_glb : glb_parse_chunks, glb_resolve_accessor      (deps: js)
 //   - rodata   : glTF JSON key strings for glb_resolve_accessor
 
 import "std/mem.asm" as mem
 import "std/ds/bytebuf.asm" as bb
 import "std/json.asm" as js
-import "std/os/linux.asm" as linux
-import "std/os/linux_fs.asm" as linux_fs
+import "std/os/vm.asm" as vm
+import "std/os/fs.asm" as os_fs
 
 // ---- glTF 2.0 Binary (.glb) Constants ----
 GLB_MAGIC      = 0x46546C67     // "glTF"
@@ -106,7 +106,7 @@ push_f64_short:
 end
 
 // ============================================================================
-// Region: text_fs (Slice-Safe Jailed File Loader delegating to linux_fs.read_file_jailed)
+// Region: text_fs (Slice-Safe Jailed File Loader delegating to os_fs.read_file_jailed)
 // ============================================================================
 
 region text_fs
@@ -156,7 +156,7 @@ read_file_jailed:
 					a0 = rfd
 					addr_stack @a1, frame.path_z
 					a2 = max_b
-					invoke linux_fs.read_file_jailed
+					invoke os_fs.read_file_jailed
 					if r0 >=s 0 then
 						if r1 >u 0 then
 							res_p = r0
@@ -175,7 +175,7 @@ read_file_jailed:
 						else
 							a0 := r0
 							movi @a1, 4096
-							invoke linux.munmap
+							invoke vm.free
 						end
 					end
 				end

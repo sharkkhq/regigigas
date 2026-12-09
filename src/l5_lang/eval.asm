@@ -1,7 +1,7 @@
 // src/l5_lang/eval.asm — Layer 5: Regigigas Script Lexer, Parser & Transactional Evaluator
 // Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, src/l2_core/store.asm,
 //               src/l2_core/edit_mesh.asm, std/abi/linux.asm, std/mem.asm, std/slab.asm,
-//               std/os/linux.asm, std/fmt.asm, std/fmt_float.asm, std/parse.asm, std/ds/bytebuf.asm
+//               std/os/vm.asm, std/fmt.asm, std/fmt_float.asm, std/parse.asm, std/ds/bytebuf.asm
 // Regions: rodata, text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 //
 // Supported M1 Regigigas Script Grammar:
@@ -38,7 +38,7 @@ import "l3_domain/modifiers.asm" as mods
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/slab.asm" as slab
-import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "std/parse.asm" as prs
 import "std/ds/bytebuf.asm" as bb
 
@@ -410,9 +410,8 @@ session_init:
 			else
 				// 2 pages (8192 B): EvalVar[64] (3072 B) + EvalLocal[16] (768 B) + alloc_ptr[256] (2048 B)
 				a0 = 8192
-				a1 = sys.PROT_READ | sys.PROT_WRITE
-				invoke linux.mmap_anon
-				if r0 <s 0 then
+				invoke vm.alloc_rw
+				if r0 == 0 then
 					r0 = abi0.REGI_ERR_OOM
 				else
 					mem64[sess + EvalSession.vars_ptr] = r0
@@ -477,7 +476,7 @@ session_destroy:
 								a1 = mem64[ex + abi0.MeshExtra.tex_map_size]
 								if a0 ~= 0 then
 									if a1 ~= 0 then
-										invoke linux.munmap
+										invoke vm.free
 									end
 								end
 								// Extra texture slots 1..3 (24 B each at MeshExtra.tex_extra)
@@ -485,35 +484,35 @@ session_destroy:
 								a1 = mem64[ex + abi0.MeshExtra.tex_extra + 16]
 								if a0 ~= 0 then
 									if a1 ~= 0 then
-										invoke linux.munmap
+										invoke vm.free
 									end
 								end
 								a0 = mem64[ex + abi0.MeshExtra.tex_extra + 24]
 								a1 = mem64[ex + abi0.MeshExtra.tex_extra + 40]
 								if a0 ~= 0 then
 									if a1 ~= 0 then
-										invoke linux.munmap
+										invoke vm.free
 									end
 								end
 								a0 = mem64[ex + abi0.MeshExtra.tex_extra + 48]
 								a1 = mem64[ex + abi0.MeshExtra.tex_extra + 64]
 								if a0 ~= 0 then
 									if a1 ~= 0 then
-										invoke linux.munmap
+										invoke vm.free
 									end
 								end
 								a0 = mem64[ex + abi0.MeshExtra.anim_buffer]
 								a1 = mem64[ex + abi0.MeshExtra.anim_map_sz]
 								if a0 ~= 0 then
 									if a1 ~= 0 then
-										invoke linux.munmap
+										invoke vm.free
 									end
 								end
 								a0 = mem64[ex + abi0.MeshExtra.skin_map_p]
 								a1 = mem64[ex + abi0.MeshExtra.skin_map_size]
 								if a0 ~= 0 then
 									if a1 ~= 0 then
-										invoke linux.munmap
+										invoke vm.free
 									end
 								end
 							end
@@ -529,7 +528,7 @@ session_destroy:
 			a0 = mem64[sess + EvalSession.vars_ptr]
 			if a0 ~= 0 then
 				a1 = 8192
-				invoke linux.munmap
+				invoke vm.free
 			end
 			a0 = sess
 			a0 += EvalSession.mesh_pool
@@ -2115,9 +2114,8 @@ _eval_try_m5_op:
 						end
 						mem64[stack + frame.buf_sz] = t0
 						a0 = t0
-						a1 = sys.PROT_READ | sys.PROT_WRITE
-						invoke linux.mmap_anon
-						if r0 <s 0 then
+						invoke vm.alloc_rw
+						if r0 == 0 then
 							matched = abi0.REGI_ERR_OOM
 						else
 							mem64[stack + frame.buf_p] = r0
@@ -2143,9 +2141,8 @@ _eval_try_m5_op:
 									movi @t1, 0xFFFFFFFFFFFFF000
 									a0 &= t1
 									mem64[stack + frame.ex_sz] = a0
-									a1 = sys.PROT_READ | sys.PROT_WRITE
-									invoke linux.mmap_anon
-									if r0 >=s 0 then
+									invoke vm.alloc_rw
+									if r0 ~= 0 then
 										mem64[stack + frame.ex_p] = r0
 										t0 = r0
 										t0 += 288
@@ -2280,7 +2277,7 @@ _eval_try_m5_op:
 
 							a0 = mem64[stack + frame.buf_p]
 							a1 = mem64[stack + frame.buf_sz]
-							invoke linux.munmap
+							invoke vm.free
 							matched = 0
 						end
 					else
@@ -2995,9 +2992,8 @@ _eval_m6_rig_op:
 				end
 				mem64[stack + frame.sv_sz] = t0
 				a0 = t0
-				a1 = sys.PROT_READ | sys.PROT_WRITE
-				invoke linux.mmap_anon
-				if r0 <s 0 then
+				invoke vm.alloc_rw
+				if r0 == 0 then
 					addr_stack @a0, frame.rest_m
 					invoke em.free
 					r0 = abi0.REGI_ERR_OOM
@@ -3055,7 +3051,7 @@ _eval_m6_rig_op:
 
 					a0 = mem64[stack + frame.sv_p]
 					a1 = mem64[stack + frame.sv_sz]
-					invoke linux.munmap
+					invoke vm.free
 					addr_stack @a0, frame.rest_m
 					invoke em.free
 					r0 = abi0.REGI_OK
@@ -3331,9 +3327,8 @@ _eval_make_m7_prim:
 			else
 				// kind == 2: cloth_drape(size=v0, sph_r=v1, steps=v2): 6x6 XPBD cloth dropped over sphere -> watertight slab!
 				movi @a0, 8192                          // 36*80=2880 B particles + 60*32=1920 B constraints
-				a1 = sys.PROT_READ | sys.PROT_WRITE
-				invoke linux.mmap_anon
-				if r0 <s 0 then
+				invoke vm.alloc_rw
+				if r0 == 0 then
 					r0 = abi0.REGI_ERR_OOM
 				else
 					mem64[stack + frame.buf_p] = r0
@@ -3711,7 +3706,7 @@ _eval_make_m7_prim:
 					mem64[stack + frame.p0] = r0
 					a0 = mem64[stack + frame.buf_p]
 					movi @a1, 8192
-					invoke linux.munmap
+					invoke vm.free
 					r0 = mem64[stack + frame.p0]
 				end
 			end

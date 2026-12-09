@@ -1,7 +1,7 @@
 // src/l2_core/csg.asm — Layer 2: Exact f64 Non-Recursive BSP CSG Booleans (Union / Cut / Intersect),
 //                       Watertight T-Junction Repair, Half-Space Bevel & Hollow Shell
 // Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, src/l2_core/edit_mesh.asm,
-//               std/abi/linux.asm, std/mem.asm, std/os/linux.asm
+//               std/mem.asm, std/os/vm.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 //
 // Algorithm:
@@ -13,9 +13,8 @@
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 
 // ---- CSG Operation Codes ----
 enum CsgOp
@@ -2101,9 +2100,8 @@ boolean:
 
 			// Allocate 8 MiB temporary BSP workspace
 			movi @a0, CSG_WORK_BYTES
-			a1 = sys.PROT_READ | sys.PROT_WRITE
-			invoke linux.mmap_anon
-			if r0 <s 0 then
+			invoke vm.alloc_rw
+			if r0 == 0 then
 				r0 = abi0.REGI_ERR_OOM
 			else
 				mem64[ctxp + CsgCtx.base] = r0
@@ -2297,7 +2295,7 @@ boolean:
 				// Release 8 MiB workspace
 				a0 = mem64[ctxp + CsgCtx.base]
 				movi @a1, CSG_WORK_BYTES
-				invoke linux.munmap
+				invoke vm.free
 
 				r0 = mem64[stack + frame.i]
 			end

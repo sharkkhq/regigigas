@@ -23,7 +23,8 @@ import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/str.asm" as strings
 import "std/os/linux.asm" as linux
-import "std/os/linux_fs.asm" as linux_fs
+import "std/os/vm.asm" as vm
+import "std/os/fs.asm" as os_fs
 import "std/math_f64_bits.asm" as fb
 import "std/gfx/math3d_f64.asm" as m3d
 import "std/parse.asm" as prs
@@ -1412,7 +1413,8 @@ run_tests:
 emit mem.text
 emit strings.text
 emit linux.text
-emit linux_fs.text
+emit vm.text
+emit os_fs.text
 emit fb.text
 emit m3d.text
 emit prs.text

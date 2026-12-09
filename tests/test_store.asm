@@ -9,6 +9,7 @@ import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
 import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "std/slab.asm" as slab
 import "std/ds/seqlock.asm" as seqlock
 import "std/crypto/blake3.asm" as blake3
@@ -403,6 +404,7 @@ run_tests:
 emit mem.text
 emit atom.text
 emit linux.text
+emit vm.text
 emit slab.text
 emit slab.linux
 emit seqlock.text

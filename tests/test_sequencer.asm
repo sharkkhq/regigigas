@@ -11,6 +11,7 @@ import "std/gfx/math3d_f64.asm" as m3d
 import "std/fmt.asm" as fmt
 import "std/ds/bytebuf.asm" as bb
 import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "l2_core/f64_ops.asm" as fm
 import "l3_domain/sequencer/sequencer.asm" as seq
 
@@ -691,6 +692,7 @@ emit m3d.text
 emit fmt.text
 emit bb.text
 emit linux.text
+emit vm.text
 emit fm.text
 emit seq.text
 

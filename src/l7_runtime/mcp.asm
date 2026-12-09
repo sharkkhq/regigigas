@@ -1,7 +1,7 @@
 // src/l7_runtime/mcp.asm — Layer 7: Real JSON-RPC 2.0 MCP Server, Workspace-Jailed Artifact Publisher & CLI Eval
 // Dependencies: src/l0_abi/core.asm, src/l2_core/{f64_ops,store,edit_mesh}.asm, src/l4_render/studio.asm,
 //               src/l5_lang/eval.asm, src/l6_io/export.asm, std/{mem,str,io,fmt,parse,json}.asm,
-//               std/ds/bytebuf.asm, std/enc/codec.asm, std/os/{linux,linux_fs}.asm
+//               std/ds/bytebuf.asm, std/enc/codec.asm, std/os/{linux,vm,fs}.asm
 // Regions: rodata, text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
 import "l0_abi/core.asm" as abi0
@@ -32,7 +32,8 @@ import "std/json.asm" as js
 import "std/ds/bytebuf.asm" as bb
 import "std/enc/codec.asm" as codec
 import "std/os/linux.asm" as linux
-import "std/os/linux_fs.asm" as linux_fs
+import "std/os/vm.asm" as vm
+import "std/os/fs.asm" as os_fs
 
 // ---- Workspace Buffer Layout inside 3 MiB mmap (3,145,728 bytes) ----
 MCP_WORK_TOTAL      = 3145728
@@ -103,7 +104,7 @@ contract write_jailed
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 512
+	stack_max 4672
 	stack_net 0
 end
 
@@ -119,7 +120,7 @@ contract _mcp_export_m9
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 4096
+	stack_max 5120
 	stack_net 0
 end
 
@@ -537,9 +538,8 @@ init:
 					else
 						// 4. Allocate 3 MiB scratch mmap
 						movi @a0, MCP_WORK_TOTAL
-						a1 = sys.PROT_READ | sys.PROT_WRITE
-						invoke linux.mmap_anon
-						if r0 <s 0 then
+						invoke vm.alloc_rw
+						if r0 == 0 then
 							a0 = srv
 							a0 += McpServer.fb
 							invoke studio.fb_destroy
@@ -561,7 +561,7 @@ init:
 							if r0 <s 0 then
 								a0 = mem64[srv + McpServer.work_base]
 								movi @a1, MCP_WORK_TOTAL
-								invoke linux.munmap
+								invoke vm.free
 								a0 = 0
 								mem64[srv + McpServer.work_base] = a0
 								a0 = srv
@@ -619,7 +619,7 @@ destroy:
 			a0 = mem64[srv + McpServer.work_base]
 			if a0 ~= 0 then
 				movi @a1, MCP_WORK_TOTAL
-				invoke linux.munmap
+				invoke vm.free
 			end
 			a0 = srv
 			a0 += McpServer.fb
@@ -639,78 +639,14 @@ destroy:
 align 4
 write_jailed:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0
-		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(pbuf: u8[256], how: u8[24], fd_l: i64), align 16
-			let rfd @ abi.s0, dptr @ abi.s1, dlen @ abi.s2, plen @ abi.s3
-			rfd = a0
-			plen = a2
-			dptr = a3
-			dlen = a4
-
-			// Reject empty, >= 255, embedded NUL bytes, or leading '/'
-			if plen == 0 then
-				r0 = abi0.REGI_ERR_IO
-			elseif plen >=u 255 then
+		frame save abi.lr, align 16
+			invoke os_fs.write_file_jailed_slice
+			if r0 <s 0 then
 				r0 = abi0.REGI_ERR_IO
 			else
-				t0 = 0
-				t1 = 0
-				while t0 <u plen do
-					a0 = mem8[a1 + t0]
-					if a0 == 0 then
-						t1 = 1
-						break
-					end
-					t0 += 1
-				end
-				if t1 ~= 0 then
-					r0 = abi0.REGI_ERR_IO
-				else
-					t0 = mem8[a1]
-					if t0 == '/' then
-						r0 = abi0.REGI_ERR_IO
-					else
-						// Copy NUL-terminated path into stack pbuf
-						addr_stack @a0, frame.pbuf
-						a2 = plen
-						invoke mem.copy
-						addr_stack @t0, frame.pbuf
-						t1 = 0
-						mem8[t0 + plen] = t1
-
-						// Open strictly beneath root_fd via Linux openat2(RESOLVE_BENEATH | RESOLVE_NO_MAGICLINKS | RESOLVE_NO_SYMLINKS)
-						addr_stack @t0, frame.how
-						movi @t1, sys.O_WRONLY | sys.O_CREAT | sys.O_TRUNC | sys.O_CLOEXEC
-						mem64[t0 + sys.OpenHow.flags] = t1
-						t1 = 420                        // 0644
-						mem64[t0 + sys.OpenHow.mode] = t1
-						t1 = sys.RESOLVE_BENEATH | sys.RESOLVE_NO_MAGICLINKS | sys.RESOLVE_NO_SYMLINKS
-						mem64[t0 + sys.OpenHow.resolve] = t1
-
-						a0 = rfd
-						addr_stack @a1, frame.pbuf
-						addr_stack @a2, frame.how
-						a3 = sys.OpenHow.SIZE
-						invoke linux_fs.openat2
-						if r0 <s 0 then
-							r0 = abi0.REGI_ERR_IO
-						else
-							mem64[stack + frame.fd_l] = r0
-							a0 := r0
-							a1 = dptr
-							a2 = dlen
-							invoke linux.write_all
-							a0 = mem64[stack + frame.fd_l]
-							invoke linux_fs.fsync
-							a0 = mem64[stack + frame.fd_l]
-							invoke linux.close
-							r0 = abi0.REGI_OK
-						end
-					end
-				end
+				r0 = abi0.REGI_OK
 			end
 		end
 		ret
@@ -1118,9 +1054,8 @@ _mcp_export_spz:
 				a0 = t0
 				a0 <<= 6
 				mem64[stack + frame.map_sz] = a0
-				a1 = sys.PROT_READ | sys.PROT_WRITE
-				invoke linux.mmap_anon
-				if r0 <s 0 then
+				invoke vm.alloc_rw
+				if r0 == 0 then
 					r0 = abi0.REGI_ERR_OOM
 				else
 					splats = r0
@@ -1222,7 +1157,7 @@ _mcp_export_spz:
 
 					a0 = splats
 					a1 = mem64[stack + frame.map_sz]
-					invoke linux.munmap
+					invoke vm.free
 					r0 = mem64[stack + frame.res]
 				end
 			end
@@ -1422,9 +1357,8 @@ _mcp_export_m9:
 
 							movi @a0, 3145728               // 3 MiB
 							mem64[stack + frame.m_sz] = a0
-							a1 = sys.PROT_READ | sys.PROT_WRITE
-							invoke linux.mmap_anon
-							if r0 <s 0 then
+							invoke vm.alloc_rw
+							if r0 == 0 then
 								r0 = abi0.REGI_ERR_OOM
 							else
 								mem64[stack + frame.m_ptr] = r0
@@ -1461,7 +1395,7 @@ _mcp_export_m9:
 								end
 								a0 = mem64[stack + frame.m_ptr]
 								a1 = mem64[stack + frame.m_sz]
-								invoke linux.munmap
+								invoke vm.free
 								r0 = mem64[stack + frame.res]
 							end
 						end
@@ -2759,11 +2693,10 @@ run_stdio:
 			srv = a0
 			addr_stack @brp, frame.br
 
-			// Allocate 256 KiB read (64 KiB) + NDJSON line (192 KiB) buffer via mmap
+			// Allocate 256 KiB read (64 KiB) + NDJSON line (192 KiB) buffer via vm.alloc_rw
 			movi @a0, 262144
-			a1 = sys.PROT_READ | sys.PROT_WRITE
-			invoke linux.mmap_anon
-			if r0 <s 0 then
+			invoke vm.alloc_rw
+			if r0 == 0 then
 				r0 = abi0.REGI_ERR_OOM
 			else
 				rbufp = r0
@@ -2801,7 +2734,7 @@ run_stdio:
 
 				a0 = rbufp
 				movi @a1, 262144
-				invoke linux.munmap
+				invoke vm.free
 				r0 = 0
 			end
 		end

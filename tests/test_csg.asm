@@ -8,6 +8,7 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "std/math_f64_bits.asm" as fb
 import "std/gfx/math3d_f64.asm" as m3d
 import "std/crypto/blake3.asm" as blake3
@@ -261,6 +262,7 @@ run_tests:
 
 emit mem.text
 emit linux.text
+emit vm.text
 emit fb.text
 emit m3d.text
 emit blake3.text

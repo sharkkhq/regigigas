@@ -7,7 +7,8 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
-import "std/os/linux_fs.asm" as linux_fs
+import "std/os/vm.asm" as vm
+import "std/os/fs.asm" as os_fs
 import "std/math_ops.asm" as mops
 import "std/math_f64_bits.asm" as fb
 import "std/gfx/math3d_f64.asm" as m3d
@@ -139,7 +140,7 @@ run_tests:
 												addr @a0, s_out_path
 												a1 = mem64[fb + studio.Framebuffer.png_out]
 												a2 = mem64[stack + frame.png_len]
-												invoke linux_fs.write_file_all
+												invoke os_fs.write_file_all
 
 												// 4. Exercise viewport-scoped clear/edge-pass & all per-quadrant workspaces!
 												a0 = fb
@@ -511,7 +512,8 @@ test_workspaces:
 
 emit mem.text
 emit linux.text
-emit linux_fs.text
+emit vm.text
+emit os_fs.text
 emit mops.text
 emit fb.text
 emit m3d.text

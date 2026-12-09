@@ -10,6 +10,7 @@ import "std/str.asm" as strings
 import "std/algo.asm" as algo
 import "std/compress/lz4.asm" as lz4
 import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "l5_lang/topics_data.asm" as tdata
 import "l5_lang/topics.asm" as topics
 
@@ -240,6 +241,7 @@ emit strings.text
 emit algo.text
 emit lz4.text
 emit linux.text
+emit vm.text
 emit topics.text
 
 align 0x1000
