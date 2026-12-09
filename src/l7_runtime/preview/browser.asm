@@ -221,22 +221,6 @@ contract _brw_send_frame
     stack_net 0
 end
 
-contract _brw_check_host
-    inputs    abi.arg0, abi.arg1
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_max 128
-    stack_net 0
-end
-
-contract _brw_check_origin
-    inputs    abi.arg0, abi.arg1
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_max 128
-    stack_net 0
-end
-
 contract _brw_check_query_token
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
@@ -273,12 +257,6 @@ s_hdr_host:     byte "Host"
 s_hdr_origin:   byte "Origin"
 s_bearer_pre:   byte "Bearer "
 s_token_pre:    byte "token="
-s_host_127:     byte "127.0.0.1"
-s_host_local:   byte "localhost"
-s_orig_h_loc:   byte "http://localhost"
-s_orig_h_127:   byte "http://127.0.0.1"
-s_orig_hs_loc:  byte "https://localhost"
-s_orig_hs_127:  byte "https://127.0.0.1"
 
 s_body_health:  byte "{\"ok\":true,\"service\":\"regigigas-preview\"}"
 s_body_health_end:
@@ -1318,135 +1296,7 @@ _brw_send_frame:
         ret
     end
 
-// ---- Security Validation Helpers (Strict Host, Origin, and ?token= Constant-Time Auth) ----
-
-// _brw_check_host(arg0=val_ptr, arg1=val_len) -> ret0=1 valid / 0 invalid
-// Accepts ONLY "localhost" or "127.0.0.1" followed by end-of-value, ':', space, '\r', or '\n'.
-align 4
-_brw_check_host:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0
-        let t0 @ abi.t0
-
-        frame save abi.lr, abi.s0, abi.s1, align 16
-            let ptr @ abi.s0, vlen @ abi.s1
-            ptr = a0
-            vlen = a1
-            r0 = 0
-            if ptr ~= 0 then
-                if vlen >=u 9 then
-                    a0 = ptr
-                    addr @a1, s_host_127
-                    a2 = 9
-                    invoke mem.eq
-                    if r0 == 0 then
-                        a0 = ptr
-                        addr @a1, s_host_local
-                        a2 = 9
-                        invoke mem.eq
-                    end
-                    if r0 ~= 0 then
-                        if vlen == 9 then
-                            r0 = 1
-                        else
-                            t0 = mem8[ptr + 9]
-                            if t0 == ':' then
-                                r0 = 1
-                            elseif t0 == ' ' then
-                                r0 = 1
-                            elseif t0 == 13 then
-                                r0 = 1
-                            elseif t0 == 10 then
-                                r0 = 1
-                            else
-                                r0 = 0
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        ret
-    end
-
-// _brw_check_origin(arg0=val_ptr, arg1=val_len) -> ret0=1 valid / 0 invalid
-// Accepts ONLY http(s)://localhost or http(s)://127.0.0.1 followed by end, ':', '/', space, '\r', or '\n'.
-align 4
-_brw_check_origin:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0
-        let t0 @ abi.t0
-
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-            let ptr @ abi.s0, vlen @ abi.s1, plen @ abi.s2
-            ptr = a0
-            vlen = a1
-            plen = 0
-
-            if ptr ~= 0 then
-                if vlen >=u 16 then
-                    a0 = ptr
-                    addr @a1, s_orig_h_loc
-                    a2 = 16
-                    invoke mem.eq
-                    if r0 ~= 0 then
-                        plen = 16
-                    else
-                        a0 = ptr
-                        addr @a1, s_orig_h_127
-                        a2 = 16
-                        invoke mem.eq
-                        if r0 ~= 0 then
-                            plen = 16
-                        end
-                    end
-                end
-
-                if plen == 0 then
-                    if vlen >=u 17 then
-                        a0 = ptr
-                        addr @a1, s_orig_hs_loc
-                        a2 = 17
-                        invoke mem.eq
-                        if r0 ~= 0 then
-                            plen = 17
-                        else
-                            a0 = ptr
-                            addr @a1, s_orig_hs_127
-                            a2 = 17
-                            invoke mem.eq
-                            if r0 ~= 0 then
-                                plen = 17
-                            end
-                        end
-                    end
-                end
-            end
-
-            r0 = 0
-            if plen ~= 0 then
-                if vlen == plen then
-                    r0 = 1
-                else
-                    t0 = mem8[ptr + plen]
-                    if t0 == ':' then
-                        r0 = 1
-                    elseif t0 == '/' then
-                        r0 = 1
-                    elseif t0 == ' ' then
-                        r0 = 1
-                    elseif t0 == 13 then
-                        r0 = 1
-                    elseif t0 == 10 then
-                        r0 = 1
-                    end
-                end
-            end
-        end
-        ret
-    end
+// ---- Security Validation Helper (?token= Constant-Time Auth) ----
 
 // _brw_check_query_token(arg0=q_ptr, arg1=q_len, arg2=tok_ptr, arg3=tok_len) -> ret0=1 match / 0 no
 // Scans query string for parameter "token=<tok>" and compares value via constant-time mem.ct_eq.
@@ -1585,11 +1435,12 @@ _brw_handle_http:
                 if r0 ~= 0 then
                     a0 := r0
                     a1 := r1
-                    invoke _brw_check_host
+                    a2 = mem16[bsrv + BrowserPreview.port]
+                    invoke http.is_loopback_host
                     mem64[stack + frame.host_ok] = r0
                 end
 
-                // 2. Strict Origin header validation on /ws (if Origin present -> must be http(s)://localhost or 127.0.0.1!)
+                // 2. Strict Origin header validation on /ws (if Origin present -> must be http(s)://localhost, 127.0.0.1, or [::1] on server port!)
                 t0 = mem64[stack + frame.host_ok]
                 if t0 ~= 0 then
                     t1 = mem64[stack + frame.is_ws]
@@ -1603,7 +1454,8 @@ _brw_handle_http:
                         if r0 ~= 0 then
                             a0 := r0
                             a1 := r1
-                            invoke _brw_check_origin
+                            a2 = mem16[bsrv + BrowserPreview.port]
+                            invoke http.is_loopback_origin
                             mem64[stack + frame.host_ok] = r0
                         end
                     end
@@ -2391,21 +2243,12 @@ _brw_handle_ws:
                     end
                 end
 
-                // Safe non-overlapping forward byte-by-byte shift of remaining pipelined RX bytes (ALL opcodes!)
-                t0 = mem32[bcl + BrwClient.recv_len]
-                t1 = mem64[stack + frame.total_f]
-                t0 -= t1
-                mem32[bcl + BrwClient.recv_len] = t0:32
-                if t0 >u 0 then
-                    a0 = 0
-                    while a0 <u t0 do
-                        a1 = t1
-                        a1 += a0
-                        a2 = mem8[rbuf + a1]
-                        mem8[rbuf + a0] = a2
-                        a0 += 1
-                    end
-                end
+                // Overlap-safe compaction of remaining pipelined RX bytes (ALL opcodes!)
+                a0 = rbuf
+                a1 = mem32[bcl + BrwClient.recv_len]
+                a2 = mem64[stack + frame.total_f]
+                invoke ws.rx_shift
+                mem32[bcl + BrwClient.recv_len] = r0:32
             until bsrv == 0
 
             // If client is still alive and marked dirty, push updated frame now!
