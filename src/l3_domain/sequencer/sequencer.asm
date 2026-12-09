@@ -6,7 +6,6 @@
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
-import "l6_io/io_util.asm" as iou
 import "std/ds/bytebuf.asm" as bb
 
 // ---- Canonical Constants ----
@@ -1036,7 +1035,7 @@ seq_export_otio:
                             ok &= r0
                             a0 = bbp
                             a1 = sidx
-                            invoke iou.bb_push_u64_dec
+                            invoke bb.push_u64_dec
                             ok &= r0
                         end
 
@@ -1050,7 +1049,7 @@ seq_export_otio:
 
                         a0 = bbp
                         a1 = mem64[stack + frame.fpsv]
-                        invoke iou.bb_push_u64_dec
+                        invoke bb.push_u64_dec
                         ok &= r0
 
                         // ,"value":<start_frame>
@@ -1065,7 +1064,7 @@ seq_export_otio:
                         a1 = smem32[t0 + SeqStrip.start_frame]
                         mem64[stack + frame.st_start] = a1
                         a0 = bbp
-                        invoke iou.bb_push_i64_dec
+                        invoke bb.push_i64_dec
                         ok &= r0
 
                         // },"duration":{"OTIO_SCHEMA":"RationalTime.1","rate":
@@ -1078,7 +1077,7 @@ seq_export_otio:
 
                         a0 = bbp
                         a1 = mem64[stack + frame.fpsv]
-                        invoke iou.bb_push_u64_dec
+                        invoke bb.push_u64_dec
                         ok &= r0
 
                         // ,"value":<duration>
@@ -1100,7 +1099,7 @@ seq_export_otio:
                         end
                         a0 = bbp
                         a1 = t1
-                        invoke iou.bb_push_u64_dec
+                        invoke bb.push_u64_dec
                         ok &= r0
 
                         // }}}

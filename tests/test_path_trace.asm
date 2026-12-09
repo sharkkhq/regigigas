@@ -28,7 +28,6 @@ import "l3_domain/sdf/field.asm" as sdf
 import "l4_render/core/render_core.asm" as rc
 import "l4_render/path_trace/scene_bvh.asm" as bvh
 import "l4_render/compositor/compositor.asm" as comp
-import "l6_io/io_util.asm" as iou
 import "l3_domain/sequencer/sequencer.asm" as seq
 import "l4_render/path_trace/integrator.asm" as pt
 
@@ -440,7 +439,6 @@ emit sdf.text
 emit rc.text
 emit bvh.text
 emit comp.text
-emit iou.text
 emit seq.text
 emit pt.text
 

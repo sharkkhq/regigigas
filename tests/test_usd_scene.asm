@@ -774,10 +774,10 @@ emit m3d.text
 emit fmt.text
 emit ff.text
 emit bb.text
+emit bb.text_fmt
 emit blake3.text
 emit fm.text
 emit em.text
-emit iou.text
 emit iou.text_f64
 emit usd.text
 

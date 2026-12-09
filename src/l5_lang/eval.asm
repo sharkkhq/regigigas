@@ -659,14 +659,14 @@ eval_observe_rev:
                 invoke bb.push_bytes
                 a0 = outb
                 a1 = mem64[rev + abi0.Revision.revision_id]
-                invoke iou.bb_push_u64_dec
+                invoke bb.push_u64_dec
                 a0 = outb
                 addr @a1, s_obs_parts
                 a2 = 7
                 invoke bb.push_bytes
                 a0 = outb
                 a1 = mem64[stack + frame.nrecs]
-                invoke iou.bb_push_u64_dec
+                invoke bb.push_u64_dec
                 a0 = outb
                 a1 = 10
                 invoke bb.push_u8
@@ -728,7 +728,7 @@ eval_observe_rev:
                     invoke bb.push_bytes
                     a1 = mem32[leaf + abi0.MeshInvariants.v_count]
                     a0 = outb
-                    invoke iou.bb_push_u64_dec
+                    invoke bb.push_u64_dec
 
                     a0 = outb
                     addr @a1, s_obs_f
@@ -736,7 +736,7 @@ eval_observe_rev:
                     invoke bb.push_bytes
                     a1 = mem32[leaf + abi0.MeshInvariants.f_count]
                     a0 = outb
-                    invoke iou.bb_push_u64_dec
+                    invoke bb.push_u64_dec
 
                     t1 = mem32[leaf + abi0.MeshInvariants.watertight]
                     a0 = outb
@@ -755,7 +755,7 @@ eval_observe_rev:
                     invoke bb.push_bytes
                     a1 = mem32[leaf + abi0.MeshInvariants.nm_edges]
                     a0 = outb
-                    invoke iou.bb_push_u64_dec
+                    invoke bb.push_u64_dec
 
                     a0 = outb
                     addr @a1, s_obs_b
@@ -763,7 +763,7 @@ eval_observe_rev:
                     invoke bb.push_bytes
                     a1 = mem32[leaf + abi0.MeshInvariants.b_edges]
                     a0 = outb
-                    invoke iou.bb_push_u64_dec
+                    invoke bb.push_u64_dec
 
                     a0 = outb
                     addr @a1, s_obs_vol
@@ -6144,7 +6144,7 @@ eval_script:
                         invoke bb.push_bytes
                         a0 = outb
                         a1 = mem32[curp + EvalCur.line]
-                        invoke iou.bb_push_u64_dec
+                        invoke bb.push_u64_dec
                         a0 = outb
                         a1 = 10
                         invoke bb.push_u8

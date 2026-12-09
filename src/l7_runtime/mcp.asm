@@ -14,7 +14,6 @@ import "l3_domain/rig/armature.asm" as rig
 import "l3_domain/sequencer/sequencer.asm" as seq
 import "l5_lang/eval.asm" as ev
 import "l5_lang/topics.asm" as topics
-import "l6_io/io_util.asm" as iou
 import "l6_io/export.asm" as exp
 import "l6_io/codec_vox.asm" as vox
 import "l6_io/codec_extra.asm" as extio
@@ -2096,7 +2095,7 @@ mcp_handle_line:
                                                                 invoke bb.push_bytes
                                                                 a0 = tbb
                                                                 a1 = mem64[stack + frame.base_id]
-                                                                invoke iou.bb_push_u64_dec
+                                                                invoke bb.push_u64_dec
                                                                 a0 = tbb
                                                                 addr @a1, s_since_mid
                                                                 addr @a2, s_since_mid_end
@@ -2105,7 +2104,7 @@ mcp_handle_line:
                                                                 a0 = mem64[stack + frame.rev_ptr]
                                                                 a1 = mem64[a0 + abi0.Revision.revision_id]
                                                                 a0 = tbb
-                                                                invoke iou.bb_push_u64_dec
+                                                                invoke bb.push_u64_dec
                                                                 a0 = tbb
                                                                 addr @a1, s_since_recs
                                                                 addr @a2, s_since_recs_end
@@ -2114,7 +2113,7 @@ mcp_handle_line:
                                                                 a0 = mem64[stack + frame.rev_ptr]
                                                                 a1 = mem32[a0 + abi0.Revision.record_count]
                                                                 a0 = tbb
-                                                                invoke iou.bb_push_u64_dec
+                                                                invoke bb.push_u64_dec
                                                             else
                                                                 // inspect(id: "<Name>")
                                                                 a0 = docp
@@ -2166,7 +2165,7 @@ mcp_handle_line:
                                                                         addr_stack @t0, frame.inv_l
                                                                         a1 = mem32[t0 + abi0.MeshInvariants.v_count]
                                                                         a0 = tbb
-                                                                        invoke iou.bb_push_u64_dec
+                                                                        invoke bb.push_u64_dec
                                                                         a0 = tbb
                                                                         addr @a1, s_rec_f
                                                                         a2 = 3
@@ -2174,7 +2173,7 @@ mcp_handle_line:
                                                                         addr_stack @t0, frame.inv_l
                                                                         a1 = mem32[t0 + abi0.MeshInvariants.f_count]
                                                                         a0 = tbb
-                                                                        invoke iou.bb_push_u64_dec
+                                                                        invoke bb.push_u64_dec
                                                                         a0 = tbb
                                                                         addr @a1, s_rec_wt
                                                                         a2 = 4
@@ -2182,7 +2181,7 @@ mcp_handle_line:
                                                                         addr_stack @t0, frame.inv_l
                                                                         a1 = mem32[t0 + abi0.MeshInvariants.watertight]
                                                                         a0 = tbb
-                                                                        invoke iou.bb_push_u64_dec
+                                                                        invoke bb.push_u64_dec
                                                                     end
                                                                 else
                                                                     a0 = mem64[stack + frame.rev_ptr]
@@ -2269,7 +2268,7 @@ mcp_handle_line:
                                                                         invoke bb.push_bytes
                                                                         a0 = tbb
                                                                         a1 = mem64[srv + McpServer.open_tx + store.StoreTx.base_rev_id]
-                                                                        invoke iou.bb_push_u64_dec
+                                                                        invoke bb.push_u64_dec
                                                                         a0 = tbb
                                                                         addr @a1, s_quote_close
                                                                         a2 = 2
@@ -2368,7 +2367,7 @@ mcp_handle_line:
                                                                             a0 = mem64[stack + frame.rev_ptr]
                                                                             a1 = mem64[a0 + abi0.Revision.revision_id]
                                                                             a0 = tbb
-                                                                            invoke iou.bb_push_u64_dec
+                                                                            invoke bb.push_u64_dec
                                                                             a0 = tbb
                                                                             addr @a1, s_tx_recs
                                                                             addr @a2, s_tx_recs_end
@@ -2377,7 +2376,7 @@ mcp_handle_line:
                                                                             a0 = mem64[stack + frame.rev_ptr]
                                                                             a1 = mem32[a0 + abi0.Revision.record_count]
                                                                             a0 = tbb
-                                                                            invoke iou.bb_push_u64_dec
+                                                                            invoke bb.push_u64_dec
                                                                             a0 = tbb
                                                                             addr @a1, s_brace_close
                                                                             a2 = 1
@@ -2524,7 +2523,7 @@ mcp_handle_line:
                                                                                     invoke bb.push_bytes
                                                                                     a0 = tbb
                                                                                     a1 = mem64[stack + frame.base_id]
-                                                                                    invoke iou.bb_push_u64_dec
+                                                                                    invoke bb.push_u64_dec
                                                                                     a0 = tbb
                                                                                     addr @a1, s_tx_head
                                                                                     addr @a2, s_tx_head_end
@@ -2533,7 +2532,7 @@ mcp_handle_line:
                                                                                     a0 = mem64[stack + frame.rev_ptr]
                                                                                     a1 = mem64[a0 + abi0.Revision.revision_id]
                                                                                     a0 = tbb
-                                                                                    invoke iou.bb_push_u64_dec
+                                                                                    invoke bb.push_u64_dec
                                                                                     a0 = tbb
                                                                                     addr @a1, s_quote_close
                                                                                     a2 = 2

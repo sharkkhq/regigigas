@@ -160,7 +160,7 @@ export_ply:
             invoke bb.push_bytes
             a0 = outb
             a1 = mem64[stack + frame.tot_v]
-            invoke iou.bb_push_u64_dec
+            invoke bb.push_u64_dec
             a0 = outb
             addr @a1, s_ply_h1
             addr @a2, s_ply_h1_end
@@ -168,7 +168,7 @@ export_ply:
             invoke bb.push_bytes
             a0 = outb
             a1 = mem64[stack + frame.tot_f]
-            invoke iou.bb_push_u64_dec
+            invoke bb.push_u64_dec
             a0 = outb
             addr @a1, s_ply_h2
             addr @a2, s_ply_h2_end
@@ -228,7 +228,7 @@ export_ply:
                     a1 = col
                     a1 &= 0xFF
                     a0 = outb
-                    invoke iou.bb_push_u64_dec
+                    invoke bb.push_u64_dec
                     a0 = outb
                     a1 = 32
                     invoke bb.push_u8
@@ -236,7 +236,7 @@ export_ply:
                     a1 >>= 8
                     a1 &= 0xFF
                     a0 = outb
-                    invoke iou.bb_push_u64_dec
+                    invoke bb.push_u64_dec
                     a0 = outb
                     a1 = 32
                     invoke bb.push_u8
@@ -244,7 +244,7 @@ export_ply:
                     a1 >>= 16
                     a1 &= 0xFF
                     a0 = outb
-                    invoke iou.bb_push_u64_dec
+                    invoke bb.push_u64_dec
                     a0 = outb
                     a1 = 10
                     invoke bb.push_u8
@@ -285,7 +285,7 @@ export_ply:
                     t0 = mem64[stack + frame.vbase]
                     a1 += t0
                     a0 = outb
-                    invoke iou.bb_push_u64_dec
+                    invoke bb.push_u64_dec
                     a0 = outb
                     a1 = 32
                     invoke bb.push_u8
@@ -297,7 +297,7 @@ export_ply:
                     t0 = mem64[stack + frame.vbase]
                     a1 += t0
                     a0 = outb
-                    invoke iou.bb_push_u64_dec
+                    invoke bb.push_u64_dec
                     a0 = outb
                     a1 = 32
                     invoke bb.push_u8
@@ -309,7 +309,7 @@ export_ply:
                     t0 = mem64[stack + frame.vbase]
                     a1 += t0
                     a0 = outb
-                    invoke iou.bb_push_u64_dec
+                    invoke bb.push_u64_dec
                     a0 = outb
                     a1 = 10
                     invoke bb.push_u8
@@ -620,7 +620,7 @@ export_svg:
                             invoke fm.f64_to_i64_trunc
                             a1 = r0
                             a0 = outb
-                            invoke iou.bb_push_i64_dec
+                            invoke bb.push_i64_dec
 
                             a0 = outb
                             a1 = ','
@@ -636,7 +636,7 @@ export_svg:
                             invoke fm.f64_to_i64_trunc
                             a1 = r0
                             a0 = outb
-                            invoke iou.bb_push_i64_dec
+                            invoke bb.push_i64_dec
 
                             t0 = mem64[stack + frame.vi]
                             t0 += 1
@@ -955,7 +955,7 @@ export_3mf:
                         t0 = mem64[stack + frame.vbase]
                         a1 += t0
                         a0 = xbb
-                        invoke iou.bb_push_u64_dec
+                        invoke bb.push_u64_dec
 
                         a0 = xbb
                         addr @a1, s_3mf_t1
@@ -969,7 +969,7 @@ export_3mf:
                         t0 = mem64[stack + frame.vbase]
                         a1 += t0
                         a0 = xbb
-                        invoke iou.bb_push_u64_dec
+                        invoke bb.push_u64_dec
 
                         a0 = xbb
                         addr @a1, s_3mf_t2
@@ -983,7 +983,7 @@ export_3mf:
                         t0 = mem64[stack + frame.vbase]
                         a1 += t0
                         a0 = xbb
-                        invoke iou.bb_push_u64_dec
+                        invoke bb.push_u64_dec
 
                         a0 = xbb
                         addr @a1, s_3mf_v3

@@ -1,17 +1,13 @@
-// src/l6_io/io_util.asm — Shared L6 I/O, ByteBuf Formatting & glTF/GLB Parsing Utilities
+// src/l6_io/io_util.asm — Shared L6 I/O, Jailed File Loader & glTF/GLB Parsing Utilities
 // Dual-arch portable Kyogre assembly (sysv_x64 & aapcs64), zero libc, contract-proven.
 //
 // Regions:
-//   - text     : bb_push_u64_dec, bb_push_i64_dec            (deps: bb, fmt)
-//   - text_f64 : bb_push_f64_short                           (deps: bb, ff)
+//   - text_f64 : bb_push_f64_short                           (deps: bb.text_fmt)
 //   - text_fs  : io_read_file_jailed                         (deps: mem, linux, linux_fs)
 //   - text_glb : glb_parse_chunks, glb_resolve_accessor      (deps: js)
 //   - rodata   : glTF JSON key strings for glb_resolve_accessor
 
-import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/fmt.asm" as fmt
-import "std/fmt_float.asm" as ff
 import "std/ds/bytebuf.asm" as bb
 import "std/json.asm" as js
 import "std/os/linux.asm" as linux
@@ -42,24 +38,6 @@ end
 
 // ---- Contracts ----
 
-// bb_push_u64_dec(arg0=*ByteBuf, arg1=val_u64) -> ret0=1 ok / 0 fail
-contract bb_push_u64_dec
-    inputs    abi.arg0, abi.arg1
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_max 128
-    stack_net 0
-end
-
-// bb_push_i64_dec(arg0=*ByteBuf, arg1=val_i64) -> ret0=1 ok / 0 fail
-contract bb_push_i64_dec
-    inputs    abi.arg0, abi.arg1
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_max 128
-    stack_net 0
-end
-
 // bb_push_f64_short(arg0=*ByteBuf, arg1=f64_bits) -> ret0=1 ok / 0 fail
 contract bb_push_f64_short
     inputs    abi.arg0, abi.arg1
@@ -75,7 +53,7 @@ contract io_read_file_jailed
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
-    stack_max 640
+    stack_max 768
     stack_net 0
 end
 
@@ -109,65 +87,7 @@ s_k_byteStride:    byte "byteStride", 0
 end
 
 // ============================================================================
-// Region: text (Integer ByteBuf Formatting)
-// ============================================================================
-
-region text
-
-align 4
-bb_push_u64_dec:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0, r1 @ abi.ret1
-
-        frame save abi.lr, abi.s0, locals(dbuf: u8[32]), align 16
-            let bbp @ abi.s0
-            bbp = a0
-            a2 = a1
-            addr_stack @a0, frame.dbuf
-            a1 = 30
-            invoke fmt.u64_dec
-            if r1 == 0 then
-                r0 = 0
-            else
-                a2 = r0
-                a0 = bbp
-                addr_stack @a1, frame.dbuf
-                invoke bb.push_bytes
-            end
-        end
-        ret
-    end
-
-align 4
-bb_push_i64_dec:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0, r1 @ abi.ret1
-
-        frame save abi.lr, abi.s0, locals(dbuf: u8[32]), align 16
-            let bbp @ abi.s0
-            bbp = a0
-            a2 = a1
-            addr_stack @a0, frame.dbuf
-            a1 = 30
-            invoke fmt.i64_dec
-            if r1 == 0 then
-                r0 = 0
-            else
-                a2 = r0
-                a0 = bbp
-                addr_stack @a1, frame.dbuf
-                invoke bb.push_bytes
-            end
-        end
-        ret
-    end
-
-end
-
-// ============================================================================
-// Region: text_f64 (Shortest-Roundtrip f64 ByteBuf Formatting)
+// Region: text_f64 (Canonicalized -0.0 -> +0.0 Shortest-Roundtrip f64 Formatter)
 // ============================================================================
 
 region text_f64
@@ -175,38 +95,18 @@ region text_f64
 align 4
 bb_push_f64_short:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0, r1 @ abi.ret1
-        let t0 @ abi.t0
-
-        frame save abi.lr, abi.s0, locals(fbuf: u8[48]), align 16
-            let bbp @ abi.s0
-            bbp = a0
-            a0 = a1
-            // Canonicalize -0.0 to +0.0
-            movi @t0, 0x8000000000000000
-            if a0 == t0 then
-                a0 = 0
-            end
-            addr_stack @a1, frame.fbuf
-            a2 = 44
-            invoke ff.write_f64_shortest
-            if r1 == 0 then
-                r0 = 0
-            else
-                a2 = r0
-                a0 = bbp
-                addr_stack @a1, frame.fbuf
-                invoke bb.push_bytes
-            end
+        let a1 @ abi.arg1, t0 @ abi.t0
+        movi @t0, 0x8000000000000000
+        if a1 == t0 then
+            a1 = 0
         end
-        ret
+        tail_invoke bb.push_f64_short
     end
 
 end
 
 // ============================================================================
-// Region: text_fs (Jailed Read-Only File Loader via openat2)
+// Region: text_fs (Slice-Safe Jailed File Loader delegating to linux_fs.read_file_jailed)
 // ============================================================================
 
 region text_fs
@@ -216,10 +116,10 @@ io_read_file_jailed:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5
-        let r0 @ abi.ret0
+        let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(path_z: u8[264], oh: u8[24], st: u8[144], fd: i64, fsz: u64, m_p: u64, m_sz: u64, nread: u64, out_len_p: u64, out_msz_p: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(path_z: u8[264], out_len_p: u64, out_msz_p: u64), align 16
             let rfd @ abi.s0, p_ptr @ abi.s1, p_len @ abi.s2, max_b @ abi.s3, res_p @ abi.s4
             rfd = a0
             p_ptr = a1
@@ -232,7 +132,7 @@ io_read_file_jailed:
             if p_ptr ~= 0 then
             if p_len >u 0 then
             if p_len <u 255 then
-                // Reject embedded NUL bytes in rel_path
+                // Reject embedded NUL bytes in rel_path slice
                 t0 = 0
                 a0 = 1
                 while t0 <u p_len do
@@ -245,7 +145,6 @@ io_read_file_jailed:
                 end
 
                 if a0 ~= 0 then
-                    // Copy and NUL-terminate relative path
                     addr_stack @a0, frame.path_z
                     a1 = p_ptr
                     a2 = p_len
@@ -254,88 +153,30 @@ io_read_file_jailed:
                     t1 = 0
                     mem8[a0 + p_len] = t1
 
-                    // Open strictly read-only beneath root_fd with NO symlinks or magiclinks
-                    addr_stack @a0, frame.oh
-                    a1 = 24
-                    invoke mem.zero
-                    addr_stack @a0, frame.oh
-                    t0 = sys.O_RDONLY
-                    mem64[a0 + sys.OpenHow.flags] = t0
-                    t0 = sys.RESOLVE_BENEATH | sys.RESOLVE_NO_MAGICLINKS | sys.RESOLVE_NO_SYMLINKS
-                    mem64[a0 + sys.OpenHow.resolve] = t0
-
                     a0 = rfd
                     addr_stack @a1, frame.path_z
-                    addr_stack @a2, frame.oh
-                    a3 = 24
-                    invoke linux_fs.openat2
-                    t0 = r0
-                    if t0 >=s 0 then
-                        mem64[stack + frame.fd] = t0
-                        a0 = t0
-                        addr_stack @a1, frame.st
-                        invoke linux.fstat
-                        t0 = r0
-                        if t0 == 0 then
-                            addr_stack @t0, frame.st
-                            a0 = mem64[t0 + 48]         // st_size on Linux x86_64 & aarch64
-                            if a0 >u 0 then
-                            if a0 <=u max_b then
-                                mem64[stack + frame.fsz] = a0
+                    a2 = max_b
+                    invoke linux_fs.read_file_jailed
+                    if r0 >=s 0 then
+                        if r1 >u 0 then
+                            res_p = r0
+                            t0 = mem64[stack + frame.out_len_p]
+                            if t0 ~= 0 then
+                                mem64[t0] = r1
+                            end
+                            t0 = mem64[stack + frame.out_msz_p]
+                            if t0 ~= 0 then
+                                a0 = r1
                                 a0 += 4095
                                 movi @t1, 0xFFFFFFFFFFFFF000
                                 a0 &= t1
-                                mem64[stack + frame.m_sz] = a0
-                                a1 = sys.PROT_READ | sys.PROT_WRITE
-                                invoke linux.mmap_anon
-                                t0 = r0
-                                if t0 >=s 0 then
-                                    mem64[stack + frame.m_p] = t0
-                                    t0 = 0
-                                    mem64[stack + frame.nread] = t0
-                                    t1 = mem64[stack + frame.fsz]
-                                    while t0 <u t1 do
-                                        a0 = mem64[stack + frame.fd]
-                                        a1 = mem64[stack + frame.m_p]
-                                        a1 += t0
-                                        a2 = t1
-                                        a2 -= t0
-                                        invoke linux.read
-                                        t0 = r0
-                                        if t0 <=s 0 then
-                                            break
-                                        end
-                                        t1 = mem64[stack + frame.nread]
-                                        t1 += t0
-                                        mem64[stack + frame.nread] = t1
-                                        t0 = t1
-                                        t1 = mem64[stack + frame.fsz]
-                                    end
-
-                                    t0 = mem64[stack + frame.nread]
-                                    if t0 >u 0 then
-                                        t1 = mem64[stack + frame.out_len_p]
-                                        if t1 ~= 0 then
-                                            mem64[t1] = t0
-                                        end
-                                        t1 = mem64[stack + frame.out_msz_p]
-                                        if t1 ~= 0 then
-                                            t0 = mem64[stack + frame.m_sz]
-                                            mem64[t1] = t0
-                                        end
-                                        res_p = mem64[stack + frame.m_p]
-                                    else
-                                        a0 = mem64[stack + frame.m_p]
-                                        a1 = mem64[stack + frame.m_sz]
-                                        invoke linux.munmap
-                                    end
-                                end
+                                mem64[t0] = a0
                             end
-                            end
+                        else
+                            a0 := r0
+                            movi @a1, 4096
+                            invoke linux.munmap
                         end
-
-                        a0 = mem64[stack + frame.fd]
-                        invoke linux.close
                     end
                 end
             end

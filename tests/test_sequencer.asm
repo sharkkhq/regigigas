@@ -12,7 +12,6 @@ import "std/fmt.asm" as fmt
 import "std/ds/bytebuf.asm" as bb
 import "std/os/linux.asm" as linux
 import "l2_core/f64_ops.asm" as fm
-import "l6_io/io_util.asm" as iou
 import "l3_domain/sequencer/sequencer.asm" as seq
 
 ehdr:
@@ -704,7 +703,6 @@ emit fmt.text
 emit bb.text
 emit linux.text
 emit fm.text
-emit iou.text
 emit seq.text
 
 align 0x1000

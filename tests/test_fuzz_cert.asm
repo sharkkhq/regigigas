@@ -405,6 +405,7 @@ emit slab.text
 emit slab.linux
 emit seqlock.text
 emit bb.text
+emit bb.text_fmt
 emit f16.text
 emit fb.text
 emit m3d.text
@@ -437,7 +438,6 @@ emit rig.text
 emit cloth.text
 emit drw.text
 emit mods.text
-emit iou.text
 emit iou.text_f64
 emit iou.text_fs
 emit iou.text_glb

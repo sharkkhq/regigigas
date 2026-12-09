@@ -15,7 +15,6 @@ import "std/ds/bytebuf.asm" as bb
 import "std/gfx/qoi.asm" as qoi
 import "std/os/linux.asm" as linux
 import "l2_core/f64_ops.asm" as fm
-import "l6_io/io_util.asm" as iou
 import "l6_io/codec/image_io.asm" as img
 
 ehdr:
@@ -640,7 +639,6 @@ emit bb.text
 emit qoi.text
 emit linux.text
 emit fm.text
-emit iou.text
 emit img.text
 
 align 0x1000

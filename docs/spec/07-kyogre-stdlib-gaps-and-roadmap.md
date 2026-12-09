@@ -39,7 +39,7 @@ Per project policy: **implement missing capabilities locally in `lib/kstd/` insi
 | 16 | `lib/kstd/math_f16.asm` | **Landed Upstream** | `std/math_f16.asm` | **P1** | [`sharkkhq/kyogre#17`](https://github.com/sharkkhq/kyogre/issues/17) *(Closed)* |
 | 17 | `lib/kstd/fmt_float_short.asm` | **Landed Upstream** | `std/fmt_float.asm` (`fmt_f64_shortest_bits`, `fmt_f32_shortest_bits`) | **P1** | [`sharkkhq/kyogre#19`](https://github.com/sharkkhq/kyogre/issues/19) *(Closed)* |
 | 18 | `lib/kstd/deflate_stream.asm` | **Landed Upstream** | `std/compress/deflate.asm` (`deflate_stream_*`) | **P1** | [`sharkkhq/kyogre#20`](https://github.com/sharkkhq/kyogre/issues/20) *(Closed)* |
-| 19 | *(Upstream bug workaround)* | **Open Upstream** | `std/json.asm:5077,5142` (`json_w_f64_bits`/`f32_bits` aapcs64 `x0` alias-clobber) — avoid calling; format floats via `std/fmt_float.asm` + `json_w_raw` | **P1** | [`sharkkhq/kyogre#60`](https://github.com/sharkkhq/kyogre/issues/60) *(Open)* |
+| 19 | `f64_ops`, `io_util`, `image_io` QOI, `browser` HTTP/WS, `eval`/`anim_glb` float+Mat4 | **Retired → Upstream** | `std/{math_f64_bits,gfx/math3d_f64,gfx/qoi,ds/bytebuf,os/linux_fs,parse,json,net/http,net/ws}.asm` (`#60`, `#61`, `#74`–`#80` all landed; follow-ups tracked in `#81`–`#89`) | **P1** | [`sharkkhq/kyogre#60`](https://github.com/sharkkhq/kyogre/issues/60), [`#61`](https://github.com/sharkkhq/kyogre/issues/61), [`#74`–`#80`](https://github.com/sharkkhq/kyogre/issues/74) *(Closed)*; [`#81`–`#89`](https://github.com/sharkkhq/kyogre/issues/81) *(Open)* |
 
 ---
 

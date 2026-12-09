@@ -10,7 +10,6 @@
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "std/math_f16.asm" as f16
-import "l6_io/io_util.asm" as iou
 import "std/ds/bytebuf.asm" as bb
 import "std/gfx/qoi.asm" as qoi
 
@@ -582,7 +581,7 @@ hdr_encode_rgba8:
 
                 a0 = out_b
                 a1 = img_h
-                invoke iou.bb_push_u64_dec
+                invoke bb.push_u64_dec
 
                 a0 = out_b
                 addr @a1, s_hdr_mid
@@ -592,7 +591,7 @@ hdr_encode_rgba8:
 
                 a0 = out_b
                 a1 = img_w
-                invoke iou.bb_push_u64_dec
+                invoke bb.push_u64_dec
 
                 a0 = out_b
                 a1 = 10

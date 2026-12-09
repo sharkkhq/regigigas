@@ -422,7 +422,7 @@ export_usda:
 
                         a0 = outb
                         a1 = mem64[stack + frame.mi]
-                        invoke iou.bb_push_u64_dec
+                        invoke bb.push_u64_dec
 
                         a0 = outb
                         addr @a1, s_usda_m1
@@ -474,7 +474,7 @@ export_usda:
                             a0 = mem64[mp + abi0.EditMesh.tris_i0]
                             a1 = mem32[a0 + t1]
                             a0 = outb
-                            invoke iou.bb_push_u64_dec
+                            invoke bb.push_u64_dec
 
                             a0 = outb
                             addr @a1, s_comma_sp
@@ -486,7 +486,7 @@ export_usda:
                             a0 = mem64[mp + abi0.EditMesh.tris_i1]
                             a1 = mem32[a0 + t1]
                             a0 = outb
-                            invoke iou.bb_push_u64_dec
+                            invoke bb.push_u64_dec
 
                             a0 = outb
                             addr @a1, s_comma_sp
@@ -498,7 +498,7 @@ export_usda:
                             a0 = mem64[mp + abi0.EditMesh.tris_i2]
                             a1 = mem32[a0 + t1]
                             a0 = outb
-                            invoke iou.bb_push_u64_dec
+                            invoke bb.push_u64_dec
 
                             t0 = mem64[stack + frame.idx]
                             t0 += 1
@@ -704,7 +704,7 @@ export_bvh:
 
                 a0 = outb
                 a1 = 0
-                invoke iou.bb_push_u64_dec
+                invoke bb.push_u64_dec
 
                 a0 = outb
                 a1 = 10
@@ -838,7 +838,7 @@ export_bvh:
 
                         a0 = outb
                         a1 = scan
-                        invoke iou.bb_push_u64_dec
+                        invoke bb.push_u64_dec
 
                         a0 = outb
                         a1 = 10
@@ -1045,7 +1045,7 @@ export_bvh:
 
                 a0 = outb
                 a1 = mem64[stack + frame.fcnt]
-                invoke iou.bb_push_u64_dec
+                invoke bb.push_u64_dec
 
                 a0 = outb
                 addr @a1, s_bvh_ft
