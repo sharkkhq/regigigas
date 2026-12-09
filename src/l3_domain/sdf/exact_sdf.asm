@@ -691,11 +691,7 @@ _esdf_pt_tri_exact:
             t1 = mem64[stack + frame.s + _E1_APZ]
             t0 *= t1
             a0 += t0
-            if_arch aarch64
-            asr @a0, @a0, 10
-            elseif_arch x86_64
-            sar @a0, 10
-            end
+            a0 >>>= 10
             mem64[stack + frame.s + _E1_D1] = a0
 
             a0 = mem64[stack + frame.s + _E1_ACX]
@@ -709,11 +705,7 @@ _esdf_pt_tri_exact:
             t1 = mem64[stack + frame.s + _E1_APZ]
             t0 *= t1
             a0 += t0
-            if_arch aarch64
-            asr @a0, @a0, 10
-            elseif_arch x86_64
-            sar @a0, 10
-            end
+            a0 >>>= 10
             mem64[stack + frame.s + _E1_D2] = a0
 
             t0 = mem64[stack + frame.s + _E1_D1]
@@ -757,11 +749,7 @@ _esdf_pt_tri_exact:
                 t1 = mem64[stack + frame.s + _E1_BPZ]
                 t0 *= t1
                 a0 += t0
-                if_arch aarch64
-                asr @a0, @a0, 10
-                elseif_arch x86_64
-                sar @a0, 10
-                end
+                a0 >>>= 10
                 mem64[stack + frame.s + _E1_D3] = a0
 
                 a0 = mem64[stack + frame.s + _E1_ACX]
@@ -775,11 +763,7 @@ _esdf_pt_tri_exact:
                 t1 = mem64[stack + frame.s + _E1_BPZ]
                 t0 *= t1
                 a0 += t0
-                if_arch aarch64
-                asr @a0, @a0, 10
-                elseif_arch x86_64
-                sar @a0, 10
-                end
+                a0 >>>= 10
                 mem64[stack + frame.s + _E1_D4] = a0
 
                 t0 = mem64[stack + frame.s + _E1_D3]
@@ -824,31 +808,19 @@ _esdf_pt_tri_exact:
                                 mem64[stack + frame.s + _E1_VQ] = a2
                                 a0 = mem64[stack + frame.s + _E1_ABX]
                                 a0 *= a2
-                                if_arch aarch64
-                                asr @a0, @a0, 12
-                                elseif_arch x86_64
-                                sar @a0, 12
-                                end
+                                a0 >>>= 12
                                 t0 = mem64[ap + 0]
                                 t0 += a0
                                 mem64[stack + frame.s + _E1_QX] = t0
                                 a0 = mem64[stack + frame.s + _E1_ABY]
                                 a0 *= a2
-                                if_arch aarch64
-                                asr @a0, @a0, 12
-                                elseif_arch x86_64
-                                sar @a0, 12
-                                end
+                                a0 >>>= 12
                                 t0 = mem64[ap + 8]
                                 t0 += a0
                                 mem64[stack + frame.s + _E1_QY] = t0
                                 a0 = mem64[stack + frame.s + _E1_ABZ]
                                 a0 *= a2
-                                if_arch aarch64
-                                asr @a0, @a0, 12
-                                elseif_arch x86_64
-                                sar @a0, 12
-                                end
+                                a0 >>>= 12
                                 t0 = mem64[ap + 16]
                                 t0 += a0
                                 mem64[stack + frame.s + _E1_QZ] = t0
@@ -886,11 +858,7 @@ _esdf_pt_tri_exact:
                 t1 = mem64[stack + frame.s + _E1_CPZ]
                 t0 *= t1
                 a0 += t0
-                if_arch aarch64
-                asr @a0, @a0, 10
-                elseif_arch x86_64
-                sar @a0, 10
-                end
+                a0 >>>= 10
                 mem64[stack + frame.s + _E1_D5] = a0
 
                 a0 = mem64[stack + frame.s + _E1_ACX]
@@ -904,11 +872,7 @@ _esdf_pt_tri_exact:
                 t1 = mem64[stack + frame.s + _E1_CPZ]
                 t0 *= t1
                 a0 += t0
-                if_arch aarch64
-                asr @a0, @a0, 10
-                elseif_arch x86_64
-                sar @a0, 10
-                end
+                a0 >>>= 10
                 mem64[stack + frame.s + _E1_D6] = a0
 
                 t0 = mem64[stack + frame.s + _E1_D6]
@@ -953,31 +917,19 @@ _esdf_pt_tri_exact:
                                 mem64[stack + frame.s + _E1_WQ] = a2
                                 a0 = mem64[stack + frame.s + _E1_ACX]
                                 a0 *= a2
-                                if_arch aarch64
-                                asr @a0, @a0, 12
-                                elseif_arch x86_64
-                                sar @a0, 12
-                                end
+                                a0 >>>= 12
                                 t0 = mem64[ap + 0]
                                 t0 += a0
                                 mem64[stack + frame.s + _E1_QX] = t0
                                 a0 = mem64[stack + frame.s + _E1_ACY]
                                 a0 *= a2
-                                if_arch aarch64
-                                asr @a0, @a0, 12
-                                elseif_arch x86_64
-                                sar @a0, 12
-                                end
+                                a0 >>>= 12
                                 t0 = mem64[ap + 8]
                                 t0 += a0
                                 mem64[stack + frame.s + _E1_QY] = t0
                                 a0 = mem64[stack + frame.s + _E1_ACZ]
                                 a0 *= a2
-                                if_arch aarch64
-                                asr @a0, @a0, 12
-                                elseif_arch x86_64
-                                sar @a0, 12
-                                end
+                                a0 >>>= 12
                                 t0 = mem64[ap + 16]
                                 t0 += a0
                                 mem64[stack + frame.s + _E1_QZ] = t0
@@ -1022,33 +974,21 @@ _esdf_pt_tri_exact:
                                 t0 = mem64[pbp + 0]
                                 a0 -= t0
                                 a0 *= a2
-                                if_arch aarch64
-                                asr @a0, @a0, 12
-                                elseif_arch x86_64
-                                sar @a0, 12
-                                end
+                                a0 >>>= 12
                                 t0 += a0
                                 mem64[stack + frame.s + _E1_QX] = t0
                                 a0 = mem64[cp + 8]
                                 t0 = mem64[pbp + 8]
                                 a0 -= t0
                                 a0 *= a2
-                                if_arch aarch64
-                                asr @a0, @a0, 12
-                                elseif_arch x86_64
-                                sar @a0, 12
-                                end
+                                a0 >>>= 12
                                 t0 += a0
                                 mem64[stack + frame.s + _E1_QY] = t0
                                 a0 = mem64[cp + 16]
                                 t0 = mem64[pbp + 16]
                                 a0 -= t0
                                 a0 *= a2
-                                if_arch aarch64
-                                asr @a0, @a0, 12
-                                elseif_arch x86_64
-                                sar @a0, 12
-                                end
+                                a0 >>>= 12
                                 t0 += a0
                                 mem64[stack + frame.s + _E1_QZ] = t0
                                 t0 = 1
@@ -1106,11 +1046,7 @@ _esdf_pt_tri_exact:
                     t0 = mem64[stack + frame.s + _E1_ACX]
                     t0 *= a3
                     a0 += t0
-                    if_arch aarch64
-                    asr @a0, @a0, 12
-                    elseif_arch x86_64
-                    sar @a0, 12
-                    end
+                    a0 >>>= 12
                     t0 = mem64[ap + 0]
                     t0 += a0
                     mem64[stack + frame.s + _E1_QX] = t0
@@ -1119,11 +1055,7 @@ _esdf_pt_tri_exact:
                     t0 = mem64[stack + frame.s + _E1_ACY]
                     t0 *= a3
                     a0 += t0
-                    if_arch aarch64
-                    asr @a0, @a0, 12
-                    elseif_arch x86_64
-                    sar @a0, 12
-                    end
+                    a0 >>>= 12
                     t0 = mem64[ap + 8]
                     t0 += a0
                     mem64[stack + frame.s + _E1_QY] = t0
@@ -1132,11 +1064,7 @@ _esdf_pt_tri_exact:
                     t0 = mem64[stack + frame.s + _E1_ACZ]
                     t0 *= a3
                     a0 += t0
-                    if_arch aarch64
-                    asr @a0, @a0, 12
-                    elseif_arch x86_64
-                    sar @a0, 12
-                    end
+                    a0 >>>= 12
                     t0 = mem64[ap + 16]
                     t0 += a0
                     mem64[stack + frame.s + _E1_QZ] = t0
@@ -1476,32 +1404,17 @@ exact_sdf_begin_build:
                             a0 <<= 4
                             a0 += a3
                             t0 = mem32[a0 + 0]
-                            t0 <<= 32
-                            if_arch aarch64
-                            asr @t0, @t0, 32
-                            elseif_arch x86_64
-                            sar @t0, 32
-                            end
+                            t0 = sext32(t0)
                             t1 = mem64[stack + frame.s + 72]
                             t0 += t1
                             mem32[a0 + 0] = t0:32
                             t0 = mem32[a0 + 4]
-                            t0 <<= 32
-                            if_arch aarch64
-                            asr @t0, @t0, 32
-                            elseif_arch x86_64
-                            sar @t0, 32
-                            end
+                            t0 = sext32(t0)
                             t1 = mem64[stack + frame.s + 80]
                             t0 += t1
                             mem32[a0 + 4] = t0:32
                             t0 = mem32[a0 + 8]
-                            t0 <<= 32
-                            if_arch aarch64
-                            asr @t0, @t0, 32
-                            elseif_arch x86_64
-                            sar @t0, 32
-                            end
+                            t0 = sext32(t0)
                             t1 = mem64[stack + frame.s + 88]
                             t0 += t1
                             mem32[a0 + 8] = t0:32
@@ -1511,32 +1424,17 @@ exact_sdf_begin_build:
                             a0 <<= 4
                             a0 += a3
                             t0 = mem32[a0 + 0]
-                            t0 <<= 32
-                            if_arch aarch64
-                            asr @t0, @t0, 32
-                            elseif_arch x86_64
-                            sar @t0, 32
-                            end
+                            t0 = sext32(t0)
                             t1 = mem64[stack + frame.s + 72]
                             t0 += t1
                             mem32[a0 + 0] = t0:32
                             t0 = mem32[a0 + 4]
-                            t0 <<= 32
-                            if_arch aarch64
-                            asr @t0, @t0, 32
-                            elseif_arch x86_64
-                            sar @t0, 32
-                            end
+                            t0 = sext32(t0)
                             t1 = mem64[stack + frame.s + 80]
                             t0 += t1
                             mem32[a0 + 4] = t0:32
                             t0 = mem32[a0 + 8]
-                            t0 <<= 32
-                            if_arch aarch64
-                            asr @t0, @t0, 32
-                            elseif_arch x86_64
-                            sar @t0, 32
-                            end
+                            t0 = sext32(t0)
                             t1 = mem64[stack + frame.s + 88]
                             t0 += t1
                             mem32[a0 + 8] = t0:32
@@ -1546,32 +1444,17 @@ exact_sdf_begin_build:
                             a0 <<= 4
                             a0 += a3
                             t0 = mem32[a0 + 0]
-                            t0 <<= 32
-                            if_arch aarch64
-                            asr @t0, @t0, 32
-                            elseif_arch x86_64
-                            sar @t0, 32
-                            end
+                            t0 = sext32(t0)
                             t1 = mem64[stack + frame.s + 72]
                             t0 += t1
                             mem32[a0 + 0] = t0:32
                             t0 = mem32[a0 + 4]
-                            t0 <<= 32
-                            if_arch aarch64
-                            asr @t0, @t0, 32
-                            elseif_arch x86_64
-                            sar @t0, 32
-                            end
+                            t0 = sext32(t0)
                             t1 = mem64[stack + frame.s + 80]
                             t0 += t1
                             mem32[a0 + 4] = t0:32
                             t0 = mem32[a0 + 8]
-                            t0 <<= 32
-                            if_arch aarch64
-                            asr @t0, @t0, 32
-                            elseif_arch x86_64
-                            sar @t0, 32
-                            end
+                            t0 = sext32(t0)
                             t1 = mem64[stack + frame.s + 88]
                             t0 += t1
                             mem32[a0 + 8] = t0:32
@@ -1750,11 +1633,7 @@ exact_sdf_build_zslab:
                         if t1 <s t0 then
                             t0 = t1
                         end
-                        if_arch aarch64
-                        asr @t0, @t0, 6
-                        elseif_arch x86_64
-                        sar @t0, 6
-                        end
+                        t0 >>>= 6
                         t0 -= 2
                         a0 = t0    // tri_iz0
 
@@ -1767,11 +1646,7 @@ exact_sdf_build_zslab:
                         if t1 >s t0 then
                             t0 = t1
                         end
-                        if_arch aarch64
-                        asr @t0, @t0, 6
-                        elseif_arch x86_64
-                        sar @t0, 6
-                        end
+                        t0 >>>= 6
                         t0 += 2                                 // tri_iz1
 
                         a1 = mem64[stack + frame.s + _E2_ZLO]
@@ -2148,11 +2023,7 @@ exact_sdf_build_zslab:
                             if t1 <s t0 then
                                 t0 = t1
                             end
-                            if_arch aarch64
-                            asr @t0, @t0, 6
-                            elseif_arch x86_64
-                            sar @t0, 6
-                            end
+                            t0 >>>= 6
                             t0 -= 2
                             if t0 <s 1 then
                                 t0 = 1
@@ -2175,11 +2046,7 @@ exact_sdf_build_zslab:
                             if t1 >s t0 then
                                 t0 = t1
                             end
-                            if_arch aarch64
-                            asr @t0, @t0, 6
-                            elseif_arch x86_64
-                            sar @t0, 6
-                            end
+                            t0 >>>= 6
                             t0 += 2
                             if t0 <s 1 then
                                 t0 = 1
@@ -2202,11 +2069,7 @@ exact_sdf_build_zslab:
                             if t1 <s t0 then
                                 t0 = t1
                             end
-                            if_arch aarch64
-                            asr @t0, @t0, 6
-                            elseif_arch x86_64
-                            sar @t0, 6
-                            end
+                            t0 >>>= 6
                             t0 -= 2
                             if t0 <s 1 then
                                 t0 = 1
@@ -2229,11 +2092,7 @@ exact_sdf_build_zslab:
                             if t1 >s t0 then
                                 t0 = t1
                             end
-                            if_arch aarch64
-                            asr @t0, @t0, 6
-                            elseif_arch x86_64
-                            sar @t0, 6
-                            end
+                            t0 >>>= 6
                             t0 += 2
                             if t0 <s 1 then
                                 t0 = 1
@@ -2301,11 +2160,7 @@ exact_sdf_build_zslab:
                                         a3 = mem64[stack + frame.s + _E2_NZ]
                                         a2 *= a3
                                         a0 += a2
-                                        if_arch aarch64
-                                        asr @a0, @a0, 12
-                                        elseif_arch x86_64
-                                        sar @a0, 12
-                                        end
+                                        a0 >>>= 12
                                         if a0 <s 0 then
                                             a0 = -a0
                                         end
@@ -2362,13 +2217,7 @@ exact_sdf_build_zslab:
 
                                                     a1 = a0
                                                     a1 <<= 1
-                                                    r0 = mem16[bdist + a1]
-                                                    r0 <<= 48
-                                                    if_arch aarch64
-                                                    asr @r0, @r0, 48
-                                                    elseif_arch x86_64
-                                                    sar @r0, 48
-                                                    end
+                                                    r0 = smem16[bdist + a1]
                                                     if r0 <s 0 then
                                                         r0 = -r0    // |d_old| (32767 if untouched)
                                                     end
@@ -2409,146 +2258,80 @@ exact_sdf_build_zslab:
                                                             t0 = mem64[stack + frame.s + _E2_CX]
                                                             t0 += a5
                                                             t0 <<= 4
-                                                            t0 = mem32[a4 + t0]
-                                                            t0 <<= 32
-                                                            if_arch aarch64
-                                                            asr @t0, @t0, 32
-                                                            elseif_arch x86_64
-                                                            sar @t0, 32
-                                                            end
+                                                            t0 = smem32[a4 + t0]
                                                             t0 *= a2
-                                                            r0 = t0
+                                                            t1 = t0
                                                             t0 = mem64[stack + frame.s + _E2_CY]
                                                             t0 += a5
                                                             t0 <<= 4
-                                                            t0 = mem32[a4 + t0]
-                                                            t0 <<= 32
-                                                            if_arch aarch64
-                                                            asr @t0, @t0, 32
-                                                            elseif_arch x86_64
-                                                            sar @t0, 32
-                                                            end
+                                                            t0 = smem32[a4 + t0]
                                                             t0 *= a0
-                                                            r0 += t0
+                                                            t1 += t0
                                                             t0 = mem64[stack + frame.s + _E2_CZ]
                                                             t0 += a5
                                                             t0 <<= 4
-                                                            t0 = mem32[a4 + t0]
-                                                            t0 <<= 32
-                                                            if_arch aarch64
-                                                            asr @t0, @t0, 32
-                                                            elseif_arch x86_64
-                                                            sar @t0, 32
-                                                            end
+                                                            t0 = smem32[a4 + t0]
                                                             t0 *= a1
-                                                            r0 += t0
-                                                            if_arch aarch64
-                                                            asr @r0, @r0, 12
-                                                            elseif_arch x86_64
-                                                            sar @r0, 12
-                                                            end
-                                                            t1 = mem64[stack + frame.s + _E2_OUT5 + 16]
-                                                            r0 *= t1
-                                                            mem64[stack + frame.s + _E2_TRI_RGB] = r0
+                                                            t1 += t0
+                                                            t1 >>>= 12
+                                                            t0 = mem64[stack + frame.s + _E2_OUT5 + 16]
+                                                            t1 *= t0
+                                                            mem64[stack + frame.s + _E2_TRI_RGB] = t1
                                                             // ny_v
                                                             t0 = mem64[stack + frame.s + _E2_CX]
                                                             t0 += a5
                                                             t0 <<= 4
                                                             t0 += 4
-                                                            t0 = mem32[a4 + t0]
-                                                            t0 <<= 32
-                                                            if_arch aarch64
-                                                            asr @t0, @t0, 32
-                                                            elseif_arch x86_64
-                                                            sar @t0, 32
-                                                            end
+                                                            t0 = smem32[a4 + t0]
                                                             t0 *= a2
-                                                            r0 = t0
+                                                            t1 = t0
                                                             t0 = mem64[stack + frame.s + _E2_CY]
                                                             t0 += a5
                                                             t0 <<= 4
                                                             t0 += 4
-                                                            t0 = mem32[a4 + t0]
-                                                            t0 <<= 32
-                                                            if_arch aarch64
-                                                            asr @t0, @t0, 32
-                                                            elseif_arch x86_64
-                                                            sar @t0, 32
-                                                            end
+                                                            t0 = smem32[a4 + t0]
                                                             t0 *= a0
-                                                            r0 += t0
+                                                            t1 += t0
                                                             t0 = mem64[stack + frame.s + _E2_CZ]
                                                             t0 += a5
                                                             t0 <<= 4
                                                             t0 += 4
-                                                            t0 = mem32[a4 + t0]
-                                                            t0 <<= 32
-                                                            if_arch aarch64
-                                                            asr @t0, @t0, 32
-                                                            elseif_arch x86_64
-                                                            sar @t0, 32
-                                                            end
+                                                            t0 = smem32[a4 + t0]
                                                             t0 *= a1
-                                                            r0 += t0
-                                                            if_arch aarch64
-                                                            asr @r0, @r0, 12
-                                                            elseif_arch x86_64
-                                                            sar @r0, 12
-                                                            end
-                                                            t1 = mem64[stack + frame.s + _E2_OUT5 + 24]
-                                                            r0 *= t1
+                                                            t1 += t0
+                                                            t1 >>>= 12
+                                                            t0 = mem64[stack + frame.s + _E2_OUT5 + 24]
+                                                            t1 *= t0
                                                             t0 = mem64[stack + frame.s + _E2_TRI_RGB]
-                                                            t0 += r0
+                                                            t0 += t1
                                                             mem64[stack + frame.s + _E2_TRI_RGB] = t0
                                                             // nz_v
                                                             t0 = mem64[stack + frame.s + _E2_CX]
                                                             t0 += a5
                                                             t0 <<= 4
                                                             t0 += 8
-                                                            t0 = mem32[a4 + t0]
-                                                            t0 <<= 32
-                                                            if_arch aarch64
-                                                            asr @t0, @t0, 32
-                                                            elseif_arch x86_64
-                                                            sar @t0, 32
-                                                            end
+                                                            t0 = smem32[a4 + t0]
                                                             t0 *= a2
-                                                            r0 = t0
+                                                            t1 = t0
                                                             t0 = mem64[stack + frame.s + _E2_CY]
                                                             t0 += a5
                                                             t0 <<= 4
                                                             t0 += 8
-                                                            t0 = mem32[a4 + t0]
-                                                            t0 <<= 32
-                                                            if_arch aarch64
-                                                            asr @t0, @t0, 32
-                                                            elseif_arch x86_64
-                                                            sar @t0, 32
-                                                            end
+                                                            t0 = smem32[a4 + t0]
                                                             t0 *= a0
-                                                            r0 += t0
+                                                            t1 += t0
                                                             t0 = mem64[stack + frame.s + _E2_CZ]
                                                             t0 += a5
                                                             t0 <<= 4
                                                             t0 += 8
-                                                            t0 = mem32[a4 + t0]
-                                                            t0 <<= 32
-                                                            if_arch aarch64
-                                                            asr @t0, @t0, 32
-                                                            elseif_arch x86_64
-                                                            sar @t0, 32
-                                                            end
+                                                            t0 = smem32[a4 + t0]
                                                             t0 *= a1
-                                                            r0 += t0
-                                                            if_arch aarch64
-                                                            asr @r0, @r0, 12
-                                                            elseif_arch x86_64
-                                                            sar @r0, 12
-                                                            end
-                                                            t1 = mem64[stack + frame.s + _E2_OUT5 + 32]
-                                                            r0 *= t1
+                                                            t1 += t0
+                                                            t1 >>>= 12
+                                                            t0 = mem64[stack + frame.s + _E2_OUT5 + 32]
+                                                            t1 *= t0
                                                             t0 = mem64[stack + frame.s + _E2_TRI_RGB]
-                                                            t0 += r0
+                                                            t0 += t1
                                                             a0 = t0
                                                         end
 
@@ -2584,17 +2367,9 @@ exact_sdf_build_zslab:
                                                             a3 -= t1
                                                             a3 *= a1
                                                             t0 += a3
-                                                            if_arch aarch64
-                                                            asr @t0, @t0, 12
-                                                            elseif_arch x86_64
-                                                            sar @t0, 12
-                                                            end
+                                                            t0 >>>= 12
                                                             t0 += t1
-                                                            if_arch aarch64
-                                                            asr @t0, @t0, 12
-                                                            elseif_arch x86_64
-                                                            sar @t0, 12
-                                                            end
+                                                            t0 >>>= 12
                                                             t1 = mem64[stack + frame.s + _E2_TEX_W]
                                                             t1 -= 1
                                                             t0 &= t1
@@ -2608,17 +2383,9 @@ exact_sdf_build_zslab:
                                                             a3 -= t1
                                                             a3 *= a1
                                                             t0 += a3
-                                                            if_arch aarch64
-                                                            asr @t0, @t0, 12
-                                                            elseif_arch x86_64
-                                                            sar @t0, 12
-                                                            end
+                                                            t0 >>>= 12
                                                             t0 += t1
-                                                            if_arch aarch64
-                                                            asr @t0, @t0, 12
-                                                            elseif_arch x86_64
-                                                            sar @t0, 12
-                                                            end
+                                                            t0 >>>= 12
                                                             t1 = mem64[stack + frame.s + _E2_TEX_H]
                                                             t1 -= 1
                                                             t0 &= t1
@@ -2708,26 +2475,14 @@ exact_sdf_build_zslab:
                     while a2 <u 512 do
                         a3 = a2
                         a3 <<= 1
-                        r0 = mem16[arr + a3]
-                        r0 <<= 48
-                        if_arch aarch64
-                        asr @r0, @r0, 48
-                        elseif_arch x86_64
-                        sar @r0, 48
-                        end
+                        r0 = smem16[arr + a3]
                         if r0 >s 0 then
                             t0 = a2
                             t0 &= 7
                             if t0 ~= 0 then
                                 t1 = a3
                                 t1 -= 2
-                                t0 = mem16[arr + t1]
-                                t0 <<= 48
-                                if_arch aarch64
-                                asr @t0, @t0, 48
-                                elseif_arch x86_64
-                                sar @t0, 48
-                                end
+                                t0 = smem16[arr + t1]
                                 if t0 >=s 0 then
                                     t0 += ESDF_UNIT
                                     if t0 <s r0 then
@@ -2750,13 +2505,7 @@ exact_sdf_build_zslab:
                             if t0 ~= 0 then
                                 t1 = a3
                                 t1 -= 16
-                                t0 = mem16[arr + t1]
-                                t0 <<= 48
-                                if_arch aarch64
-                                asr @t0, @t0, 48
-                                elseif_arch x86_64
-                                sar @t0, 48
-                                end
+                                t0 = smem16[arr + t1]
                                 if t0 >=s 0 then
                                     t0 += ESDF_UNIT
                                     if t0 <s r0 then
@@ -2777,13 +2526,7 @@ exact_sdf_build_zslab:
                             if a2 >=u 64 then
                                 t1 = a3
                                 t1 -= 128
-                                t0 = mem16[arr + t1]
-                                t0 <<= 48
-                                if_arch aarch64
-                                asr @t0, @t0, 48
-                                elseif_arch x86_64
-                                sar @t0, 48
-                                end
+                                t0 = smem16[arr + t1]
                                 if t0 >=s 0 then
                                     t0 += ESDF_UNIT
                                     if t0 <s r0 then
@@ -2810,26 +2553,14 @@ exact_sdf_build_zslab:
                     while a2 >=s 0 do
                         a3 = a2
                         a3 <<= 1
-                        r0 = mem16[arr + a3]
-                        r0 <<= 48
-                        if_arch aarch64
-                        asr @r0, @r0, 48
-                        elseif_arch x86_64
-                        sar @r0, 48
-                        end
+                        r0 = smem16[arr + a3]
                         if r0 >s 0 then
                             t0 = a2
                             t0 &= 7
                             if t0 <u 7 then
                                 t1 = a3
                                 t1 += 2
-                                t0 = mem16[arr + t1]
-                                t0 <<= 48
-                                if_arch aarch64
-                                asr @t0, @t0, 48
-                                elseif_arch x86_64
-                                sar @t0, 48
-                                end
+                                t0 = smem16[arr + t1]
                                 if t0 >=s 0 then
                                     t0 += ESDF_UNIT
                                     if t0 <s r0 then
@@ -2852,13 +2583,7 @@ exact_sdf_build_zslab:
                             if t0 <u 56 then
                                 t1 = a3
                                 t1 += 16
-                                t0 = mem16[arr + t1]
-                                t0 <<= 48
-                                if_arch aarch64
-                                asr @t0, @t0, 48
-                                elseif_arch x86_64
-                                sar @t0, 48
-                                end
+                                t0 = smem16[arr + t1]
                                 if t0 >=s 0 then
                                     t0 += ESDF_UNIT
                                     if t0 <s r0 then
@@ -2879,13 +2604,7 @@ exact_sdf_build_zslab:
                             if a2 <u 448 then
                                 t1 = a3
                                 t1 += 128
-                                t0 = mem16[arr + t1]
-                                t0 <<= 48
-                                if_arch aarch64
-                                asr @t0, @t0, 48
-                                elseif_arch x86_64
-                                sar @t0, 48
-                                end
+                                t0 = smem16[arr + t1]
                                 if t0 >=s 0 then
                                     t0 += ESDF_UNIT
                                     if t0 <s r0 then
@@ -3196,13 +2915,7 @@ _esdf_sample_vox_dist:
             r0 |= t0
             r0 <<= 1
             t1 = mem64[a4 + ExactSdf.b_dist_p]
-            r0 = mem16[t1 + r0]
-            r0 <<= 48
-            if_arch aarch64
-            asr @r0, @r0, 48
-            elseif_arch x86_64
-            sar @r0, 48
-            end
+            r0 = smem16[t1 + r0]
         end
         ret
     end
@@ -3411,99 +3124,35 @@ exact_sdf_sample:
                             base += sv1
 
                             t1 = mem64[stack + frame.s + _E3_FX]
-                            a0 = mem16[base + 0]
-                            a0 <<= 48
-                            if_arch aarch64
-                            asr @a0, @a0, 48
-                            elseif_arch x86_64
-                            sar @a0, 48
-                            end
-                            a1 = mem16[base + 2]
-                            a1 <<= 48
-                            if_arch aarch64
-                            asr @a1, @a1, 48
-                            elseif_arch x86_64
-                            sar @a1, 48
-                            end
+                            a0 = smem16[base + 0]
+                            a1 = smem16[base + 2]
                             a1 -= a0
                             a1 *= t1
-                            if_arch aarch64
-                            asr @a1, @a1, 8
-                            elseif_arch x86_64
-                            sar @a1, 8
-                            end
+                            a1 >>>= 8
                             a1 += a0
                             mem64[stack + frame.s + _E3_C00] = a1
 
-                            a0 = mem16[base + 16]
-                            a0 <<= 48
-                            if_arch aarch64
-                            asr @a0, @a0, 48
-                            elseif_arch x86_64
-                            sar @a0, 48
-                            end
-                            a1 = mem16[base + 18]
-                            a1 <<= 48
-                            if_arch aarch64
-                            asr @a1, @a1, 48
-                            elseif_arch x86_64
-                            sar @a1, 48
-                            end
+                            a0 = smem16[base + 16]
+                            a1 = smem16[base + 18]
                             a1 -= a0
                             a1 *= t1
-                            if_arch aarch64
-                            asr @a1, @a1, 8
-                            elseif_arch x86_64
-                            sar @a1, 8
-                            end
+                            a1 >>>= 8
                             a1 += a0
                             mem64[stack + frame.s + _E3_C10] = a1
 
-                            a0 = mem16[base + 128]
-                            a0 <<= 48
-                            if_arch aarch64
-                            asr @a0, @a0, 48
-                            elseif_arch x86_64
-                            sar @a0, 48
-                            end
-                            a1 = mem16[base + 130]
-                            a1 <<= 48
-                            if_arch aarch64
-                            asr @a1, @a1, 48
-                            elseif_arch x86_64
-                            sar @a1, 48
-                            end
+                            a0 = smem16[base + 128]
+                            a1 = smem16[base + 130]
                             a1 -= a0
                             a1 *= t1
-                            if_arch aarch64
-                            asr @a1, @a1, 8
-                            elseif_arch x86_64
-                            sar @a1, 8
-                            end
+                            a1 >>>= 8
                             a1 += a0
                             mem64[stack + frame.s + _E3_C01] = a1
 
-                            a0 = mem16[base + 144]
-                            a0 <<= 48
-                            if_arch aarch64
-                            asr @a0, @a0, 48
-                            elseif_arch x86_64
-                            sar @a0, 48
-                            end
-                            a1 = mem16[base + 146]
-                            a1 <<= 48
-                            if_arch aarch64
-                            asr @a1, @a1, 48
-                            elseif_arch x86_64
-                            sar @a1, 48
-                            end
+                            a0 = smem16[base + 144]
+                            a1 = smem16[base + 146]
                             a1 -= a0
                             a1 *= t1
-                            if_arch aarch64
-                            asr @a1, @a1, 8
-                            elseif_arch x86_64
-                            sar @a1, 8
-                            end
+                            a1 >>>= 8
                             a1 += a0
                             mem64[stack + frame.s + _E3_C11] = a1
 
@@ -3512,31 +3161,19 @@ exact_sdf_sample:
                             a0 = mem64[stack + frame.s + _E3_C10]
                             a0 -= sv0
                             a0 *= t1
-                            if_arch aarch64
-                            asr @a0, @a0, 8
-                            elseif_arch x86_64
-                            sar @a0, 8
-                            end
+                            a0 >>>= 8
                             sv0 += a0
                             sv1 = mem64[stack + frame.s + _E3_C01]
                             a0 = mem64[stack + frame.s + _E3_C11]
                             a0 -= sv1
                             a0 *= t1
-                            if_arch aarch64
-                            asr @a0, @a0, 8
-                            elseif_arch x86_64
-                            sar @a0, 8
-                            end
+                            a0 >>>= 8
                             sv1 += a0
                             t1 = mem64[stack + frame.s + _E3_FZ]
                             r0 = sv1
                             r0 -= sv0
                             r0 *= t1
-                            if_arch aarch64
-                            asr @r0, @r0, 8
-                            elseif_arch x86_64
-                            sar @r0, 8
-                            end
+                            r0 >>>= 8
                             r0 += sv0
                         end
                         a0 = 0
@@ -3566,11 +3203,7 @@ exact_sdf_sample:
                 r0 -= sv0
                 t1 = mem64[stack + frame.s + _E3_FX]
                 r0 *= t1
-                if_arch aarch64
-                asr @r0, @r0, 8
-                elseif_arch x86_64
-                sar @r0, 8
-                end
+                r0 >>>= 8
                 r0 += sv0
                 mem64[stack + frame.s + _E3_C00] = r0
 
@@ -3591,11 +3224,7 @@ exact_sdf_sample:
                 r0 -= sv0
                 t1 = mem64[stack + frame.s + _E3_FX]
                 r0 *= t1
-                if_arch aarch64
-                asr @r0, @r0, 8
-                elseif_arch x86_64
-                sar @r0, 8
-                end
+                r0 >>>= 8
                 r0 += sv0
                 mem64[stack + frame.s + _E3_C10] = r0
 
@@ -3616,11 +3245,7 @@ exact_sdf_sample:
                 r0 -= sv0
                 t1 = mem64[stack + frame.s + _E3_FX]
                 r0 *= t1
-                if_arch aarch64
-                asr @r0, @r0, 8
-                elseif_arch x86_64
-                sar @r0, 8
-                end
+                r0 >>>= 8
                 r0 += sv0
                 mem64[stack + frame.s + _E3_C01] = r0
 
@@ -3643,11 +3268,7 @@ exact_sdf_sample:
                 r0 -= sv0
                 t1 = mem64[stack + frame.s + _E3_FX]
                 r0 *= t1
-                if_arch aarch64
-                asr @r0, @r0, 8
-                elseif_arch x86_64
-                sar @r0, 8
-                end
+                r0 >>>= 8
                 r0 += sv0
                 mem64[stack + frame.s + _E3_C11] = r0
 
@@ -3656,31 +3277,19 @@ exact_sdf_sample:
                 a0 = mem64[stack + frame.s + _E3_C10]
                 a0 -= sv0
                 a0 *= t1
-                if_arch aarch64
-                asr @a0, @a0, 8
-                elseif_arch x86_64
-                sar @a0, 8
-                end
+                a0 >>>= 8
                 sv0 += a0
                 sv1 = mem64[stack + frame.s + _E3_C01]
                 a0 = mem64[stack + frame.s + _E3_C11]
                 a0 -= sv1
                 a0 *= t1
-                if_arch aarch64
-                asr @a0, @a0, 8
-                elseif_arch x86_64
-                sar @a0, 8
-                end
+                a0 >>>= 8
                 sv1 += a0
                 t1 = mem64[stack + frame.s + _E3_FZ]
                 r0 = sv1
                 r0 -= sv0
                 r0 *= t1
-                if_arch aarch64
-                asr @r0, @r0, 8
-                elseif_arch x86_64
-                sar @r0, 8
-                end
+                r0 >>>= 8
                 r0 += sv0
             end
         end
@@ -3710,11 +3319,7 @@ _esdf_pick_best_sref:
             t0 = mem32[g + ExactSdf.dim_n]
             t0 -= 2
             a1 -= ESDF_HALF
-            if_arch aarch64
-            asr @a1, @a1, 8
-            elseif_arch x86_64
-            sar @a1, 8
-            end
+            a1 >>>= 8
             if a1 <s 0 then
                 a1 = 0
             end
@@ -3724,11 +3329,7 @@ _esdf_pick_best_sref:
             mem64[stack + frame.s + 24] = a1
 
             a2 -= ESDF_HALF
-            if_arch aarch64
-            asr @a2, @a2, 8
-            elseif_arch x86_64
-            sar @a2, 8
-            end
+            a2 >>>= 8
             if a2 <s 0 then
                 a2 = 0
             end
@@ -3738,11 +3339,7 @@ _esdf_pick_best_sref:
             mem64[stack + frame.s + 32] = a2
 
             a3 -= ESDF_HALF
-            if_arch aarch64
-            asr @a3, @a3, 8
-            elseif_arch x86_64
-            sar @a3, 8
-            end
+            a3 >>>= 8
             if a3 <s 0 then
                 a3 = 0
             end
@@ -3810,25 +3407,13 @@ _esdf_pick_best_sref:
             else
                 // Multiple unique triangles in 2x2x2 cell: pick exact minimum point-to-triangle distance!
                 t0 = mem64[stack + frame.s + 0]
-                if_arch aarch64
-                asr @t0, @t0, 2
-                elseif_arch x86_64
-                sar @t0, 2
-                end
+                t0 >>>= 2
                 mem64[stack + frame.s + 136] = t0
                 t0 = mem64[stack + frame.s + 8]
-                if_arch aarch64
-                asr @t0, @t0, 2
-                elseif_arch x86_64
-                sar @t0, 2
-                end
+                t0 >>>= 2
                 mem64[stack + frame.s + 144] = t0
                 t0 = mem64[stack + frame.s + 16]
-                if_arch aarch64
-                asr @t0, @t0, 2
-                elseif_arch x86_64
-                sar @t0, 2
-                end
+                t0 >>>= 2
                 mem64[stack + frame.s + 152] = t0
 
                 t0 = mem32[stack + frame.s + 48]
@@ -4141,25 +3726,13 @@ _esdf_sref_shade:
 
                         // PV in Q6.6 = gx_q8 >> 2 (exact continuous sub-voxel hit point!)
                         t0 = mem64[stack + frame.s + 0]
-                        if_arch aarch64
-                        asr @t0, @t0, 2
-                        elseif_arch x86_64
-                        sar @t0, 2
-                        end
+                        t0 >>>= 2
                         mem64[stack + frame.s + 144] = t0
                         t0 = mem64[stack + frame.s + 8]
-                        if_arch aarch64
-                        asr @t0, @t0, 2
-                        elseif_arch x86_64
-                        sar @t0, 2
-                        end
+                        t0 >>>= 2
                         mem64[stack + frame.s + 152] = t0
                         t0 = mem64[stack + frame.s + 16]
-                        if_arch aarch64
-                        asr @t0, @t0, 2
-                        elseif_arch x86_64
-                        sar @t0, 2
-                        end
+                        t0 >>>= 2
                         mem64[stack + frame.s + 160] = t0
 
                         // PA, PB, PC in Q6.6
@@ -4830,20 +4403,12 @@ exact_sdf_render_vp:
                     t1 = mem64[stack + frame.s + _E4_DUX]
                     t1 *= a1
                     t0 += t1
-                    if_arch aarch64
-                    asr @t0, @t0, 8
-                    elseif_arch x86_64
-                    sar @t0, 8
-                    end
+                    t0 >>>= 8
                     a2 = mem64[stack + frame.s + _E4_GCX]
                     t0 += a2
                     a2 = mem64[stack + frame.s + _E4_RDX]
                     a2 *= a3
-                    if_arch aarch64
-                    asr @a2, @a2, 8
-                    elseif_arch x86_64
-                    sar @a2, 8
-                    end
+                    a2 >>>= 8
                     t0 -= a2
                     mem64[stack + frame.s + _E4_ROX] = t0
 
@@ -4852,20 +4417,12 @@ exact_sdf_render_vp:
                     t1 = mem64[stack + frame.s + _E4_DUY]
                     t1 *= a1
                     t0 += t1
-                    if_arch aarch64
-                    asr @t0, @t0, 8
-                    elseif_arch x86_64
-                    sar @t0, 8
-                    end
+                    t0 >>>= 8
                     a2 = mem64[stack + frame.s + _E4_GCY]
                     t0 += a2
                     a2 = mem64[stack + frame.s + _E4_RDY]
                     a2 *= a3
-                    if_arch aarch64
-                    asr @a2, @a2, 8
-                    elseif_arch x86_64
-                    sar @a2, 8
-                    end
+                    a2 >>>= 8
                     t0 -= a2
                     mem64[stack + frame.s + _E4_ROY] = t0
 
@@ -4874,20 +4431,12 @@ exact_sdf_render_vp:
                     t1 = mem64[stack + frame.s + _E4_DUZ]
                     t1 *= a1
                     t0 += t1
-                    if_arch aarch64
-                    asr @t0, @t0, 8
-                    elseif_arch x86_64
-                    sar @t0, 8
-                    end
+                    t0 >>>= 8
                     a2 = mem64[stack + frame.s + _E4_GCZ]
                     t0 += a2
                     a2 = mem64[stack + frame.s + _E4_RDZ]
                     a2 *= a3
-                    if_arch aarch64
-                    asr @a2, @a2, 8
-                    elseif_arch x86_64
-                    sar @a2, 8
-                    end
+                    a2 >>>= 8
                     t0 -= a2
                     mem64[stack + frame.s + _E4_ROZ] = t0
 
@@ -5069,31 +4618,19 @@ exact_sdf_render_vp:
 
                                 a0 = mem64[stack + frame.s + _E4_RDX]
                                 a0 *= a2
-                                if_arch aarch64
-                                asr @a0, @a0, 16
-                                elseif_arch x86_64
-                                sar @a0, 16
-                                end
+                                a0 >>>= 16
                                 t0 = mem64[stack + frame.s + _E4_ROX]
                                 t0 += a0
                                 mem64[stack + frame.s + _E4_GX] = t0
                                 a0 = mem64[stack + frame.s + _E4_RDY]
                                 a0 *= a2
-                                if_arch aarch64
-                                asr @a0, @a0, 16
-                                elseif_arch x86_64
-                                sar @a0, 16
-                                end
+                                a0 >>>= 16
                                 t0 = mem64[stack + frame.s + _E4_ROY]
                                 t0 += a0
                                 mem64[stack + frame.s + _E4_GY] = t0
                                 a0 = mem64[stack + frame.s + _E4_RDZ]
                                 a0 *= a2
-                                if_arch aarch64
-                                asr @a0, @a0, 16
-                                elseif_arch x86_64
-                                sar @a0, 16
-                                end
+                                a0 >>>= 16
                                 t0 = mem64[stack + frame.s + _E4_ROZ]
                                 t0 += a0
                                 mem64[stack + frame.s + _E4_GZ] = t0
@@ -5101,11 +4638,7 @@ exact_sdf_render_vp:
                                 // B^3 macro distance lookup
                                 a4 = mem32[g + ExactSdf.b_mask]
                                 a0 = mem64[stack + frame.s + _E4_GX]
-                                if_arch aarch64
-                                asr @a0, @a0, 11
-                                elseif_arch x86_64
-                                sar @a0, 11
-                                end
+                                a0 >>>= 11
                                 if a0 <s 0 then
                                     a0 = 0
                                 end
@@ -5113,11 +4646,7 @@ exact_sdf_render_vp:
                                     a0 = a4
                                 end
                                 a1 = mem64[stack + frame.s + _E4_GY]
-                                if_arch aarch64
-                                asr @a1, @a1, 11
-                                elseif_arch x86_64
-                                sar @a1, 11
-                                end
+                                a1 >>>= 11
                                 if a1 <s 0 then
                                     a1 = 0
                                 end
@@ -5125,11 +4654,7 @@ exact_sdf_render_vp:
                                     a1 = a4
                                 end
                                 a3 = mem64[stack + frame.s + _E4_GZ]
-                                if_arch aarch64
-                                asr @a3, @a3, 11
-                                elseif_arch x86_64
-                                sar @a3, 11
-                                end
+                                a3 >>>= 11
                                 if a3 <s 0 then
                                     a3 = 0
                                 end
@@ -5209,31 +4734,19 @@ exact_sdf_render_vp:
                                                 mem64[stack + frame.s + _E4_MARCH_T] = a2
                                                 a0 = mem64[stack + frame.s + _E4_RDX]
                                                 a0 *= a2
-                                                if_arch aarch64
-                                                asr @a0, @a0, 16
-                                                elseif_arch x86_64
-                                                sar @a0, 16
-                                                end
+                                                a0 >>>= 16
                                                 t0 = mem64[stack + frame.s + _E4_ROX]
                                                 t0 += a0
                                                 mem64[stack + frame.s + _E4_GX] = t0
                                                 a0 = mem64[stack + frame.s + _E4_RDY]
                                                 a0 *= a2
-                                                if_arch aarch64
-                                                asr @a0, @a0, 16
-                                                elseif_arch x86_64
-                                                sar @a0, 16
-                                                end
+                                                a0 >>>= 16
                                                 t0 = mem64[stack + frame.s + _E4_ROY]
                                                 t0 += a0
                                                 mem64[stack + frame.s + _E4_GY] = t0
                                                 a0 = mem64[stack + frame.s + _E4_RDZ]
                                                 a0 *= a2
-                                                if_arch aarch64
-                                                asr @a0, @a0, 16
-                                                elseif_arch x86_64
-                                                sar @a0, 16
-                                                end
+                                                a0 >>>= 16
                                                 t0 = mem64[stack + frame.s + _E4_ROZ]
                                                 t0 += a0
                                                 mem64[stack + frame.s + _E4_GZ] = t0
@@ -5253,11 +4766,7 @@ exact_sdf_render_vp:
                                     end
                                     movi @a1, 192
                                     r0 *= a1
-                                    if_arch aarch64
-                                    asr @r0, @r0, 8
-                                    elseif_arch x86_64
-                                    sar @r0, 8
-                                    end
+                                    r0 >>>= 8
                                     if r0 <s 28 then
                                         r0 = 28
                                     end
@@ -5348,11 +4857,7 @@ exact_sdf_render_vp:
                             t1 = mem64[stack + frame.s + _E4_RDZ]
                             t0 *= t1
                             a0 += t0
-                            if_arch aarch64
-                            asr @a0, @a0, 16
-                            elseif_arch x86_64
-                            sar @a0, 16
-                            end
+                            a0 >>>= 16
                             if a0 <s 0 then
                                 a0 = -a0    // |ndf| in 0..4096
                             end
@@ -5521,29 +5026,17 @@ exact_sdf_render_vp:
                             a1 = mem64[stack + frame.s + _E4_NX]
                             t1 = 5
                             a1 *= t1
-                            if_arch aarch64
-                            asr @a1, @a1, 5
-                            elseif_arch x86_64
-                            sar @a1, 5
-                            end
+                            a1 >>>= 5
                             t0 = mem64[stack + frame.s + _E4_GX]
                             a1 += t0
                             a2 = mem64[stack + frame.s + _E4_NY]
                             a2 *= t1
-                            if_arch aarch64
-                            asr @a2, @a2, 5
-                            elseif_arch x86_64
-                            sar @a2, 5
-                            end
+                            a2 >>>= 5
                             t0 = mem64[stack + frame.s + _E4_GY]
                             a2 += t0
                             a3 = mem64[stack + frame.s + _E4_NZ]
                             a3 *= t1
-                            if_arch aarch64
-                            asr @a3, @a3, 5
-                            elseif_arch x86_64
-                            sar @a3, 5
-                            end
+                            a3 >>>= 5
                             t0 = mem64[stack + frame.s + _E4_GZ]
                             a3 += t0
                             a0 = g
@@ -5575,11 +5068,7 @@ exact_sdf_render_vp:
                             movi @t1, 2580
                             t0 *= t1
                             a0 += t0
-                            if_arch aarch64
-                            asr @a0, @a0, 12
-                            elseif_arch x86_64
-                            sar @a0, 12
-                            end
+                            a0 >>>= 12
                             a2 = a0
                             a2 += 1200
                             if a2 <s 0 then

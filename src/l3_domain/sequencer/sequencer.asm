@@ -121,14 +121,6 @@ contract seq_mod_count
     stack_net 0
 end
 
-contract _seq_sext32
-    inputs    abi.arg0
-    outputs   abi.ret0
-    clobbers  abi.t0, abi.t1, flags
-    stack_max 0
-    stack_net 0
-end
-
 contract _seq_clamp_u8
     inputs    abi.arg0
     outputs   abi.ret0
@@ -234,22 +226,6 @@ seq_mod_count:
     do
         let r0 @ abi.ret0
         r0 = SEQ_MOD_COUNT
-        ret
-    end
-
-// _seq_sext32(arg0=u32_in_u64) -> ret0=i64
-align 4
-_seq_sext32:
-    do
-        let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-        r0 := a0
-        movi @t0, 0x80000000
-        t1 = r0
-        t1 &= t0
-        if t1 ~= 0 then
-            movi @t0, 0xFFFFFFFF00000000
-            r0 |= t0
-        end
         ret
     end
 
@@ -528,12 +504,8 @@ _seq_eval_strip:
 
                 if t1 ~= 0 then
                     // Compute progress t = (frame_idx - start_frame) / (end_frame - start_frame)
-                    a0 = mem32[stp + SeqStrip.start_frame]
-                    invoke _seq_sext32
-                    py = r0
-                    a0 = mem32[stp + SeqStrip.end_frame]
-                    invoke _seq_sext32
-                    px = r0
+                    py = smem32[stp + SeqStrip.start_frame]
+                    px = smem32[stp + SeqStrip.end_frame]
 
                     t0 = fidx
                     t0 -= py
@@ -754,14 +726,11 @@ seq_eval_frame_rgba8:
 
                                         a0 = mem32[t0 + SeqStrip.channel]
                                         if a0 == chan then
-                                            a0 = mem32[t0 + SeqStrip.start_frame]
-                                            invoke _seq_sext32
-                                            mem64[stack + frame.st_start] = r0
+                                            a0 = smem32[t0 + SeqStrip.start_frame]
+                                            mem64[stack + frame.st_start] = a0
 
                                             t0 = mem64[stack + frame.stp]
-                                            a0 = mem32[t0 + SeqStrip.end_frame]
-                                            invoke _seq_sext32
-                                            t1 = r0
+                                            t1 = smem32[t0 + SeqStrip.end_frame]
                                             t0 = mem64[stack + frame.st_start]
 
                                             if fidx >=s t0 then
@@ -1093,10 +1062,8 @@ seq_export_otio:
                         ok &= r0
 
                         t0 = mem64[stack + frame.stp]
-                        a0 = mem32[t0 + SeqStrip.start_frame]
-                        invoke _seq_sext32
-                        mem64[stack + frame.st_start] = r0
-                        a1 = r0
+                        a1 = smem32[t0 + SeqStrip.start_frame]
+                        mem64[stack + frame.st_start] = a1
                         a0 = bbp
                         invoke iou.bb_push_i64_dec
                         ok &= r0
@@ -1123,10 +1090,8 @@ seq_export_otio:
                         ok &= r0
 
                         t0 = mem64[stack + frame.stp]
-                        a0 = mem32[t0 + SeqStrip.end_frame]
-                        invoke _seq_sext32
-                        mem64[stack + frame.st_end] = r0
-                        t1 = r0
+                        t1 = smem32[t0 + SeqStrip.end_frame]
+                        mem64[stack + frame.st_end] = t1
                         t0 = mem64[stack + frame.st_start]
                         if t1 >s t0 then
                             t1 -= t0

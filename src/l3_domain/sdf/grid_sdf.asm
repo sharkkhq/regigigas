@@ -652,11 +652,7 @@ _gsdf_pt_tri_d2_bary:
             t1 = mem64[stack + frame.s + _G1_APZ]
             t0 *= t1
             a0 += t0
-            if_arch aarch64
-                asr @a0, @a0, 8
-            elseif_arch x86_64
-                sar @a0, 8
-            end
+            a0 >>>= 8
             mem64[stack + frame.s + _G1_D1] = a0
 
             a0 = mem64[stack + frame.s + _G1_ACX]
@@ -670,11 +666,7 @@ _gsdf_pt_tri_d2_bary:
             t1 = mem64[stack + frame.s + _G1_APZ]
             t0 *= t1
             a0 += t0
-            if_arch aarch64
-                asr @a0, @a0, 8
-            elseif_arch x86_64
-                sar @a0, 8
-            end
+            a0 >>>= 8
             mem64[stack + frame.s + _G1_D2] = a0
 
             t0 = mem64[stack + frame.s + _G1_D1]
@@ -718,11 +710,7 @@ _gsdf_pt_tri_d2_bary:
                 t1 = mem64[stack + frame.s + _G1_BPZ]
                 t0 *= t1
                 a0 += t0
-                if_arch aarch64
-                    asr @a0, @a0, 8
-                elseif_arch x86_64
-                    sar @a0, 8
-                end
+                a0 >>>= 8
                 mem64[stack + frame.s + _G1_D3] = a0
 
                 a0 = mem64[stack + frame.s + _G1_ACX]
@@ -736,11 +724,7 @@ _gsdf_pt_tri_d2_bary:
                 t1 = mem64[stack + frame.s + _G1_BPZ]
                 t0 *= t1
                 a0 += t0
-                if_arch aarch64
-                    asr @a0, @a0, 8
-                elseif_arch x86_64
-                    sar @a0, 8
-                end
+                a0 >>>= 8
                 mem64[stack + frame.s + _G1_D4] = a0
 
                 t0 = mem64[stack + frame.s + _G1_D3]
@@ -785,33 +769,21 @@ _gsdf_pt_tri_d2_bary:
                                 mem64[stack + frame.s + _G1_VQ] = a2
                                 a0 = mem64[stack + frame.s + _G1_ABX]
                                 a0 *= a2
-                                if_arch aarch64
-                                    asr @a0, @a0, 12
-                                elseif_arch x86_64
-                                    sar @a0, 12
-                                end
+                                a0 >>>= 12
                                 t0 = mem64[ap + 0]
                                 t0 += a0
                                 mem64[stack + frame.s + _G1_QX] = t0
 
                                 a0 = mem64[stack + frame.s + _G1_ABY]
                                 a0 *= a2
-                                if_arch aarch64
-                                    asr @a0, @a0, 12
-                                elseif_arch x86_64
-                                    sar @a0, 12
-                                end
+                                a0 >>>= 12
                                 t0 = mem64[ap + 8]
                                 t0 += a0
                                 mem64[stack + frame.s + _G1_QY] = t0
 
                                 a0 = mem64[stack + frame.s + _G1_ABZ]
                                 a0 *= a2
-                                if_arch aarch64
-                                    asr @a0, @a0, 12
-                                elseif_arch x86_64
-                                    sar @a0, 12
-                                end
+                                a0 >>>= 12
                                 t0 = mem64[ap + 16]
                                 t0 += a0
                                 mem64[stack + frame.s + _G1_QZ] = t0
@@ -849,11 +821,7 @@ _gsdf_pt_tri_d2_bary:
                 t1 = mem64[stack + frame.s + _G1_CPZ]
                 t0 *= t1
                 a0 += t0
-                if_arch aarch64
-                    asr @a0, @a0, 8
-                elseif_arch x86_64
-                    sar @a0, 8
-                end
+                a0 >>>= 8
                 mem64[stack + frame.s + _G1_D5] = a0
 
                 a0 = mem64[stack + frame.s + _G1_ACX]
@@ -867,11 +835,7 @@ _gsdf_pt_tri_d2_bary:
                 t1 = mem64[stack + frame.s + _G1_CPZ]
                 t0 *= t1
                 a0 += t0
-                if_arch aarch64
-                    asr @a0, @a0, 8
-                elseif_arch x86_64
-                    sar @a0, 8
-                end
+                a0 >>>= 8
                 mem64[stack + frame.s + _G1_D6] = a0
 
                 t0 = mem64[stack + frame.s + _G1_D6]
@@ -916,33 +880,21 @@ _gsdf_pt_tri_d2_bary:
                                 mem64[stack + frame.s + _G1_WQ] = a2
                                 a0 = mem64[stack + frame.s + _G1_ACX]
                                 a0 *= a2
-                                if_arch aarch64
-                                    asr @a0, @a0, 12
-                                elseif_arch x86_64
-                                    sar @a0, 12
-                                end
+                                a0 >>>= 12
                                 t0 = mem64[ap + 0]
                                 t0 += a0
                                 mem64[stack + frame.s + _G1_QX] = t0
 
                                 a0 = mem64[stack + frame.s + _G1_ACY]
                                 a0 *= a2
-                                if_arch aarch64
-                                    asr @a0, @a0, 12
-                                elseif_arch x86_64
-                                    sar @a0, 12
-                                end
+                                a0 >>>= 12
                                 t0 = mem64[ap + 8]
                                 t0 += a0
                                 mem64[stack + frame.s + _G1_QY] = t0
 
                                 a0 = mem64[stack + frame.s + _G1_ACZ]
                                 a0 *= a2
-                                if_arch aarch64
-                                    asr @a0, @a0, 12
-                                elseif_arch x86_64
-                                    sar @a0, 12
-                                end
+                                a0 >>>= 12
                                 t0 = mem64[ap + 16]
                                 t0 += a0
                                 mem64[stack + frame.s + _G1_QZ] = t0
@@ -988,11 +940,7 @@ _gsdf_pt_tri_d2_bary:
                                 t0 = mem64[pbp + 0]
                                 a0 -= t0
                                 a0 *= a2
-                                if_arch aarch64
-                                    asr @a0, @a0, 12
-                                elseif_arch x86_64
-                                    sar @a0, 12
-                                end
+                                a0 >>>= 12
                                 t0 += a0
                                 mem64[stack + frame.s + _G1_QX] = t0
 
@@ -1000,11 +948,7 @@ _gsdf_pt_tri_d2_bary:
                                 t0 = mem64[pbp + 8]
                                 a0 -= t0
                                 a0 *= a2
-                                if_arch aarch64
-                                    asr @a0, @a0, 12
-                                elseif_arch x86_64
-                                    sar @a0, 12
-                                end
+                                a0 >>>= 12
                                 t0 += a0
                                 mem64[stack + frame.s + _G1_QY] = t0
 
@@ -1012,11 +956,7 @@ _gsdf_pt_tri_d2_bary:
                                 t0 = mem64[pbp + 16]
                                 a0 -= t0
                                 a0 *= a2
-                                if_arch aarch64
-                                    asr @a0, @a0, 12
-                                elseif_arch x86_64
-                                    sar @a0, 12
-                                end
+                                a0 >>>= 12
                                 t0 += a0
                                 mem64[stack + frame.s + _G1_QZ] = t0
                                 t0 = 1
@@ -1079,11 +1019,7 @@ _gsdf_pt_tri_d2_bary:
                     t0 = mem64[stack + frame.s + _G1_ACX]
                     t0 *= a3
                     a0 += t0
-                    if_arch aarch64
-                        asr @a0, @a0, 12
-                    elseif_arch x86_64
-                        sar @a0, 12
-                    end
+                    a0 >>>= 12
                     t0 = mem64[ap + 0]
                     t0 += a0
                     mem64[stack + frame.s + _G1_QX] = t0
@@ -1093,11 +1029,7 @@ _gsdf_pt_tri_d2_bary:
                     t0 = mem64[stack + frame.s + _G1_ACY]
                     t0 *= a3
                     a0 += t0
-                    if_arch aarch64
-                        asr @a0, @a0, 12
-                    elseif_arch x86_64
-                        sar @a0, 12
-                    end
+                    a0 >>>= 12
                     t0 = mem64[ap + 8]
                     t0 += a0
                     mem64[stack + frame.s + _G1_QY] = t0
@@ -1107,11 +1039,7 @@ _gsdf_pt_tri_d2_bary:
                     t0 = mem64[stack + frame.s + _G1_ACZ]
                     t0 *= a3
                     a0 += t0
-                    if_arch aarch64
-                        asr @a0, @a0, 12
-                    elseif_arch x86_64
-                        sar @a0, 12
-                    end
+                    a0 >>>= 12
                     t0 = mem64[ap + 16]
                     t0 += a0
                     mem64[stack + frame.s + _G1_QZ] = t0
@@ -1470,11 +1398,7 @@ sdf_grid_build_zslab:
                         if t1 <s t0 then
                             t0 = t1
                         end
-                        if_arch aarch64
-                            asr @t0, @t0, 6
-                        elseif_arch x86_64
-                            sar @t0, 6
-                        end
+                        t0 >>>= 6
                         t1 = mem64[stack + frame.s + _G2_PAD]
                         t0 -= t1
                         a0 = t0                         // tri_iz0
@@ -1488,11 +1412,7 @@ sdf_grid_build_zslab:
                         if t1 >s t0 then
                             t0 = t1
                         end
-                        if_arch aarch64
-                            asr @t0, @t0, 6
-                        elseif_arch x86_64
-                            sar @t0, 6
-                        end
+                        t0 >>>= 6
                         t1 = mem64[stack + frame.s + _G2_PAD]
                         t0 += t1                        // tri_iz1
 
@@ -1920,11 +1840,7 @@ sdf_grid_build_zslab:
                         if t1 <s t0 then
                             t0 = t1
                         end
-                        if_arch aarch64
-                            asr @t0, @t0, 6
-                        elseif_arch x86_64
-                            sar @t0, 6
-                        end
+                        t0 >>>= 6
                         t1 = mem64[stack + frame.s + _G2_PAD]
                         t0 -= t1
                         if t0 <s 1 then
@@ -1948,11 +1864,7 @@ sdf_grid_build_zslab:
                         if t1 >s t0 then
                             t0 = t1
                         end
-                        if_arch aarch64
-                            asr @t0, @t0, 6
-                        elseif_arch x86_64
-                            sar @t0, 6
-                        end
+                        t0 >>>= 6
                         t1 = mem64[stack + frame.s + _G2_PAD]
                         t0 += t1
                         if t0 <s 1 then
@@ -1976,11 +1888,7 @@ sdf_grid_build_zslab:
                         if t1 <s t0 then
                             t0 = t1
                         end
-                        if_arch aarch64
-                            asr @t0, @t0, 6
-                        elseif_arch x86_64
-                            sar @t0, 6
-                        end
+                        t0 >>>= 6
                         t1 = mem64[stack + frame.s + _G2_PAD]
                         t0 -= t1
                         if t0 <s 1 then
@@ -2004,11 +1912,7 @@ sdf_grid_build_zslab:
                         if t1 >s t0 then
                             t0 = t1
                         end
-                        if_arch aarch64
-                            asr @t0, @t0, 6
-                        elseif_arch x86_64
-                            sar @t0, 6
-                        end
+                        t0 >>>= 6
                         t1 = mem64[stack + frame.s + _G2_PAD]
                         t0 += t1
                         if t0 <s 1 then
@@ -2032,11 +1936,7 @@ sdf_grid_build_zslab:
                         if t1 <s t0 then
                             t0 = t1
                         end
-                        if_arch aarch64
-                            asr @t0, @t0, 6
-                        elseif_arch x86_64
-                            sar @t0, 6
-                        end
+                        t0 >>>= 6
                         t1 = mem64[stack + frame.s + _G2_PAD]
                         t0 -= t1
                         if t0 <s 1 then
@@ -2060,11 +1960,7 @@ sdf_grid_build_zslab:
                         if t1 >s t0 then
                             t0 = t1
                         end
-                        if_arch aarch64
-                            asr @t0, @t0, 6
-                        elseif_arch x86_64
-                            sar @t0, 6
-                        end
+                        t0 >>>= 6
                         t1 = mem64[stack + frame.s + _G2_PAD]
                         t0 += t1
                         if t0 <s 1 then
@@ -2137,11 +2033,7 @@ sdf_grid_build_zslab:
                                     a3 = mem64[stack + frame.s + _G2_NZ]
                                     a2 *= a3
                                     a0 += a2
-                                    if_arch aarch64
-                                        asr @a0, @a0, 12
-                                    elseif_arch x86_64
-                                        sar @a0, 12
-                                    end
+                                    a0 >>>= 12
                                     if a0 <s 0 then
                                         a0 = -a0
                                     end
@@ -2249,17 +2141,9 @@ sdf_grid_build_zslab:
                                                         a3 -= t1
                                                         a3 *= a1
                                                         t0 += a3
-                                                        if_arch aarch64
-                                                            asr @t0, @t0, 12
-                                                        elseif_arch x86_64
-                                                            sar @t0, 12
-                                                        end
+                                                        t0 >>>= 12
                                                         t0 += t1
-                                                        if_arch aarch64
-                                                            asr @t0, @t0, 12
-                                                        elseif_arch x86_64
-                                                            sar @t0, 12
-                                                        end
+                                                        t0 >>>= 12
                                                         t1 = mem64[stack + frame.s + _G2_TEX_W]
                                                         t1 -= 1
                                                         t0 &= t1
@@ -2273,17 +2157,9 @@ sdf_grid_build_zslab:
                                                         a3 -= t1
                                                         a3 *= a1
                                                         t0 += a3
-                                                        if_arch aarch64
-                                                            asr @t0, @t0, 12
-                                                        elseif_arch x86_64
-                                                            sar @t0, 12
-                                                        end
+                                                        t0 >>>= 12
                                                         t0 += t1
-                                                        if_arch aarch64
-                                                            asr @t0, @t0, 12
-                                                        elseif_arch x86_64
-                                                            sar @t0, 12
-                                                        end
+                                                        t0 >>>= 12
                                                         t1 = mem64[stack + frame.s + _G2_TEX_H]
                                                         t1 -= 1
                                                         t0 &= t1
@@ -2344,11 +2220,7 @@ sdf_grid_build_zslab:
                                                         a0 = t0
                                                         a1 = mem64[stack + frame.s + _G2_INVK128]
                                                         a0 *= a1
-                                                        if_arch aarch64
-                                                            asr @a0, @a0, 8
-                                                        elseif_arch x86_64
-                                                            sar @a0, 8
-                                                        end
+                                                        a0 >>>= 8
                                                         a2 = a0
                                                         a2 += 128
                                                         t0 = mem64[stack + frame.s + _G2_VOXOFF]
@@ -2864,13 +2736,7 @@ _gsdf_sample_vox_dist:
             t0 &= 7
             r0 |= t0
             r0 <<= 1
-            r0 = mem16[t1 + r0]
-            r0 <<= 48
-            if_arch aarch64
-                asr @r0, @r0, 48
-            elseif_arch x86_64
-                sar @r0, 48
-            end
+            r0 = smem16[t1 + r0]
         end
         ret
     end
@@ -3010,99 +2876,35 @@ sdf_grid_sample:
                             base += sv1
 
                             t1 = mem64[stack + frame.s + _G3_FX]
-                            a0 = mem16[base + 0]
-                            a0 <<= 48
-                            if_arch aarch64
-                                asr @a0, @a0, 48
-                            elseif_arch x86_64
-                                sar @a0, 48
-                            end
-                            a1 = mem16[base + 2]
-                            a1 <<= 48
-                            if_arch aarch64
-                                asr @a1, @a1, 48
-                            elseif_arch x86_64
-                                sar @a1, 48
-                            end
+                            a0 = smem16[base + 0]
+                            a1 = smem16[base + 2]
                             a1 -= a0
                             a1 *= t1
-                            if_arch aarch64
-                                asr @a1, @a1, 8
-                            elseif_arch x86_64
-                                sar @a1, 8
-                            end
+                            a1 >>>= 8
                             a1 += a0
                             mem64[stack + frame.s + _G3_C00] = a1
 
-                            a0 = mem16[base + 16]
-                            a0 <<= 48
-                            if_arch aarch64
-                                asr @a0, @a0, 48
-                            elseif_arch x86_64
-                                sar @a0, 48
-                            end
-                            a1 = mem16[base + 18]
-                            a1 <<= 48
-                            if_arch aarch64
-                                asr @a1, @a1, 48
-                            elseif_arch x86_64
-                                sar @a1, 48
-                            end
+                            a0 = smem16[base + 16]
+                            a1 = smem16[base + 18]
                             a1 -= a0
                             a1 *= t1
-                            if_arch aarch64
-                                asr @a1, @a1, 8
-                            elseif_arch x86_64
-                                sar @a1, 8
-                            end
+                            a1 >>>= 8
                             a1 += a0
                             mem64[stack + frame.s + _G3_C10] = a1
 
-                            a0 = mem16[base + 128]
-                            a0 <<= 48
-                            if_arch aarch64
-                                asr @a0, @a0, 48
-                            elseif_arch x86_64
-                                sar @a0, 48
-                            end
-                            a1 = mem16[base + 130]
-                            a1 <<= 48
-                            if_arch aarch64
-                                asr @a1, @a1, 48
-                            elseif_arch x86_64
-                                sar @a1, 48
-                            end
+                            a0 = smem16[base + 128]
+                            a1 = smem16[base + 130]
                             a1 -= a0
                             a1 *= t1
-                            if_arch aarch64
-                                asr @a1, @a1, 8
-                            elseif_arch x86_64
-                                sar @a1, 8
-                            end
+                            a1 >>>= 8
                             a1 += a0
                             mem64[stack + frame.s + _G3_C01] = a1
 
-                            a0 = mem16[base + 144]
-                            a0 <<= 48
-                            if_arch aarch64
-                                asr @a0, @a0, 48
-                            elseif_arch x86_64
-                                sar @a0, 48
-                            end
-                            a1 = mem16[base + 146]
-                            a1 <<= 48
-                            if_arch aarch64
-                                asr @a1, @a1, 48
-                            elseif_arch x86_64
-                                sar @a1, 48
-                            end
+                            a0 = smem16[base + 144]
+                            a1 = smem16[base + 146]
                             a1 -= a0
                             a1 *= t1
-                            if_arch aarch64
-                                asr @a1, @a1, 8
-                            elseif_arch x86_64
-                                sar @a1, 8
-                            end
+                            a1 >>>= 8
                             a1 += a0
                             mem64[stack + frame.s + _G3_C11] = a1
 
@@ -3111,33 +2913,21 @@ sdf_grid_sample:
                             a0 = mem64[stack + frame.s + _G3_C10]
                             a0 -= sv0
                             a0 *= t1
-                            if_arch aarch64
-                                asr @a0, @a0, 8
-                            elseif_arch x86_64
-                                sar @a0, 8
-                            end
+                            a0 >>>= 8
                             sv0 += a0
 
                             sv1 = mem64[stack + frame.s + _G3_C01]
                             a0 = mem64[stack + frame.s + _G3_C11]
                             a0 -= sv1
                             a0 *= t1
-                            if_arch aarch64
-                                asr @a0, @a0, 8
-                            elseif_arch x86_64
-                                sar @a0, 8
-                            end
+                            a0 >>>= 8
                             sv1 += a0
 
                             t1 = mem64[stack + frame.s + _G3_FZ]
                             r0 = sv1
                             r0 -= sv0
                             r0 *= t1
-                            if_arch aarch64
-                                asr @r0, @r0, 8
-                            elseif_arch x86_64
-                                sar @r0, 8
-                            end
+                            r0 >>>= 8
                             r0 += sv0
                         end
                         a0 = 0
@@ -3167,11 +2957,7 @@ sdf_grid_sample:
                 r0 -= sv0
                 t1 = mem64[stack + frame.s + _G3_FX]
                 r0 *= t1
-                if_arch aarch64
-                    asr @r0, @r0, 8
-                elseif_arch x86_64
-                    sar @r0, 8
-                end
+                r0 >>>= 8
                 r0 += sv0
                 mem64[stack + frame.s + _G3_C00] = r0
 
@@ -3192,11 +2978,7 @@ sdf_grid_sample:
                 r0 -= sv0
                 t1 = mem64[stack + frame.s + _G3_FX]
                 r0 *= t1
-                if_arch aarch64
-                    asr @r0, @r0, 8
-                elseif_arch x86_64
-                    sar @r0, 8
-                end
+                r0 >>>= 8
                 r0 += sv0
                 mem64[stack + frame.s + _G3_C10] = r0
 
@@ -3217,11 +2999,7 @@ sdf_grid_sample:
                 r0 -= sv0
                 t1 = mem64[stack + frame.s + _G3_FX]
                 r0 *= t1
-                if_arch aarch64
-                    asr @r0, @r0, 8
-                elseif_arch x86_64
-                    sar @r0, 8
-                end
+                r0 >>>= 8
                 r0 += sv0
                 mem64[stack + frame.s + _G3_C01] = r0
 
@@ -3244,11 +3022,7 @@ sdf_grid_sample:
                 r0 -= sv0
                 t1 = mem64[stack + frame.s + _G3_FX]
                 r0 *= t1
-                if_arch aarch64
-                    asr @r0, @r0, 8
-                elseif_arch x86_64
-                    sar @r0, 8
-                end
+                r0 >>>= 8
                 r0 += sv0
                 mem64[stack + frame.s + _G3_C11] = r0
 
@@ -3257,33 +3031,21 @@ sdf_grid_sample:
                 a0 = mem64[stack + frame.s + _G3_C10]
                 a0 -= sv0
                 a0 *= t1
-                if_arch aarch64
-                    asr @a0, @a0, 8
-                elseif_arch x86_64
-                    sar @a0, 8
-                end
+                a0 >>>= 8
                 sv0 += a0
 
                 sv1 = mem64[stack + frame.s + _G3_C01]
                 a0 = mem64[stack + frame.s + _G3_C11]
                 a0 -= sv1
                 a0 *= t1
-                if_arch aarch64
-                    asr @a0, @a0, 8
-                elseif_arch x86_64
-                    sar @a0, 8
-                end
+                a0 >>>= 8
                 sv1 += a0
 
                 t1 = mem64[stack + frame.s + _G3_FZ]
                 r0 = sv1
                 r0 -= sv0
                 r0 *= t1
-                if_arch aarch64
-                    asr @r0, @r0, 8
-                elseif_arch x86_64
-                    sar @r0, 8
-                end
+                r0 >>>= 8
                 r0 += sv0
             end
         end
@@ -3638,11 +3400,7 @@ sdf_grid_render_vp:
                     a2 = mem64[stack + frame.s + _G4_GCX]
                     t0 += a2
                     a2 = mem64[stack + frame.s + _G4_RDX]
-                    if_arch aarch64
-                        asr @a2, @a2, 8
-                    elseif_arch x86_64
-                        sar @a2, 8
-                    end
+                    a2 >>>= 8
                     movi @a3, 220
                     a2 *= a3
                     t0 -= a2
@@ -3656,11 +3414,7 @@ sdf_grid_render_vp:
                     a2 = mem64[stack + frame.s + _G4_GCY]
                     t0 += a2
                     a2 = mem64[stack + frame.s + _G4_RDY]
-                    if_arch aarch64
-                        asr @a2, @a2, 8
-                    elseif_arch x86_64
-                        sar @a2, 8
-                    end
+                    a2 >>>= 8
                     movi @a3, 220
                     a2 *= a3
                     t0 -= a2
@@ -3674,11 +3428,7 @@ sdf_grid_render_vp:
                     a2 = mem64[stack + frame.s + _G4_GCZ]
                     t0 += a2
                     a2 = mem64[stack + frame.s + _G4_RDZ]
-                    if_arch aarch64
-                        asr @a2, @a2, 8
-                    elseif_arch x86_64
-                        sar @a2, 8
-                    end
+                    a2 >>>= 8
                     movi @a3, 220
                     a2 *= a3
                     t0 -= a2
@@ -3857,55 +3607,31 @@ sdf_grid_render_vp:
 
                                 a0 = mem64[stack + frame.s + _G4_RDX]
                                 a0 *= a2
-                                if_arch aarch64
-                                    asr @a0, @a0, 16
-                                elseif_arch x86_64
-                                    sar @a0, 16
-                                end
+                                a0 >>>= 16
                                 t0 = mem64[stack + frame.s + _G4_ROX]
                                 t0 += a0
                                 mem64[stack + frame.s + _G4_GX] = t0
 
                                 a0 = mem64[stack + frame.s + _G4_RDY]
                                 a0 *= a2
-                                if_arch aarch64
-                                    asr @a0, @a0, 16
-                                elseif_arch x86_64
-                                    sar @a0, 16
-                                end
+                                a0 >>>= 16
                                 t0 = mem64[stack + frame.s + _G4_ROY]
                                 t0 += a0
                                 mem64[stack + frame.s + _G4_GY] = t0
 
                                 a0 = mem64[stack + frame.s + _G4_RDZ]
                                 a0 *= a2
-                                if_arch aarch64
-                                    asr @a0, @a0, 16
-                                elseif_arch x86_64
-                                    sar @a0, 16
-                                end
+                                a0 >>>= 16
                                 t0 = mem64[stack + frame.s + _G4_ROZ]
                                 t0 += a0
                                 mem64[stack + frame.s + _G4_GZ] = t0
 
                                 a0 = mem64[stack + frame.s + _G4_GX]
-                                if_arch aarch64
-                                    asr @a0, @a0, 11
-                                elseif_arch x86_64
-                                    sar @a0, 11
-                                end
+                                a0 >>>= 11
                                 a1 = mem64[stack + frame.s + _G4_GY]
-                                if_arch aarch64
-                                    asr @a1, @a1, 11
-                                elseif_arch x86_64
-                                    sar @a1, 11
-                                end
+                                a1 >>>= 11
                                 a3 = mem64[stack + frame.s + _G4_GZ]
-                                if_arch aarch64
-                                    asr @a3, @a3, 11
-                                elseif_arch x86_64
-                                    sar @a3, 11
-                                end
+                                a3 >>>= 11
                                 if a0 <s 0 then
                                     a0 = 0
                                 end
@@ -3959,31 +3685,19 @@ sdf_grid_render_vp:
                                             mem64[stack + frame.s + _G4_MARCH_T] = t0
                                             a0 = mem64[stack + frame.s + _G4_RDX]
                                             a0 *= t0
-                                            if_arch aarch64
-                                                asr @a0, @a0, 16
-                                            elseif_arch x86_64
-                                                sar @a0, 16
-                                            end
+                                            a0 >>>= 16
                                             a1 = mem64[stack + frame.s + _G4_ROX]
                                             a1 += a0
                                             mem64[stack + frame.s + _G4_GX] = a1
                                             a0 = mem64[stack + frame.s + _G4_RDY]
                                             a0 *= t0
-                                            if_arch aarch64
-                                                asr @a0, @a0, 16
-                                            elseif_arch x86_64
-                                                sar @a0, 16
-                                            end
+                                            a0 >>>= 16
                                             a1 = mem64[stack + frame.s + _G4_ROY]
                                             a1 += a0
                                             mem64[stack + frame.s + _G4_GY] = a1
                                             a0 = mem64[stack + frame.s + _G4_RDZ]
                                             a0 *= t0
-                                            if_arch aarch64
-                                                asr @a0, @a0, 16
-                                            elseif_arch x86_64
-                                                sar @a0, 16
-                                            end
+                                            a0 >>>= 16
                                             a1 = mem64[stack + frame.s + _G4_ROZ]
                                             a1 += a0
                                             mem64[stack + frame.s + _G4_GZ] = a1
@@ -3994,11 +3708,7 @@ sdf_grid_render_vp:
                                     end
                                     movi @a1, 192
                                     r0 *= a1
-                                    if_arch aarch64
-                                        asr @r0, @r0, 8
-                                    elseif_arch x86_64
-                                        sar @r0, 8
-                                    end
+                                    r0 >>>= 8
                                     if r0 <s 28 then
                                         r0 = 28
                                     end
@@ -4141,29 +3851,17 @@ sdf_grid_render_vp:
                         a1 = mem64[stack + frame.s + _G4_NX]
                         t1 = 3
                         a1 *= t1
-                        if_arch aarch64
-                            asr @a1, @a1, 5
-                        elseif_arch x86_64
-                            sar @a1, 5
-                        end
+                        a1 >>>= 5
                         t0 = mem64[stack + frame.s + _G4_GX]
                         a1 += t0
                         a2 = mem64[stack + frame.s + _G4_NY]
                         a2 *= t1
-                        if_arch aarch64
-                            asr @a2, @a2, 5
-                        elseif_arch x86_64
-                            sar @a2, 5
-                        end
+                        a2 >>>= 5
                         t0 = mem64[stack + frame.s + _G4_GY]
                         a2 += t0
                         a3 = mem64[stack + frame.s + _G4_NZ]
                         a3 *= t1
-                        if_arch aarch64
-                            asr @a3, @a3, 5
-                        elseif_arch x86_64
-                            sar @a3, 5
-                        end
+                        a3 >>>= 5
                         t0 = mem64[stack + frame.s + _G4_GZ]
                         a3 += t0
                         a0 = g
@@ -4181,29 +3879,17 @@ sdf_grid_render_vp:
                         a1 = mem64[stack + frame.s + _G4_NX]
                         t1 = 7
                         a1 *= t1
-                        if_arch aarch64
-                            asr @a1, @a1, 5
-                        elseif_arch x86_64
-                            sar @a1, 5
-                        end
+                        a1 >>>= 5
                         t0 = mem64[stack + frame.s + _G4_GX]
                         a1 += t0
                         a2 = mem64[stack + frame.s + _G4_NY]
                         a2 *= t1
-                        if_arch aarch64
-                            asr @a2, @a2, 5
-                        elseif_arch x86_64
-                            sar @a2, 5
-                        end
+                        a2 >>>= 5
                         t0 = mem64[stack + frame.s + _G4_GY]
                         a2 += t0
                         a3 = mem64[stack + frame.s + _G4_NZ]
                         a3 *= t1
-                        if_arch aarch64
-                            asr @a3, @a3, 5
-                        elseif_arch x86_64
-                            sar @a3, 5
-                        end
+                        a3 >>>= 5
                         t0 = mem64[stack + frame.s + _G4_GZ]
                         a3 += t0
                         a0 = g
@@ -4221,29 +3907,17 @@ sdf_grid_render_vp:
                         a1 = mem64[stack + frame.s + _G4_NX]
                         t1 = 7
                         a1 *= t1
-                        if_arch aarch64
-                            asr @a1, @a1, 4
-                        elseif_arch x86_64
-                            sar @a1, 4
-                        end
+                        a1 >>>= 4
                         t0 = mem64[stack + frame.s + _G4_GX]
                         a1 += t0
                         a2 = mem64[stack + frame.s + _G4_NY]
                         a2 *= t1
-                        if_arch aarch64
-                            asr @a2, @a2, 4
-                        elseif_arch x86_64
-                            sar @a2, 4
-                        end
+                        a2 >>>= 4
                         t0 = mem64[stack + frame.s + _G4_GY]
                         a2 += t0
                         a3 = mem64[stack + frame.s + _G4_NZ]
                         a3 *= t1
-                        if_arch aarch64
-                            asr @a3, @a3, 4
-                        elseif_arch x86_64
-                            sar @a3, 4
-                        end
+                        a3 >>>= 4
                         t0 = mem64[stack + frame.s + _G4_GZ]
                         a3 += t0
                         a0 = g
@@ -4283,11 +3957,7 @@ sdf_grid_render_vp:
                         movi @t1, 2580
                         t0 *= t1
                         a0 += t0
-                        if_arch aarch64
-                            asr @a0, @a0, 12
-                        elseif_arch x86_64
-                            sar @a0, 12
-                        end
+                        a0 >>>= 12
                         a2 = a0
                         a2 += 1100
                         if a2 <s 0 then
@@ -4307,11 +3977,7 @@ sdf_grid_render_vp:
                         t0 *= t1
                         a0 += t0
                         a0 = -a0
-                        if_arch aarch64
-                            asr @a0, @a0, 16
-                        elseif_arch x86_64
-                            sar @a0, 16
-                        end
+                        a0 >>>= 16
                         if a0 <s 0 then
                             a0 = 0
                         end
