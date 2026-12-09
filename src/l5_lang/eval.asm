@@ -915,18 +915,15 @@ _cur_skip_ws:
         t0 = mem64[cur + EvalCur.pos]
         while t0 <u len do
             t1 = mem8[src + t0]
-            if t1 == ' ' then
+            match t1
+            when ' ', 9, 13 then
                 t0 += 1
-            elseif t1 == 9 then
-                t0 += 1
-            elseif t1 == 13 then
-                t0 += 1
-            elseif t1 == 10 then
+            when 10 then
                 t0 += 1
                 t1 = mem32[cur + EvalCur.line]
                 t1 += 1
                 mem32[cur + EvalCur.line] = t1:32
-            elseif t1 == '#' then
+            when '#' then
                 while t0 <u len do
                     t1 = mem8[src + t0]
                     t0 += 1
@@ -937,7 +934,7 @@ _cur_skip_ws:
                         break
                     end
                 end
-            elseif t1 == '/' then
+            when '/' then
                 t1 = t0
                 t1 += 1
                 if t1 <u len then
@@ -1292,7 +1289,8 @@ _eval_expr:
                     end
                     a0 = mem64[cur + EvalCur.src]
                     t1 = mem8[a0 + t0]
-                    if t1 == '(' then
+                    match t1
+                    when '(' then
                         if pdepth >=u 16 then
                             t0 = abi0.REGI_ERR_PARSE
                             mem64[stack + frame.err_s] = t0
@@ -1309,7 +1307,7 @@ _eval_expr:
                         mem8[a0 + otop] = a1
                         otop += 1
                         pdepth += 1
-                    elseif t1 == '-' then
+                    when '-' then
                         mem64[stack + frame.saved_pos] = t0
                         t0 += 1
                         mem64[cur + EvalCur.pos] = t0
@@ -1344,7 +1342,7 @@ _eval_expr:
                             mem64[cur + EvalCur.pos] = t0
                             break
                         end
-                    elseif t1 == '+' then
+                    when '+' then
                         mem64[stack + frame.saved_pos] = t0
                         t0 += 1
                         mem64[cur + EvalCur.pos] = t0
@@ -1420,7 +1418,8 @@ _eval_expr:
                     end
                     a0 = mem64[cur + EvalCur.src]
                     t1 = mem8[a0 + t0]
-                    if t1 == ')' then
+                    match t1
+                    when ')' then
                         if pdepth == 0 then
                             // Belongs to outer call like box((1+2), 3, 4) — stop without consuming!
                             break
@@ -1434,9 +1433,10 @@ _eval_expr:
                             t0 -= 1
                             t1 = mem8[a0 + t0]
                             otop -= 1
-                            if t1 == '(' then
+                            match t1
+                            when '(' then
                                 break
-                            elseif t1 == 'n' then
+                            when 'n' then
                                 if vtop <u 1 then
                                     t0 = abi0.REGI_ERR_PARSE
                                     mem64[stack + frame.err_s] = t0
@@ -1467,11 +1467,12 @@ _eval_expr:
                                 a2 += t0
                                 a0 = mem64[a2]
                                 a1 = mem64[a2 + 8]
-                                if t1 == '+' then
+                                match t1
+                                when '+' then
                                     invoke fm.f64_add
-                                elseif t1 == '-' then
+                                when '-' then
                                     invoke fm.f64_sub
-                                elseif t1 == '*' then
+                                when '*' then
                                     invoke fm.f64_mul
                                 else
                                     invoke fm.f64_div
@@ -1488,7 +1489,7 @@ _eval_expr:
                         if t0 ~= 0 then
                             break
                         end
-                    elseif t1 == '+' then
+                    when '+', '-' then
                         t0 += 1
                         mem64[cur + EvalCur.pos] = t0
                         mem64[stack + frame.cur_op] = t1
@@ -1515,11 +1516,12 @@ _eval_expr:
                             a2 += t0
                             a0 = mem64[a2]
                             a1 = mem64[a2 + 8]
-                            if t1 == '+' then
+                            match t1
+                            when '+' then
                                 invoke fm.f64_add
-                            elseif t1 == '-' then
+                            when '-' then
                                 invoke fm.f64_sub
-                            elseif t1 == '*' then
+                            when '*' then
                                 invoke fm.f64_mul
                             else
                                 invoke fm.f64_div
@@ -1545,7 +1547,7 @@ _eval_expr:
                         mem8[a0 + otop] = t1
                         otop += 1
                         break
-                    elseif t1 == '-' then
+                    when '*', '/' then
                         t0 += 1
                         mem64[cur + EvalCur.pos] = t0
                         mem64[stack + frame.cur_op] = t1
@@ -1554,64 +1556,8 @@ _eval_expr:
                             t0 = otop
                             t0 -= 1
                             t1 = mem8[a0 + t0]
-                            if t1 == '(' then
-                                break
-                            elseif t1 == 'n' then
-                                break
-                            end
-                            otop -= 1
-                            if vtop <u 2 then
-                                t0 = abi0.REGI_ERR_PARSE
-                                mem64[stack + frame.err_s] = t0
-                                break
-                            end
-                            addr_stack @a2, frame.val_stk
-                            t0 = vtop
-                            t0 -= 2
-                            t0 <<= 3
-                            a2 += t0
-                            a0 = mem64[a2]
-                            a1 = mem64[a2 + 8]
-                            if t1 == '+' then
-                                invoke fm.f64_add
-                            elseif t1 == '-' then
-                                invoke fm.f64_sub
-                            elseif t1 == '*' then
-                                invoke fm.f64_mul
-                            else
-                                invoke fm.f64_div
-                            end
-                            vtop -= 1
-                            addr_stack @a2, frame.val_stk
-                            t0 = vtop
-                            t0 -= 1
-                            t0 <<= 3
-                            mem64[a2 + t0] = r0
-                        end
-                        t0 = mem64[stack + frame.err_s]
-                        if t0 ~= 0 then
-                            break
-                        end
-                        if otop >=u 32 then
-                            t0 = abi0.REGI_ERR_PARSE
-                            mem64[stack + frame.err_s] = t0
-                            break
-                        end
-                        addr_stack @a0, frame.op_stk
-                        t1 = mem64[stack + frame.cur_op]
-                        mem8[a0 + otop] = t1
-                        otop += 1
-                        break
-                    elseif t1 == '*' then
-                        t0 += 1
-                        mem64[cur + EvalCur.pos] = t0
-                        mem64[stack + frame.cur_op] = t1
-                        while otop >u 0 do
-                            addr_stack @a0, frame.op_stk
-                            t0 = otop
-                            t0 -= 1
-                            t1 = mem8[a0 + t0]
-                            if t1 == '*' then
+                            match t1
+                            when '*' then
                                 otop -= 1
                                 if vtop <u 2 then
                                     t0 = abi0.REGI_ERR_PARSE
@@ -1632,76 +1578,7 @@ _eval_expr:
                                 t0 -= 1
                                 t0 <<= 3
                                 mem64[a2 + t0] = r0
-                            elseif t1 == '/' then
-                                otop -= 1
-                                if vtop <u 2 then
-                                    t0 = abi0.REGI_ERR_PARSE
-                                    mem64[stack + frame.err_s] = t0
-                                    break
-                                end
-                                addr_stack @a2, frame.val_stk
-                                t0 = vtop
-                                t0 -= 2
-                                t0 <<= 3
-                                a2 += t0
-                                a0 = mem64[a2]
-                                a1 = mem64[a2 + 8]
-                                invoke fm.f64_div
-                                vtop -= 1
-                                addr_stack @a2, frame.val_stk
-                                t0 = vtop
-                                t0 -= 1
-                                t0 <<= 3
-                                mem64[a2 + t0] = r0
-                            else
-                                break
-                            end
-                        end
-                        t0 = mem64[stack + frame.err_s]
-                        if t0 ~= 0 then
-                            break
-                        end
-                        if otop >=u 32 then
-                            t0 = abi0.REGI_ERR_PARSE
-                            mem64[stack + frame.err_s] = t0
-                            break
-                        end
-                        addr_stack @a0, frame.op_stk
-                        t1 = mem64[stack + frame.cur_op]
-                        mem8[a0 + otop] = t1
-                        otop += 1
-                        break
-                    elseif t1 == '/' then
-                        t0 += 1
-                        mem64[cur + EvalCur.pos] = t0
-                        mem64[stack + frame.cur_op] = t1
-                        while otop >u 0 do
-                            addr_stack @a0, frame.op_stk
-                            t0 = otop
-                            t0 -= 1
-                            t1 = mem8[a0 + t0]
-                            if t1 == '*' then
-                                otop -= 1
-                                if vtop <u 2 then
-                                    t0 = abi0.REGI_ERR_PARSE
-                                    mem64[stack + frame.err_s] = t0
-                                    break
-                                end
-                                addr_stack @a2, frame.val_stk
-                                t0 = vtop
-                                t0 -= 2
-                                t0 <<= 3
-                                a2 += t0
-                                a0 = mem64[a2]
-                                a1 = mem64[a2 + 8]
-                                invoke fm.f64_mul
-                                vtop -= 1
-                                addr_stack @a2, frame.val_stk
-                                t0 = vtop
-                                t0 -= 1
-                                t0 <<= 3
-                                mem64[a2 + t0] = r0
-                            elseif t1 == '/' then
+                            when '/' then
                                 otop -= 1
                                 if vtop <u 2 then
                                     t0 = abi0.REGI_ERR_PARSE
@@ -1786,11 +1663,12 @@ _eval_expr:
                         a2 += t0
                         a0 = mem64[a2]
                         a1 = mem64[a2 + 8]
-                        if t1 == '+' then
+                        match t1
+                        when '+' then
                             invoke fm.f64_add
-                        elseif t1 == '-' then
+                        when '-' then
                             invoke fm.f64_sub
-                        elseif t1 == '*' then
+                        when '*' then
                             invoke fm.f64_mul
                         else
                             invoke fm.f64_div
@@ -1918,7 +1796,8 @@ _eval_make_sdf_prim:
             invoke mem.zero
             mem64[dfp + tv.DistanceField.op_tape_ptr] = opp
 
-            if kind == 0 then
+            match kind
+            when 0 then
                 // torus(R=v0, r=v1)
                 t0 = tv.FOP_PRIM_TORUS
                 mem16[opp + tv.FieldOp.opcode] = t0
@@ -1934,7 +1813,7 @@ _eval_make_sdf_prim:
                 a1 = mem64[stack + frame.v1]
                 invoke fm.f64_add
                 mem64[stack + frame.ext] = r0
-            elseif kind == 1 then
+            when 1 then
                 // ellipsoid(rx=v0, ry=v1, rz=v2)
                 t0 = tv.FOP_PRIM_ELLIPSOID
                 mem16[opp + tv.FieldOp.opcode] = t0
@@ -1956,7 +1835,7 @@ _eval_make_sdf_prim:
                 a1 = mem64[stack + frame.v2]
                 invoke fm.f64_max
                 mem64[stack + frame.ext] = r0
-            elseif kind == 2 then
+            when 2 then
                 // helix(R=v0, pitch=v1, turns=v2, tube=0.22*R)
                 t0 = tv.FOP_PRIM_HELIX
                 mem16[opp + tv.FieldOp.opcode] = t0
@@ -1987,7 +1866,7 @@ _eval_make_sdf_prim:
                 a1 = mem64[stack + frame.v0]
                 invoke fm.f64_max
                 mem64[stack + frame.ext] = r0
-            elseif kind == 3 then
+            when 3 then
                 // sdf_blend(R=v0, r=v1, k=v2): Torus(R, r) smooth-unioned with Sphere(0.75*R)
                 t0 = tv.FOP_PRIM_TORUS
                 mem16[opp + 0 + tv.FieldOp.opcode] = t0
@@ -3202,7 +3081,8 @@ _eval_make_m7_prim:
             mem64[stack + frame.v1] = a3
             mem64[stack + frame.v2] = a4
 
-            if kind == 0 then
+            match kind
+            when 0 then
                 // stroke_ribbon(len=v0, amp=v1, rad=v2): 9-pt variable-pressure 3D wave Drawing stroke!
                 a0 = mp
                 movi @a1, 512
@@ -3301,7 +3181,7 @@ _eval_make_m7_prim:
                     a1 = mp
                     invoke drw.drawing_stroke_to_mesh
                 end
-            elseif kind == 1 then
+            when 1 then
                 // stroke_loop(R=v0, rad=v1, wave=v2): 12-pt closed genus-1 Drawing loop!
                 a0 = mp
                 movi @a1, 512
@@ -3372,7 +3252,7 @@ _eval_make_m7_prim:
                     a1 = mp
                     invoke drw.drawing_stroke_to_mesh
                 end
-            elseif kind == 3 then
+            when 3 then
                 // stroke_fill(radius=v0, thick=v1): 12-pt closed filled Drawing slab via drw.drawing_fill_to_mesh!
                 a0 = mem64[stack + frame.v0]
                 movi @a1, fm.F64_EPS
@@ -3886,10 +3766,11 @@ eval_script:
 
                 a0 = mem64[curp + EvalCur.src]
                 t1 = mem8[a0 + t0]
-                if t1 == ';' then
+                match t1
+                when ';' then
                     t0 += 1
                     mem64[curp + EvalCur.pos] = t0
-                elseif t1 == '?' then
+                when '?' then
                     // ==== Query Statement: ?observe() | ?lint() | ?clearance(A, B) ====
                     t0 += 1
                     mem64[curp + EvalCur.pos] = t0
@@ -4040,10 +3921,11 @@ eval_script:
                             invoke bb.push_bytes
                             t0 = mem64[stack + frame.arg_v0]
                             a0 = outb
-                            if t0 == em.CONTACT_TOUCHING then
+                            match t0
+                            when em.CONTACT_TOUCHING then
                                 addr @a1, s_obs_touch
                                 a2 = 15
-                            elseif t0 == em.CONTACT_OVERLAPPING then
+                            when em.CONTACT_OVERLAPPING then
                                 addr @a1, s_obs_over
                                 a2 = 18
                             else
@@ -4504,11 +4386,12 @@ eval_script:
                                             break
                                         end
                                         t0 = mem64[stack + frame.arg_cnt]
-                                        if t0 == 0 then
+                                        match t0
+                                        when 0 then
                                             mem64[stack + frame.arg_v0] = r0
-                                        elseif t0 == 1 then
+                                        when 1 then
                                             mem64[stack + frame.arg_v1] = r0
-                                        elseif t0 == 2 then
+                                        when 2 then
                                             mem64[stack + frame.arg_v2] = r0
                                         end
                                         t0 += 1
@@ -5380,17 +5263,12 @@ eval_script:
                                                     t1 = 0
                                                     while t0 <u a1 do
                                                         a2 = mem8[a0 + t0]
-                                                        if a2 == 'x' then
+                                                        match a2
+                                                        when 'x', 'X' then
                                                             t1 |= em.ALIGN_X
-                                                        elseif a2 == 'X' then
-                                                            t1 |= em.ALIGN_X
-                                                        elseif a2 == 'y' then
+                                                        when 'y', 'Y' then
                                                             t1 |= em.ALIGN_Y
-                                                        elseif a2 == 'Y' then
-                                                            t1 |= em.ALIGN_Y
-                                                        elseif a2 == 'z' then
-                                                            t1 |= em.ALIGN_Z
-                                                        elseif a2 == 'Z' then
+                                                        when 'z', 'Z' then
                                                             t1 |= em.ALIGN_Z
                                                         end
                                                         t0 += 1
@@ -5777,11 +5655,12 @@ eval_script:
                                                         break
                                                     end
                                                     t0 = mem64[stack + frame.arg_cnt]
-                                                    if t0 == 0 then
+                                                    match t0
+                                                    when 0 then
                                                         mem64[stack + frame.arg_v0] = r0
-                                                    elseif t0 == 1 then
+                                                    when 1 then
                                                         mem64[stack + frame.arg_v1] = r0
-                                                    elseif t0 == 2 then
+                                                    when 2 then
                                                         mem64[stack + frame.arg_v2] = r0
                                                     end
                                                     t0 += 1

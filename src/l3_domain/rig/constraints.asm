@@ -1,10 +1,10 @@
 // src/l3_domain/rig/constraints.asm — Layer 3: Full 29-Type Rigging Constraint Stack Evaluator
-// Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, src/l3_domain/rig/armature.asm
+// Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, std/gfx/math3d_f64.asm
 // Regions: rodata, text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
-import "l3_domain/rig/armature.asm" as rig
+import "std/gfx/math3d_f64.asm" as m3d
 
 // ---- Canonical 29 Active Blender Constraint Type IDs (1..29) ----
 CON_COPY_LOCATION    = 1
@@ -93,6 +93,9 @@ struct Xform, layout=c
     sz: u64                             // +72
 end
 assert Xform.SIZE == 80
+assert Xform.qy - Xform.qx == m3d.Quat.y
+assert Xform.qz - Xform.qx == m3d.Quat.z
+assert Xform.qw - Xform.qx == m3d.Quat.w
 
 // ---- Constraint Specification Record (128 bytes = 2 cache lines) ----
 struct ConstraintSpec, layout=c
@@ -161,31 +164,7 @@ contract _con_clamp01
     stack_net 0
 end
 
-contract _con_quat_norm
-    inputs    abi.arg0
-    outputs   none
-    clobbers  abi.volatile, flags
-    stack_max 384
-    stack_net 0
-end
-
 contract _con_quat_nlerp
-    inputs    abi.arg0, abi.arg1, abi.arg2
-    outputs   none
-    clobbers  abi.volatile, flags
-    stack_max 512
-    stack_net 0
-end
-
-contract _con_quat_mul
-    inputs    abi.arg0, abi.arg1, abi.arg2
-    outputs   none
-    clobbers  abi.volatile, flags
-    stack_max 512
-    stack_net 0
-end
-
-contract _con_quat_rot_vec3
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.volatile, flags
@@ -388,44 +367,6 @@ _con_clamp01:
         ret
     end
 
-// ---- Helper: _con_quat_norm(arg0=*quat_xyzw) ----
-// Adapts Xform (qx,qy,qz,qw) layout to rig.Quat (w,x,y,z) and delegates to rig.quat_norm.
-align 4
-_con_quat_norm:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1
-        let t0 @ abi.t0
-        frame save abi.lr, abi.s0, locals(rq: u8[32]), align 16
-            let qp @ abi.s0
-            qp = a0
-
-            addr_stack @t0, frame.rq
-            a0 = mem64[qp + 24]
-            mem64[t0 + rig.Quat.w] = a0
-            a0 = mem64[qp + 0]
-            mem64[t0 + rig.Quat.x] = a0
-            a0 = mem64[qp + 8]
-            mem64[t0 + rig.Quat.y] = a0
-            a0 = mem64[qp + 16]
-            mem64[t0 + rig.Quat.z] = a0
-
-            addr_stack @a0, frame.rq
-            addr_stack @a1, frame.rq
-            invoke rig.quat_norm
-
-            addr_stack @t0, frame.rq
-            a0 = mem64[t0 + rig.Quat.x]
-            mem64[qp + 0] = a0
-            a0 = mem64[t0 + rig.Quat.y]
-            mem64[qp + 8] = a0
-            a0 = mem64[t0 + rig.Quat.z]
-            mem64[qp + 16] = a0
-            a0 = mem64[t0 + rig.Quat.w]
-            mem64[qp + 24] = a0
-        end
-        ret
-    end
-
 // ---- Helper: _con_quat_nlerp(arg0=*quat_dst, arg1=*quat_tgt, arg2=infl) ----
 // Shortest-path normalized linear interpolation of unit quaternions.
 align 4
@@ -526,80 +467,8 @@ _con_quat_nlerp:
 
             // Normalize result
             a0 = qd
-            invoke _con_quat_norm
-        end
-        ret
-    end
-
-// ---- Helper: _con_quat_mul(arg0=*qa_xyzw, arg1=*qb_xyzw, arg2=*qout_xyzw) ----
-// Hamilton product qout = qa * qb (aliasing-safe) via rig.quat_mul.
-align 4
-_con_quat_mul:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let t0 @ abi.t0, t1 @ abi.t1
-        frame save abi.lr, abi.s0, locals(ra: u8[32], rb: u8[32]), align 16
-            let qo @ abi.s0
-            qo = a2
-
-            addr_stack @t0, frame.ra
-            t1 = mem64[a0 + 24]
-            mem64[t0 + rig.Quat.w] = t1
-            t1 = mem64[a0 + 0]
-            mem64[t0 + rig.Quat.x] = t1
-            t1 = mem64[a0 + 8]
-            mem64[t0 + rig.Quat.y] = t1
-            t1 = mem64[a0 + 16]
-            mem64[t0 + rig.Quat.z] = t1
-
-            addr_stack @t0, frame.rb
-            t1 = mem64[a1 + 24]
-            mem64[t0 + rig.Quat.w] = t1
-            t1 = mem64[a1 + 0]
-            mem64[t0 + rig.Quat.x] = t1
-            t1 = mem64[a1 + 8]
-            mem64[t0 + rig.Quat.y] = t1
-            t1 = mem64[a1 + 16]
-            mem64[t0 + rig.Quat.z] = t1
-
-            addr_stack @a0, frame.ra
-            addr_stack @a1, frame.rb
-            addr_stack @a2, frame.ra
-            invoke rig.quat_mul
-
-            addr_stack @t0, frame.ra
-            t1 = mem64[t0 + rig.Quat.x]
-            mem64[qo + 0] = t1
-            t1 = mem64[t0 + rig.Quat.y]
-            mem64[qo + 8] = t1
-            t1 = mem64[t0 + rig.Quat.z]
-            mem64[qo + 16] = t1
-            t1 = mem64[t0 + rig.Quat.w]
-            mem64[qo + 24] = t1
-        end
-        ret
-    end
-
-// ---- Helper: _con_quat_rot_vec3(arg0=*q_xyzw, arg1=*Vec3f64 v, arg2=*Vec3f64 out) ----
-// Rotates v by unit quaternion q via rig.quat_rotate_vec3.
-align 4
-_con_quat_rot_vec3:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let t0 @ abi.t0, t1 @ abi.t1
-        frame save abi.lr, locals(rq: u8[32]), align 16
-            addr_stack @t0, frame.rq
-            t1 = mem64[a0 + 24]
-            mem64[t0 + rig.Quat.w] = t1
-            t1 = mem64[a0 + 0]
-            mem64[t0 + rig.Quat.x] = t1
-            t1 = mem64[a0 + 8]
-            mem64[t0 + rig.Quat.y] = t1
-            t1 = mem64[a0 + 16]
-            mem64[t0 + rig.Quat.z] = t1
-
-            a0 = t0
-            invoke rig.quat_rotate_vec3
+            a1 = qd
+            invoke m3d.quat_normalize
         end
         ret
     end
@@ -855,7 +724,8 @@ _con_quat_from_basis:
 
             // Normalize to guarantee unit norm
             a0 = qo
-            invoke _con_quat_norm
+            a1 = qo
+            invoke m3d.quat_normalize
         end
         ret
     end
@@ -1744,21 +1614,22 @@ _con_eval_child_of:
                 mem64[stack + frame.sv + 16] = r0
 
                 // rv = rotate(target.quat, sv)
-                a0 = tgt
-                a0 += Xform.qx
-                addr_stack @a1, frame.sv
-                addr_stack @a2, frame.rv
-                invoke _con_quat_rot_vec3
+                addr_stack @a0, frame.rv
+                a1 = tgt
+                a1 += Xform.qx
+                addr_stack @a2, frame.sv
+                invoke m3d.quat_rotate_vec3
 
                 // wq = normalize(target.quat * owner.quat)
-                a0 = tgt
-                a0 += Xform.qx
-                a1 = own
-                a1 += Xform.qx
-                addr_stack @a2, frame.wq
-                invoke _con_quat_mul
                 addr_stack @a0, frame.wq
-                invoke _con_quat_norm
+                a1 = tgt
+                a1 += Xform.qx
+                a2 = own
+                a2 += Xform.qx
+                invoke m3d.quat_mul
+                addr_stack @a0, frame.wq
+                a1 = a0
+                invoke m3d.quat_normalize
 
                 // Blend position: owner.pos -> target.pos + rv
                 a0 = mem64[tgt + Xform.px]
@@ -2177,7 +2048,8 @@ constraint_eval:
                                                                                                     if knd == CON_LIMIT_ROTATION then
                                                                                                         a0 = own
                                                                                                         a0 += Xform.qx
-                                                                                                        invoke _con_quat_norm
+                                                                                                        a1 = a0
+                                                                                                        invoke m3d.quat_normalize
                                                                                                     end
                                                                                                     r0 = abi0.REGI_OK
                                                                                                 end

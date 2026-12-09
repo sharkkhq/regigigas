@@ -87,6 +87,22 @@ run_tests:
             addr_stack @a2, frame.q0
             invoke rig.quat_from_axis_angle
 
+            // Verify standardized (x, y, z, w) layout matching m3d.Quat: (0, 0, sin(pi/4), cos(pi/4))
+            addr_stack @t0, frame.q0
+            a0 = mem64[t0 + m3d.Quat.z]
+            movi @a1, 0x3FE6A09E667F3BCD        // sqrt(2)/2
+            invoke _near
+            if r0 == 0 then
+                r0 = 7
+            else
+            addr_stack @t0, frame.q0
+            a0 = mem64[t0 + m3d.Quat.w]
+            movi @a1, 0x3FE6A09E667F3BCD        // sqrt(2)/2
+            invoke _near
+            if r0 == 0 then
+                r0 = 8
+            else
+
             addr_stack @a0, frame.tv
             movi @t0, 0x4000000000000000        // 2.0
             mem64[a0 + 0] = t0
@@ -313,6 +329,8 @@ run_tests:
                     end
                     end
                 end
+            end
+            end
             end
         end
         ret

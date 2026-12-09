@@ -13,7 +13,6 @@ import "std/math_f64_bits.asm" as fb
 import "std/gfx/math3d_f64.asm" as m3d
 import "std/os/linux.asm" as linux
 import "l2_core/f64_ops.asm" as fm
-import "l3_domain/rig/armature.asm" as rig
 import "l3_domain/rig/constraints.asm" as con
 
 // ---- IEEE-754 f64 Test Constants ----
@@ -34,6 +33,7 @@ T_F64_TWENTY  = 0x4034000000000000      // 20.0
 T_F64_THIRTY  = 0x403E000000000000      // 30.0
 T_F64_NEG50   = 0xC049000000000000      // -50.0
 T_F64_HUNDRED = 0x4059000000000000      // 100.0
+T_F64_SQRT1_2 = 0x3FE6A09E667F3BCD      // sqrt(2)/2
 T_F64_TOL     = 0x3E112E0BE826D695      // 1e-9
 
 ehdr:
@@ -732,6 +732,59 @@ run_tests:
                 end
             end
 
+            // Child Of with non-identity 90-deg Z parent rotation: parent pos=(10,0,0), child pos=(1,0,0) -> world (10,1,0)
+            if fail == 0 then
+                a0 = own
+                invoke con.xform_identity
+                movi @t0, T_F64_ONE
+                mem64[own + con.Xform.px] = t0
+
+                a0 = tgt
+                invoke con.xform_identity
+                movi @t0, T_F64_TEN
+                mem64[tgt + con.Xform.px] = t0
+                movi @t0, T_F64_SQRT1_2
+                mem64[tgt + con.Xform.qz] = t0
+                mem64[tgt + con.Xform.qw] = t0
+
+                a0 = spc
+                invoke clear_spec
+                t0 = con.CON_CHILD_OF
+                mem32[spc + con.ConstraintSpec.kind] = t0
+                movi @t0, T_F64_ONE
+                mem64[spc + con.ConstraintSpec.influence] = t0
+                mem64[spc + con.ConstraintSpec.target_ptr] = tgt
+
+                a0 = own
+                a1 = spc
+                invoke con.constraint_eval
+                if r0 ~= abi0.REGI_OK then
+                    fail = 84
+                else
+                    a0 = mem64[own + con.Xform.px]
+                    movi @a1, T_F64_TEN
+                    invoke test_near
+                    if r0 == 0 then
+                        fail = 85
+                    end
+                    if fail == 0 then
+                        a0 = mem64[own + con.Xform.py]
+                        movi @a1, T_F64_ONE
+                        invoke test_near
+                        if r0 == 0 then
+                            fail = 86
+                        end
+                    end
+                    if fail == 0 then
+                        a0 = own
+                        invoke check_quat_unit
+                        if r0 == 0 then
+                            fail = 87
+                        end
+                    end
+                end
+            end
+
             if fail == 0 then
                 // Stretch To: owner at origin, target at (0, 0, 4.0), rest_len=1.0 -> sz=4.0, sx=0.5, sy=0.5
                 a0 = own
@@ -793,7 +846,6 @@ emit fb.text
 emit m3d.text
 emit linux.text
 emit fm.text
-emit rig.text
 emit con.text
 
 align 0x1000

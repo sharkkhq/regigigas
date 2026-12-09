@@ -1,12 +1,13 @@
 // src/l3_domain/rig/armature.asm — Layer 3: Armatures, Quaternions, Dual Quaternions, FK, DLS IK,
 //                                  Heat/Envelope Auto-Weights, LBS & Dual-Quaternion Skinning, & Shape Keys
-// Dependencies: src/l0_abi/core.asm, src/l2_core/{f64_ops,edit_mesh}.asm, std/mem.asm
+// Dependencies: src/l0_abi/core.asm, src/l2_core/{f64_ops,edit_mesh}.asm, std/mem.asm, std/gfx/math3d_f64.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "std/mem.asm" as mem
+import "std/gfx/math3d_f64.asm" as m3d
 
 RIG_F64_ZERO    = 0x0000000000000000
 RIG_F64_HALF    = 0x3FE0000000000000
@@ -20,29 +21,33 @@ RIG_F64_MAX_ANG = 0x3FD6666666666666        // 0.35 rad max IK step per iter
 SKIN_MODE_LBS   = 0
 SKIN_MODE_DQ    = 1
 
-// ---- Quaternion (32 B: w, x, y, z as IEEE-754 f64) ----
+// ---- Quaternion (32 B: x, y, z, w as IEEE-754 f64 — layout-identical to m3d.Quat) ----
 struct Quat, layout=c
-    w: u64                                  // +0
-    x: u64                                  // +8
-    y: u64                                  // +16
-    z: u64                                  // +24
+    x: u64                                  // +0
+    y: u64                                  // +8
+    z: u64                                  // +16
+    w: u64                                  // +24
 end
-assert Quat.SIZE == 32
+assert Quat.SIZE == m3d.Quat.SIZE
+assert Quat.x == m3d.Quat.x
+assert Quat.y == m3d.Quat.y
+assert Quat.z == m3d.Quat.z
+assert Quat.w == m3d.Quat.w
 
-// ---- Dual Quaternion (64 B: real qr + dual qd) ----
+// ---- Dual Quaternion (64 B: real qr + dual qd, each Quat x, y, z, w) ----
 struct DualQuat, layout=c
-    rw: u64                                 // +0
-    rx: u64                                 // +8
-    ry: u64                                 // +16
-    rz: u64                                 // +24
-    dw: u64                                 // +32
-    dx: u64                                 // +40
-    dy: u64                                 // +48
-    dz: u64                                 // +56
+    rx: u64                                 // +0
+    ry: u64                                 // +8
+    rz: u64                                 // +16
+    rw: u64                                 // +24
+    dx: u64                                 // +32
+    dy: u64                                 // +40
+    dz: u64                                 // +48
+    dw: u64                                 // +56
 end
 assert DualQuat.SIZE == 64
 
-// ---- Armature Bone (256 B: power-of-2 shift <<= 8) ----
+// ---- Armature Bone (264 B) ----
 struct Bone, layout=c
     parent_idx:      i32                    // +0   -1 for root, else parent < self
     collection_mask: u32                    // +4   hierarchical Bone Collection bitmask
@@ -51,10 +56,10 @@ struct Bone, layout=c
     rest_head:       u64[3]                 // +16  f64[3] rest head position
     rest_tail:       u64[3]                 // +40  f64[3] rest tail position
     pose_pos:        u64[3]                 // +64  f64[3] local pose translation delta
-    pose_rot:        u64[4]                 // +88  Quat (w,x,y,z) local pose rotation
+    pose_rot:        u64[4]                 // +88  Quat (x,y,z,w) local pose rotation
     world_head:      u64[3]                 // +120 f64[3] evaluated world head
     world_tail:      u64[3]                 // +144 f64[3] evaluated world tail
-    world_rot:       u64[4]                 // +168 Quat (w,x,y,z) evaluated world rotation
+    world_rot:       u64[4]                 // +168 Quat (x,y,z,w) evaluated world rotation
     skin_dq:         u64[8]                 // +200 DualQuat mapping rest -> posed world!
 end
 assert Bone.SIZE == 264                     // Wait: 200 + 64 = 264! Let's check: 256 if we pack? 264 is clean!
@@ -178,66 +183,32 @@ end
 
 region text
 
-// ---- 1. Quaternion & Dual Quaternion Math ----
+// ---- 1. Quaternion & Dual Quaternion Math (delegated to std/gfx/math3d_f64.asm) ----
 
 align 4
 quat_from_axis_angle:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
-        let t0 @ abi.t0
 
-        frame save abi.lr, abi.s0, abi.s1, locals(axn: u8[24], ha: u64, sh: u64), align 16
-            let axp @ abi.s0, outp @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            let axp @ abi.s0, ang @ abi.s1, outp @ abi.s2
             axp = a0
+            ang = a1
             outp = a2
 
-            // ha = angle * 0.5
-            a0 = a1
-            movi @a1, RIG_F64_HALF
-            invoke fm.f64_mul
-            mem64[stack + frame.ha] = r0
-
-            // Normalize axis
-            a0 = axp
-            addr_stack @a1, frame.axn
-            invoke fm.vec3_norm
+            invoke m3d.vec3_len
             a0 := r0
             movi @a1, RIG_F64_EPS
             invoke fm.f64_cmp_le
             if r0 ~= 0 then
-                movi @t0, RIG_F64_ONE
-                mem64[outp + Quat.w] = t0
-                t0 = 0
-                mem64[outp + Quat.x] = t0
-                mem64[outp + Quat.y] = t0
-                mem64[outp + Quat.z] = t0
+                a0 = outp
+                invoke m3d.quat_identity
             else
-                a0 = mem64[stack + frame.ha]
-                invoke fm.f64_cos
-                mem64[outp + Quat.w] = r0
-
-                a0 = mem64[stack + frame.ha]
-                invoke fm.f64_sin
-                mem64[stack + frame.sh] = r0
-
-                addr_stack @t0, frame.axn
-                a0 = mem64[t0 + 0]
-                a1 = mem64[stack + frame.sh]
-                invoke fm.f64_mul
-                mem64[outp + Quat.x] = r0
-
-                addr_stack @t0, frame.axn
-                a0 = mem64[t0 + 8]
-                a1 = mem64[stack + frame.sh]
-                invoke fm.f64_mul
-                mem64[outp + Quat.y] = r0
-
-                addr_stack @t0, frame.axn
-                a0 = mem64[t0 + 16]
-                a1 = mem64[stack + frame.sh]
-                invoke fm.f64_mul
-                mem64[outp + Quat.z] = r0
+                a0 = outp
+                a1 = axp
+                a2 = ang
+                invoke m3d.quat_from_axis_angle
             end
         end
         ret
@@ -247,133 +218,12 @@ align 4
 quat_mul:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0
         let t0 @ abi.t0
-
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(ow: u64, ox: u64, oy: u64, oz: u64, acc: u64), align 16
-            let qa @ abi.s0, qb @ abi.s1, outp @ abi.s2
-            qa = a0
-            qb = a1
-            outp = a2
-
-            // w = aw*bw - ax*bx - ay*by - az*bz
-            a0 = mem64[qa + Quat.w]
-            a1 = mem64[qb + Quat.w]
-            invoke fm.f64_mul
-            mem64[stack + frame.acc] = r0
-            a0 = mem64[qa + Quat.x]
-            a1 = mem64[qb + Quat.x]
-            invoke fm.f64_mul
-            a1 = r0
-            a0 = mem64[stack + frame.acc]
-            invoke fm.f64_sub
-            mem64[stack + frame.acc] = r0
-            a0 = mem64[qa + Quat.y]
-            a1 = mem64[qb + Quat.y]
-            invoke fm.f64_mul
-            a1 = r0
-            a0 = mem64[stack + frame.acc]
-            invoke fm.f64_sub
-            mem64[stack + frame.acc] = r0
-            a0 = mem64[qa + Quat.z]
-            a1 = mem64[qb + Quat.z]
-            invoke fm.f64_mul
-            a1 = r0
-            a0 = mem64[stack + frame.acc]
-            invoke fm.f64_sub
-            mem64[stack + frame.ow] = r0
-
-            // x = aw*bx + ax*bw + ay*bz - az*by
-            a0 = mem64[qa + Quat.w]
-            a1 = mem64[qb + Quat.x]
-            invoke fm.f64_mul
-            mem64[stack + frame.acc] = r0
-            a0 = mem64[qa + Quat.x]
-            a1 = mem64[qb + Quat.w]
-            invoke fm.f64_mul
-            a0 := r0
-            a1 = mem64[stack + frame.acc]
-            invoke fm.f64_add
-            mem64[stack + frame.acc] = r0
-            a0 = mem64[qa + Quat.y]
-            a1 = mem64[qb + Quat.z]
-            invoke fm.f64_mul
-            a0 := r0
-            a1 = mem64[stack + frame.acc]
-            invoke fm.f64_add
-            mem64[stack + frame.acc] = r0
-            a0 = mem64[qa + Quat.z]
-            a1 = mem64[qb + Quat.y]
-            invoke fm.f64_mul
-            a1 = r0
-            a0 = mem64[stack + frame.acc]
-            invoke fm.f64_sub
-            mem64[stack + frame.ox] = r0
-
-            // y = aw*by - ax*bz + ay*bw + az*bx
-            a0 = mem64[qa + Quat.w]
-            a1 = mem64[qb + Quat.y]
-            invoke fm.f64_mul
-            mem64[stack + frame.acc] = r0
-            a0 = mem64[qa + Quat.x]
-            a1 = mem64[qb + Quat.z]
-            invoke fm.f64_mul
-            a1 = r0
-            a0 = mem64[stack + frame.acc]
-            invoke fm.f64_sub
-            mem64[stack + frame.acc] = r0
-            a0 = mem64[qa + Quat.y]
-            a1 = mem64[qb + Quat.w]
-            invoke fm.f64_mul
-            a0 := r0
-            a1 = mem64[stack + frame.acc]
-            invoke fm.f64_add
-            mem64[stack + frame.acc] = r0
-            a0 = mem64[qa + Quat.z]
-            a1 = mem64[qb + Quat.x]
-            invoke fm.f64_mul
-            a0 := r0
-            a1 = mem64[stack + frame.acc]
-            invoke fm.f64_add
-            mem64[stack + frame.oy] = r0
-
-            // z = aw*bz + ax*by - ay*bx + az*bw
-            a0 = mem64[qa + Quat.w]
-            a1 = mem64[qb + Quat.z]
-            invoke fm.f64_mul
-            mem64[stack + frame.acc] = r0
-            a0 = mem64[qa + Quat.x]
-            a1 = mem64[qb + Quat.y]
-            invoke fm.f64_mul
-            a0 := r0
-            a1 = mem64[stack + frame.acc]
-            invoke fm.f64_add
-            mem64[stack + frame.acc] = r0
-            a0 = mem64[qa + Quat.y]
-            a1 = mem64[qb + Quat.x]
-            invoke fm.f64_mul
-            a1 = r0
-            a0 = mem64[stack + frame.acc]
-            invoke fm.f64_sub
-            mem64[stack + frame.acc] = r0
-            a0 = mem64[qa + Quat.z]
-            a1 = mem64[qb + Quat.w]
-            invoke fm.f64_mul
-            a0 := r0
-            a1 = mem64[stack + frame.acc]
-            invoke fm.f64_add
-            mem64[stack + frame.oz] = r0
-
-            t0 = mem64[stack + frame.ow]
-            mem64[outp + Quat.w] = t0
-            t0 = mem64[stack + frame.ox]
-            mem64[outp + Quat.x] = t0
-            t0 = mem64[stack + frame.oy]
-            mem64[outp + Quat.y] = t0
-            t0 = mem64[stack + frame.oz]
-            mem64[outp + Quat.z] = t0
-        end
-        ret
+        t0 = a2
+        a2 = a1
+        a1 = a0
+        a0 = t0
+        tail_invoke m3d.quat_mul
     end
 
 align 4
@@ -381,166 +231,53 @@ quat_norm:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0
-        let t0 @ abi.t0
 
-        frame save abi.lr, abi.s0, abi.s1, locals(n2: u64, nrm: u64), align 16
-            let qp @ abi.s0, outp @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            let qp @ abi.s0, outp @ abi.s1, nrm @ abi.s2
             qp = a0
             outp = a1
 
+            // ||q|| = sqrt(dot(q.xyz, q.xyz) + q.w^2)
+            a0 = qp
+            a1 = qp
+            invoke m3d.vec3_dot
+            nrm = r0
             a0 = mem64[qp + Quat.w]
             a1 = a0
             invoke fm.f64_mul
-            mem64[stack + frame.n2] = r0
-            a0 = mem64[qp + Quat.x]
-            a1 = a0
-            invoke fm.f64_mul
             a0 := r0
-            a1 = mem64[stack + frame.n2]
-            invoke fm.f64_add
-            mem64[stack + frame.n2] = r0
-            a0 = mem64[qp + Quat.y]
-            a1 = a0
-            invoke fm.f64_mul
-            a0 := r0
-            a1 = mem64[stack + frame.n2]
-            invoke fm.f64_add
-            mem64[stack + frame.n2] = r0
-            a0 = mem64[qp + Quat.z]
-            a1 = a0
-            invoke fm.f64_mul
-            a0 := r0
-            a1 = mem64[stack + frame.n2]
+            a1 = nrm
             invoke fm.f64_add
             a0 := r0
             invoke fm.f64_sqrt
-            mem64[stack + frame.nrm] = r0
+            nrm = r0
 
             a0 := r0
             movi @a1, RIG_F64_EPS
             invoke fm.f64_cmp_gt
             if r0 ~= 0 then
-                a0 = mem64[qp + Quat.w]
-                a1 = mem64[stack + frame.nrm]
-                invoke fm.f64_div
-                mem64[outp + Quat.w] = r0
-                a0 = mem64[qp + Quat.x]
-                a1 = mem64[stack + frame.nrm]
-                invoke fm.f64_div
-                mem64[outp + Quat.x] = r0
-                a0 = mem64[qp + Quat.y]
-                a1 = mem64[stack + frame.nrm]
-                invoke fm.f64_div
-                mem64[outp + Quat.y] = r0
-                a0 = mem64[qp + Quat.z]
-                a1 = mem64[stack + frame.nrm]
-                invoke fm.f64_div
-                mem64[outp + Quat.z] = r0
+                a0 = outp
+                a1 = qp
+                invoke m3d.quat_normalize
             else
-                movi @t0, RIG_F64_ONE
-                mem64[outp + Quat.w] = t0
-                t0 = 0
-                mem64[outp + Quat.x] = t0
-                mem64[outp + Quat.y] = t0
-                mem64[outp + Quat.z] = t0
+                a0 = outp
+                invoke m3d.quat_identity
             end
-            r0 = mem64[stack + frame.nrm]
+            r0 = nrm
         end
         ret
     end
 
-// Exact Rodrigues quaternion vector rotation: v' = v + 2*cross(q.xyz, cross(q.xyz, v) + w*v)
 align 4
 quat_rotate_vec3:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0
         let t0 @ abi.t0
-
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(qv: u8[24], tv: u8[24], uv: u8[24]), align 16
-            let qp @ abi.s0, vp @ abi.s1, outp @ abi.s2
-            qp = a0
-            vp = a1
-            outp = a2
-
-            // qv = (q.x, q.y, q.z)
-            addr_stack @t0, frame.qv
-            a0 = mem64[qp + Quat.x]
-            mem64[t0 + 0] = a0
-            a0 = mem64[qp + Quat.y]
-            mem64[t0 + 8] = a0
-            a0 = mem64[qp + Quat.z]
-            mem64[t0 + 16] = a0
-
-            // tv = 2 * cross(qv, v)
-            addr_stack @a0, frame.qv
-            a1 = vp
-            addr_stack @a2, frame.tv
-            invoke fm.vec3_cross
-            addr_stack @t0, frame.tv
-            a0 = mem64[t0 + 0]
-            movi @a1, RIG_F64_TWO
-            invoke fm.f64_mul
-            addr_stack @t0, frame.tv
-            mem64[t0 + 0] = r0
-            a0 = mem64[t0 + 8]
-            movi @a1, RIG_F64_TWO
-            invoke fm.f64_mul
-            addr_stack @t0, frame.tv
-            mem64[t0 + 8] = r0
-            a0 = mem64[t0 + 16]
-            movi @a1, RIG_F64_TWO
-            invoke fm.f64_mul
-            addr_stack @t0, frame.tv
-            mem64[t0 + 16] = r0
-
-            // uv = cross(qv, tv)
-            addr_stack @a0, frame.qv
-            addr_stack @a1, frame.tv
-            addr_stack @a2, frame.uv
-            invoke fm.vec3_cross
-
-            // out = v + w*tv + uv
-            addr_stack @t0, frame.tv
-            a0 = mem64[t0 + 0]
-            a1 = mem64[qp + Quat.w]
-            invoke fm.f64_mul
-            a0 := r0
-            a1 = mem64[vp + 0]
-            invoke fm.f64_add
-            addr_stack @t0, frame.uv
-            a0 := r0
-            a1 = mem64[t0 + 0]
-            invoke fm.f64_add
-            mem64[outp + 0] = r0
-
-            addr_stack @t0, frame.tv
-            a0 = mem64[t0 + 8]
-            a1 = mem64[qp + Quat.w]
-            invoke fm.f64_mul
-            a0 := r0
-            a1 = mem64[vp + 8]
-            invoke fm.f64_add
-            addr_stack @t0, frame.uv
-            a0 := r0
-            a1 = mem64[t0 + 8]
-            invoke fm.f64_add
-            mem64[outp + 8] = r0
-
-            addr_stack @t0, frame.tv
-            a0 = mem64[t0 + 16]
-            a1 = mem64[qp + Quat.w]
-            invoke fm.f64_mul
-            a0 := r0
-            a1 = mem64[vp + 16]
-            invoke fm.f64_add
-            addr_stack @t0, frame.uv
-            a0 := r0
-            a1 = mem64[t0 + 16]
-            invoke fm.f64_add
-            mem64[outp + 16] = r0
-        end
-        ret
+        t0 = a2
+        a2 = a1
+        a1 = a0
+        a0 = t0
+        tail_invoke m3d.quat_rotate_vec3
     end
 
 // dq_from_rt(arg0=*Quat rot, arg1=*Vec3 trans, arg2=*DualQuat out): qr = rot, qd = 0.5 * (0, tx, ty, tz) * qr

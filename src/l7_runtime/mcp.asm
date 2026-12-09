@@ -1251,12 +1251,12 @@ _mcp_export_bvh:
             mem32[a0 + rig.Bone.parent_idx] = t0:32
             movi @t0, MCP_F64_ONE
             mem64[a0 + rig.Bone.rest_tail + 16] = t0
-            mem64[a0 + rig.Bone.pose_rot + 0] = t0
+            mem64[a0 + rig.Bone.pose_rot + rig.Quat.w] = t0
 
             // Bone 1 (child): parent=0, rest_head=(0,0,1), rest_tail=(0,0,2), identity pose_rot
             a0 += rig.Bone.SIZE
             mem64[a0 + rig.Bone.rest_head + 16] = t0
-            mem64[a0 + rig.Bone.pose_rot + 0] = t0
+            mem64[a0 + rig.Bone.pose_rot + rig.Quat.w] = t0
             movi @t0, MCP_F64_TWO
             mem64[a0 + rig.Bone.rest_tail + 16] = t0
 
