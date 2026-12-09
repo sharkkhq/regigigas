@@ -132,7 +132,7 @@ wal_intent_open:
                 r0 = abi0.REGI_ERR_IO
             else
                 mem64[stack + frame.fd_l] = r0
-                a0 = r0
+                a0 := r0
                 a1 = 0
                 a2 = sys.SEEK_END
                 invoke linux_fs.lseek
@@ -364,7 +364,7 @@ bomb_guard_zlib_inflate:
                 r1 = abi0.REGI_ERR_OOM
             else
                 mem64[stack + frame.mmap_p] = r0
-                a0 = r0
+                a0 := r0
                 a1 = r0
                 movi @t0, 4096
                 a1 += t0

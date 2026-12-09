@@ -220,7 +220,7 @@ run_tests:
                                                 a0 = st
                                                 a1 = tx
                                                 invoke store.store_tx_commit
-                                                a0 = r0
+                                                a0 := r0
                                                 addr @a1, s_name_relet
                                                 a2 = 8
                                                 invoke store.store_find_by_name

@@ -234,7 +234,7 @@ _write_png_file:
                 invoke linux.openat
                 if r0 >=s 0 then
                     mem64[stack + frame.fd] = r0
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[fb + studio.StudioFb.png_out]
                     a2 = mem64[stack + frame.plen]
                     invoke linux.write
@@ -397,7 +397,7 @@ _run_exact_cfg:
                 a0 = eg
                 invoke esdf.exact_sdf_finish_build
                 invoke epl.clock_monotonic_ns
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.t0_ns]
                 a0 -= a1
                 movi @a1, 1000
@@ -432,7 +432,7 @@ _run_exact_cfg:
             a0 = eg
             invoke esdf.exact_sdf_finish_build
             invoke epl.clock_monotonic_ns
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.t0_ns]
             a0 -= a1
             movi @a1, 1000
@@ -470,7 +470,7 @@ _run_exact_cfg:
                 a0 = eg
                 invoke esdf.exact_sdf_render_vp
                 invoke epl.clock_monotonic_ns
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.t0_ns]
                 a0 -= a1
                 movi @a1, 1000
@@ -520,7 +520,7 @@ _run_exact_cfg:
             addr @a0, g_bar_done
             invoke thr.barrier_wait
             invoke epl.clock_monotonic_ns
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.t0_ns]
             a0 -= a1
             movi @a1, 1000
@@ -545,7 +545,7 @@ _run_exact_cfg:
             addr @a0, g_bar_done
             invoke thr.barrier_wait
             invoke epl.clock_monotonic_ns
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.t0_ns]
             a0 -= a1
             movi @a1, 1000
@@ -599,7 +599,7 @@ _run_exact_cfg:
                 a0 = mem64[eg + esdf.ExactSdf.err_sum_um]
                 a1 = mem64[eg + esdf.ExactSdf.err_hits]
                 invoke mops.div_u64_checked
-                a0 = r0
+                a0 := r0
                 invoke _print_u64
                 addr @a0, s_cfg_max
                 invoke _print_z
@@ -859,7 +859,7 @@ bench_main:
             addr_stack @a3, frame.vp
             invoke studio.studio_draw_mesh_vp
             invoke epl.clock_monotonic_ns
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.t0_ns]
             a0 -= a1
             movi @a1, 1000
@@ -889,7 +889,7 @@ bench_main:
             addr_stack @a3, frame.vp
             invoke studio.studio_draw_mesh_vp
             invoke epl.clock_monotonic_ns
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.t0_ns]
             a0 -= a1
             movi @a1, 1000
@@ -968,7 +968,7 @@ bench_main:
             addr @a0, g_gsdf
             invoke gsdf.sdf_grid_finish_build
             invoke epl.clock_monotonic_ns
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.t0_ns]
             a0 -= a1
             movi @a1, 1000
@@ -1012,7 +1012,7 @@ bench_main:
             addr @a0, g_bar_done
             invoke thr.barrier_wait
             invoke epl.clock_monotonic_ns
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.t0_ns]
             a0 -= a1
             movi @a1, 1000

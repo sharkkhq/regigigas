@@ -594,7 +594,7 @@ mesh_make_box:
                 movi @a1, fm.F64_HALF
                 invoke fm.f64_mul
                 mem64[stack + frame.hx] = r0
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_neg
                 mem64[stack + frame.nhx] = r0
 
@@ -602,7 +602,7 @@ mesh_make_box:
                 movi @a1, fm.F64_HALF
                 invoke fm.f64_mul
                 mem64[stack + frame.hy] = r0
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_neg
                 mem64[stack + frame.nhy] = r0
 
@@ -610,7 +610,7 @@ mesh_make_box:
                 movi @a1, fm.F64_HALF
                 invoke fm.f64_mul
                 mem64[stack + frame.hz] = r0
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_neg
                 mem64[stack + frame.nhz] = r0
 
@@ -736,7 +736,7 @@ mesh_make_cyl:
             movi @a1, fm.F64_HALF
             invoke fm.f64_mul
             mem64[stack + frame.hz] = r0
-            a0 = r0
+            a0 := r0
             invoke fm.f64_neg
             mem64[stack + frame.nhz] = r0
 
@@ -764,19 +764,19 @@ mesh_make_cyl:
                 while t0 <u segs do
                     a0 = t0
                     invoke fm.i64_to_f64
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.dtheta]
                     invoke fm.f64_mul
                     bot_c = r0          // angle temp
                     a0 = bot_c
                     invoke fm.f64_cos
-                    a0 = r0
+                    a0 := r0
                     a1 = rad
                     invoke fm.f64_mul
                     mem64[stack + frame.vx] = r0
                     a0 = bot_c
                     invoke fm.f64_sin
-                    a0 = r0
+                    a0 := r0
                     a1 = rad
                     invoke fm.f64_mul
                     mem64[stack + frame.vy] = r0
@@ -908,7 +908,7 @@ mesh_make_cone:
             movi @a1, fm.F64_HALF
             invoke fm.f64_mul
             mem64[stack + frame.hz] = r0
-            a0 = r0
+            a0 := r0
             invoke fm.f64_neg
             mem64[stack + frame.nhz] = r0
 
@@ -932,19 +932,19 @@ mesh_make_cone:
                 while t0 <u segs do
                     a0 = t0
                     invoke fm.i64_to_f64
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.dtheta]
                     invoke fm.f64_mul
                     bot_c = r0
                     a0 = bot_c
                     invoke fm.f64_cos
-                    a0 = r0
+                    a0 := r0
                     a1 = rad
                     invoke fm.f64_mul
                     mem64[stack + frame.vx] = r0
                     a0 = bot_c
                     invoke fm.f64_sin
-                    a0 = r0
+                    a0 := r0
                     a1 = rad
                     invoke fm.f64_mul
                     mem64[stack + frame.vy] = r0
@@ -1078,7 +1078,7 @@ mesh_make_sphere:
                 while t0 <u rings do
                     a0 = t0
                     invoke fm.i64_to_f64
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.dphi]
                     invoke fm.f64_mul
                     a1 = r0
@@ -1088,14 +1088,14 @@ mesh_make_sphere:
 
                     a0 = tmp
                     invoke fm.f64_sin
-                    a0 = r0
+                    a0 := r0
                     a1 = rad
                     invoke fm.f64_mul
                     mem64[stack + frame.ring_r] = r0
 
                     a0 = tmp
                     invoke fm.f64_cos
-                    a0 = r0
+                    a0 := r0
                     a1 = rad
                     invoke fm.f64_mul
                     mem64[stack + frame.ring_z] = r0
@@ -1105,19 +1105,19 @@ mesh_make_sphere:
                     while t1 <u segs do
                         a0 = t1
                         invoke fm.i64_to_f64
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.dtheta]
                         invoke fm.f64_mul
                         tmp = r0
                         a0 = tmp
                         invoke fm.f64_cos
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.ring_r]
                         invoke fm.f64_mul
                         mem64[stack + frame.vx] = r0
                         a0 = tmp
                         invoke fm.f64_sin
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.ring_r]
                         invoke fm.f64_mul
                         mem64[stack + frame.vy] = r0
@@ -1354,10 +1354,10 @@ mesh_scale:
             a0 = sx
             a1 = sy
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = sz
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = 0
             invoke fm.f64_cmp_lt
             if r0 ~= 0 then
@@ -1746,7 +1746,7 @@ mesh_compute_invariants:
                     r0 = abi0.REGI_ERR_OOM
                 else
                     mem64[stack + frame.edge_buf] = r0
-                    a0 = r0
+                    a0 := r0
                     a0 += k
                     mem64[stack + frame.uf_buf] = a0
 
@@ -1866,7 +1866,7 @@ mesh_compute_invariants:
                         addr_stack @a0, frame.cr
                         addr_stack @a1, frame.cr
                         invoke fm.vec3_dot
-                        a0 = r0
+                        a0 := r0
                         invoke fm.f64_sqrt
                         a1 = r0
                         a0 = mem64[stack + frame.area2]
@@ -2310,7 +2310,7 @@ mesh_align:
                         a1 = mem64[a0 + abi0.MeshInvariants.bbox_max_x]
                         a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_x]
                         invoke fm.f64_add
-                        a0 = r0
+                        a0 := r0
                         movi @a1, fm.F64_HALF
                         invoke fm.f64_mul
                         mem64[stack + frame.dx] = r0
@@ -2319,7 +2319,7 @@ mesh_align:
                         a1 = mem64[a0 + abi0.MeshInvariants.bbox_max_x]
                         a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_x]
                         invoke fm.f64_add
-                        a0 = r0
+                        a0 := r0
                         movi @a1, fm.F64_HALF
                         invoke fm.f64_mul
                         a1 = r0
@@ -2335,7 +2335,7 @@ mesh_align:
                         a1 = mem64[a0 + abi0.MeshInvariants.bbox_max_y]
                         a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_y]
                         invoke fm.f64_add
-                        a0 = r0
+                        a0 := r0
                         movi @a1, fm.F64_HALF
                         invoke fm.f64_mul
                         mem64[stack + frame.dy] = r0
@@ -2344,7 +2344,7 @@ mesh_align:
                         a1 = mem64[a0 + abi0.MeshInvariants.bbox_max_y]
                         a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_y]
                         invoke fm.f64_add
-                        a0 = r0
+                        a0 := r0
                         movi @a1, fm.F64_HALF
                         invoke fm.f64_mul
                         a1 = r0
@@ -2360,7 +2360,7 @@ mesh_align:
                         a1 = mem64[a0 + abi0.MeshInvariants.bbox_max_z]
                         a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_z]
                         invoke fm.f64_add
-                        a0 = r0
+                        a0 := r0
                         movi @a1, fm.F64_HALF
                         invoke fm.f64_mul
                         mem64[stack + frame.dz] = r0
@@ -2369,7 +2369,7 @@ mesh_align:
                         a1 = mem64[a0 + abi0.MeshInvariants.bbox_max_z]
                         a0 = mem64[a0 + abi0.MeshInvariants.bbox_min_z]
                         invoke fm.f64_add
-                        a0 = r0
+                        a0 := r0
                         movi @a1, fm.F64_HALF
                         invoke fm.f64_mul
                         a1 = r0
@@ -2449,7 +2449,7 @@ mesh_check_contact:
             a0 = mem64[stack + frame.gx]
             a1 = mem64[stack + frame.gy]
             invoke fm.f64_max
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.gz]
             invoke fm.f64_max
             gap = r0

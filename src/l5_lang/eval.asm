@@ -1187,7 +1187,7 @@ _eval_atom:
                                     end
                                     a0 = t0
                                     invoke fm.i64_to_f64
-                                    a0 = r0
+                                    a0 := r0
                                     a1 = mem64[stack + frame.fdiv]
                                     invoke fm.f64_div
                                     a1 = r0
@@ -1292,8 +1292,8 @@ _eval_atom:
                             if r1 >u 0 then
                                 mem64[stack + frame.idp] = r0
                                 mem64[stack + frame.idl] = r1
-                                a0 = r0
-                                a1 = r1
+                                a0 := r0
+                                a1 := r1
                                 addr @a2, s_kw_mm
                                 a3 = 2
                                 invoke _span_eq_lit
@@ -1340,9 +1340,9 @@ _eval_atom:
                             t0 = mem64[stack + frame.neg]
                             if t0 ~= 0 then
                                 invoke fm.f64_neg
-                                a0 = r0
+                                a0 := r0
                             end
-                            r0 = a0
+                            r0 := a0
                             r1 = abi0.REGI_OK
                         else
                             // Identifier lookup in sess.vars_ptr
@@ -1395,9 +1395,9 @@ _eval_atom:
                                     t0 = mem64[stack + frame.neg]
                                     if t0 ~= 0 then
                                         invoke fm.f64_neg
-                                        a0 = r0
+                                        a0 := r0
                                     end
-                                    r0 = a0
+                                    r0 := a0
                                     r1 = abi0.REGI_OK
                                 end
                             end
@@ -2105,7 +2105,7 @@ _eval_make_sdf_prim:
                 a0 = mem64[stack + frame.v0]
                 a1 = mem64[stack + frame.v1]
                 invoke fm.f64_max
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.v2]
                 invoke fm.f64_max
                 mem64[stack + frame.ext] = r0
@@ -2125,7 +2125,7 @@ _eval_make_sdf_prim:
                 a0 = mem64[stack + frame.v0]
                 movi @a1, 0x3FCC28F5C28F5C29    // 0.22
                 invoke fm.f64_mul
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_to_f32_bits
                 mem32[opp + tv.FieldOp.p + 12] = r0:32
                 t0 = 1
@@ -2133,10 +2133,10 @@ _eval_make_sdf_prim:
                 a0 = mem64[stack + frame.v1]
                 a1 = mem64[stack + frame.v2]
                 invoke fm.f64_mul
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.v0]
                 invoke fm.f64_add
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.v0]
                 invoke fm.f64_max
                 mem64[stack + frame.ext] = r0
@@ -2156,7 +2156,7 @@ _eval_make_sdf_prim:
                 a0 = mem64[stack + frame.v0]
                 movi @a1, 0x3FE999999999999A    // 0.80
                 invoke fm.f64_mul
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_to_f32_bits
                 mem32[opp + 64 + tv.FieldOp.p + 0] = r0:32
 
@@ -2182,33 +2182,33 @@ _eval_make_sdf_prim:
                 movi @a1, 0x3FE0000000000000    // 0.5
                 invoke fm.f64_mul
                 mem64[stack + frame.ext] = r0
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_to_f32_bits
                 mem32[opp + tv.FieldOp.p + 0] = r0:32
                 a0 = mem64[stack + frame.v1]
                 movi @a1, 0x3FE0000000000000
                 invoke fm.f64_mul
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.ext]
                 invoke fm.f64_max
                 mem64[stack + frame.ext] = r0
                 a0 = mem64[stack + frame.v1]
                 movi @a1, 0x3FE0000000000000
                 invoke fm.f64_mul
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_to_f32_bits
                 mem32[opp + tv.FieldOp.p + 4] = r0:32
                 a0 = mem64[stack + frame.v2]
                 movi @a1, 0x3FE0000000000000
                 invoke fm.f64_mul
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.ext]
                 invoke fm.f64_max
                 mem64[stack + frame.ext] = r0
                 a0 = mem64[stack + frame.v2]
                 movi @a1, 0x3FE0000000000000
                 invoke fm.f64_mul
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_to_f32_bits
                 mem32[opp + tv.FieldOp.p + 8] = r0:32
                 t0 = 1
@@ -2223,7 +2223,7 @@ _eval_make_sdf_prim:
             mem32[dfp + tv.DistanceField.bbox_max + 8] = r0:32
             a0 = mem64[stack + frame.ext]
             invoke fm.f64_neg
-            a0 = r0
+            a0 := r0
             invoke fm.f64_to_f32_bits
             mem32[dfp + tv.DistanceField.bbox_min + 0] = r0:32
             mem32[dfp + tv.DistanceField.bbox_min + 4] = r0:32
@@ -2849,7 +2849,7 @@ _eval_try_m5_op:
                                                             a1 = curp
                                                             invoke _eval_expr
                                                             if r1 == 0 then
-                                                                a0 = r0
+                                                                a0 := r0
                                                                 invoke fm.f64_to_i64_trunc
                                                                 mem64[stack + frame.v2] = r0
                                                             end
@@ -3074,27 +3074,27 @@ _eval_swirl_op:
                 addr_stack @t0, frame.inv
                 a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
                 invoke fm.f64_abs
-                a0 = r0
+                a0 := r0
                 a1 = rad
                 invoke fm.f64_max
                 rad = r0
                 addr_stack @t0, frame.inv
                 a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
                 invoke fm.f64_abs
-                a0 = r0
+                a0 := r0
                 a1 = rad
                 invoke fm.f64_max
                 rad = r0
                 addr_stack @t0, frame.inv
                 a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
                 invoke fm.f64_abs
-                a0 = r0
+                a0 := r0
                 a1 = rad
                 invoke fm.f64_max
-                a0 = r0
+                a0 := r0
                 movi @a1, 0x3FF8000000000000    // 1.5
                 invoke fm.f64_mul
-                a0 = r0
+                a0 := r0
                 movi @a1, fm.F64_ONE
                 invoke fm.f64_max
                 rad = r0
@@ -3199,7 +3199,7 @@ _eval_m6_rig_op:
             a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
             a1 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
             invoke fm.f64_add
-            a0 = r0
+            a0 := r0
             movi @a1, 0x3FE0000000000000
             invoke fm.f64_mul
             addr_stack @t0, frame.h0
@@ -3213,7 +3213,7 @@ _eval_m6_rig_op:
             a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
             a1 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
             invoke fm.f64_add
-            a0 = r0
+            a0 := r0
             movi @a1, 0x3FE0000000000000
             invoke fm.f64_mul
             addr_stack @t0, frame.h0
@@ -3231,7 +3231,7 @@ _eval_m6_rig_op:
             addr_stack @t1, frame.h2
             mem64[t1 + 16] = a1
             invoke fm.f64_add
-            a0 = r0
+            a0 := r0
             movi @a1, 0x3FE0000000000000
             invoke fm.f64_mul
             addr_stack @t0, frame.h1
@@ -3389,10 +3389,10 @@ _eval_make_m7_prim:
                         // x = -half + i * step
                         a0 = i
                         invoke fm.i64_to_f64
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.step]
                         invoke fm.f64_mul
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.half]
                         invoke fm.f64_sub
                         mem64[ptr + drw.DrawPoint.x] = r0
@@ -3400,12 +3400,12 @@ _eval_make_m7_prim:
                         // y = 0.25 * len * sin(i * 0.785398)
                         a0 = i
                         invoke fm.i64_to_f64
-                        a0 = r0
+                        a0 := r0
                         movi @a1, 0x3FE921FB54442D18    // pi/4
                         invoke fm.f64_mul
-                        a0 = r0
+                        a0 := r0
                         invoke fm.f64_sin
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.v1]
                         invoke fm.f64_mul
                         mem64[ptr + drw.DrawPoint.y] = r0
@@ -3413,18 +3413,18 @@ _eval_make_m7_prim:
                         // pressure radius = (0.45 + 0.55 * sin(i * pi / 8)) * rad
                         a0 = i
                         invoke fm.i64_to_f64
-                        a0 = r0
+                        a0 := r0
                         movi @a1, 0x3FD921FB54442D18    // pi/8
                         invoke fm.f64_mul
-                        a0 = r0
+                        a0 := r0
                         invoke fm.f64_sin
-                        a0 = r0
+                        a0 := r0
                         movi @a1, 0x3FE199999999999A    // 0.55
                         invoke fm.f64_mul
-                        a0 = r0
+                        a0 := r0
                         movi @a1, 0x3FDCCCCCCCCCCCCD    // 0.45
                         invoke fm.f64_add
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.v2]
                         invoke fm.f64_mul
                         mem64[ptr + drw.DrawPoint.radius] = r0
@@ -3478,20 +3478,20 @@ _eval_make_m7_prim:
 
                         a0 = i
                         invoke fm.i64_to_f64
-                        a0 = r0
+                        a0 := r0
                         movi @a1, 0x3FE0C152382D7365    // 2*pi/12 = pi/6
                         invoke fm.f64_mul
                         mem64[stack + frame.ang] = r0
-                        a0 = r0
+                        a0 := r0
                         invoke fm.f64_cos
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.v0]
                         invoke fm.f64_mul
                         mem64[ptr + drw.DrawPoint.x] = r0
 
                         a0 = mem64[stack + frame.ang]
                         invoke fm.f64_sin
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.v0]
                         invoke fm.f64_mul
                         mem64[ptr + drw.DrawPoint.y] = r0
@@ -3559,20 +3559,20 @@ _eval_make_m7_prim:
 
                     a0 = i
                     invoke fm.i64_to_f64
-                    a0 = r0
+                    a0 := r0
                     movi @a1, 0x3FE0C152382D7365        // pi/6
                     invoke fm.f64_mul
                     mem64[stack + frame.ang] = r0
-                    a0 = r0
+                    a0 := r0
                     invoke fm.f64_cos
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.v0]
                     invoke fm.f64_mul
                     mem64[ptr + drw.DrawPoint.x] = r0
 
                     a0 = mem64[stack + frame.ang]
                     invoke fm.f64_sin
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.v0]
                     invoke fm.f64_mul
                     mem64[ptr + drw.DrawPoint.y] = r0
@@ -3644,20 +3644,20 @@ _eval_make_m7_prim:
 
                             a0 = t0
                             invoke fm.i64_to_f64
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[stack + frame.step]
                             invoke fm.f64_mul
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[stack + frame.half]
                             invoke fm.f64_sub
                             mem64[stack + frame.p0] = r0
 
                             a0 = mem64[stack + frame.iy]
                             invoke fm.i64_to_f64
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[stack + frame.step]
                             invoke fm.f64_mul
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[stack + frame.half]
                             invoke fm.f64_sub
 
@@ -4247,8 +4247,8 @@ eval_script:
                     mem64[stack + frame.lhs_l] = r1
 
                     // Check 'units'
-                    a0 = r0
-                    a1 = r1
+                    a0 := r0
+                    a1 := r1
                     addr @a2, s_kw_units
                     a3 = 5
                     invoke _span_eq_lit
@@ -4259,8 +4259,8 @@ eval_script:
                         invoke _cur_scan_ident
                         mem64[stack + frame.kw_p] = r0
                         mem64[stack + frame.kw_l] = r1
-                        a0 = r0
-                        a1 = r1
+                        a0 := r0
+                        a1 := r1
                         addr @a2, s_kw_mm
                         a3 = 2
                         invoke _span_eq_lit
@@ -4639,7 +4639,7 @@ eval_script:
                                             mem64[stack + frame.status] = r1
                                             break
                                         end
-                                        a0 = r0
+                                        a0 := r0
                                         invoke fm.f64_to_i64_trunc
                                         if r0 <s 6 then
                                             r0 = 6
@@ -5321,7 +5321,7 @@ eval_script:
                                         mem64[stack + frame.status] = r1
                                         break
                                     end
-                                    a0 = r0
+                                    a0 := r0
                                     invoke fm.f64_to_i64_trunc
                                     mem64[stack + frame.tmp_a] = r0
                                     a0 = curp
@@ -5572,8 +5572,8 @@ eval_script:
                                             invoke _cur_scan_ident
                                             mem64[stack + frame.tmp_a] = r0
                                             mem64[stack + frame.tmp_b] = r1
-                                            a0 = r0
-                                            a1 = r1
+                                            a0 := r0
+                                            a1 := r1
                                             addr @a2, s_kw_solid
                                             a3 = 5
                                             invoke _span_eq_lit
@@ -5699,8 +5699,8 @@ eval_script:
                                                 mem64[stack + frame.tmp_a] = r0
                                                 mem64[stack + frame.tmp_b] = r1
 
-                                                a0 = r0
-                                                a1 = r1
+                                                a0 := r0
+                                                a1 := r1
                                                 addr @a2, s_col_terracotta
                                                 a3 = 10
                                                 invoke _span_eq_lit
@@ -6021,7 +6021,7 @@ eval_script:
                                                                 movi @a1, 0x3F91DF46A2529D39    // deg -> rad
                                                                 invoke fm.f64_mul
                                                                 t1 = mem64[mp + abi0.EditMesh.name_off]
-                                                                a0 = r0
+                                                                a0 := r0
                                                                 a1 = mem64[t1 + abi0.MeshExtra.post_rot_z]
                                                                 invoke fm.f64_add
                                                                 t1 = mem64[mp + abi0.EditMesh.name_off]

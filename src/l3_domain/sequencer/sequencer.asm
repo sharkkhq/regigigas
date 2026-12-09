@@ -242,7 +242,7 @@ align 4
 _seq_sext32:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-        r0 = a0
+        r0 := a0
         movi @t0, 0x80000000
         t1 = r0
         t1 &= t0
@@ -258,7 +258,7 @@ align 4
 _seq_clamp_u8:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0
-        r0 = a0
+        r0 := a0
         if r0 <s 0 then
             r0 = 0
         elseif r0 >s 255 then
@@ -556,7 +556,7 @@ _seq_eval_strip:
                     a0 = mem64[stp + SeqStrip.opacity]
                     movi @a1, fm.F64_ZERO
                     invoke fm.f64_max
-                    a0 = r0
+                    a0 := r0
                     movi @a1, fm.F64_ONE
                     invoke fm.f64_min
                     mem64[stack + frame.opf64] = r0
@@ -572,7 +572,7 @@ _seq_eval_strip:
                     elseif t0 == SEQ_TRANS_GAMMA_CROSS then
                         a0 = mem64[stack + frame.tf64]
                         invoke fm.f64_sqrt
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.opf64]
                         invoke fm.f64_mul
                         py = r0
@@ -583,7 +583,7 @@ _seq_eval_strip:
                     a0 = py
                     movi @a1, SEQ_F64_256
                     invoke fm.f64_mul
-                    a0 = r0
+                    a0 := r0
                     invoke fm.f64_to_i64_trunc
                     t0 = r0
                     if t0 <s 0 then
@@ -601,7 +601,7 @@ _seq_eval_strip:
                         a1 = r0
                         a0 = mem64[stack + frame.tf64]
                         invoke fm.f64_mul
-                        a0 = r0
+                        a0 := r0
                         invoke fm.f64_to_i64_trunc
                         mem64[stack + frame.wipex] = r0
                     else
@@ -918,14 +918,14 @@ seq_audio_dsp:
                                 mem64[stack + frame.xval] = a0
                                 invoke fm.f64_abs
                                 mem64[stack + frame.idx] = r0
-                                a0 = r0
+                                a0 := r0
                                 a1 = p0
                                 invoke fm.f64_cmp_gt
                                 if r0 ~= 0 then
                                     a0 = mem64[stack + frame.idx]
                                     a1 = p0
                                     invoke fm.f64_sub
-                                    a0 = r0
+                                    a0 := r0
                                     a1 = p1
                                     invoke fm.f64_div
                                     a1 = r0
@@ -936,7 +936,7 @@ seq_audio_dsp:
                                     movi @t0, fm.F64_SIGN_MASK
                                     t1 &= t0
                                     if t1 ~= 0 then
-                                        a0 = r0
+                                        a0 := r0
                                         invoke fm.f64_neg
                                     end
 

@@ -53,9 +53,9 @@ _near:
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, align 16
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             invoke fm.f64_abs
-            a0 = r0
+            a0 := r0
             movi @a1, 0x3F1A36E2EB1C432D        // 1e-4
             invoke fm.f64_cmp_lt
         end
@@ -163,7 +163,7 @@ run_tests:
                 addr_stack @a3, frame.tv
                 a4 = 80
                 invoke rig.armature_eval_ik_dls
-                a0 = r0
+                a0 := r0
                 movi @a1, 0x3F50624DD2F1A9FC    // < 1e-3 error!
                 invoke fm.f64_cmp_lt
                 if r0 == 0 then
@@ -195,7 +195,7 @@ run_tests:
                     addr_stack @a3, frame.tv
                     a4 = 120
                     invoke rig.armature_eval_ik_dls
-                    a0 = r0
+                    a0 := r0
                     movi @a1, 0x3F847AE147AE147B    // < 1e-2 error!
                     invoke fm.f64_cmp_lt
                     if r0 == 0 then

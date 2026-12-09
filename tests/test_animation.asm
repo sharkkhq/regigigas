@@ -93,9 +93,9 @@ near_f64:
             let tol @ abi.s0
             tol = a2
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             invoke fm.f64_abs
-            a0 = r0
+            a0 := r0
             a1 = tol
             invoke fm.f64_cmp_le
         end
@@ -246,7 +246,7 @@ run_tests:
                 a1 = anim.INTERP_SINE
                 a2 = anim.EASE_AUTO
                 invoke anim.fcurve_ease
-                a0 = r0
+                a0 := r0
                 movi @a1, T_F64_SINE_05
                 movi @a2, T_F64_TOL
                 invoke near_f64
@@ -261,7 +261,7 @@ run_tests:
                 a1 = anim.INTERP_EXPO
                 a2 = anim.EASE_IN
                 invoke anim.fcurve_ease
-                a0 = r0
+                a0 := r0
                 movi @a1, T_F64_003125
                 movi @a2, T_F64_TOL
                 invoke near_f64
@@ -276,7 +276,7 @@ run_tests:
                 a1 = anim.INTERP_CIRC
                 a2 = anim.EASE_IN
                 invoke anim.fcurve_ease
-                a0 = r0
+                a0 := r0
                 movi @a1, T_F64_CIRC_05
                 movi @a2, T_F64_TOL
                 invoke near_f64
@@ -291,7 +291,7 @@ run_tests:
                 a1 = anim.INTERP_BACK
                 a2 = anim.EASE_AUTO
                 invoke anim.fcurve_ease
-                a0 = r0
+                a0 := r0
                 movi @a1, T_F64_BACK_05
                 movi @a2, T_F64_TOL
                 invoke near_f64
@@ -306,7 +306,7 @@ run_tests:
                 a1 = anim.INTERP_BOUNCE
                 a2 = anim.EASE_AUTO
                 invoke anim.fcurve_ease
-                a0 = r0
+                a0 := r0
                 movi @a1, T_F64_BOUNCE_05
                 movi @a2, T_F64_TOL
                 invoke near_f64
@@ -321,7 +321,7 @@ run_tests:
                 a1 = anim.INTERP_ELASTIC
                 a2 = anim.EASE_AUTO
                 invoke anim.fcurve_ease
-                a0 = r0
+                a0 := r0
                 movi @a1, T_F64_ELASTIC_05
                 movi @a2, T_F64_TOL
                 invoke near_f64
@@ -386,7 +386,7 @@ run_tests:
                 a0 = fcp
                 movi @a1, T_F64_5
                 invoke anim.fcurve_eval
-                a0 = r0
+                a0 := r0
                 movi @a1, T_F64_87_5
                 movi @a2, T_F64_TOL
                 invoke near_f64
@@ -553,7 +553,7 @@ run_tests:
                     fail = 27
                 else
                     // Bounded in [40, 60]
-                    a0 = r0
+                    a0 := r0
                     movi @a1, T_F64_40
                     invoke fm.f64_cmp_lt
                     if r0 ~= 0 then
@@ -586,7 +586,7 @@ run_tests:
                 a0 = fcp
                 movi @a1, T_F64_5
                 invoke anim.fcurve_eval
-                a0 = r0
+                a0 := r0
                 movi @a1, T_F64_65
                 movi @a2, T_F64_TOL
                 invoke near_f64

@@ -337,10 +337,10 @@ _nwin_apply_orbit_sync:
                     if a0 ~= 0 then
                         a1 = mem64[qc + studio.QuadCam.pitch]
                         invoke fm.f64_add
-                        a0 = r0
+                        a0 := r0
                         movi @a1, 0xBFF8CCCCCCCCCCCD        // -1.55
                         invoke fm.f64_max
-                        a0 = r0
+                        a0 := r0
                         movi @a1, 0x3FF8CCCCCCCCCCCD        // +1.55
                         invoke fm.f64_min
                         mem64[qc + studio.QuadCam.pitch] = r0
@@ -403,10 +403,10 @@ _nwin_apply_zoom_sync:
                     a0 = mem64[qc + studio.QuadCam.zoom]
                     a1 = mem64[stack + frame.zmul]
                     invoke fm.f64_mul
-                    a0 = r0
+                    a0 := r0
                     movi @a1, 0x3FC0000000000000            // min 0.125
                     invoke fm.f64_max
-                    a0 = r0
+                    a0 := r0
                     movi @a1, 0x4030000000000000            // max 16.0
                     invoke fm.f64_min
                     mem64[qc + studio.QuadCam.zoom] = r0
@@ -741,11 +741,11 @@ _nwin_render_and_present:
             t0 = mem32[np + NativePreview.anim_paused]
             if t0 == 0 then
                 invoke epl.clock_monotonic_ns
-                a0 = r0
+                a0 := r0
                 a1 = mem64[np + NativePreview.t0_sec]       // start monotonic ns
                 a0 -= a1
                 invoke fm.i64_to_f64
-                a0 = r0
+                a0 := r0
                 movi @a1, 0x3E112E0BE826D695                // 1e-9 -> seconds
                 invoke fm.f64_mul
                 mem64[np + NativePreview.anim_t] = r0
@@ -1538,14 +1538,14 @@ _nwin_poll_input:
                             // FREE ORBIT (synced across cam_sync_mask if drag_quad bit is set!)
                             a0 = mem64[stack + frame.dx]
                             invoke fm.i64_to_f64
-                            a0 = r0
+                            a0 := r0
                             movi @a1, 0x3F80624DD2F1A9FC    // 0.008
                             invoke fm.f64_mul
                             mem64[stack + frame.dyaw] = r0
 
                             a0 = mem64[stack + frame.dy]
                             invoke fm.i64_to_f64
-                            a0 = r0
+                            a0 := r0
                             movi @a1, 0x3F80624DD2F1A9FC    // 0.008
                             invoke fm.f64_mul
                             mem64[stack + frame.dpitch] = r0
@@ -1573,14 +1573,14 @@ _nwin_poll_input:
 
                             a0 = mem64[stack + frame.dx]
                             invoke fm.i64_to_f64
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[stack + frame.pstep]
                             invoke fm.f64_mul
                             mem64[stack + frame.fdx] = r0
 
                             a0 = mem64[stack + frame.dy]
                             invoke fm.i64_to_f64
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[stack + frame.pstep]
                             invoke fm.f64_mul
                             mem64[stack + frame.fdy] = r0
@@ -1610,7 +1610,7 @@ _nwin_poll_input:
                             a0 = mem64[stack + frame.fdy]
                             a1 = mem64[stack + frame.sp]
                             invoke fm.f64_mul
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[stack + frame.sy]
                             invoke fm.f64_mul
                             a1 = r0
@@ -1630,10 +1630,10 @@ _nwin_poll_input:
                             a0 = mem64[stack + frame.fdy]
                             a1 = mem64[stack + frame.sp]
                             invoke fm.f64_mul
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[stack + frame.cy]
                             invoke fm.f64_mul
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[qc + studio.QuadCam.pan_y]
                             invoke fm.f64_add
                             mem64[qc + studio.QuadCam.pan_y] = r0
@@ -1642,7 +1642,7 @@ _nwin_poll_input:
                             a0 = mem64[stack + frame.fdy]
                             a1 = mem64[stack + frame.cp]
                             invoke fm.f64_mul
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[qc + studio.QuadCam.pan_z]
                             invoke fm.f64_add
                             mem64[qc + studio.QuadCam.pan_z] = r0
@@ -2180,7 +2180,7 @@ native_thread_main:
                 a0 = np
                 invoke _nwin_render_and_present
                 invoke epl.clock_monotonic_ns
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.t_frame0]
                 a0 -= a1
                 movi @a1, 1000000
@@ -2322,7 +2322,7 @@ native_thread_main:
                         invoke _nwin_render_and_present
 
                         invoke epl.clock_monotonic_ns
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.t_frame0]
                         a0 -= a1
                         movi @a1, 1000000
@@ -2490,7 +2490,7 @@ native_preview_start:
                             r0 = abi0.REGI_ERR_IO
                         else
                             mem32[np + NativePreview.epfd] = r0:32
-                            a0 = r0
+                            a0 := r0
                             a1 = sys.EPOLL_CTL_ADD
                             a2 = mem32[bus + pev.PreviewChan.efd]
                             a3 = sys.EPOLLIN

@@ -182,7 +182,7 @@ glb_import_mesh:
                                                                 a0 = docp
                                                                 invoke js.as_u32
                                                                 if r0 ~= 0 then
-                                                                    a2 = r1
+                                                                    a2 := r1
                                                                     a0 = docp
                                                                     a1 = mem64[stack + frame.accs_t]
                                                                     invoke js.array_get
@@ -360,7 +360,7 @@ glb_import_mesh:
                                                                                         a0 = docp
                                                                                         invoke js.as_u32
                                                                                         if r0 ~= 0 then
-                                                                                            a2 = r1
+                                                                                            a2 := r1
                                                                                             a0 = docp
                                                                                             a1 = mem64[stack + frame.nodes_t]
                                                                                             invoke js.array_get
@@ -444,7 +444,7 @@ glb_import_mesh:
                                                                                 a0 = docp
                                                                                 invoke js.as_u32
                                                                                 if r0 ~= 0 then
-                                                                                    a2 = r1
+                                                                                    a2 := r1
                                                                                     a0 = docp
                                                                                     a1 = mem64[stack + frame.accs_t]
                                                                                     invoke js.array_get
@@ -461,7 +461,7 @@ glb_import_mesh:
                                                                                 a0 = docp
                                                                                 invoke js.as_u32
                                                                                 if r0 ~= 0 then
-                                                                                    a2 = r1
+                                                                                    a2 := r1
                                                                                     a0 = docp
                                                                                     a1 = mem64[stack + frame.accs_t]
                                                                                     invoke js.array_get
@@ -478,7 +478,7 @@ glb_import_mesh:
                                                                                 a0 = docp
                                                                                 invoke js.as_u32
                                                                                 if r0 ~= 0 then
-                                                                                    a2 = r1
+                                                                                    a2 := r1
                                                                                     a0 = docp
                                                                                     a1 = mem64[stack + frame.accs_t]
                                                                                     invoke js.array_get
@@ -495,7 +495,7 @@ glb_import_mesh:
                                                                                 a0 = docp
                                                                                 invoke js.as_u32
                                                                                 if r0 ~= 0 then
-                                                                                    a2 = r1
+                                                                                    a2 := r1
                                                                                     a0 = docp
                                                                                     a1 = mem64[stack + frame.accs_t]
                                                                                     invoke js.array_get
@@ -530,7 +530,7 @@ glb_import_mesh:
                                                                             a0 = docp
                                                                             invoke js.as_u32
                                                                             if r0 ~= 0 then
-                                                                                a2 = r1
+                                                                                a2 := r1
                                                                                 a0 = docp
                                                                                 a1 = mem64[stack + frame.accs_t]
                                                                                 invoke js.array_get
@@ -633,7 +633,7 @@ glb_import_mesh:
                                                                                     mem64[stack + frame.vx] = r0
                                                                                     a0 = mem32[cur + 8]
                                                                                     invoke fm.f32_to_f64_bits
-                                                                                    a0 = r0
+                                                                                    a0 := r0
                                                                                     invoke fm.f64_neg
                                                                                     mem64[stack + frame.vy] = r0
                                                                                     a0 = mem32[cur + 4]
@@ -1024,7 +1024,7 @@ glb_load_file_jailed:
             invoke iou.io_read_file_jailed
             if r0 ~= 0 then
                 mem64[stack + frame.m_p] = r0
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.nread]
                 if a1 >=u 28 then
                     a2 = mp

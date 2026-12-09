@@ -84,7 +84,7 @@ uv_smart_box_unwrap:
             a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
             a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.span]
             invoke fm.f64_max
             mem64[stack + frame.span] = r0
@@ -92,10 +92,10 @@ uv_smart_box_unwrap:
             a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
             a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.span]
             invoke fm.f64_max
-            a0 = r0
+            a0 := r0
             movi @a1, 0x3EB0C6F7A0B5ED8D            // 1e-6
             invoke fm.f64_max
             mem64[stack + frame.span] = r0
@@ -279,20 +279,20 @@ uv_smart_box_unwrap:
                 end
                 mem64[stack + frame.oy] = a1            // row
                 invoke fm.i64_to_f64
-                a0 = r0
+                a0 := r0
                 movi @a1, UV_F64_THIRD
                 invoke fm.f64_mul
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.pad]
                 invoke fm.f64_add
                 mem64[stack + frame.ox] = r0
 
                 a0 = mem64[stack + frame.oy]
                 invoke fm.i64_to_f64
-                a0 = r0
+                a0 := r0
                 movi @a1, UV_F64_HALF
                 invoke fm.f64_mul
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.pad]
                 invoke fm.f64_add
                 mem64[stack + frame.oy] = r0
@@ -322,7 +322,7 @@ uv_smart_box_unwrap:
                         addr_stack @t1, frame.inv
                         a1 = mem64[t1 + abi0.MeshInvariants.bbox_min_y]
                         invoke fm.f64_sub
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.span]
                         invoke fm.f64_div
                         mem64[stack + frame.lu] = r0
@@ -333,7 +333,7 @@ uv_smart_box_unwrap:
                         addr_stack @t1, frame.inv
                         a1 = mem64[t1 + abi0.MeshInvariants.bbox_min_z]
                         invoke fm.f64_sub
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.span]
                         invoke fm.f64_div
                         mem64[stack + frame.lv] = r0
@@ -344,7 +344,7 @@ uv_smart_box_unwrap:
                         addr_stack @t1, frame.inv
                         a1 = mem64[t1 + abi0.MeshInvariants.bbox_min_x]
                         invoke fm.f64_sub
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.span]
                         invoke fm.f64_div
                         mem64[stack + frame.lu] = r0
@@ -355,7 +355,7 @@ uv_smart_box_unwrap:
                         addr_stack @t1, frame.inv
                         a1 = mem64[t1 + abi0.MeshInvariants.bbox_min_z]
                         invoke fm.f64_sub
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.span]
                         invoke fm.f64_div
                         mem64[stack + frame.lv] = r0
@@ -366,7 +366,7 @@ uv_smart_box_unwrap:
                         addr_stack @t1, frame.inv
                         a1 = mem64[t1 + abi0.MeshInvariants.bbox_min_x]
                         invoke fm.f64_sub
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.span]
                         invoke fm.f64_div
                         mem64[stack + frame.lu] = r0
@@ -377,7 +377,7 @@ uv_smart_box_unwrap:
                         addr_stack @t1, frame.inv
                         a1 = mem64[t1 + abi0.MeshInvariants.bbox_min_y]
                         invoke fm.f64_sub
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.span]
                         invoke fm.f64_div
                         mem64[stack + frame.lv] = r0
@@ -396,7 +396,7 @@ uv_smart_box_unwrap:
                     a0 = mem64[stack + frame.lu]
                     a1 = mem64[stack + frame.sw]
                     invoke fm.f64_mul
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.ox]
                     invoke fm.f64_add
                     mem64[cp + UvCorner.u] = r0
@@ -404,7 +404,7 @@ uv_smart_box_unwrap:
                     a0 = mem64[stack + frame.lv]
                     a1 = mem64[stack + frame.sh]
                     invoke fm.f64_mul
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.oy]
                     invoke fm.f64_add
                     mem64[cp + UvCorner.v] = r0
@@ -625,7 +625,7 @@ uv_compute_mikktspace:
                 addr_stack @a0, frame.e1
                 addr_stack @a1, frame.e3
                 invoke fm.vec3_dot
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_neg
                 a1 = r0
                 a0 = mem64[stack + frame.area2]
@@ -673,9 +673,9 @@ uv_compute_mikktspace:
                 invoke fm.f64_sub
                 mem64[stack + frame.inv_d] = r0
 
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_abs
-                a0 = r0
+                a0 := r0
                 movi @a1, UV_F64_EPS
                 invoke fm.f64_cmp_gt
                 if r0 ~= 0 then
@@ -698,7 +698,7 @@ uv_compute_mikktspace:
                     a1 = r0
                     a0 = mem64[stack + frame.ndt]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.inv_d]
                     invoke fm.f64_mul
                     addr_stack @t0, frame.vt
@@ -716,7 +716,7 @@ uv_compute_mikktspace:
                     a1 = r0
                     a0 = mem64[stack + frame.ndt]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.inv_d]
                     invoke fm.f64_mul
                     addr_stack @t0, frame.vb
@@ -735,7 +735,7 @@ uv_compute_mikktspace:
                     a1 = r0
                     a0 = mem64[stack + frame.ndt]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.inv_d]
                     invoke fm.f64_mul
                     addr_stack @t0, frame.vt
@@ -753,7 +753,7 @@ uv_compute_mikktspace:
                     a1 = r0
                     a0 = mem64[stack + frame.ndt]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.inv_d]
                     invoke fm.f64_mul
                     addr_stack @t0, frame.vb
@@ -772,7 +772,7 @@ uv_compute_mikktspace:
                     a1 = r0
                     a0 = mem64[stack + frame.ndt]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.inv_d]
                     invoke fm.f64_mul
                     addr_stack @t0, frame.vt
@@ -790,7 +790,7 @@ uv_compute_mikktspace:
                     a1 = r0
                     a0 = mem64[stack + frame.ndt]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.inv_d]
                     invoke fm.f64_mul
                     addr_stack @t0, frame.vb
@@ -847,7 +847,7 @@ uv_compute_mikktspace:
                     addr_stack @a0, frame.nct
                     addr_stack @a1, frame.vb
                     invoke fm.vec3_dot
-                    a0 = r0
+                    a0 := r0
                     a1 = 0
                     invoke fm.f64_cmp_lt
                     if r0 ~= 0 then
@@ -884,7 +884,7 @@ uv_compute_mikktspace:
                             a0 = mem64[t1 + 0]
                             invoke fm.f64_mul
                             a2 = mem64[stack + frame.vptr]
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[a2 + 0]
                             invoke fm.f64_add
                             a2 = mem64[stack + frame.vptr]
@@ -895,7 +895,7 @@ uv_compute_mikktspace:
                             a1 = mem64[stack + frame.ndt]
                             invoke fm.f64_mul
                             a2 = mem64[stack + frame.vptr]
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[a2 + 8]
                             invoke fm.f64_add
                             a2 = mem64[stack + frame.vptr]
@@ -906,7 +906,7 @@ uv_compute_mikktspace:
                             a1 = mem64[stack + frame.ndt]
                             invoke fm.f64_mul
                             a2 = mem64[stack + frame.vptr]
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[a2 + 16]
                             invoke fm.f64_add
                             a2 = mem64[stack + frame.vptr]
@@ -1027,14 +1027,14 @@ uv_compute_mikktspace:
                         a0 = mem64[stack + frame.vptr]
                         a1 = a0
                         invoke fm.vec3_dot
-                        a0 = r0
+                        a0 := r0
                         movi @a1, UV_F64_EPS
                         invoke fm.f64_cmp_gt
                         if r0 ~= 0 then
                             addr_stack @a0, frame.vt
                             addr_stack @a1, frame.vt
                             invoke fm.vec3_dot
-                            a0 = r0
+                            a0 := r0
                             movi @a1, UV_F64_EPS
                             invoke fm.f64_cmp_gt
                             if r0 ~= 0 then
@@ -1080,7 +1080,7 @@ uv_compute_mikktspace:
                                 addr_stack @a0, frame.vt
                                 addr_stack @a1, frame.vt
                                 invoke fm.vec3_norm
-                                a0 = r0
+                                a0 := r0
                                 movi @a1, UV_F64_EPS
                                 invoke fm.f64_cmp_gt
                                 if r0 ~= 0 then

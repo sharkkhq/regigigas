@@ -202,7 +202,7 @@ quat_from_axis_angle:
             a0 = axp
             addr_stack @a1, frame.axn
             invoke fm.vec3_norm
-            a0 = r0
+            a0 := r0
             movi @a1, RIG_F64_EPS
             invoke fm.f64_cmp_le
             if r0 ~= 0 then
@@ -291,14 +291,14 @@ quat_mul:
             a0 = mem64[qa + Quat.x]
             a1 = mem64[qb + Quat.w]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.acc]
             invoke fm.f64_add
             mem64[stack + frame.acc] = r0
             a0 = mem64[qa + Quat.y]
             a1 = mem64[qb + Quat.z]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.acc]
             invoke fm.f64_add
             mem64[stack + frame.acc] = r0
@@ -325,14 +325,14 @@ quat_mul:
             a0 = mem64[qa + Quat.y]
             a1 = mem64[qb + Quat.w]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.acc]
             invoke fm.f64_add
             mem64[stack + frame.acc] = r0
             a0 = mem64[qa + Quat.z]
             a1 = mem64[qb + Quat.x]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.acc]
             invoke fm.f64_add
             mem64[stack + frame.oy] = r0
@@ -345,7 +345,7 @@ quat_mul:
             a0 = mem64[qa + Quat.x]
             a1 = mem64[qb + Quat.y]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.acc]
             invoke fm.f64_add
             mem64[stack + frame.acc] = r0
@@ -359,7 +359,7 @@ quat_mul:
             a0 = mem64[qa + Quat.z]
             a1 = mem64[qb + Quat.w]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.acc]
             invoke fm.f64_add
             mem64[stack + frame.oz] = r0
@@ -395,28 +395,28 @@ quat_norm:
             a0 = mem64[qp + Quat.x]
             a1 = a0
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.n2]
             invoke fm.f64_add
             mem64[stack + frame.n2] = r0
             a0 = mem64[qp + Quat.y]
             a1 = a0
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.n2]
             invoke fm.f64_add
             mem64[stack + frame.n2] = r0
             a0 = mem64[qp + Quat.z]
             a1 = a0
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.n2]
             invoke fm.f64_add
-            a0 = r0
+            a0 := r0
             invoke fm.f64_sqrt
             mem64[stack + frame.nrm] = r0
 
-            a0 = r0
+            a0 := r0
             movi @a1, RIG_F64_EPS
             invoke fm.f64_cmp_gt
             if r0 ~= 0 then
@@ -505,11 +505,11 @@ quat_rotate_vec3:
             a0 = mem64[t0 + 0]
             a1 = mem64[qp + Quat.w]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[vp + 0]
             invoke fm.f64_add
             addr_stack @t0, frame.uv
-            a0 = r0
+            a0 := r0
             a1 = mem64[t0 + 0]
             invoke fm.f64_add
             mem64[outp + 0] = r0
@@ -518,11 +518,11 @@ quat_rotate_vec3:
             a0 = mem64[t0 + 8]
             a1 = mem64[qp + Quat.w]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[vp + 8]
             invoke fm.f64_add
             addr_stack @t0, frame.uv
-            a0 = r0
+            a0 := r0
             a1 = mem64[t0 + 8]
             invoke fm.f64_add
             mem64[outp + 8] = r0
@@ -531,11 +531,11 @@ quat_rotate_vec3:
             a0 = mem64[t0 + 16]
             a1 = mem64[qp + Quat.w]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[vp + 16]
             invoke fm.f64_add
             addr_stack @t0, frame.uv
-            a0 = r0
+            a0 := r0
             a1 = mem64[t0 + 16]
             invoke fm.f64_add
             mem64[outp + 16] = r0
@@ -644,7 +644,7 @@ dq_transform_point:
             movi @a1, RIG_F64_TWO
             invoke fm.f64_mul
             addr_stack @t0, frame.rp
-            a0 = r0
+            a0 := r0
             a1 = mem64[t0 + 0]
             invoke fm.f64_add
             mem64[outp + 0] = r0
@@ -654,7 +654,7 @@ dq_transform_point:
             movi @a1, RIG_F64_TWO
             invoke fm.f64_mul
             addr_stack @t0, frame.rp
-            a0 = r0
+            a0 := r0
             a1 = mem64[t0 + 8]
             invoke fm.f64_add
             mem64[outp + 8] = r0
@@ -664,7 +664,7 @@ dq_transform_point:
             movi @a1, RIG_F64_TWO
             invoke fm.f64_mul
             addr_stack @t0, frame.rp
-            a0 = r0
+            a0 := r0
             a1 = mem64[t0 + 16]
             invoke fm.f64_add
             mem64[outp + 16] = r0
@@ -780,7 +780,7 @@ armature_eval_fk:
                     a0 = mem64[bnp + Bone.rest_head + 0]
                     a1 = mem64[t1 + Bone.rest_head + 0]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[bnp + Bone.pose_pos + 0]
                     invoke fm.f64_add
                     addr_stack @t0, frame.dv
@@ -790,7 +790,7 @@ armature_eval_fk:
                     a0 = mem64[bnp + Bone.rest_head + 8]
                     a1 = mem64[t1 + Bone.rest_head + 8]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[bnp + Bone.pose_pos + 8]
                     invoke fm.f64_add
                     addr_stack @t0, frame.dv
@@ -800,7 +800,7 @@ armature_eval_fk:
                     a0 = mem64[bnp + Bone.rest_head + 16]
                     a1 = mem64[t1 + Bone.rest_head + 16]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[bnp + Bone.pose_pos + 16]
                     invoke fm.f64_add
                     addr_stack @t0, frame.dv
@@ -975,11 +975,11 @@ armature_eval_ik_dls:
                 addr_stack @a0, frame.ev
                 a1 = a0
                 invoke fm.vec3_dot
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_sqrt
                 mem64[stack + frame.err] = r0
 
-                a0 = r0
+                a0 := r0
                 movi @a1, RIG_F64_IK_TOL
                 invoke fm.f64_cmp_le
                 if r0 ~= 0 then
@@ -1060,7 +1060,7 @@ armature_eval_ik_dls:
                     mem64[stack + frame.om_len] = r0
 
                     // Handle collinear anti-parallel singularity: cross(r, e) == 0 when dot(r, e) < 0!
-                    a0 = r0
+                    a0 := r0
                     movi @a1, RIG_F64_EPS
                     invoke fm.f64_cmp_le
                     if r0 ~= 0 then
@@ -1071,7 +1071,7 @@ armature_eval_ik_dls:
                             addr_stack @a0, frame.rv
                             addr_stack @a1, frame.ev
                             invoke fm.vec3_dot
-                            a0 = r0
+                            a0 := r0
                             a1 = 0
                             invoke fm.f64_cmp_lt
                             if r0 ~= 0 then
@@ -1090,7 +1090,7 @@ armature_eval_ik_dls:
                                 addr_stack @a0, frame.axv
                                 a1 = a0
                                 invoke fm.vec3_norm
-                                a0 = r0
+                                a0 := r0
                                 movi @a1, RIG_F64_EPS
                                 invoke fm.f64_cmp_le
                                 if r0 ~= 0 then
@@ -1111,7 +1111,7 @@ armature_eval_ik_dls:
                                 // Kick magnitude om_len = sqrt(r2) * err so chain folds smoothly out of singularity
                                 a0 = mem64[stack + frame.r2]
                                 invoke fm.f64_sqrt
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.err]
                                 invoke fm.f64_mul
                                 mem64[stack + frame.om_len] = r0
@@ -1130,7 +1130,7 @@ armature_eval_ik_dls:
                         a1 = r0
                         a0 = mem64[stack + frame.om_len]
                         invoke fm.f64_div
-                        a0 = r0
+                        a0 := r0
                         movi @a1, RIG_F64_MAX_ANG
                         invoke fm.f64_min
 
@@ -1334,20 +1334,20 @@ skin_auto_weights:
                     addr_stack @a0, frame.ab
                     a1 = a0
                     invoke fm.vec3_dot
-                    a0 = r0
+                    a0 := r0
                     movi @a1, RIG_F64_EPS
                     invoke fm.f64_max
                     mem64[stack + frame.d2] = r0
                     addr_stack @a0, frame.ap
                     addr_stack @a1, frame.ab
                     invoke fm.vec3_dot
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.d2]
                     invoke fm.f64_div
-                    a0 = r0
+                    a0 := r0
                     a1 = 0
                     invoke fm.f64_max
-                    a0 = r0
+                    a0 := r0
                     movi @a1, RIG_F64_ONE
                     invoke fm.f64_min
                     mem64[stack + frame.tparam] = r0
@@ -1361,7 +1361,7 @@ skin_auto_weights:
                     addr_stack @t0, frame.ap
                     a0 = mem64[t0 + 0]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     a1 = r0
                     invoke fm.f64_mul
                     mem64[stack + frame.d2] = r0
@@ -1374,10 +1374,10 @@ skin_auto_weights:
                     addr_stack @t0, frame.ap
                     a0 = mem64[t0 + 8]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     a1 = r0
                     invoke fm.f64_mul
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.d2]
                     invoke fm.f64_add
                     mem64[stack + frame.d2] = r0
@@ -1390,18 +1390,18 @@ skin_auto_weights:
                     addr_stack @t0, frame.ap
                     a0 = mem64[t0 + 16]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     a1 = r0
                     invoke fm.f64_mul
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.d2]
                     invoke fm.f64_add
 
                     // wval = 1.0 / (d2 + 0.01)^2
-                    a0 = r0
+                    a0 := r0
                     movi @a1, RIG_F64_HEAT_E
                     invoke fm.f64_add
-                    a0 = r0
+                    a0 := r0
                     a1 = r0
                     invoke fm.f64_mul
                     a1 = r0
@@ -1499,7 +1499,7 @@ skin_auto_weights:
                 a0 = mem64[a2 + SkinVertex.weights + 24]
                 a1 = mem64[stack + frame.wsum]
                 invoke fm.f64_add
-                a0 = r0
+                a0 := r0
                 movi @a1, RIG_F64_EPS
                 invoke fm.f64_max
                 mem64[stack + frame.wsum] = r0
@@ -1614,7 +1614,7 @@ skin_deform_mesh:
                             a1 = mem64[stack + frame.wv]
                             invoke fm.f64_mul
                             addr_stack @t0, frame.acc
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[t0 + 0]
                             invoke fm.f64_add
                             addr_stack @t0, frame.acc
@@ -1625,7 +1625,7 @@ skin_deform_mesh:
                             a1 = mem64[stack + frame.wv]
                             invoke fm.f64_mul
                             addr_stack @t0, frame.acc
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[t0 + 8]
                             invoke fm.f64_add
                             addr_stack @t0, frame.acc
@@ -1636,7 +1636,7 @@ skin_deform_mesh:
                             a1 = mem64[stack + frame.wv]
                             invoke fm.f64_mul
                             addr_stack @t0, frame.acc
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[t0 + 16]
                             invoke fm.f64_add
                             addr_stack @t0, frame.acc
@@ -1696,7 +1696,7 @@ skin_deform_mesh:
                                 a0 = mem64[a0 + DualQuat.rx]
                                 a1 = mem64[a1 + DualQuat.rx]
                                 invoke fm.f64_mul
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.dot0]
                                 invoke fm.f64_add
                                 mem64[stack + frame.dot0] = r0
@@ -1705,7 +1705,7 @@ skin_deform_mesh:
                                 a0 = mem64[a0 + DualQuat.ry]
                                 a1 = mem64[a1 + DualQuat.ry]
                                 invoke fm.f64_mul
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.dot0]
                                 invoke fm.f64_add
                                 mem64[stack + frame.dot0] = r0
@@ -1714,10 +1714,10 @@ skin_deform_mesh:
                                 a0 = mem64[a0 + DualQuat.rz]
                                 a1 = mem64[a1 + DualQuat.rz]
                                 invoke fm.f64_mul
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.dot0]
                                 invoke fm.f64_add
-                                a0 = r0
+                                a0 := r0
                                 a1 = 0
                                 invoke fm.f64_cmp_lt
                                 if r0 ~= 0 then
@@ -1740,7 +1740,7 @@ skin_deform_mesh:
                                 a2 = mem64[stack + frame.cidx]
                                 a2 <<= 3
                                 addr_stack @t0, frame.bdq
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[t0 + a2]
                                 invoke fm.f64_add
                                 a2 = mem64[stack + frame.cidx]
@@ -1762,7 +1762,7 @@ skin_deform_mesh:
                     a1 = a0
                     invoke quat_norm
                     mem64[stack + frame.wv] = r0
-                    a0 = r0
+                    a0 := r0
                     movi @a1, RIG_F64_EPS
                     invoke fm.f64_cmp_gt
                     if r0 ~= 0 then
@@ -1843,7 +1843,7 @@ shape_key_apply:
                 t0 <<= 3
                 a1 = mem64[mp + abi0.EditMesh.verts_x]
                 a1 = mem64[a1 + t0]
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_add
                 t0 = i
                 t0 <<= 3
@@ -1861,7 +1861,7 @@ shape_key_apply:
                 t0 <<= 3
                 a1 = mem64[mp + abi0.EditMesh.verts_y]
                 a1 = mem64[a1 + t0]
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_add
                 t0 = i
                 t0 <<= 3
@@ -1879,7 +1879,7 @@ shape_key_apply:
                 t0 <<= 3
                 a1 = mem64[mp + abi0.EditMesh.verts_z]
                 a1 = mem64[a1 + t0]
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_add
                 t0 = i
                 t0 <<= 3

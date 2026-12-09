@@ -172,7 +172,7 @@ _floor_div32:
             res = 0
             res -= t0
         else
-            res = x
+            res := x
             res >>= 5
         end
         ret
@@ -482,7 +482,7 @@ brick_set_voxel:
                         t1 = mem32[tile + BrickTile.active_slots]
                         t1 += 1
                         mem32[tile + BrickTile.active_slots] = t1:32
-                        a0 = r0
+                        a0 := r0
                     end
                 else
                     t1 = mem16[t0 + BrickSlot.kind]
@@ -709,7 +709,7 @@ brick_set_sdf_f32:
                         t1 = mem32[tile + BrickTile.active_slots]
                         t1 += 1
                         mem32[tile + BrickTile.active_slots] = t1:32
-                        a0 = r0
+                        a0 := r0
                     end
                 else
                     t1 = mem16[t0 + BrickSlot.kind]
@@ -1276,21 +1276,21 @@ brick_voxels_to_mesh:
 
                                                                     a0 = mem64[stack + frame.vx]
                                                                     invoke fm.i64_to_f64
-                                                                    a0 = r0
+                                                                    a0 := r0
                                                                     a1 = mem64[tr + BrickTree.voxel_size]
                                                                     invoke fm.f64_mul
                                                                     mem64[stack + frame.wx] = r0
 
                                                                     a0 = mem64[stack + frame.vy]
                                                                     invoke fm.i64_to_f64
-                                                                    a0 = r0
+                                                                    a0 := r0
                                                                     a1 = mem64[tr + BrickTree.voxel_size]
                                                                     invoke fm.f64_mul
                                                                     mem64[stack + frame.wy] = r0
 
                                                                     a0 = mem64[stack + frame.vz]
                                                                     invoke fm.i64_to_f64
-                                                                    a0 = r0
+                                                                    a0 := r0
                                                                     a1 = mem64[tr + BrickTree.voxel_size]
                                                                     invoke fm.f64_mul
                                                                     mem64[stack + frame.wz] = r0
@@ -1429,13 +1429,13 @@ brick_voxelize_mesh:
                 a0 = mem64[stack + frame.x0]
                 a1 = mem64[stack + frame.y0]
                 invoke fm.f64_max
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.z0]
                 invoke fm.f64_max
                 mem64[stack + frame.vsz] = r0
 
                 // Guard zero-extent (max_ext <= 0.0 -> REGI_ERR_INVAL)
-                a0 = r0
+                a0 := r0
                 a1 = 0
                 invoke fm.f64_cmp_le
                 if r0 ~= 0 then
@@ -1459,10 +1459,10 @@ brick_voxelize_mesh:
                     a0 = mem64[stack + frame.x0]
                     a1 = mem64[stack + frame.inv_vsz]
                     invoke fm.f64_mul
-                    a0 = r0
+                    a0 := r0
                     movi @a1, fm.F64_HALF
                     invoke fm.f64_add
-                    a0 = r0
+                    a0 := r0
                     invoke fm.f64_to_i64_trunc
                     if r0 <s 1 then
                         r0 = 1
@@ -1472,10 +1472,10 @@ brick_voxelize_mesh:
                     a0 = mem64[stack + frame.y0]
                     a1 = mem64[stack + frame.inv_vsz]
                     invoke fm.f64_mul
-                    a0 = r0
+                    a0 := r0
                     movi @a1, fm.F64_HALF
                     invoke fm.f64_add
-                    a0 = r0
+                    a0 := r0
                     invoke fm.f64_to_i64_trunc
                     if r0 <s 1 then
                         r0 = 1
@@ -1485,10 +1485,10 @@ brick_voxelize_mesh:
                     a0 = mem64[stack + frame.z0]
                     a1 = mem64[stack + frame.inv_vsz]
                     invoke fm.f64_mul
-                    a0 = r0
+                    a0 := r0
                     movi @a1, fm.F64_HALF
                     invoke fm.f64_add
-                    a0 = r0
+                    a0 := r0
                     invoke fm.f64_to_i64_trunc
                     if r0 <s 1 then
                         r0 = 1
@@ -1573,7 +1573,7 @@ brick_voxelize_mesh:
                             invoke fm.f64_sub
                             mem64[stack + frame.dx02] = r0
 
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[stack + frame.dy12]
                             invoke fm.f64_mul
                             mem64[stack + frame.inv_det] = r0
@@ -1586,7 +1586,7 @@ brick_voxelize_mesh:
                             a0 = mem64[stack + frame.y0]
                             a1 = mem64[stack + frame.y2]
                             invoke fm.f64_sub
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[stack + frame.dx21]
                             invoke fm.f64_mul
                             a1 = r0
@@ -1594,9 +1594,9 @@ brick_voxelize_mesh:
                             invoke fm.f64_add
                             mem64[stack + frame.inv_det] = r0
 
-                            a0 = r0
+                            a0 := r0
                             invoke fm.f64_abs
-                            a0 = r0
+                            a0 := r0
                             movi @a1, fm.F64_EPS
                             invoke fm.f64_cmp_gt
                             if r0 ~= 0 then
@@ -1615,19 +1615,19 @@ brick_voxelize_mesh:
                                 a0 = mem64[stack + frame.x0]
                                 a1 = mem64[stack + frame.x1]
                                 invoke fm.f64_min
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.x2]
                                 invoke fm.f64_min
-                                a0 = r0
+                                a0 := r0
                                 addr_stack @a1, frame.inv
                                 a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_x]
                                 invoke fm.f64_sub
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.inv_vsz]
                                 invoke fm.f64_mul
-                                a0 = r0
+                                a0 := r0
                                 invoke fm.f64_floor
-                                a0 = r0
+                                a0 := r0
                                 invoke fm.f64_to_i64_trunc
                                 r0 -= 1
                                 if r0 <s 0 then
@@ -1638,19 +1638,19 @@ brick_voxelize_mesh:
                                 a0 = mem64[stack + frame.x0]
                                 a1 = mem64[stack + frame.x1]
                                 invoke fm.f64_max
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.x2]
                                 invoke fm.f64_max
-                                a0 = r0
+                                a0 := r0
                                 addr_stack @a1, frame.inv
                                 a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_x]
                                 invoke fm.f64_sub
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.inv_vsz]
                                 invoke fm.f64_mul
-                                a0 = r0
+                                a0 := r0
                                 invoke fm.f64_floor
-                                a0 = r0
+                                a0 := r0
                                 invoke fm.f64_to_i64_trunc
                                 r0 += 1
                                 t0 = mem64[stack + frame.nx]
@@ -1663,19 +1663,19 @@ brick_voxelize_mesh:
                                 a0 = mem64[stack + frame.y0]
                                 a1 = mem64[stack + frame.y1]
                                 invoke fm.f64_min
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.y2]
                                 invoke fm.f64_min
-                                a0 = r0
+                                a0 := r0
                                 addr_stack @a1, frame.inv
                                 a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_y]
                                 invoke fm.f64_sub
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.inv_vsz]
                                 invoke fm.f64_mul
-                                a0 = r0
+                                a0 := r0
                                 invoke fm.f64_floor
-                                a0 = r0
+                                a0 := r0
                                 invoke fm.f64_to_i64_trunc
                                 r0 -= 1
                                 if r0 <s 0 then
@@ -1686,19 +1686,19 @@ brick_voxelize_mesh:
                                 a0 = mem64[stack + frame.y0]
                                 a1 = mem64[stack + frame.y1]
                                 invoke fm.f64_max
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.y2]
                                 invoke fm.f64_max
-                                a0 = r0
+                                a0 := r0
                                 addr_stack @a1, frame.inv
                                 a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_y]
                                 invoke fm.f64_sub
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.inv_vsz]
                                 invoke fm.f64_mul
-                                a0 = r0
+                                a0 := r0
                                 invoke fm.f64_floor
-                                a0 = r0
+                                a0 := r0
                                 invoke fm.f64_to_i64_trunc
                                 r0 += 1
                                 t0 = mem64[stack + frame.ny]
@@ -1716,10 +1716,10 @@ brick_voxelize_mesh:
                                     // py = min_y + (iy + 0.50037) * vsz
                                     a0 = t0
                                     invoke fm.i64_to_f64
-                                    a0 = r0
+                                    a0 := r0
                                     movi @a1, 0x3FE0030801C3B88C    // 0.50037
                                     invoke fm.f64_add
-                                    a0 = r0
+                                    a0 := r0
                                     a1 = mem64[stack + frame.vsz]
                                     invoke fm.f64_mul
                                     a1 = r0
@@ -1735,10 +1735,10 @@ brick_voxelize_mesh:
                                         // px = min_x + (ix + 0.50019) * vsz
                                         a0 = t0
                                         invoke fm.i64_to_f64
-                                        a0 = r0
+                                        a0 := r0
                                         movi @a1, 0x3FE0018E75792E32 // 0.50019
                                         invoke fm.f64_add
-                                        a0 = r0
+                                        a0 := r0
                                         a1 = mem64[stack + frame.vsz]
                                         invoke fm.f64_mul
                                         a1 = r0
@@ -1748,10 +1748,10 @@ brick_voxelize_mesh:
                                         mem64[stack + frame.px] = r0
 
                                         // u = ((y1-y2)*(px-x2) + (x2-x1)*(py-y2)) * inv_det
-                                        a0 = r0
+                                        a0 := r0
                                         a1 = mem64[stack + frame.x2]
                                         invoke fm.f64_sub
-                                        a0 = r0
+                                        a0 := r0
                                         a1 = mem64[stack + frame.dy12]
                                         invoke fm.f64_mul
                                         mem64[stack + frame.w_b] = r0
@@ -1759,18 +1759,18 @@ brick_voxelize_mesh:
                                         a0 = mem64[stack + frame.py]
                                         a1 = mem64[stack + frame.y2]
                                         invoke fm.f64_sub
-                                        a0 = r0
+                                        a0 := r0
                                         a1 = mem64[stack + frame.dx21]
                                         invoke fm.f64_mul
                                         a1 = r0
                                         a0 = mem64[stack + frame.w_b]
                                         invoke fm.f64_add
-                                        a0 = r0
+                                        a0 := r0
                                         a1 = mem64[stack + frame.inv_det]
                                         invoke fm.f64_mul
                                         mem64[stack + frame.u_b] = r0
 
-                                        a0 = r0
+                                        a0 := r0
                                         a1 = 0
                                         invoke fm.f64_cmp_lt
                                         if r0 == 0 then
@@ -1778,7 +1778,7 @@ brick_voxelize_mesh:
                                             a0 = mem64[stack + frame.px]
                                             a1 = mem64[stack + frame.x2]
                                             invoke fm.f64_sub
-                                            a0 = r0
+                                            a0 := r0
                                             a1 = mem64[stack + frame.dy20]
                                             invoke fm.f64_mul
                                             mem64[stack + frame.w_b] = r0
@@ -1786,18 +1786,18 @@ brick_voxelize_mesh:
                                             a0 = mem64[stack + frame.py]
                                             a1 = mem64[stack + frame.y2]
                                             invoke fm.f64_sub
-                                            a0 = r0
+                                            a0 := r0
                                             a1 = mem64[stack + frame.dx02]
                                             invoke fm.f64_mul
                                             a1 = r0
                                             a0 = mem64[stack + frame.w_b]
                                             invoke fm.f64_add
-                                            a0 = r0
+                                            a0 := r0
                                             a1 = mem64[stack + frame.inv_det]
                                             invoke fm.f64_mul
                                             mem64[stack + frame.v_b] = r0
 
-                                            a0 = r0
+                                            a0 := r0
                                             a1 = 0
                                             invoke fm.f64_cmp_lt
                                             if r0 == 0 then
@@ -1810,7 +1810,7 @@ brick_voxelize_mesh:
                                                 invoke fm.f64_sub
                                                 mem64[stack + frame.w_b] = r0
 
-                                                a0 = r0
+                                                a0 := r0
                                                 a1 = 0
                                                 invoke fm.f64_cmp_lt
                                                 if r0 == 0 then
@@ -1834,19 +1834,19 @@ brick_voxelize_mesh:
                                                     invoke fm.f64_add
 
                                                     // z_rel = (z_hit - min_z) * inv_vsz - 0.5
-                                                    a0 = r0
+                                                    a0 := r0
                                                     addr_stack @a1, frame.inv
                                                     a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_z]
                                                     invoke fm.f64_sub
-                                                    a0 = r0
+                                                    a0 := r0
                                                     a1 = mem64[stack + frame.inv_vsz]
                                                     invoke fm.f64_mul
-                                                    a0 = r0
+                                                    a0 := r0
                                                     movi @a1, fm.F64_HALF
                                                     invoke fm.f64_sub
                                                     mem64[stack + frame.z_hit] = r0
 
-                                                    a0 = r0
+                                                    a0 := r0
                                                     a1 = 0
                                                     invoke fm.f64_cmp_gt
                                                     if r0 ~= 0 then

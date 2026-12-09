@@ -53,9 +53,9 @@ _near:
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, align 16
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             invoke fm.f64_abs
-            a0 = r0
+            a0 := r0
             movi @a1, 0x3F1A36E2EB1C432D        // 1e-4
             invoke fm.f64_cmp_lt
         end
@@ -90,7 +90,7 @@ run_tests:
             addr_stack @a1, frame.pt
             addr_stack @a2, frame.hit
             invoke msdf.msdf_eval_mesh
-            a0 = r0
+            a0 := r0
             movi @a1, 0xBFF0000000000000        // -1.0
             invoke _near
             if r0 == 0 then
@@ -104,7 +104,7 @@ run_tests:
                 addr_stack @a1, frame.pt
                 addr_stack @a2, frame.hit
                 invoke msdf.msdf_eval_mesh
-                a0 = r0
+                a0 := r0
                 movi @a1, 0x3FF8000000000000    // +1.5
                 invoke _near
                 if r0 == 0 then
@@ -120,7 +120,7 @@ run_tests:
                     addr_stack @a1, frame.pt
                     addr_stack @a2, frame.hit
                     invoke msdf.msdf_eval_mesh
-                    a0 = r0
+                    a0 := r0
                     movi @a1, 0x3FFBB67AE8584CAA    // sqrt(3)
                     invoke _near
                     if r0 == 0 then
@@ -137,7 +137,7 @@ run_tests:
                         addr_stack @a1, frame.pt
                         addr_stack @a2, frame.hit
                         invoke msdf.msdf_eval_mesh
-                        a0 = r0
+                        a0 := r0
                         a1 = 0
                         invoke _near
                         if r0 == 0 then

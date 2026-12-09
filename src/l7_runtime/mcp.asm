@@ -691,7 +691,7 @@ mcp_write_jailed:
                             r0 = abi0.REGI_ERR_IO
                         else
                             mem64[stack + frame.fd_l] = r0
-                            a0 = r0
+                            a0 := r0
                             a1 = dptr
                             a2 = dlen
                             invoke linux.write_all
@@ -1131,7 +1131,7 @@ _mcp_export_spz:
                                 a0 = mem32[mp + abi0.EditMesh.mat_rgba]
                                 a0 &= 0xFF
                                 invoke fm.i64_to_f64
-                                a0 = r0
+                                a0 := r0
                                 movi @a1, MCP_F64_255
                                 invoke fm.f64_div
                                 mem64[stack + frame.col_r] = r0
@@ -1140,7 +1140,7 @@ _mcp_export_spz:
                                 a0 >>= 8
                                 a0 &= 0xFF
                                 invoke fm.i64_to_f64
-                                a0 = r0
+                                a0 := r0
                                 movi @a1, MCP_F64_255
                                 invoke fm.f64_div
                                 mem64[stack + frame.col_g] = r0
@@ -1149,7 +1149,7 @@ _mcp_export_spz:
                                 a0 >>= 16
                                 a0 &= 0xFF
                                 invoke fm.i64_to_f64
-                                a0 = r0
+                                a0 := r0
                                 movi @a1, MCP_F64_255
                                 invoke fm.f64_div
                                 mem64[stack + frame.col_b] = r0
@@ -1981,7 +1981,7 @@ mcp_handle_line:
                                                         movi @a5, 4096
                                                         invoke topics.topics_lookup
                                                         if r0 ~= 0 then
-                                                            a2 = r1
+                                                            a2 := r1
                                                             a1 = r0
                                                             a0 = tbb
                                                             invoke bb.push_bytes

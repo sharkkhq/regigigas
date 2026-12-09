@@ -233,7 +233,7 @@ run_tests:
                                                 addr_stack @t0, frame.rb1
                                                 a1 = mem64[t0 + phys.RigidBody.px]
                                                 invoke fm.f64_sub
-                                                a0 = r0
+                                                a0 := r0
                                                 movi @a1, 0x3FFFFBE76C8B4396    // 1.999
                                                 invoke fm.f64_cmp_gt
                                                 if r0 == 0 then

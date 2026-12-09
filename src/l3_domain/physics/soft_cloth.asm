@@ -166,7 +166,7 @@ xpbd_step_cloth:
                 mem64[stack + frame.sub_dt] = r0
 
                 // Guard sub_dt > EPS
-                a0 = r0
+                a0 := r0
                 movi @a1, SC_F64_EPS
                 invoke fm.f64_cmp_gt
                 if r0 ~= 0 then
@@ -181,7 +181,7 @@ xpbd_step_cloth:
                     a0 = mem64[prm + ClothParams.gx]
                     a1 = mem64[prm + ClothParams.wind_x]
                     invoke fm.f64_add
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.sub_dt]
                     invoke fm.f64_mul
                     mem64[stack + frame.dv_x] = r0
@@ -221,11 +221,11 @@ xpbd_step_cloth:
                                 a0 = mem64[pptr + Particle.vx]
                                 a1 = mem64[stack + frame.dv_x]
                                 invoke fm.f64_add
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[prm + ClothParams.damping]
                                 invoke fm.f64_mul
                                 mem64[pptr + Particle.vx] = r0
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.sub_dt]
                                 invoke fm.f64_mul
                                 a1 = r0
@@ -237,11 +237,11 @@ xpbd_step_cloth:
                                 a0 = mem64[pptr + Particle.vy]
                                 a1 = mem64[stack + frame.dv_y]
                                 invoke fm.f64_add
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[prm + ClothParams.damping]
                                 invoke fm.f64_mul
                                 mem64[pptr + Particle.vy] = r0
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.sub_dt]
                                 invoke fm.f64_mul
                                 a1 = r0
@@ -253,11 +253,11 @@ xpbd_step_cloth:
                                 a0 = mem64[pptr + Particle.vz]
                                 a1 = mem64[stack + frame.dv_z]
                                 invoke fm.f64_add
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[prm + ClothParams.damping]
                                 invoke fm.f64_mul
                                 mem64[pptr + Particle.vz] = r0
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.sub_dt]
                                 invoke fm.f64_mul
                                 a1 = r0
@@ -307,7 +307,7 @@ xpbd_step_cloth:
                                     invoke fm.f64_add
                                     mem64[stack + frame.w_sum] = r0
 
-                                    a0 = r0
+                                    a0 := r0
                                     movi @a1, SC_F64_EPS
                                     invoke fm.f64_cmp_gt
                                     if r0 ~= 0 then
@@ -346,11 +346,11 @@ xpbd_step_cloth:
                                         a1 = r0
                                         a0 = mem64[stack + frame.tmp_v]
                                         invoke fm.f64_add
-                                        a0 = r0
+                                        a0 := r0
                                         invoke fm.f64_sqrt
                                         mem64[stack + frame.cur_len] = r0
 
-                                        a0 = r0
+                                        a0 := r0
                                         movi @a1, SC_F64_EPS
                                         invoke fm.f64_cmp_gt
                                         if r0 ~= 0 then
@@ -360,12 +360,12 @@ xpbd_step_cloth:
                                             a1 = mem64[stack + frame.sub_dt2]
                                             invoke fm.f64_div
                                             // denom = w0 + w1 + alpha
-                                            a0 = r0
+                                            a0 := r0
                                             a1 = mem64[stack + frame.w_sum]
                                             invoke fm.f64_add
                                             mem64[stack + frame.tmp_v] = r0
 
-                                            a0 = r0
+                                            a0 := r0
                                             movi @a1, SC_F64_EPS
                                             invoke fm.f64_cmp_gt
                                             if r0 ~= 0 then
@@ -374,12 +374,12 @@ xpbd_step_cloth:
                                                 a0 = mem64[stack + frame.cur_len]
                                                 a1 = mem64[t0 + DistConstraint.rest_len]
                                                 invoke fm.f64_sub
-                                                a0 = r0
+                                                a0 := r0
                                                 invoke fm.f64_neg
-                                                a0 = r0
+                                                a0 := r0
                                                 a1 = mem64[stack + frame.tmp_v]
                                                 invoke fm.f64_div
-                                                a0 = r0
+                                                a0 := r0
                                                 a1 = mem64[stack + frame.cur_len]
                                                 invoke fm.f64_div
                                                 mem64[stack + frame.lol] = r0
@@ -394,7 +394,7 @@ xpbd_step_cloth:
                                                     invoke fm.f64_mul
                                                     mem64[stack + frame.s_val] = r0
 
-                                                    a0 = r0
+                                                    a0 := r0
                                                     a1 = mem64[stack + frame.d_x]
                                                     invoke fm.f64_mul
                                                     a1 = r0
@@ -429,7 +429,7 @@ xpbd_step_cloth:
                                                     invoke fm.f64_mul
                                                     mem64[stack + frame.s_val] = r0
 
-                                                    a0 = r0
+                                                    a0 := r0
                                                     a1 = mem64[stack + frame.d_x]
                                                     invoke fm.f64_mul
                                                     a1 = r0
@@ -519,11 +519,11 @@ xpbd_step_cloth:
                                     a1 = r0
                                     a0 = mem64[stack + frame.tmp_v]
                                     invoke fm.f64_add
-                                    a0 = r0
+                                    a0 := r0
                                     invoke fm.f64_sqrt
                                     mem64[stack + frame.cur_len] = r0
 
-                                    a0 = r0
+                                    a0 := r0
                                     a1 = mem64[prm + ClothParams.sph_r]
                                     invoke fm.f64_cmp_lt
                                     if r0 ~= 0 then
@@ -537,7 +537,7 @@ xpbd_step_cloth:
                                             invoke fm.f64_div
                                             mem64[stack + frame.s_val] = r0
 
-                                            a0 = r0
+                                            a0 := r0
                                             a1 = mem64[stack + frame.d_x]
                                             invoke fm.f64_mul
                                             a1 = r0
@@ -589,7 +589,7 @@ xpbd_step_cloth:
                                 a0 = mem64[pptr + Particle.px]
                                 a1 = mem64[pptr + Particle.prev_x]
                                 invoke fm.f64_sub
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.sub_dt]
                                 invoke fm.f64_div
                                 mem64[pptr + Particle.vx] = r0
@@ -597,7 +597,7 @@ xpbd_step_cloth:
                                 a0 = mem64[pptr + Particle.py]
                                 a1 = mem64[pptr + Particle.prev_y]
                                 invoke fm.f64_sub
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.sub_dt]
                                 invoke fm.f64_div
                                 mem64[pptr + Particle.vy] = r0
@@ -605,7 +605,7 @@ xpbd_step_cloth:
                                 a0 = mem64[pptr + Particle.pz]
                                 a1 = mem64[pptr + Particle.prev_z]
                                 invoke fm.f64_sub
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.sub_dt]
                                 invoke fm.f64_div
                                 mem64[pptr + Particle.vz] = r0
@@ -676,7 +676,7 @@ hair_step_strand:
                             invoke fm.f64_mul
                             t0 = mem64[stack + frame.pptr]
                             mem64[t0 + Particle.vx] = r0
-                            a0 = r0
+                            a0 := r0
                             a1 = dt_v
                             invoke fm.f64_mul
                             a1 = r0
@@ -692,7 +692,7 @@ hair_step_strand:
                             invoke fm.f64_mul
                             t0 = mem64[stack + frame.pptr]
                             mem64[t0 + Particle.vy] = r0
-                            a0 = r0
+                            a0 := r0
                             a1 = dt_v
                             invoke fm.f64_mul
                             a1 = r0
@@ -706,12 +706,12 @@ hair_step_strand:
                             a0 = mem64[t0 + Particle.vz]
                             a1 = mem64[stack + frame.dv_z]
                             invoke fm.f64_add
-                            a0 = r0
+                            a0 := r0
                             movi @a1, SC_HAIR_DAMP
                             invoke fm.f64_mul
                             t0 = mem64[stack + frame.pptr]
                             mem64[t0 + Particle.vz] = r0
-                            a0 = r0
+                            a0 := r0
                             a1 = dt_v
                             invoke fm.f64_mul
                             a1 = r0
@@ -781,11 +781,11 @@ hair_step_strand:
                             a1 = r0
                             a0 = mem64[stack + frame.tmp_v]
                             invoke fm.f64_add
-                            a0 = r0
+                            a0 := r0
                             invoke fm.f64_sqrt
                             mem64[stack + frame.tmp_v] = r0
 
-                            a0 = r0
+                            a0 := r0
                             movi @a1, SC_F64_EPS
                             invoke fm.f64_cmp_gt
                             if r0 ~= 0 then
@@ -795,7 +795,7 @@ hair_step_strand:
                                 invoke fm.f64_div
                                 mem64[stack + frame.s_val] = r0
 
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.d_x]
                                 invoke fm.f64_mul
                                 a1 = r0
@@ -862,7 +862,7 @@ hair_step_strand:
                             a0 = mem64[t0 + Particle.px]
                             a1 = mem64[t0 + Particle.prev_x]
                             invoke fm.f64_sub
-                            a0 = r0
+                            a0 := r0
                             a1 = dt_v
                             invoke fm.f64_div
                             t0 = mem64[stack + frame.pptr]
@@ -871,7 +871,7 @@ hair_step_strand:
                             a0 = mem64[t0 + Particle.py]
                             a1 = mem64[t0 + Particle.prev_y]
                             invoke fm.f64_sub
-                            a0 = r0
+                            a0 := r0
                             a1 = dt_v
                             invoke fm.f64_div
                             t0 = mem64[stack + frame.pptr]
@@ -880,7 +880,7 @@ hair_step_strand:
                             a0 = mem64[t0 + Particle.pz]
                             a1 = mem64[t0 + Particle.prev_z]
                             invoke fm.f64_sub
-                            a0 = r0
+                            a0 := r0
                             a1 = dt_v
                             invoke fm.f64_div
                             t0 = mem64[stack + frame.pptr]
@@ -976,7 +976,7 @@ dynpaint_stamp:
                         mem64[stack + frame.d_sq] = r0
 
                         // Inside brush sphere? d_sq < br_r2
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.br_r2]
                         invoke fm.f64_cmp_lt
                         if r0 ~= 0 then
@@ -991,7 +991,7 @@ dynpaint_stamp:
                             a0 = t0
                             a1 = t0
                             invoke fm.f64_mul
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[stack + frame.str_v]
                             invoke fm.f64_mul
 
@@ -1000,10 +1000,10 @@ dynpaint_stamp:
                             t0 = mem64[stack + frame.off_8]
                             a0 = mem64[parr + t0]
                             invoke fm.f64_add
-                            a0 = r0
+                            a0 := r0
                             movi @a1, SC_F64_ONE
                             invoke fm.f64_min
-                            a0 = r0
+                            a0 := r0
                             a1 = 0
                             invoke fm.f64_max
 

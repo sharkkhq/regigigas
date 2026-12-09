@@ -458,7 +458,7 @@ _ng_exec_schedule:
                     // Guard |in1| < 1e-12: clamp denominator magnitude to 1e-12 with preserved sign!
                     a0 = mem64[stack + frame.vb]
                     invoke fm.f64_abs
-                    a0 = r0
+                    a0 := r0
                     movi @a1, NG_F64_DIV_EPS
                     invoke fm.f64_cmp_lt
                     if r0 ~= 0 then
@@ -496,7 +496,7 @@ _ng_exec_schedule:
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[np + GraphNode.p0]
                     invoke fm.f64_max
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[np + GraphNode.p1]
                     invoke fm.f64_min
                 elseif t0 == GN_MIX then
@@ -504,10 +504,10 @@ _ng_exec_schedule:
                     a0 = mem64[stack + frame.vb]
                     a1 = mem64[stack + frame.va]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.vc]
                     invoke fm.f64_mul
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.va]
                     invoke fm.f64_add
                 else

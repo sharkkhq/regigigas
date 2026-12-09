@@ -236,7 +236,7 @@ msdf_closest_point_tri:
                     invoke fm.f64_sub
                     mem64[stack + frame.vc] = r0
 
-                    a0 = r0
+                    a0 := r0
                     a1 = 0
                     invoke fm.f64_cmp_le
                     if r0 ~= 0 then
@@ -257,7 +257,7 @@ msdf_closest_point_tri:
                         a1 = mem64[stack + frame.d3]
                         invoke fm.f64_sub
                         movi @a1, MSDF_F64_EPS
-                        a0 = r0
+                        a0 := r0
                         invoke fm.f64_max
                         a1 = r0
                         a0 = mem64[stack + frame.d1]
@@ -327,7 +327,7 @@ msdf_closest_point_tri:
                             invoke fm.f64_sub
                             mem64[stack + frame.vb] = r0
 
-                            a0 = r0
+                            a0 := r0
                             a1 = 0
                             invoke fm.f64_cmp_le
                             if r0 ~= 0 then
@@ -347,7 +347,7 @@ msdf_closest_point_tri:
                                 a1 = mem64[stack + frame.d6]
                                 invoke fm.f64_sub
                                 movi @a1, MSDF_F64_EPS
-                                a0 = r0
+                                a0 := r0
                                 invoke fm.f64_max
                                 a1 = r0
                                 a0 = mem64[stack + frame.d2]
@@ -373,21 +373,21 @@ msdf_closest_point_tri:
                                 invoke fm.f64_sub
                                 mem64[stack + frame.va] = r0
 
-                                a0 = r0
+                                a0 := r0
                                 a1 = 0
                                 invoke fm.f64_cmp_le
                                 if r0 ~= 0 then
                                     a0 = mem64[stack + frame.d4]
                                     a1 = mem64[stack + frame.d3]
                                     invoke fm.f64_sub
-                                    a0 = r0
+                                    a0 := r0
                                     a1 = 0
                                     invoke fm.f64_cmp_lt
                                     if r0 == 0 then
                                         a0 = mem64[stack + frame.d5]
                                         a1 = mem64[stack + frame.d6]
                                         invoke fm.f64_sub
-                                        a0 = r0
+                                        a0 := r0
                                         a1 = 0
                                         invoke fm.f64_cmp_lt
                                         if r0 == 0 then
@@ -408,11 +408,11 @@ msdf_closest_point_tri:
                                     a0 = mem64[stack + frame.d5]
                                     a1 = mem64[stack + frame.d6]
                                     invoke fm.f64_sub
-                                    a0 = r0
+                                    a0 := r0
                                     a1 = mem64[stack + frame.px]
                                     invoke fm.f64_add
                                     movi @a1, MSDF_F64_EPS
-                                    a0 = r0
+                                    a0 := r0
                                     invoke fm.f64_max
                                     a1 = r0
                                     a0 = mem64[stack + frame.px]
@@ -429,11 +429,11 @@ msdf_closest_point_tri:
                                     a0 = mem64[stack + frame.va]
                                     a1 = mem64[stack + frame.vb]
                                     invoke fm.f64_add
-                                    a0 = r0
+                                    a0 := r0
                                     a1 = mem64[stack + frame.vc]
                                     invoke fm.f64_add
                                     movi @a1, MSDF_F64_EPS
-                                    a0 = r0
+                                    a0 := r0
                                     invoke fm.f64_max
                                     a1 = r0
                                     movi @a0, MSDF_F64_ONE
@@ -453,7 +453,7 @@ msdf_closest_point_tri:
                                     movi @a0, MSDF_F64_ONE
                                     a1 = mem64[stack + frame.v]
                                     invoke fm.f64_sub
-                                    a0 = r0
+                                    a0 := r0
                                     a1 = mem64[stack + frame.w]
                                     invoke fm.f64_sub
                                     mem64[stack + frame.u] = r0
@@ -484,20 +484,20 @@ msdf_closest_point_tri:
             a0 = mem64[pb + 0]
             a1 = mem64[stack + frame.v]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.px]
             invoke fm.f64_add
             mem64[stack + frame.px] = r0
             a0 = mem64[pc + 0]
             a1 = mem64[stack + frame.w]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.px]
             invoke fm.f64_add
             a1 = r0
             a0 = mem64[pp + 0]
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             a1 = r0
             invoke fm.f64_mul
             mem64[stack + frame.d1] = r0
@@ -510,23 +510,23 @@ msdf_closest_point_tri:
             a0 = mem64[pb + 8]
             a1 = mem64[stack + frame.v]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.px]
             invoke fm.f64_add
             mem64[stack + frame.px] = r0
             a0 = mem64[pc + 8]
             a1 = mem64[stack + frame.w]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.px]
             invoke fm.f64_add
             a1 = r0
             a0 = mem64[pp + 8]
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             a1 = r0
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.d1]
             invoke fm.f64_add
             mem64[stack + frame.d1] = r0
@@ -539,23 +539,23 @@ msdf_closest_point_tri:
             a0 = mem64[pb + 16]
             a1 = mem64[stack + frame.v]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.px]
             invoke fm.f64_add
             mem64[stack + frame.px] = r0
             a0 = mem64[pc + 16]
             a1 = mem64[stack + frame.w]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.px]
             invoke fm.f64_add
             a1 = r0
             a0 = mem64[pp + 16]
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             a1 = r0
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.d1]
             invoke fm.f64_add
         end
@@ -631,19 +631,19 @@ msdf_solid_angle_tri:
             addr_stack @a0, frame.va
             a1 = a0
             invoke fm.vec3_dot
-            a0 = r0
+            a0 := r0
             invoke fm.f64_sqrt
             mem64[stack + frame.la] = r0
             addr_stack @a0, frame.vb
             a1 = a0
             invoke fm.vec3_dot
-            a0 = r0
+            a0 := r0
             invoke fm.f64_sqrt
             mem64[stack + frame.lb] = r0
             addr_stack @a0, frame.vc
             a1 = a0
             invoke fm.vec3_dot
-            a0 = r0
+            a0 := r0
             invoke fm.f64_sqrt
             mem64[stack + frame.lc] = r0
 
@@ -661,7 +661,7 @@ msdf_solid_angle_tri:
             a0 = mem64[stack + frame.la]
             a1 = mem64[stack + frame.lb]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.lc]
             invoke fm.f64_mul
             mem64[stack + frame.den] = r0
@@ -669,10 +669,10 @@ msdf_solid_angle_tri:
             addr_stack @a0, frame.va
             addr_stack @a1, frame.vb
             invoke fm.vec3_dot
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.lc]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.den]
             invoke fm.f64_add
             mem64[stack + frame.den] = r0
@@ -680,10 +680,10 @@ msdf_solid_angle_tri:
             addr_stack @a0, frame.vb
             addr_stack @a1, frame.vc
             invoke fm.vec3_dot
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.la]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.den]
             invoke fm.f64_add
             mem64[stack + frame.den] = r0
@@ -691,10 +691,10 @@ msdf_solid_angle_tri:
             addr_stack @a0, frame.vc
             addr_stack @a1, frame.va
             invoke fm.vec3_dot
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.lb]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.den]
             invoke fm.f64_add
 
@@ -702,7 +702,7 @@ msdf_solid_angle_tri:
             a1 = r0
             a0 = mem64[stack + frame.num]
             invoke fm.f64_atan2
-            a0 = r0
+            a0 := r0
             movi @a1, MSDF_F64_TWO
             invoke fm.f64_mul
         end
@@ -791,7 +791,7 @@ msdf_eval_mesh:
                     addr_stack @a2, frame.vb
                     a1 = mem64[a2 + t1]
                     invoke fm.f64_min
-                    a0 = r0
+                    a0 := r0
                     t1 = mem64[stack + frame.ax_k]
                     addr_stack @a2, frame.vc
                     a1 = mem64[a2 + t1]
@@ -804,7 +804,7 @@ msdf_eval_mesh:
                     addr_stack @a2, frame.vb
                     a1 = mem64[a2 + t1]
                     invoke fm.f64_max
-                    a0 = r0
+                    a0 := r0
                     t1 = mem64[stack + frame.ax_k]
                     addr_stack @a2, frame.vc
                     a1 = mem64[a2 + t1]
@@ -821,16 +821,16 @@ msdf_eval_mesh:
                     a0 = mem64[pp + t1]
                     a1 = mem64[stack + frame.ax_mx]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.ax_mn]
                     invoke fm.f64_max
-                    a0 = r0
+                    a0 := r0
                     a1 = 0
                     invoke fm.f64_max
-                    a0 = r0
+                    a0 := r0
                     a1 = r0
                     invoke fm.f64_mul
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.box_d2]
                     invoke fm.f64_add
                     mem64[stack + frame.box_d2] = r0
@@ -852,7 +852,7 @@ msdf_eval_mesh:
                     addr_stack @a4, frame.tbary
                     invoke msdf_closest_point_tri
                     mem64[stack + frame.d2_tmp] = r0
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.best_d2]
                     invoke fm.f64_cmp_lt
                     if r0 ~= 0 then
@@ -872,7 +872,7 @@ msdf_eval_mesh:
                 addr_stack @a2, frame.vb
                 addr_stack @a3, frame.vc
                 invoke msdf_solid_angle_tri
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.wsum]
                 invoke fm.f64_add
                 mem64[stack + frame.wsum] = r0
@@ -886,13 +886,13 @@ msdf_eval_mesh:
             invoke fm.f64_sqrt
             mem64[stack + frame.best_d2] = r0           // unsigned distance
 
-            a0 = r0
+            a0 := r0
             movi @a1, MSDF_F64_SURF
             invoke fm.f64_cmp_gt
             if r0 ~= 0 then
                 a0 = mem64[stack + frame.wsum]
                 invoke fm.f64_abs
-                a0 = r0
+                a0 := r0
                 movi @a1, MSDF_F64_TWO_PI
                 invoke fm.f64_cmp_gt
                 if r0 ~= 0 then
@@ -952,14 +952,14 @@ msdf_transfer_corner_uv:
             a0 = mem64[hit + MeshSdfHit.bary_v]
             a1 = mem64[uvs + 16]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.acc]
             invoke fm.f64_add
             mem64[stack + frame.acc] = r0
             a0 = mem64[hit + MeshSdfHit.bary_w]
             a1 = mem64[uvs + 32]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.acc]
             invoke fm.f64_add
             mem64[outp + 0] = r0
@@ -972,14 +972,14 @@ msdf_transfer_corner_uv:
             a0 = mem64[hit + MeshSdfHit.bary_v]
             a1 = mem64[uvs + 24]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.acc]
             invoke fm.f64_add
             mem64[stack + frame.acc] = r0
             a0 = mem64[hit + MeshSdfHit.bary_w]
             a1 = mem64[uvs + 40]
             invoke fm.f64_mul
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.acc]
             invoke fm.f64_add
             mem64[outp + 8] = r0

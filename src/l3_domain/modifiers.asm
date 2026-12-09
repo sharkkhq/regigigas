@@ -369,7 +369,7 @@ mod_array_linear:
                     a0 = k
                     invoke fm.i64_to_f64
                     mem64[stack + frame.ox] = r0        // fk
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.dx]
                     invoke fm.f64_mul
                     mem64[stack + frame.vx] = r0        // k*dx
@@ -477,7 +477,7 @@ mod_deform_twist_taper:
             a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_z]
             invoke fm.f64_sub
             movi @a1, 0x3E112E0BE826D695            // 1e-9
-            a0 = r0
+            a0 := r0
             invoke fm.f64_max
             mem64[stack + frame.zspan] = r0
 
@@ -500,18 +500,18 @@ mod_deform_twist_taper:
                 a0 = mem64[stack + frame.vz]
                 a1 = mem64[stack + frame.zmin]
                 invoke fm.f64_sub
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.zspan]
                 invoke fm.f64_div
                 mem64[stack + frame.nx] = r0        // u
 
                 if mode == 0 then
                     // TWIST: theta = factor * u; (x', y') = (x*cos - y*sin, x*sin + y*cos)
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.fac]
                     invoke fm.f64_mul
                     mem64[stack + frame.nx] = r0    // theta
-                    a0 = r0
+                    a0 := r0
                     invoke fm.f64_cos
                     mem64[stack + frame.cth] = r0
                     a0 = mem64[stack + frame.nx]
@@ -540,7 +540,7 @@ mod_deform_twist_taper:
                     a0 = mem64[stack + frame.vy]
                     a1 = mem64[stack + frame.cth]
                     invoke fm.f64_mul
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.nx]
                     invoke fm.f64_add
                     t0 = i
@@ -550,13 +550,13 @@ mod_deform_twist_taper:
 
                 elseif mode == 1 then
                     // TAPER: s = max(0.05, 1.0 + factor * u); (x', y') = (x*s, y*s)
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.fac]
                     invoke fm.f64_mul
-                    a0 = r0
+                    a0 := r0
                     movi @a1, fm.F64_ONE
                     invoke fm.f64_add
-                    a0 = r0
+                    a0 := r0
                     movi @a1, 0x3FA999999999999A    // 0.05
                     invoke fm.f64_max
                     mem64[stack + frame.cth] = r0   // s
@@ -582,12 +582,12 @@ mod_deform_twist_taper:
                     a0 = mem64[stack + frame.vx]
                     a1 = mem64[stack + frame.vy]
                     invoke fm.f64_hypot
-                    a0 = r0
+                    a0 := r0
                     invoke fm.f64_cos
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.fac]
                     invoke fm.f64_mul
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.vz]
                     invoke fm.f64_add
                     t0 = i
@@ -600,11 +600,11 @@ mod_deform_twist_taper:
                     movi @a0, fm.F64_ONE
                     a1 = mem64[stack + frame.fac]
                     invoke fm.f64_add
-                    a0 = r0
+                    a0 := r0
                     movi @a1, 0x3FA999999999999A
                     invoke fm.f64_max
                     mem64[stack + frame.cth] = r0   // sf
-                    a0 = r0
+                    a0 := r0
                     invoke fm.f64_sqrt
                     mem64[stack + frame.sth] = r0   // sqrt(sf)
 
@@ -627,10 +627,10 @@ mod_deform_twist_taper:
                     a0 = mem64[stack + frame.vz]
                     a1 = mem64[stack + frame.zmin]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.cth]
                     invoke fm.f64_mul
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.zmin]
                     invoke fm.f64_add
                     t0 = i
@@ -706,7 +706,7 @@ _mod_find_or_add_vert:
                     a1 = mem64[a0 + t1]
                     a0 = mem64[a0 + t0]
                     invoke fm.f64_add
-                    a0 = r0
+                    a0 := r0
                     movi @a1, 0x3FE0000000000000
                     invoke fm.f64_mul
                     mem64[stack + frame.mx] = r0
@@ -719,7 +719,7 @@ _mod_find_or_add_vert:
                     a1 = mem64[a0 + t1]
                     a0 = mem64[a0 + t0]
                     invoke fm.f64_add
-                    a0 = r0
+                    a0 := r0
                     movi @a1, 0x3FE0000000000000
                     invoke fm.f64_mul
                     mem64[stack + frame.my] = r0
@@ -732,7 +732,7 @@ _mod_find_or_add_vert:
                     a1 = mem64[a0 + t1]
                     a0 = mem64[a0 + t0]
                     invoke fm.f64_add
-                    a0 = r0
+                    a0 := r0
                     movi @a1, 0x3FE0000000000000
                     invoke fm.f64_mul
 

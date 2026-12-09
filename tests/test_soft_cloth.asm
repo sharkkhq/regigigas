@@ -154,7 +154,7 @@ part_dist:
             a1 = r0
             a0 = acc
             invoke fm.f64_add
-            a0 = r0
+            a0 := r0
             invoke fm.f64_sqrt
         end
         ret
@@ -378,7 +378,7 @@ run_hanging_cloth_test:
                 invoke part_dist
                 mem64[stack + frame.fx] = r0
 
-                a0 = r0
+                a0 := r0
                 movi @a1, T_F64_098
                 invoke fm.f64_cmp_gt
                 if r0 == 0 then
@@ -431,10 +431,10 @@ run_sphere_drop_test:
             while t0 <u 4 do
                 a0 = t0
                 invoke fm.i64_to_f64
-                a0 = r0
+                a0 := r0
                 movi @a1, T_F64_150
                 invoke fm.f64_sub
-                a0 = r0
+                a0 := r0
                 movi @a1, T_F64_075
                 invoke fm.f64_mul
                 mem64[stack + frame.fy] = r0
@@ -444,10 +444,10 @@ run_sphere_drop_test:
                 while t1 <u 4 do
                     a0 = t1
                     invoke fm.i64_to_f64
-                    a0 = r0
+                    a0 := r0
                     movi @a1, T_F64_150
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     movi @a1, T_F64_075
                     invoke fm.f64_mul
                     mem64[stack + frame.fx] = r0
@@ -599,7 +599,7 @@ run_sphere_drop_test:
                 a1 = r0
                 a0 = mem64[stack + frame.acc]
                 invoke fm.f64_add
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_sqrt
 
                 // dist >= 0.99 (using cmp_le(0.99, dist) which also rejects NaN)
@@ -658,7 +658,7 @@ run_hair_test:
             while idx <u 6 do
                 a0 = idx
                 invoke fm.i64_to_f64
-                a0 = r0
+                a0 := r0
                 movi @a1, T_F64_HALF
                 invoke fm.f64_mul
                 a1 = r0
@@ -734,7 +734,7 @@ run_hair_test:
                 invoke part_dist
                 mem64[stack + frame.d_len] = r0
 
-                a0 = r0
+                a0 := r0
                 movi @a1, T_F64_0499
                 invoke fm.f64_cmp_gt
                 if r0 == 0 then

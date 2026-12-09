@@ -59,9 +59,9 @@ _near:
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, align 16
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             invoke fm.f64_abs
-            a0 = r0
+            a0 := r0
             movi @a1, 0x3F50624DD2F1A9FC        // 1e-3
             invoke fm.f64_cmp_lt
         end
@@ -271,7 +271,7 @@ run_tests:
                                                     a1 += bvh.PtScene.insts + 64    // Instance 1 = SDF Sphere
                                                     movi @a2, 0x4024000000000000    // 10.0
                                                     invoke bvh.pt_sdf_trace_exit
-                                                    a0 = r0
+                                                    a0 := r0
                                                     movi @a1, 0x3FF8000000000000    // exact 1.5
                                                     invoke _near
                                                     if r0 == 0 then

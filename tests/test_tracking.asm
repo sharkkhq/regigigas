@@ -85,9 +85,9 @@ check_near:
             let tol_v @ abi.s0
             tol_v = a2
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             invoke fm.f64_abs
-            a0 = r0
+            a0 := r0
             a1 = tol_v
             invoke fm.f64_cmp_lt
         end

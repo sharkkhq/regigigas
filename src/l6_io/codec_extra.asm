@@ -442,7 +442,7 @@ export_svg:
             a0 = mem64[k + abi0.MeshInvariants.bbox_min_x]
             a1 = mem64[k + abi0.MeshInvariants.bbox_max_x]
             invoke fm.f64_add
-            a0 = r0
+            a0 := r0
             movi @a1, fm.F64_HALF
             invoke fm.f64_mul
             mem64[stack + frame.cx] = r0
@@ -450,7 +450,7 @@ export_svg:
             a0 = mem64[k + abi0.MeshInvariants.bbox_min_y]
             a1 = mem64[k + abi0.MeshInvariants.bbox_max_y]
             invoke fm.f64_add
-            a0 = r0
+            a0 := r0
             movi @a1, fm.F64_HALF
             invoke fm.f64_mul
             mem64[stack + frame.cy] = r0
@@ -458,7 +458,7 @@ export_svg:
             a0 = mem64[k + abi0.MeshInvariants.bbox_min_z]
             a1 = mem64[k + abi0.MeshInvariants.bbox_max_z]
             invoke fm.f64_add
-            a0 = r0
+            a0 := r0
             movi @a1, fm.F64_HALF
             invoke fm.f64_mul
             mem64[stack + frame.cz] = r0
@@ -480,7 +480,7 @@ export_svg:
             a1 = r0
             a0 = mem64[stack + frame.dx]
             invoke fm.f64_max
-            a0 = r0
+            a0 := r0
             movi @a1, 0x3F50624DD2F1A9FC
             invoke fm.f64_max
             a1 = r0
@@ -588,7 +588,7 @@ export_svg:
                                 a0 = mem64[stack + frame.dx]
                                 a1 = mem64[stack + frame.dy]
                                 invoke fm.f64_add
-                                a0 = r0
+                                a0 := r0
                                 movi @a1, 0x3FE6A09E667F3BCD    // 0.7071
                                 invoke fm.f64_mul
                                 mem64[stack + frame.px] = r0
@@ -596,7 +596,7 @@ export_svg:
                                 a0 = mem64[stack + frame.dy]
                                 a1 = mem64[stack + frame.dx]
                                 invoke fm.f64_sub
-                                a0 = r0
+                                a0 := r0
                                 movi @a1, 0x3FD6A09E667F3BCD    // 0.3535
                                 invoke fm.f64_mul
                                 mem64[stack + frame.py] = r0
@@ -613,10 +613,10 @@ export_svg:
                             a0 = mem64[stack + frame.px]
                             a1 = mem64[stack + frame.scale]
                             invoke fm.f64_mul
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[stack + frame.vcx]
                             invoke fm.f64_add
-                            a0 = r0
+                            a0 := r0
                             invoke fm.f64_to_i64_trunc
                             a1 = r0
                             a0 = outb
@@ -632,7 +632,7 @@ export_svg:
                             a1 = r0
                             a0 = mem64[stack + frame.vcy]
                             invoke fm.f64_sub
-                            a0 = r0
+                            a0 := r0
                             invoke fm.f64_to_i64_trunc
                             a1 = r0
                             a0 = outb
@@ -868,7 +868,7 @@ export_3mf:
                         a0 = mem64[a0 + t1]
                         movi @a1, F64_THOUSAND
                         invoke fm.f64_mul
-                        a0 = r0
+                        a0 := r0
                         invoke fm.f64_canon_zero
                         a1 = r0
                         a0 = xbb
@@ -886,7 +886,7 @@ export_3mf:
                         a0 = mem64[a0 + t1]
                         movi @a1, F64_THOUSAND
                         invoke fm.f64_mul
-                        a0 = r0
+                        a0 := r0
                         invoke fm.f64_canon_zero
                         a1 = r0
                         a0 = xbb
@@ -904,7 +904,7 @@ export_3mf:
                         a0 = mem64[a0 + t1]
                         movi @a1, F64_THOUSAND
                         invoke fm.f64_mul
-                        a0 = r0
+                        a0 := r0
                         invoke fm.f64_canon_zero
                         a1 = r0
                         a0 = xbb

@@ -301,7 +301,7 @@ f64_abs:
     do
         let a @ abi.arg0, res @ abi.ret0, mask @ abi.t0
         movi @mask, F64_ABS_MASK
-        res = a
+        res := a
         res &= mask
         ret
     end
@@ -311,7 +311,7 @@ f64_neg:
     do
         let a @ abi.arg0, res @ abi.ret0, mask @ abi.t0
         movi @mask, F64_SIGN_MASK
-        res = a
+        res := a
         res ^= mask
         ret
     end
@@ -321,7 +321,7 @@ f64_canon_zero:
     do
         let a @ abi.arg0, res @ abi.ret0, nz @ abi.t0
         movi @nz, F64_NEG_ZERO
-        res = a
+        res := a
         if a == nz then
             res = 0
         end
@@ -811,7 +811,7 @@ vec3_norm:
             a0 = vv
             a1 = vv
             invoke vec3_dot
-            a0 = r0
+            a0 := r0
             invoke f64_sqrt
             vlen = r0
 
@@ -857,7 +857,7 @@ f64_lerp:
             a0 = a1
             a1 = va
             invoke f64_sub
-            a0 = r0
+            a0 := r0
             a1 = vt
             invoke f64_mul
             a1 = r0

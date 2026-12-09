@@ -190,7 +190,7 @@ run_tests:
                                             mem64[stack + frame.rev2] = r0
 
                                             // Verify "Temp" was rolled back (not present in r2)
-                                            a0 = r0
+                                            a0 := r0
                                             addr @a1, s_temp
                                             a2 = 4
                                             invoke store.store_find_by_name

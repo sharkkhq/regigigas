@@ -61,9 +61,9 @@ _near:
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, align 16
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             invoke fm.f64_abs
-            a0 = r0
+            a0 := r0
             movi @a1, 0x3F50624DD2F1A9FC        // 1e-3
             invoke fm.f64_cmp_lt
         end

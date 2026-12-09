@@ -242,7 +242,7 @@ regi_main:
                                         invoke prs.scan_u32
                                         if r0 ~= 0 then
                                             addr @a0, g_nwin
-                                            a1 = r1
+                                            a1 := r1
                                             invoke nwin.native_preview_set_init_preset
                                         end
                                     end
@@ -279,7 +279,7 @@ regi_main:
                                     invoke cli.argv_find_flag
                                     if r0 ~= 0 then
                                         mem64[stack + frame.tok_p] = r0
-                                        a0 = r0
+                                        a0 := r0
                                         invoke strings.len
                                         mem64[stack + frame.tok_l] = r0
                                     end
@@ -353,7 +353,7 @@ regi_main:
                                     invoke cli.argv_find_flag
                                     if r0 ~= 0 then
                                         mem64[stack + frame.out_p] = r0
-                                        a0 = r0
+                                        a0 := r0
                                         invoke strings.len
                                         mem64[stack + frame.out_l] = r0
                                     end
@@ -394,7 +394,7 @@ regi_main:
                                         addr @a2, s_flag_preview_http
                                         invoke cli.argv_find_flag
                                         if r0 ~= 0 then
-                                            a0 = r0
+                                            a0 := r0
                                             mem64[stack + frame.tok_p] = r0
                                             invoke strings.len
                                             a1 = mem64[stack + frame.tok_p]
@@ -412,7 +412,7 @@ regi_main:
                                             invoke cli.argv_find_flag
                                             if r0 ~= 0 then
                                                 mem64[stack + frame.tok_p] = r0
-                                                a0 = r0
+                                                a0 := r0
                                                 invoke strings.len
                                                 mem64[stack + frame.tok_l] = r0
                                             end

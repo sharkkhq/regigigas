@@ -160,7 +160,7 @@ drawing_fx_wave:
                         a1 = r0
                         a0 = freq
                         invoke fm.f64_mul
-                        a0 = r0
+                        a0 := r0
                         invoke fm.f64_sin
                         a1 = r0
                         a0 = amp
@@ -226,14 +226,14 @@ drawing_fx_swirl:
                             // r = hypot(px, py)
                             invoke fm.f64_hypot
                             // ratio = r / radius
-                            a0 = r0
+                            a0 := r0
                             a1 = srad
                             invoke fm.f64_div
                             // att = max(0, 1 - ratio)
                             a1 = r0
                             movi @a0, fm.F64_ONE
                             invoke fm.f64_sub
-                            a0 = r0
+                            a0 := r0
                             a1 = fm.F64_ZERO
                             invoke fm.f64_max
                             // theta = angle * att
@@ -326,7 +326,7 @@ _draw_bishop_step:
             invoke fm.f64_add
             mem64[stack + frame.denom_v] = r0
 
-            a0 = r0
+            a0 := r0
             movi @a1, fm.F64_EPS
             invoke fm.f64_cmp_gt
             if r0 ~= 0 then
@@ -340,7 +340,7 @@ _draw_bishop_step:
                 addr_stack @a0, frame.axis_v
                 a1 = np
                 invoke fm.vec3_dot
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.denom_v]
                 invoke fm.f64_div
                 mem64[stack + frame.k_v] = r0
@@ -351,7 +351,7 @@ _draw_bishop_step:
                 invoke fm.f64_mul
                 addr_stack @t0, frame.av_v
                 a1 = mem64[t0 + fm.Vec3f64.x]
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_add
                 mem64[stack + frame.acc_v] = r0
                 addr_stack @t0, frame.axis_v
@@ -370,7 +370,7 @@ _draw_bishop_step:
                 invoke fm.f64_mul
                 addr_stack @t0, frame.av_v
                 a1 = mem64[t0 + fm.Vec3f64.y]
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_add
                 mem64[stack + frame.acc_v] = r0
                 addr_stack @t0, frame.axis_v
@@ -389,7 +389,7 @@ _draw_bishop_step:
                 invoke fm.f64_mul
                 addr_stack @t0, frame.av_v
                 a1 = mem64[t0 + fm.Vec3f64.z]
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_add
                 mem64[stack + frame.acc_v] = r0
                 addr_stack @t0, frame.axis_v
@@ -457,14 +457,14 @@ _draw_bishop_step:
             a0 = np
             a1 = np
             invoke fm.vec3_norm
-            a0 = r0
+            a0 := r0
             movi @a1, fm.F64_EPS
             invoke fm.f64_cmp_le
             if r0 ~= 0 then
                 // Degenerate N fallback: pick non-collinear axis
                 a0 = mem64[tc + fm.Vec3f64.z]
                 invoke fm.f64_abs
-                a0 = r0
+                a0 := r0
                 movi @a1, F64_PT_NINE
                 invoke fm.f64_cmp_lt
                 addr_stack @t0, frame.tmp_v
@@ -585,7 +585,7 @@ drawing_stroke_to_mesh:
                         while j_idx <u t0 do
                             a0 = j_idx
                             invoke fm.i64_to_f64
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[stack + frame.dtheta]
                             invoke fm.f64_mul
                             tmp = r0
@@ -663,7 +663,7 @@ drawing_stroke_to_mesh:
                             addr_stack @a0, frame.t_cur
                             addr_stack @a1, frame.t_cur
                             invoke fm.vec3_norm
-                            a0 = r0
+                            a0 := r0
                             movi @a1, fm.F64_EPS
                             invoke fm.f64_cmp_le
                             if r0 ~= 0 then
@@ -680,7 +680,7 @@ drawing_stroke_to_mesh:
                                 addr_stack @a0, frame.t_cur
                                 addr_stack @a1, frame.t_cur
                                 invoke fm.vec3_norm
-                                a0 = r0
+                                a0 := r0
                                 movi @a1, fm.F64_EPS
                                 invoke fm.f64_cmp_le
                                 if r0 ~= 0 then
@@ -708,7 +708,7 @@ drawing_stroke_to_mesh:
                                 addr_stack @t0, frame.t_cur
                                 a0 = mem64[t0 + fm.Vec3f64.z]
                                 invoke fm.f64_abs
-                                a0 = r0
+                                a0 := r0
                                 movi @a1, F64_PT_NINE
                                 invoke fm.f64_cmp_lt
                                 addr_stack @t0, frame.ref_v

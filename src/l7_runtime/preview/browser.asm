@@ -705,7 +705,7 @@ _brw_render_quad_layout:
 
                     // Collect meshes for qrev
                     if r0 ~= 0 then
-                        a0 = r0
+                        a0 := r0
                         addr_stack @a1, frame.meshes
                         a2 = 64
                         invoke ev.eval_collect_meshes
@@ -1583,8 +1583,8 @@ _brw_handle_http:
                 a3 = 4
                 invoke http.find_header
                 if r0 ~= 0 then
-                    a0 = r0
-                    a1 = r1
+                    a0 := r0
+                    a1 := r1
                     invoke _brw_check_host
                     mem64[stack + frame.host_ok] = r0
                 end
@@ -1601,8 +1601,8 @@ _brw_handle_http:
                         a3 = 6
                         invoke http.find_header
                         if r0 ~= 0 then
-                            a0 = r0
-                            a1 = r1
+                            a0 := r0
+                            a1 := r1
                             invoke _brw_check_origin
                             mem64[stack + frame.host_ok] = r0
                         end
@@ -1646,7 +1646,7 @@ _brw_handle_http:
                         if r0 ~= 0 then
                             if r1 == t0 then
                                 mem64[stack + frame.accept28] = r0
-                                a0 = r0
+                                a0 := r0
                                 addr @a1, s_bearer_pre
                                 a2 = 7
                                 invoke mem.eq
@@ -1738,8 +1738,8 @@ _brw_handle_http:
                             if r0 == 0 then
                                 r0 = 0
                             else
-                                a1 = r1
-                                a0 = r0
+                                a1 := r1
+                                a0 := r0
                                 addr_stack @a2, frame.accept28
                                 a3 = 32
                                 invoke ws.accept_key
@@ -2004,7 +2004,7 @@ _brw_handle_ws:
                                         a0 = docp
                                         invoke js.as_u32
                                         if r0 ~= 0 then
-                                            a2 = r1
+                                            a2 := r1
                                             a0 = bcl
                                             a1 = mem64[bsrv + BrowserPreview.st]
                                             invoke pev.viewer_lease_scrub
@@ -2232,7 +2232,7 @@ _brw_handle_ws:
                                                             if r0 ~= 0 then
                                                                 a0 = r1
                                                                 invoke fm.i64_to_f64
-                                                                a0 = r0
+                                                                a0 := r0
                                                                 movi @a1, BRW_F64_001
                                                                 invoke fm.f64_mul
                                                                 mem64[stack + frame.dyaw_f] = r0
@@ -2250,7 +2250,7 @@ _brw_handle_ws:
                                                             if r0 ~= 0 then
                                                                 a0 = r1
                                                                 invoke fm.i64_to_f64
-                                                                a0 = r0
+                                                                a0 := r0
                                                                 movi @a1, BRW_F64_001
                                                                 invoke fm.f64_mul
                                                                 mem64[stack + frame.dpitch_f] = r0
@@ -2268,7 +2268,7 @@ _brw_handle_ws:
                                                             if r0 ~= 0 then
                                                                 a0 = r1
                                                                 invoke fm.i64_to_f64
-                                                                a0 = r0
+                                                                a0 := r0
                                                                 movi @a1, BRW_F64_005
                                                                 invoke fm.f64_mul
                                                                 mem64[stack + frame.dzoom_f] = r0
@@ -2325,10 +2325,10 @@ _brw_handle_ws:
                                                                 a0 = mem64[a2 + studio.QuadCam.pitch]
                                                                 a1 = mem64[stack + frame.dpitch_f]
                                                                 invoke fm.f64_add
-                                                                a0 = r0
+                                                                a0 := r0
                                                                 movi @a1, BRW_F64_NEG_155
                                                                 invoke fm.f64_max
-                                                                a0 = r0
+                                                                a0 := r0
                                                                 movi @a1, BRW_F64_POS_155
                                                                 invoke fm.f64_min
                                                                 a2 = mem64[stack + frame.p_rev]
@@ -2338,10 +2338,10 @@ _brw_handle_ws:
                                                                 a0 = mem64[a2 + studio.QuadCam.zoom]
                                                                 a1 = mem64[stack + frame.dzoom_f]
                                                                 invoke fm.f64_add
-                                                                a0 = r0
+                                                                a0 := r0
                                                                 movi @a1, BRW_F64_01
                                                                 invoke fm.f64_max
-                                                                a0 = r0
+                                                                a0 := r0
                                                                 movi @a1, BRW_F64_20
                                                                 invoke fm.f64_min
                                                                 a2 = mem64[stack + frame.p_rev]
@@ -2893,7 +2893,7 @@ browser_preview_start:
                                 else
                                     mem32[bsrv + BrowserPreview.epfd] = r0:32
 
-                                    a0 = r0
+                                    a0 := r0
                                     a1 = sys.EPOLL_CTL_ADD
                                     a2 = mem32[bsrv + BrowserPreview.listen_fd]
                                     a3 = sys.EPOLLIN

@@ -322,13 +322,13 @@ force_field_eval:
                     addr_stack @a0, frame.rv
                     addr_stack @a1, frame.cv
                     invoke fm.vec3_norm
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[ff + ForceField.min_dist]
                     invoke fm.f64_max
-                    a0 = r0
+                    a0 := r0
                     movi @a1, RB_F64_TOL
                     invoke fm.f64_max
-                    a0 = r0
+                    a0 := r0
                     a1 = r0
                     invoke fm.f64_mul
                     a1 = r0
@@ -475,13 +475,13 @@ rb_step_sdf_ccd:
                 a0 = mem64[t0 + 0]
                 a1 = mem64[rb + RigidBody.inv_mass]
                 invoke fm.f64_mul
-                a0 = r0
+                a0 := r0
                 a1 = mem64[rb + RigidBody.gx]
                 invoke fm.f64_add
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.dt]
                 invoke fm.f64_mul
-                a0 = r0
+                a0 := r0
                 a1 = mem64[rb + RigidBody.vx]
                 invoke fm.f64_add
                 mem64[rb + RigidBody.vx] = r0
@@ -490,13 +490,13 @@ rb_step_sdf_ccd:
                 a0 = mem64[t0 + 8]
                 a1 = mem64[rb + RigidBody.inv_mass]
                 invoke fm.f64_mul
-                a0 = r0
+                a0 := r0
                 a1 = mem64[rb + RigidBody.gy]
                 invoke fm.f64_add
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.dt]
                 invoke fm.f64_mul
-                a0 = r0
+                a0 := r0
                 a1 = mem64[rb + RigidBody.vy]
                 invoke fm.f64_add
                 mem64[rb + RigidBody.vy] = r0
@@ -505,13 +505,13 @@ rb_step_sdf_ccd:
                 a0 = mem64[t0 + 16]
                 a1 = mem64[rb + RigidBody.inv_mass]
                 invoke fm.f64_mul
-                a0 = r0
+                a0 := r0
                 a1 = mem64[rb + RigidBody.gz]
                 invoke fm.f64_add
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.dt]
                 invoke fm.f64_mul
-                a0 = r0
+                a0 := r0
                 a1 = mem64[rb + RigidBody.vz]
                 invoke fm.f64_add
                 mem64[rb + RigidBody.vz] = r0
@@ -535,7 +535,7 @@ rb_step_sdf_ccd:
                     a0 += RigidBody.vx
                     a1 = a0
                     invoke fm.vec3_dot
-                    a0 = r0
+                    a0 := r0
                     invoke fm.f64_sqrt
                     mem64[stack + frame.spd] = r0
 
@@ -551,12 +551,12 @@ rb_step_sdf_ccd:
                         mem64[stack + frame.d0] = r0
 
                         // gap = d0 - radius
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[rb + RigidBody.radius]
                         invoke fm.f64_sub
                         mem64[stack + frame.gap] = r0
 
-                        a0 = r0
+                        a0 := r0
                         movi @a1, RB_F64_TOL
                         invoke fm.f64_cmp_le
                         if r0 ~= 0 then
@@ -575,7 +575,7 @@ rb_step_sdf_ccd:
                             a0 = df
                             addr_stack @a1, frame.pt
                             invoke sdf.sdf_eval_point
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[stack + frame.d0]
                             invoke fm.f64_sub
                             addr_stack @t0, frame.nrm
@@ -593,7 +593,7 @@ rb_step_sdf_ccd:
                             a0 = df
                             addr_stack @a1, frame.pt
                             invoke sdf.sdf_eval_point
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[stack + frame.d0]
                             invoke fm.f64_sub
                             addr_stack @t0, frame.nrm
@@ -611,7 +611,7 @@ rb_step_sdf_ccd:
                             a0 = df
                             addr_stack @a1, frame.pt
                             invoke sdf.sdf_eval_point
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[stack + frame.d0]
                             invoke fm.f64_sub
                             addr_stack @t0, frame.nrm
@@ -628,7 +628,7 @@ rb_step_sdf_ccd:
                             if r0 ~= 0 then
                                 a0 = mem64[stack + frame.gap]
                                 invoke fm.f64_neg
-                                a0 = r0
+                                a0 := r0
                                 movi @a1, RB_F64_TOL
                                 invoke fm.f64_add
                                 mem64[stack + frame.imp] = r0
@@ -637,7 +637,7 @@ rb_step_sdf_ccd:
                                 addr_stack @t0, frame.nrm
                                 a0 = mem64[t0 + 0]
                                 invoke fm.f64_mul
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[rb + RigidBody.px]
                                 invoke fm.f64_add
                                 mem64[rb + RigidBody.px] = r0
@@ -646,7 +646,7 @@ rb_step_sdf_ccd:
                                 a0 = mem64[t0 + 8]
                                 a1 = mem64[stack + frame.imp]
                                 invoke fm.f64_mul
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[rb + RigidBody.py]
                                 invoke fm.f64_add
                                 mem64[rb + RigidBody.py] = r0
@@ -655,7 +655,7 @@ rb_step_sdf_ccd:
                                 a0 = mem64[t0 + 16]
                                 a1 = mem64[stack + frame.imp]
                                 invoke fm.f64_mul
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[rb + RigidBody.pz]
                                 invoke fm.f64_add
                                 mem64[rb + RigidBody.pz] = r0
@@ -668,7 +668,7 @@ rb_step_sdf_ccd:
                             invoke fm.vec3_dot
                             mem64[stack + frame.vn] = r0
 
-                            a0 = r0
+                            a0 := r0
                             a1 = 0
                             invoke fm.f64_cmp_lt
                             if r0 ~= 0 then
@@ -676,10 +676,10 @@ rb_step_sdf_ccd:
                                 movi @a0, RB_F64_ONE
                                 a1 = mem64[rb + RigidBody.restitution]
                                 invoke fm.f64_add
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.vn]
                                 invoke fm.f64_mul
-                                a0 = r0
+                                a0 := r0
                                 invoke fm.f64_neg
                                 mem64[stack + frame.imp] = r0
 
@@ -687,7 +687,7 @@ rb_step_sdf_ccd:
                                 addr_stack @t0, frame.nrm
                                 a0 = mem64[t0 + 0]
                                 invoke fm.f64_mul
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[rb + RigidBody.vx]
                                 invoke fm.f64_add
                                 mem64[rb + RigidBody.vx] = r0
@@ -696,7 +696,7 @@ rb_step_sdf_ccd:
                                 a0 = mem64[t0 + 8]
                                 a1 = mem64[stack + frame.imp]
                                 invoke fm.f64_mul
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[rb + RigidBody.vy]
                                 invoke fm.f64_add
                                 mem64[rb + RigidBody.vy] = r0
@@ -705,7 +705,7 @@ rb_step_sdf_ccd:
                                 a0 = mem64[t0 + 16]
                                 a1 = mem64[stack + frame.imp]
                                 invoke fm.f64_mul
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[rb + RigidBody.vz]
                                 invoke fm.f64_add
                                 mem64[rb + RigidBody.vz] = r0
@@ -732,10 +732,10 @@ rb_step_sdf_ccd:
                                 a1 = r0
                                 a0 = mem64[rb + RigidBody.vx]
                                 invoke fm.f64_sub               // vt_x = vx - vn_x
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.imp]
                                 invoke fm.f64_mul               // vt_x * (1 - friction)
-                                a0 = r0
+                                a0 := r0
                                 addr_stack @t0, frame.ftmp
                                 a1 = mem64[t0 + 0]
                                 invoke fm.f64_add
@@ -751,10 +751,10 @@ rb_step_sdf_ccd:
                                 a1 = r0
                                 a0 = mem64[rb + RigidBody.vy]
                                 invoke fm.f64_sub
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.imp]
                                 invoke fm.f64_mul
-                                a0 = r0
+                                a0 := r0
                                 addr_stack @t0, frame.ftmp
                                 a1 = mem64[t0 + 8]
                                 invoke fm.f64_add
@@ -770,10 +770,10 @@ rb_step_sdf_ccd:
                                 a1 = r0
                                 a0 = mem64[rb + RigidBody.vz]
                                 invoke fm.f64_sub
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.imp]
                                 invoke fm.f64_mul
-                                a0 = r0
+                                a0 := r0
                                 addr_stack @t0, frame.ftmp
                                 a1 = mem64[t0 + 16]
                                 invoke fm.f64_add
@@ -804,13 +804,13 @@ rb_step_sdf_ccd:
                                 a0 = mem64[stack + frame.gap]
                                 movi @a1, RB_F64_SAFE
                                 invoke fm.f64_mul
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.spd]
                                 invoke fm.f64_div
-                                a0 = r0
+                                a0 := r0
                                 movi @a1, RB_F64_MIN_STEP
                                 invoke fm.f64_max
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.trem]
                                 invoke fm.f64_min
                                 mem64[stack + frame.tstep] = r0
@@ -822,7 +822,7 @@ rb_step_sdf_ccd:
                     a0 = mem64[rb + RigidBody.vx]
                     a1 = mem64[stack + frame.tstep]
                     invoke fm.f64_mul
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[rb + RigidBody.px]
                     invoke fm.f64_add
                     mem64[rb + RigidBody.px] = r0
@@ -830,7 +830,7 @@ rb_step_sdf_ccd:
                     a0 = mem64[rb + RigidBody.vy]
                     a1 = mem64[stack + frame.tstep]
                     invoke fm.f64_mul
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[rb + RigidBody.py]
                     invoke fm.f64_add
                     mem64[rb + RigidBody.py] = r0
@@ -838,7 +838,7 @@ rb_step_sdf_ccd:
                     a0 = mem64[rb + RigidBody.vz]
                     a1 = mem64[stack + frame.tstep]
                     invoke fm.f64_mul
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[rb + RigidBody.pz]
                     invoke fm.f64_add
                     mem64[rb + RigidBody.pz] = r0
@@ -912,7 +912,7 @@ rb_step_pair_collide:
                 a1 = mem64[rb + RigidBody.inv_mass]
                 invoke fm.f64_add
                 mem64[stack + frame.wsum] = r0
-                a0 = r0
+                a0 := r0
                 movi @a1, RB_F64_EPS
                 invoke fm.f64_cmp_gt
                 if r0 ~= 0 then
@@ -925,13 +925,13 @@ rb_step_pair_collide:
                     a0 = mem64[stack + frame.rsum]
                     a1 = mem64[stack + frame.dist]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.wsum]
                     invoke fm.f64_div
                     mem64[stack + frame.pen] = r0
 
                     // sep_a = pen * a.inv_mass
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[ra + RigidBody.inv_mass]
                     invoke fm.f64_mul
                     mem64[stack + frame.jimp] = r0
@@ -1009,7 +1009,7 @@ rb_step_pair_collide:
                     invoke fm.vec3_dot
                     mem64[stack + frame.vn] = r0
 
-                    a0 = r0
+                    a0 := r0
                     a1 = 0
                     invoke fm.f64_cmp_lt
                     if r0 ~= 0 then
@@ -1017,15 +1017,15 @@ rb_step_pair_collide:
                         a0 = mem64[ra + RigidBody.restitution]
                         a1 = mem64[rb + RigidBody.restitution]
                         invoke fm.f64_min
-                        a0 = r0
+                        a0 := r0
                         movi @a1, RB_F64_ONE
                         invoke fm.f64_add
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.vn]
                         invoke fm.f64_mul
-                        a0 = r0
+                        a0 := r0
                         invoke fm.f64_neg
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.wsum]
                         invoke fm.f64_div
                         mem64[stack + frame.jimp] = r0
@@ -1068,7 +1068,7 @@ rb_step_pair_collide:
                         addr_stack @t0, frame.nrm
                         a0 = mem64[t0 + 0]
                         invoke fm.f64_mul
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[rb + RigidBody.vx]
                         invoke fm.f64_add
                         mem64[rb + RigidBody.vx] = r0
@@ -1076,7 +1076,7 @@ rb_step_pair_collide:
                         a0 = mem64[t0 + 8]
                         a1 = mem64[stack + frame.rvx]
                         invoke fm.f64_mul
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[rb + RigidBody.vy]
                         invoke fm.f64_add
                         mem64[rb + RigidBody.vy] = r0
@@ -1084,7 +1084,7 @@ rb_step_pair_collide:
                         a0 = mem64[t0 + 16]
                         a1 = mem64[stack + frame.rvx]
                         invoke fm.f64_mul
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[rb + RigidBody.vz]
                         invoke fm.f64_add
                         mem64[rb + RigidBody.vz] = r0

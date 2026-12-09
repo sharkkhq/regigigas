@@ -59,8 +59,8 @@ run_tests:
             if r0 == 0 then
                 r0 = 1
             else
-                a1 = r1
-                a0 = r0
+                a1 := r1
+                a0 := r0
                 addr @a2, s_fields
                 a3 = 6
                 invoke strings.find_substr
@@ -78,8 +78,8 @@ run_tests:
                     if r0 == 0 then
                         r0 = 3
                     else
-                        a1 = r1
-                        a0 = r0
+                        a1 := r1
+                        a0 := r0
                         addr @a2, s_bishop
                         a3 = 6
                         invoke strings.find_substr
@@ -97,8 +97,8 @@ run_tests:
                             if r0 == 0 then
                                 r0 = 5
                             else
-                                a1 = r1
-                                a0 = r0
+                                a1 := r1
+                                a0 := r0
                                 addr @a2, s_sdef
                                 a3 = 13
                                 invoke strings.find_substr
@@ -157,8 +157,8 @@ run_tests:
                                                         if r0 == 0 then
                                                             r0 = 12
                                                         else
-                                                            a1 = r1
-                                                            a0 = r0
+                                                            a1 := r1
+                                                            a0 := r0
                                                             addr @a2, s_spz
                                                             a3 = 3
                                                             invoke strings.find_substr
@@ -172,8 +172,8 @@ run_tests:
                                                                 a4 = sc
                                                                 movi @a5, 4096
                                                                 invoke topics.topics_lookup
-                                                                a1 = r1
-                                                                a0 = r0
+                                                                a1 := r1
+                                                                a0 := r0
                                                                 addr @a2, s_vdb
                                                                 a3 = 3
                                                                 invoke strings.find_substr
@@ -191,8 +191,8 @@ run_tests:
                                                                     if r0 == 0 then
                                                                         r0 = 15
                                                                     else
-                                                                        a1 = r1
-                                                                        a0 = r0
+                                                                        a1 := r1
+                                                                        a0 := r0
                                                                         addr @a2, s_terra
                                                                         a3 = 10
                                                                         invoke strings.find_substr
@@ -210,8 +210,8 @@ run_tests:
                                                                             if r0 == 0 then
                                                                                 r0 = 17
                                                                             else
-                                                                                a1 = r1
-                                                                                a0 = r0
+                                                                                a1 := r1
+                                                                                a0 := r0
                                                                                 addr @a2, s_qoi_cmd
                                                                                 a3 = 9
                                                                                 invoke strings.find_substr

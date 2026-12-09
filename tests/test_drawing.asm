@@ -327,21 +327,21 @@ run_tests:
                 while idx <u 12 do
                     a0 = idx
                     invoke fm.i64_to_f64
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.dtheta]
                     invoke fm.f64_mul
                     mem64[stack + frame.ang] = r0
 
-                    a0 = r0
+                    a0 := r0
                     invoke fm.f64_cos
-                    a0 = r0
+                    a0 := r0
                     movi @a1, fm.F64_TWO
                     invoke fm.f64_mul
                     mem64[stack + frame.vx] = r0
 
                     a0 = mem64[stack + frame.ang]
                     invoke fm.f64_sin
-                    a0 = r0
+                    a0 := r0
                     movi @a1, fm.F64_TWO
                     invoke fm.f64_mul
                     mem64[stack + frame.vy] = r0
@@ -417,12 +417,12 @@ run_tests:
                 while idx <u 6 do
                     a0 = idx
                     invoke fm.i64_to_f64
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.dtheta]
                     invoke fm.f64_mul
                     mem64[stack + frame.ang] = r0
 
-                    a0 = r0
+                    a0 := r0
                     invoke fm.f64_cos
                     mem64[stack + frame.vx] = r0
 

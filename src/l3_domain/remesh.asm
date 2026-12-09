@@ -63,10 +63,10 @@ remesh_decimate_qem:
             a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
             a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.step]
             invoke fm.f64_div
-            a0 = r0
+            a0 := r0
             invoke fm.f64_to_i64_trunc
             r0 += 1
             if r0 >u REMESH_MAX_DIM then
@@ -81,10 +81,10 @@ remesh_decimate_qem:
             a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
             a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.step]
             invoke fm.f64_div
-            a0 = r0
+            a0 := r0
             invoke fm.f64_to_i64_trunc
             r0 += 1
             if r0 >u REMESH_MAX_DIM then
@@ -99,10 +99,10 @@ remesh_decimate_qem:
             a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
             a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             a1 = mem64[stack + frame.step]
             invoke fm.f64_div
-            a0 = r0
+            a0 := r0
             invoke fm.f64_to_i64_trunc
             r0 += 1
             if r0 >u REMESH_MAX_DIM then
@@ -132,7 +132,7 @@ remesh_decimate_qem:
             else
                 mem64[stack + frame.buf_p] = r0
                 movi @t0, 524288
-                a0 = r0
+                a0 := r0
                 a0 += t0
                 mem64[stack + frame.vid_p] = a0
                 movi @t0, 16384
@@ -156,10 +156,10 @@ remesh_decimate_qem:
                     addr_stack @a1, frame.inv
                     a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_x]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.step]
                     invoke fm.f64_div
-                    a0 = r0
+                    a0 := r0
                     invoke fm.f64_to_i64_trunc
                     if r0 <s 0 then
                         r0 = 0
@@ -178,10 +178,10 @@ remesh_decimate_qem:
                     addr_stack @a1, frame.inv
                     a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_y]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.step]
                     invoke fm.f64_div
-                    a0 = r0
+                    a0 := r0
                     invoke fm.f64_to_i64_trunc
                     if r0 <s 0 then
                         r0 = 0
@@ -200,10 +200,10 @@ remesh_decimate_qem:
                     addr_stack @a1, frame.inv
                     a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_z]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.step]
                     invoke fm.f64_div
-                    a0 = r0
+                    a0 := r0
                     invoke fm.f64_to_i64_trunc
                     if r0 <s 0 then
                         r0 = 0
@@ -340,7 +340,7 @@ remesh_decimate_qem:
                     addr_stack @a0, frame.fn
                     addr_stack @a1, frame.fn
                     invoke fm.vec3_norm
-                    a0 = r0
+                    a0 := r0
                     movi @a1, REMESH_F64_EPS
                     invoke fm.f64_cmp_gt
                     if r0 ~= 0 then
@@ -391,16 +391,16 @@ remesh_decimate_qem:
                 while t0 <u t1 do
                     a0 = t0
                     invoke fm.i64_to_f64
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.step]
                     invoke fm.f64_mul
                     addr_stack @t0, frame.inv
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
                     invoke fm.f64_add
                     addr_stack @t0, frame.cmin
                     mem64[t0 + 16] = r0
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.step]
                     invoke fm.f64_add
                     addr_stack @t0, frame.cmax
@@ -412,16 +412,16 @@ remesh_decimate_qem:
                     while t0 <u t1 do
                         a0 = t0
                         invoke fm.i64_to_f64
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.step]
                         invoke fm.f64_mul
                         addr_stack @t0, frame.inv
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
                         invoke fm.f64_add
                         addr_stack @t0, frame.cmin
                         mem64[t0 + 8] = r0
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.step]
                         invoke fm.f64_add
                         addr_stack @t0, frame.cmax
@@ -439,16 +439,16 @@ remesh_decimate_qem:
                             if a1 >u 0 then
                                 a0 = mem64[stack + frame.ix]
                                 invoke fm.i64_to_f64
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.step]
                                 invoke fm.f64_mul
                                 addr_stack @t0, frame.inv
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
                                 invoke fm.f64_add
                                 addr_stack @t0, frame.cmin
                                 mem64[t0 + 0] = r0
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.step]
                                 invoke fm.f64_add
                                 addr_stack @t0, frame.cmax

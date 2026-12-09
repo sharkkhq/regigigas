@@ -108,9 +108,9 @@ _f64_near:
             let tolv @ abi.s0
             tolv = a2
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             invoke fm.f64_abs
-            a0 = r0
+            a0 := r0
             a1 = tolv
             invoke fm.f64_cmp_lt
         end

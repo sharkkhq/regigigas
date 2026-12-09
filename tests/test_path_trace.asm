@@ -389,7 +389,7 @@ run_tests:
                 invoke linux.openat
                 if r0 >=s 0 then
                     mem64[stack + frame.fd] = r0
-                    a0 = r0
+                    a0 := r0
                     addr @a1, g_png_out
                     a2 = mem64[stack + frame.png_len]
                     invoke linux.write_all

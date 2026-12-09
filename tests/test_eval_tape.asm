@@ -170,7 +170,7 @@ run_tests:
                             r0 = 6
                         else
                             // Certified L_chamfer must be > 1.41 (0x3FF68F5C28F5C28F)
-                            a0 = r0
+                            a0 := r0
                             movi @a1, 0x3FF68F5C28F5C28F
                             invoke fm.f64_cmp_gt
                             if r0 == 0 then

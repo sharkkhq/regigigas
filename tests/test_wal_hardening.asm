@@ -241,7 +241,7 @@ run_tests:
                                                                         r0 = 16
                                                                     else
                                                                         mem64[stack + frame.rfd] = r0
-                                                                        a0 = r0
+                                                                        a0 := r0
                                                                         addr @a1, s_wal_rel
                                                                         a2 = 0
                                                                         invoke linux_fs.unlinkat

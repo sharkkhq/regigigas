@@ -55,9 +55,9 @@ _near_1e5:
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, align 16
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             invoke fm.f64_abs
-            a0 = r0
+            a0 := r0
             movi @a1, 0x3EE4F8B588E368F1        // 1e-5
             invoke fm.f64_cmp_lt
         end
@@ -224,7 +224,7 @@ run_tests:
                 addr_stack @a2, frame.wpt
                 addr_stack @a3, frame.hit
                 invoke wc.warp_cage_eval_mesh_sdf
-                a0 = r0
+                a0 := r0
                 a1 = 0
                 invoke _near_1e5
                 if r0 == 0 then
@@ -258,7 +258,7 @@ run_tests:
                 addr_stack @a3, frame.hit
                 invoke wc.warp_cage_eval_mesh_sdf
                 mem64[stack + frame.lip] = r0
-                a0 = r0
+                a0 := r0
                 a1 = 0
                 invoke fm.f64_cmp_lt
                 if r0 == 0 then
@@ -319,7 +319,7 @@ run_tests:
                 addr_stack @a2, frame.wpt
                 addr_stack @a3, frame.hit
                 invoke wc.warp_cage_eval_mesh_sdf
-                a0 = r0
+                a0 := r0
                 a1 = 0
                 invoke _near_1e5
                 if r0 == 0 then

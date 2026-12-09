@@ -91,9 +91,9 @@ test_near:
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, align 16
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             invoke fm.f64_abs
-            a0 = r0
+            a0 := r0
             movi @a1, T_F64_TOL
             invoke fm.f64_cmp_le
         end
@@ -149,7 +149,7 @@ check_quat_unit:
             a0 = acc
             invoke fm.f64_add
 
-            a0 = r0
+            a0 := r0
             movi @a1, T_F64_ONE
             invoke test_near
         end
@@ -479,10 +479,10 @@ run_tests:
                         a0 = mem64[own + con.Xform.sx]
                         a1 = mem64[own + con.Xform.sy]
                         invoke fm.f64_mul
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[own + con.Xform.sz]
                         invoke fm.f64_mul
-                        a0 = r0
+                        a0 := r0
                         movi @a1, T_F64_ONE
                         invoke fm.f64_cmp_eq
                         if r0 == 0 then
@@ -527,7 +527,7 @@ run_tests:
                     if fail == 0 then
                         a0 = mem64[own + con.Xform.qw]
                         invoke fm.f64_abs
-                        a0 = r0
+                        a0 := r0
                         movi @a1, T_F64_ONE
                         invoke test_near
                         if r0 ~= 0 then

@@ -247,7 +247,7 @@ _wc_mat3_inv:
             a1 = r0
             a0 = tmp
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             a1 = inv_det
             invoke fm.f64_mul
             mem64[op + 0] = r0
@@ -263,7 +263,7 @@ _wc_mat3_inv:
             a1 = r0
             a0 = tmp
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             a1 = inv_det
             invoke fm.f64_mul
             mem64[op + 8] = r0
@@ -279,7 +279,7 @@ _wc_mat3_inv:
             a1 = r0
             a0 = tmp
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             a1 = inv_det
             invoke fm.f64_mul
             mem64[op + 16] = r0
@@ -295,7 +295,7 @@ _wc_mat3_inv:
             a1 = r0
             a0 = tmp
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             a1 = inv_det
             invoke fm.f64_mul
             mem64[op + 24] = r0
@@ -311,7 +311,7 @@ _wc_mat3_inv:
             a1 = r0
             a0 = tmp
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             a1 = inv_det
             invoke fm.f64_mul
             mem64[op + 32] = r0
@@ -327,7 +327,7 @@ _wc_mat3_inv:
             a1 = r0
             a0 = tmp
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             a1 = inv_det
             invoke fm.f64_mul
             mem64[op + 40] = r0
@@ -343,7 +343,7 @@ _wc_mat3_inv:
             a1 = r0
             a0 = tmp
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             a1 = inv_det
             invoke fm.f64_mul
             mem64[op + 48] = r0
@@ -359,7 +359,7 @@ _wc_mat3_inv:
             a1 = r0
             a0 = tmp
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             a1 = inv_det
             invoke fm.f64_mul
             mem64[op + 56] = r0
@@ -375,7 +375,7 @@ _wc_mat3_inv:
             a1 = r0
             a0 = tmp
             invoke fm.f64_sub
-            a0 = r0
+            a0 := r0
             a1 = inv_det
             invoke fm.f64_mul
             mem64[op + 64] = r0
@@ -592,7 +592,7 @@ _wc_mat3_spectral:
 
             invoke _wc_mat3_frob
             mem64[stack + frame.frob] = r0
-            a0 = r0
+            a0 := r0
             movi @a1, WC_F64_TINY
             invoke fm.f64_cmp_le
             if r0 ~= 0 then
@@ -680,10 +680,10 @@ _wc_mat3_spectral:
                     addr_stack @a0, frame.w
                     a1 = a0
                     invoke fm.vec3_dot
-                    a0 = r0
+                    a0 := r0
                     invoke fm.f64_sqrt
                     mem64[stack + frame.norm] = r0
-                    a0 = r0
+                    a0 := r0
                     movi @a1, WC_F64_TINY
                     invoke fm.f64_cmp_gt
                     if r0 ~= 0 then
@@ -728,15 +728,15 @@ _wc_mat3_spectral:
                 a1 = r0
                 a0 = mem64[stack + frame.acc]
                 invoke fm.f64_div
-                a0 = r0
+                a0 := r0
                 a1 = 0
                 invoke fm.f64_max
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_sqrt
-                a0 = r0
+                a0 := r0
                 movi @a1, WC_F64_SAFETY
                 invoke fm.f64_mul
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.frob]
                 invoke fm.f64_min
             end
@@ -1239,13 +1239,13 @@ warp_cage_certify:
                     // |det_r| > 1e-18 AND |det_d| > 1e-18 AND same sign (sign bits equal)
                     a0 = mem64[stack + frame.det_r]
                     invoke fm.f64_abs
-                    a0 = r0
+                    a0 := r0
                     movi @a1, WC_F64_DET_EPS
                     invoke fm.f64_cmp_gt
                     if r0 ~= 0 then
                         a0 = mem64[stack + frame.det_d]
                         invoke fm.f64_abs
-                        a0 = r0
+                        a0 := r0
                         movi @a1, WC_F64_DET_EPS
                         invoke fm.f64_cmp_gt
                         if r0 ~= 0 then
@@ -1402,11 +1402,11 @@ warp_cage_pullback:
                         addr_stack @t0, frame.bary
                         a1 = mem64[t0 + 0]
                         invoke fm.f64_sub
-                        a0 = r0
+                        a0 := r0
                         addr_stack @t0, frame.bary
                         a1 = mem64[t0 + 8]
                         invoke fm.f64_sub
-                        a0 = r0
+                        a0 := r0
                         addr_stack @t0, frame.bary
                         a1 = mem64[t0 + 16]
                         invoke fm.f64_sub
@@ -1510,7 +1510,7 @@ warp_cage_eval_mesh_sdf:
                 invoke msdf.msdf_eval_mesh
 
                 // d_safe = d_rest / lip_t (guarantees Lipschitz <= 1 for conservative sphere tracing!)
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.lip_t]
                 invoke fm.f64_div
 

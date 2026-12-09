@@ -170,7 +170,7 @@ run_tests:
                 invoke fm.f64_add
                 mem64[stack + frame.d_sum] = r0
 
-                a0 = r0
+                a0 := r0
                 movi @a1, 0x3FB999999999999A    // 0.1
                 invoke fm.f64_cmp_gt
                 if r0 == 0 then
@@ -278,9 +278,9 @@ run_tests:
                             t0 = 11
                             mem64[stack + frame.err_code] = t0
                         else
-                            a0 = r0
+                            a0 := r0
                             invoke fm.f32_to_f64_bits
-                            a0 = r0
+                            a0 := r0
                             a1 = 0
                             invoke fm.f64_cmp_lt
                             if r0 == 0 then
@@ -453,7 +453,7 @@ run_tests:
                     mem64[stack + frame.div_before] = r0
 
                     // Confirm div_before > 1.0
-                    a0 = r0
+                    a0 := r0
                     movi @a1, fv.FV_F64_ONE
                     invoke fm.f64_cmp_gt
                     if r0 == 0 then

@@ -7,9 +7,6 @@ TARGET ?= sysv_x64
 endif
 
 CHECK_TARGETS ?= sysv_x64,aapcs64
-# Temporary hide until redundant-move := migration lands in Commit 1c
-PORTABLE_HIDE ?= -H redundant-move
-STD_CHECK_HIDE ?= -H redundant-move
 
 SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/store.asm \
            src/l2_core/eval_graph.asm src/l2_core/edit_mesh.asm src/l2_core/csg.asm src/l2_core/brick_tree.asm \
@@ -42,13 +39,13 @@ endef
 ASM_TEST_TARGETS :=
 ASM_CHECK_TARGETS :=
 
-# ASM_TEST(name, src_asm, hide_flags, extra_deps)
+# ASM_TEST(name, src_asm, extra_deps)
 define ASM_TEST
 ASM_TEST_TARGETS += $(1)
 ASM_CHECK_TARGETS += check-$(1)
 
-tests/bin/$(basename $(notdir $(2))): $(2) $$(SRC_ALL) $(4) | tests/bin
-	$$(KYOGRE) check --target $$(CHECK_TARGETS) --contracts $(3) $(2)
+tests/bin/$(basename $(notdir $(2))): $(2) $$(SRC_ALL) $(3) | tests/bin
+	$$(KYOGRE) check --target $$(CHECK_TARGETS) --contracts $(2)
 	$$(KYOGRE) build --target $$(TARGET) --prune $(2) -o $$@
 	$$(call VERIFY_WX,$$@)
 
@@ -57,7 +54,7 @@ $(1): tests/bin/$(basename $(notdir $(2)))
 	./tests/bin/$(basename $(notdir $(2)))
 
 check-$(1):
-	$$(KYOGRE) check --target $$(CHECK_TARGETS) --contracts $(3) $(2)
+	$$(KYOGRE) check --target $$(CHECK_TARGETS) --contracts $(2)
 endef
 
 .PHONY: all check check-main check-bench test gen-topics clean \
@@ -76,51 +73,51 @@ gen-topics:
 tests/bin:
 	mkdir -p tests/bin
 
-$(eval $(call ASM_TEST,test-foundation,tests/test_foundation.asm,$(STD_CHECK_HIDE)))
-$(eval $(call ASM_TEST,test-f64,tests/test_f64_ops.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-store,tests/test_store.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-mesh,tests/test_edit_mesh.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-csg,tests/test_csg.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-brick,tests/test_brick_vox.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-studio,tests/test_studio.asm,$(STD_CHECK_HIDE)))
-$(eval $(call ASM_TEST,test-export,tests/test_export.asm,$(STD_CHECK_HIDE)))
-$(eval $(call ASM_TEST,test-eval,tests/test_eval.asm,$(STD_CHECK_HIDE)))
-$(eval $(call ASM_TEST,test-topics,tests/test_topics.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-eval-tape,tests/test_eval_tape.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-sdf,tests/test_sdf_field.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-graph-mods,tests/test_graph_mods.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-render-core,tests/test_render_core.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-scene-bvh,tests/test_scene_bvh.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-path-trace,tests/test_path_trace.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-gpu-shader,tests/test_gpu_shader.asm,$(PORTABLE_HIDE),src/l4_render/path_trace/gpu_kernel.asm))
-$(eval $(call ASM_TEST,test-mesh-sdf,tests/test_mesh_sdf.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-qef-remesh,tests/test_qef_remesh.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-sculpt,tests/test_sculpt.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-uv-mikk,tests/test_uv_mikk.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-armature,tests/test_armature.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-constraints,tests/test_constraints.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-animation,tests/test_animation.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-warp-cage,tests/test_warp_cage.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-rigid-sdf,tests/test_rigid_sdf.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-soft-cloth,tests/test_soft_cloth.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-fluid-vol,tests/test_fluid_vol.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-drawing,tests/test_drawing.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-compositor,tests/test_compositor.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-sequencer,tests/test_sequencer.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-tracking,tests/test_tracking.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-blend-sdna,tests/test_blend_sdna.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-usd-scene,tests/test_usd_scene.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-image-io,tests/test_image_io.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-anim-glb,tests/test_anim_glb.asm,$(PORTABLE_HIDE)))
-$(eval $(call ASM_TEST,test-fuzz-cert,tests/test_fuzz_cert.asm,$(STD_CHECK_HIDE)))
-$(eval $(call ASM_TEST,test-wal,tests/test_wal_hardening.asm,$(STD_CHECK_HIDE)))
-$(eval $(call ASM_TEST,test-preview-events,tests/test_preview_events.asm,$(PORTABLE_HIDE)))
+$(eval $(call ASM_TEST,test-foundation,tests/test_foundation.asm))
+$(eval $(call ASM_TEST,test-f64,tests/test_f64_ops.asm))
+$(eval $(call ASM_TEST,test-store,tests/test_store.asm))
+$(eval $(call ASM_TEST,test-mesh,tests/test_edit_mesh.asm))
+$(eval $(call ASM_TEST,test-csg,tests/test_csg.asm))
+$(eval $(call ASM_TEST,test-brick,tests/test_brick_vox.asm))
+$(eval $(call ASM_TEST,test-studio,tests/test_studio.asm))
+$(eval $(call ASM_TEST,test-export,tests/test_export.asm))
+$(eval $(call ASM_TEST,test-eval,tests/test_eval.asm))
+$(eval $(call ASM_TEST,test-topics,tests/test_topics.asm))
+$(eval $(call ASM_TEST,test-eval-tape,tests/test_eval_tape.asm))
+$(eval $(call ASM_TEST,test-sdf,tests/test_sdf_field.asm))
+$(eval $(call ASM_TEST,test-graph-mods,tests/test_graph_mods.asm))
+$(eval $(call ASM_TEST,test-render-core,tests/test_render_core.asm))
+$(eval $(call ASM_TEST,test-scene-bvh,tests/test_scene_bvh.asm))
+$(eval $(call ASM_TEST,test-path-trace,tests/test_path_trace.asm))
+$(eval $(call ASM_TEST,test-gpu-shader,tests/test_gpu_shader.asm,src/l4_render/path_trace/gpu_kernel.asm))
+$(eval $(call ASM_TEST,test-mesh-sdf,tests/test_mesh_sdf.asm))
+$(eval $(call ASM_TEST,test-qef-remesh,tests/test_qef_remesh.asm))
+$(eval $(call ASM_TEST,test-sculpt,tests/test_sculpt.asm))
+$(eval $(call ASM_TEST,test-uv-mikk,tests/test_uv_mikk.asm))
+$(eval $(call ASM_TEST,test-armature,tests/test_armature.asm))
+$(eval $(call ASM_TEST,test-constraints,tests/test_constraints.asm))
+$(eval $(call ASM_TEST,test-animation,tests/test_animation.asm))
+$(eval $(call ASM_TEST,test-warp-cage,tests/test_warp_cage.asm))
+$(eval $(call ASM_TEST,test-rigid-sdf,tests/test_rigid_sdf.asm))
+$(eval $(call ASM_TEST,test-soft-cloth,tests/test_soft_cloth.asm))
+$(eval $(call ASM_TEST,test-fluid-vol,tests/test_fluid_vol.asm))
+$(eval $(call ASM_TEST,test-drawing,tests/test_drawing.asm))
+$(eval $(call ASM_TEST,test-compositor,tests/test_compositor.asm))
+$(eval $(call ASM_TEST,test-sequencer,tests/test_sequencer.asm))
+$(eval $(call ASM_TEST,test-tracking,tests/test_tracking.asm))
+$(eval $(call ASM_TEST,test-blend-sdna,tests/test_blend_sdna.asm))
+$(eval $(call ASM_TEST,test-usd-scene,tests/test_usd_scene.asm))
+$(eval $(call ASM_TEST,test-image-io,tests/test_image_io.asm))
+$(eval $(call ASM_TEST,test-anim-glb,tests/test_anim_glb.asm))
+$(eval $(call ASM_TEST,test-fuzz-cert,tests/test_fuzz_cert.asm))
+$(eval $(call ASM_TEST,test-wal,tests/test_wal_hardening.asm))
+$(eval $(call ASM_TEST,test-preview-events,tests/test_preview_events.asm))
 
 check-main:
-	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) src/main.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts src/main.asm
 
 check-bench:
-	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) tests/bench_tri_to_sdf.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts tests/bench_tri_to_sdf.asm
 
 check: check-main $(ASM_CHECK_TARGETS) check-bench
 
@@ -137,7 +134,7 @@ test-m10: regigigas tests/test_e2e_m10_cert.py
 	python3 tests/test_e2e_m10_cert.py
 
 test-mcp: regigigas tests/test_e2e_mcp.py
-	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts $(STD_CHECK_HIDE) src/main.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts src/main.asm
 	python3 tests/test_e2e_mcp.py
 
 test: $(ASM_TEST_TARGETS) test-mcp test-preview-http test-preview-window test-m3 test-m10

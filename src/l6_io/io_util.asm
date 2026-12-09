@@ -504,7 +504,7 @@ glb_resolve_accessor:
                     a0 = docp
                     invoke js.as_u32
                     if r0 ~= 0 then
-                        a2 = r1
+                        a2 := r1
                         a0 = docp
                         a1 = bvs_t
                         invoke js.array_get

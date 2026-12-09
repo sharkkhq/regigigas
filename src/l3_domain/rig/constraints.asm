@@ -478,7 +478,7 @@ _con_quat_nlerp:
             invoke fm.f64_add
 
             // If dot < 0, negate target quaternion for shortest arc
-            a0 = r0
+            a0 := r0
             a1 = fm.F64_ZERO
             invoke fm.f64_cmp_lt
             if r0 ~= 0 then
@@ -624,29 +624,29 @@ _con_quat_from_basis:
             a1 = mem64[ryp + 8]
             mem64[stack + frame.m11] = a1
             invoke fm.f64_add
-            a0 = r0
+            a0 := r0
             a1 = mem64[rzp + 16]
             mem64[stack + frame.m22] = a1
             invoke fm.f64_add
             mem64[stack + frame.tr] = r0
 
             // Branch 1: trace > 0
-            a0 = r0
+            a0 := r0
             a1 = fm.F64_ZERO
             invoke fm.f64_cmp_gt
             if r0 ~= 0 then
                 a0 = mem64[stack + frame.tr]
                 movi @a1, fm.F64_ONE
                 invoke fm.f64_add
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_sqrt
-                a0 = r0
+                a0 := r0
                 movi @a1, fm.F64_TWO
                 invoke fm.f64_mul
                 mem64[stack + frame.scl] = r0
 
                 // qw = 0.25 * s
-                a0 = r0
+                a0 := r0
                 movi @a1, CON_F64_QUARTER
                 invoke fm.f64_mul
                 mem64[qo + 24] = r0
@@ -655,7 +655,7 @@ _con_quat_from_basis:
                 a0 = mem64[ryp + 16]
                 a1 = mem64[rzp + 8]
                 invoke fm.f64_sub
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.scl]
                 invoke fm.f64_div
                 mem64[qo + 0] = r0
@@ -664,7 +664,7 @@ _con_quat_from_basis:
                 a0 = mem64[rzp + 0]
                 a1 = mem64[rxp + 16]
                 invoke fm.f64_sub
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.scl]
                 invoke fm.f64_div
                 mem64[qo + 8] = r0
@@ -673,7 +673,7 @@ _con_quat_from_basis:
                 a0 = mem64[rxp + 8]
                 a1 = mem64[ryp + 0]
                 invoke fm.f64_sub
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.scl]
                 invoke fm.f64_div
                 mem64[qo + 16] = r0
@@ -693,21 +693,21 @@ _con_quat_from_basis:
                         movi @a0, fm.F64_ONE
                         a1 = mem64[stack + frame.m00]
                         invoke fm.f64_add
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.m11]
                         invoke fm.f64_sub
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.m22]
                         invoke fm.f64_sub
-                        a0 = r0
+                        a0 := r0
                         invoke fm.f64_sqrt
-                        a0 = r0
+                        a0 := r0
                         movi @a1, fm.F64_TWO
                         invoke fm.f64_mul
                         mem64[stack + frame.scl] = r0
 
                         // qx = 0.25 * s
-                        a0 = r0
+                        a0 := r0
                         movi @a1, CON_F64_QUARTER
                         invoke fm.f64_mul
                         mem64[qo + 0] = r0
@@ -716,7 +716,7 @@ _con_quat_from_basis:
                         a0 = mem64[ryp + 16]
                         a1 = mem64[rzp + 8]
                         invoke fm.f64_sub
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.scl]
                         invoke fm.f64_div
                         mem64[qo + 24] = r0
@@ -725,7 +725,7 @@ _con_quat_from_basis:
                         a0 = mem64[ryp + 0]
                         a1 = mem64[rxp + 8]
                         invoke fm.f64_add
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.scl]
                         invoke fm.f64_div
                         mem64[qo + 8] = r0
@@ -734,7 +734,7 @@ _con_quat_from_basis:
                         a0 = mem64[rzp + 0]
                         a1 = mem64[rxp + 16]
                         invoke fm.f64_add
-                        a0 = r0
+                        a0 := r0
                         a1 = mem64[stack + frame.scl]
                         invoke fm.f64_div
                         mem64[qo + 16] = r0
@@ -752,21 +752,21 @@ _con_quat_from_basis:
                     movi @a0, fm.F64_ONE
                     a1 = mem64[stack + frame.m11]
                     invoke fm.f64_add
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.m00]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.m22]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     invoke fm.f64_sqrt
-                    a0 = r0
+                    a0 := r0
                     movi @a1, fm.F64_TWO
                     invoke fm.f64_mul
                     mem64[stack + frame.scl] = r0
 
                     // qy = 0.25 * s
-                    a0 = r0
+                    a0 := r0
                     movi @a1, CON_F64_QUARTER
                     invoke fm.f64_mul
                     mem64[qo + 8] = r0
@@ -775,7 +775,7 @@ _con_quat_from_basis:
                     a0 = mem64[rzp + 0]
                     a1 = mem64[rxp + 16]
                     invoke fm.f64_sub
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.scl]
                     invoke fm.f64_div
                     mem64[qo + 24] = r0
@@ -784,7 +784,7 @@ _con_quat_from_basis:
                     a0 = mem64[ryp + 0]
                     a1 = mem64[rxp + 8]
                     invoke fm.f64_add
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.scl]
                     invoke fm.f64_div
                     mem64[qo + 0] = r0
@@ -793,7 +793,7 @@ _con_quat_from_basis:
                     a0 = mem64[rzp + 8]
                     a1 = mem64[ryp + 16]
                     invoke fm.f64_add
-                    a0 = r0
+                    a0 := r0
                     a1 = mem64[stack + frame.scl]
                     invoke fm.f64_div
                     mem64[qo + 16] = r0
@@ -806,21 +806,21 @@ _con_quat_from_basis:
                 movi @a0, fm.F64_ONE
                 a1 = mem64[stack + frame.m22]
                 invoke fm.f64_add
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.m00]
                 invoke fm.f64_sub
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.m11]
                 invoke fm.f64_sub
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_sqrt
-                a0 = r0
+                a0 := r0
                 movi @a1, fm.F64_TWO
                 invoke fm.f64_mul
                 mem64[stack + frame.scl] = r0
 
                 // qz = 0.25 * s
-                a0 = r0
+                a0 := r0
                 movi @a1, CON_F64_QUARTER
                 invoke fm.f64_mul
                 mem64[qo + 16] = r0
@@ -829,7 +829,7 @@ _con_quat_from_basis:
                 a0 = mem64[rxp + 8]
                 a1 = mem64[ryp + 0]
                 invoke fm.f64_sub
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.scl]
                 invoke fm.f64_div
                 mem64[qo + 24] = r0
@@ -838,7 +838,7 @@ _con_quat_from_basis:
                 a0 = mem64[rzp + 0]
                 a1 = mem64[rxp + 16]
                 invoke fm.f64_add
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.scl]
                 invoke fm.f64_div
                 mem64[qo + 0] = r0
@@ -847,7 +847,7 @@ _con_quat_from_basis:
                 a0 = mem64[rzp + 8]
                 a1 = mem64[ryp + 16]
                 invoke fm.f64_add
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.scl]
                 invoke fm.f64_div
                 mem64[qo + 8] = r0
@@ -1160,7 +1160,7 @@ _con_eval_limit_dist:
             addr_stack @a0, frame.dv
             addr_stack @a1, frame.dv
             invoke fm.vec3_dot
-            a0 = r0
+            a0 := r0
             invoke fm.f64_sqrt
             mem64[stack + frame.dlen] = r0
 
@@ -1490,7 +1490,7 @@ _con_eval_track:
                     a1 = r0
                     a0 = mem64[stack + frame.upv + 0]
                     invoke fm.f64_add
-                    a0 = r0
+                    a0 := r0
                     movi @a1, fm.F64_EPS
                     invoke fm.f64_cmp_gt
                     if r0 ~= 0 then
@@ -1504,7 +1504,7 @@ _con_eval_track:
                 addr_stack @a1, frame.fwd
                 invoke fm.vec3_norm
 
-                a0 = r0
+                a0 := r0
                 movi @a1, fm.F64_EPS
                 invoke fm.f64_cmp_gt
                 if r0 ~= 0 then
@@ -1520,7 +1520,7 @@ _con_eval_track:
 
                         a0 = mem64[stack + frame.fwd + 16]
                         invoke fm.f64_abs
-                        a0 = r0
+                        a0 := r0
                         movi @a1, CON_F64_NEAR_ONE
                         invoke fm.f64_cmp_gt
                         if r0 ~= 0 then
@@ -1562,7 +1562,7 @@ _con_eval_track:
 
                         a0 = mem64[stack + frame.fwd + 8]
                         invoke fm.f64_abs
-                        a0 = r0
+                        a0 := r0
                         movi @a1, CON_F64_NEAR_ONE
                         invoke fm.f64_cmp_gt
                         if r0 ~= 0 then
@@ -1663,14 +1663,14 @@ _con_eval_stretch_to:
                 addr_stack @a0, frame.dv
                 addr_stack @a1, frame.dv
                 invoke fm.vec3_dot
-                a0 = r0
+                a0 := r0
                 invoke fm.f64_sqrt
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.restl]
                 invoke fm.f64_div
                 mem64[stack + frame.stf] = r0
 
-                a0 = r0
+                a0 := r0
                 movi @a1, fm.F64_EPS
                 invoke fm.f64_cmp_gt
                 if r0 ~= 0 then
@@ -1863,7 +1863,7 @@ _con_eval_clamp_to:
             invoke fm.vec3_dot
             mem64[stack + frame.denom] = r0
 
-            a0 = r0
+            a0 := r0
             movi @a1, fm.F64_EPS
             invoke fm.f64_cmp_gt
             if r0 ~= 0 then
@@ -1887,10 +1887,10 @@ _con_eval_clamp_to:
                 addr_stack @a0, frame.ap
                 addr_stack @a1, frame.ab
                 invoke fm.vec3_dot
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.denom]
                 invoke fm.f64_div
-                a0 = r0
+                a0 := r0
                 invoke _con_clamp01
                 mem64[stack + frame.param] = r0
 

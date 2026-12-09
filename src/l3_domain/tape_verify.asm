@@ -305,13 +305,13 @@ tape_verify_field:
                                     a0 = mem64[stack + frame.la]
                                     a1 = mem64[stack + frame.lb]
                                     invoke fm.f64_add
-                                    a0 = r0
+                                    a0 := r0
                                     movi @a1, 0x3FE6A09E667F3BCD    // 1 / sqrt(2) rounded up slightly
                                     invoke fm.f64_mul
-                                    a0 = r0
+                                    a0 := r0
                                     a1 = mem64[stack + frame.la]
                                     invoke fm.f64_max
-                                    a0 = r0
+                                    a0 := r0
                                     a1 = mem64[stack + frame.lb]
                                     invoke fm.f64_max
                                 elseif t0 == FBLEND_ENGRAVE then
@@ -320,32 +320,32 @@ tape_verify_field:
                                     a0 = mem64[stack + frame.op_p]
                                     a0 = mem32[a0 + FieldOp.p + 4]      // s (f32)
                                     invoke fm.f32_to_f64_bits
-                                    a0 = r0
+                                    a0 := r0
                                     invoke fm.f64_abs
                                     // If s == 0, default s = 1.0
                                     if r0 == 0 then
                                         movi @r0, fm.F64_ONE
                                     end
                                     mem64[stack + frame.op_p] = r0      // reuse local for |s|
-                                    a0 = r0
+                                    a0 := r0
                                     a1 = mem64[stack + frame.lb]
                                     invoke fm.f64_mul
-                                    a0 = r0
+                                    a0 := r0
                                     a1 = mem64[stack + frame.la]
                                     invoke fm.f64_add
                                     mem64[stack + frame.lb] = r0        // numerator = L_a + |s|*L_b
                                     a0 = mem64[stack + frame.op_p]
                                     a1 = a0
                                     invoke fm.f64_mul
-                                    a0 = r0
+                                    a0 := r0
                                     movi @a1, fm.F64_ONE
                                     invoke fm.f64_add
-                                    a0 = r0
+                                    a0 := r0
                                     invoke fm.f64_sqrt
                                     a1 = r0
                                     a0 = mem64[stack + frame.lb]
                                     invoke fm.f64_div
-                                    a0 = r0
+                                    a0 := r0
                                     a1 = mem64[stack + frame.la]
                                     invoke fm.f64_max
                                 else
@@ -375,7 +375,7 @@ tape_verify_field:
                                 a0 = mem32[a0 + FieldOp.p + 8]      // feather w
                                 invoke fm.f32_to_f64_bits
                                 mem64[stack + frame.lb] = r0        // save w
-                                a0 = r0
+                                a0 := r0
                                 a1 = 0
                                 invoke fm.f64_cmp_le
                                 if r0 ~= 0 then
@@ -387,12 +387,12 @@ tape_verify_field:
                                 a0 = mem64[stack + frame.op_p]
                                 a0 = mem32[a0 + FieldOp.p + 0]      // blend_k
                                 invoke fm.f32_to_f64_bits
-                                a0 = r0
+                                a0 := r0
                                 invoke fm.f64_abs
-                                a0 = r0
+                                a0 := r0
                                 movi @a1, 0x3FF8000000000000        // 1.5
                                 invoke fm.f64_mul
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.lb]
                                 invoke fm.f64_div                   // 1.5 * k / w
                                 mem64[stack + frame.lb] = r0
@@ -417,7 +417,7 @@ tape_verify_field:
                                 a0 = mem64[a2]                      // L_a
                                 a1 = mem64[a2 + 8]                  // L_b
                                 invoke fm.f64_max
-                                a0 = r0
+                                a0 := r0
                                 a1 = mem64[stack + frame.lb]
                                 invoke fm.f64_add
 
@@ -463,7 +463,7 @@ tape_verify_field:
                                     a0 = mem32[a0 + FieldOp.p + 12]
                                     invoke fm.f32_to_f64_bits
                                     mem64[stack + frame.la] = r0
-                                    a0 = r0
+                                    a0 := r0
                                     a1 = 0
                                     invoke fm.f64_cmp_le
                                     if r0 ~= 0 then

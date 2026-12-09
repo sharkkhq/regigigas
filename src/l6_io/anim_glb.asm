@@ -1341,7 +1341,7 @@ _anim_eval_channel:
                                 invoke fm.f64_sqrt
                                 mem64[stack + frame.qlen] = r0
 
-                                a0 = r0
+                                a0 := r0
                                 movi @a1, ANIM_F64_EPS12
                                 invoke fm.f64_cmp_gt
                                 t0 = r0
@@ -1480,7 +1480,7 @@ _anim_skin_mesh:
                     mem64[stack + frame.w] = r0
 
                     // Skip weight slots with w <= 1e-6
-                    a0 = r0
+                    a0 := r0
                     movi @a1, ANIM_F64_EPS_W
                     invoke fm.f64_cmp_gt
                     t0 = r0
@@ -2616,7 +2616,7 @@ glb_apply_anim_jailed:
             invoke iou.io_read_file_jailed
             if r0 ~= 0 then
                 mem64[stack + frame.m_p] = r0
-                a0 = r0
+                a0 := r0
                 a1 = mem64[stack + frame.nread]
                 if a1 >=u 28 then
                     a2 = t_sec
@@ -4132,7 +4132,7 @@ glb_bind_anim_ex_jailed:
 
                             // Validate GLB header + JSON chunk
                             res = abi0.REGI_ERR_INVAL
-                            a0 = r0
+                            a0 := r0
                             a1 = mem64[stack + frame.nread]
                             addr_stack @a2, frame.chunks
                             invoke iou.glb_parse_chunks

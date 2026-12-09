@@ -65,7 +65,7 @@ run_tests:
                         // 4. i64_to_f64(-42) -> f64_to_i64_trunc == -42
                         a0 = -42
                         invoke fm.i64_to_f64
-                        a0 = r0
+                        a0 := r0
                         invoke fm.f64_to_i64_trunc
                         t0 = -42
                         if r0 ~= t0 then
@@ -78,7 +78,7 @@ run_tests:
                             if r0 ~= t0 then
                                 r0 = 5
                             else
-                                a0 = r0
+                                a0 := r0
                                 invoke fm.f32_to_f64_bits
                                 movi @t0, 0x3FF8000000000000
                                 if r0 ~= t0 then

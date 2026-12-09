@@ -669,7 +669,7 @@ export_glb:
                                 a0 = mem64[mp + abi0.EditMesh.verts_y]
                                 a0 = mem64[a0 + a2]
                                 invoke fm.f64_neg
-                                a0 = r0
+                                a0 := r0
                                 invoke fm.f64_canon_zero
                                 mem64[stack + frame.pz] = r0
 
@@ -854,7 +854,7 @@ export_glb:
                             addr_stack @t0, frame.nrm
                             a0 = mem64[t0 + fm.Vec3f64.y]
                             invoke fm.f64_neg
-                            a0 = r0
+                            a0 := r0
                             invoke fm.f64_to_f32_bits
                             mem64[stack + frame.pz] = r0
 
@@ -1035,7 +1035,7 @@ export_glb:
                         a0 = mem32[k + GlbPartMeta.mat_rgba]
                         a0 &= 0xFF
                         invoke fm.i64_to_f64
-                        a0 = r0
+                        a0 := r0
                         movi @a1, 0x406FE00000000000        // 255.0
                         invoke fm.f64_div
                         a1 = r0
@@ -1049,7 +1049,7 @@ export_glb:
                         a0 >>= 8
                         a0 &= 0xFF
                         invoke fm.i64_to_f64
-                        a0 = r0
+                        a0 := r0
                         movi @a1, 0x406FE00000000000
                         invoke fm.f64_div
                         a1 = r0
@@ -1063,7 +1063,7 @@ export_glb:
                         a0 >>= 16
                         a0 &= 0xFF
                         invoke fm.i64_to_f64
-                        a0 = r0
+                        a0 := r0
                         movi @a1, 0x406FE00000000000
                         invoke fm.f64_div
                         a1 = r0
