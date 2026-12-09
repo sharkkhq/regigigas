@@ -7,10 +7,12 @@ import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 
 // ---- Canonical 4 Lens Distortion Models ----
-LENS_POLYNOMIAL = 1
-LENS_DIVISION   = 2
-LENS_NUKE       = 3
-LENS_BROWN      = 4
+enum LensModel
+	POLYNOMIAL = 1
+	DIVISION
+	NUKE
+	BROWN
+end
 LENS_COUNT      = 4
 
 // ---- Internal IEEE-754 f64 Constants ----
@@ -202,7 +204,7 @@ lens_distort:
 					mem64[stack + frame.rad_v] = r0
 
 					t0 = mem64[stack + frame.kind_v]
-					if t0 == LENS_POLYNOMIAL then
+					if t0 == LensModel.POLYNOMIAL then
 						// dx = x * rad, dy = y * rad
 						a0 = in_x
 						a1 = mem64[stack + frame.rad_v]
@@ -214,7 +216,7 @@ lens_distort:
 						invoke fm.mul
 						mem64[out_p + 8] = r0
 						r0 = abi0.REGI_OK
-					elseif t0 == LENS_BROWN then
+					elseif t0 == LensModel.BROWN then
 						// Brown-Conrady: radial + tangential (p1, p2)
 						// two_xy = 2.0 * x * y
 						a0 = in_x

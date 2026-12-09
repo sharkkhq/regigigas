@@ -561,10 +561,10 @@ _nwin_draw_hud:
 			a1 = ww
 			a2 = cur_x
 			a3 = 6
-			if t0 == pev.QSRC_PINNED_REV then
+			if t0 == pev.QuadSource.PINNED_REV then
 				addr @a4, s_hud_scrub
 				movi @a5, 0x00000001FFF0B048
-			elseif t0 == pev.QSRC_PREV_REV then
+			elseif t0 == pev.QuadSource.PREV_REV then
 				addr @a4, s_hud_prev
 				movi @a5, 0x00000001FFF0B048
 			else
@@ -1150,11 +1150,11 @@ _nwin_render_and_present:
 					a3 += np
 					a3 += NativePreview.layout
 					a4 = mem8[a3 + pev.QuadSlot.ws_kind]
-					if a4 == pev.WS_SDF_VOLUME then
+					if a4 == pev.WorkspaceKind.SDF_VOLUME then
 						t0 = np
 						t0 += NativePreview.sdf_grid
 						break
-					elseif a4 == pev.WS_SDF_SLICE then
+					elseif a4 == pev.WorkspaceKind.SDF_SLICE then
 						t0 = np
 						t0 += NativePreview.sdf_grid
 						break
@@ -1722,31 +1722,31 @@ _nwin_poll_input:
 								when wl.LINUX_KEY_1 then
 									a0 = np
 									a0 += NativePreview.layout
-									a1 = pev.PRESET_CLASSIC_QUAD
+									a1 = pev.PresetKind.CLASSIC_QUAD
 									invoke pev.layout_apply_preset
 									dirty = 1
 								when wl.LINUX_KEY_2 then
 									a0 = np
 									a0 += NativePreview.layout
-									a1 = pev.PRESET_MODELING
+									a1 = pev.PresetKind.MODELING
 									invoke pev.layout_apply_preset
 									dirty = 1
 								when wl.LINUX_KEY_3 then
 									a0 = np
 									a0 += NativePreview.layout
-									a1 = pev.PRESET_AGENT_DIFF
+									a1 = pev.PresetKind.AGENT_DIFF
 									invoke pev.layout_apply_preset
 									dirty = 1
 								when wl.LINUX_KEY_4 then
 									a0 = np
 									a0 += NativePreview.layout
-									a1 = pev.PRESET_LOOKDEV
+									a1 = pev.PresetKind.LOOKDEV
 									invoke pev.layout_apply_preset
 									dirty = 1
 								when wl.LINUX_KEY_5 then
 									a0 = np
 									a0 += NativePreview.layout
-									a1 = pev.PRESET_MULTI_REV
+									a1 = pev.PresetKind.MULTI_REV
 									invoke pev.layout_apply_preset
 									a0 = np
 									a0 += NativePreview.layout
@@ -1855,7 +1855,7 @@ _nwin_poll_input:
 										t0 += np
 										t0 += NativePreview.layout
 										a3 = mem8[t0 + pev.QuadSlot.ws_kind]
-										a4 = pev.QSRC_PINNED_REV
+										a4 = pev.QuadSource.PINNED_REV
 										a0 = np
 										a0 += NativePreview.layout
 										a1 = mem64[np + NativePreview.st]
@@ -1890,7 +1890,7 @@ _nwin_poll_input:
 										t0 += np
 										t0 += NativePreview.layout
 										a3 = mem8[t0 + pev.QuadSlot.ws_kind]
-										a4 = pev.QSRC_PINNED_REV
+										a4 = pev.QuadSource.PINNED_REV
 										a0 = np
 										a0 += NativePreview.layout
 										a1 = mem64[np + NativePreview.st]
@@ -1909,7 +1909,7 @@ _nwin_poll_input:
 									t0 += np
 									t0 += NativePreview.layout
 									a3 = mem8[t0 + pev.QuadSlot.ws_kind]
-									a4 = pev.QSRC_LIVE_HEAD
+									a4 = pev.QuadSource.LIVE_HEAD
 									a5 = 0
 									a0 = np
 									a0 += NativePreview.layout
@@ -2292,7 +2292,7 @@ set_init_preset:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1
 		if a1 >=u pev.PRESET_COUNT then
-			a1 = pev.PRESET_CLASSIC_QUAD
+			a1 = pev.PresetKind.CLASSIC_QUAD
 		end
 		mem32[a0 + NativePreview.init_preset] = a1:32
 		ret
@@ -2322,7 +2322,7 @@ start:
 
 			t0 = mem64[stack + frame.save_pre]
 			if t0 >=u pev.PRESET_COUNT then
-				t0 = pev.PRESET_CLASSIC_QUAD
+				t0 = pev.PresetKind.CLASSIC_QUAD
 			end
 			mem32[np + NativePreview.init_preset] = t0:32
 

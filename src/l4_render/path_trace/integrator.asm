@@ -1880,7 +1880,7 @@ render_png:
 					// 1. Compositor Fog-Glow / Bloom Glare (thresh=190, radius=3)
 					addr_stack @a0, frame.cimg
 					a1 = 0
-					a2 = comp.COMP_GLARE_BLOOM
+					a2 = comp.NodeKind.GLARE_BLOOM
 					a3 = 190
 					a4 = 3
 					invoke comp.apply_node
@@ -1888,7 +1888,7 @@ render_png:
 					// 2. Compositor Radial Cinematic Vignette (32% edge darkening)
 					addr_stack @a0, frame.cimg
 					a1 = 0
-					a2 = comp.COMP_VIGNETTE
+					a2 = comp.NodeKind.VIGNETTE
 					a3 = 32
 					a4 = 0
 					invoke comp.apply_node
@@ -1906,7 +1906,7 @@ render_png:
 					mem32[a0 + seq.SeqStrip.start_frame] = t0:32
 					t0 = 48
 					mem32[a0 + seq.SeqStrip.end_frame] = t0:32
-					t0 = seq.SEQ_TRANS_ALPHA_OVER
+					t0 = seq.TransKind.ALPHA_OVER
 					mem32[a0 + seq.SeqStrip.trans_kind] = t0:32
 					t0 = mem64[stack + frame.w]
 					mem32[a0 + seq.SeqStrip.width] = t0:32
@@ -1927,7 +1927,7 @@ render_png:
 					mem32[a0 + seq.SeqStrip.start_frame] = t0:32
 					t0 = 48
 					mem32[a0 + seq.SeqStrip.end_frame] = t0:32
-					t0 = seq.SEQ_TRANS_ADD
+					t0 = seq.TransKind.ADD
 					mem32[a0 + seq.SeqStrip.trans_kind] = t0:32
 					movi @t0, 0xFF060A10                // subtle warm grade (+16 R, +10 G, +6 B)
 					mem32[a0 + seq.SeqStrip.color_rgba] = t0:32

@@ -11,20 +11,22 @@ import "std/mem.asm" as mem
 import "std/crypto/blake3.asm" as blake3
 
 // ---- All 13 Blender Force Field Types ----
-FORCE_NONE          = 0
-FORCE_FORCE         = 1
-FORCE_WIND          = 2
-FORCE_VORTEX        = 3
-FORCE_MAGNETIC      = 4
-FORCE_HARMONIC      = 5
-FORCE_CHARGE        = 6
-FORCE_LENNARD_JONES = 7
-FORCE_TEXTURE       = 8
-FORCE_CURVE_GUIDE   = 9
-FORCE_BOID          = 10
-FORCE_TURBULENCE    = 11
-FORCE_DRAG          = 12
-FORCE_FLUID_FLOW    = 13
+enum ForceKind
+	NONE
+	FORCE
+	WIND
+	VORTEX
+	MAGNETIC
+	HARMONIC
+	CHARGE
+	LENNARD_JONES
+	TEXTURE
+	CURVE_GUIDE
+	BOID
+	TURBULENCE
+	DRAG
+	FLUID_FLOW
+end
 FORCE_COUNT         = 13
 
 enum BodyShape
@@ -192,7 +194,7 @@ force_field_eval:
 
 				t0 = mem32[ff + ForceField.kind]
 				match t0
-					when FORCE_WIND then
+					when ForceKind.WIND then
 						// F = strength * dir
 						a0 = mem64[ff + ForceField.dx]
 						a1 = mem64[ff + ForceField.strength]
@@ -207,7 +209,7 @@ force_field_eval:
 						invoke fm.mul
 						mem64[outp + 16] = r0
 
-					when FORCE_DRAG then
+					when ForceKind.DRAG then
 						// F = -strength * vel
 						a0 = mem64[ff + ForceField.strength]
 						invoke fm.neg
@@ -225,7 +227,7 @@ force_field_eval:
 						invoke fm.mul
 						mem64[outp + 16] = r0
 
-					when FORCE_HARMONIC then
+					when ForceKind.HARMONIC then
 						// Spring pull toward origin with damping: F = -strength * rv - falloff * vel
 						a0 = mem64[ff + ForceField.strength]
 						invoke fm.neg
@@ -270,7 +272,7 @@ force_field_eval:
 						invoke fm.sub
 						mem64[outp + 16] = r0
 
-					when FORCE_VORTEX then
+					when ForceKind.VORTEX then
 						// Tangential swirl: F = strength * normalize(cross(dir, rv))
 						a0 = ff
 						a0 += ForceField.dx
@@ -296,7 +298,7 @@ force_field_eval:
 						invoke fm.mul
 						mem64[outp + 16] = r0
 
-					when FORCE_MAGNETIC then
+					when ForceKind.MAGNETIC then
 						// Lorentz-like F = strength * cross(vel, dir)
 						a0 = vp
 						a1 = ff

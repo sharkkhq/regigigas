@@ -454,7 +454,7 @@ _brw_layout_hash:
 				t1 = mem32[bcl + pev.ViewerLease.scrub_active]
 				t0 = mem8[a0 + pev.QuadSlot.src_kind]
 				if t1 ~= 0 then
-					if t0 == pev.QSRC_LIVE_HEAD then
+					if t0 == pev.QuadSource.LIVE_HEAD then
 						r0 = arev
 					else
 						a0 = bcl
@@ -667,7 +667,7 @@ _brw_render_quad_layout:
 					t0 = mem32[bcl + pev.ViewerLease.scrub_active]
 					t1 = mem8[slot + pev.QuadSlot.src_kind]
 					if t0 ~= 0 then
-						if t1 == pev.QSRC_LIVE_HEAD then
+						if t1 == pev.QuadSource.LIVE_HEAD then
 							r0 = arev
 						else
 							a0 = bcl
@@ -740,7 +740,7 @@ _brw_render_quad_layout:
 					mem32[a0 + studio.StudioPaneDesc.ws_kind] = t0:32
 
 					// Domain params: Diagnostics/Timeline use rev_id & lint_warnings; others use slot.param0/1
-					if t0 == pev.WS_DIAGNOSTICS then
+					if t0 == pev.WorkspaceKind.DIAGNOSTICS then
 						t1 = mem64[stack + frame.qrev]
 						if t1 ~= 0 then
 							t1 = mem64[t1 + abi0.Revision.revision_id]
@@ -748,7 +748,7 @@ _brw_render_quad_layout:
 						mem64[a0 + studio.StudioPaneDesc.param0] = t1
 						t1 = mem32[bcl + BrowserClient.layout + pev.PreviewLayout.lint_warnings]
 						mem64[a0 + studio.StudioPaneDesc.param1] = t1
-					elseif t0 == pev.WS_TIMELINE then
+					elseif t0 == pev.WorkspaceKind.TIMELINE then
 						t1 = mem64[stack + frame.qrev]
 						if t1 ~= 0 then
 							t1 = mem64[t1 + abi0.Revision.revision_id]
@@ -765,7 +765,7 @@ _brw_render_quad_layout:
 
 					// If QSRC_DIFF_VIEW, highlight newly added/changed meshes vs prev_rev
 					t0 = mem8[slot + pev.QuadSlot.src_kind]
-					if t0 == pev.QSRC_DIFF_VIEW then
+					if t0 == pev.QuadSource.DIFF_VIEW then
 						a1 = mem64[bcl + BrowserClient.layout + pev.PreviewLayout.prev_rev]
 						if a1 ~= 0 then
 							a0 = a1

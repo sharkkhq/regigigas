@@ -750,7 +750,7 @@ export_artifact:
 									a0 += McpServer.fb
 									addr_stack @a1, frame.meshes
 									a2 = mem64[stack + frame.mcnt]
-									a3 = studio.STUDIO_VIEW_ISO
+									a3 = studio.ViewPreset.ISO
 									invoke studio.render_single_png
 								else
 									a0 = srv

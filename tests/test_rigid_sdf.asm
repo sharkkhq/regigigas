@@ -51,7 +51,7 @@ run_tests:
 				a1 = 80
 				invoke mem.zero
 				addr_stack @a0, frame.ff
-				t0 = phys.FORCE_WIND
+				t0 = phys.ForceKind.WIND
 				mem32[a0 + phys.ForceField.kind] = t0:32
 				movi @t0, phys.RB_F64_ONE
 				mem64[a0 + phys.ForceField.dx] = t0
@@ -89,7 +89,7 @@ run_tests:
 						a1 = 64
 						invoke mem.zero
 						addr_stack @a0, frame.op
-						t0 = tv.FOP_PRIM_BOX
+						t0 = tv.FieldOpKind.PRIM_BOX
 						mem16[a0 + tv.FieldOp.opcode] = t0
 						movi @t0, 0x3D4CCCCD        // 0.05f half-thickness!
 						mem32[a0 + tv.FieldOp.p + 0] = t0:32
@@ -281,7 +281,7 @@ run_tests:
 															a1 = 80
 															invoke mem.zero
 															addr_stack @a0, frame.ff
-															t0 = phys.FORCE_HARMONIC
+															t0 = phys.ForceKind.HARMONIC
 															mem32[a0 + phys.ForceField.kind] = t0:32
 															movi @t0, 0x4024000000000000 // strength = 10.0
 															mem64[a0 + phys.ForceField.strength] = t0

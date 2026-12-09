@@ -19,23 +19,27 @@ import "std/os/vm.asm" as vm
 import "std/gfx/png.asm" as png
 
 // ---- Studio Camera View Presets ----
-STUDIO_VIEW_ISO     = 0                 // 3/4 Isometric
-STUDIO_VIEW_FRONT   = 1                 // -Y looking +Y, up +Z
-STUDIO_VIEW_RIGHT   = 2                 // +X looking -X, up +Z
-STUDIO_VIEW_TOP     = 3                 // +Z looking -Z, up +Y
+enum ViewPreset
+	ISO
+	FRONT
+	RIGHT
+	TOP
+end
 
 // ---- Per-Quadrant Workspace Modes (mirrors l7_runtime WS_* without upward dependency!) ----
-STUDIO_WS_STUDIO_CLAY = 0
-STUDIO_WS_WIREFRAME   = 1
-STUDIO_WS_NORMALS_AOV = 2
-STUDIO_WS_SDF_VOLUME  = 3
-STUDIO_WS_SDF_SLICE   = 4
-STUDIO_WS_PATHTRACE   = 5
-STUDIO_WS_UV_ATLAS    = 6
-STUDIO_WS_NODE_GRAPH  = 7
-STUDIO_WS_TIMELINE    = 8
-STUDIO_WS_COMPOSITOR  = 9
-STUDIO_WS_DIAGNOSTICS = 10
+enum Workspace
+	STUDIO_CLAY
+	WIREFRAME
+	NORMALS_AOV
+	SDF_VOLUME
+	SDF_SLICE
+	PATHTRACE
+	UV_ATLAS
+	NODE_GRAPH
+	TIMELINE
+	COMPOSITOR
+	DIAGNOSTICS
+end
 
 // Studio palette (RGBA8 little-endian: 0xAABBGGRR)
 STUDIO_BG_RGBA        = 0xFF2C2622      // cool drafting slate (R=34, G=38, B=44)
@@ -1117,7 +1121,7 @@ cam_setup:
 			// Basis vectors for the 4 presets (right-handed: right x up = forward toward eye)
 			t1 = 0
 			match preset
-				when STUDIO_VIEW_FRONT then
+				when ViewPreset.FRONT then
 					// Eye at -Y: right=(+1,0,0), up=(0,0,+1), fwd=(0,-1,0)
 					movi @t0, fm.F64_ONE
 					mem64[cam + StudioCam.rx] = t0
@@ -1130,7 +1134,7 @@ cam_setup:
 					mem64[cam + StudioCam.fx] = t1
 					mem64[cam + StudioCam.fy] = t0
 					mem64[cam + StudioCam.fz] = t1
-				when STUDIO_VIEW_RIGHT then
+				when ViewPreset.RIGHT then
 					// Eye at +X: right=(0,+1,0), up=(0,0,+1), fwd=(+1,0,0)
 					movi @t0, fm.F64_ONE
 					mem64[cam + StudioCam.rx] = t1
@@ -1142,7 +1146,7 @@ cam_setup:
 					mem64[cam + StudioCam.fx] = t0
 					mem64[cam + StudioCam.fy] = t1
 					mem64[cam + StudioCam.fz] = t1
-				when STUDIO_VIEW_TOP then
+				when ViewPreset.TOP then
 					// Eye at +Z: right=(+1,0,0), up=(0,+1,0), fwd=(0,0,+1)
 					movi @t0, fm.F64_ONE
 					mem64[cam + StudioCam.rx] = t0
@@ -1189,7 +1193,7 @@ draw_mesh_viewport:
 	do
 		let a4 @ abi.arg4, a5 @ abi.arg5
 		frame save abi.lr, align 16
-			a4 = STUDIO_WS_STUDIO_CLAY
+			a4 = Workspace.STUDIO_CLAY
 			a5 = 0
 			invoke draw_mesh_viewport_mode
 		end
@@ -1221,8 +1225,8 @@ draw_mesh_viewport_mode:
 			t0 = -1
 			mem64[stack + frame.cur_slot] = t0
 			a4 = mem64[stack + frame.ws_mode]
-			if a4 ~= STUDIO_WS_NORMALS_AOV then
-				if a4 ~= STUDIO_WS_WIREFRAME then
+			if a4 ~= Workspace.NORMALS_AOV then
+				if a4 ~= Workspace.WIREFRAME then
 					t0 = mem32[mp + abi0.EditMesh.flags]
 					t0 &= abi0.MESH_FLAG_HAS_EXTRA
 					if t0 ~= 0 then
@@ -1585,7 +1589,7 @@ draw_mesh_viewport_mode:
 
 				// Compute per-triangle shaded RGBA8 based on workspace mode
 				t0 = mem64[stack + frame.ws_mode]
-				if t0 == STUDIO_WS_NORMALS_AOV then
+				if t0 == Workspace.NORMALS_AOV then
 					// World-space face normal -> RGB: (nrm * 0.5 + 0.5) * 255
 					addr_stack @a0, frame.nrm
 					a0 = mem64[a0 + fm.Vec3f64.x]
@@ -1656,7 +1660,7 @@ draw_mesh_viewport_mode:
 					mem64[stack + frame.shade_rgba] = t0
 				else
 					// Optional glossy specular sheen for STUDIO_WS_PATHTRACE preview
-					if t0 == STUDIO_WS_PATHTRACE then
+					if t0 == Workspace.PATHTRACE then
 						if k >u 190 then
 							a0 = k
 							a0 -= 190
@@ -1886,7 +1890,7 @@ draw_mesh_viewport_mode:
 				mem64[stack + frame.sz2] = r0
 
 				t0 = mem64[stack + frame.ws_mode]
-				if t0 == STUDIO_WS_WIREFRAME then
+				if t0 == Workspace.WIREFRAME then
 					// Wireframe mode: draw 3 projected triangle edges directly with studio_draw_line_vp!
 					a4 = mem64[stack + frame.tint_rgba]
 					if a4 == 0 then
@@ -4208,7 +4212,7 @@ render_pane_workspace:
 			vp = mem64[desc + StudioPaneDesc.vp]
 			ws = mem32[desc + StudioPaneDesc.ws_kind]
 
-			if ws == STUDIO_WS_SDF_VOLUME then
+			if ws == Workspace.SDF_VOLUME then
 				a0 = mem64[desc + StudioPaneDesc.sdf_g]
 				t0 = mem64[desc + StudioPaneDesc.cnt]
 				if a0 ~= 0 then
@@ -4241,30 +4245,30 @@ render_pane_workspace:
 					end
 				else
 					// Fallback to studio clay when no SDF volume attached
-					ws = STUDIO_WS_STUDIO_CLAY
+					ws = Workspace.STUDIO_CLAY
 				end
 			end
 
 			match ws
-				when STUDIO_WS_SDF_SLICE then
+				when Workspace.SDF_SLICE then
 					a0 = fb
 					a1 = mem64[desc + StudioPaneDesc.sdf_g]
 					a2 = mem64[desc + StudioPaneDesc.param0]
 					a3 = vp
 					invoke render_sdf_slice_viewport
-				when STUDIO_WS_UV_ATLAS then
+				when Workspace.UV_ATLAS then
 					a0 = fb
 					a1 = mem64[desc + StudioPaneDesc.arr]
 					a2 = mem64[desc + StudioPaneDesc.cnt]
 					a3 = vp
 					invoke render_uv_atlas_viewport
-				when STUDIO_WS_NODE_GRAPH then
+				when Workspace.NODE_GRAPH then
 					a0 = fb
 					a1 = mem64[desc + StudioPaneDesc.arr]
 					a2 = mem64[desc + StudioPaneDesc.cnt]
 					a3 = vp
 					invoke render_graph_viewport
-				when STUDIO_WS_TIMELINE then
+				when Workspace.TIMELINE then
 					a0 = fb
 					a1 = vp
 					a2 = mem64[desc + StudioPaneDesc.param0]
@@ -4276,7 +4280,7 @@ render_pane_workspace:
 					a5 = mem32[desc + StudioPaneDesc.diff_mask]
 					a5 &= 1
 					invoke render_timeline_viewport
-				when STUDIO_WS_DIAGNOSTICS then
+				when Workspace.DIAGNOSTICS then
 					// Sum total triangles across all meshes
 					t0 = 0
 					mem64[stack + frame.tri_tot] = t0
@@ -4304,11 +4308,11 @@ render_pane_workspace:
 					a4 = mem64[stack + frame.tri_tot]
 					a5 = mem64[desc + StudioPaneDesc.param1]
 					invoke render_diag_viewport
-				when STUDIO_WS_SDF_VOLUME then
+				when Workspace.SDF_VOLUME then
 					// Handled by sparse SDF volume raymarcher
 				else
 					// Mesh-based 3D workspaces: CLAY (0), WIREFRAME (1), NORMALS_AOV (2), PATHTRACE (5), COMPOSITOR (9)
-					if ws == STUDIO_WS_WIREFRAME then
+					if ws == Workspace.WIREFRAME then
 						a0 = fb
 						a1 = vp
 						movi @a2, STUDIO_GRID_BG_RGBA
@@ -4373,8 +4377,8 @@ render_pane_workspace:
 								a2 = mem64[desc + StudioPaneDesc.cam]
 								a3 = vp
 								a4 = ws
-								if a4 == STUDIO_WS_COMPOSITOR then
-									a4 = STUDIO_WS_STUDIO_CLAY
+								if a4 == Workspace.COMPOSITOR then
+									a4 = Workspace.STUDIO_CLAY
 								end
 								// Per-object diff/selection tint via diff_mask bit i
 								a5 = 0
@@ -4406,7 +4410,7 @@ render_pane_workspace:
 					end
 
 					// Compositor post-pass: warm grade + subtle edge vignette strictly inside vp!
-					if ws == STUDIO_WS_COMPOSITOR then
+					if ws == Workspace.COMPOSITOR then
 						t0 = mem32[fb + Framebuffer.width]
 						mem64[stack + frame.fb_w] = t0
 						a0 = mem32[vp + StudioVp.x]
@@ -4799,7 +4803,7 @@ quad_run_slice:
 					a0 += t1
 					a1 = mem8[a0]                       // solo ws_kind
 					a2 = mem64[job + QuadJob.sdf_g]
-					if a1 == STUDIO_WS_SDF_VOLUME then
+					if a1 == Workspace.SDF_VOLUME then
 						if a2 ~= 0 then
 							if cnt >u 0 then
 								if wid <u 8 then
@@ -4923,7 +4927,7 @@ quad_run_slice:
 
 							t0 = 0
 							if wid == 3 then
-								if a1 == STUDIO_WS_SDF_VOLUME then
+								if a1 == Workspace.SDF_VOLUME then
 									a2 = mem64[job + QuadJob.sdf_g]
 									if a2 ~= 0 then
 										if cnt >u 0 then
@@ -4984,7 +4988,7 @@ quad_run_slice:
 							t0 &= 8
 							if t0 ~= 0 then
 								t0 = mem8[job + QuadJob.ws_modes + 3]
-								if t0 == STUDIO_WS_SDF_VOLUME then
+								if t0 == Workspace.SDF_VOLUME then
 									a0 = mem64[job + QuadJob.sdf_g]
 									if a0 ~= 0 then
 										if cnt >u 0 then
@@ -5198,7 +5202,7 @@ quad_finish:
 				a1 = mem8[a0]
 				t0 = 0
 				match a1
-					when STUDIO_WS_STUDIO_CLAY, STUDIO_WS_NORMALS_AOV, STUDIO_WS_PATHTRACE, STUDIO_WS_COMPOSITOR then
+					when Workspace.STUDIO_CLAY, Workspace.NORMALS_AOV, Workspace.PATHTRACE, Workspace.COMPOSITOR then
 						t0 = 1
 				end
 				if t0 ~= 0 then
@@ -5227,7 +5231,7 @@ quad_finish:
 							a1 = mem8[a0]
 							t0 = 0
 							match a1
-								when STUDIO_WS_STUDIO_CLAY, STUDIO_WS_NORMALS_AOV, STUDIO_WS_PATHTRACE, STUDIO_WS_COMPOSITOR then
+								when Workspace.STUDIO_CLAY, Workspace.NORMALS_AOV, Workspace.PATHTRACE, Workspace.COMPOSITOR then
 									t0 = 1
 							end
 						end

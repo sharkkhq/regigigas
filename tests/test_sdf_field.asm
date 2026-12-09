@@ -79,7 +79,7 @@ run_tests:
 			a1 = 320
 			invoke mem.zero
 
-			t0 = tv.FOP_PRIM_ELLIPSOID
+			t0 = tv.FieldOpKind.PRIM_ELLIPSOID
 			mem16[opp + tv.FieldOp.opcode] = t0
 			movi @t0, 0x40000000                // 2.0f
 			mem32[opp + tv.FieldOp.p + 0] = t0:32
@@ -133,7 +133,7 @@ run_tests:
 						a0 = opp
 						a1 = 320
 						invoke mem.zero
-						t0 = tv.FOP_PRIM_HELIX
+						t0 = tv.FieldOpKind.PRIM_HELIX
 						mem16[opp + tv.FieldOp.opcode] = t0
 						movi @t0, 0x40000000        // R = 2.0f
 						mem32[opp + tv.FieldOp.p + 0] = t0:32
@@ -163,7 +163,7 @@ run_tests:
 							a1 = 320
 							invoke mem.zero
 							// op[0]: Torus (R=2.0, r=0.7)
-							t0 = tv.FOP_PRIM_TORUS
+							t0 = tv.FieldOpKind.PRIM_TORUS
 							mem16[opp + 0 + tv.FieldOp.opcode] = t0
 							movi @t0, 0x40000000            // 2.0f
 							mem32[opp + 0 + tv.FieldOp.p + 0] = t0:32
@@ -171,15 +171,15 @@ run_tests:
 							mem32[opp + 0 + tv.FieldOp.p + 4] = t0:32
 
 							// op[1]: Sphere (r=1.5)
-							t0 = tv.FOP_PRIM_SPHERE
+							t0 = tv.FieldOpKind.PRIM_SPHERE
 							mem16[opp + 64 + tv.FieldOp.opcode] = t0
 							movi @t0, 0x3FC00000            // 1.5f
 							mem32[opp + 64 + tv.FieldOp.p + 0] = t0:32
 
 							// op[2]: Smooth Union (k=0.6)
-							t0 = tv.FOP_BOOL_UNION
+							t0 = tv.FieldOpKind.BOOL_UNION
 							mem16[opp + 128 + tv.FieldOp.opcode] = t0
-							t0 = tv.FBLEND_SMOOTH << 4
+							t0 = tv.BlendKind.SMOOTH << 4
 							mem16[opp + 128 + tv.FieldOp.flags] = t0
 							movi @t0, 0x3F19999A            // 0.6f
 							mem32[opp + 128 + tv.FieldOp.geo_blend_k] = t0:32

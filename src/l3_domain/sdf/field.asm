@@ -723,7 +723,7 @@ _sdf_eval_prim:
 			opc = mem16[op + tv.FieldOp.opcode]
 
 			match opc
-				when tv.FOP_PRIM_SPHERE then
+				when tv.FieldOpKind.PRIM_SPHERE then
 					// ||p|| - r
 					a0 = mem64[stack + frame.px]
 					a1 = mem64[stack + frame.py]
@@ -738,7 +738,7 @@ _sdf_eval_prim:
 					a0 = acc
 					invoke fm.sub
 
-				when tv.FOP_PRIM_BOX then
+				when tv.FieldOpKind.PRIM_BOX then
 					// Exact rounded box: q = |p| - h; out = ||max(q,0)||; in = min(max(qx,qy,qz),0); out + in - round
 					a0 = mem32[op + tv.FieldOp.p + 0]
 					invoke fm.from_f32
@@ -811,7 +811,7 @@ _sdf_eval_prim:
 					a1 = mem64[stack + frame.p3]
 					invoke fm.sub
 
-				when tv.FOP_PRIM_CYL then
+				when tv.FieldOpKind.PRIM_CYL then
 					// Exact capped cylinder: d = (hypot(x,y) - r, |z| - half_h)
 					a0 = mem32[op + tv.FieldOp.p + 0]
 					invoke fm.from_f32
@@ -863,7 +863,7 @@ _sdf_eval_prim:
 					a1 = mem64[stack + frame.p2]
 					invoke fm.sub
 
-				when tv.FOP_PRIM_CONE then
+				when tv.FieldOpKind.PRIM_CONE then
 					// Exact capped cone / frustum (z in [-hh, +hh], bottom radius r0, top radius r1, optional round & wall)
 					a0 = mem32[op + tv.FieldOp.p + 0]   // h
 					invoke fm.from_f32
@@ -1016,7 +1016,7 @@ _sdf_eval_prim:
 					a1 = mem64[stack + frame.p3]
 					invoke fm.sub
 
-				when tv.FOP_PRIM_TORUS then
+				when tv.FieldOpKind.PRIM_TORUS then
 					// Exact torus: hypot(hypot(x, y) - R, z) - r
 					a0 = mem32[op + tv.FieldOp.p + 0]
 					invoke fm.from_f32
@@ -1038,7 +1038,7 @@ _sdf_eval_prim:
 					a1 = mem64[stack + frame.p1]
 					invoke fm.sub
 
-				when tv.FOP_PRIM_CAPSULE then
+				when tv.FieldOpKind.PRIM_CAPSULE then
 					// Exact 3D capsule segment A=(p0..p2), B=(p3..p5), r=p6
 					a0 = mem32[op + tv.FieldOp.p + 0]
 					invoke fm.from_f32
@@ -1174,7 +1174,7 @@ _sdf_eval_prim:
 					a0 = acc
 					invoke fm.sub
 
-				when tv.FOP_PRIM_ELLIPSOID then
+				when tv.FieldOpKind.PRIM_ELLIPSOID then
 					a0 = mem32[op + tv.FieldOp.p + 0]
 					invoke fm.from_f32
 					mem64[stack + frame.p0] = r0
@@ -1191,14 +1191,14 @@ _sdf_eval_prim:
 					a4 = mem64[stack + frame.p1]
 					invoke _sdf_eval_ellipsoid
 
-				when tv.FOP_PRIM_HELIX then
+				when tv.FieldOpKind.PRIM_HELIX then
 					a0 = mem64[stack + frame.px]
 					a1 = mem64[stack + frame.py]
 					a2 = mem64[stack + frame.pz]
 					a3 = op
 					invoke _sdf_eval_helix
 
-				when tv.FOP_PRIM_PLANE then
+				when tv.FieldOpKind.PRIM_PLANE then
 					// n.x*px + n.y*py + n.z*pz - offset
 					a0 = mem32[op + tv.FieldOp.p + 0]
 					invoke fm.from_f32
@@ -1230,7 +1230,7 @@ _sdf_eval_prim:
 					a0 = acc
 					invoke fm.sub
 
-				when tv.FOP_PRIM_CIRCLE2D then
+				when tv.FieldOpKind.PRIM_CIRCLE2D then
 					// Exact 2D Circle Family (0=circle, 1=annulus, 2=vesica) + 3D extrude/revolve lift!
 					// p[0]=kind(u32), p[1]=r, p[2]=inner/off, p[4]=lift(0=extrude,1=revolve), p[5]=hh/rev_off, p[6]=bevel
 					a0 = mem32[op + tv.FieldOp.p + 4]
@@ -1359,12 +1359,12 @@ _sdf_eval_blend:
 			mem64[stack + frame.p1] = a5
 
 			match kind
-				when tv.FBLEND_HARD then
+				when tv.BlendKind.HARD then
 					a0 = va
 					a1 = vb
 					invoke fm.min
 
-				when tv.FBLEND_SMOOTH then
+				when tv.BlendKind.SMOOTH then
 					// m - 0.25 * k * t^2,  t = max(0, 1 - |a-b|/k)
 					a0 = mem64[stack + frame.k]
 					movi @a1, SDF_F64_EPS
@@ -1406,7 +1406,7 @@ _sdf_eval_blend:
 						invoke fm.sub
 					end
 
-				when tv.FBLEND_CUBIC then
+				when tv.BlendKind.CUBIC then
 					// m - (1/6) * k * t^3
 					a0 = mem64[stack + frame.k]
 					movi @a1, SDF_F64_EPS
@@ -1452,7 +1452,7 @@ _sdf_eval_blend:
 						invoke fm.sub
 					end
 
-				when tv.FBLEND_EXP then
+				when tv.BlendKind.EXP then
 					// m - (k / (2*lam)) * max(0, log(1 + exp(-lam*|a-b|/k)) - log(1 + exp(-lam))), lam = 8
 					a0 = mem64[stack + frame.k]
 					movi @a1, SDF_F64_EPS
@@ -1505,7 +1505,7 @@ _sdf_eval_blend:
 						invoke fm.sub
 					end
 
-				when tv.FBLEND_CHAMFER then
+				when tv.BlendKind.CHAMFER then
 					// min(min(a, b), (a + b - k) / sqrt(2))
 					a0 = va
 					a1 = vb
@@ -1524,7 +1524,7 @@ _sdf_eval_blend:
 					a1 = mem64[stack + frame.m]
 					invoke fm.min
 
-				when tv.FBLEND_GROOVE then
+				when tv.BlendKind.GROOVE then
 					// max(a, min(a + depth, width/2 - |b|))
 					a0 = vb
 					invoke fm.abs
@@ -1546,7 +1546,7 @@ _sdf_eval_blend:
 					a1 = va
 					invoke fm.max
 
-				when tv.FBLEND_ENGRAVE then
+				when tv.BlendKind.ENGRAVE then
 					// max(a, (a + depth - s*|b|) / sqrt(1 + s^2))
 					a0 = mem64[stack + frame.p1]        // s (default 1.0 if 0)
 					if a0 == 0 then
@@ -1581,7 +1581,7 @@ _sdf_eval_blend:
 					a1 = va
 					invoke fm.max
 
-				when tv.FBLEND_TONGUE then
+				when tv.BlendKind.TONGUE then
 					// min(a, max(a - depth, |b| - width/2))
 					a0 = mem64[stack + frame.p0]        // width
 					movi @a1, SDF_F64_HALF
@@ -1647,8 +1647,8 @@ eval_point:
 				mem64[stack + frame.op_p] = a0
 				t0 = mem16[a0 + tv.FieldOp.opcode]
 
-				if t0 >=u tv.FOP_PRIM_SPHERE then
-					if t0 <=u tv.FOP_PRIM_BEZIER3D then
+				if t0 >=u tv.FieldOpKind.PRIM_SPHERE then
+					if t0 <=u tv.FieldOpKind.PRIM_BEZIER3D then
 						a1 = mem64[stack + frame.px]
 						a2 = mem64[stack + frame.py]
 						a3 = mem64[stack + frame.pz]
@@ -1665,9 +1665,9 @@ eval_point:
 						t1 += 1
 						mem64[stack + frame.sp_v] = t1
 
-					elseif t0 >=u tv.FOP_BOOL_UNION then
+					elseif t0 >=u tv.FieldOpKind.BOOL_UNION then
 						match t0
-							when tv.FOP_BOOL_UNION, tv.FOP_BOOL_CUT, tv.FOP_BOOL_INTERSECT then
+							when tv.FieldOpKind.BOOL_UNION, tv.FieldOpKind.BOOL_CUT, tv.FieldOpKind.BOOL_INTERSECT then
 								t1 = mem64[stack + frame.sp_v]
 								t1 -= 2
 								mem64[stack + frame.sp_v] = t1
@@ -1701,7 +1701,7 @@ eval_point:
 								t1 &= 0xF
 
 								// Groove / Engrave / Tongue evaluate directly on (a, b)
-								if t1 >=u tv.FBLEND_GROOVE then
+								if t1 >=u tv.BlendKind.GROOVE then
 									a0 = t1
 									a1 = mem64[stack + frame.va]
 									a2 = mem64[stack + frame.vb]
@@ -1711,7 +1711,7 @@ eval_point:
 									invoke _sdf_eval_blend
 								else
 									match t0
-										when tv.FOP_BOOL_UNION then
+										when tv.FieldOpKind.BOOL_UNION then
 											a0 = t1
 											a1 = mem64[stack + frame.va]
 											a2 = mem64[stack + frame.vb]
@@ -1719,7 +1719,7 @@ eval_point:
 											a4 = mem64[stack + frame.h_hard]
 											a5 = mem64[stack + frame.h_soft]
 											invoke _sdf_eval_blend
-										when tv.FOP_BOOL_CUT then
+										when tv.FieldOpKind.BOOL_CUT then
 											// -U(-a, b)
 											a0 = mem64[stack + frame.va]
 											invoke fm.neg
@@ -1765,7 +1765,7 @@ eval_point:
 								t1 += 1
 								mem64[stack + frame.sp_v] = t1
 
-							when tv.FOP_BOOL_LIMIT then
+							when tv.FieldOpKind.BOOL_LIMIT then
 								// Reconciled Blend Limiter / Avoid: F = H + g(D)*(G - H), u=clamp((D-c)/w,0,1), g=u^2*(3-2u)
 								t1 = mem64[stack + frame.sp_v]
 								t1 -= 3
@@ -1793,7 +1793,7 @@ eval_point:
 								mem64[stack + frame.h_hard] = r0
 
 								// G = smooth_union(a, b, k)
-								a0 = tv.FBLEND_SMOOTH
+								a0 = tv.BlendKind.SMOOTH
 								a1 = mem64[stack + frame.va]
 								a2 = mem64[stack + frame.vb]
 								a3 = mem64[stack + frame.k_v]
@@ -1856,7 +1856,7 @@ eval_point:
 								t1 += 1
 								mem64[stack + frame.sp_v] = t1
 
-							when tv.FOP_DOM_ONION then
+							when tv.FieldOpKind.DOM_ONION then
 								// |d| - t
 								t1 = mem64[stack + frame.sp_v]
 								t1 -= 1
@@ -1879,7 +1879,7 @@ eval_point:
 								addr_stack @a2, frame.val_st
 								mem64[a2 + a1] = r0
 
-							when tv.FOP_DOM_ROUND then
+							when tv.FieldOpKind.DOM_ROUND then
 								// d - r
 								a0 = mem64[stack + frame.op_p]
 								a0 = mem32[a0 + tv.FieldOp.p + 0]
@@ -1899,7 +1899,7 @@ eval_point:
 								addr_stack @a2, frame.val_st
 								mem64[a2 + a1] = r0
 
-							when tv.FOP_DOM_TRIM_PLANE then
+							when tv.FieldOpKind.DOM_TRIM_PLANE then
 								// Clip against plane n.p - off; mode 0=solid: max(d, clip), mode 2=shell: max(|d|-t/2, clip)
 								a0 = mem64[stack + frame.op_p]
 								a0 = mem32[a0 + tv.FieldOp.p + 0]
@@ -1970,7 +1970,7 @@ eval_point:
 								addr_stack @a2, frame.val_st
 								mem64[a2 + a1] = r0
 
-							when tv.FOP_CTX_PUSH_XFORM then
+							when tv.FieldOpKind.CTX_PUSH_XFORM then
 								// Save current (px, py, pz, sc) onto ctx_st and apply translate + mirror + uniform scale!
 								t1 = mem64[stack + frame.cp_v]
 								a1 = t1
@@ -2072,7 +2072,7 @@ eval_point:
 									end
 								end
 
-							when tv.FOP_CTX_PUSH_ARRAY then
+							when tv.FieldOpKind.CTX_PUSH_ARRAY then
 								// Finite integer-domain array: p_i -= step_i * clamp(round(p_i / step_i), 0, count_i - 1)
 								t1 = mem64[stack + frame.cp_v]
 								a1 = t1
@@ -2160,7 +2160,7 @@ eval_point:
 									mem64[stack + frame.py] = r0
 								end
 
-							when tv.FOP_CTX_POP then
+							when tv.FieldOpKind.CTX_POP then
 								t1 = mem64[stack + frame.cp_v]
 								t1 -= 1
 								mem64[stack + frame.cp_v] = t1

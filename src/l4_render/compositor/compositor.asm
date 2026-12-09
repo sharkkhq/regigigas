@@ -12,17 +12,19 @@ import "std/os/vm.asm" as vm
 
 COMP_NODE_COUNT      = 87
 
-COMP_BRIGHT_CONTRAST = 1
-COMP_COLOR_BALANCE   = 2
-COMP_BLUR            = 3
-COMP_GLARE_BLOOM     = 4
-COMP_ALPHA_OVER      = 5
-COMP_CHROMA_KEY      = 6
-COMP_INVERT          = 7
-COMP_PIXELATE        = 8
-COMP_VIGNETTE        = 9
-COMP_SOBEL_EDGE      = 10
-COMP_WARM_GRADE      = 11
+enum NodeKind
+	BRIGHT_CONTRAST = 1
+	COLOR_BALANCE
+	BLUR
+	GLARE_BLOOM
+	ALPHA_OVER
+	CHROMA_KEY
+	INVERT
+	PIXELATE
+	VIGNETTE
+	SOBEL_EDGE
+	WARM_GRADE
+end
 
 CMP_F64_ZERO         = 0x0000000000000000
 CMP_F64_ONE          = 0x3FF0000000000000
@@ -862,17 +864,17 @@ apply_node:
 				r0 = abi0.REGI_ERR_INVAL
 			else
 				match nid
-					when COMP_BLUR then
+					when NodeKind.BLUR then
 						a0 = dst
 						a1 = mem64[stack + frame.p0]
 						invoke blur_separable
-					when COMP_GLARE_BLOOM then
+					when NodeKind.GLARE_BLOOM then
 						a0 = dst
 						a1 = mem64[stack + frame.p0]    // thresh 0..255
 						a2 = mem64[stack + frame.p1]    // radius
 						a3 = 65                         // 65% bloom mix
 						invoke glare_bloom
-					when COMP_ALPHA_OVER then
+					when NodeKind.ALPHA_OVER then
 						if srcb == 0 then
 							r0 = abi0.REGI_ERR_INVAL
 						else
@@ -881,13 +883,13 @@ apply_node:
 							a2 = mem64[stack + frame.p0]
 							invoke alpha_over
 						end
-					when COMP_CHROMA_KEY then
+					when NodeKind.CHROMA_KEY then
 						a0 = dst
 						a1 = mem64[stack + frame.p0]
 						a2 = mem64[stack + frame.p1]
 						invoke chroma_key
 						r0 = abi0.REGI_OK
-					when COMP_INVERT then
+					when NodeKind.INVERT then
 						t0 = mem32[dst + CompImage.width]
 						t1 = mem32[dst + CompImage.height]
 						t0 *= t1
@@ -915,7 +917,7 @@ apply_node:
 							t0 = mem64[stack + frame.npix]
 						end
 						r0 = abi0.REGI_OK
-					when COMP_BRIGHT_CONTRAST then
+					when NodeKind.BRIGHT_CONTRAST then
 						// p0 = brightness offset [-255..+255], p1 = contrast gain % (100 = 1.0x)
 						t0 = mem32[dst + CompImage.width]
 						t1 = mem32[dst + CompImage.height]
@@ -1003,7 +1005,7 @@ apply_node:
 							t0 = mem64[stack + frame.npix]
 						end
 						r0 = abi0.REGI_OK
-					when COMP_VIGNETTE then
+					when NodeKind.VIGNETTE then
 						// Smooth radial vignette darkening corners by up to p0% (e.g. 35)
 						t0 = mem32[dst + CompImage.width]
 						mem64[stack + frame.w] = t0
@@ -1102,7 +1104,7 @@ apply_node:
 							t1 = mem64[stack + frame.h]
 						end
 						r0 = abi0.REGI_OK
-					when COMP_COLOR_BALANCE then
+					when NodeKind.COLOR_BALANCE then
 						// p0 = packed u16 RGB gain %: [15:0]=R%, [31:16]=G%, [47:32]=B% (0 -> identity 100/100/100)
 						t0 = mem64[stack + frame.p0]
 						if t0 == 0 then
@@ -1176,7 +1178,7 @@ apply_node:
 							t0 = mem64[stack + frame.npix]
 						end
 						r0 = abi0.REGI_OK
-					when COMP_PIXELATE then
+					when NodeKind.PIXELATE then
 						// p0 = block size in pixels (default 4 if < 2)
 						t0 = mem64[stack + frame.p0]
 						if t0 <s 2 then
@@ -1252,7 +1254,7 @@ apply_node:
 							t1 = mem64[stack + frame.h]
 						end
 						r0 = abi0.REGI_OK
-					when COMP_SOBEL_EDGE then
+					when NodeKind.SOBEL_EDGE then
 						// 3x3 Sobel luminance edge magnitude -> grayscale (mag, mag, mag, 255)
 						t0 = mem32[dst + CompImage.width]
 						mem64[stack + frame.w] = t0
@@ -1475,7 +1477,7 @@ apply_node:
 								r0 = abi0.REGI_OK
 							end
 						end
-					when COMP_WARM_GRADE then
+					when NodeKind.WARM_GRADE then
 						// Warm highlight / cool shadow split-tone; p0 = strength % (default 30, clamped 0..100)
 						t0 = mem64[stack + frame.p0]
 						if t0 <=s 0 then

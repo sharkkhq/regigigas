@@ -292,46 +292,46 @@ run_layout_tests:
 						else
 							t0 = mem8[lay + pev.PreviewLayout.active_preset]
 							t1 = mem8[lay + 384 + pev.QuadSlot.ws_kind]
-							if t0 ~= pev.PRESET_CLASSIC_QUAD then
+							if t0 ~= pev.PresetKind.CLASSIC_QUAD then
 								r0 = 24
-							elseif t1 ~= pev.WS_SDF_VOLUME then
+							elseif t1 ~= pev.WorkspaceKind.SDF_VOLUME then
 								r0 = 25
 							else
 								// Test PRESET_MODELING
 								a0 = lay
-								a1 = pev.PRESET_MODELING
+								a1 = pev.PresetKind.MODELING
 								invoke pev.layout_apply_preset
 								t0 = mem8[lay + pev.QuadSlot.SIZE + pev.QuadSlot.ws_kind]
 								t1 = mem8[lay + 384 + pev.QuadSlot.ws_kind]
-								if t0 ~= pev.WS_WIREFRAME then
+								if t0 ~= pev.WorkspaceKind.WIREFRAME then
 									r0 = 26
-								elseif t1 ~= pev.WS_DIAGNOSTICS then
+								elseif t1 ~= pev.WorkspaceKind.DIAGNOSTICS then
 									r0 = 27
 								else
 									// Test PRESET_LOOKDEV
 									a0 = lay
-									a1 = pev.PRESET_LOOKDEV
+									a1 = pev.PresetKind.LOOKDEV
 									invoke pev.layout_apply_preset
 									t0 = mem8[lay + pev.QuadSlot.SIZE + pev.QuadSlot.ws_kind]
 									t1 = mem8[lay + 256 + pev.QuadSlot.ws_kind]
-									if t0 ~= pev.WS_PATHTRACE then
+									if t0 ~= pev.WorkspaceKind.PATHTRACE then
 										r0 = 28
-									elseif t1 ~= pev.WS_UV_ATLAS then
+									elseif t1 ~= pev.WorkspaceKind.UV_ATLAS then
 										r0 = 29
 									else
 										t0 = mem8[lay + 384 + pev.QuadSlot.ws_kind]
-										if t0 ~= pev.WS_COMPOSITOR then
+										if t0 ~= pev.WorkspaceKind.COMPOSITOR then
 											r0 = 30
 										else
 											// Test PRESET_AGENT_DIFF
 											a0 = lay
-											a1 = pev.PRESET_AGENT_DIFF
+											a1 = pev.PresetKind.AGENT_DIFF
 											invoke pev.layout_apply_preset
 											t0 = mem8[lay + pev.QuadSlot.src_kind]
 											t1 = mem8[lay + 256 + pev.QuadSlot.src_kind]
-											if t0 ~= pev.QSRC_PREV_REV then
+											if t0 ~= pev.QuadSource.PREV_REV then
 												r0 = 31
-											elseif t1 ~= pev.QSRC_DIFF_VIEW then
+											elseif t1 ~= pev.QuadSource.DIFF_VIEW then
 												r0 = 32
 											else
 												// Record r0 and commit r1, r2
@@ -364,8 +364,8 @@ run_layout_tests:
 												a0 = lay
 												a1 = st
 												a2 = 3
-												a3 = pev.WS_PATHTRACE
-												a4 = pev.QSRC_PINNED_REV
+												a3 = pev.WorkspaceKind.PATHTRACE
+												a4 = pev.QuadSource.PINNED_REV
 												a5 = 0
 												invoke pev.layout_set_quad
 
@@ -431,7 +431,7 @@ run_layout_tests:
 																				a1 = st
 																				a2 = 99
 																				a3 = 99
-																				a4 = pev.QSRC_LIVE_HEAD
+																				a4 = pev.QuadSource.LIVE_HEAD
 																				a5 = 0
 																				invoke pev.layout_set_quad
 																				t0 = mem64[stack + frame.rev0]
@@ -443,8 +443,8 @@ run_layout_tests:
 																					a0 = lay
 																					a1 = st
 																					a2 = 3
-																					a3 = pev.WS_STUDIO_CLAY
-																					a4 = pev.QSRC_PINNED_REV
+																					a3 = pev.WorkspaceKind.STUDIO_CLAY
+																					a4 = pev.QuadSource.PINNED_REV
 																					a5 = 0
 																					invoke pev.layout_set_quad
 

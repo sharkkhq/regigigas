@@ -23,55 +23,59 @@ DF_FLAG_WARPED     = 1 << 3
 
 // ---- FieldOp Opcodes ----
 // 3D Primitives (push 1 distance onto eval stack: stack_delta = +1)
-FOP_PRIM_SPHERE    = 1                  // p[0]=r
-FOP_PRIM_BOX       = 2                  // p[0..2]=hx,hy,hz, p[3]=round_r
-FOP_PRIM_CYL       = 3                  // p[0]=r, p[1]=half_h, p[2]=round_r
-FOP_PRIM_CONE      = 4                  // p[0]=h, p[1]=r0, p[2]=r1, p[3]=round, p[4]=wall
-FOP_PRIM_TORUS     = 5                  // p[0]=R_major, p[1]=r_minor
-FOP_PRIM_CAPSULE   = 6                  // p[0..2]=a, p[3..5]=b, p[6]=r
-FOP_PRIM_ELLIPSOID = 7                  // p[0..2]=rx,ry,rz (exact shifted Lagrange L=1)
-FOP_PRIM_HELIX     = 8                  // p[0]=R, p[1]=pitch, p[2]=turns, p[3]=tube_r, p[4]=hand
-FOP_PRIM_PLANE     = 9                  // p[0..2]=normal (unit), p[3]=offset
+enum FieldOpKind
+	PRIM_SPHERE = 1
+	PRIM_BOX
+	PRIM_CYL
+	PRIM_CONE
+	PRIM_TORUS
+	PRIM_CAPSULE
+	PRIM_ELLIPSOID
+	PRIM_HELIX
+	PRIM_PLANE
+	PRIM_CIRCLE2D
+	PRIM_POLY2D
+	PRIM_BEZIER3D
+	BOOL_UNION = 32
+	BOOL_CUT
+	BOOL_INTERSECT
+	BOOL_LIMIT
+	DOM_ONION = 48
+	DOM_ROUND
+	DOM_TRANSLATE
+	DOM_MIRROR
+	DOM_ARRAY_LIN
+	DOM_TRIM_PLANE
+	CTX_PUSH_XFORM = 64
+	CTX_PUSH_ARRAY
+	CTX_POP
+end
 
 // 2D Primitives lifted to 3D via extrude/revolve (stack_delta = +1)
 // p[4]=lift_kind (0=extrude, 1=revolve), p[5]=half_h / revolve_off, p[6]=bevel_r
-FOP_PRIM_CIRCLE2D  = 10                 // p[0]=kind(0=circle,1=annulus,2=vesica,3=moon,4=pie), p[1]=r, p[2]=r2/inner, p[3]=off/angle
-FOP_PRIM_POLY2D    = 11                 // param_offset -> vertex count + xy pairs; p[0]=fillet_r, p[1]=closed, p[2]=half_h
-FOP_PRIM_BEZIER3D  = 12                 // p[0..2]=p0, p[3..5]=p1, p[6]=r0, p[7]=r1 (or quadratic via param_pool)
 
 // Binary Booleans / Blends (pop 2, push 1: stack_delta = -1)
 // flags[7:4] = FBLEND_*
-FOP_BOOL_UNION     = 32
-FOP_BOOL_CUT       = 33
-FOP_BOOL_INTERSECT = 34
 // Ternary Blend Limiter / Avoid (pop 3: a, b, protect -> push 1: stack_delta = -2)
 // p[0]=blend_k, p[1]=clearance c, p[2]=feather w, p[3]=bool_mode(0=union,1=cut,2=intersect)
-FOP_BOOL_LIMIT     = 35
 
 // Blend Modes (stored in FieldOp.flags bits [7:4] or p[7])
-FBLEND_HARD        = 0
-FBLEND_SMOOTH      = 1
-FBLEND_CUBIC       = 2
-FBLEND_EXP         = 3
-FBLEND_CHAMFER     = 4
-FBLEND_STAIRS      = 5
-FBLEND_COLUMNS     = 6
-FBLEND_GROOVE      = 7                  // p[0]=width, p[1]=depth
-FBLEND_ENGRAVE     = 8                  // p[0]=depth, p[1]=slope s
-FBLEND_TONGUE      = 9                  // p[0]=width, p[1]=depth
+enum BlendKind
+	HARD
+	SMOOTH
+	CUBIC
+	EXP
+	CHAMFER
+	STAIRS
+	COLUMNS
+	GROOVE
+	ENGRAVE
+	TONGUE
+end
 
 // Unary Domain / Modifier Ops (pop 1, push 1: stack_delta = 0)
-FOP_DOM_ONION      = 48                 // p[0]=half_thickness (|d| - t)
-FOP_DOM_ROUND      = 49                 // p[0]=round_r (d - r)
-FOP_DOM_TRANSLATE  = 50                 // p[0..2]=tx,ty,tz (domain shift; modifies next subtree via XFORM_PUSH/POP)
-FOP_DOM_MIRROR     = 51                 // p[0]=axis_mask (b0=X,b1=Y,b2=Z)
-FOP_DOM_ARRAY_LIN  = 52                 // p[0..2]=step, p[3..5]=count (nx,ny,nz)
-FOP_DOM_TRIM_PLANE = 53                 // p[0..2]=normal, p[3]=offset, p[4]=mode(0=solid,1=surface,2=shell), p[5]=thick
 
 // Domain Context Push/Pop (for hierarchical transforms/mirrors/arrays on subtrees: stack_delta = 0)
-FOP_CTX_PUSH_XFORM = 64                 // p[0..2]=tx,ty,tz, p[3]=inv_scale (1/s), p[4]=rot_z_rad, p[5]=axis_mirror_mask
-FOP_CTX_PUSH_ARRAY = 65                 // p[0..2]=step, p[3..5]=count (nx,ny,nz)
-FOP_CTX_POP        = 66                 // pops domain context frame
 
 // ---- Canonical DistanceField (96 B = exact spec docs/spec/09 §3) ----
 struct DistanceField, layout=c
@@ -110,18 +114,20 @@ end
 assert FieldOp.SIZE == 64
 
 // ---- Driver VM Instruction (16 B, W^X static-verified stack expression tape) ----
-DRV_OP_CONST       = 1                  // imm_f64 -> push 1
-DRV_OP_VAR         = 2                  // var_idx -> push 1
-DRV_OP_ADD         = 3                  // pop 2, push 1
-DRV_OP_SUB         = 4
-DRV_OP_MUL         = 5
-DRV_OP_DIV         = 6
-DRV_OP_MIN         = 7
-DRV_OP_MAX         = 8
-DRV_OP_SIN         = 9                  // pop 1, push 1
-DRV_OP_COS         = 10
-DRV_OP_ABS         = 11
-DRV_OP_CLAMP       = 12                 // pop 3, push 1
+enum DriverOp
+	CONST = 1
+	VAR
+	ADD
+	SUB
+	MUL
+	DIV
+	MIN
+	MAX
+	SIN
+	COS
+	ABS
+	CLAMP
+end
 
 struct DriverInsn, layout=c
 	opcode: u32                         // +0   DRV_OP_*
@@ -241,7 +247,7 @@ verify_field:
 							mem64[stack + frame.err_v] = t0
 							break
 						end
-					elseif t1 == FOP_PRIM_POLY2D then
+					elseif t1 == FieldOpKind.PRIM_POLY2D then
 						a1 = mem64[stack + frame.pcnt]
 						if a1 == 0 then
 							t0 = abi0.REGI_ERR_INVAL
@@ -252,8 +258,8 @@ verify_field:
 
 					// 2. Verify opcode, stack discipline (0..16), & compute certified bottom-up Lipschitz L_max!
 					t0 = t1
-					if t0 >=u FOP_PRIM_SPHERE then
-						if t0 <=u FOP_PRIM_BEZIER3D then
+					if t0 >=u FieldOpKind.PRIM_SPHERE then
+						if t0 <=u FieldOpKind.PRIM_BEZIER3D then
 							// Primitive pushes L = 1.0 * current accumulated xform inv_scale
 							t1 = mem64[stack + frame.sdepth]
 							if t1 >=u TAPE_MAX_STACK then
@@ -268,8 +274,8 @@ verify_field:
 							mem64[a2 + a1] = t0
 							t1 += 1
 							mem64[stack + frame.sdepth] = t1
-						elseif t0 >=u FOP_BOOL_UNION then
-							if t0 <=u FOP_BOOL_INTERSECT then
+						elseif t0 >=u FieldOpKind.BOOL_UNION then
+							if t0 <=u FieldOpKind.BOOL_INTERSECT then
 								// Binary boolean: requires sdepth >= 2, pops 2, pushes 1
 								t1 = mem64[stack + frame.sdepth]
 								if t1 <u 2 then
@@ -294,8 +300,8 @@ verify_field:
 								t0 >>= 4
 								t0 &= 0xF
 								a1 = 0
-								if t0 >=u FBLEND_CHAMFER then
-									if t0 <=u FBLEND_COLUMNS then
+								if t0 >=u BlendKind.CHAMFER then
+									if t0 <=u BlendKind.COLUMNS then
 										a1 = 1
 									end
 								end
@@ -314,7 +320,7 @@ verify_field:
 									a0 := r0
 									a1 = mem64[stack + frame.lb]
 									invoke fm.max
-								elseif t0 == FBLEND_ENGRAVE then
+								elseif t0 == BlendKind.ENGRAVE then
 									// Conservative L_engrave <= max(L_a, (L_a + |s|*L_b) / sqrt(1 + s^2)) <= max(L_a, L_a + L_b)
 									// Compute exact sqrt(1+s^2) bound:
 									a0 = mem64[stack + frame.op_p]
@@ -362,7 +368,7 @@ verify_field:
 								mem64[a2 + a1] = r0
 								t1 += 1
 								mem64[stack + frame.sdepth] = t1
-							elseif t0 == FOP_BOOL_LIMIT then
+							elseif t0 == FieldOpKind.BOOL_LIMIT then
 								// Ternary limit/avoid: pops 3 (a, b, protect), pushes 1
 								t1 = mem64[stack + frame.sdepth]
 								if t1 <u 3 then
@@ -428,8 +434,8 @@ verify_field:
 								mem64[a2 + a1] = r0
 								t1 += 1
 								mem64[stack + frame.sdepth] = t1
-							elseif t0 >=u FOP_DOM_ONION then
-								if t0 <=u FOP_DOM_TRIM_PLANE then
+							elseif t0 >=u FieldOpKind.DOM_ONION then
+								if t0 <=u FieldOpKind.DOM_TRIM_PLANE then
 									// Unary ops: require sdepth >= 1, leave L unchanged (or >= 1)
 									t1 = mem64[stack + frame.sdepth]
 									if t1 <u 1 then
@@ -437,7 +443,7 @@ verify_field:
 										mem64[stack + frame.err_v] = t0
 										break
 									end
-								elseif t0 == FOP_CTX_PUSH_XFORM then
+								elseif t0 == FieldOpKind.CTX_PUSH_XFORM then
 									t1 = mem64[stack + frame.cdepth]
 									if t1 >=u TAPE_MAX_STACK then
 										t0 = abi0.REGI_ERR_CAP
@@ -483,7 +489,7 @@ verify_field:
 									a1 = mem64[stack + frame.la]
 									invoke fm.mul
 									mem64[stack + frame.cur_sc] = r0
-								elseif t0 == FOP_CTX_PUSH_ARRAY then
+								elseif t0 == FieldOpKind.CTX_PUSH_ARRAY then
 									t1 = mem64[stack + frame.cdepth]
 									if t1 >=u TAPE_MAX_STACK then
 										t0 = abi0.REGI_ERR_CAP
@@ -497,7 +503,7 @@ verify_field:
 									mem64[a2 + a1] = a0
 									t1 += 1
 									mem64[stack + frame.cdepth] = t1
-								elseif t0 == FOP_CTX_POP then
+								elseif t0 == FieldOpKind.CTX_POP then
 									t1 = mem64[stack + frame.cdepth]
 									if t1 == 0 then
 										t0 = abi0.REGI_ERR_INVAL
@@ -593,7 +599,7 @@ verify_driver:
 					a1 <<= 4                        // * 16 B (DriverInsn.SIZE)
 					a1 += insns
 					t0 = mem32[a1 + DriverInsn.opcode]
-					if t0 == DRV_OP_CONST then
+					if t0 == DriverOp.CONST then
 						// Check finite f64 imm: (imm & 0x7FF0000000000000) != 0x7FF0000000000000
 						t1 = mem64[a1 + DriverInsn.imm]
 						movi @a2, 0x7FF0000000000000
@@ -607,7 +613,7 @@ verify_driver:
 							break
 						end
 						depth += 1
-					elseif t0 == DRV_OP_VAR then
+					elseif t0 == DriverOp.VAR then
 						t1 = mem32[a1 + DriverInsn.arg]
 						if t1 >=u vcnt then
 							r0 = abi0.REGI_ERR_INVAL
@@ -618,19 +624,19 @@ verify_driver:
 							break
 						end
 						depth += 1
-					elseif t0 >=u DRV_OP_ADD then
-						if t0 <=u DRV_OP_MAX then
+					elseif t0 >=u DriverOp.ADD then
+						if t0 <=u DriverOp.MAX then
 							if depth <u 2 then
 								r0 = abi0.REGI_ERR_INVAL
 								break
 							end
 							depth -= 1
-						elseif t0 <=u DRV_OP_ABS then
+						elseif t0 <=u DriverOp.ABS then
 							if depth <u 1 then
 								r0 = abi0.REGI_ERR_INVAL
 								break
 							end
-						elseif t0 == DRV_OP_CLAMP then
+						elseif t0 == DriverOp.CLAMP then
 							if depth <u 3 then
 								r0 = abi0.REGI_ERR_INVAL
 								break

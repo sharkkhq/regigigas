@@ -204,7 +204,7 @@ run_tests:
 														// Second block at 17 + 32 + 32 = 81: DATA / SDNA_IDX_VERT with blen=24, bnr=10
 														movi @t0, blnd.BLEND_CODE_DATA
 														mem32[a0 + 81] = t0:32
-														t0 = blnd.SDNA_IDX_VERT
+														t0 = blnd.SdnaIndex.VERT
 														mem32[a0 + 85] = t0:32
 														t0 = 24
 														mem64[a0 + 97] = t0     // blen = 24

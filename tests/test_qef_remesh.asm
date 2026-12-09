@@ -198,7 +198,7 @@ run_tests:
 							a1 = 64
 							invoke mem.zero
 							addr_stack @a0, frame.op
-							t0 = tv.FOP_PRIM_BOX
+							t0 = tv.FieldOpKind.PRIM_BOX
 							mem16[a0 + tv.FieldOp.opcode] = t0
 							movi @t0, 0x3F800000            // hx=hy=hz=1.0f
 							mem32[a0 + tv.FieldOp.p + 0] = t0:32

@@ -13,36 +13,40 @@ import "std/ds/bytebuf.asm" as bb
 SEQ_MAX_CHANNELS        = 128
 
 // All 13 Canonical Transitions (1..13; 0 = NONE / default alpha-over)
-SEQ_TRANS_NONE          = 0
-SEQ_TRANS_CROSS         = 1
-SEQ_TRANS_GAMMA_CROSS   = 2
-SEQ_TRANS_WIPE          = 3
-SEQ_TRANS_ADD           = 4
-SEQ_TRANS_SUBTRACT      = 5
-SEQ_TRANS_MULTIPLY      = 6
-SEQ_TRANS_ALPHA_OVER    = 7
-SEQ_TRANS_ALPHA_UNDER   = 8
-SEQ_TRANS_OVER_DROP     = 9
-SEQ_TRANS_GLOW          = 10
-SEQ_TRANS_SPEED         = 11
-SEQ_TRANS_TRANSFORM     = 12
-SEQ_TRANS_COLORMIX      = 13
+enum TransKind
+	NONE
+	CROSS
+	GAMMA_CROSS
+	WIPE
+	ADD
+	SUBTRACT
+	MULTIPLY
+	ALPHA_OVER
+	ALPHA_UNDER
+	OVER_DROP
+	GLOW
+	SPEED
+	TRANSFORM
+	COLORMIX
+end
 SEQ_TRANS_COUNT         = 13
 
 // All 12 Strip Modifiers (1..8 Video + 9..12 Audio; 0 = NONE)
-SEQ_MOD_NONE            = 0
-SEQ_MOD_COLOR_BALANCE   = 1
-SEQ_MOD_CURVES          = 2
-SEQ_MOD_HUE_CORRECT     = 3
-SEQ_MOD_BRIGHT_CONTRAST = 4
-SEQ_MOD_MASK            = 5
-SEQ_MOD_WHITE_BALANCE   = 6
-SEQ_MOD_TONEMAP         = 7
-SEQ_MOD_BLUR            = 8
-SEQ_MOD_EQ              = 9
-SEQ_MOD_PITCH           = 10
-SEQ_MOD_ECHO            = 11
-SEQ_MOD_COMPRESSOR      = 12
+enum ModKind
+	NONE
+	COLOR_BALANCE
+	CURVES
+	HUE_CORRECT
+	BRIGHT_CONTRAST
+	MASK
+	WHITE_BALANCE
+	TONEMAP
+	BLUR
+	EQ
+	PITCH
+	ECHO
+	COMPRESSOR
+end
 SEQ_MOD_COUNT           = 12
 
 // Strip Kinds
@@ -261,7 +265,7 @@ _seq_blend_chan:
 			da = a4
 
 			match tk
-				when SEQ_TRANS_ADD, SEQ_TRANS_GLOW then
+				when TransKind.ADD, TransKind.GLOW then
 					t0 = sc
 					t0 *= ea
 					t0 >>= 8
@@ -270,7 +274,7 @@ _seq_blend_chan:
 						t0 = 255
 					end
 					r0 = t0
-				when SEQ_TRANS_SUBTRACT then
+				when TransKind.SUBTRACT then
 					t0 = sc
 					t0 *= ea
 					t0 >>= 8
@@ -280,7 +284,7 @@ _seq_blend_chan:
 						t1 = 0
 					end
 					r0 = t1
-				when SEQ_TRANS_MULTIPLY then
+				when TransKind.MULTIPLY then
 					// Exact floor((dc * sc) / 255) = ((prod + 1 + (prod >> 8)) >> 8) for 0..65025
 					t0 = dc
 					t0 *= sc
@@ -297,7 +301,7 @@ _seq_blend_chan:
 					t0 += t1
 					t0 >>= 8
 					r0 = t0
-				when SEQ_TRANS_ALPHA_UNDER then
+				when TransKind.ALPHA_UNDER then
 					if da <u 255 then
 						t0 = da
 						t0 >>= 7
@@ -529,12 +533,12 @@ _seq_eval_strip:
 					// Compute effective strip weight w256 in [0..256]
 					t0 = mem32[stp + SeqStrip.trans_kind]
 					mem64[stack + frame.tk] = t0
-					if t0 == SEQ_TRANS_CROSS then
+					if t0 == TransKind.CROSS then
 						a0 = mem64[stack + frame.tf64]
 						a1 = mem64[stack + frame.opf64]
 						invoke fm.mul
 						py = r0
-					elseif t0 == SEQ_TRANS_GAMMA_CROSS then
+					elseif t0 == TransKind.GAMMA_CROSS then
 						a0 = mem64[stack + frame.tf64]
 						invoke fm.sqrt
 						a0 := r0
@@ -560,7 +564,7 @@ _seq_eval_strip:
 
 					// Compute wipe_x = trunc(t * width) if SEQ_TRANS_WIPE
 					t0 = mem64[stack + frame.tk]
-					if t0 == SEQ_TRANS_WIPE then
+					if t0 == TransKind.WIPE then
 						a0 = mem64[stack + frame.tlw]
 						invoke fm.from_i64
 						a1 = r0
@@ -576,7 +580,7 @@ _seq_eval_strip:
 
 					// Video strip modifier: SEQ_MOD_BRIGHT_CONTRAST (4)
 					t0 = mem32[stp + SeqStrip.mod_kind]
-					if t0 == SEQ_MOD_BRIGHT_CONTRAST then
+					if t0 == ModKind.BRIGHT_CONTRAST then
 						a0 = mem64[stp + SeqStrip.mod_param]
 						invoke fm.to_i64_trunc
 						mem64[stack + frame.boff] = r0
@@ -595,7 +599,7 @@ _seq_eval_strip:
 							// Horizontal wipe test
 							a0 = mem64[stack + frame.tk]
 							a1 = 1
-							if a0 == SEQ_TRANS_WIPE then
+							if a0 == TransKind.WIPE then
 								a2 = mem64[stack + frame.wipex]
 								if px >=s a2 then
 									a1 = 0
@@ -778,16 +782,16 @@ audio_dsp:
 			if sbuf == 0 then
 				t0 = abi0.REGI_ERR_INVAL
 				mem64[stack + frame.retv] = t0
-			elseif a2 <u SEQ_MOD_EQ then
+			elseif a2 <u ModKind.EQ then
 				t0 = abi0.REGI_ERR_INVAL
 				mem64[stack + frame.retv] = t0
-			elseif a2 >u SEQ_MOD_COMPRESSOR then
+			elseif a2 >u ModKind.COMPRESSOR then
 				t0 = abi0.REGI_ERR_INVAL
 				mem64[stack + frame.retv] = t0
 			elseif cnt ~= 0 then
 				t0 = mem64[stack + frame.mkind]
 				match t0
-					when SEQ_MOD_EQ then
+					when ModKind.EQ then
 						// 1-pole low-pass filter: y[i] = p0 * x[i] + (1 - p0) * y[i-1]
 						movi @a0, fm.F64_ONE
 						a1 = p0
@@ -818,7 +822,7 @@ audio_dsp:
 							mem64[sbuf + t0] = r0
 							tmp += 1
 						end
-					when SEQ_MOD_PITCH then
+					when ModKind.PITCH then
 						// Gain / scaling modulation: y[i] = x[i] * p0
 						tmp = 0
 						while tmp <u cnt do
@@ -832,7 +836,7 @@ audio_dsp:
 							mem64[sbuf + t0] = r0
 							tmp += 1
 						end
-					when SEQ_MOD_ECHO then
+					when ModKind.ECHO then
 						// Feedforward echo: y[i] = x[i] + p0 * x[i - SEQ_ECHO_DELAY]
 						// Reverse iteration preserves dry input x[i - delay] in-place!
 						if cnt >u SEQ_ECHO_DELAY then

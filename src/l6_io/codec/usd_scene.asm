@@ -11,19 +11,21 @@ import "l6_io/io_util.asm" as iou
 import "std/ds/bytebuf.asm" as bb
 
 // ---- Interchange Format IDs for Loss Disclosure ----
-FMT_BLEND           = 1
-FMT_USDA            = 2
-FMT_GLB             = 3
-FMT_OBJ             = 4
-FMT_STL             = 5
-FMT_PLY             = 6
-FMT_VOX             = 7
-FMT_EXR             = 8
-FMT_QOI             = 9
-FMT_HDR             = 10
-FMT_SPZ             = 11
-FMT_BVH             = 12
-FMT_OTIO            = 13
+enum FormatId
+	BLEND = 1
+	USDA
+	GLB
+	OBJ
+	STL
+	PLY
+	VOX
+	EXR
+	QOI
+	HDR
+	SPZ
+	BVH
+	OTIO
+end
 FMT_COUNT           = 13
 
 // ---- Niantic SPZ v2 Constants ----
@@ -1553,40 +1555,40 @@ io_loss_report:
 			elseif fid >u FMT_COUNT then
 				r0 = abi0.REGI_ERR_INVAL
 			else
-				if fid == FMT_BLEND then
+				if fid == FormatId.BLEND then
 					addr @a1, s_loss_1
 					addr @a2, s_loss_1_end
-				elseif fid == FMT_USDA then
+				elseif fid == FormatId.USDA then
 					addr @a1, s_loss_2
 					addr @a2, s_loss_2_end
-				elseif fid == FMT_GLB then
+				elseif fid == FormatId.GLB then
 					addr @a1, s_loss_3
 					addr @a2, s_loss_3_end
-				elseif fid == FMT_OBJ then
+				elseif fid == FormatId.OBJ then
 					addr @a1, s_loss_4
 					addr @a2, s_loss_4_end
-				elseif fid == FMT_STL then
+				elseif fid == FormatId.STL then
 					addr @a1, s_loss_5
 					addr @a2, s_loss_5_end
-				elseif fid == FMT_PLY then
+				elseif fid == FormatId.PLY then
 					addr @a1, s_loss_6
 					addr @a2, s_loss_6_end
-				elseif fid == FMT_VOX then
+				elseif fid == FormatId.VOX then
 					addr @a1, s_loss_7
 					addr @a2, s_loss_7_end
-				elseif fid == FMT_EXR then
+				elseif fid == FormatId.EXR then
 					addr @a1, s_loss_8
 					addr @a2, s_loss_8_end
-				elseif fid == FMT_QOI then
+				elseif fid == FormatId.QOI then
 					addr @a1, s_loss_9
 					addr @a2, s_loss_9_end
-				elseif fid == FMT_HDR then
+				elseif fid == FormatId.HDR then
 					addr @a1, s_loss_10
 					addr @a2, s_loss_10_end
-				elseif fid == FMT_SPZ then
+				elseif fid == FormatId.SPZ then
 					addr @a1, s_loss_11
 					addr @a2, s_loss_11_end
-				elseif fid == FMT_BVH then
+				elseif fid == FormatId.BVH then
 					addr @a1, s_loss_12
 					addr @a2, s_loss_12_end
 				else

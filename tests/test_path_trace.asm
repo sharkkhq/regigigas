@@ -171,19 +171,19 @@ run_tests:
 			a1 = 192
 			invoke mem.zero
 			addr_stack @a0, frame.ops1
-			t0 = tv.FOP_PRIM_TORUS
+			t0 = tv.FieldOpKind.PRIM_TORUS
 			mem16[a0 + 0 + tv.FieldOp.opcode] = t0
 			movi @t0, 0x3F800000                    // R=1.0f
 			mem32[a0 + 0 + tv.FieldOp.p + 0] = t0:32
 			movi @t0, 0x3EB33333                    // r=0.35f
 			mem32[a0 + 0 + tv.FieldOp.p + 4] = t0:32
-			t0 = tv.FOP_PRIM_SPHERE
+			t0 = tv.FieldOpKind.PRIM_SPHERE
 			mem16[a0 + 64 + tv.FieldOp.opcode] = t0
 			movi @t0, 0x3F4CCCCD                    // r=0.8f
 			mem32[a0 + 64 + tv.FieldOp.p + 0] = t0:32
-			t0 = tv.FOP_BOOL_UNION
+			t0 = tv.FieldOpKind.BOOL_UNION
 			mem16[a0 + 128 + tv.FieldOp.opcode] = t0
-			t0 = tv.FBLEND_SMOOTH << 4
+			t0 = tv.BlendKind.SMOOTH << 4
 			mem16[a0 + 128 + tv.FieldOp.flags] = t0
 			movi @t0, 0x3E99999A                    // k=0.3f
 			mem32[a0 + 128 + tv.FieldOp.geo_blend_k] = t0:32
@@ -218,7 +218,7 @@ run_tests:
 			a1 = 64
 			invoke mem.zero
 			addr_stack @a0, frame.ops2
-			t0 = tv.FOP_PRIM_SPHERE
+			t0 = tv.FieldOpKind.PRIM_SPHERE
 			mem16[a0 + tv.FieldOp.opcode] = t0
 			movi @t0, 0x3F59999A                    // r=0.85f
 			mem32[a0 + tv.FieldOp.p + 0] = t0:32

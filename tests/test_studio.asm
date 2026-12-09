@@ -200,7 +200,7 @@ test_workspaces:
 			addr_stack @a0, frame.cam
 			addr_stack @a1, frame.inv
 			a2 = 256
-			a3 = studio.STUDIO_VIEW_ISO
+			a3 = studio.ViewPreset.ISO
 			invoke studio.cam_setup
 
 			// ---- Test A: studio_clear_vp isolates strictly to [0..255] x [0..255] ----
@@ -289,7 +289,7 @@ test_workspaces:
 								mem64[a0 + studio.StudioPaneDesc.param1] = t0
 								mem32[a0 + studio.StudioPaneDesc.diff_mask] = t0:32
 								mem32[a0 + studio.StudioPaneDesc.tint_rgba] = t0:32
-								t0 = studio.STUDIO_WS_WIREFRAME
+								t0 = studio.Workspace.WIREFRAME
 								mem32[a0 + studio.StudioPaneDesc.ws_kind] = t0:32
 								invoke studio.render_pane_workspace
 
@@ -331,7 +331,7 @@ test_workspaces:
 									invoke studio.clear_viewport
 
 									addr_stack @a0, frame.desc
-									t0 = studio.STUDIO_WS_NORMALS_AOV
+									t0 = studio.Workspace.NORMALS_AOV
 									mem32[a0 + studio.StudioPaneDesc.ws_kind] = t0:32
 									invoke studio.render_pane_workspace
 
@@ -349,7 +349,7 @@ test_workspaces:
 										t0 = 256
 										mem32[a1 + studio.StudioVp.y] = t0:32
 										addr_stack @a0, frame.desc
-										t0 = studio.STUDIO_WS_UV_ATLAS
+										t0 = studio.Workspace.UV_ATLAS
 										mem32[a0 + studio.StudioPaneDesc.ws_kind] = t0:32
 										invoke studio.render_pane_workspace
 
@@ -386,7 +386,7 @@ test_workspaces:
 											mem32[a1 + studio.StudioVp.x] = t0:32
 											mem32[a1 + studio.StudioVp.y] = t0:32
 											addr_stack @a0, frame.desc
-											t0 = studio.STUDIO_WS_NODE_GRAPH
+											t0 = studio.Workspace.NODE_GRAPH
 											mem32[a0 + studio.StudioPaneDesc.ws_kind] = t0:32
 											invoke studio.render_pane_workspace
 
@@ -404,7 +404,7 @@ test_workspaces:
 												mem64[a0 + studio.StudioPaneDesc.param0] = t0
 												t0 = 1000
 												mem64[a0 + studio.StudioPaneDesc.param1] = t0
-												t0 = studio.STUDIO_WS_TIMELINE
+												t0 = studio.Workspace.TIMELINE
 												mem32[a0 + studio.StudioPaneDesc.ws_kind] = t0:32
 												invoke studio.render_pane_workspace
 
@@ -422,7 +422,7 @@ test_workspaces:
 													mem64[a0 + studio.StudioPaneDesc.param0] = t0
 													t0 = 0
 													mem64[a0 + studio.StudioPaneDesc.param1] = t0
-													t0 = studio.STUDIO_WS_DIAGNOSTICS
+													t0 = studio.Workspace.DIAGNOSTICS
 													mem32[a0 + studio.StudioPaneDesc.ws_kind] = t0:32
 													invoke studio.render_pane_workspace
 
@@ -449,13 +449,13 @@ test_workspaces:
 														mem64[a0 + studio.QuadJob.qcams] = t0
 
 														addr_stack @a1, frame.cfg
-														t0 = studio.STUDIO_WS_STUDIO_CLAY
+														t0 = studio.Workspace.STUDIO_CLAY
 														mem8[a1 + 0] = t0
-														t0 = studio.STUDIO_WS_WIREFRAME
+														t0 = studio.Workspace.WIREFRAME
 														mem8[a1 + 1] = t0
-														t0 = studio.STUDIO_WS_NORMALS_AOV
+														t0 = studio.Workspace.NORMALS_AOV
 														mem8[a1 + 2] = t0
-														t0 = studio.STUDIO_WS_DIAGNOSTICS
+														t0 = studio.Workspace.DIAGNOSTICS
 														mem8[a1 + 3] = t0
 														t0 = 0x0F
 														mem8[a1 + studio.QuadWsConfig.dirty_mask] = t0

@@ -80,7 +80,7 @@ run_tests:
 
 					addr_stack @a0, frame.img1
 					a1 = 0
-					a2 = comp.COMP_GLARE_BLOOM
+					a2 = comp.NodeKind.GLARE_BLOOM
 					a3 = 200                    // threshold 200
 					a4 = 3                      // blur radius 3
 					invoke comp.apply_node
@@ -103,7 +103,7 @@ run_tests:
 							invoke mem.set
 							addr_stack @a0, frame.img1
 							a1 = 0
-							a2 = comp.COMP_VIGNETTE
+							a2 = comp.NodeKind.VIGNETTE
 							a3 = 45             // 45% corner darkening
 							a4 = 0
 							invoke comp.apply_node
@@ -158,7 +158,7 @@ run_tests:
 									// Alpha Over img2 onto img1 -> pixel 0 becomes red (R=255,B=0), pixel 1 stays blue (R=0,B=255)!
 									addr_stack @a0, frame.img1
 									addr_stack @a1, frame.img2
-									a2 = comp.COMP_ALPHA_OVER
+									a2 = comp.NodeKind.ALPHA_OVER
 									a3 = 255
 									a4 = 0
 									invoke comp.apply_node
@@ -172,7 +172,7 @@ run_tests:
 										// 5. Invert node -> pix 0 R becomes 0!
 										addr_stack @a0, frame.img1
 										a1 = 0
-										a2 = comp.COMP_INVERT
+										a2 = comp.NodeKind.INVERT
 										a3 = 0
 										a4 = 0
 										invoke comp.apply_node
@@ -187,7 +187,7 @@ run_tests:
 											invoke mem.set
 											addr_stack @a0, frame.img1
 											a1 = 0
-											a2 = comp.COMP_COLOR_BALANCE
+											a2 = comp.NodeKind.COLOR_BALANCE
 											movi @a3, (150 | (100 << 16) | (50 << 32))
 											a4 = 0
 											invoke comp.apply_node
@@ -206,7 +206,7 @@ run_tests:
 												mem32[buf1 + 0] = a0:32
 												addr_stack @a0, frame.img1
 												a1 = 0
-												a2 = comp.COMP_PIXELATE
+												a2 = comp.NodeKind.PIXELATE
 												a3 = 4
 												a4 = 0
 												invoke comp.apply_node
@@ -242,7 +242,7 @@ run_tests:
 													end
 													addr_stack @a0, frame.img1
 													a1 = 0
-													a2 = comp.COMP_SOBEL_EDGE
+													a2 = comp.NodeKind.SOBEL_EDGE
 													a3 = 0
 													a4 = 0
 													invoke comp.apply_node
@@ -270,7 +270,7 @@ run_tests:
 														mem32[buf1 + 4] = a0:32
 														addr_stack @a0, frame.img1
 														a1 = 0
-														a2 = comp.COMP_WARM_GRADE
+														a2 = comp.NodeKind.WARM_GRADE
 														a3 = 50
 														a4 = 0
 														invoke comp.apply_node

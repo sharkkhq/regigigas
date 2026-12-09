@@ -26,10 +26,12 @@ BLEND_CODE_DNA1     = 0x31414E44            // "DNA1"
 BLEND_CODE_ENDB     = 0x42444E45            // "ENDB"
 
 // SDNA struct indices emitted in our DNA1 block
-SDNA_IDX_FILEGLOBAL = 0
-SDNA_IDX_MESH       = 1
-SDNA_IDX_VERT       = 2
-SDNA_IDX_TRI        = 3
+enum SdnaIndex
+	FILEGLOBAL
+	MESH
+	VERT
+	TRI
+end
 
 // ---- Parsed .blend File Header (32 B) ----
 struct BlendHeaderInfo, layout=c
@@ -193,7 +195,7 @@ write_meshes:
 			addr_stack @a0, frame.bh
 			movi @t0, BLEND_CODE_GLOB
 			mem32[a0 + LargeBHead8.code] = t0:32
-			t0 = SDNA_IDX_FILEGLOBAL
+			t0 = SdnaIndex.FILEGLOBAL
 			mem32[a0 + LargeBHead8.sdna_nr] = t0:32
 			t0 = mem64[stack + frame.old_tok]
 			mem64[a0 + LargeBHead8.old_ptr] = t0
@@ -243,7 +245,7 @@ write_meshes:
 				addr_stack @a0, frame.bh
 				movi @t0, BLEND_CODE_ME
 				mem32[a0 + LargeBHead8.code] = t0:32
-				t0 = SDNA_IDX_MESH
+				t0 = SdnaIndex.MESH
 				mem32[a0 + LargeBHead8.sdna_nr] = t0:32
 				t0 = mem64[stack + frame.old_tok]
 				mem64[a0 + LargeBHead8.old_ptr] = t0
@@ -268,7 +270,7 @@ write_meshes:
 					addr_stack @a0, frame.bh
 					movi @t1, BLEND_CODE_DATA
 					mem32[a0 + LargeBHead8.code] = t1:32
-					t1 = SDNA_IDX_VERT
+					t1 = SdnaIndex.VERT
 					mem32[a0 + LargeBHead8.sdna_nr] = t1:32
 					t1 = mem64[stack + frame.old_tok]
 					mem64[a0 + LargeBHead8.old_ptr] = t1
@@ -317,7 +319,7 @@ write_meshes:
 					addr_stack @a0, frame.bh
 					movi @t1, BLEND_CODE_DATA
 					mem32[a0 + LargeBHead8.code] = t1:32
-					t1 = SDNA_IDX_TRI
+					t1 = SdnaIndex.TRI
 					mem32[a0 + LargeBHead8.sdna_nr] = t1:32
 					t1 = mem64[stack + frame.old_tok]
 					mem64[a0 + LargeBHead8.old_ptr] = t1
@@ -723,7 +725,7 @@ read_meshes:
 							a0 = mem64[stack + frame.cur_m]
 							if a0 ~= 0 then
 								t1 = mem64[stack + frame.bsdna]
-								if t1 == SDNA_IDX_VERT then
+								if t1 == SdnaIndex.VERT then
 									t1 = mem64[stack + frame.bnr]
 									movi @a0, 1048576
 									if t1 >u a0 then
@@ -757,7 +759,7 @@ read_meshes:
 										mem64[stack + frame.i] = t0
 										t1 = mem64[stack + frame.bnr]
 									end
-								elseif t1 == SDNA_IDX_TRI then
+								elseif t1 == SdnaIndex.TRI then
 									t1 = mem64[stack + frame.bnr]
 									movi @a0, 2097152
 									if t1 >u a0 then

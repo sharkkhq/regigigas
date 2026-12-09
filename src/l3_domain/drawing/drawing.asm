@@ -9,15 +9,17 @@ import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 
 // ---- Canonical 9 Drawing FX IDs ----
-DFX_BLUR            = 1
-DFX_COLORIZE        = 2
-DFX_FLIP            = 3
-DFX_GLOW            = 4
-DFX_PIXELATE        = 5
-DFX_RIM             = 6
-DFX_SHADOW          = 7
-DFX_SWIRL           = 8
-DFX_WAVE            = 9
+enum FxKind
+	BLUR = 1
+	COLORIZE
+	FLIP
+	GLOW
+	PIXELATE
+	RIM
+	SHADOW
+	SWIRL
+	WAVE
+end
 DFX_COUNT           = 9
 
 // ---- Internal f64 Constants ----

@@ -795,34 +795,34 @@ run_tests:
 				addr_stack @t0, frame.drv
 
 				// [0] VAR 0
-				t1 = tv.DRV_OP_VAR
+				t1 = tv.DriverOp.VAR
 				mem32[t0 + 0 + tv.DriverInsn.opcode] = t1:32
 				// [1] CONST 2.0
-				t1 = tv.DRV_OP_CONST
+				t1 = tv.DriverOp.CONST
 				mem32[t0 + 16 + tv.DriverInsn.opcode] = t1:32
 				movi @t1, T_F64_2
 				mem64[t0 + 16 + tv.DriverInsn.imm] = t1
 				// [2] MUL
-				t1 = tv.DRV_OP_MUL
+				t1 = tv.DriverOp.MUL
 				mem32[t0 + 32 + tv.DriverInsn.opcode] = t1:32
 				// [3] CONST 10.0
-				t1 = tv.DRV_OP_CONST
+				t1 = tv.DriverOp.CONST
 				mem32[t0 + 48 + tv.DriverInsn.opcode] = t1:32
 				movi @t1, T_F64_10
 				mem64[t0 + 48 + tv.DriverInsn.imm] = t1
 				// [4] ADD
-				t1 = tv.DRV_OP_ADD
+				t1 = tv.DriverOp.ADD
 				mem32[t0 + 64 + tv.DriverInsn.opcode] = t1:32
 				// [5] CONST 0.0
-				t1 = tv.DRV_OP_CONST
+				t1 = tv.DriverOp.CONST
 				mem32[t0 + 80 + tv.DriverInsn.opcode] = t1:32
 				// [6] CONST 150.0
-				t1 = tv.DRV_OP_CONST
+				t1 = tv.DriverOp.CONST
 				mem32[t0 + 96 + tv.DriverInsn.opcode] = t1:32
 				movi @t1, T_F64_150
 				mem64[t0 + 96 + tv.DriverInsn.imm] = t1
 				// [7] CLAMP
-				t1 = tv.DRV_OP_CLAMP
+				t1 = tv.DriverOp.CLAMP
 				mem32[t0 + 112 + tv.DriverInsn.opcode] = t1:32
 
 				// Verify W^X static rejection when var_count == 0 (var 0 out of bounds)

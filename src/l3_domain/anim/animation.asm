@@ -1900,14 +1900,14 @@ struct Keyframe, layout=c
 							mem64[stack + frame.ip] = t0
 							t1 = mem32[t0 + tv.DriverInsn.opcode]
 
-							if t1 == tv.DRV_OP_CONST then
+							if t1 == tv.DriverOp.CONST then
 								a0 = mem64[t0 + tv.DriverInsn.imm]
 								a1 = depth
 								a1 <<= 3
 								addr_stack @a2, frame.estack
 								mem64[a2 + a1] = a0
 								depth += 1
-							elseif t1 == tv.DRV_OP_VAR then
+							elseif t1 == tv.DriverOp.VAR then
 								a0 = mem32[t0 + tv.DriverInsn.arg]
 								a0 <<= 3
 								a0 += vars
@@ -1917,7 +1917,7 @@ struct Keyframe, layout=c
 								addr_stack @a2, frame.estack
 								mem64[a2 + a1] = a0
 								depth += 1
-							elseif t1 <=u tv.DRV_OP_MAX then
+							elseif t1 <=u tv.DriverOp.MAX then
 								// Binary ops: pop b (depth-1), pop a (depth-2), push result at depth-2
 								depth -= 2
 								a2 = depth
@@ -1927,13 +1927,13 @@ struct Keyframe, layout=c
 								a0 = mem64[a3]
 								a1 = mem64[a3 + 8]
 								match t1
-									when tv.DRV_OP_ADD then
+									when tv.DriverOp.ADD then
 										invoke fm.add
-									when tv.DRV_OP_SUB then
+									when tv.DriverOp.SUB then
 										invoke fm.sub
-									when tv.DRV_OP_MUL then
+									when tv.DriverOp.MUL then
 										invoke fm.mul
-									when tv.DRV_OP_DIV then
+									when tv.DriverOp.DIV then
 										// Deterministic zero-division guard -> 0.0
 										t0 = a1
 										movi @a2, fm.F64_ABS_MASK
@@ -1943,7 +1943,7 @@ struct Keyframe, layout=c
 										else
 											invoke fm.div
 										end
-									when tv.DRV_OP_MIN then
+									when tv.DriverOp.MIN then
 										invoke fm.min
 									else
 										invoke fm.max
@@ -1954,16 +1954,16 @@ struct Keyframe, layout=c
 								addr_stack @a2, frame.estack
 								mem64[a2 + a1] = t0
 								depth += 1
-							elseif t1 <=u tv.DRV_OP_ABS then
+							elseif t1 <=u tv.DriverOp.ABS then
 								// Unary ops: replace top (depth-1)
 								depth -= 1
 								a2 = depth
 								a2 <<= 3
 								addr_stack @a3, frame.estack
 								a0 = mem64[a3 + a2]
-								if t1 == tv.DRV_OP_SIN then
+								if t1 == tv.DriverOp.SIN then
 									invoke fm.sin
-								elseif t1 == tv.DRV_OP_COS then
+								elseif t1 == tv.DriverOp.COS then
 									invoke fm.cos
 								else
 									invoke fm.abs

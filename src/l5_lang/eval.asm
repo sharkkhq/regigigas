@@ -1797,7 +1797,7 @@ _eval_make_sdf_prim:
 			match kind
 				when 0 then
 					// torus(R=v0, r=v1)
-					t0 = tv.FOP_PRIM_TORUS
+					t0 = tv.FieldOpKind.PRIM_TORUS
 					mem16[opp + tv.FieldOp.opcode] = t0
 					a0 = mem64[stack + frame.v0]
 					invoke fm.to_f32
@@ -1813,7 +1813,7 @@ _eval_make_sdf_prim:
 					mem64[stack + frame.ext] = r0
 				when 1 then
 					// ellipsoid(rx=v0, ry=v1, rz=v2)
-					t0 = tv.FOP_PRIM_ELLIPSOID
+					t0 = tv.FieldOpKind.PRIM_ELLIPSOID
 					mem16[opp + tv.FieldOp.opcode] = t0
 					a0 = mem64[stack + frame.v0]
 					invoke fm.to_f32
@@ -1835,7 +1835,7 @@ _eval_make_sdf_prim:
 					mem64[stack + frame.ext] = r0
 				when 2 then
 					// helix(R=v0, pitch=v1, turns=v2, tube=0.22*R)
-					t0 = tv.FOP_PRIM_HELIX
+					t0 = tv.FieldOpKind.PRIM_HELIX
 					mem16[opp + tv.FieldOp.opcode] = t0
 					a0 = mem64[stack + frame.v0]
 					invoke fm.to_f32
@@ -1866,7 +1866,7 @@ _eval_make_sdf_prim:
 					mem64[stack + frame.ext] = r0
 				when 3 then
 					// sdf_blend(R=v0, r=v1, k=v2): Torus(R, r) smooth-unioned with Sphere(0.75*R)
-					t0 = tv.FOP_PRIM_TORUS
+					t0 = tv.FieldOpKind.PRIM_TORUS
 					mem16[opp + 0 + tv.FieldOp.opcode] = t0
 					a0 = mem64[stack + frame.v0]
 					invoke fm.to_f32
@@ -1875,7 +1875,7 @@ _eval_make_sdf_prim:
 					invoke fm.to_f32
 					mem32[opp + 0 + tv.FieldOp.p + 4] = r0:32
 
-					t0 = tv.FOP_PRIM_SPHERE
+					t0 = tv.FieldOpKind.PRIM_SPHERE
 					mem16[opp + 64 + tv.FieldOp.opcode] = t0
 					a0 = mem64[stack + frame.v0]
 					movi @a1, 0x3FE999999999999A    // 0.80
@@ -1884,9 +1884,9 @@ _eval_make_sdf_prim:
 					invoke fm.to_f32
 					mem32[opp + 64 + tv.FieldOp.p + 0] = r0:32
 
-					t0 = tv.FOP_BOOL_UNION
+					t0 = tv.FieldOpKind.BOOL_UNION
 					mem16[opp + 128 + tv.FieldOp.opcode] = t0
-					t0 = tv.FBLEND_SMOOTH << 4
+					t0 = tv.BlendKind.SMOOTH << 4
 					mem16[opp + 128 + tv.FieldOp.flags] = t0
 					a0 = mem64[stack + frame.v2]
 					invoke fm.to_f32
@@ -1900,7 +1900,7 @@ _eval_make_sdf_prim:
 					mem64[stack + frame.ext] = r0
 				else
 					// kind == 4: qef_box(w, d, h) — exact sharp-feature QEF Dual Contouring box!
-					t0 = tv.FOP_PRIM_BOX
+					t0 = tv.FieldOpKind.PRIM_BOX
 					mem16[opp + tv.FieldOp.opcode] = t0
 					a0 = mem64[stack + frame.v0]
 					movi @a1, 0x3FE0000000000000    // 0.5

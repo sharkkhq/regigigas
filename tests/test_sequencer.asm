@@ -153,9 +153,9 @@ run_tests:
 			mem32[sarr + seq.SeqStrip.start_frame] = t0:32
 			t0 = 20
 			mem32[sarr + seq.SeqStrip.end_frame] = t0:32
-			t0 = seq.SEQ_TRANS_ALPHA_OVER
+			t0 = seq.TransKind.ALPHA_OVER
 			mem32[sarr + seq.SeqStrip.trans_kind] = t0:32
-			t0 = seq.SEQ_MOD_NONE
+			t0 = seq.ModKind.NONE
 			mem32[sarr + seq.SeqStrip.mod_kind] = t0:32
 			movi @t0, 0xFF0000FF
 			mem32[sarr + seq.SeqStrip.color_rgba] = t0:32
@@ -181,9 +181,9 @@ run_tests:
 			mem32[t1 + seq.SeqStrip.start_frame] = t0:32
 			t0 = 20
 			mem32[t1 + seq.SeqStrip.end_frame] = t0:32
-			t0 = seq.SEQ_TRANS_CROSS
+			t0 = seq.TransKind.CROSS
 			mem32[t1 + seq.SeqStrip.trans_kind] = t0:32
-			t0 = seq.SEQ_MOD_NONE
+			t0 = seq.ModKind.NONE
 			mem32[t1 + seq.SeqStrip.mod_kind] = t0:32
 			movi @t0, 0xFFFF0000
 			mem32[t1 + seq.SeqStrip.color_rgba] = t0:32
@@ -232,9 +232,9 @@ run_tests:
 			mem32[t1 + seq.SeqStrip.start_frame] = t0:32
 			t0 = 20
 			mem32[t1 + seq.SeqStrip.end_frame] = t0:32
-			t0 = seq.SEQ_TRANS_WIPE
+			t0 = seq.TransKind.WIPE
 			mem32[t1 + seq.SeqStrip.trans_kind] = t0:32
-			t0 = seq.SEQ_MOD_NONE
+			t0 = seq.ModKind.NONE
 			mem32[t1 + seq.SeqStrip.mod_kind] = t0:32
 			movi @t0, 0xFF00FF00
 			mem32[t1 + seq.SeqStrip.color_rgba] = t0:32
@@ -302,9 +302,9 @@ run_tests:
 				mem32[t1 + seq.SeqStrip.start_frame] = t0:32
 				t0 = 20
 				mem32[t1 + seq.SeqStrip.end_frame] = t0:32
-				t0 = seq.SEQ_TRANS_ADD
+				t0 = seq.TransKind.ADD
 				mem32[t1 + seq.SeqStrip.trans_kind] = t0:32
-				t0 = seq.SEQ_MOD_BRIGHT_CONTRAST
+				t0 = seq.ModKind.BRIGHT_CONTRAST
 				mem32[t1 + seq.SeqStrip.mod_kind] = t0:32
 				movi @t0, 0xFF00140A
 				mem32[t1 + seq.SeqStrip.color_rgba] = t0:32
@@ -376,7 +376,7 @@ run_tests:
 				mem32[a1 + seq.SeqStrip.start_frame] = t0:32
 				t0 = 10
 				mem32[a1 + seq.SeqStrip.end_frame] = t0:32
-				t0 = seq.SEQ_TRANS_ALPHA_OVER
+				t0 = seq.TransKind.ALPHA_OVER
 				mem32[a1 + seq.SeqStrip.trans_kind] = t0:32
 				t0 = 2
 				mem32[a1 + seq.SeqStrip.width] = t0:32
@@ -397,7 +397,7 @@ run_tests:
 				mem32[t1 + seq.SeqStrip.start_frame] = t0:32
 				t0 = 10
 				mem32[t1 + seq.SeqStrip.end_frame] = t0:32
-				t0 = seq.SEQ_TRANS_MULTIPLY
+				t0 = seq.TransKind.MULTIPLY
 				mem32[t1 + seq.SeqStrip.trans_kind] = t0:32
 				movi @t0, 0xFF80FF80
 				mem32[t1 + seq.SeqStrip.color_rgba] = t0:32
@@ -467,7 +467,7 @@ run_tests:
 
 				a0 = aud
 				a1 = 16
-				a2 = seq.SEQ_MOD_COMPRESSOR
+				a2 = seq.ModKind.COMPRESSOR
 				movi @a3, fm.F64_HALF               // thresh = 0.5
 				movi @a4, 0x4010000000000000        // ratio = 4.0
 				invoke seq.audio_dsp
@@ -512,7 +512,7 @@ run_tests:
 
 				a0 = aud
 				a1 = 16
-				a2 = seq.SEQ_MOD_ECHO
+				a2 = seq.ModKind.ECHO
 				movi @a3, fm.F64_HALF               // gain = 0.5
 				movi @a4, fm.F64_ZERO
 				invoke seq.audio_dsp
@@ -556,7 +556,7 @@ run_tests:
 
 				a0 = aud
 				a1 = 16
-				a2 = seq.SEQ_MOD_EQ
+				a2 = seq.ModKind.EQ
 				movi @a3, fm.F64_HALF
 				movi @a4, fm.F64_ZERO
 				invoke seq.audio_dsp
@@ -584,7 +584,7 @@ run_tests:
 			if t0 == 0 then
 				a0 = aud
 				a1 = 16
-				a2 = seq.SEQ_MOD_PITCH
+				a2 = seq.ModKind.PITCH
 				movi @a3, fm.F64_TWO
 				movi @a4, fm.F64_ZERO
 				invoke seq.audio_dsp

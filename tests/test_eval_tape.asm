@@ -136,19 +136,19 @@ run_tests:
 							a0 = op
 							a1 = 256
 							invoke mem.zero
-							t0 = tv.FOP_PRIM_SPHERE
+							t0 = tv.FieldOpKind.PRIM_SPHERE
 							mem16[op + tv.FieldOp.opcode] = t0
 							movi @t0, 0x3F800000            // 1.0f
 							mem32[op + tv.FieldOp.p] = t0:32
 
-							t0 = tv.FOP_PRIM_BOX
+							t0 = tv.FieldOpKind.PRIM_BOX
 							mem16[op + 64 + tv.FieldOp.opcode] = t0
 							movi @t0, 0x3F800000
 							mem32[op + 64 + tv.FieldOp.p] = t0:32
 
-							t0 = tv.FOP_BOOL_UNION
+							t0 = tv.FieldOpKind.BOOL_UNION
 							mem16[op + 128 + tv.FieldOp.opcode] = t0
-							t0 = tv.FBLEND_CHAMFER << 4
+							t0 = tv.BlendKind.CHAMFER << 4
 							mem16[op + 128 + tv.FieldOp.flags] = t0
 
 							a0 = op
@@ -182,11 +182,11 @@ run_tests:
 										a0 = op
 										a1 = 256
 										invoke mem.zero
-										t0 = tv.FOP_PRIM_SPHERE
+										t0 = tv.FieldOpKind.PRIM_SPHERE
 										mem16[op + 0 + tv.FieldOp.opcode] = t0
 										mem16[op + 64 + tv.FieldOp.opcode] = t0
 										mem16[op + 128 + tv.FieldOp.opcode] = t0
-										t0 = tv.FOP_BOOL_LIMIT
+										t0 = tv.FieldOpKind.BOOL_LIMIT
 										mem16[op + 192 + tv.FieldOp.opcode] = t0
 										movi @t0, 0x3F800000    // k = 1.0f
 										mem32[op + 192 + tv.FieldOp.p + 0] = t0:32
@@ -210,15 +210,15 @@ run_tests:
 												a0 = dp
 												a1 = 64
 												invoke mem.zero
-												t0 = tv.DRV_OP_CONST
+												t0 = tv.DriverOp.CONST
 												mem32[dp + 0 + tv.DriverInsn.opcode] = t0:32
 												movi @t0, fm.F64_ONE
 												mem64[dp + 0 + tv.DriverInsn.imm] = t0
-												t0 = tv.DRV_OP_VAR
+												t0 = tv.DriverOp.VAR
 												mem32[dp + 16 + tv.DriverInsn.opcode] = t0:32
 												t0 = 0
 												mem32[dp + 16 + tv.DriverInsn.arg] = t0:32
-												t0 = tv.DRV_OP_ADD
+												t0 = tv.DriverOp.ADD
 												mem32[dp + 32 + tv.DriverInsn.opcode] = t0:32
 
 												a0 = dp
@@ -241,14 +241,14 @@ run_tests:
 														a0 = op
 														a1 = 256
 														invoke mem.zero
-														t0 = tv.FOP_CTX_PUSH_XFORM
+														t0 = tv.FieldOpKind.CTX_PUSH_XFORM
 														mem16[op + 0 + tv.FieldOp.opcode] = t0
 														// p[3] = 0.0f (inv_scale <= 0)
-														t0 = tv.FOP_PRIM_SPHERE
+														t0 = tv.FieldOpKind.PRIM_SPHERE
 														mem16[op + 64 + tv.FieldOp.opcode] = t0
 														movi @t0, 0x3F800000
 														mem32[op + 64 + tv.FieldOp.p + 0] = t0:32
-														t0 = tv.FOP_CTX_POP
+														t0 = tv.FieldOpKind.CTX_POP
 														mem16[op + 128 + tv.FieldOp.opcode] = t0
 														a0 = op
 														a1 = 3
