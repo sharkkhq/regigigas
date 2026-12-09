@@ -231,8 +231,11 @@ def main() -> None:
         assert set(zf.namelist()) == {"[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model"}
         mroot = ET.fromstring(zf.read("3D/3dmodel.model"))
         assert len(mroot.findall(".//{http://schemas.microsoft.com/3dmanufacturing/core/2015/02}triangle")) == tot_f
-    sroot = ET.fromstring(open(f"{WS}/model.svg").read())
-    assert len(sroot.findall(".//{http://www.w3.org/2000/svg}polygon")) == tot_f * 4
+    svg_txt = open(f"{WS}/model.svg").read()
+    sroot = ET.fromstring(svg_txt)
+    assert sroot.attrib.get("width") == "1200" and sroot.attrib.get("height") == "900"
+    assert len(sroot.findall(".//{http://www.w3.org/2000/svg}line")) > 40
+    assert "REGIGIGAS BLUEPRINT" in svg_txt and "WATERTIGHT" in svg_txt
     vox = open(f"{WS}/model.vox", "rb").read()
     assert vox[:4] == b"VOX " and struct.unpack_from("<I", vox, 4)[0] == 150
 

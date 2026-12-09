@@ -24,6 +24,7 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l5_lang/eval.asm src/l5_lang/topics_data.asm \
            src/l5_lang/topics.asm src/l6_io/io_util.asm src/l6_io/export.asm \
            src/l6_io/codec_vox.asm src/l6_io/codec_extra.asm \
+           src/l6_io/codec_step.asm src/l6_io/import_mesh.asm \
            src/l6_io/codec/blend.asm src/l6_io/codec/usd_scene.asm src/l6_io/codec/image_io.asm \
            src/l6_io/import_glb.asm src/l6_io/anim_glb.asm \
            src/l7_runtime/wal_intent.asm src/l7_runtime/preview/events.asm \
@@ -112,6 +113,7 @@ $(eval $(call ASM_TEST,test-anim-glb,tests/test_anim_glb.asm))
 $(eval $(call ASM_TEST,test-fuzz-cert,tests/test_fuzz_cert.asm))
 $(eval $(call ASM_TEST,test-wal,tests/test_wal_hardening.asm))
 $(eval $(call ASM_TEST,test-preview-events,tests/test_preview_events.asm))
+$(eval $(call ASM_TEST,test-codec-cad,tests/test_codec_cad.asm))
 
 check-main:
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt src/main.asm
