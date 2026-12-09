@@ -40,6 +40,14 @@ contract _near
 	stack_net 0
 end
 
+contract test_wave5b_bvh
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 6400
+	stack_net 0
+end
+
 align 16
 emit elf_exe.start_main(entry_fn=run_tests)
 
@@ -302,12 +310,15 @@ run_tests:
 																		invoke em.free
 																		a0 = tree
 																		invoke bt.destroy
-																		a0 = 1
-																		addr @a1, s_pass
-																		addr @a2, s_pass_end
-																		a2 -= a1
-																		invoke linux.write_all
-																		r0 = 0
+																		invoke test_wave5b_bvh
+																		if r0 == 0 then
+																			a0 = 1
+																			addr @a1, s_pass
+																			addr @a2, s_pass_end
+																			a2 -= a1
+																			invoke linux.write_all
+																			r0 = 0
+																		end
 																	end
 																end
 															end
@@ -323,6 +334,217 @@ run_tests:
 					end
 				end
 			end
+		end
+		ret
+	end
+
+// Wave 5B BVH verification: 80-mesh dynamic instance growth (>64 cap) + exact hit_tri & barycentric (u, v) recovery
+align 4
+test_wave5b_bvh:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ray: u8[48], hit: u8[96], bmin: u8[24], bmax: u8[24], res: u64, rx: u64, ry: u64, rz: u64, bw: u64), align 16
+			let sc @ abi.s0, marr @ abi.s1, idx @ abi.s2, mp @ abi.s3
+			addr @sc, g_scene
+			addr @marr, g_many_meshes
+			t0 = 0
+			mem64[stack + frame.res] = t0
+
+			a0 = sc
+			invoke bvh.init
+
+			// Create 80 distinct 1x1x1 box meshes at x = 2*i (i = 0..79) and add all 80 to scene!
+			idx = 0
+			while idx <u 80 do
+				mp = idx
+				a0 = abi0.EditMesh.SIZE
+				mp *= a0
+				mp += marr
+				a0 = mp
+				movi @a1, bvh.PT_F64_ONE
+				movi @a2, bvh.PT_F64_ONE
+				movi @a3, bvh.PT_F64_ONE
+				invoke em.make_box
+
+				a0 = idx
+				a0 <<= 1                            // 2 * idx
+				invoke fm.from_i64
+				a1 = r0
+				a0 = mp
+				a2 = 0
+				a3 = 0
+				invoke em.move
+
+				a0 = sc
+				a1 = mp
+				a2 = idx
+				invoke bvh.add_mesh
+				if r0 ~= idx then
+					t0 = 30
+					mem64[stack + frame.res] = t0
+					break
+				end
+				idx += 1
+			end
+
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				t0 = mem32[sc + bvh.PtScene.inst_count]
+				if t0 ~= 80 then
+					t0 = 31
+					mem64[stack + frame.res] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				a0 = sc
+				invoke bvh.build_bvh
+				if r0 ~= 0 then
+					t0 = 32
+					mem64[stack + frame.res] = t0
+				end
+			end
+
+			// Verify scene_bounds diagonal > 150.0
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				a0 = sc
+				addr_stack @a1, frame.bmin
+				addr_stack @a2, frame.bmax
+				invoke bvh.scene_bounds
+				a0 := r0
+				movi @a1, 0x4062C00000000000        // 150.0
+				invoke fm.cmp_gt
+				if r0 == 0 then
+					t0 = 33
+					mem64[stack + frame.res] = t0
+				end
+			end
+
+			// Trace ray hitting mesh 75 (centered at x=150.0, offset x=150.15, y=0.2, z=-5 -> +Z)
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				addr_stack @a0, frame.ray
+				movi @t0, 0x4062C4CCCCCCCCCD        // 150.15
+				mem64[a0 + bvh.PtRay.ox] = t0
+				movi @t0, 0x3FC999999999999A        // 0.2
+				mem64[a0 + bvh.PtRay.oy] = t0
+				movi @t0, 0xC014000000000000        // -5.0
+				mem64[a0 + bvh.PtRay.oz] = t0
+				t0 = 0
+				mem64[a0 + bvh.PtRay.dx] = t0
+				mem64[a0 + bvh.PtRay.dy] = t0
+				movi @t0, bvh.PT_F64_ONE
+				mem64[a0 + bvh.PtRay.dz] = t0
+
+				a0 = sc
+				addr_stack @a1, frame.ray
+				movi @a2, bvh.PT_F64_SDF_TOL
+				movi @a3, 0x4059000000000000        // 100.0
+				addr_stack @a4, frame.hit
+				invoke bvh.trace_closest
+				if r0 ~= 1 then
+					t0 = 34
+					mem64[stack + frame.res] = t0
+				else
+					addr_stack @a0, frame.hit
+					t0 = mem32[a0 + bvh.PtHit.inst_idx]
+					if t0 ~= 75 then
+						t0 = 35
+						mem64[stack + frame.res] = t0
+					else
+						// Verify barycentric coordinates (u, v) reconstruct exact hit.px on mesh 75[hit_tri]!
+						t0 = mem32[a0 + bvh.PtHit.hit_tri]
+						t1 = mem32[a0 + bvh.PtHit.prim_id]
+						if t0 ~= t1 then
+							t0 = 36
+							mem64[stack + frame.res] = t0
+						else
+							// w = 1 - u - v >= 0
+							movi @a0, bvh.PT_F64_ONE
+							addr_stack @t0, frame.hit
+							a1 = mem64[t0 + bvh.PtHit.bary_u]
+							invoke fm.sub
+							a0 := r0
+							addr_stack @t0, frame.hit
+							a1 = mem64[t0 + bvh.PtHit.bary_v]
+							invoke fm.sub
+							mem64[stack + frame.bw] = r0
+
+							// Reconstruct X = w*v0.x + u*v1.x + v*v2.x and compare with hit.px!
+							mp = 75
+							a0 = abi0.EditMesh.SIZE
+							mp *= a0
+							mp += marr
+							addr_stack @t0, frame.hit
+							idx = mem32[t0 + bvh.PtHit.hit_tri]
+							idx <<= 2
+
+							a0 = mem64[mp + abi0.EditMesh.tris_i0]
+							a0 = mem32[a0 + idx]
+							a0 <<= 3
+							a1 = mem64[mp + abi0.EditMesh.verts_x]
+							a0 = mem64[a1 + a0]
+							a1 = mem64[stack + frame.bw]
+							invoke fm.mul
+							mem64[stack + frame.rx] = r0
+
+							a0 = mem64[mp + abi0.EditMesh.tris_i1]
+							a0 = mem32[a0 + idx]
+							a0 <<= 3
+							a1 = mem64[mp + abi0.EditMesh.verts_x]
+							a0 = mem64[a1 + a0]
+							addr_stack @t0, frame.hit
+							a1 = mem64[t0 + bvh.PtHit.bary_u]
+							invoke fm.mul
+							a0 := r0
+							a1 = mem64[stack + frame.rx]
+							invoke fm.add
+							mem64[stack + frame.rx] = r0
+
+							a0 = mem64[mp + abi0.EditMesh.tris_i2]
+							a0 = mem32[a0 + idx]
+							a0 <<= 3
+							a1 = mem64[mp + abi0.EditMesh.verts_x]
+							a0 = mem64[a1 + a0]
+							addr_stack @t0, frame.hit
+							a1 = mem64[t0 + bvh.PtHit.bary_v]
+							invoke fm.mul
+							a0 := r0
+							a1 = mem64[stack + frame.rx]
+							invoke fm.add
+							a0 := r0
+							addr_stack @t0, frame.hit
+							a1 = mem64[t0 + bvh.PtHit.px]
+							invoke _near
+							if r0 == 0 then
+								t0 = 37
+								mem64[stack + frame.res] = t0
+							end
+						end
+					end
+				end
+			end
+
+			// Cleanup all 80 meshes + dynamic PtScene!
+			a0 = sc
+			invoke bvh.destroy
+			idx = 0
+			while idx <u 80 do
+				mp = idx
+				a0 = abi0.EditMesh.SIZE
+				mp *= a0
+				mp += marr
+				a0 = mp
+				invoke em.free
+				idx += 1
+			end
+
+			r0 = mem64[stack + frame.res]
 		end
 		ret
 	end
@@ -357,8 +579,9 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-g_scene: reserve bvh.PtScene, align=64
-g_mesh:  reserve abi0.EditMesh, align=64
-g_tree:  reserve bt.BrickTree, align=64
+g_scene:       reserve bvh.PtScene, align=64
+g_mesh:        reserve abi0.EditMesh, align=64
+g_tree:        reserve bt.BrickTree, align=64
+g_many_meshes: reserve u8[7680], align=64
 mem_end:
 end

@@ -15,6 +15,20 @@ import "std/mem.asm" as mem
 import "std/os/vm.asm" as vm
 import "std/gfx/png.asm" as png
 
+// ---- PtConfig.comp_flags Bits ----
+PT_FLAG_COMP        = 1                 // bit 0: M8 Compositor + Sequencer pipeline
+PT_FLAG_STUDIO_FILL = 2                 // bit 1: secondary cool studio fill/rim light
+PT_TONE_SHIFT       = 8                 // bits [15:8]: rc.ToneMode (0 = default AGX)
+
+// ---- Internal NEE Light Sample Descriptor (64 B, stack-local) ----
+struct PtLightSample, layout=c
+	pos:     u64[3]                     // +0..23  jittered world light point f64[3]
+	rgb:     u64[3]                     // +24..47 light radiance f64[3]
+	radius:  u64                        // +48     area radius f64
+	inst_id: i64                        // +56     -1 = analytic light, >=0 = emissive scene instance
+end
+assert PtLightSample.SIZE == 64
+
 // ---- Path Tracer Config (160 B, caller-owned) ----
 struct PtConfig, layout=c
 	width:          u32                 // +0
@@ -117,9 +131,1217 @@ contract _pt_trace_sample
 	stack_net 0
 end
 
+// _pt_compute_tmax(arg0=*PtScene, arg1=*Vec3 ray_origin) -> ret0=t_max_f64
+contract _pt_compute_tmax
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 512
+	stack_net 0
+end
+
+// _pt_sample_hit_tex(arg0=*EditMesh mp, arg1=*bvh.PtHit hit, arg2=*rc.Material sh_mat)
+contract _pt_sample_hit_tex
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 512
+	stack_net 0
+end
+
+// _pt_eval_nee_light(arg0=*PtScene, arg1=*rc.Material sh_mat, arg2=*bvh.PtHit hit, arg3=*Vec3 v_view, arg4=*PtLightSample ldesc, arg5=*Vec3 out_contrib)
+contract _pt_eval_nee_light
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 6016
+	stack_net 0
+end
+
+// _pt_sample_bounce(arg0=*rc.Material sh_mat, arg1=*bvh.PtHit hit, arg2=*bvh.PtRay ray, arg3=*rc.Rng rng, arg4=*Vec3 thru, arg5=front_face) -> ret0=1 continue / 0 absorb
+contract _pt_sample_bounce
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 1280
+	stack_net 0
+end
+
+// _pt_tonemap_rgba8(arg0=*PtConfig cfg, arg1=*Vec3 lin_rgb, arg2=*u8 out_rgba4)
+contract _pt_tonemap_rgba8
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 896
+	stack_net 0
+end
+
 region text
 
-// ---- Single Path Sample (Multi-Bounce + NEE Soft Shadows + Exit-Bounded Woodcock Scattering) ----
+// ---- 0. Wave 5B Helpers: Adaptive t_max, UV/Corner-UV Texture Sampler, Multi-Light NEE, GGX VNDF + Transmission Bounce, Tonemap ----
+
+// _pt_compute_tmax(arg0=*PtScene, arg1=*Vec3 ray_origin) -> ret0=max(100.0, max(scene_diag, cam_dist + scene_diag) * 50.0)
+align 4
+_pt_compute_tmax:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, locals(bmin: u8[24], bmax: u8[24], diag: u64, acc: u64), align 16
+			let sc @ abi.s0, orgp @ abi.s1
+			sc = a0
+			orgp = a1
+
+			a0 = sc
+			addr_stack @a1, frame.bmin
+			addr_stack @a2, frame.bmax
+			invoke bvh.scene_bounds
+			mem64[stack + frame.diag] = r0
+
+			// Compute distance from ray_origin to scene AABB center
+			addr_stack @a0, frame.bmin
+			a0 = mem64[a0 + 0]
+			addr_stack @a1, frame.bmax
+			a1 = mem64[a1 + 0]
+			invoke fm.add
+			a0 := r0
+			movi @a1, rc.F64_HALF
+			invoke fm.mul
+			a0 := r0
+			a1 = mem64[orgp + 0]
+			invoke fm.sub
+			a0 := r0
+			a1 = r0
+			invoke fm.mul
+			mem64[stack + frame.acc] = r0
+
+			addr_stack @a0, frame.bmin
+			a0 = mem64[a0 + 8]
+			addr_stack @a1, frame.bmax
+			a1 = mem64[a1 + 8]
+			invoke fm.add
+			a0 := r0
+			movi @a1, rc.F64_HALF
+			invoke fm.mul
+			a0 := r0
+			a1 = mem64[orgp + 8]
+			invoke fm.sub
+			a0 := r0
+			a1 = r0
+			invoke fm.mul
+			a0 := r0
+			a1 = mem64[stack + frame.acc]
+			invoke fm.add
+			mem64[stack + frame.acc] = r0
+
+			addr_stack @a0, frame.bmin
+			a0 = mem64[a0 + 16]
+			addr_stack @a1, frame.bmax
+			a1 = mem64[a1 + 16]
+			invoke fm.add
+			a0 := r0
+			movi @a1, rc.F64_HALF
+			invoke fm.mul
+			a0 := r0
+			a1 = mem64[orgp + 16]
+			invoke fm.sub
+			a0 := r0
+			a1 = r0
+			invoke fm.mul
+			a0 := r0
+			a1 = mem64[stack + frame.acc]
+			invoke fm.add
+			a0 := r0
+			a1 = 0
+			invoke fm.max
+			a0 := r0
+			invoke fm.sqrt
+
+			// span = cam_dist + scene_diag; t_max = max(100.0, span * 50.0)
+			a0 := r0
+			a1 = mem64[stack + frame.diag]
+			invoke fm.add
+			a0 := r0
+			movi @a1, 0x4049000000000000            // 50.0
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0x4059000000000000            // 100.0
+			invoke fm.max
+		end
+		ret
+	end
+
+// _pt_sample_hit_tex(arg0=*EditMesh mp, arg1=*bvh.PtHit hit, arg2=*rc.Material sh_mat)
+// Interpolates barycentric (u, v) honoring MESH_FLAG_CORNER_UV, linearizes sRGB->linear, modulates sh_mat.albedo!
+align 4
+_pt_sample_hit_tex:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ex: u64, tex_p: u64, tex_w: u64, tex_h: u64, c0: u64, c1: u64, c2: u64, bw: u64, uu: u64, vv: u64, pix: u64), align 16
+			let mp @ abi.s0, hit @ abi.s1, mat @ abi.s2, tmp @ abi.s3
+			mp = a0
+			hit = a1
+			mat = a2
+
+			if mp ~= 0 then
+				t0 = mem32[mp + abi0.EditMesh.flags]
+				t0 &= abi0.MESH_FLAG_HAS_EXTRA
+				if t0 ~= 0 then
+					t1 = mem64[mp + abi0.EditMesh.name_off]
+					if t1 ~= 0 then
+						mem64[stack + frame.ex] = t1
+						a0 = mem64[t1 + abi0.MeshExtra.uv_u]
+						a1 = mem64[t1 + abi0.MeshExtra.uv_v]
+						if a0 ~= 0 then
+							if a1 ~= 0 then
+								// Select texture slot (tri_tags[hit_tri] in 1..3 -> tex_extra, else slot 0 tex_rgba)
+								tmp = 0
+								a2 = mem64[mp + abi0.EditMesh.tri_tags]
+								if a2 ~= 0 then
+									t0 = mem32[hit + bvh.PtHit.hit_tri]
+									t0 <<= 1
+									a0 = mem16[a2 + t0]
+									if a0 >=u 1 then
+										if a0 <=u 3 then
+											a0 -= 1
+											a1 = 24
+											a0 *= a1
+											a0 += t1
+											a0 += abi0.MeshExtra.tex_extra
+											tmp = mem64[a0 + 0]
+											if tmp ~= 0 then
+												mem64[stack + frame.tex_p] = tmp
+												t0 = mem32[a0 + 8]
+												mem64[stack + frame.tex_w] = t0
+												t0 = mem32[a0 + 12]
+												mem64[stack + frame.tex_h] = t0
+											end
+										end
+									end
+								end
+								if tmp == 0 then
+									t1 = mem64[stack + frame.ex]
+									tmp = mem64[t1 + abi0.MeshExtra.tex_rgba]
+									mem64[stack + frame.tex_p] = tmp
+									t0 = mem32[t1 + abi0.MeshExtra.tex_w]
+									mem64[stack + frame.tex_w] = t0
+									t0 = mem32[t1 + abi0.MeshExtra.tex_h]
+									mem64[stack + frame.tex_h] = t0
+								end
+
+								t0 = mem64[stack + frame.tex_p]
+								if t0 ~= 0 then
+									a0 = mem64[stack + frame.tex_w]
+									a1 = mem64[stack + frame.tex_h]
+									if a0 >u 0 then
+										if a1 >u 0 then
+											// Corner indices: MESH_FLAG_CORNER_UV -> 3*tri + {0,1,2}, else tris_i{0,1,2}[tri]
+											t0 = mem32[mp + abi0.EditMesh.flags]
+											t0 &= abi0.MESH_FLAG_CORNER_UV
+											t1 = mem32[hit + bvh.PtHit.hit_tri]
+											if t0 ~= 0 then
+												a0 = t1
+												a1 = 3
+												a0 *= a1
+												mem64[stack + frame.c0] = a0
+												a0 += 1
+												mem64[stack + frame.c1] = a0
+												a0 += 1
+												mem64[stack + frame.c2] = a0
+											else
+												t1 <<= 2
+												a0 = mem64[mp + abi0.EditMesh.tris_i0]
+												a0 = mem32[a0 + t1]
+												mem64[stack + frame.c0] = a0
+												a0 = mem64[mp + abi0.EditMesh.tris_i1]
+												a0 = mem32[a0 + t1]
+												mem64[stack + frame.c1] = a0
+												a0 = mem64[mp + abi0.EditMesh.tris_i2]
+												a0 = mem32[a0 + t1]
+												mem64[stack + frame.c2] = a0
+											end
+
+											// bw = max(0, 1 - bary_u - bary_v)
+											movi @a0, rc.F64_ONE
+											a1 = mem64[hit + bvh.PtHit.bary_u]
+											invoke fm.sub
+											a0 := r0
+											a1 = mem64[hit + bvh.PtHit.bary_v]
+											invoke fm.sub
+											a0 := r0
+											a1 = 0
+											invoke fm.max
+											mem64[stack + frame.bw] = r0
+
+											// Interpolate u
+											t1 = mem64[stack + frame.ex]
+											tmp = mem64[t1 + abi0.MeshExtra.uv_u]
+											t0 = mem64[stack + frame.c0]
+											t0 <<= 2
+											a0 = mem32[tmp + t0]
+											invoke fm.from_f32
+											a0 := r0
+											a1 = mem64[stack + frame.bw]
+											invoke fm.mul
+											mem64[stack + frame.uu] = r0
+
+											t0 = mem64[stack + frame.c1]
+											t0 <<= 2
+											a0 = mem32[tmp + t0]
+											invoke fm.from_f32
+											a0 := r0
+											a1 = mem64[hit + bvh.PtHit.bary_u]
+											invoke fm.mul
+											a0 := r0
+											a1 = mem64[stack + frame.uu]
+											invoke fm.add
+											mem64[stack + frame.uu] = r0
+
+											t0 = mem64[stack + frame.c2]
+											t0 <<= 2
+											a0 = mem32[tmp + t0]
+											invoke fm.from_f32
+											a0 := r0
+											a1 = mem64[hit + bvh.PtHit.bary_v]
+											invoke fm.mul
+											a0 := r0
+											a1 = mem64[stack + frame.uu]
+											invoke fm.add
+											mem64[stack + frame.uu] = r0
+
+											// Interpolate v
+											t1 = mem64[stack + frame.ex]
+											tmp = mem64[t1 + abi0.MeshExtra.uv_v]
+											t0 = mem64[stack + frame.c0]
+											t0 <<= 2
+											a0 = mem32[tmp + t0]
+											invoke fm.from_f32
+											a0 := r0
+											a1 = mem64[stack + frame.bw]
+											invoke fm.mul
+											mem64[stack + frame.vv] = r0
+
+											t0 = mem64[stack + frame.c1]
+											t0 <<= 2
+											a0 = mem32[tmp + t0]
+											invoke fm.from_f32
+											a0 := r0
+											a1 = mem64[hit + bvh.PtHit.bary_u]
+											invoke fm.mul
+											a0 := r0
+											a1 = mem64[stack + frame.vv]
+											invoke fm.add
+											mem64[stack + frame.vv] = r0
+
+											t0 = mem64[stack + frame.c2]
+											t0 <<= 2
+											a0 = mem32[tmp + t0]
+											invoke fm.from_f32
+											a0 := r0
+											a1 = mem64[hit + bvh.PtHit.bary_v]
+											invoke fm.mul
+											a0 := r0
+											a1 = mem64[stack + frame.vv]
+											invoke fm.add
+											mem64[stack + frame.vv] = r0
+
+											// Wrap u, v to [0, 1) -> texel (tx, ty)
+											a0 = mem64[stack + frame.uu]
+											invoke fm.floor
+											a1 = r0
+											a0 = mem64[stack + frame.uu]
+											invoke fm.sub
+											mem64[stack + frame.uu] = r0
+											a0 = mem64[stack + frame.tex_w]
+											invoke fm.from_i64
+											a0 := r0
+											a1 = mem64[stack + frame.uu]
+											invoke fm.mul
+											a0 := r0
+											invoke fm.to_i64_trunc
+											if r0 <s 0 then
+												r0 = 0
+											end
+											t0 = mem64[stack + frame.tex_w]
+											if r0 >=u t0 then
+												r0 = t0
+												r0 -= 1
+											end
+											mem64[stack + frame.c0] = r0        // tx
+
+											a0 = mem64[stack + frame.vv]
+											invoke fm.floor
+											a1 = r0
+											a0 = mem64[stack + frame.vv]
+											invoke fm.sub
+											mem64[stack + frame.vv] = r0
+											a0 = mem64[stack + frame.tex_h]
+											invoke fm.from_i64
+											a0 := r0
+											a1 = mem64[stack + frame.vv]
+											invoke fm.mul
+											a0 := r0
+											invoke fm.to_i64_trunc
+											if r0 <s 0 then
+												r0 = 0
+											end
+											t0 = mem64[stack + frame.tex_h]
+											if r0 >=u t0 then
+												r0 = t0
+												r0 -= 1
+											end
+
+											// Fetch RGBA8888 texel at (ty * tex_w + tx)
+											t0 = mem64[stack + frame.tex_w]
+											r0 *= t0
+											t1 = mem64[stack + frame.c0]
+											r0 += t1
+											r0 <<= 2
+											t0 = mem64[stack + frame.tex_p]
+											a0 = mem32[t0 + r0]
+											mem64[stack + frame.pix] = a0
+
+											// Modulate sh_mat.albedo_{r,g,b} by IEC sRGB->linear texel RGB!
+											a0 &= 0xFF
+											invoke fm.from_i64
+											a0 := r0
+											movi @a1, rc.F64_255
+											invoke fm.div
+											a0 := r0
+											invoke rc.srgb_to_linear_ch
+											a0 := r0
+											a1 = mem64[mat + rc.Material.albedo_r]
+											invoke fm.mul
+											mem64[mat + rc.Material.albedo_r] = r0
+
+											a0 = mem64[stack + frame.pix]
+											a0 >>= 8
+											a0 &= 0xFF
+											invoke fm.from_i64
+											a0 := r0
+											movi @a1, rc.F64_255
+											invoke fm.div
+											a0 := r0
+											invoke rc.srgb_to_linear_ch
+											a0 := r0
+											a1 = mem64[mat + rc.Material.albedo_g]
+											invoke fm.mul
+											mem64[mat + rc.Material.albedo_g] = r0
+
+											a0 = mem64[stack + frame.pix]
+											a0 >>= 16
+											a0 &= 0xFF
+											invoke fm.from_i64
+											a0 := r0
+											movi @a1, rc.F64_255
+											invoke fm.div
+											a0 := r0
+											invoke rc.srgb_to_linear_ch
+											a0 := r0
+											a1 = mem64[mat + rc.Material.albedo_b]
+											invoke fm.mul
+											mem64[mat + rc.Material.albedo_b] = r0
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+		ret
+	end
+
+// _pt_eval_nee_light(arg0=*PtScene, arg1=*rc.Material sh_mat, arg2=*bvh.PtHit hit, arg3=*Vec3 v_view, arg4=*PtLightSample ldesc, arg5=*Vec3 out_contrib)
+align 4
+_pt_eval_nee_light:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(sray: u8[48], shit: u8[96], v_l: u8[24], brdf: u8[24], vvp: u64, outp: u64, ldist: u64, ndotl: u64, atten: u64), align 16
+			let sc @ abi.s0, mat @ abi.s1, hit @ abi.s2, ldp @ abi.s3
+			sc = a0
+			mat = a1
+			hit = a2
+			mem64[stack + frame.vvp] = a3
+			ldp = a4
+			mem64[stack + frame.outp] = a5
+
+			t0 = 0
+			mem64[a5 + 0] = t0
+			mem64[a5 + 8] = t0
+			mem64[a5 + 16] = t0
+
+			// v_l = normalize(ldesc.pos - hit.P)
+			a0 = mem64[ldp + PtLightSample.pos + 0]
+			a1 = mem64[hit + bvh.PtHit.px]
+			invoke fm.sub
+			addr_stack @t0, frame.v_l
+			mem64[t0 + 0] = r0
+
+			a0 = mem64[ldp + PtLightSample.pos + 8]
+			a1 = mem64[hit + bvh.PtHit.py]
+			invoke fm.sub
+			addr_stack @t0, frame.v_l
+			mem64[t0 + 8] = r0
+
+			a0 = mem64[ldp + PtLightSample.pos + 16]
+			a1 = mem64[hit + bvh.PtHit.pz]
+			invoke fm.sub
+			addr_stack @t0, frame.v_l
+			mem64[t0 + 16] = r0
+
+			addr_stack @a0, frame.v_l
+			addr_stack @a1, frame.v_l
+			invoke fm.vec3_norm
+			mem64[stack + frame.ldist] = r0
+
+			a0 = hit
+			a0 += bvh.PtHit.nx
+			addr_stack @a1, frame.v_l
+			invoke fm.vec3_dot
+			mem64[stack + frame.ndotl] = r0
+			a0 := r0
+			a1 = 0
+			invoke fm.cmp_gt
+			if r0 ~= 0 then
+				// Shadow ray from P + 1e-3*N toward light_pt
+				a0 = mem64[hit + bvh.PtHit.nx]
+				movi @a1, 0x3F50624DD2F1A9FC            // 1e-3
+				invoke fm.mul
+				a0 := r0
+				a1 = mem64[hit + bvh.PtHit.px]
+				invoke fm.add
+				addr_stack @t0, frame.sray
+				mem64[t0 + bvh.PtRay.ox] = r0
+
+				a0 = mem64[hit + bvh.PtHit.ny]
+				movi @a1, 0x3F50624DD2F1A9FC
+				invoke fm.mul
+				a0 := r0
+				a1 = mem64[hit + bvh.PtHit.py]
+				invoke fm.add
+				addr_stack @t0, frame.sray
+				mem64[t0 + bvh.PtRay.oy] = r0
+
+				a0 = mem64[hit + bvh.PtHit.nz]
+				movi @a1, 0x3F50624DD2F1A9FC
+				invoke fm.mul
+				a0 := r0
+				a1 = mem64[hit + bvh.PtHit.pz]
+				invoke fm.add
+				addr_stack @t0, frame.sray
+				mem64[t0 + bvh.PtRay.oz] = r0
+
+				addr_stack @a0, frame.v_l
+				addr_stack @a1, frame.sray
+				t0 = mem64[a0 + 0]
+				mem64[a1 + bvh.PtRay.dx] = t0
+				t0 = mem64[a0 + 8]
+				mem64[a1 + bvh.PtRay.dy] = t0
+				t0 = mem64[a0 + 16]
+				mem64[a1 + bvh.PtRay.dz] = t0
+
+				a0 = mem64[stack + frame.ldist]
+				movi @a1, 0x3F60624DD2F1A9FC            // 0.002
+				invoke fm.sub
+				a3 = r0
+				a0 = sc
+				addr_stack @a1, frame.sray
+				movi @a2, 0x3F1A36E2EB1C432D            // 1e-4
+				addr_stack @a4, frame.shit
+				invoke bvh.trace_closest
+
+				// Visible if miss (r0 == 0) OR hit the target emissive instance itself!
+				t0 = 0
+				if r0 == 0 then
+					t0 = 1
+				else
+					a0 = mem64[ldp + PtLightSample.inst_id]
+					if a0 >=s 0 then
+						addr_stack @a1, frame.shit
+						a1 = mem32[a1 + bvh.PtHit.inst_idx]
+						if a1 == a0 then
+							t0 = 1
+						end
+					end
+				end
+
+				if t0 ~= 0 then
+					a0 = mat
+					a1 = hit
+					a1 += bvh.PtHit.nx
+					a2 = mem64[stack + frame.vvp]
+					addr_stack @a3, frame.v_l
+					addr_stack @a4, frame.brdf
+					invoke rc.bsdf_eval_rgb
+
+					a0 = mem64[stack + frame.ldist]
+					a1 = a0
+					invoke fm.mul
+					a0 := r0
+					movi @a1, 0x3FA47AE147AE147B        // 0.04 falloff
+					invoke fm.mul
+					a0 := r0
+					movi @a1, rc.F64_ONE
+					invoke fm.add
+					a1 = r0
+					a0 = mem64[stack + frame.ndotl]
+					invoke fm.div
+					mem64[stack + frame.atten] = r0
+
+					// out_contrib = brdf * ldesc.rgb * atten
+					addr_stack @t0, frame.brdf
+					a0 = mem64[t0 + 0]
+					a1 = mem64[ldp + PtLightSample.rgb + 0]
+					invoke fm.mul
+					a0 := r0
+					a1 = mem64[stack + frame.atten]
+					invoke fm.mul
+					t0 = mem64[stack + frame.outp]
+					mem64[t0 + 0] = r0
+
+					addr_stack @t0, frame.brdf
+					a0 = mem64[t0 + 8]
+					a1 = mem64[ldp + PtLightSample.rgb + 8]
+					invoke fm.mul
+					a0 := r0
+					a1 = mem64[stack + frame.atten]
+					invoke fm.mul
+					t0 = mem64[stack + frame.outp]
+					mem64[t0 + 8] = r0
+
+					addr_stack @t0, frame.brdf
+					a0 = mem64[t0 + 16]
+					a1 = mem64[ldp + PtLightSample.rgb + 16]
+					invoke fm.mul
+					a0 := r0
+					a1 = mem64[stack + frame.atten]
+					invoke fm.mul
+					t0 = mem64[stack + frame.outp]
+					mem64[t0 + 16] = r0
+				end
+			end
+		end
+		ret
+	end
+
+// _pt_sample_bounce(arg0=*rc.Material sh_mat, arg1=*bvh.PtHit hit, arg2=*bvh.PtRay ray, arg3=*rc.Rng rng, arg4=*Vec3 thru, arg5=front_face) -> ret0=1 continue / 0 absorb
+// Physically-based lobe selection:
+//   - transmission > 0: exact dielectric Fresnel reflection vs Snell refraction (refract_dir) with mat.ior!
+//   - opaque: Fresnel-weighted Heitz 2018 GGX VNDF specular reflection vs Lambertian cosine diffuse bounce!
+align 4
+_pt_sample_bounce:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(vv: u8[24], vh: u8[24], ndir: u8[24], thru_p: u64, fface: u64, alpha: u64, ior: u64, eta: u64, fr: u64, ptrans: u64, ulobe: u64, u1: u64, f0d: u64, pspec: u64, vdoth: u64, g1invp: u64, nsign: u64, cont: u64), align 16
+			let mat @ abi.s0, hit @ abi.s1, ray @ abi.s2, rng @ abi.s3
+			mat = a0
+			hit = a1
+			ray = a2
+			rng = a3
+			mem64[stack + frame.thru_p] = a4
+			mem64[stack + frame.fface] = a5
+			t0 = 1
+			mem64[stack + frame.cont] = t0
+			movi @t0, 0x3F50624DD2F1A9FC            // +1e-3 normal offset (flipped to -1e-3 on refraction!)
+			mem64[stack + frame.nsign] = t0
+
+			// View vector V = -ray.D
+			a0 = mem64[ray + bvh.PtRay.dx]
+			invoke fm.neg
+			addr_stack @t0, frame.vv
+			mem64[t0 + 0] = r0
+			a0 = mem64[ray + bvh.PtRay.dy]
+			invoke fm.neg
+			addr_stack @t0, frame.vv
+			mem64[t0 + 8] = r0
+			a0 = mem64[ray + bvh.PtRay.dz]
+			invoke fm.neg
+			addr_stack @t0, frame.vv
+			mem64[t0 + 16] = r0
+
+			// alpha = max(roughness^2, 0.002)
+			a0 = mem64[mat + rc.Material.roughness]
+			a1 = a0
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0x3F60624DD2F1A9FC            // 0.002
+			invoke fm.max
+			mem64[stack + frame.alpha] = r0
+
+			// Check transmission > 0
+			a0 = mem64[mat + rc.Material.transmission]
+			a1 = 0
+			invoke fm.cmp_gt
+			if r0 ~= 0 then
+				// ---- Dielectric Transmission / Refraction + Fresnel Reflection ----
+				a0 = mem64[mat + rc.Material.ior]
+				movi @a1, 0x3F847AE147AE147B        // 0.01
+				invoke fm.cmp_gt
+				if r0 ~= 0 then
+					t0 = mem64[mat + rc.Material.ior]
+				else
+					movi @t0, 0x3FF7333333333333    // default IOR 1.45
+				end
+				mem64[stack + frame.ior] = t0
+
+				// eta = front_face ? (1.0 / ior) : ior
+				t0 = mem64[stack + frame.fface]
+				if t0 ~= 0 then
+					movi @a0, rc.F64_ONE
+					a1 = mem64[stack + frame.ior]
+					invoke fm.div
+					mem64[stack + frame.eta] = r0
+				else
+					t0 = mem64[stack + frame.ior]
+					mem64[stack + frame.eta] = t0
+				end
+
+				// Microfacet normal H: GGX VNDF when alpha > 0.01, else exact shading normal N
+				a0 = mem64[stack + frame.alpha]
+				movi @a1, 0x3F847AE147AE147B        // 0.01
+				invoke fm.cmp_gt
+				if r0 ~= 0 then
+					a0 = rng
+					invoke rc.rng_next_f64
+					mem64[stack + frame.u1] = r0
+					a0 = rng
+					invoke rc.rng_next_f64
+					a4 = r0
+					a0 = hit
+					a0 += bvh.PtHit.nx
+					addr_stack @a1, frame.vv
+					a2 = mem64[stack + frame.alpha]
+					a3 = mem64[stack + frame.u1]
+					addr_stack @a5, frame.vh
+					invoke rc.sample_ggx_vndf
+				else
+					addr_stack @t0, frame.vh
+					a0 = mem64[hit + bvh.PtHit.nx]
+					mem64[t0 + 0] = a0
+					a0 = mem64[hit + bvh.PtHit.ny]
+					mem64[t0 + 8] = a0
+					a0 = mem64[hit + bvh.PtHit.nz]
+					mem64[t0 + 16] = a0
+				end
+
+				// cos_ih = clamp(dot(V, H), 0, 1); Fr = fresnel_dielectric(cos_ih, eta)
+				addr_stack @a0, frame.vv
+				addr_stack @a1, frame.vh
+				invoke fm.vec3_dot
+				a0 := r0
+				a1 = 0
+				invoke fm.max
+				a0 := r0
+				movi @a1, rc.F64_ONE
+				invoke fm.min
+				a0 := r0
+				a1 = mem64[stack + frame.eta]
+				invoke rc.fresnel_dielectric
+				mem64[stack + frame.fr] = r0
+
+				// p_trans = transmission * (1 - Fr)
+				a1 = r0
+				movi @a0, rc.F64_ONE
+				invoke fm.sub
+				a0 := r0
+				a1 = mem64[mat + rc.Material.transmission]
+				invoke fm.mul
+				mem64[stack + frame.ptrans] = r0
+
+				a0 = rng
+				invoke rc.rng_next_f64
+				mem64[stack + frame.ulobe] = r0
+				a0 := r0
+				a1 = mem64[stack + frame.ptrans]
+				invoke fm.cmp_lt
+				if r0 ~= 0 then
+					// Refract via Snell's law!
+					a0 = ray
+					a0 += bvh.PtRay.dx
+					addr_stack @a1, frame.vh
+					a2 = mem64[stack + frame.eta]
+					addr_stack @a3, frame.ndir
+					invoke rc.refract_dir
+					if r0 ~= 0 then
+						// Transmitted cleanly across boundary -> offset along -N and tint by albedo!
+						movi @t0, 0xBF50624DD2F1A9FC // -1e-3
+						mem64[stack + frame.nsign] = t0
+						t0 = mem64[stack + frame.thru_p]
+						a0 = mem64[t0 + 0]
+						a1 = mem64[mat + rc.Material.albedo_r]
+						invoke fm.mul
+						t0 = mem64[stack + frame.thru_p]
+						mem64[t0 + 0] = r0
+						a0 = mem64[t0 + 8]
+						a1 = mem64[mat + rc.Material.albedo_g]
+						invoke fm.mul
+						t0 = mem64[stack + frame.thru_p]
+						mem64[t0 + 8] = r0
+						a0 = mem64[t0 + 16]
+						a1 = mem64[mat + rc.Material.albedo_b]
+						invoke fm.mul
+						t0 = mem64[stack + frame.thru_p]
+						mem64[t0 + 16] = r0
+					end
+					// On TIR (r0 == 0), refract_dir already wrote reflected direction into ndir and nsign stays +1e-3!
+				else
+					// Check Fresnel reflection vs remaining diffuse
+					a0 = mem64[stack + frame.fr]
+					a1 = mem64[stack + frame.ptrans]
+					invoke fm.add
+					a1 = r0
+					a0 = mem64[stack + frame.ulobe]
+					invoke fm.cmp_lt
+					if r0 ~= 0 then
+						// Dielectric Fresnel specular reflection: R = 2*dot(V, H)*H - V
+						addr_stack @a0, frame.vv
+						addr_stack @a1, frame.vh
+						invoke fm.vec3_dot
+						a0 := r0
+						movi @a1, rc.F64_TWO
+						invoke fm.mul
+						mem64[stack + frame.vdoth] = r0
+
+						addr_stack @t0, frame.vh
+						a0 = mem64[t0 + 0]
+						a1 = mem64[stack + frame.vdoth]
+						invoke fm.mul
+						a0 := r0
+						addr_stack @t0, frame.vv
+						a1 = mem64[t0 + 0]
+						invoke fm.sub
+						addr_stack @t0, frame.ndir
+						mem64[t0 + 0] = r0
+
+						addr_stack @t0, frame.vh
+						a0 = mem64[t0 + 8]
+						a1 = mem64[stack + frame.vdoth]
+						invoke fm.mul
+						a0 := r0
+						addr_stack @t0, frame.vv
+						a1 = mem64[t0 + 8]
+						invoke fm.sub
+						addr_stack @t0, frame.ndir
+						mem64[t0 + 8] = r0
+
+						addr_stack @t0, frame.vh
+						a0 = mem64[t0 + 16]
+						a1 = mem64[stack + frame.vdoth]
+						invoke fm.mul
+						a0 := r0
+						addr_stack @t0, frame.vv
+						a1 = mem64[t0 + 16]
+						invoke fm.sub
+						addr_stack @t0, frame.ndir
+						mem64[t0 + 16] = r0
+
+						addr_stack @a0, frame.ndir
+						addr_stack @a1, frame.ndir
+						invoke fm.vec3_norm
+					else
+						// Remaining Lambertian diffuse lobe (for partial transmission < 1)
+						a0 = rng
+						invoke rc.rng_next_f64
+						mem64[stack + frame.u1] = r0
+						a0 = rng
+						invoke rc.rng_next_f64
+						a2 = r0
+						a0 = hit
+						a0 += bvh.PtHit.nx
+						a1 = mem64[stack + frame.u1]
+						addr_stack @a3, frame.ndir
+						invoke rc.sample_cosine_hemi
+
+						t0 = mem64[stack + frame.thru_p]
+						a0 = mem64[t0 + 0]
+						a1 = mem64[mat + rc.Material.albedo_r]
+						invoke fm.mul
+						t0 = mem64[stack + frame.thru_p]
+						mem64[t0 + 0] = r0
+						a0 = mem64[t0 + 8]
+						a1 = mem64[mat + rc.Material.albedo_g]
+						invoke fm.mul
+						t0 = mem64[stack + frame.thru_p]
+						mem64[t0 + 8] = r0
+						a0 = mem64[t0 + 16]
+						a1 = mem64[mat + rc.Material.albedo_b]
+						invoke fm.mul
+						t0 = mem64[stack + frame.thru_p]
+						mem64[t0 + 16] = r0
+					end
+				end
+			else
+				// ---- Opaque PBR Surface: Fresnel-Weighted GGX VNDF Specular vs Lambertian Diffuse ----
+				// Dielectric F0 = 0.04 (or ((ior-1)/(ior+1))^2 if ior > 1.01)
+				a0 = mem64[mat + rc.Material.ior]
+				movi @a1, 0x3FF028F5C28F5C29        // 1.01
+				invoke fm.cmp_gt
+				if r0 ~= 0 then
+					a0 = mem64[mat + rc.Material.ior]
+					movi @a1, rc.F64_ONE
+					invoke fm.sub
+					mem64[stack + frame.u1] = r0
+					a0 = mem64[mat + rc.Material.ior]
+					movi @a1, rc.F64_ONE
+					invoke fm.add
+					a1 = r0
+					a0 = mem64[stack + frame.u1]
+					invoke fm.div
+					a0 := r0
+					a1 = r0
+					invoke fm.mul
+					mem64[stack + frame.f0d] = r0
+				else
+					movi @t0, 0x3FA47AE147AE147B    // 0.04
+					mem64[stack + frame.f0d] = t0
+				end
+
+				// ndotv = clamp(dot(N, V), 1e-4, 1.0); f_die = fresnel_schlick(ndotv, f0d)
+				a0 = hit
+				a0 += bvh.PtHit.nx
+				addr_stack @a1, frame.vv
+				invoke fm.vec3_dot
+				a0 := r0
+				movi @a1, 0x3F1A36E2EB1C432D        // 1e-4
+				invoke fm.max
+				a0 := r0
+				movi @a1, rc.F64_ONE
+				invoke fm.min
+				a0 := r0
+				a1 = mem64[stack + frame.f0d]
+				invoke rc.fresnel_schlick
+
+				// p_spec = lerp(f_die, 1.0, metallic) -> exact diffuse cancellation (1-met)*(1-f_die)/(1-p_spec) = 1.0!
+				a0 := r0
+				movi @a1, rc.F64_ONE
+				a2 = mem64[mat + rc.Material.metallic]
+				invoke fm.lerp
+				mem64[stack + frame.pspec] = r0
+
+				a0 = rng
+				invoke rc.rng_next_f64
+				a0 := r0
+				a1 = mem64[stack + frame.pspec]
+				invoke fm.cmp_lt
+				if r0 ~= 0 then
+					// GGX VNDF Specular Reflection Bounce!
+					a0 = rng
+					invoke rc.rng_next_f64
+					mem64[stack + frame.u1] = r0
+					a0 = rng
+					invoke rc.rng_next_f64
+					a4 = r0
+					a0 = hit
+					a0 += bvh.PtHit.nx
+					addr_stack @a1, frame.vv
+					a2 = mem64[stack + frame.alpha]
+					a3 = mem64[stack + frame.u1]
+					addr_stack @a5, frame.vh
+					invoke rc.sample_ggx_vndf
+
+					// L = normalize(2*dot(V, H)*H - V)
+					addr_stack @a0, frame.vv
+					addr_stack @a1, frame.vh
+					invoke fm.vec3_dot
+					a0 := r0
+					a1 = 0
+					invoke fm.max
+					mem64[stack + frame.vdoth] = r0
+					a0 := r0
+					movi @a1, rc.F64_TWO
+					invoke fm.mul
+					mem64[stack + frame.u1] = r0
+
+					addr_stack @t0, frame.vh
+					a0 = mem64[t0 + 0]
+					a1 = mem64[stack + frame.u1]
+					invoke fm.mul
+					a0 := r0
+					addr_stack @t0, frame.vv
+					a1 = mem64[t0 + 0]
+					invoke fm.sub
+					addr_stack @t0, frame.ndir
+					mem64[t0 + 0] = r0
+
+					addr_stack @t0, frame.vh
+					a0 = mem64[t0 + 8]
+					a1 = mem64[stack + frame.u1]
+					invoke fm.mul
+					a0 := r0
+					addr_stack @t0, frame.vv
+					a1 = mem64[t0 + 8]
+					invoke fm.sub
+					addr_stack @t0, frame.ndir
+					mem64[t0 + 8] = r0
+
+					addr_stack @t0, frame.vh
+					a0 = mem64[t0 + 16]
+					a1 = mem64[stack + frame.u1]
+					invoke fm.mul
+					a0 := r0
+					addr_stack @t0, frame.vv
+					a1 = mem64[t0 + 16]
+					invoke fm.sub
+					addr_stack @t0, frame.ndir
+					mem64[t0 + 16] = r0
+
+					addr_stack @a0, frame.ndir
+					addr_stack @a1, frame.ndir
+					invoke fm.vec3_norm
+
+					// Check ndotl > 1e-6; if below horizon, absorbed by microfacet shadow-masking
+					a0 = hit
+					a0 += bvh.PtHit.nx
+					addr_stack @a1, frame.ndir
+					invoke fm.vec3_dot
+					mem64[stack + frame.u1] = r0
+					a0 := r0
+					movi @a1, 0x3EB0C6F7A0B5ED8D    // 1e-6
+					invoke fm.cmp_gt
+					if r0 == 0 then
+						t0 = 0
+						mem64[stack + frame.cont] = t0
+					else
+						// Exact Heitz 2018 VNDF weight: thru_c *= min(F(vdoth, F0_c) * G1(L) / p_spec, 4.0)
+						a0 = mem64[stack + frame.u1]
+						a1 = mem64[stack + frame.alpha]
+						invoke rc.ggx_smith_g1
+						mem64[stack + frame.g1invp] = r0
+						a0 = mem64[stack + frame.pspec]
+						movi @a1, 0x3F1A36E2EB1C432D // 1e-4
+						invoke fm.max
+						a1 = r0
+						a0 = mem64[stack + frame.g1invp]
+						invoke fm.div
+						mem64[stack + frame.g1invp] = r0
+
+						// R
+						a0 = mem64[stack + frame.f0d]
+						a1 = mem64[mat + rc.Material.albedo_r]
+						a2 = mem64[mat + rc.Material.metallic]
+						invoke fm.lerp
+						a1 = r0
+						a0 = mem64[stack + frame.vdoth]
+						invoke rc.fresnel_schlick
+						a0 := r0
+						a1 = mem64[stack + frame.g1invp]
+						invoke fm.mul
+						a0 := r0
+						movi @a1, 0x4010000000000000 // clamp 4.0 firefly guard
+						invoke fm.min
+						t0 = mem64[stack + frame.thru_p]
+						a0 := r0
+						a1 = mem64[t0 + 0]
+						invoke fm.mul
+						t0 = mem64[stack + frame.thru_p]
+						mem64[t0 + 0] = r0
+
+						// G
+						a0 = mem64[stack + frame.f0d]
+						a1 = mem64[mat + rc.Material.albedo_g]
+						a2 = mem64[mat + rc.Material.metallic]
+						invoke fm.lerp
+						a1 = r0
+						a0 = mem64[stack + frame.vdoth]
+						invoke rc.fresnel_schlick
+						a0 := r0
+						a1 = mem64[stack + frame.g1invp]
+						invoke fm.mul
+						a0 := r0
+						movi @a1, 0x4010000000000000
+						invoke fm.min
+						t0 = mem64[stack + frame.thru_p]
+						a0 := r0
+						a1 = mem64[t0 + 8]
+						invoke fm.mul
+						t0 = mem64[stack + frame.thru_p]
+						mem64[t0 + 8] = r0
+
+						// B
+						a0 = mem64[stack + frame.f0d]
+						a1 = mem64[mat + rc.Material.albedo_b]
+						a2 = mem64[mat + rc.Material.metallic]
+						invoke fm.lerp
+						a1 = r0
+						a0 = mem64[stack + frame.vdoth]
+						invoke rc.fresnel_schlick
+						a0 := r0
+						a1 = mem64[stack + frame.g1invp]
+						invoke fm.mul
+						a0 := r0
+						movi @a1, 0x4010000000000000
+						invoke fm.min
+						t0 = mem64[stack + frame.thru_p]
+						a0 := r0
+						a1 = mem64[t0 + 16]
+						invoke fm.mul
+						t0 = mem64[stack + frame.thru_p]
+						mem64[t0 + 16] = r0
+					end
+				else
+					// Lambertian Cosine-Weighted Diffuse Bounce!
+					a0 = rng
+					invoke rc.rng_next_f64
+					mem64[stack + frame.u1] = r0
+					a0 = rng
+					invoke rc.rng_next_f64
+					a2 = r0
+					a0 = hit
+					a0 += bvh.PtHit.nx
+					a1 = mem64[stack + frame.u1]
+					addr_stack @a3, frame.ndir
+					invoke rc.sample_cosine_hemi
+
+					t0 = mem64[stack + frame.thru_p]
+					a0 = mem64[t0 + 0]
+					a1 = mem64[mat + rc.Material.albedo_r]
+					invoke fm.mul
+					t0 = mem64[stack + frame.thru_p]
+					mem64[t0 + 0] = r0
+					a0 = mem64[t0 + 8]
+					a1 = mem64[mat + rc.Material.albedo_g]
+					invoke fm.mul
+					t0 = mem64[stack + frame.thru_p]
+					mem64[t0 + 8] = r0
+					a0 = mem64[t0 + 16]
+					a1 = mem64[mat + rc.Material.albedo_b]
+					invoke fm.mul
+					t0 = mem64[stack + frame.thru_p]
+					mem64[t0 + 16] = r0
+				end
+			end
+
+			t0 = mem64[stack + frame.cont]
+			if t0 ~= 0 then
+				// Update next ray origin = P + nsign*N, dir = ndir
+				a0 = mem64[hit + bvh.PtHit.nx]
+				a1 = mem64[stack + frame.nsign]
+				invoke fm.mul
+				a0 := r0
+				a1 = mem64[hit + bvh.PtHit.px]
+				invoke fm.add
+				mem64[ray + bvh.PtRay.ox] = r0
+
+				a0 = mem64[hit + bvh.PtHit.ny]
+				a1 = mem64[stack + frame.nsign]
+				invoke fm.mul
+				a0 := r0
+				a1 = mem64[hit + bvh.PtHit.py]
+				invoke fm.add
+				mem64[ray + bvh.PtRay.oy] = r0
+
+				a0 = mem64[hit + bvh.PtHit.nz]
+				a1 = mem64[stack + frame.nsign]
+				invoke fm.mul
+				a0 := r0
+				a1 = mem64[hit + bvh.PtHit.pz]
+				invoke fm.add
+				mem64[ray + bvh.PtRay.oz] = r0
+
+				addr_stack @a0, frame.ndir
+				t0 = mem64[a0 + 0]
+				mem64[ray + bvh.PtRay.dx] = t0
+				t0 = mem64[a0 + 8]
+				mem64[ray + bvh.PtRay.dy] = t0
+				t0 = mem64[a0 + 16]
+				mem64[ray + bvh.PtRay.dz] = t0
+			end
+
+			r0 = mem64[stack + frame.cont]
+		end
+		ret
+	end
+
+// _pt_tonemap_rgba8(arg0=*PtConfig cfg, arg1=*Vec3 lin_rgb, arg2=*u8 out_rgba4)
+// Uses real 3x3 matrix Blender 5.4 AgX (default) or Khronos PBR Neutral / ACES 2.0 when selected in cfg.comp_flags[15:8]!
+align 4
+_pt_tonemap_rgba8:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, locals(srgb: u8[24]), align 16
+			let outp @ abi.s0
+			outp = a2
+
+			t0 = mem64[a0 + PtConfig.comp_flags]
+			t0 >>= PT_TONE_SHIFT
+			t0 &= 0xFF
+			if t0 == 0 then
+				t0 = rc.ToneMode.AGX
+			end
+			a0 = t0
+			addr_stack @a2, frame.srgb
+			invoke rc.ocio_tonemap_rgb
+
+			// R
+			addr_stack @t0, frame.srgb
+			a0 = mem64[t0 + 0]
+			movi @a1, rc.F64_255
+			invoke fm.mul
+			a0 := r0
+			movi @a1, rc.F64_HALF
+			invoke fm.add
+			a0 := r0
+			invoke fm.to_i64_trunc
+			if r0 <s 0 then
+				r0 = 0
+			elseif r0 >u 255 then
+				r0 = 255
+			end
+			mem8[outp + 0] = r0
+
+			// G
+			addr_stack @t0, frame.srgb
+			a0 = mem64[t0 + 8]
+			movi @a1, rc.F64_255
+			invoke fm.mul
+			a0 := r0
+			movi @a1, rc.F64_HALF
+			invoke fm.add
+			a0 := r0
+			invoke fm.to_i64_trunc
+			if r0 <s 0 then
+				r0 = 0
+			elseif r0 >u 255 then
+				r0 = 255
+			end
+			mem8[outp + 1] = r0
+
+			// B
+			addr_stack @t0, frame.srgb
+			a0 = mem64[t0 + 16]
+			movi @a1, rc.F64_255
+			invoke fm.mul
+			a0 := r0
+			movi @a1, rc.F64_HALF
+			invoke fm.add
+			a0 := r0
+			invoke fm.to_i64_trunc
+			if r0 <s 0 then
+				r0 = 0
+			elseif r0 >u 255 then
+				r0 = 255
+			end
+			mem8[outp + 2] = r0
+
+			t0 = 255
+			mem8[outp + 3] = t0
+		end
+		ret
+	end
+
+// ---- Single Path Sample (Multi-Bounce + Multi-Light NEE + GGX VNDF + Dielectric Transmission + UV Tex + Woodcock SDF) ----
 // out_aov_pack (64 B): [0..23]=albedo(f64x3), [24..47]=normal(f64x3), [48..55]=depth(f64)
 align 4
 _pt_trace_sample:
@@ -128,7 +1350,7 @@ _pt_trace_sample:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ray: u8[48], sray: u8[48], hit: u8[96], shit: u8[96], rad: u8[24], thru: u8[24], v_view: u8[24], v_l: u8[24], brdf: u8[24], n_dir: u8[24], outp: u64, aovp: u64, bounce: u64, max_b: u64, ldist: u64, atten: u64, pdf: u64, inst_p: u64, t_exit: u64, s_ff: u64, ndotl: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ray: u8[48], sray: u8[48], hit: u8[96], rad: u8[24], thru: u8[24], v_view: u8[24], sh_mat: u8[64], ldesc: u8[64], contrib: u8[24], outp: u64, aovp: u64, bounce: u64, max_b: u64, t_max: u64, atten: u64, pdf: u64, inst_p: u64, t_exit: u64, s_ff: u64, fface: u64, em_cnt: u64, em_pick: u64, em_i: u64), align 16
 			let sc @ abi.s0, cfg @ abi.s1, rng @ abi.s2, mat @ abi.s3
 			sc = a0
 			cfg = a1
@@ -142,6 +1364,12 @@ _pt_trace_sample:
 			a2 = bvh.PtRay.SIZE
 			invoke mem.copy
 
+			// Adaptive t_max = max(100.0, (cam_dist + scene_diag) * 50.0) so km-scale scenes never clip!
+			a0 = sc
+			addr_stack @a1, frame.ray
+			invoke _pt_compute_tmax
+			mem64[stack + frame.t_max] = r0
+
 			// rad = (0,0,0), thru = (1,1,1)
 			addr_stack @a0, frame.rad
 			a1 = 24
@@ -152,7 +1380,7 @@ _pt_trace_sample:
 			mem64[a0 + 8] = t0
 			mem64[a0 + 16] = t0
 
-			// Default primary AOVs (miss = sky albedo, normal=(0,0,1), depth=100.0)
+			// Default primary AOVs (miss = sky albedo, normal=(0,0,1), depth=t_max)
 			a0 = mem64[stack + frame.aovp]
 			if a0 ~= 0 then
 				t0 = 0
@@ -163,7 +1391,7 @@ _pt_trace_sample:
 				mem64[a0 + 32] = t0
 				movi @t0, rc.F64_ONE
 				mem64[a0 + 40] = t0
-				movi @t0, 0x4059000000000000        // depth = 100.0
+				t0 = mem64[stack + frame.t_max]
 				mem64[a0 + 48] = t0
 			end
 
@@ -180,7 +1408,7 @@ _pt_trace_sample:
 				a0 = sc
 				addr_stack @a1, frame.ray
 				movi @a2, 0x3F1A36E2EB1C432D        // t_min = 1e-4
-				movi @a3, 0x4059000000000000        // t_max = 100.0
+				a3 = mem64[stack + frame.t_max]     // adaptive t_max
 				addr_stack @a4, frame.hit
 				invoke bvh.trace_closest
 
@@ -255,18 +1483,40 @@ _pt_trace_sample:
 					break
 				end
 
-				// Look up hit material (clamp mat_id < mat_count)
+				// Look up hit material into local shading copy sh_mat (so UV textures modulate cleanly!)
 				addr_stack @a0, frame.hit
 				t0 = mem32[a0 + bvh.PtHit.mat_id]
 				t1 = mem32[cfg + PtConfig.mat_count]
 				if t0 >=u t1 then
 					t0 = 0
 				end
-				t0 <<= 6                                // * 64 B (RcMat.SIZE)
-				mat = mem64[cfg + PtConfig.mats_ptr]
-				mat += t0
+				t0 <<= 6                                // * 64 B (rc.Material.SIZE)
+				a1 = mem64[cfg + PtConfig.mats_ptr]
+				a1 += t0
+				addr_stack @a0, frame.sh_mat
+				a2 = rc.Material.SIZE
+				invoke mem.copy
+				addr_stack @mat, frame.sh_mat
 
-				// Flip normal to face incoming ray if dot(N, D) > 0
+				// Fetch hit *RayInstance via bvh.inst_ptr (supports >64 dynamic instances!)
+				addr_stack @a0, frame.hit
+				a1 = mem32[a0 + bvh.PtHit.inst_idx]
+				a0 = sc
+				invoke bvh.inst_ptr
+				mem64[stack + frame.inst_p] = r0
+
+				// Sample MeshExtra UV / Corner-UV texture if hit is a textured TRI_MESH!
+				addr_stack @a0, frame.hit
+				t0 = mem32[a0 + bvh.PtHit.kind]
+				if t0 == bvh.RAY_INST_TRI_MESH then
+					t1 = mem64[stack + frame.inst_p]
+					a0 = mem64[t1 + bvh.RayInstance.body_ptr]
+					addr_stack @a1, frame.hit
+					a2 = mat
+					invoke _pt_sample_hit_tex
+				end
+
+				// Record front_face before flipping normal to face incoming ray!
 				addr_stack @a0, frame.hit
 				a0 += bvh.PtHit.nx
 				addr_stack @a1, frame.ray
@@ -276,6 +1526,8 @@ _pt_trace_sample:
 				a1 = 0
 				invoke fm.cmp_gt
 				if r0 ~= 0 then
+					t0 = 0
+					mem64[stack + frame.fface] = t0
 					addr_stack @t0, frame.hit
 					a0 = mem64[t0 + bvh.PtHit.nx]
 					invoke fm.neg
@@ -289,6 +1541,9 @@ _pt_trace_sample:
 					invoke fm.neg
 					addr_stack @t0, frame.hit
 					mem64[t0 + bvh.PtHit.nz] = r0
+				else
+					t0 = 1
+					mem64[stack + frame.fface] = t0
 				end
 
 				// Record primary-hit AOVs on bounce == 0!
@@ -364,12 +1619,7 @@ _pt_trace_sample:
 				end
 
 				// ---- Check Exit-Bounded Woodcock Scattering inside Negative-SDF Medium (SDF-23!) ----
-				addr_stack @a0, frame.hit
-				t0 = mem32[a0 + bvh.PtHit.inst_idx]
-				t0 <<= 6
-				t0 += sc
-				t0 += bvh.PtScene.insts
-				mem64[stack + frame.inst_p] = t0
+				t0 = mem64[stack + frame.inst_p]
 				t1 = mem32[t0 + bvh.RayInstance.flags]
 				t1 &= 1
 				if t1 ~= 0 then
@@ -493,7 +1743,7 @@ _pt_trace_sample:
 						addr_stack @t0, frame.ray
 						mem64[t0 + bvh.PtRay.oz] = r0
 
-						// Tint throughput by medium albedo & scatter toward light/hemisphere
+						// Tint throughput by medium albedo & scatter toward hemisphere
 						addr_stack @t0, frame.thru
 						a0 = mem64[t0 + 0]
 						a1 = mem64[mat + rc.Material.albedo_r]
@@ -520,7 +1770,6 @@ _pt_trace_sample:
 						a1 = r0
 						movi @a0, rc.F64_ONE
 						invoke fm.sub
-						mem64[stack + frame.ndotl] = r0     // cz
 						addr_stack @t0, frame.ray
 						mem64[t0 + bvh.PtRay.dz] = r0
 
@@ -633,9 +1882,8 @@ _pt_trace_sample:
 					t0 += 1
 					mem64[stack + frame.bounce] = t0
 					t1 = mem64[stack + frame.max_b]
-					// Continue to next bounce
 				else
-					// ---- Standard Opaque Surface: NEE Soft Shadow + GGX/Lambert BSDF + Indirect Bounce ----
+					// ---- Physically-Based Surface: Multi-Light NEE + GGX VNDF / Transmission / Diffuse Bounce ----
 					// View vector V = -ray.D
 					addr_stack @a0, frame.ray
 					a0 = mem64[a0 + bvh.PtRay.dx]
@@ -653,7 +1901,7 @@ _pt_trace_sample:
 					addr_stack @t0, frame.v_view
 					mem64[t0 + 16] = r0
 
-					// 1. NEE: jittered point on soft key light -> L = normalize(light_pt - hit.P)
+					// 1a. Multi-Light NEE Light 0: Primary Key Area Light
 					a0 = rng
 					invoke rc.rng_next_f64
 					a0 := r0
@@ -665,12 +1913,8 @@ _pt_trace_sample:
 					a0 := r0
 					a1 = mem64[cfg + PtConfig.light_pos + 0]
 					invoke fm.add
-					addr_stack @t0, frame.hit
-					a1 = mem64[t0 + bvh.PtHit.px]
-					a0 := r0
-					invoke fm.sub
-					addr_stack @t0, frame.v_l
-					mem64[t0 + 0] = r0
+					addr_stack @t0, frame.ldesc
+					mem64[t0 + PtLightSample.pos + 0] = r0
 
 					a0 = rng
 					invoke rc.rng_next_f64
@@ -683,305 +1927,367 @@ _pt_trace_sample:
 					a0 := r0
 					a1 = mem64[cfg + PtConfig.light_pos + 8]
 					invoke fm.add
-					addr_stack @t0, frame.hit
-					a1 = mem64[t0 + bvh.PtHit.py]
+					addr_stack @t0, frame.ldesc
+					mem64[t0 + PtLightSample.pos + 8] = r0
+
+					t1 = mem64[cfg + PtConfig.light_pos + 16]
+					mem64[t0 + PtLightSample.pos + 16] = t1
+					t1 = mem64[cfg + PtConfig.light_rgb + 0]
+					mem64[t0 + PtLightSample.rgb + 0] = t1
+					t1 = mem64[cfg + PtConfig.light_rgb + 8]
+					mem64[t0 + PtLightSample.rgb + 8] = t1
+					t1 = mem64[cfg + PtConfig.light_rgb + 16]
+					mem64[t0 + PtLightSample.rgb + 16] = t1
+					t1 = -1
+					mem64[t0 + PtLightSample.inst_id] = t1
+
+					a0 = sc
+					a1 = mat
+					addr_stack @a2, frame.hit
+					addr_stack @a3, frame.v_view
+					addr_stack @a4, frame.ldesc
+					addr_stack @a5, frame.contrib
+					invoke _pt_eval_nee_light
+
+					// rad += thru * contrib
+					addr_stack @t0, frame.contrib
+					a0 = mem64[t0 + 0]
+					addr_stack @t1, frame.thru
+					a1 = mem64[t1 + 0]
+					invoke fm.mul
+					addr_stack @t0, frame.rad
 					a0 := r0
-					invoke fm.sub
-					addr_stack @t0, frame.v_l
+					a1 = mem64[t0 + 0]
+					invoke fm.add
+					addr_stack @t0, frame.rad
+					mem64[t0 + 0] = r0
+
+					addr_stack @t0, frame.contrib
+					a0 = mem64[t0 + 8]
+					addr_stack @t1, frame.thru
+					a1 = mem64[t1 + 8]
+					invoke fm.mul
+					addr_stack @t0, frame.rad
+					a0 := r0
+					a1 = mem64[t0 + 8]
+					invoke fm.add
+					addr_stack @t0, frame.rad
 					mem64[t0 + 8] = r0
 
-					a0 = mem64[cfg + PtConfig.light_pos + 16]
-					addr_stack @t0, frame.hit
-					a1 = mem64[t0 + bvh.PtHit.pz]
-					invoke fm.sub
-					addr_stack @t0, frame.v_l
+					addr_stack @t0, frame.contrib
+					a0 = mem64[t0 + 16]
+					addr_stack @t1, frame.thru
+					a1 = mem64[t1 + 16]
+					invoke fm.mul
+					addr_stack @t0, frame.rad
+					a0 := r0
+					a1 = mem64[t0 + 16]
+					invoke fm.add
+					addr_stack @t0, frame.rad
 					mem64[t0 + 16] = r0
 
-					addr_stack @a0, frame.v_l
-					addr_stack @a1, frame.v_l
-					invoke fm.vec3_norm
-					mem64[stack + frame.ldist] = r0
-
-					addr_stack @a0, frame.hit
-					a0 += bvh.PtHit.nx
-					addr_stack @a1, frame.v_l
-					invoke fm.vec3_dot
-					mem64[stack + frame.ndotl] = r0
-					a0 := r0
-					a1 = 0
-					invoke fm.cmp_gt
-					if r0 ~= 0 then
-						// Cast shadow ray from P + 1e-3*N toward light_pt
-						addr_stack @t0, frame.hit
-						a0 = mem64[t0 + bvh.PtHit.nx]
-						movi @a1, 0x3F50624DD2F1A9FC        // 1e-3
+					// 1b. Multi-Light NEE Light 1: Optional Cool Studio Fill/Rim Light (when PT_FLAG_STUDIO_FILL is set)
+					t0 = mem64[cfg + PtConfig.comp_flags]
+					t0 &= PT_FLAG_STUDIO_FILL
+					if t0 ~= 0 then
+						a0 = mem64[cfg + PtConfig.light_pos + 0]
+						movi @a1, 0xBFE999999999999A        // -0.8
 						invoke fm.mul
-						addr_stack @t0, frame.hit
-						a0 := r0
-						a1 = mem64[t0 + bvh.PtHit.px]
-						invoke fm.add
-						addr_stack @t0, frame.sray
-						mem64[t0 + bvh.PtRay.ox] = r0
+						addr_stack @t0, frame.ldesc
+						mem64[t0 + PtLightSample.pos + 0] = r0
 
-						addr_stack @t0, frame.hit
-						a0 = mem64[t0 + bvh.PtHit.ny]
-						movi @a1, 0x3F50624DD2F1A9FC
+						a0 = mem64[cfg + PtConfig.light_pos + 8]
+						movi @a1, rc.F64_HALF               // 0.5
 						invoke fm.mul
-						addr_stack @t0, frame.hit
-						a0 := r0
-						a1 = mem64[t0 + bvh.PtHit.py]
-						invoke fm.add
-						addr_stack @t0, frame.sray
-						mem64[t0 + bvh.PtRay.oy] = r0
+						addr_stack @t0, frame.ldesc
+						mem64[t0 + PtLightSample.pos + 8] = r0
 
-						addr_stack @t0, frame.hit
-						a0 = mem64[t0 + bvh.PtHit.nz]
-						movi @a1, 0x3F50624DD2F1A9FC
+						a0 = mem64[cfg + PtConfig.light_pos + 16]
+						movi @a1, 0x3FE4CCCCCCCCCCCD        // 0.65
 						invoke fm.mul
-						addr_stack @t0, frame.hit
-						a0 := r0
-						a1 = mem64[t0 + bvh.PtHit.pz]
-						invoke fm.add
-						addr_stack @t0, frame.sray
-						mem64[t0 + bvh.PtRay.oz] = r0
+						addr_stack @t0, frame.ldesc
+						mem64[t0 + PtLightSample.pos + 16] = r0
 
-						addr_stack @a0, frame.v_l
-						addr_stack @a1, frame.sray
-						t0 = mem64[a0 + 0]
-						mem64[a1 + bvh.PtRay.dx] = t0
-						t0 = mem64[a0 + 8]
-						mem64[a1 + bvh.PtRay.dy] = t0
-						t0 = mem64[a0 + 16]
-						mem64[a1 + bvh.PtRay.dz] = t0
+						a0 = mem64[cfg + PtConfig.light_rgb + 0]
+						movi @a1, 0x3FCC28F5C28F5C29        // 0.22
+						invoke fm.mul
+						addr_stack @t0, frame.ldesc
+						mem64[t0 + PtLightSample.rgb + 0] = r0
 
-						a0 = mem64[stack + frame.ldist]
-						movi @a1, 0x3F60624DD2F1A9FC
-						invoke fm.sub
-						a3 = r0
+						a0 = mem64[cfg + PtConfig.light_rgb + 8]
+						movi @a1, 0x3FD0000000000000        // 0.25
+						invoke fm.mul
+						addr_stack @t0, frame.ldesc
+						mem64[t0 + PtLightSample.rgb + 8] = r0
+
+						a0 = mem64[cfg + PtConfig.light_rgb + 16]
+						movi @a1, 0x3FD3333333333333        // 0.30
+						invoke fm.mul
+						addr_stack @t0, frame.ldesc
+						mem64[t0 + PtLightSample.rgb + 16] = r0
+
+						t1 = -1
+						mem64[t0 + PtLightSample.inst_id] = t1
+
 						a0 = sc
-						addr_stack @a1, frame.sray
-						movi @a2, 0x3F1A36E2EB1C432D
-						addr_stack @a4, frame.shit
-						invoke bvh.trace_closest
-						if r0 == 0 then
-							// Unoccluded direct light! Evaluate GGX+Lambert BRDF * light_rgb * ndotl / (1 + 0.04*d^2)
-							a0 = mat
-							addr_stack @a1, frame.hit
-							a1 += bvh.PtHit.nx
-							addr_stack @a2, frame.v_view
-							addr_stack @a3, frame.v_l
-							addr_stack @a4, frame.brdf
-							invoke rc.bsdf_eval_rgb
+						a1 = mat
+						addr_stack @a2, frame.hit
+						addr_stack @a3, frame.v_view
+						addr_stack @a4, frame.ldesc
+						addr_stack @a5, frame.contrib
+						invoke _pt_eval_nee_light
 
-							a0 = mem64[stack + frame.ldist]
-							a1 = a0
-							invoke fm.mul
-							a0 := r0
-							movi @a1, 0x3FA47AE147AE147B    // 0.04 falloff
-							invoke fm.mul
-							a0 := r0
-							movi @a1, rc.F64_ONE
-							invoke fm.add
-							a1 = r0
-							a0 = mem64[stack + frame.ndotl]
-							invoke fm.div
-							mem64[stack + frame.atten] = r0
-
-							// rad += thru * brdf * light_rgb * atten
-							// R
-							addr_stack @t0, frame.brdf
-							a0 = mem64[t0 + 0]
-							a1 = mem64[cfg + PtConfig.light_rgb + 0]
-							invoke fm.mul
-							a0 := r0
-							a1 = mem64[stack + frame.atten]
-							invoke fm.mul
-							addr_stack @t0, frame.thru
-							a0 := r0
-							a1 = mem64[t0 + 0]
-							invoke fm.mul
-							addr_stack @t0, frame.rad
-							a0 := r0
-							a1 = mem64[t0 + 0]
-							invoke fm.add
-							addr_stack @t0, frame.rad
-							mem64[t0 + 0] = r0
-							// G
-							addr_stack @t0, frame.brdf
-							a0 = mem64[t0 + 8]
-							a1 = mem64[cfg + PtConfig.light_rgb + 8]
-							invoke fm.mul
-							a0 := r0
-							a1 = mem64[stack + frame.atten]
-							invoke fm.mul
-							addr_stack @t0, frame.thru
-							a0 := r0
-							a1 = mem64[t0 + 8]
-							invoke fm.mul
-							addr_stack @t0, frame.rad
-							a0 := r0
-							a1 = mem64[t0 + 8]
-							invoke fm.add
-							addr_stack @t0, frame.rad
-							mem64[t0 + 8] = r0
-							// B
-							addr_stack @t0, frame.brdf
-							a0 = mem64[t0 + 16]
-							a1 = mem64[cfg + PtConfig.light_rgb + 16]
-							invoke fm.mul
-							a0 := r0
-							a1 = mem64[stack + frame.atten]
-							invoke fm.mul
-							addr_stack @t0, frame.thru
-							a0 := r0
-							a1 = mem64[t0 + 16]
-							invoke fm.mul
-							addr_stack @t0, frame.rad
-							a0 := r0
-							a1 = mem64[t0 + 16]
-							invoke fm.add
-							addr_stack @t0, frame.rad
-							mem64[t0 + 16] = r0
-						end
-					end
-
-					// 2. Indirect Bounce: metallic mirror reflection or cosine-weighted diffuse bounce!
-					a0 = mem64[mat + rc.Material.metallic]
-					movi @a1, rc.F64_HALF
-					invoke fm.cmp_gt
-					if r0 ~= 0 then
-						// Perfect/glossy specular reflection: R = D - 2*dot(D, N)*N
-						addr_stack @a0, frame.ray
-						a0 += bvh.PtRay.dx
-						addr_stack @a1, frame.hit
-						a1 += bvh.PtHit.nx
-						invoke fm.vec3_dot
+						addr_stack @t0, frame.contrib
+						a0 = mem64[t0 + 0]
+						addr_stack @t1, frame.thru
+						a1 = mem64[t1 + 0]
+						invoke fm.mul
+						addr_stack @t0, frame.rad
 						a0 := r0
-						movi @a1, rc.F64_TWO
-						invoke fm.mul
-						mem64[stack + frame.atten] = r0
-
-						addr_stack @t0, frame.hit
-						a0 = mem64[t0 + bvh.PtHit.nx]
-						a1 = mem64[stack + frame.atten]
-						invoke fm.mul
-						a1 = r0
-						addr_stack @t0, frame.ray
-						a0 = mem64[t0 + bvh.PtRay.dx]
-						invoke fm.sub
-						addr_stack @t0, frame.n_dir
+						a1 = mem64[t0 + 0]
+						invoke fm.add
+						addr_stack @t0, frame.rad
 						mem64[t0 + 0] = r0
 
-						addr_stack @t0, frame.hit
-						a0 = mem64[t0 + bvh.PtHit.ny]
-						a1 = mem64[stack + frame.atten]
+						addr_stack @t0, frame.contrib
+						a0 = mem64[t0 + 8]
+						addr_stack @t1, frame.thru
+						a1 = mem64[t1 + 8]
 						invoke fm.mul
-						a1 = r0
-						addr_stack @t0, frame.ray
-						a0 = mem64[t0 + bvh.PtRay.dy]
-						invoke fm.sub
-						addr_stack @t0, frame.n_dir
+						addr_stack @t0, frame.rad
+						a0 := r0
+						a1 = mem64[t0 + 8]
+						invoke fm.add
+						addr_stack @t0, frame.rad
 						mem64[t0 + 8] = r0
 
-						addr_stack @t0, frame.hit
-						a0 = mem64[t0 + bvh.PtHit.nz]
-						a1 = mem64[stack + frame.atten]
+						addr_stack @t0, frame.contrib
+						a0 = mem64[t0 + 16]
+						addr_stack @t1, frame.thru
+						a1 = mem64[t1 + 16]
 						invoke fm.mul
-						a1 = r0
-						addr_stack @t0, frame.ray
-						a0 = mem64[t0 + bvh.PtRay.dz]
-						invoke fm.sub
-						addr_stack @t0, frame.n_dir
-						mem64[t0 + 16] = r0
-
-						addr_stack @a0, frame.n_dir
-						addr_stack @a1, frame.n_dir
-						invoke fm.vec3_norm
-
-						// Perturb mirror reflection by roughness^2 (glossy GGX-like lobe blend toward cosine hemisphere!)
-						a0 = mem64[mat + rc.Material.roughness]
-						a1 = a0
-						invoke fm.mul
-						mem64[stack + frame.pdf] = r0           // alpha = rough * rough
+						addr_stack @t0, frame.rad
 						a0 := r0
-						movi @a1, 0x3F60624DD2F1A9FC            // 0.002
-						invoke fm.cmp_gt
-						if r0 ~= 0 then
-							a0 = rng
-							invoke rc.rng_next_f64
-							mem64[stack + frame.atten] = r0
-							a0 = rng
-							invoke rc.rng_next_f64
-							a2 = r0
-							addr_stack @a0, frame.hit
-							a0 += bvh.PtHit.nx
-							a1 = mem64[stack + frame.atten]
-							addr_stack @a3, frame.v_l           // diffuse hemisphere sample H
-							invoke rc.sample_cosine_hemi
+						a1 = mem64[t0 + 16]
+						invoke fm.add
+						addr_stack @t0, frame.rad
+						mem64[t0 + 16] = r0
+					end
 
-							// n_dir = normalize(lerp(R, H, alpha))
-							addr_stack @t0, frame.n_dir
-							a0 = mem64[t0 + 0]
-							addr_stack @t1, frame.v_l
-							a1 = mem64[t1 + 0]
-							a2 = mem64[stack + frame.pdf]
-							invoke fm.lerp
-							addr_stack @t0, frame.n_dir
-							mem64[t0 + 0] = r0
-
-							addr_stack @t0, frame.n_dir
-							a0 = mem64[t0 + 8]
-							addr_stack @t1, frame.v_l
-							a1 = mem64[t1 + 8]
-							a2 = mem64[stack + frame.pdf]
-							invoke fm.lerp
-							addr_stack @t0, frame.n_dir
-							mem64[t0 + 8] = r0
-
-							addr_stack @t0, frame.n_dir
-							a0 = mem64[t0 + 16]
-							addr_stack @t1, frame.v_l
-							a1 = mem64[t1 + 16]
-							a2 = mem64[stack + frame.pdf]
-							invoke fm.lerp
-							addr_stack @t0, frame.n_dir
-							mem64[t0 + 16] = r0
-
-							addr_stack @a0, frame.n_dir
-							addr_stack @a1, frame.n_dir
-							invoke fm.vec3_norm
+					// 1c. Multi-Light NEE Light 2: Uniform Reservoir Selection Over Emissive Scene Instances!
+					t0 = 0
+					mem64[stack + frame.em_cnt] = t0
+					mem64[stack + frame.em_i] = t0
+					t1 = mem32[sc + bvh.PtScene.inst_count]
+					while t0 <u t1 do
+						a0 = sc
+						a1 = t0
+						invoke bvh.inst_ptr
+						a0 = mem32[r0 + bvh.RayInstance.mat_id]
+						a1 = mem32[cfg + PtConfig.mat_count]
+						if a0 >=u a1 then
+							a0 = 0
 						end
-					else
+						a0 <<= 6
+						a1 = mem64[cfg + PtConfig.mats_ptr]
+						a0 += a1
+						a0 = mem64[a0 + rc.Material.emission]
+						if a0 ~= 0 then
+							a1 = 0
+							invoke fm.cmp_gt
+							if r0 ~= 0 then
+								t0 = mem64[stack + frame.em_cnt]
+								t0 += 1
+								mem64[stack + frame.em_cnt] = t0
+								if t0 == 1 then
+									t0 = mem64[stack + frame.em_i]
+									mem64[stack + frame.em_pick] = t0
+								else
+									// Reservoir sampling: accept with probability 1 / em_cnt
+									a0 = t0
+									invoke fm.from_i64
+									mem64[stack + frame.atten] = r0
+									a0 = rng
+									invoke rc.rng_next_f64
+									a0 := r0
+									a1 = mem64[stack + frame.atten]
+									invoke fm.mul
+									a0 := r0
+									movi @a1, rc.F64_ONE
+									invoke fm.cmp_lt
+									if r0 ~= 0 then
+										t0 = mem64[stack + frame.em_i]
+										mem64[stack + frame.em_pick] = t0
+									end
+								end
+							end
+						end
+						t0 = mem64[stack + frame.em_i]
+						t0 += 1
+						mem64[stack + frame.em_i] = t0
+						t1 = mem32[sc + bvh.PtScene.inst_count]
+					end
+
+					t0 = mem64[stack + frame.em_cnt]
+					if t0 >u 0 then
+						// Sample random point inside picked emissive instance's world AABB!
+						a0 = sc
+						a1 = mem64[stack + frame.em_pick]
+						invoke bvh.inst_ptr
+						mem64[stack + frame.em_i] = r0      // stash emissive *RayInstance
+
 						a0 = rng
 						invoke rc.rng_next_f64
 						mem64[stack + frame.atten] = r0
+						t0 = mem64[stack + frame.em_i]
+						a0 = mem32[t0 + bvh.RayInstance.bmin_x]
+						invoke fm.from_f32
+						mem64[stack + frame.pdf] = r0
+						t0 = mem64[stack + frame.em_i]
+						a0 = mem32[t0 + bvh.RayInstance.bmax_x]
+						invoke fm.from_f32
+						a1 = r0
+						a0 = mem64[stack + frame.pdf]
+						a2 = mem64[stack + frame.atten]
+						invoke fm.lerp
+						addr_stack @t0, frame.ldesc
+						mem64[t0 + PtLightSample.pos + 0] = r0
+
 						a0 = rng
 						invoke rc.rng_next_f64
-						a2 = r0
-						addr_stack @a0, frame.hit
-						a0 += bvh.PtHit.nx
+						mem64[stack + frame.atten] = r0
+						t0 = mem64[stack + frame.em_i]
+						a0 = mem32[t0 + bvh.RayInstance.bmin_y]
+						invoke fm.from_f32
+						mem64[stack + frame.pdf] = r0
+						t0 = mem64[stack + frame.em_i]
+						a0 = mem32[t0 + bvh.RayInstance.bmax_y]
+						invoke fm.from_f32
+						a1 = r0
+						a0 = mem64[stack + frame.pdf]
+						a2 = mem64[stack + frame.atten]
+						invoke fm.lerp
+						addr_stack @t0, frame.ldesc
+						mem64[t0 + PtLightSample.pos + 8] = r0
+
+						a0 = rng
+						invoke rc.rng_next_f64
+						mem64[stack + frame.atten] = r0
+						t0 = mem64[stack + frame.em_i]
+						a0 = mem32[t0 + bvh.RayInstance.bmin_z]
+						invoke fm.from_f32
+						mem64[stack + frame.pdf] = r0
+						t0 = mem64[stack + frame.em_i]
+						a0 = mem32[t0 + bvh.RayInstance.bmax_z]
+						invoke fm.from_f32
+						a1 = r0
+						a0 = mem64[stack + frame.pdf]
+						a2 = mem64[stack + frame.atten]
+						invoke fm.lerp
+						addr_stack @t0, frame.ldesc
+						mem64[t0 + PtLightSample.pos + 16] = r0
+
+						// Light RGB = em_mat.emission * em_mat.albedo * em_cnt
+						a0 = mem64[stack + frame.em_cnt]
+						invoke fm.from_i64
+						mem64[stack + frame.atten] = r0
+
+						t0 = mem64[stack + frame.em_i]
+						a0 = mem32[t0 + bvh.RayInstance.mat_id]
+						a1 = mem32[cfg + PtConfig.mat_count]
+						if a0 >=u a1 then
+							a0 = 0
+						end
+						a0 <<= 6
+						a1 = mem64[cfg + PtConfig.mats_ptr]
+						a0 += a1
+						mem64[stack + frame.em_i] = a0      // emissive *rc.Material
+
+						a0 = mem64[a0 + rc.Material.emission]
 						a1 = mem64[stack + frame.atten]
-						addr_stack @a3, frame.n_dir
-						invoke rc.sample_cosine_hemi
+						invoke fm.mul
+						mem64[stack + frame.atten] = r0     // emission * em_cnt
+
+						t1 = mem64[stack + frame.em_i]
+						a0 = mem64[t1 + rc.Material.albedo_r]
+						a1 = mem64[stack + frame.atten]
+						invoke fm.mul
+						addr_stack @t0, frame.ldesc
+						mem64[t0 + PtLightSample.rgb + 0] = r0
+
+						t1 = mem64[stack + frame.em_i]
+						a0 = mem64[t1 + rc.Material.albedo_g]
+						a1 = mem64[stack + frame.atten]
+						invoke fm.mul
+						addr_stack @t0, frame.ldesc
+						mem64[t0 + PtLightSample.rgb + 8] = r0
+
+						t1 = mem64[stack + frame.em_i]
+						a0 = mem64[t1 + rc.Material.albedo_b]
+						a1 = mem64[stack + frame.atten]
+						invoke fm.mul
+						addr_stack @t0, frame.ldesc
+						mem64[t0 + PtLightSample.rgb + 16] = r0
+
+						t1 = mem64[stack + frame.em_pick]
+						mem64[t0 + PtLightSample.inst_id] = t1
+
+						a0 = sc
+						a1 = mat
+						addr_stack @a2, frame.hit
+						addr_stack @a3, frame.v_view
+						addr_stack @a4, frame.ldesc
+						addr_stack @a5, frame.contrib
+						invoke _pt_eval_nee_light
+
+						addr_stack @t0, frame.contrib
+						a0 = mem64[t0 + 0]
+						addr_stack @t1, frame.thru
+						a1 = mem64[t1 + 0]
+						invoke fm.mul
+						addr_stack @t0, frame.rad
+						a0 := r0
+						a1 = mem64[t0 + 0]
+						invoke fm.add
+						addr_stack @t0, frame.rad
+						mem64[t0 + 0] = r0
+
+						addr_stack @t0, frame.contrib
+						a0 = mem64[t0 + 8]
+						addr_stack @t1, frame.thru
+						a1 = mem64[t1 + 8]
+						invoke fm.mul
+						addr_stack @t0, frame.rad
+						a0 := r0
+						a1 = mem64[t0 + 8]
+						invoke fm.add
+						addr_stack @t0, frame.rad
+						mem64[t0 + 8] = r0
+
+						addr_stack @t0, frame.contrib
+						a0 = mem64[t0 + 16]
+						addr_stack @t1, frame.thru
+						a1 = mem64[t1 + 16]
+						invoke fm.mul
+						addr_stack @t0, frame.rad
+						a0 := r0
+						a1 = mem64[t0 + 16]
+						invoke fm.add
+						addr_stack @t0, frame.rad
+						mem64[t0 + 16] = r0
 					end
 
-					// Update throughput *= albedo (exact cosine-weighted Lambertian cancellation: (albedo/pi)*cos / (cos/pi) = albedo!)
-					addr_stack @t0, frame.thru
-					a0 = mem64[t0 + 0]
-					a1 = mem64[mat + rc.Material.albedo_r]
-					invoke fm.mul
-					addr_stack @t0, frame.thru
-					mem64[t0 + 0] = r0
-					a0 = mem64[t0 + 8]
-					a1 = mem64[mat + rc.Material.albedo_g]
-					invoke fm.mul
-					addr_stack @t0, frame.thru
-					mem64[t0 + 8] = r0
-					a0 = mem64[t0 + 16]
-					a1 = mem64[mat + rc.Material.albedo_b]
-					invoke fm.mul
-					addr_stack @t0, frame.thru
-					mem64[t0 + 16] = r0
+					// 2. Indirect Bounce: Physically-Based GGX VNDF Specular / Dielectric Transmission / Lambertian Diffuse!
+					a0 = mat
+					addr_stack @a1, frame.hit
+					addr_stack @a2, frame.ray
+					a3 = rng
+					addr_stack @a4, frame.thru
+					a5 = mem64[stack + frame.fface]
+					invoke _pt_sample_bounce
+					if r0 == 0 then
+						break
+					end
 
 					// Russian Roulette termination after bounce >= 2: p = clamp(max(thr_r, thr_g, thr_b), 0.1, 0.95)
 					t0 = mem64[stack + frame.bounce]
@@ -1029,49 +2335,6 @@ _pt_trace_sample:
 						addr_stack @t0, frame.thru
 						mem64[t0 + 16] = r0
 					end
-
-					// Next ray origin = P + 1e-3*N, dir = n_dir
-					addr_stack @t0, frame.hit
-					a0 = mem64[t0 + bvh.PtHit.nx]
-					movi @a1, 0x3F50624DD2F1A9FC
-					invoke fm.mul
-					addr_stack @t0, frame.hit
-					a0 := r0
-					a1 = mem64[t0 + bvh.PtHit.px]
-					invoke fm.add
-					addr_stack @t0, frame.ray
-					mem64[t0 + bvh.PtRay.ox] = r0
-
-					addr_stack @t0, frame.hit
-					a0 = mem64[t0 + bvh.PtHit.ny]
-					movi @a1, 0x3F50624DD2F1A9FC
-					invoke fm.mul
-					addr_stack @t0, frame.hit
-					a0 := r0
-					a1 = mem64[t0 + bvh.PtHit.py]
-					invoke fm.add
-					addr_stack @t0, frame.ray
-					mem64[t0 + bvh.PtRay.oy] = r0
-
-					addr_stack @t0, frame.hit
-					a0 = mem64[t0 + bvh.PtHit.nz]
-					movi @a1, 0x3F50624DD2F1A9FC
-					invoke fm.mul
-					addr_stack @t0, frame.hit
-					a0 := r0
-					a1 = mem64[t0 + bvh.PtHit.pz]
-					invoke fm.add
-					addr_stack @t0, frame.ray
-					mem64[t0 + bvh.PtRay.oz] = r0
-
-					addr_stack @a0, frame.n_dir
-					addr_stack @a1, frame.ray
-					t0 = mem64[a0 + 0]
-					mem64[a1 + bvh.PtRay.dx] = t0
-					t0 = mem64[a0 + 8]
-					mem64[a1 + bvh.PtRay.dy] = t0
-					t0 = mem64[a0 + 16]
-					mem64[a1 + bvh.PtRay.dz] = t0
 
 					t0 = mem64[stack + frame.bounce]
 					t0 += 1
@@ -1616,60 +2879,21 @@ trace_tile_pass:
 						mem32[t1 + a1] = r0:32
 					end
 
-					// Immediate OCIO AgX tonemap into accum.rgba_ptr for live progressive preview!
+					// Immediate real 3x3 matrix AgX / Khronos PBR Neutral tonemap into accum.rgba_ptr!
+					addr_stack @t0, frame.srgb
 					a0 = mem64[stack + frame.br]
-					invoke rc.ocio_agx_channel
-					a0 := r0
-					movi @a1, rc.F64_255
-					invoke fm.mul
-					a0 := r0
-					movi @a1, rc.F64_HALF
-					invoke fm.add
-					a0 := r0
-					invoke fm.to_i64_trunc
-					t0 = mem64[stack + frame.idx]
-					t0 <<= 2
-					t1 = mem64[acc + PtAccum.rgba_ptr]
-					mem8[t1 + t0] = r0
-
+					mem64[t0 + 0] = a0
 					a0 = mem64[stack + frame.bg]
-					invoke rc.ocio_agx_channel
-					a0 := r0
-					movi @a1, rc.F64_255
-					invoke fm.mul
-					a0 := r0
-					movi @a1, rc.F64_HALF
-					invoke fm.add
-					a0 := r0
-					invoke fm.to_i64_trunc
-					t0 = mem64[stack + frame.idx]
-					t0 <<= 2
-					t0 += 1
-					t1 = mem64[acc + PtAccum.rgba_ptr]
-					mem8[t1 + t0] = r0
-
+					mem64[t0 + 8] = a0
 					a0 = mem64[stack + frame.bb]
-					invoke rc.ocio_agx_channel
-					a0 := r0
-					movi @a1, rc.F64_255
-					invoke fm.mul
-					a0 := r0
-					movi @a1, rc.F64_HALF
-					invoke fm.add
-					a0 := r0
-					invoke fm.to_i64_trunc
-					t0 = mem64[stack + frame.idx]
-					t0 <<= 2
-					t0 += 2
+					mem64[t0 + 16] = a0
+					a0 = cfg
+					addr_stack @a1, frame.srgb
+					a2 = mem64[stack + frame.idx]
+					a2 <<= 2
 					t1 = mem64[acc + PtAccum.rgba_ptr]
-					mem8[t1 + t0] = r0
-
-					t0 = mem64[stack + frame.idx]
-					t0 <<= 2
-					t0 += 3
-					t1 = mem64[acc + PtAccum.rgba_ptr]
-					a0 = 255
-					mem8[t1 + t0] = a0
+					a2 += t1
+					invoke _pt_tonemap_rgba8
 
 					t0 = mem64[stack + frame.x]
 					t0 += 1
@@ -1702,7 +2926,7 @@ render_png:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(acc: u8[80], aov: u8[64], pscr: u8[16], cimg: u8[32], stl: u8[48], strips: u8[192], out_p: u64, out_c: u64, w: u64, h: u64, spp: u64, rgba_p: u64, y: u64, x: u64, s: u64, idx: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(acc: u8[80], aov: u8[64], pscr: u8[16], cimg: u8[32], stl: u8[48], strips: u8[192], lrgb: u8[24], out_p: u64, out_c: u64, w: u64, h: u64, spp: u64, rgba_p: u64, y: u64, x: u64, s: u64, idx: u64), align 16
 			let sc @ abi.s0, cfg @ abi.s1, wbase @ abi.s2, k @ abi.s3
 			sc = a0
 			cfg = a1
@@ -1776,7 +3000,7 @@ render_png:
 					addr_stack @a0, frame.aov
 					invoke rc.denoise_atrous
 
-					// Re-tonemap denoised HDR beauty -> rgba_p
+					// Re-tonemap denoised HDR beauty -> rgba_p via real 3x3 matrix AgX / Khronos PBR Neutral!
 					t0 = mem64[stack + frame.w]
 					t1 = mem64[stack + frame.h]
 					t0 *= t1
@@ -1793,20 +3017,8 @@ render_png:
 
 						a0 = mem32[a1 + k]
 						invoke fm.from_f32
-						a0 := r0
-						invoke rc.ocio_agx_channel
-						a0 := r0
-						movi @a1, rc.F64_255
-						invoke fm.mul
-						a0 := r0
-						movi @a1, rc.F64_HALF
-						invoke fm.add
-						a0 := r0
-						invoke fm.to_i64_trunc
-						t0 = mem64[stack + frame.x]
-						t0 <<= 2
-						t1 = mem64[stack + frame.rgba_p]
-						mem8[t1 + t0] = r0
+						addr_stack @t0, frame.lrgb
+						mem64[t0 + 0] = r0
 
 						addr_stack @a1, frame.acc
 						a1 = mem64[a1 + PtAccum.beauty_ptr]
@@ -1814,21 +3026,8 @@ render_png:
 						a0 += 4
 						a0 = mem32[a1 + a0]
 						invoke fm.from_f32
-						a0 := r0
-						invoke rc.ocio_agx_channel
-						a0 := r0
-						movi @a1, rc.F64_255
-						invoke fm.mul
-						a0 := r0
-						movi @a1, rc.F64_HALF
-						invoke fm.add
-						a0 := r0
-						invoke fm.to_i64_trunc
-						t0 = mem64[stack + frame.x]
-						t0 <<= 2
-						t0 += 1
-						t1 = mem64[stack + frame.rgba_p]
-						mem8[t1 + t0] = r0
+						addr_stack @t0, frame.lrgb
+						mem64[t0 + 8] = r0
 
 						addr_stack @a1, frame.acc
 						a1 = mem64[a1 + PtAccum.beauty_ptr]
@@ -1836,28 +3035,16 @@ render_png:
 						a0 += 8
 						a0 = mem32[a1 + a0]
 						invoke fm.from_f32
-						a0 := r0
-						invoke rc.ocio_agx_channel
-						a0 := r0
-						movi @a1, rc.F64_255
-						invoke fm.mul
-						a0 := r0
-						movi @a1, rc.F64_HALF
-						invoke fm.add
-						a0 := r0
-						invoke fm.to_i64_trunc
-						t0 = mem64[stack + frame.x]
-						t0 <<= 2
-						t0 += 2
-						t1 = mem64[stack + frame.rgba_p]
-						mem8[t1 + t0] = r0
+						addr_stack @t0, frame.lrgb
+						mem64[t0 + 16] = r0
 
-						t0 = mem64[stack + frame.x]
-						t0 <<= 2
-						t0 += 3
+						a0 = cfg
+						addr_stack @a1, frame.lrgb
+						a2 = mem64[stack + frame.x]
+						a2 <<= 2
 						t1 = mem64[stack + frame.rgba_p]
-						a0 = 255
-						mem8[t1 + t0] = a0
+						a2 += t1
+						invoke _pt_tonemap_rgba8
 
 						t0 = mem64[stack + frame.x]
 						t0 += 1
@@ -1868,6 +3055,7 @@ render_png:
 
 				// ---- Optional M8 End-to-End Recipe: 87-Node Compositor (Bloom + Vignette) -> 128-Ch Sequencer ----
 				t0 = mem64[cfg + PtConfig.comp_flags]
+				t0 &= PT_FLAG_COMP
 				if t0 ~= 0 then
 					addr_stack @a0, frame.cimg
 					a1 = mem64[stack + frame.rgba_p]
@@ -2009,19 +3197,26 @@ render_meshes_png:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(cfg: u8[160], bmin: u64[3], bmax: u64[3], cx: u64, cy: u64, cz: u64, rad: u64, mcnt: u64, fgi: u64, out_p: u64, out_c: u64, mbase: u64, sbase: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(cfg: u8[160], bmin: u64[3], bmax: u64[3], cx: u64, cy: u64, cz: u64, rad: u64, mcnt: u64, fgi: u64, out_p: u64, out_c: u64, mbase: u64, sbase: u64, ssz: u64), align 16
 			let marr @ abi.s0, i @ abi.s1, mp @ abi.s2, mat @ abi.s3
 			marr = a0
-			if a1 >u 32 then
-				a1 = 32
-			end
 			mem64[stack + frame.mcnt] = a1
 			mem64[stack + frame.fgi] = a2
 			mem64[stack + frame.out_p] = a3
 			mem64[stack + frame.out_c] = a4
 
-			// Allocate 8 KiB temporary scene + 32-material table via vm.alloc_rw (keeps stack_max tiny!)
-			movi @a0, 8192
+			// Allocate dynamic temporary PtScene (4160 B) + mcnt*64 B material table via vm.alloc_rw (NO 32-mesh cap!)
+			a0 = a1
+			if a0 == 0 then
+				a0 = 1
+			end
+			a0 <<= 6                                // mats_cnt * 64
+			movi @t0, 4160
+			a0 += t0
+			a0 += 4095
+			movi @t0, 0xFFFFFFFFFFFFF000
+			a0 &= t0
+			mem64[stack + frame.ssz] = a0
 			invoke vm.alloc_rw
 			if r0 == 0 then
 				r0 = 0
@@ -2047,7 +3242,7 @@ render_meshes_png:
 				mem64[stack + frame.bmax + 8] = r0
 				mem64[stack + frame.bmax + 16] = r0
 
-				// Add each mesh & extract PBR material from EditMesh.mat_rgba + mat_mr!
+				// Add ALL scene meshes & extract real PBR material from EditMesh.mat_rgba (IEC sRGB->lin) + mat_mr!
 				i = 0
 				t1 = mem64[stack + frame.mcnt]
 				while i <u t1 do
@@ -2059,14 +3254,12 @@ render_meshes_png:
 					a2 = i
 					invoke bvh.add_mesh
 
-					// Accumulate world AABB from newly added RayInstance[i]
-					a0 = i
-					a0 <<= 6
-					t0 = mem64[stack + frame.sbase]
-					a0 += t0
-					a0 += bvh.PtScene.insts
-					mem64[stack + frame.cx] = a0            // reuse as inst ptr temporarily
-					a0 = mem32[a0 + bvh.RayInstance.bmin_x]
+					// Accumulate world AABB from newly added RayInstance[i] via bvh.inst_ptr (supports >64 meshes!)
+					a0 = mem64[stack + frame.sbase]
+					a1 = i
+					invoke bvh.inst_ptr
+					mem64[stack + frame.cx] = r0
+					a0 = mem32[r0 + bvh.RayInstance.bmin_x]
 					invoke fm.from_f32
 					a0 := r0
 					a1 = mem64[stack + frame.bmin + 0]
@@ -2109,11 +3302,12 @@ render_meshes_png:
 					invoke fm.max
 					mem64[stack + frame.bmax + 16] = r0
 
-					// Extract linear albedo (approx srgb^2) & metallic/roughness into mats[i]
+					// Extract exact IEC 61966-2-1 sRGB->linear albedo, alpha->transmission/IOR, and real mat_mr into mats[i]
 					mat = i
 					mat <<= 6
 					t0 = mem64[stack + frame.mbase]
 					mat += t0
+
 					a0 = mem32[mp + abi0.EditMesh.mat_rgba]
 					a0 &= 0xFF
 					invoke fm.from_i64
@@ -2121,8 +3315,7 @@ render_meshes_png:
 					movi @a1, rc.F64_255
 					invoke fm.div
 					a0 := r0
-					a1 = r0
-					invoke fm.mul
+					invoke rc.srgb_to_linear_ch
 					mem64[mat + rc.Material.albedo_r] = r0
 
 					a0 = mem32[mp + abi0.EditMesh.mat_rgba]
@@ -2133,8 +3326,7 @@ render_meshes_png:
 					movi @a1, rc.F64_255
 					invoke fm.div
 					a0 := r0
-					a1 = r0
-					invoke fm.mul
+					invoke rc.srgb_to_linear_ch
 					mem64[mat + rc.Material.albedo_g] = r0
 
 					a0 = mem32[mp + abi0.EditMesh.mat_rgba]
@@ -2145,30 +3337,59 @@ render_meshes_png:
 					movi @a1, rc.F64_255
 					invoke fm.div
 					a0 := r0
-					a1 = r0
-					invoke fm.mul
+					invoke rc.srgb_to_linear_ch
 					mem64[mat + rc.Material.albedo_b] = r0
 
-					// Wire EditMesh.mat_mr: [15:0]=metallic_u16/65535, [31:16]=max(0.04, roughness_u16/65535)
-					a0 = mem32[mp + abi0.EditMesh.mat_mr]
-					a0 &= 0xFFFF
-					invoke fm.from_i64
-					a0 := r0
-					movi @a1, 0x40EFFFE000000000            // 65535.0
-					invoke fm.div
-					mem64[mat + rc.Material.metallic] = r0
+					// Alpha < 255 -> glass/acrylic dielectric transmission!
+					a0 = mem32[mp + abi0.EditMesh.mat_rgba]
+					a0 >>= 24
+					a0 &= 0xFF
+					if a0 <u 255 then
+						t0 = 255
+						t0 -= a0
+						a0 = t0
+						invoke fm.from_i64
+						a0 := r0
+						movi @a1, rc.F64_255
+						invoke fm.div
+						mem64[mat + rc.Material.transmission] = r0
+						movi @t0, 0x3FF8000000000000        // ior = 1.5
+						mem64[mat + rc.Material.ior] = t0
+					else
+						t0 = 0
+						mem64[mat + rc.Material.transmission] = t0
+						movi @t0, 0x3FF7333333333333        // ior = 1.45
+						mem64[mat + rc.Material.ior] = t0
+					end
 
-					a0 = mem32[mp + abi0.EditMesh.mat_mr]
-					a0 >>= 16
-					a0 &= 0xFFFF
-					invoke fm.from_i64
-					a0 := r0
-					movi @a1, 0x40EFFFE000000000            // 65535.0
-					invoke fm.div
-					a0 := r0
-					movi @a1, 0x3FA47AE147AE147B            // 0.04 min roughness
-					invoke fm.max
-					mem64[mat + rc.Material.roughness] = r0
+					// Wire EditMesh.mat_mr: [15:0]=metallic_u16/65535, [31:16]=max(0.04, roughness_u16/65535) (fallback 0.0, 0.5 if mat_mr==0)
+					t0 = mem32[mp + abi0.EditMesh.mat_mr]
+					if t0 == 0 then
+						a0 = 0
+						mem64[mat + rc.Material.metallic] = a0
+						movi @a0, rc.F64_HALF
+						mem64[mat + rc.Material.roughness] = a0
+					else
+						a0 = t0
+						a0 &= 0xFFFF
+						invoke fm.from_i64
+						a0 := r0
+						movi @a1, 0x40EFFFE000000000        // 65535.0
+						invoke fm.div
+						mem64[mat + rc.Material.metallic] = r0
+
+						a0 = mem32[mp + abi0.EditMesh.mat_mr]
+						a0 >>= 16
+						a0 &= 0xFFFF
+						invoke fm.from_i64
+						a0 := r0
+						movi @a1, 0x40EFFFE000000000        // 65535.0
+						invoke fm.div
+						a0 := r0
+						movi @a1, 0x3FA47AE147AE147B        // 0.04 min roughness
+						invoke fm.max
+						mem64[mat + rc.Material.roughness] = r0
+					end
 
 					i += 1
 					t1 = mem64[stack + frame.mcnt]
@@ -2245,18 +3466,22 @@ render_meshes_png:
 					mem32[a0 + PtConfig.spp] = t0:32
 					t0 = 2
 					mem32[a0 + PtConfig.max_bounces] = t0:32
-					t0 = 1
+					t0 = PT_FLAG_COMP | PT_FLAG_STUDIO_FILL
 					mem64[a0 + PtConfig.comp_flags] = t0
 				elseif t1 ~= 0 then
 					t0 = 4
 					mem32[a0 + PtConfig.spp] = t0:32
 					t0 = 2
 					mem32[a0 + PtConfig.max_bounces] = t0:32
+					t0 = PT_FLAG_STUDIO_FILL
+					mem64[a0 + PtConfig.comp_flags] = t0
 				else
 					t0 = 8
 					mem32[a0 + PtConfig.spp] = t0:32
 					t0 = 3
 					mem32[a0 + PtConfig.max_bounces] = t0:32
+					t0 = PT_FLAG_STUDIO_FILL
+					mem64[a0 + PtConfig.comp_flags] = t0
 				end
 				t0 = 5
 				mem32[a0 + PtConfig.denoise_passes] = t0:32
@@ -2363,7 +3588,7 @@ render_meshes_png:
 				invoke bvh.destroy
 
 				a0 = mem64[stack + frame.sbase]
-				movi @a1, 8192
+				a1 = mem64[stack + frame.ssz]
 				invoke vm.free
 
 				r0 = mem64[stack + frame.cx]

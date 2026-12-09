@@ -24,6 +24,14 @@ contract run_tests
 	stack_net 0
 end
 
+contract test_wave5b_core
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 1536
+	stack_net 0
+end
+
 align 16
 emit elf_exe.start_main(entry_fn=run_tests)
 
@@ -258,12 +266,15 @@ run_tests:
 												if r0 ~= 7 then
 													r0 = 8
 												else
-													a0 = 1
-													addr @a1, s_pass
-													addr @a2, s_pass_end
-													a2 -= a1
-													invoke linux.write_all
-													r0 = 0
+													invoke test_wave5b_core
+													if r0 == 0 then
+														a0 = 1
+														addr @a1, s_pass
+														addr @a2, s_pass_end
+														a2 -= a1
+														invoke linux.write_all
+														r0 = 0
+													end
 												end
 											end
 										end
@@ -274,6 +285,338 @@ run_tests:
 					end
 				end
 			end
+		end
+		ret
+	end
+
+align 4
+test_wave5b_core:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, abi.s1, locals(in_c: u8[24], out_c: u8[24], vn: u8[24], vv: u8[24], vh: u8[24], wt: u8[24], n1: u64, n2: u64), align 16
+			let res @ abi.s0, tmp @ abi.s1
+			res = 0
+
+			// 5. Enum values preserved + new ToneModes
+			t0 = rc.ToneMode.KHRONOS_PBR_NEUTRAL
+			if t0 ~= 4 then
+				res = 20
+			end
+			t0 = rc.ToneMode.ACES_2_0
+			if t0 ~= 5 then
+				res = 21
+			end
+
+			// 6. Real 3x3 Matrix AgX: (0,0,0)->(0,0,0), (0.18)^3 -> ~0.50, (10,0.1,0.1) desaturates G > 0.5
+			if res == 0 then
+				addr_stack @a0, frame.in_c
+				a1 = 24
+				invoke mem.zero
+				addr_stack @a0, frame.in_c
+				addr_stack @a1, frame.out_c
+				invoke rc.ocio_agx_rgb
+				addr_stack @t0, frame.out_c
+				a0 = mem64[t0 + 0]
+				if a0 ~= 0 then
+					res = 22
+				end
+			end
+			if res == 0 then
+				addr_stack @t0, frame.in_c
+				movi @a0, 0x3FC70A3D70A3D70A        // 0.18
+				mem64[t0 + 0] = a0
+				mem64[t0 + 8] = a0
+				mem64[t0 + 16] = a0
+				addr_stack @a0, frame.in_c
+				addr_stack @a1, frame.out_c
+				invoke rc.ocio_agx_rgb
+				addr_stack @t0, frame.out_c
+				a0 = mem64[t0 + 0]
+				movi @a1, 0x3FDCCCCCCCCCCCCD        // 0.45
+				invoke fm.cmp_gt
+				if r0 == 0 then
+					res = 23
+				end
+				addr_stack @t0, frame.out_c
+				a0 = mem64[t0 + 0]
+				movi @a1, 0x3FE199999999999A        // 0.55
+				invoke fm.cmp_lt
+				if r0 == 0 then
+					res = 24
+				end
+			end
+			if res == 0 then
+				// Highlight desaturation: (10.0, 0.1, 0.1) -> R <= 1.0, G > 0.5
+				addr_stack @t0, frame.in_c
+				movi @a0, 0x4024000000000000        // 10.0
+				mem64[t0 + 0] = a0
+				movi @a0, 0x3FB999999999999A        // 0.1
+				mem64[t0 + 8] = a0
+				mem64[t0 + 16] = a0
+				addr_stack @a0, frame.in_c
+				addr_stack @a1, frame.out_c
+				invoke rc.ocio_agx_rgb
+				addr_stack @t0, frame.out_c
+				a0 = mem64[t0 + 8]
+				movi @a1, rc.F64_HALF               // 0.5
+				invoke fm.cmp_gt
+				if r0 == 0 then
+					res = 25
+				end
+			end
+
+			// 7. Khronos PBR Neutral: mid-tone (0.5,0.5,0.5) in (0.68,0.74), highlight (10,0.1,0.1) desaturates G > 0.70
+			if res == 0 then
+				addr_stack @t0, frame.in_c
+				movi @a0, rc.F64_HALF
+				mem64[t0 + 0] = a0
+				mem64[t0 + 8] = a0
+				mem64[t0 + 16] = a0
+				addr_stack @a0, frame.in_c
+				addr_stack @a1, frame.out_c
+				invoke rc.ocio_khronos_neutral_rgb
+				addr_stack @t0, frame.out_c
+				a0 = mem64[t0 + 0]
+				movi @a1, 0x3FE5C28F5C28F5C3        // 0.68
+				invoke fm.cmp_gt
+				if r0 == 0 then
+					res = 26
+				end
+				addr_stack @t0, frame.out_c
+				a0 = mem64[t0 + 0]
+				movi @a1, 0x3FE7AE147AE147AE        // 0.74
+				invoke fm.cmp_lt
+				if r0 == 0 then
+					res = 27
+				end
+			end
+			if res == 0 then
+				addr_stack @t0, frame.in_c
+				movi @a0, 0x4024000000000000        // 10.0
+				mem64[t0 + 0] = a0
+				movi @a0, 0x3FB999999999999A        // 0.1
+				mem64[t0 + 8] = a0
+				mem64[t0 + 16] = a0
+				a0 = rc.ToneMode.KHRONOS_PBR_NEUTRAL
+				addr_stack @a1, frame.in_c
+				addr_stack @a2, frame.out_c
+				invoke rc.ocio_tonemap_rgb
+				addr_stack @t0, frame.out_c
+				a0 = mem64[t0 + 8]
+				movi @a1, 0x3FE6666666666666        // 0.70
+				invoke fm.cmp_gt
+				if r0 == 0 then
+					res = 28
+				end
+			end
+
+			// 8. ACES 2.0 tone map sanity: (1.0, 1.0, 1.0) in (0.7, 0.95)
+			if res == 0 then
+				addr_stack @t0, frame.in_c
+				movi @a0, rc.F64_ONE
+				mem64[t0 + 0] = a0
+				mem64[t0 + 8] = a0
+				mem64[t0 + 16] = a0
+				a0 = rc.ToneMode.ACES_2_0
+				addr_stack @a1, frame.in_c
+				addr_stack @a2, frame.out_c
+				invoke rc.ocio_tonemap_rgb
+				addr_stack @t0, frame.out_c
+				a0 = mem64[t0 + 0]
+				movi @a1, 0x3FE6666666666666        // 0.70
+				invoke fm.cmp_gt
+				if r0 == 0 then
+					res = 29
+				end
+			end
+
+			// 9. GGX VNDF importance sampling: upper hemisphere (dot(H,N) > 0), unit length, positive PDF
+			if res == 0 then
+				addr_stack @t0, frame.vn
+				a0 = 0
+				mem64[t0 + 0] = a0
+				mem64[t0 + 8] = a0
+				movi @a0, rc.F64_ONE
+				mem64[t0 + 16] = a0                 // N = (0, 0, 1)
+
+				addr_stack @t0, frame.vv
+				movi @a0, 0x3FE3333333333333        // 0.6
+				mem64[t0 + 0] = a0
+				a0 = 0
+				mem64[t0 + 8] = a0
+				movi @a0, 0x3FE999999999999A        // 0.8
+				mem64[t0 + 16] = a0                 // V = (0.6, 0, 0.8) unit
+
+				addr_stack @a0, frame.vn
+				addr_stack @a1, frame.vv
+				movi @a2, 0x3FD0000000000000        // alpha = 0.25
+				movi @a3, 0x3FD5555555555555        // u1 = 1/3
+				movi @a4, 0x3FE6666666666666        // u2 = 0.7
+				addr_stack @a5, frame.vh
+				invoke rc.sample_ggx_vndf
+				a0 := r0
+				a1 = 0
+				invoke fm.cmp_gt
+				if r0 == 0 then
+					res = 30
+				end
+				// Upper hemisphere: H.z > 0
+				addr_stack @t0, frame.vh
+				a0 = mem64[t0 + 16]
+				a1 = 0
+				invoke fm.cmp_gt
+				if r0 == 0 then
+					res = 31
+				end
+				// Unit length: |dot(H,H) - 1.0| < 1e-6
+				addr_stack @a0, frame.vh
+				addr_stack @a1, frame.vh
+				invoke fm.vec3_dot
+				a0 := r0
+				movi @a1, rc.F64_ONE
+				invoke fm.sub
+				a0 := r0
+				invoke fm.abs
+				a0 := r0
+				movi @a1, 0x3EB0C6F7A0B5ED8D        // 1e-6
+				invoke fm.cmp_lt
+				if r0 == 0 then
+					res = 32
+				end
+			end
+
+			// 10. Snell's law refract_dir (30 deg air->glass: sin_t = 0.5/1.5 = 1/3) + TIR (60 deg glass->air)
+			if res == 0 then
+				addr_stack @t0, frame.vv
+				movi @a0, rc.F64_HALF               // sin(30) = 0.5
+				mem64[t0 + 0] = a0
+				a0 = 0
+				mem64[t0 + 8] = a0
+				movi @a0, 0xBFEBB67AE8584CAA        // -cos(30) = -0.8660254037844386
+				mem64[t0 + 16] = a0
+
+				addr_stack @a0, frame.vv
+				addr_stack @a1, frame.vn
+				movi @a2, 0x3FE5555555555555        // eta = 1/1.5 = 0.6666666666666666
+				addr_stack @a3, frame.wt
+				invoke rc.refract_dir
+				if r0 ~= 1 then
+					res = 33
+				end
+				// Check wt.x ~ 1/3
+				addr_stack @t0, frame.wt
+				a0 = mem64[t0 + 0]
+				movi @a1, 0x3FD5555555555555        // 1/3
+				invoke fm.sub
+				a0 := r0
+				invoke fm.abs
+				a0 := r0
+				movi @a1, 0x3F1A36E2EB1C432D        // 1e-4
+				invoke fm.cmp_lt
+				if r0 == 0 then
+					res = 34
+				end
+
+				// TIR test: 60 deg glass->air (eta = 1.5 > 1/sin(60) = 1.1547)
+				addr_stack @t0, frame.vv
+				movi @a0, 0x3FEBB67AE8584CAA        // sin(60) = 0.8660254
+				mem64[t0 + 0] = a0
+				a0 = 0
+				mem64[t0 + 8] = a0
+				movi @a0, 0xBFE0000000000000        // -cos(60) = -0.5
+				mem64[t0 + 16] = a0
+
+				addr_stack @a0, frame.vv
+				addr_stack @a1, frame.vn
+				movi @a2, 0x3FF8000000000000        // eta = 1.5
+				addr_stack @a3, frame.wt
+				invoke rc.refract_dir
+				if r0 ~= 0 then
+					res = 35
+				end
+				// Reflected TIR ray has wt.z > 0.45
+				addr_stack @t0, frame.wt
+				a0 = mem64[t0 + 16]
+				movi @a1, 0x3FDCCCCCCCCCCCCD        // 0.45
+				invoke fm.cmp_gt
+				if r0 == 0 then
+					res = 36
+				end
+				// Dielectric Fresnel at normal incidence (ior=1.5) == 0.04
+				movi @a0, rc.F64_ONE
+				movi @a1, 0x3FE5555555555555        // eta = 1/1.5
+				invoke rc.fresnel_dielectric
+				a0 := r0
+				movi @a1, 0x3FA47AE147AE147B        // 0.04
+				invoke fm.sub
+				a0 := r0
+				invoke fm.abs
+				a0 := r0
+				movi @a1, 0x3F1A36E2EB1C432D        // 1e-4
+				invoke fm.cmp_lt
+				if r0 == 0 then
+					res = 37
+				end
+			end
+
+			// 11. 3D Procedural Gradient Noise: deterministic, bounded [-1,1], smooth, non-constant
+			if res == 0 then
+				movi @a0, 0x3FF4CCCCCCCCCCCD        // 1.3
+				movi @a1, 0x400599999999999A        // 2.7
+				movi @a2, 0xBFD999999999999A        // -0.4
+				invoke rc.proc_noise_3d
+				mem64[stack + frame.n1] = r0
+
+				movi @a0, 0x3FF4CCCCCCCCCCCD
+				movi @a1, 0x400599999999999A
+				movi @a2, 0xBFD999999999999A
+				invoke rc.proc_noise_3d
+				tmp = mem64[stack + frame.n1]
+				if r0 ~= tmp then
+					res = 38
+				end
+
+				// Smoothness at nearby point (1.301, 2.7, -0.4)
+				movi @a0, 0x3FF4D0E560418937        // 1.301
+				movi @a1, 0x400599999999999A
+				movi @a2, 0xBFD999999999999A
+				invoke rc.proc_noise_3d
+				a0 := r0
+				a1 = mem64[stack + frame.n1]
+				invoke fm.sub
+				a0 := r0
+				invoke fm.abs
+				a0 := r0
+				movi @a1, 0x3FA999999999999A        // 0.05
+				invoke fm.cmp_lt
+				if r0 == 0 then
+					res = 39
+				end
+
+				// Non-constant at distant point (3.7, -1.2, 4.5) & bounded [-1, 1]
+				movi @a0, 0x400D99999999999A        // 3.7
+				movi @a1, 0xBFF3333333333333        // -1.2
+				movi @a2, 0x4012000000000000        // 4.5
+				invoke rc.proc_noise_3d
+				mem64[stack + frame.n2] = r0
+				tmp = mem64[stack + frame.n1]
+				if r0 == tmp then
+					res = 40
+				end
+				a0 = mem64[stack + frame.n2]
+				invoke fm.abs
+				a0 := r0
+				movi @a1, rc.F64_ONE
+				invoke fm.cmp_le
+				if r0 == 0 then
+					res = 41
+				end
+			end
+
+			r0 = res
 		end
 		ret
 	end

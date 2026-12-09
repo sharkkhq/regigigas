@@ -40,7 +40,15 @@ contract run_tests
 	inputs    none
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 10240
+	stack_max 12288
+	stack_net 0
+end
+
+contract test_wave5b_pt
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 11264
 	stack_net 0
 end
 
@@ -397,14 +405,822 @@ run_tests:
 					a0 = tree
 					invoke bt.destroy
 
-					a0 = 1
-					addr @a1, s_pass
-					addr @a2, s_pass_end
-					a2 -= a1
-					invoke linux.write_all
-					r0 = 0
+					invoke test_wave5b_pt
+					if r0 == 0 then
+						a0 = 1
+						addr @a1, s_pass
+						addr @a2, s_pass_end
+						a2 -= a1
+						invoke linux.write_all
+						r0 = 0
+					end
 				end
 			end
+		end
+		ret
+	end
+
+// Wave 5B Path Tracer verification:
+//   1. Glass dielectric transmission (transmission=0.95, ior=1.5) transmits light from emissive backdrop behind sphere!
+//   2. Multi-light NEE illuminates diffuse wall directly from emissive scene mesh (bounce 0, key light = 0)!
+//   3. Metallic smooth steel vs matte rough plastic specular contrast (GGX VNDF + EditMesh.mat_mr)!
+//   4. Textured mesh barycentric UV sampling with MESH_FLAG_CORNER_UV (left=RED, right=BLUE)!
+//   5. 500m large-scale ray trace without t_max=100 clipping!
+//   6. Khronos PBR Neutral tonemap render_png + render_meshes_png with EditMesh.mat_mr!
+align 4
+test_wave5b_pt:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(cfg: u8[160], df: u8[96], op: u8[64], ray: u8[48], rng: u8[16], rad: u8[24], aov: u8[64], res: u64, acc_g: u64, acc_o: u64, si: u64, mptrs: u64[2]), align 16
+			let sc @ abi.s0, mats @ abi.s1, msh @ abi.s2, ex @ abi.s3
+			addr @sc, g_scene
+			addr @mats, g_mats
+			t0 = 0
+			mem64[stack + frame.res] = t0
+
+			// ---- Test 1: Glass Transmission (transmission=0.95, ior=1.5) vs Opaque Sphere ----
+			a0 = sc
+			invoke bvh.init
+			a0 = mats
+			a1 = 320
+			invoke mem.zero
+
+			// Mat 0: Bright red emissive backdrop (albedo=(1.0, 0.05, 0.05), emission=8.0)
+			movi @t0, rc.F64_ONE
+			mem64[mats + rc.Material.albedo_r] = t0
+			movi @t0, 0x3FA999999999999A            // 0.05
+			mem64[mats + rc.Material.albedo_g] = t0
+			mem64[mats + rc.Material.albedo_b] = t0
+			movi @t0, 0x4020000000000000            // emission = 8.0
+			mem64[mats + rc.Material.emission] = t0
+
+			// Mat 1: Clear Glass (albedo=(0.98, 0.98, 0.98), roughness=0.04, ior=1.5, transmission=0.95)
+			a0 = mats
+			a0 += 64
+			movi @t0, 0x3FEF5C28F5C28F5C            // 0.98
+			mem64[a0 + rc.Material.albedo_r] = t0
+			mem64[a0 + rc.Material.albedo_g] = t0
+			mem64[a0 + rc.Material.albedo_b] = t0
+			movi @t0, 0x3FA47AE147AE147B            // 0.04
+			mem64[a0 + rc.Material.roughness] = t0
+			movi @t0, 0x3FF8000000000000            // ior = 1.5
+			mem64[a0 + rc.Material.ior] = t0
+			movi @t0, 0x3FEE666666666666            // transmission = 0.95
+			mem64[a0 + rc.Material.transmission] = t0
+
+			// Mat 2: Dark Opaque Sphere (albedo=(0.05, 0.05, 0.05), roughness=0.9, transmission=0.0)
+			a0 = mats
+			a0 += 128
+			movi @t0, 0x3FA999999999999A            // 0.05
+			mem64[a0 + rc.Material.albedo_r] = t0
+			mem64[a0 + rc.Material.albedo_g] = t0
+			mem64[a0 + rc.Material.albedo_b] = t0
+			movi @t0, 0x3FECCCCCCCCCCCCD            // 0.9
+			mem64[a0 + rc.Material.roughness] = t0
+
+			// Backdrop box (6 x 0.5 x 6) at (0, +4.0, 0)
+			addr @msh, g_floor
+			a0 = msh
+			movi @a1, 0x4018000000000000            // 6.0
+			movi @a2, rc.F64_HALF                   // 0.5
+			movi @a3, 0x4018000000000000            // 6.0
+			invoke em.make_box
+			a0 = msh
+			a1 = 0
+			movi @a2, 0x4010000000000000            // +4.0
+			a3 = 0
+			invoke em.move
+			a0 = sc
+			a1 = msh
+			a2 = 0
+			invoke bvh.add_mesh
+
+			// Glass SDF sphere r=1.0 at (0, 0, 0)
+			addr_stack @a0, frame.df
+			a1 = 96
+			invoke mem.zero
+			addr_stack @a0, frame.op
+			a1 = 64
+			invoke mem.zero
+			addr_stack @a0, frame.op
+			t0 = tv.FieldOpKind.PRIM_SPHERE
+			mem16[a0 + tv.FieldOp.opcode] = t0
+			movi @t0, 0x3F800000                    // r=1.0f
+			mem32[a0 + tv.FieldOp.p + 0] = t0:32
+			addr_stack @a1, frame.df
+			mem64[a1 + tv.DistanceField.op_tape_ptr] = a0
+			t0 = 1
+			mem32[a1 + tv.DistanceField.op_count] = t0:32
+			movi @t0, 0xBF800000                    // -1.0f
+			mem32[a1 + tv.DistanceField.bbox_min + 0] = t0:32
+			mem32[a1 + tv.DistanceField.bbox_min + 4] = t0:32
+			mem32[a1 + tv.DistanceField.bbox_min + 8] = t0:32
+			movi @t0, 0x3F800000                    // +1.0f
+			mem32[a1 + tv.DistanceField.bbox_max + 0] = t0:32
+			mem32[a1 + tv.DistanceField.bbox_max + 4] = t0:32
+			mem32[a1 + tv.DistanceField.bbox_max + 8] = t0:32
+			mem32[a1 + tv.DistanceField.lipschitz_global] = t0:32
+
+			a0 = sc
+			addr_stack @a1, frame.df
+			a2 = 1                                  // Mat 1 = Glass
+			a3 = 0
+			a4 = 0
+			invoke bvh.add_sdf
+			a0 = sc
+			invoke bvh.build_bvh
+
+			addr_stack @a0, frame.cfg
+			a1 = pt.PtConfig.SIZE
+			invoke mem.zero
+			addr_stack @a0, frame.cfg
+			t0 = 5
+			mem32[a0 + pt.PtConfig.max_bounces] = t0:32
+			t0 = 3
+			mem32[a0 + pt.PtConfig.mat_count] = t0:32
+			mem64[a0 + pt.PtConfig.mats_ptr] = mats
+
+			// Trace 16 samples from (0, -4, 0) along +Y through glass sphere
+			addr_stack @a0, frame.ray
+			t0 = 0
+			mem64[a0 + bvh.PtRay.ox] = t0
+			movi @t0, 0xC010000000000000            // -4.0
+			mem64[a0 + bvh.PtRay.oy] = t0
+			t0 = 0
+			mem64[a0 + bvh.PtRay.oz] = t0
+			mem64[a0 + bvh.PtRay.dx] = t0
+			movi @t0, rc.F64_ONE
+			mem64[a0 + bvh.PtRay.dy] = t0
+			t0 = 0
+			mem64[a0 + bvh.PtRay.dz] = t0
+
+			addr_stack @a0, frame.rng
+			a1 = 101
+			a2 = 1
+			invoke rc.rng_seed
+
+			t0 = 0
+			mem64[stack + frame.acc_g] = t0
+			mem64[stack + frame.si] = t0
+			while t0 <u 16 do
+				a0 = sc
+				addr_stack @a1, frame.cfg
+				addr_stack @a2, frame.ray
+				addr_stack @a3, frame.rng
+				addr_stack @a4, frame.rad
+				a5 = 0
+				invoke pt._pt_trace_sample
+				addr_stack @t0, frame.rad
+				a0 = mem64[t0 + 0]
+				a1 = mem64[stack + frame.acc_g]
+				invoke fm.add
+				mem64[stack + frame.acc_g] = r0
+				t0 = mem64[stack + frame.si]
+				t0 += 1
+				mem64[stack + frame.si] = t0
+			end
+
+			// Switch sphere instance 1 to Mat 2 (Opaque) and trace 16 samples!
+			a0 = sc
+			a1 = 1
+			invoke bvh.inst_ptr
+			t0 = 2
+			mem32[r0 + bvh.RayInstance.mat_id] = t0:32
+
+			t0 = 0
+			mem64[stack + frame.acc_o] = t0
+			mem64[stack + frame.si] = t0
+			while t0 <u 16 do
+				a0 = sc
+				addr_stack @a1, frame.cfg
+				addr_stack @a2, frame.ray
+				addr_stack @a3, frame.rng
+				addr_stack @a4, frame.rad
+				a5 = 0
+				invoke pt._pt_trace_sample
+				addr_stack @t0, frame.rad
+				a0 = mem64[t0 + 0]
+				a1 = mem64[stack + frame.acc_o]
+				invoke fm.add
+				mem64[stack + frame.acc_o] = r0
+				t0 = mem64[stack + frame.si]
+				t0 += 1
+				mem64[stack + frame.si] = t0
+			end
+
+			// Glass total R over 16 samples must be > 40.0 (avg > 2.5) and >> opaque (< 5.0)!
+			a0 = mem64[stack + frame.acc_g]
+			movi @a1, 0x4044000000000000            // 40.0
+			invoke fm.cmp_gt
+			if r0 == 0 then
+				t0 = 40
+				mem64[stack + frame.res] = t0
+			end
+			a0 = mem64[stack + frame.acc_o]
+			movi @a1, 0x4014000000000000            // 5.0
+			invoke fm.cmp_lt
+			if r0 == 0 then
+				t0 = 41
+				mem64[stack + frame.res] = t0
+			end
+
+			a0 = sc
+			invoke bvh.destroy
+			addr @a0, g_floor
+			invoke em.free
+
+			// ---- Test 2: Metallic Smooth vs Matte Rough Contrast (GGX VNDF + BRDF) ----
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				a0 = sc
+				invoke bvh.init
+				a0 = mats
+				a1 = 128
+				invoke mem.zero
+				// Mat 0: Polished Steel (albedo=0.9, metallic=0.95, roughness=0.08)
+				movi @t0, 0x3FECCCCCCCCCCCCD        // 0.9
+				mem64[mats + rc.Material.albedo_r] = t0
+				mem64[mats + rc.Material.albedo_g] = t0
+				mem64[mats + rc.Material.albedo_b] = t0
+				movi @t0, 0x3FEE666666666666        // 0.95
+				mem64[mats + rc.Material.metallic] = t0
+				movi @t0, 0x3FB47AE147AE147B        // 0.08
+				mem64[mats + rc.Material.roughness] = t0
+				// Mat 1: Matte Rough Plastic (albedo=0.2, metallic=0.0, roughness=0.95)
+				a0 = mats
+				a0 += 64
+				movi @t0, 0x3FC999999999999A        // 0.2
+				mem64[a0 + rc.Material.albedo_r] = t0
+				mem64[a0 + rc.Material.albedo_g] = t0
+				mem64[a0 + rc.Material.albedo_b] = t0
+				movi @t0, 0x3FEE666666666666        // 0.95
+				mem64[a0 + rc.Material.roughness] = t0
+
+				// Flat slab at z = 0 (top face at z = 0.5)
+				addr @msh, g_floor
+				a0 = msh
+				movi @a1, 0x4010000000000000        // 4.0
+				movi @a2, 0x4010000000000000        // 4.0
+				movi @a3, rc.F64_ONE                // 1.0
+				invoke em.make_box
+				a0 = sc
+				a1 = msh
+				a2 = 0                              // Mat 0 = Polished Steel
+				invoke bvh.add_mesh
+				a0 = sc
+				invoke bvh.build_bvh
+
+				addr_stack @a0, frame.cfg
+				a1 = pt.PtConfig.SIZE
+				invoke mem.zero
+				addr_stack @a0, frame.cfg
+				t0 = 2
+				mem32[a0 + pt.PtConfig.max_bounces] = t0:32
+				mem32[a0 + pt.PtConfig.mat_count] = t0:32
+				mem64[a0 + pt.PtConfig.mats_ptr] = mats
+				// Key light at specular mirror direction (+2.0, 0, +2.5), radius=0.0, RGB=(10,10,10)
+				movi @t0, 0x4000000000000000        // +2.0
+				mem64[a0 + pt.PtConfig.light_pos + 0] = t0
+				t0 = 0
+				mem64[a0 + pt.PtConfig.light_pos + 8] = t0
+				movi @t0, 0x4004000000000000        // +2.5
+				mem64[a0 + pt.PtConfig.light_pos + 16] = t0
+				movi @t0, 0x4024000000000000        // 10.0
+				mem64[a0 + pt.PtConfig.light_rgb + 0] = t0
+				mem64[a0 + pt.PtConfig.light_rgb + 8] = t0
+				mem64[a0 + pt.PtConfig.light_rgb + 16] = t0
+
+				// Ray from (-2.0, 0, +2.5) toward (0, 0, 0.5) -> dir = (0.7071, 0, -0.7071)
+				addr_stack @a0, frame.ray
+				movi @t0, 0xC000000000000000        // -2.0
+				mem64[a0 + bvh.PtRay.ox] = t0
+				t0 = 0
+				mem64[a0 + bvh.PtRay.oy] = t0
+				movi @t0, 0x4004000000000000        // +2.5
+				mem64[a0 + bvh.PtRay.oz] = t0
+				movi @t0, 0x3FE6A09E667F3BCD        // +sqrt(0.5)
+				mem64[a0 + bvh.PtRay.dx] = t0
+				t0 = 0
+				mem64[a0 + bvh.PtRay.dy] = t0
+				movi @t0, 0xBFE6A09E667F3BCD        // -sqrt(0.5)
+				mem64[a0 + bvh.PtRay.dz] = t0
+
+				a0 = sc
+				addr_stack @a1, frame.cfg
+				addr_stack @a2, frame.ray
+				addr_stack @a3, frame.rng
+				addr_stack @a4, frame.rad
+				a5 = 0
+				invoke pt._pt_trace_sample
+				addr_stack @t0, frame.rad
+				t1 = mem64[t0 + 0]
+				mem64[stack + frame.acc_g] = t1     // metal radiance
+
+				// Switch to Mat 1 (Matte Rough)
+				a0 = sc
+				a1 = 0
+				invoke bvh.inst_ptr
+				t0 = 1
+				mem32[r0 + bvh.RayInstance.mat_id] = t0:32
+				a0 = sc
+				addr_stack @a1, frame.cfg
+				addr_stack @a2, frame.ray
+				addr_stack @a3, frame.rng
+				addr_stack @a4, frame.rad
+				a5 = 0
+				invoke pt._pt_trace_sample
+				addr_stack @t0, frame.rad
+				a0 = mem64[t0 + 0]
+				movi @a1, 0x4008000000000000        // 3.0x
+				invoke fm.mul
+				a1 = r0
+				a0 = mem64[stack + frame.acc_g]
+				invoke fm.cmp_gt
+				if r0 == 0 then
+					t0 = 42
+					mem64[stack + frame.res] = t0
+				end
+
+				a0 = sc
+				invoke bvh.destroy
+				addr @a0, g_floor
+				invoke em.free
+			end
+
+			// ---- Test 3: Textured Mesh UV Sampling (MESH_FLAG_CORNER_UV: left=RED, right=BLUE) ----
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				a0 = sc
+				invoke bvh.init
+				a0 = mats
+				a1 = 64
+				invoke mem.zero
+				movi @t0, rc.F64_ONE                // white base albedo (1, 1, 1) modulated by texture!
+				mem64[mats + rc.Material.albedo_r] = t0
+				mem64[mats + rc.Material.albedo_g] = t0
+				mem64[mats + rc.Material.albedo_b] = t0
+				movi @t0, rc.F64_HALF
+				mem64[mats + rc.Material.roughness] = t0
+
+				addr @msh, g_floor
+				a0 = msh
+				movi @a1, 0x4000000000000000        // 2x2x2 box (x in [-1..1])
+				movi @a2, 0x4000000000000000
+				movi @a3, 0x4000000000000000
+				invoke em.make_box
+
+				// Populate g_extra with MESH_FLAG_HAS_EXTRA | MESH_FLAG_CORNER_UV + 2x2 RED|BLUE texture!
+				addr @ex, g_extra
+				a0 = ex
+				a1 = abi0.MeshExtra.SIZE
+				invoke mem.zero
+				addr @t0, g_uv_u
+				mem64[ex + abi0.MeshExtra.uv_u] = t0
+				addr @t0, g_uv_v
+				mem64[ex + abi0.MeshExtra.uv_v] = t0
+				addr @t0, g_tex
+				mem64[ex + abi0.MeshExtra.tex_rgba] = t0
+				t1 = 2
+				mem32[ex + abi0.MeshExtra.tex_w] = t1:32
+				mem32[ex + abi0.MeshExtra.tex_h] = t1:32
+				// Texels: (0,0)=RED 0xFF0000FF, (1,0)=BLUE 0xFFFF0000, (0,1)=RED, (1,1)=BLUE
+				movi @t1, 0xFF0000FF
+				mem32[t0 + 0] = t1:32
+				mem32[t0 + 8] = t1:32
+				movi @t1, 0xFFFF0000
+				mem32[t0 + 4] = t1:32
+				mem32[t0 + 12] = t1:32
+
+				// Fill 3*12 = 36 per-corner UVs: u = (v.x + 1.0) * 0.5, v = 0.25!
+				t0 = 0
+				mem64[stack + frame.si] = t0
+				while t0 <u 12 do
+					// Corner 3*t0 + 0 (tris_i0)
+					t1 = t0
+					t1 <<= 2
+					a0 = mem64[msh + abi0.EditMesh.tris_i0]
+					a0 = mem32[a0 + t1]
+					a0 <<= 3
+					a1 = mem64[msh + abi0.EditMesh.verts_x]
+					a0 = mem64[a1 + a0]
+					movi @a1, rc.F64_ONE
+					invoke fm.add
+					a0 := r0
+					movi @a1, rc.F64_HALF
+					invoke fm.mul
+					a0 := r0
+					invoke fm.to_f32
+					t0 = mem64[stack + frame.si]
+					a1 = t0
+					a2 = 3
+					a1 *= a2
+					a1 <<= 2
+					addr @a2, g_uv_u
+					mem32[a2 + a1] = r0:32
+					addr @a2, g_uv_v
+					movi @a3, 0x3E800000            // 0.25f
+					mem32[a2 + a1] = a3:32
+
+					// Corner 3*t0 + 1 (tris_i1)
+					t1 = t0
+					t1 <<= 2
+					a0 = mem64[msh + abi0.EditMesh.tris_i1]
+					a0 = mem32[a0 + t1]
+					a0 <<= 3
+					a1 = mem64[msh + abi0.EditMesh.verts_x]
+					a0 = mem64[a1 + a0]
+					movi @a1, rc.F64_ONE
+					invoke fm.add
+					a0 := r0
+					movi @a1, rc.F64_HALF
+					invoke fm.mul
+					a0 := r0
+					invoke fm.to_f32
+					t0 = mem64[stack + frame.si]
+					a1 = t0
+					a2 = 3
+					a1 *= a2
+					a1 += 1
+					a1 <<= 2
+					addr @a2, g_uv_u
+					mem32[a2 + a1] = r0:32
+					addr @a2, g_uv_v
+					movi @a3, 0x3E800000
+					mem32[a2 + a1] = a3:32
+
+					// Corner 3*t0 + 2 (tris_i2)
+					t1 = t0
+					t1 <<= 2
+					a0 = mem64[msh + abi0.EditMesh.tris_i2]
+					a0 = mem32[a0 + t1]
+					a0 <<= 3
+					a1 = mem64[msh + abi0.EditMesh.verts_x]
+					a0 = mem64[a1 + a0]
+					movi @a1, rc.F64_ONE
+					invoke fm.add
+					a0 := r0
+					movi @a1, rc.F64_HALF
+					invoke fm.mul
+					a0 := r0
+					invoke fm.to_f32
+					t0 = mem64[stack + frame.si]
+					a1 = t0
+					a2 = 3
+					a1 *= a2
+					a1 += 2
+					a1 <<= 2
+					addr @a2, g_uv_u
+					mem32[a2 + a1] = r0:32
+					addr @a2, g_uv_v
+					movi @a3, 0x3E800000
+					mem32[a2 + a1] = a3:32
+
+					t0 = mem64[stack + frame.si]
+					t0 += 1
+					mem64[stack + frame.si] = t0
+				end
+
+				mem64[msh + abi0.EditMesh.name_off] = ex
+				t0 = abi0.MESH_FLAG_HAS_EXTRA | abi0.MESH_FLAG_CORNER_UV
+				mem32[msh + abi0.EditMesh.flags] = t0:32
+
+				a0 = sc
+				a1 = msh
+				a2 = 0
+				invoke bvh.add_mesh
+				a0 = sc
+				invoke bvh.build_bvh
+
+				addr_stack @a0, frame.cfg
+				a1 = pt.PtConfig.SIZE
+				invoke mem.zero
+				addr_stack @a0, frame.cfg
+				t0 = 1
+				mem32[a0 + pt.PtConfig.max_bounces] = t0:32
+				mem32[a0 + pt.PtConfig.mat_count] = t0:32
+				mem64[a0 + pt.PtConfig.mats_ptr] = mats
+
+				// Left ray x=-0.6 -> hits RED (albedo_r > 0.8, albedo_b < 0.05)
+				addr_stack @a0, frame.ray
+				movi @t0, 0xBFE3333333333333        // -0.6
+				mem64[a0 + bvh.PtRay.ox] = t0
+				movi @t0, 0xC008000000000000        // -3.0
+				mem64[a0 + bvh.PtRay.oy] = t0
+				t0 = 0
+				mem64[a0 + bvh.PtRay.oz] = t0
+				mem64[a0 + bvh.PtRay.dx] = t0
+				movi @t0, rc.F64_ONE
+				mem64[a0 + bvh.PtRay.dy] = t0
+				t0 = 0
+				mem64[a0 + bvh.PtRay.dz] = t0
+
+				a0 = sc
+				addr_stack @a1, frame.cfg
+				addr_stack @a2, frame.ray
+				addr_stack @a3, frame.rng
+				addr_stack @a4, frame.rad
+				addr_stack @a5, frame.aov
+				invoke pt._pt_trace_sample
+				addr_stack @t0, frame.aov
+				a0 = mem64[t0 + 0]
+				movi @a1, 0x3FE999999999999A        // 0.8
+				invoke fm.cmp_gt
+				if r0 == 0 then
+					t0 = 43
+					mem64[stack + frame.res] = t0
+				end
+				addr_stack @t0, frame.aov
+				a0 = mem64[t0 + 16]
+				movi @a1, 0x3FA999999999999A        // 0.05
+				invoke fm.cmp_lt
+				if r0 == 0 then
+					t0 = 44
+					mem64[stack + frame.res] = t0
+				end
+
+				// Right ray x=+0.6 -> hits BLUE (albedo_b > 0.8, albedo_r < 0.05)
+				addr_stack @a0, frame.ray
+				movi @t0, 0x3FE3333333333333        // +0.6
+				mem64[a0 + bvh.PtRay.ox] = t0
+				a0 = sc
+				addr_stack @a1, frame.cfg
+				addr_stack @a2, frame.ray
+				addr_stack @a3, frame.rng
+				addr_stack @a4, frame.rad
+				addr_stack @a5, frame.aov
+				invoke pt._pt_trace_sample
+				addr_stack @t0, frame.aov
+				a0 = mem64[t0 + 16]
+				movi @a1, 0x3FE999999999999A        // 0.8
+				invoke fm.cmp_gt
+				if r0 == 0 then
+					t0 = 45
+					mem64[stack + frame.res] = t0
+				end
+				addr_stack @t0, frame.aov
+				a0 = mem64[t0 + 0]
+				movi @a1, 0x3FA999999999999A        // 0.05
+				invoke fm.cmp_lt
+				if r0 == 0 then
+					t0 = 46
+					mem64[stack + frame.res] = t0
+				end
+
+				a0 = sc
+				invoke bvh.destroy
+				addr @a0, g_floor
+				invoke em.free
+			end
+
+			// ---- Test 4: Large-Scale 500m Ray Trace Without t_max=100 Clipping ----
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				a0 = sc
+				invoke bvh.init
+				a0 = mats
+				a1 = 64
+				invoke mem.zero
+				movi @t0, 0x3FB999999999999A        // 0.1
+				mem64[mats + rc.Material.albedo_r] = t0
+				movi @t0, rc.F64_ONE
+				mem64[mats + rc.Material.albedo_g] = t0
+				movi @t0, 0x3FB999999999999A
+				mem64[mats + rc.Material.albedo_b] = t0
+				movi @t0, 0x4014000000000000        // emission = 5.0
+				mem64[mats + rc.Material.emission] = t0
+
+				addr @msh, g_floor
+				a0 = msh
+				movi @a1, 0x4034000000000000        // 20m cube
+				movi @a2, 0x4034000000000000
+				movi @a3, 0x4034000000000000
+				invoke em.make_box
+				a0 = msh
+				a1 = 0
+				movi @a2, 0x407F400000000000        // y = +500.0m!
+				a3 = 0
+				invoke em.move
+				a0 = sc
+				a1 = msh
+				a2 = 0
+				invoke bvh.add_mesh
+				a0 = sc
+				invoke bvh.build_bvh
+
+				addr_stack @a0, frame.cfg
+				a1 = pt.PtConfig.SIZE
+				invoke mem.zero
+				addr_stack @a0, frame.cfg
+				t0 = 1
+				mem32[a0 + pt.PtConfig.max_bounces] = t0:32
+				mem32[a0 + pt.PtConfig.mat_count] = t0:32
+				mem64[a0 + pt.PtConfig.mats_ptr] = mats
+
+				addr_stack @a0, frame.ray
+				t0 = 0
+				mem64[a0 + bvh.PtRay.ox] = t0
+				mem64[a0 + bvh.PtRay.oy] = t0
+				mem64[a0 + bvh.PtRay.oz] = t0
+				mem64[a0 + bvh.PtRay.dx] = t0
+				movi @t0, rc.F64_ONE
+				mem64[a0 + bvh.PtRay.dy] = t0
+				t0 = 0
+				mem64[a0 + bvh.PtRay.dz] = t0
+
+				a0 = sc
+				addr_stack @a1, frame.cfg
+				addr_stack @a2, frame.ray
+				addr_stack @a3, frame.rng
+				addr_stack @a4, frame.rad
+				addr_stack @a5, frame.aov
+				invoke pt._pt_trace_sample
+
+				// Must hit at depth ~490m (> 480m) with green radiance > 3.0!
+				addr_stack @t0, frame.aov
+				a0 = mem64[t0 + 48]                 // depth
+				movi @a1, 0x407E000000000000        // 480.0
+				invoke fm.cmp_gt
+				if r0 == 0 then
+					t0 = 47
+					mem64[stack + frame.res] = t0
+				end
+				addr_stack @t0, frame.rad
+				a0 = mem64[t0 + 8]                  // G
+				movi @a1, 0x4008000000000000        // 3.0
+				invoke fm.cmp_gt
+				if r0 == 0 then
+					t0 = 48
+					mem64[stack + frame.res] = t0
+				end
+
+				// ---- Test 5: Khronos PBR Neutral render_png + render_meshes_png with EditMesh.mat_mr ----
+				t0 = mem64[stack + frame.res]
+				if t0 == 0 then
+					addr_stack @a0, frame.cfg
+					t0 = 16
+					mem32[a0 + pt.PtConfig.width] = t0:32
+					mem32[a0 + pt.PtConfig.height] = t0:32
+					t0 = 2
+					mem32[a0 + pt.PtConfig.spp] = t0:32
+					t0 = 0
+					mem32[a0 + pt.PtConfig.denoise_passes] = t0:32
+					t0 = rc.ToneMode.KHRONOS_PBR_NEUTRAL << pt.PT_TONE_SHIFT
+					mem64[a0 + pt.PtConfig.comp_flags] = t0
+					movi @t0, 0x407F400000000000    // target y = 500.0
+					mem64[a0 + pt.PtConfig.cam_target + 8] = t0
+					movi @t0, 0x3FDC000000000000
+					mem64[a0 + pt.PtConfig.cam_tan_half] = t0
+					a0 = sc
+					addr_stack @a1, frame.cfg
+					addr @a2, g_png_out
+					movi @a3, 524288
+					invoke pt.render_png
+					if r1 ~= abi0.REGI_OK then
+						t0 = 49
+						mem64[stack + frame.res] = t0
+					end
+				end
+
+				a0 = sc
+				invoke bvh.destroy
+				addr @a0, g_floor
+				invoke em.free
+			end
+
+			// ---- Test 6: Multi-Light NEE (emissive mesh illuminates diffuse wall at bounce 0 with key light = 0) + render_meshes_png mat_mr ----
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				a0 = sc
+				invoke bvh.init
+				a0 = mats
+				a1 = 128
+				invoke mem.zero
+				// Mat 0: Diffuse white wall (albedo=(0.9, 0.9, 0.9), roughness=0.8)
+				movi @t0, 0x3FECCCCCCCCCCCCD        // 0.9
+				mem64[mats + rc.Material.albedo_r] = t0
+				mem64[mats + rc.Material.albedo_g] = t0
+				mem64[mats + rc.Material.albedo_b] = t0
+				movi @t0, 0x3FE999999999999A        // 0.8
+				mem64[mats + rc.Material.roughness] = t0
+				// Mat 1: Emissive red panel (albedo=(1.0, 0.0, 0.0), emission=12.0)
+				a0 = mats
+				a0 += 64
+				movi @t0, rc.F64_ONE
+				mem64[a0 + rc.Material.albedo_r] = t0
+				movi @t0, 0x4028000000000000        // 12.0
+				mem64[a0 + rc.Material.emission] = t0
+
+				// Wall at y = +2.0, Emissive panel at y = -1.0 (facing wall!)
+				addr @msh, g_floor
+				a0 = msh
+				movi @a1, 0x4010000000000000
+				movi @a2, rc.F64_HALF
+				movi @a3, 0x4010000000000000
+				invoke em.make_box
+				a0 = msh
+				a1 = 0
+				movi @a2, 0x4000000000000000        // y = +2.0
+				a3 = 0
+				invoke em.move
+				movi @t0, 0x4000E666                // metallic=0.9, roughness=0.25
+				mem32[msh + abi0.EditMesh.mat_mr] = t0:32
+				a0 = sc
+				a1 = msh
+				a2 = 0
+				invoke bvh.add_mesh
+
+				addr @msh, g_cube
+				a0 = msh
+				movi @a1, 0x4000000000000000
+				movi @a2, rc.F64_HALF
+				movi @a3, 0x4000000000000000
+				invoke em.make_box
+				a0 = msh
+				a1 = 0
+				movi @a2, 0xBFF0000000000000        // y = -1.0
+				movi @a3, 0x4000000000000000        // z = +2.0 (above camera ray)
+				invoke em.move
+				a0 = sc
+				a1 = msh
+				a2 = 1
+				invoke bvh.add_mesh
+				a0 = sc
+				invoke bvh.build_bvh
+
+				addr_stack @a0, frame.cfg
+				a1 = pt.PtConfig.SIZE
+				invoke mem.zero
+				addr_stack @a0, frame.cfg
+				t0 = 1                              // 1 bounce ONLY -> direct NEE must illuminate wall!
+				mem32[a0 + pt.PtConfig.max_bounces] = t0:32
+				t0 = 2
+				mem32[a0 + pt.PtConfig.mat_count] = t0:32
+				mem64[a0 + pt.PtConfig.mats_ptr] = mats
+
+				addr_stack @a0, frame.ray
+				t0 = 0
+				mem64[a0 + bvh.PtRay.ox] = t0
+				mem64[a0 + bvh.PtRay.oy] = t0
+				mem64[a0 + bvh.PtRay.oz] = t0
+				mem64[a0 + bvh.PtRay.dx] = t0
+				movi @t0, rc.F64_ONE
+				mem64[a0 + bvh.PtRay.dy] = t0
+				t0 = 0
+				mem64[a0 + bvh.PtRay.dz] = t0
+
+				a0 = sc
+				addr_stack @a1, frame.cfg
+				addr_stack @a2, frame.ray
+				addr_stack @a3, frame.rng
+				addr_stack @a4, frame.rad
+				a5 = 0
+				invoke pt._pt_trace_sample
+				addr_stack @t0, frame.rad
+				a0 = mem64[t0 + 0]                  // direct emissive NEE red > 0.2!
+				movi @a1, 0x3FC999999999999A        // 0.2
+				invoke fm.cmp_gt
+				if r0 == 0 then
+					t0 = 50
+					mem64[stack + frame.res] = t0
+				end
+
+				// Also exercise render_meshes_png with EditMesh.mat_mr brushed steel!
+				t0 = mem64[stack + frame.res]
+				if t0 == 0 then
+					addr @t0, g_floor
+					mem64[stack + frame.mptrs + 0] = t0
+					addr @t0, g_cube
+					mem64[stack + frame.mptrs + 8] = t0
+					addr_stack @a0, frame.mptrs
+					a1 = 2
+					a2 = 1                          // Fast GI (4 spp)
+					addr @a3, g_png_out
+					movi @a4, 524288
+					invoke pt.render_meshes_png
+					if r1 ~= abi0.REGI_OK then
+						t0 = 51
+						mem64[stack + frame.res] = t0
+					else
+						movi @t0, 2000
+						if r0 <u t0 then
+							t0 = 52
+							mem64[stack + frame.res] = t0
+						end
+					end
+				end
+
+				a0 = sc
+				invoke bvh.destroy
+				addr @a0, g_floor
+				invoke em.free
+				addr @a0, g_cube
+				invoke em.free
+			end
+
+			r0 = mem64[stack + frame.res]
 		end
 		ret
 	end
@@ -457,6 +1273,10 @@ g_mats:    reserve u8[320], align=64
 g_floor:   reserve abi0.EditMesh, align=64
 g_cube:    reserve abi0.EditMesh, align=64
 g_tree:    reserve bt.BrickTree, align=64
+g_extra:   reserve abi0.MeshExtra, align=64
+g_uv_u:    reserve u8[256], align=16
+g_uv_v:    reserve u8[256], align=16
+g_tex:     reserve u8[16], align=16
 g_png_out: reserve u8[524288], align=16
 mem_end:
 end

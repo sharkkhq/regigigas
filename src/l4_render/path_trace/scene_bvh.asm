@@ -89,8 +89,9 @@ struct PtHit, layout=c
 	mat_id:   u32                       // +64
 	hit:      u32                       // +68  1 = hit, 0 = miss
 	kind:     u32                       // +72  RAY_INST_*
-	_pad0:    u32                       // +76
-	_pad1:    u64[2]                    // +80..95
+	hit_tri:  u32                       // +76  hit triangle index (TRI_MESH)
+	bary_u:   u64                       // +80  f64 Moller-Trumbore barycentric u (v1 weight)
+	bary_v:   u64                       // +88  f64 Moller-Trumbore barycentric v (v2 weight)
 end
 assert PtHit.SIZE == 96
 
@@ -114,17 +115,18 @@ struct RayInstance, layout=c
 end
 assert RayInstance.SIZE == 64
 
-// ---- Unified Mixed-Scene TLAS + BLAS Pool (4,160 B caller-owned) ----
+// ---- Unified Mixed-Scene TLAS + BLAS Pool (4,160 B caller-owned; dynamically spills >64 insts via vm.alloc_rw) ----
 struct PtScene, layout=c
 	inst_count:  u32                    // +0
 	tlas_count:  u32                    // +4   0 = unbuilt
 	tlas_nodes:  u64                    // +8   *Bvh2Node
 	tlas_order:  u64                    // +16  *u32
-	blas_table:  u64                    // +24  *BlasEntry[PT_MAX_INSTANCES]
+	blas_table:  u64                    // +24  *BlasEntry[inst_count]
 	bvh_pool:    u64                    // +32  single mmap_anon base
 	bvh_pool_sz: u64                    // +40  mmap size for pt_scene_destroy
-	_pad1:       u64[2]                 // +48..63
-	insts:       u8[4096]               // +64  64 * 64 B RayInstance array
+	ext_insts:   u64                    // +48  *RayInstance dynamic heap array (0 = inline insts[0..63])
+	ext_inst_sz: u64                    // +56  mmap size in bytes (cap = ext_inst_sz >> 6)
+	insts:       u8[4096]               // +64  64 * 64 B inline RayInstance array
 end
 assert PtScene.SIZE == 4160
 
@@ -141,6 +143,41 @@ end
 contract destroy
 	inputs    abi.arg0
 	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+
+// inst_ptr(arg0=*PtScene, arg1=inst_idx) -> ret0=*RayInstance
+contract inst_ptr
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+// scene_bounds(arg0=*PtScene, arg1=*Vec3 out_min, arg2=*Vec3 out_max) -> ret0=diag_f64
+contract scene_bounds
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 256
+	stack_net 0
+end
+
+contract _pt_free_bvh_pool
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+
+// _pt_alloc_inst(arg0=*PtScene) -> (ret0=inst_idx_or_neg1, ret1=*RayInstance_or_0)
+contract _pt_alloc_inst
+	inputs    abi.arg0
+	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
 	stack_max 128
 	stack_net 0
@@ -273,9 +310,9 @@ init:
 		ret
 	end
 
-// pt_scene_destroy(arg0=*PtScene) — frees BVH pool cleanly
+// _pt_free_bvh_pool(arg0=*PtScene) — frees only BVH pool, preserving dynamic ext_insts!
 align 4
-destroy:
+_pt_free_bvh_pool:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1
 		let t0 @ abi.t0
@@ -296,6 +333,292 @@ destroy:
 			mem64[sc + PtScene.blas_table] = t0
 			mem64[sc + PtScene.bvh_pool] = t0
 			mem64[sc + PtScene.bvh_pool_sz] = t0
+		end
+		ret
+	end
+
+// pt_scene_destroy(arg0=*PtScene) — frees BVH pool AND dynamic ext_insts cleanly
+align 4
+destroy:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let t0 @ abi.t0
+		frame save abi.lr, abi.s0, align 16
+			let sc @ abi.s0
+			sc = a0
+			invoke _pt_free_bvh_pool
+			a0 = mem64[sc + PtScene.ext_insts]
+			a1 = mem64[sc + PtScene.ext_inst_sz]
+			if a0 ~= 0 then
+				if a1 ~= 0 then
+					invoke vm.free
+				end
+			end
+			t0 = 0
+			mem64[sc + PtScene.ext_insts] = t0
+			mem64[sc + PtScene.ext_inst_sz] = t0
+			mem32[sc + PtScene.inst_count] = t0:32
+		end
+		ret
+	end
+
+// inst_ptr(arg0=*PtScene, arg1=inst_idx) -> ret0=*RayInstance
+align 4
+inst_ptr:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		t0 = mem64[a0 + PtScene.ext_insts]
+		if t0 == 0 then
+			t0 = a0
+			t0 += PtScene.insts
+		end
+		a1 <<= 6
+		r0 = t0
+		r0 += a1
+		ret
+	end
+
+// scene_bounds(arg0=*PtScene, arg1=*Vec3 out_min, arg2=*Vec3 out_max) -> ret0=diag_f64
+align 4
+scene_bounds:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ninst: u64, ibase: u64, acc: u64), align 16
+			let sc @ abi.s0, bminp @ abi.s1, bmaxp @ abi.s2, idx @ abi.s3
+			sc = a0
+			bminp = a1
+			bmaxp = a2
+
+			t0 = mem32[sc + PtScene.inst_count]
+			if t0 == 0 then
+				a0 = 0
+				mem64[bminp + 0] = a0
+				mem64[bminp + 8] = a0
+				mem64[bminp + 16] = a0
+				mem64[bmaxp + 0] = a0
+				mem64[bmaxp + 8] = a0
+				mem64[bmaxp + 16] = a0
+				r0 = 0
+			else
+				t1 = mem32[sc + PtScene.tlas_count]
+				if t1 >u 0 then
+					// O(1) root AABB directly from TLAS node 0!
+					idx = mem64[sc + PtScene.tlas_nodes]
+					a0 = mem32[idx + Bvh2Node.min_x]
+					invoke fm.from_f32
+					mem64[bminp + 0] = r0
+					a0 = mem32[idx + Bvh2Node.min_y]
+					invoke fm.from_f32
+					mem64[bminp + 8] = r0
+					a0 = mem32[idx + Bvh2Node.min_z]
+					invoke fm.from_f32
+					mem64[bminp + 16] = r0
+					a0 = mem32[idx + Bvh2Node.max_x]
+					invoke fm.from_f32
+					mem64[bmaxp + 0] = r0
+					a0 = mem32[idx + Bvh2Node.max_y]
+					invoke fm.from_f32
+					mem64[bmaxp + 8] = r0
+					a0 = mem32[idx + Bvh2Node.max_z]
+					invoke fm.from_f32
+					mem64[bmaxp + 16] = r0
+				else
+					mem64[stack + frame.ninst] = t0
+					t1 = mem64[sc + PtScene.ext_insts]
+					if t1 == 0 then
+						t1 = sc
+						t1 += PtScene.insts
+					end
+					mem64[stack + frame.ibase] = t1
+
+					movi @t0, PT_F64_INF
+					mem64[bminp + 0] = t0
+					mem64[bminp + 8] = t0
+					mem64[bminp + 16] = t0
+					a0 = t0
+					invoke fm.neg
+					mem64[bmaxp + 0] = r0
+					mem64[bmaxp + 8] = r0
+					mem64[bmaxp + 16] = r0
+
+					idx = 0
+					t1 = mem64[stack + frame.ninst]
+					while idx <u t1 do
+						t0 = idx
+						t0 <<= 6
+						a0 = mem64[stack + frame.ibase]
+						t0 += a0
+						mem64[stack + frame.acc] = t0
+
+						a0 = mem32[t0 + RayInstance.bmin_x]
+						invoke fm.from_f32
+						a0 := r0
+						a1 = mem64[bminp + 0]
+						invoke fm.min
+						mem64[bminp + 0] = r0
+						t0 = mem64[stack + frame.acc]
+						a0 = mem32[t0 + RayInstance.bmin_y]
+						invoke fm.from_f32
+						a0 := r0
+						a1 = mem64[bminp + 8]
+						invoke fm.min
+						mem64[bminp + 8] = r0
+						t0 = mem64[stack + frame.acc]
+						a0 = mem32[t0 + RayInstance.bmin_z]
+						invoke fm.from_f32
+						a0 := r0
+						a1 = mem64[bminp + 16]
+						invoke fm.min
+						mem64[bminp + 16] = r0
+
+						t0 = mem64[stack + frame.acc]
+						a0 = mem32[t0 + RayInstance.bmax_x]
+						invoke fm.from_f32
+						a0 := r0
+						a1 = mem64[bmaxp + 0]
+						invoke fm.max
+						mem64[bmaxp + 0] = r0
+						t0 = mem64[stack + frame.acc]
+						a0 = mem32[t0 + RayInstance.bmax_y]
+						invoke fm.from_f32
+						a0 := r0
+						a1 = mem64[bmaxp + 8]
+						invoke fm.max
+						mem64[bmaxp + 8] = r0
+						t0 = mem64[stack + frame.acc]
+						a0 = mem32[t0 + RayInstance.bmax_z]
+						invoke fm.from_f32
+						a0 := r0
+						a1 = mem64[bmaxp + 16]
+						invoke fm.max
+						mem64[bmaxp + 16] = r0
+
+						idx += 1
+						t1 = mem64[stack + frame.ninst]
+					end
+				end
+
+				// diag = sqrt((max_x-min_x)^2 + (max_y-min_y)^2 + (max_z-min_z)^2)
+				a0 = mem64[bmaxp + 0]
+				a1 = mem64[bminp + 0]
+				invoke fm.sub
+				a0 := r0
+				a1 = r0
+				invoke fm.mul
+				mem64[stack + frame.acc] = r0
+				a0 = mem64[bmaxp + 8]
+				a1 = mem64[bminp + 8]
+				invoke fm.sub
+				a0 := r0
+				a1 = r0
+				invoke fm.mul
+				a0 := r0
+				a1 = mem64[stack + frame.acc]
+				invoke fm.add
+				mem64[stack + frame.acc] = r0
+				a0 = mem64[bmaxp + 16]
+				a1 = mem64[bminp + 16]
+				invoke fm.sub
+				a0 := r0
+				a1 = r0
+				invoke fm.mul
+				a0 := r0
+				a1 = mem64[stack + frame.acc]
+				invoke fm.add
+				a0 := r0
+				a1 = 0
+				invoke fm.max
+				a0 := r0
+				invoke fm.sqrt
+			end
+		end
+		ret
+	end
+
+// _pt_alloc_inst(arg0=*PtScene) -> (ret0=inst_idx_or_neg1, ret1=*RayInstance_or_0)
+// Stores 0..63 inline in PtScene.insts (zero alloc, ABI compat); dynamically grows via vm.alloc_rw for >= 64!
+align 4
+_pt_alloc_inst:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			let sc @ abi.s0, idx @ abi.s1, oldp @ abi.s2, newsz @ abi.s3
+			sc = a0
+			idx = mem32[sc + PtScene.inst_count]
+			oldp = mem64[sc + PtScene.ext_insts]
+
+			if oldp == 0 then
+				if idx <u PT_MAX_INSTANCES then
+					r0 = idx
+					r1 = idx
+					r1 <<= 6
+					r1 += sc
+					r1 += PtScene.insts
+				else
+					// Spill 64 inline instances -> dynamic 256-slot (16 KiB) heap array!
+					movi @newsz, 16384
+					a0 = newsz
+					invoke vm.alloc_rw
+					if r0 == 0 then
+						r0 = -1
+						r1 = 0
+					else
+						oldp = r0
+						a0 = oldp
+						a1 = sc
+						a1 += PtScene.insts
+						movi @a2, 4096
+						invoke mem.copy
+						mem64[sc + PtScene.ext_insts] = oldp
+						mem64[sc + PtScene.ext_inst_sz] = newsz
+						r0 = idx
+						r1 = idx
+						r1 <<= 6
+						r1 += oldp
+					end
+				end
+			else
+				t0 = mem64[sc + PtScene.ext_inst_sz]
+				t1 = t0
+				t1 >>= 6                            // current capacity
+				if idx <u t1 then
+					r0 = idx
+					r1 = idx
+					r1 <<= 6
+					r1 += oldp
+				else
+					// Double dynamic instance buffer!
+					newsz = t0
+					newsz <<= 1
+					a0 = newsz
+					invoke vm.alloc_rw
+					if r0 == 0 then
+						r0 = -1
+						r1 = 0
+					else
+						a2 = mem64[sc + PtScene.ext_inst_sz]
+						a1 = oldp
+						oldp = r0                   // new ptr
+						a0 = oldp
+						invoke mem.copy
+						a0 = mem64[sc + PtScene.ext_insts]
+						a1 = mem64[sc + PtScene.ext_inst_sz]
+						invoke vm.free
+						mem64[sc + PtScene.ext_insts] = oldp
+						mem64[sc + PtScene.ext_inst_sz] = newsz
+						r0 = idx
+						r1 = idx
+						r1 <<= 6
+						r1 += oldp
+					end
+				end
+			end
 		end
 		ret
 	end
@@ -844,19 +1167,26 @@ build_bvh:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ninst: u64, total_tris: u64, max_tris: u64, pool_sz: u64, scr_p: u64, scr_sz: u64, cursor: u64, mp: u64, tc: u64, ti: u64, voff: u64, v0: u64, v1: u64, v2: u64, dst_aabb: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ninst: u64, ibase: u64, tn_sz: u64, to_sz: u64, bt_sz: u64, total_tris: u64, max_tris: u64, pool_sz: u64, scr_p: u64, scr_sz: u64, cursor: u64, mp: u64, tc: u64, ti: u64, voff: u64, v0: u64, v1: u64, v2: u64, dst_aabb: u64), align 16
 			let sc @ abi.s0, i @ abi.s1, ip @ abi.s2, pool @ abi.s3
 			sc = a0
 
-			// Free any previous BVH pool
+			// Free any previous BVH pool (keeping dynamic ext_insts intact!)
 			a0 = sc
-			invoke destroy
+			invoke _pt_free_bvh_pool
 
 			t0 = mem32[sc + PtScene.inst_count]
 			mem64[stack + frame.ninst] = t0
 			if t0 == 0 then
 				r0 = abi0.REGI_OK
 			else
+				t1 = mem64[sc + PtScene.ext_insts]
+				if t1 == 0 then
+					t1 = sc
+					t1 += PtScene.insts
+				end
+				mem64[stack + frame.ibase] = t1
+
 				// 1. Measure total triangles across all TRI_MESH instances & max_tris for temp scratch
 				t0 = 0
 				mem64[stack + frame.total_tris] = t0
@@ -867,8 +1197,8 @@ build_bvh:
 				while i <u t1 do
 					ip = i
 					ip <<= 6
-					ip += sc
-					ip += PtScene.insts
+					t0 = mem64[stack + frame.ibase]
+					ip += t0
 					t0 = mem32[ip + RayInstance.kind]
 					if t0 == RAY_INST_TRI_MESH then
 						a0 = mem64[ip + RayInstance.body_ptr]
@@ -885,13 +1215,30 @@ build_bvh:
 					t1 = mem64[stack + frame.ninst]
 				end
 
-				// 2. Allocate single persistent BVH pool:
-				//    TLAS nodes (2*64*32=4096) + TLAS order (256) + BlasTable (64*24=1536) + total_tris * 68 B
+				// 2. Allocate single persistent BVH pool sized dynamically for ninst:
+				//    TLAS nodes (2*ninst*32) + TLAS order (align8(4*ninst)) + BlasTable (24*ninst) + total_tris * 68 B
+				t0 = mem64[stack + frame.ninst]
+				a0 = t0
+				a0 <<= 6                                // 64 * ninst
+				mem64[stack + frame.tn_sz] = a0
+				a1 = t0
+				a1 <<= 2
+				a1 += 7
+				movi @t1, 0xFFFFFFFFFFFFFFF8
+				a1 &= t1                                // align8(4 * ninst)
+				mem64[stack + frame.to_sz] = a1
+				a2 = 24
+				t0 *= a2                                // 24 * ninst
+				mem64[stack + frame.bt_sz] = t0
+
+				a0 += a1
+				a0 += t0
+				t1 = a0                                 // header_sz
 				a0 = mem64[stack + frame.total_tris]
 				a1 = 68
 				a0 *= a1
-				movi @a1, 6144
-				a0 += a1
+				a0 += t1
+				a0 += 64
 				a0 += 4095
 				movi @t0, 0xFFFFFFFFFFFFF000
 				a0 &= t0
@@ -905,15 +1252,16 @@ build_bvh:
 					t0 = mem64[stack + frame.pool_sz]
 					mem64[sc + PtScene.bvh_pool_sz] = t0
 
-					// Partition fixed TLAS & BLAS-table header inside pool
+					// Partition dynamic TLAS & BLAS-table header inside pool
 					mem64[sc + PtScene.tlas_nodes] = pool
 					t0 = pool
-					movi @t1, 4096
+					t1 = mem64[stack + frame.tn_sz]
 					t0 += t1
 					mem64[sc + PtScene.tlas_order] = t0
-					t0 += 256
+					t1 = mem64[stack + frame.to_sz]
+					t0 += t1
 					mem64[sc + PtScene.blas_table] = t0
-					movi @t1, 1536
+					t1 = mem64[stack + frame.bt_sz]
 					t0 += t1
 					mem64[stack + frame.cursor] = t0
 
@@ -931,7 +1279,7 @@ build_bvh:
 					invoke vm.alloc_rw
 					if r0 == 0 then
 						a0 = sc
-						invoke destroy
+						invoke _pt_free_bvh_pool
 						r0 = abi0.REGI_ERR_OOM
 					else
 						mem64[stack + frame.scr_p] = r0
@@ -942,8 +1290,8 @@ build_bvh:
 						while i <u t1 do
 							ip = i
 							ip <<= 6
-							ip += sc
-							ip += PtScene.insts
+							t0 = mem64[stack + frame.ibase]
+							ip += t0
 							a0 = i
 							a1 = 24
 							a0 *= a1
@@ -969,8 +1317,8 @@ build_bvh:
 						while i <u t1 do
 							ip = i
 							ip <<= 6
-							ip += sc
-							ip += PtScene.insts
+							t0 = mem64[stack + frame.ibase]
+							ip += t0
 							t0 = mem32[ip + RayInstance.kind]
 							if t0 == RAY_INST_TRI_MESH then
 								a0 = mem64[ip + RayInstance.body_ptr]
@@ -1167,7 +1515,7 @@ align 4
 add_mesh:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let r0 @ abi.ret0
+		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(inv: u8[96], mat: u64, idx: u64), align 16
@@ -1176,15 +1524,13 @@ add_mesh:
 			mp = a1
 			mem64[stack + frame.mat] = a2
 
-			t0 = mem32[sc + PtScene.inst_count]
-			if t0 >=u PT_MAX_INSTANCES then
+			a0 = sc
+			invoke _pt_alloc_inst
+			if r0 <s 0 then
 				r0 = -1
 			else
-				mem64[stack + frame.idx] = t0
-				ip = t0
-				ip <<= 6
-				ip += sc
-				ip += PtScene.insts
+				mem64[stack + frame.idx] = r0
+				ip = r1
 
 				a0 = ip
 				a1 = 64
@@ -1239,7 +1585,7 @@ align 4
 add_sdf:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-		let r0 @ abi.ret0
+		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(mat: u64, offp: u64, sig: u64, idx: u64, ox: u64, oy: u64, oz: u64), align 16
@@ -1250,15 +1596,13 @@ add_sdf:
 			mem64[stack + frame.offp] = a3
 			mem64[stack + frame.sig] = a4
 
-			t0 = mem32[sc + PtScene.inst_count]
-			if t0 >=u PT_MAX_INSTANCES then
+			a0 = sc
+			invoke _pt_alloc_inst
+			if r0 <s 0 then
 				r0 = -1
 			else
-				mem64[stack + frame.idx] = t0
-				ip = t0
-				ip <<= 6
-				ip += sc
-				ip += PtScene.insts
+				mem64[stack + frame.idx] = r0
+				ip = r1
 
 				a0 = ip
 				a1 = 64
@@ -1374,7 +1718,7 @@ align 4
 add_voxel:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-		let r0 @ abi.ret0
+		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(mat: u64, offp: u64, dim: u64, idx: u64, ox: u64, oy: u64, oz: u64, ext: u64), align 16
@@ -1388,15 +1732,13 @@ add_voxel:
 			end
 			mem64[stack + frame.dim] = a4
 
-			t0 = mem32[sc + PtScene.inst_count]
-			if t0 >=u PT_MAX_INSTANCES then
+			a0 = sc
+			invoke _pt_alloc_inst
+			if r0 <s 0 then
 				r0 = -1
 			else
-				mem64[stack + frame.idx] = t0
-				ip = t0
-				ip <<= 6
-				ip += sc
-				ip += PtScene.insts
+				mem64[stack + frame.idx] = r0
+				ip = r1
 
 				a0 = ip
 				a1 = 64
@@ -1830,6 +2172,11 @@ _pt_hit_tri_one:
 										t0 = mem64[stack + frame.iidx]
 										mem32[best + PtHit.inst_idx] = t0:32
 										mem32[best + PtHit.prim_id] = i:32
+										mem32[best + PtHit.hit_tri] = i:32
+										t0 = mem64[stack + frame.u_b]
+										mem64[best + PtHit.bary_u] = t0
+										t0 = mem64[stack + frame.v_b]
+										mem64[best + PtHit.bary_v] = t0
 										t0 = mem64[stack + frame.mat_id]
 										mem32[best + PtHit.mat_id] = t0:32
 										t0 = 1
@@ -2158,7 +2505,7 @@ _pt_hit_sdf:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(pt: u8[24], iidx: u64, tcur: u64, tend: u64, inv_l: u64, ox: u64, oy: u64, oz: u64, d0: u64, upd: u64, mat_id: u64, inst_p: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(pt: u8[24], iidx: u64, tcur: u64, tend: u64, inv_l: u64, ox: u64, oy: u64, oz: u64, d0: u64, upd: u64, mat_id: u64, inst_p: u64, inside: u64), align 16
 			let ray @ abi.s0, df @ abi.s1, best @ abi.s2, stp @ abi.s3
 			ray = a0
 			mem64[stack + frame.inst_p] = a1
@@ -2171,6 +2518,7 @@ _pt_hit_sdf:
 			mem64[stack + frame.mat_id] = t0
 			t0 = 0
 			mem64[stack + frame.upd] = t0
+			mem64[stack + frame.inside] = t0
 
 			// World->local translation offset & 1/L_max conservative step multiplier
 			a0 = mem32[a1 + RayInstance.off_x]
@@ -2252,8 +2600,26 @@ _pt_hit_sdf:
 				invoke sdf.eval_point
 				mem64[stack + frame.d0] = r0
 
-				// Hit when d <= SDF_TOL (1e-5)
-				a0 := r0
+				// Detect rays starting strictly inside a transmissive SDF solid (d0 < -SDF_TOL -> trace -d0 to back face!)
+				if stp == 0 then
+					a0 := r0
+					invoke fm.neg
+					a0 := r0
+					movi @a1, PT_F64_SDF_TOL
+					invoke fm.cmp_gt
+					if r0 ~= 0 then
+						t0 = 1
+						mem64[stack + frame.inside] = t0
+					end
+				end
+
+				// Effective signed distance along traversal: d_eff = inside ? -d0 : d0; hit when d_eff <= SDF_TOL!
+				t0 = mem64[stack + frame.inside]
+				a0 = mem64[stack + frame.d0]
+				if t0 ~= 0 then
+					invoke fm.neg
+					a0 := r0
+				end
 				movi @a1, PT_F64_SDF_TOL
 				invoke fm.cmp_le
 				if r0 ~= 0 then
@@ -2348,10 +2714,18 @@ _pt_hit_sdf:
 					break
 				end
 
-				// Advance by certified safe step d0 / L_max
+				// Advance by certified safe step |d0| / L_max (min SDF_TOL when inside)
+				t0 = mem64[stack + frame.inside]
 				a0 = mem64[stack + frame.d0]
+				if t0 ~= 0 then
+					invoke fm.neg
+					a0 := r0
+				end
 				a1 = mem64[stack + frame.inv_l]
 				invoke fm.mul
+				a0 := r0
+				movi @a1, PT_F64_SDF_TOL
+				invoke fm.max
 				a0 := r0
 				a1 = mem64[stack + frame.tcur]
 				invoke fm.add
@@ -3011,13 +3385,20 @@ trace_closest:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(rinv: u8[48], stk_id: u32[32], stk_t: u64[32], tmin: u64, ninst: u64, ip: u64, te: u64, tx: u64, sp: u64, lof: u64, cnt: u64, k: u64, tl_e: u64, tr_e: u64, hit_l: u64, hit_r: u64, tnodes: u64, torder: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(rinv: u8[48], stk_id: u32[64], stk_t: u64[64], tmin: u64, ninst: u64, ibase: u64, ip: u64, te: u64, tx: u64, sp: u64, lof: u64, cnt: u64, k: u64, tl_e: u64, tr_e: u64, hit_l: u64, hit_r: u64, tnodes: u64, torder: u64), align 16
 			let sc @ abi.s0, ray @ abi.s1, outh @ abi.s2, i @ abi.s3
 			sc = a0
 			ray = a1
 			mem64[stack + frame.tmin] = a2
 			outh = a4
 			mem64[stack + frame.te] = a3            // stash t_max
+
+			t0 = mem64[sc + PtScene.ext_insts]
+			if t0 == 0 then
+				t0 = sc
+				t0 += PtScene.insts
+			end
+			mem64[stack + frame.ibase] = t0
 
 			a0 = outh
 			a1 = PtHit.SIZE
@@ -3040,8 +3421,8 @@ trace_closest:
 				while i <u t1 do
 					a1 = i
 					a1 <<= 6
-					a1 += sc
-					a1 += PtScene.insts
+					t0 = mem64[stack + frame.ibase]
+					a1 += t0
 					mem64[stack + frame.ip] = a1
 
 					addr_stack @a0, frame.rinv
@@ -3152,8 +3533,8 @@ trace_closest:
 									i = mem32[a2 + a1]      // inst_idx
 									a1 = i
 									a1 <<= 6
-									a1 += sc
-									a1 += PtScene.insts
+									t0 = mem64[stack + frame.ibase]
+									a1 += t0
 									mem64[stack + frame.ip] = a1
 
 									addr_stack @a0, frame.rinv

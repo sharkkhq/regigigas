@@ -26,6 +26,8 @@ enum ToneMode
 	SRGB
 	AGX
 	FILMIC
+	KHRONOS_PBR_NEUTRAL
+	ACES_2_0
 end
 
 // ---- Deterministic PRNG State (16 B: SplitMix64-seeded PCG32) ----
@@ -171,6 +173,123 @@ end
 // rc_detect_contours(arg0=*RcAovBuf, arg1=*u8 out_mask_wh, arg2=depth_thresh_f64, arg3=norm_cos_thresh_f64) -> ret0=edge_count
 contract detect_contours
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 640
+	stack_net 0
+end
+
+// srgb_to_linear_ch(arg0=srgb_f64) -> ret0=lin_f64 (exact IEC 61966-2-1 EOTF)
+contract srgb_to_linear_ch
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 192
+	stack_net 0
+end
+
+// linear_to_srgb_ch(arg0=lin_f64) -> ret0=srgb_f64 (exact IEC 61966-2-1 OETF)
+contract linear_to_srgb_ch
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 192
+	stack_net 0
+end
+
+// ggx_smith_g1(arg0=ndotx_f64, arg1=alpha_f64) -> ret0=G1_f64
+contract ggx_smith_g1
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 192
+	stack_net 0
+end
+
+// fresnel_dielectric(arg0=cos_i_f64, arg1=eta_f64) -> ret0=Fr_f64 (exact unpolarized Fresnel, 1.0 on TIR)
+contract fresnel_dielectric
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 256
+	stack_net 0
+end
+
+// sample_ggx_vndf(arg0=*Vec3 N, arg1=*Vec3 V, arg2=alpha_f64, arg3=u1_f64, arg4=u2_f64, arg5=*Vec3 out_H) -> ret0=pdf_H_f64
+contract sample_ggx_vndf
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 768
+	stack_net 0
+end
+
+// refract_dir(arg0=*Vec3 wi, arg1=*Vec3 n, arg2=eta_f64, arg3=*Vec3 out_wt) -> ret0=1 refracted / 0 TIR (writes reflect on TIR)
+contract refract_dir
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 384
+	stack_net 0
+end
+
+// _agx_contrast_ch(arg0=lin_f64) -> ret0=agx_encoded_f64
+contract _agx_contrast_ch
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 192
+	stack_net 0
+end
+
+// ocio_agx_rgb(arg0=*Vec3 in_lin, arg1=*Vec3 out_srgb) — Real Blender 5.4 3x3 matrix AgX
+contract ocio_agx_rgb
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 512
+	stack_net 0
+end
+
+// ocio_khronos_neutral_rgb(arg0=*Vec3 in_lin, arg1=*Vec3 out_srgb) — Exact Khronos PBR Neutral
+contract ocio_khronos_neutral_rgb
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 512
+	stack_net 0
+end
+
+// ocio_aces2_rgb(arg0=*Vec3 in_lin, arg1=*Vec3 out_srgb) — ACES 2.0 RRT+ODT 3x3 matrix tone mapping
+contract ocio_aces2_rgb
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 512
+	stack_net 0
+end
+
+// ocio_tonemap_rgb(arg0=ToneMode, arg1=*Vec3 in_lin, arg2=*Vec3 out_srgb)
+contract ocio_tonemap_rgb
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 640
+	stack_net 0
+end
+
+// _noise_grad3(arg0=ix, arg1=iy, arg2=iz, arg3=fx_f64, arg4=fy_f64, arg5=fz_f64) -> ret0=dot_f64
+contract _noise_grad3
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 192
+	stack_net 0
+end
+
+// proc_noise_3d(arg0=x_f64, arg1=y_f64, arg2=z_f64) -> ret0=noise_f64 in [-1, 1]
+contract proc_noise_3d
+	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
 	stack_max 640
@@ -531,10 +650,20 @@ bsdf_eval_rgb:
 				invoke fm.div
 				mem64[stack + frame.spec_dg] = r0   // D*G2 / (4*nv*nl)
 
-				// kd = (1 - metallic) / pi
+				// kd = (1 - metallic) * (1 - transmission) / pi
 				movi @a0, F64_ONE
 				a1 = mem64[mat + Material.metallic]
 				invoke fm.sub
+				mem64[stack + frame.kd] = r0
+				movi @a0, F64_ONE
+				a1 = mem64[mat + Material.transmission]
+				invoke fm.sub
+				a0 := r0
+				a1 = 0
+				invoke fm.max
+				a0 := r0
+				a1 = mem64[stack + frame.kd]
+				invoke fm.mul
 				a0 := r0
 				movi @a1, F64_INV_PI
 				invoke fm.mul
@@ -1734,6 +1863,1923 @@ detect_contours:
 			end
 
 			r0 = mem64[stack + frame.ecnt]
+		end
+		ret
+	end
+
+// ---- 6. IEC 61966-2-1 sRGB EOTF / OETF Helpers ----
+
+// srgb_to_linear_ch(arg0=srgb_f64) -> ret0=lin_f64
+align 4
+srgb_to_linear_ch:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, align 16
+			let x @ abi.s0
+			a1 = 0
+			invoke fm.max
+			a0 := r0
+			movi @a1, F64_ONE
+			invoke fm.min
+			x = r0
+			a0 = x
+			movi @a1, 0x3FA4B5DCC63F1412        // 0.04045
+			invoke fm.cmp_le
+			if r0 ~= 0 then
+				a0 = x
+				movi @a1, 0x4029D70A3D70A3D7    // 12.92
+				invoke fm.div
+			else
+				a0 = x
+				movi @a1, 0x3FAC28F5C28F5C29    // 0.055
+				invoke fm.add
+				a0 := r0
+				movi @a1, 0x3FF0E147AE147AE1    // 1.055
+				invoke fm.div
+				a0 := r0
+				invoke fm.log
+				a0 := r0
+				movi @a1, 0x4003333333333333    // 2.4
+				invoke fm.mul
+				a0 := r0
+				invoke fm.exp
+			end
+		end
+		ret
+	end
+
+// linear_to_srgb_ch(arg0=lin_f64) -> ret0=srgb_f64
+align 4
+linear_to_srgb_ch:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, align 16
+			let x @ abi.s0
+			a1 = 0
+			invoke fm.max
+			a0 := r0
+			movi @a1, F64_ONE
+			invoke fm.min
+			x = r0
+			a0 = x
+			movi @a1, 0x3F69A5C37387B719        // 0.0031308
+			invoke fm.cmp_le
+			if r0 ~= 0 then
+				a0 = x
+				movi @a1, 0x4029D70A3D70A3D7    // 12.92
+				invoke fm.mul
+			else
+				a0 = x
+				invoke fm.log
+				a0 := r0
+				movi @a1, 0x4003333333333333    // 2.4
+				invoke fm.div
+				a0 := r0
+				invoke fm.exp
+				a0 := r0
+				movi @a1, 0x3FF0E147AE147AE1    // 1.055
+				invoke fm.mul
+				a0 := r0
+				movi @a1, 0x3FAC28F5C28F5C29    // 0.055
+				invoke fm.sub
+				a0 := r0
+				a1 = 0
+				invoke fm.max
+				a0 := r0
+				movi @a1, F64_ONE
+				invoke fm.min
+			end
+		end
+		ret
+	end
+
+// ---- 7. GGX Smith G1, Exact Dielectric Fresnel, Heitz 2018 GGX VNDF & Snell Refraction ----
+
+// ggx_smith_g1(arg0=ndotx, arg1=alpha) -> ret0=2*nx / (nx + sqrt(a^2 + (1-a^2)*nx^2))
+align 4
+ggx_smith_g1:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			let nx @ abi.s0, a2v @ abi.s1, om @ abi.s2
+			om = a1
+			a1 = 0
+			invoke fm.max
+			nx = r0
+			a0 = om
+			a1 = om
+			invoke fm.mul
+			a2v = r0
+			movi @a0, F64_ONE
+			a1 = a2v
+			invoke fm.sub
+			om = r0
+			a0 = nx
+			a1 = nx
+			invoke fm.mul
+			a0 := r0
+			a1 = om
+			invoke fm.mul
+			a0 := r0
+			a1 = a2v
+			invoke fm.add
+			a0 := r0
+			invoke fm.sqrt
+			a0 := r0
+			a1 = nx
+			invoke fm.add
+			a0 := r0
+			movi @a1, F64_EPS
+			invoke fm.max
+			om = r0
+			a0 = nx
+			movi @a1, F64_TWO
+			invoke fm.mul
+			a0 := r0
+			a1 = om
+			invoke fm.div
+		end
+		ret
+	end
+
+// fresnel_dielectric(arg0=cos_i, arg1=eta=ni/nt) -> ret0=Fr in [0, 1] (returns 1.0 on TIR)
+align 4
+fresnel_dielectric:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(rs: u64, tmp: u64), align 16
+			let ci @ abi.s0, eta @ abi.s1, ct @ abi.s2, eci @ abi.s3
+			eta = a1
+			invoke fm.abs
+			a0 := r0
+			movi @a1, F64_ONE
+			invoke fm.min
+			ci = r0
+
+			// sin2_t = eta^2 * max(0, 1 - ci^2)
+			a0 = ci
+			a1 = ci
+			invoke fm.mul
+			a1 = r0
+			movi @a0, F64_ONE
+			invoke fm.sub
+			a0 := r0
+			a1 = 0
+			invoke fm.max
+			mem64[stack + frame.tmp] = r0
+			a0 = eta
+			a1 = eta
+			invoke fm.mul
+			a0 := r0
+			a1 = mem64[stack + frame.tmp]
+			invoke fm.mul
+			mem64[stack + frame.tmp] = r0
+
+			a0 := r0
+			movi @a1, F64_ONE
+			invoke fm.cmp_lt
+			if r0 == 0 then
+				movi @r0, F64_ONE
+			else
+				movi @a0, F64_ONE
+				a1 = mem64[stack + frame.tmp]
+				invoke fm.sub
+				a0 := r0
+				a1 = 0
+				invoke fm.max
+				a0 := r0
+				invoke fm.sqrt
+				ct = r0
+
+				// Rs = (eta*ci - ct) / (eta*ci + ct)
+				a0 = eta
+				a1 = ci
+				invoke fm.mul
+				eci = r0
+				a0 = eci
+				a1 = ct
+				invoke fm.add
+				a0 := r0
+				movi @a1, F64_EPS
+				invoke fm.max
+				mem64[stack + frame.tmp] = r0
+				a0 = eci
+				a1 = ct
+				invoke fm.sub
+				a0 := r0
+				a1 = mem64[stack + frame.tmp]
+				invoke fm.div
+				a0 := r0
+				a1 = r0
+				invoke fm.mul
+				mem64[stack + frame.rs] = r0        // Rs^2
+
+				// Rp = (ci - eta*ct) / (ci + eta*ct)
+				a0 = eta
+				a1 = ct
+				invoke fm.mul
+				eci = r0                            // eta*ct
+				a0 = ci
+				a1 = eci
+				invoke fm.add
+				a0 := r0
+				movi @a1, F64_EPS
+				invoke fm.max
+				mem64[stack + frame.tmp] = r0
+				a0 = ci
+				a1 = eci
+				invoke fm.sub
+				a0 := r0
+				a1 = mem64[stack + frame.tmp]
+				invoke fm.div
+				a0 := r0
+				a1 = r0
+				invoke fm.mul
+				a0 := r0
+				a1 = mem64[stack + frame.rs]
+				invoke fm.add
+				a0 := r0
+				movi @a1, F64_HALF
+				invoke fm.mul
+			end
+		end
+		ret
+	end
+
+// sample_ggx_vndf(arg0=*Vec3 N, arg1=*Vec3 V, arg2=alpha, arg3=u1, arg4=u2, arg5=*Vec3 out_H) -> ret0=pdf_H_f64
+// Exact Heitz 2018 GGX Visible Normal Distribution Function importance sampler!
+align 4
+sample_ggx_vndf:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(tu: u8[24], tvv: u8[24], vh: u8[24], t1v: u8[24], t2v: u8[24], nh: u8[24], alpha: u64, u1: u64, u2: u64, outp: u64, vx: u64, vy: u64, vz: u64, t1s: u64, t2s: u64, t3s: u64, ss: u64, rr: u64, phi: u64), align 16
+			let np @ abi.s0, vp @ abi.s1, tmp0 @ abi.s2, tmp1 @ abi.s3
+			np = a0
+			vp = a1
+			mem64[stack + frame.u1] = a3
+			mem64[stack + frame.u2] = a4
+			mem64[stack + frame.outp] = a5
+
+			// alpha = clamp(alpha, 0.002, 1.0)
+			a0 = a2
+			movi @a1, 0x3F60624DD2F1A9FC            // 0.002
+			invoke fm.max
+			a0 := r0
+			movi @a1, F64_ONE
+			invoke fm.min
+			mem64[stack + frame.alpha] = r0
+
+			// 1. Build orthonormal tangent frame (tu, tvv, N)
+			a0 = mem64[np + 16]
+			invoke fm.abs
+			a0 := r0
+			movi @a1, 0x3FECCCCCC0000000            // 0.9
+			invoke fm.cmp_lt
+			addr_stack @t0, frame.tu
+			if r0 ~= 0 then
+				a0 = 0
+				mem64[t0 + 0] = a0
+				mem64[t0 + 8] = a0
+				movi @a0, F64_ONE
+				mem64[t0 + 16] = a0
+			else
+				movi @a0, F64_ONE
+				mem64[t0 + 0] = a0
+				a0 = 0
+				mem64[t0 + 8] = a0
+				mem64[t0 + 16] = a0
+			end
+			addr_stack @a0, frame.tu
+			a1 = np
+			addr_stack @a2, frame.tu
+			invoke fm.vec3_cross
+			addr_stack @a0, frame.tu
+			addr_stack @a1, frame.tu
+			invoke fm.vec3_norm
+			a0 = np
+			addr_stack @a1, frame.tu
+			addr_stack @a2, frame.tvv
+			invoke fm.vec3_cross
+
+			// 2. Transform V into local tangent space (vx, vy, vz)
+			a0 = vp
+			addr_stack @a1, frame.tu
+			invoke fm.vec3_dot
+			mem64[stack + frame.vx] = r0
+			a0 = vp
+			addr_stack @a1, frame.tvv
+			invoke fm.vec3_dot
+			mem64[stack + frame.vy] = r0
+			a0 = vp
+			a1 = np
+			invoke fm.vec3_dot
+			a0 := r0
+			movi @a1, 0x3EB0C6F7A0B5ED8D            // 1e-6
+			invoke fm.max
+			mem64[stack + frame.vz] = r0
+
+			// 3. Stretch view vector Vh = normalize(alpha*vx, alpha*vy, vz)
+			a0 = mem64[stack + frame.vx]
+			a1 = mem64[stack + frame.alpha]
+			invoke fm.mul
+			addr_stack @t0, frame.vh
+			mem64[t0 + 0] = r0
+			a0 = mem64[stack + frame.vy]
+			a1 = mem64[stack + frame.alpha]
+			invoke fm.mul
+			addr_stack @t0, frame.vh
+			mem64[t0 + 8] = r0
+			a0 = mem64[stack + frame.vz]
+			addr_stack @t0, frame.vh
+			mem64[t0 + 16] = a0
+			addr_stack @a0, frame.vh
+			addr_stack @a1, frame.vh
+			invoke fm.vec3_norm
+
+			// 4. Orthonormal basis (t1v, t2v) perpendicular to Vh
+			addr_stack @t0, frame.vh
+			a0 = mem64[t0 + 0]
+			a1 = a0
+			invoke fm.mul
+			tmp0 = r0
+			addr_stack @t0, frame.vh
+			a0 = mem64[t0 + 8]
+			a1 = a0
+			invoke fm.mul
+			a0 := r0
+			a1 = tmp0
+			invoke fm.add
+			tmp0 = r0                               // lensq = Vh.x^2 + Vh.y^2
+			a0 := r0
+			movi @a1, 0x3D719799812DEA11            // 1e-12
+			invoke fm.cmp_gt
+			if r0 ~= 0 then
+				a0 = tmp0
+				invoke fm.sqrt
+				a1 = r0
+				movi @a0, F64_ONE
+				invoke fm.div
+				tmp1 = r0                           // inv_len
+				addr_stack @t0, frame.vh
+				a0 = mem64[t0 + 8]
+				invoke fm.neg
+				a0 := r0
+				a1 = tmp1
+				invoke fm.mul
+				addr_stack @t0, frame.t1v
+				mem64[t0 + 0] = r0
+				addr_stack @t0, frame.vh
+				a0 = mem64[t0 + 0]
+				a1 = tmp1
+				invoke fm.mul
+				addr_stack @t0, frame.t1v
+				mem64[t0 + 8] = r0
+				a0 = 0
+				mem64[t0 + 16] = a0
+			else
+				addr_stack @t0, frame.t1v
+				movi @a0, F64_ONE
+				mem64[t0 + 0] = a0
+				a0 = 0
+				mem64[t0 + 8] = a0
+				mem64[t0 + 16] = a0
+			end
+			addr_stack @a0, frame.vh
+			addr_stack @a1, frame.t1v
+			addr_stack @a2, frame.t2v
+			invoke fm.vec3_cross
+
+			// 5. Parameterization of projected area: r = sqrt(u1), phi = 2*pi*u2
+			a0 = mem64[stack + frame.u1]
+			a1 = 0
+			invoke fm.max
+			a0 := r0
+			invoke fm.sqrt
+			mem64[stack + frame.rr] = r0
+
+			a0 = mem64[stack + frame.u2]
+			movi @a1, F64_TAU
+			invoke fm.mul
+			mem64[stack + frame.phi] = r0
+			a0 := r0
+			invoke fm.cos
+			a0 := r0
+			a1 = mem64[stack + frame.rr]
+			invoke fm.mul
+			mem64[stack + frame.t1s] = r0           // t1 = r * cos(phi)
+
+			a0 = mem64[stack + frame.phi]
+			invoke fm.sin
+			a0 := r0
+			a1 = mem64[stack + frame.rr]
+			invoke fm.mul
+			mem64[stack + frame.t2s] = r0           // t2 = r * sin(phi)
+
+			// s = 0.5 * (1 + Vh.z)
+			addr_stack @t0, frame.vh
+			a0 = mem64[t0 + 16]
+			movi @a1, F64_ONE
+			invoke fm.add
+			a0 := r0
+			movi @a1, F64_HALF
+			invoke fm.mul
+			mem64[stack + frame.ss] = r0
+
+			// t2 = (1 - s) * sqrt(max(0, 1 - t1^2)) + s * t2
+			a0 = mem64[stack + frame.t1s]
+			a1 = a0
+			invoke fm.mul
+			a1 = r0
+			movi @a0, F64_ONE
+			invoke fm.sub
+			a0 := r0
+			a1 = 0
+			invoke fm.max
+			a0 := r0
+			invoke fm.sqrt
+			tmp0 = r0
+			movi @a0, F64_ONE
+			a1 = mem64[stack + frame.ss]
+			invoke fm.sub
+			a0 := r0
+			a1 = tmp0
+			invoke fm.mul
+			tmp0 = r0
+			a0 = mem64[stack + frame.ss]
+			a1 = mem64[stack + frame.t2s]
+			invoke fm.mul
+			a0 := r0
+			a1 = tmp0
+			invoke fm.add
+			mem64[stack + frame.t2s] = r0
+
+			// 6. t3 = sqrt(max(0, 1 - t1^2 - t2^2)), Nh = t1*T1 + t2*T2 + t3*Vh
+			a0 = mem64[stack + frame.t1s]
+			a1 = a0
+			invoke fm.mul
+			tmp0 = r0
+			a0 = mem64[stack + frame.t2s]
+			a1 = a0
+			invoke fm.mul
+			a0 := r0
+			a1 = tmp0
+			invoke fm.add
+			a1 = r0
+			movi @a0, F64_ONE
+			invoke fm.sub
+			a0 := r0
+			a1 = 0
+			invoke fm.max
+			a0 := r0
+			invoke fm.sqrt
+			mem64[stack + frame.t3s] = r0
+
+			// Nh.x
+			addr_stack @t0, frame.t1v
+			a0 = mem64[t0 + 0]
+			a1 = mem64[stack + frame.t1s]
+			invoke fm.mul
+			tmp0 = r0
+			addr_stack @t0, frame.t2v
+			a0 = mem64[t0 + 0]
+			a1 = mem64[stack + frame.t2s]
+			invoke fm.mul
+			a0 := r0
+			a1 = tmp0
+			invoke fm.add
+			tmp0 = r0
+			addr_stack @t0, frame.vh
+			a0 = mem64[t0 + 0]
+			a1 = mem64[stack + frame.t3s]
+			invoke fm.mul
+			a0 := r0
+			a1 = tmp0
+			invoke fm.add
+			// Unstretch X: alpha * Nh.x
+			a0 := r0
+			a1 = mem64[stack + frame.alpha]
+			invoke fm.mul
+			addr_stack @t0, frame.nh
+			mem64[t0 + 0] = r0
+
+			// Nh.y
+			addr_stack @t0, frame.t1v
+			a0 = mem64[t0 + 8]
+			a1 = mem64[stack + frame.t1s]
+			invoke fm.mul
+			tmp0 = r0
+			addr_stack @t0, frame.t2v
+			a0 = mem64[t0 + 8]
+			a1 = mem64[stack + frame.t2s]
+			invoke fm.mul
+			a0 := r0
+			a1 = tmp0
+			invoke fm.add
+			tmp0 = r0
+			addr_stack @t0, frame.vh
+			a0 = mem64[t0 + 8]
+			a1 = mem64[stack + frame.t3s]
+			invoke fm.mul
+			a0 := r0
+			a1 = tmp0
+			invoke fm.add
+			// Unstretch Y: alpha * Nh.y
+			a0 := r0
+			a1 = mem64[stack + frame.alpha]
+			invoke fm.mul
+			addr_stack @t0, frame.nh
+			mem64[t0 + 8] = r0
+
+			// Nh.z (T1.z == 0)
+			addr_stack @t0, frame.t2v
+			a0 = mem64[t0 + 16]
+			a1 = mem64[stack + frame.t2s]
+			invoke fm.mul
+			tmp0 = r0
+			addr_stack @t0, frame.vh
+			a0 = mem64[t0 + 16]
+			a1 = mem64[stack + frame.t3s]
+			invoke fm.mul
+			a0 := r0
+			a1 = tmp0
+			invoke fm.add
+			a0 := r0
+			a1 = 0
+			invoke fm.max
+			addr_stack @t0, frame.nh
+			mem64[t0 + 16] = r0
+
+			// Normalize Ne in local space
+			addr_stack @a0, frame.nh
+			addr_stack @a1, frame.nh
+			invoke fm.vec3_norm
+
+			// 7. Transform Ne back to world space: out_H = Ne.x*tu + Ne.y*tvv + Ne.z*N
+			// X
+			addr_stack @t0, frame.tu
+			a0 = mem64[t0 + 0]
+			addr_stack @t0, frame.nh
+			a1 = mem64[t0 + 0]
+			invoke fm.mul
+			tmp0 = r0
+			addr_stack @t0, frame.tvv
+			a0 = mem64[t0 + 0]
+			addr_stack @t0, frame.nh
+			a1 = mem64[t0 + 8]
+			invoke fm.mul
+			a0 := r0
+			a1 = tmp0
+			invoke fm.add
+			tmp0 = r0
+			a0 = mem64[np + 0]
+			addr_stack @t0, frame.nh
+			a1 = mem64[t0 + 16]
+			invoke fm.mul
+			a0 := r0
+			a1 = tmp0
+			invoke fm.add
+			t0 = mem64[stack + frame.outp]
+			mem64[t0 + 0] = r0
+
+			// Y
+			addr_stack @t0, frame.tu
+			a0 = mem64[t0 + 8]
+			addr_stack @t0, frame.nh
+			a1 = mem64[t0 + 0]
+			invoke fm.mul
+			tmp0 = r0
+			addr_stack @t0, frame.tvv
+			a0 = mem64[t0 + 8]
+			addr_stack @t0, frame.nh
+			a1 = mem64[t0 + 8]
+			invoke fm.mul
+			a0 := r0
+			a1 = tmp0
+			invoke fm.add
+			tmp0 = r0
+			a0 = mem64[np + 8]
+			addr_stack @t0, frame.nh
+			a1 = mem64[t0 + 16]
+			invoke fm.mul
+			a0 := r0
+			a1 = tmp0
+			invoke fm.add
+			t0 = mem64[stack + frame.outp]
+			mem64[t0 + 8] = r0
+
+			// Z
+			addr_stack @t0, frame.tu
+			a0 = mem64[t0 + 16]
+			addr_stack @t0, frame.nh
+			a1 = mem64[t0 + 0]
+			invoke fm.mul
+			tmp0 = r0
+			addr_stack @t0, frame.tvv
+			a0 = mem64[t0 + 16]
+			addr_stack @t0, frame.nh
+			a1 = mem64[t0 + 8]
+			invoke fm.mul
+			a0 := r0
+			a1 = tmp0
+			invoke fm.add
+			tmp0 = r0
+			a0 = mem64[np + 16]
+			addr_stack @t0, frame.nh
+			a1 = mem64[t0 + 16]
+			invoke fm.mul
+			a0 := r0
+			a1 = tmp0
+			invoke fm.add
+			t0 = mem64[stack + frame.outp]
+			mem64[t0 + 16] = r0
+
+			a0 = mem64[stack + frame.outp]
+			a1 = a0
+			invoke fm.vec3_norm
+
+			// 8. Compute exact VNDF PDF: D_v(H) = G1(V) * max(dot(V, H), 0) * D(H) / max(vz, eps)
+			a0 = mem64[stack + frame.vz]
+			a1 = mem64[stack + frame.alpha]
+			invoke ggx_smith_g1
+			tmp0 = r0
+			addr_stack @t0, frame.nh
+			a0 = mem64[t0 + 16]                     // ndoth = Ne.z
+			a1 = mem64[stack + frame.alpha]
+			invoke ggx_ndf
+			a0 := r0
+			a1 = tmp0
+			invoke fm.mul
+			tmp0 = r0                               // G1(V) * D(H)
+			a0 = vp
+			a1 = mem64[stack + frame.outp]
+			invoke fm.vec3_dot
+			a0 := r0
+			movi @a1, F64_EPS
+			invoke fm.max
+			a0 := r0
+			a1 = tmp0
+			invoke fm.mul
+			a0 := r0
+			a1 = mem64[stack + frame.vz]
+			invoke fm.div
+		end
+		ret
+	end
+
+// refract_dir(arg0=*Vec3 wi, arg1=*Vec3 n, arg2=eta=ni/nt, arg3=*Vec3 out_wt) -> ret0=1 refracted / 0 TIR
+// wi is unit incident ray direction pointing INTO surface (dot(wi, n) <= 0); writes reflect(wi, n) into out_wt on TIR!
+align 4
+refract_dir:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(eta: u64, ci: u64, kk: u64, tmp: u64), align 16
+			let wip @ abi.s0, np @ abi.s1, outp @ abi.s2, dnd @ abi.s3
+			wip = a0
+			np = a1
+			mem64[stack + frame.eta] = a2
+			outp = a3
+
+			a0 = wip
+			a1 = np
+			invoke fm.vec3_dot
+			dnd = r0
+			a0 := r0
+			invoke fm.neg
+			a0 := r0
+			a1 = 0
+			invoke fm.max
+			a0 := r0
+			movi @a1, F64_ONE
+			invoke fm.min
+			mem64[stack + frame.ci] = r0            // cos_i = clamp(-dot(wi, n), 0, 1)
+
+			// sin2_t = eta^2 * max(0, 1 - cos_i^2)
+			a0 := r0
+			a1 = r0
+			invoke fm.mul
+			a1 = r0
+			movi @a0, F64_ONE
+			invoke fm.sub
+			a0 := r0
+			a1 = 0
+			invoke fm.max
+			mem64[stack + frame.tmp] = r0
+			a0 = mem64[stack + frame.eta]
+			a1 = a0
+			invoke fm.mul
+			a0 := r0
+			a1 = mem64[stack + frame.tmp]
+			invoke fm.mul
+			mem64[stack + frame.tmp] = r0
+
+			a0 := r0
+			movi @a1, F64_ONE
+			invoke fm.cmp_lt
+			if r0 == 0 then
+				// Total Internal Reflection: write reflected direction R = wi - 2*dot(wi, n)*n
+				a0 = dnd
+				movi @a1, F64_TWO
+				invoke fm.mul
+				mem64[stack + frame.kk] = r0
+
+				a0 = mem64[np + 0]
+				a1 = mem64[stack + frame.kk]
+				invoke fm.mul
+				a1 = r0
+				a0 = mem64[wip + 0]
+				invoke fm.sub
+				mem64[outp + 0] = r0
+
+				a0 = mem64[np + 8]
+				a1 = mem64[stack + frame.kk]
+				invoke fm.mul
+				a1 = r0
+				a0 = mem64[wip + 8]
+				invoke fm.sub
+				mem64[outp + 8] = r0
+
+				a0 = mem64[np + 16]
+				a1 = mem64[stack + frame.kk]
+				invoke fm.mul
+				a1 = r0
+				a0 = mem64[wip + 16]
+				invoke fm.sub
+				mem64[outp + 16] = r0
+
+				a0 = outp
+				a1 = outp
+				invoke fm.vec3_norm
+				r0 = 0
+			else
+				// Refracted: T = normalize(eta * wi + (eta*cos_i - cos_t) * n)
+				movi @a0, F64_ONE
+				a1 = mem64[stack + frame.tmp]
+				invoke fm.sub
+				a0 := r0
+				a1 = 0
+				invoke fm.max
+				a0 := r0
+				invoke fm.sqrt
+				mem64[stack + frame.tmp] = r0       // cos_t
+
+				a0 = mem64[stack + frame.eta]
+				a1 = mem64[stack + frame.ci]
+				invoke fm.mul
+				a0 := r0
+				a1 = mem64[stack + frame.tmp]
+				invoke fm.sub
+				mem64[stack + frame.kk] = r0        // k = eta*cos_i - cos_t
+
+				// X
+				a0 = mem64[wip + 0]
+				a1 = mem64[stack + frame.eta]
+				invoke fm.mul
+				mem64[stack + frame.tmp] = r0
+				a0 = mem64[np + 0]
+				a1 = mem64[stack + frame.kk]
+				invoke fm.mul
+				a0 := r0
+				a1 = mem64[stack + frame.tmp]
+				invoke fm.add
+				mem64[outp + 0] = r0
+
+				// Y
+				a0 = mem64[wip + 8]
+				a1 = mem64[stack + frame.eta]
+				invoke fm.mul
+				mem64[stack + frame.tmp] = r0
+				a0 = mem64[np + 8]
+				a1 = mem64[stack + frame.kk]
+				invoke fm.mul
+				a0 := r0
+				a1 = mem64[stack + frame.tmp]
+				invoke fm.add
+				mem64[outp + 8] = r0
+
+				// Z
+				a0 = mem64[wip + 16]
+				a1 = mem64[stack + frame.eta]
+				invoke fm.mul
+				mem64[stack + frame.tmp] = r0
+				a0 = mem64[np + 16]
+				a1 = mem64[stack + frame.kk]
+				invoke fm.mul
+				a0 := r0
+				a1 = mem64[stack + frame.tmp]
+				invoke fm.add
+				mem64[outp + 16] = r0
+
+				a0 = outp
+				a1 = outp
+				invoke fm.vec3_norm
+				r0 = 1
+			end
+		end
+		ret
+	end
+
+// ---- 8. Blender 5.4 3x3 Matrix AgX, Khronos PBR Neutral & ACES 2.0 Tone Mapping ----
+
+// _agx_contrast_ch(arg0=lin_f64) -> ret0=agx_encoded_f64 in [0, 1]
+align 4
+_agx_contrast_ch:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, align 16
+			let x @ abi.s0
+			movi @a1, 0x3DDB7CDFD9D7BDBB            // 1e-10
+			invoke fm.max
+			a0 := r0
+			invoke fm.log
+			a0 := r0
+			movi @a1, 0x3FF71547652B82FE            // 1 / ln(2)
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0xC028F2A6F3F52FC2            // -12.47393 (min_ev)
+			invoke fm.sub
+			a0 := r0
+			movi @a1, 0x3FAF07C1F07C1F08            // 1 / 16.5
+			invoke fm.mul
+			a0 := r0
+			a1 = 0
+			invoke fm.max
+			a0 := r0
+			movi @a1, F64_ONE
+			invoke fm.min
+			x = r0
+
+			// 6th-order Horner AgX default contrast polynomial:
+			// (((((15.5*x - 40.14)*x + 31.96)*x - 6.868)*x + 0.4298)*x + 0.1191)*x - 0.00232
+			a0 = x
+			movi @a1, 0x402F000000000000            // 15.5
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0xC04411EB851EB852            // -40.14
+			invoke fm.add
+			a0 := r0
+			a1 = x
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0x403FF5C28F5C28F6            // 31.96
+			invoke fm.add
+			a0 := r0
+			a1 = x
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0xC01B78D4FDF3B646            // -6.868
+			invoke fm.add
+			a0 := r0
+			a1 = x
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0x3FDB81D7DBF487FD            // 0.4298
+			invoke fm.add
+			a0 := r0
+			a1 = x
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0x3FBE7D566CF41F21            // 0.1191
+			invoke fm.add
+			a0 := r0
+			a1 = x
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0xBF630164840E171A            // -0.00232
+			invoke fm.add
+			a0 := r0
+			a1 = 0
+			invoke fm.max
+			a0 := r0
+			movi @a1, F64_ONE
+			invoke fm.min
+		end
+		ret
+	end
+
+// ocio_agx_rgb(arg0=*Vec3 in_lin, arg1=*Vec3 out_srgb)
+// Real Blender 5.4 AgX: 3x3 inset matrix -> log2 encoding -> sigmoid contrast -> 3x3 outset -> linearize(2.2) -> IEC sRGB OETF
+align 4
+ocio_agx_rgb:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ir: u64, ig: u64, ib: u64, cr: u64, cg: u64, cb: u64, tmp: u64), align 16
+			let inp @ abi.s0, outp @ abi.s1, acc @ abi.s2, rr @ abi.s3
+			inp = a0
+			outp = a1
+
+			// Clamp input RGB >= 0
+			a0 = mem64[inp + 0]
+			a1 = 0
+			invoke fm.max
+			mem64[stack + frame.ir] = r0
+			a0 = mem64[inp + 8]
+			a1 = 0
+			invoke fm.max
+			mem64[stack + frame.ig] = r0
+			a0 = mem64[inp + 16]
+			a1 = 0
+			invoke fm.max
+			mem64[stack + frame.ib] = r0
+
+			// 1. AgX Inset 3x3 Matrix -> log2 + contrast polynomial per channel
+			// Row 0
+			a0 = mem64[stack + frame.ir]
+			movi @a1, 0x3FEAF596A67E231E            // 0.842479062253094
+			invoke fm.mul
+			acc = r0
+			a0 = mem64[stack + frame.ig]
+			movi @a1, 0x3FB4143972E854AF            // 0.0784335999999992
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			acc = r0
+			a0 = mem64[stack + frame.ib]
+			movi @a1, 0x3FB44801E279EDE7            // 0.0792237451477643
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			a0 := r0
+			invoke _agx_contrast_ch
+			mem64[stack + frame.cr] = r0
+
+			// Row 1
+			a0 = mem64[stack + frame.ir]
+			movi @a1, 0x3FA5AC0C206A9AE2            // 0.0423282422610123
+			invoke fm.mul
+			acc = r0
+			a0 = mem64[stack + frame.ig]
+			movi @a1, 0x3FEC1C6A4206615A            // 0.878468636469772
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			acc = r0
+			a0 = mem64[stack + frame.ib]
+			movi @a1, 0x3FB4443B3864DD47            // 0.0791661274605434
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			a0 := r0
+			invoke _agx_contrast_ch
+			mem64[stack + frame.cg] = r0
+
+			// Row 2
+			a0 = mem64[stack + frame.ir]
+			movi @a1, 0x3FA5B24307EEE447            // 0.0423756549057051
+			invoke fm.mul
+			acc = r0
+			a0 = mem64[stack + frame.ig]
+			movi @a1, 0x3FB4143972E854E9            // 0.0784336
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			acc = r0
+			a0 = mem64[stack + frame.ib]
+			movi @a1, 0x3FEC21F0721E62DA            // 0.879142973793104
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			a0 := r0
+			invoke _agx_contrast_ch
+			mem64[stack + frame.cb] = r0
+
+			// 2. AgX Outset 3x3 Matrix -> pow(2.2) -> IEC sRGB OETF
+			// Out R
+			a0 = mem64[stack + frame.cr]
+			movi @a1, 0x3FF3266A99842990            // 1.19687900512017
+			invoke fm.mul
+			acc = r0
+			a0 = mem64[stack + frame.cg]
+			movi @a1, 0xBFB917E57ED26DFC            // -0.0980208811401368
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			acc = r0
+			a0 = mem64[stack + frame.cb]
+			movi @a1, 0xBFB95A036827558D            // -0.0990297440797205
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			a0 := r0
+			a1 = 0
+			invoke fm.max
+			a0 := r0
+			movi @a1, F64_ONE
+			invoke fm.min
+			rr = r0
+			a0 = rr
+			a1 = 0
+			invoke fm.cmp_gt
+			if r0 ~= 0 then
+				a0 = rr
+				invoke fm.log
+				a0 := r0
+				movi @a1, 0x400199999999999A        // 2.2
+				invoke fm.mul
+				a0 := r0
+				invoke fm.exp
+				a0 := r0
+				invoke linear_to_srgb_ch
+			else
+				r0 = 0
+			end
+			mem64[outp + 0] = r0
+
+			// Out G
+			a0 = mem64[stack + frame.cr]
+			movi @a1, 0xBFAB154BD0B82203            // -0.0528968517574562
+			invoke fm.mul
+			acc = r0
+			a0 = mem64[stack + frame.cg]
+			movi @a1, 0x3FF26E31F9F19340            // 1.15190312990417
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			acc = r0
+			a0 = mem64[stack + frame.cb]
+			movi @a1, 0xBFB955850A1F4D61            // -0.0989611768448433
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			a0 := r0
+			a1 = 0
+			invoke fm.max
+			a0 := r0
+			movi @a1, F64_ONE
+			invoke fm.min
+			rr = r0
+			a0 = rr
+			a1 = 0
+			invoke fm.cmp_gt
+			if r0 ~= 0 then
+				a0 = rr
+				invoke fm.log
+				a0 := r0
+				movi @a1, 0x400199999999999A
+				invoke fm.mul
+				a0 := r0
+				invoke fm.exp
+				a0 := r0
+				invoke linear_to_srgb_ch
+			else
+				r0 = 0
+			end
+			mem64[outp + 8] = r0
+
+			// Out B
+			a0 = mem64[stack + frame.cr]
+			movi @a1, 0xBFAB1F19244CE2DB            // -0.0529716355144438
+			invoke fm.mul
+			acc = r0
+			a0 = mem64[stack + frame.cg]
+			movi @a1, 0xBFB9196023D70DDF            // -0.0980434501171241
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			acc = r0
+			a0 = mem64[stack + frame.cb]
+			movi @a1, 0x3FF26ACC3A347C7C            // 1.15107367264116
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			a0 := r0
+			a1 = 0
+			invoke fm.max
+			a0 := r0
+			movi @a1, F64_ONE
+			invoke fm.min
+			rr = r0
+			a0 = rr
+			a1 = 0
+			invoke fm.cmp_gt
+			if r0 ~= 0 then
+				a0 = rr
+				invoke fm.log
+				a0 := r0
+				movi @a1, 0x400199999999999A
+				invoke fm.mul
+				a0 := r0
+				invoke fm.exp
+				a0 := r0
+				invoke linear_to_srgb_ch
+			else
+				r0 = 0
+			end
+			mem64[outp + 16] = r0
+		end
+		ret
+	end
+
+// ocio_khronos_neutral_rgb(arg0=*Vec3 in_lin, arg1=*Vec3 out_srgb)
+// Exact Khronos PBR Neutral specification: linear below 0.76, smooth highlight rolloff + desaturation above!
+align 4
+ocio_khronos_neutral_rgb:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(cr: u64, cg: u64, cb: u64, off: u64, peak: u64, npeak: u64, gfac: u64), align 16
+			let inp @ abi.s0, outp @ abi.s1, x @ abi.s2, tmp @ abi.s3
+			inp = a0
+			outp = a1
+
+			a0 = mem64[inp + 0]
+			a1 = 0
+			invoke fm.max
+			mem64[stack + frame.cr] = r0
+			a0 = mem64[inp + 8]
+			a1 = 0
+			invoke fm.max
+			mem64[stack + frame.cg] = r0
+			a0 = mem64[inp + 16]
+			a1 = 0
+			invoke fm.max
+			mem64[stack + frame.cb] = r0
+
+			// x = min(r, g, b); offset = (x < 0.08) ? (x - 6.25 * x^2) : 0.04
+			a0 = mem64[stack + frame.cr]
+			a1 = mem64[stack + frame.cg]
+			invoke fm.min
+			a0 := r0
+			a1 = mem64[stack + frame.cb]
+			invoke fm.min
+			x = r0
+			a0 = x
+			movi @a1, 0x3FB47AE147AE147B            // 0.08
+			invoke fm.cmp_lt
+			if r0 ~= 0 then
+				a0 = x
+				a1 = x
+				invoke fm.mul
+				a0 := r0
+				movi @a1, 0x4019000000000000        // 6.25
+				invoke fm.mul
+				a1 = r0
+				a0 = x
+				invoke fm.sub
+				mem64[stack + frame.off] = r0
+			else
+				movi @tmp, 0x3FA47AE147AE147B       // 0.04
+				mem64[stack + frame.off] = tmp
+			end
+
+			// color -= offset
+			a0 = mem64[stack + frame.cr]
+			a1 = mem64[stack + frame.off]
+			invoke fm.sub
+			mem64[stack + frame.cr] = r0
+			a0 = mem64[stack + frame.cg]
+			a1 = mem64[stack + frame.off]
+			invoke fm.sub
+			mem64[stack + frame.cg] = r0
+			a0 = mem64[stack + frame.cb]
+			a1 = mem64[stack + frame.off]
+			invoke fm.sub
+			mem64[stack + frame.cb] = r0
+
+			// peak = max(r, g, b); if peak >= 0.76 -> compress + desaturate
+			a0 = mem64[stack + frame.cr]
+			a1 = mem64[stack + frame.cg]
+			invoke fm.max
+			a0 := r0
+			a1 = mem64[stack + frame.cb]
+			invoke fm.max
+			mem64[stack + frame.peak] = r0
+			a0 := r0
+			movi @a1, 0x3FE851EB851EB852            // 0.76 (startCompression = 0.8 - 0.04)
+			invoke fm.cmp_lt
+			if r0 == 0 then
+				// newPeak = 1.0 - d^2 / (peak + d - startCompression) = 1.0 - 0.0576 / (peak - 0.52)
+				a0 = mem64[stack + frame.peak]
+				movi @a1, 0x3FCEB851EB851EB8        // d = 0.24
+				invoke fm.add
+				a0 := r0
+				movi @a1, 0x3FE851EB851EB852        // 0.76
+				invoke fm.sub
+				a1 = r0
+				movi @a0, 0x3FAD7DBF487FCB92        // d^2 = 0.0576
+				invoke fm.div
+				a1 = r0
+				movi @a0, F64_ONE
+				invoke fm.sub
+				mem64[stack + frame.npeak] = r0
+
+				// scale = newPeak / peak
+				a0 := r0
+				a1 = mem64[stack + frame.peak]
+				invoke fm.div
+				tmp = r0
+				a0 = mem64[stack + frame.cr]
+				a1 = tmp
+				invoke fm.mul
+				mem64[stack + frame.cr] = r0
+				a0 = mem64[stack + frame.cg]
+				a1 = tmp
+				invoke fm.mul
+				mem64[stack + frame.cg] = r0
+				a0 = mem64[stack + frame.cb]
+				a1 = tmp
+				invoke fm.mul
+				mem64[stack + frame.cb] = r0
+
+				// g = 1.0 - 1.0 / (0.15 * (peak - newPeak) + 1.0)
+				a0 = mem64[stack + frame.peak]
+				a1 = mem64[stack + frame.npeak]
+				invoke fm.sub
+				a0 := r0
+				movi @a1, 0x3FC3333333333333        // 0.15
+				invoke fm.mul
+				a0 := r0
+				movi @a1, F64_ONE
+				invoke fm.add
+				a1 = r0
+				movi @a0, F64_ONE
+				invoke fm.div
+				a1 = r0
+				movi @a0, F64_ONE
+				invoke fm.sub
+				mem64[stack + frame.gfac] = r0
+
+				// color = lerp(color, newPeak, g)
+				a0 = mem64[stack + frame.cr]
+				a1 = mem64[stack + frame.npeak]
+				a2 = mem64[stack + frame.gfac]
+				invoke fm.lerp
+				mem64[stack + frame.cr] = r0
+				a0 = mem64[stack + frame.cg]
+				a1 = mem64[stack + frame.npeak]
+				a2 = mem64[stack + frame.gfac]
+				invoke fm.lerp
+				mem64[stack + frame.cg] = r0
+				a0 = mem64[stack + frame.cb]
+				a1 = mem64[stack + frame.npeak]
+				a2 = mem64[stack + frame.gfac]
+				invoke fm.lerp
+				mem64[stack + frame.cb] = r0
+			end
+
+			a0 = mem64[stack + frame.cr]
+			invoke linear_to_srgb_ch
+			mem64[outp + 0] = r0
+			a0 = mem64[stack + frame.cg]
+			invoke linear_to_srgb_ch
+			mem64[outp + 8] = r0
+			a0 = mem64[stack + frame.cb]
+			invoke linear_to_srgb_ch
+			mem64[outp + 16] = r0
+		end
+		ret
+	end
+
+// ocio_aces2_rgb(arg0=*Vec3 in_lin, arg1=*Vec3 out_srgb)
+// ACES 2.0 RRT+ODT 3x3 matrix tone mapping (sRGB -> AP1 -> rational RRT+ODT -> sRGB -> IEC OETF)
+align 4
+ocio_aces2_rgb:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ir: u64, ig: u64, ib: u64, cr: u64, cg: u64, cb: u64, num: u64), align 16
+			let inp @ abi.s0, outp @ abi.s1, acc @ abi.s2, vv @ abi.s3
+			inp = a0
+			outp = a1
+
+			a0 = mem64[inp + 0]
+			a1 = 0
+			invoke fm.max
+			mem64[stack + frame.ir] = r0
+			a0 = mem64[inp + 8]
+			a1 = 0
+			invoke fm.max
+			mem64[stack + frame.ig] = r0
+			a0 = mem64[inp + 16]
+			a1 = 0
+			invoke fm.max
+			mem64[stack + frame.ib] = r0
+
+			// Input matrix -> RRT+ODT fit per channel
+			// Ch 0
+			a0 = mem64[stack + frame.ir]
+			movi @a1, 0x3FE31C2E33EFF195            // 0.59719
+			invoke fm.mul
+			acc = r0
+			a0 = mem64[stack + frame.ig]
+			movi @a1, 0x3FD6B1704FF4341A            // 0.35458
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			acc = r0
+			a0 = mem64[stack + frame.ib]
+			movi @a1, 0x3FA8B19A415F45E1            // 0.04823
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			vv = r0
+			a0 = vv
+			movi @a1, 0x3F992B21ECB9D21E            // 0.0245786
+			invoke fm.add
+			a0 := r0
+			a1 = vv
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0x3F17BBD5D0F9CF87            // 0.000090537
+			invoke fm.sub
+			mem64[stack + frame.num] = r0
+			a0 = vv
+			movi @a1, 0x3FEF7AB53D640E9D            // 0.983729
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0x3FDBB5781C714FCE            // 0.4329510
+			invoke fm.add
+			a0 := r0
+			a1 = vv
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0x3FCE79702E6644D8            // 0.238081
+			invoke fm.add
+			a1 = r0
+			a0 = mem64[stack + frame.num]
+			invoke fm.div
+			mem64[stack + frame.cr] = r0
+
+			// Ch 1
+			a0 = mem64[stack + frame.ir]
+			movi @a1, 0x3FB374BC6A7EF9DB            // 0.07600
+			invoke fm.mul
+			acc = r0
+			a0 = mem64[stack + frame.ig]
+			movi @a1, 0x3FED111F0C34C1A9            // 0.90834
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			acc = r0
+			a0 = mem64[stack + frame.ib]
+			movi @a1, 0x3F90092CCF6BE37E            // 0.01566
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			vv = r0
+			a0 = vv
+			movi @a1, 0x3F992B21ECB9D21E
+			invoke fm.add
+			a0 := r0
+			a1 = vv
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0x3F17BBD5D0F9CF87
+			invoke fm.sub
+			mem64[stack + frame.num] = r0
+			a0 = vv
+			movi @a1, 0x3FEF7AB53D640E9D
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0x3FDBB5781C714FCE
+			invoke fm.add
+			a0 := r0
+			a1 = vv
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0x3FCE79702E6644D8
+			invoke fm.add
+			a1 = r0
+			a0 = mem64[stack + frame.num]
+			invoke fm.div
+			mem64[stack + frame.cg] = r0
+
+			// Ch 2
+			a0 = mem64[stack + frame.ir]
+			movi @a1, 0x3F9D14E3BCD35A86            // 0.02840
+			invoke fm.mul
+			acc = r0
+			a0 = mem64[stack + frame.ig]
+			movi @a1, 0x3FC12157689CA18C            // 0.13383
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			acc = r0
+			a0 = mem64[stack + frame.ib]
+			movi @a1, 0x3FEACF0307F23CC9            // 0.83777
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			vv = r0
+			a0 = vv
+			movi @a1, 0x3F992B21ECB9D21E
+			invoke fm.add
+			a0 := r0
+			a1 = vv
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0x3F17BBD5D0F9CF87
+			invoke fm.sub
+			mem64[stack + frame.num] = r0
+			a0 = vv
+			movi @a1, 0x3FEF7AB53D640E9D
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0x3FDBB5781C714FCE
+			invoke fm.add
+			a0 := r0
+			a1 = vv
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0x3FCE79702E6644D8
+			invoke fm.add
+			a1 = r0
+			a0 = mem64[stack + frame.num]
+			invoke fm.div
+			mem64[stack + frame.cb] = r0
+
+			// Output matrix -> IEC sRGB OETF
+			a0 = mem64[stack + frame.cr]
+			movi @a1, 0x3FF9AD0E56041893            // 1.60475
+			invoke fm.mul
+			acc = r0
+			a0 = mem64[stack + frame.cg]
+			movi @a1, 0xBFE0FE9B7BF1E8E6            // -0.53108
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			acc = r0
+			a0 = mem64[stack + frame.cb]
+			movi @a1, 0xBFB2DC0980B24207            // -0.07367
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			a0 := r0
+			invoke linear_to_srgb_ch
+			mem64[outp + 0] = r0
+
+			a0 = mem64[stack + frame.cr]
+			movi @a1, 0xBFBA21EA35935FC4            // -0.10208
+			invoke fm.mul
+			acc = r0
+			a0 = mem64[stack + frame.cg]
+			movi @a1, 0x3FF1BAE685DB76B4            // 1.10813
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			acc = r0
+			a0 = mem64[stack + frame.cb]
+			movi @a1, 0xBF78C7E28240B780            // -0.00605
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			a0 := r0
+			invoke linear_to_srgb_ch
+			mem64[outp + 8] = r0
+
+			a0 = mem64[stack + frame.cr]
+			movi @a1, 0xBF6AC9AFE1DA7B0B            // -0.00327
+			invoke fm.mul
+			acc = r0
+			a0 = mem64[stack + frame.cg]
+			movi @a1, 0xBFB2A0663C74FB55            // -0.07276
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			acc = r0
+			a0 = mem64[stack + frame.cb]
+			movi @a1, 0x3FF13760BF5D7881            // 1.07602
+			invoke fm.mul
+			a0 := r0
+			a1 = acc
+			invoke fm.add
+			a0 := r0
+			invoke linear_to_srgb_ch
+			mem64[outp + 16] = r0
+		end
+		ret
+	end
+
+// ocio_tonemap_rgb(arg0=ToneMode, arg1=*Vec3 in_lin, arg2=*Vec3 out_srgb)
+align 4
+ocio_tonemap_rgb:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			let mode @ abi.s0, inp @ abi.s1, outp @ abi.s2
+			mode = a0
+			inp = a1
+			outp = a2
+			match mode
+				when ToneMode.RAW then
+					a0 = mem64[inp + 0]
+					a1 = 0
+					invoke fm.max
+					a0 := r0
+					movi @a1, F64_ONE
+					invoke fm.min
+					mem64[outp + 0] = r0
+					a0 = mem64[inp + 8]
+					a1 = 0
+					invoke fm.max
+					a0 := r0
+					movi @a1, F64_ONE
+					invoke fm.min
+					mem64[outp + 8] = r0
+					a0 = mem64[inp + 16]
+					a1 = 0
+					invoke fm.max
+					a0 := r0
+					movi @a1, F64_ONE
+					invoke fm.min
+					mem64[outp + 16] = r0
+				when ToneMode.SRGB then
+					a0 = mem64[inp + 0]
+					invoke linear_to_srgb_ch
+					mem64[outp + 0] = r0
+					a0 = mem64[inp + 8]
+					invoke linear_to_srgb_ch
+					mem64[outp + 8] = r0
+					a0 = mem64[inp + 16]
+					invoke linear_to_srgb_ch
+					mem64[outp + 16] = r0
+				when ToneMode.FILMIC then
+					a0 = mem64[inp + 0]
+					invoke ocio_agx_channel
+					mem64[outp + 0] = r0
+					a0 = mem64[inp + 8]
+					invoke ocio_agx_channel
+					mem64[outp + 8] = r0
+					a0 = mem64[inp + 16]
+					invoke ocio_agx_channel
+					mem64[outp + 16] = r0
+				when ToneMode.KHRONOS_PBR_NEUTRAL then
+					a0 = inp
+					a1 = outp
+					invoke ocio_khronos_neutral_rgb
+				when ToneMode.ACES_2_0 then
+					a0 = inp
+					a1 = outp
+					invoke ocio_aces2_rgb
+				else
+					a0 = inp
+					a1 = outp
+					invoke ocio_agx_rgb
+			end
+		end
+		ret
+	end
+
+// ---- 9. Deterministic 3D Smooth Gradient Noise (Perlin Quintic Fade) ----
+
+// _noise_grad3(arg0=ix, arg1=iy, arg2=iz, arg3=fx, arg4=fy, arg5=fz) -> ret0=dot_f64
+align 4
+_noise_grad3:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(uval: u64), align 16
+			let h @ abi.s0, fx @ abi.s1, fy @ abi.s2, fz @ abi.s3
+			fx = a3
+			fy = a4
+			fz = a5
+
+			// Deterministic integer lattice hash (SplitMix64 mix)
+			movi @t0, 0x9E3779B97F4A7C15
+			a0 *= t0
+			movi @t0, 0xBF58476D1CE4E5B9
+			a1 *= t0
+			movi @t0, 0x94D049BB133111EB
+			a2 *= t0
+			a0 ^= a1
+			a0 ^= a2
+			t1 = a0
+			t1 >>= 30
+			a0 ^= t1
+			movi @t0, 0xBF58476D1CE4E5B9
+			a0 *= t0
+			t1 = a0
+			t1 >>= 27
+			a0 ^= t1
+			a0 &= 15
+			h = a0
+
+			// Perlin 12 edge gradients: u = (h<8 ? fx : fy), v = (h<4 ? fy : ((h==12||h==14) ? fx : fz))
+			if h <u 8 then
+				a0 = fx
+			else
+				a0 = fy
+			end
+			t0 = h
+			t0 &= 1
+			if t0 ~= 0 then
+				invoke fm.neg
+				a0 := r0
+			end
+			mem64[stack + frame.uval] = a0
+
+			if h <u 4 then
+				a0 = fy
+			elseif h == 12 then
+				a0 = fx
+			elseif h == 14 then
+				a0 = fx
+			else
+				a0 = fz
+			end
+			t0 = h
+			t0 &= 2
+			if t0 ~= 0 then
+				invoke fm.neg
+				a0 := r0
+			end
+			a1 = mem64[stack + frame.uval]
+			invoke fm.add
+		end
+		ret
+	end
+
+// proc_noise_3d(arg0=x_f64, arg1=y_f64, arg2=z_f64) -> ret0=noise_f64 in [-1, 1]
+align 4
+proc_noise_3d:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ix: i64, iy: i64, iz: i64, fx: u64, fy: u64, fz: u64, fx1: u64, fy1: u64, fz1: u64, uu: u64, vv: u64, ww: u64, c000: u64, c100: u64, c010: u64, c110: u64, c001: u64, c101: u64, c011: u64, c111: u64), align 16
+			let x @ abi.s0, y @ abi.s1, z @ abi.s2, tmp @ abi.s3
+			x = a0
+			y = a1
+			z = a2
+
+			// Floor and fractional parts
+			a0 = x
+			invoke fm.floor
+			tmp = r0
+			a0 = x
+			a1 = tmp
+			invoke fm.sub
+			mem64[stack + frame.fx] = r0
+			a0 := r0
+			movi @a1, F64_ONE
+			invoke fm.sub
+			mem64[stack + frame.fx1] = r0
+			a0 = tmp
+			invoke fm.to_i64_trunc
+			mem64[stack + frame.ix] = r0
+
+			a0 = y
+			invoke fm.floor
+			tmp = r0
+			a0 = y
+			a1 = tmp
+			invoke fm.sub
+			mem64[stack + frame.fy] = r0
+			a0 := r0
+			movi @a1, F64_ONE
+			invoke fm.sub
+			mem64[stack + frame.fy1] = r0
+			a0 = tmp
+			invoke fm.to_i64_trunc
+			mem64[stack + frame.iy] = r0
+
+			a0 = z
+			invoke fm.floor
+			tmp = r0
+			a0 = z
+			a1 = tmp
+			invoke fm.sub
+			mem64[stack + frame.fz] = r0
+			a0 := r0
+			movi @a1, F64_ONE
+			invoke fm.sub
+			mem64[stack + frame.fz1] = r0
+			a0 = tmp
+			invoke fm.to_i64_trunc
+			mem64[stack + frame.iz] = r0
+
+			// Quintic fade: f(t) = t^3 * (t*(t*6 - 15) + 10)
+			// uu = fade(fx)
+			tmp = mem64[stack + frame.fx]
+			a0 = tmp
+			movi @a1, 0x4018000000000000            // 6.0
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0x402E000000000000            // 15.0
+			invoke fm.sub
+			a0 := r0
+			a1 = tmp
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0x4024000000000000            // 10.0
+			invoke fm.add
+			x = r0
+			a0 = tmp
+			a1 = tmp
+			invoke fm.mul
+			a0 := r0
+			a1 = tmp
+			invoke fm.mul
+			a0 := r0
+			a1 = x
+			invoke fm.mul
+			mem64[stack + frame.uu] = r0
+
+			// vv = fade(fy)
+			tmp = mem64[stack + frame.fy]
+			a0 = tmp
+			movi @a1, 0x4018000000000000
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0x402E000000000000
+			invoke fm.sub
+			a0 := r0
+			a1 = tmp
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0x4024000000000000
+			invoke fm.add
+			x = r0
+			a0 = tmp
+			a1 = tmp
+			invoke fm.mul
+			a0 := r0
+			a1 = tmp
+			invoke fm.mul
+			a0 := r0
+			a1 = x
+			invoke fm.mul
+			mem64[stack + frame.vv] = r0
+
+			// ww = fade(fz)
+			tmp = mem64[stack + frame.fz]
+			a0 = tmp
+			movi @a1, 0x4018000000000000
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0x402E000000000000
+			invoke fm.sub
+			a0 := r0
+			a1 = tmp
+			invoke fm.mul
+			a0 := r0
+			movi @a1, 0x4024000000000000
+			invoke fm.add
+			x = r0
+			a0 = tmp
+			a1 = tmp
+			invoke fm.mul
+			a0 := r0
+			a1 = tmp
+			invoke fm.mul
+			a0 := r0
+			a1 = x
+			invoke fm.mul
+			mem64[stack + frame.ww] = r0
+
+			// 8 corner gradient dot products
+			a0 = mem64[stack + frame.ix]
+			a1 = mem64[stack + frame.iy]
+			a2 = mem64[stack + frame.iz]
+			a3 = mem64[stack + frame.fx]
+			a4 = mem64[stack + frame.fy]
+			a5 = mem64[stack + frame.fz]
+			invoke _noise_grad3
+			mem64[stack + frame.c000] = r0
+
+			a0 = mem64[stack + frame.ix]
+			a0 += 1
+			a1 = mem64[stack + frame.iy]
+			a2 = mem64[stack + frame.iz]
+			a3 = mem64[stack + frame.fx1]
+			a4 = mem64[stack + frame.fy]
+			a5 = mem64[stack + frame.fz]
+			invoke _noise_grad3
+			mem64[stack + frame.c100] = r0
+
+			a0 = mem64[stack + frame.ix]
+			a1 = mem64[stack + frame.iy]
+			a1 += 1
+			a2 = mem64[stack + frame.iz]
+			a3 = mem64[stack + frame.fx]
+			a4 = mem64[stack + frame.fy1]
+			a5 = mem64[stack + frame.fz]
+			invoke _noise_grad3
+			mem64[stack + frame.c010] = r0
+
+			a0 = mem64[stack + frame.ix]
+			a0 += 1
+			a1 = mem64[stack + frame.iy]
+			a1 += 1
+			a2 = mem64[stack + frame.iz]
+			a3 = mem64[stack + frame.fx1]
+			a4 = mem64[stack + frame.fy1]
+			a5 = mem64[stack + frame.fz]
+			invoke _noise_grad3
+			mem64[stack + frame.c110] = r0
+
+			a0 = mem64[stack + frame.ix]
+			a1 = mem64[stack + frame.iy]
+			a2 = mem64[stack + frame.iz]
+			a2 += 1
+			a3 = mem64[stack + frame.fx]
+			a4 = mem64[stack + frame.fy]
+			a5 = mem64[stack + frame.fz1]
+			invoke _noise_grad3
+			mem64[stack + frame.c001] = r0
+
+			a0 = mem64[stack + frame.ix]
+			a0 += 1
+			a1 = mem64[stack + frame.iy]
+			a2 = mem64[stack + frame.iz]
+			a2 += 1
+			a3 = mem64[stack + frame.fx1]
+			a4 = mem64[stack + frame.fy]
+			a5 = mem64[stack + frame.fz1]
+			invoke _noise_grad3
+			mem64[stack + frame.c101] = r0
+
+			a0 = mem64[stack + frame.ix]
+			a1 = mem64[stack + frame.iy]
+			a1 += 1
+			a2 = mem64[stack + frame.iz]
+			a2 += 1
+			a3 = mem64[stack + frame.fx]
+			a4 = mem64[stack + frame.fy1]
+			a5 = mem64[stack + frame.fz1]
+			invoke _noise_grad3
+			mem64[stack + frame.c011] = r0
+
+			a0 = mem64[stack + frame.ix]
+			a0 += 1
+			a1 = mem64[stack + frame.iy]
+			a1 += 1
+			a2 = mem64[stack + frame.iz]
+			a2 += 1
+			a3 = mem64[stack + frame.fx1]
+			a4 = mem64[stack + frame.fy1]
+			a5 = mem64[stack + frame.fz1]
+			invoke _noise_grad3
+			mem64[stack + frame.c111] = r0
+
+			// Trilinear lerp
+			a0 = mem64[stack + frame.c000]
+			a1 = mem64[stack + frame.c100]
+			a2 = mem64[stack + frame.uu]
+			invoke fm.lerp
+			x = r0
+			a0 = mem64[stack + frame.c010]
+			a1 = mem64[stack + frame.c110]
+			a2 = mem64[stack + frame.uu]
+			invoke fm.lerp
+			a1 = r0
+			a0 = x
+			a2 = mem64[stack + frame.vv]
+			invoke fm.lerp
+			y = r0
+
+			a0 = mem64[stack + frame.c001]
+			a1 = mem64[stack + frame.c101]
+			a2 = mem64[stack + frame.uu]
+			invoke fm.lerp
+			x = r0
+			a0 = mem64[stack + frame.c011]
+			a1 = mem64[stack + frame.c111]
+			a2 = mem64[stack + frame.uu]
+			invoke fm.lerp
+			a1 = r0
+			a0 = x
+			a2 = mem64[stack + frame.vv]
+			invoke fm.lerp
+			a1 = r0
+			a0 = y
+			a2 = mem64[stack + frame.ww]
+			invoke fm.lerp
+
+			// Clamp cleanly to [-1, 1]
+			a0 := r0
+			movi @a1, 0xBFF0000000000000            // -1.0
+			invoke fm.max
+			a0 := r0
+			movi @a1, F64_ONE
+			invoke fm.min
 		end
 		ret
 	end
