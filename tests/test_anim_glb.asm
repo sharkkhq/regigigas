@@ -189,7 +189,7 @@ test_hair_reordered:
                 else
                     ex = mem64[mp + abi0.EditMesh.name_off]
                     t0 = mem32[ex + abi0.MeshExtra.anim_active]
-                    t1 = mem64[ex + abi0.MeshExtra.anim_buf]
+                    t1 = mem64[ex + abi0.MeshExtra.anim_buffer]
                     if t0 ~= 1 then
                         t0 = 52
                         mem64[stack + frame.rc] = t0
@@ -315,7 +315,7 @@ test_hair_reordered:
                             t0 = mem64[stack + frame.rc]
                             if t0 == 0 then
                                 ex = mem64[mp + abi0.EditMesh.name_off]
-                                p = mem64[ex + abi0.MeshExtra.anim_buf]
+                                p = mem64[ex + abi0.MeshExtra.anim_buffer]
                                 t0 = mem32[p + 0]
                                 movi @t1, aglb.ANIM_CACHE_MAGIC
                                 if t0 ~= t1 then
@@ -554,7 +554,7 @@ test_hair_reordered:
 
                     // Release cached anim_buf before freeing mesh
                     ex = mem64[mp + abi0.EditMesh.name_off]
-                    a0 = mem64[ex + abi0.MeshExtra.anim_buf]
+                    a0 = mem64[ex + abi0.MeshExtra.anim_buffer]
                     a1 = mem64[ex + abi0.MeshExtra.anim_map_sz]
                     if a0 ~= 0 then
                         if a1 >u 0 then
@@ -985,7 +985,7 @@ test_axe_attach:
 
                     // Release humanfemale cached anim_buf
                     p = mem64[hfp + abi0.EditMesh.name_off]
-                    a0 = mem64[p + abi0.MeshExtra.anim_buf]
+                    a0 = mem64[p + abi0.MeshExtra.anim_buffer]
                     a1 = mem64[p + abi0.MeshExtra.anim_map_sz]
                     if a0 ~= 0 then
                         if a1 >u 0 then

@@ -125,13 +125,13 @@ run_tests:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(out_len: u64, err_code: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(out_len: u64, error_code: u64), align 16
             let bbp @ abi.s0, buf @ abi.s1, ma @ abi.s2, idx @ abi.s3, sp_in @ abi.s4, sp_out @ abi.s5
             addr @bbp, g_out_bb
             addr @buf, g_out_buf
             addr @ma, g_box
             t0 = 0
-            mem64[stack + frame.err_code] = t0
+            mem64[stack + frame.error_code] = t0
 
             // Init shared output ByteBuf (64 KiB)
             a0 = bbp
@@ -149,10 +149,10 @@ run_tests:
             invoke em.make_box
             if r0 ~= 0 then
                 t0 = 10
-                mem64[stack + frame.err_code] = t0
+                mem64[stack + frame.error_code] = t0
             end
 
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 addr @t1, g_mesh_arr
                 mem64[t1] = ma
@@ -162,11 +162,11 @@ run_tests:
                 invoke usd.export_usda
                 if r0 ~= abi0.REGI_OK then
                     t0 = 11
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 end
             end
 
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 a0 = bbp
                 invoke bb.len
@@ -181,14 +181,14 @@ run_tests:
                 invoke strings.find_substr
                 if r1 == 0 then
                     t0 = 12
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 elseif r0 ~= 0 then
                     t0 = 13
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 end
             end
 
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 a0 = buf
                 a1 = mem64[stack + frame.out_len]
@@ -198,11 +198,11 @@ run_tests:
                 invoke _has_substr
                 if r0 == 0 then
                     t0 = 14
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 end
             end
 
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 a0 = buf
                 a1 = mem64[stack + frame.out_len]
@@ -212,11 +212,11 @@ run_tests:
                 invoke _has_substr
                 if r0 == 0 then
                     t0 = 15
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 end
             end
 
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 a0 = buf
                 a1 = mem64[stack + frame.out_len]
@@ -226,11 +226,11 @@ run_tests:
                 invoke _has_substr
                 if r0 == 0 then
                     t0 = 16
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 end
             end
 
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 a0 = buf
                 a1 = mem64[stack + frame.out_len]
@@ -240,11 +240,11 @@ run_tests:
                 invoke _has_substr
                 if r0 == 0 then
                     t0 = 17
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 end
             end
 
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 a0 = buf
                 a1 = mem64[stack + frame.out_len]
@@ -254,7 +254,7 @@ run_tests:
                 invoke _has_substr
                 if r0 == 0 then
                     t0 = 18
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 end
             end
 
@@ -264,7 +264,7 @@ run_tests:
             // ================================================================
             // TEST 2: export_bvh on a 2-bone rig.Bone arm (3 frames, dt=0.0416667)
             // ================================================================
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 a0 = bbp
                 invoke bb.reset
@@ -298,11 +298,11 @@ run_tests:
                 invoke usd.export_bvh
                 if r0 ~= abi0.REGI_OK then
                     t0 = 20
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 end
             end
 
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 a0 = bbp
                 invoke bb.len
@@ -316,11 +316,11 @@ run_tests:
                 invoke _has_substr
                 if r0 == 0 then
                     t0 = 21
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 end
             end
 
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 a0 = buf
                 a1 = mem64[stack + frame.out_len]
@@ -330,11 +330,11 @@ run_tests:
                 invoke _has_substr
                 if r0 == 0 then
                     t0 = 22
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 end
             end
 
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 a0 = buf
                 a1 = mem64[stack + frame.out_len]
@@ -344,11 +344,11 @@ run_tests:
                 invoke _has_substr
                 if r0 == 0 then
                     t0 = 23
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 end
             end
 
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 a0 = buf
                 a1 = mem64[stack + frame.out_len]
@@ -358,11 +358,11 @@ run_tests:
                 invoke _has_substr
                 if r0 == 0 then
                     t0 = 24
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 end
             end
 
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 a0 = buf
                 a1 = mem64[stack + frame.out_len]
@@ -372,11 +372,11 @@ run_tests:
                 invoke _has_substr
                 if r0 == 0 then
                     t0 = 25
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 end
             end
 
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 a0 = buf
                 a1 = mem64[stack + frame.out_len]
@@ -386,14 +386,14 @@ run_tests:
                 invoke _has_substr
                 if r0 == 0 then
                     t0 = 26
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 end
             end
 
             // ================================================================
             // TEST 3: spz_encode -> spz_decode round-trip (4 splats, +/- coords)
             // ================================================================
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 a0 = bbp
                 invoke bb.reset
@@ -483,11 +483,11 @@ run_tests:
                 invoke usd.spz_encode
                 if r0 ~= abi0.REGI_OK then
                     t0 = 30
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 end
             end
 
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 a0 = bbp
                 invoke bb.len
@@ -495,25 +495,25 @@ run_tests:
                 // Expect exact 16 + 4 * 14 = 72 bytes
                 if r0 ~= 72 then
                     t0 = 31
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 else
                     // Verify NGSP magic and version == 2
                     t0 = mem32[buf + 0]
                     movi @t1, usd.SPZ_MAGIC
                     if t0 ~= t1 then
                         t0 = 32
-                        mem64[stack + frame.err_code] = t0
+                        mem64[stack + frame.error_code] = t0
                     else
                         t0 = mem32[buf + 4]
                         if t0 ~= 2 then
                             t0 = 33
-                            mem64[stack + frame.err_code] = t0
+                            mem64[stack + frame.error_code] = t0
                         end
                     end
                 end
             end
 
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 // Decode all 4 splats
                 a0 = buf
@@ -523,7 +523,7 @@ run_tests:
                 invoke usd.spz_decode
                 if r0 ~= 4 then
                     t0 = 34
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 else
                     // Check every splat's XYZ within 1e-3, RGBA within 0.01, scale within 0.07
                     idx = 0
@@ -542,7 +542,7 @@ run_tests:
                         invoke _f64_near
                         if r0 == 0 then
                             t0 = 35
-                            mem64[stack + frame.err_code] = t0
+                            mem64[stack + frame.error_code] = t0
                         end
                         // Y
                         t0 = idx
@@ -555,7 +555,7 @@ run_tests:
                         invoke _f64_near
                         if r0 == 0 then
                             t0 = 36
-                            mem64[stack + frame.err_code] = t0
+                            mem64[stack + frame.error_code] = t0
                         end
                         // Z
                         t0 = idx
@@ -568,7 +568,7 @@ run_tests:
                         invoke _f64_near
                         if r0 == 0 then
                             t0 = 37
-                            mem64[stack + frame.err_code] = t0
+                            mem64[stack + frame.error_code] = t0
                         end
                         // Alpha
                         t0 = idx
@@ -581,7 +581,7 @@ run_tests:
                         invoke _f64_near
                         if r0 == 0 then
                             t0 = 38
-                            mem64[stack + frame.err_code] = t0
+                            mem64[stack + frame.error_code] = t0
                         end
                         // R, G, B
                         t0 = idx
@@ -594,7 +594,7 @@ run_tests:
                         invoke _f64_near
                         if r0 == 0 then
                             t0 = 39
-                            mem64[stack + frame.err_code] = t0
+                            mem64[stack + frame.error_code] = t0
                         end
                         t0 = idx
                         t0 <<= 6
@@ -606,7 +606,7 @@ run_tests:
                         invoke _f64_near
                         if r0 == 0 then
                             t0 = 40
-                            mem64[stack + frame.err_code] = t0
+                            mem64[stack + frame.error_code] = t0
                         end
                         t0 = idx
                         t0 <<= 6
@@ -618,7 +618,7 @@ run_tests:
                         invoke _f64_near
                         if r0 == 0 then
                             t0 = 41
-                            mem64[stack + frame.err_code] = t0
+                            mem64[stack + frame.error_code] = t0
                         end
                         // Scale
                         t0 = idx
@@ -631,7 +631,7 @@ run_tests:
                         invoke _f64_near
                         if r0 == 0 then
                             t0 = 42
-                            mem64[stack + frame.err_code] = t0
+                            mem64[stack + frame.error_code] = t0
                         end
 
                         idx += 1
@@ -640,7 +640,7 @@ run_tests:
             end
 
             // Verify truncated SPZ buffers rejected with REGI_ERR_INVAL
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 a0 = buf
                 a1 = 71                         // 1 byte short
@@ -650,11 +650,11 @@ run_tests:
                 t0 = abi0.REGI_ERR_INVAL
                 if r0 ~= t0 then
                     t0 = 43
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 end
             end
 
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 a0 = buf
                 a1 = 10                         // shorter than header
@@ -664,12 +664,12 @@ run_tests:
                 t0 = abi0.REGI_ERR_INVAL
                 if r0 ~= t0 then
                     t0 = 44
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 end
             end
 
             // Verify corrupt magic rejected with REGI_ERR_INVAL
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 t1 = 0x58                       // 'X' instead of 'N'
                 mem8[buf] = t1
@@ -681,14 +681,14 @@ run_tests:
                 t0 = abi0.REGI_ERR_INVAL
                 if r0 ~= t0 then
                     t0 = 45
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 end
             end
 
             // ================================================================
             // TEST 4: io_loss_report for 1..13 (valid) and 0, 14 (rejected)
             // ================================================================
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 idx = 1
                 while idx <=u usd.FMT_COUNT do
@@ -700,13 +700,13 @@ run_tests:
                     invoke usd.io_loss_report
                     if r0 ~= abi0.REGI_OK then
                         t0 = 50
-                        mem64[stack + frame.err_code] = t0
+                        mem64[stack + frame.error_code] = t0
                     else
                         a0 = bbp
                         invoke bb.len
                         if r0 == 0 then
                             t0 = 51
-                            mem64[stack + frame.err_code] = t0
+                            mem64[stack + frame.error_code] = t0
                         else
                             a1 = r0
                             a0 = buf
@@ -716,7 +716,7 @@ run_tests:
                             invoke _has_substr
                             if r0 == 0 then
                                 t0 = 52
-                                mem64[stack + frame.err_code] = t0
+                                mem64[stack + frame.error_code] = t0
                             end
                         end
                     end
@@ -724,7 +724,7 @@ run_tests:
                 end
             end
 
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 a0 = 0
                 a1 = bbp
@@ -732,11 +732,11 @@ run_tests:
                 t0 = abi0.REGI_ERR_INVAL
                 if r0 ~= t0 then
                     t0 = 53
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 end
             end
 
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 a0 = 14
                 a1 = bbp
@@ -744,14 +744,14 @@ run_tests:
                 t0 = abi0.REGI_ERR_INVAL
                 if r0 ~= t0 then
                     t0 = 54
-                    mem64[stack + frame.err_code] = t0
+                    mem64[stack + frame.error_code] = t0
                 end
             end
 
             // ================================================================
             // Final Result
             // ================================================================
-            t0 = mem64[stack + frame.err_code]
+            t0 = mem64[stack + frame.error_code]
             if t0 == 0 then
                 a0 = 1
                 addr @a1, s_pass

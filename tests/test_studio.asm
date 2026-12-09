@@ -112,14 +112,14 @@ run_tests:
                         else
                             mem64[stack + frame.png_len] = r0
                             // Verify valid PNG signature (first 4 bytes: 89 50 4E 47 -> 0x474E5089 LE)
-                            a0 = mem64[fb + studio.StudioFb.png_out]
+                            a0 = mem64[fb + studio.Framebuffer.png_out]
                             t0 = mem32[a0]
                             movi @t1, 0x474E5089
                             if t0 ~= t1 then
                                 r0 = 5
                             else
                                 // Verify center pixel of ALL 4 quadrants (128,128), (384,128), (128,384), (384,384) is NOT background!
-                                a0 = mem64[fb + studio.StudioFb.rgba]
+                                a0 = mem64[fb + studio.Framebuffer.rgba]
                                 movi @t1, studio.STUDIO_BG_RGBA
 
                                 // TL (128, 128): idx = (128*512 + 128)*4 = 262656
@@ -148,7 +148,7 @@ run_tests:
                                             else
                                                 // Write PNG to /tmp/opencode/studio_quad.png for external validation!
                                                 addr @a0, s_out_path
-                                                a1 = mem64[fb + studio.StudioFb.png_out]
+                                                a1 = mem64[fb + studio.Framebuffer.png_out]
                                                 a2 = mem64[stack + frame.png_len]
                                                 invoke linux_fs.write_file_all
 
@@ -230,21 +230,21 @@ test_workspaces:
             invoke studio.clear_viewport
 
             // Inside Q0 (10,10) must be 0xFF112233 and zbuf == 0xFFFFFFFF
-            a0 = mem64[fb + studio.StudioFb.rgba]
+            a0 = mem64[fb + studio.Framebuffer.rgba]
             movi @t0, (10 * 512 + 10) * 4
             t1 = mem32[a0 + t0]
             movi @a2, 0xFF112233
             if t1 ~= a2 then
                 r0 = 10
             else
-                a0 = mem64[fb + studio.StudioFb.zbuf]
+                a0 = mem64[fb + studio.Framebuffer.zbuf]
                 t1 = mem32[a0 + t0]
                 movi @a2, 0xFFFFFFFF
                 if t1 ~= a2 then
                     r0 = 11
                 else
                     // Outside Q0 (300,10) must still be STUDIO_BG_RGBA!
-                    a0 = mem64[fb + studio.StudioFb.rgba]
+                    a0 = mem64[fb + studio.Framebuffer.rgba]
                     movi @t0, (10 * 512 + 300) * 4
                     t1 = mem32[a0 + t0]
                     movi @a2, studio.STUDIO_BG_RGBA
@@ -254,8 +254,8 @@ test_workspaces:
                         // ---- Test B: studio_edge_pass_vp darkens inside vp and never touches seam or outside ----
                         // Put a synthetic bright pixel + near depth at (255, 20) (right edge of vp) and far depth at (256, 20) (outside vp),
                         // AND a depth jump strictly inside vp at (20, 20) vs (21, 20).
-                        a0 = mem64[fb + studio.StudioFb.rgba]
-                        a1 = mem64[fb + studio.StudioFb.zbuf]
+                        a0 = mem64[fb + studio.Framebuffer.rgba]
+                        a1 = mem64[fb + studio.Framebuffer.zbuf]
                         movi @t0, (20 * 512 + 20) * 4
                         movi @t1, 0xFF808080
                         mem32[a0 + t0] = t1:32
@@ -272,7 +272,7 @@ test_workspaces:
                         addr_stack @a1, frame.vp
                         invoke studio.edge_pass_viewport
 
-                        a0 = mem64[fb + studio.StudioFb.rgba]
+                        a0 = mem64[fb + studio.Framebuffer.rgba]
                         movi @t0, (20 * 512 + 20) * 4
                         t1 = mem32[a0 + t0]
                         movi @a2, 0xFF404040
@@ -315,7 +315,7 @@ test_workspaces:
                                         t1 <<= 9
                                         t1 += a1
                                         t1 <<= 2
-                                        a0 = mem64[fb + studio.StudioFb.rgba]
+                                        a0 = mem64[fb + studio.Framebuffer.rgba]
                                         a2 = mem32[a0 + t1]
                                         movi @a3, studio.STUDIO_WIRE_RGBA
                                         if a2 == a3 then
@@ -346,7 +346,7 @@ test_workspaces:
                                     mem32[a0 + studio.StudioPaneDesc.ws_kind] = t0:32
                                     invoke studio.render_pane_workspace
 
-                                    a0 = mem64[fb + studio.StudioFb.rgba]
+                                    a0 = mem64[fb + studio.Framebuffer.rgba]
                                     movi @t0, (128 * 512 + 384) * 4
                                     t1 = mem32[a0 + t0]
                                     movi @a2, studio.STUDIO_BG_RGBA
@@ -375,7 +375,7 @@ test_workspaces:
                                                 t1 <<= 9
                                                 t1 += a1
                                                 t1 <<= 2
-                                                a0 = mem64[fb + studio.StudioFb.rgba]
+                                                a0 = mem64[fb + studio.Framebuffer.rgba]
                                                 a2 = mem32[a0 + t1]
                                                 movi @a3, studio.STUDIO_WIRE_RGBA
                                                 if a2 == a3 then
@@ -402,7 +402,7 @@ test_workspaces:
                                             invoke studio.render_pane_workspace
 
                                             // Root Scene node is centered at (384, 448) with STUDIO_HDR_BG_RGBA
-                                            a0 = mem64[fb + studio.StudioFb.rgba]
+                                            a0 = mem64[fb + studio.Framebuffer.rgba]
                                             movi @t0, (448 * 512 + 384) * 4
                                             t1 = mem32[a0 + t0]
                                             movi @a2, studio.STUDIO_HDR_BG_RGBA
@@ -420,7 +420,7 @@ test_workspaces:
                                                 invoke studio.render_pane_workspace
 
                                                 // Playhead at 50% of track: tx=270, tw=228 -> px=384, ty=384
-                                                a0 = mem64[fb + studio.StudioFb.rgba]
+                                                a0 = mem64[fb + studio.Framebuffer.rgba]
                                                 movi @t0, (384 * 512 + 384) * 4
                                                 t1 = mem32[a0 + t0]
                                                 movi @a2, studio.STUDIO_ACCENT_RED
@@ -438,7 +438,7 @@ test_workspaces:
                                                     invoke studio.render_pane_workspace
 
                                                     // Header bar at (260, 260) must be STUDIO_HDR_BG_RGBA
-                                                    a0 = mem64[fb + studio.StudioFb.rgba]
+                                                    a0 = mem64[fb + studio.Framebuffer.rgba]
                                                     movi @t0, (260 * 512 + 260) * 4
                                                     t1 = mem32[a0 + t0]
                                                     movi @a2, studio.STUDIO_HDR_BG_RGBA
@@ -496,7 +496,7 @@ test_workspaces:
                                                         invoke studio.quad_finish
 
                                                         // Focus border on Q1 top-left corner (256, 0) must be STUDIO_FOCUS_RGBA!
-                                                        a0 = mem64[fb + studio.StudioFb.rgba]
+                                                        a0 = mem64[fb + studio.Framebuffer.rgba]
                                                         movi @t0, 256 * 4
                                                         t1 = mem32[a0 + t0]
                                                         movi @a2, studio.STUDIO_FOCUS_RGBA
@@ -549,7 +549,7 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-    g_fb:       reserve studio.StudioFb, align=8
+    g_fb:       reserve studio.Framebuffer, align=8
     g_box:      reserve abi0.EditMesh, align=8
     g_cyl:      reserve abi0.EditMesh, align=8
     g_mesh_arr: reserve u64[4], align=8

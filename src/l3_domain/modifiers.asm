@@ -116,8 +116,8 @@ _mod_ensure_cap:
             nt = a2
             r0 = abi0.REGI_OK
 
-            t0 = mem32[mp + abi0.EditMesh.vert_cap]
-            t1 = mem32[mp + abi0.EditMesh.tri_cap]
+            t0 = mem32[mp + abi0.EditMesh.vert_capacity]
+            t1 = mem32[mp + abi0.EditMesh.tri_capacity]
             if t0 >=u nv then
                 if t1 >=u nt then
                     r0 = abi0.REGI_OK
@@ -129,11 +129,11 @@ _mod_ensure_cap:
             end
 
             if t0 == 0 then
-                t0 = mem32[mp + abi0.EditMesh.vert_cap]
+                t0 = mem32[mp + abi0.EditMesh.vert_capacity]
                 if nv <u t0 then
                     nv = t0
                 end
-                t1 = mem32[mp + abi0.EditMesh.tri_cap]
+                t1 = mem32[mp + abi0.EditMesh.tri_capacity]
                 if nt <u t1 then
                     nt = t1
                 end

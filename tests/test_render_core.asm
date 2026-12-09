@@ -74,13 +74,13 @@ run_tests:
                     invoke mem.zero
                     addr_stack @a0, frame.mat
                     movi @t0, 0x3FE999999999999A    // 0.8
-                    mem64[a0 + rc.RcMat.albedo_r] = t0
-                    mem64[a0 + rc.RcMat.albedo_g] = t0
-                    mem64[a0 + rc.RcMat.albedo_b] = t0
+                    mem64[a0 + rc.Material.albedo_r] = t0
+                    mem64[a0 + rc.Material.albedo_g] = t0
+                    mem64[a0 + rc.Material.albedo_b] = t0
                     movi @t0, 0x3FC999999999999A    // 0.2
-                    mem64[a0 + rc.RcMat.metallic] = t0
+                    mem64[a0 + rc.Material.metallic] = t0
                     movi @t0, 0x3FD999999999999A    // 0.4
-                    mem64[a0 + rc.RcMat.roughness] = t0
+                    mem64[a0 + rc.Material.roughness] = t0
 
                     addr_stack @a0, frame.vn
                     t0 = 0
@@ -130,15 +130,15 @@ run_tests:
                                 invoke mem.zero
                                 addr_stack @a0, frame.aov
                                 t0 = 8
-                                mem32[a0 + rc.RcAovBuf.width] = t0:32
-                                mem32[a0 + rc.RcAovBuf.height] = t0:32
-                                mem64[a0 + rc.RcAovBuf.beauty] = b_p
-                                mem64[a0 + rc.RcAovBuf.albedo] = a_p
-                                mem64[a0 + rc.RcAovBuf.normal] = n_p
+                                mem32[a0 + rc.AovBuffer.width] = t0:32
+                                mem32[a0 + rc.AovBuffer.height] = t0:32
+                                mem64[a0 + rc.AovBuffer.beauty] = b_p
+                                mem64[a0 + rc.AovBuffer.albedo] = a_p
+                                mem64[a0 + rc.AovBuffer.normal] = n_p
                                 addr @t0, g_depth
-                                mem64[a0 + rc.RcAovBuf.depth] = t0
+                                mem64[a0 + rc.AovBuffer.depth] = t0
                                 addr @t0, g_tmp
-                                mem64[a0 + rc.RcAovBuf.tmp_rgb] = t0
+                                mem64[a0 + rc.AovBuffer.tmp_rgb] = t0
 
                                 // Fill 8x8 AOV: left half (x<4) beauty=1.0 (with noise 0.6 at (1,1)), depth=2.0; right half (x>=4) beauty=0.2, depth=8.0
                                 t0 = 0

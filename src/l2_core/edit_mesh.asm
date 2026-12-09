@@ -264,8 +264,8 @@ init:
                 base += t1
                 mem64[mp + abi0.EditMesh.tri_tags] = base
 
-                mem32[mp + abi0.EditMesh.vert_cap] = vcap:32
-                mem32[mp + abi0.EditMesh.tri_cap] = tcap:32
+                mem32[mp + abi0.EditMesh.vert_capacity] = vcap:32
+                mem32[mp + abi0.EditMesh.tri_capacity] = tcap:32
                 movi @t0, DEFAULT_MAT_RGBA
                 mem32[mp + abi0.EditMesh.mat_rgba] = t0:32
                 movi @t0, DEFAULT_MAT_MR
@@ -288,12 +288,12 @@ free:
             mp = a0
             a0 = mem64[mp + abi0.EditMesh.verts_x]
             if a0 ~= 0 then
-                t0 = mem32[mp + abi0.EditMesh.vert_cap]
+                t0 = mem32[mp + abi0.EditMesh.vert_capacity]
                 t1 = t0
                 t0 <<= 4
                 t1 <<= 3
                 t0 += t1
-                t1 = mem32[mp + abi0.EditMesh.tri_cap]
+                t1 = mem32[mp + abi0.EditMesh.tri_capacity]
                 t1 <<= 4
                 t0 += t1
                 t0 += 4095
@@ -323,8 +323,8 @@ clone:
             src = a1
 
             a0 = dst
-            a1 = mem32[src + abi0.EditMesh.vert_cap]
-            a2 = mem32[src + abi0.EditMesh.tri_cap]
+            a1 = mem32[src + abi0.EditMesh.vert_capacity]
+            a2 = mem32[src + abi0.EditMesh.tri_capacity]
             invoke init
             if r0 == 0 then
                 t0 = mem32[src + abi0.EditMesh.vert_count]
@@ -405,7 +405,7 @@ add_vertex:
         let t0 @ abi.t0, t1 @ abi.t1
 
         t0 = mem32[mp + abi0.EditMesh.vert_count]
-        t1 = mem32[mp + abi0.EditMesh.vert_cap]
+        t1 = mem32[mp + abi0.EditMesh.vert_capacity]
         if t0 >=u t1 then
             res = abi0.REGI_ERR_CAP
         else
@@ -434,7 +434,7 @@ add_triangle:
         let t0 @ abi.t0, t1 @ abi.t1
 
         t0 = mem32[mp + abi0.EditMesh.tri_count]
-        t1 = mem32[mp + abi0.EditMesh.tri_cap]
+        t1 = mem32[mp + abi0.EditMesh.tri_capacity]
         if t0 >=u t1 then
             res = abi0.REGI_ERR_CAP
         else

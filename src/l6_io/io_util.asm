@@ -29,7 +29,7 @@ struct GlbChunks, layout=c
 end
 
 // 32-byte resolved glTF accessor descriptor
-struct GlbAccInfo, layout=c
+struct GlbAccessor, layout=c
     byte_off:  u64              // +0  bv.byteOffset + acc.byteOffset
     stride:    u64              // +8  bv.byteStride (or def_stride)
     count:     u64              // +16 acc.count
@@ -409,13 +409,13 @@ resolve_glb_accessor:
             a0 = mem64[stack + frame.outp]
             if a0 ~= 0 then
                 t0 = mem64[stack + frame.off]
-                mem64[a0 + GlbAccInfo.byte_off] = t0
+                mem64[a0 + GlbAccessor.byte_off] = t0
                 t0 = mem64[stack + frame.strd]
-                mem64[a0 + GlbAccInfo.stride] = t0
+                mem64[a0 + GlbAccessor.stride] = t0
                 t0 = mem64[stack + frame.cnt]
-                mem64[a0 + GlbAccInfo.count] = t0
+                mem64[a0 + GlbAccessor.count] = t0
                 t0 = mem64[stack + frame.cmp_t]
-                mem64[a0 + GlbAccInfo.comp_type] = t0
+                mem64[a0 + GlbAccessor.comp_type] = t0
             end
             r0 = mem64[stack + frame.ok]
         end

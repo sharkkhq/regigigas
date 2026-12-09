@@ -28,15 +28,15 @@ enum ToneMode
 end
 
 // ---- Deterministic PRNG State (16 B: SplitMix64-seeded PCG32) ----
-struct RcRng, layout=c
+struct Rng, layout=c
     state: u64                          // +0
     inc:   u64                          // +8
 end
-assert RcRng.SIZE == 16
+assert Rng.SIZE == 16
 
 // ---- Compact Linear RGB / Vec3 f64 (24 B = matches fm.Vec3f64) ----
 // ---- Material Descriptor (64 B = 1 cache line) ----
-struct RcMat, layout=c
+struct Material, layout=c
     albedo_r:    u64                    // +0   f64 linear [0..1]
     albedo_g:    u64                    // +8   f64
     albedo_b:    u64                    // +16  f64
@@ -46,7 +46,7 @@ struct RcMat, layout=c
     transmission:u64                    // +48  f64 [0..1]
     emission:    u64                    // +56  f64 isotropic radiance multiplier
 end
-assert RcMat.SIZE == 64
+assert Material.SIZE == 64
 
 // ---- AOV Framebuffer Descriptor for Denoiser & Contours (64 B) ----
 // Buffers store f32 packed streams:
@@ -55,7 +55,7 @@ assert RcMat.SIZE == 64
 //   normal:  f32[w*h*3]
 //   depth:   f32[w*h]
 //   tmp_rgb: f32[w*h*3] (caller-owned ping-pong buffer!)
-struct RcAovBuf, layout=c
+struct AovBuffer, layout=c
     width:    u32                       // +0
     height:   u32                       // +4
     beauty:   u64                       // +8   *f32[w*h*3]
@@ -66,7 +66,7 @@ struct RcAovBuf, layout=c
     obj_id:   u64                       // +48  *u32[w*h]
     _pad:     u64                       // +56
 end
-assert RcAovBuf.SIZE == 64
+assert AovBuffer.SIZE == 64
 
 // ---- Contracts ----
 
@@ -187,13 +187,13 @@ rng_next_u32:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        old = mem64[rng + RcRng.state]
+        old = mem64[rng + Rng.state]
         movi @t0, 6364136223846793005
         t1 = old
         t1 *= t0
-        t0 = mem64[rng + RcRng.inc]
+        t0 = mem64[rng + Rng.inc]
         t1 += t0
-        mem64[rng + RcRng.state] = t1
+        mem64[rng + Rng.state] = t1
 
         // xorshifted = ((old >> 18) ^ old) >> 27 (32-bit)
         xr = old
@@ -237,7 +237,7 @@ rng_seed:
             // SplitMix64 mix on seed & stream
             a2 <<= 1
             a2 |= 1
-            mem64[rng + RcRng.inc] = a2
+            mem64[rng + Rng.inc] = a2
             movi @t0, 0x9E3779B97F4A7C15
             a1 += t0
             t1 = a1
@@ -250,7 +250,7 @@ rng_seed:
             a1 ^= t1
             movi @t0, 0x94D049BB133111EB
             a1 *= t0
-            mem64[rng + RcRng.state] = a1
+            mem64[rng + Rng.state] = a1
             a0 = rng
             invoke rng_next_u32
         end
@@ -530,7 +530,7 @@ bsdf_eval_rgb:
                 mem64[stack + frame.vdoth] = r0
 
                 // alpha = max(roughness^2, 0.002)
-                a0 = mem64[mat + RcMat.roughness]
+                a0 = mem64[mat + Material.roughness]
                 a1 = a0
                 invoke fm.mul
                 a0 := r0
@@ -569,7 +569,7 @@ bsdf_eval_rgb:
 
                 // kd = (1 - metallic) / pi
                 movi @a0, RC_F64_ONE
-                a1 = mem64[mat + RcMat.metallic]
+                a1 = mem64[mat + Material.metallic]
                 invoke fm.sub
                 a0 := r0
                 movi @a1, RC_F64_INV_PI
@@ -579,11 +579,11 @@ bsdf_eval_rgb:
                 // Per-channel: f0_c = lerp(0.04, albedo_c, metallic); F_c = schlick(vdoth, f0_c);
                 // out_c = kd * (1 - F_c) * albedo_c + F_c * spec_dg
                 // Channel R
-                a0 = mem64[mat + RcMat.albedo_r]
+                a0 = mem64[mat + Material.albedo_r]
                 movi @a1, 0x3FA47AE147AE147B        // 0.04
                 invoke fm.sub
                 a0 := r0
-                a1 = mem64[mat + RcMat.metallic]
+                a1 = mem64[mat + Material.metallic]
                 invoke fm.mul
                 a0 := r0
                 movi @a1, 0x3FA47AE147AE147B
@@ -599,7 +599,7 @@ bsdf_eval_rgb:
                 a1 = mem64[stack + frame.kd]
                 invoke fm.mul
                 a0 := r0
-                a1 = mem64[mat + RcMat.albedo_r]
+                a1 = mem64[mat + Material.albedo_r]
                 invoke fm.mul
                 t0 = mem64[stack + frame.outp]
                 mem64[t0 + 0] = r0
@@ -614,11 +614,11 @@ bsdf_eval_rgb:
                 mem64[t0 + 0] = r0
 
                 // Channel G
-                a0 = mem64[mat + RcMat.albedo_g]
+                a0 = mem64[mat + Material.albedo_g]
                 movi @a1, 0x3FA47AE147AE147B
                 invoke fm.sub
                 a0 := r0
-                a1 = mem64[mat + RcMat.metallic]
+                a1 = mem64[mat + Material.metallic]
                 invoke fm.mul
                 a0 := r0
                 movi @a1, 0x3FA47AE147AE147B
@@ -634,7 +634,7 @@ bsdf_eval_rgb:
                 a1 = mem64[stack + frame.kd]
                 invoke fm.mul
                 a0 := r0
-                a1 = mem64[mat + RcMat.albedo_g]
+                a1 = mem64[mat + Material.albedo_g]
                 invoke fm.mul
                 t0 = mem64[stack + frame.outp]
                 mem64[t0 + 8] = r0
@@ -649,11 +649,11 @@ bsdf_eval_rgb:
                 mem64[t0 + 8] = r0
 
                 // Channel B
-                a0 = mem64[mat + RcMat.albedo_b]
+                a0 = mem64[mat + Material.albedo_b]
                 movi @a1, 0x3FA47AE147AE147B
                 invoke fm.sub
                 a0 := r0
-                a1 = mem64[mat + RcMat.metallic]
+                a1 = mem64[mat + Material.metallic]
                 invoke fm.mul
                 a0 := r0
                 movi @a1, 0x3FA47AE147AE147B
@@ -669,7 +669,7 @@ bsdf_eval_rgb:
                 a1 = mem64[stack + frame.kd]
                 invoke fm.mul
                 a0 := r0
-                a1 = mem64[mat + RcMat.albedo_b]
+                a1 = mem64[mat + Material.albedo_b]
                 invoke fm.mul
                 t0 = mem64[stack + frame.outp]
                 mem64[t0 + 16] = r0
@@ -1138,9 +1138,9 @@ denoise_atrous:
                 a1 = 5
             end
             mem64[stack + frame.passes] = a1
-            t0 = mem32[aov + RcAovBuf.width]
+            t0 = mem32[aov + AovBuffer.width]
             mem64[stack + frame.w] = t0
-            t0 = mem32[aov + RcAovBuf.height]
+            t0 = mem32[aov + AovBuffer.height]
             mem64[stack + frame.h] = t0
 
             t0 = 1
@@ -1153,11 +1153,11 @@ denoise_atrous:
                 a0 = t0
                 a0 &= 1
                 if a0 == 0 then
-                    src_p = mem64[aov + RcAovBuf.beauty]
-                    dst_p = mem64[aov + RcAovBuf.tmp_rgb]
+                    src_p = mem64[aov + AovBuffer.beauty]
+                    dst_p = mem64[aov + AovBuffer.tmp_rgb]
                 else
-                    src_p = mem64[aov + RcAovBuf.tmp_rgb]
-                    dst_p = mem64[aov + RcAovBuf.beauty]
+                    src_p = mem64[aov + AovBuffer.tmp_rgb]
+                    dst_p = mem64[aov + AovBuffer.beauty]
                 end
 
                 t0 = 0
@@ -1179,7 +1179,7 @@ denoise_atrous:
                         // Load center depth, normal, albedo
                         a1 = a0
                         a1 <<= 2
-                        a2 = mem64[aov + RcAovBuf.depth]
+                        a2 = mem64[aov + AovBuffer.depth]
                         a0 = mem32[a2 + a1]
                         invoke fm.from_f32
                         mem64[stack + frame.cz] = r0
@@ -1188,34 +1188,34 @@ denoise_atrous:
                         a1 = 12
                         a0 *= a1
                         k = a0
-                        a2 = mem64[aov + RcAovBuf.normal]
+                        a2 = mem64[aov + AovBuffer.normal]
                         a0 = mem32[a2 + k]
                         invoke fm.from_f32
                         mem64[stack + frame.cnx] = r0
-                        a2 = mem64[aov + RcAovBuf.normal]
+                        a2 = mem64[aov + AovBuffer.normal]
                         a0 = k
                         a0 += 4
                         a0 = mem32[a2 + a0]
                         invoke fm.from_f32
                         mem64[stack + frame.cny] = r0
-                        a2 = mem64[aov + RcAovBuf.normal]
+                        a2 = mem64[aov + AovBuffer.normal]
                         a0 = k
                         a0 += 8
                         a0 = mem32[a2 + a0]
                         invoke fm.from_f32
                         mem64[stack + frame.cnz] = r0
 
-                        a2 = mem64[aov + RcAovBuf.albedo]
+                        a2 = mem64[aov + AovBuffer.albedo]
                         a0 = mem32[a2 + k]
                         invoke fm.from_f32
                         mem64[stack + frame.car] = r0
-                        a2 = mem64[aov + RcAovBuf.albedo]
+                        a2 = mem64[aov + AovBuffer.albedo]
                         a0 = k
                         a0 += 4
                         a0 = mem32[a2 + a0]
                         invoke fm.from_f32
                         mem64[stack + frame.cag] = r0
-                        a2 = mem64[aov + RcAovBuf.albedo]
+                        a2 = mem64[aov + AovBuffer.albedo]
                         a0 = k
                         a0 += 8
                         a0 = mem32[a2 + a0]
@@ -1315,7 +1315,7 @@ denoise_atrous:
                                                 // Depth stopping weight: if |nz - cz| > 0.15 * max(cz, 1.0) -> reject tap!
                                                 a1 = k
                                                 a1 <<= 2
-                                                a2 = mem64[aov + RcAovBuf.depth]
+                                                a2 = mem64[aov + AovBuffer.depth]
                                                 a0 = mem32[a2 + a1]
                                                 invoke fm.from_f32
                                                 a0 := r0
@@ -1338,14 +1338,14 @@ denoise_atrous:
                                                     k = mem64[stack + frame.n_idx]
                                                     a1 = 12
                                                     k *= a1
-                                                    a2 = mem64[aov + RcAovBuf.normal]
+                                                    a2 = mem64[aov + AovBuffer.normal]
                                                     a0 = mem32[a2 + k]
                                                     invoke fm.from_f32
                                                     a0 := r0
                                                     a1 = mem64[stack + frame.cnx]
                                                     invoke fm.mul
                                                     mem64[stack + frame.tmp] = r0
-                                                    a2 = mem64[aov + RcAovBuf.normal]
+                                                    a2 = mem64[aov + AovBuffer.normal]
                                                     a0 = k
                                                     a0 += 4
                                                     a0 = mem32[a2 + a0]
@@ -1357,7 +1357,7 @@ denoise_atrous:
                                                     a1 = mem64[stack + frame.tmp]
                                                     invoke fm.add
                                                     mem64[stack + frame.tmp] = r0
-                                                    a2 = mem64[aov + RcAovBuf.normal]
+                                                    a2 = mem64[aov + AovBuffer.normal]
                                                     a0 = k
                                                     a0 += 8
                                                     a0 = mem32[a2 + a0]
@@ -1373,7 +1373,7 @@ denoise_atrous:
                                                     invoke fm.cmp_gt
                                                     if r0 ~= 0 then
                                                         // Albedo stopping: |nar - car| + |nag - cag| + |nab - cab| < 0.25
-                                                        a2 = mem64[aov + RcAovBuf.albedo]
+                                                        a2 = mem64[aov + AovBuffer.albedo]
                                                         a0 = mem32[a2 + k]
                                                         invoke fm.from_f32
                                                         a0 := r0
@@ -1382,7 +1382,7 @@ denoise_atrous:
                                                         a0 := r0
                                                         invoke fm.abs
                                                         mem64[stack + frame.tmp] = r0
-                                                        a2 = mem64[aov + RcAovBuf.albedo]
+                                                        a2 = mem64[aov + AovBuffer.albedo]
                                                         a0 = k
                                                         a0 += 4
                                                         a0 = mem32[a2 + a0]
@@ -1396,7 +1396,7 @@ denoise_atrous:
                                                         a1 = mem64[stack + frame.tmp]
                                                         invoke fm.add
                                                         mem64[stack + frame.tmp] = r0
-                                                        a2 = mem64[aov + RcAovBuf.albedo]
+                                                        a2 = mem64[aov + AovBuffer.albedo]
                                                         a0 = k
                                                         a0 += 8
                                                         a0 = mem32[a2 + a0]
@@ -1575,8 +1575,8 @@ denoise_atrous:
                 a2 *= a1
                 a1 = 12
                 a2 *= a1
-                a0 = mem64[aov + RcAovBuf.beauty]
-                a1 = mem64[aov + RcAovBuf.tmp_rgb]
+                a0 = mem64[aov + AovBuffer.beauty]
+                a1 = mem64[aov + AovBuffer.tmp_rgb]
                 invoke mem.copy
             end
 
@@ -1601,9 +1601,9 @@ detect_contours:
             mask = a1
             mem64[stack + frame.dth] = a2
             mem64[stack + frame.nth] = a3
-            t0 = mem32[aov + RcAovBuf.width]
+            t0 = mem32[aov + AovBuffer.width]
             mem64[stack + frame.w] = t0
-            t0 = mem32[aov + RcAovBuf.height]
+            t0 = mem32[aov + AovBuffer.height]
             mem64[stack + frame.h] = t0
             t0 = 0
             mem64[stack + frame.ecnt] = t0
@@ -1638,7 +1638,7 @@ detect_contours:
                             // Check depth jump vs right (idx+1) and down (idx+w)
                             a1 = idx
                             a1 <<= 2
-                            a2 = mem64[aov + RcAovBuf.depth]
+                            a2 = mem64[aov + AovBuffer.depth]
                             a0 = mem32[a2 + a1]
                             invoke fm.from_f32
                             mem64[stack + frame.cz] = r0
@@ -1646,7 +1646,7 @@ detect_contours:
                             a1 = idx
                             a1 += 1
                             a1 <<= 2
-                            a2 = mem64[aov + RcAovBuf.depth]
+                            a2 = mem64[aov + AovBuffer.depth]
                             a0 = mem32[a2 + a1]
                             invoke fm.from_f32
                             a0 := r0
@@ -1665,7 +1665,7 @@ detect_contours:
                                 a0 = mem64[stack + frame.w]
                                 a1 += a0
                                 a1 <<= 2
-                                a2 = mem64[aov + RcAovBuf.depth]
+                                a2 = mem64[aov + AovBuffer.depth]
                                 a0 = mem32[a2 + a1]
                                 invoke fm.from_f32
                                 a0 := r0
@@ -1688,17 +1688,17 @@ detect_contours:
                                 k = idx
                                 a0 = 12
                                 k *= a0
-                                a2 = mem64[aov + RcAovBuf.normal]
+                                a2 = mem64[aov + AovBuffer.normal]
                                 a0 = mem32[a2 + k]
                                 invoke fm.from_f32
                                 mem64[stack + frame.cnx] = r0
-                                a2 = mem64[aov + RcAovBuf.normal]
+                                a2 = mem64[aov + AovBuffer.normal]
                                 a0 = k
                                 a0 += 4
                                 a0 = mem32[a2 + a0]
                                 invoke fm.from_f32
                                 mem64[stack + frame.cny] = r0
-                                a2 = mem64[aov + RcAovBuf.normal]
+                                a2 = mem64[aov + AovBuffer.normal]
                                 a0 = k
                                 a0 += 8
                                 a0 = mem32[a2 + a0]
@@ -1706,14 +1706,14 @@ detect_contours:
                                 mem64[stack + frame.cnz] = r0
 
                                 k += 12
-                                a2 = mem64[aov + RcAovBuf.normal]
+                                a2 = mem64[aov + AovBuffer.normal]
                                 a0 = mem32[a2 + k]
                                 invoke fm.from_f32
                                 a0 := r0
                                 a1 = mem64[stack + frame.cnx]
                                 invoke fm.mul
                                 mem64[stack + frame.cz] = r0
-                                a2 = mem64[aov + RcAovBuf.normal]
+                                a2 = mem64[aov + AovBuffer.normal]
                                 a0 = k
                                 a0 += 4
                                 a0 = mem32[a2 + a0]
@@ -1725,7 +1725,7 @@ detect_contours:
                                 a1 = mem64[stack + frame.cz]
                                 invoke fm.add
                                 mem64[stack + frame.cz] = r0
-                                a2 = mem64[aov + RcAovBuf.normal]
+                                a2 = mem64[aov + AovBuffer.normal]
                                 a0 = k
                                 a0 += 8
                                 a0 = mem32[a2 + a0]

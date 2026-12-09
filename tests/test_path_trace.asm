@@ -79,65 +79,65 @@ run_tests:
             a1 = 320
             invoke mem.zero
             movi @t0, 0x3FE4CCCCCCCCCCCD            // 0.65
-            mem64[mats + rc.RcMat.albedo_r] = t0
+            mem64[mats + rc.Material.albedo_r] = t0
             movi @t0, 0x3FE428F5C28F5C29            // 0.63
-            mem64[mats + rc.RcMat.albedo_g] = t0
+            mem64[mats + rc.Material.albedo_g] = t0
             movi @t0, 0x3FE3333333333333            // 0.60
-            mem64[mats + rc.RcMat.albedo_b] = t0
+            mem64[mats + rc.Material.albedo_b] = t0
             movi @t0, 0x3FE999999999999A            // 0.8
-            mem64[mats + rc.RcMat.roughness] = t0
+            mem64[mats + rc.Material.roughness] = t0
 
             // Mat 1: Metallic Gold (0.95, 0.76, 0.35, met=0.85, rough=0.2)
             a0 = mats
             a0 += 64
             movi @t0, 0x3FEE666666666666            // 0.95
-            mem64[a0 + rc.RcMat.albedo_r] = t0
+            mem64[a0 + rc.Material.albedo_r] = t0
             movi @t0, 0x3FE851EB851EB852            // 0.76
-            mem64[a0 + rc.RcMat.albedo_g] = t0
+            mem64[a0 + rc.Material.albedo_g] = t0
             movi @t0, 0x3FD6666666666666            // 0.35
-            mem64[a0 + rc.RcMat.albedo_b] = t0
+            mem64[a0 + rc.Material.albedo_b] = t0
             movi @t0, 0x3FEB333333333333            // 0.85
-            mem64[a0 + rc.RcMat.metallic] = t0
+            mem64[a0 + rc.Material.metallic] = t0
             movi @t0, 0x3FC999999999999A            // 0.2
-            mem64[a0 + rc.RcMat.roughness] = t0
+            mem64[a0 + rc.Material.roughness] = t0
 
             // Mat 2: Glossy Copper SDF (0.88, 0.45, 0.28, met=0.2, rough=0.25)
             a0 = mats
             a0 += 128
             movi @t0, 0x3FEC28F5C28F5C29            // 0.88
-            mem64[a0 + rc.RcMat.albedo_r] = t0
+            mem64[a0 + rc.Material.albedo_r] = t0
             movi @t0, 0x3FDCCCCCCCCCCCCD            // 0.45
-            mem64[a0 + rc.RcMat.albedo_g] = t0
+            mem64[a0 + rc.Material.albedo_g] = t0
             movi @t0, 0x3FD1EB851EB851EC            // 0.28
-            mem64[a0 + rc.RcMat.albedo_b] = t0
+            mem64[a0 + rc.Material.albedo_b] = t0
             movi @t0, 0x3FC999999999999A            // 0.2
-            mem64[a0 + rc.RcMat.metallic] = t0
+            mem64[a0 + rc.Material.metallic] = t0
             movi @t0, 0x3FD0000000000000            // 0.25
-            mem64[a0 + rc.RcMat.roughness] = t0
+            mem64[a0 + rc.Material.roughness] = t0
 
             // Mat 3: Translucent Teal Scattering Resin (0.28, 0.78, 0.88)
             a0 = mats
             a0 += 192
             movi @t0, 0x3FD1EB851EB851EC            // 0.28
-            mem64[a0 + rc.RcMat.albedo_r] = t0
+            mem64[a0 + rc.Material.albedo_r] = t0
             movi @t0, 0x3FE8F5C28F5C28F6            // 0.78
-            mem64[a0 + rc.RcMat.albedo_g] = t0
+            mem64[a0 + rc.Material.albedo_g] = t0
             movi @t0, 0x3FEC28F5C28F5C29            // 0.88
-            mem64[a0 + rc.RcMat.albedo_b] = t0
+            mem64[a0 + rc.Material.albedo_b] = t0
             movi @t0, 0x3FD999999999999A            // 0.4
-            mem64[a0 + rc.RcMat.roughness] = t0
+            mem64[a0 + rc.Material.roughness] = t0
 
             // Mat 4: Cobalt Blue Voxels (0.22, 0.48, 0.90)
             a0 = mats
             a0 += 256
             movi @t0, 0x3FCC28F5C28F5C29            // 0.22
-            mem64[a0 + rc.RcMat.albedo_r] = t0
+            mem64[a0 + rc.Material.albedo_r] = t0
             movi @t0, 0x3FDEB851EB851EB8            // 0.48
-            mem64[a0 + rc.RcMat.albedo_g] = t0
+            mem64[a0 + rc.Material.albedo_g] = t0
             movi @t0, 0x3FECCCCCCCCCCCCD            // 0.90
-            mem64[a0 + rc.RcMat.albedo_b] = t0
+            mem64[a0 + rc.Material.albedo_b] = t0
             movi @t0, 0x3FE0000000000000            // 0.5
-            mem64[a0 + rc.RcMat.roughness] = t0
+            mem64[a0 + rc.Material.roughness] = t0
 
             // ---- Instance 0: Tri-Mesh Floor (16 x 16 x 0.4 at z = -1.2) ----
             a0 = msh

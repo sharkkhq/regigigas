@@ -474,7 +474,7 @@ session_destroy:
                                 end
                                 // Unmap textures, anim buffer, and finally skin_map_p (which holds MeshExtra)
                                 a0 = mem64[ex + abi0.MeshExtra.tex_rgba]
-                                a1 = mem64[ex + abi0.MeshExtra.tex_map_sz]
+                                a1 = mem64[ex + abi0.MeshExtra.tex_map_size]
                                 if a0 ~= 0 then
                                     if a1 ~= 0 then
                                         invoke linux.munmap
@@ -502,7 +502,7 @@ session_destroy:
                                         invoke linux.munmap
                                     end
                                 end
-                                a0 = mem64[ex + abi0.MeshExtra.anim_buf]
+                                a0 = mem64[ex + abi0.MeshExtra.anim_buffer]
                                 a1 = mem64[ex + abi0.MeshExtra.anim_map_sz]
                                 if a0 ~= 0 then
                                     if a1 ~= 0 then
@@ -510,7 +510,7 @@ session_destroy:
                                     end
                                 end
                                 a0 = mem64[ex + abi0.MeshExtra.skin_map_p]
-                                a1 = mem64[ex + abi0.MeshExtra.skin_map_sz]
+                                a1 = mem64[ex + abi0.MeshExtra.skin_map_size]
                                 if a0 ~= 0 then
                                     if a1 ~= 0 then
                                         invoke linux.munmap
@@ -2157,7 +2157,7 @@ _eval_try_m5_op:
                                         mem64[r0 + abi0.MeshExtra.uv_v] = t0
                                         mem64[r0 + abi0.MeshExtra.skin_map_p] = r0
                                         t0 = mem64[stack + frame.ex_sz]
-                                        mem64[r0 + abi0.MeshExtra.skin_map_sz] = t0
+                                        mem64[r0 + abi0.MeshExtra.skin_map_size] = t0
                                         t0 = -1
                                         mem32[r0 + abi0.MeshExtra.attach_bone_idx] = t0:32
 

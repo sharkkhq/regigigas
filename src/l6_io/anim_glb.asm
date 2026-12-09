@@ -1547,17 +1547,17 @@ apply_anim_buffer:
                                                                                                                                     t0 = r0
                                                                                                                                     if t0 ~= 0 then
                                                                                                                                     addr_stack @t1, frame.info3
-                                                                                                                                    a0 = mem64[t1 + iou.GlbAccInfo.comp_type]
+                                                                                                                                    a0 = mem64[t1 + iou.GlbAccessor.comp_type]
                                                                                                                                     movi @t0, 5126
                                                                                                                                     if a0 == t0 then
                                                                                                                                         addr_stack @t0, frame.ch_desc
                                                                                                                                         a0 = mem64[stack + frame.pkind]
                                                                                                                                         mem64[t0 + 0] = a0
-                                                                                                                                        a0 = mem64[t1 + iou.GlbAccInfo.count]
+                                                                                                                                        a0 = mem64[t1 + iou.GlbAccessor.count]
                                                                                                                                         mem64[t0 + 8] = a0
-                                                                                                                                        a0 = mem64[t1 + iou.GlbAccInfo.byte_off]
+                                                                                                                                        a0 = mem64[t1 + iou.GlbAccessor.byte_off]
                                                                                                                                         mem64[t0 + 16] = a0
-                                                                                                                                        a0 = mem64[t1 + iou.GlbAccInfo.stride]
+                                                                                                                                        a0 = mem64[t1 + iou.GlbAccessor.stride]
                                                                                                                                         mem64[t0 + 24] = a0
 
                                                                                                                                         // Resolve sampler.output accessor
@@ -1583,15 +1583,15 @@ apply_anim_buffer:
                                                                                                                                                 t0 = r0
                                                                                                                                                 if t0 ~= 0 then
                                                                                                                                                 addr_stack @t1, frame.info3
-                                                                                                                                                a0 = mem64[t1 + iou.GlbAccInfo.comp_type]
+                                                                                                                                                a0 = mem64[t1 + iou.GlbAccessor.comp_type]
                                                                                                                                                 movi @t0, 5126
                                                                                                                                                 if a0 == t0 then
                                                                                                                                                     addr_stack @t0, frame.ch_desc
-                                                                                                                                                    a0 = mem64[t1 + iou.GlbAccInfo.count]
+                                                                                                                                                    a0 = mem64[t1 + iou.GlbAccessor.count]
                                                                                                                                                     mem64[t0 + 32] = a0
-                                                                                                                                                    a0 = mem64[t1 + iou.GlbAccInfo.byte_off]
+                                                                                                                                                    a0 = mem64[t1 + iou.GlbAccessor.byte_off]
                                                                                                                                                     mem64[t0 + 40] = a0
-                                                                                                                                                    a0 = mem64[t1 + iou.GlbAccInfo.stride]
+                                                                                                                                                    a0 = mem64[t1 + iou.GlbAccessor.stride]
                                                                                                                                                     mem64[t0 + 48] = a0
 
                                                                                                                                                     // Compute dst pointer into local_t / local_r / local_s
@@ -2798,7 +2798,7 @@ _anim_build_cache:
                                                                                                     invoke iou.resolve_glb_accessor
                                                                                                     if r0 ~= 0 then
                                                                                                     addr_stack @t1, frame.info3
-                                                                                                    a0 = mem64[t1 + iou.GlbAccInfo.comp_type]
+                                                                                                    a0 = mem64[t1 + iou.GlbAccessor.comp_type]
                                                                                                     movi @t0, 5126
                                                                                                     if a0 == t0 then
                                                                                                         // Write input fields into candidate AnimCacheChan slot
@@ -2810,11 +2810,11 @@ _anim_build_cache:
 
                                                                                                         a0 = mem64[stack + frame.pkind]
                                                                                                         mem64[base + AnimCacheChan.pkind] = a0
-                                                                                                        a0 = mem64[t1 + iou.GlbAccInfo.count]
+                                                                                                        a0 = mem64[t1 + iou.GlbAccessor.count]
                                                                                                         mem64[base + AnimCacheChan.k_cnt] = a0
-                                                                                                        a0 = mem64[t1 + iou.GlbAccInfo.byte_off]
+                                                                                                        a0 = mem64[t1 + iou.GlbAccessor.byte_off]
                                                                                                         mem64[base + AnimCacheChan.in_off] = a0
-                                                                                                        a0 = mem64[t1 + iou.GlbAccInfo.stride]
+                                                                                                        a0 = mem64[t1 + iou.GlbAccessor.stride]
                                                                                                         mem64[base + AnimCacheChan.in_str] = a0
 
                                                                                                         // Resolve sampler.output accessor
@@ -2839,14 +2839,14 @@ _anim_build_cache:
                                                                                                                 invoke iou.resolve_glb_accessor
                                                                                                                 if r0 ~= 0 then
                                                                                                                 addr_stack @t1, frame.info3
-                                                                                                                a0 = mem64[t1 + iou.GlbAccInfo.comp_type]
+                                                                                                                a0 = mem64[t1 + iou.GlbAccessor.comp_type]
                                                                                                                 movi @t0, 5126
                                                                                                                 if a0 == t0 then
-                                                                                                                    a0 = mem64[t1 + iou.GlbAccInfo.count]
+                                                                                                                    a0 = mem64[t1 + iou.GlbAccessor.count]
                                                                                                                     mem64[base + AnimCacheChan.out_cnt] = a0
-                                                                                                                    a0 = mem64[t1 + iou.GlbAccInfo.byte_off]
+                                                                                                                    a0 = mem64[t1 + iou.GlbAccessor.byte_off]
                                                                                                                     mem64[base + AnimCacheChan.out_off] = a0
-                                                                                                                    a0 = mem64[t1 + iou.GlbAccInfo.stride]
+                                                                                                                    a0 = mem64[t1 + iou.GlbAccessor.stride]
                                                                                                                     mem64[base + AnimCacheChan.out_str] = a0
                                                                                                                     a0 = mem64[stack + frame.n_idx]
                                                                                                                     mem64[base + AnimCacheChan.n_idx] = a0
@@ -3484,7 +3484,7 @@ bind_anim_ex_jailed:
                                         mem64[stack + frame.cache_p] = r0
 
                                         // Free previous cached anim_buf if non-zero
-                                        a0 = mem64[ex + abi0.MeshExtra.anim_buf]
+                                        a0 = mem64[ex + abi0.MeshExtra.anim_buffer]
                                         a1 = mem64[ex + abi0.MeshExtra.anim_map_sz]
                                         if a0 ~= 0 then
                                             if a1 >u 0 then
@@ -3494,7 +3494,7 @@ bind_anim_ex_jailed:
 
                                         // Store persistent AnimClipCache mmap and activate live animation (+ retarget bit if requested)
                                         t0 = mem64[stack + frame.cache_p]
-                                        mem64[ex + abi0.MeshExtra.anim_buf] = t0
+                                        mem64[ex + abi0.MeshExtra.anim_buffer] = t0
                                         t0 = mem64[stack + frame.cache_sz]
                                         mem64[ex + abi0.MeshExtra.anim_len] = t0
                                         mem64[ex + abi0.MeshExtra.anim_map_sz] = t0
@@ -3514,7 +3514,7 @@ bind_anim_ex_jailed:
                                         if res ~= 0 then
                                             t0 = 0
                                             mem32[ex + abi0.MeshExtra.anim_active] = t0:32
-                                            mem64[ex + abi0.MeshExtra.anim_buf] = t0
+                                            mem64[ex + abi0.MeshExtra.anim_buffer] = t0
                                             mem64[ex + abi0.MeshExtra.anim_len] = t0
                                             mem64[ex + abi0.MeshExtra.anim_map_sz] = t0
                                             a0 = mem64[stack + frame.cache_p]
@@ -3600,7 +3600,7 @@ tick_mesh_anim_into_wm:
                     if t1 ~= 0 then
                         t0 = mem32[t1 + abi0.MeshExtra.anim_active]
                         if t0 ~= 0 then
-                            a0 = mem64[t1 + abi0.MeshExtra.anim_buf]
+                            a0 = mem64[t1 + abi0.MeshExtra.anim_buffer]
                             a1 = mem64[t1 + abi0.MeshExtra.anim_len]
                             if a0 ~= 0 then
                                 if a1 >=u 4 then

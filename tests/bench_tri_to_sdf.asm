@@ -218,13 +218,13 @@ _write_png_file:
             let fb @ abi.s0, pz @ abi.s1
             fb = a0
             pz = a1
-            a0 = mem64[fb + studio.StudioFb.rgba]
-            a1 = mem32[fb + studio.StudioFb.width]
-            a2 = mem32[fb + studio.StudioFb.height]
-            a3 = mem64[fb + studio.StudioFb.png_out]
-            a4 = mem64[fb + studio.StudioFb.png_cap]
+            a0 = mem64[fb + studio.Framebuffer.rgba]
+            a1 = mem32[fb + studio.Framebuffer.width]
+            a2 = mem32[fb + studio.Framebuffer.height]
+            a3 = mem64[fb + studio.Framebuffer.png_out]
+            a4 = mem64[fb + studio.Framebuffer.png_cap]
             a5 = fb
-            a5 += studio.StudioFb.png_scratch
+            a5 += studio.Framebuffer.png_scratch
             invoke png.encode
             if r1 ~= 0 then
                 mem64[stack + frame.plen] = r0
@@ -236,7 +236,7 @@ _write_png_file:
                 if r0 >=s 0 then
                     mem64[stack + frame.fd] = r0
                     a0 := r0
-                    a1 = mem64[fb + studio.StudioFb.png_out]
+                    a1 = mem64[fb + studio.Framebuffer.png_out]
                     a2 = mem64[stack + frame.plen]
                     invoke linux.write
                     a0 = mem64[stack + frame.fd]
@@ -274,9 +274,9 @@ _worker_fn:
                 elseif t0 == 2 then
                     addr_stack @a1, frame.rt
                     a2 = mem64[a0 + BenchJob.fb_p]
-                    t0 = mem64[a2 + studio.StudioFb.rgba]
+                    t0 = mem64[a2 + studio.Framebuffer.rgba]
                     mem64[a1 + gsdf.SdfRenderTarget.rgba] = t0
-                    t0 = mem64[a2 + studio.StudioFb.zbuf]
+                    t0 = mem64[a2 + studio.Framebuffer.zbuf]
                     mem64[a1 + gsdf.SdfRenderTarget.zbuf] = t0
                     t0 = BENCH_W
                     mem32[a1 + gsdf.SdfRenderTarget.fb_w] = t0:32
@@ -307,9 +307,9 @@ _worker_fn:
                 elseif t0 == 4 then
                     addr_stack @a1, frame.rt
                     a2 = mem64[a0 + BenchJob.fb_p]
-                    t0 = mem64[a2 + studio.StudioFb.rgba]
+                    t0 = mem64[a2 + studio.Framebuffer.rgba]
                     mem64[a1 + esdf.ExactRenderTarget.rgba] = t0
-                    t0 = mem64[a2 + studio.StudioFb.zbuf]
+                    t0 = mem64[a2 + studio.Framebuffer.zbuf]
                     mem64[a1 + esdf.ExactRenderTarget.zbuf] = t0
                     t0 = BENCH_W
                     mem32[a1 + esdf.ExactRenderTarget.fb_w] = t0:32
@@ -446,9 +446,9 @@ _run_exact_cfg:
                 invoke epl.clock_monotonic_ns
                 mem64[stack + frame.t0_ns] = r0
                 addr_stack @a1, frame.rt
-                t0 = mem64[fb + studio.StudioFb.rgba]
+                t0 = mem64[fb + studio.Framebuffer.rgba]
                 mem64[a1 + esdf.ExactRenderTarget.rgba] = t0
-                t0 = mem64[fb + studio.StudioFb.zbuf]
+                t0 = mem64[fb + studio.Framebuffer.zbuf]
                 mem64[a1 + esdf.ExactRenderTarget.zbuf] = t0
                 t0 = BENCH_W
                 mem32[a1 + esdf.ExactRenderTarget.fb_w] = t0:32
@@ -493,9 +493,9 @@ _run_exact_cfg:
             addr @a0, g_bar_start
             invoke thr.barrier_wait
             addr_stack @a1, frame.rt
-            t0 = mem64[fb + studio.StudioFb.rgba]
+            t0 = mem64[fb + studio.Framebuffer.rgba]
             mem64[a1 + esdf.ExactRenderTarget.rgba] = t0
-            t0 = mem64[fb + studio.StudioFb.zbuf]
+            t0 = mem64[fb + studio.Framebuffer.zbuf]
             mem64[a1 + esdf.ExactRenderTarget.zbuf] = t0
             t0 = BENCH_W
             mem32[a1 + esdf.ExactRenderTarget.fb_w] = t0:32
@@ -987,9 +987,9 @@ bench_main:
             addr @a0, g_bar_start
             invoke thr.barrier_wait
             addr_stack @a1, frame.rt
-            t0 = mem64[fb + studio.StudioFb.rgba]
+            t0 = mem64[fb + studio.Framebuffer.rgba]
             mem64[a1 + gsdf.SdfRenderTarget.rgba] = t0
-            t0 = mem64[fb + studio.StudioFb.zbuf]
+            t0 = mem64[fb + studio.Framebuffer.zbuf]
             mem64[a1 + gsdf.SdfRenderTarget.zbuf] = t0
             t0 = BENCH_W
             mem32[a1 + gsdf.SdfRenderTarget.fb_w] = t0:32
@@ -1196,7 +1196,7 @@ region bss, address=rw_start
     g_sinv:      reserve abi0.MeshInvariants, align=16
     g_cam_body:  reserve studio.StudioCam, align=16
     g_cam_face:  reserve studio.StudioCam, align=16
-    g_fb:        reserve studio.StudioFb, align=16
+    g_fb:        reserve studio.Framebuffer, align=16
     g_gsdf:      reserve gsdf.SdfGrid, align=64
     g_esdf:      reserve esdf.ExactSdf, align=64
     g_job:       reserve BenchJob, align=64

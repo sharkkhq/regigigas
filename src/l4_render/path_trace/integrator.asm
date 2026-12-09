@@ -297,11 +297,11 @@ _pt_trace_sample:
                 if t0 == 0 then
                     a0 = mem64[stack + frame.aovp]
                     if a0 ~= 0 then
-                        t1 = mem64[mat + rc.RcMat.albedo_r]
+                        t1 = mem64[mat + rc.Material.albedo_r]
                         mem64[a0 + 0] = t1
-                        t1 = mem64[mat + rc.RcMat.albedo_g]
+                        t1 = mem64[mat + rc.Material.albedo_g]
                         mem64[a0 + 8] = t1
-                        t1 = mem64[mat + rc.RcMat.albedo_b]
+                        t1 = mem64[mat + rc.Material.albedo_b]
                         mem64[a0 + 16] = t1
                         addr_stack @a1, frame.hit
                         t1 = mem64[a1 + bvh.PtHit.nx]
@@ -316,12 +316,12 @@ _pt_trace_sample:
                 end
 
                 // Add self-emission if mat.emission > 0
-                a0 = mem64[mat + rc.RcMat.emission]
+                a0 = mem64[mat + rc.Material.emission]
                 a1 = 0
                 invoke fm.cmp_gt
                 if r0 ~= 0 then
-                    a0 = mem64[mat + rc.RcMat.emission]
-                    a1 = mem64[mat + rc.RcMat.albedo_r]
+                    a0 = mem64[mat + rc.Material.emission]
+                    a1 = mem64[mat + rc.Material.albedo_r]
                     invoke fm.mul
                     addr_stack @t0, frame.thru
                     a0 := r0
@@ -334,8 +334,8 @@ _pt_trace_sample:
                     addr_stack @t0, frame.rad
                     mem64[t0 + 0] = r0
 
-                    a0 = mem64[mat + rc.RcMat.emission]
-                    a1 = mem64[mat + rc.RcMat.albedo_g]
+                    a0 = mem64[mat + rc.Material.emission]
+                    a1 = mem64[mat + rc.Material.albedo_g]
                     invoke fm.mul
                     addr_stack @t0, frame.thru
                     a0 := r0
@@ -348,8 +348,8 @@ _pt_trace_sample:
                     addr_stack @t0, frame.rad
                     mem64[t0 + 8] = r0
 
-                    a0 = mem64[mat + rc.RcMat.emission]
-                    a1 = mem64[mat + rc.RcMat.albedo_b]
+                    a0 = mem64[mat + rc.Material.emission]
+                    a1 = mem64[mat + rc.Material.albedo_b]
                     invoke fm.mul
                     addr_stack @t0, frame.thru
                     a0 := r0
@@ -497,17 +497,17 @@ _pt_trace_sample:
                         // Tint throughput by medium albedo & scatter toward light/hemisphere
                         addr_stack @t0, frame.thru
                         a0 = mem64[t0 + 0]
-                        a1 = mem64[mat + rc.RcMat.albedo_r]
+                        a1 = mem64[mat + rc.Material.albedo_r]
                         invoke fm.mul
                         addr_stack @t0, frame.thru
                         mem64[t0 + 0] = r0
                         a0 = mem64[t0 + 8]
-                        a1 = mem64[mat + rc.RcMat.albedo_g]
+                        a1 = mem64[mat + rc.Material.albedo_g]
                         invoke fm.mul
                         addr_stack @t0, frame.thru
                         mem64[t0 + 8] = r0
                         a0 = mem64[t0 + 16]
-                        a1 = mem64[mat + rc.RcMat.albedo_b]
+                        a1 = mem64[mat + rc.Material.albedo_b]
                         invoke fm.mul
                         addr_stack @t0, frame.thru
                         mem64[t0 + 16] = r0
@@ -847,7 +847,7 @@ _pt_trace_sample:
                     end
 
                     // 2. Indirect Bounce: metallic mirror reflection or cosine-weighted diffuse bounce!
-                    a0 = mem64[mat + rc.RcMat.metallic]
+                    a0 = mem64[mat + rc.Material.metallic]
                     movi @a1, rc.RC_F64_HALF
                     invoke fm.cmp_gt
                     if r0 ~= 0 then
@@ -900,7 +900,7 @@ _pt_trace_sample:
                         invoke fm.vec3_norm
 
                         // Perturb mirror reflection by roughness^2 (glossy GGX-like lobe blend toward cosine hemisphere!)
-                        a0 = mem64[mat + rc.RcMat.roughness]
+                        a0 = mem64[mat + rc.Material.roughness]
                         a1 = a0
                         invoke fm.mul
                         mem64[stack + frame.pdf] = r0           // alpha = rough * rough
@@ -969,17 +969,17 @@ _pt_trace_sample:
                     // Update throughput *= albedo (exact cosine-weighted Lambertian cancellation: (albedo/pi)*cos / (cos/pi) = albedo!)
                     addr_stack @t0, frame.thru
                     a0 = mem64[t0 + 0]
-                    a1 = mem64[mat + rc.RcMat.albedo_r]
+                    a1 = mem64[mat + rc.Material.albedo_r]
                     invoke fm.mul
                     addr_stack @t0, frame.thru
                     mem64[t0 + 0] = r0
                     a0 = mem64[t0 + 8]
-                    a1 = mem64[mat + rc.RcMat.albedo_g]
+                    a1 = mem64[mat + rc.Material.albedo_g]
                     invoke fm.mul
                     addr_stack @t0, frame.thru
                     mem64[t0 + 8] = r0
                     a0 = mem64[t0 + 16]
-                    a1 = mem64[mat + rc.RcMat.albedo_b]
+                    a1 = mem64[mat + rc.Material.albedo_b]
                     invoke fm.mul
                     addr_stack @t0, frame.thru
                     mem64[t0 + 16] = r0
@@ -1761,19 +1761,19 @@ render_png:
                     addr_stack @t0, frame.aov
                     addr_stack @t1, frame.acc
                     a0 = mem32[t1 + PtAccum.width]
-                    mem32[t0 + rc.RcAovBuf.width] = a0:32
+                    mem32[t0 + rc.AovBuffer.width] = a0:32
                     a0 = mem32[t1 + PtAccum.height]
-                    mem32[t0 + rc.RcAovBuf.height] = a0:32
+                    mem32[t0 + rc.AovBuffer.height] = a0:32
                     a0 = mem64[t1 + PtAccum.beauty_ptr]
-                    mem64[t0 + rc.RcAovBuf.beauty] = a0
+                    mem64[t0 + rc.AovBuffer.beauty] = a0
                     a0 = mem64[t1 + PtAccum.albedo_ptr]
-                    mem64[t0 + rc.RcAovBuf.albedo] = a0
+                    mem64[t0 + rc.AovBuffer.albedo] = a0
                     a0 = mem64[t1 + PtAccum.normal_ptr]
-                    mem64[t0 + rc.RcAovBuf.normal] = a0
+                    mem64[t0 + rc.AovBuffer.normal] = a0
                     a0 = mem64[t1 + PtAccum.tmp_ptr]
-                    mem64[t0 + rc.RcAovBuf.tmp_rgb] = a0
+                    mem64[t0 + rc.AovBuffer.tmp_rgb] = a0
                     a0 = mem64[t1 + PtAccum.depth_ptr]
-                    mem64[t0 + rc.RcAovBuf.depth] = a0
+                    mem64[t0 + rc.AovBuffer.depth] = a0
 
                     addr_stack @a0, frame.aov
                     invoke rc.denoise_atrous
@@ -2126,7 +2126,7 @@ render_meshes_png:
                     a0 := r0
                     a1 = r0
                     invoke fm.mul
-                    mem64[mat + rc.RcMat.albedo_r] = r0
+                    mem64[mat + rc.Material.albedo_r] = r0
 
                     a0 = mem32[mp + abi0.EditMesh.mat_rgba]
                     a0 >>= 8
@@ -2138,7 +2138,7 @@ render_meshes_png:
                     a0 := r0
                     a1 = r0
                     invoke fm.mul
-                    mem64[mat + rc.RcMat.albedo_g] = r0
+                    mem64[mat + rc.Material.albedo_g] = r0
 
                     a0 = mem32[mp + abi0.EditMesh.mat_rgba]
                     a0 >>= 16
@@ -2150,7 +2150,7 @@ render_meshes_png:
                     a0 := r0
                     a1 = r0
                     invoke fm.mul
-                    mem64[mat + rc.RcMat.albedo_b] = r0
+                    mem64[mat + rc.Material.albedo_b] = r0
 
                     // Wire EditMesh.mat_mr: [15:0]=metallic_u16/65535, [31:16]=max(0.04, roughness_u16/65535)
                     a0 = mem32[mp + abi0.EditMesh.mat_mr]
@@ -2159,7 +2159,7 @@ render_meshes_png:
                     a0 := r0
                     movi @a1, 0x40EFFFE000000000            // 65535.0
                     invoke fm.div
-                    mem64[mat + rc.RcMat.metallic] = r0
+                    mem64[mat + rc.Material.metallic] = r0
 
                     a0 = mem32[mp + abi0.EditMesh.mat_mr]
                     a0 >>= 16
@@ -2171,7 +2171,7 @@ render_meshes_png:
                     a0 := r0
                     movi @a1, 0x3FA47AE147AE147B            // 0.04 min roughness
                     invoke fm.max
-                    mem64[mat + rc.RcMat.roughness] = r0
+                    mem64[mat + rc.Material.roughness] = r0
 
                     i += 1
                     t1 = mem64[stack + frame.mcnt]

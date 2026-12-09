@@ -109,7 +109,7 @@ end
 assert FrameCacheMeta.SIZE == 64
 
 // ---- Per-Client Connection Slot (1024 bytes = 1 << 10) ----
-struct BrwClient, layout=c
+struct BrowserClient, layout=c
     lease:          u8[64]               // +0   pev.ViewerLease (<= 2 pinned Revisions!)
     layout:         u8[576]              // +64  pev.PreviewLayout (<= 6 pinned Revisions!)
     fd:             i32                  // +640 socket fd (-1 if free)
@@ -121,8 +121,8 @@ struct BrwClient, layout=c
     last_active_ns: u64                  // +664 monotonic ns timestamp
     _pad1:          u8[352]              // +672..1023
 end
-assert BrwClient.SIZE == 1024
-assert BrwClient.layout == 64
+assert BrowserClient.SIZE == 1024
+assert BrowserClient.layout == 64
 
 // ---- Browser Preview Server State (256 bytes, caller-owned) ----
 struct BrowserPreview, layout=c
@@ -137,7 +137,7 @@ struct BrowserPreview, layout=c
     started:       u32                   // +52  1 = background thread running
     port:          u16                   // +56
     _pad0:         u16                   // +58
-    active_cnt:    u32                   // +60  connected client count
+    active_count:    u32                   // +60  connected client count
     fb:            u8[96]                // +64  studio.StudioFb (private to browser thread!)
     cache_base:    u64                   // +160 2 MiB encoded-frame cache mmap (4 * 512 KiB)
     cache_next:    u32                   // +168 round-robin eviction cursor (0..3)
@@ -332,32 +332,32 @@ _brw_close_client:
             invoke pev.viewer_lease_release_all
 
             a0 = bcl
-            a0 += BrwClient.layout
+            a0 += BrowserClient.layout
             a1 = mem64[bsrv + BrowserPreview.st]
             invoke pev.layout_release_all
 
-            t0 = mem32[bcl + BrwClient.state]
+            t0 = mem32[bcl + BrowserClient.state]
             if t0 ~= BRW_CL_FREE then
-                a2 = mem32[bcl + BrwClient.fd]
+                a2 = mem32[bcl + BrowserClient.fd]
                 if a2 >=s 0 then
                     a0 = mem32[bsrv + BrowserPreview.epfd]
                     a1 = sys.EPOLL_CTL_DEL
                     a3 = 0
                     a4 = 0
                     invoke epl.ctl
-                    a0 = mem32[bcl + BrwClient.fd]
+                    a0 = mem32[bcl + BrowserClient.fd]
                     invoke linux.close
                 end
                 t0 = -1
-                mem32[bcl + BrwClient.fd] = t0:32
+                mem32[bcl + BrowserClient.fd] = t0:32
                 t0 = BRW_CL_FREE
-                mem32[bcl + BrwClient.state] = t0:32
-                mem32[bcl + BrwClient.recv_len] = t0:32
-                mem32[bcl + BrwClient.dirty] = t0:32
-                t0 = mem32[bsrv + BrowserPreview.active_cnt]
+                mem32[bcl + BrowserClient.state] = t0:32
+                mem32[bcl + BrowserClient.recv_len] = t0:32
+                mem32[bcl + BrowserClient.dirty] = t0:32
+                t0 = mem32[bsrv + BrowserPreview.active_count]
                 if t0 >u 0 then
                     t0 -= 1
-                    mem32[bsrv + BrowserPreview.active_cnt] = t0:32
+                    mem32[bsrv + BrowserPreview.active_count] = t0:32
                 end
             end
         end
@@ -390,27 +390,27 @@ _brw_layout_hash:
             h ^= t0
             h *= prime
 
-            t0 = mem8[bcl + BrwClient.layout + pev.PreviewLayout.focused_quad]
+            t0 = mem8[bcl + BrowserClient.layout + pev.PreviewLayout.focused_quad]
             h ^= t0
             h *= prime
 
-            t0 = mem8[bcl + BrwClient.layout + pev.PreviewLayout.solo_quad]
+            t0 = mem8[bcl + BrowserClient.layout + pev.PreviewLayout.solo_quad]
             h ^= t0
             h *= prime
 
-            t0 = mem8[bcl + BrwClient.layout + pev.PreviewLayout.cam_sync_mask]
+            t0 = mem8[bcl + BrowserClient.layout + pev.PreviewLayout.cam_sync_mask]
             h ^= t0
             h *= prime
 
-            t0 = mem32[bcl + BrwClient.layout + pev.PreviewLayout.split_x_q16]
+            t0 = mem32[bcl + BrowserClient.layout + pev.PreviewLayout.split_x_q16]
             h ^= t0
             h *= prime
 
-            t0 = mem32[bcl + BrwClient.layout + pev.PreviewLayout.split_y_q16]
+            t0 = mem32[bcl + BrowserClient.layout + pev.PreviewLayout.split_y_q16]
             h ^= t0
             h *= prime
 
-            t0 = mem32[bcl + BrwClient.layout + pev.PreviewLayout.lint_warnings]
+            t0 = mem32[bcl + BrowserClient.layout + pev.PreviewLayout.lint_warnings]
             h ^= t0
             h *= prime
 
@@ -420,7 +420,7 @@ _brw_layout_hash:
                 a0 = q
                 a0 <<= 7
                 a0 += bcl
-                a0 += BrwClient.layout
+                a0 += BrowserClient.layout
 
                 // ws_kind, src_kind, flags, param0 (64 bits at offset +88)
                 t0 = mem64[a0 + pev.QuadSlot.ws_kind]
@@ -459,13 +459,13 @@ _brw_layout_hash:
                         r0 = arev
                     else
                         a0 = bcl
-                        a0 += BrwClient.layout
+                        a0 += BrowserClient.layout
                         a1 = q
                         invoke pev.layout_resolve_revision
                     end
                 else
                     a0 = bcl
-                    a0 += BrwClient.layout
+                    a0 += BrowserClient.layout
                     a1 = q
                     invoke pev.layout_resolve_revision
                 end
@@ -521,8 +521,8 @@ _brw_render_single:
 
             addr_stack @a0, frame.cam
             addr_stack @a1, frame.scene_inv
-            a2 = mem32[fb + studio.StudioFb.width]
-            t0 = mem32[fb + studio.StudioFb.height]
+            a2 = mem32[fb + studio.Framebuffer.width]
+            t0 = mem32[fb + studio.Framebuffer.height]
             if t0 <u a2 then
                 a2 = t0
             end
@@ -533,9 +533,9 @@ _brw_render_single:
             t1 = 0
             mem32[t0 + studio.StudioVp.x] = t1:32
             mem32[t0 + studio.StudioVp.y] = t1:32
-            t1 = mem32[fb + studio.StudioFb.width]
+            t1 = mem32[fb + studio.Framebuffer.width]
             mem32[t0 + studio.StudioVp.w] = t1:32
-            t1 = mem32[fb + studio.StudioFb.height]
+            t1 = mem32[fb + studio.Framebuffer.height]
             mem32[t0 + studio.StudioVp.h] = t1:32
 
             i = 0
@@ -575,11 +575,11 @@ _brw_render_quad_layout:
             arev = a2
 
             // Compute split pixel coords hw, hh from split_x_q16 / split_y_q16
-            t0 = mem32[bcl + BrwClient.layout + pev.PreviewLayout.split_x_q16]
+            t0 = mem32[bcl + BrowserClient.layout + pev.PreviewLayout.split_x_q16]
             if t0 == 0 then
                 movi @t0, 0x8000
             end
-            t1 = mem32[fb + studio.StudioFb.width]
+            t1 = mem32[fb + studio.Framebuffer.width]
             t0 *= t1
             t0 >>= 16
             if t0 <u 64 then
@@ -589,11 +589,11 @@ _brw_render_quad_layout:
             end
             mem64[stack + frame.hw] = t0
 
-            t0 = mem32[bcl + BrwClient.layout + pev.PreviewLayout.split_y_q16]
+            t0 = mem32[bcl + BrowserClient.layout + pev.PreviewLayout.split_y_q16]
             if t0 == 0 then
                 movi @t0, 0x8000
             end
-            t1 = mem32[fb + studio.StudioFb.height]
+            t1 = mem32[fb + studio.Framebuffer.height]
             t0 *= t1
             t0 >>= 16
             if t0 <u 64 then
@@ -603,7 +603,7 @@ _brw_render_quad_layout:
             end
             mem64[stack + frame.hh] = t0
 
-            t0 = mem8[bcl + BrwClient.layout + pev.PreviewLayout.solo_quad]
+            t0 = mem8[bcl + BrowserClient.layout + pev.PreviewLayout.solo_quad]
             mem64[stack + frame.solo] = t0
 
             // Iterate quadrants q = 0..3 (or only solo_quad if solo < 4)
@@ -624,9 +624,9 @@ _brw_render_quad_layout:
                         t1 = 0
                         mem32[a0 + studio.StudioVp.x] = t1:32
                         mem32[a0 + studio.StudioVp.y] = t1:32
-                        t1 = mem32[fb + studio.StudioFb.width]
+                        t1 = mem32[fb + studio.Framebuffer.width]
                         mem32[a0 + studio.StudioVp.w] = t1:32
-                        t1 = mem32[fb + studio.StudioFb.height]
+                        t1 = mem32[fb + studio.Framebuffer.height]
                         mem32[a0 + studio.StudioVp.h] = t1:32
                     else
                         t1 = q
@@ -639,7 +639,7 @@ _brw_render_quad_layout:
                         else
                             t1 = mem64[stack + frame.hw]
                             mem32[a0 + studio.StudioVp.x] = t1:32
-                            a1 = mem32[fb + studio.StudioFb.width]
+                            a1 = mem32[fb + studio.Framebuffer.width]
                             a1 -= t1
                             mem32[a0 + studio.StudioVp.w] = a1:32
                         end
@@ -653,7 +653,7 @@ _brw_render_quad_layout:
                         else
                             t1 = mem64[stack + frame.hh]
                             mem32[a0 + studio.StudioVp.y] = t1:32
-                            a1 = mem32[fb + studio.StudioFb.height]
+                            a1 = mem32[fb + studio.Framebuffer.height]
                             a1 -= t1
                             mem32[a0 + studio.StudioVp.h] = a1:32
                         end
@@ -662,7 +662,7 @@ _brw_render_quad_layout:
                     slot = q
                     slot <<= 7
                     slot += bcl
-                    slot += BrwClient.layout
+                    slot += BrowserClient.layout
 
                     // Resolve effective *Revision for quadrant q (respecting scrub_active for QSRC_LIVE_HEAD)
                     t0 = mem32[bcl + pev.ViewerLease.scrub_active]
@@ -672,13 +672,13 @@ _brw_render_quad_layout:
                             r0 = arev
                         else
                             a0 = bcl
-                            a0 += BrwClient.layout
+                            a0 += BrowserClient.layout
                             a1 = q
                             invoke pev.layout_resolve_revision
                         end
                     else
                         a0 = bcl
-                        a0 += BrwClient.layout
+                        a0 += BrowserClient.layout
                         a1 = q
                         invoke pev.layout_resolve_revision
                     end
@@ -747,7 +747,7 @@ _brw_render_quad_layout:
                             t1 = mem64[t1 + abi0.Revision.revision_id]
                         end
                         mem64[a0 + studio.StudioPaneDesc.param0] = t1
-                        t1 = mem32[bcl + BrwClient.layout + pev.PreviewLayout.lint_warnings]
+                        t1 = mem32[bcl + BrowserClient.layout + pev.PreviewLayout.lint_warnings]
                         mem64[a0 + studio.StudioPaneDesc.param1] = t1
                     elseif t0 == pev.WS_TIMELINE then
                         t1 = mem64[stack + frame.qrev]
@@ -767,7 +767,7 @@ _brw_render_quad_layout:
                     // If QSRC_DIFF_VIEW, highlight newly added/changed meshes vs prev_rev
                     t0 = mem8[slot + pev.QuadSlot.src_kind]
                     if t0 == pev.QSRC_DIFF_VIEW then
-                        a1 = mem64[bcl + BrwClient.layout + pev.PreviewLayout.prev_rev]
+                        a1 = mem64[bcl + BrowserClient.layout + pev.PreviewLayout.prev_rev]
                         if a1 ~= 0 then
                             a0 = a1
                             addr_stack @a1, frame.prev_meshes
@@ -816,8 +816,8 @@ _brw_render_quad_layout:
             t0 = mem64[stack + frame.solo]
             if t0 >=u 4 then
                 let rgba @ abi.s3, fb_w @ abi.s4
-                rgba = mem64[fb + studio.StudioFb.rgba]
-                fb_w = mem32[fb + studio.StudioFb.width]
+                rgba = mem64[fb + studio.Framebuffer.rgba]
+                fb_w = mem32[fb + studio.Framebuffer.width]
 
                 // Horizontal 1px divider at y = hh
                 a0 = 0
@@ -834,7 +834,7 @@ _brw_render_quad_layout:
 
                 // Vertical 1px divider at x = hw
                 a0 = 0
-                a1 = mem32[fb + studio.StudioFb.height]
+                a1 = mem32[fb + studio.Framebuffer.height]
                 a3 = mem64[stack + frame.hw]
                 while a0 <u a1 do
                     t0 = a0
@@ -846,7 +846,7 @@ _brw_render_quad_layout:
                 end
 
                 // Focused quadrant 1px accent highlight border (STUDIO_FOCUS_RGBA)
-                a1 = mem8[bcl + BrwClient.layout + pev.PreviewLayout.focused_quad]
+                a1 = mem8[bcl + BrowserClient.layout + pev.PreviewLayout.focused_quad]
                 if a1 <u 4 then
                     // Compute [fx0, fx1) x [fy0, fy1)
                     t0 = a1
@@ -865,7 +865,7 @@ _brw_render_quad_layout:
                         a3 = mem64[stack + frame.hh]
                     else
                         a1 = mem64[stack + frame.hh]
-                        a3 = mem32[fb + studio.StudioFb.height]
+                        a3 = mem32[fb + studio.Framebuffer.height]
                     end
 
                     if a2 >u a0 then
@@ -1009,14 +1009,14 @@ _brw_send_hud:
                     r0 = abi0.REGI_ERR_CAP
                 else
                     a2 = r0
-                    a0 = mem32[bcl + BrwClient.fd]
+                    a0 = mem32[bcl + BrowserClient.fd]
                     addr_stack @a1, frame.wsbuf
                     invoke net.send_all
                     if r0 <s 0 then
                         r0 = abi0.REGI_ERR_IO
                     else
                         invoke epl.clock_monotonic_ns
-                        mem64[bcl + BrwClient.last_active_ns] = r0
+                        mem64[bcl + BrowserClient.last_active_ns] = r0
                         r0 = abi0.REGI_OK
                     end
                 end
@@ -1056,14 +1056,14 @@ _brw_send_frame:
                 t0 = 0
                 t1 = mem32[bcl + pev.ViewerLease.scrub_active]
                 if t1 == 0 then
-                    t1 = mem64[bcl + BrwClient.layout + pev.PreviewLayout.prev_rev]
+                    t1 = mem64[bcl + BrowserClient.layout + pev.PreviewLayout.prev_rev]
                     if t1 ~= 0 then
                         t0 = mem64[t1 + abi0.Revision.revision_id]
                     end
                 end
                 mem64[stack + frame.prev_id] = t0
 
-                t0 = mem32[bcl + BrwClient.codec]
+                t0 = mem32[bcl + BrowserClient.codec]
                 if t0 ~= BRW_CODEC_QOI then
                     t0 = BRW_CODEC_PNG
                 end
@@ -1140,34 +1140,34 @@ _brw_send_frame:
                     t0 = mem64[stack + frame.codec]
                     if t0 == BRW_CODEC_QOI then
                         addr_stack @a0, frame.qoi_bb
-                        a1 = mem64[bsrv + BrowserPreview.fb + studio.StudioFb.png_out]
-                        a2 = mem64[bsrv + BrowserPreview.fb + studio.StudioFb.png_cap]
+                        a1 = mem64[bsrv + BrowserPreview.fb + studio.Framebuffer.png_out]
+                        a2 = mem64[bsrv + BrowserPreview.fb + studio.Framebuffer.png_cap]
                         invoke bb.init
 
-                        a0 = mem64[bsrv + BrowserPreview.fb + studio.StudioFb.rgba]
-                        a1 = mem32[bsrv + BrowserPreview.fb + studio.StudioFb.width]
-                        a2 = mem32[bsrv + BrowserPreview.fb + studio.StudioFb.height]
+                        a0 = mem64[bsrv + BrowserPreview.fb + studio.Framebuffer.rgba]
+                        a1 = mem32[bsrv + BrowserPreview.fb + studio.Framebuffer.width]
+                        a2 = mem32[bsrv + BrowserPreview.fb + studio.Framebuffer.height]
                         addr_stack @a3, frame.qoi_bb
                         invoke imgio.qoi_encode_rgba8
                         if r0 == abi0.REGI_OK then
                             addr_stack @a0, frame.qoi_bb
                             invoke bb.len
                             mem64[stack + frame.enc_len] = r0
-                            t0 = mem64[bsrv + BrowserPreview.fb + studio.StudioFb.png_out]
+                            t0 = mem64[bsrv + BrowserPreview.fb + studio.Framebuffer.png_out]
                             mem64[stack + frame.enc_ptr] = t0
                         end
                     else
-                        a0 = mem64[bsrv + BrowserPreview.fb + studio.StudioFb.rgba]
-                        a1 = mem32[bsrv + BrowserPreview.fb + studio.StudioFb.width]
-                        a2 = mem32[bsrv + BrowserPreview.fb + studio.StudioFb.height]
-                        a3 = mem64[bsrv + BrowserPreview.fb + studio.StudioFb.png_out]
-                        a4 = mem64[bsrv + BrowserPreview.fb + studio.StudioFb.png_cap]
+                        a0 = mem64[bsrv + BrowserPreview.fb + studio.Framebuffer.rgba]
+                        a1 = mem32[bsrv + BrowserPreview.fb + studio.Framebuffer.width]
+                        a2 = mem32[bsrv + BrowserPreview.fb + studio.Framebuffer.height]
+                        a3 = mem64[bsrv + BrowserPreview.fb + studio.Framebuffer.png_out]
+                        a4 = mem64[bsrv + BrowserPreview.fb + studio.Framebuffer.png_cap]
                         a5 = bsrv
-                        a5 += BrowserPreview.fb + studio.StudioFb.png_scratch
+                        a5 += BrowserPreview.fb + studio.Framebuffer.png_scratch
                         invoke png.encode
                         if r1 ~= 0 then
                             mem64[stack + frame.enc_len] = r0
-                            t0 = mem64[bsrv + BrowserPreview.fb + studio.StudioFb.png_out]
+                            t0 = mem64[bsrv + BrowserPreview.fb + studio.Framebuffer.png_out]
                             mem64[stack + frame.enc_ptr] = t0
                         end
                     end
@@ -1239,9 +1239,9 @@ _brw_send_frame:
                     mem64[t0] = t1                      // [0..7] revision_id
                     t1 = 0
                     mem64[t0 + 8] = t1                  // [8..15] job_id = 0
-                    t1 = mem32[bcl + BrwClient.frame_id]
+                    t1 = mem32[bcl + BrowserClient.frame_id]
                     t1 += 1
-                    mem32[bcl + BrwClient.frame_id] = t1:32
+                    mem32[bcl + BrowserClient.frame_id] = t1:32
                     mem32[t0 + 16] = t1:32              // [16..19] frame_id
                     t1 = 0
                     mem16[t0 + 20] = t1                 // [20..21] x = 0
@@ -1283,16 +1283,16 @@ _brw_send_frame:
                         r0 = abi0.REGI_ERR_CAP
                     else
                         a2 = r0
-                        a0 = mem32[bcl + BrwClient.fd]
+                        a0 = mem32[bcl + BrowserClient.fd]
                         a1 = mem64[stack + frame.ws_p]
                         invoke net.send_all
                         if r0 <s 0 then
                             r0 = abi0.REGI_ERR_IO
                         else
                             t0 = 0
-                            mem32[bcl + BrwClient.dirty] = t0:32
+                            mem32[bcl + BrowserClient.dirty] = t0:32
                             invoke epl.clock_monotonic_ns
-                            mem64[bcl + BrwClient.last_active_ns] = r0
+                            mem64[bcl + BrowserClient.last_active_ns] = r0
                             r0 = abi0.REGI_OK
                         end
                     end
@@ -1402,7 +1402,7 @@ _brw_handle_http:
 
             // Parse HTTP/1.1 request
             a0 = rbuf
-            a1 = mem32[bcl + BrwClient.recv_len]
+            a1 = mem32[bcl + BrowserClient.recv_len]
             addr_stack @a2, frame.req
             invoke http.parse_request
             if r0 == http.HTTP_INCOMPLETE then
@@ -1478,7 +1478,7 @@ _brw_handle_http:
                     invoke http.build_response
                     if r0 >s 0 then
                         a2 = r0
-                        a0 = mem32[bcl + BrwClient.fd]
+                        a0 = mem32[bcl + BrowserClient.fd]
                         a1 = hbuf
                         invoke net.send_all
                     end
@@ -1555,7 +1555,7 @@ _brw_handle_http:
                         invoke http.build_response
                         if r0 >s 0 then
                             a2 = r0
-                            a0 = mem32[bcl + BrwClient.fd]
+                            a0 = mem32[bcl + BrowserClient.fd]
                             a1 = hbuf
                             invoke net.send_all
                         end
@@ -1579,7 +1579,7 @@ _brw_handle_http:
                                 invoke http.build_response
                                 if r0 >s 0 then
                                     a2 = r0
-                                    a0 = mem32[bcl + BrwClient.fd]
+                                    a0 = mem32[bcl + BrowserClient.fd]
                                     a1 = hbuf
                                     invoke net.send_all
                                 end
@@ -1612,7 +1612,7 @@ _brw_handle_http:
                                         r0 = 0
                                     else
                                         a2 = r0
-                                        a0 = mem32[bcl + BrwClient.fd]
+                                        a0 = mem32[bcl + BrowserClient.fd]
                                         a1 = hbuf
                                         invoke net.send_all
                                         if r0 <s 0 then
@@ -1620,28 +1620,28 @@ _brw_handle_http:
                                         else
                                             // Promote client to BRW_CL_WS, sync ViewerLease + PreviewLayout & push initial PNG frame!
                                             t0 = BRW_CL_WS
-                                            mem32[bcl + BrwClient.state] = t0:32
+                                            mem32[bcl + BrowserClient.state] = t0:32
                                             t0 = 0
-                                            mem32[bcl + BrwClient.recv_len] = t0:32
+                                            mem32[bcl + BrowserClient.recv_len] = t0:32
                                             t0 = 4                  // default Quad 4-view
                                             mem32[bcl + pev.ViewerLease.view_mode] = t0:32
                                             t0 = BRW_CODEC_PNG      // default PNG for backwards compatibility
-                                            mem32[bcl + BrwClient.codec] = t0:32
+                                            mem32[bcl + BrowserClient.codec] = t0:32
 
                                             a0 = bcl
                                             a1 = mem64[bsrv + BrowserPreview.st]
                                             invoke pev.viewer_lease_sync_live
 
                                             a0 = bcl
-                                            a0 += BrwClient.layout
+                                            a0 += BrowserClient.layout
                                             a1 = mem64[bsrv + BrowserPreview.st]
                                             invoke pev.layout_sync_live
 
                                             // Copy current server HUD state into client layout
                                             t0 = mem32[bsrv + BrowserPreview.hud_in_flight]
-                                            mem32[bcl + BrwClient.layout + pev.PreviewLayout.op_in_flight] = t0:32
+                                            mem32[bcl + BrowserClient.layout + pev.PreviewLayout.op_in_flight] = t0:32
                                             t0 = mem32[bsrv + BrowserPreview.hud_lint]
-                                            mem32[bcl + BrwClient.layout + pev.PreviewLayout.lint_warnings] = t0:32
+                                            mem32[bcl + BrowserClient.layout + pev.PreviewLayout.lint_warnings] = t0:32
 
                                             a0 = bsrv
                                             a1 = mem64[stack + frame.slot_i]
@@ -1670,7 +1670,7 @@ _brw_handle_http:
                                 invoke http.build_response
                                 if r0 >s 0 then
                                     a2 = r0
-                                    a0 = mem32[bcl + BrwClient.fd]
+                                    a0 = mem32[bcl + BrowserClient.fd]
                                     a1 = hbuf
                                     invoke net.send_all
                                 end
@@ -1686,7 +1686,7 @@ _brw_handle_http:
                             invoke http.build_response
                             if r0 >s 0 then
                                 a2 = r0
-                                a0 = mem32[bcl + BrwClient.fd]
+                                a0 = mem32[bcl + BrowserClient.fd]
                                 a1 = hbuf
                                 invoke net.send_all
                             end
@@ -1731,7 +1731,7 @@ _brw_handle_ws:
 
             // Loop over all complete pipelined WebSocket frames in rbuf
             repeat
-                t0 = mem32[bcl + BrwClient.recv_len]
+                t0 = mem32[bcl + BrowserClient.recv_len]
                 if t0 == 0 then
                     break
                 end
@@ -1773,7 +1773,7 @@ _brw_handle_ws:
                     break
                 end
 
-                t1 = mem32[bcl + BrwClient.recv_len]
+                t1 = mem32[bcl + BrowserClient.recv_len]
                 if t1 <u a2 then
                     break
                 end
@@ -1805,7 +1805,7 @@ _brw_handle_ws:
                     invoke ws.encode_frame
                     if r1 ~= 0 then
                         a2 = r0
-                        a0 = mem32[bcl + BrwClient.fd]
+                        a0 = mem32[bcl + BrowserClient.fd]
                         addr_stack @a1, frame.pong_buf
                         invoke net.send_all
                     end
@@ -1843,7 +1843,7 @@ _brw_handle_ws:
                                         if r1 <=u 4 then
                                             mem32[bcl + pev.ViewerLease.view_mode] = r1:32
                                             t0 = 1
-                                            mem32[bcl + BrwClient.dirty] = t0:32
+                                            mem32[bcl + BrowserClient.dirty] = t0:32
                                         end
                                     end
                                 end
@@ -1869,7 +1869,7 @@ _brw_handle_ws:
                                             invoke pev.viewer_lease_scrub
                                             if r0 ~= 0 then
                                                 t0 = 1
-                                                mem32[bcl + BrwClient.dirty] = t0:32
+                                                mem32[bcl + BrowserClient.dirty] = t0:32
                                             end
                                         end
                                     end
@@ -1884,11 +1884,11 @@ _brw_handle_ws:
                                         a1 = mem64[bsrv + BrowserPreview.st]
                                         invoke pev.viewer_lease_set_live
                                         a0 = bcl
-                                        a0 += BrwClient.layout
+                                        a0 += BrowserClient.layout
                                         a1 = mem64[bsrv + BrowserPreview.st]
                                         invoke pev.layout_sync_live
                                         t0 = 1
-                                        mem32[bcl + BrwClient.dirty] = t0:32
+                                        mem32[bcl + BrowserClient.dirty] = t0:32
                                     else
                                         // 4. "quad": {"cmd":"quad","q":0..3,"ws":0..10,"src":0..5,"rev":0}
                                         a0 = docp
@@ -1964,7 +1964,7 @@ _brw_handle_ws:
                                             end
 
                                             a0 = bcl
-                                            a0 += BrwClient.layout
+                                            a0 += BrowserClient.layout
                                             a1 = mem64[bsrv + BrowserPreview.st]
                                             a2 = mem64[stack + frame.p_q]
                                             a3 = mem64[stack + frame.p_ws]
@@ -1973,11 +1973,11 @@ _brw_handle_ws:
                                             invoke pev.layout_set_quad
 
                                             t0 = mem64[stack + frame.p_q]
-                                            mem8[bcl + BrwClient.layout + pev.PreviewLayout.focused_quad] = t0
+                                            mem8[bcl + BrowserClient.layout + pev.PreviewLayout.focused_quad] = t0
                                             t0 = 4
                                             mem32[bcl + pev.ViewerLease.view_mode] = t0:32
                                             t0 = 1
-                                            mem32[bcl + BrwClient.dirty] = t0:32
+                                            mem32[bcl + BrowserClient.dirty] = t0:32
                                         else
                                             // 5. "preset": {"cmd":"preset","id":0..3}
                                             a0 = docp
@@ -1999,17 +1999,17 @@ _brw_handle_ws:
                                                     end
                                                 end
                                                 a0 = bcl
-                                                a0 += BrwClient.layout
+                                                a0 += BrowserClient.layout
                                                 a1 = t0
                                                 invoke pev.layout_apply_preset
                                                 a0 = bcl
-                                                a0 += BrwClient.layout
+                                                a0 += BrowserClient.layout
                                                 a1 = mem64[bsrv + BrowserPreview.st]
                                                 invoke pev.layout_sync_live
                                                 t0 = 4
                                                 mem32[bcl + pev.ViewerLease.view_mode] = t0:32
                                                 t0 = 1
-                                                mem32[bcl + BrwClient.dirty] = t0:32
+                                                mem32[bcl + BrowserClient.dirty] = t0:32
                                             else
                                                 // 6. "layout": {"cmd":"layout","solo":-1..3,"sync":0..15}
                                                 a0 = docp
@@ -2033,7 +2033,7 @@ _brw_handle_ws:
                                                             else
                                                                 t0 = r1
                                                             end
-                                                            mem8[bcl + BrwClient.layout + pev.PreviewLayout.solo_quad] = t0
+                                                            mem8[bcl + BrowserClient.layout + pev.PreviewLayout.solo_quad] = t0
                                                         end
                                                     end
                                                     a0 = docp
@@ -2046,11 +2046,11 @@ _brw_handle_ws:
                                                         invoke js.as_u32
                                                         if r0 ~= 0 then
                                                             r1 &= 0x0F
-                                                            mem8[bcl + BrwClient.layout + pev.PreviewLayout.cam_sync_mask] = r1
+                                                            mem8[bcl + BrowserClient.layout + pev.PreviewLayout.cam_sync_mask] = r1
                                                         end
                                                     end
                                                     t0 = 1
-                                                    mem32[bcl + BrwClient.dirty] = t0:32
+                                                    mem32[bcl + BrowserClient.dirty] = t0:32
                                                 else
                                                     // 7. "cam": {"cmd":"cam","q":0..3,"dyaw":i,"dpitch":i,"dzoom":i}
                                                     a0 = docp
@@ -2136,7 +2136,7 @@ _brw_handle_ws:
 
                                                         // Target mask = (1 << q) | (if q in cam_sync_mask then cam_sync_mask else 0)
                                                         t0 = mem64[stack + frame.p_q]
-                                                        mem8[bcl + BrwClient.layout + pev.PreviewLayout.focused_quad] = t0
+                                                        mem8[bcl + BrowserClient.layout + pev.PreviewLayout.focused_quad] = t0
                                                         t1 = 1
                                                         match t0
                                                         when 1 then
@@ -2146,7 +2146,7 @@ _brw_handle_ws:
                                                         when 3 then
                                                             t1 = 8
                                                         end
-                                                        a0 = mem8[bcl + BrwClient.layout + pev.PreviewLayout.cam_sync_mask]
+                                                        a0 = mem8[bcl + BrowserClient.layout + pev.PreviewLayout.cam_sync_mask]
                                                         a1 = a0
                                                         a1 &= t1
                                                         if a1 ~= 0 then
@@ -2172,7 +2172,7 @@ _brw_handle_ws:
                                                                 a2 = k
                                                                 a2 <<= 7
                                                                 a2 += bcl
-                                                                a2 += BrwClient.layout
+                                                                a2 += BrowserClient.layout
                                                                 mem64[stack + frame.p_rev] = a2
 
                                                                 // yaw += dyaw_f
@@ -2212,7 +2212,7 @@ _brw_handle_ws:
                                                         end
 
                                                         t0 = 1
-                                                        mem32[bcl + BrwClient.dirty] = t0:32
+                                                        mem32[bcl + BrowserClient.dirty] = t0:32
                                                     else
                                                         // 8. "codec": {"cmd":"codec","codec":1|2}
                                                         a0 = docp
@@ -2230,13 +2230,13 @@ _brw_handle_ws:
                                                                 invoke js.as_u32
                                                                 if r0 ~= 0 then
                                                                     if r1 == BRW_CODEC_PNG then
-                                                                        mem32[bcl + BrwClient.codec] = r1:32
+                                                                        mem32[bcl + BrowserClient.codec] = r1:32
                                                                         t0 = 1
-                                                                        mem32[bcl + BrwClient.dirty] = t0:32
+                                                                        mem32[bcl + BrowserClient.dirty] = t0:32
                                                                     elseif r1 == BRW_CODEC_QOI then
-                                                                        mem32[bcl + BrwClient.codec] = r1:32
+                                                                        mem32[bcl + BrowserClient.codec] = r1:32
                                                                         t0 = 1
-                                                                        mem32[bcl + BrwClient.dirty] = t0:32
+                                                                        mem32[bcl + BrowserClient.dirty] = t0:32
                                                                     end
                                                                 end
                                                             end
@@ -2254,16 +2254,16 @@ _brw_handle_ws:
 
                 // Overlap-safe compaction of remaining pipelined RX bytes (ALL opcodes!)
                 a0 = rbuf
-                a1 = mem32[bcl + BrwClient.recv_len]
+                a1 = mem32[bcl + BrowserClient.recv_len]
                 a2 = mem64[stack + frame.total_f]
                 invoke ws.rx_shift
-                mem32[bcl + BrwClient.recv_len] = r0:32
+                mem32[bcl + BrowserClient.recv_len] = r0:32
             until bsrv == 0
 
             // If client is still alive and marked dirty, push updated frame now!
             r0 = mem64[stack + frame.keep]
             if r0 ~= 0 then
-                t0 = mem32[bcl + BrwClient.dirty]
+                t0 = mem32[bcl + BrowserClient.dirty]
                 if t0 ~= 0 then
                     a0 = bsrv
                     a1 = mem64[stack + frame.slot_i]
@@ -2338,7 +2338,7 @@ thread_main:
                                     bcl <<= 10
                                     t0 = mem64[bsrv + BrowserPreview.work_base]
                                     bcl += t0
-                                    t1 = mem32[bcl + BrwClient.state]
+                                    t1 = mem32[bcl + BrowserClient.state]
                                     if t1 == BRW_CL_FREE then
                                         break
                                     end
@@ -2351,52 +2351,52 @@ thread_main:
                                     a0 = bcl
                                     invoke pev.viewer_lease_init
                                     a0 = bcl
-                                    a0 += BrwClient.layout
+                                    a0 += BrowserClient.layout
                                     invoke pev.layout_init
 
                                     // Initialize default per-quadrant QuadCams into layout.slots[0..3].cam
                                     addr_stack @a0, frame.qcams_tmp
                                     invoke studio.quad_cams_init
                                     a0 = bcl
-                                    a0 += BrwClient.layout
+                                    a0 += BrowserClient.layout
                                     addr_stack @a1, frame.qcams_tmp
                                     a2 = 64
                                     invoke mem.copy
                                     a0 = bcl
-                                    a0 += BrwClient.layout + 128
+                                    a0 += BrowserClient.layout + 128
                                     addr_stack @a1, frame.qcams_tmp
                                     a1 += 64
                                     a2 = 64
                                     invoke mem.copy
                                     a0 = bcl
-                                    a0 += BrwClient.layout + 256
+                                    a0 += BrowserClient.layout + 256
                                     addr_stack @a1, frame.qcams_tmp
                                     a1 += 128
                                     a2 = 64
                                     invoke mem.copy
                                     a0 = bcl
-                                    a0 += BrwClient.layout + 384
+                                    a0 += BrowserClient.layout + 384
                                     addr_stack @a1, frame.qcams_tmp
                                     a1 += 192
                                     a2 = 64
                                     invoke mem.copy
 
                                     a0 = mem64[stack + frame.cfd]
-                                    mem32[bcl + BrwClient.fd] = a0:32
+                                    mem32[bcl + BrowserClient.fd] = a0:32
                                     t0 = BRW_CL_HTTP
-                                    mem32[bcl + BrwClient.state] = t0:32
+                                    mem32[bcl + BrowserClient.state] = t0:32
                                     t0 = 0
-                                    mem32[bcl + BrwClient.recv_len] = t0:32
-                                    mem32[bcl + BrwClient.frame_id] = t0:32
-                                    mem32[bcl + BrwClient.dirty] = t0:32
+                                    mem32[bcl + BrowserClient.recv_len] = t0:32
+                                    mem32[bcl + BrowserClient.frame_id] = t0:32
+                                    mem32[bcl + BrowserClient.dirty] = t0:32
                                     t0 = BRW_CODEC_PNG
-                                    mem32[bcl + BrwClient.codec] = t0:32
+                                    mem32[bcl + BrowserClient.codec] = t0:32
                                     invoke epl.clock_monotonic_ns
-                                    mem64[bcl + BrwClient.last_active_ns] = r0
+                                    mem64[bcl + BrowserClient.last_active_ns] = r0
 
-                                    t0 = mem32[bsrv + BrowserPreview.active_cnt]
+                                    t0 = mem32[bsrv + BrowserPreview.active_count]
                                     t0 += 1
-                                    mem32[bsrv + BrowserPreview.active_cnt] = t0:32
+                                    mem32[bsrv + BrowserPreview.active_count] = t0:32
 
                                     a0 = mem32[bsrv + BrowserPreview.epfd]
                                     a1 = sys.EPOLL_CTL_ADD
@@ -2467,7 +2467,7 @@ thread_main:
                                 bcl <<= 10
                                 t0 = mem64[bsrv + BrowserPreview.work_base]
                                 bcl += t0
-                                t1 = mem32[bcl + BrwClient.state]
+                                t1 = mem32[bcl + BrowserClient.state]
                                 if t1 == BRW_CL_WS then
                                     t0 = mem64[bcl + pev.ViewerLease.live_rev]
                                     mem64[stack + frame.cfd] = t0
@@ -2489,17 +2489,17 @@ thread_main:
                                     mem64[stack + frame.slot] = t0
 
                                     a0 = bcl
-                                    a0 += BrwClient.layout
+                                    a0 += BrowserClient.layout
                                     a1 = mem64[bsrv + BrowserPreview.st]
                                     invoke pev.layout_sync_live
 
                                     // Update client layout HUD fields
                                     t0 = mem32[bsrv + BrowserPreview.hud_in_flight]
-                                    mem32[bcl + BrwClient.layout + pev.PreviewLayout.op_in_flight] = t0:32
+                                    mem32[bcl + BrowserClient.layout + pev.PreviewLayout.op_in_flight] = t0:32
                                     t0 = mem32[bsrv + BrowserPreview.hud_lint]
-                                    mem32[bcl + BrwClient.layout + pev.PreviewLayout.lint_warnings] = t0:32
+                                    mem32[bcl + BrowserClient.layout + pev.PreviewLayout.lint_warnings] = t0:32
                                     a0 = bcl
-                                    a0 += BrwClient.layout + pev.PreviewLayout.op_label
+                                    a0 += BrowserClient.layout + pev.PreviewLayout.op_label
                                     a1 = bsrv
                                     a1 += BrowserPreview.hud_op
                                     a2 = 24
@@ -2522,7 +2522,7 @@ thread_main:
                                             end
                                         end
 
-                                        t1 = mem32[bcl + BrwClient.state]
+                                        t1 = mem32[bcl + BrowserClient.state]
                                         if t1 == BRW_CL_WS then
                                             t0 = mem64[stack + frame.slot]
                                             if t0 ~= 0 then
@@ -2548,10 +2548,10 @@ thread_main:
                                 bcl <<= 10
                                 t0 = mem64[bsrv + BrowserPreview.work_base]
                                 bcl += t0
-                                t1 = mem32[bcl + BrwClient.state]
+                                t1 = mem32[bcl + BrowserClient.state]
                                 if t1 ~= BRW_CL_FREE then
                                     // Read available bytes into client's 8 KiB recv buffer
-                                    a2 = mem32[bcl + BrwClient.recv_len]
+                                    a2 = mem32[bcl + BrowserClient.recv_len]
                                     movi @t0, BRW_MAX_HDR
                                     if a2 >=u t0 then
                                         a0 = bsrv
@@ -2568,7 +2568,7 @@ thread_main:
                                         movi @t0, BRW_MAX_HDR
                                         t0 -= a2
                                         a2 = t0
-                                        a0 = mem32[bcl + BrwClient.fd]
+                                        a0 = mem32[bcl + BrowserClient.fd]
                                         invoke net.recv_some
                                         if r0 <=s 0 then
                                             t0 = -sys.EAGAIN
@@ -2578,13 +2578,13 @@ thread_main:
                                                 invoke _brw_close_client
                                             end
                                         else
-                                            t0 = mem32[bcl + BrwClient.recv_len]
+                                            t0 = mem32[bcl + BrowserClient.recv_len]
                                             t0 += r0
-                                            mem32[bcl + BrwClient.recv_len] = t0:32
+                                            mem32[bcl + BrowserClient.recv_len] = t0:32
                                             invoke epl.clock_monotonic_ns
-                                            mem64[bcl + BrwClient.last_active_ns] = r0
+                                            mem64[bcl + BrowserClient.last_active_ns] = r0
 
-                                            t1 = mem32[bcl + BrwClient.state]
+                                            t1 = mem32[bcl + BrowserClient.state]
                                             a0 = bsrv
                                             a1 = mem64[stack + frame.slot]
                                             if t1 == BRW_CL_HTTP then
@@ -2611,7 +2611,7 @@ thread_main:
                 end
 
                 // Idle socket eviction (15s for idle HTTP sockets, 60s for completely idle WS sockets)
-                t0 = mem32[bsrv + BrowserPreview.active_cnt]
+                t0 = mem32[bsrv + BrowserPreview.active_count]
                 if t0 >u 0 then
                     invoke epl.clock_monotonic_ns
                     mem64[stack + frame.now_ns] = r0
@@ -2621,10 +2621,10 @@ thread_main:
                         bcl <<= 10
                         t0 = mem64[bsrv + BrowserPreview.work_base]
                         bcl += t0
-                        t1 = mem32[bcl + BrwClient.state]
+                        t1 = mem32[bcl + BrowserClient.state]
                         if t1 ~= BRW_CL_FREE then
                             a0 = mem64[stack + frame.now_ns]
-                            a1 = mem64[bcl + BrwClient.last_active_ns]
+                            a1 = mem64[bcl + BrowserClient.last_active_ns]
                             if a0 >u a1 then
                                 a0 -= a1
                                 if t1 == BRW_CL_HTTP then

@@ -195,7 +195,7 @@ import_mesh:
                                                                     addr_stack @a5, frame.abuf
                                                                     invoke iou.resolve_glb_accessor
                                                                     addr_stack @t0, frame.abuf
-                                                                    r0 = mem64[t0 + iou.GlbAccInfo.count]
+                                                                    r0 = mem64[t0 + iou.GlbAccessor.count]
                                                                     if r0 >u GLB_MAX_JOINTS then
                                                                         r0 = GLB_MAX_JOINTS
                                                                     end
@@ -265,7 +265,7 @@ import_mesh:
                                                                     cur = r0
                                                                     mem64[cur + abi0.MeshExtra.skin_map_p] = cur
                                                                     t0 = mem64[stack + frame.i0]
-                                                                    mem64[cur + abi0.MeshExtra.skin_map_sz] = t0
+                                                                    mem64[cur + abi0.MeshExtra.skin_map_size] = t0
                                                                     t0 = mem64[stack + frame.tot_v]
                                                                     mem32[cur + abi0.MeshExtra.vert_count] = t0:32
                                                                     t1 = mem64[stack + frame.jcnt]
@@ -548,7 +548,7 @@ import_mesh:
                                                                             addr_stack @a5, frame.abuf
                                                                             invoke iou.resolve_glb_accessor
                                                                             addr_stack @t0, frame.abuf
-                                                                            t0 = mem64[t0 + iou.GlbAccInfo.count]
+                                                                            t0 = mem64[t0 + iou.GlbAccessor.count]
                                                                             mem64[stack + frame.vcnt] = t0
 
                                                                             t1 = mem64[stack + frame.idx_acc]
@@ -705,7 +705,7 @@ import_mesh:
                                                                                         addr_stack @a5, frame.abuf
                                                                                         invoke iou.resolve_glb_accessor
                                                                                         addr_stack @a2, frame.abuf
-                                                                                        a0 = mem64[a2 + iou.GlbAccInfo.comp_type]
+                                                                                        a0 = mem64[a2 + iou.GlbAccessor.comp_type]
                                                                                         movi @a1, 5121              // UNSIGNED_BYTE
                                                                                         if a0 == a1 then
                                                                                             // u8[4] respecting byteStride (default 4)
@@ -840,7 +840,7 @@ import_mesh:
                                                                                             break
                                                                                         end
                                                                                         addr_stack @a2, frame.abuf
-                                                                                        a0 = mem64[a2 + iou.GlbAccInfo.comp_type]
+                                                                                        a0 = mem64[a2 + iou.GlbAccessor.comp_type]
                                                                                         movi @a3, 5123
                                                                                         if a0 == a3 then
                                                                                             a0 = t0
@@ -979,7 +979,7 @@ import_mesh:
                                                         else
                                                             a0 = mem64[stack + frame.ex_p]
                                                             if a0 ~= 0 then
-                                                                a1 = mem64[a0 + abi0.MeshExtra.skin_map_sz]
+                                                                a1 = mem64[a0 + abi0.MeshExtra.skin_map_size]
                                                                 if a1 ~= 0 then
                                                                     invoke linux.munmap
                                                                 end
@@ -1157,7 +1157,7 @@ load_png_texture_slot_jailed:
                                                         a1 = mem64[stack + frame.slot]
                                                         if a1 == 0 then
                                                             a0 = mem64[t0 + abi0.MeshExtra.tex_rgba]
-                                                            a1 = mem64[t0 + abi0.MeshExtra.tex_map_sz]
+                                                            a1 = mem64[t0 + abi0.MeshExtra.tex_map_size]
                                                             if a0 ~= 0 then
                                                                 if a1 ~= 0 then
                                                                     invoke linux.munmap
@@ -1172,7 +1172,7 @@ load_png_texture_slot_jailed:
                                                             t1 = mem32[a0 + png.PngInfo.height]
                                                             mem32[t0 + abi0.MeshExtra.tex_h] = t1:32
                                                             t1 = mem64[stack + frame.tex_sz]
-                                                            mem64[t0 + abi0.MeshExtra.tex_map_sz] = t1
+                                                            mem64[t0 + abi0.MeshExtra.tex_map_size] = t1
                                                             res = abi0.REGI_OK
                                                         elseif a1 <=u 3 then
                                                             a1 -= 1

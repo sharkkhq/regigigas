@@ -1100,9 +1100,9 @@ _nwin_render_and_present:
             mem32[np + NativePreview.has_anim] = t0:32
 
             // 4. Configure QuadJob + QuadWsConfig from PreviewLayout and invoke studio_quad_set_workspaces!
-            mem32[np + NativePreview.fb + studio.StudioFb.width] = ww:32
+            mem32[np + NativePreview.fb + studio.Framebuffer.width] = ww:32
             t0 = mem64[stack + frame.win_h]
-            mem32[np + NativePreview.fb + studio.StudioFb.height] = t0:32
+            mem32[np + NativePreview.fb + studio.Framebuffer.height] = t0:32
 
             // Choose primary quadrant matching live_rev (fallback Q0) for scene AABB & SDF build
             t0 = 0
@@ -1332,7 +1332,7 @@ _nwin_render_and_present:
             end
 
             // 5. Crisp 1:1 native pixel-for-pixel RGBA8888 -> XRGB8888 blit across entire win_w x win_h!
-            rgba = mem64[np + NativePreview.fb + studio.StudioFb.rgba]
+            rgba = mem64[np + NativePreview.fb + studio.Framebuffer.rgba]
             a0 = xrgb
             a1 = ww
             t0 = mem64[stack + frame.win_h]
@@ -2381,7 +2381,7 @@ start:
                     r0 = abi0.REGI_ERR_OOM
                 else
                     t0 = 0
-                    mem64[np + NativePreview.fb + studio.StudioFb.png_cap] = t0
+                    mem64[np + NativePreview.fb + studio.Framebuffer.png_cap] = t0
 
                     movi @a0, NWIN_WORK_BYTES
                     a1 = sys.PROT_READ | sys.PROT_WRITE

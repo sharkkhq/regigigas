@@ -164,7 +164,7 @@ run_main:
             elseif r0 == 0 then
                 r0 = 4096
             end
-            mem64[rt + abi0.ThreadCtx.page_size] = r0
+            mem64[rt + abi0.ThreadContext.page_size] = r0
 
             if argc <u 2 then
                 a0 = 1
@@ -202,7 +202,7 @@ run_main:
                         invoke strings.eq
                         if r0 ~= 0 then
                             addr @a0, mcp_server
-                            a1 = mem64[rt + abi0.ThreadCtx.page_size]
+                            a1 = mem64[rt + abi0.ThreadContext.page_size]
                             invoke mcp.init
                             if r0 ~= 0 then
                                 r0 = 1
@@ -361,7 +361,7 @@ run_main:
                                     end
 
                                     addr @a0, mcp_server
-                                    a1 = mem64[rt + abi0.ThreadCtx.page_size]
+                                    a1 = mem64[rt + abi0.ThreadContext.page_size]
                                     invoke mcp.init
                                     if r0 ~= 0 then
                                         r0 = 1
@@ -628,7 +628,7 @@ ro_end:
 // ---- Strict Page-Isolated RW BSS Segment (PF_R | PF_W, NX) ----
 rw_start:
 region bss, address=rw_start
-    thread_context: reserve abi0.ThreadCtx, align=64
+    thread_context: reserve abi0.ThreadContext, align=64
     mcp_server:        reserve mcp.McpServer, align=64
     browser_preview:    reserve brw.BrowserPreview, align=64
     native_preview:       reserve nwin.NativePreview, align=64

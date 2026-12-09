@@ -54,7 +54,7 @@ STUDIO_ACCENT_CYAN    = 0xFFE8C848      // metric / node accent
 STUDIO_Z_FAR          = 0x7FFFFFFF
 
 // ---- Studio Framebuffer Workspace (96 bytes, backed by 1 contiguous mmap) ----
-struct StudioFb, layout=c
+struct Framebuffer, layout=c
     rgba:        u64                    // +0   *u32[w * h]
     zbuf:        u64                    // +8   *u32[w * h]
     png_scratch: u8[16]                 // +16  png.PngScratch { buf, cap }
@@ -67,7 +67,7 @@ struct StudioFb, layout=c
     _pad0:       u64                    // +72
     _reserved:   u8[16]                 // +80..95
 end
-assert StudioFb.SIZE == 96
+assert Framebuffer.SIZE == 96
 
 // ---- Studio Ortho Camera Basis (112 bytes) ----
 struct StudioCam, layout=c
@@ -415,7 +415,7 @@ fb_init:
             h = a2
 
             a0 = fb
-            a1 = StudioFb.SIZE
+            a1 = Framebuffer.SIZE
             invoke mem.zero
 
             // rgba_sz = w * h * 4 (aligned up to 64)
@@ -464,24 +464,24 @@ fb_init:
                 r0 = abi0.REGI_ERR_OOM
             else
                 base = r0
-                mem64[fb + StudioFb.map_base] = base
+                mem64[fb + Framebuffer.map_base] = base
                 t0 = mem64[stack + frame.tot_sz]
-                mem64[fb + StudioFb.map_len] = t0
-                mem32[fb + StudioFb.width] = w:32
-                mem32[fb + StudioFb.height] = h:32
+                mem64[fb + Framebuffer.map_len] = t0
+                mem32[fb + Framebuffer.width] = w:32
+                mem32[fb + Framebuffer.height] = h:32
 
-                mem64[fb + StudioFb.rgba] = base
+                mem64[fb + Framebuffer.rgba] = base
                 t0 = mem64[stack + frame.rgba_sz]
                 base += t0
-                mem64[fb + StudioFb.zbuf] = base
+                mem64[fb + Framebuffer.zbuf] = base
                 base += t0
-                mem64[fb + StudioFb.png_scratch + png.PngScratch.buf] = base
+                mem64[fb + Framebuffer.png_scratch + png.PngScratch.buf] = base
                 t0 = mem64[stack + frame.scr_sz]
-                mem64[fb + StudioFb.png_scratch + png.PngScratch.cap] = t0
+                mem64[fb + Framebuffer.png_scratch + png.PngScratch.cap] = t0
                 base += t0
-                mem64[fb + StudioFb.png_out] = base
+                mem64[fb + Framebuffer.png_out] = base
                 t0 = mem64[stack + frame.png_sz]
-                mem64[fb + StudioFb.png_cap] = t0
+                mem64[fb + Framebuffer.png_cap] = t0
 
                 r0 = abi0.REGI_OK
             end
@@ -497,13 +497,13 @@ fb_destroy:
         frame save abi.lr, abi.s0, align 16
             let fb @ abi.s0
             fb = a0
-            a0 = mem64[fb + StudioFb.map_base]
+            a0 = mem64[fb + Framebuffer.map_base]
             if a0 ~= 0 then
-                a1 = mem64[fb + StudioFb.map_len]
+                a1 = mem64[fb + Framebuffer.map_len]
                 invoke linux.munmap
             end
             a0 = fb
-            a1 = StudioFb.SIZE
+            a1 = Framebuffer.SIZE
             invoke mem.zero
         end
         ret
@@ -516,11 +516,11 @@ clear:
         let fb @ abi.arg0, p @ abi.arg1, z @ abi.arg2
         let t0 @ abi.t0, t1 @ abi.t1
 
-        t0 = mem32[fb + StudioFb.width]
-        t1 = mem32[fb + StudioFb.height]
+        t0 = mem32[fb + Framebuffer.width]
+        t1 = mem32[fb + Framebuffer.height]
         t0 *= t1
-        p = mem64[fb + StudioFb.rgba]
-        z = mem64[fb + StudioFb.zbuf]
+        p = mem64[fb + Framebuffer.rgba]
+        z = mem64[fb + Framebuffer.zbuf]
         movi @t1, STUDIO_BG_RGBA
         while t0 >u 0 do
             mem32[p] = t1:32
@@ -528,8 +528,8 @@ clear:
             t0 -= 1
         end
 
-        t0 = mem32[fb + StudioFb.width]
-        t1 = mem32[fb + StudioFb.height]
+        t0 = mem32[fb + Framebuffer.width]
+        t1 = mem32[fb + Framebuffer.height]
         t0 *= t1
         movi @t1, STUDIO_Z_FAR
         while t0 >u 0 do
@@ -653,9 +653,9 @@ clear_viewport:
             end
             mem64[stack + frame.bg] = a2
 
-            t0 = mem32[fb + StudioFb.width]
+            t0 = mem32[fb + Framebuffer.width]
             mem64[stack + frame.fb_w] = t0
-            t1 = mem32[fb + StudioFb.height]
+            t1 = mem32[fb + Framebuffer.height]
 
             a0 = mem32[a1 + StudioVp.x]
             if a0 <u t0 then
@@ -677,8 +677,8 @@ clear_viewport:
                     end
                     mem64[stack + frame.y1] = a0
 
-                    rgba = mem64[fb + StudioFb.rgba]
-                    zbuf = mem64[fb + StudioFb.zbuf]
+                    rgba = mem64[fb + Framebuffer.rgba]
+                    zbuf = mem64[fb + Framebuffer.zbuf]
                     movi @zfar, 0xFFFFFFFF
 
                     a2 = mem64[stack + frame.y1]
@@ -756,7 +756,7 @@ fill_rect_viewport:
                     mem64[stack + frame.y1] = t0
 
                     // Clip against vp intersected with fb
-                    t0 = mem32[fb + StudioFb.width]
+                    t0 = mem32[fb + Framebuffer.width]
                     mem64[stack + frame.fb_w] = t0
                     a0 = mem32[vp + StudioVp.x]
                     a1 = a0
@@ -774,7 +774,7 @@ fill_rect_viewport:
                         mem64[stack + frame.x1] = a1
                     end
 
-                    t0 = mem32[fb + StudioFb.height]
+                    t0 = mem32[fb + Framebuffer.height]
                     a0 = mem32[vp + StudioVp.y]
                     a1 = a0
                     t1 = mem32[vp + StudioVp.h]
@@ -797,7 +797,7 @@ fill_rect_viewport:
                         y = mem64[stack + frame.y0]
                         a2 = mem64[stack + frame.y1]
                         if y <s a2 then
-                            rgba = mem64[fb + StudioFb.rgba]
+                            rgba = mem64[fb + Framebuffer.rgba]
                             while y <s a2 do
                                 t0 = y
                                 t1 = mem64[stack + frame.fb_w]
@@ -832,12 +832,12 @@ draw_line_viewport:
 
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cx0: i64, cy0: i64, cx1: i64, cy1: i64, x1: i64, y1: i64, dx: i64, dy: i64, sx: i64, sy: i64, fb_w: u64, col: u64, steps: u64), align 16
             let rgba @ abi.s0, lx0 @ abi.s1, ly0 @ abi.s2, err @ abi.s3, col @ abi.s4
-            rgba = mem64[a0 + StudioFb.rgba]
+            rgba = mem64[a0 + Framebuffer.rgba]
             col = a4
             mem64[stack + frame.col] = col
 
             // Clip rect = vp intersected with fb
-            t0 = mem32[a0 + StudioFb.width]
+            t0 = mem32[a0 + Framebuffer.width]
             mem64[stack + frame.fb_w] = t0
             t1 = mem32[a1 + StudioVp.x]
             mem64[stack + frame.cx0] = t1
@@ -848,7 +848,7 @@ draw_line_viewport:
             end
             mem64[stack + frame.cx1] = t1
 
-            t0 = mem32[a0 + StudioFb.height]
+            t0 = mem32[a0 + Framebuffer.height]
             t1 = mem32[a1 + StudioVp.y]
             mem64[stack + frame.cy0] = t1
             a4 = mem32[a1 + StudioVp.h]
@@ -2145,18 +2145,18 @@ draw_mesh_viewport_mode:
 
                                         // Pixel index = (py * fb.width + px) * 4
                                         t0 = mem64[stack + frame.py]
-                                        t1 = mem32[fb + StudioFb.width]
+                                        t1 = mem32[fb + Framebuffer.width]
                                         t0 *= t1
                                         t0 += a0
                                         t0 <<= 2
 
-                                        a2 = mem64[fb + StudioFb.zbuf]
+                                        a2 = mem64[fb + Framebuffer.zbuf]
                                         t1 = mem32[a2 + t0]
                                         if k <u t1 then
                                             a3 = mem64[stack + frame.tex_p]
                                             if a3 == 0 then
                                                 mem32[a2 + t0] = k:32
-                                                a2 = mem64[fb + StudioFb.rgba]
+                                                a2 = mem64[fb + Framebuffer.rgba]
                                                 t1 = mem64[stack + frame.shade_rgba]
                                                 mem32[a2 + t0] = t1:32
                                             else
@@ -2291,10 +2291,10 @@ draw_mesh_viewport_mode:
                                                 movi @a3, 0xFF000000
                                                 a2 |= a3
 
-                                                a3 = mem64[fb + StudioFb.zbuf]
+                                                a3 = mem64[fb + Framebuffer.zbuf]
                                                 k = mem64[stack + frame.tmp_v]
                                                 mem32[a3 + t0] = k:32
-                                                a3 = mem64[fb + StudioFb.rgba]
+                                                a3 = mem64[fb + Framebuffer.rgba]
                                                 mem32[a3 + t0] = a2:32
                                             end
                                         end
@@ -2336,10 +2336,10 @@ edge_pass_viewport:
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fb_w: u64, x0: u64, x1: u64, y0: u64, y1: u64, y: u64, x: u64), align 16
             let fbp @ abi.s0, rgba @ abi.s1, zbuf @ abi.s2, stride @ abi.s3, thr @ abi.s4
             fbp = a0
-            rgba = mem64[fbp + StudioFb.rgba]
-            zbuf = mem64[fbp + StudioFb.zbuf]
+            rgba = mem64[fbp + Framebuffer.rgba]
+            zbuf = mem64[fbp + Framebuffer.zbuf]
 
-            t0 = mem32[fbp + StudioFb.width]
+            t0 = mem32[fbp + Framebuffer.width]
             mem64[stack + frame.fb_w] = t0
             stride = t0
             stride <<= 2
@@ -2354,7 +2354,7 @@ edge_pass_viewport:
             end
             mem64[stack + frame.x1] = a2
 
-            t0 = mem32[fbp + StudioFb.height]
+            t0 = mem32[fbp + Framebuffer.height]
             a2 = mem32[a1 + StudioVp.y]
             mem64[stack + frame.y0] = a2
             a3 = mem32[a1 + StudioVp.h]
@@ -2469,9 +2469,9 @@ edge_pass:
             t0 = 0
             mem32[a1 + StudioVp.x] = t0:32
             mem32[a1 + StudioVp.y] = t0:32
-            t0 = mem32[a0 + StudioFb.width]
+            t0 = mem32[a0 + Framebuffer.width]
             mem32[a1 + StudioVp.w] = t0:32
-            t0 = mem32[a0 + StudioFb.height]
+            t0 = mem32[a0 + Framebuffer.height]
             mem32[a1 + StudioVp.h] = t0:32
             invoke edge_pass_viewport
         end
@@ -2509,8 +2509,8 @@ render_single_png:
             // Setup full-viewport camera (using min(w, h) for true 1:1 aspect ratio!) & rasterize all meshes
             addr_stack @a0, frame.cam
             addr_stack @a1, frame.scene_inv
-            a2 = mem32[fb + StudioFb.width]
-            t0 = mem32[fb + StudioFb.height]
+            a2 = mem32[fb + Framebuffer.width]
+            t0 = mem32[fb + Framebuffer.height]
             if t0 <u a2 then
                 a2 = t0
             end
@@ -2521,9 +2521,9 @@ render_single_png:
             t1 = 0
             mem32[t0 + StudioVp.x] = t1:32
             mem32[t0 + StudioVp.y] = t1:32
-            t1 = mem32[fb + StudioFb.width]
+            t1 = mem32[fb + Framebuffer.width]
             mem32[t0 + StudioVp.w] = t1:32
-            t1 = mem32[fb + StudioFb.height]
+            t1 = mem32[fb + Framebuffer.height]
             mem32[t0 + StudioVp.h] = t1:32
 
             i = 0
@@ -2543,17 +2543,17 @@ render_single_png:
             invoke edge_pass
 
             // Encode RFC 2083 PNG via official std/gfx/png.asm (skip if png_cap == 0 for live native preview!)
-            a4 = mem64[fb + StudioFb.png_cap]
+            a4 = mem64[fb + Framebuffer.png_cap]
             if a4 == 0 then
                 r0 = 0
                 r1 = abi0.REGI_OK
             else
-                a0 = mem64[fb + StudioFb.rgba]
-                a1 = mem32[fb + StudioFb.width]
-                a2 = mem32[fb + StudioFb.height]
-                a3 = mem64[fb + StudioFb.png_out]
+                a0 = mem64[fb + Framebuffer.rgba]
+                a1 = mem32[fb + Framebuffer.width]
+                a2 = mem32[fb + Framebuffer.height]
+                a3 = mem64[fb + Framebuffer.png_out]
                 a5 = fb
-                a5 += StudioFb.png_scratch
+                a5 += Framebuffer.png_scratch
                 invoke png.encode
                 if r1 == 0 then
                     r0 = 0
@@ -2585,10 +2585,10 @@ render_quad_png:
             a0 = fb
             invoke clear
 
-            t0 = mem32[fb + StudioFb.width]
+            t0 = mem32[fb + Framebuffer.width]
             t0 >>= 1
             mem64[stack + frame.hw] = t0
-            t0 = mem32[fb + StudioFb.height]
+            t0 = mem32[fb + Framebuffer.height]
             t0 >>= 1
             mem64[stack + frame.hh] = t0
 
@@ -2651,8 +2651,8 @@ render_quad_png:
 
             // Draw clean 1px quadrant divider crosshair
             i = 0
-            t0 = mem32[fb + StudioFb.width]
-            a1 = mem64[fb + StudioFb.rgba]
+            t0 = mem32[fb + Framebuffer.width]
+            a1 = mem64[fb + Framebuffer.rgba]
             movi @a2, STUDIO_DIV_RGBA
             while i <u t0 do
                 t1 = mem64[stack + frame.hh]
@@ -2663,8 +2663,8 @@ render_quad_png:
                 i += 1
             end
             i = 0
-            t0 = mem32[fb + StudioFb.height]
-            a0 = mem32[fb + StudioFb.width]
+            t0 = mem32[fb + Framebuffer.height]
+            a0 = mem32[fb + Framebuffer.width]
             while i <u t0 do
                 t1 = i
                 t1 *= a0
@@ -2676,17 +2676,17 @@ render_quad_png:
             end
 
             // Encode RFC 2083 PNG (skip if png_cap == 0 for native live preview!)
-            a4 = mem64[fb + StudioFb.png_cap]
+            a4 = mem64[fb + Framebuffer.png_cap]
             if a4 == 0 then
                 r0 = 0
                 r1 = abi0.REGI_OK
             else
-                a0 = mem64[fb + StudioFb.rgba]
-                a1 = mem32[fb + StudioFb.width]
-                a2 = mem32[fb + StudioFb.height]
-                a3 = mem64[fb + StudioFb.png_out]
+                a0 = mem64[fb + Framebuffer.rgba]
+                a1 = mem32[fb + Framebuffer.width]
+                a2 = mem32[fb + Framebuffer.height]
+                a3 = mem64[fb + Framebuffer.png_out]
                 a5 = fb
-                a5 += StudioFb.png_scratch
+                a5 += Framebuffer.png_scratch
                 invoke png.encode
                 if r1 == 0 then
                     r0 = 0
@@ -2861,10 +2861,10 @@ render_quad_free:
             a0 = fb
             invoke clear
 
-            t0 = mem32[fb + StudioFb.width]
+            t0 = mem32[fb + Framebuffer.width]
             t0 >>= 1
             mem64[stack + frame.hw] = t0
-            t0 = mem32[fb + StudioFb.height]
+            t0 = mem32[fb + Framebuffer.height]
             t0 >>= 1
             mem64[stack + frame.hh] = t0
 
@@ -2922,13 +2922,13 @@ render_quad_free:
                             invoke gsdf.build_from_meshes
 
                             addr_stack @a1, frame.rt
-                            t1 = mem64[fb + StudioFb.rgba]
+                            t1 = mem64[fb + Framebuffer.rgba]
                             mem64[a1 + gsdf.SdfRenderTarget.rgba] = t1
-                            t1 = mem64[fb + StudioFb.zbuf]
+                            t1 = mem64[fb + Framebuffer.zbuf]
                             mem64[a1 + gsdf.SdfRenderTarget.zbuf] = t1
-                            t1 = mem32[fb + StudioFb.width]
+                            t1 = mem32[fb + Framebuffer.width]
                             mem32[a1 + gsdf.SdfRenderTarget.fb_w] = t1:32
-                            t1 = mem32[fb + StudioFb.height]
+                            t1 = mem32[fb + Framebuffer.height]
                             mem32[a1 + gsdf.SdfRenderTarget.fb_h] = t1:32
                             addr_stack @a2, frame.vp
                             t1 = mem32[a2 + StudioVp.x]
@@ -2984,8 +2984,8 @@ render_quad_free:
 
             // Crisp 1px quadrant divider crosshair across full window
             i = 0
-            t0 = mem32[fb + StudioFb.width]
-            a1 = mem64[fb + StudioFb.rgba]
+            t0 = mem32[fb + Framebuffer.width]
+            a1 = mem64[fb + Framebuffer.rgba]
             movi @a2, STUDIO_DIV_RGBA
             while i <u t0 do
                 t1 = mem64[stack + frame.hh]
@@ -2996,8 +2996,8 @@ render_quad_free:
                 i += 1
             end
             i = 0
-            t0 = mem32[fb + StudioFb.height]
-            a0 = mem32[fb + StudioFb.width]
+            t0 = mem32[fb + Framebuffer.height]
+            a0 = mem32[fb + Framebuffer.width]
             while i <u t0 do
                 t1 = i
                 t1 *= a0
@@ -3095,7 +3095,7 @@ render_sdf_slice_viewport:
                 end
             else
                 // Valid SDF: clip vp to fb and sample isoline heatmap
-                t0 = mem32[fb + StudioFb.width]
+                t0 = mem32[fb + Framebuffer.width]
                 mem64[stack + frame.fb_w] = t0
                 a0 = mem32[vp + StudioVp.x]
                 mem64[stack + frame.x0] = a0
@@ -3108,7 +3108,7 @@ render_sdf_slice_viewport:
                 end
                 mem64[stack + frame.w] = a1
 
-                t0 = mem32[fb + StudioFb.height]
+                t0 = mem32[fb + Framebuffer.height]
                 a0 = mem32[vp + StudioVp.y]
                 mem64[stack + frame.y0] = a0
                 a2 = mem32[vp + StudioVp.h]
@@ -3131,7 +3131,7 @@ render_sdf_slice_viewport:
                         invoke mops.div_u64_checked
                         mem64[stack + frame.dy] = r0
 
-                        rgba = mem64[fb + StudioFb.rgba]
+                        rgba = mem64[fb + Framebuffer.rgba]
                         t0 = 0
                         mem64[stack + frame.py] = t0
                         mem64[stack + frame.gy] = t0
@@ -4216,13 +4216,13 @@ render_pane_workspace:
                 if a0 ~= 0 then
                     if t0 >u 0 then
                         addr_stack @a1, frame.rt
-                        t1 = mem64[fb + StudioFb.rgba]
+                        t1 = mem64[fb + Framebuffer.rgba]
                         mem64[a1 + gsdf.SdfRenderTarget.rgba] = t1
-                        t1 = mem64[fb + StudioFb.zbuf]
+                        t1 = mem64[fb + Framebuffer.zbuf]
                         mem64[a1 + gsdf.SdfRenderTarget.zbuf] = t1
-                        t1 = mem32[fb + StudioFb.width]
+                        t1 = mem32[fb + Framebuffer.width]
                         mem32[a1 + gsdf.SdfRenderTarget.fb_w] = t1:32
-                        t1 = mem32[fb + StudioFb.height]
+                        t1 = mem32[fb + Framebuffer.height]
                         mem32[a1 + gsdf.SdfRenderTarget.fb_h] = t1:32
                         t1 = mem32[vp + StudioVp.x]
                         mem32[a1 + gsdf.SdfRenderTarget.vp_x] = t1:32
@@ -4409,7 +4409,7 @@ render_pane_workspace:
 
                 // Compositor post-pass: warm grade + subtle edge vignette strictly inside vp!
                 if ws == STUDIO_WS_COMPOSITOR then
-                    t0 = mem32[fb + StudioFb.width]
+                    t0 = mem32[fb + Framebuffer.width]
                     mem64[stack + frame.fb_w] = t0
                     a0 = mem32[vp + StudioVp.x]
                     mem64[stack + frame.x0] = a0
@@ -4420,7 +4420,7 @@ render_pane_workspace:
                     end
                     mem64[stack + frame.x1] = a0
 
-                    t0 = mem32[fb + StudioFb.height]
+                    t0 = mem32[fb + Framebuffer.height]
                     a0 = mem32[vp + StudioVp.y]
                     mem64[stack + frame.y0] = a0
                     a1 = mem32[vp + StudioVp.h]
@@ -4443,7 +4443,7 @@ render_pane_workspace:
                             t0 *= t1
                             t0 += a0
                             t0 <<= 2
-                            a2 = mem64[fb + StudioFb.rgba]
+                            a2 = mem64[fb + Framebuffer.rgba]
                             a3 = mem32[a2 + t0]
                             // Subtle warm filmic lift: R + 12 (clamped 255), G + 4, B - 6 (clamped 0)
                             a4 = a3
@@ -4544,7 +4544,7 @@ _studio_quad_vp:
             t0 = mem64[job + QuadJob.hw]
             mem32[vp + StudioVp.x] = t0:32
             t1 = mem64[job + QuadJob.fb]
-            t1 = mem32[t1 + StudioFb.width]
+            t1 = mem32[t1 + Framebuffer.width]
             t1 -= t0
             mem32[vp + StudioVp.w] = t1:32
         end
@@ -4561,7 +4561,7 @@ _studio_quad_vp:
             t0 = mem64[job + QuadJob.hh]
             mem32[vp + StudioVp.y] = t0:32
             t1 = mem64[job + QuadJob.fb]
-            t1 = mem32[t1 + StudioFb.height]
+            t1 = mem32[t1 + Framebuffer.height]
             t1 -= t0
             mem32[vp + StudioVp.h] = t1:32
         end
@@ -4582,7 +4582,7 @@ quad_prepare:
             cnt = mem64[job + QuadJob.mcnt]
 
             // Compute split X/Y (respecting split_x_q16/split_y_q16 when ws_flags != 0)
-            t0 = mem32[fb + StudioFb.width]
+            t0 = mem32[fb + Framebuffer.width]
             t1 = mem32[job + QuadJob.ws_flags]
             if t1 ~= 0 then
                 a0 = mem32[job + QuadJob.split_x_q16]
@@ -4607,7 +4607,7 @@ quad_prepare:
                 mem64[job + QuadJob.hw] = t0
             end
 
-            t0 = mem32[fb + StudioFb.height]
+            t0 = mem32[fb + Framebuffer.height]
             t1 = mem32[job + QuadJob.ws_flags]
             if t1 ~= 0 then
                 a0 = mem32[job + QuadJob.split_y_q16]
@@ -4691,8 +4691,8 @@ quad_prepare:
                     t1 = mem8[job + QuadJob.solo_q]
                 end
                 if t1 == i then
-                    a2 = mem32[fb + StudioFb.width]
-                    t0 = mem32[fb + StudioFb.height]
+                    a2 = mem32[fb + Framebuffer.width]
+                    t0 = mem32[fb + Framebuffer.height]
                     if t0 <u a2 then
                         a2 = t0
                     end
@@ -4807,7 +4807,7 @@ quad_run_slice:
                                 if wid <u 8 then
                                     // All 8 workers split full-screen SDF into 8 horizontal bands!
                                     a3 = mem64[job + QuadJob.fb]
-                                    t0 = mem32[a3 + StudioFb.height]
+                                    t0 = mem32[a3 + Framebuffer.height]
                                     a0 = t0
                                     a0 *= wid
                                     a0 >>= 3            // y0
@@ -4820,14 +4820,14 @@ quad_run_slice:
                                         i >>= 3
                                     end
                                     addr_stack @a1, frame.s
-                                    t0 = mem64[a3 + StudioFb.rgba]
+                                    t0 = mem64[a3 + Framebuffer.rgba]
                                     mem64[a1 + gsdf.SdfRenderTarget.rgba] = t0
-                                    t0 = mem64[a3 + StudioFb.zbuf]
+                                    t0 = mem64[a3 + Framebuffer.zbuf]
                                     mem64[a1 + gsdf.SdfRenderTarget.zbuf] = t0
-                                    t0 = mem32[a3 + StudioFb.width]
+                                    t0 = mem32[a3 + Framebuffer.width]
                                     mem32[a1 + gsdf.SdfRenderTarget.fb_w] = t0:32
                                     mem32[a1 + gsdf.SdfRenderTarget.vp_w] = t0:32
-                                    t0 = mem32[a3 + StudioFb.height]
+                                    t0 = mem32[a3 + Framebuffer.height]
                                     mem32[a1 + gsdf.SdfRenderTarget.fb_h] = t0:32
                                     mem32[a1 + gsdf.SdfRenderTarget.vp_h] = t0:32
                                     t0 = 0
@@ -4857,9 +4857,9 @@ quad_run_slice:
                         mem32[a0 + StudioVp.x] = t0:32
                         mem32[a0 + StudioVp.y] = t0:32
                         a3 = mem64[job + QuadJob.fb]
-                        t0 = mem32[a3 + StudioFb.width]
+                        t0 = mem32[a3 + Framebuffer.width]
                         mem32[a0 + StudioVp.w] = t0:32
-                        t0 = mem32[a3 + StudioFb.height]
+                        t0 = mem32[a3 + Framebuffer.height]
                         mem32[a0 + StudioVp.h] = t0:32
 
                         addr_stack @a2, frame.desc
@@ -5018,13 +5018,13 @@ quad_run_slice:
 
                                             addr_stack @a1, frame.s
                                             a2 = mem64[job + QuadJob.fb]
-                                            t0 = mem64[a2 + StudioFb.rgba]
+                                            t0 = mem64[a2 + Framebuffer.rgba]
                                             mem64[a1 + gsdf.SdfRenderTarget.rgba] = t0
-                                            t0 = mem64[a2 + StudioFb.zbuf]
+                                            t0 = mem64[a2 + Framebuffer.zbuf]
                                             mem64[a1 + gsdf.SdfRenderTarget.zbuf] = t0
-                                            t0 = mem32[a2 + StudioFb.width]
+                                            t0 = mem32[a2 + Framebuffer.width]
                                             mem32[a1 + gsdf.SdfRenderTarget.fb_w] = t0:32
-                                            t0 = mem32[a2 + StudioFb.height]
+                                            t0 = mem32[a2 + Framebuffer.height]
                                             mem32[a1 + gsdf.SdfRenderTarget.fb_h] = t0:32
                                             addr_stack @a2, frame.vp
                                             t0 = mem32[a2 + StudioVp.x]
@@ -5121,13 +5121,13 @@ quad_run_slice:
 
                             addr_stack @a1, frame.s
                             a2 = mem64[job + QuadJob.fb]
-                            t0 = mem64[a2 + StudioFb.rgba]
+                            t0 = mem64[a2 + Framebuffer.rgba]
                             mem64[a1 + gsdf.SdfRenderTarget.rgba] = t0
-                            t0 = mem64[a2 + StudioFb.zbuf]
+                            t0 = mem64[a2 + Framebuffer.zbuf]
                             mem64[a1 + gsdf.SdfRenderTarget.zbuf] = t0
-                            t0 = mem32[a2 + StudioFb.width]
+                            t0 = mem32[a2 + Framebuffer.width]
                             mem32[a1 + gsdf.SdfRenderTarget.fb_w] = t0:32
-                            t0 = mem32[a2 + StudioFb.height]
+                            t0 = mem32[a2 + Framebuffer.height]
                             mem32[a1 + gsdf.SdfRenderTarget.fb_h] = t0:32
                             t0 = mem64[job + QuadJob.hw]
                             mem32[a1 + gsdf.SdfRenderTarget.vp_x] = t0:32
@@ -5248,8 +5248,8 @@ quad_finish:
 
                 // Crisp 1px quadrant divider crosshair at (hw, hh)
                 a0 = 0
-                t0 = mem32[fb + StudioFb.width]
-                a1 = mem64[fb + StudioFb.rgba]
+                t0 = mem32[fb + Framebuffer.width]
+                a1 = mem64[fb + Framebuffer.rgba]
                 movi @a2, STUDIO_DIV_RGBA
                 while a0 <u t0 do
                     t1 = mem64[job + QuadJob.hh]
@@ -5260,8 +5260,8 @@ quad_finish:
                     a0 += 1
                 end
                 a0 = 0
-                t0 = mem32[fb + StudioFb.height]
-                a3 = mem32[fb + StudioFb.width]
+                t0 = mem32[fb + Framebuffer.height]
+                a3 = mem32[fb + Framebuffer.width]
                 while a0 <u t0 do
                     t1 = a0
                     t1 *= a3

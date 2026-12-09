@@ -20,13 +20,13 @@ enum WalPhase
 end
 
 // ---- On-Disk Intent Payload (64 bytes, CRC32C-protected inside WAL1 record) ----
-struct IntentRec, layout=c
+struct IntentRecord, layout=c
     rev_id:   u64                       // +0
     phase:    u32                       // +8   WAL_PHASE_*
     path_len: u32                       // +12
     path:     u8[48]                    // +16..63 truncated relative artifact path
 end
-assert IntentRec.SIZE == 64
+assert IntentRecord.SIZE == 64
 
 // ---- Caller-Owned Intent WAL State (80 bytes) ----
 struct IntentWal, layout=c
@@ -178,7 +178,7 @@ open:
                             a1 = t0
                             addr_stack @a2, frame.hdr
                             addr_stack @a3, frame.rec
-                            a4 = IntentRec.SIZE
+                            a4 = IntentRecord.SIZE
                             invoke wal.read_at
                             if r0 <s 0 then
                                 break
@@ -192,10 +192,10 @@ open:
                             t0 += a1
                             mem64[stack + frame.off] = t0
 
-                            if a4 >=s IntentRec.SIZE then
+                            if a4 >=s IntentRecord.SIZE then
                                 addr_stack @a0, frame.rec
-                                a1 = mem32[a0 + IntentRec.phase]
-                                a2 = mem64[a0 + IntentRec.rev_id]
+                                a1 = mem32[a0 + IntentRecord.phase]
+                                a2 = mem64[a0 + IntentRecord.rev_id]
                                 match a1
                                 when WalPhase.PREPARED then
                                     mem64[iw + IntentWal.last_prepared] = a2
@@ -289,20 +289,20 @@ log:
                 r0 = abi0.REGI_OK
             else
                 addr_stack @a0, frame.rec
-                a1 = IntentRec.SIZE
+                a1 = IntentRecord.SIZE
                 invoke mem.zero
 
                 addr_stack @t0, frame.rec
-                mem64[t0 + IntentRec.rev_id] = rid
-                mem32[t0 + IntentRec.phase] = ph:32
+                mem64[t0 + IntentRecord.rev_id] = rid
+                mem32[t0 + IntentRecord.phase] = ph:32
                 if plen >u 47 then
                     plen = 47
                 end
-                mem32[t0 + IntentRec.path_len] = plen:32
+                mem32[t0 + IntentRecord.path_len] = plen:32
                 if pptr ~= 0 then
                     if plen >u 0 then
                         a0 = t0
-                        a0 += IntentRec.path
+                        a0 += IntentRecord.path
                         a1 = pptr
                         a2 = plen
                         invoke mem.copy
@@ -312,7 +312,7 @@ log:
                 a0 = iw
                 a1 = ph
                 addr_stack @a2, frame.rec
-                a3 = IntentRec.SIZE
+                a3 = IntentRecord.SIZE
                 invoke wal.append
                 if r0 <s 0 then
                     r0 = abi0.REGI_ERR_IO

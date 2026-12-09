@@ -775,7 +775,7 @@ export_artifact:
                         addr_stack @a0, frame.meshes
                         a1 = mem64[stack + frame.mcnt]
                         a2 = 0                  // full path trace (8 spp, 3 bounces, 5-pass A-Trous, AgX)
-                        a3 = mem64[srv + McpServer.fb + studio.StudioFb.png_out]
+                        a3 = mem64[srv + McpServer.fb + studio.Framebuffer.png_out]
                         movi @a4, 524288
                         invoke pt.render_meshes_png
                     else
@@ -788,7 +788,7 @@ export_artifact:
                             addr_stack @a0, frame.meshes
                             a1 = mem64[stack + frame.mcnt]
                             a2 = 1              // Fast GI preset (4 spp, 2 bounces, 5-pass A-Trous, AgX)
-                            a3 = mem64[srv + McpServer.fb + studio.StudioFb.png_out]
+                            a3 = mem64[srv + McpServer.fb + studio.Framebuffer.png_out]
                             movi @a4, 524288
                             invoke pt.render_meshes_png
                         else
@@ -801,7 +801,7 @@ export_artifact:
                                 addr_stack @a0, frame.meshes
                                 a1 = mem64[stack + frame.mcnt]
                                 a2 = 2          // M8 End-to-End Job Recipe: Path Trace -> Compositor -> Sequencer!
-                                a3 = mem64[srv + McpServer.fb + studio.StudioFb.png_out]
+                                a3 = mem64[srv + McpServer.fb + studio.Framebuffer.png_out]
                                 movi @a4, 524288
                                 invoke pt.render_meshes_png
                             else
@@ -836,7 +836,7 @@ export_artifact:
                         a0 = mem32[srv + McpServer.root_fd]
                         a1 = sp_ptr
                         a2 = sp_len
-                        a3 = mem64[srv + McpServer.fb + studio.StudioFb.png_out]
+                        a3 = mem64[srv + McpServer.fb + studio.Framebuffer.png_out]
                         invoke write_jailed
                         if r0 == 0 then
                             // Base64-encode PNG for inline MCP image if inline != 0 and png_len <= 512 KiB
@@ -845,7 +845,7 @@ export_artifact:
                                 t0 = mem64[stack + frame.png_len]
                                 movi @t1, MCP_INLINE_PNG_MAX
                                 if t0 <=u t1 then
-                                    a0 = mem64[srv + McpServer.fb + studio.StudioFb.png_out]
+                                    a0 = mem64[srv + McpServer.fb + studio.Framebuffer.png_out]
                                     a1 = t0
                                     a2 = mem64[srv + McpServer.work_base]
                                     movi @t1, McpScratch.b64
@@ -1379,7 +1379,7 @@ _mcp_export_m9:
                         a1 = mlist
                         a2 = mem64[stack + frame.mcnt]
                         invoke studio.render_quad_png
-                        a0 = mem64[srv + McpServer.fb + studio.StudioFb.rgba]
+                        a0 = mem64[srv + McpServer.fb + studio.Framebuffer.rgba]
                         movi @a1, 512
                         movi @a2, 512
                         a3 = mem64[stack + frame.exp_bb]
@@ -1433,7 +1433,7 @@ _mcp_export_m9:
                                 a2 = mem64[stack + frame.m_sz]
                                 invoke bb.init
 
-                                a0 = mem64[srv + McpServer.fb + studio.StudioFb.rgba]
+                                a0 = mem64[srv + McpServer.fb + studio.Framebuffer.rgba]
                                 movi @a1, 512
                                 movi @a2, 512
                                 addr_stack @a3, frame.tmp_bb

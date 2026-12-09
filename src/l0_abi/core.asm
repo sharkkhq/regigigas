@@ -118,7 +118,7 @@ end
 
 // ---- 1. Pinned Thread Context (256 bytes = 4 cache lines) ----
 // Pinned in r15 (sysv_x64) / x28 (aapcs64).
-struct ThreadCtx, layout=c
+struct ThreadContext, layout=c
     store_ptr:       u64            // +0   *Store (shared project state)
     scratch_base:    u64            // +8   guard-paged scratch base
     scratch_ptr:     u64            // +16  bump cursor
@@ -133,16 +133,16 @@ struct ThreadCtx, layout=c
     rng_state3:      u64            // +80
     mem_used_bytes:  u64            // +88
     mem_limit_bytes: u64            // +96
-    err_detail_ptr:  u64            // +104
-    err_detail_len:  u32            // +112
-    err_code:        i32            // +116
+    error_detail:  u64            // +104
+    error_detail_len:  u32            // +112
+    error_code:        i32            // +116
     cancel_flag_ptr: u64            // +120
     page_size:       u64            // +128 runtime AT_PAGESZ (4K/16K/64K)
     _pad_cacheline:  u8[120]        // +136..255
 end
-assert ThreadCtx.SIZE == 256
-assert ThreadCtx.reclaim_epoch == 48
-assert ThreadCtx.page_size == 128
+assert ThreadContext.SIZE == 256
+assert ThreadContext.reclaim_epoch == 48
+assert ThreadContext.page_size == 128
 
 // ---- 2. Stable Packed Record Handle (8 bytes) ----
 // Layout: [63:32] generation (32b) | [31:24] kind (8b, 1..39) | [23:0] slot_index (24b)
@@ -237,9 +237,9 @@ struct EditMesh, layout=c
     tris_i2:    u64                 // +40  *u32[tri_cap]
     tri_tags:   u64                 // +48  *u16[tri_cap] (TAG_*)
     vert_count: u32                 // +56
-    vert_cap:   u32                 // +60
+    vert_capacity:   u32                 // +60
     tri_count:  u32                 // +64
-    tri_cap:    u32                 // +68
+    tri_capacity:    u32                 // +68
     mat_rgba:   u32                 // +72  packed RGBA8 (default 0xffb8c0c8)
     mat_mr:     u32                 // +76  [15:0]=metallic_u16, [31:16]=roughness_u16
     flags:      u32                 // +80
@@ -257,7 +257,7 @@ struct MeshExtra, layout=c
     tex_rgba:        u64            // +16  *u32[tex_w * tex_h] RGBA8888 texture
     tex_w:           u32            // +24
     tex_h:           u32            // +28
-    tex_map_sz:      u64            // +32
+    tex_map_size:      u64            // +32
     rest_xyz:        u64            // +40  *f32[vert_count * 3] glTF Y-up rest positions
     joints:          u64            // +48  *u16[vert_count * 4] JOINTS_0
     weights:         u64            // +56  *f32[vert_count * 4] WEIGHTS_0
@@ -265,10 +265,10 @@ struct MeshExtra, layout=c
     joint_count:     u32            // +72
     vert_count:      u32            // +76
     skin_map_p:      u64            // +80  single mmap base for MeshExtra + UV + skin + bone_names + world_mats
-    skin_map_sz:     u64            // +88
+    skin_map_size:     u64            // +88
     bone_names:      u64            // +96  *u8[joint_count * 32] null-terminated glTF joint names
     world_mats:      u64            // +104 *f64[joint_count * 16] live evaluated column-major world bone mats
-    anim_buf:        u64            // +112 cached mmap of bound animation .glb
+    anim_buffer:        u64            // +112 cached mmap of bound animation .glb
     anim_len:        u64            // +120
     anim_map_sz:     u64            // +128
     attach_parent:   u64            // +136 optional *EditMesh parent for bone-socket attachment
