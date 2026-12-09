@@ -8,25 +8,29 @@ import "l2_core/f64_ops.asm" as fm
 import "l3_domain/tape_verify.asm" as tv
 
 // ---- Interpolation Modes (all 13) ----
-INTERP_CONSTANT    = 0
-INTERP_LINEAR      = 1
-INTERP_BEZIER      = 2
-INTERP_SINE        = 3
-INTERP_QUAD        = 4
-INTERP_CUBIC       = 5
-INTERP_QUART       = 6
-INTERP_QUINT       = 7
-INTERP_EXPO        = 8
-INTERP_CIRC        = 9
-INTERP_BACK        = 10
-INTERP_BOUNCE      = 11
-INTERP_ELASTIC     = 12
+enum Interp
+	CONSTANT
+	LINEAR
+	BEZIER
+	SINE
+	QUAD
+	CUBIC
+	QUART
+	QUINT
+	EXPO
+	CIRC
+	BACK
+	BOUNCE
+	ELASTIC
+end
 
 // ---- Easing Modes ----
-EASE_AUTO          = 0
-EASE_IN            = 1
-EASE_OUT           = 2
-EASE_IN_OUT        = 3
+enum Ease
+	AUTO
+	IN
+	OUT
+	IN_OUT
+end
 
 // ---- Extrapolation Modes ----
 EXTRAP_CONSTANT    = 0
@@ -41,23 +45,27 @@ EXTRAP_LINEAR      = 1
 // FMOD_LIMITS:      clamps val to [p0, p1] (flags: 0=both, 1=min only, 2=max only)
 // FMOD_STEPPED:     quantizes frame = floor((frame - p1)/p0)*p0 + p1 (p0=step > 0, p1=offset)
 // FMOD_SMOOTH:      3-tap temporal smoothing on raw curve; p0=radius(def 1.0), p1=factor(def 0.5)
-FMOD_NONE          = 0
-FMOD_GENERATOR     = 1
-FMOD_FNGENERATOR   = 2
-FMOD_ENVELOPE      = 3
-FMOD_CYCLES        = 4
-FMOD_NOISE         = 5
-FMOD_LIMITS        = 6
-FMOD_STEPPED       = 7
-FMOD_SMOOTH        = 8
+enum FModKind
+	NONE
+	GENERATOR
+	FNGENERATOR
+	ENVELOPE
+	CYCLES
+	NOISE
+	LIMITS
+	STEPPED
+	SMOOTH
+end
 
 FMOD_FLAG_REPLACE  = 1
 
 // ---- NLA Blend Modes ----
-NLA_BLEND_REPLACE  = 0
-NLA_BLEND_ADD      = 1
-NLA_BLEND_SUB      = 2
-NLA_BLEND_MUL      = 3
+enum NlaBlend
+	REPLACE
+	ADD
+	SUB
+	MUL
+end
 
 NLA_FLAG_MUTED     = 1
 
@@ -332,7 +340,7 @@ _ease_in_base:
             itp = a1
 
             match itp
-            when INTERP_SINE then
+            when Interp.SINE then
                 // 1 - cos((pi/2) * t)
                 a0 = tv0
                 movi @a1, ANIM_F64_HALF_PI
@@ -342,12 +350,12 @@ _ease_in_base:
                 a1 = r0
                 movi @a0, ANIM_F64_ONE
                 invoke fm.f64_sub
-            when INTERP_QUAD then
+            when Interp.QUAD then
                 // t^2
                 a0 = tv0
                 a1 = tv0
                 invoke fm.f64_mul
-            when INTERP_CUBIC then
+            when Interp.CUBIC then
                 // t^3
                 a0 = tv0
                 a1 = tv0
@@ -355,7 +363,7 @@ _ease_in_base:
                 a0 := r0
                 a1 = tv0
                 invoke fm.f64_mul
-            when INTERP_QUART then
+            when Interp.QUART then
                 // t^4 = (t^2)^2
                 a0 = tv0
                 a1 = tv0
@@ -363,7 +371,7 @@ _ease_in_base:
                 a0 := r0
                 a1 = r0
                 invoke fm.f64_mul
-            when INTERP_QUINT then
+            when Interp.QUINT then
                 // t^5 = (t^2)^2 * t
                 a0 = tv0
                 a1 = tv0
@@ -374,7 +382,7 @@ _ease_in_base:
                 a0 := r0
                 a1 = tv0
                 invoke fm.f64_mul
-            when INTERP_EXPO then
+            when Interp.EXPO then
                 // 2^(10*(t - 1)) = exp(10*ln(2)*(t - 1))
                 a0 = tv0
                 movi @a1, ANIM_F64_ONE
@@ -384,7 +392,7 @@ _ease_in_base:
                 invoke fm.f64_mul
                 a0 := r0
                 invoke fm.f64_exp
-            when INTERP_CIRC then
+            when Interp.CIRC then
                 // 1 - sqrt(max(0, 1 - t^2))
                 a0 = tv0
                 a1 = tv0
@@ -400,7 +408,7 @@ _ease_in_base:
                 a1 = r0
                 movi @a0, ANIM_F64_ONE
                 invoke fm.f64_sub
-            when INTERP_BACK then
+            when Interp.BACK then
                 // t^2 * ((s + 1) * t - s)
                 a0 = tv0
                 movi @a1, ANIM_F64_BACK_S1
@@ -415,7 +423,7 @@ _ease_in_base:
                 a0 := r0
                 a1 = tmp
                 invoke fm.f64_mul
-            when INTERP_BOUNCE then
+            when Interp.BOUNCE then
                 // 1 - _bounce_out(1 - t)
                 movi @a0, ANIM_F64_ONE
                 a1 = tv0
@@ -425,7 +433,7 @@ _ease_in_base:
                 a1 = r0
                 movi @a0, ANIM_F64_ONE
                 invoke fm.f64_sub
-            when INTERP_ELASTIC then
+            when Interp.ELASTIC then
                 // -exp(10*ln(2)*(t - 1)) * sin((t - 1.075) * (2*pi/0.3))
                 a0 = tv0
                 movi @a1, ANIM_F64_ONE
@@ -469,7 +477,7 @@ fcurve_ease:
             eas = a2
 
             // Exact endpoint clamping & CONSTANT special case
-            if itp == INTERP_CONSTANT then
+            if itp == Interp.CONSTANT then
                 a0 = tv0
                 movi @a1, ANIM_F64_ONE
                 invoke fm.f64_cmp_lt
@@ -490,9 +498,9 @@ fcurve_ease:
                     invoke fm.f64_cmp_lt
                     if r0 == 0 then
                         movi @r0, ANIM_F64_ONE
-                    elseif itp == INTERP_LINEAR then
+                    elseif itp == Interp.LINEAR then
                         r0 = tv0
-                    elseif itp == INTERP_BEZIER then
+                    elseif itp == Interp.BEZIER then
                         // Standard smooth cubic Hermite S-curve: t*t*(3 - 2*t)
                         a0 = tv0
                         movi @a1, ANIM_F64_TWO
@@ -508,19 +516,19 @@ fcurve_ease:
                         invoke fm.f64_mul
                     else
                         // Resolve EASE_AUTO (Blender convention: OUT for BACK/BOUNCE/ELASTIC, IN for SINE..CIRC)
-                        if eas == EASE_AUTO then
-                            if itp >=u INTERP_BACK then
-                                eas = EASE_OUT
+                        if eas == Ease.AUTO then
+                            if itp >=u Interp.BACK then
+                                eas = Ease.OUT
                             else
-                                eas = EASE_IN
+                                eas = Ease.IN
                             end
                         end
 
-                        if eas == EASE_IN then
+                        if eas == Ease.IN then
                             a0 = tv0
                             a1 = itp
                             invoke _ease_in_base
-                        elseif eas == EASE_OUT then
+                        elseif eas == Ease.OUT then
                             // 1 - f_in(1 - t)
                             movi @a0, ANIM_F64_ONE
                             a1 = tv0
@@ -1039,7 +1047,7 @@ _fcurve_eval_raw:
                             invoke fm.f64_sub
                             mem64[stack + frame.dx] = r0
                             t0 = mem16[keys + Keyframe.interp]
-                            if t0 == INTERP_BEZIER then
+                            if t0 == Interp.BEZIER then
                                 a0 := r0
                                 movi @a1, ANIM_F64_EPS
                                 invoke fm.f64_cmp_gt
@@ -1116,7 +1124,7 @@ _fcurve_eval_raw:
                                 mem64[stack + frame.dx] = r0
                                 t0 = mem64[stack + frame.k1p]
                                 t1 = mem16[t0 + Keyframe.interp]
-                                if t1 == INTERP_BEZIER then
+                                if t1 == Interp.BEZIER then
                                     a0 := r0
                                     movi @a1, ANIM_F64_EPS
                                     invoke fm.f64_cmp_gt
@@ -1240,9 +1248,9 @@ _fcurve_eval_raw:
                                 else
                                     t0 = mem64[stack + frame.k0p]
                                     t1 = mem16[t0 + Keyframe.interp]
-                                    if t1 == INTERP_CONSTANT then
+                                    if t1 == Interp.CONSTANT then
                                         r0 = mem64[t0 + Keyframe.value]
-                                    elseif t1 == INTERP_BEZIER then
+                                    elseif t1 == Interp.BEZIER then
                                         a0 = frm
                                         a1 = t0
                                         a2 = mem64[stack + frame.k1p]
@@ -1317,7 +1325,7 @@ fcurve_eval:
                         mem64[stack + frame.mp] = t0
 
                         kind = mem32[t0 + FMod.kind]
-                        if kind == FMOD_STEPPED then
+                        if kind == FModKind.STEPPED then
                             // frame = floor((frame - off) / step) * step + off
                             a0 = mem64[t0 + FMod.p0]            // step
                             a1 = 0
@@ -1343,7 +1351,7 @@ fcurve_eval:
                                 invoke fm.f64_add
                                 frm = r0
                             end
-                        elseif kind == FMOD_CYCLES then
+                        elseif kind == FModKind.CYCLES then
                             // Wrap frame into [t_start, t_end]
                             a0 = mem64[t0 + FMod.p0]
                             a1 = mem64[t0 + FMod.p1]
@@ -1438,7 +1446,7 @@ fcurve_eval:
                         flg = mem32[t0 + FMod.flags]
 
                         match kind
-                        when FMOD_GENERATOR then
+                        when FModKind.GENERATOR then
                             // poly = p0 + p1*frm + p2*frm^2
                             a0 = frm
                             a1 = frm
@@ -1471,7 +1479,7 @@ fcurve_eval:
                                 invoke fm.f64_add
                                 mem64[stack + frame.val] = r0
                             end
-                        when FMOD_FNGENERATOR then
+                        when FModKind.FNGENERATOR then
                             // fn = p0 * sin(p1 * frm + p2) + p3
                             a0 = frm
                             a1 = mem64[t0 + FMod.p1]
@@ -1501,7 +1509,7 @@ fcurve_eval:
                                 invoke fm.f64_add
                                 mem64[stack + frame.val] = r0
                             end
-                        when FMOD_ENVELOPE then
+                        when FModKind.ENVELOPE then
                             // out = p0 + (val - p0) * scale (p1, default 1.0), clamped to [p2, p3] if p3 > p2
                             a0 = mem64[t0 + FMod.p1]
                             mem64[stack + frame.tmp0] = a0
@@ -1539,7 +1547,7 @@ fcurve_eval:
                                 invoke fm.f64_min
                                 mem64[stack + frame.val] = r0
                             end
-                        when FMOD_NOISE then
+                        when FModKind.NOISE then
                             // val += strength * _noise_1d(frm * scale + phase, seed)
                             a0 = mem64[t0 + FMod.p0]            // scale
                             mem64[stack + frame.tmp0] = a0
@@ -1576,7 +1584,7 @@ fcurve_eval:
                             a1 = mem64[stack + frame.val]
                             invoke fm.f64_add
                             mem64[stack + frame.val] = r0
-                        when FMOD_LIMITS then
+                        when FModKind.LIMITS then
                             // clamp val to [p0, p1] (flags: 0=both, 1=min only, 2=max only)
                             if flg == 1 then
                                 a0 = mem64[stack + frame.val]
@@ -1598,7 +1606,7 @@ fcurve_eval:
                                 invoke fm.f64_min
                                 mem64[stack + frame.val] = r0
                             end
-                        when FMOD_SMOOTH then
+                        when FModKind.SMOOTH then
                             // 3-tap temporal smoothing: avg = 0.25*raw(f-r) + 0.5*val + 0.25*raw(f+r)
                             a0 = mem64[t0 + FMod.p0]            // radius
                             mem64[stack + frame.tmp0] = a0
@@ -1787,14 +1795,14 @@ nla_eval_track:
                                     t0 = mem64[stack + frame.stp]
                                     t1 = mem32[t0 + NlaStrip.blend_mode]
                                     match t1
-                                    when NLA_BLEND_REPLACE then
+                                    when NlaBlend.REPLACE then
                                         // acc = acc + influence * (sval - acc)
                                         a0 = acc
                                         a1 = mem64[stack + frame.sval]
                                         a2 = mem64[t0 + NlaStrip.influence]
                                         invoke fm.f64_lerp
                                         acc = r0
-                                    when NLA_BLEND_ADD then
+                                    when NlaBlend.ADD then
                                         // acc = acc + influence * sval
                                         a0 = mem64[stack + frame.sval]
                                         a1 = mem64[t0 + NlaStrip.influence]
@@ -1803,7 +1811,7 @@ nla_eval_track:
                                         a1 = acc
                                         invoke fm.f64_add
                                         acc = r0
-                                    when NLA_BLEND_SUB then
+                                    when NlaBlend.SUB then
                                         // acc = acc - influence * sval
                                         a0 = mem64[stack + frame.sval]
                                         a1 = mem64[t0 + NlaStrip.influence]
@@ -1812,7 +1820,7 @@ nla_eval_track:
                                         a0 = acc
                                         invoke fm.f64_sub
                                         acc = r0
-                                    when NLA_BLEND_MUL then
+                                    when NlaBlend.MUL then
                                         // acc = acc * (1.0 + influence * (sval - 1.0))
                                         a0 = mem64[stack + frame.sval]
                                         movi @a1, ANIM_F64_ONE

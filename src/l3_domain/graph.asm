@@ -13,26 +13,30 @@ NG_F64_DIV_EPS  = 0x3D719799812DEA11    // +1e-12
 NG_F64_NDIV_EPS = 0xBD719799812DEA11    // -1e-12
 
 // Graph domains
-NG_DOM_GEO      = 0
-NG_DOM_SHADER   = 1
-NG_DOM_COMP     = 2
-NG_DOM_TEX      = 3
+enum Domain
+	GEO
+	SHADER
+	COMP
+	TEX
+end
 
 // Node opcodes
-GN_CONST        = 1                     // out = p0
-GN_INPUT        = 2                     // out = external batch input x
-GN_ADD          = 3                     // in0 + in1
-GN_SUB          = 4                     // in0 - in1
-GN_MUL          = 5                     // in0 * in1
-GN_DIV          = 6                     // in0 / max(|in1|, eps)
-GN_MIN          = 7
-GN_MAX          = 8
-GN_SIN          = 9
-GN_COS          = 10
-GN_ABS          = 11
-GN_CLAMP        = 12                    // clamp(in0, p0, p1)
-GN_MIX          = 13                    // lerp(in0, in1, in2)
-GN_OUTPUT       = 14                    // passes in0 through
+enum NodeOp
+	CONST = 1
+	INPUT
+	ADD
+	SUB
+	MUL
+	DIV
+	MIN
+	MAX
+	SIN
+	COS
+	ABS
+	CLAMP
+	MIX
+	OUTPUT
+end
 
 // Node descriptor (64 bytes = 1 cache line)
 struct GraphNode, layout=c
@@ -439,23 +443,23 @@ _ng_exec_schedule:
 
                 t0 = mem32[np + GraphNode.op]
                 match t0
-                when GN_CONST then
+                when NodeOp.CONST then
                     r0 = mem64[np + GraphNode.p0]
-                when GN_INPUT then
+                when NodeOp.INPUT then
                     r0 = mem64[stack + frame.ext_x]
-                when GN_ADD then
+                when NodeOp.ADD then
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[stack + frame.vb]
                     invoke fm.f64_add
-                when GN_SUB then
+                when NodeOp.SUB then
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[stack + frame.vb]
                     invoke fm.f64_sub
-                when GN_MUL then
+                when NodeOp.MUL then
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[stack + frame.vb]
                     invoke fm.f64_mul
-                when GN_DIV then
+                when NodeOp.DIV then
                     // Guard |in1| < 1e-12: clamp denominator magnitude to 1e-12 with preserved sign!
                     a0 = mem64[stack + frame.vb]
                     invoke fm.f64_abs
@@ -476,31 +480,31 @@ _ng_exec_schedule:
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[stack + frame.vb]
                     invoke fm.f64_div
-                when GN_MIN then
+                when NodeOp.MIN then
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[stack + frame.vb]
                     invoke fm.f64_min
-                when GN_MAX then
+                when NodeOp.MAX then
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[stack + frame.vb]
                     invoke fm.f64_max
-                when GN_SIN then
+                when NodeOp.SIN then
                     a0 = mem64[stack + frame.va]
                     invoke fm.f64_sin
-                when GN_COS then
+                when NodeOp.COS then
                     a0 = mem64[stack + frame.va]
                     invoke fm.f64_cos
-                when GN_ABS then
+                when NodeOp.ABS then
                     a0 = mem64[stack + frame.va]
                     invoke fm.f64_abs
-                when GN_CLAMP then
+                when NodeOp.CLAMP then
                     a0 = mem64[stack + frame.va]
                     a1 = mem64[np + GraphNode.p0]
                     invoke fm.f64_max
                     a0 := r0
                     a1 = mem64[np + GraphNode.p1]
                     invoke fm.f64_min
-                when GN_MIX then
+                when NodeOp.MIX then
                     // va + vc * (vb - va)
                     a0 = mem64[stack + frame.vb]
                     a1 = mem64[stack + frame.va]

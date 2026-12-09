@@ -11,26 +11,28 @@ import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
 
 // Canonical Modifier IDs (1:1 synchronized with tools/gen_registry.py MODIFIERS_85!)
-MOD_ARRAY          = 0
-MOD_BEVEL          = 1
-MOD_BOOLEAN        = 2
-MOD_MIRROR         = 7
-MOD_SOLIDIFY       = 12
-MOD_SUBSURF        = 13
-MOD_TRIANGULATE    = 14
-MOD_TO_SDF         = 18
-MOD_TO_VOXEL       = 19
-MOD_TO_MESH        = 20
-MOD_CAST           = 23
-MOD_DISPLACE       = 25
-MOD_SIMPLE_DEFORM  = 32
-MOD_SMOOTH         = 33
-MOD_WAVE           = 37
-MOD_SDF_WARP       = 39
-MOD_TAPER          = 40
-MOD_TWIST          = 41
-MOD_BEND           = 42
-MOD_STRETCH        = 43
+enum ModKind
+	ARRAY
+	BEVEL
+	BOOLEAN
+	MIRROR = 7
+	SOLIDIFY = 12
+	SUBSURF
+	TRIANGULATE
+	TO_SDF = 18
+	TO_VOXEL
+	TO_MESH
+	CAST = 23
+	DISPLACE = 25
+	SIMPLE_DEFORM = 32
+	SMOOTH
+	WAVE = 37
+	SDF_WARP = 39
+	TAPER
+	TWIST
+	BEND
+	STRETCH
+end
 
 // ---- Contracts ----
 
@@ -922,14 +924,14 @@ mod_apply_mesh:
                 r0 = abi0.REGI_ERR_INVAL
             else
                 match a0
-                when MOD_MIRROR then
+                when ModKind.MIRROR then
                     a0 = a1
                     a1 = a4
                     if a1 == 0 then
                         a1 = 1
                     end
                     invoke mod_mirror_mesh
-                when MOD_ARRAY then
+                when ModKind.ARRAY then
                     a0 = a1
                     a1 = a4
                     if a1 <u 2 then
@@ -938,28 +940,28 @@ mod_apply_mesh:
                     // a2 = dx_f64, a3 = dy_f64, a4 = 0.0
                     a4 = 0
                     invoke mod_array_linear
-                when MOD_SUBSURF then
+                when ModKind.SUBSURF then
                     a0 = a1
                     invoke mod_subdivide_mid
-                when MOD_TRIANGULATE then
+                when ModKind.TRIANGULATE then
                     r0 = abi0.REGI_OK
-                when MOD_TWIST then
+                when ModKind.TWIST then
                     a0 = a1
                     a1 = 0
                     invoke mod_deform_twist_taper
-                when MOD_TAPER then
+                when ModKind.TAPER then
                     a0 = a1
                     a1 = 1
                     invoke mod_deform_twist_taper
-                when MOD_WAVE then
+                when ModKind.WAVE then
                     a0 = a1
                     a1 = 2
                     invoke mod_deform_twist_taper
-                when MOD_STRETCH then
+                when ModKind.STRETCH then
                     a0 = a1
                     a1 = 3
                     invoke mod_deform_twist_taper
-                when MOD_SIMPLE_DEFORM then
+                when ModKind.SIMPLE_DEFORM then
                     a0 = a1
                     a1 = a4
                     invoke mod_deform_twist_taper

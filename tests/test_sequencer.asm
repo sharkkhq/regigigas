@@ -158,7 +158,7 @@ run_tests:
             // Strip 0: Channel 1, frames 0..20, solid RED (0xFF0000FF), ALPHA_OVER, opacity=1.0, name="red"
             t0 = 1
             mem32[sarr + seq.SeqStrip.channel] = t0:32
-            t0 = seq.SEQ_KIND_COLOR
+            t0 = seq.StripKind.COLOR
             mem32[sarr + seq.SeqStrip.kind] = t0:32
             t0 = 0
             mem32[sarr + seq.SeqStrip.start_frame] = t0:32
@@ -186,7 +186,7 @@ run_tests:
             t1 += 96
             t0 = 2
             mem32[t1 + seq.SeqStrip.channel] = t0:32
-            t0 = seq.SEQ_KIND_COLOR
+            t0 = seq.StripKind.COLOR
             mem32[t1 + seq.SeqStrip.kind] = t0:32
             t0 = 0
             mem32[t1 + seq.SeqStrip.start_frame] = t0:32
@@ -237,7 +237,7 @@ run_tests:
             t1 += 192
             t0 = 3
             mem32[t1 + seq.SeqStrip.channel] = t0:32
-            t0 = seq.SEQ_KIND_COLOR
+            t0 = seq.StripKind.COLOR
             mem32[t1 + seq.SeqStrip.kind] = t0:32
             t0 = 0
             mem32[t1 + seq.SeqStrip.start_frame] = t0:32
@@ -307,7 +307,7 @@ run_tests:
                 t1 += 288
                 t0 = 4
                 mem32[t1 + seq.SeqStrip.channel] = t0:32
-                t0 = seq.SEQ_KIND_COLOR
+                t0 = seq.StripKind.COLOR
                 mem32[t1 + seq.SeqStrip.kind] = t0:32
                 t0 = 0
                 mem32[t1 + seq.SeqStrip.start_frame] = t0:32
@@ -381,7 +381,7 @@ run_tests:
                 // Strip 0: Channel 1, SEQ_KIND_IMAGE
                 t0 = 1
                 mem32[a1 + seq.SeqStrip.channel] = t0:32
-                t0 = seq.SEQ_KIND_IMAGE
+                t0 = seq.StripKind.IMAGE
                 mem32[a1 + seq.SeqStrip.kind] = t0:32
                 t0 = 0
                 mem32[a1 + seq.SeqStrip.start_frame] = t0:32
@@ -402,7 +402,7 @@ run_tests:
                 t1 += 96
                 t0 = 2
                 mem32[t1 + seq.SeqStrip.channel] = t0:32
-                t0 = seq.SEQ_KIND_COLOR
+                t0 = seq.StripKind.COLOR
                 mem32[t1 + seq.SeqStrip.kind] = t0:32
                 t0 = 0
                 mem32[t1 + seq.SeqStrip.start_frame] = t0:32

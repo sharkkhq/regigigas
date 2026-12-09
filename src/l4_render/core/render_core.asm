@@ -20,10 +20,12 @@ RC_F64_255         = 0x406FE00000000000  // 255.0
 RC_F64_INV_2P32    = 0x3DF0000000000000  // 2^-32
 
 // Tone mapping modes
-OCIO_TONE_RAW      = 0
-OCIO_TONE_SRGB     = 1
-OCIO_TONE_AGX      = 2
-OCIO_TONE_FILMIC   = 3
+enum ToneMode
+	RAW
+	SRGB
+	AGX
+	FILMIC
+end
 
 // ---- Deterministic PRNG State (16 B: SplitMix64-seeded PCG32) ----
 struct RcRng, layout=c

@@ -2427,7 +2427,7 @@ browser_thread_main:
                                 addr_stack @a0, frame.ev_tmp
                                 t1 = mem16[a0 + abi0.PreviewEvent.kind]
                                 match t1
-                                when abi0.EV_AGENT_OP_BEGIN then
+                                when abi0.EventKind.AGENT_OP_BEGIN then
                                     t0 = 1
                                     mem32[bsrv + BrowserPreview.hud_in_flight] = t0:32
                                     a0 = bsrv
@@ -2438,12 +2438,12 @@ browser_thread_main:
                                     invoke mem.copy
                                     t0 = 1
                                     mem64[stack + frame.hud_chg] = t0
-                                when abi0.EV_AGENT_OP_END then
+                                when abi0.EventKind.AGENT_OP_END then
                                     t0 = 0
                                     mem32[bsrv + BrowserPreview.hud_in_flight] = t0:32
                                     t0 = 1
                                     mem64[stack + frame.hud_chg] = t0
-                                when abi0.EV_REVISION_COMMITTED then
+                                when abi0.EventKind.REVISION_COMMITTED then
                                     t0 = mem64[a0 + abi0.PreviewEvent.revision_id]
                                     mem64[bsrv + BrowserPreview.hud_rev] = t0
                                     t0 = 0
@@ -2451,7 +2451,7 @@ browser_thread_main:
                                     t0 = 1
                                     mem64[stack + frame.rev_chg] = t0
                                     mem64[stack + frame.hud_chg] = t0
-                                when abi0.EV_LINT_WARNING then
+                                when abi0.EventKind.LINT_WARNING then
                                     t0 = mem32[bsrv + BrowserPreview.hud_lint]
                                     t0 += 1
                                     mem32[bsrv + BrowserPreview.hud_lint] = t0:32

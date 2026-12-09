@@ -118,11 +118,11 @@ run_tests:
             // TEST 1: All 13 Interpolation Modes (t=0 -> 0, t=1 -> 1) & Exact Midpoints
             // =========================================================================
             idx = 0
-            while idx <=u anim.INTERP_ELASTIC do
+            while idx <=u anim.Interp.ELASTIC do
                 // t = 0.0 -> 0.0
                 a0 = 0
                 a1 = idx
-                a2 = anim.EASE_AUTO
+                a2 = anim.Ease.AUTO
                 invoke anim.fcurve_ease
                 if r0 ~= 0 then
                     fail = 1
@@ -132,7 +132,7 @@ run_tests:
                 // t = 1.0 -> 1.0
                 movi @a0, T_F64_1
                 a1 = idx
-                a2 = anim.EASE_AUTO
+                a2 = anim.Ease.AUTO
                 invoke anim.fcurve_ease
                 movi @t0, T_F64_1
                 if r0 ~= t0 then
@@ -145,8 +145,8 @@ run_tests:
             // CONSTANT(0.5) == 0.0
             if fail == 0 then
                 movi @a0, T_F64_05
-                a1 = anim.INTERP_CONSTANT
-                a2 = anim.EASE_AUTO
+                a1 = anim.Interp.CONSTANT
+                a2 = anim.Ease.AUTO
                 invoke anim.fcurve_ease
                 if r0 ~= 0 then
                     fail = 3
@@ -156,8 +156,8 @@ run_tests:
             // LINEAR(0.5) == 0.5
             if fail == 0 then
                 movi @a0, T_F64_05
-                a1 = anim.INTERP_LINEAR
-                a2 = anim.EASE_AUTO
+                a1 = anim.Interp.LINEAR
+                a2 = anim.Ease.AUTO
                 invoke anim.fcurve_ease
                 movi @t0, T_F64_05
                 if r0 ~= t0 then
@@ -168,8 +168,8 @@ run_tests:
             // BEZIER(0.5) == 0.5
             if fail == 0 then
                 movi @a0, T_F64_05
-                a1 = anim.INTERP_BEZIER
-                a2 = anim.EASE_AUTO
+                a1 = anim.Interp.BEZIER
+                a2 = anim.Ease.AUTO
                 invoke anim.fcurve_ease
                 movi @t0, T_F64_05
                 if r0 ~= t0 then
@@ -180,8 +180,8 @@ run_tests:
             // QUAD(0.5, AUTO/IN) == 0.25, QUAD(0.5, OUT) == 0.75, QUAD(0.5, IN_OUT) == 0.5
             if fail == 0 then
                 movi @a0, T_F64_05
-                a1 = anim.INTERP_QUAD
-                a2 = anim.EASE_AUTO
+                a1 = anim.Interp.QUAD
+                a2 = anim.Ease.AUTO
                 invoke anim.fcurve_ease
                 movi @t0, T_F64_025
                 if r0 ~= t0 then
@@ -190,8 +190,8 @@ run_tests:
             end
             if fail == 0 then
                 movi @a0, T_F64_05
-                a1 = anim.INTERP_QUAD
-                a2 = anim.EASE_OUT
+                a1 = anim.Interp.QUAD
+                a2 = anim.Ease.OUT
                 invoke anim.fcurve_ease
                 movi @t0, T_F64_075
                 if r0 ~= t0 then
@@ -200,8 +200,8 @@ run_tests:
             end
             if fail == 0 then
                 movi @a0, T_F64_05
-                a1 = anim.INTERP_QUAD
-                a2 = anim.EASE_IN_OUT
+                a1 = anim.Interp.QUAD
+                a2 = anim.Ease.IN_OUT
                 invoke anim.fcurve_ease
                 movi @t0, T_F64_05
                 if r0 ~= t0 then
@@ -212,8 +212,8 @@ run_tests:
             // CUBIC(0.5) == 0.125, QUART(0.5) == 0.0625, QUINT(0.5) == 0.03125
             if fail == 0 then
                 movi @a0, T_F64_05
-                a1 = anim.INTERP_CUBIC
-                a2 = anim.EASE_AUTO
+                a1 = anim.Interp.CUBIC
+                a2 = anim.Ease.AUTO
                 invoke anim.fcurve_ease
                 movi @t0, T_F64_0125
                 if r0 ~= t0 then
@@ -222,8 +222,8 @@ run_tests:
             end
             if fail == 0 then
                 movi @a0, T_F64_05
-                a1 = anim.INTERP_QUART
-                a2 = anim.EASE_IN
+                a1 = anim.Interp.QUART
+                a2 = anim.Ease.IN
                 invoke anim.fcurve_ease
                 movi @t0, T_F64_00625
                 if r0 ~= t0 then
@@ -232,8 +232,8 @@ run_tests:
             end
             if fail == 0 then
                 movi @a0, T_F64_05
-                a1 = anim.INTERP_QUINT
-                a2 = anim.EASE_IN
+                a1 = anim.Interp.QUINT
+                a2 = anim.Ease.IN
                 invoke anim.fcurve_ease
                 movi @t0, T_F64_003125
                 if r0 ~= t0 then
@@ -244,8 +244,8 @@ run_tests:
             // SINE(0.5) ~ 0.2928932
             if fail == 0 then
                 movi @a0, T_F64_05
-                a1 = anim.INTERP_SINE
-                a2 = anim.EASE_AUTO
+                a1 = anim.Interp.SINE
+                a2 = anim.Ease.AUTO
                 invoke anim.fcurve_ease
                 a0 := r0
                 movi @a1, T_F64_SINE_05
@@ -259,8 +259,8 @@ run_tests:
             // EXPO(0.5) ~ 0.03125
             if fail == 0 then
                 movi @a0, T_F64_05
-                a1 = anim.INTERP_EXPO
-                a2 = anim.EASE_IN
+                a1 = anim.Interp.EXPO
+                a2 = anim.Ease.IN
                 invoke anim.fcurve_ease
                 a0 := r0
                 movi @a1, T_F64_003125
@@ -274,8 +274,8 @@ run_tests:
             // CIRC(0.5) ~ 0.1339746
             if fail == 0 then
                 movi @a0, T_F64_05
-                a1 = anim.INTERP_CIRC
-                a2 = anim.EASE_IN
+                a1 = anim.Interp.CIRC
+                a2 = anim.Ease.IN
                 invoke anim.fcurve_ease
                 a0 := r0
                 movi @a1, T_F64_CIRC_05
@@ -289,8 +289,8 @@ run_tests:
             // BACK(0.5, AUTO=OUT) ~ 1.0876975 (overshoot > 1.0)
             if fail == 0 then
                 movi @a0, T_F64_05
-                a1 = anim.INTERP_BACK
-                a2 = anim.EASE_AUTO
+                a1 = anim.Interp.BACK
+                a2 = anim.Ease.AUTO
                 invoke anim.fcurve_ease
                 a0 := r0
                 movi @a1, T_F64_BACK_05
@@ -304,8 +304,8 @@ run_tests:
             // BOUNCE(0.5, AUTO=OUT) ~ 0.765625
             if fail == 0 then
                 movi @a0, T_F64_05
-                a1 = anim.INTERP_BOUNCE
-                a2 = anim.EASE_AUTO
+                a1 = anim.Interp.BOUNCE
+                a2 = anim.Ease.AUTO
                 invoke anim.fcurve_ease
                 a0 := r0
                 movi @a1, T_F64_BOUNCE_05
@@ -319,8 +319,8 @@ run_tests:
             // ELASTIC(0.5, AUTO=OUT) ~ 1.015625
             if fail == 0 then
                 movi @a0, T_F64_05
-                a1 = anim.INTERP_ELASTIC
-                a2 = anim.EASE_AUTO
+                a1 = anim.Interp.ELASTIC
+                a2 = anim.Ease.AUTO
                 invoke anim.fcurve_ease
                 a0 := r0
                 movi @a1, T_F64_ELASTIC_05
@@ -345,14 +345,14 @@ run_tests:
                 invoke mem.zero
 
                 // k0: (0.0, 0.0, LINEAR)
-                t0 = anim.INTERP_LINEAR
+                t0 = anim.Interp.LINEAR
                 mem16[kp + anim.Keyframe.interp] = t0
                 // k1: (10.0, 100.0, LINEAR)
                 movi @t0, T_F64_10
                 mem64[kp + 64 + anim.Keyframe.frame] = t0
                 movi @t0, T_F64_100
                 mem64[kp + 64 + anim.Keyframe.value] = t0
-                t0 = anim.INTERP_LINEAR
+                t0 = anim.Interp.LINEAR
                 mem16[kp + 64 + anim.Keyframe.interp] = t0
 
                 mem64[fcp + anim.FCurve.keys_ptr] = kp
@@ -372,7 +372,7 @@ run_tests:
 
             // ---- FCurve BEZIER with handles: (0,0) hr=(0,100) -> (10,100) hl=(10,100), frame=5 -> 87.5 ----
             if fail == 0 then
-                t0 = anim.INTERP_BEZIER
+                t0 = anim.Interp.BEZIER
                 mem16[kp + anim.Keyframe.interp] = t0
                 mem16[kp + 64 + anim.Keyframe.interp] = t0
                 a0 = 0
@@ -397,7 +397,7 @@ run_tests:
             end
 
             // Restore LINEAR for Tests 2 & 3
-            t0 = anim.INTERP_LINEAR
+            t0 = anim.Interp.LINEAR
             mem16[kp + anim.Keyframe.interp] = t0
             mem16[kp + 64 + anim.Keyframe.interp] = t0
 
@@ -436,7 +436,7 @@ run_tests:
                 a0 = mp
                 a1 = 48
                 invoke mem.zero
-                t0 = anim.FMOD_CYCLES
+                t0 = anim.FModKind.CYCLES
                 mem32[mp + anim.FMod.kind] = t0:32
                 a0 = 0
                 mem64[mp + anim.FMod.p0] = a0
@@ -461,7 +461,7 @@ run_tests:
                 a0 = mp
                 a1 = 48
                 invoke mem.zero
-                t0 = anim.FMOD_LIMITS
+                t0 = anim.FModKind.LIMITS
                 mem32[mp + anim.FMod.kind] = t0:32
                 a0 = 0
                 mem64[mp + anim.FMod.p0] = a0
@@ -482,7 +482,7 @@ run_tests:
                 a0 = mp
                 a1 = 48
                 invoke mem.zero
-                t0 = anim.FMOD_STEPPED
+                t0 = anim.FModKind.STEPPED
                 mem32[mp + anim.FMod.kind] = t0:32
                 movi @t0, T_F64_2
                 mem64[mp + anim.FMod.p0] = t0
@@ -510,7 +510,7 @@ run_tests:
                 a0 = mp
                 a1 = 48
                 invoke mem.zero
-                t0 = anim.FMOD_GENERATOR
+                t0 = anim.FModKind.GENERATOR
                 mem32[mp + anim.FMod.kind] = t0:32
                 movi @t0, T_F64_5
                 mem64[mp + anim.FMod.p0] = t0
@@ -533,7 +533,7 @@ run_tests:
                 a0 = mp
                 a1 = 48
                 invoke mem.zero
-                t0 = anim.FMOD_NOISE
+                t0 = anim.FModKind.NOISE
                 mem32[mp + anim.FMod.kind] = t0:32
                 movi @t0, T_F64_1
                 mem64[mp + anim.FMod.p0] = t0
@@ -575,7 +575,7 @@ run_tests:
                 a0 = mp
                 a1 = 48
                 invoke mem.zero
-                t0 = anim.FMOD_FNGENERATOR
+                t0 = anim.FModKind.FNGENERATOR
                 mem32[mp + anim.FMod.kind] = t0:32
                 movi @t0, T_F64_10
                 mem64[mp + anim.FMod.p0] = t0
@@ -601,7 +601,7 @@ run_tests:
                 a0 = mp
                 a1 = 48
                 invoke mem.zero
-                t0 = anim.FMOD_ENVELOPE
+                t0 = anim.FModKind.ENVELOPE
                 mem32[mp + anim.FMod.kind] = t0:32
                 movi @t0, T_F64_2
                 mem64[mp + anim.FMod.p1] = t0
@@ -622,7 +622,7 @@ run_tests:
                 a0 = kp
                 a1 = 192
                 invoke mem.zero
-                t0 = anim.INTERP_LINEAR
+                t0 = anim.Interp.LINEAR
                 mem16[kp + 0 + anim.Keyframe.interp] = t0
                 movi @t1, T_F64_5
                 mem64[kp + 64 + anim.Keyframe.frame] = t1
@@ -638,7 +638,7 @@ run_tests:
                 a0 = mp
                 a1 = 48
                 invoke mem.zero
-                t0 = anim.FMOD_SMOOTH
+                t0 = anim.FModKind.SMOOTH
                 mem32[mp + anim.FMod.kind] = t0:32
                 movi @t0, T_F64_1
                 mem64[mp + anim.FMod.p0] = t0
@@ -656,7 +656,7 @@ run_tests:
                 a0 = kp
                 a1 = 192
                 invoke mem.zero
-                t0 = anim.INTERP_LINEAR
+                t0 = anim.Interp.LINEAR
                 mem16[kp + 0 + anim.Keyframe.interp] = t0
                 movi @t1, T_F64_10
                 mem64[kp + 64 + anim.Keyframe.frame] = t1
@@ -687,7 +687,7 @@ run_tests:
                 addr_stack @t0, frame.keys2
                 movi @t1, T_F64_20
                 mem64[t0 + anim.Keyframe.value] = t1
-                a0 = anim.INTERP_LINEAR
+                a0 = anim.Interp.LINEAR
                 mem16[t0 + anim.Keyframe.interp] = a0
                 movi @a1, T_F64_10
                 mem64[t0 + 64 + anim.Keyframe.frame] = a1
@@ -712,7 +712,7 @@ run_tests:
                 movi @t1, T_F64_1
                 mem64[t0 + anim.NlaStrip.scale] = t1
                 mem64[t0 + anim.NlaStrip.influence] = t1
-                t1 = anim.NLA_BLEND_REPLACE
+                t1 = anim.NlaBlend.REPLACE
                 mem32[t0 + anim.NlaStrip.blend_mode] = t1:32
 
                 // Strip 1: ADD on fc2 with influence=0.5 (adds 0.5 * 20.0 = 10.0 -> 60.0)
@@ -724,7 +724,7 @@ run_tests:
                 mem64[t0 + 64 + anim.NlaStrip.scale] = t1
                 movi @t1, T_F64_05
                 mem64[t0 + 64 + anim.NlaStrip.influence] = t1
-                t1 = anim.NLA_BLEND_ADD
+                t1 = anim.NlaBlend.ADD
                 mem32[t0 + 64 + anim.NlaStrip.blend_mode] = t1:32
 
                 addr_stack @a0, frame.strips
@@ -742,7 +742,7 @@ run_tests:
             if fail == 0 then
                 // Change strip 1 to SUB -> 50.0 - 0.5*20.0 = 40.0
                 addr_stack @t0, frame.strips
-                t1 = anim.NLA_BLEND_SUB
+                t1 = anim.NlaBlend.SUB
                 mem32[t0 + 64 + anim.NlaStrip.blend_mode] = t1:32
                 addr_stack @a0, frame.strips
                 a1 = 2
@@ -769,7 +769,7 @@ run_tests:
                 mem64[t0 + 0 + anim.NlaStrip.repeat_cnt] = t1
                 movi @t1, T_F64_20
                 mem64[t0 + 64 + anim.NlaStrip.frame_end] = t1
-                t1 = anim.NLA_BLEND_MUL
+                t1 = anim.NlaBlend.MUL
                 mem32[t0 + 64 + anim.NlaStrip.blend_mode] = t1:32
 
                 addr_stack @a0, frame.strips
@@ -791,7 +791,7 @@ run_tests:
                 a0 = mp
                 a1 = 48
                 invoke mem.zero
-                t0 = anim.FMOD_CYCLES
+                t0 = anim.FModKind.CYCLES
                 mem32[mp + anim.FMod.kind] = t0:32
                 movi @t0, T_F64_10
                 mem64[mp + anim.FMod.p1] = t0

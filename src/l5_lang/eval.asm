@@ -823,11 +823,11 @@ eval_observe_rev:
 
                     movi @a2, 0x3EB0C6F7A0B5ED8D    // 1e-6 m tolerance
                     invoke em.mesh_check_contact
-                    if r0 ~= em.CONTACT_SEPARATED then
+                    if r0 ~= em.ContactKind.SEPARATED then
                         t0 = r0
                         t1 = r1
                         if is_lint ~= 0 then
-                            if t0 == em.CONTACT_OVERLAPPING then
+                            if t0 == em.ContactKind.OVERLAPPING then
                                 a0 = mem64[stack + frame.issues]
                                 a0 += 1
                                 mem64[stack + frame.issues] = a0
@@ -858,7 +858,7 @@ eval_observe_rev:
 
                         t0 = mem64[stack + frame.i1]
                         a0 = outb
-                        if t0 == em.CONTACT_TOUCHING then
+                        if t0 == em.ContactKind.TOUCHING then
                             addr @a1, s_obs_touch
                             a2 = 15
                         else
@@ -2293,7 +2293,7 @@ _eval_try_m5_op:
                         a3 = 6
                         invoke _span_eq_lit
                         if r0 ~= 0 then
-                            t0 = sc.SCULPT_DRAW
+                            t0 = sc.Brush.DRAW
                             mem64[stack + frame.brush] = t0
                         else
                             a0 = mem64[stack + frame.kw_p]
@@ -2302,7 +2302,7 @@ _eval_try_m5_op:
                             a3 = 6
                             invoke _span_eq_lit
                             if r0 ~= 0 then
-                                t0 = sc.SCULPT_SMOOTH
+                                t0 = sc.Brush.SMOOTH
                                 mem64[stack + frame.brush] = t0
                             else
                                 a0 = mem64[stack + frame.kw_p]
@@ -2311,7 +2311,7 @@ _eval_try_m5_op:
                                 a3 = 7
                                 invoke _span_eq_lit
                                 if r0 ~= 0 then
-                                    t0 = sc.SCULPT_FLATTEN
+                                    t0 = sc.Brush.FLATTEN
                                     mem64[stack + frame.brush] = t0
                                 else
                                     a0 = mem64[stack + frame.kw_p]
@@ -2320,7 +2320,7 @@ _eval_try_m5_op:
                                     a3 = 5
                                     invoke _span_eq_lit
                                     if r0 ~= 0 then
-                                        t0 = sc.SCULPT_PINCH
+                                        t0 = sc.Brush.PINCH
                                         mem64[stack + frame.brush] = t0
                                     end
                                 end
@@ -3922,10 +3922,10 @@ eval_script:
                             t0 = mem64[stack + frame.arg_v0]
                             a0 = outb
                             match t0
-                            when em.CONTACT_TOUCHING then
+                            when em.ContactKind.TOUCHING then
                                 addr @a1, s_obs_touch
                                 a2 = 15
-                            when em.CONTACT_OVERLAPPING then
+                            when em.ContactKind.OVERLAPPING then
                                 addr @a1, s_obs_over
                                 a2 = 18
                             else
@@ -4181,7 +4181,7 @@ eval_script:
                                 t0 += 1
                                 mem32[sess + EvalSession.alloc_count] = t0:32
                             end
-                            t0 = abi0.MESH_INTENT_SOLID
+                            t0 = abi0.MeshIntent.SOLID
                             mem64[stack + frame.cur_intent] = t0
 
                             // Parse mesh_src: primitive(...) OR existing mesh ident
@@ -4276,7 +4276,7 @@ eval_script:
                                             break
                                         end
                                         // Imported real-world game meshes default to INTENT_GENERAL
-                                        t0 = abi0.MESH_INTENT_GENERAL
+                                        t0 = abi0.MeshIntent.GENERAL
                                         mem64[stack + frame.cur_intent] = t0
                                     else
                                         t0 = abi0.REGI_ERR_PARSE
@@ -4792,7 +4792,7 @@ eval_script:
                                 a3 = 3
                                 invoke _span_eq_lit
                                 if r0 ~= 0 then
-                                    t0 = csg.CSG_CUT
+                                    t0 = csg.CsgOp.CUT
                                     mem64[stack + frame.tmp_b] = t0
                                     a0 = curp
                                     invoke _cur_skip_ws
@@ -4842,7 +4842,7 @@ eval_script:
                                     end
                                     a1 = r0
                                     a0 = mp
-                                    a2 = csg.CSG_UNION
+                                    a2 = csg.CsgOp.UNION
                                     addr_stack @a3, frame.tmp_mesh
                                     invoke csg.csg_boolean
                                     a0 = mp
@@ -4874,7 +4874,7 @@ eval_script:
                                     end
                                     a1 = r0
                                     a0 = mp
-                                    a2 = csg.CSG_INTERSECT
+                                    a2 = csg.CsgOp.INTERSECT
                                     addr_stack @a3, frame.tmp_mesh
                                     invoke csg.csg_boolean
                                     a0 = mp
@@ -4938,7 +4938,7 @@ eval_script:
                                 a3 = 6
                                 invoke _span_eq_lit
                                 if r0 ~= 0 then
-                                    a0 = mods.MOD_MIRROR
+                                    a0 = mods.ModKind.MIRROR
                                     a1 = mp
                                     a2 = 0
                                     a3 = 0
@@ -4951,7 +4951,7 @@ eval_script:
                                 a3 = 7
                                 invoke _span_eq_lit
                                 if r0 ~= 0 then
-                                    a0 = mods.MOD_SUBSURF
+                                    a0 = mods.ModKind.SUBSURF
                                     a1 = mp
                                     a2 = 0
                                     a3 = 0
@@ -4972,7 +4972,7 @@ eval_script:
                                         break
                                     end
                                     a2 = r0
-                                    a0 = mods.MOD_TWIST
+                                    a0 = mods.ModKind.TWIST
                                     a1 = mp
                                     a3 = 0
                                     a4 = 0
@@ -4992,7 +4992,7 @@ eval_script:
                                         break
                                     end
                                     a2 = r0
-                                    a0 = mods.MOD_TAPER
+                                    a0 = mods.ModKind.TAPER
                                     a1 = mp
                                     a3 = 0
                                     a4 = 0
@@ -5012,7 +5012,7 @@ eval_script:
                                         break
                                     end
                                     a2 = r0
-                                    a0 = mods.MOD_WAVE
+                                    a0 = mods.ModKind.WAVE
                                     a1 = mp
                                     a3 = 0
                                     a4 = 0
@@ -5032,7 +5032,7 @@ eval_script:
                                         break
                                     end
                                     a2 = r0
-                                    a0 = mods.MOD_STRETCH
+                                    a0 = mods.ModKind.STRETCH
                                     a1 = mp
                                     a3 = 0
                                     a4 = 0
@@ -5074,7 +5074,7 @@ eval_script:
                                         break
                                     end
                                     a2 = r0
-                                    a0 = mods.MOD_ARRAY
+                                    a0 = mods.ModKind.ARRAY
                                     a1 = mp
                                     a3 = 0
                                     a4 = mem64[stack + frame.tmp_a]
@@ -5303,7 +5303,7 @@ eval_script:
                                             a3 = 5
                                             invoke _span_eq_lit
                                             if r0 ~= 0 then
-                                                t0 = abi0.MESH_INTENT_SOLID
+                                                t0 = abi0.MeshIntent.SOLID
                                                 mem64[stack + frame.cur_intent] = t0
                                             else
                                                 a0 = mem64[stack + frame.tmp_a]
@@ -5312,10 +5312,10 @@ eval_script:
                                                 a3 = 7
                                                 invoke _span_eq_lit
                                                 if r0 ~= 0 then
-                                                    t0 = abi0.MESH_INTENT_SURFACE
+                                                    t0 = abi0.MeshIntent.SURFACE
                                                     mem64[stack + frame.cur_intent] = t0
                                                 else
-                                                    t0 = abi0.MESH_INTENT_GENERAL
+                                                    t0 = abi0.MeshIntent.GENERAL
                                                     mem64[stack + frame.cur_intent] = t0
                                                 end
                                             end
@@ -5934,7 +5934,7 @@ eval_script:
                                 mem64[t0 + store.UpsertArgs.geo_hash] = t1
                                 addr_stack @t1, frame.h_mat
                                 mem64[t0 + store.UpsertArgs.mat_hash] = t1
-                                t1 = abi0.KIND_MESH
+                                t1 = abi0.Kind.MESH
                                 mem32[t0 + store.UpsertArgs.kind] = t1:32
                                 t1 = mem64[stack + frame.cur_intent]
                                 mem16[t0 + store.UpsertArgs.mesh_intent] = t1

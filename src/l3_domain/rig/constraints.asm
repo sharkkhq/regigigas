@@ -7,35 +7,37 @@ import "l2_core/f64_ops.asm" as fm
 import "std/gfx/math3d_f64.asm" as m3d
 
 // ---- Canonical 29 Active Blender Constraint Type IDs (1..29) ----
-CON_COPY_LOCATION    = 1
-CON_COPY_ROTATION    = 2
-CON_COPY_SCALE       = 3
-CON_COPY_TRANSFORMS  = 4
-CON_LIMIT_LOCATION   = 5
-CON_LIMIT_ROTATION   = 6
-CON_LIMIT_SCALE      = 7
-CON_LIMIT_DISTANCE   = 8
-CON_MAINTAIN_VOLUME  = 9
-CON_TRANSFORM        = 10
-CON_TRANSFORM_CACHE  = 11
-CON_CLAMP_TO         = 12
-CON_DAMPED_TRACK     = 13
-CON_IK               = 14
-CON_LOCKED_TRACK     = 15
-CON_SPLINE_IK        = 16
-CON_STRETCH_TO       = 17
-CON_TRACK_TO         = 18
-CON_ACTION           = 19
-CON_ARMATURE         = 20
-CON_CHILD_OF         = 21
-CON_FLOOR            = 22
-CON_FOLLOW_PATH      = 23
-CON_PIVOT            = 24
-CON_SHRINKWRAP       = 25
-CON_CAMERA_SOLVER    = 26
-CON_FOLLOW_TRACK     = 27
-CON_OBJECT_SOLVER    = 28
-CON_RIGID_BODY_JOINT = 29
+enum ConstraintKind
+	COPY_LOCATION = 1
+	COPY_ROTATION
+	COPY_SCALE
+	COPY_TRANSFORMS
+	LIMIT_LOCATION
+	LIMIT_ROTATION
+	LIMIT_SCALE
+	LIMIT_DISTANCE
+	MAINTAIN_VOLUME
+	TRANSFORM
+	TRANSFORM_CACHE
+	CLAMP_TO
+	DAMPED_TRACK
+	IK
+	LOCKED_TRACK
+	SPLINE_IK
+	STRETCH_TO
+	TRACK_TO
+	ACTION
+	ARMATURE
+	CHILD_OF
+	FLOOR
+	FOLLOW_PATH
+	PIVOT
+	SHRINKWRAP
+	CAMERA_SOLVER
+	FOLLOW_TRACK
+	OBJECT_SOLVER
+	RIGID_BODY_JOINT
+end
 
 CON_COUNT            = 29
 
@@ -56,20 +58,26 @@ CON_FLAG_MAX_Z       = (1 << 5)
 CON_FLAG_LIMIT_ALL   = 0x3F
 
 // Limit Distance clamp modes (bits 0..1)
-CON_DIST_INSIDE      = 0                // len <= dist
-CON_DIST_OUTSIDE     = 1                // len >= dist
-CON_DIST_ONSURFACE   = 2                // len == dist
+enum DistMode
+	INSIDE
+	OUTSIDE
+	ONSURFACE
+end
 
 // Maintain Volume free axis modes (bits 0..1)
-CON_VOL_FREE_Z       = 0                // Z is free, scale X & Y by 1/sqrt(|sz|)
-CON_VOL_FREE_X       = 1                // X is free, scale Y & Z by 1/sqrt(|sx|)
-CON_VOL_FREE_Y       = 2                // Y is free, scale X & Z by 1/sqrt(|sy|)
+enum VolFree
+	Z
+	X
+	Y
+end
 
 // Floor plane orientation modes (bits 0..1)
-CON_FLOOR_Z_POS      = 0                // owner.pz >= target.pz + dist
-CON_FLOOR_Z_NEG      = 1                // owner.pz <= target.pz - dist
-CON_FLOOR_X_POS      = 2                // owner.px >= target.px + dist
-CON_FLOOR_Y_POS      = 3                // owner.py >= target.py + dist
+enum FloorAxis
+	Z_POS
+	Z_NEG
+	X_POS
+	Y_POS
+end
 
 // Track axis selection (bit 0)
 CON_TRACK_AXIS_Z     = 0
@@ -1035,7 +1043,7 @@ _con_eval_limit_dist:
             mem64[stack + frame.dlen] = r0
 
             // Check mode: 0=INSIDE (len > rad), 1=OUTSIDE (len < rad), 2=ONSURFACE (always)
-            if mode == CON_DIST_INSIDE then
+            if mode == DistMode.INSIDE then
                 a0 = mem64[stack + frame.dlen]
                 a1 = mem64[stack + frame.rad]
                 invoke fm.f64_cmp_gt
@@ -1043,7 +1051,7 @@ _con_eval_limit_dist:
                     do_clamp = 1
                 end
             else
-                if mode == CON_DIST_OUTSIDE then
+                if mode == DistMode.OUTSIDE then
                     a0 = mem64[stack + frame.dlen]
                     a1 = mem64[stack + frame.rad]
                     invoke fm.f64_cmp_lt
@@ -1152,10 +1160,10 @@ _con_eval_floor:
                 a1 = fm.F64_ZERO
                 mem64[stack + frame.tref] = a1
             else
-                if mode == CON_FLOOR_X_POS then
+                if mode == FloorAxis.X_POS then
                     a1 = mem64[a0 + Xform.px]
                 else
-                    if mode == CON_FLOOR_Y_POS then
+                    if mode == FloorAxis.Y_POS then
                         a1 = mem64[a0 + Xform.py]
                     else
                         a1 = mem64[a0 + Xform.pz]
@@ -1164,7 +1172,7 @@ _con_eval_floor:
                 mem64[stack + frame.tref] = a1
             end
 
-            if mode == CON_FLOOR_Z_NEG then
+            if mode == FloorAxis.Z_NEG then
                 // Ceiling: owner.pz <= target.pz - dist
                 a0 = mem64[stack + frame.tref]
                 a1 = mem64[spc + ConstraintSpec.dist]
@@ -1188,7 +1196,7 @@ _con_eval_floor:
                 invoke fm.f64_add
                 mem64[stack + frame.bound] = r0
 
-                if mode == CON_FLOOR_X_POS then
+                if mode == FloorAxis.X_POS then
                     a0 = mem64[own + Xform.px]
                     a1 = mem64[stack + frame.bound]
                     invoke fm.f64_cmp_lt
@@ -1200,7 +1208,7 @@ _con_eval_floor:
                         mem64[own + Xform.px] = r0
                     end
                 else
-                    if mode == CON_FLOOR_Y_POS then
+                    if mode == FloorAxis.Y_POS then
                         a0 = mem64[own + Xform.py]
                         a1 = mem64[stack + frame.bound]
                         invoke fm.f64_cmp_lt
@@ -1245,10 +1253,10 @@ _con_eval_maintain_vol:
             free_ax = mem32[a1 + ConstraintSpec.flags]
             free_ax &= 3
 
-            if free_ax == CON_VOL_FREE_X then
+            if free_ax == VolFree.X then
                 a0 = mem64[own + Xform.sx]
             else
-                if free_ax == CON_VOL_FREE_Y then
+                if free_ax == VolFree.Y then
                     a0 = mem64[own + Xform.sy]
                 else
                     a0 = mem64[own + Xform.sz]
@@ -1268,7 +1276,7 @@ _con_eval_maintain_vol:
                 invoke fm.f64_div
                 mem64[stack + frame.invs] = r0
 
-                if free_ax == CON_VOL_FREE_X then
+                if free_ax == VolFree.X then
                     a0 = mem64[own + Xform.sy]
                     a1 = mem64[stack + frame.invs]
                     a2 = inf
@@ -1281,7 +1289,7 @@ _con_eval_maintain_vol:
                     invoke fm.f64_lerp
                     mem64[own + Xform.sz] = r0
                 else
-                    if free_ax == CON_VOL_FREE_Y then
+                    if free_ax == VolFree.Y then
                         a0 = mem64[own + Xform.sx]
                         a1 = mem64[stack + frame.invs]
                         a2 = inf
@@ -1871,7 +1879,7 @@ _con_eval_shrinkwrap:
                 mem64[stack + frame.tmp_spec + ConstraintSpec.target_ptr] = a0
                 a0 = mem64[spc + ConstraintSpec.dist]
                 mem64[stack + frame.tmp_spec + ConstraintSpec.dist] = a0
-                a0 = CON_DIST_ONSURFACE
+                a0 = DistMode.ONSURFACE
                 mem32[stack + frame.tmp_spec + ConstraintSpec.flags] = a0
 
                 a0 = own
@@ -1919,27 +1927,27 @@ constraint_eval:
                             if r0 ~= 0 then
                                 r0 = abi0.REGI_OK
                             else
-                                if knd == CON_COPY_LOCATION then
+                                if knd == ConstraintKind.COPY_LOCATION then
                                     a0 = own
                                     a1 = spc
                                     a2 = inf
                                     a3 = 0
                                     invoke _con_eval_copy_loc
                                 else
-                                    if knd == CON_COPY_ROTATION then
+                                    if knd == ConstraintKind.COPY_ROTATION then
                                         a0 = own
                                         a1 = spc
                                         a2 = inf
                                         invoke _con_eval_copy_rot
                                     else
-                                        if knd == CON_COPY_SCALE then
+                                        if knd == ConstraintKind.COPY_SCALE then
                                             a0 = own
                                             a1 = spc
                                             a2 = inf
                                             a3 = 0
                                             invoke _con_eval_copy_scale
                                         else
-                                            if knd == CON_COPY_TRANSFORMS then
+                                            if knd == ConstraintKind.COPY_TRANSFORMS then
                                                 a0 = own
                                                 a1 = spc
                                                 a2 = inf
@@ -1959,84 +1967,84 @@ constraint_eval:
                                                     end
                                                 end
                                             else
-                                                if knd == CON_LIMIT_LOCATION then
+                                                if knd == ConstraintKind.LIMIT_LOCATION then
                                                     a0 = own
                                                     a1 = spc
                                                     a2 = inf
                                                     a3 = Xform.px
                                                     invoke _con_eval_limit_vec
                                                 else
-                                                    if knd == CON_LIMIT_SCALE then
+                                                    if knd == ConstraintKind.LIMIT_SCALE then
                                                         a0 = own
                                                         a1 = spc
                                                         a2 = inf
                                                         a3 = Xform.sx
                                                         invoke _con_eval_limit_vec
                                                     else
-                                                        if knd == CON_LIMIT_DISTANCE then
+                                                        if knd == ConstraintKind.LIMIT_DISTANCE then
                                                             a0 = own
                                                             a1 = spc
                                                             a2 = inf
                                                             invoke _con_eval_limit_dist
                                                         else
-                                                            if knd == CON_MAINTAIN_VOLUME then
+                                                            if knd == ConstraintKind.MAINTAIN_VOLUME then
                                                                 a0 = own
                                                                 a1 = spc
                                                                 a2 = inf
                                                                 invoke _con_eval_maintain_vol
                                                             else
-                                                                if knd == CON_FLOOR then
+                                                                if knd == ConstraintKind.FLOOR then
                                                                     a0 = own
                                                                     a1 = spc
                                                                     a2 = inf
                                                                     invoke _con_eval_floor
                                                                 else
-                                                                    if knd == CON_TRACK_TO then
+                                                                    if knd == ConstraintKind.TRACK_TO then
                                                                         a0 = own
                                                                         a1 = spc
                                                                         a2 = inf
                                                                         a3 = 0
                                                                         invoke _con_eval_track
                                                                     else
-                                                                        if knd == CON_DAMPED_TRACK then
+                                                                        if knd == ConstraintKind.DAMPED_TRACK then
                                                                             a0 = own
                                                                             a1 = spc
                                                                             a2 = inf
                                                                             a3 = 0
                                                                             invoke _con_eval_track
                                                                         else
-                                                                            if knd == CON_LOCKED_TRACK then
+                                                                            if knd == ConstraintKind.LOCKED_TRACK then
                                                                                 a0 = own
                                                                                 a1 = spc
                                                                                 a2 = inf
                                                                                 a3 = 1
                                                                                 invoke _con_eval_track
                                                                             else
-                                                                                if knd == CON_STRETCH_TO then
+                                                                                if knd == ConstraintKind.STRETCH_TO then
                                                                                     a0 = own
                                                                                     a1 = spc
                                                                                     a2 = inf
                                                                                     invoke _con_eval_stretch_to
                                                                                 else
-                                                                                    if knd == CON_CHILD_OF then
+                                                                                    if knd == ConstraintKind.CHILD_OF then
                                                                                         a0 = own
                                                                                         a1 = spc
                                                                                         a2 = inf
                                                                                         invoke _con_eval_child_of
                                                                                     else
-                                                                                        if knd == CON_CLAMP_TO then
+                                                                                        if knd == ConstraintKind.CLAMP_TO then
                                                                                             a0 = own
                                                                                             a1 = spc
                                                                                             a2 = inf
                                                                                             invoke _con_eval_clamp_to
                                                                                         else
-                                                                                            if knd == CON_FOLLOW_PATH then
+                                                                                            if knd == ConstraintKind.FOLLOW_PATH then
                                                                                                 a0 = own
                                                                                                 a1 = spc
                                                                                                 a2 = inf
                                                                                                 invoke _con_eval_follow_path
                                                                                             else
-                                                                                                if knd == CON_SHRINKWRAP then
+                                                                                                if knd == ConstraintKind.SHRINKWRAP then
                                                                                                     a0 = own
                                                                                                     a1 = spc
                                                                                                     a2 = inf
@@ -2045,7 +2053,7 @@ constraint_eval:
                                                                                                     // Remaining registered kinds (LIMIT_ROTATION, TRANSFORM,
                                                                                                     // TRANSFORM_CACHE, IK, SPLINE_IK, ACTION, ARMATURE, PIVOT,
                                                                                                     // CAMERA_SOLVER, FOLLOW_TRACK, OBJECT_SOLVER, RIGID_BODY_JOINT)
-                                                                                                    if knd == CON_LIMIT_ROTATION then
+                                                                                                    if knd == ConstraintKind.LIMIT_ROTATION then
                                                                                                         a0 = own
                                                                                                         a0 += Xform.qx
                                                                                                         a1 = a0

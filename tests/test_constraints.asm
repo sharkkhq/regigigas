@@ -261,7 +261,7 @@ run_tests:
 
                 a0 = spc
                 invoke clear_spec
-                t0 = con.CON_COPY_LOCATION
+                t0 = con.ConstraintKind.COPY_LOCATION
                 mem32[spc + con.ConstraintSpec.kind] = t0
                 movi @t0, T_F64_HALF
                 mem64[spc + con.ConstraintSpec.influence] = t0
@@ -311,7 +311,7 @@ run_tests:
 
                 a0 = spc
                 invoke clear_spec
-                t0 = con.CON_LIMIT_LOCATION
+                t0 = con.ConstraintKind.LIMIT_LOCATION
                 mem32[spc + con.ConstraintSpec.kind] = t0
                 movi @t0, T_F64_ONE
                 mem64[spc + con.ConstraintSpec.influence] = t0
@@ -366,9 +366,9 @@ run_tests:
 
                 a0 = spc
                 invoke clear_spec
-                t0 = con.CON_LIMIT_DISTANCE
+                t0 = con.ConstraintKind.LIMIT_DISTANCE
                 mem32[spc + con.ConstraintSpec.kind] = t0
-                t0 = con.CON_DIST_INSIDE
+                t0 = con.DistMode.INSIDE
                 mem32[spc + con.ConstraintSpec.flags] = t0
                 movi @t0, T_F64_ONE
                 mem64[spc + con.ConstraintSpec.influence] = t0
@@ -420,7 +420,7 @@ run_tests:
 
                 a0 = spc
                 invoke clear_spec
-                t0 = con.CON_FLOOR
+                t0 = con.ConstraintKind.FLOOR
                 mem32[spc + con.ConstraintSpec.kind] = t0
                 movi @t0, T_F64_ONE
                 mem64[spc + con.ConstraintSpec.influence] = t0
@@ -450,7 +450,7 @@ run_tests:
 
                 a0 = spc
                 invoke clear_spec
-                t0 = con.CON_MAINTAIN_VOLUME
+                t0 = con.ConstraintKind.MAINTAIN_VOLUME
                 mem32[spc + con.ConstraintSpec.kind] = t0
                 movi @t0, T_F64_ONE
                 mem64[spc + con.ConstraintSpec.influence] = t0
@@ -506,7 +506,7 @@ run_tests:
 
                 a0 = spc
                 invoke clear_spec
-                t0 = con.CON_TRACK_TO
+                t0 = con.ConstraintKind.TRACK_TO
                 mem32[spc + con.ConstraintSpec.kind] = t0
                 movi @t0, T_F64_ONE
                 mem64[spc + con.ConstraintSpec.influence] = t0
@@ -605,14 +605,14 @@ run_tests:
                 invoke mem.zero
 
                 // Spec 0: COPY_LOCATION (0.5 toward tgt -> (5, 10, -5))
-                t0 = con.CON_COPY_LOCATION
+                t0 = con.ConstraintKind.COPY_LOCATION
                 mem32[stk + 0 + con.ConstraintSpec.kind] = t0
                 movi @t0, T_F64_HALF
                 mem64[stk + 0 + con.ConstraintSpec.influence] = t0
                 mem64[stk + 0 + con.ConstraintSpec.target_ptr] = tgt
 
                 // Spec 1: FLOOR (floor at z=2.0 -> (5, 10, 2))
-                t0 = con.CON_FLOOR
+                t0 = con.ConstraintKind.FLOOR
                 mem32[stk + 128 + con.ConstraintSpec.kind] = t0
                 movi @t0, T_F64_ONE
                 mem64[stk + 128 + con.ConstraintSpec.influence] = t0
@@ -620,13 +620,13 @@ run_tests:
                 mem64[stk + 128 + con.ConstraintSpec.target_ptr] = t0
 
                 // Spec 2: MAINTAIN_VOLUME (sz=4 -> sx=0.5, sy=0.5)
-                t0 = con.CON_MAINTAIN_VOLUME
+                t0 = con.ConstraintKind.MAINTAIN_VOLUME
                 mem32[stk + 256 + con.ConstraintSpec.kind] = t0
                 movi @t0, T_F64_ONE
                 mem64[stk + 256 + con.ConstraintSpec.influence] = t0
 
                 // Spec 3: TRACK_TO (orient toward tgt)
-                t0 = con.CON_TRACK_TO
+                t0 = con.ConstraintKind.TRACK_TO
                 mem32[stk + 384 + con.ConstraintSpec.kind] = t0
                 movi @t0, T_F64_ONE
                 mem64[stk + 384 + con.ConstraintSpec.influence] = t0
@@ -695,7 +695,7 @@ run_tests:
 
                 a0 = spc
                 invoke clear_spec
-                t0 = con.CON_CHILD_OF
+                t0 = con.ConstraintKind.CHILD_OF
                 mem32[spc + con.ConstraintSpec.kind] = t0
                 movi @t0, T_F64_ONE
                 mem64[spc + con.ConstraintSpec.influence] = t0
@@ -749,7 +749,7 @@ run_tests:
 
                 a0 = spc
                 invoke clear_spec
-                t0 = con.CON_CHILD_OF
+                t0 = con.ConstraintKind.CHILD_OF
                 mem32[spc + con.ConstraintSpec.kind] = t0
                 movi @t0, T_F64_ONE
                 mem64[spc + con.ConstraintSpec.influence] = t0
@@ -796,7 +796,7 @@ run_tests:
 
                 a0 = spc
                 invoke clear_spec
-                t0 = con.CON_STRETCH_TO
+                t0 = con.ConstraintKind.STRETCH_TO
                 mem32[spc + con.ConstraintSpec.kind] = t0
                 movi @t0, T_F64_ONE
                 mem64[spc + con.ConstraintSpec.influence] = t0

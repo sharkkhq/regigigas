@@ -18,15 +18,19 @@ import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
 
 // ---- CSG Operation Codes ----
-CSG_UNION           = 0
-CSG_CUT             = 1                 // A - B (difference)
-CSG_INTERSECT       = 2                 // A & B
+enum CsgOp
+	UNION
+	CUT
+	INTERSECT
+end
 
 // ---- Classification Flags ----
-POLY_COPLANAR       = 0
-POLY_FRONT          = 1
-POLY_BACK           = 2
-POLY_SPANNING       = 3
+enum PolyClass
+	COPLANAR
+	FRONT
+	BACK
+	SPANNING
+end
 
 // ---- Flat Workspace Capacities (8 MiB temporary mmap per CSG op) ----
 CSG_WORK_BYTES      = 8388608
@@ -392,15 +396,15 @@ _poly_split_plane:
                 movi @a1, CSG_NEG_EPS
                 invoke fm.f64_cmp_lt
                 if r0 ~= 0 then
-                    t1 = POLY_BACK
+                    t1 = PolyClass.BACK
                 else
                     a0 = mem64[stack + frame.di]
                     movi @a1, CSG_EPS
                     invoke fm.f64_cmp_gt
                     if r0 ~= 0 then
-                        t1 = POLY_FRONT
+                        t1 = PolyClass.FRONT
                     else
-                        t1 = POLY_COPLANAR
+                        t1 = PolyClass.COPLANAR
                     end
                 end
                 addr_stack @a0, frame.vtype
@@ -415,7 +419,7 @@ _poly_split_plane:
 
             t0 = mem64[stack + frame.ptype]
             match t0
-            when POLY_COPLANAR then
+            when PolyClass.COPLANAR then
                 // Compare normal orientation dot(pp.n, pln.n) >= 0 -> coplanar-front, else coplanar-back
                 a0 = pp
                 a1 = pln
@@ -431,23 +435,23 @@ _poly_split_plane:
                     a0 = mem64[stack + frame.out_b]
                     mem64[a0] = t1
                 end
-                r0 = POLY_COPLANAR
-            when POLY_FRONT then
+                r0 = PolyClass.COPLANAR
+            when PolyClass.FRONT then
                 t1 = mem64[stack + frame.pidx]
                 a0 = mem64[stack + frame.out_f]
                 mem64[a0] = t1
-                r0 = POLY_FRONT
-            when POLY_BACK then
+                r0 = PolyClass.FRONT
+            when PolyClass.BACK then
                 t1 = mem64[stack + frame.pidx]
                 a0 = mem64[stack + frame.out_b]
                 mem64[a0] = t1
-                r0 = POLY_BACK
+                r0 = PolyClass.BACK
             else
                 // POLY_SPANNING: split polygon into front_poly and back_poly!
                 a0 = ctx
                 invoke _poly_alloc
                 if r0 <s 0 then
-                    r0 = POLY_COPLANAR
+                    r0 = PolyClass.COPLANAR
                 else
                     a1 = r0
                     t0 = mem64[stack + frame.out_f]
@@ -459,7 +463,7 @@ _poly_split_plane:
                     a0 = ctx
                     invoke _poly_alloc
                     if r0 <s 0 then
-                        r0 = POLY_COPLANAR
+                        r0 = PolyClass.COPLANAR
                     else
                         a1 = r0
                         t0 = mem64[stack + frame.out_b]
@@ -502,7 +506,7 @@ _poly_split_plane:
 
                             // Append vi to front if ti != POLY_BACK
                             t0 = mem64[stack + frame.ti]
-                            if t0 ~= POLY_BACK then
+                            if t0 ~= PolyClass.BACK then
                                 a0 = mem64[stack + frame.f_ptr]
                                 t1 = mem32[a0 + CsgPoly.nverts]
                                 if t1 <u CSG_POLY_MAX_V then
@@ -538,7 +542,7 @@ _poly_split_plane:
 
                             // Append vi to back if ti != POLY_FRONT
                             t0 = mem64[stack + frame.ti]
-                            if t0 ~= POLY_FRONT then
+                            if t0 ~= PolyClass.FRONT then
                                 a0 = mem64[stack + frame.b_ptr]
                                 t1 = mem32[a0 + CsgPoly.nverts]
                                 if t1 <u CSG_POLY_MAX_V then
@@ -576,7 +580,7 @@ _poly_split_plane:
                             t0 = mem64[stack + frame.ti]
                             t1 = mem64[stack + frame.tj]
                             t0 |= t1
-                            if t0 == POLY_SPANNING then
+                            if t0 == PolyClass.SPANNING then
                                 // Reuse cached signed plane distances dist[i], dist[j] from classification pass
                                 addr_stack @a0, frame.dist
                                 a2 = i
@@ -710,7 +714,7 @@ _poly_split_plane:
                             i += 1
                             t0 = mem64[stack + frame.nverts]
                         end
-                        r0 = POLY_SPANNING
+                        r0 = PolyClass.SPANNING
                     end
                 end
             end
@@ -1023,7 +1027,7 @@ _bsp_build:
                         addr_stack @a4, frame.b_idx
                         invoke _poly_split_plane
                         // Ignore POLY_COPLANAR (already on this node's plane); insert front & back children!
-                        if r0 ~= POLY_COPLANAR then
+                        if r0 ~= PolyClass.COPLANAR then
                             // Handle front piece
                             t0 = mem64[stack + frame.f_idx]
                             if t0 >=s 0 then
@@ -1229,7 +1233,7 @@ _bsp_clip_list:
                 invoke _poly_split_plane
 
                 // Handle coplanar tie-breaking when cop_back == 1 (swap f_idx -> b_idx for coplanar-same!)
-                if r0 == POLY_COPLANAR then
+                if r0 == PolyClass.COPLANAR then
                     t0 = mem64[stack + frame.cop_back]
                     if t0 ~= 0 then
                         t1 = mem64[stack + frame.f_idx]
@@ -2154,7 +2158,7 @@ csg_boolean:
                 mem64[stack + frame.bsp_b] = r0
 
                 match op
-                when CSG_UNION then
+                when CsgOp.UNION then
                     // UNION: keep A outside B (cop->front) + keep B outside A (cop->back so no dup coplanar!)
                     a0 = ctxp
                     a1 = mem64[stack + frame.bsp_b]
@@ -2184,7 +2188,7 @@ csg_boolean:
                     a4 += t1
                     invoke _bsp_clip_list
                     mem64[stack + frame.out_b] = r0
-                when CSG_CUT then
+                when CsgOp.CUT then
                     // CUT (A - B): keep A outside B (cop->back) + keep B inside A (cop->back) with B flipped!
                     a0 = ctxp
                     a1 = mem64[stack + frame.bsp_b]
@@ -2504,42 +2508,42 @@ mesh_bevel:
                 a2 = 9
                 a3 = 21
                 a4 = 15
-                a5 = abi0.TAG_RIGHT
+                a5 = abi0.FaceTag.RIGHT
                 invoke em.mesh_add_quad
                 a0 = mout
                 a1 = 0
                 a2 = 12
                 a3 = 18
                 a4 = 6
-                a5 = abi0.TAG_LEFT
+                a5 = abi0.FaceTag.LEFT
                 invoke em.mesh_add_quad
                 a0 = mout
                 a1 = 7
                 a2 = 19
                 a3 = 22
                 a4 = 10
-                a5 = abi0.TAG_BACK
+                a5 = abi0.FaceTag.BACK
                 invoke em.mesh_add_quad
                 a0 = mout
                 a1 = 1
                 a2 = 4
                 a3 = 16
                 a4 = 13
-                a5 = abi0.TAG_FRONT
+                a5 = abi0.FaceTag.FRONT
                 invoke em.mesh_add_quad
                 a0 = mout
                 a1 = 14
                 a2 = 17
                 a3 = 23
                 a4 = 20
-                a5 = abi0.TAG_TOP
+                a5 = abi0.FaceTag.TOP
                 invoke em.mesh_add_quad
                 a0 = mout
                 a1 = 2
                 a2 = 8
                 a3 = 11
                 a4 = 5
-                a5 = abi0.TAG_BOTTOM
+                a5 = abi0.FaceTag.BOTTOM
                 invoke em.mesh_add_quad
 
                 // 12 bevel quad strips (4 X-edges, 4 Y-edges, 4 Z-edges)
@@ -2548,28 +2552,28 @@ mesh_bevel:
                 a2 = 2
                 a3 = 5
                 a4 = 4
-                a5 = abi0.TAG_BEVEL
+                a5 = abi0.FaceTag.BEVEL
                 invoke em.mesh_add_quad
                 a0 = mout
                 a1 = 8
                 a2 = 7
                 a3 = 10
                 a4 = 11
-                a5 = abi0.TAG_BEVEL
+                a5 = abi0.FaceTag.BEVEL
                 invoke em.mesh_add_quad
                 a0 = mout
                 a1 = 14
                 a2 = 13
                 a3 = 16
                 a4 = 17
-                a5 = abi0.TAG_BEVEL
+                a5 = abi0.FaceTag.BEVEL
                 invoke em.mesh_add_quad
                 a0 = mout
                 a1 = 19
                 a2 = 20
                 a3 = 23
                 a4 = 22
-                a5 = abi0.TAG_BEVEL
+                a5 = abi0.FaceTag.BEVEL
                 invoke em.mesh_add_quad
 
                 a0 = mout
@@ -2577,28 +2581,28 @@ mesh_bevel:
                 a2 = 0
                 a3 = 6
                 a4 = 8
-                a5 = abi0.TAG_BEVEL
+                a5 = abi0.FaceTag.BEVEL
                 invoke em.mesh_add_quad
                 a0 = mout
                 a1 = 3
                 a2 = 5
                 a3 = 11
                 a4 = 9
-                a5 = abi0.TAG_BEVEL
+                a5 = abi0.FaceTag.BEVEL
                 invoke em.mesh_add_quad
                 a0 = mout
                 a1 = 12
                 a2 = 14
                 a3 = 20
                 a4 = 18
-                a5 = abi0.TAG_BEVEL
+                a5 = abi0.FaceTag.BEVEL
                 invoke em.mesh_add_quad
                 a0 = mout
                 a1 = 17
                 a2 = 15
                 a3 = 21
                 a4 = 23
-                a5 = abi0.TAG_BEVEL
+                a5 = abi0.FaceTag.BEVEL
                 invoke em.mesh_add_quad
 
                 a0 = mout
@@ -2606,28 +2610,28 @@ mesh_bevel:
                 a2 = 1
                 a3 = 13
                 a4 = 12
-                a5 = abi0.TAG_BEVEL
+                a5 = abi0.FaceTag.BEVEL
                 invoke em.mesh_add_quad
                 a0 = mout
                 a1 = 4
                 a2 = 3
                 a3 = 15
                 a4 = 16
-                a5 = abi0.TAG_BEVEL
+                a5 = abi0.FaceTag.BEVEL
                 invoke em.mesh_add_quad
                 a0 = mout
                 a1 = 7
                 a2 = 6
                 a3 = 18
                 a4 = 19
-                a5 = abi0.TAG_BEVEL
+                a5 = abi0.FaceTag.BEVEL
                 invoke em.mesh_add_quad
                 a0 = mout
                 a1 = 9
                 a2 = 10
                 a3 = 22
                 a4 = 21
-                a5 = abi0.TAG_BEVEL
+                a5 = abi0.FaceTag.BEVEL
                 invoke em.mesh_add_quad
 
                 // 8 corner bevel triangles (oriented by octant parity!)
@@ -2659,7 +2663,7 @@ mesh_bevel:
                         a3 = tmp
                         a3 += 1
                     end
-                    a4 = abi0.TAG_BEVEL
+                    a4 = abi0.FaceTag.BEVEL
                     invoke em.mesh_add_tri
                     oct += 1
                 end
@@ -2820,7 +2824,7 @@ mesh_shell:
                             // Subtract inner cavity from src -> open-top hollow enclosure!
                             a0 = src
                             a1 = inner
-                            a2 = CSG_CUT
+                            a2 = CsgOp.CUT
                             a3 = mout
                             invoke csg_boolean
                             mem64[stack + frame.res] = r0

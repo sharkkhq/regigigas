@@ -17,51 +17,55 @@ REGI_ERR_CYCLE      = -10
 REGI_ERR_LIPSCHITZ  = -11
 
 // ---- All 39 Record Kinds (1..39; 0 = KIND_NONE) ----
-KIND_NONE           = 0
-KIND_SCENE          = 1
-KIND_LIBRARY        = 2
-KIND_OBJECT         = 3
-KIND_COLLECTION     = 4
-KIND_MESH           = 5
-KIND_CURVE_LEGACY   = 6
-KIND_METABALL       = 7
-KIND_LATTICE        = 8
-KIND_SHAPE_KEY      = 9
-KIND_ARMATURE       = 10
-KIND_CURVES         = 11
-KIND_POINT_CLOUD    = 12
-KIND_VOLUME         = 13
-KIND_DRAWING        = 14    // Grease Pencil v3
-KIND_DRAWING_LEGACY = 15
-KIND_MATERIAL       = 16
-KIND_TEXTURE_LEGACY = 17
-KIND_IMAGE          = 18
-KIND_LIGHT          = 19
-KIND_WORLD          = 20
-KIND_GRAPH          = 21    // Node Tree (geo / shader / comp / tex)
-KIND_LINE_STYLE     = 22
-KIND_LIGHT_PROBE    = 23
-KIND_CAMERA         = 24
-KIND_FONT           = 25
-KIND_TEXT_DOC       = 26
-KIND_SPEAKER        = 27
-KIND_SOUND          = 28
-KIND_MOVIE_CLIP     = 29
-KIND_MASK           = 30
-KIND_CACHE_FILE     = 31
-KIND_CLIP           = 32    // Slotted Action
-KIND_PARTICLES      = 33
-KIND_BRUSH          = 34
-KIND_PALETTE        = 35
-KIND_PAINT_CURVE    = 36
-KIND_SCREEN         = 37
-KIND_WINDOW_MGR     = 38
-KIND_WORKSPACE      = 39
+enum Kind
+	NONE
+	SCENE
+	LIBRARY
+	OBJECT
+	COLLECTION
+	MESH
+	CURVE_LEGACY
+	METABALL
+	LATTICE
+	SHAPE_KEY
+	ARMATURE
+	CURVES
+	POINT_CLOUD
+	VOLUME
+	DRAWING
+	DRAWING_LEGACY
+	MATERIAL
+	TEXTURE_LEGACY
+	IMAGE
+	LIGHT
+	WORLD
+	GRAPH
+	LINE_STYLE
+	LIGHT_PROBE
+	CAMERA
+	FONT
+	TEXT_DOC
+	SPEAKER
+	SOUND
+	MOVIE_CLIP
+	MASK
+	CACHE_FILE
+	CLIP
+	PARTICLES
+	BRUSH
+	PALETTE
+	PAINT_CURVE
+	SCREEN
+	WINDOW_MGR
+	WORKSPACE
+end
 
 // ---- Mesh Topology Intents (3 explicit intents; domain checks run automatically) ----
-MESH_INTENT_GENERAL = 0
-MESH_INTENT_SURFACE = 1
-MESH_INTENT_SOLID   = 2
+enum MeshIntent
+	GENERAL
+	SURFACE
+	SOLID
+end
 
 // ---- EvalGraph Dirty Propagation Bitmasks ----
 DIRTY_GEO           = (1 << 0)
@@ -79,32 +83,38 @@ CHUNK_FLAG_COMPRESSED = (1 << 2)
 CHUNK_FLAG_HAS_HASH   = (1 << 3)
 
 // ---- VolumeRef Payload Kinds (tagged inside KIND_VOLUME = 13) ----
-VOLUME_GRID         = 0
-VOLUME_DISTANCE     = 1
-VOLUME_VOXELS       = 2
-VOLUME_HYBRID       = 3
+enum VolumeKind
+	GRID
+	DISTANCE
+	VOXELS
+	HYBRID
+end
 
 // ---- Semantic Face Tags (EditMesh) ----
-TAG_NONE            = 0
-TAG_TOP             = 1
-TAG_BOTTOM          = 2
-TAG_FRONT           = 3
-TAG_BACK            = 4
-TAG_LEFT            = 5
-TAG_RIGHT           = 6
-TAG_SIDE            = 7
-TAG_BEVEL           = 8
-TAG_HOLE            = 9
-TAG_CAP             = 10
+enum FaceTag
+	NONE
+	TOP
+	BOTTOM
+	FRONT
+	BACK
+	LEFT
+	RIGHT
+	SIDE
+	BEVEL
+	HOLE
+	CAP
+end
 
 // ---- Out-of-Band PreviewEvent Kinds (0 MCP Tokens) ----
-EV_REVISION_COMMITTED = 1
-EV_AGENT_OP_BEGIN     = 2
-EV_AGENT_OP_END       = 3
-EV_RENDER_TILE_READY  = 4
-EV_JOB_PROGRESS       = 5
-EV_PREVIEW_CUE        = 6
-EV_LINT_WARNING       = 7
+enum EventKind
+	REVISION_COMMITTED = 1
+	AGENT_OP_BEGIN
+	AGENT_OP_END
+	RENDER_TILE_READY
+	JOB_PROGRESS
+	PREVIEW_CUE
+	LINT_WARNING
+end
 
 // ---- 1. Pinned Thread Context (256 bytes = 4 cache lines) ----
 // Pinned in r15 (sysv_x64) / x28 (aapcs64).

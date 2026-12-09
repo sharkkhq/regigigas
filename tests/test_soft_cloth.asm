@@ -838,7 +838,7 @@ run_dynpaint_and_sync_test:
                         a4 = a1
                         a4 += 5
                         a0 = msh
-                        a5 = abi0.TAG_TOP
+                        a5 = abi0.FaceTag.TOP
                         invoke em.mesh_add_quad
 
                         t1 = mem64[stack + frame.col_i]

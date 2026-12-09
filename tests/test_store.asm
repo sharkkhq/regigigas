@@ -103,9 +103,9 @@ run_tests:
                     mem64[ua + store.UpsertArgs.mat_hash] = t0
                     addr @t0, g_h_xform1
                     mem64[ua + store.UpsertArgs.xform_hash] = t0
-                    t0 = abi0.KIND_MESH
+                    t0 = abi0.Kind.MESH
                     mem32[ua + store.UpsertArgs.kind] = t0:32
-                    t0 = abi0.MESH_INTENT_SOLID
+                    t0 = abi0.MeshIntent.SOLID
                     mem16[ua + store.UpsertArgs.mesh_intent] = t0
                     t0 = abi0.DIRTY_GEO | abi0.DIRTY_MAT | abi0.DIRTY_XFORM
                     mem16[ua + store.UpsertArgs.dirty_mask] = t0
@@ -167,9 +167,9 @@ run_tests:
                                     mem64[ua + store.UpsertArgs.payload_ptr] = t0
                                     addr @t0, g_h_mat2
                                     mem64[ua + store.UpsertArgs.mat_hash] = t0
-                                    t0 = abi0.KIND_MESH
+                                    t0 = abi0.Kind.MESH
                                     mem32[ua + store.UpsertArgs.kind] = t0:32
-                                    t0 = abi0.MESH_INTENT_SOLID
+                                    t0 = abi0.MeshIntent.SOLID
                                     mem16[ua + store.UpsertArgs.mesh_intent] = t0
                                     t0 = abi0.DIRTY_MAT
                                     mem16[ua + store.UpsertArgs.dirty_mask] = t0
@@ -293,7 +293,7 @@ run_tests:
                                                                                             mem64[ua + store.UpsertArgs.name_ptr] = t0
                                                                                             t0 = 4
                                                                                             mem64[ua + store.UpsertArgs.name_len] = t0
-                                                                                            t0 = abi0.KIND_MESH
+                                                                                            t0 = abi0.Kind.MESH
                                                                                             mem32[ua + store.UpsertArgs.kind] = t0:32
                                                                                             a0 = st
                                                                                             a1 = tx
@@ -317,7 +317,7 @@ run_tests:
                                                                                                 mem64[ua + store.UpsertArgs.name_len] = t0
                                                                                                 t0 = 0x2222
                                                                                                 mem64[ua + store.UpsertArgs.payload_ptr] = t0
-                                                                                                t0 = abi0.KIND_MESH
+                                                                                                t0 = abi0.Kind.MESH
                                                                                                 mem32[ua + store.UpsertArgs.kind] = t0:32
 
                                                                                                 t0 = 0

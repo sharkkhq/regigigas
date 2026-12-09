@@ -12,9 +12,11 @@ import "std/os/linux.asm" as linux
 import "std/crypto/blake3.asm" as blake3
 
 // ---- Contact Classification Constants ----
-CONTACT_SEPARATED   = 0
-CONTACT_TOUCHING    = 1
-CONTACT_OVERLAPPING = 2
+enum ContactKind
+	SEPARATED
+	TOUCHING
+	OVERLAPPING
+end
 
 // ---- Align Axis Bitmask ----
 ALIGN_X             = (1 << 0)
@@ -563,7 +565,7 @@ mesh_make_plane:
                 a2 = 1
                 a3 = 2
                 a4 = 3
-                a5 = abi0.TAG_TOP
+                a5 = abi0.FaceTag.TOP
                 invoke mesh_add_quad
             end
         end
@@ -665,7 +667,7 @@ mesh_make_box:
                 a2 = 3
                 a3 = 2
                 a4 = 1
-                a5 = abi0.TAG_BOTTOM
+                a5 = abi0.FaceTag.BOTTOM
                 invoke mesh_add_quad
                 // Top (+Z): 4, 5, 6, 7
                 a0 = mp
@@ -673,7 +675,7 @@ mesh_make_box:
                 a2 = 5
                 a3 = 6
                 a4 = 7
-                a5 = abi0.TAG_TOP
+                a5 = abi0.FaceTag.TOP
                 invoke mesh_add_quad
                 // Front (-Y): 0, 1, 5, 4
                 a0 = mp
@@ -681,7 +683,7 @@ mesh_make_box:
                 a2 = 1
                 a3 = 5
                 a4 = 4
-                a5 = abi0.TAG_FRONT
+                a5 = abi0.FaceTag.FRONT
                 invoke mesh_add_quad
                 // Right (+X): 1, 2, 6, 5
                 a0 = mp
@@ -689,7 +691,7 @@ mesh_make_box:
                 a2 = 2
                 a3 = 6
                 a4 = 5
-                a5 = abi0.TAG_RIGHT
+                a5 = abi0.FaceTag.RIGHT
                 invoke mesh_add_quad
                 // Back (+Y): 2, 3, 7, 6
                 a0 = mp
@@ -697,7 +699,7 @@ mesh_make_box:
                 a2 = 3
                 a3 = 7
                 a4 = 6
-                a5 = abi0.TAG_BACK
+                a5 = abi0.FaceTag.BACK
                 invoke mesh_add_quad
                 // Left (-X): 3, 0, 4, 7
                 a0 = mp
@@ -705,7 +707,7 @@ mesh_make_box:
                 a2 = 0
                 a3 = 4
                 a4 = 7
-                a5 = abi0.TAG_LEFT
+                a5 = abi0.FaceTag.LEFT
                 invoke mesh_add_quad
                 r0 = abi0.REGI_OK
             end
@@ -843,7 +845,7 @@ mesh_make_cyl:
                     a3 += segs
                     a4 = t0
                     a4 += segs
-                    a5 = abi0.TAG_SIDE
+                    a5 = abi0.FaceTag.SIDE
                     invoke mesh_add_quad
 
                     t0 = mem64[stack + frame.i]
@@ -857,7 +859,7 @@ mesh_make_cyl:
                     a1 = bot_c
                     a2 = t1
                     a3 = t0
-                    a4 = abi0.TAG_BOTTOM
+                    a4 = abi0.FaceTag.BOTTOM
                     invoke mesh_add_tri
 
                     t0 = mem64[stack + frame.i]
@@ -873,7 +875,7 @@ mesh_make_cyl:
                     a2 += segs
                     a3 = t1
                     a3 += segs
-                    a4 = abi0.TAG_TOP
+                    a4 = abi0.FaceTag.TOP
                     invoke mesh_add_tri
 
                     t0 = mem64[stack + frame.i]
@@ -987,7 +989,7 @@ mesh_make_cone:
                     a1 = t0
                     a2 = t1
                     a3 = apex
-                    a4 = abi0.TAG_SIDE
+                    a4 = abi0.FaceTag.SIDE
                     invoke mesh_add_tri
 
                     t0 = mem64[stack + frame.i]
@@ -1001,7 +1003,7 @@ mesh_make_cone:
                     a1 = bot_c
                     a2 = t1
                     a3 = t0
-                    a4 = abi0.TAG_BOTTOM
+                    a4 = abi0.FaceTag.BOTTOM
                     invoke mesh_add_tri
 
                     t0 = mem64[stack + frame.i]
@@ -1161,7 +1163,7 @@ mesh_make_sphere:
                     a2 += 1
                     a3 = t1
                     a3 += 1
-                    a4 = abi0.TAG_SIDE
+                    a4 = abi0.FaceTag.SIDE
                     invoke mesh_add_tri
 
                     t1 = mem64[stack + frame.s_idx]
@@ -1196,7 +1198,7 @@ mesh_make_sphere:
                         a3 += a2            // base1 + s_next
                         a2 += a1            // base0 + s_next
                         a1 += t1            // base0 + s
-                        a5 = abi0.TAG_SIDE
+                        a5 = abi0.FaceTag.SIDE
                         invoke mesh_add_quad
 
                         t1 = mem64[stack + frame.s_idx]
@@ -1227,7 +1229,7 @@ mesh_make_sphere:
                     a2 += t1
                     a3 = tmp
                     a3 += t0
-                    a4 = abi0.TAG_SIDE
+                    a4 = abi0.FaceTag.SIDE
                     invoke mesh_add_tri
 
                     t1 = mem64[stack + frame.s_idx]
@@ -2211,14 +2213,14 @@ mesh_check_intent:
         let inv @ abi.arg0, intent @ abi.arg1, res @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
 
-        if intent == abi0.MESH_INTENT_SOLID then
+        if intent == abi0.MeshIntent.SOLID then
             t0 = mem32[inv + abi0.MeshInvariants.watertight]
             if t0 ~= 0 then
                 res = abi0.REGI_OK
             else
                 res = abi0.REGI_ERR_STRICT
             end
-        elseif intent == abi0.MESH_INTENT_SURFACE then
+        elseif intent == abi0.MeshIntent.SURFACE then
             t0 = mem32[inv + abi0.MeshInvariants.f_count]
             t1 = mem32[inv + abi0.MeshInvariants.nm_edges]
             if t0 >u 0 then
@@ -2458,7 +2460,7 @@ mesh_check_contact:
             a1 = eps
             invoke fm.f64_cmp_gt
             if r0 ~= 0 then
-                r0 = CONTACT_SEPARATED
+                r0 = ContactKind.SEPARATED
                 r1 = gap
             else
                 a0 = eps
@@ -2467,10 +2469,10 @@ mesh_check_contact:
                 a0 = gap
                 invoke fm.f64_cmp_lt
                 if r0 ~= 0 then
-                    r0 = CONTACT_OVERLAPPING
+                    r0 = ContactKind.OVERLAPPING
                     r1 = gap
                 else
-                    r0 = CONTACT_TOUCHING
+                    r0 = ContactKind.TOUCHING
                     r1 = gap
                 end
             end

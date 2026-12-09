@@ -469,7 +469,7 @@ _mcp_check_lint_emit:
                 if r1 ~= 0 then
                     a0 = srv
                     a0 += McpServer.bus
-                    a1 = abi0.EV_LINT_WARNING
+                    a1 = abi0.EventKind.LINT_WARNING
                     a2 = rid
                     addr @a3, s_ev_lint
                     a4 = 4
@@ -749,7 +749,7 @@ mcp_export_artifact:
                 // Log WAL_PHASE_PREPARED before publishing artifact
                 a0 = srv
                 a0 += McpServer.iw
-                a1 = wiw.WAL_PHASE_PREPARED
+                a1 = wiw.WalPhase.PREPARED
                 a2 = mem64[rev + abi0.Revision.revision_id]
                 a3 = sp_ptr
                 a4 = sp_len
@@ -967,7 +967,7 @@ mcp_export_artifact:
                                                     addr_stack @a0, frame.strips
                                                     t0 = 1
                                                     mem32[a0 + seq.SeqStrip.channel] = t0:32
-                                                    t0 = seq.SEQ_KIND_IMAGE
+                                                    t0 = seq.StripKind.IMAGE
                                                     mem32[a0 + seq.SeqStrip.kind] = t0:32
                                                     t0 = 0
                                                     mem32[a0 + seq.SeqStrip.start_frame] = t0:32
@@ -982,7 +982,7 @@ mcp_export_artifact:
                                                     a0 += seq.SeqStrip.SIZE
                                                     t0 = 2
                                                     mem32[a0 + seq.SeqStrip.channel] = t0:32
-                                                    t0 = seq.SEQ_KIND_COMPOSITOR
+                                                    t0 = seq.StripKind.COMPOSITOR
                                                     mem32[a0 + seq.SeqStrip.kind] = t0:32
                                                     t0 = 48
                                                     mem32[a0 + seq.SeqStrip.start_frame] = t0:32
@@ -1055,7 +1055,7 @@ mcp_export_artifact:
                 if r0 == 0 then
                     a0 = srv
                     a0 += McpServer.iw
-                    a1 = wiw.WAL_PHASE_APPLIED
+                    a1 = wiw.WalPhase.APPLIED
                     a2 = mem64[rev + abi0.Revision.revision_id]
                     a3 = sp_ptr
                     a4 = sp_len
@@ -1710,7 +1710,7 @@ mcp_handle_line:
                                                                 // Run inside caller's open_tx (staged, not committed!)
                                                                 a0 = srv
                                                                 a0 += McpServer.bus
-                                                                a1 = abi0.EV_AGENT_OP_BEGIN
+                                                                a1 = abi0.EventKind.AGENT_OP_BEGIN
                                                                 a2 = 0
                                                                 addr @a3, s_ev_eval_tx
                                                                 a4 = 7
@@ -1738,7 +1738,7 @@ mcp_handle_line:
 
                                                                 a0 = srv
                                                                 a0 += McpServer.bus
-                                                                a1 = abi0.EV_AGENT_OP_END
+                                                                a1 = abi0.EventKind.AGENT_OP_END
                                                                 a2 = 0
                                                                 addr @a3, s_ev_eval_tx
                                                                 a4 = 7
@@ -1787,7 +1787,7 @@ mcp_handle_line:
                                                                 else
                                                                     a0 = srv
                                                                     a0 += McpServer.bus
-                                                                    a1 = abi0.EV_AGENT_OP_BEGIN
+                                                                    a1 = abi0.EventKind.AGENT_OP_BEGIN
                                                                     a2 = 0
                                                                     addr @a3, s_ev_eval
                                                                     a4 = 4
@@ -1810,7 +1810,7 @@ mcp_handle_line:
                                                                         invoke store.store_tx_abort
                                                                         a0 = srv
                                                                         a0 += McpServer.bus
-                                                                        a1 = abi0.EV_AGENT_OP_END
+                                                                        a1 = abi0.EventKind.AGENT_OP_END
                                                                         a2 = 0
                                                                         addr @a3, s_ev_eval
                                                                         a4 = 4
@@ -1824,7 +1824,7 @@ mcp_handle_line:
                                                                             mem64[stack + frame.is_err] = t0
                                                                             a0 = srv
                                                                             a0 += McpServer.bus
-                                                                            a1 = abi0.EV_AGENT_OP_END
+                                                                            a1 = abi0.EventKind.AGENT_OP_END
                                                                             a2 = 0
                                                                             addr @a3, s_ev_eval
                                                                             a4 = 4
@@ -1834,7 +1834,7 @@ mcp_handle_line:
                                                                             a2 = mem64[r0 + abi0.Revision.revision_id]
                                                                             a0 = srv
                                                                             a0 += McpServer.bus
-                                                                            a1 = abi0.EV_REVISION_COMMITTED
+                                                                            a1 = abi0.EventKind.REVISION_COMMITTED
                                                                             addr @a3, s_ev_eval
                                                                             a4 = 4
                                                                             invoke pev.preview_bus_emit
@@ -1847,7 +1847,7 @@ mcp_handle_line:
                                                                             a2 = mem64[a0 + abi0.Revision.revision_id]
                                                                             a0 = srv
                                                                             a0 += McpServer.bus
-                                                                            a1 = abi0.EV_AGENT_OP_END
+                                                                            a1 = abi0.EventKind.AGENT_OP_END
                                                                             addr @a3, s_ev_eval
                                                                             a4 = 4
                                                                             invoke pev.preview_bus_emit
@@ -1936,7 +1936,7 @@ mcp_handle_line:
                                                     // ==== VERB 2: inspect ====
                                                     a0 = srv
                                                     a0 += McpServer.bus
-                                                    a1 = abi0.EV_AGENT_OP_BEGIN
+                                                    a1 = abi0.EventKind.AGENT_OP_BEGIN
                                                     a2 = 0
                                                     addr @a3, s_ev_inspect
                                                     a4 = 7
@@ -2210,7 +2210,7 @@ mcp_handle_line:
                                                     end
                                                     a0 = srv
                                                     a0 += McpServer.bus
-                                                    a1 = abi0.EV_AGENT_OP_END
+                                                    a1 = abi0.EventKind.AGENT_OP_END
                                                     a2 = 0
                                                     addr @a3, s_ev_inspect
                                                     a4 = 7
@@ -2238,7 +2238,7 @@ mcp_handle_line:
                                                             if r0 ~= 0 then
                                                                 a0 = srv
                                                                 a0 += McpServer.bus
-                                                                a1 = abi0.EV_AGENT_OP_BEGIN
+                                                                a1 = abi0.EventKind.AGENT_OP_BEGIN
                                                                 a2 = 0
                                                                 addr @a3, s_ev_tx_begin
                                                                 a4 = 8
@@ -2287,7 +2287,7 @@ mcp_handle_line:
 
                                                                 a0 = srv
                                                                 a0 += McpServer.bus
-                                                                a1 = abi0.EV_AGENT_OP_END
+                                                                a1 = abi0.EventKind.AGENT_OP_END
                                                                 a2 = 0
                                                                 addr @a3, s_ev_tx_begin
                                                                 a4 = 8
@@ -2300,7 +2300,7 @@ mcp_handle_line:
                                                                 if r0 ~= 0 then
                                                                     a0 = srv
                                                                     a0 += McpServer.bus
-                                                                    a1 = abi0.EV_AGENT_OP_BEGIN
+                                                                    a1 = abi0.EventKind.AGENT_OP_BEGIN
                                                                     a2 = 0
                                                                     addr @a3, s_ev_commit
                                                                     a4 = 9
@@ -2317,7 +2317,7 @@ mcp_handle_line:
                                                                         invoke bb.push_bytes
                                                                         a0 = srv
                                                                         a0 += McpServer.bus
-                                                                        a1 = abi0.EV_AGENT_OP_END
+                                                                        a1 = abi0.EventKind.AGENT_OP_END
                                                                         a2 = 0
                                                                         addr @a3, s_ev_commit
                                                                         a4 = 9
@@ -2339,7 +2339,7 @@ mcp_handle_line:
                                                                             invoke bb.push_bytes
                                                                             a0 = srv
                                                                             a0 += McpServer.bus
-                                                                            a1 = abi0.EV_AGENT_OP_END
+                                                                            a1 = abi0.EventKind.AGENT_OP_END
                                                                             a2 = 0
                                                                             addr @a3, s_ev_commit
                                                                             a4 = 9
@@ -2349,7 +2349,7 @@ mcp_handle_line:
                                                                             a2 = mem64[r0 + abi0.Revision.revision_id]
                                                                             a0 = srv
                                                                             a0 += McpServer.bus
-                                                                            a1 = abi0.EV_REVISION_COMMITTED
+                                                                            a1 = abi0.EventKind.REVISION_COMMITTED
                                                                             addr @a3, s_ev_commit
                                                                             a4 = 9
                                                                             invoke pev.preview_bus_emit
@@ -2357,7 +2357,7 @@ mcp_handle_line:
                                                                             a2 = mem64[a0 + abi0.Revision.revision_id]
                                                                             a0 = srv
                                                                             a0 += McpServer.bus
-                                                                            a1 = abi0.EV_AGENT_OP_END
+                                                                            a1 = abi0.EventKind.AGENT_OP_END
                                                                             addr @a3, s_ev_commit
                                                                             a4 = 9
                                                                             invoke pev.preview_bus_emit
@@ -2400,7 +2400,7 @@ mcp_handle_line:
                                                                     if r0 ~= 0 then
                                                                         a0 = srv
                                                                         a0 += McpServer.bus
-                                                                        a1 = abi0.EV_AGENT_OP_BEGIN
+                                                                        a1 = abi0.EventKind.AGENT_OP_BEGIN
                                                                         a2 = 0
                                                                         addr @a3, s_ev_tx_abort
                                                                         a4 = 8
@@ -2431,7 +2431,7 @@ mcp_handle_line:
 
                                                                         a0 = srv
                                                                         a0 += McpServer.bus
-                                                                        a1 = abi0.EV_AGENT_OP_END
+                                                                        a1 = abi0.EventKind.AGENT_OP_END
                                                                         a2 = 0
                                                                         addr @a3, s_ev_tx_abort
                                                                         a4 = 8
@@ -2444,7 +2444,7 @@ mcp_handle_line:
                                                                         if r0 ~= 0 then
                                                                             a0 = srv
                                                                             a0 += McpServer.bus
-                                                                            a1 = abi0.EV_AGENT_OP_BEGIN
+                                                                            a1 = abi0.EventKind.AGENT_OP_BEGIN
                                                                             a2 = 0
                                                                             addr @a3, s_ev_restore
                                                                             a4 = 10
@@ -2464,7 +2464,7 @@ mcp_handle_line:
                                                                                 invoke bb.push_bytes
                                                                                 a0 = srv
                                                                                 a0 += McpServer.bus
-                                                                                a1 = abi0.EV_AGENT_OP_END
+                                                                                a1 = abi0.EventKind.AGENT_OP_END
                                                                                 a2 = 0
                                                                                 addr @a3, s_ev_restore
                                                                                 a4 = 10
@@ -2496,7 +2496,7 @@ mcp_handle_line:
                                                                                     invoke bb.push_bytes
                                                                                     a0 = srv
                                                                                     a0 += McpServer.bus
-                                                                                    a1 = abi0.EV_AGENT_OP_END
+                                                                                    a1 = abi0.EventKind.AGENT_OP_END
                                                                                     a2 = 0
                                                                                     addr @a3, s_ev_restore
                                                                                     a4 = 10
@@ -2506,7 +2506,7 @@ mcp_handle_line:
                                                                                     a2 = mem64[r0 + abi0.Revision.revision_id]
                                                                                     a0 = srv
                                                                                     a0 += McpServer.bus
-                                                                                    a1 = abi0.EV_REVISION_COMMITTED
+                                                                                    a1 = abi0.EventKind.REVISION_COMMITTED
                                                                                     addr @a3, s_ev_restore
                                                                                     a4 = 10
                                                                                     invoke pev.preview_bus_emit
@@ -2514,7 +2514,7 @@ mcp_handle_line:
                                                                                     a2 = mem64[a0 + abi0.Revision.revision_id]
                                                                                     a0 = srv
                                                                                     a0 += McpServer.bus
-                                                                                    a1 = abi0.EV_AGENT_OP_END
+                                                                                    a1 = abi0.EventKind.AGENT_OP_END
                                                                                     addr @a3, s_ev_restore
                                                                                     a4 = 10
                                                                                     invoke pev.preview_bus_emit
@@ -2566,7 +2566,7 @@ mcp_handle_line:
                                                         // ==== VERB 4: export ====
                                                         a0 = srv
                                                         a0 += McpServer.bus
-                                                        a1 = abi0.EV_AGENT_OP_BEGIN
+                                                        a1 = abi0.EventKind.AGENT_OP_BEGIN
                                                         a2 = 0
                                                         addr @a3, s_ev_export
                                                         a4 = 6
@@ -2672,7 +2672,7 @@ mcp_handle_line:
                                                         end
                                                         a0 = srv
                                                         a0 += McpServer.bus
-                                                        a1 = abi0.EV_AGENT_OP_END
+                                                        a1 = abi0.EventKind.AGENT_OP_END
                                                         a2 = 0
                                                         addr @a3, s_ev_export
                                                         a4 = 6
@@ -2867,7 +2867,7 @@ mcp_cli_eval:
                 a2 = mem64[r0 + abi0.Revision.revision_id]
                 a0 = srv
                 a0 += McpServer.bus
-                a1 = abi0.EV_REVISION_COMMITTED
+                a1 = abi0.EventKind.REVISION_COMMITTED
                 addr @a3, s_ev_eval
                 a4 = 4
                 invoke pev.preview_bus_emit

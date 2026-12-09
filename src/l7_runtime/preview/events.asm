@@ -831,11 +831,11 @@ viewer_lease_consume_chan:
                 // Update HUD op state & revision dirty flag
                 t1 = mem16[a0 + abi0.PreviewEvent.kind]
                 match t1
-                when abi0.EV_REVISION_COMMITTED then
+                when abi0.EventKind.REVISION_COMMITTED then
                     t0 = 1
                     mem64[stack + frame.need_sync] = t0
                     dirty = 1
-                when abi0.EV_AGENT_OP_BEGIN then
+                when abi0.EventKind.AGENT_OP_BEGIN then
                     t0 = 1
                     mem32[ls + ViewerLease.op_in_flight] = t0:32
                     a0 = ls
@@ -845,7 +845,7 @@ viewer_lease_consume_chan:
                     a2 = 24
                     invoke mem.copy
                     dirty = 1
-                when abi0.EV_AGENT_OP_END then
+                when abi0.EventKind.AGENT_OP_END then
                     t0 = 0
                     mem32[ls + ViewerLease.op_in_flight] = t0:32
                     dirty = 1

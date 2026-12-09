@@ -81,21 +81,21 @@ run_tests:
                     r0 = 2
                 else
                     a0 = iw
-                    a1 = wiw.WAL_PHASE_PREPARED
+                    a1 = wiw.WalPhase.PREPARED
                     a2 = 1
                     addr @a3, s_art1
                     a4 = 8
                     invoke wiw.wal_intent_log
 
                     a0 = iw
-                    a1 = wiw.WAL_PHASE_COMMITTED
+                    a1 = wiw.WalPhase.COMMITTED
                     a2 = 1
                     addr @a3, s_art1
                     a4 = 8
                     invoke wiw.wal_intent_log
 
                     a0 = iw
-                    a1 = wiw.WAL_PHASE_APPLIED
+                    a1 = wiw.WalPhase.APPLIED
                     a2 = 1
                     addr @a3, s_art1
                     a4 = 8
@@ -103,14 +103,14 @@ run_tests:
 
                     // Duplicate APPLIED(r1) MUST NOT cancel out incomplete PREPARED(r2)!
                     a0 = iw
-                    a1 = wiw.WAL_PHASE_APPLIED
+                    a1 = wiw.WalPhase.APPLIED
                     a2 = 1
                     addr @a3, s_art1
                     a4 = 8
                     invoke wiw.wal_intent_log
 
                     a0 = iw
-                    a1 = wiw.WAL_PHASE_PREPARED
+                    a1 = wiw.WalPhase.PREPARED
                     a2 = 2
                     addr @a3, s_art2
                     a4 = 8
@@ -252,7 +252,7 @@ run_tests:
                                                                             r0 = 17
                                                                         else
                                                                             a0 = iw
-                                                                            a1 = wiw.WAL_PHASE_PREPARED
+                                                                            a1 = wiw.WalPhase.PREPARED
                                                                             a2 = 7
                                                                             addr @a3, s_art1
                                                                             a4 = 8

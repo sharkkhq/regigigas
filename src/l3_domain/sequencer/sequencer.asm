@@ -46,11 +46,13 @@ SEQ_MOD_COMPRESSOR      = 12
 SEQ_MOD_COUNT           = 12
 
 // Strip Kinds
-SEQ_KIND_COLOR          = 0
-SEQ_KIND_IMAGE          = 1
-SEQ_KIND_TRANSITION     = 2
-SEQ_KIND_AUDIO          = 3
-SEQ_KIND_COMPOSITOR     = 4
+enum StripKind
+	COLOR
+	IMAGE
+	TRANSITION
+	AUDIO
+	COMPOSITOR
+end
 
 // Audio Echo Fixed Delay (samples)
 SEQ_ECHO_DELAY          = 4
@@ -466,7 +468,7 @@ _seq_eval_strip:
             // Skip audio strips during video frame compositing
             t0 = mem32[stp + SeqStrip.kind]
             mem64[stack + frame.skind] = t0
-            if t0 ~= SEQ_KIND_AUDIO then
+            if t0 ~= StripKind.AUDIO then
                 t1 = mem32[tlp + SeqTimeline.width]
                 mem64[stack + frame.tlw] = t1
                 t1 = mem32[tlp + SeqTimeline.height]
@@ -474,7 +476,7 @@ _seq_eval_strip:
 
                 // Validate image pointer if SEQ_KIND_IMAGE
                 t1 = 1
-                if t0 == SEQ_KIND_IMAGE then
+                if t0 == StripKind.IMAGE then
                     a0 = mem64[stp + SeqStrip.img_ptr]
                     mem64[stack + frame.imptr] = a0
                     if a0 == 0 then
@@ -603,7 +605,7 @@ _seq_eval_strip:
                             if a1 ~= 0 then
                                 // Source pixel RGBA8
                                 a0 = mem64[stack + frame.skind]
-                                if a0 == SEQ_KIND_IMAGE then
+                                if a0 == StripKind.IMAGE then
                                     a2 = mem64[stack + frame.imw]
                                     a3 = mem64[stack + frame.imh]
                                     if px <u a2 then

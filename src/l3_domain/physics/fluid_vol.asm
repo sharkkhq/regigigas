@@ -20,41 +20,43 @@ import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
 
 // ---- Canonical 35 Volume / Grid Operation IDs (1..35; 0 = invalid) ----
-VOP_SAMPLE          = 1
-VOP_READ            = 2
-VOP_WRITE           = 3
-VOP_INFO            = 4
-VOP_ADVECT          = 5
-VOP_CURL            = 6
-VOP_DIVERGENCE      = 7
-VOP_GRADIENT        = 8
-VOP_LAPLACIAN       = 9
-VOP_POISSON         = 10
-VOP_ADD             = 11
-VOP_SUB             = 12
-VOP_MUL             = 13
-VOP_MIN             = 14
-VOP_MAX             = 15
-VOP_CLAMP           = 16
-VOP_OFFSET          = 17
-VOP_CLIP            = 18
-VOP_DEACTIVATE      = 19
-VOP_PRUNE           = 20
-VOP_DILATE          = 21
-VOP_ERODE           = 22
-VOP_SMOOTH_MEAN     = 23
-VOP_SMOOTH_GAUSS    = 24
-VOP_SMOOTH_MEDIAN   = 25
-VOP_CURVATURE       = 26
-VOP_CSG_UNION       = 27
-VOP_CSG_INTERSECT   = 28
-VOP_CSG_DIFF        = 29
-VOP_SDF_FILLET      = 30
-VOP_TOPO_BOOL       = 31
-VOP_FIELD_TO_GRID   = 32
-VOP_GRID_TO_MESH    = 33
-VOP_VOXELIZE        = 34
-VOP_BLUR            = 35
+enum VolOp
+	SAMPLE = 1
+	READ
+	WRITE
+	INFO
+	ADVECT
+	CURL
+	DIVERGENCE
+	GRADIENT
+	LAPLACIAN
+	POISSON
+	ADD
+	SUB
+	MUL
+	MIN
+	MAX
+	CLAMP
+	OFFSET
+	CLIP
+	DEACTIVATE
+	PRUNE
+	DILATE
+	ERODE
+	SMOOTH_MEAN
+	SMOOTH_GAUSS
+	SMOOTH_MEDIAN
+	CURVATURE
+	CSG_UNION
+	CSG_INTERSECT
+	CSG_DIFF
+	SDF_FILLET
+	TOPO_BOOL
+	FIELD_TO_GRID
+	GRID_TO_MESH
+	VOXELIZE
+	BLUR
+end
 
 VOP_COUNT           = 35
 
@@ -1999,25 +2001,25 @@ vol_apply_op:
                     //   3 = pointwise unary/binary
                     t0 = 3
                     match kind
-                    when VOP_ADVECT, VOP_DIVERGENCE, VOP_POISSON then
+                    when VolOp.ADVECT, VolOp.DIVERGENCE, VolOp.POISSON then
                         t0 = 0
-                    when VOP_CURL, VOP_GRADIENT, VOP_LAPLACIAN, VOP_DILATE, VOP_ERODE, VOP_SMOOTH_MEAN, VOP_SMOOTH_GAUSS, VOP_SMOOTH_MEDIAN, VOP_CURVATURE, VOP_BLUR then
+                    when VolOp.CURL, VolOp.GRADIENT, VolOp.LAPLACIAN, VolOp.DILATE, VolOp.ERODE, VolOp.SMOOTH_MEAN, VolOp.SMOOTH_GAUSS, VolOp.SMOOTH_MEDIAN, VolOp.CURVATURE, VolOp.BLUR then
                         t0 = 1
-                    when VOP_SAMPLE, VOP_READ, VOP_INFO, VOP_GRID_TO_MESH then
+                    when VolOp.SAMPLE, VolOp.READ, VolOp.INFO, VolOp.GRID_TO_MESH then
                         t0 = 2
                     end
 
                     // ---- Group 0: Fluid / Solver Dispatch Ops ----
                     match t0
                     when 0 then
-                        if kind == VOP_ADVECT then
+                        if kind == VolOp.ADVECT then
                             a1 = mem64[stack + frame.param_v]
                             if a1 == 0 then
                                 movi @a1, FV_F64_DEFAULT_DT
                             end
                             a0 = dst
                             invoke fluid_advect_scalar
-                        elseif kind == VOP_DIVERGENCE then
+                        elseif kind == VolOp.DIVERGENCE then
                             a0 = dst
                             invoke _fv_compute_div
                             a0 = d_ptr
@@ -2078,11 +2080,11 @@ vol_apply_op:
                                     // Sub-dispatch stencil: 0=DILATE/ERODE, 1=GRADIENT, 2=CURL, 3=6-neighbor sum
                                     a1 = 3
                                     match kind
-                                    when VOP_DILATE, VOP_ERODE then
+                                    when VolOp.DILATE, VolOp.ERODE then
                                         a1 = 0
-                                    when VOP_GRADIENT then
+                                    when VolOp.GRADIENT then
                                         a1 = 1
-                                    when VOP_CURL then
+                                    when VolOp.CURL then
                                         a1 = 2
                                     end
 
@@ -2098,7 +2100,7 @@ vol_apply_op:
                                             t0 -= 8
                                             a0 = mem64[stack + frame.acc]
                                             a1 = mem64[d_ptr + t0]
-                                            if kind == VOP_DILATE then
+                                            if kind == VolOp.DILATE then
                                                 invoke fm.f64_max
                                             else
                                                 invoke fm.f64_min
@@ -2114,7 +2116,7 @@ vol_apply_op:
                                             t0 += 8
                                             a0 = mem64[stack + frame.acc]
                                             a1 = mem64[d_ptr + t0]
-                                            if kind == VOP_DILATE then
+                                            if kind == VolOp.DILATE then
                                                 invoke fm.f64_max
                                             else
                                                 invoke fm.f64_min
@@ -2129,7 +2131,7 @@ vol_apply_op:
                                             t0 -= t1
                                             a0 = mem64[stack + frame.acc]
                                             a1 = mem64[d_ptr + t0]
-                                            if kind == VOP_DILATE then
+                                            if kind == VolOp.DILATE then
                                                 invoke fm.f64_max
                                             else
                                                 invoke fm.f64_min
@@ -2146,7 +2148,7 @@ vol_apply_op:
                                             t0 += t1
                                             a0 = mem64[stack + frame.acc]
                                             a1 = mem64[d_ptr + t0]
-                                            if kind == VOP_DILATE then
+                                            if kind == VolOp.DILATE then
                                                 invoke fm.f64_max
                                             else
                                                 invoke fm.f64_min
@@ -2161,7 +2163,7 @@ vol_apply_op:
                                             t0 -= t1
                                             a0 = mem64[stack + frame.acc]
                                             a1 = mem64[d_ptr + t0]
-                                            if kind == VOP_DILATE then
+                                            if kind == VolOp.DILATE then
                                                 invoke fm.f64_max
                                             else
                                                 invoke fm.f64_min
@@ -2178,7 +2180,7 @@ vol_apply_op:
                                             t0 += t1
                                             a0 = mem64[stack + frame.acc]
                                             a1 = mem64[d_ptr + t0]
-                                            if kind == VOP_DILATE then
+                                            if kind == VolOp.DILATE then
                                                 invoke fm.f64_max
                                             else
                                                 invoke fm.f64_min
@@ -2508,7 +2510,7 @@ vol_apply_op:
                                         mem64[stack + frame.acc] = r0
 
                                         match kind
-                                        when VOP_SMOOTH_GAUSS then
+                                        when VolOp.SMOOTH_GAUSS then
                                             // 0.5 * center + sum_6 / 12.0
                                             a0 = mem64[stack + frame.acc]
                                             movi @a1, FV_F64_TWELVE
@@ -2520,7 +2522,7 @@ vol_apply_op:
                                             a0 := r0
                                             a1 = mem64[stack + frame.acc]
                                             invoke fm.f64_add
-                                        when VOP_LAPLACIAN then
+                                        when VolOp.LAPLACIAN then
                                             // lap = (sum_6 - 6 * center) / dx^2
                                             a0 = mem64[stack + frame.tmp_v]
                                             movi @a1, FV_F64_SIX
@@ -2531,7 +2533,7 @@ vol_apply_op:
                                             a0 := r0
                                             a1 = mem64[stack + frame.dx2]
                                             invoke fm.f64_div
-                                        when VOP_CURVATURE then
+                                        when VolOp.CURVATURE then
                                             // center + param * (sum_6 - 6 * center) / dx^2
                                             a0 = mem64[stack + frame.tmp_v]
                                             movi @a1, FV_F64_SIX
@@ -2606,23 +2608,23 @@ vol_apply_op:
                             end
 
                             match kind
-                            when VOP_ADD, VOP_OFFSET then
+                            when VolOp.ADD, VolOp.OFFSET then
                                 invoke fm.f64_add
-                            when VOP_SUB then
+                            when VolOp.SUB then
                                 invoke fm.f64_sub
-                            when VOP_MUL then
+                            when VolOp.MUL then
                                 invoke fm.f64_mul
-                            when VOP_MIN, VOP_CSG_UNION, VOP_SDF_FILLET then
+                            when VolOp.MIN, VolOp.CSG_UNION, VolOp.SDF_FILLET then
                                 invoke fm.f64_min
-                            when VOP_MAX, VOP_CSG_INTERSECT, VOP_TOPO_BOOL then
+                            when VolOp.MAX, VolOp.CSG_INTERSECT, VolOp.TOPO_BOOL then
                                 invoke fm.f64_max
-                            when VOP_CSG_DIFF then
+                            when VolOp.CSG_DIFF then
                                 a0 = a1
                                 invoke fm.f64_neg
                                 a1 = r0
                                 a0 = mem64[stack + frame.tmp_v]
                                 invoke fm.f64_max
-                            when VOP_CLAMP then
+                            when VolOp.CLAMP then
                                 a1 = FV_F64_ZERO
                                 invoke fm.f64_max
                                 mem64[stack + frame.acc] = r0
@@ -2636,7 +2638,7 @@ vol_apply_op:
                                 else
                                     r0 = mem64[stack + frame.acc]
                                 end
-                            when VOP_CLIP then
+                            when VolOp.CLIP then
                                 a1 = mem64[stack + frame.param_v]
                                 invoke fm.f64_cmp_lt
                                 if r0 ~= 0 then
@@ -2644,7 +2646,7 @@ vol_apply_op:
                                 else
                                     r0 = mem64[stack + frame.tmp_v]
                                 end
-                            when VOP_DEACTIVATE then
+                            when VolOp.DEACTIVATE then
                                 invoke fm.f64_abs
                                 a0 := r0
                                 a1 = mem64[stack + frame.param_v]
@@ -2654,7 +2656,7 @@ vol_apply_op:
                                 else
                                     r0 = mem64[stack + frame.tmp_v]
                                 end
-                            when VOP_PRUNE then
+                            when VolOp.PRUNE then
                                 invoke fm.f64_abs
                                 a0 := r0
                                 movi @a1, FV_F64_EPS
@@ -2665,7 +2667,7 @@ vol_apply_op:
                                     a0 = mem64[stack + frame.tmp_v]
                                     invoke fm.f64_canon_zero
                                 end
-                            when VOP_VOXELIZE then
+                            when VolOp.VOXELIZE then
                                 a1 = mem64[stack + frame.param_v]
                                 invoke fm.f64_cmp_lt
                                 if r0 ~= 0 then

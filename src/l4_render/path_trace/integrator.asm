@@ -1902,7 +1902,7 @@ pt_render_png:
                     addr_stack @a0, frame.strips
                     t0 = 1
                     mem32[a0 + seq.SeqStrip.channel] = t0:32
-                    t0 = seq.SEQ_KIND_IMAGE
+                    t0 = seq.StripKind.IMAGE
                     mem32[a0 + seq.SeqStrip.kind] = t0:32
                     t0 = 0
                     mem32[a0 + seq.SeqStrip.start_frame] = t0:32
@@ -1923,7 +1923,7 @@ pt_render_png:
                     a0 += seq.SeqStrip.SIZE
                     t0 = 2
                     mem32[a0 + seq.SeqStrip.channel] = t0:32
-                    t0 = seq.SEQ_KIND_COLOR
+                    t0 = seq.StripKind.COLOR
                     mem32[a0 + seq.SeqStrip.kind] = t0:32
                     t0 = 0
                     mem32[a0 + seq.SeqStrip.start_frame] = t0:32

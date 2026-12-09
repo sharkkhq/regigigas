@@ -93,7 +93,7 @@ run_tests:
 
             a0 = ma
             a1 = mb
-            a2 = csg.CSG_CUT
+            a2 = csg.CsgOp.CUT
             a3 = mo
             invoke csg.csg_boolean
             if r0 ~= 0 then
@@ -143,7 +143,7 @@ run_tests:
 
                             a0 = ma
                             a1 = mb
-                            a2 = csg.CSG_UNION
+                            a2 = csg.CsgOp.UNION
                             a3 = mo
                             invoke csg.csg_boolean
                             a0 = mo
@@ -165,7 +165,7 @@ run_tests:
                                     // ==== Test 3: CSG_INTERSECT same boxes -> vol=4.0, WT=1, genus=0 ====
                                     a0 = ma
                                     a1 = mb
-                                    a2 = csg.CSG_INTERSECT
+                                    a2 = csg.CsgOp.INTERSECT
                                     a3 = mo
                                     invoke csg.csg_boolean
                                     a0 = mo

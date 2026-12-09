@@ -64,48 +64,48 @@ run_tests:
 
             // ---- 1. Demand-Evaluated NodeGraph: y = 2*x + 3 with an UNUSED dead branch (nodes 4, 5)! ----
             a0 = grp
-            a1 = ng.NG_DOM_GEO
+            a1 = ng.Domain.GEO
             invoke ng.ng_init
 
             // Node 0: INPUT x
             a0 = grp
-            a1 = ng.GN_INPUT
+            a1 = ng.NodeOp.INPUT
             a2 = 0
             a3 = 0
             invoke ng.ng_add_node
             // Node 1: CONST 2.0
             a0 = grp
-            a1 = ng.GN_CONST
+            a1 = ng.NodeOp.CONST
             movi @a2, 0x4000000000000000
             a3 = 0
             invoke ng.ng_add_node
             // Node 2: MUL (0 * 1)
             a0 = grp
-            a1 = ng.GN_MUL
+            a1 = ng.NodeOp.MUL
             a2 = 0
             a3 = 0
             invoke ng.ng_add_node
             // Node 3: CONST 3.0
             a0 = grp
-            a1 = ng.GN_CONST
+            a1 = ng.NodeOp.CONST
             movi @a2, 0x4008000000000000
             a3 = 0
             invoke ng.ng_add_node
             // Node 4: DEAD CONST 99.0 (unused!)
             a0 = grp
-            a1 = ng.GN_CONST
+            a1 = ng.NodeOp.CONST
             movi @a2, 0x4058C00000000000
             a3 = 0
             invoke ng.ng_add_node
             // Node 5: DEAD SIN(node 4) (unused!)
             a0 = grp
-            a1 = ng.GN_SIN
+            a1 = ng.NodeOp.SIN
             a2 = 0
             a3 = 0
             invoke ng.ng_add_node
             // Node 6: ADD (2 + 3)
             a0 = grp
-            a1 = ng.GN_ADD
+            a1 = ng.NodeOp.ADD
             a2 = 0
             a3 = 0
             invoke ng.ng_add_node
@@ -197,7 +197,7 @@ run_tests:
                         a3 = 0
                         invoke em.mesh_move
 
-                        a0 = mods.MOD_MIRROR
+                        a0 = mods.ModKind.MIRROR
                         a1 = msh
                         a2 = 0
                         a3 = 0
@@ -219,25 +219,25 @@ run_tests:
                                     r0 = 8
                                 else
                                     // ---- 3. Subsurf (24 -> 96 tris) + Twist(0.5) + Taper(0.2) + Array(2) (96 -> 192 tris) ----
-                                    a0 = mods.MOD_SUBSURF
+                                    a0 = mods.ModKind.SUBSURF
                                     a1 = msh
                                     a2 = 0
                                     a3 = 0
                                     a4 = 0
                                     invoke mods.mod_apply_mesh
-                                    a0 = mods.MOD_TWIST
+                                    a0 = mods.ModKind.TWIST
                                     a1 = msh
                                     movi @a2, 0x3FE0000000000000    // 0.5 rad
                                     a3 = 0
                                     a4 = 0
                                     invoke mods.mod_apply_mesh
-                                    a0 = mods.MOD_TAPER
+                                    a0 = mods.ModKind.TAPER
                                     a1 = msh
                                     movi @a2, 0x3FC999999999999A    // 0.2
                                     a3 = 0
                                     a4 = 0
                                     invoke mods.mod_apply_mesh
-                                    a0 = mods.MOD_ARRAY
+                                    a0 = mods.ModKind.ARRAY
                                     a1 = msh
                                     movi @a2, 0x4024000000000000    // step_x = 10.0
                                     a3 = 0

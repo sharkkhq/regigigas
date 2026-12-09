@@ -98,7 +98,7 @@ run_tests:
                                         else
                                             // Passes MESH_INTENT_SOLID
                                             a0 = ia
-                                            a1 = abi0.MESH_INTENT_SOLID
+                                            a1 = abi0.MeshIntent.SOLID
                                             invoke em.mesh_check_intent
                                             if r0 ~= 0 then
                                                 r0 = 9
@@ -116,14 +116,14 @@ run_tests:
                                                     r0 = 10
                                                 else
                                                     a0 = ib
-                                                    a1 = abi0.MESH_INTENT_SOLID
+                                                    a1 = abi0.MeshIntent.SOLID
                                                     invoke em.mesh_check_intent
                                                     t0 = abi0.REGI_ERR_STRICT
                                                     if r0 ~= t0 then
                                                         r0 = 11
                                                     else
                                                         a0 = ib
-                                                        a1 = abi0.MESH_INTENT_SURFACE
+                                                        a1 = abi0.MeshIntent.SURFACE
                                                         invoke em.mesh_check_intent
                                                         if r0 ~= 0 then
                                                             r0 = 12
@@ -155,7 +155,7 @@ run_tests:
                                                                 a1 = ib
                                                                 movi @a2, fm.F64_EPS
                                                                 invoke em.mesh_check_contact
-                                                                if r0 ~= em.CONTACT_TOUCHING then
+                                                                if r0 ~= em.ContactKind.TOUCHING then
                                                                     r0 = 14
                                                                 else
                                                                     // Move up +1.0 -> CONTACT_SEPARATED
@@ -171,7 +171,7 @@ run_tests:
                                                                     a1 = ib
                                                                     movi @a2, fm.F64_EPS
                                                                     invoke em.mesh_check_contact
-                                                                    if r0 ~= em.CONTACT_SEPARATED then
+                                                                    if r0 ~= em.ContactKind.SEPARATED then
                                                                         r0 = 15
                                                                     else
                                                                         // Move down -1.5 -> CONTACT_OVERLAPPING
@@ -187,7 +187,7 @@ run_tests:
                                                                         a1 = ib
                                                                         movi @a2, fm.F64_EPS
                                                                         invoke em.mesh_check_contact
-                                                                        if r0 ~= em.CONTACT_OVERLAPPING then
+                                                                        if r0 ~= em.ContactKind.OVERLAPPING then
                                                                             r0 = 16
                                                                         else
                                                                             a0 = mb

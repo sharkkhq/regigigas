@@ -12,14 +12,16 @@ import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
 
-SCULPT_DRAW       = 0
-SCULPT_INFLATE    = 1
-SCULPT_GRAB       = 2
-SCULPT_PINCH      = 3
-SCULPT_FLATTEN    = 4
-SCULPT_CREASE     = 5
-SCULPT_SMOOTH     = 6
-SCULPT_MASK_PAINT = 7
+enum Brush
+	DRAW
+	INFLATE
+	GRAB
+	PINCH
+	FLATTEN
+	CREASE
+	SMOOTH
+	MASK_PAINT
+end
 
 SC_F64_ZERO       = 0x0000000000000000
 SC_F64_HALF       = 0x3FE0000000000000
@@ -97,7 +99,7 @@ sculpt_apply_dab:
             // (DRAW, INFLATE, FLATTEN, CREASE); skip O(T) scan for GRAB, PINCH, SMOOTH, MASK_PAINT!
             t0 = 0
             match brush
-            when SCULPT_DRAW, SCULPT_INFLATE, SCULPT_FLATTEN, SCULPT_CREASE then
+            when Brush.DRAW, Brush.INFLATE, Brush.FLATTEN, Brush.CREASE then
                 t0 = 1
             end
             if t0 ~= 0 then
@@ -288,7 +290,7 @@ sculpt_apply_dab:
             // For SCULPT_SMOOTH, allocate temporary snapshot Laplacian accumulator (vc * 32 B: sx,sy,sz,deg)
             t0 = 0
             mem64[stack + frame.snap_p] = t0
-            if brush == SCULPT_SMOOTH then
+            if brush == Brush.SMOOTH then
                 a0 = mem64[stack + frame.vc]
                 a0 <<= 5                        // * 32 B
                 a0 += 4095
@@ -446,7 +448,7 @@ sculpt_apply_dab:
                         t1 = mem64[stack + frame.tc]
                     end
                 end
-            elseif brush == SCULPT_INFLATE then
+            elseif brush == Brush.INFLATE then
                 // Allocate per-vertex normal accumulator (vc * 32 B: nx, ny, nz, _pad)
                 a0 = mem64[stack + frame.vc]
                 a0 <<= 5
@@ -666,7 +668,7 @@ sculpt_apply_dab:
                     mem64[stack + frame.w] = r0
 
                     // If brush == MASK_PAINT, update mask_ptr[i] directly (clamped [0, 1])!
-                    if brush == SCULPT_MASK_PAINT then
+                    if brush == Brush.MASK_PAINT then
                         a2 = mem64[dab + SculptDab.mask_ptr]
                         if a2 ~= 0 then
                             t0 = i
@@ -713,7 +715,7 @@ sculpt_apply_dab:
                         invoke fm.f64_cmp_gt
                         if r0 ~= 0 then
                             match brush
-                            when SCULPT_GRAB then
+                            when Brush.GRAB then
                                 // v += w * (dx, dy, dz)
                                 a0 = mem64[dab + SculptDab.dx]
                                 a1 = mem64[stack + frame.w]
@@ -748,7 +750,7 @@ sculpt_apply_dab:
                                 t1 = mem64[mp + abi0.EditMesh.verts_z]
                                 mem64[t1 + t0] = r0
 
-                            when SCULPT_PINCH then
+                            when Brush.PINCH then
                                 // v += w * (center - v)
                                 a0 = mem64[dab + SculptDab.cx]
                                 a1 = mem64[stack + frame.vx]
@@ -792,7 +794,7 @@ sculpt_apply_dab:
                                 t1 = mem64[mp + abi0.EditMesh.verts_z]
                                 mem64[t1 + t0] = r0
 
-                            when SCULPT_FLATTEN then
+                            when Brush.FLATTEN then
                                 // Project toward tangent plane (center, avg_n): v -= w * dot(v - center, avg_n) * avg_n
                                 a0 = mem64[stack + frame.vx]
                                 a1 = mem64[dab + SculptDab.cx]
@@ -864,7 +866,7 @@ sculpt_apply_dab:
                                 t1 = mem64[mp + abi0.EditMesh.verts_z]
                                 mem64[t1 + t0] = r0
 
-                            when SCULPT_SMOOTH then
+                            when Brush.SMOOTH then
                                 // Snapshot Laplacian: v = lerp(v, sum_neighbors / deg, clamp(w, 0, 1))
                                 a0 = mem64[stack + frame.w]
                                 a1 = 0
@@ -947,7 +949,7 @@ sculpt_apply_dab:
                                         mem64[t1 + t0] = r0
                                     end
                                 end
-                            when SCULPT_INFLATE then
+                            when Brush.INFLATE then
                                 // INFLATE: displace each vertex along its own smooth per-vertex normal!
                                 a2 = mem64[stack + frame.snap_p]
                                 if a2 ~= 0 then
@@ -1013,7 +1015,7 @@ sculpt_apply_dab:
                                 t1 = mem64[mp + abi0.EditMesh.verts_z]
                                 mem64[t1 + t0] = r0
 
-                            when SCULPT_CREASE then
+                            when Brush.CREASE then
                                 // CREASE: pinch toward brush center + indent inward along -avg_n!
                                 // v' = v + 0.5*w*(center - v) - w*avg_n
                                 a0 = mem64[stack + frame.w]

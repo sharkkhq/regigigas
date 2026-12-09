@@ -300,7 +300,7 @@ run_tests:
             if t0 == 0 then
                 a0 = g1
                 a1 = 0
-                a2 = fv.VOP_SMOOTH_MEAN
+                a2 = fv.VolOp.SMOOTH_MEAN
                 a3 = 0
                 invoke fv.vol_apply_op
                 if r0 ~= abi0.REGI_OK then
@@ -314,7 +314,7 @@ run_tests:
                 // Clamp densities to [0.0, 0.25]
                 a0 = g1
                 a1 = 0
-                a2 = fv.VOP_CLAMP
+                a2 = fv.VolOp.CLAMP
                 movi @a3, 0x3FD0000000000000    // 0.25
                 invoke fv.vol_apply_op
                 if r0 ~= abi0.REGI_OK then
@@ -370,7 +370,7 @@ run_tests:
 
                 a0 = g1
                 a1 = 0
-                a2 = fv.VOP_DILATE
+                a2 = fv.VolOp.DILATE
                 a3 = 0
                 invoke fv.vol_apply_op
                 if r0 ~= abi0.REGI_OK then

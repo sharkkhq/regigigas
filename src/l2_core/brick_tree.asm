@@ -25,10 +25,12 @@ BRICK_MAX_TILES     = 128               // up to 128 active 32^3 tiles
 BRICK_MAX_VBRICKS   = 1024              // up to 1024 active 8^3 VoxelBricks (512 KiB)
 BRICK_MAX_SBRICKS   = 512               // up to 512 active 8^3 DistanceBricks (512 KiB)
 
-SLOT_EMPTY          = 0
-SLOT_SOLID          = 1
-SLOT_VOXEL          = 2
-SLOT_SDF            = 3
+enum SlotKind
+	EMPTY
+	SOLID
+	VOXEL
+	SDF
+end
 
 // ---- Level-1 BrickSlot (16 bytes) ----
 struct BrickSlot, layout=c
@@ -477,7 +479,7 @@ brick_set_voxel:
                     else
                         t0 = mem64[stack + frame.slot_p]
                         mem64[t0 + BrickSlot.payload_ptr] = r0
-                        t1 = SLOT_VOXEL
+                        t1 = SlotKind.VOXEL
                         mem16[t0 + BrickSlot.kind] = t1
                         t1 = mem32[tile + BrickTile.active_slots]
                         t1 += 1
@@ -486,7 +488,7 @@ brick_set_voxel:
                     end
                 else
                     t1 = mem16[t0 + BrickSlot.kind]
-                    if t1 ~= SLOT_VOXEL then
+                    if t1 ~= SlotKind.VOXEL then
                         r0 = abi0.REGI_ERR_INVAL
                         a0 = 0
                     end
@@ -608,7 +610,7 @@ brick_get_voxel:
                 t0 += BrickTile.slots
                 t0 += r0
                 t1 = mem16[t0 + BrickSlot.kind]
-                if t1 ~= SLOT_VOXEL then
+                if t1 ~= SlotKind.VOXEL then
                     r0 = 0
                 else
                     a0 = mem64[t0 + BrickSlot.payload_ptr]
@@ -704,7 +706,7 @@ brick_set_sdf_f32:
                     else
                         t0 = mem64[stack + frame.slot_p]
                         mem64[t0 + BrickSlot.payload_ptr] = r0
-                        t1 = SLOT_SDF
+                        t1 = SlotKind.SDF
                         mem16[t0 + BrickSlot.kind] = t1
                         t1 = mem32[tile + BrickTile.active_slots]
                         t1 += 1
@@ -713,7 +715,7 @@ brick_set_sdf_f32:
                     end
                 else
                     t1 = mem16[t0 + BrickSlot.kind]
-                    if t1 ~= SLOT_SDF then
+                    if t1 ~= SlotKind.SDF then
                         r0 = abi0.REGI_ERR_INVAL
                         a0 = 0
                     end
@@ -792,7 +794,7 @@ brick_get_sdf_f32:
                 t0 += BrickTile.slots
                 t0 += r0
                 t1 = mem16[t0 + BrickSlot.kind]
-                if t1 ~= SLOT_SDF then
+                if t1 ~= SlotKind.SDF then
                     r0 = 0
                     r1 = 0
                 else
@@ -953,7 +955,7 @@ brick_voxels_to_mesh:
                                 t1 += BrickTile.slots
                                 a0 += t1
                                 a1 = mem16[a0 + BrickSlot.kind]
-                                if a1 == SLOT_VOXEL then
+                                if a1 == SlotKind.VOXEL then
                                     a1 = mem64[a0 + BrickSlot.payload_ptr]
                                     if a1 ~= 0 then
                                         mem64[stack + frame.payload] = a1
@@ -1341,7 +1343,7 @@ brick_voxels_to_mesh:
                                                             a2 = mem64[stack + frame.c1]
                                                             a3 = mem64[stack + frame.c2]
                                                             a4 = mem64[stack + frame.c3]
-                                                            a5 = abi0.TAG_SIDE
+                                                            a5 = abi0.FaceTag.SIDE
                                                             invoke em.mesh_add_quad
                                                         end
                                                     end

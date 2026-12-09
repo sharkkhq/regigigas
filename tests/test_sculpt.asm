@@ -70,7 +70,7 @@ run_tests:
             a1 = 80
             invoke mem.zero
             addr_stack @a0, frame.dab
-            t0 = sc.SCULPT_MASK_PAINT
+            t0 = sc.Brush.MASK_PAINT
             mem32[a0 + sc.SculptDab.brush] = t0:32
             movi @t0, 0xC000000000000000        // cz = -2.0 (south pole = vert 0!)
             mem64[a0 + sc.SculptDab.cz] = t0
@@ -94,7 +94,7 @@ run_tests:
                 else
                     // 2. DRAW sculpt dab at (+2.0, 0, 0) (unmasked!) -> increases bbox_max_x while keeping WT=1!
                     addr_stack @a0, frame.dab
-                    t0 = sc.SCULPT_DRAW
+                    t0 = sc.Brush.DRAW
                     mem32[a0 + sc.SculptDab.brush] = t0:32
                     movi @t0, 0x4000000000000000    // cx = +2.0
                     mem64[a0 + sc.SculptDab.cx] = t0
@@ -114,7 +114,7 @@ run_tests:
                     else
                         // 3. Apply snapshot Laplacian SMOOTH & FLATTEN & weight paint!
                         addr_stack @a0, frame.dab
-                        t0 = sc.SCULPT_SMOOTH
+                        t0 = sc.Brush.SMOOTH
                         mem32[a0 + sc.SculptDab.brush] = t0:32
                         movi @t0, 0x3FD0000000000000    // strength = 0.25
                         mem64[a0 + sc.SculptDab.strength] = t0
@@ -147,7 +147,7 @@ run_tests:
                                 else
                                     // 4. Regression: SCULPT_SMOOTH with strength=2.0 (x4) stays bounded (w clamped to [0,1])!
                                     addr_stack @a0, frame.dab
-                                    t0 = sc.SCULPT_SMOOTH
+                                    t0 = sc.Brush.SMOOTH
                                     mem32[a0 + sc.SculptDab.brush] = t0:32
                                     movi @t0, 0x4000000000000000    // strength = 2.0
                                     mem64[a0 + sc.SculptDab.strength] = t0
@@ -186,7 +186,7 @@ run_tests:
                                         a3 = 10
                                         invoke em.mesh_make_sphere
                                         addr_stack @a0, frame.dab
-                                        t0 = sc.SCULPT_DRAW
+                                        t0 = sc.Brush.DRAW
                                         mem32[a0 + sc.SculptDab.brush] = t0:32
                                         movi @t0, 0x3FE0000000000000    // strength = 0.5
                                         mem64[a0 + sc.SculptDab.strength] = t0
@@ -205,7 +205,7 @@ run_tests:
                                         a3 = 10
                                         invoke em.mesh_make_sphere
                                         addr_stack @a0, frame.dab
-                                        t0 = sc.SCULPT_CREASE
+                                        t0 = sc.Brush.CREASE
                                         mem32[a0 + sc.SculptDab.brush] = t0:32
                                         a0 = msh
                                         addr_stack @a1, frame.dab

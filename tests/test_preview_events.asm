@@ -91,21 +91,21 @@ run_tests:
                 mem64[stack + frame.rev1] = r0
 
                 a0 = bus
-                a1 = abi0.EV_AGENT_OP_BEGIN
+                a1 = abi0.EventKind.AGENT_OP_BEGIN
                 a2 = 0
                 addr @a3, s_op_eval
                 a4 = 4
                 invoke pev.preview_bus_emit
 
                 a0 = bus
-                a1 = abi0.EV_REVISION_COMMITTED
+                a1 = abi0.EventKind.REVISION_COMMITTED
                 a2 = 1
                 addr @a3, s_op_eval
                 a4 = 4
                 invoke pev.preview_bus_emit
 
                 a0 = bus
-                a1 = abi0.EV_AGENT_OP_END
+                a1 = abi0.EventKind.AGENT_OP_END
                 a2 = 1
                 addr @a3, s_op_eval
                 a4 = 4
@@ -171,7 +171,7 @@ run_tests:
                                     movi @t1, 1500
                                     while t0 <u t1 do
                                         a0 = bus
-                                        a1 = abi0.EV_REVISION_COMMITTED
+                                        a1 = abi0.EventKind.REVISION_COMMITTED
                                         a2 = 3
                                         addr @a3, s_op_eval
                                         a4 = 4

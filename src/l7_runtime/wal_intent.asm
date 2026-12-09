@@ -13,9 +13,11 @@ import "std/storage/wal.asm" as wal
 import "std/compress/deflate.asm" as def
 
 // ---- Intent WAL Phase Flags ----
-WAL_PHASE_PREPARED  = 1
-WAL_PHASE_COMMITTED = 2
-WAL_PHASE_APPLIED   = 3
+enum WalPhase
+	PREPARED = 1
+	COMMITTED
+	APPLIED
+end
 
 // ---- On-Disk Intent Payload (64 bytes, CRC32C-protected inside WAL1 record) ----
 struct IntentRec, layout=c
@@ -195,7 +197,7 @@ wal_intent_open:
                                 a1 = mem32[a0 + IntentRec.phase]
                                 a2 = mem64[a0 + IntentRec.rev_id]
                                 match a1
-                                when WAL_PHASE_PREPARED then
+                                when WalPhase.PREPARED then
                                     mem64[iw + IntentWal.last_prepared] = a2
                                     if pend_n <u 32 then
                                         addr_stack @a3, frame.pending
@@ -206,9 +208,9 @@ wal_intent_open:
                                     else
                                         pend_ovf += 1
                                     end
-                                when WAL_PHASE_COMMITTED then
+                                when WalPhase.COMMITTED then
                                     mem64[iw + IntentWal.last_committed] = a2
-                                when WAL_PHASE_APPLIED then
+                                when WalPhase.APPLIED then
                                     mem64[iw + IntentWal.last_applied] = a2
                                     // Match & remove one pending PREPARED intent for this rev_id
                                     addr_stack @a3, frame.pending

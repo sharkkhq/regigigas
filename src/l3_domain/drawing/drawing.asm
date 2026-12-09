@@ -906,7 +906,7 @@ drawing_stroke_to_mesh:
                                 a2 += tmp
                                 a3 = mem64[stack + frame.r1_base]
                                 a3 += tmp
-                                a4 = abi0.TAG_SIDE
+                                a4 = abi0.FaceTag.SIDE
                                 invoke em.mesh_add_tri
 
                                 // Tri 2: (r0+j, r1+jn, r1+j)
@@ -917,7 +917,7 @@ drawing_stroke_to_mesh:
                                 a3 = a2
                                 a2 += tmp
                                 a3 += j_idx
-                                a4 = abi0.TAG_SIDE
+                                a4 = abi0.FaceTag.SIDE
                                 invoke em.mesh_add_tri
 
                                 j_idx += 1
@@ -971,7 +971,7 @@ drawing_stroke_to_mesh:
                                 a1 = mem64[stack + frame.start_c]
                                 a2 = tmp
                                 a3 = j_idx
-                                a4 = abi0.TAG_CAP
+                                a4 = abi0.FaceTag.CAP
                                 invoke em.mesh_add_tri
 
                                 // End cap (+T_{n-1}): (end_c, last_base+j, last_base+jn)
@@ -981,7 +981,7 @@ drawing_stroke_to_mesh:
                                 a3 = a2
                                 a2 += j_idx
                                 a3 += tmp
-                                a4 = abi0.TAG_CAP
+                                a4 = abi0.FaceTag.CAP
                                 invoke em.mesh_add_tri
 
                                 j_idx += 1
@@ -1281,7 +1281,7 @@ drawing_fill_to_mesh:
                                     a2 = nxt
                                     a3 = nxt
                                     a3 += t0
-                                    a4 = abi0.TAG_SIDE
+                                    a4 = abi0.FaceTag.SIDE
                                     invoke em.mesh_add_tri
 
                                     // Side Tri 2: (idx, n + nxt, n + idx)
@@ -1292,7 +1292,7 @@ drawing_fill_to_mesh:
                                     a2 += t0
                                     a3 = idx
                                     a3 += t0
-                                    a4 = abi0.TAG_SIDE
+                                    a4 = abi0.FaceTag.SIDE
                                     invoke em.mesh_add_tri
 
                                     // Bottom cap (-Z): (bot_c, nxt, idx)
@@ -1300,7 +1300,7 @@ drawing_fill_to_mesh:
                                     a1 = mem64[stack + frame.bot_c]
                                     a2 = nxt
                                     a3 = idx
-                                    a4 = abi0.TAG_BOTTOM
+                                    a4 = abi0.FaceTag.BOTTOM
                                     invoke em.mesh_add_tri
 
                                     // Top cap (+Z): (top_c, n + idx, n + nxt)
@@ -1311,7 +1311,7 @@ drawing_fill_to_mesh:
                                     a2 += t0
                                     a3 = nxt
                                     a3 += t0
-                                    a4 = abi0.TAG_TOP
+                                    a4 = abi0.FaceTag.TOP
                                     invoke em.mesh_add_tri
                                 else
                                     // CW loop: reversed winding for outward normals
@@ -1321,7 +1321,7 @@ drawing_fill_to_mesh:
                                     a2 = nxt
                                     a2 += t0
                                     a3 = nxt
-                                    a4 = abi0.TAG_SIDE
+                                    a4 = abi0.FaceTag.SIDE
                                     invoke em.mesh_add_tri
 
                                     // Side Tri 2: (idx, n + idx, n + nxt)
@@ -1332,7 +1332,7 @@ drawing_fill_to_mesh:
                                     a2 += t0
                                     a3 = nxt
                                     a3 += t0
-                                    a4 = abi0.TAG_SIDE
+                                    a4 = abi0.FaceTag.SIDE
                                     invoke em.mesh_add_tri
 
                                     // Bottom cap (-Z): (bot_c, idx, nxt)
@@ -1340,7 +1340,7 @@ drawing_fill_to_mesh:
                                     a1 = mem64[stack + frame.bot_c]
                                     a2 = idx
                                     a3 = nxt
-                                    a4 = abi0.TAG_BOTTOM
+                                    a4 = abi0.FaceTag.BOTTOM
                                     invoke em.mesh_add_tri
 
                                     // Top cap (+Z): (top_c, n + nxt, n + idx)
@@ -1351,7 +1351,7 @@ drawing_fill_to_mesh:
                                     a2 += t0
                                     a3 = idx
                                     a3 += t0
-                                    a4 = abi0.TAG_TOP
+                                    a4 = abi0.FaceTag.TOP
                                     invoke em.mesh_add_tri
                                 end
 
