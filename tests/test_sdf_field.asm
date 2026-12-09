@@ -10,7 +10,8 @@ import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
 import "std/math_f16.asm" as f16
-import "std/math_f64.asm" as math
+import "std/math_f64_bits.asm" as fb
+import "std/gfx/math3d_f64.asm" as m3d
 import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
 import "l2_core/f64_ops.asm" as fm
@@ -313,7 +314,8 @@ emit atom.text
 emit slab.text
 emit slab.linux
 emit f16.text
-emit math.text
+emit fb.text
+emit m3d.text
 emit blake3.text
 emit linux.text
 emit fm.text
@@ -329,7 +331,6 @@ ro_start:
 s_pass: byte "PASS: test_sdf_field (exact Ellipsoid/Helix/Torus+Sphere smooth blend + Lipschitz check + watertight WT=1 NM=0 B=0 Surface Nets to_mesh)\n"
 s_pass_end:
 
-emit math.rodata
 
 align 0x1000
 ro_end:

@@ -8,7 +8,8 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/ds/bytebuf.asm" as bb
-import "std/math_f64.asm" as math
+import "std/math_f64_bits.asm" as fb
+import "std/gfx/math3d_f64.asm" as m3d
 import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
 import "l2_core/f64_ops.asm" as fm
@@ -252,7 +253,8 @@ run_tests:
 
 emit mem.text
 emit bb.text
-emit math.text
+emit fb.text
+emit m3d.text
 emit blake3.text
 emit linux.text
 emit fm.text
@@ -268,7 +270,6 @@ s_v1_hdr: byte "BLENDER17-01v0504"
 s_pass:   byte "PASS: test_blend_sdna (.blend 504.13 v1 17B + LargeBHead8 + SDNA 4 structs + bit-exact BLAKE3-128 round-trip + v0 305 header + P0 bounds)\n"
 s_pass_end:
 
-emit math.rodata
 emit blnd.rodata
 
 align 0x1000

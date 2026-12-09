@@ -11,7 +11,8 @@ import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
 import "std/math_f16.asm" as f16
-import "std/math_f64.asm" as math
+import "std/math_f64_bits.asm" as fb
+import "std/gfx/math3d_f64.asm" as m3d
 import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
 import "l2_core/f64_ops.asm" as fm
@@ -554,7 +555,8 @@ emit linux.text
 emit slab.text
 emit slab.linux
 emit f16.text
-emit math.text
+emit fb.text
+emit m3d.text
 emit blake3.text
 emit fm.text
 emit em.text
@@ -567,7 +569,6 @@ rx_end:
 ro_start:
 s_pass: byte "PASS: test_fluid_vol (35 VOPs, 8x8x8 buoyant Z-up smoke plume, MAC Jacobi projection div_after<0.25*div_before, VOP_SMOOTH_MEAN/CLAMP/DILATE, unified BrickTree f16 SDF export, deterministic BLAKE3)\n"
 s_pass_end:
-emit math.rodata
 emit fv.rodata
 
 align 0x1000

@@ -7,7 +7,8 @@ import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/math_f64.asm" as math
+import "std/math_f64_bits.asm" as fb
+import "std/gfx/math3d_f64.asm" as m3d
 import "std/os/linux.asm" as linux
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/eval_graph.asm" as eg
@@ -336,7 +337,8 @@ run_tests:
     end
 
 emit mem.text
-emit math.text
+emit fb.text
+emit m3d.text
 emit linux.text
 emit fm.text
 emit eg.text
@@ -349,7 +351,6 @@ ro_start:
 s_pass: byte "PASS: test_eval_tape (Kahn EvalGraph diamond/paint-only/cycle + W^X FieldOp Lipschitz/NaN/limit + Driver VM)\n"
 s_pass_end:
 
-emit math.rodata
 
 align 0x1000
 ro_end:

@@ -8,7 +8,8 @@ import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
 import "std/os/linux_fs.asm" as linux_fs
-import "std/math_f64.asm" as math
+import "std/math_f64_bits.asm" as fb
+import "std/gfx/math3d_f64.asm" as m3d
 import "std/fmt.asm" as fmt
 import "std/fmt_float.asm" as ff
 import "std/ds/bytebuf.asm" as bb
@@ -170,7 +171,8 @@ run_tests:
 emit mem.text
 emit linux.text
 emit linux_fs.text
-emit math.text
+emit fb.text
+emit m3d.text
 emit fmt.text
 emit ff.text
 emit bb.text
@@ -190,7 +192,6 @@ s_stl_path: byte "/tmp/opencode/scene.stl", 0
 s_glb_path: byte "/tmp/opencode/scene.glb", 0
 s_pass:     byte "PASS: test_export (Wavefront OBJ, exact 5484-byte binary STL, glTF 2.0 Y-up PBR GLB)\n"
 s_pass_end:
-emit math.rodata
 emit exp.rodata
 
 align 0x1000

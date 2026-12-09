@@ -8,7 +8,8 @@ import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/math_f64.asm" as math
+import "std/math_f64_bits.asm" as fb
+import "std/gfx/math3d_f64.asm" as m3d
 import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
 import "l2_core/f64_ops.asm" as fm
@@ -482,7 +483,8 @@ run_tests:
     end
 
 emit mem.text
-emit math.text
+emit fb.text
+emit m3d.text
 emit blake3.text
 emit linux.text
 emit fm.text
@@ -497,7 +499,6 @@ ro_start:
 s_pass: byte "PASS: test_warp_cage (6-tet Kuhn box + 2x X-stretch certify + exact rest pullback (1,0.25,0.25) + safe Mesh-SDF 0/<0 + SurfaceRef + folded cage SDF_WARP_UNCERTIFIED)\n"
 s_pass_end:
 
-emit math.rodata
 
 align 0x1000
 ro_end:

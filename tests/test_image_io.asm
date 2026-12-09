@@ -7,7 +7,8 @@ import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/math_f64.asm" as math
+import "std/math_f64_bits.asm" as fb
+import "std/gfx/math3d_f64.asm" as m3d
 import "std/math_f16.asm" as f16
 import "std/fmt.asm" as fmt
 import "std/ds/bytebuf.asm" as bb
@@ -631,7 +632,8 @@ run_tests:
     end
 
 emit mem.text
-emit math.text
+emit fb.text
+emit m3d.text
 emit f16.text
 emit fmt.text
 emit bb.text
@@ -657,7 +659,6 @@ s_exp_hdr:
     byte "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 16 +X 16\n"
 s_exp_hdr_end:
 
-emit math.rodata
 emit img.rodata
 
 align 0x1000

@@ -11,7 +11,8 @@ import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
 import "std/ds/bytebuf.asm" as bb
 import "std/math_f16.asm" as f16
-import "std/math_f64.asm" as math
+import "std/math_f64_bits.asm" as fb
+import "std/gfx/math3d_f64.asm" as m3d
 import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
 import "l2_core/f64_ops.asm" as fm
@@ -307,7 +308,8 @@ emit slab.text
 emit slab.linux
 emit bb.text
 emit f16.text
-emit math.text
+emit fb.text
+emit m3d.text
 emit blake3.text
 emit fm.text
 emit em.text
@@ -320,7 +322,6 @@ rx_end:
 ro_start:
 s_pass: byte "PASS: test_brick_vox (2-level sparse BrickTree, f16 SDF, Mesh->512 voxels->.vox 3144B->BrickTree->WT=ok 768-tri mesh)\n"
 s_pass_end:
-emit math.rodata
 
 align 0x1000
 ro_end:

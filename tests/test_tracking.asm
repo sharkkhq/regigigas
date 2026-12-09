@@ -7,7 +7,8 @@ org 0x400000
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/math_f64.asm" as math
+import "std/math_f64_bits.asm" as fb
+import "std/gfx/math3d_f64.asm" as m3d
 import "std/os/linux.asm" as linux
 import "l2_core/f64_ops.asm" as fm
 import "l3_domain/tracking/tracking.asm" as trk
@@ -585,7 +586,8 @@ run_tests:
         ret
     end
 
-emit math.text
+emit fb.text
+emit m3d.text
 emit linux.text
 emit fm.text
 emit trk.text
@@ -597,7 +599,6 @@ ro_start:
 s_pass: byte "PASS: test_tracking (4 lens models round-trip, projective homography, SfM ray triangulation, 2D 5x5 SSD patch track, cubic Bezier even-odd mask raster)\n"
 s_pass_end:
 
-emit math.rodata
 
 align 0x1000
 ro_end:

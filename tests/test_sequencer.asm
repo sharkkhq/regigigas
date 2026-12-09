@@ -6,7 +6,8 @@ org 0x400000
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/math_f64.asm" as math
+import "std/math_f64_bits.asm" as fb
+import "std/gfx/math3d_f64.asm" as m3d
 import "std/fmt.asm" as fmt
 import "std/ds/bytebuf.asm" as bb
 import "std/os/linux.asm" as linux
@@ -697,7 +698,8 @@ run_tests:
         ret
     end
 
-emit math.text
+emit fb.text
+emit m3d.text
 emit fmt.text
 emit bb.text
 emit linux.text
@@ -718,7 +720,6 @@ s_chk_clip_end:
 s_chk_rtime: byte "RationalTime.1"
 s_chk_rtime_end:
 
-emit math.rodata
 emit seq.rodata
 
 align 0x1000

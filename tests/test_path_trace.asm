@@ -12,7 +12,8 @@ import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
 import "std/math_f16.asm" as f16
-import "std/math_f64.asm" as math
+import "std/math_f64_bits.asm" as fb
+import "std/gfx/math3d_f64.asm" as m3d
 import "std/fmt.asm" as fmt
 import "std/ds/bytebuf.asm" as bb
 import "std/compress/deflate.asm" as def
@@ -423,7 +424,8 @@ emit atom.text
 emit slab.text
 emit slab.linux
 emit f16.text
-emit math.text
+emit fb.text
+emit m3d.text
 emit fmt.text
 emit bb.text
 emit def.text
@@ -450,7 +452,6 @@ s_out_path: byte "/tmp/opencode/m4c_pathtrace.png", 0
 s_pass:     byte "PASS: test_path_trace (256x256 8spp mixed Tri-Mesh + Analytic SDF + Exit-Bounded Woodcock Scattering + Sparse Voxel DDA -> 5-pass A-Trous -> OCIO AgX PNG)\n"
 s_pass_end:
 
-emit math.rodata
 emit def.rodata
 emit png.rodata
 emit seq.rodata

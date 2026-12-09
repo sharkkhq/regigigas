@@ -9,7 +9,8 @@ import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/str.asm" as strings
 import "std/os/linux.asm" as linux
-import "std/math_f64.asm" as math
+import "std/math_f64_bits.asm" as fb
+import "std/gfx/math3d_f64.asm" as m3d
 import "std/fmt.asm" as fmt
 import "std/fmt_float.asm" as ff
 import "std/ds/bytebuf.asm" as bb
@@ -768,7 +769,8 @@ run_tests:
 emit mem.text
 emit strings.text
 emit linux.text
-emit math.text
+emit fb.text
+emit m3d.text
 emit fmt.text
 emit ff.text
 emit bb.text
@@ -812,7 +814,6 @@ s_chk_lost_end:
 s_pass:         byte "PASS: test_usd_scene (OpenUSD .usda, Biovision .bvh, Niantic SPZ v2 encode/decode, Loss Disclosure 1..13)\n"
 s_pass_end:
 
-emit math.rodata
 emit usd.rodata
 
 align 0x1000

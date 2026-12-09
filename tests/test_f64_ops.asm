@@ -5,7 +5,8 @@ org 0x400000
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "std/math_f64.asm" as math
+import "std/math_f64_bits.asm" as fb
+import "std/gfx/math3d_f64.asm" as m3d
 import "l2_core/f64_ops.asm" as fm
 
 ehdr:
@@ -248,7 +249,8 @@ run_tests:
     end
 
 emit linux.text
-emit math.text
+emit fb.text
+emit m3d.text
 emit fm.text
 
 align 0x1000
@@ -257,7 +259,6 @@ rx_end:
 ro_start:
 s_pass: byte "PASS: test_f64_ops (f64 arith, sqrt, canon_zero, f32 conv, vec3_cross/norm, cos)\n"
 s_pass_end:
-emit math.rodata
 
 align 0x1000
 ro_end:

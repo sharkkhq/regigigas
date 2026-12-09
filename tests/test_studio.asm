@@ -9,7 +9,8 @@ import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
 import "std/os/linux_fs.asm" as linux_fs
 import "std/math_ops.asm" as mops
-import "std/math_f64.asm" as math
+import "std/math_f64_bits.asm" as fb
+import "std/gfx/math3d_f64.asm" as m3d
 import "std/crypto/blake3.asm" as blake3
 import "std/compress/deflate.asm" as def
 import "std/gfx/png.asm" as png
@@ -523,7 +524,8 @@ emit mem.text
 emit linux.text
 emit linux_fs.text
 emit mops.text
-emit math.text
+emit fb.text
+emit m3d.text
 emit blake3.text
 emit def.text
 emit png.text
@@ -539,7 +541,6 @@ ro_start:
 s_out_path: byte "/tmp/opencode/studio_quad.png", 0
 s_pass:     byte "PASS: test_studio (512x512 4-view PNG + vp clear/edge + wireframe/normals/uv/graph/timeline/diag + 8-worker QuadJob)\n"
 s_pass_end:
-emit math.rodata
 emit def.rodata
 emit png.rodata
 
