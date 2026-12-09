@@ -2772,13 +2772,13 @@ mcp_run_stdio:
                 a1 = 0
                 a2 = rbufp
                 movi @a3, 65536
-                invoke io.br_init
+                invoke io.reader_init
 
                 repeat
                     a0 = brp
                     a1 = mem64[stack + frame.lbuf_p]
                     movi @a2, 196608
-                    invoke io.br_read_line
+                    invoke io.reader_read_line
                     if r0 <=s 0 then
                         break
                     end
