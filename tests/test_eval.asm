@@ -89,6 +89,14 @@ contract _test_w5c
 	stack_net 0
 end
 
+contract _test_w6a
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 7936
+	stack_net 0
+end
+
 align 16
 emit elf_exe.start_main(entry_fn=run_tests)
 
@@ -352,16 +360,26 @@ run_tests:
 																					if r0 ~= 0 then
 																						// propagate exact subtest error code (100..139)
 																					else
+																						// ==== Script 12 (Wave 6A regressions): ?section boundary/coplanar, ?features L-bracket sym=[0,1,0], repeated uv_unwrap, strict at:[]/load(), session_mark_committed + session_restore + session_copy_vars ====
 																						a0 = sess
-																						invoke ev.session_destroy
-																						a0 = st
-																						invoke store.destroy
-																						a0 = 1
-																						addr @a1, s_pass
-																						addr @a2, s_pass_end
-																						a2 -= a1
-																						invoke linux.write_all
-																						r0 = 0
+																						a1 = st
+																						a2 = tx
+																						a3 = outb
+																						invoke _test_w6a
+																						if r0 ~= 0 then
+																							// propagate exact subtest error code (140..169)
+																						else
+																							a0 = sess
+																							invoke ev.session_destroy
+																							a0 = st
+																							invoke store.destroy
+																							a0 = 1
+																							addr @a1, s_pass
+																							addr @a2, s_pass_end
+																							a2 -= a1
+																							invoke linux.write_all
+																							r0 = 0
+																						end
 																					end
 																				end
 																			end
@@ -2553,6 +2571,695 @@ _test_w5c:
 		ret
 	end
 
+// _test_w6a(arg0=*EvalSession, arg1=*Store, arg2=*StoreTx, arg3=*ByteBuf) -> ret0=0 on pass, 140..169 on fail
+align 4
+_test_w6a:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(inv: u8[96], rev_p: u64, out_l: u64, ac0: u64, hit_p: u64, fval: u64, errc: u64), align 16
+			let sess @ abi.s0, st @ abi.s1, tx @ abi.s2, outb @ abi.s3, mp @ abi.s4
+			sess = a0
+			st = a1
+			tx = a2
+			outb = a3
+			t0 = 0
+			mem64[stack + frame.errc] = t0
+
+			// 1. Run Wave 6A geometry/query script: ?section boundary symmetry, holed plate top face, L-bracket sym=[0,1,0], repeated uv_unwrap
+			a0 = outb
+			invoke bb.reset
+			a0 = st
+			a1 = tx
+			movi @a2, store.ANY_BASE
+			invoke store.tx_begin
+			a0 = sess
+			a1 = tx
+			addr @a2, s_w6a_main
+			addr @a3, s_w6a_main_end
+			a3 -= a2
+			a4 = outb
+			invoke ev.run_script
+			if r0 ~= 0 then
+				a0 = outb
+				invoke bb.len
+				a2 = r0
+				a0 = 1
+				addr @a1, g_out_buf
+				invoke linux.write_all
+				t0 = 140
+				mem64[stack + frame.errc] = t0
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			else
+				a0 = st
+				a1 = tx
+				invoke store.tx_commit
+				if r1 ~= 0 then
+					t0 = 141
+					mem64[stack + frame.errc] = t0
+				else
+					mem64[stack + frame.rev_p] = r0
+					a0 = outb
+					invoke bb.len
+					mem64[stack + frame.out_l] = r0
+					a2 = r0
+					a0 = 1
+					addr @a1, g_out_buf
+					invoke linux.write_all
+
+					// 1a. ?section(W6Box, -3mm): loops=1, |area - 2e-4| < 1e-9, |perim - 0.06| < 1e-9
+					addr @a0, g_out_buf
+					a1 = mem64[stack + frame.out_l]
+					addr @a2, s_w6a_chk_sneg
+					addr @a3, s_w6a_chk_sneg_end
+					a3 -= a2
+					invoke strings.find_substr
+					if r1 == 0 then
+						t0 = 142
+						mem64[stack + frame.errc] = t0
+					else
+						addr @a1, s_w6a_chk_sneg_end
+						addr @a2, s_w6a_chk_sneg
+						a1 -= a2
+						a0 := r0
+						a0 += a1
+						addr @a2, g_out_buf
+						a0 += a2
+						a1 = a2
+						t0 = mem64[stack + frame.out_l]
+						a1 += t0
+						invoke prs.scan_f64_bits
+						if r0 == 0 then
+							t0 = 142
+							mem64[stack + frame.errc] = t0
+						else
+							mem64[stack + frame.hit_p] = r0
+							a0 = r1
+							movi @a1, 0x3F2A36E2EB1C432D        // 2e-4
+							invoke fm.sub
+							a0 := r0
+							invoke fm.abs
+							a0 := r0
+							movi @a1, 0x3E112E0BE826D695        // 1e-9
+							invoke fm.cmp_lt
+							if r0 == 0 then
+								t0 = 142
+								mem64[stack + frame.errc] = t0
+							else
+								a0 = mem64[stack + frame.hit_p]
+								a0 += 7                         // skip " perim="
+								addr @a1, g_out_buf
+								t0 = mem64[stack + frame.out_l]
+								a1 += t0
+								invoke prs.scan_f64_bits
+								if r0 == 0 then
+									t0 = 142
+									mem64[stack + frame.errc] = t0
+								else
+									a0 = r1
+									movi @a1, 0x3FAEB851EB851EB8 // 0.06
+									invoke fm.sub
+									a0 := r0
+									invoke fm.abs
+									a0 := r0
+									movi @a1, 0x3E112E0BE826D695 // 1e-9
+									invoke fm.cmp_lt
+									if r0 == 0 then
+										t0 = 142
+										mem64[stack + frame.errc] = t0
+									end
+								end
+							end
+						end
+					end
+
+					// 1b. ?section(W6Box, +3mm): loops=1, |area - 2e-4| < 1e-9, |perim - 0.06| < 1e-9
+					t0 = mem64[stack + frame.errc]
+					if t0 == 0 then
+						addr @a0, g_out_buf
+						a1 = mem64[stack + frame.out_l]
+						addr @a2, s_w6a_chk_spos
+						addr @a3, s_w6a_chk_spos_end
+						a3 -= a2
+						invoke strings.find_substr
+						if r1 == 0 then
+							t0 = 143
+							mem64[stack + frame.errc] = t0
+						else
+							addr @a1, s_w6a_chk_spos_end
+							addr @a2, s_w6a_chk_spos
+							a1 -= a2
+							a0 := r0
+							a0 += a1
+							addr @a2, g_out_buf
+							a0 += a2
+							a1 = a2
+							t0 = mem64[stack + frame.out_l]
+							a1 += t0
+							invoke prs.scan_f64_bits
+							if r0 == 0 then
+								t0 = 143
+								mem64[stack + frame.errc] = t0
+							else
+								mem64[stack + frame.hit_p] = r0
+								a0 = r1
+								movi @a1, 0x3F2A36E2EB1C432D    // 2e-4
+								invoke fm.sub
+								a0 := r0
+								invoke fm.abs
+								a0 := r0
+								movi @a1, 0x3E112E0BE826D695    // 1e-9
+								invoke fm.cmp_lt
+								if r0 == 0 then
+									t0 = 143
+									mem64[stack + frame.errc] = t0
+								else
+									a0 = mem64[stack + frame.hit_p]
+									a0 += 7                     // skip " perim="
+									addr @a1, g_out_buf
+									t0 = mem64[stack + frame.out_l]
+									a1 += t0
+									invoke prs.scan_f64_bits
+									if r0 == 0 then
+										t0 = 143
+										mem64[stack + frame.errc] = t0
+									else
+										a0 = r1
+										movi @a1, 0x3FAEB851EB851EB8 // 0.06
+										invoke fm.sub
+										a0 := r0
+										invoke fm.abs
+										a0 := r0
+										movi @a1, 0x3E112E0BE826D695 // 1e-9
+										invoke fm.cmp_lt
+										if r0 == 0 then
+											t0 = 143
+											mem64[stack + frame.errc] = t0
+										end
+									end
+								end
+							end
+						end
+					end
+
+					// 1c. ?section(W6Box, 10mm) (out of Z range) == "loops=0 area=0 perim=0"
+					t0 = mem64[stack + frame.errc]
+					if t0 == 0 then
+						addr @a0, g_out_buf
+						a1 = mem64[stack + frame.out_l]
+						addr @a2, s_w6a_chk_soob
+						addr @a3, s_w6a_chk_soob_end
+						a3 -= a2
+						invoke strings.find_substr
+						if r1 == 0 then
+							t0 = 144
+							mem64[stack + frame.errc] = t0
+						end
+					end
+
+					// 1d. ?section(W6Plate, 3mm) (exact top face of 2-hole plate): loops=3, 5.7e-4 < area < 5.8e-4, 0.12 < perim < 0.13
+					t0 = mem64[stack + frame.errc]
+					if t0 == 0 then
+						addr @a0, g_out_buf
+						a1 = mem64[stack + frame.out_l]
+						addr @a2, s_w6a_chk_plt
+						addr @a3, s_w6a_chk_plt_end
+						a3 -= a2
+						invoke strings.find_substr
+						if r1 == 0 then
+							t0 = 145
+							mem64[stack + frame.errc] = t0
+						else
+							// Advance past "section(W6Plate, z=3e-3): loops=3 area=" -> scan area f64
+							addr @a1, s_w6a_chk_plt_end
+							addr @a2, s_w6a_chk_plt
+							a1 -= a2
+							a0 := r0
+							a0 += a1
+							addr @a2, g_out_buf
+							a0 += a2
+							a1 = a2
+							t0 = mem64[stack + frame.out_l]
+							a1 += t0
+							invoke prs.scan_f64_bits
+							if r0 == 0 then
+								t0 = 146
+								mem64[stack + frame.errc] = t0
+							else
+								mem64[stack + frame.hit_p] = r0
+								mem64[stack + frame.fval] = r1
+								a0 = r1
+								movi @a1, 0x3F42AD81ADEA8976    // 5.7e-4
+								invoke fm.cmp_gt
+								if r0 == 0 then
+									t0 = 146
+									mem64[stack + frame.errc] = t0
+								else
+									a0 = mem64[stack + frame.fval]
+									movi @a1, 0x3F430164840E171A // 5.8e-4
+									invoke fm.cmp_lt
+									if r0 == 0 then
+										t0 = 147
+										mem64[stack + frame.errc] = t0
+									else
+										// Skip " perim=" (7 bytes) and scan perim f64: must be in (0.12, 0.13)
+										a0 = mem64[stack + frame.hit_p]
+										a0 += 7
+										addr @a1, g_out_buf
+										t0 = mem64[stack + frame.out_l]
+										a1 += t0
+										invoke prs.scan_f64_bits
+										if r0 == 0 then
+											t0 = 148
+											mem64[stack + frame.errc] = t0
+										else
+											mem64[stack + frame.fval] = r1
+											a0 = r1
+											movi @a1, 0x3FBEB851EB851EB8 // 0.12
+											invoke fm.cmp_gt
+											if r0 == 0 then
+												t0 = 148
+												mem64[stack + frame.errc] = t0
+											else
+												a0 = mem64[stack + frame.fval]
+												movi @a1, 0x3FC0A3D70A3D70A4 // 0.13
+												invoke fm.cmp_lt
+												if r0 == 0 then
+													t0 = 149
+													mem64[stack + frame.errc] = t0
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+
+					// 1e. ?features(W6L) (CSG union L-bracket) MUST report sym=[0,1,0]!
+					t0 = mem64[stack + frame.errc]
+					if t0 == 0 then
+						addr @a0, g_out_buf
+						a1 = mem64[stack + frame.out_l]
+						addr @a2, s_w6a_chk_lsym
+						addr @a3, s_w6a_chk_lsym_end
+						a3 -= a2
+						invoke strings.find_substr
+						if r1 == 0 then
+							t0 = 150
+							mem64[stack + frame.errc] = t0
+						end
+					end
+
+					// 1f. Repeated uv_unwrap(): W6Uv2 has V=8, flags&3==3, MeshExtra.vert_count==36
+					t0 = mem64[stack + frame.errc]
+					if t0 == 0 then
+						a0 = mem64[stack + frame.rev_p]
+						addr @a1, s_n_w6uv2
+						a2 = 5
+						invoke store.find_by_name
+						if r0 == 0 then
+							t0 = 151
+							mem64[stack + frame.errc] = t0
+						else
+							mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+							t0 = mem32[mp + abi0.EditMesh.vert_count]
+							t1 = mem32[mp + abi0.EditMesh.flags]
+							t1 &= 3
+							if t0 ~= 8 then
+								t0 = 151
+								mem64[stack + frame.errc] = t0
+							elseif t1 ~= 3 then
+								t0 = 152
+								mem64[stack + frame.errc] = t0
+							else
+								a0 = mem64[mp + abi0.EditMesh.name_off]
+								t0 = mem32[a0 + abi0.MeshExtra.vert_count]
+								if t0 ~= 36 then
+									t0 = 152
+									mem64[stack + frame.errc] = t0
+								end
+							end
+						end
+					end
+				end
+			end
+
+			// 2. Strict parser rejections (missing comma in at:[], trailing comma in at:[], unclosed load())
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w6a_bad_at1
+				addr @a3, s_w6a_bad_at1_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_PARSE
+				if r0 ~= t0 then
+					t0 = 153
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w6a_bad_at2
+				addr @a3, s_w6a_bad_at2_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_PARSE
+				if r0 ~= t0 then
+					t0 = 154
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w6a_bad_load
+				addr @a3, s_w6a_bad_load_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_PARSE
+				if r0 ~= t0 then
+					t0 = 155
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
+			// 3. session_mark_committed protects committed meshes across session_restore while reclaiming uncommitted ones!
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				t0 = mem32[sess + ev.EvalSession.alloc_count]
+				mem64[stack + frame.ac0] = t0
+				a0 = sess
+				invoke ev.session_snapshot
+				if r0 ~= abi0.REGI_OK then
+					t0 = 156
+					mem64[stack + frame.errc] = t0
+				else
+					// 3a. Allocate uncommitted mesh U1 (aborted tx)
+					a0 = outb
+					invoke bb.reset
+					a0 = st
+					a1 = tx
+					movi @a2, store.ANY_BASE
+					invoke store.tx_begin
+					a0 = sess
+					a1 = tx
+					addr @a2, s_w6a_u1
+					addr @a3, s_w6a_u1_end
+					a3 -= a2
+					a4 = outb
+					invoke ev.run_script
+					a0 = st
+					a1 = tx
+					invoke store.tx_abort
+
+					// 3b. Commit mesh W6Keep (2 x 3 x 4 -> vol=24) and mark committed via session_mark_committed
+					a0 = outb
+					invoke bb.reset
+					a0 = st
+					a1 = tx
+					movi @a2, store.ANY_BASE
+					invoke store.tx_begin
+					a0 = sess
+					a1 = tx
+					addr @a2, s_w6a_keep
+					addr @a3, s_w6a_keep_end
+					a3 -= a2
+					a4 = outb
+					invoke ev.run_script
+					if r0 ~= 0 then
+						t0 = 157
+						mem64[stack + frame.errc] = t0
+						a0 = st
+						a1 = tx
+						invoke store.tx_abort
+					else
+						a0 = st
+						a1 = tx
+						invoke store.tx_commit
+						if r1 ~= 0 then
+							t0 = 158
+							mem64[stack + frame.errc] = t0
+						else
+							mem64[stack + frame.rev_p] = r0
+							a0 := r0
+							invoke ev.session_mark_committed
+
+							// 3c. Allocate uncommitted mesh U2 (aborted tx) AFTER committed mesh
+							a0 = outb
+							invoke bb.reset
+							a0 = st
+							a1 = tx
+							movi @a2, store.ANY_BASE
+							invoke store.tx_begin
+							a0 = sess
+							a1 = tx
+							addr @a2, s_w6a_u2
+							addr @a3, s_w6a_u2_end
+							a3 -= a2
+							a4 = outb
+							invoke ev.run_script
+							a0 = st
+							a1 = tx
+							invoke store.tx_abort
+
+							// 3d. Call session_restore: MUST reclaim U1 & U2 and KEEP W6Keep intact!
+							a0 = sess
+							invoke ev.session_restore
+							t0 = mem32[sess + ev.EvalSession.alloc_count]
+							t1 = mem64[stack + frame.ac0]
+							t1 += 1
+							if t0 ~= t1 then
+								t0 = 159
+								mem64[stack + frame.errc] = t0
+							else
+								a0 = mem64[stack + frame.rev_p]
+								addr @a1, s_n_w6keep
+								a2 = 6
+								invoke store.find_by_name
+								if r0 == 0 then
+									t0 = 160
+									mem64[stack + frame.errc] = t0
+								else
+									mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+									t0 = mem32[mp + abi0.EditMesh.flags]
+									t0 &= abi0.MESH_FLAG_COMMITTED
+									t1 = mem32[mp + abi0.EditMesh.vert_count]
+									if t0 == 0 then
+										t0 = 160
+										mem64[stack + frame.errc] = t0
+									elseif t1 ~= 8 then
+										t0 = 161
+										mem64[stack + frame.errc] = t0
+									else
+										a0 = mp
+										addr_stack @a1, frame.inv
+										invoke em.compute_invariants
+										addr_stack @t0, frame.inv
+										t1 = mem32[t0 + abi0.MeshInvariants.watertight]
+										if t1 ~= 1 then
+											t0 = 162
+											mem64[stack + frame.errc] = t0
+										else
+											a0 = mem64[t0 + abi0.MeshInvariants.volume]
+											movi @a1, 0x4038000000000000 // 24.0
+											invoke fm.sub
+											a0 := r0
+											invoke fm.abs
+											a0 := r0
+											movi @a1, 0x3EB0C6F7A0B5ED8D // 1e-6
+											invoke fm.cmp_lt
+											if r0 == 0 then
+												t0 = 163
+												mem64[stack + frame.errc] = t0
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+
+			// 4. Verify cloning a committed mesh clears MESH_FLAG_COMMITTED and IS reclaimed by session_restore,
+			//    and verify session_copy_vars copies unit_scale + vars + macros into an isolated EvalSession!
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				t0 = mem32[sess + ev.EvalSession.alloc_count]
+				mem64[stack + frame.ac0] = t0
+				a0 = sess
+				invoke ev.session_snapshot
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w6a_clone_tmp
+				addr @a3, s_w6a_clone_tmp_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+				a0 = sess
+				invoke ev.session_restore
+				t0 = mem32[sess + ev.EvalSession.alloc_count]
+				t1 = mem64[stack + frame.ac0]
+				if t0 ~= t1 then
+					t0 = 164
+					mem64[stack + frame.errc] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w6a_cv_src
+				addr @a3, s_w6a_cv_src_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+
+				addr @a0, g_sess2
+				a1 = st
+				a2 = 4096
+				invoke ev.session_init
+				if r0 ~= 0 then
+					t0 = 165
+					mem64[stack + frame.errc] = t0
+				else
+					addr @a0, g_sess2
+					a1 = sess
+					invoke ev.session_copy_vars
+					if r0 ~= 0 then
+						t0 = 166
+						mem64[stack + frame.errc] = t0
+					else
+						a0 = outb
+						invoke bb.reset
+						a0 = st
+						a1 = tx
+						movi @a2, store.ANY_BASE
+						invoke store.tx_begin
+						addr @a0, g_sess2
+						a1 = tx
+						addr @a2, s_w6a_cv_use
+						addr @a3, s_w6a_cv_use_end
+						a3 -= a2
+						a4 = outb
+						invoke ev.run_script
+						if r0 ~= 0 then
+							t0 = 167
+							mem64[stack + frame.errc] = t0
+							a0 = st
+							a1 = tx
+							invoke store.tx_abort
+						else
+							a0 = st
+							a1 = tx
+							invoke store.tx_commit
+							if r1 ~= 0 then
+								t0 = 168
+								mem64[stack + frame.errc] = t0
+							else
+								a0 := r0
+								addr @a1, s_n_w6copy
+								a2 = 8
+								invoke store.find_by_name
+								if r0 == 0 then
+									t0 = 168
+									mem64[stack + frame.errc] = t0
+								else
+									mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+									a0 = mp
+									addr_stack @a1, frame.inv
+									invoke em.compute_invariants
+									addr_stack @t0, frame.inv
+									a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
+									a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
+									invoke fm.sub
+									a0 := r0
+									movi @a1, 0x402C000000000000 // 14.0
+									invoke fm.sub
+									a0 := r0
+									invoke fm.abs
+									a0 := r0
+									movi @a1, 0x3EB0C6F7A0B5ED8D
+									invoke fm.cmp_lt
+									if r0 == 0 then
+										t0 = 169
+										mem64[stack + frame.errc] = t0
+									end
+								end
+							end
+						end
+					end
+					addr @a0, g_sess2
+					invoke ev.session_destroy
+				end
+			end
+
+			r0 = mem64[stack + frame.errc]
+		end
+		ret
+	end
+
 emit mem.text
 emit strings.text
 emit atom.text
@@ -2765,7 +3472,45 @@ s_n_miry:      byte "MirY"
 s_n_bend:      byte "BendBar"
 s_n_arr3d:     byte "Arr3D"
 
-s_pass: byte "PASS: test_eval (Regigigas script units/let/_tmp/pipelines/?observe/?lint/?clearance + strict rollback + P0 relet/truncated + parens/sci/dotted/hex/seg/axis/fill/swirl/uv + M1C dimless/named/math/pbr/rollback/40parts/560evals + W4B dim-units/deg-rad/+fn/100vars/del/seams/at-bool/?section/?features/snapshot + W5C flange-g7/pipe/gear/revolve/extrude2d/loft/def-macros/sdf.*/sdf_union-cut-onion/mirror-y/bend/array3d)\n"
+s_w6a_main:
+	byte "units mm; W6Box = box(20mm, 10mm, 6mm); W6Plate = box(30mm, 20mm, 6mm) | cut(cyl(2mm, 20mm) | move((-5mm, 0, 0))) | cut(cyl(2mm, 20mm) | move((5mm, 0, 0))); W6L = box(30mm, 10mm, 10mm) | union(box(10mm, 10mm, 25mm) | move((-10mm, 0, 7.5mm))); W6Uv2 = box(1, 1, 1) | uv_unwrap() | uv_unwrap(); ?section(W6Box, -3mm); ?section(W6Box, 3mm); ?section(W6Box, 10mm); ?section(W6Plate, 3mm); ?features(W6L)"
+s_w6a_main_end:
+
+s_w6a_chk_sneg:    byte "section(W6Box, z=-3e-3): loops=1 area="
+s_w6a_chk_sneg_end:
+s_w6a_chk_spos:    byte "section(W6Box, z=3e-3): loops=1 area="
+s_w6a_chk_spos_end:
+s_w6a_chk_soob:    byte "section(W6Box, z=0.01): loops=0 area=0 perim=0"
+s_w6a_chk_soob_end:
+s_w6a_chk_plt:     byte "section(W6Plate, z=3e-3): loops=3 area="
+s_w6a_chk_plt_end:
+s_w6a_chk_lsym:    byte "sym=[0,1,0] "
+s_w6a_chk_lsym_end:
+s_n_w6uv2:         byte "W6Uv2"
+s_n_w6keep:        byte "W6Keep"
+s_n_w6copy:        byte "W6Copied"
+
+s_w6a_bad_at1:     byte "units mm; BadAt1 = box(30mm, 20mm, 6mm) | cut(cyl(2mm, 20mm), at:[(0, 0, 0) (10mm, 0, 0)])"
+s_w6a_bad_at1_end:
+s_w6a_bad_at2:     byte "units mm; BadAt2 = box(30mm, 20mm, 6mm) | cut(cyl(2mm, 20mm), at:[(0, 0, 0),])"
+s_w6a_bad_at2_end:
+s_w6a_bad_load:    byte "BadLoad = load(\"x.obj\""
+s_w6a_bad_load_end:
+
+s_w6a_u1:          byte "units m; Uncomm1 = box(1, 1, 1)"
+s_w6a_u1_end:
+s_w6a_keep:        byte "units m; W6Keep = box(2, 3, 4)"
+s_w6a_keep_end:
+s_w6a_u2:          byte "units m; Uncomm2 = box(1, 1, 1)"
+s_w6a_u2_end:
+s_w6a_clone_tmp:   byte "units m; W6CloneTmp = W6Keep | move((1, 0, 0))"
+s_w6a_clone_tmp_end:
+s_w6a_cv_src:      byte "units m; let w6_k = 7; def w6_dbl(x) = x * 2"
+s_w6a_cv_src_end:
+s_w6a_cv_use:      byte "W6Copied = box(w6_dbl(w6_k), 1, 1)"
+s_w6a_cv_use_end:
+
+s_pass: byte "PASS: test_eval (Regigigas script units/let/_tmp/pipelines/?observe/?lint/?clearance + strict rollback + P0 relet/truncated + parens/sci/dotted/hex/seg/axis/fill/swirl/uv + M1C dimless/named/math/pbr/rollback/40parts/560evals + W4B dim-units/deg-rad/+fn/100vars/del/seams/at-bool/?section/?features/snapshot + W5C flange-g7/pipe/gear/revolve/extrude2d/loft/def-macros/sdf.*/sdf_union-cut-onion/mirror-y/bend/array3d + W6A section-boundary/L-sym/uv-repeat/strict-parse/committed-restore/copy-vars)\n"
 s_pass_end:
 
 emit def.rodata
@@ -2782,6 +3527,7 @@ rw_start:
 region bss, address=rw_start
 g_store:   reserve store.Store, align=64
 g_sess:    reserve ev.EvalSession, align=8
+g_sess2:   reserve ev.EvalSession, align=8
 g_tx:      reserve store.StoreTx, align=8
 g_out_bb:  reserve bb.ByteBuf, align=8
 g_out_buf: reserve u8[8192], align=16

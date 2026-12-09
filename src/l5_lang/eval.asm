@@ -55,6 +55,10 @@ F64_099             = 0x3FEFAE147AE147AE    // 0.99
 F64_NEG_099         = 0xBFEFAE147AE147AE    // -0.99
 F64_1E_4            = 0x3F1A36E2EB1C432D    // 1e-4
 F64_1E_5            = 0x3EE4F8B588E368F1    // 1e-5
+F64_1E_7            = 0x3E7AD7F29ABCAF48    // 1e-7
+F64_1E_8            = 0x3E45798EE2308C3A    // 1e-8
+F64_1E_9            = 0x3E112E0BE826D695    // 1e-9
+F64_THREE           = 0x4008000000000000    // 3.0
 F64_65535           = 0x40EFFFE000000000    // 65535.0
 F64_255             = 0x406FE00000000000    // 255.0
 
@@ -210,6 +214,22 @@ contract session_restore
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 256
+	stack_net 0
+end
+
+contract session_mark_committed
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+
+contract session_copy_vars
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 320
 	stack_net 0
 end
 
@@ -1872,6 +1892,7 @@ session_snapshot:
 
 // session_restore(arg0=*EvalSession) -> ret0=REGI_OK
 // Restores snapshotted unit_scale, var_count, vars[0..var_count], and reclaims uncommitted meshes.
+// Committed meshes (MESH_FLAG_COMMITTED) are NEVER reclaimed and are compacted cleanly in alloc_ptr.
 align 4
 session_restore:
 	do
@@ -1879,24 +1900,28 @@ session_restore:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, align 16
-			let sess @ abi.s0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			let sess @ abi.s0, idx @ abi.s1, snap_ac @ abi.s2
 			sess = a0
 			t0 = mem32[sess + EvalSession.snap_valid]
 			if t0 ~= 0 then
-				// Reclaim uncommitted meshes allocated since session_snapshot
-				t0 = mem32[sess + EvalSession.alloc_count]
-				t1 = mem32[sess + EvalSession.snap_alloc_count]
-				while t0 >u t1 do
-					t0 -= 1
+				// Reclaim uncommitted meshes allocated since session_snapshot; keep committed meshes intact!
+				idx = mem32[sess + EvalSession.alloc_count]
+				snap_ac = mem32[sess + EvalSession.snap_alloc_count]
+				while idx >u snap_ac do
+					idx -= 1
 					a0 = mem64[sess + EvalSession.alloc_ptr]
-					a1 = t0
+					a1 = idx
 					a1 <<= 3
 					a1 = mem64[a0 + a1]
-					a0 = sess
-					invoke _eval_reclaim_mesh
-					t0 = mem32[sess + EvalSession.alloc_count]
-					t1 = mem32[sess + EvalSession.snap_alloc_count]
+					if a1 ~= 0 then
+						t0 = mem32[a1 + abi0.EditMesh.flags]
+						t0 &= abi0.MESH_FLAG_COMMITTED
+						if t0 == 0 then
+							a0 = sess
+							invoke _eval_reclaim_mesh
+						end
+					end
 				end
 
 				t0 = 0
@@ -1926,6 +1951,252 @@ session_restore:
 				mem32[sess + EvalSession.snap_valid] = t0:32
 			end
 			r0 = abi0.REGI_OK
+		end
+		ret
+	end
+
+// session_mark_committed(arg0=*Revision)
+// Walks all records in rev's 2-level radix trie and sets EditMesh.flags |= MESH_FLAG_COMMITTED
+// on every mesh payload so session_restore will never reclaim committed revision meshes.
+align 4
+session_mark_committed:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			let root @ abi.s0, i0 @ abi.s1
+			if a0 ~= 0 then
+				root = mem64[a0 + abi0.Revision.root_trie_ptr]
+				if root ~= 0 then
+					i0 = 0
+					while i0 <u 64 do
+						t1 = i0
+						t1 <<= 3
+						t1 += root
+						a1 = mem64[t1 + store.TrieNode.entries]
+						if a1 ~= 0 then
+							a2 = 0
+							while a2 <u 64 do
+								t0 = a2
+								t0 <<= 3
+								t0 += a1
+								t0 = mem64[t0 + store.TrieNode.entries]
+								if t0 ~= 0 then
+									t1 = mem64[t0 + store.RecordChunk.rec + abi0.Record.handle]
+									t1 >>= 24
+									t1 &= 0xFF
+									if t1 == abi0.Kind.MESH then
+										t0 = mem64[t0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+										if t0 ~= 0 then
+											t1 = mem32[t0 + abi0.EditMesh.flags]
+											t1 |= abi0.MESH_FLAG_COMMITTED
+											mem32[t0 + abi0.EditMesh.flags] = t1:32
+										end
+									end
+								end
+								a2 += 1
+							end
+						end
+						i0 += 1
+					end
+				end
+			end
+		end
+		ret
+	end
+
+// session_copy_vars(arg0=*EvalSession dst, arg1=*EvalSession src) -> ret0=REGI_OK | REGI_ERR_OOM
+// Copies unit_scale, scalar vars, and macro definitions from src to dst so callers (e.g. mcp.asm)
+// can run staged transactions in an isolated EvalSession cleanly.
+align 4
+session_copy_vars:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ncap: u64, nsz: u64, np: u64, rc: i64), align 16
+			let dst @ abi.s0, src @ abi.s1, smt @ abi.s2, dmt @ abi.s3, scnt @ abi.s4
+			dst = a0
+			src = a1
+			t0 = abi0.REGI_OK
+			mem64[stack + frame.rc] = t0
+
+			if dst ~= src then
+				// 1. Copy active unit scale
+				t0 = mem64[src + EvalSession.unit_scale]
+				mem64[dst + EvalSession.unit_scale] = t0
+
+				// 2. Copy scalar variables (grow dst.vars_ptr if needed)
+				scnt = mem32[src + EvalSession.var_count]
+				t0 = mem64[dst + EvalSession.var_cap]
+				while t0 <u scnt do
+					a0 = dst
+					invoke _eval_grow_vars
+					if r0 ~= abi0.REGI_OK then
+						mem64[stack + frame.rc] = r0
+						break
+					end
+					t0 = mem64[dst + EvalSession.var_cap]
+				end
+
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					mem32[dst + EvalSession.var_count] = scnt:32
+					if scnt >u 0 then
+						a2 = scnt
+						a2 <<= 5
+						t1 = scnt
+						t1 <<= 4
+						a2 += t1
+						a0 = mem64[dst + EvalSession.vars_ptr]
+						a1 = mem64[src + EvalSession.vars_ptr]
+						invoke mem.copy
+					end
+
+					// 3. Copy macros (lazy EvalMacroTable + entries + body arena)
+					smt = mem64[src + EvalSession.macros_ptr]
+					if smt == 0 then
+						dmt = mem64[dst + EvalSession.macros_ptr]
+						if dmt ~= 0 then
+							t0 = 0
+							mem64[dmt + EvalMacroTable.count] = t0
+							mem64[dmt + EvalMacroTable.arena_used] = t0
+						end
+					else
+						scnt = mem64[smt + EvalMacroTable.count]
+						if scnt == 0 then
+							dmt = mem64[dst + EvalSession.macros_ptr]
+							if dmt ~= 0 then
+								t0 = 0
+								mem64[dmt + EvalMacroTable.count] = t0
+								mem64[dmt + EvalMacroTable.arena_used] = t0
+							end
+						else
+							dmt = mem64[dst + EvalSession.macros_ptr]
+							if dmt == 0 then
+								movi @a0, 4096
+								invoke vm.alloc_rw
+								if r0 == 0 then
+									t0 = abi0.REGI_ERR_OOM
+									mem64[stack + frame.rc] = t0
+								else
+									dmt = r0
+									mem64[dst + EvalSession.macros_ptr] = dmt
+								end
+							end
+
+							t0 = mem64[stack + frame.rc]
+							if t0 == 0 then
+								// Ensure dst entries capacity >= scnt
+								t1 = mem64[dmt + EvalMacroTable.entries_cap]
+								if t1 <u scnt then
+									t0 = scnt
+									if t0 <u EVAL_INIT_MACROS then
+										t0 = EVAL_INIT_MACROS
+									end
+									mem64[stack + frame.ncap] = t0
+									a0 = t0
+									a1 = EvalMacro.SIZE
+									a0 *= a1
+									a0 += 4095
+									movi @a1, 0xFFFFFFFFFFFFF000
+									a0 &= a1
+									mem64[stack + frame.nsz] = a0
+									invoke vm.alloc_rw
+									if r0 == 0 then
+										t0 = abi0.REGI_ERR_OOM
+										mem64[stack + frame.rc] = t0
+									else
+										mem64[stack + frame.np] = r0
+										a0 = mem64[dmt + EvalMacroTable.entries_ptr]
+										a1 = mem64[dmt + EvalMacroTable.entries_msz]
+										if a0 ~= 0 then
+											if a1 ~= 0 then
+												invoke vm.free
+											end
+										end
+										t0 = mem64[stack + frame.np]
+										mem64[dmt + EvalMacroTable.entries_ptr] = t0
+										t0 = mem64[stack + frame.ncap]
+										mem64[dmt + EvalMacroTable.entries_cap] = t0
+										t0 = mem64[stack + frame.nsz]
+										mem64[dmt + EvalMacroTable.entries_msz] = t0
+									end
+								end
+							end
+
+							t0 = mem64[stack + frame.rc]
+							if t0 == 0 then
+								// Ensure dst arena capacity >= smt.arena_used (and non-null)
+								t0 = mem64[smt + EvalMacroTable.arena_used]
+								t1 = mem64[dmt + EvalMacroTable.arena_cap]
+								a0 = mem64[dmt + EvalMacroTable.arena_ptr]
+								a1 = 0
+								if a0 == 0 then
+									a1 = 1
+								elseif t1 <u t0 then
+									a1 = 1
+								end
+								if a1 ~= 0 then
+									a0 = t0
+									a0 += 4095
+									movi @a1, 0xFFFFFFFFFFFFF000
+									a0 &= a1
+									if a0 == 0 then
+										movi @a0, 4096
+									end
+									mem64[stack + frame.nsz] = a0
+									invoke vm.alloc_rw
+									if r0 == 0 then
+										t0 = abi0.REGI_ERR_OOM
+										mem64[stack + frame.rc] = t0
+									else
+										mem64[stack + frame.np] = r0
+										a0 = mem64[dmt + EvalMacroTable.arena_ptr]
+										a1 = mem64[dmt + EvalMacroTable.arena_cap]
+										if a0 ~= 0 then
+											if a1 ~= 0 then
+												invoke vm.free
+											end
+										end
+										t0 = mem64[stack + frame.np]
+										mem64[dmt + EvalMacroTable.arena_ptr] = t0
+										t0 = mem64[stack + frame.nsz]
+										mem64[dmt + EvalMacroTable.arena_cap] = t0
+									end
+								end
+							end
+
+							t0 = mem64[stack + frame.rc]
+							if t0 == 0 then
+								a0 = mem64[dmt + EvalMacroTable.entries_ptr]
+								a1 = mem64[smt + EvalMacroTable.entries_ptr]
+								a2 = scnt
+								t1 = EvalMacro.SIZE
+								a2 *= t1
+								invoke mem.copy
+
+								a2 = mem64[smt + EvalMacroTable.arena_used]
+								if a2 >u 0 then
+									a0 = mem64[dmt + EvalMacroTable.arena_ptr]
+									a1 = mem64[smt + EvalMacroTable.arena_ptr]
+									invoke mem.copy
+								end
+
+								mem64[dmt + EvalMacroTable.count] = scnt
+								t0 = mem64[smt + EvalMacroTable.arena_used]
+								mem64[dmt + EvalMacroTable.arena_used] = t0
+								t0 = 0
+								mem64[dmt + EvalMacroTable.snap_count] = t0
+							end
+						end
+					end
+				end
+			end
+
+			r0 = mem64[stack + frame.rc]
 		end
 		ret
 	end
@@ -4967,6 +5238,48 @@ _eval_try_m5_op:
 										t0 += 1
 										mem64[stack + frame.uv_i] = t0
 										t1 = mem64[stack + frame.v0]
+									end
+
+									// Free previous unshared, uncommitted MeshExtra before overwriting name_off
+									t0 = mem32[mp + abi0.EditMesh.flags]
+									t1 = t0
+									t1 &= abi0.MESH_FLAG_HAS_EXTRA
+									if t1 ~= 0 then
+										t1 = t0
+										t1 &= abi0.MESH_FLAG_COMMITTED
+										if t1 == 0 then
+											a3 = mem64[mp + abi0.EditMesh.name_off]
+											if a3 ~= 0 then
+												a0 = mem64[sess + EvalSession.alloc_ptr]
+												if a0 ~= 0 then
+													t1 = mem32[sess + EvalSession.alloc_count]
+													t0 = 0
+													while t0 <u t1 do
+														a1 = t0
+														a1 <<= 3
+														a1 = mem64[a0 + a1]
+														if a1 ~= 0 then
+															if a1 ~= mp then
+																a2 = mem32[a1 + abi0.EditMesh.flags]
+																a2 &= abi0.MESH_FLAG_HAS_EXTRA
+																if a2 ~= 0 then
+																	a2 = mem64[a1 + abi0.EditMesh.name_off]
+																	if a2 == a3 then
+																		a3 = 0
+																		break
+																	end
+																end
+															end
+														end
+														t0 += 1
+													end
+												end
+												if a3 ~= 0 then
+													a0 = a3
+													invoke _eval_free_extra
+												end
+											end
+										end
 									end
 
 									a0 = mem64[stack + frame.ex_p]
@@ -8950,98 +9263,102 @@ _eval_prim_or_ident:
 									invoke _cur_skip_ws
 									t0 = mem64[curp + EvalCur.pos]
 									t1 = mem64[curp + EvalCur.len]
+									a1 = 0
 									if t0 <u t1 then
 										a0 = mem64[curp + EvalCur.src]
 										a1 = mem8[a0 + t0]
-										if a1 == ')' then
-											t0 += 1
-											mem64[curp + EvalCur.pos] = t0
-										end
 									end
-									a1 = mem64[curp + EvalCur.src]
-									t0 = mem64[stack + frame.tmp_a]
-									a1 += t0
-									a2 = mem64[stack + frame.tmp_b]
-									t0 = 0
-									if a2 >=u 4 then
-										t1 = a1
-										t1 += a2
-										t1 -= 4
-										a0 = mem8[t1 + 0]
-										if a0 == '.' then
-											a0 = mem8[t1 + 1]
-											a0 |= 0x20
-											if a0 == 'o' then
-												a0 = mem8[t1 + 2]
-												a0 |= 0x20
-												if a0 == 'b' then
-													a0 = mem8[t1 + 3]
-													a0 |= 0x20
-													if a0 == 'j' then
-														t0 = 1
-													end
-												end
-											elseif a0 == 's' then
-												a0 = mem8[t1 + 2]
-												a0 |= 0x20
-												if a0 == 't' then
-													a0 = mem8[t1 + 3]
-													a0 |= 0x20
-													if a0 == 'l' then
-														t0 = 2
-													end
-												end
-											end
-										end
-									end
-									if t0 == 0 then
-										movi @a0, sys.AT_FDCWD
-										a3 = mp
-										invoke iglb.load_file_jailed
-										if r0 ~= 0 then
-											mem64[stack + frame.status] = r0
-											t0 = 2
-											mem64[stack + frame.ekind] = t0
-										end
+									if a1 ~= ')' then
+										t0 = abi0.REGI_ERR_PARSE
+										mem64[stack + frame.status] = t0
 									else
-										mem64[stack + frame.arg_v0] = t0
-										movi @a0, sys.AT_FDCWD
-										movi @a3, 67108864
-										addr_stack @a4, frame.io_len
-										addr_stack @a5, frame.io_msz
-										invoke iou.read_file_jailed
-										if r0 == 0 then
-											t0 = abi0.REGI_ERR_IO
-											mem64[stack + frame.status] = t0
-											t0 = 2
-											mem64[stack + frame.ekind] = t0
-										else
-											mem64[stack + frame.io_p] = r0
-											a0 := r0
-											a1 = mem64[stack + frame.io_len]
-											a2 = mp
-											t0 = mem64[stack + frame.arg_v0]
-											if t0 == 1 then
-												invoke imesh.import_obj
-											else
-												invoke imesh.import_stl
+										t0 += 1
+										mem64[curp + EvalCur.pos] = t0
+										a1 = mem64[curp + EvalCur.src]
+										t0 = mem64[stack + frame.tmp_a]
+										a1 += t0
+										a2 = mem64[stack + frame.tmp_b]
+										t0 = 0
+										if a2 >=u 4 then
+											t1 = a1
+											t1 += a2
+											t1 -= 4
+											a0 = mem8[t1 + 0]
+											if a0 == '.' then
+												a0 = mem8[t1 + 1]
+												a0 |= 0x20
+												if a0 == 'o' then
+													a0 = mem8[t1 + 2]
+													a0 |= 0x20
+													if a0 == 'b' then
+														a0 = mem8[t1 + 3]
+														a0 |= 0x20
+														if a0 == 'j' then
+															t0 = 1
+														end
+													end
+												elseif a0 == 's' then
+													a0 = mem8[t1 + 2]
+													a0 |= 0x20
+													if a0 == 't' then
+														a0 = mem8[t1 + 3]
+														a0 |= 0x20
+														if a0 == 'l' then
+															t0 = 2
+														end
+													end
+												end
 											end
-											mem64[stack + frame.arg_v1] = r0
-											a0 = mem64[stack + frame.io_p]
-											a1 = mem64[stack + frame.io_msz]
-											invoke vm.free
-											r0 = mem64[stack + frame.arg_v1]
-											if r0 ~= abi0.REGI_OK then
+										end
+										if t0 == 0 then
+											movi @a0, sys.AT_FDCWD
+											a3 = mp
+											invoke iglb.load_file_jailed
+											if r0 ~= 0 then
 												mem64[stack + frame.status] = r0
 												t0 = 2
 												mem64[stack + frame.ekind] = t0
 											end
+										else
+											mem64[stack + frame.arg_v0] = t0
+											movi @a0, sys.AT_FDCWD
+											movi @a3, 67108864
+											addr_stack @a4, frame.io_len
+											addr_stack @a5, frame.io_msz
+											invoke iou.read_file_jailed
+											if r0 == 0 then
+												t0 = abi0.REGI_ERR_IO
+												mem64[stack + frame.status] = t0
+												t0 = 2
+												mem64[stack + frame.ekind] = t0
+											else
+												mem64[stack + frame.io_p] = r0
+												a0 := r0
+												a1 = mem64[stack + frame.io_len]
+												a2 = mp
+												t0 = mem64[stack + frame.arg_v0]
+												if t0 == 1 then
+													invoke imesh.import_obj
+												else
+													invoke imesh.import_stl
+												end
+												mem64[stack + frame.arg_v1] = r0
+												a0 = mem64[stack + frame.io_p]
+												a1 = mem64[stack + frame.io_msz]
+												invoke vm.free
+												r0 = mem64[stack + frame.arg_v1]
+												if r0 ~= abi0.REGI_OK then
+													mem64[stack + frame.status] = r0
+													t0 = 2
+													mem64[stack + frame.ekind] = t0
+												end
+											end
 										end
-									end
-									t0 = mem64[stack + frame.status]
-									if t0 == 0 then
-										t0 = abi0.MeshIntent.GENERAL
-										mem64[intentp] = t0
+										t0 = mem64[stack + frame.status]
+										if t0 == 0 then
+											t0 = abi0.MeshIntent.GENERAL
+											mem64[intentp] = t0
+										end
 									end
 								end
 							end
@@ -9638,6 +9955,12 @@ _eval_prim_or_ident:
 							mem64[stack + frame.status] = r0
 							t0 = 2
 							mem64[stack + frame.ekind] = t0
+						else
+							// Freshly cloned mesh is NOT committed yet!
+							t0 = mem32[mp + abi0.EditMesh.flags]
+							movi @t1, 0xFFFFFFFB        // clear MESH_FLAG_COMMITTED
+							t0 &= t1
+							mem32[mp + abi0.EditMesh.flags] = t0:32
 						end
 					end
 				end
@@ -11513,186 +11836,202 @@ _eval_csg_op:
 											end
 										end
 									else
-										// Explicit point list: rewind to tuple_pos and loop over (x, y, z) until ']'
+										// Explicit point list: rewind to tuple_pos; empty '[]' or comma-separated '(x,y,z)' tuples with NO trailing comma
 										t0 = mem64[stack + frame.tuple_pos]
 										mem64[curp + EvalCur.pos] = t0
-										repeat
-											a0 = curp
-											invoke _cur_skip_ws
-											t0 = mem64[curp + EvalCur.pos]
-											t1 = mem64[curp + EvalCur.len]
-											if t0 >=u t1 then
-												t0 = abi0.REGI_ERR_PARSE
-												mem64[stack + frame.status] = t0
-												break
-											end
+										a0 = curp
+										invoke _cur_skip_ws
+										t0 = mem64[curp + EvalCur.pos]
+										t1 = mem64[curp + EvalCur.len]
+										if t0 >=u t1 then
+											t0 = abi0.REGI_ERR_PARSE
+											mem64[stack + frame.status] = t0
+										else
 											a0 = mem64[curp + EvalCur.src]
 											a1 = mem8[a0 + t0]
 											if a1 == ']' then
 												t0 += 1
 												mem64[curp + EvalCur.pos] = t0
-												break
-											end
-											if a1 == ',' then
-												t0 += 1
-												mem64[curp + EvalCur.pos] = t0
-												a0 = curp
-												invoke _cur_skip_ws
-												t0 = mem64[curp + EvalCur.pos]
-												t1 = mem64[curp + EvalCur.len]
-												if t0 >=u t1 then
-													t0 = abi0.REGI_ERR_PARSE
-													mem64[stack + frame.status] = t0
-													break
-												end
-												a0 = mem64[curp + EvalCur.src]
-												a1 = mem8[a0 + t0]
-												if a1 == ']' then
+											else
+												repeat
+													a0 = curp
+													invoke _cur_skip_ws
+													t0 = mem64[curp + EvalCur.pos]
+													t1 = mem64[curp + EvalCur.len]
+													if t0 >=u t1 then
+														t0 = abi0.REGI_ERR_PARSE
+														mem64[stack + frame.status] = t0
+														break
+													end
+													a0 = mem64[curp + EvalCur.src]
+													a1 = mem8[a0 + t0]
+													if a1 ~= '(' then
+														t0 = abi0.REGI_ERR_PARSE
+														mem64[stack + frame.status] = t0
+														break
+													end
 													t0 += 1
 													mem64[curp + EvalCur.pos] = t0
-													break
-												end
-											end
-											if a1 ~= '(' then
-												t0 = abi0.REGI_ERR_PARSE
-												mem64[stack + frame.status] = t0
-												break
-											end
-											t0 += 1
-											mem64[curp + EvalCur.pos] = t0
 
-											a0 = sess
-											a1 = curp
-											invoke _eval_expr_len
-											if r1 ~= 0 then
-												mem64[stack + frame.status] = r1
-												t0 = abi0.REGI_ERR_INVAL
-												if r1 == t0 then
-													t0 = 1
-													mem64[stack + frame.ekind] = t0
-												end
-												break
-											end
-											mem64[stack + frame.px] = r0
+													a0 = sess
+													a1 = curp
+													invoke _eval_expr_len
+													if r1 ~= 0 then
+														mem64[stack + frame.status] = r1
+														t0 = abi0.REGI_ERR_INVAL
+														if r1 == t0 then
+															t0 = 1
+															mem64[stack + frame.ekind] = t0
+														end
+														break
+													end
+													mem64[stack + frame.px] = r0
 
-											a0 = curp
-											invoke _cur_skip_ws
-											t0 = mem64[curp + EvalCur.pos]
-											t1 = mem64[curp + EvalCur.len]
-											a1 = 0
-											if t0 <u t1 then
-												a0 = mem64[curp + EvalCur.src]
-												a1 = mem8[a0 + t0]
-											end
-											if a1 ~= ',' then
-												t0 = abi0.REGI_ERR_PARSE
-												mem64[stack + frame.status] = t0
-												break
-											end
-											t0 += 1
-											mem64[curp + EvalCur.pos] = t0
+													a0 = curp
+													invoke _cur_skip_ws
+													t0 = mem64[curp + EvalCur.pos]
+													t1 = mem64[curp + EvalCur.len]
+													a1 = 0
+													if t0 <u t1 then
+														a0 = mem64[curp + EvalCur.src]
+														a1 = mem8[a0 + t0]
+													end
+													if a1 ~= ',' then
+														t0 = abi0.REGI_ERR_PARSE
+														mem64[stack + frame.status] = t0
+														break
+													end
+													t0 += 1
+													mem64[curp + EvalCur.pos] = t0
 
-											a0 = sess
-											a1 = curp
-											invoke _eval_expr_len
-											if r1 ~= 0 then
-												mem64[stack + frame.status] = r1
-												t0 = abi0.REGI_ERR_INVAL
-												if r1 == t0 then
-													t0 = 1
-													mem64[stack + frame.ekind] = t0
-												end
-												break
-											end
-											mem64[stack + frame.py] = r0
+													a0 = sess
+													a1 = curp
+													invoke _eval_expr_len
+													if r1 ~= 0 then
+														mem64[stack + frame.status] = r1
+														t0 = abi0.REGI_ERR_INVAL
+														if r1 == t0 then
+															t0 = 1
+															mem64[stack + frame.ekind] = t0
+														end
+														break
+													end
+													mem64[stack + frame.py] = r0
 
-											a0 = curp
-											invoke _cur_skip_ws
-											t0 = mem64[curp + EvalCur.pos]
-											t1 = mem64[curp + EvalCur.len]
-											a1 = 0
-											if t0 <u t1 then
-												a0 = mem64[curp + EvalCur.src]
-												a1 = mem8[a0 + t0]
-											end
-											if a1 ~= ',' then
-												t0 = abi0.REGI_ERR_PARSE
-												mem64[stack + frame.status] = t0
-												break
-											end
-											t0 += 1
-											mem64[curp + EvalCur.pos] = t0
+													a0 = curp
+													invoke _cur_skip_ws
+													t0 = mem64[curp + EvalCur.pos]
+													t1 = mem64[curp + EvalCur.len]
+													a1 = 0
+													if t0 <u t1 then
+														a0 = mem64[curp + EvalCur.src]
+														a1 = mem8[a0 + t0]
+													end
+													if a1 ~= ',' then
+														t0 = abi0.REGI_ERR_PARSE
+														mem64[stack + frame.status] = t0
+														break
+													end
+													t0 += 1
+													mem64[curp + EvalCur.pos] = t0
 
-											a0 = sess
-											a1 = curp
-											invoke _eval_expr_len
-											if r1 ~= 0 then
-												mem64[stack + frame.status] = r1
-												t0 = abi0.REGI_ERR_INVAL
-												if r1 == t0 then
-													t0 = 1
-													mem64[stack + frame.ekind] = t0
-												end
-												break
+													a0 = sess
+													a1 = curp
+													invoke _eval_expr_len
+													if r1 ~= 0 then
+														mem64[stack + frame.status] = r1
+														t0 = abi0.REGI_ERR_INVAL
+														if r1 == t0 then
+															t0 = 1
+															mem64[stack + frame.ekind] = t0
+														end
+														break
+													end
+													mem64[stack + frame.pz] = r0
+
+													a0 = curp
+													invoke _cur_skip_ws
+													t0 = mem64[curp + EvalCur.pos]
+													t1 = mem64[curp + EvalCur.len]
+													a1 = 0
+													if t0 <u t1 then
+														a0 = mem64[curp + EvalCur.src]
+														a1 = mem8[a0 + t0]
+													end
+													if a1 ~= ')' then
+														t0 = abi0.REGI_ERR_PARSE
+														mem64[stack + frame.status] = t0
+														break
+													end
+													t0 += 1
+													mem64[curp + EvalCur.pos] = t0
+
+													addr_stack @a0, frame.tool_copy
+													a1 = tool_mp
+													invoke em.clone
+													if r0 ~= abi0.REGI_OK then
+														mem64[stack + frame.status] = r0
+														t0 = 2
+														mem64[stack + frame.ekind] = t0
+														break
+													end
+													addr_stack @a0, frame.tool_copy
+													a1 = mem64[stack + frame.px]
+													a2 = mem64[stack + frame.py]
+													a3 = mem64[stack + frame.pz]
+													invoke em.move
+
+													a0 = mp
+													addr_stack @a1, frame.tool_copy
+													a2 = mem64[stack + frame.op]
+													addr_stack @a3, frame.tmp_mesh
+													invoke csg.boolean
+													mem64[stack + frame.status] = r0
+
+													addr_stack @a0, frame.tool_copy
+													invoke em.free
+
+													t0 = mem64[stack + frame.status]
+													if t0 ~= abi0.REGI_OK then
+														t0 = 2
+														mem64[stack + frame.ekind] = t0
+														break
+													end
+
+													a0 = mp
+													invoke em.free
+													a0 = mp
+													addr_stack @a1, frame.tmp_mesh
+													a2 = abi0.EditMesh.SIZE
+													invoke mem.copy
+
+													// Strictly require ',' (followed by another '(') or ']' after each tuple
+													a0 = curp
+													invoke _cur_skip_ws
+													t0 = mem64[curp + EvalCur.pos]
+													t1 = mem64[curp + EvalCur.len]
+													if t0 >=u t1 then
+														t0 = abi0.REGI_ERR_PARSE
+														mem64[stack + frame.status] = t0
+														break
+													end
+													a0 = mem64[curp + EvalCur.src]
+													a1 = mem8[a0 + t0]
+													if a1 == ']' then
+														t0 += 1
+														mem64[curp + EvalCur.pos] = t0
+														break
+													elseif a1 == ',' then
+														t0 += 1
+														mem64[curp + EvalCur.pos] = t0
+													else
+														t0 = abi0.REGI_ERR_PARSE
+														mem64[stack + frame.status] = t0
+														break
+													end
+												until curp == 0
 											end
-											mem64[stack + frame.pz] = r0
-
-											a0 = curp
-											invoke _cur_skip_ws
-											t0 = mem64[curp + EvalCur.pos]
-											t1 = mem64[curp + EvalCur.len]
-											a1 = 0
-											if t0 <u t1 then
-												a0 = mem64[curp + EvalCur.src]
-												a1 = mem8[a0 + t0]
-											end
-											if a1 ~= ')' then
-												t0 = abi0.REGI_ERR_PARSE
-												mem64[stack + frame.status] = t0
-												break
-											end
-											t0 += 1
-											mem64[curp + EvalCur.pos] = t0
-
-											addr_stack @a0, frame.tool_copy
-											a1 = tool_mp
-											invoke em.clone
-											if r0 ~= abi0.REGI_OK then
-												mem64[stack + frame.status] = r0
-												t0 = 2
-												mem64[stack + frame.ekind] = t0
-												break
-											end
-											addr_stack @a0, frame.tool_copy
-											a1 = mem64[stack + frame.px]
-											a2 = mem64[stack + frame.py]
-											a3 = mem64[stack + frame.pz]
-											invoke em.move
-
-											a0 = mp
-											addr_stack @a1, frame.tool_copy
-											a2 = mem64[stack + frame.op]
-											addr_stack @a3, frame.tmp_mesh
-											invoke csg.boolean
-											mem64[stack + frame.status] = r0
-
-											addr_stack @a0, frame.tool_copy
-											invoke em.free
-
-											t0 = mem64[stack + frame.status]
-											if t0 ~= abi0.REGI_OK then
-												t0 = 2
-												mem64[stack + frame.ekind] = t0
-												break
-											end
-
-											a0 = mp
-											invoke em.free
-											a0 = mp
-											addr_stack @a1, frame.tmp_mesh
-											a2 = abi0.EditMesh.SIZE
-											invoke mem.copy
-										until curp == 0
+										end
 									end
 								end
 							end
@@ -12040,7 +12379,7 @@ _eval_query_section:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(name_p: u64, name_l: u64, z_val: u64, outb: u64, seg_buf: u64, seg_sz: u64, vis_p: u64, seg_n: u64, area2: u64, perim: u64, loops: u64, px: u64, py: u64, qx: u64, qy: u64, has_p: u64, has_q: u64, ei: u64, va: u64, vb: u64, da: u64, db: u64, a_blw: u64, b_blw: u64, tt: u64, ix: u64, iy: u64, cur_x: u64, cur_y: u64, st_x: u64, st_y: u64, step: u64, j: u64, found: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(name_p: u64, name_l: u64, z_val: u64, outb: u64, seg_buf: u64, seg_sz: u64, vis_p: u64, seg_n: u64, area2: u64, perim: u64, loops: u64, px: u64, py: u64, qx: u64, qy: u64, has_p: u64, has_q: u64, ei: u64, va: u64, vb: u64, da: u64, db: u64, a_blw: u64, b_blw: u64, tt: u64, ix: u64, iy: u64, cur_x: u64, cur_y: u64, st_x: u64, st_y: u64, step: u64, j: u64, found: u64, best_j: i64, best_d: u64, zmin: u64, zmax: u64, dz: u64, z_eff: u64, vc: u64, do_slice: u64, coplanar: u64), align 16
 			let mp @ abi.s0, tc @ abi.s1, ti @ abi.s2, sptr @ abi.s3, res @ abi.s4
 			mp = a0
 			mem64[stack + frame.name_p] = a1
@@ -12049,6 +12388,8 @@ _eval_query_section:
 			mem64[stack + frame.outb] = a4
 
 			tc = mem32[mp + abi0.EditMesh.tri_count]
+			t0 = mem32[mp + abi0.EditMesh.vert_count]
+			mem64[stack + frame.vc] = t0
 			t0 = 0
 			mem64[stack + frame.seg_buf] = t0
 			mem64[stack + frame.seg_sz] = t0
@@ -12057,9 +12398,156 @@ _eval_query_section:
 			mem64[stack + frame.area2] = t0
 			mem64[stack + frame.perim] = t0
 			mem64[stack + frame.loops] = t0
+			mem64[stack + frame.do_slice] = t0
 			res = abi0.REGI_OK
 
+			// 1. Compute mesh AABB [zmin, zmax] and determine safe z_eff strictly off coplanar horizontal faces
+			t0 = mem64[stack + frame.vc]
 			if tc >u 0 then
+				if t0 >u 0 then
+					a0 = mem64[mp + abi0.EditMesh.verts_z]
+					t1 = mem64[a0]
+					mem64[stack + frame.zmin] = t1
+					mem64[stack + frame.zmax] = t1
+					ti = 1
+					while ti <u t0 do
+						a1 = ti
+						a1 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_z]
+						a0 = mem64[a0 + a1]
+						mem64[stack + frame.tt] = a0
+						a1 = mem64[stack + frame.zmin]
+						invoke fm.min
+						mem64[stack + frame.zmin] = r0
+						a0 = mem64[stack + frame.tt]
+						a1 = mem64[stack + frame.zmax]
+						invoke fm.max
+						mem64[stack + frame.zmax] = r0
+						ti += 1
+						t0 = mem64[stack + frame.vc]
+					end
+
+					a0 = mem64[stack + frame.zmax]
+					a1 = mem64[stack + frame.zmin]
+					invoke fm.sub
+					mem64[stack + frame.dz] = r0
+					a0 := r0
+					movi @a1, fm.F64_EPS
+					invoke fm.cmp_gt
+					if r0 ~= 0 then
+						// Check z_val in [zmin - 1e-9, zmax + 1e-9]
+						a0 = mem64[stack + frame.zmin]
+						movi @a1, F64_1E_9
+						invoke fm.sub
+						a1 := r0
+						a0 = mem64[stack + frame.z_val]
+						invoke fm.cmp_lt
+						if r0 == 0 then
+							a0 = mem64[stack + frame.zmax]
+							movi @a1, F64_1E_9
+							invoke fm.add
+							a1 := r0
+							a0 = mem64[stack + frame.z_val]
+							invoke fm.cmp_gt
+							if r0 == 0 then
+								t0 = 1
+								mem64[stack + frame.do_slice] = t0
+
+								// Compute z_eff nudged off zmin, zmax, and any coplanar interior vertex Z
+								a0 = mem64[stack + frame.z_val]
+								a1 = mem64[stack + frame.zmin]
+								invoke fm.sub
+								a0 := r0
+								invoke fm.abs
+								a0 := r0
+								movi @a1, F64_1E_9
+								invoke fm.cmp_le
+								if r0 ~= 0 then
+									a0 = mem64[stack + frame.dz]
+									movi @a1, F64_1E_7
+									invoke fm.mul
+									a1 := r0
+									a0 = mem64[stack + frame.zmin]
+									invoke fm.add
+									mem64[stack + frame.z_eff] = r0
+								else
+									a0 = mem64[stack + frame.z_val]
+									a1 = mem64[stack + frame.zmax]
+									invoke fm.sub
+									a0 := r0
+									invoke fm.abs
+									a0 := r0
+									movi @a1, F64_1E_9
+									invoke fm.cmp_le
+									if r0 ~= 0 then
+										a0 = mem64[stack + frame.dz]
+										movi @a1, F64_1E_7
+										invoke fm.mul
+										a1 := r0
+										a0 = mem64[stack + frame.zmax]
+										invoke fm.sub
+										mem64[stack + frame.z_eff] = r0
+									else
+										t0 = mem64[stack + frame.z_val]
+										mem64[stack + frame.z_eff] = t0
+										ti = 0
+										t0 = mem64[stack + frame.vc]
+										while ti <u t0 do
+											a1 = ti
+											a1 <<= 3
+											a0 = mem64[mp + abi0.EditMesh.verts_z]
+											a0 = mem64[a0 + a1]
+											a1 = mem64[stack + frame.z_val]
+											invoke fm.sub
+											a0 := r0
+											invoke fm.abs
+											a0 := r0
+											movi @a1, F64_1E_9
+											invoke fm.cmp_le
+											if r0 ~= 0 then
+												// Interior vertex at z_val: nudge by +1e-8 * dz clamped inside (zmin, zmax)
+												a0 = mem64[stack + frame.dz]
+												movi @a1, F64_1E_8
+												invoke fm.mul
+												a1 := r0
+												a0 = mem64[stack + frame.z_val]
+												invoke fm.add
+												mem64[stack + frame.z_eff] = r0
+
+												a0 = mem64[stack + frame.dz]
+												movi @a1, F64_1E_7
+												invoke fm.mul
+												mem64[stack + frame.tt] = r0
+												a1 := r0
+												a0 = mem64[stack + frame.zmax]
+												invoke fm.sub
+												a1 := r0
+												a0 = mem64[stack + frame.z_eff]
+												invoke fm.min
+												mem64[stack + frame.z_eff] = r0
+
+												a0 = mem64[stack + frame.zmin]
+												a1 = mem64[stack + frame.tt]
+												invoke fm.add
+												a1 := r0
+												a0 = mem64[stack + frame.z_eff]
+												invoke fm.max
+												mem64[stack + frame.z_eff] = r0
+												break
+											end
+											ti += 1
+											t0 = mem64[stack + frame.vc]
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+
+			t0 = mem64[stack + frame.do_slice]
+			if t0 ~= 0 then
 				// Allocate seg_buf (tc * 32 B) + visited (tc B)
 				t0 = tc
 				t0 <<= 5
@@ -12079,174 +12567,237 @@ _eval_query_section:
 					t0 += r0
 					mem64[stack + frame.vis_p] = t0
 
-					// Slice every triangle against Z = z_val using half-open (d >= 0 vs d < 0)
+					// Slice every non-coplanar triangle against Z = z_eff using half-open (d >= 0 vs d < 0)
 					ti = 0
 					while ti <u tc do
-						t0 = 0
-						mem64[stack + frame.has_p] = t0
-						mem64[stack + frame.has_q] = t0
-						mem64[stack + frame.ei] = t0
-						while t0 <u 3 do
+						// Skip triangle if all 3 vertices lie within 1e-9 of z_eff (coplanar horizontal face)
+						t0 = 1
+						mem64[stack + frame.coplanar] = t0
+						a1 = ti
+						a1 <<= 2
+						a0 = mem64[mp + abi0.EditMesh.tris_i0]
+						a2 = mem32[a0 + a1]
+						a2 <<= 3
+						a0 = mem64[mp + abi0.EditMesh.verts_z]
+						a0 = mem64[a0 + a2]
+						a1 = mem64[stack + frame.z_eff]
+						invoke fm.sub
+						a0 := r0
+						invoke fm.abs
+						a0 := r0
+						movi @a1, F64_1E_9
+						invoke fm.cmp_le
+						if r0 == 0 then
+							t0 = 0
+							mem64[stack + frame.coplanar] = t0
+						else
 							a1 = ti
 							a1 <<= 2
-							if t0 == 0 then
-								a0 = mem64[mp + abi0.EditMesh.tris_i0]
-								a2 = mem32[a0 + a1]
-								a0 = mem64[mp + abi0.EditMesh.tris_i1]
-								a3 = mem32[a0 + a1]
-							elseif t0 == 1 then
-								a0 = mem64[mp + abi0.EditMesh.tris_i1]
-								a2 = mem32[a0 + a1]
-								a0 = mem64[mp + abi0.EditMesh.tris_i2]
-								a3 = mem32[a0 + a1]
-							else
-								a0 = mem64[mp + abi0.EditMesh.tris_i2]
-								a2 = mem32[a0 + a1]
-								a0 = mem64[mp + abi0.EditMesh.tris_i0]
-								a3 = mem32[a0 + a1]
-							end
-							mem64[stack + frame.va] = a2
-							mem64[stack + frame.vb] = a3
-
-							a0 = mem64[mp + abi0.EditMesh.verts_z]
+							a0 = mem64[mp + abi0.EditMesh.tris_i1]
+							a2 = mem32[a0 + a1]
 							a2 <<= 3
-							a0 = mem64[a0 + a2]
-							a1 = mem64[stack + frame.z_val]
-							invoke fm.sub
-							mem64[stack + frame.da] = r0
-							a0 := r0
-							a1 = fm.F64_ZERO
-							invoke fm.cmp_lt
-							mem64[stack + frame.a_blw] = r0
-
 							a0 = mem64[mp + abi0.EditMesh.verts_z]
-							a3 = mem64[stack + frame.vb]
-							a3 <<= 3
-							a0 = mem64[a0 + a3]
-							a1 = mem64[stack + frame.z_val]
+							a0 = mem64[a0 + a2]
+							a1 = mem64[stack + frame.z_eff]
 							invoke fm.sub
-							mem64[stack + frame.db] = r0
 							a0 := r0
-							a1 = fm.F64_ZERO
-							invoke fm.cmp_lt
-							mem64[stack + frame.b_blw] = r0
-
-							t0 = mem64[stack + frame.a_blw]
-							t1 = mem64[stack + frame.b_blw]
-							if t0 ~= t1 then
-								// Edge crosses Z = z_val! t = da / (da - db)
-								a0 = mem64[stack + frame.da]
-								a1 = mem64[stack + frame.db]
+							invoke fm.abs
+							a0 := r0
+							movi @a1, F64_1E_9
+							invoke fm.cmp_le
+							if r0 == 0 then
+								t0 = 0
+								mem64[stack + frame.coplanar] = t0
+							else
+								a1 = ti
+								a1 <<= 2
+								a0 = mem64[mp + abi0.EditMesh.tris_i2]
+								a2 = mem32[a0 + a1]
+								a2 <<= 3
+								a0 = mem64[mp + abi0.EditMesh.verts_z]
+								a0 = mem64[a0 + a2]
+								a1 = mem64[stack + frame.z_eff]
 								invoke fm.sub
-								a1 := r0
-								a0 = mem64[stack + frame.da]
-								invoke fm.div
-								mem64[stack + frame.tt] = r0
-
-								a3 = mem64[mp + abi0.EditMesh.verts_x]
-								a0 = mem64[stack + frame.va]
-								a0 <<= 3
-								a0 = mem64[a3 + a0]
-								a1 = mem64[stack + frame.vb]
-								a1 <<= 3
-								a1 = mem64[a3 + a1]
-								a2 = mem64[stack + frame.tt]
-								invoke fm.lerp
-								mem64[stack + frame.ix] = r0
-
-								a3 = mem64[mp + abi0.EditMesh.verts_y]
-								a0 = mem64[stack + frame.va]
-								a0 <<= 3
-								a0 = mem64[a3 + a0]
-								a1 = mem64[stack + frame.vb]
-								a1 <<= 3
-								a1 = mem64[a3 + a1]
-								a2 = mem64[stack + frame.tt]
-								invoke fm.lerp
-								mem64[stack + frame.iy] = r0
-
-								t0 = mem64[stack + frame.a_blw]
-								if t0 == 0 then
-									// above -> below: oriented segment START P
-									t1 = mem64[stack + frame.ix]
-									mem64[stack + frame.px] = t1
-									t1 = mem64[stack + frame.iy]
-									mem64[stack + frame.py] = t1
-									t1 = 1
-									mem64[stack + frame.has_p] = t1
-								else
-									// below -> above: oriented segment END Q
-									t1 = mem64[stack + frame.ix]
-									mem64[stack + frame.qx] = t1
-									t1 = mem64[stack + frame.iy]
-									mem64[stack + frame.qy] = t1
-									t1 = 1
-									mem64[stack + frame.has_q] = t1
+								a0 := r0
+								invoke fm.abs
+								a0 := r0
+								movi @a1, F64_1E_9
+								invoke fm.cmp_le
+								if r0 == 0 then
+									t0 = 0
+									mem64[stack + frame.coplanar] = t0
 								end
 							end
-
-							t0 = mem64[stack + frame.ei]
-							t0 += 1
-							mem64[stack + frame.ei] = t0
 						end
 
-						t0 = mem64[stack + frame.has_p]
-						t1 = mem64[stack + frame.has_q]
-						if t0 ~= 0 then
-							if t1 ~= 0 then
-								a0 = mem64[stack + frame.qx]
-								a1 = mem64[stack + frame.px]
-								invoke fm.sub
-								mem64[stack + frame.ix] = r0
-								a0 = mem64[stack + frame.qy]
-								a1 = mem64[stack + frame.py]
-								invoke fm.sub
-								a1 := r0
-								a0 = mem64[stack + frame.ix]
-								invoke fm.hypot
-								mem64[stack + frame.tt] = r0
-								a0 := r0
-								movi @a1, fm.F64_EPS
-								invoke fm.cmp_gt
-								if r0 ~= 0 then
-									// Accumulate perimeter
-									a0 = mem64[stack + frame.perim]
-									a1 = mem64[stack + frame.tt]
-									invoke fm.add
-									mem64[stack + frame.perim] = r0
+						t0 = mem64[stack + frame.coplanar]
+						if t0 == 0 then
+							t0 = 0
+							mem64[stack + frame.has_p] = t0
+							mem64[stack + frame.has_q] = t0
+							mem64[stack + frame.ei] = t0
+							while t0 <u 3 do
+								a1 = ti
+								a1 <<= 2
+								if t0 == 0 then
+									a0 = mem64[mp + abi0.EditMesh.tris_i0]
+									a2 = mem32[a0 + a1]
+									a0 = mem64[mp + abi0.EditMesh.tris_i1]
+									a3 = mem32[a0 + a1]
+								elseif t0 == 1 then
+									a0 = mem64[mp + abi0.EditMesh.tris_i1]
+									a2 = mem32[a0 + a1]
+									a0 = mem64[mp + abi0.EditMesh.tris_i2]
+									a3 = mem32[a0 + a1]
+								else
+									a0 = mem64[mp + abi0.EditMesh.tris_i2]
+									a2 = mem32[a0 + a1]
+									a0 = mem64[mp + abi0.EditMesh.tris_i0]
+									a3 = mem32[a0 + a1]
+								end
+								mem64[stack + frame.va] = a2
+								mem64[stack + frame.vb] = a3
 
-									// Accumulate 2 * signed shoelace area: px*qy - qx*py
-									a0 = mem64[stack + frame.px]
-									a1 = mem64[stack + frame.qy]
-									invoke fm.mul
-									mem64[stack + frame.ix] = r0
-									a0 = mem64[stack + frame.qx]
-									a1 = mem64[stack + frame.py]
-									invoke fm.mul
-									a1 := r0
-									a0 = mem64[stack + frame.ix]
+								a0 = mem64[mp + abi0.EditMesh.verts_z]
+								a2 <<= 3
+								a0 = mem64[a0 + a2]
+								a1 = mem64[stack + frame.z_eff]
+								invoke fm.sub
+								mem64[stack + frame.da] = r0
+								a0 := r0
+								a1 = fm.F64_ZERO
+								invoke fm.cmp_lt
+								mem64[stack + frame.a_blw] = r0
+
+								a0 = mem64[mp + abi0.EditMesh.verts_z]
+								a3 = mem64[stack + frame.vb]
+								a3 <<= 3
+								a0 = mem64[a0 + a3]
+								a1 = mem64[stack + frame.z_eff]
+								invoke fm.sub
+								mem64[stack + frame.db] = r0
+								a0 := r0
+								a1 = fm.F64_ZERO
+								invoke fm.cmp_lt
+								mem64[stack + frame.b_blw] = r0
+
+								t0 = mem64[stack + frame.a_blw]
+								t1 = mem64[stack + frame.b_blw]
+								if t0 ~= t1 then
+									// Edge crosses Z = z_eff! t = da / (da - db)
+									a0 = mem64[stack + frame.da]
+									a1 = mem64[stack + frame.db]
 									invoke fm.sub
 									a1 := r0
-									a0 = mem64[stack + frame.area2]
-									invoke fm.add
-									mem64[stack + frame.area2] = r0
+									a0 = mem64[stack + frame.da]
+									invoke fm.div
+									mem64[stack + frame.tt] = r0
 
-									// Store segment (px, py, qx, qy)
-									t0 = mem64[stack + frame.seg_n]
-									sptr = t0
-									sptr <<= 5
-									a0 = mem64[stack + frame.seg_buf]
-									sptr += a0
-									t1 = mem64[stack + frame.px]
-									mem64[sptr + 0] = t1
-									t1 = mem64[stack + frame.py]
-									mem64[sptr + 8] = t1
-									t1 = mem64[stack + frame.qx]
-									mem64[sptr + 16] = t1
-									t1 = mem64[stack + frame.qy]
-									mem64[sptr + 24] = t1
-									t0 += 1
-									mem64[stack + frame.seg_n] = t0
+									a3 = mem64[mp + abi0.EditMesh.verts_x]
+									a0 = mem64[stack + frame.va]
+									a0 <<= 3
+									a0 = mem64[a3 + a0]
+									a1 = mem64[stack + frame.vb]
+									a1 <<= 3
+									a1 = mem64[a3 + a1]
+									a2 = mem64[stack + frame.tt]
+									invoke fm.lerp
+									mem64[stack + frame.ix] = r0
+
+									a3 = mem64[mp + abi0.EditMesh.verts_y]
+									a0 = mem64[stack + frame.va]
+									a0 <<= 3
+									a0 = mem64[a3 + a0]
+									a1 = mem64[stack + frame.vb]
+									a1 <<= 3
+									a1 = mem64[a3 + a1]
+									a2 = mem64[stack + frame.tt]
+									invoke fm.lerp
+									mem64[stack + frame.iy] = r0
+
+									t0 = mem64[stack + frame.a_blw]
+									if t0 == 0 then
+										// above -> below: oriented segment START P
+										t1 = mem64[stack + frame.ix]
+										mem64[stack + frame.px] = t1
+										t1 = mem64[stack + frame.iy]
+										mem64[stack + frame.py] = t1
+										t1 = 1
+										mem64[stack + frame.has_p] = t1
+									else
+										// below -> above: oriented segment END Q
+										t1 = mem64[stack + frame.ix]
+										mem64[stack + frame.qx] = t1
+										t1 = mem64[stack + frame.iy]
+										mem64[stack + frame.qy] = t1
+										t1 = 1
+										mem64[stack + frame.has_q] = t1
+									end
+								end
+
+								t0 = mem64[stack + frame.ei]
+								t0 += 1
+								mem64[stack + frame.ei] = t0
+							end
+
+							t0 = mem64[stack + frame.has_p]
+							t1 = mem64[stack + frame.has_q]
+							if t0 ~= 0 then
+								if t1 ~= 0 then
+									a0 = mem64[stack + frame.qx]
+									a1 = mem64[stack + frame.px]
+									invoke fm.sub
+									mem64[stack + frame.ix] = r0
+									a0 = mem64[stack + frame.qy]
+									a1 = mem64[stack + frame.py]
+									invoke fm.sub
+									a1 := r0
+									a0 = mem64[stack + frame.ix]
+									invoke fm.hypot
+									mem64[stack + frame.tt] = r0
+									a0 := r0
+									movi @a1, fm.F64_EPS
+									invoke fm.cmp_gt
+									if r0 ~= 0 then
+										// Accumulate perimeter
+										a0 = mem64[stack + frame.perim]
+										a1 = mem64[stack + frame.tt]
+										invoke fm.add
+										mem64[stack + frame.perim] = r0
+
+										// Accumulate 2 * signed shoelace area: px*qy - qx*py
+										a0 = mem64[stack + frame.px]
+										a1 = mem64[stack + frame.qy]
+										invoke fm.mul
+										mem64[stack + frame.ix] = r0
+										a0 = mem64[stack + frame.qx]
+										a1 = mem64[stack + frame.py]
+										invoke fm.mul
+										a1 := r0
+										a0 = mem64[stack + frame.ix]
+										invoke fm.sub
+										a1 := r0
+										a0 = mem64[stack + frame.area2]
+										invoke fm.add
+										mem64[stack + frame.area2] = r0
+
+										// Store segment (px, py, qx, qy)
+										t0 = mem64[stack + frame.seg_n]
+										sptr = t0
+										sptr <<= 5
+										a0 = mem64[stack + frame.seg_buf]
+										sptr += a0
+										t1 = mem64[stack + frame.px]
+										mem64[sptr + 0] = t1
+										t1 = mem64[stack + frame.py]
+										mem64[sptr + 8] = t1
+										t1 = mem64[stack + frame.qx]
+										mem64[sptr + 16] = t1
+										t1 = mem64[stack + frame.qy]
+										mem64[sptr + 24] = t1
+										t0 += 1
+										mem64[stack + frame.seg_n] = t0
+									end
 								end
 							end
 						end
@@ -12254,7 +12805,7 @@ _eval_query_section:
 						ti += 1
 					end
 
-					// Count closed loops via endpoint chaining (tolerance 1e-6 m)
+					// Count closed loops via nearest-endpoint chaining (tol 1e-6 m, min 3 segments per closed loop)
 					ti = 0
 					t1 = mem64[stack + frame.seg_n]
 					while ti <u t1 do
@@ -12279,35 +12830,12 @@ _eval_query_section:
 							t0 = 0
 							mem64[stack + frame.step] = t0
 							while t0 <u t1 do
-								// Check if cur == start (closed loop!)
-								a0 = mem64[stack + frame.cur_x]
-								a1 = mem64[stack + frame.st_x]
-								invoke fm.sub
-								a0 := r0
-								invoke fm.abs
-								a0 := r0
-								movi @a1, UNIT_UM_F64
-								invoke fm.cmp_le
-								if r0 ~= 0 then
-									a0 = mem64[stack + frame.cur_y]
-									a1 = mem64[stack + frame.st_y]
-									invoke fm.sub
-									a0 := r0
-									invoke fm.abs
-									a0 := r0
-									movi @a1, UNIT_UM_F64
-									invoke fm.cmp_le
-									if r0 ~= 0 then
-										t0 = mem64[stack + frame.loops]
-										t0 += 1
-										mem64[stack + frame.loops] = t0
-										break
-									end
-								end
-
-								// Find unvisited segment j whose start matches cur
+								// Find nearest unvisited segment j whose start matches cur within 1e-6 m
+								t0 = -1
+								mem64[stack + frame.best_j] = t0
+								movi @t0, fm.F64_POS_INF
+								mem64[stack + frame.best_d] = t0
 								t0 = 0
-								mem64[stack + frame.found] = t0
 								mem64[stack + frame.j] = t0
 								t1 = mem64[stack + frame.seg_n]
 								while t0 <u t1 do
@@ -12323,6 +12851,7 @@ _eval_query_section:
 										invoke fm.sub
 										a0 := r0
 										invoke fm.abs
+										mem64[stack + frame.ix] = r0
 										a0 := r0
 										movi @a1, UNIT_UM_F64
 										invoke fm.cmp_le
@@ -12332,20 +12861,24 @@ _eval_query_section:
 											invoke fm.sub
 											a0 := r0
 											invoke fm.abs
+											mem64[stack + frame.iy] = r0
 											a0 := r0
 											movi @a1, UNIT_UM_F64
 											invoke fm.cmp_le
 											if r0 ~= 0 then
-												t0 = mem64[stack + frame.j]
-												a0 = mem64[stack + frame.vis_p]
-												a1 = 1
-												mem8[a0 + t0] = a1
-												a0 = mem64[sptr + 16]
-												mem64[stack + frame.cur_x] = a0
-												a0 = mem64[sptr + 24]
-												mem64[stack + frame.cur_y] = a0
-												mem64[stack + frame.found] = a1
-												break
+												a0 = mem64[stack + frame.ix]
+												a1 = mem64[stack + frame.iy]
+												invoke fm.add
+												mem64[stack + frame.tt] = r0
+												a0 := r0
+												a1 = mem64[stack + frame.best_d]
+												invoke fm.cmp_lt
+												if r0 ~= 0 then
+													t0 = mem64[stack + frame.tt]
+													mem64[stack + frame.best_d] = t0
+													t0 = mem64[stack + frame.j]
+													mem64[stack + frame.best_j] = t0
+												end
 											end
 										end
 									end
@@ -12355,10 +12888,68 @@ _eval_query_section:
 									t1 = mem64[stack + frame.seg_n]
 								end
 
+								// Close loop once >= 3 segments chained (step >= 2) and start is within tol & <= nearest unvisited
+								t0 = 0
+								mem64[stack + frame.found] = t0
+								t0 = mem64[stack + frame.step]
+								if t0 >=u 2 then
+									a0 = mem64[stack + frame.cur_x]
+									a1 = mem64[stack + frame.st_x]
+									invoke fm.sub
+									a0 := r0
+									invoke fm.abs
+									mem64[stack + frame.ix] = r0
+									a0 := r0
+									movi @a1, UNIT_UM_F64
+									invoke fm.cmp_le
+									if r0 ~= 0 then
+										a0 = mem64[stack + frame.cur_y]
+										a1 = mem64[stack + frame.st_y]
+										invoke fm.sub
+										a0 := r0
+										invoke fm.abs
+										mem64[stack + frame.iy] = r0
+										a0 := r0
+										movi @a1, UNIT_UM_F64
+										invoke fm.cmp_le
+										if r0 ~= 0 then
+											a0 = mem64[stack + frame.ix]
+											a1 = mem64[stack + frame.iy]
+											invoke fm.add
+											a0 := r0
+											a1 = mem64[stack + frame.best_d]
+											invoke fm.cmp_le
+											if r0 ~= 0 then
+												t0 = mem64[stack + frame.loops]
+												t0 += 1
+												mem64[stack + frame.loops] = t0
+												t0 = 1
+												mem64[stack + frame.found] = t0
+											end
+										end
+									end
+								end
+
 								t0 = mem64[stack + frame.found]
-								if t0 == 0 then
+								if t0 ~= 0 then
 									break
 								end
+
+								t0 = mem64[stack + frame.best_j]
+								if t0 <s 0 then
+									break
+								end
+								a0 = mem64[stack + frame.vis_p]
+								a1 = 1
+								mem8[a0 + t0] = a1
+								sptr = t0
+								sptr <<= 5
+								a0 = mem64[stack + frame.seg_buf]
+								sptr += a0
+								a0 = mem64[sptr + 16]
+								mem64[stack + frame.cur_x] = a0
+								a0 = mem64[sptr + 24]
+								mem64[stack + frame.cur_y] = a0
 								t0 = mem64[stack + frame.step]
 								t0 += 1
 								mem64[stack + frame.step] = t0
@@ -12444,7 +13035,7 @@ _eval_query_features:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(inv: u8[96], v0: u8[24], v1: u8[24], v2: u8[24], e1: u8[24], e2: u8[24], nrm: u8[24], unrm: u8[24], name_p: u64, name_l: u64, outb: u64, dx: u64, dy: u64, dz: u64, c2x: u64, c2y: u64, c2z: u64, tol: u64, a_pz: u64, a_nz: u64, a_px: u64, a_nx: u64, a_py: u64, a_ny: u64, a_ob: u64, tri_a: u64, sym_x: u64, sym_y: u64, sym_z: u64, ax: u64, vi: u64, vj: u64, step: u64, tx: u64, ty: u64, tz: u64, ok_v: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(inv: u8[96], v0: u8[24], v1: u8[24], v2: u8[24], e1: u8[24], e2: u8[24], nrm: u8[24], unrm: u8[24], rc: u8[24], tri_buf: u8[72], name_p: u64, name_l: u64, outb: u64, dx: u64, dy: u64, dz: u64, c2x: u64, c2y: u64, c2z: u64, tol: u64, tol_sq: u64, lo_x: u64, hi_x: u64, lo_y: u64, hi_y: u64, lo_z: u64, hi_z: u64, a_pz: u64, a_nz: u64, a_px: u64, a_nx: u64, a_py: u64, a_ny: u64, a_ob: u64, tri_a: u64, sym_x: u64, sym_y: u64, sym_z: u64, ax: u64, vi: u64, vj: u64, step: u64, ok_v: u64), align 16
 			let mp @ abi.s0, tc @ abi.s1, vc @ abi.s2, ti @ abi.s3, res @ abi.s4
 			mp = a0
 			mem64[stack + frame.name_p] = a1
@@ -12497,20 +13088,37 @@ _eval_query_features:
 				invoke fm.add
 				mem64[stack + frame.c2z] = r0
 
-				// tol = max(1e-5, 1e-4 * max(dx, dy, dz))
+				// tol = max(diag * 1e-4, 1e-6), tol_sq = tol * tol
 				a0 = mem64[stack + frame.dx]
-				a1 = mem64[stack + frame.dy]
-				invoke fm.max
+				a1 = a0
+				invoke fm.mul
+				mem64[stack + frame.tol] = r0
+				a0 = mem64[stack + frame.dy]
+				a1 = a0
+				invoke fm.mul
+				a1 := r0
+				a0 = mem64[stack + frame.tol]
+				invoke fm.add
+				mem64[stack + frame.tol] = r0
+				a0 = mem64[stack + frame.dz]
+				a1 = a0
+				invoke fm.mul
+				a1 := r0
+				a0 = mem64[stack + frame.tol]
+				invoke fm.add
 				a0 := r0
-				a1 = mem64[stack + frame.dz]
-				invoke fm.max
+				invoke fm.sqrt
 				a0 := r0
 				movi @a1, F64_1E_4
 				invoke fm.mul
 				a0 := r0
-				movi @a1, F64_1E_5
+				movi @a1, UNIT_UM_F64
 				invoke fm.max
 				mem64[stack + frame.tol] = r0
+				a0 := r0
+				a1 = a0
+				invoke fm.mul
+				mem64[stack + frame.tol_sq] = r0
 
 				// 1. Dominant planar face orientation areas (+z/-z/+x/-x/+y/-y/oblique)
 				t0 = 0
@@ -12669,21 +13277,20 @@ _eval_query_features:
 					ti += 1
 				end
 
-				// 2. 3-axis reflection symmetry about bounding-box center
-				vc = mem32[mp + abi0.EditMesh.vert_count]
+				// 2. 3-axis geometric reflection symmetry: every reflected triangle centroid must lie within tol of mesh surface
 				t0 = 1
 				mem64[stack + frame.sym_x] = t0
 				mem64[stack + frame.sym_y] = t0
 				mem64[stack + frame.sym_z] = t0
-				if vc == 0 then
+				if tc == 0 then
 					t0 = 0
 					mem64[stack + frame.sym_x] = t0
 					mem64[stack + frame.sym_y] = t0
 					mem64[stack + frame.sym_z] = t0
 				else
-					// Stride = max(1, vc >> 10) to bound symmetry check on huge meshes
-					t0 = vc
-					t0 >>= 10
+					// Stride = max(1, tc >> 11) so all <2048-tri CAD meshes check 100% of triangles while huge meshes stay bounded
+					t0 = tc
+					t0 >>= 11
 					if t0 == 0 then
 						t0 = 1
 					end
@@ -12696,85 +13303,263 @@ _eval_query_features:
 						mem64[stack + frame.ok_v] = t1
 						t1 = 0
 						mem64[stack + frame.vi] = t1
-						while t1 <u vc do
-							a2 = t1
-							a2 <<= 3
-							a0 = mem64[mp + abi0.EditMesh.verts_x]
-							a1 = mem64[a0 + a2]
-							mem64[stack + frame.tx] = a1
-							a0 = mem64[mp + abi0.EditMesh.verts_y]
-							a1 = mem64[a0 + a2]
-							mem64[stack + frame.ty] = a1
-							a0 = mem64[mp + abi0.EditMesh.verts_z]
-							a1 = mem64[a0 + a2]
-							mem64[stack + frame.tz] = a1
+						while t1 <u tc do
+							// Load triangle vi and compute its centroid c_i = (v0 + v1 + v2) / 3
+							a0 = mp
+							a1 = t1
+							addr_stack @a2, frame.tri_buf
+							invoke em._load_tri
 
+							addr_stack @t0, frame.tri_buf
+							a0 = mem64[t0 + 0]
+							a1 = mem64[t0 + 24]
+							invoke fm.add
+							addr_stack @t0, frame.tri_buf
+							a0 := r0
+							a1 = mem64[t0 + 48]
+							invoke fm.add
+							a0 := r0
+							movi @a1, F64_THREE
+							invoke fm.div
+							addr_stack @t0, frame.rc
+							mem64[t0 + 0] = r0
+
+							addr_stack @t0, frame.tri_buf
+							a0 = mem64[t0 + 8]
+							a1 = mem64[t0 + 32]
+							invoke fm.add
+							addr_stack @t0, frame.tri_buf
+							a0 := r0
+							a1 = mem64[t0 + 56]
+							invoke fm.add
+							a0 := r0
+							movi @a1, F64_THREE
+							invoke fm.div
+							addr_stack @t0, frame.rc
+							mem64[t0 + 8] = r0
+
+							addr_stack @t0, frame.tri_buf
+							a0 = mem64[t0 + 16]
+							a1 = mem64[t0 + 40]
+							invoke fm.add
+							addr_stack @t0, frame.tri_buf
+							a0 := r0
+							a1 = mem64[t0 + 64]
+							invoke fm.add
+							a0 := r0
+							movi @a1, F64_THREE
+							invoke fm.div
+							addr_stack @t0, frame.rc
+							mem64[t0 + 16] = r0
+
+							// Reflect centroid across bbox center plane on axis ax: rc[ax] = c2[ax] - rc[ax]
 							t0 = mem64[stack + frame.ax]
 							if t0 == 0 then
+								addr_stack @t1, frame.rc
 								a0 = mem64[stack + frame.c2x]
-								a1 = mem64[stack + frame.tx]
+								a1 = mem64[t1 + 0]
 								invoke fm.sub
-								mem64[stack + frame.tx] = r0
+								addr_stack @t1, frame.rc
+								mem64[t1 + 0] = r0
 							elseif t0 == 1 then
+								addr_stack @t1, frame.rc
 								a0 = mem64[stack + frame.c2y]
-								a1 = mem64[stack + frame.ty]
+								a1 = mem64[t1 + 8]
 								invoke fm.sub
-								mem64[stack + frame.ty] = r0
+								addr_stack @t1, frame.rc
+								mem64[t1 + 8] = r0
 							else
+								addr_stack @t1, frame.rc
 								a0 = mem64[stack + frame.c2z]
-								a1 = mem64[stack + frame.tz]
+								a1 = mem64[t1 + 16]
 								invoke fm.sub
-								mem64[stack + frame.tz] = r0
+								addr_stack @t1, frame.rc
+								mem64[t1 + 16] = r0
 							end
 
-							// Search for matching reflected vertex vj within tol
+							// Precompute [rc - tol, rc + tol] AABB cull window
+							addr_stack @t1, frame.rc
+							a0 = mem64[t1 + 0]
+							a1 = mem64[stack + frame.tol]
+							invoke fm.sub
+							mem64[stack + frame.lo_x] = r0
+							addr_stack @t1, frame.rc
+							a0 = mem64[t1 + 0]
+							a1 = mem64[stack + frame.tol]
+							invoke fm.add
+							mem64[stack + frame.hi_x] = r0
+
+							addr_stack @t1, frame.rc
+							a0 = mem64[t1 + 8]
+							a1 = mem64[stack + frame.tol]
+							invoke fm.sub
+							mem64[stack + frame.lo_y] = r0
+							addr_stack @t1, frame.rc
+							a0 = mem64[t1 + 8]
+							a1 = mem64[stack + frame.tol]
+							invoke fm.add
+							mem64[stack + frame.hi_y] = r0
+
+							addr_stack @t1, frame.rc
+							a0 = mem64[t1 + 16]
+							a1 = mem64[stack + frame.tol]
+							invoke fm.sub
+							mem64[stack + frame.lo_z] = r0
+							addr_stack @t1, frame.rc
+							a0 = mem64[t1 + 16]
+							a1 = mem64[stack + frame.tol]
+							invoke fm.add
+							mem64[stack + frame.hi_z] = r0
+
+							// Verify rc lies within tol of at least one triangle tj of the mesh
 							t0 = 0
 							mem64[stack + frame.vj] = t0
 							ti = 0                      // matched flag
-							while t0 <u vc do
-								a2 = t0
-								a2 <<= 3
-								a0 = mem64[mp + abi0.EditMesh.verts_x]
-								a0 = mem64[a0 + a2]
-								a1 = mem64[stack + frame.tx]
-								invoke fm.sub
-								a0 := r0
-								invoke fm.abs
-								a0 := r0
-								a1 = mem64[stack + frame.tol]
-								invoke fm.cmp_le
+							while t0 <u tc do
+								a0 = mp
+								a1 = t0
+								addr_stack @a2, frame.tri_buf
+								invoke em._load_tri
+
+								vc = 0                  // cull flag (1 = disjoint AABB)
+								addr_stack @t1, frame.tri_buf
+								a0 = mem64[t1 + 0]
+								a1 = mem64[stack + frame.lo_x]
+								invoke fm.cmp_lt
 								if r0 ~= 0 then
-									t0 = mem64[stack + frame.vj]
-									a2 = t0
-									a2 <<= 3
-									a0 = mem64[mp + abi0.EditMesh.verts_y]
-									a0 = mem64[a0 + a2]
-									a1 = mem64[stack + frame.ty]
-									invoke fm.sub
-									a0 := r0
-									invoke fm.abs
-									a0 := r0
-									a1 = mem64[stack + frame.tol]
-									invoke fm.cmp_le
+									addr_stack @t1, frame.tri_buf
+									a0 = mem64[t1 + 24]
+									a1 = mem64[stack + frame.lo_x]
+									invoke fm.cmp_lt
 									if r0 ~= 0 then
-										t0 = mem64[stack + frame.vj]
-										a2 = t0
-										a2 <<= 3
-										a0 = mem64[mp + abi0.EditMesh.verts_z]
-										a0 = mem64[a0 + a2]
-										a1 = mem64[stack + frame.tz]
-										invoke fm.sub
-										a0 := r0
-										invoke fm.abs
-										a0 := r0
-										a1 = mem64[stack + frame.tol]
-										invoke fm.cmp_le
+										addr_stack @t1, frame.tri_buf
+										a0 = mem64[t1 + 48]
+										a1 = mem64[stack + frame.lo_x]
+										invoke fm.cmp_lt
 										if r0 ~= 0 then
-											ti = 1
-											break
+											vc = 1
 										end
 									end
 								end
+								if vc == 0 then
+									addr_stack @t1, frame.tri_buf
+									a0 = mem64[t1 + 0]
+									a1 = mem64[stack + frame.hi_x]
+									invoke fm.cmp_gt
+									if r0 ~= 0 then
+										addr_stack @t1, frame.tri_buf
+										a0 = mem64[t1 + 24]
+										a1 = mem64[stack + frame.hi_x]
+										invoke fm.cmp_gt
+										if r0 ~= 0 then
+											addr_stack @t1, frame.tri_buf
+											a0 = mem64[t1 + 48]
+											a1 = mem64[stack + frame.hi_x]
+											invoke fm.cmp_gt
+											if r0 ~= 0 then
+												vc = 1
+											end
+										end
+									end
+								end
+								if vc == 0 then
+									addr_stack @t1, frame.tri_buf
+									a0 = mem64[t1 + 8]
+									a1 = mem64[stack + frame.lo_y]
+									invoke fm.cmp_lt
+									if r0 ~= 0 then
+										addr_stack @t1, frame.tri_buf
+										a0 = mem64[t1 + 32]
+										a1 = mem64[stack + frame.lo_y]
+										invoke fm.cmp_lt
+										if r0 ~= 0 then
+											addr_stack @t1, frame.tri_buf
+											a0 = mem64[t1 + 56]
+											a1 = mem64[stack + frame.lo_y]
+											invoke fm.cmp_lt
+											if r0 ~= 0 then
+												vc = 1
+											end
+										end
+									end
+								end
+								if vc == 0 then
+									addr_stack @t1, frame.tri_buf
+									a0 = mem64[t1 + 8]
+									a1 = mem64[stack + frame.hi_y]
+									invoke fm.cmp_gt
+									if r0 ~= 0 then
+										addr_stack @t1, frame.tri_buf
+										a0 = mem64[t1 + 32]
+										a1 = mem64[stack + frame.hi_y]
+										invoke fm.cmp_gt
+										if r0 ~= 0 then
+											addr_stack @t1, frame.tri_buf
+											a0 = mem64[t1 + 56]
+											a1 = mem64[stack + frame.hi_y]
+											invoke fm.cmp_gt
+											if r0 ~= 0 then
+												vc = 1
+											end
+										end
+									end
+								end
+								if vc == 0 then
+									addr_stack @t1, frame.tri_buf
+									a0 = mem64[t1 + 16]
+									a1 = mem64[stack + frame.lo_z]
+									invoke fm.cmp_lt
+									if r0 ~= 0 then
+										addr_stack @t1, frame.tri_buf
+										a0 = mem64[t1 + 40]
+										a1 = mem64[stack + frame.lo_z]
+										invoke fm.cmp_lt
+										if r0 ~= 0 then
+											addr_stack @t1, frame.tri_buf
+											a0 = mem64[t1 + 64]
+											a1 = mem64[stack + frame.lo_z]
+											invoke fm.cmp_lt
+											if r0 ~= 0 then
+												vc = 1
+											end
+										end
+									end
+								end
+								if vc == 0 then
+									addr_stack @t1, frame.tri_buf
+									a0 = mem64[t1 + 16]
+									a1 = mem64[stack + frame.hi_z]
+									invoke fm.cmp_gt
+									if r0 ~= 0 then
+										addr_stack @t1, frame.tri_buf
+										a0 = mem64[t1 + 40]
+										a1 = mem64[stack + frame.hi_z]
+										invoke fm.cmp_gt
+										if r0 ~= 0 then
+											addr_stack @t1, frame.tri_buf
+											a0 = mem64[t1 + 64]
+											a1 = mem64[stack + frame.hi_z]
+											invoke fm.cmp_gt
+											if r0 ~= 0 then
+												vc = 1
+											end
+										end
+									end
+								end
+
+								if vc == 0 then
+									addr_stack @a0, frame.rc
+									addr_stack @a1, frame.tri_buf
+									invoke em._pt_tri_dist_sq
+									a0 := r0
+									a1 = mem64[stack + frame.tol_sq]
+									invoke fm.cmp_le
+									if r0 ~= 0 then
+										ti = 1
+										break
+									end
+								end
+
 								t0 = mem64[stack + frame.vj]
 								t0 += 1
 								mem64[stack + frame.vj] = t0
