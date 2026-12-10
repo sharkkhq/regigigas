@@ -4,6 +4,7 @@
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
+import "std/math_f64_bits.asm" as fb
 import "std/gfx/math3d_f64.asm" as m3d
 
 // ---- Canonical 29 Active Blender Constraint Type IDs (1..29) ----
@@ -42,11 +43,12 @@ end
 COUNT            = 29
 
 // ---- Constraint Flags ----
-// Axis masks (Copy Location / Copy Scale)
+// Axis masks (Copy Location / Copy Scale / Transform)
 FLAG_X           = (1 << 0)
 FLAG_Y           = (1 << 1)
 FLAG_Z           = (1 << 2)
 FLAG_XYZ         = 7
+FLAG_EXTRAPOLATE = (1 << 3)             // TRANSFORM: allow t outside [0..1]
 
 // Limit Location / Limit Scale min-max enable bits (default: all 6 when flags==0)
 FLAG_MIN_X       = (1 << 0)
@@ -289,6 +291,30 @@ contract _con_eval_shrinkwrap
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
 	stack_max 512
+	stack_net 0
+end
+
+contract _con_eval_limit_rot
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 768
+	stack_net 0
+end
+
+contract _con_eval_transform
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 256
+	stack_net 0
+end
+
+contract _con_eval_pivot
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 768
 	stack_net 0
 end
 
@@ -1893,6 +1919,579 @@ _con_eval_shrinkwrap:
 		ret
 	end
 
+// ---- Evaluator: CON_LIMIT_ROTATION ----
+// Converts owner quaternion to XYZ Euler (rx, ry, rz) in radians, clamps each enabled axis
+// to [min_i, max_i] (default: all 6 when flags==0), reconstructs unit quaternion Rz*Ry*Rx,
+// and blends into owner by influence.
+align 4
+_con_eval_limit_rot:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let t0 @ abi.t0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(qn: u8[32], qout: u8[32], rx: u64, ry: u64, rz: u64, cx: u64, sx: u64, cy: u64, sy: u64, cz: u64, sz: u64, yy: u64, t_a: u64, t_b: u64), align 16
+			let own @ abi.s0, spc @ abi.s1, inf @ abi.s2, msk @ abi.s3
+			own = a0
+			spc = a1
+			inf = a2
+
+			// Normalize owner quaternion into local qn = (x, y, z, w)
+			addr_stack @a0, frame.qn
+			a1 = own
+			a1 += Xform.qx
+			invoke m3d.quat_normalize
+
+			// yy = qy * qy (reused for rx and rz denominators)
+			a0 = mem64[stack + frame.qn + 8]
+			a1 = a0
+			invoke fm.mul
+			mem64[stack + frame.yy] = r0
+
+			// rx = atan2(2*(w*x + y*z), 1 - 2*(x*x + y*y))
+			a0 = mem64[stack + frame.qn + 24]
+			a1 = mem64[stack + frame.qn + 0]
+			invoke fm.mul
+			mem64[stack + frame.t_a] = r0
+
+			a0 = mem64[stack + frame.qn + 8]
+			a1 = mem64[stack + frame.qn + 16]
+			invoke fm.mul
+			a1 = r0
+			a0 = mem64[stack + frame.t_a]
+			invoke fm.add
+			a0 := r0
+			movi @a1, fm.F64_TWO
+			invoke fm.mul
+			mem64[stack + frame.t_a] = r0           // num_x
+
+			a0 = mem64[stack + frame.qn + 0]
+			a1 = a0
+			invoke fm.mul
+			a0 := r0
+			a1 = mem64[stack + frame.yy]
+			invoke fm.add
+			a0 := r0
+			movi @a1, fm.F64_TWO
+			invoke fm.mul
+			a1 = r0
+			movi @a0, fm.F64_ONE
+			invoke fm.sub
+			a1 = r0
+			a0 = mem64[stack + frame.t_a]
+			invoke fm.atan2
+			mem64[stack + frame.rx] = r0
+
+			// ry = asin(clamp(2*(w*y - x*z), -1.0, 1.0))
+			a0 = mem64[stack + frame.qn + 24]
+			a1 = mem64[stack + frame.qn + 8]
+			invoke fm.mul
+			mem64[stack + frame.t_a] = r0
+
+			a0 = mem64[stack + frame.qn + 0]
+			a1 = mem64[stack + frame.qn + 16]
+			invoke fm.mul
+			a1 = r0
+			a0 = mem64[stack + frame.t_a]
+			invoke fm.sub
+			a0 := r0
+			movi @a1, fm.F64_TWO
+			invoke fm.mul
+			a0 := r0
+			movi @a1, fm.F64_NEG_ONE
+			movi @a2, fm.F64_ONE
+			invoke fb.clamp
+			a0 := r0
+			invoke fb.asin
+			mem64[stack + frame.ry] = r0
+
+			// rz = atan2(2*(w*z + x*y), 1 - 2*(y*y + z*z))
+			a0 = mem64[stack + frame.qn + 24]
+			a1 = mem64[stack + frame.qn + 16]
+			invoke fm.mul
+			mem64[stack + frame.t_a] = r0
+
+			a0 = mem64[stack + frame.qn + 0]
+			a1 = mem64[stack + frame.qn + 8]
+			invoke fm.mul
+			a1 = r0
+			a0 = mem64[stack + frame.t_a]
+			invoke fm.add
+			a0 := r0
+			movi @a1, fm.F64_TWO
+			invoke fm.mul
+			mem64[stack + frame.t_a] = r0           // num_z
+
+			a0 = mem64[stack + frame.qn + 16]
+			a1 = a0
+			invoke fm.mul
+			a0 := r0
+			a1 = mem64[stack + frame.yy]
+			invoke fm.add
+			a0 := r0
+			movi @a1, fm.F64_TWO
+			invoke fm.mul
+			a1 = r0
+			movi @a0, fm.F64_ONE
+			invoke fm.sub
+			a1 = r0
+			a0 = mem64[stack + frame.t_a]
+			invoke fm.atan2
+			mem64[stack + frame.rz] = r0
+
+			// Clamp Euler angles using FLAG_MIN/MAX mask (0 => FLAG_LIMIT_ALL)
+			msk = mem32[spc + ConstraintSpec.flags]
+			msk &= FLAG_LIMIT_ALL
+			if msk == 0 then
+				msk = FLAG_LIMIT_ALL
+			end
+
+			t0 = msk
+			t0 &= FLAG_MIN_X
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.rx]
+				a1 = mem64[spc + ConstraintSpec.min_x]
+				invoke fm.max
+				mem64[stack + frame.rx] = r0
+			end
+			t0 = msk
+			t0 &= FLAG_MAX_X
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.rx]
+				a1 = mem64[spc + ConstraintSpec.max_x]
+				invoke fm.min
+				mem64[stack + frame.rx] = r0
+			end
+
+			t0 = msk
+			t0 &= FLAG_MIN_Y
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.ry]
+				a1 = mem64[spc + ConstraintSpec.min_y]
+				invoke fm.max
+				mem64[stack + frame.ry] = r0
+			end
+			t0 = msk
+			t0 &= FLAG_MAX_Y
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.ry]
+				a1 = mem64[spc + ConstraintSpec.max_y]
+				invoke fm.min
+				mem64[stack + frame.ry] = r0
+			end
+
+			t0 = msk
+			t0 &= FLAG_MIN_Z
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.rz]
+				a1 = mem64[spc + ConstraintSpec.min_z]
+				invoke fm.max
+				mem64[stack + frame.rz] = r0
+			end
+			t0 = msk
+			t0 &= FLAG_MAX_Z
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.rz]
+				a1 = mem64[spc + ConstraintSpec.max_z]
+				invoke fm.min
+				mem64[stack + frame.rz] = r0
+			end
+
+			// Half-angle trig for Rz(rz) * Ry(ry) * Rx(rx)
+			a0 = mem64[stack + frame.rx]
+			movi @a1, fm.F64_HALF
+			invoke fm.mul
+			mem64[stack + frame.t_a] = r0
+			a0 := r0
+			invoke fm.cos
+			mem64[stack + frame.cx] = r0
+			a0 = mem64[stack + frame.t_a]
+			invoke fm.sin
+			mem64[stack + frame.sx] = r0
+
+			a0 = mem64[stack + frame.ry]
+			movi @a1, fm.F64_HALF
+			invoke fm.mul
+			mem64[stack + frame.t_a] = r0
+			a0 := r0
+			invoke fm.cos
+			mem64[stack + frame.cy] = r0
+			a0 = mem64[stack + frame.t_a]
+			invoke fm.sin
+			mem64[stack + frame.sy] = r0
+
+			a0 = mem64[stack + frame.rz]
+			movi @a1, fm.F64_HALF
+			invoke fm.mul
+			mem64[stack + frame.t_a] = r0
+			a0 := r0
+			invoke fm.cos
+			mem64[stack + frame.cz] = r0
+			a0 = mem64[stack + frame.t_a]
+			invoke fm.sin
+			mem64[stack + frame.sz] = r0
+
+			// qout.x = sx*cy*cz - cx*sy*sz
+			a0 = mem64[stack + frame.sx]
+			a1 = mem64[stack + frame.cy]
+			invoke fm.mul
+			a0 := r0
+			a1 = mem64[stack + frame.cz]
+			invoke fm.mul
+			mem64[stack + frame.t_a] = r0
+			a0 = mem64[stack + frame.cx]
+			a1 = mem64[stack + frame.sy]
+			invoke fm.mul
+			a0 := r0
+			a1 = mem64[stack + frame.sz]
+			invoke fm.mul
+			a1 = r0
+			a0 = mem64[stack + frame.t_a]
+			invoke fm.sub
+			mem64[stack + frame.qout + 0] = r0
+
+			// qout.y = cx*sy*cz + sx*cy*sz
+			a0 = mem64[stack + frame.cx]
+			a1 = mem64[stack + frame.sy]
+			invoke fm.mul
+			a0 := r0
+			a1 = mem64[stack + frame.cz]
+			invoke fm.mul
+			mem64[stack + frame.t_a] = r0
+			a0 = mem64[stack + frame.sx]
+			a1 = mem64[stack + frame.cy]
+			invoke fm.mul
+			a0 := r0
+			a1 = mem64[stack + frame.sz]
+			invoke fm.mul
+			a1 = r0
+			a0 = mem64[stack + frame.t_a]
+			invoke fm.add
+			mem64[stack + frame.qout + 8] = r0
+
+			// qout.z = cx*cy*sz - sx*sy*cz
+			a0 = mem64[stack + frame.cx]
+			a1 = mem64[stack + frame.cy]
+			invoke fm.mul
+			a0 := r0
+			a1 = mem64[stack + frame.sz]
+			invoke fm.mul
+			mem64[stack + frame.t_a] = r0
+			a0 = mem64[stack + frame.sx]
+			a1 = mem64[stack + frame.sy]
+			invoke fm.mul
+			a0 := r0
+			a1 = mem64[stack + frame.cz]
+			invoke fm.mul
+			a1 = r0
+			a0 = mem64[stack + frame.t_a]
+			invoke fm.sub
+			mem64[stack + frame.qout + 16] = r0
+
+			// qout.w = cx*cy*cz + sx*sy*sz
+			a0 = mem64[stack + frame.cx]
+			a1 = mem64[stack + frame.cy]
+			invoke fm.mul
+			a0 := r0
+			a1 = mem64[stack + frame.cz]
+			invoke fm.mul
+			mem64[stack + frame.t_a] = r0
+			a0 = mem64[stack + frame.sx]
+			a1 = mem64[stack + frame.sy]
+			invoke fm.mul
+			a0 := r0
+			a1 = mem64[stack + frame.sz]
+			invoke fm.mul
+			a1 = r0
+			a0 = mem64[stack + frame.t_a]
+			invoke fm.add
+			mem64[stack + frame.qout + 24] = r0
+
+			// Normalize and blend into owner by influence
+			addr_stack @a0, frame.qout
+			a1 = a0
+			invoke m3d.quat_normalize
+
+			a0 = own
+			a0 += Xform.qx
+			addr_stack @a1, frame.qout
+			a2 = inf
+			invoke _con_quat_nlerp
+
+			r0 = abi0.REGI_OK
+		end
+		ret
+	end
+
+// ---- Evaluator: CON_TRANSFORM ----
+// Linearly maps target location from source range [min_i, max_i] into destination range
+// [extra[0], extra[1]] for each enabled axis (flags & FLAG_XYZ, 0 => FLAG_XYZ).
+// Clamps t to [0..1] unless FLAG_EXTRAPOLATE is set; blends by influence.
+align 4
+_con_eval_transform:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let t0 @ abi.t0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tgt: u64, to_min: u64, to_max: u64, span: u64), align 16
+			let own @ abi.s0, spc @ abi.s1, inf @ abi.s2, msk @ abi.s3, extrap @ abi.s4
+			own = a0
+			spc = a1
+			inf = a2
+
+			t0 = mem64[spc + ConstraintSpec.target_ptr]
+			mem64[stack + frame.tgt] = t0
+			if t0 == 0 then
+				r0 = abi0.REGI_ERR_INVAL
+			else
+				t0 = mem32[spc + ConstraintSpec.flags]
+				extrap = t0
+				extrap &= FLAG_EXTRAPOLATE
+				msk = t0
+				msk &= FLAG_XYZ
+				if msk == 0 then
+					msk = FLAG_XYZ
+				end
+
+				t0 = mem64[spc + ConstraintSpec.extra + 0]
+				mem64[stack + frame.to_min] = t0
+				t0 = mem64[spc + ConstraintSpec.extra + 8]
+				mem64[stack + frame.to_max] = t0
+
+				// Axis X
+				t0 = msk
+				t0 &= FLAG_X
+				if t0 ~= 0 then
+					a0 = mem64[spc + ConstraintSpec.max_x]
+					a1 = mem64[spc + ConstraintSpec.min_x]
+					invoke fm.sub
+					mem64[stack + frame.span] = r0
+					a0 := r0
+					invoke fm.abs
+					a0 := r0
+					movi @a1, fm.F64_EPS
+					invoke fm.cmp_gt
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.tgt]
+						a0 = mem64[t0 + Xform.px]
+						a1 = mem64[spc + ConstraintSpec.min_x]
+						invoke fm.sub
+						a0 := r0
+						a1 = mem64[stack + frame.span]
+						invoke fm.div
+						if extrap == 0 then
+							a0 := r0
+							invoke _con_clamp01
+						end
+						a2 = r0
+						a0 = mem64[stack + frame.to_min]
+						a1 = mem64[stack + frame.to_max]
+						invoke fm.lerp
+						a1 = r0
+						a0 = mem64[own + Xform.px]
+						a2 = inf
+						invoke fm.lerp
+						mem64[own + Xform.px] = r0
+					end
+				end
+
+				// Axis Y
+				t0 = msk
+				t0 &= FLAG_Y
+				if t0 ~= 0 then
+					a0 = mem64[spc + ConstraintSpec.max_y]
+					a1 = mem64[spc + ConstraintSpec.min_y]
+					invoke fm.sub
+					mem64[stack + frame.span] = r0
+					a0 := r0
+					invoke fm.abs
+					a0 := r0
+					movi @a1, fm.F64_EPS
+					invoke fm.cmp_gt
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.tgt]
+						a0 = mem64[t0 + Xform.py]
+						a1 = mem64[spc + ConstraintSpec.min_y]
+						invoke fm.sub
+						a0 := r0
+						a1 = mem64[stack + frame.span]
+						invoke fm.div
+						if extrap == 0 then
+							a0 := r0
+							invoke _con_clamp01
+						end
+						a2 = r0
+						a0 = mem64[stack + frame.to_min]
+						a1 = mem64[stack + frame.to_max]
+						invoke fm.lerp
+						a1 = r0
+						a0 = mem64[own + Xform.py]
+						a2 = inf
+						invoke fm.lerp
+						mem64[own + Xform.py] = r0
+					end
+				end
+
+				// Axis Z
+				t0 = msk
+				t0 &= FLAG_Z
+				if t0 ~= 0 then
+					a0 = mem64[spc + ConstraintSpec.max_z]
+					a1 = mem64[spc + ConstraintSpec.min_z]
+					invoke fm.sub
+					mem64[stack + frame.span] = r0
+					a0 := r0
+					invoke fm.abs
+					a0 := r0
+					movi @a1, fm.F64_EPS
+					invoke fm.cmp_gt
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.tgt]
+						a0 = mem64[t0 + Xform.pz]
+						a1 = mem64[spc + ConstraintSpec.min_z]
+						invoke fm.sub
+						a0 := r0
+						a1 = mem64[stack + frame.span]
+						invoke fm.div
+						if extrap == 0 then
+							a0 := r0
+							invoke _con_clamp01
+						end
+						a2 = r0
+						a0 = mem64[stack + frame.to_min]
+						a1 = mem64[stack + frame.to_max]
+						invoke fm.lerp
+						a1 = r0
+						a0 = mem64[own + Xform.pz]
+						a2 = inf
+						invoke fm.lerp
+						mem64[own + Xform.pz] = r0
+					end
+				end
+
+				r0 = abi0.REGI_OK
+			end
+		end
+		ret
+	end
+
+// ---- Evaluator: CON_PIVOT ----
+// Rotates owner's offset around pivot P = (target.pos if target_ptr!=0 else 0) + (min_x, min_y, min_z)
+// using effective rotation qeff = normalize((target.quat * owner.quat) if target_ptr!=0 else owner.quat),
+// blending position and rotation by influence.
+align 4
+_con_eval_pivot:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(piv: u8[24], off: u8[24], roff: u8[24], qeff: u8[32]), align 16
+			let own @ abi.s0, spc @ abi.s1, inf @ abi.s2, tgt @ abi.s3
+			own = a0
+			spc = a1
+			inf = a2
+			tgt = mem64[spc + ConstraintSpec.target_ptr]
+
+			if tgt ~= 0 then
+				// piv = target.pos + spec.min
+				a0 = mem64[tgt + Xform.px]
+				a1 = mem64[spc + ConstraintSpec.min_x]
+				invoke fm.add
+				mem64[stack + frame.piv + 0] = r0
+
+				a0 = mem64[tgt + Xform.py]
+				a1 = mem64[spc + ConstraintSpec.min_y]
+				invoke fm.add
+				mem64[stack + frame.piv + 8] = r0
+
+				a0 = mem64[tgt + Xform.pz]
+				a1 = mem64[spc + ConstraintSpec.min_z]
+				invoke fm.add
+				mem64[stack + frame.piv + 16] = r0
+
+				// qeff = normalize(target.quat * owner.quat)
+				addr_stack @a0, frame.qeff
+				a1 = tgt
+				a1 += Xform.qx
+				a2 = own
+				a2 += Xform.qx
+				invoke m3d.quat_mul
+				addr_stack @a0, frame.qeff
+				a1 = a0
+				invoke m3d.quat_normalize
+			else
+				a0 = mem64[spc + ConstraintSpec.min_x]
+				mem64[stack + frame.piv + 0] = a0
+				a0 = mem64[spc + ConstraintSpec.min_y]
+				mem64[stack + frame.piv + 8] = a0
+				a0 = mem64[spc + ConstraintSpec.min_z]
+				mem64[stack + frame.piv + 16] = a0
+
+				addr_stack @a0, frame.qeff
+				a1 = own
+				a1 += Xform.qx
+				invoke m3d.quat_normalize
+			end
+
+			// off = owner.pos - piv
+			a0 = mem64[own + Xform.px]
+			a1 = mem64[stack + frame.piv + 0]
+			invoke fm.sub
+			mem64[stack + frame.off + 0] = r0
+
+			a0 = mem64[own + Xform.py]
+			a1 = mem64[stack + frame.piv + 8]
+			invoke fm.sub
+			mem64[stack + frame.off + 8] = r0
+
+			a0 = mem64[own + Xform.pz]
+			a1 = mem64[stack + frame.piv + 16]
+			invoke fm.sub
+			mem64[stack + frame.off + 16] = r0
+
+			// roff = rotate(qeff, off)
+			addr_stack @a0, frame.roff
+			addr_stack @a1, frame.qeff
+			addr_stack @a2, frame.off
+			invoke m3d.quat_rotate_vec3
+
+			// Blend position toward piv + roff
+			a0 = mem64[stack + frame.piv + 0]
+			a1 = mem64[stack + frame.roff + 0]
+			invoke fm.add
+			a1 = r0
+			a0 = mem64[own + Xform.px]
+			a2 = inf
+			invoke fm.lerp
+			mem64[own + Xform.px] = r0
+
+			a0 = mem64[stack + frame.piv + 8]
+			a1 = mem64[stack + frame.roff + 8]
+			invoke fm.add
+			a1 = r0
+			a0 = mem64[own + Xform.py]
+			a2 = inf
+			invoke fm.lerp
+			mem64[own + Xform.py] = r0
+
+			a0 = mem64[stack + frame.piv + 16]
+			a1 = mem64[stack + frame.roff + 16]
+			invoke fm.add
+			a1 = r0
+			a0 = mem64[own + Xform.pz]
+			a2 = inf
+			invoke fm.lerp
+			mem64[own + Xform.pz] = r0
+
+			// If target provided, blend owner orientation toward qeff
+			if tgt ~= 0 then
+				a0 = own
+				a0 += Xform.qx
+				addr_stack @a1, frame.qeff
+				a2 = inf
+				invoke _con_quat_nlerp
+			end
+
+			r0 = abi0.REGI_OK
+		end
+		ret
+	end
+
 // ---- Public: constraint_eval(arg0=*Xform owner, arg1=*ConstraintSpec spec) -> ret0=REGI_OK|err ----
 align 4
 eval:
@@ -1905,179 +2504,153 @@ eval:
 
 			if own == 0 then
 				r0 = abi0.REGI_ERR_INVAL
+			elseif spc == 0 then
+				r0 = abi0.REGI_ERR_INVAL
 			else
-				if spc == 0 then
+				knd = mem32[spc + ConstraintSpec.kind]
+				if knd == 0 then
+					r0 = abi0.REGI_ERR_INVAL
+				elseif knd >u COUNT then
 					r0 = abi0.REGI_ERR_INVAL
 				else
-					knd = mem32[spc + ConstraintSpec.kind]
-					if knd == 0 then
-						r0 = abi0.REGI_ERR_INVAL
-					else
-						if knd >u COUNT then
-							r0 = abi0.REGI_ERR_INVAL
-						else
-							a0 = mem64[spc + ConstraintSpec.influence]
-							invoke _con_clamp01
-							inf = r0
+					a0 = mem64[spc + ConstraintSpec.influence]
+					invoke _con_clamp01
+					inf = r0
 
-							// Early-out if influence <= 0.0
-							a0 = inf
-							a1 = fm.F64_ZERO
-							invoke fm.cmp_le
-							if r0 ~= 0 then
-								r0 = abi0.REGI_OK
-							else
-								if knd == ConstraintKind.COPY_LOCATION then
+					// Early-out if influence <= 0.0
+					a0 = inf
+					a1 = fm.F64_ZERO
+					invoke fm.cmp_le
+					if r0 ~= 0 then
+						r0 = abi0.REGI_OK
+					else
+						match knd
+							when ConstraintKind.COPY_LOCATION then
+								a0 = own
+								a1 = spc
+								a2 = inf
+								a3 = 0
+								invoke _con_eval_copy_loc
+							when ConstraintKind.COPY_ROTATION then
+								a0 = own
+								a1 = spc
+								a2 = inf
+								invoke _con_eval_copy_rot
+							when ConstraintKind.COPY_SCALE then
+								a0 = own
+								a1 = spc
+								a2 = inf
+								a3 = 0
+								invoke _con_eval_copy_scale
+							when ConstraintKind.COPY_TRANSFORMS then
+								a0 = own
+								a1 = spc
+								a2 = inf
+								a3 = 1
+								invoke _con_eval_copy_loc
+								if r0 == abi0.REGI_OK then
 									a0 = own
 									a1 = spc
 									a2 = inf
-									a3 = 0
-									invoke _con_eval_copy_loc
-								else
-									if knd == ConstraintKind.COPY_ROTATION then
+									invoke _con_eval_copy_rot
+									if r0 == abi0.REGI_OK then
 										a0 = own
 										a1 = spc
 										a2 = inf
-										invoke _con_eval_copy_rot
-									else
-										if knd == ConstraintKind.COPY_SCALE then
-											a0 = own
-											a1 = spc
-											a2 = inf
-											a3 = 0
-											invoke _con_eval_copy_scale
-										else
-											if knd == ConstraintKind.COPY_TRANSFORMS then
-												a0 = own
-												a1 = spc
-												a2 = inf
-												a3 = 1
-												invoke _con_eval_copy_loc
-												if r0 == abi0.REGI_OK then
-													a0 = own
-													a1 = spc
-													a2 = inf
-													invoke _con_eval_copy_rot
-													if r0 == abi0.REGI_OK then
-														a0 = own
-														a1 = spc
-														a2 = inf
-														a3 = 1
-														invoke _con_eval_copy_scale
-													end
-												end
-											else
-												if knd == ConstraintKind.LIMIT_LOCATION then
-													a0 = own
-													a1 = spc
-													a2 = inf
-													a3 = Xform.px
-													invoke _con_eval_limit_vec
-												else
-													if knd == ConstraintKind.LIMIT_SCALE then
-														a0 = own
-														a1 = spc
-														a2 = inf
-														a3 = Xform.sx
-														invoke _con_eval_limit_vec
-													else
-														if knd == ConstraintKind.LIMIT_DISTANCE then
-															a0 = own
-															a1 = spc
-															a2 = inf
-															invoke _con_eval_limit_dist
-														else
-															if knd == ConstraintKind.MAINTAIN_VOLUME then
-																a0 = own
-																a1 = spc
-																a2 = inf
-																invoke _con_eval_maintain_vol
-															else
-																if knd == ConstraintKind.FLOOR then
-																	a0 = own
-																	a1 = spc
-																	a2 = inf
-																	invoke _con_eval_floor
-																else
-																	if knd == ConstraintKind.TRACK_TO then
-																		a0 = own
-																		a1 = spc
-																		a2 = inf
-																		a3 = 0
-																		invoke _con_eval_track
-																	else
-																		if knd == ConstraintKind.DAMPED_TRACK then
-																			a0 = own
-																			a1 = spc
-																			a2 = inf
-																			a3 = 0
-																			invoke _con_eval_track
-																		else
-																			if knd == ConstraintKind.LOCKED_TRACK then
-																				a0 = own
-																				a1 = spc
-																				a2 = inf
-																				a3 = 1
-																				invoke _con_eval_track
-																			else
-																				if knd == ConstraintKind.STRETCH_TO then
-																					a0 = own
-																					a1 = spc
-																					a2 = inf
-																					invoke _con_eval_stretch_to
-																				else
-																					if knd == ConstraintKind.CHILD_OF then
-																						a0 = own
-																						a1 = spc
-																						a2 = inf
-																						invoke _con_eval_child_of
-																					else
-																						if knd == ConstraintKind.CLAMP_TO then
-																							a0 = own
-																							a1 = spc
-																							a2 = inf
-																							invoke _con_eval_clamp_to
-																						else
-																							if knd == ConstraintKind.FOLLOW_PATH then
-																								a0 = own
-																								a1 = spc
-																								a2 = inf
-																								invoke _con_eval_follow_path
-																							else
-																								if knd == ConstraintKind.SHRINKWRAP then
-																									a0 = own
-																									a1 = spc
-																									a2 = inf
-																									invoke _con_eval_shrinkwrap
-																								else
-																									// Remaining registered kinds (LIMIT_ROTATION, TRANSFORM,
-																									// TRANSFORM_CACHE, IK, SPLINE_IK, ACTION, ARMATURE, PIVOT,
-																									// CAMERA_SOLVER, FOLLOW_TRACK, OBJECT_SOLVER, RIGID_BODY_JOINT)
-																									if knd == ConstraintKind.LIMIT_ROTATION then
-																										a0 = own
-																										a0 += Xform.qx
-																										a1 = a0
-																										invoke m3d.quat_normalize
-																									end
-																									r0 = abi0.REGI_OK
-																								end
-																							end
-																						end
-																					end
-																				end
-																			end
-																		end
-																	end
-																end
-															end
-														end
-													end
-												end
-											end
-										end
+										a3 = 1
+										invoke _con_eval_copy_scale
 									end
 								end
-							end
+							when ConstraintKind.LIMIT_LOCATION then
+								a0 = own
+								a1 = spc
+								a2 = inf
+								a3 = Xform.px
+								invoke _con_eval_limit_vec
+							when ConstraintKind.LIMIT_ROTATION then
+								a0 = own
+								a1 = spc
+								a2 = inf
+								invoke _con_eval_limit_rot
+							when ConstraintKind.LIMIT_SCALE then
+								a0 = own
+								a1 = spc
+								a2 = inf
+								a3 = Xform.sx
+								invoke _con_eval_limit_vec
+							when ConstraintKind.LIMIT_DISTANCE then
+								a0 = own
+								a1 = spc
+								a2 = inf
+								invoke _con_eval_limit_dist
+							when ConstraintKind.MAINTAIN_VOLUME then
+								a0 = own
+								a1 = spc
+								a2 = inf
+								invoke _con_eval_maintain_vol
+							when ConstraintKind.TRANSFORM then
+								a0 = own
+								a1 = spc
+								a2 = inf
+								invoke _con_eval_transform
+							when ConstraintKind.FLOOR then
+								a0 = own
+								a1 = spc
+								a2 = inf
+								invoke _con_eval_floor
+							when ConstraintKind.TRACK_TO then
+								a0 = own
+								a1 = spc
+								a2 = inf
+								a3 = 0
+								invoke _con_eval_track
+							when ConstraintKind.DAMPED_TRACK then
+								a0 = own
+								a1 = spc
+								a2 = inf
+								a3 = 0
+								invoke _con_eval_track
+							when ConstraintKind.LOCKED_TRACK then
+								a0 = own
+								a1 = spc
+								a2 = inf
+								a3 = 1
+								invoke _con_eval_track
+							when ConstraintKind.STRETCH_TO then
+								a0 = own
+								a1 = spc
+								a2 = inf
+								invoke _con_eval_stretch_to
+							when ConstraintKind.CHILD_OF then
+								a0 = own
+								a1 = spc
+								a2 = inf
+								invoke _con_eval_child_of
+							when ConstraintKind.CLAMP_TO then
+								a0 = own
+								a1 = spc
+								a2 = inf
+								invoke _con_eval_clamp_to
+							when ConstraintKind.FOLLOW_PATH then
+								a0 = own
+								a1 = spc
+								a2 = inf
+								invoke _con_eval_follow_path
+							when ConstraintKind.PIVOT then
+								a0 = own
+								a1 = spc
+								a2 = inf
+								invoke _con_eval_pivot
+							when ConstraintKind.SHRINKWRAP then
+								a0 = own
+								a1 = spc
+								a2 = inf
+								invoke _con_eval_shrinkwrap
+							else
+								// Unimplemented solver-only constraints:
+								// TRANSFORM_CACHE, IK, SPLINE_IK, ACTION, ARMATURE,
+								// CAMERA_SOLVER, FOLLOW_TRACK, OBJECT_SOLVER, RIGID_BODY_JOINT
+								r0 = abi0.REGI_ERR_UNSUP
 						end
 					end
 				end

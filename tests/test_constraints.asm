@@ -32,9 +32,18 @@ T_F64_FIFTEEN = 0x402E000000000000      // 15.0
 T_F64_TWENTY  = 0x4034000000000000      // 20.0
 T_F64_THIRTY  = 0x403E000000000000      // 30.0
 T_F64_NEG50   = 0xC049000000000000      // -50.0
-T_F64_HUNDRED = 0x4059000000000000      // 100.0
-T_F64_SQRT1_2 = 0x3FE6A09E667F3BCD      // sqrt(2)/2
-T_F64_TOL     = 0x3E112E0BE826D695      // 1e-9
+T_F64_HUNDRED     = 0x4059000000000000      // 100.0
+T_F64_150         = 0x4062C00000000000      // 150.0
+T_F64_200         = 0x4069000000000000      // 200.0
+T_F64_250         = 0x406F400000000000      // 250.0
+T_F64_SQRT1_2     = 0x3FE6A09E667F3BCD      // sqrt(2)/2
+T_F64_NEG_SQRT1_2 = 0xBFE6A09E667F3BCD      // -sqrt(2)/2
+T_F64_PI_6        = 0x3FE0C152382D7365      // pi/6 (30 deg)
+T_F64_NEG_PI_6    = 0xBFE0C152382D7365      // -pi/6 (-30 deg)
+T_F64_SIN_15      = 0x3FD0907DC1930690      // sin(15 deg)
+T_F64_NEG_SIN_15  = 0xBFD0907DC1930690      // -sin(15 deg)
+T_F64_COS_15      = 0x3FEEE8DD4748BF15      // cos(15 deg)
+T_F64_TOL         = 0x3E112E0BE826D695      // 1e-9
 
 ehdr:
 	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
@@ -201,7 +210,8 @@ run_tests:
 				end
 			end
 
-			// Verify all 29 registered kinds (1..29) succeed with valid owner + target
+			// Verify all 29 registered kinds (1..29): 20 implemented return REGI_OK,
+			// 9 unimplemented solver-only kinds honestly return REGI_ERR_UNSUP!
 			if fail == 0 then
 				t0 = 1
 				mem64[stack + frame.kind_i] = t0
@@ -226,8 +236,57 @@ run_tests:
 					a0 = own
 					a1 = spc
 					invoke con.eval
-					if r0 ~= abi0.REGI_OK then
-						fail = 4
+					t0 = mem64[stack + frame.kind_i]
+					match t0
+						when con.ConstraintKind.TRANSFORM_CACHE then
+							t1 = abi0.REGI_ERR_UNSUP
+							if r0 ~= t1 then
+								fail = 5
+							end
+						when con.ConstraintKind.IK then
+							t1 = abi0.REGI_ERR_UNSUP
+							if r0 ~= t1 then
+								fail = 5
+							end
+						when con.ConstraintKind.SPLINE_IK then
+							t1 = abi0.REGI_ERR_UNSUP
+							if r0 ~= t1 then
+								fail = 5
+							end
+						when con.ConstraintKind.ACTION then
+							t1 = abi0.REGI_ERR_UNSUP
+							if r0 ~= t1 then
+								fail = 5
+							end
+						when con.ConstraintKind.ARMATURE then
+							t1 = abi0.REGI_ERR_UNSUP
+							if r0 ~= t1 then
+								fail = 5
+							end
+						when con.ConstraintKind.CAMERA_SOLVER then
+							t1 = abi0.REGI_ERR_UNSUP
+							if r0 ~= t1 then
+								fail = 5
+							end
+						when con.ConstraintKind.FOLLOW_TRACK then
+							t1 = abi0.REGI_ERR_UNSUP
+							if r0 ~= t1 then
+								fail = 5
+							end
+						when con.ConstraintKind.OBJECT_SOLVER then
+							t1 = abi0.REGI_ERR_UNSUP
+							if r0 ~= t1 then
+								fail = 5
+							end
+						when con.ConstraintKind.RIGID_BODY_JOINT then
+							t1 = abi0.REGI_ERR_UNSUP
+							if r0 ~= t1 then
+								fail = 5
+							end
+						else
+							if r0 ~= abi0.REGI_OK then
+								fail = 4
+							end
 					end
 					t0 = mem64[stack + frame.kind_i]
 					t0 += 1
@@ -816,6 +875,258 @@ run_tests:
 				end
 			end
 
+			// ---- Test 9: CON_LIMIT_ROTATION clamps 90-deg Z rotation to 30 deg (and -90 deg to -30 deg) ----
+			if fail == 0 then
+				a0 = own
+				invoke con.xform_identity
+				movi @t0, T_F64_SQRT1_2
+				mem64[own + con.Xform.qz] = t0
+				mem64[own + con.Xform.qw] = t0
+
+				a0 = spc
+				invoke clear_spec
+				t0 = con.ConstraintKind.LIMIT_ROTATION
+				mem32[spc + con.ConstraintSpec.kind] = t0
+				movi @t0, T_F64_ONE
+				mem64[spc + con.ConstraintSpec.influence] = t0
+				movi @t0, T_F64_NEG_PI_6
+				mem64[spc + con.ConstraintSpec.min_x] = t0
+				mem64[spc + con.ConstraintSpec.min_y] = t0
+				mem64[spc + con.ConstraintSpec.min_z] = t0
+				movi @t0, T_F64_PI_6
+				mem64[spc + con.ConstraintSpec.max_x] = t0
+				mem64[spc + con.ConstraintSpec.max_y] = t0
+				mem64[spc + con.ConstraintSpec.max_z] = t0
+
+				a0 = own
+				a1 = spc
+				invoke con.eval
+				if r0 ~= abi0.REGI_OK then
+					fail = 100
+				else
+					a0 = own
+					invoke check_quat_unit
+					if r0 == 0 then
+						fail = 101
+					end
+					if fail == 0 then
+						a0 = mem64[own + con.Xform.qx]
+						a1 = T_F64_ZERO
+						invoke test_near
+						if r0 == 0 then
+							fail = 102
+						end
+					end
+					if fail == 0 then
+						a0 = mem64[own + con.Xform.qy]
+						a1 = T_F64_ZERO
+						invoke test_near
+						if r0 == 0 then
+							fail = 103
+						end
+					end
+					if fail == 0 then
+						a0 = mem64[own + con.Xform.qz]
+						movi @a1, T_F64_SIN_15
+						invoke test_near
+						if r0 == 0 then
+							fail = 104
+						end
+					end
+					if fail == 0 then
+						a0 = mem64[own + con.Xform.qw]
+						movi @a1, T_F64_COS_15
+						invoke test_near
+						if r0 == 0 then
+							fail = 105
+						end
+					end
+				end
+			end
+
+			// Negative clamp check: -90 deg Z -> -30 deg Z (qz == -sin(15 deg), qw == cos(15 deg))
+			if fail == 0 then
+				a0 = own
+				invoke con.xform_identity
+				movi @t0, T_F64_NEG_SQRT1_2
+				mem64[own + con.Xform.qz] = t0
+				movi @t0, T_F64_SQRT1_2
+				mem64[own + con.Xform.qw] = t0
+
+				a0 = own
+				a1 = spc
+				invoke con.eval
+				if r0 ~= abi0.REGI_OK then
+					fail = 106
+				else
+					a0 = mem64[own + con.Xform.qz]
+					movi @a1, T_F64_NEG_SIN_15
+					invoke test_near
+					if r0 == 0 then
+						fail = 107
+					end
+					if fail == 0 then
+						a0 = mem64[own + con.Xform.qw]
+						movi @a1, T_F64_COS_15
+						invoke test_near
+						if r0 == 0 then
+							fail = 108
+						end
+					end
+				end
+			end
+
+			// ---- Test 10: CON_TRANSFORM linearly maps source range [0..10, 0..4] -> dest [100..200] ----
+			if fail == 0 then
+				a0 = own
+				invoke con.xform_identity
+				movi @t0, T_F64_THREE
+				mem64[own + con.Xform.pz] = t0
+
+				a0 = tgt
+				invoke con.xform_identity
+				movi @t0, T_F64_FIVE
+				mem64[tgt + con.Xform.px] = t0
+				movi @t0, T_F64_TWO
+				mem64[tgt + con.Xform.py] = t0
+
+				a0 = spc
+				invoke clear_spec
+				t0 = con.ConstraintKind.TRANSFORM
+				mem32[spc + con.ConstraintSpec.kind] = t0
+				movi @t0, T_F64_ONE
+				mem64[spc + con.ConstraintSpec.influence] = t0
+				movi @t0, T_F64_TEN
+				mem64[spc + con.ConstraintSpec.max_x] = t0
+				movi @t0, T_F64_FOUR
+				mem64[spc + con.ConstraintSpec.max_y] = t0
+				mem64[spc + con.ConstraintSpec.target_ptr] = tgt
+				movi @t0, T_F64_HUNDRED
+				mem64[spc + con.ConstraintSpec.extra + 0] = t0
+				movi @t0, T_F64_200
+				mem64[spc + con.ConstraintSpec.extra + 8] = t0
+
+				a0 = own
+				a1 = spc
+				invoke con.eval
+				if r0 ~= abi0.REGI_OK then
+					fail = 110
+				else
+					a0 = mem64[own + con.Xform.px]
+					movi @a1, T_F64_150
+					invoke test_near
+					if r0 == 0 then
+						fail = 111
+					end
+					if fail == 0 then
+						a0 = mem64[own + con.Xform.py]
+						movi @a1, T_F64_150
+						invoke test_near
+						if r0 == 0 then
+							fail = 112
+						end
+					end
+					if fail == 0 then
+						// Z span == 0, so owner.pz remains untouched at 3.0
+						a0 = mem64[own + con.Xform.pz]
+						movi @a1, T_F64_THREE
+						invoke test_near
+						if r0 == 0 then
+							fail = 113
+						end
+					end
+				end
+
+				// Clamping vs FLAG_EXTRAPOLATE when target.px = 15.0 (t = 1.5)
+				if fail == 0 then
+					movi @t0, T_F64_FIFTEEN
+					mem64[tgt + con.Xform.px] = t0
+					a0 = own
+					a1 = spc
+					invoke con.eval
+					a0 = mem64[own + con.Xform.px]
+					movi @a1, T_F64_200
+					invoke test_near
+					if r0 == 0 then
+						fail = 114
+					end
+				end
+				if fail == 0 then
+					t0 = con.FLAG_EXTRAPOLATE
+					mem32[spc + con.ConstraintSpec.flags] = t0
+					a0 = own
+					a1 = spc
+					invoke con.eval
+					a0 = mem64[own + con.Xform.px]
+					movi @a1, T_F64_250
+					invoke test_near
+					if r0 == 0 then
+						fail = 115
+					end
+				end
+			end
+
+			// ---- Test 11: CON_PIVOT rotates offset (2,0,0)-(1,0,0)=(1,0,0) by 90 deg Z -> (1,1,0) ----
+			if fail == 0 then
+				a0 = own
+				invoke con.xform_identity
+				movi @t0, T_F64_TWO
+				mem64[own + con.Xform.px] = t0
+				movi @t0, T_F64_SQRT1_2
+				mem64[own + con.Xform.qz] = t0
+				mem64[own + con.Xform.qw] = t0
+
+				a0 = tgt
+				invoke con.xform_identity
+				movi @t0, T_F64_ONE
+				mem64[tgt + con.Xform.px] = t0
+
+				a0 = spc
+				invoke clear_spec
+				t0 = con.ConstraintKind.PIVOT
+				mem32[spc + con.ConstraintSpec.kind] = t0
+				movi @t0, T_F64_ONE
+				mem64[spc + con.ConstraintSpec.influence] = t0
+				mem64[spc + con.ConstraintSpec.target_ptr] = tgt
+
+				a0 = own
+				a1 = spc
+				invoke con.eval
+				if r0 ~= abi0.REGI_OK then
+					fail = 120
+				else
+					a0 = mem64[own + con.Xform.px]
+					movi @a1, T_F64_ONE
+					invoke test_near
+					if r0 == 0 then
+						fail = 121
+					end
+					if fail == 0 then
+						a0 = mem64[own + con.Xform.py]
+						movi @a1, T_F64_ONE
+						invoke test_near
+						if r0 == 0 then
+							fail = 122
+						end
+					end
+					if fail == 0 then
+						a0 = mem64[own + con.Xform.pz]
+						a1 = T_F64_ZERO
+						invoke test_near
+						if r0 == 0 then
+							fail = 123
+						end
+					end
+					if fail == 0 then
+						a0 = own
+						invoke check_quat_unit
+						if r0 == 0 then
+							fail = 124
+						end
+					end
+				end
+			end
+
 			if fail == 0 then
 				a0 = 1
 				addr @a1, s_pass
@@ -842,7 +1153,7 @@ align 0x1000
 rx_end:
 
 ro_start:
-s_pass: byte "PASS: test_constraints (29 constraints, copy/limit/distance/floor/volume/track/stretch/child_of, multi-constraint stack)\n"
+s_pass: byte "PASS: test_constraints (29 kinds: 20 real incl limit_rot/transform/pivot + 9 REGI_ERR_UNSUP, multi-constraint stack)\n"
 s_pass_end:
 
 emit con.rodata

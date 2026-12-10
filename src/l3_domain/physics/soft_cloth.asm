@@ -9,15 +9,22 @@
 //   - hair_step_strand:   Inextensible Follow-The-Leader (FTL) hair strand solver pinned at root
 //   - dynpaint_stamp:     Smooth quartic falloff Dynamic Paint wetness stamp [0..1] onto EditMesh
 //   - cloth_sync_to_mesh: Copy Particle positions back into EditMesh SoA vertex arrays
+//   - drape_mesh:         Arbitrary-EditMesh XPBD cloth simulation with dynamic particle/edge allocation
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
+import "std/math_f64_bits.asm" as fb
+import "std/mem.asm" as mem
+import "std/os/vm.asm" as vm
 
 // ---- Local IEEE-754 f64 Constants ----
 SC_F64_ZERO  = 0x0000000000000000
 SC_F64_ONE   = 0x3FF0000000000000
 SC_F64_EPS   = 0x3D719799812DEA11       // 1e-12
 SC_HAIR_DAMP = 0x3FEFAE147AE147AE       // 0.99
+SC_F64_DT_60 = 0x3F91111111111111       // 1/60
+SC_F64_GRAVZ = 0xC0239EB851EB851F       // -9.81
+SC_F64_DAMP  = 0x3FEFD70A3D70A3D7       // 0.995
 
 // ---- 1. Simulation Particle (80 bytes; all IEEE-754 f64 bit-patterns) ----
 // inv_mass == 0.0 means pinned (infinite mass).
@@ -107,6 +114,40 @@ contract sync_to_mesh
 	outputs   none
 	clobbers  abi.volatile_gp, flags
 	stack_max 0
+	stack_net 0
+end
+
+// Internal helpers for unique edge extraction in drape_mesh
+contract _sift_down_u64
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.arg1, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _heapsort_u64
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 96
+	stack_net 0
+end
+
+contract _push_edge_key
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   abi.ret0
+	clobbers  abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+// drape_mesh(arg0=*EditMesh mesh, arg1=pin_z_f64, arg2=sph_r_f64, arg3=wind_x_f64, arg4=steps_u64) -> ret0=REGI_OK|err
+contract drape_mesh
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 1024
 	stack_net 0
 end
 
@@ -1046,6 +1087,462 @@ sync_to_mesh:
 			mem64[vz_p + off] = val
 			pptr += Particle.SIZE
 			off += 8
+		end
+		ret
+	end
+
+// ---- Internal: _sift_down_u64(arg0=*u64 arr, arg1=root, arg2=lim) ----
+align 4
+_sift_down_u64:
+	do
+		let arr @ abi.arg0, root @ abi.arg1, lim @ abi.arg2
+		let child @ abi.arg3, right @ abi.arg4, v_root @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		while root <u lim do
+			child = root
+			child <<= 1
+			child += 1
+			if child >=u lim then
+				break
+			end
+			right = child
+			right += 1
+			if right <u lim then
+				t0 = child
+				t0 <<= 3
+				t0 = mem64[arr + t0]
+				t1 = right
+				t1 <<= 3
+				t1 = mem64[arr + t1]
+				if t1 >u t0 then
+					child = right
+				end
+			end
+			t0 = root
+			t0 <<= 3
+			v_root = mem64[arr + t0]
+			t1 = child
+			t1 <<= 3
+			t1 = mem64[arr + t1]
+			if v_root <u t1 then
+				mem64[arr + t0] = t1
+				t0 = child
+				t0 <<= 3
+				mem64[arr + t0] = v_root
+				root = child
+			else
+				break
+			end
+		end
+		ret
+	end
+
+// ---- Internal: _heapsort_u64(arg0=*u64 arr, arg1=count) ----
+align 4
+_heapsort_u64:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			let arr @ abi.s0, cnt @ abi.s1, idx @ abi.s2
+			arr = a0
+			cnt = a1
+
+			if cnt >u 1 then
+				// Phase 1: bottom-up heapify
+				idx = cnt
+				idx >>= 1
+				while idx >u 0 do
+					idx -= 1
+					a0 = arr
+					a1 = idx
+					a2 = cnt
+					invoke _sift_down_u64
+				end
+
+				// Phase 2: extract max to end
+				idx = cnt
+				idx -= 1
+				while idx >u 0 do
+					t0 = mem64[arr + 0]
+					a0 = idx
+					a0 <<= 3
+					t1 = mem64[arr + a0]
+					mem64[arr + 0] = t1
+					mem64[arr + a0] = t0
+
+					a0 = arr
+					a1 = 0
+					a2 = idx
+					invoke _sift_down_u64
+					idx -= 1
+				end
+			end
+		end
+		ret
+	end
+
+// ---- Internal: _push_edge_key(arg0=*u64 keys, arg1=raw_e, arg2=v_cnt, arg3=va, arg4=vb) -> ret0=new_raw_e ----
+align 4
+_push_edge_key:
+	do
+		let keys @ abi.arg0, raw_e @ abi.arg1, v_cnt @ abi.arg2, va @ abi.arg3, vb @ abi.arg4
+		let res @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		t0 = raw_e
+		if va ~= vb then
+			if va <u v_cnt then
+				if vb <u v_cnt then
+					if va >u vb then
+						t1 = va
+						va = vb
+						vb = t1
+					end
+					va <<= 32
+					va |= vb
+					t1 = raw_e
+					t1 <<= 3
+					mem64[keys + t1] = va
+					t0 += 1
+				end
+			end
+		end
+		res := t0
+		ret
+	end
+
+// ---- 6. drape_mesh(arg0=*EditMesh mesh, arg1=pin_z_f64, arg2=sph_r_f64, arg3=wind_x_f64, arg4=steps_u64) -> ret0=REGI_OK|err ----
+// Arbitrary-mesh XPBD cloth drape: dynamically allocates particles and unique edge distance
+// constraints via vm.alloc_rw, pins vertices with z >= pin_z (when finite), runs steps frames
+// of substepped XPBD with gravity, wind_x, optional sphere collider at origin, and floor plane,
+// syncs positions back into mesh, and frees temporary buffers.
+align 4
+drape_mesh:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pin_z: u64, sph_r: u64, wind_x: u64, steps: u64, v_cnt: u64, t_cnt: u64, has_pin: u64, slab: u64, slab_sz: u64, cons: u64, keys: u64, raw_e: u64, u_cnt: u64, prev_k: u64, vi0: u64, vi1: u64, vi2: u64, acc: u64, prm: u8[96]), align 16
+			let msh @ abi.s0, parts @ abi.s1, idx @ abi.s2, pptr @ abi.s3, tmp @ abi.s4
+			msh = a0
+			mem64[stack + frame.pin_z] = a1
+			mem64[stack + frame.sph_r] = a2
+			mem64[stack + frame.wind_x] = a3
+			mem64[stack + frame.steps] = a4
+
+			if msh == 0 then
+				r0 = abi0.REGI_ERR_INVAL
+			else
+				t0 = mem32[msh + abi0.EditMesh.vert_count]
+				mem64[stack + frame.v_cnt] = t0
+				t1 = mem32[msh + abi0.EditMesh.tri_count]
+				mem64[stack + frame.t_cnt] = t1
+
+				a0 = mem64[stack + frame.steps]
+				if t0 == 0 then
+					r0 = abi0.REGI_OK
+				elseif a0 == 0 then
+					r0 = abi0.REGI_OK
+				else
+					// Layout in single page-aligned vm.alloc_rw slab:
+					//   [0 .. parts_bytes): Particle[v_cnt] (80 bytes each)
+					//   [parts_bytes .. cons_end): DistConstraint[max_edges] (32 bytes each, max_edges = 3 * t_cnt)
+					//   [cons_end .. keys_end): u64[max_edges] (8 bytes each)
+					t0 = mem64[stack + frame.v_cnt]
+					a0 = t0
+					a0 <<= 6
+					t0 <<= 4
+					a0 += t0                            // parts_bytes = v_cnt * 80
+
+					t1 = mem64[stack + frame.t_cnt]
+					tmp = t1
+					t1 <<= 1
+					t1 += tmp                           // max_edges = 3 * t_cnt
+
+					a1 = t1
+					a1 <<= 5                            // cons_bytes = max_edges * 32
+					a2 = t1
+					a2 <<= 3                            // keys_bytes = max_edges * 8
+
+					t0 = a0
+					t0 += a1                            // keys_off
+					t1 = t0
+					t1 += a2                            // raw total
+					t1 += 4095
+					movi @tmp, 0xFFFFFFFFFFFFF000
+					t1 &= tmp
+					if t1 == 0 then
+						t1 = 4096
+					end
+					mem64[stack + frame.slab_sz] = t1
+					mem64[stack + frame.cons] = a0      // temporarily hold cons_off
+					mem64[stack + frame.keys] = t0      // temporarily hold keys_off
+
+					a0 = t1
+					invoke vm.alloc_rw
+					if r0 == 0 then
+						r0 = abi0.REGI_ERR_OOM
+					else
+						mem64[stack + frame.slab] = r0
+						parts = r0
+						t0 = mem64[stack + frame.cons]
+						t0 += r0
+						mem64[stack + frame.cons] = t0
+						t0 = mem64[stack + frame.keys]
+						t0 += r0
+						mem64[stack + frame.keys] = t0
+
+						// Check whether pin_z is finite
+						a0 = mem64[stack + frame.pin_z]
+						invoke fb.is_finite
+						mem64[stack + frame.has_pin] = r0
+
+						// Initialize particles from EditMesh vertices
+						pptr = parts
+						idx = 0
+						tmp = mem64[stack + frame.v_cnt]
+						while idx <u tmp do
+							t0 = idx
+							t0 <<= 3
+							a0 = mem64[msh + abi0.EditMesh.verts_z]
+							t1 = mem64[a0 + t0]         // vz
+
+							movi @a4, SC_F64_ONE
+							a0 = mem64[stack + frame.has_pin]
+							if a0 ~= 0 then
+								a0 = t1
+								a1 = mem64[stack + frame.pin_z]
+								invoke fb.cmp_ge
+								if r0 ~= 0 then
+									a4 = SC_F64_ZERO
+								end
+							end
+
+							t0 = idx
+							t0 <<= 3
+							a0 = mem64[msh + abi0.EditMesh.verts_x]
+							a1 = mem64[a0 + t0]
+							a0 = mem64[msh + abi0.EditMesh.verts_y]
+							a2 = mem64[a0 + t0]
+							a0 = mem64[msh + abi0.EditMesh.verts_z]
+							a3 = mem64[a0 + t0]
+							a0 = pptr
+							invoke particle_init
+
+							pptr += Particle.SIZE
+							idx += 1
+						end
+
+						// Collect undirected edges from all mesh triangles
+						t0 = 0
+						mem64[stack + frame.raw_e] = t0
+						mem64[stack + frame.u_cnt] = t0
+						idx = 0
+						tmp = mem64[stack + frame.t_cnt]
+						while idx <u tmp do
+							t0 = idx
+							t0 <<= 2
+							a0 = mem64[msh + abi0.EditMesh.tris_i0]
+							t1 = mem32[a0 + t0]
+							mem64[stack + frame.vi0] = t1
+							a0 = mem64[msh + abi0.EditMesh.tris_i1]
+							t1 = mem32[a0 + t0]
+							mem64[stack + frame.vi1] = t1
+							a0 = mem64[msh + abi0.EditMesh.tris_i2]
+							t1 = mem32[a0 + t0]
+							mem64[stack + frame.vi2] = t1
+
+							a0 = mem64[stack + frame.keys]
+							a1 = mem64[stack + frame.raw_e]
+							a2 = mem64[stack + frame.v_cnt]
+							a3 = mem64[stack + frame.vi0]
+							a4 = mem64[stack + frame.vi1]
+							invoke _push_edge_key
+							mem64[stack + frame.raw_e] = r0
+
+							a1 = r0
+							a0 = mem64[stack + frame.keys]
+							a2 = mem64[stack + frame.v_cnt]
+							a3 = mem64[stack + frame.vi1]
+							a4 = mem64[stack + frame.vi2]
+							invoke _push_edge_key
+							mem64[stack + frame.raw_e] = r0
+
+							a1 = r0
+							a0 = mem64[stack + frame.keys]
+							a2 = mem64[stack + frame.v_cnt]
+							a3 = mem64[stack + frame.vi2]
+							a4 = mem64[stack + frame.vi0]
+							invoke _push_edge_key
+							mem64[stack + frame.raw_e] = r0
+
+							idx += 1
+						end
+
+						// Sort and deduplicate edge keys into DistConstraint array
+						tmp = mem64[stack + frame.raw_e]
+						if tmp >u 0 then
+							a0 = mem64[stack + frame.keys]
+							a1 = tmp
+							invoke _heapsort_u64
+
+							movi @t0, 0xFFFFFFFFFFFFFFFF
+							mem64[stack + frame.prev_k] = t0
+							pptr = mem64[stack + frame.cons]
+							idx = 0
+							while idx <u tmp do
+								t0 = idx
+								t0 <<= 3
+								a0 = mem64[stack + frame.keys]
+								t0 = mem64[a0 + t0]
+								t1 = mem64[stack + frame.prev_k]
+								if t0 ~= t1 then
+									mem64[stack + frame.prev_k] = t0
+									a1 = t0
+									a1 >>= 32                   // i0
+									movi @a2, 0xFFFFFFFF
+									a2 &= t0                    // i1
+									mem64[stack + frame.vi0] = a1
+									mem64[stack + frame.vi1] = a2
+
+									// Compute rest_len = ||v[i1] - v[i0]||
+									t0 = a1
+									t0 <<= 3
+									t1 = a2
+									t1 <<= 3
+									a0 = mem64[msh + abi0.EditMesh.verts_x]
+									a1 = mem64[a0 + t0]
+									a0 = mem64[a0 + t1]
+									invoke fm.sub
+									t0 = r0
+									a0 = t0
+									a1 = t0
+									invoke fm.mul
+									mem64[stack + frame.acc] = r0
+
+									t0 = mem64[stack + frame.vi0]
+									t0 <<= 3
+									t1 = mem64[stack + frame.vi1]
+									t1 <<= 3
+									a0 = mem64[msh + abi0.EditMesh.verts_y]
+									a1 = mem64[a0 + t0]
+									a0 = mem64[a0 + t1]
+									invoke fm.sub
+									t0 = r0
+									a0 = t0
+									a1 = t0
+									invoke fm.mul
+									a1 = r0
+									a0 = mem64[stack + frame.acc]
+									invoke fm.add
+									mem64[stack + frame.acc] = r0
+
+									t0 = mem64[stack + frame.vi0]
+									t0 <<= 3
+									t1 = mem64[stack + frame.vi1]
+									t1 <<= 3
+									a0 = mem64[msh + abi0.EditMesh.verts_z]
+									a1 = mem64[a0 + t0]
+									a0 = mem64[a0 + t1]
+									invoke fm.sub
+									t0 = r0
+									a0 = t0
+									a1 = t0
+									invoke fm.mul
+									a1 = r0
+									a0 = mem64[stack + frame.acc]
+									invoke fm.add
+									a0 := r0
+									invoke fm.sqrt
+
+									t0 = mem64[stack + frame.vi0]
+									t1 = mem64[stack + frame.vi1]
+									mem32[pptr + DistConstraint.i0] = t0:32
+									mem32[pptr + DistConstraint.i1] = t1:32
+									mem64[pptr + DistConstraint.rest_len] = r0
+									t0 = 0
+									mem64[pptr + DistConstraint.compliance] = t0
+									mem64[pptr + DistConstraint._pad] = t0
+
+									pptr += DistConstraint.SIZE
+									t0 = mem64[stack + frame.u_cnt]
+									t0 += 1
+									mem64[stack + frame.u_cnt] = t0
+								end
+								idx += 1
+							end
+						end
+
+						// Configure ClothParams
+						addr_stack @a0, frame.prm
+						a1 = ClothParams.SIZE
+						invoke mem.zero
+
+						addr_stack @pptr, frame.prm
+						movi @t0, SC_F64_DT_60
+						mem64[pptr + ClothParams.dt] = t0
+						movi @t0, SC_F64_GRAVZ
+						mem64[pptr + ClothParams.gz] = t0
+						movi @t0, SC_F64_DAMP
+						mem64[pptr + ClothParams.damping] = t0
+						t0 = 8
+						mem32[pptr + ClothParams.substeps] = t0:32
+
+						// Optional finite wind_x
+						a0 = mem64[stack + frame.wind_x]
+						invoke fb.is_finite
+						if r0 ~= 0 then
+							t0 = mem64[stack + frame.wind_x]
+							mem64[pptr + ClothParams.wind_x] = t0
+						end
+
+						// Optional sphere collider at origin (enable when finite & sph_r > 0)
+						a0 = mem64[stack + frame.sph_r]
+						invoke fb.is_finite
+						if r0 ~= 0 then
+							a0 = mem64[stack + frame.sph_r]
+							a1 = SC_F64_ZERO
+							invoke fm.cmp_gt
+							if r0 ~= 0 then
+								t0 = mem64[stack + frame.sph_r]
+								mem64[pptr + ClothParams.sph_r] = t0
+								a0 = t0
+								invoke fm.neg
+								mem64[pptr + ClothParams.floor_z] = r0
+								t0 = 1
+								mem32[pptr + ClothParams.use_sphere] = t0:32
+							end
+						end
+
+						// Run steps iterations of XPBD cloth solver
+						idx = 0
+						tmp = mem64[stack + frame.steps]
+						while idx <u tmp do
+							a0 = parts
+							a1 = mem64[stack + frame.v_cnt]
+							a2 = mem64[stack + frame.cons]
+							a3 = mem64[stack + frame.u_cnt]
+							addr_stack @a4, frame.prm
+							invoke xpbd_step_cloth
+							idx += 1
+						end
+
+						// Sync simulated positions back into EditMesh and release temp buffers
+						a0 = parts
+						a1 = msh
+						invoke sync_to_mesh
+
+						a0 = mem64[stack + frame.slab]
+						a1 = mem64[stack + frame.slab_sz]
+						invoke vm.free
+						r0 = abi0.REGI_OK
+					end
+				end
+			end
 		end
 		ret
 	end

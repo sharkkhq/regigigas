@@ -38,9 +38,19 @@ T_F64_400       = 0x4010000000000000    // 4.0
 T_F64_450       = 0x4012000000000000    // 4.5
 T_F64_480       = 0x4013333333333333    // 4.8
 T_F64_500       = 0x4014000000000000    // 5.0
+T_F64_NEG_100   = 0xBFF0000000000000    // -1.0
 T_F64_NEG_150   = 0xBFF8000000000000    // -1.5
 T_F64_NEG_200   = 0xC000000000000000    // -2.0
 T_F64_NEG_500   = 0xC014000000000000    // -5.0
+T_F64_020       = 0x3FC999999999999A    // 0.2
+T_F64_030       = 0x3FD3333333333333    // 0.3
+T_F64_080       = 0x3FE999999999999A    // 0.8
+T_F64_095       = 0x3FEE666666666666    // 0.95
+T_F64_115       = 0x3FF2666666666666    // 1.15
+T_F64_140       = 0x3FF6666666666666    // 1.4
+T_F64_295       = 0x400799999999999A    // 2.95
+T_F64_300       = 0x4008000000000000    // 3.0
+T_F64_800       = 0x4020000000000000    // 8.0
 T_F64_GRAV_Z    = 0xC0239EB851EB851F    // -9.81
 T_F64_DT_60     = 0x3F91111111111111    // 1/60
 
@@ -86,6 +96,14 @@ contract run_dynpaint_and_sync_test
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
 	stack_max 1024
+	stack_net 0
+end
+
+contract run_drape_mesh_test
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 1536
 	stack_net 0
 end
 
@@ -993,6 +1011,351 @@ run_dynpaint_and_sync_test:
 		ret
 	end
 
+// ---- Test 6: Arbitrary-mesh drape_mesh on 10x10 grid (pinned top edge + wind, then free drop over sphere) ----
+align 4
+run_drape_mesh_test:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(row_i: u64, col_i: u64, fx: u64, fy: u64, fz: u64, acc: u64, err_c: u64), align 16
+			let msh @ abi.s0, idx @ abi.s1, tmp @ abi.s2, ten @ abi.s3
+			addr @msh, g_drape_mesh
+			ten = 10
+			t0 = 0
+			mem64[stack + frame.err_c] = t0
+
+			// 6a. Null mesh rejected with REGI_ERR_INVAL
+			a0 = 0
+			movi @a1, T_F64_300
+			movi @a2, T_F64_ONE
+			a3 = 0
+			a4 = 10
+			invoke sc.drape_mesh
+			t0 = abi0.REGI_ERR_INVAL
+			if r0 ~= t0 then
+				a0 = 70
+				mem64[stack + frame.err_c] = a0
+			end
+
+			// 6b. 10x10 vertical hanging cloth (100 verts, 81 quads = 162 tris) with pinned top edge + wind_x=8.0 + sphere r=1.0
+			a0 = msh
+			a1 = 128
+			a2 = 256
+			invoke em.init
+			if r0 ~= 0 then
+				a0 = 71
+				mem64[stack + frame.err_c] = a0
+			else
+				t0 = 0
+				mem64[stack + frame.row_i] = t0
+				while t0 <u ten do
+					// fz = 3.0 - row_i * 0.2
+					a0 = t0
+					invoke fm.from_i64
+					a0 := r0
+					movi @a1, T_F64_020
+					invoke fm.mul
+					a1 = r0
+					movi @a0, T_F64_300
+					invoke fm.sub
+					mem64[stack + frame.fz] = r0
+
+					t1 = 0
+					mem64[stack + frame.col_i] = t1
+					while t1 <u ten do
+						// fy = (col_i - 4.5) * 0.3
+						a0 = t1
+						invoke fm.from_i64
+						a0 := r0
+						movi @a1, T_F64_450
+						invoke fm.sub
+						a0 := r0
+						movi @a1, T_F64_030
+						invoke fm.mul
+						mem64[stack + frame.fy] = r0
+
+						a0 = msh
+						a1 = 0
+						a2 = mem64[stack + frame.fy]
+						a3 = mem64[stack + frame.fz]
+						invoke em.add_vertex
+
+						t1 = mem64[stack + frame.col_i]
+						t1 += 1
+						mem64[stack + frame.col_i] = t1
+					end
+					t0 = mem64[stack + frame.row_i]
+					t0 += 1
+					mem64[stack + frame.row_i] = t0
+				end
+
+				// 9x9 = 81 quads (162 tris)
+				t0 = 0
+				mem64[stack + frame.row_i] = t0
+				while t0 <u 9 do
+					t1 = 0
+					mem64[stack + frame.col_i] = t1
+					while t1 <u 9 do
+						a1 = mem64[stack + frame.row_i]
+						a1 *= ten
+						a1 += t1
+						a2 = a1
+						a2 += 1
+						a3 = a2
+						a3 += ten
+						a4 = a1
+						a4 += ten
+						a0 = msh
+						a5 = abi0.FaceTag.TOP
+						invoke em.add_quad
+
+						t1 = mem64[stack + frame.col_i]
+						t1 += 1
+						mem64[stack + frame.col_i] = t1
+					end
+					t0 = mem64[stack + frame.row_i]
+					t0 += 1
+					mem64[stack + frame.row_i] = t0
+				end
+
+				// Drape with pin_z=2.95, sph_r=1.0, wind_x=8.0, steps=30
+				a0 = msh
+				movi @a1, T_F64_295
+				movi @a2, T_F64_ONE
+				movi @a3, T_F64_800
+				a4 = 30
+				invoke sc.drape_mesh
+				if r0 ~= abi0.REGI_OK then
+					a0 = 72
+					mem64[stack + frame.err_c] = a0
+				else
+					// Top row (0..9) stayed pinned at exact x == 0.0 and z == 3.0
+					idx = 0
+					while idx <u ten do
+						t0 = idx
+						t0 <<= 3
+						a0 = mem64[msh + abi0.EditMesh.verts_x]
+						t1 = mem64[a0 + t0]
+						if t1 ~= 0 then
+							a0 = 73
+							mem64[stack + frame.err_c] = a0
+						end
+						a0 = mem64[msh + abi0.EditMesh.verts_z]
+						t1 = mem64[a0 + t0]
+						movi @a1, T_F64_300
+						if t1 ~= a1 then
+							a0 = 74
+							mem64[stack + frame.err_c] = a0
+						end
+						idx += 1
+					end
+
+					// Bottom row (90..99) blew in +X direction under wind_x=8.0: x > 0.2
+					idx = 90
+					while idx <u 100 do
+						t0 = idx
+						t0 <<= 3
+						a0 = mem64[msh + abi0.EditMesh.verts_x]
+						a0 = mem64[a0 + t0]
+						movi @a1, T_F64_020
+						invoke fm.cmp_gt
+						if r0 == 0 then
+							a0 = 75
+							mem64[stack + frame.err_c] = a0
+						end
+						idx += 1
+					end
+				end
+
+				a0 = msh
+				invoke em.free
+			end
+
+			// 6c. 10x10 horizontal free-drop cloth (pin_z=+Inf) over sphere collider r=1.0 at origin
+			a0 = msh
+			a1 = 128
+			a2 = 256
+			invoke em.init
+			if r0 ~= 0 then
+				a0 = 76
+				mem64[stack + frame.err_c] = a0
+			else
+				t0 = 0
+				mem64[stack + frame.row_i] = t0
+				while t0 <u ten do
+					a0 = t0
+					invoke fm.from_i64
+					a0 := r0
+					movi @a1, T_F64_450
+					invoke fm.sub
+					a0 := r0
+					movi @a1, T_F64_030
+					invoke fm.mul
+					mem64[stack + frame.fy] = r0
+
+					t1 = 0
+					mem64[stack + frame.col_i] = t1
+					while t1 <u ten do
+						a0 = t1
+						invoke fm.from_i64
+						a0 := r0
+						movi @a1, T_F64_450
+						invoke fm.sub
+						a0 := r0
+						movi @a1, T_F64_030
+						invoke fm.mul
+						mem64[stack + frame.fx] = r0
+
+						a0 = msh
+						a1 = mem64[stack + frame.fx]
+						a2 = mem64[stack + frame.fy]
+						movi @a3, T_F64_140
+						invoke em.add_vertex
+
+						t1 = mem64[stack + frame.col_i]
+						t1 += 1
+						mem64[stack + frame.col_i] = t1
+					end
+					t0 = mem64[stack + frame.row_i]
+					t0 += 1
+					mem64[stack + frame.row_i] = t0
+				end
+
+				t0 = 0
+				mem64[stack + frame.row_i] = t0
+				while t0 <u 9 do
+					t1 = 0
+					mem64[stack + frame.col_i] = t1
+					while t1 <u 9 do
+						a1 = mem64[stack + frame.row_i]
+						a1 *= ten
+						a1 += t1
+						a2 = a1
+						a2 += 1
+						a3 = a2
+						a3 += ten
+						a4 = a1
+						a4 += ten
+						a0 = msh
+						a5 = abi0.FaceTag.TOP
+						invoke em.add_quad
+
+						t1 = mem64[stack + frame.col_i]
+						t1 += 1
+						mem64[stack + frame.col_i] = t1
+					end
+					t0 = mem64[stack + frame.row_i]
+					t0 += 1
+					mem64[stack + frame.row_i] = t0
+				end
+
+				// Free drop: pin_z = +Inf (no pinned vertices), sph_r = 1.0, wind_x = 0.0, steps = 40
+				a0 = msh
+				movi @a1, fm.F64_POS_INF
+				movi @a2, T_F64_ONE
+				a3 = 0
+				a4 = 40
+				invoke sc.drape_mesh
+				if r0 ~= abi0.REGI_OK then
+					a0 = 77
+					mem64[stack + frame.err_c] = a0
+				else
+					// Every vertex stays outside sphere (||v|| >= 0.98) and above floor (z >= -1.0)
+					idx = 0
+					while idx <u 100 do
+						t0 = idx
+						t0 <<= 3
+						a0 = mem64[msh + abi0.EditMesh.verts_x]
+						tmp = mem64[a0 + t0]
+						a0 = tmp
+						a1 = tmp
+						invoke fm.mul
+						mem64[stack + frame.acc] = r0
+
+						t0 = idx
+						t0 <<= 3
+						a0 = mem64[msh + abi0.EditMesh.verts_y]
+						tmp = mem64[a0 + t0]
+						a0 = tmp
+						a1 = tmp
+						invoke fm.mul
+						a1 = r0
+						a0 = mem64[stack + frame.acc]
+						invoke fm.add
+						mem64[stack + frame.acc] = r0
+
+						t0 = idx
+						t0 <<= 3
+						a0 = mem64[msh + abi0.EditMesh.verts_z]
+						tmp = mem64[a0 + t0]
+						a0 = tmp
+						a1 = tmp
+						invoke fm.mul
+						a1 = r0
+						a0 = mem64[stack + frame.acc]
+						invoke fm.add
+						a0 := r0
+						invoke fm.sqrt
+
+						a1 = r0
+						movi @a0, T_F64_098
+						invoke fm.cmp_le
+						if r0 == 0 then
+							a0 = 78
+							mem64[stack + frame.err_c] = a0
+						end
+
+						movi @a0, T_F64_NEG_100
+						a1 = tmp
+						invoke fm.cmp_le
+						if r0 == 0 then
+							a0 = 79
+							mem64[stack + frame.err_c] = a0
+						end
+
+						idx += 1
+					end
+
+					// Center vertex (idx=44, near (0,0)) rests on top of sphere (0.95 < z < 1.15)
+					a0 = mem64[msh + abi0.EditMesh.verts_z]
+					tmp = mem64[a0 + 352]               // 44 * 8
+					a0 = tmp
+					movi @a1, T_F64_095
+					invoke fm.cmp_gt
+					if r0 == 0 then
+						a0 = 80
+						mem64[stack + frame.err_c] = a0
+					end
+					a0 = tmp
+					movi @a1, T_F64_115
+					invoke fm.cmp_lt
+					if r0 == 0 then
+						a0 = 81
+						mem64[stack + frame.err_c] = a0
+					end
+
+					// Corner vertex (idx=0) draped down around sphere (z < 0.8)
+					a0 = mem64[msh + abi0.EditMesh.verts_z]
+					a0 = mem64[a0 + 0]
+					movi @a1, T_F64_080
+					invoke fm.cmp_lt
+					if r0 == 0 then
+						a0 = 82
+						mem64[stack + frame.err_c] = a0
+					end
+				end
+
+				a0 = msh
+				invoke em.free
+			end
+
+			r0 = mem64[stack + frame.err_c]
+		end
+		ret
+	end
+
 // ---- Top-Level Test Runner ----
 align 4
 run_tests:
@@ -1035,12 +1398,16 @@ run_tests:
 									if r0 ~= 1 then
 										r0 = 61
 									else
-										a0 = 1
-										addr @a1, s_pass
-										addr @a2, s_pass_end
-										a2 -= a1
-										invoke linux.write_all
-										r0 = 0
+										// 6. Arbitrary-mesh drape_mesh on 10x10 grid (pinned+wind & free-drop sphere)
+										invoke run_drape_mesh_test
+										if r0 == 0 then
+											a0 = 1
+											addr @a1, s_pass
+											addr @a2, s_pass_end
+											a2 -= a1
+											invoke linux.write_all
+											r0 = 0
+										end
 									end
 								end
 							end
@@ -1066,7 +1433,7 @@ align 0x1000
 rx_end:
 
 ro_start:
-s_pass: byte "PASS: test_soft_cloth (4x4 XPBD hanging cloth <2% err + sphere collider + 6-pt FTL hair <1e-3 + Dynamic Paint + cloth_sync_to_mesh + deterministic BLAKE3)\n"
+s_pass: byte "PASS: test_soft_cloth (4x4 XPBD hanging cloth <2% err + sphere collider + 6-pt FTL hair <1e-3 + Dynamic Paint + cloth_sync_to_mesh + deterministic BLAKE3 + 10x10 drape_mesh)\n"
 s_pass_end:
 
 
@@ -1075,17 +1442,18 @@ ro_end:
 
 rw_start:
 region bss, address=rw_start
-g_cloth_a:   reserve u8[1280], align=64
-g_cons_a:    reserve u8[768], align=64
-g_cloth_b:   reserve u8[1280], align=64
-g_cons_b:    reserve u8[768], align=64
-g_cloth_sph: reserve u8[1280], align=64
-g_cons_sph:  reserve u8[768], align=64
-g_hair:      reserve u8[480], align=64
-g_hash_a:    reserve u8[32], align=16
-g_hash_b:    reserve u8[32], align=16
-g_canvas:    reserve abi0.EditMesh, align=64
-g_sync_mesh: reserve abi0.EditMesh, align=64
-g_paint:     reserve u8[256], align=16
+g_cloth_a:    reserve u8[1280], align=64
+g_cons_a:     reserve u8[768], align=64
+g_cloth_b:    reserve u8[1280], align=64
+g_cons_b:     reserve u8[768], align=64
+g_cloth_sph:  reserve u8[1280], align=64
+g_cons_sph:   reserve u8[768], align=64
+g_hair:       reserve u8[480], align=64
+g_hash_a:     reserve u8[32], align=16
+g_hash_b:     reserve u8[32], align=16
+g_canvas:     reserve abi0.EditMesh, align=64
+g_sync_mesh:  reserve abi0.EditMesh, align=64
+g_drape_mesh: reserve abi0.EditMesh, align=64
+g_paint:      reserve u8[256], align=16
 mem_end:
 end
