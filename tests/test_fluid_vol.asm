@@ -678,6 +678,42 @@ run_tests:
 					end
 				end
 
+				// 8d. Track 10C Regression: SDF_FILLET with NaN param cleanly falls back to fm.min(2.0, 1.0) == 1.0 (no NaN poisoning!)
+				t0 = mem64[stack + frame.error_code]
+				if t0 == 0 then
+					a0 = g1
+					a1 = 0
+					a2 = fv.VolOp.WRITE
+					movi @a3, fv.FV_F64_TWO     // 2.0
+					invoke fv.vol_apply_op
+					a0 = g2
+					a1 = 0
+					a2 = fv.VolOp.WRITE
+					movi @a3, fv.FV_F64_ONE     // 1.0
+					invoke fv.vol_apply_op
+
+					a0 = g1
+					a1 = g2
+					a2 = fv.VolOp.SDF_FILLET
+					movi @a3, 0x7FF8000000000000 // QNAN
+					invoke fv.vol_apply_op
+					if r0 ~= abi0.REGI_OK then
+						t0 = 30
+						mem64[stack + frame.error_code] = t0
+					else
+						a0 = g1
+						a1 = 4
+						a2 = 4
+						a3 = 4
+						invoke fv.get_density
+						movi @t1, fv.FV_F64_ONE // exact 1.0 = min(2.0, 1.0)
+						if r0 ~= t1 then
+							t0 = 31
+							mem64[stack + frame.error_code] = t0
+						end
+					end
+				end
+
 				a0 = g1
 				invoke fv.free
 				a0 = g2

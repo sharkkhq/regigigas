@@ -44,6 +44,19 @@ T_F64_SIN_15      = 0x3FD0907DC1930690      // sin(15 deg)
 T_F64_NEG_SIN_15  = 0xBFD0907DC1930690      // -sin(15 deg)
 T_F64_COS_15      = 0x3FEEE8DD4748BF15      // cos(15 deg)
 T_F64_TOL         = 0x3E112E0BE826D695      // 1e-9
+T_F64_PI          = 0x400921FB54442D18      // +pi
+T_F64_NEG_PI      = 0xC00921FB54442D18      // -pi
+T_F64_DOT_TOL     = 0x3FEFFFFDE7210BE9      // 0.999999
+// Ry(+pi/2) * Rx(1.0)
+T_QP_X            = 0x3FD5B2423C1C4DD9
+T_QP_Y            = 0x3FE3DB804EE76702
+T_QP_Z            = 0xBFD5B2423C1C4DD8
+T_QP_W            = 0x3FE3DB804EE76703
+// Ry(-pi/2) * Rx(1.0)
+T_QN_X            = 0x3FD5B2423C1C4DD9
+T_QN_Y            = 0xBFE3DB804EE76702
+T_QN_Z            = 0x3FD5B2423C1C4DD8
+T_QN_W            = 0x3FE3DB804EE76703
 
 ehdr:
 	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
@@ -162,7 +175,7 @@ run_tests:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(kind_i: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(kind_i: u64, qacc: u64), align 16
 			let own @ abi.s0, tgt @ abi.s1, spc @ abi.s2, stk @ abi.s3, fail @ abi.s4
 			addr @own, g_owner
 			addr @tgt, g_target
@@ -1122,6 +1135,131 @@ run_tests:
 						invoke check_quat_unit
 						if r0 == 0 then
 							fail = 124
+						end
+					end
+				end
+			end
+
+			// ---- Test 12: CON_LIMIT_ROTATION gimbal lock at Ry(+pi/2)*Rx(1.0) and Ry(-pi/2)*Rx(1.0) ----
+			// Wide unclamped limits [-pi, +pi] must preserve rotation with |dot(q_in, q_out)| > 0.999999!
+			if fail == 0 then
+				a0 = spc
+				invoke clear_spec
+				t0 = con.ConstraintKind.LIMIT_ROTATION
+				mem32[spc + con.ConstraintSpec.kind] = t0
+				movi @t0, T_F64_ONE
+				mem64[spc + con.ConstraintSpec.influence] = t0
+				movi @t0, T_F64_NEG_PI
+				mem64[spc + con.ConstraintSpec.min_x] = t0
+				mem64[spc + con.ConstraintSpec.min_y] = t0
+				mem64[spc + con.ConstraintSpec.min_z] = t0
+				movi @t0, T_F64_PI
+				mem64[spc + con.ConstraintSpec.max_x] = t0
+				mem64[spc + con.ConstraintSpec.max_y] = t0
+				mem64[spc + con.ConstraintSpec.max_z] = t0
+
+				// 12a. +pi/2 gimbal pole: Ry(+pi/2) * Rx(1.0)
+				a0 = own
+				invoke con.xform_identity
+				movi @t0, T_QP_X
+				mem64[own + con.Xform.qx] = t0
+				movi @t0, T_QP_Y
+				mem64[own + con.Xform.qy] = t0
+				movi @t0, T_QP_Z
+				mem64[own + con.Xform.qz] = t0
+				movi @t0, T_QP_W
+				mem64[own + con.Xform.qw] = t0
+
+				a0 = own
+				a1 = spc
+				invoke con.eval
+				if r0 ~= abi0.REGI_OK then
+					fail = 130
+				else
+					a0 = mem64[own + con.Xform.qx]
+					movi @a1, T_QP_X
+					invoke fm.mul
+					mem64[stack + frame.qacc] = r0
+					a0 = mem64[own + con.Xform.qy]
+					movi @a1, T_QP_Y
+					invoke fm.mul
+					a1 = r0
+					a0 = mem64[stack + frame.qacc]
+					invoke fm.add
+					mem64[stack + frame.qacc] = r0
+					a0 = mem64[own + con.Xform.qz]
+					movi @a1, T_QP_Z
+					invoke fm.mul
+					a1 = r0
+					a0 = mem64[stack + frame.qacc]
+					invoke fm.add
+					mem64[stack + frame.qacc] = r0
+					a0 = mem64[own + con.Xform.qw]
+					movi @a1, T_QP_W
+					invoke fm.mul
+					a1 = r0
+					a0 = mem64[stack + frame.qacc]
+					invoke fm.add
+					a0 := r0
+					invoke fm.abs
+					a0 := r0
+					movi @a1, T_F64_DOT_TOL
+					invoke fm.cmp_gt
+					if r0 == 0 then
+						fail = 131
+					end
+				end
+
+				// 12b. -pi/2 gimbal pole: Ry(-pi/2) * Rx(1.0)
+				if fail == 0 then
+					a0 = own
+					invoke con.xform_identity
+					movi @t0, T_QN_X
+					mem64[own + con.Xform.qx] = t0
+					movi @t0, T_QN_Y
+					mem64[own + con.Xform.qy] = t0
+					movi @t0, T_QN_Z
+					mem64[own + con.Xform.qz] = t0
+					movi @t0, T_QN_W
+					mem64[own + con.Xform.qw] = t0
+
+					a0 = own
+					a1 = spc
+					invoke con.eval
+					if r0 ~= abi0.REGI_OK then
+						fail = 132
+					else
+						a0 = mem64[own + con.Xform.qx]
+						movi @a1, T_QN_X
+						invoke fm.mul
+						mem64[stack + frame.qacc] = r0
+						a0 = mem64[own + con.Xform.qy]
+						movi @a1, T_QN_Y
+						invoke fm.mul
+						a1 = r0
+						a0 = mem64[stack + frame.qacc]
+						invoke fm.add
+						mem64[stack + frame.qacc] = r0
+						a0 = mem64[own + con.Xform.qz]
+						movi @a1, T_QN_Z
+						invoke fm.mul
+						a1 = r0
+						a0 = mem64[stack + frame.qacc]
+						invoke fm.add
+						mem64[stack + frame.qacc] = r0
+						a0 = mem64[own + con.Xform.qw]
+						movi @a1, T_QN_W
+						invoke fm.mul
+						a1 = r0
+						a0 = mem64[stack + frame.qacc]
+						invoke fm.add
+						a0 := r0
+						invoke fm.abs
+						a0 := r0
+						movi @a1, T_F64_DOT_TOL
+						invoke fm.cmp_gt
+						if r0 == 0 then
+							fail = 133
 						end
 					end
 				end

@@ -1124,7 +1124,7 @@ geo_scatter_instances:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(p0: u8[24], p1: u8[24], p2: u8[24], e1: u8[24], e2: u8[24], sp: u8[24], nv: u8[24], uv: u8[24], vv: u8[24], refv: u8[24], cnt: u64, rng: u64, st_cnt: u64, iv_cnt: u64, it_cnt: u64, cdf_p: u64, cdf_sz: u64, tot_a: u64, r_tri: u64, lo: u64, hi: u64, mid: u64, tri_i: u64, w0: u64, w1: u64, w2: u64, s_v: u64, r2_v: u64, vbase: u64, j_idx: u64, ix: u64, iy: u64, iz: u64, wx: u64, wy: u64, wz: u64, acc: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(p0: u8[24], p1: u8[24], p2: u8[24], e1: u8[24], e2: u8[24], sp: u8[24], nv: u8[24], uv: u8[24], vv: u8[24], refv: u8[24], cnt: u64, rng: u64, st_cnt: u64, iv_cnt: u64, it_cnt: u64, cdf_p: u64, cdf_sz: u64, tot_a: u64, r_tri: u64, lo: u64, hi: u64, mid: u64, tri_i: u64, w0: u64, w1: u64, w2: u64, s_v: u64, r2_v: u64, vbase: u64, j_idx: u64, ix: u64, iy: u64, iz: u64, wx: u64, wy: u64, wz: u64, acc: u64, err_v: u64), align 16
 			let surf @ abi.s0, inst @ abi.s1, outm @ abi.s2, k_idx @ abi.s3, tmp @ abi.s4
 			surf = a0
 			inst = a1
@@ -1139,31 +1139,61 @@ geo_scatter_instances:
 				t0 = 1
 			elseif outm == 0 then
 				t0 = 1
+			elseif a2 == 0 then
+				t0 = 1
 			else
-				t1 = mem32[surf + abi0.EditMesh.tri_count]
-				mem64[stack + frame.st_cnt] = t1
-				a0 = mem32[inst + abi0.EditMesh.vert_count]
-				mem64[stack + frame.iv_cnt] = a0
-				a1 = mem32[inst + abi0.EditMesh.tri_count]
-				mem64[stack + frame.it_cnt] = a1
-				if t1 == 0 then
+				movi @t1, 65536
+				if a2 >u t1 then
 					t0 = 1
-				elseif a0 == 0 then
-					t0 = 1
-				elseif a1 == 0 then
-					t0 = 1
+				else
+					t1 = mem32[surf + abi0.EditMesh.tri_count]
+					mem64[stack + frame.st_cnt] = t1
+					a0 = mem32[inst + abi0.EditMesh.vert_count]
+					mem64[stack + frame.iv_cnt] = a0
+					a1 = mem32[inst + abi0.EditMesh.tri_count]
+					mem64[stack + frame.it_cnt] = a1
+					if t1 == 0 then
+						t0 = 1
+					elseif a0 == 0 then
+						t0 = 1
+					elseif a1 == 0 then
+						t0 = 1
+					end
 				end
 			end
 
 			if t0 ~= 0 then
 				r0 = abi0.REGI_ERR_INVAL
 			else
+				// Overflow-safe total capacity bounds check before allocations:
+				// count in [1..65536]; iv_cnt <= 2000000 / count, it_cnt <= 4000000 / count
+				tmp = 0
 				t0 = mem64[stack + frame.cnt]
-				if t0 == 0 then
-					a0 = outm
-					a1 = 4
-					a2 = 4
-					invoke em.init
+				a0 = mem64[stack + frame.iv_cnt]
+				movi @t1, 2000000
+				if a0 >u t1 then
+					tmp = 1
+				else
+					a0 *= t0
+					if a0 >u t1 then
+						tmp = 1
+					end
+				end
+				if tmp == 0 then
+					a1 = mem64[stack + frame.it_cnt]
+					movi @t1, 4000000
+					if a1 >u t1 then
+						tmp = 1
+					else
+						a1 *= t0
+						if a1 >u t1 then
+							tmp = 1
+						end
+					end
+				end
+
+				if tmp ~= 0 then
+					r0 = abi0.REGI_ERR_OOM
 				else
 					// 1. Build triangle area CDF on surface
 					t0 = mem64[stack + frame.st_cnt]
@@ -1294,6 +1324,8 @@ geo_scatter_instances:
 								mem32[outm + abi0.EditMesh.mat_mr] = t0:32
 
 								// 3. Sample `count` instances uniformly by surface area
+								t0 = abi0.REGI_OK
+								mem64[stack + frame.err_v] = t0
 								k_idx = 0
 								t0 = mem64[stack + frame.cnt]
 								while k_idx <u t0 do
@@ -1305,7 +1337,7 @@ geo_scatter_instances:
 									invoke fm.mul
 									mem64[stack + frame.r_tri] = r0
 
-									// Binary search CDF for smallest t with cdf[t] >= r_tri
+									// Binary search CDF for smallest t with cdf[t] > r_tri (skips leading zero-area tris!)
 									t0 = 0
 									mem64[stack + frame.lo] = t0
 									t0 = mem64[stack + frame.st_cnt]
@@ -1322,7 +1354,7 @@ geo_scatter_instances:
 										a2 = mem64[stack + frame.cdf_p]
 										a0 = mem64[a2 + a0]
 										a1 = mem64[stack + frame.r_tri]
-										invoke fm.cmp_lt
+										invoke fm.cmp_le
 										t0 = mem64[stack + frame.mid]
 										if r0 ~= 0 then
 											t0 += 1
@@ -1651,11 +1683,20 @@ geo_scatter_instances:
 										a2 = mem64[stack + frame.wy]
 										a3 = mem64[stack + frame.wz]
 										invoke em.add_vertex
+										if r0 <s 0 then
+											mem64[stack + frame.err_v] = r0
+											break
+										end
 
 										t0 = mem64[stack + frame.j_idx]
 										t0 += 1
 										mem64[stack + frame.j_idx] = t0
 										t1 = mem64[stack + frame.iv_cnt]
+									end
+
+									t0 = mem64[stack + frame.err_v]
+									if t0 ~= abi0.REGI_OK then
+										break
 									end
 
 									// Realize inst triangles shifted by vbase
@@ -1675,17 +1716,28 @@ geo_scatter_instances:
 										a3 = mem64[inst + abi0.EditMesh.tris_i2]
 										a3 = mem32[a3 + tmp]
 										a3 += a4
-										t0 = mem64[stack + frame.j_idx]
-										t0 <<= 1
 										a4 = mem64[inst + abi0.EditMesh.tri_tags]
-										a4 = mem16[a4 + t0]
+										if a4 ~= 0 then
+											t0 = mem64[stack + frame.j_idx]
+											t0 <<= 1
+											a4 = mem16[a4 + t0]
+										end
 										a0 = outm
 										invoke em.add_triangle
+										if r0 <s 0 then
+											mem64[stack + frame.err_v] = r0
+											break
+										end
 
 										t0 = mem64[stack + frame.j_idx]
 										t0 += 1
 										mem64[stack + frame.j_idx] = t0
 										t1 = mem64[stack + frame.it_cnt]
+									end
+
+									t0 = mem64[stack + frame.err_v]
+									if t0 ~= abi0.REGI_OK then
+										break
 									end
 
 									k_idx += 1
@@ -1695,7 +1747,14 @@ geo_scatter_instances:
 								a0 = mem64[stack + frame.cdf_p]
 								a1 = mem64[stack + frame.cdf_sz]
 								invoke vm.free
-								r0 = abi0.REGI_OK
+								t0 = mem64[stack + frame.err_v]
+								if t0 ~= abi0.REGI_OK then
+									a0 = outm
+									invoke em.free
+									r0 = mem64[stack + frame.err_v]
+								else
+									r0 = abi0.REGI_OK
+								end
 							end
 						end
 					end

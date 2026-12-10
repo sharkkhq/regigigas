@@ -88,6 +88,10 @@ TRACK_AXIS_Y     = 1
 // ---- Internal IEEE-754 f64 Constants ----
 F64_QUARTER      = 0x3FD0000000000000
 F64_NEAR_ONE     = 0x3FEFF7CED916872B   // 0.999
+F64_GIMBAL_LIM   = 0x3FEFFFFFCA501ACB   // 0.9999999
+F64_HALF_PI      = 0x3FF921FB54442D18   // +pi/2
+F64_NEG_HALF_PI  = 0xBFF921FB54442D18   // -pi/2
+F64_NEG_PI       = 0xC00921FB54442D18   // -pi
 
 // ---- Rigid/Deform Transform (80 bytes; all IEEE-754 f64 bit-patterns) ----
 struct Xform, layout=c
@@ -1940,47 +1944,7 @@ _con_eval_limit_rot:
 			a1 += Xform.qx
 			invoke m3d.quat_normalize
 
-			// yy = qy * qy (reused for rx and rz denominators)
-			a0 = mem64[stack + frame.qn + 8]
-			a1 = a0
-			invoke fm.mul
-			mem64[stack + frame.yy] = r0
-
-			// rx = atan2(2*(w*x + y*z), 1 - 2*(x*x + y*y))
-			a0 = mem64[stack + frame.qn + 24]
-			a1 = mem64[stack + frame.qn + 0]
-			invoke fm.mul
-			mem64[stack + frame.t_a] = r0
-
-			a0 = mem64[stack + frame.qn + 8]
-			a1 = mem64[stack + frame.qn + 16]
-			invoke fm.mul
-			a1 = r0
-			a0 = mem64[stack + frame.t_a]
-			invoke fm.add
-			a0 := r0
-			movi @a1, fm.F64_TWO
-			invoke fm.mul
-			mem64[stack + frame.t_a] = r0           // num_x
-
-			a0 = mem64[stack + frame.qn + 0]
-			a1 = a0
-			invoke fm.mul
-			a0 := r0
-			a1 = mem64[stack + frame.yy]
-			invoke fm.add
-			a0 := r0
-			movi @a1, fm.F64_TWO
-			invoke fm.mul
-			a1 = r0
-			movi @a0, fm.F64_ONE
-			invoke fm.sub
-			a1 = r0
-			a0 = mem64[stack + frame.t_a]
-			invoke fm.atan2
-			mem64[stack + frame.rx] = r0
-
-			// ry = asin(clamp(2*(w*y - x*z), -1.0, 1.0))
+			// sin_y = 2*(w*y - x*z)
 			a0 = mem64[stack + frame.qn + 24]
 			a1 = mem64[stack + frame.qn + 8]
 			invoke fm.mul
@@ -1995,47 +1959,140 @@ _con_eval_limit_rot:
 			a0 := r0
 			movi @a1, fm.F64_TWO
 			invoke fm.mul
-			a0 := r0
-			movi @a1, fm.F64_NEG_ONE
-			movi @a2, fm.F64_ONE
-			invoke fb.clamp
-			a0 := r0
-			invoke fb.asin
-			mem64[stack + frame.ry] = r0
+			mem64[stack + frame.t_b] = r0           // sin_y
 
-			// rz = atan2(2*(w*z + x*y), 1 - 2*(y*y + z*z))
-			a0 = mem64[stack + frame.qn + 24]
-			a1 = mem64[stack + frame.qn + 16]
-			invoke fm.mul
-			mem64[stack + frame.t_a] = r0
+			// Gimbal-lock guard when |sin_y| >= 0.9999999 (ry = +/-pi/2)
+			a0 := r0
+			invoke fm.abs
+			a1 = r0
+			movi @a0, F64_GIMBAL_LIM
+			invoke fm.cmp_le
+			if r0 ~= 0 then
+				a0 = mem64[stack + frame.t_b]
+				a1 = fm.F64_ZERO
+				invoke fm.cmp_lt
+				if r0 ~= 0 then
+					movi @t0, F64_NEG_HALF_PI
+				else
+					movi @t0, F64_HALF_PI
+				end
+				mem64[stack + frame.ry] = t0
 
-			a0 = mem64[stack + frame.qn + 0]
-			a1 = mem64[stack + frame.qn + 8]
-			invoke fm.mul
-			a1 = r0
-			a0 = mem64[stack + frame.t_a]
-			invoke fm.add
-			a0 := r0
-			movi @a1, fm.F64_TWO
-			invoke fm.mul
-			mem64[stack + frame.t_a] = r0           // num_z
+				// rx = wrap_pi(2.0 * atan2(x, w)), rz = 0.0 (exact for both +pi/2 and -pi/2 poles!)
+				a0 = mem64[stack + frame.qn + 0]
+				a1 = mem64[stack + frame.qn + 24]
+				invoke fm.atan2
+				a0 := r0
+				movi @a1, fm.F64_TWO
+				invoke fm.mul
+				mem64[stack + frame.rx] = r0
 
-			a0 = mem64[stack + frame.qn + 16]
-			a1 = a0
-			invoke fm.mul
-			a0 := r0
-			a1 = mem64[stack + frame.yy]
-			invoke fm.add
-			a0 := r0
-			movi @a1, fm.F64_TWO
-			invoke fm.mul
-			a1 = r0
-			movi @a0, fm.F64_ONE
-			invoke fm.sub
-			a1 = r0
-			a0 = mem64[stack + frame.t_a]
-			invoke fm.atan2
-			mem64[stack + frame.rz] = r0
+				a0 := r0
+				movi @a1, fm.F64_PI
+				invoke fm.cmp_gt
+				if r0 ~= 0 then
+					a0 = mem64[stack + frame.rx]
+					movi @a1, fm.F64_TAU
+					invoke fm.sub
+					mem64[stack + frame.rx] = r0
+				else
+					a0 = mem64[stack + frame.rx]
+					movi @a1, F64_NEG_PI
+					invoke fm.cmp_lt
+					if r0 ~= 0 then
+						a0 = mem64[stack + frame.rx]
+						movi @a1, fm.F64_TAU
+						invoke fm.add
+						mem64[stack + frame.rx] = r0
+					end
+				end
+
+				t0 = fm.F64_ZERO
+				mem64[stack + frame.rz] = t0
+			else
+				// yy = qy * qy (reused for rx and rz denominators)
+				a0 = mem64[stack + frame.qn + 8]
+				a1 = a0
+				invoke fm.mul
+				mem64[stack + frame.yy] = r0
+
+				// rx = atan2(2*(w*x + y*z), 1 - 2*(x*x + y*y))
+				a0 = mem64[stack + frame.qn + 24]
+				a1 = mem64[stack + frame.qn + 0]
+				invoke fm.mul
+				mem64[stack + frame.t_a] = r0
+
+				a0 = mem64[stack + frame.qn + 8]
+				a1 = mem64[stack + frame.qn + 16]
+				invoke fm.mul
+				a1 = r0
+				a0 = mem64[stack + frame.t_a]
+				invoke fm.add
+				a0 := r0
+				movi @a1, fm.F64_TWO
+				invoke fm.mul
+				mem64[stack + frame.t_a] = r0       // num_x
+
+				a0 = mem64[stack + frame.qn + 0]
+				a1 = a0
+				invoke fm.mul
+				a0 := r0
+				a1 = mem64[stack + frame.yy]
+				invoke fm.add
+				a0 := r0
+				movi @a1, fm.F64_TWO
+				invoke fm.mul
+				a1 = r0
+				movi @a0, fm.F64_ONE
+				invoke fm.sub
+				a1 = r0
+				a0 = mem64[stack + frame.t_a]
+				invoke fm.atan2
+				mem64[stack + frame.rx] = r0
+
+				// ry = asin(clamp(sin_y, -1.0, 1.0))
+				a0 = mem64[stack + frame.t_b]
+				movi @a1, fm.F64_NEG_ONE
+				movi @a2, fm.F64_ONE
+				invoke fb.clamp
+				a0 := r0
+				invoke fb.asin
+				mem64[stack + frame.ry] = r0
+
+				// rz = atan2(2*(w*z + x*y), 1 - 2*(y*y + z*z))
+				a0 = mem64[stack + frame.qn + 24]
+				a1 = mem64[stack + frame.qn + 16]
+				invoke fm.mul
+				mem64[stack + frame.t_a] = r0
+
+				a0 = mem64[stack + frame.qn + 0]
+				a1 = mem64[stack + frame.qn + 8]
+				invoke fm.mul
+				a1 = r0
+				a0 = mem64[stack + frame.t_a]
+				invoke fm.add
+				a0 := r0
+				movi @a1, fm.F64_TWO
+				invoke fm.mul
+				mem64[stack + frame.t_a] = r0       // num_z
+
+				a0 = mem64[stack + frame.qn + 16]
+				a1 = a0
+				invoke fm.mul
+				a0 := r0
+				a1 = mem64[stack + frame.yy]
+				invoke fm.add
+				a0 := r0
+				movi @a1, fm.F64_TWO
+				invoke fm.mul
+				a1 = r0
+				movi @a0, fm.F64_ONE
+				invoke fm.sub
+				a1 = r0
+				a0 = mem64[stack + frame.t_a]
+				invoke fm.atan2
+				mem64[stack + frame.rz] = r0
+			end
 
 			// Clamp Euler angles using FLAG_MIN/MAX mask (0 => FLAG_LIMIT_ALL)
 			msk = mem32[spc + ConstraintSpec.flags]

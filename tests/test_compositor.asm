@@ -37,7 +37,7 @@ run_tests:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(img1: u8[32], img2: u8[32]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(img1: u8[32], img2: u8[32], bad_img: u8[32]), align 16
 			let buf1 @ abi.s0, buf2 @ abi.s1, fail @ abi.s2
 			addr @buf1, g_buf1
 			addr @buf2, g_buf2
@@ -712,6 +712,126 @@ run_tests:
 				t0 = abi0.REGI_ERR_UNSUP
 				if r0 ~= t0 then
 					fail = 49
+				end
+			end
+
+			// 19. Track 10C Regressions: SHARPEN bounds, MIX null rgba8, negative VIGNETTE/BLUR no-op!
+			if fail == 0 then
+				// 19a. SHARPEN rejects w==0 and w==16385 with REGI_ERR_INVAL
+				addr_stack @a0, frame.bad_img
+				mem64[a0 + comp.CompImage.rgba8] = buf1
+				t0 = 0
+				mem32[a0 + comp.CompImage.width] = t0:32
+				t0 = 32
+				mem32[a0 + comp.CompImage.height] = t0:32
+				a1 = 0
+				a2 = comp.CompOp.SHARPEN
+				a3 = 100
+				a4 = 0
+				invoke comp.apply_node
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					fail = 50
+				end
+			end
+			if fail == 0 then
+				addr_stack @a0, frame.bad_img
+				mem64[a0 + comp.CompImage.rgba8] = buf1
+				movi @t0, 16385
+				mem32[a0 + comp.CompImage.width] = t0:32
+				t0 = 32
+				mem32[a0 + comp.CompImage.height] = t0:32
+				a1 = 0
+				a2 = comp.CompOp.SHARPEN
+				a3 = 100
+				a4 = 0
+				invoke comp.apply_node
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					fail = 51
+				end
+			end
+			if fail == 0 then
+				// 19b. MIX_ADD and MIX_MULTIPLY reject non-null src_b with src_b->rgba8 == 0
+				addr_stack @a1, frame.bad_img
+				t0 = 0
+				mem64[a1 + comp.CompImage.rgba8] = t0
+				t0 = 32
+				mem32[a1 + comp.CompImage.width] = t0:32
+				mem32[a1 + comp.CompImage.height] = t0:32
+				addr_stack @a0, frame.img1
+				a2 = comp.CompOp.MIX_ADD
+				a3 = 255
+				a4 = 0
+				invoke comp.apply_node
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					fail = 52
+				end
+			end
+			if fail == 0 then
+				addr_stack @a0, frame.img1
+				addr_stack @a1, frame.bad_img
+				a2 = comp.CompOp.MIX_MULTIPLY
+				a3 = 255
+				a4 = 0
+				invoke comp.apply_node
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					fail = 53
+				end
+			end
+			if fail == 0 then
+				// 19c. VIGNETTE with negative p0=-50 is an exact no-op (no unsigned wraparound!)
+				a0 = buf1
+				a1 = 200
+				movi @a2, 4096
+				invoke mem.set
+				addr_stack @a0, frame.img1
+				a1 = 0
+				a2 = comp.NodeKind.VIGNETTE
+				movi @a3, -50
+				a4 = 0
+				invoke comp.apply_node
+				t0 = mem8[buf1 + 0]
+				if r0 ~= abi0.REGI_OK then
+					fail = 54
+				elseif t0 ~= 200 then
+					fail = 55
+				end
+			end
+			if fail == 0 then
+				// 19d. BLUR with negative p0=-5 is an exact no-op (no unsigned wraparound to radius 16!)
+				a0 = buf1
+				movi @a1, 4096
+				invoke mem.zero
+				a0 = 16
+				a0 <<= 5
+				a0 += 16
+				a0 <<= 2
+				movi @t0, 0xFFFFFFFF
+				mem32[buf1 + a0] = t0:32
+				addr_stack @a0, frame.img1
+				a1 = 0
+				a2 = comp.NodeKind.BLUR
+				movi @a3, -5
+				a4 = 0
+				invoke comp.apply_node
+				if r0 ~= abi0.REGI_OK then
+					fail = 56
+				else
+					a0 = 16
+					a0 <<= 5
+					a0 += 16
+					a0 <<= 2
+					t0 = mem8[buf1 + a0]
+					a0 += 4
+					t1 = mem8[buf1 + a0]
+					if t0 ~= 255 then
+						fail = 57
+					elseif t1 ~= 0 then
+						fail = 57
+					end
 				end
 			end
 

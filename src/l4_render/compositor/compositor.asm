@@ -215,7 +215,7 @@ blur_separable_scratch:
 			mem64[stack + frame.w] = t0
 			t1 = mem32[img + CompImage.height]
 			mem64[stack + frame.h] = t1
-			if rad_i == 0 then
+			if rad_i <=s 0 then
 				r0 = abi0.REGI_OK
 			elseif t0 == 0 then
 				r0 = abi0.REGI_OK
@@ -561,7 +561,7 @@ blur_separable:
 			let img @ abi.s0, rad_i @ abi.s1, tmp @ abi.s2
 			img = a0
 			rad_i = a1
-			if rad_i == 0 then
+			if rad_i <=s 0 then
 				r0 = abi0.REGI_OK
 			else
 				t0 = mem32[img + CompImage.width]
@@ -947,9 +947,13 @@ apply_node:
 			else
 				match nid
 					when NodeKind.BLUR then
-						a0 = dst
 						a1 = mem64[stack + frame.p0]
-						invoke blur_separable
+						if a1 <=s 0 then
+							r0 = abi0.REGI_OK
+						else
+							a0 = dst
+							invoke blur_separable
+						end
 					when NodeKind.GLARE_BLOOM then
 						a0 = dst
 						a1 = mem64[stack + frame.p0]    // thresh 0..255
@@ -1088,104 +1092,109 @@ apply_node:
 						end
 						r0 = abi0.REGI_OK
 					when NodeKind.VIGNETTE then
-						// Smooth radial vignette darkening corners by up to p0% (e.g. 35)
-						t0 = mem32[dst + CompImage.width]
-						mem64[stack + frame.w] = t0
-						t1 = t0
-						t1 >>= 1
-						mem64[stack + frame.cx] = t1
-						t0 = mem32[dst + CompImage.height]
-						mem64[stack + frame.h] = t0
-						t1 = t0
-						t1 >>= 1
-						mem64[stack + frame.cy] = t1
-						a0 = mem64[stack + frame.cx]
-						a0 *= a0
-						a1 = mem64[stack + frame.cy]
-						a1 *= a1
-						a0 += a1
-						if a0 == 0 then
-							a0 = 1
-						end
-						// Precompute inv_d2 = floor((p0 * 65536) / maxd2) ONCE!
-						invoke fm.from_i64
-						mem64[stack + frame.maxd2] = r0
-						a0 = mem64[stack + frame.p0]
-						invoke fm.from_i64
-						a0 := r0
-						movi @a1, 0x40F0000000000000    // 65536.0
-						invoke fm.mul
-						a0 := r0
-						a1 = mem64[stack + frame.maxd2]
-						invoke fm.div
-						a0 := r0
-						invoke fm.to_i64_trunc
-						mem64[stack + frame.maxd2] = r0
-
-						t0 = 0
-						mem64[stack + frame.y] = t0
-						t1 = mem64[stack + frame.h]
-						while t0 <u t1 do
-							t0 = 0
-							mem64[stack + frame.x] = t0
-							t1 = mem64[stack + frame.w]
-							while t0 <u t1 do
-								a0 = t0
-								a1 = mem64[stack + frame.cx]
-								a0 -= a1
-								a0 *= a0
-								a1 = mem64[stack + frame.y]
-								a2 = mem64[stack + frame.cy]
-								a1 -= a2
-								a1 *= a1
-								a0 += a1                // d2
-								// atten = (d2 * inv_d2) >> 16
-								a1 = mem64[stack + frame.maxd2]
-								a0 *= a1
-								a0 >>= 16
-								if a0 >u 85 then
-									a0 = 85
-								end
-								a1 = 100
-								a1 -= a0                // scale 15..100
-
-								t0 = mem64[stack + frame.y]
-								t1 = mem64[stack + frame.w]
-								t0 *= t1
-								t1 = mem64[stack + frame.x]
-								t0 += t1
-								t0 <<= 2
-								a0 = mem64[dst + CompImage.rgba8]
-								a0 += t0
-								movi @a2, 655
-
-								t0 = mem8[a0 + 0]
-								t0 *= a1
-								t0 *= a2
-								t0 >>= 16
-								mem8[a0 + 0] = t0
-								t0 = mem8[a0 + 1]
-								t0 *= a1
-								t0 *= a2
-								t0 >>= 16
-								mem8[a0 + 1] = t0
-								t0 = mem8[a0 + 2]
-								t0 *= a1
-								t0 *= a2
-								t0 >>= 16
-								mem8[a0 + 2] = t0
-
-								t0 = mem64[stack + frame.x]
-								t0 += 1
-								mem64[stack + frame.x] = t0
-								t1 = mem64[stack + frame.w]
+						// Smooth radial vignette darkening corners by up to p0% (e.g. 35); p0 <= 0 -> no-op
+						t0 = mem64[stack + frame.p0]
+						if t0 <=s 0 then
+							r0 = abi0.REGI_OK
+						else
+							t0 = mem32[dst + CompImage.width]
+							mem64[stack + frame.w] = t0
+							t1 = t0
+							t1 >>= 1
+							mem64[stack + frame.cx] = t1
+							t0 = mem32[dst + CompImage.height]
+							mem64[stack + frame.h] = t0
+							t1 = t0
+							t1 >>= 1
+							mem64[stack + frame.cy] = t1
+							a0 = mem64[stack + frame.cx]
+							a0 *= a0
+							a1 = mem64[stack + frame.cy]
+							a1 *= a1
+							a0 += a1
+							if a0 == 0 then
+								a0 = 1
 							end
-							t0 = mem64[stack + frame.y]
-							t0 += 1
+							// Precompute inv_d2 = floor((p0 * 65536) / maxd2) ONCE!
+							invoke fm.from_i64
+							mem64[stack + frame.maxd2] = r0
+							a0 = mem64[stack + frame.p0]
+							invoke fm.from_i64
+							a0 := r0
+							movi @a1, 0x40F0000000000000    // 65536.0
+							invoke fm.mul
+							a0 := r0
+							a1 = mem64[stack + frame.maxd2]
+							invoke fm.div
+							a0 := r0
+							invoke fm.to_i64_trunc
+							mem64[stack + frame.maxd2] = r0
+
+							t0 = 0
 							mem64[stack + frame.y] = t0
 							t1 = mem64[stack + frame.h]
+							while t0 <u t1 do
+								t0 = 0
+								mem64[stack + frame.x] = t0
+								t1 = mem64[stack + frame.w]
+								while t0 <u t1 do
+									a0 = t0
+									a1 = mem64[stack + frame.cx]
+									a0 -= a1
+									a0 *= a0
+									a1 = mem64[stack + frame.y]
+									a2 = mem64[stack + frame.cy]
+									a1 -= a2
+									a1 *= a1
+									a0 += a1                // d2
+									// atten = (d2 * inv_d2) >> 16
+									a1 = mem64[stack + frame.maxd2]
+									a0 *= a1
+									a0 >>= 16
+									if a0 >u 85 then
+										a0 = 85
+									end
+									a1 = 100
+									a1 -= a0                // scale 15..100
+
+									t0 = mem64[stack + frame.y]
+									t1 = mem64[stack + frame.w]
+									t0 *= t1
+									t1 = mem64[stack + frame.x]
+									t0 += t1
+									t0 <<= 2
+									a0 = mem64[dst + CompImage.rgba8]
+									a0 += t0
+									movi @a2, 655
+
+									t0 = mem8[a0 + 0]
+									t0 *= a1
+									t0 *= a2
+									t0 >>= 16
+									mem8[a0 + 0] = t0
+									t0 = mem8[a0 + 1]
+									t0 *= a1
+									t0 *= a2
+									t0 >>= 16
+									mem8[a0 + 1] = t0
+									t0 = mem8[a0 + 2]
+									t0 *= a1
+									t0 *= a2
+									t0 >>= 16
+									mem8[a0 + 2] = t0
+
+									t0 = mem64[stack + frame.x]
+									t0 += 1
+									mem64[stack + frame.x] = t0
+									t1 = mem64[stack + frame.w]
+								end
+								t0 = mem64[stack + frame.y]
+								t0 += 1
+								mem64[stack + frame.y] = t0
+								t1 = mem64[stack + frame.h]
+							end
+							r0 = abi0.REGI_OK
 						end
-						r0 = abi0.REGI_OK
 					when NodeKind.COLOR_BALANCE then
 						// p0 = packed u16 RGB gain %: [15:0]=R%, [31:16]=G%, [47:32]=B% (0 -> identity 100/100/100)
 						t0 = mem64[stack + frame.p0]
@@ -1972,60 +1981,68 @@ _comp_mix_add:
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			let dpix @ abi.s0, spix @ abi.s1, npix @ abi.s2, fac @ abi.s3, i @ abi.s4
-			if a1 == 0 then
+			if a0 == 0 then
+				r0 = abi0.REGI_ERR_INVAL
+			elseif a1 == 0 then
 				r0 = abi0.REGI_ERR_INVAL
 			else
 				dpix = mem64[a0 + CompImage.rgba8]
 				spix = mem64[a1 + CompImage.rgba8]
-				t0 = mem32[a0 + CompImage.width]
-				t1 = mem32[a0 + CompImage.height]
-				t0 *= t1
-				npix = t0
-
-				t0 = mem32[a1 + CompImage.width]
-				t1 = mem32[a1 + CompImage.height]
-				t0 *= t1
-				if t0 <u npix then
+				if dpix == 0 then
+					r0 = abi0.REGI_ERR_INVAL
+				elseif spix == 0 then
+					r0 = abi0.REGI_ERR_INVAL
+				else
+					t0 = mem32[a0 + CompImage.width]
+					t1 = mem32[a0 + CompImage.height]
+					t0 *= t1
 					npix = t0
-				end
 
-				fac = a2
-				if fac <s 0 then
-					fac = 0
-				end
-				if fac >s 255 then
-					fac = 255
-				end
-
-				movi @a3, 257
-				i = 0
-				while i <u npix do
-					t0 = i
-					t0 <<= 2
-					a0 = dpix
-					a0 += t0
-					a1 = spix
-					a1 += t0
-
-					a2 = 0
-					while a2 <u 3 do
-						t0 = mem8[a1 + a2]
-						t0 *= fac
-						t0 += 128
-						t0 *= a3
-						t0 >>= 16
-						t1 = mem8[a0 + a2]
-						t0 += t1
-						if t0 >u 255 then
-							t0 = 255
-						end
-						mem8[a0 + a2] = t0
-						a2 += 1
+					t0 = mem32[a1 + CompImage.width]
+					t1 = mem32[a1 + CompImage.height]
+					t0 *= t1
+					if t0 <u npix then
+						npix = t0
 					end
 
-					i += 1
+					fac = a2
+					if fac <s 0 then
+						fac = 0
+					end
+					if fac >s 255 then
+						fac = 255
+					end
+
+					movi @a3, 257
+					i = 0
+					while i <u npix do
+						t0 = i
+						t0 <<= 2
+						a0 = dpix
+						a0 += t0
+						a1 = spix
+						a1 += t0
+
+						a2 = 0
+						while a2 <u 3 do
+							t0 = mem8[a1 + a2]
+							t0 *= fac
+							t0 += 128
+							t0 *= a3
+							t0 >>= 16
+							t1 = mem8[a0 + a2]
+							t0 += t1
+							if t0 >u 255 then
+								t0 = 255
+							end
+							mem8[a0 + a2] = t0
+							a2 += 1
+						end
+
+						i += 1
+					end
+					r0 = abi0.REGI_OK
 				end
-				r0 = abi0.REGI_OK
 			end
 		end
 		ret
@@ -2041,71 +2058,79 @@ _comp_mix_mul:
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(inv_f: u64), align 16
 			let dpix @ abi.s0, spix @ abi.s1, npix @ abi.s2, fac @ abi.s3, i @ abi.s4
-			if a1 == 0 then
+			if a0 == 0 then
+				r0 = abi0.REGI_ERR_INVAL
+			elseif a1 == 0 then
 				r0 = abi0.REGI_ERR_INVAL
 			else
 				dpix = mem64[a0 + CompImage.rgba8]
 				spix = mem64[a1 + CompImage.rgba8]
-				t0 = mem32[a0 + CompImage.width]
-				t1 = mem32[a0 + CompImage.height]
-				t0 *= t1
-				npix = t0
-
-				t0 = mem32[a1 + CompImage.width]
-				t1 = mem32[a1 + CompImage.height]
-				t0 *= t1
-				if t0 <u npix then
+				if dpix == 0 then
+					r0 = abi0.REGI_ERR_INVAL
+				elseif spix == 0 then
+					r0 = abi0.REGI_ERR_INVAL
+				else
+					t0 = mem32[a0 + CompImage.width]
+					t1 = mem32[a0 + CompImage.height]
+					t0 *= t1
 					npix = t0
-				end
 
-				fac = a2
-				if fac <s 0 then
-					fac = 0
-				end
-				if fac >s 255 then
-					fac = 255
-				end
-				t0 = 255
-				t0 -= fac
-				mem64[stack + frame.inv_f] = t0
-
-				movi @a3, 257
-				i = 0
-				while i <u npix do
-					t0 = i
-					t0 <<= 2
-					a0 = dpix
-					a0 += t0
-					a1 = spix
-					a1 += t0
-					a4 = mem64[stack + frame.inv_f]
-
-					a2 = 0
-					while a2 <u 3 do
-						// mul_c = (dst.c * src.c + 128) * 257 >> 16
-						t0 = mem8[a0 + a2]
-						t1 = mem8[a1 + a2]
-						t1 *= t0
-						t1 += 128
-						t1 *= a3
-						t1 >>= 16
-						// out_c = (mul_c * fac + dst.c * inv_fac + 128) * 257 >> 16
-						t1 *= fac
-						t0 *= a4
-						t0 += t1
-						t0 += 128
-						t0 *= a3
-						t0 >>= 16
-						if t0 >u 255 then
-							t0 = 255
-						end
-						mem8[a0 + a2] = t0
-						a2 += 1
+					t0 = mem32[a1 + CompImage.width]
+					t1 = mem32[a1 + CompImage.height]
+					t0 *= t1
+					if t0 <u npix then
+						npix = t0
 					end
 
-					i += 1
+					fac = a2
+					if fac <s 0 then
+						fac = 0
+					end
+					if fac >s 255 then
+						fac = 255
+					end
+					t0 = 255
+					t0 -= fac
+					mem64[stack + frame.inv_f] = t0
+
+					movi @a3, 257
+					i = 0
+					while i <u npix do
+						t0 = i
+						t0 <<= 2
+						a0 = dpix
+						a0 += t0
+						a1 = spix
+						a1 += t0
+						a4 = mem64[stack + frame.inv_f]
+
+						a2 = 0
+						while a2 <u 3 do
+							// mul_c = (dst.c * src.c + 128) * 257 >> 16
+							t0 = mem8[a0 + a2]
+							t1 = mem8[a1 + a2]
+							t1 *= t0
+							t1 += 128
+							t1 *= a3
+							t1 >>= 16
+							// out_c = (mul_c * fac + dst.c * inv_fac + 128) * 257 >> 16
+							t1 *= fac
+							t0 *= a4
+							t0 += t1
+							t0 += 128
+							t0 *= a3
+							t0 >>= 16
+							if t0 >u 255 then
+								t0 = 255
+							end
+							mem8[a0 + a2] = t0
+							a2 += 1
+						end
+
+						i += 1
+					end
+					r0 = abi0.REGI_OK
 				end
-				r0 = abi0.REGI_OK
 			end
 		end
 		ret
@@ -2127,10 +2152,17 @@ _comp_sharpen:
 			t1 = mem32[a0 + CompImage.height]
 			mem64[stack + frame.h] = t1
 
-			if t0 == 0 then
-				r0 = abi0.REGI_OK
+			movi @a2, 16384
+			if dpix == 0 then
+				r0 = abi0.REGI_ERR_INVAL
+			elseif t0 == 0 then
+				r0 = abi0.REGI_ERR_INVAL
 			elseif t1 == 0 then
-				r0 = abi0.REGI_OK
+				r0 = abi0.REGI_ERR_INVAL
+			elseif t0 >u a2 then
+				r0 = abi0.REGI_ERR_INVAL
+			elseif t1 >u a2 then
+				r0 = abi0.REGI_ERR_INVAL
 			else
 				// Clamp strength % to [1..500] (default 100 if <= 0)
 				tmp = a1

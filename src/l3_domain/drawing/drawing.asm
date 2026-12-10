@@ -23,6 +23,7 @@ enum FxKind
 	WAVE
 end
 DFX_COUNT           = 9
+MAX_STROKE_PTS      = 65536
 
 // ---- Internal f64 Constants ----
 F64_PT_NINE         = 0x3FECCCCCCCCCCCCD    // 0.9
@@ -1423,9 +1424,14 @@ points_to_stroke_mesh:
 				t0 = 1
 			elseif npts <u 2 then
 				t0 = 1
-			elseif a2 ~= 0 then
-				if npts <u 3 then
+			else
+				movi @t1, MAX_STROKE_PTS
+				if npts >u t1 then
 					t0 = 1
+				elseif a2 ~= 0 then
+					if npts <u 3 then
+						t0 = 1
+					end
 				end
 			end
 
@@ -1791,8 +1797,8 @@ apply_fx:
 						// Tint mat_rgba RGB channels toward hue p1 by factor p0 (default 0.5), preserving alpha
 						a0 = mem64[stack + frame.p0]
 						a1 = fm.F64_ZERO
-						invoke fm.cmp_le
-						if r0 ~= 0 then
+						invoke fm.cmp_gt
+						if r0 == 0 then
 							movi @t0, fm.F64_HALF
 							mem64[stack + frame.p0] = t0
 						else
@@ -1828,14 +1834,26 @@ apply_fx:
 						a0 := r0
 						movi @a1, fm.F64_HALF
 						invoke fm.add
-						a0 := r0
-						a1 = fm.F64_ZERO
-						invoke fm.max
-						a0 := r0
-						movi @a1, F64_255
-						invoke fm.min
-						a0 := r0
+						mem64[stack + frame.ftmp0] = r0
+						// NaN-safe clamp to [0.0, 255.0]: if !(v >= 0.0) v = 0.0; elseif v > 255.0 v = 255.0
+						a1 = r0
+						a0 = fm.F64_ZERO
+						invoke fm.cmp_le
+						if r0 == 0 then
+							t0 = fm.F64_ZERO
+							mem64[stack + frame.ftmp0] = t0
+						else
+							a0 = mem64[stack + frame.ftmp0]
+							movi @a1, F64_255
+							invoke fm.cmp_gt
+							if r0 ~= 0 then
+								movi @t0, F64_255
+								mem64[stack + frame.ftmp0] = t0
+							end
+						end
+						a0 = mem64[stack + frame.ftmp0]
 						invoke fm.to_i64_trunc
+						r0 &= 0xFF
 						t0 = mem64[stack + frame.rgba_out]
 						t0 |= r0
 						mem64[stack + frame.rgba_out] = t0
@@ -1865,14 +1883,25 @@ apply_fx:
 						a0 := r0
 						movi @a1, fm.F64_HALF
 						invoke fm.add
-						a0 := r0
-						a1 = fm.F64_ZERO
-						invoke fm.max
-						a0 := r0
-						movi @a1, F64_255
-						invoke fm.min
-						a0 := r0
+						mem64[stack + frame.ftmp0] = r0
+						a1 = r0
+						a0 = fm.F64_ZERO
+						invoke fm.cmp_le
+						if r0 == 0 then
+							t0 = fm.F64_ZERO
+							mem64[stack + frame.ftmp0] = t0
+						else
+							a0 = mem64[stack + frame.ftmp0]
+							movi @a1, F64_255
+							invoke fm.cmp_gt
+							if r0 ~= 0 then
+								movi @t0, F64_255
+								mem64[stack + frame.ftmp0] = t0
+							end
+						end
+						a0 = mem64[stack + frame.ftmp0]
 						invoke fm.to_i64_trunc
+						r0 &= 0xFF
 						r0 <<= 8
 						t0 = mem64[stack + frame.rgba_out]
 						t0 |= r0
@@ -1903,14 +1932,25 @@ apply_fx:
 						a0 := r0
 						movi @a1, fm.F64_HALF
 						invoke fm.add
-						a0 := r0
-						a1 = fm.F64_ZERO
-						invoke fm.max
-						a0 := r0
-						movi @a1, F64_255
-						invoke fm.min
-						a0 := r0
+						mem64[stack + frame.ftmp0] = r0
+						a1 = r0
+						a0 = fm.F64_ZERO
+						invoke fm.cmp_le
+						if r0 == 0 then
+							t0 = fm.F64_ZERO
+							mem64[stack + frame.ftmp0] = t0
+						else
+							a0 = mem64[stack + frame.ftmp0]
+							movi @a1, F64_255
+							invoke fm.cmp_gt
+							if r0 ~= 0 then
+								movi @t0, F64_255
+								mem64[stack + frame.ftmp0] = t0
+							end
+						end
+						a0 = mem64[stack + frame.ftmp0]
 						invoke fm.to_i64_trunc
+						r0 &= 0xFF
 						r0 <<= 16
 						t0 = mem64[stack + frame.rgba_out]
 						t0 |= r0
@@ -2200,6 +2240,8 @@ apply_fx:
 								invoke vm.free
 								r0 = abi0.REGI_OK
 							end
+						else
+							r0 = abi0.REGI_OK
 						end
 
 					else
@@ -2432,6 +2474,8 @@ apply_fx:
 								invoke vm.free
 								r0 = abi0.REGI_OK
 							end
+						else
+							r0 = abi0.REGI_OK
 						end
 				end
 			end

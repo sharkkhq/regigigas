@@ -23,7 +23,7 @@ import "l3_domain/physics/rigid_sdf.asm" as phys
 ehdr:
 	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
 
-contract run_tests
+contract test_6dof_guards
 	inputs    none
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
@@ -31,8 +31,154 @@ contract run_tests
 	stack_net 0
 end
 
+contract run_tests
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 6144
+	stack_net 0
+end
+
 align 16
 emit elf_exe.start_main(entry_fn=run_tests)
+
+// Regression tests for Track 10C init_6dof null guard & step_sdf_ccd_6dof dt<=0/NaN guard
+align 4
+test_6dof_guards:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, locals(pos: u8[24], vel: u8[24], rb6: u8[192], err_c: u64), align 16
+			t0 = 0
+			mem64[stack + frame.err_c] = t0
+
+			// 1. init_6dof with rb == 0 must return safely without crashing
+			a0 = 0
+			a1 = 0
+			a2 = 0
+			movi @a3, 0x3FC999999999999A
+			movi @a4, phys.RB_F64_ONE
+			invoke phys.init_6dof
+
+			// Initialize rb6 with pos=(0,0,5.0), vel=(1.0,0,-2.0)
+			addr_stack @a0, frame.pos
+			t0 = 0
+			mem64[a0 + 0] = t0
+			mem64[a0 + 8] = t0
+			movi @t0, 0x4014000000000000        // pz = 5.0
+			mem64[a0 + 16] = t0
+			addr_stack @a0, frame.vel
+			movi @t0, phys.RB_F64_ONE           // vx = 1.0
+			mem64[a0 + 0] = t0
+			t0 = 0
+			mem64[a0 + 8] = t0
+			movi @t0, 0xC000000000000000        // vz = -2.0
+			mem64[a0 + 16] = t0
+
+			addr_stack @a0, frame.rb6
+			addr_stack @a1, frame.pos
+			addr_stack @a2, frame.vel
+			movi @a3, 0x3FC999999999999A        // r = 0.2
+			movi @a4, phys.RB_F64_ONE           // mass = 1.0
+			invoke phys.init_6dof
+
+			// 2. step_sdf_ccd_6dof with dt == 0.0 -> returns 0 without mutating rb6!
+			addr_stack @a0, frame.rb6
+			a1 = 0
+			a2 = 0                              // dt = 0.0
+			movi @a3, 0xC0239EB851EB851F        // grav_z = -9.81
+			invoke phys.step_sdf_ccd_6dof
+			if r0 ~= 0 then
+				t0 = 23
+				mem64[stack + frame.err_c] = t0
+			else
+				addr_stack @t0, frame.rb6
+				a0 = mem64[t0 + phys.RigidBody6D.pz]
+				movi @t1, 0x4014000000000000
+				if a0 ~= t1 then
+					t0 = 24
+					mem64[stack + frame.err_c] = t0
+				else
+					a0 = mem64[t0 + phys.RigidBody6D.vz]
+					movi @t1, 0xC000000000000000
+					if a0 ~= t1 then
+						t0 = 25
+						mem64[stack + frame.err_c] = t0
+					end
+				end
+			end
+
+			// 3. step_sdf_ccd_6dof with dt == -0.1 -> returns 0 without mutating rb6!
+			t0 = mem64[stack + frame.err_c]
+			if t0 == 0 then
+				addr_stack @a0, frame.rb6
+				a1 = 0
+				movi @a2, 0xBFB999999999999A    // dt = -0.1
+				movi @a3, 0xC0239EB851EB851F    // grav_z = -9.81
+				invoke phys.step_sdf_ccd_6dof
+				if r0 ~= 0 then
+					t0 = 26
+					mem64[stack + frame.err_c] = t0
+				else
+					addr_stack @t0, frame.rb6
+					a0 = mem64[t0 + phys.RigidBody6D.pz]
+					movi @t1, 0x4014000000000000
+					if a0 ~= t1 then
+						t0 = 27
+						mem64[stack + frame.err_c] = t0
+					else
+						a0 = mem64[t0 + phys.RigidBody6D.vz]
+						movi @t1, 0xC000000000000000
+						if a0 ~= t1 then
+							t0 = 28
+							mem64[stack + frame.err_c] = t0
+						end
+					end
+				end
+			end
+
+			// 4. step_sdf_ccd_6dof with dt == NaN -> returns 0 without mutating rb6!
+			t0 = mem64[stack + frame.err_c]
+			if t0 == 0 then
+				addr_stack @a0, frame.rb6
+				a1 = 0
+				movi @a2, 0x7FF8000000000000    // dt = QNAN
+				movi @a3, 0xC0239EB851EB851F    // grav_z = -9.81
+				invoke phys.step_sdf_ccd_6dof
+				if r0 ~= 0 then
+					t0 = 29
+					mem64[stack + frame.err_c] = t0
+				else
+					addr_stack @t0, frame.rb6
+					a0 = mem64[t0 + phys.RigidBody6D.pz]
+					movi @t1, 0x4014000000000000
+					if a0 ~= t1 then
+						t0 = 30
+						mem64[stack + frame.err_c] = t0
+					else
+						a0 = mem64[t0 + phys.RigidBody6D.vz]
+						movi @t1, 0xC000000000000000
+						if a0 ~= t1 then
+							t0 = 31
+							mem64[stack + frame.err_c] = t0
+						else
+							a0 = mem64[t0 + phys.RigidBody6D.qw]
+							movi @t1, phys.RB_F64_ONE
+							if a0 ~= t1 then
+								t0 = 32
+								mem64[stack + frame.err_c] = t0
+							end
+						end
+					end
+				end
+			end
+
+			r0 = mem64[stack + frame.err_c]
+		end
+		ret
+	end
 
 align 4
 run_tests:
@@ -512,12 +658,15 @@ run_tests:
 																								if r0 == 0 then
 																									r0 = 22
 																								else
-																									a0 = 1
-																									addr @a1, s_pass
-																									addr @a2, s_pass_end
-																									a2 -= a1
-																									invoke linux.write_all
-																									r0 = 0
+																									invoke test_6dof_guards
+																									if r0 == 0 then
+																										a0 = 1
+																										addr @a1, s_pass
+																										addr @a2, s_pass_end
+																										a2 -= a1
+																										invoke linux.write_all
+																										r0 = 0
+																									end
 																								end
 																							end
 																						end

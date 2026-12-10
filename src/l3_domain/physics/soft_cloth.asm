@@ -25,6 +25,8 @@ SC_HAIR_DAMP = 0x3FEFAE147AE147AE       // 0.99
 SC_F64_DT_60 = 0x3F91111111111111       // 1/60
 SC_F64_GRAVZ = 0xC0239EB851EB851F       // -9.81
 SC_F64_DAMP  = 0x3FEFD70A3D70A3D7       // 0.995
+SC_F64_NO_FL = 0xC1CDCD6500000000       // -1e9 (free-fall default floor when no sphere collider)
+DRAPE_MAX_ST = 2000
 
 // ---- 1. Simulation Particle (80 bytes; all IEEE-754 f64 bit-patterns) ----
 // inv_mass == 0.0 means pinned (infinite mass).
@@ -1234,7 +1236,13 @@ drape_mesh:
 			mem64[stack + frame.wind_x] = a3
 			mem64[stack + frame.steps] = a4
 
+			a0 = mem64[stack + frame.steps]
+			movi @t1, DRAPE_MAX_ST
 			if msh == 0 then
+				r0 = abi0.REGI_ERR_INVAL
+			elseif a0 == 0 then
+				r0 = abi0.REGI_ERR_INVAL
+			elseif a0 >u t1 then
 				r0 = abi0.REGI_ERR_INVAL
 			else
 				t0 = mem32[msh + abi0.EditMesh.vert_count]
@@ -1242,10 +1250,7 @@ drape_mesh:
 				t1 = mem32[msh + abi0.EditMesh.tri_count]
 				mem64[stack + frame.t_cnt] = t1
 
-				a0 = mem64[stack + frame.steps]
 				if t0 == 0 then
-					r0 = abi0.REGI_OK
-				elseif a0 == 0 then
 					r0 = abi0.REGI_OK
 				else
 					// Layout in single page-aligned vm.alloc_rw slab:
@@ -1489,6 +1494,8 @@ drape_mesh:
 						mem64[pptr + ClothParams.gz] = t0
 						movi @t0, SC_F64_DAMP
 						mem64[pptr + ClothParams.damping] = t0
+						movi @t0, SC_F64_NO_FL
+						mem64[pptr + ClothParams.floor_z] = t0
 						t0 = 8
 						mem32[pptr + ClothParams.substeps] = t0:32
 

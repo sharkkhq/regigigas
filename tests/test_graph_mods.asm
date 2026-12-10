@@ -27,6 +27,14 @@ import "l3_domain/modifiers.asm" as mods
 ehdr:
 	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
 
+contract test_scatter_regressions
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 2048
+	stack_net 0
+end
+
 contract run_tests
 	inputs    none
 	outputs   abi.ret0
@@ -37,6 +45,218 @@ end
 
 align 16
 emit elf_exe.start_main(entry_fn=run_tests)
+
+// Regression tests for Track 10C geo_scatter_instances fixes
+align 4
+test_scatter_regressions:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(fake_inst: u8[96], inv: u8[96], err_c: u64), align 16
+			let msh @ abi.s0, inst @ abi.s1, outm @ abi.s2
+			addr @msh, g_mesh
+			addr @inst, g_inst
+			addr @outm, g_out
+			t0 = 0
+			mem64[stack + frame.err_c] = t0
+
+			// 1. count == 0 -> REGI_ERR_INVAL
+			a0 = msh
+			a1 = inst
+			a2 = 0
+			a3 = 42
+			a4 = outm
+			invoke ng.geo_scatter_instances
+			t0 = abi0.REGI_ERR_INVAL
+			if r0 ~= t0 then
+				t0 = 42
+				mem64[stack + frame.err_c] = t0
+			end
+
+			// 2. count == 65537 -> REGI_ERR_INVAL
+			t0 = mem64[stack + frame.err_c]
+			if t0 == 0 then
+				a0 = msh
+				a1 = inst
+				movi @a2, 65537
+				a3 = 42
+				a4 = outm
+				invoke ng.geo_scatter_instances
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					t0 = 43
+					mem64[stack + frame.err_c] = t0
+				end
+			end
+
+			// 3. Overflow-safe bounds checks: iv_cnt * count > 2,000,000 and it_cnt * count > 4,000,000 -> REGI_ERR_OOM
+			t0 = mem64[stack + frame.err_c]
+			if t0 == 0 then
+				addr_stack @a0, frame.fake_inst
+				a1 = inst
+				a2 = abi0.EditMesh.SIZE
+				invoke mem.copy
+				addr_stack @a1, frame.fake_inst
+				movi @t0, 100000
+				mem32[a1 + abi0.EditMesh.vert_count] = t0:32
+				t0 = 1
+				mem32[a1 + abi0.EditMesh.tri_count] = t0:32
+				a0 = msh
+				a2 = 21                         // 100000 * 21 = 2,100,000 > 2,000,000
+				a3 = 42
+				a4 = outm
+				invoke ng.geo_scatter_instances
+				t0 = abi0.REGI_ERR_OOM
+				if r0 ~= t0 then
+					t0 = 44
+					mem64[stack + frame.err_c] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.err_c]
+			if t0 == 0 then
+				addr_stack @a1, frame.fake_inst
+				t0 = 1
+				mem32[a1 + abi0.EditMesh.vert_count] = t0:32
+				movi @t0, 200001
+				mem32[a1 + abi0.EditMesh.tri_count] = t0:32
+				a0 = msh
+				a2 = 20                         // 200001 * 20 = 4,000,020 > 4,000,000
+				a3 = 42
+				a4 = outm
+				invoke ng.geo_scatter_instances
+				t0 = abi0.REGI_ERR_OOM
+				if r0 ~= t0 then
+					t0 = 45
+					mem64[stack + frame.err_c] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.err_c]
+			if t0 == 0 then
+				addr_stack @a1, frame.fake_inst
+				movi @t0, 0x40000000
+				mem32[a1 + abi0.EditMesh.vert_count] = t0:32
+				t0 = 1
+				mem32[a1 + abi0.EditMesh.tri_count] = t0:32
+				a0 = msh
+				a2 = 16
+				a3 = 42
+				a4 = outm
+				invoke ng.geo_scatter_instances
+				t0 = abi0.REGI_ERR_OOM
+				if r0 ~= t0 then
+					t0 = 46
+					mem64[stack + frame.err_c] = t0
+				end
+			end
+
+			// 4. Null inst->tri_tags == 0 guarded safely without SIGSEGV
+			t0 = mem64[stack + frame.err_c]
+			if t0 == 0 then
+				addr_stack @a0, frame.fake_inst
+				a1 = inst
+				a2 = abi0.EditMesh.SIZE
+				invoke mem.copy
+				addr_stack @a1, frame.fake_inst
+				t0 = 0
+				mem64[a1 + abi0.EditMesh.tri_tags] = t0
+				a0 = msh
+				a2 = 2
+				a3 = 7
+				a4 = outm
+				invoke ng.geo_scatter_instances
+				if r0 ~= abi0.REGI_OK then
+					t0 = 47
+					mem64[stack + frame.err_c] = t0
+				else
+					t0 = mem32[outm + abi0.EditMesh.tri_count]
+					if t0 ~= 24 then
+						t0 = 48
+						mem64[stack + frame.err_c] = t0
+					end
+					a0 = outm
+					invoke em.free
+				end
+			end
+
+			// 5. CDF binary search skips leading zero-area tri when r_tri == 0.0 (seed 0x61C8864680B583EB)
+			t0 = mem64[stack + frame.err_c]
+			if t0 == 0 then
+				a0 = msh
+				invoke em.free
+				a0 = msh
+				a1 = 16
+				a2 = 16
+				invoke em.init
+				// v0 = (0,0,0), v1 = (0,0,5), v2 = (1,0,5), v3 = (0,1,5)
+				a0 = msh
+				a1 = 0
+				a2 = 0
+				a3 = 0
+				invoke em.add_vertex
+				a0 = msh
+				a1 = 0
+				a2 = 0
+				movi @a3, 0x4014000000000000    // 5.0
+				invoke em.add_vertex
+				a0 = msh
+				movi @a1, 0x3FF0000000000000    // 1.0
+				a2 = 0
+				movi @a3, 0x4014000000000000    // 5.0
+				invoke em.add_vertex
+				a0 = msh
+				a1 = 0
+				movi @a2, 0x3FF0000000000000    // 1.0
+				movi @a3, 0x4014000000000000    // 5.0
+				invoke em.add_vertex
+				// tri 0: degenerate zero-area (0,0,0) -> cdf[0] == 0.0
+				a0 = msh
+				a1 = 0
+				a2 = 0
+				a3 = 0
+				a4 = 0
+				invoke em.add_triangle
+				// tri 1: valid triangle at z = +5.0 -> cdf[1] == 0.5
+				a0 = msh
+				a1 = 1
+				a2 = 2
+				a3 = 3
+				a4 = 0
+				invoke em.add_triangle
+
+				a0 = msh
+				a1 = inst
+				a2 = 1
+				movi @a3, 0x61C8864680B583EB    // exact SplitMix64 seed yielding r_tri == 0.0 on draw #1!
+				a4 = outm
+				invoke ng.geo_scatter_instances
+				if r0 ~= abi0.REGI_OK then
+					t0 = 49
+					mem64[stack + frame.err_c] = t0
+				else
+					a0 = outm
+					addr_stack @a1, frame.inv
+					invoke em.compute_aabb
+					addr_stack @t0, frame.inv
+					a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
+					movi @a1, 0x4010000000000000 // 4.0 (instance at z=5.0 must have min_z > 4.0!)
+					invoke fm.cmp_gt
+					if r0 == 0 then
+						t0 = 50
+						mem64[stack + frame.err_c] = t0
+					end
+					a0 = outm
+					invoke em.free
+				end
+			end
+
+			r0 = mem64[stack + frame.err_c]
+		end
+		ret
+	end
 
 align 4
 run_tests:
@@ -608,18 +828,27 @@ run_tests:
 																																										if t0 ~= 10 then
 																																											r0 = 41
 																																										else
-																																											a0 = msh
-																																											invoke em.free
-																																											addr @a0, g_inst
-																																											invoke em.free
 																																											addr @a0, g_out
 																																											invoke em.free
-																																											a0 = 1
-																																											addr @a1, s_pass
-																																											addr @a2, s_pass_end
-																																											a2 -= a1
-																																											invoke linux.write_all
-																																											r0 = 0
+																																											invoke test_scatter_regressions
+																																											if r0 == 0 then
+																																												a0 = msh
+																																												invoke em.free
+																																												addr @a0, g_inst
+																																												invoke em.free
+																																												a0 = 1
+																																												addr @a1, s_pass
+																																												addr @a2, s_pass_end
+																																												a2 -= a1
+																																												invoke linux.write_all
+																																												r0 = 0
+																																											else
+																																												a0 = msh
+																																												invoke em.free
+																																												addr @a0, g_inst
+																																												invoke em.free
+																																												r0 = 51
+																																											end
 																																										end
 																																									end
 																																								end

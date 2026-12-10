@@ -1351,6 +1351,144 @@ run_drape_mesh_test:
 				invoke em.free
 			end
 
+			// 6d. Track 10C Regression: drape_mesh rejects steps==0, steps==2001, and steps==-1 with REGI_ERR_INVAL
+			t0 = mem64[stack + frame.err_c]
+			if t0 == 0 then
+				a0 = msh
+				a1 = 16
+				a2 = 16
+				invoke em.init
+				a0 = msh
+				a1 = 0
+				a2 = 0
+				movi @a3, T_F64_020
+				invoke em.add_vertex
+				a0 = msh
+				movi @a1, T_F64_ONE
+				a2 = 0
+				movi @a3, T_F64_020
+				invoke em.add_vertex
+				a0 = msh
+				movi @a1, T_F64_ONE
+				movi @a2, T_F64_ONE
+				movi @a3, T_F64_020
+				invoke em.add_vertex
+				a0 = msh
+				a1 = 0
+				movi @a2, T_F64_ONE
+				movi @a3, T_F64_020
+				invoke em.add_vertex
+				a0 = msh
+				a1 = 0
+				a2 = 1
+				a3 = 2
+				a4 = 3
+				a5 = abi0.FaceTag.TOP
+				invoke em.add_quad
+
+				// steps == 0 -> REGI_ERR_INVAL
+				a0 = msh
+				movi @a1, fm.F64_POS_INF
+				a2 = 0
+				a3 = 0
+				a4 = 0
+				invoke sc.drape_mesh
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					a0 = 83
+					mem64[stack + frame.err_c] = a0
+				end
+
+				// steps == 2001 -> REGI_ERR_INVAL
+				t0 = mem64[stack + frame.err_c]
+				if t0 == 0 then
+					a0 = msh
+					movi @a1, fm.F64_POS_INF
+					a2 = 0
+					a3 = 0
+					movi @a4, 2001
+					invoke sc.drape_mesh
+					t0 = abi0.REGI_ERR_INVAL
+					if r0 ~= t0 then
+						a0 = 84
+						mem64[stack + frame.err_c] = a0
+					end
+				end
+
+				// steps == -1 (0xFFFFFFFFFFFFFFFF) -> REGI_ERR_INVAL
+				t0 = mem64[stack + frame.err_c]
+				if t0 == 0 then
+					a0 = msh
+					movi @a1, fm.F64_POS_INF
+					a2 = 0
+					a3 = 0
+					movi @a4, 0xFFFFFFFFFFFFFFFF
+					invoke sc.drape_mesh
+					t0 = abi0.REGI_ERR_INVAL
+					if r0 ~= t0 then
+						a0 = 85
+						mem64[stack + frame.err_c] = a0
+					end
+				end
+
+				// 6e. Free-fall with sph_r == 0.0 falls freely below z = -1.0 (no invisible z=0 floor!)
+				t0 = mem64[stack + frame.err_c]
+				if t0 == 0 then
+					a0 = msh
+					movi @a1, fm.F64_POS_INF
+					a2 = 0
+					a3 = 0
+					a4 = 60
+					invoke sc.drape_mesh
+					if r0 ~= abi0.REGI_OK then
+						a0 = 86
+						mem64[stack + frame.err_c] = a0
+					else
+						a0 = mem64[msh + abi0.EditMesh.verts_z]
+						a0 = mem64[a0 + 0]
+						movi @a1, T_F64_NEG_100
+						invoke fm.cmp_lt
+						if r0 == 0 then
+							a0 = 87
+							mem64[stack + frame.err_c] = a0
+						end
+					end
+				end
+
+				// Also verify sph_r == NaN falls freely below z = -1.0
+				t0 = mem64[stack + frame.err_c]
+				if t0 == 0 then
+					a0 = mem64[msh + abi0.EditMesh.verts_z]
+					movi @t1, T_F64_020
+					mem64[a0 + 0] = t1
+					mem64[a0 + 8] = t1
+					mem64[a0 + 16] = t1
+					mem64[a0 + 24] = t1
+					a0 = msh
+					movi @a1, fm.F64_POS_INF
+					movi @a2, 0x7FF8000000000000    // NaN sph_r
+					a3 = 0
+					a4 = 60
+					invoke sc.drape_mesh
+					if r0 ~= abi0.REGI_OK then
+						a0 = 88
+						mem64[stack + frame.err_c] = a0
+					else
+						a0 = mem64[msh + abi0.EditMesh.verts_z]
+						a0 = mem64[a0 + 0]
+						movi @a1, T_F64_NEG_100
+						invoke fm.cmp_lt
+						if r0 == 0 then
+							a0 = 89
+							mem64[stack + frame.err_c] = a0
+						end
+					end
+				end
+
+				a0 = msh
+				invoke em.free
+			end
+
 			r0 = mem64[stack + frame.err_c]
 		end
 		ret

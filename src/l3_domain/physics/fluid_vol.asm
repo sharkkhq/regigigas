@@ -2796,11 +2796,12 @@ vol_apply_op:
 										invoke fm.min
 									when VolOp.SDF_FILLET then
 										// Polynomial smooth-min: smin(a, b, k) = min(a, b) - h^2 * k * 0.25, h = max(k - |a - b|, 0) / k
+										// Use cmp_gt(k, eps) so NaN, 0, or negative k cleanly falls back to fm.min!
 										mem64[stack + frame.bv] = a1
 										a0 = mem64[stack + frame.param_v]
 										movi @a1, FV_F64_EPS
-										invoke fm.cmp_le
-										if r0 ~= 0 then
+										invoke fm.cmp_gt
+										if r0 == 0 then
 											a0 = mem64[stack + frame.tmp_v]
 											a1 = mem64[stack + frame.bv]
 											invoke fm.min

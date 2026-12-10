@@ -832,6 +832,80 @@ run_tests:
 				invoke em.free
 			end
 
+			// ---- Test 8: Track 10C Regressions (RIM/BLUR empty mesh REGI_OK, points_to_stroke_mesh bounds, COLORIZE NaN clamp) ----
+			t0 = mem64[stack + frame.err]
+			if t0 == 0 then
+				a0 = msh
+				a1 = abi0.EditMesh.SIZE
+				invoke mem.zero
+				// 8a. RIM on empty mesh (vcnt == 0, p0 == 0.0) -> exact REGI_OK (0)
+				a0 = msh
+				a1 = drw.FxKind.RIM
+				a2 = 0
+				a3 = 0
+				invoke drw.apply_fx
+				if r0 ~= abi0.REGI_OK then
+					t0 = 120
+					mem64[stack + frame.err] = t0
+				else
+					// 8b. BLUR on empty mesh (vcnt == 0, p0 == 0.5) -> exact REGI_OK (0)
+					a0 = msh
+					a1 = drw.FxKind.BLUR
+					movi @a2, F64_0P50
+					a3 = 0
+					invoke drw.apply_fx
+					if r0 ~= abi0.REGI_OK then
+						t0 = 121
+						mem64[stack + frame.err] = t0
+					else
+						// 8c. points_to_stroke_mesh rejects npts > 65536 and npts < 2 with REGI_ERR_INVAL
+						addr_stack @a0, frame.xyzr
+						movi @a1, 65537
+						a2 = 0
+						a3 = 8
+						a4 = msh
+						invoke drw.points_to_stroke_mesh
+						t1 = abi0.REGI_ERR_INVAL
+						if r0 ~= t1 then
+							t0 = 122
+							mem64[stack + frame.err] = t0
+						else
+							addr_stack @a0, frame.xyzr
+							a1 = 1
+							a2 = 0
+							a3 = 8
+							a4 = msh
+							invoke drw.points_to_stroke_mesh
+							t1 = abi0.REGI_ERR_INVAL
+							if r0 ~= t1 then
+								t0 = 123
+								mem64[stack + frame.err] = t0
+							else
+								// 8d. COLORIZE with NaN hue (p1 = QNAN) clamps RGB cleanly to 0 while preserving alpha 0xAA!
+								movi @t1, 0xAA112233
+								mem32[msh + abi0.EditMesh.mat_rgba] = t1:32
+								a0 = msh
+								a1 = drw.FxKind.COLORIZE
+								movi @a2, F64_0P50
+								movi @a3, 0x7FF8000000000000 // QNAN
+								invoke drw.apply_fx
+								if r0 ~= abi0.REGI_OK then
+									t0 = 124
+									mem64[stack + frame.err] = t0
+								else
+									t0 = mem32[msh + abi0.EditMesh.mat_rgba]
+									movi @t1, 0xAA000000
+									if t0 ~= t1 then
+										t0 = 125
+										mem64[stack + frame.err] = t0
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+
 			// ---- Report PASS / Return Error Code ----
 			t0 = mem64[stack + frame.err]
 			if t0 == 0 then
