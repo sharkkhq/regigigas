@@ -317,7 +317,7 @@ s_bvh_ft_end:
 s_two_sp:       byte "  "
 
 // ---- Interchange Loss Disclosure JSON Reports (FMT_BLEND=1 .. FMT_OTIO=13; 100% Honest) ----
-s_loss_1:   byte "{\"format\":\"blend\",\"id\":1,\"lossless\":false,\"preserved\":[\"regigigas_sdna_meshes\",\"f64_vertices\",\"tri_tags\",\"mat_rgba_mr\"],\"lost\":[\"blender_native_scene_objects\",\"uvs\",\"textures\",\"armatures\",\"keyframes\",\"procedural_sdf_nodes\"]}\n"
+s_loss_1:   byte "{\"format\":\"blend\",\"id\":1,\"lossless\":false,\"preserved\":[\"blender_504_sdna_scene\",\"objects\",\"meshes\",\"materials_pbr\"],\"lost\":[\"armatures\",\"keyframes\",\"node_trees\"]}\n"
 s_loss_1_end:
 s_loss_2:   byte "{\"format\":\"usda\",\"id\":2,\"lossless\":false,\"preserved\":[\"meshes\",\"normals\",\"uvs\",\"UsdPreviewSurface\",\"display_color\",\"z_up_hierarchy\"],\"lost\":[\"textures\",\"armatures\",\"keyframes\",\"procedural_sdf\",\"physics_sim\"]}\n"
 s_loss_2_end:

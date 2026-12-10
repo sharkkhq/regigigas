@@ -1242,7 +1242,7 @@ s_chk_bvh_rot60:    byte " 60"
 s_chk_bvh_rot60_end:
 s_chk_lost:         byte "\"lost\":"
 s_chk_lost_end:
-s_chk_blend_honest: byte "regigigas_sdna_meshes"
+s_chk_blend_honest: byte "blender_504_sdna_scene"
 s_chk_blend_honest_end:
 s_chk_spz_honest:   byte "quaternion_rot_u24"
 s_chk_spz_honest_end:
