@@ -20,9 +20,10 @@ F64_STEP_3E3        = 0x3F689374BC6A7EFA // 3e-3
 F64_STEP_5E2        = 0x3FA999999999999A // 0.05
 F64_STEP_070        = 0x3FE6666666666666 // 0.70
 F64_STEP_085        = 0x3FEB333333333333 // 0.85
-F64_STEP_09         = 0x3FECCCCCCCCCCCCD // 0.90
+F64_STEP_0975       = 0x3FEF333333333333 // 0.975 (cos(12.84 deg): rejects <=12-gon prisms, accepts >=16-seg cylinders)
 F64_STEP_0999       = 0x3FEFF7CED916872B // 0.999
 F64_STEP_09995      = 0x3FEFFBE76C8B4396 // 0.9995
+F64_STEP_0999999    = 0x3FEFFFFDE7210BE9 // 0.999999
 F64_STEP_1001       = 0x3FF004189374BC6A // 1.001
 F64_STEP_THIRD      = 0x3FD5555555555555 // 1.0 / 3.0
 F64_STEP_INF        = 0x46293E5939A08CEA // 1e30
@@ -380,6 +381,14 @@ contract _step_try_torus
 	stack_net 0
 end
 
+contract _step_find_revolved_axis
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 448
+	stack_net 0
+end
+
 contract _step_try_revolved
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -417,6 +426,14 @@ contract _step_try_polyhedron
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
 	stack_max 1184
+	stack_net 0
+end
+
+contract _step_is_closed_manifold
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
 	stack_net 0
 end
 
@@ -2795,6 +2812,281 @@ _step_try_torus:
 		ret
 	end
 
+// _step_find_revolved_axis(arg0=*StepAnalyticCtx ctx) -> ret0=1|0
+// Detects the dominant cap plane normal N_cand via 4-slot Misra-Gries majority voting over triangle normals.
+// If N_cand is not already parallel to X/Y/Z, constructs exact right-handed orthonormal basis
+// (U = normalize(cross(ref, A)), V = cross(A, U), A = N_cand) in ctx.(u_dir, v_dir, a_dir) and returns 1.
+align 4
+_step_find_revolved_axis:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(slots: u8[128], i: u64, s: u64, matched: u64, best_s: u64, best_c: u64), align 16
+			let ctx @ abi.s0, mp @ abi.s1, tc @ abi.s2, slots_p @ abi.s3, ok @ abi.s4
+			ctx = a0
+			mp = mem64[ctx + StepAnalyticCtx.mp]
+			tc = mem64[ctx + StepAnalyticCtx.tc]
+			addr_stack @slots_p, frame.slots
+			ok = 0
+
+			// Initialize 4 candidate normal slots (each 32 bytes: nx, ny, nz, cnt)
+			t0 = 0
+			a0 = 0
+			while t0 <u 4 do
+				t1 = t0
+				t1 <<= 5
+				t1 += slots_p
+				mem64[t1 + 24] = a0
+				t0 += 1
+			end
+
+			// Pass 1: 4-slot Misra-Gries majority vote on undirected triangle normals
+			t0 = 0
+			mem64[stack + frame.i] = t0
+			while t0 <u tc do
+				t1 = t0
+				t1 <<= 2
+				a0 = mem64[mp + abi0.EditMesh.tris_i0]
+				a1 = mem32[a0 + t1]
+				a0 = mp
+				a2 = ctx
+				a2 += StepAnalyticCtx.v0
+				invoke _step_load_vert
+
+				t1 = mem64[stack + frame.i]
+				t1 <<= 2
+				a0 = mem64[mp + abi0.EditMesh.tris_i1]
+				a1 = mem32[a0 + t1]
+				a0 = mp
+				a2 = ctx
+				a2 += StepAnalyticCtx.v1
+				invoke _step_load_vert
+
+				t1 = mem64[stack + frame.i]
+				t1 <<= 2
+				a0 = mem64[mp + abi0.EditMesh.tris_i2]
+				a1 = mem32[a0 + t1]
+				a0 = mp
+				a2 = ctx
+				a2 += StepAnalyticCtx.v2
+				invoke _step_load_vert
+
+				a0 = ctx
+				a0 += StepAnalyticCtx.v3
+				a1 = ctx
+				a1 += StepAnalyticCtx.v1
+				a2 = ctx
+				a2 += StepAnalyticCtx.v0
+				invoke fm.vec3_sub
+				a0 = ctx
+				a0 += StepAnalyticCtx.v4
+				a1 = ctx
+				a1 += StepAnalyticCtx.v2
+				a2 = ctx
+				a2 += StepAnalyticCtx.v0
+				invoke fm.vec3_sub
+				a0 = ctx
+				a0 += StepAnalyticCtx.v3
+				a1 = ctx
+				a1 += StepAnalyticCtx.v4
+				a2 = ctx
+				a2 += StepAnalyticCtx.v5
+				invoke fm.vec3_cross
+				a0 = ctx
+				a0 += StepAnalyticCtx.v5
+				a1 = ctx
+				a1 += StepAnalyticCtx.v6
+				invoke fm.vec3_norm
+				a0 := r0
+				movi @a1, F64_STEP_EPS
+				invoke fm.cmp_gt
+				if r0 ~= 0 then
+					t0 = 0
+					mem64[stack + frame.matched] = t0
+					mem64[stack + frame.s] = t0
+					while t0 <u 4 do
+						t1 = t0
+						t1 <<= 5
+						t1 += slots_p
+						a0 = mem64[t1 + 24]
+						if a0 >u 0 then
+							a0 = ctx
+							a0 += StepAnalyticCtx.v6
+							a1 = t1
+							invoke fm.vec3_dot
+							a0 := r0
+							invoke fm.abs
+							a0 := r0
+							movi @a1, F64_STEP_09995
+							invoke fm.cmp_gt
+							if r0 ~= 0 then
+								t0 = mem64[stack + frame.s]
+								t1 = t0
+								t1 <<= 5
+								t1 += slots_p
+								a0 = mem64[t1 + 24]
+								a0 += 1
+								mem64[t1 + 24] = a0
+								t0 = 1
+								mem64[stack + frame.matched] = t0
+								break
+							end
+						end
+						t0 = mem64[stack + frame.s]
+						t0 += 1
+						mem64[stack + frame.s] = t0
+					end
+
+					t0 = mem64[stack + frame.matched]
+					if t0 == 0 then
+						t0 = 0
+						while t0 <u 4 do
+							t1 = t0
+							t1 <<= 5
+							t1 += slots_p
+							a0 = mem64[t1 + 24]
+							if a0 == 0 then
+								a0 = mem64[ctx + StepAnalyticCtx.v6 + 0]
+								mem64[t1 + 0] = a0
+								a0 = mem64[ctx + StepAnalyticCtx.v6 + 8]
+								mem64[t1 + 8] = a0
+								a0 = mem64[ctx + StepAnalyticCtx.v6 + 16]
+								mem64[t1 + 16] = a0
+								a0 = 1
+								mem64[t1 + 24] = a0
+								mem64[stack + frame.matched] = a0
+								break
+							end
+							t0 += 1
+						end
+					end
+
+					t0 = mem64[stack + frame.matched]
+					if t0 == 0 then
+						t0 = 0
+						while t0 <u 4 do
+							t1 = t0
+							t1 <<= 5
+							t1 += slots_p
+							a0 = mem64[t1 + 24]
+							if a0 >u 0 then
+								a0 -= 1
+								mem64[t1 + 24] = a0
+							end
+							t0 += 1
+						end
+					end
+				end
+
+				t0 = mem64[stack + frame.i]
+				t0 += 1
+				mem64[stack + frame.i] = t0
+			end
+
+			// Pick highest-count candidate normal
+			t0 = 0
+			mem64[stack + frame.best_s] = t0
+			mem64[stack + frame.best_c] = t0
+			while t0 <u 4 do
+				t1 = t0
+				t1 <<= 5
+				t1 += slots_p
+				a0 = mem64[t1 + 24]
+				a1 = mem64[stack + frame.best_c]
+				if a0 >u a1 then
+					mem64[stack + frame.best_c] = a0
+					mem64[stack + frame.best_s] = t0
+				end
+				t0 += 1
+			end
+
+			t0 = mem64[stack + frame.best_c]
+			if t0 >u 0 then
+				t1 = mem64[stack + frame.best_s]
+				t1 <<= 5
+				t1 += slots_p
+				a0 = mem64[t1 + 0]
+				mem64[ctx + StepAnalyticCtx.a_dir + 0] = a0
+				a0 = mem64[t1 + 8]
+				mem64[ctx + StepAnalyticCtx.a_dir + 8] = a0
+				a0 = mem64[t1 + 16]
+				mem64[ctx + StepAnalyticCtx.a_dir + 16] = a0
+
+				// Skip if already parallel to world X/Y/Z
+				a0 = mem64[ctx + StepAnalyticCtx.a_dir + 0]
+				invoke fm.abs
+				a0 := r0
+				movi @a1, F64_STEP_0999999
+				invoke fm.cmp_lt
+				if r0 ~= 0 then
+					a0 = mem64[ctx + StepAnalyticCtx.a_dir + 8]
+					invoke fm.abs
+					a0 := r0
+					movi @a1, F64_STEP_0999999
+					invoke fm.cmp_lt
+					if r0 ~= 0 then
+						a0 = mem64[ctx + StepAnalyticCtx.a_dir + 16]
+						invoke fm.abs
+						a0 := r0
+						movi @a1, F64_STEP_0999999
+						invoke fm.cmp_lt
+						if r0 ~= 0 then
+							// Choose well-conditioned ref vector not parallel to A
+							t0 = 0
+							movi @t1, fm.F64_ONE
+							mem64[ctx + StepAnalyticCtx.v0 + 0] = t0
+							mem64[ctx + StepAnalyticCtx.v0 + 8] = t0
+							mem64[ctx + StepAnalyticCtx.v0 + 16] = t0
+							a0 = mem64[ctx + StepAnalyticCtx.a_dir + 0]
+							invoke fm.abs
+							a0 := r0
+							movi @a1, F64_STEP_085
+							invoke fm.cmp_lt
+							movi @t1, fm.F64_ONE
+							if r0 ~= 0 then
+								mem64[ctx + StepAnalyticCtx.v0 + 0] = t1
+							else
+								mem64[ctx + StepAnalyticCtx.v0 + 8] = t1
+							end
+
+							// U = normalize(cross(ref, A)), V = cross(A, U)
+							a0 = ctx
+							a0 += StepAnalyticCtx.v0
+							a1 = ctx
+							a1 += StepAnalyticCtx.a_dir
+							a2 = ctx
+							a2 += StepAnalyticCtx.v1
+							invoke fm.vec3_cross
+							a0 = ctx
+							a0 += StepAnalyticCtx.v1
+							a1 = ctx
+							a1 += StepAnalyticCtx.u_dir
+							invoke fm.vec3_norm
+							a0 := r0
+							movi @a1, F64_STEP_EPS
+							invoke fm.cmp_gt
+							if r0 ~= 0 then
+								a0 = ctx
+								a0 += StepAnalyticCtx.a_dir
+								a1 = ctx
+								a1 += StepAnalyticCtx.u_dir
+								a2 = ctx
+								a2 += StepAnalyticCtx.v_dir
+								invoke fm.vec3_cross
+								ok = 1
+							end
+						end
+					end
+				end
+			end
+
+			r0 = ok
+		end
+		ret
+	end
+
 // _step_try_revolved(arg0=*StepAnalyticCtx ctx) -> ret0=msb_id (0 if not cyl/pipe/frustum/cone)
 align 4
 _step_try_revolved:
@@ -2814,16 +3106,24 @@ _step_try_revolved:
 				if tc >=u 16 then
 					t0 = 0
 					mem64[stack + frame.ax_i] = t0
-					while t0 <u 3 do
-						if t0 == 0 then
-							a1 = 2
-						elseif t0 == 1 then
-							a1 = 0
+					while t0 <u 4 do
+						if t0 <u 3 then
+							if t0 == 0 then
+								a1 = 2
+							elseif t0 == 1 then
+								a1 = 0
+							else
+								a1 = 1
+							end
+							a0 = ctx
+							invoke _step_set_axis_basis
 						else
-							a1 = 1
+							a0 = ctx
+							invoke _step_find_revolved_axis
+							if r0 == 0 then
+								break
+							end
 						end
-						a0 = ctx
-						invoke _step_set_axis_basis
 
 						// Pass 1: compute mean (u_c, v_c) and [h_min, h_max]
 						t0 = 0
@@ -3194,7 +3494,7 @@ _step_try_revolved:
 											a0 := r0
 											invoke fm.abs
 											a0 := r0
-											movi @a1, F64_STEP_09
+											movi @a1, F64_STEP_0975
 											invoke fm.cmp_gt
 											if r0 == 0 then
 												t0 = 0
@@ -3297,7 +3597,7 @@ _step_try_revolved:
 														invoke fm.neg
 													end
 													a0 := r0
-													movi @a1, F64_STEP_09
+													movi @a1, F64_STEP_0975
 													invoke fm.cmp_gt
 													if r0 == 0 then
 														t0 = 0
@@ -3378,15 +3678,26 @@ _step_try_revolved:
 						mem64[ctx + StepAnalyticCtx.p_kind] = t0
 						t0 = mem64[stack + frame.ok]
 						if t0 ~= 0 then
-							// Require out_cnt >= 12 and (top_cnt > 0 || bot_cnt > 0)
+							// Require (top_cnt > 0 || bot_cnt > 0) AND out_cnt >= 32 (both caps: cyl/frustum/pipe) or >= 16 (single cap: pointed cone)
 							t0 = mem64[ctx + StepAnalyticCtx.p_c2]
 							t1 = mem64[ctx + StepAnalyticCtx.p_c0]
 							a0 = mem64[ctx + StepAnalyticCtx.p_c1]
-							t1 |= a0
-							if t0 <u 12 then
+							a1 = t1
+							a1 |= a0
+							if a1 == 0 then
 								t0 = 0
 								mem64[stack + frame.ok] = t0
-							elseif t1 == 0 then
+							elseif t1 >u 0 then
+								if a0 >u 0 then
+									if t0 <u 32 then
+										t0 = 0
+										mem64[stack + frame.ok] = t0
+									end
+								elseif t0 <u 16 then
+									t0 = 0
+									mem64[stack + frame.ok] = t0
+								end
+							elseif t0 <u 16 then
 								t0 = 0
 								mem64[stack + frame.ok] = t0
 							end
@@ -3447,7 +3758,7 @@ _step_try_revolved:
 								t1 = mem64[ctx + StepAnalyticCtx.p_c0]
 								a0 = mem64[ctx + StepAnalyticCtx.p_c1]
 								a1 = mem64[ctx + StepAnalyticCtx.p_s3]
-								if t0 <u 12 then
+								if t0 <u 32 then
 									t0 = 0
 									mem64[stack + frame.ok] = t0
 								elseif t1 == 0 then
@@ -7286,6 +7597,234 @@ _step_try_polyhedron:
 		ret
 	end
 
+// _step_is_closed_manifold(arg0=*EditMesh mp, arg1=*StepAnalyticCtx ctx) -> ret0=1|0
+// Verifies closed 2-manifold topology in the staging buffer (ctx + 4096):
+//   - vcnt >= 4 and tcnt >= 4
+//   - every triangle vertex index < vcnt and non-degenerate (i0!=i1, i1!=i2, i2!=i0)
+//   - every directed half-edge (u, v) appears at most once
+//   - every directed half-edge (u, v) has its exact twin (v, u) present (0 boundary edges)
+align 4
+_step_is_closed_manifold:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vc: u64, tc: u64, i: u64, k: u64, i0: u64, i1: u64, i2: u64, ok: u64), align 16
+			let mp @ abi.s0, tbl @ abi.s1, mask @ abi.s2, cur @ abi.s3, u_p1 @ abi.s4
+			mp = a0
+			movi @tbl, 4096
+			tbl += a1
+			t0 = 0
+			mem64[stack + frame.ok] = t0
+
+			t0 = mem32[mp + abi0.EditMesh.vert_count]
+			t1 = mem32[mp + abi0.EditMesh.tri_count]
+			mem64[stack + frame.vc] = t0
+			mem64[stack + frame.tc] = t1
+			if t0 >=u 4 then
+				if t1 >=u 4 then
+					a0 = t1
+					t0 = 6
+					a0 *= t0
+					invoke _step_next_pow2
+					cur = r0
+					mask = r0
+					mask -= 1
+
+					// Clear u_plus1 sentinels across [0..cap-1]
+					t0 = 0
+					a0 = 0
+					while t0 <u cur do
+						t1 = t0
+						t1 <<= 4
+						t1 += tbl
+						mem32[t1 + StepHalfEdgeSlot.u_plus1] = a0:32
+						t0 += 1
+					end
+
+					t0 = 1
+					mem64[stack + frame.ok] = t0
+
+					// Pass 1: validate triangles & insert all directed half-edges (reject duplicates)
+					t0 = 0
+					mem64[stack + frame.i] = t0
+					t1 = mem64[stack + frame.tc]
+					while t0 <u t1 do
+						a0 = t0
+						a0 <<= 2
+						a1 = mem64[mp + abi0.EditMesh.tris_i0]
+						a2 = mem32[a1 + a0]
+						mem64[stack + frame.i0] = a2
+						a1 = mem64[mp + abi0.EditMesh.tris_i1]
+						a3 = mem32[a1 + a0]
+						mem64[stack + frame.i1] = a3
+						a1 = mem64[mp + abi0.EditMesh.tris_i2]
+						a1 = mem32[a1 + a0]
+						mem64[stack + frame.i2] = a1
+
+						a0 = mem64[stack + frame.vc]
+						if a2 >=u a0 then
+							t0 = 0
+							mem64[stack + frame.ok] = t0
+							break
+						elseif a3 >=u a0 then
+							t0 = 0
+							mem64[stack + frame.ok] = t0
+							break
+						elseif a1 >=u a0 then
+							t0 = 0
+							mem64[stack + frame.ok] = t0
+							break
+						elseif a2 == a3 then
+							t0 = 0
+							mem64[stack + frame.ok] = t0
+							break
+						elseif a3 == a1 then
+							t0 = 0
+							mem64[stack + frame.ok] = t0
+							break
+						elseif a1 == a2 then
+							t0 = 0
+							mem64[stack + frame.ok] = t0
+							break
+						end
+
+						t0 = 0
+						mem64[stack + frame.k] = t0
+						while t0 <u 3 do
+							if t0 == 0 then
+								a0 = mem64[stack + frame.i0]
+								a1 = mem64[stack + frame.i1]
+							elseif t0 == 1 then
+								a0 = mem64[stack + frame.i1]
+								a1 = mem64[stack + frame.i2]
+							else
+								a0 = mem64[stack + frame.i2]
+								a1 = mem64[stack + frame.i0]
+							end
+
+							cur = a0
+							movi @t0, STEP_HASH_K0
+							cur *= t0
+							t0 = a1
+							movi @t1, STEP_HASH_K1
+							t0 *= t1
+							cur ^= t0
+							t0 = cur
+							t0 >>= 33
+							cur ^= t0
+							cur &= mask
+
+							u_p1 = a0
+							u_p1 += 1
+							repeat
+								t0 = cur
+								t0 <<= 4
+								t0 += tbl
+								t1 = mem32[t0 + StepHalfEdgeSlot.u_plus1]
+								if t1 == 0 then
+									mem32[t0 + StepHalfEdgeSlot.u_plus1] = u_p1:32
+									mem32[t0 + StepHalfEdgeSlot.v_vi] = a1:32
+									t1 = mem64[stack + frame.i]
+									mem32[t0 + StepHalfEdgeSlot.tri_idx] = t1:32
+									break
+								end
+								if t1 == u_p1 then
+									t1 = mem32[t0 + StepHalfEdgeSlot.v_vi]
+									if t1 == a1 then
+										// Duplicate directed half-edge -> non-manifold
+										t0 = 0
+										mem64[stack + frame.ok] = t0
+										break
+									end
+								end
+								cur += 1
+								cur &= mask
+							until cur ~= cur
+
+							t0 = mem64[stack + frame.ok]
+							if t0 == 0 then
+								break
+							end
+							t0 = mem64[stack + frame.k]
+							t0 += 1
+							mem64[stack + frame.k] = t0
+						end
+
+						t0 = mem64[stack + frame.ok]
+						if t0 == 0 then
+							break
+						end
+						t0 = mem64[stack + frame.i]
+						t0 += 1
+						mem64[stack + frame.i] = t0
+						t1 = mem64[stack + frame.tc]
+					end
+
+					// Pass 2: verify every directed half-edge (u, v) has its exact twin (v, u)
+					t0 = mem64[stack + frame.ok]
+					if t0 ~= 0 then
+						t0 = 0
+						mem64[stack + frame.i] = t0
+						t1 = mem64[stack + frame.tc]
+						while t0 <u t1 do
+							a0 = t0
+							a0 <<= 2
+							a1 = mem64[mp + abi0.EditMesh.tris_i0]
+							a2 = mem32[a1 + a0]
+							mem64[stack + frame.i0] = a2
+							a1 = mem64[mp + abi0.EditMesh.tris_i1]
+							a2 = mem32[a1 + a0]
+							mem64[stack + frame.i1] = a2
+							a1 = mem64[mp + abi0.EditMesh.tris_i2]
+							a2 = mem32[a1 + a0]
+							mem64[stack + frame.i2] = a2
+
+							t0 = 0
+							mem64[stack + frame.k] = t0
+							while t0 <u 3 do
+								if t0 == 0 then
+									a2 = mem64[stack + frame.i1]
+									a3 = mem64[stack + frame.i0]
+								elseif t0 == 1 then
+									a2 = mem64[stack + frame.i2]
+									a3 = mem64[stack + frame.i1]
+								else
+									a2 = mem64[stack + frame.i0]
+									a3 = mem64[stack + frame.i2]
+								end
+								a0 = tbl
+								a1 = mask
+								invoke _step_poly_he_lookup
+								if r0 == 0 then
+									t0 = 0
+									mem64[stack + frame.ok] = t0
+									break
+								end
+								t0 = mem64[stack + frame.k]
+								t0 += 1
+								mem64[stack + frame.k] = t0
+							end
+
+							t0 = mem64[stack + frame.ok]
+							if t0 == 0 then
+								break
+							end
+							t0 = mem64[stack + frame.i]
+							t0 += 1
+							mem64[stack + frame.i] = t0
+							t1 = mem64[stack + frame.tc]
+						end
+					end
+				end
+			end
+
+			r0 = mem64[stack + frame.ok]
+		end
+		ret
+	end
+
 // _step_emit_part_analytic(arg0=*EditMesh mp, arg1=part_idx, arg2=*ByteBuf outb, arg3=*u64 nid) -> ret0=msb_id (0 on fallback)
 // Atomic staging dispatcher: tries Sphere -> Torus -> Revolved (Cyl/Pipe/Frustum/Cone) -> Coplanar Polyhedron.
 // Commits staged entities to outb and *nid ONLY on full validation + zero staging overflow; otherwise leaves outb/*nid untouched.
@@ -7429,6 +7968,12 @@ _step_emit_part_analytic:
 						a0 := r0
 						movi @a1, F64_STEP_1E9
 						invoke fm.cmp_gt
+						if r0 ~= 0 then
+							// Reject open / non-manifold meshes before analytic solid lifting
+							a0 = mp
+							a1 = ctx
+							invoke _step_is_closed_manifold
+						end
 						if r0 ~= 0 then
 							// A: Exact Sphere
 							a0 = ctx

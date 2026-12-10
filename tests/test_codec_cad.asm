@@ -70,6 +70,35 @@ contract test_step_analytic
 	stack_net 0
 end
 
+// has_prefix(arg0=p, arg1=end, arg2=pfx, arg3=plen) -> ret0=1 if [p,end) starts with pfx[0..plen) else 0
+contract has_prefix
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+// verify_step_topology(arg0=buf, arg1=len) -> ret0=0 ok / error code
+// Verifies 0 dangling #id refs, 1:1 .T./.F. ORIENTED_EDGE pairing per EDGE_CURVE,
+// unit-length DIRECTION vectors, and orthogonal AXIS2_PLACEMENT_3D frames.
+contract verify_step_topology
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 512
+	stack_net 0
+end
+
+// test_step_analytic_regressions() -> ret0=0 ok / error code
+contract test_step_analytic_regressions
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 2560
+	stack_net 0
+end
+
 // test_import_obj() -> ret0=0 ok / error code
 contract test_import_obj
 	inputs    none
@@ -1119,6 +1148,1082 @@ test_step_analytic:
 		ret
 	end
 
+align 4
+has_prefix:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		a4 = 0
+		t0 = a1
+		t0 -= a0
+		if t0 >=u a3 then
+			a4 = 1
+			t0 = 0
+			while t0 <u a3 do
+				t1 = mem8[a0 + t0]
+				a1 = mem8[a2 + t0]
+				if t1 ~= a1 then
+					a4 = 0
+					break
+				end
+				t0 += 1
+			end
+		end
+		r0 := a4
+		ret
+	end
+
+// verify_step_topology(arg0=buf, arg1=len) -> ret0=0 ok / error code (201..206)
+// Uses g_io_buf scratch:
+//   +0     defined[4096]
+//   +4096  is_ec[4096]
+//   +8192  ec_t[4096]
+//   +12288 ec_f[4096]
+//   +16384 dir_ok[1024]
+//   +17408 dir_xyz[1024 * 24]
+align 4
+verify_step_topology:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(end_p: u64, rhs_p: u64, le_p: u64, lhs_id: u64, rc: u64, ref_i: u64, r_zdir: u64, r_xdir: u64, v_x: u64, v_y: u64, v_z: u64), align 16
+			let buf @ abi.s0, scratch @ abi.s1, cur @ abi.s2, q @ abi.s3, val @ abi.s4
+			buf = a0
+			t0 = a0
+			t0 += a1
+			mem64[stack + frame.end_p] = t0
+			addr @scratch, g_io_buf
+			t0 = 0
+			mem64[stack + frame.rc] = t0
+
+			// Zero flags & counters (17408 bytes)
+			a0 = scratch
+			movi @a1, 17408
+			invoke mem.zero
+
+			// ---- Pass 1: record defined #ids, EDGE_CURVE ids, and unit-length DIRECTION vectors ----
+			cur = buf
+			t0 = mem64[stack + frame.end_p]
+			while cur <u t0 do
+				// Find line end le
+				q = cur
+				while q <u t0 do
+					a0 = mem8[q]
+					if a0 == '\n' then
+						break
+					end
+					q += 1
+				end
+				mem64[stack + frame.le_p] = q
+
+				a0 = mem8[cur]
+				if a0 == '#' then
+					// Parse #<lhs_id>=
+					q = cur
+					q += 1
+					val = 0
+					t1 = 0
+					a1 = mem64[stack + frame.le_p]
+					while q <u a1 do
+						a0 = mem8[q]
+						if a0 <u '0' then
+							break
+						elseif a0 >u '9' then
+							break
+						end
+						a2 = 10
+						val *= a2
+						a0 -= '0'
+						val += a0
+						t1 += 1
+						q += 1
+					end
+					movi @a2, 4096
+					if t1 == 0 then
+						t0 = 201
+						mem64[stack + frame.rc] = t0
+						break
+					elseif val >=u a2 then
+						t0 = 201
+						mem64[stack + frame.rc] = t0
+						break
+					elseif q >=u a1 then
+						t0 = 201
+						mem64[stack + frame.rc] = t0
+						break
+					end
+					a0 = mem8[q]
+					if a0 ~= '=' then
+						t0 = 201
+						mem64[stack + frame.rc] = t0
+						break
+					end
+
+					mem64[stack + frame.lhs_id] = val
+					a0 = 1
+					mem8[scratch + val] = a0
+					q += 1
+					mem64[stack + frame.rhs_p] = q
+
+					// Check EDGE_CURVE(
+					a0 = q
+					a1 = mem64[stack + frame.le_p]
+					addr @a2, s_v_ec
+					addr @a3, s_v_ec_end
+					a3 -= a2
+					invoke has_prefix
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.lhs_id]
+						movi @t1, 4096
+						t0 += t1
+						a0 = 1
+						mem8[scratch + t0] = a0
+					else
+						// Check DIRECTION('',(
+						a0 = mem64[stack + frame.rhs_p]
+						a1 = mem64[stack + frame.le_p]
+						addr @a2, s_v_dir
+						addr @a3, s_v_dir_end
+						a3 -= a2
+						invoke has_prefix
+						if r0 ~= 0 then
+							a0 = mem64[stack + frame.rhs_p]
+							a0 += 14
+							a1 = mem64[stack + frame.le_p]
+							invoke prs.scan_f64_bits
+							if r0 == 0 then
+								t0 = 202
+								mem64[stack + frame.rc] = t0
+								break
+							end
+							mem64[stack + frame.v_x] = r1
+							a0 := r0
+							a1 = mem64[stack + frame.le_p]
+							if a0 >=u a1 then
+								t0 = 202
+								mem64[stack + frame.rc] = t0
+								break
+							end
+							a0 += 1
+							invoke prs.scan_f64_bits
+							if r0 == 0 then
+								t0 = 202
+								mem64[stack + frame.rc] = t0
+								break
+							end
+							mem64[stack + frame.v_y] = r1
+							a0 := r0
+							a1 = mem64[stack + frame.le_p]
+							if a0 >=u a1 then
+								t0 = 202
+								mem64[stack + frame.rc] = t0
+								break
+							end
+							a0 += 1
+							invoke prs.scan_f64_bits
+							if r0 == 0 then
+								t0 = 202
+								mem64[stack + frame.rc] = t0
+								break
+							end
+							mem64[stack + frame.v_z] = r1
+
+							// Verify |D| == 1 within 1e-4
+							addr_stack @a0, frame.v_x
+							addr_stack @a1, frame.v_x
+							invoke fm.vec3_dot
+							a0 := r0
+							invoke fm.sqrt
+							a0 := r0
+							movi @a1, fm.F64_ONE
+							movi @a2, 0x3F1A36E2EB1C432D    // 1e-4
+							invoke check_close
+							if r0 == 0 then
+								t0 = 202
+								mem64[stack + frame.rc] = t0
+								break
+							end
+
+							// Store in dir_xyz if lhs_id < 1024
+							t0 = mem64[stack + frame.lhs_id]
+							if t0 <u 1024 then
+								movi @t1, 16384
+								t1 += t0
+								a0 = 1
+								mem8[scratch + t1] = a0
+								a0 = 24
+								t0 *= a0
+								movi @t1, 17408
+								t0 += t1
+								t0 += scratch
+								a0 = mem64[stack + frame.v_x]
+								mem64[t0 + 0] = a0
+								a0 = mem64[stack + frame.v_y]
+								mem64[t0 + 8] = a0
+								a0 = mem64[stack + frame.v_z]
+								mem64[t0 + 16] = a0
+							end
+						end
+					end
+				end
+
+				cur = mem64[stack + frame.le_p]
+				t0 = mem64[stack + frame.end_p]
+				if cur <u t0 then
+					cur += 1
+				end
+			end
+
+			// ---- Pass 2: verify 0 dangling #id refs, count ORIENTED_EDGE .T./.F., verify AXIS2_PLACEMENT_3D orthogonality ----
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				cur = buf
+				t0 = mem64[stack + frame.end_p]
+				while cur <u t0 do
+					q = cur
+					while q <u t0 do
+						a0 = mem8[q]
+						if a0 == '\n' then
+							break
+						end
+						q += 1
+					end
+					mem64[stack + frame.le_p] = q
+
+					a0 = mem8[cur]
+					if a0 == '#' then
+						// Advance past '='
+						q = cur
+						a1 = mem64[stack + frame.le_p]
+						while q <u a1 do
+							a0 = mem8[q]
+							if a0 == '=' then
+								q += 1
+								break
+							end
+							q += 1
+						end
+						mem64[stack + frame.rhs_p] = q
+
+						// 2A: Every #<id> on RHS must be defined
+						while q <u a1 do
+							a0 = mem8[q]
+							if a0 == '#' then
+								q += 1
+								val = 0
+								t1 = 0
+								while q <u a1 do
+									a0 = mem8[q]
+									if a0 <u '0' then
+										break
+									elseif a0 >u '9' then
+										break
+									end
+									a2 = 10
+									val *= a2
+									a0 -= '0'
+									val += a0
+									t1 += 1
+									q += 1
+								end
+								movi @a2, 4096
+								if t1 == 0 then
+									t0 = 203
+									mem64[stack + frame.rc] = t0
+									break
+								elseif val >=u a2 then
+									t0 = 203
+									mem64[stack + frame.rc] = t0
+									break
+								end
+								a0 = mem8[scratch + val]
+								if a0 == 0 then
+									t0 = 203
+									mem64[stack + frame.rc] = t0
+									break
+								end
+							else
+								q += 1
+							end
+						end
+						t0 = mem64[stack + frame.rc]
+						if t0 ~= 0 then
+							break
+						end
+
+						// 2B: ORIENTED_EDGE('',*,*,#<ec_id>,.T.|.F.)
+						a0 = mem64[stack + frame.rhs_p]
+						a1 = mem64[stack + frame.le_p]
+						addr @a2, s_v_oe
+						addr @a3, s_v_oe_end
+						a3 -= a2
+						invoke has_prefix
+						if r0 ~= 0 then
+							q = mem64[stack + frame.rhs_p]
+							q += 22                     // past "ORIENTED_EDGE('',*,*,#"
+							a1 = mem64[stack + frame.le_p]
+							val = 0
+							while q <u a1 do
+								a0 = mem8[q]
+								if a0 <u '0' then
+									break
+								elseif a0 >u '9' then
+									break
+								end
+								a2 = 10
+								val *= a2
+								a0 -= '0'
+								val += a0
+								q += 1
+							end
+							// Expect ",.T." or ",.F."
+							q += 2
+							if q >=u a1 then
+								t0 = 204
+								mem64[stack + frame.rc] = t0
+								break
+							end
+							a0 = mem8[q]
+							if a0 == 'T' then
+								movi @t1, 8192
+								t1 += val
+								a0 = mem8[scratch + t1]
+								a0 += 1
+								mem8[scratch + t1] = a0
+							elseif a0 == 'F' then
+								movi @t1, 12288
+								t1 += val
+								a0 = mem8[scratch + t1]
+								a0 += 1
+								mem8[scratch + t1] = a0
+							else
+								t0 = 204
+								mem64[stack + frame.rc] = t0
+								break
+							end
+						else
+							// 2C: AXIS2_PLACEMENT_3D(..., #cp, #zdir, #xdir) -> verify dot(Z, X) == 0
+							a0 = mem64[stack + frame.rhs_p]
+							a1 = mem64[stack + frame.le_p]
+							addr @a2, s_v_ax2
+							addr @a3, s_v_ax2_end
+							a3 -= a2
+							invoke has_prefix
+							if r0 ~= 0 then
+								t0 = 0
+								mem64[stack + frame.ref_i] = t0
+								mem64[stack + frame.r_zdir] = t0
+								mem64[stack + frame.r_xdir] = t0
+								q = mem64[stack + frame.rhs_p]
+								a1 = mem64[stack + frame.le_p]
+								while q <u a1 do
+									a0 = mem8[q]
+									if a0 == '#' then
+										q += 1
+										val = 0
+										while q <u a1 do
+											a0 = mem8[q]
+											if a0 <u '0' then
+												break
+											elseif a0 >u '9' then
+												break
+											end
+											a2 = 10
+											val *= a2
+											a0 -= '0'
+											val += a0
+											q += 1
+										end
+										t0 = mem64[stack + frame.ref_i]
+										if t0 == 1 then
+											mem64[stack + frame.r_zdir] = val
+										elseif t0 == 2 then
+											mem64[stack + frame.r_xdir] = val
+										end
+										t0 += 1
+										mem64[stack + frame.ref_i] = t0
+									else
+										q += 1
+									end
+								end
+								t0 = mem64[stack + frame.ref_i]
+								if t0 ~= 3 then
+									t0 = 205
+									mem64[stack + frame.rc] = t0
+									break
+								end
+								t0 = mem64[stack + frame.r_zdir]
+								t1 = mem64[stack + frame.r_xdir]
+								if t0 >=u 1024 then
+									t0 = 205
+									mem64[stack + frame.rc] = t0
+									break
+								elseif t1 >=u 1024 then
+									t0 = 205
+									mem64[stack + frame.rc] = t0
+									break
+								end
+								movi @a2, 16384
+								a2 += scratch
+								a0 = mem8[a2 + t0]
+								a1 = mem8[a2 + t1]
+								if a0 == 0 then
+									t0 = 205
+									mem64[stack + frame.rc] = t0
+									break
+								elseif a1 == 0 then
+									t0 = 205
+									mem64[stack + frame.rc] = t0
+									break
+								end
+								a2 = 24
+								t0 *= a2
+								t1 *= a2
+								movi @a2, 17408
+								a0 = scratch
+								a0 += a2
+								a1 = a0
+								a0 += t0
+								a1 += t1
+								invoke fm.vec3_dot
+								a0 := r0
+								a1 = 0
+								movi @a2, 0x3F1A36E2EB1C432D    // 1e-4
+								invoke check_close
+								if r0 == 0 then
+									t0 = 205
+									mem64[stack + frame.rc] = t0
+									break
+								end
+							end
+						end
+					end
+
+					cur = mem64[stack + frame.le_p]
+					t0 = mem64[stack + frame.end_p]
+					if cur <u t0 then
+						cur += 1
+					end
+				end
+			end
+
+			// ---- Pass 3: every EDGE_CURVE has exact 1 .T. and 1 .F. ----
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				val = 0
+				movi @t1, 4096
+				while val <u t1 do
+					movi @t0, 4096
+					t0 += val
+					a0 = mem8[scratch + t0]
+					if a0 ~= 0 then
+						movi @t0, 8192
+						t0 += val
+						a1 = mem8[scratch + t0]
+						movi @t0, 12288
+						t0 += val
+						a2 = mem8[scratch + t0]
+						if a1 ~= 1 then
+							t0 = 206
+							mem64[stack + frame.rc] = t0
+							break
+						elseif a2 ~= 1 then
+							t0 = 206
+							mem64[stack + frame.rc] = t0
+							break
+						end
+					end
+					val += 1
+				end
+			end
+
+			r0 = mem64[stack + frame.rc]
+		end
+		ret
+	end
+
+// ---- Test 1D: Track 10B STEP Analytic B-Rep Regressions (Open Sphere, 8/10-gon Prisms, Rotated Cyl/Pipe/Cone/Loft) ----
+align 4
+test_step_analytic_regressions:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_bb: u8[32], buf_p: u64, slen: u64, rc: u64, i: u64, npts: u64, dth: u64, ang: u64, poly: u8[192]), align 16
+			let ma @ abi.s0, arr @ abi.s1, bbp @ abi.s2, r37 @ abi.s3, r19 @ abi.s4
+			addr @ma, g_m0
+			addr @arr, g_arr
+			addr_stack @bbp, frame.out_bb
+			movi @r37, 0x4042800000000000    // 37.0 deg
+			movi @r19, 0x4033000000000000    // 19.0 deg
+			t0 = 0
+			mem64[stack + frame.rc] = t0
+
+			movi @a0, 524288
+			invoke vm.alloc_rw
+			if r0 == 0 then
+				t0 = 160
+				mem64[stack + frame.rc] = t0
+			else
+				mem64[stack + frame.buf_p] = r0
+				a1 = r0
+				a0 = bbp
+				movi @a2, 524288
+				invoke bb.init
+
+				// R1A: Open sphere (delete 2 triangles from sphere(1.0, 16, 12)) MUST NOT lift to SPHERICAL_SURFACE!
+				a0 = ma
+				movi @a1, fm.F64_ONE
+				a2 = 16
+				a3 = 12
+				invoke em.make_sphere
+				t0 = mem32[ma + abi0.EditMesh.tri_count]
+				t0 -= 2
+				mem32[ma + abi0.EditMesh.tri_count] = t0:32
+				mem64[arr] = ma
+				a0 = arr
+				a1 = 1
+				a2 = bbp
+				invoke step.export_step
+				if r0 ~= 0 then
+					t0 = 161
+					mem64[stack + frame.rc] = t0
+				else
+					a0 = bbp
+					invoke bb.len
+					mem64[stack + frame.slen] = r0
+					a0 = mem64[stack + frame.buf_p]
+					a1 = mem64[stack + frame.slen]
+					addr @a2, s_sph
+					addr @a3, s_sph_end
+					a3 -= a2
+					invoke count_substr
+					if r0 ~= 0 then
+						t0 = 162
+						mem64[stack + frame.rc] = t0
+					end
+				end
+				a0 = ma
+				invoke em.free
+
+				// R1B: Open cylinder (delete 2 triangles from cyl(1.0, 2.0, 24)) MUST NOT lift to CYLINDRICAL_SURFACE!
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					a0 = ma
+					movi @a1, fm.F64_ONE
+					movi @a2, fm.F64_TWO
+					a3 = 24
+					invoke em.make_cylinder
+					t0 = mem32[ma + abi0.EditMesh.tri_count]
+					t0 -= 2
+					mem32[ma + abi0.EditMesh.tri_count] = t0:32
+					a0 = bbp
+					invoke bb.reset
+					mem64[arr] = ma
+					a0 = arr
+					a1 = 1
+					a2 = bbp
+					invoke step.export_step
+					if r0 ~= 0 then
+						t0 = 163
+						mem64[stack + frame.rc] = t0
+					else
+						a0 = bbp
+						invoke bb.len
+						mem64[stack + frame.slen] = r0
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_cyl
+						addr @a3, s_cyl_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 0 then
+							t0 = 164
+							mem64[stack + frame.rc] = t0
+						end
+					end
+					a0 = ma
+					invoke em.free
+				end
+
+				// R2A/R2B/R2C: 8-gon (10 faces), 10-gon (12 faces), and 12-gon (14 faces) extrude2d prisms -> exact PLANE polyhedra, 0 CYLINDRICAL_SURFACE!
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					t0 = 8
+					mem64[stack + frame.npts] = t0
+					while t0 <=u 12 do
+						a0 = t0
+						invoke fm.from_i64
+						a1 := r0
+						movi @a0, fm.F64_TAU
+						invoke fm.div
+						mem64[stack + frame.dth] = r0
+
+						t0 = 0
+						mem64[stack + frame.i] = t0
+						t1 = mem64[stack + frame.npts]
+						while t0 <u t1 do
+							a0 = t0
+							invoke fm.from_i64
+							a0 := r0
+							a1 = mem64[stack + frame.dth]
+							invoke fm.mul
+							mem64[stack + frame.ang] = r0
+
+							a0 := r0
+							invoke fm.cos
+							a2 := r0
+							t0 = mem64[stack + frame.i]
+							t1 = t0
+							t1 <<= 4
+							addr_stack @a0, frame.poly
+							mem64[a0 + t1] = a2
+
+							a0 = mem64[stack + frame.ang]
+							invoke fm.sin
+							a2 := r0
+							t0 = mem64[stack + frame.i]
+							t1 = t0
+							t1 <<= 4
+							t1 += 8
+							addr_stack @a0, frame.poly
+							mem64[a0 + t1] = a2
+
+							t0 += 1
+							mem64[stack + frame.i] = t0
+							t1 = mem64[stack + frame.npts]
+						end
+
+						a0 = ma
+						addr_stack @a1, frame.poly
+						a2 = mem64[stack + frame.npts]
+						movi @a3, fm.F64_TWO
+						invoke em.make_extrude2d
+						a0 = bbp
+						invoke bb.reset
+						mem64[arr] = ma
+						a0 = arr
+						a1 = 1
+						a2 = bbp
+						invoke step.export_step
+						if r0 ~= 0 then
+							t0 = 165
+							mem64[stack + frame.rc] = t0
+							a0 = ma
+							invoke em.free
+							break
+						end
+
+						a0 = bbp
+						invoke bb.len
+						mem64[stack + frame.slen] = r0
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_cyl
+						addr @a3, s_cyl_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 0 then
+							t0 = 166
+							mem64[stack + frame.rc] = t0
+							a0 = ma
+							invoke em.free
+							break
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_af
+						addr @a3, s_af_end
+						a3 -= a2
+						invoke count_substr
+						t1 = mem64[stack + frame.npts]
+						t1 += 2
+						if r0 ~= t1 then
+							t0 = 167
+							mem64[stack + frame.rc] = t0
+							a0 = ma
+							invoke em.free
+							break
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_plane
+						addr @a3, s_plane_end
+						a3 -= a2
+						invoke count_substr
+						t1 = mem64[stack + frame.npts]
+						t1 += 2
+						if r0 ~= t1 then
+							t0 = 168
+							mem64[stack + frame.rc] = t0
+							a0 = ma
+							invoke em.free
+							break
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						invoke verify_step_topology
+						if r0 ~= 0 then
+							mem64[stack + frame.rc] = r0
+							a0 = ma
+							invoke em.free
+							break
+						end
+
+						a0 = ma
+						invoke em.free
+
+						t0 = mem64[stack + frame.npts]
+						t0 += 2
+						mem64[stack + frame.npts] = t0
+					end
+				end
+
+				// R2D: 16-seg cylinder cyl(1.0, 2.0, 16) MUST still lift analytically to CYLINDRICAL_SURFACE!
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					a0 = ma
+					movi @a1, fm.F64_ONE
+					movi @a2, fm.F64_TWO
+					a3 = 16
+					invoke em.make_cylinder
+					a0 = bbp
+					invoke bb.reset
+					mem64[arr] = ma
+					a0 = arr
+					a1 = 1
+					a2 = bbp
+					invoke step.export_step
+					if r0 ~= 0 then
+						t0 = 169
+						mem64[stack + frame.rc] = t0
+					else
+						a0 = bbp
+						invoke bb.len
+						mem64[stack + frame.slen] = r0
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_cyl
+						addr @a3, s_cyl_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 1 then
+							t0 = 169
+							mem64[stack + frame.rc] = t0
+						else
+							a0 = mem64[stack + frame.buf_p]
+							a1 = mem64[stack + frame.slen]
+							invoke verify_step_topology
+							if r0 ~= 0 then
+								mem64[stack + frame.rc] = r0
+							end
+						end
+					end
+					a0 = ma
+					invoke em.free
+				end
+
+				// R3A: Rotated + translated cyl(1.0, 2.0, 24) | move(10, 20, 30) | rot(37, 19, 0)
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					a0 = ma
+					movi @a1, fm.F64_ONE
+					movi @a2, fm.F64_TWO
+					a3 = 24
+					invoke em.make_cylinder
+					a0 = ma
+					movi @a1, 0x4024000000000000    // 10.0
+					movi @a2, 0x4034000000000000    // 20.0
+					movi @a3, 0x403E000000000000    // 30.0
+					invoke em.move
+					a0 = ma
+					a1 = r37
+					a2 = r19
+					a3 = 0
+					invoke em.rotate_xyz
+
+					a0 = bbp
+					invoke bb.reset
+					mem64[arr] = ma
+					a0 = arr
+					a1 = 1
+					a2 = bbp
+					invoke step.export_step
+					if r0 ~= 0 then
+						t0 = 170
+						mem64[stack + frame.rc] = t0
+					else
+						a0 = bbp
+						invoke bb.len
+						mem64[stack + frame.slen] = r0
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_cyl
+						addr @a3, s_cyl_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 1 then
+							t0 = 171
+							mem64[stack + frame.rc] = t0
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_af
+						addr @a3, s_af_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 4 then
+							t0 = 172
+							mem64[stack + frame.rc] = t0
+						end
+
+						t0 = mem64[stack + frame.rc]
+						if t0 == 0 then
+							a0 = mem64[stack + frame.buf_p]
+							a1 = mem64[stack + frame.slen]
+							invoke verify_step_topology
+							if r0 ~= 0 then
+								mem64[stack + frame.rc] = r0
+							end
+						end
+					end
+					a0 = ma
+					invoke em.free
+				end
+
+				// R3B: Rotated + translated pipe(1.0, 0.5, 2.0, 24) | rot(37, 19, 0) | move(10, 20, 30)
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					a0 = ma
+					movi @a1, fm.F64_ONE
+					movi @a2, fm.F64_HALF
+					movi @a3, fm.F64_TWO
+					a4 = 24
+					invoke em.make_pipe
+					a0 = ma
+					a1 = r37
+					a2 = r19
+					a3 = 0
+					invoke em.rotate_xyz
+					a0 = ma
+					movi @a1, 0x4024000000000000    // 10.0
+					movi @a2, 0x4034000000000000    // 20.0
+					movi @a3, 0x403E000000000000    // 30.0
+					invoke em.move
+
+					a0 = bbp
+					invoke bb.reset
+					mem64[arr] = ma
+					a0 = arr
+					a1 = 1
+					a2 = bbp
+					invoke step.export_step
+					if r0 ~= 0 then
+						t0 = 175
+						mem64[stack + frame.rc] = t0
+					else
+						a0 = bbp
+						invoke bb.len
+						mem64[stack + frame.slen] = r0
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_cyl
+						addr @a3, s_cyl_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 2 then
+							t0 = 176
+							mem64[stack + frame.rc] = t0
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_af
+						addr @a3, s_af_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 6 then
+							t0 = 177
+							mem64[stack + frame.rc] = t0
+						end
+
+						t0 = mem64[stack + frame.rc]
+						if t0 == 0 then
+							a0 = mem64[stack + frame.buf_p]
+							a1 = mem64[stack + frame.slen]
+							invoke verify_step_topology
+							if r0 ~= 0 then
+								mem64[stack + frame.rc] = r0
+							end
+						end
+					end
+					a0 = ma
+					invoke em.free
+				end
+
+				// R3C: Rotated + translated cone(1.0, 2.0, 24) | rot(37, 19, 0) | move(10, 20, 30)
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					a0 = ma
+					movi @a1, fm.F64_ONE
+					movi @a2, fm.F64_TWO
+					a3 = 24
+					invoke em.make_cone
+					a0 = ma
+					a1 = r37
+					a2 = r19
+					a3 = 0
+					invoke em.rotate_xyz
+					a0 = ma
+					movi @a1, 0x4024000000000000    // 10.0
+					movi @a2, 0x4034000000000000    // 20.0
+					movi @a3, 0x403E000000000000    // 30.0
+					invoke em.move
+
+					a0 = bbp
+					invoke bb.reset
+					mem64[arr] = ma
+					a0 = arr
+					a1 = 1
+					a2 = bbp
+					invoke step.export_step
+					if r0 ~= 0 then
+						t0 = 180
+						mem64[stack + frame.rc] = t0
+					else
+						a0 = bbp
+						invoke bb.len
+						mem64[stack + frame.slen] = r0
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_cone
+						addr @a3, s_cone_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 1 then
+							t0 = 181
+							mem64[stack + frame.rc] = t0
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_af
+						addr @a3, s_af_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 3 then
+							t0 = 182
+							mem64[stack + frame.rc] = t0
+						end
+
+						t0 = mem64[stack + frame.rc]
+						if t0 == 0 then
+							a0 = mem64[stack + frame.buf_p]
+							a1 = mem64[stack + frame.slen]
+							invoke verify_step_topology
+							if r0 ~= 0 then
+								mem64[stack + frame.rc] = r0
+							end
+						end
+					end
+					a0 = ma
+					invoke em.free
+				end
+
+				// R3D: Rotated + translated loft(1.0, 0.5, 2.0, 24) | rot(37, 19, 0) | move(10, 20, 30)
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					a0 = ma
+					movi @a1, fm.F64_ONE
+					movi @a2, fm.F64_HALF
+					movi @a3, fm.F64_TWO
+					a4 = 24
+					invoke em.make_loft
+					a0 = ma
+					a1 = r37
+					a2 = r19
+					a3 = 0
+					invoke em.rotate_xyz
+					a0 = ma
+					movi @a1, 0x4024000000000000    // 10.0
+					movi @a2, 0x4034000000000000    // 20.0
+					movi @a3, 0x403E000000000000    // 30.0
+					invoke em.move
+
+					a0 = bbp
+					invoke bb.reset
+					mem64[arr] = ma
+					a0 = arr
+					a1 = 1
+					a2 = bbp
+					invoke step.export_step
+					if r0 ~= 0 then
+						t0 = 185
+						mem64[stack + frame.rc] = t0
+					else
+						a0 = bbp
+						invoke bb.len
+						mem64[stack + frame.slen] = r0
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_cone
+						addr @a3, s_cone_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 1 then
+							t0 = 186
+							mem64[stack + frame.rc] = t0
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_af
+						addr @a3, s_af_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 4 then
+							t0 = 187
+							mem64[stack + frame.rc] = t0
+						end
+
+						t0 = mem64[stack + frame.rc]
+						if t0 == 0 then
+							a0 = mem64[stack + frame.buf_p]
+							a1 = mem64[stack + frame.slen]
+							invoke verify_step_topology
+							if r0 ~= 0 then
+								mem64[stack + frame.rc] = r0
+							end
+						end
+					end
+					a0 = ma
+					invoke em.free
+				end
+
+				a0 = mem64[stack + frame.buf_p]
+				movi @a1, 524288
+				invoke vm.free
+			end
+
+			r0 = mem64[stack + frame.rc]
+		end
+		ret
+	end
+
 // ---- Test 2: Wavefront OBJ Importer (Quads + v/vt/vn + Negative Indices -> V=8, F=12, WT=ok, vol=8.0) ----
 align 4
 test_import_obj:
@@ -1695,6 +2800,11 @@ run_tests:
 			end
 
 			if rc == 0 then
+				invoke test_step_analytic_regressions
+				rc = r0
+			end
+
+			if rc == 0 then
 				invoke test_import_obj
 				rc = r0
 			end
@@ -1785,6 +2895,14 @@ s_fob:          byte "=FACE_OUTER_BOUND("
 s_fob_end:
 s_fbound:       byte "=FACE_BOUND("
 s_fbound_end:
+s_v_ec:         byte "EDGE_CURVE("
+s_v_ec_end:
+s_v_dir:        byte "DIRECTION('',("
+s_v_dir_end:
+s_v_oe:         byte "ORIENTED_EDGE('',*,*,#"
+s_v_oe_end:
+s_v_ax2:        byte "AXIS2_PLACEMENT_3D("
+s_v_ax2_end:
 
 s_solid_pfx:    byte "solid "
 
