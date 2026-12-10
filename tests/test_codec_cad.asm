@@ -61,6 +61,15 @@ contract test_step
 	stack_net 0
 end
 
+// test_step_analytic() -> ret0=0 ok / error code
+contract test_step_analytic
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 2560
+	stack_net 0
+end
+
 // test_import_obj() -> ret0=0 ok / error code
 contract test_import_obj
 	inputs    none
@@ -383,6 +392,722 @@ test_step:
 				invoke em.free
 				a0 = mbox
 				invoke em.free
+
+				a0 = mem64[stack + frame.buf_p]
+				movi @a1, 524288
+				invoke vm.free
+			end
+
+			r0 = mem64[stack + frame.rc]
+		end
+		ret
+	end
+
+// ---- Test 1C: Track 8A Analytic B-Rep STEP Lifting (Box, Cyl, Pipe, Cone, Loft, Sphere, Torus, Holed Box, Assembly) ----
+align 4
+test_step_analytic:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_bb: u8[32], buf_p: u64, slen: u64, rc: u64, i: u64, ang: u64, dth: u64, prof: u8[192]), align 16
+			let ma @ abi.s0, mb @ abi.s1, mc @ abi.s2, arr @ abi.s3, bbp @ abi.s4
+			addr @ma, g_m0
+			addr @mb, g_m1
+			addr @mc, g_m2
+			addr @arr, g_arr
+			addr_stack @bbp, frame.out_bb
+			t0 = 0
+			mem64[stack + frame.rc] = t0
+
+			movi @a0, 524288
+			invoke vm.alloc_rw
+			if r0 == 0 then
+				t0 = 100
+				mem64[stack + frame.rc] = t0
+			else
+				mem64[stack + frame.buf_p] = r0
+				a1 = r0
+				a0 = bbp
+				movi @a2, 524288
+				invoke bb.init
+
+				// 1. box(4, 2, 1) -> exact 6 ADVANCED_FACE, 6 PLANE, 12 LINE, 12 EDGE_CURVE
+				a0 = ma
+				movi @a1, 0x4010000000000000    // 4.0
+				movi @a2, fm.F64_TWO            // 2.0
+				movi @a3, fm.F64_ONE            // 1.0
+				invoke em.make_box
+				mem64[arr] = ma
+				a0 = arr
+				a1 = 1
+				a2 = bbp
+				invoke step.export_step
+				if r0 ~= 0 then
+					t0 = 101
+					mem64[stack + frame.rc] = t0
+				else
+					a0 = bbp
+					invoke bb.len
+					mem64[stack + frame.slen] = r0
+
+					a0 = mem64[stack + frame.buf_p]
+					a1 = mem64[stack + frame.slen]
+					addr @a2, s_af
+					addr @a3, s_af_end
+					a3 -= a2
+					invoke count_substr
+					if r0 ~= 6 then
+						t0 = 102
+						mem64[stack + frame.rc] = t0
+					end
+
+					a0 = mem64[stack + frame.buf_p]
+					a1 = mem64[stack + frame.slen]
+					addr @a2, s_plane
+					addr @a3, s_plane_end
+					a3 -= a2
+					invoke count_substr
+					if r0 ~= 6 then
+						t0 = 103
+						mem64[stack + frame.rc] = t0
+					end
+
+					a0 = mem64[stack + frame.buf_p]
+					a1 = mem64[stack + frame.slen]
+					addr @a2, s_line
+					addr @a3, s_line_end
+					a3 -= a2
+					invoke count_substr
+					if r0 ~= 12 then
+						t0 = 104
+						mem64[stack + frame.rc] = t0
+					end
+
+					a0 = mem64[stack + frame.buf_p]
+					a1 = mem64[stack + frame.slen]
+					addr @a2, s_ec
+					addr @a3, s_ec_end
+					a3 -= a2
+					invoke count_substr
+					if r0 ~= 12 then
+						t0 = 105
+						mem64[stack + frame.rc] = t0
+					end
+				end
+
+				// 2. cyl(1.0, 2.0, seg=24) -> 1 CYLINDRICAL_SURFACE, 2 CIRCLE, 2 PLANE, 4 ADVANCED_FACE, 6 EDGE_CURVE
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					a0 = mb
+					movi @a1, fm.F64_ONE
+					movi @a2, fm.F64_TWO
+					a3 = 24
+					invoke em.make_cylinder
+					a0 = bbp
+					invoke bb.reset
+					mem64[arr] = mb
+					a0 = arr
+					a1 = 1
+					a2 = bbp
+					invoke step.export_step
+					if r0 ~= 0 then
+						t0 = 110
+						mem64[stack + frame.rc] = t0
+					else
+						a0 = bbp
+						invoke bb.len
+						mem64[stack + frame.slen] = r0
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_cyl
+						addr @a3, s_cyl_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 1 then
+							t0 = 111
+							mem64[stack + frame.rc] = t0
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_circle
+						addr @a3, s_circle_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 2 then
+							t0 = 112
+							mem64[stack + frame.rc] = t0
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_plane
+						addr @a3, s_plane_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 2 then
+							t0 = 113
+							mem64[stack + frame.rc] = t0
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_af
+						addr @a3, s_af_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 4 then
+							t0 = 114
+							mem64[stack + frame.rc] = t0
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_ec
+						addr @a3, s_ec_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 6 then
+							t0 = 115
+							mem64[stack + frame.rc] = t0
+						end
+					end
+
+					// 7. Multi-part assembly (box ma + cyl mb) -> 2 NAUO, 2 COLOUR_RGB, 8 PLANE, 1 CYLINDRICAL_SURFACE
+					t0 = mem64[stack + frame.rc]
+					if t0 == 0 then
+						movi @t0, 0xFF3366CC
+						mem32[ma + abi0.EditMesh.mat_rgba] = t0:32
+						movi @t0, 0xFF44AA55
+						mem32[mb + abi0.EditMesh.mat_rgba] = t0:32
+						a0 = mb
+						a1 = ma
+						invoke em.place_on
+
+						a0 = bbp
+						invoke bb.reset
+						mem64[arr] = ma
+						mem64[arr + 8] = mb
+						a0 = arr
+						a1 = 2
+						a2 = bbp
+						invoke step.export_step
+						if r0 ~= 0 then
+							t0 = 116
+							mem64[stack + frame.rc] = t0
+						else
+							a0 = bbp
+							invoke bb.len
+							mem64[stack + frame.slen] = r0
+
+							a0 = mem64[stack + frame.buf_p]
+							a1 = mem64[stack + frame.slen]
+							addr @a2, s_nauo
+							addr @a3, s_nauo_end
+							a3 -= a2
+							invoke count_substr
+							if r0 ~= 2 then
+								t0 = 117
+								mem64[stack + frame.rc] = t0
+							end
+
+							a0 = mem64[stack + frame.buf_p]
+							a1 = mem64[stack + frame.slen]
+							addr @a2, s_colour
+							addr @a3, s_colour_end
+							a3 -= a2
+							invoke count_substr
+							if r0 ~= 2 then
+								t0 = 118
+								mem64[stack + frame.rc] = t0
+							end
+
+							a0 = mem64[stack + frame.buf_p]
+							a1 = mem64[stack + frame.slen]
+							addr @a2, s_plane
+							addr @a3, s_plane_end
+							a3 -= a2
+							invoke count_substr
+							if r0 ~= 8 then
+								t0 = 119
+								mem64[stack + frame.rc] = t0
+							end
+
+							a0 = mem64[stack + frame.buf_p]
+							a1 = mem64[stack + frame.slen]
+							addr @a2, s_cyl
+							addr @a3, s_cyl_end
+							a3 -= a2
+							invoke count_substr
+							if r0 ~= 1 then
+								t0 = 120
+								mem64[stack + frame.rc] = t0
+							end
+						end
+					end
+
+					a0 = mb
+					invoke em.free
+				end
+				a0 = ma
+				invoke em.free
+
+				// 3. pipe(1.0, 0.5, 2.0, seg=24) -> 2 CYLINDRICAL_SURFACE, 2 FACE_BOUND, 4 CIRCLE, 6 ADVANCED_FACE, 12 EDGE_CURVE
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					a0 = ma
+					movi @a1, fm.F64_ONE
+					movi @a2, fm.F64_HALF
+					movi @a3, fm.F64_TWO
+					a4 = 24
+					invoke em.make_pipe
+					a0 = bbp
+					invoke bb.reset
+					mem64[arr] = ma
+					a0 = arr
+					a1 = 1
+					a2 = bbp
+					invoke step.export_step
+					if r0 ~= 0 then
+						t0 = 125
+						mem64[stack + frame.rc] = t0
+					else
+						a0 = bbp
+						invoke bb.len
+						mem64[stack + frame.slen] = r0
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_cyl
+						addr @a3, s_cyl_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 2 then
+							t0 = 126
+							mem64[stack + frame.rc] = t0
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_fbound
+						addr @a3, s_fbound_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 2 then
+							t0 = 127
+							mem64[stack + frame.rc] = t0
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_circle
+						addr @a3, s_circle_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 4 then
+							t0 = 128
+							mem64[stack + frame.rc] = t0
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_af
+						addr @a3, s_af_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 6 then
+							t0 = 129
+							mem64[stack + frame.rc] = t0
+						end
+					end
+					a0 = ma
+					invoke em.free
+				end
+
+				// 4A. cone(1.0, 2.0, seg=24) -> 1 CONICAL_SURFACE, 1 CIRCLE, 1 PLANE, 3 ADVANCED_FACE, 4 EDGE_CURVE
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					a0 = ma
+					movi @a1, fm.F64_ONE
+					movi @a2, fm.F64_TWO
+					a3 = 24
+					invoke em.make_cone
+					a0 = bbp
+					invoke bb.reset
+					mem64[arr] = ma
+					a0 = arr
+					a1 = 1
+					a2 = bbp
+					invoke step.export_step
+					if r0 ~= 0 then
+						t0 = 130
+						mem64[stack + frame.rc] = t0
+					else
+						a0 = bbp
+						invoke bb.len
+						mem64[stack + frame.slen] = r0
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_cone
+						addr @a3, s_cone_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 1 then
+							t0 = 131
+							mem64[stack + frame.rc] = t0
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_circle
+						addr @a3, s_circle_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 1 then
+							t0 = 132
+							mem64[stack + frame.rc] = t0
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_af
+						addr @a3, s_af_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 3 then
+							t0 = 133
+							mem64[stack + frame.rc] = t0
+						end
+					end
+					a0 = ma
+					invoke em.free
+				end
+
+				// 4B. loft(1.0, 0.5, 2.0, seg=24) -> 1 CONICAL_SURFACE, 2 CIRCLE, 2 PLANE, 4 ADVANCED_FACE, 6 EDGE_CURVE
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					a0 = ma
+					movi @a1, fm.F64_ONE
+					movi @a2, fm.F64_HALF
+					movi @a3, fm.F64_TWO
+					a4 = 24
+					invoke em.make_loft
+					a0 = bbp
+					invoke bb.reset
+					mem64[arr] = ma
+					a0 = arr
+					a1 = 1
+					a2 = bbp
+					invoke step.export_step
+					if r0 ~= 0 then
+						t0 = 135
+						mem64[stack + frame.rc] = t0
+					else
+						a0 = bbp
+						invoke bb.len
+						mem64[stack + frame.slen] = r0
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_cone
+						addr @a3, s_cone_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 1 then
+							t0 = 136
+							mem64[stack + frame.rc] = t0
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_circle
+						addr @a3, s_circle_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 2 then
+							t0 = 137
+							mem64[stack + frame.rc] = t0
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_af
+						addr @a3, s_af_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 4 then
+							t0 = 138
+							mem64[stack + frame.rc] = t0
+						end
+					end
+					a0 = ma
+					invoke em.free
+				end
+
+				// 5. sphere(1.0, seg=16, rings=12) -> 1 SPHERICAL_SURFACE, 1 CIRCLE, 2 ADVANCED_FACE, 2 EDGE_CURVE
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					a0 = ma
+					movi @a1, fm.F64_ONE
+					a2 = 16
+					a3 = 12
+					invoke em.make_sphere
+					a0 = bbp
+					invoke bb.reset
+					mem64[arr] = ma
+					a0 = arr
+					a1 = 1
+					a2 = bbp
+					invoke step.export_step
+					if r0 ~= 0 then
+						t0 = 140
+						mem64[stack + frame.rc] = t0
+					else
+						a0 = bbp
+						invoke bb.len
+						mem64[stack + frame.slen] = r0
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_sph
+						addr @a3, s_sph_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 1 then
+							t0 = 141
+							mem64[stack + frame.rc] = t0
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_circle
+						addr @a3, s_circle_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 1 then
+							t0 = 142
+							mem64[stack + frame.rc] = t0
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_af
+						addr @a3, s_af_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 2 then
+							t0 = 143
+							mem64[stack + frame.rc] = t0
+						end
+					end
+					a0 = ma
+					invoke em.free
+				end
+
+				// 6. torus (revolved 12-pt circle R=2.0, r=0.5, seg=24) -> 1 TOROIDAL_SURFACE, 4 CIRCLE, 4 ADVANCED_FACE, 8 EDGE_CURVE
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					a0 = 12
+					invoke fm.from_i64
+					a1 := r0
+					movi @a0, fm.F64_TAU
+					invoke fm.div
+					mem64[stack + frame.dth] = r0
+
+					t0 = 0
+					mem64[stack + frame.i] = t0
+					while t0 <u 12 do
+						a0 = t0
+						invoke fm.from_i64
+						a0 := r0
+						a1 = mem64[stack + frame.dth]
+						invoke fm.mul
+						mem64[stack + frame.ang] = r0
+
+						a0 := r0
+						invoke fm.cos
+						a0 := r0
+						movi @a1, fm.F64_HALF
+						invoke fm.mul
+						a0 := r0
+						movi @a1, fm.F64_TWO
+						invoke fm.add
+						a2 := r0
+
+						t0 = mem64[stack + frame.i]
+						t1 = t0
+						t1 <<= 4
+						addr_stack @a0, frame.prof
+						mem64[a0 + t1] = a2
+
+						a0 = mem64[stack + frame.ang]
+						invoke fm.sin
+						a0 := r0
+						movi @a1, fm.F64_HALF
+						invoke fm.mul
+						a2 := r0
+
+						t0 = mem64[stack + frame.i]
+						t1 = t0
+						t1 <<= 4
+						t1 += 8
+						addr_stack @a0, frame.prof
+						mem64[a0 + t1] = a2
+
+						t0 += 1
+						mem64[stack + frame.i] = t0
+					end
+
+					a0 = ma
+					addr_stack @a1, frame.prof
+					a2 = 12
+					a3 = 24
+					invoke em.make_revolve
+					a0 = bbp
+					invoke bb.reset
+					mem64[arr] = ma
+					a0 = arr
+					a1 = 1
+					a2 = bbp
+					invoke step.export_step
+					if r0 ~= 0 then
+						t0 = 145
+						mem64[stack + frame.rc] = t0
+					else
+						a0 = bbp
+						invoke bb.len
+						mem64[stack + frame.slen] = r0
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_tor
+						addr @a3, s_tor_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 1 then
+							t0 = 146
+							mem64[stack + frame.rc] = t0
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_circle
+						addr @a3, s_circle_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 4 then
+							t0 = 147
+							mem64[stack + frame.rc] = t0
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_af
+						addr @a3, s_af_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 4 then
+							t0 = 148
+							mem64[stack + frame.rc] = t0
+						end
+
+						a0 = mem64[stack + frame.buf_p]
+						a1 = mem64[stack + frame.slen]
+						addr @a2, s_ec
+						addr @a3, s_ec_end
+						a3 -= a2
+						invoke count_substr
+						if r0 ~= 8 then
+							t0 = 149
+							mem64[stack + frame.rc] = t0
+						end
+					end
+					a0 = ma
+					invoke em.free
+				end
+
+				// 8. Holed box (CSG box(4,4,1) - box(2,2,2)) -> 10 PLANE faces, 10 FACE_OUTER_BOUND, 2 FACE_BOUND holes!
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					a0 = ma
+					movi @a1, 0x4010000000000000    // 4.0
+					movi @a2, 0x4010000000000000    // 4.0
+					movi @a3, fm.F64_ONE            // 1.0
+					invoke em.make_box
+					a0 = mb
+					movi @a1, fm.F64_TWO
+					movi @a2, fm.F64_TWO
+					movi @a3, fm.F64_TWO
+					invoke em.make_box
+					a0 = ma
+					a1 = mb
+					a2 = csg.CsgOp.CUT
+					a3 = mc
+					invoke csg.boolean
+					if r0 ~= 0 then
+						t0 = 150
+						mem64[stack + frame.rc] = t0
+					else
+						a0 = bbp
+						invoke bb.reset
+						mem64[arr] = mc
+						a0 = arr
+						a1 = 1
+						a2 = bbp
+						invoke step.export_step
+						if r0 ~= 0 then
+							t0 = 151
+							mem64[stack + frame.rc] = t0
+						else
+							a0 = bbp
+							invoke bb.len
+							mem64[stack + frame.slen] = r0
+
+							a0 = mem64[stack + frame.buf_p]
+							a1 = mem64[stack + frame.slen]
+							addr @a2, s_af
+							addr @a3, s_af_end
+							a3 -= a2
+							invoke count_substr
+							if r0 ~= 10 then
+								t0 = 152
+								mem64[stack + frame.rc] = t0
+							end
+
+							a0 = mem64[stack + frame.buf_p]
+							a1 = mem64[stack + frame.slen]
+							addr @a2, s_fob
+							addr @a3, s_fob_end
+							a3 -= a2
+							invoke count_substr
+							if r0 ~= 10 then
+								t0 = 153
+								mem64[stack + frame.rc] = t0
+							end
+
+							a0 = mem64[stack + frame.buf_p]
+							a1 = mem64[stack + frame.slen]
+							addr @a2, s_fbound
+							addr @a3, s_fbound_end
+							a3 -= a2
+							invoke count_substr
+							if r0 ~= 2 then
+								t0 = 154
+								mem64[stack + frame.rc] = t0
+							end
+						end
+						a0 = mc
+						invoke em.free
+					end
+					a0 = mb
+					invoke em.free
+					a0 = ma
+					invoke em.free
+				end
 
 				a0 = mem64[stack + frame.buf_p]
 				movi @a1, 524288
@@ -965,6 +1690,11 @@ run_tests:
 			rc = r0
 
 			if rc == 0 then
+				invoke test_step_analytic
+				rc = r0
+			end
+
+			if rc == 0 then
 				invoke test_import_obj
 				rc = r0
 			end
@@ -1018,7 +1748,7 @@ align 0x1000
 rx_end:
 
 ro_start:
-s_pass:         byte "PASS: test_codec_cad (AP214 STEP single+2-part, OBJ quad+v/vt/vn+neg V=8 F=12 WT=ok vol=8, Binary+SolidHdr+um+ASCII STL WT=ok, 1200x900 sharp+sil SVG, multi-object dynamic 3MF)\n"
+s_pass:         byte "PASS: test_codec_cad (AP214 Analytic B-Rep STEP box/cyl/pipe/cone/loft/sphere/torus/holed-box/assembly, OBJ quad+v/vt/vn+neg V=8 F=12 WT=ok vol=8, Binary+SolidHdr+um+ASCII STL WT=ok, 1200x900 sharp+sil SVG, multi-object dynamic 3MF)\n"
 s_pass_end:
 
 s_iso_start:    byte "ISO-10303-21;"
@@ -1033,6 +1763,28 @@ s_nauo:         byte "NEXT_ASSEMBLY_USAGE_OCCURRENCE"
 s_nauo_end:
 s_iso_end:      byte "END-ISO-10303-21;"
 s_iso_end_end:
+s_af:           byte "=ADVANCED_FACE("
+s_af_end:
+s_plane:        byte "=PLANE("
+s_plane_end:
+s_line:         byte "=LINE("
+s_line_end:
+s_ec:           byte "=EDGE_CURVE("
+s_ec_end:
+s_circle:       byte "=CIRCLE("
+s_circle_end:
+s_cyl:          byte "=CYLINDRICAL_SURFACE("
+s_cyl_end:
+s_cone:         byte "=CONICAL_SURFACE("
+s_cone_end:
+s_sph:          byte "=SPHERICAL_SURFACE("
+s_sph_end:
+s_tor:          byte "=TOROIDAL_SURFACE("
+s_tor_end:
+s_fob:          byte "=FACE_OUTER_BOUND("
+s_fob_end:
+s_fbound:       byte "=FACE_BOUND("
+s_fbound_end:
 
 s_solid_pfx:    byte "solid "
 
