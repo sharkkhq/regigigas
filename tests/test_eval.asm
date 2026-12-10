@@ -4966,6 +4966,312 @@ _test_w9b:
 				invoke store.tx_abort
 			end
 
+			// 7a. Review #4B #1: scatter huge count (overflow & >10000) rejected with REGI_ERR_INVAL
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_r4_scat_huge
+				addr @a3, s_r4_scat_huge_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					t0 = 226
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_r4_scat_max
+				addr @a3, s_r4_scat_max_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					t0 = 227
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
+			// 7b. Review #4B #2: uv_unwrap() | scatter(...) frees prior owned MeshExtra cleanly (0 leak)
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_r4_uv_scat
+				addr @a3, s_r4_uv_scat_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				if r0 ~= abi0.REGI_OK then
+					t0 = 228
+					mem64[stack + frame.errc] = t0
+					a0 = st
+					a1 = tx
+					invoke store.tx_abort
+				else
+					a0 = st
+					a1 = tx
+					invoke store.tx_commit
+					a0 := r0
+					addr @a1, s_n_r4uvscat
+					a2 = 8
+					invoke store.find_by_name
+					if r0 == 0 then
+						t0 = 228
+						mem64[stack + frame.errc] = t0
+					else
+						mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+						t0 = mem32[mp + abi0.EditMesh.tri_count]
+						t1 = mem32[mp + abi0.EditMesh.flags]
+						t1 &= abi0.MESH_FLAG_HAS_EXTRA
+						if t0 ~= 48 then
+							t0 = 228
+							mem64[stack + frame.errc] = t0
+						elseif t1 ~= 0 then
+							t0 = 228
+							mem64[stack + frame.errc] = t0
+						end
+					end
+				end
+			end
+
+			// 7c. Review #4B #3: cloth_drape steps=50000 rejected with REGI_ERR_INVAL
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_r4_cloth_max
+				addr @a3, s_r4_cloth_max_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					t0 = 229
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
+			// 7d. Review #4B #4: rig.key negative frame & >1000000 rejected with REGI_ERR_INVAL
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_r4_key_neg
+				addr @a3, s_r4_key_neg_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					t0 = 230
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_r4_key_hi
+				addr @a3, s_r4_key_hi_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					t0 = 230
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
+			// 7e. Review #4B #5: seq.strip 32-bit end_frame overflow & negative start rejected with REGI_ERR_INVAL
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_r4_seq_ovf
+				addr @a3, s_r4_seq_ovf_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					t0 = 231
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_r4_seq_neg
+				addr @a3, s_r4_seq_neg_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					t0 = 231
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
+			// 7f. Review #4B #6: degenerate camera(1,1,1,1,1,1) rejected with REGI_ERR_INVAL
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_r4_cam_deg
+				addr @a3, s_r4_cam_deg_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					t0 = 232
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
+			// 7g. Review #4B #9a: limit_rot(45, -45) (min > max) rejected with REGI_ERR_INVAL
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_r4_lim_inv
+				addr @a3, s_r4_lim_inv_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					t0 = 233
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
+			// 7h. Review #4B #9b: stroke_pts trailing comma rejected with REGI_ERR_PARSE
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_r4_strk_tr
+				addr @a3, s_r4_strk_tr_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_PARSE
+				if r0 ~= t0 then
+					t0 = 234
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
 			a0 = sess
 			invoke ev.session_destroy
 			a0 = st
@@ -5302,6 +5608,29 @@ s_w9b_pipes:
 s_w9b_pipes_end:
 s_w9b_bad_fx:      byte "units m; W9BadFx = box(1, 1, 1) | draw_fx(\"bogus\", 1)"
 s_w9b_bad_fx_end:
+s_r4_scat_huge:    byte "units m; _b = box(1, 1, 1); R4ScatHuge = box(1, 1, 1) | scatter(_b, 288230376151711744)"
+s_r4_scat_huge_end:
+s_r4_scat_max:     byte "units m; _b = box(1, 1, 1); R4ScatMax = box(1, 1, 1) | scatter(_b, 10001)"
+s_r4_scat_max_end:
+s_r4_uv_scat:      byte "units m; _p = box(0.2, 0.2, 0.2); R4UvScat = box(2, 2, 0.2) | uv_unwrap() | scatter(_p, 4, 7)"
+s_r4_uv_scat_end:
+s_r4_cloth_max:    byte "units m; R4ClothMax = box(1, 1, 1) | cloth_drape(0.4, 0.3, 0.0, 50000)"
+s_r4_cloth_max_end:
+s_r4_key_neg:      byte "rig.key(0, -5, 0, 0, 30)"
+s_r4_key_neg_end:
+s_r4_key_hi:       byte "rig.key(0, 1000001, 0, 0, 30)"
+s_r4_key_hi_end:
+s_r4_seq_ovf:      byte "seq.strip(2000000000, 2000000000, 1, \"ovf\")"
+s_r4_seq_ovf_end:
+s_r4_seq_neg:      byte "seq.strip(-5, 10, 1, \"neg\")"
+s_r4_seq_neg_end:
+s_r4_cam_deg:      byte "camera(1, 1, 1, 1, 1, 1)"
+s_r4_cam_deg_end:
+s_r4_lim_inv:      byte "rig.constrain(0, \"limit_rot\", 45, -45)"
+s_r4_lim_inv_end:
+s_r4_strk_tr:      byte "units m; R4StrkTr = stroke_pts(0, 0, 0, 0.1, 1, 0, 0, 0.1,)"
+s_r4_strk_tr_end:
+s_n_r4uvscat:      byte "R4UvScat"
 s_n_w9pose:        byte "W9Pose"
 s_n_w9sopen:       byte "W9SOpen"
 s_n_w9scls:        byte "W9SCls"

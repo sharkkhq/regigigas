@@ -19,6 +19,7 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 
 REGI = os.path.abspath(os.environ.get("REGI_BIN", "./regigigas"))
 WS = "/tmp/opencode/regigigas_e2e_ws"
@@ -927,9 +928,21 @@ def main() -> None:
         boff += max(blen, 0)
         if bcode == b"ENDB":
             break
-    for req_code in (b"GLOB", b"SC\x00\x00", b"GR\x00\x00", b"OB\x00\x00", b"ME\x00\x00", b"MA\x00\x00", b"DNA1", b"ENDB"):
+    for req_code in (b"GLOB", b"SC\x00\x00", b"DATA", b"OB\x00\x00", b"ME\x00\x00", b"MA\x00\x00", b"DNA1", b"ENDB"):
         assert req_code in bhead_codes, f"missing BHead {req_code!r} in {sorted(bhead_codes)}"
-    for req_dna in (b"FileGlobal", b"Scene", b"Collection", b"Object", b"Mesh", b"Material", b"CustomDataLayer"):
+    assert b"GR\x00\x00" not in bhead_codes, "master_collection must be embedded DATA owned by SC, not top-level GR"
+    for req_dna in (
+        b"FileGlobal",
+        b"Scene",
+        b"Collection",
+        b"Object",
+        b"Mesh",
+        b"Material",
+        b"AttributeStorage",
+        b"Attribute",
+        b"AttributeArray",
+        b"CustomDataLayer",
+    ):
         assert req_dna in dna1_payload, f"missing {req_dna!r} in DNA1"
 
     # 10c. Scripted camera, light, comp driving real Path Tracer PNG & HDR EXR
@@ -1088,6 +1101,211 @@ def main() -> None:
         "stroke_pts", "fluid_sim", "cloth_drape", "geo_field", "scatter", "draw_fx", "rigid_sim", "rig.pose",
     ):
         assert w9tok in r_gbnf_m4.stdout, f"missing {w9tok} in spec --gbnf"
+
+    # 10h. Review #4B hardening regressions (scatter overflow cap, cloth_drape steps cap,
+    #      top-down camera gimbal lock fix, degenerate camera/rig.key/seq.strip/limit_rot/stroke_pts
+    #      rejection, and 50-iter uv_unwrap()|scatter() MeshExtra leak check)
+    ws_r4 = "/tmp/opencode/regigigas_e2e_r4"
+    shutil.rmtree(ws_r4, ignore_errors=True)
+    os.makedirs(ws_r4, exist_ok=True)
+    reqs_10h = [
+        # 1: top-down camera (0,0,5)->(0,0,0) renders real multi-color view (not flat 1-color!)
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "eval",
+                "arguments": {
+                    "src": (
+                        "units m; "
+                        "Floor=box(4, 4, 0.2)|move((0, 0, -0.4))|mat(blue); "
+                        "B=box(1.0, 1.0, 1.0)|move((0.3, 0.2, 0.2))|mat(red); "
+                        "rig.bone(-1, 0, 0, 0, 0, 0, 1); "
+                        "camera(0, 0, 5, 0, 0, 0, 45);"
+                    ),
+                    "out": ["r4_pathtrace_topdown.png"],
+                },
+            },
+        },
+        # 2: scatter huge overflow count rejected cleanly (no SIGSEGV!)
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {
+                "name": "eval",
+                "arguments": {"src": "units m; BadScat=box(1, 1, 1)|scatter(B, 288230376151711744)"},
+            },
+        },
+        # 3: cloth_drape steps=50000 rejected quickly
+        {
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {
+                "name": "eval",
+                "arguments": {"src": "units m; BadCloth=box(1, 1, 1)|cloth_drape(0.4, 0.3, 0.0, 50000)"},
+            },
+        },
+        # 4: degenerate camera(1,1,1,1,1,1) rejected
+        {
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": {
+                "name": "eval",
+                "arguments": {"src": "camera(1, 1, 1, 1, 1, 1)"},
+            },
+        },
+        # 5: negative frame in rig.key rejected
+        {
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "tools/call",
+            "params": {
+                "name": "eval",
+                "arguments": {"src": "rig.key(0, -5, 0, 0, 30)"},
+            },
+        },
+        # 6: 32-bit end_frame overflow in seq.strip rejected
+        {
+            "jsonrpc": "2.0",
+            "id": 6,
+            "method": "tools/call",
+            "params": {
+                "name": "eval",
+                "arguments": {"src": 'seq.strip(2000000000, 2000000000, 1, "ovf")'},
+            },
+        },
+        # 7: inverted limit_rot(45, -45) rejected
+        {
+            "jsonrpc": "2.0",
+            "id": 7,
+            "method": "tools/call",
+            "params": {
+                "name": "eval",
+                "arguments": {"src": 'rig.constrain(0, "limit_rot", 45, -45)'},
+            },
+        },
+        # 8: stroke_pts trailing comma rejected
+        {
+            "jsonrpc": "2.0",
+            "id": 8,
+            "method": "tools/call",
+            "params": {
+                "name": "eval",
+                "arguments": {"src": "units m; BadStrk=stroke_pts(0, 0, 0, 0.1, 1, 0, 0, 0.1,)"},
+            },
+        },
+    ]
+    t_r4 = time.perf_counter()
+    p10h = subprocess.run(
+        [REGI, "mcp"],
+        cwd=ws_r4,
+        input="".join(json.dumps(x) + "\n" for x in reqs_10h),
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    r4_sec = time.perf_counter() - t_r4
+    assert r4_sec < 20.0, f"Review #4B rejection/topdown suite took too long: {r4_sec:.2f}s"
+    l10h = [json.loads(ln) for ln in p10h.stdout.splitlines()]
+    assert len(l10h) == len(reqs_10h), l10h
+    assert not l10h[0]["result"].get("isError"), l10h[0]
+    for err_idx in range(1, len(reqs_10h)):
+        assert l10h[err_idx]["result"].get("isError") is True, f"Review #4B case #{err_idx + 1} should fail: {l10h[err_idx]}"
+
+    # Decode r4_pathtrace_topdown.png and verify non-flat multi-color top-down render
+    td_png = open(f"{ws_r4}/r4_pathtrace_topdown.png", "rb").read()
+    assert td_png[:8] == b"\x89PNG\r\n\x1a\n" and len(td_png) > 2000, f"topdown PNG too small ({len(td_png)} B)"
+    td_w, td_h, td_bd, td_ct = struct.unpack_from(">IIBB", td_png, 16)
+    assert td_w > 0 and td_h > 0 and td_bd == 8 and td_ct in (2, 6), (td_w, td_h, td_bd, td_ct)
+    td_bpp = 3 if td_ct == 2 else 4
+    td_idats = []
+    pos = 8
+    while pos + 8 <= len(td_png):
+        clen, ctype = struct.unpack_from(">I4s", td_png, pos)
+        pos += 8
+        if ctype == b"IDAT":
+            td_idats.append(td_png[pos : pos + clen])
+        pos += clen + 4
+        if ctype == b"IEND":
+            break
+    td_raw = zlib.decompress(b"".join(td_idats))
+    stride = td_w * td_bpp
+    prev_row = bytearray(stride)
+    td_colors = set()
+    for y in range(td_h):
+        ro = y * (1 + stride)
+        flt = td_raw[ro]
+        row = bytearray(td_raw[ro + 1 : ro + 1 + stride])
+        if flt == 1:
+            for i in range(td_bpp, stride):
+                row[i] = (row[i] + row[i - td_bpp]) & 0xFF
+        elif flt == 2:
+            for i in range(stride):
+                row[i] = (row[i] + prev_row[i]) & 0xFF
+        elif flt == 3:
+            for i in range(stride):
+                a = row[i - td_bpp] if i >= td_bpp else 0
+                row[i] = (row[i] + ((a + prev_row[i]) >> 1)) & 0xFF
+        elif flt == 4:
+            for i in range(stride):
+                a = row[i - td_bpp] if i >= td_bpp else 0
+                b = prev_row[i]
+                c = prev_row[i - td_bpp] if i >= td_bpp else 0
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                row[i] = (row[i] + pr) & 0xFF
+        for x in range(0, stride, td_bpp):
+            td_colors.add((row[x], row[x + 1], row[x + 2]))
+        prev_row = row
+    assert len(td_colors) > 32, f"top-down camera render collapsed to {len(td_colors)} unique color(s)"
+
+    # 50 iterations of uv_unwrap() | scatter(...) in a persistent MCP process must stay leak-free!
+    def _proc_vmrss_kb(pid: int) -> int:
+        with open(f"/proc/{pid}/status", "r", encoding="ascii") as sf:
+            for line in sf:
+                if line.startswith("VmRSS:"):
+                    return int(line.split()[1])
+        return 0
+
+    proc_leak = subprocess.Popen(
+        [REGI, "mcp"],
+        cwd=ws_r4,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert proc_leak.stdin is not None and proc_leak.stdout is not None
+        leak_src = "units m; _p=box(0.2, 0.2, 0.2); _s=box(2, 2, 0.2)|subsurf(2)|uv_unwrap()|scatter(_p, 4, 7)"
+        for it in range(5):
+            req = {"jsonrpc": "2.0", "id": it + 1, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": leak_src}}}
+            proc_leak.stdin.write(json.dumps(req) + "\n")
+            proc_leak.stdin.flush()
+            resp = json.loads(proc_leak.stdout.readline())
+            assert not resp["result"].get("isError"), resp
+        rss_before = _proc_vmrss_kb(proc_leak.pid)
+        for it in range(50):
+            req = {"jsonrpc": "2.0", "id": 100 + it, "method": "tools/call", "params": {"name": "eval", "arguments": {"src": leak_src}}}
+            proc_leak.stdin.write(json.dumps(req) + "\n")
+            proc_leak.stdin.flush()
+            resp = json.loads(proc_leak.stdout.readline())
+            assert not resp["result"].get("isError"), resp
+        rss_after = _proc_vmrss_kb(proc_leak.pid)
+        proc_leak.stdin.close()
+        proc_leak.wait(timeout=10)
+        assert proc_leak.returncode == 0, f"leak check MCP exited {proc_leak.returncode}"
+        assert rss_after - rss_before < 512, f"uv_unwrap()|scatter() leaked memory: VmRSS {rss_before}kB -> {rss_after}kB (+{rss_after - rss_before}kB)"
+    finally:
+        if proc_leak.poll() is None:
+            proc_leak.kill()
+            proc_leak.wait()
 
     print(
         f"PASS: test_e2e_mcp ({os.path.getsize(REGI)} B binary; CLI bevel+CSG+4-view PNG in {cli_ms:.1f}ms; "

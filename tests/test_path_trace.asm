@@ -1247,6 +1247,8 @@ test_wave5b_pt:
 //   67: tone_mode=ACES_2_0 produces valid PNG distinct from baseline, EXPOSURE, and SATURATION
 //   68: comp_op=MIX_ADD (binary op with src_b=0) propagates REGI_ERR_INVAL with png_len=0
 //   69: comp_op=EXPOSURE (-150 = -1.5 EV, negative i32 sign-extend) produces valid PNG distinct from baseline and +1.5 EV
+//   70: top-down camera (0,0,5)->(0,0,0) avoids gimbal lock and renders non-flat PNG distinct from sky-only & baseline
+//   71: degenerate camera override (1,1,1)->(1,1,1) is ignored defensively and still renders valid non-flat PNG
 align 4
 test_track9a_overrides:
 	do
@@ -1254,7 +1256,7 @@ test_track9a_overrides:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, locals(ov: u8[144], mptrs: u64[2], base_len: u64, h_base: u64, h_cam: u64, h_exp: u64, h_sat: u64, h_aces: u64, res: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(ov: u8[144], mptrs: u64[2], base_len: u64, h_base: u64, h_cam: u64, h_exp: u64, h_sat: u64, h_aces: u64, h_sky: u64, res: u64), align 16
 			let msh @ abi.s0, ovp @ abi.s1
 			t0 = 0
 			mem64[stack + frame.res] = t0
@@ -1720,6 +1722,136 @@ test_track9a_overrides:
 						t1 = mem64[stack + frame.h_aces]
 						if r0 == t1 then
 							t0 = 69
+							mem64[stack + frame.res] = t0
+						end
+					end
+				end
+			end
+
+			// ---- 11. Top-down camera (0,0,5)->(0,0,0) avoids gimbal lock & renders non-flat view distinct from sky-only ----
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				// First render upward sky-only view (0,0,5)->(0,0,10) for comparison
+				a0 = ovp
+				a1 = pt.PtSceneOverrides.SIZE
+				invoke mem.zero
+				t0 = 1
+				mem32[ovp + pt.PtSceneOverrides.has_cam] = t0:32
+				t0 = 0
+				mem64[ovp + pt.PtSceneOverrides.cam_pos + 0] = t0
+				mem64[ovp + pt.PtSceneOverrides.cam_pos + 8] = t0
+				movi @t0, 0x4014000000000000        // +5.0
+				mem64[ovp + pt.PtSceneOverrides.cam_pos + 16] = t0
+				t0 = 0
+				mem64[ovp + pt.PtSceneOverrides.cam_target + 0] = t0
+				mem64[ovp + pt.PtSceneOverrides.cam_target + 8] = t0
+				movi @t0, 0x4024000000000000        // +10.0 (looking straight up at sky)
+				mem64[ovp + pt.PtSceneOverrides.cam_target + 16] = t0
+				movi @t0, 0x4046800000000000        // 45.0 deg
+				mem64[ovp + pt.PtSceneOverrides.cam_fov_deg] = t0
+
+				addr_stack @a0, frame.mptrs
+				a1 = 2
+				a2 = 1
+				a3 = ovp
+				addr @a4, g_png_out2
+				movi @a5, 524288
+				invoke pt.render_meshes_png_ex
+				if r1 ~= abi0.REGI_OK then
+					t0 = 70
+					mem64[stack + frame.res] = t0
+				else
+					a1 = r0
+					addr @a0, g_png_out2
+					invoke algo.fnv1a_64
+					mem64[stack + frame.h_sky] = r0
+				end
+			end
+
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				// Top-down camera (0,0,5)->(0,0,0) looking straight down at the 2-box scene
+				t0 = 0
+				mem64[ovp + pt.PtSceneOverrides.cam_target + 16] = t0
+				addr_stack @a0, frame.mptrs
+				a1 = 2
+				a2 = 1
+				a3 = ovp
+				addr @a4, g_png_out2
+				movi @a5, 524288
+				invoke pt.render_meshes_png_ex
+				if r1 ~= abi0.REGI_OK then
+					t0 = 70
+					mem64[stack + frame.res] = t0
+				else
+					movi @t0, 2000
+					if r0 <u t0 then
+						t0 = 70
+						mem64[stack + frame.res] = t0
+					else
+						a1 = r0
+						addr @a0, g_png_out2
+						t0 = mem64[a0 + 0]
+						movi @t1, 0x0A1A0A0D474E5089
+						if t0 ~= t1 then
+							t0 = 70
+							mem64[stack + frame.res] = t0
+						else
+							invoke algo.fnv1a_64
+							t1 = mem64[stack + frame.h_sky]
+							if r0 == t1 then
+								t0 = 70
+								mem64[stack + frame.res] = t0
+							end
+							t1 = mem64[stack + frame.h_base]
+							if r0 == t1 then
+								t0 = 70
+								mem64[stack + frame.res] = t0
+							end
+						end
+					end
+				end
+			end
+
+			// ---- 12. Degenerate camera override (1,1,1)->(1,1,1) guarded defensively in _pt_apply_overrides ----
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				a0 = ovp
+				a1 = pt.PtSceneOverrides.SIZE
+				invoke mem.zero
+				t0 = 1
+				mem32[ovp + pt.PtSceneOverrides.has_cam] = t0:32
+				movi @t0, rc.F64_ONE
+				mem64[ovp + pt.PtSceneOverrides.cam_pos + 0] = t0
+				mem64[ovp + pt.PtSceneOverrides.cam_pos + 8] = t0
+				mem64[ovp + pt.PtSceneOverrides.cam_pos + 16] = t0
+				mem64[ovp + pt.PtSceneOverrides.cam_target + 0] = t0
+				mem64[ovp + pt.PtSceneOverrides.cam_target + 8] = t0
+				mem64[ovp + pt.PtSceneOverrides.cam_target + 16] = t0
+				movi @t0, 0x4046800000000000        // 45.0 deg
+				mem64[ovp + pt.PtSceneOverrides.cam_fov_deg] = t0
+
+				addr_stack @a0, frame.mptrs
+				a1 = 2
+				a2 = 1
+				a3 = ovp
+				addr @a4, g_png_out2
+				movi @a5, 524288
+				invoke pt.render_meshes_png_ex
+				if r1 ~= abi0.REGI_OK then
+					t0 = 71
+					mem64[stack + frame.res] = t0
+				else
+					movi @t0, 2000
+					if r0 <u t0 then
+						t0 = 71
+						mem64[stack + frame.res] = t0
+					else
+						addr @a0, g_png_out2
+						t0 = mem64[a0 + 0]
+						movi @t1, 0x0A1A0A0D474E5089
+						if t0 ~= t1 then
+							t0 = 71
 							mem64[stack + frame.res] = t0
 						end
 					end

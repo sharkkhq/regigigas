@@ -15287,22 +15287,57 @@ _eval_try_scene_stmt:
 											t0 = abi0.REGI_ERR_INVAL
 											mem64[stack + frame.status] = t0
 										else
-											t0 = 1
-											mem32[meta + EvalSceneMeta.has_cam] = t0:32
-											t0 = mem64[stack + frame.vals + 0]
-											mem64[meta + EvalSceneMeta.cam_pos + 0] = t0
-											t0 = mem64[stack + frame.vals + 8]
-											mem64[meta + EvalSceneMeta.cam_pos + 8] = t0
-											t0 = mem64[stack + frame.vals + 16]
-											mem64[meta + EvalSceneMeta.cam_pos + 16] = t0
-											t0 = mem64[stack + frame.vals + 24]
-											mem64[meta + EvalSceneMeta.cam_target + 0] = t0
-											t0 = mem64[stack + frame.vals + 32]
-											mem64[meta + EvalSceneMeta.cam_target + 8] = t0
-											t0 = mem64[stack + frame.vals + 40]
-											mem64[meta + EvalSceneMeta.cam_target + 16] = t0
-											t0 = mem64[stack + frame.vals + 48]
-											mem64[meta + EvalSceneMeta.cam_fov_deg] = t0
+											// Validate ||cam_target - cam_pos||^2 > 1e-12 (rejects degenerate/NaN camera)
+											a0 = mem64[stack + frame.vals + 24]
+											a1 = mem64[stack + frame.vals + 0]
+											invoke fm.sub
+											a1 = r0
+											a0 := r0
+											invoke fm.mul
+											mem64[stack + frame.i0] = r0
+											a0 = mem64[stack + frame.vals + 32]
+											a1 = mem64[stack + frame.vals + 8]
+											invoke fm.sub
+											a1 = r0
+											a0 := r0
+											invoke fm.mul
+											a1 = r0
+											a0 = mem64[stack + frame.i0]
+											invoke fm.add
+											mem64[stack + frame.i0] = r0
+											a0 = mem64[stack + frame.vals + 40]
+											a1 = mem64[stack + frame.vals + 16]
+											invoke fm.sub
+											a1 = r0
+											a0 := r0
+											invoke fm.mul
+											a1 = r0
+											a0 = mem64[stack + frame.i0]
+											invoke fm.add
+											a0 := r0
+											movi @a1, 0x3D719799812DEA11        // 1e-12
+											invoke fm.cmp_gt
+											if r0 == 0 then
+												t0 = abi0.REGI_ERR_INVAL
+												mem64[stack + frame.status] = t0
+											else
+												t0 = 1
+												mem32[meta + EvalSceneMeta.has_cam] = t0:32
+												t0 = mem64[stack + frame.vals + 0]
+												mem64[meta + EvalSceneMeta.cam_pos + 0] = t0
+												t0 = mem64[stack + frame.vals + 8]
+												mem64[meta + EvalSceneMeta.cam_pos + 8] = t0
+												t0 = mem64[stack + frame.vals + 16]
+												mem64[meta + EvalSceneMeta.cam_pos + 16] = t0
+												t0 = mem64[stack + frame.vals + 24]
+												mem64[meta + EvalSceneMeta.cam_target + 0] = t0
+												t0 = mem64[stack + frame.vals + 32]
+												mem64[meta + EvalSceneMeta.cam_target + 8] = t0
+												t0 = mem64[stack + frame.vals + 40]
+												mem64[meta + EvalSceneMeta.cam_target + 16] = t0
+												t0 = mem64[stack + frame.vals + 48]
+												mem64[meta + EvalSceneMeta.cam_fov_deg] = t0
+											end
 										end
 									end
 								end
@@ -15820,10 +15855,21 @@ _eval_try_scene_stmt:
 									t0 = abi0.REGI_ERR_PARSE
 									mem64[stack + frame.status] = t0
 								else
+									a0 = mem64[stack + frame.i0]    // start
 									t0 = mem64[stack + frame.i1]    // dur
 									t1 = mem64[stack + frame.i2]    // ch
 									bptr = mem32[meta + EvalSceneMeta.strip_count]
-									if t0 <=s 0 then
+									movi @a1, 0x7FFFFFFF
+									if a0 <s 0 then
+										t0 = abi0.REGI_ERR_INVAL
+										mem64[stack + frame.status] = t0
+									elseif t0 <=s 0 then
+										t0 = abi0.REGI_ERR_INVAL
+										mem64[stack + frame.status] = t0
+									elseif a0 >s a1 then
+										t0 = abi0.REGI_ERR_INVAL
+										mem64[stack + frame.status] = t0
+									elseif t0 >s a1 then
 										t0 = abi0.REGI_ERR_INVAL
 										mem64[stack + frame.status] = t0
 									elseif t1 <s 1 then
@@ -15836,40 +15882,47 @@ _eval_try_scene_stmt:
 										t0 = abi0.REGI_ERR_INVAL
 										mem64[stack + frame.status] = t0
 									else
-										// dst = &meta.strips[bptr * 96]
-										a0 = bptr
-										a1 = seq.SeqStrip.SIZE
-										a0 *= a1
-										a0 += meta
-										movi @t0, EvalSceneMeta.strips
-										a0 += t0
-										bptr = a0
-										a1 = seq.SeqStrip.SIZE
-										invoke mem.zero
-										t0 = mem64[stack + frame.i2]
-										mem32[bptr + seq.SeqStrip.channel] = t0:32
-										t0 = seq.StripKind.COMPOSITOR
-										mem32[bptr + seq.SeqStrip.kind] = t0:32
-										t0 = mem64[stack + frame.i0]
-										mem32[bptr + seq.SeqStrip.start_frame] = t0:32
-										t1 = mem64[stack + frame.i1]
-										t0 += t1
-										mem32[bptr + seq.SeqStrip.end_frame] = t0:32
-										movi @t0, fm.F64_ONE
-										mem64[bptr + seq.SeqStrip.opacity] = t0
-										a2 = mem64[stack + frame.str_l]
-										if a2 >u 31 then
-											a2 = 31
-										end
-										if a2 >u 0 then
+										a2 = a0
+										a2 += t0
+										if a2 >s a1 then
+											t0 = abi0.REGI_ERR_INVAL
+											mem64[stack + frame.status] = t0
+										else
+											// dst = &meta.strips[bptr * 96]
 											a0 = bptr
-											a0 += seq.SeqStrip.name
-											a1 = mem64[stack + frame.str_p]
-											invoke mem.copy
+											a1 = seq.SeqStrip.SIZE
+											a0 *= a1
+											a0 += meta
+											movi @t0, EvalSceneMeta.strips
+											a0 += t0
+											bptr = a0
+											a1 = seq.SeqStrip.SIZE
+											invoke mem.zero
+											t0 = mem64[stack + frame.i2]
+											mem32[bptr + seq.SeqStrip.channel] = t0:32
+											t0 = seq.StripKind.COMPOSITOR
+											mem32[bptr + seq.SeqStrip.kind] = t0:32
+											t0 = mem64[stack + frame.i0]
+											mem32[bptr + seq.SeqStrip.start_frame] = t0:32
+											t1 = mem64[stack + frame.i1]
+											t0 += t1
+											mem32[bptr + seq.SeqStrip.end_frame] = t0:32
+											movi @t0, fm.F64_ONE
+											mem64[bptr + seq.SeqStrip.opacity] = t0
+											a2 = mem64[stack + frame.str_l]
+											if a2 >u 31 then
+												a2 = 31
+											end
+											if a2 >u 0 then
+												a0 = bptr
+												a0 += seq.SeqStrip.name
+												a1 = mem64[stack + frame.str_p]
+												invoke mem.copy
+											end
+											t0 = mem32[meta + EvalSceneMeta.strip_count]
+											t0 += 1
+											mem32[meta + EvalSceneMeta.strip_count] = t0:32
 										end
-										t0 = mem32[meta + EvalSceneMeta.strip_count]
-										t0 += 1
-										mem32[meta + EvalSceneMeta.strip_count] = t0:32
 									end
 								end
 							end
@@ -16032,10 +16085,18 @@ _eval_try_scene_stmt:
 									t0 = mem64[stack + frame.i0]    // bone_idx
 									t1 = mem32[meta + EvalSceneMeta.bone_count]
 									bptr = mem32[meta + EvalSceneMeta.key_count]
+									a0 = mem64[stack + frame.i1]    // frame
+									movi @a1, 1000000
 									if t0 <s 0 then
 										t0 = abi0.REGI_ERR_INVAL
 										mem64[stack + frame.status] = t0
 									elseif t0 >=u t1 then
+										t0 = abi0.REGI_ERR_INVAL
+										mem64[stack + frame.status] = t0
+									elseif a0 <s 0 then
+										t0 = abi0.REGI_ERR_INVAL
+										mem64[stack + frame.status] = t0
+									elseif a0 >s a1 then
 										t0 = abi0.REGI_ERR_INVAL
 										mem64[stack + frame.status] = t0
 									elseif bptr >=u EVAL_MAX_RIG_KEYS then
@@ -16199,62 +16260,94 @@ _eval_try_scene_stmt:
 											t0 = abi0.REGI_ERR_PARSE
 											mem64[stack + frame.status] = t0
 										elseif idx == 2 then
-											addr_stack @a1, frame.cspec
-											t0 = con.ConstraintKind.LIMIT_ROTATION
-											mem32[a1 + con.ConstraintSpec.kind] = t0:32
-											t0 = con.FLAG_MIN_Z | con.FLAG_MAX_Z
-											mem32[a1 + con.ConstraintSpec.flags] = t0:32
-											t0 = mem64[stack + frame.vals + 0]
-											mem64[a1 + con.ConstraintSpec.min_z] = t0
-											t0 = mem64[stack + frame.vals + 8]
-											mem64[a1 + con.ConstraintSpec.max_z] = t0
-											addr_stack @a0, frame.xf_own
-											invoke con.eval
-											if r0 ~= abi0.REGI_OK then
-												mem64[stack + frame.status] = r0
+											a0 = mem64[stack + frame.vals + 0]
+											a1 = mem64[stack + frame.vals + 8]
+											invoke fm.cmp_le
+											if r0 == 0 then
+												t0 = abi0.REGI_ERR_INVAL
+												mem64[stack + frame.status] = t0
 											else
+												addr_stack @a1, frame.cspec
+												t0 = con.ConstraintKind.LIMIT_ROTATION
+												mem32[a1 + con.ConstraintSpec.kind] = t0:32
+												t0 = con.FLAG_MIN_Z | con.FLAG_MAX_Z
+												mem32[a1 + con.ConstraintSpec.flags] = t0:32
+												t0 = mem64[stack + frame.vals + 0]
+												mem64[a1 + con.ConstraintSpec.min_z] = t0
+												t0 = mem64[stack + frame.vals + 8]
+												mem64[a1 + con.ConstraintSpec.max_z] = t0
 												addr_stack @a0, frame.xf_own
-												t0 = mem64[a0 + con.Xform.qx]
-												mem64[bptr + rig.Bone.pose_rot + 0] = t0
-												t0 = mem64[a0 + con.Xform.qy]
-												mem64[bptr + rig.Bone.pose_rot + 8] = t0
-												t0 = mem64[a0 + con.Xform.qz]
-												mem64[bptr + rig.Bone.pose_rot + 16] = t0
-												t0 = mem64[a0 + con.Xform.qw]
-												mem64[bptr + rig.Bone.pose_rot + 24] = t0
+												invoke con.eval
+												if r0 ~= abi0.REGI_OK then
+													mem64[stack + frame.status] = r0
+												else
+													addr_stack @a0, frame.xf_own
+													t0 = mem64[a0 + con.Xform.qx]
+													mem64[bptr + rig.Bone.pose_rot + 0] = t0
+													t0 = mem64[a0 + con.Xform.qy]
+													mem64[bptr + rig.Bone.pose_rot + 8] = t0
+													t0 = mem64[a0 + con.Xform.qz]
+													mem64[bptr + rig.Bone.pose_rot + 16] = t0
+													t0 = mem64[a0 + con.Xform.qw]
+													mem64[bptr + rig.Bone.pose_rot + 24] = t0
+												end
 											end
 										elseif idx == 6 then
-											addr_stack @a1, frame.cspec
-											t0 = con.ConstraintKind.LIMIT_ROTATION
-											mem32[a1 + con.ConstraintSpec.kind] = t0:32
-											t0 = con.FLAG_LIMIT_ALL
-											mem32[a1 + con.ConstraintSpec.flags] = t0:32
-											t0 = mem64[stack + frame.vals + 0]
-											mem64[a1 + con.ConstraintSpec.min_x] = t0
-											t0 = mem64[stack + frame.vals + 8]
-											mem64[a1 + con.ConstraintSpec.max_x] = t0
-											t0 = mem64[stack + frame.vals + 16]
-											mem64[a1 + con.ConstraintSpec.min_y] = t0
-											t0 = mem64[stack + frame.vals + 24]
-											mem64[a1 + con.ConstraintSpec.max_y] = t0
-											t0 = mem64[stack + frame.vals + 32]
-											mem64[a1 + con.ConstraintSpec.min_z] = t0
-											t0 = mem64[stack + frame.vals + 40]
-											mem64[a1 + con.ConstraintSpec.max_z] = t0
-											addr_stack @a0, frame.xf_own
-											invoke con.eval
-											if r0 ~= abi0.REGI_OK then
-												mem64[stack + frame.status] = r0
+											a0 = mem64[stack + frame.vals + 0]
+											a1 = mem64[stack + frame.vals + 8]
+											invoke fm.cmp_le
+											if r0 == 0 then
+												t0 = abi0.REGI_ERR_INVAL
+												mem64[stack + frame.status] = t0
 											else
-												addr_stack @a0, frame.xf_own
-												t0 = mem64[a0 + con.Xform.qx]
-												mem64[bptr + rig.Bone.pose_rot + 0] = t0
-												t0 = mem64[a0 + con.Xform.qy]
-												mem64[bptr + rig.Bone.pose_rot + 8] = t0
-												t0 = mem64[a0 + con.Xform.qz]
-												mem64[bptr + rig.Bone.pose_rot + 16] = t0
-												t0 = mem64[a0 + con.Xform.qw]
-												mem64[bptr + rig.Bone.pose_rot + 24] = t0
+												a0 = mem64[stack + frame.vals + 16]
+												a1 = mem64[stack + frame.vals + 24]
+												invoke fm.cmp_le
+												if r0 == 0 then
+													t0 = abi0.REGI_ERR_INVAL
+													mem64[stack + frame.status] = t0
+												else
+													a0 = mem64[stack + frame.vals + 32]
+													a1 = mem64[stack + frame.vals + 40]
+													invoke fm.cmp_le
+													if r0 == 0 then
+														t0 = abi0.REGI_ERR_INVAL
+														mem64[stack + frame.status] = t0
+													else
+														addr_stack @a1, frame.cspec
+														t0 = con.ConstraintKind.LIMIT_ROTATION
+														mem32[a1 + con.ConstraintSpec.kind] = t0:32
+														t0 = con.FLAG_LIMIT_ALL
+														mem32[a1 + con.ConstraintSpec.flags] = t0:32
+														t0 = mem64[stack + frame.vals + 0]
+														mem64[a1 + con.ConstraintSpec.min_x] = t0
+														t0 = mem64[stack + frame.vals + 8]
+														mem64[a1 + con.ConstraintSpec.max_x] = t0
+														t0 = mem64[stack + frame.vals + 16]
+														mem64[a1 + con.ConstraintSpec.min_y] = t0
+														t0 = mem64[stack + frame.vals + 24]
+														mem64[a1 + con.ConstraintSpec.max_y] = t0
+														t0 = mem64[stack + frame.vals + 32]
+														mem64[a1 + con.ConstraintSpec.min_z] = t0
+														t0 = mem64[stack + frame.vals + 40]
+														mem64[a1 + con.ConstraintSpec.max_z] = t0
+														addr_stack @a0, frame.xf_own
+														invoke con.eval
+														if r0 ~= abi0.REGI_OK then
+															mem64[stack + frame.status] = r0
+														else
+															addr_stack @a0, frame.xf_own
+															t0 = mem64[a0 + con.Xform.qx]
+															mem64[bptr + rig.Bone.pose_rot + 0] = t0
+															t0 = mem64[a0 + con.Xform.qy]
+															mem64[bptr + rig.Bone.pose_rot + 8] = t0
+															t0 = mem64[a0 + con.Xform.qz]
+															mem64[bptr + rig.Bone.pose_rot + 16] = t0
+															t0 = mem64[a0 + con.Xform.qw]
+															mem64[bptr + rig.Bone.pose_rot + 24] = t0
+														end
+													end
+												end
 											end
 										else
 											t0 = abi0.REGI_ERR_INVAL
@@ -16577,6 +16670,16 @@ _eval_make_stroke_pts:
 							mem64[stack + frame.status] = t0
 						end
 						break
+					else
+						// Reject trailing comma before ')'
+						a0 = curp
+						a1 = ')'
+						invoke _cur_consume_char
+						if r0 ~= 0 then
+							t0 = abi0.REGI_ERR_PARSE
+							mem64[stack + frame.status] = t0
+							break
+						end
 					end
 				until curp == 0
 
@@ -17701,6 +17804,8 @@ _eval_try_w9_op:
 											invoke fm.to_i64_trunc
 											if r0 <s 1 then
 												matched = abi0.REGI_ERR_INVAL
+											elseif r0 >s 500 then
+												matched = abi0.REGI_ERR_INVAL
 											else
 												mem64[stack + frame.i0] = r0
 											end
@@ -17944,7 +18049,10 @@ _eval_try_w9_op:
 									end
 									if matched == 0 then
 										t0 = mem64[stack + frame.i0]
+										movi @t1, 10000
 										if t0 <s 1 then
+											matched = abi0.REGI_ERR_INVAL
+										elseif t0 >s t1 then
 											matched = abi0.REGI_ERR_INVAL
 										else
 											a0 = sess
@@ -17963,6 +18071,48 @@ _eval_try_w9_op:
 												invoke ng.geo_scatter_instances
 												matched = r0
 												if matched == abi0.REGI_OK then
+													// Free previous owned, unshared, uncommitted MeshExtra before overwriting mp
+													t0 = mem32[mp + abi0.EditMesh.flags]
+													t1 = t0
+													t1 &= abi0.MESH_FLAG_HAS_EXTRA
+													if t1 ~= 0 then
+														t1 = t0
+														t1 &= (abi0.MESH_FLAG_BORROWED_EXTRA | abi0.MESH_FLAG_COMMITTED)
+														if t1 == 0 then
+															a3 = mem64[mp + abi0.EditMesh.name_off]
+															if a3 ~= 0 then
+																t1 = mem32[sess + EvalSession.alloc_count]
+																a0 = mem64[sess + EvalSession.alloc_ptr]
+																if a0 ~= 0 then
+																	t0 = 0
+																	while t0 <u t1 do
+																		a1 = t0
+																		a1 <<= 3
+																		a1 = mem64[a0 + a1]
+																		if a1 ~= 0 then
+																			if a1 ~= mp then
+																				a2 = mem32[a1 + abi0.EditMesh.flags]
+																				a2 &= abi0.MESH_FLAG_HAS_EXTRA
+																				if a2 ~= 0 then
+																					a2 = mem64[a1 + abi0.EditMesh.name_off]
+																					if a2 == a3 then
+																						a3 = 0
+																						break
+																					end
+																				end
+																			end
+																		end
+																		t0 += 1
+																	end
+																end
+																if a3 ~= 0 then
+																	a0 = a3
+																	invoke _eval_free_extra
+																end
+															end
+														end
+													end
+
 													a0 = mp
 													invoke em.free
 													a0 = mp
@@ -18278,7 +18428,7 @@ run_script:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur: u8[32], sub_cur: u8[32], spv: u8[24], ua: u8[80], inv_a: u8[96], tmp_rev: u8[128], h_geo: u8[16], h_mat: u8[16], mvals: u64[8], muks: u8[8], lhs_p: u64, lhs_l: u64, kw_p: u64, kw_l: u64, arg_v0: u64, arg_v1: u64, arg_cnt: u64, cur_mesh: u64, cur_intent: u64, status: i64, err_kind: u64, tmp_a: u64, tmp_b: u64, snap_unit_scale: u64, snap_var_count: u64, snap_vars_p: u64, snap_vars_sz: u64, snap_alloc_count: u64, snap_macro_cnt: u64, snap_macros_p: u64, snap_macros_sz: u64, snap_scene_p: u64, mac_p: u64, var_uk: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur: u8[32], sub_cur: u8[32], spv: u8[24], ua: u8[80], inv_a: u8[96], tmp_rev: u8[128], h_geo: u8[16], h_mat: u8[16], mvals: u64[8], muks: u8[8], lhs_p: u64, lhs_l: u64, kw_p: u64, kw_l: u64, arg_v0: u64, arg_v1: u64, arg_cnt: u64, cur_mesh: u64, cur_intent: u64, status: i64, err_kind: u64, tmp_a: u64, tmp_b: u64, snap_unit_scale: u64, snap_var_count: u64, snap_vars_p: u64, snap_vars_sz: u64, snap_alloc_count: u64, snap_macro_cnt: u64, snap_macros_p: u64, snap_macros_sz: u64, snap_scene_p: u64, snap_scene_had: u64, mac_p: u64, var_uk: u64), align 16
 			let sess @ abi.s0, tx @ abi.s1, outb @ abi.s2, curp @ abi.s3, mp @ abi.s4
 			sess = a0
 			tx = a1
@@ -18304,9 +18454,12 @@ run_script:
 			mem64[stack + frame.snap_macros_p] = t0
 			mem64[stack + frame.snap_macros_sz] = t0
 			mem64[stack + frame.snap_scene_p] = t0
+			mem64[stack + frame.snap_scene_had] = t0
 			a0 = sess
 			invoke get_scene_meta
 			if r0 ~= 0 then
+				t0 = 1
+				mem64[stack + frame.snap_scene_had] = t0
 				mem64[stack + frame.tmp_a] = r0
 				movi @a0, EVAL_SCENE_META_SZ
 				invoke vm.alloc_rw
@@ -19446,15 +19599,18 @@ run_script:
 					movi @a1, EVAL_SCENE_META_SZ
 					invoke vm.free
 				else
-					t0 = mem64[sess + EvalSession.macros_ptr]
-					if t0 ~= 0 then
-						a0 = mem64[t0 + MACRO_SCENE_META_OFF]
-						if a0 ~= 0 then
-							movi @a1, EVAL_SCENE_META_SZ
-							invoke vm.free
-							t0 = mem64[sess + EvalSession.macros_ptr]
-							t1 = 0
-							mem64[t0 + MACRO_SCENE_META_OFF] = t1
+					t0 = mem64[stack + frame.snap_scene_had]
+					if t0 == 0 then
+						t0 = mem64[sess + EvalSession.macros_ptr]
+						if t0 ~= 0 then
+							a0 = mem64[t0 + MACRO_SCENE_META_OFF]
+							if a0 ~= 0 then
+								movi @a1, EVAL_SCENE_META_SZ
+								invoke vm.free
+								t0 = mem64[sess + EvalSession.macros_ptr]
+								t1 = 0
+								mem64[t0 + MACRO_SCENE_META_OFF] = t1
+							end
 						end
 					end
 				end

@@ -2588,12 +2588,27 @@ trace_tile_pass:
 			addr_stack @a1, frame.fwd
 			invoke fm.vec3_norm
 
+			// Avoid gimbal lock for near-vertical cameras (|fwd.z| > 0.999 -> use world +Y as up)
+			addr_stack @t0, frame.fwd
+			a0 = mem64[t0 + 16]
+			invoke fm.abs
+			a0 := r0
+			movi @a1, 0x3FEFF7CED916872B            // 0.999
+			invoke fm.cmp_gt
 			addr_stack @t0, frame.up
-			a0 = 0
-			mem64[t0 + 0] = a0
-			mem64[t0 + 8] = a0
-			movi @a0, rc.F64_ONE
-			mem64[t0 + 16] = a0
+			if r0 ~= 0 then
+				a0 = 0
+				mem64[t0 + 0] = a0
+				movi @a1, rc.F64_ONE
+				mem64[t0 + 8] = a1
+				mem64[t0 + 16] = a0
+			else
+				a0 = 0
+				mem64[t0 + 0] = a0
+				mem64[t0 + 8] = a0
+				movi @a0, rc.F64_ONE
+				mem64[t0 + 16] = a0
+			end
 			addr_stack @a0, frame.fwd
 			addr_stack @a1, frame.up
 			addr_stack @a2, frame.right
@@ -2982,19 +2997,51 @@ _pt_apply_overrides:
 				// 1. Optional camera override (pos, target, vertical FOV -> cam_tan_half)
 				t0 = mem32[ov + PtSceneOverrides.has_cam]
 				if t0 ~= 0 then
-					t0 = mem64[ov + PtSceneOverrides.cam_pos + 0]
-					mem64[cfg + PtConfig.cam_pos + 0] = t0
-					t0 = mem64[ov + PtSceneOverrides.cam_pos + 8]
-					mem64[cfg + PtConfig.cam_pos + 8] = t0
-					t0 = mem64[ov + PtSceneOverrides.cam_pos + 16]
-					mem64[cfg + PtConfig.cam_pos + 16] = t0
+					// Guard against degenerate camera (||cam_target - cam_pos||^2 <= 1e-12 or NaN)
+					a0 = mem64[ov + PtSceneOverrides.cam_target + 0]
+					a1 = mem64[ov + PtSceneOverrides.cam_pos + 0]
+					invoke fm.sub
+					a1 = r0
+					a0 := r0
+					invoke fm.mul
+					mem64[stack + frame.sval] = r0
+					a0 = mem64[ov + PtSceneOverrides.cam_target + 8]
+					a1 = mem64[ov + PtSceneOverrides.cam_pos + 8]
+					invoke fm.sub
+					a1 = r0
+					a0 := r0
+					invoke fm.mul
+					a1 = r0
+					a0 = mem64[stack + frame.sval]
+					invoke fm.add
+					mem64[stack + frame.sval] = r0
+					a0 = mem64[ov + PtSceneOverrides.cam_target + 16]
+					a1 = mem64[ov + PtSceneOverrides.cam_pos + 16]
+					invoke fm.sub
+					a1 = r0
+					a0 := r0
+					invoke fm.mul
+					a1 = r0
+					a0 = mem64[stack + frame.sval]
+					invoke fm.add
+					a0 := r0
+					movi @a1, 0x3D719799812DEA11        // 1e-12
+					invoke fm.cmp_gt
+					if r0 ~= 0 then
+						t0 = mem64[ov + PtSceneOverrides.cam_pos + 0]
+						mem64[cfg + PtConfig.cam_pos + 0] = t0
+						t0 = mem64[ov + PtSceneOverrides.cam_pos + 8]
+						mem64[cfg + PtConfig.cam_pos + 8] = t0
+						t0 = mem64[ov + PtSceneOverrides.cam_pos + 16]
+						mem64[cfg + PtConfig.cam_pos + 16] = t0
 
-					t0 = mem64[ov + PtSceneOverrides.cam_target + 0]
-					mem64[cfg + PtConfig.cam_target + 0] = t0
-					t0 = mem64[ov + PtSceneOverrides.cam_target + 8]
-					mem64[cfg + PtConfig.cam_target + 8] = t0
-					t0 = mem64[ov + PtSceneOverrides.cam_target + 16]
-					mem64[cfg + PtConfig.cam_target + 16] = t0
+						t0 = mem64[ov + PtSceneOverrides.cam_target + 0]
+						mem64[cfg + PtConfig.cam_target + 0] = t0
+						t0 = mem64[ov + PtSceneOverrides.cam_target + 8]
+						mem64[cfg + PtConfig.cam_target + 8] = t0
+						t0 = mem64[ov + PtSceneOverrides.cam_target + 16]
+						mem64[cfg + PtConfig.cam_target + 16] = t0
+					end
 
 					a0 = mem64[ov + PtSceneOverrides.cam_fov_deg]
 					a1 = 0
