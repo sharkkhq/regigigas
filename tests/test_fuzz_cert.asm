@@ -13,6 +13,7 @@ import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/mem.asm" as mem
 import "std/str.asm" as strings
+import "std/algo.asm" as algo
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
 import "std/ds/seqlock.asm" as seqlock
@@ -33,6 +34,7 @@ import "std/os/vm.asm" as vm
 import "std/os/fs.asm" as os_fs
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/store.asm" as store
+import "l2_core/eval_graph.asm" as eg
 import "l2_core/edit_mesh.asm" as em
 import "l2_core/csg.asm" as csg
 import "l2_core/brick_tree.asm" as bt
@@ -45,9 +47,17 @@ import "l3_domain/remesh.asm" as rm
 import "l3_domain/sculpt/sculpt.asm" as sc
 import "l3_domain/uv/uv.asm" as uv
 import "l3_domain/rig/armature.asm" as rig
+import "l3_domain/rig/constraints.asm" as con
+import "l3_domain/anim/animation.asm" as anim
+import "l3_domain/physics/rigid_sdf.asm" as phys
 import "l3_domain/physics/soft_cloth.asm" as cloth
+import "l3_domain/physics/fluid_vol.asm" as fvol
 import "l3_domain/drawing/drawing.asm" as drw
+import "l3_domain/sequencer/sequencer.asm" as seq
+import "l3_domain/graph.asm" as ng
 import "l3_domain/modifiers.asm" as mods
+import "l4_render/core/render_core.asm" as rc
+import "l4_render/compositor/compositor.asm" as comp
 import "l5_lang/eval.asm" as ev
 import "l6_io/io_util.asm" as iou
 import "l6_io/codec/blend.asm" as blnd
@@ -390,6 +400,7 @@ run_tests:
 
 emit mem.text
 emit strings.text
+emit algo.text
 emit atom.text
 emit slab.text
 emit slab.linux
@@ -414,6 +425,7 @@ emit vm.text
 emit os_fs.text
 emit fm.text
 emit store.text
+emit eg.text
 emit em.text
 emit csg.text
 emit bt.text
@@ -426,9 +438,17 @@ emit rm.text
 emit sc.text
 emit uv.text
 emit rig.text
+emit con.text
+emit anim.text
+emit phys.text
 emit cloth.text
+emit fvol.text
 emit drw.text
+emit seq.text
+emit ng.text
 emit mods.text
+emit rc.text
+emit comp.text
 emit iou.text_f64
 emit iou.text_fs
 emit iou.text_glb
@@ -452,6 +472,9 @@ s_pass_end:
 
 emit def.rodata
 emit png.rodata
+emit con.rodata
+emit fvol.rodata
+emit seq.rodata
 emit ev.rodata
 emit iou.rodata
 emit blnd.rodata

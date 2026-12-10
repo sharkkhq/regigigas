@@ -180,11 +180,11 @@ def build_registry():
     # 1. language
     pages[("language", "1")] = {
         "topic": "language", "page": "1", "next": "2",
-        "syntax": "units um|mm|cm|m|in|ft; let k=expr; def fn(a,b)=expr_or_pipe; _tmp=src|op; Part=src|op(...); del(Name); ?query();",
+        "syntax": "units um|mm|cm|m|in|ft; let k=expr; def fn(a,b)=expr_or_pipe; camera(...); light(...); comp(...); seq.strip(...); rig.bone/key/constrain(...); _tmp=src|op; Part=src|op(...); del(Name); ?query();",
         "math": "pi, +-*/% (floored mod), unary +/-fn(), sqrt, sin, cos, tan, atan2, abs, floor, ceil, round, min, max, clamp, pow; suffixes um|mm|cm|m|in|ft & deg|rad",
         "bindings": {"let": "persists scalar (unbounded)", "def": "parametric scalar/mesh macro (unbounded)", "_name": "local temp mesh", "Name": "persists Record in Store", "del": "deletes Record"},
         "patterns": "inline cut/union/intersect(prim(...)|ops) & bounded at:[(x,y,z) for i in range(n)] point comprehensions",
-        "errors": "atomic rollback of StoreTx, let vars, def macros & unit_scale on any parse/eval/strict error",
+        "errors": "atomic rollback of StoreTx, let vars, def macros, scene/rig/seq meta & unit_scale on any parse/eval/strict error",
     }
     pages[("language", "2")] = {
         "topic": "language", "page": "2", "next": None,
@@ -194,7 +194,7 @@ def build_registry():
             "tx(action:'begin'|'commit'|'abort'|'restore',tx?,rev?)",
             "export(spec,rev?,inline?)",
         ],
-        "out_keys": ["out.png", "out.svg", "part.glb", "part.obj", "part.stl", "part.ply", "part.3mf", "part.step", "part.vox", "scene.blend", "scene.usda", "clip.bvh", "splat.spz"],
+        "out_keys": ["out.png", "out.svg", "pathtrace.png", "pathtrace.exr", "pathtrace.hdr", "part.glb", "part.obj", "part.stl", "part.ply", "part.3mf", "part.step", "part.vox", "scene.blend", "scene.usda", "clip.bvh", "seq.otio", "splat.spz"],
         "roadmap_internal": "[roadmap/internal] script reflection op(name)/Properties(id) and non-MESH KIND_* script bindings",
     }
 
@@ -202,6 +202,10 @@ def build_registry():
     pages[("scene", "1")] = {
         "topic": "scene", "page": "1", "next": None,
         "transforms": ["move((x,y,z))", "rot((rx,ry,rz)) (deg or rad)", "scale((sx,sy,sz))", "scale(s)", "on(Target)", "align(Target)", "align(Target,axis:x|y|z|xy|xyz)"],
+        "scene_directives": [
+            "camera(x,y,z,tx,ty,tz[,fov_deg]) (overrides path-trace camera)",
+            "light(x,y,z,r,g,b[,radius]) (overrides path-trace area light)",
+        ],
         "import_attach": ["load(\"file.glb|obj|stl\")", "del(Name|\"Name\")", "attach(Parent,\"BoneName\")"],
         "roadmap_internal": "[roadmap/internal] scene.use, object, collection, instance, parent, view_layer, empty",
     }
@@ -233,6 +237,8 @@ def build_registry():
             "stroke_ribbon(len,amp,rad) | drawing.ribbon(len,amp,rad)",
             "stroke_loop(R,rad,wave) | drawing.loop(R,rad,wave)",
             "stroke_fill(radius,thick) | drawing.fill(radius,thick)",
+            "stroke_pts(x0,y0,z0,r0,...[,closed:1,sides:8])",
+            "Part|draw_fx(\"wave\"|\"swirl\"|\"flip\"|\"pixelate\"|\"rim\"|\"shadow\"|\"colorize\"|\"blur\"|\"glow\",p0[,p1])",
             "Part|swirl(amp[,radius])",
         ],
         "roadmap_internal": "[roadmap/internal] curve.bezier, curve.sweep, nurbs, text3d, metaball, drawing.layer, drawing.stroke",
@@ -319,22 +325,32 @@ def build_registry():
     pages[("modifiers", "1")] = {
         "topic": "modifiers", "page": "1", "next": "2",
         "count": 85, "category": "generate (22)",
-        "callable_script": ["array(n,dx[,dy,dz])", "bevel(w)", "cut/union/intersect(ToolExpr[,at:[...]])", "decimate(cell)", "mirror([axis:x|y|z])", "remesh(pitch)", "shell(t)", "subsurf()"],
-        "usage": "Part | op(...) or Part | mod.<name>(...) (array count is dimensionless)",
+        "callable_script": ["array(n,dx[,dy,dz])", "bevel(w)", "cut/union/intersect(ToolExpr[,at:[...]])", "decimate(cell)", "mirror([axis:x|y|z])", "remesh(pitch)", "shell(t)", "subsurf([levels]) (1..4)"],
+        "usage": "Part | op(...) or Part | mod.<name>(...) (array count & subsurf levels are dimensionless)",
         "roadmap_internal": "[roadmap/internal] metadata-only generate modifiers: build, edge_split, mask, multires, screw, skin, solidify, triangulate, volume_to_mesh, weld, wireframe, to_sdf, to_voxel, to_mesh, geometry_nodes",
     }
     pages[("modifiers", "2")] = {
         "topic": "modifiers", "page": "2", "next": "3",
         "category": "deform (22)",
-        "callable_script": ["twist(factor)", "taper(factor)", "bend(angle)", "wave(factor)", "stretch(factor)", "smooth(cx,cy,cz,r,strength)", "bend_ik(tx,ty,tz)", "skin_twist(deg)"],
+        "callable_script": ["twist(factor)", "taper(factor)", "bend(angle)", "wave(factor)", "stretch(factor)", "smooth(cx,cy,cz,r,strength)", "bend_ik(tx,ty,tz)", "skin_twist(deg)", "rig.pose([frame])"],
         "note": "bend(angle) accepts deg/rad; twist/taper/wave/stretch factors and skin_twist deg are dimensionless (optional mod. prefix)",
         "roadmap_internal": "[roadmap/internal] simple_deform(mode:...), armature, cast, curve, displace, hook, laplacian_deform, laplacian_smooth, lattice, mesh_deform, shrinkwrap, corrective_smooth, surface_deform, warp, volume_displace, sdf_warp",
     }
     pages[("modifiers", "3")] = {
         "topic": "modifiers", "page": "3", "next": None,
         "category": "modify (13) + physics (13) + drawing (15)",
-        "callable_script": ["cloth_drape(size,sph_r,steps)", "stroke_ribbon/loop/fill", "swirl(amp[,radius])", "uv_unwrap()"],
-        "roadmap_internal": "[roadmap/internal] 85-modifier registry metadata for modify/physics/gp_* stacks",
+        "callable_script": [
+            "cloth_drape(size,sph_r,steps) | Part|cloth_drape(pin_z,sph_r[,wind_x,steps])",
+            "Part|rigid_sim(steps[,vx,vy,vz,dt])",
+            "fluid_sim(dim[,steps,iso])",
+            "Part|geo_field(\"x\"|\"y\"|\"z\"|\"normal\",amp,freq)",
+            "Part|scatter(inst,count[,seed])",
+            "stroke_ribbon/loop/fill/pts",
+            "Part|draw_fx(kind,p0[,p1])",
+            "swirl(amp[,radius])",
+            "uv_unwrap()",
+        ],
+        "roadmap_internal": "[roadmap/internal] 85-modifier registry metadata for remaining modify/physics/gp_* stacks",
     }
     pages[("modifiers", "mod.to_sdf")] = {
         "topic": "modifiers", "page": "mod.to_sdf", "next": None,
@@ -348,8 +364,12 @@ def build_registry():
     # 9. graphs
     pages[("graphs", "1")] = {
         "topic": "graphs", "page": "1", "next": None,
-        "status": "[roadmap/internal] acyclic Kahn DAG & SIMD EvalGraph kernel in l3_domain/graph.asm; not yet exposed as script syntax",
+        "callable_script": [
+            "Part|geo_field(\"x\"|\"y\"|\"z\"|\"normal\",amp,freq) (DAG field displacement along axis or normal)",
+            "Part|scatter(inst,count[,seed]) (deterministic surface instance scatter)",
+        ],
         "domains": ["geo", "shader", "comp", "tex"],
+        "roadmap_internal": "[roadmap/internal] arbitrary user-wired DAG graphs across shader/tex domains (Kahn DAG kernel in l3_domain/graph.asm)",
     }
 
     # 10. materials
@@ -369,7 +389,12 @@ def build_registry():
     # 11. render
     pages[("render", "1")] = {
         "topic": "render", "page": "1", "next": None,
-        "engines": ["studio (512x512 4-view CPU PNG + SVG)", "path_trace (CPU path tracer via MCP export/out[])"],
+        "engines": ["studio (512x512 4-view CPU PNG + SVG)", "path_trace (CPU path tracer via pathtrace.png/.exr/.hdr)"],
+        "scene_controls": [
+            "camera(x,y,z,tx,ty,tz[,fov_deg])",
+            "light(x,y,z,r,g,b[,radius])",
+            "comp(\"exposure\"|\"gamma\"|\"saturation\"|\"sharpen\"|\"blur\"|\"bright_contrast\"|\"vignette\"|\"agx\"|\"neutral\"|\"aces2\",...)",
+        ],
         "views": ["four_views (default .png)", "iso", "front", "right", "top"],
         "workspaces": "per-quadrant live preview (Clay/Wire/Normals/SDF/Slice/PathTrace/UV/Graph/Timeline/Comp/Diag)",
         "roadmap_internal": "[roadmap/internal] separate AOV pass & cryptomatte exports",
@@ -379,33 +404,48 @@ def build_registry():
     pages[("animation", "1")] = {
         "topic": "animation", "page": "1", "next": None,
         "callable_script": [
+            "rig.bone(parent,hx,hy,hz,tx,ty,tz) (add bone; parent=-1 root)",
+            "rig.key(bone,frame,rx,ry,rz) (XYZ deg keyframe)",
+            "rig.constrain(bone,\"limit_rot\"|\"copy_loc\"|\"track_to\",...)",
+            "Part|rig.pose([frame]) (fcurve FK + DQ skin -> .bvh export)",
             "Part|bend_ik(tx,ty,tz) (2-bone DLS IK + DQ skin)",
             "Part|skin_twist(deg) (DQ twist)",
-            "Part|anim(\"clip.glb\",time_sec) (time_sec dimless)",
-            "Part|play(\"clip.glb\") (live loop)",
-            "Part|attach(Parent,\"BoneName\")",
+            "Part|anim(\"clip.glb\",time_sec) | Part|play(\"clip.glb\") | Part|attach(Parent,\"BoneName\")",
         ],
-        "roadmap_internal": "[roadmap/internal] b_bones, 29 constraints, key_curves/NLA clips, shape_keys, W^X drivers (internal kernels in l3_domain/{anim,rig})",
+        "roadmap_internal": "[roadmap/internal] b_bones, NLA clips, shape_keys, W^X drivers",
     }
 
     # 13. simulation
     pages[("simulation", "1")] = {
         "topic": "simulation", "page": "1", "next": None,
-        "callable_script": ["cloth_drape(size,sph_r,steps) (6x6 XPBD cloth drape -> watertight slab; steps is dimensionless)"],
+        "callable_script": [
+            "cloth_drape(size,sph_r,steps) (6x6 XPBD cloth slab)",
+            "Part|cloth_drape(pin_z,sph_r[,wind_x,steps]) (drape mesh over sphere)",
+            "Part|rigid_sim(steps[,vx,vy,vz,dt]) (SDF rigid-body sim)",
+            "fluid_sim(dim[,steps,iso]) (MAC Eulerian fluid -> BrickTree -> watertight mesh)",
+        ],
         "determinism": "Deterministic f64 kernels bit-exact across sysv_x64 & aapcs64.",
-        "roadmap_internal": "[roadmap/internal] rigid_body, soft_body, fluid, particles script ops (internal kernels in l3_domain/physics)",
+        "roadmap_internal": "[roadmap/internal] soft_body, particles, force_field script ops",
     }
 
     # 14. compositor
     pages[("compositor", "1")] = {
         "topic": "compositor", "page": "1", "next": None,
-        "status": "[roadmap/internal] internal compositor kernels in l4_render/compositor; not yet exposed as script ops",
+        "callable_script": [
+            "comp(\"exposure\"|\"gamma\"|\"saturation\"|\"sharpen\"|\"blur\"|\"bright_contrast\"|\"vignette\",p0[,p1])",
+            "comp(\"agx\"|\"neutral\"|\"aces2\"|\"filmic\"|\"srgb\") | comp(\"tone\",mode)",
+        ],
+        "effect": "Drives path_trace PNG tone mapping & post-process pass.",
+        "roadmap_internal": "[roadmap/internal] arbitrary multi-pass compositor DAG wiring",
     }
 
     # 15. media
     pages[("media", "1")] = {
         "topic": "media", "page": "1", "next": None,
-        "status": "[roadmap/internal] internal sequencer & tracking kernels in l3_domain/{sequencer,tracking}; OTIO export via MCP export",
+        "callable_script": [
+            "seq.strip(start,dur,ch[,\"name\"]) (append timeline clip -> .otio OpenTimelineIO JSON export)",
+        ],
+        "roadmap_internal": "[roadmap/internal] camera tracking solver & audio mix script bindings",
     }
 
     # 16. io
@@ -413,10 +453,12 @@ def build_registry():
         "topic": "io", "page": "1", "next": None,
         "callable_import": ["load(\"file.glb|obj|stl\")", "tex(\"file.png\"[,slot])", "anim(\"clip.glb\",time_sec)", "play(\"clip.glb\")"],
         "native_formats": [
-            "png", "svg", "qoi", "exr", "hdr",
-            "obj", "stl", "ply", "glb (Y-up PBR)", "3mf (PKZIP+OPC)", "step (ISO 10303-21 AP214)",
-            "vox (MagicaVoxel v150)", "blend (SDNA 504.13)",
-            "usda (OpenUSD)", "bvh (mocap)", "spz (Gaussian splat v2)", "otio",
+            "png", "svg", "qoi", "exr (HDR f16)", "hdr (Radiance RGBE)",
+            "obj", "stl", "ply", "glb (Y-up PBR)", "3mf (PKZIP+OPC)",
+            "step (AP214 analytic B-Rep: PLANE/CYLINDRICAL/CONICAL/SPHERICAL/TOROIDAL + FACE_BOUND)",
+            "vox (MagicaVoxel v150)",
+            "blend (Blender 5.4 .blend 504.13 native DNA: Scene/Collection/Object/Mesh/Material)",
+            "usda (OpenUSD)", "bvh (mocap from rig.bone/key/constrain)", "spz (Gaussian splat v2)", "otio (from seq.strip)",
         ],
         "security": "openat2(RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_MAGICLINKS) + streaming zlib bomb guard + WAL1 crash recovery.",
     }
@@ -498,20 +540,20 @@ def generate():
         lines.append(f"\t// {label} (clen={clen}, rlen={rlen})")
         lines.append(f"\tqword 0x{h:016X}")
         lines.append(f"\tdword {off}, {clen}, {rlen}, 0")
-    lines.append(f"assert $ - topic_index == {len(entries) * 24}")
+    lines.append(f"\tassert $ - topic_index == {len(entries) * 24}")
     lines.append("")
-    lines.append("align 8")
+    lines.append("\talign 8")
     lines.append("topic_lz4_blob:")
     for i in range(0, len(blob), 16):
         chunk = blob[i:i + 16]
         hexes = ", ".join(f"0x{b:02X}" for b in chunk)
         lines.append(f"\tbyte {hexes}")
-    lines.append(f"assert $ - topic_lz4_blob == {len(blob)}")
+    lines.append(f"\tassert $ - topic_lz4_blob == {len(blob)}")
     lines.append("")
     # Emit canonical 85-modifier hash table (16 B per entry: u64 name_hash, u16 id, u8 cat_id, u8 impl_tier, u32 _pad)
     cat_map = {"generate": 0, "deform": 1, "modify": 2, "physics": 3, "drawing": 4}
     tier_map = {"core": 1, "meta": 0}
-    lines.append("align 8")
+    lines.append("\talign 8")
     lines.append("mod_registry_table:")
     for idx, (mname, cat, tier) in enumerate(MODIFIERS_85):
         mh = fnv1a_64(mname.encode("utf-8"))
@@ -519,7 +561,7 @@ def generate():
         lines.append(f"\tqword 0x{mh:016X}")
         lines.append(f"\tword {idx}, {(tier_map[tier] << 8) | cat_map[cat]}")
         lines.append("\tdword 0")
-    lines.append(f"assert $ - mod_registry_table == {len(MODIFIERS_85) * 16}")
+    lines.append(f"\tassert $ - mod_registry_table == {len(MODIFIERS_85) * 16}")
     lines.append("end")
     lines.append("")
 

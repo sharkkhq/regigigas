@@ -177,7 +177,7 @@ contract _mcp_export_m9
 end
 
 contract _mcp_export_pt_hdr
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
 	stack_max 9216
@@ -193,7 +193,7 @@ contract _mcp_export_spz
 end
 
 contract _mcp_export_bvh
-	inputs    abi.arg0, abi.arg1, abi.arg2
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
 	stack_max 1792
@@ -747,6 +747,43 @@ _mcp_tx_sess_begin:
 					end
 				end
 
+				// 4. Deep-clone committed EvalSceneMeta if present on base_s
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					a0 = base_s
+					invoke ev.get_scene_meta
+					if r0 ~= 0 then
+						mem64[stack + frame.np] = r0
+						dmt = mem64[txs + ev.EvalSession.macros_ptr]
+						if dmt == 0 then
+							movi @a0, 4096
+							invoke vm.alloc_rw
+							if r0 == 0 then
+								t0 = abi0.REGI_ERR_OOM
+								mem64[stack + frame.rc] = t0
+							else
+								dmt = r0
+								mem64[txs + ev.EvalSession.macros_ptr] = dmt
+							end
+						end
+						t0 = mem64[stack + frame.rc]
+						if t0 == 0 then
+							movi @a0, ev.EVAL_SCENE_META_SZ
+							invoke vm.alloc_rw
+							if r0 == 0 then
+								t0 = abi0.REGI_ERR_OOM
+								mem64[stack + frame.rc] = t0
+							else
+								mem64[dmt + ev.MACRO_SCENE_META_OFF] = r0
+								a0 := r0
+								a1 = mem64[stack + frame.np]
+								movi @a2, ev.EvalSceneMeta.SIZE
+								invoke mem.copy
+							end
+						end
+					end
+				end
+
 				t0 = mem64[stack + frame.rc]
 				if t0 ~= 0 then
 					a0 = txs
@@ -894,6 +931,23 @@ _mcp_tx_sess_commit:
 						if a1 ~= 0 then
 							invoke vm.free
 						end
+					end
+					a0 = mem64[p + ev.MACRO_SNAP_PTR_OFF]
+					a1 = mem64[p + ev.MACRO_SNAP_SZ_OFF]
+					if a0 ~= 0 then
+						if a1 ~= 0 then
+							invoke vm.free
+						end
+					end
+					a0 = mem64[p + ev.MACRO_SCENE_META_OFF]
+					if a0 ~= 0 then
+						movi @a1, ev.EVAL_SCENE_META_SZ
+						invoke vm.free
+					end
+					a0 = mem64[p + ev.MACRO_SCENE_SNAP_OFF]
+					if a0 ~= 0 then
+						movi @a1, ev.EVAL_SCENE_META_SZ
+						invoke vm.free
 					end
 					a0 = p
 					movi @a1, 4096
@@ -2165,7 +2219,7 @@ export_artifact:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(meshes: u64[64], exp_bb: u8[32], stl: u8[48], strips: u8[192], tmp_fb: u8[96], mcnt: u64, inl: u64, imgs_bb: u64, png_len: u64, fbp: u64, use_tmp_fb: u64, rev_id: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(meshes: u64[64], exp_bb: u8[32], stl: u8[48], strips: u8[192], tmp_fb: u8[96], mcnt: u64, inl: u64, imgs_bb: u64, png_len: u64, fbp: u64, use_tmp_fb: u64, rev_id: u64, meta_ptr: u64), align 16
 			let srv @ abi.s0, rev @ abi.s1, sp_ptr @ abi.s2, sp_len @ abi.s3, ext_ptr @ abi.s4
 			srv = a0
 			rev = a1
@@ -2177,6 +2231,12 @@ export_artifact:
 			mem64[stack + frame.rev_id] = t0
 			t0 = 0
 			mem64[stack + frame.use_tmp_fb] = t0
+
+			// Query optional EvalSceneMeta (camera, light, comp, tonemap, rig, sequencer)
+			a0 = srv
+			a0 += McpServer.sess
+			invoke ev.get_scene_meta
+			mem64[stack + frame.meta_ptr] = r0
 
 			// Collect meshes from pinned revision
 			a0 = rev
@@ -2248,9 +2308,10 @@ export_artifact:
 							addr_stack @a0, frame.meshes
 							a1 = mem64[stack + frame.mcnt]
 							a2 = 0                  // full path trace (8 spp, 3 bounces, 5-pass A-Trous, AgX)
-							a3 = mem64[t0 + studio.Framebuffer.png_out]
-							a4 = mem64[t0 + studio.Framebuffer.png_cap]
-							invoke pt.render_meshes_png
+							a3 = mem64[stack + frame.meta_ptr]
+							a4 = mem64[t0 + studio.Framebuffer.png_out]
+							a5 = mem64[t0 + studio.Framebuffer.png_cap]
+							invoke pt.render_meshes_png_ex
 						else
 							a0 = sp_ptr
 							a1 = sp_len
@@ -2262,9 +2323,10 @@ export_artifact:
 								addr_stack @a0, frame.meshes
 								a1 = mem64[stack + frame.mcnt]
 								a2 = 1              // Fast GI preset (4 spp, 2 bounces, 5-pass A-Trous, AgX)
-								a3 = mem64[t0 + studio.Framebuffer.png_out]
-								a4 = mem64[t0 + studio.Framebuffer.png_cap]
-								invoke pt.render_meshes_png
+								a3 = mem64[stack + frame.meta_ptr]
+								a4 = mem64[t0 + studio.Framebuffer.png_out]
+								a5 = mem64[t0 + studio.Framebuffer.png_cap]
+								invoke pt.render_meshes_png_ex
 							else
 								a0 = sp_ptr
 								a1 = sp_len
@@ -2276,9 +2338,10 @@ export_artifact:
 									addr_stack @a0, frame.meshes
 									a1 = mem64[stack + frame.mcnt]
 									a2 = 2          // M8 End-to-End Job Recipe: Path Trace -> Compositor -> Sequencer!
-									a3 = mem64[t0 + studio.Framebuffer.png_out]
-									a4 = mem64[t0 + studio.Framebuffer.png_cap]
-									invoke pt.render_meshes_png
+									a3 = mem64[stack + frame.meta_ptr]
+									a4 = mem64[t0 + studio.Framebuffer.png_out]
+									a5 = mem64[t0 + studio.Framebuffer.png_cap]
+									invoke pt.render_meshes_png_ex
 								else
 									// Dispatch requested view ("quad"|"iso"|"front"|"back"|"right"|"left"|"top") or auto from filename
 									t0 = mem32[srv + McpServer.req_view]
@@ -2510,53 +2573,95 @@ export_artifact:
 													r0 = 0
 												end
 												if r0 ~= 0 then
-													addr_stack @a0, frame.strips
-													a1 = 192
-													invoke mem.zero
-													addr_stack @a0, frame.strips
-													t0 = 1
-													mem32[a0 + seq.SeqStrip.channel] = t0:32
-													t0 = seq.StripKind.IMAGE
-													mem32[a0 + seq.SeqStrip.kind] = t0:32
-													t0 = 0
-													mem32[a0 + seq.SeqStrip.start_frame] = t0:32
-													t0 = 48
-													mem32[a0 + seq.SeqStrip.end_frame] = t0:32
-													a0 += seq.SeqStrip.name
-													addr @a1, s_clip_render
-													a2 = 9
-													invoke mem.copy
-
-													addr_stack @a0, frame.strips
-													a0 += seq.SeqStrip.SIZE
-													t0 = 2
-													mem32[a0 + seq.SeqStrip.channel] = t0:32
-													t0 = seq.StripKind.COMPOSITOR
-													mem32[a0 + seq.SeqStrip.kind] = t0:32
-													t0 = 48
-													mem32[a0 + seq.SeqStrip.start_frame] = t0:32
-													t0 = 96
-													mem32[a0 + seq.SeqStrip.end_frame] = t0:32
-													a0 += seq.SeqStrip.name
-													addr @a1, s_clip_grade
-													a2 = 10
-													invoke mem.copy
-
 													addr_stack @a0, frame.stl
 													a1 = seq.SeqTimeline.SIZE
 													invoke mem.zero
-													addr_stack @a0, frame.stl
-													addr_stack @t0, frame.strips
-													mem64[a0 + seq.SeqTimeline.strips_ptr] = t0
-													t0 = 2
-													mem32[a0 + seq.SeqTimeline.strip_count] = t0:32
-													t0 = 24
-													mem32[a0 + seq.SeqTimeline.fps] = t0:32
-													t0 = 256
-													mem32[a0 + seq.SeqTimeline.width] = t0:32
-													mem32[a0 + seq.SeqTimeline.height] = t0:32
-													t0 = 96
-													mem32[a0 + seq.SeqTimeline.total_frames] = t0:32
+
+													t0 = mem64[stack + frame.meta_ptr]
+													t1 = 0
+													if t0 ~= 0 then
+														t1 = mem32[t0 + ev.EvalSceneMeta.strip_count]
+													end
+
+													if t1 >u 0 then
+														// User-scripted sequencer timeline from EvalSceneMeta
+														a0 = t0
+														movi @a1, ev.EvalSceneMeta.strips
+														a1 += a0
+														a2 = t1
+														a3 = 1
+														a4 = 0
+														while a4 <u a2 do
+															t0 = a4
+															t0 <<= 6
+															t1 = a4
+															t1 <<= 5
+															t0 += t1
+															t0 += a1
+															t1 = smem32[t0 + seq.SeqStrip.end_frame]
+															if t1 >s a3 then
+																a3 = t1
+															end
+															a4 += 1
+														end
+														t1 = mem32[a0 + ev.EvalSceneMeta.seq_fps]
+														if t1 == 0 then
+															t1 = 24
+														end
+														addr_stack @a0, frame.stl
+														mem64[a0 + seq.SeqTimeline.strips_ptr] = a1
+														mem32[a0 + seq.SeqTimeline.strip_count] = a2:32
+														mem32[a0 + seq.SeqTimeline.fps] = t1:32
+														t0 = 256
+														mem32[a0 + seq.SeqTimeline.width] = t0:32
+														mem32[a0 + seq.SeqTimeline.height] = t0:32
+														mem32[a0 + seq.SeqTimeline.total_frames] = a3:32
+													else
+														addr_stack @a0, frame.strips
+														a1 = 192
+														invoke mem.zero
+														addr_stack @a0, frame.strips
+														t0 = 1
+														mem32[a0 + seq.SeqStrip.channel] = t0:32
+														t0 = seq.StripKind.IMAGE
+														mem32[a0 + seq.SeqStrip.kind] = t0:32
+														t0 = 0
+														mem32[a0 + seq.SeqStrip.start_frame] = t0:32
+														t0 = 48
+														mem32[a0 + seq.SeqStrip.end_frame] = t0:32
+														a0 += seq.SeqStrip.name
+														addr @a1, s_clip_render
+														a2 = 9
+														invoke mem.copy
+
+														addr_stack @a0, frame.strips
+														a0 += seq.SeqStrip.SIZE
+														t0 = 2
+														mem32[a0 + seq.SeqStrip.channel] = t0:32
+														t0 = seq.StripKind.COMPOSITOR
+														mem32[a0 + seq.SeqStrip.kind] = t0:32
+														t0 = 48
+														mem32[a0 + seq.SeqStrip.start_frame] = t0:32
+														t0 = 96
+														mem32[a0 + seq.SeqStrip.end_frame] = t0:32
+														a0 += seq.SeqStrip.name
+														addr @a1, s_clip_grade
+														a2 = 10
+														invoke mem.copy
+
+														addr_stack @a0, frame.stl
+														addr_stack @t0, frame.strips
+														mem64[a0 + seq.SeqTimeline.strips_ptr] = t0
+														t0 = 2
+														mem32[a0 + seq.SeqTimeline.strip_count] = t0:32
+														t0 = 24
+														mem32[a0 + seq.SeqTimeline.fps] = t0:32
+														t0 = 256
+														mem32[a0 + seq.SeqTimeline.width] = t0:32
+														mem32[a0 + seq.SeqTimeline.height] = t0:32
+														t0 = 96
+														mem32[a0 + seq.SeqTimeline.total_frames] = t0:32
+													end
 
 													addr_stack @a0, frame.stl
 													addr_stack @a1, frame.exp_bb
@@ -2773,47 +2878,63 @@ _mcp_export_spz:
 		ret
 	end
 
-// _mcp_export_bvh(arg0=**EditMesh mlist, arg1=mcnt, arg2=*ByteBuf exp_bb) -> ret0=REGI_OK|err
+// _mcp_export_bvh(arg0=**EditMesh mlist, arg1=mcnt, arg2=*ByteBuf exp_bb, arg3=*EvalSceneMeta|0) -> ret0=REGI_OK|err
 align 4
 _mcp_export_bvh:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-		let t0 @ abi.t0
+		let t0 @ abi.t0, t1 @ abi.t1
 
 		frame save abi.lr, abi.s0, locals(bones: u8[528]), align 16
 			let exp_bb @ abi.s0
 			exp_bb = a2
+			t0 = a3
+			t1 = 0
+			if t0 ~= 0 then
+				t1 = mem32[t0 + ev.EvalSceneMeta.bone_count]
+			end
 
-			addr_stack @a0, frame.bones
-			movi @a1, 528
-			invoke mem.zero
+			if t1 >u 0 then
+				// Export real user-scripted posed/multi-bone rig from EvalSceneMeta
+				a0 = t0
+				a0 += ev.EvalSceneMeta.bones
+				a1 = t1
+				a2 = 1
+				movi @a3, F64_FT24
+				a4 = exp_bb
+				invoke usdc.export_bvh
+			else
+				addr_stack @a0, frame.bones
+				movi @a1, 528
+				invoke mem.zero
 
-			// Bone 0 (root): parent=-1, rest_head=(0,0,0), rest_tail=(0,0,1), identity pose_rot
-			addr_stack @a0, frame.bones
-			t0 = -1
-			mem32[a0 + rig.Bone.parent_idx] = t0:32
-			movi @t0, F64_ONE
-			mem64[a0 + rig.Bone.rest_tail + 16] = t0
-			mem64[a0 + rig.Bone.pose_rot + rig.Quat.w] = t0
+				// Bone 0 (root): parent=-1, rest_head=(0,0,0), rest_tail=(0,0,1), identity pose_rot
+				addr_stack @a0, frame.bones
+				t0 = -1
+				mem32[a0 + rig.Bone.parent_idx] = t0:32
+				movi @t0, F64_ONE
+				mem64[a0 + rig.Bone.rest_tail + 16] = t0
+				mem64[a0 + rig.Bone.pose_rot + rig.Quat.w] = t0
 
-			// Bone 1 (child): parent=0, rest_head=(0,0,1), rest_tail=(0,0,2), identity pose_rot
-			a0 += rig.Bone.SIZE
-			mem64[a0 + rig.Bone.rest_head + 16] = t0
-			mem64[a0 + rig.Bone.pose_rot + rig.Quat.w] = t0
-			movi @t0, F64_TWO
-			mem64[a0 + rig.Bone.rest_tail + 16] = t0
+				// Bone 1 (child): parent=0, rest_head=(0,0,1), rest_tail=(0,0,2), identity pose_rot
+				a0 += rig.Bone.SIZE
+				mem64[a0 + rig.Bone.rest_head + 16] = t0
+				mem64[a0 + rig.Bone.pose_rot + rig.Quat.w] = t0
+				movi @t0, F64_TWO
+				mem64[a0 + rig.Bone.rest_tail + 16] = t0
 
-			addr_stack @a0, frame.bones
-			a1 = 2
-			a2 = 1
-			movi @a3, F64_FT24
-			a4 = exp_bb
-			invoke usdc.export_bvh
+				addr_stack @a0, frame.bones
+				a1 = 2
+				a2 = 1
+				movi @a3, F64_FT24
+				a4 = exp_bb
+				invoke usdc.export_bvh
+			end
 		end
 		ret
 	end
 
-// _mcp_export_pt_hdr(arg0=**EditMesh mlist, arg1=mcnt, arg2=fmt_1exr_2hdr, arg3=*ByteBuf exp_bb) -> ret0=REGI_OK|err
+// _mcp_export_pt_hdr(arg0=**EditMesh mlist, arg1=mcnt, arg2=fmt_1exr_2hdr, arg3=*ByteBuf exp_bb, arg4=*EvalSceneMeta|0) -> ret0=REGI_OK|err
 // Auto-framed 128x128 4-spp 3-bounce linear HDR f32 path trace -> direct OpenEXR 2.0 or Radiance RGBE encoding!
 align 4
 _mcp_export_pt_hdr:
@@ -2822,7 +2943,7 @@ _mcp_export_pt_hdr:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(cfg: u8[160], acc: u8[80], bmin: u64[3], bmax: u64[3], cx: u64, cy: u64, cz: u64, rad: u64, mcnt: u64, fmt: u64, exp_bb: u64, mbase: u64, sbase: u64, samp: u64, res: i64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(cfg: u8[160], acc: u8[80], bmin: u64[3], bmax: u64[3], cx: u64, cy: u64, cz: u64, rad: u64, mcnt: u64, fmt: u64, exp_bb: u64, mbase: u64, sbase: u64, samp: u64, res: i64, meta_ptr: u64), align 16
 			let marr @ abi.s0, i @ abi.s1, mp @ abi.s2, mat @ abi.s3
 			marr = a0
 			if a1 >u 32 then
@@ -2831,6 +2952,7 @@ _mcp_export_pt_hdr:
 			mem64[stack + frame.mcnt] = a1
 			mem64[stack + frame.fmt] = a2
 			mem64[stack + frame.exp_bb] = a3
+			mem64[stack + frame.meta_ptr] = a4
 
 			movi @a0, 8192
 			invoke vm.alloc_rw
@@ -3132,6 +3254,13 @@ _mcp_export_pt_hdr:
 				movi @a0, 0x4011333333333333
 				mem64[t0 + pt.PtConfig.light_rgb + 16] = a0
 
+				// Apply optional user-scripted camera/light overrides from EvalSceneMeta
+				a1 = mem64[stack + frame.meta_ptr]
+				if a1 ~= 0 then
+					addr_stack @a0, frame.cfg
+					invoke pt._pt_apply_overrides
+				end
+
 				a0 = mem64[stack + frame.sbase]
 				invoke bvh.build_bvh
 
@@ -3301,6 +3430,10 @@ _mcp_export_m9:
 								r0 = 0
 							end
 							if r0 ~= 0 then
+								a0 = srv
+								a0 += McpServer.sess
+								invoke ev.get_scene_meta
+								a3 = r0
 								a0 = mlist
 								a1 = mem64[stack + frame.mcnt]
 								a2 = mem64[stack + frame.exp_bb]
@@ -3386,6 +3519,10 @@ _mcp_export_m9:
 											invoke strings.find_substr
 										end
 										if r1 ~= 0 then
+											a0 = srv
+											a0 += McpServer.sess
+											invoke ev.get_scene_meta
+											a4 = r0
 											a0 = mlist
 											a1 = mem64[stack + frame.mcnt]
 											a2 = is_exr

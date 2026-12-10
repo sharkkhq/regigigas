@@ -9,6 +9,7 @@
 - Strict mesh_intent rollback, stale-base CAS conflict, O(1) tx/restore & pinned revision export
 """
 import base64
+import hashlib
 import json
 import os
 import re
@@ -870,10 +871,228 @@ def main() -> None:
     mat_arg_lines = [ln for ln in r_gbnf_9d.stdout.splitlines() if ln.startswith("mat-arg ::=")]
     assert len(mat_arg_lines) == 1 and "string" in mat_arg_lines[0], mat_arg_lines
 
+    # 10. Milestone 4: Analytic B-Rep STEP, Blender 5.4 Native DNA, & Wave 9 End-to-End Domain Scripting
+    ws_m4 = "/tmp/opencode/regigigas_e2e_m4"
+    shutil.rmtree(ws_m4, ignore_errors=True)
+    os.makedirs(ws_m4, exist_ok=True)
+
+    # 10a. Analytic B-Rep .step via CLI (box, cyl, pipe, cone, sphere)
+    step_cases = [
+        ("m4_box.step", "units m; P=box(4, 2, 1);", ("=PLANE(",), 6),
+        ("m4_cyl.step", "units m; P=cyl(1, 2);", ("=CYLINDRICAL_SURFACE(", "=CIRCLE("), None),
+        ("m4_pipe.step", "units m; P=pipe(1, 0.5, 2);", ("=CYLINDRICAL_SURFACE(", "=FACE_BOUND("), None),
+        ("m4_cone.step", "units m; P=cone(1, 2);", ("=CONICAL_SURFACE(",), None),
+        ("m4_sphere.step", "units m; P=sphere(1);", ("=SPHERICAL_SURFACE(",), None),
+    ]
+    for sfile, sscript, req_toks, exact_af in step_cases:
+        subprocess.run([REGI, "eval", sscript, "--out", sfile], cwd=ws_m4, capture_output=True, text=True, check=True)
+        stxt = open(f"{ws_m4}/{sfile}", "r", encoding="ascii").read()
+        for tok in req_toks:
+            assert tok in stxt, f"missing {tok} in {sfile}"
+        if exact_af is not None:
+            af_cnt = stxt.count("=ADVANCED_FACE(")
+            assert af_cnt == exact_af, f"{sfile}: expected {exact_af} ADVANCED_FACEs, got {af_cnt}"
+
+    # 10b. Blender 5.4 Native DNA .blend via MCP (header + LargeBHead8 blocks + DNA1 structs)
+    reqs_10b = [
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "eval",
+                "arguments": {
+                    "src": "units m; Cube=box(1, 1, 1)|mat(copper); ?observe()",
+                    "out": ["m4_dna504.blend"],
+                },
+            },
+        },
+    ]
+    p10b = subprocess.run(
+        [REGI, "mcp"], cwd=ws_m4, input="".join(json.dumps(x) + "\n" for x in reqs_10b), capture_output=True, text=True, check=True
+    )
+    l10b = [json.loads(ln) for ln in p10b.stdout.splitlines()]
+    assert len(l10b) == 1 and not l10b[0]["result"].get("isError"), l10b
+    b504 = open(f"{ws_m4}/m4_dna504.blend", "rb").read()
+    assert b504.startswith(b"BLENDER17-01v0504"), b504[:24]
+    bhead_codes = set()
+    dna1_payload = b""
+    boff = 17
+    while boff + 32 <= len(b504):
+        bcode, _sdna_nr, _old, blen, _nr = struct.unpack_from("<4sIQqq", b504, boff)
+        boff += 32
+        bhead_codes.add(bcode)
+        if bcode == b"DNA1":
+            dna1_payload = b504[boff : boff + blen]
+        boff += max(blen, 0)
+        if bcode == b"ENDB":
+            break
+    for req_code in (b"GLOB", b"SC\x00\x00", b"GR\x00\x00", b"OB\x00\x00", b"ME\x00\x00", b"MA\x00\x00", b"DNA1", b"ENDB"):
+        assert req_code in bhead_codes, f"missing BHead {req_code!r} in {sorted(bhead_codes)}"
+    for req_dna in (b"FileGlobal", b"Scene", b"Collection", b"Object", b"Mesh", b"Material", b"CustomDataLayer"):
+        assert req_dna in dna1_payload, f"missing {req_dna!r} in DNA1"
+
+    # 10c. Scripted camera, light, comp driving real Path Tracer PNG & HDR EXR
+    reqs_10c = [
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "eval",
+                "arguments": {
+                    "src": "units m; Hero=sphere(0.5)|mat(copper);",
+                    "out": ["m4_pathtrace_base.png"],
+                },
+            },
+        },
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {
+                "name": "eval",
+                "arguments": {
+                    "src": (
+                        "units m; Hero=sphere(0.5)|mat(copper); "
+                        "camera(0.8, -0.8, 0.8, 0, 0, 0, 35); "
+                        "light(2, -2, 3, 12, 1, 1, 0.4); "
+                        'comp("exposure", 1.2); comp("aces2");'
+                    ),
+                    "out": ["m4_pathtrace_custom.png", "m4_pathtrace_custom.exr"],
+                },
+            },
+        },
+    ]
+    p10c = subprocess.run(
+        [REGI, "mcp"], cwd=ws_m4, input="".join(json.dumps(x) + "\n" for x in reqs_10c), capture_output=True, text=True, check=True
+    )
+    l10c = [json.loads(ln) for ln in p10c.stdout.splitlines()]
+    assert len(l10c) == 2 and not l10c[0]["result"].get("isError") and not l10c[1]["result"].get("isError"), l10c
+    pt_base_png = open(f"{ws_m4}/m4_pathtrace_base.png", "rb").read()
+    pt_cust_png = open(f"{ws_m4}/m4_pathtrace_custom.png", "rb").read()
+    assert pt_base_png[:8] == b"\x89PNG\r\n\x1a\n" and len(pt_base_png) > 1000
+    assert pt_cust_png[:8] == b"\x89PNG\r\n\x1a\n" and len(pt_cust_png) > 1000
+    assert hashlib.sha256(pt_base_png).hexdigest() != hashlib.sha256(pt_cust_png).hexdigest(), "scripted camera/light/comp had no effect on pathtrace PNG"
+    pt_cust_exr = open(f"{ws_m4}/m4_pathtrace_custom.exr", "rb").read()
+    assert pt_cust_exr[:4] == b"\x76\x2f\x31\x01" and len(pt_cust_exr) > 100_000
+
+    # 10d. Scripted rig.bone + rig.key + rig.constrain + | rig.pose(10) -> real .bvh
+    reqs_10d = [
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "eval",
+                "arguments": {
+                    "src": (
+                        "units m; "
+                        "rig.bone(-1, 0, 0, 0, 0, 0, 1); "
+                        "rig.bone(0, 0, 0, 1, 0, 0, 2); "
+                        "rig.bone(1, 0, 0, 2, 0, 0, 3); "
+                        "rig.key(1, 0, 0, 0, 0); "
+                        "rig.key(1, 20, 0, 0, 90); "
+                        "Arm=box(0.4, 0.4, 2.8)|move((0, 0, 1.4))|subsurf(1)|rig.pose(10)|mat(copper); "
+                        'rig.constrain(1, "limit_rot", -30, 30); '
+                        "?observe()"
+                    ),
+                    "out": ["m4_rig.bvh"],
+                },
+            },
+        },
+    ]
+    p10d = subprocess.run(
+        [REGI, "mcp"], cwd=ws_m4, input="".join(json.dumps(x) + "\n" for x in reqs_10d), capture_output=True, text=True, check=True
+    )
+    l10d = [json.loads(ln) for ln in p10d.stdout.splitlines()]
+    assert len(l10d) == 1 and not l10d[0]["result"].get("isError"), l10d
+    assert "Arm:" in l10d[0]["result"]["content"][0]["text"] and "WT=ok NM=0 B=0" in l10d[0]["result"]["content"][0]["text"]
+    bvh_txt = open(f"{ws_m4}/m4_rig.bvh", "r", encoding="ascii").read()
+    for btok in ("HIERARCHY", "ROOT Bone_0", "JOINT Bone_1", "JOINT Bone_2", "MOTION"):
+        assert btok in bvh_txt, f"missing {btok} in m4_rig.bvh:\n{bvh_txt}"
+    bvh_lines = bvh_txt.splitlines()
+    ft_idx = next(i for i, ln in enumerate(bvh_lines) if ln.startswith("Frame Time:"))
+    mot_vals = [float(x) for x in bvh_lines[ft_idx + 1].split()]
+    assert len(mot_vals) == 12, f"expected 12 channels for 3 bones, got {len(mot_vals)}: {mot_vals}"
+    assert 25.0 < abs(mot_vals[6]) <= 30.5, f"expected clamped Bone_1 Zrot near 30 deg, got {mot_vals[6]}"
+
+    # 10e. Scripted seq.strip -> real .otio
+    reqs_10e = [
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "eval",
+                "arguments": {
+                    "src": 'units m; Stage=box(1, 1, 1)|mat(gold); seq.strip(0, 48, 1, "Intro"); seq.strip(48, 72, 1, "Hero");',
+                    "out": ["m4_seq.otio"],
+                },
+            },
+        },
+    ]
+    p10e = subprocess.run(
+        [REGI, "mcp"], cwd=ws_m4, input="".join(json.dumps(x) + "\n" for x in reqs_10e), capture_output=True, text=True, check=True
+    )
+    l10e = [json.loads(ln) for ln in p10e.stdout.splitlines()]
+    assert len(l10e) == 1 and not l10e[0]["result"].get("isError"), l10e
+    otio_m4 = json.loads(open(f"{ws_m4}/m4_seq.otio", "r", encoding="utf-8").read())
+    assert otio_m4["OTIO_SCHEMA"] == "Timeline.1", otio_m4
+    clips_m4 = otio_m4["tracks"]["children"][0]["children"]
+    assert [(c["name"], c["source_range"]["duration"]["value"]) for c in clips_m4] == [("Intro", 48), ("Hero", 72)], clips_m4
+
+    # 10f. Scripted stroke_pts, fluid_sim, cloth_drape, geo_field, scatter, draw_fx, rigid_sim
+    reqs_10f = [
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "eval",
+                "arguments": {
+                    "src": (
+                        "units m; "
+                        "StrokePts=stroke_pts(0, 0, 0, 0.1, 1, 0, 0.5, 0.1, 2, 0, 0, 0.1)|mat(gold); "
+                        "Fluid=fluid_sim(16, 4)|move((3, 0, 0))|mat(blue); "
+                        "Pin=box(0.2, 0.2, 0.2)|move((-4, 0, 0)); "
+                        "Scat=box(4, 4, 0.2)|scatter(Pin, 6, 42)|move((0, 4, 0))|mat(copper); "
+                        "Rigid=box(1, 1, 1)|move((0, -4, 2))|rigid_sim(30, 1.5, 0, 0)|mat(steel); "
+                        'Flipped=box(1, 1, 1)|move((2, 0, 0))|draw_fx("flip", 0)|mat(red); '
+                        "Cloth=box(1, 1, 1)|subsurf(2)|cloth_drape(0.4, 0.3, 2.0, 10)|move((6, 0, 0))|mat(terracotta); "
+                        'Field=box(2, 2, 0.2)|subsurf(2)|geo_field("z", 0.2, 3.0)|move((6, 4, 0))|mat(brass); '
+                        'Wave=box(1, 1, 1)|draw_fx("wave", 0.2, 2.0)|move((6, -4, 0))|mat(green); '
+                        "?observe()"
+                    ),
+                },
+            },
+        },
+    ]
+    p10f = subprocess.run(
+        [REGI, "mcp"], cwd=ws_m4, input="".join(json.dumps(x) + "\n" for x in reqs_10f), capture_output=True, text=True, check=True, timeout=30
+    )
+    l10f = [json.loads(ln) for ln in p10f.stdout.splitlines()]
+    assert len(l10f) == 1 and not l10f[0]["result"].get("isError"), l10f
+    obs_10f = l10f[0]["result"]["content"][0]["text"]
+    for pname in ("StrokePts", "Fluid", "Scat", "Rigid", "Flipped"):
+        m_wt = re.search(rf"{pname}: V=(\d+) F=(\d+) WT=ok NM=0 B=0", obs_10f)
+        assert m_wt and int(m_wt.group(1)) > 0 and int(m_wt.group(2)) > 0, f"{pname} not WT=ok NM=0 B=0:\n{obs_10f}"
+    for pname in ("Cloth", "Field", "Wave"):
+        m_geo = re.search(rf"{pname}: V=(\d+) F=(\d+)", obs_10f)
+        assert m_geo and int(m_geo.group(1)) > 0 and int(m_geo.group(2)) > 0, f"{pname} missing valid geometry:\n{obs_10f}"
+
+    # 10g. spec --gbnf Wave 9 parity check
+    r_gbnf_m4 = subprocess.run([REGI, "spec", "--gbnf"], capture_output=True, text=True, check=True)
+    for w9tok in (
+        "camera", "light", "comp", "seq.strip", "rig.bone", "rig.key", "rig.constrain",
+        "stroke_pts", "fluid_sim", "cloth_drape", "geo_field", "scatter", "draw_fx", "rigid_sim", "rig.pose",
+    ):
+        assert w9tok in r_gbnf_m4.stdout, f"missing {w9tok} in spec --gbnf"
+
     print(
         f"PASS: test_e2e_mcp ({os.path.getsize(REGI)} B binary; CLI bevel+CSG+4-view PNG in {cli_ms:.1f}ms; "
         f"M5-M9 sculpt+IK+cloth+drawing+Comp/Seq+OTIO+.blend504+.usda+.exr+.qoi+.hdr+.step WT=ok; "
-        f"true HDR EXR peak={peak_exr:.2f}; WAL1 + openat2 jail + CAS + O(1) restore + M1D/W4C/W4I/W6B/W7B hardening)"
+        f"true HDR EXR peak={peak_exr:.2f}; WAL1 + openat2 jail + CAS + O(1) restore + M1D/W4C/W4I/W6B/W7B/M4 hardening)"
     )
 
 
