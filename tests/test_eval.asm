@@ -7,6 +7,7 @@ import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/mem.asm" as mem
 import "std/str.asm" as strings
+import "std/algo.asm" as algo
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
 import "std/ds/seqlock.asm" as seqlock
@@ -26,6 +27,7 @@ import "std/gfx/png.asm" as png
 import "std/crypto/blake3.asm" as blake3
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/store.asm" as store
+import "l2_core/eval_graph.asm" as eg
 import "l2_core/edit_mesh.asm" as em
 import "l2_core/csg.asm" as csg
 import "l2_core/brick_tree.asm" as bt
@@ -37,8 +39,16 @@ import "l3_domain/remesh.asm" as rm
 import "l3_domain/sculpt/sculpt.asm" as sc
 import "l3_domain/uv/uv.asm" as uv
 import "l3_domain/rig/armature.asm" as rig
+import "l3_domain/rig/constraints.asm" as con
+import "l3_domain/anim/animation.asm" as anim
+import "l3_domain/physics/rigid_sdf.asm" as phys
 import "l3_domain/physics/soft_cloth.asm" as cloth
+import "l3_domain/physics/fluid_vol.asm" as fvol
 import "l3_domain/drawing/drawing.asm" as drw
+import "l3_domain/sequencer/sequencer.asm" as seq
+import "l3_domain/graph.asm" as ng
+import "l4_render/core/render_core.asm" as rc
+import "l4_render/compositor/compositor.asm" as comp
 import "l6_io/io_util.asm" as iou
 import "l6_io/import_glb.asm" as iglb
 import "l6_io/import_mesh.asm" as imesh
@@ -98,6 +108,14 @@ contract _test_w6a
 end
 
 contract _test_w7a
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 7936
+	stack_net 0
+end
+
+contract _test_w9b
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
@@ -386,16 +404,26 @@ run_tests:
 																							if r0 ~= 0 then
 																								// propagate exact subtest error code (170..199)
 																							else
+																								// ==== Script 14 (Track 9B): Scene/Rig/Timeline/Comp + Rollback + stroke_pts + fluid_sim + cloth_drape + geo_field + scatter + draw_fx + rigid_sim + rig.pose ====
 																								a0 = sess
-																								invoke ev.session_destroy
-																								a0 = st
-																								invoke store.destroy
-																								a0 = 1
-																								addr @a1, s_pass
-																								addr @a2, s_pass_end
-																								a2 -= a1
-																								invoke linux.write_all
-																								r0 = 0
+																								a1 = st
+																								a2 = tx
+																								a3 = outb
+																								invoke _test_w9b
+																								if r0 ~= 0 then
+																									// propagate exact subtest error code (200..229)
+																								else
+																									a0 = sess
+																									invoke ev.session_destroy
+																									a0 = st
+																									invoke store.destroy
+																									a0 = 1
+																									addr @a1, s_pass
+																									addr @a2, s_pass_end
+																									a2 -= a1
+																									invoke linux.write_all
+																									r0 = 0
+																								end
 																							end
 																						end
 																					end
@@ -4061,8 +4089,895 @@ _test_w7a:
 		ret
 	end
 
+// ---- Script 14 (Track 9B): All Optional Blender 5.4 Domain Modules Wired End-to-End ----
+align 4
+_test_w9b:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(inv: u8[96], rev_p: u64, meta_p: u64, errc: u64), align 16
+			let st @ abi.s0, sess @ abi.s1, tx @ abi.s2, outb @ abi.s3, mp @ abi.s4
+			addr @st, g_store2
+			addr @sess, g_sess_w9
+			tx = a2
+			outb = a3
+			t0 = 0
+			mem64[stack + frame.errc] = t0
+
+			a0 = st
+			movi @a1, 4096
+			invoke store.init
+			if r0 ~= 0 then
+				t0 = 200
+				mem64[stack + frame.errc] = t0
+			else
+				a0 = sess
+				a1 = st
+				movi @a2, 4096
+				invoke ev.session_init
+				if r0 ~= 0 then
+					t0 = 200
+					mem64[stack + frame.errc] = t0
+				end
+			end
+
+			// 1. Fresh session has null scene_meta; snapshot before directives -> directives -> verify -> restore -> null again!
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = sess
+				invoke ev.get_scene_meta
+				if r0 ~= 0 then
+					t0 = 201
+					mem64[stack + frame.errc] = t0
+				end
+			end
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = sess
+				invoke ev.session_snapshot
+				if r0 ~= abi0.REGI_OK then
+					t0 = 202
+					mem64[stack + frame.errc] = t0
+				end
+			end
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w9b_scene
+				addr @a3, s_w9b_scene_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				if r0 ~= abi0.REGI_OK then
+					t0 = 203
+					mem64[stack + frame.errc] = t0
+					a0 = st
+					a1 = tx
+					invoke store.tx_abort
+				else
+					a0 = st
+					a1 = tx
+					invoke store.tx_commit
+					a0 = sess
+					invoke ev.get_scene_meta
+					mem64[stack + frame.meta_p] = r0
+					if r0 == 0 then
+						t0 = 204
+						mem64[stack + frame.errc] = t0
+					else
+						t0 = mem32[r0 + ev.EvalSceneMeta.has_cam]
+						t1 = mem32[r0 + ev.EvalSceneMeta.has_light]
+						if t0 ~= 1 then
+							t0 = 204
+							mem64[stack + frame.errc] = t0
+						elseif t1 ~= 1 then
+							t0 = 204
+							mem64[stack + frame.errc] = t0
+						end
+					end
+				end
+			end
+			// Verify camera, light, comp, tone, seq.strip, rig.bone, rig.key, rig.constrain fields
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				mp = mem64[stack + frame.meta_p]
+				t0 = mem64[mp + ev.EvalSceneMeta.cam_pos + 0]
+				movi @t1, 0x4000000000000000            // 2.0
+				if t0 ~= t1 then
+					t0 = 205
+					mem64[stack + frame.errc] = t0
+				else
+					t0 = mem64[mp + ev.EvalSceneMeta.cam_fov_deg]
+					movi @t1, 0x4049000000000000        // 50.0
+					if t0 ~= t1 then
+						t0 = 205
+						mem64[stack + frame.errc] = t0
+					else
+						t0 = mem64[mp + ev.EvalSceneMeta.light_rgb + 0]
+						movi @t1, 0x4024000000000000    // 10.0
+						if t0 ~= t1 then
+							t0 = 205
+							mem64[stack + frame.errc] = t0
+						else
+							t0 = mem64[mp + ev.EvalSceneMeta.light_radius]
+							movi @t1, 0x3FE0000000000000 // 0.5
+							if t0 ~= t1 then
+								t0 = 205
+								mem64[stack + frame.errc] = t0
+							end
+						end
+					end
+				end
+			end
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				mp = mem64[stack + frame.meta_p]
+				t0 = mem32[mp + ev.EvalSceneMeta.comp_op]
+				t1 = mem32[mp + ev.EvalSceneMeta.comp_p0]
+				if t0 ~= comp.CompOp.EXPOSURE then
+					t0 = 206
+					mem64[stack + frame.errc] = t0
+				elseif t1 ~= 150 then
+					t0 = 206
+					mem64[stack + frame.errc] = t0
+				else
+					t0 = mem32[mp + ev.EvalSceneMeta.tone_mode]
+					if t0 ~= rc.ToneMode.ACES_2_0 then
+						t0 = 206
+						mem64[stack + frame.errc] = t0
+					end
+				end
+			end
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				mp = mem64[stack + frame.meta_p]
+				t0 = mem32[mp + ev.EvalSceneMeta.strip_count]
+				t1 = mem32[mp + ev.EvalSceneMeta.seq_fps]
+				if t0 ~= 1 then
+					t0 = 207
+					mem64[stack + frame.errc] = t0
+				elseif t1 ~= 24 then
+					t0 = 207
+					mem64[stack + frame.errc] = t0
+				else
+					a0 = mp
+					movi @t0, ev.EvalSceneMeta.strips
+					a0 += t0
+					t0 = mem32[a0 + seq.SeqStrip.channel]
+					t1 = mem32[a0 + seq.SeqStrip.start_frame]
+					if t0 ~= 2 then
+						t0 = 207
+						mem64[stack + frame.errc] = t0
+					elseif t1 ~= 10 then
+						t0 = 207
+						mem64[stack + frame.errc] = t0
+					else
+						t0 = mem32[a0 + seq.SeqStrip.end_frame]
+						if t0 ~= 58 then
+							t0 = 207
+							mem64[stack + frame.errc] = t0
+						else
+							a0 += seq.SeqStrip.name
+							addr @a1, s_w9b_shot01
+							a2 = 6
+							invoke mem.eq
+							if r0 == 0 then
+								t0 = 207
+								mem64[stack + frame.errc] = t0
+							end
+						end
+					end
+				end
+			end
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				mp = mem64[stack + frame.meta_p]
+				t0 = mem32[mp + ev.EvalSceneMeta.bone_count]
+				t1 = mem32[mp + ev.EvalSceneMeta.key_count]
+				if t0 ~= 2 then
+					t0 = 208
+					mem64[stack + frame.errc] = t0
+				elseif t1 ~= 2 then
+					t0 = 208
+					mem64[stack + frame.errc] = t0
+				else
+					// Bone 1 Z-rotation was clamped from 90 deg to 30 deg: qz = sin(15 deg) ~= 0.258819 (in [0.25, 0.27])
+					a0 = mp
+					a0 += ev.EvalSceneMeta.bones
+					a0 += rig.Bone.SIZE
+					a0 = mem64[a0 + rig.Bone.pose_rot + 16]
+					movi @a1, 0x3FD0000000000000        // 0.25
+					invoke fm.cmp_gt
+					if r0 == 0 then
+						t0 = 209
+						mem64[stack + frame.errc] = t0
+					else
+						a0 = mp
+						a0 += ev.EvalSceneMeta.bones
+						a0 += rig.Bone.SIZE
+						a0 = mem64[a0 + rig.Bone.pose_rot + 16]
+						movi @a1, 0x3FD147AE147AE148    // 0.27
+						invoke fm.cmp_lt
+						if r0 == 0 then
+							t0 = 209
+							mem64[stack + frame.errc] = t0
+						end
+					end
+				end
+			end
+
+			// 1b. Unknown comp op returns REGI_ERR_UNSUP honestly and leaves meta untouched!
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w9b_bad_comp
+				addr @a3, s_w9b_bad_comp_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_UNSUP
+				if r0 ~= t0 then
+					t0 = 210
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
+			// 1c. session_restore back to before first directive clears scene_meta to 0!
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = sess
+				invoke ev.session_restore
+				a0 = sess
+				invoke ev.get_scene_meta
+				if r0 ~= 0 then
+					t0 = 211
+					mem64[stack + frame.errc] = t0
+				end
+			end
+
+			// 1d. Existing-meta session_snapshot -> mutate -> session_restore restores exact pre-mutation state!
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w9b_rig_base
+				addr @a3, s_w9b_rig_base_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				if r0 ~= 0 then
+					t0 = 212
+					mem64[stack + frame.errc] = t0
+					a0 = st
+					a1 = tx
+					invoke store.tx_abort
+				else
+					a0 = st
+					a1 = tx
+					invoke store.tx_commit
+					a0 = sess
+					invoke ev.session_snapshot
+					a0 = outb
+					invoke bb.reset
+					a0 = st
+					a1 = tx
+					movi @a2, store.ANY_BASE
+					invoke store.tx_begin
+					a0 = sess
+					a1 = tx
+					addr @a2, s_w9b_rig_mut
+					addr @a3, s_w9b_rig_mut_end
+					a3 -= a2
+					a4 = outb
+					invoke ev.run_script
+					a0 = st
+					a1 = tx
+					invoke store.tx_abort
+					a0 = sess
+					invoke ev.session_restore
+					a0 = sess
+					invoke ev.get_scene_meta
+					if r0 == 0 then
+						t0 = 212
+						mem64[stack + frame.errc] = t0
+					else
+						t0 = mem32[r0 + ev.EvalSceneMeta.bone_count]
+						t1 = mem32[r0 + ev.EvalSceneMeta.comp_op]
+						if t0 ~= 2 then
+							t0 = 212
+							mem64[stack + frame.errc] = t0
+						elseif t1 ~= 0 then
+							t0 = 212
+							mem64[stack + frame.errc] = t0
+						else
+							t0 = mem64[r0 + ev.EvalSceneMeta.cam_pos + 0]
+							movi @t1, 0x3FF0000000000000 // 1.0
+							if t0 ~= t1 then
+								t0 = 212
+								mem64[stack + frame.errc] = t0
+							end
+						end
+					end
+				end
+			end
+
+			// 2. rig.pose(10) (evaluating anim.fcurve_eval across keys!) + copy_loc + track_to!
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w9b_pose
+				addr @a3, s_w9b_pose_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				if r0 ~= 0 then
+					t0 = 213
+					mem64[stack + frame.errc] = t0
+					a0 = st
+					a1 = tx
+					invoke store.tx_abort
+				else
+					a0 = st
+					a1 = tx
+					invoke store.tx_commit
+					a0 := r0
+					addr @a1, s_n_w9pose
+					a2 = 6
+					invoke store.find_by_name
+					if r0 == 0 then
+						t0 = 213
+						mem64[stack + frame.errc] = t0
+					else
+						mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+						a0 = mp
+						addr_stack @a1, frame.inv
+						invoke em.compute_invariants
+						addr_stack @t0, frame.inv
+						t1 = mem32[t0 + abi0.MeshInvariants.watertight]
+						if t1 ~= 1 then
+							t0 = 213
+							mem64[stack + frame.errc] = t0
+						end
+					end
+				end
+			end
+
+			// 3. stroke_pts open & closed watertight tubes (WT=ok, NM=0, B=0)
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w9b_strokes
+				addr @a3, s_w9b_strokes_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				if r0 ~= 0 then
+					t0 = 214
+					mem64[stack + frame.errc] = t0
+					a0 = st
+					a1 = tx
+					invoke store.tx_abort
+				else
+					a0 = st
+					a1 = tx
+					invoke store.tx_commit
+					mem64[stack + frame.rev_p] = r0
+					a0 := r0
+					addr @a1, s_n_w9sopen
+					a2 = 7
+					invoke store.find_by_name
+					if r0 == 0 then
+						t0 = 214
+						mem64[stack + frame.errc] = t0
+					else
+						mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+						a0 = mp
+						addr_stack @a1, frame.inv
+						invoke em.compute_invariants
+						addr_stack @t0, frame.inv
+						t1 = mem32[t0 + abi0.MeshInvariants.watertight]
+						a0 = mem32[t0 + abi0.MeshInvariants.nm_edges]
+						a1 = mem32[t0 + abi0.MeshInvariants.b_edges]
+						if t1 ~= 1 then
+							t0 = 214
+							mem64[stack + frame.errc] = t0
+						elseif a0 ~= 0 then
+							t0 = 214
+							mem64[stack + frame.errc] = t0
+						elseif a1 ~= 0 then
+							t0 = 214
+							mem64[stack + frame.errc] = t0
+						else
+							a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
+							movi @a1, 0x3FFE666666666666 // 1.9
+							invoke fm.cmp_gt
+							if r0 == 0 then
+								t0 = 214
+								mem64[stack + frame.errc] = t0
+							end
+						end
+					end
+
+					t0 = mem64[stack + frame.errc]
+					if t0 == 0 then
+						a0 = mem64[stack + frame.rev_p]
+						addr @a1, s_n_w9scls
+						a2 = 6
+						invoke store.find_by_name
+						if r0 == 0 then
+							t0 = 215
+							mem64[stack + frame.errc] = t0
+						else
+							mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+							a0 = mp
+							addr_stack @a1, frame.inv
+							invoke em.compute_invariants
+							addr_stack @t0, frame.inv
+							t1 = mem32[t0 + abi0.MeshInvariants.watertight]
+							a0 = mem32[t0 + abi0.MeshInvariants.nm_edges]
+							a1 = mem32[t0 + abi0.MeshInvariants.b_edges]
+							if t1 ~= 1 then
+								t0 = 215
+								mem64[stack + frame.errc] = t0
+							elseif a0 ~= 0 then
+								t0 = 215
+								mem64[stack + frame.errc] = t0
+							elseif a1 ~= 0 then
+								t0 = 215
+								mem64[stack + frame.errc] = t0
+							end
+						end
+					end
+				end
+			end
+
+			// 4. fluid_sim(16, 4) -> non-empty WT=ok mesh + reject out-of-range dim <8 or >32!
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w9b_fluid
+				addr @a3, s_w9b_fluid_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				if r0 ~= 0 then
+					t0 = 216
+					mem64[stack + frame.errc] = t0
+					a0 = st
+					a1 = tx
+					invoke store.tx_abort
+				else
+					a0 = st
+					a1 = tx
+					invoke store.tx_commit
+					a0 := r0
+					addr @a1, s_n_w9fluid
+					a2 = 7
+					invoke store.find_by_name
+					if r0 == 0 then
+						t0 = 216
+						mem64[stack + frame.errc] = t0
+					else
+						mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+						t0 = mem32[mp + abi0.EditMesh.tri_count]
+						if t0 == 0 then
+							t0 = 216
+							mem64[stack + frame.errc] = t0
+						else
+							a0 = mp
+							addr_stack @a1, frame.inv
+							invoke em.compute_invariants
+							addr_stack @t0, frame.inv
+							t1 = mem32[t0 + abi0.MeshInvariants.watertight]
+							a0 = mem32[t0 + abi0.MeshInvariants.nm_edges]
+							a1 = mem32[t0 + abi0.MeshInvariants.b_edges]
+							if t1 ~= 1 then
+								t0 = 216
+								mem64[stack + frame.errc] = t0
+							elseif a0 ~= 0 then
+								t0 = 216
+								mem64[stack + frame.errc] = t0
+							elseif a1 ~= 0 then
+								t0 = 216
+								mem64[stack + frame.errc] = t0
+							end
+						end
+					end
+				end
+			end
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w9b_bad_fl
+				addr @a3, s_w9b_bad_fl_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					t0 = 217
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
+			// 5. All new mesh pipeline ops: cloth_drape, geo_field("z" & "normal"), scatter, draw_fx("wave", "flip", "colorize"), rigid_sim!
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w9b_pipes
+				addr @a3, s_w9b_pipes_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				if r0 ~= 0 then
+					t0 = 218
+					mem64[stack + frame.errc] = t0
+					a0 = st
+					a1 = tx
+					invoke store.tx_abort
+				else
+					a0 = st
+					a1 = tx
+					invoke store.tx_commit
+					mem64[stack + frame.rev_p] = r0
+
+					// 5a. W9Cloth: vertices deformed cleanly (floor_z = -sph_r = -0.3 pushes z=-0.5 face up -> bbox_min_z > -0.4!)
+					a0 := r0
+					addr @a1, s_n_w9cloth
+					a2 = 7
+					invoke store.find_by_name
+					if r0 == 0 then
+						t0 = 218
+						mem64[stack + frame.errc] = t0
+					else
+						mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+						a0 = mp
+						addr_stack @a1, frame.inv
+						invoke em.compute_invariants
+						addr_stack @t0, frame.inv
+						a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
+						movi @a1, 0xBFD999999999999A    // -0.4
+						invoke fm.cmp_gt
+						if r0 == 0 then
+							t0 = 218
+							mem64[stack + frame.errc] = t0
+						end
+					end
+
+					// 5b. W9FieldZ: geo_field("z", 0.2, 3.0) -> WT=1 and bbox_max_z > 0.25!
+					t0 = mem64[stack + frame.errc]
+					if t0 == 0 then
+						a0 = mem64[stack + frame.rev_p]
+						addr @a1, s_n_w9fz
+						a2 = 8
+						invoke store.find_by_name
+						if r0 == 0 then
+							t0 = 219
+							mem64[stack + frame.errc] = t0
+						else
+							mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+							a0 = mp
+							addr_stack @a1, frame.inv
+							invoke em.compute_invariants
+							addr_stack @t0, frame.inv
+							t1 = mem32[t0 + abi0.MeshInvariants.watertight]
+							if t1 ~= 1 then
+								t0 = 219
+								mem64[stack + frame.errc] = t0
+							else
+								a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
+								movi @a1, 0x3FD0000000000000 // 0.25
+								invoke fm.cmp_gt
+								if r0 == 0 then
+									t0 = 219
+									mem64[stack + frame.errc] = t0
+								end
+							end
+						end
+					end
+
+					// 5c. W9FieldN: geo_field("normal", 0.1, 2.0) -> WT=1
+					t0 = mem64[stack + frame.errc]
+					if t0 == 0 then
+						a0 = mem64[stack + frame.rev_p]
+						addr @a1, s_n_w9fn
+						a2 = 8
+						invoke store.find_by_name
+						if r0 == 0 then
+							t0 = 220
+							mem64[stack + frame.errc] = t0
+						else
+							mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+							a0 = mp
+							addr_stack @a1, frame.inv
+							invoke em.compute_invariants
+							addr_stack @t0, frame.inv
+							t1 = mem32[t0 + abi0.MeshInvariants.watertight]
+							if t1 ~= 1 then
+								t0 = 220
+								mem64[stack + frame.errc] = t0
+							end
+						end
+					end
+
+					// 5d. W9Scat: box(4,4,0.2) | scatter(W9Pin, 6, 42) -> WT=1, NM=0, B=0, exact 6*12 = 72 tris!
+					t0 = mem64[stack + frame.errc]
+					if t0 == 0 then
+						a0 = mem64[stack + frame.rev_p]
+						addr @a1, s_n_w9scat
+						a2 = 6
+						invoke store.find_by_name
+						if r0 == 0 then
+							t0 = 221
+							mem64[stack + frame.errc] = t0
+						else
+							mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+							t0 = mem32[mp + abi0.EditMesh.tri_count]
+							if t0 ~= 72 then
+								t0 = 221
+								mem64[stack + frame.errc] = t0
+							else
+								a0 = mp
+								addr_stack @a1, frame.inv
+								invoke em.compute_invariants
+								addr_stack @t0, frame.inv
+								t1 = mem32[t0 + abi0.MeshInvariants.watertight]
+								a0 = mem32[t0 + abi0.MeshInvariants.nm_edges]
+								a1 = mem32[t0 + abi0.MeshInvariants.b_edges]
+								if t1 ~= 1 then
+									t0 = 221
+									mem64[stack + frame.errc] = t0
+								elseif a0 ~= 0 then
+									t0 = 221
+									mem64[stack + frame.errc] = t0
+								elseif a1 ~= 0 then
+									t0 = 221
+									mem64[stack + frame.errc] = t0
+								end
+							end
+						end
+					end
+
+					// 5e. W9Wave: box(1,1,1) | draw_fx("wave", 0.2, 2.0) -> WT=1 and bbox_max_z ~= 0.668 > 0.65!
+					t0 = mem64[stack + frame.errc]
+					if t0 == 0 then
+						a0 = mem64[stack + frame.rev_p]
+						addr @a1, s_n_w9wave
+						a2 = 6
+						invoke store.find_by_name
+						if r0 == 0 then
+							t0 = 222
+							mem64[stack + frame.errc] = t0
+						else
+							mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+							a0 = mp
+							addr_stack @a1, frame.inv
+							invoke em.compute_invariants
+							addr_stack @t0, frame.inv
+							t1 = mem32[t0 + abi0.MeshInvariants.watertight]
+							if t1 ~= 1 then
+								t0 = 222
+								mem64[stack + frame.errc] = t0
+							else
+								a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
+								movi @a1, 0x3FE4CCCCCCCCCCCD // 0.65
+								invoke fm.cmp_gt
+								if r0 == 0 then
+									t0 = 222
+									mem64[stack + frame.errc] = t0
+								end
+							end
+						end
+					end
+
+					// 5f. W9Flip: move(2,0,0) | draw_fx("flip", 0) -> WT=1 and bbox_min_x < -2.0!
+					t0 = mem64[stack + frame.errc]
+					if t0 == 0 then
+						a0 = mem64[stack + frame.rev_p]
+						addr @a1, s_n_w9flip
+						a2 = 6
+						invoke store.find_by_name
+						if r0 == 0 then
+							t0 = 223
+							mem64[stack + frame.errc] = t0
+						else
+							mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+							a0 = mp
+							addr_stack @a1, frame.inv
+							invoke em.compute_invariants
+							addr_stack @t0, frame.inv
+							t1 = mem32[t0 + abi0.MeshInvariants.watertight]
+							if t1 ~= 1 then
+								t0 = 223
+								mem64[stack + frame.errc] = t0
+							else
+								a0 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
+								movi @a1, 0xC000000000000000 // -2.0
+								invoke fm.cmp_lt
+								if r0 == 0 then
+									t0 = 223
+									mem64[stack + frame.errc] = t0
+								end
+							end
+						end
+					end
+
+					// 5g. W9Col: draw_fx("colorize", 0.5) -> WT=1
+					t0 = mem64[stack + frame.errc]
+					if t0 == 0 then
+						a0 = mem64[stack + frame.rev_p]
+						addr @a1, s_n_w9col
+						a2 = 5
+						invoke store.find_by_name
+						if r0 == 0 then
+							t0 = 224
+							mem64[stack + frame.errc] = t0
+						else
+							mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+							a0 = mp
+							addr_stack @a1, frame.inv
+							invoke em.compute_invariants
+							addr_stack @t0, frame.inv
+							t1 = mem32[t0 + abi0.MeshInvariants.watertight]
+							if t1 ~= 1 then
+								t0 = 224
+								mem64[stack + frame.errc] = t0
+							end
+						end
+					end
+
+					// 5h. W9Rigid: box(1,1,1) | move(0,0,2) | rigid_sim(30, 1.5, 0, 0) -> WT=1, moved +X, fell & bounced!
+					t0 = mem64[stack + frame.errc]
+					if t0 == 0 then
+						a0 = mem64[stack + frame.rev_p]
+						addr @a1, s_n_w9rigid
+						a2 = 7
+						invoke store.find_by_name
+						if r0 == 0 then
+							t0 = 225
+							mem64[stack + frame.errc] = t0
+						else
+							mp = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+							a0 = mp
+							addr_stack @a1, frame.inv
+							invoke em.compute_invariants
+							addr_stack @t0, frame.inv
+							t1 = mem32[t0 + abi0.MeshInvariants.watertight]
+							a0 = mem32[t0 + abi0.MeshInvariants.nm_edges]
+							a1 = mem32[t0 + abi0.MeshInvariants.b_edges]
+							if t1 ~= 1 then
+								t0 = 225
+								mem64[stack + frame.errc] = t0
+							elseif a0 ~= 0 then
+								t0 = 225
+								mem64[stack + frame.errc] = t0
+							elseif a1 ~= 0 then
+								t0 = 225
+								mem64[stack + frame.errc] = t0
+							else
+								a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
+								movi @a1, 0x3FF0000000000000 // > 1.0 (moved +X)
+								invoke fm.cmp_gt
+								if r0 == 0 then
+									t0 = 225
+									mem64[stack + frame.errc] = t0
+								else
+									addr_stack @t0, frame.inv
+									a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
+									movi @a1, 0x400199999999999A // < 2.2 (fell from 2.5)
+									invoke fm.cmp_lt
+									if r0 == 0 then
+										t0 = 225
+										mem64[stack + frame.errc] = t0
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+
+			// 6. Unknown draw_fx returns REGI_ERR_UNSUP honestly!
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_w9b_bad_fx
+				addr @a3, s_w9b_bad_fx_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_UNSUP
+				if r0 ~= t0 then
+					t0 = 224
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
+			a0 = sess
+			invoke ev.session_destroy
+			a0 = st
+			invoke store.destroy
+			r0 = mem64[stack + frame.errc]
+		end
+		ret
+	end
+
 emit mem.text
 emit strings.text
+emit algo.text
 emit atom.text
 emit linux.text
 emit vm.text
@@ -4086,6 +5001,7 @@ emit png.text
 emit blake3.text
 emit fm.text
 emit store.text
+emit eg.text
 emit em.text
 emit csg.text
 emit bt.text
@@ -4097,8 +5013,16 @@ emit rm.text
 emit sc.text
 emit uv.text
 emit rig.text
+emit con.text
+emit anim.text
+emit phys.text
 emit cloth.text
+emit fvol.text
 emit drw.text
+emit seq.text
+emit ng.text
+emit rc.text
+emit comp.text
 emit iou.text_f64
 emit iou.text_fs
 emit iou.text_glb
@@ -4351,11 +5275,54 @@ s_w7a_var_c_end:
 s_w7a_uv_onion:    byte "units mm; W7UvO1 = W7UvSrc | sdf_onion(2); W7UvO2 = box(10, 10, 10) | uv_unwrap() | sdf_onion(2)"
 s_w7a_uv_onion_end:
 
-s_pass: byte "PASS: test_eval (Regigigas script units/let/_tmp/pipelines/?observe/?lint/?clearance + strict rollback + P0 relet/truncated + parens/sci/dotted/hex/seg/axis/fill/swirl/uv + M1C dimless/named/math/pbr/rollback/40parts/560evals + W4B dim-units/deg-rad/+fn/100vars/del/seams/at-bool/?section/?features/snapshot + W5C flange-g7/pipe/gear/revolve/extrude2d/loft/def-macros/sdf.*/sdf_union-cut-onion/mirror-y/bend/array3d + W6A section-boundary/L-sym/uv-repeat/strict-parse/committed-restore/copy-vars + W7A bvh-manifold-sdf/macro-redef-rollback/decimate-dyn-cap/borrowed-extra)\n"
+s_w9b_scene:
+	byte "units m; camera(2, -5, 3, 0, 0, 1, 50); light(4, -3, 6, 10, 9, 8, 0.5); comp(\"exposure\", 1.5); comp(\"aces2\"); seq.strip(10, 48, 2, \"shot01\"); rig.bone(-1, 0, 0, 0, 0, 0, 1); rig.bone(0, 0, 0, 1, 0, 0, 2); rig.key(1, 0, 0, 0, 0); rig.key(1, 10, 0, 0, 90); rig.constrain(1, \"limit_rot\", -30, 30)"
+s_w9b_scene_end:
+s_w9b_shot01:      byte "shot01"
+s_w9b_bad_comp:    byte "comp(\"unknown_op\", 1)"
+s_w9b_bad_comp_end:
+s_w9b_rig_base:
+	byte "units m; camera(1, 2, 3, 0, 0, 0); rig.bone(-1, 0, 0, 0, 0, 0, 1); rig.bone(0, 0, 0, 1, 0, 0, 2); rig.key(1, 0, 0, 0, 0); rig.key(1, 20, 0, 0, 60)"
+s_w9b_rig_base_end:
+s_w9b_rig_mut:
+	byte "units m; camera(9, 9, 9, 0, 0, 0); comp(\"blur\", 5); rig.bone(1, 0, 0, 2, 0, 0, 3)"
+s_w9b_rig_mut_end:
+s_w9b_pose:
+	byte "units m; rig.constrain(0, \"copy_loc\", 0, 0, 0); rig.constrain(0, \"track_to\", 0, 0, 5); W9Pose = box(0.4, 0.4, 2) | move((0, 0, 1)) | subsurf(1) | rig.pose(10)"
+s_w9b_pose_end:
+s_w9b_strokes:
+	byte "units m; W9SOpen = stroke_pts(0, 0, 0, 0.1, 1, 0, 0.5, 0.1, 2, 0, 0, 0.1); W9SCls = stroke_pts(0, 0, 0, 0.1, 1, 0, 0, 0.1, 1, 1, 0, 0.1, 0, 1, 0, 0.1, closed:1, sides:6)"
+s_w9b_strokes_end:
+s_w9b_fluid:       byte "units m; W9Fluid = fluid_sim(16, 4)"
+s_w9b_fluid_end:
+s_w9b_bad_fl:      byte "units m; W9BadFl = fluid_sim(4, 2)"
+s_w9b_bad_fl_end:
+s_w9b_pipes:
+	byte "units m; W9Cloth = box(1, 1, 1) | subsurf(2) | cloth_drape(0.4, 0.3, 2.0, 10); W9FieldZ = box(2, 2, 0.2) | subsurf(2) | geo_field(\"z\", 0.2, 3.0); W9FieldN = box(2, 2, 2) | subsurf(1) | geo_field(\"normal\", 0.1, 2.0); W9Pin = box(0.2, 0.2, 0.2); W9Scat = box(4, 4, 0.2) | scatter(W9Pin, 6, 42); W9Wave = box(1, 1, 1) | draw_fx(\"wave\", 0.2, 2.0); W9Flip = box(1, 1, 1) | move((2, 0, 0)) | draw_fx(\"flip\", 0); W9Col = box(1, 1, 1) | draw_fx(\"colorize\", 0.5); W9Rigid = box(1, 1, 1) | move(0, 0, 2) | rigid_sim(30, 1.5, 0, 0)"
+s_w9b_pipes_end:
+s_w9b_bad_fx:      byte "units m; W9BadFx = box(1, 1, 1) | draw_fx(\"bogus\", 1)"
+s_w9b_bad_fx_end:
+s_n_w9pose:        byte "W9Pose"
+s_n_w9sopen:       byte "W9SOpen"
+s_n_w9scls:        byte "W9SCls"
+s_n_w9fluid:       byte "W9Fluid"
+s_n_w9cloth:       byte "W9Cloth"
+s_n_w9fz:          byte "W9FieldZ"
+s_n_w9fn:          byte "W9FieldN"
+s_n_w9scat:        byte "W9Scat"
+s_n_w9wave:        byte "W9Wave"
+s_n_w9flip:        byte "W9Flip"
+s_n_w9col:         byte "W9Col"
+s_n_w9rigid:       byte "W9Rigid"
+
+s_pass: byte "PASS: test_eval (Regigigas script units/let/_tmp/pipelines/?observe/?lint/?clearance + strict rollback + P0 relet/truncated + parens/sci/dotted/hex/seg/axis/fill/swirl/uv + M1C dimless/named/math/pbr/rollback/40parts/560evals + W4B dim-units/deg-rad/+fn/100vars/del/seams/at-bool/?section/?features/snapshot + W5C flange-g7/pipe/gear/revolve/extrude2d/loft/def-macros/sdf.*/sdf_union-cut-onion/mirror-y/bend/array3d + W6A section-boundary/L-sym/uv-repeat/strict-parse/committed-restore/copy-vars + W7A bvh-manifold-sdf/macro-redef-rollback/decimate-dyn-cap/borrowed-extra + W9B camera/light/comp/seq.strip/rig.bone-key-constrain-pose/snapshot-rollback/stroke_pts/fluid_sim/cloth_drape/geo_field/scatter/draw_fx/rigid_sim)\n"
 s_pass_end:
 
 emit def.rodata
 emit png.rodata
+emit con.rodata
+emit fvol.rodata
+emit seq.rodata
 emit ev.rodata
 emit iou.rodata
 emit iglb.rodata
@@ -4371,6 +5338,7 @@ g_store2:  reserve store.Store, align=64
 g_sess:    reserve ev.EvalSession, align=8
 g_sess2:   reserve ev.EvalSession, align=8
 g_sess_w7: reserve ev.EvalSession, align=8
+g_sess_w9: reserve ev.EvalSession, align=8
 g_tx:      reserve store.StoreTx, align=8
 g_out_bb:  reserve bb.ByteBuf, align=8
 g_out_buf: reserve u8[8192], align=16
