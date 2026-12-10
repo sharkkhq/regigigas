@@ -52,6 +52,14 @@ contract test_wave5b_pt
 	stack_net 0
 end
 
+contract test_track9a_overrides
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 11264
+	stack_net 0
+end
+
 align 16
 emit elf_exe.start_main(entry_fn=run_tests)
 
@@ -406,6 +414,9 @@ run_tests:
 					invoke bt.destroy
 
 					invoke test_wave5b_pt
+					if r0 == 0 then
+						invoke test_track9a_overrides
+					end
 					if r0 == 0 then
 						a0 = 1
 						addr @a1, s_pass
@@ -1225,6 +1236,506 @@ test_wave5b_pt:
 		ret
 	end
 
+// Track 9A verification: PtSceneOverrides + render_meshes_png_ex
+//   60: baseline render_meshes_png valid PNG
+//   61: render_meshes_png_ex(ov=0) bit-exact identical to render_meshes_png
+//   62: has_cam=1 close-up (fov=30 deg) produces valid PNG distinct from baseline
+//   63: has_cam=1 default FOV (fov=0 -> 45 deg) produces valid PNG distinct from 30 deg
+//   64: has_light=1 bright red key light (12.0, 0.5, 0.5), radius=0 (default 0.35) shifts image vs baseline
+//   65: comp_op=EXPOSURE (+150 = +1.5 EV) produces valid PNG distinct from baseline
+//   66: comp_op=SATURATION (0 = grayscale) produces valid PNG distinct from baseline and EXPOSURE
+//   67: tone_mode=ACES_2_0 produces valid PNG distinct from baseline, EXPOSURE, and SATURATION
+//   68: comp_op=MIX_ADD (binary op with src_b=0) propagates REGI_ERR_INVAL with png_len=0
+//   69: comp_op=EXPOSURE (-150 = -1.5 EV, negative i32 sign-extend) produces valid PNG distinct from baseline and +1.5 EV
+align 4
+test_track9a_overrides:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, locals(ov: u8[144], mptrs: u64[2], base_len: u64, h_base: u64, h_cam: u64, h_exp: u64, h_sat: u64, h_aces: u64, res: u64), align 16
+			let msh @ abi.s0, ovp @ abi.s1
+			t0 = 0
+			mem64[stack + frame.res] = t0
+
+			// Build 2-mesh chromatic scene (vivid orange box + vivid cyan box)
+			addr @msh, g_floor
+			a0 = msh
+			movi @a1, 0x4008000000000000            // 3.0
+			movi @a2, 0x4008000000000000            // 3.0
+			movi @a3, 0x3FD999999999999A            // 0.4
+			invoke em.make_box
+			a0 = msh
+			a1 = 0
+			a2 = 0
+			movi @a3, 0xBFE0000000000000            // -0.5
+			invoke em.move
+			movi @t0, 0xFF2878E8                    // vivid warm orange (R=232, G=120, B=40, A=255)
+			mem32[msh + abi0.EditMesh.mat_rgba] = t0:32
+			mem64[stack + frame.mptrs + 0] = msh
+
+			addr @msh, g_cube
+			a0 = msh
+			movi @a1, 0x3FF3333333333333            // 1.2
+			movi @a2, 0x3FF3333333333333
+			movi @a3, 0x3FF3333333333333
+			invoke em.make_box
+			a0 = msh
+			movi @a1, 0x3FD3333333333333            // +0.3
+			movi @a2, 0x3FC999999999999A            // +0.2
+			movi @a3, 0x3FD999999999999A            // +0.4
+			invoke em.move
+			movi @t0, 0xFFE89020                    // vivid cyan-blue (R=32, G=144, B=232, A=255)
+			mem32[msh + abi0.EditMesh.mat_rgba] = t0:32
+			mem64[stack + frame.mptrs + 8] = msh
+
+			// ---- 1. Baseline via render_meshes_png (Fast GI preset=1) ----
+			addr_stack @a0, frame.mptrs
+			a1 = 2
+			a2 = 1
+			addr @a3, g_png_out
+			movi @a4, 524288
+			invoke pt.render_meshes_png
+			if r1 ~= abi0.REGI_OK then
+				t0 = 60
+				mem64[stack + frame.res] = t0
+			else
+				movi @t0, 2000
+				if r0 <u t0 then
+					t0 = 60
+					mem64[stack + frame.res] = t0
+				else
+					mem64[stack + frame.base_len] = r0
+					a1 = r0
+					addr @a0, g_png_out
+					t0 = mem64[a0 + 0]
+					movi @t1, 0x0A1A0A0D474E5089    // PNG magic signature
+					if t0 ~= t1 then
+						t0 = 60
+						mem64[stack + frame.res] = t0
+					else
+						invoke algo.fnv1a_64
+						mem64[stack + frame.h_base] = r0
+					end
+				end
+			end
+
+			// ---- 2. render_meshes_png_ex(overrides = 0) MUST be bit-exact identical! ----
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				addr_stack @a0, frame.mptrs
+				a1 = 2
+				a2 = 1
+				a3 = 0
+				addr @a4, g_png_out2
+				movi @a5, 524288
+				invoke pt.render_meshes_png_ex
+				if r1 ~= abi0.REGI_OK then
+					t0 = 61
+					mem64[stack + frame.res] = t0
+				else
+					t1 = mem64[stack + frame.base_len]
+					if r0 ~= t1 then
+						t0 = 61
+						mem64[stack + frame.res] = t0
+					else
+						addr @a0, g_png_out
+						addr @a1, g_png_out2
+						a2 = t1
+						invoke mem.eq
+						if r0 == 0 then
+							t0 = 61
+							mem64[stack + frame.res] = t0
+						end
+					end
+				end
+			end
+
+			addr_stack @ovp, frame.ov
+
+			// ---- 3. Custom has_cam=1 close-up (cam_fov_deg = 30.0) ----
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				a0 = ovp
+				a1 = pt.PtSceneOverrides.SIZE
+				invoke mem.zero
+				t0 = 1
+				mem32[ovp + pt.PtSceneOverrides.has_cam] = t0:32
+				t0 = 0
+				mem64[ovp + pt.PtSceneOverrides.cam_pos + 0] = t0
+				movi @t0, 0xC004000000000000        // -2.5
+				mem64[ovp + pt.PtSceneOverrides.cam_pos + 8] = t0
+				movi @t0, 0x3FE999999999999A        // +0.8
+				mem64[ovp + pt.PtSceneOverrides.cam_pos + 16] = t0
+				t0 = 0
+				mem64[ovp + pt.PtSceneOverrides.cam_target + 0] = t0
+				mem64[ovp + pt.PtSceneOverrides.cam_target + 8] = t0
+				mem64[ovp + pt.PtSceneOverrides.cam_target + 16] = t0
+				movi @t0, 0x403E000000000000        // 30.0 deg
+				mem64[ovp + pt.PtSceneOverrides.cam_fov_deg] = t0
+
+				addr_stack @a0, frame.mptrs
+				a1 = 2
+				a2 = 1
+				a3 = ovp
+				addr @a4, g_png_out2
+				movi @a5, 524288
+				invoke pt.render_meshes_png_ex
+				if r1 ~= abi0.REGI_OK then
+					t0 = 62
+					mem64[stack + frame.res] = t0
+				else
+					movi @t0, 2000
+					if r0 <u t0 then
+						t0 = 62
+						mem64[stack + frame.res] = t0
+					else
+						a1 = r0
+						addr @a0, g_png_out2
+						t0 = mem64[a0 + 0]
+						movi @t1, 0x0A1A0A0D474E5089
+						if t0 ~= t1 then
+							t0 = 62
+							mem64[stack + frame.res] = t0
+						else
+							invoke algo.fnv1a_64
+							mem64[stack + frame.h_cam] = r0
+							t1 = mem64[stack + frame.h_base]
+							if r0 == t1 then
+								t0 = 62
+								mem64[stack + frame.res] = t0
+							end
+						end
+					end
+				end
+			end
+
+			// ---- 4. Custom has_cam=1 with cam_fov_deg=0 (<=0 -> default 45 deg) ----
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				t0 = 0
+				mem64[ovp + pt.PtSceneOverrides.cam_fov_deg] = t0
+				addr_stack @a0, frame.mptrs
+				a1 = 2
+				a2 = 1
+				a3 = ovp
+				addr @a4, g_png_out2
+				movi @a5, 524288
+				invoke pt.render_meshes_png_ex
+				if r1 ~= abi0.REGI_OK then
+					t0 = 63
+					mem64[stack + frame.res] = t0
+				else
+					movi @t0, 2000
+					if r0 <u t0 then
+						t0 = 63
+						mem64[stack + frame.res] = t0
+					else
+						a1 = r0
+						addr @a0, g_png_out2
+						invoke algo.fnv1a_64
+						t1 = mem64[stack + frame.h_cam]
+						if r0 == t1 then
+							t0 = 63
+							mem64[stack + frame.res] = t0
+						end
+					end
+				end
+			end
+
+			// ---- 5. Custom has_light=1 bright red key light rgb=(12.0, 0.5, 0.5), radius=0 (default 0.35) ----
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				a0 = ovp
+				a1 = pt.PtSceneOverrides.SIZE
+				invoke mem.zero
+				t0 = 1
+				mem32[ovp + pt.PtSceneOverrides.has_light] = t0:32
+				movi @t0, 0x4000000000000000        // +2.0
+				mem64[ovp + pt.PtSceneOverrides.light_pos + 0] = t0
+				movi @t0, 0xC008000000000000        // -3.0
+				mem64[ovp + pt.PtSceneOverrides.light_pos + 8] = t0
+				movi @t0, 0x4010000000000000        // +4.0
+				mem64[ovp + pt.PtSceneOverrides.light_pos + 16] = t0
+				movi @t0, 0x4028000000000000        // 12.0
+				mem64[ovp + pt.PtSceneOverrides.light_rgb + 0] = t0
+				movi @t0, 0x3FE0000000000000        // 0.5
+				mem64[ovp + pt.PtSceneOverrides.light_rgb + 8] = t0
+				mem64[ovp + pt.PtSceneOverrides.light_rgb + 16] = t0
+
+				addr_stack @a0, frame.mptrs
+				a1 = 2
+				a2 = 1
+				a3 = ovp
+				addr @a4, g_png_out2
+				movi @a5, 524288
+				invoke pt.render_meshes_png_ex
+				if r1 ~= abi0.REGI_OK then
+					t0 = 64
+					mem64[stack + frame.res] = t0
+				else
+					movi @t0, 2000
+					if r0 <u t0 then
+						t0 = 64
+						mem64[stack + frame.res] = t0
+					else
+						a1 = r0
+						addr @a0, g_png_out2
+						t0 = mem64[a0 + 0]
+						movi @t1, 0x0A1A0A0D474E5089
+						if t0 ~= t1 then
+							t0 = 64
+							mem64[stack + frame.res] = t0
+						else
+							invoke algo.fnv1a_64
+							t1 = mem64[stack + frame.h_base]
+							if r0 == t1 then
+								t0 = 64
+								mem64[stack + frame.res] = t0
+							end
+						end
+					end
+				end
+			end
+
+			// ---- 6. Custom comp_op=EXPOSURE (comp_p0 = +150 = +1.5 EV) ----
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				a0 = ovp
+				a1 = pt.PtSceneOverrides.SIZE
+				invoke mem.zero
+				t0 = comp.CompOp.EXPOSURE
+				mem32[ovp + pt.PtSceneOverrides.comp_op] = t0:32
+				t0 = 150
+				mem32[ovp + pt.PtSceneOverrides.comp_p0] = t0:32
+
+				addr_stack @a0, frame.mptrs
+				a1 = 2
+				a2 = 1
+				a3 = ovp
+				addr @a4, g_png_out2
+				movi @a5, 524288
+				invoke pt.render_meshes_png_ex
+				if r1 ~= abi0.REGI_OK then
+					t0 = 65
+					mem64[stack + frame.res] = t0
+				else
+					movi @t0, 2000
+					if r0 <u t0 then
+						t0 = 65
+						mem64[stack + frame.res] = t0
+					else
+						a1 = r0
+						addr @a0, g_png_out2
+						t0 = mem64[a0 + 0]
+						movi @t1, 0x0A1A0A0D474E5089
+						if t0 ~= t1 then
+							t0 = 65
+							mem64[stack + frame.res] = t0
+						else
+							invoke algo.fnv1a_64
+							mem64[stack + frame.h_exp] = r0
+							t1 = mem64[stack + frame.h_base]
+							if r0 == t1 then
+								t0 = 65
+								mem64[stack + frame.res] = t0
+							end
+						end
+					end
+				end
+			end
+
+			// ---- 7. Custom comp_op=SATURATION (comp_p0 = 0 = grayscale) ----
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				a0 = ovp
+				a1 = pt.PtSceneOverrides.SIZE
+				invoke mem.zero
+				t0 = comp.CompOp.SATURATION
+				mem32[ovp + pt.PtSceneOverrides.comp_op] = t0:32
+
+				addr_stack @a0, frame.mptrs
+				a1 = 2
+				a2 = 1
+				a3 = ovp
+				addr @a4, g_png_out2
+				movi @a5, 524288
+				invoke pt.render_meshes_png_ex
+				if r1 ~= abi0.REGI_OK then
+					t0 = 66
+					mem64[stack + frame.res] = t0
+				else
+					movi @t0, 2000
+					if r0 <u t0 then
+						t0 = 66
+						mem64[stack + frame.res] = t0
+					else
+						a1 = r0
+						addr @a0, g_png_out2
+						t0 = mem64[a0 + 0]
+						movi @t1, 0x0A1A0A0D474E5089
+						if t0 ~= t1 then
+							t0 = 66
+							mem64[stack + frame.res] = t0
+						else
+							invoke algo.fnv1a_64
+							mem64[stack + frame.h_sat] = r0
+							t1 = mem64[stack + frame.h_base]
+							if r0 == t1 then
+								t0 = 66
+								mem64[stack + frame.res] = t0
+							end
+							t1 = mem64[stack + frame.h_exp]
+							if r0 == t1 then
+								t0 = 66
+								mem64[stack + frame.res] = t0
+							end
+						end
+					end
+				end
+			end
+
+			// ---- 8. Custom tone_mode=rc.ToneMode.ACES_2_0 ----
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				a0 = ovp
+				a1 = pt.PtSceneOverrides.SIZE
+				invoke mem.zero
+				t0 = rc.ToneMode.ACES_2_0
+				mem32[ovp + pt.PtSceneOverrides.tone_mode] = t0:32
+
+				addr_stack @a0, frame.mptrs
+				a1 = 2
+				a2 = 1
+				a3 = ovp
+				addr @a4, g_png_out2
+				movi @a5, 524288
+				invoke pt.render_meshes_png_ex
+				if r1 ~= abi0.REGI_OK then
+					t0 = 67
+					mem64[stack + frame.res] = t0
+				else
+					movi @t0, 2000
+					if r0 <u t0 then
+						t0 = 67
+						mem64[stack + frame.res] = t0
+					else
+						a1 = r0
+						addr @a0, g_png_out2
+						t0 = mem64[a0 + 0]
+						movi @t1, 0x0A1A0A0D474E5089
+						if t0 ~= t1 then
+							t0 = 67
+							mem64[stack + frame.res] = t0
+						else
+							invoke algo.fnv1a_64
+							mem64[stack + frame.h_aces] = r0
+							t1 = mem64[stack + frame.h_base]
+							if r0 == t1 then
+								t0 = 67
+								mem64[stack + frame.res] = t0
+							end
+							t1 = mem64[stack + frame.h_exp]
+							if r0 == t1 then
+								t0 = 67
+								mem64[stack + frame.res] = t0
+							end
+							t1 = mem64[stack + frame.h_sat]
+							if r0 == t1 then
+								t0 = 67
+								mem64[stack + frame.res] = t0
+							end
+						end
+					end
+				end
+			end
+
+			// ---- 9. Binary comp_op=MIX_ADD (src_b=0) MUST propagate REGI_ERR_INVAL cleanly! ----
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				a0 = ovp
+				a1 = pt.PtSceneOverrides.SIZE
+				invoke mem.zero
+				t0 = comp.CompOp.MIX_ADD
+				mem32[ovp + pt.PtSceneOverrides.comp_op] = t0:32
+
+				addr_stack @a0, frame.mptrs
+				a1 = 2
+				a2 = 1
+				a3 = ovp
+				addr @a4, g_png_out2
+				movi @a5, 524288
+				invoke pt.render_meshes_png_ex
+				movi @t0, abi0.REGI_ERR_INVAL
+				if r1 ~= t0 then
+					t0 = 68
+					mem64[stack + frame.res] = t0
+				elseif r0 ~= 0 then
+					t0 = 68
+					mem64[stack + frame.res] = t0
+				end
+			end
+
+			// ---- 10. Negative i32 comp_p0 sign-extension: EXPOSURE (-150 = -1.5 EV) ----
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				a0 = ovp
+				a1 = pt.PtSceneOverrides.SIZE
+				invoke mem.zero
+				t0 = comp.CompOp.EXPOSURE
+				mem32[ovp + pt.PtSceneOverrides.comp_op] = t0:32
+				movi @t0, -150
+				mem32[ovp + pt.PtSceneOverrides.comp_p0] = t0:32
+
+				addr_stack @a0, frame.mptrs
+				a1 = 2
+				a2 = 1
+				a3 = ovp
+				addr @a4, g_png_out2
+				movi @a5, 524288
+				invoke pt.render_meshes_png_ex
+				if r1 ~= abi0.REGI_OK then
+					t0 = 69
+					mem64[stack + frame.res] = t0
+				else
+					movi @t0, 2000
+					if r0 <u t0 then
+						t0 = 69
+						mem64[stack + frame.res] = t0
+					else
+						a1 = r0
+						addr @a0, g_png_out2
+						invoke algo.fnv1a_64
+						t1 = mem64[stack + frame.h_base]
+						if r0 == t1 then
+							t0 = 69
+							mem64[stack + frame.res] = t0
+						end
+						t1 = mem64[stack + frame.h_exp]
+						if r0 == t1 then
+							t0 = 69
+							mem64[stack + frame.res] = t0
+						end
+						t1 = mem64[stack + frame.h_aces]
+						if r0 == t1 then
+							t0 = 69
+							mem64[stack + frame.res] = t0
+						end
+					end
+				end
+			end
+
+			addr @a0, g_floor
+			invoke em.free
+			addr @a0, g_cube
+			invoke em.free
+
+			r0 = mem64[stack + frame.res]
+		end
+		ret
+	end
+
 emit mem.text
 emit algo.text
 emit atom.text
@@ -1277,6 +1788,7 @@ g_extra:   reserve abi0.MeshExtra, align=64
 g_uv_u:    reserve u8[256], align=16
 g_uv_v:    reserve u8[256], align=16
 g_tex:     reserve u8[16], align=16
-g_png_out: reserve u8[524288], align=16
+g_png_out:  reserve u8[524288], align=16
+g_png_out2: reserve u8[524288], align=16
 mem_end:
 end

@@ -49,6 +49,27 @@ struct PtConfig, layout=c
 end
 assert PtConfig.SIZE == 160
 
+// ---- Scriptable Scene Overrides (144 B, caller-owned) ----
+struct PtSceneOverrides, layout=c
+	has_cam:      u32                       // +0   1 if cam_pos/cam_target/cam_fov_deg override active
+	has_light:    u32                       // +4   1 if light_pos/light_rgb/light_radius override active
+	comp_op:      u32                       // +8   0 = none, else comp.CompOp.* (1..17)
+	comp_p0:      i32                       // +12  first compositor param (e.g. EV centi-stops, gamma*100, sat%, radius)
+	comp_p1:      i32                       // +16  second compositor param (e.g. contrast, amount)
+	tone_mode:    u32                       // +20  0 = default AGX, else rc.ToneMode (SRGB=1, AGX=2, FILMIC=3, KHRONOS_PBR_NEUTRAL=4, ACES_2_0=5)
+	cam_pos:      u64[3]                    // +24..47  f64[3] camera position (meters)
+	cam_target:   u64[3]                    // +48..71  f64[3] look-at target (meters)
+	cam_fov_deg:  u64                       // +72      f64 vertical FOV in degrees (<=0 -> default 45 deg)
+	light_pos:    u64[3]                    // +80..103 f64[3] key area light position (meters)
+	light_rgb:    u64[3]                    // +104..127 f64[3] linear key light radiance
+	light_radius: u64                       // +128     f64 area light disk radius (meters)
+	_pad:         u64                       // +136..143
+end
+assert PtSceneOverrides.SIZE == 144
+assert PtSceneOverrides.cam_pos == 24
+assert PtSceneOverrides.light_pos == 80
+assert PtSceneOverrides.light_radius == 128
+
 // ---- Persistent Progressive Accumulation Buffer (80 B, caller-owned) ----
 struct PtAccum, layout=c
 	width:        u32                   // +0
@@ -113,12 +134,39 @@ contract render_png
 	stack_net 0
 end
 
+// _pt_render_png_core(arg0=*bvh.PtScene, arg1=*PtConfig, arg2=*PtSceneOverrides|0, arg3=*u8 out_png, arg4=out_cap) -> (ret0=png_len, ret1=REGI_OK|err)
+contract _pt_render_png_core
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile, flags
+	stack_max 9216
+	stack_net 0
+end
+
 // pt_render_meshes_png(arg0=**EditMesh meshes, arg1=mcnt, arg2=fast_gi, arg3=*u8 out_png, arg4=out_cap) -> (ret0=png_len, ret1=REGI_OK|err)
 contract render_meshes_png
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile, flags
 	stack_max 10240
+	stack_net 0
+end
+
+// pt_render_meshes_png_ex(arg0=**EditMesh meshes, arg1=mcnt, arg2=preset_mode, arg3=*PtSceneOverrides|0, arg4=*u8 out_png, arg5=out_cap) -> (ret0=png_len, ret1=REGI_OK|err)
+contract render_meshes_png_ex
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile, flags
+	stack_max 10240
+	stack_net 0
+end
+
+// _pt_apply_overrides(arg0=*PtConfig cfg, arg1=*PtSceneOverrides ov)
+contract _pt_apply_overrides
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 512
 	stack_net 0
 end
 
@@ -2916,22 +2964,142 @@ trace_tile_pass:
 		ret
 	end
 
+// ---- Scriptable Scene Overrides Application Helper ----
+// _pt_apply_overrides(arg0=*PtConfig cfg, arg1=*PtSceneOverrides ov)
+align 4
+_pt_apply_overrides:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, locals(rad_ang: u64, sval: u64), align 16
+			let cfg @ abi.s0, ov @ abi.s1
+			cfg = a0
+			ov = a1
+
+			if ov ~= 0 then
+				// 1. Optional camera override (pos, target, vertical FOV -> cam_tan_half)
+				t0 = mem32[ov + PtSceneOverrides.has_cam]
+				if t0 ~= 0 then
+					t0 = mem64[ov + PtSceneOverrides.cam_pos + 0]
+					mem64[cfg + PtConfig.cam_pos + 0] = t0
+					t0 = mem64[ov + PtSceneOverrides.cam_pos + 8]
+					mem64[cfg + PtConfig.cam_pos + 8] = t0
+					t0 = mem64[ov + PtSceneOverrides.cam_pos + 16]
+					mem64[cfg + PtConfig.cam_pos + 16] = t0
+
+					t0 = mem64[ov + PtSceneOverrides.cam_target + 0]
+					mem64[cfg + PtConfig.cam_target + 0] = t0
+					t0 = mem64[ov + PtSceneOverrides.cam_target + 8]
+					mem64[cfg + PtConfig.cam_target + 8] = t0
+					t0 = mem64[ov + PtSceneOverrides.cam_target + 16]
+					mem64[cfg + PtConfig.cam_target + 16] = t0
+
+					a0 = mem64[ov + PtSceneOverrides.cam_fov_deg]
+					a1 = 0
+					invoke fm.cmp_gt
+					if r0 ~= 0 then
+						// tan(clamp(cam_fov_deg, 5.0, 150.0) * (pi / 360.0))
+						a0 = mem64[ov + PtSceneOverrides.cam_fov_deg]
+						movi @a1, 0x4014000000000000        // 5.0
+						invoke fm.max
+						a0 := r0
+						movi @a1, 0x4062C00000000000        // 150.0
+						invoke fm.min
+						a0 := r0
+						movi @a1, 0x3F81DF46A2529D39        // pi / 360.0
+						invoke fm.mul
+						mem64[stack + frame.rad_ang] = r0
+						a0 := r0
+						invoke fm.sin
+						mem64[stack + frame.sval] = r0
+						a0 = mem64[stack + frame.rad_ang]
+						invoke fm.cos
+						a1 = r0
+						a0 = mem64[stack + frame.sval]
+						invoke fm.div
+						mem64[cfg + PtConfig.cam_tan_half] = r0
+					else
+						movi @t0, 0x3FDA827999FCEF32        // tan(22.5 deg) = 0.41421356237309503
+						mem64[cfg + PtConfig.cam_tan_half] = t0
+					end
+				end
+
+				// 2. Optional key area light override (pos, rgb, radius)
+				t0 = mem32[ov + PtSceneOverrides.has_light]
+				if t0 ~= 0 then
+					t0 = mem64[ov + PtSceneOverrides.light_pos + 0]
+					mem64[cfg + PtConfig.light_pos + 0] = t0
+					t0 = mem64[ov + PtSceneOverrides.light_pos + 8]
+					mem64[cfg + PtConfig.light_pos + 8] = t0
+					t0 = mem64[ov + PtSceneOverrides.light_pos + 16]
+					mem64[cfg + PtConfig.light_pos + 16] = t0
+
+					t0 = mem64[ov + PtSceneOverrides.light_rgb + 0]
+					mem64[cfg + PtConfig.light_rgb + 0] = t0
+					t0 = mem64[ov + PtSceneOverrides.light_rgb + 8]
+					mem64[cfg + PtConfig.light_rgb + 8] = t0
+					t0 = mem64[ov + PtSceneOverrides.light_rgb + 16]
+					mem64[cfg + PtConfig.light_rgb + 16] = t0
+
+					a0 = mem64[ov + PtSceneOverrides.light_radius]
+					a1 = 0
+					invoke fm.cmp_gt
+					if r0 ~= 0 then
+						t0 = mem64[ov + PtSceneOverrides.light_radius]
+					else
+						movi @t0, 0x3FD6666666666666        // default 0.35 m
+					end
+					mem64[cfg + PtConfig.light_radius] = t0
+				end
+
+				// 3. Optional tonemap override in cfg.comp_flags[15:8]
+				t0 = mem32[ov + PtSceneOverrides.tone_mode]
+				if t0 ~= 0 then
+					t0 &= 0xFF
+					t0 <<= PT_TONE_SHIFT
+					t1 = mem64[cfg + PtConfig.comp_flags]
+					movi @a0, 0xFFFFFFFFFFFF00FF
+					t1 &= a0
+					t1 |= t0
+					mem64[cfg + PtConfig.comp_flags] = t1
+				end
+			end
+		end
+		ret
+	end
+
 // ---- Full Image Renderer: Multi-SPP Progressive Passes -> 5-Pass A-Trous Denoiser -> OCIO AgX -> PNG ----
 
 // pt_render_png(arg0=*bvh.PtScene, arg1=*PtConfig, arg2=*u8 out_png, arg3=out_cap) -> (ret0=png_len, ret1=REGI_OK|err)
 align 4
 render_png:
 	do
+		let a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		a4 = a3
+		a3 = a2
+		a2 = 0
+		tail_invoke _pt_render_png_core
+	end
+
+// _pt_render_png_core(arg0=*bvh.PtScene, arg1=*PtConfig, arg2=*PtSceneOverrides|0, arg3=*u8 out_png, arg4=out_cap) -> (ret0=png_len, ret1=REGI_OK|err)
+align 4
+_pt_render_png_core:
+	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(acc: u8[80], aov: u8[64], pscr: u8[16], cimg: u8[32], stl: u8[48], strips: u8[192], lrgb: u8[24], out_p: u64, out_c: u64, w: u64, h: u64, spp: u64, rgba_p: u64, y: u64, x: u64, s: u64, idx: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(acc: u8[80], aov: u8[64], pscr: u8[16], cimg: u8[32], stl: u8[48], strips: u8[192], lrgb: u8[24], ov_p: u64, out_p: u64, out_c: u64, w: u64, h: u64, spp: u64, rgba_p: u64, y: u64, x: u64, s: u64, idx: u64, cerr: u64), align 16
 			let sc @ abi.s0, cfg @ abi.s1, wbase @ abi.s2, k @ abi.s3
 			sc = a0
 			cfg = a1
-			mem64[stack + frame.out_p] = a2
-			mem64[stack + frame.out_c] = a3
+			mem64[stack + frame.ov_p] = a2
+			mem64[stack + frame.out_p] = a3
+			mem64[stack + frame.out_c] = a4
+			t0 = abi0.REGI_OK
+			mem64[stack + frame.cerr] = t0
 
 			t0 = mem32[cfg + PtConfig.width]
 			mem64[stack + frame.w] = t0
@@ -3154,34 +3322,85 @@ render_png:
 					invoke mem.copy
 				end
 
-				// ---- Encode PNG via std/gfx/png.asm (reuse wbase[0 .. rgba_p - wbase) as PngScratch!) ----
-				addr_stack @t0, frame.pscr
-				mem64[t0 + png.PngScratch.buf] = wbase
-				t1 = mem64[stack + frame.rgba_p]
-				t1 -= wbase
-				mem64[t0 + png.PngScratch.cap] = t1
-
-				a0 = mem64[stack + frame.rgba_p]
-				a1 = mem64[stack + frame.w]
-				a2 = mem64[stack + frame.h]
-				a3 = mem64[stack + frame.out_p]
-				a4 = mem64[stack + frame.out_c]
-				addr_stack @a5, frame.pscr
-				invoke png.encode
-				mem64[stack + frame.idx] = r0
-				mem64[stack + frame.s] = r1
-
-				// Free accumulation buffer cleanly via pt_accum_destroy!
-				addr_stack @a0, frame.acc
-				invoke accum_destroy
-
-				t0 = mem64[stack + frame.s]
+				// ---- Optional User-Scripted Compositor Post-Op (PtSceneOverrides.comp_op) ----
+				t0 = mem64[stack + frame.ov_p]
 				if t0 ~= 0 then
-					r0 = mem64[stack + frame.idx]
-					r1 = abi0.REGI_OK
-				else
+					t1 = mem32[t0 + PtSceneOverrides.comp_op]
+					if t1 ~= 0 then
+						addr_stack @a0, frame.cimg
+						a1 = mem64[stack + frame.rgba_p]
+						mem64[a0 + comp.CompImage.rgba8] = a1
+						a1 = mem64[stack + frame.w]
+						mem32[a0 + comp.CompImage.width] = a1:32
+						a1 = mem64[stack + frame.h]
+						mem32[a0 + comp.CompImage.height] = a1:32
+						a1 = 0
+						mem32[a0 + comp.CompImage.flags] = a1:32
+
+						// Sign-extend i32 comp_p0 and comp_p1 to i64
+						a3 = mem32[t0 + PtSceneOverrides.comp_p0]
+						a3 <<= 32
+						if a3 <s 0 then
+							a3 = -a3
+							a3 >>= 32
+							a3 = -a3
+						else
+							a3 >>= 32
+						end
+						a4 = mem32[t0 + PtSceneOverrides.comp_p1]
+						a4 <<= 32
+						if a4 <s 0 then
+							a4 = -a4
+							a4 >>= 32
+							a4 = -a4
+						else
+							a4 >>= 32
+						end
+
+						a2 = t1
+						a1 = 0
+						invoke comp.apply_node
+						mem64[stack + frame.cerr] = r0
+					end
+				end
+
+				t0 = mem64[stack + frame.cerr]
+				if t0 ~= abi0.REGI_OK then
+					// Free accumulation buffer cleanly before propagating compositor error!
+					addr_stack @a0, frame.acc
+					invoke accum_destroy
 					r0 = 0
-					r1 = abi0.REGI_ERR_IO
+					r1 = mem64[stack + frame.cerr]
+				else
+					// ---- Encode PNG via std/gfx/png.asm (reuse wbase[0 .. rgba_p - wbase) as PngScratch!) ----
+					addr_stack @t0, frame.pscr
+					mem64[t0 + png.PngScratch.buf] = wbase
+					t1 = mem64[stack + frame.rgba_p]
+					t1 -= wbase
+					mem64[t0 + png.PngScratch.cap] = t1
+
+					a0 = mem64[stack + frame.rgba_p]
+					a1 = mem64[stack + frame.w]
+					a2 = mem64[stack + frame.h]
+					a3 = mem64[stack + frame.out_p]
+					a4 = mem64[stack + frame.out_c]
+					addr_stack @a5, frame.pscr
+					invoke png.encode
+					mem64[stack + frame.idx] = r0
+					mem64[stack + frame.s] = r1
+
+					// Free accumulation buffer cleanly via pt_accum_destroy!
+					addr_stack @a0, frame.acc
+					invoke accum_destroy
+
+					t0 = mem64[stack + frame.s]
+					if t0 ~= 0 then
+						r0 = mem64[stack + frame.idx]
+						r1 = abi0.REGI_OK
+					else
+						r0 = 0
+						r1 = abi0.REGI_ERR_IO
+					end
 				end
 			end
 		end
@@ -3193,17 +3412,29 @@ render_png:
 align 4
 render_meshes_png:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		a5 = a4
+		a4 = a3
+		a3 = 0
+		tail_invoke render_meshes_png_ex
+	end
+
+// pt_render_meshes_png_ex(arg0=**EditMesh meshes, arg1=mcnt, arg2=preset_mode, arg3=*PtSceneOverrides|0, arg4=*u8 out_png, arg5=out_cap) -> (ret0=png_len, ret1=REGI_OK|err)
+align 4
+render_meshes_png_ex:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(cfg: u8[160], bmin: u64[3], bmax: u64[3], cx: u64, cy: u64, cz: u64, rad: u64, mcnt: u64, fgi: u64, out_p: u64, out_c: u64, mbase: u64, sbase: u64, ssz: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(cfg: u8[160], bmin: u64[3], bmax: u64[3], cx: u64, cy: u64, cz: u64, rad: u64, mcnt: u64, fgi: u64, ov_p: u64, out_p: u64, out_c: u64, mbase: u64, sbase: u64, ssz: u64), align 16
 			let marr @ abi.s0, i @ abi.s1, mp @ abi.s2, mat @ abi.s3
 			marr = a0
 			mem64[stack + frame.mcnt] = a1
 			mem64[stack + frame.fgi] = a2
-			mem64[stack + frame.out_p] = a3
-			mem64[stack + frame.out_c] = a4
+			mem64[stack + frame.ov_p] = a3
+			mem64[stack + frame.out_p] = a4
+			mem64[stack + frame.out_c] = a5
 
 			// Allocate dynamic temporary PtScene (4160 B) + mcnt*64 B material table via vm.alloc_rw (NO 32-mesh cap!)
 			a0 = a1
@@ -3572,15 +3803,23 @@ render_meshes_png:
 				movi @a0, 0x3FFE666666666666                // 1.9
 				mem64[t0 + PtConfig.light_rgb + 16] = a0
 
+				// Apply optional PtSceneOverrides (camera, light, tonemap) onto PtConfig!
+				a1 = mem64[stack + frame.ov_p]
+				if a1 ~= 0 then
+					addr_stack @a0, frame.cfg
+					invoke _pt_apply_overrides
+				end
+
 				// Build 2-level BVH2 (TLAS + per-mesh BLAS) before tracing!
 				a0 = mem64[stack + frame.sbase]
 				invoke bvh.build_bvh
 
 				a0 = mem64[stack + frame.sbase]
 				addr_stack @a1, frame.cfg
-				a2 = mem64[stack + frame.out_p]
-				a3 = mem64[stack + frame.out_c]
-				invoke render_png
+				a2 = mem64[stack + frame.ov_p]
+				a3 = mem64[stack + frame.out_p]
+				a4 = mem64[stack + frame.out_c]
+				invoke _pt_render_png_core
 				mem64[stack + frame.cx] = r0
 				mem64[stack + frame.cy] = r1
 
