@@ -138,7 +138,7 @@ run_tests:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dtheta: u64, ang: u64, vx: u64, vy: u64, err: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dtheta: u64, ang: u64, vx: u64, vy: u64, err: u64, xyzr: u64[20], old_v: u64), align 16
 			let st @ abi.s0, pts @ abi.s1, msh @ abi.s2, inv @ abi.s3, idx @ abi.s4
 			addr @st, g_stroke
 			addr @pts, g_pts
@@ -507,6 +507,329 @@ run_tests:
 						mem64[stack + frame.err] = t0
 					end
 				end
+			end
+
+			// ---- Test 6: points_to_stroke_mesh on custom 5-pt 3D curve (x,y,z,r) -> WT=1, NM=0, B=0 ----
+			t0 = mem64[stack + frame.err]
+			if t0 == 0 then
+				addr_stack @t0, frame.xyzr
+				// pt0: (-1.5, 0.0, 0.0, 0.14)
+				movi @t1, F64_NEG_1P5
+				mem64[t0 + 0] = t1
+				t1 = fm.F64_ZERO
+				mem64[t0 + 8] = t1
+				mem64[t0 + 16] = t1
+				movi @t1, F64_0P14
+				mem64[t0 + 24] = t1
+				// pt1: (-0.5, 0.5, 0.25, 0.20)
+				movi @t1, F64_NEG_0P5
+				mem64[t0 + 32] = t1
+				movi @t1, F64_0P50
+				mem64[t0 + 40] = t1
+				movi @t1, F64_0P25
+				mem64[t0 + 48] = t1
+				movi @t1, F64_0P20
+				mem64[t0 + 56] = t1
+				// pt2: (0.0, 0.6, 0.50, 0.22)
+				t1 = fm.F64_ZERO
+				mem64[t0 + 64] = t1
+				movi @t1, F64_0P60
+				mem64[t0 + 72] = t1
+				movi @t1, F64_0P50
+				mem64[t0 + 80] = t1
+				movi @t1, F64_0P22
+				mem64[t0 + 88] = t1
+				// pt3: (0.5, -0.5, 0.25, 0.20)
+				movi @t1, F64_0P50
+				mem64[t0 + 96] = t1
+				movi @t1, F64_NEG_0P5
+				mem64[t0 + 104] = t1
+				movi @t1, F64_0P25
+				mem64[t0 + 112] = t1
+				movi @t1, F64_0P20
+				mem64[t0 + 120] = t1
+				// pt4: (1.5, 0.0, 0.0, 0.14)
+				movi @t1, F64_1P50
+				mem64[t0 + 128] = t1
+				t1 = fm.F64_ZERO
+				mem64[t0 + 136] = t1
+				mem64[t0 + 144] = t1
+				movi @t1, F64_0P14
+				mem64[t0 + 152] = t1
+
+				addr_stack @a0, frame.xyzr
+				a1 = 5
+				a2 = 0
+				a3 = 8
+				a4 = msh
+				invoke drw.points_to_stroke_mesh
+				if r0 ~= 0 then
+					t0 = 72
+					mem64[stack + frame.err] = t0
+				else
+					a0 = msh
+					a1 = inv
+					a2 = 0
+					invoke _check_wt_mesh
+					if r0 ~= 0 then
+						r0 += 80
+						mem64[stack + frame.err] = r0
+					end
+					a0 = msh
+					invoke em.free
+				end
+			end
+
+			// ---- Test 7: All 9 apply_fx Ops on EditMesh ----
+			// 7a. WAVE + SWIRL + RIM + BLUR (topology-preserving WT=1 checks!)
+			t0 = mem64[stack + frame.err]
+			if t0 == 0 then
+				a0 = msh
+				movi @a1, fm.F64_TWO
+				movi @a2, fm.F64_TWO
+				movi @a3, fm.F64_TWO
+				invoke em.make_box
+
+				// WAVE
+				a0 = msh
+				a1 = drw.FxKind.WAVE
+				movi @a2, F64_0P25
+				movi @a3, fm.F64_ONE
+				invoke drw.apply_fx
+				if r0 ~= 0 then
+					t0 = 100
+					mem64[stack + frame.err] = t0
+				else
+					a0 = msh
+					a1 = inv
+					a2 = 0
+					invoke _check_wt_mesh
+					if r0 ~= 0 then
+						t0 = 101
+						mem64[stack + frame.err] = t0
+					else
+						// SWIRL
+						a0 = msh
+						a1 = drw.FxKind.SWIRL
+						movi @a2, F64_0P50
+						movi @a3, F64_2P50
+						invoke drw.apply_fx
+						a0 = msh
+						a1 = inv
+						a2 = 0
+						invoke _check_wt_mesh
+						if r0 ~= 0 then
+							t0 = 102
+							mem64[stack + frame.err] = t0
+						end
+					end
+				end
+				a0 = msh
+				invoke em.free
+			end
+
+			// 7b. RIM (strictly inflates box vol > 8.0, WT=1) & BLUR (Laplacian smooth shrinks box vol < 8.0, WT=1)
+			t0 = mem64[stack + frame.err]
+			if t0 == 0 then
+				a0 = msh
+				movi @a1, fm.F64_TWO
+				movi @a2, fm.F64_TWO
+				movi @a3, fm.F64_TWO
+				invoke em.make_box
+
+				a0 = msh
+				a1 = drw.FxKind.RIM
+				movi @a2, F64_0P25
+				a3 = 0
+				invoke drw.apply_fx
+				a0 = msh
+				a1 = inv
+				a2 = 0
+				invoke _check_wt_mesh
+				if r0 ~= 0 then
+					t0 = 103
+					mem64[stack + frame.err] = t0
+				else
+					a0 = mem64[inv + abi0.MeshInvariants.volume]
+					movi @a1, 0x4020000000000000 // 8.0
+					invoke fm.cmp_gt
+					if r0 == 0 then
+						t0 = 104
+						mem64[stack + frame.err] = t0
+					end
+				end
+				a0 = msh
+				invoke em.free
+			end
+
+			t0 = mem64[stack + frame.err]
+			if t0 == 0 then
+				a0 = msh
+				movi @a1, fm.F64_TWO
+				movi @a2, fm.F64_TWO
+				movi @a3, fm.F64_TWO
+				invoke em.make_box
+
+				a0 = msh
+				a1 = drw.FxKind.BLUR
+				movi @a2, F64_0P50
+				a3 = 0
+				invoke drw.apply_fx
+				a0 = msh
+				a1 = inv
+				a2 = 0
+				invoke _check_wt_mesh
+				if r0 ~= 0 then
+					t0 = 105
+					mem64[stack + frame.err] = t0
+				else
+					a0 = mem64[inv + abi0.MeshInvariants.volume]
+					movi @a1, 0x4020000000000000 // 8.0
+					invoke fm.cmp_lt
+					if r0 == 0 then
+						t0 = 106
+						mem64[stack + frame.err] = t0
+					end
+				end
+				a0 = msh
+				invoke em.free
+			end
+
+			// 7c. FLIP (mirror X + flip winding -> bbox_max_x < 0 & WT=1, positive volume!)
+			t0 = mem64[stack + frame.err]
+			if t0 == 0 then
+				a0 = msh
+				movi @a1, fm.F64_TWO
+				movi @a2, fm.F64_TWO
+				movi @a3, fm.F64_TWO
+				invoke em.make_box
+				a0 = msh
+				movi @a1, F64_2P50          // move to +2.5 -> x in [1.5, 3.5]
+				a2 = 0
+				a3 = 0
+				invoke em.move
+
+				a0 = msh
+				a1 = drw.FxKind.FLIP
+				a2 = 0
+				a3 = 0
+				invoke drw.apply_fx
+				a0 = msh
+				a1 = inv
+				a2 = 0
+				invoke _check_wt_mesh
+				if r0 ~= 0 then
+					t0 = 107
+					mem64[stack + frame.err] = t0
+				else
+					a0 = mem64[inv + abi0.MeshInvariants.bbox_max_x]
+					a1 = fm.F64_ZERO
+					invoke fm.cmp_lt
+					if r0 == 0 then
+						t0 = 108
+						mem64[stack + frame.err] = t0
+					end
+				end
+				a0 = msh
+				invoke em.free
+			end
+
+			// 7d. PIXELATE, SHADOW, COLORIZE, GLOW & invalid fx_kind
+			t0 = mem64[stack + frame.err]
+			if t0 == 0 then
+				a0 = msh
+				movi @a1, fm.F64_TWO
+				movi @a2, fm.F64_TWO
+				movi @a3, fm.F64_TWO
+				invoke em.make_box
+				a0 = msh
+				movi @a1, F64_0P08          // shift x by +0.08 -> verts at -0.92, +1.08
+				a2 = 0
+				a3 = 0
+				invoke em.move
+
+				// PIXELATE step=0.5 snaps -0.92 -> -1.0, +1.08 -> +1.0
+				a0 = msh
+				a1 = drw.FxKind.PIXELATE
+				movi @a2, F64_0P50
+				a3 = 0
+				invoke drw.apply_fx
+				a0 = msh
+				a1 = inv
+				invoke em.compute_aabb
+				a0 = mem64[inv + abi0.MeshInvariants.bbox_max_x]
+				movi @t1, fm.F64_ONE
+				if a0 ~= t1 then
+					t0 = 109
+					mem64[stack + frame.err] = t0
+				else
+					// COLORIZE changes mat_rgba while keeping alpha == 0xFF
+					t1 = mem32[msh + abi0.EditMesh.mat_rgba]
+					mem64[stack + frame.old_v] = t1
+					a0 = msh
+					a1 = drw.FxKind.COLORIZE
+					movi @a2, F64_0P50
+					a3 = 0
+					invoke drw.apply_fx
+					t0 = mem32[msh + abi0.EditMesh.mat_rgba]
+					t1 = mem64[stack + frame.old_v]
+					if t0 == t1 then
+						t0 = 110
+						mem64[stack + frame.err] = t0
+					else
+						// GLOW brightens dark 0xFF404040 -> R > 0x40
+						movi @t1, 0xFF404040
+						mem32[msh + abi0.EditMesh.mat_rgba] = t1:32
+						a0 = msh
+						a1 = drw.FxKind.GLOW
+						movi @a2, F64_0P50
+						a3 = 0
+						invoke drw.apply_fx
+						t0 = mem32[msh + abi0.EditMesh.mat_rgba]
+						t1 = t0
+						t1 &= 0xFF
+						if t1 <=u 0x40 then
+							t0 = 111
+							mem64[stack + frame.err] = t0
+						else
+							// SHADOW projects onto ground_z = -1.5 with offset_x = 0.5
+							a0 = msh
+							a1 = drw.FxKind.SHADOW
+							movi @a2, F64_0P50
+							movi @a3, F64_NEG_1P5
+							invoke drw.apply_fx
+							a0 = msh
+							a1 = inv
+							invoke em.compute_aabb
+							a0 = mem64[inv + abi0.MeshInvariants.bbox_min_z]
+							movi @t1, F64_NEG_1P5
+							if a0 ~= t1 then
+								t0 = 112
+								mem64[stack + frame.err] = t0
+							else
+								a0 = mem64[inv + abi0.MeshInvariants.bbox_max_z]
+								if a0 ~= t1 then
+									t0 = 113
+									mem64[stack + frame.err] = t0
+								else
+									// Invalid fx_kind == 10 -> REGI_ERR_INVAL
+									a0 = msh
+									a1 = 10
+									a2 = 0
+									a3 = 0
+									invoke drw.apply_fx
+									t1 = abi0.REGI_ERR_INVAL
+									if r0 ~= t1 then
+										t0 = 114
+										mem64[stack + frame.err] = t0
+									end
+								end
+							end
+						end
+					end
+				end
+				a0 = msh
+				invoke em.free
 			end
 
 			// ---- Report PASS / Return Error Code ----

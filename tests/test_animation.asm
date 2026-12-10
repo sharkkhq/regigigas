@@ -95,11 +95,11 @@ near_f64:
 align 4
 run_tests:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(keys: u8[192], keys2: u8[128], fc: u8[48], fc2: u8[48], fmod: u8[48], strips: u8[128], drv: u8[128], vars: u64[2], acc: u64, tmp: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(keys: u8[192], keys2: u8[128], keys3: u8[128], fc: u8[48], fc2: u8[48], fmod: u8[48], strips: u8[128], drv: u8[128], vars: u64[2], slots: u8[64], sc_curves: u8[144], sact: u8[32], slot_out: u64[4], acc: u64, tmp: u64), align 16
 			let fail @ abi.s0, idx @ abi.s1, kp @ abi.s2, fcp @ abi.s3, mp @ abi.s4
 			fail = 0
 
@@ -877,6 +877,164 @@ run_tests:
 					invoke near_f64
 					if r0 == 0 then
 						fail = 33
+					end
+				end
+			end
+
+			// =========================================================================
+			// TEST 6: Blender 5.4 Slotted Actions (Action -> Slot -> Channelbag)
+			// =========================================================================
+			if fail == 0 then
+				// Clear modifiers on fcp (0->0..10->100 linear) and set keys2 to constant 20.0
+				t0 = 0
+				mem64[fcp + anim.FCurve.mods_ptr] = t0
+				mem32[fcp + anim.FCurve.mod_count] = t0:32
+				addr_stack @t0, frame.keys2
+				movi @t1, T_F64_20
+				mem64[t0 + 0 + anim.Keyframe.value] = t1
+				mem64[t0 + 64 + anim.Keyframe.value] = t1
+
+				// Build keys3: QUAD ease-in 0->0 .. 10->100 (at frame 5 -> 25.0)
+				addr_stack @a0, frame.keys3
+				a1 = 128
+				invoke mem.zero
+				addr_stack @t0, frame.keys3
+				t1 = anim.Interp.QUAD
+				mem16[t0 + 0 + anim.Keyframe.interp] = t1
+				movi @t1, T_F64_10
+				mem64[t0 + 64 + anim.Keyframe.frame] = t1
+				movi @t1, T_F64_100
+				mem64[t0 + 64 + anim.Keyframe.value] = t1
+				t1 = anim.Interp.QUAD
+				mem16[t0 + 64 + anim.Keyframe.interp] = t1
+
+				// Populate 3 FCurves in sc_curves[0..2]
+				addr_stack @a0, frame.sc_curves
+				a1 = 144
+				invoke mem.zero
+				// Curve 0 = copy of fcp (linear 0->100)
+				addr_stack @a0, frame.sc_curves
+				a1 = fcp
+				a2 = 48
+				invoke mem.copy
+				// Curve 1 = copy of fc2 (const 20.0)
+				addr_stack @a0, frame.sc_curves
+				a0 += 48
+				addr_stack @a1, frame.fc2
+				a2 = 48
+				invoke mem.copy
+				// Curve 2 = QUAD curve on keys3
+				addr_stack @t0, frame.sc_curves
+				t0 += 96
+				addr_stack @t1, frame.keys3
+				mem64[t0 + anim.FCurve.keys_ptr] = t1
+				t1 = 2
+				mem32[t0 + anim.FCurve.key_count] = t1:32
+
+				// Build 2 ActionSlots:
+				//   slot 10 (OBJECT): curves 0..1 (count=2)
+				//   slot 20 (CAMERA): curve 2 (count=1)
+				addr_stack @a0, frame.slots
+				a1 = 64
+				invoke mem.zero
+				addr_stack @t0, frame.slots
+				t1 = 10
+				mem32[t0 + anim.ActionSlot.slot_id] = t1:32
+				t1 = abi0.Kind.OBJECT
+				mem32[t0 + anim.ActionSlot.target_kind] = t1:32
+				t1 = 0
+				mem32[t0 + anim.ActionSlot.curve_start] = t1:32
+				t1 = 2
+				mem32[t0 + anim.ActionSlot.curve_count] = t1:32
+
+				t0 += 32
+				t1 = 20
+				mem32[t0 + anim.ActionSlot.slot_id] = t1:32
+				t1 = abi0.Kind.CAMERA
+				mem32[t0 + anim.ActionSlot.target_kind] = t1:32
+				t1 = 2
+				mem32[t0 + anim.ActionSlot.curve_start] = t1:32
+				t1 = 1
+				mem32[t0 + anim.ActionSlot.curve_count] = t1:32
+
+				// Build SlottedAction descriptor
+				addr_stack @a0, frame.sact
+				a1 = 32
+				invoke mem.zero
+				addr_stack @t0, frame.sact
+				addr_stack @t1, frame.slots
+				mem64[t0 + anim.SlottedAction.slots_ptr] = t1
+				addr_stack @t1, frame.sc_curves
+				mem64[t0 + anim.SlottedAction.curves_ptr] = t1
+				t1 = 2
+				mem32[t0 + anim.SlottedAction.slot_count] = t1:32
+				t1 = 3
+				mem32[t0 + anim.SlottedAction.curve_count] = t1:32
+
+				// Eval slot 10 at frame 5.0 -> written=2, out=[50.0, 20.0]
+				addr_stack @a0, frame.sact
+				a1 = 10
+				movi @a2, T_F64_5
+				addr_stack @a3, frame.slot_out
+				a4 = 4
+				invoke anim.action_eval_slot
+				if r0 ~= 2 then
+					fail = 39
+				else
+					addr_stack @t0, frame.slot_out
+					a0 = mem64[t0 + 0]
+					movi @t1, T_F64_50
+					if a0 ~= t1 then
+						fail = 40
+					else
+						a0 = mem64[t0 + 8]
+						movi @t1, T_F64_20
+						if a0 ~= t1 then
+							fail = 41
+						end
+					end
+				end
+			end
+
+			if fail == 0 then
+				// Eval slot 20 at frame 5.0 -> written=1, out=[25.0]
+				addr_stack @a0, frame.sact
+				a1 = 20
+				movi @a2, T_F64_5
+				addr_stack @a3, frame.slot_out
+				a4 = 4
+				invoke anim.action_eval_slot
+				if r0 ~= 1 then
+					fail = 42
+				else
+					addr_stack @t0, frame.slot_out
+					a0 = mem64[t0 + 0]
+					movi @t1, T_F64_25
+					if a0 ~= t1 then
+						fail = 43
+					end
+				end
+			end
+
+			if fail == 0 then
+				// Eval slot 10 with max_out=1 -> written=1; nonexistent slot 99 -> written=0
+				addr_stack @a0, frame.sact
+				a1 = 10
+				movi @a2, T_F64_5
+				addr_stack @a3, frame.slot_out
+				a4 = 1
+				invoke anim.action_eval_slot
+				if r0 ~= 1 then
+					fail = 44
+				else
+					addr_stack @a0, frame.sact
+					a1 = 99
+					movi @a2, T_F64_5
+					addr_stack @a3, frame.slot_out
+					a4 = 4
+					invoke anim.action_eval_slot
+					if r0 ~= 0 then
+						fail = 45
 					end
 				end
 			end

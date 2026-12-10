@@ -41,7 +41,7 @@ run_tests:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0
 
-		frame save abi.lr, locals(ff: u8[80], pos: u8[24], vel: u8[24], fout: u8[24], df: u8[96], op: u8[64], rb1: u8[128], rb2: u8[128], h1: u8[32], h2: u8[32]), align 16
+		frame save abi.lr, locals(ff: u8[80], pos: u8[24], vel: u8[24], fout: u8[24], df: u8[96], op: u8[64], rb1: u8[128], rb2: u8[128], rb6: u8[192], h1: u8[32], h2: u8[32], qn: u64), align 16
 			// ---- 1. Verify all 13 Force Fields + Wind & Vortex evaluation ----
 			invoke phys.force_field_count
 			if r0 ~= 13 then
@@ -308,12 +308,225 @@ run_tests:
 															if r0 == 0 then
 																r0 = 13
 															else
-																a0 = 1
-																addr @a1, s_pass
-																addr @a2, s_pass_end
-																a2 -= a1
-																invoke linux.write_all
-																r0 = 0
+																// ---- 7. 6-DOF Rotating Rigid Body SDF CCD Bounce (Friction Torque -> Spin & Quaternion Rotation!) ----
+																addr_stack @a0, frame.pos
+																movi @t0, 0x3FE0000000000000 // x = 0.5
+																mem64[a0 + 0] = t0
+																t0 = 0
+																mem64[a0 + 8] = t0
+																mem64[a0 + 16] = t0
+																addr_stack @a0, frame.vel
+																movi @t0, 0xC024000000000000 // vx = -10.0
+																mem64[a0 + 0] = t0
+																movi @t0, 0x4024000000000000 // vy = +10.0
+																mem64[a0 + 8] = t0
+																t0 = 0
+																mem64[a0 + 16] = t0
+
+																addr_stack @a0, frame.rb6
+																addr_stack @a1, frame.pos
+																addr_stack @a2, frame.vel
+																movi @a3, 0x3FC999999999999A // r = 0.2
+																movi @a4, phys.RB_F64_ONE    // mass = 1.0
+																invoke phys.init_6dof
+																addr_stack @a0, frame.rb6
+																movi @t0, 0x3FE999999999999A // restitution = 0.8
+																mem64[a0 + phys.RigidBody6D.restitution] = t0
+																movi @t0, 0x3FE0000000000000 // friction = 0.5
+																mem64[a0 + phys.RigidBody6D.friction] = t0
+
+																addr_stack @a0, frame.rb6
+																addr_stack @a1, frame.df
+																movi @a2, 0x3FA999999999999A // dt = 0.05 s
+																a3 = 0                       // grav_z = 0.0
+																invoke phys.step_sdf_ccd_6dof
+																if r0 ~= 1 then
+																	r0 = 14
+																else
+																	// Contact friction torque (r x J_t) must induce wz > 0 and rotate quaternion qz > 1e-4!
+																	addr_stack @t0, frame.rb6
+																	a0 = mem64[t0 + phys.RigidBody6D.wz]
+																	a1 = 0
+																	invoke fm.cmp_gt
+																	if r0 == 0 then
+																		r0 = 15
+																	else
+																		addr_stack @t0, frame.rb6
+																		a0 = mem64[t0 + phys.RigidBody6D.qz]
+																		invoke fm.abs
+																		a0 := r0
+																		movi @a1, phys.RB_F64_TOL
+																		invoke fm.cmp_gt
+																		if r0 == 0 then
+																			r0 = 16
+																		else
+																			// Quaternion must remain unit-length: |q.q - 1.0| < 1e-6
+																			addr_stack @t0, frame.rb6
+																			a0 = mem64[t0 + phys.RigidBody6D.qx]
+																			a1 = a0
+																			invoke fm.mul
+																			mem64[stack + frame.qn] = r0
+																			addr_stack @t0, frame.rb6
+																			a0 = mem64[t0 + phys.RigidBody6D.qy]
+																			a1 = a0
+																			invoke fm.mul
+																			a1 = r0
+																			a0 = mem64[stack + frame.qn]
+																			invoke fm.add
+																			mem64[stack + frame.qn] = r0
+																			addr_stack @t0, frame.rb6
+																			a0 = mem64[t0 + phys.RigidBody6D.qz]
+																			a1 = a0
+																			invoke fm.mul
+																			a1 = r0
+																			a0 = mem64[stack + frame.qn]
+																			invoke fm.add
+																			mem64[stack + frame.qn] = r0
+																			addr_stack @t0, frame.rb6
+																			a0 = mem64[t0 + phys.RigidBody6D.qw]
+																			a1 = a0
+																			invoke fm.mul
+																			a1 = r0
+																			a0 = mem64[stack + frame.qn]
+																			invoke fm.add
+																			a0 := r0
+																			movi @a1, phys.RB_F64_ONE
+																			invoke fm.sub
+																			a0 := r0
+																			invoke fm.abs
+																			a0 := r0
+																			movi @a1, 0x3EB0C6F7A0B5ED8D // 1e-6
+																			invoke fm.cmp_lt
+																			if r0 == 0 then
+																				r0 = 17
+																			else
+																				// ---- 8. Distinct Force Fields: TURBULENCE, LENNARD_JONES (repulsive + attractive), CHARGE, BOID ----
+																				// 8a. TURBULENCE at origin with strength=5.0 -> Fx == 5.0 (nonzero curl/noise!)
+																				addr_stack @a0, frame.ff
+																				a1 = 80
+																				invoke mem.zero
+																				addr_stack @a0, frame.ff
+																				t0 = phys.ForceKind.TURBULENCE
+																				mem32[a0 + phys.ForceField.kind] = t0:32
+																				movi @t0, 0x4014000000000000 // strength = 5.0
+																				mem64[a0 + phys.ForceField.strength] = t0
+																				addr_stack @a0, frame.pos
+																				a1 = 24
+																				invoke mem.zero
+																				addr_stack @a0, frame.vel
+																				a1 = 24
+																				invoke mem.zero
+																				addr_stack @a0, frame.ff
+																				addr_stack @a1, frame.pos
+																				addr_stack @a2, frame.vel
+																				addr_stack @a3, frame.fout
+																				invoke phys.force_field_eval
+																				addr_stack @t0, frame.fout
+																				a0 = mem64[t0 + 0]
+																				movi @a1, 0x4014000000000000 // 5.0
+																				invoke fm.cmp_eq
+																				if r0 == 0 then
+																					r0 = 18
+																				else
+																					// 8b. LENNARD_JONES (sigma=1.0, strength=1.0): r=0.8 -> repulsive (>0), r=1.5 -> attractive (<0)!
+																					addr_stack @a0, frame.ff
+																					a1 = 80
+																					invoke mem.zero
+																					addr_stack @a0, frame.ff
+																					t0 = phys.ForceKind.LENNARD_JONES
+																					mem32[a0 + phys.ForceField.kind] = t0:32
+																					movi @t0, phys.RB_F64_ONE
+																					mem64[a0 + phys.ForceField.strength] = t0
+																					mem64[a0 + phys.ForceField.min_dist] = t0
+																					addr_stack @a0, frame.pos
+																					movi @t0, 0x3FE999999999999A // x = 0.8
+																					mem64[a0 + 0] = t0
+																					addr_stack @a0, frame.ff
+																					addr_stack @a1, frame.pos
+																					addr_stack @a2, frame.vel
+																					addr_stack @a3, frame.fout
+																					invoke phys.force_field_eval
+																					addr_stack @t0, frame.fout
+																					a0 = mem64[t0 + 0]
+																					a1 = 0
+																					invoke fm.cmp_gt
+																					if r0 == 0 then
+																						r0 = 19
+																					else
+																						addr_stack @a0, frame.pos
+																						movi @t0, 0x3FF8000000000000 // x = 1.5
+																						mem64[a0 + 0] = t0
+																						addr_stack @a0, frame.ff
+																						addr_stack @a1, frame.pos
+																						addr_stack @a2, frame.vel
+																						addr_stack @a3, frame.fout
+																						invoke phys.force_field_eval
+																						addr_stack @t0, frame.fout
+																						a0 = mem64[t0 + 0]
+																						a1 = 0
+																						invoke fm.cmp_lt
+																						if r0 == 0 then
+																							r0 = 20
+																						else
+																							// 8c. CHARGE (strength=10.0, q_test=default -1.0 at x=2.0 -> -2.5) & BOID (strength=2.0 at x=3.0 -> -6.0)
+																							addr_stack @a0, frame.ff
+																							a1 = 80
+																							invoke mem.zero
+																							addr_stack @a0, frame.ff
+																							t0 = phys.ForceKind.CHARGE
+																							mem32[a0 + phys.ForceField.kind] = t0:32
+																							movi @t0, 0x4024000000000000 // 10.0
+																							mem64[a0 + phys.ForceField.strength] = t0
+																							addr_stack @a0, frame.pos
+																							movi @t0, 0x4000000000000000 // x = 2.0
+																							mem64[a0 + 0] = t0
+																							addr_stack @a0, frame.ff
+																							addr_stack @a1, frame.pos
+																							addr_stack @a2, frame.vel
+																							addr_stack @a3, frame.fout
+																							invoke phys.force_field_eval
+																							addr_stack @t0, frame.fout
+																							a0 = mem64[t0 + 0]
+																							movi @a1, 0xC004000000000000 // -2.5
+																							invoke fm.cmp_eq
+																							if r0 == 0 then
+																								r0 = 21
+																							else
+																								addr_stack @a0, frame.ff
+																								t0 = phys.ForceKind.BOID
+																								mem32[a0 + phys.ForceField.kind] = t0:32
+																								movi @t0, 0x4000000000000000 // strength = 2.0
+																								mem64[a0 + phys.ForceField.strength] = t0
+																								addr_stack @a0, frame.pos
+																								movi @t0, 0x4008000000000000 // x = 3.0
+																								mem64[a0 + 0] = t0
+																								addr_stack @a0, frame.ff
+																								addr_stack @a1, frame.pos
+																								addr_stack @a2, frame.vel
+																								addr_stack @a3, frame.fout
+																								invoke phys.force_field_eval
+																								addr_stack @t0, frame.fout
+																								a0 = mem64[t0 + 0]
+																								movi @a1, 0xC018000000000000 // -6.0
+																								invoke fm.cmp_eq
+																								if r0 == 0 then
+																									r0 = 22
+																								else
+																									a0 = 1
+																									addr @a1, s_pass
+																									addr @a2, s_pass_end
+																									a2 -= a1
+																									invoke linux.write_all
+																									r0 = 0
+																								end
+																							end
+																						end
+																					end
+																				end
+																			end
+																		end
+																	end
+																end
 															end
 														end
 													end

@@ -7,6 +7,8 @@
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
+import "std/mem.asm" as mem
+import "std/os/vm.asm" as vm
 
 // ---- Canonical 9 Drawing FX IDs ----
 enum FxKind
@@ -25,6 +27,14 @@ DFX_COUNT           = 9
 // ---- Internal f64 Constants ----
 F64_PT_NINE         = 0x3FECCCCCCCCCCCCD    // 0.9
 F64_MIN_RAD         = 0x3F847AE147AE147B    // 0.01
+F64_0P05            = 0x3FA999999999999A    // 0.05
+F64_0P10            = 0x3FB999999999999A    // 0.10
+F64_0P25            = 0x3FD0000000000000    // 0.25
+F64_127P5           = 0x405FE00000000000    // 127.5
+F64_255             = 0x406FE00000000000    // 255.0
+F64_2PI_3           = 0x4000C152382D7365    // 2*pi/3
+F64_4PI_3           = 0x4010C152382D7365    // 4*pi/3
+F64_1E_9            = 0x3E112E0BE826D695    // 1e-9
 
 // ---- Structs (Exact ABI Layouts) ----
 
@@ -111,6 +121,24 @@ contract fill_to_mesh
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
 	stack_max 640
+	stack_net 0
+end
+
+// points_to_stroke_mesh(arg0=*f64 pts_xyzr_4tuple, arg1=npts, arg2=closed_flag, arg3=sides, arg4=*EditMesh out_mesh) -> ret0=REGI_OK|err
+contract points_to_stroke_mesh
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 2048
+	stack_net 0
+end
+
+// apply_fx(arg0=*EditMesh mesh, arg1=fx_kind, arg2=p0_f64, arg3=p1_f64) -> ret0=REGI_OK|err
+contract apply_fx
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 1024
 	stack_net 0
 end
 
@@ -1364,6 +1392,1047 @@ fill_to_mesh:
 							r0 = abi0.REGI_OK
 						end
 					end
+				end
+			end
+		end
+		ret
+	end
+
+// ---- 6. Arbitrary User Point-List (x, y, z, r) Tube Stroke Sweeper ----
+
+// points_to_stroke_mesh(arg0=*f64 pts_xyzr_4tuple, arg1=npts, arg2=closed_flag, arg3=sides, arg4=*EditMesh out_mesh) -> ret0=REGI_OK|err
+align 4
+points_to_stroke_mesh:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st: u8[48], cl_v: u64, sd_v: u64, mp_v: u64, buf_sz: u64, rc_v: u64), align 16
+			let pts_in @ abi.s0, npts @ abi.s1, dp_buf @ abi.s2, idx @ abi.s3, one_v @ abi.s4
+			pts_in = a0
+			npts = a1
+			mem64[stack + frame.cl_v] = a2
+			mem64[stack + frame.sd_v] = a3
+			mem64[stack + frame.mp_v] = a4
+
+			t0 = 0
+			if pts_in == 0 then
+				t0 = 1
+			elseif a4 == 0 then
+				t0 = 1
+			elseif npts <u 2 then
+				t0 = 1
+			elseif a2 ~= 0 then
+				if npts <u 3 then
+					t0 = 1
+				end
+			end
+
+			if t0 ~= 0 then
+				r0 = abi0.REGI_ERR_INVAL
+			else
+				// Allocate page-aligned DrawPoint[npts] buffer
+				t0 = npts
+				t1 = DrawPoint.SIZE
+				t0 *= t1
+				t0 += 4095
+				movi @t1, 0xFFFFFFFFFFFFF000
+				t0 &= t1
+				mem64[stack + frame.buf_sz] = t0
+
+				a0 = t0
+				invoke vm.alloc_rw
+				if r0 == 0 then
+					r0 = abi0.REGI_ERR_OOM
+				else
+					dp_buf = r0
+					movi @one_v, fm.F64_ONE
+
+					// Unpack 4-tuple f64 (x, y, z, r) [32 B] -> DrawPoint [48 B]
+					idx = 0
+					while idx <u npts do
+						t0 = idx
+						t0 <<= 5                        // * 32 B
+						t0 += pts_in
+						t1 = idx
+						a0 = DrawPoint.SIZE
+						t1 *= a0
+						t1 += dp_buf
+
+						a0 = mem64[t0 + 0]
+						mem64[t1 + DrawPoint.x] = a0
+						a0 = mem64[t0 + 8]
+						mem64[t1 + DrawPoint.y] = a0
+						a0 = mem64[t0 + 16]
+						mem64[t1 + DrawPoint.z] = a0
+						a0 = mem64[t0 + 24]
+						mem64[t1 + DrawPoint.radius] = a0
+						mem64[t1 + DrawPoint.opacity] = one_v
+						mem64[t1 + DrawPoint.strength] = one_v
+
+						idx += 1
+					end
+
+					addr_stack @a0, frame.st
+					a1 = DrawStroke.SIZE
+					invoke mem.zero
+
+					addr_stack @t0, frame.st
+					mem64[t0 + DrawStroke.pts_ptr] = dp_buf
+					mem32[t0 + DrawStroke.pt_count] = npts:32
+					movi @t1, em.DEFAULT_MAT_RGBA
+					mem32[t0 + DrawStroke.mat_rgba] = t1:32
+					t1 = mem64[stack + frame.sd_v]
+					mem32[t0 + DrawStroke.sides] = t1:32
+					t1 = mem64[stack + frame.cl_v]
+					mem32[t0 + DrawStroke.closed] = t1:32
+
+					addr_stack @a0, frame.st
+					a1 = mem64[stack + frame.mp_v]
+					invoke stroke_to_mesh
+					mem64[stack + frame.rc_v] = r0
+
+					a0 = dp_buf
+					a1 = mem64[stack + frame.buf_sz]
+					invoke vm.free
+					r0 = mem64[stack + frame.rc_v]
+				end
+			end
+		end
+		ret
+	end
+
+// ---- 7. Full 9 Drawing FX Dispatcher on EditMesh ----
+
+// apply_fx(arg0=*EditMesh mesh, arg1=fx_kind, arg2=p0_f64, arg3=p1_f64) -> ret0=REGI_OK|err
+align 4
+apply_fx:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(p0: u64, p1: u64, vcnt: u64, tcnt: u64, vx_p: u64, vy_p: u64, vz_p: u64, buf_p: u64, buf_sz: u64, deg_p: u64, e1: u8[24], e2: u8[24], fn: u8[24], t_a: u64, t_b: u64, t_c: u64, ftmp0: u64, ftmp1: u64, ftmp2: u64, cos_a: u64, sin_a: u64, rgba_out: u64), align 16
+			let mp @ abi.s0, kind @ abi.s1, idx @ abi.s2, off_v @ abi.s3, tmp @ abi.s4
+			mp = a0
+			kind = a1
+			mem64[stack + frame.p0] = a2
+			mem64[stack + frame.p1] = a3
+
+			if mp == 0 then
+				r0 = abi0.REGI_ERR_INVAL
+			elseif kind == 0 then
+				r0 = abi0.REGI_ERR_INVAL
+			elseif kind >u DFX_COUNT then
+				r0 = abi0.REGI_ERR_INVAL
+			else
+				t0 = mem32[mp + abi0.EditMesh.vert_count]
+				mem64[stack + frame.vcnt] = t0
+				t0 = mem32[mp + abi0.EditMesh.tri_count]
+				mem64[stack + frame.tcnt] = t0
+				t0 = mem64[mp + abi0.EditMesh.verts_x]
+				mem64[stack + frame.vx_p] = t0
+				t0 = mem64[mp + abi0.EditMesh.verts_y]
+				mem64[stack + frame.vy_p] = t0
+				t0 = mem64[mp + abi0.EditMesh.verts_z]
+				mem64[stack + frame.vz_p] = t0
+				r0 = abi0.REGI_OK
+
+				match kind
+					when FxKind.WAVE then
+						// vz += amp * sin(freq * vx) (defaults: amp=0.25, freq=1.0)
+						a0 = mem64[stack + frame.p0]
+						a1 = fm.F64_ZERO
+						invoke fm.cmp_eq
+						if r0 ~= 0 then
+							movi @t0, F64_0P25
+							mem64[stack + frame.p0] = t0
+						end
+						a0 = mem64[stack + frame.p1]
+						a1 = fm.F64_ZERO
+						invoke fm.cmp_eq
+						if r0 ~= 0 then
+							movi @t0, fm.F64_ONE
+							mem64[stack + frame.p1] = t0
+						end
+						idx = 0
+						t0 = mem64[stack + frame.vcnt]
+						while idx <u t0 do
+							off_v = idx
+							off_v <<= 3
+							t1 = mem64[stack + frame.vx_p]
+							a0 = mem64[t1 + off_v]
+							a1 = mem64[stack + frame.p1]
+							invoke fm.mul
+							a0 := r0
+							invoke fm.sin
+							a0 := r0
+							a1 = mem64[stack + frame.p0]
+							invoke fm.mul
+							t1 = mem64[stack + frame.vz_p]
+							a1 = mem64[t1 + off_v]
+							a0 := r0
+							invoke fm.add
+							t1 = mem64[stack + frame.vz_p]
+							mem64[t1 + off_v] = r0
+							idx += 1
+							t0 = mem64[stack + frame.vcnt]
+						end
+						r0 = abi0.REGI_OK
+
+					when FxKind.SWIRL then
+						// XY rotation around origin by angle * max(0, 1 - r/radius) (defaults: angle=0.5, radius=2.0)
+						a0 = mem64[stack + frame.p0]
+						a1 = fm.F64_ZERO
+						invoke fm.cmp_eq
+						if r0 ~= 0 then
+							movi @t0, fm.F64_HALF
+							mem64[stack + frame.p0] = t0
+						end
+						a0 = mem64[stack + frame.p1]
+						a1 = fm.F64_ZERO
+						invoke fm.cmp_le
+						if r0 ~= 0 then
+							movi @t0, fm.F64_TWO
+							mem64[stack + frame.p1] = t0
+						end
+						idx = 0
+						t0 = mem64[stack + frame.vcnt]
+						while idx <u t0 do
+							off_v = idx
+							off_v <<= 3
+							t1 = mem64[stack + frame.vx_p]
+							a0 = mem64[t1 + off_v]
+							mem64[stack + frame.ftmp0] = a0
+							t1 = mem64[stack + frame.vy_p]
+							a1 = mem64[t1 + off_v]
+							mem64[stack + frame.ftmp1] = a1
+
+							invoke fm.hypot
+							a0 := r0
+							a1 = mem64[stack + frame.p1]
+							invoke fm.div
+							a1 = r0
+							movi @a0, fm.F64_ONE
+							invoke fm.sub
+							a0 := r0
+							a1 = fm.F64_ZERO
+							invoke fm.max
+							a0 := r0
+							a1 = mem64[stack + frame.p0]
+							invoke fm.mul
+							tmp = r0
+
+							a0 = tmp
+							invoke fm.cos
+							mem64[stack + frame.cos_a] = r0
+							a0 = tmp
+							invoke fm.sin
+							mem64[stack + frame.sin_a] = r0
+
+							// nx = px*cos - py*sin
+							a0 = mem64[stack + frame.ftmp0]
+							a1 = mem64[stack + frame.cos_a]
+							invoke fm.mul
+							mem64[stack + frame.ftmp2] = r0
+							a0 = mem64[stack + frame.ftmp1]
+							a1 = mem64[stack + frame.sin_a]
+							invoke fm.mul
+							a1 = r0
+							a0 = mem64[stack + frame.ftmp2]
+							invoke fm.sub
+							tmp = r0
+
+							// ny = px*sin + py*cos
+							a0 = mem64[stack + frame.ftmp0]
+							a1 = mem64[stack + frame.sin_a]
+							invoke fm.mul
+							mem64[stack + frame.ftmp2] = r0
+							a0 = mem64[stack + frame.ftmp1]
+							a1 = mem64[stack + frame.cos_a]
+							invoke fm.mul
+							a1 = r0
+							a0 = mem64[stack + frame.ftmp2]
+							invoke fm.add
+
+							t1 = mem64[stack + frame.vx_p]
+							mem64[t1 + off_v] = tmp
+							t1 = mem64[stack + frame.vy_p]
+							mem64[t1 + off_v] = r0
+
+							idx += 1
+							t0 = mem64[stack + frame.vcnt]
+						end
+						r0 = abi0.REGI_OK
+
+					when FxKind.FLIP then
+						// Mirror X (vx = -vx) + flip triangle winding (swap i1 <-> i2) to preserve outward normals & WT=ok
+						idx = 0
+						t0 = mem64[stack + frame.vcnt]
+						while idx <u t0 do
+							off_v = idx
+							off_v <<= 3
+							t1 = mem64[stack + frame.vx_p]
+							a0 = mem64[t1 + off_v]
+							invoke fm.neg
+							t1 = mem64[stack + frame.vx_p]
+							mem64[t1 + off_v] = r0
+							idx += 1
+							t0 = mem64[stack + frame.vcnt]
+						end
+						idx = 0
+						t0 = mem64[stack + frame.tcnt]
+						while idx <u t0 do
+							off_v = idx
+							off_v <<= 2
+							a0 = mem64[mp + abi0.EditMesh.tris_i1]
+							a1 = mem64[mp + abi0.EditMesh.tris_i2]
+							t1 = mem32[a0 + off_v]
+							tmp = mem32[a1 + off_v]
+							mem32[a0 + off_v] = tmp:32
+							mem32[a1 + off_v] = t1:32
+							idx += 1
+							t0 = mem64[stack + frame.tcnt]
+						end
+						r0 = abi0.REGI_OK
+
+					when FxKind.PIXELATE then
+						// Snap (x, y, z) to grid multiples of step = |p0| (default 0.1)
+						a0 = mem64[stack + frame.p0]
+						invoke fm.abs
+						mem64[stack + frame.p0] = r0
+						a0 := r0
+						movi @a1, F64_1E_9
+						invoke fm.cmp_le
+						if r0 ~= 0 then
+							movi @t0, F64_0P10
+							mem64[stack + frame.p0] = t0
+						end
+						idx = 0
+						t0 = mem64[stack + frame.vcnt]
+						while idx <u t0 do
+							off_v = idx
+							off_v <<= 3
+							// X
+							t1 = mem64[stack + frame.vx_p]
+							a0 = mem64[t1 + off_v]
+							a1 = mem64[stack + frame.p0]
+							invoke fm.div
+							a0 := r0
+							movi @a1, fm.F64_HALF
+							invoke fm.add
+							a0 := r0
+							invoke fm.floor
+							a0 := r0
+							a1 = mem64[stack + frame.p0]
+							invoke fm.mul
+							t1 = mem64[stack + frame.vx_p]
+							mem64[t1 + off_v] = r0
+							// Y
+							t1 = mem64[stack + frame.vy_p]
+							a0 = mem64[t1 + off_v]
+							a1 = mem64[stack + frame.p0]
+							invoke fm.div
+							a0 := r0
+							movi @a1, fm.F64_HALF
+							invoke fm.add
+							a0 := r0
+							invoke fm.floor
+							a0 := r0
+							a1 = mem64[stack + frame.p0]
+							invoke fm.mul
+							t1 = mem64[stack + frame.vy_p]
+							mem64[t1 + off_v] = r0
+							// Z
+							t1 = mem64[stack + frame.vz_p]
+							a0 = mem64[t1 + off_v]
+							a1 = mem64[stack + frame.p0]
+							invoke fm.div
+							a0 := r0
+							movi @a1, fm.F64_HALF
+							invoke fm.add
+							a0 := r0
+							invoke fm.floor
+							a0 := r0
+							a1 = mem64[stack + frame.p0]
+							invoke fm.mul
+							t1 = mem64[stack + frame.vz_p]
+							mem64[t1 + off_v] = r0
+
+							idx += 1
+							t0 = mem64[stack + frame.vcnt]
+						end
+						r0 = abi0.REGI_OK
+
+					when FxKind.SHADOW then
+						// Ground-plane / offset projection: vx += p0, vz = p1
+						idx = 0
+						t0 = mem64[stack + frame.vcnt]
+						while idx <u t0 do
+							off_v = idx
+							off_v <<= 3
+							t1 = mem64[stack + frame.vx_p]
+							a0 = mem64[t1 + off_v]
+							a1 = mem64[stack + frame.p0]
+							invoke fm.add
+							t1 = mem64[stack + frame.vx_p]
+							mem64[t1 + off_v] = r0
+
+							t1 = mem64[stack + frame.vz_p]
+							a0 = mem64[stack + frame.p1]
+							mem64[t1 + off_v] = a0
+							idx += 1
+							t0 = mem64[stack + frame.vcnt]
+						end
+						r0 = abi0.REGI_OK
+
+					when FxKind.COLORIZE then
+						// Tint mat_rgba RGB channels toward hue p1 by factor p0 (default 0.5), preserving alpha
+						a0 = mem64[stack + frame.p0]
+						a1 = fm.F64_ZERO
+						invoke fm.cmp_le
+						if r0 ~= 0 then
+							movi @t0, fm.F64_HALF
+							mem64[stack + frame.p0] = t0
+						else
+							a0 = mem64[stack + frame.p0]
+							movi @a1, fm.F64_ONE
+							invoke fm.min
+							mem64[stack + frame.p0] = r0
+						end
+						// Preserve alpha in bits [31:24]
+						t0 = mem32[mp + abi0.EditMesh.mat_rgba]
+						movi @t1, 0xFF000000
+						t0 &= t1
+						mem64[stack + frame.rgba_out] = t0
+
+						// Channel 0 (R): target = 127.5 + 127.5*cos(p1)
+						a0 = mem64[stack + frame.p1]
+						invoke fm.cos
+						a0 := r0
+						movi @a1, F64_127P5
+						invoke fm.mul
+						a0 := r0
+						movi @a1, F64_127P5
+						invoke fm.add
+						mem64[stack + frame.ftmp0] = r0
+						t0 = mem32[mp + abi0.EditMesh.mat_rgba]
+						t0 &= 0xFF
+						a0 = t0
+						invoke fm.from_i64
+						a0 := r0
+						a1 = mem64[stack + frame.ftmp0]
+						a2 = mem64[stack + frame.p0]
+						invoke fm.lerp
+						a0 := r0
+						movi @a1, fm.F64_HALF
+						invoke fm.add
+						a0 := r0
+						a1 = fm.F64_ZERO
+						invoke fm.max
+						a0 := r0
+						movi @a1, F64_255
+						invoke fm.min
+						a0 := r0
+						invoke fm.to_i64_trunc
+						t0 = mem64[stack + frame.rgba_out]
+						t0 |= r0
+						mem64[stack + frame.rgba_out] = t0
+
+						// Channel 1 (G): target = 127.5 + 127.5*cos(p1 - 2*pi/3)
+						a0 = mem64[stack + frame.p1]
+						movi @a1, F64_2PI_3
+						invoke fm.sub
+						a0 := r0
+						invoke fm.cos
+						a0 := r0
+						movi @a1, F64_127P5
+						invoke fm.mul
+						a0 := r0
+						movi @a1, F64_127P5
+						invoke fm.add
+						mem64[stack + frame.ftmp0] = r0
+						t0 = mem32[mp + abi0.EditMesh.mat_rgba]
+						t0 >>= 8
+						t0 &= 0xFF
+						a0 = t0
+						invoke fm.from_i64
+						a0 := r0
+						a1 = mem64[stack + frame.ftmp0]
+						a2 = mem64[stack + frame.p0]
+						invoke fm.lerp
+						a0 := r0
+						movi @a1, fm.F64_HALF
+						invoke fm.add
+						a0 := r0
+						a1 = fm.F64_ZERO
+						invoke fm.max
+						a0 := r0
+						movi @a1, F64_255
+						invoke fm.min
+						a0 := r0
+						invoke fm.to_i64_trunc
+						r0 <<= 8
+						t0 = mem64[stack + frame.rgba_out]
+						t0 |= r0
+						mem64[stack + frame.rgba_out] = t0
+
+						// Channel 2 (B): target = 127.5 + 127.5*cos(p1 - 4*pi/3)
+						a0 = mem64[stack + frame.p1]
+						movi @a1, F64_4PI_3
+						invoke fm.sub
+						a0 := r0
+						invoke fm.cos
+						a0 := r0
+						movi @a1, F64_127P5
+						invoke fm.mul
+						a0 := r0
+						movi @a1, F64_127P5
+						invoke fm.add
+						mem64[stack + frame.ftmp0] = r0
+						t0 = mem32[mp + abi0.EditMesh.mat_rgba]
+						t0 >>= 16
+						t0 &= 0xFF
+						a0 = t0
+						invoke fm.from_i64
+						a0 := r0
+						a1 = mem64[stack + frame.ftmp0]
+						a2 = mem64[stack + frame.p0]
+						invoke fm.lerp
+						a0 := r0
+						movi @a1, fm.F64_HALF
+						invoke fm.add
+						a0 := r0
+						a1 = fm.F64_ZERO
+						invoke fm.max
+						a0 := r0
+						movi @a1, F64_255
+						invoke fm.min
+						a0 := r0
+						invoke fm.to_i64_trunc
+						r0 <<= 16
+						t0 = mem64[stack + frame.rgba_out]
+						t0 |= r0
+						mem32[mp + abi0.EditMesh.mat_rgba] = t0:32
+						r0 = abi0.REGI_OK
+
+					when FxKind.GLOW then
+						// Brighten mat_rgba RGB channels toward 255 by intensity p0 (default 0.5), preserving alpha
+						a0 = mem64[stack + frame.p0]
+						a1 = fm.F64_ZERO
+						invoke fm.cmp_le
+						if r0 ~= 0 then
+							movi @t0, fm.F64_HALF
+							mem64[stack + frame.p0] = t0
+						else
+							a0 = mem64[stack + frame.p0]
+							movi @a1, fm.F64_ONE
+							invoke fm.min
+							mem64[stack + frame.p0] = r0
+						end
+						t0 = mem32[mp + abi0.EditMesh.mat_rgba]
+						movi @t1, 0xFF000000
+						t0 &= t1
+						mem64[stack + frame.rgba_out] = t0
+
+						// R, G, B channels via lerp(c, 255.0, intensity)
+						// R [7:0]
+						t0 = mem32[mp + abi0.EditMesh.mat_rgba]
+						t0 &= 0xFF
+						a0 = t0
+						invoke fm.from_i64
+						a0 := r0
+						movi @a1, F64_255
+						a2 = mem64[stack + frame.p0]
+						invoke fm.lerp
+						a0 := r0
+						movi @a1, fm.F64_HALF
+						invoke fm.add
+						a0 := r0
+						movi @a1, F64_255
+						invoke fm.min
+						a0 := r0
+						invoke fm.to_i64_trunc
+						t0 = mem64[stack + frame.rgba_out]
+						t0 |= r0
+						mem64[stack + frame.rgba_out] = t0
+
+						// G [15:8]
+						t0 = mem32[mp + abi0.EditMesh.mat_rgba]
+						t0 >>= 8
+						t0 &= 0xFF
+						a0 = t0
+						invoke fm.from_i64
+						a0 := r0
+						movi @a1, F64_255
+						a2 = mem64[stack + frame.p0]
+						invoke fm.lerp
+						a0 := r0
+						movi @a1, fm.F64_HALF
+						invoke fm.add
+						a0 := r0
+						movi @a1, F64_255
+						invoke fm.min
+						a0 := r0
+						invoke fm.to_i64_trunc
+						r0 <<= 8
+						t0 = mem64[stack + frame.rgba_out]
+						t0 |= r0
+						mem64[stack + frame.rgba_out] = t0
+
+						// B [23:16]
+						t0 = mem32[mp + abi0.EditMesh.mat_rgba]
+						t0 >>= 16
+						t0 &= 0xFF
+						a0 = t0
+						invoke fm.from_i64
+						a0 := r0
+						movi @a1, F64_255
+						a2 = mem64[stack + frame.p0]
+						invoke fm.lerp
+						a0 := r0
+						movi @a1, fm.F64_HALF
+						invoke fm.add
+						a0 := r0
+						movi @a1, F64_255
+						invoke fm.min
+						a0 := r0
+						invoke fm.to_i64_trunc
+						r0 <<= 16
+						t0 = mem64[stack + frame.rgba_out]
+						t0 |= r0
+						mem32[mp + abi0.EditMesh.mat_rgba] = t0:32
+						r0 = abi0.REGI_OK
+
+					when FxKind.RIM then
+						// Outward area-weighted vertex normal offset (default offset = 0.05)
+						a0 = mem64[stack + frame.p0]
+						a1 = fm.F64_ZERO
+						invoke fm.cmp_eq
+						if r0 ~= 0 then
+							movi @t0, F64_0P05
+							mem64[stack + frame.p0] = t0
+						end
+						t0 = mem64[stack + frame.vcnt]
+						if t0 >u 0 then
+							t1 = 24
+							t0 *= t1
+							t0 += 4095
+							movi @t1, 0xFFFFFFFFFFFFF000
+							t0 &= t1
+							mem64[stack + frame.buf_sz] = t0
+							a0 = t0
+							invoke vm.alloc_rw
+							if r0 == 0 then
+								r0 = abi0.REGI_ERR_OOM
+							else
+								mem64[stack + frame.buf_p] = r0
+								a0 := r0
+								a1 = mem64[stack + frame.buf_sz]
+								invoke mem.zero
+
+								// Accumulate area-weighted face normals fn = cross(p1 - p0, p2 - p0)
+								idx = 0
+								t0 = mem64[stack + frame.tcnt]
+								while idx <u t0 do
+									off_v = idx
+									off_v <<= 2
+									t1 = mem64[mp + abi0.EditMesh.tris_i0]
+									a0 = mem32[t1 + off_v]
+									mem64[stack + frame.t_a] = a0
+									t1 = mem64[mp + abi0.EditMesh.tris_i1]
+									a0 = mem32[t1 + off_v]
+									mem64[stack + frame.t_b] = a0
+									t1 = mem64[mp + abi0.EditMesh.tris_i2]
+									a0 = mem32[t1 + off_v]
+									mem64[stack + frame.t_c] = a0
+
+									// e1 = p_b - p_a
+									t0 = mem64[stack + frame.t_b]
+									t0 <<= 3
+									t1 = mem64[stack + frame.t_a]
+									t1 <<= 3
+									a2 = mem64[stack + frame.vx_p]
+									a0 = mem64[a2 + t0]
+									a1 = mem64[a2 + t1]
+									invoke fm.sub
+									addr_stack @a2, frame.e1
+									mem64[a2 + 0] = r0
+
+									t0 = mem64[stack + frame.t_b]
+									t0 <<= 3
+									t1 = mem64[stack + frame.t_a]
+									t1 <<= 3
+									a2 = mem64[stack + frame.vy_p]
+									a0 = mem64[a2 + t0]
+									a1 = mem64[a2 + t1]
+									invoke fm.sub
+									addr_stack @a2, frame.e1
+									mem64[a2 + 8] = r0
+
+									t0 = mem64[stack + frame.t_b]
+									t0 <<= 3
+									t1 = mem64[stack + frame.t_a]
+									t1 <<= 3
+									a2 = mem64[stack + frame.vz_p]
+									a0 = mem64[a2 + t0]
+									a1 = mem64[a2 + t1]
+									invoke fm.sub
+									addr_stack @a2, frame.e1
+									mem64[a2 + 16] = r0
+
+									// e2 = p_c - p_a
+									t0 = mem64[stack + frame.t_c]
+									t0 <<= 3
+									t1 = mem64[stack + frame.t_a]
+									t1 <<= 3
+									a2 = mem64[stack + frame.vx_p]
+									a0 = mem64[a2 + t0]
+									a1 = mem64[a2 + t1]
+									invoke fm.sub
+									addr_stack @a2, frame.e2
+									mem64[a2 + 0] = r0
+
+									t0 = mem64[stack + frame.t_c]
+									t0 <<= 3
+									t1 = mem64[stack + frame.t_a]
+									t1 <<= 3
+									a2 = mem64[stack + frame.vy_p]
+									a0 = mem64[a2 + t0]
+									a1 = mem64[a2 + t1]
+									invoke fm.sub
+									addr_stack @a2, frame.e2
+									mem64[a2 + 8] = r0
+
+									t0 = mem64[stack + frame.t_c]
+									t0 <<= 3
+									t1 = mem64[stack + frame.t_a]
+									t1 <<= 3
+									a2 = mem64[stack + frame.vz_p]
+									a0 = mem64[a2 + t0]
+									a1 = mem64[a2 + t1]
+									invoke fm.sub
+									addr_stack @a2, frame.e2
+									mem64[a2 + 16] = r0
+
+									addr_stack @a0, frame.e1
+									addr_stack @a1, frame.e2
+									addr_stack @a2, frame.fn
+									invoke fm.vec3_cross
+
+									// Accumulate fn into vn[t_a], vn[t_b], vn[t_c]
+									tmp = 0
+									while tmp <u 3 do
+										if tmp == 0 then
+											t0 = mem64[stack + frame.t_a]
+										elseif tmp == 1 then
+											t0 = mem64[stack + frame.t_b]
+										else
+											t0 = mem64[stack + frame.t_c]
+										end
+										t1 = 24
+										t0 *= t1
+										t1 = mem64[stack + frame.buf_p]
+										t0 += t1
+										a0 = t0
+										a1 = t0
+										addr_stack @a2, frame.fn
+										invoke fm.vec3_add
+										tmp += 1
+									end
+
+									idx += 1
+									t0 = mem64[stack + frame.tcnt]
+								end
+
+								// Normalize vertex normals & displace vertices along outward normal
+								idx = 0
+								t0 = mem64[stack + frame.vcnt]
+								while idx <u t0 do
+									t1 = 24
+									a0 = idx
+									a0 *= t1
+									t1 = mem64[stack + frame.buf_p]
+									a0 += t1
+									tmp = a0
+									a1 = a0
+									invoke fm.vec3_norm
+
+									off_v = idx
+									off_v <<= 3
+									a0 = mem64[tmp + 0]
+									a1 = mem64[stack + frame.p0]
+									invoke fm.mul
+									t1 = mem64[stack + frame.vx_p]
+									a1 = mem64[t1 + off_v]
+									a0 := r0
+									invoke fm.add
+									t1 = mem64[stack + frame.vx_p]
+									mem64[t1 + off_v] = r0
+
+									a0 = mem64[tmp + 8]
+									a1 = mem64[stack + frame.p0]
+									invoke fm.mul
+									t1 = mem64[stack + frame.vy_p]
+									a1 = mem64[t1 + off_v]
+									a0 := r0
+									invoke fm.add
+									t1 = mem64[stack + frame.vy_p]
+									mem64[t1 + off_v] = r0
+
+									a0 = mem64[tmp + 16]
+									a1 = mem64[stack + frame.p0]
+									invoke fm.mul
+									t1 = mem64[stack + frame.vz_p]
+									a1 = mem64[t1 + off_v]
+									a0 := r0
+									invoke fm.add
+									t1 = mem64[stack + frame.vz_p]
+									mem64[t1 + off_v] = r0
+
+									idx += 1
+									t0 = mem64[stack + frame.vcnt]
+								end
+
+								a0 = mem64[stack + frame.buf_p]
+								a1 = mem64[stack + frame.buf_sz]
+								invoke vm.free
+								r0 = abi0.REGI_OK
+							end
+						end
+
+					else
+						// FxKind.BLUR: 1-step Laplacian vertex smooth (factor = p0 > 0 ? min(p0,1) : 0.5)
+						a0 = mem64[stack + frame.p0]
+						a1 = fm.F64_ZERO
+						invoke fm.cmp_le
+						if r0 ~= 0 then
+							movi @t0, fm.F64_HALF
+							mem64[stack + frame.p0] = t0
+						else
+							a0 = mem64[stack + frame.p0]
+							movi @a1, fm.F64_ONE
+							invoke fm.min
+							mem64[stack + frame.p0] = r0
+						end
+						t0 = mem64[stack + frame.vcnt]
+						if t0 >u 0 then
+							// Single buffer: sum_xyz[vcnt * 24 B] followed by deg[vcnt * 4 B]
+							t1 = 28
+							t0 *= t1
+							t0 += 4095
+							movi @t1, 0xFFFFFFFFFFFFF000
+							t0 &= t1
+							mem64[stack + frame.buf_sz] = t0
+							a0 = t0
+							invoke vm.alloc_rw
+							if r0 == 0 then
+								r0 = abi0.REGI_ERR_OOM
+							else
+								mem64[stack + frame.buf_p] = r0
+								t0 = mem64[stack + frame.vcnt]
+								t1 = 24
+								t0 *= t1
+								t0 += r0
+								mem64[stack + frame.deg_p] = t0
+
+								a0 := r0
+								a1 = mem64[stack + frame.buf_sz]
+								invoke mem.zero
+
+								// Accumulate neighbor positions over every triangle (a,b,c)
+								idx = 0
+								t0 = mem64[stack + frame.tcnt]
+								while idx <u t0 do
+									off_v = idx
+									off_v <<= 2
+									t1 = mem64[mp + abi0.EditMesh.tris_i0]
+									a0 = mem32[t1 + off_v]
+									mem64[stack + frame.t_a] = a0
+									t1 = mem64[mp + abi0.EditMesh.tris_i1]
+									a0 = mem32[t1 + off_v]
+									mem64[stack + frame.t_b] = a0
+									t1 = mem64[mp + abi0.EditMesh.tris_i2]
+									a0 = mem32[t1 + off_v]
+									mem64[stack + frame.t_c] = a0
+
+									// Load pa -> e1, pb -> e2, pc -> fn
+									t0 = mem64[stack + frame.t_a]
+									t0 <<= 3
+									t1 = mem64[stack + frame.vx_p]
+									a0 = mem64[t1 + t0]
+									addr_stack @a2, frame.e1
+									mem64[a2 + 0] = a0
+									t1 = mem64[stack + frame.vy_p]
+									a0 = mem64[t1 + t0]
+									mem64[a2 + 8] = a0
+									t1 = mem64[stack + frame.vz_p]
+									a0 = mem64[t1 + t0]
+									mem64[a2 + 16] = a0
+
+									t0 = mem64[stack + frame.t_b]
+									t0 <<= 3
+									t1 = mem64[stack + frame.vx_p]
+									a0 = mem64[t1 + t0]
+									addr_stack @a2, frame.e2
+									mem64[a2 + 0] = a0
+									t1 = mem64[stack + frame.vy_p]
+									a0 = mem64[t1 + t0]
+									mem64[a2 + 8] = a0
+									t1 = mem64[stack + frame.vz_p]
+									a0 = mem64[t1 + t0]
+									mem64[a2 + 16] = a0
+
+									t0 = mem64[stack + frame.t_c]
+									t0 <<= 3
+									t1 = mem64[stack + frame.vx_p]
+									a0 = mem64[t1 + t0]
+									addr_stack @a2, frame.fn
+									mem64[a2 + 0] = a0
+									t1 = mem64[stack + frame.vy_p]
+									a0 = mem64[t1 + t0]
+									mem64[a2 + 8] = a0
+									t1 = mem64[stack + frame.vz_p]
+									a0 = mem64[t1 + t0]
+									mem64[a2 + 16] = a0
+
+									// sum[a] += pb + pc; deg[a] += 2
+									t0 = mem64[stack + frame.t_a]
+									t1 = 24
+									t0 *= t1
+									t1 = mem64[stack + frame.buf_p]
+									t0 += t1
+									tmp = t0
+									a0 = tmp
+									a1 = tmp
+									addr_stack @a2, frame.e2
+									invoke fm.vec3_add
+									a0 = tmp
+									a1 = tmp
+									addr_stack @a2, frame.fn
+									invoke fm.vec3_add
+									t0 = mem64[stack + frame.t_a]
+									t0 <<= 2
+									t1 = mem64[stack + frame.deg_p]
+									a0 = mem32[t1 + t0]
+									a0 += 2
+									mem32[t1 + t0] = a0:32
+
+									// sum[b] += pa + pc; deg[b] += 2
+									t0 = mem64[stack + frame.t_b]
+									t1 = 24
+									t0 *= t1
+									t1 = mem64[stack + frame.buf_p]
+									t0 += t1
+									tmp = t0
+									a0 = tmp
+									a1 = tmp
+									addr_stack @a2, frame.e1
+									invoke fm.vec3_add
+									a0 = tmp
+									a1 = tmp
+									addr_stack @a2, frame.fn
+									invoke fm.vec3_add
+									t0 = mem64[stack + frame.t_b]
+									t0 <<= 2
+									t1 = mem64[stack + frame.deg_p]
+									a0 = mem32[t1 + t0]
+									a0 += 2
+									mem32[t1 + t0] = a0:32
+
+									// sum[c] += pa + pb; deg[c] += 2
+									t0 = mem64[stack + frame.t_c]
+									t1 = 24
+									t0 *= t1
+									t1 = mem64[stack + frame.buf_p]
+									t0 += t1
+									tmp = t0
+									a0 = tmp
+									a1 = tmp
+									addr_stack @a2, frame.e1
+									invoke fm.vec3_add
+									a0 = tmp
+									a1 = tmp
+									addr_stack @a2, frame.e2
+									invoke fm.vec3_add
+									t0 = mem64[stack + frame.t_c]
+									t0 <<= 2
+									t1 = mem64[stack + frame.deg_p]
+									a0 = mem32[t1 + t0]
+									a0 += 2
+									mem32[t1 + t0] = a0:32
+
+									idx += 1
+									t0 = mem64[stack + frame.tcnt]
+								end
+
+								// Blend each vertex toward neighbor average: pos = lerp(pos, sum/deg, factor)
+								idx = 0
+								t0 = mem64[stack + frame.vcnt]
+								while idx <u t0 do
+									t1 = idx
+									t1 <<= 2
+									a0 = mem64[stack + frame.deg_p]
+									a0 = mem32[a0 + t1]
+									if a0 >u 0 then
+										invoke fm.from_i64
+										mem64[stack + frame.ftmp0] = r0 // deg_f64
+
+										t1 = 24
+										tmp = idx
+										tmp *= t1
+										t1 = mem64[stack + frame.buf_p]
+										tmp += t1
+										off_v = idx
+										off_v <<= 3
+
+										// X
+										a0 = mem64[tmp + 0]
+										a1 = mem64[stack + frame.ftmp0]
+										invoke fm.div
+										a1 = r0
+										t1 = mem64[stack + frame.vx_p]
+										a0 = mem64[t1 + off_v]
+										a2 = mem64[stack + frame.p0]
+										invoke fm.lerp
+										t1 = mem64[stack + frame.vx_p]
+										mem64[t1 + off_v] = r0
+
+										// Y
+										a0 = mem64[tmp + 8]
+										a1 = mem64[stack + frame.ftmp0]
+										invoke fm.div
+										a1 = r0
+										t1 = mem64[stack + frame.vy_p]
+										a0 = mem64[t1 + off_v]
+										a2 = mem64[stack + frame.p0]
+										invoke fm.lerp
+										t1 = mem64[stack + frame.vy_p]
+										mem64[t1 + off_v] = r0
+
+										// Z
+										a0 = mem64[tmp + 16]
+										a1 = mem64[stack + frame.ftmp0]
+										invoke fm.div
+										a1 = r0
+										t1 = mem64[stack + frame.vz_p]
+										a0 = mem64[t1 + off_v]
+										a2 = mem64[stack + frame.p0]
+										invoke fm.lerp
+										t1 = mem64[stack + frame.vz_p]
+										mem64[t1 + off_v] = r0
+									end
+									idx += 1
+									t0 = mem64[stack + frame.vcnt]
+								end
+
+								a0 = mem64[stack + frame.buf_p]
+								a1 = mem64[stack + frame.buf_sz]
+								invoke vm.free
+								r0 = abi0.REGI_OK
+							end
+						end
 				end
 			end
 		end

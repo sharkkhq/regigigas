@@ -60,9 +60,10 @@ end
 VOP_COUNT           = 35
 
 // ---- Fluid Grid Limits & IEEE-754 f64 Constants ----
-FLUID_MAX_DIM       = 16
+FLUID_MAX_DIM       = 64
 FV_F64_ZERO         = 0x0000000000000000
 FV_F64_DEFAULT_DT   = 0x3FB999999999999A    // 0.1
+FV_F64_QUARTER      = 0x3FD0000000000000    // 0.25
 FV_F64_HALF         = 0x3FE0000000000000    // 0.5
 FV_F64_ONE          = 0x3FF0000000000000    // 1.0
 FV_F64_TWO          = 0x4000000000000000    // 2.0
@@ -74,9 +75,9 @@ FV_F64_EPS          = 0x3D719799812DEA11    // 1e-12
 
 // ---- FluidGrid Descriptor (96 bytes) ----
 struct FluidGrid, layout=c
-	nx:        u32                          // +0   grid cells X (1..16)
-	ny:        u32                          // +4   grid cells Y (1..16)
-	nz:        u32                          // +8   grid cells Z (1..16)
+	nx:        u32                          // +0   grid cells X (1..64)
+	ny:        u32                          // +4   grid cells Y (1..64)
+	nz:        u32                          // +8   grid cells Z (1..64)
 	_pad0:     u32                          // +12
 	dens:      u64                          // +16  *u64[N] f64 smoke/liquid density field
 	dens_tmp:  u64                          // +24  *u64[N] scratch
@@ -99,6 +100,24 @@ contract vol_op_count
 	outputs   abi.ret0
 	clobbers  flags
 	stack_max 0
+	stack_net 0
+end
+
+// fluid_init_dynamic(arg0=*FluidGrid g, arg1=nx, arg2=ny, arg3=nz, arg4=cell_size_f64) -> ret0=REGI_OK|err
+contract init_dynamic
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 256
+	stack_net 0
+end
+
+// fluid_destroy_dynamic(arg0=*FluidGrid g)
+contract destroy_dynamic
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
 	stack_net 0
 end
 
@@ -260,25 +279,40 @@ vol_op_count:
 		ret
 	end
 
-// ---- Public: fluid_init(arg0=*FluidGrid g, arg1=n_dim, arg2=cell_size_f64) -> REGI_OK|err ----
+// ---- Public: fluid_init_dynamic(arg0=*FluidGrid g, arg1=nx, arg2=ny, arg3=nz, arg4=cell_size_f64) -> REGI_OK|err ----
 align 4
-init:
+init_dynamic:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(arr_bytes: u64, map_sz: u64), align 16
-			let g @ abi.s0, ndim @ abi.s1, csz @ abi.s2, base_p @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ny_v: u64, nz_v: u64, arr_bytes: u64, map_sz: u64), align 16
+			let g @ abi.s0, nx_v @ abi.s1, csz @ abi.s2, base_p @ abi.s3
 			g = a0
-			ndim = a1
-			csz = a2
+			nx_v = a1
+			mem64[stack + frame.ny_v] = a2
+			mem64[stack + frame.nz_v] = a3
+			csz = a4
 
+			t0 = 0
 			if g == 0 then
-				r0 = abi0.REGI_ERR_INVAL
-			elseif ndim == 0 then
-				r0 = abi0.REGI_ERR_INVAL
-			elseif ndim >u FLUID_MAX_DIM then
+				t0 = 1
+			elseif nx_v == 0 then
+				t0 = 1
+			elseif nx_v >u FLUID_MAX_DIM then
+				t0 = 1
+			elseif a2 == 0 then
+				t0 = 1
+			elseif a2 >u FLUID_MAX_DIM then
+				t0 = 1
+			elseif a3 == 0 then
+				t0 = 1
+			elseif a3 >u FLUID_MAX_DIM then
+				t0 = 1
+			end
+
+			if t0 ~= 0 then
 				r0 = abi0.REGI_ERR_INVAL
 			else
 				a0 = csz
@@ -292,10 +326,12 @@ init:
 					a1 = FluidGrid.SIZE
 					invoke mem.zero
 
-					// arr_bytes = ndim^3 * 8; total = arr_bytes * 7; align to 4096
-					t0 = ndim
-					t0 *= ndim
-					t0 *= ndim
+					// arr_bytes = nx * ny * nz * 8; total = arr_bytes * 7; align to 4096
+					t0 = nx_v
+					t1 = mem64[stack + frame.ny_v]
+					t0 *= t1
+					t1 = mem64[stack + frame.nz_v]
+					t0 *= t1
 					t0 <<= 3
 					mem64[stack + frame.arr_bytes] = t0
 
@@ -317,9 +353,11 @@ init:
 						a1 = mem64[stack + frame.map_sz]
 						invoke mem.zero
 
-						mem32[g + FluidGrid.nx] = ndim:32
-						mem32[g + FluidGrid.ny] = ndim:32
-						mem32[g + FluidGrid.nz] = ndim:32
+						mem32[g + FluidGrid.nx] = nx_v:32
+						t0 = mem64[stack + frame.ny_v]
+						mem32[g + FluidGrid.ny] = t0:32
+						t0 = mem64[stack + frame.nz_v]
+						mem32[g + FluidGrid.nz] = t0:32
 						mem64[g + FluidGrid.buf_ptr] = base_p
 						t0 = mem64[stack + frame.map_sz]
 						mem64[g + FluidGrid.buf_sz] = t0
@@ -347,6 +385,24 @@ init:
 			end
 		end
 		ret
+	end
+
+// ---- Public: fluid_init(arg0=*FluidGrid g, arg1=n_dim, arg2=cell_size_f64) -> REGI_OK|err ----
+align 4
+init:
+	do
+		let a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		a4 = a2
+		a2 = a1
+		a3 = a1
+		tail_invoke init_dynamic
+	end
+
+// ---- Public: fluid_destroy_dynamic(arg0=*FluidGrid g) ----
+align 4
+destroy_dynamic:
+	do
+		tail_invoke free
 	end
 
 // ---- Public: fluid_free(arg0=*FluidGrid g) ----
@@ -475,7 +531,16 @@ _fv_sample_trilinear:
 			nz = mem32[g + FluidGrid.nz]
 			t0 = a4
 
+			t1 = 0
 			if nx <u 2 then
+				t1 = 1
+			elseif ny <u 2 then
+				t1 = 1
+			elseif nz <u 2 then
+				t1 = 1
+			end
+
+			if t1 ~= 0 then
 				r0 = mem64[t0]
 			else
 				// stride_y = nx * 8, stride_z = nx * ny * 8
@@ -1934,7 +1999,7 @@ vol_apply_op:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(param_v: u64, n_cells: u64, arr_bytes: u64, idx: u64, off_b: u64, ix: u64, iy: u64, iz: u64, nx: u64, ny: u64, nz: u64, sy: u64, sz: u64, acc: u64, tmp_v: u64, two_dx: u64, dx2: u64, gx: u64, gy: u64, gz: u64, ok_flag: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(param_v: u64, n_cells: u64, arr_bytes: u64, idx: u64, off_b: u64, ix: u64, iy: u64, iz: u64, nx: u64, ny: u64, nz: u64, sy: u64, sz: u64, acc: u64, tmp_v: u64, two_dx: u64, dx2: u64, gx: u64, gy: u64, gz: u64, ok_flag: u64, bv: u64, si: u64, sj: u64, med: u64[7]), align 16
 			let dst @ abi.s0, src_b @ abi.s1, kind @ abi.s2, d_ptr @ abi.s3
 			dst = a0
 			src_b = a1
@@ -2075,7 +2140,7 @@ vol_apply_op:
 										t0 <<= 3
 										mem64[stack + frame.off_b] = t0
 
-										// Sub-dispatch stencil: 0=DILATE/ERODE, 1=GRADIENT, 2=CURL, 3=6-neighbor sum
+										// Sub-dispatch stencil: 0=DILATE/ERODE, 1=GRADIENT, 2=CURL, 3=6-neighbor sum, 4=SMOOTH_MEDIAN
 										a1 = 3
 										match kind
 											when VolOp.DILATE, VolOp.ERODE then
@@ -2084,6 +2149,8 @@ vol_apply_op:
 												a1 = 1
 											when VolOp.CURL then
 												a1 = 2
+											when VolOp.SMOOTH_MEDIAN then
+												a1 = 4
 										end
 
 										match a1
@@ -2416,9 +2483,122 @@ vol_apply_op:
 												t0 = mem64[dst + FluidGrid.dens_tmp]
 												t1 = mem64[stack + frame.off_b]
 												mem64[t0 + t1] = a0
+											when 4 then
+												// Exact 7-point 3D stencil median: gather (center, -X, +X, -Y, +Y, -Z, +Z) and sort!
+												addr_stack @a2, frame.med
+												t0 = mem64[stack + frame.off_b]
+												a0 = mem64[d_ptr + t0]
+												mem64[a2 + 0] = a0
+												mem64[a2 + 8] = a0
+												mem64[a2 + 16] = a0
+												mem64[a2 + 24] = a0
+												mem64[a2 + 32] = a0
+												mem64[a2 + 40] = a0
+												mem64[a2 + 48] = a0
+
+												// -X -> med[1]
+												t1 = mem64[stack + frame.ix]
+												if t1 >u 0 then
+													t0 = mem64[stack + frame.off_b]
+													t0 -= 8
+													a0 = mem64[d_ptr + t0]
+													mem64[a2 + 8] = a0
+												end
+												// +X -> med[2]
+												t1 = mem64[stack + frame.ix]
+												t1 += 1
+												a3 = mem64[stack + frame.nx]
+												if t1 <u a3 then
+													t0 = mem64[stack + frame.off_b]
+													t0 += 8
+													a0 = mem64[d_ptr + t0]
+													mem64[a2 + 16] = a0
+												end
+												// -Y -> med[3]
+												t1 = mem64[stack + frame.iy]
+												if t1 >u 0 then
+													t0 = mem64[stack + frame.off_b]
+													a3 = mem64[stack + frame.sy]
+													t0 -= a3
+													a0 = mem64[d_ptr + t0]
+													mem64[a2 + 24] = a0
+												end
+												// +Y -> med[4]
+												t1 = mem64[stack + frame.iy]
+												t1 += 1
+												a3 = mem64[stack + frame.ny]
+												if t1 <u a3 then
+													t0 = mem64[stack + frame.off_b]
+													a3 = mem64[stack + frame.sy]
+													t0 += a3
+													a0 = mem64[d_ptr + t0]
+													mem64[a2 + 32] = a0
+												end
+												// -Z -> med[5]
+												t1 = mem64[stack + frame.iz]
+												if t1 >u 0 then
+													t0 = mem64[stack + frame.off_b]
+													a3 = mem64[stack + frame.sz]
+													t0 -= a3
+													a0 = mem64[d_ptr + t0]
+													mem64[a2 + 40] = a0
+												end
+												// +Z -> med[6]
+												t1 = mem64[stack + frame.iz]
+												t1 += 1
+												a3 = mem64[stack + frame.nz]
+												if t1 <u a3 then
+													t0 = mem64[stack + frame.off_b]
+													a3 = mem64[stack + frame.sz]
+													t0 += a3
+													a0 = mem64[d_ptr + t0]
+													mem64[a2 + 48] = a0
+												end
+
+												// Insertion sort 7 f64 values in ascending order
+												t0 = 1
+												mem64[stack + frame.si] = t0
+												while t0 <u 7 do
+													mem64[stack + frame.sj] = t0
+													while t0 >u 0 do
+														t1 = t0
+														t1 -= 1
+														t0 <<= 3
+														t1 <<= 3
+														addr_stack @a2, frame.med
+														a0 = mem64[a2 + t1]
+														a1 = mem64[a2 + t0]
+														invoke fm.cmp_gt
+														if r0 == 0 then
+															break
+														end
+														t0 = mem64[stack + frame.sj]
+														t1 = t0
+														t1 -= 1
+														t0 <<= 3
+														t1 <<= 3
+														addr_stack @a2, frame.med
+														a0 = mem64[a2 + t1]
+														a1 = mem64[a2 + t0]
+														mem64[a2 + t1] = a1
+														mem64[a2 + t0] = a0
+														t0 = mem64[stack + frame.sj]
+														t0 -= 1
+														mem64[stack + frame.sj] = t0
+													end
+													t0 = mem64[stack + frame.si]
+													t0 += 1
+													mem64[stack + frame.si] = t0
+												end
+
+												addr_stack @a2, frame.med
+												a0 = mem64[a2 + 24]                 // exact median = sorted[3]
+												t0 = mem64[dst + FluidGrid.dens_tmp]
+												t1 = mem64[stack + frame.off_b]
+												mem64[t0 + t1] = a0
 											else
 												// 6-neighbor sum (boundary-clamped to center cell)
-												// Used by SMOOTH_MEAN, BLUR, SMOOTH_MEDIAN, SMOOTH_GAUSS, LAPLACIAN, CURVATURE
+												// Used by SMOOTH_MEAN, BLUR, SMOOTH_GAUSS, LAPLACIAN, CURVATURE
 												t0 = mem64[stack + frame.off_b]
 												a0 = mem64[d_ptr + t0]
 												mem64[stack + frame.tmp_v] = a0
@@ -2612,11 +2792,57 @@ vol_apply_op:
 										invoke fm.sub
 									when VolOp.MUL then
 										invoke fm.mul
-									when VolOp.MIN, VolOp.CSG_UNION, VolOp.SDF_FILLET then
+									when VolOp.MIN, VolOp.CSG_UNION then
 										invoke fm.min
-									when VolOp.MAX, VolOp.CSG_INTERSECT, VolOp.TOPO_BOOL then
+									when VolOp.SDF_FILLET then
+										// Polynomial smooth-min: smin(a, b, k) = min(a, b) - h^2 * k * 0.25, h = max(k - |a - b|, 0) / k
+										mem64[stack + frame.bv] = a1
+										a0 = mem64[stack + frame.param_v]
+										movi @a1, FV_F64_EPS
+										invoke fm.cmp_le
+										if r0 ~= 0 then
+											a0 = mem64[stack + frame.tmp_v]
+											a1 = mem64[stack + frame.bv]
+											invoke fm.min
+										else
+											// diff = |a - b|
+											a0 = mem64[stack + frame.tmp_v]
+											a1 = mem64[stack + frame.bv]
+											invoke fm.sub
+											a0 := r0
+											invoke fm.abs
+											// h = max(k - diff, 0) / k
+											a1 = r0
+											a0 = mem64[stack + frame.param_v]
+											invoke fm.sub
+											a0 := r0
+											a1 = FV_F64_ZERO
+											invoke fm.max
+											a0 := r0
+											a1 = mem64[stack + frame.param_v]
+											invoke fm.div
+											// term = h * h * k * 0.25
+											a0 := r0
+											a1 = r0
+											invoke fm.mul
+											a0 := r0
+											a1 = mem64[stack + frame.param_v]
+											invoke fm.mul
+											a0 := r0
+											movi @a1, FV_F64_QUARTER
+											invoke fm.mul
+											mem64[stack + frame.acc] = r0
+											// min(a, b) - term
+											a0 = mem64[stack + frame.tmp_v]
+											a1 = mem64[stack + frame.bv]
+											invoke fm.min
+											a0 := r0
+											a1 = mem64[stack + frame.acc]
+											invoke fm.sub
+										end
+									when VolOp.MAX, VolOp.CSG_INTERSECT then
 										invoke fm.max
-									when VolOp.CSG_DIFF then
+									when VolOp.CSG_DIFF, VolOp.TOPO_BOOL then
 										a0 = a1
 										invoke fm.neg
 										a1 = r0

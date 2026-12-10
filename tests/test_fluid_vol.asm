@@ -523,6 +523,167 @@ run_tests:
 				end
 			end
 
+			// ---- Test 7: Dynamic 24x24x24 (> 16^3!) Fluid Grid Allocation & Buoyant Step ----
+			t0 = mem64[stack + frame.error_code]
+			if t0 == 0 then
+				a0 = g1
+				a1 = 24
+				a2 = 24
+				a3 = 24
+				movi @a4, 0x3FD0000000000000    // dx = 0.25
+				invoke fv.init_dynamic
+				if r0 ~= abi0.REGI_OK then
+					t0 = 25
+					mem64[stack + frame.error_code] = t0
+				else
+					a0 = g1
+					a1 = 12
+					a2 = 12
+					a3 = 4
+					movi @a4, 0x4000000000000000 // dens = 2.0
+					invoke fv.add_source
+
+					a0 = g1
+					movi @a1, 0x3FB999999999999A // dt = 0.1
+					movi @a2, 0x4008000000000000 // buoyancy = 3.0
+					a3 = 8
+					invoke fv.step_gas
+
+					a0 = g1
+					movi @a1, 0x3FB999999999999A
+					movi @a2, 0x4008000000000000
+					a3 = 8
+					invoke fv.step_gas
+
+					a0 = g1
+					a1 = 12
+					a2 = 12
+					a3 = 5
+					invoke fv.get_density
+					a0 := r0
+					a1 = 0
+					invoke fm.cmp_gt
+					if r0 == 0 then
+						t0 = 26
+						mem64[stack + frame.error_code] = t0
+					end
+
+					a0 = g1
+					invoke fv.destroy_dynamic
+				end
+			end
+
+			// ---- Test 8: True SMOOTH_MEDIAN Outlier Rejection, Smooth-Min SDF_FILLET, & CSG Diff TOPO_BOOL ----
+			t0 = mem64[stack + frame.error_code]
+			if t0 == 0 then
+				a0 = g1
+				a1 = 8
+				movi @a2, 0x3FE0000000000000
+				invoke fv.init
+				a0 = g2
+				a1 = 8
+				movi @a2, 0x3FE0000000000000
+				invoke fv.init
+
+				// 8a. Fill g1 with 1.0, add +99.0 spike at (4,4,4) -> 100.0; SMOOTH_MEDIAN must reject outlier back to exact 1.0!
+				a0 = g1
+				a1 = 0
+				a2 = fv.VolOp.WRITE
+				movi @a3, fv.FV_F64_ONE
+				invoke fv.vol_apply_op
+				a0 = g1
+				a1 = 4
+				a2 = 4
+				a3 = 4
+				movi @a4, 0x4058C00000000000    // 99.0
+				invoke fv.add_source
+
+				a0 = g1
+				a1 = 0
+				a2 = fv.VolOp.SMOOTH_MEDIAN
+				a3 = 0
+				invoke fv.vol_apply_op
+				a0 = g1
+				a1 = 4
+				a2 = 4
+				a3 = 4
+				invoke fv.get_density
+				movi @t1, fv.FV_F64_ONE
+				if r0 ~= t1 then
+					t0 = 27
+					mem64[stack + frame.error_code] = t0
+				end
+
+				// 8b. SDF_FILLET: smin(1.0, 1.0, k=0.5) == 0.875 (0x3FEC000000000000) < hard min 1.0!
+				t0 = mem64[stack + frame.error_code]
+				if t0 == 0 then
+					a0 = g1
+					a1 = 0
+					a2 = fv.VolOp.WRITE
+					movi @a3, fv.FV_F64_ONE
+					invoke fv.vol_apply_op
+					a0 = g2
+					a1 = 0
+					a2 = fv.VolOp.WRITE
+					movi @a3, fv.FV_F64_ONE
+					invoke fv.vol_apply_op
+
+					a0 = g1
+					a1 = g2
+					a2 = fv.VolOp.SDF_FILLET
+					movi @a3, fv.FV_F64_HALF    // k = 0.5
+					invoke fv.vol_apply_op
+
+					a0 = g1
+					a1 = 4
+					a2 = 4
+					a3 = 4
+					invoke fv.get_density
+					movi @t1, 0x3FEC000000000000 // exact 0.875
+					if r0 ~= t1 then
+						t0 = 28
+						mem64[stack + frame.error_code] = t0
+					end
+				end
+
+				// 8c. TOPO_BOOL: CSG diff max(-0.5, -(-2.0)) == +2.0 (0x4000000000000000)
+				t0 = mem64[stack + frame.error_code]
+				if t0 == 0 then
+					a0 = g1
+					a1 = 0
+					a2 = fv.VolOp.WRITE
+					movi @a3, 0xBFE0000000000000 // -0.5
+					invoke fv.vol_apply_op
+					a0 = g2
+					a1 = 0
+					a2 = fv.VolOp.WRITE
+					movi @a3, 0xC000000000000000 // -2.0
+					invoke fv.vol_apply_op
+
+					a0 = g1
+					a1 = g2
+					a2 = fv.VolOp.TOPO_BOOL
+					a3 = 0
+					invoke fv.vol_apply_op
+
+					a0 = g1
+					a1 = 4
+					a2 = 4
+					a3 = 4
+					invoke fv.get_density
+					movi @t1, 0x4000000000000000 // exact +2.0
+					if r0 ~= t1 then
+						t0 = 29
+						mem64[stack + frame.error_code] = t0
+					end
+				end
+
+				a0 = g1
+				invoke fv.free
+				a0 = g2
+				invoke fv.free
+			end
+
 			t0 = mem64[stack + frame.error_code]
 			if t0 == 0 then
 				a0 = 1

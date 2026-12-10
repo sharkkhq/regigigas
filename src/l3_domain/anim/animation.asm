@@ -148,6 +148,26 @@ struct Keyframe, layout=c
 	end
 	assert NlaStrip.SIZE == 64
 
+	// ---- Blender 5.4 Slotted Actions (Action -> Slot -> Channelbag) ----
+	struct ActionSlot, layout=c
+		slot_id:     u32                    // +0   unique slot identifier
+		target_kind: u32                    // +4   abi0.Kind.* (OBJECT, ARMATURE, CAMERA, MATERIAL, ...)
+		curve_start: u32                    // +8   start index in SlottedAction.curves_ptr
+		curve_count: u32                    // +12  number of FCurves bound to this slot
+		name:        u8[16]                 // +16..31 NUL-padded slot label
+	end
+	assert ActionSlot.SIZE == 32
+
+	struct SlottedAction, layout=c
+		slots_ptr:   u64                    // +0   *ActionSlot[slot_count]
+		curves_ptr:  u64                    // +8   *FCurve[curve_count]
+		slot_count:  u32                    // +16
+		curve_count: u32                    // +20
+		flags:       u32                    // +24
+		_pad:        u32                    // +28
+	end
+	assert SlottedAction.SIZE == 32
+
 	// ---- Portable Contracts ----
 
 	contract _bounce_out
@@ -248,6 +268,16 @@ struct Keyframe, layout=c
 		outputs   abi.ret0, abi.ret1
 		clobbers  abi.volatile, flags
 		stack_max 512
+		stack_net 0
+	end
+
+	// action_eval_slot(arg0=*SlottedAction, arg1=slot_id, arg2=frame_f64, arg3=*f64 out_vals, arg4=max_out)
+	//   -> ret0=written_count
+	contract action_eval_slot
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 1600
 		stack_net 0
 	end
 
@@ -2005,6 +2035,100 @@ struct Keyframe, layout=c
 						r1 = abi0.REGI_OK
 					end
 				end
+			end
+			ret
+		end
+
+	// ---- 10. Blender 5.4 Slotted Action Evaluator (Action -> Slot -> Channelbag) ----
+	// action_eval_slot(arg0=*SlottedAction, arg1=slot_id, arg2=frame_f64, arg3=*f64 out_vals, arg4=max_out)
+	//   -> ret0=written_count
+	align 4
+	action_eval_slot:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+			let r0 @ abi.ret0
+			let t0 @ abi.t0, t1 @ abi.t1
+
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(outp: u64, maxo: u64, cptr: u64, ctot: u64, cstart: u64, ccnt: u64, written: u64), align 16
+				let act @ abi.s0, sid @ abi.s1, frm @ abi.s2, idx @ abi.s3, sptr @ abi.s4
+				act = a0
+				sid = a1
+				frm = a2
+				mem64[stack + frame.outp] = a3
+				mem64[stack + frame.maxo] = a4
+				t0 = 0
+				mem64[stack + frame.written] = t0
+
+				if act ~= 0 then
+					if a3 ~= 0 then
+						if a4 >u 0 then
+							sptr = mem64[act + SlottedAction.slots_ptr]
+							t0 = mem64[act + SlottedAction.curves_ptr]
+							mem64[stack + frame.cptr] = t0
+							t1 = mem32[act + SlottedAction.curve_count]
+							mem64[stack + frame.ctot] = t1
+
+							if sptr ~= 0 then
+								if t0 ~= 0 then
+									if t1 >u 0 then
+										a0 = mem32[act + SlottedAction.slot_count]
+										idx = 0
+										while idx <u a0 do
+											t0 = idx
+											t0 <<= 5                        // * 32 B (ActionSlot.SIZE)
+											t0 += sptr
+											t1 = mem32[t0 + ActionSlot.slot_id]
+											if t1 == sid then
+												a1 = mem32[t0 + ActionSlot.curve_start]
+												a2 = mem32[t0 + ActionSlot.curve_count]
+												mem64[stack + frame.cstart] = a1
+												t1 = mem64[stack + frame.ctot]
+												if a1 <u t1 then
+													t1 -= a1                // remaining curves available
+													if a2 >u t1 then
+														a2 = t1
+													end
+													t1 = mem64[stack + frame.maxo]
+													if a2 >u t1 then
+														a2 = t1
+													end
+													mem64[stack + frame.ccnt] = a2
+
+													idx = 0
+													while idx <u a2 do
+														t0 = mem64[stack + frame.cstart]
+														t0 += idx
+														// offset = t0 * 48 = (t0 << 4) + (t0 << 5)
+														t1 = t0
+														t0 <<= 4
+														t1 <<= 5
+														t0 += t1
+														a0 = mem64[stack + frame.cptr]
+														a0 += t0
+														a1 = frm
+														invoke fcurve_eval
+														t0 = idx
+														t0 <<= 3
+														t1 = mem64[stack + frame.outp]
+														mem64[t1 + t0] = r0
+
+														idx += 1
+														a2 = mem64[stack + frame.ccnt]
+													end
+													mem64[stack + frame.written] = a2
+												end
+												break
+											end
+											idx += 1
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+
+				r0 = mem64[stack + frame.written]
 			end
 			ret
 		end

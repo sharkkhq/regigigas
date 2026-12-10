@@ -417,14 +417,221 @@ run_tests:
 																														if r0 == 0 then
 																															r0 = 29
 																														else
+																															// ---- 8. Track 8C: eval_mesh_field (Z-wave + normal displace) & geo_scatter_instances (10-box WT=1!) ----
 																															a0 = msh
 																															invoke em.free
-																															a0 = 1
-																															addr @a1, s_pass
-																															addr @a2, s_pass_end
-																															a2 -= a1
-																															invoke linux.write_all
-																															r0 = 0
+
+																															// 8a. Z-wave displacement: dz = 0.5 * sin(x) on box(2,2,2) -> bbox_max_z > 1.4, WT=1
+																															a0 = grp
+																															a1 = ng.Domain.GEO
+																															invoke ng.init
+																															// Node 0: INPUT x (p0=0)
+																															a0 = grp
+																															a1 = ng.NodeOp.INPUT
+																															a2 = 0
+																															a3 = 0
+																															invoke ng.add_node
+																															// Node 1: SIN(0)
+																															a0 = grp
+																															a1 = ng.NodeOp.SIN
+																															a2 = 0
+																															a3 = 0
+																															invoke ng.add_node
+																															// Node 2: CONST 0.5
+																															a0 = grp
+																															a1 = ng.NodeOp.CONST
+																															movi @a2, 0x3FE0000000000000
+																															a3 = 0
+																															invoke ng.add_node
+																															// Node 3: MUL(1, 2)
+																															a0 = grp
+																															a1 = ng.NodeOp.MUL
+																															a2 = 0
+																															a3 = 0
+																															invoke ng.add_node
+																															// Node 4: OUTPUT(3)
+																															a0 = grp
+																															a1 = ng.NodeOp.OUTPUT
+																															a2 = 0
+																															a3 = 0
+																															invoke ng.add_node
+																															a0 = grp
+																															a1 = 0
+																															a2 = 1
+																															a3 = 0
+																															invoke ng.link
+																															a0 = grp
+																															a1 = 1
+																															a2 = 3
+																															a3 = 0
+																															invoke ng.link
+																															a0 = grp
+																															a1 = 2
+																															a2 = 3
+																															a3 = 1
+																															invoke ng.link
+																															a0 = grp
+																															a1 = 3
+																															a2 = 4
+																															a3 = 0
+																															invoke ng.link
+
+																															a0 = msh
+																															movi @a1, 0x4000000000000000
+																															movi @a2, 0x4000000000000000
+																															movi @a3, 0x4000000000000000
+																															invoke em.make_box
+																															a0 = grp
+																															a1 = msh
+																															a2 = 2                   // axis_mode = Z
+																															invoke ng.eval_mesh_field
+																															if r0 ~= 0 then
+																																r0 = 30
+																															else
+																																a0 = msh
+																																addr_stack @a1, frame.inv
+																																invoke em.compute_invariants
+																																addr_stack @a0, frame.inv
+																																t0 = mem32[a0 + abi0.MeshInvariants.watertight]
+																																if t0 ~= 1 then
+																																	r0 = 31
+																																else
+																																	a0 = mem64[a0 + abi0.MeshInvariants.bbox_max_z]
+																																	movi @a1, 0x3FF6666666666666 // 1.4
+																																	invoke fm.cmp_gt
+																																	if r0 == 0 then
+																																		r0 = 32
+																																	else
+																																		// 8b. Normal displace (mode=3) with INPUT(p0=3 -> hypot(x,y)) * 0.25 on box(2,2,2) -> vol > 8.0, WT=1
+																																		a0 = msh
+																																		invoke em.free
+																																		a0 = grp
+																																		a1 = ng.Domain.GEO
+																																		invoke ng.init
+																																		a0 = grp
+																																		a1 = ng.NodeOp.INPUT
+																																		a2 = 3           // hypot(x, y)
+																																		a3 = 0
+																																		invoke ng.add_node
+																																		a0 = grp
+																																		a1 = ng.NodeOp.CONST
+																																		movi @a2, 0x3FD0000000000000 // 0.25
+																																		a3 = 0
+																																		invoke ng.add_node
+																																		a0 = grp
+																																		a1 = ng.NodeOp.MUL
+																																		a2 = 0
+																																		a3 = 0
+																																		invoke ng.add_node
+																																		a0 = grp
+																																		a1 = 0
+																																		a2 = 2
+																																		a3 = 0
+																																		invoke ng.link
+																																		a0 = grp
+																																		a1 = 1
+																																		a2 = 2
+																																		a3 = 1
+																																		invoke ng.link
+
+																																		a0 = msh
+																																		movi @a1, 0x4000000000000000
+																																		movi @a2, 0x4000000000000000
+																																		movi @a3, 0x4000000000000000
+																																		invoke em.make_box
+																																		a0 = grp
+																																		a1 = msh
+																																		a2 = 3           // axis_mode = normal_displace
+																																		invoke ng.eval_mesh_field
+																																		if r0 ~= 0 then
+																																			r0 = 33
+																																		else
+																																			a0 = msh
+																																			addr_stack @a1, frame.inv
+																																			invoke em.compute_invariants
+																																			addr_stack @a0, frame.inv
+																																			t0 = mem32[a0 + abi0.MeshInvariants.watertight]
+																																			if t0 ~= 1 then
+																																				r0 = 34
+																																			else
+																																				a0 = mem64[a0 + abi0.MeshInvariants.volume]
+																																				movi @a1, 0x4020000000000000 // 8.0
+																																				invoke fm.cmp_gt
+																																				if r0 == 0 then
+																																					r0 = 35
+																																				else
+																																					// 8c. geo_scatter_instances: 10 watertight boxes scattered on 4x4x4 box -> WT=1, NM=0, B=0, 120 tris, 10 comps!
+																																					a0 = msh
+																																					invoke em.free
+																																					a0 = msh
+																																					movi @a1, 0x4010000000000000 // 4.0
+																																					movi @a2, 0x4010000000000000
+																																					movi @a3, 0x4010000000000000
+																																					invoke em.make_box
+
+																																					addr @a0, g_inst
+																																					movi @a1, 0x3FC999999999999A // 0.2
+																																					movi @a2, 0x3FC999999999999A
+																																					movi @a3, 0x3FC999999999999A
+																																					invoke em.make_box
+
+																																					a0 = msh
+																																					addr @a1, g_inst
+																																					a2 = 10
+																																					a3 = 42
+																																					addr @a4, g_out
+																																					invoke ng.geo_scatter_instances
+																																					if r0 ~= 0 then
+																																						r0 = 36
+																																					else
+																																						addr @a0, g_out
+																																						addr_stack @a1, frame.inv
+																																						invoke em.compute_invariants
+																																						addr_stack @a0, frame.inv
+																																						t0 = mem32[a0 + abi0.MeshInvariants.watertight]
+																																						if t0 ~= 1 then
+																																							r0 = 37
+																																						else
+																																							t0 = mem32[a0 + abi0.MeshInvariants.nm_edges]
+																																							if t0 ~= 0 then
+																																								r0 = 38
+																																							else
+																																								t0 = mem32[a0 + abi0.MeshInvariants.b_edges]
+																																								if t0 ~= 0 then
+																																									r0 = 39
+																																								else
+																																									t0 = mem32[a0 + abi0.MeshInvariants.f_count]
+																																									if t0 ~= 120 then
+																																										r0 = 40
+																																									else
+																																										t0 = mem32[a0 + abi0.MeshInvariants.comps]
+																																										if t0 ~= 10 then
+																																											r0 = 41
+																																										else
+																																											a0 = msh
+																																											invoke em.free
+																																											addr @a0, g_inst
+																																											invoke em.free
+																																											addr @a0, g_out
+																																											invoke em.free
+																																											a0 = 1
+																																											addr @a1, s_pass
+																																											addr @a2, s_pass_end
+																																											a2 -= a1
+																																											invoke linux.write_all
+																																											r0 = 0
+																																										end
+																																									end
+																																								end
+																																							end
+																																						end
+																																					end
+																																				end
+																																			end
+																																		end
+																																	end
+																																end
+																															end
 																														end
 																													end
 																												end
@@ -493,5 +700,7 @@ region bss, address=rw_start
 g_ng:   reserve ng.NodeGraph, align=64
 g_eg:   reserve eg.EvalGraph, align=64
 g_mesh: reserve abi0.EditMesh, align=64
+g_inst: reserve abi0.EditMesh, align=64
+g_out:  reserve abi0.EditMesh, align=64
 mem_end:
 end
