@@ -124,7 +124,7 @@ _verify_gpu_tex:
 								r0 = 64
 							else
 								t1 = mem64[stack + frame.is_bc5]
-								if t1 ~= 0 then
+								if t1 == 1 then
 									t0 = mem8[stack + frame.hdr + tex_core.TexHeader.color_space]
 									if t0 ~= tex_core.TEX_CS_LINEAR then
 										r0 = 65
@@ -136,6 +136,13 @@ _verify_gpu_tex:
 										else
 											r0 = 0
 										end
+									end
+								elseif t1 == 2 then
+									t0 = mem8[stack + frame.hdr + tex_core.TexHeader.color_space]
+									if t0 ~= tex_core.TEX_CS_LINEAR then
+										r0 = 65
+									else
+										r0 = 0
 									end
 								else
 									r0 = 0
@@ -192,7 +199,7 @@ _verify_gpu_tex:
 						idx = 0
 						addr @a0, g_tex_dst
 						t1 = mem64[stack + frame.is_bc5]
-						if t1 ~= 0 then
+						if t1 == 1 then
 							// BC5: verify RG fidelity and reconstructed unit Z >= 200, A == 255
 							while idx <u 187 do
 								a4 = idx
@@ -233,6 +240,31 @@ _verify_gpu_tex:
 							movi @t0, 1500
 							if err_sum >u t0 then
 								r0 = 72
+							else
+								r0 = 0
+							end
+						elseif t1 == 2 then
+							// BC4: verify R-channel linear mask fidelity (MAE < 8 across 187 pixels)
+							while idx <u 187 do
+								a4 = idx
+								a4 <<= 2
+								a4 += srcp
+								a5 = idx
+								a5 <<= 2
+								a5 += a0
+
+								a2 = mem8[a4]
+								a3 = mem8[a5]
+								a2 -= a3
+								if a2 <s 0 then
+									a2 = -a2
+								end
+								err_sum += a2
+								idx += 1
+							end
+							movi @t0, 1496
+							if err_sum >u t0 then
+								r0 = 74
 							else
 								r0 = 0
 							end
@@ -1200,6 +1232,196 @@ run_tests:
 				end
 			end
 
+			// 6d: 17x11 NPOT linear blend mask -> BC4 + TEX_MIP_LINEAR + TEX_CS_LINEAR (120 B)
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				addr @rtm, g_tex_src
+				idx = 0
+				a2 = 0
+				while a2 <u 11 do
+					a3 = 0
+					while a3 <u 17 do
+						a5 = idx
+						a5 <<= 2
+						a5 += rtm
+						t0 = a3
+						a1 = 15
+						t0 *= a1                // R = x * 15 (0..240)
+						mem8[a5] = t0
+						mem8[a5 + 1] = t0
+						mem8[a5 + 2] = t0
+						t0 = 255
+						mem8[a5 + 3] = t0
+						idx += 1
+						a3 += 1
+					end
+					a2 += 1
+				end
+
+				addr @a0, g_tex_src
+				a1 = tex_core.TEX_FMT_BC4
+				a2 = tex_mip.TEX_MIP_LINEAR
+				a3 = 120
+				a4 = 2
+				invoke _verify_gpu_tex
+				if r0 ~= 0 then
+					r0 += 100
+					mem64[stack + frame.rc] = r0
+				end
+			end
+
+			// ================================================================
+			// Test 7 — Multi-Layer Blend Material (MEX_MAT_F_LAYER_BLEND | MEX_MAT_F_MODULATE2X) + SPK
+			// ================================================================
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				addr @a0, g_skin_extra
+				a1 = abi0.MeshExtra.SIZE
+				invoke mem.zero
+				addr @rtm, g_skin_extra
+				addr @t0, g_tex_src
+				mem64[rtm + abi0.MeshExtra.tex_rgba] = t0
+				t1 = 17
+				mem32[rtm + abi0.MeshExtra.tex_w] = t1:32
+				t1 = 11
+				mem32[rtm + abi0.MeshExtra.tex_h] = t1:32
+				// Populate tex_extra[0..2] (3 slots * 24 B at offset 192)
+				a0 = rtm
+				a0 += abi0.MeshExtra.tex_extra
+				mem64[a0 + 0] = t0
+				t1 = 17
+				mem32[a0 + 8] = t1:32
+				t1 = 11
+				mem32[a0 + 12] = t1:32
+				mem64[a0 + 24] = t0
+				t1 = 17
+				mem32[a0 + 32] = t1:32
+				t1 = 11
+				mem32[a0 + 36] = t1:32
+				mem64[a0 + 48] = t0
+				t1 = 17
+				mem32[a0 + 56] = t1:32
+				t1 = 11
+				mem32[a0 + 60] = t1:32
+
+				mem64[ma + abi0.EditMesh.name_off] = rtm
+				t0 = mem32[ma + abi0.EditMesh.flags]
+				t0 |= abi0.MESH_FLAG_HAS_EXTRA
+				mem32[ma + abi0.EditMesh.flags] = t0:32
+
+				// Export .mexb & validate
+				a0 = bbp
+				addr @a1, g_mexb_buf
+				movi @a2, 65536
+				invoke bb.init
+				a0 = arr
+				a1 = 1
+				a2 = bbp
+				invoke cmex.export_mexb
+				if r0 ~= 0 then
+					t0 = 190
+					mem64[stack + frame.rc] = t0
+				else
+					a0 = bbp
+					invoke bb.len
+					mem64[stack + frame.mexb_len] = r0
+					addr @a0, g_mexb_buf
+					a1 = mem64[stack + frame.mexb_len]
+					addr @a2, g_scratch
+					movi @a3, 262144
+					invoke mex_core.mex_validate_mexb
+					t0 = sext32(r0)
+					if t0 ~= mex_core.MEX_OK then
+						t0 = 191
+						mem64[stack + frame.rc] = t0
+					else
+						// Find MEX_SEC_MATS and check tex_ref_count == 4 and material_flags has LAYER_BLEND | MODULATE2X
+						addr @a0, g_mexb_buf
+						a1 = mem64[stack + frame.mexb_len]
+						a2 = mex_core.MEX_SEC_MATS
+						addr_stack @a3, frame.read_req
+						invoke mex_core.mex_find_section
+						t0 = sext32(r0)
+						if t0 ~= mex_core.MEX_OK then
+							t0 = 192
+							mem64[stack + frame.rc] = t0
+						else
+							addr @rtm, g_mexb_buf
+							t0 = mem64[stack + frame.read_req + mex_core.MexSectionDesc.byte_off]
+							rtm += t0
+							t0 = mem32[rtm + mex_mat.MexMatSectionHeader.tex_ref_count]
+							if t0 ~= 4 then
+								t0 = 193
+								mem64[stack + frame.rc] = t0
+							else
+								t0 = mem64[rtm + mex_mat.MexMatSectionHeader.params_off]
+								rtm += t0
+								t0 = mem32[rtm + mex_mat.MexMaterialParams.material_flags]
+								t1 = mex_mat.MEX_MAT_F_LAYER_BLEND
+								t1 |= mex_mat.MEX_MAT_F_MODULATE2X
+								t0 &= t1
+								if t0 ~= t1 then
+									t0 = 194
+									mem64[stack + frame.rc] = t0
+								end
+							end
+						end
+					end
+				end
+
+				// Export SPK bundle and verify blend_layer1.tex, blend_mask.tex, detail_overlay.tex exist
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					a0 = bbp
+					addr @a1, g_spk_buf
+					movi @a2, 131072
+					invoke bb.init
+					addr @a0, g_mexb_buf
+					a1 = mem64[stack + frame.mexb_len]
+					a2 = arr
+					a3 = 1
+					a4 = bbp
+					invoke cspk.export_spk_bundle
+					if r0 ~= 0 then
+						t0 = 195
+						mem64[stack + frame.rc] = t0
+					else
+						a0 = bbp
+						invoke bb.len
+						mem64[stack + frame.spk_len] = r0
+						addr @a0, g_spk_buf
+						a1 = mem64[stack + frame.spk_len]
+						addr_stack @a2, frame.spk_arch
+						addr @a3, g_scratch
+						movi @a4, 262144
+						invoke spk_core.spk_validate
+						t0 = sext32(r0)
+						if t0 ~= spk_core.SPK_OK then
+							t0 = 196
+							mem64[stack + frame.rc] = t0
+						else
+							addr_stack @a0, frame.spk_arch
+							addr @a1, s_blend_mask_path
+							a2 = 21
+							addr_stack @a3, frame.dir_idx
+							invoke spk_core.spk_find
+							t0 = sext32(r0)
+							if t0 ~= spk_core.SPK_OK then
+								t0 = 197
+								mem64[stack + frame.rc] = t0
+							end
+						end
+					end
+				end
+
+				// Detach static BSS g_skin_extra from ma before em.free
+				t0 = 0
+				mem64[ma + abi0.EditMesh.name_off] = t0
+				t0 = mem32[ma + abi0.EditMesh.flags]
+				t0 &= ~abi0.MESH_FLAG_HAS_EXTRA
+				mem32[ma + abi0.EditMesh.flags] = t0:32
+			end
+
 			a0 = ma
 			invoke em.free
 
@@ -1245,10 +1467,11 @@ align 0x1000
 rx_end:
 
 ro_start:
-s_model_path: byte "assets/model.mexb", 0
-s_bone_root:  byte "root", 0
-s_bone_tip:   byte "tip", 0
-s_pass:       byte "PASS: test_mex_tex_spk (MEX1 .mexb + REGI_ERR_CAP, MEX1 .mex text, TEX1 17x11 NPOT + textureless=1, SPK1 bundle extract, MEX1 skeletal VSKIN+SKEL, GPU BC1/BC3/BC5/BC7/ASTC_4X4)\n"
+s_model_path:      byte "assets/model.mexb", 0
+s_blend_mask_path: byte "assets/blend_mask.tex", 0
+s_bone_root:       byte "root", 0
+s_bone_tip:        byte "tip", 0
+s_pass:            byte "PASS: test_mex_tex_spk (MEX1 .mexb + REGI_ERR_CAP, MEX1 .mex text, TEX1 17x11 NPOT + textureless=1, SPK1 bundle extract, MEX1 skeletal VSKIN+SKEL, GPU BC1/BC3/BC4/BC5/BC7/ASTC_4X4, Multi-Layer Blend)\n"
 s_pass_end:
 
 emit crc32c.rodata

@@ -420,9 +420,11 @@ s_ext_mex:        byte ".mex"
 s_ext_tex:        byte ".tex"
 s_tex_bc1:        byte "_bc1.tex"
 s_tex_bc3:        byte "_bc3.tex"
+s_tex_bc4:        byte "_bc4.tex"
 s_tex_bc5:        byte "_bc5.tex"
 s_tex_bc7:        byte "_bc7.tex"
 s_tex_astc:       byte "_astc.tex"
+s_tex_mask:       byte "_mask.tex"
 s_tex_rgba8:      byte "_rgba8.tex"
 s_tex_normal:     byte "_normal.tex"
 s_tex_foliage:    byte "_foliage.tex"
@@ -3453,25 +3455,39 @@ _mcp_export_sharkk:
 									a0 = sp_p
 									a0 += t0
 									a0 -= 8
-									addr @a1, s_tex_bc5
+									addr @a1, s_tex_bc4
 									a2 = 8
 									invoke mem.eq
 									if r0 ~= 0 then
-										t0 = tex_core.TEX_FMT_BC5
+										t0 = tex_core.TEX_FMT_BC4
 										mem64[stack + frame.tex_fmt] = t0
-										t0 = tex_mip.TEX_MIP_NORMAL
+										t0 = tex_mip.TEX_MIP_LINEAR
 										mem64[stack + frame.tex_mm] = t0
 									else
 										t0 = mem64[stack + frame.sp_l]
 										a0 = sp_p
 										a0 += t0
 										a0 -= 8
-										addr @a1, s_tex_bc7
+										addr @a1, s_tex_bc5
 										a2 = 8
 										invoke mem.eq
 										if r0 ~= 0 then
-											t0 = tex_core.TEX_FMT_BC7
+											t0 = tex_core.TEX_FMT_BC5
 											mem64[stack + frame.tex_fmt] = t0
+											t0 = tex_mip.TEX_MIP_NORMAL
+											mem64[stack + frame.tex_mm] = t0
+										else
+											t0 = mem64[stack + frame.sp_l]
+											a0 = sp_p
+											a0 += t0
+											a0 -= 8
+											addr @a1, s_tex_bc7
+											a2 = 8
+											invoke mem.eq
+											if r0 ~= 0 then
+												t0 = tex_core.TEX_FMT_BC7
+												mem64[stack + frame.tex_fmt] = t0
+											end
 										end
 									end
 								end
@@ -3491,6 +3507,20 @@ _mcp_export_sharkk:
 								if r0 ~= 0 then
 									t0 = tex_core.TEX_FMT_ASTC_4X4
 									mem64[stack + frame.tex_fmt] = t0
+								else
+									t0 = mem64[stack + frame.sp_l]
+									a0 = sp_p
+									a0 += t0
+									a0 -= 9
+									addr @a1, s_tex_mask
+									a2 = 9
+									invoke mem.eq
+									if r0 ~= 0 then
+										t0 = tex_core.TEX_FMT_BC4
+										mem64[stack + frame.tex_fmt] = t0
+										t0 = tex_mip.TEX_MIP_LINEAR
+										mem64[stack + frame.tex_mm] = t0
+									end
 								end
 							end
 						end

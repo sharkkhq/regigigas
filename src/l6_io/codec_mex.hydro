@@ -136,6 +136,8 @@ struct ExportState
     mat_slots_sz:      usize
     mat_prm_p:         *u8
     mat_prm_sz:        usize
+    mat_trefs_p:       *u8
+    mat_trefs_sz:      usize
     mats_p:            *u8
     mats_sz:           usize
     mexb_p:            *u8
@@ -489,8 +491,22 @@ function free_export_state(st: *ExportState)
     if st.mcones_p ~= (0 as *u8) then _rc = vm.free(st.mcones_p, st.mcones_sz) end
     if st.mat_slots_p ~= (0 as *u8) then _rc = vm.free(st.mat_slots_p, st.mat_slots_sz) end
     if st.mat_prm_p ~= (0 as *u8) then _rc = vm.free(st.mat_prm_p, st.mat_prm_sz) end
+    if st.mat_trefs_p ~= (0 as *u8) then _rc = vm.free(st.mat_trefs_p, st.mat_trefs_sz) end
     if st.mats_p ~= (0 as *u8) then _rc = vm.free(st.mats_p, st.mats_sz) end
     if st.mexb_p ~= (0 as *u8) then _rc = vm.free(st.mexb_p, st.mexb_sz) end
+end
+
+function read_tex_extra_slot(ex: *const RegiMeshExtra, slot_idx: usize, out_w: *u32, out_h: *u32): u64
+    local base: usize = (&ex.tex_extra[0] as usize) + slot_idx * 24
+    local sp: u64 = 0
+    local sw: u32 = 0
+    local sh: u32 = 0
+    local _p: *u8 = smem.copy((&sp) as *u8, base as *const u8, 8)
+    _p = smem.copy((&sw) as *u8, (base + 8) as *const u8, 4)
+    _p = smem.copy((&sh) as *u8, (base + 12) as *const u8, 4)
+    out_w.* = sw
+    out_h.* = sh
+    return sp
 end
 
 function fill_mat_params_from_mesh(m: *const RegiEditMesh, out_mp: *mmat.MexMaterialParams)
@@ -511,6 +527,29 @@ function fill_mat_params_from_mesh(m: *const RegiEditMesh, out_mp: *mmat.MexMate
         local rf: f32 = (((mr >> 16) & 0xFFFF) as f32) / 65535.0
         out_mp.metallic_factor = clamp_f32(mf, 0.0, 1.0)
         out_mp.roughness_factor = clamp_f32(rf, 0.04, 1.0)
+    end
+
+    if (m.flags & MESH_FLAG_HAS_EXTRA) ~= 0 and m.name_off ~= 0 then
+        local ex: RegiMeshExtra
+        local _p: *u8 = smem.copy((&ex) as *u8, m.name_off as *const u8, sizeof(RegiMeshExtra))
+        local w0: u32 = 0
+        local h0: u32 = 0
+        local w1: u32 = 0
+        local h1: u32 = 0
+        local w2: u32 = 0
+        local h2: u32 = 0
+        local p0: u64 = read_tex_extra_slot(&ex, 0, &w0, &h0)
+        local p1: u64 = read_tex_extra_slot(&ex, 1, &w1, &h1)
+        local p2: u64 = read_tex_extra_slot(&ex, 2, &w2, &h2)
+        local has_l1: bool = p0 ~= 0 and w0 > 0 and h0 > 0
+        local has_mask: bool = p1 ~= 0 and w1 > 0 and h1 > 0
+        local has_det: bool = p2 ~= 0 and w2 > 0 and h2 > 0
+        if has_l1 or has_mask or has_det then
+            out_mp.material_flags |= mmat.MEX_MAT_F_LAYER_BLEND
+            if has_det then
+                out_mp.material_flags |= mmat.MEX_MAT_F_MODULATE2X
+            end
+        end
     end
 end
 
@@ -1246,19 +1285,43 @@ function exp_build_meshlets(st: *ExportState, meshes_ptr: *const u8, mesh_count:
     return REGI_OK
 end
 
+function exp_emit_tex_ref(
+    dst_slot: *u8,
+    rgba_ptr: u64,
+    nbytes: usize,
+    slot_cs_flags: u32,
+    fallback_rgba8: u32
+)
+    local tr: mmat.MexTextureRef
+    local _p: *u8 = smem.zero((&tr) as *u8, sizeof(mmat.MexTextureRef))
+    blake3.hash(rgba_ptr as *const u8, nbytes, &tr.tex_blake3[0], 32)
+    tr.fallback_rgba8 = fallback_rgba8
+    tr.slot_index = (slot_cs_flags & 0xFF) as u8
+    tr.expected_cs = ((slot_cs_flags >> 8) & 0xFF) as u8
+    tr.expected_dim = mmat.MEX_TEX_DIM_2D
+    tr.uv_set_index = 0
+    tr.sampler_preset = 0
+    tr.ref_flags = ((slot_cs_flags >> 16) & 0xFFFF) as u16
+    tr.client_token_id = mmat.MEX_CTOK_NONE
+    _p = smem.copy(dst_slot, (&tr) as *const u8, sizeof(mmat.MexTextureRef))
+end
+
 function exp_build_mats(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64): i64
     local _p: *u8 = 0 as *u8
     st.mat_slots_p = alloc_zero_buf((mesh_count as usize) * sizeof(mmat.MexMaterialSlotDesc), &st.mat_slots_sz)
     st.mat_prm_p = alloc_zero_buf((mesh_count as usize) * sizeof(mmat.MexMaterialParams), &st.mat_prm_sz)
-    local mats_cap: usize = 128 + (mesh_count as usize) * (sizeof(mmat.MexMaterialSlotDesc) + sizeof(mmat.MexMaterialParams)) + 64
+    st.mat_trefs_p = alloc_zero_buf((mesh_count as usize) * 4 * sizeof(mmat.MexTextureRef), &st.mat_trefs_sz)
+    local mats_cap: usize = 128 + (mesh_count as usize) * (sizeof(mmat.MexMaterialSlotDesc) + sizeof(mmat.MexMaterialParams) + 4 * sizeof(mmat.MexTextureRef)) + 128
     st.mats_p = alloc_zero_buf(mats_cap, &st.mats_sz)
-    if st.mat_slots_p == (0 as *u8) or st.mat_prm_p == (0 as *u8) or st.mats_p == (0 as *u8) then
+    if st.mat_slots_p == (0 as *u8) or st.mat_prm_p == (0 as *u8) or st.mat_trefs_p == (0 as *u8) or st.mats_p == (0 as *u8) then
         return REGI_ERR_OOM
     end
 
     local m: RegiEditMesh
+    local ex: RegiMeshExtra
     local mp: mmat.MexMaterialParams
     local sl: mmat.MexMaterialSlotDesc
+    local total_trefs: u32 = 0
     local pi: u64 = 0
     while pi < mesh_count do
         local mp_addr: u64 = 0
@@ -1271,9 +1334,58 @@ function exp_build_mats(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64
         fill_mat_params_from_mesh(&m, &mp)
         _p = smem.copy(((st.mat_prm_p as usize) + (pi as usize) * sizeof(mmat.MexMaterialParams)) as *u8, (&mp) as *const u8, sizeof(mmat.MexMaterialParams))
 
+        local ref_first: u32 = total_trefs
+        local ref_cnt: u32 = 0
+        if (m.flags & MESH_FLAG_HAS_EXTRA) ~= 0 and m.name_off ~= 0 then
+            _p = smem.copy((&ex) as *u8, m.name_off as *const u8, sizeof(RegiMeshExtra))
+            if ex.tex_rgba ~= 0 and ex.tex_w > 0 and ex.tex_h > 0 then
+                local dst0: *u8 = ((st.mat_trefs_p as usize) + (total_trefs as usize) * sizeof(mmat.MexTextureRef)) as *u8
+                local nb0: usize = ((ex.tex_w as usize) * (ex.tex_h as usize)) << 2
+                local scf0: u32 = mmat.MEX_TEX_SLOT_ALBEDO | ((mmat.MEX_TEX_CS_SRGB as u32) << 8) | ((mmat.MEX_TREF_F_REQUIRED as u32) << 16)
+                exp_emit_tex_ref(dst0, ex.tex_rgba, nb0, scf0, 0xFFFFFFFF)
+                total_trefs += 1
+                ref_cnt += 1
+            end
+            local w0: u32 = 0
+            local h0: u32 = 0
+            local p0: u64 = read_tex_extra_slot(&ex, 0, &w0, &h0)
+            if p0 ~= 0 and w0 > 0 and h0 > 0 then
+                local dst1: *u8 = ((st.mat_trefs_p as usize) + (total_trefs as usize) * sizeof(mmat.MexTextureRef)) as *u8
+                local nb1: usize = ((w0 as usize) * (h0 as usize)) << 2
+                local scf1: u32 = mmat.MEX_TEX_SLOT_AUX_TSEQ | ((mmat.MEX_TEX_CS_SRGB as u32) << 8) | ((mmat.MEX_TREF_F_REQUIRED as u32) << 16)
+                exp_emit_tex_ref(dst1, p0, nb1, scf1, 0xFFFFFFFF)
+                total_trefs += 1
+                ref_cnt += 1
+            end
+            local w1: u32 = 0
+            local h1: u32 = 0
+            local p1: u64 = read_tex_extra_slot(&ex, 1, &w1, &h1)
+            if p1 ~= 0 and w1 > 0 and h1 > 0 then
+                local dst2: *u8 = ((st.mat_trefs_p as usize) + (total_trefs as usize) * sizeof(mmat.MexTextureRef)) as *u8
+                local nb2: usize = ((w1 as usize) * (h1 as usize)) << 2
+                local scf2: u32 = mmat.MEX_TEX_SLOT_TINT_MASK | ((mmat.MEX_TEX_CS_LINEAR as u32) << 8) | ((mmat.MEX_TREF_F_REQUIRED as u32) << 16)
+                exp_emit_tex_ref(dst2, p1, nb2, scf2, 0xFF000000)
+                total_trefs += 1
+                ref_cnt += 1
+            end
+            local w2: u32 = 0
+            local h2: u32 = 0
+            local p2: u64 = read_tex_extra_slot(&ex, 2, &w2, &h2)
+            if p2 ~= 0 and w2 > 0 and h2 > 0 then
+                local dst3: *u8 = ((st.mat_trefs_p as usize) + (total_trefs as usize) * sizeof(mmat.MexTextureRef)) as *u8
+                local nb3: usize = ((w2 as usize) * (h2 as usize)) << 2
+                local scf3: u32 = mmat.MEX_TEX_SLOT_DETAIL_COAT | ((mmat.MEX_TEX_CS_SRGB as u32) << 8)
+                exp_emit_tex_ref(dst3, p2, nb3, scf3, 0xFF808080)
+                total_trefs += 1
+                ref_cnt += 1
+            end
+        end
+
         _p = smem.zero((&sl) as *u8, sizeof(mmat.MexMaterialSlotDesc))
         sl.name_hash64 = pi + 1
         sl.params_index = pi as u32
+        sl.tex_ref_first = ref_first
+        sl.tex_ref_count = ref_cnt as u16
         sl.cull_mode = 1
         sl.color_write_mask = 0x0F
         sl.depth_flags = 0x03
@@ -1284,8 +1396,10 @@ function exp_build_mats(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64
     local mi: mmat.MexMatsBuildInput
     _p = smem.zero((&mi) as *u8, sizeof(mmat.MexMatsBuildInput))
     mi.material_count = mesh_count as u32
+    mi.tex_ref_count = total_trefs
     mi.slots = st.mat_slots_p as *const mmat.MexMaterialSlotDesc
     mi.params = st.mat_prm_p as *const mmat.MexMaterialParams
+    mi.tex_refs = st.mat_trefs_p as *const mmat.MexTextureRef
     local mats_len, mats_rc = mmat.mex_build_mats(&mi, st.mats_p, st.mats_sz)
     if mats_rc ~= mex.MEX_OK then
         return REGI_ERR_INVAL

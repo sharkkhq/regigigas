@@ -140,30 +140,119 @@ region text
         return pos + 4
     end
 
+    // Write "assets/blend_layer1.tex" (23 B), "assets/blend_mask.tex" (21 B), or "assets/detail_overlay.tex" (25 B)
+    function _write_extra_slot_path(dst: *u8, slot_idx: u64): usize
+        dst[0] = 97  // 'a'
+        dst[1] = 115 // 's'
+        dst[2] = 115 // 's'
+        dst[3] = 101 // 'e'
+        dst[4] = 116 // 't'
+        dst[5] = 115 // 's'
+        dst[6] = 47  // '/'
+        if slot_idx == 0 then
+            // "blend_layer1.tex"
+            dst[7]  = 98  // 'b'
+            dst[8]  = 108 // 'l'
+            dst[9]  = 101 // 'e'
+            dst[10] = 110 // 'n'
+            dst[11] = 100 // 'd'
+            dst[12] = 95  // '_'
+            dst[13] = 108 // 'l'
+            dst[14] = 97  // 'a'
+            dst[15] = 121 // 'y'
+            dst[16] = 101 // 'e'
+            dst[17] = 114 // 'r'
+            dst[18] = 49  // '1'
+            dst[19] = 46  // '.'
+            dst[20] = 116 // 't'
+            dst[21] = 101 // 'e'
+            dst[22] = 120 // 'x'
+            return 23
+        elseif slot_idx == 1 then
+            // "blend_mask.tex"
+            dst[7]  = 98  // 'b'
+            dst[8]  = 108 // 'l'
+            dst[9]  = 101 // 'e'
+            dst[10] = 110 // 'n'
+            dst[11] = 100 // 'd'
+            dst[12] = 95  // '_'
+            dst[13] = 109 // 'm'
+            dst[14] = 97  // 'a'
+            dst[15] = 115 // 's'
+            dst[16] = 107 // 'k'
+            dst[17] = 46  // '.'
+            dst[18] = 116 // 't'
+            dst[19] = 101 // 'e'
+            dst[20] = 120 // 'x'
+            return 21
+        else
+            // "detail_overlay.tex"
+            dst[7]  = 100 // 'd'
+            dst[8]  = 101 // 'e'
+            dst[9]  = 116 // 't'
+            dst[10] = 97  // 'a'
+            dst[11] = 105 // 'i'
+            dst[12] = 108 // 'l'
+            dst[13] = 95  // '_'
+            dst[14] = 111 // 'o'
+            dst[15] = 118 // 'v'
+            dst[16] = 101 // 'e'
+            dst[17] = 114 // 'r'
+            dst[18] = 108 // 'l'
+            dst[19] = 97  // 'a'
+            dst[20] = 121 // 'y'
+            dst[21] = 46  // '.'
+            dst[22] = 116 // 't'
+            dst[23] = 101 // 'e'
+            dst[24] = 120 // 'x'
+            return 25
+        end
+    end
+
     // Encode a single RGBA8 texture into reusable tbb buffer and add to SpkBuilder.
+    // idx_and_kind = (tex_idx as u64) | ((kind as u64) << 32)
+    // kind: 0 = albedo_<tex_idx>.tex (BC7 sRGB), 1 = blend_layer1.tex (BC7 sRGB),
+    //       2 = blend_mask.tex (BC4 linear), 3 = detail_overlay.tex (BC7 sRGB)
     function _add_texture_entry(
         builder: *spk.SpkBuilder,
         rgba_ptr: u64,
         tw: u32,
         th: u32,
-        tex_idx: u32,
+        idx_and_kind: u64,
         tbb: *bb.ByteBuf
     ): i64
+        local tex_idx: u32 = (idx_and_kind & 0xFFFFFFFF) as u32
+        local kind: u32 = ((idx_and_kind >> 32) & 0xFFFFFFFF) as u32
         tbb.len = 0
         tbb.err = 0
 
-        local trc: i64 = ctex.export_tex_auto_bc7(
-            rgba_ptr as *const u8,
-            tw,
-            th,
-            tbb as *u8
-        )
+        local trc: i64 = abi0.REGI_OK
+        if kind == 2 then
+            trc = ctex.export_tex_bc4_linear(
+                rgba_ptr as *const u8,
+                tw,
+                th,
+                tbb as *u8
+            )
+        else
+            trc = ctex.export_tex_auto_bc7(
+                rgba_ptr as *const u8,
+                tw,
+                th,
+                tbb as *u8
+            )
+        end
         if trc ~= abi0.REGI_OK then
             return trc
         end
 
         local path_buf: [48]u8
-        local plen: usize = _format_albedo_path(&path_buf[0], tex_idx)
+        local plen: usize = 0
+        if kind == 0 then
+            plen = _format_albedo_path(&path_buf[0], tex_idx)
+        else
+            plen = _write_extra_slot_path(&path_buf[0], (kind - 1) as u64)
+        end
 
         local req: spk.SpkBuildAddReq
         local _z = smem.zero((&req) as *u8, sizeof(spk.SpkBuildAddReq))
@@ -267,7 +356,7 @@ region text
             local csz: u64 = chunk_bytes as u64
             max_chunks = ((((mexb_len as u64) - 1) / csz) + 1) as u32
         end
-        local strings_cap: u32 = 32 + (tex_count * 32)
+        local strings_cap: u32 = 32 + (tex_count * 40)
 
         local work_cap64: u64 = 16
         work_cap64 = work_cap64 + _align_up((max_entries as u64) * (sizeof(spk.SpkDirEntry) as u64), 8)
@@ -374,6 +463,7 @@ region text
             tbb.err = 0
 
             local tex_idx: u32 = 0
+            local extra_used_mask: u32 = 0
             local mi: u64 = 0
             while mi < mesh_count and rc == abi0.REGI_OK do
                 local mp_addr: u64 = 0
@@ -391,7 +481,7 @@ region text
                     local w0: u32 = ex.tex_w
                     local h0: u32 = ex.tex_h
                     if p0 ~= 0 and w0 > 0 and h0 > 0 then
-                        rc = _add_texture_entry(&builder, p0, w0, h0, tex_idx, &tbb)
+                        rc = _add_texture_entry(&builder, p0, w0, h0, tex_idx as u64, &tbb)
                         tex_idx = tex_idx + 1
                     end
 
@@ -402,7 +492,14 @@ region text
                         local sw: u32 = _read_u32(_ptr_const_add(slot_p, 8))
                         local sh: u32 = _read_u32(_ptr_const_add(slot_p, 12))
                         if sp ~= 0 and sw > 0 and sh > 0 then
-                            rc = _add_texture_entry(&builder, sp, sw, sh, tex_idx, &tbb)
+                            local bit: u32 = (1 as u32) << (s as u32)
+                            local kind: u64 = 0
+                            if (extra_used_mask & bit) == 0 then
+                                extra_used_mask = extra_used_mask | bit
+                                kind = s + 1
+                            end
+                            local ik: u64 = (tex_idx as u64) | (kind << 32)
+                            rc = _add_texture_entry(&builder, sp, sw, sh, ik, &tbb)
                             tex_idx = tex_idx + 1
                         end
                         s = s + 1

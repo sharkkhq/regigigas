@@ -537,6 +537,26 @@ region text
         return export_tex_gpu(rgba, &cfg, out_bb)
     end
 
+    export function export_tex_bc4_linear(
+        rgba: *const u8,
+        w: u32,
+        h: u32,
+        out_bb: *u8
+    ): i64
+        if rgba == nil or w == 0 or h == 0 then
+            return abi0.REGI_ERR_INVAL
+        end
+        local cfg: TexExportCfg
+        local _z = smem.zero((&cfg) as *u8, sizeof(TexExportCfg))
+        cfg.w = w
+        cfg.h = h
+        cfg.fmt = tex.TEX_FMT_BC4
+        cfg.color_space = tex.TEX_CS_LINEAR
+        cfg.mip_mode = tmip.TEX_MIP_LINEAR
+        cfg.alpha_ref_u8 = 0
+        return export_tex_gpu(rgba, &cfg, out_bb)
+    end
+
     export function export_tex_from_meshes_fmt(
         meshes_ptr: *const u8,
         mesh_count: u64,
