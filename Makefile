@@ -30,7 +30,8 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l6_io/codec/blend.asm src/l6_io/codec/usd_scene.asm src/l6_io/codec/image_io.asm \
            src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_spk.asm \
            vendor/mex/mex/mex.asm vendor/mex/mex/mex_mat.asm vendor/mex/mex/mex_text.asm \
-           vendor/tex/tex/tex.asm vendor/spk/spk/spk.asm \
+           vendor/tex/tex/tex.asm vendor/tex/tex/tex_mip.asm vendor/tex/tex/tex_codec.asm \
+           vendor/spk/spk/spk.asm \
            src/l6_io/import_glb.asm src/l6_io/anim_glb.asm \
            src/l7_runtime/wal_intent.asm src/l7_runtime/preview/events.asm \
            src/l7_runtime/preview/browser.asm src/l7_runtime/preview/window.asm src/l7_runtime/mcp.asm
@@ -73,7 +74,7 @@ hydro: src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_spk.asm
 src/l6_io/codec_mex.asm: src/l6_io/codec_mex.hydro vendor/mex/mex/mex.asm vendor/mex/mex/mex_mat.asm vendor/mex/mex/mex_text.asm
 	$(HYDRO) compile -t portable --reproducible -I src -I vendor/mex $< -o $@
 
-src/l6_io/codec_tex.asm: src/l6_io/codec_tex.hydro vendor/tex/tex/tex.asm
+src/l6_io/codec_tex.asm: src/l6_io/codec_tex.hydro vendor/tex/tex/tex.asm vendor/tex/tex/tex_mip.asm vendor/tex/tex/tex_codec.asm
 	$(HYDRO) compile -t portable --reproducible -I src -I vendor/tex $< -o $@
 
 src/l6_io/codec_spk.asm: src/l6_io/codec_spk.hydro src/l6_io/codec_tex.asm vendor/spk/spk/spk.asm vendor/tex/tex/tex.asm

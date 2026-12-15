@@ -36,7 +36,7 @@ region text
         return v
     end
 
-    // Conservative exact upper bound for ctex.export_tex_rgba8(w, h) output size.
+    // Conservative exact upper bound for ctex.export_tex_auto_bc7(w, h) output size.
     function _estimate_tex_upper_bound(w: u32, h: u32): u64
         local mip_count: u8 = 0
         local cur_w: u32 = w
@@ -44,7 +44,9 @@ region text
         local payload_bound: u64 = 0
 
         while mip_count < tex.TEX_MAX_MIPS do
-            local mbytes: u64 = ((cur_w as u64) * (cur_h as u64)) << 2
+            local bx: u64 = ((cur_w as u64) + 3) >> 2
+            local by: u64 = ((cur_h as u64) + 3) >> 2
+            local mbytes: u64 = (bx * by) << 4
             if mbytes > 64 then
                 local zb: u64 = zstd.compress_bound(mbytes as usize) as u64
                 payload_bound = payload_bound + _align_up(zb, 64) + 64
@@ -150,11 +152,10 @@ region text
         tbb.len = 0
         tbb.err = 0
 
-        local trc: i64 = ctex.export_tex_rgba8(
+        local trc: i64 = ctex.export_tex_auto_bc7(
             rgba_ptr as *const u8,
             tw,
             th,
-            tex.TEX_CS_SRGB,
             tbb as *u8
         )
         if trc ~= abi0.REGI_OK then

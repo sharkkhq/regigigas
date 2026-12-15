@@ -24,6 +24,8 @@ import "l6_io/codec_step.asm" as step
 import "l6_io/codec/blend.asm" as blnd
 import "l6_io/codec/usd_scene.asm" as usdc
 import "l6_io/codec/image_io.asm" as imgio
+import "tex/tex.asm" as tex_core
+import "tex/tex_mip.asm" as tex_mip
 import "l6_io/codec_mex.asm" as cmex
 import "l6_io/codec_tex.asm" as ctex
 import "l6_io/codec_spk.asm" as cspk
@@ -416,6 +418,14 @@ s_ext_stp:        byte ".stp"
 s_ext_mexb:       byte ".mexb"
 s_ext_mex:        byte ".mex"
 s_ext_tex:        byte ".tex"
+s_tex_bc1:        byte "_bc1.tex"
+s_tex_bc3:        byte "_bc3.tex"
+s_tex_bc5:        byte "_bc5.tex"
+s_tex_bc7:        byte "_bc7.tex"
+s_tex_astc:       byte "_astc.tex"
+s_tex_rgba8:      byte "_rgba8.tex"
+s_tex_normal:     byte "_normal.tex"
+s_tex_foliage:    byte "_foliage.tex"
 s_ext_spk:        byte ".spk"
 s_iso_sub:        byte "iso"
 s_pt_sub:         byte "pathtrace"
@@ -3347,7 +3357,7 @@ _mcp_export_sharkk:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(mcnt: u64, sp_l: u64, exp_bb: u64, tmp_bb: u8[32], tmp_buf: u64, tmp_cap: u64, rc_v: i64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(mcnt: u64, sp_l: u64, exp_bb: u64, tmp_bb: u8[32], tmp_buf: u64, tmp_cap: u64, rc_v: i64, tex_fmt: u64, tex_mm: u64, tex_cfg: u8[16]), align 16
 			let srv @ abi.s0, mlist @ abi.s1, sp_p @ abi.s2, rc_s @ abi.s3
 			srv = a0
 			mlist = a1
@@ -3410,22 +3420,174 @@ _mcp_export_sharkk:
 						r0 = 0
 					end
 					if r0 ~= 0 then
+						// Parse optional filename suffix hint for GPU texture format & semantic mip mode
+						t0 = 0
+						mem64[stack + frame.tex_fmt] = t0
+						t0 = 0xFF
+						mem64[stack + frame.tex_mm] = t0
+
+						t0 = mem64[stack + frame.sp_l]
+						if t0 >=u 8 then
+							a0 = sp_p
+							a0 += t0
+							a0 -= 8
+							addr @a1, s_tex_bc1
+							a2 = 8
+							invoke mem.eq
+							if r0 ~= 0 then
+								t0 = tex_core.TEX_FMT_BC1
+								mem64[stack + frame.tex_fmt] = t0
+							else
+								t0 = mem64[stack + frame.sp_l]
+								a0 = sp_p
+								a0 += t0
+								a0 -= 8
+								addr @a1, s_tex_bc3
+								a2 = 8
+								invoke mem.eq
+								if r0 ~= 0 then
+									t0 = tex_core.TEX_FMT_BC3
+									mem64[stack + frame.tex_fmt] = t0
+								else
+									t0 = mem64[stack + frame.sp_l]
+									a0 = sp_p
+									a0 += t0
+									a0 -= 8
+									addr @a1, s_tex_bc5
+									a2 = 8
+									invoke mem.eq
+									if r0 ~= 0 then
+										t0 = tex_core.TEX_FMT_BC5
+										mem64[stack + frame.tex_fmt] = t0
+										t0 = tex_mip.TEX_MIP_NORMAL
+										mem64[stack + frame.tex_mm] = t0
+									else
+										t0 = mem64[stack + frame.sp_l]
+										a0 = sp_p
+										a0 += t0
+										a0 -= 8
+										addr @a1, s_tex_bc7
+										a2 = 8
+										invoke mem.eq
+										if r0 ~= 0 then
+											t0 = tex_core.TEX_FMT_BC7
+											mem64[stack + frame.tex_fmt] = t0
+										end
+									end
+								end
+							end
+						end
+
+						t0 = mem64[stack + frame.tex_fmt]
+						if t0 == 0 then
+							t0 = mem64[stack + frame.sp_l]
+							if t0 >=u 9 then
+								a0 = sp_p
+								a0 += t0
+								a0 -= 9
+								addr @a1, s_tex_astc
+								a2 = 9
+								invoke mem.eq
+								if r0 ~= 0 then
+									t0 = tex_core.TEX_FMT_ASTC_4X4
+									mem64[stack + frame.tex_fmt] = t0
+								end
+							end
+						end
+
+						t0 = mem64[stack + frame.tex_fmt]
+						if t0 == 0 then
+							t0 = mem64[stack + frame.sp_l]
+							if t0 >=u 10 then
+								a0 = sp_p
+								a0 += t0
+								a0 -= 10
+								addr @a1, s_tex_rgba8
+								a2 = 10
+								invoke mem.eq
+								if r0 ~= 0 then
+									t0 = tex_core.TEX_FMT_RGBA8
+									mem64[stack + frame.tex_fmt] = t0
+								end
+							end
+						end
+
+						t0 = mem64[stack + frame.tex_fmt]
+						if t0 == 0 then
+							t0 = mem64[stack + frame.sp_l]
+							if t0 >=u 11 then
+								a0 = sp_p
+								a0 += t0
+								a0 -= 11
+								addr @a1, s_tex_normal
+								a2 = 11
+								invoke mem.eq
+								if r0 ~= 0 then
+									t0 = tex_core.TEX_FMT_BC5
+									mem64[stack + frame.tex_fmt] = t0
+									t0 = tex_mip.TEX_MIP_NORMAL
+									mem64[stack + frame.tex_mm] = t0
+								end
+							end
+						end
+
+						t0 = mem64[stack + frame.tex_fmt]
+						if t0 == 0 then
+							t0 = mem64[stack + frame.sp_l]
+							if t0 >=u 12 then
+								a0 = sp_p
+								a0 += t0
+								a0 -= 12
+								addr @a1, s_tex_foliage
+								a2 = 12
+								invoke mem.eq
+								if r0 ~= 0 then
+									t0 = tex_core.TEX_FMT_BC3
+									mem64[stack + frame.tex_fmt] = t0
+									t0 = tex_mip.TEX_MIP_ALPHA_COVERAGE
+									mem64[stack + frame.tex_mm] = t0
+								end
+							end
+						end
+
 						a0 = mlist
 						a1 = mem64[stack + frame.mcnt]
-						a2 = mem64[stack + frame.exp_bb]
-						invoke ctex.export_tex_from_meshes
+						a2 = mem64[stack + frame.tex_fmt]
+						a3 = mem64[stack + frame.tex_mm]
+						a4 = mem64[stack + frame.exp_bb]
+						invoke ctex.export_tex_from_meshes_fmt
 						if r0 == 1 then
 							a0 = srv
 							a0 += McpServer.fb
 							a1 = mlist
 							a2 = mem64[stack + frame.mcnt]
 							invoke studio.render_quad_png
+							addr_stack @a0, frame.tex_cfg
+							a1 = ctex.TexExportCfg.SIZE
+							invoke mem.zero
+							movi @t0, 512
+							mem32[stack + frame.tex_cfg + ctex.TexExportCfg.w] = t0:32
+							mem32[stack + frame.tex_cfg + ctex.TexExportCfg.h] = t0:32
+							t0 = mem64[stack + frame.tex_fmt]
+							if t0 == 0 then
+								t0 = tex_core.TEX_FMT_BC7
+							end
+							mem16[stack + frame.tex_cfg + ctex.TexExportCfg.fmt] = t0
+							t0 = mem64[stack + frame.tex_mm]
+							if t0 == 0xFF then
+								t0 = tex_mip.TEX_MIP_SRGB_ALBEDO
+							end
+							mem8[stack + frame.tex_cfg + ctex.TexExportCfg.mip_mode] = t0
+							if t0 == tex_mip.TEX_MIP_ALPHA_COVERAGE then
+								t0 = 128
+								mem8[stack + frame.tex_cfg + ctex.TexExportCfg.alpha_ref_u8] = t0
+							end
+							t0 = tex_core.TEX_CS_SRGB
+							mem8[stack + frame.tex_cfg + ctex.TexExportCfg.color_space] = t0
 							a0 = mem64[srv + McpServer.fb + studio.Framebuffer.rgba]
-							movi @a1, 512
-							movi @a2, 512
-							a3 = 1                          // TEX_CS_SRGB
-							a4 = mem64[stack + frame.exp_bb]
-							invoke ctex.export_tex_rgba8
+							addr_stack @a1, frame.tex_cfg
+							a2 = mem64[stack + frame.exp_bb]
+							invoke ctex.export_tex_gpu
 						end
 					else
 						// 4. Check .spk (4 bytes — Sharkk Pak bundle containing assets/model.mexb + assets/albedo_*.tex!)

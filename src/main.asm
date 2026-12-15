@@ -101,6 +101,8 @@ import "mex/mex.asm" as mex_core
 import "mex/mex_mat.asm" as mex_mat
 import "mex/mex_text.asm" as mex_text
 import "tex/tex.asm" as tex_core
+import "tex/tex_mip.asm" as tex_mip
+import "tex/tex_codec.asm" as tex_codec
 import "spk/spk.asm" as spk_core
 import "l6_io/codec_mex.asm" as cmex
 import "l6_io/codec_tex.asm" as ctex
@@ -1137,6 +1139,8 @@ emit mex_core.text
 emit mex_mat.text
 emit mex_text.text
 emit tex_core.text
+emit tex_mip.text
+emit tex_codec.text
 emit spk_core.text
 emit cmex.text
 emit ctex.text

@@ -20,6 +20,8 @@ import "mex/mex.asm" as mex_core
 import "mex/mex_mat.asm" as mex_mat
 import "mex/mex_text.asm" as mex_text
 import "tex/tex.asm" as tex_core
+import "tex/tex_mip.asm" as tex_mip
+import "tex/tex_codec.asm" as tex_codec
 import "spk/spk.asm" as spk_core
 import "l6_io/codec_mex.asm" as cmex
 import "l6_io/codec_tex.asm" as ctex
@@ -29,6 +31,14 @@ pin rt @ sysv_x64:r15, aapcs64:x28
 
 ehdr:
 	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
+
+contract _verify_gpu_tex
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 512
+	stack_net 0
+end
 
 contract run_tests
 	inputs    none
@@ -40,6 +50,217 @@ end
 
 align 16
 emit elf_exe.start_main(entry_fn=run_tests)
+
+// _verify_gpu_tex(arg0=*src_rgba, arg1=fmt, arg2=mip_mode, arg3=exp_blk_bytes, arg4=is_bc5) -> ret0=0 ok | !=0 err
+align 4
+_verify_gpu_tex:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u8[16], hdr: u8[128], desc: u8[32], tlen: u64, out_w: u32, out_h: u32, is_bc5: u64, mip_m: u64), align 16
+			let srcp @ abi.s0, fmt_v @ abi.s1, exp_b @ abi.s2, err_sum @ abi.s3, idx @ abi.s4
+			srcp = a0
+			fmt_v = a1
+			mem64[stack + frame.mip_m] = a2
+			exp_b = a3
+			mem64[stack + frame.is_bc5] = a4
+
+			// Build TexExportCfg (17x11 NPOT)
+			addr_stack @a0, frame.cfg
+			a1 = ctex.TexExportCfg.SIZE
+			invoke mem.zero
+			t0 = 17
+			mem32[stack + frame.cfg + ctex.TexExportCfg.w] = t0:32
+			t0 = 11
+			mem32[stack + frame.cfg + ctex.TexExportCfg.h] = t0:32
+			mem16[stack + frame.cfg + ctex.TexExportCfg.fmt] = fmt_v
+			t0 = tex_core.TEX_CS_SRGB
+			mem8[stack + frame.cfg + ctex.TexExportCfg.color_space] = t0
+			t0 = mem64[stack + frame.mip_m]
+			mem8[stack + frame.cfg + ctex.TexExportCfg.mip_mode] = t0
+			if t0 == tex_mip.TEX_MIP_ALPHA_COVERAGE then
+				t0 = 128
+				mem8[stack + frame.cfg + ctex.TexExportCfg.alpha_ref_u8] = t0
+			end
+
+			// Export GPU .tex
+			addr @a0, g_bb
+			addr @a1, g_tex_buf
+			movi @a2, 65536
+			invoke bb.init
+			a0 = srcp
+			addr_stack @a1, frame.cfg
+			addr @a2, g_bb
+			invoke ctex.export_tex_gpu
+			if r0 ~= 0 then
+				r0 = 60
+			else
+				addr @a0, g_bb
+				invoke bb.len
+				mem64[stack + frame.tlen] = r0
+				if r0 == 0 then
+					r0 = 61
+				else
+					// Validate via tex_core.validate
+					addr @a0, g_tex_buf
+					a1 = mem64[stack + frame.tlen]
+					addr @a2, g_scratch
+					invoke tex_core.validate
+					if r0 ~= tex_core.OK then
+						r0 = 62
+					else
+						// Open header & check pixel_format, linear/normal flags for BC5
+						addr @a0, g_tex_buf
+						a1 = mem64[stack + frame.tlen]
+						addr_stack @a2, frame.hdr
+						invoke tex_core.open_header
+						if r0 ~= tex_core.OK then
+							r0 = 63
+						else
+							t0 = mem16[stack + frame.hdr + tex_core.TexHeader.pixel_format]
+							if t0 ~= fmt_v then
+								r0 = 64
+							else
+								t1 = mem64[stack + frame.is_bc5]
+								if t1 ~= 0 then
+									t0 = mem8[stack + frame.hdr + tex_core.TexHeader.color_space]
+									if t0 ~= tex_core.TEX_CS_LINEAR then
+										r0 = 65
+									else
+										t0 = mem32[stack + frame.hdr + tex_core.TexHeader.flags]
+										t0 &= tex_core.TEX_F_NORMAL_DERIVE_Z
+										if t0 == 0 then
+											r0 = 66
+										else
+											r0 = 0
+										end
+									end
+								else
+									r0 = 0
+								end
+							end
+						end
+					end
+				end
+			end
+
+			// Verify mip-0 GPU block byte size == exp_b (4x-8x smaller than RGBA8)
+			if r0 == 0 then
+				addr @a0, g_tex_buf
+				a1 = mem64[stack + frame.tlen]
+				addr_stack @a2, frame.hdr
+				a3 = 0
+				addr_stack @a4, frame.desc
+				invoke tex_core.get_mip_desc
+				if r0 ~= tex_core.OK then
+					r0 = 67
+				else
+					t0 = mem32[stack + frame.desc + tex_core.TexMipDesc.uncompressed_bytes]
+					if t0 ~= exp_b then
+						r0 = 68
+					else
+						r0 = 0
+					end
+				end
+			end
+
+			// Decode back to RGBA8 via ctex.import_tex_rgba8 & check fidelity
+			if r0 == 0 then
+				addr @a0, g_tex_dst
+				movi @a1, 4096
+				invoke mem.zero
+				addr @a0, g_tex_buf
+				a1 = mem64[stack + frame.tlen]
+				addr @a2, g_tex_dst
+				movi @a3, 4096
+				addr_stack @a4, frame.out_w
+				addr_stack @a5, frame.out_h
+				invoke ctex.import_tex_rgba8
+				if r0 ~= 0 then
+					r0 = 69
+				else
+					t0 = mem32[stack + frame.out_w]
+					t1 = mem32[stack + frame.out_h]
+					if t0 ~= 17 then
+						r0 = 70
+					elseif t1 ~= 11 then
+						r0 = 71
+					else
+						err_sum = 0
+						idx = 0
+						addr @a0, g_tex_dst
+						t1 = mem64[stack + frame.is_bc5]
+						if t1 ~= 0 then
+							// BC5: verify RG fidelity and reconstructed unit Z >= 200, A == 255
+							while idx <u 187 do
+								a4 = idx
+								a4 <<= 2
+								a4 += srcp
+								a5 = idx
+								a5 <<= 2
+								a5 += a0
+
+								a2 = mem8[a4]
+								a3 = mem8[a5]
+								a2 -= a3
+								if a2 <s 0 then
+									a2 = -a2
+								end
+								err_sum += a2
+
+								a2 = mem8[a4 + 1]
+								a3 = mem8[a5 + 1]
+								a2 -= a3
+								if a2 <s 0 then
+									a2 = -a2
+								end
+								err_sum += a2
+
+								a3 = mem8[a5 + 2]
+								if a3 <u 200 then
+									movi @t0, 10000
+									err_sum += t0
+								end
+								a3 = mem8[a5 + 3]
+								if a3 ~= 255 then
+									movi @t0, 10000
+									err_sum += t0
+								end
+								idx += 1
+							end
+							movi @t0, 1500
+							if err_sum >u t0 then
+								r0 = 72
+							else
+								r0 = 0
+							end
+						else
+							// Color/Alpha formats: verify RGBA MAE < 8 across all 187*4 = 748 samples
+							while idx <u 748 do
+								a2 = mem8[srcp + idx]
+								a3 = mem8[a0 + idx]
+								a2 -= a3
+								if a2 <s 0 then
+									a2 = -a2
+								end
+								err_sum += a2
+								idx += 1
+							end
+							movi @t0, 5984
+							if err_sum >u t0 then
+								r0 = 73
+							else
+								r0 = 0
+							end
+						end
+					end
+				end
+			end
+		end
+		ret
+	end
 
 align 4
 run_tests:
@@ -816,6 +1037,169 @@ run_tests:
 				mem32[ma + abi0.EditMesh.flags] = t0:32
 			end
 
+			// ================================================================
+			// Test 6 — Native GPU Block Compression Round-Trip (BC1, BC3, BC5, BC7, ASTC_4X4)
+			// ================================================================
+			// 6a: Smooth 17x11 NPOT opaque gradient -> BC1 (120 B), BC7 (240 B), ASTC_4X4 (240 B)
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				addr @rtm, g_tex_src
+				idx = 0
+				a2 = 0
+				while a2 <u 11 do
+					a3 = 0
+					while a3 <u 17 do
+						a5 = idx
+						a5 <<= 2
+						a5 += rtm
+						t0 = a3
+						a1 = 14
+						t0 *= a1                // R = x * 14 (0..224)
+						t1 = a2
+						a1 = 22
+						t1 *= a1                // G = y * 22 (0..220)
+						a4 = a3
+						a1 = 5
+						a4 *= a1
+						a4 += 100               // B = 100 + x * 5 (100..180)
+						mem8[a5] = t0
+						mem8[a5 + 1] = t1
+						mem8[a5 + 2] = a4
+						t0 = 255
+						mem8[a5 + 3] = t0
+						idx += 1
+						a3 += 1
+					end
+					a2 += 1
+				end
+
+				// BC1: 5x3 blocks * 8 B = 120 B
+				addr @a0, g_tex_src
+				a1 = tex_core.TEX_FMT_BC1
+				a2 = tex_mip.TEX_MIP_SRGB_ALBEDO
+				a3 = 120
+				a4 = 0
+				invoke _verify_gpu_tex
+				if r0 ~= 0 then
+					mem64[stack + frame.rc] = r0
+				end
+
+				// BC7: 5x3 blocks * 16 B = 240 B
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					addr @a0, g_tex_src
+					a1 = tex_core.TEX_FMT_BC7
+					a2 = tex_mip.TEX_MIP_SRGB_ALBEDO
+					a3 = 240
+					a4 = 0
+					invoke _verify_gpu_tex
+					if r0 ~= 0 then
+						r0 += 20
+						mem64[stack + frame.rc] = r0
+					end
+				end
+
+				// ASTC_4X4: 5x3 blocks * 16 B = 240 B
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					addr @a0, g_tex_src
+					a1 = tex_core.TEX_FMT_ASTC_4X4
+					a2 = tex_mip.TEX_MIP_SRGB_ALBEDO
+					a3 = 240
+					a4 = 0
+					invoke _verify_gpu_tex
+					if r0 ~= 0 then
+						r0 += 40
+						mem64[stack + frame.rc] = r0
+					end
+				end
+			end
+
+			// 6b: 17x11 NPOT foliage cutout -> BC3 + TEX_MIP_ALPHA_COVERAGE (240 B)
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				addr @rtm, g_tex_src
+				idx = 0
+				a2 = 0
+				while a2 <u 11 do
+					a3 = 0
+					while a3 <u 17 do
+						a5 = idx
+						a5 <<= 2
+						a5 += rtm
+						t0 = 40
+						mem8[a5] = t0
+						t0 = 160
+						mem8[a5 + 1] = t0
+						t0 = 48
+						mem8[a5 + 2] = t0
+						if a3 <u 9 then
+							t0 = 255
+						else
+							t0 = 0
+						end
+						mem8[a5 + 3] = t0
+						idx += 1
+						a3 += 1
+					end
+					a2 += 1
+				end
+
+				addr @a0, g_tex_src
+				a1 = tex_core.TEX_FMT_BC3
+				a2 = tex_mip.TEX_MIP_ALPHA_COVERAGE
+				a3 = 240
+				a4 = 0
+				invoke _verify_gpu_tex
+				if r0 ~= 0 then
+					r0 += 60
+					mem64[stack + frame.rc] = r0
+				end
+			end
+
+			// 6c: 17x11 NPOT tangent-space normal map -> BC5 + TEX_MIP_NORMAL + TEX_CS_LINEAR (240 B)
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				addr @rtm, g_tex_src
+				idx = 0
+				a2 = 0
+				while a2 <u 11 do
+					a3 = 0
+					while a3 <u 17 do
+						a5 = idx
+						a5 <<= 2
+						a5 += rtm
+						t0 = a3
+						a1 = 3
+						t0 *= a1
+						t0 += 104               // Nx in [104..152]
+						t1 = a2
+						t1 <<= 2
+						t1 += 108               // Ny in [108..148]
+						mem8[a5] = t0
+						mem8[a5 + 1] = t1
+						t0 = 252
+						mem8[a5 + 2] = t0
+						t0 = 255
+						mem8[a5 + 3] = t0
+						idx += 1
+						a3 += 1
+					end
+					a2 += 1
+				end
+
+				addr @a0, g_tex_src
+				a1 = tex_core.TEX_FMT_BC5
+				a2 = tex_mip.TEX_MIP_NORMAL
+				a3 = 240
+				a4 = 1
+				invoke _verify_gpu_tex
+				if r0 ~= 0 then
+					r0 += 80
+					mem64[stack + frame.rc] = r0
+				end
+			end
+
 			a0 = ma
 			invoke em.free
 
@@ -850,6 +1234,8 @@ emit mex_core.text
 emit mex_mat.text
 emit mex_text.text
 emit tex_core.text
+emit tex_mip.text
+emit tex_codec.text
 emit spk_core.text
 emit cmex.text
 emit ctex.text
@@ -862,7 +1248,7 @@ ro_start:
 s_model_path: byte "assets/model.mexb", 0
 s_bone_root:  byte "root", 0
 s_bone_tip:   byte "tip", 0
-s_pass:       byte "PASS: test_mex_tex_spk (MEX1 .mexb + REGI_ERR_CAP, MEX1 .mex text, TEX1 17x11 NPOT + textureless=1, SPK1 bundle extract, MEX1 skeletal VSKIN+SKEL IBMs/names)\n"
+s_pass:       byte "PASS: test_mex_tex_spk (MEX1 .mexb + REGI_ERR_CAP, MEX1 .mex text, TEX1 17x11 NPOT + textureless=1, SPK1 bundle extract, MEX1 skeletal VSKIN+SKEL, GPU BC1/BC3/BC5/BC7/ASTC_4X4)\n"
 s_pass_end:
 
 emit crc32c.rodata
