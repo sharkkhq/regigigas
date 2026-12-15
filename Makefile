@@ -64,12 +64,22 @@ check-$(1):
 	$$(KYOGRE) check --target $$(CHECK_TARGETS) --contracts --lint --fmt $(2)
 endef
 
-.PHONY: all hydro check check-main check-bench test gen-topics clean \
+.PHONY: all hydro check check-main check-bench bench-zone-stream test gen-topics clean \
         test-preview-http test-preview-window test-m3 test-m10 test-mcp
 
 all: regigigas
 
-hydro: src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_spk.asm
+hydro: src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_spk.asm tests/bench_zone_core.asm
+
+tests/bench_zone_core.asm: tests/bench_zone_core.hydro src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm vendor/mex/mex/mex.asm vendor/mex/mex/mex_filter.asm vendor/tex/tex/tex.asm vendor/tex/tex/tex_mip.asm vendor/tex/tex/tex_codec.asm vendor/spk/spk/spk.asm
+	$(HYDRO) compile -t portable --reproducible -I src -I vendor/mex -I vendor/tex -I vendor/spk $< -o $@
+
+tests/bin/bench_zone_stream: tests/bench_zone_stream.asm tests/bench_zone_core.asm $(SRC_ALL) | tests/bin
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt tests/bench_zone_stream.asm
+	$(KYOGRE) build --target $(TARGET) --prune tests/bench_zone_stream.asm -o $@
+	$(call VERIFY_WX,$@)
+
+bench-zone-stream: tests/bin/bench_zone_stream
 
 src/l6_io/codec_mex.asm: src/l6_io/codec_mex.hydro vendor/mex/mex/mex.asm vendor/mex/mex/mex_mat.asm vendor/mex/mex/mex_text.asm
 	$(HYDRO) compile -t portable --reproducible -I src -I vendor/mex $< -o $@
@@ -138,6 +148,7 @@ check-main:
 
 check-bench:
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt tests/bench_tri_to_sdf.asm
+	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt tests/bench_zone_stream.asm
 
 check: check-main $(ASM_CHECK_TARGETS) check-bench
 

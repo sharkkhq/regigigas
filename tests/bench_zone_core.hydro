@@ -1,0 +1,2423 @@
+// tests/bench_zone_core.hydro — Native Zero-Libc EQ2 Isle of Refuge World-Scale Benchmark Core
+// Proves Pillar 4 (SPK1 BLAKE3-256 Deduplication + MEX1 + GPU TEX1 VRAM) and
+// Pillar 5 (Runtime Streaming: Cold-Load, First-Visible Tail-Mip, Peak RSS VmHWM, GPU Upload Cost).
+// Dual-arch portable Tier-1 Sapphire via Hydro; zero artificial caps; zero leaks; pin-safe.
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as smem
+import "std/os/vm.asm" as vm
+import "std/os/linux_fs.asm" as lfs
+import "std/os/time.asm" as time
+import "std/ds/bytebuf.asm" as bb
+import "std/gfx/png.asm" as png
+import "std/compress/zstd.asm" as zstd
+import "l0_abi/core.asm" as abi0
+import "mex/mex.asm" as mex
+import "mex/mex_filter.asm" as mflt
+import "tex/tex.asm" as tex
+import "tex/tex_mip.asm" as tmip
+import "tex/tex_codec.asm" as tcod
+import "spk/spk.asm" as spk
+import "l6_io/codec_mex.asm" as cmex
+import "l6_io/codec_tex.asm" as ctex
+
+const KIND_ALBEDO:  u32 = 0
+const KIND_FOLIAGE: u32 = 1
+const KIND_NORMAL:  u32 = 2
+
+export struct RoomRec
+    logical_off: u64
+    logical_len: u64
+    disk_off:    u64
+    disk_len:    u64
+    glb_bytes:   u64
+    mexb_ptr:    *u8
+    mexb_len:    u64
+    mexb_cap:    u64
+    verts:       u64
+    tris:        u64
+    meshlets:    u64
+    elapsed_ns:  u64
+end
+const assert(sizeof(RoomRec) == 96)
+
+export struct TexRefRec
+    logical_off: u64
+    logical_len: u64
+    disk_off:    u64
+    disk_len:    u64
+    room_idx:    u32
+    kind:        u32
+    uniq_idx:    u32
+    _pad:        u32
+end
+const assert(sizeof(TexRefRec) == 48)
+
+export struct UniqTexRec
+    disk_off:       u64
+    disk_len:       u64
+    kind:           u32
+    decoded:        u32
+    w:              u32
+    h:              u32
+    png_bytes:      u64
+    rgba_mip_bytes: u64
+    bcn_mip_bytes:  u64
+    tex_ptr:        *u8
+    tex_len:        u64
+    tex_cap:        u64
+end
+const assert(sizeof(UniqTexRec) == 80)
+
+struct ManifestData
+    manifest_buf:  *u8
+    manifest_len:  u64
+    manifest_cap:  u64
+    rooms:         *u8
+    room_count:    u32
+    _pad0:         u32
+    rooms_cap_b:   u64
+    texrefs:       *u8
+    texref_count:  u32
+    _pad1:         u32
+    texrefs_cap_b: u64
+    uniqs:         *u8
+    uniq_count:    u32
+    _pad2:         u32
+    uniqs_cap_b:   u64
+end
+
+struct SpkStreamState
+    zstd_scr:       *u8
+    zstd_scr_cap:   u64
+    mex_buf:        *u8
+    mex_cap:        u64
+    stg_buf:        *u8
+    stg_cap:        u64
+    gpu_vpos_vattr: u64
+    gpu_meshlet:    u64
+    gpu_upload_ns:  u64
+    last_verts:     u64
+    last_meshlets:  u64
+end
+
+export struct PackCtx
+    manifest_buf:   *u8
+    manifest_len:   u64
+    manifest_cap:   u64
+    rooms:          *u8
+    room_count:     u32
+    _pad0:          u32
+    rooms_cap_b:    u64
+    texrefs:        *u8
+    texref_count:   u32
+    _pad1:          u32
+    texrefs_cap_b:  u64
+    uniqs:          *u8
+    uniq_count:     u32
+    _pad2:          u32
+    uniqs_cap_b:    u64
+    path_buf:       *u8
+    path_cap:       u64
+    t_start_ns:     u64
+    tot_glb_bytes:  u64
+    tot_mexb_bytes: u64
+    tot_verts:      u64
+    tot_tris:       u64
+    tot_meshlets:   u64
+    flt_vpos_raw:   u64
+    flt_vpos_zstd:  u64
+    flt_vpos_fzstd: u64
+    flt_vattr_raw:  u64
+    flt_vattr_zstd: u64
+    flt_vattr_fzstd: u64
+end
+
+export struct GlbBenchCtx
+    manifest_buf:       *u8
+    manifest_len:       u64
+    manifest_cap:       u64
+    rooms:              *u8
+    room_count:         u32
+    _pad0:              u32
+    rooms_cap_b:        u64
+    texrefs:            *u8
+    texref_count:       u32
+    _pad1:              u32
+    texrefs_cap_b:      u64
+    uniqs:              *u8
+    uniq_count:         u32
+    _pad2:              u32
+    uniqs_cap_b:        u64
+    path_buf:           *u8
+    path_cap:           u64
+    staging_buf:        *u8
+    staging_cap:        u64
+    png_scratch_buf:    *u8
+    png_scratch_cap:    u64
+    rgba_buf:           *u8
+    rgba_cap:           u64
+    mip_buf:            *u8
+    mip_cap:            u64
+    t_start_ns:         u64
+    t_room_start_ns:    u64
+    first_visible_ns:   u64
+    gpu_upload_ns:      u64
+    gpu_vert_bytes:     u64
+    gpu_idx_bytes:      u64
+    gpu_tex_bytes:      u64
+    tot_verts:          u64
+    tot_tris:           u64
+    hut01_tex_decoded:  u64
+    fv_vm_hwm_kib:      u64
+end
+
+region text
+
+    // ========================================================================
+    // Low-level Pointer, Memory & Stdout Formatting Helpers
+    // ========================================================================
+
+    function _ptr_const_add(p: *const u8, off: u64): *const u8
+        return ((p as u64) + off) as *const u8
+    end
+
+    function _ptr_mut_add(p: *u8, off: u64): *u8
+        return ((p as u64) + off) as *u8
+    end
+
+    function _align_up(v: u64, align: u64): u64
+        local mask: u64 = align - 1
+        return (v + mask) & (~mask)
+    end
+
+    function _cstr_len(s: *const u8): u64
+        local n: u64 = 0
+        while _ptr_const_add(s, n).* ~= 0 do
+            n = n + 1
+        end
+        return n
+    end
+
+    function _bytes_eq(a: *const u8, alen: u64, b: *const u8, blen: u64): bool
+        if alen ~= blen then
+            return false
+        end
+        local i: u64 = 0
+        while i < alen do
+            if _ptr_const_add(a, i).* ~= _ptr_const_add(b, i).* then
+                return false
+            end
+            i = i + 1
+        end
+        return true
+    end
+
+    function _write_all_fd(fd: i64, p: *const u8, len: u64)
+        local off: u64 = 0
+        while off < len do
+            local n: isize = lfs.write(fd, _ptr_const_add(p, off), (len - off) as usize)
+            if n <= 0 then
+                break
+            end
+            off = off + (n as u64)
+        end
+    end
+
+    function _print_slice(p: *const u8, len: u64)
+        _write_all_fd(1, p, len)
+    end
+
+    function _print_cstr(s: *const u8)
+        _write_all_fd(1, s, _cstr_len(s))
+    end
+
+    function _print_nl()
+        local ch: u8 = 10
+        _write_all_fd(1, &ch, 1)
+    end
+
+    function _print_u64(v: u64)
+        local buf: [32]u8
+        local rev: [32]u8
+        local n: u64 = 0
+        local x: u64 = v
+        if x == 0 then
+            buf[0] = 48
+            _write_all_fd(1, &buf[0], 1)
+            return
+        end
+        while x > 0 do
+            local d: u64 = x % 10
+            rev[n] = (48 + d) as u8
+            n = n + 1
+            x = x / 10
+        end
+        local i: u64 = 0
+        while i < n do
+            buf[i] = rev[n - 1 - i]
+            i = i + 1
+        end
+        _write_all_fd(1, &buf[0], n)
+    end
+
+    // Prints val / 100 as "int.dd" (e.g. 1234 -> "12.34")
+    function _print_fixed2(v100: u64)
+        local ip: u64 = v100 / 100
+        local fp: u64 = v100 % 100
+        _print_u64(ip)
+        local dot_buf: [3]u8
+        dot_buf[0] = 46 // '.'
+        dot_buf[1] = (48 + (fp / 10)) as u8
+        dot_buf[2] = (48 + (fp % 10)) as u8
+        _write_all_fd(1, &dot_buf[0], 3)
+    end
+
+    // Prints val / 10000 as "int.dddd" (e.g. 9985 -> "0.9985")
+    function _print_fixed4(v10000: u64)
+        local ip: u64 = v10000 / 10000
+        local fp: u64 = v10000 % 10000
+        _print_u64(ip)
+        local buf: [5]u8
+        buf[0] = 46 // '.'
+        buf[1] = (48 + ((fp / 1000) % 10)) as u8
+        buf[2] = (48 + ((fp / 100) % 10)) as u8
+        buf[3] = (48 + ((fp / 10) % 10)) as u8
+        buf[4] = (48 + (fp % 10)) as u8
+        _write_all_fd(1, &buf[0], 5)
+    end
+
+    function _print_kv_u64(k: *const u8, v: u64)
+        _print_cstr(k)
+        _print_u64(v)
+        _print_nl()
+    end
+
+    function _print_kv_fixed2(k: *const u8, v100: u64)
+        _print_cstr(k)
+        _print_fixed2(v100)
+        _print_nl()
+    end
+
+    // ========================================================================
+    // Pure f64 Math Helpers (sqrt, ln, log10, atan, acos) for PSNR & Normals
+    // ========================================================================
+
+    function _sqrt_f64(x: f64): f64
+        if x <= 0.0 then
+            return 0.0
+        end
+        local g: f64 = x
+        if g < 1.0 then
+            g = 1.0
+        end
+        local i: u32 = 0
+        while i < 24 do
+            g = 0.5 * (g + (x / g))
+            i = i + 1
+        end
+        return g
+    end
+
+    function _ln_f64(x: f64): f64
+        if x <= 0.0 then
+            return -1000.0
+        end
+        local m: f64 = x
+        local k: i64 = 0
+        while m >= 2.0 do
+            m = m * 0.5
+            k = k + 1
+        end
+        while m < 1.0 do
+            m = m * 2.0
+            k = k - 1
+        end
+        // atanh series: ln(m) = 2 * (y + y^3/3 + y^5/5 + ...), y = (m-1)/(m+1) in [0, 1/3]
+        local y: f64 = (m - 1.0) / (m + 1.0)
+        local y2: f64 = y * y
+        local term: f64 = y
+        local sum: f64 = y
+        local n: u32 = 3
+        while n <= 21 do
+            term = term * y2
+            sum = sum + (term / (n as f64))
+            n = n + 2
+        end
+        return (2.0 * sum) + ((k as f64) * 0.6931471805599453)
+    end
+
+    function _log10_f64(x: f64): f64
+        return _ln_f64(x) / 2.302585092994046
+    end
+
+    // atan(x) for x >= 0 using range reduction to [0, tan(pi/12)]
+    function _atan_pos_f64(x: f64): f64
+        if x <= 0.0 then
+            return 0.0
+        end
+        if x > 1.0 then
+            return 1.5707963267948966 - _atan_pos_f64(1.0 / x)
+        end
+        if x > 0.2679491924311227 then
+            // atan(x) = pi/6 + atan((x*sqrt3 - 1) / (sqrt3 + x))
+            local s3: f64 = 1.7320508075688772
+            local u: f64 = ((x * s3) - 1.0) / (s3 + x)
+            local neg: bool = false
+            if u < 0.0 then
+                neg = true
+                u = 0.0 - u
+            end
+            local a: f64 = _atan_pos_f64(u)
+            if neg then
+                return 0.5235987755982989 - a
+            end
+            return 0.5235987755982989 + a
+        end
+        local x2: f64 = x * x
+        local term: f64 = x
+        local sum: f64 = x
+        local sign: f64 = -1.0
+        local n: u32 = 3
+        while n <= 19 do
+            term = term * x2
+            sum = sum + (sign * term / (n as f64))
+            sign = 0.0 - sign
+            n = n + 2
+        end
+        return sum
+    end
+
+    function _acos_deg_f64(dot: f64): f64
+        local c: f64 = dot
+        if c >= 1.0 then
+            return 0.0
+        end
+        if c <= -1.0 then
+            return 180.0
+        end
+        // acos(c) = 2 * atan(sqrt((1 - c) / (1 + c)))
+        local rad: f64 = 2.0 * _atan_pos_f64(_sqrt_f64((1.0 - c) / (1.0 + c)))
+        return rad * 57.29577951308232
+    end
+
+    function _clamp_u8_f64(v: f64): u8
+        if v <= 0.0 then
+            return 0
+        end
+        if v >= 255.0 then
+            return 255
+        end
+        return (v + 0.5) as u8
+    end
+
+    // ========================================================================
+    // Linux /proc/self/status VmHWM (Peak Transient RSS in KiB) Reader
+    // ========================================================================
+
+    // Read a named KiB field (e.g. "VmHWM:", "RssAnon:", "RssFile:") from /proc/self/status
+    export function read_proc_status_kib(key: *const u8): u64
+        local p_path: [24]u8
+        // "/proc/self/status\0"
+        p_path[0]  = 47  // '/'
+        p_path[1]  = 112 // 'p'
+        p_path[2]  = 114 // 'r'
+        p_path[3]  = 111 // 'o'
+        p_path[4]  = 99  // 'c'
+        p_path[5]  = 47  // '/'
+        p_path[6]  = 115 // 's'
+        p_path[7]  = 101 // 'e'
+        p_path[8]  = 108 // 'l'
+        p_path[9]  = 102 // 'f'
+        p_path[10] = 47  // '/'
+        p_path[11] = 115 // 's'
+        p_path[12] = 116 // 't'
+        p_path[13] = 97  // 'a'
+        p_path[14] = 116 // 't'
+        p_path[15] = 117 // 'u'
+        p_path[16] = 115 // 's'
+        p_path[17] = 0
+
+        local klen: u64 = _cstr_len(key)
+        local buf: *u8 = vm.alloc_rw(4096)
+        if buf == nil then
+            return 0
+        end
+        local fd: i64 = lfs.open_ro(&p_path[0])
+        if fd < 0 then
+            local _fb0: i64 = vm.free(buf, 4096)
+            return 0
+        end
+        local n: isize = lfs.read(fd, buf, 4095)
+        local _cl: i64 = lfs.close(fd)
+        if n <= 0 then
+            local _fb1: i64 = vm.free(buf, 4096)
+            return 0
+        end
+        local len: u64 = n as u64
+        local i: u64 = 0
+        while i + klen < len do
+            if _bytes_eq(_ptr_const_add(buf as *const u8, i), klen, key, klen) then
+                local j: u64 = i + klen
+                while j < len and (_ptr_const_add(buf as *const u8, j).* == 32 or _ptr_const_add(buf as *const u8, j).* == 9) do
+                    j = j + 1
+                end
+                local val: u64 = 0
+                while j < len and _ptr_const_add(buf as *const u8, j).* >= 48 and _ptr_const_add(buf as *const u8, j).* <= 57 do
+                    val = (val * 10) + ((_ptr_const_add(buf as *const u8, j).* - 48) as u64)
+                    j = j + 1
+                end
+                local _fb2: i64 = vm.free(buf, 4096)
+                return val
+            end
+            i = i + 1
+        end
+        local _fb3: i64 = vm.free(buf, 4096)
+        return 0
+    end
+
+    export function read_vm_hwm_kib(): u64
+        return read_proc_status_kib("VmHWM:")
+    end
+
+    // ========================================================================
+    // Dynamic File Loader (zero artificial size caps)
+    // ========================================================================
+
+    function _read_whole_file(path: *const u8, out_len: *u64, out_cap: *u64): *u8
+        out_len.* = 0
+        out_cap.* = 0
+        local fd: i64 = lfs.open_ro(path)
+        if fd < 0 then
+            return nil
+        end
+        local sz: i64 = lfs.handle_size(fd)
+        if sz <= 0 then
+            local _c0: i64 = lfs.close(fd)
+            return nil
+        end
+        local cap: u64 = _align_up((sz as u64) + 1, 4096)
+        local buf: *u8 = vm.alloc_rw(cap as usize)
+        if buf == nil then
+            local _c1: i64 = lfs.close(fd)
+            return nil
+        end
+        local off: u64 = 0
+        local target: u64 = sz as u64
+        while off < target do
+            local r: isize = lfs.read(fd, _ptr_mut_add(buf, off), (target - off) as usize)
+            if r <= 0 then
+                break
+            end
+            off = off + (r as u64)
+        end
+        local _c2: i64 = lfs.close(fd)
+        if off ~= target then
+            local _f: i64 = vm.free(buf, cap as usize)
+            return nil
+        end
+        out_len.* = target
+        out_cap.* = cap
+        return buf
+    end
+
+    // ========================================================================
+    // PNG Decode Helper + Height-to-Tangent-Normal Conversion
+    // ========================================================================
+
+    // Computes total RGBA8 mip-chain bytes (mip 0 .. 1x1)
+    function _rgba_mip_chain_bytes(w: u32, h: u32): u64
+        local cw: u32 = w
+        local ch: u32 = h
+        local tot: u64 = 0
+        local m: u32 = 0
+        while m < tex.TEX_MAX_MIPS do
+            tot = tot + (((cw as u64) * (ch as u64)) << 2)
+            if cw == 1 and ch == 1 then
+                break
+            end
+            cw = cw >> 1
+            if cw == 0 then cw = 1 end
+            ch = ch >> 1
+            if ch == 0 then ch = 1 end
+            m = m + 1
+        end
+        return tot
+    end
+
+    // Computes total GPU-compressed BCn mip-chain bytes (mip 0 .. 1x1)
+    function _bcn_mip_chain_bytes(w: u32, h: u32, fmt: u16): u64
+        local cw: u32 = w
+        local ch: u32 = h
+        local tot: u64 = 0
+        local m: u8 = 0
+        while m < tex.TEX_MAX_MIPS do
+            local mq: tex.TexMipQuery
+            mq.pixel_format = fmt
+            mq.dimension = tex.TEX_DIM_2D
+            mq.mip_level = m
+            mq.width = w
+            mq.height = h
+            mq.depth_or_layers = 1
+            local ml: tex.TexMipLayout
+            local rc: i64 = tex.mip_layout(&mq, &ml)
+            if rc == tex.OK then
+                tot = tot + (ml.total_bytes as u64)
+            end
+            if cw == 1 and ch == 1 then
+                break
+            end
+            cw = cw >> 1
+            if cw == 0 then cw = 1 end
+            ch = ch >> 1
+            if ch == 0 then ch = 1 end
+            m = m + 1
+        end
+        return tot
+    end
+
+    // Convert grayscale height/bump RGBA8 (R=G=B=h) into tangent-space unit normal RGBA8 in-place via temp copy
+    function _height_to_normal_rgba(rgba: *u8, w: u32, h: u32): i64
+        local n_px: u64 = (w as u64) * (h as u64)
+        local hbuf: *u8 = vm.alloc_rw(n_px as usize)
+        if hbuf == nil then
+            return -1
+        end
+        local i: u64 = 0
+        while i < n_px do
+            _ptr_mut_add(hbuf, i).* = _ptr_const_add(rgba as *const u8, i << 2).*
+            i = i + 1
+        end
+        local y: u32 = 0
+        while y < h do
+            local ym: u32 = y
+            if ym > 0 then ym = ym - 1 else ym = h - 1 end
+            local yp: u32 = y + 1
+            if yp >= h then yp = 0 end
+            local x: u32 = 0
+            while x < w do
+                local xm: u32 = x
+                if xm > 0 then xm = xm - 1 else xm = w - 1 end
+                local xp: u32 = x + 1
+                if xp >= w then xp = 0 end
+
+                local hl: f64 = (_ptr_const_add(hbuf as *const u8, ((y as u64) * (w as u64)) + (xm as u64)).* as f64) / 255.0
+                local hr: f64 = (_ptr_const_add(hbuf as *const u8, ((y as u64) * (w as u64)) + (xp as u64)).* as f64) / 255.0
+                local hu: f64 = (_ptr_const_add(hbuf as *const u8, ((ym as u64) * (w as u64)) + (x as u64)).* as f64) / 255.0
+                local hd: f64 = (_ptr_const_add(hbuf as *const u8, ((yp as u64) * (w as u64)) + (x as u64)).* as f64) / 255.0
+
+                local dx: f64 = (hr - hl) * 2.5
+                local dy: f64 = (hd - hu) * 2.5
+                local nx: f64 = 0.0 - dx
+                local ny: f64 = 0.0 - dy
+                local nz: f64 = 1.0
+                local inv_len: f64 = 1.0 / _sqrt_f64((nx * nx) + (ny * ny) + (nz * nz))
+                nx = nx * inv_len
+                ny = ny * inv_len
+                nz = nz * inv_len
+
+                local off: u64 = (((y as u64) * (w as u64)) + (x as u64)) << 2
+                _ptr_mut_add(rgba, off).*     = _clamp_u8_f64(((nx * 0.5) + 0.5) * 255.0)
+                _ptr_mut_add(rgba, off + 1).* = _clamp_u8_f64(((ny * 0.5) + 0.5) * 255.0)
+                _ptr_mut_add(rgba, off + 2).* = _clamp_u8_f64(((nz * 0.5) + 0.5) * 255.0)
+                _ptr_mut_add(rgba, off + 3).* = 255
+                x = x + 1
+            end
+            y = y + 1
+        end
+        local _fr: i64 = vm.free(hbuf, n_px as usize)
+        return 0
+    end
+
+    // Decode PNG file into dynamically sized RGBA8 buffer (or caller's reusable buffers)
+    function _decode_png_file_alloc(
+        path: *const u8,
+        out_rgba: **u8,
+        out_rgba_cap: *u64,
+        out_info: *png.PngInfo,
+        out_file_bytes: *u64
+    ): i64
+        out_rgba.* = nil
+        out_rgba_cap.* = 0
+        out_file_bytes.* = 0
+
+        local flen: u64 = 0
+        local fcap: u64 = 0
+        local fbuf: *u8 = _read_whole_file(path, &flen, &fcap)
+        if fbuf == nil or flen < 26 then
+            if fbuf ~= nil then
+                local _f0: i64 = vm.free(fbuf, fcap as usize)
+            end
+            return -1
+        end
+        out_file_bytes.* = flen
+
+        // Read IHDR width/height (big-endian at offset 16..23) for exact dynamic sizing
+        local iw: u32 = ((_ptr_const_add(fbuf as *const u8, 16).* as u32) << 24) |
+                        ((_ptr_const_add(fbuf as *const u8, 17).* as u32) << 16) |
+                        ((_ptr_const_add(fbuf as *const u8, 18).* as u32) << 8) |
+                         (_ptr_const_add(fbuf as *const u8, 19).* as u32)
+        local ih: u32 = ((_ptr_const_add(fbuf as *const u8, 20).* as u32) << 24) |
+                        ((_ptr_const_add(fbuf as *const u8, 21).* as u32) << 16) |
+                        ((_ptr_const_add(fbuf as *const u8, 22).* as u32) << 8) |
+                         (_ptr_const_add(fbuf as *const u8, 23).* as u32)
+        if iw == 0 or ih == 0 or iw > png.PNG_MAX_DIM or ih > png.PNG_MAX_DIM then
+            local _f1: i64 = vm.free(fbuf, fcap as usize)
+            return -2
+        end
+
+        local rcap: u64 = _align_up(((iw as u64) * (ih as u64)) << 2, 4096)
+        local rbuf: *u8 = vm.alloc_rw(rcap as usize)
+        if rbuf == nil then
+            local _f2: i64 = vm.free(fbuf, fcap as usize)
+            return -3
+        end
+
+        // Scratch: 9216 + inflated scanlines (ih * (iw*4 + 1)) + concatenated IDAT (flen)
+        local scap: u64 = _align_up(16384 + ((ih as u64) * (((iw as u64) << 2) + 1)) + flen, 4096)
+        local sbuf: *u8 = vm.alloc_rw(scap as usize)
+        if sbuf == nil then
+            local _f3: i64 = vm.free(rbuf, rcap as usize)
+            local _f4: i64 = vm.free(fbuf, fcap as usize)
+            return -4
+        end
+
+        local ps: png.PngScratch
+        ps.buf = sbuf as u64
+        ps.cap = scap
+        local ok: bool = png.decode(fbuf as *const u8, flen as usize, rbuf, rcap as usize, out_info, &ps)
+        local _f5: i64 = vm.free(sbuf, scap as usize)
+        local _f6: i64 = vm.free(fbuf, fcap as usize)
+        if not ok then
+            local _f7: i64 = vm.free(rbuf, rcap as usize)
+            return -5
+        end
+
+        out_rgba.* = rbuf
+        out_rgba_cap.* = rcap
+        return 0
+    end
+
+    // ========================================================================
+    // Manifest Parser (Shared by `pack` and `bench-glb`)
+    // Format:
+    //   room <logical_path> <disk_path>
+    //   texref <room_logical_path> <disk_png_path> <albedo|foliage|normal>
+    // ========================================================================
+
+    function _parse_manifest(manifest_path: *const u8, out: *ManifestData): i64
+        local _z = smem.zero(out as *u8, sizeof(ManifestData))
+        local mlen: u64 = 0
+        local mcap: u64 = 0
+        local mbuf: *u8 = _read_whole_file(manifest_path, &mlen, &mcap)
+        if mbuf == nil then
+            return -1
+        end
+
+        // Pass 1: count rooms & texrefs
+        local rcnt: u32 = 0
+        local tcnt: u32 = 0
+        local pos: u64 = 0
+        while pos < mlen do
+            local ls: u64 = pos
+            while pos < mlen and _ptr_const_add(mbuf as *const u8, pos).* ~= 10 do
+                pos = pos + 1
+            end
+            local le: u64 = pos
+            if le > ls and _ptr_const_add(mbuf as *const u8, le - 1).* == 13 then
+                le = le - 1
+            end
+            if pos < mlen then
+                pos = pos + 1
+            end
+            if le > ls + 5 then
+                local b0: u8 = _ptr_const_add(mbuf as *const u8, ls).*
+                if b0 == 114 then // 'r' -> room
+                    rcnt = rcnt + 1
+                elseif b0 == 116 then // 't' -> texref
+                    tcnt = tcnt + 1
+                end
+            end
+        end
+
+        if rcnt == 0 then
+            local _fm: i64 = vm.free(mbuf, mcap as usize)
+            return -2
+        end
+
+        local rcap_b: u64 = _align_up((rcnt as u64) * (sizeof(RoomRec) as u64), 4096)
+        local tcap_b: u64 = _align_up(((tcnt as u64) + 1) * (sizeof(TexRefRec) as u64), 4096)
+        local ucap_b: u64 = _align_up(((tcnt as u64) + 1) * (sizeof(UniqTexRec) as u64), 4096)
+
+        local rooms: *u8 = vm.alloc_rw(rcap_b as usize)
+        local trefs: *u8 = vm.alloc_rw(tcap_b as usize)
+        local uniqs: *u8 = vm.alloc_rw(ucap_b as usize)
+        if rooms == nil or trefs == nil or uniqs == nil then
+            if rooms ~= nil then local _f1: i64 = vm.free(rooms, rcap_b as usize) end
+            if trefs ~= nil then local _f2: i64 = vm.free(trefs, tcap_b as usize) end
+            if uniqs ~= nil then local _f3: i64 = vm.free(uniqs, ucap_b as usize) end
+            local _f4: i64 = vm.free(mbuf, mcap as usize)
+            return -3
+        end
+
+        // Pass 2: populate RoomRec, TexRefRec, and deduplicated UniqTexRec
+        local ri: u32 = 0
+        local ti: u32 = 0
+        local ui: u32 = 0
+        pos = 0
+        while pos < mlen do
+            local ls: u64 = pos
+            while pos < mlen and _ptr_const_add(mbuf as *const u8, pos).* ~= 10 do
+                pos = pos + 1
+            end
+            local le: u64 = pos
+            if le > ls and _ptr_const_add(mbuf as *const u8, le - 1).* == 13 then
+                le = le - 1
+            end
+            if pos < mlen then
+                pos = pos + 1
+            end
+            if le <= ls + 5 then
+                continue
+            end
+
+            // Split tokens by space (up to 4 tokens)
+            local tok_off: [4]u64
+            local tok_len: [4]u64
+            local ntok: u32 = 0
+            local p: u64 = ls
+            while p < le and ntok < 4 do
+                while p < le and _ptr_const_add(mbuf as *const u8, p).* == 32 do
+                    p = p + 1
+                end
+                if p >= le then break end
+                local ts: u64 = p
+                while p < le and _ptr_const_add(mbuf as *const u8, p).* ~= 32 do
+                    p = p + 1
+                end
+                tok_off[ntok] = ts
+                tok_len[ntok] = p - ts
+                ntok = ntok + 1
+            end
+
+            local b0: u8 = _ptr_const_add(mbuf as *const u8, tok_off[0]).*
+            if b0 == 114 and ntok >= 3 and ri < rcnt then
+                local rrec: RoomRec
+                local _zr = smem.zero((&rrec) as *u8, sizeof(RoomRec))
+                rrec.logical_off = tok_off[1]
+                rrec.logical_len = tok_len[1]
+                rrec.disk_off = tok_off[2]
+                rrec.disk_len = tok_len[2]
+                local _cr = smem.copy(_ptr_mut_add(rooms, (ri as u64) * (sizeof(RoomRec) as u64)), (&rrec) as *const u8, sizeof(RoomRec))
+                ri = ri + 1
+            elseif b0 == 116 and ntok >= 4 and ti < tcnt then
+                local kind: u32 = KIND_ALBEDO
+                local kb: u8 = _ptr_const_add(mbuf as *const u8, tok_off[3]).*
+                if kb == 102 then // 'f' -> foliage
+                    kind = KIND_FOLIAGE
+                elseif kb == 110 then // 'n' -> normal
+                    kind = KIND_NORMAL
+                end
+
+                // Determine room_idx from prefix "rooms/<name>/" matching room[r]'s "rooms/<name>.mexb"
+                local matched_room: u32 = 0
+                local rj: u32 = 0
+                while rj < ri do
+                    local rr: *const RoomRec = _ptr_const_add(rooms as *const u8, (rj as u64) * (sizeof(RoomRec) as u64)) as *const RoomRec
+                    // Room logical path is "rooms/<name>.mexb" -> prefixlen = rr.logical_len - 5 ("rooms/<name>")
+                    if rr.logical_len > 5 then
+                        local plen: u64 = rr.logical_len - 5
+                        if tok_len[1] > plen and _ptr_const_add(mbuf as *const u8, tok_off[1] + plen).* == 47 then
+                            if _bytes_eq(_ptr_const_add(mbuf as *const u8, tok_off[1]), plen, _ptr_const_add(mbuf as *const u8, rr.logical_off), plen) then
+                                matched_room = rj
+                                break
+                            end
+                        end
+                    end
+                    rj = rj + 1
+                end
+
+                // Find or add UniqTexRec by disk path
+                local found_u: u32 = 0xFFFFFFFF
+                local uj: u32 = 0
+                while uj < ui do
+                    local ur: *const UniqTexRec = _ptr_const_add(uniqs as *const u8, (uj as u64) * (sizeof(UniqTexRec) as u64)) as *const UniqTexRec
+                    if _bytes_eq(_ptr_const_add(mbuf as *const u8, tok_off[2]), tok_len[2], _ptr_const_add(mbuf as *const u8, ur.disk_off), ur.disk_len) then
+                        found_u = uj
+                        break
+                    end
+                    uj = uj + 1
+                end
+                if found_u == 0xFFFFFFFF then
+                    local urec: UniqTexRec
+                    local _zu = smem.zero((&urec) as *u8, sizeof(UniqTexRec))
+                    urec.disk_off = tok_off[2]
+                    urec.disk_len = tok_len[2]
+                    urec.kind = kind
+                    local _cu = smem.copy(_ptr_mut_add(uniqs, (ui as u64) * (sizeof(UniqTexRec) as u64)), (&urec) as *const u8, sizeof(UniqTexRec))
+                    found_u = ui
+                    ui = ui + 1
+                end
+
+                local trec: TexRefRec
+                local _zt = smem.zero((&trec) as *u8, sizeof(TexRefRec))
+                trec.logical_off = tok_off[1]
+                trec.logical_len = tok_len[1]
+                trec.disk_off = tok_off[2]
+                trec.disk_len = tok_len[2]
+                trec.room_idx = matched_room
+                trec.kind = kind
+                trec.uniq_idx = found_u
+                local _ct = smem.copy(_ptr_mut_add(trefs, (ti as u64) * (sizeof(TexRefRec) as u64)), (&trec) as *const u8, sizeof(TexRefRec))
+                ti = ti + 1
+            end
+        end
+
+        out.manifest_buf = mbuf
+        out.manifest_len = mlen
+        out.manifest_cap = mcap
+        out.rooms = rooms
+        out.room_count = ri
+        out.rooms_cap_b = rcap_b
+        out.texrefs = trefs
+        out.texref_count = ti
+        out.texrefs_cap_b = tcap_b
+        out.uniqs = uniqs
+        out.uniq_count = ui
+        out.uniqs_cap_b = ucap_b
+        return 0
+    end
+
+    // Copy a slice from manifest_buf into NUL-terminated path_buf
+    function _copy_cstr(dst: *u8, src: *const u8, len: u64): *const u8
+        local _cp = smem.copy(dst, src, len as usize)
+        _ptr_mut_add(dst, len).* = 0
+        return dst as *const u8
+    end
+
+    // ========================================================================
+    // SUBCOMMAND 4: check-semantic <oakleaf.png> <oakleafb.png> [bump2.png]
+    // ========================================================================
+
+    function _check_normal_one(path: *const u8, label: *const u8): i64
+        local rgba: *u8 = nil
+        local rcap: u64 = 0
+        local info: png.PngInfo
+        local fbytes: u64 = 0
+        local rc: i64 = _decode_png_file_alloc(path, &rgba, &rcap, &info, &fbytes)
+        if rc ~= 0 then
+            return rc
+        end
+        local w: u32 = info.width
+        local h: u32 = info.height
+        if info.color_type == png.PNG_COLOR_GRAY or info.color_type == png.PNG_COLOR_GRAY_ALPHA then
+            local _hn: i64 = _height_to_normal_rgba(rgba, w, h)
+        end
+
+        _print_cstr(label)
+        _print_cstr(" dims=")
+        _print_u64(w as u64)
+        _print_cstr("x")
+        _print_u64(h as u64)
+        _print_cstr(" png_bytes=")
+        _print_u64(fbytes)
+        _print_nl()
+
+        // Compare mips 0..3: TEX_MIP_NORMAL vs naive TEX_MIP_LINEAR
+        local buf_sem: *u8 = vm.alloc_rw(rcap as usize)
+        local buf_nav: *u8 = vm.alloc_rw(rcap as usize)
+        local nxt_sem: *u8 = vm.alloc_rw(rcap as usize)
+        local nxt_nav: *u8 = vm.alloc_rw(rcap as usize)
+        if buf_sem == nil or buf_nav == nil or nxt_sem == nil or nxt_nav == nil then
+            if buf_sem ~= nil then local _f0: i64 = vm.free(buf_sem, rcap as usize) end
+            if buf_nav ~= nil then local _f1: i64 = vm.free(buf_nav, rcap as usize) end
+            if nxt_sem ~= nil then local _f2: i64 = vm.free(nxt_sem, rcap as usize) end
+            if nxt_nav ~= nil then local _f3: i64 = vm.free(nxt_nav, rcap as usize) end
+            local _f4: i64 = vm.free(rgba, rcap as usize)
+            return -10
+        end
+        local _c0 = smem.copy(buf_sem, rgba as *const u8, (((w as u64) * (h as u64)) << 2) as usize)
+        local _c1 = smem.copy(buf_nav, rgba as *const u8, (((w as u64) * (h as u64)) << 2) as usize)
+
+        local cw: u32 = w
+        local ch: u32 = h
+        local m: u32 = 0
+        while m <= 3 do
+            local np: u64 = (cw as u64) * (ch as u64)
+            local sum_s: f64 = 0.0
+            local sum_n: f64 = 0.0
+            local min_n: f64 = 10.0
+            local i: u64 = 0
+            while i < np do
+                local off: u64 = i << 2
+                local sx: f64 = ((_ptr_const_add(buf_sem as *const u8, off).* as f64) / 255.0) * 2.0 - 1.0
+                local sy: f64 = ((_ptr_const_add(buf_sem as *const u8, off + 1).* as f64) / 255.0) * 2.0 - 1.0
+                local sz: f64 = ((_ptr_const_add(buf_sem as *const u8, off + 2).* as f64) / 255.0) * 2.0 - 1.0
+                sum_s = sum_s + _sqrt_f64((sx * sx) + (sy * sy) + (sz * sz))
+
+                local nx: f64 = ((_ptr_const_add(buf_nav as *const u8, off).* as f64) / 255.0) * 2.0 - 1.0
+                local ny: f64 = ((_ptr_const_add(buf_nav as *const u8, off + 1).* as f64) / 255.0) * 2.0 - 1.0
+                local nz: f64 = ((_ptr_const_add(buf_nav as *const u8, off + 2).* as f64) / 255.0) * 2.0 - 1.0
+                local nl: f64 = _sqrt_f64((nx * nx) + (ny * ny) + (nz * nz))
+                sum_n = sum_n + nl
+                if nl < min_n then min_n = nl end
+                i = i + 1
+            end
+            local avg_s: f64 = sum_s / (np as f64)
+            local avg_n: f64 = sum_n / (np as f64)
+            _print_cstr("  mip=")
+            _print_u64(m as u64)
+            _print_cstr(" (")
+            _print_u64(cw as u64)
+            _print_cstr("x")
+            _print_u64(ch as u64)
+            _print_cstr(") semantic_avg_len=")
+            _print_fixed4((avg_s * 10000.0 + 0.5) as u64)
+            _print_cstr(" naive_avg_len=")
+            _print_fixed4((avg_n * 10000.0 + 0.5) as u64)
+            _print_cstr(" naive_min_len=")
+            _print_fixed4((min_n * 10000.0 + 0.5) as u64)
+            _print_nl()
+
+            if m < 3 then
+                local _ds: i64 = tmip.downsample_mip(buf_sem as *const u8, cw, ch, nxt_sem, tmip.TEX_MIP_NORMAL, 0)
+                local _dn: i64 = tmip.downsample_mip(buf_nav as *const u8, cw, ch, nxt_nav, tmip.TEX_MIP_LINEAR, 0)
+                cw = cw >> 1
+                if cw == 0 then cw = 1 end
+                ch = ch >> 1
+                if ch == 0 then ch = 1 end
+                local nb: usize = (((cw as u64) * (ch as u64)) << 2) as usize
+                local _cs = smem.copy(buf_sem, nxt_sem as *const u8, nb)
+                local _cn = smem.copy(buf_nav, nxt_nav as *const u8, nb)
+            end
+            m = m + 1
+        end
+
+        // Encode via ctex.export_tex_gpu (BC5 + TEX_MIP_NORMAL), decode mip 0, measure PSNR & angular error
+        local tcap: u64 = _align_up((rcap * 2) + 65536, 4096)
+        local tbuf: *u8 = vm.alloc_rw(tcap as usize)
+        if tbuf ~= nil then
+            local tbb: bb.ByteBuf
+            local _bi: bool = bb.init(&tbb, tbuf, tcap as usize)
+            local cfg: ctex.TexExportCfg
+            local _zc = smem.zero((&cfg) as *u8, sizeof(ctex.TexExportCfg))
+            cfg.w = w
+            cfg.h = h
+            cfg.fmt = tex.TEX_FMT_BC5
+            cfg.color_space = tex.TEX_CS_LINEAR
+            cfg.mip_mode = tmip.TEX_MIP_NORMAL
+            local erc: i64 = ctex.export_tex_gpu(rgba as *const u8, &cfg, (&tbb) as *u8)
+            if erc == 0 then
+                local ow: u32 = 0
+                local oh: u32 = 0
+                local drc: i64 = ctex.import_tex_rgba8(tbuf as *const u8, tbb.len as usize, buf_sem, rcap as usize, &ow, &oh)
+                if drc == 0 then
+                    local np: u64 = (w as u64) * (h as u64)
+                    local se_rg: f64 = 0.0
+                    local se_rgb: f64 = 0.0
+                    local ang_sum: f64 = 0.0
+                    local i: u64 = 0
+                    while i < np do
+                        local off: u64 = i << 2
+                        local r0: f64 = _ptr_const_add(rgba as *const u8, off).* as f64
+                        local g0: f64 = _ptr_const_add(rgba as *const u8, off + 1).* as f64
+                        local b0: f64 = _ptr_const_add(rgba as *const u8, off + 2).* as f64
+                        local r1: f64 = _ptr_const_add(buf_sem as *const u8, off).* as f64
+                        local g1: f64 = _ptr_const_add(buf_sem as *const u8, off + 1).* as f64
+                        local b1: f64 = _ptr_const_add(buf_sem as *const u8, off + 2).* as f64
+                        local dr: f64 = r0 - r1
+                        local dg: f64 = g0 - g1
+                        local db: f64 = b0 - b1
+                        se_rg = se_rg + (dr * dr) + (dg * dg)
+                        se_rgb = se_rgb + (dr * dr) + (dg * dg) + (db * db)
+
+                        local x0: f64 = (r0 / 255.0) * 2.0 - 1.0
+                        local y0: f64 = (g0 / 255.0) * 2.0 - 1.0
+                        local z0: f64 = (b0 / 255.0) * 2.0 - 1.0
+                        local l0: f64 = _sqrt_f64((x0 * x0) + (y0 * y0) + (z0 * z0))
+                        if l0 > 0.0001 then
+                            x0 = x0 / l0
+                            y0 = y0 / l0
+                            z0 = z0 / l0
+                        end
+                        local x1: f64 = (r1 / 255.0) * 2.0 - 1.0
+                        local y1: f64 = (g1 / 255.0) * 2.0 - 1.0
+                        local z1: f64 = (b1 / 255.0) * 2.0 - 1.0
+                        local l1: f64 = _sqrt_f64((x1 * x1) + (y1 * y1) + (z1 * z1))
+                        if l1 > 0.0001 then
+                            x1 = x1 / l1
+                            y1 = y1 / l1
+                            z1 = z1 / l1
+                        end
+                        ang_sum = ang_sum + _acos_deg_f64((x0 * x1) + (y0 * y1) + (z0 * z1))
+                        i = i + 1
+                    end
+                    local mse_rg: f64 = se_rg / ((np * 2) as f64)
+                    local mse_rgb: f64 = se_rgb / ((np * 3) as f64)
+                    local psnr_rg: f64 = 99.99
+                    if mse_rg > 0.000001 then
+                        psnr_rg = 10.0 * _log10_f64(65025.0 / mse_rg)
+                    end
+                    local psnr_rgb: f64 = 99.99
+                    if mse_rgb > 0.000001 then
+                        psnr_rgb = 10.0 * _log10_f64(65025.0 / mse_rgb)
+                    end
+                    local mean_ang: f64 = ang_sum / (np as f64)
+                    _print_cstr("  bc5_tex_bytes=")
+                    _print_u64(tbb.len)
+                    _print_cstr(" bc5_psnr_rg_db=")
+                    _print_fixed2((psnr_rg * 100.0 + 0.5) as u64)
+                    _print_cstr(" bc5_psnr_rgb_db=")
+                    _print_fixed2((psnr_rgb * 100.0 + 0.5) as u64)
+                    _print_cstr(" bc5_mean_ang_err_deg=")
+                    _print_fixed4((mean_ang * 10000.0 + 0.5) as u64)
+                    _print_nl()
+                end
+            end
+            local _ft: i64 = vm.free(tbuf, tcap as usize)
+        end
+
+        local _f0: i64 = vm.free(buf_sem, rcap as usize)
+        local _f1: i64 = vm.free(buf_nav, rcap as usize)
+        local _f2: i64 = vm.free(nxt_sem, rcap as usize)
+        local _f3: i64 = vm.free(nxt_nav, rcap as usize)
+        local _f4: i64 = vm.free(rgba, rcap as usize)
+        return 0
+    end
+
+    export function cmd_check_semantic(oak_path: *const u8, oakb_path: *const u8, bump_path: *const u8): i64
+        _print_cstr("=== CHECK-SEMANTIC (REAL EQ2 FOLIAGE & NORMAL TEXTURES) ===\n")
+
+        // 1. Foliage alpha coverage preservation on oakleaf.png
+        local rgba: *u8 = nil
+        local rcap: u64 = 0
+        local info: png.PngInfo
+        local fbytes: u64 = 0
+        local rc: i64 = _decode_png_file_alloc(oak_path, &rgba, &rcap, &info, &fbytes)
+        if rc ~= 0 then
+            _print_cstr("ERR: failed to decode oakleaf.png\n")
+            return rc
+        end
+        local w: u32 = info.width
+        local h: u32 = info.height
+        local cov0_num: u64 = tmip.measure_alpha_coverage(rgba as *const u8, w, h, 128)
+        local cov0_den: u64 = (w as u64) * (h as u64)
+
+        _print_cstr("FOLIAGE oakleaf.png dims=")
+        _print_u64(w as u64)
+        _print_cstr("x")
+        _print_u64(h as u64)
+        _print_cstr(" png_bytes=")
+        _print_u64(fbytes)
+        _print_nl()
+
+        local buf_sem: *u8 = vm.alloc_rw(rcap as usize)
+        local buf_nav: *u8 = vm.alloc_rw(rcap as usize)
+        local nxt_sem: *u8 = vm.alloc_rw(rcap as usize)
+        local nxt_nav: *u8 = vm.alloc_rw(rcap as usize)
+        if buf_sem == nil or buf_nav == nil or nxt_sem == nil or nxt_nav == nil then
+            if buf_sem ~= nil then local _f0: i64 = vm.free(buf_sem, rcap as usize) end
+            if buf_nav ~= nil then local _f1: i64 = vm.free(buf_nav, rcap as usize) end
+            if nxt_sem ~= nil then local _f2: i64 = vm.free(nxt_sem, rcap as usize) end
+            if nxt_nav ~= nil then local _f3: i64 = vm.free(nxt_nav, rcap as usize) end
+            local _f4: i64 = vm.free(rgba, rcap as usize)
+            return -10
+        end
+        local _c0 = smem.copy(buf_sem, rgba as *const u8, (((w as u64) * (h as u64)) << 2) as usize)
+        local _c1 = smem.copy(buf_nav, rgba as *const u8, (((w as u64) * (h as u64)) << 2) as usize)
+
+        local cw: u32 = w
+        local ch: u32 = h
+        local m: u32 = 0
+        while m <= 4 do
+            local np: u64 = (cw as u64) * (ch as u64)
+            local cs_n: u64 = tmip.measure_alpha_coverage(buf_sem as *const u8, cw, ch, 128)
+            local cn_n: u64 = tmip.measure_alpha_coverage(buf_nav as *const u8, cw, ch, 128)
+            local cs_pct100: u64 = ((cs_n * 10000) + (np / 2)) / np
+            local cn_pct100: u64 = ((cn_n * 10000) + (np / 2)) / np
+            _print_cstr("  mip=")
+            _print_u64(m as u64)
+            _print_cstr(" (")
+            _print_u64(cw as u64)
+            _print_cstr("x")
+            _print_u64(ch as u64)
+            _print_cstr(") semantic_cov_pct=")
+            _print_fixed2(cs_pct100)
+            _print_cstr("% naive_srgb_cov_pct=")
+            _print_fixed2(cn_pct100)
+            _print_cstr("%\n")
+
+            if m < 4 then
+                local _ds: i64 = tmip.downsample_mip(buf_sem as *const u8, cw, ch, nxt_sem, tmip.TEX_MIP_ALPHA_COVERAGE, 128)
+                local _dn: i64 = tmip.downsample_mip(buf_nav as *const u8, cw, ch, nxt_nav, tmip.TEX_MIP_SRGB_ALBEDO, 0)
+                cw = cw >> 1
+                if cw == 0 then cw = 1 end
+                ch = ch >> 1
+                if ch == 0 then ch = 1 end
+                local _pr: i64 = tmip.preserve_alpha_coverage(nxt_sem, cw, ch, cov0_num, cov0_den, 128)
+                local nb: usize = (((cw as u64) * (ch as u64)) << 2) as usize
+                local _cs = smem.copy(buf_sem, nxt_sem as *const u8, nb)
+                local _cn = smem.copy(buf_nav, nxt_nav as *const u8, nb)
+            end
+            m = m + 1
+        end
+
+        // BC3 + ALPHA_COVERAGE encode -> decode PSNR
+        local tcap: u64 = _align_up((rcap * 2) + 65536, 4096)
+        local tbuf: *u8 = vm.alloc_rw(tcap as usize)
+        if tbuf ~= nil then
+            local tbb: bb.ByteBuf
+            local _bi: bool = bb.init(&tbb, tbuf, tcap as usize)
+            local cfg: ctex.TexExportCfg
+            local _zc = smem.zero((&cfg) as *u8, sizeof(ctex.TexExportCfg))
+            cfg.w = w
+            cfg.h = h
+            cfg.fmt = tex.TEX_FMT_BC3
+            cfg.color_space = tex.TEX_CS_SRGB
+            cfg.mip_mode = tmip.TEX_MIP_ALPHA_COVERAGE
+            cfg.alpha_ref_u8 = 128
+            local erc: i64 = ctex.export_tex_gpu(rgba as *const u8, &cfg, (&tbb) as *u8)
+            if erc == 0 then
+                local ow: u32 = 0
+                local oh: u32 = 0
+                local drc: i64 = ctex.import_tex_rgba8(tbuf as *const u8, tbb.len as usize, buf_sem, rcap as usize, &ow, &oh)
+                if drc == 0 then
+                    local np: u64 = (w as u64) * (h as u64)
+                    local se_rgb: f64 = 0.0
+                    local se_rgba: f64 = 0.0
+                    local i: u64 = 0
+                    while i < np do
+                        local off: u64 = i << 2
+                        local dr: f64 = (_ptr_const_add(rgba as *const u8, off).* as f64) - (_ptr_const_add(buf_sem as *const u8, off).* as f64)
+                        local dg: f64 = (_ptr_const_add(rgba as *const u8, off + 1).* as f64) - (_ptr_const_add(buf_sem as *const u8, off + 1).* as f64)
+                        local db: f64 = (_ptr_const_add(rgba as *const u8, off + 2).* as f64) - (_ptr_const_add(buf_sem as *const u8, off + 2).* as f64)
+                        local da: f64 = (_ptr_const_add(rgba as *const u8, off + 3).* as f64) - (_ptr_const_add(buf_sem as *const u8, off + 3).* as f64)
+                        se_rgb = se_rgb + (dr * dr) + (dg * dg) + (db * db)
+                        se_rgba = se_rgba + (dr * dr) + (dg * dg) + (db * db) + (da * da)
+                        i = i + 1
+                    end
+                    local mse_rgb: f64 = se_rgb / ((np * 3) as f64)
+                    local mse_rgba: f64 = se_rgba / ((np * 4) as f64)
+                    local psnr_rgb: f64 = 99.99
+                    if mse_rgb > 0.000001 then psnr_rgb = 10.0 * _log10_f64(65025.0 / mse_rgb) end
+                    local psnr_rgba: f64 = 99.99
+                    if mse_rgba > 0.000001 then psnr_rgba = 10.0 * _log10_f64(65025.0 / mse_rgba) end
+                    _print_cstr("  bc3_tex_bytes=")
+                    _print_u64(tbb.len)
+                    _print_cstr(" bc3_psnr_rgb_db=")
+                    _print_fixed2((psnr_rgb * 100.0 + 0.5) as u64)
+                    _print_cstr(" bc3_psnr_rgba_db=")
+                    _print_fixed2((psnr_rgba * 100.0 + 0.5) as u64)
+                    _print_nl()
+                end
+            end
+            local _ft: i64 = vm.free(tbuf, tcap as usize)
+        end
+
+        local _f0: i64 = vm.free(buf_sem, rcap as usize)
+        local _f1: i64 = vm.free(buf_nav, rcap as usize)
+        local _f2: i64 = vm.free(nxt_sem, rcap as usize)
+        local _f3: i64 = vm.free(nxt_nav, rcap as usize)
+        local _f4: i64 = vm.free(rgba, rcap as usize)
+
+        // 2. Normal maps: oakleafb.png (+ optional human_female_bump.png)
+        local nrc1: i64 = _check_normal_one(oakb_path, "NORMAL oakleafb.png")
+        if nrc1 ~= 0 then
+            return nrc1
+        end
+        if bump_path ~= nil then
+            local nrc2: i64 = _check_normal_one(bump_path, "NORMAL human_female_bump.png")
+            if nrc2 ~= 0 then
+                return nrc2
+            end
+        end
+        return 0
+    end
+
+    // ========================================================================
+    // SUBCOMMAND 1: pack <manifest_path> <out.spk>
+    // ========================================================================
+
+    export function pack_ctx_init(ctx: *PackCtx, manifest_path: *const u8): i64
+        local _z = smem.zero(ctx as *u8, sizeof(PackCtx))
+        ctx.t_start_ns = time.clock_monotonic_ns()
+        local md: ManifestData
+        local rc: i64 = _parse_manifest(manifest_path, &md)
+        if rc ~= 0 then
+            return rc
+        end
+        ctx.manifest_buf = md.manifest_buf
+        ctx.manifest_len = md.manifest_len
+        ctx.manifest_cap = md.manifest_cap
+        ctx.rooms = md.rooms
+        ctx.room_count = md.room_count
+        ctx.rooms_cap_b = md.rooms_cap_b
+        ctx.texrefs = md.texrefs
+        ctx.texref_count = md.texref_count
+        ctx.texrefs_cap_b = md.texrefs_cap_b
+        ctx.uniqs = md.uniqs
+        ctx.uniq_count = md.uniq_count
+        ctx.uniqs_cap_b = md.uniqs_cap_b
+        ctx.path_cap = 4096
+        ctx.path_buf = vm.alloc_rw(4096)
+        if ctx.path_buf == nil then
+            return -10
+        end
+        return 0
+    end
+
+    export function pack_room_count(ctx: *const PackCtx): u32
+        return ctx.room_count
+    end
+
+    export function pack_load_room_glb(ctx: *PackCtx, idx: u32, out_len: *u64, out_cap: *u64): *u8
+        local rr: *const RoomRec = _ptr_const_add(ctx.rooms as *const u8, (idx as u64) * (sizeof(RoomRec) as u64)) as *const RoomRec
+        local p: *const u8 = _copy_cstr(ctx.path_buf, _ptr_const_add(ctx.manifest_buf as *const u8, rr.disk_off), rr.disk_len)
+        return _read_whole_file(p, out_len, out_cap)
+    end
+
+    // Measure mex_filter byte-plane delta + ZSTD savings on a MEX1 section (VPOS or VATTR)
+    function _measure_mex_filter_sec(
+        mexb_buf: *const u8,
+        mexb_len: u64,
+        sec_kind: u32,
+        out_raw: *u64,
+        out_zstd: *u64,
+        out_fzstd: *u64
+    )
+        local sec: mex.MexSectionDesc
+        local frc: i32 = mex.mex_find_section(mexb_buf, mexb_len as usize, sec_kind, &sec)
+        if frc ~= mex.MEX_OK or sec.byte_len == 0 then
+            return
+        end
+        local slen: u64 = sec.byte_len
+        local sptr: *const u8 = _ptr_const_add(mexb_buf, sec.byte_off)
+        local zb: u64 = zstd.compress_bound(slen as usize) as u64
+        local fcap: u64 = _align_up(slen, 4096)
+        local ccap: u64 = _align_up(zb, 4096)
+        local scap: u64 = _align_up(spk.SPK_ZSTD_ENC_SCRATCH_BYTES as u64, 4096)
+        local fbuf: *u8 = vm.alloc_rw(fcap as usize)
+        local cbuf: *u8 = vm.alloc_rw(ccap as usize)
+        local sbuf: *u8 = vm.alloc_rw(scap as usize)
+        if fbuf ~= nil and cbuf ~= nil and sbuf ~= nil then
+            out_raw.* = out_raw.* + slen
+            local z1, rc1 = zstd.compress(sptr, slen as usize, cbuf, ccap as usize, sbuf)
+            if rc1 == 0 then
+                out_zstd.* = out_zstd.* + (z1 as u64)
+            end
+            local flen, fltrc = mflt.mex_filter_encode(sec_kind, sptr, slen as usize, fbuf, fcap as usize)
+            if fltrc == mex.MEX_OK and flen == (slen as usize) then
+                local z2, rc2 = zstd.compress(fbuf as *const u8, flen, cbuf, ccap as usize, sbuf)
+                if rc2 == 0 then
+                    out_fzstd.* = out_fzstd.* + (z2 as u64)
+                end
+            end
+        end
+        if fbuf ~= nil then local _f0: i64 = vm.free(fbuf, fcap as usize) end
+        if cbuf ~= nil then local _f1: i64 = vm.free(cbuf, ccap as usize) end
+        if sbuf ~= nil then local _f2: i64 = vm.free(sbuf, scap as usize) end
+    end
+
+    export function pack_add_room_mesh(ctx: *PackCtx, idx: u32, mesh_ptr: *const u8, glb_buf: *u8, glb_len: u64, glb_cap: u64): i64
+        if glb_buf ~= nil then
+            local _fg: i64 = vm.free(glb_buf, glb_cap as usize)
+        end
+
+        local em: *const cmex.RegiEditMesh = mesh_ptr as *const cmex.RegiEditMesh
+        local vcnt: u64 = em.vert_count as u64
+        local tcnt: u64 = em.tri_count as u64
+
+        // Dynamic .mexb output buffer (generous upper bound based on vertex/tri counts)
+        local mcap: u64 = _align_up((vcnt * 64) + (tcnt * 32) + 262144, 4096)
+        local mbuf: *u8 = vm.alloc_rw(mcap as usize)
+        if mbuf == nil then
+            return -20
+        end
+        local mbb: bb.ByteBuf
+        local _bi: bool = bb.init(&mbb, mbuf, mcap as usize)
+
+        local ptr_arr: [1]u64
+        ptr_arr[0] = mesh_ptr as u64
+        local erc: i64 = cmex.export_mexb((&ptr_arr[0]) as *const u8, 1, (&mbb) as *u8)
+        if erc ~= 0 or mbb.len == 0 then
+            local _fm: i64 = vm.free(mbuf, mcap as usize)
+            return -21
+        end
+
+        // Validate exported MEX1 binary (dynamic scratch sized to vertex_count)
+        local vscr_cap: u64 = _align_up((vcnt * 64) + 65536, 4096)
+        local vscr: *u8 = vm.alloc_rw(vscr_cap as usize)
+        if vscr == nil then
+            local _fm1: i64 = vm.free(mbuf, mcap as usize)
+            return -22
+        end
+        local vrc: i32 = mex.mex_validate_mexb(mbuf as *const u8, mbb.len as usize, vscr, vscr_cap as usize)
+        local _fv: i64 = vm.free(vscr, vscr_cap as usize)
+        if vrc ~= mex.MEX_OK then
+            _print_cstr("ERR: mex_validate_mexb room=")
+            _print_u64(idx as u64)
+            _print_cstr(" vrc=")
+            _print_u64((0 - (vrc as i64)) as u64)
+            _print_cstr(" vcnt=")
+            _print_u64(vcnt)
+            _print_cstr(" tcnt=")
+            _print_u64(tcnt)
+            _print_nl()
+            local _fm2: i64 = vm.free(mbuf, mcap as usize)
+            return -22
+        end
+
+        local hdr: *const mex.MexHeader = mbuf as *const mex.MexHeader
+        local mlts: u64 = hdr.meshlet_count as u64
+
+        // Measure mex_filter savings on VPOS and VATTR
+        _measure_mex_filter_sec(mbuf as *const u8, mbb.len, mex.MEX_SEC_VPOS, &ctx.flt_vpos_raw, &ctx.flt_vpos_zstd, &ctx.flt_vpos_fzstd)
+        _measure_mex_filter_sec(mbuf as *const u8, mbb.len, mex.MEX_SEC_VATTR, &ctx.flt_vattr_raw, &ctx.flt_vattr_zstd, &ctx.flt_vattr_fzstd)
+
+        local rrec: RoomRec
+        local rslot: *u8 = _ptr_mut_add(ctx.rooms, (idx as u64) * (sizeof(RoomRec) as u64))
+        local _cp0 = smem.copy((&rrec) as *u8, rslot as *const u8, sizeof(RoomRec))
+        rrec.glb_bytes = glb_len
+        rrec.mexb_ptr = mbuf
+        rrec.mexb_len = mbb.len
+        rrec.mexb_cap = mcap
+        rrec.verts = vcnt
+        rrec.tris = tcnt
+        rrec.meshlets = mlts
+        local _cp1 = smem.copy(rslot, (&rrec) as *const u8, sizeof(RoomRec))
+
+        ctx.tot_glb_bytes = ctx.tot_glb_bytes + glb_len
+        ctx.tot_mexb_bytes = ctx.tot_mexb_bytes + mbb.len
+        ctx.tot_verts = ctx.tot_verts + vcnt
+        ctx.tot_tris = ctx.tot_tris + tcnt
+        ctx.tot_meshlets = ctx.tot_meshlets + mlts
+        return 0
+    end
+
+    function _pack_cleanup(ctx: *PackCtx)
+        if ctx.rooms ~= nil then
+            local i: u32 = 0
+            while i < ctx.room_count do
+                local rr: *const RoomRec = _ptr_const_add(ctx.rooms as *const u8, (i as u64) * (sizeof(RoomRec) as u64)) as *const RoomRec
+                if rr.mexb_ptr ~= nil then
+                    local _fm: i64 = vm.free(rr.mexb_ptr, rr.mexb_cap as usize)
+                end
+                i = i + 1
+            end
+            local _fr: i64 = vm.free(ctx.rooms, ctx.rooms_cap_b as usize)
+        end
+        if ctx.uniqs ~= nil then
+            local i: u32 = 0
+            while i < ctx.uniq_count do
+                local ur: *const UniqTexRec = _ptr_const_add(ctx.uniqs as *const u8, (i as u64) * (sizeof(UniqTexRec) as u64)) as *const UniqTexRec
+                if ur.tex_ptr ~= nil then
+                    local _ft: i64 = vm.free(ur.tex_ptr, ur.tex_cap as usize)
+                end
+                i = i + 1
+            end
+            local _fu: i64 = vm.free(ctx.uniqs, ctx.uniqs_cap_b as usize)
+        end
+        if ctx.texrefs ~= nil then local _f0: i64 = vm.free(ctx.texrefs, ctx.texrefs_cap_b as usize) end
+        if ctx.path_buf ~= nil then local _f1: i64 = vm.free(ctx.path_buf, ctx.path_cap as usize) end
+        if ctx.manifest_buf ~= nil then local _f2: i64 = vm.free(ctx.manifest_buf, ctx.manifest_cap as usize) end
+    end
+
+    export function pack_finish(ctx: *PackCtx, out_spk_path: *const u8): i64
+        // 1. Encode each unique PNG once into validated GPU TEX1
+        local tot_png_uniq: u64 = 0
+        local tot_rgba_uniq: u64 = 0
+        local tot_bcn_uniq: u64 = 0
+        local tot_tex_uniq_bytes: u64 = 0
+        local page_size: u64 = (1 as u64) << (spk.SPK_PAGE_SHIFT_DEFAULT as u64)
+
+        local ui: u32 = 0
+        while ui < ctx.uniq_count do
+            local uslot: *u8 = _ptr_mut_add(ctx.uniqs, (ui as u64) * (sizeof(UniqTexRec) as u64))
+            local urec: UniqTexRec
+            local _cu0 = smem.copy((&urec) as *u8, uslot as *const u8, sizeof(UniqTexRec))
+
+            local p: *const u8 = _copy_cstr(ctx.path_buf, _ptr_const_add(ctx.manifest_buf as *const u8, urec.disk_off), urec.disk_len)
+            local rgba: *u8 = nil
+            local rcap: u64 = 0
+            local info: png.PngInfo
+            local fbytes: u64 = 0
+            local drc: i64 = _decode_png_file_alloc(p, &rgba, &rcap, &info, &fbytes)
+            if drc ~= 0 then
+                _print_cstr("ERR: PNG decode failed on ")
+                _print_cstr(p)
+                _print_nl()
+                _pack_cleanup(ctx)
+                return -30
+            end
+
+            local cfg: ctex.TexExportCfg
+            local _zc = smem.zero((&cfg) as *u8, sizeof(ctex.TexExportCfg))
+            cfg.w = info.width
+            cfg.h = info.height
+            if urec.kind == KIND_FOLIAGE then
+                cfg.fmt = tex.TEX_FMT_BC3
+                cfg.color_space = tex.TEX_CS_SRGB
+                cfg.mip_mode = tmip.TEX_MIP_ALPHA_COVERAGE
+                cfg.alpha_ref_u8 = 128
+            elseif urec.kind == KIND_NORMAL then
+                if info.color_type == png.PNG_COLOR_GRAY or info.color_type == png.PNG_COLOR_GRAY_ALPHA then
+                    local _hn: i64 = _height_to_normal_rgba(rgba, info.width, info.height)
+                end
+                cfg.fmt = tex.TEX_FMT_BC5
+                cfg.color_space = tex.TEX_CS_LINEAR
+                cfg.mip_mode = tmip.TEX_MIP_NORMAL
+            else
+                cfg.fmt = tex.TEX_FMT_BC7
+                cfg.color_space = tex.TEX_CS_SRGB
+                cfg.mip_mode = tmip.TEX_MIP_SRGB_ALBEDO
+            end
+
+            local bcn_b: u64 = _bcn_mip_chain_bytes(info.width, info.height, cfg.fmt)
+            local rgba_b: u64 = _rgba_mip_chain_bytes(info.width, info.height)
+            local tcap: u64 = _align_up((bcn_b * 2) + 65536, 4096)
+            local tbuf: *u8 = vm.alloc_rw(tcap as usize)
+            if tbuf == nil then
+                local _fr0: i64 = vm.free(rgba, rcap as usize)
+                _pack_cleanup(ctx)
+                return -31
+            end
+            local tbb: bb.ByteBuf
+            local _bi: bool = bb.init(&tbb, tbuf, tcap as usize)
+            local erc: i64 = ctex.export_tex_gpu(rgba as *const u8, &cfg, (&tbb) as *u8)
+            local _fr1: i64 = vm.free(rgba, rcap as usize)
+            if erc ~= 0 or tbb.len == 0 then
+                local _ft0: i64 = vm.free(tbuf, tcap as usize)
+                _print_cstr("ERR: export_tex_gpu failed on ")
+                _print_cstr(p)
+                _print_nl()
+                _pack_cleanup(ctx)
+                return -32
+            end
+
+            local b3scr: *u8 = vm.alloc_rw(4096)
+            if b3scr == nil then
+                local _ft0b: i64 = vm.free(tbuf, tcap as usize)
+                _pack_cleanup(ctx)
+                return -33
+            end
+            local vrc: i64 = tex.validate(tbuf as *const u8, tbb.len as usize, b3scr)
+            local _fb3: i64 = vm.free(b3scr, 4096)
+            if vrc ~= tex.OK then
+                local _ft1: i64 = vm.free(tbuf, tcap as usize)
+                _pack_cleanup(ctx)
+                return -33
+            end
+
+            urec.w = info.width
+            urec.h = info.height
+            urec.png_bytes = fbytes
+            urec.rgba_mip_bytes = rgba_b
+            urec.bcn_mip_bytes = bcn_b
+            urec.tex_ptr = tbuf
+            urec.tex_len = tbb.len
+            urec.tex_cap = tcap
+            local _cu1 = smem.copy(uslot, (&urec) as *const u8, sizeof(UniqTexRec))
+
+            tot_png_uniq = tot_png_uniq + fbytes
+            tot_rgba_uniq = tot_rgba_uniq + rgba_b
+            tot_bcn_uniq = tot_bcn_uniq + bcn_b
+            tot_tex_uniq_bytes = tot_tex_uniq_bytes + _align_up(tbb.len, page_size) + page_size
+            ui = ui + 1
+        end
+
+        // Compute naive 393-ref totals
+        local tot_png_naive: u64 = 0
+        local tot_rgba_naive: u64 = 0
+        local tot_bcn_naive: u64 = 0
+        local tot_tex_naive_bytes: u64 = 0
+        local strings_bytes: u64 = 0
+        local ri0: u32 = 0
+        while ri0 < ctx.room_count do
+            local rr: *const RoomRec = _ptr_const_add(ctx.rooms as *const u8, (ri0 as u64) * (sizeof(RoomRec) as u64)) as *const RoomRec
+            strings_bytes = strings_bytes + rr.logical_len + 1
+            ri0 = ri0 + 1
+        end
+        local ti0: u32 = 0
+        while ti0 < ctx.texref_count do
+            local tr: *const TexRefRec = _ptr_const_add(ctx.texrefs as *const u8, (ti0 as u64) * (sizeof(TexRefRec) as u64)) as *const TexRefRec
+            local ur: *const UniqTexRec = _ptr_const_add(ctx.uniqs as *const u8, (tr.uniq_idx as u64) * (sizeof(UniqTexRec) as u64)) as *const UniqTexRec
+            strings_bytes = strings_bytes + tr.logical_len + 1
+            tot_png_naive = tot_png_naive + ur.png_bytes
+            tot_rgba_naive = tot_rgba_naive + ur.rgba_mip_bytes
+            tot_bcn_naive = tot_bcn_naive + ur.bcn_mip_bytes
+            tot_tex_naive_bytes = tot_tex_naive_bytes + ur.tex_len
+            ti0 = ti0 + 1
+        end
+
+        // 2. Exact dynamic sizing for SpkBuilder
+        local chunk_bytes: u32 = spk.SPK_CHUNK_BYTES_DEFAULT
+        local max_entries: u32 = ctx.room_count + ctx.texref_count
+        local max_blobs: u32 = ctx.room_count + ctx.texref_count
+        local max_chunks: u32 = 0
+        local ri1: u32 = 0
+        while ri1 < ctx.room_count do
+            local rr: *const RoomRec = _ptr_const_add(ctx.rooms as *const u8, (ri1 as u64) * (sizeof(RoomRec) as u64)) as *const RoomRec
+            if rr.mexb_len > 0 then
+                local csz: u64 = chunk_bytes as u64
+                max_chunks = max_chunks + ((((rr.mexb_len - 1) / csz) + 1) as u32)
+            end
+            ri1 = ri1 + 1
+        end
+        local strings_cap: u32 = (strings_bytes + 4096) as u32
+
+        local work_cap64: u64 = 64
+        work_cap64 = work_cap64 + _align_up((max_entries as u64) * (sizeof(spk.SpkDirEntry) as u64), 8)
+        work_cap64 = work_cap64 + _align_up((max_blobs as u64) * (sizeof(spk.SpkBlobEntry) as u64), 8)
+        work_cap64 = work_cap64 + _align_up((max_chunks as u64) * (sizeof(spk.SpkChunkDesc) as u64), 8)
+        work_cap64 = work_cap64 + _align_up(strings_cap as u64, 8)
+        work_cap64 = work_cap64 + _align_up(spk.SPK_BLAKE3_CTX_BYTES as u64, 8)
+        work_cap64 = work_cap64 + (spk.SPK_ZSTD_ENC_SCRATCH_BYTES as u64) + 1024
+        local work_cap: u64 = _align_up(work_cap64, 4096)
+
+        local out_cap: u64 = _align_up((ctx.tot_mexb_bytes * 2) + tot_tex_uniq_bytes + work_cap + (page_size * 8), 4096)
+        local work_buf: *u8 = vm.alloc_rw(work_cap as usize)
+        local out_buf: *u8 = vm.alloc_rw(out_cap as usize)
+        if work_buf == nil or out_buf == nil then
+            if work_buf ~= nil then local _fw: i64 = vm.free(work_buf, work_cap as usize) end
+            if out_buf ~= nil then local _fo: i64 = vm.free(out_buf, out_cap as usize) end
+            _pack_cleanup(ctx)
+            return -40
+        end
+
+        local scfg: spk.SpkBuildConfig
+        local _zs = smem.zero((&scfg) as *u8, sizeof(spk.SpkBuildConfig))
+        scfg.out_buf = out_buf
+        scfg.out_cap = out_cap as usize
+        scfg.work_buf = work_buf
+        scfg.work_cap = work_cap as usize
+        scfg.max_entries = max_entries
+        scfg.max_blobs = max_blobs
+        scfg.max_chunks = max_chunks
+        scfg.strings_cap = strings_cap
+        scfg.flags = spk.SPK_F_CONTENT_DEDUP | spk.SPK_F_MMAP_ALIGNED
+        scfg.chunk_bytes = chunk_bytes
+        scfg.pack_tier = 1
+        scfg.page_shift = spk.SPK_PAGE_SHIFT_DEFAULT
+        scfg.default_codec = spk.SPK_COMP_ZSTD
+
+        local builder: spk.SpkBuilder
+        local irc: i32 = spk.spk_build_init(&builder, &scfg)
+        if irc ~= spk.SPK_OK then
+            local _fw: i64 = vm.free(work_buf, work_cap as usize)
+            local _fo: i64 = vm.free(out_buf, out_cap as usize)
+            _pack_cleanup(ctx)
+            return -41
+        end
+
+        // Add all 8 rooms (SPK_COMP_ZSTD)
+        local ri2: u32 = 0
+        while ri2 < ctx.room_count do
+            local rr: *const RoomRec = _ptr_const_add(ctx.rooms as *const u8, (ri2 as u64) * (sizeof(RoomRec) as u64)) as *const RoomRec
+            local req: spk.SpkBuildAddReq
+            local _zr = smem.zero((&req) as *u8, sizeof(spk.SpkBuildAddReq))
+            req.path = _ptr_const_add(ctx.manifest_buf as *const u8, rr.logical_off)
+            req.path_len = rr.logical_len as usize
+            req.payload = rr.mexb_ptr as *const u8
+            req.payload_len = rr.mexb_len as usize
+            req.asset_magic_kind = 1
+            req.codec = spk.SPK_COMP_ZSTD
+            req.align_page = 0
+            local arc: i32 = spk.spk_build_add(&builder, &req)
+            if arc ~= spk.SPK_OK then
+                local _fw: i64 = vm.free(work_buf, work_cap as usize)
+                local _fo: i64 = vm.free(out_buf, out_cap as usize)
+                _pack_cleanup(ctx)
+                return -42
+            end
+            ri2 = ri2 + 1
+        end
+
+        // Add ALL 393 room-scoped texture references (SPK_COMP_NONE, align_page=1) -> SPK1 deduplicates by BLAKE3-256!
+        local ti2: u32 = 0
+        while ti2 < ctx.texref_count do
+            local tr: *const TexRefRec = _ptr_const_add(ctx.texrefs as *const u8, (ti2 as u64) * (sizeof(TexRefRec) as u64)) as *const TexRefRec
+            local ur: *const UniqTexRec = _ptr_const_add(ctx.uniqs as *const u8, (tr.uniq_idx as u64) * (sizeof(UniqTexRec) as u64)) as *const UniqTexRec
+            local req: spk.SpkBuildAddReq
+            local _zr = smem.zero((&req) as *u8, sizeof(spk.SpkBuildAddReq))
+            req.path = _ptr_const_add(ctx.manifest_buf as *const u8, tr.logical_off)
+            req.path_len = tr.logical_len as usize
+            req.payload = ur.tex_ptr as *const u8
+            req.payload_len = ur.tex_len as usize
+            req.asset_magic_kind = 2
+            req.codec = spk.SPK_COMP_NONE
+            req.align_page = 1
+            local arc: i32 = spk.spk_build_add(&builder, &req)
+            if arc ~= spk.SPK_OK then
+                local _fw: i64 = vm.free(work_buf, work_cap as usize)
+                local _fo: i64 = vm.free(out_buf, out_cap as usize)
+                _pack_cleanup(ctx)
+                return -43
+            end
+            ti2 = ti2 + 1
+        end
+
+        local spk_bytes: usize = 0
+        local frc: i32 = spk.spk_build_finish(&builder, &spk_bytes)
+        if frc ~= spk.SPK_OK then
+            local _fw: i64 = vm.free(work_buf, work_cap as usize)
+            local _fo: i64 = vm.free(out_buf, out_cap as usize)
+            _pack_cleanup(ctx)
+            return -44
+        end
+
+        // Validate final SPK1 archive
+        local arch: spk.SpkArchive
+        local vrc: i32 = spk.spk_validate(out_buf as *const u8, spk_bytes, &arch, work_buf, work_cap as usize)
+        if vrc ~= spk.SPK_OK then
+            local _fw: i64 = vm.free(work_buf, work_cap as usize)
+            local _fo: i64 = vm.free(out_buf, out_cap as usize)
+            _pack_cleanup(ctx)
+            return -45
+        end
+
+        // Inspect physical SPK1 blobs to get exact ZSTD-stored MEX1 bytes & deduped TEX1 bytes
+        local spk_mexb_stored: u64 = 0
+        local spk_tex_stored: u64 = 0
+        local bi: u32 = 0
+        while bi < arch.meta.blob_count do
+            local be: spk.SpkBlobEntry
+            local _gb: i32 = spk.spk_get_blob(&arch, bi, &be)
+            if be.codec == spk.SPK_COMP_ZSTD then
+                spk_mexb_stored = spk_mexb_stored + be.stored_bytes
+            else
+                spk_tex_stored = spk_tex_stored + be.stored_bytes
+            end
+            bi = bi + 1
+        end
+
+        // Write validated .spk to disk
+        local wrc: i64 = lfs.write_file_all(out_spk_path, out_buf as *const u8, spk_bytes)
+        local _fw: i64 = vm.free(work_buf, work_cap as usize)
+        local _fo: i64 = vm.free(out_buf, out_cap as usize)
+        if wrc < 0 then
+            _pack_cleanup(ctx)
+            return -46
+        end
+
+        local pack_ms: u64 = (time.clock_monotonic_ns() - ctx.t_start_ns) / 1000000
+        local tex_unique_blobs: u64 = (arch.meta.blob_count as u64) - (ctx.room_count as u64)
+        local tex_dedup_saved: u64 = 0
+        if tot_tex_naive_bytes > spk_tex_stored then
+            tex_dedup_saved = tot_tex_naive_bytes - spk_tex_stored
+        end
+        local tex_dedup_ratio100: u64 = 100
+        if tex_unique_blobs > 0 then
+            tex_dedup_ratio100 = ((ctx.texref_count as u64) * 100 + (tex_unique_blobs / 2)) / tex_unique_blobs
+        end
+        local vram_red100: u64 = 100
+        if tot_bcn_uniq > 0 then
+            vram_red100 = ((tot_rgba_uniq * 100) + (tot_bcn_uniq / 2)) / tot_bcn_uniq
+        end
+        local vram_red_naive100: u64 = 100
+        if tot_bcn_uniq > 0 then
+            vram_red_naive100 = ((tot_rgba_naive * 100) + (tot_bcn_uniq / 2)) / tot_bcn_uniq
+        end
+
+        _print_cstr("=== PILLAR 4: WORLD-SCALE DEDUPLICATION & BAKE REPORT (ISLE OF REFUGE) ===\n")
+        _print_kv_u64("rooms=", ctx.room_count as u64)
+        _print_kv_u64("total_vertices=", ctx.tot_verts)
+        _print_kv_u64("total_triangles=", ctx.tot_tris)
+        _print_kv_u64("total_meshlets=", ctx.tot_meshlets)
+        _print_kv_u64("raw_glb_bytes=", ctx.tot_glb_bytes)
+        _print_kv_u64("raw_mexb_bytes=", ctx.tot_mexb_bytes)
+        _print_kv_u64("spk_mexb_zstd_bytes=", spk_mexb_stored)
+        _print_kv_u64("mex_filter_vpos_raw_bytes=", ctx.flt_vpos_raw)
+        _print_kv_u64("mex_filter_vpos_zstd_bytes=", ctx.flt_vpos_zstd)
+        _print_kv_u64("mex_filter_vpos_filtered_zstd_bytes=", ctx.flt_vpos_fzstd)
+        _print_kv_u64("mex_filter_vattr_raw_bytes=", ctx.flt_vattr_raw)
+        _print_kv_u64("mex_filter_vattr_zstd_bytes=", ctx.flt_vattr_zstd)
+        _print_kv_u64("mex_filter_vattr_filtered_zstd_bytes=", ctx.flt_vattr_fzstd)
+        _print_kv_u64("spk_total_dir_entries=", arch.hdr.dir_count as u64)
+        _print_kv_u64("spk_total_physical_blobs=", arch.meta.blob_count as u64)
+        _print_kv_u64("tex_dir_entries=", ctx.texref_count as u64)
+        _print_kv_u64("tex_unique_spk_blobs=", tex_unique_blobs)
+        _print_kv_fixed2("tex_dedup_factor_x=", tex_dedup_ratio100)
+        _print_kv_u64("tex_naive_393_tex1_bytes=", tot_tex_naive_bytes)
+        _print_kv_u64("tex_spk_dedup_stored_bytes=", spk_tex_stored)
+        _print_kv_u64("tex_dedup_saved_bytes=", tex_dedup_saved)
+        _print_kv_u64("raw_png_unique_199_bytes=", tot_png_uniq)
+        _print_kv_u64("raw_png_naive_393_bytes=", tot_png_naive)
+        _print_kv_u64("vram_rgba8_full_mip_unique_bytes=", tot_rgba_uniq)
+        _print_kv_u64("vram_rgba8_full_mip_naive_393_bytes=", tot_rgba_naive)
+        _print_kv_u64("vram_tex1_bcn_unique_bytes=", tot_bcn_uniq)
+        _print_kv_fixed2("vram_reduction_unique_x=", vram_red100)
+        _print_kv_fixed2("vram_reduction_vs_naive_393_x=", vram_red_naive100)
+        _print_kv_u64("disk_naive_glb_plus_png_393_bytes=", ctx.tot_glb_bytes + tot_png_naive)
+        _print_kv_u64("disk_dedup_glb_plus_png_199_bytes=", ctx.tot_glb_bytes + tot_png_uniq)
+        _print_kv_u64("disk_isle_of_refuge_spk_bytes=", spk_bytes as u64)
+        _print_kv_u64("spk_validate_ok=", 1)
+        _print_kv_u64("pack_time_ms=", pack_ms)
+
+        _pack_cleanup(ctx)
+        return 0
+    end
+
+    // ========================================================================
+    // SUBCOMMAND 2: bench-glb <manifest_path>
+    // ========================================================================
+
+    function _glb_ensure_staging(ctx: *GlbBenchCtx, need: u64): i64
+        if need <= ctx.staging_cap then
+            return 0
+        end
+        if ctx.staging_buf ~= nil then
+            local _f: i64 = vm.free(ctx.staging_buf, ctx.staging_cap as usize)
+            ctx.staging_buf = nil
+            ctx.staging_cap = 0
+        end
+        local cap: u64 = _align_up(need, 4096)
+        ctx.staging_buf = vm.alloc_rw(cap as usize)
+        if ctx.staging_buf == nil then
+            return -1
+        end
+        ctx.staging_cap = cap
+        return 0
+    end
+
+    function _glb_decode_and_mipgen_uniq(ctx: *GlbBenchCtx, uidx: u32): i64
+        local uslot: *u8 = _ptr_mut_add(ctx.uniqs, (uidx as u64) * (sizeof(UniqTexRec) as u64))
+        local urec: UniqTexRec
+        local _cu0 = smem.copy((&urec) as *u8, uslot as *const u8, sizeof(UniqTexRec))
+        if urec.decoded ~= 0 then
+            return 0
+        end
+
+        local p: *const u8 = _copy_cstr(ctx.path_buf, _ptr_const_add(ctx.manifest_buf as *const u8, urec.disk_off), urec.disk_len)
+        local flen: u64 = 0
+        local fcap: u64 = 0
+        local fbuf: *u8 = _read_whole_file(p, &flen, &fcap)
+        if fbuf == nil or flen < 26 then
+            if fbuf ~= nil then local _f0: i64 = vm.free(fbuf, fcap as usize) end
+            return -1
+        end
+
+        local iw: u32 = ((_ptr_const_add(fbuf as *const u8, 16).* as u32) << 24) |
+                        ((_ptr_const_add(fbuf as *const u8, 17).* as u32) << 16) |
+                        ((_ptr_const_add(fbuf as *const u8, 18).* as u32) << 8) |
+                         (_ptr_const_add(fbuf as *const u8, 19).* as u32)
+        local ih: u32 = ((_ptr_const_add(fbuf as *const u8, 20).* as u32) << 24) |
+                        ((_ptr_const_add(fbuf as *const u8, 21).* as u32) << 16) |
+                        ((_ptr_const_add(fbuf as *const u8, 22).* as u32) << 8) |
+                         (_ptr_const_add(fbuf as *const u8, 23).* as u32)
+
+        local m0_bytes: u64 = ((iw as u64) * (ih as u64)) << 2
+        local chain_bytes: u64 = _rgba_mip_chain_bytes(iw, ih)
+        local need_scr: u64 = _align_up(16384 + ((ih as u64) * (((iw as u64) << 2) + 1)) + flen, 4096)
+
+        if need_scr > ctx.png_scratch_cap then
+            if ctx.png_scratch_buf ~= nil then
+                local _fs: i64 = vm.free(ctx.png_scratch_buf, ctx.png_scratch_cap as usize)
+            end
+            ctx.png_scratch_buf = vm.alloc_rw(need_scr as usize)
+            ctx.png_scratch_cap = need_scr
+        end
+        if m0_bytes > ctx.rgba_cap then
+            if ctx.rgba_buf ~= nil then
+                local _fr: i64 = vm.free(ctx.rgba_buf, ctx.rgba_cap as usize)
+            end
+            local rcap: u64 = _align_up(m0_bytes, 4096)
+            ctx.rgba_buf = vm.alloc_rw(rcap as usize)
+            ctx.rgba_cap = rcap
+        end
+        if chain_bytes > ctx.mip_cap then
+            if ctx.mip_buf ~= nil then
+                local _fm: i64 = vm.free(ctx.mip_buf, ctx.mip_cap as usize)
+            end
+            local mcap: u64 = _align_up(chain_bytes, 4096)
+            ctx.mip_buf = vm.alloc_rw(mcap as usize)
+            ctx.mip_cap = mcap
+        end
+        local _es: i64 = _glb_ensure_staging(ctx, chain_bytes)
+
+        local info: png.PngInfo
+        local ps: png.PngScratch
+        ps.buf = ctx.png_scratch_buf as u64
+        ps.cap = ctx.png_scratch_cap
+        local ok: bool = png.decode(fbuf as *const u8, flen as usize, ctx.rgba_buf, ctx.rgba_cap as usize, &info, &ps)
+        local _ff: i64 = vm.free(fbuf, fcap as usize)
+        if not ok then
+            return -2
+        end
+
+        // Copy mip 0 into mip_buf & run CPU mipgen for mips 1..N-1
+        local _cm0 = smem.copy(ctx.mip_buf, ctx.rgba_buf as *const u8, m0_bytes as usize)
+        local cw: u32 = iw
+        local ch: u32 = ih
+        local prev_off: u64 = 0
+        local cur_off: u64 = m0_bytes
+        while cw > 1 or ch > 1 do
+            local nw: u32 = cw >> 1
+            if nw == 0 then nw = 1 end
+            local nh: u32 = ch >> 1
+            if nh == 0 then nh = 1 end
+            local _dm: i64 = tmip.downsample_mip(
+                _ptr_const_add(ctx.mip_buf as *const u8, prev_off),
+                cw, ch,
+                _ptr_mut_add(ctx.mip_buf, cur_off),
+                tmip.TEX_MIP_SRGB_ALBEDO,
+                0
+            )
+            prev_off = cur_off
+            cur_off = cur_off + (((nw as u64) * (nh as u64)) << 2)
+            cw = nw
+            ch = nh
+        end
+
+        // Stage RGBA8 mip-chain upload via actual memcpy
+        local tu0: u64 = time.clock_monotonic_ns()
+        local _up = smem.copy(ctx.staging_buf, ctx.mip_buf as *const u8, chain_bytes as usize)
+        local tu1: u64 = time.clock_monotonic_ns()
+        ctx.gpu_upload_ns = ctx.gpu_upload_ns + (tu1 - tu0)
+        ctx.gpu_tex_bytes = ctx.gpu_tex_bytes + chain_bytes
+
+        urec.decoded = 1
+        urec.w = iw
+        urec.h = ih
+        urec.rgba_mip_bytes = chain_bytes
+        local _cu1 = smem.copy(uslot, (&urec) as *const u8, sizeof(UniqTexRec))
+        return 0
+    end
+
+    export function glb_ctx_init(ctx: *GlbBenchCtx, manifest_path: *const u8): i64
+        local _z = smem.zero(ctx as *u8, sizeof(GlbBenchCtx))
+        local md: ManifestData
+        local rc: i64 = _parse_manifest(manifest_path, &md)
+        if rc ~= 0 then
+            return rc
+        end
+        ctx.manifest_buf = md.manifest_buf
+        ctx.manifest_len = md.manifest_len
+        ctx.manifest_cap = md.manifest_cap
+        ctx.rooms = md.rooms
+        ctx.room_count = md.room_count
+        ctx.rooms_cap_b = md.rooms_cap_b
+        ctx.texrefs = md.texrefs
+        ctx.texref_count = md.texref_count
+        ctx.texrefs_cap_b = md.texrefs_cap_b
+        ctx.uniqs = md.uniqs
+        ctx.uniq_count = md.uniq_count
+        ctx.uniqs_cap_b = md.uniqs_cap_b
+        ctx.path_cap = 4096
+        ctx.path_buf = vm.alloc_rw(4096)
+        if ctx.path_buf == nil then
+            return -10
+        end
+        ctx.t_start_ns = time.clock_monotonic_ns()
+        return 0
+    end
+
+    export function glb_room_count(ctx: *const GlbBenchCtx): u32
+        return ctx.room_count
+    end
+
+    export function glb_room_load(ctx: *GlbBenchCtx, idx: u32, out_len: *u64, out_cap: *u64): *u8
+        ctx.t_room_start_ns = time.clock_monotonic_ns()
+        local rr: *const RoomRec = _ptr_const_add(ctx.rooms as *const u8, (idx as u64) * (sizeof(RoomRec) as u64)) as *const RoomRec
+        local p: *const u8 = _copy_cstr(ctx.path_buf, _ptr_const_add(ctx.manifest_buf as *const u8, rr.disk_off), rr.disk_len)
+        return _read_whole_file(p, out_len, out_cap)
+    end
+
+    export function glb_room_after_import(ctx: *GlbBenchCtx, idx: u32, mesh_ptr: *const u8, glb_buf: *u8, glb_len: u64, glb_cap: u64): i64
+        local em: *const cmex.RegiEditMesh = mesh_ptr as *const cmex.RegiEditMesh
+        local vcnt: u64 = em.vert_count as u64
+        local tcnt: u64 = em.tri_count as u64
+
+        // Stage traditional f32x3 pos + f32x3 norm + f32x2 uv (32 B/vert) + u32x3 indices (12 B/tri)
+        local vbytes: u64 = vcnt * 32
+        local ibytes: u64 = tcnt * 12
+        local gbytes: u64 = vbytes + ibytes
+        local _es: i64 = _glb_ensure_staging(ctx, gbytes)
+        local src_tmp_cap: u64 = _align_up(gbytes, 4096)
+        local src_tmp: *u8 = vm.alloc_rw(src_tmp_cap as usize)
+        if src_tmp ~= nil then
+            local tu0: u64 = time.clock_monotonic_ns()
+            local _up = smem.copy(ctx.staging_buf, src_tmp as *const u8, gbytes as usize)
+            local tu1: u64 = time.clock_monotonic_ns()
+            ctx.gpu_upload_ns = ctx.gpu_upload_ns + (tu1 - tu0)
+            local _fs: i64 = vm.free(src_tmp, src_tmp_cap as usize)
+        end
+
+        ctx.gpu_vert_bytes = ctx.gpu_vert_bytes + vbytes
+        ctx.gpu_idx_bytes = ctx.gpu_idx_bytes + ibytes
+        ctx.tot_verts = ctx.tot_verts + vcnt
+        ctx.tot_tris = ctx.tot_tris + tcnt
+
+        if glb_buf ~= nil then
+            local _fg: i64 = vm.free(glb_buf, glb_cap as usize)
+        end
+
+        local t_geom_done: u64 = time.clock_monotonic_ns()
+        local rslot: *u8 = _ptr_mut_add(ctx.rooms, (idx as u64) * (sizeof(RoomRec) as u64))
+        local rrec: RoomRec
+        local _cr0 = smem.copy((&rrec) as *u8, rslot as *const u8, sizeof(RoomRec))
+        rrec.glb_bytes = glb_len
+        rrec.verts = vcnt
+        rrec.tris = tcnt
+        rrec.elapsed_ns = t_geom_done - ctx.t_room_start_ns
+        local _cr1 = smem.copy(rslot, (&rrec) as *const u8, sizeof(RoomRec))
+
+        // Room #0 (hut01): decode all of hut01's textures immediately to measure First-Visible Latency
+        if idx == 0 then
+            local ti: u32 = 0
+            while ti < ctx.texref_count do
+                local tr: *const TexRefRec = _ptr_const_add(ctx.texrefs as *const u8, (ti as u64) * (sizeof(TexRefRec) as u64)) as *const TexRefRec
+                if tr.room_idx == 0 then
+                    local _dr: i64 = _glb_decode_and_mipgen_uniq(ctx, tr.uniq_idx)
+                    ctx.hut01_tex_decoded = ctx.hut01_tex_decoded + 1
+                end
+                ti = ti + 1
+            end
+            ctx.first_visible_ns = time.clock_monotonic_ns() - ctx.t_start_ns
+            ctx.fv_vm_hwm_kib = read_vm_hwm_kib()
+        end
+        return 0
+    end
+
+    export function glb_finish(ctx: *GlbBenchCtx): i64
+        // Decode all remaining unique PNGs + CPU mipgen + RGBA8 staging
+        local ui: u32 = 0
+        while ui < ctx.uniq_count do
+            local _dr: i64 = _glb_decode_and_mipgen_uniq(ctx, ui)
+            ui = ui + 1
+        end
+
+        local cold_ns: u64 = time.clock_monotonic_ns() - ctx.t_start_ns
+        local hwm_kib: u64 = read_vm_hwm_kib()
+        local rss_anon_kib: u64 = read_proc_status_kib("RssAnon:")
+
+        _print_cstr("=== PILLAR 5: BENCH-GLB (RAW GLB + PNG + CPU MIPGEN + RGBA8) ===\n")
+        _print_kv_u64("cold_load_us=", cold_ns / 1000)
+        _print_kv_u64("first_visible_hut01_us=", ctx.first_visible_ns / 1000)
+        _print_kv_u64("first_visible_vm_hwm_kib=", ctx.fv_vm_hwm_kib)
+        _print_kv_u64("hut01_tex_refs=", ctx.hut01_tex_decoded)
+        _print_kv_u64("vm_hwm_kib=", hwm_kib)
+        _print_kv_u64("rss_anon_kib=", rss_anon_kib)
+        _print_kv_u64("total_vertices=", ctx.tot_verts)
+        _print_kv_u64("total_triangles=", ctx.tot_tris)
+        _print_kv_u64("gpu_upload_vert_bytes=", ctx.gpu_vert_bytes)
+        _print_kv_u64("gpu_upload_idx_bytes=", ctx.gpu_idx_bytes)
+        _print_kv_u64("gpu_upload_tex_rgba8_bytes=", ctx.gpu_tex_bytes)
+        _print_kv_u64("gpu_upload_total_bytes=", ctx.gpu_vert_bytes + ctx.gpu_idx_bytes + ctx.gpu_tex_bytes)
+        _print_kv_u64("gpu_upload_memcpy_us=", ctx.gpu_upload_ns / 1000)
+
+        local ri: u32 = 0
+        while ri < ctx.room_count do
+            local rr: *const RoomRec = _ptr_const_add(ctx.rooms as *const u8, (ri as u64) * (sizeof(RoomRec) as u64)) as *const RoomRec
+            _print_cstr("room_breakdown ")
+            _print_slice(_ptr_const_add(ctx.manifest_buf as *const u8, rr.logical_off), rr.logical_len)
+            _print_cstr(" us=")
+            _print_u64(rr.elapsed_ns / 1000)
+            _print_cstr(" verts=")
+            _print_u64(rr.verts)
+            _print_cstr(" tris=")
+            _print_u64(rr.tris)
+            _print_nl()
+            ri = ri + 1
+        end
+
+        // Free all allocations
+        if ctx.staging_buf ~= nil then local _f0: i64 = vm.free(ctx.staging_buf, ctx.staging_cap as usize) end
+        if ctx.png_scratch_buf ~= nil then local _f1: i64 = vm.free(ctx.png_scratch_buf, ctx.png_scratch_cap as usize) end
+        if ctx.rgba_buf ~= nil then local _f2: i64 = vm.free(ctx.rgba_buf, ctx.rgba_cap as usize) end
+        if ctx.mip_buf ~= nil then local _f3: i64 = vm.free(ctx.mip_buf, ctx.mip_cap as usize) end
+        if ctx.rooms ~= nil then local _f4: i64 = vm.free(ctx.rooms, ctx.rooms_cap_b as usize) end
+        if ctx.texrefs ~= nil then local _f5: i64 = vm.free(ctx.texrefs, ctx.texrefs_cap_b as usize) end
+        if ctx.uniqs ~= nil then local _f6: i64 = vm.free(ctx.uniqs, ctx.uniqs_cap_b as usize) end
+        if ctx.path_buf ~= nil then local _f7: i64 = vm.free(ctx.path_buf, ctx.path_cap as usize) end
+        if ctx.manifest_buf ~= nil then local _f8: i64 = vm.free(ctx.manifest_buf, ctx.manifest_cap as usize) end
+        return 0
+    end
+
+    // ========================================================================
+    // SUBCOMMAND 3: bench-spk <isle_of_refuge.spk>
+    // ========================================================================
+
+    function _fmt_hut01_tex_path(dst: *u8, idx: u32): usize
+        // "rooms/hut01/tex_<idx>.tex"
+        dst[0]  = 114 // 'r'
+        dst[1]  = 111 // 'o'
+        dst[2]  = 111 // 'o'
+        dst[3]  = 109 // 'm'
+        dst[4]  = 115 // 's'
+        dst[5]  = 47  // '/'
+        dst[6]  = 104 // 'h'
+        dst[7]  = 117 // 'u'
+        dst[8]  = 116 // 't'
+        dst[9]  = 48  // '0'
+        dst[10] = 49  // '1'
+        dst[11] = 47  // '/'
+        dst[12] = 116 // 't'
+        dst[13] = 101 // 'e'
+        dst[14] = 120 // 'x'
+        dst[15] = 95  // '_'
+        local pos: usize = 16
+        local digits: [12]u8
+        local dlen: usize = 0
+        local v: u32 = idx
+        if v == 0 then
+            digits[0] = 48
+            dlen = 1
+        else
+            while v > 0 do
+                digits[dlen] = (48 + (v % 10)) as u8
+                dlen = dlen + 1
+                v = v / 10
+            end
+        end
+        while dlen > 0 do
+            dlen = dlen - 1
+            dst[pos] = digits[dlen]
+            pos = pos + 1
+        end
+        dst[pos]     = 46  // '.'
+        dst[pos + 1] = 116 // 't'
+        dst[pos + 2] = 101 // 'e'
+        dst[pos + 3] = 120 // 'x'
+        return pos + 4
+    end
+
+    // Extract & stage a MEX1 room from SPK1, returning elapsed_ns and updating GPU geometry counters
+    function _spk_extract_stage_room(
+        arch: *const spk.SpkArchive,
+        dir_idx: u32,
+        st: *SpkStreamState
+    ): u64
+        local t0: u64 = time.clock_monotonic_ns()
+        local de: spk.SpkDirEntry
+        local be: spk.SpkBlobEntry
+        local _gd: i32 = spk.spk_get_dir(arch, dir_idx, &de)
+        local _gb: i32 = spk.spk_get_blob(arch, de.blob_index, &be)
+        local lbytes: u64 = be.logical_bytes
+
+        if lbytes > st.mex_cap then
+            if st.mex_buf ~= nil then
+                local _fm: i64 = vm.free(st.mex_buf, st.mex_cap as usize)
+            end
+            local ncap: u64 = _align_up(lbytes, 4096)
+            st.mex_buf = vm.alloc_rw(ncap as usize)
+            st.mex_cap = ncap
+        end
+        if lbytes > st.stg_cap then
+            if st.stg_buf ~= nil then
+                local _fs: i64 = vm.free(st.stg_buf, st.stg_cap as usize)
+            end
+            local ncap: u64 = _align_up(lbytes, 4096)
+            st.stg_buf = vm.alloc_rw(ncap as usize)
+            st.stg_cap = ncap
+        end
+
+        local rr: spk.SpkReadRange
+        rr.dir_idx = dir_idx
+        rr._pad0 = 0
+        rr.off = 0
+        rr.dst = st.mex_buf
+        rr.len = lbytes as usize
+        rr.scratch = st.zstd_scr
+        rr.scratch_cap = st.zstd_scr_cap as usize
+        local rrc: i32 = spk.spk_read_range(arch, &rr)
+        if rrc ~= spk.SPK_OK then
+            return 0
+        end
+
+        local mbuf: *const u8 = st.mex_buf as *const u8
+        local hdr: *const mex.MexHeader = mbuf as *const mex.MexHeader
+        st.last_verts = hdr.vertex_count as u64
+        st.last_meshlets = hdr.meshlet_count as u64
+
+        // Zero-copy section pointers: VCHUNKS, VPOS, VATTR (16 B/vert), MVERTS, MTRIS, MDESC, MCONES
+        local sec: mex.MexSectionDesc
+        local stg: *u8 = st.stg_buf
+        local stg_off: u64 = 0
+        local tu0: u64 = time.clock_monotonic_ns()
+
+        if mex.mex_find_section(mbuf, lbytes as usize, mex.MEX_SEC_VPOS, &sec) == mex.MEX_OK then
+            local _cp = smem.copy(_ptr_mut_add(stg, stg_off), _ptr_const_add(mbuf, sec.byte_off), sec.byte_len as usize)
+            stg_off = stg_off + sec.byte_len
+            st.gpu_vpos_vattr = st.gpu_vpos_vattr + sec.byte_len
+        end
+        if mex.mex_find_section(mbuf, lbytes as usize, mex.MEX_SEC_VATTR, &sec) == mex.MEX_OK then
+            local _cp = smem.copy(_ptr_mut_add(stg, stg_off), _ptr_const_add(mbuf, sec.byte_off), sec.byte_len as usize)
+            stg_off = stg_off + sec.byte_len
+            st.gpu_vpos_vattr = st.gpu_vpos_vattr + sec.byte_len
+        end
+        if mex.mex_find_section(mbuf, lbytes as usize, mex.MEX_SEC_VCHUNKS, &sec) == mex.MEX_OK then
+            local _cp = smem.copy(_ptr_mut_add(stg, stg_off), _ptr_const_add(mbuf, sec.byte_off), sec.byte_len as usize)
+            stg_off = stg_off + sec.byte_len
+            st.gpu_meshlet = st.gpu_meshlet + sec.byte_len
+        end
+        if mex.mex_find_section(mbuf, lbytes as usize, mex.MEX_SEC_MVERTS, &sec) == mex.MEX_OK then
+            local _cp = smem.copy(_ptr_mut_add(stg, stg_off), _ptr_const_add(mbuf, sec.byte_off), sec.byte_len as usize)
+            stg_off = stg_off + sec.byte_len
+            st.gpu_meshlet = st.gpu_meshlet + sec.byte_len
+        end
+        if mex.mex_find_section(mbuf, lbytes as usize, mex.MEX_SEC_MTRIS, &sec) == mex.MEX_OK then
+            local _cp = smem.copy(_ptr_mut_add(stg, stg_off), _ptr_const_add(mbuf, sec.byte_off), sec.byte_len as usize)
+            stg_off = stg_off + sec.byte_len
+            st.gpu_meshlet = st.gpu_meshlet + sec.byte_len
+        end
+        if mex.mex_find_section(mbuf, lbytes as usize, mex.MEX_SEC_MDESC, &sec) == mex.MEX_OK then
+            local _cp = smem.copy(_ptr_mut_add(stg, stg_off), _ptr_const_add(mbuf, sec.byte_off), sec.byte_len as usize)
+            stg_off = stg_off + sec.byte_len
+            st.gpu_meshlet = st.gpu_meshlet + sec.byte_len
+        end
+        if mex.mex_find_section(mbuf, lbytes as usize, mex.MEX_SEC_MCONES, &sec) == mex.MEX_OK then
+            local _cp = smem.copy(_ptr_mut_add(stg, stg_off), _ptr_const_add(mbuf, sec.byte_off), sec.byte_len as usize)
+            stg_off = stg_off + sec.byte_len
+            st.gpu_meshlet = st.gpu_meshlet + sec.byte_len
+        end
+        local tu1: u64 = time.clock_monotonic_ns()
+        st.gpu_upload_ns = st.gpu_upload_ns + (tu1 - tu0)
+
+        return time.clock_monotonic_ns() - t0
+    end
+
+    export function cmd_bench_spk(spk_path: *const u8): i64
+        local t_start: u64 = time.clock_monotonic_ns()
+
+        // 1. Zero-copy mmap of isle_of_refuge.spk (PROT_READ, MAP_PRIVATE)
+        local fsz: i64 = lfs.file_size(spk_path)
+        if fsz <= 0 then
+            _print_cstr("ERR: cannot stat spk file\n")
+            return -1
+        end
+        local map_addr, map_len = lfs.mmap_file_ro(spk_path, (fsz as usize) + 4096)
+        if map_addr <= 0 or map_len == 0 then
+            _print_cstr("ERR: mmap_file_ro failed\n")
+            return -2
+        end
+        local spk_data: *const u8 = map_addr as *const u8
+
+        local scr_cap: u64 = _align_up((spk.SPK_ZSTD_DEC_SCRATCH_BYTES as u64) + 65536, 4096)
+        local scr_buf: *u8 = vm.alloc_rw(scr_cap as usize)
+        if scr_buf == nil then
+            local _um: i64 = lfs.unmap_file_ro(map_addr as u64, map_len as usize)
+            return -3
+        end
+
+        local arch: spk.SpkArchive
+        local vrc: i32 = spk.spk_validate(spk_data, map_len as usize, &arch, scr_buf, scr_cap as usize)
+        if vrc ~= spk.SPK_OK then
+            local _fs: i64 = vm.free(scr_buf, scr_cap as usize)
+            local _um: i64 = lfs.unmap_file_ro(map_addr as u64, map_len as usize)
+            _print_cstr("ERR: spk_validate failed\n")
+            return -4
+        end
+        local mount_ns: u64 = time.clock_monotonic_ns() - t_start
+
+        // Reusable streaming buffers
+        local st: SpkStreamState
+        local _zst = smem.zero((&st) as *u8, sizeof(SpkStreamState))
+        st.zstd_scr = scr_buf
+        st.zstd_scr_cap = scr_cap
+        st.stg_buf = vm.alloc_rw(2097152) // 2 MiB initial GPU staging buffer (grows dynamically if needed)
+        st.stg_cap = 2097152
+        local dec_buf: *u8 = vm.alloc_rw(2097152)
+        local dec_cap: u64 = 2097152
+
+        local gpu_tex_bcn: u64 = 0
+        local tot_verts: u64 = 0
+        local tot_meshlets: u64 = 0
+
+        // 2. FIRST-VISIBLE GEOMETRY + PAGE-0 TAIL-MIP STREAMING (hut01)
+        local t_fv0: u64 = time.clock_monotonic_ns()
+        local hut_dir_idx: u32 = 0
+        local hut_find_rc: i32 = spk.spk_find(&arch, "rooms/hut01.mexb", 16, &hut_dir_idx)
+        if hut_find_rc ~= spk.SPK_OK then
+            _print_cstr("ERR: rooms/hut01.mexb not found\n")
+            return -5
+        end
+        local hut_room_ns: u64 = _spk_extract_stage_room(&arch, hut_dir_idx, &st)
+        local r0_verts: u64 = st.last_verts
+        local r0_mlts: u64 = st.last_meshlets
+        tot_verts = tot_verts + r0_verts
+        tot_meshlets = tot_meshlets + r0_mlts
+
+        // Stream Page-0 tail mips (<= 16x16) ONLY for all hut01 textures via zero-copy spk_slice_raw!
+        local hut_tex_cnt: u64 = 0
+        local hut_tail_mips: u64 = 0
+        local hut_tail_bytes: u64 = 0
+        local pbuf: [64]u8
+        local ti: u32 = 0
+        while true do
+            local plen: usize = _fmt_hut01_tex_path(&pbuf[0], ti)
+            local tdir: u32 = 0
+            if spk.spk_find(&arch, (&pbuf[0]) as *const u8, plen, &tdir) ~= spk.SPK_OK then
+                break
+            end
+            local raw_p: *const u8 = nil
+            local raw_len: usize = 0
+            if spk.spk_slice_raw(&arch, tdir, &raw_p, &raw_len) == spk.SPK_OK then
+                local thdr: tex.TexHeader
+                if tex.open_header(raw_p, raw_len, &thdr) == tex.OK then
+                    local m: u8 = 0
+                    while m < thdr.mip_count do
+                        local ml: tex.TexMipLayout
+                        if tex.mip_layout_hdr(&thdr, m, &ml) == tex.OK then
+                            if ml.width <= 16 and ml.height <= 16 then
+                                local mdesc: tex.TexMipDesc
+                                if tex.get_mip_desc(raw_p, raw_len, &thdr, m, &mdesc) == tex.OK then
+                                    local ub: u64 = mdesc.uncompressed_bytes as u64
+                                    local drc: i64 = tex.decode_mip(raw_p, raw_len, &mdesc, dec_buf, dec_cap as usize, scr_buf)
+                                    if drc == tex.OK then
+                                        local tu0: u64 = time.clock_monotonic_ns()
+                                        local _cp = smem.copy(st.stg_buf, dec_buf as *const u8, ub as usize)
+                                        local tu1: u64 = time.clock_monotonic_ns()
+                                        st.gpu_upload_ns = st.gpu_upload_ns + (tu1 - tu0)
+                                        hut_tail_mips = hut_tail_mips + 1
+                                        hut_tail_bytes = hut_tail_bytes + ub
+                                    end
+                                end
+                            end
+                        end
+                        m = m + 1
+                    end
+                    hut_tex_cnt = hut_tex_cnt + 1
+                end
+            end
+            ti = ti + 1
+        end
+        local fv_excl_mount_ns: u64 = time.clock_monotonic_ns() - t_fv0
+        local fv_total_ns: u64 = time.clock_monotonic_ns() - t_start
+        local fv_hwm_kib: u64 = read_vm_hwm_kib()
+
+        // 3. FULL ZONE COLD-LOAD + PROGRESSIVE FINE-MIP STREAMING
+        // Track per-room timings and blob deduplication cache for GPU VRAM upload
+        local blob_seen_cap: u64 = _align_up((arch.meta.blob_count as u64) + 16, 4096)
+        local blob_seen: *u8 = vm.alloc_rw(blob_seen_cap as usize)
+        local room_names_off: [16]u64
+        local room_names_len: [16]u64
+        local room_ns: [16]u64
+        local room_v: [16]u64
+        local room_m: [16]u64
+        local r_logged: u32 = 0
+
+        // Record hut01 first
+        local hut_de: spk.SpkDirEntry
+        local _ghd: i32 = spk.spk_get_dir(&arch, hut_dir_idx, &hut_de)
+        room_names_off[0] = arch.meta.strings_off + (hut_de.path_str_off as u64)
+        room_names_len[0] = hut_de.path_str_len as u64
+        room_ns[0] = hut_room_ns
+        room_v[0] = r0_verts
+        room_m[0] = r0_mlts
+        r_logged = 1
+
+        // Iterate all directory entries in SPK1
+        local di: u32 = 0
+        while di < arch.hdr.dir_count do
+            local de: spk.SpkDirEntry
+            local _gd: i32 = spk.spk_get_dir(&arch, di, &de)
+            if de.asset_magic_kind == 1 then
+                if di ~= hut_dir_idx then
+                    local rns: u64 = _spk_extract_stage_room(&arch, di, &st)
+                    local rv: u64 = st.last_verts
+                    local rm: u64 = st.last_meshlets
+                    tot_verts = tot_verts + rv
+                    tot_meshlets = tot_meshlets + rm
+                    if r_logged < 16 then
+                        room_names_off[r_logged] = arch.meta.strings_off + (de.path_str_off as u64)
+                        room_names_len[r_logged] = de.path_str_len as u64
+                        room_ns[r_logged] = rns
+                        room_v[r_logged] = rv
+                        room_m[r_logged] = rm
+                        r_logged = r_logged + 1
+                    end
+                end
+            elseif de.asset_magic_kind == 2 then
+                // Deduplicated GPU texture cache: upload each unique physical BCn blob ONCE!
+                local bidx: u32 = de.blob_index
+                if _ptr_const_add(blob_seen as *const u8, bidx as u64).* == 0 then
+                    _ptr_mut_add(blob_seen, bidx as u64).* = 1
+                    local raw_p: *const u8 = nil
+                    local raw_len: usize = 0
+                    if spk.spk_slice_raw(&arch, di, &raw_p, &raw_len) == spk.SPK_OK then
+                        local thdr: tex.TexHeader
+                        if tex.open_header(raw_p, raw_len, &thdr) == tex.OK then
+                            local m: u8 = 0
+                            while m < thdr.mip_count do
+                                local mdesc: tex.TexMipDesc
+                                if tex.get_mip_desc(raw_p, raw_len, &thdr, m, &mdesc) == tex.OK then
+                                    local ub: u64 = mdesc.uncompressed_bytes as u64
+                                    if ub > dec_cap then
+                                        local _fd0: i64 = vm.free(dec_buf, dec_cap as usize)
+                                        dec_cap = _align_up(ub, 4096)
+                                        dec_buf = vm.alloc_rw(dec_cap as usize)
+                                    end
+                                    if ub > st.stg_cap then
+                                        local _fs0: i64 = vm.free(st.stg_buf, st.stg_cap as usize)
+                                        st.stg_cap = _align_up(ub, 4096)
+                                        st.stg_buf = vm.alloc_rw(st.stg_cap as usize)
+                                    end
+                                    local drc: i64 = tex.decode_mip(raw_p, raw_len, &mdesc, dec_buf, dec_cap as usize, scr_buf)
+                                    if drc == tex.OK then
+                                        local tu0: u64 = time.clock_monotonic_ns()
+                                        local _cp = smem.copy(st.stg_buf, dec_buf as *const u8, ub as usize)
+                                        local tu1: u64 = time.clock_monotonic_ns()
+                                        st.gpu_upload_ns = st.gpu_upload_ns + (tu1 - tu0)
+                                        gpu_tex_bcn = gpu_tex_bcn + ub
+                                    end
+                                end
+                                m = m + 1
+                            end
+                        end
+                    end
+                end
+            end
+            di = di + 1
+        end
+
+        local full_zone_ns: u64 = time.clock_monotonic_ns() - t_start
+        local hwm_kib: u64 = read_vm_hwm_kib()
+        local rss_anon_kib: u64 = read_proc_status_kib("RssAnon:")
+        local rss_file_kib: u64 = read_proc_status_kib("RssFile:")
+
+        _print_cstr("=== PILLAR 5: BENCH-SPK (ZERO-COPY MMAP SPK1 + MEX1 + GPU BCn TEX1) ===\n")
+        _print_kv_u64("mount_us=", mount_ns / 1000)
+        _print_kv_u64("first_visible_hut01_tail_excl_mount_us=", fv_excl_mount_ns / 1000)
+        _print_kv_u64("first_visible_hut01_tail_total_us=", fv_total_ns / 1000)
+        _print_kv_u64("first_visible_vm_hwm_kib=", fv_hwm_kib)
+        _print_kv_u64("hut01_tex_refs=", hut_tex_cnt)
+        _print_kv_u64("hut01_tail_mips_decoded=", hut_tail_mips)
+        _print_kv_u64("hut01_tail_bcn_bytes=", hut_tail_bytes)
+        _print_kv_u64("full_zone_cold_plus_fine_us=", full_zone_ns / 1000)
+        _print_kv_u64("vm_hwm_kib=", hwm_kib)
+        _print_kv_u64("rss_anon_kib=", rss_anon_kib)
+        _print_kv_u64("rss_file_kib=", rss_file_kib)
+        _print_kv_u64("total_vertices=", tot_verts)
+        _print_kv_u64("total_meshlets=", tot_meshlets)
+        _print_kv_u64("gpu_upload_vpos_vattr_bytes=", st.gpu_vpos_vattr)
+        _print_kv_u64("gpu_upload_meshlet_bytes=", st.gpu_meshlet)
+        _print_kv_u64("gpu_upload_tex_bcn_bytes=", gpu_tex_bcn)
+        _print_kv_u64("gpu_upload_total_bytes=", st.gpu_vpos_vattr + st.gpu_meshlet + gpu_tex_bcn)
+        _print_kv_u64("gpu_upload_memcpy_us=", st.gpu_upload_ns / 1000)
+
+        local ri: u32 = 0
+        while ri < r_logged do
+            _print_cstr("room_breakdown ")
+            _print_slice(_ptr_const_add(spk_data, room_names_off[ri]), room_names_len[ri])
+            _print_cstr(" us=")
+            _print_u64(room_ns[ri] / 1000)
+            _print_cstr(" verts=")
+            _print_u64(room_v[ri])
+            _print_cstr(" meshlets=")
+            _print_u64(room_m[ri])
+            _print_nl()
+            ri = ri + 1
+        end
+
+        // Free all memory & unmap SPK
+        if blob_seen ~= nil then local _fb: i64 = vm.free(blob_seen, blob_seen_cap as usize) end
+        if st.mex_buf ~= nil then local _fm: i64 = vm.free(st.mex_buf, st.mex_cap as usize) end
+        if st.stg_buf ~= nil then local _fs: i64 = vm.free(st.stg_buf, st.stg_cap as usize) end
+        if dec_buf ~= nil then local _fd: i64 = vm.free(dec_buf, dec_cap as usize) end
+        local _fscr: i64 = vm.free(scr_buf, scr_cap as usize)
+        local _um: i64 = lfs.unmap_file_ro(map_addr as u64, map_len as usize)
+        return 0
+    end
+
+end
