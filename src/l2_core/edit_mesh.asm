@@ -264,7 +264,7 @@ contract hash_geometry
 	inputs    abi.arg0, abi.arg1
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 2560
+	stack_max 2688
 	stack_net 0
 end
 

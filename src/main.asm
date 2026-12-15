@@ -30,6 +30,7 @@ import "std/json.asm" as js
 import "std/enc/codec.asm" as codec
 import "std/compress/deflate.asm" as def
 import "std/compress/lz4.asm" as lz4
+import "std/compress/zstd.asm" as zstd
 import "std/gfx/png.asm" as png
 import "std/gfx/qoi.asm" as qoi
 import "std/gfx/font5x7.asm" as f57
@@ -96,6 +97,14 @@ import "l6_io/import_mesh.asm" as imesh
 import "l6_io/codec/blend.asm" as blnd
 import "l6_io/codec/usd_scene.asm" as usdc
 import "l6_io/codec/image_io.asm" as imgio
+import "mex/mex.asm" as mex_core
+import "mex/mex_mat.asm" as mex_mat
+import "mex/mex_text.asm" as mex_text
+import "tex/tex.asm" as tex_core
+import "spk/spk.asm" as spk_core
+import "l6_io/codec_mex.asm" as cmex
+import "l6_io/codec_tex.asm" as ctex
+import "l6_io/codec_spk.asm" as cspk
 import "l6_io/import_glb.asm" as iglb
 import "l6_io/anim_glb.asm" as aglb
 import "l7_runtime/wal_intent.asm" as wiw
@@ -1055,6 +1064,7 @@ emit js.text_fp
 emit codec.text
 emit def.text
 emit lz4.text
+emit zstd.text
 emit png.text
 emit qoi.text
 emit f57.text
@@ -1123,6 +1133,14 @@ emit imesh.text
 emit blnd.text
 emit usdc.text
 emit imgio.text
+emit mex_core.text
+emit mex_mat.text
+emit mex_text.text
+emit tex_core.text
+emit spk_core.text
+emit cmex.text
+emit ctex.text
+emit cspk.text
 emit iglb.text
 emit aglb.text
 emit wiw.text
@@ -1247,6 +1265,8 @@ emit step.rodata
 emit blnd.rodata
 emit usdc.rodata
 emit imgio.rodata
+emit mex_text.rodata
+emit cmex.rodata
 emit iglb.rodata
 emit aglb.rodata
 emit wiw.rodata

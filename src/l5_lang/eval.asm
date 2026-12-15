@@ -43,6 +43,7 @@ import "l4_render/core/render_core.asm" as rc
 import "l6_io/io_util.asm" as iou
 import "l6_io/import_glb.asm" as iglb
 import "l6_io/import_mesh.asm" as imesh
+import "l6_io/codec_mex.asm" as cmex
 import "l6_io/anim_glb.asm" as aglb
 import "l3_domain/modifiers.asm" as mods
 import "std/abi/linux.asm" as sys
@@ -10230,32 +10231,69 @@ _eval_prim_or_ident:
 										a1 += t0
 										a2 = mem64[stack + frame.tmp_b]
 										t0 = 0
-										if a2 >=u 4 then
+										if a2 >=u 5 then
 											t1 = a1
 											t1 += a2
-											t1 -= 4
+											t1 -= 5
 											a0 = mem8[t1 + 0]
 											if a0 == '.' then
 												a0 = mem8[t1 + 1]
 												a0 |= 0x20
-												if a0 == 'o' then
+												if a0 == 'm' then
 													a0 = mem8[t1 + 2]
 													a0 |= 0x20
-													if a0 == 'b' then
+													if a0 == 'e' then
 														a0 = mem8[t1 + 3]
 														a0 |= 0x20
-														if a0 == 'j' then
-															t0 = 1
+														if a0 == 'x' then
+															a0 = mem8[t1 + 4]
+															a0 |= 0x20
+															if a0 == 'b' then
+																t0 = 3
+															end
 														end
 													end
-												elseif a0 == 's' then
-													a0 = mem8[t1 + 2]
+												end
+											end
+										end
+										if t0 == 0 then
+											if a2 >=u 4 then
+												t1 = a1
+												t1 += a2
+												t1 -= 4
+												a0 = mem8[t1 + 0]
+												if a0 == '.' then
+													a0 = mem8[t1 + 1]
 													a0 |= 0x20
-													if a0 == 't' then
-														a0 = mem8[t1 + 3]
+													if a0 == 'o' then
+														a0 = mem8[t1 + 2]
 														a0 |= 0x20
-														if a0 == 'l' then
-															t0 = 2
+														if a0 == 'b' then
+															a0 = mem8[t1 + 3]
+															a0 |= 0x20
+															if a0 == 'j' then
+																t0 = 1
+															end
+														end
+													elseif a0 == 's' then
+														a0 = mem8[t1 + 2]
+														a0 |= 0x20
+														if a0 == 't' then
+															a0 = mem8[t1 + 3]
+															a0 |= 0x20
+															if a0 == 'l' then
+																t0 = 2
+															end
+														end
+													elseif a0 == 'm' then
+														a0 = mem8[t1 + 2]
+														a0 |= 0x20
+														if a0 == 'e' then
+															a0 = mem8[t1 + 3]
+															a0 |= 0x20
+															if a0 == 'x' then
+																t0 = 4
+															end
 														end
 													end
 												end
@@ -10295,8 +10333,12 @@ _eval_prim_or_ident:
 												t0 = mem64[stack + frame.arg_v0]
 												if t0 == 1 then
 													invoke imesh.import_obj
-												else
+												elseif t0 == 2 then
 													invoke imesh.import_stl
+												elseif t0 == 3 then
+													invoke cmex.import_mexb
+												else
+													invoke cmex.import_mex_text
 												end
 												mem64[stack + frame.arg_v1] = r0
 												a0 = mem64[stack + frame.io_p]

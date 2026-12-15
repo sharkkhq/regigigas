@@ -999,7 +999,7 @@ import_mesh:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(doc: u8[32], chunks: u8[32], abuf: u64[4], p_in: u8[24], p_out: u8[24], d_p: u64, d_len: u64, j_p: u64, j_len: u64, bin_p: u64, bin_len: u64, tok_p: u64, meshes_t: i64, accs_t: i64, bvs_t: i64, nodes_t: i64, mats_t: i64, sjoints_t: i64, ntbl_p: u64, ni: u64, cur_wm: u64, cur_flip: u64, cur_skin: u64, got_mat: u64, has_pmat: u64, m_tok: i64, pr_tok: i64, attr_t: i64, pos_acc: i64, uv_acc: i64, jnt_acc: i64, wgt_acc: i64, idx_acc: i64, vcnt: u64, icnt: u64, tot_v: u64, tot_t: u64, base_v: u64, vi: u64, i0: u64, i1: u64, i2: u64, vx: u64, vy: u64, vz: u64, ex_p: u64, jcnt: u64, ibm_acc: i64, prim_mat: u64, res: i64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(doc: u8[32], chunks: u8[32], abuf: u64[4], p_in: u8[24], p_out: u8[24], d_p: u64, d_len: u64, j_p: u64, j_len: u64, bin_p: u64, bin_len: u64, tok_p: u64, tok_cap: u64, tok_bytes: u64, meshes_t: i64, accs_t: i64, bvs_t: i64, nodes_t: i64, mats_t: i64, sjoints_t: i64, ntbl_p: u64, ni: u64, cur_wm: u64, cur_flip: u64, cur_skin: u64, got_mat: u64, has_pmat: u64, m_tok: i64, pr_tok: i64, attr_t: i64, pos_acc: i64, uv_acc: i64, jnt_acc: i64, wgt_acc: i64, idx_acc: i64, vcnt: u64, icnt: u64, tot_v: u64, tot_t: u64, base_v: u64, vi: u64, i0: u64, i1: u64, i2: u64, vx: u64, vy: u64, vz: u64, ex_p: u64, jcnt: u64, ibm_acc: i64, prim_mat: u64, res: i64), align 16
 			let mp @ abi.s0, docp @ abi.s1, cur @ abi.s2, pass @ abi.s3
 			mem64[stack + frame.d_p] = a0
 			mem64[stack + frame.d_len] = a1
@@ -1032,7 +1032,20 @@ import_mesh:
 					t0 = mem64[t1 + iou.GlbChunks.json_len]
 					mem64[stack + frame.j_len] = t0
 
-					movi @a0, GLB_TOKS_BYTES
+					// Dynamic JSON token arena: max(GLB_MAX_TOKS, j_len) * 32 B (zero artificial cap!)
+					t0 = mem64[stack + frame.j_len]
+					movi @t1, GLB_MAX_TOKS
+					if t0 <u t1 then
+						t0 = t1
+					end
+					mem64[stack + frame.tok_cap] = t0
+					t0 <<= 5
+					t0 += 4095
+					movi @t1, 0xFFFFFFFFFFFFF000
+					t0 &= t1
+					mem64[stack + frame.tok_bytes] = t0
+
+					a0 = t0
 					invoke vm.alloc_rw
 					if r0 ~= 0 then
 						mem64[stack + frame.tok_p] = r0
@@ -1040,7 +1053,7 @@ import_mesh:
 						a2 = r0
 						a0 = mem64[stack + frame.j_p]
 						a1 = mem64[stack + frame.j_len]
-						movi @a3, GLB_MAX_TOKS
+						a3 = mem64[stack + frame.tok_cap]
 						a4 = docp
 						invoke js.parse
 						if r0 ~= 0 then
@@ -2135,7 +2148,7 @@ import_mesh:
 						end
 
 						a0 = mem64[stack + frame.tok_p]
-						movi @a1, GLB_TOKS_BYTES
+						a1 = mem64[stack + frame.tok_bytes]
 						invoke vm.free
 					end
 				end

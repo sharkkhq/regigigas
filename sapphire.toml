@@ -1,0 +1,13 @@
+# Regigigas — Agent-First 3D Creation Runtime in Pure Sapphire Assembly & Hydro
+
+[packages]
+l0_abi = "src/l0_abi"
+l2_core = "src/l2_core"
+l3_domain = "src/l3_domain"
+l4_render = "src/l4_render"
+l5_lang = "src/l5_lang"
+l6_io = "src/l6_io"
+l7_runtime = "src/l7_runtime"
+mex = "vendor/mex/mex"
+tex = "vendor/tex/tex"
+spk = "vendor/spk/spk"

@@ -1,0 +1,467 @@
+// src/l6_io/codec_spk.hydro — Layer 6: Native Dual-Arch SPK1 Asset Bundle Exporter
+// Wires vendor/spk/spk/spk.asm (sharkkhq/spk) + l6_io/codec_tex.asm into Regigigas Layer-6 I/O.
+// Zero artificial archive/texture caps, pin-safe (zero abi.s5/r15/x28), zero leaks.
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as smem
+import "std/os/vm.asm" as vm
+import "std/ds/bytebuf.asm" as bb
+import "std/compress/zstd.asm" as zstd
+import "l0_abi/core.asm" as abi0
+import "tex/tex.asm" as tex
+import "spk/spk.asm" as spk
+import "l6_io/codec_tex.asm" as ctex
+
+region text
+
+    function _ptr_const_add(p: *const u8, off: u64): *const u8
+        return ((p as u64) + off) as *const u8
+    end
+
+    function _align_up(v: u64, align: u64): u64
+        local mask: u64 = align - 1
+        return (v + mask) & (~mask)
+    end
+
+    function _read_u64(p: *const u8): u64
+        local v: u64 = 0
+        local _ = smem.copy((&v) as *u8, p, 8)
+        return v
+    end
+
+    function _read_u32(p: *const u8): u32
+        local v: u32 = 0
+        local _ = smem.copy((&v) as *u8, p, 4)
+        return v
+    end
+
+    // Conservative exact upper bound for ctex.export_tex_rgba8(w, h) output size.
+    function _estimate_tex_upper_bound(w: u32, h: u32): u64
+        local mip_count: u8 = 0
+        local cur_w: u32 = w
+        local cur_h: u32 = h
+        local payload_bound: u64 = 0
+
+        while mip_count < tex.TEX_MAX_MIPS do
+            local mbytes: u64 = ((cur_w as u64) * (cur_h as u64)) << 2
+            if mbytes > 64 then
+                local zb: u64 = zstd.compress_bound(mbytes as usize) as u64
+                payload_bound = payload_bound + _align_up(zb, 64) + 64
+            else
+                payload_bound = payload_bound + _align_up(mbytes, 64) + 64
+            end
+            mip_count = mip_count + 1
+            if cur_w == 1 and cur_h == 1 then
+                break
+            end
+            cur_w = cur_w >> 1
+            if cur_w == 0 then
+                cur_w = 1
+            end
+            cur_h = cur_h >> 1
+            if cur_h == 0 then
+                cur_h = 1
+            end
+        end
+
+        local page_bytes: u64 = (1 as u64) << (tex.TEX_PAGE_SHIFT_DEFAULT as u64)
+        local table_bytes: u64 = _align_up((mip_count as u64) * (sizeof(tex.TexMipDesc) as u64), 64)
+        return page_bytes + table_bytes + payload_bound + 64
+    end
+
+    // Write "assets/model.mexb" (17 bytes) into dst.
+    function _write_model_path(dst: *u8): usize
+        dst[0]  = 97  // 'a'
+        dst[1]  = 115 // 's'
+        dst[2]  = 115 // 's'
+        dst[3]  = 101 // 'e'
+        dst[4]  = 116 // 't'
+        dst[5]  = 115 // 's'
+        dst[6]  = 47  // '/'
+        dst[7]  = 109 // 'm'
+        dst[8]  = 111 // 'o'
+        dst[9]  = 100 // 'd'
+        dst[10] = 101 // 'e'
+        dst[11] = 108 // 'l'
+        dst[12] = 46  // '.'
+        dst[13] = 109 // 'm'
+        dst[14] = 101 // 'e'
+        dst[15] = 120 // 'x'
+        dst[16] = 98  // 'b'
+        return 17
+    end
+
+    // Format "assets/albedo_<idx>.tex" into dst (>= 48 B) and return byte length.
+    function _format_albedo_path(dst: *u8, idx: u32): usize
+        dst[0]  = 97  // 'a'
+        dst[1]  = 115 // 's'
+        dst[2]  = 115 // 's'
+        dst[3]  = 101 // 'e'
+        dst[4]  = 116 // 't'
+        dst[5]  = 115 // 's'
+        dst[6]  = 47  // '/'
+        dst[7]  = 97  // 'a'
+        dst[8]  = 108 // 'l'
+        dst[9]  = 98  // 'b'
+        dst[10] = 101 // 'e'
+        dst[11] = 100 // 'd'
+        dst[12] = 111 // 'o'
+        dst[13] = 95  // '_'
+        local pos: usize = 14
+
+        local digits: [12]u8
+        local dlen: usize = 0
+        local v: u32 = idx
+        if v == 0 then
+            digits[0] = 48 // '0'
+            dlen = 1
+        else
+            while v > 0 do
+                local rem: u32 = v % 10
+                digits[dlen] = (48 + rem) as u8
+                dlen = dlen + 1
+                v = v / 10
+            end
+        end
+
+        while dlen > 0 do
+            dlen = dlen - 1
+            dst[pos] = digits[dlen]
+            pos = pos + 1
+        end
+
+        dst[pos]     = 46  // '.'
+        dst[pos + 1] = 116 // 't'
+        dst[pos + 2] = 101 // 'e'
+        dst[pos + 3] = 120 // 'x'
+        return pos + 4
+    end
+
+    // Encode a single RGBA8 texture into reusable tbb buffer and add to SpkBuilder.
+    function _add_texture_entry(
+        builder: *spk.SpkBuilder,
+        rgba_ptr: u64,
+        tw: u32,
+        th: u32,
+        tex_idx: u32,
+        tbb: *bb.ByteBuf
+    ): i64
+        tbb.len = 0
+        tbb.err = 0
+
+        local trc: i64 = ctex.export_tex_rgba8(
+            rgba_ptr as *const u8,
+            tw,
+            th,
+            tex.TEX_CS_SRGB,
+            tbb as *u8
+        )
+        if trc ~= abi0.REGI_OK then
+            return trc
+        end
+
+        local path_buf: [48]u8
+        local plen: usize = _format_albedo_path(&path_buf[0], tex_idx)
+
+        local req: spk.SpkBuildAddReq
+        local _z = smem.zero((&req) as *u8, sizeof(spk.SpkBuildAddReq))
+        req.path = (&path_buf[0]) as *const u8
+        req.path_len = plen
+        req.payload = tbb.data as *const u8
+        req.payload_len = tbb.len as usize
+        req.asset_magic_kind = 2
+        req.codec = spk.SPK_COMP_NONE
+        req.align_page = 1
+
+        local arc: i32 = spk.spk_build_add(builder, &req)
+        if arc ~= spk.SPK_OK then
+            if arc == spk.SPK_ERR_NO_SPACE then
+                return abi0.REGI_ERR_CAP
+            end
+            return abi0.REGI_ERR_IO
+        end
+        return abi0.REGI_OK
+    end
+
+    export function export_spk_bundle(
+        mexb_ptr: *const u8,
+        mexb_len: usize,
+        meshes_ptr: *const u8,
+        mesh_count: u64,
+        out_bb: *u8
+    ): i64
+        if out_bb == nil then
+            return abi0.REGI_ERR_INVAL
+        end
+        if mexb_len > 0 and mexb_ptr == nil then
+            return abi0.REGI_ERR_INVAL
+        end
+
+        local outb: *bb.ByteBuf = out_bb as *bb.ByteBuf
+        if outb.data == 0 then
+            return abi0.REGI_ERR_INVAL
+        end
+
+        local page_size: u64 = (1 as u64) << (spk.SPK_PAGE_SHIFT_DEFAULT as u64)
+
+        // Pass 1: Count textures across all meshes (primary + 3 extra slots) and size buffers
+        local tex_count: u32 = 0
+        local max_tex_bound: u64 = 0
+        local total_tex_payload: u64 = 0
+
+        if meshes_ptr ~= nil and mesh_count > 0 then
+            local mi: u64 = 0
+            while mi < mesh_count do
+                local mp_addr: u64 = 0
+                local _cp_m: *u8 = smem.copy((&mp_addr) as *u8, _ptr_const_add(meshes_ptr, mi * 8), 8)
+                if mp_addr == 0 then
+                    mi = mi + 1
+                    continue
+                end
+                local mp: *const abi0.EditMesh = mp_addr as *const abi0.EditMesh
+                local flags: u32 = mp.flags
+                local ex_addr: u64 = mp.name_off
+                if (flags & abi0.MESH_FLAG_HAS_EXTRA) ~= 0 and ex_addr ~= 0 then
+                    local ex: *const abi0.MeshExtra = ex_addr as *const abi0.MeshExtra
+                    local p0: u64 = ex.tex_rgba
+                    local w0: u32 = ex.tex_w
+                    local h0: u32 = ex.tex_h
+                    if p0 ~= 0 and w0 > 0 and h0 > 0 then
+                        local tb: u64 = _estimate_tex_upper_bound(w0, h0)
+                        if tb > max_tex_bound then
+                            max_tex_bound = tb
+                        end
+                        total_tex_payload = total_tex_payload + _align_up(tb, page_size) + page_size
+                        tex_count = tex_count + 1
+                    end
+
+                    local s: u64 = 0
+                    while s < 3 do
+                        local slot_p: *const u8 = _ptr_const_add(&ex.tex_extra[0], s * 24)
+                        local sp: u64 = _read_u64(slot_p)
+                        local sw: u32 = _read_u32(_ptr_const_add(slot_p, 8))
+                        local sh: u32 = _read_u32(_ptr_const_add(slot_p, 12))
+                        if sp ~= 0 and sw > 0 and sh > 0 then
+                            local tb: u64 = _estimate_tex_upper_bound(sw, sh)
+                            if tb > max_tex_bound then
+                                max_tex_bound = tb
+                            end
+                            total_tex_payload = total_tex_payload + _align_up(tb, page_size) + page_size
+                            tex_count = tex_count + 1
+                        end
+                        s = s + 1
+                    end
+                end
+                mi = mi + 1
+            end
+        end
+
+        // Exact dynamic sizing for SpkBuilder workspace & output archive
+        local chunk_bytes: u32 = spk.SPK_CHUNK_BYTES_DEFAULT
+        local max_entries: u32 = 1 + tex_count
+        local max_blobs: u32 = 1 + tex_count
+        local max_chunks: u32 = 0
+        if mexb_len > 0 then
+            local csz: u64 = chunk_bytes as u64
+            max_chunks = ((((mexb_len as u64) - 1) / csz) + 1) as u32
+        end
+        local strings_cap: u32 = 32 + (tex_count * 32)
+
+        local work_cap64: u64 = 16
+        work_cap64 = work_cap64 + _align_up((max_entries as u64) * (sizeof(spk.SpkDirEntry) as u64), 8)
+        work_cap64 = work_cap64 + _align_up((max_blobs as u64) * (sizeof(spk.SpkBlobEntry) as u64), 8)
+        work_cap64 = work_cap64 + _align_up((max_chunks as u64) * (sizeof(spk.SpkChunkDesc) as u64), 8)
+        work_cap64 = work_cap64 + _align_up(strings_cap as u64, 8)
+        work_cap64 = work_cap64 + _align_up(spk.SPK_BLAKE3_CTX_BYTES as u64, 8)
+        work_cap64 = work_cap64 + (spk.SPK_ZSTD_ENC_SCRATCH_BYTES as u64) + 64
+        local work_cap: usize = work_cap64 as usize
+
+        local meta_est: u64 = (sizeof(spk.SpkMetaHeader) as u64)
+            + (max_entries as u64) * (sizeof(spk.SpkDirEntry) as u64)
+            + (max_blobs as u64) * (sizeof(spk.SpkBlobEntry) as u64)
+            + (max_chunks as u64) * (sizeof(spk.SpkChunkDesc) as u64)
+            + _align_up(strings_cap as u64, 8)
+            + 32
+
+        local chunk_zbound: u64 = zstd.compress_bound(chunk_bytes as usize) as u64
+        local out_cap64: u64 = page_size
+            + (mexb_len as u64) + chunk_zbound + page_size
+            + total_tex_payload
+            + _align_up(meta_est, page_size) + page_size
+        local out_cap: usize = out_cap64 as usize
+
+        // Allocate dynamic buffers via vm.alloc_rw
+        local spk_out: *u8 = vm.alloc_rw(out_cap)
+        if spk_out == nil then
+            return abi0.REGI_ERR_OOM
+        end
+
+        local spk_work: *u8 = vm.alloc_rw(work_cap)
+        if spk_work == nil then
+            local _ = vm.free(spk_out, out_cap)
+            return abi0.REGI_ERR_OOM
+        end
+
+        local tex_tmp: *u8 = nil
+        local tex_tmp_cap: usize = max_tex_bound as usize
+        if tex_count > 0 then
+            tex_tmp = vm.alloc_rw(tex_tmp_cap)
+            if tex_tmp == nil then
+                local _f1 = vm.free(spk_work, work_cap)
+                local _f2 = vm.free(spk_out, out_cap)
+                return abi0.REGI_ERR_OOM
+            end
+        end
+
+        local rc: i64 = abi0.REGI_OK
+
+        // Initialize SPK1 builder
+        local cfg: spk.SpkBuildConfig
+        local _z = smem.zero((&cfg) as *u8, sizeof(spk.SpkBuildConfig))
+        cfg.out_buf = spk_out
+        cfg.out_cap = out_cap
+        cfg.work_buf = spk_work
+        cfg.work_cap = work_cap
+        cfg.max_entries = max_entries
+        cfg.max_blobs = max_blobs
+        cfg.max_chunks = max_chunks
+        cfg.strings_cap = strings_cap
+        cfg.flags = spk.SPK_F_CONTENT_DEDUP | spk.SPK_F_HAS_TAIL_DIGEST
+        cfg.chunk_bytes = chunk_bytes
+        cfg.pack_tier = 0
+        cfg.page_shift = spk.SPK_PAGE_SHIFT_DEFAULT
+        cfg.default_codec = spk.SPK_COMP_ZSTD
+
+        local builder: spk.SpkBuilder
+        local irc: i32 = spk.spk_build_init(&builder, &cfg)
+        if irc ~= spk.SPK_OK then
+            rc = abi0.REGI_ERR_IO
+        end
+
+        // Entry 0: "assets/model.mexb" (ZSTD compressed, align_page = 0, asset_magic_kind = 1)
+        if rc == abi0.REGI_OK then
+            local model_path: [32]u8
+            local mplen: usize = _write_model_path(&model_path[0])
+            local mreq: spk.SpkBuildAddReq
+            _z = smem.zero((&mreq) as *u8, sizeof(spk.SpkBuildAddReq))
+            mreq.path = (&model_path[0]) as *const u8
+            mreq.path_len = mplen
+            mreq.payload = mexb_ptr
+            mreq.payload_len = mexb_len
+            mreq.asset_magic_kind = 1
+            mreq.codec = spk.SPK_COMP_ZSTD
+            mreq.align_page = 0
+
+            local mrc: i32 = spk.spk_build_add(&builder, &mreq)
+            if mrc ~= spk.SPK_OK then
+                if mrc == spk.SPK_ERR_NO_SPACE then
+                    rc = abi0.REGI_ERR_CAP
+                else
+                    rc = abi0.REGI_ERR_IO
+                end
+            end
+        end
+
+        // Pass 2: Encode and add each mesh texture as "assets/albedo_<N>.tex" (NONE, page-aligned)
+        if rc == abi0.REGI_OK and tex_count > 0 and meshes_ptr ~= nil then
+            local tbb: bb.ByteBuf
+            tbb.data = tex_tmp as u64
+            tbb.len = 0
+            tbb.cap = tex_tmp_cap as u64
+            tbb.flags = 0
+            tbb.err = 0
+
+            local tex_idx: u32 = 0
+            local mi: u64 = 0
+            while mi < mesh_count and rc == abi0.REGI_OK do
+                local mp_addr: u64 = 0
+                local _cp_m: *u8 = smem.copy((&mp_addr) as *u8, _ptr_const_add(meshes_ptr, mi * 8), 8)
+                if mp_addr == 0 then
+                    mi = mi + 1
+                    continue
+                end
+                local mp: *const abi0.EditMesh = mp_addr as *const abi0.EditMesh
+                local flags: u32 = mp.flags
+                local ex_addr: u64 = mp.name_off
+                if (flags & abi0.MESH_FLAG_HAS_EXTRA) ~= 0 and ex_addr ~= 0 then
+                    local ex: *const abi0.MeshExtra = ex_addr as *const abi0.MeshExtra
+                    local p0: u64 = ex.tex_rgba
+                    local w0: u32 = ex.tex_w
+                    local h0: u32 = ex.tex_h
+                    if p0 ~= 0 and w0 > 0 and h0 > 0 then
+                        rc = _add_texture_entry(&builder, p0, w0, h0, tex_idx, &tbb)
+                        tex_idx = tex_idx + 1
+                    end
+
+                    local s: u64 = 0
+                    while s < 3 and rc == abi0.REGI_OK do
+                        local slot_p: *const u8 = _ptr_const_add(&ex.tex_extra[0], s * 24)
+                        local sp: u64 = _read_u64(slot_p)
+                        local sw: u32 = _read_u32(_ptr_const_add(slot_p, 8))
+                        local sh: u32 = _read_u32(_ptr_const_add(slot_p, 12))
+                        if sp ~= 0 and sw > 0 and sh > 0 then
+                            rc = _add_texture_entry(&builder, sp, sw, sh, tex_idx, &tbb)
+                            tex_idx = tex_idx + 1
+                        end
+                        s = s + 1
+                    end
+                end
+                mi = mi + 1
+            end
+        end
+
+        // Finalize, self-validate via spk.spk_validate, and copy into out_bb
+        if rc == abi0.REGI_OK then
+            local out_file_bytes: usize = 0
+            local frc: i32 = spk.spk_build_finish(&builder, &out_file_bytes)
+            if frc ~= spk.SPK_OK then
+                if frc == spk.SPK_ERR_NO_SPACE then
+                    rc = abi0.REGI_ERR_CAP
+                else
+                    rc = abi0.REGI_ERR_IO
+                end
+            else
+                local arch: spk.SpkArchive
+                local vrc: i32 = spk.spk_validate(
+                    spk_out as *const u8,
+                    out_file_bytes,
+                    &arch,
+                    spk_work,
+                    work_cap
+                )
+                if vrc ~= spk.SPK_OK then
+                    rc = abi0.REGI_ERR_IO
+                elseif out_file_bytes > (outb.cap as usize) then
+                    if (outb.flags & 2) ~= 0 then
+                        outb.data = spk_out as u64
+                        outb.len = out_file_bytes as u64
+                        outb.cap = out_cap as u64
+                        outb.flags = 1
+                        outb.err = 0
+                        spk_out = nil
+                        rc = abi0.REGI_OK
+                    else
+                        rc = abi0.REGI_ERR_CAP
+                    end
+                else
+                    _z = smem.copy(outb.data as *u8, spk_out as *const u8, out_file_bytes)
+                    outb.len = out_file_bytes as u64
+                    outb.err = 0
+                    rc = abi0.REGI_OK
+                end
+            end
+        end
+
+        // Free all temporary allocations on every exit path
+        if tex_tmp ~= nil then
+            local _ft = vm.free(tex_tmp, tex_tmp_cap)
+        end
+        local _fw = vm.free(spk_work, work_cap)
+        if spk_out ~= nil then
+            local _fo = vm.free(spk_out, out_cap)
+        end
+        return rc
+    end
+
+end

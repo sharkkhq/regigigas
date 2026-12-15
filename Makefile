@@ -1,4 +1,6 @@
-KYOGRE ?= /home/sky/Projects/kyogre/kyogre
+SAPPHIRE ?= /home/sky/Projects/sapphire/sapphire
+HYDRO    ?= /home/sky/Projects/sapphire/hydro
+KYOGRE   ?= $(SAPPHIRE)
 HOST_ARCH := $(shell uname -m)
 ifeq ($(HOST_ARCH),aarch64)
 TARGET ?= aapcs64
@@ -26,6 +28,9 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l6_io/codec_vox.asm src/l6_io/codec_extra.asm \
            src/l6_io/codec_step.asm src/l6_io/import_mesh.asm \
            src/l6_io/codec/blend.asm src/l6_io/codec/usd_scene.asm src/l6_io/codec/image_io.asm \
+           src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_spk.asm \
+           vendor/mex/mex/mex.asm vendor/mex/mex/mex_mat.asm vendor/mex/mex/mex_text.asm \
+           vendor/tex/tex/tex.asm vendor/spk/spk/spk.asm \
            src/l6_io/import_glb.asm src/l6_io/anim_glb.asm \
            src/l7_runtime/wal_intent.asm src/l7_runtime/preview/events.asm \
            src/l7_runtime/preview/browser.asm src/l7_runtime/preview/window.asm src/l7_runtime/mcp.asm
@@ -58,10 +63,21 @@ check-$(1):
 	$$(KYOGRE) check --target $$(CHECK_TARGETS) --contracts --lint --fmt $(2)
 endef
 
-.PHONY: all check check-main check-bench test gen-topics clean \
+.PHONY: all hydro check check-main check-bench test gen-topics clean \
         test-preview-http test-preview-window test-m3 test-m10 test-mcp
 
 all: regigigas
+
+hydro: src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_spk.asm
+
+src/l6_io/codec_mex.asm: src/l6_io/codec_mex.hydro vendor/mex/mex/mex.asm vendor/mex/mex/mex_mat.asm vendor/mex/mex/mex_text.asm
+	$(HYDRO) compile -t portable --reproducible -I src -I vendor/mex $< -o $@
+
+src/l6_io/codec_tex.asm: src/l6_io/codec_tex.hydro vendor/tex/tex/tex.asm
+	$(HYDRO) compile -t portable --reproducible -I src -I vendor/tex $< -o $@
+
+src/l6_io/codec_spk.asm: src/l6_io/codec_spk.hydro src/l6_io/codec_tex.asm vendor/spk/spk/spk.asm vendor/tex/tex/tex.asm
+	$(HYDRO) compile -t portable --reproducible -I src -I vendor/tex -I vendor/spk $< -o $@
 
 regigigas: $(SRC_ALL)
 	$(KYOGRE) build --target $(TARGET) --prune src/main.asm -o $@.tmp
@@ -114,6 +130,7 @@ $(eval $(call ASM_TEST,test-fuzz-cert,tests/test_fuzz_cert.asm))
 $(eval $(call ASM_TEST,test-wal,tests/test_wal_hardening.asm))
 $(eval $(call ASM_TEST,test-preview-events,tests/test_preview_events.asm))
 $(eval $(call ASM_TEST,test-codec-cad,tests/test_codec_cad.asm))
+$(eval $(call ASM_TEST,test-mex-tex-spk,tests/test_mex_tex_spk.asm))
 
 check-main:
 	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt src/main.asm

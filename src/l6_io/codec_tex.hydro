@@ -1,0 +1,494 @@
+// src/l6_io/codec_tex.hydro — Layer 6: Native Dual-Arch TEX1 GPU Texture Codec
+// Wires vendor/tex/tex/tex.asm (sharkkhq/tex) into Regigigas Layer-6 I/O.
+// Zero artificial texture caps, pin-safe (zero abi.s5/r15/x28), zero leaks.
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as smem
+import "std/os/vm.asm" as vm
+import "std/ds/bytebuf.asm" as bb
+import "std/compress/zstd.asm" as zstd
+import "l0_abi/core.asm" as abi0
+import "tex/tex.asm" as tex
+
+region text
+
+    function _ptr_const_add(p: *const u8, off: u64): *const u8
+        return ((p as u64) + off) as *const u8
+    end
+
+    function _ptr_mut_add(p: *u8, off: u64): *u8
+        return ((p as u64) + off) as *u8
+    end
+
+    function _align_up_64(v: u64): u64
+        return (v + 63) & 0xFFFFFFFFFFFFFFC0
+    end
+
+    function _srgb_u8_to_linear(c: u8): f64
+        local s: f64 = (c as f64) / 255.0
+        if s <= 0.04045 then
+            return s / 12.92
+        end
+        // Smooth cubic sRGB EOTF approximation (exact at 0.0 and 1.0, max err < 0.0009)
+        return s * (s * (s * 0.305306011 + 0.682171111) + 0.012522878)
+    end
+
+    function _f32_to_bits(v: f32): u32
+        local bits: u32 = 0
+        local _ = smem.copy((&bits) as *u8, (&v) as *const u8, 4)
+        return bits
+    end
+
+    function _clamp01_f32_bits(v: f64): u32
+        local c: f64 = v
+        if c < 0.0 then
+            c = 0.0
+        elseif c > 1.0 then
+            c = 1.0
+        end
+        return _f32_to_bits(c as f32)
+    end
+
+    // Compute exact average linear RGBA color from mip 0 (RGBA8)
+    function _compute_avg_color_linear(
+        rgba: *const u8,
+        w: u32,
+        h: u32,
+        color_space: u8,
+        out_bits: *u32
+    )
+        local n_px: u64 = (w as u64) * (h as u64)
+        local inv_n: f64 = 1.0 / (n_px as f64)
+        local sum_a: u64 = 0
+
+        if color_space == tex.TEX_CS_LINEAR then
+            local sum_r: u64 = 0
+            local sum_g: u64 = 0
+            local sum_b: u64 = 0
+            local i: u64 = 0
+            while i < n_px do
+                local off: u64 = i << 2
+                sum_r = sum_r + (rgba[off] as u64)
+                sum_g = sum_g + (rgba[off + 1] as u64)
+                sum_b = sum_b + (rgba[off + 2] as u64)
+                sum_a = sum_a + (rgba[off + 3] as u64)
+                i = i + 1
+            end
+            local inv_n255: f64 = inv_n / 255.0
+            out_bits[0] = _clamp01_f32_bits((sum_r as f64) * inv_n255)
+            out_bits[1] = _clamp01_f32_bits((sum_g as f64) * inv_n255)
+            out_bits[2] = _clamp01_f32_bits((sum_b as f64) * inv_n255)
+            out_bits[3] = _clamp01_f32_bits((sum_a as f64) * inv_n255)
+            return
+        end
+
+        local sr: f64 = 0.0
+        local sg: f64 = 0.0
+        local sb: f64 = 0.0
+        local i: u64 = 0
+        while i < n_px do
+            local off: u64 = i << 2
+            sr = sr + _srgb_u8_to_linear(rgba[off])
+            sg = sg + _srgb_u8_to_linear(rgba[off + 1])
+            sb = sb + _srgb_u8_to_linear(rgba[off + 2])
+            sum_a = sum_a + (rgba[off + 3] as u64)
+            i = i + 1
+        end
+        out_bits[0] = _clamp01_f32_bits(sr * inv_n)
+        out_bits[1] = _clamp01_f32_bits(sg * inv_n)
+        out_bits[2] = _clamp01_f32_bits(sb * inv_n)
+        out_bits[3] = _clamp01_f32_bits(((sum_a as f64) * inv_n) / 255.0)
+    end
+
+    // Box-filter downsample RGBA8 (sw x sh) -> (dw x dh) handling odd & NPOT dims cleanly.
+    function _downsample_box_rgba8(
+        src: *const u8,
+        sw: u32,
+        sh: u32,
+        dst: *u8,
+        dw: u32,
+        dh: u32
+    )
+        local sw64: u64 = sw as u64
+        local sh64: u64 = sh as u64
+        local dw64: u64 = dw as u64
+        local dh64: u64 = dh as u64
+        local dy: u64 = 0
+        while dy < dh64 do
+            local y0: u64 = dy << 1
+            local y1: u64 = y0 + 2
+            if dy + 1 == dh64 and y1 < sh64 then
+                y1 = sh64
+            end
+            if y1 > sh64 then
+                y1 = sh64
+            end
+
+            local dx: u64 = 0
+            while dx < dw64 do
+                local x0: u64 = dx << 1
+                local x1: u64 = x0 + 2
+                if dx + 1 == dw64 and x1 < sw64 then
+                    x1 = sw64
+                end
+                if x1 > sw64 then
+                    x1 = sw64
+                end
+
+                local sr: u64 = 0
+                local sg: u64 = 0
+                local sb: u64 = 0
+                local sa: u64 = 0
+                local cnt: u64 = 0
+
+                local sy: u64 = y0
+                while sy < y1 do
+                    local row_off: u64 = sy * sw64
+                    local sx: u64 = x0
+                    while sx < x1 do
+                        local p_off: u64 = (row_off + sx) << 2
+                        sr = sr + (src[p_off] as u64)
+                        sg = sg + (src[p_off + 1] as u64)
+                        sb = sb + (src[p_off + 2] as u64)
+                        sa = sa + (src[p_off + 3] as u64)
+                        cnt = cnt + 1
+                        sx = sx + 1
+                    end
+                    sy = sy + 1
+                end
+
+                local half: u64 = cnt >> 1
+                local d_off: u64 = (dy * dw64 + dx) << 2
+                dst[d_off]     = ((sr + half) / cnt) as u8
+                dst[d_off + 1] = ((sg + half) / cnt) as u8
+                dst[d_off + 2] = ((sb + half) / cnt) as u8
+                dst[d_off + 3] = ((sa + half) / cnt) as u8
+
+                dx = dx + 1
+            end
+            dy = dy + 1
+        end
+    end
+
+    export function export_tex_rgba8(
+        rgba: *const u8,
+        w: u32,
+        h: u32,
+        color_space: u8,
+        out_bb: *u8
+    ): i64
+        if rgba == nil or out_bb == nil or w == 0 or h == 0 or color_space > tex.TEX_CS_SRGB then
+            return abi0.REGI_ERR_INVAL
+        end
+
+        local outb: *bb.ByteBuf = out_bb as *bb.ByteBuf
+        if outb.data == 0 then
+            return abi0.REGI_ERR_INVAL
+        end
+
+        // Verify mip 0 byte size fits in u32 (TexMipLayout.total_bytes is u32)
+        local px0: u64 = (w as u64) * (h as u64)
+        if px0 == 0 or px0 > 0x3FFFFFFF then
+            return abi0.REGI_ERR_INVAL
+        end
+
+        // Compute mip chain geometry (1..TEX_MAX_MIPS)
+        local mip_w: [16]u32
+        local mip_h: [16]u32
+        local mip_len: [16]u64
+        local mip_off: [16]u64
+
+        local mip_count: u8 = 0
+        local cur_w: u32 = w
+        local cur_h: u32 = h
+        local chain_bytes: u64 = 0
+        local payload_bound: u64 = 0
+
+        while mip_count < tex.TEX_MAX_MIPS do
+            local idx: u64 = mip_count as u64
+            local mbytes: u64 = ((cur_w as u64) * (cur_h as u64)) << 2
+            mip_w[idx] = cur_w
+            mip_h[idx] = cur_h
+            mip_len[idx] = mbytes
+
+            if idx == 0 then
+                mip_off[idx] = 0
+            else
+                mip_off[idx] = chain_bytes
+                chain_bytes = chain_bytes + mbytes
+            end
+
+            if mbytes > 64 then
+                local zb: u64 = zstd.compress_bound(mbytes as usize) as u64
+                payload_bound = payload_bound + _align_up_64(zb) + 64
+            else
+                payload_bound = payload_bound + _align_up_64(mbytes) + 64
+            end
+
+            mip_count = mip_count + 1
+            if cur_w == 1 and cur_h == 1 then
+                break
+            end
+            cur_w = cur_w >> 1
+            if cur_w == 0 then
+                cur_w = 1
+            end
+            cur_h = cur_h >> 1
+            if cur_h == 0 then
+                cur_h = 1
+            end
+        end
+
+        // Allocate dynamic mip chain buffer (only for mips 1..mip_count-1)
+        local mip_buf: *u8 = nil
+        if chain_bytes > 0 then
+            mip_buf = vm.alloc_rw(chain_bytes as usize)
+            if mip_buf == nil then
+                return abi0.REGI_ERR_OOM
+            end
+
+            local m: u64 = 1
+            local mc64: u64 = mip_count as u64
+            while m < mc64 do
+                local src_p: *const u8 = rgba
+                if m > 1 then
+                    src_p = _ptr_const_add(mip_buf as *const u8, mip_off[m - 1])
+                end
+                local dst_p: *u8 = _ptr_mut_add(mip_buf, mip_off[m])
+                _downsample_box_rgba8(src_p, mip_w[m - 1], mip_h[m - 1], dst_p, mip_w[m], mip_h[m])
+                m = m + 1
+            end
+        end
+
+        // Allocate combined BLAKE3 + ZSTD encoder scratch
+        local b3_sz: usize = 1888 // align_up(1872, 16)
+        local scratch_sz: usize = b3_sz + tex.TEX_ZSTD_ENC_SCRATCH_BYTES
+        local scratch_buf: *u8 = vm.alloc_rw(scratch_sz)
+        if scratch_buf == nil then
+            if mip_buf ~= nil then
+                local _ = vm.free(mip_buf, chain_bytes as usize)
+            end
+            return abi0.REGI_ERR_OOM
+        end
+        local b3_scratch: *u8 = scratch_buf
+        local comp_scratch: *u8 = _ptr_mut_add(scratch_buf, b3_sz as u64)
+
+        // Allocate temporary TEX1 output buffer
+        local page_bytes: u64 = (1 as u64) << (tex.TEX_PAGE_SHIFT_DEFAULT as u64)
+        local table_bytes: u64 = _align_up_64((mip_count as u64) * (sizeof(tex.TexMipDesc) as u64))
+        local dst_cap: usize = (page_bytes + table_bytes + payload_bound + 64) as usize
+        local dst_buf: *u8 = vm.alloc_rw(dst_cap)
+        if dst_buf == nil then
+            local _ = vm.free(scratch_buf, scratch_sz)
+            if mip_buf ~= nil then
+                _ = vm.free(mip_buf, chain_bytes as usize)
+            end
+            return abi0.REGI_ERR_OOM
+        end
+
+        // Prepare TexEncodeOpts
+        local opts: tex.TexEncodeOpts
+        local _z = smem.zero((&opts) as *u8, sizeof(tex.TexEncodeOpts))
+        opts.pixel_format = tex.TEX_FMT_RGBA8
+        opts.dimension = tex.TEX_DIM_2D
+        opts.color_space = color_space
+        opts.mip_count = mip_count
+        opts.tail_mip_count = 1
+        opts.wrap_u = tex.TEX_WRAP_REPEAT
+        opts.wrap_v = tex.TEX_WRAP_REPEAT
+        opts.wrap_w = tex.TEX_WRAP_REPEAT
+        opts.max_aniso = 8
+        opts.page_shift = tex.TEX_PAGE_SHIFT_DEFAULT
+        opts.flags = tex.TEX_F_TAIL_STREAMABLE
+        opts.width = w
+        opts.height = h
+        opts.depth_or_layers = 1
+        opts.frame_rate_hz = 0
+        opts.source_kind = 0
+        _compute_avg_color_linear(rgba, w, h, color_space, &opts.avg_color_linear[0])
+
+        // Populate TexMipInput array via smem.copy (pin/value-copy safe)
+        local mips: [16]tex.TexMipInput
+        _z = smem.zero((&mips[0]) as *u8, 16 * sizeof(tex.TexMipInput))
+        local mi_i: u64 = 0
+        local mc_u64: u64 = mip_count as u64
+        while mi_i < mc_u64 do
+            local mi: tex.TexMipInput
+            _z = smem.zero((&mi) as *u8, sizeof(tex.TexMipInput))
+            if mi_i == 0 then
+                mi.data = rgba
+            else
+                mi.data = _ptr_const_add(mip_buf as *const u8, mip_off[mi_i])
+            end
+            mi.len = mip_len[mi_i]
+            if mi.len > 64 then
+                mi.compression = tex.TEX_COMP_ZSTD
+            else
+                mi.compression = tex.TEX_COMP_NONE
+            end
+            local slot_p: *u8 = _ptr_mut_add((&mips[0]) as *u8, mi_i * (sizeof(tex.TexMipInput) as u64))
+            _z = smem.copy(slot_p, (&mi) as *const u8, sizeof(tex.TexMipInput))
+            mi_i = mi_i + 1
+        end
+
+        // Encode TEX1 container
+        local out_len: usize = 0
+        local req: tex.TexEncodeReq
+        req.opts = &opts
+        req.mips = &mips[0]
+        req.dst = dst_buf
+        req.dst_cap = dst_cap
+        req.b3_scratch = b3_scratch
+        req.comp_scratch = comp_scratch
+        req.comp_cap = tex.TEX_ZSTD_ENC_SCRATCH_BYTES
+        req.out_bytes = &out_len
+
+        local rc: i64 = abi0.REGI_OK
+        local erc: i64 = tex.encode(&req)
+        if erc ~= tex.OK then
+            if erc == tex.ERR_NOSPC then
+                rc = abi0.REGI_ERR_CAP
+            else
+                rc = abi0.REGI_ERR_INVAL
+            end
+        else
+            // Self-validate before copying into caller ByteBuf
+            local vrc: i64 = tex.validate(dst_buf as *const u8, out_len, b3_scratch)
+            if vrc ~= tex.OK then
+                rc = abi0.REGI_ERR_IO
+            elseif out_len > (outb.cap as usize) then
+                if (outb.flags & 2) ~= 0 then
+                    outb.data = dst_buf as u64
+                    outb.len = out_len as u64
+                    outb.cap = dst_cap as u64
+                    outb.flags = 1
+                    outb.err = 0
+                    dst_buf = nil
+                    rc = abi0.REGI_OK
+                else
+                    rc = abi0.REGI_ERR_CAP
+                end
+            else
+                _z = smem.copy(outb.data as *u8, dst_buf as *const u8, out_len)
+                outb.len = out_len as u64
+                outb.err = 0
+                rc = abi0.REGI_OK
+            end
+        end
+
+        // Free all temporary allocations on every exit path
+        if dst_buf ~= nil then
+            local _f1 = vm.free(dst_buf, dst_cap)
+        end
+        local _f2 = vm.free(scratch_buf, scratch_sz)
+        if mip_buf ~= nil then
+            local _f3 = vm.free(mip_buf, chain_bytes as usize)
+        end
+        return rc
+    end
+
+    export function export_tex_from_meshes(
+        meshes_ptr: *const u8,
+        mesh_count: u64,
+        out_bb: *u8
+    ): i64
+        if out_bb == nil then
+            return abi0.REGI_ERR_INVAL
+        end
+        if meshes_ptr == nil or mesh_count == 0 then
+            return 1
+        end
+
+        local i: u64 = 0
+        while i < mesh_count do
+            local mp_addr: u64 = 0
+            local _cp_m: *u8 = smem.copy((&mp_addr) as *u8, _ptr_const_add(meshes_ptr, i * 8), 8)
+            if mp_addr == 0 then
+                i = i + 1
+                continue
+            end
+            local mp: *const abi0.EditMesh = mp_addr as *const abi0.EditMesh
+            local flags: u32 = mp.flags
+            local ex_addr: u64 = mp.name_off
+            if (flags & abi0.MESH_FLAG_HAS_EXTRA) ~= 0 and ex_addr ~= 0 then
+                local ex: *const abi0.MeshExtra = ex_addr as *const abi0.MeshExtra
+                local tex_ptr: u64 = ex.tex_rgba
+                local tw: u32 = ex.tex_w
+                local th: u32 = ex.tex_h
+                if tex_ptr ~= 0 and tw > 0 and th > 0 then
+                    return export_tex_rgba8(tex_ptr as *const u8, tw, th, tex.TEX_CS_SRGB, out_bb)
+                end
+            end
+            i = i + 1
+        end
+
+        return 1
+    end
+
+    export function import_tex_rgba8(
+        data: *const u8,
+        len: usize,
+        out_rgba: *u8,
+        max_bytes: usize,
+        out_w: *u32,
+        out_h: *u32
+    ): i64
+        if data == nil or len == 0 or out_rgba == nil or out_w == nil or out_h == nil then
+            return abi0.REGI_ERR_INVAL
+        end
+
+        local b3_scratch: *u8 = vm.alloc_rw(tex.TEX_BLAKE3_SCRATCH_BYTES)
+        if b3_scratch == nil then
+            return abi0.REGI_ERR_OOM
+        end
+
+        local vrc: i64 = tex.validate(data, len, b3_scratch)
+        local _fb = vm.free(b3_scratch, tex.TEX_BLAKE3_SCRATCH_BYTES)
+        if vrc ~= tex.OK then
+            return abi0.REGI_ERR_PARSE
+        end
+
+        local hdr: tex.TexHeader
+        local hrc: i64 = tex.open_header(data, len, &hdr)
+        if hrc ~= tex.OK then
+            return abi0.REGI_ERR_PARSE
+        end
+        if hdr.pixel_format ~= tex.TEX_FMT_RGBA8 or hdr.dimension ~= tex.TEX_DIM_2D then
+            return abi0.REGI_ERR_UNSUP
+        end
+
+        local desc: tex.TexMipDesc
+        local mrc: i64 = tex.get_mip_desc(data, len, &hdr, 0, &desc)
+        if mrc ~= tex.OK then
+            return abi0.REGI_ERR_PARSE
+        end
+        if (desc.uncompressed_bytes as usize) > max_bytes then
+            return abi0.REGI_ERR_CAP
+        end
+
+        local drc: i64 = tex.OK
+        if desc.compression == tex.TEX_COMP_ZSTD then
+            local z_scratch: *u8 = vm.alloc_rw(tex.TEX_ZSTD_DEC_SCRATCH_BYTES)
+            if z_scratch == nil then
+                return abi0.REGI_ERR_OOM
+            end
+            drc = tex.decode_mip(data, len, &desc, out_rgba, max_bytes, z_scratch)
+            local _fz = vm.free(z_scratch, tex.TEX_ZSTD_DEC_SCRATCH_BYTES)
+        else
+            drc = tex.decode_mip(data, len, &desc, out_rgba, max_bytes, nil)
+        end
+
+        if drc ~= tex.OK then
+            if drc == tex.ERR_NOSPC then
+                return abi0.REGI_ERR_CAP
+            end
+            return abi0.REGI_ERR_PARSE
+        end
+
+        out_w.* = hdr.width
+        out_h.* = hdr.height
+        return abi0.REGI_OK
+    end
+
+end

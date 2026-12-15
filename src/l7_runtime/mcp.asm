@@ -24,6 +24,9 @@ import "l6_io/codec_step.asm" as step
 import "l6_io/codec/blend.asm" as blnd
 import "l6_io/codec/usd_scene.asm" as usdc
 import "l6_io/codec/image_io.asm" as imgio
+import "l6_io/codec_mex.asm" as cmex
+import "l6_io/codec_tex.asm" as ctex
+import "l6_io/codec_spk.asm" as cspk
 import "l7_runtime/wal_intent.asm" as wiw
 import "l7_runtime/preview/events.asm" as pev
 import "std/abi/linux.asm" as sys
@@ -173,6 +176,14 @@ contract _mcp_export_m9
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
 	stack_max 9728
+	stack_net 0
+end
+
+contract _mcp_export_sharkk
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 3584
 	stack_net 0
 end
 
@@ -402,6 +413,10 @@ s_ext_spz:        byte ".spz"
 s_ext_bvh:        byte ".bvh"
 s_ext_step:       byte ".step"
 s_ext_stp:        byte ".stp"
+s_ext_mexb:       byte ".mexb"
+s_ext_mex:        byte ".mex"
+s_ext_tex:        byte ".tex"
+s_ext_spk:        byte ".spk"
 s_iso_sub:        byte "iso"
 s_pt_sub:         byte "pathtrace"
 s_pt_sub2:        byte "path_trace"
@@ -2694,9 +2709,7 @@ export_artifact:
 							a0 = srv
 							a1 = sp_ptr
 							a2 = sp_len
-							a3 = mem64[srv + McpServer.work_base]
-							movi @t0, McpScratch.exp
-							a3 += t0
+							a3 = mem64[stack + frame.exp_bb + bb.ByteBuf.data]
 							a5 = mem64[stack + frame.rev_id]
 							invoke write_jailed
 							if r0 == 0 then
@@ -2709,6 +2722,15 @@ export_artifact:
 								r0 = abi0.REGI_OK
 							end
 						end
+					end
+					t0 = mem32[stack + frame.exp_bb + bb.ByteBuf.flags]
+					t0 &= bb.FLAG_MMAP
+					if t0 ~= 0 then
+						mem64[stack + frame.png_len] = r0
+						a0 = mem64[stack + frame.exp_bb + bb.ByteBuf.data]
+						a1 = mem64[stack + frame.exp_bb + bb.ByteBuf.cap]
+						invoke vm.free
+						r0 = mem64[stack + frame.png_len]
 					end
 				end
 			end
@@ -3315,6 +3337,162 @@ _mcp_export_pt_hdr:
 		ret
 	end
 
+// ---- Sharkk Format Export Dispatcher (.mexb, .mex, .tex, .spk) ----
+// _mcp_export_sharkk(arg0=*McpServer, arg1=*EditMesh[], arg2=mcnt, arg3=spec_p, arg4=spec_l, arg5=*ByteBuf exp_bb)
+// -> ret0 = 0 (wrote into exp_bb) | 1 (not Sharkk ext) | <0 err
+align 4
+_mcp_export_sharkk:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(mcnt: u64, sp_l: u64, exp_bb: u64, tmp_bb: u8[32], tmp_buf: u64, tmp_cap: u64, rc_v: i64), align 16
+			let srv @ abi.s0, mlist @ abi.s1, sp_p @ abi.s2, rc_s @ abi.s3
+			srv = a0
+			mlist = a1
+			mem64[stack + frame.mcnt] = a2
+			sp_p = a3
+			mem64[stack + frame.sp_l] = a4
+			mem64[stack + frame.exp_bb] = a5
+
+			// Allow Sharkk codecs to promote exp_bb to a dynamic vm.alloc_rw mapping if output exceeds 8 MiB
+			a0 = mem64[stack + frame.exp_bb]
+			t0 = 2
+			mem32[a0 + bb.ByteBuf.flags] = t0:32
+
+			// 1. Check .mexb (5 bytes)
+			t0 = mem64[stack + frame.sp_l]
+			if t0 >=u 5 then
+				a0 = sp_p
+				a0 += t0
+				a0 -= 5
+				addr @a1, s_ext_mexb
+				a2 = 5
+				invoke mem.eq
+			else
+				r0 = 0
+			end
+			if r0 ~= 0 then
+				a0 = mlist
+				a1 = mem64[stack + frame.mcnt]
+				a2 = mem64[stack + frame.exp_bb]
+				invoke cmex.export_mexb
+			else
+				// 2. Check .mex (4 bytes)
+				t0 = mem64[stack + frame.sp_l]
+				if t0 >=u 4 then
+					a0 = sp_p
+					a0 += t0
+					a0 -= 4
+					addr @a1, s_ext_mex
+					a2 = 4
+					invoke mem.eq
+				else
+					r0 = 0
+				end
+				if r0 ~= 0 then
+					a0 = mlist
+					a1 = mem64[stack + frame.mcnt]
+					a2 = mem64[stack + frame.exp_bb]
+					invoke cmex.export_mex_text
+				else
+					// 3. Check .tex (4 bytes — exports MeshExtra texture if present, else Studio 512x512 RGBA8 render!)
+					t0 = mem64[stack + frame.sp_l]
+					if t0 >=u 4 then
+						a0 = sp_p
+						a0 += t0
+						a0 -= 4
+						addr @a1, s_ext_tex
+						a2 = 4
+						invoke mem.eq
+					else
+						r0 = 0
+					end
+					if r0 ~= 0 then
+						a0 = mlist
+						a1 = mem64[stack + frame.mcnt]
+						a2 = mem64[stack + frame.exp_bb]
+						invoke ctex.export_tex_from_meshes
+						if r0 == 1 then
+							a0 = srv
+							a0 += McpServer.fb
+							a1 = mlist
+							a2 = mem64[stack + frame.mcnt]
+							invoke studio.render_quad_png
+							a0 = mem64[srv + McpServer.fb + studio.Framebuffer.rgba]
+							movi @a1, 512
+							movi @a2, 512
+							a3 = 1                          // TEX_CS_SRGB
+							a4 = mem64[stack + frame.exp_bb]
+							invoke ctex.export_tex_rgba8
+						end
+					else
+						// 4. Check .spk (4 bytes — Sharkk Pak bundle containing assets/model.mexb + assets/albedo_*.tex!)
+						t0 = mem64[stack + frame.sp_l]
+						if t0 >=u 4 then
+							a0 = sp_p
+							a0 += t0
+							a0 -= 4
+							addr @a1, s_ext_spk
+							a2 = 4
+							invoke mem.eq
+						else
+							r0 = 0
+						end
+						if r0 ~= 0 then
+							movi @t0, EXP_CAP
+							mem64[stack + frame.tmp_cap] = t0
+							a0 = t0
+							invoke vm.alloc_rw
+							if r0 == 0 then
+								r0 = abi0.REGI_ERR_OOM
+							else
+								mem64[stack + frame.tmp_buf] = r0
+								addr_stack @a0, frame.tmp_bb
+								a1 = mem64[stack + frame.tmp_buf]
+								a2 = mem64[stack + frame.tmp_cap]
+								invoke bb.init
+								t0 = 2
+								mem32[stack + frame.tmp_bb + bb.ByteBuf.flags] = t0:32
+
+								a0 = mlist
+								a1 = mem64[stack + frame.mcnt]
+								addr_stack @a2, frame.tmp_bb
+								invoke cmex.export_mexb
+								rc_s = r0
+								if rc_s == 0 then
+									a0 = mem64[stack + frame.tmp_bb + bb.ByteBuf.data]
+									a1 = mem64[stack + frame.tmp_bb + bb.ByteBuf.len]
+									a2 = mlist
+									a3 = mem64[stack + frame.mcnt]
+									a4 = mem64[stack + frame.exp_bb]
+									invoke cspk.export_spk_bundle
+									rc_s = r0
+								end
+
+								t0 = mem32[stack + frame.tmp_bb + bb.ByteBuf.flags]
+								t0 &= bb.FLAG_MMAP
+								if t0 ~= 0 then
+									a0 = mem64[stack + frame.tmp_bb + bb.ByteBuf.data]
+									a1 = mem64[stack + frame.tmp_bb + bb.ByteBuf.cap]
+									invoke vm.free
+								end
+								a0 = mem64[stack + frame.tmp_buf]
+								a1 = mem64[stack + frame.tmp_cap]
+								invoke vm.free
+								r0 = rc_s
+							end
+						else
+							r0 = 1
+						end
+					end
+				end
+			end
+		end
+		ret
+	end
+
 // ---- M9 Interchange Export Dispatcher (.step, .stp, .blend 504.13, .usda, .spz, .bvh, .qoi, .exr, .hdr) ----
 // _mcp_export_m9(arg0=*McpServer, arg1=**EditMesh, arg2=mcnt, arg3=sp_ptr, arg4=sp_len, arg5=*ByteBuf exp_bb)
 // -> ret0 = 0 (wrote into exp_bb) | 1 (not M9 ext) | <0 err
@@ -3490,7 +3668,13 @@ _mcp_export_m9:
 									end
 
 									if is_exr == 0 then
-										r0 = 1
+										a0 = srv
+										a1 = mlist
+										a2 = mem64[stack + frame.mcnt]
+										a3 = sp_p
+										a4 = mem64[stack + frame.sp_l]
+										a5 = mem64[stack + frame.exp_bb]
+										invoke _mcp_export_sharkk
 									else
 										// If stem contains "pathtrace" / "path_trace" / "hdr", render true linear HDR f32 beauty buffer!
 										t0 = mem64[stack + frame.sp_l]

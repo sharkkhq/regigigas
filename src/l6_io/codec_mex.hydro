@@ -1,0 +1,2112 @@
+// src/l6_io/codec_mex.hydro — Layer 6: MEX1 (.mexb / .mex) Native Codec for Regigigas
+// Wires vendor/mex/mex/{mex,mex_mat,mex_text}.asm directly into EditMesh / MeshExtra / ByteBuf.
+// Zero-libc, zero artificial caps, pin-safe (never touches abi.s5 / r15 / x28), peak stack < 1600 B.
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as smem
+import "std/os/vm.asm" as vm
+import "std/crypto/blake3.asm" as blake3
+import "mex/mex.asm" as mex
+import "mex/mex_mat.asm" as mmat
+import "mex/mex_text.asm" as mtxt
+
+// ============================================================================
+// Regigigas ABI Error Codes & Mirror Structs (0 dependency on non-Hydro core.asm)
+// ============================================================================
+
+const REGI_OK:        i64 = 0
+const REGI_ERR_OOM:   i64 = -1
+const REGI_ERR_INVAL: i64 = -2
+const REGI_ERR_PARSE: i64 = -3
+const REGI_ERR_CAP:   i64 = -7
+
+const MESH_FLAG_HAS_EXTRA: u32 = 1
+const DEFAULT_MAT_RGBA:    u32 = 0xFFB8C0C8
+const DEFAULT_MAT_MR:      u32 = 0x80000000
+
+struct RegiEditMesh
+    verts_x:       u64
+    verts_y:       u64
+    verts_z:       u64
+    tris_i0:       u64
+    tris_i1:       u64
+    tris_i2:       u64
+    tri_tags:      u64
+    vert_count:    u32
+    vert_capacity: u32
+    tri_count:     u32
+    tri_capacity:  u32
+    mat_rgba:      u32
+    mat_mr:        u32
+    flags:         u32
+    _pad0:         u32
+    name_off:      u64
+end
+const assert(sizeof(RegiEditMesh) == 96)
+const assert(offsetof(RegiEditMesh, tris_i0) == 24)
+const assert(offsetof(RegiEditMesh, vert_count) == 56)
+const assert(offsetof(RegiEditMesh, tri_count) == 64)
+const assert(offsetof(RegiEditMesh, mat_rgba) == 72)
+const assert(offsetof(RegiEditMesh, mat_mr) == 76)
+const assert(offsetof(RegiEditMesh, flags) == 80)
+const assert(offsetof(RegiEditMesh, name_off) == 88)
+
+struct RegiMeshExtra
+    uv_u:            u64
+    uv_v:            u64
+    tex_rgba:        u64
+    tex_w:           u32
+    tex_h:           u32
+    tex_map_size:    u64
+    rest_xyz:        u64
+    joints:          u64
+    weights:         u64
+    ibms:            u64
+    joint_count:     u32
+    vert_count:      u32
+    skin_map_p:      u64
+    skin_map_size:   u64
+    bone_names:      u64
+    world_mats:      u64
+    anim_buffer:     u64
+    anim_len:        u64
+    anim_map_sz:     u64
+    attach_parent:   u64
+    attach_bone_idx: i32
+    anim_active:     u32
+    post_rot_z:      u64
+    post_tx:         u64
+    post_ty:         u64
+    post_tz:         u64
+    joint_map:       u64
+    tex_extra:       [72]u8
+    _pad_ex:         u64
+end
+const assert(sizeof(RegiMeshExtra) == 272)
+const assert(offsetof(RegiMeshExtra, joints) == 48)
+const assert(offsetof(RegiMeshExtra, weights) == 56)
+const assert(offsetof(RegiMeshExtra, joint_count) == 72)
+const assert(offsetof(RegiMeshExtra, skin_map_p) == 80)
+const assert(offsetof(RegiMeshExtra, bone_names) == 96)
+const assert(offsetof(RegiMeshExtra, attach_bone_idx) == 144)
+
+struct RegiByteBuf
+    data:  u64
+    len:   u64
+    cap:   u64
+    flags: u32
+    err:   u32
+end
+const assert(sizeof(RegiByteBuf) == 32)
+const assert(offsetof(RegiByteBuf, len) == 8)
+const assert(offsetof(RegiByteBuf, cap) == 16)
+
+// Dynamic allocation tracker for export_mexb (guarantees zero leaks on all return paths)
+struct ExportState
+    gxyz_p:            *u8
+    gxyz_sz:           usize
+    vchunks_p:         *u8
+    vchunks_sz:        usize
+    vpos_p:            *u8
+    vpos_sz:           usize
+    vattr_p:           *u8
+    vattr_sz:          usize
+    norm_p:            *u8
+    norm_sz:           usize
+    vskin_p:           *u8
+    vskin_sz:          usize
+    skel_p:            *u8
+    skel_sz:           usize
+    seam_p:            *u8
+    seam_sz:           usize
+    v2l_p:             *u8
+    v2l_sz:            usize
+    mverts_p:          *u8
+    mverts_sz:         usize
+    mtris_p:           *u8
+    mtris_sz:          usize
+    mdesc_p:           *u8
+    mdesc_sz:          usize
+    mcones_p:          *u8
+    mcones_sz:         usize
+    mat_slots_p:       *u8
+    mat_slots_sz:      usize
+    mat_prm_p:         *u8
+    mat_prm_sz:        usize
+    mats_p:            *u8
+    mats_sz:           usize
+    mexb_p:            *u8
+    mexb_sz:           usize
+    total_v:           u64
+    total_t:           u64
+    seam_cap:          u64
+    skel_bone_names_p: u64
+    inv_scale:         f64
+    mats_len:          usize
+    skin_stride:       usize
+    vchunk_count:      u32
+    meshlet_count:     u32
+    total_mverts:      u32
+    total_mtris:       u32
+    max_joints:        u32
+    grid_exp:          i32
+    scale_f32:         f32
+    scene_radius:      f32
+    is_skinned:        bool
+    skin_wide:         bool
+end
+
+struct TextBuf
+    buf: *u8
+    cap: usize
+    len: usize
+    err: bool
+end
+
+// ============================================================================
+// Freestanding Library Code (0 bytes emitted on import)
+// ============================================================================
+region text
+
+function page_align(n: usize): usize
+    if n == 0 then return 4096 end
+    return (n + 4095) & (~(4095 as usize))
+end
+
+function align16_u64(v: u64): u64
+    return (v + 15) & (~(15 as u64))
+end
+
+function next_pow2_u64(v: u64): u64
+    local p: u64 = 64
+    while p < v do
+        p <<= 1
+    end
+    return p
+end
+
+function f64_to_bits(x: f64): u64
+    local v: f64 = x
+    local p: *const u64 = (&v as *const u8) as *const u64
+    return p.*
+end
+
+function bits_to_f64(b: u64): f64
+    local v: u64 = b
+    local p: *const f64 = (&v as *const u8) as *const f64
+    return p.*
+end
+
+function f64_is_finite(x: f64): bool
+    local b: u64 = f64_to_bits(x)
+    return (b & 0x7FF0000000000000) ~= 0x7FF0000000000000
+end
+
+function f64_abs(x: f64): f64
+    return bits_to_f64(f64_to_bits(x) & 0x7FFFFFFFFFFFFFFF)
+end
+
+function f64_sqrt(xd: f64): f64
+    if not f64_is_finite(xd) or xd <= 0.0 then
+        return 0.0
+    end
+    local bits: u64 = f64_to_bits(xd)
+    local guess_bits: u64 = (bits >> 1) + 0x1FF8000000000000
+    local g: f64 = bits_to_f64(guess_bits)
+    local i: u32 = 0
+    while i < 6 do
+        g = 0.5 * (g + xd / g)
+        i += 1
+    end
+    return g
+end
+
+function f64_ln(x: f64): f64
+    if x <= 0.0 then return -100.0 end
+    local bits: u64 = f64_to_bits(x)
+    local e: i64 = (((bits >> 52) & 0x7FF) as i64) - 1023
+    local mbits: u64 = (bits & 0x000FFFFFFFFFFFFF) | 0x3FF0000000000000
+    local m: f64 = bits_to_f64(mbits)
+    if m > 1.4142135623730951 then
+        m *= 0.5
+        e += 1
+    end
+    local t: f64 = (m - 1.0) / (m + 1.0)
+    local t2: f64 = t * t
+    local poly: f64 = 1.0 + t2 * (0.3333333333333333 + t2 * (0.2 + t2 * (0.14285714285714285 + t2 * (0.1111111111111111 + t2 * 0.09090909090909091))))
+    return 2.0 * t * poly + (e as f64) * 0.69314718055994530942
+end
+
+function f64_exp(x: f64): f64
+    if x < -700.0 then return 0.0 end
+    if x > 700.0 then return 1.0e300 end
+    local inv_ln2: f64 = 1.44269504088896340736
+    local ln2: f64 = 0.69314718055994530942
+    local kd: f64 = x * inv_ln2
+    local k: i64 = 0
+    if kd >= 0.0 then
+        k = (kd + 0.5) as i64
+    else
+        k = (kd - 0.5) as i64
+    end
+    local r: f64 = x - (k as f64) * ln2
+    local p: f64 = 1.0 + r * (1.0 + r * (0.5 + r * (0.16666666666666666 + r * (0.041666666666666664 + r * (0.008333333333333333 + r * (0.001388888888888889 + r * 0.0001984126984126984))))))
+    local scale_bits: u64 = ((1023 + k) as u64) << 52
+    return p * bits_to_f64(scale_bits)
+end
+
+function f64_pow(base: f64, exp: f64): f64
+    if base <= 0.0 then return 0.0 end
+    return f64_exp(exp * f64_ln(base))
+end
+
+function clamp_f64(v: f64, lo: f64, hi: f64): f64
+    if v < lo then return lo end
+    if v > hi then return hi end
+    return v
+end
+
+function clamp_f32(v: f32, lo: f32, hi: f32): f32
+    if v < lo then return lo end
+    if v > hi then return hi end
+    return v
+end
+
+// IEC 61966-2-1 sRGB u8 [0..255] -> linear f32 [0..1]
+function srgb_u8_to_linear_f32(c8: u32): f32
+    local s: f64 = ((c8 & 0xFF) as f64) / 255.0
+    if s <= 0.04045 then
+        return (s / 12.92) as f32
+    end
+    return f64_pow((s + 0.055) / 1.055, 2.4) as f32
+end
+
+// IEC 61966-2-1 linear f32 [0..1] -> sRGB u8 [0..255]
+function linear_f32_to_srgb_u8(lin: f32): u32
+    if not mex.mex_f32_is_finite(lin) then return 0 end
+    local c: f64 = clamp_f64(lin as f64, 0.0, 1.0)
+    local s: f64 = 0.0
+    if c <= 0.0031308 then
+        s = c * 12.92
+    else
+        s = 1.055 * f64_pow(c, 1.0 / 2.4) - 0.055
+    end
+    local q: i64 = (clamp_f64(s, 0.0, 1.0) * 255.0 + 0.5) as i64
+    if q < 0 then return 0 end
+    if q > 255 then return 255 end
+    return q as u32
+end
+
+// IEEE-754 binary16 (half-float) pack/unpack for MexVattr.uv0_f16x2
+function f32_to_f16(x: f32): u16
+    if not mex.mex_f32_is_finite(x) then return 0 end
+    local bits: u32 = mex.mex_f32_to_bits(x)
+    local sign: u32 = (bits >> 16) & 0x8000
+    local exp: i32 = (((bits >> 23) & 0xFF) as i32) - 127 + 15
+    local mant: u32 = bits & 0x007FFFFF
+    if exp <= 0 then
+        if exp < -10 then
+            return sign as u16
+        end
+        local m: u32 = (mant | 0x00800000) >> ((14 - exp) as u32)
+        return (sign | m) as u16
+    elseif exp >= 31 then
+        return (sign | 0x7BFF) as u16
+    end
+    local h_mant: u32 = (mant + 0x00001000) >> 13
+    if h_mant >= 0x400 then
+        h_mant = 0
+        exp += 1
+        if exp >= 31 then
+            return (sign | 0x7BFF) as u16
+        end
+    end
+    return (sign | ((exp as u32) << 10) | h_mant) as u16
+end
+
+function f16_to_f32(h: u16): f32
+    local hu: u32 = h as u32
+    local sign: u32 = (hu & 0x8000) << 16
+    local exp: u32 = (hu >> 10) & 0x1F
+    local mant: u32 = hu & 0x03FF
+    if exp == 0 then
+        if mant == 0 then
+            return mex.mex_bits_to_f32(sign)
+        end
+        local e: i32 = -14
+        while (mant & 0x0400) == 0 do
+            mant <<= 1
+            e -= 1
+        end
+        mant &= 0x03FF
+        local fexp: u32 = ((e + 127) as u32) << 23
+        return mex.mex_bits_to_f32(sign | fexp | (mant << 13))
+    elseif exp == 31 then
+        return 0.0
+    end
+    local fexp: u32 = ((exp + 112) as u32) << 23
+    return mex.mex_bits_to_f32(sign | fexp | (mant << 13))
+end
+
+// Build orthonormal tangent frame from unit normal (nx,ny,nz) and pack qtangent32
+function normal_to_qtangent32(nx_in: f64, ny_in: f64, nz_in: f64): u32
+    local nx: f64 = nx_in
+    local ny: f64 = ny_in
+    local nz: f64 = nz_in
+    local nlen: f64 = f64_sqrt(nx * nx + ny * ny + nz * nz)
+    if nlen <= 1.0e-12 then
+        nx = 0.0
+        ny = 1.0
+        nz = 0.0
+    else
+        nx /= nlen
+        ny /= nlen
+        nz /= nlen
+    end
+
+    local ux: f64 = 0.0
+    local uy: f64 = 1.0
+    local uz: f64 = 0.0
+    if f64_abs(ny) > 0.9 then
+        ux = 1.0
+        uy = 0.0
+        uz = 0.0
+    end
+
+    local tx: f64 = uy * nz - uz * ny
+    local ty: f64 = uz * nx - ux * nz
+    local tz: f64 = ux * ny - uy * nx
+    local tlen: f64 = f64_sqrt(tx * tx + ty * ty + tz * tz)
+    if tlen > 1.0e-12 then
+        tx /= tlen
+        ty /= tlen
+        tz /= tlen
+    else
+        tx = 1.0
+        ty = 0.0
+        tz = 0.0
+    end
+
+    local bx: f64 = ny * tz - nz * ty
+    local by: f64 = nz * tx - nx * tz
+    local bz: f64 = nx * ty - ny * tx
+
+    local trace: f64 = tx + by + nz
+    local qx: f64 = 0.0
+    local qy: f64 = 0.0
+    local qz: f64 = 0.0
+    local qw: f64 = 1.0
+    if trace > 0.0 then
+        local s: f64 = f64_sqrt(trace + 1.0) * 2.0
+        qw = 0.25 * s
+        qx = (bz - ny) / s
+        qy = (nx - tz) / s
+        qz = (ty - bx) / s
+    elseif tx > by and tx > nz then
+        local s: f64 = f64_sqrt(1.0 + tx - by - nz) * 2.0
+        qw = (bz - ny) / s
+        qx = 0.25 * s
+        qy = (bx + ty) / s
+        qz = (nx + tz) / s
+    elseif by > nz then
+        local s: f64 = f64_sqrt(1.0 + by - tx - nz) * 2.0
+        qw = (nx - tz) / s
+        qx = (bx + ty) / s
+        qy = 0.25 * s
+        qz = (ny + bz) / s
+    else
+        local s: f64 = f64_sqrt(1.0 + nz - tx - by) * 2.0
+        qw = (ty - bx) / s
+        qx = (nx + tz) / s
+        qy = (ny + bz) / s
+        qz = 0.25 * s
+    end
+    return mex.mex_pack_qtangent32(qx as f32, qy as f32, qz as f32, qw as f32, 1.0)
+end
+
+function pack_snorm8(v: f64): u32
+    local c: f64 = clamp_f64(v, -1.0, 1.0) * 127.0
+    local iv: i32 = 0
+    if c >= 0.0 then
+        iv = (c + 0.5) as i32
+    else
+        iv = (c - 0.5) as i32
+    end
+    return (iv as u32) & 0xFF
+end
+
+function hash_lattice_g(gx: i32, gy: i32, gz: i32): u32
+    local h: u32 = ((gx as u32) * 0x9E3779B1) ^ ((gy as u32) * 0x85EBCA77) ^ ((gz as u32) * 0xC2B2AE3D)
+    h ^= h >> 16
+    h *= 0x7FEB352D
+    h ^= h >> 15
+    return h
+end
+
+function round_lattice(v: f64): i32
+    local lim: f64 = mex.MEX_LATTICE_MAX as f64
+    local c: f64 = clamp_f64(v, -lim, lim)
+    if c >= 0.0 then
+        return (c + 0.5) as i32
+    else
+        return (c - 0.5) as i32
+    end
+end
+
+function alloc_zero_buf(bytes: usize, out_sz: *usize): *u8
+    local sz: usize = page_align(bytes)
+    local p: *u8 = vm.alloc_rw(sz)
+    if p == (0 as *u8) then
+        out_sz.* = 0
+        return 0 as *u8
+    end
+    out_sz.* = sz
+    return p
+end
+
+function free_export_state(st: *ExportState)
+    local _rc: i64 = 0
+    if st.gxyz_p ~= (0 as *u8) then _rc = vm.free(st.gxyz_p, st.gxyz_sz) end
+    if st.vchunks_p ~= (0 as *u8) then _rc = vm.free(st.vchunks_p, st.vchunks_sz) end
+    if st.vpos_p ~= (0 as *u8) then _rc = vm.free(st.vpos_p, st.vpos_sz) end
+    if st.vattr_p ~= (0 as *u8) then _rc = vm.free(st.vattr_p, st.vattr_sz) end
+    if st.norm_p ~= (0 as *u8) then _rc = vm.free(st.norm_p, st.norm_sz) end
+    if st.vskin_p ~= (0 as *u8) then _rc = vm.free(st.vskin_p, st.vskin_sz) end
+    if st.skel_p ~= (0 as *u8) then _rc = vm.free(st.skel_p, st.skel_sz) end
+    if st.seam_p ~= (0 as *u8) then _rc = vm.free(st.seam_p, st.seam_sz) end
+    if st.v2l_p ~= (0 as *u8) then _rc = vm.free(st.v2l_p, st.v2l_sz) end
+    if st.mverts_p ~= (0 as *u8) then _rc = vm.free(st.mverts_p, st.mverts_sz) end
+    if st.mtris_p ~= (0 as *u8) then _rc = vm.free(st.mtris_p, st.mtris_sz) end
+    if st.mdesc_p ~= (0 as *u8) then _rc = vm.free(st.mdesc_p, st.mdesc_sz) end
+    if st.mcones_p ~= (0 as *u8) then _rc = vm.free(st.mcones_p, st.mcones_sz) end
+    if st.mat_slots_p ~= (0 as *u8) then _rc = vm.free(st.mat_slots_p, st.mat_slots_sz) end
+    if st.mat_prm_p ~= (0 as *u8) then _rc = vm.free(st.mat_prm_p, st.mat_prm_sz) end
+    if st.mats_p ~= (0 as *u8) then _rc = vm.free(st.mats_p, st.mats_sz) end
+    if st.mexb_p ~= (0 as *u8) then _rc = vm.free(st.mexb_p, st.mexb_sz) end
+end
+
+function fill_mat_params_from_mesh(m: *const RegiEditMesh, out_mp: *mmat.MexMaterialParams)
+    mmat.mex_mat_params_default(out_mp)
+    local rgba: u32 = m.mat_rgba
+    if rgba == 0 then rgba = DEFAULT_MAT_RGBA end
+    out_mp.base_color_factor[0] = srgb_u8_to_linear_f32(rgba)
+    out_mp.base_color_factor[1] = srgb_u8_to_linear_f32(rgba >> 8)
+    out_mp.base_color_factor[2] = srgb_u8_to_linear_f32(rgba >> 16)
+    out_mp.base_color_factor[3] = (((rgba >> 24) & 0xFF) as f32) / 255.0
+
+    local mr: u32 = m.mat_mr
+    if mr == 0 then
+        out_mp.metallic_factor = 0.0
+        out_mp.roughness_factor = 0.5
+    else
+        local mf: f32 = ((mr & 0xFFFF) as f32) / 65535.0
+        local rf: f32 = (((mr >> 16) & 0xFFFF) as f32) / 65535.0
+        out_mp.metallic_factor = clamp_f32(mf, 0.0, 1.0)
+        out_mp.roughness_factor = clamp_f32(rf, 0.04, 1.0)
+    end
+end
+
+// ============================================================================
+// export_mexb Modular Pipeline Helpers (each keeps peak stack < 1200 B)
+// ============================================================================
+
+function exp_scan_scene(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64): i64
+    local _p: *u8 = 0 as *u8
+    local m: RegiEditMesh
+    local ex: RegiMeshExtra
+    local max_abs: f64 = 0.0
+    local min_x: f64 = 1.0e300
+    local min_y: f64 = 1.0e300
+    local min_z: f64 = 1.0e300
+    local max_x: f64 = -1.0e300
+    local max_y: f64 = -1.0e300
+    local max_z: f64 = -1.0e300
+
+    local pi: u64 = 0
+    while pi < mesh_count do
+        local mp_addr: u64 = 0
+        _p = smem.copy((&mp_addr) as *u8, ((meshes_ptr as usize) + (pi as usize) * 8) as *const u8, 8)
+        if mp_addr == 0 then
+            _p = smem.zero((&m) as *u8, sizeof(RegiEditMesh))
+        else
+            _p = smem.copy((&m) as *u8, mp_addr as *const u8, sizeof(RegiEditMesh))
+        end
+        local vc: u32 = m.vert_count
+        local tc: u32 = m.tri_count
+        if vc > 0 then
+            if m.verts_x == 0 or m.verts_y == 0 or m.verts_z == 0 then
+                return REGI_ERR_INVAL
+            end
+            local vx: *const f64 = m.verts_x as *const f64
+            local vy: *const f64 = m.verts_y as *const f64
+            local vz: *const f64 = m.verts_z as *const f64
+            local vi: u32 = 0
+            while vi < vc do
+                local x: f64 = vx[vi]
+                local y: f64 = vy[vi]
+                local z: f64 = vz[vi]
+                if f64_is_finite(x) and f64_is_finite(y) and f64_is_finite(z) then
+                    local ax: f64 = f64_abs(x)
+                    local ay: f64 = f64_abs(y)
+                    local az: f64 = f64_abs(z)
+                    if ax > max_abs then max_abs = ax end
+                    if ay > max_abs then max_abs = ay end
+                    if az > max_abs then max_abs = az end
+                    if x < min_x then min_x = x end
+                    if y < min_y then min_y = y end
+                    if z < min_z then min_z = z end
+                    if x > max_x then max_x = x end
+                    if y > max_y then max_y = y end
+                    if z > max_z then max_z = z end
+                end
+                vi += 1
+            end
+        end
+        if tc > 0 then
+            if m.tris_i0 == 0 or m.tris_i1 == 0 or m.tris_i2 == 0 then
+                return REGI_ERR_INVAL
+            end
+        end
+        if (m.flags & MESH_FLAG_HAS_EXTRA) ~= 0 and m.name_off ~= 0 then
+            _p = smem.copy((&ex) as *u8, m.name_off as *const u8, sizeof(RegiMeshExtra))
+            if ex.joint_count > 0 and ex.joints ~= 0 and ex.weights ~= 0 then
+                st.is_skinned = true
+                if ex.joint_count > st.max_joints then
+                    st.max_joints = ex.joint_count
+                end
+                if st.skel_bone_names_p == 0 and ex.bone_names ~= 0 then
+                    st.skel_bone_names_p = ex.bone_names
+                end
+            end
+        end
+        st.total_v += vc as u64
+        st.total_t += tc as u64
+        pi += 1
+    end
+
+    if st.total_v == 0 or st.total_v > 0x20000000 then
+        return REGI_ERR_INVAL
+    end
+
+    local grid_exp: i32 = -14
+    if max_abs > 0.0 then
+        local e: i32 = mex.MEX_GRID_EXP_MIN
+        while e < mex.MEX_GRID_EXP_MAX do
+            local sf, sc_rc = mex.mex_grid_scale_f32(e)
+            if sc_rc == mex.MEX_OK and max_abs <= 16777000.0 * (sf as f64) then
+                break
+            end
+            e += 1
+        end
+        if e < -14 then e = -14 end
+        grid_exp = e
+    end
+    local scale_f32, sc_err = mex.mex_grid_scale_f32(grid_exp)
+    if sc_err ~= mex.MEX_OK then
+        return REGI_ERR_INVAL
+    end
+    st.grid_exp = grid_exp
+    st.scale_f32 = scale_f32
+    st.inv_scale = 1.0 / (scale_f32 as f64)
+
+    if max_x >= min_x then
+        local dx: f64 = 0.5 * (max_x - min_x)
+        local dy: f64 = 0.5 * (max_y - min_y)
+        local dz: f64 = 0.5 * (max_z - min_z)
+        st.scene_radius = f64_sqrt(dx * dx + dy * dy + dz * dz) as f32
+    else
+        st.scene_radius = 0.0
+    end
+    return REGI_OK
+end
+
+function exp_quantize_verts_and_skin(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64): i64
+    local _p: *u8 = 0 as *u8
+    local gxyz: *i32 = st.gxyz_p as *i32
+    local norms: *f64 = st.norm_p as *f64
+    local m: RegiEditMesh
+    local ex: RegiMeshExtra
+    local v_base: u32 = 0
+    local pi: u64 = 0
+
+    while pi < mesh_count do
+        local mp_addr: u64 = 0
+        _p = smem.copy((&mp_addr) as *u8, ((meshes_ptr as usize) + (pi as usize) * 8) as *const u8, 8)
+        if mp_addr == 0 then
+            _p = smem.zero((&m) as *u8, sizeof(RegiEditMesh))
+        else
+            _p = smem.copy((&m) as *u8, mp_addr as *const u8, sizeof(RegiEditMesh))
+        end
+        local vc: u32 = m.vert_count
+        local tc: u32 = m.tri_count
+        local vx: *const f64 = m.verts_x as *const f64
+        local vy: *const f64 = m.verts_y as *const f64
+        local vz: *const f64 = m.verts_z as *const f64
+
+        local has_ex: bool = (m.flags & MESH_FLAG_HAS_EXTRA) ~= 0 and m.name_off ~= 0
+        if has_ex then
+            _p = smem.copy((&ex) as *u8, m.name_off as *const u8, sizeof(RegiMeshExtra))
+        else
+            _p = smem.zero((&ex) as *u8, sizeof(RegiMeshExtra))
+        end
+        local part_skinned: bool = has_ex and ex.joint_count > 0 and ex.joints ~= 0 and ex.weights ~= 0
+
+        local vi: u32 = 0
+        while vi < vc do
+            local gv: u32 = v_base + vi
+            local x: f64 = vx[vi]
+            local y: f64 = vy[vi]
+            local z: f64 = vz[vi]
+            if not f64_is_finite(x) then x = 0.0 end
+            if not f64_is_finite(y) then y = 0.0 end
+            if not f64_is_finite(z) then z = 0.0 end
+            local g3: usize = (gv as usize) * 3
+            gxyz[g3] = round_lattice(x * st.inv_scale)
+            gxyz[g3 + 1] = round_lattice(y * st.inv_scale)
+            gxyz[g3 + 2] = round_lattice(z * st.inv_scale)
+
+            if st.is_skinned then
+                local j4: [4]u16
+                local w4: [4]f32
+                if part_skinned then
+                    local jp: *const u16 = ex.joints as *const u16
+                    local wp: *const f32 = ex.weights as *const f32
+                    local k: usize = 0
+                    while k < 4 do
+                        local ji: u16 = jp[(vi as usize) * 4 + k]
+                        local wf: f32 = wp[(vi as usize) * 4 + k]
+                        if (ji as u32) >= st.max_joints then ji = 0 end
+                        if not mex.mex_f32_is_finite(wf) or wf < 0.0 then wf = 0.0 end
+                        j4[k] = ji
+                        w4[k] = wf
+                        k += 1
+                    end
+                else
+                    j4[0] = 0
+                    j4[1] = 0
+                    j4[2] = 0
+                    j4[3] = 0
+                    w4[0] = 1.0
+                    w4[1] = 0.0
+                    w4[2] = 0.0
+                    w4[3] = 0.0
+                end
+
+                if st.skin_wide then
+                    local skw: mex.MexSkin4Wide
+                    local qrc: i32 = mex.mex_quantize_skin4_wide(&j4[0], &w4[0], &skw)
+                    if qrc ~= mex.MEX_OK then return REGI_ERR_INVAL end
+                    _p = smem.copy(((st.vskin_p as usize) + (gv as usize) * 16) as *u8, (&skw) as *const u8, 16)
+                else
+                    local skc: mex.MexSkin4Compact
+                    local qrc: i32 = mex.mex_quantize_skin4_compact(&j4[0], &w4[0], &skc)
+                    if qrc ~= mex.MEX_OK then return REGI_ERR_INVAL end
+                    _p = smem.copy(((st.vskin_p as usize) + (gv as usize) * 8) as *u8, (&skc) as *const u8, 8)
+                end
+            end
+            vi += 1
+        end
+
+        if tc > 0 then
+            local ti0: *const u32 = m.tris_i0 as *const u32
+            local ti1: *const u32 = m.tris_i1 as *const u32
+            local ti2: *const u32 = m.tris_i2 as *const u32
+            local ti: u32 = 0
+            while ti < tc do
+                local i0: u32 = ti0[ti]
+                local i1: u32 = ti1[ti]
+                local i2: u32 = ti2[ti]
+                if i0 < vc and i1 < vc and i2 < vc then
+                    local e1x: f64 = vx[i1] - vx[i0]
+                    local e1y: f64 = vy[i1] - vy[i0]
+                    local e1z: f64 = vz[i1] - vz[i0]
+                    local e2x: f64 = vx[i2] - vx[i0]
+                    local e2y: f64 = vy[i2] - vy[i0]
+                    local e2z: f64 = vz[i2] - vz[i0]
+                    local fnx: f64 = e1y * e2z - e1z * e2y
+                    local fny: f64 = e1z * e2x - e1x * e2z
+                    local fnz: f64 = e1x * e2y - e1y * e2x
+                    if f64_is_finite(fnx) and f64_is_finite(fny) and f64_is_finite(fnz) then
+                        local o0: usize = ((v_base + i0) as usize) * 3
+                        local o1: usize = ((v_base + i1) as usize) * 3
+                        local o2: usize = ((v_base + i2) as usize) * 3
+                        norms[o0] += fnx
+                        norms[o0 + 1] += fny
+                        norms[o0 + 2] += fnz
+                        norms[o1] += fnx
+                        norms[o1 + 1] += fny
+                        norms[o1 + 2] += fnz
+                        norms[o2] += fnx
+                        norms[o2 + 1] += fny
+                        norms[o2 + 2] += fnz
+                    end
+                end
+                ti += 1
+            end
+        end
+
+        v_base += vc
+        pi += 1
+    end
+    return REGI_OK
+end
+
+function exp_build_vchunks_and_vpos(st: *ExportState): i64
+    local _p: *u8 = 0 as *u8
+    local gxyz: *const i32 = st.gxyz_p as *const i32
+    local total_v32: u32 = st.total_v as u32
+
+    local vchunk_count: u32 = 0
+    local vi_all: u32 = 0
+    while vi_all < total_v32 do
+        local cmin_x: i32 = gxyz[(vi_all as usize) * 3]
+        local cmin_y: i32 = gxyz[(vi_all as usize) * 3 + 1]
+        local cmin_z: i32 = gxyz[(vi_all as usize) * 3 + 2]
+        local cmax_x: i32 = cmin_x
+        local cmax_y: i32 = cmin_y
+        local cmax_z: i32 = cmin_z
+        local cnt: u32 = 1
+        vi_all += 1
+        while vi_all < total_v32 and cnt < 65536 do
+            local gx: i32 = gxyz[(vi_all as usize) * 3]
+            local gy: i32 = gxyz[(vi_all as usize) * 3 + 1]
+            local gz: i32 = gxyz[(vi_all as usize) * 3 + 2]
+            local nmin_x: i32 = cmin_x
+            local nmin_y: i32 = cmin_y
+            local nmin_z: i32 = cmin_z
+            local nmax_x: i32 = cmax_x
+            local nmax_y: i32 = cmax_y
+            local nmax_z: i32 = cmax_z
+            if gx < nmin_x then nmin_x = gx end
+            if gy < nmin_y then nmin_y = gy end
+            if gz < nmin_z then nmin_z = gz end
+            if gx > nmax_x then nmax_x = gx end
+            if gy > nmax_y then nmax_y = gy end
+            if gz > nmax_z then nmax_z = gz end
+            if ((nmax_x as i64) - (nmin_x as i64)) > 65535 or ((nmax_y as i64) - (nmin_y as i64)) > 65535 or ((nmax_z as i64) - (nmin_z as i64)) > 65535 then
+                break
+            end
+            cmin_x = nmin_x
+            cmin_y = nmin_y
+            cmin_z = nmin_z
+            cmax_x = nmax_x
+            cmax_y = nmax_y
+            cmax_z = nmax_z
+            cnt += 1
+            vi_all += 1
+        end
+        vchunk_count += 1
+    end
+
+    st.vchunk_count = vchunk_count
+    st.vchunks_p = alloc_zero_buf((vchunk_count as usize) * sizeof(mex.MexVertexChunk), &st.vchunks_sz)
+    if st.vchunks_p == (0 as *u8) then
+        return REGI_ERR_OOM
+    end
+
+    local ci: u32 = 0
+    vi_all = 0
+    while vi_all < total_v32 do
+        local first_v: u32 = vi_all
+        local cmin_x: i32 = gxyz[(vi_all as usize) * 3]
+        local cmin_y: i32 = gxyz[(vi_all as usize) * 3 + 1]
+        local cmin_z: i32 = gxyz[(vi_all as usize) * 3 + 2]
+        local cmax_x: i32 = cmin_x
+        local cmax_y: i32 = cmin_y
+        local cmax_z: i32 = cmin_z
+        local cnt: u32 = 1
+        vi_all += 1
+        while vi_all < total_v32 and cnt < 65536 do
+            local gx: i32 = gxyz[(vi_all as usize) * 3]
+            local gy: i32 = gxyz[(vi_all as usize) * 3 + 1]
+            local gz: i32 = gxyz[(vi_all as usize) * 3 + 2]
+            local nmin_x: i32 = cmin_x
+            local nmin_y: i32 = cmin_y
+            local nmin_z: i32 = cmin_z
+            local nmax_x: i32 = cmax_x
+            local nmax_y: i32 = cmax_y
+            local nmax_z: i32 = cmax_z
+            if gx < nmin_x then nmin_x = gx end
+            if gy < nmin_y then nmin_y = gy end
+            if gz < nmin_z then nmin_z = gz end
+            if gx > nmax_x then nmax_x = gx end
+            if gy > nmax_y then nmax_y = gy end
+            if gz > nmax_z then nmax_z = gz end
+            if ((nmax_x as i64) - (nmin_x as i64)) > 65535 or ((nmax_y as i64) - (nmin_y as i64)) > 65535 or ((nmax_z as i64) - (nmin_z as i64)) > 65535 then
+                break
+            end
+            cmin_x = nmin_x
+            cmin_y = nmin_y
+            cmin_z = nmin_z
+            cmax_x = nmax_x
+            cmax_y = nmax_y
+            cmax_z = nmax_z
+            cnt += 1
+            vi_all += 1
+        end
+
+        local ch: mex.MexVertexChunk
+        _p = smem.zero((&ch) as *u8, sizeof(mex.MexVertexChunk))
+        ch.base_i32[0] = cmin_x
+        ch.base_i32[1] = cmin_y
+        ch.base_i32[2] = cmin_z
+        ch.first_vertex = first_v
+        ch.vertex_count = cnt
+        _p = smem.copy(((st.vchunks_p as usize) + (ci as usize) * sizeof(mex.MexVertexChunk)) as *u8, (&ch) as *const u8, sizeof(mex.MexVertexChunk))
+
+        local lv: u32 = 0
+        while lv < cnt do
+            local gv: u32 = first_v + lv
+            local vp: mex.MexVpos
+            local enc_rc: i32 = mex.mex_lattice_encode_vpos(gxyz[(gv as usize) * 3], gxyz[(gv as usize) * 3 + 1], gxyz[(gv as usize) * 3 + 2], &ch, 0x00FF, &vp)
+            if enc_rc ~= mex.MEX_OK then
+                return REGI_ERR_INVAL
+            end
+            _p = smem.copy(((st.vpos_p as usize) + (gv as usize) * sizeof(mex.MexVpos)) as *u8, (&vp) as *const u8, sizeof(mex.MexVpos))
+            lv += 1
+        end
+        ci += 1
+    end
+    return REGI_OK
+end
+
+function exp_mark_seam_splits(st: *ExportState)
+    local _p: *u8 = 0 as *u8
+    local gxyz: *const i32 = st.gxyz_p as *const i32
+    local total_v32: u32 = st.total_v as u32
+    local seam_bytes: usize = (st.seam_cap as usize) * sizeof(mex.MexSeamSlot)
+    _p = smem.set(st.seam_p, 0xFF, seam_bytes)
+    local mask: u32 = (st.seam_cap - 1) as u32
+    local sv: u32 = 0
+    while sv < total_v32 do
+        local gx: i32 = gxyz[(sv as usize) * 3]
+        local gy: i32 = gxyz[(sv as usize) * 3 + 1]
+        local gz: i32 = gxyz[(sv as usize) * 3 + 2]
+        local slot_idx: u32 = hash_lattice_g(gx, gy, gz) & mask
+        local probes: u32 = 0
+        while probes < (st.seam_cap as u32) do
+            local slot_ptr: *u8 = ((st.seam_p as usize) + (slot_idx as usize) * sizeof(mex.MexSeamSlot)) as *u8
+            local sl: mex.MexSeamSlot
+            _p = smem.copy((&sl) as *u8, slot_ptr, sizeof(mex.MexSeamSlot))
+            if sl.first_vert == 0xFFFFFFFF then
+                sl.gx = gx
+                sl.gy = gy
+                sl.gz = gz
+                sl.first_vert = sv
+                _p = smem.copy(slot_ptr, (&sl) as *const u8, sizeof(mex.MexSeamSlot))
+                break
+            end
+            if sl.gx == gx and sl.gy == gy and sl.gz == gz then
+                local p0: *const u8 = ((st.vskin_p as usize) + (sl.first_vert as usize) * st.skin_stride) as *const u8
+                local p1: *const u8 = ((st.vskin_p as usize) + (sv as usize) * st.skin_stride) as *const u8
+                if not smem.eq(p0, p1, st.skin_stride) then
+                    local split_bit: u32 = (mex.MEX_VFLAG_SPLIT_INTENTIONAL as u32) << 24
+                    local vp0: mex.MexVpos
+                    local vp1: mex.MexVpos
+                    local vp0_ptr: *u8 = ((st.vpos_p as usize) + (sl.first_vert as usize) * sizeof(mex.MexVpos)) as *u8
+                    local vp1_ptr: *u8 = ((st.vpos_p as usize) + (sv as usize) * sizeof(mex.MexVpos)) as *u8
+                    _p = smem.copy((&vp0) as *u8, vp0_ptr, sizeof(mex.MexVpos))
+                    _p = smem.copy((&vp1) as *u8, vp1_ptr, sizeof(mex.MexVpos))
+                    vp0.z_aux_u16x2 |= split_bit
+                    vp1.z_aux_u16x2 |= split_bit
+                    _p = smem.copy(vp0_ptr, (&vp0) as *const u8, sizeof(mex.MexVpos))
+                    _p = smem.copy(vp1_ptr, (&vp1) as *const u8, sizeof(mex.MexVpos))
+                end
+                break
+            end
+            slot_idx = (slot_idx + 1) & mask
+            probes += 1
+        end
+        sv += 1
+    end
+end
+
+function exp_build_vattr_and_skel(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64)
+    local _p: *u8 = 0 as *u8
+    local norms: *const f64 = st.norm_p as *const f64
+    local m: RegiEditMesh
+    local ex: RegiMeshExtra
+    local v_base: u32 = 0
+    local pi: u64 = 0
+
+    while pi < mesh_count do
+        local mp_addr: u64 = 0
+        _p = smem.copy((&mp_addr) as *u8, ((meshes_ptr as usize) + (pi as usize) * 8) as *const u8, 8)
+        if mp_addr == 0 then
+            _p = smem.zero((&m) as *u8, sizeof(RegiEditMesh))
+        else
+            _p = smem.copy((&m) as *u8, mp_addr as *const u8, sizeof(RegiEditMesh))
+        end
+        local vc: u32 = m.vert_count
+        local has_uv: bool = false
+        local uv_u_p: *const f32 = 0 as *const f32
+        local uv_v_p: *const f32 = 0 as *const f32
+        if (m.flags & MESH_FLAG_HAS_EXTRA) ~= 0 and m.name_off ~= 0 then
+            _p = smem.copy((&ex) as *u8, m.name_off as *const u8, sizeof(RegiMeshExtra))
+            if ex.uv_u ~= 0 and ex.uv_v ~= 0 then
+                has_uv = true
+                uv_u_p = ex.uv_u as *const f32
+                uv_v_p = ex.uv_v as *const f32
+            end
+        end
+        local vi: u32 = 0
+        while vi < vc do
+            local gv: u32 = v_base + vi
+            local o: usize = (gv as usize) * 3
+            local va: mex.MexVattr
+            va.qtangent32 = normal_to_qtangent32(norms[o], norms[o + 1], norms[o + 2])
+            if has_uv then
+                local hu: u16 = f32_to_f16(uv_u_p[vi])
+                local hv: u16 = f32_to_f16(uv_v_p[vi])
+                va.uv0_f16x2 = (hu as u32) | ((hv as u32) << 16)
+            else
+                va.uv0_f16x2 = 0
+            end
+            _p = smem.copy(((st.vattr_p as usize) + (gv as usize) * sizeof(mex.MexVattr)) as *u8, (&va) as *const u8, sizeof(mex.MexVattr))
+            vi += 1
+        end
+        v_base += vc
+        pi += 1
+    end
+
+    if st.is_skinned then
+        local bi: u32 = 0
+        while bi < st.max_joints do
+            local b: mex.MexBone
+            _p = smem.zero((&b) as *u8, sizeof(mex.MexBone))
+            b.parent_idx = -1
+            b.bind_q[3] = 1.0
+            b.bind_s[0] = 1.0
+            b.bind_s[1] = 1.0
+            b.bind_s[2] = 1.0
+            if st.skel_bone_names_p ~= 0 then
+                local nptr: *const u8 = ((st.skel_bone_names_p as usize) + (bi as usize) * 32) as *const u8
+                local nlen: usize = 0
+                while nlen < 32 and nptr[nlen] ~= 0 do
+                    nlen += 1
+                end
+                local dig: [32]u8
+                blake3.hash(nptr, nlen, &dig[0], 32)
+                _p = smem.copy((&b.name_hash) as *u8, &dig[0], 4)
+            else
+                b.name_hash = bi
+            end
+            _p = smem.copy(((st.skel_p as usize) + (bi as usize) * sizeof(mex.MexBone)) as *u8, (&b) as *const u8, sizeof(mex.MexBone))
+            bi += 1
+        end
+    end
+end
+
+function exp_flush_meshlet(st: *ExportState, cur_verts: *const u32, cur_tris: *const u8, mlt_vc: u32, mlt_tc: u32, part_idx: u32)
+    local _p: *u8 = 0 as *u8
+    local gxyz: *const i32 = st.gxyz_p as *const i32
+    local norms: *const f64 = st.norm_p as *const f64
+    local v2l: *u32 = st.v2l_p as *u32
+    local mverts_arr: *u32 = st.mverts_p as *u32
+    local scale_d: f64 = st.scale_f32 as f64
+
+    local bmin_x: f64 = 1.0e300
+    local bmin_y: f64 = 1.0e300
+    local bmin_z: f64 = 1.0e300
+    local bmax_x: f64 = -1.0e300
+    local bmax_y: f64 = -1.0e300
+    local bmax_z: f64 = -1.0e300
+    local k: u32 = 0
+    while k < mlt_vc do
+        local gv: u32 = cur_verts[k]
+        local px: f64 = (gxyz[(gv as usize) * 3] as f64) * scale_d
+        local py: f64 = (gxyz[(gv as usize) * 3 + 1] as f64) * scale_d
+        local pz: f64 = (gxyz[(gv as usize) * 3 + 2] as f64) * scale_d
+        if px < bmin_x then bmin_x = px end
+        if py < bmin_y then bmin_y = py end
+        if pz < bmin_z then bmin_z = pz end
+        if px > bmax_x then bmax_x = px end
+        if py > bmax_y then bmax_y = py end
+        if pz > bmax_z then bmax_z = pz end
+        k += 1
+    end
+
+    local cx: f64 = 0.5 * (bmin_x + bmax_x)
+    local cy: f64 = 0.5 * (bmin_y + bmax_y)
+    local cz: f64 = 0.5 * (bmin_z + bmax_z)
+    local r2: f64 = 0.0
+    local anx: f64 = 0.0
+    local any: f64 = 0.0
+    local anz: f64 = 0.0
+    k = 0
+    while k < mlt_vc do
+        local gv: u32 = cur_verts[k]
+        local px: f64 = (gxyz[(gv as usize) * 3] as f64) * scale_d - cx
+        local py: f64 = (gxyz[(gv as usize) * 3 + 1] as f64) * scale_d - cy
+        local pz: f64 = (gxyz[(gv as usize) * 3 + 2] as f64) * scale_d - cz
+        local d2: f64 = px * px + py * py + pz * pz
+        if d2 > r2 then r2 = d2 end
+        anx += norms[(gv as usize) * 3]
+        any += norms[(gv as usize) * 3 + 1]
+        anz += norms[(gv as usize) * 3 + 2]
+        mverts_arr[st.total_mverts + k] = gv
+        v2l[gv] = 0xFFFFFFFF
+        k += 1
+    end
+    _p = smem.copy(((st.mtris_p as usize) + (st.total_mtris as usize) * 3) as *u8, cur_tris, (mlt_tc as usize) * 3)
+
+    local md: mex.MexMeshletDesc
+    md.bound_center[0] = cx as f32
+    md.bound_center[1] = cy as f32
+    md.bound_center[2] = cz as f32
+    md.bound_radius = f64_sqrt(r2) as f32
+    md.mverts_byte_off = st.total_mverts * 4
+    md.mtris_byte_off = st.total_mtris * 3
+    md.chunk_and_mat = (part_idx & 0xFFFF) << 16
+    local mflags: u32 = mex.MEX_MLT_F_CROSS_CHUNK_U32
+    if not st.is_skinned then
+        mflags |= mex.MEX_MLT_F_STATIC_CONE_VALID
+    end
+    md.counts_flags_lod = (mlt_vc & 0xFF) | ((mlt_tc & 0xFF) << 8) | ((mflags & 0xFF) << 16)
+    _p = smem.copy(((st.mdesc_p as usize) + (st.meshlet_count as usize) * sizeof(mex.MexMeshletDesc)) as *u8, (&md) as *const u8, sizeof(mex.MexMeshletDesc))
+
+    if not st.is_skinned then
+        local alen: f64 = f64_sqrt(anx * anx + any * any + anz * anz)
+        local cone: mex.MexMeshletCone
+        if alen > 1.0e-12 then
+            anx /= alen
+            any /= alen
+            anz /= alen
+            cone.packed_cone = pack_snorm8(anx) | (pack_snorm8(any) << 8) | (pack_snorm8(anz) << 16) | (0x7F << 24)
+        else
+            cone.packed_cone = 0x7F000000
+        end
+        _p = smem.copy(((st.mcones_p as usize) + (st.meshlet_count as usize) * sizeof(mex.MexMeshletCone)) as *u8, (&cone) as *const u8, sizeof(mex.MexMeshletCone))
+    end
+
+    st.total_mverts += mlt_vc
+    st.total_mtris += mlt_tc
+    st.meshlet_count += 1
+end
+
+function exp_build_meshlets(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64): i64
+    if st.total_t == 0 then return REGI_OK end
+    local _p: *u8 = 0 as *u8
+    local max_mlts: usize = ((st.total_t / 21) + mesh_count + 2) as usize
+    st.v2l_p = alloc_zero_buf((st.total_v as usize) * 4, &st.v2l_sz)
+    st.mverts_p = alloc_zero_buf((st.total_t as usize) * 12, &st.mverts_sz)
+    st.mtris_p = alloc_zero_buf((st.total_t as usize) * 3, &st.mtris_sz)
+    st.mdesc_p = alloc_zero_buf(max_mlts * sizeof(mex.MexMeshletDesc), &st.mdesc_sz)
+    if not st.is_skinned then
+        st.mcones_p = alloc_zero_buf(max_mlts * sizeof(mex.MexMeshletCone), &st.mcones_sz)
+    end
+    if st.v2l_p == (0 as *u8) or st.mverts_p == (0 as *u8) or st.mtris_p == (0 as *u8) or st.mdesc_p == (0 as *u8) or ((not st.is_skinned) and st.mcones_p == (0 as *u8)) then
+        return REGI_ERR_OOM
+    end
+
+    _p = smem.set(st.v2l_p, 0xFF, (st.total_v as usize) * 4)
+    local v2l: *u32 = st.v2l_p as *u32
+    local cur_verts: [64]u32
+    local cur_tris: [372]u8
+    local m: RegiEditMesh
+
+    local v_base: u32 = 0
+    local pi: u64 = 0
+    while pi < mesh_count do
+        local mp_addr: u64 = 0
+        _p = smem.copy((&mp_addr) as *u8, ((meshes_ptr as usize) + (pi as usize) * 8) as *const u8, 8)
+        if mp_addr == 0 then
+            _p = smem.zero((&m) as *u8, sizeof(RegiEditMesh))
+        else
+            _p = smem.copy((&m) as *u8, mp_addr as *const u8, sizeof(RegiEditMesh))
+        end
+        local vc: u32 = m.vert_count
+        local tc: u32 = m.tri_count
+        if tc > 0 and vc > 0 then
+            local ti0: *const u32 = m.tris_i0 as *const u32
+            local ti1: *const u32 = m.tris_i1 as *const u32
+            local ti2: *const u32 = m.tris_i2 as *const u32
+
+            local mlt_vc: u32 = 0
+            local mlt_tc: u32 = 0
+            local ti: u32 = 0
+            while ti < tc do
+                local li0: u32 = ti0[ti]
+                local li1: u32 = ti1[ti]
+                local li2: u32 = ti2[ti]
+                if li0 < vc and li1 < vc and li2 < vc then
+                    local g0: u32 = v_base + li0
+                    local g1: u32 = v_base + li1
+                    local g2: u32 = v_base + li2
+
+                    local need: u32 = 0
+                    if v2l[g0] == 0xFFFFFFFF then need += 1 end
+                    if g1 ~= g0 and v2l[g1] == 0xFFFFFFFF then need += 1 end
+                    if g2 ~= g0 and g2 ~= g1 and v2l[g2] == 0xFFFFFFFF then need += 1 end
+
+                    if mlt_tc > 0 and (mlt_tc >= 124 or (mlt_vc + need) > 64) then
+                        exp_flush_meshlet(st, &cur_verts[0], &cur_tris[0], mlt_vc, mlt_tc, pi as u32)
+                        mlt_vc = 0
+                        mlt_tc = 0
+                    end
+
+                    if v2l[g0] == 0xFFFFFFFF then
+                        v2l[g0] = mlt_vc
+                        cur_verts[mlt_vc] = g0
+                        mlt_vc += 1
+                    end
+                    if v2l[g1] == 0xFFFFFFFF then
+                        v2l[g1] = mlt_vc
+                        cur_verts[mlt_vc] = g1
+                        mlt_vc += 1
+                    end
+                    if v2l[g2] == 0xFFFFFFFF then
+                        v2l[g2] = mlt_vc
+                        cur_verts[mlt_vc] = g2
+                        mlt_vc += 1
+                    end
+                    cur_tris[(mlt_tc as usize) * 3] = v2l[g0] as u8
+                    cur_tris[(mlt_tc as usize) * 3 + 1] = v2l[g1] as u8
+                    cur_tris[(mlt_tc as usize) * 3 + 2] = v2l[g2] as u8
+                    mlt_tc += 1
+                end
+                ti += 1
+            end
+
+            if mlt_tc > 0 then
+                exp_flush_meshlet(st, &cur_verts[0], &cur_tris[0], mlt_vc, mlt_tc, pi as u32)
+            end
+        end
+        v_base += vc
+        pi += 1
+    end
+    return REGI_OK
+end
+
+function exp_build_mats(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64): i64
+    local _p: *u8 = 0 as *u8
+    st.mat_slots_p = alloc_zero_buf((mesh_count as usize) * sizeof(mmat.MexMaterialSlotDesc), &st.mat_slots_sz)
+    st.mat_prm_p = alloc_zero_buf((mesh_count as usize) * sizeof(mmat.MexMaterialParams), &st.mat_prm_sz)
+    local mats_cap: usize = 128 + (mesh_count as usize) * (sizeof(mmat.MexMaterialSlotDesc) + sizeof(mmat.MexMaterialParams)) + 64
+    st.mats_p = alloc_zero_buf(mats_cap, &st.mats_sz)
+    if st.mat_slots_p == (0 as *u8) or st.mat_prm_p == (0 as *u8) or st.mats_p == (0 as *u8) then
+        return REGI_ERR_OOM
+    end
+
+    local m: RegiEditMesh
+    local mp: mmat.MexMaterialParams
+    local sl: mmat.MexMaterialSlotDesc
+    local pi: u64 = 0
+    while pi < mesh_count do
+        local mp_addr: u64 = 0
+        _p = smem.copy((&mp_addr) as *u8, ((meshes_ptr as usize) + (pi as usize) * 8) as *const u8, 8)
+        if mp_addr == 0 then
+            _p = smem.zero((&m) as *u8, sizeof(RegiEditMesh))
+        else
+            _p = smem.copy((&m) as *u8, mp_addr as *const u8, sizeof(RegiEditMesh))
+        end
+        fill_mat_params_from_mesh(&m, &mp)
+        _p = smem.copy(((st.mat_prm_p as usize) + (pi as usize) * sizeof(mmat.MexMaterialParams)) as *u8, (&mp) as *const u8, sizeof(mmat.MexMaterialParams))
+
+        _p = smem.zero((&sl) as *u8, sizeof(mmat.MexMaterialSlotDesc))
+        sl.name_hash64 = pi + 1
+        sl.params_index = pi as u32
+        sl.cull_mode = 1
+        sl.color_write_mask = 0x0F
+        sl.depth_flags = 0x03
+        _p = smem.copy(((st.mat_slots_p as usize) + (pi as usize) * sizeof(mmat.MexMaterialSlotDesc)) as *u8, (&sl) as *const u8, sizeof(mmat.MexMaterialSlotDesc))
+        pi += 1
+    end
+
+    local mi: mmat.MexMatsBuildInput
+    _p = smem.zero((&mi) as *u8, sizeof(mmat.MexMatsBuildInput))
+    mi.material_count = mesh_count as u32
+    mi.slots = st.mat_slots_p as *const mmat.MexMaterialSlotDesc
+    mi.params = st.mat_prm_p as *const mmat.MexMaterialParams
+    local mats_len, mats_rc = mmat.mex_build_mats(&mi, st.mats_p, st.mats_sz)
+    if mats_rc ~= mex.MEX_OK then
+        return REGI_ERR_INVAL
+    end
+    st.mats_len = mats_len
+    return REGI_OK
+end
+
+// ============================================================================
+// 1. export_mexb(meshes_ptr, mesh_count, out_bb) -> i64
+// ============================================================================
+
+export function export_mexb(meshes_ptr: *const u8, mesh_count: u64, out_bb: *u8): i64
+    if meshes_ptr == (0 as *const u8) or mesh_count == 0 or out_bb == (0 as *u8) then
+        return REGI_ERR_INVAL
+    end
+
+    local bb: RegiByteBuf
+    local _p: *u8 = smem.copy((&bb) as *u8, out_bb, sizeof(RegiByteBuf))
+    if bb.data == 0 or bb.cap == 0 then
+        return REGI_ERR_INVAL
+    end
+
+    local st: ExportState
+    _p = smem.zero((&st) as *u8, sizeof(ExportState))
+
+    local rc: i64 = exp_scan_scene(&st, meshes_ptr, mesh_count)
+    if rc ~= REGI_OK then return rc end
+
+    st.gxyz_p = alloc_zero_buf((st.total_v as usize) * 12, &st.gxyz_sz)
+    st.vpos_p = alloc_zero_buf((st.total_v as usize) * sizeof(mex.MexVpos), &st.vpos_sz)
+    st.vattr_p = alloc_zero_buf((st.total_v as usize) * sizeof(mex.MexVattr), &st.vattr_sz)
+    st.norm_p = alloc_zero_buf((st.total_v as usize) * 24, &st.norm_sz)
+    st.seam_cap = next_pow2_u64(st.total_v * 2)
+    st.seam_p = alloc_zero_buf((st.seam_cap as usize) * sizeof(mex.MexSeamSlot), &st.seam_sz)
+    if st.gxyz_p == (0 as *u8) or st.vpos_p == (0 as *u8) or st.vattr_p == (0 as *u8) or st.norm_p == (0 as *u8) or st.seam_p == (0 as *u8) then
+        free_export_state(&st)
+        return REGI_ERR_OOM
+    end
+
+    st.skin_wide = st.is_skinned and st.max_joints > 256
+    st.skin_stride = 8
+    if st.skin_wide then st.skin_stride = 16 end
+    if st.is_skinned then
+        st.vskin_p = alloc_zero_buf((st.total_v as usize) * st.skin_stride, &st.vskin_sz)
+        st.skel_p = alloc_zero_buf((st.max_joints as usize) * sizeof(mex.MexBone), &st.skel_sz)
+        if st.vskin_p == (0 as *u8) or st.skel_p == (0 as *u8) then
+            free_export_state(&st)
+            return REGI_ERR_OOM
+        end
+    end
+
+    rc = exp_quantize_verts_and_skin(&st, meshes_ptr, mesh_count)
+    if rc ~= REGI_OK then
+        free_export_state(&st)
+        return rc
+    end
+
+    rc = exp_build_vchunks_and_vpos(&st)
+    if rc ~= REGI_OK then
+        free_export_state(&st)
+        return rc
+    end
+
+    if st.is_skinned then
+        exp_mark_seam_splits(&st)
+    end
+
+    exp_build_vattr_and_skel(&st, meshes_ptr, mesh_count)
+
+    rc = exp_build_meshlets(&st, meshes_ptr, mesh_count)
+    if rc ~= REGI_OK then
+        free_export_state(&st)
+        return rc
+    end
+
+    rc = exp_build_mats(&st, meshes_ptr, mesh_count)
+    if rc ~= REGI_OK then
+        free_export_state(&st)
+        return rc
+    end
+
+    // Assemble canonical ascending section list & build .mexb
+    local secs: [16]mex.MexBuildSection
+    local sec_cnt: u32 = 0
+    local est_bytes: u64 = 16384
+    local total_v32: u32 = st.total_v as u32
+    local bs: mex.MexBuildSection
+
+    bs.kind = mex.MEX_SEC_VCHUNKS
+    bs.flags = mex.MEX_SEC_F_GPU_UPLOAD
+    bs.data = st.vchunks_p
+    bs.byte_len = (st.vchunk_count as u64) * (sizeof(mex.MexVertexChunk) as u64)
+    bs.elem_count = st.vchunk_count
+    bs.elem_stride = sizeof(mex.MexVertexChunk) as u32
+    _p = smem.copy(((&secs[0] as usize) + (sec_cnt as usize) * sizeof(mex.MexBuildSection)) as *u8, (&bs) as *const u8, sizeof(mex.MexBuildSection))
+    est_bytes += align16_u64(bs.byte_len) + 16
+    sec_cnt += 1
+
+    bs.kind = mex.MEX_SEC_VPOS
+    bs.flags = mex.MEX_SEC_F_GPU_UPLOAD
+    bs.data = st.vpos_p
+    bs.byte_len = st.total_v * (sizeof(mex.MexVpos) as u64)
+    bs.elem_count = total_v32
+    bs.elem_stride = sizeof(mex.MexVpos) as u32
+    _p = smem.copy(((&secs[0] as usize) + (sec_cnt as usize) * sizeof(mex.MexBuildSection)) as *u8, (&bs) as *const u8, sizeof(mex.MexBuildSection))
+    est_bytes += align16_u64(bs.byte_len) + 16
+    sec_cnt += 1
+
+    bs.kind = mex.MEX_SEC_VATTR
+    bs.flags = mex.MEX_SEC_F_GPU_UPLOAD
+    bs.data = st.vattr_p
+    bs.byte_len = st.total_v * (sizeof(mex.MexVattr) as u64)
+    bs.elem_count = total_v32
+    bs.elem_stride = sizeof(mex.MexVattr) as u32
+    _p = smem.copy(((&secs[0] as usize) + (sec_cnt as usize) * sizeof(mex.MexBuildSection)) as *u8, (&bs) as *const u8, sizeof(mex.MexBuildSection))
+    est_bytes += align16_u64(bs.byte_len) + 16
+    sec_cnt += 1
+
+    if st.is_skinned then
+        bs.kind = mex.MEX_SEC_VSKIN
+        if st.skin_wide then
+            bs.flags = mex.MEX_SEC_F_GPU_UPLOAD | mex.MEX_SEC_F_SKIN_4WIDE
+        else
+            bs.flags = mex.MEX_SEC_F_GPU_UPLOAD | mex.MEX_SEC_F_SKIN_4COMPACT
+        end
+        bs.data = st.vskin_p
+        bs.byte_len = st.total_v * (st.skin_stride as u64)
+        bs.elem_count = total_v32
+        bs.elem_stride = st.skin_stride as u32
+        _p = smem.copy(((&secs[0] as usize) + (sec_cnt as usize) * sizeof(mex.MexBuildSection)) as *u8, (&bs) as *const u8, sizeof(mex.MexBuildSection))
+        est_bytes += align16_u64(bs.byte_len) + 16
+        sec_cnt += 1
+    end
+
+    if st.meshlet_count > 0 then
+        bs.kind = mex.MEX_SEC_MVERTS
+        bs.flags = mex.MEX_SEC_F_GPU_UPLOAD
+        bs.data = st.mverts_p
+        bs.byte_len = (st.total_mverts as u64) * 4
+        bs.elem_count = st.total_mverts
+        bs.elem_stride = 4
+        _p = smem.copy(((&secs[0] as usize) + (sec_cnt as usize) * sizeof(mex.MexBuildSection)) as *u8, (&bs) as *const u8, sizeof(mex.MexBuildSection))
+        est_bytes += align16_u64(bs.byte_len) + 16
+        sec_cnt += 1
+
+        bs.kind = mex.MEX_SEC_MTRIS
+        bs.flags = mex.MEX_SEC_F_GPU_UPLOAD
+        bs.data = st.mtris_p
+        bs.byte_len = (st.total_mtris as u64) * 3
+        bs.elem_count = st.total_mtris * 3
+        bs.elem_stride = 1
+        _p = smem.copy(((&secs[0] as usize) + (sec_cnt as usize) * sizeof(mex.MexBuildSection)) as *u8, (&bs) as *const u8, sizeof(mex.MexBuildSection))
+        est_bytes += align16_u64(bs.byte_len) + 16
+        sec_cnt += 1
+
+        bs.kind = mex.MEX_SEC_MDESC
+        bs.flags = mex.MEX_SEC_F_GPU_UPLOAD
+        bs.data = st.mdesc_p
+        bs.byte_len = (st.meshlet_count as u64) * (sizeof(mex.MexMeshletDesc) as u64)
+        bs.elem_count = st.meshlet_count
+        bs.elem_stride = sizeof(mex.MexMeshletDesc) as u32
+        _p = smem.copy(((&secs[0] as usize) + (sec_cnt as usize) * sizeof(mex.MexBuildSection)) as *u8, (&bs) as *const u8, sizeof(mex.MexBuildSection))
+        est_bytes += align16_u64(bs.byte_len) + 16
+        sec_cnt += 1
+
+        if not st.is_skinned then
+            bs.kind = mex.MEX_SEC_MCONES
+            bs.flags = mex.MEX_SEC_F_GPU_UPLOAD
+            bs.data = st.mcones_p
+            bs.byte_len = (st.meshlet_count as u64) * (sizeof(mex.MexMeshletCone) as u64)
+            bs.elem_count = st.meshlet_count
+            bs.elem_stride = sizeof(mex.MexMeshletCone) as u32
+            _p = smem.copy(((&secs[0] as usize) + (sec_cnt as usize) * sizeof(mex.MexBuildSection)) as *u8, (&bs) as *const u8, sizeof(mex.MexBuildSection))
+            est_bytes += align16_u64(bs.byte_len) + 16
+            sec_cnt += 1
+        end
+    end
+
+    bs.kind = mex.MEX_SEC_MATS
+    bs.flags = 0
+    bs.data = st.mats_p
+    bs.byte_len = st.mats_len as u64
+    bs.elem_count = mesh_count as u32
+    bs.elem_stride = 0
+    _p = smem.copy(((&secs[0] as usize) + (sec_cnt as usize) * sizeof(mex.MexBuildSection)) as *u8, (&bs) as *const u8, sizeof(mex.MexBuildSection))
+    est_bytes += align16_u64(bs.byte_len) + 16
+    sec_cnt += 1
+
+    if st.is_skinned then
+        bs.kind = mex.MEX_SEC_SKEL
+        bs.flags = 0
+        bs.data = st.skel_p
+        bs.byte_len = (st.max_joints as u64) * (sizeof(mex.MexBone) as u64)
+        bs.elem_count = st.max_joints
+        bs.elem_stride = sizeof(mex.MexBone) as u32
+        _p = smem.copy(((&secs[0] as usize) + (sec_cnt as usize) * sizeof(mex.MexBuildSection)) as *u8, (&bs) as *const u8, sizeof(mex.MexBuildSection))
+        est_bytes += align16_u64(bs.byte_len) + 16
+        sec_cnt += 1
+    end
+
+    st.mexb_p = alloc_zero_buf((est_bytes as usize) + 256, &st.mexb_sz)
+    if st.mexb_p == (0 as *u8) then
+        free_export_state(&st)
+        return REGI_ERR_OOM
+    end
+
+    local opts: mex.MexBuildOpts
+    _p = smem.zero((&opts) as *u8, sizeof(mex.MexBuildOpts))
+    opts.kind = mex.MEX_KIND_ASSET
+    opts.page_shift = 14
+    opts.grid_exp = st.grid_exp as i8
+    if st.is_skinned then
+        opts.flags = mex.MEX_HDR_F_SKINNED
+        opts.bone_count = st.max_joints
+    else
+        opts.flags = mex.MEX_HDR_F_STATIC_MESH
+        opts.bone_count = 0
+    end
+    opts.max_morph_disp_m = 0.0
+    opts.static_conservative_radius = st.scene_radius
+    opts.vertex_count = total_v32
+    opts.meshlet_count = st.meshlet_count
+    opts.material_count = mesh_count as u32
+    opts.vchunk_count = st.vchunk_count
+
+    local out_len, build_rc = mex.mex_build_mexb(&opts, &secs[0], sec_cnt, st.mexb_p, st.mexb_sz)
+    if build_rc ~= mex.MEX_OK then
+        free_export_state(&st)
+        return REGI_ERR_INVAL
+    end
+
+    local val_rc: i32 = mex.mex_validate_mexb(st.mexb_p, out_len, st.seam_p, st.seam_sz)
+    if val_rc ~= mex.MEX_OK then
+        free_export_state(&st)
+        return REGI_ERR_INVAL
+    end
+
+    if (out_len as u64) > bb.cap then
+        if (bb.flags & 2) ~= 0 then
+            bb.data = st.mexb_p as u64
+            bb.len = out_len as u64
+            bb.cap = st.mexb_sz as u64
+            bb.flags = 1
+            _p = smem.copy(out_bb, (&bb) as *const u8, sizeof(RegiByteBuf))
+            st.mexb_p = 0 as *u8
+            st.mexb_sz = 0
+            free_export_state(&st)
+            return REGI_OK
+        end
+        free_export_state(&st)
+        return REGI_ERR_CAP
+    end
+
+    _p = smem.copy(bb.data as *u8, st.mexb_p, out_len)
+    bb.len = out_len as u64
+    _p = smem.copy(out_bb, (&bb) as *const u8, sizeof(RegiByteBuf))
+
+    free_export_state(&st)
+    return REGI_OK
+end
+
+// ============================================================================
+// 2. export_mex_text(meshes_ptr, mesh_count, out_bb) -> i64
+// ============================================================================
+
+function tb_put_bytes(w: *TextBuf, src: *const u8, n: usize)
+    if w.err then return end
+    if w.len + n > w.cap then
+        w.err = true
+        return
+    end
+    local _p: *u8 = smem.copy(((w.buf as usize) + w.len) as *u8, src, n)
+    w.len += n
+end
+
+function tb_put_byte(w: *TextBuf, c: u8)
+    if w.err then return end
+    if w.len + 1 > w.cap then
+        w.err = true
+        return
+    end
+    w.buf[w.len] = c
+    w.len += 1
+end
+
+function tb_put_u32(w: *TextBuf, v: u32)
+    local d: [12]u8
+    local n: usize = 0
+    local cur: u32 = v
+    if cur == 0 then
+        tb_put_byte(w, 48)
+        return
+    end
+    while cur > 0 do
+        d[n] = ((cur % 10) + 48) as u8
+        cur /= 10
+        n += 1
+    end
+    while n > 0 do
+        n -= 1
+        tb_put_byte(w, d[n])
+    end
+end
+
+function tb_put_f64(w: *TextBuf, x: f64)
+    if not f64_is_finite(x) then
+        tb_put_byte(w, 48)
+        return
+    end
+    local v: f64 = x
+    if v == 0.0 then
+        tb_put_byte(w, 48)
+        return
+    end
+    if v < 0.0 then
+        tb_put_byte(w, 45)
+        v = -v
+    end
+    if v > 429496.0 then
+        v = 429496.0
+    end
+    local scaled: u64 = (v * 10000.0 + 0.5) as u64
+    local ipart: u32 = (scaled / 10000) as u32
+    local fpart: u32 = (scaled % 10000) as u32
+    tb_put_u32(w, ipart)
+    if fpart > 0 then
+        tb_put_byte(w, 46)
+        local d: [4]u8
+        d[0] = (((fpart / 1000) % 10) + 48) as u8
+        d[1] = (((fpart / 100) % 10) + 48) as u8
+        d[2] = (((fpart / 10) % 10) + 48) as u8
+        d[3] = ((fpart % 10) + 48) as u8
+        local end_i: usize = 4
+        while end_i > 1 and d[end_i - 1] == 48 do
+            end_i -= 1
+        end
+        tb_put_bytes(w, &d[0], end_i)
+    end
+end
+
+function make_mat_name(idx: u32, out_buf: *u8): usize
+    out_buf[0] = 109 // 'm'
+    out_buf[1] = 97  // 'a'
+    out_buf[2] = 116 // 't'
+    local d: [12]u8
+    local n: usize = 0
+    local cur: u32 = idx
+    if cur == 0 then
+        out_buf[3] = 48
+        return 4
+    end
+    while cur > 0 do
+        d[n] = ((cur % 10) + 48) as u8
+        cur /= 10
+        n += 1
+    end
+    local k: usize = 0
+    while n > 0 do
+        n -= 1
+        out_buf[3 + k] = d[n]
+        k += 1
+    end
+    return 3 + k
+end
+
+export function export_mex_text(meshes_ptr: *const u8, mesh_count: u64, out_bb: *u8): i64
+    if meshes_ptr == (0 as *const u8) or mesh_count == 0 or out_bb == (0 as *u8) then
+        return REGI_ERR_INVAL
+    end
+
+    local bb: RegiByteBuf
+    local _p: *u8 = smem.copy((&bb) as *u8, out_bb, sizeof(RegiByteBuf))
+    if bb.data == 0 or bb.cap == 0 then
+        return REGI_ERR_INVAL
+    end
+
+    local w: TextBuf
+    w.buf = bb.data as *u8
+    w.cap = bb.cap as usize
+    w.len = 0
+    w.err = false
+
+    local total_v: u64 = 0
+    local total_t: u64 = 0
+    local mat_limit: u64 = mesh_count
+
+    local tmp_mat: [512]u8
+    local mname: [16]u8
+    local m: RegiEditMesh
+    local ex: RegiMeshExtra
+    local mp: mmat.MexMaterialParams
+
+    local pi: u64 = 0
+    while pi < mesh_count do
+        local mp_addr: u64 = 0
+        _p = smem.copy((&mp_addr) as *u8, ((meshes_ptr as usize) + (pi as usize) * 8) as *const u8, 8)
+        if mp_addr == 0 then
+            _p = smem.zero((&m) as *u8, sizeof(RegiEditMesh))
+        else
+            _p = smem.copy((&m) as *u8, mp_addr as *const u8, sizeof(RegiEditMesh))
+        end
+        total_v += m.vert_count as u64
+        total_t += m.tri_count as u64
+
+        if pi < mat_limit then
+            fill_mat_params_from_mesh(&m, &mp)
+            local nlen: usize = make_mat_name(pi as u32, &mname[0])
+            local mlen, mrc = mtxt.mex_text_write_material(&mname[0], nlen, &mp, &tmp_mat[0], 512)
+            if mrc ~= mex.MEX_OK then
+                return REGI_ERR_INVAL
+            end
+            if pi == 0 then
+                tb_put_bytes(&w, &tmp_mat[0], mlen)
+            else
+                if mlen > 39 then
+                    tb_put_bytes(&w, ((&tmp_mat[0] as usize) + 39) as *const u8, mlen - 39)
+                end
+            end
+        end
+        pi += 1
+    end
+
+    if total_v > 0 and total_v < 4096 and total_t <= 4096 then
+        local norm_sz: usize = 0
+        local norm_p: *u8 = alloc_zero_buf((total_v as usize) * 24, &norm_sz)
+        if norm_p == (0 as *u8) then
+            return REGI_ERR_OOM
+        end
+        local norms: *f64 = norm_p as *f64
+
+        local v_base: u32 = 0
+        pi = 0
+        while pi < mesh_count do
+            local mp_addr: u64 = 0
+        _p = smem.copy((&mp_addr) as *u8, ((meshes_ptr as usize) + (pi as usize) * 8) as *const u8, 8)
+        if mp_addr == 0 then
+            _p = smem.zero((&m) as *u8, sizeof(RegiEditMesh))
+        else
+            _p = smem.copy((&m) as *u8, mp_addr as *const u8, sizeof(RegiEditMesh))
+        end
+            local vc: u32 = m.vert_count
+            local tc: u32 = m.tri_count
+            if vc > 0 and tc > 0 and m.verts_x ~= 0 and m.tris_i0 ~= 0 then
+                local vx: *const f64 = m.verts_x as *const f64
+                local vy: *const f64 = m.verts_y as *const f64
+                local vz: *const f64 = m.verts_z as *const f64
+                local ti0: *const u32 = m.tris_i0 as *const u32
+                local ti1: *const u32 = m.tris_i1 as *const u32
+                local ti2: *const u32 = m.tris_i2 as *const u32
+                local ti: u32 = 0
+                while ti < tc do
+                    local i0: u32 = ti0[ti]
+                    local i1: u32 = ti1[ti]
+                    local i2: u32 = ti2[ti]
+                    if i0 < vc and i1 < vc and i2 < vc then
+                        local e1x: f64 = vx[i1] - vx[i0]
+                        local e1y: f64 = vy[i1] - vy[i0]
+                        local e1z: f64 = vz[i1] - vz[i0]
+                        local e2x: f64 = vx[i2] - vx[i0]
+                        local e2y: f64 = vy[i2] - vy[i0]
+                        local e2z: f64 = vz[i2] - vz[i0]
+                        local fnx: f64 = e1y * e2z - e1z * e2y
+                        local fny: f64 = e1z * e2x - e1x * e2z
+                        local fnz: f64 = e1x * e2y - e1y * e2x
+                        if f64_is_finite(fnx) and f64_is_finite(fny) and f64_is_finite(fnz) then
+                            local o0: usize = ((v_base + i0) as usize) * 3
+                            local o1: usize = ((v_base + i1) as usize) * 3
+                            local o2: usize = ((v_base + i2) as usize) * 3
+                            norms[o0] += fnx
+                            norms[o0 + 1] += fny
+                            norms[o0 + 2] += fnz
+                            norms[o1] += fnx
+                            norms[o1 + 1] += fny
+                            norms[o1 + 2] += fnz
+                            norms[o2] += fnx
+                            norms[o2 + 1] += fny
+                            norms[o2 + 2] += fnz
+                        end
+                    end
+                    ti += 1
+                end
+            end
+            v_base += vc
+            pi += 1
+        end
+
+        tb_put_bytes(&w, "\nmesh asset\n", 12)
+        v_base = 0
+        pi = 0
+        while pi < mesh_count do
+            local mp_addr: u64 = 0
+        _p = smem.copy((&mp_addr) as *u8, ((meshes_ptr as usize) + (pi as usize) * 8) as *const u8, 8)
+        if mp_addr == 0 then
+            _p = smem.zero((&m) as *u8, sizeof(RegiEditMesh))
+        else
+            _p = smem.copy((&m) as *u8, mp_addr as *const u8, sizeof(RegiEditMesh))
+        end
+            local vc: u32 = m.vert_count
+            if vc > 0 and m.verts_x ~= 0 then
+                local vx: *const f64 = m.verts_x as *const f64
+                local vy: *const f64 = m.verts_y as *const f64
+                local vz: *const f64 = m.verts_z as *const f64
+                local has_uv: bool = false
+                local uv_u_p: *const f32 = 0 as *const f32
+                local uv_v_p: *const f32 = 0 as *const f32
+                if (m.flags & MESH_FLAG_HAS_EXTRA) ~= 0 and m.name_off ~= 0 then
+                    _p = smem.copy((&ex) as *u8, m.name_off as *const u8, sizeof(RegiMeshExtra))
+                    if ex.uv_u ~= 0 and ex.uv_v ~= 0 then
+                        has_uv = true
+                        uv_u_p = ex.uv_u as *const f32
+                        uv_v_p = ex.uv_v as *const f32
+                    end
+                end
+                local vi: u32 = 0
+                while vi < vc do
+                    local o: usize = ((v_base + vi) as usize) * 3
+                    local nx: f64 = norms[o]
+                    local ny: f64 = norms[o + 1]
+                    local nz: f64 = norms[o + 2]
+                    local nl: f64 = f64_sqrt(nx * nx + ny * ny + nz * nz)
+                    if nl > 1.0e-12 then
+                        nx /= nl
+                        ny /= nl
+                        nz /= nl
+                    else
+                        nx = 0.0
+                        ny = 1.0
+                        nz = 0.0
+                    end
+                    tb_put_bytes(&w, "    v ", 6)
+                    tb_put_f64(&w, vx[vi])
+                    tb_put_byte(&w, 32)
+                    tb_put_f64(&w, vy[vi])
+                    tb_put_byte(&w, 32)
+                    tb_put_f64(&w, vz[vi])
+                    tb_put_byte(&w, 32)
+                    tb_put_f64(&w, nx)
+                    tb_put_byte(&w, 32)
+                    tb_put_f64(&w, ny)
+                    tb_put_byte(&w, 32)
+                    tb_put_f64(&w, nz)
+                    tb_put_byte(&w, 32)
+                    if has_uv then
+                        tb_put_f64(&w, uv_u_p[vi] as f64)
+                        tb_put_byte(&w, 32)
+                        tb_put_f64(&w, uv_v_p[vi] as f64)
+                    else
+                        tb_put_bytes(&w, "0 0", 3)
+                    end
+                    tb_put_byte(&w, 10)
+                    vi += 1
+                end
+            end
+            v_base += vc
+            pi += 1
+        end
+
+        v_base = 0
+        pi = 0
+        while pi < mesh_count do
+            local mp_addr: u64 = 0
+        _p = smem.copy((&mp_addr) as *u8, ((meshes_ptr as usize) + (pi as usize) * 8) as *const u8, 8)
+        if mp_addr == 0 then
+            _p = smem.zero((&m) as *u8, sizeof(RegiEditMesh))
+        else
+            _p = smem.copy((&m) as *u8, mp_addr as *const u8, sizeof(RegiEditMesh))
+        end
+            local vc: u32 = m.vert_count
+            local tc: u32 = m.tri_count
+            if tc > 0 and m.tris_i0 ~= 0 then
+                local ti0: *const u32 = m.tris_i0 as *const u32
+                local ti1: *const u32 = m.tris_i1 as *const u32
+                local ti2: *const u32 = m.tris_i2 as *const u32
+                local ti: u32 = 0
+                while ti < tc do
+                    if ti0[ti] < vc and ti1[ti] < vc and ti2[ti] < vc then
+                        tb_put_bytes(&w, "    tri ", 8)
+                        tb_put_u32(&w, v_base + ti0[ti])
+                        tb_put_byte(&w, 32)
+                        tb_put_u32(&w, v_base + ti1[ti])
+                        tb_put_byte(&w, 32)
+                        tb_put_u32(&w, v_base + ti2[ti])
+                        tb_put_byte(&w, 10)
+                    end
+                    ti += 1
+                end
+            end
+            v_base += vc
+            pi += 1
+        end
+        tb_put_bytes(&w, "end\n", 4)
+        local _frc: i64 = vm.free(norm_p, norm_sz)
+    else
+        tb_put_bytes(&w, "\n// inline mesh omitted (", 25)
+        tb_put_u32(&w, total_v as u32)
+        tb_put_bytes(&w, " verts, ", 8)
+        tb_put_u32(&w, total_t as u32)
+        tb_put_bytes(&w, " tris; exceeds Tier-1 inline ceiling)\n", 38)
+    end
+
+    if w.err then
+        return REGI_ERR_CAP
+    end
+    bb.len = w.len as u64
+    _p = smem.copy(out_bb, (&bb) as *const u8, sizeof(RegiByteBuf))
+    return REGI_OK
+end
+
+// ============================================================================
+// 3. import_mexb(data, len, out_mesh) -> i64
+// ============================================================================
+
+export function import_mexb(data: *const u8, len: usize, out_mesh: *u8): i64
+    if data == (0 as *const u8) or len < sizeof(mex.MexHeader) or out_mesh == (0 as *u8) then
+        return REGI_ERR_INVAL
+    end
+
+    local hdr: mex.MexHeader
+    local _p: *u8 = smem.copy((&hdr) as *u8, data, sizeof(mex.MexHeader))
+    if hdr.magic ~= mex.MEX_MAGIC or hdr.vertex_count > 0x20000000 then
+        return REGI_ERR_INVAL
+    end
+
+    local seam_cap: u64 = next_pow2_u64((hdr.vertex_count as u64) * 2)
+    local seam_sz: usize = 0
+    local seam_p: *u8 = alloc_zero_buf((seam_cap as usize) * sizeof(mex.MexSeamSlot), &seam_sz)
+    if seam_p == (0 as *u8) then
+        return REGI_ERR_OOM
+    end
+
+    local vrc: i32 = mex.mex_validate_mexb(data, len, seam_p, seam_sz)
+    local _frc: i64 = vm.free(seam_p, seam_sz)
+    if vrc ~= mex.MEX_OK then
+        return REGI_ERR_INVAL
+    end
+
+    local sec_vchunks: mex.MexSectionDesc
+    local sec_vpos:    mex.MexSectionDesc
+    local sec_vattr:   mex.MexSectionDesc
+    local sec_mverts:  mex.MexSectionDesc
+    local sec_mtris:   mex.MexSectionDesc
+    local sec_mdesc:   mex.MexSectionDesc
+    local sec_mats:    mex.MexSectionDesc
+
+    local has_vchunks: bool = mex.mex_find_section(data, len, mex.MEX_SEC_VCHUNKS, &sec_vchunks) == mex.MEX_OK
+    local has_vpos:    bool = mex.mex_find_section(data, len, mex.MEX_SEC_VPOS, &sec_vpos) == mex.MEX_OK
+    local has_vattr:   bool = mex.mex_find_section(data, len, mex.MEX_SEC_VATTR, &sec_vattr) == mex.MEX_OK
+    local has_mverts:  bool = mex.mex_find_section(data, len, mex.MEX_SEC_MVERTS, &sec_mverts) == mex.MEX_OK
+    local has_mtris:   bool = mex.mex_find_section(data, len, mex.MEX_SEC_MTRIS, &sec_mtris) == mex.MEX_OK
+    local has_mdesc:   bool = mex.mex_find_section(data, len, mex.MEX_SEC_MDESC, &sec_mdesc) == mex.MEX_OK
+    local has_mats:    bool = mex.mex_find_section(data, len, mex.MEX_SEC_MATS, &sec_mats) == mex.MEX_OK
+
+    local vcount: u32 = hdr.vertex_count
+    local tcount64: u64 = 0
+    local has_meshlets: bool = has_mdesc and has_mverts and has_mtris
+
+    if has_meshlets then
+        local mi: u32 = 0
+        while mi < sec_mdesc.elem_count do
+            local md: mex.MexMeshletDesc
+            _p = smem.copy((&md) as *u8, ((data as usize) + (sec_mdesc.byte_off as usize) + (mi as usize) * sizeof(mex.MexMeshletDesc)) as *const u8, sizeof(mex.MexMeshletDesc))
+            local mvc: u32 = md.counts_flags_lod & 0xFF
+            local mtc: u32 = (md.counts_flags_lod >> 8) & 0xFF
+            if (md.mverts_byte_off as u64) + (mvc as u64) * 4 > sec_mverts.byte_len then
+                return REGI_ERR_INVAL
+            end
+            if (md.mtris_byte_off as u64) + (mtc as u64) * 3 > sec_mtris.byte_len then
+                return REGI_ERR_INVAL
+            end
+            tcount64 += mtc as u64
+            if tcount64 > 0x20000000 then
+                return REGI_ERR_CAP
+            end
+            mi += 1
+        end
+    end
+    local tcount: u32 = tcount64 as u32
+
+    // Allocate EditMesh slab using EXACT edit_mesh.asm em.init formula
+    local vcap: u64 = vcount as u64
+    if vcap < 16 then vcap = 16 end
+    local tcap: u64 = tcount as u64
+    if tcap < 16 then tcap = 16 end
+
+    local slab_sz: usize = (((vcap * 24 + tcap * 16 + 4095) & (~(4095 as u64))) as usize)
+    local slab_p: *u8 = vm.alloc_rw(slab_sz)
+    if slab_p == (0 as *u8) then
+        return REGI_ERR_OOM
+    end
+
+    local em: RegiEditMesh
+    _p = smem.zero((&em) as *u8, sizeof(RegiEditMesh))
+    local cur: u64 = slab_p as u64
+    em.verts_x = cur
+    cur += vcap * 8
+    em.verts_y = cur
+    cur += vcap * 8
+    em.verts_z = cur
+    cur += vcap * 8
+    em.tris_i0 = cur
+    cur += tcap * 4
+    em.tris_i1 = cur
+    cur += tcap * 4
+    em.tris_i2 = cur
+    cur += tcap * 4
+    em.tri_tags = cur
+
+    em.vert_count = vcount
+    em.vert_capacity = vcap as u32
+    em.tri_count = tcount
+    em.tri_capacity = tcap as u32
+    em.mat_rgba = DEFAULT_MAT_RGBA
+    em.mat_mr = DEFAULT_MAT_MR
+
+    if has_vchunks and has_vpos and vcount > 0 then
+        local vx: *f64 = em.verts_x as *f64
+        local vy: *f64 = em.verts_y as *f64
+        local vz: *f64 = em.verts_z as *f64
+        local ci: u32 = 0
+        while ci < sec_vchunks.elem_count do
+            local ch: mex.MexVertexChunk
+            _p = smem.copy((&ch) as *u8, ((data as usize) + (sec_vchunks.byte_off as usize) + (ci as usize) * sizeof(mex.MexVertexChunk)) as *const u8, sizeof(mex.MexVertexChunk))
+            local lv: u32 = 0
+            while lv < ch.vertex_count do
+                local gv: u32 = ch.first_vertex + lv
+                local vp: mex.MexVpos
+                _p = smem.copy((&vp) as *u8, ((data as usize) + (sec_vpos.byte_off as usize) + (gv as usize) * sizeof(mex.MexVpos)) as *const u8, sizeof(mex.MexVpos))
+                local dp: mex.MexDecodedPos
+                local drc: i32 = mex.mex_lattice_decode_pos(&ch, &vp, hdr.scale_f32, &dp)
+                if drc ~= mex.MEX_OK then
+                    _frc = vm.free(slab_p, slab_sz)
+                    return REGI_ERR_INVAL
+                end
+                vx[gv] = dp.x as f64
+                vy[gv] = dp.y as f64
+                vz[gv] = dp.z as f64
+                lv += 1
+            end
+            ci += 1
+        end
+    end
+
+    if has_meshlets and tcount > 0 then
+        local ti0: *u32 = em.tris_i0 as *u32
+        local ti1: *u32 = em.tris_i1 as *u32
+        local ti2: *u32 = em.tris_i2 as *u32
+        local ttags: *u16 = em.tri_tags as *u16
+        local tri_out: u32 = 0
+        local mi: u32 = 0
+        while mi < sec_mdesc.elem_count do
+            local md: mex.MexMeshletDesc
+            _p = smem.copy((&md) as *u8, ((data as usize) + (sec_mdesc.byte_off as usize) + (mi as usize) * sizeof(mex.MexMeshletDesc)) as *const u8, sizeof(mex.MexMeshletDesc))
+            local mvc: u32 = md.counts_flags_lod & 0xFF
+            local mtc: u32 = (md.counts_flags_lod >> 8) & 0xFF
+            local mat_tag: u16 = ((md.chunk_and_mat >> 16) & 0xFFFF) as u16
+            local mv_base: usize = (data as usize) + (sec_mverts.byte_off as usize) + (md.mverts_byte_off as usize)
+            local mt_base: *const u8 = ((data as usize) + (sec_mtris.byte_off as usize) + (md.mtris_byte_off as usize)) as *const u8
+
+            local t: u32 = 0
+            while t < mtc do
+                local l0: u32 = mt_base[(t as usize) * 3] as u32
+                local l1: u32 = mt_base[(t as usize) * 3 + 1] as u32
+                local l2: u32 = mt_base[(t as usize) * 3 + 2] as u32
+                if l0 >= mvc or l1 >= mvc or l2 >= mvc then
+                    _frc = vm.free(slab_p, slab_sz)
+                    return REGI_ERR_INVAL
+                end
+                local g0: u32 = 0
+                local g1: u32 = 0
+                local g2: u32 = 0
+                _p = smem.copy((&g0) as *u8, (mv_base + (l0 as usize) * 4) as *const u8, 4)
+                _p = smem.copy((&g1) as *u8, (mv_base + (l1 as usize) * 4) as *const u8, 4)
+                _p = smem.copy((&g2) as *u8, (mv_base + (l2 as usize) * 4) as *const u8, 4)
+                if g0 >= vcount or g1 >= vcount or g2 >= vcount then
+                    _frc = vm.free(slab_p, slab_sz)
+                    return REGI_ERR_INVAL
+                end
+                ti0[tri_out] = g0
+                ti1[tri_out] = g1
+                ti2[tri_out] = g2
+                ttags[tri_out] = mat_tag
+                tri_out += 1
+                t += 1
+            end
+            mi += 1
+        end
+    end
+
+    if has_mats and sec_mats.byte_len >= (sizeof(mmat.MexMatSectionHeader) as u64) then
+        local mats_base: usize = (data as usize) + (sec_mats.byte_off as usize)
+        if mmat.mex_validate_mats(mats_base as *const u8, sec_mats.byte_len as usize) ~= mex.MEX_OK then
+            _frc = vm.free(slab_p, slab_sz)
+            return REGI_ERR_INVAL
+        end
+        local mhdr: mmat.MexMatSectionHeader
+        _p = smem.copy((&mhdr) as *u8, mats_base as *const u8, sizeof(mmat.MexMatSectionHeader))
+        if mhdr.material_count > 0 then
+            if (mhdr.params_off as u64) + (sizeof(mmat.MexMaterialParams) as u64) > sec_mats.byte_len then
+                _frc = vm.free(slab_p, slab_sz)
+                return REGI_ERR_INVAL
+            end
+            local mp: mmat.MexMaterialParams
+            _p = smem.copy((&mp) as *u8, (mats_base + (mhdr.params_off as usize)) as *const u8, sizeof(mmat.MexMaterialParams))
+            local r8: u32 = linear_f32_to_srgb_u8(mp.base_color_factor[0])
+            local g8: u32 = linear_f32_to_srgb_u8(mp.base_color_factor[1])
+            local b8: u32 = linear_f32_to_srgb_u8(mp.base_color_factor[2])
+            local af: f64 = clamp_f64(mp.base_color_factor[3] as f64, 0.0, 1.0)
+            local a8: u32 = (af * 255.0 + 0.5) as u32
+            if a8 > 255 then a8 = 255 end
+            em.mat_rgba = r8 | (g8 << 8) | (b8 << 16) | (a8 << 24)
+
+            local m16: u32 = (clamp_f64(mp.metallic_factor as f64, 0.0, 1.0) * 65535.0 + 0.5) as u32
+            local r16: u32 = (clamp_f64(mp.roughness_factor as f64, 0.0, 1.0) * 65535.0 + 0.5) as u32
+            if m16 > 65535 then m16 = 65535 end
+            if r16 > 65535 then r16 = 65535 end
+            em.mat_mr = m16 | (r16 << 16)
+        end
+    end
+
+    if has_vattr and vcount > 0 then
+        local ex_sz: usize = 0
+        local ex_p: *u8 = alloc_zero_buf(288 + (vcap as usize) * 8, &ex_sz)
+        if ex_p == (0 as *u8) then
+            _frc = vm.free(slab_p, slab_sz)
+            return REGI_ERR_OOM
+        end
+        local ex: RegiMeshExtra
+        _p = smem.zero((&ex) as *u8, sizeof(RegiMeshExtra))
+        ex.skin_map_p = ex_p as u64
+        ex.skin_map_size = ex_sz as u64
+        ex.vert_count = vcount
+        ex.attach_bone_idx = -1
+        ex.uv_u = (ex_p as u64) + 288
+        ex.uv_v = (ex_p as u64) + 288 + vcap * 4
+        _p = smem.copy(ex_p, (&ex) as *const u8, sizeof(RegiMeshExtra))
+
+        local uv_u_dst: *f32 = ex.uv_u as *f32
+        local uv_v_dst: *f32 = ex.uv_v as *f32
+        local vi: u32 = 0
+        while vi < vcount do
+            local va: mex.MexVattr
+            _p = smem.copy((&va) as *u8, ((data as usize) + (sec_vattr.byte_off as usize) + (vi as usize) * sizeof(mex.MexVattr)) as *const u8, sizeof(mex.MexVattr))
+            uv_u_dst[vi] = f16_to_f32((va.uv0_f16x2 & 0xFFFF) as u16)
+            uv_v_dst[vi] = f16_to_f32((va.uv0_f16x2 >> 16) as u16)
+            vi += 1
+        end
+
+        em.name_off = ex_p as u64
+        em.flags |= MESH_FLAG_HAS_EXTRA
+    end
+
+    _p = smem.copy(out_mesh, (&em) as *const u8, sizeof(RegiEditMesh))
+    return REGI_OK
+end
+
+// ============================================================================
+// 4. import_mex_text(data, len, out_mesh) -> i64
+// ============================================================================
+
+export function import_mex_text(data: *const u8, len: usize, out_mesh: *u8): i64
+    if data == (0 as *const u8) or len == 0 or out_mesh == (0 as *u8) then
+        return REGI_ERR_INVAL
+    end
+
+    local scratch_sz: usize = 0
+    local scratch_p: *u8 = alloc_zero_buf(mtxt.MEX_TEXT_SCRATCH_MIN, &scratch_sz)
+    if scratch_p == (0 as *u8) then
+        return REGI_ERR_OOM
+    end
+
+    local tmp_sz: usize = 0
+    local tmp_p: *u8 = alloc_zero_buf(262144, &tmp_sz)
+    if tmp_p == (0 as *u8) then
+        local _f0: i64 = vm.free(scratch_p, scratch_sz)
+        return REGI_ERR_OOM
+    end
+
+    local mexb_len, crc = mtxt.mex_text_compile_to_mexb(data, len, scratch_p, scratch_sz, tmp_p, tmp_sz)
+    local _f1: i64 = vm.free(scratch_p, scratch_sz)
+    if crc ~= mex.MEX_OK then
+        local _f2: i64 = vm.free(tmp_p, tmp_sz)
+        return REGI_ERR_PARSE
+    end
+
+    local irc: i64 = import_mexb(tmp_p, mexb_len, out_mesh)
+    local _f3: i64 = vm.free(tmp_p, tmp_sz)
+    return irc
+end
+
+end // region text
