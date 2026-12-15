@@ -508,6 +508,314 @@ run_tests:
 				end
 			end
 
+			// ================================================================
+			// Test 5 — Skeletal MEX1 .mexb Round-Trip (VSKIN + Extended SKEL IBMs & Bone Names)
+			// ================================================================
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				// Zero static MeshExtra & skin buffers (skin_map_p == 0 so em.free won't munmap BSS)
+				addr @a0, g_skin_extra
+				a1 = abi0.MeshExtra.SIZE
+				invoke mem.zero
+				addr @a0, g_skin_joints
+				a1 = 64
+				invoke mem.zero
+				addr @a0, g_skin_weights
+				a1 = 128
+				invoke mem.zero
+				addr @a0, g_skin_ibms
+				a1 = 128
+				invoke mem.zero
+				addr @a0, g_skin_names
+				a1 = 64
+				invoke mem.zero
+
+				// Verts 0..3 -> bone 0 (weight 1.0); Verts 4..7 -> bone 1 (0.6) + bone 0 (0.4)
+				addr @rtm, g_skin_joints
+				addr @t1, g_skin_weights
+				idx = 0
+				while idx <u 8 do
+					a0 = idx
+					a0 <<= 3            // vi * 4 * 2 bytes (joints)
+					a0 += rtm
+					a1 = idx
+					a1 <<= 4            // vi * 4 * 4 bytes (weights)
+					a1 += t1
+					if idx <u 4 then
+						t0 = 0
+						mem16[a0] = t0
+						movi @t0, 0x3F800000 // 1.0f
+						mem32[a1] = t0:32
+					else
+						t0 = 1
+						mem16[a0] = t0
+						t0 = 0
+						mem16[a0 + 2] = t0
+						movi @t0, 0x3F19999A // 0.6f (153/255)
+						mem32[a1] = t0:32
+						movi @t0, 0x3ECCCCCD // 0.4f (102/255)
+						mem32[a1 + 4] = t0:32
+					end
+					idx += 1
+				end
+
+				// Non-identity IBMs for bone 0 and bone 1 (32 f32s = 128 bytes)
+				addr @rtm, g_skin_ibms
+				movi @t0, 0x3F800000 // 1.0f
+				mem32[rtm + 0] = t0:32
+				mem32[rtm + 20] = t0:32
+				mem32[rtm + 40] = t0:32
+				mem32[rtm + 60] = t0:32
+				movi @t0, 0xBF000000 // -0.5f
+				mem32[rtm + 48] = t0:32
+				movi @t0, 0x3FA00000 // 1.25f
+				mem32[rtm + 52] = t0:32
+				movi @t0, 0xC0000000 // -2.0f
+				mem32[rtm + 56] = t0:32
+
+				movi @t0, 0x3F000000 // 0.5f
+				mem32[rtm + 64] = t0:32
+				movi @t0, 0x40000000 // 2.0f
+				mem32[rtm + 84] = t0:32
+				movi @t0, 0xBF800000 // -1.0f
+				mem32[rtm + 104] = t0:32
+				movi @t0, 0x3F800000 // 1.0f
+				mem32[rtm + 124] = t0:32
+				movi @t0, 0x40600000 // 3.5f
+				mem32[rtm + 112] = t0:32
+				movi @t0, 0xBE800000 // -0.25f
+				mem32[rtm + 116] = t0:32
+				movi @t0, 0x3F400000 // 0.75f
+				mem32[rtm + 120] = t0:32
+
+				// Bone names: "root" at +0, "tip" at +32
+				addr @a0, g_skin_names
+				addr @a1, s_bone_root
+				a2 = 5
+				invoke mem.copy
+				addr @a0, g_skin_names
+				a0 += 32
+				addr @a1, s_bone_tip
+				a2 = 4
+				invoke mem.copy
+
+				// Wire g_skin_extra onto ma
+				addr @rtm, g_skin_extra
+				addr @t0, g_skin_joints
+				mem64[rtm + abi0.MeshExtra.joints] = t0
+				addr @t0, g_skin_weights
+				mem64[rtm + abi0.MeshExtra.weights] = t0
+				addr @t0, g_skin_ibms
+				mem64[rtm + abi0.MeshExtra.ibms] = t0
+				addr @t0, g_skin_names
+				mem64[rtm + abi0.MeshExtra.bone_names] = t0
+				t0 = 2
+				mem32[rtm + abi0.MeshExtra.joint_count] = t0:32
+				t0 = 8
+				mem32[rtm + abi0.MeshExtra.vert_count] = t0:32
+				t0 = -1
+				mem32[rtm + abi0.MeshExtra.attach_bone_idx] = t0:32
+
+				mem64[ma + abi0.EditMesh.name_off] = rtm
+				t0 = mem32[ma + abi0.EditMesh.flags]
+				t0 |= abi0.MESH_FLAG_HAS_EXTRA
+				mem32[ma + abi0.EditMesh.flags] = t0:32
+
+				// Export skinned .mexb
+				a0 = bbp
+				addr @a1, g_mexb_buf
+				movi @a2, 65536
+				invoke bb.init
+				a0 = arr
+				a1 = 1
+				a2 = bbp
+				invoke cmex.export_mexb
+				if r0 ~= 0 then
+					t0 = 35
+					mem64[stack + frame.rc] = t0
+				else
+					a0 = bbp
+					invoke bb.len
+					mem64[stack + frame.mexb_len] = r0
+					if r0 == 0 then
+						t0 = 36
+						mem64[stack + frame.rc] = t0
+					end
+				end
+
+				// Validate skinned .mexb
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					addr @a0, g_mexb_buf
+					a1 = mem64[stack + frame.mexb_len]
+					addr @a2, g_scratch
+					movi @a3, 262144
+					invoke mex_core.mex_validate_mexb
+					t0 = sext32(r0)
+					if t0 ~= mex_core.MEX_OK then
+						t0 = 37
+						mem64[stack + frame.rc] = t0
+					end
+				end
+
+				// Import skinned .mexb & verify joint_count, joints, weights, IBMs, bone_names, joint_map
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					addr @rtm, g_rt_skin
+					a0 = rtm
+					a1 = abi0.EditMesh.SIZE
+					invoke mem.zero
+					addr @a0, g_mexb_buf
+					a1 = mem64[stack + frame.mexb_len]
+					a2 = rtm
+					invoke cmex.import_mexb
+					if r0 ~= 0 then
+						t0 = 38
+						mem64[stack + frame.rc] = t0
+					else
+						t0 = mem32[rtm + abi0.EditMesh.flags]
+						t0 &= abi0.MESH_FLAG_HAS_EXTRA
+						if t0 == 0 then
+							t0 = 39
+							mem64[stack + frame.rc] = t0
+						end
+						idx = mem64[rtm + abi0.EditMesh.name_off]
+						if idx == 0 then
+							t0 = 40
+							mem64[stack + frame.rc] = t0
+						end
+						t0 = mem64[stack + frame.rc]
+						if t0 == 0 then
+							t0 = mem32[idx + abi0.MeshExtra.joint_count]
+							if t0 ~= 2 then
+								t0 = 41
+								mem64[stack + frame.rc] = t0
+							end
+						end
+						// Verify vertex 0 & vertex 4 joints and weights
+						t0 = mem64[stack + frame.rc]
+						if t0 == 0 then
+							a0 = mem64[idx + abi0.MeshExtra.joints]
+							a1 = mem64[idx + abi0.MeshExtra.weights]
+							if a0 == 0 then
+								t0 = 42
+								mem64[stack + frame.rc] = t0
+							elseif a1 == 0 then
+								t0 = 42
+								mem64[stack + frame.rc] = t0
+							else
+								t0 = mem16[a0 + 0]
+								if t0 ~= 0 then
+									t0 = 43
+									mem64[stack + frame.rc] = t0
+								end
+								t0 = mem32[a1 + 0]
+								movi @t1, 0x3F800000
+								if t0 ~= t1 then
+									t0 = 44
+									mem64[stack + frame.rc] = t0
+								end
+								t0 = mem16[a0 + 32]
+								if t0 ~= 1 then
+									t0 = 45
+									mem64[stack + frame.rc] = t0
+								end
+								t0 = mem16[a0 + 34]
+								if t0 ~= 0 then
+									t0 = 45
+									mem64[stack + frame.rc] = t0
+								end
+								t0 = mem32[a1 + 64]
+								movi @t1, 0x3F19999A
+								if t0 ~= t1 then
+									t0 = 46
+									mem64[stack + frame.rc] = t0
+								end
+								t0 = mem32[a1 + 68]
+								movi @t1, 0x3ECCCCCD
+								if t0 ~= t1 then
+									t0 = 46
+									mem64[stack + frame.rc] = t0
+								end
+							end
+						end
+						// Verify bit-exact IBMs (all 32 f32s = 128 bytes)
+						t0 = mem64[stack + frame.rc]
+						if t0 == 0 then
+							a0 = mem64[idx + abi0.MeshExtra.ibms]
+							if a0 == 0 then
+								t0 = 47
+								mem64[stack + frame.rc] = t0
+							else
+								addr @a1, g_skin_ibms
+								a2 = 128
+								invoke mem.eq
+								if r0 ~= 1 then
+									t0 = 48
+									mem64[stack + frame.rc] = t0
+								end
+							end
+						end
+						// Verify bone names "root\0" and "tip\0"
+						t0 = mem64[stack + frame.rc]
+						if t0 == 0 then
+							a0 = mem64[idx + abi0.MeshExtra.bone_names]
+							if a0 == 0 then
+								t0 = 49
+								mem64[stack + frame.rc] = t0
+							else
+								addr @a1, s_bone_root
+								a2 = 5
+								invoke mem.eq
+								if r0 ~= 1 then
+									t0 = 50
+									mem64[stack + frame.rc] = t0
+								end
+								a0 = mem64[idx + abi0.MeshExtra.bone_names]
+								a0 += 32
+								addr @a1, s_bone_tip
+								a2 = 4
+								invoke mem.eq
+								if r0 ~= 1 then
+									t0 = 51
+									mem64[stack + frame.rc] = t0
+								end
+							end
+						end
+						// Verify joint_map initialized to -1
+						t0 = mem64[stack + frame.rc]
+						if t0 == 0 then
+							a0 = mem64[idx + abi0.MeshExtra.joint_map]
+							if a0 == 0 then
+								t0 = 52
+								mem64[stack + frame.rc] = t0
+							else
+								t0 = mem32[a0 + 0]
+								movi @t1, 0xFFFFFFFF
+								if t0 ~= t1 then
+									t0 = 53
+									mem64[stack + frame.rc] = t0
+								end
+								t0 = mem32[a0 + 4]
+								if t0 ~= t1 then
+									t0 = 53
+									mem64[stack + frame.rc] = t0
+								end
+							end
+						end
+						a0 = rtm
+						invoke em.free
+					end
+				end
+
+				// Detach static BSS g_skin_extra from ma before em.free
+				t0 = 0
+				mem64[ma + abi0.EditMesh.name_off] = t0
+				t0 = mem32[ma + abi0.EditMesh.flags]
+				t0 &= ~abi0.MESH_FLAG_HAS_EXTRA
+				mem32[ma + abi0.EditMesh.flags] = t0:32
+			end
+
 			a0 = ma
 			invoke em.free
 
@@ -552,7 +860,9 @@ rx_end:
 
 ro_start:
 s_model_path: byte "assets/model.mexb", 0
-s_pass:       byte "PASS: test_mex_tex_spk (MEX1 .mexb + REGI_ERR_CAP, MEX1 .mex text, TEX1 17x11 NPOT + textureless=1, SPK1 bundle extract)\n"
+s_bone_root:  byte "root", 0
+s_bone_tip:   byte "tip", 0
+s_pass:       byte "PASS: test_mex_tex_spk (MEX1 .mexb + REGI_ERR_CAP, MEX1 .mex text, TEX1 17x11 NPOT + textureless=1, SPK1 bundle extract, MEX1 skeletal VSKIN+SKEL IBMs/names)\n"
 s_pass_end:
 
 emit crc32c.rodata
@@ -568,6 +878,12 @@ g_thread_ctx:  reserve abi0.ThreadContext, align=64
 g_box:         reserve abi0.EditMesh, align=8
 g_rt_mexb:     reserve abi0.EditMesh, align=8
 g_rt_mext:     reserve abi0.EditMesh, align=8
+g_rt_skin:     reserve abi0.EditMesh, align=8
+g_skin_extra:  reserve abi0.MeshExtra, align=16
+g_skin_joints: reserve u16[32], align=16
+g_skin_weights: reserve u32[32], align=16
+g_skin_ibms:   reserve u32[32], align=16
+g_skin_names:  reserve u8[64], align=16
 g_mesh_arr:    reserve u64[4], align=8
 g_bb:          reserve bb.ByteBuf, align=8
 g_small_bb:    reserve bb.ByteBuf, align=8

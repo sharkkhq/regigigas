@@ -118,6 +118,8 @@ struct ExportState
     vskin_sz:          usize
     skel_p:            *u8
     skel_sz:           usize
+    skel_ext_p:        *u8
+    skel_ext_sz:       usize
     seam_p:            *u8
     seam_sz:           usize
     v2l_p:             *u8
@@ -141,15 +143,19 @@ struct ExportState
     total_v:           u64
     total_t:           u64
     seam_cap:          u64
+    skel_ibms_p:       u64
     skel_bone_names_p: u64
     inv_scale:         f64
     mats_len:          usize
+    skel_ext_len:      usize
     skin_stride:       usize
     vchunk_count:      u32
     meshlet_count:     u32
     total_mverts:      u32
     total_mtris:       u32
     max_joints:        u32
+    skel_ibms_jcnt:    u32
+    skel_names_jcnt:   u32
     grid_exp:          i32
     scale_f32:         f32
     scene_radius:      f32
@@ -474,6 +480,7 @@ function free_export_state(st: *ExportState)
     if st.norm_p ~= (0 as *u8) then _rc = vm.free(st.norm_p, st.norm_sz) end
     if st.vskin_p ~= (0 as *u8) then _rc = vm.free(st.vskin_p, st.vskin_sz) end
     if st.skel_p ~= (0 as *u8) then _rc = vm.free(st.skel_p, st.skel_sz) end
+    if st.skel_ext_p ~= (0 as *u8) then _rc = vm.free(st.skel_ext_p, st.skel_ext_sz) end
     if st.seam_p ~= (0 as *u8) then _rc = vm.free(st.seam_p, st.seam_sz) end
     if st.v2l_p ~= (0 as *u8) then _rc = vm.free(st.v2l_p, st.v2l_sz) end
     if st.mverts_p ~= (0 as *u8) then _rc = vm.free(st.mverts_p, st.mverts_sz) end
@@ -575,8 +582,13 @@ function exp_scan_scene(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64
                 if ex.joint_count > st.max_joints then
                     st.max_joints = ex.joint_count
                 end
-                if st.skel_bone_names_p == 0 and ex.bone_names ~= 0 then
+                if ex.ibms ~= 0 and (st.skel_ibms_p == 0 or ex.joint_count > st.skel_ibms_jcnt) then
+                    st.skel_ibms_p = ex.ibms
+                    st.skel_ibms_jcnt = ex.joint_count
+                end
+                if ex.bone_names ~= 0 and (st.skel_bone_names_p == 0 or ex.joint_count > st.skel_names_jcnt) then
                     st.skel_bone_names_p = ex.bone_names
+                    st.skel_names_jcnt = ex.joint_count
                 end
             end
         end
@@ -922,7 +934,7 @@ function exp_mark_seam_splits(st: *ExportState)
     end
 end
 
-function exp_build_vattr_and_skel(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64)
+function exp_build_vattr_and_skel(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64): i64
     local _p: *u8 = 0 as *u8
     local norms: *const f64 = st.norm_p as *const f64
     local m: RegiEditMesh
@@ -971,8 +983,9 @@ function exp_build_vattr_and_skel(st: *ExportState, meshes_ptr: *const u8, mesh_
     end
 
     if st.is_skinned then
+        local jcnt: u32 = st.max_joints
         local bi: u32 = 0
-        while bi < st.max_joints do
+        while bi < jcnt do
             local b: mex.MexBone
             _p = smem.zero((&b) as *u8, sizeof(mex.MexBone))
             b.parent_idx = -1
@@ -980,22 +993,76 @@ function exp_build_vattr_and_skel(st: *ExportState, meshes_ptr: *const u8, mesh_
             b.bind_s[0] = 1.0
             b.bind_s[1] = 1.0
             b.bind_s[2] = 1.0
-            if st.skel_bone_names_p ~= 0 then
-                local nptr: *const u8 = ((st.skel_bone_names_p as usize) + (bi as usize) * 32) as *const u8
-                local nlen: usize = 0
-                while nlen < 32 and nptr[nlen] ~= 0 do
-                    nlen += 1
-                end
-                local dig: [32]u8
-                blake3.hash(nptr, nlen, &dig[0], 32)
-                _p = smem.copy((&b.name_hash) as *u8, &dig[0], 4)
-            else
-                b.name_hash = bi
-            end
             _p = smem.copy(((st.skel_p as usize) + (bi as usize) * sizeof(mex.MexBone)) as *u8, (&b) as *const u8, sizeof(mex.MexBone))
             bi += 1
         end
+
+        local ibms_tmp_p: *u8 = 0 as *u8
+        local ibms_tmp_sz: usize = 0
+        local ibms_src: *const f32 = st.skel_ibms_p as *const f32
+        if st.skel_ibms_p == 0 or st.skel_ibms_jcnt < jcnt then
+            ibms_tmp_p = alloc_zero_buf((jcnt as usize) * 64, &ibms_tmp_sz)
+            if ibms_tmp_p == (0 as *u8) then
+                return REGI_ERR_OOM
+            end
+            local ibm_f: *f32 = ibms_tmp_p as *f32
+            bi = 0
+            while bi < jcnt do
+                local off16: usize = (bi as usize) * 16
+                ibm_f[off16 + 0] = 1.0
+                ibm_f[off16 + 5] = 1.0
+                ibm_f[off16 + 10] = 1.0
+                ibm_f[off16 + 15] = 1.0
+                bi += 1
+            end
+            if st.skel_ibms_p ~= 0 and st.skel_ibms_jcnt > 0 then
+                _p = smem.copy(ibms_tmp_p, st.skel_ibms_p as *const u8, (st.skel_ibms_jcnt as usize) * 64)
+            end
+            ibms_src = ibms_tmp_p as *const f32
+        end
+
+        local names_tmp_p: *u8 = 0 as *u8
+        local names_tmp_sz: usize = 0
+        local names_src: *const u8 = st.skel_bone_names_p as *const u8
+        if st.skel_bone_names_p == 0 or st.skel_names_jcnt < jcnt then
+            names_tmp_p = alloc_zero_buf((jcnt as usize) * 32, &names_tmp_sz)
+            if names_tmp_p == (0 as *u8) then
+                if ibms_tmp_p ~= (0 as *u8) then
+                    local _f0: i64 = vm.free(ibms_tmp_p, ibms_tmp_sz)
+                end
+                return REGI_ERR_OOM
+            end
+            if st.skel_bone_names_p ~= 0 and st.skel_names_jcnt > 0 then
+                _p = smem.copy(names_tmp_p, st.skel_bone_names_p as *const u8, (st.skel_names_jcnt as usize) * 32)
+            end
+            names_src = names_tmp_p as *const u8
+        end
+
+        local ext_cap: usize = (jcnt as usize) * 161
+        st.skel_ext_p = alloc_zero_buf(ext_cap, &st.skel_ext_sz)
+        if st.skel_ext_p == (0 as *u8) then
+            if ibms_tmp_p ~= (0 as *u8) then local _f1: i64 = vm.free(ibms_tmp_p, ibms_tmp_sz) end
+            if names_tmp_p ~= (0 as *u8) then local _f2: i64 = vm.free(names_tmp_p, names_tmp_sz) end
+            return REGI_ERR_OOM
+        end
+
+        local inp: mex.MexSkelExtInput
+        inp.bones = st.skel_p as *const mex.MexBone
+        inp.ibms_f32 = ibms_src
+        inp.names_flat = names_src
+        inp.name_stride = 32
+        inp.bone_count = jcnt
+        inp.pad0 = 0
+
+        local ext_len, ext_rc = mex.mex_skel_build_extended(&inp, st.skel_ext_p, st.skel_ext_sz)
+        if ibms_tmp_p ~= (0 as *u8) then local _f3: i64 = vm.free(ibms_tmp_p, ibms_tmp_sz) end
+        if names_tmp_p ~= (0 as *u8) then local _f4: i64 = vm.free(names_tmp_p, names_tmp_sz) end
+        if ext_rc ~= mex.MEX_OK then
+            return REGI_ERR_INVAL
+        end
+        st.skel_ext_len = ext_len
     end
+    return REGI_OK
 end
 
 function exp_flush_meshlet(st: *ExportState, cur_verts: *const u32, cur_tris: *const u8, mlt_vc: u32, mlt_tc: u32, part_idx: u32)
@@ -1287,7 +1354,11 @@ export function export_mexb(meshes_ptr: *const u8, mesh_count: u64, out_bb: *u8)
         exp_mark_seam_splits(&st)
     end
 
-    exp_build_vattr_and_skel(&st, meshes_ptr, mesh_count)
+    rc = exp_build_vattr_and_skel(&st, meshes_ptr, mesh_count)
+    if rc ~= REGI_OK then
+        free_export_state(&st)
+        return rc
+    end
 
     rc = exp_build_meshlets(&st, meshes_ptr, mesh_count)
     if rc ~= REGI_OK then
@@ -1410,9 +1481,9 @@ export function export_mexb(meshes_ptr: *const u8, mesh_count: u64, out_bb: *u8)
 
     if st.is_skinned then
         bs.kind = mex.MEX_SEC_SKEL
-        bs.flags = 0
-        bs.data = st.skel_p
-        bs.byte_len = (st.max_joints as u64) * (sizeof(mex.MexBone) as u64)
+        bs.flags = mex.MEX_SEC_F_SKEL_HAS_IBMS_NAMES
+        bs.data = st.skel_ext_p
+        bs.byte_len = st.skel_ext_len as u64
         bs.elem_count = st.max_joints
         bs.elem_stride = sizeof(mex.MexBone) as u32
         _p = smem.copy(((&secs[0] as usize) + (sec_cnt as usize) * sizeof(mex.MexBuildSection)) as *u8, (&bs) as *const u8, sizeof(mex.MexBuildSection))
@@ -1832,6 +1903,189 @@ end
 // 3. import_mexb(data, len, out_mesh) -> i64
 // ============================================================================
 
+struct ImportExtraArgs
+    data:       *const u8
+    em:         *RegiEditMesh
+    sec_vattr:  *const mex.MexSectionDesc
+    sec_vskin:  *const mex.MexSectionDesc
+    sec_skel:   *const mex.MexSectionDesc
+    vcap:       u64
+    vcount:     u32
+    jcnt:       u32
+    has_vattr:  bool
+    is_skinned: bool
+end
+
+function imp_build_mesh_extra(a: *const ImportExtraArgs): i64
+    local data: *const u8 = a.data
+    local em: *RegiEditMesh = a.em
+    local vcount: u32 = a.vcount
+    local vcap: u64 = a.vcap
+    local has_vattr: bool = a.has_vattr
+    local sec_vattr: *const mex.MexSectionDesc = a.sec_vattr
+    local is_skinned: bool = a.is_skinned
+    local jcnt: u32 = a.jcnt
+    local sec_vskin: *const mex.MexSectionDesc = a.sec_vskin
+    local sec_skel: *const mex.MexSectionDesc = a.sec_skel
+    local _p: *u8 = 0 as *u8
+    local uv_bytes: u64 = vcap * 8
+    local need_bytes: u64 = 288 + uv_bytes
+    local rest_bytes: u64 = 0
+    if is_skinned then
+        rest_bytes = align16_u64(vcap * 12)
+        need_bytes += rest_bytes + vcap * 8 + vcap * 16
+        need_bytes += (jcnt as u64) * 64 + (jcnt as u64) * 32 + (jcnt as u64) * 128 + (jcnt as u64) * 4
+    end
+
+    local ex_sz: usize = 0
+    local ex_p: *u8 = alloc_zero_buf(need_bytes as usize, &ex_sz)
+    if ex_p == (0 as *u8) then
+        return REGI_ERR_OOM
+    end
+
+    local ex: RegiMeshExtra
+    _p = smem.zero((&ex) as *u8, sizeof(RegiMeshExtra))
+    ex.skin_map_p = ex_p as u64
+    ex.skin_map_size = ex_sz as u64
+    ex.vert_count = vcount
+    ex.joint_count = jcnt
+    ex.attach_bone_idx = -1
+
+    local cur: u64 = (ex_p as u64) + 288
+    ex.uv_u = cur
+    cur += vcap * 4
+    ex.uv_v = cur
+    cur += vcap * 4
+
+    if is_skinned then
+        ex.rest_xyz = cur
+        cur += rest_bytes
+        ex.joints = cur
+        cur += vcap * 8
+        ex.weights = cur
+        cur += vcap * 16
+        ex.ibms = cur
+        cur += (jcnt as u64) * 64
+        ex.bone_names = cur
+        cur += (jcnt as u64) * 32
+        ex.world_mats = cur
+        cur += (jcnt as u64) * 128
+        ex.joint_map = cur
+    end
+
+    _p = smem.copy(ex_p, (&ex) as *const u8, sizeof(RegiMeshExtra))
+
+    if has_vattr then
+        local uv_u_dst: *f32 = ex.uv_u as *f32
+        local uv_v_dst: *f32 = ex.uv_v as *f32
+        local vi: u32 = 0
+        while vi < vcount do
+            local va: mex.MexVattr
+            _p = smem.copy((&va) as *u8, ((data as usize) + (sec_vattr.byte_off as usize) + (vi as usize) * sizeof(mex.MexVattr)) as *const u8, sizeof(mex.MexVattr))
+            uv_u_dst[vi] = f16_to_f32((va.uv0_f16x2 & 0xFFFF) as u16)
+            uv_v_dst[vi] = f16_to_f32((va.uv0_f16x2 >> 16) as u16)
+            vi += 1
+        end
+    end
+
+    if is_skinned then
+        // Populate glTF Y-up rest_xyz from Regigigas Z-up EditMesh verts:
+        // import_glb.asm: (x_z, y_z, z_z) = (x_y, -z_y, y_y) -> inverse: (x_y, y_y, z_y) = (x_z, z_z, -y_z)
+        local vx: *const f64 = em.verts_x as *const f64
+        local vy: *const f64 = em.verts_y as *const f64
+        local vz: *const f64 = em.verts_z as *const f64
+        local rest_dst: *f32 = ex.rest_xyz as *f32
+        local j_dst: *u16 = ex.joints as *u16
+        local w_dst: *f32 = ex.weights as *f32
+
+        local vskin_base: usize = (data as usize) + (sec_vskin.byte_off as usize)
+        local vskin_len: u64 = sec_vskin.byte_len
+        local is_4wide: bool = (sec_vskin.flags & mex.MEX_SEC_F_SKIN_4WIDE) ~= 0
+        local is_2bone: bool = (sec_vskin.flags & mex.MEX_SEC_F_SKIN_2BONE) ~= 0
+
+        local vi: u32 = 0
+        while vi < vcount do
+            local r3: usize = (vi as usize) * 3
+            rest_dst[r3 + 0] = vx[vi] as f32
+            rest_dst[r3 + 1] = vz[vi] as f32
+            rest_dst[r3 + 2] = (-vy[vi]) as f32
+
+            local j4: usize = (vi as usize) * 4
+            if is_4wide then
+                if ((vi as u64) + 1) * 16 <= vskin_len then
+                    local skw: mex.MexSkin4Wide
+                    _p = smem.copy((&skw) as *u8, (vskin_base + (vi as usize) * 16) as *const u8, 16)
+                    j_dst[j4 + 0] = (skw.joints_01 & 0xFFFF) as u16
+                    j_dst[j4 + 1] = ((skw.joints_01 >> 16) & 0xFFFF) as u16
+                    j_dst[j4 + 2] = (skw.joints_23 & 0xFFFF) as u16
+                    j_dst[j4 + 3] = ((skw.joints_23 >> 16) & 0xFFFF) as u16
+                    w_dst[j4 + 0] = ((skw.weights_01 & 0xFFFF) as f32) / 65535.0
+                    w_dst[j4 + 1] = (((skw.weights_01 >> 16) & 0xFFFF) as f32) / 65535.0
+                    w_dst[j4 + 2] = ((skw.weights_23 & 0xFFFF) as f32) / 65535.0
+                    w_dst[j4 + 3] = (((skw.weights_23 >> 16) & 0xFFFF) as f32) / 65535.0
+                end
+            elseif is_2bone then
+                if ((vi as u64) + 1) * 8 <= vskin_len then
+                    local sk2: mex.MexSkin2Bone
+                    _p = smem.copy((&sk2) as *u8, (vskin_base + (vi as usize) * 8) as *const u8, 8)
+                    j_dst[j4 + 0] = (sk2.joints_u16x2 & 0xFFFF) as u16
+                    j_dst[j4 + 1] = ((sk2.joints_u16x2 >> 16) & 0xFFFF) as u16
+                    j_dst[j4 + 2] = 0
+                    j_dst[j4 + 3] = 0
+                    w_dst[j4 + 0] = ((sk2.weights_u16x2 & 0xFFFF) as f32) / 65535.0
+                    w_dst[j4 + 1] = (((sk2.weights_u16x2 >> 16) & 0xFFFF) as f32) / 65535.0
+                    w_dst[j4 + 2] = 0.0
+                    w_dst[j4 + 3] = 0.0
+                end
+            else
+                if ((vi as u64) + 1) * 8 <= vskin_len then
+                    local skc: mex.MexSkin4Compact
+                    _p = smem.copy((&skc) as *u8, (vskin_base + (vi as usize) * 8) as *const u8, 8)
+                    j_dst[j4 + 0] = (skc.joints_u8x4 & 0xFF) as u16
+                    j_dst[j4 + 1] = ((skc.joints_u8x4 >> 8) & 0xFF) as u16
+                    j_dst[j4 + 2] = ((skc.joints_u8x4 >> 16) & 0xFF) as u16
+                    j_dst[j4 + 3] = ((skc.joints_u8x4 >> 24) & 0xFF) as u16
+                    w_dst[j4 + 0] = ((skc.weights_u8x4 & 0xFF) as f32) / 255.0
+                    w_dst[j4 + 1] = (((skc.weights_u8x4 >> 8) & 0xFF) as f32) / 255.0
+                    w_dst[j4 + 2] = (((skc.weights_u8x4 >> 16) & 0xFF) as f32) / 255.0
+                    w_dst[j4 + 3] = (((skc.weights_u8x4 >> 24) & 0xFF) as f32) / 255.0
+                end
+            end
+            vi += 1
+        end
+
+        // Restore IBMs & UTF-8 bone names (or identity 4x4 fallback), and initialize joint_map[j] = -1
+        local skel_ptr: *const u8 = ((data as usize) + (sec_skel.byte_off as usize)) as *const u8
+        local has_ext_skel: bool = (sec_skel.flags & mex.MEX_SEC_F_SKEL_HAS_IBMS_NAMES) ~= 0
+        local jmap_dst: *i32 = ex.joint_map as *i32
+
+        local bi: u32 = 0
+        while bi < jcnt do
+            jmap_dst[bi] = -1
+            local ibm_slot: *f32 = ((ex.ibms as usize) + (bi as usize) * 64) as *f32
+            local got_ibm: bool = false
+            if has_ext_skel then
+                if mex.mex_skel_read_ibm(skel_ptr, sec_skel, bi, ibm_slot) == mex.MEX_OK then
+                    got_ibm = true
+                end
+                local name_slot: *u8 = ((ex.bone_names as usize) + (bi as usize) * 32) as *u8
+                local _nlen, _nrc = mex.mex_skel_read_name(skel_ptr, sec_skel, bi, name_slot, 32)
+            end
+            if not got_ibm then
+                ibm_slot[0] = 1.0
+                ibm_slot[5] = 1.0
+                ibm_slot[10] = 1.0
+                ibm_slot[15] = 1.0
+            end
+            bi += 1
+        end
+    end
+
+    em.name_off = ex_p as u64
+    em.flags |= MESH_FLAG_HAS_EXTRA
+    return REGI_OK
+end
+
 export function import_mexb(data: *const u8, len: usize, out_mesh: *u8): i64
     if data == (0 as *const u8) or len < sizeof(mex.MexHeader) or out_mesh == (0 as *u8) then
         return REGI_ERR_INVAL
@@ -1859,18 +2113,22 @@ export function import_mexb(data: *const u8, len: usize, out_mesh: *u8): i64
     local sec_vchunks: mex.MexSectionDesc
     local sec_vpos:    mex.MexSectionDesc
     local sec_vattr:   mex.MexSectionDesc
+    local sec_vskin:   mex.MexSectionDesc
     local sec_mverts:  mex.MexSectionDesc
     local sec_mtris:   mex.MexSectionDesc
     local sec_mdesc:   mex.MexSectionDesc
     local sec_mats:    mex.MexSectionDesc
+    local sec_skel:    mex.MexSectionDesc
 
     local has_vchunks: bool = mex.mex_find_section(data, len, mex.MEX_SEC_VCHUNKS, &sec_vchunks) == mex.MEX_OK
     local has_vpos:    bool = mex.mex_find_section(data, len, mex.MEX_SEC_VPOS, &sec_vpos) == mex.MEX_OK
     local has_vattr:   bool = mex.mex_find_section(data, len, mex.MEX_SEC_VATTR, &sec_vattr) == mex.MEX_OK
+    local has_vskin:   bool = mex.mex_find_section(data, len, mex.MEX_SEC_VSKIN, &sec_vskin) == mex.MEX_OK
     local has_mverts:  bool = mex.mex_find_section(data, len, mex.MEX_SEC_MVERTS, &sec_mverts) == mex.MEX_OK
     local has_mtris:   bool = mex.mex_find_section(data, len, mex.MEX_SEC_MTRIS, &sec_mtris) == mex.MEX_OK
     local has_mdesc:   bool = mex.mex_find_section(data, len, mex.MEX_SEC_MDESC, &sec_mdesc) == mex.MEX_OK
     local has_mats:    bool = mex.mex_find_section(data, len, mex.MEX_SEC_MATS, &sec_mats) == mex.MEX_OK
+    local has_skel:    bool = mex.mex_find_section(data, len, mex.MEX_SEC_SKEL, &sec_skel) == mex.MEX_OK
 
     local vcount: u32 = hdr.vertex_count
     local tcount64: u64 = 0
@@ -2039,36 +2297,29 @@ export function import_mexb(data: *const u8, len: usize, out_mesh: *u8): i64
         end
     end
 
-    if has_vattr and vcount > 0 then
-        local ex_sz: usize = 0
-        local ex_p: *u8 = alloc_zero_buf(288 + (vcap as usize) * 8, &ex_sz)
-        if ex_p == (0 as *u8) then
+    local jcnt: u32 = 0
+    if has_vskin and has_skel and sec_skel.elem_count > 0 then
+        jcnt = sec_skel.elem_count
+    end
+    local is_skinned: bool = (jcnt > 0) and (vcount > 0)
+
+    if (has_vattr or is_skinned) and vcount > 0 then
+        local ea: ImportExtraArgs
+        ea.data = data
+        ea.em = &em
+        ea.sec_vattr = &sec_vattr
+        ea.sec_vskin = &sec_vskin
+        ea.sec_skel = &sec_skel
+        ea.vcap = vcap
+        ea.vcount = vcount
+        ea.jcnt = jcnt
+        ea.has_vattr = has_vattr
+        ea.is_skinned = is_skinned
+        local ex_rc: i64 = imp_build_mesh_extra(&ea)
+        if ex_rc ~= REGI_OK then
             _frc = vm.free(slab_p, slab_sz)
-            return REGI_ERR_OOM
+            return ex_rc
         end
-        local ex: RegiMeshExtra
-        _p = smem.zero((&ex) as *u8, sizeof(RegiMeshExtra))
-        ex.skin_map_p = ex_p as u64
-        ex.skin_map_size = ex_sz as u64
-        ex.vert_count = vcount
-        ex.attach_bone_idx = -1
-        ex.uv_u = (ex_p as u64) + 288
-        ex.uv_v = (ex_p as u64) + 288 + vcap * 4
-        _p = smem.copy(ex_p, (&ex) as *const u8, sizeof(RegiMeshExtra))
-
-        local uv_u_dst: *f32 = ex.uv_u as *f32
-        local uv_v_dst: *f32 = ex.uv_v as *f32
-        local vi: u32 = 0
-        while vi < vcount do
-            local va: mex.MexVattr
-            _p = smem.copy((&va) as *u8, ((data as usize) + (sec_vattr.byte_off as usize) + (vi as usize) * sizeof(mex.MexVattr)) as *const u8, sizeof(mex.MexVattr))
-            uv_u_dst[vi] = f16_to_f32((va.uv0_f16x2 & 0xFFFF) as u16)
-            uv_v_dst[vi] = f16_to_f32((va.uv0_f16x2 >> 16) as u16)
-            vi += 1
-        end
-
-        em.name_off = ex_p as u64
-        em.flags |= MESH_FLAG_HAS_EXTRA
     end
 
     _p = smem.copy(out_mesh, (&em) as *const u8, sizeof(RegiEditMesh))
