@@ -8,6 +8,7 @@ TARGET ?= sysv_x64
 endif
 
 CHECK_TARGETS ?= sysv_x64,aapcs64
+SAPPHIRE_OPT  ?= --opt max
 
 SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/store.asm \
            src/l2_core/eval_graph.asm src/l2_core/edit_mesh.asm src/l2_core/csg.asm src/l2_core/brick_tree.asm \
@@ -49,7 +50,7 @@ ASM_CHECK_TARGETS += check-$(1)
 
 tests/bin/$(basename $(notdir $(2))): $(2) $$(SRC_ALL) $(3) | tests/bin
 	$$(SAPPHIRE) check --target $$(CHECK_TARGETS) --contracts --lint --fmt $(2)
-	$$(SAPPHIRE) build --target $$(TARGET) --prune $(2) -o $$@
+	$$(SAPPHIRE) build --target $$(TARGET) --prune $$(SAPPHIRE_OPT) $(2) -o $$@
 	$$(call VERIFY_WX,$$@)
 
 .PHONY: $(1) check-$(1)
@@ -72,7 +73,7 @@ tests/bench_zone_core.asm: tests/bench_zone_core.hydro src/l6_io/codec_mex.asm s
 
 tests/bin/bench_zone_stream: tests/bench_zone_stream.asm tests/bench_zone_core.asm $(SRC_ALL) | tests/bin
 	$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt tests/bench_zone_stream.asm
-	$(SAPPHIRE) build --target $(TARGET) --prune tests/bench_zone_stream.asm -o $@
+	$(SAPPHIRE) build --target $(TARGET) --prune $(SAPPHIRE_OPT) tests/bench_zone_stream.asm -o $@
 	$(call VERIFY_WX,$@)
 
 bench-zone-stream: tests/bin/bench_zone_stream
@@ -87,7 +88,7 @@ src/l6_io/codec_spk.asm: src/l6_io/codec_spk.hydro src/l6_io/codec_tex.asm
 	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
 
 regigigas: $(SRC_ALL)
-	$(SAPPHIRE) build --target $(TARGET) --prune src/main.asm -o $@.tmp
+	$(SAPPHIRE) build --target $(TARGET) --prune $(SAPPHIRE_OPT) src/main.asm -o $@.tmp
 	$(call VERIFY_WX,$@.tmp)
 	mv -f $@.tmp $@
 
