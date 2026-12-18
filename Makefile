@@ -138,6 +138,7 @@ $(eval $(call ASM_TEST,test-wal,tests/test_wal_hardening.asm))
 $(eval $(call ASM_TEST,test-preview-events,tests/test_preview_events.asm))
 $(eval $(call ASM_TEST,test-codec-cad,tests/test_codec_cad.asm))
 $(eval $(call ASM_TEST,test-mex-tex-spk,tests/test_mex_tex_spk.asm))
+$(eval $(call ASM_TEST,test-bifrost-studio,tests/test_bifrost_studio.asm,src/l4_render/bifrost_studio.asm))
 
 check-main:
 	$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt src/main.asm
