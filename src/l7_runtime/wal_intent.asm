@@ -72,7 +72,7 @@ contract bomb_guard_zlib_inflate
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 512
+	stack_max 640
 	stack_net 0
 end
 

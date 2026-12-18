@@ -5632,7 +5632,7 @@ run_stdio:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(br: u8[48], resp_p: u64, lbuf_p: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(br: u8[48], resp_p: u64, lbuf_p: u64, drain_rc: i64), align 16
 			let srv @ abi.s0, brp @ abi.s1, rbufp @ abi.s2
 			srv = a0
 			addr_stack @brp, frame.br
@@ -5670,12 +5670,13 @@ run_stdio:
 							invoke io.reader_read_line
 							t0 = -sys.ENOSPC
 						end
-						t0 = r0
+						mem64[stack + frame.drain_rc] = r0
 						a0 = 1
 						addr @a1, s_rpc_err_toolarge
 						addr @a2, s_rpc_err_toolarge_end
 						a2 -= a1
 						invoke linux.write_all
+						t0 = mem64[stack + frame.drain_rc]
 						if t0 <=s 0 then
 							break
 						end

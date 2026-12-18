@@ -3311,7 +3311,7 @@ _eval_atom:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(neg: u64, val: u64, uk: u64, idp: u64, idl: u64, bad_suf: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(neg: u64, val: u64, uk: u64, idp: u64, idl: u64, bad_suf: u64, found: u64), align 16
 			let sess @ abi.s0, cur @ abi.s1, src @ abi.s2, pos @ abi.s3, len @ abi.s4
 			sess = a0
 			cur = a1
@@ -3516,10 +3516,12 @@ _eval_atom:
 									t0 = UNIT_NONE
 									mem64[stack + frame.uk] = t0
 									t0 = 1
+									mem64[stack + frame.found] = t0
 								else
 									pos = 0
 									len = mem32[sess + EvalSession.var_count]
 									t0 = 0
+									mem64[stack + frame.found] = t0
 									while pos <u len do
 										// var offset = pos * 48 (32 + 16)
 										a0 = pos
@@ -3547,12 +3549,14 @@ _eval_atom:
 												a0 = mem64[a0 + EvalVar.val_f64]
 												mem64[stack + frame.val] = a0
 												t0 = 1
+												mem64[stack + frame.found] = t0
 												break
 											end
 										end
 										pos += 1
 									end
 								end
+								t0 = mem64[stack + frame.found]
 								if t0 == 0 then
 									r0 = 0
 									r1 = abi0.REGI_ERR_INVAL
@@ -5082,7 +5086,7 @@ _eval_find_mesh:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_rev: u8[128]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_rev: u8[128], idx: u64), align 16
 			let sess @ abi.s0, tx @ abi.s1, nptr @ abi.s2, nlen @ abi.s3, found @ abi.s4
 			sess = a0
 			tx = a1
@@ -5092,6 +5096,7 @@ _eval_find_mesh:
 
 			// 1. Check transaction-local meshes (_tmp, etc.)
 			t0 = 0
+			mem64[stack + frame.idx] = t0
 			t1 = mem32[sess + EvalSession.local_count]
 			while t0 <u t1 do
 				a0 = t0
@@ -5107,6 +5112,7 @@ _eval_find_mesh:
 					a2 = nlen
 					invoke mem.eq
 					if r0 ~= 0 then
+						t0 = mem64[stack + frame.idx]
 						a0 = t0
 						a0 <<= 5
 						a1 = t0
@@ -5118,7 +5124,9 @@ _eval_find_mesh:
 						break
 					end
 				end
+				t0 = mem64[stack + frame.idx]
 				t0 += 1
+				mem64[stack + frame.idx] = t0
 				t1 = mem32[sess + EvalSession.local_count]
 			end
 
@@ -15026,15 +15034,18 @@ _cur_consume_char:
 			invoke _cur_skip_ws
 			t0 = mem64[curp + EvalCur.pos]
 			t1 = mem64[curp + EvalCur.len]
-			r0 = 0
 			if t0 <u t1 then
-				a0 = mem64[curp + EvalCur.src]
-				a1 = mem8[a0 + t0]
-				if a1 == chr then
+				t1 = mem64[curp + EvalCur.src]
+				t1 = mem8[t1 + t0]
+				if t1 == chr then
 					t0 += 1
 					mem64[curp + EvalCur.pos] = t0
 					r0 = 1
+				else
+					r0 = 0
 				end
+			else
+				r0 = 0
 			end
 		end
 		ret
@@ -15047,36 +15058,43 @@ _cur_scan_str:
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, align 16
-			let curp @ abi.s0, start_p @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			let curp @ abi.s0, start_p @ abi.s1, src @ abi.s2
 			curp = a0
 			invoke _cur_skip_ws
+			src = mem64[curp + EvalCur.src]
 			t0 = mem64[curp + EvalCur.pos]
 			t1 = mem64[curp + EvalCur.len]
-			r0 = 0
-			r1 = 0
 			if t0 <u t1 then
-				a0 = mem64[curp + EvalCur.src]
-				a1 = mem8[a0 + t0]
-				if a1 == '"' then
+				a0 = mem8[src + t0]
+				if a0 == '"' then
 					t0 += 1
 					start_p = t0
 					while t0 <u t1 do
-						a1 = mem8[a0 + t0]
-						if a1 == '"' then
+						a0 = mem8[src + t0]
+						if a0 == '"' then
 							break
 						end
 						t0 += 1
 					end
 					if t0 <u t1 then
-						r0 := a0
+						r0 = src
 						r0 += start_p
 						r1 = t0
 						r1 -= start_p
 						t0 += 1
 						mem64[curp + EvalCur.pos] = t0
+					else
+						r0 = 0
+						r1 = 0
 					end
+				else
+					r0 = 0
+					r1 = 0
 				end
+			else
+				r0 = 0
+				r1 = 0
 			end
 		end
 		ret
