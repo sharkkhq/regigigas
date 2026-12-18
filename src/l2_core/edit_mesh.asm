@@ -3922,11 +3922,11 @@ compute_aabb:
 					tmp = mem64[a0 + t1]
 					a0 = mem64[inv + abi0.MeshInvariants.bbox_min_x]
 					a1 = tmp
-					invoke fm.min
+					r0 = f64_min(a0, a1)
 					mem64[inv + abi0.MeshInvariants.bbox_min_x] = r0
 					a0 = mem64[inv + abi0.MeshInvariants.bbox_max_x]
 					a1 = tmp
-					invoke fm.max
+					r0 = f64_max(a0, a1)
 					mem64[inv + abi0.MeshInvariants.bbox_max_x] = r0
 
 					t1 = i
@@ -3935,11 +3935,11 @@ compute_aabb:
 					tmp = mem64[a0 + t1]
 					a0 = mem64[inv + abi0.MeshInvariants.bbox_min_y]
 					a1 = tmp
-					invoke fm.min
+					r0 = f64_min(a0, a1)
 					mem64[inv + abi0.MeshInvariants.bbox_min_y] = r0
 					a0 = mem64[inv + abi0.MeshInvariants.bbox_max_y]
 					a1 = tmp
-					invoke fm.max
+					r0 = f64_max(a0, a1)
 					mem64[inv + abi0.MeshInvariants.bbox_max_y] = r0
 
 					t1 = i
@@ -3948,11 +3948,11 @@ compute_aabb:
 					tmp = mem64[a0 + t1]
 					a0 = mem64[inv + abi0.MeshInvariants.bbox_min_z]
 					a1 = tmp
-					invoke fm.min
+					r0 = f64_min(a0, a1)
 					mem64[inv + abi0.MeshInvariants.bbox_min_z] = r0
 					a0 = mem64[inv + abi0.MeshInvariants.bbox_max_z]
 					a1 = tmp
-					invoke fm.max
+					r0 = f64_max(a0, a1)
 					mem64[inv + abi0.MeshInvariants.bbox_max_z] = r0
 
 					i += 1
@@ -5093,7 +5093,7 @@ check_contact:
 			r0 = f64_sub(a0, a1)
 			a1 = r0
 			a0 = mem64[stack + frame.gx]
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			mem64[stack + frame.gx] = r0
 
 			// gap_y
@@ -5106,7 +5106,7 @@ check_contact:
 			r0 = f64_sub(a0, a1)
 			a1 = r0
 			a0 = mem64[stack + frame.gy]
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			mem64[stack + frame.gy] = r0
 
 			// gap_z
@@ -5119,16 +5119,16 @@ check_contact:
 			r0 = f64_sub(a0, a1)
 			a1 = r0
 			a0 = mem64[stack + frame.gz]
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			mem64[stack + frame.gz] = r0
 
 			// signed_gap = max(gx, gy, gz)
 			a0 = mem64[stack + frame.gx]
 			a1 = mem64[stack + frame.gy]
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			a1 = mem64[stack + frame.gz]
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			gap = r0
 
 			a0 = gap
@@ -5234,10 +5234,10 @@ _aabb_dist_sq:
 			r0 = f64_sub(a0, a1)
 			a1 = r0
 			a0 = g
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			a1 = a0
 			r0 = f64_mul(a0, a1)
@@ -5253,10 +5253,10 @@ _aabb_dist_sq:
 			r0 = f64_sub(a0, a1)
 			a1 = r0
 			a0 = g
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			a1 = a0
 			r0 = f64_mul(a0, a1)
@@ -5275,10 +5275,10 @@ _aabb_dist_sq:
 			r0 = f64_sub(a0, a1)
 			a1 = r0
 			a0 = g
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			a1 = a0
 			r0 = f64_mul(a0, a1)
@@ -5750,10 +5750,10 @@ _seg_seg_dist_sq:
 					r0 = f64_div(a0, a1)
 					a0 := r0
 					a1 = 0
-					invoke fm.max
+					r0 = f64_max(a0, a1)
 					a0 := r0
 					movi @a1, fm.F64_ONE
-					invoke fm.min
+					r0 = f64_min(a0, a1)
 					mem64[stack + frame.pt] = r0
 				end
 			else
@@ -5776,10 +5776,10 @@ _seg_seg_dist_sq:
 					r0 = f64_div(a0, a1)
 					a0 := r0
 					a1 = 0
-					invoke fm.max
+					r0 = f64_max(a0, a1)
 					a0 := r0
 					movi @a1, fm.F64_ONE
-					invoke fm.min
+					r0 = f64_min(a0, a1)
 					mem64[stack + frame.ps] = r0
 				else
 					// General non-degenerate case
@@ -5821,10 +5821,10 @@ _seg_seg_dist_sq:
 						r0 = f64_div(a0, a1)
 						a0 := r0
 						a1 = 0
-						invoke fm.max
+						r0 = f64_max(a0, a1)
 						a0 := r0
 						movi @a1, fm.F64_ONE
-						invoke fm.min
+						r0 = f64_min(a0, a1)
 						mem64[stack + frame.ps] = r0
 					else
 						t0 = 0
@@ -5859,10 +5859,10 @@ _seg_seg_dist_sq:
 						r0 = f64_div(a0, a1)
 						a0 := r0
 						a1 = 0
-						invoke fm.max
+						r0 = f64_max(a0, a1)
 						a0 := r0
 						movi @a1, fm.F64_ONE
-						invoke fm.min
+						r0 = f64_min(a0, a1)
 						mem64[stack + frame.ps] = r0
 					else
 						// Else if t > 1: t = 1, s = clamp((b - c) / a, 0, 1)
@@ -5880,10 +5880,10 @@ _seg_seg_dist_sq:
 							r0 = f64_div(a0, a1)
 							a0 := r0
 							a1 = 0
-							invoke fm.max
+							r0 = f64_max(a0, a1)
 							a0 := r0
 							movi @a1, fm.F64_ONE
-							invoke fm.min
+							r0 = f64_min(a0, a1)
 							mem64[stack + frame.ps] = r0
 						end
 					end
@@ -6244,7 +6244,7 @@ _tri_tri_narrow:
 					invoke _pt_tri_dist_sq
 					a0 := r0
 					a1 = best
-					invoke fm.min
+					r0 = f64_min(a0, a1)
 					best = r0
 
 					t0 = mem64[stack + frame.i]
@@ -6258,7 +6258,7 @@ _tri_tri_narrow:
 					invoke _pt_tri_dist_sq
 					a0 := r0
 					a1 = best
-					invoke fm.min
+					r0 = f64_min(a0, a1)
 					best = r0
 
 					t0 = mem64[stack + frame.i]
@@ -6312,7 +6312,7 @@ _tri_tri_narrow:
 						invoke _seg_seg_dist_sq
 						a0 := r0
 						a1 = best
-						invoke fm.min
+						r0 = f64_min(a0, a1)
 						best = r0
 
 						a0 = mem64[stack + frame.j]
@@ -6742,7 +6742,7 @@ check_contact_meshes:
 
 					a0 = tol
 					movi @a1, F64_1E_9
-					invoke fm.max
+					r0 = f64_max(a0, a1)
 					mem64[stack + frame.eps_p] = r0
 
 					movi @t0, fm.F64_POS_INF
@@ -6789,63 +6789,63 @@ check_contact_meshes:
 							addr_stack @a4, frame.tri_b
 							a0 = mem64[a4]
 							a1 = mem64[a4 + 24]
-							invoke fm.min
+							r0 = f64_min(a0, a1)
 							a0 := r0
 							addr_stack @a4, frame.tri_b
 							a1 = mem64[a4 + 48]
-							invoke fm.min
+							r0 = f64_min(a0, a1)
 							mem64[tmp] = r0
 
 							addr_stack @a4, frame.tri_b
 							a0 = mem64[a4]
 							a1 = mem64[a4 + 24]
-							invoke fm.max
+							r0 = f64_max(a0, a1)
 							a0 := r0
 							addr_stack @a4, frame.tri_b
 							a1 = mem64[a4 + 48]
-							invoke fm.max
+							r0 = f64_max(a0, a1)
 							mem64[tmp + 24] = r0
 
 							// min_y, max_y
 							addr_stack @a4, frame.tri_b
 							a0 = mem64[a4 + 8]
 							a1 = mem64[a4 + 32]
-							invoke fm.min
+							r0 = f64_min(a0, a1)
 							a0 := r0
 							addr_stack @a4, frame.tri_b
 							a1 = mem64[a4 + 56]
-							invoke fm.min
+							r0 = f64_min(a0, a1)
 							mem64[tmp + 8] = r0
 
 							addr_stack @a4, frame.tri_b
 							a0 = mem64[a4 + 8]
 							a1 = mem64[a4 + 32]
-							invoke fm.max
+							r0 = f64_max(a0, a1)
 							a0 := r0
 							addr_stack @a4, frame.tri_b
 							a1 = mem64[a4 + 56]
-							invoke fm.max
+							r0 = f64_max(a0, a1)
 							mem64[tmp + 32] = r0
 
 							// min_z, max_z
 							addr_stack @a4, frame.tri_b
 							a0 = mem64[a4 + 16]
 							a1 = mem64[a4 + 40]
-							invoke fm.min
+							r0 = f64_min(a0, a1)
 							a0 := r0
 							addr_stack @a4, frame.tri_b
 							a1 = mem64[a4 + 64]
-							invoke fm.min
+							r0 = f64_min(a0, a1)
 							mem64[tmp + 16] = r0
 
 							addr_stack @a4, frame.tri_b
 							a0 = mem64[a4 + 16]
 							a1 = mem64[a4 + 40]
-							invoke fm.max
+							r0 = f64_max(a0, a1)
 							a0 := r0
 							addr_stack @a4, frame.tri_b
 							a1 = mem64[a4 + 64]
-							invoke fm.max
+							r0 = f64_max(a0, a1)
 							mem64[tmp + 40] = r0
 
 							t0 = mem64[stack + frame.ib]
@@ -6870,61 +6870,61 @@ check_contact_meshes:
 						addr_stack @a4, frame.tri_a
 						a0 = mem64[a4]
 						a1 = mem64[a4 + 24]
-						invoke fm.min
+						r0 = f64_min(a0, a1)
 						a0 := r0
 						addr_stack @a4, frame.tri_a
 						a1 = mem64[a4 + 48]
-						invoke fm.min
+						r0 = f64_min(a0, a1)
 						mem64[tmp] = r0
 
 						addr_stack @a4, frame.tri_a
 						a0 = mem64[a4]
 						a1 = mem64[a4 + 24]
-						invoke fm.max
+						r0 = f64_max(a0, a1)
 						a0 := r0
 						addr_stack @a4, frame.tri_a
 						a1 = mem64[a4 + 48]
-						invoke fm.max
+						r0 = f64_max(a0, a1)
 						mem64[tmp + 24] = r0
 
 						addr_stack @a4, frame.tri_a
 						a0 = mem64[a4 + 8]
 						a1 = mem64[a4 + 32]
-						invoke fm.min
+						r0 = f64_min(a0, a1)
 						a0 := r0
 						addr_stack @a4, frame.tri_a
 						a1 = mem64[a4 + 56]
-						invoke fm.min
+						r0 = f64_min(a0, a1)
 						mem64[tmp + 8] = r0
 
 						addr_stack @a4, frame.tri_a
 						a0 = mem64[a4 + 8]
 						a1 = mem64[a4 + 32]
-						invoke fm.max
+						r0 = f64_max(a0, a1)
 						a0 := r0
 						addr_stack @a4, frame.tri_a
 						a1 = mem64[a4 + 56]
-						invoke fm.max
+						r0 = f64_max(a0, a1)
 						mem64[tmp + 32] = r0
 
 						addr_stack @a4, frame.tri_a
 						a0 = mem64[a4 + 16]
 						a1 = mem64[a4 + 40]
-						invoke fm.min
+						r0 = f64_min(a0, a1)
 						a0 := r0
 						addr_stack @a4, frame.tri_a
 						a1 = mem64[a4 + 64]
-						invoke fm.min
+						r0 = f64_min(a0, a1)
 						mem64[tmp + 16] = r0
 
 						addr_stack @a4, frame.tri_a
 						a0 = mem64[a4 + 16]
 						a1 = mem64[a4 + 40]
-						invoke fm.max
+						r0 = f64_max(a0, a1)
 						a0 := r0
 						addr_stack @a4, frame.tri_a
 						a1 = mem64[a4 + 64]
-						invoke fm.max
+						r0 = f64_max(a0, a1)
 						mem64[tmp + 40] = r0
 
 						// Cull tri_a against whole mesh B AABB
@@ -6996,7 +6996,7 @@ check_contact_meshes:
 									end
 									a0 = r1
 									a1 = mem64[stack + frame.min_d2]
-									invoke fm.min
+									r0 = f64_min(a0, a1)
 									mem64[stack + frame.min_d2] = r0
 								end
 
@@ -7042,13 +7042,13 @@ check_contact_meshes:
 						addr_stack @t1, frame.inv_b
 						a0 = mem64[t0]
 						a1 = mem64[t1]
-						invoke fm.max
+						r0 = f64_max(a0, a1)
 						mem64[stack + frame.omin] = r0
 						addr_stack @t0, frame.inv_a
 						addr_stack @t1, frame.inv_b
 						a0 = mem64[t0 + 24]
 						a1 = mem64[t1 + 24]
-						invoke fm.min
+						r0 = f64_min(a0, a1)
 						mem64[stack + frame.omax] = r0
 						a0 = mem64[stack + frame.omin]
 						a1 = mem64[stack + frame.omax]
@@ -7067,13 +7067,13 @@ check_contact_meshes:
 							addr_stack @t1, frame.inv_b
 							a0 = mem64[t0 + 8]
 							a1 = mem64[t1 + 8]
-							invoke fm.max
+							r0 = f64_max(a0, a1)
 							mem64[stack + frame.omin] = r0
 							addr_stack @t0, frame.inv_a
 							addr_stack @t1, frame.inv_b
 							a0 = mem64[t0 + 32]
 							a1 = mem64[t1 + 32]
-							invoke fm.min
+							r0 = f64_min(a0, a1)
 							mem64[stack + frame.omax] = r0
 							a0 = mem64[stack + frame.omin]
 							a1 = mem64[stack + frame.omax]
@@ -7092,13 +7092,13 @@ check_contact_meshes:
 								addr_stack @t1, frame.inv_b
 								a0 = mem64[t0 + 16]
 								a1 = mem64[t1 + 16]
-								invoke fm.max
+								r0 = f64_max(a0, a1)
 								mem64[stack + frame.omin] = r0
 								addr_stack @t0, frame.inv_a
 								addr_stack @t1, frame.inv_b
 								a0 = mem64[t0 + 40]
 								a1 = mem64[t1 + 40]
-								invoke fm.min
+								r0 = f64_min(a0, a1)
 								mem64[stack + frame.omax] = r0
 								a0 = mem64[stack + frame.omin]
 								a1 = mem64[stack + frame.omax]

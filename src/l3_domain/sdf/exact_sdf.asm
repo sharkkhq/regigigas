@@ -1148,17 +1148,17 @@ begin_build:
 				r0 = f64_sub(a0, a1)
 				a0 := r0
 				a1 = mem64[stack + frame.s + 8]
-				invoke fm.max
+				r0 = f64_max(a0, a1)
 				mem64[stack + frame.s + 8] = r0
 				a0 = mem64[inv + abi0.MeshInvariants.bbox_max_z]
 				a1 = mem64[inv + abi0.MeshInvariants.bbox_min_z]
 				r0 = f64_sub(a0, a1)
 				a0 := r0
 				a1 = mem64[stack + frame.s + 8]
-				invoke fm.max
+				r0 = f64_max(a0, a1)
 				a0 := r0
 				movi @a1, 0x3F1A36E2EB1C432D
-				invoke fm.max
+				r0 = f64_max(a0, a1)
 				a0 := r0
 				movi @a1, 0x3FF0F5C28F5C28F6
 				r0 = f64_mul(a0, a1) // * 1.06 tight fit!

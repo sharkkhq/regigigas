@@ -1386,18 +1386,18 @@ _mesh_to_polylist_norm:
 						// X overlap check
 						a0 = mem64[pp + CsgPoly.vx]
 						a1 = mem64[pp + CsgPoly.vx + 8]
-						invoke fm.min
+						r0 = f64_min(a0, a1)
 						a0 := r0
 						a1 = mem64[pp + CsgPoly.vx + 16]
-						invoke fm.min
+						r0 = f64_min(a0, a1)
 						mem64[stack + frame.tmin] = r0
 
 						a0 = mem64[pp + CsgPoly.vx]
 						a1 = mem64[pp + CsgPoly.vx + 8]
-						invoke fm.max
+						r0 = f64_max(a0, a1)
 						a0 := r0
 						a1 = mem64[pp + CsgPoly.vx + 16]
-						invoke fm.max
+						r0 = f64_max(a0, a1)
 						mem64[stack + frame.tmax] = r0
 
 						a0 := r0
@@ -1421,18 +1421,18 @@ _mesh_to_polylist_norm:
 						if t0 ~= 0 then
 							a0 = mem64[pp + CsgPoly.vy]
 							a1 = mem64[pp + CsgPoly.vy + 8]
-							invoke fm.min
+							r0 = f64_min(a0, a1)
 							a0 := r0
 							a1 = mem64[pp + CsgPoly.vy + 16]
-							invoke fm.min
+							r0 = f64_min(a0, a1)
 							mem64[stack + frame.tmin] = r0
 
 							a0 = mem64[pp + CsgPoly.vy]
 							a1 = mem64[pp + CsgPoly.vy + 8]
-							invoke fm.max
+							r0 = f64_max(a0, a1)
 							a0 := r0
 							a1 = mem64[pp + CsgPoly.vy + 16]
-							invoke fm.max
+							r0 = f64_max(a0, a1)
 							mem64[stack + frame.tmax] = r0
 
 							a0 := r0
@@ -1457,18 +1457,18 @@ _mesh_to_polylist_norm:
 						if t0 ~= 0 then
 							a0 = mem64[pp + CsgPoly.vz]
 							a1 = mem64[pp + CsgPoly.vz + 8]
-							invoke fm.min
+							r0 = f64_min(a0, a1)
 							a0 := r0
 							a1 = mem64[pp + CsgPoly.vz + 16]
-							invoke fm.min
+							r0 = f64_min(a0, a1)
 							mem64[stack + frame.tmin] = r0
 
 							a0 = mem64[pp + CsgPoly.vz]
 							a1 = mem64[pp + CsgPoly.vz + 8]
-							invoke fm.max
+							r0 = f64_max(a0, a1)
 							a0 := r0
 							a1 = mem64[pp + CsgPoly.vz + 16]
-							invoke fm.max
+							r0 = f64_max(a0, a1)
 							mem64[stack + frame.tmax] = r0
 
 							a0 := r0
@@ -2530,7 +2530,7 @@ _polylist_to_mesh:
 							a0 = mem64[stack + frame.d2]
 							invoke fm.floor
 							a0 := r0
-							invoke fm.to_i64_trunc
+							r0 = f64_to_i64(a0)
 							mem64[stack + frame.qx] = r0
 
 							a0 = mem64[stack + frame.vy]
@@ -2554,7 +2554,7 @@ _polylist_to_mesh:
 							a0 = mem64[stack + frame.d2]
 							invoke fm.floor
 							a0 := r0
-							invoke fm.to_i64_trunc
+							r0 = f64_to_i64(a0)
 							mem64[stack + frame.qy] = r0
 
 							a0 = mem64[stack + frame.vz]
@@ -2578,7 +2578,7 @@ _polylist_to_mesh:
 							a0 = mem64[stack + frame.d2]
 							invoke fm.floor
 							a0 := r0
-							invoke fm.to_i64_trunc
+							r0 = f64_to_i64(a0)
 							mem64[stack + frame.qz] = r0
 
 							a0 = -1
@@ -2938,7 +2938,7 @@ _mesh_repair_tjunctions:
 							addr_stack @a3, frame.vb
 							a0 = mem64[a2 + fm.Vec3f64.x]
 							a1 = mem64[a3 + fm.Vec3f64.x]
-							invoke fm.min
+							r0 = f64_min(a0, a1)
 							a0 := r0
 							movi @a1, TJ_EPS
 							r0 = f64_sub(a0, a1)
@@ -2947,7 +2947,7 @@ _mesh_repair_tjunctions:
 							addr_stack @a3, frame.vb
 							a0 = mem64[a2 + fm.Vec3f64.x]
 							a1 = mem64[a3 + fm.Vec3f64.x]
-							invoke fm.max
+							r0 = f64_max(a0, a1)
 							a0 := r0
 							movi @a1, TJ_EPS
 							r0 = f64_add(a0, a1)
@@ -2957,7 +2957,7 @@ _mesh_repair_tjunctions:
 							addr_stack @a3, frame.vb
 							a0 = mem64[a2 + fm.Vec3f64.y]
 							a1 = mem64[a3 + fm.Vec3f64.y]
-							invoke fm.min
+							r0 = f64_min(a0, a1)
 							a0 := r0
 							movi @a1, TJ_EPS
 							r0 = f64_sub(a0, a1)
@@ -2966,7 +2966,7 @@ _mesh_repair_tjunctions:
 							addr_stack @a3, frame.vb
 							a0 = mem64[a2 + fm.Vec3f64.y]
 							a1 = mem64[a3 + fm.Vec3f64.y]
-							invoke fm.max
+							r0 = f64_max(a0, a1)
 							a0 := r0
 							movi @a1, TJ_EPS
 							r0 = f64_add(a0, a1)
@@ -2976,7 +2976,7 @@ _mesh_repair_tjunctions:
 							addr_stack @a3, frame.vb
 							a0 = mem64[a2 + fm.Vec3f64.z]
 							a1 = mem64[a3 + fm.Vec3f64.z]
-							invoke fm.min
+							r0 = f64_min(a0, a1)
 							a0 := r0
 							movi @a1, TJ_EPS
 							r0 = f64_sub(a0, a1)
@@ -2985,7 +2985,7 @@ _mesh_repair_tjunctions:
 							addr_stack @a3, frame.vb
 							a0 = mem64[a2 + fm.Vec3f64.z]
 							a1 = mem64[a3 + fm.Vec3f64.z]
-							invoke fm.max
+							r0 = f64_max(a0, a1)
 							a0 := r0
 							movi @a1, TJ_EPS
 							r0 = f64_add(a0, a1)
@@ -3586,42 +3586,42 @@ boolean:
 					addr_stack @a3, frame.abox
 					a0 = mem64[a3 + Aabb3.min_x]
 					a1 = mem64[p + abi0.MeshInvariants.bbox_min_x]
-					invoke fm.min
+					r0 = f64_min(a0, a1)
 					mem64[stack + frame.bpad + Aabb3.min_x] = r0
 
 					addr_stack @p, frame.inv
 					addr_stack @a3, frame.abox
 					a0 = mem64[a3 + Aabb3.min_y]
 					a1 = mem64[p + abi0.MeshInvariants.bbox_min_y]
-					invoke fm.min
+					r0 = f64_min(a0, a1)
 					mem64[stack + frame.bpad + Aabb3.min_y] = r0
 
 					addr_stack @p, frame.inv
 					addr_stack @a3, frame.abox
 					a0 = mem64[a3 + Aabb3.min_z]
 					a1 = mem64[p + abi0.MeshInvariants.bbox_min_z]
-					invoke fm.min
+					r0 = f64_min(a0, a1)
 					mem64[stack + frame.bpad + Aabb3.min_z] = r0
 
 					addr_stack @p, frame.inv
 					addr_stack @a3, frame.abox
 					a0 = mem64[a3 + Aabb3.max_x]
 					a1 = mem64[p + abi0.MeshInvariants.bbox_max_x]
-					invoke fm.max
+					r0 = f64_max(a0, a1)
 					mem64[stack + frame.bpad + Aabb3.max_x] = r0
 
 					addr_stack @p, frame.inv
 					addr_stack @a3, frame.abox
 					a0 = mem64[a3 + Aabb3.max_y]
 					a1 = mem64[p + abi0.MeshInvariants.bbox_max_y]
-					invoke fm.max
+					r0 = f64_max(a0, a1)
 					mem64[stack + frame.bpad + Aabb3.max_y] = r0
 
 					addr_stack @p, frame.inv
 					addr_stack @a3, frame.abox
 					a0 = mem64[a3 + Aabb3.max_z]
 					a1 = mem64[p + abi0.MeshInvariants.bbox_max_z]
-					invoke fm.max
+					r0 = f64_max(a0, a1)
 					mem64[stack + frame.bpad + Aabb3.max_z] = r0
 
 					// center = (cmin + cmax) * 0.5
@@ -3661,7 +3661,7 @@ boolean:
 					r0 = f64_sub(a0, a1)
 					a0 := r0
 					a1 = mem64[stack + frame.nf + NormFrame.scale]
-					invoke fm.max
+					r0 = f64_max(a0, a1)
 					mem64[stack + frame.nf + NormFrame.scale] = r0
 
 					a0 = mem64[p + Aabb3.max_z]
@@ -3669,10 +3669,10 @@ boolean:
 					r0 = f64_sub(a0, a1)
 					a0 := r0
 					a1 = mem64[stack + frame.nf + NormFrame.scale]
-					invoke fm.max
+					r0 = f64_max(a0, a1)
 					a0 := r0
 					movi @a1, fm.F64_EPS
-					invoke fm.max
+					r0 = f64_max(a0, a1)
 					mem64[stack + frame.nf + NormFrame.scale] = r0
 
 					a1 = r0
@@ -4555,7 +4555,7 @@ _bevel_emit:
 								r0 = f64_add(a0, a1)
 								a0 := r0
 								movi @a1, F64_0_25
-								invoke fm.max
+								r0 = f64_max(a0, a1)
 								a1 = r0
 								a0 = mem64[stack + frame.w]
 								r0 = f64_div(a0, a1)
@@ -5406,14 +5406,14 @@ bevel:
 							r0 = f64_sub(a0, a1)
 							a0 := r0
 							a1 = mem64[stack + frame.min_ext]
-							invoke fm.min
+							r0 = f64_min(a0, a1)
 							mem64[stack + frame.min_ext] = r0
 							a0 = mem64[i + abi0.MeshInvariants.bbox_max_z]
 							a1 = mem64[i + abi0.MeshInvariants.bbox_min_z]
 							r0 = f64_sub(a0, a1)
 							a0 := r0
 							a1 = mem64[stack + frame.min_ext]
-							invoke fm.min
+							r0 = f64_min(a0, a1)
 							mem64[stack + frame.min_ext] = r0
 
 							a0 := r0
@@ -5738,7 +5738,7 @@ bevel:
 														if r0 ~= 0 then
 															a0 = mem64[stack + frame.retry]
 															a1 = mem64[stack + frame.min_clen]
-															invoke fm.min
+															r0 = f64_min(a0, a1)
 															mem64[stack + frame.min_clen] = r0
 														end
 													end
@@ -5753,7 +5753,7 @@ bevel:
 										r0 = f64_mul(a0, a1)
 										a1 = r0
 										a0 = amt
-										invoke fm.min
+										r0 = f64_min(a0, a1)
 										mem64[stack + frame.w] = r0
 
 										// 4. Emit beveled mesh & validate invariants (retry with 0.5*w on fold/degenerate or non-WT)
@@ -5874,7 +5874,7 @@ _shell_solve_offset:
 					r0 = f64_add(a0, a1)
 					a0 := r0
 					movi @a1, F64_0_25
-					invoke fm.max
+					r0 = f64_max(a0, a1)
 					a1 = r0
 					a0 = mem64[stack + frame.neg_t]
 					r0 = f64_div(a0, a1)
@@ -6065,7 +6065,7 @@ _shell_solve_offset:
 						r0 = f64_add(a0, a1)
 						a0 := r0
 						movi @a1, F64_0_25
-						invoke fm.max
+						r0 = f64_max(a0, a1)
 						a1 = r0
 						a0 = mem64[stack + frame.neg_t]
 						r0 = f64_div(a0, a1)
@@ -6199,7 +6199,7 @@ shell:
 									r0 = f64_mul(a0, a1)
 									a0 := r0
 									movi @a1, EPS
-									invoke fm.max
+									r0 = f64_max(a0, a1)
 									a1 = r0
 									addr_stack @i, frame.src_inv
 									a0 = mem64[i + abi0.MeshInvariants.bbox_max_z]
