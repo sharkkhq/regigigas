@@ -17703,7 +17703,7 @@ export_mex_text:
 			// @loc codec_mex.hydro:1894
 			addr_stack @t0, frame.l5
 			a0 := t0
-			addr.near @t0, _hstr_10398
+			addr @t0, _hstr_10398
 			a1 := t0
 			a2 = 12
 			invoke tb_put_bytes
@@ -18092,7 +18092,7 @@ export_mex_text:
 			// @loc codec_mex.hydro:1937
 			addr_stack @t0, frame.l5
 			a0 := t0
-			addr.near @t0, _hstr_10661
+			addr @t0, _hstr_10661
 			a1 := t0
 			a2 = 6
 			invoke tb_put_bytes
@@ -18206,7 +18206,7 @@ export_mex_text:
 				// @loc codec_mex.hydro:1955
 				addr_stack @t0, frame.l5
 				a0 := t0
-				addr.near @t0, _hstr_10776
+				addr @t0, _hstr_10776
 				a1 := t0
 				a2 = 3
 				invoke tb_put_bytes
@@ -18336,7 +18336,7 @@ export_mex_text:
 			// @loc codec_mex.hydro:1984
 			addr_stack @t0, frame.l5
 			a0 := t0
-			addr.near @t0, _hstr_10937
+			addr @t0, _hstr_10937
 			a1 := t0
 			a2 = 8
 			invoke tb_put_bytes
@@ -18405,7 +18405,7 @@ export_mex_text:
 			// @loc codec_mex.hydro:1998
 			addr_stack @t0, frame.l5
 			a0 := t0
-			addr.near @t0, _hstr_11005
+			addr @t0, _hstr_11005
 			a1 := t0
 			a2 = 4
 			invoke tb_put_bytes
@@ -18420,7 +18420,7 @@ export_mex_text:
 			// @loc codec_mex.hydro:2001
 			addr_stack @t0, frame.l5
 			a0 := t0
-			addr.near @t0, _hstr_11021
+			addr @t0, _hstr_11021
 			a1 := t0
 			a2 = 25
 			invoke tb_put_bytes
@@ -18434,7 +18434,7 @@ export_mex_text:
 			// @loc codec_mex.hydro:2003
 			addr_stack @t0, frame.l5
 			a0 := t0
-			addr.near @t0, _hstr_11036
+			addr @t0, _hstr_11036
 			a1 := t0
 			a2 = 8
 			invoke tb_put_bytes
@@ -18448,7 +18448,7 @@ export_mex_text:
 			// @loc codec_mex.hydro:2005
 			addr_stack @t0, frame.l5
 			a0 := t0
-			addr.near @t0, _hstr_11051
+			addr @t0, _hstr_11051
 			a1 := t0
 			a2 = 38
 			invoke tb_put_bytes

@@ -3305,7 +3305,7 @@ read_vm_hwm_kib:
 		let t0 @ abi.t0, t1 @ abi.t1
 		frame save abi.lr, align 16
 			// @loc bench_zone_core.hydro:481
-			addr.near @t0, _hstr_1501
+			addr @t0, _hstr_1501
 			a0 := t0
 			invoke read_proc_status_kib
 			.L59:
@@ -6375,7 +6375,7 @@ _check_normal_one:
 			a0 := r_s1
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:919
-			addr.near @t0, _hstr_3721
+			addr @t0, _hstr_3721
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:920
@@ -6383,7 +6383,7 @@ _check_normal_one:
 			a0 := t0
 			invoke _print_u64
 			// @loc bench_zone_core.hydro:921
-			addr.near @t0, _hstr_3731
+			addr @t0, _hstr_3731
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:922
@@ -6391,7 +6391,7 @@ _check_normal_one:
 			a0 := t0
 			invoke _print_u64
 			// @loc bench_zone_core.hydro:923
-			addr.near @t0, _hstr_3741
+			addr @t0, _hstr_3741
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:924
@@ -7295,7 +7295,7 @@ _check_normal_one:
 				movsd [@t1], xmm0
 			end
 			// @loc bench_zone_core.hydro:969
-			addr.near @t0, _hstr_4137
+			addr @t0, _hstr_4137
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:970
@@ -7303,7 +7303,7 @@ _check_normal_one:
 			a0 := t0
 			invoke _print_u64
 			// @loc bench_zone_core.hydro:971
-			addr.near @t0, _hstr_4147
+			addr @t0, _hstr_4147
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:972
@@ -7311,7 +7311,7 @@ _check_normal_one:
 			a0 := t0
 			invoke _print_u64
 			// @loc bench_zone_core.hydro:973
-			addr.near @t0, _hstr_4157
+			addr @t0, _hstr_4157
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:974
@@ -7319,7 +7319,7 @@ _check_normal_one:
 			a0 := t0
 			invoke _print_u64
 			// @loc bench_zone_core.hydro:975
-			addr.near @t0, _hstr_4167
+			addr @t0, _hstr_4167
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:976
@@ -7378,7 +7378,7 @@ _check_normal_one:
 			a0 := t0
 			invoke _print_fixed4
 			// @loc bench_zone_core.hydro:977
-			addr.near @t0, _hstr_4181
+			addr @t0, _hstr_4181
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:978
@@ -7437,7 +7437,7 @@ _check_normal_one:
 			a0 := t0
 			invoke _print_fixed4
 			// @loc bench_zone_core.hydro:979
-			addr.near @t0, _hstr_4195
+			addr @t0, _hstr_4195
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:980
@@ -9252,7 +9252,7 @@ _check_normal_one:
 							movsd [@t1], xmm0
 						end
 						// @loc bench_zone_core.hydro:1067
-						addr.near @t0, _hstr_4795
+						addr @t0, _hstr_4795
 						a0 := t0
 						invoke _print_cstr
 						// @loc bench_zone_core.hydro:1068
@@ -9261,7 +9261,7 @@ _check_normal_one:
 						a0 := t0
 						invoke _print_u64
 						// @loc bench_zone_core.hydro:1069
-						addr.near @t0, _hstr_4804
+						addr @t0, _hstr_4804
 						a0 := t0
 						invoke _print_cstr
 						// @loc bench_zone_core.hydro:1070
@@ -9320,7 +9320,7 @@ _check_normal_one:
 						a0 := t0
 						invoke _print_fixed2
 						// @loc bench_zone_core.hydro:1071
-						addr.near @t0, _hstr_4818
+						addr @t0, _hstr_4818
 						a0 := t0
 						invoke _print_cstr
 						// @loc bench_zone_core.hydro:1072
@@ -9379,7 +9379,7 @@ _check_normal_one:
 						a0 := t0
 						invoke _print_fixed2
 						// @loc bench_zone_core.hydro:1073
-						addr.near @t0, _hstr_4832
+						addr @t0, _hstr_4832
 						a0 := t0
 						invoke _print_cstr
 						// @loc bench_zone_core.hydro:1074
@@ -9572,7 +9572,7 @@ cmd_check_semantic:
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
 			// @loc bench_zone_core.hydro:1090
-			addr.near @t0, _hstr_4920
+			addr @t0, _hstr_4920
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:1093
@@ -9607,7 +9607,7 @@ cmd_check_semantic:
 			// @loc bench_zone_core.hydro:1098
 			if r_s0 ~= 0 then
 				// @loc bench_zone_core.hydro:1099
-				addr.near @t0, _hstr_4954
+				addr @t0, _hstr_4954
 				a0 := t0
 				invoke _print_cstr
 				// @loc bench_zone_core.hydro:1100
@@ -9640,7 +9640,7 @@ cmd_check_semantic:
 			t0 *= t1
 			mem64[stack + frame.l11] = t0
 			// @loc bench_zone_core.hydro:1107
-			addr.near @t0, _hstr_4990
+			addr @t0, _hstr_4990
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:1108
@@ -9648,7 +9648,7 @@ cmd_check_semantic:
 			a0 := t0
 			invoke _print_u64
 			// @loc bench_zone_core.hydro:1109
-			addr.near @t0, _hstr_5000
+			addr @t0, _hstr_5000
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:1110
@@ -9656,7 +9656,7 @@ cmd_check_semantic:
 			a0 := t0
 			invoke _print_u64
 			// @loc bench_zone_core.hydro:1111
-			addr.near @t0, _hstr_5010
+			addr @t0, _hstr_5010
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:1112
@@ -9878,7 +9878,7 @@ cmd_check_semantic:
 			end
 			r_s4 := t0
 			// @loc bench_zone_core.hydro:1139
-			addr.near @t0, _hstr_5250
+			addr @t0, _hstr_5250
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:1140
@@ -9886,7 +9886,7 @@ cmd_check_semantic:
 			a0 := t0
 			invoke _print_u64
 			// @loc bench_zone_core.hydro:1141
-			addr.near @t0, _hstr_5260
+			addr @t0, _hstr_5260
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:1142
@@ -9894,7 +9894,7 @@ cmd_check_semantic:
 			a0 := t0
 			invoke _print_u64
 			// @loc bench_zone_core.hydro:1143
-			addr.near @t0, _hstr_5270
+			addr @t0, _hstr_5270
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:1144
@@ -9902,21 +9902,21 @@ cmd_check_semantic:
 			a0 := t0
 			invoke _print_u64
 			// @loc bench_zone_core.hydro:1145
-			addr.near @t0, _hstr_5280
+			addr @t0, _hstr_5280
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:1146
 			a0 = mem64[stack + frame.l29]
 			invoke _print_fixed2
 			// @loc bench_zone_core.hydro:1147
-			addr.near @t0, _hstr_5288
+			addr @t0, _hstr_5288
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:1148
 			a0 := r_s4
 			invoke _print_fixed2
 			// @loc bench_zone_core.hydro:1149
-			addr.near @t0, _hstr_5296
+			addr @t0, _hstr_5296
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:1151
@@ -10997,7 +10997,7 @@ cmd_check_semantic:
 						end
 						.L182:
 						// @loc bench_zone_core.hydro:1206
-						addr.near @t0, _hstr_5764
+						addr @t0, _hstr_5764
 						a0 := t0
 						invoke _print_cstr
 						// @loc bench_zone_core.hydro:1207
@@ -11006,7 +11006,7 @@ cmd_check_semantic:
 						a0 := t0
 						invoke _print_u64
 						// @loc bench_zone_core.hydro:1208
-						addr.near @t0, _hstr_5773
+						addr @t0, _hstr_5773
 						a0 := t0
 						invoke _print_cstr
 						// @loc bench_zone_core.hydro:1209
@@ -11065,7 +11065,7 @@ cmd_check_semantic:
 						a0 := t0
 						invoke _print_fixed2
 						// @loc bench_zone_core.hydro:1210
-						addr.near @t0, _hstr_5787
+						addr @t0, _hstr_5787
 						a0 := t0
 						invoke _print_cstr
 						// @loc bench_zone_core.hydro:1211
@@ -11172,7 +11172,7 @@ cmd_check_semantic:
 			mem64[stack + frame.l65] = t0
 			// @loc bench_zone_core.hydro:1225
 			a0 = mem64[stack + frame.l1]
-			addr.near @t0, _hstr_5863
+			addr @t0, _hstr_5863
 			a1 := t0
 			invoke _check_normal_one
 			t0 := r0
@@ -11188,7 +11188,7 @@ cmd_check_semantic:
 			if t0 ~= 0 then
 				// @loc bench_zone_core.hydro:1230
 				a0 = mem64[stack + frame.l2]
-				addr.near @t0, _hstr_5880
+				addr @t0, _hstr_5880
 				a1 := t0
 				invoke _check_normal_one
 				t0 := r0
@@ -11949,7 +11949,7 @@ pack_add_room_mesh:
 			t0 = mem64[stack + frame.l20]
 			if t0 ~= 0 then
 				// @loc bench_zone_core.hydro:1358
-				addr.near @t0, _hstr_6562
+				addr @t0, _hstr_6562
 				a0 := t0
 				invoke _print_cstr
 				// @loc bench_zone_core.hydro:1359
@@ -11957,7 +11957,7 @@ pack_add_room_mesh:
 				a0 := t0
 				invoke _print_u64
 				// @loc bench_zone_core.hydro:1360
-				addr.near @t0, _hstr_6572
+				addr @t0, _hstr_6572
 				a0 := t0
 				invoke _print_cstr
 				// @loc bench_zone_core.hydro:1361
@@ -11968,14 +11968,14 @@ pack_add_room_mesh:
 				a0 := t0
 				invoke _print_u64
 				// @loc bench_zone_core.hydro:1362
-				addr.near @t0, _hstr_6586
+				addr @t0, _hstr_6586
 				a0 := t0
 				invoke _print_cstr
 				// @loc bench_zone_core.hydro:1363
 				a0 := r_s3
 				invoke _print_u64
 				// @loc bench_zone_core.hydro:1364
-				addr.near @t0, _hstr_6594
+				addr @t0, _hstr_6594
 				a0 := t0
 				invoke _print_cstr
 				// @loc bench_zone_core.hydro:1365
@@ -12567,7 +12567,7 @@ pack_finish:
 			// @loc bench_zone_core.hydro:1446
 			if r_s1 ~= 0 then
 				// @loc bench_zone_core.hydro:1447
-				addr.near @t0, _hstr_7097
+				addr @t0, _hstr_7097
 				a0 := t0
 				invoke _print_cstr
 				// @loc bench_zone_core.hydro:1448
@@ -12813,7 +12813,7 @@ pack_finish:
 			t0 := r0
 			mem64[stack + frame.l29] = t0
 			// @loc bench_zone_core.hydro:1491
-			addr.near @t0, _hstr_7340
+			addr @t0, _hstr_7340
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:1492
@@ -14083,95 +14083,95 @@ pack_finish:
 				mem64[stack + frame.l103] = t0
 			end
 			// @loc bench_zone_core.hydro:1722
-			addr.near @t0, _hstr_8610
+			addr @t0, _hstr_8610
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:1723
-			addr.near @t0, _hstr_8614
+			addr @t0, _hstr_8614
 			a0 := t0
 			t0 = mem32[r_s0 + 32]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1724
-			addr.near @t0, _hstr_8622
+			addr @t0, _hstr_8622
 			a0 := t0
 			t0 = mem64[r_s0 + 136]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1725
-			addr.near @t0, _hstr_8628
+			addr @t0, _hstr_8628
 			a0 := t0
 			t0 = mem64[r_s0 + 144]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1726
-			addr.near @t0, _hstr_8634
+			addr @t0, _hstr_8634
 			a0 := t0
 			t0 = mem64[r_s0 + 152]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1727
-			addr.near @t0, _hstr_8640
+			addr @t0, _hstr_8640
 			a0 := t0
 			t0 = mem64[r_s0 + 120]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1728
-			addr.near @t0, _hstr_8646
+			addr @t0, _hstr_8646
 			a0 := t0
 			t0 = mem64[r_s0 + 128]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1729
-			addr.near @t0, _hstr_8652
+			addr @t0, _hstr_8652
 			a0 := t0
 			a1 = mem64[stack + frame.l90]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1730
-			addr.near @t0, _hstr_8657
+			addr @t0, _hstr_8657
 			a0 := t0
 			t0 = mem64[r_s0 + 160]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1731
-			addr.near @t0, _hstr_8663
+			addr @t0, _hstr_8663
 			a0 := t0
 			t0 = mem64[r_s0 + 168]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1732
-			addr.near @t0, _hstr_8669
+			addr @t0, _hstr_8669
 			a0 := t0
 			t0 = mem64[r_s0 + 176]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1733
-			addr.near @t0, _hstr_8675
+			addr @t0, _hstr_8675
 			a0 := t0
 			t0 = mem64[r_s0 + 184]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1734
-			addr.near @t0, _hstr_8681
+			addr @t0, _hstr_8681
 			a0 := t0
 			t0 = mem64[r_s0 + 192]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1735
-			addr.near @t0, _hstr_8687
+			addr @t0, _hstr_8687
 			a0 := t0
 			t0 = mem64[r_s0 + 200]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1736
-			addr.near @t0, _hstr_8693
+			addr @t0, _hstr_8693
 			a0 := t0
 			addr_stack @t0, frame.l86
 			t0 = mem32[t0 + 56]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1737
-			addr.near @t0, _hstr_8702
+			addr @t0, _hstr_8702
 			a0 := t0
 			addr_stack @t0, frame.l86
 			t0 += 64
@@ -14179,73 +14179,73 @@ pack_finish:
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1738
-			addr.near @t0, _hstr_8711
+			addr @t0, _hstr_8711
 			a0 := t0
 			t0 = mem32[r_s0 + 56]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1739
-			addr.near @t0, _hstr_8719
+			addr @t0, _hstr_8719
 			a0 := t0
 			a1 := r_s1
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1740
-			addr.near @t0, _hstr_8724
+			addr @t0, _hstr_8724
 			a0 := t0
 			a1 := r_s3
 			invoke _print_kv_fixed2
 			// @loc bench_zone_core.hydro:1741
-			addr.near @t0, _hstr_8729
+			addr @t0, _hstr_8729
 			a0 := t0
 			a1 = mem64[stack + frame.l39]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1742
-			addr.near @t0, _hstr_8734
+			addr @t0, _hstr_8734
 			a0 := t0
 			a1 = mem64[stack + frame.l91]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1743
-			addr.near @t0, _hstr_8739
+			addr @t0, _hstr_8739
 			a0 := t0
 			a1 := r_s2
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1744
-			addr.near @t0, _hstr_8744
+			addr @t0, _hstr_8744
 			a0 := t0
 			a1 = mem64[stack + frame.l2]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1745
-			addr.near @t0, _hstr_8749
+			addr @t0, _hstr_8749
 			a0 := t0
 			a1 = mem64[stack + frame.l36]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1746
-			addr.near @t0, _hstr_8754
+			addr @t0, _hstr_8754
 			a0 := t0
 			a1 = mem64[stack + frame.l3]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1747
-			addr.near @t0, _hstr_8759
+			addr @t0, _hstr_8759
 			a0 := t0
 			a1 = mem64[stack + frame.l37]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1748
-			addr.near @t0, _hstr_8764
+			addr @t0, _hstr_8764
 			a0 := t0
 			a1 = mem64[stack + frame.l4]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1749
-			addr.near @t0, _hstr_8769
+			addr @t0, _hstr_8769
 			a0 := t0
 			a1 := r_s4
 			invoke _print_kv_fixed2
 			// @loc bench_zone_core.hydro:1750
-			addr.near @t0, _hstr_8774
+			addr @t0, _hstr_8774
 			a0 := t0
 			a1 = mem64[stack + frame.l103]
 			invoke _print_kv_fixed2
 			// @loc bench_zone_core.hydro:1751
-			addr.near @t0, _hstr_8779
+			addr @t0, _hstr_8779
 			a0 := t0
 			t0 = mem64[r_s0 + 120]
 			t1 = mem64[stack + frame.l36]
@@ -14253,7 +14253,7 @@ pack_finish:
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1752
-			addr.near @t0, _hstr_8787
+			addr @t0, _hstr_8787
 			a0 := t0
 			t0 = mem64[r_s0 + 120]
 			t1 = mem64[stack + frame.l2]
@@ -14261,18 +14261,18 @@ pack_finish:
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1753
-			addr.near @t0, _hstr_8795
+			addr @t0, _hstr_8795
 			a0 := t0
 			t0 = mem64[stack + frame.l82]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1754
-			addr.near @t0, _hstr_8802
+			addr @t0, _hstr_8802
 			a0 := t0
 			a1 = 1
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1755
-			addr.near @t0, _hstr_8807
+			addr @t0, _hstr_8807
 			a0 := t0
 			a1 = mem64[stack + frame.l98]
 			invoke _print_kv_u64
@@ -15535,17 +15535,17 @@ glb_finish:
 			t0 := r0
 			r_s2 := t0
 			// @loc bench_zone_core.hydro:1992
-			addr.near @t0, _hstr_10038
+			addr @t0, _hstr_10038
 			a0 := t0
 			invoke read_proc_status_kib
 			t0 := r0
 			r_s3 := t0
 			// @loc bench_zone_core.hydro:1994
-			addr.near @t0, _hstr_10042
+			addr @t0, _hstr_10042
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:1995
-			addr.near @t0, _hstr_10046
+			addr @t0, _hstr_10046
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
 			movi @t1, 442721857769029239
@@ -15566,7 +15566,7 @@ glb_finish:
 			a0 = mem64[stack + frame.e0]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1996
-			addr.near @t0, _hstr_10053
+			addr @t0, _hstr_10053
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s0 + 192]
 			movi @t1, 442721857769029239
@@ -15587,59 +15587,59 @@ glb_finish:
 			a0 = mem64[stack + frame.e0]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1997
-			addr.near @t0, _hstr_10061
+			addr @t0, _hstr_10061
 			a0 := t0
 			t0 = mem64[r_s0 + 256]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1998
-			addr.near @t0, _hstr_10067
+			addr @t0, _hstr_10067
 			a0 := t0
 			t0 = mem64[r_s0 + 248]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:1999
-			addr.near @t0, _hstr_10073
+			addr @t0, _hstr_10073
 			a0 := t0
 			a1 := r_s2
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2000
-			addr.near @t0, _hstr_10078
+			addr @t0, _hstr_10078
 			a0 := t0
 			a1 := r_s3
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2001
-			addr.near @t0, _hstr_10083
+			addr @t0, _hstr_10083
 			a0 := t0
 			t0 = mem64[r_s0 + 232]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2002
-			addr.near @t0, _hstr_10089
+			addr @t0, _hstr_10089
 			a0 := t0
 			t0 = mem64[r_s0 + 240]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2003
-			addr.near @t0, _hstr_10095
+			addr @t0, _hstr_10095
 			a0 := t0
 			t0 = mem64[r_s0 + 208]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2004
-			addr.near @t0, _hstr_10101
+			addr @t0, _hstr_10101
 			a0 := t0
 			t0 = mem64[r_s0 + 216]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2005
-			addr.near @t0, _hstr_10107
+			addr @t0, _hstr_10107
 			a0 := t0
 			t0 = mem64[r_s0 + 224]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2006
-			addr.near @t0, _hstr_10113
+			addr @t0, _hstr_10113
 			a0 := t0
 			t0 = mem64[r_s0 + 208]
 			t1 = mem64[r_s0 + 216]
@@ -15649,7 +15649,7 @@ glb_finish:
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2007
-			addr.near @t0, _hstr_10125
+			addr @t0, _hstr_10125
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s0 + 200]
 			movi @t1, 442721857769029239
@@ -15692,7 +15692,7 @@ glb_finish:
 			t0 += t1
 			r_s1 := t0
 			// @loc bench_zone_core.hydro:2012
-			addr.near @t0, _hstr_10162
+			addr @t0, _hstr_10162
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:2013
@@ -15712,7 +15712,7 @@ glb_finish:
 			invoke _write_all_fd
 			.L267:
 			// @loc bench_zone_core.hydro:2014
-			addr.near @t0, _hstr_10180
+			addr @t0, _hstr_10180
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:2015
@@ -15734,7 +15734,7 @@ glb_finish:
 			a0 := t0
 			invoke _print_u64
 			// @loc bench_zone_core.hydro:2016
-			addr.near @t0, _hstr_10191
+			addr @t0, _hstr_10191
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:2017
@@ -15742,7 +15742,7 @@ glb_finish:
 			a0 := t0
 			invoke _print_u64
 			// @loc bench_zone_core.hydro:2018
-			addr.near @t0, _hstr_10200
+			addr @t0, _hstr_10200
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:2019
@@ -16735,7 +16735,7 @@ cmd_bench_spk:
 			// @loc bench_zone_core.hydro:2185
 			if r_s1 <=s 0 then
 				// @loc bench_zone_core.hydro:2186
-				addr.near @t0, _hstr_11167
+				addr @t0, _hstr_11167
 				a0 := t0
 				invoke _print_cstr
 				// @loc bench_zone_core.hydro:2187
@@ -16763,7 +16763,7 @@ cmd_bench_spk:
 			end
 			.L278:
 			// @loc bench_zone_core.hydro:2191
-			addr.near @t0, _hstr_11194
+			addr @t0, _hstr_11194
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:2192
@@ -16850,7 +16850,7 @@ cmd_bench_spk:
 				t0 := r0
 				mem64[stack + frame.l12] = t0
 				// @loc bench_zone_core.hydro:2208
-				addr.near @t0, _hstr_11291
+				addr @t0, _hstr_11291
 				a0 := t0
 				invoke _print_cstr
 				// @loc bench_zone_core.hydro:2209
@@ -16924,7 +16924,7 @@ cmd_bench_spk:
 			// @loc bench_zone_core.hydro:2230
 			addr_stack @t0, frame.l9
 			a0 := t0
-			addr.near @t0, _hstr_11369
+			addr @t0, _hstr_11369
 			a1 := t0
 			a2 = 16
 			addr_stack @t0, frame.l22
@@ -16936,7 +16936,7 @@ cmd_bench_spk:
 			// @loc bench_zone_core.hydro:2231
 			if r_s0 ~= 0 then
 				// @loc bench_zone_core.hydro:2232
-				addr.near @t0, _hstr_11381
+				addr @t0, _hstr_11381
 				a0 := t0
 				invoke _print_cstr
 				// @loc bench_zone_core.hydro:2233
@@ -17698,23 +17698,23 @@ cmd_bench_spk:
 			t0 := r0
 			r_s3 := t0
 			// @loc bench_zone_core.hydro:2376
-			addr.near @t0, _hstr_12105
+			addr @t0, _hstr_12105
 			a0 := t0
 			invoke read_proc_status_kib
 			t0 := r0
 			mem64[stack + frame.l79] = t0
 			// @loc bench_zone_core.hydro:2377
-			addr.near @t0, _hstr_12110
+			addr @t0, _hstr_12110
 			a0 := t0
 			invoke read_proc_status_kib
 			t0 := r0
 			mem64[stack + frame.l80] = t0
 			// @loc bench_zone_core.hydro:2379
-			addr.near @t0, _hstr_12114
+			addr @t0, _hstr_12114
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:2380
-			addr.near @t0, _hstr_12118
+			addr @t0, _hstr_12118
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l13]
 			movi @t1, 442721857769029239
@@ -17735,7 +17735,7 @@ cmd_bench_spk:
 			a0 = mem64[stack + frame.e0]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2381
-			addr.near @t0, _hstr_12125
+			addr @t0, _hstr_12125
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l45]
 			movi @t1, 442721857769029239
@@ -17756,7 +17756,7 @@ cmd_bench_spk:
 			a0 = mem64[stack + frame.e0]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2382
-			addr.near @t0, _hstr_12132
+			addr @t0, _hstr_12132
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l46]
 			movi @t1, 442721857769029239
@@ -17777,27 +17777,27 @@ cmd_bench_spk:
 			a0 = mem64[stack + frame.e0]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2383
-			addr.near @t0, _hstr_12139
+			addr @t0, _hstr_12139
 			a0 := t0
 			a1 = mem64[stack + frame.l47]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2384
-			addr.near @t0, _hstr_12144
+			addr @t0, _hstr_12144
 			a0 := t0
 			a1 = mem64[stack + frame.l27]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2385
-			addr.near @t0, _hstr_12149
+			addr @t0, _hstr_12149
 			a0 := t0
 			a1 = mem64[stack + frame.l28]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2386
-			addr.near @t0, _hstr_12154
+			addr @t0, _hstr_12154
 			a0 := t0
 			a1 = mem64[stack + frame.l29]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2387
-			addr.near @t0, _hstr_12159
+			addr @t0, _hstr_12159
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			movi @t1, 442721857769029239
@@ -17818,51 +17818,51 @@ cmd_bench_spk:
 			a0 = mem64[stack + frame.e0]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2388
-			addr.near @t0, _hstr_12166
+			addr @t0, _hstr_12166
 			a0 := t0
 			a1 := r_s3
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2389
-			addr.near @t0, _hstr_12171
+			addr @t0, _hstr_12171
 			a0 := t0
 			a1 = mem64[stack + frame.l79]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2390
-			addr.near @t0, _hstr_12176
+			addr @t0, _hstr_12176
 			a0 := t0
 			a1 = mem64[stack + frame.l80]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2391
-			addr.near @t0, _hstr_12181
+			addr @t0, _hstr_12181
 			a0 := t0
 			a1 = mem64[stack + frame.l19]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2392
-			addr.near @t0, _hstr_12186
+			addr @t0, _hstr_12186
 			a0 := t0
 			a1 = mem64[stack + frame.l20]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2393
-			addr.near @t0, _hstr_12191
+			addr @t0, _hstr_12191
 			a0 := t0
 			addr_stack @t0, frame.l14
 			t0 = mem64[t0 + 48]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2394
-			addr.near @t0, _hstr_12197
+			addr @t0, _hstr_12197
 			a0 := t0
 			addr_stack @t0, frame.l14
 			t0 = mem64[t0 + 56]
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2395
-			addr.near @t0, _hstr_12203
+			addr @t0, _hstr_12203
 			a0 := t0
 			a1 = mem64[stack + frame.l18]
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2396
-			addr.near @t0, _hstr_12208
+			addr @t0, _hstr_12208
 			a0 := t0
 			addr_stack @t0, frame.l14
 			t0 = mem64[t0 + 48]
@@ -17877,7 +17877,7 @@ cmd_bench_spk:
 			a1 := t0
 			invoke _print_kv_u64
 			// @loc bench_zone_core.hydro:2397
-			addr.near @t0, _hstr_12219
+			addr @t0, _hstr_12219
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l14
 			t0 = mem64[t0 + 64]
@@ -17907,7 +17907,7 @@ cmd_bench_spk:
 				goto .L293
 			end
 			// @loc bench_zone_core.hydro:2401
-			addr.near @t0, _hstr_12234
+			addr @t0, _hstr_12234
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:2402
@@ -17927,7 +17927,7 @@ cmd_bench_spk:
 			invoke _write_all_fd
 			.L294:
 			// @loc bench_zone_core.hydro:2403
-			addr.near @t0, _hstr_12250
+			addr @t0, _hstr_12250
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:2404
@@ -17950,7 +17950,7 @@ cmd_bench_spk:
 			a0 := t0
 			invoke _print_u64
 			// @loc bench_zone_core.hydro:2405
-			addr.near @t0, _hstr_12262
+			addr @t0, _hstr_12262
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:2406
@@ -17959,7 +17959,7 @@ cmd_bench_spk:
 			a0 := t0
 			invoke _print_u64
 			// @loc bench_zone_core.hydro:2407
-			addr.near @t0, _hstr_12272
+			addr @t0, _hstr_12272
 			a0 := t0
 			invoke _print_cstr
 			// @loc bench_zone_core.hydro:2408
@@ -18291,7 +18291,7 @@ end
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 // @hydro-input kind=hydro path=bench_zone_core.hydro ver=1.0.0 blake3=17180db0cd1fef6e7f092bd24aa50c449b46bd8f8d6ea3cb2006203f28b53a8e
 // @hydro-input kind=asm path=l0_abi/core.asm ver=0.0.0 blake3=f4feb26d865a983d1dd1365f768643a71c555489b013fa0f27846b6e34d597fe
-// @hydro-input kind=asm path=l6_io/codec_mex.asm ver=1.0.0 blake3=c35761f7f9673b8930629741e6734b1f813810e78659c6a244657a18d47a1fa6
+// @hydro-input kind=asm path=l6_io/codec_mex.asm ver=1.0.0 blake3=21aa545e71ae0c042d8c5ee03f2ec5995d224e7172b64044bfb9ca6052da85c0
 // @hydro-input kind=asm path=l6_io/codec_tex.asm ver=1.0.0 blake3=b7716c34ddb78f988cd84e2ec3ce1671ae19e266a07bcd3e1467d5def3404607
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
 // @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=d358561084facb012c5b62a966346d20eeab6e7919d6f054fcab70f6b210705c
@@ -18313,5 +18313,5 @@ end
 // @hydro-input kind=asm path=std/os/linux_fs.asm ver=1.0.0 blake3=d123eea63a46021639279662470ea3a0c16aaff61b392b9bd460dcbb7ac76c7b
 // @hydro-input kind=asm path=std/os/time.asm ver=1.0.0 blake3=ecb84335738fd1eb7579a1fd08569134a370a7f2726ea99d308095035ce58670
 // @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=016c7199836493814a845d9e5c2cd3ec312b8eb021594215faeea2ac26a9ed58
-// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=7d538e1b0b9837b1b1a753ef9b3316a1f64ff6fcc91560cdcd392946cd54efc8
+// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=d08708bdf7e661559b05cc90ccf0dee03af1a252ace9a092f576ce9ec517ca86
 // @hydro-provenance-end
