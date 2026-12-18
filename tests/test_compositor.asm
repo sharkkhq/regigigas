@@ -10,6 +10,7 @@ import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/mem.asm" as mem
 import "std/simd/mem.asm" as smem
+import "std/simd/pixel.asm" as spix
 import "std/math_f64_bits.asm" as fb
 import "std/gfx/math3d_f64.asm" as m3d
 import "std/os/linux.asm" as linux
@@ -852,6 +853,7 @@ run_tests:
 
 emit mem.text
 emit smem.text
+emit spix.text
 emit fb.text
 emit m3d.text
 emit linux.text
@@ -866,6 +868,7 @@ ro_start:
 s_pass: byte "PASS: test_compositor (17 real ops incl exposure/gamma/saturation/mix_add/mix_mul/sharpen + REGI_ERR_UNSUP on 18..87)\n"
 s_pass_end:
 
+emit spix.rodata
 
 align 0x1000
 ro_end:

@@ -1,5 +1,5 @@
 // src/l4_render/compositor/compositor.asm — Layer 4: Unified 87-Node Compositor + 9 Drawing FX
-// Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, std/{simd/mem,os/vm}.asm
+// Dependencies: src/l0_abi/core.asm, std/{math_f64_bits,simd/mem,simd/pixel,os/vm}.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 //
 // Operates directly on linear/sRGB RGBA8 framebuffers produced by Studio & Path Trace!
@@ -9,9 +9,9 @@
 // Mix Multiply, and 3x3 Unsharp-Mask Sharpen. Unimplemented IDs return REGI_ERR_UNSUP.
 
 import "l0_abi/core.asm" as abi0
-import "l2_core/f64_ops.asm" as fm
 import "std/math_f64_bits.asm" as fb
 import "std/simd/mem.asm" as smem
+import "std/simd/pixel.asm" as spix
 import "std/os/vm.asm" as vm
 
 NODE_COUNT      = 87
@@ -62,6 +62,9 @@ CMP_F64_ONE          = 0x3FF0000000000000
 CMP_F64_100          = 0x4059000000000000
 CMP_F64_255          = 0x406FE00000000000
 CMP_F64_65536        = 0x40F0000000000000
+CMP_F64_LUMA_R       = 0x3FD3400000000000    // 77 / 256
+CMP_F64_LUMA_G       = 0x3FE2C00000000000    // 150 / 256
+CMP_F64_LUMA_B       = 0x3FBD000000000000    // 29 / 256
 
 // ---- Compositor Image Descriptor (32 B) ----
 struct CompImage, layout=c
@@ -134,16 +137,25 @@ contract apply_node
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 1280
+	stack_max 2048
 	stack_net 0
 end
 
 // Internal helpers for extended compositor operators
+// _comp_apply_mat3(arg0=*CompImage img, arg1=*const f32 mat3x3_9) -> ret0=REGI_OK
+contract _comp_apply_mat3
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 1280
+	stack_net 0
+end
+
 contract _comp_exposure
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 192
+	stack_max 1408
 	stack_net 0
 end
 
@@ -159,7 +171,7 @@ contract _comp_saturation
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 256
+	stack_max 1408
 	stack_net 0
 end
 
@@ -197,6 +209,57 @@ node_count:
 		ret
 	end
 
+// ---- 0. Streaming 3x3 Linear Color-Matrix Pass via std/simd/pixel.asm ----
+// _comp_apply_mat3(arg0=*CompImage img, arg1=*const f32 mat3x3_9) -> ret0=REGI_OK
+// Zero heap allocation, zero pixel-count cap: streams 64-pixel (1 KiB) chunks.
+align 4
+_comp_apply_mat3:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf: u8[1024], chunk: u64), align 16
+			let img @ abi.s4, pix @ abi.s0, remain @ abi.s1, matp @ abi.s2, bufp @ abi.s3
+			img = a0
+			matp = a1
+			pix = mem64[img + CompImage.rgba8]
+			t0 = mem32[img + CompImage.width]
+			t1 = mem32[img + CompImage.height]
+			t0 *= t1
+			remain = t0
+			addr_stack @bufp, frame.buf
+			while remain >u 0 do
+				t0 = remain
+				if t0 >u 64 then
+					t0 = 64
+				end
+				mem64[stack + frame.chunk] = t0
+				a0 = bufp
+				a1 = pix
+				a2 = t0
+				invoke spix.rgba8_to_f32x4_linear
+				a0 = bufp
+				a1 = bufp
+				a2 = matp
+				t0 = mem64[stack + frame.chunk]
+				a3 = t0
+				invoke spix.color_mat3x3_f32x4
+				a0 = pix
+				a1 = bufp
+				t0 = mem64[stack + frame.chunk]
+				a2 = t0
+				invoke spix.f32x4_to_rgba8_linear
+				t0 = mem64[stack + frame.chunk]
+				t1 = t0
+				t0 <<= 2
+				pix += t0
+				remain -= t1
+			end
+			r0 = abi0.REGI_OK
+		end
+		ret
+	end
+
 // ---- 1. Fast O(W*H) Sliding-Window Separable 2-Pass Box Blur (Horizontal + Vertical) ----
 // comp_blur_separable_scratch(arg0=*CompImage img, arg1=radius_u64, arg2=*u8 scratch_rgba) -> ret0=REGI_OK|err
 align 4
@@ -230,12 +293,12 @@ blur_separable_scratch:
 				a0 = rad_i
 				a0 <<= 1
 				a0 += 1
-				invoke fm.from_i64
-				a1 = r0
+				r0 = i64_to_f64(a0)
+				a1 := r0
 				movi @a0, 0x40F0000000000000    // 65536.0
-				invoke fm.div
+				r0 = f64_div(a0, a1)
 				a0 := r0
-				invoke fm.to_i64_trunc
+				r0 = f64_to_i64(a0)
 				mem64[stack + frame.inv_c] = r0
 				pix = mem64[img + CompImage.rgba8]
 				t0 = mem64[stack + frame.w]
@@ -932,7 +995,7 @@ apply_node:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(p0: i64, p1: i64, npix: u64, w: u64, h: u64, x: u64, y: u64, cx: i64, cy: i64, maxd2: u64, rg: u64, gg: u64, bg: u64, bs: u64, lbuf: u64, lsz: u64, gx: i64, gy: i64, py: u64, px: u64, c32: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(p0: i64, p1: i64, npix: u64, w: u64, h: u64, x: u64, y: u64, cx: i64, cy: i64, maxd2: u64, rg: u64, gg: u64, bg: u64, bs: u64, lbuf: u64, lsz: u64, gx: i64, gy: i64, py: u64, px: u64, c32: u64, mat: u8[36]), align 16
 			let dst @ abi.s0, srcb @ abi.s1, nid @ abi.s2, i @ abi.s3
 			dst = a0
 			srcb = a1
@@ -1116,18 +1179,18 @@ apply_node:
 								a0 = 1
 							end
 							// Precompute inv_d2 = floor((p0 * 65536) / maxd2) ONCE!
-							invoke fm.from_i64
+							r0 = i64_to_f64(a0)
 							mem64[stack + frame.maxd2] = r0
 							a0 = mem64[stack + frame.p0]
-							invoke fm.from_i64
+							r0 = i64_to_f64(a0)
 							a0 := r0
 							movi @a1, 0x40F0000000000000    // 65536.0
-							invoke fm.mul
+							r0 = f64_mul(a0, a1)
 							a0 := r0
 							a1 = mem64[stack + frame.maxd2]
-							invoke fm.div
+							r0 = f64_div(a0, a1)
 							a0 := r0
-							invoke fm.to_i64_trunc
+							r0 = f64_to_i64(a0)
 							mem64[stack + frame.maxd2] = r0
 
 							t0 = 0
@@ -1216,58 +1279,41 @@ apply_node:
 							t1 &= 0xFFFF
 							mem64[stack + frame.bg] = t1
 						end
-						t0 = mem32[dst + CompImage.width]
-						t1 = mem32[dst + CompImage.height]
-						t0 *= t1
-						mem64[stack + frame.npix] = t0
-						a0 = mem64[dst + CompImage.rgba8]
-						movi @a2, 655
-						i = 0
-						while i <u t0 do
-							t1 = i
-							t1 <<= 2
-							a1 = a0
-							a1 += t1
-
-							t1 = mem8[a1 + 0]
-							a3 = mem64[stack + frame.rg]
-							t1 *= a3
-							t1 *= a2
-							movi @a3, 32768
-							t1 += a3
-							t1 >>= 16
-							if t1 >u 255 then
-								t1 = 255
-							end
-							mem8[a1 + 0] = t1
-
-							t1 = mem8[a1 + 1]
-							a3 = mem64[stack + frame.gg]
-							t1 *= a3
-							t1 *= a2
-							movi @a3, 32768
-							t1 += a3
-							t1 >>= 16
-							if t1 >u 255 then
-								t1 = 255
-							end
-							mem8[a1 + 1] = t1
-
-							t1 = mem8[a1 + 2]
-							a3 = mem64[stack + frame.bg]
-							t1 *= a3
-							t1 *= a2
-							movi @a3, 32768
-							t1 += a3
-							t1 >>= 16
-							if t1 >u 255 then
-								t1 = 255
-							end
-							mem8[a1 + 2] = t1
-
-							i += 1
-							t0 = mem64[stack + frame.npix]
-						end
+						addr_stack @a2, frame.mat
+						a1 = 0
+						mem32[a2 + 4] = a1:32
+						mem32[a2 + 8] = a1:32
+						mem32[a2 + 12] = a1:32
+						mem32[a2 + 20] = a1:32
+						mem32[a2 + 24] = a1:32
+						mem32[a2 + 28] = a1:32
+						a0 = mem64[stack + frame.rg]
+						r0 = i64_to_f64(a0)
+						a0 := r0
+						movi @a1, CMP_F64_100
+						r0 = f64_div(a0, a1)
+						a0 := r0
+						r0 = f64_to_f32(a0)
+						mem32[a2 + 0] = r0:32
+						a0 = mem64[stack + frame.gg]
+						r0 = i64_to_f64(a0)
+						a0 := r0
+						movi @a1, CMP_F64_100
+						r0 = f64_div(a0, a1)
+						a0 := r0
+						r0 = f64_to_f32(a0)
+						mem32[a2 + 16] = r0:32
+						a0 = mem64[stack + frame.bg]
+						r0 = i64_to_f64(a0)
+						a0 := r0
+						movi @a1, CMP_F64_100
+						r0 = f64_div(a0, a1)
+						a0 := r0
+						r0 = f64_to_f32(a0)
+						mem32[a2 + 32] = r0:32
+						a0 = dst
+						addr_stack @a1, frame.mat
+						invoke _comp_apply_mat3
 						r0 = abi0.REGI_OK
 					when NodeKind.PIXELATE then
 						// p0 = block size in pixels (default 4 if < 2)
@@ -1695,13 +1741,9 @@ _comp_exposure:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
-			let pix @ abi.s0, npix @ abi.s1, scale_q @ abi.s2, i @ abi.s3
-			pix = mem64[a0 + CompImage.rgba8]
-			t0 = mem32[a0 + CompImage.width]
-			t1 = mem32[a0 + CompImage.height]
-			t0 *= t1
-			npix = t0
+		frame save abi.lr, abi.s0, abi.s1, locals(mat: u8[36]), align 16
+			let img @ abi.s0, scale_f32 @ abi.s1
+			img = a0
 
 			// Clamp ev_centi to [-800, +800]
 			t0 = a1
@@ -1714,65 +1756,34 @@ _comp_exposure:
 				t0 = t1
 			end
 
-			// scale_q = to_i64(exp2(ev_centi / 100.0) * 65536.0 + 0.5)
+			// scale = exp2(ev_centi / 100.0), rounded to f32 for the SIMD color matrix
 			a0 = t0
-			invoke fm.from_i64
+			r0 = i64_to_f64(a0)
 			a0 := r0
 			movi @a1, CMP_F64_100
-			invoke fm.div
+			r0 = f64_div(a0, a1)
 			a0 := r0
 			invoke fb.exp2
 			a0 := r0
-			movi @a1, CMP_F64_65536
-			invoke fm.mul
-			a0 := r0
-			movi @a1, CMP_F64_HALF
-			invoke fm.add
-			a0 := r0
-			invoke fm.to_i64_trunc
-			if r0 <s 0 then
-				r0 = 0
-			end
-			scale_q = r0
+			r0 = f64_to_f32(a0)
+			scale_f32 = r0
 
-			movi @a3, 32768
-			i = 0
-			while i <u npix do
-				t0 = i
-				t0 <<= 2
-				a0 = pix
-				a0 += t0
+			addr_stack @a2, frame.mat
+			a0 = 0
+			mem32[a2 + 4] = a0:32
+			mem32[a2 + 8] = a0:32
+			mem32[a2 + 12] = a0:32
+			mem32[a2 + 20] = a0:32
+			mem32[a2 + 24] = a0:32
+			mem32[a2 + 28] = a0:32
+			r0 = scale_f32
+			mem32[a2 + 0] = r0:32
+			mem32[a2 + 16] = r0:32
+			mem32[a2 + 32] = r0:32
 
-				t1 = mem8[a0 + 0]
-				t1 *= scale_q
-				t1 += a3
-				t1 >>= 16
-				if t1 >u 255 then
-					t1 = 255
-				end
-				mem8[a0 + 0] = t1
-
-				t1 = mem8[a0 + 1]
-				t1 *= scale_q
-				t1 += a3
-				t1 >>= 16
-				if t1 >u 255 then
-					t1 = 255
-				end
-				mem8[a0 + 1] = t1
-
-				t1 = mem8[a0 + 2]
-				t1 *= scale_q
-				t1 += a3
-				t1 >>= 16
-				if t1 >u 255 then
-					t1 = 255
-				end
-				mem8[a0 + 2] = t1
-
-				i += 1
-			end
-			r0 = abi0.REGI_OK
+			a0 = img
+			addr_stack @a1, frame.mat
+			invoke _comp_apply_mat3
 		end
 		ret
 	end
@@ -1804,10 +1815,10 @@ _comp_gamma:
 			end
 
 			a0 = t0
-			invoke fm.from_i64
+			r0 = i64_to_f64(a0)
 			a0 := r0
 			movi @a1, CMP_F64_100
-			invoke fm.div
+			r0 = f64_div(a0, a1)
 			mem64[stack + frame.gam_f] = r0
 
 			// Precompute 256-byte LUT: lut[k] = clamp(round(255 * (k/255)^gamma), 0, 255)
@@ -1819,21 +1830,21 @@ _comp_gamma:
 			idx = 1
 			while idx <u 255 do
 				a0 = idx
-				invoke fm.from_i64
+				r0 = i64_to_f64(a0)
 				a0 := r0
 				movi @a1, CMP_F64_255
-				invoke fm.div
+				r0 = f64_div(a0, a1)
 				a0 := r0
 				a1 = mem64[stack + frame.gam_f]
 				invoke fb.pow
 				a0 := r0
 				movi @a1, CMP_F64_255
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				movi @a1, CMP_F64_HALF
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				a0 := r0
-				invoke fm.to_i64_trunc
+				r0 = f64_to_i64(a0)
 				if r0 <s 0 then
 					r0 = 0
 				end
@@ -1879,13 +1890,9 @@ _comp_saturation:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
-			let pix @ abi.s0, npix @ abi.s1, sat_q @ abi.s2, i @ abi.s3, luma @ abi.s4
-			pix = mem64[a0 + CompImage.rgba8]
-			t0 = mem32[a0 + CompImage.width]
-			t1 = mem32[a0 + CompImage.height]
-			t0 *= t1
-			npix = t0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mat: u8[36]), align 16
+			let img @ abi.s0, sat_f @ abi.s1, inv_f @ abi.s2, matp @ abi.s3, prod_f @ abi.s4
+			img = a0
 
 			// Clamp sat_pct to [0..400]
 			t0 = a1
@@ -1897,76 +1904,70 @@ _comp_saturation:
 				t0 = t1
 			end
 
-			// sat_q = to_i64(sat_pct * 65536.0 / 100.0 + 0.5)
+			// s = sat_pct / 100.0; matrix M = s*I + (1-s)*luma_row (Rec.601 77/150/29)
 			a0 = t0
-			invoke fm.from_i64
-			a0 := r0
-			movi @a1, CMP_F64_65536
-			invoke fm.mul
+			r0 = i64_to_f64(a0)
 			a0 := r0
 			movi @a1, CMP_F64_100
-			invoke fm.div
+			r0 = f64_div(a0, a1)
+			sat_f = r0
+			movi @a0, CMP_F64_ONE
+			a1 = sat_f
+			r0 = f64_sub(a0, a1)
+			inv_f = r0
+			addr_stack @matp, frame.mat
+
+			// Red column: p_r = (1-s)*77/256; m00 = s + p_r, m10 = m20 = p_r
+			movi @a0, CMP_F64_LUMA_R
+			a1 = inv_f
+			r0 = f64_mul(a0, a1)
+			prod_f = r0
+			a0 = sat_f
+			a1 = prod_f
+			r0 = f64_add(a0, a1)
 			a0 := r0
-			movi @a1, CMP_F64_HALF
-			invoke fm.add
+			r0 = f64_to_f32(a0)
+			mem32[matp + 0] = r0:32
+			a0 = prod_f
+			r0 = f64_to_f32(a0)
+			mem32[matp + 12] = r0:32
+			mem32[matp + 24] = r0:32
+
+			// Green column: p_g = (1-s)*150/256; m11 = s + p_g, m01 = m21 = p_g
+			movi @a0, CMP_F64_LUMA_G
+			a1 = inv_f
+			r0 = f64_mul(a0, a1)
+			prod_f = r0
+			a0 = sat_f
+			a1 = prod_f
+			r0 = f64_add(a0, a1)
 			a0 := r0
-			invoke fm.to_i64_trunc
-			sat_q = r0
+			r0 = f64_to_f32(a0)
+			mem32[matp + 16] = r0:32
+			a0 = prod_f
+			r0 = f64_to_f32(a0)
+			mem32[matp + 4] = r0:32
+			mem32[matp + 28] = r0:32
 
-			movi @a4, 32768
-			i = 0
-			while i <u npix do
-				t0 = i
-				t0 <<= 2
-				a0 = pix
-				a0 += t0
+			// Blue column: p_b = (1-s)*29/256; m22 = s + p_b, m02 = m12 = p_b
+			movi @a0, CMP_F64_LUMA_B
+			a1 = inv_f
+			r0 = f64_mul(a0, a1)
+			prod_f = r0
+			a0 = sat_f
+			a1 = prod_f
+			r0 = f64_add(a0, a1)
+			a0 := r0
+			r0 = f64_to_f32(a0)
+			mem32[matp + 32] = r0:32
+			a0 = prod_f
+			r0 = f64_to_f32(a0)
+			mem32[matp + 8] = r0:32
+			mem32[matp + 20] = r0:32
 
-				// Rec.601 luma = (77*R + 150*G + 29*B + 128) >> 8
-				t0 = mem8[a0 + 0]
-				a1 = 77
-				t0 *= a1
-				t1 = mem8[a0 + 1]
-				a1 = 150
-				t1 *= a1
-				t0 += t1
-				t1 = mem8[a0 + 2]
-				a1 = 29
-				t1 *= a1
-				t0 += t1
-				t0 += 128
-				t0 >>= 8
-				luma = t0
-
-				// Apply c' = clamp(luma + round((c - luma) * sat_q / 65536), 0, 255) for ch = 0..2
-				a2 = 0
-				while a2 <u 3 do
-					t0 = mem8[a0 + a2]
-					t0 -= luma
-					if t0 <s 0 then
-						t0 = -t0
-						t0 *= sat_q
-						t0 += a4
-						t0 >>= 16
-						t0 = -t0
-					else
-						t0 *= sat_q
-						t0 += a4
-						t0 >>= 16
-					end
-					t0 += luma
-					if t0 <s 0 then
-						t0 = 0
-					end
-					if t0 >s 255 then
-						t0 = 255
-					end
-					mem8[a0 + a2] = t0
-					a2 += 1
-				end
-
-				i += 1
-			end
-			r0 = abi0.REGI_OK
+			a0 = img
+			a1 = matp
+			invoke _comp_apply_mat3
 		end
 		ret
 	end
@@ -2176,18 +2177,18 @@ _comp_sharpen:
 
 				// amt_q = to_i64(strength * 65536.0 / 100.0 + 0.5)
 				a0 = tmp
-				invoke fm.from_i64
+				r0 = i64_to_f64(a0)
 				a0 := r0
 				movi @a1, CMP_F64_65536
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				movi @a1, CMP_F64_100
-				invoke fm.div
+				r0 = f64_div(a0, a1)
 				a0 := r0
 				movi @a1, CMP_F64_HALF
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				a0 := r0
-				invoke fm.to_i64_trunc
+				r0 = f64_to_i64(a0)
 				mem64[stack + frame.amt_q] = r0
 
 				t0 = mem64[stack + frame.w]

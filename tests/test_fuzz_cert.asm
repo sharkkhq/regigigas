@@ -13,6 +13,7 @@ import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/mem.asm" as mem
 import "std/simd/mem.asm" as smem
+import "std/simd/pixel.asm" as spix
 import "std/str.asm" as strings
 import "std/algo.asm" as algo
 import "std/atomic.asm" as atom
@@ -406,6 +407,7 @@ run_tests:
 
 emit mem.text
 emit smem.text
+emit spix.text
 emit strings.text
 emit algo.text
 emit atom.text
@@ -482,6 +484,7 @@ s_spz_hdr: byte "NGSP", 2, 0, 0, 0, 4, 0, 0, 0, 0, 12, 0, 0
 s_pass:    byte "PASS: test_fuzz_cert (82,000 adversarial inputs across .blend 504.13, W^X tapes, QOI, SPZ v2, Script parser & WarpCage: 0 faults)\n"
 s_pass_end:
 
+emit spix.rodata
 emit crc32c.rodata
 emit def.rodata
 emit png.rodata

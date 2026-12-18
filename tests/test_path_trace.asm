@@ -10,6 +10,7 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/simd/mem.asm" as smem
+import "std/simd/pixel.asm" as spix
 import "std/algo.asm" as algo
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
@@ -1871,6 +1872,7 @@ test_track9a_overrides:
 
 emit mem.text
 emit smem.text
+emit spix.text
 emit algo.text
 emit atom.text
 emit slab.text
@@ -1904,6 +1906,7 @@ s_out_path: byte "/tmp/opencode/m4c_pathtrace.png", 0
 s_pass:     byte "PASS: test_path_trace (256x256 8spp mixed Tri-Mesh + Analytic SDF + Exit-Bounded Woodcock Scattering + Sparse Voxel DDA -> 5-pass A-Trous -> OCIO AgX PNG)\n"
 s_pass_end:
 
+emit spix.rodata
 emit def.rodata
 emit png.rodata
 emit seq.rodata

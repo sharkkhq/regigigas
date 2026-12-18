@@ -13,6 +13,7 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/simd/mem.asm" as smem
+import "std/simd/pixel.asm" as spix
 import "std/str.asm" as strings
 import "std/algo.asm" as algo
 import "std/io.asm" as io
@@ -1046,6 +1047,7 @@ run_main:
 // ---- Emit All RX Code Regions ----
 emit mem.text
 emit smem.text
+emit spix.text
 emit strings.text
 emit algo.text
 emit io.text
@@ -1254,6 +1256,7 @@ s_gbnf_grammar:
 	byte "ws1 ::= [ \\t\\r\\n]+\n"
 s_gbnf_grammar_end:
 
+emit spix.rodata
 emit codec.rodata
 emit def.rodata
 emit crc32c.rodata

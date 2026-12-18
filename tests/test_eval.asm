@@ -7,6 +7,7 @@ import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/mem.asm" as mem
 import "std/simd/mem.asm" as smem
+import "std/simd/pixel.asm" as spix
 import "std/str.asm" as strings
 import "std/algo.asm" as algo
 import "std/atomic.asm" as atom
@@ -5289,6 +5290,7 @@ _test_w9b:
 
 emit mem.text
 emit smem.text
+emit spix.text
 emit strings.text
 emit algo.text
 emit atom.text
@@ -5659,6 +5661,7 @@ s_n_w9rigid:       byte "W9Rigid"
 s_pass: byte "PASS: test_eval (Regigigas script units/let/_tmp/pipelines/?observe/?lint/?clearance + strict rollback + P0 relet/truncated + parens/sci/dotted/hex/seg/axis/fill/swirl/uv + M1C dimless/named/math/pbr/rollback/40parts/560evals + W4B dim-units/deg-rad/+fn/100vars/del/seams/at-bool/?section/?features/snapshot + W5C flange-g7/pipe/gear/revolve/extrude2d/loft/def-macros/sdf.*/sdf_union-cut-onion/mirror-y/bend/array3d + W6A section-boundary/L-sym/uv-repeat/strict-parse/committed-restore/copy-vars + W7A bvh-manifold-sdf/macro-redef-rollback/decimate-dyn-cap/borrowed-extra + W9B camera/light/comp/seq.strip/rig.bone-key-constrain-pose/snapshot-rollback/stroke_pts/fluid_sim/cloth_drape/geo_field/scatter/draw_fx/rigid_sim)\n"
 s_pass_end:
 
+emit spix.rodata
 emit crc32c.rodata
 emit def.rodata
 emit png.rodata
