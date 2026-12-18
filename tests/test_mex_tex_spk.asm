@@ -16,13 +16,13 @@ import "std/compress/lz4.asm" as lz4
 import "std/compress/zstd.asm" as zstd
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
-import "mex/mex.asm" as mex_core
-import "mex/mex_mat.asm" as mex_mat
-import "mex/mex_text.asm" as mex_text
-import "tex/tex.asm" as tex_core
-import "tex/tex_mip.asm" as tex_mip
-import "tex/tex_codec.asm" as tex_codec
-import "spk/spk.asm" as spk_core
+import "std/gfx/mex.asm" as mex_core
+import "std/gfx/mex_mat.asm" as mex_mat
+import "std/gfx/mex_text.asm" as mex_text
+import "std/gfx/tex.asm" as tex_core
+import "std/gfx/tex_mip.asm" as tex_mip
+import "std/gfx/tex_codec.asm" as tex_codec
+import "std/storage/spk.asm" as spk_core
 import "l6_io/codec_mex.asm" as cmex
 import "l6_io/codec_tex.asm" as ctex
 import "l6_io/codec_spk.asm" as cspk
@@ -44,7 +44,7 @@ contract run_tests
 	inputs    none
 	outputs   abi.ret0
 	clobbers  abi.volatile, rt, flags
-	stack_max 1024
+	stack_max 1280
 	stack_net 0
 end
 
@@ -301,7 +301,7 @@ run_tests:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(inv_base: u8[96], inv_rt: u8[96], spk_arch: u8[144], read_req: u8[48], mexb_len: u64, mext_len: u64, tex_len: u64, spk_len: u64, out_w: u32, out_h: u32, dir_idx: u32, pad0: u32, rc: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(inv_base: u8[96], inv_rt: u8[96], spk_arch: u8[144], read_req: u8[48], spk_dir: u8[24], spk_blob: u8[72], spk_digest: u8[32], mexb_len: u64, mext_len: u64, tex_len: u64, spk_len: u64, out_w: u32, out_h: u32, dir_idx: u32, spk_bidx: u32, spk_badidx: u32, pad0: u32, rc: u64), align 16
 			let ma @ abi.s0, arr @ abi.s1, bbp @ abi.s2, rtm @ abi.s3, idx @ abi.s4
 
 			addr @rt, g_thread_ctx
@@ -757,6 +757,69 @@ run_tests:
 					if r0 ~= 1 then
 						t0 = 34
 						mem64[stack + frame.rc] = t0
+					end
+				end
+			end
+
+			// Verify spk_core.spk_find_blob_by_blake3 locates the model blob by BLAKE3 digest
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				addr_stack @a0, frame.spk_arch
+				a1 = mem32[stack + frame.dir_idx]
+				addr_stack @a2, frame.spk_dir
+				invoke spk_core.spk_get_dir
+				t0 = sext32(r0)
+				if t0 ~= spk_core.SPK_OK then
+					t0 = 90
+					mem64[stack + frame.rc] = t0
+				else
+					addr_stack @a0, frame.spk_arch
+					a1 = mem32[stack + frame.spk_dir + spk_core.SpkDirEntry.blob_index]
+					addr_stack @a2, frame.spk_blob
+					invoke spk_core.spk_get_blob
+					t0 = sext32(r0)
+					if t0 ~= spk_core.SPK_OK then
+						t0 = 91
+						mem64[stack + frame.rc] = t0
+					else
+						addr_stack @a0, frame.spk_digest
+						addr_stack @a1, frame.spk_blob
+						a1 += spk_core.SpkBlobEntry.blake3_256
+						a2 = 32
+						invoke mem.copy
+						t0 = -1
+						mem32[stack + frame.spk_bidx] = t0:32
+						addr_stack @a0, frame.spk_arch
+						addr_stack @a1, frame.spk_digest
+						addr_stack @a2, frame.spk_bidx
+						invoke spk_core.spk_find_blob_by_blake3
+						t0 = sext32(r0)
+						if t0 ~= spk_core.SPK_OK then
+							t0 = 92
+							mem64[stack + frame.rc] = t0
+						else
+							t0 = mem32[stack + frame.spk_bidx]
+							t1 = mem32[stack + frame.spk_dir + spk_core.SpkDirEntry.blob_index]
+							if t0 ~= t1 then
+								t0 = 93
+								mem64[stack + frame.rc] = t0
+							else
+								// Flip one digest byte -> not found (SPK_ERR_NOT_FOUND)
+								t0 = mem8[stack + frame.spk_digest]
+								t0 ^= 0xFF
+								mem8[stack + frame.spk_digest] = t0
+								addr_stack @a0, frame.spk_arch
+								addr_stack @a1, frame.spk_digest
+								addr_stack @a2, frame.spk_badidx
+								invoke spk_core.spk_find_blob_by_blake3
+								t0 = sext32(r0)
+								t0 += 3 // SPK_ERR_NOT_FOUND == -3
+								if t0 ~= 0 then
+									t0 = 94
+									mem64[stack + frame.rc] = t0
+								end
+							end
+						end
 					end
 				end
 			end

@@ -55,9 +55,9 @@ import "l6_io/import_glb.asm" as iglb
 import "l6_io/import_mesh.asm" as imesh
 import "l6_io/anim_glb.asm" as aglb
 import "l3_domain/modifiers.asm" as mods
-import "mex/mex.asm" as mex_core
-import "mex/mex_mat.asm" as mex_mat
-import "mex/mex_text.asm" as mex_text
+import "std/gfx/mex.asm" as mex_core
+import "std/gfx/mex_mat.asm" as mex_mat
+import "std/gfx/mex_text.asm" as mex_text
 import "l6_io/codec_mex.asm" as cmex
 import "l5_lang/eval.asm" as ev
 

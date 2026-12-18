@@ -59,9 +59,9 @@ import "l3_domain/graph.asm" as ng
 import "l3_domain/modifiers.asm" as mods
 import "l4_render/core/render_core.asm" as rc
 import "l4_render/compositor/compositor.asm" as comp
-import "mex/mex.asm" as mex_core
-import "mex/mex_mat.asm" as mex_mat
-import "mex/mex_text.asm" as mex_text
+import "std/gfx/mex.asm" as mex_core
+import "std/gfx/mex_mat.asm" as mex_mat
+import "std/gfx/mex_text.asm" as mex_text
 import "l6_io/codec_mex.asm" as cmex
 import "l5_lang/eval.asm" as ev
 import "l6_io/io_util.asm" as iou

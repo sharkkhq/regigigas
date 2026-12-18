@@ -1,5 +1,5 @@
 // src/l6_io/codec_tex.hydro — Layer 6: Native Dual-Arch TEX1 GPU Texture Codec
-// Wires vendor/tex/tex/{tex,tex_mip,tex_codec}.asm (sharkkhq/tex) into Regigigas Layer-6 I/O.
+// Wires std/gfx/{tex,tex_mip,tex_codec}.asm into Regigigas Layer-6 I/O.
 // Supports Semantic Mip Generation (sRGB Albedo, Linear, Normal, Alpha Coverage) and
 // Native GPU Block Compression (BC1, BC3, BC4, BC5, BC7, ASTC_4X4, RGBA8).
 // Zero artificial texture caps, pin-safe (zero abi.s5/r15/x28), zero leaks.
@@ -11,9 +11,9 @@ import "std/os/vm.asm" as vm
 import "std/ds/bytebuf.asm" as bb
 import "std/compress/zstd.asm" as zstd
 import "l0_abi/core.asm" as abi0
-import "tex/tex.asm" as tex
-import "tex/tex_mip.asm" as tmip
-import "tex/tex_codec.asm" as tcod
+import "std/gfx/tex.asm" as tex
+import "std/gfx/tex_mip.asm" as tmip
+import "std/gfx/tex_codec.asm" as tcod
 
 export struct TexExportCfg
     w:            u32

@@ -1,5 +1,5 @@
 // src/l6_io/codec_mex.hydro — Layer 6: MEX1 (.mexb / .mex) Native Codec for Regigigas
-// Wires vendor/mex/mex/{mex,mex_mat,mex_text}.asm directly into EditMesh / MeshExtra / ByteBuf.
+// Wires std/gfx/{mex,mex_mat,mex_text}.asm directly into EditMesh / MeshExtra / ByteBuf.
 // Zero-libc, zero artificial caps, pin-safe (never touches abi.s5 / r15 / x28), peak stack < 1600 B.
 
 module_version 1, 0, 0
@@ -7,9 +7,9 @@ module_version 1, 0, 0
 import "std/mem.asm" as smem
 import "std/os/vm.asm" as vm
 import "std/crypto/blake3.asm" as blake3
-import "mex/mex.asm" as mex
-import "mex/mex_mat.asm" as mmat
-import "mex/mex_text.asm" as mtxt
+import "std/gfx/mex.asm" as mex
+import "std/gfx/mex_mat.asm" as mmat
+import "std/gfx/mex_text.asm" as mtxt
 
 // ============================================================================
 // Regigigas ABI Error Codes & Mirror Structs (0 dependency on non-Hydro core.asm)

@@ -24,8 +24,8 @@ import "l6_io/codec_step.asm" as step
 import "l6_io/codec/blend.asm" as blnd
 import "l6_io/codec/usd_scene.asm" as usdc
 import "l6_io/codec/image_io.asm" as imgio
-import "tex/tex.asm" as tex_core
-import "tex/tex_mip.asm" as tex_mip
+import "std/gfx/tex.asm" as tex_core
+import "std/gfx/tex_mip.asm" as tex_mip
 import "l6_io/codec_mex.asm" as cmex
 import "l6_io/codec_tex.asm" as ctex
 import "l6_io/codec_spk.asm" as cspk
