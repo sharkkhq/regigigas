@@ -2839,7 +2839,6 @@ emit fb.text
 emit m3d.text
 emit fmt.text
 emit ff.text
-align 4
 emit prs.text
 emit prs.text_fp
 emit def.text
