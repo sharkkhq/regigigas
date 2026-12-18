@@ -15,7 +15,7 @@ import time
 
 REGI_X64 = os.path.abspath("./regigigas")
 REGI_A64 = os.path.abspath("./tests/bin/regigigas_arm64")
-KYOGRE = "/home/sky/Projects/kyogre/kyogre"
+SAPPHIRE = os.environ.get("SAPPHIRE", "/home/sky/Projects/sapphire/sapphire")
 WS_X64 = "/tmp/opencode/regi_m10_x64"
 WS_A64 = "/tmp/opencode/regi_m10_a64"
 
@@ -45,7 +45,7 @@ def main() -> None:
     # 1. Dual-Arch (x86_64 + aarch64) Build, W^X ELF64, < 8 MiB Gate & Bit-Exact Live QEMU Parity!
     sz_x64 = check_wx_elf(REGI_X64)
     subprocess.run(
-        [KYOGRE, "build", "--target", "aapcs64", "-I", ".", "src/main.asm", "-o", REGI_A64],
+        [SAPPHIRE, "build", "--target", "aapcs64", "--prune", "src/main.asm", "-o", REGI_A64],
         check=True,
         stdout=subprocess.DEVNULL,
     )

@@ -25,6 +25,7 @@ import "std/json.asm" as js
 import "std/compress/deflate.asm" as def
 import "std/gfx/png.asm" as png
 import "std/crypto/blake3.asm" as blake3
+import "std/hash/crc32c.asm" as crc32c
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/store.asm" as store
 import "l2_core/eval_graph.asm" as eg
@@ -54,6 +55,10 @@ import "l6_io/import_glb.asm" as iglb
 import "l6_io/import_mesh.asm" as imesh
 import "l6_io/anim_glb.asm" as aglb
 import "l3_domain/modifiers.asm" as mods
+import "mex/mex.asm" as mex_core
+import "mex/mex_mat.asm" as mex_mat
+import "mex/mex_text.asm" as mex_text
+import "l6_io/codec_mex.asm" as cmex
 import "l5_lang/eval.asm" as ev
 
 ehdr:
@@ -5298,6 +5303,7 @@ emit fb.text
 emit m3d.text
 emit fmt.text
 emit ff.text
+align 4
 emit prs.text
 emit prs.text_fp
 emit js.text
@@ -5305,6 +5311,7 @@ emit js.text_fp
 emit def.text
 emit png.text
 emit blake3.text
+emit crc32c.text
 emit fm.text
 emit store.text
 emit eg.text
@@ -5337,6 +5344,10 @@ emit imesh.text
 emit aglb.text
 emit mods.text
 emit ev.text
+emit mex_core.text
+emit mex_mat.text
+emit mex_text.text
+emit cmex.text
 
 align 0x1000
 rx_end:
@@ -5647,12 +5658,15 @@ s_n_w9rigid:       byte "W9Rigid"
 s_pass: byte "PASS: test_eval (Regigigas script units/let/_tmp/pipelines/?observe/?lint/?clearance + strict rollback + P0 relet/truncated + parens/sci/dotted/hex/seg/axis/fill/swirl/uv + M1C dimless/named/math/pbr/rollback/40parts/560evals + W4B dim-units/deg-rad/+fn/100vars/del/seams/at-bool/?section/?features/snapshot + W5C flange-g7/pipe/gear/revolve/extrude2d/loft/def-macros/sdf.*/sdf_union-cut-onion/mirror-y/bend/array3d + W6A section-boundary/L-sym/uv-repeat/strict-parse/committed-restore/copy-vars + W7A bvh-manifold-sdf/macro-redef-rollback/decimate-dyn-cap/borrowed-extra + W9B camera/light/comp/seq.strip/rig.bone-key-constrain-pose/snapshot-rollback/stroke_pts/fluid_sim/cloth_drape/geo_field/scatter/draw_fx/rigid_sim)\n"
 s_pass_end:
 
+emit crc32c.rodata
 emit def.rodata
 emit png.rodata
 emit con.rodata
 emit fvol.rodata
 emit seq.rodata
 emit ev.rodata
+emit mex_text.rodata
+emit cmex.rodata
 emit iou.rodata
 emit iglb.rodata
 emit aglb.rodata

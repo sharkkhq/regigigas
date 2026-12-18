@@ -244,6 +244,7 @@ emit slab.linux
 emit seqlock.text
 emit bb.text
 emit ff.text
+align 4
 emit prs.text
 emit js.text
 emit def.text

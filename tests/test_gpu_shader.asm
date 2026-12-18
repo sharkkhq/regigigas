@@ -27,7 +27,7 @@ contract print_u64
 	inputs    abi.arg0
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 96
+	stack_max 128
 	stack_net 0
 end
 

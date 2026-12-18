@@ -29,6 +29,7 @@ import "std/compress/deflate.asm" as def
 import "std/gfx/png.asm" as png
 import "std/gfx/qoi.asm" as qoi
 import "std/crypto/blake3.asm" as blake3
+import "std/hash/crc32c.asm" as crc32c
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
 import "std/os/fs.asm" as os_fs
@@ -58,6 +59,10 @@ import "l3_domain/graph.asm" as ng
 import "l3_domain/modifiers.asm" as mods
 import "l4_render/core/render_core.asm" as rc
 import "l4_render/compositor/compositor.asm" as comp
+import "mex/mex.asm" as mex_core
+import "mex/mex_mat.asm" as mex_mat
+import "mex/mex_text.asm" as mex_text
+import "l6_io/codec_mex.asm" as cmex
 import "l5_lang/eval.asm" as ev
 import "l6_io/io_util.asm" as iou
 import "l6_io/codec/blend.asm" as blnd
@@ -412,6 +417,7 @@ emit fb.text
 emit m3d.text
 emit fmt.text
 emit ff.text
+align 4
 emit prs.text
 emit prs.text_fp
 emit js.text
@@ -420,6 +426,7 @@ emit def.text
 emit png.text
 emit qoi.text
 emit blake3.text
+emit crc32c.text
 emit linux.text
 emit vm.text
 emit os_fs.text
@@ -453,6 +460,10 @@ emit iou.text_f64
 emit iou.text_fs
 emit iou.text_glb
 emit ev.text
+emit mex_core.text
+emit mex_mat.text
+emit mex_text.text
+emit cmex.text
 emit blnd.text
 emit usdc.text
 emit imgio.text
@@ -470,12 +481,15 @@ s_spz_hdr: byte "NGSP", 2, 0, 0, 0, 4, 0, 0, 0, 0, 12, 0, 0
 s_pass:    byte "PASS: test_fuzz_cert (82,000 adversarial inputs across .blend 504.13, W^X tapes, QOI, SPZ v2, Script parser & WarpCage: 0 faults)\n"
 s_pass_end:
 
+emit crc32c.rodata
 emit def.rodata
 emit png.rodata
 emit con.rodata
 emit fvol.rodata
 emit seq.rodata
 emit ev.rodata
+emit mex_text.rodata
+emit cmex.rodata
 emit iou.rodata
 emit blnd.rodata
 emit usdc.rodata
