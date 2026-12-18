@@ -1681,7 +1681,12 @@ _studio_draw_line_z_vp:
 				z_fp <<= 16
 
 				// a5 = steps_remaining (capped at 8192)
-				a5 = a1
+				a5 = mem64[stack + frame.dx]
+				t1 = mem64[stack + frame.dy]
+				t1 = -t1
+				if t1 >u a5 then
+					a5 = t1
+				end
 				a5 += 1
 				movi @t0, 8192
 				if a5 >u t0 then
@@ -6769,8 +6774,11 @@ quad_run_slice:
 											a0 *= i
 											a1 = 5
 											invoke mops.div_u64_checked
-											t1 = r0     // y0
+											addr_stack @a1, frame.s
+											mem32[a1 + gsdf.SdfRenderTarget.y_start] = r0:32
 
+											addr_stack @a2, frame.vp
+											t0 = mem32[a2 + StudioVp.h]
 											a0 = i
 											a0 += 1
 											if a0 >=u 5 then
@@ -6806,7 +6814,6 @@ quad_run_slice:
 												t0 = 1
 											end
 											mem32[a1 + gsdf.SdfRenderTarget.step] = t0:32
-											mem32[a1 + gsdf.SdfRenderTarget.y_start] = t1:32
 											mem32[a1 + gsdf.SdfRenderTarget.y_end] = a3:32
 											t0 = job
 											t0 += QuadJob.cams

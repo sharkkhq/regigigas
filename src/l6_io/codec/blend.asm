@@ -2426,7 +2426,7 @@ write_meshes:
 align 4
 parse_header:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
@@ -2468,21 +2468,21 @@ parse_header:
 								a2 = 0
 							end
 							if a2 <=u 1 then
-								a0 = mem8[dp + 9]
-								a0 -= '0'
+								a3 = mem8[dp + 9]
+								a3 -= '0'
 								a1 = mem8[dp + 10]
 								a1 -= '0'
 								t0 = mem8[dp + 11]
 								t0 -= '0'
-								if a0 <u 10 then
+								if a3 <u 10 then
 									if a1 <u 10 then
 										if t0 <u 10 then
 											t1 = 100
-											a0 *= t1
+											a3 *= t1
 											t1 = 10
 											a1 *= t1
-											a0 += a1
-											a0 += t0
+											a3 += a1
+											a3 += t0
 											t1 = 0
 											mem32[outp + BlendHeaderInfo.format_ver] = t1:32
 											t1 = 8
@@ -2492,7 +2492,7 @@ parse_header:
 											t1 = 24
 											mem32[outp + BlendHeaderInfo.bhead_size] = t1:32
 											mem32[outp + BlendHeaderInfo.little_end] = a2:32
-											mem32[outp + BlendHeaderInfo.file_version] = a0:32
+											mem32[outp + BlendHeaderInfo.file_version] = a3:32
 											r0 = abi0.REGI_OK
 										end
 									end
@@ -2508,21 +2508,21 @@ parse_header:
 								a2 = 0
 							end
 							if a2 <=u 1 then
-								a0 = mem8[dp + 9]
-								a0 -= '0'
+								a3 = mem8[dp + 9]
+								a3 -= '0'
 								a1 = mem8[dp + 10]
 								a1 -= '0'
 								t0 = mem8[dp + 11]
 								t0 -= '0'
-								if a0 <u 10 then
+								if a3 <u 10 then
 									if a1 <u 10 then
 										if t0 <u 10 then
 											t1 = 100
-											a0 *= t1
+											a3 *= t1
 											t1 = 10
 											a1 *= t1
-											a0 += a1
-											a0 += t0
+											a3 += a1
+											a3 += t0
 											t1 = 0
 											mem32[outp + BlendHeaderInfo.format_ver] = t1:32
 											t1 = 4
@@ -2532,7 +2532,7 @@ parse_header:
 											t1 = 20
 											mem32[outp + BlendHeaderInfo.bhead_size] = t1:32
 											mem32[outp + BlendHeaderInfo.little_end] = a2:32
-											mem32[outp + BlendHeaderInfo.file_version] = a0:32
+											mem32[outp + BlendHeaderInfo.file_version] = a3:32
 											r0 = abi0.REGI_OK
 										end
 									end
@@ -2559,28 +2559,28 @@ parse_header:
 														a2 = 0
 													end
 													if a2 <=u 1 then
-														a0 = mem8[dp + 13]
-														a0 -= '0'
+														a3 = mem8[dp + 13]
+														a3 -= '0'
 														a1 = mem8[dp + 14]
 														a1 -= '0'
 														t0 = mem8[dp + 15]
 														t0 -= '0'
 														t1 = mem8[dp + 16]
 														t1 -= '0'
-														if a0 <u 10 then
+														if a3 <u 10 then
 															if a1 <u 10 then
 																if t0 <u 10 then
 																	if t1 <u 10 then
 																		mem32[outp + BlendHeaderInfo.little_end] = a2:32
 																		movi @a2, 1000
-																		a0 *= a2
+																		a3 *= a2
 																		a2 = 100
 																		a1 *= a2
-																		a0 += a1
+																		a3 += a1
 																		a2 = 10
 																		t0 *= a2
-																		a0 += t0
-																		a0 += t1
+																		a3 += t0
+																		a3 += t1
 																		t1 = 1
 																		mem32[outp + BlendHeaderInfo.format_ver] = t1:32
 																		t1 = 8
@@ -2589,7 +2589,7 @@ parse_header:
 																		mem32[outp + BlendHeaderInfo.header_size] = t1:32
 																		t1 = 32
 																		mem32[outp + BlendHeaderInfo.bhead_size] = t1:32
-																		mem32[outp + BlendHeaderInfo.file_version] = a0:32
+																		mem32[outp + BlendHeaderInfo.file_version] = a3:32
 																		r0 = abi0.REGI_OK
 																	end
 																end

@@ -94,7 +94,7 @@ contract rng_next_f64
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 64
+	stack_max 96
 	stack_net 0
 end
 
