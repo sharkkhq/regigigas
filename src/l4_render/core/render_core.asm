@@ -369,35 +369,35 @@ fresnel_schlick:
 			// m = clamp(1 - cos_t, 0, 1)
 			a1 = a0
 			movi @a0, F64_ONE
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			a0 := r0
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.min
+			r0 = f64_min(a0, a1)
 			m = r0
 			// m^5 = m^2 * m^2 * m
 			a0 = m
 			a1 = m
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = r0
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = m
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			m = r0
 			// f0 + (1 - f0) * m^5
 			movi @a0, F64_ONE
 			a1 = f0
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			a0 := r0
 			a1 = m
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = f0
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 		end
 		ret
 	end
@@ -412,38 +412,38 @@ ggx_ndf:
 			nh = a0
 			a0 = a1
 			a1 = a0
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, F64_EPS
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a2 = r0
 
 			a0 = nh
 			a1 = nh
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			nh = r0                     // ndoth^2
 
 			a0 = a2
 			movi @a1, F64_ONE
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			a0 := r0
 			a1 = nh
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			a1 = r0
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, F64_PI
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			movi @a1, F64_EPS
 			a0 := r0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a1 = r0
 			a0 = a2
-			invoke fm.div
+			r0 = f64_div(a0, a1)
 		end
 		ret
 	end
@@ -459,32 +459,32 @@ ggx_smith_g2:
 			nl = a1
 			a0 = a2
 			a1 = a2
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a2v = r0                    // alpha^2
 
 			// G1(nv) = 2*nv / (nv + sqrt(a^2 + (1-a^2)*nv^2))
 			movi @a0, F64_ONE
 			a1 = a2v
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			gv = r0                     // 1 - a^2
 
 			a0 = nv
 			a1 = nv
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = gv
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = a2v
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
-			invoke fm.sqrt
+			r0 = f64_sqrt(a0)
 			a0 := r0
 			a1 = nv
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			movi @a1, F64_EPS
 			a0 := r0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a1 = r0
 			a0 = nv
 			movi @a2, F64_TWO
@@ -493,44 +493,44 @@ ggx_smith_g2:
 			// Compute 2*nv first
 			a0 = nv
 			a1 = a2
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = gv
-			invoke fm.div
+			r0 = f64_div(a0, a1)
 			nv = r0                     // nv now holds G1(v)!
 
 			// G1(nl)
 			movi @a0, F64_ONE
 			a1 = a2v
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			gv = r0
 			a0 = nl
 			a1 = nl
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = gv
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = a2v
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
-			invoke fm.sqrt
+			r0 = f64_sqrt(a0)
 			a0 := r0
 			a1 = nl
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			movi @a1, F64_EPS
 			a0 := r0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			gv = r0
 			a0 = nl
 			movi @a1, F64_TWO
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = gv
-			invoke fm.div
+			r0 = f64_div(a0, a1)
 			a0 := r0
 			a1 = nv
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 		end
 		ret
 	end
@@ -564,7 +564,7 @@ bsdf_eval_rgb:
 			mem64[stack + frame.ndotl] = r0
 			a0 := r0
 			movi @a1, F64_EPS
-			invoke fm.cmp_le
+			r0 = f64_cmp_le(a0, a1)
 			if r0 ~= 0 then
 				r0 = 0
 			else
@@ -573,23 +573,23 @@ bsdf_eval_rgb:
 				invoke fm.vec3_dot
 				a0 := r0
 				movi @a1, F64_EPS
-				invoke fm.max
+				r0 = f64_max(a0, a1)
 				mem64[stack + frame.ndotv] = r0
 
 				// H = normalize(V + L)
 				a0 = mem64[vp + 0]
 				a1 = mem64[lp + 0]
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				addr_stack @t0, frame.h
 				mem64[t0 + 0] = r0
 				a0 = mem64[vp + 8]
 				a1 = mem64[lp + 8]
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				addr_stack @t0, frame.h
 				mem64[t0 + 8] = r0
 				a0 = mem64[vp + 16]
 				a1 = mem64[lp + 16]
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				addr_stack @t0, frame.h
 				mem64[t0 + 16] = r0
 				addr_stack @a0, frame.h
@@ -601,7 +601,7 @@ bsdf_eval_rgb:
 				invoke fm.vec3_dot
 				a0 := r0
 				a1 = 0
-				invoke fm.max
+				r0 = f64_max(a0, a1)
 				mem64[stack + frame.ndoth] = r0
 
 				a0 = vp
@@ -609,16 +609,16 @@ bsdf_eval_rgb:
 				invoke fm.vec3_dot
 				a0 := r0
 				a1 = 0
-				invoke fm.max
+				r0 = f64_max(a0, a1)
 				mem64[stack + frame.vdoth] = r0
 
 				// alpha = max(roughness^2, 0.002)
 				a0 = mem64[mat + Material.roughness]
 				a1 = a0
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				movi @a1, 0x3F60624DD2F1A9FC        // 0.002
-				invoke fm.max
+				r0 = f64_max(a0, a1)
 				mem64[stack + frame.alpha] = r0
 
 				// D * G2 / (4 * ndotv * ndotl)
@@ -633,40 +633,40 @@ bsdf_eval_rgb:
 				invoke ggx_smith_g2
 				a0 := r0
 				a1 = mem64[stack + frame.spec_dg]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				mem64[stack + frame.spec_dg] = r0
 
 				a0 = mem64[stack + frame.ndotv]
 				a1 = mem64[stack + frame.ndotl]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				movi @a1, 0x4010000000000000        // 4.0
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				movi @a1, F64_EPS
-				invoke fm.max
+				r0 = f64_max(a0, a1)
 				a1 = r0
 				a0 = mem64[stack + frame.spec_dg]
-				invoke fm.div
+				r0 = f64_div(a0, a1)
 				mem64[stack + frame.spec_dg] = r0   // D*G2 / (4*nv*nl)
 
 				// kd = (1 - metallic) * (1 - transmission) / pi
 				movi @a0, F64_ONE
 				a1 = mem64[mat + Material.metallic]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				mem64[stack + frame.kd] = r0
 				movi @a0, F64_ONE
 				a1 = mem64[mat + Material.transmission]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				a0 := r0
 				a1 = 0
-				invoke fm.max
+				r0 = f64_max(a0, a1)
 				a0 := r0
 				a1 = mem64[stack + frame.kd]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				movi @a1, F64_INV_PI
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				mem64[stack + frame.kd] = r0
 
 				// Per-channel: f0_c = lerp(0.04, albedo_c, metallic); F_c = schlick(vdoth, f0_c);
@@ -674,112 +674,112 @@ bsdf_eval_rgb:
 				// Channel R
 				a0 = mem64[mat + Material.albedo_r]
 				movi @a1, 0x3FA47AE147AE147B        // 0.04
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				a0 := r0
 				a1 = mem64[mat + Material.metallic]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				movi @a1, 0x3FA47AE147AE147B
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				a1 = r0
 				a0 = mem64[stack + frame.vdoth]
 				invoke fresnel_schlick
 				mem64[stack + frame.fr] = r0
 				a1 = r0
 				movi @a0, F64_ONE
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				a0 := r0
 				a1 = mem64[stack + frame.kd]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				a1 = mem64[mat + Material.albedo_r]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				t0 = mem64[stack + frame.outp]
 				mem64[t0 + 0] = r0
 				a0 = mem64[stack + frame.fr]
 				a1 = mem64[stack + frame.spec_dg]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				t0 = mem64[stack + frame.outp]
 				a0 := r0
 				a1 = mem64[t0 + 0]
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				t0 = mem64[stack + frame.outp]
 				mem64[t0 + 0] = r0
 
 				// Channel G
 				a0 = mem64[mat + Material.albedo_g]
 				movi @a1, 0x3FA47AE147AE147B
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				a0 := r0
 				a1 = mem64[mat + Material.metallic]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				movi @a1, 0x3FA47AE147AE147B
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				a1 = r0
 				a0 = mem64[stack + frame.vdoth]
 				invoke fresnel_schlick
 				mem64[stack + frame.fr] = r0
 				a1 = r0
 				movi @a0, F64_ONE
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				a0 := r0
 				a1 = mem64[stack + frame.kd]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				a1 = mem64[mat + Material.albedo_g]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				t0 = mem64[stack + frame.outp]
 				mem64[t0 + 8] = r0
 				a0 = mem64[stack + frame.fr]
 				a1 = mem64[stack + frame.spec_dg]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				t0 = mem64[stack + frame.outp]
 				a0 := r0
 				a1 = mem64[t0 + 8]
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				t0 = mem64[stack + frame.outp]
 				mem64[t0 + 8] = r0
 
 				// Channel B
 				a0 = mem64[mat + Material.albedo_b]
 				movi @a1, 0x3FA47AE147AE147B
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				a0 := r0
 				a1 = mem64[mat + Material.metallic]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				movi @a1, 0x3FA47AE147AE147B
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				a1 = r0
 				a0 = mem64[stack + frame.vdoth]
 				invoke fresnel_schlick
 				mem64[stack + frame.fr] = r0
 				a1 = r0
 				movi @a0, F64_ONE
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				a0 := r0
 				a1 = mem64[stack + frame.kd]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				a1 = mem64[mat + Material.albedo_b]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				t0 = mem64[stack + frame.outp]
 				mem64[t0 + 16] = r0
 				a0 = mem64[stack + frame.fr]
 				a1 = mem64[stack + frame.spec_dg]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				t0 = mem64[stack + frame.outp]
 				a0 := r0
 				a1 = mem64[t0 + 16]
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				t0 = mem64[stack + frame.outp]
 				mem64[t0 + 16] = r0
 
 				// Return cosine-weighted hemisphere pdf = ndotl / pi
 				a0 = mem64[stack + frame.ndotl]
 				movi @a1, F64_INV_PI
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 			end
 		end
 		ret
@@ -802,35 +802,35 @@ sample_cosine_hemi:
 
 			// r = sqrt(u1), phi = 2*pi*u2, lx = r*cos(phi), ly = r*sin(phi), lz = sqrt(max(0, 1 - u1))
 			a0 = u1
-			invoke fm.sqrt
+			r0 = f64_sqrt(a0)
 			mem64[stack + frame.rr] = r0
 
 			a0 = u2
 			movi @a1, F64_TAU
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.phi] = r0
 			a0 := r0
 			invoke fm.cos
 			a0 := r0
 			a1 = mem64[stack + frame.rr]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.lx] = r0
 
 			a0 = mem64[stack + frame.phi]
 			invoke fm.sin
 			a0 := r0
 			a1 = mem64[stack + frame.rr]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.ly] = r0
 
 			movi @a0, F64_ONE
 			a1 = u1
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			a0 := r0
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
-			invoke fm.sqrt
+			r0 = f64_sqrt(a0)
 			mem64[stack + frame.lz] = r0
 
 			// Build orthonormal basis (tu, tvv, N)
@@ -838,7 +838,7 @@ sample_cosine_hemi:
 			invoke fm.abs
 			a0 := r0
 			movi @a1, 0x3FECCCCCC0000000        // 0.9
-			invoke fm.cmp_lt
+			r0 = f64_cmp_lt(a0, a1)
 			addr_stack @t0, frame.tu
 			if r0 ~= 0 then
 				a0 = 0
@@ -871,66 +871,66 @@ sample_cosine_hemi:
 			addr_stack @t0, frame.tu
 			a0 = mem64[t0 + 0]
 			a1 = mem64[stack + frame.lx]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[outp + 0] = r0
 			addr_stack @t0, frame.tvv
 			a0 = mem64[t0 + 0]
 			a1 = mem64[stack + frame.ly]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = mem64[outp + 0]
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			mem64[outp + 0] = r0
 			a0 = mem64[np + 0]
 			a1 = mem64[stack + frame.lz]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = mem64[outp + 0]
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			mem64[outp + 0] = r0
 
 			// Y
 			addr_stack @t0, frame.tu
 			a0 = mem64[t0 + 8]
 			a1 = mem64[stack + frame.lx]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[outp + 8] = r0
 			addr_stack @t0, frame.tvv
 			a0 = mem64[t0 + 8]
 			a1 = mem64[stack + frame.ly]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = mem64[outp + 8]
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			mem64[outp + 8] = r0
 			a0 = mem64[np + 8]
 			a1 = mem64[stack + frame.lz]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = mem64[outp + 8]
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			mem64[outp + 8] = r0
 
 			// Z
 			addr_stack @t0, frame.tu
 			a0 = mem64[t0 + 16]
 			a1 = mem64[stack + frame.lx]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[outp + 16] = r0
 			addr_stack @t0, frame.tvv
 			a0 = mem64[t0 + 16]
 			a1 = mem64[stack + frame.ly]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = mem64[outp + 16]
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			mem64[outp + 16] = r0
 			a0 = mem64[np + 16]
 			a1 = mem64[stack + frame.lz]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = mem64[outp + 16]
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			mem64[outp + 16] = r0
 
 			a0 = outp
@@ -940,7 +940,7 @@ sample_cosine_hemi:
 			// pdf = lz / pi
 			a0 = mem64[stack + frame.lz]
 			movi @a1, F64_INV_PI
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 		end
 		ret
 	end
@@ -957,71 +957,71 @@ ocio_agx_channel:
 			let x @ abi.s0, num @ abi.s1
 			// Clamp x >= 0
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			x = r0
 			// Rational filmic curve: y = (x * (2.51*x + 0.03)) / (x * (2.43*x + 0.59) + 0.14)
 			a0 = x
 			movi @a1, 0x4004147AE147AE14        // 2.51
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x3F9EB851EB851EB8        // 0.03
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			a1 = x
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			num = r0
 
 			a0 = x
 			movi @a1, 0x400370A3D70A3D71        // 2.43
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x3FE2E147AE147AE1        // 0.59
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			a1 = x
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x3FC1EB851EB851EC        // 0.14
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a1 = r0
 			a0 = num
-			invoke fm.div
+			r0 = f64_div(a0, a1)
 			// Clamp to [0, 1] and apply sRGB transfer (~sqrt for smooth gamma 2.2: exp(log(y)/2.2))
 			a0 := r0
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.min
+			r0 = f64_min(a0, a1)
 			x = r0
 			a0 = x
 			movi @a1, 0x3F6999999999999A        // 0.0031308
-			invoke fm.cmp_le
+			r0 = f64_cmp_le(a0, a1)
 			if r0 ~= 0 then
 				a0 = x
 				movi @a1, 0x4029D70A3D70A3D7    // 12.92
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 			else
 				// 1.055 * exp(log(x) / 2.4) - 0.055
 				a0 = x
 				invoke fm.log
 				a0 := r0
 				movi @a1, 0x4003333333333333    // 2.4
-				invoke fm.div
+				r0 = f64_div(a0, a1)
 				a0 := r0
 				invoke fm.exp
 				a0 := r0
 				movi @a1, 0x3FF0E147AE147AE1    // 1.055
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				movi @a1, 0x3FAC28F5C28F5C29    // 0.055
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				a0 := r0
 				a1 = 0
-				invoke fm.max
+				r0 = f64_max(a0, a1)
 				a0 := r0
 				movi @a1, F64_ONE
-				invoke fm.min
+				r0 = f64_min(a0, a1)
 			end
 		end
 		ret
@@ -1045,71 +1045,71 @@ ocio_lut33_sample:
 			// Clamp & scale each channel by 32.0 (0x4040000000000000)
 			a0 = mem64[inp + 0]
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.min
+			r0 = f64_min(a0, a1)
 			a0 := r0
 			movi @a1, 0x4040000000000000
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.fx] = r0
 			a0 := r0
-			invoke fm.to_i64_trunc
+			r0 = f64_to_i64(a0)
 			if r0 >=u 32 then
 				r0 = 31
 			end
 			mem64[stack + frame.ix] = r0
 			a0 := r0
-			invoke fm.from_i64
+			r0 = i64_to_f64(a0)
 			a1 = r0
 			a0 = mem64[stack + frame.fx]
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			mem64[stack + frame.fx] = r0
 
 			a0 = mem64[inp + 8]
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.min
+			r0 = f64_min(a0, a1)
 			a0 := r0
 			movi @a1, 0x4040000000000000
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.fy] = r0
 			a0 := r0
-			invoke fm.to_i64_trunc
+			r0 = f64_to_i64(a0)
 			if r0 >=u 32 then
 				r0 = 31
 			end
 			mem64[stack + frame.iy] = r0
 			a0 := r0
-			invoke fm.from_i64
+			r0 = i64_to_f64(a0)
 			a1 = r0
 			a0 = mem64[stack + frame.fy]
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			mem64[stack + frame.fy] = r0
 
 			a0 = mem64[inp + 16]
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.min
+			r0 = f64_min(a0, a1)
 			a0 := r0
 			movi @a1, 0x4040000000000000
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.fz] = r0
 			a0 := r0
-			invoke fm.to_i64_trunc
+			r0 = f64_to_i64(a0)
 			if r0 >=u 32 then
 				r0 = 31
 			end
 			mem64[stack + frame.iz] = r0
 			a0 := r0
-			invoke fm.from_i64
+			r0 = i64_to_f64(a0)
 			a1 = r0
 			a0 = mem64[stack + frame.fz]
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			mem64[stack + frame.fz] = r0
 
 			// Trilinear sum over 8 corners for each output channel ch = 0..2
@@ -1128,7 +1128,7 @@ ocio_lut33_sample:
 					else
 						movi @a0, F64_ONE
 						a1 = mem64[stack + frame.fx]
-						invoke fm.sub
+						r0 = f64_sub(a0, a1)
 						a0 := r0
 					end
 					mem64[stack + frame.w] = a0
@@ -1141,11 +1141,11 @@ ocio_lut33_sample:
 					else
 						movi @a0, F64_ONE
 						a1 = mem64[stack + frame.fy]
-						invoke fm.sub
+						r0 = f64_sub(a0, a1)
 						a1 = r0
 					end
 					a0 = mem64[stack + frame.w]
-					invoke fm.mul
+					r0 = f64_mul(a0, a1)
 					mem64[stack + frame.w] = r0
 
 					t0 = corner
@@ -1156,11 +1156,11 @@ ocio_lut33_sample:
 					else
 						movi @a0, F64_ONE
 						a1 = mem64[stack + frame.fz]
-						invoke fm.sub
+						r0 = f64_sub(a0, a1)
 						a1 = r0
 					end
 					a0 = mem64[stack + frame.w]
-					invoke fm.mul
+					r0 = f64_mul(a0, a1)
 					mem64[stack + frame.w] = r0
 
 					// idx = ((iz+dz)*33 + (iy+dy))*33 + (ix+dx)
@@ -1190,13 +1190,13 @@ ocio_lut33_sample:
 					a0 += a1
 					a0 <<= 2
 					a0 = mem32[lut + a0]
-					invoke fm.from_f32
+					r0 = f32_to_f64(a0)
 					a0 := r0
 					a1 = mem64[stack + frame.w]
-					invoke fm.mul
+					r0 = f64_mul(a0, a1)
 					a0 := r0
 					a1 = mem64[stack + frame.acc]
-					invoke fm.add
+					r0 = f64_add(a0, a1)
 					mem64[stack + frame.acc] = r0
 
 					corner += 1
@@ -1274,7 +1274,7 @@ denoise_atrous:
 						a1 <<= 2
 						a2 = mem64[aov + AovBuffer.depth]
 						a0 = mem32[a2 + a1]
-						invoke fm.from_f32
+						r0 = f32_to_f64(a0)
 						mem64[stack + frame.cz] = r0
 
 						a0 = mem64[stack + frame.c_idx]
@@ -1283,74 +1283,74 @@ denoise_atrous:
 						k = a0
 						a2 = mem64[aov + AovBuffer.normal]
 						a0 = mem32[a2 + k]
-						invoke fm.from_f32
+						r0 = f32_to_f64(a0)
 						mem64[stack + frame.cnx] = r0
 						a2 = mem64[aov + AovBuffer.normal]
 						a0 = k
 						a0 += 4
 						a0 = mem32[a2 + a0]
-						invoke fm.from_f32
+						r0 = f32_to_f64(a0)
 						mem64[stack + frame.cny] = r0
 						a2 = mem64[aov + AovBuffer.normal]
 						a0 = k
 						a0 += 8
 						a0 = mem32[a2 + a0]
-						invoke fm.from_f32
+						r0 = f32_to_f64(a0)
 						mem64[stack + frame.cnz] = r0
 
 						a2 = mem64[aov + AovBuffer.albedo]
 						a0 = mem32[a2 + k]
-						invoke fm.from_f32
+						r0 = f32_to_f64(a0)
 						mem64[stack + frame.car] = r0
 						a2 = mem64[aov + AovBuffer.albedo]
 						a0 = k
 						a0 += 4
 						a0 = mem32[a2 + a0]
-						invoke fm.from_f32
+						r0 = f32_to_f64(a0)
 						mem64[stack + frame.cag] = r0
 						a2 = mem64[aov + AovBuffer.albedo]
 						a0 = k
 						a0 += 8
 						a0 = mem32[a2 + a0]
-						invoke fm.from_f32
+						r0 = f32_to_f64(a0)
 						mem64[stack + frame.cab] = r0
 
 						// Center beauty luminance: clum = 0.2126*R + 0.7152*G + 0.0722*B
 						a0 = mem32[src_p + k]
-						invoke fm.from_f32
+						r0 = f32_to_f64(a0)
 						a0 := r0
 						movi @a1, 0x3FCB367A0F9096BC    // 0.2126
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						mem64[stack + frame.clum] = r0
 						a0 = k
 						a0 += 4
 						a0 = mem32[src_p + a0]
-						invoke fm.from_f32
+						r0 = f32_to_f64(a0)
 						a0 := r0
 						movi @a1, 0x3FE6E2EB1C432CA5    // 0.7152
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						a0 := r0
 						a1 = mem64[stack + frame.clum]
-						invoke fm.add
+						r0 = f64_add(a0, a1)
 						mem64[stack + frame.clum] = r0
 						a0 = k
 						a0 += 8
 						a0 = mem32[src_p + a0]
-						invoke fm.from_f32
+						r0 = f32_to_f64(a0)
 						a0 := r0
 						movi @a1, 0x3FB27BB2FEC56D5D    // 0.0722
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						a0 := r0
 						a1 = mem64[stack + frame.clum]
-						invoke fm.add
+						r0 = f64_add(a0, a1)
 						mem64[stack + frame.clum] = r0
 						// sig_l = 0.25 * max(clum, 1.0)
 						a0 := r0
 						movi @a1, F64_ONE
-						invoke fm.max
+						r0 = f64_max(a0, a1)
 						a0 := r0
 						movi @a1, 0x3FD0000000000000    // 0.25
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						mem64[stack + frame.sig_l] = r0
 
 						t0 = 0
@@ -1410,22 +1410,22 @@ denoise_atrous:
 												a1 <<= 2
 												a2 = mem64[aov + AovBuffer.depth]
 												a0 = mem32[a2 + a1]
-												invoke fm.from_f32
+												r0 = f32_to_f64(a0)
 												a0 := r0
 												a1 = mem64[stack + frame.cz]
-												invoke fm.sub
+												r0 = f64_sub(a0, a1)
 												a0 := r0
 												invoke fm.abs
 												mem64[stack + frame.tmp] = r0
 												a0 = mem64[stack + frame.cz]
 												movi @a1, F64_ONE
-												invoke fm.max
+												r0 = f64_max(a0, a1)
 												a0 := r0
 												movi @a1, 0x3FC3333333333333    // 0.15
-												invoke fm.mul
+												r0 = f64_mul(a0, a1)
 												a1 = r0
 												a0 = mem64[stack + frame.tmp]
-												invoke fm.cmp_le
+												r0 = f64_cmp_le(a0, a1)
 												if r0 ~= 0 then
 													// Normal stopping weight: dot(nn, cn) > 0.85
 													k = mem64[stack + frame.n_idx]
@@ -1433,45 +1433,45 @@ denoise_atrous:
 													k *= a1
 													a2 = mem64[aov + AovBuffer.normal]
 													a0 = mem32[a2 + k]
-													invoke fm.from_f32
+													r0 = f32_to_f64(a0)
 													a0 := r0
 													a1 = mem64[stack + frame.cnx]
-													invoke fm.mul
+													r0 = f64_mul(a0, a1)
 													mem64[stack + frame.tmp] = r0
 													a2 = mem64[aov + AovBuffer.normal]
 													a0 = k
 													a0 += 4
 													a0 = mem32[a2 + a0]
-													invoke fm.from_f32
+													r0 = f32_to_f64(a0)
 													a0 := r0
 													a1 = mem64[stack + frame.cny]
-													invoke fm.mul
+													r0 = f64_mul(a0, a1)
 													a0 := r0
 													a1 = mem64[stack + frame.tmp]
-													invoke fm.add
+													r0 = f64_add(a0, a1)
 													mem64[stack + frame.tmp] = r0
 													a2 = mem64[aov + AovBuffer.normal]
 													a0 = k
 													a0 += 8
 													a0 = mem32[a2 + a0]
-													invoke fm.from_f32
+													r0 = f32_to_f64(a0)
 													a0 := r0
 													a1 = mem64[stack + frame.cnz]
-													invoke fm.mul
+													r0 = f64_mul(a0, a1)
 													a0 := r0
 													a1 = mem64[stack + frame.tmp]
-													invoke fm.add
+													r0 = f64_add(a0, a1)
 													a0 := r0
 													movi @a1, 0x3FEB333333333333 // 0.85
-													invoke fm.cmp_gt
+													r0 = f64_cmp_lt(a1, a0)
 													if r0 ~= 0 then
 														// Albedo stopping: |nar - car| + |nag - cag| + |nab - cab| < 0.25
 														a2 = mem64[aov + AovBuffer.albedo]
 														a0 = mem32[a2 + k]
-														invoke fm.from_f32
+														r0 = f32_to_f64(a0)
 														a0 := r0
 														a1 = mem64[stack + frame.car]
-														invoke fm.sub
+														r0 = f64_sub(a0, a1)
 														a0 := r0
 														invoke fm.abs
 														mem64[stack + frame.tmp] = r0
@@ -1479,115 +1479,115 @@ denoise_atrous:
 														a0 = k
 														a0 += 4
 														a0 = mem32[a2 + a0]
-														invoke fm.from_f32
+														r0 = f32_to_f64(a0)
 														a0 := r0
 														a1 = mem64[stack + frame.cag]
-														invoke fm.sub
+														r0 = f64_sub(a0, a1)
 														a0 := r0
 														invoke fm.abs
 														a0 := r0
 														a1 = mem64[stack + frame.tmp]
-														invoke fm.add
+														r0 = f64_add(a0, a1)
 														mem64[stack + frame.tmp] = r0
 														a2 = mem64[aov + AovBuffer.albedo]
 														a0 = k
 														a0 += 8
 														a0 = mem32[a2 + a0]
-														invoke fm.from_f32
+														r0 = f32_to_f64(a0)
 														a0 := r0
 														a1 = mem64[stack + frame.cab]
-														invoke fm.sub
+														r0 = f64_sub(a0, a1)
 														a0 := r0
 														invoke fm.abs
 														a0 := r0
 														a1 = mem64[stack + frame.tmp]
-														invoke fm.add
+														r0 = f64_add(a0, a1)
 														a0 := r0
 														movi @a1, 0x3FD0000000000000 // 0.25
-														invoke fm.cmp_lt
+														r0 = f64_cmp_lt(a0, a1)
 														if r0 ~= 0 then
 															// Load neighbor beauty RGB and apply smooth luminance edge-stopping weight:
 															// w_lum = 1 / (1 + (|nlum - clum| / sig_l)^2)
 															a0 = mem32[src_p + k]
-															invoke fm.from_f32
+															r0 = f32_to_f64(a0)
 															mem64[stack + frame.nr] = r0
 															a0 := r0
 															movi @a1, 0x3FCB367A0F9096BC    // 0.2126
-															invoke fm.mul
+															r0 = f64_mul(a0, a1)
 															mem64[stack + frame.tmp] = r0
 
 															a0 = k
 															a0 += 4
 															a0 = mem32[src_p + a0]
-															invoke fm.from_f32
+															r0 = f32_to_f64(a0)
 															mem64[stack + frame.ng] = r0
 															a0 := r0
 															movi @a1, 0x3FE6E2EB1C432CA5    // 0.7152
-															invoke fm.mul
+															r0 = f64_mul(a0, a1)
 															a0 := r0
 															a1 = mem64[stack + frame.tmp]
-															invoke fm.add
+															r0 = f64_add(a0, a1)
 															mem64[stack + frame.tmp] = r0
 
 															a0 = k
 															a0 += 8
 															a0 = mem32[src_p + a0]
-															invoke fm.from_f32
+															r0 = f32_to_f64(a0)
 															mem64[stack + frame.nb] = r0
 															a0 := r0
 															movi @a1, 0x3FB27BB2FEC56D5D    // 0.0722
-															invoke fm.mul
+															r0 = f64_mul(a0, a1)
 															a0 := r0
 															a1 = mem64[stack + frame.tmp]
-															invoke fm.add
+															r0 = f64_add(a0, a1)
 
 															a0 := r0
 															a1 = mem64[stack + frame.clum]
-															invoke fm.sub
+															r0 = f64_sub(a0, a1)
 															a0 := r0
 															invoke fm.abs
 															a0 := r0
 															a1 = mem64[stack + frame.sig_l]
-															invoke fm.div
+															r0 = f64_div(a0, a1)
 															a0 := r0
 															a1 = r0
-															invoke fm.mul
+															r0 = f64_mul(a0, a1)
 															a0 := r0
 															movi @a1, F64_ONE
-															invoke fm.add
+															r0 = f64_add(a0, a1)
 															a1 = r0
 															a0 = mem64[stack + frame.wt]
-															invoke fm.div
+															r0 = f64_div(a0, a1)
 															mem64[stack + frame.wt] = r0
 
 															// Accumulate weighted RGB tap!
 															a0 = mem64[stack + frame.nr]
 															a1 = mem64[stack + frame.wt]
-															invoke fm.mul
+															r0 = f64_mul(a0, a1)
 															a0 := r0
 															a1 = mem64[stack + frame.sr]
-															invoke fm.add
+															r0 = f64_add(a0, a1)
 															mem64[stack + frame.sr] = r0
 
 															a0 = mem64[stack + frame.ng]
 															a1 = mem64[stack + frame.wt]
-															invoke fm.mul
+															r0 = f64_mul(a0, a1)
 															a0 := r0
 															a1 = mem64[stack + frame.sg]
-															invoke fm.add
+															r0 = f64_add(a0, a1)
 															mem64[stack + frame.sg] = r0
 
 															a0 = mem64[stack + frame.nb]
 															a1 = mem64[stack + frame.wt]
-															invoke fm.mul
+															r0 = f64_mul(a0, a1)
 															a0 := r0
 															a1 = mem64[stack + frame.sb]
-															invoke fm.add
+															r0 = f64_add(a0, a1)
 															mem64[stack + frame.sb] = r0
 
 															a0 = mem64[stack + frame.wsum]
 															a1 = mem64[stack + frame.wt]
-															invoke fm.add
+															r0 = f64_add(a0, a1)
 															mem64[stack + frame.wsum] = r0
 														end
 													end
@@ -1611,30 +1611,30 @@ denoise_atrous:
 						k *= a1
 						a0 = mem64[stack + frame.wsum]
 						movi @a1, F64_EPS
-						invoke fm.max
+						r0 = f64_max(a0, a1)
 						mem64[stack + frame.wsum] = r0
 
 						a1 = r0
 						a0 = mem64[stack + frame.sr]
-						invoke fm.div
+						r0 = f64_div(a0, a1)
 						a0 := r0
-						invoke fm.to_f32
+						r0 = f64_to_f32(a0)
 						mem32[dst_p + k] = r0:32
 
 						a0 = mem64[stack + frame.sg]
 						a1 = mem64[stack + frame.wsum]
-						invoke fm.div
+						r0 = f64_div(a0, a1)
 						a0 := r0
-						invoke fm.to_f32
+						r0 = f64_to_f32(a0)
 						t0 = k
 						t0 += 4
 						mem32[dst_p + t0] = r0:32
 
 						a0 = mem64[stack + frame.sb]
 						a1 = mem64[stack + frame.wsum]
-						invoke fm.div
+						r0 = f64_div(a0, a1)
 						a0 := r0
-						invoke fm.to_f32
+						r0 = f64_to_f32(a0)
 						t0 = k
 						t0 += 8
 						mem32[dst_p + t0] = r0:32
@@ -1733,7 +1733,7 @@ detect_contours:
 							a1 <<= 2
 							a2 = mem64[aov + AovBuffer.depth]
 							a0 = mem32[a2 + a1]
-							invoke fm.from_f32
+							r0 = f32_to_f64(a0)
 							mem64[stack + frame.cz] = r0
 
 							a1 = idx
@@ -1741,15 +1741,15 @@ detect_contours:
 							a1 <<= 2
 							a2 = mem64[aov + AovBuffer.depth]
 							a0 = mem32[a2 + a1]
-							invoke fm.from_f32
+							r0 = f32_to_f64(a0)
 							a0 := r0
 							a1 = mem64[stack + frame.cz]
-							invoke fm.sub
+							r0 = f64_sub(a0, a1)
 							a0 := r0
 							invoke fm.abs
 							a0 := r0
 							a1 = mem64[stack + frame.dth]
-							invoke fm.cmp_gt
+							r0 = f64_cmp_lt(a1, a0)
 							if r0 ~= 0 then
 								t0 = 1
 								mem64[stack + frame.edge] = t0
@@ -1760,15 +1760,15 @@ detect_contours:
 								a1 <<= 2
 								a2 = mem64[aov + AovBuffer.depth]
 								a0 = mem32[a2 + a1]
-								invoke fm.from_f32
+								r0 = f32_to_f64(a0)
 								a0 := r0
 								a1 = mem64[stack + frame.cz]
-								invoke fm.sub
+								r0 = f64_sub(a0, a1)
 								a0 := r0
 								invoke fm.abs
 								a0 := r0
 								a1 = mem64[stack + frame.dth]
-								invoke fm.cmp_gt
+								r0 = f64_cmp_lt(a1, a0)
 								if r0 ~= 0 then
 									t0 = 1
 									mem64[stack + frame.edge] = t0
@@ -1783,55 +1783,55 @@ detect_contours:
 								k *= a0
 								a2 = mem64[aov + AovBuffer.normal]
 								a0 = mem32[a2 + k]
-								invoke fm.from_f32
+								r0 = f32_to_f64(a0)
 								mem64[stack + frame.cnx] = r0
 								a2 = mem64[aov + AovBuffer.normal]
 								a0 = k
 								a0 += 4
 								a0 = mem32[a2 + a0]
-								invoke fm.from_f32
+								r0 = f32_to_f64(a0)
 								mem64[stack + frame.cny] = r0
 								a2 = mem64[aov + AovBuffer.normal]
 								a0 = k
 								a0 += 8
 								a0 = mem32[a2 + a0]
-								invoke fm.from_f32
+								r0 = f32_to_f64(a0)
 								mem64[stack + frame.cnz] = r0
 
 								k += 12
 								a2 = mem64[aov + AovBuffer.normal]
 								a0 = mem32[a2 + k]
-								invoke fm.from_f32
+								r0 = f32_to_f64(a0)
 								a0 := r0
 								a1 = mem64[stack + frame.cnx]
-								invoke fm.mul
+								r0 = f64_mul(a0, a1)
 								mem64[stack + frame.cz] = r0
 								a2 = mem64[aov + AovBuffer.normal]
 								a0 = k
 								a0 += 4
 								a0 = mem32[a2 + a0]
-								invoke fm.from_f32
+								r0 = f32_to_f64(a0)
 								a0 := r0
 								a1 = mem64[stack + frame.cny]
-								invoke fm.mul
+								r0 = f64_mul(a0, a1)
 								a0 := r0
 								a1 = mem64[stack + frame.cz]
-								invoke fm.add
+								r0 = f64_add(a0, a1)
 								mem64[stack + frame.cz] = r0
 								a2 = mem64[aov + AovBuffer.normal]
 								a0 = k
 								a0 += 8
 								a0 = mem32[a2 + a0]
-								invoke fm.from_f32
+								r0 = f32_to_f64(a0)
 								a0 := r0
 								a1 = mem64[stack + frame.cnz]
-								invoke fm.mul
+								r0 = f64_mul(a0, a1)
 								a0 := r0
 								a1 = mem64[stack + frame.cz]
-								invoke fm.add
+								r0 = f64_add(a0, a1)
 								a0 := r0
 								a1 = mem64[stack + frame.nth]
-								invoke fm.cmp_lt
+								r0 = f64_cmp_lt(a0, a1)
 								if r0 ~= 0 then
 									t0 = 1
 									mem64[stack + frame.edge] = t0
@@ -1877,30 +1877,30 @@ srgb_to_linear_ch:
 		frame save abi.lr, abi.s0, align 16
 			let x @ abi.s0
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.min
+			r0 = f64_min(a0, a1)
 			x = r0
 			a0 = x
 			movi @a1, 0x3FA4B5DCC63F1412        // 0.04045
-			invoke fm.cmp_le
+			r0 = f64_cmp_le(a0, a1)
 			if r0 ~= 0 then
 				a0 = x
 				movi @a1, 0x4029D70A3D70A3D7    // 12.92
-				invoke fm.div
+				r0 = f64_div(a0, a1)
 			else
 				a0 = x
 				movi @a1, 0x3FAC28F5C28F5C29    // 0.055
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				a0 := r0
 				movi @a1, 0x3FF0E147AE147AE1    // 1.055
-				invoke fm.div
+				r0 = f64_div(a0, a1)
 				a0 := r0
 				invoke fm.log
 				a0 := r0
 				movi @a1, 0x4003333333333333    // 2.4
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				invoke fm.exp
 			end
@@ -1916,38 +1916,38 @@ linear_to_srgb_ch:
 		frame save abi.lr, abi.s0, align 16
 			let x @ abi.s0
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.min
+			r0 = f64_min(a0, a1)
 			x = r0
 			a0 = x
 			movi @a1, 0x3F69A5C37387B719        // 0.0031308
-			invoke fm.cmp_le
+			r0 = f64_cmp_le(a0, a1)
 			if r0 ~= 0 then
 				a0 = x
 				movi @a1, 0x4029D70A3D70A3D7    // 12.92
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 			else
 				a0 = x
 				invoke fm.log
 				a0 := r0
 				movi @a1, 0x4003333333333333    // 2.4
-				invoke fm.div
+				r0 = f64_div(a0, a1)
 				a0 := r0
 				invoke fm.exp
 				a0 := r0
 				movi @a1, 0x3FF0E147AE147AE1    // 1.055
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				movi @a1, 0x3FAC28F5C28F5C29    // 0.055
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				a0 := r0
 				a1 = 0
-				invoke fm.max
+				r0 = f64_max(a0, a1)
 				a0 := r0
 				movi @a1, F64_ONE
-				invoke fm.min
+				r0 = f64_min(a0, a1)
 			end
 		end
 		ret
@@ -1964,40 +1964,40 @@ ggx_smith_g1:
 			let nx @ abi.s0, a2v @ abi.s1, om @ abi.s2
 			om = a1
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			nx = r0
 			a0 = om
 			a1 = om
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a2v = r0
 			movi @a0, F64_ONE
 			a1 = a2v
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			om = r0
 			a0 = nx
 			a1 = nx
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = om
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = a2v
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
-			invoke fm.sqrt
+			r0 = f64_sqrt(a0)
 			a0 := r0
 			a1 = nx
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			movi @a1, F64_EPS
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			om = r0
 			a0 = nx
 			movi @a1, F64_TWO
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = om
-			invoke fm.div
+			r0 = f64_div(a0, a1)
 		end
 		ret
 	end
@@ -2013,94 +2013,94 @@ fresnel_dielectric:
 			invoke fm.abs
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.min
+			r0 = f64_min(a0, a1)
 			ci = r0
 
 			// sin2_t = eta^2 * max(0, 1 - ci^2)
 			a0 = ci
 			a1 = ci
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a1 = r0
 			movi @a0, F64_ONE
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			a0 := r0
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			mem64[stack + frame.tmp] = r0
 			a0 = eta
 			a1 = eta
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = mem64[stack + frame.tmp]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.tmp] = r0
 
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.cmp_lt
+			r0 = f64_cmp_lt(a0, a1)
 			if r0 == 0 then
 				movi @r0, F64_ONE
 			else
 				movi @a0, F64_ONE
 				a1 = mem64[stack + frame.tmp]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				a0 := r0
 				a1 = 0
-				invoke fm.max
+				r0 = f64_max(a0, a1)
 				a0 := r0
-				invoke fm.sqrt
+				r0 = f64_sqrt(a0)
 				ct = r0
 
 				// Rs = (eta*ci - ct) / (eta*ci + ct)
 				a0 = eta
 				a1 = ci
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				eci = r0
 				a0 = eci
 				a1 = ct
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				a0 := r0
 				movi @a1, F64_EPS
-				invoke fm.max
+				r0 = f64_max(a0, a1)
 				mem64[stack + frame.tmp] = r0
 				a0 = eci
 				a1 = ct
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				a0 := r0
 				a1 = mem64[stack + frame.tmp]
-				invoke fm.div
+				r0 = f64_div(a0, a1)
 				a0 := r0
 				a1 = r0
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				mem64[stack + frame.rs] = r0        // Rs^2
 
 				// Rp = (ci - eta*ct) / (ci + eta*ct)
 				a0 = eta
 				a1 = ct
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				eci = r0                            // eta*ct
 				a0 = ci
 				a1 = eci
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				a0 := r0
 				movi @a1, F64_EPS
-				invoke fm.max
+				r0 = f64_max(a0, a1)
 				mem64[stack + frame.tmp] = r0
 				a0 = ci
 				a1 = eci
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				a0 := r0
 				a1 = mem64[stack + frame.tmp]
-				invoke fm.div
+				r0 = f64_div(a0, a1)
 				a0 := r0
 				a1 = r0
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				a1 = mem64[stack + frame.rs]
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				a0 := r0
 				movi @a1, F64_HALF
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 			end
 		end
 		ret
@@ -2126,10 +2126,10 @@ sample_ggx_vndf:
 			// alpha = clamp(alpha, 0.002, 1.0)
 			a0 = a2
 			movi @a1, 0x3F60624DD2F1A9FC            // 0.002
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.min
+			r0 = f64_min(a0, a1)
 			mem64[stack + frame.alpha] = r0
 
 			// 1. Build orthonormal tangent frame (tu, tvv, N)
@@ -2137,7 +2137,7 @@ sample_ggx_vndf:
 			invoke fm.abs
 			a0 := r0
 			movi @a1, 0x3FECCCCCC0000000            // 0.9
-			invoke fm.cmp_lt
+			r0 = f64_cmp_lt(a0, a1)
 			addr_stack @t0, frame.tu
 			if r0 ~= 0 then
 				a0 = 0
@@ -2178,18 +2178,18 @@ sample_ggx_vndf:
 			invoke fm.vec3_dot
 			a0 := r0
 			movi @a1, 0x3EB0C6F7A0B5ED8D            // 1e-6
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			mem64[stack + frame.vz] = r0
 
 			// 3. Stretch view vector Vh = normalize(alpha*vx, alpha*vy, vz)
 			a0 = mem64[stack + frame.vx]
 			a1 = mem64[stack + frame.alpha]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			addr_stack @t0, frame.vh
 			mem64[t0 + 0] = r0
 			a0 = mem64[stack + frame.vy]
 			a1 = mem64[stack + frame.alpha]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			addr_stack @t0, frame.vh
 			mem64[t0 + 8] = r0
 			a0 = mem64[stack + frame.vz]
@@ -2203,38 +2203,38 @@ sample_ggx_vndf:
 			addr_stack @t0, frame.vh
 			a0 = mem64[t0 + 0]
 			a1 = a0
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			tmp0 = r0
 			addr_stack @t0, frame.vh
 			a0 = mem64[t0 + 8]
 			a1 = a0
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = tmp0
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			tmp0 = r0                               // lensq = Vh.x^2 + Vh.y^2
 			a0 := r0
 			movi @a1, 0x3D719799812DEA11            // 1e-12
-			invoke fm.cmp_gt
+			r0 = f64_cmp_lt(a1, a0)
 			if r0 ~= 0 then
 				a0 = tmp0
-				invoke fm.sqrt
+				r0 = f64_sqrt(a0)
 				a1 = r0
 				movi @a0, F64_ONE
-				invoke fm.div
+				r0 = f64_div(a0, a1)
 				tmp1 = r0                           // inv_len
 				addr_stack @t0, frame.vh
 				a0 = mem64[t0 + 8]
 				invoke fm.neg
 				a0 := r0
 				a1 = tmp1
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				addr_stack @t0, frame.t1v
 				mem64[t0 + 0] = r0
 				addr_stack @t0, frame.vh
 				a0 = mem64[t0 + 0]
 				a1 = tmp1
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				addr_stack @t0, frame.t1v
 				mem64[t0 + 8] = r0
 				a0 = 0
@@ -2255,113 +2255,113 @@ sample_ggx_vndf:
 			// 5. Parameterization of projected area: r = sqrt(u1), phi = 2*pi*u2
 			a0 = mem64[stack + frame.u1]
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
-			invoke fm.sqrt
+			r0 = f64_sqrt(a0)
 			mem64[stack + frame.rr] = r0
 
 			a0 = mem64[stack + frame.u2]
 			movi @a1, F64_TAU
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.phi] = r0
 			a0 := r0
 			invoke fm.cos
 			a0 := r0
 			a1 = mem64[stack + frame.rr]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.t1s] = r0           // t1 = r * cos(phi)
 
 			a0 = mem64[stack + frame.phi]
 			invoke fm.sin
 			a0 := r0
 			a1 = mem64[stack + frame.rr]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.t2s] = r0           // t2 = r * sin(phi)
 
 			// s = 0.5 * (1 + Vh.z)
 			addr_stack @t0, frame.vh
 			a0 = mem64[t0 + 16]
 			movi @a1, F64_ONE
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			movi @a1, F64_HALF
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.ss] = r0
 
 			// t2 = (1 - s) * sqrt(max(0, 1 - t1^2)) + s * t2
 			a0 = mem64[stack + frame.t1s]
 			a1 = a0
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a1 = r0
 			movi @a0, F64_ONE
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			a0 := r0
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
-			invoke fm.sqrt
+			r0 = f64_sqrt(a0)
 			tmp0 = r0
 			movi @a0, F64_ONE
 			a1 = mem64[stack + frame.ss]
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			a0 := r0
 			a1 = tmp0
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			tmp0 = r0
 			a0 = mem64[stack + frame.ss]
 			a1 = mem64[stack + frame.t2s]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = tmp0
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			mem64[stack + frame.t2s] = r0
 
 			// 6. t3 = sqrt(max(0, 1 - t1^2 - t2^2)), Nh = t1*T1 + t2*T2 + t3*Vh
 			a0 = mem64[stack + frame.t1s]
 			a1 = a0
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			tmp0 = r0
 			a0 = mem64[stack + frame.t2s]
 			a1 = a0
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = tmp0
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a1 = r0
 			movi @a0, F64_ONE
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			a0 := r0
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
-			invoke fm.sqrt
+			r0 = f64_sqrt(a0)
 			mem64[stack + frame.t3s] = r0
 
 			// Nh.x
 			addr_stack @t0, frame.t1v
 			a0 = mem64[t0 + 0]
 			a1 = mem64[stack + frame.t1s]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			tmp0 = r0
 			addr_stack @t0, frame.t2v
 			a0 = mem64[t0 + 0]
 			a1 = mem64[stack + frame.t2s]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = tmp0
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			tmp0 = r0
 			addr_stack @t0, frame.vh
 			a0 = mem64[t0 + 0]
 			a1 = mem64[stack + frame.t3s]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = tmp0
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			// Unstretch X: alpha * Nh.x
 			a0 := r0
 			a1 = mem64[stack + frame.alpha]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			addr_stack @t0, frame.nh
 			mem64[t0 + 0] = r0
 
@@ -2369,27 +2369,27 @@ sample_ggx_vndf:
 			addr_stack @t0, frame.t1v
 			a0 = mem64[t0 + 8]
 			a1 = mem64[stack + frame.t1s]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			tmp0 = r0
 			addr_stack @t0, frame.t2v
 			a0 = mem64[t0 + 8]
 			a1 = mem64[stack + frame.t2s]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = tmp0
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			tmp0 = r0
 			addr_stack @t0, frame.vh
 			a0 = mem64[t0 + 8]
 			a1 = mem64[stack + frame.t3s]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = tmp0
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			// Unstretch Y: alpha * Nh.y
 			a0 := r0
 			a1 = mem64[stack + frame.alpha]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			addr_stack @t0, frame.nh
 			mem64[t0 + 8] = r0
 
@@ -2397,18 +2397,18 @@ sample_ggx_vndf:
 			addr_stack @t0, frame.t2v
 			a0 = mem64[t0 + 16]
 			a1 = mem64[stack + frame.t2s]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			tmp0 = r0
 			addr_stack @t0, frame.vh
 			a0 = mem64[t0 + 16]
 			a1 = mem64[stack + frame.t3s]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = tmp0
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			addr_stack @t0, frame.nh
 			mem64[t0 + 16] = r0
 
@@ -2423,24 +2423,24 @@ sample_ggx_vndf:
 			a0 = mem64[t0 + 0]
 			addr_stack @t0, frame.nh
 			a1 = mem64[t0 + 0]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			tmp0 = r0
 			addr_stack @t0, frame.tvv
 			a0 = mem64[t0 + 0]
 			addr_stack @t0, frame.nh
 			a1 = mem64[t0 + 8]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = tmp0
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			tmp0 = r0
 			a0 = mem64[np + 0]
 			addr_stack @t0, frame.nh
 			a1 = mem64[t0 + 16]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = tmp0
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			t0 = mem64[stack + frame.outp]
 			mem64[t0 + 0] = r0
 
@@ -2449,24 +2449,24 @@ sample_ggx_vndf:
 			a0 = mem64[t0 + 8]
 			addr_stack @t0, frame.nh
 			a1 = mem64[t0 + 0]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			tmp0 = r0
 			addr_stack @t0, frame.tvv
 			a0 = mem64[t0 + 8]
 			addr_stack @t0, frame.nh
 			a1 = mem64[t0 + 8]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = tmp0
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			tmp0 = r0
 			a0 = mem64[np + 8]
 			addr_stack @t0, frame.nh
 			a1 = mem64[t0 + 16]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = tmp0
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			t0 = mem64[stack + frame.outp]
 			mem64[t0 + 8] = r0
 
@@ -2475,24 +2475,24 @@ sample_ggx_vndf:
 			a0 = mem64[t0 + 16]
 			addr_stack @t0, frame.nh
 			a1 = mem64[t0 + 0]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			tmp0 = r0
 			addr_stack @t0, frame.tvv
 			a0 = mem64[t0 + 16]
 			addr_stack @t0, frame.nh
 			a1 = mem64[t0 + 8]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = tmp0
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			tmp0 = r0
 			a0 = mem64[np + 16]
 			addr_stack @t0, frame.nh
 			a1 = mem64[t0 + 16]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = tmp0
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			t0 = mem64[stack + frame.outp]
 			mem64[t0 + 16] = r0
 
@@ -2511,20 +2511,20 @@ sample_ggx_vndf:
 			invoke ggx_ndf
 			a0 := r0
 			a1 = tmp0
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			tmp0 = r0                               // G1(V) * D(H)
 			a0 = vp
 			a1 = mem64[stack + frame.outp]
 			invoke fm.vec3_dot
 			a0 := r0
 			movi @a1, F64_EPS
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			a1 = tmp0
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = mem64[stack + frame.vz]
-			invoke fm.div
+			r0 = f64_div(a0, a1)
 		end
 		ret
 	end
@@ -2551,63 +2551,63 @@ refract_dir:
 			invoke fm.neg
 			a0 := r0
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.min
+			r0 = f64_min(a0, a1)
 			mem64[stack + frame.ci] = r0            // cos_i = clamp(-dot(wi, n), 0, 1)
 
 			// sin2_t = eta^2 * max(0, 1 - cos_i^2)
 			a0 := r0
 			a1 = r0
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a1 = r0
 			movi @a0, F64_ONE
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			a0 := r0
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			mem64[stack + frame.tmp] = r0
 			a0 = mem64[stack + frame.eta]
 			a1 = a0
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = mem64[stack + frame.tmp]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.tmp] = r0
 
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.cmp_lt
+			r0 = f64_cmp_lt(a0, a1)
 			if r0 == 0 then
 				// Total Internal Reflection: write reflected direction R = wi - 2*dot(wi, n)*n
 				a0 = dnd
 				movi @a1, F64_TWO
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				mem64[stack + frame.kk] = r0
 
 				a0 = mem64[np + 0]
 				a1 = mem64[stack + frame.kk]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a1 = r0
 				a0 = mem64[wip + 0]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				mem64[outp + 0] = r0
 
 				a0 = mem64[np + 8]
 				a1 = mem64[stack + frame.kk]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a1 = r0
 				a0 = mem64[wip + 8]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				mem64[outp + 8] = r0
 
 				a0 = mem64[np + 16]
 				a1 = mem64[stack + frame.kk]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a1 = r0
 				a0 = mem64[wip + 16]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				mem64[outp + 16] = r0
 
 				a0 = outp
@@ -2618,59 +2618,59 @@ refract_dir:
 				// Refracted: T = normalize(eta * wi + (eta*cos_i - cos_t) * n)
 				movi @a0, F64_ONE
 				a1 = mem64[stack + frame.tmp]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				a0 := r0
 				a1 = 0
-				invoke fm.max
+				r0 = f64_max(a0, a1)
 				a0 := r0
-				invoke fm.sqrt
+				r0 = f64_sqrt(a0)
 				mem64[stack + frame.tmp] = r0       // cos_t
 
 				a0 = mem64[stack + frame.eta]
 				a1 = mem64[stack + frame.ci]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				a1 = mem64[stack + frame.tmp]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				mem64[stack + frame.kk] = r0        // k = eta*cos_i - cos_t
 
 				// X
 				a0 = mem64[wip + 0]
 				a1 = mem64[stack + frame.eta]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				mem64[stack + frame.tmp] = r0
 				a0 = mem64[np + 0]
 				a1 = mem64[stack + frame.kk]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				a1 = mem64[stack + frame.tmp]
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				mem64[outp + 0] = r0
 
 				// Y
 				a0 = mem64[wip + 8]
 				a1 = mem64[stack + frame.eta]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				mem64[stack + frame.tmp] = r0
 				a0 = mem64[np + 8]
 				a1 = mem64[stack + frame.kk]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				a1 = mem64[stack + frame.tmp]
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				mem64[outp + 8] = r0
 
 				// Z
 				a0 = mem64[wip + 16]
 				a1 = mem64[stack + frame.eta]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				mem64[stack + frame.tmp] = r0
 				a0 = mem64[np + 16]
 				a1 = mem64[stack + frame.kk]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				a1 = mem64[stack + frame.tmp]
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				mem64[outp + 16] = r0
 
 				a0 = outp
@@ -2692,70 +2692,70 @@ _agx_contrast_ch:
 		frame save abi.lr, abi.s0, align 16
 			let x @ abi.s0
 			movi @a1, 0x3DDB7CDFD9D7BDBB            // 1e-10
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			invoke fm.log
 			a0 := r0
 			movi @a1, 0x3FF71547652B82FE            // 1 / ln(2)
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0xC028F2A6F3F52FC2            // -12.47393 (min_ev)
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			a0 := r0
 			movi @a1, 0x3FAF07C1F07C1F08            // 1 / 16.5
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.min
+			r0 = f64_min(a0, a1)
 			x = r0
 
 			// 6th-order Horner AgX default contrast polynomial:
 			// (((((15.5*x - 40.14)*x + 31.96)*x - 6.868)*x + 0.4298)*x + 0.1191)*x - 0.00232
 			a0 = x
 			movi @a1, 0x402F000000000000            // 15.5
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0xC04411EB851EB852            // -40.14
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			a1 = x
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x403FF5C28F5C28F6            // 31.96
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			a1 = x
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0xC01B78D4FDF3B646            // -6.868
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			a1 = x
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x3FDB81D7DBF487FD            // 0.4298
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			a1 = x
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x3FBE7D566CF41F21            // 0.1191
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			a1 = x
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0xBF630164840E171A            // -0.00232
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.min
+			r0 = f64_min(a0, a1)
 		end
 		ret
 	end
@@ -2774,36 +2774,36 @@ ocio_agx_rgb:
 			// Clamp input RGB >= 0
 			a0 = mem64[inp + 0]
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			mem64[stack + frame.ir] = r0
 			a0 = mem64[inp + 8]
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			mem64[stack + frame.ig] = r0
 			a0 = mem64[inp + 16]
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			mem64[stack + frame.ib] = r0
 
 			// 1. AgX Inset 3x3 Matrix -> log2 + contrast polynomial per channel
 			// Row 0
 			a0 = mem64[stack + frame.ir]
 			movi @a1, 0x3FEAF596A67E231E            // 0.842479062253094
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.ig]
 			movi @a1, 0x3FB4143972E854AF            // 0.0784335999999992
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.ib]
 			movi @a1, 0x3FB44801E279EDE7            // 0.0792237451477643
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			invoke _agx_contrast_ch
 			mem64[stack + frame.cr] = r0
@@ -2811,21 +2811,21 @@ ocio_agx_rgb:
 			// Row 1
 			a0 = mem64[stack + frame.ir]
 			movi @a1, 0x3FA5AC0C206A9AE2            // 0.0423282422610123
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.ig]
 			movi @a1, 0x3FEC1C6A4206615A            // 0.878468636469772
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.ib]
 			movi @a1, 0x3FB4443B3864DD47            // 0.0791661274605434
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			invoke _agx_contrast_ch
 			mem64[stack + frame.cg] = r0
@@ -2833,21 +2833,21 @@ ocio_agx_rgb:
 			// Row 2
 			a0 = mem64[stack + frame.ir]
 			movi @a1, 0x3FA5B24307EEE447            // 0.0423756549057051
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.ig]
 			movi @a1, 0x3FB4143972E854E9            // 0.0784336
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.ib]
 			movi @a1, 0x3FEC21F0721E62DA            // 0.879142973793104
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			invoke _agx_contrast_ch
 			mem64[stack + frame.cb] = r0
@@ -2856,37 +2856,37 @@ ocio_agx_rgb:
 			// Out R
 			a0 = mem64[stack + frame.cr]
 			movi @a1, 0x3FF3266A99842990            // 1.19687900512017
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.cg]
 			movi @a1, 0xBFB917E57ED26DFC            // -0.0980208811401368
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.cb]
 			movi @a1, 0xBFB95A036827558D            // -0.0990297440797205
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.min
+			r0 = f64_min(a0, a1)
 			rr = r0
 			a0 = rr
 			a1 = 0
-			invoke fm.cmp_gt
+			r0 = f64_cmp_lt(a1, a0)
 			if r0 ~= 0 then
 				a0 = rr
 				invoke fm.log
 				a0 := r0
 				movi @a1, 0x400199999999999A        // 2.2
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				invoke fm.exp
 				a0 := r0
@@ -2899,37 +2899,37 @@ ocio_agx_rgb:
 			// Out G
 			a0 = mem64[stack + frame.cr]
 			movi @a1, 0xBFAB154BD0B82203            // -0.0528968517574562
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.cg]
 			movi @a1, 0x3FF26E31F9F19340            // 1.15190312990417
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.cb]
 			movi @a1, 0xBFB955850A1F4D61            // -0.0989611768448433
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.min
+			r0 = f64_min(a0, a1)
 			rr = r0
 			a0 = rr
 			a1 = 0
-			invoke fm.cmp_gt
+			r0 = f64_cmp_lt(a1, a0)
 			if r0 ~= 0 then
 				a0 = rr
 				invoke fm.log
 				a0 := r0
 				movi @a1, 0x400199999999999A
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				invoke fm.exp
 				a0 := r0
@@ -2942,37 +2942,37 @@ ocio_agx_rgb:
 			// Out B
 			a0 = mem64[stack + frame.cr]
 			movi @a1, 0xBFAB1F19244CE2DB            // -0.0529716355144438
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.cg]
 			movi @a1, 0xBFB9196023D70DDF            // -0.0980434501171241
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.cb]
 			movi @a1, 0x3FF26ACC3A347C7C            // 1.15107367264116
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.min
+			r0 = f64_min(a0, a1)
 			rr = r0
 			a0 = rr
 			a1 = 0
-			invoke fm.cmp_gt
+			r0 = f64_cmp_lt(a1, a0)
 			if r0 ~= 0 then
 				a0 = rr
 				invoke fm.log
 				a0 := r0
 				movi @a1, 0x400199999999999A
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				invoke fm.exp
 				a0 := r0
@@ -2998,38 +2998,38 @@ ocio_khronos_neutral_rgb:
 
 			a0 = mem64[inp + 0]
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			mem64[stack + frame.cr] = r0
 			a0 = mem64[inp + 8]
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			mem64[stack + frame.cg] = r0
 			a0 = mem64[inp + 16]
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			mem64[stack + frame.cb] = r0
 
 			// x = min(r, g, b); offset = (x < 0.08) ? (x - 6.25 * x^2) : 0.04
 			a0 = mem64[stack + frame.cr]
 			a1 = mem64[stack + frame.cg]
-			invoke fm.min
+			r0 = f64_min(a0, a1)
 			a0 := r0
 			a1 = mem64[stack + frame.cb]
-			invoke fm.min
+			r0 = f64_min(a0, a1)
 			x = r0
 			a0 = x
 			movi @a1, 0x3FB47AE147AE147B            // 0.08
-			invoke fm.cmp_lt
+			r0 = f64_cmp_lt(a0, a1)
 			if r0 ~= 0 then
 				a0 = x
 				a1 = x
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				movi @a1, 0x4019000000000000        // 6.25
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a1 = r0
 				a0 = x
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				mem64[stack + frame.off] = r0
 			else
 				movi @tmp, 0x3FA47AE147AE147B       // 0.04
@@ -3039,78 +3039,78 @@ ocio_khronos_neutral_rgb:
 			// color -= offset
 			a0 = mem64[stack + frame.cr]
 			a1 = mem64[stack + frame.off]
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			mem64[stack + frame.cr] = r0
 			a0 = mem64[stack + frame.cg]
 			a1 = mem64[stack + frame.off]
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			mem64[stack + frame.cg] = r0
 			a0 = mem64[stack + frame.cb]
 			a1 = mem64[stack + frame.off]
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			mem64[stack + frame.cb] = r0
 
 			// peak = max(r, g, b); if peak >= 0.76 -> compress + desaturate
 			a0 = mem64[stack + frame.cr]
 			a1 = mem64[stack + frame.cg]
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			a1 = mem64[stack + frame.cb]
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			mem64[stack + frame.peak] = r0
 			a0 := r0
 			movi @a1, 0x3FE851EB851EB852            // 0.76 (startCompression = 0.8 - 0.04)
-			invoke fm.cmp_lt
+			r0 = f64_cmp_lt(a0, a1)
 			if r0 == 0 then
 				// newPeak = 1.0 - d^2 / (peak + d - startCompression) = 1.0 - 0.0576 / (peak - 0.52)
 				a0 = mem64[stack + frame.peak]
 				movi @a1, 0x3FCEB851EB851EB8        // d = 0.24
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				a0 := r0
 				movi @a1, 0x3FE851EB851EB852        // 0.76
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				a1 = r0
 				movi @a0, 0x3FAD7DBF487FCB92        // d^2 = 0.0576
-				invoke fm.div
+				r0 = f64_div(a0, a1)
 				a1 = r0
 				movi @a0, F64_ONE
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				mem64[stack + frame.npeak] = r0
 
 				// scale = newPeak / peak
 				a0 := r0
 				a1 = mem64[stack + frame.peak]
-				invoke fm.div
+				r0 = f64_div(a0, a1)
 				tmp = r0
 				a0 = mem64[stack + frame.cr]
 				a1 = tmp
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				mem64[stack + frame.cr] = r0
 				a0 = mem64[stack + frame.cg]
 				a1 = tmp
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				mem64[stack + frame.cg] = r0
 				a0 = mem64[stack + frame.cb]
 				a1 = tmp
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				mem64[stack + frame.cb] = r0
 
 				// g = 1.0 - 1.0 / (0.15 * (peak - newPeak) + 1.0)
 				a0 = mem64[stack + frame.peak]
 				a1 = mem64[stack + frame.npeak]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				a0 := r0
 				movi @a1, 0x3FC3333333333333        // 0.15
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				movi @a1, F64_ONE
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				a1 = r0
 				movi @a0, F64_ONE
-				invoke fm.div
+				r0 = f64_div(a0, a1)
 				a1 = r0
 				movi @a0, F64_ONE
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				mem64[stack + frame.gfac] = r0
 
 				// color = lerp(color, newPeak, g)
@@ -3157,216 +3157,216 @@ ocio_aces2_rgb:
 
 			a0 = mem64[inp + 0]
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			mem64[stack + frame.ir] = r0
 			a0 = mem64[inp + 8]
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			mem64[stack + frame.ig] = r0
 			a0 = mem64[inp + 16]
 			a1 = 0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			mem64[stack + frame.ib] = r0
 
 			// Input matrix -> RRT+ODT fit per channel
 			// Ch 0
 			a0 = mem64[stack + frame.ir]
 			movi @a1, 0x3FE31C2E33EFF195            // 0.59719
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.ig]
 			movi @a1, 0x3FD6B1704FF4341A            // 0.35458
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.ib]
 			movi @a1, 0x3FA8B19A415F45E1            // 0.04823
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			vv = r0
 			a0 = vv
 			movi @a1, 0x3F992B21ECB9D21E            // 0.0245786
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			a1 = vv
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x3F17BBD5D0F9CF87            // 0.000090537
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			mem64[stack + frame.num] = r0
 			a0 = vv
 			movi @a1, 0x3FEF7AB53D640E9D            // 0.983729
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x3FDBB5781C714FCE            // 0.4329510
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			a1 = vv
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x3FCE79702E6644D8            // 0.238081
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a1 = r0
 			a0 = mem64[stack + frame.num]
-			invoke fm.div
+			r0 = f64_div(a0, a1)
 			mem64[stack + frame.cr] = r0
 
 			// Ch 1
 			a0 = mem64[stack + frame.ir]
 			movi @a1, 0x3FB374BC6A7EF9DB            // 0.07600
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.ig]
 			movi @a1, 0x3FED111F0C34C1A9            // 0.90834
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.ib]
 			movi @a1, 0x3F90092CCF6BE37E            // 0.01566
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			vv = r0
 			a0 = vv
 			movi @a1, 0x3F992B21ECB9D21E
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			a1 = vv
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x3F17BBD5D0F9CF87
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			mem64[stack + frame.num] = r0
 			a0 = vv
 			movi @a1, 0x3FEF7AB53D640E9D
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x3FDBB5781C714FCE
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			a1 = vv
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x3FCE79702E6644D8
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a1 = r0
 			a0 = mem64[stack + frame.num]
-			invoke fm.div
+			r0 = f64_div(a0, a1)
 			mem64[stack + frame.cg] = r0
 
 			// Ch 2
 			a0 = mem64[stack + frame.ir]
 			movi @a1, 0x3F9D14E3BCD35A86            // 0.02840
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.ig]
 			movi @a1, 0x3FC12157689CA18C            // 0.13383
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.ib]
 			movi @a1, 0x3FEACF0307F23CC9            // 0.83777
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			vv = r0
 			a0 = vv
 			movi @a1, 0x3F992B21ECB9D21E
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			a1 = vv
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x3F17BBD5D0F9CF87
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			mem64[stack + frame.num] = r0
 			a0 = vv
 			movi @a1, 0x3FEF7AB53D640E9D
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x3FDBB5781C714FCE
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			a1 = vv
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x3FCE79702E6644D8
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a1 = r0
 			a0 = mem64[stack + frame.num]
-			invoke fm.div
+			r0 = f64_div(a0, a1)
 			mem64[stack + frame.cb] = r0
 
 			// Output matrix -> IEC sRGB OETF
 			a0 = mem64[stack + frame.cr]
 			movi @a1, 0x3FF9AD0E56041893            // 1.60475
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.cg]
 			movi @a1, 0xBFE0FE9B7BF1E8E6            // -0.53108
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.cb]
 			movi @a1, 0xBFB2DC0980B24207            // -0.07367
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			invoke linear_to_srgb_ch
 			mem64[outp + 0] = r0
 
 			a0 = mem64[stack + frame.cr]
 			movi @a1, 0xBFBA21EA35935FC4            // -0.10208
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.cg]
 			movi @a1, 0x3FF1BAE685DB76B4            // 1.10813
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.cb]
 			movi @a1, 0xBF78C7E28240B780            // -0.00605
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			invoke linear_to_srgb_ch
 			mem64[outp + 8] = r0
 
 			a0 = mem64[stack + frame.cr]
 			movi @a1, 0xBF6AC9AFE1DA7B0B            // -0.00327
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.cg]
 			movi @a1, 0xBFB2A0663C74FB55            // -0.07276
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			acc = r0
 			a0 = mem64[stack + frame.cb]
 			movi @a1, 0x3FF13760BF5D7881            // 1.07602
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = acc
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			invoke linear_to_srgb_ch
 			mem64[outp + 16] = r0
@@ -3388,24 +3388,24 @@ ocio_tonemap_rgb:
 				when ToneMode.RAW then
 					a0 = mem64[inp + 0]
 					a1 = 0
-					invoke fm.max
+					r0 = f64_max(a0, a1)
 					a0 := r0
 					movi @a1, F64_ONE
-					invoke fm.min
+					r0 = f64_min(a0, a1)
 					mem64[outp + 0] = r0
 					a0 = mem64[inp + 8]
 					a1 = 0
-					invoke fm.max
+					r0 = f64_max(a0, a1)
 					a0 := r0
 					movi @a1, F64_ONE
-					invoke fm.min
+					r0 = f64_min(a0, a1)
 					mem64[outp + 8] = r0
 					a0 = mem64[inp + 16]
 					a1 = 0
-					invoke fm.max
+					r0 = f64_max(a0, a1)
 					a0 := r0
 					movi @a1, F64_ONE
-					invoke fm.min
+					r0 = f64_min(a0, a1)
 					mem64[outp + 16] = r0
 				when ToneMode.SRGB then
 					a0 = mem64[inp + 0]
@@ -3510,7 +3510,7 @@ _noise_grad3:
 				a0 := r0
 			end
 			a1 = mem64[stack + frame.uval]
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 		end
 		ret
 	end
@@ -3535,14 +3535,14 @@ proc_noise_3d:
 			tmp = r0
 			a0 = x
 			a1 = tmp
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			mem64[stack + frame.fx] = r0
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			mem64[stack + frame.fx1] = r0
 			a0 = tmp
-			invoke fm.to_i64_trunc
+			r0 = f64_to_i64(a0)
 			mem64[stack + frame.ix] = r0
 
 			a0 = y
@@ -3550,14 +3550,14 @@ proc_noise_3d:
 			tmp = r0
 			a0 = y
 			a1 = tmp
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			mem64[stack + frame.fy] = r0
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			mem64[stack + frame.fy1] = r0
 			a0 = tmp
-			invoke fm.to_i64_trunc
+			r0 = f64_to_i64(a0)
 			mem64[stack + frame.iy] = r0
 
 			a0 = z
@@ -3565,14 +3565,14 @@ proc_noise_3d:
 			tmp = r0
 			a0 = z
 			a1 = tmp
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			mem64[stack + frame.fz] = r0
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			mem64[stack + frame.fz1] = r0
 			a0 = tmp
-			invoke fm.to_i64_trunc
+			r0 = f64_to_i64(a0)
 			mem64[stack + frame.iz] = r0
 
 			// Quintic fade: f(t) = t^3 * (t*(t*6 - 15) + 10)
@@ -3580,78 +3580,78 @@ proc_noise_3d:
 			tmp = mem64[stack + frame.fx]
 			a0 = tmp
 			movi @a1, 0x4018000000000000            // 6.0
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x402E000000000000            // 15.0
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			a0 := r0
 			a1 = tmp
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x4024000000000000            // 10.0
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			x = r0
 			a0 = tmp
 			a1 = tmp
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = tmp
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = x
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.uu] = r0
 
 			// vv = fade(fy)
 			tmp = mem64[stack + frame.fy]
 			a0 = tmp
 			movi @a1, 0x4018000000000000
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x402E000000000000
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			a0 := r0
 			a1 = tmp
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x4024000000000000
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			x = r0
 			a0 = tmp
 			a1 = tmp
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = tmp
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = x
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.vv] = r0
 
 			// ww = fade(fz)
 			tmp = mem64[stack + frame.fz]
 			a0 = tmp
 			movi @a1, 0x4018000000000000
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x402E000000000000
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			a0 := r0
 			a1 = tmp
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x4024000000000000
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			x = r0
 			a0 = tmp
 			a1 = tmp
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = tmp
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = x
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.ww] = r0
 
 			// 8 corner gradient dot products
@@ -3776,10 +3776,10 @@ proc_noise_3d:
 			// Clamp cleanly to [-1, 1]
 			a0 := r0
 			movi @a1, 0xBFF0000000000000            // -1.0
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			a0 := r0
 			movi @a1, F64_ONE
-			invoke fm.min
+			r0 = f64_min(a0, a1)
 		end
 		ret
 	end
