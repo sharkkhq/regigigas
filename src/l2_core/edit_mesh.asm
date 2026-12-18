@@ -3490,7 +3490,7 @@ move:
 				a0 = mem64[mp + abi0.EditMesh.verts_x]
 				a0 = mem64[a0 + t1]
 				a1 = tx
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				t1 = i
 				t1 <<= 3
 				t0 = mem64[mp + abi0.EditMesh.verts_x]
@@ -3499,7 +3499,7 @@ move:
 				a0 = mem64[mp + abi0.EditMesh.verts_y]
 				a0 = mem64[a0 + t1]
 				a1 = ty
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				t1 = i
 				t1 <<= 3
 				t0 = mem64[mp + abi0.EditMesh.verts_y]
@@ -3508,7 +3508,7 @@ move:
 				a0 = mem64[mp + abi0.EditMesh.verts_z]
 				a0 = mem64[a0 + t1]
 				a1 = tz
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				t1 = i
 				t1 <<= 3
 				t0 = mem64[mp + abi0.EditMesh.verts_z]
@@ -3546,7 +3546,7 @@ scale:
 				a0 = mem64[mp + abi0.EditMesh.verts_x]
 				a0 = mem64[a0 + t1]
 				a1 = sx
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				t1 = i
 				t1 <<= 3
 				t0 = mem64[mp + abi0.EditMesh.verts_x]
@@ -3555,7 +3555,7 @@ scale:
 				a0 = mem64[mp + abi0.EditMesh.verts_y]
 				a0 = mem64[a0 + t1]
 				a1 = sy
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				t1 = i
 				t1 <<= 3
 				t0 = mem64[mp + abi0.EditMesh.verts_y]
@@ -3564,7 +3564,7 @@ scale:
 				a0 = mem64[mp + abi0.EditMesh.verts_z]
 				a0 = mem64[a0 + t1]
 				a1 = sz
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				t1 = i
 				t1 <<= 3
 				t0 = mem64[mp + abi0.EditMesh.verts_z]
@@ -3577,13 +3577,13 @@ scale:
 			// Check orientation parity: sx*sy*sz < 0 => swap tris_i1 <-> tris_i2
 			a0 = sx
 			a1 = sy
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = sz
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = 0
-			invoke fm.cmp_lt
+			r0 = f64_cmp_lt(a0, a1)
 			if r0 ~= 0 then
 				i = 0
 				t0 = mem32[mp + abi0.EditMesh.tri_count]
@@ -3622,7 +3622,7 @@ rotate_xyz:
 			// Precompute sin/cos for X, Y, Z
 			a0 = rx
 			movi @a1, fm.F64_DEG_TO_RAD
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			rx = r0
 			a0 = rx
 			invoke fm.sin
@@ -3633,7 +3633,7 @@ rotate_xyz:
 
 			a0 = ry
 			movi @a1, fm.F64_DEG_TO_RAD
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			ry = r0
 			a0 = ry
 			invoke fm.sin
@@ -3644,7 +3644,7 @@ rotate_xyz:
 
 			a0 = rz
 			movi @a1, fm.F64_DEG_TO_RAD
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			rz = r0
 			a0 = rz
 			invoke fm.sin
@@ -3657,75 +3657,75 @@ rotate_xyz:
 			// r00 = cz*cy
 			a0 := r0
 			a1 = mem64[stack + frame.cy]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.r00] = r0
 
 			// rx = cz*sy, ry = sz*sy (reused for r01, r02, r11, r12)
 			a0 = mem64[stack + frame.cz]
 			a1 = mem64[stack + frame.sy]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			rx = r0
 			a0 = mem64[stack + frame.sz]
 			a1 = mem64[stack + frame.sy]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			ry = r0
 
 			// r01 = cz*sy*sx - sz*cx
 			a0 = rx
 			a1 = mem64[stack + frame.sx]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.tmp] = r0
 			a0 = mem64[stack + frame.sz]
 			a1 = mem64[stack + frame.cx]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a1 = r0
 			a0 = mem64[stack + frame.tmp]
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			mem64[stack + frame.r01] = r0
 
 			// r02 = cz*sy*cx + sz*sx
 			a0 = rx
 			a1 = mem64[stack + frame.cx]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.tmp] = r0
 			a0 = mem64[stack + frame.sz]
 			a1 = mem64[stack + frame.sx]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a1 = r0
 			a0 = mem64[stack + frame.tmp]
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			mem64[stack + frame.r02] = r0
 
 			// r10 = sz*cy
 			a0 = mem64[stack + frame.sz]
 			a1 = mem64[stack + frame.cy]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.r10] = r0
 
 			// r11 = sz*sy*sx + cz*cx
 			a0 = ry
 			a1 = mem64[stack + frame.sx]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.tmp] = r0
 			a0 = mem64[stack + frame.cz]
 			a1 = mem64[stack + frame.cx]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a1 = r0
 			a0 = mem64[stack + frame.tmp]
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			mem64[stack + frame.r11] = r0
 
 			// r12 = sz*sy*cx - cz*sx
 			a0 = ry
 			a1 = mem64[stack + frame.cx]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.tmp] = r0
 			a0 = mem64[stack + frame.cz]
 			a1 = mem64[stack + frame.sx]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a1 = r0
 			a0 = mem64[stack + frame.tmp]
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			mem64[stack + frame.r12] = r0
 
 			// r20 = -sy, r21 = cy*sx, r22 = cy*cx
@@ -3734,11 +3734,11 @@ rotate_xyz:
 			mem64[stack + frame.r20] = r0
 			a0 = mem64[stack + frame.cy]
 			a1 = mem64[stack + frame.sx]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.r21] = r0
 			a0 = mem64[stack + frame.cy]
 			a1 = mem64[stack + frame.cx]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.r22] = r0
 
 			i = 0
@@ -3759,62 +3759,61 @@ rotate_xyz:
 				// x' = r00*px + r01*py + r02*pz
 				a0 = mem64[stack + frame.r00]
 				a1 = mem64[stack + frame.px]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				rx = r0
 				a0 = mem64[stack + frame.r01]
 				a1 = mem64[stack + frame.py]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a1 = r0
 				a0 = rx
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				rx = r0
 				a0 = mem64[stack + frame.r02]
 				a1 = mem64[stack + frame.pz]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a1 = r0
 				a0 = rx
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				rx = r0
 
 				// y' = r10*px + r11*py + r12*pz
 				a0 = mem64[stack + frame.r10]
 				a1 = mem64[stack + frame.px]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				ry = r0
 				a0 = mem64[stack + frame.r11]
 				a1 = mem64[stack + frame.py]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a1 = r0
 				a0 = ry
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				ry = r0
 				a0 = mem64[stack + frame.r12]
 				a1 = mem64[stack + frame.pz]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a1 = r0
 				a0 = ry
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				ry = r0
 
 				// z' = r20*px + r21*py + r22*pz
 				a0 = mem64[stack + frame.r20]
 				a1 = mem64[stack + frame.px]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				rz = r0
 				a0 = mem64[stack + frame.r21]
 				a1 = mem64[stack + frame.py]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a1 = r0
 				a0 = rz
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				rz = r0
 				a0 = mem64[stack + frame.r22]
 				a1 = mem64[stack + frame.pz]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a1 = r0
 				a0 = rz
-				invoke fm.add
-
+				r0 = f64_add(a0, a1)
 				t1 = i
 				t1 <<= 3
 				t0 = mem64[mp + abi0.EditMesh.verts_x]

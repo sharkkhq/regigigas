@@ -657,37 +657,37 @@ _studio_compute_scene_aabb:
 						a0 = mem64[out + abi0.MeshInvariants.bbox_min_x]
 						addr_stack @a1, frame.tmp_inv
 						a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_x]
-						invoke fm.min
+						r0 = f64_min(a0, a1)
 						mem64[out + abi0.MeshInvariants.bbox_min_x] = r0
 
 						a0 = mem64[out + abi0.MeshInvariants.bbox_min_y]
 						addr_stack @a1, frame.tmp_inv
 						a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_y]
-						invoke fm.min
+						r0 = f64_min(a0, a1)
 						mem64[out + abi0.MeshInvariants.bbox_min_y] = r0
 
 						a0 = mem64[out + abi0.MeshInvariants.bbox_min_z]
 						addr_stack @a1, frame.tmp_inv
 						a1 = mem64[a1 + abi0.MeshInvariants.bbox_min_z]
-						invoke fm.min
+						r0 = f64_min(a0, a1)
 						mem64[out + abi0.MeshInvariants.bbox_min_z] = r0
 
 						a0 = mem64[out + abi0.MeshInvariants.bbox_max_x]
 						addr_stack @a1, frame.tmp_inv
 						a1 = mem64[a1 + abi0.MeshInvariants.bbox_max_x]
-						invoke fm.max
+						r0 = f64_max(a0, a1)
 						mem64[out + abi0.MeshInvariants.bbox_max_x] = r0
 
 						a0 = mem64[out + abi0.MeshInvariants.bbox_max_y]
 						addr_stack @a1, frame.tmp_inv
 						a1 = mem64[a1 + abi0.MeshInvariants.bbox_max_y]
-						invoke fm.max
+						r0 = f64_max(a0, a1)
 						mem64[out + abi0.MeshInvariants.bbox_max_y] = r0
 
 						a0 = mem64[out + abi0.MeshInvariants.bbox_max_z]
 						addr_stack @a1, frame.tmp_inv
 						a1 = mem64[a1 + abi0.MeshInvariants.bbox_max_z]
-						invoke fm.max
+						r0 = f64_max(a0, a1)
 						mem64[out + abi0.MeshInvariants.bbox_max_z] = r0
 					end
 					i += 1
@@ -1108,87 +1108,87 @@ cam_setup:
 			// Scene center = (min + max) * 0.5
 			a0 = mem64[inv + abi0.MeshInvariants.bbox_min_x]
 			a1 = mem64[inv + abi0.MeshInvariants.bbox_max_x]
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			movi @a1, fm.F64_HALF
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[cam + StudioCam.cx] = r0
 
 			a0 = mem64[inv + abi0.MeshInvariants.bbox_min_y]
 			a1 = mem64[inv + abi0.MeshInvariants.bbox_max_y]
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			movi @a1, fm.F64_HALF
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[cam + StudioCam.cy] = r0
 
 			a0 = mem64[inv + abi0.MeshInvariants.bbox_min_z]
 			a1 = mem64[inv + abi0.MeshInvariants.bbox_max_z]
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			movi @a1, fm.F64_HALF
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[cam + StudioCam.cz] = r0
 
 			// Bounding sphere radius = 0.5 * sqrt(dx^2 + dy^2 + dz^2) (clamped >= 1e-3)
 			a0 = mem64[inv + abi0.MeshInvariants.bbox_max_x]
 			a1 = mem64[inv + abi0.MeshInvariants.bbox_min_x]
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			a0 := r0
 			a1 = r0
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.ext_x] = r0
 
 			a0 = mem64[inv + abi0.MeshInvariants.bbox_max_y]
 			a1 = mem64[inv + abi0.MeshInvariants.bbox_min_y]
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			a0 := r0
 			a1 = r0
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.ext_y] = r0
 
 			a0 = mem64[inv + abi0.MeshInvariants.bbox_max_z]
 			a1 = mem64[inv + abi0.MeshInvariants.bbox_min_z]
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			a0 := r0
 			a1 = r0
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[stack + frame.ext_z] = r0
 
 			a0 = mem64[stack + frame.ext_x]
 			a1 = mem64[stack + frame.ext_y]
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
 			a1 = mem64[stack + frame.ext_z]
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			a0 := r0
-			invoke fm.sqrt
+			r0 = f64_sqrt(a0)
 			a0 := r0
 			movi @a1, fm.F64_HALF
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			movi @a1, 0x3F50624DD2F1A9FC        // 0.001
-			invoke fm.max
+			r0 = f64_max(a0, a1)
 			mem64[stack + frame.radius] = r0
 
 			// scale = (vpdim * 0.42) / radius
 			a0 = vpdim
-			invoke fm.from_i64
+			r0 = i64_to_f64(a0)
 			a0 := r0
 			movi @a1, 0x3FDAE147AE147AE1        // 0.42
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			a1 = mem64[stack + frame.radius]
-			invoke fm.div
+			r0 = f64_div(a0, a1)
 			mem64[cam + StudioCam.scale] = r0
 
 			// inv_span = 1.0 / (4.0 * radius)
 			a0 = mem64[stack + frame.radius]
 			movi @a1, 0x4010000000000000        // 4.0
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a1 = r0
 			movi @a0, fm.F64_ONE
-			invoke fm.div
+			r0 = f64_div(a0, a1)
 			mem64[cam + StudioCam.inv_span] = r0
 
 			// Basis vectors for the 4 presets (right-handed: right x up = forward toward eye)
@@ -1347,11 +1347,11 @@ _studio_cam_fit_2d:
 								mem64[stack + frame.tmp0] = r0
 								a1 = r0
 								a0 = mem64[stack + frame.u_min]
-								invoke fm.min
+								r0 = f64_min(a0, a1)
 								mem64[stack + frame.u_min] = r0
 								a0 = mem64[stack + frame.u_max]
 								a1 = mem64[stack + frame.tmp0]
-								invoke fm.max
+								r0 = f64_max(a0, a1)
 								mem64[stack + frame.u_max] = r0
 
 								// pv = dot(pt, cam.up)
@@ -1362,11 +1362,11 @@ _studio_cam_fit_2d:
 								mem64[stack + frame.tmp0] = r0
 								a1 = r0
 								a0 = mem64[stack + frame.v_min]
-								invoke fm.min
+								r0 = f64_min(a0, a1)
 								mem64[stack + frame.v_min] = r0
 								a0 = mem64[stack + frame.v_max]
 								a1 = mem64[stack + frame.tmp0]
-								invoke fm.max
+								r0 = f64_max(a0, a1)
 								mem64[stack + frame.v_max] = r0
 
 								// pf = dot(pt, cam.fwd)
@@ -1377,11 +1377,11 @@ _studio_cam_fit_2d:
 								mem64[stack + frame.tmp0] = r0
 								a1 = r0
 								a0 = mem64[stack + frame.f_min]
-								invoke fm.min
+								r0 = f64_min(a0, a1)
 								mem64[stack + frame.f_min] = r0
 								a0 = mem64[stack + frame.f_max]
 								a1 = mem64[stack + frame.tmp0]
-								invoke fm.max
+								r0 = f64_max(a0, a1)
 								mem64[stack + frame.f_max] = r0
 
 								t0 = 1
@@ -1401,127 +1401,127 @@ _studio_cam_fit_2d:
 						// du = max(u_max - u_min, 0.001), dv = max(v_max - v_min, 0.001)
 						a0 = mem64[stack + frame.u_max]
 						a1 = mem64[stack + frame.u_min]
-						invoke fm.sub
+						r0 = f64_sub(a0, a1)
 						a0 := r0
 						movi @a1, 0x3F50624DD2F1A9FC    // 0.001
-						invoke fm.max
+						r0 = f64_max(a0, a1)
 						mem64[stack + frame.tmp0] = r0
 
 						a0 = mem64[stack + frame.v_max]
 						a1 = mem64[stack + frame.v_min]
-						invoke fm.sub
+						r0 = f64_sub(a0, a1)
 						a0 := r0
 						movi @a1, 0x3F50624DD2F1A9FC    // 0.001
-						invoke fm.max
+						r0 = f64_max(a0, a1)
 						mem64[stack + frame.tmp1] = r0
 
 						// scale = min((vp_w * 0.86) / du, (vp_h * 0.86) / dv)
 						a0 = mem64[stack + frame.vp_w]
-						invoke fm.from_i64
+						r0 = i64_to_f64(a0)
 						a0 := r0
 						movi @a1, 0x3FEB851EB851EB85    // 0.86
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						a0 := r0
 						a1 = mem64[stack + frame.tmp0]
-						invoke fm.div
+						r0 = f64_div(a0, a1)
 						mem64[stack + frame.tmp0] = r0
 
 						a0 = mem64[stack + frame.vp_h]
-						invoke fm.from_i64
+						r0 = i64_to_f64(a0)
 						a0 := r0
 						movi @a1, 0x3FEB851EB851EB85    // 0.86
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						a0 := r0
 						a1 = mem64[stack + frame.tmp1]
-						invoke fm.div
+						r0 = f64_div(a0, a1)
 						a0 := r0
 						a1 = mem64[stack + frame.tmp0]
-						invoke fm.min
+						r0 = f64_min(a0, a1)
 						mem64[cam + StudioCam.scale] = r0
 
 						// Midpoints u_mid, v_mid, f_mid (stored back in u_min, v_min, f_min)
 						a0 = mem64[stack + frame.u_min]
 						a1 = mem64[stack + frame.u_max]
-						invoke fm.add
+						r0 = f64_add(a0, a1)
 						a0 := r0
 						movi @a1, fm.F64_HALF
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						mem64[stack + frame.u_min] = r0
 
 						a0 = mem64[stack + frame.v_min]
 						a1 = mem64[stack + frame.v_max]
-						invoke fm.add
+						r0 = f64_add(a0, a1)
 						a0 := r0
 						movi @a1, fm.F64_HALF
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						mem64[stack + frame.v_min] = r0
 
 						a0 = mem64[stack + frame.f_min]
 						a1 = mem64[stack + frame.f_max]
-						invoke fm.add
+						r0 = f64_add(a0, a1)
 						a0 := r0
 						movi @a1, fm.F64_HALF
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						mem64[stack + frame.f_min] = r0
 
 						// cam.cx = u_mid*rx + v_mid*ux + f_mid*fx
 						a0 = mem64[stack + frame.u_min]
 						a1 = mem64[cam + StudioCam.rx]
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						mem64[stack + frame.tmp0] = r0
 						a0 = mem64[stack + frame.v_min]
 						a1 = mem64[cam + StudioCam.ux]
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						a0 := r0
 						a1 = mem64[stack + frame.tmp0]
-						invoke fm.add
+						r0 = f64_add(a0, a1)
 						mem64[stack + frame.tmp0] = r0
 						a0 = mem64[stack + frame.f_min]
 						a1 = mem64[cam + StudioCam.fx]
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						a0 := r0
 						a1 = mem64[stack + frame.tmp0]
-						invoke fm.add
+						r0 = f64_add(a0, a1)
 						mem64[cam + StudioCam.cx] = r0
 
 						// cam.cy = u_mid*ry + v_mid*uy + f_mid*fy
 						a0 = mem64[stack + frame.u_min]
 						a1 = mem64[cam + StudioCam.ry]
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						mem64[stack + frame.tmp0] = r0
 						a0 = mem64[stack + frame.v_min]
 						a1 = mem64[cam + StudioCam.uy]
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						a0 := r0
 						a1 = mem64[stack + frame.tmp0]
-						invoke fm.add
+						r0 = f64_add(a0, a1)
 						mem64[stack + frame.tmp0] = r0
 						a0 = mem64[stack + frame.f_min]
 						a1 = mem64[cam + StudioCam.fy]
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						a0 := r0
 						a1 = mem64[stack + frame.tmp0]
-						invoke fm.add
+						r0 = f64_add(a0, a1)
 						mem64[cam + StudioCam.cy] = r0
 
 						// cam.cz = u_mid*rz + v_mid*uz + f_mid*fz
 						a0 = mem64[stack + frame.u_min]
 						a1 = mem64[cam + StudioCam.rz]
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						mem64[stack + frame.tmp0] = r0
 						a0 = mem64[stack + frame.v_min]
 						a1 = mem64[cam + StudioCam.uz]
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						a0 := r0
 						a1 = mem64[stack + frame.tmp0]
-						invoke fm.add
+						r0 = f64_add(a0, a1)
 						mem64[stack + frame.tmp0] = r0
 						a0 = mem64[stack + frame.f_min]
 						a1 = mem64[cam + StudioCam.fz]
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						a0 := r0
 						a1 = mem64[stack + frame.tmp0]
-						invoke fm.add
+						r0 = f64_add(a0, a1)
 						mem64[cam + StudioCam.cz] = r0
 					end
 				end
@@ -1856,7 +1856,7 @@ _studio_build_edge_table:
 						a0 = mem64[a0 + a2]
 						addr_stack @t0, frame.v0
 						a1 = mem64[t0 + fm.Vec3f64.x]
-						invoke fm.sub
+						r0 = f64_sub(a0, a1)
 						addr_stack @t0, frame.e1
 						mem64[t0 + fm.Vec3f64.x] = r0
 
@@ -1866,7 +1866,7 @@ _studio_build_edge_table:
 						a0 = mem64[a0 + a2]
 						addr_stack @t0, frame.v0
 						a1 = mem64[t0 + fm.Vec3f64.y]
-						invoke fm.sub
+						r0 = f64_sub(a0, a1)
 						addr_stack @t0, frame.e1
 						mem64[t0 + fm.Vec3f64.y] = r0
 
@@ -1876,7 +1876,7 @@ _studio_build_edge_table:
 						a0 = mem64[a0 + a2]
 						addr_stack @t0, frame.v0
 						a1 = mem64[t0 + fm.Vec3f64.z]
-						invoke fm.sub
+						r0 = f64_sub(a0, a1)
 						addr_stack @t0, frame.e1
 						mem64[t0 + fm.Vec3f64.z] = r0
 
@@ -1887,7 +1887,7 @@ _studio_build_edge_table:
 						a0 = mem64[a0 + a2]
 						addr_stack @t0, frame.v0
 						a1 = mem64[t0 + fm.Vec3f64.x]
-						invoke fm.sub
+						r0 = f64_sub(a0, a1)
 						addr_stack @t0, frame.e2
 						mem64[t0 + fm.Vec3f64.x] = r0
 
@@ -1897,7 +1897,7 @@ _studio_build_edge_table:
 						a0 = mem64[a0 + a2]
 						addr_stack @t0, frame.v0
 						a1 = mem64[t0 + fm.Vec3f64.y]
-						invoke fm.sub
+						r0 = f64_sub(a0, a1)
 						addr_stack @t0, frame.e2
 						mem64[t0 + fm.Vec3f64.y] = r0
 
@@ -1907,7 +1907,7 @@ _studio_build_edge_table:
 						a0 = mem64[a0 + a2]
 						addr_stack @t0, frame.v0
 						a1 = mem64[t0 + fm.Vec3f64.z]
-						invoke fm.sub
+						r0 = f64_sub(a0, a1)
 						addr_stack @t0, frame.e2
 						mem64[t0 + fm.Vec3f64.z] = r0
 
@@ -1924,25 +1924,25 @@ _studio_build_edge_table:
 							addr_stack @t0, frame.nrm
 							a0 = mem64[t0 + fm.Vec3f64.x]
 							movi @a1, 0x40D0000000000000    // 16384.0
-							invoke fm.mul
+							r0 = f64_mul(a0, a1)
 							a0 := r0
-							invoke fm.to_i64_trunc
+							r0 = f64_to_i64(a0)
 							mem64[stack + frame.nx_q] = r0
 
 							addr_stack @t0, frame.nrm
 							a0 = mem64[t0 + fm.Vec3f64.y]
 							movi @a1, 0x40D0000000000000
-							invoke fm.mul
+							r0 = f64_mul(a0, a1)
 							a0 := r0
-							invoke fm.to_i64_trunc
+							r0 = f64_to_i64(a0)
 							mem64[stack + frame.ny_q] = r0
 
 							addr_stack @t0, frame.nrm
 							a0 = mem64[t0 + fm.Vec3f64.z]
 							movi @a1, 0x40D0000000000000
-							invoke fm.mul
+							r0 = f64_mul(a0, a1)
 							a0 := r0
-							invoke fm.to_i64_trunc
+							r0 = f64_to_i64(a0)
 							mem64[stack + frame.nz_q] = r0
 
 							// Insert the 3 undirected triangle edges into the hash table (pure integer loop)
@@ -2084,7 +2084,7 @@ _studio_draw_sharp_edges:
 			t0 = mem32[vp + StudioVp.x]
 			t0 += t1
 			a0 = t0
-			invoke fm.from_i64
+			r0 = i64_to_f64(a0)
 			mem64[stack + frame.vp_cx] = r0
 
 			t1 = mem32[vp + StudioVp.h]
@@ -2092,7 +2092,7 @@ _studio_draw_sharp_edges:
 			t0 = mem32[vp + StudioVp.y]
 			t0 += t1
 			a0 = t0
-			invoke fm.from_i64
+			r0 = i64_to_f64(a0)
 			mem64[stack + frame.vp_cy] = r0
 
 			slot_i = 0
@@ -2113,7 +2113,7 @@ _studio_draw_sharp_edges:
 						a0 = mem64[mp + abi0.EditMesh.verts_x]
 						a0 = mem64[a0 + a3]
 						a1 = mem64[cam + StudioCam.cx]
-						invoke fm.sub
+						r0 = f64_sub(a0, a1)
 						addr_stack @t0, frame.v
 						mem64[t0 + fm.Vec3f64.x] = r0
 
@@ -2127,7 +2127,7 @@ _studio_draw_sharp_edges:
 						a0 = mem64[mp + abi0.EditMesh.verts_y]
 						a0 = mem64[a0 + a3]
 						a1 = mem64[cam + StudioCam.cy]
-						invoke fm.sub
+						r0 = f64_sub(a0, a1)
 						addr_stack @t0, frame.v
 						mem64[t0 + fm.Vec3f64.y] = r0
 
@@ -2141,7 +2141,7 @@ _studio_draw_sharp_edges:
 						a0 = mem64[mp + abi0.EditMesh.verts_z]
 						a0 = mem64[a0 + a3]
 						a1 = mem64[cam + StudioCam.cz]
-						invoke fm.sub
+						r0 = f64_sub(a0, a1)
 						addr_stack @t0, frame.v
 						mem64[t0 + fm.Vec3f64.z] = r0
 
@@ -2151,12 +2151,12 @@ _studio_draw_sharp_edges:
 						invoke fm.vec3_dot
 						a0 := r0
 						a1 = mem64[cam + StudioCam.scale]
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						a0 := r0
 						a1 = mem64[stack + frame.vp_cx]
-						invoke fm.add
+						r0 = f64_add(a0, a1)
 						a0 := r0
-						invoke fm.to_i64_trunc
+						r0 = f64_to_i64(a0)
 						mem64[stack + frame.sx0] = r0
 
 						addr_stack @a0, frame.v
@@ -2165,12 +2165,12 @@ _studio_draw_sharp_edges:
 						invoke fm.vec3_dot
 						a0 := r0
 						a1 = mem64[cam + StudioCam.scale]
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						a1 = r0
 						a0 = mem64[stack + frame.vp_cy]
-						invoke fm.sub
+						r0 = f64_sub(a0, a1)
 						a0 := r0
-						invoke fm.to_i64_trunc
+						r0 = f64_to_i64(a0)
 						mem64[stack + frame.sy0] = r0
 
 						addr_stack @a0, frame.v
@@ -2179,15 +2179,15 @@ _studio_draw_sharp_edges:
 						invoke fm.vec3_dot
 						a0 := r0
 						a1 = mem64[cam + StudioCam.inv_span]
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						a1 = r0
 						movi @a0, fm.F64_HALF
-						invoke fm.sub
+						r0 = f64_sub(a0, a1)
 						a0 := r0
 						movi @a1, 0x416FFFFFE0000000
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						a0 := r0
-						invoke fm.to_i64_trunc
+						r0 = f64_to_i64(a0)
 						if r0 <s 0 then
 							r0 = 0
 						end
@@ -2209,7 +2209,7 @@ _studio_draw_sharp_edges:
 						a0 = mem64[mp + abi0.EditMesh.verts_x]
 						a0 = mem64[a0 + a3]
 						a1 = mem64[cam + StudioCam.cx]
-						invoke fm.sub
+						r0 = f64_sub(a0, a1)
 						addr_stack @t0, frame.v
 						mem64[t0 + fm.Vec3f64.x] = r0
 
@@ -2224,7 +2224,7 @@ _studio_draw_sharp_edges:
 						a0 = mem64[mp + abi0.EditMesh.verts_y]
 						a0 = mem64[a0 + a3]
 						a1 = mem64[cam + StudioCam.cy]
-						invoke fm.sub
+						r0 = f64_sub(a0, a1)
 						addr_stack @t0, frame.v
 						mem64[t0 + fm.Vec3f64.y] = r0
 
@@ -2239,7 +2239,7 @@ _studio_draw_sharp_edges:
 						a0 = mem64[mp + abi0.EditMesh.verts_z]
 						a0 = mem64[a0 + a3]
 						a1 = mem64[cam + StudioCam.cz]
-						invoke fm.sub
+						r0 = f64_sub(a0, a1)
 						addr_stack @t0, frame.v
 						mem64[t0 + fm.Vec3f64.z] = r0
 
@@ -2249,12 +2249,12 @@ _studio_draw_sharp_edges:
 						invoke fm.vec3_dot
 						a0 := r0
 						a1 = mem64[cam + StudioCam.scale]
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						a0 := r0
 						a1 = mem64[stack + frame.vp_cx]
-						invoke fm.add
+						r0 = f64_add(a0, a1)
 						a0 := r0
-						invoke fm.to_i64_trunc
+						r0 = f64_to_i64(a0)
 						mem64[stack + frame.sx1] = r0
 
 						addr_stack @a0, frame.v
@@ -2263,12 +2263,12 @@ _studio_draw_sharp_edges:
 						invoke fm.vec3_dot
 						a0 := r0
 						a1 = mem64[cam + StudioCam.scale]
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						a1 = r0
 						a0 = mem64[stack + frame.vp_cy]
-						invoke fm.sub
+						r0 = f64_sub(a0, a1)
 						a0 := r0
-						invoke fm.to_i64_trunc
+						r0 = f64_to_i64(a0)
 						mem64[stack + frame.sy1] = r0
 
 						addr_stack @a0, frame.v
@@ -2277,15 +2277,15 @@ _studio_draw_sharp_edges:
 						invoke fm.vec3_dot
 						a0 := r0
 						a1 = mem64[cam + StudioCam.inv_span]
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						a1 = r0
 						movi @a0, fm.F64_HALF
-						invoke fm.sub
+						r0 = f64_sub(a0, a1)
 						a0 := r0
 						movi @a1, 0x416FFFFFE0000000
-						invoke fm.mul
+						r0 = f64_mul(a0, a1)
 						a0 := r0
-						invoke fm.to_i64_trunc
+						r0 = f64_to_i64(a0)
 						if r0 <s 0 then
 							r0 = 0
 						end
@@ -2397,11 +2397,11 @@ draw_mesh_viewport_mode:
 								mem64[stack + frame.tex_h] = a0
 								a0 = mem64[stack + frame.tex_w]
 								a0 <<= 8
-								invoke fm.from_i64
+								r0 = i64_to_f64(a0)
 								mem64[stack + frame.ftw] = r0
 								a0 = mem64[stack + frame.tex_h]
 								a0 <<= 8
-								invoke fm.from_i64
+								r0 = i64_to_f64(a0)
 								mem64[stack + frame.fth] = r0
 							end
 						end
@@ -2419,7 +2419,7 @@ draw_mesh_viewport_mode:
 			t0 = mem32[vp + StudioVp.x]
 			t0 += t1
 			a0 = t0
-			invoke fm.from_i64
+			r0 = i64_to_f64(a0)
 			mem64[stack + frame.vp_cx] = r0
 
 			t0 = mem32[vp + StudioVp.y]
@@ -2431,7 +2431,7 @@ draw_mesh_viewport_mode:
 			t0 = mem32[vp + StudioVp.y]
 			t0 += t1
 			a0 = t0
-			invoke fm.from_i64
+			r0 = i64_to_f64(a0)
 			mem64[stack + frame.vp_cy] = r0
 
 			// Iterate over all triangles in EditMesh
@@ -2450,19 +2450,19 @@ draw_mesh_viewport_mode:
 				a0 = mem64[mp + abi0.EditMesh.verts_x]
 				a0 = mem64[a0 + k]
 				a1 = mem64[cam + StudioCam.cx]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				addr_stack @t0, frame.v0
 				mem64[t0 + fm.Vec3f64.x] = r0
 				a0 = mem64[mp + abi0.EditMesh.verts_y]
 				a0 = mem64[a0 + k]
 				a1 = mem64[cam + StudioCam.cy]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				addr_stack @t0, frame.v0
 				mem64[t0 + fm.Vec3f64.y] = r0
 				a0 = mem64[mp + abi0.EditMesh.verts_z]
 				a0 = mem64[a0 + k]
 				a1 = mem64[cam + StudioCam.cz]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				addr_stack @t0, frame.v0
 				mem64[t0 + fm.Vec3f64.z] = r0
 
@@ -2475,19 +2475,19 @@ draw_mesh_viewport_mode:
 				a0 = mem64[mp + abi0.EditMesh.verts_x]
 				a0 = mem64[a0 + k]
 				a1 = mem64[cam + StudioCam.cx]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				addr_stack @t0, frame.v1
 				mem64[t0 + fm.Vec3f64.x] = r0
 				a0 = mem64[mp + abi0.EditMesh.verts_y]
 				a0 = mem64[a0 + k]
 				a1 = mem64[cam + StudioCam.cy]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				addr_stack @t0, frame.v1
 				mem64[t0 + fm.Vec3f64.y] = r0
 				a0 = mem64[mp + abi0.EditMesh.verts_z]
 				a0 = mem64[a0 + k]
 				a1 = mem64[cam + StudioCam.cz]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				addr_stack @t0, frame.v1
 				mem64[t0 + fm.Vec3f64.z] = r0
 
@@ -2500,19 +2500,19 @@ draw_mesh_viewport_mode:
 				a0 = mem64[mp + abi0.EditMesh.verts_x]
 				a0 = mem64[a0 + k]
 				a1 = mem64[cam + StudioCam.cx]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				addr_stack @t0, frame.v2
 				mem64[t0 + fm.Vec3f64.x] = r0
 				a0 = mem64[mp + abi0.EditMesh.verts_y]
 				a0 = mem64[a0 + k]
 				a1 = mem64[cam + StudioCam.cy]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				addr_stack @t0, frame.v2
 				mem64[t0 + fm.Vec3f64.y] = r0
 				a0 = mem64[mp + abi0.EditMesh.verts_z]
 				a0 = mem64[a0 + k]
 				a1 = mem64[cam + StudioCam.cz]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				addr_stack @t0, frame.v2
 				mem64[t0 + fm.Vec3f64.z] = r0
 
@@ -2521,38 +2521,38 @@ draw_mesh_viewport_mode:
 				addr_stack @a2, frame.v1
 				a0 = mem64[a2 + fm.Vec3f64.x]
 				a1 = mem64[k + fm.Vec3f64.x]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				addr_stack @t0, frame.e1
 				mem64[t0 + fm.Vec3f64.x] = r0
 				addr_stack @a2, frame.v1
 				a0 = mem64[a2 + fm.Vec3f64.y]
 				a1 = mem64[k + fm.Vec3f64.y]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				addr_stack @t0, frame.e1
 				mem64[t0 + fm.Vec3f64.y] = r0
 				addr_stack @a2, frame.v1
 				a0 = mem64[a2 + fm.Vec3f64.z]
 				a1 = mem64[k + fm.Vec3f64.z]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				addr_stack @t0, frame.e1
 				mem64[t0 + fm.Vec3f64.z] = r0
 
 				addr_stack @a2, frame.v2
 				a0 = mem64[a2 + fm.Vec3f64.x]
 				a1 = mem64[k + fm.Vec3f64.x]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				addr_stack @t0, frame.e2
 				mem64[t0 + fm.Vec3f64.x] = r0
 				addr_stack @a2, frame.v2
 				a0 = mem64[a2 + fm.Vec3f64.y]
 				a1 = mem64[k + fm.Vec3f64.y]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				addr_stack @t0, frame.e2
 				mem64[t0 + fm.Vec3f64.y] = r0
 				addr_stack @a2, frame.v2
 				a0 = mem64[a2 + fm.Vec3f64.z]
 				a1 = mem64[k + fm.Vec3f64.z]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				addr_stack @t0, frame.e2
 				mem64[t0 + fm.Vec3f64.z] = r0
 
@@ -2574,34 +2574,34 @@ draw_mesh_viewport_mode:
 				invoke fm.abs
 				a0 := r0
 				movi @a1, 0x3FE199999999999A    // 0.55 key weight
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				mem64[stack + frame.tmp_v] = r0
 
 				// Top hemisphere fill: 0.22 * (nrm.z * 0.5 + 0.5)
 				addr_stack @t0, frame.nrm
 				a0 = mem64[t0 + fm.Vec3f64.z]
 				movi @a1, fm.F64_HALF
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				movi @a1, fm.F64_HALF
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				a0 := r0
 				movi @a1, 0x3FCC28F5C28F5C29    // 0.22
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a1 = r0
 				a0 = mem64[stack + frame.tmp_v]
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				a0 := r0
 				movi @a1, 0x3FCC28F5C28F5C29    // +0.22 ambient floor
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				a0 := r0
 				movi @a1, fm.F64_ONE
-				invoke fm.min
+				r0 = f64_min(a0, a1)
 				a0 := r0
 				movi @a1, 0x4070000000000000    // * 256.0 -> fixed-point [0..256]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
-				invoke fm.to_i64_trunc
+				r0 = f64_to_i64(a0)
 				k = r0                          // shade_fp in [0..256]
 				mem64[stack + frame.shade_fp] = k
 
@@ -2648,11 +2648,11 @@ draw_mesh_viewport_mode:
 							if a3 ~= 0 then
 								a0 = mem64[stack + frame.tex_w]
 								a0 <<= 8
-								invoke fm.from_i64
+								r0 = i64_to_f64(a0)
 								mem64[stack + frame.ftw] = r0
 								a0 = mem64[stack + frame.tex_h]
 								a0 <<= 8
-								invoke fm.from_i64
+								r0 = i64_to_f64(a0)
 								mem64[stack + frame.fth] = r0
 							end
 						end
@@ -2666,72 +2666,72 @@ draw_mesh_viewport_mode:
 					t1 <<= 2
 					a0 = mem64[stack + frame.uv_u_p]
 					a0 = mem32[a0 + t1]
-					invoke fm.from_f32
+					r0 = f32_to_f64(a0)
 					a0 := r0
 					a1 = mem64[stack + frame.ftw]
-					invoke fm.mul
+					r0 = f64_mul(a0, a1)
 					a0 := r0
-					invoke fm.to_i64_trunc
+					r0 = f64_to_i64(a0)
 					mem64[stack + frame.u0] = r0
 
 					t1 = mem64[stack + frame.vi0]
 					t1 <<= 2
 					a0 = mem64[stack + frame.uv_v_p]
 					a0 = mem32[a0 + t1]
-					invoke fm.from_f32
+					r0 = f32_to_f64(a0)
 					a0 := r0
 					a1 = mem64[stack + frame.fth]
-					invoke fm.mul
+					r0 = f64_mul(a0, a1)
 					a0 := r0
-					invoke fm.to_i64_trunc
+					r0 = f64_to_i64(a0)
 					mem64[stack + frame.tv0] = r0
 
 					t1 = mem64[stack + frame.vi1]
 					t1 <<= 2
 					a0 = mem64[stack + frame.uv_u_p]
 					a0 = mem32[a0 + t1]
-					invoke fm.from_f32
+					r0 = f32_to_f64(a0)
 					a0 := r0
 					a1 = mem64[stack + frame.ftw]
-					invoke fm.mul
+					r0 = f64_mul(a0, a1)
 					a0 := r0
-					invoke fm.to_i64_trunc
+					r0 = f64_to_i64(a0)
 					mem64[stack + frame.u1] = r0
 
 					t1 = mem64[stack + frame.vi1]
 					t1 <<= 2
 					a0 = mem64[stack + frame.uv_v_p]
 					a0 = mem32[a0 + t1]
-					invoke fm.from_f32
+					r0 = f32_to_f64(a0)
 					a0 := r0
 					a1 = mem64[stack + frame.fth]
-					invoke fm.mul
+					r0 = f64_mul(a0, a1)
 					a0 := r0
-					invoke fm.to_i64_trunc
+					r0 = f64_to_i64(a0)
 					mem64[stack + frame.tv1] = r0
 
 					t1 = mem64[stack + frame.vi2]
 					t1 <<= 2
 					a0 = mem64[stack + frame.uv_u_p]
 					a0 = mem32[a0 + t1]
-					invoke fm.from_f32
+					r0 = f32_to_f64(a0)
 					a0 := r0
 					a1 = mem64[stack + frame.ftw]
-					invoke fm.mul
+					r0 = f64_mul(a0, a1)
 					a0 := r0
-					invoke fm.to_i64_trunc
+					r0 = f64_to_i64(a0)
 					mem64[stack + frame.u2] = r0
 
 					t1 = mem64[stack + frame.vi2]
 					t1 <<= 2
 					a0 = mem64[stack + frame.uv_v_p]
 					a0 = mem32[a0 + t1]
-					invoke fm.from_f32
+					r0 = f32_to_f64(a0)
 					a0 := r0
 					a1 = mem64[stack + frame.fth]
-					invoke fm.mul
+					r0 = f64_mul(a0, a1)
 					a0 := r0
-					invoke fm.to_i64_trunc
+					r0 = f64_to_i64(a0)
 					mem64[stack + frame.tv2] = r0
 				end
 				k = mem64[stack + frame.shade_fp]
@@ -2743,15 +2743,15 @@ draw_mesh_viewport_mode:
 					addr_stack @a0, frame.nrm
 					a0 = mem64[a0 + fm.Vec3f64.x]
 					movi @a1, fm.F64_HALF
-					invoke fm.mul
+					r0 = f64_mul(a0, a1)
 					a0 := r0
 					movi @a1, fm.F64_HALF
-					invoke fm.add
+					r0 = f64_add(a0, a1)
 					a0 := r0
 					movi @a1, 0x406FE00000000000    // 255.0
-					invoke fm.mul
+					r0 = f64_mul(a0, a1)
 					a0 := r0
-					invoke fm.to_i64_trunc
+					r0 = f64_to_i64(a0)
 					if r0 <s 0 then
 						r0 = 0
 					end
@@ -2763,15 +2763,15 @@ draw_mesh_viewport_mode:
 					addr_stack @a0, frame.nrm
 					a0 = mem64[a0 + fm.Vec3f64.y]
 					movi @a1, fm.F64_HALF
-					invoke fm.mul
+					r0 = f64_mul(a0, a1)
 					a0 := r0
 					movi @a1, fm.F64_HALF
-					invoke fm.add
+					r0 = f64_add(a0, a1)
 					a0 := r0
 					movi @a1, 0x406FE00000000000
-					invoke fm.mul
+					r0 = f64_mul(a0, a1)
 					a0 := r0
-					invoke fm.to_i64_trunc
+					r0 = f64_to_i64(a0)
 					if r0 <s 0 then
 						r0 = 0
 					end
@@ -2786,15 +2786,15 @@ draw_mesh_viewport_mode:
 					addr_stack @a0, frame.nrm
 					a0 = mem64[a0 + fm.Vec3f64.z]
 					movi @a1, fm.F64_HALF
-					invoke fm.mul
+					r0 = f64_mul(a0, a1)
 					a0 := r0
 					movi @a1, fm.F64_HALF
-					invoke fm.add
+					r0 = f64_add(a0, a1)
 					a0 := r0
 					movi @a1, 0x406FE00000000000
-					invoke fm.mul
+					r0 = f64_mul(a0, a1)
 					a0 := r0
-					invoke fm.to_i64_trunc
+					r0 = f64_to_i64(a0)
 					if r0 <s 0 then
 						r0 = 0
 					end
@@ -2907,12 +2907,12 @@ draw_mesh_viewport_mode:
 				invoke fm.vec3_dot
 				a0 := r0
 				a1 = mem64[cam + StudioCam.scale]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				a1 = mem64[stack + frame.vp_cx]
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				a0 := r0
-				invoke fm.to_i64_trunc
+				r0 = f64_to_i64(a0)
 				mem64[stack + frame.sx0] = r0
 
 				addr_stack @a0, frame.v0
@@ -2921,12 +2921,12 @@ draw_mesh_viewport_mode:
 				invoke fm.vec3_dot
 				a0 := r0
 				a1 = mem64[cam + StudioCam.scale]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a1 = r0
 				a0 = mem64[stack + frame.vp_cy]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				a0 := r0
-				invoke fm.to_i64_trunc
+				r0 = f64_to_i64(a0)
 				mem64[stack + frame.sy0] = r0
 
 				addr_stack @a0, frame.v0
@@ -2935,15 +2935,15 @@ draw_mesh_viewport_mode:
 				invoke fm.vec3_dot
 				a0 := r0
 				a1 = mem64[cam + StudioCam.inv_span]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a1 = r0
 				movi @a0, fm.F64_HALF
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				a0 := r0
 				movi @a1, 0x416FFFFFE0000000    // 16777215.0 (smaller = closer to eye!)
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
-				invoke fm.to_i64_trunc
+				r0 = f64_to_i64(a0)
 				mem64[stack + frame.sz0] = r0
 
 				// Vertex 1:
@@ -2953,12 +2953,12 @@ draw_mesh_viewport_mode:
 				invoke fm.vec3_dot
 				a0 := r0
 				a1 = mem64[cam + StudioCam.scale]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				a1 = mem64[stack + frame.vp_cx]
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				a0 := r0
-				invoke fm.to_i64_trunc
+				r0 = f64_to_i64(a0)
 				mem64[stack + frame.sx1] = r0
 
 				addr_stack @a0, frame.v1
@@ -2967,12 +2967,12 @@ draw_mesh_viewport_mode:
 				invoke fm.vec3_dot
 				a0 := r0
 				a1 = mem64[cam + StudioCam.scale]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a1 = r0
 				a0 = mem64[stack + frame.vp_cy]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				a0 := r0
-				invoke fm.to_i64_trunc
+				r0 = f64_to_i64(a0)
 				mem64[stack + frame.sy1] = r0
 
 				addr_stack @a0, frame.v1
@@ -2981,15 +2981,15 @@ draw_mesh_viewport_mode:
 				invoke fm.vec3_dot
 				a0 := r0
 				a1 = mem64[cam + StudioCam.inv_span]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a1 = r0
 				movi @a0, fm.F64_HALF
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				a0 := r0
 				movi @a1, 0x416FFFFFE0000000
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
-				invoke fm.to_i64_trunc
+				r0 = f64_to_i64(a0)
 				mem64[stack + frame.sz1] = r0
 
 				// Vertex 2:
@@ -2999,12 +2999,12 @@ draw_mesh_viewport_mode:
 				invoke fm.vec3_dot
 				a0 := r0
 				a1 = mem64[cam + StudioCam.scale]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				a1 = mem64[stack + frame.vp_cx]
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				a0 := r0
-				invoke fm.to_i64_trunc
+				r0 = f64_to_i64(a0)
 				mem64[stack + frame.sx2] = r0
 
 				addr_stack @a0, frame.v2
@@ -3013,12 +3013,12 @@ draw_mesh_viewport_mode:
 				invoke fm.vec3_dot
 				a0 := r0
 				a1 = mem64[cam + StudioCam.scale]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a1 = r0
 				a0 = mem64[stack + frame.vp_cy]
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				a0 := r0
-				invoke fm.to_i64_trunc
+				r0 = f64_to_i64(a0)
 				mem64[stack + frame.sy2] = r0
 
 				addr_stack @a0, frame.v2
@@ -3027,15 +3027,15 @@ draw_mesh_viewport_mode:
 				invoke fm.vec3_dot
 				a0 := r0
 				a1 = mem64[cam + StudioCam.inv_span]
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a1 = r0
 				movi @a0, fm.F64_HALF
-				invoke fm.sub
+				r0 = f64_sub(a0, a1)
 				a0 := r0
 				movi @a1, 0x416FFFFFE0000000
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
-				invoke fm.to_i64_trunc
+				r0 = f64_to_i64(a0)
 				mem64[stack + frame.sz2] = r0
 
 				t0 = mem64[stack + frame.ws_mode]
@@ -3151,12 +3151,12 @@ draw_mesh_viewport_mode:
 					if t0 >s 0 then
 						// Precompute fixed-point reciprocal inv_area = floor(16777216.0 / area) ONCE per triangle!
 						a0 = t0
-						invoke fm.from_i64
+						r0 = i64_to_f64(a0)
 						a1 = r0
 						movi @a0, 0x4170000000000000        // 16777216.0 (2^24)
-						invoke fm.div
+						r0 = f64_div(a0, a1)
 						a0 := r0
-						invoke fm.to_i64_trunc
+						r0 = f64_to_i64(a0)
 						mem64[stack + frame.inv_area] = r0
 
 						// Screen-space bounding box clipped to viewport [vpx0..vpx1-1] x [vpy0..vpy1-1]
@@ -4474,22 +4474,22 @@ cam_from_quad:
 			// Apply per-quadrant pan offset & zoom multiplier
 			a0 = mem64[cam + StudioCam.cx]
 			a1 = mem64[qc + QuadCam.pan_x]
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			mem64[cam + StudioCam.cx] = r0
 
 			a0 = mem64[cam + StudioCam.cy]
 			a1 = mem64[qc + QuadCam.pan_y]
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			mem64[cam + StudioCam.cy] = r0
 
 			a0 = mem64[cam + StudioCam.cz]
 			a1 = mem64[qc + QuadCam.pan_z]
-			invoke fm.add
+			r0 = f64_add(a0, a1)
 			mem64[cam + StudioCam.cz] = r0
 
 			a0 = mem64[cam + StudioCam.scale]
 			a1 = mem64[qc + QuadCam.zoom]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[cam + StudioCam.scale] = r0
 
 			// Spherical orthonormal basis from (yaw, pitch):
@@ -4520,11 +4520,11 @@ cam_from_quad:
 			// fwd = (cp*sy, -cp*cy, sp)
 			a0 = mem64[stack + frame.cp]
 			a1 = mem64[stack + frame.sy]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[cam + StudioCam.fx] = r0
 			a0 = mem64[stack + frame.cp]
 			a1 = mem64[stack + frame.cy]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			invoke fm.neg
 			mem64[cam + StudioCam.fy] = r0
@@ -4534,13 +4534,13 @@ cam_from_quad:
 			// up = (-sp*sy, sp*cy, cp)
 			a0 = mem64[stack + frame.sp]
 			a1 = mem64[stack + frame.sy]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			invoke fm.neg
 			mem64[cam + StudioCam.ux] = r0
 			a0 = mem64[stack + frame.sp]
 			a1 = mem64[stack + frame.cy]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			mem64[cam + StudioCam.uy] = r0
 			t0 = mem64[stack + frame.cp]
 			mem64[cam + StudioCam.uz] = t0
@@ -5037,7 +5037,7 @@ render_uv_atlas_viewport:
 				t0 -= 24
 				mem64[stack + frame.side] = t0
 				a0 = t0
-				invoke fm.from_i64
+				r0 = i64_to_f64(a0)
 				mem64[stack + frame.fside] = r0
 
 				t0 = mem64[stack + frame.side]
@@ -5150,25 +5150,25 @@ render_uv_atlas_viewport:
 								addr_stack @t0, frame.inv
 								a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
 								a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
-								invoke fm.sub
+								r0 = f64_sub(a0, a1)
 								a0 := r0
 								movi @a1, 0x3F50624DD2F1A9FC
-								invoke fm.max
+								r0 = f64_max(a0, a1)
 								a1 = r0
 								movi @a0, fm.F64_ONE
-								invoke fm.div
+								r0 = f64_div(a0, a1)
 								mem64[stack + frame.inv_dx] = r0
 
 								addr_stack @t0, frame.inv
 								a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
 								a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
-								invoke fm.sub
+								r0 = f64_sub(a0, a1)
 								a0 := r0
 								movi @a1, 0x3F50624DD2F1A9FC
-								invoke fm.max
+								r0 = f64_max(a0, a1)
 								a1 = r0
 								movi @a0, fm.F64_ONE
-								invoke fm.div
+								r0 = f64_div(a0, a1)
 								mem64[stack + frame.inv_dy] = r0
 							end
 
@@ -5203,12 +5203,12 @@ render_uv_atlas_viewport:
 										a3 = a2
 										a3 <<= 2
 										a0 = mem32[t1 + a3]
-										invoke fm.from_f32
+										r0 = f32_to_f64(a0)
 										a0 := r0
 										a1 = mem64[stack + frame.fside]
-										invoke fm.mul
+										r0 = f64_mul(a0, a1)
 										a0 := r0
-										invoke fm.to_i64_trunc
+										r0 = f64_to_i64(a0)
 										t0 = mem64[stack + frame.ox]
 										r0 += t0
 										if i == 0 then
@@ -5223,15 +5223,15 @@ render_uv_atlas_viewport:
 										a3 = mem64[stack + frame.vi]
 										a3 <<= 2
 										a0 = mem32[t1 + a3]
-										invoke fm.from_f32
+										r0 = f32_to_f64(a0)
 										a1 = r0
 										movi @a0, fm.F64_ONE
-										invoke fm.sub
+										r0 = f64_sub(a0, a1)
 										a0 := r0
 										a1 = mem64[stack + frame.fside]
-										invoke fm.mul
+										r0 = f64_mul(a0, a1)
 										a0 := r0
-										invoke fm.to_i64_trunc
+										r0 = f64_to_i64(a0)
 										t0 = mem64[stack + frame.oy]
 										r0 += t0
 										if i == 0 then
@@ -5250,15 +5250,15 @@ render_uv_atlas_viewport:
 										a0 = mem64[a1 + a3]
 										addr_stack @t1, frame.inv
 										a1 = mem64[t1 + abi0.MeshInvariants.bbox_min_x]
-										invoke fm.sub
+										r0 = f64_sub(a0, a1)
 										a0 := r0
 										a1 = mem64[stack + frame.inv_dx]
-										invoke fm.mul
+										r0 = f64_mul(a0, a1)
 										a0 := r0
 										a1 = mem64[stack + frame.fside]
-										invoke fm.mul
+										r0 = f64_mul(a0, a1)
 										a0 := r0
-										invoke fm.to_i64_trunc
+										r0 = f64_to_i64(a0)
 										t0 = mem64[stack + frame.ox]
 										r0 += t0
 										if i == 0 then
@@ -5276,18 +5276,18 @@ render_uv_atlas_viewport:
 										a0 = mem64[a1 + a3]
 										addr_stack @t1, frame.inv
 										a1 = mem64[t1 + abi0.MeshInvariants.bbox_min_y]
-										invoke fm.sub
+										r0 = f64_sub(a0, a1)
 										a0 := r0
 										a1 = mem64[stack + frame.inv_dy]
-										invoke fm.mul
+										r0 = f64_mul(a0, a1)
 										a1 = r0
 										movi @a0, fm.F64_ONE
-										invoke fm.sub
+										r0 = f64_sub(a0, a1)
 										a0 := r0
 										a1 = mem64[stack + frame.fside]
-										invoke fm.mul
+										r0 = f64_mul(a0, a1)
 										a0 := r0
-										invoke fm.to_i64_trunc
+										r0 = f64_to_i64(a0)
 										t0 = mem64[stack + frame.oy]
 										r0 += t0
 										if i == 0 then

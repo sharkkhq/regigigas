@@ -456,38 +456,38 @@ stl:
 					addr_stack @a2, frame.v1
 					a0 = mem64[a2 + fm.Vec3f64.x]
 					a1 = mem64[k + fm.Vec3f64.x]
-					invoke fm.sub
+					r0 = f64_sub(a0, a1)
 					addr_stack @t0, frame.e1
 					mem64[t0 + fm.Vec3f64.x] = r0
 					addr_stack @a2, frame.v1
 					a0 = mem64[a2 + fm.Vec3f64.y]
 					a1 = mem64[k + fm.Vec3f64.y]
-					invoke fm.sub
+					r0 = f64_sub(a0, a1)
 					addr_stack @t0, frame.e1
 					mem64[t0 + fm.Vec3f64.y] = r0
 					addr_stack @a2, frame.v1
 					a0 = mem64[a2 + fm.Vec3f64.z]
 					a1 = mem64[k + fm.Vec3f64.z]
-					invoke fm.sub
+					r0 = f64_sub(a0, a1)
 					addr_stack @t0, frame.e1
 					mem64[t0 + fm.Vec3f64.z] = r0
 
 					addr_stack @a2, frame.v2
 					a0 = mem64[a2 + fm.Vec3f64.x]
 					a1 = mem64[k + fm.Vec3f64.x]
-					invoke fm.sub
+					r0 = f64_sub(a0, a1)
 					addr_stack @t0, frame.e2
 					mem64[t0 + fm.Vec3f64.x] = r0
 					addr_stack @a2, frame.v2
 					a0 = mem64[a2 + fm.Vec3f64.y]
 					a1 = mem64[k + fm.Vec3f64.y]
-					invoke fm.sub
+					r0 = f64_sub(a0, a1)
 					addr_stack @t0, frame.e2
 					mem64[t0 + fm.Vec3f64.y] = r0
 					addr_stack @a2, frame.v2
 					a0 = mem64[a2 + fm.Vec3f64.z]
 					a1 = mem64[k + fm.Vec3f64.z]
-					invoke fm.sub
+					r0 = f64_sub(a0, a1)
 					addr_stack @t0, frame.e2
 					mem64[t0 + fm.Vec3f64.z] = r0
 
@@ -502,68 +502,68 @@ stl:
 					// Push nrm, v0, v1, v2 as f32_le (12 x 4 = 48 B) + u16_le(0) = 50 B
 					addr_stack @k, frame.nrm
 					a0 = mem64[k + fm.Vec3f64.x]
-					invoke fm.to_f32
+					r0 = f64_to_f32(a0)
 					a1 = r0
 					a0 = outb
 					invoke bb.push_u32_le
 					a0 = mem64[k + fm.Vec3f64.y]
-					invoke fm.to_f32
+					r0 = f64_to_f32(a0)
 					a1 = r0
 					a0 = outb
 					invoke bb.push_u32_le
 					a0 = mem64[k + fm.Vec3f64.z]
-					invoke fm.to_f32
+					r0 = f64_to_f32(a0)
 					a1 = r0
 					a0 = outb
 					invoke bb.push_u32_le
 
 					addr_stack @k, frame.v0
 					a0 = mem64[k + fm.Vec3f64.x]
-					invoke fm.to_f32
+					r0 = f64_to_f32(a0)
 					a1 = r0
 					a0 = outb
 					invoke bb.push_u32_le
 					a0 = mem64[k + fm.Vec3f64.y]
-					invoke fm.to_f32
+					r0 = f64_to_f32(a0)
 					a1 = r0
 					a0 = outb
 					invoke bb.push_u32_le
 					a0 = mem64[k + fm.Vec3f64.z]
-					invoke fm.to_f32
+					r0 = f64_to_f32(a0)
 					a1 = r0
 					a0 = outb
 					invoke bb.push_u32_le
 
 					addr_stack @k, frame.v1
 					a0 = mem64[k + fm.Vec3f64.x]
-					invoke fm.to_f32
+					r0 = f64_to_f32(a0)
 					a1 = r0
 					a0 = outb
 					invoke bb.push_u32_le
 					a0 = mem64[k + fm.Vec3f64.y]
-					invoke fm.to_f32
+					r0 = f64_to_f32(a0)
 					a1 = r0
 					a0 = outb
 					invoke bb.push_u32_le
 					a0 = mem64[k + fm.Vec3f64.z]
-					invoke fm.to_f32
+					r0 = f64_to_f32(a0)
 					a1 = r0
 					a0 = outb
 					invoke bb.push_u32_le
 
 					addr_stack @k, frame.v2
 					a0 = mem64[k + fm.Vec3f64.x]
-					invoke fm.to_f32
+					r0 = f64_to_f32(a0)
 					a1 = r0
 					a0 = outb
 					invoke bb.push_u32_le
 					a0 = mem64[k + fm.Vec3f64.y]
-					invoke fm.to_f32
+					r0 = f64_to_f32(a0)
 					a1 = r0
 					a0 = outb
 					invoke bb.push_u32_le
 					a0 = mem64[k + fm.Vec3f64.z]
-					invoke fm.to_f32
+					r0 = f64_to_f32(a0)
 					a1 = r0
 					a0 = outb
 					invoke bb.push_u32_le
@@ -605,31 +605,31 @@ _srgb_u8_to_linear:
 		frame save abi.lr, abi.s0, align 16
 			let c @ abi.s0
 			a0 &= 0xFF
-			invoke fm.from_i64
+			r0 = i64_to_f64(a0)
 			a0 := r0
 			movi @a1, F64_255
-			invoke fm.div
+			r0 = f64_div(a0, a1)
 			c = r0
 
 			a0 = c
 			movi @a1, F64_SRGB_THRESH
-			invoke fm.cmp_le
+			r0 = f64_cmp_le(a0, a1)
 			if r0 ~= 0 then
 				a0 = c
 				movi @a1, F64_SRGB_SLOPE
-				invoke fm.div
+				r0 = f64_div(a0, a1)
 			else
 				a0 = c
 				movi @a1, F64_SRGB_A
-				invoke fm.add
+				r0 = f64_add(a0, a1)
 				a0 := r0
 				movi @a1, F64_SRGB_A1
-				invoke fm.div
+				r0 = f64_div(a0, a1)
 				a0 := r0
 				invoke fm.log
 				a0 := r0
 				movi @a1, F64_SRGB_GAMMA
-				invoke fm.mul
+				r0 = f64_mul(a0, a1)
 				a0 := r0
 				invoke fm.exp
 			end
@@ -875,13 +875,13 @@ glb:
 								a0 = mem64[a0 + a2]
 								invoke fm.canon_zero
 								a0 := r0
-								invoke fm.to_f32
+								r0 = f64_to_f32(a0)
 								mem64[stack + frame.px] = r0
 								a1 = r0
 								addr_stack @a0, frame.bin_bb
 								invoke bb.push_u32_le
 								a0 = mem64[stack + frame.px]
-								invoke fm.from_f32
+								r0 = f32_to_f64(a0)
 								mem64[stack + frame.px] = r0
 
 								// y_g = z
@@ -901,13 +901,13 @@ glb:
 								a0 = mem64[a0 + a2]
 								invoke fm.canon_zero
 								a0 := r0
-								invoke fm.to_f32
+								r0 = f64_to_f32(a0)
 								mem64[stack + frame.py] = r0
 								a1 = r0
 								addr_stack @a0, frame.bin_bb
 								invoke bb.push_u32_le
 								a0 = mem64[stack + frame.py]
-								invoke fm.from_f32
+								r0 = f32_to_f64(a0)
 								mem64[stack + frame.py] = r0
 
 								// z_g = -y
@@ -929,41 +929,41 @@ glb:
 								a0 := r0
 								invoke fm.canon_zero
 								a0 := r0
-								invoke fm.to_f32
+								r0 = f64_to_f32(a0)
 								mem64[stack + frame.pz] = r0
 								a1 = r0
 								addr_stack @a0, frame.bin_bb
 								invoke bb.push_u32_le
 								a0 = mem64[stack + frame.pz]
-								invoke fm.from_f32
+								r0 = f32_to_f64(a0)
 								mem64[stack + frame.pz] = r0
 
 								// Update min/max in k
 								a0 = mem64[k + GlbPartMeta.min_x]
 								a1 = mem64[stack + frame.px]
-								invoke fm.min
+								r0 = f64_min(a0, a1)
 								mem64[k + GlbPartMeta.min_x] = r0
 								a0 = mem64[k + GlbPartMeta.max_x]
 								a1 = mem64[stack + frame.px]
-								invoke fm.max
+								r0 = f64_max(a0, a1)
 								mem64[k + GlbPartMeta.max_x] = r0
 
 								a0 = mem64[k + GlbPartMeta.min_y]
 								a1 = mem64[stack + frame.py]
-								invoke fm.min
+								r0 = f64_min(a0, a1)
 								mem64[k + GlbPartMeta.min_y] = r0
 								a0 = mem64[k + GlbPartMeta.max_y]
 								a1 = mem64[stack + frame.py]
-								invoke fm.max
+								r0 = f64_max(a0, a1)
 								mem64[k + GlbPartMeta.max_y] = r0
 
 								a0 = mem64[k + GlbPartMeta.min_z]
 								a1 = mem64[stack + frame.pz]
-								invoke fm.min
+								r0 = f64_min(a0, a1)
 								mem64[k + GlbPartMeta.min_z] = r0
 								a0 = mem64[k + GlbPartMeta.max_z]
 								a1 = mem64[stack + frame.pz]
-								invoke fm.max
+								r0 = f64_max(a0, a1)
 								mem64[k + GlbPartMeta.max_z] = r0
 
 								t1 = mem64[stack + frame.vi]
@@ -1039,21 +1039,21 @@ glb:
 							addr_stack @t1, frame.v1
 							a0 = mem64[t1 + fm.Vec3f64.x]
 							a1 = mem64[a2 + fm.Vec3f64.x]
-							invoke fm.sub
+							r0 = f64_sub(a0, a1)
 							addr_stack @t0, frame.e1
 							mem64[t0 + fm.Vec3f64.x] = r0
 							addr_stack @a2, frame.v0
 							addr_stack @t1, frame.v1
 							a0 = mem64[t1 + fm.Vec3f64.y]
 							a1 = mem64[a2 + fm.Vec3f64.y]
-							invoke fm.sub
+							r0 = f64_sub(a0, a1)
 							addr_stack @t0, frame.e1
 							mem64[t0 + fm.Vec3f64.y] = r0
 							addr_stack @a2, frame.v0
 							addr_stack @t1, frame.v1
 							a0 = mem64[t1 + fm.Vec3f64.z]
 							a1 = mem64[a2 + fm.Vec3f64.z]
-							invoke fm.sub
+							r0 = f64_sub(a0, a1)
 							addr_stack @t0, frame.e1
 							mem64[t0 + fm.Vec3f64.z] = r0
 
@@ -1061,21 +1061,21 @@ glb:
 							addr_stack @t1, frame.v2
 							a0 = mem64[t1 + fm.Vec3f64.x]
 							a1 = mem64[a2 + fm.Vec3f64.x]
-							invoke fm.sub
+							r0 = f64_sub(a0, a1)
 							addr_stack @t0, frame.e2
 							mem64[t0 + fm.Vec3f64.x] = r0
 							addr_stack @a2, frame.v0
 							addr_stack @t1, frame.v2
 							a0 = mem64[t1 + fm.Vec3f64.y]
 							a1 = mem64[a2 + fm.Vec3f64.y]
-							invoke fm.sub
+							r0 = f64_sub(a0, a1)
 							addr_stack @t0, frame.e2
 							mem64[t0 + fm.Vec3f64.y] = r0
 							addr_stack @a2, frame.v0
 							addr_stack @t1, frame.v2
 							a0 = mem64[t1 + fm.Vec3f64.z]
 							a1 = mem64[a2 + fm.Vec3f64.z]
-							invoke fm.sub
+							r0 = f64_sub(a0, a1)
 							addr_stack @t0, frame.e2
 							mem64[t0 + fm.Vec3f64.z] = r0
 
@@ -1089,17 +1089,17 @@ glb:
 
 							addr_stack @t0, frame.nrm
 							a0 = mem64[t0 + fm.Vec3f64.x]
-							invoke fm.to_f32
+							r0 = f64_to_f32(a0)
 							mem64[stack + frame.px] = r0
 							addr_stack @t0, frame.nrm
 							a0 = mem64[t0 + fm.Vec3f64.z]
-							invoke fm.to_f32
+							r0 = f64_to_f32(a0)
 							mem64[stack + frame.py] = r0
 							addr_stack @t0, frame.nrm
 							a0 = mem64[t0 + fm.Vec3f64.y]
 							invoke fm.neg
 							a0 := r0
-							invoke fm.to_f32
+							r0 = f64_to_f32(a0)
 							mem64[stack + frame.pz] = r0
 
 							t1 = 0
@@ -1178,12 +1178,12 @@ glb:
 										mem64[stack + frame.px] = a1
 										a0 = mem64[t0 + abi0.MeshExtra.uv_v]
 										a0 = mem32[a0 + a2]
-										invoke fm.from_f32
+										r0 = f32_to_f64(a0)
 										a1 = r0
 										movi @a0, fm.F64_ONE
-										invoke fm.sub
+										r0 = f64_sub(a0, a1)
 										a0 := r0
-										invoke fm.to_f32
+										r0 = f64_to_f32(a0)
 										mem64[stack + frame.py] = r0
 									else
 										a0 = 0
@@ -1488,10 +1488,10 @@ glb:
 						a0 >>= 24
 						a0 &= 0xFF
 						mem64[stack + frame.px] = a0        // save alpha u8 for alphaMode check
-						invoke fm.from_i64
+						r0 = i64_to_f64(a0)
 						a0 := r0
 						movi @a1, F64_255
-						invoke fm.div
+						r0 = f64_div(a0, a1)
 						a1 = r0
 						addr_stack @a0, frame.json_bb
 						invoke iou.push_f64_short
@@ -1512,19 +1512,19 @@ glb:
 						else
 							a0 = t0
 							a0 &= 0xFFFF
-							invoke fm.from_i64
+							r0 = i64_to_f64(a0)
 							a0 := r0
 							movi @a1, F64_65535
-							invoke fm.div
+							r0 = f64_div(a0, a1)
 							mem64[stack + frame.py] = r0
 
 							a0 = mem32[k + GlbPartMeta.mat_mr]
 							a0 >>= 16
 							a0 &= 0xFFFF
-							invoke fm.from_i64
+							r0 = i64_to_f64(a0)
 							a0 := r0
 							movi @a1, F64_65535
-							invoke fm.div
+							r0 = f64_div(a0, a1)
 							mem64[stack + frame.pz] = r0
 						end
 

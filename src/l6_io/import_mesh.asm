@@ -581,39 +581,39 @@ _im_weld_vertex:
 			// qx = to_i64(round((x - min_x) * quant))
 			a0 = vx
 			a1 = mem64[ctx + StlWeldCtx.min_x]
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			a0 := r0
 			a1 = mem64[ctx + StlWeldCtx.quant]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			invoke fb.round
 			a0 := r0
-			invoke fm.to_i64_trunc
-			mem64[stack + frame.qx] = r0
+			t0 = f64_to_i64(a0)
+			mem64[stack + frame.qx] = t0
 
 			a0 = vy
 			a1 = mem64[ctx + StlWeldCtx.min_y]
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			a0 := r0
 			a1 = mem64[ctx + StlWeldCtx.quant]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			invoke fb.round
 			a0 := r0
-			invoke fm.to_i64_trunc
-			mem64[stack + frame.qy] = r0
+			t0 = f64_to_i64(a0)
+			mem64[stack + frame.qy] = t0
 
 			a0 = vz
 			a1 = mem64[ctx + StlWeldCtx.min_z]
-			invoke fm.sub
+			r0 = f64_sub(a0, a1)
 			a0 := r0
 			a1 = mem64[ctx + StlWeldCtx.quant]
-			invoke fm.mul
+			r0 = f64_mul(a0, a1)
 			a0 := r0
 			invoke fb.round
 			a0 := r0
-			invoke fm.to_i64_trunc
-			mem64[stack + frame.qz] = r0
+			t0 = f64_to_i64(a0)
+			mem64[stack + frame.qz] = t0
 
 			// Spatial hash with SplitMix64 avalanche
 			slot_i = mem64[stack + frame.qx]
@@ -666,15 +666,15 @@ _im_weld_vertex:
 					break
 				end
 
-				a0 = mem64[t0 + StlWeldSlot.qx]
-				a1 = mem64[stack + frame.qx]
-				if a0 == a1 then
-					a0 = mem64[t0 + StlWeldSlot.qy]
-					a1 = mem64[stack + frame.qy]
-					if a0 == a1 then
-						a0 = mem64[t0 + StlWeldSlot.qz]
-						a1 = mem64[stack + frame.qz]
-						if a0 == a1 then
+				a2 = mem64[t0 + StlWeldSlot.qx]
+				a3 = mem64[stack + frame.qx]
+				if a2 == a3 then
+					a2 = mem64[t0 + StlWeldSlot.qy]
+					a3 = mem64[stack + frame.qy]
+					if a2 == a3 then
+						a2 = mem64[t0 + StlWeldSlot.qz]
+						a3 = mem64[stack + frame.qz]
+						if a2 == a3 then
 							r0 = t1
 							r0 -= 1
 							break
@@ -845,7 +845,7 @@ import_stl:
 								while t0 <u 3 do
 									// Read 3 f32 LE -> f64, verify finite, update AABB
 									a0 = mem32[ptr + 0]
-									invoke fm.from_f32
+									r0 = f32_to_f64(a0)
 									mem64[stack + frame.p0 + 0] = r0
 									a0 := r0
 									invoke fb.is_finite
@@ -856,7 +856,7 @@ import_stl:
 									end
 
 									a0 = mem32[ptr + 4]
-									invoke fm.from_f32
+									r0 = f32_to_f64(a0)
 									mem64[stack + frame.p0 + 8] = r0
 									a0 := r0
 									invoke fb.is_finite
@@ -867,7 +867,7 @@ import_stl:
 									end
 
 									a0 = mem32[ptr + 8]
-									invoke fm.from_f32
+									r0 = f32_to_f64(a0)
 									mem64[stack + frame.p0 + 16] = r0
 									a0 := r0
 									invoke fb.is_finite
@@ -879,29 +879,29 @@ import_stl:
 
 									a0 = mem64[stack + frame.min_x]
 									a1 = mem64[stack + frame.p0 + 0]
-									invoke fm.min
+									r0 = f64_min(a0, a1)
 									mem64[stack + frame.min_x] = r0
 									a0 = mem64[stack + frame.max_x]
 									a1 = mem64[stack + frame.p0 + 0]
-									invoke fm.max
+									r0 = f64_max(a0, a1)
 									mem64[stack + frame.max_x] = r0
 
 									a0 = mem64[stack + frame.min_y]
 									a1 = mem64[stack + frame.p0 + 8]
-									invoke fm.min
+									r0 = f64_min(a0, a1)
 									mem64[stack + frame.min_y] = r0
 									a0 = mem64[stack + frame.max_y]
 									a1 = mem64[stack + frame.p0 + 8]
-									invoke fm.max
+									r0 = f64_max(a0, a1)
 									mem64[stack + frame.max_y] = r0
 
 									a0 = mem64[stack + frame.min_z]
 									a1 = mem64[stack + frame.p0 + 16]
-									invoke fm.min
+									r0 = f64_min(a0, a1)
 									mem64[stack + frame.min_z] = r0
 									a0 = mem64[stack + frame.max_z]
 									a1 = mem64[stack + frame.p0 + 16]
-									invoke fm.max
+									r0 = f64_max(a0, a1)
 									mem64[stack + frame.max_z] = r0
 
 									ptr += 12
@@ -981,29 +981,29 @@ import_stl:
 
 									a0 = mem64[stack + frame.min_x]
 									a1 = mem64[stack + frame.p0 + 0]
-									invoke fm.min
+									r0 = f64_min(a0, a1)
 									mem64[stack + frame.min_x] = r0
 									a0 = mem64[stack + frame.max_x]
 									a1 = mem64[stack + frame.p0 + 0]
-									invoke fm.max
+									r0 = f64_max(a0, a1)
 									mem64[stack + frame.max_x] = r0
 
 									a0 = mem64[stack + frame.min_y]
 									a1 = mem64[stack + frame.p0 + 8]
-									invoke fm.min
+									r0 = f64_min(a0, a1)
 									mem64[stack + frame.min_y] = r0
 									a0 = mem64[stack + frame.max_y]
 									a1 = mem64[stack + frame.p0 + 8]
-									invoke fm.max
+									r0 = f64_max(a0, a1)
 									mem64[stack + frame.max_y] = r0
 
 									a0 = mem64[stack + frame.min_z]
 									a1 = mem64[stack + frame.p0 + 16]
-									invoke fm.min
+									r0 = f64_min(a0, a1)
 									mem64[stack + frame.min_z] = r0
 									a0 = mem64[stack + frame.max_z]
 									a1 = mem64[stack + frame.p0 + 16]
-									invoke fm.max
+									r0 = f64_max(a0, a1)
 									mem64[stack + frame.max_z] = r0
 
 									t0 = mem64[stack + frame.v_in_f]
@@ -1031,42 +1031,42 @@ import_stl:
 							else
 								a0 = mem64[stack + frame.max_x]
 								a1 = mem64[stack + frame.min_x]
-								invoke fm.sub
+								r0 = f64_sub(a0, a1)
 								a0 := r0
 								a1 := r0
-								invoke fm.mul
+								r0 = f64_mul(a0, a1)
 								mem64[stack + frame.p0 + 0] = r0
 
 								a0 = mem64[stack + frame.max_y]
 								a1 = mem64[stack + frame.min_y]
-								invoke fm.sub
+								r0 = f64_sub(a0, a1)
 								a0 := r0
 								a1 := r0
-								invoke fm.mul
+								r0 = f64_mul(a0, a1)
 								a1 = r0
 								a0 = mem64[stack + frame.p0 + 0]
-								invoke fm.add
+								r0 = f64_add(a0, a1)
 								mem64[stack + frame.p0 + 0] = r0
 
 								a0 = mem64[stack + frame.max_z]
 								a1 = mem64[stack + frame.min_z]
-								invoke fm.sub
+								r0 = f64_sub(a0, a1)
 								a0 := r0
 								a1 := r0
-								invoke fm.mul
+								r0 = f64_mul(a0, a1)
 								a1 = r0
 								a0 = mem64[stack + frame.p0 + 0]
-								invoke fm.add
+								r0 = f64_add(a0, a1)
 								a0 := r0
-								invoke fm.sqrt
+								r0 = f64_sqrt(a0)
 								mem64[stack + frame.p0 + 8] = r0        // diag
 
 								a0 := r0
 								movi @a1, F64_IM_1E_5
-								invoke fm.mul
+								r0 = f64_mul(a0, a1)
 								a0 := r0
 								movi @a1, F64_IM_1E_12
-								invoke fm.max
+								r0 = f64_max(a0, a1)
 								mem64[stack + frame.p0 + 16] = r0       // eps = max(diag * 1e-5, 1e-12)
 
 								// quant = 1.0 / eps (or 1e5 if diag == 0)
@@ -1076,7 +1076,7 @@ import_stl:
 								if r0 ~= 0 then
 									movi @a0, fm.F64_ONE
 									a1 = mem64[stack + frame.p0 + 16]
-									invoke fm.div
+									r0 = f64_div(a0, a1)
 								else
 									movi @r0, F64_IM_1E5
 								end
@@ -1086,10 +1086,10 @@ import_stl:
 								// eps4 = (eps * eps)^2
 								a0 = mem64[stack + frame.p0 + 16]
 								a1 = a0
-								invoke fm.mul
+								r0 = f64_mul(a0, a1)
 								a0 := r0
 								a1 := r0
-								invoke fm.mul
+								r0 = f64_mul(a0, a1)
 								addr_stack @t0, frame.ctx
 								mem64[t0 + StlWeldCtx.eps4] = r0
 
@@ -1150,33 +1150,33 @@ import_stl:
 												ptr += buf
 
 												a0 = mem32[ptr + 0]
-												invoke fm.from_f32
+												r0 = f32_to_f64(a0)
 												mem64[stack + frame.p0 + 0] = r0
 												a0 = mem32[ptr + 4]
-												invoke fm.from_f32
+												r0 = f32_to_f64(a0)
 												mem64[stack + frame.p0 + 8] = r0
 												a0 = mem32[ptr + 8]
-												invoke fm.from_f32
+												r0 = f32_to_f64(a0)
 												mem64[stack + frame.p0 + 16] = r0
 
 												a0 = mem32[ptr + 12]
-												invoke fm.from_f32
+												r0 = f32_to_f64(a0)
 												mem64[stack + frame.p1 + 0] = r0
 												a0 = mem32[ptr + 16]
-												invoke fm.from_f32
+												r0 = f32_to_f64(a0)
 												mem64[stack + frame.p1 + 8] = r0
 												a0 = mem32[ptr + 20]
-												invoke fm.from_f32
+												r0 = f32_to_f64(a0)
 												mem64[stack + frame.p1 + 16] = r0
 
 												a0 = mem32[ptr + 24]
-												invoke fm.from_f32
+												r0 = f32_to_f64(a0)
 												mem64[stack + frame.p2 + 0] = r0
 												a0 = mem32[ptr + 28]
-												invoke fm.from_f32
+												r0 = f32_to_f64(a0)
 												mem64[stack + frame.p2 + 8] = r0
 												a0 = mem32[ptr + 32]
-												invoke fm.from_f32
+												r0 = f32_to_f64(a0)
 												mem64[stack + frame.p2 + 16] = r0
 
 												addr_stack @a0, frame.ctx
