@@ -4,6 +4,7 @@
 // Regions: rodata (assembly-time lowered GPU shaders), text (100% portable dual-arch sysv_x64 & aapcs64)
 
 import "l0_abi/core.asm" as abi0
+import "std/gpu/cpu/abi.asm" as cabi
 
 // Canonical Adreno-Safe Wavefront Kernel Budgets (docs/spec/05 §2.2)
 GPU_WF_LOCAL_X       = 64
@@ -12,9 +13,17 @@ GPU_WF_MAX_LDS_BYTES = 16384            // 16 KiB Adreno LDS hard ceiling
 GPU_WF_MAX_VREGS     = 31               // Adreno A7xx ir3 hard limit (kernel uses v0..v21 = 22 vregs)
 GPU_SPIRV_MAGIC      = 0x07230203       // Khronos SPIR-V 1.0 binary magic word
 
+if_arch aarch64
+	GPU_WF_CPU_ISA_ID = cabi.CPU_ISA_NEON
+else
+	// Sapphire's std/gpu/cpu/x64_sse2.asm does not yet lower SH_OP_ATOMIC_ADD_U32;
+	// x86-64 executes wf_sdf_trace via portable SHADER_IR until x64_sse2 adds atomics.
+	GPU_WF_CPU_ISA_ID = 0
+end
+
 assert GPU_WF_LDS_BYTES <= GPU_WF_MAX_LDS_BYTES
 
-// Descriptor returned to host callers for the 3 assembly-time lowered shader binaries
+// Descriptor returned to host callers for the assembly-time lowered GPU + CPU shader binaries
 struct GpuWfArtifacts
 	adreno_ptr:      u64
 	adreno_size:     u64
@@ -24,6 +33,11 @@ struct GpuWfArtifacts
 	rdna3_fullregs:  u64
 	spirv_ptr:       u64
 	spirv_size:      u64
+	ir_ptr:          u64
+	ir_size:         u64
+	cpu_ptr:         u64
+	cpu_size:        u64
+	cpu_isa_id:      u64
 end
 
 // ---- Declarative Portable Wavefront SDF Trace Compute Shader (0 bytes on declaration) ----
@@ -139,25 +153,32 @@ region rodata
 align 128
 k_wf_adreno:
 	emit wf_sdf_trace as adreno_a7xx
-assert k_wf_adreno.FULLREGS <= GPU_WF_MAX_VREGS
-assert k_wf_adreno.SIZE > 0
-assert k_wf_adreno.LOCAL_X == GPU_WF_LOCAL_X
-assert k_wf_adreno.NUM_BUFS == 4
+	assert k_wf_adreno.FULLREGS <= GPU_WF_MAX_VREGS
+	assert k_wf_adreno.SIZE > 0
+	assert k_wf_adreno.LOCAL_X == GPU_WF_LOCAL_X
+	assert k_wf_adreno.NUM_BUFS == 4
 
-align 256
+	align 256
 k_wf_rdna3:
 	emit wf_sdf_trace as amd_rdna3
-assert k_wf_rdna3.SIZE > 0
-assert k_wf_rdna3.LOCAL_X == GPU_WF_LOCAL_X
-assert k_wf_rdna3.NUM_BUFS == 4
+	assert k_wf_rdna3.SIZE > 0
+	assert k_wf_rdna3.LOCAL_X == GPU_WF_LOCAL_X
+	assert k_wf_rdna3.NUM_BUFS == 4
 
-align 4
+	align 4
 k_wf_spirv:
 	emit wf_sdf_trace as spirv10
-assert k_wf_spirv.SIZE > 0
-assert (k_wf_spirv.SIZE & 3) == 0
-assert k_wf_spirv.LOCAL_X == GPU_WF_LOCAL_X
-assert k_wf_spirv.NUM_BUFS == 4
+	assert k_wf_spirv.SIZE > 0
+	assert (k_wf_spirv.SIZE & 3) == 0
+	assert k_wf_spirv.LOCAL_X == GPU_WF_LOCAL_X
+	assert k_wf_spirv.NUM_BUFS == 4
+
+	align 16
+k_wf_ir:
+	emit wf_sdf_trace as shader_ir
+k_wf_ir_end:
+	assert (k_wf_ir_end - k_wf_ir) >= 8
+	assert ((k_wf_ir_end - k_wf_ir) & 7) == 0
 end
 
 // ---- Contracts ----
@@ -182,8 +203,19 @@ end
 
 region text
 
-// ---- Accessor: Populate GpuWfArtifacts with pointers, sizes, and register footprints ----
-align 4
+// ---- AOT CPU SIMD Compute Kernel (NEON on AArch64; x64_sse2 lacks SH_OP_ATOMIC_ADD_U32) ----
+align 16
+k_wf_cpu_aot:
+	if_arch aarch64
+		emit wf_sdf_trace as cpu_a64_neon
+	end
+k_wf_cpu_aot_end:
+	if_arch aarch64
+		assert (k_wf_cpu_aot_end - k_wf_cpu_aot) > 0
+	end
+
+	// ---- Accessor: Populate GpuWfArtifacts with pointers, sizes, and register footprints ----
+	align 4
 get_artifacts:
 	do
 		let a0 @ abi.arg0
@@ -212,12 +244,26 @@ get_artifacts:
 			movi @t0, k_wf_spirv.SIZE
 			mem64[a0 + GpuWfArtifacts.spirv_size] = t0
 
+			addr @t0, k_wf_ir
+			mem64[a0 + GpuWfArtifacts.ir_ptr] = t0
+			movi @t0, k_wf_ir_end - k_wf_ir
+			mem64[a0 + GpuWfArtifacts.ir_size] = t0
+
+			movi @t0, k_wf_cpu_aot_end - k_wf_cpu_aot
+			mem64[a0 + GpuWfArtifacts.cpu_size] = t0
+			if t0 ~= 0 then
+				addr @t0, k_wf_cpu_aot
+			end
+			mem64[a0 + GpuWfArtifacts.cpu_ptr] = t0
+			movi @t0, GPU_WF_CPU_ISA_ID
+			mem64[a0 + GpuWfArtifacts.cpu_isa_id] = t0
+
 			r0 = abi0.REGI_OK
 		end
 		ret
 	end
 
-// ---- Runtime Verification of Embedded Adreno A7xx, AMD RDNA3, and SPIR-V 1.0 Binaries ----
+// ---- Runtime Verification of Embedded Adreno A7xx, AMD RDNA3, SPIR-V 1.0, SHADER_IR, and AOT CPU SIMD Binaries ----
 align 4
 verify_artifacts:
 	do
@@ -258,11 +304,32 @@ verify_artifacts:
 						if t0 ~= t1 then
 							r0 = abi0.REGI_ERR_INVAL
 						else
-							if out_p ~= 0 then
-								a0 = out_p
-								invoke get_artifacts
+							// 4. Verify SHADER_IR size >= 8 and 8-byte op aligned (+ AOT CPU SIMD size > 0 when enabled)
+							movi @t0, k_wf_ir_end - k_wf_ir
+							t1 = t0
+							t1 &= 7
+							if t0 <u 8 then
+								r0 = abi0.REGI_ERR_INVAL
+							elseif t1 ~= 0 then
+								r0 = abi0.REGI_ERR_INVAL
 							else
-								r0 = abi0.REGI_OK
+								movi @t0, GPU_WF_CPU_ISA_ID
+								movi @t1, k_wf_cpu_aot_end - k_wf_cpu_aot
+								if t0 ~= 0 then
+									if t1 == 0 then
+										r0 = abi0.REGI_ERR_INVAL
+									elseif out_p ~= 0 then
+										a0 = out_p
+										invoke get_artifacts
+									else
+										r0 = abi0.REGI_OK
+									end
+								elseif out_p ~= 0 then
+									a0 = out_p
+									invoke get_artifacts
+								else
+									r0 = abi0.REGI_OK
+								end
 							end
 						end
 					end
