@@ -3369,7 +3369,7 @@ _mcp_export_sharkk:
 			mem64[stack + frame.exp_bb] = a5
 
 			// Allow Sharkk codecs to promote exp_bb to a dynamic vm.alloc_rw mapping if output exceeds 8 MiB
-			a0 = mem64[stack + frame.exp_bb]
+			a0 := a5
 			t0 = 2
 			mem32[a0 + bb.ByteBuf.flags] = t0:32
 

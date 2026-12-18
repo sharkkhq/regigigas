@@ -455,7 +455,7 @@ _anim_eval_channel:
 										invoke fm.from_f32
 										mem64[stack + frame.t_k1] = r0
 
-										a0 = mem64[stack + frame.t_k1]
+										a0 := r0
 										a1 = mem64[stack + frame.t_k0]
 										invoke fm.sub
 										t0 = r0

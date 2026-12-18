@@ -1059,7 +1059,6 @@ hdr_encode_rgba8:
 				t0 = 0
 				mem64[stack + frame.px_i] = t0
 
-				t0 = mem64[stack + frame.px_i]
 				t1 = mem64[stack + frame.total_px]
 				while t0 <u t1 do
 					a0 = mem8[src_p + 0]
@@ -1156,7 +1155,6 @@ hdr_encode_rgb_f32:
 				t0 = 0
 				mem64[stack + frame.px_i] = t0
 
-				t0 = mem64[stack + frame.px_i]
 				t1 = mem64[stack + frame.total_px]
 				while t0 <u t1 do
 					a0 = mem32[src_p + 0]

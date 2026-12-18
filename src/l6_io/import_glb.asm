@@ -1033,7 +1033,6 @@ import_mesh:
 					mem64[stack + frame.j_len] = t0
 
 					// Dynamic JSON token arena: max(GLB_MAX_TOKS, j_len) * 32 B (zero artificial cap!)
-					t0 = mem64[stack + frame.j_len]
 					movi @t1, GLB_MAX_TOKS
 					if t0 <u t1 then
 						t0 = t1
@@ -1421,7 +1420,7 @@ import_mesh:
 													invoke js.first_child
 													mem64[stack + frame.pr_tok] = r0
 
-													t0 = mem64[stack + frame.pr_tok]
+													t0 := r0
 													while t0 >=s 0 do
 														t1 = -1
 														mem64[stack + frame.pos_acc] = t1

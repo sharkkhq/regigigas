@@ -530,7 +530,6 @@ publish_jailed_atomic:
 			mem64[stack + frame.ok] = t0
 
 			// 2 & 3. Walk & create missing intermediate parent dirs safely beneath root_fd
-			t0 = mem64[stack + frame.ok]
 			if t0 ~= 0 then
 				pfd = rfd
 				cur = 0

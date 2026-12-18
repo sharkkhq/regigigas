@@ -64,6 +64,7 @@ PTR_SC                = 0x0000100000002000
 PTR_GR                = 0x0000100000003000
 PTR_MESH_BASE         = 0x0000100000010000
 PTR_MESH_STRIDE       = 0x1000
+assert PTR_MESH_STRIDE == 0x1000
 PTR_OFF_COB           = 0x000
 PTR_OFF_MA            = 0x100
 PTR_OFF_OB            = 0x200
@@ -1591,8 +1592,7 @@ write_meshes:
 					mem64[rbuf + BlendCollection.gobject + BlendListBase.first] = t0
 					t1 = mcnt
 					t1 -= 1
-					movi @a0, PTR_MESH_STRIDE
-					t1 *= a0
+					t1 <<= 12
 					t1 += t0
 					mem64[rbuf + BlendCollection.gobject + BlendListBase.last] = t1
 				end
