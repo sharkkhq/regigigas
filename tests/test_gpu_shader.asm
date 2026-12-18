@@ -10,6 +10,7 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/fmt.asm" as fmt
 import "std/os/linux.asm" as linux
+import "std/os/vm.asm" as vm
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bcore
 import "std/bifrost/bifrost.asm" as bf
@@ -205,6 +206,10 @@ run_bifrost_compute:
 			addr_stack @a1, frame.dd
 			t0:32 = bt.BackendKind.CPU
 			mem32[a1 + bt.DeviceDesc.kind] = t0:32
+			t0:32 = bt.DeviceFlags.DETERMINISTIC
+			mem32[a1 + bt.DeviceDesc.flags] = t0:32
+			t0:32 = 1
+			mem32[a1 + bt.DeviceDesc.max_workers] = t0:32
 			addr @t0, g_dev_mem
 			mem64[a1 + bt.DeviceDesc.mem] = t0
 			movi @t0, 65536
@@ -437,103 +442,111 @@ run_bifrost_compute:
 			movi @a2, OUT_BYTES
 			invoke bcore._copy
 
-			// 7. Create & dispatch AOT CPU SIMD pipeline when emitted for this architecture
+			// 7. Create & dispatch AOT CPU SIMD pipeline (required on both sysv_x64 SSE2 and aapcs64 NEON)
 			t0 = mem64[art + gpk.GpuWfArtifacts.cpu_ptr]
-			if t0 ~= 0 then
-				addr_stack @a1, frame.cp_desc
-				t1:32 = bt.ProgramKind.NATIVE
-				mem32[a1 + bt.ComputeDesc.prog + bt.Program.kind] = t1:32
-				t1 = mem64[art + gpk.GpuWfArtifacts.cpu_isa_id]
-				mem32[a1 + bt.ComputeDesc.prog + bt.Program.isa_id] = t1:32
-				mem64[a1 + bt.ComputeDesc.prog + bt.Program.code_ptr] = t0
-				t1 = mem64[art + gpk.GpuWfArtifacts.cpu_size]
-				mem64[a1 + bt.ComputeDesc.prog + bt.Program.code_bytes] = t1
-				a0 := dev
-				addr_stack @a2, frame.pipe_aot
-				invoke bf.new_compute
-				if r0 ~= bt.Status.OK then
-					err = 30
-					goto .cleanup
-				end
+			t1 = mem64[art + gpk.GpuWfArtifacts.cpu_size]
+			if t0 == 0 then
+				err = 29
+				goto .cleanup
+			end
+			if t1 == 0 then
+				err = 29
+				goto .cleanup
+			end
+			addr_stack @a1, frame.cp_desc
+			t1:32 = bt.ProgramKind.NATIVE
+			mem32[a1 + bt.ComputeDesc.prog + bt.Program.kind] = t1:32
+			t1 = mem64[art + gpk.GpuWfArtifacts.cpu_isa_id]
+			mem32[a1 + bt.ComputeDesc.prog + bt.Program.isa_id] = t1:32
+			mem64[a1 + bt.ComputeDesc.prog + bt.Program.code_ptr] = t0
+			t1 = mem64[art + gpk.GpuWfArtifacts.cpu_size]
+			mem64[a1 + bt.ComputeDesc.prog + bt.Program.code_bytes] = t1
+			a0 := dev
+			addr_stack @a2, frame.pipe_aot
+			invoke bf.new_compute
+			if r0 ~= bt.Status.OK then
+				err = 30
+				goto .cleanup
+			end
 
-				// Zero out_buf before AOT dispatch
-				a0 := slab_cpu
-				movi @t0, OFF_OUT_BUF
-				a0 += t0
-				movi @a1, OUT_BYTES
-				invoke bcore._zero
+			// Zero out_buf before AOT dispatch
+			a0 := slab_cpu
+			movi @t0, OFF_OUT_BUF
+			a0 += t0
+			movi @a1, OUT_BYTES
+			invoke bcore._zero
 
-				a0 := dev
-				a1 := c_ptr
-				a2 = 0
-				invoke bf.begin
-				if r0 ~= bt.Status.OK then
-					err = 31
-					goto .cleanup
-				end
-				addr_stack @a1, frame.disp
-				t0 = mem64[stack + frame.pipe_aot]
-				mem64[a1 + bt.Dispatch.pipeline] = t0
-				a0 := c_ptr
-				invoke bf.dispatch
-				if r0 ~= bt.Status.OK then
-					err = 32
-					goto .cleanup
-				end
-				a0 := c_ptr
-				invoke bf.finish
-				if r0 ~= bt.Status.OK then
-					err = 33
-					goto .cleanup
-				end
-				a0 := dev
-				a1 = bt.Queue.COMPUTE
-				a2 := c_ptr
-				addr_stack @a3, frame.fence
-				invoke bf.submit
-				if r0 ~= bt.Status.OK then
-					err = 34
-					goto .cleanup
-				end
+			a0 := dev
+			a1 := c_ptr
+			a2 = 0
+			invoke bf.begin
+			if r0 ~= bt.Status.OK then
+				err = 31
+				goto .cleanup
+			end
+			addr_stack @a1, frame.disp
+			t0 = mem64[stack + frame.pipe_aot]
+			mem64[a1 + bt.Dispatch.pipeline] = t0
+			a0 := c_ptr
+			invoke bf.dispatch
+			if r0 ~= bt.Status.OK then
+				err = 32
+				goto .cleanup
+			end
+			a0 := c_ptr
+			invoke bf.finish
+			if r0 ~= bt.Status.OK then
+				err = 33
+				goto .cleanup
+			end
+			a0 := dev
+			a1 = bt.Queue.COMPUTE
+			a2 := c_ptr
+			addr_stack @a3, frame.fence
+			invoke bf.submit
+			if r0 ~= bt.Status.OK then
+				err = 34
+				goto .cleanup
+			end
 
-				// Verify AOT CPU SIMD outputs
-				a0 := slab_cpu
-				movi @t0, OFF_OUT_BUF
-				a0 += t0
-				invoke verify_wf_out
-				if r0 ~= 0 then
-					err := r0
-					err += 20
-					goto .cleanup
-				end
+			// Verify AOT CPU SIMD outputs
+			a0 := slab_cpu
+			movi @t0, OFF_OUT_BUF
+			a0 += t0
+			invoke verify_wf_out
+			if r0 ~= 0 then
+				err := r0
+				err += 20
+				goto .cleanup
+			end
 
-				// Verify AOT CPU SIMD and SHADER_IR outputs agree cleanly across all 65 words
-				a0 := slab_cpu
-				movi @t0, OFF_OUT_BUF
-				a0 += t0
-				addr_stack @a1, frame.ir_snap
-				t0:32 = mem32[a0 + 0]
-				t1:32 = mem32[a1 + 0]
-				if t0:32 ~= t1:32 then
-					err = 50
+			// Verify AOT CPU SIMD and SHADER_IR match exactly on atomic counter and within <= 8 ULP on f32 distances
+			// (ProgramKind.NATIVE cpu_a64_neon uses fused NEON fmla vs unfused mul+add in SHADER_IR / cpu_x64_sse2)
+			a0 := slab_cpu
+			movi @t0, OFF_OUT_BUF
+			a0 += t0
+			addr_stack @a1, frame.ir_snap
+			t0:32 = mem32[a0 + 0]
+			t1:32 = mem32[a1 + 0]
+			if t0:32 ~= t1:32 then
+				err = 50
+				goto .cleanup
+			end
+			i = 1
+			while i <u OUT_WORDS do
+				t0:32 = mem32[a0 + i * 4]
+				t1:32 = mem32[a1 + i * 4]
+				if t0:32 >=u t1:32 then
+					t0:32 -= t1:32
+				else
+					t1:32 -= t0:32
+					t0:32 = t1:32
+				end
+				if t0:32 >u 8 then
+					err = 51
 					goto .cleanup
 				end
-				i = 1
-				while i <u OUT_WORDS do
-					t0:32 = mem32[a0 + i * 4]
-					t1:32 = mem32[a1 + i * 4]
-					if t0:32 >=u t1:32 then
-						t0:32 -= t1:32
-					else
-						t1:32 -= t0:32
-						t0:32 = t1:32
-					end
-					if t0:32 >u 8 then
-						err = 51
-						goto .cleanup
-					end
-					i += 1
-				end
+				i += 1
 			end
 
 			.cleanup:
@@ -625,7 +638,7 @@ run_tests:
 											if t0 ~= t1 then
 												r0 = 11
 											else
-												// 5. Validate SHADER_IR + AOT CPU SIMD descriptor fields
+												// 5. Validate SHADER_IR + AOT CPU SIMD descriptor fields (unconditional on both x64 and a64)
 												t0 = mem64[a0 + gpk.GpuWfArtifacts.ir_ptr]
 												t1 = mem64[a0 + gpk.GpuWfArtifacts.ir_size]
 												if t0 == 0 then
@@ -633,72 +646,80 @@ run_tests:
 												elseif t1 <u 8 then
 													r0 = 13
 												else
-													// 6. Live Bifrost BackendKind.CPU compute execution (SHADER_IR + AOT CPU SIMD)
-													addr_stack @a0, frame.art
-													invoke run_bifrost_compute
-													if r0 == 0 then
-														// Print PASS summary with exact emitted sizes and FULLREGS
-														addr @a0, s_p0
-														addr @a1, s_p0_end
-														a1 -= a0
-														invoke print_slice
-														addr_stack @t0, frame.art
-														a0 = mem64[t0 + gpk.GpuWfArtifacts.adreno_size]
-														invoke print_u64
+													t0 = mem64[a0 + gpk.GpuWfArtifacts.cpu_ptr]
+													t1 = mem64[a0 + gpk.GpuWfArtifacts.cpu_size]
+													if t0 == 0 then
+														r0 = 14
+													elseif t1 == 0 then
+														r0 = 15
+													else
+														// 6. Live Bifrost BackendKind.CPU compute execution (SHADER_IR + AOT CPU SIMD)
+														addr_stack @a0, frame.art
+														invoke run_bifrost_compute
+														if r0 == 0 then
+															// Print PASS summary with exact emitted sizes and FULLREGS
+															addr @a0, s_p0
+															addr @a1, s_p0_end
+															a1 -= a0
+															invoke print_slice
+															addr_stack @t0, frame.art
+															a0 = mem64[t0 + gpk.GpuWfArtifacts.adreno_size]
+															invoke print_u64
 
-														addr @a0, s_p1
-														addr @a1, s_p1_end
-														a1 -= a0
-														invoke print_slice
-														addr_stack @t0, frame.art
-														a0 = mem64[t0 + gpk.GpuWfArtifacts.adreno_fullregs]
-														invoke print_u64
+															addr @a0, s_p1
+															addr @a1, s_p1_end
+															a1 -= a0
+															invoke print_slice
+															addr_stack @t0, frame.art
+															a0 = mem64[t0 + gpk.GpuWfArtifacts.adreno_fullregs]
+															invoke print_u64
 
-														addr @a0, s_p2
-														addr @a1, s_p2_end
-														a1 -= a0
-														invoke print_slice
-														addr_stack @t0, frame.art
-														a0 = mem64[t0 + gpk.GpuWfArtifacts.rdna3_size]
-														invoke print_u64
+															addr @a0, s_p2
+															addr @a1, s_p2_end
+															a1 -= a0
+															invoke print_slice
+															addr_stack @t0, frame.art
+															a0 = mem64[t0 + gpk.GpuWfArtifacts.rdna3_size]
+															invoke print_u64
 
-														addr @a0, s_p3
-														addr @a1, s_p3_end
-														a1 -= a0
-														invoke print_slice
-														addr_stack @t0, frame.art
-														a0 = mem64[t0 + gpk.GpuWfArtifacts.rdna3_fullregs]
-														invoke print_u64
+															addr @a0, s_p3
+															addr @a1, s_p3_end
+															a1 -= a0
+															invoke print_slice
+															addr_stack @t0, frame.art
+															a0 = mem64[t0 + gpk.GpuWfArtifacts.rdna3_fullregs]
+															invoke print_u64
 
-														addr @a0, s_p4
-														addr @a1, s_p4_end
-														a1 -= a0
-														invoke print_slice
-														addr_stack @t0, frame.art
-														a0 = mem64[t0 + gpk.GpuWfArtifacts.spirv_size]
-														invoke print_u64
+															addr @a0, s_p4
+															addr @a1, s_p4_end
+															a1 -= a0
+															invoke print_slice
+															addr_stack @t0, frame.art
+															a0 = mem64[t0 + gpk.GpuWfArtifacts.spirv_size]
+															invoke print_u64
 
-														addr @a0, s_p5
-														addr @a1, s_p5_end
-														a1 -= a0
-														invoke print_slice
-														addr_stack @t0, frame.art
-														a0 = mem64[t0 + gpk.GpuWfArtifacts.ir_size]
-														invoke print_u64
+															addr @a0, s_p5
+															addr @a1, s_p5_end
+															a1 -= a0
+															invoke print_slice
+															addr_stack @t0, frame.art
+															a0 = mem64[t0 + gpk.GpuWfArtifacts.ir_size]
+															invoke print_u64
 
-														addr @a0, s_p6
-														addr @a1, s_p6_end
-														a1 -= a0
-														invoke print_slice
-														addr_stack @t0, frame.art
-														a0 = mem64[t0 + gpk.GpuWfArtifacts.cpu_size]
-														invoke print_u64
+															addr @a0, s_p6
+															addr @a1, s_p6_end
+															a1 -= a0
+															invoke print_slice
+															addr_stack @t0, frame.art
+															a0 = mem64[t0 + gpk.GpuWfArtifacts.cpu_size]
+															invoke print_u64
 
-														addr @a0, s_p7
-														addr @a1, s_p7_end
-														a1 -= a0
-														invoke print_slice
-														r0 = 0
+															addr @a0, s_p7
+															addr @a1, s_p7_end
+															a1 -= a0
+															invoke print_slice
+															r0 = 0
+														end
 													end
 												end
 											end
@@ -715,6 +736,7 @@ run_tests:
 	end
 
 emit linux.text
+emit vm.text
 emit fmt.text
 emit bf.core
 emit cpu_drv.core

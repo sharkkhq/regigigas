@@ -15,9 +15,9 @@ GPU_SPIRV_MAGIC      = 0x07230203       // Khronos SPIR-V 1.0 binary magic word
 
 if_arch aarch64
 	GPU_WF_CPU_ISA_ID = cabi.CPU_ISA_NEON
+elseif_arch x86
+	GPU_WF_CPU_ISA_ID = cabi.CPU_ISA_SSE2
 else
-	// Sapphire's std/gpu/cpu/x64_sse2.asm does not yet lower SH_OP_ATOMIC_ADD_U32;
-	// x86-64 executes wf_sdf_trace via portable SHADER_IR until x64_sse2 adds atomics.
 	GPU_WF_CPU_ISA_ID = 0
 end
 
@@ -39,6 +39,7 @@ struct GpuWfArtifacts
 	cpu_size:        u64
 	cpu_isa_id:      u64
 end
+assert GpuWfArtifacts.SIZE == 104
 
 // ---- Declarative Portable Wavefront SDF Trace Compute Shader (0 bytes on declaration) ----
 // Buffer Contract (docs/spec/05 §2.2):
@@ -203,16 +204,16 @@ end
 
 region text
 
-// ---- AOT CPU SIMD Compute Kernel (NEON on AArch64; x64_sse2 lacks SH_OP_ATOMIC_ADD_U32) ----
+// ---- AOT CPU SIMD Compute Kernel (NEON on AArch64, SSE2 on x86-64) ----
 align 16
 k_wf_cpu_aot:
 	if_arch aarch64
 		emit wf_sdf_trace as cpu_a64_neon
+	elseif_arch x86
+		emit wf_sdf_trace as cpu_x64_sse2
 	end
 k_wf_cpu_aot_end:
-	if_arch aarch64
-		assert (k_wf_cpu_aot_end - k_wf_cpu_aot) > 0
-	end
+	assert (k_wf_cpu_aot_end - k_wf_cpu_aot) > 0
 
 	// ---- Accessor: Populate GpuWfArtifacts with pointers, sizes, and register footprints ----
 	align 4
@@ -249,12 +250,10 @@ get_artifacts:
 			movi @t0, k_wf_ir_end - k_wf_ir
 			mem64[a0 + GpuWfArtifacts.ir_size] = t0
 
+			addr @t0, k_wf_cpu_aot
+			mem64[a0 + GpuWfArtifacts.cpu_ptr] = t0
 			movi @t0, k_wf_cpu_aot_end - k_wf_cpu_aot
 			mem64[a0 + GpuWfArtifacts.cpu_size] = t0
-			if t0 ~= 0 then
-				addr @t0, k_wf_cpu_aot
-			end
-			mem64[a0 + GpuWfArtifacts.cpu_ptr] = t0
 			movi @t0, GPU_WF_CPU_ISA_ID
 			mem64[a0 + GpuWfArtifacts.cpu_isa_id] = t0
 
@@ -315,8 +314,13 @@ verify_artifacts:
 							else
 								movi @t0, GPU_WF_CPU_ISA_ID
 								movi @t1, k_wf_cpu_aot_end - k_wf_cpu_aot
-								if t0 ~= 0 then
-									if t1 == 0 then
+								if t0 == 0 then
+									r0 = abi0.REGI_ERR_INVAL
+								elseif t1 == 0 then
+									r0 = abi0.REGI_ERR_INVAL
+								else
+									addr @t0, k_wf_cpu_aot
+									if t0 == 0 then
 										r0 = abi0.REGI_ERR_INVAL
 									elseif out_p ~= 0 then
 										a0 = out_p
@@ -324,11 +328,6 @@ verify_artifacts:
 									else
 										r0 = abi0.REGI_OK
 									end
-								elseif out_p ~= 0 then
-									a0 = out_p
-									invoke get_artifacts
-								else
-									r0 = abi0.REGI_OK
 								end
 							end
 						end
