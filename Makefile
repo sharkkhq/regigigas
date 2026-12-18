@@ -21,7 +21,7 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l3_domain/sequencer/sequencer.asm src/l3_domain/tracking/tracking.asm \
            src/l4_render/compositor/compositor.asm \
            src/l3_domain/graph.asm src/l3_domain/modifiers.asm \
-           src/l4_render/studio.asm src/l4_render/core/render_core.asm \
+           src/l4_render/studio.asm src/l4_render/bifrost_studio.asm src/l4_render/core/render_core.asm \
            src/l4_render/path_trace/scene_bvh.asm src/l4_render/path_trace/integrator.asm \
            src/l5_lang/eval.asm src/l5_lang/topics_data.asm \
            src/l5_lang/topics.asm src/l6_io/io_util.asm src/l6_io/export.asm \

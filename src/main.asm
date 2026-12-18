@@ -17,13 +17,11 @@ import "std/simd/pixel.asm" as spix
 import "std/str.asm" as strings
 import "std/algo.asm" as algo
 import "std/io.asm" as io
-import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
 import "std/ds/seqlock.asm" as seqlock
 import "std/ds/spsc.asm" as spsc
 import "std/ds/bytebuf.asm" as bb
 import "std/math_f16.asm" as f16
-import "std/math_f64_bits.asm" as fb
 import "std/gfx/math3d_f64.asm" as m3d
 import "std/fmt.asm" as fmt
 import "std/fmt_float.asm" as ff
@@ -34,6 +32,8 @@ import "std/compress/deflate.asm" as def
 import "std/compress/lz4.asm" as lz4
 import "std/compress/zstd.asm" as zstd
 import "std/gfx/png.asm" as png
+import "std/bifrost/bifrost.asm" as bf
+import "std/bifrost/driver_cpu.asm" as cpu_drv
 import "std/gfx/qoi.asm" as qoi
 import "std/gfx/font5x7.asm" as f57
 import "std/crypto/blake3.asm" as blake3
@@ -44,7 +44,6 @@ import "std/os/vm.asm" as vm
 import "std/os/fs.asm" as os_fs
 import "std/os/proc.asm" as proc
 import "std/os/epoll_linux.asm" as epl
-import "std/os/sync.asm" as sync
 import "std/os/thread_linux.asm" as thr
 import "std/os/wayland.asm" as wayland
 import "std/os/x11.asm" as x11c
@@ -83,6 +82,7 @@ import "l3_domain/tracking/tracking.asm" as trk
 import "l3_domain/graph.asm" as ng
 import "l3_domain/modifiers.asm" as mods
 import "l4_render/studio.asm" as studio
+import "l4_render/bifrost_studio.asm" as bstudio
 import "l4_render/core/render_core.asm" as rc
 import "l4_render/compositor/compositor.asm" as comp
 import "l4_render/path_trace/scene_bvh.asm" as bvh
@@ -1051,7 +1051,6 @@ emit spix.text
 emit strings.text
 emit algo.text
 emit io.text
-emit atom.text
 emit slab.text
 emit slab.linux
 emit seqlock.text
@@ -1059,7 +1058,6 @@ emit spsc.text
 emit bb.text
 emit bb.text_fmt
 emit f16.text
-emit fb.text
 emit m3d.text
 emit fmt.text
 emit ff.text
@@ -1084,8 +1082,6 @@ emit vm.text
 emit os_fs.text
 emit proc.text
 emit epl.text
-emit sync.text
-emit thr.text
 emit wayland.text
 emit x11c.text
 emit lwin.text
@@ -1122,6 +1118,9 @@ emit trk.text
 emit ng.text
 emit mods.text
 emit studio.text
+emit bf.core
+emit cpu_drv.core
+emit bstudio.text
 emit rc.text
 emit comp.text
 emit bvh.text
@@ -1261,6 +1260,7 @@ emit codec.rodata
 emit def.rodata
 emit crc32c.rodata
 emit png.rodata
+emit bstudio.rodata
 emit ws.rodata
 emit ev.rodata
 emit con.rodata

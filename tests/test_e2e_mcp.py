@@ -1307,10 +1307,83 @@ def main() -> None:
             proc_leak.kill()
             proc_leak.wait()
 
+    # 11. Milestone 8: Live Zero-Cap Bifrost 3D CAD Studio Renderer (CLI + MCP eval & export view:"bifrost" + inline PNG)
+    ws_m8 = "/tmp/opencode/regigigas_e2e_m8_bifrost"
+    shutil.rmtree(ws_m8, ignore_errors=True)
+    os.makedirs(ws_m8, exist_ok=True)
+    script_bifrost = "units mm; B=box(20mm,15mm,10mm)|mat(copper); ?observe()"
+    r_bf_cli = subprocess.run(
+        [REGI, "eval", script_bifrost, "--out", "bifrost_cli.png"],
+        cwd=ws_m8,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "rev=r1 parts=1" in r_bf_cli.stdout and "WT=ok" in r_bf_cli.stdout, r_bf_cli.stdout
+    bf_cli_png = open(f"{ws_m8}/bifrost_cli.png", "rb").read()
+    assert bf_cli_png[:8] == b"\x89PNG\r\n\x1a\n" and len(bf_cli_png) > 1000, f"bad bifrost_cli.png len={len(bf_cli_png)}"
+    assert struct.unpack_from(">II", bf_cli_png, 16) == (512, 512)
+
+    reqs_m8 = [
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "eval",
+                "arguments": {
+                    "src": script_bifrost,
+                    "out": ["bifrost_out.png"],
+                    "inline": True,
+                },
+            },
+        },
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {
+                "name": "export",
+                "arguments": {
+                    "spec": "bifrost_view_256.png",
+                    "view": "bifrost",
+                    "size": 256,
+                    "inline": True,
+                },
+            },
+        },
+    ]
+    pm8 = subprocess.run(
+        [REGI, "mcp"],
+        cwd=ws_m8,
+        input="".join(json.dumps(x) + "\n" for x in reqs_m8),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    lm8 = [json.loads(ln) for ln in pm8.stdout.splitlines()]
+    assert len(lm8) == 2 and not lm8[0]["result"].get("isError") and not lm8[1]["result"].get("isError"), lm8
+
+    # MCP eval with out:["bifrost_out.png"] -> valid PNG on disk, bit-identical to CLI, AND inline MCP image block
+    bf_mcp_png = open(f"{ws_m8}/bifrost_out.png", "rb").read()
+    assert bf_mcp_png[:8] == b"\x89PNG\r\n\x1a\n" and len(bf_mcp_png) > 1000
+    assert bf_mcp_png == bf_cli_png, "CLI and MCP Bifrost PNGs must be bit-for-bit identical"
+    c_bf0 = lm8[0]["result"]["content"]
+    assert len(c_bf0) == 2 and c_bf0[1]["type"] == "image" and c_bf0[1]["mimeType"] == "image/png", c_bf0
+    assert base64.b64decode(c_bf0[1]["data"]) == bf_mcp_png
+
+    # MCP export with explicit view:"bifrost", size:256, inline:True -> valid 256x256 PNG + inline block
+    bf_256_png = open(f"{ws_m8}/bifrost_view_256.png", "rb").read()
+    assert bf_256_png[:8] == b"\x89PNG\r\n\x1a\n" and len(bf_256_png) > 1000
+    assert struct.unpack_from(">II", bf_256_png, 16) == (256, 256)
+    c_bf1 = lm8[1]["result"]["content"]
+    assert len(c_bf1) == 2 and c_bf1[1]["type"] == "image" and c_bf1[1]["mimeType"] == "image/png", c_bf1
+    assert base64.b64decode(c_bf1[1]["data"]) == bf_256_png
+
     print(
         f"PASS: test_e2e_mcp ({os.path.getsize(REGI)} B binary; CLI bevel+CSG+4-view PNG in {cli_ms:.1f}ms; "
         f"M5-M9 sculpt+IK+cloth+drawing+Comp/Seq+OTIO+.blend504+.usda+.exr+.qoi+.hdr+.step WT=ok; "
-        f"true HDR EXR peak={peak_exr:.2f}; WAL1 + openat2 jail + CAS + O(1) restore + M1D/W4C/W4I/W6B/W7B/M4 hardening)"
+        f"true HDR EXR peak={peak_exr:.2f}; WAL1 + openat2 jail + CAS + O(1) restore + M1D/W4C/W4I/W6B/W7B/M4/M8-Bifrost)"
     )
 
 

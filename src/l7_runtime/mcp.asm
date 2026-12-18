@@ -9,6 +9,7 @@ import "l2_core/f64_ops.asm" as fm
 import "l2_core/store.asm" as store
 import "l2_core/edit_mesh.asm" as em
 import "l4_render/studio.asm" as studio
+import "l4_render/bifrost_studio.asm" as bstudio
 import "l4_render/core/render_core.asm" as rc
 import "l4_render/path_trace/scene_bvh.asm" as bvh
 import "l4_render/path_trace/integrator.asm" as pt
@@ -98,6 +99,7 @@ enum ReqView
 	RIGHT
 	LEFT
 	TOP
+	BIFROST
 end
 
 // ---- MCP Server State (1408 bytes) ----
@@ -390,6 +392,7 @@ s_v_back:         byte "back", 0
 s_v_right:        byte "right", 0
 s_v_left:         byte "left", 0
 s_v_top:          byte "top", 0
+s_v_bifrost:      byte "bifrost", 0
 
 s_act_begin:      byte "begin", 0
 s_act_commit:     byte "commit", 0
@@ -435,6 +438,7 @@ s_pt_sub2:        byte "path_trace"
 s_hdr_sub:        byte "hdr"
 s_fgi_sub:        byte "fast_gi"
 s_comp_sub:       byte "comp"
+s_bifrost_sub:    byte "bifrost"
 s_clip_render:    byte "Render3D", 0
 s_clip_grade:     byte "CompGrade", 0
 s_topic_root:     byte "root", 0
@@ -1262,6 +1266,15 @@ _mcp_parse_view_size:
 											if r0 ~= 0 then
 												t0 = ReqView.TOP
 												mem32[srv + McpServer.req_view] = t0:32
+											else
+												a0 = docp
+												a1 = vtok
+												addr @a2, s_v_bifrost
+												invoke js.token_equals
+												if r0 ~= 0 then
+													t0 = ReqView.BIFROST
+													mem32[srv + McpServer.req_view] = t0:32
+												end
 											end
 										end
 									end
@@ -2246,7 +2259,7 @@ export_artifact:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(meshes: u64[64], exp_bb: u8[32], stl: u8[48], strips: u8[192], tmp_fb: u8[96], mcnt: u64, inl: u64, imgs_bb: u64, png_len: u64, fbp: u64, use_tmp_fb: u64, rev_id: u64, meta_ptr: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(meshes: u64[64], exp_bb: u8[32], stl: u8[48], strips: u8[192], tmp_fb: u8[96], bcfg: bstudio.BifrostStudioCfg, bout: bstudio.BifrostStudioOut, mcnt: u64, inl: u64, imgs_bb: u64, png_len: u64, fbp: u64, use_tmp_fb: u64, is_bifrost: u64, rev_id: u64, meta_ptr: u64), align 16
 			let srv @ abi.s0, rev @ abi.s1, sp_ptr @ abi.s2, sp_len @ abi.s3, ext_ptr @ abi.s4
 			srv = a0
 			rev = a1
@@ -2285,162 +2298,52 @@ export_artifact:
 				a2 = 4
 				invoke mem.eq
 				if r0 ~= 0 then
-					// Select srv.fb (512x512) or allocate temporary resized StudioFb when req_size != 0 && != 512
-					t0 = mem32[srv + McpServer.req_size]
-					if t0 ~= 0 then
-						if t0 ~= 512 then
-							addr_stack @a0, frame.tmp_fb
-							a1 = t0
-							a2 = t0
-							invoke studio.fb_init
-							if r0 == 0 then
-								addr_stack @t1, frame.tmp_fb
-								mem64[stack + frame.fbp] = t1
-								t1 = 1
-								mem64[stack + frame.use_tmp_fb] = t1
-							else
-								t1 = 0
-								mem64[stack + frame.fbp] = t1
-							end
-						else
-							t1 = srv
-							t1 += McpServer.fb
-							mem64[stack + frame.fbp] = t1
-						end
-					else
-						t1 = srv
-						t1 += McpServer.fb
-						mem64[stack + frame.fbp] = t1
-					end
-
-					t0 = mem64[stack + frame.fbp]
-					if t0 == 0 then
-						r0 = abi0.REGI_ERR_OOM
-					else
-						// Check if "pathtrace" / "path_trace" / "fast_gi" / "comp" appears in spec
+					// Check Bifrost 3D CAD Studio Renderer (view:"bifrost" or AUTO with "bifrost" in filename)
+					t0 = 0
+					mem64[stack + frame.is_bifrost] = t0
+					t0 = mem32[srv + McpServer.req_view]
+					if t0 == ReqView.BIFROST then
+						t1 = 1
+						mem64[stack + frame.is_bifrost] = t1
+					elseif t0 == ReqView.AUTO then
 						a0 = sp_ptr
 						a1 = sp_len
-						addr @a2, s_pt_sub
-						a3 = 9
+						addr @a2, s_bifrost_sub
+						a3 = 7
 						invoke strings.find_substr
-						if r1 == 0 then
-							a0 = sp_ptr
-							a1 = sp_len
-							addr @a2, s_pt_sub2
-							a3 = 10
-							invoke strings.find_substr
-						end
 						if r1 ~= 0 then
-							t0 = mem64[stack + frame.fbp]
-							addr_stack @a0, frame.meshes
-							a1 = mem64[stack + frame.mcnt]
-							a2 = 0                  // full path trace (8 spp, 3 bounces, 5-pass A-Trous, AgX)
-							a3 = mem64[stack + frame.meta_ptr]
-							a4 = mem64[t0 + studio.Framebuffer.png_out]
-							a5 = mem64[t0 + studio.Framebuffer.png_cap]
-							invoke pt.render_meshes_png_ex
-						else
-							a0 = sp_ptr
-							a1 = sp_len
-							addr @a2, s_fgi_sub
-							a3 = 7
-							invoke strings.find_substr
-							if r1 ~= 0 then
-								t0 = mem64[stack + frame.fbp]
-								addr_stack @a0, frame.meshes
-								a1 = mem64[stack + frame.mcnt]
-								a2 = 1              // Fast GI preset (4 spp, 2 bounces, 5-pass A-Trous, AgX)
-								a3 = mem64[stack + frame.meta_ptr]
-								a4 = mem64[t0 + studio.Framebuffer.png_out]
-								a5 = mem64[t0 + studio.Framebuffer.png_cap]
-								invoke pt.render_meshes_png_ex
-							else
-								a0 = sp_ptr
-								a1 = sp_len
-								addr @a2, s_comp_sub
-								a3 = 4
-								invoke strings.find_substr
-								if r1 ~= 0 then
-									t0 = mem64[stack + frame.fbp]
-									addr_stack @a0, frame.meshes
-									a1 = mem64[stack + frame.mcnt]
-									a2 = 2          // M8 End-to-End Job Recipe: Path Trace -> Compositor -> Sequencer!
-									a3 = mem64[stack + frame.meta_ptr]
-									a4 = mem64[t0 + studio.Framebuffer.png_out]
-									a5 = mem64[t0 + studio.Framebuffer.png_cap]
-									invoke pt.render_meshes_png_ex
-								else
-									// Dispatch requested view ("quad"|"iso"|"front"|"back"|"right"|"left"|"top") or auto from filename
-									t0 = mem32[srv + McpServer.req_view]
-									if t0 == ReqView.AUTO then
-										a0 = sp_ptr
-										a1 = sp_len
-										addr @a2, s_iso_sub
-										a3 = 3
-										invoke strings.find_substr
-										if r1 ~= 0 then
-											t0 = ReqView.ISO
-										else
-											t0 = ReqView.QUAD
-										end
-									end
+							t1 = 1
+							mem64[stack + frame.is_bifrost] = t1
+						end
+					end
 
-									match t0
-										when ReqView.ISO then
-											a0 = mem64[stack + frame.fbp]
-											addr_stack @a1, frame.meshes
-											a2 = mem64[stack + frame.mcnt]
-											a3 = studio.ViewPreset.ISO
-											invoke studio.render_single_png
-										when ReqView.FRONT then
-											a0 = mem64[stack + frame.fbp]
-											addr_stack @a1, frame.meshes
-											a2 = mem64[stack + frame.mcnt]
-											a3 = studio.ViewPreset.FRONT
-											invoke studio.render_single_png
-										when ReqView.BACK then
-											a0 = mem64[stack + frame.fbp]
-											addr_stack @a1, frame.meshes
-											a2 = mem64[stack + frame.mcnt]
-											movi @a3, F64_PI
-											invoke _mcp_render_angle_png
-										when ReqView.RIGHT then
-											a0 = mem64[stack + frame.fbp]
-											addr_stack @a1, frame.meshes
-											a2 = mem64[stack + frame.mcnt]
-											a3 = studio.ViewPreset.RIGHT
-											invoke studio.render_single_png
-										when ReqView.LEFT then
-											a0 = mem64[stack + frame.fbp]
-											addr_stack @a1, frame.meshes
-											a2 = mem64[stack + frame.mcnt]
-											movi @a3, F64_NEG_HALF_PI
-											invoke _mcp_render_angle_png
-										when ReqView.TOP then
-											a0 = mem64[stack + frame.fbp]
-											addr_stack @a1, frame.meshes
-											a2 = mem64[stack + frame.mcnt]
-											a3 = studio.ViewPreset.TOP
-											invoke studio.render_single_png
-										else
-											a0 = mem64[stack + frame.fbp]
-											addr_stack @a1, frame.meshes
-											a2 = mem64[stack + frame.mcnt]
-											invoke studio.render_quad_png
-									end
-								end
-							end
+					t0 = mem64[stack + frame.is_bifrost]
+					if t0 ~= 0 then
+						addr_stack @a0, frame.bcfg
+						a1 = bstudio.BifrostStudioCfg.SIZE
+						invoke mem.zero
+						t0 = mem32[srv + McpServer.req_size]
+						if t0 == 0 then
+							t0 = 512
 						end
-						if r1 ~= 0 then
-							r0 = abi0.REGI_ERR_IO
-						else
-							mem64[stack + frame.png_len] = r0
-							a4 = r0
+						mem32[stack + frame.bcfg + bstudio.BifrostStudioCfg.width] = t0:32
+						mem32[stack + frame.bcfg + bstudio.BifrostStudioCfg.height] = t0:32
+						t0:32 = bstudio.STUDIO_FLAG_DETERMINISTIC | bstudio.STUDIO_FLAG_DRAW_EDGES
+						mem32[stack + frame.bcfg + bstudio.BifrostStudioCfg.flags] = t0:32
+						t0:32 = 1
+						mem32[stack + frame.bcfg + bstudio.BifrostStudioCfg.max_workers] = t0:32
+
+						addr_stack @a0, frame.meshes
+						a1 = mem64[stack + frame.mcnt]
+						addr_stack @a2, frame.bcfg
+						addr_stack @a3, frame.bout
+						invoke bstudio.render_meshes
+						if r0 == abi0.REGI_OK then
 							a0 = srv
 							a1 = sp_ptr
 							a2 = sp_len
-							t0 = mem64[stack + frame.fbp]
-							a3 = mem64[t0 + studio.Framebuffer.png_out]
+							a3 = mem64[stack + frame.bout + bstudio.BifrostStudioOut.png_ptr]
+							a4 = mem64[stack + frame.bout + bstudio.BifrostStudioOut.png_len]
 							a5 = mem64[stack + frame.rev_id]
 							invoke write_jailed
 							if r0 == 0 then
@@ -2456,11 +2359,10 @@ export_artifact:
 								if t0 ~= 0 then
 									t0 = mem64[stack + frame.imgs_bb]
 									if t0 ~= 0 then
-										t0 = mem64[stack + frame.png_len]
+										t0 = mem64[stack + frame.bout + bstudio.BifrostStudioOut.png_len]
 										movi @t1, INLINE_PNG_MAX
 										if t0 <=u t1 then
-											t1 = mem64[stack + frame.fbp]
-											a0 = mem64[t1 + studio.Framebuffer.png_out]
+											a0 = mem64[stack + frame.bout + bstudio.BifrostStudioOut.png_ptr]
 											a1 = t0
 											a2 = mem64[srv + McpServer.work_base]
 											movi @t1, McpScratch.b64
@@ -2492,15 +2394,229 @@ export_artifact:
 								end
 								r0 = abi0.REGI_OK
 							end
+							mem64[stack + frame.png_len] = r0
+							addr_stack @a0, frame.bout
+							invoke bstudio.out_free
+							r0 = mem64[stack + frame.png_len]
 						end
-					end
+					else
+						// Select srv.fb (512x512) or allocate temporary resized StudioFb when req_size != 0 && != 512
+						t0 = mem32[srv + McpServer.req_size]
+						if t0 ~= 0 then
+							if t0 ~= 512 then
+								addr_stack @a0, frame.tmp_fb
+								a1 = t0
+								a2 = t0
+								invoke studio.fb_init
+								if r0 == 0 then
+									addr_stack @t1, frame.tmp_fb
+									mem64[stack + frame.fbp] = t1
+									t1 = 1
+									mem64[stack + frame.use_tmp_fb] = t1
+								else
+									t1 = 0
+									mem64[stack + frame.fbp] = t1
+								end
+							else
+								t1 = srv
+								t1 += McpServer.fb
+								mem64[stack + frame.fbp] = t1
+							end
+						else
+							t1 = srv
+							t1 += McpServer.fb
+							mem64[stack + frame.fbp] = t1
+						end
 
-					t0 = mem64[stack + frame.use_tmp_fb]
-					if t0 ~= 0 then
-						mem64[stack + frame.png_len] = r0
-						addr_stack @a0, frame.tmp_fb
-						invoke studio.fb_destroy
-						r0 = mem64[stack + frame.png_len]
+						t0 = mem64[stack + frame.fbp]
+						if t0 == 0 then
+							r0 = abi0.REGI_ERR_OOM
+						else
+							// Check if "pathtrace" / "path_trace" / "fast_gi" / "comp" appears in spec
+							a0 = sp_ptr
+							a1 = sp_len
+							addr @a2, s_pt_sub
+							a3 = 9
+							invoke strings.find_substr
+							if r1 == 0 then
+								a0 = sp_ptr
+								a1 = sp_len
+								addr @a2, s_pt_sub2
+								a3 = 10
+								invoke strings.find_substr
+							end
+							if r1 ~= 0 then
+								t0 = mem64[stack + frame.fbp]
+								addr_stack @a0, frame.meshes
+								a1 = mem64[stack + frame.mcnt]
+								a2 = 0                  // full path trace (8 spp, 3 bounces, 5-pass A-Trous, AgX)
+								a3 = mem64[stack + frame.meta_ptr]
+								a4 = mem64[t0 + studio.Framebuffer.png_out]
+								a5 = mem64[t0 + studio.Framebuffer.png_cap]
+								invoke pt.render_meshes_png_ex
+							else
+								a0 = sp_ptr
+								a1 = sp_len
+								addr @a2, s_fgi_sub
+								a3 = 7
+								invoke strings.find_substr
+								if r1 ~= 0 then
+									t0 = mem64[stack + frame.fbp]
+									addr_stack @a0, frame.meshes
+									a1 = mem64[stack + frame.mcnt]
+									a2 = 1              // Fast GI preset (4 spp, 2 bounces, 5-pass A-Trous, AgX)
+									a3 = mem64[stack + frame.meta_ptr]
+									a4 = mem64[t0 + studio.Framebuffer.png_out]
+									a5 = mem64[t0 + studio.Framebuffer.png_cap]
+									invoke pt.render_meshes_png_ex
+								else
+									a0 = sp_ptr
+									a1 = sp_len
+									addr @a2, s_comp_sub
+									a3 = 4
+									invoke strings.find_substr
+									if r1 ~= 0 then
+										t0 = mem64[stack + frame.fbp]
+										addr_stack @a0, frame.meshes
+										a1 = mem64[stack + frame.mcnt]
+										a2 = 2          // M8 End-to-End Job Recipe: Path Trace -> Compositor -> Sequencer!
+										a3 = mem64[stack + frame.meta_ptr]
+										a4 = mem64[t0 + studio.Framebuffer.png_out]
+										a5 = mem64[t0 + studio.Framebuffer.png_cap]
+										invoke pt.render_meshes_png_ex
+									else
+										// Dispatch requested view ("quad"|"iso"|"front"|"back"|"right"|"left"|"top") or auto from filename
+										t0 = mem32[srv + McpServer.req_view]
+										if t0 == ReqView.AUTO then
+											a0 = sp_ptr
+											a1 = sp_len
+											addr @a2, s_iso_sub
+											a3 = 3
+											invoke strings.find_substr
+											if r1 ~= 0 then
+												t0 = ReqView.ISO
+											else
+												t0 = ReqView.QUAD
+											end
+										end
+
+										match t0
+											when ReqView.ISO then
+												a0 = mem64[stack + frame.fbp]
+												addr_stack @a1, frame.meshes
+												a2 = mem64[stack + frame.mcnt]
+												a3 = studio.ViewPreset.ISO
+												invoke studio.render_single_png
+											when ReqView.FRONT then
+												a0 = mem64[stack + frame.fbp]
+												addr_stack @a1, frame.meshes
+												a2 = mem64[stack + frame.mcnt]
+												a3 = studio.ViewPreset.FRONT
+												invoke studio.render_single_png
+											when ReqView.BACK then
+												a0 = mem64[stack + frame.fbp]
+												addr_stack @a1, frame.meshes
+												a2 = mem64[stack + frame.mcnt]
+												movi @a3, F64_PI
+												invoke _mcp_render_angle_png
+											when ReqView.RIGHT then
+												a0 = mem64[stack + frame.fbp]
+												addr_stack @a1, frame.meshes
+												a2 = mem64[stack + frame.mcnt]
+												a3 = studio.ViewPreset.RIGHT
+												invoke studio.render_single_png
+											when ReqView.LEFT then
+												a0 = mem64[stack + frame.fbp]
+												addr_stack @a1, frame.meshes
+												a2 = mem64[stack + frame.mcnt]
+												movi @a3, F64_NEG_HALF_PI
+												invoke _mcp_render_angle_png
+											when ReqView.TOP then
+												a0 = mem64[stack + frame.fbp]
+												addr_stack @a1, frame.meshes
+												a2 = mem64[stack + frame.mcnt]
+												a3 = studio.ViewPreset.TOP
+												invoke studio.render_single_png
+											else
+												a0 = mem64[stack + frame.fbp]
+												addr_stack @a1, frame.meshes
+												a2 = mem64[stack + frame.mcnt]
+												invoke studio.render_quad_png
+										end
+									end
+								end
+							end
+							if r1 ~= 0 then
+								r0 = abi0.REGI_ERR_IO
+							else
+								mem64[stack + frame.png_len] = r0
+								a4 = r0
+								a0 = srv
+								a1 = sp_ptr
+								a2 = sp_len
+								t0 = mem64[stack + frame.fbp]
+								a3 = mem64[t0 + studio.Framebuffer.png_out]
+								a5 = mem64[stack + frame.rev_id]
+								invoke write_jailed
+								if r0 == 0 then
+									// Update last_render_rev monotonically for sync: staleness tracking
+									t0 = mem64[stack + frame.rev_id]
+									t1 = mem64[srv + McpServer.last_render_rev]
+									if t0 >u t1 then
+										mem64[srv + McpServer.last_render_rev] = t0
+									end
+
+									// Base64-encode PNG and append inline MCP image block if inline != 0 and png_len <= 512 KiB
+									t0 = mem64[stack + frame.inl]
+									if t0 ~= 0 then
+										t0 = mem64[stack + frame.imgs_bb]
+										if t0 ~= 0 then
+											t0 = mem64[stack + frame.png_len]
+											movi @t1, INLINE_PNG_MAX
+											if t0 <=u t1 then
+												t1 = mem64[stack + frame.fbp]
+												a0 = mem64[t1 + studio.Framebuffer.png_out]
+												a1 = t0
+												a2 = mem64[srv + McpServer.work_base]
+												movi @t1, McpScratch.b64
+												a2 += t1
+												movi @a3, 760000
+												invoke codec.base64_encode
+												if r1 ~= 0 then
+													mem64[stack + frame.png_len] = r0
+													a0 = mem64[stack + frame.imgs_bb]
+													addr @a1, s_res_img_item
+													addr @a2, s_res_img_item_end
+													a2 -= a1
+													invoke bb.push_bytes
+
+													a0 = mem64[stack + frame.imgs_bb]
+													a1 = mem64[srv + McpServer.work_base]
+													movi @t1, McpScratch.b64
+													a1 += t1
+													a2 = mem64[stack + frame.png_len]
+													invoke bb.push_bytes
+
+													a0 = mem64[stack + frame.imgs_bb]
+													addr @a1, s_res_img_quote
+													a2 = 2
+													invoke bb.push_bytes
+												end
+											end
+										end
+									end
+									r0 = abi0.REGI_OK
+								end
+							end
+						end
+
+						t0 = mem64[stack + frame.use_tmp_fb]
+						if t0 ~= 0 then
+							mem64[stack + frame.png_len] = r0
+							addr_stack @a0, frame.tmp_fb
+							invoke studio.fb_destroy
+							r0 = mem64[stack + frame.png_len]
+						end
 					end
 				else
 					// Init export ByteBuf inside work_base + McpScratch.exp (8 MiB!)
