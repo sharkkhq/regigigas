@@ -1,4 +1,4 @@
-// tests/test_foundation.asm — Dual-Arch Verification of Canonical L0 ABI & Official kyogre/std/
+// tests/test_foundation.asm — Dual-Arch Verification of Canonical L0 ABI & Official sapphire/std/
 // Exercises:
 //   1. std/slab.asm (slab_init_mmap with GUARD_PAGES + ZERO_ALLOC, alloc/OOM/free/ABA/destroy)
 //   2. std/fmt_float.asm (Ryu shortest fmt_f64_shortest_bits -> "3.5") + std/json.asm (JsonWriter)

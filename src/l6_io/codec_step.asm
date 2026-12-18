@@ -32,11 +32,13 @@ STEP_HASH_K0        = 0x9E3779B97F4A7C15
 STEP_HASH_K1        = 0xBF58476D1CE4E5B9
 STEP_HASH_K2        = 0x94D049BB133111EB
 
-STEP_SURF_PLANE     = 0
-STEP_SURF_CYL       = 1
-STEP_SURF_CONE      = 2
-STEP_SURF_SPHERE    = 3
-STEP_SURF_TORUS     = 4
+enum StepSurf
+	PLANE
+	CYL
+	CONE
+	SPHERE
+	TORUS
+end
 
 // Per-part temporary vertex hash slot (8 bytes: orig_vi+1, canon_vi)
 struct StepVertSlot, layout=c
@@ -488,8 +490,8 @@ s_step_ec_end0: byte ",.T.);\n"
 s_step_ec_end0_end:
 s_step_oe0:     byte "=ORIENTED_EDGE('',*,*,"
 s_step_oe0_end:
-s_step_oe_t:    byte ",.T.);\n"
-s_step_oe_t_end:
+s_step_oe_true: byte ",.T.);\n"
+s_step_oe_true_end:
 s_step_oe_f:    byte ",.F.);\n"
 s_step_oe_f_end:
 s_step_el0:     byte "=EDGE_LOOP('',("
@@ -538,7 +540,7 @@ s_step_sdr_g0_end:
 s_step_prpc0:   byte "=PRODUCT_RELATED_PRODUCT_CATEGORY('part','',("
 s_step_prpc0_end:
 
-// Multi-part assembly entities
+	// Multi-part assembly entities
 s_step_orig:    byte "=CARTESIAN_POINT('',(0.0,0.0,0.0));\n"
 s_step_orig_end:
 s_step_dz:      byte "=DIRECTION('',(0.0,0.0,1.0));\n"
@@ -586,7 +588,7 @@ s_step_nauo2_end:
 s_step_cdsr0:   byte "=CONTEXT_DEPENDENT_SHAPE_REPRESENTATION("
 s_step_cdsr0_end:
 
-// AP214 surface color styling
+	// AP214 surface color styling
 s_step_col0:    byte "=COLOUR_RGB('mat_"
 s_step_col0_end:
 s_step_fasc0:   byte "=FILL_AREA_STYLE_COLOUR('',"
@@ -998,16 +1000,16 @@ _step_emit_surf:
 			invoke _step_push_ref
 
 			a0 = outb
-			if kind == STEP_SURF_PLANE then
+			if kind == StepSurf.PLANE then
 				addr @a1, s_step_pl0
 				addr @a2, s_step_pl0_end
-			elseif kind == STEP_SURF_CYL then
+			elseif kind == StepSurf.CYL then
 				addr @a1, s_step_cyl0
 				addr @a2, s_step_cyl0_end
-			elseif kind == STEP_SURF_CONE then
+			elseif kind == StepSurf.CONE then
 				addr @a1, s_step_con0
 				addr @a2, s_step_con0_end
-			elseif kind == STEP_SURF_SPHERE then
+			elseif kind == StepSurf.SPHERE then
 				addr @a1, s_step_sph0
 				addr @a2, s_step_sph0_end
 			else
@@ -1021,21 +1023,21 @@ _step_emit_surf:
 			a1 = ax_id
 			invoke _step_push_ref
 
-			if kind ~= STEP_SURF_PLANE then
+			if kind ~= StepSurf.PLANE then
 				a0 = outb
 				a1 = ','
 				invoke bb.push_u8
 				a0 = outb
 				a1 = p0
 				invoke iou.push_f64_short
-				if kind == STEP_SURF_CONE then
+				if kind == StepSurf.CONE then
 					a0 = outb
 					a1 = ','
 					invoke bb.push_u8
 					a0 = outb
 					a1 = mem64[stack + frame.p1]
 					invoke iou.push_f64_short
-				elseif kind == STEP_SURF_TORUS then
+				elseif kind == StepSurf.TORUS then
 					a0 = outb
 					a1 = ','
 					invoke bb.push_u8
@@ -1404,8 +1406,8 @@ _step_emit_oe:
 			invoke _step_push_ref
 			a0 = outb
 			if sense ~= 0 then
-				addr @a1, s_step_oe_t
-				addr @a2, s_step_oe_t_end
+				addr @a1, s_step_oe_true
+				addr @a2, s_step_oe_true_end
 			else
 				addr @a1, s_step_oe_f
 				addr @a2, s_step_oe_f_end
@@ -1488,8 +1490,8 @@ _step_emit_loop_bound:
 			a1 = mem64[stack + frame.el_id]
 			invoke _step_push_ref
 			a0 = outb
-			addr @a1, s_step_oe_t
-			addr @a2, s_step_oe_t_end
+			addr @a1, s_step_oe_true
+			addr @a2, s_step_oe_true_end
 			a2 -= a1
 			invoke bb.push_bytes
 			mem64[stack + frame.idx] = cur
@@ -1551,8 +1553,8 @@ _step_emit_adv_face:
 			a0 = outb
 			t0 = mem64[stack + frame.sense]
 			if t0 ~= 0 then
-				addr @a1, s_step_oe_t
-				addr @a2, s_step_oe_t_end
+				addr @a1, s_step_oe_true
+				addr @a2, s_step_oe_true_end
 			else
 				addr @a1, s_step_oe_f
 				addr @a2, s_step_oe_f_end
@@ -1980,7 +1982,7 @@ _step_try_sphere:
 				a0 = ctx
 				a1 = ctx
 				a1 += StepAnalyticCtx.stage_nid
-				a2 = STEP_SURF_SPHERE
+				a2 = StepSurf.SPHERE
 				a3 = mem32[ctx + StepAnalyticCtx.ring0 + StepCircleOut.ax_id]
 				a4 = mem64[ctx + StepAnalyticCtx.p_rmaj]
 				a5 = 0
@@ -2680,7 +2682,7 @@ _step_try_torus:
 							a0 = ctx
 							a1 = ctx
 							a1 += StepAnalyticCtx.stage_nid
-							a2 = STEP_SURF_TORUS
+							a2 = StepSurf.TORUS
 							a3 = mem32[ctx + StepAnalyticCtx.ring0 + StepCircleOut.ax_id]
 							a4 = mem64[ctx + StepAnalyticCtx.p_rmaj]
 							a5 = mem64[ctx + StepAnalyticCtx.p_rmin]
@@ -4592,7 +4594,7 @@ _step_try_revolved:
 									a0 = ctx
 									a1 = ctx
 									a1 += StepAnalyticCtx.stage_nid
-									a2 = STEP_SURF_CYL
+									a2 = StepSurf.CYL
 									a3 = mem32[ctx + StepAnalyticCtx.ring0 + StepCircleOut.ax_id]
 									a4 = mem64[ctx + StepAnalyticCtx.p_rout]
 									a5 = 0
@@ -4624,7 +4626,7 @@ _step_try_revolved:
 										a0 = ctx
 										a1 = ctx
 										a1 += StepAnalyticCtx.stage_nid
-										a2 = STEP_SURF_CONE
+										a2 = StepSurf.CONE
 										a4 = mem64[ctx + StepAnalyticCtx.p_rtop]
 										a5 = mem64[ctx + StepAnalyticCtx.p_s0]
 										invoke _step_emit_surf
@@ -4641,7 +4643,7 @@ _step_try_revolved:
 										a0 = ctx
 										a1 = ctx
 										a1 += StepAnalyticCtx.stage_nid
-										a2 = STEP_SURF_CONE
+										a2 = StepSurf.CONE
 										a3 = mem32[ctx + StepAnalyticCtx.ring0 + StepCircleOut.ax_id]
 										a4 = mem64[ctx + StepAnalyticCtx.p_rbot]
 										invoke _step_emit_surf
@@ -4700,7 +4702,7 @@ _step_try_revolved:
 								a0 = ctx
 								a1 = ctx
 								a1 += StepAnalyticCtx.stage_nid
-								a2 = STEP_SURF_PLANE
+								a2 = StepSurf.PLANE
 								a3 = mem32[ctx + StepAnalyticCtx.ring1 + StepCircleOut.ax_id]
 								a4 = 0
 								a5 = 0
@@ -4753,7 +4755,7 @@ _step_try_revolved:
 								a0 = ctx
 								a1 = ctx
 								a1 += StepAnalyticCtx.stage_nid
-								a2 = STEP_SURF_PLANE
+								a2 = StepSurf.PLANE
 								a4 = 0
 								a5 = 0
 								invoke _step_emit_surf
@@ -4975,7 +4977,7 @@ _step_try_revolved:
 								a0 = ctx
 								a1 = ctx
 								a1 += StepAnalyticCtx.stage_nid
-								a2 = STEP_SURF_CYL
+								a2 = StepSurf.CYL
 								a3 = mem32[ctx + StepAnalyticCtx.ring0 + StepCircleOut.ax_id]
 								a4 = mem64[ctx + StepAnalyticCtx.p_rout]
 								a5 = 0
@@ -4985,7 +4987,7 @@ _step_try_revolved:
 								a0 = ctx
 								a1 = ctx
 								a1 += StepAnalyticCtx.stage_nid
-								a2 = STEP_SURF_CYL
+								a2 = StepSurf.CYL
 								a3 = mem32[ctx + StepAnalyticCtx.ring2 + StepCircleOut.ax_id]
 								a4 = mem64[ctx + StepAnalyticCtx.p_rin]
 								a5 = 0
@@ -5041,7 +5043,7 @@ _step_try_revolved:
 								a0 = ctx
 								a1 = ctx
 								a1 += StepAnalyticCtx.stage_nid
-								a2 = STEP_SURF_PLANE
+								a2 = StepSurf.PLANE
 								a3 = mem32[ctx + StepAnalyticCtx.ring1 + StepCircleOut.ax_id]
 								a4 = 0
 								a5 = 0
@@ -5119,7 +5121,7 @@ _step_try_revolved:
 								a0 = ctx
 								a1 = ctx
 								a1 += StepAnalyticCtx.stage_nid
-								a2 = STEP_SURF_PLANE
+								a2 = StepSurf.PLANE
 								a4 = 0
 								a5 = 0
 								invoke _step_emit_surf
@@ -5439,7 +5441,7 @@ _step_try_revolved:
 								a0 = ctx
 								a1 = ctx
 								a1 += StepAnalyticCtx.stage_nid
-								a2 = STEP_SURF_CONE
+								a2 = StepSurf.CONE
 								a4 = 0
 								a5 = mem64[ctx + StepAnalyticCtx.p_s2]
 								invoke _step_emit_surf
@@ -5504,7 +5506,7 @@ _step_try_revolved:
 								a0 = ctx
 								a1 = ctx
 								a1 += StepAnalyticCtx.stage_nid
-								a2 = STEP_SURF_PLANE
+								a2 = StepSurf.PLANE
 								a4 = 0
 								a5 = 0
 								invoke _step_emit_surf
@@ -5687,7 +5689,7 @@ _step_try_revolved:
 								a0 = ctx
 								a1 = ctx
 								a1 += StepAnalyticCtx.stage_nid
-								a2 = STEP_SURF_CONE
+								a2 = StepSurf.CONE
 								a4 = 0
 								a5 = mem64[ctx + StepAnalyticCtx.p_s2]
 								invoke _step_emit_surf
@@ -5744,7 +5746,7 @@ _step_try_revolved:
 								a0 = ctx
 								a1 = ctx
 								a1 += StepAnalyticCtx.stage_nid
-								a2 = STEP_SURF_PLANE
+								a2 = StepSurf.PLANE
 								a3 = mem32[ctx + StepAnalyticCtx.ring1 + StepCircleOut.ax_id]
 								a4 = 0
 								a5 = 0
@@ -7524,7 +7526,7 @@ _step_try_polyhedron:
 						a0 = ctx
 						a1 = ctx
 						a1 += StepAnalyticCtx.stage_nid
-						a2 = STEP_SURF_PLANE
+						a2 = StepSurf.PLANE
 						a4 = 0
 						a5 = 0
 						invoke _step_emit_surf
@@ -8746,8 +8748,8 @@ _step_emit_part:
 												a0 = outb
 												t1 = mem64[stack + frame.sense]
 												if t1 ~= 0 then
-													addr @a1, s_step_oe_t
-													addr @a2, s_step_oe_t_end
+													addr @a1, s_step_oe_true
+													addr @a2, s_step_oe_true_end
 												else
 													addr @a1, s_step_oe_f
 													addr @a2, s_step_oe_f_end
@@ -8810,8 +8812,8 @@ _step_emit_part:
 												a1 = mem64[stack + frame.id_a]
 												invoke _step_push_ref
 												a0 = outb
-												addr @a1, s_step_oe_t
-												addr @a2, s_step_oe_t_end
+												addr @a1, s_step_oe_true
+												addr @a2, s_step_oe_true_end
 												a2 -= a1
 												invoke bb.push_bytes
 
@@ -8942,8 +8944,8 @@ _step_emit_part:
 												a1 = mem64[stack + frame.id_a]
 												invoke _step_push_ref
 												a0 = outb
-												addr @a1, s_step_oe_t
-												addr @a2, s_step_oe_t_end
+												addr @a1, s_step_oe_true
+												addr @a2, s_step_oe_true_end
 												a2 -= a1
 												invoke bb.push_bytes
 
