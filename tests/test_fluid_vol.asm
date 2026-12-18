@@ -7,6 +7,7 @@ org 0x400000
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/mem.asm" as mem
+import "std/simd/mem.asm" as smem
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
 import "std/math_f16.asm" as f16
@@ -736,6 +737,7 @@ run_tests:
 	end
 
 emit mem.text
+emit smem.text
 emit atom.text
 emit linux.text
 emit vm.text

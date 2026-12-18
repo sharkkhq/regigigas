@@ -1,6 +1,6 @@
 // src/l4_render/studio.asm — Layer 4: Zero-GPU CPU Studio Rasterizer (Single & Four-View 512x512 PNG)
 // Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, src/l2_core/edit_mesh.asm,
-//               std/mem.asm, std/os/vm.asm, std/gfx/png.asm
+//               std/mem.asm, std/simd/mem.asm, std/os/vm.asm, std/gfx/png.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 //
 // Features:
@@ -14,6 +14,7 @@ import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "l3_domain/sdf/grid_sdf.asm" as gsdf
 import "std/mem.asm" as mem
+import "std/simd/mem.asm" as smem
 import "std/math_ops.asm" as mops
 import "std/os/vm.asm" as vm
 import "std/gfx/png.asm" as png
@@ -274,7 +275,7 @@ end
 contract clear_viewport
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_max 128
 	stack_net 0
 end
@@ -330,7 +331,7 @@ end
 contract render_diag_viewport
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   none
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_max 384
 	stack_net 0
 end
@@ -338,7 +339,7 @@ end
 contract render_graph_viewport
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_max 384
 	stack_net 0
 end
@@ -346,7 +347,7 @@ end
 contract render_timeline_viewport
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   none
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_max 384
 	stack_net 0
 end
@@ -708,7 +709,7 @@ clear_viewport:
 		let t0 @ abi.t0, t1 @ abi.t1
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(x0: u64, x1: u64, y1: u64, fb_w: u64, bg: u64), align 16
-			let fb @ abi.s0, rgba @ abi.s1, zbuf @ abi.s2, y @ abi.s3, zfar @ abi.s4
+			let fb @ abi.s0, rgba @ abi.s1, zbuf @ abi.s2, y @ abi.s3, row_off @ abi.s4
 			fb = a0
 			if a2 == 0 then
 				movi @a2, BG_RGBA
@@ -741,22 +742,34 @@ clear_viewport:
 
 					rgba = mem64[fb + Framebuffer.rgba]
 					zbuf = mem64[fb + Framebuffer.zbuf]
-					movi @zfar, 0xFFFFFFFF
 
 					a2 = mem64[stack + frame.y1]
 					while y <u a2 do
-						t0 = y
+						row_off = y
 						t1 = mem64[stack + frame.fb_w]
-						t0 *= t1
+						row_off *= t1
 						a0 = mem64[stack + frame.x0]
-						t0 += a0
-						t0 <<= 2
+						row_off += a0
+						row_off <<= 2
+
+						// SIMD fill zbuf row with 0xFFFFFFFF (all 0xFF bytes)
+						a0 = zbuf
+						a0 += row_off
+						a1 = mem64[stack + frame.x1]
+						t1 = mem64[stack + frame.x0]
+						a1 -= t1
+						a1 <<= 2
+						a2 = a1
+						a1 = 0xFF
+						invoke smem.set
+
+						// Fill rgba row with bg_rgba32
+						a0 = mem64[stack + frame.x0]
 						a1 = mem64[stack + frame.x1]
 						t1 = mem64[stack + frame.bg]
 						while a0 <u a1 do
-							mem32[rgba + t0] = t1:32
-							mem32[zbuf + t0] = zfar:32
-							t0 += 4
+							mem32[rgba + row_off] = t1:32
+							row_off += 4
 							a0 += 1
 						end
 						y += 1

@@ -9,6 +9,7 @@ org 0x400000
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/mem.asm" as mem
+import "std/simd/mem.asm" as smem
 import "std/math_f64_bits.asm" as fb
 import "std/gfx/math3d_f64.asm" as m3d
 import "std/os/linux.asm" as linux
@@ -850,6 +851,7 @@ run_tests:
 	end
 
 emit mem.text
+emit smem.text
 emit fb.text
 emit m3d.text
 emit linux.text

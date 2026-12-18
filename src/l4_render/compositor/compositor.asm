@@ -1,5 +1,5 @@
 // src/l4_render/compositor/compositor.asm — Layer 4: Unified 87-Node Compositor + 9 Drawing FX
-// Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, std/{mem,os/vm}.asm
+// Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, std/{simd/mem,os/vm}.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 //
 // Operates directly on linear/sRGB RGBA8 framebuffers produced by Studio & Path Trace!
@@ -11,7 +11,7 @@
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "std/math_f64_bits.asm" as fb
-import "std/mem.asm" as mem
+import "std/simd/mem.asm" as smem
 import "std/os/vm.asm" as vm
 
 NODE_COUNT      = 87
@@ -2214,7 +2214,7 @@ _comp_sharpen:
 					a0 = spix
 					a1 = dpix
 					a2 = tmp
-					invoke mem.copy
+					invoke smem.copy
 
 					movi @rnd, 32768
 					t0 = 0

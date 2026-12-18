@@ -9,6 +9,7 @@ import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
+import "std/simd/mem.asm" as smem
 import "std/algo.asm" as algo
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
@@ -1869,6 +1870,7 @@ test_track9a_overrides:
 	end
 
 emit mem.text
+emit smem.text
 emit algo.text
 emit atom.text
 emit slab.text

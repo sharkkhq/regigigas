@@ -12,6 +12,7 @@ org 0x400000
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/mem.asm" as mem
+import "std/simd/mem.asm" as smem
 import "std/str.asm" as strings
 import "std/algo.asm" as algo
 import "std/atomic.asm" as atom
@@ -404,6 +405,7 @@ run_tests:
 	end
 
 emit mem.text
+emit smem.text
 emit strings.text
 emit algo.text
 emit atom.text

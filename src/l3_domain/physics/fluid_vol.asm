@@ -1,7 +1,7 @@
 // src/l3_domain/physics/fluid_vol.asm — Layer 3: 3D Eulerian MAC Gas/Liquid Fluid Solver
 //                                       & 35 Volume/Grid Ops over Unified BrickTree
 // Dependencies: src/l0_abi/core.asm, src/l2_core/{f64_ops,brick_tree}.asm,
-//               std/{mem,os/vm}.asm
+//               std/{simd/mem,os/vm}.asm
 // Regions: rodata, text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 //
 // Physics (Z-up, matching Regigigas convention):
@@ -15,7 +15,7 @@
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/brick_tree.asm" as bt
-import "std/mem.asm" as mem
+import "std/simd/mem.asm" as smem
 import "std/os/vm.asm" as vm
 
 // ---- Canonical 35 Volume / Grid Operation IDs (1..35; 0 = invalid) ----
@@ -116,7 +116,7 @@ end
 contract destroy_dynamic
 	inputs    abi.arg0
 	outputs   none
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_max 192
 	stack_net 0
 end
@@ -134,7 +134,7 @@ end
 contract free
 	inputs    abi.arg0
 	outputs   none
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_max 192
 	stack_net 0
 end
@@ -324,7 +324,7 @@ init_dynamic:
 					// Zero struct FluidGrid (96 B)
 					a0 = g
 					a1 = FluidGrid.SIZE
-					invoke mem.zero
+					invoke smem.zero
 
 					// arr_bytes = nx * ny * nz * 8; total = arr_bytes * 7; align to 4096
 					t0 = nx_v
@@ -351,7 +351,7 @@ init_dynamic:
 						base_p = r0
 						a0 = base_p
 						a1 = mem64[stack + frame.map_sz]
-						invoke mem.zero
+						invoke smem.zero
 
 						mem32[g + FluidGrid.nx] = nx_v:32
 						t0 = mem64[stack + frame.ny_v]
@@ -423,7 +423,7 @@ free:
 				end
 				a0 = g
 				a1 = FluidGrid.SIZE
-				invoke mem.zero
+				invoke smem.zero
 			end
 		end
 		ret
@@ -945,7 +945,7 @@ _fv_compute_div:
 				a1 *= ny
 				a1 *= nz
 				a1 <<= 3
-				invoke mem.zero
+				invoke smem.zero
 
 				if nx >=u 3 then
 					t0 = nx
@@ -1108,10 +1108,10 @@ project:
 					// Zero press_p and dens_tmp (used as Jacobi p_next scratch)
 					a0 = mem64[g + FluidGrid.press_p]
 					a1 = t0
-					invoke mem.zero
+					invoke smem.zero
 					a0 = mem64[g + FluidGrid.dens_tmp]
 					a1 = mem64[stack + frame.arr_bytes]
-					invoke mem.zero
+					invoke smem.zero
 
 					// Precompute dx^2, bounds, and strides
 					a0 = mem64[g + FluidGrid.cell_size]
@@ -1358,7 +1358,7 @@ project:
 						a0 = t1
 						a1 = t0
 						a2 = mem64[stack + frame.arr_bytes]
-						invoke mem.copy
+						invoke smem.copy
 						t1 = mem64[g + FluidGrid.press_p]
 						mem64[stack + frame.p_cur] = t1
 					end
@@ -1513,7 +1513,7 @@ advect_scalar:
 
 					a0 = mem64[g + FluidGrid.dens_tmp]
 					a1 = t0
-					invoke mem.zero
+					invoke smem.zero
 
 					t0 = nx
 					t0 -= 1
@@ -1648,7 +1648,7 @@ advect_scalar:
 					a0 = mem64[g + FluidGrid.dens]
 					a1 = mem64[g + FluidGrid.dens_tmp]
 					a2 = mem64[stack + frame.arr_bytes]
-					invoke mem.copy
+					invoke smem.copy
 				end
 			end
 		end
@@ -1689,13 +1689,13 @@ _fv_advect_vel:
 					// Zero scratch buffers (dens_tmp=vx_new, press_p=vy_new, div_p=vz_new)
 					a0 = mem64[g + FluidGrid.dens_tmp]
 					a1 = t0
-					invoke mem.zero
+					invoke smem.zero
 					a0 = mem64[g + FluidGrid.press_p]
 					a1 = mem64[stack + frame.arr_bytes]
-					invoke mem.zero
+					invoke smem.zero
 					a0 = mem64[g + FluidGrid.div_p]
 					a1 = mem64[stack + frame.arr_bytes]
-					invoke mem.zero
+					invoke smem.zero
 
 					t0 = nx
 					t0 -= 1
@@ -1850,15 +1850,15 @@ _fv_advect_vel:
 					a0 = mem64[g + FluidGrid.vx]
 					a1 = mem64[g + FluidGrid.dens_tmp]
 					a2 = mem64[stack + frame.arr_bytes]
-					invoke mem.copy
+					invoke smem.copy
 					a0 = mem64[g + FluidGrid.vy]
 					a1 = mem64[g + FluidGrid.press_p]
 					a2 = mem64[stack + frame.arr_bytes]
-					invoke mem.copy
+					invoke smem.copy
 					a0 = mem64[g + FluidGrid.vz]
 					a1 = mem64[g + FluidGrid.div_p]
 					a2 = mem64[stack + frame.arr_bytes]
-					invoke mem.copy
+					invoke smem.copy
 					a0 = g
 					invoke _fv_zero_wall_vels
 				end
@@ -2089,7 +2089,7 @@ vol_apply_op:
 								a0 = d_ptr
 								a1 = mem64[dst + FluidGrid.div_p]
 								a2 = mem64[stack + frame.arr_bytes]
-								invoke mem.copy
+								invoke smem.copy
 							else
 								// VOP_POISSON
 								a0 = mem64[stack + frame.param_v]
@@ -2762,7 +2762,7 @@ vol_apply_op:
 							a0 = d_ptr
 							a1 = mem64[dst + FluidGrid.dens_tmp]
 							a2 = mem64[stack + frame.arr_bytes]
-							invoke mem.copy
+							invoke smem.copy
 							r0 = abi0.REGI_OK
 							// ---- Group 2: Metadata / Read-Only Query Ops ----
 						when 2 then

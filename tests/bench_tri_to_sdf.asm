@@ -7,6 +7,7 @@
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
+import "std/simd/mem.asm" as smem
 import "std/str.asm" as strings
 import "std/fmt.asm" as fmt
 import "std/parse.asm" as prs
@@ -1136,6 +1137,7 @@ bench_main:
 
 // ---- Emit Regions ----
 emit mem.text
+emit smem.text
 emit strings.text
 emit fmt.text
 emit prs.text

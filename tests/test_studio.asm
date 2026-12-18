@@ -5,6 +5,7 @@ org 0x400000
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/mem.asm" as mem
+import "std/simd/mem.asm" as smem
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
 import "std/os/fs.asm" as os_fs
@@ -1035,6 +1036,7 @@ test_wave3b:
 	end
 
 emit mem.text
+emit smem.text
 emit linux.text
 emit vm.text
 emit os_fs.text

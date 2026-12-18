@@ -2,7 +2,7 @@
 //                                           (Tri + SDF + Voxel + NEE Soft Shadows + Exit-Bounded Woodcock Scattering +
 //                                            AOVs + 5-Pass A-Trous Denoiser + OCIO AgX PNG)
 // Dependencies: src/l0_abi/core.asm, src/l2_core/f64_ops.asm, src/l4_render/core/render_core.asm,
-//               src/l4_render/path_trace/scene_bvh.asm, std/{mem,os/vm,gfx/png}.asm
+//               src/l4_render/path_trace/scene_bvh.asm, std/{simd/mem,os/vm,gfx/png}.asm
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
 import "l0_abi/core.asm" as abi0
@@ -11,7 +11,7 @@ import "l4_render/core/render_core.asm" as rc
 import "l4_render/path_trace/scene_bvh.asm" as bvh
 import "l4_render/compositor/compositor.asm" as comp
 import "l3_domain/sequencer/sequencer.asm" as seq
-import "std/mem.asm" as mem
+import "std/simd/mem.asm" as smem
 import "std/os/vm.asm" as vm
 import "std/gfx/png.asm" as png
 
@@ -93,7 +93,7 @@ assert PtAccum.SIZE == 80
 contract accum_init
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_max 128
 	stack_net 0
 end
@@ -102,7 +102,7 @@ end
 contract accum_reset
 	inputs    abi.arg0
 	outputs   none
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_max 64
 	stack_net 0
 end
@@ -111,7 +111,7 @@ end
 contract accum_destroy
 	inputs    abi.arg0
 	outputs   none
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_max 128
 	stack_net 0
 end
@@ -1410,7 +1410,7 @@ _pt_trace_sample:
 			addr_stack @a0, frame.ray
 			a1 = a2
 			a2 = bvh.PtRay.SIZE
-			invoke mem.copy
+			invoke smem.copy
 
 			// Adaptive t_max = max(100.0, (cam_dist + scene_diag) * 50.0) so km-scale scenes never clip!
 			a0 = sc
@@ -1421,7 +1421,7 @@ _pt_trace_sample:
 			// rad = (0,0,0), thru = (1,1,1)
 			addr_stack @a0, frame.rad
 			a1 = 24
-			invoke mem.zero
+			invoke smem.zero
 			addr_stack @a0, frame.thru
 			movi @t0, rc.F64_ONE
 			mem64[a0 + 0] = t0
@@ -1543,7 +1543,7 @@ _pt_trace_sample:
 				a1 += t0
 				addr_stack @a0, frame.sh_mat
 				a2 = rc.Material.SIZE
-				invoke mem.copy
+				invoke smem.copy
 				addr_stack @mat, frame.sh_mat
 
 				// Fetch hit *RayInstance via bvh.inst_ptr (supports >64 dynamic instances!)
@@ -2422,7 +2422,7 @@ accum_init:
 
 			a0 = acc
 			a1 = PtAccum.SIZE
-			invoke mem.zero
+			invoke smem.zero
 
 			mem32[acc + PtAccum.width] = w:32
 			mem32[acc + PtAccum.height] = h:32
@@ -2488,7 +2488,7 @@ accum_reset:
 			a1 = mem64[acc + PtAccum.buf_sz]
 			if a0 ~= 0 then
 				if a1 ~= 0 then
-					invoke mem.zero
+					invoke smem.zero
 				end
 			end
 		end
@@ -2512,7 +2512,7 @@ accum_destroy:
 			end
 			a0 = acc
 			a1 = PtAccum.SIZE
-			invoke mem.zero
+			invoke smem.zero
 		end
 		ret
 	end
@@ -3299,7 +3299,7 @@ _pt_render_png_core:
 					// 3. 128-Ch Sequence Timeline evaluation (Ch1: Rendered+Composited Image, Ch2: Warm Cinema Grade)
 					addr_stack @a0, frame.strips
 					a1 = 192
-					invoke mem.zero
+					invoke smem.zero
 					addr_stack @a0, frame.strips
 					t0 = 1
 					mem32[a0 + seq.SeqStrip.channel] = t0:32
@@ -3339,7 +3339,7 @@ _pt_render_png_core:
 
 					addr_stack @a0, frame.stl
 					a1 = seq.SeqTimeline.SIZE
-					invoke mem.zero
+					invoke smem.zero
 					addr_stack @a0, frame.stl
 					addr_stack @t0, frame.strips
 					mem64[a0 + seq.SeqTimeline.strips_ptr] = t0
@@ -3366,7 +3366,7 @@ _pt_render_png_core:
 					t0 = mem64[stack + frame.h]
 					a2 *= t0
 					a2 <<= 2
-					invoke mem.copy
+					invoke smem.copy
 				end
 
 				// ---- Optional User-Scripted Compositor Post-Op (PtSceneOverrides.comp_op) ----
@@ -3733,7 +3733,7 @@ render_meshes_png_ex:
 				// Setup auto-framed PtConfig (256x256, 4spp Fast GI or 8spp Path Trace, 5-pass A-Trous, AgX)
 				addr_stack @a0, frame.cfg
 				a1 = PtConfig.SIZE
-				invoke mem.zero
+				invoke smem.zero
 				addr_stack @a0, frame.cfg
 				t0 = 256
 				mem32[a0 + PtConfig.width] = t0:32
