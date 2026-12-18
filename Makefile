@@ -1,6 +1,5 @@
 SAPPHIRE ?= /home/sky/Projects/sapphire/sapphire
 HYDRO    ?= /home/sky/Projects/sapphire/hydro
-KYOGRE   ?= $(SAPPHIRE)
 HOST_ARCH := $(shell uname -m)
 ifeq ($(HOST_ARCH),aarch64)
 TARGET ?= aapcs64
@@ -29,9 +28,6 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l6_io/codec_step.asm src/l6_io/import_mesh.asm \
            src/l6_io/codec/blend.asm src/l6_io/codec/usd_scene.asm src/l6_io/codec/image_io.asm \
            src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_spk.asm \
-           vendor/mex/mex/mex.asm vendor/mex/mex/mex_mat.asm vendor/mex/mex/mex_text.asm \
-           vendor/tex/tex/tex.asm vendor/tex/tex/tex_mip.asm vendor/tex/tex/tex_codec.asm \
-           vendor/spk/spk/spk.asm \
            src/l6_io/import_glb.asm src/l6_io/anim_glb.asm \
            src/l7_runtime/wal_intent.asm src/l7_runtime/preview/events.asm \
            src/l7_runtime/preview/browser.asm src/l7_runtime/preview/window.asm src/l7_runtime/mcp.asm
@@ -52,8 +48,8 @@ ASM_TEST_TARGETS += $(1)
 ASM_CHECK_TARGETS += check-$(1)
 
 tests/bin/$(basename $(notdir $(2))): $(2) $$(SRC_ALL) $(3) | tests/bin
-	$$(KYOGRE) check --target $$(CHECK_TARGETS) --contracts --lint --fmt $(2)
-	$$(KYOGRE) build --target $$(TARGET) --prune $(2) -o $$@
+	$$(SAPPHIRE) check --target $$(CHECK_TARGETS) --contracts --lint --fmt $(2)
+	$$(SAPPHIRE) build --target $$(TARGET) --prune $(2) -o $$@
 	$$(call VERIFY_WX,$$@)
 
 .PHONY: $(1) check-$(1)
@@ -61,7 +57,7 @@ $(1): tests/bin/$(basename $(notdir $(2)))
 	./tests/bin/$(basename $(notdir $(2)))
 
 check-$(1):
-	$$(KYOGRE) check --target $$(CHECK_TARGETS) --contracts --lint --fmt $(2)
+	$$(SAPPHIRE) check --target $$(CHECK_TARGETS) --contracts --lint --fmt $(2)
 endef
 
 .PHONY: all hydro check check-main check-bench bench-zone-stream test gen-topics clean \
@@ -71,27 +67,27 @@ all: regigigas
 
 hydro: src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_spk.asm tests/bench_zone_core.asm
 
-tests/bench_zone_core.asm: tests/bench_zone_core.hydro src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm vendor/mex/mex/mex.asm vendor/mex/mex/mex_filter.asm vendor/tex/tex/tex.asm vendor/tex/tex/tex_mip.asm vendor/tex/tex/tex_codec.asm vendor/spk/spk/spk.asm
-	$(HYDRO) compile -t portable --reproducible -I src -I vendor/mex -I vendor/tex -I vendor/spk $< -o $@
+tests/bench_zone_core.asm: tests/bench_zone_core.hydro src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm
+	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
 
 tests/bin/bench_zone_stream: tests/bench_zone_stream.asm tests/bench_zone_core.asm $(SRC_ALL) | tests/bin
-	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt tests/bench_zone_stream.asm
-	$(KYOGRE) build --target $(TARGET) --prune tests/bench_zone_stream.asm -o $@
+	$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt tests/bench_zone_stream.asm
+	$(SAPPHIRE) build --target $(TARGET) --prune tests/bench_zone_stream.asm -o $@
 	$(call VERIFY_WX,$@)
 
 bench-zone-stream: tests/bin/bench_zone_stream
 
-src/l6_io/codec_mex.asm: src/l6_io/codec_mex.hydro vendor/mex/mex/mex.asm vendor/mex/mex/mex_mat.asm vendor/mex/mex/mex_text.asm
-	$(HYDRO) compile -t portable --reproducible -I src -I vendor/mex $< -o $@
+src/l6_io/codec_mex.asm: src/l6_io/codec_mex.hydro
+	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
 
-src/l6_io/codec_tex.asm: src/l6_io/codec_tex.hydro vendor/tex/tex/tex.asm vendor/tex/tex/tex_mip.asm vendor/tex/tex/tex_codec.asm
-	$(HYDRO) compile -t portable --reproducible -I src -I vendor/tex $< -o $@
+src/l6_io/codec_tex.asm: src/l6_io/codec_tex.hydro
+	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
 
-src/l6_io/codec_spk.asm: src/l6_io/codec_spk.hydro src/l6_io/codec_tex.asm vendor/spk/spk/spk.asm vendor/tex/tex/tex.asm
-	$(HYDRO) compile -t portable --reproducible -I src -I vendor/tex -I vendor/spk $< -o $@
+src/l6_io/codec_spk.asm: src/l6_io/codec_spk.hydro src/l6_io/codec_tex.asm
+	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
 
 regigigas: $(SRC_ALL)
-	$(KYOGRE) build --target $(TARGET) --prune src/main.asm -o $@.tmp
+	$(SAPPHIRE) build --target $(TARGET) --prune src/main.asm -o $@.tmp
 	$(call VERIFY_WX,$@.tmp)
 	mv -f $@.tmp $@
 
@@ -144,11 +140,11 @@ $(eval $(call ASM_TEST,test-codec-cad,tests/test_codec_cad.asm))
 $(eval $(call ASM_TEST,test-mex-tex-spk,tests/test_mex_tex_spk.asm))
 
 check-main:
-	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt src/main.asm
+	$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt src/main.asm
 
 check-bench:
-	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt tests/bench_tri_to_sdf.asm
-	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt tests/bench_zone_stream.asm
+	$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt tests/bench_tri_to_sdf.asm
+	$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt tests/bench_zone_stream.asm
 
 check: check-main $(ASM_CHECK_TARGETS) check-bench
 
@@ -165,7 +161,7 @@ test-m10: regigigas tests/test_e2e_m10_cert.py
 	python3 tests/test_e2e_m10_cert.py
 
 test-mcp: regigigas tests/test_e2e_mcp.py
-	$(KYOGRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt src/main.asm
+	$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt src/main.asm
 	python3 tests/test_e2e_mcp.py
 
 test: $(ASM_TEST_TARGETS) test-mcp test-preview-http test-preview-window test-m3 test-m10

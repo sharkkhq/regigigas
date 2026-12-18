@@ -2,10 +2,11 @@
 /blender/
 /forma/
 
-# Build artifacts
+# Build artifacts & runtime state
 /regigigas
 /build/
 /tests/bin/
+/.regigigas/
 *.bin
 *.o
 *.elf

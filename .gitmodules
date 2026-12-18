@@ -1,9 +1,0 @@
-[submodule "vendor/mex"]
-	path = vendor/mex
-	url = https://github.com/sharkkhq/mex.git
-[submodule "vendor/tex"]
-	path = vendor/tex
-	url = https://github.com/sharkkhq/tex.git
-[submodule "vendor/spk"]
-	path = vendor/spk
-	url = https://github.com/sharkkhq/spk.git
