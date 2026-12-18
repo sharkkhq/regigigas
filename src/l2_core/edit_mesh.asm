@@ -3655,7 +3655,7 @@ rotate_xyz:
 
 			// Precompute 3x3 rotation matrix R = Rz * Ry * Rx once
 			// r00 = cz*cy
-			a0 = mem64[stack + frame.cz]
+			a0 := r0
 			a1 = mem64[stack + frame.cy]
 			invoke fm.mul
 			mem64[stack + frame.r00] = r0

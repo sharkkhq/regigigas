@@ -1139,7 +1139,7 @@ _mask_raster_edge:
 								mem64[stack + frame.lim_i] = r0
 
 								// Exact half-integer boundary adjustment: ensure (lim_i - 1) + 0.5 < x_int
-								t0 = mem64[stack + frame.lim_i]
+								t0 = r0
 								if t0 >s 0 then
 									a0 = t0
 									a0 -= 1

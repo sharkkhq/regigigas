@@ -846,7 +846,7 @@ _gsdf_pt_tri_d2_bary:
 				a0 >>>= 8
 				mem64[stack + frame.s + _G1_D6] = a0
 
-				t0 = mem64[stack + frame.s + _G1_D6]
+				t0 = a0
 				t1 = mem64[stack + frame.s + _G1_D5]
 				if t0 >=s 0 then
 					if t1 <=s t0 then

@@ -1383,14 +1383,12 @@ struct Keyframe, layout=c
 								end
 							elseif kind == FModKind.CYCLES then
 								// Wrap frame into [t_start, t_end]
-								a0 = mem64[t0 + FMod.p0]
-								a1 = mem64[t0 + FMod.p1]
-								mem64[stack + frame.tmp0] = a0
-								mem64[stack + frame.tmp1] = a1
+								a1 = mem64[t0 + FMod.p0]
+								a0 = mem64[t0 + FMod.p1]
+								mem64[stack + frame.tmp0] = a1
+								mem64[stack + frame.tmp1] = a0
 
 								// If p1 <= p0, derive [keys[0].frame, keys[n-1].frame]
-								a0 = mem64[stack + frame.tmp1]
-								a1 = mem64[stack + frame.tmp0]
 								invoke fm.cmp_le
 								if r0 ~= 0 then
 									t0 = mem64[fc + FCurve.keys_ptr]

@@ -384,7 +384,7 @@ closest_point_tri:
 						mem64[stack + frame.d6] = r0
 
 						// Region C: d6 >= 0 && d5 <= d6 -> bary = (0, 0, 1)
-						a0 = mem64[stack + frame.d6]
+						a0 := r0
 						a1 = 0
 						invoke fm.cmp_lt
 						if r0 == 0 then

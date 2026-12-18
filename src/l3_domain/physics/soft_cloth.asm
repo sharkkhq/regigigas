@@ -1236,7 +1236,7 @@ drape_mesh:
 			mem64[stack + frame.wind_x] = a3
 			mem64[stack + frame.steps] = a4
 
-			a0 = mem64[stack + frame.steps]
+			a0 = a4
 			movi @t1, DRAPE_MAX_ST
 			if msh == 0 then
 				r0 = abi0.REGI_ERR_INVAL

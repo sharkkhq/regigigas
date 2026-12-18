@@ -1317,7 +1317,7 @@ step_pair_collide:
 						mem64[stack + frame.jimp] = r0
 
 						// va -= j * inv_mass_a * nrm; vb += j * inv_mass_b * nrm
-						a0 = mem64[stack + frame.jimp]
+						a0 := r0
 						a1 = mem64[ra + RigidBody.inv_mass]
 						invoke fm.mul
 						mem64[stack + frame.rvx] = r0

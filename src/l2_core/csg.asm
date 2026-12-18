@@ -1392,7 +1392,7 @@ _mesh_to_polylist_norm:
 						invoke fm.max
 						mem64[stack + frame.tmax] = r0
 
-						a0 = mem64[stack + frame.tmax]
+						a0 := r0
 						a1 = mem64[k + Aabb3.min_x]
 						invoke fm.cmp_lt
 						if r0 ~= 0 then
@@ -1427,7 +1427,7 @@ _mesh_to_polylist_norm:
 							invoke fm.max
 							mem64[stack + frame.tmax] = r0
 
-							a0 = mem64[stack + frame.tmax]
+							a0 := r0
 							a1 = mem64[k + Aabb3.min_y]
 							invoke fm.cmp_lt
 							if r0 ~= 0 then
@@ -1463,7 +1463,7 @@ _mesh_to_polylist_norm:
 							invoke fm.max
 							mem64[stack + frame.tmax] = r0
 
-							a0 = mem64[stack + frame.tmax]
+							a0 := r0
 							a1 = mem64[k + Aabb3.min_z]
 							invoke fm.cmp_lt
 							if r0 ~= 0 then

@@ -616,7 +616,6 @@ deform_twist_taper:
 				mem64[stack + frame.vz] = a0
 
 				// u = (z - zmin) / zspan in [0, 1]
-				a0 = mem64[stack + frame.vz]
 				a1 = mem64[stack + frame.zmin]
 				invoke fm.sub
 				a0 := r0

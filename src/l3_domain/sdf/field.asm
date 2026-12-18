@@ -912,11 +912,10 @@ _sdf_eval_prim:
 					a1 = mem64[stack + frame.py]
 					invoke fm.hypot
 					mem64[stack + frame.qx] = r0        // q.x
-					t0 = mem64[stack + frame.pz]
-					mem64[stack + frame.qy] = t0        // q.y = z
+					a0 = mem64[stack + frame.pz]
+					mem64[stack + frame.qy] = a0        // q.y = z
 
 					// ca = (qx - min(qx, (z<0 ? r0 : r1)), |z| - hh)
-					a0 = mem64[stack + frame.qy]
 					a1 = 0
 					invoke fm.cmp_lt
 					if r0 ~= 0 then
@@ -992,7 +991,7 @@ _sdf_eval_prim:
 					mem64[stack + frame.qz] = r0        // t_param
 
 					// cbx = (qx - r0) - t*k2x, cby = (qy + hh) - t*k2y
-					a0 = mem64[stack + frame.qz]
+					a0 := r0
 					a1 = acc
 					invoke fm.mul
 					a1 = r0
