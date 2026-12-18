@@ -2938,18 +2938,18 @@ sample:
 							r0 >>>= 8
 							r0 += sv0
 						end
-						a0 = 0
+						t0 = 0
 					else
-						a0 = 1
+						t0 = 1
 					end
 				else
-					a0 = 1
+					t0 = 1
 				end
 			else
-				a0 = 1
+				t0 = 1
 			end
 
-			if a0 ~= 0 then
+			if t0 ~= 0 then
 				a0 = g
 				a1 = mem64[stack + frame.s + _G3_VX]
 				a2 = mem64[stack + frame.s + _G3_VY]

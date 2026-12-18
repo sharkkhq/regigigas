@@ -374,45 +374,45 @@ set_resolution:
 		let a0 @ abi.arg0, a1 @ abi.arg1
 		let t0 @ abi.t0
 		match a1
-		when 1024 then
-			movi @t0, 1024
-			mem32[a0 + ExactSdf.dim_n] = t0:32
-			t0 = 128
-			mem32[a0 + ExactSdf.dim_b] = t0:32
-			t0 = 7
-			mem32[a0 + ExactSdf.b_shift] = t0:32
-			t0 = 127
-			mem32[a0 + ExactSdf.b_mask] = t0:32
-			movi @t0, 2097152
-			mem32[a0 + ExactSdf.b_total] = t0:32
-			t0 = 128
-			mem32[a0 + ExactSdf.slab_z] = t0:32
-		when 512 then
-			movi @t0, 512
-			mem32[a0 + ExactSdf.dim_n] = t0:32
-			t0 = 64
-			mem32[a0 + ExactSdf.dim_b] = t0:32
-			t0 = 6
-			mem32[a0 + ExactSdf.b_shift] = t0:32
-			t0 = 63
-			mem32[a0 + ExactSdf.b_mask] = t0:32
-			movi @t0, 262144
-			mem32[a0 + ExactSdf.b_total] = t0:32
-			t0 = 64
-			mem32[a0 + ExactSdf.slab_z] = t0:32
-		else
-			t0 = 256
-			mem32[a0 + ExactSdf.dim_n] = t0:32
-			t0 = 32
-			mem32[a0 + ExactSdf.dim_b] = t0:32
-			t0 = 5
-			mem32[a0 + ExactSdf.b_shift] = t0:32
-			t0 = 31
-			mem32[a0 + ExactSdf.b_mask] = t0:32
-			movi @t0, 32768
-			mem32[a0 + ExactSdf.b_total] = t0:32
-			t0 = 32
-			mem32[a0 + ExactSdf.slab_z] = t0:32
+			when 1024 then
+				movi @t0, 1024
+				mem32[a0 + ExactSdf.dim_n] = t0:32
+				t0 = 128
+				mem32[a0 + ExactSdf.dim_b] = t0:32
+				t0 = 7
+				mem32[a0 + ExactSdf.b_shift] = t0:32
+				t0 = 127
+				mem32[a0 + ExactSdf.b_mask] = t0:32
+				movi @t0, 2097152
+				mem32[a0 + ExactSdf.b_total] = t0:32
+				t0 = 128
+				mem32[a0 + ExactSdf.slab_z] = t0:32
+			when 512 then
+				movi @t0, 512
+				mem32[a0 + ExactSdf.dim_n] = t0:32
+				t0 = 64
+				mem32[a0 + ExactSdf.dim_b] = t0:32
+				t0 = 6
+				mem32[a0 + ExactSdf.b_shift] = t0:32
+				t0 = 63
+				mem32[a0 + ExactSdf.b_mask] = t0:32
+				movi @t0, 262144
+				mem32[a0 + ExactSdf.b_total] = t0:32
+				t0 = 64
+				mem32[a0 + ExactSdf.slab_z] = t0:32
+			else
+				t0 = 256
+				mem32[a0 + ExactSdf.dim_n] = t0:32
+				t0 = 32
+				mem32[a0 + ExactSdf.dim_b] = t0:32
+				t0 = 5
+				mem32[a0 + ExactSdf.b_shift] = t0:32
+				t0 = 31
+				mem32[a0 + ExactSdf.b_mask] = t0:32
+				movi @t0, 32768
+				mem32[a0 + ExactSdf.b_total] = t0:32
+				t0 = 32
+				mem32[a0 + ExactSdf.slab_z] = t0:32
 		end
 		ret
 	end
@@ -561,18 +561,18 @@ _esdf_alloc_brick:
 		a5 = mem32[a0 + ExactSdf.b_shift]
 		t0 = a3
 		match a5
-		when 7 then
-			t0 <<= 14
-			t1 = a2
-			t1 <<= 7
-		when 6 then
-			t0 <<= 12
-			t1 = a2
-			t1 <<= 6
-		else
-			t0 <<= 10
-			t1 = a2
-			t1 <<= 5
+			when 7 then
+				t0 <<= 14
+				t1 = a2
+				t1 <<= 7
+			when 6 then
+				t0 <<= 12
+				t1 = a2
+				t1 <<= 6
+			else
+				t0 <<= 10
+				t1 = a2
+				t1 <<= 5
 		end
 		t0 |= t1
 		t0 |= a1
@@ -1557,7 +1557,7 @@ build_zslab:
 					t0 &= abi0.MESH_FLAG_HAS_EXTRA
 					if t0 ~= 0 then
 						t0 = mem64[a0 + abi0.EditMesh.name_off]
-					mem64[stack + frame.s + _E2_EX_P] = t0
+						mem64[stack + frame.s + _E2_EX_P] = t0
 					end
 					t0 = mem32[a0 + abi0.EditMesh.mat_rgba]
 					t0 &= 0x00FFFFFF
@@ -1807,7 +1807,7 @@ build_zslab:
 									a3 = mem64[a2 + 0]
 									if a3 ~= 0 then
 										t1 = mem32[a2 + 12]
-									a2 = mem32[a2 + 8]
+										a2 = mem32[a2 + 8]
 									end
 								end
 								if a3 == 0 then
@@ -2891,15 +2891,15 @@ _esdf_sample_vox_dist:
 		t1 = a2
 		t1 >>= 3
 		match r0
-		when 7 then
-			t0 <<= 14
-			t1 <<= 7
-		when 6 then
-			t0 <<= 12
-			t1 <<= 6
-		else
-			t0 <<= 10
-			t1 <<= 5
+			when 7 then
+				t0 <<= 14
+				t1 <<= 7
+			when 6 then
+				t0 <<= 12
+				t1 <<= 6
+			else
+				t0 <<= 10
+				t1 <<= 5
 		end
 		t0 |= t1
 		t1 = a1
@@ -2945,15 +2945,15 @@ _esdf_sample_vox_rgb:
 		t1 = a2
 		t1 >>= 3
 		match r0
-		when 7 then
-			t0 <<= 14
-			t1 <<= 7
-		when 6 then
-			t0 <<= 12
-			t1 <<= 6
-		else
-			t0 <<= 10
-			t1 <<= 5
+			when 7 then
+				t0 <<= 14
+				t1 <<= 7
+			when 6 then
+				t0 <<= 12
+				t1 <<= 6
+			else
+				t0 <<= 10
+				t1 <<= 5
 		end
 		t0 |= t1
 		t1 = a1
@@ -2999,15 +2999,15 @@ _esdf_sample_vox_sref:
 		t1 = a2
 		t1 >>= 3
 		match r0
-		when 7 then
-			t0 <<= 14
-			t1 <<= 7
-		when 6 then
-			t0 <<= 12
-			t1 <<= 6
-		else
-			t0 <<= 10
-			t1 <<= 5
+			when 7 then
+				t0 <<= 14
+				t1 <<= 7
+			when 6 then
+				t0 <<= 12
+				t1 <<= 6
+			else
+				t0 <<= 10
+				t1 <<= 5
 		end
 		t0 |= t1
 		t1 = a1
@@ -3106,15 +3106,15 @@ sample:
 						base = a2
 						base >>= 3
 						match sv1
-						when 7 then
-							a0 <<= 14
-							base <<= 7
-						when 6 then
-							a0 <<= 12
-							base <<= 6
-						else
-							a0 <<= 10
-							base <<= 5
+							when 7 then
+								a0 <<= 14
+								base <<= 7
+							when 6 then
+								a0 <<= 12
+								base <<= 6
+							else
+								a0 <<= 10
+								base <<= 5
 						end
 						a0 |= base
 						base = a1
@@ -3190,18 +3190,18 @@ sample:
 							r0 >>>= 8
 							r0 += sv0
 						end
-						a0 = 0
+						t0 = 0
 					else
-						a0 = 1
+						t0 = 1
 					end
 				else
-					a0 = 1
+					t0 = 1
 				end
 			else
-				a0 = 1
+				t0 = 1
 			end
 
-			if a0 ~= 0 then
+			if t0 ~= 0 then
 				a0 = g
 				a1 = mem64[stack + frame.s + _E3_VX]
 				a2 = mem64[stack + frame.s + _E3_VY]
@@ -3415,225 +3415,225 @@ _esdf_pick_best_sref:
 
 			t0 = mem64[stack + frame.s + 80]
 			match t0
-			when 0 then
-				movi @r0, 0xFFFFFFFF
-			when 1 then
-				r0 = mem32[stack + frame.s + 48]
-			else
-				// Multiple unique triangles in 2x2x2 cell: pick exact minimum point-to-triangle distance!
-				t0 = mem64[stack + frame.s + 0]
-				t0 >>>= 2
-				mem64[stack + frame.s + 136] = t0
-				t0 = mem64[stack + frame.s + 8]
-				t0 >>>= 2
-				mem64[stack + frame.s + 144] = t0
-				t0 = mem64[stack + frame.s + 16]
-				t0 >>>= 2
-				mem64[stack + frame.s + 152] = t0
+				when 0 then
+					movi @r0, 0xFFFFFFFF
+				when 1 then
+					r0 = mem32[stack + frame.s + 48]
+				else
+					// Multiple unique triangles in 2x2x2 cell: pick exact minimum point-to-triangle distance!
+					t0 = mem64[stack + frame.s + 0]
+					t0 >>>= 2
+					mem64[stack + frame.s + 136] = t0
+					t0 = mem64[stack + frame.s + 8]
+					t0 >>>= 2
+					mem64[stack + frame.s + 144] = t0
+					t0 = mem64[stack + frame.s + 16]
+					t0 >>>= 2
+					mem64[stack + frame.s + 152] = t0
 
-				t0 = mem32[stack + frame.s + 48]
-				mem64[stack + frame.s + 88] = t0        // best_sref
-				movi @t0, 0x7FFFFFFFFFFFFFFF
-				mem64[stack + frame.s + 96] = t0        // best_d2
+					t0 = mem32[stack + frame.s + 48]
+					mem64[stack + frame.s + 88] = t0        // best_sref
+					movi @t0, 0x7FFFFFFFFFFFFFFF
+					mem64[stack + frame.s + 96] = t0        // best_d2
 
-				bit = 0
-				t1 = mem64[stack + frame.s + 80]
-				while bit <u t1 do
-					addr_stack @a0, frame.s
-					a0 += 48
-					a1 = bit
-					a1 <<= 2
-					t0 = mem32[a0 + a1]
-					mem64[stack + frame.s + 104] = t0   // cur_sref
-					a1 = t0
-					a1 >>= 24                           // mesh_id
-					ti = t0
-					movi @a2, 0x00FFFFFF
-					ti &= a2                            // tri_id
-					a2 = mem64[g + ExactSdf.meshes_cnt]
-					if a1 <u a2 then
-						a2 = mem64[g + ExactSdf.meshes_arr]
-						a1 <<= 3
-						mp = mem64[a2 + a1]
-						a2 = mem32[mp + abi0.EditMesh.tri_count]
-						if ti <u a2 then
-							a1 = ti
-							a1 <<= 2
-							a2 = mem64[mp + abi0.EditMesh.tris_i0]
-							a3 = mem32[a2 + a1]
-							mem64[stack + frame.s + 112] = a3
-							a2 = mem64[mp + abi0.EditMesh.tris_i1]
-							a3 = mem32[a2 + a1]
-							mem64[stack + frame.s + 120] = a3
-							a2 = mem64[mp + abi0.EditMesh.tris_i2]
-							a3 = mem32[a2 + a1]
-							mem64[stack + frame.s + 128] = a3
+					bit = 0
+					t1 = mem64[stack + frame.s + 80]
+					while bit <u t1 do
+						addr_stack @a0, frame.s
+						a0 += 48
+						a1 = bit
+						a1 <<= 2
+						t0 = mem32[a0 + a1]
+						mem64[stack + frame.s + 104] = t0   // cur_sref
+						a1 = t0
+						a1 >>= 24                           // mesh_id
+						ti = t0
+						movi @a2, 0x00FFFFFF
+						ti &= a2                            // tri_id
+						a2 = mem64[g + ExactSdf.meshes_cnt]
+						if a1 <u a2 then
+							a2 = mem64[g + ExactSdf.meshes_arr]
+							a1 <<= 3
+							mp = mem64[a2 + a1]
+							a2 = mem32[mp + abi0.EditMesh.tri_count]
+							if ti <u a2 then
+								a1 = ti
+								a1 <<= 2
+								a2 = mem64[mp + abi0.EditMesh.tris_i0]
+								a3 = mem32[a2 + a1]
+								mem64[stack + frame.s + 112] = a3
+								a2 = mem64[mp + abi0.EditMesh.tris_i1]
+								a3 = mem32[a2 + a1]
+								mem64[stack + frame.s + 120] = a3
+								a2 = mem64[mp + abi0.EditMesh.tris_i2]
+								a3 = mem32[a2 + a1]
+								mem64[stack + frame.s + 128] = a3
 
-							// PA
-							a3 = mem64[stack + frame.s + 112]
-							a3 <<= 3
-							a0 = mem64[mp + abi0.EditMesh.verts_x]
-							a0 = mem64[a0 + a3]
-							a1 = mem64[g + ExactSdf.ox]
-							invoke fm.sub
-							a0 := r0
-							a1 = mem64[g + ExactSdf.inv_cell]
-							invoke fm.mul
-							a0 := r0
-							movi @a1, 0x4050000000000000
-							invoke fm.mul
-							a0 := r0
-							invoke fm.to_i64_trunc
-							mem64[stack + frame.s + 160] = r0
-							a3 = mem64[stack + frame.s + 112]
-							a3 <<= 3
-							a0 = mem64[mp + abi0.EditMesh.verts_y]
-							a0 = mem64[a0 + a3]
-							a1 = mem64[g + ExactSdf.oy]
-							invoke fm.sub
-							a0 := r0
-							a1 = mem64[g + ExactSdf.inv_cell]
-							invoke fm.mul
-							a0 := r0
-							movi @a1, 0x4050000000000000
-							invoke fm.mul
-							a0 := r0
-							invoke fm.to_i64_trunc
-							mem64[stack + frame.s + 168] = r0
-							a3 = mem64[stack + frame.s + 112]
-							a3 <<= 3
-							a0 = mem64[mp + abi0.EditMesh.verts_z]
-							a0 = mem64[a0 + a3]
-							a1 = mem64[g + ExactSdf.oz]
-							invoke fm.sub
-							a0 := r0
-							a1 = mem64[g + ExactSdf.inv_cell]
-							invoke fm.mul
-							a0 := r0
-							movi @a1, 0x4050000000000000
-							invoke fm.mul
-							a0 := r0
-							invoke fm.to_i64_trunc
-							mem64[stack + frame.s + 176] = r0
+								// PA
+								a3 = mem64[stack + frame.s + 112]
+								a3 <<= 3
+								a0 = mem64[mp + abi0.EditMesh.verts_x]
+								a0 = mem64[a0 + a3]
+								a1 = mem64[g + ExactSdf.ox]
+								invoke fm.sub
+								a0 := r0
+								a1 = mem64[g + ExactSdf.inv_cell]
+								invoke fm.mul
+								a0 := r0
+								movi @a1, 0x4050000000000000
+								invoke fm.mul
+								a0 := r0
+								invoke fm.to_i64_trunc
+								mem64[stack + frame.s + 160] = r0
+								a3 = mem64[stack + frame.s + 112]
+								a3 <<= 3
+								a0 = mem64[mp + abi0.EditMesh.verts_y]
+								a0 = mem64[a0 + a3]
+								a1 = mem64[g + ExactSdf.oy]
+								invoke fm.sub
+								a0 := r0
+								a1 = mem64[g + ExactSdf.inv_cell]
+								invoke fm.mul
+								a0 := r0
+								movi @a1, 0x4050000000000000
+								invoke fm.mul
+								a0 := r0
+								invoke fm.to_i64_trunc
+								mem64[stack + frame.s + 168] = r0
+								a3 = mem64[stack + frame.s + 112]
+								a3 <<= 3
+								a0 = mem64[mp + abi0.EditMesh.verts_z]
+								a0 = mem64[a0 + a3]
+								a1 = mem64[g + ExactSdf.oz]
+								invoke fm.sub
+								a0 := r0
+								a1 = mem64[g + ExactSdf.inv_cell]
+								invoke fm.mul
+								a0 := r0
+								movi @a1, 0x4050000000000000
+								invoke fm.mul
+								a0 := r0
+								invoke fm.to_i64_trunc
+								mem64[stack + frame.s + 176] = r0
 
-							// PB
-							a3 = mem64[stack + frame.s + 120]
-							a3 <<= 3
-							a0 = mem64[mp + abi0.EditMesh.verts_x]
-							a0 = mem64[a0 + a3]
-							a1 = mem64[g + ExactSdf.ox]
-							invoke fm.sub
-							a0 := r0
-							a1 = mem64[g + ExactSdf.inv_cell]
-							invoke fm.mul
-							a0 := r0
-							movi @a1, 0x4050000000000000
-							invoke fm.mul
-							a0 := r0
-							invoke fm.to_i64_trunc
-							mem64[stack + frame.s + 184] = r0
-							a3 = mem64[stack + frame.s + 120]
-							a3 <<= 3
-							a0 = mem64[mp + abi0.EditMesh.verts_y]
-							a0 = mem64[a0 + a3]
-							a1 = mem64[g + ExactSdf.oy]
-							invoke fm.sub
-							a0 := r0
-							a1 = mem64[g + ExactSdf.inv_cell]
-							invoke fm.mul
-							a0 := r0
-							movi @a1, 0x4050000000000000
-							invoke fm.mul
-							a0 := r0
-							invoke fm.to_i64_trunc
-							mem64[stack + frame.s + 192] = r0
-							a3 = mem64[stack + frame.s + 120]
-							a3 <<= 3
-							a0 = mem64[mp + abi0.EditMesh.verts_z]
-							a0 = mem64[a0 + a3]
-							a1 = mem64[g + ExactSdf.oz]
-							invoke fm.sub
-							a0 := r0
-							a1 = mem64[g + ExactSdf.inv_cell]
-							invoke fm.mul
-							a0 := r0
-							movi @a1, 0x4050000000000000
-							invoke fm.mul
-							a0 := r0
-							invoke fm.to_i64_trunc
-							mem64[stack + frame.s + 200] = r0
+								// PB
+								a3 = mem64[stack + frame.s + 120]
+								a3 <<= 3
+								a0 = mem64[mp + abi0.EditMesh.verts_x]
+								a0 = mem64[a0 + a3]
+								a1 = mem64[g + ExactSdf.ox]
+								invoke fm.sub
+								a0 := r0
+								a1 = mem64[g + ExactSdf.inv_cell]
+								invoke fm.mul
+								a0 := r0
+								movi @a1, 0x4050000000000000
+								invoke fm.mul
+								a0 := r0
+								invoke fm.to_i64_trunc
+								mem64[stack + frame.s + 184] = r0
+								a3 = mem64[stack + frame.s + 120]
+								a3 <<= 3
+								a0 = mem64[mp + abi0.EditMesh.verts_y]
+								a0 = mem64[a0 + a3]
+								a1 = mem64[g + ExactSdf.oy]
+								invoke fm.sub
+								a0 := r0
+								a1 = mem64[g + ExactSdf.inv_cell]
+								invoke fm.mul
+								a0 := r0
+								movi @a1, 0x4050000000000000
+								invoke fm.mul
+								a0 := r0
+								invoke fm.to_i64_trunc
+								mem64[stack + frame.s + 192] = r0
+								a3 = mem64[stack + frame.s + 120]
+								a3 <<= 3
+								a0 = mem64[mp + abi0.EditMesh.verts_z]
+								a0 = mem64[a0 + a3]
+								a1 = mem64[g + ExactSdf.oz]
+								invoke fm.sub
+								a0 := r0
+								a1 = mem64[g + ExactSdf.inv_cell]
+								invoke fm.mul
+								a0 := r0
+								movi @a1, 0x4050000000000000
+								invoke fm.mul
+								a0 := r0
+								invoke fm.to_i64_trunc
+								mem64[stack + frame.s + 200] = r0
 
-							// PC
-							a3 = mem64[stack + frame.s + 128]
-							a3 <<= 3
-							a0 = mem64[mp + abi0.EditMesh.verts_x]
-							a0 = mem64[a0 + a3]
-							a1 = mem64[g + ExactSdf.ox]
-							invoke fm.sub
-							a0 := r0
-							a1 = mem64[g + ExactSdf.inv_cell]
-							invoke fm.mul
-							a0 := r0
-							movi @a1, 0x4050000000000000
-							invoke fm.mul
-							a0 := r0
-							invoke fm.to_i64_trunc
-							mem64[stack + frame.s + 208] = r0
-							a3 = mem64[stack + frame.s + 128]
-							a3 <<= 3
-							a0 = mem64[mp + abi0.EditMesh.verts_y]
-							a0 = mem64[a0 + a3]
-							a1 = mem64[g + ExactSdf.oy]
-							invoke fm.sub
-							a0 := r0
-							a1 = mem64[g + ExactSdf.inv_cell]
-							invoke fm.mul
-							a0 := r0
-							movi @a1, 0x4050000000000000
-							invoke fm.mul
-							a0 := r0
-							invoke fm.to_i64_trunc
-							mem64[stack + frame.s + 216] = r0
-							a3 = mem64[stack + frame.s + 128]
-							a3 <<= 3
-							a0 = mem64[mp + abi0.EditMesh.verts_z]
-							a0 = mem64[a0 + a3]
-							a1 = mem64[g + ExactSdf.oz]
-							invoke fm.sub
-							a0 := r0
-							a1 = mem64[g + ExactSdf.inv_cell]
-							invoke fm.mul
-							a0 := r0
-							movi @a1, 0x4050000000000000
-							invoke fm.mul
-							a0 := r0
-							invoke fm.to_i64_trunc
-							mem64[stack + frame.s + 224] = r0
+								// PC
+								a3 = mem64[stack + frame.s + 128]
+								a3 <<= 3
+								a0 = mem64[mp + abi0.EditMesh.verts_x]
+								a0 = mem64[a0 + a3]
+								a1 = mem64[g + ExactSdf.ox]
+								invoke fm.sub
+								a0 := r0
+								a1 = mem64[g + ExactSdf.inv_cell]
+								invoke fm.mul
+								a0 := r0
+								movi @a1, 0x4050000000000000
+								invoke fm.mul
+								a0 := r0
+								invoke fm.to_i64_trunc
+								mem64[stack + frame.s + 208] = r0
+								a3 = mem64[stack + frame.s + 128]
+								a3 <<= 3
+								a0 = mem64[mp + abi0.EditMesh.verts_y]
+								a0 = mem64[a0 + a3]
+								a1 = mem64[g + ExactSdf.oy]
+								invoke fm.sub
+								a0 := r0
+								a1 = mem64[g + ExactSdf.inv_cell]
+								invoke fm.mul
+								a0 := r0
+								movi @a1, 0x4050000000000000
+								invoke fm.mul
+								a0 := r0
+								invoke fm.to_i64_trunc
+								mem64[stack + frame.s + 216] = r0
+								a3 = mem64[stack + frame.s + 128]
+								a3 <<= 3
+								a0 = mem64[mp + abi0.EditMesh.verts_z]
+								a0 = mem64[a0 + a3]
+								a1 = mem64[g + ExactSdf.oz]
+								invoke fm.sub
+								a0 := r0
+								a1 = mem64[g + ExactSdf.inv_cell]
+								invoke fm.mul
+								a0 := r0
+								movi @a1, 0x4050000000000000
+								invoke fm.mul
+								a0 := r0
+								invoke fm.to_i64_trunc
+								mem64[stack + frame.s + 224] = r0
 
-							addr_stack @a0, frame.s
-							a0 += 136
-							addr_stack @a1, frame.s
-							a1 += 160
-							addr_stack @a2, frame.s
-							a2 += 184
-							addr_stack @a3, frame.s
-							a3 += 208
-							addr_stack @a4, frame.s
-							a4 += 232
-							invoke _esdf_pt_tri_exact
+								addr_stack @a0, frame.s
+								a0 += 136
+								addr_stack @a1, frame.s
+								a1 += 160
+								addr_stack @a2, frame.s
+								a2 += 184
+								addr_stack @a3, frame.s
+								a3 += 208
+								addr_stack @a4, frame.s
+								a4 += 232
+								invoke _esdf_pt_tri_exact
 
-							t0 = mem64[stack + frame.s + 96]
-							if r0 <u t0 then
-								mem64[stack + frame.s + 96] = r0
-								t0 = mem64[stack + frame.s + 104]
-								mem64[stack + frame.s + 88] = t0
+								t0 = mem64[stack + frame.s + 96]
+								if r0 <u t0 then
+									mem64[stack + frame.s + 96] = r0
+									t0 = mem64[stack + frame.s + 104]
+									mem64[stack + frame.s + 88] = t0
+								end
 							end
 						end
+						bit += 1
+						t1 = mem64[stack + frame.s + 80]
 					end
-					bit += 1
-					t1 = mem64[stack + frame.s + 80]
-				end
-				r0 = mem64[stack + frame.s + 88]
+					r0 = mem64[stack + frame.s + 88]
 			end
 		end
 		ret
@@ -4063,7 +4063,7 @@ _esdf_sref_shade:
 									a3 = mem64[a2 + 0]
 									if a3 ~= 0 then
 										t1 = mem32[a2 + 12]
-									a2 = mem32[a2 + 8]
+										a2 = mem32[a2 + 8]
 									end
 								end
 								if a3 == 0 then
@@ -4487,8 +4487,8 @@ render_viewport:
 						t1 = r0
 						if t0 >s t1 then
 							a2 = t0
-						t0 = t1
-						t1 = a2
+							t0 = t1
+							t1 = a2
 						end
 						a2 = mem64[stack + frame.s + _E4_MARCH_T]
 						if t0 >s a2 then
@@ -4504,10 +4504,10 @@ render_viewport:
 						a1 = mem32[g + ExactSdf.gmax_x]
 						if t0 <s a0 then
 							t1 = 0
-						mem64[stack + frame.s + _E4_HIT] = t1
+							mem64[stack + frame.s + _E4_HIT] = t1
 						elseif t0 >s a1 then
 							t1 = 0
-						mem64[stack + frame.s + _E4_HIT] = t1
+							mem64[stack + frame.s + _E4_HIT] = t1
 						end
 					end
 
@@ -4536,8 +4536,8 @@ render_viewport:
 							t1 = r0
 							if t0 >s t1 then
 								a2 = t0
-							t0 = t1
-							t1 = a2
+								t0 = t1
+								t1 = a2
 							end
 							a2 = mem64[stack + frame.s + _E4_MARCH_T]
 							if t0 >s a2 then
@@ -4553,10 +4553,10 @@ render_viewport:
 							a1 = mem32[g + ExactSdf.gmax_y]
 							if t0 <s a0 then
 								t1 = 0
-							mem64[stack + frame.s + _E4_HIT] = t1
+								mem64[stack + frame.s + _E4_HIT] = t1
 							elseif t0 >s a1 then
 								t1 = 0
-							mem64[stack + frame.s + _E4_HIT] = t1
+								mem64[stack + frame.s + _E4_HIT] = t1
 							end
 						end
 					end
@@ -4586,8 +4586,8 @@ render_viewport:
 							t1 = r0
 							if t0 >s t1 then
 								a2 = t0
-							t0 = t1
-							t1 = a2
+								t0 = t1
+								t1 = a2
 							end
 							a2 = mem64[stack + frame.s + _E4_MARCH_T]
 							if t0 >s a2 then
@@ -4603,10 +4603,10 @@ render_viewport:
 							a1 = mem32[g + ExactSdf.gmax_z]
 							if t0 <s a0 then
 								t1 = 0
-							mem64[stack + frame.s + _E4_HIT] = t1
+								mem64[stack + frame.s + _E4_HIT] = t1
 							elseif t0 >s a1 then
 								t1 = 0
-							mem64[stack + frame.s + _E4_HIT] = t1
+								mem64[stack + frame.s + _E4_HIT] = t1
 							end
 						end
 					end
@@ -4678,15 +4678,15 @@ render_viewport:
 								end
 								t0 = mem32[g + ExactSdf.b_shift]
 								match t0
-								when 7 then
-									a3 <<= 14
-									a1 <<= 7
-								when 6 then
-									a3 <<= 12
-									a1 <<= 6
-								else
-									a3 <<= 10
-									a1 <<= 5
+									when 7 then
+										a3 <<= 14
+										a1 <<= 7
+									when 6 then
+										a3 <<= 12
+										a1 <<= 6
+									else
+										a3 <<= 10
+										a1 <<= 5
 								end
 								a3 |= a1
 								a3 |= a0
@@ -4831,19 +4831,19 @@ render_viewport:
 								end
 								if r1 <=u 100 then
 									t0 = mem64[g + ExactSdf.err_le100]
-								t0 += 1
-								mem64[g + ExactSdf.err_le100] = t0
+									t0 += 1
+									mem64[g + ExactSdf.err_le100] = t0
 								end
 								if r1 <=u 500 then
 									t0 = mem64[g + ExactSdf.err_le500]
-								t0 += 1
-								mem64[g + ExactSdf.err_le500] = t0
+									t0 += 1
+									mem64[g + ExactSdf.err_le500] = t0
 								end
 								movi @t1, 2000
 								if r1 <=u t1 then
 									t0 = mem64[g + ExactSdf.err_le2000]
-								t0 += 1
-								mem64[g + ExactSdf.err_le2000] = t0
+									t0 += 1
+									mem64[g + ExactSdf.err_le2000] = t0
 								end
 							end
 						else
@@ -5061,9 +5061,9 @@ render_viewport:
 							t0 -= r0
 							if t0 >s 0 then
 								t0 >>= 4
-							t1 = mem64[stack + frame.s + _E4_AO]
-							t1 -= t0
-							mem64[stack + frame.s + _E4_AO] = t1
+								t1 = mem64[stack + frame.s + _E4_AO]
+								t1 -= t0
+								mem64[stack + frame.s + _E4_AO] = t1
 							end
 							t0 = mem64[stack + frame.s + _E4_AO]
 							if t0 <s 110 then

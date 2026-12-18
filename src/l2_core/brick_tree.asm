@@ -81,7 +81,7 @@ contract init
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 320
+	stack_max 384
 	stack_net 0
 end
 
@@ -466,14 +466,14 @@ set_voxel:
 				t0 += tile
 				mem64[stack + frame.slot_p] = t0
 
-				a0 = mem64[t0 + BrickSlot.payload_ptr]
-				if a0 == 0 then
+				a2 = mem64[t0 + BrickSlot.payload_ptr]
+				if a2 == 0 then
 					a0 = tr
 					a0 += BrickTree.vbrick_pool
 					invoke slab.alloc
 					if r1 ~= 0 then
 						r0 = abi0.REGI_ERR_OOM
-						a0 = 0
+						a2 = 0
 					else
 						t0 = mem64[stack + frame.slot_p]
 						mem64[t0 + BrickSlot.payload_ptr] = r0
@@ -482,17 +482,17 @@ set_voxel:
 						t1 = mem32[tile + BrickTile.active_slots]
 						t1 += 1
 						mem32[tile + BrickTile.active_slots] = t1:32
-						a0 := r0
+						a2 = r0
 					end
 				else
 					t1 = mem16[t0 + BrickSlot.kind]
 					if t1 ~= SlotKind.VOXEL then
 						r0 = abi0.REGI_ERR_INVAL
-						a0 = 0
+						a2 = 0
 					end
 				end
 
-				if a0 ~= 0 then
+				if a2 ~= 0 then
 					// local idx = ((z&7)<<6) | ((y&7)<<3) | (x&7)
 					t0 = z
 					t0 &= 7
@@ -505,9 +505,9 @@ set_voxel:
 					t1 &= 7
 					t0 |= t1
 
-					t1 = mem8[a0 + t0]
+					t1 = mem8[a2 + t0]
 					a1 = mem64[stack + frame.col]
-					mem8[a0 + t0] = a1
+					mem8[a2 + t0] = a1
 
 					// Maintain voxel_count & occupied min/max bounds
 					if t1 == 0 then
@@ -693,14 +693,14 @@ set_sdf_f32:
 				t0 += tile
 				mem64[stack + frame.slot_p] = t0
 
-				a0 = mem64[t0 + BrickSlot.payload_ptr]
-				if a0 == 0 then
+				a2 = mem64[t0 + BrickSlot.payload_ptr]
+				if a2 == 0 then
 					a0 = tr
 					a0 += BrickTree.sbrick_pool
 					invoke slab.alloc
 					if r1 ~= 0 then
 						r0 = abi0.REGI_ERR_OOM
-						a0 = 0
+						a2 = 0
 					else
 						t0 = mem64[stack + frame.slot_p]
 						mem64[t0 + BrickSlot.payload_ptr] = r0
@@ -709,17 +709,17 @@ set_sdf_f32:
 						t1 = mem32[tile + BrickTile.active_slots]
 						t1 += 1
 						mem32[tile + BrickTile.active_slots] = t1:32
-						a0 := r0
+						a2 = r0
 					end
 				else
 					t1 = mem16[t0 + BrickSlot.kind]
 					if t1 ~= SlotKind.SDF then
 						r0 = abi0.REGI_ERR_INVAL
-						a0 = 0
+						a2 = 0
 					end
 				end
 
-				if a0 ~= 0 then
+				if a2 ~= 0 then
 					t0 = z
 					t0 &= 7
 					t0 <<= 6
@@ -732,7 +732,7 @@ set_sdf_f32:
 					t0 |= t1
 					t0 <<= 1                // u16 stride
 					t1 = mem64[stack + frame.f16_v]
-					mem16[a0 + t0] = t1
+					mem16[a2 + t0] = t1
 					r0 = abi0.REGI_OK
 				end
 			end

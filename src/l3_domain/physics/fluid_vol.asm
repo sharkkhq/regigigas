@@ -1359,6 +1359,7 @@ project:
 						a1 = t0
 						a2 = mem64[stack + frame.arr_bytes]
 						invoke mem.copy
+						t1 = mem64[g + FluidGrid.press_p]
 						mem64[stack + frame.p_cur] = t1
 					end
 

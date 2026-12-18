@@ -895,9 +895,9 @@ _mod_find_or_add_vert:
 					mem32[t0 + 16] = t1:32
 					break
 				end
-				a0 = mem64[t0 + 0]
-				a1 = mem64[stack + frame.key]
-				if a0 == a1 then
+				a2 = mem64[t0 + 0]
+				a3 = mem64[stack + frame.key]
+				if a2 == a3 then
 					a2 = mem32[t0 + 12]
 					if a2 == 1 then
 						a3 = mem64[stack + frame.opp]
