@@ -8,6 +8,7 @@
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
+import "l2_core/modeling_ops.asm" as cad_ops
 import "std/gfx/math3d_f64.asm" as m3d
 import "std/mem.asm" as mem
 import "std/os/vm.asm" as vm
@@ -2799,7 +2800,7 @@ _polylist_to_mesh:
 					invoke em.free
 					r0 = mem64[ctx + CsgCtx.err]
 				else
-					// Repair all T-junctions so the CSG output mesh is strictly watertight (WT=ok, NM=0, B=0)!
+					// Repair all T-junctions and split any non-manifold pinch vertices/creases so CSG output is strictly watertight (WT=ok, NM=0, B=0)!
 					a0 = mp
 					invoke _mesh_repair_tjunctions
 					if r0 <s 0 then
@@ -2808,7 +2809,16 @@ _polylist_to_mesh:
 						invoke em.free
 						r0 = mem64[ctx + CsgCtx.err]
 					else
-						r0 = abi0.REGI_OK
+						a0 = mp
+						invoke cad_ops.split_nonmanifold
+						if r0 <s 0 then
+							mem64[ctx + CsgCtx.err] = r0
+							a0 = mp
+							invoke em.free
+							r0 = mem64[ctx + CsgCtx.err]
+						else
+							r0 = abi0.REGI_OK
+						end
 					end
 				end
 			end
@@ -2832,10 +2842,10 @@ _mesh_repair_tjunctions:
 			t0 = 0
 			mem64[stack + frame.splits] = t0
 
-			// Up to 8 repair passes (handles chains of collinear T-junctions on multi-hole plates)
+			// Up to 32 repair passes (handles chains of collinear T-junctions on multi-hole plates / cylinders)
 			t1 = 0
 			mem64[stack + frame.pass_s] = t1
-			while t1 <u 8 do
+			while t1 <u 32 do
 				k = 0                   // splits in this pass
 				t0 = 0
 				mem64[stack + frame.ti] = t0

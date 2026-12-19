@@ -21,6 +21,7 @@ import "l2_core/f64_ops.asm" as fm
 import "l2_core/store.asm" as store
 import "l2_core/edit_mesh.asm" as em
 import "l2_core/csg.asm" as csg
+import "l2_core/modeling_ops.asm" as cad_ops
 import "l2_core/brick_tree.asm" as bt
 import "l3_domain/tape_verify.asm" as tv
 import "l3_domain/sdf/field.asm" as sdf
@@ -106,6 +107,8 @@ FN_MIN              = 0x89
 FN_MAX              = 0x8A
 FN_POW              = 0x8B
 FN_CLAMP            = 0x8C
+FN_LERP             = 0x8D
+FN_EASE             = 0x8E
 FN_MACRO            = 0x90
 FN_NEG_BIT          = 0x40
 EVAL_MAX_MACRO_ARGS = 8
@@ -168,7 +171,7 @@ struct EvalSceneMeta, layout=c
 	light_pos:    u64[3]                    // +80..103 f64[3] meters
 	light_rgb:    u64[3]                    // +104..127 f64[3] linear RGB
 	light_radius: u64                       // +128..135 f64 meters
-	_pad_ov:      u64                       // +136..143
+	_pad:         u64                       // +136..143 PtSceneOverrides.post_flags
 	// Persistent Rig + Keyframe Animation + Sequencer Timeline (+144..)
 	bone_count:   u32                       // +144  0..16
 	key_count:    u32                       // +148  0..32
@@ -186,6 +189,7 @@ assert EvalSceneMeta.cam_fov_deg == 72
 assert EvalSceneMeta.light_pos == 80
 assert EvalSceneMeta.light_rgb == 104
 assert EvalSceneMeta.light_radius == 128
+assert EvalSceneMeta._pad == 136
 assert EvalSceneMeta.bone_count == 144
 assert EvalSceneMeta.bones == 160
 assert EvalSceneMeta.keys == 4384
@@ -355,7 +359,7 @@ contract run_script
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 7680
+	stack_max 8448
 	stack_net 0
 end
 
@@ -419,7 +423,7 @@ contract _eval_csg_op
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile, flags
-	stack_max 6528
+	stack_max 7168
 	stack_net 0
 end
 
@@ -507,7 +511,15 @@ contract _eval_pipe_op_non_csg
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile, flags
-	stack_max 5568
+	stack_max 6144
+	stack_net 0
+end
+
+contract _eval_pipe_op_non_csg_base
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile, flags
+	stack_max 5632
 	stack_net 0
 end
 
@@ -515,7 +527,7 @@ contract _eval_tool_mesh
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile, flags
-	stack_max 5952
+	stack_max 6464
 	stack_net 0
 end
 
@@ -523,7 +535,7 @@ contract _eval_full_pipe
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile, flags
-	stack_max 6912
+	stack_max 7552
 	stack_net 0
 end
 
@@ -735,6 +747,68 @@ contract _eval_swirl_op
 	stack_net 0
 end
 
+// CAD primitives & modifier helpers
+contract _resolve_cad_kwarg
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+
+contract _cad_bevel_sel
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+
+// _eval_make_terrain_prim(arg0=*EvalSession, arg1=*EvalCur, arg2=*EditMesh mp) -> (ret0=status, ret1=ekind)
+contract _eval_make_terrain_prim
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile, flags
+	stack_max 2048
+	stack_net 0
+end
+
+// _eval_make_ico_prim(arg0=*EvalSession, arg1=*EvalCur, arg2=*EditMesh mp) -> (ret0=status, ret1=ekind)
+contract _eval_make_ico_prim
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile, flags
+	stack_max 2048
+	stack_net 0
+end
+
+// _eval_make_arc_tube_prim(arg0=*EvalSession, arg1=*EvalCur, arg2=*EditMesh mp) -> (ret0=status, ret1=ekind)
+contract _eval_make_arc_tube_prim
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile, flags
+	stack_max 2048
+	stack_net 0
+end
+
+// _eval_op_solidify(arg0=*EvalSession, arg1=*EvalCur, arg2=*EditMesh mp) -> (ret0=status, ret1=ekind)
+contract _eval_op_solidify
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile, flags
+	stack_max 2048
+	stack_net 0
+end
+
+// _eval_op_radial(arg0=*EvalSession, arg1=*EvalCur, arg2=*EditMesh mp) -> (ret0=status, ret1=ekind)
+contract _eval_op_radial
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile, flags
+	stack_max 2048
+	stack_net 0
+end
+
 // Internal helpers
 contract _cur_skip_ws
 	inputs    abi.arg0
@@ -814,6 +888,8 @@ s_kw_min:        byte "min"
 s_kw_max:        byte "max"
 s_kw_clamp:      byte "clamp"
 s_kw_pow:        byte "pow"
+s_kw_lerp:       byte "lerp"
+s_kw_ease:       byte "ease"
 s_kw_observe:    byte "observe"
 s_kw_lint:       byte "lint"
 s_kw_clearance:  byte "clearance"
@@ -824,6 +900,9 @@ s_kw_cyl:        byte "cyl"
 s_kw_cone:       byte "cone"
 s_kw_sphere:     byte "sphere"
 s_kw_plane:      byte "plane"
+s_kw_terrain:    byte "terrain"
+s_kw_icosphere:  byte "icosphere"
+s_kw_arc_tube:   byte "arc_tube"
 s_kw_torus:      byte "torus"
 s_kw_ellipsoid:  byte "ellipsoid"
 s_kw_helix:      byte "helix"
@@ -897,6 +976,28 @@ s_kw_roughness:     byte "roughness"
 s_kw_alpha:         byte "alpha"
 s_kw_color:         byte "color"
 s_kw_axis:          byte "axis"
+s_kw_count:         byte "count"
+s_kw_res:           byte "res"
+s_kw_seed:          byte "seed"
+s_kw_octaves:       byte "octaves"
+s_kw_falloff:       byte "falloff"
+s_kw_subdiv:        byte "subdiv"
+s_kw_arc_seg:       byte "arc_seg"
+s_kw_sx:            byte "sx"
+s_kw_sy:            byte "sy"
+s_kw_flat_x:        byte "flat_x"
+s_kw_flat_y:        byte "flat_y"
+s_kw_flat_r:        byte "flat_r"
+s_kw_ridged:        byte "ridged"
+s_kw_r:             byte "r"
+s_kw_top:           byte "top"
+s_kw_bottom:        byte "bottom"
+s_kw_side:          byte "side"
+s_kw_sharp:         byte "sharp"
+s_kw_all:           byte "all"
+s_kw_axis_x:        byte "x"
+s_kw_axis_y:        byte "y"
+s_kw_axis_z:        byte "z"
 s_kw_load:          byte "load"
 s_kw_tex:           byte "tex"
 s_kw_anim:          byte "anim"
@@ -918,6 +1019,8 @@ s_kw_cut:        byte "cut"
 s_kw_union:      byte "union"
 s_kw_intersect:  byte "intersect"
 s_kw_bevel:      byte "bevel"
+s_kw_solidify:   byte "solidify"
+s_kw_radial:     byte "radial"
 s_kw_shell:      byte "shell"
 s_kw_mat:        byte "mat"
 s_kw_intent:     byte "mesh_intent"
@@ -929,6 +1032,13 @@ s_kw_general:    byte "general"
 s_kw_camera:          byte "camera"
 s_kw_light:           byte "light"
 s_kw_comp:            byte "comp"
+s_kw_world:           byte "world"
+s_kw_sky:             byte "sky"
+s_kw_bloom:           byte "bloom"
+s_kw_lens:            byte "lens"
+s_kw_firefly:         byte "firefly"
+s_kw_true:            byte "true"
+s_kw_false:           byte "false"
 s_kw_seq_strip:       byte "seq.strip"
 s_kw_rig_bone:        byte "rig.bone"
 s_kw_rig_key:         byte "rig.key"
@@ -3927,8 +4037,28 @@ _lookup_math_fn:
 																r0 = FN_CLAMP
 																r1 = 3
 															else
-																r0 = 0
-																r1 = 0
+																a0 = p
+																a1 = l
+																addr @a2, s_kw_lerp
+																a3 = 4
+																invoke _span_eq_lit
+																if r0 ~= 0 then
+																	r0 = FN_LERP
+																	r1 = 3
+																else
+																	a0 = p
+																	a1 = l
+																	addr @a2, s_kw_ease
+																	a3 = 4
+																	invoke _span_eq_lit
+																	if r0 ~= 0 then
+																		r0 = FN_EASE
+																		r1 = 1
+																	else
+																		r0 = 0
+																		r1 = 0
+																	end
+																end
 															end
 														end
 													end
@@ -3953,8 +4083,8 @@ _eval_math_fn:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		frame save abi.lr, abi.s0, align 16
-			let op @ abi.s0
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			let op @ abi.s0, tv @ abi.s1
 			op = a0
 			t0 = op
 			movi @t1, 0xBF
@@ -3987,6 +4117,26 @@ _eval_math_fn:
 					invoke fm.max
 				when FN_POW then
 					invoke fb.pow
+				when FN_LERP then
+					invoke fb.lerp
+				when FN_EASE then
+					// clamp t to [0,1], then cubic smoothstep t*t*(3 - 2*t)
+					a1 = 0
+					movi @a2, 0x3FF0000000000000
+					invoke fb.clamp
+					tv = r0
+					a0 = tv
+					movi @a1, 0x4000000000000000    // 2.0
+					invoke fm.mul
+					a1 = r0
+					movi @a0, 0x4008000000000000    // 3.0
+					invoke fm.sub
+					a1 = r0
+					a0 = tv
+					invoke fm.mul
+					a1 = tv
+					a0 := r0
+					invoke fm.mul
 				else
 					invoke fb.clamp
 			end
@@ -4629,6 +4779,10 @@ _eval_expr:
 										// Math function reduction! Verify arity against arg_stk[pdepth]
 										if a0 == FN_CLAMP then
 											a2 = 3
+										elseif a0 == FN_LERP then
+											a2 = 3
+										elseif a0 == FN_EASE then
+											a2 = 1
 										elseif a0 >=u FN_ATAN2 then
 											a2 = 2
 										else
@@ -4672,6 +4826,13 @@ _eval_expr:
 													a3 = mem8[a4 + 2]
 												end
 											end
+										elseif a0 == FN_LERP then
+											a3 = mem8[a4 + 0]
+											if a3 == UNIT_NONE then
+												a3 = mem8[a4 + 1]
+											end
+										elseif a0 == FN_EASE then
+											a3 = UNIT_NONE
 										end
 										mem64[stack + frame.res_uk] = a3
 
@@ -7677,7 +7838,34 @@ _classify_prim:
 																												if r0 ~= 0 then
 																													r0 = 25
 																												else
-																													r0 = -1
+																													a0 = p
+																													a1 = l
+																													addr @a2, s_kw_terrain
+																													a3 = 7
+																													invoke _span_eq_lit
+																													if r0 ~= 0 then
+																														r0 = 26
+																													else
+																														a0 = p
+																														a1 = l
+																														addr @a2, s_kw_icosphere
+																														a3 = 9
+																														invoke _span_eq_lit
+																														if r0 ~= 0 then
+																															r0 = 27
+																														else
+																															a0 = p
+																															a1 = l
+																															addr @a2, s_kw_arc_tube
+																															a3 = 8
+																															invoke _span_eq_lit
+																															if r0 ~= 0 then
+																																r0 = 28
+																															else
+																																r0 = -1
+																															end
+																														end
+																													end
 																												end
 																											end
 																										end
@@ -7702,6 +7890,427 @@ _classify_prim:
 							end
 						end
 					end
+				end
+			end
+		end
+		ret
+	end
+
+// _resolve_cad_kwarg(arg0=prim_id, arg1=key_p, arg2=key_l) -> ret0=slot or -1
+align 4
+_resolve_cad_kwarg:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			let pid @ abi.s0, kp @ abi.s1, kl @ abi.s2
+			pid = a0
+			kp = a1
+			kl = a2
+			r0 = -1
+			match pid
+				when 26 then
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_sx
+						a3 = 2
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 0
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_sy
+						a3 = 2
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 1
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_height
+						a3 = 6
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 2
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_res
+						a3 = 3
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 3
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_scale
+						a3 = 5
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 4
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_seed
+						a3 = 4
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 5
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_octaves
+						a3 = 7
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 6
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_falloff
+						a3 = 7
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 7
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_flat_x
+						a3 = 6
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 8
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_flat_y
+						a3 = 6
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 9
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_flat_r
+						a3 = 6
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 10
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_ridged
+						a3 = 6
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 11
+						else
+							r0 = -1
+						end
+					end
+				when 27 then
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_r
+						a3 = 1
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 0
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_radius
+						a3 = 6
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 0
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_subdiv
+						a3 = 6
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 1
+						else
+							r0 = -1
+						end
+					end
+				when 28 then
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_r
+						a3 = 1
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 0
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_radius
+						a3 = 6
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 0
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_bend
+						a3 = 4
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 1
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_deg
+						a3 = 3
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 2
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_seg
+						a3 = 3
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 3
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_segments
+						a3 = 8
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 3
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_arc_seg
+						a3 = 7
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 4
+						else
+							r0 = -1
+						end
+					end
+				when 29 then
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_count
+						a3 = 5
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 0
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_deg
+						a3 = 3
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 1
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_axis
+						a3 = 4
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 2
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_r
+						a3 = 1
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 3
+						else
+							r0 = -1
+						end
+					end
+					if r0 <s 0 then
+						a0 = kp
+						a1 = kl
+						addr @a2, s_kw_radius
+						a3 = 6
+						invoke _span_eq_lit
+						if r0 ~= 0 then
+							r0 = 3
+						else
+							r0 = -1
+						end
+					end
+			end
+		end
+		ret
+	end
+
+// _cad_bevel_sel(arg0=ptr, arg1=len) -> ret0=selector (0..7) or -1
+align 4
+_cad_bevel_sel:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			let selp @ abi.s0, sell @ abi.s1
+			selp = a0
+			sell = a1
+			r0 = -1
+			if r0 <s 0 then
+				a0 = selp
+				a1 = sell
+				addr @a2, s_kw_all
+				a3 = 3
+				invoke _span_eq_lit
+				if r0 ~= 0 then
+					r0 = 0
+				else
+					r0 = -1
+				end
+			end
+			if r0 <s 0 then
+				a0 = selp
+				a1 = sell
+				addr @a2, s_kw_top
+				a3 = 3
+				invoke _span_eq_lit
+				if r0 ~= 0 then
+					r0 = 2
+				else
+					r0 = -1
+				end
+			end
+			if r0 <s 0 then
+				a0 = selp
+				a1 = sell
+				addr @a2, s_kw_bottom
+				a3 = 6
+				invoke _span_eq_lit
+				if r0 ~= 0 then
+					r0 = 3
+				else
+					r0 = -1
+				end
+			end
+			if r0 <s 0 then
+				a0 = selp
+				a1 = sell
+				addr @a2, s_kw_side
+				a3 = 4
+				invoke _span_eq_lit
+				if r0 ~= 0 then
+					r0 = 1
+				else
+					r0 = -1
+				end
+			end
+			if r0 <s 0 then
+				a0 = selp
+				a1 = sell
+				addr @a2, s_kw_sharp
+				a3 = 5
+				invoke _span_eq_lit
+				if r0 ~= 0 then
+					r0 = 6
+				else
+					r0 = -1
 				end
 			end
 		end
@@ -10538,6 +11147,30 @@ _eval_prim_or_ident:
 								invoke _eval_make_fluid_sim
 								mem64[stack + frame.status] = r0
 								mem64[stack + frame.ekind] = r1
+							elseif r0 == 26 then
+								// terrain(sx, sy, height [, res:32, scale:1, seed:42, octaves:4, falloff:0])
+								a0 = sess
+								a1 = curp
+								a2 = mp
+								invoke _eval_make_terrain_prim
+								mem64[stack + frame.status] = r0
+								mem64[stack + frame.ekind] = r1
+							elseif r0 == 27 then
+								// icosphere(r [, subdiv:2])
+								a0 = sess
+								a1 = curp
+								a2 = mp
+								invoke _eval_make_ico_prim
+								mem64[stack + frame.status] = r0
+								mem64[stack + frame.ekind] = r1
+							elseif r0 == 28 then
+								// arc_tube(r [, bend:R, deg:90, seg:12, arc_seg:16])
+								a0 = sess
+								a1 = curp
+								a2 = mp
+								invoke _eval_make_arc_tube_prim
+								mem64[stack + frame.status] = r0
+								mem64[stack + frame.ekind] = r1
 							elseif r0 == 17 then
 								// revolve([(r0,z0), (r1,z1), ...][, seg:N])
 								a0 = sess
@@ -11152,7 +11785,76 @@ _eval_pipe_op_non_csg:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_mesh: u8[96], kw_p: u64, kw_l: u64, arg_v0: u64, arg_v1: u64, arg_v2: u64, arg_cnt: u64, tmp_a: u64, tmp_b: u64, status: i64, ekind: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(kwsp: u64, kwp: u64, kwl: u64, st: i64, ek: u64), align 16
+			let sess @ abi.s0, tx @ abi.s1, curp @ abi.s2, mp @ abi.s3, intentp @ abi.s4
+			sess = a0
+			tx = a1
+			curp = a2
+			mp = a3
+			intentp = a4
+			mem64[stack + frame.kwsp] = a5
+			t0 = mem64[a5 + 0]
+			mem64[stack + frame.kwp] = t0
+			t0 = mem64[a5 + 8]
+			mem64[stack + frame.kwl] = t0
+			t0 = 0
+			mem64[stack + frame.st] = t0
+			mem64[stack + frame.ek] = t0
+
+			// 0. solidify(thickness)
+			a0 = mem64[stack + frame.kwp]
+			a1 = mem64[stack + frame.kwl]
+			addr @a2, s_kw_solidify
+			a3 = 8
+			invoke _span_eq_lit
+			if r0 ~= 0 then
+				a0 = sess
+				a1 = curp
+				a2 = mp
+				invoke _eval_op_solidify
+				mem64[stack + frame.st] = r0
+				mem64[stack + frame.ek] = r1
+			else
+				// 0b. radial(count [, deg:360, axis:z])
+				a0 = mem64[stack + frame.kwp]
+				a1 = mem64[stack + frame.kwl]
+				addr @a2, s_kw_radial
+				a3 = 6
+				invoke _span_eq_lit
+				if r0 ~= 0 then
+					a0 = sess
+					a1 = curp
+					a2 = mp
+					invoke _eval_op_radial
+					mem64[stack + frame.st] = r0
+					mem64[stack + frame.ek] = r1
+				else
+					a0 = sess
+					a1 = tx
+					a2 = curp
+					a3 = mp
+					a4 = intentp
+					a5 = mem64[stack + frame.kwsp]
+					invoke _eval_pipe_op_non_csg_base
+					mem64[stack + frame.st] = r0
+					mem64[stack + frame.ek] = r1
+				end
+			end
+			r0 = mem64[stack + frame.st]
+			r1 = mem64[stack + frame.ek]
+		end
+		ret
+	end
+
+// _eval_pipe_op_non_csg_base: full legacy non-CSG modifier chain (bevel/shell/mirror/...)
+align 4
+_eval_pipe_op_non_csg_base:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_mesh: u8[96], kw_p: u64, kw_l: u64, arg_v0: u64, arg_v1: u64, arg_v2: u64, arg_cnt: u64, tmp_a: u64, tmp_b: u64, status: i64, ekind: u64, bev_desc: u8[16], sel_p: u64, sel_l: u64), align 16
 			let sess @ abi.s0, tx @ abi.s1, curp @ abi.s2, mp @ abi.s3, intentp @ abi.s4
 			sess = a0
 			tx = a1
@@ -11174,32 +11876,214 @@ _eval_pipe_op_non_csg:
 			a3 = 5
 			invoke _span_eq_lit
 			if r0 ~= 0 then
-				a0 = sess
-				a1 = curp
-				invoke _eval_expr_len
-				if r1 ~= 0 then
-					mem64[stack + frame.status] = r1
-					t0 = abi0.REGI_ERR_INVAL
-					if r1 == t0 then
-						t0 = 1
-						mem64[stack + frame.ekind] = t0
+				// Detect optional semantic selector: bevel(top|bottom|side|sharp|all, w [, seg:N])
+				t0 = mem64[curp + EvalCur.pos]
+				mem64[stack + frame.tmp_a] = t0
+				a0 = curp
+				invoke _cur_skip_ws
+				t0 = 0
+				mem64[stack + frame.sel_l] = t0
+				t0 = mem64[curp + EvalCur.pos]
+				t1 = mem64[curp + EvalCur.len]
+				a1 = 0
+				if t0 <u t1 then
+					a0 = mem64[curp + EvalCur.src]
+					a1 = mem8[a0 + t0]
+				end
+				if a1 == '"' then
+					a0 = curp
+					invoke _cur_scan_str
+					mem64[stack + frame.sel_p] = r0
+					mem64[stack + frame.sel_l] = r1
+				elseif a1 ~= 0 then
+					a0 = curp
+					invoke _cur_scan_ident
+					mem64[stack + frame.sel_p] = r0
+					mem64[stack + frame.sel_l] = r1
+				end
+				t0 = 0
+				mem64[stack + frame.arg_v0] = t0
+				t0 = mem64[stack + frame.sel_l]
+				if t0 >u 0 then
+					a0 = mem64[stack + frame.sel_p]
+					a1 = t0
+					invoke _cad_bevel_sel
+					if r0 >=s 0 then
+						mem64[stack + frame.arg_v1] = r0
+						a0 = curp
+						invoke _cur_skip_ws
+						t0 = mem64[curp + EvalCur.pos]
+						t1 = mem64[curp + EvalCur.len]
+						a1 = 0
+						if t0 <u t1 then
+							a0 = mem64[curp + EvalCur.src]
+							a1 = mem8[a0 + t0]
+						end
+						if a1 == ',' then
+							t0 = 1
+							mem64[stack + frame.arg_v0] = t0
+						end
+					end
+				end
+				t0 = mem64[stack + frame.arg_v0]
+				if t0 ~= 0 then
+					// Semantic selected bevel via cad_ops.mesh_bevel_selected
+					addr_stack @a0, frame.bev_desc
+					t0 = mem64[stack + frame.arg_v1]
+					mem32[a0 + cad_ops.BevelSelDesc.selector] = t0:32
+					t0 = 1
+					mem32[a0 + cad_ops.BevelSelDesc.segs] = t0:32
+					a0 = curp
+					a1 = ','
+					invoke _cur_consume_char
+					if r0 == 0 then
+						t0 = abi0.REGI_ERR_PARSE
+						mem64[stack + frame.status] = t0
+					else
+						a0 = sess
+						a1 = curp
+						invoke _eval_expr_len
+						if r1 ~= 0 then
+							mem64[stack + frame.status] = r1
+							t0 = abi0.REGI_ERR_INVAL
+							if r1 == t0 then
+								t0 = 1
+								mem64[stack + frame.ekind] = t0
+							end
+						else
+							addr_stack @a1, frame.bev_desc
+							mem64[a1 + cad_ops.BevelSelDesc.width] = r0
+							a0 = curp
+							invoke _cur_skip_ws
+							t0 = mem64[curp + EvalCur.pos]
+							t1 = mem64[curp + EvalCur.len]
+							a1 = 0
+							if t0 <u t1 then
+								a0 = mem64[curp + EvalCur.src]
+								a1 = mem8[a0 + t0]
+							end
+							if a1 == ',' then
+								a0 = curp
+								a1 = ','
+								invoke _cur_consume_char
+								a0 = curp
+								invoke _cur_skip_ws
+								a0 = curp
+								invoke _cur_scan_ident
+								if r1 == 0 then
+									t0 = abi0.REGI_ERR_PARSE
+									mem64[stack + frame.status] = t0
+								else
+									mem64[stack + frame.sel_p] = r0
+									mem64[stack + frame.sel_l] = r1
+									a0 := r0
+									a1 := r1
+									addr @a2, s_kw_seg
+									a3 = 3
+									invoke _span_eq_lit
+									if r0 == 0 then
+										a0 = mem64[stack + frame.sel_p]
+										a1 = mem64[stack + frame.sel_l]
+										addr @a2, s_kw_segments
+										a3 = 8
+										invoke _span_eq_lit
+									end
+									if r0 == 0 then
+										t0 = abi0.REGI_ERR_PARSE
+										mem64[stack + frame.status] = t0
+									else
+										a0 = curp
+										a1 = ':'
+										invoke _cur_consume_char
+										if r0 == 0 then
+											t0 = abi0.REGI_ERR_PARSE
+											mem64[stack + frame.status] = t0
+										else
+											a0 = sess
+											a1 = curp
+											invoke _eval_expr_dimless
+											if r1 ~= 0 then
+												mem64[stack + frame.status] = r1
+											else
+												t0 = r0
+												movi @t1, 0x7FF0000000000000
+												t0 &= t1
+												if t0 == t1 then
+													t0 = abi0.REGI_ERR_INVAL
+													mem64[stack + frame.status] = t0
+												else
+													a0 := r0
+													invoke fm.to_i64_trunc
+													movi @t1, 0xFFFFFFFF
+													if r0 <s 1 then
+														t0 = abi0.REGI_ERR_INVAL
+														mem64[stack + frame.status] = t0
+													elseif r0 >u t1 then
+														t0 = abi0.REGI_ERR_INVAL
+														mem64[stack + frame.status] = t0
+													else
+														addr_stack @a1, frame.bev_desc
+														t0 = r0
+														mem32[a1 + cad_ops.BevelSelDesc.segs] = t0:32
+													end
+												end
+											end
+										end
+									end
+								end
+							end
+							t0 = mem64[stack + frame.status]
+							if t0 == 0 then
+								a0 = mp
+								addr_stack @a1, frame.bev_desc
+								addr_stack @a2, frame.tmp_mesh
+								invoke cad_ops.mesh_bevel_selected
+								if r0 ~= abi0.REGI_OK then
+									mem64[stack + frame.status] = r0
+									t0 = 2
+									mem64[stack + frame.ekind] = t0
+								else
+									a0 = mp
+									invoke em.free
+									a0 = mp
+									addr_stack @a1, frame.tmp_mesh
+									a2 = abi0.EditMesh.SIZE
+									invoke mem.copy
+								end
+							end
+						end
 					end
 				else
-					a1 = r0
-					a0 = mp
-					addr_stack @a2, frame.tmp_mesh
-					invoke csg.bevel
-					if r0 ~= abi0.REGI_OK then
-						mem64[stack + frame.status] = r0
-						t0 = 2
-						mem64[stack + frame.ekind] = t0
+					// Bare numeric bevel(w) -> unchanged csg.bevel
+					t0 = mem64[stack + frame.tmp_a]
+					mem64[curp + EvalCur.pos] = t0
+					a0 = sess
+					a1 = curp
+					invoke _eval_expr_len
+					if r1 ~= 0 then
+						mem64[stack + frame.status] = r1
+						t0 = abi0.REGI_ERR_INVAL
+						if r1 == t0 then
+							t0 = 1
+							mem64[stack + frame.ekind] = t0
+						end
 					else
+						a1 = r0
 						a0 = mp
-						invoke em.free
-						a0 = mp
-						addr_stack @a1, frame.tmp_mesh
-						a2 = abi0.EditMesh.SIZE
-						invoke mem.copy
+						addr_stack @a2, frame.tmp_mesh
+						invoke csg.bevel
+						if r0 ~= abi0.REGI_OK then
+							mem64[stack + frame.status] = r0
+							t0 = 2
+							mem64[stack + frame.ekind] = t0
+						else
+							a0 = mp
+							invoke em.free
+							a0 = mp
+							addr_stack @a1, frame.tmp_mesh
+							a2 = abi0.EditMesh.SIZE
+							invoke mem.copy
+						end
 					end
 				end
 			else
@@ -15388,6 +16272,16 @@ _eval_try_scene_stmt:
 									if r0 ~= 0 then
 										t0 = 7
 										mem64[stack + frame.kind] = t0
+									else
+										a0 = mem64[stack + frame.lhs_p]
+										a1 = mem64[stack + frame.lhs_l]
+										addr @a2, s_kw_world
+										a3 = 5
+										invoke _span_eq_lit
+										if r0 ~= 0 then
+											t0 = 8
+											mem64[stack + frame.kind] = t0
+										end
 									end
 								end
 							end
@@ -16346,8 +17240,8 @@ _eval_try_scene_stmt:
 								end
 							end
 
-						else
-							// ---- 7: rig.constrain(bone_idx, "limit_rot"|"copy_loc"|"track_to", ...) ----
+						when 7 then
+							// ---- rig.constrain(bone_idx, "limit_rot"|"copy_loc"|"track_to", ...) ----
 							a0 = sess
 							a1 = curp
 							invoke _eval_expr_dimless
@@ -16721,12 +17615,1307 @@ _eval_try_scene_stmt:
 									invoke rig.armature_eval_fk
 								end
 							end
+						when 8 then
+							// ---- world([sky:1][, bloom:1][, lens:1][, firefly:1]) ----
+							t0 = 60
+							mem64[stack + frame.vals + 0] = t0
+							a0 = curp
+							invoke _cur_skip_ws
+							t0 = mem64[curp + EvalCur.pos]
+							t1 = mem64[curp + EvalCur.len]
+							if t0 >=u t1 then
+								t0 = abi0.REGI_ERR_PARSE
+								mem64[stack + frame.status] = t0
+							else
+								a0 = mem64[curp + EvalCur.src]
+								t1 = mem8[a0 + t0]
+								if t1 == ')' then
+									t0 += 1
+									mem64[curp + EvalCur.pos] = t0
+								else
+									repeat
+										a0 = curp
+										invoke _cur_skip_ws
+										a0 = curp
+										invoke _cur_scan_ident
+										if r1 == 0 then
+											t0 = abi0.REGI_ERR_PARSE
+											mem64[stack + frame.status] = t0
+											break
+										end
+										mem64[stack + frame.str_p] = r0
+										mem64[stack + frame.str_l] = r1
+										t0 = 0
+										mem64[stack + frame.vals + 8] = t0
+										a0 := r0
+										a1 := r1
+										addr @a2, s_kw_sky
+										a3 = 3
+										invoke _span_eq_lit
+										if r0 ~= 0 then
+											t0 = 32
+											mem64[stack + frame.vals + 8] = t0
+										else
+											a0 = mem64[stack + frame.str_p]
+											a1 = mem64[stack + frame.str_l]
+											addr @a2, s_kw_bloom
+											a3 = 5
+											invoke _span_eq_lit
+											if r0 ~= 0 then
+												t0 = 8
+												mem64[stack + frame.vals + 8] = t0
+											else
+												a0 = mem64[stack + frame.str_p]
+												a1 = mem64[stack + frame.str_l]
+												addr @a2, s_kw_lens
+												a3 = 4
+												invoke _span_eq_lit
+												if r0 ~= 0 then
+													t0 = 16
+													mem64[stack + frame.vals + 8] = t0
+												else
+													a0 = mem64[stack + frame.str_p]
+													a1 = mem64[stack + frame.str_l]
+													addr @a2, s_kw_firefly
+													a3 = 7
+													invoke _span_eq_lit
+													if r0 ~= 0 then
+														t0 = 4
+														mem64[stack + frame.vals + 8] = t0
+													end
+												end
+											end
+										end
+										t0 = mem64[stack + frame.vals + 8]
+										if t0 == 0 then
+											t0 = abi0.REGI_ERR_PARSE
+											mem64[stack + frame.status] = t0
+											break
+										end
+										a0 = curp
+										a1 = ':'
+										invoke _cur_consume_char
+										if r0 == 0 then
+											t0 = abi0.REGI_ERR_PARSE
+											mem64[stack + frame.status] = t0
+											break
+										end
+										a0 = curp
+										invoke _cur_skip_ws
+										t0 = mem64[curp + EvalCur.pos]
+										mem64[stack + frame.vals + 16] = t0
+										t0 = 0
+										mem64[stack + frame.vals + 32] = t0
+										a0 = curp
+										invoke _cur_scan_ident
+										if r1 >u 0 then
+											mem64[stack + frame.str_p] = r0
+											mem64[stack + frame.str_l] = r1
+											a0 := r0
+											a1 := r1
+											addr @a2, s_kw_true
+											a3 = 4
+											invoke _span_eq_lit
+											if r0 ~= 0 then
+												t0 = 1
+												mem64[stack + frame.vals + 24] = t0
+												mem64[stack + frame.vals + 32] = t0
+											else
+												a0 = mem64[stack + frame.str_p]
+												a1 = mem64[stack + frame.str_l]
+												addr @a2, s_kw_false
+												a3 = 5
+												invoke _span_eq_lit
+												if r0 ~= 0 then
+													t0 = 0
+													mem64[stack + frame.vals + 24] = t0
+													t0 = 1
+													mem64[stack + frame.vals + 32] = t0
+												end
+											end
+										end
+										t0 = mem64[stack + frame.vals + 32]
+										if t0 == 0 then
+											t0 = mem64[stack + frame.vals + 16]
+											mem64[curp + EvalCur.pos] = t0
+											a0 = sess
+											a1 = curp
+											invoke _eval_expr_dimless
+											if r1 ~= 0 then
+												mem64[stack + frame.status] = r1
+												break
+											end
+											t0 = r0
+											movi @t1, 0x7FF0000000000000
+											t0 &= t1
+											if t0 == t1 then
+												t0 = abi0.REGI_ERR_INVAL
+												mem64[stack + frame.status] = t0
+												break
+											end
+											a0 := r0
+											invoke fm.to_i64_trunc
+											mem64[stack + frame.vals + 24] = r0
+										end
+										t0 = mem64[stack + frame.vals + 0]
+										t1 = mem64[stack + frame.vals + 8]
+										a0 = mem64[stack + frame.vals + 24]
+										if a0 ~= 0 then
+											t0 |= t1
+										else
+											movi @a0, 0xFFFFFFFFFFFFFFFF
+											t1 ^= a0
+											t0 &= t1
+										end
+										mem64[stack + frame.vals + 0] = t0
+										a0 = curp
+										invoke _cur_skip_ws
+										t0 = mem64[curp + EvalCur.pos]
+										t1 = mem64[curp + EvalCur.len]
+										if t0 >=u t1 then
+											t0 = abi0.REGI_ERR_PARSE
+											mem64[stack + frame.status] = t0
+											break
+										end
+										a0 = mem64[curp + EvalCur.src]
+										a1 = mem8[a0 + t0]
+										if a1 == ')' then
+											t0 += 1
+											mem64[curp + EvalCur.pos] = t0
+											break
+										end
+										if a1 ~= ',' then
+											t0 = abi0.REGI_ERR_PARSE
+											mem64[stack + frame.status] = t0
+											break
+										end
+										t0 += 1
+										mem64[curp + EvalCur.pos] = t0
+									until curp == 0
+								end
+							end
+							t0 = mem64[stack + frame.status]
+							if t0 == 0 then
+								t0 = mem64[stack + frame.vals + 0]
+								mem64[meta + EvalSceneMeta._pad] = t0
+							end
+
 					end
 				end
 
 				r0 = 1
 				r1 = mem64[stack + frame.status]
 			end
+		end
+		ret
+	end
+
+// _eval_make_terrain_prim(arg0=*EvalSession, arg1=*EvalCur, arg2=*EditMesh mp) -> (ret0=status, ret1=ekind)
+align 4
+_eval_make_terrain_prim:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(desc: u8[80], key_p: u64, key_l: u64, slot: u64, pos_idx: u64, status: i64, ekind: u64, tmp_a: u64), align 16
+			let sess @ abi.s0, curp @ abi.s1, mp @ abi.s2
+			sess = a0
+			curp = a1
+			mp = a2
+			t0 = 0
+			mem64[stack + frame.status] = t0
+			mem64[stack + frame.ekind] = t0
+			mem64[stack + frame.pos_idx] = t0
+
+			addr_stack @a0, frame.desc
+			a1 = 80
+			invoke mem.zero
+			addr_stack @a0, frame.desc
+			// Defaults: res=32, scale=1.0, seed=42, octaves=4, falloff=0, flats=0, ridged=0
+			movi @t0, 0x3FF0000000000000
+			mem64[a0 + cad_ops.TerrainDesc.scale] = t0
+			t0 = 32
+			mem32[a0 + cad_ops.TerrainDesc.res] = t0:32
+			t0 = 42
+			mem32[a0 + cad_ops.TerrainDesc.seed] = t0:32
+			t0 = 4
+			mem32[a0 + cad_ops.TerrainDesc.octaves] = t0:32
+
+			a0 = curp
+			invoke _cur_skip_ws
+			t0 = mem64[curp + EvalCur.pos]
+			t1 = mem64[curp + EvalCur.len]
+			if t0 >=u t1 then
+				t0 = abi0.REGI_ERR_PARSE
+				mem64[stack + frame.status] = t0
+			else
+				a0 = mem64[curp + EvalCur.src]
+				t1 = mem8[a0 + t0]
+				if t1 == ')' then
+					t0 += 1
+					mem64[curp + EvalCur.pos] = t0
+				else
+					repeat
+						// Optional named key: ident ':'
+						a0 = curp
+						invoke _cur_skip_ws
+						t0 = mem64[curp + EvalCur.pos]
+						mem64[stack + frame.tmp_a] = t0
+						t0 = 0
+						mem64[stack + frame.key_l] = t0
+						a0 = curp
+						invoke _cur_scan_ident
+						if r1 >u 0 then
+							mem64[stack + frame.key_p] = r0
+							mem64[stack + frame.key_l] = r1
+							a0 = curp
+							invoke _cur_skip_ws
+							t0 = mem64[curp + EvalCur.pos]
+							t1 = mem64[curp + EvalCur.len]
+							a1 = 0
+							if t0 <u t1 then
+								a0 = mem64[curp + EvalCur.src]
+								a1 = mem8[a0 + t0]
+							end
+							if a1 == ':' then
+								t0 += 1
+								mem64[curp + EvalCur.pos] = t0
+							else
+								t0 = 0
+								mem64[stack + frame.key_l] = t0
+								t0 = mem64[stack + frame.tmp_a]
+								mem64[curp + EvalCur.pos] = t0
+							end
+						else
+							t0 = mem64[stack + frame.tmp_a]
+							mem64[curp + EvalCur.pos] = t0
+						end
+
+						t0 = mem64[stack + frame.key_l]
+						if t0 >u 0 then
+							a0 = 26
+							a1 = mem64[stack + frame.key_p]
+							a2 = t0
+							invoke _resolve_cad_kwarg
+							if r0 <s 0 then
+								t0 = abi0.REGI_ERR_PARSE
+								mem64[stack + frame.status] = t0
+								break
+							end
+							mem64[stack + frame.slot] = r0
+						else
+							t0 = mem64[stack + frame.pos_idx]
+							if t0 >=u 12 then
+								t0 = abi0.REGI_ERR_PARSE
+								mem64[stack + frame.status] = t0
+								break
+							end
+							mem64[stack + frame.slot] = t0
+							t0 += 1
+							mem64[stack + frame.pos_idx] = t0
+						end
+
+						t0 = mem64[stack + frame.slot]
+						if t0 <=u 2 then
+							// sx, sy, height (length)
+							a0 = sess
+							a1 = curp
+							invoke _eval_expr_len
+							if r1 ~= 0 then
+								mem64[stack + frame.status] = r1
+								t0 = abi0.REGI_ERR_INVAL
+								if r1 == t0 then
+									t0 = 1
+									mem64[stack + frame.ekind] = t0
+								end
+								break
+							end
+							addr_stack @a1, frame.desc
+							t0 = mem64[stack + frame.slot]
+							t0 <<= 3
+							a1 += t0
+							mem64[a1 + cad_ops.TerrainDesc.sx] = r0
+						elseif t0 == 3 then
+							// res (2..65535)
+							a0 = sess
+							a1 = curp
+							invoke _eval_expr_dimless
+							if r1 ~= 0 then
+								mem64[stack + frame.status] = r1
+								break
+							end
+							t0 = r0
+							movi @t1, 0x7FF0000000000000
+							t0 &= t1
+							if t0 == t1 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.status] = t0
+								break
+							end
+							a0 := r0
+							invoke fm.to_i64_trunc
+							if r0 <s 2 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.status] = t0
+								break
+							end
+							movi @t1, 65535
+							if r0 >s t1 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.status] = t0
+								break
+							end
+							addr_stack @a1, frame.desc
+							t0 = r0
+							mem32[a1 + cad_ops.TerrainDesc.res] = t0:32
+						elseif t0 == 4 then
+							// scale (dimensionless)
+							a0 = sess
+							a1 = curp
+							invoke _eval_expr_dimless
+							if r1 ~= 0 then
+								mem64[stack + frame.status] = r1
+								break
+							end
+							addr_stack @a1, frame.desc
+							mem64[a1 + cad_ops.TerrainDesc.scale] = r0
+						elseif t0 == 5 then
+							// seed
+							a0 = sess
+							a1 = curp
+							invoke _eval_expr_dimless
+							if r1 ~= 0 then
+								mem64[stack + frame.status] = r1
+								break
+							end
+							t0 = r0
+							movi @t1, 0x7FF0000000000000
+							t0 &= t1
+							if t0 == t1 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.status] = t0
+								break
+							end
+							a0 := r0
+							invoke fm.to_i64_trunc
+							addr_stack @a1, frame.desc
+							t0 = r0
+							mem32[a1 + cad_ops.TerrainDesc.seed] = t0:32
+						elseif t0 == 6 then
+							// octaves (1..32)
+							a0 = sess
+							a1 = curp
+							invoke _eval_expr_dimless
+							if r1 ~= 0 then
+								mem64[stack + frame.status] = r1
+								break
+							end
+							t0 = r0
+							movi @t1, 0x7FF0000000000000
+							t0 &= t1
+							if t0 == t1 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.status] = t0
+								break
+							end
+							a0 := r0
+							invoke fm.to_i64_trunc
+							if r0 <s 1 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.status] = t0
+								break
+							elseif r0 >s 32 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.status] = t0
+								break
+							end
+							addr_stack @a1, frame.desc
+							t0 = r0
+							mem32[a1 + cad_ops.TerrainDesc.octaves] = t0:32
+						elseif t0 == 7 then
+							// falloff (dimensionless)
+							a0 = sess
+							a1 = curp
+							invoke _eval_expr_dimless
+							if r1 ~= 0 then
+								mem64[stack + frame.status] = r1
+								break
+							end
+							addr_stack @a1, frame.desc
+							mem64[a1 + cad_ops.TerrainDesc.falloff] = r0
+						elseif t0 == 8 then
+							// flat_x (length)
+							a0 = sess
+							a1 = curp
+							invoke _eval_expr_len
+							if r1 ~= 0 then
+								mem64[stack + frame.status] = r1
+								break
+							end
+							addr_stack @a1, frame.desc
+							a1 += cad_ops.TerrainDesc.flat_x
+							mem64[a1 + 0] = r0
+						elseif t0 == 9 then
+							// flat_y (length)
+							a0 = sess
+							a1 = curp
+							invoke _eval_expr_len
+							if r1 ~= 0 then
+								mem64[stack + frame.status] = r1
+								break
+							end
+							addr_stack @a1, frame.desc
+							a1 += cad_ops.TerrainDesc.flat_y
+							mem64[a1 + 0] = r0
+						elseif t0 == 10 then
+							// flat_r (length)
+							a0 = sess
+							a1 = curp
+							invoke _eval_expr_len
+							if r1 ~= 0 then
+								mem64[stack + frame.status] = r1
+								break
+							end
+							addr_stack @a1, frame.desc
+							a1 += cad_ops.TerrainDesc.flat_r
+							mem64[a1 + 0] = r0
+						else
+							// ridged
+							a0 = sess
+							a1 = curp
+							invoke _eval_expr_dimless
+							if r1 ~= 0 then
+								mem64[stack + frame.status] = r1
+								break
+							end
+							t0 = r0
+							movi @t1, 0x7FF0000000000000
+							t0 &= t1
+							if t0 == t1 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.status] = t0
+								break
+							end
+							a0 := r0
+							invoke fm.to_i64_trunc
+							addr_stack @a1, frame.desc
+							if r0 ~= 0 then
+								t0 = 1
+							else
+								t0 = 0
+							end
+							mem32[a1 + cad_ops.TerrainDesc.ridged] = t0:32
+						end
+
+						a0 = curp
+						invoke _cur_skip_ws
+						t0 = mem64[curp + EvalCur.pos]
+						t1 = mem64[curp + EvalCur.len]
+						if t0 >=u t1 then
+							t0 = abi0.REGI_ERR_PARSE
+							mem64[stack + frame.status] = t0
+							break
+						end
+						a0 = mem64[curp + EvalCur.src]
+						t1 = mem8[a0 + t0]
+						if t1 == ')' then
+							t0 += 1
+							mem64[curp + EvalCur.pos] = t0
+							break
+						end
+						if t1 ~= ',' then
+							t0 = abi0.REGI_ERR_PARSE
+							mem64[stack + frame.status] = t0
+							break
+						end
+						t0 += 1
+						mem64[curp + EvalCur.pos] = t0
+					until curp == 0
+				end
+			end
+
+			t0 = mem64[stack + frame.status]
+			if t0 == 0 then
+				a0 = mp
+				addr_stack @a1, frame.desc
+				invoke cad_ops.make_terrain
+				if r0 ~= abi0.REGI_OK then
+					mem64[stack + frame.status] = r0
+					t0 = 2
+					mem64[stack + frame.ekind] = t0
+				end
+			end
+			r0 = mem64[stack + frame.status]
+			r1 = mem64[stack + frame.ekind]
+		end
+		ret
+	end
+
+// _eval_make_ico_prim(arg0=*EvalSession, arg1=*EvalCur, arg2=*EditMesh mp) -> (ret0=status, ret1=ekind)
+align 4
+_eval_make_ico_prim:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(key_p: u64, key_l: u64, slot: u64, pos_idx: u64, status: i64, ekind: u64, tmp_a: u64, radius: u64, subdiv: u64), align 16
+			let sess @ abi.s0, curp @ abi.s1, mp @ abi.s2
+			sess = a0
+			curp = a1
+			mp = a2
+			t0 = 0
+			mem64[stack + frame.status] = t0
+			mem64[stack + frame.ekind] = t0
+			mem64[stack + frame.pos_idx] = t0
+			mem64[stack + frame.radius] = t0
+			t0 = 2
+			mem64[stack + frame.subdiv] = t0
+
+			a0 = curp
+			invoke _cur_skip_ws
+			t0 = mem64[curp + EvalCur.pos]
+			t1 = mem64[curp + EvalCur.len]
+			if t0 >=u t1 then
+				t0 = abi0.REGI_ERR_PARSE
+				mem64[stack + frame.status] = t0
+			else
+				a0 = mem64[curp + EvalCur.src]
+				t1 = mem8[a0 + t0]
+				if t1 == ')' then
+					t0 += 1
+					mem64[curp + EvalCur.pos] = t0
+				else
+					repeat
+						a0 = curp
+						invoke _cur_skip_ws
+						t0 = mem64[curp + EvalCur.pos]
+						mem64[stack + frame.tmp_a] = t0
+						t0 = 0
+						mem64[stack + frame.key_l] = t0
+						a0 = curp
+						invoke _cur_scan_ident
+						if r1 >u 0 then
+							mem64[stack + frame.key_p] = r0
+							mem64[stack + frame.key_l] = r1
+							a0 = curp
+							invoke _cur_skip_ws
+							t0 = mem64[curp + EvalCur.pos]
+							t1 = mem64[curp + EvalCur.len]
+							a1 = 0
+							if t0 <u t1 then
+								a0 = mem64[curp + EvalCur.src]
+								a1 = mem8[a0 + t0]
+							end
+							if a1 == ':' then
+								t0 += 1
+								mem64[curp + EvalCur.pos] = t0
+							else
+								t0 = 0
+								mem64[stack + frame.key_l] = t0
+								t0 = mem64[stack + frame.tmp_a]
+								mem64[curp + EvalCur.pos] = t0
+							end
+						else
+							t0 = mem64[stack + frame.tmp_a]
+							mem64[curp + EvalCur.pos] = t0
+						end
+
+						t0 = mem64[stack + frame.key_l]
+						if t0 >u 0 then
+							a0 = 27
+							a1 = mem64[stack + frame.key_p]
+							a2 = t0
+							invoke _resolve_cad_kwarg
+							if r0 <s 0 then
+								t0 = abi0.REGI_ERR_PARSE
+								mem64[stack + frame.status] = t0
+								break
+							end
+							mem64[stack + frame.slot] = r0
+						else
+							t0 = mem64[stack + frame.pos_idx]
+							if t0 >=u 2 then
+								t0 = abi0.REGI_ERR_PARSE
+								mem64[stack + frame.status] = t0
+								break
+							end
+							mem64[stack + frame.slot] = t0
+							t0 += 1
+							mem64[stack + frame.pos_idx] = t0
+						end
+
+						t0 = mem64[stack + frame.slot]
+						if t0 == 0 then
+							a0 = sess
+							a1 = curp
+							invoke _eval_expr_len
+							if r1 ~= 0 then
+								mem64[stack + frame.status] = r1
+								break
+							end
+							mem64[stack + frame.radius] = r0
+						else
+							a0 = sess
+							a1 = curp
+							invoke _eval_expr_dimless
+							if r1 ~= 0 then
+								mem64[stack + frame.status] = r1
+								break
+							end
+							t0 = r0
+							movi @t1, 0x7FF0000000000000
+							t0 &= t1
+							if t0 == t1 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.status] = t0
+								break
+							end
+							a0 := r0
+							invoke fm.to_i64_trunc
+							if r0 <s 0 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.status] = t0
+								break
+							elseif r0 >s 13 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.status] = t0
+								break
+							end
+							mem64[stack + frame.subdiv] = r0
+						end
+
+						a0 = curp
+						invoke _cur_skip_ws
+						t0 = mem64[curp + EvalCur.pos]
+						t1 = mem64[curp + EvalCur.len]
+						if t0 >=u t1 then
+							t0 = abi0.REGI_ERR_PARSE
+							mem64[stack + frame.status] = t0
+							break
+						end
+						a0 = mem64[curp + EvalCur.src]
+						t1 = mem8[a0 + t0]
+						if t1 == ')' then
+							t0 += 1
+							mem64[curp + EvalCur.pos] = t0
+							break
+						end
+						if t1 ~= ',' then
+							t0 = abi0.REGI_ERR_PARSE
+							mem64[stack + frame.status] = t0
+							break
+						end
+						t0 += 1
+						mem64[curp + EvalCur.pos] = t0
+					until curp == 0
+				end
+			end
+
+			t0 = mem64[stack + frame.status]
+			if t0 == 0 then
+				a0 = mp
+				a1 = mem64[stack + frame.radius]
+				a2 = mem64[stack + frame.subdiv]
+				invoke cad_ops.make_icosphere
+				if r0 ~= abi0.REGI_OK then
+					mem64[stack + frame.status] = r0
+					t0 = 2
+					mem64[stack + frame.ekind] = t0
+				end
+			end
+			r0 = mem64[stack + frame.status]
+			r1 = mem64[stack + frame.ekind]
+		end
+		ret
+	end
+
+// _eval_make_arc_tube_prim(arg0=*EvalSession, arg1=*EvalCur, arg2=*EditMesh mp) -> (ret0=status, ret1=ekind)
+align 4
+_eval_make_arc_tube_prim:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(desc: u8[72], key_p: u64, key_l: u64, slot: u64, pos_idx: u64, status: i64, ekind: u64, tmp_a: u64, radius: u64, bend: u64, deg: u64, segs: u64, arc_segs: u64, has_bend: u64), align 16
+			let sess @ abi.s0, curp @ abi.s1, mp @ abi.s2
+			sess = a0
+			curp = a1
+			mp = a2
+			t0 = 0
+			mem64[stack + frame.status] = t0
+			mem64[stack + frame.ekind] = t0
+			mem64[stack + frame.pos_idx] = t0
+			mem64[stack + frame.radius] = t0
+			mem64[stack + frame.bend] = t0
+			mem64[stack + frame.has_bend] = t0
+			movi @t0, 0x4056800000000000        // deg = 90.0
+			mem64[stack + frame.deg] = t0
+			t0 = 12
+			mem64[stack + frame.segs] = t0
+			t0 = 16
+			mem64[stack + frame.arc_segs] = t0
+
+			a0 = curp
+			invoke _cur_skip_ws
+			t0 = mem64[curp + EvalCur.pos]
+			t1 = mem64[curp + EvalCur.len]
+			if t0 >=u t1 then
+				t0 = abi0.REGI_ERR_PARSE
+				mem64[stack + frame.status] = t0
+			else
+				a0 = mem64[curp + EvalCur.src]
+				t1 = mem8[a0 + t0]
+				if t1 == ')' then
+					t0 += 1
+					mem64[curp + EvalCur.pos] = t0
+				else
+					repeat
+						a0 = curp
+						invoke _cur_skip_ws
+						t0 = mem64[curp + EvalCur.pos]
+						mem64[stack + frame.tmp_a] = t0
+						t0 = 0
+						mem64[stack + frame.key_l] = t0
+						a0 = curp
+						invoke _cur_scan_ident
+						if r1 >u 0 then
+							mem64[stack + frame.key_p] = r0
+							mem64[stack + frame.key_l] = r1
+							a0 = curp
+							invoke _cur_skip_ws
+							t0 = mem64[curp + EvalCur.pos]
+							t1 = mem64[curp + EvalCur.len]
+							a1 = 0
+							if t0 <u t1 then
+								a0 = mem64[curp + EvalCur.src]
+								a1 = mem8[a0 + t0]
+							end
+							if a1 == ':' then
+								t0 += 1
+								mem64[curp + EvalCur.pos] = t0
+							else
+								t0 = 0
+								mem64[stack + frame.key_l] = t0
+								t0 = mem64[stack + frame.tmp_a]
+								mem64[curp + EvalCur.pos] = t0
+							end
+						else
+							t0 = mem64[stack + frame.tmp_a]
+							mem64[curp + EvalCur.pos] = t0
+						end
+
+						t0 = mem64[stack + frame.key_l]
+						if t0 >u 0 then
+							a0 = 28
+							a1 = mem64[stack + frame.key_p]
+							a2 = t0
+							invoke _resolve_cad_kwarg
+							if r0 <s 0 then
+								t0 = abi0.REGI_ERR_PARSE
+								mem64[stack + frame.status] = t0
+								break
+							end
+							mem64[stack + frame.slot] = r0
+						else
+							t0 = mem64[stack + frame.pos_idx]
+							if t0 >=u 5 then
+								t0 = abi0.REGI_ERR_PARSE
+								mem64[stack + frame.status] = t0
+								break
+							end
+							mem64[stack + frame.slot] = t0
+							t0 += 1
+							mem64[stack + frame.pos_idx] = t0
+						end
+
+						t0 = mem64[stack + frame.slot]
+						if t0 == 0 then
+							a0 = sess
+							a1 = curp
+							invoke _eval_expr_len
+							if r1 ~= 0 then
+								mem64[stack + frame.status] = r1
+								break
+							end
+							mem64[stack + frame.radius] = r0
+						elseif t0 == 1 then
+							a0 = sess
+							a1 = curp
+							invoke _eval_expr_len
+							if r1 ~= 0 then
+								mem64[stack + frame.status] = r1
+								break
+							end
+							mem64[stack + frame.bend] = r0
+							t1 = 1
+							mem64[stack + frame.has_bend] = t1
+						elseif t0 == 2 then
+							a0 = sess
+							a1 = curp
+							invoke _eval_expr_deg
+							if r1 ~= 0 then
+								mem64[stack + frame.status] = r1
+								break
+							end
+							mem64[stack + frame.deg] = r0
+						elseif t0 == 3 then
+							a0 = sess
+							a1 = curp
+							invoke _eval_expr_dimless
+							if r1 ~= 0 then
+								mem64[stack + frame.status] = r1
+								break
+							end
+							t0 = r0
+							movi @t1, 0x7FF0000000000000
+							t0 &= t1
+							if t0 == t1 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.status] = t0
+								break
+							end
+							a0 := r0
+							invoke fm.to_i64_trunc
+							movi @t1, 0xFFFFFFFF
+							if r0 <s 3 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.status] = t0
+								break
+							elseif r0 >u t1 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.status] = t0
+								break
+							end
+							mem64[stack + frame.segs] = r0
+						else
+							a0 = sess
+							a1 = curp
+							invoke _eval_expr_dimless
+							if r1 ~= 0 then
+								mem64[stack + frame.status] = r1
+								break
+							end
+							t0 = r0
+							movi @t1, 0x7FF0000000000000
+							t0 &= t1
+							if t0 == t1 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.status] = t0
+								break
+							end
+							a0 := r0
+							invoke fm.to_i64_trunc
+							movi @t1, 0xFFFFFFFF
+							if r0 <s 2 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.status] = t0
+								break
+							elseif r0 >u t1 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.status] = t0
+								break
+							end
+							mem64[stack + frame.arc_segs] = r0
+						end
+
+						a0 = curp
+						invoke _cur_skip_ws
+						t0 = mem64[curp + EvalCur.pos]
+						t1 = mem64[curp + EvalCur.len]
+						if t0 >=u t1 then
+							t0 = abi0.REGI_ERR_PARSE
+							mem64[stack + frame.status] = t0
+							break
+						end
+						a0 = mem64[curp + EvalCur.src]
+						t1 = mem8[a0 + t0]
+						if t1 == ')' then
+							t0 += 1
+							mem64[curp + EvalCur.pos] = t0
+							break
+						end
+						if t1 ~= ',' then
+							t0 = abi0.REGI_ERR_PARSE
+							mem64[stack + frame.status] = t0
+							break
+						end
+						t0 += 1
+						mem64[curp + EvalCur.pos] = t0
+					until curp == 0
+				end
+			end
+
+			t0 = mem64[stack + frame.status]
+			if t0 == 0 then
+				t0 = mem64[stack + frame.has_bend]
+				if t0 == 0 then
+					a0 = mem64[stack + frame.radius]
+					movi @a1, 0x4008000000000000    // 3.0 * radius
+					invoke fm.mul
+					mem64[stack + frame.bend] = r0
+				end
+				addr_stack @a0, frame.desc
+				a1 = 72
+				invoke mem.zero
+				addr_stack @a0, frame.desc
+				t0 = mem64[stack + frame.bend]
+				mem64[a0 + cad_ops.ArcTubeDesc.rx] = t0
+				mem64[a0 + cad_ops.ArcTubeDesc.rz] = t0
+				t0 = mem64[stack + frame.deg]
+				mem64[a0 + cad_ops.ArcTubeDesc.end_deg] = t0
+				t0 = mem64[stack + frame.radius]
+				mem64[a0 + cad_ops.ArcTubeDesc.radius] = t0
+				t0 = mem64[stack + frame.segs]
+				mem32[a0 + cad_ops.ArcTubeDesc.segs] = t0:32
+				t0 = mem64[stack + frame.arc_segs]
+				mem32[a0 + cad_ops.ArcTubeDesc.arc_segs] = t0:32
+
+				a0 = mp
+				addr_stack @a1, frame.desc
+				invoke cad_ops.make_arc_tube
+				if r0 ~= abi0.REGI_OK then
+					mem64[stack + frame.status] = r0
+					t0 = 2
+					mem64[stack + frame.ekind] = t0
+				end
+			end
+			r0 = mem64[stack + frame.status]
+			r1 = mem64[stack + frame.ekind]
+		end
+		ret
+	end
+
+// _eval_op_solidify(arg0=*EvalSession, arg1=*EvalCur, arg2=*EditMesh mp) -> (ret0=status, ret1=ekind)
+align 4
+_eval_op_solidify:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(tmp_mesh: u8[96], status: i64, ekind: u64), align 16
+			let sess @ abi.s0, curp @ abi.s1, mp @ abi.s2
+			sess = a0
+			curp = a1
+			mp = a2
+			t0 = 0
+			mem64[stack + frame.status] = t0
+			mem64[stack + frame.ekind] = t0
+
+			a0 = sess
+			a1 = curp
+			invoke _eval_expr_len
+			if r1 ~= 0 then
+				mem64[stack + frame.status] = r1
+				t0 = abi0.REGI_ERR_INVAL
+				if r1 == t0 then
+					t0 = 1
+					mem64[stack + frame.ekind] = t0
+				end
+			else
+				a1 = r0
+				a0 = mp
+				addr_stack @a2, frame.tmp_mesh
+				invoke cad_ops.mesh_solidify
+				if r0 ~= abi0.REGI_OK then
+					mem64[stack + frame.status] = r0
+					t0 = 2
+					mem64[stack + frame.ekind] = t0
+				else
+					a0 = mp
+					invoke em.free
+					a0 = mp
+					addr_stack @a1, frame.tmp_mesh
+					a2 = abi0.EditMesh.SIZE
+					invoke mem.copy
+				end
+			end
+			r0 = mem64[stack + frame.status]
+			r1 = mem64[stack + frame.ekind]
+		end
+		ret
+	end
+
+// _eval_op_radial(arg0=*EvalSession, arg1=*EvalCur, arg2=*EditMesh mp) -> (ret0=status, ret1=ekind)
+align 4
+_eval_op_radial:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(desc: u8[16], tmp_mesh: u8[96], key_p: u64, key_l: u64, slot: u64, pos_idx: u64, status: i64, ekind: u64, tmp_a: u64), align 16
+			let sess @ abi.s0, curp @ abi.s1, mp @ abi.s2
+			sess = a0
+			curp = a1
+			mp = a2
+			t0 = 0
+			mem64[stack + frame.status] = t0
+			mem64[stack + frame.ekind] = t0
+			mem64[stack + frame.pos_idx] = t0
+
+			addr_stack @a0, frame.desc
+			a1 = 16
+			invoke mem.zero
+			addr_stack @a0, frame.desc
+			t0 = 2
+			mem32[a0 + cad_ops.RadialDesc.axis] = t0:32
+
+			a0 = curp
+			invoke _cur_skip_ws
+			t0 = mem64[curp + EvalCur.pos]
+			t1 = mem64[curp + EvalCur.len]
+			if t0 >=u t1 then
+				t0 = abi0.REGI_ERR_PARSE
+				mem64[stack + frame.status] = t0
+			else
+				a0 = mem64[curp + EvalCur.src]
+				t1 = mem8[a0 + t0]
+				if t1 ~= ')' then
+					repeat
+						a0 = curp
+						invoke _cur_skip_ws
+						t0 = mem64[curp + EvalCur.pos]
+						mem64[stack + frame.tmp_a] = t0
+						t0 = 0
+						mem64[stack + frame.key_l] = t0
+						a0 = curp
+						invoke _cur_scan_ident
+						if r1 >u 0 then
+							mem64[stack + frame.key_p] = r0
+							mem64[stack + frame.key_l] = r1
+							a0 = curp
+							invoke _cur_skip_ws
+							t0 = mem64[curp + EvalCur.pos]
+							t1 = mem64[curp + EvalCur.len]
+							a1 = 0
+							if t0 <u t1 then
+								a0 = mem64[curp + EvalCur.src]
+								a1 = mem8[a0 + t0]
+							end
+							if a1 == ':' then
+								t0 += 1
+								mem64[curp + EvalCur.pos] = t0
+							else
+								t0 = 0
+								mem64[stack + frame.key_l] = t0
+								t0 = mem64[stack + frame.tmp_a]
+								mem64[curp + EvalCur.pos] = t0
+							end
+						else
+							t0 = mem64[stack + frame.tmp_a]
+							mem64[curp + EvalCur.pos] = t0
+						end
+
+						t0 = mem64[stack + frame.key_l]
+						if t0 >u 0 then
+							a0 = 29
+							a1 = mem64[stack + frame.key_p]
+							a2 = t0
+							invoke _resolve_cad_kwarg
+							if r0 <s 0 then
+								t0 = abi0.REGI_ERR_PARSE
+								mem64[stack + frame.status] = t0
+								break
+							end
+							mem64[stack + frame.slot] = r0
+						else
+							t0 = mem64[stack + frame.pos_idx]
+							if t0 >=u 4 then
+								t0 = abi0.REGI_ERR_PARSE
+								mem64[stack + frame.status] = t0
+								break
+							end
+							mem64[stack + frame.slot] = t0
+							t0 += 1
+							mem64[stack + frame.pos_idx] = t0
+						end
+
+						t0 = mem64[stack + frame.slot]
+						if t0 == 0 then
+							a0 = sess
+							a1 = curp
+							invoke _eval_expr_dimless
+							if r1 ~= 0 then
+								mem64[stack + frame.status] = r1
+								break
+							end
+							t0 = r0
+							movi @t1, 0x7FF0000000000000
+							t0 &= t1
+							if t0 == t1 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.status] = t0
+								break
+							end
+							a0 := r0
+							invoke fm.to_i64_trunc
+							if r0 <=s 0 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.status] = t0
+								break
+							end
+							movi @t1, 0xFFFFFFFF
+							if r0 >u t1 then
+								t0 = abi0.REGI_ERR_INVAL
+								mem64[stack + frame.status] = t0
+								break
+							end
+							addr_stack @a1, frame.desc
+							t0 = r0
+							mem32[a1 + cad_ops.RadialDesc.count] = t0:32
+						elseif t0 == 1 then
+							// deg/span: accepted for syntax; RadialDesc sweeps a full 360 deg
+							a0 = sess
+							a1 = curp
+							invoke _eval_expr_deg
+							if r1 ~= 0 then
+								mem64[stack + frame.status] = r1
+								break
+							end
+						elseif t0 == 2 then
+							// axis: x/y/z identifier or 0/1/2 numeric
+							a0 = curp
+							invoke _cur_skip_ws
+							t0 = mem64[curp + EvalCur.pos]
+							mem64[stack + frame.tmp_a] = t0
+							a0 = curp
+							invoke _cur_scan_ident
+							if r1 >u 0 then
+								mem64[stack + frame.key_p] = r0
+								mem64[stack + frame.key_l] = r1
+								a0 := r0
+								a1 := r1
+								addr @a2, s_kw_axis_x
+								a3 = 1
+								invoke _span_eq_lit
+								if r0 ~= 0 then
+									addr_stack @a1, frame.desc
+									t0 = 0
+									mem32[a1 + cad_ops.RadialDesc.axis] = t0:32
+								else
+									a0 = mem64[stack + frame.key_p]
+									a1 = mem64[stack + frame.key_l]
+									addr @a2, s_kw_axis_y
+									a3 = 1
+									invoke _span_eq_lit
+									if r0 ~= 0 then
+										addr_stack @a1, frame.desc
+										t0 = 1
+										mem32[a1 + cad_ops.RadialDesc.axis] = t0:32
+									else
+										a0 = mem64[stack + frame.key_p]
+										a1 = mem64[stack + frame.key_l]
+										addr @a2, s_kw_axis_z
+										a3 = 1
+										invoke _span_eq_lit
+										if r0 ~= 0 then
+											addr_stack @a1, frame.desc
+											t0 = 2
+											mem32[a1 + cad_ops.RadialDesc.axis] = t0:32
+										else
+											t0 = abi0.REGI_ERR_PARSE
+											mem64[stack + frame.status] = t0
+										end
+									end
+								end
+							else
+								t0 = mem64[stack + frame.tmp_a]
+								mem64[curp + EvalCur.pos] = t0
+								a0 = sess
+								a1 = curp
+								invoke _eval_expr_dimless
+								if r1 ~= 0 then
+									mem64[stack + frame.status] = r1
+								else
+									t0 = r0
+									movi @t1, 0x7FF0000000000000
+									t0 &= t1
+									if t0 == t1 then
+										t0 = abi0.REGI_ERR_INVAL
+										mem64[stack + frame.status] = t0
+									else
+										a0 := r0
+										invoke fm.to_i64_trunc
+										if r0 <s 0 then
+											t0 = abi0.REGI_ERR_INVAL
+											mem64[stack + frame.status] = t0
+										elseif r0 >s 2 then
+											t0 = abi0.REGI_ERR_INVAL
+											mem64[stack + frame.status] = t0
+										else
+											addr_stack @a1, frame.desc
+											t0 = r0
+											mem32[a1 + cad_ops.RadialDesc.axis] = t0:32
+										end
+									end
+								end
+							end
+							t0 = mem64[stack + frame.status]
+							if t0 ~= 0 then
+								break
+							end
+						else
+							a0 = sess
+							a1 = curp
+							invoke _eval_expr_len
+							if r1 ~= 0 then
+								mem64[stack + frame.status] = r1
+								break
+							end
+							addr_stack @a1, frame.desc
+							mem64[a1 + cad_ops.RadialDesc.radius] = r0
+						end
+
+						a0 = curp
+						invoke _cur_skip_ws
+						t0 = mem64[curp + EvalCur.pos]
+						t1 = mem64[curp + EvalCur.len]
+						if t0 >=u t1 then
+							t0 = abi0.REGI_ERR_PARSE
+							mem64[stack + frame.status] = t0
+							break
+						end
+						a0 = mem64[curp + EvalCur.src]
+						t1 = mem8[a0 + t0]
+						if t1 == ')' then
+							break
+						end
+						if t1 ~= ',' then
+							t0 = abi0.REGI_ERR_PARSE
+							mem64[stack + frame.status] = t0
+							break
+						end
+						t0 += 1
+						mem64[curp + EvalCur.pos] = t0
+					until curp == 0
+				end
+			end
+
+			t0 = mem64[stack + frame.status]
+			if t0 == 0 then
+				a0 = mp
+				addr_stack @a1, frame.desc
+				addr_stack @a2, frame.tmp_mesh
+				invoke cad_ops.mesh_radial
+				if r0 ~= abi0.REGI_OK then
+					mem64[stack + frame.status] = r0
+					t0 = 2
+					mem64[stack + frame.ekind] = t0
+				else
+					a0 = mp
+					invoke em.free
+					a0 = mp
+					addr_stack @a1, frame.tmp_mesh
+					a2 = abi0.EditMesh.SIZE
+					invoke mem.copy
+				end
+			end
+			r0 = mem64[stack + frame.status]
+			r1 = mem64[stack + frame.ekind]
 		end
 		ret
 	end

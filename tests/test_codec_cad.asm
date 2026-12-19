@@ -22,6 +22,8 @@ import "std/ds/bytebuf.asm" as bb
 import "std/crypto/blake3.asm" as blake3
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
+import "std/gfx/noise.asm" as noise
+import "l2_core/modeling_ops.asm" as cad_ops
 import "l2_core/csg.asm" as csg
 import "l6_io/io_util.asm" as iou
 import "l6_io/export.asm" as exp
@@ -2847,6 +2849,8 @@ emit bb.text_fmt
 emit blake3.text
 emit fm.text
 emit em.text
+emit noise.text
+emit cad_ops.text
 emit csg.text
 emit iou.text_f64
 emit exp.text

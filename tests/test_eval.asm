@@ -32,6 +32,8 @@ import "l2_core/f64_ops.asm" as fm
 import "l2_core/store.asm" as store
 import "l2_core/eval_graph.asm" as eg
 import "l2_core/edit_mesh.asm" as em
+import "std/gfx/noise.asm" as noise
+import "l2_core/modeling_ops.asm" as cad_ops
 import "l2_core/csg.asm" as csg
 import "l2_core/brick_tree.asm" as bt
 import "l3_domain/tape_verify.asm" as tv
@@ -70,7 +72,7 @@ contract run_tests
 	inputs    none
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 8192
+	stack_max 9216
 	stack_net 0
 end
 
@@ -78,7 +80,7 @@ contract _test_script8
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 7936
+	stack_max 8960
 	stack_net 0
 end
 
@@ -86,7 +88,7 @@ contract _test_m1c
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 7936
+	stack_max 8960
 	stack_net 0
 end
 
@@ -94,7 +96,7 @@ contract _test_w4b
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 7936
+	stack_max 8960
 	stack_net 0
 end
 
@@ -102,7 +104,7 @@ contract _test_w5c
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 7936
+	stack_max 8960
 	stack_net 0
 end
 
@@ -110,7 +112,7 @@ contract _test_w6a
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 7936
+	stack_max 8960
 	stack_net 0
 end
 
@@ -118,7 +120,7 @@ contract _test_w7a
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 7936
+	stack_max 8960
 	stack_net 0
 end
 
@@ -126,7 +128,23 @@ contract _test_w9b
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 7936
+	stack_max 8960
+	stack_net 0
+end
+
+contract _cad_mesh_ok
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 2048
+	stack_net 0
+end
+
+contract _test_cad
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 8960
 	stack_net 0
 end
 
@@ -418,18 +436,24 @@ run_tests:
 																								a3 = outb
 																								invoke _test_w9b
 																								if r0 ~= 0 then
-																									// propagate exact subtest error code (200..229)
+																									// propagate exact subtest error code (200..234)
 																								else
-																									a0 = sess
-																									invoke ev.session_destroy
-																									a0 = st
-																									invoke store.destroy
-																									a0 = 1
-																									addr @a1, s_pass
-																									addr @a2, s_pass_end
-																									a2 -= a1
-																									invoke linux.write_all
-																									r0 = 0
+																									// ==== Script 15 (CAD ops + lerp/ease + world directive + rollback) ====
+																									invoke _test_cad
+																									if r0 ~= 0 then
+																										// propagate exact subtest error code (240..256)
+																									else
+																										a0 = sess
+																										invoke ev.session_destroy
+																										a0 = st
+																										invoke store.destroy
+																										a0 = 1
+																										addr @a1, s_pass
+																										addr @a2, s_pass_end
+																										a2 -= a1
+																										invoke linux.write_all
+																										r0 = 0
+																									end
 																								end
 																							end
 																						end
@@ -5288,6 +5312,466 @@ _test_w9b:
 		ret
 	end
 
+// _cad_mesh_ok(arg0=rev_ptr, arg1=name_ptr, arg2=name_len) -> ret0=1 if WT==1 && NM==0 && B==0 && vol>0
+align 4
+_cad_mesh_ok:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(inv: u8[96]), align 16
+			let rev @ abi.s0, np @ abi.s1, nl @ abi.s2, invp @ abi.s3
+			rev = a0
+			np = a1
+			nl = a2
+			addr_stack @invp, frame.inv
+			a0 = rev
+			a1 = np
+			a2 = nl
+			invoke store.find_by_name
+			if r0 == 0 then
+				r0 = 0
+			else
+				a0 = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+				a1 = invp
+				invoke em.compute_invariants
+				t0 = mem32[invp + abi0.MeshInvariants.watertight]
+				t1 = mem32[invp + abi0.MeshInvariants.nm_edges]
+				if t0 ~= 1 then
+					r0 = 0
+				elseif t1 ~= 0 then
+					r0 = 0
+				else
+					t0 = mem32[invp + abi0.MeshInvariants.b_edges]
+					if t0 ~= 0 then
+						r0 = 0
+					else
+						a0 = mem64[invp + abi0.MeshInvariants.volume]
+						a1 = 0
+						invoke fm.cmp_gt
+						if r0 == 0 then
+							r0 = 0
+						else
+							r0 = 1
+						end
+					end
+				end
+			end
+		end
+		ret
+	end
+
+// _test_cad — CAD primitives (terrain/icosphere/arc_tube), modifiers (solidify/radial/semantic bevel),
+//             lerp/ease math fns and photoreal world(...) directive + rollback
+align 4
+_test_cad:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(inv: u8[96], rev_p: u64, meta_p: u64, errc: u64), align 16
+			let st @ abi.s0, sess @ abi.s1, tx @ abi.s2, outb @ abi.s3
+			addr @st, g_store_cad
+			addr @sess, g_sess_cad
+			addr @tx, g_tx_cad
+			addr @outb, g_out_bb
+			t0 = 0
+			mem64[stack + frame.errc] = t0
+
+			a0 = st
+			movi @a1, 4096
+			invoke store.init
+			if r0 ~= 0 then
+				t0 = 240
+				mem64[stack + frame.errc] = t0
+			else
+				a0 = sess
+				a1 = st
+				movi @a2, 4096
+				invoke ev.session_init
+				if r0 ~= 0 then
+					t0 = 240
+					mem64[stack + frame.errc] = t0
+				end
+			end
+
+			// 1. CAD primitives + modifiers + lerp/ease math in one script
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_cad_script
+				addr @a3, s_cad_script_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				if r0 ~= 0 then
+					a0 = outb
+					invoke bb.len
+					a2 = r0
+					a0 = 1
+					addr @a1, g_out_buf
+					invoke linux.write_all
+					t0 = 241
+					mem64[stack + frame.errc] = t0
+					a0 = st
+					a1 = tx
+					invoke store.tx_abort
+				else
+					a0 = st
+					a1 = tx
+					invoke store.tx_commit
+					if r1 ~= 0 then
+						t0 = 242
+						mem64[stack + frame.errc] = t0
+					else
+						mem64[stack + frame.rev_p] = r0
+					end
+				end
+			end
+
+			// 2. LerpBox == box(12.5, 0.5, 0.15625) from let lerp/ease expressions
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = mem64[stack + frame.rev_p]
+				addr @a1, s_n_lerpbox
+				a2 = 7
+				invoke store.find_by_name
+				if r0 == 0 then
+					t0 = 243
+					mem64[stack + frame.errc] = t0
+				else
+					a0 = mem64[r0 + store.RecordChunk.rec + abi0.Record.payload_ptr]
+					addr_stack @a1, frame.inv
+					invoke em.compute_invariants
+					addr_stack @t0, frame.inv
+					a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
+					a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_x]
+					invoke fm.sub
+					movi @t0, 0x4029000000000000        // 12.5
+					if r0 ~= t0 then
+						t0 = 243
+						mem64[stack + frame.errc] = t0
+					else
+						addr_stack @t0, frame.inv
+						a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_y]
+						a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_y]
+						invoke fm.sub
+						movi @t0, 0x3FE0000000000000    // 0.5
+						if r0 ~= t0 then
+							t0 = 243
+							mem64[stack + frame.errc] = t0
+						else
+							addr_stack @t0, frame.inv
+							a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_z]
+							a1 = mem64[t0 + abi0.MeshInvariants.bbox_min_z]
+							invoke fm.sub
+							movi @t0, 0x3FC4000000000000    // 0.15625
+							if r0 ~= t0 then
+								t0 = 243
+								mem64[stack + frame.errc] = t0
+							end
+						end
+					end
+				end
+			end
+
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = mem64[stack + frame.rev_p]
+				addr @a1, s_n_cadterrain
+				a2 = 10
+				invoke _cad_mesh_ok
+				if r0 == 0 then
+					t0 = 244
+					mem64[stack + frame.errc] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = mem64[stack + frame.rev_p]
+				addr @a1, s_n_cadico
+				a2 = 6
+				invoke _cad_mesh_ok
+				if r0 == 0 then
+					t0 = 245
+					mem64[stack + frame.errc] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = mem64[stack + frame.rev_p]
+				addr @a1, s_n_cadarc
+				a2 = 6
+				invoke _cad_mesh_ok
+				if r0 == 0 then
+					t0 = 246
+					mem64[stack + frame.errc] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = mem64[stack + frame.rev_p]
+				addr @a1, s_n_cadslab
+				a2 = 7
+				invoke _cad_mesh_ok
+				if r0 == 0 then
+					t0 = 247
+					mem64[stack + frame.errc] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = mem64[stack + frame.rev_p]
+				addr @a1, s_n_cadrad
+				a2 = 6
+				invoke _cad_mesh_ok
+				if r0 == 0 then
+					t0 = 248
+					mem64[stack + frame.errc] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = mem64[stack + frame.rev_p]
+				addr @a1, s_n_cadbev
+				a2 = 6
+				invoke _cad_mesh_ok
+				if r0 == 0 then
+					t0 = 249
+					mem64[stack + frame.errc] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = mem64[stack + frame.rev_p]
+				addr @a1, s_n_cadbevvar
+				a2 = 9
+				invoke _cad_mesh_ok
+				if r0 == 0 then
+					t0 = 249
+					mem64[stack + frame.errc] = t0
+				end
+			end
+
+			// 3. Photoreal world(...) directive: flags = 32|8|16|4 == 60 at EvalSceneMeta._pad
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_cad_world
+				addr @a3, s_cad_world_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				if r0 ~= 0 then
+					t0 = 250
+					mem64[stack + frame.errc] = t0
+					a0 = st
+					a1 = tx
+					invoke store.tx_abort
+				else
+					a0 = st
+					a1 = tx
+					invoke store.tx_commit
+					if r1 ~= 0 then
+						t0 = 251
+						mem64[stack + frame.errc] = t0
+					else
+						a0 = sess
+						invoke ev.get_scene_meta
+						mem64[stack + frame.meta_p] = r0
+						if r0 == 0 then
+							t0 = 252
+							mem64[stack + frame.errc] = t0
+						else
+							t0 = mem64[r0 + ev.EvalSceneMeta._pad]
+							if t0 ~= 60 then
+								t0 = 253
+								mem64[stack + frame.errc] = t0
+							end
+						end
+					end
+				end
+			end
+
+			// 4. world flags roll back cleanly when a script fails (strict plane)
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = sess
+				invoke ev.session_snapshot
+				if r0 ~= abi0.REGI_OK then
+					t0 = 254
+					mem64[stack + frame.errc] = t0
+				end
+			end
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_cad_world_fail
+				addr @a3, s_cad_world_fail_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_STRICT
+				if r0 ~= t0 then
+					t0 = 255
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = sess
+				invoke ev.get_scene_meta
+				if r0 == 0 then
+					t0 = 256
+					mem64[stack + frame.errc] = t0
+				else
+					t0 = mem64[r0 + ev.EvalSceneMeta._pad]
+					if t0 ~= 60 then
+						t0 = 256
+						mem64[stack + frame.errc] = t0
+					end
+				end
+			end
+
+			// 5. Parser & bounds edge-case rejections (missing comma, negative octaves, bad world kw/comma)
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_cad_bad_comma
+				addr @a3, s_cad_bad_comma_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_PARSE
+				if r0 ~= t0 then
+					t0 = 257
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_cad_bad_oct
+				addr @a3, s_cad_bad_oct_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_INVAL
+				if r0 ~= t0 then
+					t0 = 258
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_cad_bad_world_kw
+				addr @a3, s_cad_bad_world_kw_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_PARSE
+				if r0 ~= t0 then
+					t0 = 259
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				a0 = st
+				a1 = tx
+				movi @a2, store.ANY_BASE
+				invoke store.tx_begin
+				a0 = sess
+				a1 = tx
+				addr @a2, s_cad_bad_world_comma
+				addr @a3, s_cad_bad_world_comma_end
+				a3 -= a2
+				a4 = outb
+				invoke ev.run_script
+				t0 = abi0.REGI_ERR_PARSE
+				if r0 ~= t0 then
+					t0 = 260
+					mem64[stack + frame.errc] = t0
+				end
+				a0 = st
+				a1 = tx
+				invoke store.tx_abort
+			end
+
+			a0 = sess
+			invoke ev.session_destroy
+			a0 = st
+			invoke store.destroy
+			r0 = mem64[stack + frame.errc]
+		end
+		ret
+	end
+
 emit mem.text
 emit smem.text
 emit spix.text
@@ -5319,6 +5803,8 @@ emit fm.text
 emit store.text
 emit eg.text
 emit em.text
+emit noise.text
+emit cad_ops.text
 emit csg.text
 emit bt.text
 emit tv.text
@@ -5658,6 +6144,36 @@ s_n_w9flip:        byte "W9Flip"
 s_n_w9col:         byte "W9Col"
 s_n_w9rigid:       byte "W9Rigid"
 
+s_cad_script:
+	byte "units m; let lv = lerp(10, 20, 0.25); let e1 = ease(0.5); let e2 = ease(0.25); LerpBox = box(lv, e1, e2); CADTerrain = terrain(4m, 4m, 1m, res:16, seed:7); CADIco = icosphere(0.5m, subdiv:2); CADArc = arc_tube(0.1m, bend:0.5m, deg:90); CADSlab = plane(1m, 1m) | solidify(0.05m); CADRad = box(0.2m, 0.2m, 0.5m) | move((0.5m, 0m, 0m)) | radial(4); CADBev = box(1m, 1m, 1m) | bevel(top, 0.1m); let top = 0.05m; CADBevVar = box(1m, 1m, 1m) | bevel(top)"
+s_cad_script_end:
+s_cad_world:
+	byte "world(sky:1, bloom:1, lens:1, firefly:1)"
+s_cad_world_end:
+s_cad_world_fail:
+	byte "world(sky:0, bloom:0, lens:0, firefly:0); CADBadWorld = plane(1, 1)"
+s_cad_world_fail_end:
+s_cad_bad_comma:
+	byte "BadT = terrain(4m 4m 1m)"
+s_cad_bad_comma_end:
+s_cad_bad_oct:
+	byte "BadO = terrain(4m, 4m, 1m, octaves:-1)"
+s_cad_bad_oct_end:
+s_cad_bad_world_kw:
+	byte "world(bogus:1)"
+s_cad_bad_world_kw_end:
+s_cad_bad_world_comma:
+	byte "world(sky:1,,bloom:1)"
+s_cad_bad_world_comma_end:
+s_n_lerpbox:       byte "LerpBox"
+s_n_cadterrain:    byte "CADTerrain"
+s_n_cadico:        byte "CADIco"
+s_n_cadarc:        byte "CADArc"
+s_n_cadslab:       byte "CADSlab"
+s_n_cadrad:        byte "CADRad"
+s_n_cadbev:        byte "CADBev"
+s_n_cadbevvar:     byte "CADBevVar"
+
 s_pass: byte "PASS: test_eval (Regigigas script units/let/_tmp/pipelines/?observe/?lint/?clearance + strict rollback + P0 relet/truncated + parens/sci/dotted/hex/seg/axis/fill/swirl/uv + M1C dimless/named/math/pbr/rollback/40parts/560evals + W4B dim-units/deg-rad/+fn/100vars/del/seams/at-bool/?section/?features/snapshot + W5C flange-g7/pipe/gear/revolve/extrude2d/loft/def-macros/sdf.*/sdf_union-cut-onion/mirror-y/bend/array3d + W6A section-boundary/L-sym/uv-repeat/strict-parse/committed-restore/copy-vars + W7A bvh-manifold-sdf/macro-redef-rollback/decimate-dyn-cap/borrowed-extra + W9B camera/light/comp/seq.strip/rig.bone-key-constrain-pose/snapshot-rollback/stroke_pts/fluid_sim/cloth_drape/geo_field/scatter/draw_fx/rigid_sim)\n"
 s_pass_end:
 
@@ -5686,6 +6202,9 @@ g_sess:    reserve ev.EvalSession, align=8
 g_sess2:   reserve ev.EvalSession, align=8
 g_sess_w7: reserve ev.EvalSession, align=8
 g_sess_w9: reserve ev.EvalSession, align=8
+g_store_cad: reserve store.Store, align=64
+g_sess_cad:  reserve ev.EvalSession, align=8
+g_tx_cad:    reserve store.StoreTx, align=8
 g_tx:      reserve store.StoreTx, align=8
 g_out_bb:  reserve bb.ByteBuf, align=8
 g_out_buf: reserve u8[8192], align=16

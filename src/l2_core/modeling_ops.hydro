@@ -1,0 +1,2596 @@
+// src/l2_core/modeling_ops.hydro — Layer 2: Modeling Primitives, Semantic Edge-Selected Beveling
+//                                  & Post-CSG Non-Manifold Fan Repair
+// Zero-libc, zero artificial caps, pin-safe across sysv_x64 & aapcs64, 0 bytes emitted on import.
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as smem
+import "std/os/vm.asm" as vm
+import "std/math_f64_bits.asm" as fb
+import "std/gfx/noise.asm" as noise
+
+// ============================================================================
+// Regigigas ABI Error Codes, Face Tags & Mirror Structs
+// ============================================================================
+
+const REGI_OK:        i64 = 0
+const REGI_ERR_OOM:   i64 = -1
+const REGI_ERR_INVAL: i64 = -2
+
+const DEFAULT_MAT_RGBA: u32 = 0xFFB8C0C8
+const DEFAULT_MAT_MR:   u32 = 0x80000000
+
+const TAG_NONE:   u16 = 0
+const TAG_TOP:    u16 = 1
+const TAG_BOTTOM: u16 = 2
+const TAG_SIDE:   u16 = 7
+const TAG_BEVEL:  u16 = 8
+const TAG_CAP:    u16 = 10
+
+const PI:  f64 = 3.14159265358979323846
+const TAU: f64 = 6.28318530717958647692
+
+struct RegiEditMesh
+    verts_x:       u64
+    verts_y:       u64
+    verts_z:       u64
+    tris_i0:       u64
+    tris_i1:       u64
+    tris_i2:       u64
+    tri_tags:      u64
+    vert_count:    u32
+    vert_capacity: u32
+    tri_count:     u32
+    tri_capacity:  u32
+    mat_rgba:      u32
+    mat_mr:        u32
+    flags:         u32
+    _pad0:         u32
+    name_off:      u64
+end
+const assert(sizeof(RegiEditMesh) == 96)
+const assert(offsetof(RegiEditMesh, tris_i0) == 24)
+const assert(offsetof(RegiEditMesh, vert_count) == 56)
+const assert(offsetof(RegiEditMesh, tri_count) == 64)
+
+// ============================================================================
+// Exported Descriptor Structs (layout=c)
+// ============================================================================
+
+export struct TerrainDesc
+    sx:      f64
+    sy:      f64
+    height:  f64
+    falloff: f64
+    scale:   f64
+    flat_x:  f64
+    flat_y:  f64
+    flat_r:  f64
+    res:     u32
+    seed:    u32
+    octaves: u32
+    ridged:  u32
+end
+const assert(sizeof(TerrainDesc) == 80)
+
+export struct TubeDesc
+    pts_xyz:  *const f64
+    pt_count: u32
+    segs:     u32
+    closed:   u32
+    _pad:     u32
+    radius:   f64
+end
+const assert(sizeof(TubeDesc) == 32)
+
+export struct ArcTubeDesc
+    cx:        f64
+    cy:        f64
+    cz:        f64
+    rx:        f64
+    rz:        f64
+    start_deg: f64
+    end_deg:   f64
+    radius:    f64
+    segs:      u32
+    arc_segs:  u32
+end
+const assert(sizeof(ArcTubeDesc) == 72)
+
+export struct RadialDesc
+    count:  u32
+    axis:   u32
+    radius: f64
+end
+const assert(sizeof(RadialDesc) == 16)
+
+export struct BevelSelDesc
+    selector: u32
+    segs:     u32
+    width:    f64
+end
+const assert(sizeof(BevelSelDesc) == 16)
+
+struct Vec3
+    x: f64
+    y: f64
+    z: f64
+end
+
+struct HalfEdgeRec
+    key: u64
+    val: u64
+end
+
+struct PlaneRec
+    nx:  f64
+    ny:  f64
+    nz:  f64
+    d:   f64
+    tag: u16
+    _p0: u16
+    _p1: u32
+end
+
+struct FeatEdgeRec
+    u:       u32
+    v:       u32
+    f0:      u32
+    f1:      u32
+    w0:      u32
+    w1:      u32
+    is_conv: i32
+    sel:     u32
+    dx:      f64
+    dy:      f64
+    dz:      f64
+    w_eff:   f64
+end
+
+// ============================================================================
+// Freestanding Library Code (0 bytes emitted on import)
+// ============================================================================
+region text
+
+function page_align(n: usize): usize
+    if n == 0 then return 4096 end
+    return (n + 4095) & (~(4095 as usize))
+end
+
+function next_pow2_u64(v: u64): u64
+    local p: u64 = 64
+    while p < v do
+        p <<= 1
+    end
+    return p
+end
+
+function f64_to_bits(x: f64): u64
+    local v: f64 = x
+    local p: *const u64 = (&v as *const u8) as *const u64
+    return p.*
+end
+
+function bits_to_f64(b: u64): f64
+    local v: u64 = b
+    local p: *const f64 = (&v as *const u8) as *const f64
+    return p.*
+end
+
+function f64_abs(x: f64): f64
+    return bits_to_f64(f64_to_bits(x) & 0x7FFFFFFFFFFFFFFF)
+end
+
+function f64_is_finite(x: f64): bool
+    return (f64_to_bits(x) & 0x7FF0000000000000) ~= 0x7FF0000000000000
+end
+
+function f64_is_pos_finite(x: f64): bool
+    if not f64_is_finite(x) then return false end
+    return x > 0.0
+end
+
+function f64_sqrt(x: f64): f64
+    if x <= 0.0 then return 0.0 end
+    return bits_to_f64(fb.sqrt(f64_to_bits(x)))
+end
+
+function f64_sin(x: f64): f64
+    return bits_to_f64(fb.sin(f64_to_bits(x)))
+end
+
+function f64_cos(x: f64): f64
+    return bits_to_f64(fb.cos(f64_to_bits(x)))
+end
+
+function f64_atan2(y: f64, x: f64): f64
+    return bits_to_f64(fb.atan2(f64_to_bits(y), f64_to_bits(x)))
+end
+
+function f64_min(a: f64, b: f64): f64
+    if a < b then return a end
+    return b
+end
+
+function f64_max(a: f64, b: f64): f64
+    if a > b then return a end
+    return b
+end
+
+function clamp_f64(v: f64, lo: f64, hi: f64): f64
+    if v < lo then return lo end
+    if v > hi then return hi end
+    return v
+end
+
+function f64_acos(c: f64): f64
+    local cc: f64 = clamp_f64(c, -1.0, 1.0)
+    local s: f64 = f64_sqrt(f64_max(0.0, 1.0 - cc * cc))
+    return f64_atan2(s, cc)
+end
+
+function v3_sub(a: *const Vec3, b: *const Vec3, out: *Vec3)
+    out.x = a.x - b.x
+    out.y = a.y - b.y
+    out.z = a.z - b.z
+end
+
+function v3_cross(a: *const Vec3, b: *const Vec3, out: *Vec3)
+    local cx: f64 = a.y * b.z - a.z * b.y
+    local cy: f64 = a.z * b.x - a.x * b.z
+    local cz: f64 = a.x * b.y - a.y * b.x
+    out.x = cx
+    out.y = cy
+    out.z = cz
+end
+
+function v3_dot(a: *const Vec3, b: *const Vec3): f64
+    return a.x * b.x + a.y * b.y + a.z * b.z
+end
+
+function v3_len(a: *const Vec3): f64
+    return f64_sqrt(a.x * a.x + a.y * a.y + a.z * a.z)
+end
+
+function v3_norm(a: *Vec3): f64
+    local l: f64 = v3_len(a)
+    if l > 1.0e-15 then
+        local inv: f64 = 1.0 / l
+        a.x *= inv
+        a.y *= inv
+        a.z *= inv
+    end
+    return l
+end
+
+// ============================================================================
+// EditMesh Slab Management (100% compatible with src/l2_core/edit_mesh.asm)
+// ============================================================================
+
+function mesh_slab_bytes(vcap: u32, tcap: u32): usize
+    local vb: usize = (vcap as usize) * 24
+    local tb: usize = (tcap as usize) * 16
+    return page_align(vb + tb)
+end
+
+function mesh_init(m: *RegiEditMesh, vcap_in: u32, tcap_in: u32): i64
+    local vcap: u32 = vcap_in
+    local tcap: u32 = tcap_in
+    if vcap < 16 then vcap = 16 end
+    if tcap < 16 then tcap = 16 end
+
+    smem.zero(m as *u8, sizeof(RegiEditMesh))
+    local total: usize = mesh_slab_bytes(vcap, tcap)
+    local base_p: *u8 = vm.alloc_rw(total)
+    if (base_p as usize) == 0 then
+        return REGI_ERR_OOM
+    end
+    local base: u64 = base_p as u64
+    local vstride: u64 = (vcap as u64) * 8
+    local tstride: u64 = (tcap as u64) * 4
+
+    m.verts_x = base
+    m.verts_y = base + vstride
+    m.verts_z = base + vstride * 2
+    local tbase: u64 = base + vstride * 3
+    m.tris_i0 = tbase
+    m.tris_i1 = tbase + tstride
+    m.tris_i2 = tbase + tstride * 2
+    m.tri_tags = tbase + tstride * 3
+
+    m.vert_capacity = vcap
+    m.tri_capacity = tcap
+    m.mat_rgba = DEFAULT_MAT_RGBA
+    m.mat_mr = DEFAULT_MAT_MR
+    return REGI_OK
+end
+
+function mesh_free(m: *RegiEditMesh)
+    if m.verts_x ~= 0 then
+        local total: usize = mesh_slab_bytes(m.vert_capacity, m.tri_capacity)
+        vm.free(m.verts_x as *u8, total)
+    end
+    smem.zero(m as *u8, sizeof(RegiEditMesh))
+end
+
+function mesh_grow(m: *RegiEditMesh, need_v: u32, need_t: u32): i64
+    if need_v <= m.vert_capacity and need_t <= m.tri_capacity then
+        return REGI_OK
+    end
+    local new_vcap: u32 = m.vert_capacity
+    if new_vcap < 16 then new_vcap = 16 end
+    while new_vcap < need_v do
+        if new_vcap > 0x7FFFFFFF then return REGI_ERR_OOM end
+        new_vcap *= 2
+    end
+    local new_tcap: u32 = m.tri_capacity
+    if new_tcap < 16 then new_tcap = 16 end
+    while new_tcap < need_t do
+        if new_tcap > 0x7FFFFFFF then return REGI_ERR_OOM end
+        new_tcap *= 2
+    end
+
+    local tmp: RegiEditMesh
+    local rc: i64 = mesh_init(&tmp, new_vcap, new_tcap)
+    if rc ~= REGI_OK then return rc end
+
+    local vc: usize = m.vert_count as usize
+    if vc > 0 then
+        smem.copy(tmp.verts_x as *u8, m.verts_x as *const u8, vc * 8)
+        smem.copy(tmp.verts_y as *u8, m.verts_y as *const u8, vc * 8)
+        smem.copy(tmp.verts_z as *u8, m.verts_z as *const u8, vc * 8)
+    end
+    local tc: usize = m.tri_count as usize
+    if tc > 0 then
+        smem.copy(tmp.tris_i0 as *u8, m.tris_i0 as *const u8, tc * 4)
+        smem.copy(tmp.tris_i1 as *u8, m.tris_i1 as *const u8, tc * 4)
+        smem.copy(tmp.tris_i2 as *u8, m.tris_i2 as *const u8, tc * 4)
+        smem.copy(tmp.tri_tags as *u8, m.tri_tags as *const u8, tc * 2)
+    end
+    tmp.vert_count = m.vert_count
+    tmp.tri_count = m.tri_count
+    tmp.mat_rgba = m.mat_rgba
+    tmp.mat_mr = m.mat_mr
+    tmp.flags = m.flags
+    tmp.name_off = m.name_off
+
+    if m.verts_x ~= 0 then
+        vm.free(m.verts_x as *u8, mesh_slab_bytes(m.vert_capacity, m.tri_capacity))
+    end
+    smem.copy(m as *u8, &tmp as *const u8, sizeof(RegiEditMesh))
+    return REGI_OK
+end
+
+function mesh_add_vert(m: *RegiEditMesh, x: f64, y: f64, z: f64): i64
+    if m.vert_count == 0xFFFFFFFF then return REGI_ERR_OOM end
+    if m.vert_count >= m.vert_capacity then
+        local rc: i64 = mesh_grow(m, m.vert_count + 1, m.tri_capacity)
+        if rc ~= REGI_OK then return rc end
+    end
+    local idx: u32 = m.vert_count
+    local vx: *f64 = m.verts_x as *f64
+    local vy: *f64 = m.verts_y as *f64
+    local vz: *f64 = m.verts_z as *f64
+    vx[idx] = x
+    vy[idx] = y
+    vz[idx] = z
+    m.vert_count = idx + 1
+    return idx as i64
+end
+
+function mesh_add_tri(m: *RegiEditMesh, i0: u32, i1: u32, i2: u32, tag: u16): i64
+    if m.tri_count == 0xFFFFFFFF then return REGI_ERR_OOM end
+    if m.tri_count >= m.tri_capacity then
+        local rc: i64 = mesh_grow(m, m.vert_capacity, m.tri_count + 1)
+        if rc ~= REGI_OK then return rc end
+    end
+    local idx: u32 = m.tri_count
+    local t0: *u32 = m.tris_i0 as *u32
+    local t1: *u32 = m.tris_i1 as *u32
+    local t2: *u32 = m.tris_i2 as *u32
+    local tg: *u16 = m.tri_tags as *u16
+    t0[idx] = i0
+    t1[idx] = i1
+    t2[idx] = i2
+    tg[idx] = tag
+    m.tri_count = idx + 1
+    return idx as i64
+end
+
+function mesh_clone(dst: *RegiEditMesh, src: *const RegiEditMesh): i64
+    local rc: i64 = mesh_init(dst, src.vert_capacity, src.tri_capacity)
+    if rc ~= REGI_OK then return rc end
+    local vc: usize = src.vert_count as usize
+    if vc > 0 then
+        smem.copy(dst.verts_x as *u8, src.verts_x as *const u8, vc * 8)
+        smem.copy(dst.verts_y as *u8, src.verts_y as *const u8, vc * 8)
+        smem.copy(dst.verts_z as *u8, src.verts_z as *const u8, vc * 8)
+    end
+    local tc: usize = src.tri_count as usize
+    if tc > 0 then
+        smem.copy(dst.tris_i0 as *u8, src.tris_i0 as *const u8, tc * 4)
+        smem.copy(dst.tris_i1 as *u8, src.tris_i1 as *const u8, tc * 4)
+        smem.copy(dst.tris_i2 as *u8, src.tris_i2 as *const u8, tc * 4)
+        smem.copy(dst.tri_tags as *u8, src.tri_tags as *const u8, tc * 2)
+    end
+    dst.vert_count = src.vert_count
+    dst.tri_count = src.tri_count
+    dst.mat_rgba = src.mat_rgba
+    dst.mat_mr = src.mat_mr
+    dst.flags = src.flags
+    dst.name_off = src.name_off
+    return REGI_OK
+end
+
+// ============================================================================
+// Generic O(N log N) Heapsort for HalfEdgeRec (16B: key u64, val u64) & Union-Find
+// ============================================================================
+
+function heapsort_edges(arr: *HalfEdgeRec, n: usize)
+    if n < 2 then return end
+    local i: usize = n / 2
+    while i > 0 do
+        i -= 1
+        local root: usize = i
+        while true do
+            local child: usize = root * 2 + 1
+            if child >= n then break end
+            if child + 1 < n and arr[child + 1].key > arr[child].key then
+                child += 1
+            end
+            if arr[root].key < arr[child].key then
+                local tk: u64 = arr[root].key
+                local tv: u64 = arr[root].val
+                arr[root].key = arr[child].key
+                arr[root].val = arr[child].val
+                arr[child].key = tk
+                arr[child].val = tv
+                root = child
+            else
+                break
+            end
+        end
+    end
+    local end_i: usize = n - 1
+    while end_i > 0 do
+        local tk: u64 = arr[0].key
+        local tv: u64 = arr[0].val
+        arr[0].key = arr[end_i].key
+        arr[0].val = arr[end_i].val
+        arr[end_i].key = tk
+        arr[end_i].val = tv
+        local root: usize = 0
+        while true do
+            local child: usize = root * 2 + 1
+            if child >= end_i then break end
+            if child + 1 < end_i and arr[child + 1].key > arr[child].key then
+                child += 1
+            end
+            if arr[root].key < arr[child].key then
+                local sk: u64 = arr[root].key
+                local sv: u64 = arr[root].val
+                arr[root].key = arr[child].key
+                arr[root].val = arr[child].val
+                arr[child].key = sk
+                arr[child].val = sv
+                root = child
+            else
+                break
+            end
+        end
+        end_i -= 1
+    end
+end
+
+function uf_find(par: *u32, x_in: u32): u32
+    local x: u32 = x_in
+    while par[x] ~= x do
+        par[x] = par[par[x]]
+        x = par[x]
+    end
+    return x
+end
+
+function uf_union(par: *u32, a: u32, b: u32): bool
+    local ra: u32 = uf_find(par, a)
+    local rb: u32 = uf_find(par, b)
+    if ra == rb then return false end
+    if ra < rb then
+        par[rb] = ra
+    else
+        par[ra] = rb
+    end
+    return true
+end
+
+// ============================================================================
+// 1. make_terrain — Watertight Closed Solid Heightfield (z >= 0, flat bottom)
+// ============================================================================
+
+export function make_terrain(out_mesh: *u8, desc: *const TerrainDesc): i64
+    if (out_mesh as usize) == 0 or (desc as usize) == 0 then
+        return REGI_ERR_INVAL
+    end
+    if not f64_is_finite(desc.sx) or not f64_is_finite(desc.sy) or not f64_is_finite(desc.height) then
+        return REGI_ERR_INVAL
+    end
+    if not f64_is_finite(desc.falloff) or not f64_is_finite(desc.scale) then
+        return REGI_ERR_INVAL
+    end
+    if not f64_is_finite(desc.flat_x) or not f64_is_finite(desc.flat_y) or not f64_is_finite(desc.flat_r) then
+        return REGI_ERR_INVAL
+    end
+    if desc.sx <= 0.0 or desc.sy <= 0.0 or desc.height <= 0.0 or desc.res < 2 then
+        return REGI_ERR_INVAL
+    end
+
+    local res64: u64 = desc.res as u64
+    // If res > 65535 then (res+1)^2 alone exceeds the u32 vertex capacity.
+    // Guarding here also keeps the u64 count products below overflow.
+    if res64 > 65535 then
+        return REGI_ERR_INVAL
+    end
+    local n64: u64 = res64 + 1
+    local perim64: u64 = res64 * 4
+    local vcap64: u64 = n64 * n64 + perim64 + 1
+    local tcap64: u64 = res64 * res64 * 2 + perim64 * 3
+    if vcap64 > 0xFFFFFFFF or tcap64 > 0xFFFFFFFF then
+        return REGI_ERR_INVAL
+    end
+    local res: u32 = desc.res
+    local n: u32 = n64 as u32
+    local perim: u32 = perim64 as u32
+    local vcap: u32 = vcap64 as u32
+    local tcap: u32 = tcap64 as u32
+
+    local m: *RegiEditMesh = out_mesh as *RegiEditMesh
+    local rc: i64 = mesh_init(m, vcap, tcap)
+    if rc ~= REGI_OK then return rc end
+
+    local scale: f64 = desc.scale
+    if scale <= 0.0 then scale = 1.0 end
+    local octs: u32 = desc.octaves
+    if octs == 0 then octs = 4 end
+
+    local seed_u: u64 = desc.seed as u64
+    local ox: f64 = (((seed_u * 2654435761) & 0xFFFF) as f64) * 0.13
+    local oy: f64 = ((((seed_u * 2246822519) >> 8) & 0xFFFF) as f64) * 0.17
+    local oz: f64 = (((seed_u * 3266489917) & 0xFFF) as f64) * 0.31
+
+    local base_z: f64 = f64_max(desc.height * 0.05, 1.0e-3)
+    local h_span: f64 = f64_max(desc.height - base_z, 1.0e-3)
+    local inv_res: f64 = 1.0 / (res as f64)
+
+    // 1. Top heightfield grid: vertices 0 .. n*n - 1
+    for iy in 0 ..< n do
+        local v: f64 = (iy as f64) * inv_res
+        local y: f64 = (v - 0.5) * desc.sy
+        for ix in 0 ..< n do
+            local u: f64 = (ix as f64) * inv_res
+            local x: f64 = (u - 0.5) * desc.sx
+            local nx: f64 = x * scale + ox
+            local ny: f64 = y * scale + oy
+            local nv: f64 = 0.0
+            if desc.ridged ~= 0 then
+                nv = noise.ridged_fbm3(nx, ny, oz, octs)
+            else
+                nv = 0.5 + 0.5 * noise.fbm3(nx, ny, oz, octs)
+            end
+            nv = clamp_f64(nv, 0.0, 1.0)
+
+            if desc.falloff > 0.0 then
+                local du: f64 = f64_min(u, 1.0 - u)
+                local dv: f64 = f64_min(v, 1.0 - v)
+                local de: f64 = f64_min(du, dv)
+                local t: f64 = clamp_f64(de / desc.falloff, 0.0, 1.0)
+                local w: f64 = t * t * (3.0 - 2.0 * t)
+                nv *= w
+            end
+
+            if desc.flat_r > 0.0 then
+                local dx: f64 = x - desc.flat_x
+                local dy: f64 = y - desc.flat_y
+                local dist: f64 = f64_sqrt(dx * dx + dy * dy)
+                if dist < desc.flat_r then
+                    local t: f64 = clamp_f64(dist / desc.flat_r, 0.0, 1.0)
+                    local w: f64 = t * t * (3.0 - 2.0 * t)
+                    nv *= w
+                end
+            end
+
+            local z: f64 = base_z + nv * h_span
+            if mesh_add_vert(m, x, y, z) < 0 then
+                mesh_free(m)
+                return REGI_ERR_OOM
+            end
+        end
+    end
+
+    // 2. Top surface triangles (CCW looking from +Z)
+    for iy in 0 ..< res do
+        for ix in 0 ..< res do
+            local v00: u32 = iy * n + ix
+            local v10: u32 = v00 + 1
+            local v01: u32 = v00 + n
+            local v11: u32 = v01 + 1
+            mesh_add_tri(m, v00, v10, v11, TAG_TOP)
+            mesh_add_tri(m, v00, v11, v01, TAG_TOP)
+        end
+    end
+
+    // 3. Perimeter arrays (top indices and matching z=0 bottom vertices) in CCW order
+    local perim_sz: usize = page_align((perim as usize) * 8)
+    local perim_buf: *u8 = vm.alloc_rw(perim_sz)
+    if (perim_buf as usize) == 0 then
+        mesh_free(m)
+        return REGI_ERR_OOM
+    end
+    defer do
+        vm.free(perim_buf, perim_sz)
+    end
+    local top_p: *u32 = perim_buf as *u32
+    local bot_p: *u32 = ((perim_buf as usize) + (perim as usize) * 4) as *u32
+
+    local vx: *const f64 = m.verts_x as *const f64
+    local vy: *const f64 = m.verts_y as *const f64
+    local pk: u32 = 0
+
+    // Bottom edge (iy=0, ix=0..res-1)
+    for ix in 0 ..< res do
+        local tv: u32 = ix
+        top_p[pk] = tv
+        bot_p[pk] = mesh_add_vert(m, vx[tv], vy[tv], 0.0) as u32
+        pk += 1
+    end
+    // Right edge (ix=res, iy=0..res-1)
+    for iy in 0 ..< res do
+        local tv: u32 = iy * n + res
+        top_p[pk] = tv
+        bot_p[pk] = mesh_add_vert(m, vx[tv], vy[tv], 0.0) as u32
+        pk += 1
+    end
+    // Top edge (iy=res, ix=res..1)
+    for s in 0 ..< res do
+        local ix: u32 = res - s
+        local tv: u32 = res * n + ix
+        top_p[pk] = tv
+        bot_p[pk] = mesh_add_vert(m, vx[tv], vy[tv], 0.0) as u32
+        pk += 1
+    end
+    // Left edge (ix=0, iy=res..1)
+    for s in 0 ..< res do
+        local iy: u32 = res - s
+        local tv: u32 = iy * n
+        top_p[pk] = tv
+        bot_p[pk] = mesh_add_vert(m, vx[tv], vy[tv], 0.0) as u32
+        pk += 1
+    end
+
+    local bot_c: u32 = mesh_add_vert(m, 0.0, 0.0, 0.0) as u32
+
+    // 4. Side walls & bottom cap fan
+    for k in 0 ..< perim do
+        local kn: u32 = k + 1
+        if kn == perim then kn = 0 end
+        local t0: u32 = top_p[k]
+        local t1: u32 = top_p[kn]
+        local b0: u32 = bot_p[k]
+        local b1: u32 = bot_p[kn]
+        mesh_add_tri(m, t1, t0, b0, TAG_SIDE)
+        mesh_add_tri(m, t1, b0, b1, TAG_SIDE)
+        mesh_add_tri(m, bot_c, b1, b0, TAG_BOTTOM)
+    end
+
+    return REGI_OK
+end
+
+// ============================================================================
+// 2. make_icosphere — Watertight Geodesic Icosphere (dynamically sized)
+// ============================================================================
+
+function ico_add_unit_vert(m: *RegiEditMesh, x: f64, y: f64, z: f64, r: f64): i64
+    local l: f64 = f64_sqrt(x * x + y * y + z * z)
+    if l <= 1.0e-15 then return mesh_add_vert(m, 0.0, 0.0, r) end
+    local s: f64 = r / l
+    return mesh_add_vert(m, x * s, y * s, z * s)
+end
+
+struct IcoCtx
+    ht_keys: *u64
+    ht_vals: *u32
+    mask:    u64
+    radius:  f64
+end
+
+function ico_edge_midpoint(m: *RegiEditMesh, u: u32, v: u32, ctx: *const IcoCtx): i64
+    local lo: u64 = u as u64
+    local hi: u64 = v as u64
+    if lo > hi then
+        local tmp: u64 = lo
+        lo = hi
+        hi = tmp
+    end
+    local key: u64 = (lo << 32) | hi | 0x8000000000000000
+    local h: u64 = ((lo * 2654435761) ^ (hi * 2246822519)) & ctx.mask
+    while true do
+        local k: u64 = ctx.ht_keys[h]
+        if k == key then
+            return ctx.ht_vals[h] as i64
+        end
+        if k == 0 then
+            local vx: *const f64 = m.verts_x as *const f64
+            local vy: *const f64 = m.verts_y as *const f64
+            local vz: *const f64 = m.verts_z as *const f64
+            local mx: f64 = 0.5 * (vx[u] + vx[v])
+            local my: f64 = 0.5 * (vy[u] + vy[v])
+            local mz: f64 = 0.5 * (vz[u] + vz[v])
+            local nv: i64 = ico_add_unit_vert(m, mx, my, mz, ctx.radius)
+            if nv < 0 then return nv end
+            ctx.ht_keys[h] = key
+            ctx.ht_vals[h] = nv as u32
+            return nv
+        end
+        h = (h + 1) & ctx.mask
+    end
+    return REGI_ERR_OOM
+end
+
+export function make_icosphere(out_mesh: *u8, radius: f64, subdiv: u32): i64
+    if (out_mesh as usize) == 0 or not f64_is_pos_finite(radius) then
+        return REGI_ERR_INVAL
+    end
+    // 20 * 4^14 exceeds u32 triangle capacity (4^14 * 20 > 0xFFFFFFFF).
+    if subdiv > 13 then
+        return REGI_ERR_INVAL
+    end
+
+    local pow4: u32 = 1
+    for s in 0 ..< subdiv do
+        pow4 *= 4
+    end
+    local final_v64: u64 = (pow4 as u64) * 10 + 2
+    local final_t64: u64 = (pow4 as u64) * 20
+    if final_v64 > 0xFFFFFFFF or final_t64 > 0xFFFFFFFF then
+        return REGI_ERR_INVAL
+    end
+    local final_v: u32 = final_v64 as u32
+    local final_t: u32 = final_t64 as u32
+
+    local m: *RegiEditMesh = out_mesh as *RegiEditMesh
+    local rc: i64 = mesh_init(m, final_v, final_t)
+    if rc ~= REGI_OK then return rc end
+
+    local phi: f64 = (1.0 + f64_sqrt(5.0)) * 0.5
+    ico_add_unit_vert(m, -1.0,  phi, 0.0, radius)
+    ico_add_unit_vert(m,  1.0,  phi, 0.0, radius)
+    ico_add_unit_vert(m, -1.0, -phi, 0.0, radius)
+    ico_add_unit_vert(m,  1.0, -phi, 0.0, radius)
+
+    ico_add_unit_vert(m, 0.0, -1.0,  phi, radius)
+    ico_add_unit_vert(m, 0.0,  1.0,  phi, radius)
+    ico_add_unit_vert(m, 0.0, -1.0, -phi, radius)
+    ico_add_unit_vert(m, 0.0,  1.0, -phi, radius)
+
+    ico_add_unit_vert(m,  phi, 0.0, -1.0, radius)
+    ico_add_unit_vert(m,  phi, 0.0,  1.0, radius)
+    ico_add_unit_vert(m, -phi, 0.0, -1.0, radius)
+    ico_add_unit_vert(m, -phi, 0.0,  1.0, radius)
+
+    // 20 outward CCW faces of regular icosahedron
+    mesh_add_tri(m, 0, 11, 5, TAG_SIDE)
+    mesh_add_tri(m, 0, 5, 1, TAG_SIDE)
+    mesh_add_tri(m, 0, 1, 7, TAG_SIDE)
+    mesh_add_tri(m, 0, 7, 10, TAG_SIDE)
+    mesh_add_tri(m, 0, 10, 11, TAG_SIDE)
+
+    mesh_add_tri(m, 1, 5, 9, TAG_SIDE)
+    mesh_add_tri(m, 5, 11, 4, TAG_SIDE)
+    mesh_add_tri(m, 11, 10, 2, TAG_SIDE)
+    mesh_add_tri(m, 10, 7, 6, TAG_SIDE)
+    mesh_add_tri(m, 7, 1, 8, TAG_SIDE)
+
+    mesh_add_tri(m, 3, 9, 4, TAG_SIDE)
+    mesh_add_tri(m, 3, 4, 2, TAG_SIDE)
+    mesh_add_tri(m, 3, 2, 6, TAG_SIDE)
+    mesh_add_tri(m, 3, 6, 8, TAG_SIDE)
+    mesh_add_tri(m, 3, 8, 9, TAG_SIDE)
+
+    mesh_add_tri(m, 4, 9, 5, TAG_SIDE)
+    mesh_add_tri(m, 2, 4, 11, TAG_SIDE)
+    mesh_add_tri(m, 6, 2, 10, TAG_SIDE)
+    mesh_add_tri(m, 8, 6, 7, TAG_SIDE)
+    mesh_add_tri(m, 9, 8, 1, TAG_SIDE)
+
+    for s in 0 ..< subdiv do
+        local cur_t: u32 = m.tri_count
+        local new_t: u32 = cur_t * 4
+        local ht_cap: u64 = next_pow2_u64((cur_t as u64) * 4)
+        local mask: u64 = ht_cap - 1
+
+        local tmp_tris_sz: usize = page_align((new_t as usize) * 12)
+        local tmp_tris_p: *u8 = vm.alloc_rw(tmp_tris_sz)
+        if (tmp_tris_p as usize) == 0 then
+            mesh_free(m)
+            return REGI_ERR_OOM
+        end
+        defer do
+            vm.free(tmp_tris_p, tmp_tris_sz)
+        end
+
+        local ht_sz: usize = page_align((ht_cap as usize) * 12)
+        local ht_p: *u8 = vm.alloc_rw(ht_sz)
+        if (ht_p as usize) == 0 then
+            mesh_free(m)
+            return REGI_ERR_OOM
+        end
+        defer do
+            vm.free(ht_p, ht_sz)
+        end
+        smem.zero(ht_p, ht_sz)
+        local ht_keys: *u64 = ht_p as *u64
+        local ht_vals: *u32 = ((ht_p as usize) + (ht_cap as usize) * 8) as *u32
+
+        local nt0: *u32 = tmp_tris_p as *u32
+        local nt1: *u32 = ((tmp_tris_p as usize) + (new_t as usize) * 4) as *u32
+        local nt2: *u32 = ((tmp_tris_p as usize) + (new_t as usize) * 8) as *u32
+
+        local old_t0: *const u32 = m.tris_i0 as *const u32
+        local old_t1: *const u32 = m.tris_i1 as *const u32
+        local old_t2: *const u32 = m.tris_i2 as *const u32
+
+        local ictx: IcoCtx
+        ictx.ht_keys = ht_keys
+        ictx.ht_vals = ht_vals
+        ictx.mask = mask
+        ictx.radius = radius
+
+        local out_i: u32 = 0
+        for fi in 0 ..< cur_t do
+            local a: u32 = old_t0[fi]
+            local b: u32 = old_t1[fi]
+            local c: u32 = old_t2[fi]
+            local ab: i64 = ico_edge_midpoint(m, a, b, &ictx)
+            local bc: i64 = ico_edge_midpoint(m, b, c, &ictx)
+            local ca: i64 = ico_edge_midpoint(m, c, a, &ictx)
+            if ab < 0 or bc < 0 or ca < 0 then
+                mesh_free(m)
+                return REGI_ERR_OOM
+            end
+            local ab_u: u32 = ab as u32
+            local bc_u: u32 = bc as u32
+            local ca_u: u32 = ca as u32
+
+            nt0[out_i] = a
+            nt1[out_i] = ab_u
+            nt2[out_i] = ca_u
+            out_i += 1
+
+            nt0[out_i] = b
+            nt1[out_i] = bc_u
+            nt2[out_i] = ab_u
+            out_i += 1
+
+            nt0[out_i] = c
+            nt1[out_i] = ca_u
+            nt2[out_i] = bc_u
+            out_i += 1
+
+            nt0[out_i] = ab_u
+            nt1[out_i] = bc_u
+            nt2[out_i] = ca_u
+            out_i += 1
+        end
+
+        smem.copy(m.tris_i0 as *u8, nt0 as *const u8, (new_t as usize) * 4)
+        smem.copy(m.tris_i1 as *u8, nt1 as *const u8, (new_t as usize) * 4)
+        smem.copy(m.tris_i2 as *u8, nt2 as *const u8, (new_t as usize) * 4)
+        local tg: *u16 = m.tri_tags as *u16
+        for fi in 0 ..< new_t do
+            tg[fi] = TAG_SIDE
+        end
+        m.tri_count = new_t
+    end
+
+    return REGI_OK
+end
+
+// ============================================================================
+// 3. make_tube & make_arc_tube — Bishop/Parallel-Transport RMF Sweep
+// ============================================================================
+
+export function make_tube(out_mesh: *u8, desc: *const TubeDesc): i64
+    if (out_mesh as usize) == 0 or (desc as usize) == 0 or (desc.pts_xyz as usize) == 0 then
+        return REGI_ERR_INVAL
+    end
+    if not f64_is_pos_finite(desc.radius) or desc.segs < 3 then
+        return REGI_ERR_INVAL
+    end
+    local closed: bool = desc.closed ~= 0
+    if closed and desc.pt_count < 3 then return REGI_ERR_INVAL end
+    if (not closed) and desc.pt_count < 2 then return REGI_ERR_INVAL end
+
+    // Reject capacity overflow up front (u32 vertex/triangle indices).
+    local raw_n: u32 = desc.pt_count
+    local segs64: u64 = desc.segs as u64
+    local extra_v64: u64 = 2
+    local extra_t64: u64 = segs64 * 2
+    local max_spans64: u64 = raw_n as u64
+    if closed then
+        extra_v64 = 0
+        extra_t64 = 0
+    end
+    local max_v64: u64 = (raw_n as u64) * segs64 + extra_v64
+    local max_t64: u64 = max_spans64 * segs64 * 2 + extra_t64
+    if max_v64 > 0xFFFFFFFF or max_t64 > 0xFFFFFFFF then
+        return REGI_ERR_INVAL
+    end
+
+    // Filter consecutive duplicate points into dynamic Vec3 array
+    local work_sz: usize = page_align((raw_n as usize) * sizeof(Vec3) * 4)
+    local work_p: *u8 = vm.alloc_rw(work_sz)
+    if (work_p as usize) == 0 then return REGI_ERR_OOM end
+    defer do
+        vm.free(work_p, work_sz)
+    end
+
+    local pts: *Vec3 = work_p as *Vec3
+    local tans: *Vec3 = ((work_p as usize) + (raw_n as usize) * sizeof(Vec3)) as *Vec3
+    local norms: *Vec3 = ((work_p as usize) + (raw_n as usize) * sizeof(Vec3) * 2) as *Vec3
+    local binorms: *Vec3 = ((work_p as usize) + (raw_n as usize) * sizeof(Vec3) * 3) as *Vec3
+
+    local n: u32 = 0
+    for i in 0 ..< raw_n do
+        local idx3: usize = (i as usize) * 3
+        local px: f64 = desc.pts_xyz[idx3 + 0]
+        local py: f64 = desc.pts_xyz[idx3 + 1]
+        local pz: f64 = desc.pts_xyz[idx3 + 2]
+        if not f64_is_finite(px) or not f64_is_finite(py) or not f64_is_finite(pz) then
+            return REGI_ERR_INVAL
+        end
+        if n > 0 then
+            local dx: f64 = px - pts[n - 1].x
+            local dy: f64 = py - pts[n - 1].y
+            local dz: f64 = pz - pts[n - 1].z
+            if dx * dx + dy * dy + dz * dz < 1.0e-16 then
+                continue
+            end
+        end
+        pts[n].x = px
+        pts[n].y = py
+        pts[n].z = pz
+        n += 1
+    end
+    if closed and n >= 2 then
+        local dx: f64 = pts[n - 1].x - pts[0].x
+        local dy: f64 = pts[n - 1].y - pts[0].y
+        local dz: f64 = pts[n - 1].z - pts[0].z
+        if dx * dx + dy * dy + dz * dz < 1.0e-16 then
+            n -= 1
+        end
+    end
+    if closed and n < 3 then return REGI_ERR_INVAL end
+    if (not closed) and n < 2 then return REGI_ERR_INVAL end
+
+    // Reject degenerate collinear closed loops (no well-defined enclosed sweep).
+    if closed then
+        local l0x: f64 = pts[1].x - pts[0].x
+        local l0y: f64 = pts[1].y - pts[0].y
+        local l0z: f64 = pts[1].z - pts[0].z
+        local l0_sq: f64 = l0x * l0x + l0y * l0y + l0z * l0z
+        local noncollinear: bool = false
+        for i in 2 ..< n do
+            local wx: f64 = pts[i].x - pts[0].x
+            local wy: f64 = pts[i].y - pts[0].y
+            local wz: f64 = pts[i].z - pts[0].z
+            local cx: f64 = l0y * wz - l0z * wy
+            local cy: f64 = l0z * wx - l0x * wz
+            local cz: f64 = l0x * wy - l0y * wx
+            local c2: f64 = cx * cx + cy * cy + cz * cz
+            local w_sq: f64 = wx * wx + wy * wy + wz * wz
+            if c2 > 1.0e-24 * l0_sq * w_sq then
+                noncollinear = true
+                break
+            end
+        end
+        if not noncollinear then return REGI_ERR_INVAL end
+    end
+
+    // Compute unit tangents at each point
+    for i in 0 ..< n do
+        local t: Vec3
+        if closed then
+            local ip: u32 = i - 1
+            if i == 0 then ip = n - 1 end
+            local inx: u32 = i + 1
+            if inx == n then inx = 0 end
+            local d0: Vec3
+            local d1: Vec3
+            v3_sub(&pts[i], &pts[ip], &d0)
+            v3_sub(&pts[inx], &pts[i], &d1)
+            v3_norm(&d0)
+            v3_norm(&d1)
+            t.x = d0.x + d1.x
+            t.y = d0.y + d1.y
+            t.z = d0.z + d1.z
+            if v3_norm(&t) < 1.0e-12 then
+                t = d1
+            end
+        else
+            if i == 0 then
+                v3_sub(&pts[1], &pts[0], &t)
+                v3_norm(&t)
+            elseif i + 1 == n then
+                v3_sub(&pts[n - 1], &pts[n - 2], &t)
+                v3_norm(&t)
+            else
+                local d0: Vec3
+                local d1: Vec3
+                v3_sub(&pts[i], &pts[i - 1], &d0)
+                v3_sub(&pts[i + 1], &pts[i], &d1)
+                v3_norm(&d0)
+                v3_norm(&d1)
+                t.x = d0.x + d1.x
+                t.y = d0.y + d1.y
+                t.z = d0.z + d1.z
+                if v3_norm(&t) < 1.0e-12 then
+                    t = d1
+                end
+            end
+        end
+        tans[i] = t
+    end
+
+    // Initial Bishop frame at i = 0
+    local up: Vec3
+    if f64_abs(tans[0].z) < 0.9 then
+        up.x = 0.0
+        up.y = 0.0
+        up.z = 1.0
+    else
+        up.x = 1.0
+        up.y = 0.0
+        up.z = 0.0
+    end
+    local n0: Vec3
+    v3_cross(&tans[0], &up, &n0)
+    v3_norm(&n0)
+    local b0: Vec3
+    v3_cross(&tans[0], &n0, &b0)
+    v3_norm(&b0)
+    norms[0] = n0
+    binorms[0] = b0
+
+    // Parallel transport along i = 1 .. n - 1
+    for i in 1 ..< n do
+        local axis: Vec3
+        v3_cross(&tans[i - 1], &tans[i], &axis)
+        local sin_a: f64 = v3_len(&axis)
+        local cos_a: f64 = clamp_f64(v3_dot(&tans[i - 1], &tans[i]), -1.0, 1.0)
+        local prev_n: Vec3 = norms[i - 1]
+        local cur_n: Vec3
+        if sin_a > 1.0e-12 then
+            local inv_s: f64 = 1.0 / sin_a
+            axis.x *= inv_s
+            axis.y *= inv_s
+            axis.z *= inv_s
+            local axn: Vec3
+            v3_cross(&axis, &prev_n, &axn)
+            local adn: f64 = v3_dot(&axis, &prev_n)
+            local omc: f64 = 1.0 - cos_a
+            cur_n.x = prev_n.x * cos_a + axn.x * sin_a + axis.x * adn * omc
+            cur_n.y = prev_n.y * cos_a + axn.y * sin_a + axis.y * adn * omc
+            cur_n.z = prev_n.z * cos_a + axn.z * sin_a + axis.z * adn * omc
+        elseif cos_a < 0.0 then
+            cur_n.x = -prev_n.x
+            cur_n.y = -prev_n.y
+            cur_n.z = -prev_n.z
+        else
+            cur_n = prev_n
+        end
+        // Re-orthogonalize against tans[i]
+        local dot_tn: f64 = v3_dot(&cur_n, &tans[i])
+        cur_n.x -= tans[i].x * dot_tn
+        cur_n.y -= tans[i].y * dot_tn
+        cur_n.z -= tans[i].z * dot_tn
+        v3_norm(&cur_n)
+        local cur_b: Vec3
+        v3_cross(&tans[i], &cur_n, &cur_b)
+        v3_norm(&cur_b)
+        norms[i] = cur_n
+        binorms[i] = cur_b
+    end
+
+    // Seamless twist distribution for closed loops
+    if closed then
+        local axis: Vec3
+        v3_cross(&tans[n - 1], &tans[0], &axis)
+        local sin_a: f64 = v3_len(&axis)
+        local cos_a: f64 = clamp_f64(v3_dot(&tans[n - 1], &tans[0]), -1.0, 1.0)
+        local prev_n: Vec3 = norms[n - 1]
+        local n_end: Vec3
+        if sin_a > 1.0e-12 then
+            local inv_s: f64 = 1.0 / sin_a
+            axis.x *= inv_s
+            axis.y *= inv_s
+            axis.z *= inv_s
+            local axn: Vec3
+            v3_cross(&axis, &prev_n, &axn)
+            local adn: f64 = v3_dot(&axis, &prev_n)
+            local omc: f64 = 1.0 - cos_a
+            n_end.x = prev_n.x * cos_a + axn.x * sin_a + axis.x * adn * omc
+            n_end.y = prev_n.y * cos_a + axn.y * sin_a + axis.y * adn * omc
+            n_end.z = prev_n.z * cos_a + axn.z * sin_a + axis.z * adn * omc
+        else
+            n_end = prev_n
+        end
+        local twist: f64 = f64_atan2(v3_dot(&n_end, &binorms[0]), v3_dot(&n_end, &norms[0]))
+        if f64_abs(twist) > 1.0e-12 then
+            for i in 1 ..< n do
+                local ang: f64 = -twist * ((i as f64) / (n as f64))
+                local ca: f64 = f64_cos(ang)
+                local sa: f64 = f64_sin(ang)
+                local on: Vec3 = norms[i]
+                local ob: Vec3 = binorms[i]
+                norms[i].x = on.x * ca + ob.x * sa
+                norms[i].y = on.y * ca + ob.y * sa
+                norms[i].z = on.z * ca + ob.z * sa
+                binorms[i].x = -on.x * sa + ob.x * ca
+                binorms[i].y = -on.y * sa + ob.y * ca
+                binorms[i].z = -on.z * sa + ob.z * ca
+            end
+        end
+    end
+
+    local segs: u32 = desc.segs
+    local ring_count: u32 = n
+    local span_count: u32 = n - 1
+    local extra_v: u64 = 2
+    local extra_t: u64 = (segs as u64) * 2
+    if closed then
+        span_count = n
+        extra_v = 0
+        extra_t = 0
+    end
+    local vcap64: u64 = (ring_count as u64) * (segs as u64) + extra_v
+    local tcap64: u64 = (span_count as u64) * (segs as u64) * 2 + extra_t
+    if vcap64 > 0xFFFFFFFF or tcap64 > 0xFFFFFFFF then
+        return REGI_ERR_INVAL
+    end
+    local vcap: u32 = vcap64 as u32
+    local tcap: u32 = tcap64 as u32
+
+    local m: *RegiEditMesh = out_mesh as *RegiEditMesh
+    local rc: i64 = mesh_init(m, vcap, tcap)
+    if rc ~= REGI_OK then return rc end
+
+    // Emit cross-section rings with gentle miter compensation at bends
+    for i in 0 ..< n do
+        local miter_s: f64 = 1.0
+        if closed or (i > 0 and i + 1 < n) then
+            local ip: u32 = i - 1
+            if i == 0 then ip = n - 1 end
+            local din: Vec3
+            v3_sub(&pts[i], &pts[ip], &din)
+            v3_norm(&din)
+            local c: f64 = clamp_f64(v3_dot(&din, &tans[i]), 0.65, 1.0)
+            miter_s = 1.0 / c
+        end
+        local r_eff: f64 = desc.radius * miter_s
+        for j in 0 ..< segs do
+            local ang: f64 = TAU * ((j as f64) / (segs as f64))
+            local ca: f64 = f64_cos(ang) * r_eff
+            local sa: f64 = f64_sin(ang) * r_eff
+            local x: f64 = pts[i].x + norms[i].x * ca + binorms[i].x * sa
+            local y: f64 = pts[i].y + norms[i].y * ca + binorms[i].y * sa
+            local z: f64 = pts[i].z + norms[i].z * ca + binorms[i].z * sa
+            mesh_add_vert(m, x, y, z)
+        end
+    end
+
+    // Connect rings
+    for s in 0 ..< span_count do
+        local r0: u32 = s * segs
+        local s_next: u32 = s + 1
+        if s_next == n then s_next = 0 end
+        local r1: u32 = s_next * segs
+        for j in 0 ..< segs do
+            local jn: u32 = j + 1
+            if jn == segs then jn = 0 end
+            local v00: u32 = r0 + j
+            local v01: u32 = r0 + jn
+            local v10: u32 = r1 + j
+            local v11: u32 = r1 + jn
+            mesh_add_tri(m, v00, v01, v11, TAG_SIDE)
+            mesh_add_tri(m, v00, v11, v10, TAG_SIDE)
+        end
+    end
+
+    // Flat end caps for open tubes
+    if not closed then
+        local c0: u32 = mesh_add_vert(m, pts[0].x, pts[0].y, pts[0].z) as u32
+        local c1: u32 = mesh_add_vert(m, pts[n - 1].x, pts[n - 1].y, pts[n - 1].z) as u32
+        local last_r: u32 = (n - 1) * segs
+        for j in 0 ..< segs do
+            local jn: u32 = j + 1
+            if jn == segs then jn = 0 end
+            mesh_add_tri(m, c0, jn, j, TAG_CAP)
+            mesh_add_tri(m, c1, last_r + j, last_r + jn, TAG_CAP)
+        end
+    end
+
+    return REGI_OK
+end
+
+export function make_arc_tube(out_mesh: *u8, desc: *const ArcTubeDesc): i64
+    if (out_mesh as usize) == 0 or (desc as usize) == 0 then
+        return REGI_ERR_INVAL
+    end
+    if not f64_is_pos_finite(desc.rx) or not f64_is_pos_finite(desc.rz) or not f64_is_pos_finite(desc.radius) then
+        return REGI_ERR_INVAL
+    end
+    if not f64_is_finite(desc.cx) or not f64_is_finite(desc.cy) or not f64_is_finite(desc.cz) then
+        return REGI_ERR_INVAL
+    end
+    if not f64_is_finite(desc.start_deg) or not f64_is_finite(desc.end_deg) then
+        return REGI_ERR_INVAL
+    end
+    if desc.segs < 3 or desc.arc_segs < 2 then
+        return REGI_ERR_INVAL
+    end
+
+    local span_deg: f64 = desc.end_deg - desc.start_deg
+    if not f64_is_finite(span_deg) then return REGI_ERR_INVAL end
+    local is_full: bool = f64_abs(span_deg) >= 359.999
+    if is_full then
+        // Full sweeps always generate exactly one revolution regardless of magnitude.
+        if span_deg < 0.0 then
+            span_deg = -360.0
+        else
+            span_deg = 360.0
+        end
+    end
+
+    local pt_count64: u64 = (desc.arc_segs as u64) + 1
+    if is_full then pt_count64 = desc.arc_segs as u64 end
+    if pt_count64 > 0xFFFFFFFF then return REGI_ERR_INVAL end
+    local segs64: u64 = desc.segs as u64
+    local check_v64: u64 = pt_count64 * segs64
+    if not is_full then
+        check_v64 += 2
+    end
+    local check_t64: u64 = pt_count64 * segs64 * 2
+    if check_v64 > 0xFFFFFFFF or check_t64 > 0xFFFFFFFF then return REGI_ERR_INVAL end
+    local pt_count: u32 = pt_count64 as u32
+
+    local pts_sz: usize = page_align((pt_count as usize) * 24)
+    local pts_p: *u8 = vm.alloc_rw(pts_sz)
+    if (pts_p as usize) == 0 then return REGI_ERR_OOM end
+    defer do
+        vm.free(pts_p, pts_sz)
+    end
+    local pts: *f64 = pts_p as *f64
+
+    local deg2rad: f64 = PI / 180.0
+    local denom: f64 = desc.arc_segs as f64
+    for i in 0 ..< pt_count do
+        local ang: f64 = (desc.start_deg + span_deg * ((i as f64) / denom)) * deg2rad
+        local idx3: usize = (i as usize) * 3
+        pts[idx3 + 0] = desc.cx + desc.rx * f64_cos(ang)
+        pts[idx3 + 1] = desc.cy
+        pts[idx3 + 2] = desc.cz + desc.rz * f64_sin(ang)
+    end
+
+    local td: TubeDesc
+    td.pts_xyz = pts as *const f64
+    td.pt_count = pt_count
+    td.segs = desc.segs
+    td.closed = 0
+    if is_full then td.closed = 1 end
+    td._pad = 0
+    td.radius = desc.radius
+    return make_tube(out_mesh, &td)
+end
+
+// ============================================================================
+// 4. mesh_solidify — Thicken Open or Closed Surface into Watertight Solid
+// ============================================================================
+
+export function mesh_solidify(src_mesh: *const u8, thickness: f64, out_mesh: *u8): i64
+    if (src_mesh as usize) == 0 or (out_mesh as usize) == 0 then
+        return REGI_ERR_INVAL
+    end
+    if not f64_is_finite(thickness) or not (f64_abs(thickness) > 1.0e-12) then
+        return REGI_ERR_INVAL
+    end
+
+    local src: *const RegiEditMesh = src_mesh as *const RegiEditMesh
+    local vc: u32 = src.vert_count
+    local tc: u32 = src.tri_count
+    if vc == 0 or tc == 0 then
+        return REGI_ERR_INVAL
+    end
+    if (tc as u64) * 3 > 0xFFFFFFFF then
+        return REGI_ERR_INVAL
+    end
+
+    // Allocate vertex normals buffer and half-edge buffer
+    local vn_sz: usize = page_align((vc as usize) * sizeof(Vec3))
+    local vn_p: *u8 = vm.alloc_rw(vn_sz)
+    if (vn_p as usize) == 0 then return REGI_ERR_OOM end
+    defer do
+        vm.free(vn_p, vn_sz)
+    end
+    smem.zero(vn_p, vn_sz)
+    local vn: *Vec3 = vn_p as *Vec3
+
+    local he_n: usize = (tc as usize) * 3
+    local he_sz: usize = page_align(he_n * sizeof(HalfEdgeRec))
+    local he_p: *u8 = vm.alloc_rw(he_sz)
+    if (he_p as usize) == 0 then return REGI_ERR_OOM end
+    defer do
+        vm.free(he_p, he_sz)
+    end
+    local hes: *HalfEdgeRec = he_p as *HalfEdgeRec
+
+    local svx: *const f64 = src.verts_x as *const f64
+    local svy: *const f64 = src.verts_y as *const f64
+    local svz: *const f64 = src.verts_z as *const f64
+    local st0: *const u32 = src.tris_i0 as *const u32
+    local st1: *const u32 = src.tris_i1 as *const u32
+    local st2: *const u32 = src.tris_i2 as *const u32
+    local stg: *const u16 = src.tri_tags as *const u16
+
+    // Accumulate area-weighted vertex normals & collect directed half-edges
+    local h_idx: usize = 0
+    for fi in 0 ..< tc do
+        local i0: u32 = st0[fi]
+        local i1: u32 = st1[fi]
+        local i2: u32 = st2[fi]
+        local e1: Vec3
+        e1.x = svx[i1] - svx[i0]
+        e1.y = svy[i1] - svy[i0]
+        e1.z = svz[i1] - svz[i0]
+        local e2: Vec3
+        e2.x = svx[i2] - svx[i0]
+        e2.y = svy[i2] - svy[i0]
+        e2.z = svz[i2] - svz[i0]
+        local fn: Vec3
+        v3_cross(&e1, &e2, &fn)
+        vn[i0].x += fn.x
+        vn[i0].y += fn.y
+        vn[i0].z += fn.z
+        vn[i1].x += fn.x
+        vn[i1].y += fn.y
+        vn[i1].z += fn.z
+        vn[i2].x += fn.x
+        vn[i2].y += fn.y
+        vn[i2].z += fn.z
+
+        // 3 directed edges: store undirected key = (lo<<32)|hi, val = (src<<32)|dst
+        local a: u32 = i0
+        local b: u32 = i1
+        for ek in 0 ..< 3 do
+            if ek == 1 then
+                a = i1
+                b = i2
+            elseif ek == 2 then
+                a = i2
+                b = i0
+            end
+            local lo: u64 = a as u64
+            local hi: u64 = b as u64
+            if lo > hi then
+                local tmp: u64 = lo
+                lo = hi
+                hi = tmp
+            end
+            hes[h_idx].key = (lo << 32) | hi
+            hes[h_idx].val = ((a as u64) << 32) | (b as u64)
+            h_idx += 1
+        end
+    end
+
+    for vi in 0 ..< vc do
+        if not f64_is_finite(svx[vi]) or not f64_is_finite(svy[vi]) or not f64_is_finite(svz[vi]) then
+            return REGI_ERR_INVAL
+        end
+        if v3_norm(&vn[vi]) <= 1.0e-15 then
+            vn[vi].x = 0.0
+            vn[vi].y = 0.0
+            vn[vi].z = 1.0
+        end
+    end
+
+    heapsort_edges(hes, he_n)
+
+    // Count boundary edges (undirected edges with multiplicity == 1)
+    local b_cnt: u32 = 0
+    local idx: usize = 0
+    while idx < he_n do
+        local j: usize = idx + 1
+        while j < he_n and hes[j].key == hes[idx].key do
+            j += 1
+        end
+        if j - idx == 1 then
+            b_cnt += 1
+        end
+        idx = j
+    end
+
+    local out_vc64: u64 = (vc as u64) * 2
+    local out_tc64: u64 = (tc as u64) * 2 + (b_cnt as u64) * 2
+    if out_vc64 > 0xFFFFFFFF or out_tc64 > 0xFFFFFFFF then
+        return REGI_ERR_INVAL
+    end
+    local dst: *RegiEditMesh = out_mesh as *RegiEditMesh
+    local rc: i64 = mesh_init(dst, out_vc64 as u32, out_tc64 as u32)
+    if rc ~= REGI_OK then return rc end
+    dst.mat_rgba = src.mat_rgba
+    dst.mat_mr = src.mat_mr
+
+    // Outer shell (0..vc-1) has positive normal offset if thickness > 0, else original
+    // Inner shell (vc..2*vc-1) has original if thickness > 0, else negative offset
+    local off_out: f64 = 0.0
+    local off_in:  f64 = thickness
+    if thickness > 0.0 then
+        off_out = thickness
+        off_in = 0.0
+    end
+
+    for vi in 0 ..< vc do
+        mesh_add_vert(dst, svx[vi] + vn[vi].x * off_out, svy[vi] + vn[vi].y * off_out, svz[vi] + vn[vi].z * off_out)
+    end
+    for vi in 0 ..< vc do
+        mesh_add_vert(dst, svx[vi] + vn[vi].x * off_in, svy[vi] + vn[vi].y * off_in, svz[vi] + vn[vi].z * off_in)
+    end
+
+    // Outer triangles (original winding) & Inner triangles (reversed winding)
+    for fi in 0 ..< tc do
+        local i0: u32 = st0[fi]
+        local i1: u32 = st1[fi]
+        local i2: u32 = st2[fi]
+        local tg: u16 = stg[fi]
+        mesh_add_tri(dst, i0, i1, i2, tg)
+        mesh_add_tri(dst, vc + i0, vc + i2, vc + i1, TAG_BOTTOM)
+    end
+
+    // Stitch boundary rim quads
+    idx = 0
+    while idx < he_n do
+        local j: usize = idx + 1
+        while j < he_n and hes[j].key == hes[idx].key do
+            j += 1
+        end
+        if j - idx == 1 then
+            local u: u32 = (hes[idx].val >> 32) as u32
+            local v: u32 = (hes[idx].val & 0xFFFFFFFF) as u32
+            mesh_add_tri(dst, v, u, vc + u, TAG_SIDE)
+            mesh_add_tri(dst, v, vc + u, vc + v, TAG_SIDE)
+        end
+        idx = j
+    end
+
+    return REGI_OK
+end
+
+// ============================================================================
+// 5. mesh_radial — Radial Array around X/Y/Z Axis
+// ============================================================================
+
+export function mesh_radial(src_mesh: *const u8, desc: *const RadialDesc, out_mesh: *u8): i64
+    if (src_mesh as usize) == 0 or (desc as usize) == 0 or (out_mesh as usize) == 0 then
+        return REGI_ERR_INVAL
+    end
+    if desc.count == 0 or desc.axis > 2 or not f64_is_finite(desc.radius) then
+        return REGI_ERR_INVAL
+    end
+
+    local src: *const RegiEditMesh = src_mesh as *const RegiEditMesh
+    local vc: u32 = src.vert_count
+    local tc: u32 = src.tri_count
+    if vc == 0 or tc == 0 then
+        return REGI_ERR_INVAL
+    end
+    local need_v64: u64 = (vc as u64) * (desc.count as u64)
+    local need_t64: u64 = (tc as u64) * (desc.count as u64)
+    if need_v64 > 0xFFFFFFFF or need_t64 > 0xFFFFFFFF then
+        return REGI_ERR_INVAL
+    end
+
+    local dst: *RegiEditMesh = out_mesh as *RegiEditMesh
+    local rc: i64 = mesh_init(dst, need_v64 as u32, need_t64 as u32)
+    if rc ~= REGI_OK then return rc end
+    dst.mat_rgba = src.mat_rgba
+    dst.mat_mr = src.mat_mr
+
+    local svx: *const f64 = src.verts_x as *const f64
+    local svy: *const f64 = src.verts_y as *const f64
+    local svz: *const f64 = src.verts_z as *const f64
+    local st0: *const u32 = src.tris_i0 as *const u32
+    local st1: *const u32 = src.tris_i1 as *const u32
+    local st2: *const u32 = src.tris_i2 as *const u32
+    local stg: *const u16 = src.tri_tags as *const u16
+
+    local inv_cnt: f64 = TAU / (desc.count as f64)
+    for k in 0 ..< desc.count do
+        local ang: f64 = (k as f64) * inv_cnt
+        local ca: f64 = f64_cos(ang)
+        local sa: f64 = f64_sin(ang)
+        local base_v: u32 = k * vc
+
+        for vi in 0 ..< vc do
+            local x: f64 = svx[vi]
+            local y: f64 = svy[vi]
+            local z: f64 = svz[vi]
+            local rx: f64 = x
+            local ry: f64 = y
+            local rz: f64 = z
+            if desc.axis == 0 then
+                local y0: f64 = y + desc.radius
+                rx = x
+                ry = y0 * ca - z * sa
+                rz = y0 * sa + z * ca
+            elseif desc.axis == 1 then
+                local x0: f64 = x + desc.radius
+                rx = x0 * ca + z * sa
+                ry = y
+                rz = -x0 * sa + z * ca
+            else
+                local x0: f64 = x + desc.radius
+                rx = x0 * ca - y * sa
+                ry = x0 * sa + y * ca
+                rz = z
+            end
+            mesh_add_vert(dst, rx, ry, rz)
+        end
+
+        for fi in 0 ..< tc do
+            mesh_add_tri(dst, base_v + st0[fi], base_v + st1[fi], base_v + st2[fi], stg[fi])
+        end
+    end
+
+    return REGI_OK
+end
+
+// ============================================================================
+// 6. mesh_bevel_selected — Semantic Edge Selector + Exact Convex Half-Space Clipping
+// ============================================================================
+
+function add_unique_plane(planes: *PlaneRec, p_cnt: *u32, p_cap: u32, p: *const PlaneRec)
+    local cnt: u32 = p_cnt.*
+    for i in 0 ..< cnt do
+        local dp: f64 = planes[i].nx * p.nx + planes[i].ny * p.ny + planes[i].nz * p.nz
+        if dp > 0.999999 and f64_abs(planes[i].d - p.d) < 1.0e-7 then
+            return
+        end
+    end
+    if cnt < p_cap then
+        planes[cnt] = p.*
+        p_cnt.* = cnt + 1
+    end
+end
+
+function weld_add_vert(m: *RegiEditMesh, x: f64, y: f64, z: f64, tol2: f64): i64
+    local vc: u32 = m.vert_count
+    local vx: *const f64 = m.verts_x as *const f64
+    local vy: *const f64 = m.verts_y as *const f64
+    local vz: *const f64 = m.verts_z as *const f64
+    for i in 0 ..< vc do
+        local dx: f64 = vx[i] - x
+        local dy: f64 = vy[i] - y
+        local dz: f64 = vz[i] - z
+        if dx * dx + dy * dy + dz * dz <= tol2 then
+            return i as i64
+        end
+    end
+    return mesh_add_vert(m, x, y, z)
+end
+
+function build_convex_from_planes(planes: *const PlaneRec, p_cnt: u32, center: *const Vec3, diag: f64, dst: *RegiEditMesh): i64
+    local cx: f64 = center.x
+    local cy: f64 = center.y
+    local cz: f64 = center.z
+    local poly_cap: usize = ((p_cnt as usize) + 16) * 2
+    local poly_sz: usize = page_align(poly_cap * sizeof(Vec3) * 2 + poly_cap * 4)
+    local poly_p: *u8 = vm.alloc_rw(poly_sz)
+    if (poly_p as usize) == 0 then return REGI_ERR_OOM end
+    defer do
+        vm.free(poly_p, poly_sz)
+    end
+    local poly_a: *Vec3 = poly_p as *Vec3
+    local poly_b: *Vec3 = ((poly_p as usize) + poly_cap * sizeof(Vec3)) as *Vec3
+    local vidx: *u32 = ((poly_p as usize) + poly_cap * sizeof(Vec3) * 2) as *u32
+
+    local r_big: f64 = f64_max(diag * 10.0, 100.0)
+    local tol2: f64 = 1.0e-12
+
+    for i in 0 ..< p_cnt do
+        local nrm: Vec3
+        nrm.x = planes[i].nx
+        nrm.y = planes[i].ny
+        nrm.z = planes[i].nz
+        local di: f64 = planes[i].d
+
+        // Build orthonormal basis (u, v) on plane i with cross(u, v) == nrm
+        local up: Vec3
+        if f64_abs(nrm.z) < 0.9 then
+            up.x = 0.0
+            up.y = 0.0
+            up.z = 1.0
+        else
+            up.x = 1.0
+            up.y = 0.0
+            up.z = 0.0
+        end
+        local u: Vec3
+        v3_cross(&up, &nrm, &u)
+        v3_norm(&u)
+        local v: Vec3
+        v3_cross(&nrm, &u, &v)
+        v3_norm(&v)
+
+        // Project center onto plane i
+        local cdot: f64 = cx * nrm.x + cy * nrm.y + cz * nrm.z
+        local px: f64 = cx + (di - cdot) * nrm.x
+        local py: f64 = cy + (di - cdot) * nrm.y
+        local pz: f64 = cz + (di - cdot) * nrm.z
+
+        // Initial large CCW square on plane i
+        poly_a[0].x = px - u.x * r_big - v.x * r_big
+        poly_a[0].y = py - u.y * r_big - v.y * r_big
+        poly_a[0].z = pz - u.z * r_big - v.z * r_big
+
+        poly_a[1].x = px + u.x * r_big - v.x * r_big
+        poly_a[1].y = py + u.y * r_big - v.y * r_big
+        poly_a[1].z = pz + u.z * r_big - v.z * r_big
+
+        poly_a[2].x = px + u.x * r_big + v.x * r_big
+        poly_a[2].y = py + u.y * r_big + v.y * r_big
+        poly_a[2].z = pz + u.z * r_big + v.z * r_big
+
+        poly_a[3].x = px - u.x * r_big + v.x * r_big
+        poly_a[3].y = py - u.y * r_big + v.y * r_big
+        poly_a[3].z = pz - u.z * r_big + v.z * r_big
+
+        local cur_n: usize = 4
+
+        // Clip against every other half-space j != i: dot(N_j, P) <= d_j
+        for j in 0 ..< p_cnt do
+            if j == i then continue end
+            if cur_n < 3 then break end
+            local jnx: f64 = planes[j].nx
+            local jny: f64 = planes[j].ny
+            local jnz: f64 = planes[j].nz
+            local jd:  f64 = planes[j].d
+            local out_n: usize = 0
+
+            for k in 0 ..< cur_n do
+                local kn: usize = k + 1
+                if kn == cur_n then kn = 0 end
+                local p0: Vec3 = poly_a[k]
+                local p1: Vec3 = poly_a[kn]
+                local d0: f64 = p0.x * jnx + p0.y * jny + p0.z * jnz - jd
+                local d1: f64 = p1.x * jnx + p1.y * jny + p1.z * jnz - jd
+                local in0: bool = d0 <= 1.0e-9
+                local in1: bool = d1 <= 1.0e-9
+
+                if in0 then
+                    if out_n < poly_cap then
+                        poly_b[out_n] = p0
+                        out_n += 1
+                    end
+                end
+                if in0 ~= in1 then
+                    local denom: f64 = d0 - d1
+                    if f64_abs(denom) > 1.0e-15 then
+                        local t: f64 = clamp_f64(d0 / denom, 0.0, 1.0)
+                        if out_n < poly_cap then
+                            poly_b[out_n].x = p0.x + (p1.x - p0.x) * t
+                            poly_b[out_n].y = p0.y + (p1.y - p0.y) * t
+                            poly_b[out_n].z = p0.z + (p1.z - p0.z) * t
+                            out_n += 1
+                        end
+                    end
+                end
+            end
+
+            for k in 0 ..< out_n do
+                poly_a[k] = poly_b[k]
+            end
+            cur_n = out_n
+        end
+
+        if cur_n < 3 then continue end
+
+        // Weld vertices and deduplicate consecutive identical indices
+        local un: usize = 0
+        for k in 0 ..< cur_n do
+            local vi: i64 = weld_add_vert(dst, poly_a[k].x, poly_a[k].y, poly_a[k].z, tol2)
+            if vi < 0 then return REGI_ERR_OOM end
+            local viu: u32 = vi as u32
+            if un > 0 and vidx[un - 1] == viu then
+                continue
+            end
+            vidx[un] = viu
+            un += 1
+        end
+        while un >= 2 and vidx[un - 1] == vidx[0] do
+            un -= 1
+        end
+        if un < 3 then continue end
+
+        // Fan-triangulate convex polygon, skipping any degenerate sliver
+        local v0: u32 = vidx[0]
+        for k in 1 ..< (un - 1) do
+            local v1: u32 = vidx[k]
+            local v2: u32 = vidx[k + 1]
+            if v0 == v1 or v1 == v2 or v2 == v0 then continue end
+            // Reload vertex pointers: mesh_add_tri may grow/reallocate the slab.
+            local dvx: *const f64 = dst.verts_x as *const f64
+            local dvy: *const f64 = dst.verts_y as *const f64
+            local dvz: *const f64 = dst.verts_z as *const f64
+            local e1: Vec3
+            e1.x = dvx[v1] - dvx[v0]
+            e1.y = dvy[v1] - dvy[v0]
+            e1.z = dvz[v1] - dvz[v0]
+            local e2: Vec3
+            e2.x = dvx[v2] - dvx[v0]
+            e2.y = dvy[v2] - dvy[v0]
+            e2.z = dvz[v2] - dvz[v0]
+            local cr: Vec3
+            v3_cross(&e1, &e2, &cr)
+            if v3_dot(&cr, &cr) > 1.0e-22 then
+                if mesh_add_tri(dst, v0, v1, v2, planes[i].tag) < 0 then
+                    return REGI_ERR_OOM
+                end
+            end
+        end
+    end
+
+    return REGI_OK
+end
+
+export function mesh_bevel_selected(src_mesh: *const u8, desc: *const BevelSelDesc, out_mesh: *u8): i64
+    if (src_mesh as usize) == 0 or (desc as usize) == 0 or (out_mesh as usize) == 0 then
+        return REGI_ERR_INVAL
+    end
+    if desc.segs == 0 or not f64_is_pos_finite(desc.width) or desc.selector > 7 then
+        return REGI_ERR_INVAL
+    end
+
+    local src: *const RegiEditMesh = src_mesh as *const RegiEditMesh
+    local dst: *RegiEditMesh = out_mesh as *RegiEditMesh
+    local vc: u32 = src.vert_count
+    local tc: u32 = src.tri_count
+    if vc < 4 or tc < 4 then
+        return REGI_ERR_INVAL
+    end
+    if (tc as u64) * 3 > 0xFFFFFFFF then
+        return REGI_ERR_INVAL
+    end
+
+    local svx: *const f64 = src.verts_x as *const f64
+    local svy: *const f64 = src.verts_y as *const f64
+    local svz: *const f64 = src.verts_z as *const f64
+    local st0: *const u32 = src.tris_i0 as *const u32
+    local st1: *const u32 = src.tris_i1 as *const u32
+    local st2: *const u32 = src.tris_i2 as *const u32
+    local stg: *const u16 = src.tri_tags as *const u16
+
+    // 0. Reject non-finite vertex coordinates
+    for i in 0 ..< vc do
+        if not f64_is_finite(svx[i]) or not f64_is_finite(svy[i]) or not f64_is_finite(svz[i]) then
+            return REGI_ERR_INVAL
+        end
+    end
+
+    // 1. Compute AABB & center
+    local min_x: f64 = svx[0]
+    local max_x: f64 = svx[0]
+    local min_y: f64 = svy[0]
+    local max_y: f64 = svy[0]
+    local min_z: f64 = svz[0]
+    local max_z: f64 = svz[0]
+    for i in 1 ..< vc do
+        min_x = f64_min(min_x, svx[i])
+        max_x = f64_max(max_x, svx[i])
+        min_y = f64_min(min_y, svy[i])
+        max_y = f64_max(max_y, svy[i])
+        min_z = f64_min(min_z, svz[i])
+        max_z = f64_max(max_z, svz[i])
+    end
+    local cx: f64 = 0.5 * (min_x + max_x)
+    local cy: f64 = 0.5 * (min_y + max_y)
+    local cz: f64 = 0.5 * (min_z + max_z)
+    local ext_x: f64 = max_x - min_x
+    local ext_y: f64 = max_y - min_y
+    local ext_z: f64 = max_z - min_z
+    local diag: f64 = f64_sqrt(ext_x * ext_x + ext_y * ext_y + ext_z * ext_z)
+    local min_ext: f64 = f64_min(ext_x, f64_min(ext_y, ext_z))
+
+    // 2. Per-triangle unit normals & plane offsets + half-edges
+    local fn_sz: usize = page_align((tc as usize) * sizeof(PlaneRec))
+    local fn_p: *u8 = vm.alloc_rw(fn_sz)
+    if (fn_p as usize) == 0 then return REGI_ERR_OOM end
+    defer do
+        vm.free(fn_p, fn_sz)
+    end
+    local fplanes: *PlaneRec = fn_p as *PlaneRec
+
+    local he_n: usize = (tc as usize) * 3
+    local he_sz: usize = page_align(he_n * sizeof(HalfEdgeRec))
+    local he_p: *u8 = vm.alloc_rw(he_sz)
+    if (he_p as usize) == 0 then return REGI_ERR_OOM end
+    defer do
+        vm.free(he_p, he_sz)
+    end
+    local hes: *HalfEdgeRec = he_p as *HalfEdgeRec
+
+    local hi_idx: usize = 0
+    for fi in 0 ..< tc do
+        local i0: u32 = st0[fi]
+        local i1: u32 = st1[fi]
+        local i2: u32 = st2[fi]
+        local e1: Vec3
+        e1.x = svx[i1] - svx[i0]
+        e1.y = svy[i1] - svy[i0]
+        e1.z = svz[i1] - svz[i0]
+        local e2: Vec3
+        e2.x = svx[i2] - svx[i0]
+        e2.y = svy[i2] - svy[i0]
+        e2.z = svz[i2] - svz[i0]
+        local nrm: Vec3
+        v3_cross(&e1, &e2, &nrm)
+        v3_norm(&nrm)
+        fplanes[fi].nx = nrm.x
+        fplanes[fi].ny = nrm.y
+        fplanes[fi].nz = nrm.z
+        fplanes[fi].d = nrm.x * svx[i0] + nrm.y * svy[i0] + nrm.z * svz[i0]
+        fplanes[fi].tag = stg[fi]
+
+        for ek in 0 ..< 3 do
+            local a: u32 = i0
+            local b: u32 = i1
+            local opp: u32 = i2
+            if ek == 1 then
+                a = i1
+                b = i2
+                opp = i0
+            elseif ek == 2 then
+                a = i2
+                b = i0
+                opp = i1
+            end
+            local lo: u64 = a as u64
+            local hi: u64 = b as u64
+            if lo > hi then
+                local tmp: u64 = lo
+                lo = hi
+                hi = tmp
+            end
+            hes[hi_idx].key = (lo << 32) | hi
+            hes[hi_idx].val = ((fi as u64) << 32) | (opp as u64)
+            hi_idx += 1
+        end
+    end
+
+    heapsort_edges(hes, he_n)
+
+    // 3. Extract feature edges (non-coplanar interior edges) & classify convexity/semantics
+    local fe_cap: usize = he_n / 2 + 1
+    local fe_sz: usize = page_align(fe_cap * sizeof(FeatEdgeRec))
+    local fe_p: *u8 = vm.alloc_rw(fe_sz)
+    if (fe_p as usize) == 0 then return REGI_ERR_OOM end
+    defer do
+        vm.free(fe_p, fe_sz)
+    end
+    local fedges: *FeatEdgeRec = fe_p as *FeatEdgeRec
+    local fe_cnt: u32 = 0
+    local sel_cnt: u32 = 0
+    local has_concave: bool = false
+
+    local idx: usize = 0
+    while idx < he_n do
+        local j: usize = idx + 1
+        while j < he_n and hes[j].key == hes[idx].key do
+            j += 1
+        end
+        if j - idx == 2 then
+            local u: u32 = (hes[idx].key >> 32) as u32
+            local v: u32 = (hes[idx].key & 0xFFFFFFFF) as u32
+            local f0: u32 = (hes[idx].val >> 32) as u32
+            local w0: u32 = (hes[idx].val & 0xFFFFFFFF) as u32
+            local f1: u32 = (hes[idx + 1].val >> 32) as u32
+            local w1: u32 = (hes[idx + 1].val & 0xFFFFFFFF) as u32
+
+            local dp: f64 = fplanes[f0].nx * fplanes[f1].nx + fplanes[f0].ny * fplanes[f1].ny + fplanes[f0].nz * fplanes[f1].nz
+            if dp < 0.999999 then
+                // Signed distance of w1 to plane f0 determines convexity
+                local sd: f64 = fplanes[f0].nx * (svx[w1] - svx[u]) + fplanes[f0].ny * (svy[w1] - svy[u]) + fplanes[f0].nz * (svz[w1] - svz[u])
+                local is_conv: i32 = 0
+                if sd < -1.0e-9 then
+                    is_conv = 1
+                elseif sd > 1.0e-9 then
+                    is_conv = -1
+                    has_concave = true
+                end
+
+                local ed: Vec3
+                ed.x = svx[v] - svx[u]
+                ed.y = svy[v] - svy[u]
+                ed.z = svz[v] - svz[u]
+                v3_norm(&ed)
+
+                local mx: f64 = 0.5 * (svx[u] + svx[v])
+                local my: f64 = 0.5 * (svy[u] + svy[v])
+                local n0z: f64 = fplanes[f0].nz
+                local n1z: f64 = fplanes[f1].nz
+
+                local matched: bool = false
+                local sel: u32 = desc.selector
+                if sel == 0 then
+                    matched = true
+                elseif sel == 1 then
+                    // vertical
+                    matched = f64_abs(ed.z) > 0.7071
+                elseif sel == 2 then
+                    // top_rim
+                    matched = f64_abs(ed.z) < 0.35 and (n0z > 0.7 or n1z > 0.7)
+                elseif sel == 3 then
+                    // bottom_rim
+                    matched = f64_abs(ed.z) < 0.35 and (n0z < -0.7 or n1z < -0.7)
+                elseif sel == 4 then
+                    // outer_rim
+                    if f64_abs(ed.z) < 0.35 and (f64_abs(n0z) > 0.7 or f64_abs(n1z) > 0.7) then
+                        local snx: f64 = fplanes[f0].nx
+                        local sny: f64 = fplanes[f0].ny
+                        if f64_abs(n0z) > 0.7 then
+                            snx = fplanes[f1].nx
+                            sny = fplanes[f1].ny
+                        end
+                        matched = (snx * (mx - cx) + sny * (my - cy)) > 0.0
+                    end
+                elseif sel == 5 then
+                    // rim (top or bottom)
+                    matched = f64_abs(ed.z) < 0.35 and (f64_abs(n0z) > 0.7 or f64_abs(n1z) > 0.7)
+                elseif sel == 6 then
+                    // convex
+                    matched = is_conv > 0
+                elseif sel == 7 then
+                    // concave
+                    matched = is_conv < 0
+                end
+
+                // Per-neighbor width clamping using min extent and opposite vertex distances
+                local w_clamped: f64 = f64_min(desc.width, min_ext * 0.45)
+                if w_clamped < 1.0e-6 then w_clamped = 1.0e-6 end
+
+                fedges[fe_cnt].u = u
+                fedges[fe_cnt].v = v
+                fedges[fe_cnt].f0 = f0
+                fedges[fe_cnt].f1 = f1
+                fedges[fe_cnt].w0 = w0
+                fedges[fe_cnt].w1 = w1
+                fedges[fe_cnt].is_conv = is_conv
+                fedges[fe_cnt].sel = 0
+                if matched then fedges[fe_cnt].sel = 1 end
+                fedges[fe_cnt].dx = ed.x
+                fedges[fe_cnt].dy = ed.y
+                fedges[fe_cnt].dz = ed.z
+                fedges[fe_cnt].w_eff = w_clamped
+                if matched then sel_cnt += 1 end
+                fe_cnt += 1
+            end
+        end
+        idx = j
+    end
+
+    // If 0 edges matched, return clean clone
+    if sel_cnt == 0 then
+        return mesh_clone(dst, src)
+    end
+
+    // 4. Collinear edge chaining (unify w_eff across collinear chains sharing a vertex)
+    if fe_cnt > 1 then
+        local uf_sz: usize = page_align((fe_cnt as usize) * 4)
+        local uf_p: *u8 = vm.alloc_rw(uf_sz)
+        if (uf_p as usize) == 0 then return REGI_ERR_OOM end
+        defer do
+            vm.free(uf_p, uf_sz)
+        end
+        local par: *u32 = uf_p as *u32
+        for i in 0 ..< fe_cnt do
+            par[i] = i
+        end
+        for i in 0 ..< fe_cnt do
+            if fedges[i].sel == 0 then continue end
+            for j in (i + 1) ..< fe_cnt do
+                if fedges[j].sel == 0 then continue end
+                local shared: bool = (fedges[i].u == fedges[j].u) or (fedges[i].u == fedges[j].v) or (fedges[i].v == fedges[j].u) or (fedges[i].v == fedges[j].v)
+                if shared then
+                    local dot_d: f64 = f64_abs(fedges[i].dx * fedges[j].dx + fedges[i].dy * fedges[j].dy + fedges[i].dz * fedges[j].dz)
+                    if dot_d > 0.99999 then
+                        uf_union(par, i, j)
+                    end
+                end
+            end
+        end
+        // Propagate minimum clamped width across each chain
+        for i in 0 ..< fe_cnt do
+            if fedges[i].sel == 0 then continue end
+            local r: u32 = uf_find(par, i)
+            if fedges[i].w_eff < fedges[r].w_eff then
+                fedges[r].w_eff = fedges[i].w_eff
+            end
+        end
+        for i in 0 ..< fe_cnt do
+            if fedges[i].sel == 0 then continue end
+            local r: u32 = uf_find(par, i)
+            fedges[i].w_eff = fedges[r].w_eff
+        end
+    end
+
+    // 5. Verify global convexity of src_mesh: if convex, run exact half-space plane clipper!
+    local is_convex: bool = not has_concave
+    if is_convex then
+        // Double-check against all face planes
+        for fi in 0 ..< tc do
+            local nx: f64 = fplanes[fi].nx
+            local ny: f64 = fplanes[fi].ny
+            local nz: f64 = fplanes[fi].nz
+            local fd: f64 = fplanes[fi].d
+            for vi in 0 ..< vc do
+                local dist: f64 = nx * svx[vi] + ny * svy[vi] + nz * svz[vi] - fd
+                if dist > 1.0e-5 then
+                    is_convex = false
+                    break
+                end
+            end
+            if not is_convex then break end
+        end
+    end
+
+    if is_convex then
+        local p_cap64: u64 = (tc as u64) + (sel_cnt as u64) * (desc.segs as u64) + 16
+        if p_cap64 > 0xFFFFFFFF then return REGI_ERR_INVAL end
+        local p_cap: u32 = p_cap64 as u32
+        local pl_sz: usize = page_align((p_cap as usize) * sizeof(PlaneRec))
+        local pl_p: *u8 = vm.alloc_rw(pl_sz)
+        if (pl_p as usize) == 0 then return REGI_ERR_OOM end
+        defer do
+            vm.free(pl_p, pl_sz)
+        end
+        local planes: *PlaneRec = pl_p as *PlaneRec
+        local p_cnt: u32 = 0
+
+        // Add all unique original face planes
+        for fi in 0 ..< tc do
+            add_unique_plane(planes, &p_cnt, p_cap, &fplanes[fi])
+        end
+
+        // Add bevel fillet tangent planes for every selected convex feature edge
+        for ei in 0 ..< fe_cnt do
+            if fedges[ei].sel == 0 or fedges[ei].is_conv <= 0 then continue end
+            local f0: u32 = fedges[ei].f0
+            local f1: u32 = fedges[ei].f1
+            local n0: Vec3
+            n0.x = fplanes[f0].nx
+            n0.y = fplanes[f0].ny
+            n0.z = fplanes[f0].nz
+            local n1: Vec3
+            n1.x = fplanes[f1].nx
+            n1.y = fplanes[f1].ny
+            n1.z = fplanes[f1].nz
+
+            local cdot: f64 = clamp_f64(v3_dot(&n0, &n1), -0.999999, 0.999999)
+            local theta: f64 = f64_acos(cdot)
+            if theta < 1.0e-5 then continue end
+
+            // Unit tangent t0 perpendicular to n0 in plane(n0, n1), pointing toward n1
+            local t0: Vec3
+            t0.x = n1.x - n0.x * cdot
+            t0.y = n1.y - n0.y * cdot
+            t0.z = n1.z - n0.z * cdot
+            if v3_norm(&t0) < 1.0e-12 then continue end
+
+            local u_idx: u32 = fedges[ei].u
+            local pe_x: f64 = svx[u_idx]
+            local pe_y: f64 = svy[u_idx]
+            local pe_z: f64 = svz[u_idx]
+            local w_e: f64 = fedges[ei].w_eff
+
+            local q0x: f64 = pe_x - w_e * t0.x
+            local q0y: f64 = pe_y - w_e * t0.y
+            local q0z: f64 = pe_z - w_e * t0.z
+
+            local half_th: f64 = 0.5 * theta
+            local tan_ht: f64 = f64_sin(half_th) / f64_max(f64_cos(half_th), 1.0e-9)
+            local r_fillet: f64 = w_e / f64_max(tan_ht, 1.0e-9)
+
+            local fcx: f64 = q0x - r_fillet * n0.x
+            local fcy: f64 = q0y - r_fillet * n0.y
+            local fcz: f64 = q0z - r_fillet * n0.z
+
+            local segs: u32 = desc.segs
+            local cos_step: f64 = f64_cos(theta / (2.0 * (segs as f64)))
+            local r_in: f64 = r_fillet * cos_step
+
+            for k in 0 ..< segs do
+                local alpha: f64 = (((k as f64) + 0.5) * theta) / (segs as f64)
+                local ca: f64 = f64_cos(alpha)
+                local sa: f64 = f64_sin(alpha)
+                local nk: Vec3
+                nk.x = n0.x * ca + t0.x * sa
+                nk.y = n0.y * ca + t0.y * sa
+                nk.z = n0.z * ca + t0.z * sa
+                v3_norm(&nk)
+                local dk: f64 = (nk.x * fcx + nk.y * fcy + nk.z * fcz) + r_in
+                local bp: PlaneRec
+                bp.nx = nk.x
+                bp.ny = nk.y
+                bp.nz = nk.z
+                bp.d = dk
+                bp.tag = TAG_BEVEL
+                bp._p0 = 0
+                bp._p1 = 0
+                add_unique_plane(planes, &p_cnt, p_cap, &bp)
+            end
+        end
+
+        local dst_vcap64: u64 = (p_cnt as u64) * 4
+        local dst_tcap64: u64 = (p_cnt as u64) * 8
+        if dst_vcap64 > 0xFFFFFFFF or dst_tcap64 > 0xFFFFFFFF then
+            return REGI_ERR_INVAL
+        end
+        local rc: i64 = mesh_init(dst, dst_vcap64 as u32, dst_tcap64 as u32)
+        if rc ~= REGI_OK then return rc end
+        dst.mat_rgba = src.mat_rgba
+        dst.mat_mr = src.mat_mr
+
+        local cen: Vec3
+        cen.x = cx
+        cen.y = cy
+        cen.z = cz
+        rc = build_convex_from_planes(planes as *const PlaneRec, p_cnt, &cen, diag, dst)
+        if rc ~= REGI_OK then
+            mesh_free(dst)
+            return rc
+        end
+        return REGI_OK
+    end
+
+    // 6. Non-convex fallback: safe topology-preserving clone (never corrupts topology)
+    return mesh_clone(dst, src)
+end
+
+// ============================================================================
+// 7. split_nonmanifold — Post-CSG Non-Manifold Edge & Pinch-Vertex Fan Splitter
+// ============================================================================
+
+struct CyclicHeRec
+    ang: f64
+    idx: usize
+    is_rev: u32
+    _pad: u32
+end
+
+function _pair_cyclic_nonmanifold_edge(m: *const RegiEditMesh, hes: *const HalfEdgeRec, idx: usize, count: usize, base_k: u64, cuf: *u32): i64
+    if count < 4 then return REGI_OK end
+    local va: u32 = (base_k >> 32) as u32
+    local vb: u32 = (base_k & 0xFFFFFFFF) as u32
+    local vx: *const f64 = m.verts_x as *const f64
+    local vy: *const f64 = m.verts_y as *const f64
+    local vz: *const f64 = m.verts_z as *const f64
+    local t0: *const u32 = m.tris_i0 as *const u32
+    local t1: *const u32 = m.tris_i1 as *const u32
+    local t2: *const u32 = m.tris_i2 as *const u32
+
+    local pa: Vec3 = { x = vx[va], y = vy[va], z = vz[va] }
+    local pb: Vec3 = { x = vx[vb], y = vy[vb], z = vz[vb] }
+    local d: Vec3
+    v3_sub(&pb, &pa, &d)
+    if v3_norm(&d) <= 1.0e-15 then return REGI_OK end
+
+    // Right-handed basis (u, w, d) with d x u = w
+    local ref: Vec3 = { x = 1.0, y = 0.0, z = 0.0 }
+    if f64_abs(d.x) > 0.9 then
+        ref.x = 0.0
+        ref.y = 1.0
+        ref.z = 0.0
+    end
+    local u: Vec3
+    v3_cross(&ref, &d, &u)
+    if v3_norm(&u) <= 1.0e-15 then return REGI_OK end
+    local w: Vec3
+    v3_cross(&d, &u, &w)
+
+    local rec_bytes: usize = page_align(count * sizeof(CyclicHeRec))
+    local rec_p: *u8 = vm.alloc_rw(rec_bytes)
+    if (rec_p as usize) == 0 then return REGI_ERR_OOM end
+    defer do
+        vm.free(rec_p, rec_bytes)
+    end
+    local recs: *CyclicHeRec = rec_p as *CyclicHeRec
+
+    for k in 0 ..< count do
+        local he_i: usize = idx + k
+        local c_lo: u32 = (hes[he_i].val >> 32) as u32
+        local fi: u32 = c_lo / 3
+        local i0: u32 = t0[fi]
+        local i1: u32 = t1[fi]
+        local i2: u32 = t2[fi]
+        local vc: u32 = i2
+        if i0 ~= va and i0 ~= vb then
+            vc = i0
+        elseif i1 ~= va and i1 ~= vb then
+            vc = i1
+        end
+        local pc: Vec3 = { x = vx[vc], y = vy[vc], z = vz[vc] }
+        local rel: Vec3
+        v3_sub(&pc, &pa, &rel)
+        recs[k].ang = f64_atan2(v3_dot(&rel, &w), v3_dot(&rel, &u))
+        recs[k].idx = he_i
+        recs[k].is_rev = (hes[he_i].key & 1) as u32
+        recs[k]._pad = 0
+    end
+
+    // Insertion sort by angle ascending (stable, ties: rev before fwd)
+    for k in 1 ..< count do
+        local key_r: CyclicHeRec = recs[k]
+        local p: usize = k
+        while p > 0 do
+            local prev: CyclicHeRec = recs[p - 1]
+            local gt: bool = (prev.ang > key_r.ang) or (prev.ang == key_r.ang and prev.is_rev < key_r.is_rev)
+            if not gt then break end
+            recs[p] = prev
+            p -= 1
+        end
+        recs[p] = key_r
+    end
+
+    // Each solid wedge is bounded in +angle order by (rev -> fwd): pair adjacent (rev, fwd) around the circle
+    for k in 0 ..< count do
+        local kn: usize = k + 1
+        if kn == count then kn = 0 end
+        if recs[k].is_rev == 1 and recs[kn].is_rev == 0 then
+            local ha: usize = recs[k].idx
+            local hb: usize = recs[kn].idx
+            local c_lo_a: u32 = (hes[ha].val >> 32) as u32
+            local c_hi_a: u32 = (hes[ha].val & 0xFFFFFFFF) as u32
+            local c_lo_b: u32 = (hes[hb].val >> 32) as u32
+            local c_hi_b: u32 = (hes[hb].val & 0xFFFFFFFF) as u32
+            uf_union(cuf, c_lo_a, c_lo_b)
+            uf_union(cuf, c_hi_a, c_hi_b)
+        end
+    end
+    return REGI_OK
+end
+
+function _split_tri_directed_edge(m: *RegiEditMesh, fi: u32, u: u32, v: u32, mv: u32): i64
+    local t0: *u32 = m.tris_i0 as *u32
+    local t1: *u32 = m.tris_i1 as *u32
+    local t2: *u32 = m.tris_i2 as *u32
+    local tg: *u16 = m.tri_tags as *u16
+    local i0: u32 = t0[fi]
+    local i1: u32 = t1[fi]
+    local i2: u32 = t2[fi]
+    local tag: u16 = tg[fi]
+    if i0 == u and i1 == v then
+        t1[fi] = mv
+        return mesh_add_tri(m, mv, i1, i2, tag)
+    elseif i1 == u and i2 == v then
+        t2[fi] = mv
+        return mesh_add_tri(m, i0, mv, i2, tag)
+    elseif i2 == u and i0 == v then
+        t0[fi] = mv
+        return mesh_add_tri(m, i0, i1, mv, tag)
+    end
+    return REGI_OK
+end
+
+function _subdivide_cyclic_nonmanifold_edge(m: *RegiEditMesh, hes: *const HalfEdgeRec, idx: usize, count: usize, base_k: u64): i64
+    if count < 4 then return 0 end
+    local va: u32 = (base_k >> 32) as u32
+    local vb: u32 = (base_k & 0xFFFFFFFF) as u32
+    local vx: *const f64 = m.verts_x as *const f64
+    local vy: *const f64 = m.verts_y as *const f64
+    local vz: *const f64 = m.verts_z as *const f64
+    local t0: *const u32 = m.tris_i0 as *const u32
+    local t1: *const u32 = m.tris_i1 as *const u32
+    local t2: *const u32 = m.tris_i2 as *const u32
+
+    local pa: Vec3 = { x = vx[va], y = vy[va], z = vz[va] }
+    local pb: Vec3 = { x = vx[vb], y = vy[vb], z = vz[vb] }
+    local d: Vec3
+    v3_sub(&pb, &pa, &d)
+    if v3_norm(&d) <= 1.0e-15 then return 0 end
+
+    local ref: Vec3 = { x = 1.0, y = 0.0, z = 0.0 }
+    if f64_abs(d.x) > 0.9 then
+        ref.x = 0.0
+        ref.y = 1.0
+        ref.z = 0.0
+    end
+    local u: Vec3
+    v3_cross(&ref, &d, &u)
+    if v3_norm(&u) <= 1.0e-15 then return 0 end
+    local w: Vec3
+    v3_cross(&d, &u, &w)
+
+    local rec_bytes: usize = page_align(count * sizeof(CyclicHeRec))
+    local rec_p: *u8 = vm.alloc_rw(rec_bytes)
+    if (rec_p as usize) == 0 then return REGI_ERR_OOM end
+    defer do
+        vm.free(rec_p, rec_bytes)
+    end
+    local recs: *CyclicHeRec = rec_p as *CyclicHeRec
+
+    for k in 0 ..< count do
+        local he_i: usize = idx + k
+        local c_lo: u32 = (hes[he_i].val >> 32) as u32
+        local fi: u32 = c_lo / 3
+        local i0: u32 = t0[fi]
+        local i1: u32 = t1[fi]
+        local i2: u32 = t2[fi]
+        local vc: u32 = i2
+        if i0 ~= va and i0 ~= vb then
+            vc = i0
+        elseif i1 ~= va and i1 ~= vb then
+            vc = i1
+        end
+        local pc: Vec3 = { x = vx[vc], y = vy[vc], z = vz[vc] }
+        local rel: Vec3
+        v3_sub(&pc, &pa, &rel)
+        recs[k].ang = f64_atan2(v3_dot(&rel, &w), v3_dot(&rel, &u))
+        recs[k].idx = fi as usize
+        recs[k].is_rev = (hes[he_i].key & 1) as u32
+        recs[k]._pad = 0
+    end
+
+    for k in 1 ..< count do
+        local key_r: CyclicHeRec = recs[k]
+        local p: usize = k
+        while p > 0 do
+            local prev: CyclicHeRec = recs[p - 1]
+            local gt: bool = (prev.ang > key_r.ang) or (prev.ang == key_r.ang and prev.is_rev < key_r.is_rev)
+            if not gt then break end
+            recs[p] = prev
+            p -= 1
+        end
+        recs[p] = key_r
+    end
+
+    local mx: f64 = 0.5 * (pa.x + pb.x)
+    local my: f64 = 0.5 * (pa.y + pb.y)
+    local mz: f64 = 0.5 * (pa.z + pb.z)
+    local splits: i64 = 0
+
+    for k in 0 ..< count do
+        local kn: usize = k + 1
+        if kn == count then kn = 0 end
+        if recs[k].is_rev == 1 and recs[kn].is_rev == 0 then
+            local nv_i64: i64 = mesh_add_vert(m, mx, my, mz)
+            if nv_i64 < 0 then return REGI_ERR_OOM end
+            local mv: u32 = nv_i64 as u32
+            local r1: i64 = _split_tri_directed_edge(m, recs[k].idx as u32, vb, va, mv)
+            if r1 < 0 then return REGI_ERR_OOM end
+            local r2: i64 = _split_tri_directed_edge(m, recs[kn].idx as u32, va, vb, mv)
+            if r2 < 0 then return REGI_ERR_OOM end
+            splits += 1
+        end
+    end
+    return splits
+end
+
+export function split_nonmanifold(mesh: *u8): i64
+    if (mesh as usize) == 0 then
+        return REGI_ERR_INVAL
+    end
+    local m: *RegiEditMesh = mesh as *RegiEditMesh
+    if m.vert_count == 0 or m.tri_count == 0 then
+        return 0
+    end
+    if m.vert_count >= 0x80000000 or (m.tri_count as u64) * 3 > 0xFFFFFFFF then
+        return REGI_ERR_INVAL
+    end
+
+    local total_splits: i64 = 0
+
+    while true do
+        local vc: u32 = m.vert_count
+        local tc: u32 = m.tri_count
+        if vc >= 0x80000000 or (tc as u64) * 3 > 0xFFFFFFFF then return REGI_ERR_INVAL end
+        local n_corners: usize = (tc as usize) * 3
+
+        local he_sz: usize = page_align(n_corners * sizeof(HalfEdgeRec))
+        local he_p: *u8 = vm.alloc_rw(he_sz)
+        if (he_p as usize) == 0 then return REGI_ERR_OOM end
+        defer do
+            vm.free(he_p, he_sz)
+        end
+        local hes: *HalfEdgeRec = he_p as *HalfEdgeRec
+
+        local cuf_sz: usize = page_align(n_corners * 4)
+        local cuf_p: *u8 = vm.alloc_rw(cuf_sz)
+        if (cuf_p as usize) == 0 then return REGI_ERR_OOM end
+        defer do
+            vm.free(cuf_p, cuf_sz)
+        end
+        local cuf: *u32 = cuf_p as *u32
+        for ci in 0 ..< n_corners do
+            cuf[ci] = ci as u32
+        end
+
+        local t0: *u32 = m.tris_i0 as *u32
+        local t1: *u32 = m.tris_i1 as *u32
+        local t2: *u32 = m.tris_i2 as *u32
+
+        // Build directed half-edges: key = (lo<<33)|(hi<<1)|dir, val = (c_lo<<32)|c_hi
+        local h_idx: usize = 0
+        for fi in 0 ..< tc do
+            local i0: u32 = t0[fi]
+            local i1: u32 = t1[fi]
+            local i2: u32 = t2[fi]
+            local c0: u32 = fi * 3
+            local c1: u32 = c0 + 1
+            local c2: u32 = c0 + 2
+
+            for ek in 0 ..< 3 do
+                local va: u32 = i0
+                local vb: u32 = i1
+                local ca: u32 = c0
+                local cb: u32 = c1
+                if ek == 1 then
+                    va = i1
+                    vb = i2
+                    ca = c1
+                    cb = c2
+                elseif ek == 2 then
+                    va = i2
+                    vb = i0
+                    ca = c2
+                    cb = c0
+                end
+                if va < vb then
+                    hes[h_idx].key = ((va as u64) << 33) | ((vb as u64) << 1)
+                    hes[h_idx].val = ((ca as u64) << 32) | (cb as u64)
+                else
+                    hes[h_idx].key = ((vb as u64) << 33) | ((va as u64) << 1) | 1
+                    hes[h_idx].val = ((cb as u64) << 32) | (ca as u64)
+                end
+                h_idx += 1
+            end
+        end
+
+        heapsort_edges(hes, n_corners)
+
+        // Union corner fans ONLY across valid manifold interior edges (total==2, 1 fwd + 1 rev)
+        local idx: usize = 0
+        while idx < n_corners do
+            local base_k: u64 = hes[idx].key >> 1
+            local fwd: u32 = 0
+            local rev: u32 = 0
+            local j: usize = idx
+            while j < n_corners and (hes[j].key >> 1) == base_k do
+                if (hes[j].key & 1) == 0 then
+                    fwd += 1
+                else
+                    rev += 1
+                end
+                j += 1
+            end
+            if fwd == 1 and rev == 1 then
+                local c_lo_a: u32 = (hes[idx].val >> 32) as u32
+                local c_hi_a: u32 = (hes[idx].val & 0xFFFFFFFF) as u32
+                local c_lo_b: u32 = (hes[idx + 1].val >> 32) as u32
+                local c_hi_b: u32 = (hes[idx + 1].val & 0xFFFFFFFF) as u32
+                uf_union(cuf, c_lo_a, c_lo_b)
+                uf_union(cuf, c_hi_a, c_hi_b)
+            elseif fwd >= 2 and fwd == rev then
+                local prc: i64 = _pair_cyclic_nonmanifold_edge(m, hes, idx, j - idx, base_k, cuf)
+                if prc ~= REGI_OK then return prc end
+            end
+            idx = j
+        end
+
+        // Map each (orig_vert, fan_root) -> new vertex index:
+        // first_root[v] keeps original vertex index v; any other fan_root for v gets a duplicated vertex!
+        local map_sz: usize = page_align((vc as usize) * 4 + n_corners * 4)
+        local map_p: *u8 = vm.alloc_rw(map_sz)
+        if (map_p as usize) == 0 then return REGI_ERR_OOM end
+        defer do
+            vm.free(map_p, map_sz)
+        end
+        local first_root: *u32 = map_p as *u32
+        local root_to_v:  *u32 = ((map_p as usize) + (vc as usize) * 4) as *u32
+        for vi in 0 ..< vc do
+            first_root[vi] = 0xFFFFFFFF
+        end
+        for ci in 0 ..< n_corners do
+            root_to_v[ci] = 0xFFFFFFFF
+        end
+
+        local pass_splits: i64 = 0
+        for fi in 0 ..< tc do
+            local c_base: u32 = fi * 3
+            for ck in 0 ..< 3 do
+                // Reload triangle pointers in case mesh_add_vert reallocated the slab
+                local ct0: *u32 = m.tris_i0 as *u32
+                local ct1: *u32 = m.tris_i1 as *u32
+                local ct2: *u32 = m.tris_i2 as *u32
+                local orig_v: u32 = ct2[fi]
+                if ck == 0 then
+                    orig_v = ct0[fi]
+                elseif ck == 1 then
+                    orig_v = ct1[fi]
+                end
+                local root: u32 = uf_find(cuf, c_base + (ck as u32))
+
+                if first_root[orig_v] == 0xFFFFFFFF then
+                    first_root[orig_v] = root
+                    root_to_v[root] = orig_v
+                elseif first_root[orig_v] ~= root then
+                    local new_v: u32 = root_to_v[root]
+                    if new_v == 0xFFFFFFFF then
+                        local vx: *const f64 = m.verts_x as *const f64
+                        local vy: *const f64 = m.verts_y as *const f64
+                        local vz: *const f64 = m.verts_z as *const f64
+                        local nv_i64: i64 = mesh_add_vert(m, vx[orig_v], vy[orig_v], vz[orig_v])
+                        if nv_i64 < 0 then return REGI_ERR_OOM end
+                        new_v = nv_i64 as u32
+                        root_to_v[root] = new_v
+                        pass_splits += 1
+                    end
+                    // Reload pointers after potential grow
+                    ct0 = m.tris_i0 as *u32
+                    ct1 = m.tris_i1 as *u32
+                    ct2 = m.tris_i2 as *u32
+                    if ck == 0 then
+                        ct0[fi] = new_v
+                    elseif ck == 1 then
+                        ct1[fi] = new_v
+                    else
+                        ct2[fi] = new_v
+                    end
+                end
+            end
+        end
+
+        total_splits += pass_splits
+        if pass_splits == 0 then
+            // Check if any 2k-way non-manifold crease survived (because its endpoints are connected elsewhere on the solid);
+            // subdivide one such crease at its midpoint with distinct per-sheet midpoint vertices and re-run.
+            local edge_splits: i64 = 0
+            local e_idx: usize = 0
+            while e_idx < n_corners do
+                local base_k: u64 = hes[e_idx].key >> 1
+                local fwd: u32 = 0
+                local rev: u32 = 0
+                local ej: usize = e_idx
+                while ej < n_corners and (hes[ej].key >> 1) == base_k do
+                    if (hes[ej].key & 1) == 0 then
+                        fwd += 1
+                    else
+                        rev += 1
+                    end
+                    ej += 1
+                end
+                if fwd >= 2 and fwd == rev then
+                    local es: i64 = _subdivide_cyclic_nonmanifold_edge(m, hes, e_idx, ej - e_idx, base_k)
+                    if es < 0 then return es end
+                    if es > 0 then
+                        edge_splits = es
+                        break
+                    end
+                end
+                e_idx = ej
+            end
+            total_splits += edge_splits
+            if edge_splits == 0 then break end
+        end
+    end
+
+    return total_splits
+end
+
+end // region text

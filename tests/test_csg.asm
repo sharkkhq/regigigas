@@ -14,6 +14,8 @@ import "std/gfx/math3d_f64.asm" as m3d
 import "std/crypto/blake3.asm" as blake3
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
+import "std/gfx/noise.asm" as noise
+import "l2_core/modeling_ops.asm" as cad_ops
 import "l2_core/csg.asm" as csg
 
 ehdr:
@@ -1438,6 +1440,8 @@ emit m3d.text
 emit blake3.text
 emit fm.text
 emit em.text
+emit noise.text
+emit cad_ops.text
 emit csg.text
 
 align 0x1000

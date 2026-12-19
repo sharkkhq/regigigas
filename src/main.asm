@@ -103,6 +103,8 @@ import "l4_render/bifrost_studio.asm" as bstudio
 import "l4_render/core/render_core.asm" as rc
 import "l4_render/compositor/compositor.asm" as comp
 import "l4_render/path_trace/scene_bvh.asm" as bvh
+import "std/gfx/env_sky.asm" as env_sky
+import "l4_render/path_trace/pt_shading.asm" as pt_sh
 import "l4_render/path_trace/integrator.asm" as pt
 import "l5_lang/eval.asm" as ev
 import "l5_lang/topics_data.asm" as tdata
@@ -1075,55 +1077,56 @@ run_main:
 											else
 												a0 = mem64[argv + 8]
 												addr @a1, s_cmd_pack
-											invoke strings.eq
-											if r0 ~= 0 then
-												a0 = argc
-												a1 = argv
-												invoke acli.cli_run_pack
-												if r0 ~= 0 then
-													r0 = 1
-												end
-											else
-												a0 = mem64[argv + 8]
-												addr @a1, s_cmd_compress
 												invoke strings.eq
 												if r0 ~= 0 then
 													a0 = argc
 													a1 = argv
-													invoke acli.cli_run_compress
+													invoke acli.cli_run_pack
 													if r0 ~= 0 then
 														r0 = 1
 													end
 												else
 													a0 = mem64[argv + 8]
-													addr @a1, s_cmd_decompress
+													addr @a1, s_cmd_compress
 													invoke strings.eq
 													if r0 ~= 0 then
 														a0 = argc
 														a1 = argv
-														invoke acli.cli_run_decompress
+														invoke acli.cli_run_compress
 														if r0 ~= 0 then
 															r0 = 1
 														end
 													else
 														a0 = mem64[argv + 8]
-														addr @a1, s_cmd_project
+														addr @a1, s_cmd_decompress
 														invoke strings.eq
 														if r0 ~= 0 then
 															a0 = argc
 															a1 = argv
-															a2 = mem64[rt + abi0.ThreadContext.page_size]
-															invoke pcli.cli_run_project
+															invoke acli.cli_run_decompress
 															if r0 ~= 0 then
 																r0 = 1
 															end
 														else
-															a0 = 2
-															addr @a1, s_usage
-															addr @a2, s_usage_end
-															a2 -= a1
-															invoke linux.write_all
-															r0 = 1
+															a0 = mem64[argv + 8]
+															addr @a1, s_cmd_project
+															invoke strings.eq
+															if r0 ~= 0 then
+																a0 = argc
+																a1 = argv
+																a2 = mem64[rt + abi0.ThreadContext.page_size]
+																invoke pcli.cli_run_project
+																if r0 ~= 0 then
+																	r0 = 1
+																end
+															else
+																a0 = 2
+																addr @a1, s_usage
+																addr @a2, s_usage_end
+																a2 -= a1
+																invoke linux.write_all
+																r0 = 1
+															end
 														end
 													end
 												end
@@ -1137,7 +1140,6 @@ run_main:
 				end
 			end
 		end
-	end
 		ret
 	end
 
@@ -1239,6 +1241,8 @@ emit bstudio.text
 emit rc.text
 emit comp.text
 emit bvh.text
+emit env_sky.text
+emit pt_sh.text
 emit pt.text
 emit ev.text
 emit topics.text

@@ -14,7 +14,7 @@ CHECK_TARGETS ?= sysv_x64,aapcs64
 SAPPHIRE_OPT  ?= --opt max
 
 SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/store.asm \
-           src/l2_core/eval_graph.asm src/l2_core/edit_mesh.asm src/l2_core/csg.asm src/l2_core/brick_tree.asm \
+           src/l2_core/eval_graph.asm src/l2_core/edit_mesh.asm src/l2_core/modeling_ops.asm src/l2_core/csg.asm src/l2_core/brick_tree.asm \
            src/l3_domain/tape_verify.asm src/l3_domain/sdf/field.asm src/l3_domain/sdf/mesh_sdf.asm src/l3_domain/sdf/grid_sdf.asm \
            src/l3_domain/sdf/to_mesh.asm src/l3_domain/remesh.asm src/l3_domain/sculpt/sculpt.asm \
            src/l3_domain/uv/uv.asm src/l3_domain/rig/armature.asm src/l3_domain/rig/constraints.asm \
@@ -25,7 +25,7 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l4_render/compositor/compositor.asm \
            src/l3_domain/graph.asm src/l3_domain/modifiers.asm \
            src/l4_render/studio.asm src/l4_render/bifrost_studio.asm src/l4_render/core/render_core.asm \
-           src/l4_render/path_trace/scene_bvh.asm src/l4_render/path_trace/integrator.asm \
+           src/l4_render/path_trace/scene_bvh.asm src/l4_render/path_trace/pt_shading.asm src/l4_render/path_trace/integrator.asm \
            src/l5_lang/eval.asm src/l5_lang/topics_data.asm \
            src/l5_lang/topics.asm src/l6_io/io_util.asm src/l6_io/export.asm \
            src/l6_io/codec_vox.asm src/l6_io/codec_extra.asm \
@@ -68,11 +68,18 @@ endef
 
 .PHONY: all hydro check check-main check-bench bench-zone-stream test gen-topics clean \
         test-preview-http test-preview-window test-m3 test-m10 test-mcp \
+        test-csg-fuzz test-edge-cases \
         test-bind-kahlua test-bind-chai test-bind-espresso test-bindings
 
 all: regigigas
 
-hydro: src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_dds.asm src/l6_io/codec_spk.asm src/l6_io/asset_cli.asm src/l6_io/png_downscale.asm src/l6_io/anim_export.asm src/l6_io/glb_scene.asm src/l7_runtime/project.asm src/l7_runtime/project_cli.asm tests/bench_zone_core.asm
+hydro: src/l2_core/modeling_ops.asm src/l4_render/path_trace/pt_shading.asm src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_dds.asm src/l6_io/codec_spk.asm src/l6_io/asset_cli.asm src/l6_io/png_downscale.asm src/l6_io/anim_export.asm src/l6_io/glb_scene.asm src/l7_runtime/project.asm src/l7_runtime/project_cli.asm tests/bench_zone_core.asm
+
+src/l2_core/modeling_ops.asm: src/l2_core/modeling_ops.hydro
+	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
+
+src/l4_render/path_trace/pt_shading.asm: src/l4_render/path_trace/pt_shading.hydro
+	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
 
 src/l7_runtime/project.asm: src/l7_runtime/project.hydro
 	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
@@ -180,6 +187,8 @@ $(eval $(call ASM_TEST,test-asset-cli,tests/test_asset_cli.asm))
 $(eval $(call ASM_TEST,test-bifrost-studio,tests/test_bifrost_studio.asm,src/l4_render/bifrost_studio.asm))
 $(eval $(call ASM_TEST,test-glb-scene,tests/test_glb_scene.asm,src/l6_io/glb_scene.asm))
 $(eval $(call ASM_TEST,test-project,tests/test_project.asm,src/l7_runtime/project.asm))
+$(eval $(call ASM_TEST,test-modeling-ops,tests/test_modeling_ops.asm,src/l2_core/modeling_ops.asm))
+$(eval $(call ASM_TEST,test-pt-shading,tests/test_pt_shading.asm,src/l4_render/path_trace/pt_shading.asm))
 
 check-main:
 	$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt src/main.asm
@@ -230,9 +239,15 @@ test-bind-espresso: tests/test_bind_espresso.asm src/l7_runtime/bind_espresso.as
 		./tests/bin/test_bind_espresso; \
 	else echo "SKIP: test-bind-espresso ($(ESPRESSO_DIR) not found)"; fi
 
+test-csg-fuzz: regigigas tests/test_csg_fuzz.py
+	python3 tests/test_csg_fuzz.py --seeds 30
+
+test-edge-cases: regigigas tests/test_edge_cases.py
+	python3 tests/test_edge_cases.py
+
 test-bindings: test-bind-kahlua test-bind-chai test-bind-espresso
 
-test: $(ASM_TEST_TARGETS) test-bindings test-mcp test-preview-http test-preview-window test-m3 test-m10
+test: $(ASM_TEST_TARGETS) test-bindings test-csg-fuzz test-edge-cases test-mcp test-preview-http test-preview-window test-m3 test-m10
 
 clean:
 	rm -rf regigigas tests/bin build *.lst *.map *.dfg *.d
