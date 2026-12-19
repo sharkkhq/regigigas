@@ -896,7 +896,7 @@ make_cylinder:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hz: u64, nhz: u64, dtheta: u64, vx: u64, vy: u64, i: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hz: u64, nhz: u64, dtheta: u64, cos_dt: u64, sin_dt: u64, cs: u64, ss: u64, vx: u64, vy: u64, i: u64), align 16
 			let mp @ abi.s0, rad @ abi.s1, segs @ abi.s2, bot_c @ abi.s3, top_c @ abi.s4
 			mp = a0
 			rad = a1
@@ -926,33 +926,32 @@ make_cylinder:
 			a2 += 4
 			invoke init
 			if r0 == 0 then
-				// dtheta = 2*pi / segs
+				// dtheta = 2*pi / segs; compute cos(dtheta), sin(dtheta) once and step via hardware FP!
 				a0 = segs
 				r0 = i64_to_f64(a0)
 				a1 = r0
 				movi @a0, fm.F64_TAU
 				r0 = f64_div(a0, a1)
 				mem64[stack + frame.dtheta] = r0
+				a0 := r0
+				invoke fm.cos
+				mem64[stack + frame.cos_dt] = r0
+				a0 = mem64[stack + frame.dtheta]
+				invoke fm.sin
+				mem64[stack + frame.sin_dt] = r0
 
-				// Bottom ring verts 0..segs-1 and Top ring verts segs..2*segs-1 in a single trig pass
+				// Bottom ring verts 0..segs-1 and Top ring verts segs..2*segs-1 in a single recurrence pass
+				movi @t0, fm.F64_ONE
+				mem64[stack + frame.cs] = t0
 				t0 = 0
+				mem64[stack + frame.ss] = t0
 				mem64[stack + frame.i] = t0
 				while t0 <u segs do
-					a0 = t0
-					r0 = i64_to_f64(a0)
-					a0 := r0
-					a1 = mem64[stack + frame.dtheta]
-					r0 = f64_mul(a0, a1)
-					bot_c = r0          // angle temp
-					a0 = bot_c
-					invoke fm.cos
-					a0 := r0
+					a0 = mem64[stack + frame.cs]
 					a1 = rad
 					r0 = f64_mul(a0, a1)
 					mem64[stack + frame.vx] = r0
-					a0 = bot_c
-					invoke fm.sin
-					a0 := r0
+					a0 = mem64[stack + frame.ss]
 					a1 = rad
 					r0 = f64_mul(a0, a1)
 					mem64[stack + frame.vy] = r0
@@ -980,6 +979,34 @@ make_cylinder:
 					mem64[a0 + t1] = a1
 					mem64[a0 + a4] = a2
 
+					// Step (cs, ss) by (cos_dt, sin_dt)
+					a0 = mem64[stack + frame.cs]
+					a1 = mem64[stack + frame.cos_dt]
+					r0 = f64_mul(a0, a1)
+					bot_c = r0
+					a0 = mem64[stack + frame.ss]
+					a1 = mem64[stack + frame.sin_dt]
+					r0 = f64_mul(a0, a1)
+					a1 = r0
+					a0 = bot_c
+					r0 = f64_sub(a0, a1)
+					mem64[stack + frame.vx] = r0
+
+					a0 = mem64[stack + frame.ss]
+					a1 = mem64[stack + frame.cos_dt]
+					r0 = f64_mul(a0, a1)
+					bot_c = r0
+					a0 = mem64[stack + frame.cs]
+					a1 = mem64[stack + frame.sin_dt]
+					r0 = f64_mul(a0, a1)
+					a1 = r0
+					a0 = bot_c
+					r0 = f64_add(a0, a1)
+					mem64[stack + frame.ss] = r0
+					t0 = mem64[stack + frame.vx]
+					mem64[stack + frame.cs] = t0
+
+					t0 = mem64[stack + frame.i]
 					t0 += 1
 					mem64[stack + frame.i] = t0
 				end
