@@ -35,6 +35,7 @@ import "l6_io/codec_tex.asm" as ctex
 import "l6_io/codec_spk.asm" as cspk
 import "l7_runtime/wal_intent.asm" as wiw
 import "l7_runtime/preview/events.asm" as pev
+import "l7_runtime/project.asm" as proj
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/str.asm" as strings
@@ -307,6 +308,14 @@ contract _mcp_check_lint_emit
 	stack_net 0
 end
 
+contract _mcp_inspect_project
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 8192
+	stack_net 0
+end
+
 contract _mcp_parse_view_size
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
@@ -480,6 +489,8 @@ s_clip_render:    byte "Render3D", 0
 s_clip_grade:     byte "CompGrade", 0
 s_topic_root:     byte "root", 0
 s_q_lint:         byte "lint"
+s_q_project:      byte "project "
+s_q_proj_scr:     byte "project_script "
 
 s_rpc_pre:        byte "{\"jsonrpc\":\"2.0\",\"id\":"
 s_rpc_pre_end:
@@ -1190,6 +1201,93 @@ _jw_write_id:
 			end
 			a0 = jw
 			invoke js.writer_raw
+		end
+		ret
+	end
+
+// ---- Helper: Handle inspect(query: "project <Part>" | "project_script <Part>") ----
+// _mcp_inspect_project(arg0=rev_ptr, arg1=q_ptr, arg2=q_len, arg3=*ByteBuf tbb) -> ret0=0(unhandled), 1(ok), 2(err)
+align 4
+_mcp_inspect_project:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(od: u8[48], h64: u8[64], fmt_v: u64, off_v: u64), align 16
+			let revp @ abi.s0, qp @ abi.s1, ql @ abi.s2, tbb @ abi.s3
+			revp = a0
+			qp = a1
+			ql = a2
+			tbb = a3
+
+			t0 = 0
+			mem64[stack + frame.off_v] = t0
+			mem64[stack + frame.fmt_v] = t0
+
+			if ql >u 15 then
+				a0 = qp
+				addr @a1, s_q_proj_scr
+				a2 = 15
+				invoke mem.eq
+				if r0 ~= 0 then
+					t0 = 15
+					mem64[stack + frame.off_v] = t0
+					t0 = 1
+					mem64[stack + frame.fmt_v] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.off_v]
+			if t0 == 0 then
+				if ql >u 8 then
+					a0 = qp
+					addr @a1, s_q_project
+					a2 = 8
+					invoke mem.eq
+					if r0 ~= 0 then
+						t0 = 8
+						mem64[stack + frame.off_v] = t0
+					end
+				end
+			end
+
+			t0 = mem64[stack + frame.off_v]
+			if t0 == 0 then
+				r0 = 0
+			else
+				// Advance past prefix and trim leading ASCII spaces
+				qp += t0
+				ql -= t0
+				while ql >u 0 do
+					t1 = mem8[qp]
+					if t1 ~= 32 then
+						break
+					end
+					qp += 1
+					ql -= 1
+				end
+
+				addr_stack @t0, frame.od
+				mem64[t0 + proj.ProjectOpenDesc.rev] = revp
+				mem64[t0 + proj.ProjectOpenDesc.target_ptr] = qp
+				mem64[t0 + proj.ProjectOpenDesc.target_len] = ql
+				t1 = mem64[stack + frame.fmt_v]
+				mem32[t0 + proj.ProjectOpenDesc.format] = t1:32
+				t1 = 0
+				mem32[t0 + proj.ProjectOpenDesc._pad] = t1:32
+				mem64[t0 + proj.ProjectOpenDesc.out_bb] = tbb
+				addr_stack @t1, frame.h64
+				mem64[t0 + proj.ProjectOpenDesc.out_hash64] = t1
+
+				a0 = t0
+				invoke proj.project_open
+				if r0 == abi0.REGI_OK then
+					r0 = 1
+				else
+					r0 = 2
+				end
+			end
 		end
 		ret
 	end
@@ -5182,26 +5280,39 @@ handle_line:
 																	a2 += t0
 																	a3 = 250
 																	invoke js.unescape
-																	a1 = r0
-																	a0 = mem64[srv + McpServer.work_base]
+																	a2 = r0
+																	a0 = mem64[stack + frame.rev_ptr]
+																	a1 = mem64[srv + McpServer.work_base]
 																	movi @t0, McpScratch.src
-																	a0 += t0
-																	addr @a2, s_q_lint
-																	a3 = 4
-																	invoke strings.find_substr
-																	if r1 ~= 0 then
-																		a2 = 1
-																	else
-																		a2 = 0
+																	a1 += t0
+																	a3 = tbb
+																	mem64[stack + frame.tmp_len] = a2
+																	invoke _mcp_inspect_project
+																	if r0 == 2 then
+																		t0 = 1
+																		mem64[stack + frame.is_err] = t0
+																	elseif r0 == 0 then
+																		a1 = mem64[stack + frame.tmp_len]
+																		a0 = mem64[srv + McpServer.work_base]
+																		movi @t0, McpScratch.src
+																		a0 += t0
+																		addr @a2, s_q_lint
+																		a3 = 4
+																		invoke strings.find_substr
+																		if r1 ~= 0 then
+																			a2 = 1
+																		else
+																			a2 = 0
+																		end
+																		a0 = mem64[stack + frame.rev_ptr]
+																		a1 = tbb
+																		invoke ev.observe_revision
+																		a0 = mem64[stack + frame.rev_ptr]
+																		a2 = mem64[a0 + abi0.Revision.revision_id]
+																		a0 = srv
+																		a1 = tbb
+																		invoke _mcp_check_lint_emit
 																	end
-																	a0 = mem64[stack + frame.rev_ptr]
-																	a1 = tbb
-																	invoke ev.observe_revision
-																	a0 = mem64[stack + frame.rev_ptr]
-																	a2 = mem64[a0 + abi0.Revision.revision_id]
-																	a0 = srv
-																	a1 = tbb
-																	invoke _mcp_check_lint_emit
 																else
 																	a0 = docp
 																	a1 = mem64[stack + frame.args_tok]

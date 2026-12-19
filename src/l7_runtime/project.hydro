@@ -1092,6 +1092,18 @@ export function project_apply(desc: *const ProjectApplyDesc): i64
         end
     end
 
+    // 2b. Snapshot EvalSession so any failed/conflicted apply leaves no partial let/units state
+    local snap_rc: i64 = ev.session_snapshot(desc.sess)
+    if snap_rc ~= abi0.REGI_OK then
+        return snap_rc
+    end
+    local snap_active: bool = true
+    defer do
+        if snap_active then
+            local _rs: i64 = ev.session_restore(desc.sess)
+        end
+    end
+
     // 3. Begin transaction pinned to head_rev_id (guards against concurrent commit race)
     local tx: RegiStoreTx
     local tx_rc: i64 = store.tx_begin(desc.store, (&tx) as *u8, head_rev_id)
@@ -1124,7 +1136,10 @@ export function project_apply(desc: *const ProjectApplyDesc): i64
         return crc
     end
     tx_open = false
+    snap_active = false
     ev.session_mark_committed(new_rev as *const u8)
+    local sp = desc.sess as *ev.EvalSession
+    sp.snap_valid = 0
 
     // 6. Compute post-commit projection hash and append observation + warnings
     local new_hash64: [64]u8

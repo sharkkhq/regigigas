@@ -35,6 +35,8 @@ import "l2_core/f64_ops.asm" as fm
 import "l2_core/store.asm" as store
 import "l2_core/eval_graph.asm" as eg
 import "l2_core/edit_mesh.asm" as em
+import "std/gfx/noise.asm" as noise
+import "l2_core/modeling_ops.asm" as cad_ops
 import "l2_core/csg.asm" as csg
 import "l2_core/brick_tree.asm" as bt
 import "l3_domain/tape_verify.asm" as tv
@@ -113,7 +115,7 @@ run_tests:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(open_d: u8[48], apply_d: u8[80], h_scene0: u8[64], h_check: u8[64], h_mug0: u8[64], h_mug0_s: u8[64], h_mug1: u8[64], h_miss: u8[64], h_hdl1: u8[64], rev_p: u64, errc: i64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(open_d: u8[48], apply_d: u8[80], h_scene0: u8[64], h_check: u8[64], h_mug0: u8[64], h_mug0_s: u8[64], h_mug1: u8[64], h_miss: u8[64], h_hdl1: u8[64], rev_p: u64, errc: i64, unit_base: u64, var_base: u64), align 16
 			let st @ abi.s0, sess @ abi.s1, outb @ abi.s2, dp @ abi.s3
 			addr @st, g_store
 			addr @sess, g_sess
@@ -657,6 +659,131 @@ run_tests:
 				invoke store.revision_release
 			end
 
+			// ---- Test 6b: failing/conflicting project_apply mutating let/units rolls back EvalSession cleanly ----
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				t0 = mem64[sess + ev.EvalSession.unit_scale]
+				mem64[stack + frame.unit_base] = t0
+				t0 = mem32[sess + ev.EvalSession.var_count]
+				mem64[stack + frame.var_base] = t0
+			end
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				a0 = outb
+				invoke bb.reset
+				addr_stack @dp, frame.apply_d
+				a0 = dp
+				a1 = proj.ProjectApplyDesc.SIZE
+				invoke mem.zero
+				mem64[dp + proj.ProjectApplyDesc.store] = st
+				mem64[dp + proj.ProjectApplyDesc.sess] = sess
+				addr @t0, s_mug
+				mem64[dp + proj.ProjectApplyDesc.target_ptr] = t0
+				t0 = 3
+				mem64[dp + proj.ProjectApplyDesc.target_len] = t0
+				addr_stack @t0, frame.h_mug1
+				mem64[dp + proj.ProjectApplyDesc.expected_hash] = t0
+				t0 = 64
+				mem64[dp + proj.ProjectApplyDesc.expected_hash_len] = t0
+				addr @t0, s_patch_mut_fail
+				addr @t1, s_patch_mut_fail_end
+				t1 -= t0
+				mem64[dp + proj.ProjectApplyDesc.patch_ptr] = t0
+				mem64[dp + proj.ProjectApplyDesc.patch_len] = t1
+				mem64[dp + proj.ProjectApplyDesc.out_bb] = outb
+				a0 = dp
+				invoke proj.project_apply
+				if r0 == 0 then
+					t0 = 63
+					mem64[stack + frame.errc] = t0
+				end
+			end
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				t0 = mem64[sess + ev.EvalSession.unit_scale]
+				t1 = mem64[stack + frame.unit_base]
+				if t0 ~= t1 then
+					t0 = 64
+					mem64[stack + frame.errc] = t0
+				end
+			end
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				t0 = mem32[sess + ev.EvalSession.var_count]
+				t1 = mem64[stack + frame.var_base]
+				if t0 ~= t1 then
+					t0 = 65
+					mem64[stack + frame.errc] = t0
+				end
+			end
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				t0 = mem32[sess + ev.EvalSession.snap_valid]
+				if t0 ~= 0 then
+					t0 = 66
+					mem64[stack + frame.errc] = t0
+				end
+			end
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				// Conflicting (stale-hash) apply that would mutate units/let must not touch EvalSession
+				a0 = outb
+				invoke bb.reset
+				addr_stack @dp, frame.apply_d
+				a0 = dp
+				a1 = proj.ProjectApplyDesc.SIZE
+				invoke mem.zero
+				mem64[dp + proj.ProjectApplyDesc.store] = st
+				mem64[dp + proj.ProjectApplyDesc.sess] = sess
+				addr @t0, s_mug
+				mem64[dp + proj.ProjectApplyDesc.target_ptr] = t0
+				t0 = 3
+				mem64[dp + proj.ProjectApplyDesc.target_len] = t0
+				addr_stack @t0, frame.h_mug0
+				mem64[dp + proj.ProjectApplyDesc.expected_hash] = t0
+				t0 = 64
+				mem64[dp + proj.ProjectApplyDesc.expected_hash_len] = t0
+				addr @t0, s_patch_mut_conflict
+				addr @t1, s_patch_mut_conflict_end
+				t1 -= t0
+				mem64[dp + proj.ProjectApplyDesc.patch_ptr] = t0
+				mem64[dp + proj.ProjectApplyDesc.patch_len] = t1
+				mem64[dp + proj.ProjectApplyDesc.out_bb] = outb
+				a0 = dp
+				invoke proj.project_apply
+				movi @t1, abi0.REGI_ERR_CONFLICT
+				if r0 ~= t1 then
+					t0 = 67
+					mem64[stack + frame.errc] = t0
+				end
+			end
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				t0 = mem64[sess + ev.EvalSession.unit_scale]
+				t1 = mem64[stack + frame.unit_base]
+				if t0 ~= t1 then
+					t0 = 68
+					mem64[stack + frame.errc] = t0
+				end
+			end
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				t0 = mem32[sess + ev.EvalSession.var_count]
+				t1 = mem64[stack + frame.var_base]
+				if t0 ~= t1 then
+					t0 = 69
+					mem64[stack + frame.errc] = t0
+				end
+			end
+			t0 = mem64[stack + frame.errc]
+			if t0 == 0 then
+				t0 = mem32[sess + ev.EvalSession.snap_valid]
+				if t0 ~= 0 then
+					t0 = 70
+					mem64[stack + frame.errc] = t0
+				end
+			end
+
 			// ---- Test 7: Missing target hash -> create new part "Handle" -> concurrent-creation conflict detection ----
 			t0 = mem64[stack + frame.errc]
 			if t0 == 0 then
@@ -773,6 +900,8 @@ emit fm.text
 emit store.text
 emit eg.text
 emit em.text
+emit noise.text
+emit cad_ops.text
 emit csg.text
 emit bt.text
 emit tv.text
@@ -830,6 +959,14 @@ s_patch_bad_end:
 s_patch_handle:
 	byte "units mm; Handle = box(20, 20, 20) | move((60, 0, 20)) | mat(steel)"
 s_patch_handle_end:
+
+s_patch_mut_fail:
+	byte "units cm; let leaked = 42; Mug = box(10, 10, 10) | move("
+s_patch_mut_fail_end:
+
+s_patch_mut_conflict:
+	byte "units cm; let leaked2 = 77; Mug = box(5, 5, 5)"
+s_patch_mut_conflict_end:
 
 s_j_target_star: byte "\"target\":\"*\""
 s_j_target_star_end:

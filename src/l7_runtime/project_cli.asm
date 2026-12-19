@@ -7,6 +7,18 @@ import "std/ds/bytebuf.asm" as bb
 import "l2_core/store.asm" as store
 import "l5_lang/eval.asm" as ev
 import "l7_runtime/project.asm" as proj
+struct RevHead, layout=c
+	revision_id: u64
+end
+assert RevHead.SIZE == 8
+assert RevHead.revision_id == 0
+
+contract _grow_vm_bb
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
 if_arch x86
 	contract _cstr_len
 		inputs    abi.arg0
@@ -72,9 +84,56 @@ contract cli_run_project
 	stack_net 0
 end
 region text
-// @hydro-local _cstr_len s const*u8 project_cli.hydro 19 2 0 0 8 7
-// @hydro-local _cstr_len n u64 project_cli.hydro 21 2 3 0 8 6
-// @loc project_cli.hydro:19
+// @hydro-local _grow_vm_bb obb *bb.ByteBuf project_cli.hydro 25 1 1 0 8 7
+// @hydro-local _grow_vm_bb cap usize project_cli.hydro 26 1 2 0 8 6
+// @hydro-local _grow_vm_bb new_cap usize project_cli.hydro 27 1 0 0 8 6
+// @hydro-local _grow_vm_bb _d bool project_cli.hydro 30 0 0 0 1 2
+// @loc project_cli.hydro:25
+align 4
+_grow_vm_bb:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u64), align 16
+			r_s1 := a0
+			// @loc project_cli.hydro:26
+			a0 := r_s1
+			invoke bb.capacity
+			t0 := r0
+			r_s2 := t0
+			// @loc project_cli.hydro:27
+			t0 := r_s2
+			t0 <<= 1
+			r_s0 := t0
+			// @loc project_cli.hydro:28
+			if r_s0 <u r_s2 then
+				r0 = 0
+				goto .L0
+			end
+			// @loc project_cli.hydro:29
+			movi @t0, 65536
+			if r_s0 <u t0 then
+				movi @r_s0, 65536
+			end
+			// @loc project_cli.hydro:30
+			a0 := r_s1
+			invoke bb.destroy_vm
+			t0 := r0
+			mem64[stack + frame.l3] = t0
+			// @loc project_cli.hydro:31
+			a0 := r_s1
+			a1 := r_s0
+			invoke bb.init_vm
+			.L0:
+		end
+		ret
+	end
+
+// @hydro-local _cstr_len s const*u8 project_cli.hydro 34 2 0 0 8 7
+// @hydro-local _cstr_len n u64 project_cli.hydro 36 2 3 0 8 6
+// @loc project_cli.hydro:34
 align 4
 _cstr_len:
 	do
@@ -82,37 +141,37 @@ _cstr_len:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
-		// @loc project_cli.hydro:20
+		// @loc project_cli.hydro:35
 		if r_s5 == 0 then
 			r0 = 0
-			goto .L0
+			goto .L1
 		end
-		// @loc project_cli.hydro:21
+		// @loc project_cli.hydro:36
 		r_s8 = 0
-		// @loc project_cli.hydro:22
-		.L1:
+		// @loc project_cli.hydro:37
+		.L2:
 		t0 := r_s5
 		t0 += r_s8
 		t0 = mem8[t0]
 		if t0 == 0 then
-			goto .L2
+			goto .L3
 		end
-		// @loc project_cli.hydro:23
+		// @loc project_cli.hydro:38
 		r_s8 += 1
-		goto .L1
-		.L2:
-		// @loc project_cli.hydro:25
+		goto .L2
+		.L3:
+		// @loc project_cli.hydro:40
 		r0 := r_s8
-		.L0:
+		.L1:
 		ret
 	end
 
-// @hydro-local _cstr_eq a const*u8 project_cli.hydro 28 2 0 0 8 7
-// @hydro-local _cstr_eq b const*u8 project_cli.hydro 28 1 0 0 8 7
-// @hydro-local _cstr_eq i u64 project_cli.hydro 30 2 3 0 8 6
-// @hydro-local _cstr_eq ca u8 project_cli.hydro 32 2 2 0 1 6
-// @hydro-local _cstr_eq cb u8 project_cli.hydro 33 2 1 0 1 6
-// @loc project_cli.hydro:28
+// @hydro-local _cstr_eq a const*u8 project_cli.hydro 43 2 0 0 8 7
+// @hydro-local _cstr_eq b const*u8 project_cli.hydro 43 1 0 0 8 7
+// @hydro-local _cstr_eq i u64 project_cli.hydro 45 2 3 0 8 6
+// @hydro-local _cstr_eq ca u8 project_cli.hydro 47 2 2 0 1 6
+// @hydro-local _cstr_eq cb u8 project_cli.hydro 48 2 1 0 1 6
+// @loc project_cli.hydro:43
 align 4
 _cstr_eq:
 	do
@@ -122,58 +181,58 @@ _cstr_eq:
 		let r_s0 @ abi.s0, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame save abi.s0, align 16
 			r_s0 := a1
-			// @loc project_cli.hydro:29
+			// @loc project_cli.hydro:44
 			if r_s5 == 0 then
-				goto .L5
+				goto .L6
 			end
 			if r_s0 ~= 0 then
-				goto .L4
+				goto .L5
 			end
-			.L5:
-			r0 = 0
-			goto .L3
-			.L4:
-			// @loc project_cli.hydro:30
-			r_s8 = 0
-			// @loc project_cli.hydro:31
 			.L6:
-			// @loc project_cli.hydro:32
+			r0 = 0
+			goto .L4
+			.L5:
+			// @loc project_cli.hydro:45
+			r_s8 = 0
+			// @loc project_cli.hydro:46
+			.L7:
+			// @loc project_cli.hydro:47
 			t0 := r_s5
 			t0 += r_s8
 			t0 = mem8[t0]
 			r_s7 := t0
-			// @loc project_cli.hydro:33
+			// @loc project_cli.hydro:48
 			t0 := r_s0
 			t0 += r_s8
 			t0 = mem8[t0]
 			r_s6 := t0
-			// @loc project_cli.hydro:34
+			// @loc project_cli.hydro:49
 			if r_s7 ~= r_s6 then
 				r0 = 0
-				goto .L3
+				goto .L4
 			end
-			// @loc project_cli.hydro:35
+			// @loc project_cli.hydro:50
 			if r_s7 == 0 then
 				r0 = 1
-				goto .L3
+				goto .L4
 			end
-			// @loc project_cli.hydro:36
+			// @loc project_cli.hydro:51
 			r_s8 += 1
-			goto .L6
-			.L7:
-			// @loc project_cli.hydro:38
+			goto .L7
+			.L8:
+			// @loc project_cli.hydro:53
 			r0 = 0
-			.L3:
+			.L4:
 		end
 		ret
 	end
 
-// @hydro-local _write_all_fd fd i64 project_cli.hydro 41 0 0 0 8 3
-// @hydro-local _write_all_fd ptr const*u8 project_cli.hydro 41 1 2 0 8 7
-// @hydro-local _write_all_fd len u64 project_cli.hydro 41 1 1 0 8 7
-// @hydro-local _write_all_fd off u64 project_cli.hydro 43 1 0 0 8 6
-// @hydro-local _write_all_fd nw isize project_cli.hydro 45 0 0 8 8 2
-// @loc project_cli.hydro:41
+// @hydro-local _write_all_fd fd i64 project_cli.hydro 56 0 0 0 8 3
+// @hydro-local _write_all_fd ptr const*u8 project_cli.hydro 56 1 2 0 8 7
+// @hydro-local _write_all_fd len u64 project_cli.hydro 56 1 1 0 8 7
+// @hydro-local _write_all_fd off u64 project_cli.hydro 58 1 0 0 8 6
+// @hydro-local _write_all_fd nw isize project_cli.hydro 60 0 0 8 8 2
+// @loc project_cli.hydro:56
 align 4
 _write_all_fd:
 	do
@@ -185,24 +244,24 @@ _write_all_fd:
 			mem64[stack + frame.l0] = a0
 			r_s2 := a1
 			r_s1 := a2
-			// @loc project_cli.hydro:42
+			// @loc project_cli.hydro:57
 			if r_s2 == 0 then
-				goto .L10
+				goto .L11
 			end
 			if r_s1 ~= 0 then
-				goto .L9
+				goto .L10
 			end
-			.L10:
-			goto .L8
-			.L9:
-			// @loc project_cli.hydro:43
-			r_s0 = 0
-			// @loc project_cli.hydro:44
 			.L11:
+			goto .L9
+			.L10:
+			// @loc project_cli.hydro:58
+			r_s0 = 0
+			// @loc project_cli.hydro:59
+			.L12:
 			if r_s0 >=u r_s1 then
-				goto .L12
+				goto .L13
 			end
-			// @loc project_cli.hydro:45
+			// @loc project_cli.hydro:60
 			a0 = mem64[stack + frame.l0]
 			t0 := r_s2
 			t0 += r_s0
@@ -213,30 +272,30 @@ _write_all_fd:
 			invoke lfs.write
 			t0 := r0
 			mem64[stack + frame.l4] = t0
-			// @loc project_cli.hydro:46
+			// @loc project_cli.hydro:61
 			if t0 <=s 0 then
-				goto .L8
+				goto .L9
 			end
-			// @loc project_cli.hydro:47
+			// @loc project_cli.hydro:62
 			t0 = mem64[stack + frame.l4]
 			r_s0 += t0
-			goto .L11
-			.L12:
-			.L8:
+			goto .L12
+			.L13:
+			.L9:
 		end
 		ret
 	end
 
-// @hydro-local _load_arg arg const*u8 project_cli.hydro 53 1 0 0 8 7
-// @hydro-local _load_arg out_ptr *const*u8 project_cli.hydro 53 1 3 0 8 7
-// @hydro-local _load_arg out_len *u64 project_cli.hydro 53 1 4 0 8 7
-// @hydro-local _load_arg out_alloc *u64 project_cli.hydro 53 0 0 8 8 3
-// @hydro-local _load_arg sz i64 project_cli.hydro 56 0 0 16 8 2
-// @hydro-local _load_arg alloc_sz u64 project_cli.hydro 58 1 1 0 8 6
-// @hydro-local _load_arg buf *u8 project_cli.hydro 60 1 2 0 8 6
-// @hydro-local _load_arg nr isize project_cli.hydro 62 0 0 24 8 2
-// @hydro-local _load_arg _f i64 project_cli.hydro 69 0 0 32 8 2
-// @loc project_cli.hydro:53
+// @hydro-local _load_arg arg const*u8 project_cli.hydro 68 1 0 0 8 7
+// @hydro-local _load_arg out_ptr *const*u8 project_cli.hydro 68 1 3 0 8 7
+// @hydro-local _load_arg out_len *u64 project_cli.hydro 68 1 4 0 8 7
+// @hydro-local _load_arg out_alloc *u64 project_cli.hydro 68 0 0 8 8 3
+// @hydro-local _load_arg sz i64 project_cli.hydro 71 0 0 16 8 2
+// @hydro-local _load_arg alloc_sz u64 project_cli.hydro 73 1 1 0 8 6
+// @hydro-local _load_arg buf *u8 project_cli.hydro 75 1 2 0 8 6
+// @hydro-local _load_arg nr isize project_cli.hydro 77 0 0 24 8 2
+// @hydro-local _load_arg _f i64 project_cli.hydro 84 0 0 32 8 2
+// @loc project_cli.hydro:68
 align 4
 _load_arg:
 	do
@@ -249,25 +308,25 @@ _load_arg:
 			r_s3 := a1
 			r_s4 := a2
 			mem64[stack + frame.l3] = a3
-			// @loc project_cli.hydro:54
+			// @loc project_cli.hydro:69
 			t0 := a3
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc project_cli.hydro:55
+			// @loc project_cli.hydro:70
 			if r_s0 == 0 then
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L13
+				goto .L14
 			end
-			// @loc project_cli.hydro:56
+			// @loc project_cli.hydro:71
 			a0 := r_s0
 			invoke lfs.file_size
 			t0 := r0
 			mem64[stack + frame.l4] = t0
-			// @loc project_cli.hydro:57
+			// @loc project_cli.hydro:72
 			if t0 >s 0 then
-				// @loc project_cli.hydro:58
+				// @loc project_cli.hydro:73
 				t0 = mem64[stack + frame.l4]
 				t0 += 4095
 				mem64[stack + frame.e0] = t0
@@ -277,23 +336,23 @@ _load_arg:
 				t0 = mem64[stack + frame.e0]
 				t0 &= t1
 				r_s1 := t0
-				// @loc project_cli.hydro:59
+				// @loc project_cli.hydro:74
 				if r_s1 == 0 then
 					r_s1 = 4096
 				end
-				// @loc project_cli.hydro:60
+				// @loc project_cli.hydro:75
 				t0 := r_s1
 				a0 := t0
 				invoke vm.alloc_rw
 				t0 := r0
 				r_s2 := t0
-				// @loc project_cli.hydro:61
+				// @loc project_cli.hydro:76
 				if r_s2 == 0 then
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L13
+					goto .L14
 				end
-				// @loc project_cli.hydro:62
+				// @loc project_cli.hydro:77
 				a0 := r_s0
 				a1 := r_s2
 				t0 = mem64[stack + frame.l4]
@@ -301,25 +360,25 @@ _load_arg:
 				invoke lfs.read_file_buf
 				t0 := r0
 				mem64[stack + frame.l7] = t0
-				// @loc project_cli.hydro:63
+				// @loc project_cli.hydro:78
 				t1 = mem64[stack + frame.l4]
 				if t0 == t1 then
-					// @loc project_cli.hydro:64
+					// @loc project_cli.hydro:79
 					t0 := r_s2
 					mem64[r_s3] = t0
-					// @loc project_cli.hydro:65
+					// @loc project_cli.hydro:80
 					t0 = mem64[stack + frame.l4]
 					mem64[r_s4] = t0
-					// @loc project_cli.hydro:66
+					// @loc project_cli.hydro:81
 					t0 = mem64[stack + frame.l3]
 					t1 := t0
 					t0 := r_s1
 					mem64[t1] = t0
-					// @loc project_cli.hydro:67
+					// @loc project_cli.hydro:82
 					r0 = 0
-					goto .L13
+					goto .L14
 				end
-				// @loc project_cli.hydro:69
+				// @loc project_cli.hydro:84
 				a0 := r_s2
 				t0 := r_s1
 				a1 := t0
@@ -327,32 +386,32 @@ _load_arg:
 				t0 := r0
 				mem64[stack + frame.l8] = t0
 			end
-			// @loc project_cli.hydro:71
+			// @loc project_cli.hydro:86
 			t0 := r_s0
 			mem64[r_s3] = t0
-			// @loc project_cli.hydro:72
+			// @loc project_cli.hydro:87
 			a0 := r_s0
 			invoke _cstr_len
 			t0 := r0
 			mem64[r_s4] = t0
-			// @loc project_cli.hydro:73
+			// @loc project_cli.hydro:88
 			r0 = 0
-			.L13:
+			.L14:
 		end
 		ret
 	end
 
-// @hydro-local _eval_seed st *u8 project_cli.hydro 76 1 0 0 8 7
-// @hydro-local _eval_seed sess *u8 project_cli.hydro 76 1 1 0 8 7
-// @hydro-local _eval_seed src_p const*u8 project_cli.hydro 76 1 2 0 8 7
-// @hydro-local _eval_seed src_l u64 project_cli.hydro 76 1 3 0 8 7
-// @hydro-local _eval_seed tmp_bb *bb.ByteBuf project_cli.hydro 76 1 4 0 8 7
-// @hydro-local _eval_seed tx [64]u8 project_cli.hydro 77 0 0 32 64 2
-// @hydro-local _eval_seed brc i64 project_cli.hydro 78 0 0 8 8 2
-// @hydro-local _eval_seed erc i64 project_cli.hydro 80 0 0 16 8 2
-// @hydro-local _eval_seed new_rev *u8 project_cli.hydro 85 1 1 0 8 6
-// @hydro-local _eval_seed crc i64 project_cli.hydro 85 0 0 24 8 2
-// @loc project_cli.hydro:76
+// @hydro-local _eval_seed st *u8 project_cli.hydro 91 1 0 0 8 7
+// @hydro-local _eval_seed sess *u8 project_cli.hydro 91 1 1 0 8 7
+// @hydro-local _eval_seed src_p const*u8 project_cli.hydro 91 1 2 0 8 7
+// @hydro-local _eval_seed src_l u64 project_cli.hydro 91 1 3 0 8 7
+// @hydro-local _eval_seed tmp_bb *bb.ByteBuf project_cli.hydro 91 1 4 0 8 7
+// @hydro-local _eval_seed tx [64]u8 project_cli.hydro 92 0 0 32 64 2
+// @hydro-local _eval_seed brc i64 project_cli.hydro 93 0 0 8 8 2
+// @hydro-local _eval_seed erc i64 project_cli.hydro 95 0 0 16 8 2
+// @hydro-local _eval_seed new_rev *u8 project_cli.hydro 100 1 1 0 8 6
+// @hydro-local _eval_seed crc i64 project_cli.hydro 100 0 0 24 8 2
+// @loc project_cli.hydro:91
 align 4
 _eval_seed:
 	do
@@ -373,8 +432,8 @@ _eval_seed:
 			r_s1 := a1
 			r_s2 := a2
 			r_s3 := a3
-			// @loc project_cli.hydro:77
-			// @loc project_cli.hydro:78
+			// @loc project_cli.hydro:92
+			// @loc project_cli.hydro:93
 			a0 := r_s0
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
@@ -386,13 +445,13 @@ _eval_seed:
 			invoke store.tx_begin
 			t0 := r0
 			mem64[stack + frame.l6] = t0
-			// @loc project_cli.hydro:79
+			// @loc project_cli.hydro:94
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.l6]
 				r0 := t0
-				goto .L14
+				goto .L15
 			end
-			// @loc project_cli.hydro:80
+			// @loc project_cli.hydro:95
 			a0 := r_s1
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
@@ -413,9 +472,9 @@ _eval_seed:
 			invoke ev.run_script
 			t0 := r0
 			mem64[stack + frame.l7] = t0
-			// @loc project_cli.hydro:81
+			// @loc project_cli.hydro:96
 			if t0 ~= 0 then
-				// @loc project_cli.hydro:82
+				// @loc project_cli.hydro:97
 				a0 := r_s0
 				addr_stack @t0, frame.l5
 				mem64[stack + frame.e0] = t0
@@ -424,12 +483,12 @@ _eval_seed:
 				t0 += t1
 				a1 := t0
 				invoke store.tx_abort
-				// @loc project_cli.hydro:83
+				// @loc project_cli.hydro:98
 				t0 = mem64[stack + frame.l7]
 				r0 := t0
-				goto .L14
+				goto .L15
 			end
-			// @loc project_cli.hydro:85
+			// @loc project_cli.hydro:100
 			a0 := r_s0
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
@@ -440,10 +499,10 @@ _eval_seed:
 			invoke store.tx_commit
 			r_s1 := r0
 			mem64[stack + frame.l9] = r1
-			// @loc project_cli.hydro:86
+			// @loc project_cli.hydro:101
 			t0 := r1
 			if t0 ~= 0 then
-				// @loc project_cli.hydro:87
+				// @loc project_cli.hydro:102
 				a0 := r_s0
 				addr_stack @t0, frame.l5
 				mem64[stack + frame.e0] = t0
@@ -452,64 +511,73 @@ _eval_seed:
 				t0 += t1
 				a1 := t0
 				invoke store.tx_abort
-				// @loc project_cli.hydro:88
+				// @loc project_cli.hydro:103
 				t0 = mem64[stack + frame.l9]
 				r0 := t0
-				goto .L14
+				goto .L15
 			end
-			// @loc project_cli.hydro:90
+			// @loc project_cli.hydro:105
 			if r_s1 ~= 0 then
-				// @loc project_cli.hydro:91
+				// @loc project_cli.hydro:106
 				t0 := r_s1
 				a0 := t0
 				invoke ev.session_mark_committed
 			end
-			// @loc project_cli.hydro:93
+			// @loc project_cli.hydro:108
 			r0 = 0
-			.L14:
+			.L15:
 		end
 		ret
 	end
 
-// @hydro-local cli_run_project argc u64 project_cli.hydro 96 1 1 0 8 7
-// @hydro-local cli_run_project argv const*const*u8 project_cli.hydro 96 1 0 0 8 7
-// @hydro-local cli_run_project page_size u64 project_cli.hydro 96 0 0 32 8 3
-// @hydro-local cli_run_project usage const*u8 project_cli.hydro 98 1 2 0 8 6
-// @hydro-local cli_run_project sub const*u8 project_cli.hydro 102 1 2 0 8 6
-// @hydro-local cli_run_project is_open bool project_cli.hydro 103 1 3 0 1 6
-// @hydro-local cli_run_project is_apply bool project_cli.hydro 104 1 2 0 1 6
-// @hydro-local cli_run_project err_s const*u8 project_cli.hydro 106 1 4 0 8 6
-// @hydro-local cli_run_project err_a const*u8 project_cli.hydro 111 1 2 0 8 6
-// @hydro-local cli_run_project st_buf [384]u8 project_cli.hydro 116 0 0 152 384 2
-// @hydro-local cli_run_project sess_buf [144]u8 project_cli.hydro 117 0 0 536 144 2
-// @hydro-local cli_run_project ps u64 project_cli.hydro 118 1 2 0 8 6
-// @hydro-local cli_run_project obb bb.ByteBuf project_cli.hydro 129 0 0 680 32 2
-// @hydro-local cli_run_project _fd bool project_cli.hydro 132 0 0 40 1 2
-// @hydro-local cli_run_project base_p const*u8 project_cli.hydro 135 0 0 48 8 2
-// @hydro-local cli_run_project base_l u64 project_cli.hydro 136 0 0 56 8 2
-// @hydro-local cli_run_project base_alloc u64 project_cli.hydro 137 0 0 64 8 2
-// @hydro-local cli_run_project _fb i64 project_cli.hydro 141 0 0 72 8 2
-// @hydro-local cli_run_project tgt_p const*u8 project_cli.hydro 152 1 2 0 8 6
-// @hydro-local cli_run_project tgt_l u64 project_cli.hydro 153 0 0 80 8 2
-// @hydro-local cli_run_project fmt u32 project_cli.hydro 154 1 3 0 4 6
-// @hydro-local cli_run_project rev *u8 project_cli.hydro 166 1 4 0 8 6
-// @hydro-local cli_run_project hash64 [64]u8 project_cli.hydro 171 0 0 712 64 2
-// @hydro-local cli_run_project od proj.ProjectOpenDesc project_cli.hydro 172 0 0 776 48 2
-// @hydro-local cli_run_project orc i64 project_cli.hydro 180 0 0 88 8 2
-// @hydro-local cli_run_project tgt_p2 const*u8 project_cli.hydro 187 1 2 0 8 6
-// @hydro-local cli_run_project tgt_l2 u64 project_cli.hydro 188 0 0 96 8 2
-// @hydro-local cli_run_project exp_p const*u8 project_cli.hydro 189 1 1 0 8 6
-// @hydro-local cli_run_project exp_l u64 project_cli.hydro 190 1 3 0 8 6
-// @hydro-local cli_run_project patch_p const*u8 project_cli.hydro 196 0 0 104 8 2
-// @hydro-local cli_run_project patch_l u64 project_cli.hydro 197 0 0 112 8 2
-// @hydro-local cli_run_project patch_alloc u64 project_cli.hydro 198 0 0 120 8 2
-// @hydro-local cli_run_project _fp i64 project_cli.hydro 202 0 0 128 8 2
-// @hydro-local cli_run_project new_hash [64]u8 project_cli.hydro 206 0 0 824 64 2
-// @hydro-local cli_run_project ad proj.ProjectApplyDesc project_cli.hydro 207 0 0 888 80 2
-// @hydro-local cli_run_project arc i64 project_cli.hydro 218 0 0 136 8 2
-// @hydro-local cli_run_project hpre const*u8 project_cli.hydro 224 1 0 0 8 6
-// @hydro-local cli_run_project nl u8 project_cli.hydro 227 0 0 144 1 2
-// @loc project_cli.hydro:96
+// @hydro-local cli_run_project argc u64 project_cli.hydro 111 1 1 0 8 7
+// @hydro-local cli_run_project argv const*const*u8 project_cli.hydro 111 1 0 0 8 7
+// @hydro-local cli_run_project page_size u64 project_cli.hydro 111 0 0 32 8 3
+// @hydro-local cli_run_project usage const*u8 project_cli.hydro 113 1 2 0 8 6
+// @hydro-local cli_run_project sub const*u8 project_cli.hydro 117 1 2 0 8 6
+// @hydro-local cli_run_project is_open bool project_cli.hydro 118 1 3 0 1 6
+// @hydro-local cli_run_project is_apply bool project_cli.hydro 119 1 2 0 1 6
+// @hydro-local cli_run_project err_s const*u8 project_cli.hydro 121 1 4 0 8 6
+// @hydro-local cli_run_project err_a const*u8 project_cli.hydro 126 1 2 0 8 6
+// @hydro-local cli_run_project st_buf [384]u8 project_cli.hydro 131 0 0 160 384 2
+// @hydro-local cli_run_project sess_buf [144]u8 project_cli.hydro 132 0 0 544 144 2
+// @hydro-local cli_run_project ps u64 project_cli.hydro 133 1 2 0 8 6
+// @hydro-local cli_run_project obb bb.ByteBuf project_cli.hydro 144 0 0 688 32 2
+// @hydro-local cli_run_project _fd bool project_cli.hydro 147 0 0 40 1 2
+// @hydro-local cli_run_project base_p const*u8 project_cli.hydro 150 0 0 48 8 2
+// @hydro-local cli_run_project base_l u64 project_cli.hydro 151 0 0 56 8 2
+// @hydro-local cli_run_project base_alloc u64 project_cli.hydro 152 0 0 64 8 2
+// @hydro-local cli_run_project _fb i64 project_cli.hydro 156 0 0 72 8 2
+// @hydro-local cli_run_project tgt_p const*u8 project_cli.hydro 167 1 2 0 8 6
+// @hydro-local cli_run_project tgt_l u64 project_cli.hydro 168 0 0 80 8 2
+// @hydro-local cli_run_project fmt u32 project_cli.hydro 169 1 3 0 4 6
+// @hydro-local cli_run_project rev *u8 project_cli.hydro 181 1 4 0 8 6
+// @hydro-local cli_run_project hash64 [64]u8 project_cli.hydro 186 0 0 720 64 2
+// @hydro-local cli_run_project od proj.ProjectOpenDesc project_cli.hydro 187 0 0 784 48 2
+// @hydro-local cli_run_project orc i64 project_cli.hydro 195 0 0 88 8 2
+// @hydro-local cli_run_project tgt_p2 const*u8 project_cli.hydro 209 1 2 0 8 6
+// @hydro-local cli_run_project tgt_l2 u64 project_cli.hydro 210 0 0 96 8 2
+// @hydro-local cli_run_project exp_p const*u8 project_cli.hydro 211 1 1 0 8 6
+// @hydro-local cli_run_project exp_l u64 project_cli.hydro 212 1 3 0 8 6
+// @hydro-local cli_run_project patch_p const*u8 project_cli.hydro 218 0 0 104 8 2
+// @hydro-local cli_run_project patch_l u64 project_cli.hydro 219 0 0 112 8 2
+// @hydro-local cli_run_project patch_alloc u64 project_cli.hydro 220 0 0 120 8 2
+// @hydro-local cli_run_project _fp i64 project_cli.hydro 224 0 0 128 8 2
+// @hydro-local cli_run_project new_hash [64]u8 project_cli.hydro 228 0 0 832 64 2
+// @hydro-local cli_run_project ad proj.ProjectApplyDesc project_cli.hydro 229 0 0 896 80 2
+// @hydro-local cli_run_project arc i64 project_cli.hydro 240 0 0 136 8 2
+// @hydro-local cli_run_project rev *u8 project_cli.hydro 247 1 0 0 8 6
+// @hydro-local cli_run_project rh const*RevHead project_cli.hydro 252 1 1 0 8 6
+// @hydro-local cli_run_project rid u64 project_cli.hydro 253 1 1 0 8 6
+// @hydro-local cli_run_project _o1 bool project_cli.hydro 254 1 2 0 1 6
+// @hydro-local cli_run_project _o2 bool project_cli.hydro 255 1 1 0 1 6
+// @hydro-local cli_run_project _o3 bool project_cli.hydro 256 1 1 0 1 6
+// @hydro-local cli_run_project _o4 bool project_cli.hydro 257 1 1 0 1 6
+// @hydro-local cli_run_project _o5 bool project_cli.hydro 258 1 1 0 1 6
+// @hydro-local cli_run_project orc i64 project_cli.hydro 259 0 0 144 8 2
+// @hydro-local cli_run_project hpre const*u8 project_cli.hydro 275 1 0 0 8 6
+// @hydro-local cli_run_project nl u8 project_cli.hydro 278 0 0 152 1 2
+// @loc project_cli.hydro:111
 align 4
 cli_run_project:
 	do
@@ -517,22 +585,22 @@ cli_run_project:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l2: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l19: u64, l24: u64, l26: u64, l29: u64, l30: u64, l31: u64, l32: u64, l35: u64, l37: u64, l9: u8[384], l10: u8[144], l12: u8[32], l22: u8[64], l23: u8[48], l33: u8[64], l34: u8[80]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l2: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l19: u64, l24: u64, l26: u64, l29: u64, l30: u64, l31: u64, l32: u64, l35: u64, l44: u64, l46: u64, l9: u8[384], l10: u8[144], l12: u8[32], l22: u8[64], l23: u8[48], l33: u8[64], l34: u8[80]), outargs 48, align 16
 			r_s1 := a0
 			r_s0 := a1
 			mem64[stack + frame.l2] = a2
-			// @loc project_cli.hydro:97
+			// @loc project_cli.hydro:112
 			if r_s1 <u 4 then
-				goto .L17
+				goto .L18
 			end
 			if r_s0 ~= 0 then
-				goto .L16
+				goto .L17
 			end
-			.L17:
-			// @loc project_cli.hydro:98
-			addr @t0, _hstr_440
+			.L18:
+			// @loc project_cli.hydro:113
+			addr @t0, _hstr_490
 			r_s2 := t0
-			// @loc project_cli.hydro:99
+			// @loc project_cli.hydro:114
 			t0 = 2
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -544,38 +612,38 @@ cli_run_project:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _write_all_fd
-			// @loc project_cli.hydro:100
+			// @loc project_cli.hydro:115
 			r0 = 1
-			goto .L15
-			.L16:
-			// @loc project_cli.hydro:102
+			goto .L16
+			.L17:
+			// @loc project_cli.hydro:117
 			t0 = mem64[r_s0 + 16]
 			r_s2 := t0
-			// @loc project_cli.hydro:103
+			// @loc project_cli.hydro:118
 			a0 := r_s2
-			addr @t0, _hstr_462
+			addr @t0, _hstr_512
 			a1 := t0
 			invoke _cstr_eq
 			t0 := r0
 			r_s3 := t0
-			// @loc project_cli.hydro:104
+			// @loc project_cli.hydro:119
 			a0 := r_s2
-			addr @t0, _hstr_468
+			addr @t0, _hstr_518
 			a1 := t0
 			invoke _cstr_eq
 			t0 := r0
 			r_s2 := t0
-			// @loc project_cli.hydro:105
+			// @loc project_cli.hydro:120
 			if r_s3 ~= 0 then
-				goto .L18
+				goto .L19
 			end
 			if r_s2 ~= 0 then
-				goto .L18
+				goto .L19
 			end
-			// @loc project_cli.hydro:106
-			addr @t0, _hstr_479
+			// @loc project_cli.hydro:121
+			addr @t0, _hstr_529
 			r_s4 := t0
-			// @loc project_cli.hydro:107
+			// @loc project_cli.hydro:122
 			t0 = 2
 			mem64[stack + frame.e0] = t0
 			t0 := r_s4
@@ -587,21 +655,21 @@ cli_run_project:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _write_all_fd
-			// @loc project_cli.hydro:108
+			// @loc project_cli.hydro:123
 			r0 = 1
-			goto .L15
-			.L18:
-			// @loc project_cli.hydro:110
+			goto .L16
+			.L19:
+			// @loc project_cli.hydro:125
 			if r_s2 == 0 then
-				goto .L19
+				goto .L20
 			end
 			if r_s1 >=u 7 then
-				goto .L19
+				goto .L20
 			end
-			// @loc project_cli.hydro:111
-			addr @t0, _hstr_500
+			// @loc project_cli.hydro:126
+			addr @t0, _hstr_550
 			r_s2 := t0
-			// @loc project_cli.hydro:112
+			// @loc project_cli.hydro:127
 			t0 = 2
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -613,19 +681,19 @@ cli_run_project:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _write_all_fd
-			// @loc project_cli.hydro:113
+			// @loc project_cli.hydro:128
 			r0 = 1
-			goto .L15
-			.L19:
-			// @loc project_cli.hydro:116
-			// @loc project_cli.hydro:117
-			// @loc project_cli.hydro:118
+			goto .L16
+			.L20:
+			// @loc project_cli.hydro:131
+			// @loc project_cli.hydro:132
+			// @loc project_cli.hydro:133
 			r_s2 = mem64[stack + frame.l2]
-			// @loc project_cli.hydro:119
+			// @loc project_cli.hydro:134
 			if r_s2 == 0 then
 				r_s2 = 4096
 			end
-			// @loc project_cli.hydro:120
+			// @loc project_cli.hydro:135
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -637,9 +705,9 @@ cli_run_project:
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L15
+				goto .L16
 			end
-			// @loc project_cli.hydro:124
+			// @loc project_cli.hydro:139
 			addr_stack @t0, frame.l10
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -658,7 +726,7 @@ cli_run_project:
 			if t0 ~= 0 then
 				r0 = 1
 				mem64[stack + frame.dr0] = r0
-				// @loc project_cli.hydro:122
+				// @loc project_cli.hydro:137
 				addr_stack @t0, frame.l9
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -667,21 +735,21 @@ cli_run_project:
 				a0 := t0
 				invoke store.destroy
 				r0 = mem64[stack + frame.dr0]
-				goto .L15
+				goto .L16
 			end
-			// @loc project_cli.hydro:129
-			// @loc project_cli.hydro:130
+			// @loc project_cli.hydro:144
+			// @loc project_cli.hydro:145
 			addr_stack @t0, frame.l12
 			a0 := t0
 			movi @a1, 65536
 			invoke bb.init_vm
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L20
+				goto .L21
 			end
 			r0 = 1
 			mem64[stack + frame.dr0] = r0
-			// @loc project_cli.hydro:126
+			// @loc project_cli.hydro:141
 			addr_stack @t0, frame.l10
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -689,7 +757,7 @@ cli_run_project:
 			t0 += t1
 			a0 := t0
 			invoke ev.session_destroy
-			// @loc project_cli.hydro:122
+			// @loc project_cli.hydro:137
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -698,18 +766,18 @@ cli_run_project:
 			a0 := t0
 			invoke store.destroy
 			r0 = mem64[stack + frame.dr0]
-			goto .L15
-			.L20:
-			// @loc project_cli.hydro:135
+			goto .L16
+			.L21:
+			// @loc project_cli.hydro:150
 			t0 = 0
 			mem64[stack + frame.l14] = t0
-			// @loc project_cli.hydro:136
+			// @loc project_cli.hydro:151
 			t0 = 0
 			mem64[stack + frame.l15] = t0
-			// @loc project_cli.hydro:137
+			// @loc project_cli.hydro:152
 			t0 = 0
 			mem64[stack + frame.l16] = t0
-			// @loc project_cli.hydro:138
+			// @loc project_cli.hydro:153
 			t0 = mem64[r_s0 + 24]
 			a0 := t0
 			addr_stack @t0, frame.l14
@@ -723,13 +791,13 @@ cli_run_project:
 			if t0 ~= 0 then
 				r0 = 1
 				mem64[stack + frame.dr0] = r0
-				// @loc project_cli.hydro:132
+				// @loc project_cli.hydro:147
 				addr_stack @t0, frame.l12
 				a0 := t0
 				invoke bb.destroy_vm
 				t0 := r0
 				mem64[stack + frame.l13] = t0
-				// @loc project_cli.hydro:126
+				// @loc project_cli.hydro:141
 				addr_stack @t0, frame.l10
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -737,7 +805,7 @@ cli_run_project:
 				t0 += t1
 				a0 := t0
 				invoke ev.session_destroy
-				// @loc project_cli.hydro:122
+				// @loc project_cli.hydro:137
 				addr_stack @t0, frame.l9
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -746,9 +814,9 @@ cli_run_project:
 				a0 := t0
 				invoke store.destroy
 				r0 = mem64[stack + frame.dr0]
-				goto .L15
+				goto .L16
 			end
-			// @loc project_cli.hydro:145
+			// @loc project_cli.hydro:160
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -774,7 +842,7 @@ cli_run_project:
 			invoke _eval_seed
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc project_cli.hydro:146
+				// @loc project_cli.hydro:161
 				t0 = 2
 				mem64[stack + frame.e0] = t0
 				addr_stack @t0, frame.l12
@@ -790,19 +858,19 @@ cli_run_project:
 				a0 = mem64[stack + frame.e0]
 				a1 = mem64[stack + frame.e1]
 				invoke _write_all_fd
-				// @loc project_cli.hydro:147
+				// @loc project_cli.hydro:162
 				r0 = 1
 				mem64[stack + frame.dr0] = r0
-				// @loc project_cli.hydro:140
+				// @loc project_cli.hydro:155
 				t0 = mem64[stack + frame.l16]
 				if t0 <=u 0 then
-					goto .L21
+					goto .L22
 				end
 				t0 = mem64[stack + frame.l14]
 				if t0 == 0 then
-					goto .L21
+					goto .L22
 				end
-				// @loc project_cli.hydro:141
+				// @loc project_cli.hydro:156
 				t0 = mem64[stack + frame.l14]
 				a0 := t0
 				t0 = mem64[stack + frame.l16]
@@ -810,14 +878,14 @@ cli_run_project:
 				invoke vm.free
 				t0 := r0
 				mem64[stack + frame.l17] = t0
-				.L21:
-				// @loc project_cli.hydro:132
+				.L22:
+				// @loc project_cli.hydro:147
 				addr_stack @t0, frame.l12
 				a0 := t0
 				invoke bb.destroy_vm
 				t0 := r0
 				mem64[stack + frame.l13] = t0
-				// @loc project_cli.hydro:126
+				// @loc project_cli.hydro:141
 				addr_stack @t0, frame.l10
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -825,7 +893,7 @@ cli_run_project:
 				t0 += t1
 				a0 := t0
 				invoke ev.session_destroy
-				// @loc project_cli.hydro:122
+				// @loc project_cli.hydro:137
 				addr_stack @t0, frame.l9
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -834,62 +902,62 @@ cli_run_project:
 				a0 := t0
 				invoke store.destroy
 				r0 = mem64[stack + frame.dr0]
-				goto .L15
+				goto .L16
 			end
-			// @loc project_cli.hydro:149
+			// @loc project_cli.hydro:164
 			addr_stack @t0, frame.l12
 			a0 := t0
 			invoke bb.reset
-			// @loc project_cli.hydro:151
+			// @loc project_cli.hydro:166
 			if r_s3 ~= 0 then
-				// @loc project_cli.hydro:152
-				addr @t0, _hstr_702
+				// @loc project_cli.hydro:167
+				addr @t0, _hstr_752
 				r_s2 := t0
-				// @loc project_cli.hydro:153
+				// @loc project_cli.hydro:168
 				t0 = 1
 				mem64[stack + frame.l19] = t0
-				// @loc project_cli.hydro:154
+				// @loc project_cli.hydro:169
 				r_s3 = 0
-				// @loc project_cli.hydro:155
+				// @loc project_cli.hydro:170
 				if r_s1 >=u 5 then
-					// @loc project_cli.hydro:156
+					// @loc project_cli.hydro:171
 					t0 = mem64[r_s0 + 32]
 					a0 := t0
-					addr @t0, _hstr_719
+					addr @t0, _hstr_769
 					a1 := t0
 					invoke _cstr_eq
 					t0 := r0
 					if t0 ~= 0 then
-						// @loc project_cli.hydro:157
+						// @loc project_cli.hydro:172
 						r_s3 = 1
 					else
-						// @loc project_cli.hydro:159
+						// @loc project_cli.hydro:174
 						t0 = mem64[r_s0 + 32]
 						r_s2 := t0
-						// @loc project_cli.hydro:160
+						// @loc project_cli.hydro:175
 						a0 := r_s2
 						invoke _cstr_len
 						t0 := r0
 						mem64[stack + frame.l19] = t0
 					end
 				end
-				// @loc project_cli.hydro:163
+				// @loc project_cli.hydro:178
 				if r_s1 <u 6 then
-					goto .L22
+					goto .L23
 				end
 				t0 = mem64[r_s0 + 40]
 				a0 := t0
-				addr @t0, _hstr_746
+				addr @t0, _hstr_796
 				a1 := t0
 				invoke _cstr_eq
 				t0 := r0
 				if t0 == 0 then
-					goto .L22
+					goto .L23
 				end
-				// @loc project_cli.hydro:164
+				// @loc project_cli.hydro:179
 				r_s3 = 1
-				.L22:
-				// @loc project_cli.hydro:166
+				.L23:
+				// @loc project_cli.hydro:181
 				addr_stack @t0, frame.l9
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -899,20 +967,20 @@ cli_run_project:
 				invoke store.head_acquire
 				t0 := r0
 				r_s4 := t0
-				// @loc project_cli.hydro:167
+				// @loc project_cli.hydro:182
 				if r_s4 == 0 then
 					r0 = 1
 					mem64[stack + frame.dr0] = r0
-					// @loc project_cli.hydro:140
+					// @loc project_cli.hydro:155
 					t0 = mem64[stack + frame.l16]
 					if t0 <=u 0 then
-						goto .L23
+						goto .L24
 					end
 					t0 = mem64[stack + frame.l14]
 					if t0 == 0 then
-						goto .L23
+						goto .L24
 					end
-					// @loc project_cli.hydro:141
+					// @loc project_cli.hydro:156
 					t0 = mem64[stack + frame.l14]
 					a0 := t0
 					t0 = mem64[stack + frame.l16]
@@ -920,14 +988,14 @@ cli_run_project:
 					invoke vm.free
 					t0 := r0
 					mem64[stack + frame.l17] = t0
-					.L23:
-					// @loc project_cli.hydro:132
+					.L24:
+					// @loc project_cli.hydro:147
 					addr_stack @t0, frame.l12
 					a0 := t0
 					invoke bb.destroy_vm
 					t0 := r0
 					mem64[stack + frame.l13] = t0
-					// @loc project_cli.hydro:126
+					// @loc project_cli.hydro:141
 					addr_stack @t0, frame.l10
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -935,7 +1003,7 @@ cli_run_project:
 					t0 += t1
 					a0 := t0
 					invoke ev.session_destroy
-					// @loc project_cli.hydro:122
+					// @loc project_cli.hydro:137
 					addr_stack @t0, frame.l9
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -944,48 +1012,48 @@ cli_run_project:
 					a0 := t0
 					invoke store.destroy
 					r0 = mem64[stack + frame.dr0]
-					goto .L15
+					goto .L16
 				end
-				// @loc project_cli.hydro:171
-				// @loc project_cli.hydro:172
-				// @loc project_cli.hydro:173
+				// @loc project_cli.hydro:186
+				// @loc project_cli.hydro:187
+				// @loc project_cli.hydro:188
 				addr_stack @t0, frame.l23
 				mem64[stack + frame.e0] = t0
 				t0 := r_s4
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc project_cli.hydro:174
+				// @loc project_cli.hydro:189
 				addr_stack @t0, frame.l23
 				t0 += 8
 				t1 := t0
 				t0 := r_s2
 				mem64[t1] = t0
-				// @loc project_cli.hydro:175
+				// @loc project_cli.hydro:190
 				addr_stack @t0, frame.l23
 				t0 += 16
 				t1 := t0
 				t0 = mem64[stack + frame.l19]
 				mem64[t1] = t0
-				// @loc project_cli.hydro:176
+				// @loc project_cli.hydro:191
 				addr_stack @t0, frame.l23
 				t0 += 24
 				t1 := t0
 				t0 := r_s3
 				mem32[t1] = t0
-				// @loc project_cli.hydro:177
+				// @loc project_cli.hydro:192
 				addr_stack @t0, frame.l23
 				t0 += 28
 				t1 := t0
 				t0 = 0
 				mem32[t1] = t0
-				// @loc project_cli.hydro:178
+				// @loc project_cli.hydro:193
 				addr_stack @t0, frame.l23
 				t0 += 32
 				mem64[stack + frame.e0] = t0
 				addr_stack @t0, frame.l12
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc project_cli.hydro:179
+				// @loc project_cli.hydro:194
 				addr_stack @t0, frame.l23
 				t0 += 40
 				mem64[stack + frame.e0] = t0
@@ -996,13 +1064,113 @@ cli_run_project:
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc project_cli.hydro:180
+				// @loc project_cli.hydro:195
 				addr_stack @t0, frame.l23
 				a0 := t0
 				invoke proj.project_open
 				t0 := r0
 				mem64[stack + frame.l24] = t0
-				// @loc project_cli.hydro:181
+				// @loc project_cli.hydro:196
+				.L25:
+				t0 = mem64[stack + frame.l24]
+				movi @t1, 18446744073709551609
+				if t0 == t1 then
+					goto .L27
+				end
+				addr_stack @t0, frame.l12
+				a0 := t0
+				invoke bb.error
+				t0:32 := r0:32
+				mem64[stack + frame.e0] = t0
+				t0 = 1
+				t0:32 := t0:32
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				t0:32 &= t1:32
+				if t0 == 0 then
+					goto .L26
+				end
+				.L27:
+				// @loc project_cli.hydro:197
+				addr_stack @t0, frame.l12
+				a0 := t0
+				invoke _grow_vm_bb
+				t0 := r0
+				if t0 ~= 0 then
+					goto .L28
+				end
+				// @loc project_cli.hydro:198
+				r0 = 1
+				mem64[stack + frame.dr0] = r0
+				// @loc project_cli.hydro:184
+				addr_stack @t0, frame.l9
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a0 := t0
+				t0 := r_s4
+				a1 := t0
+				invoke store.revision_release
+				// @loc project_cli.hydro:155
+				t0 = mem64[stack + frame.l16]
+				if t0 <=u 0 then
+					goto .L29
+				end
+				t0 = mem64[stack + frame.l14]
+				if t0 == 0 then
+					goto .L29
+				end
+				// @loc project_cli.hydro:156
+				t0 = mem64[stack + frame.l14]
+				a0 := t0
+				t0 = mem64[stack + frame.l16]
+				a1 := t0
+				invoke vm.free
+				t0 := r0
+				mem64[stack + frame.l17] = t0
+				.L29:
+				// @loc project_cli.hydro:147
+				addr_stack @t0, frame.l12
+				a0 := t0
+				invoke bb.destroy_vm
+				t0 := r0
+				mem64[stack + frame.l13] = t0
+				// @loc project_cli.hydro:141
+				addr_stack @t0, frame.l10
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a0 := t0
+				invoke ev.session_destroy
+				// @loc project_cli.hydro:137
+				addr_stack @t0, frame.l9
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a0 := t0
+				invoke store.destroy
+				r0 = mem64[stack + frame.dr0]
+				goto .L16
+				.L28:
+				// @loc project_cli.hydro:200
+				addr_stack @t0, frame.l23
+				t0 += 32
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l12
+				t1 = mem64[stack + frame.e0]
+				mem64[t1] = t0
+				// @loc project_cli.hydro:201
+				addr_stack @t0, frame.l23
+				a0 := t0
+				invoke proj.project_open
+				t0 := r0
+				mem64[stack + frame.l24] = t0
+				goto .L25
+				.L26:
+				// @loc project_cli.hydro:203
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				addr_stack @t0, frame.l12
@@ -1018,12 +1186,12 @@ cli_run_project:
 				a0 = mem64[stack + frame.e0]
 				a1 = mem64[stack + frame.e1]
 				invoke _write_all_fd
-				// @loc project_cli.hydro:182
+				// @loc project_cli.hydro:204
 				t0 = mem64[stack + frame.l24]
 				if t0 ~= 0 then
 					r0 = 1
 					mem64[stack + frame.dr0] = r0
-					// @loc project_cli.hydro:169
+					// @loc project_cli.hydro:184
 					addr_stack @t0, frame.l9
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -1033,16 +1201,16 @@ cli_run_project:
 					t0 := r_s4
 					a1 := t0
 					invoke store.revision_release
-					// @loc project_cli.hydro:140
+					// @loc project_cli.hydro:155
 					t0 = mem64[stack + frame.l16]
 					if t0 <=u 0 then
-						goto .L24
+						goto .L30
 					end
 					t0 = mem64[stack + frame.l14]
 					if t0 == 0 then
-						goto .L24
+						goto .L30
 					end
-					// @loc project_cli.hydro:141
+					// @loc project_cli.hydro:156
 					t0 = mem64[stack + frame.l14]
 					a0 := t0
 					t0 = mem64[stack + frame.l16]
@@ -1050,14 +1218,14 @@ cli_run_project:
 					invoke vm.free
 					t0 := r0
 					mem64[stack + frame.l17] = t0
-					.L24:
-					// @loc project_cli.hydro:132
+					.L30:
+					// @loc project_cli.hydro:147
 					addr_stack @t0, frame.l12
 					a0 := t0
 					invoke bb.destroy_vm
 					t0 := r0
 					mem64[stack + frame.l13] = t0
-					// @loc project_cli.hydro:126
+					// @loc project_cli.hydro:141
 					addr_stack @t0, frame.l10
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -1065,7 +1233,7 @@ cli_run_project:
 					t0 += t1
 					a0 := t0
 					invoke ev.session_destroy
-					// @loc project_cli.hydro:122
+					// @loc project_cli.hydro:137
 					addr_stack @t0, frame.l9
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -1074,12 +1242,12 @@ cli_run_project:
 					a0 := t0
 					invoke store.destroy
 					r0 = mem64[stack + frame.dr0]
-					goto .L15
+					goto .L16
 				end
-				// @loc project_cli.hydro:183
+				// @loc project_cli.hydro:205
 				r0 = 0
 				mem64[stack + frame.dr0] = r0
-				// @loc project_cli.hydro:169
+				// @loc project_cli.hydro:184
 				addr_stack @t0, frame.l9
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -1089,16 +1257,16 @@ cli_run_project:
 				t0 := r_s4
 				a1 := t0
 				invoke store.revision_release
-				// @loc project_cli.hydro:140
+				// @loc project_cli.hydro:155
 				t0 = mem64[stack + frame.l16]
 				if t0 <=u 0 then
-					goto .L25
+					goto .L31
 				end
 				t0 = mem64[stack + frame.l14]
 				if t0 == 0 then
-					goto .L25
+					goto .L31
 				end
-				// @loc project_cli.hydro:141
+				// @loc project_cli.hydro:156
 				t0 = mem64[stack + frame.l14]
 				a0 := t0
 				t0 = mem64[stack + frame.l16]
@@ -1106,14 +1274,14 @@ cli_run_project:
 				invoke vm.free
 				t0 := r0
 				mem64[stack + frame.l17] = t0
-				.L25:
-				// @loc project_cli.hydro:132
+				.L31:
+				// @loc project_cli.hydro:147
 				addr_stack @t0, frame.l12
 				a0 := t0
 				invoke bb.destroy_vm
 				t0 := r0
 				mem64[stack + frame.l13] = t0
-				// @loc project_cli.hydro:126
+				// @loc project_cli.hydro:141
 				addr_stack @t0, frame.l10
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -1121,7 +1289,7 @@ cli_run_project:
 				t0 += t1
 				a0 := t0
 				invoke ev.session_destroy
-				// @loc project_cli.hydro:122
+				// @loc project_cli.hydro:137
 				addr_stack @t0, frame.l9
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -1130,8 +1298,8 @@ cli_run_project:
 				a0 := t0
 				invoke store.destroy
 				r0 = mem64[stack + frame.dr0]
-				goto .L15
-				// @loc project_cli.hydro:169
+				goto .L16
+				// @loc project_cli.hydro:184
 				addr_stack @t0, frame.l9
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -1142,44 +1310,44 @@ cli_run_project:
 				a1 := t0
 				invoke store.revision_release
 			end
-			// @loc project_cli.hydro:187
+			// @loc project_cli.hydro:209
 			t0 = mem64[r_s0 + 32]
 			r_s2 := t0
-			// @loc project_cli.hydro:188
+			// @loc project_cli.hydro:210
 			a0 := r_s2
 			invoke _cstr_len
 			t0 := r0
 			mem64[stack + frame.l26] = t0
-			// @loc project_cli.hydro:189
+			// @loc project_cli.hydro:211
 			t0 = mem64[r_s0 + 40]
 			r_s1 := t0
-			// @loc project_cli.hydro:190
+			// @loc project_cli.hydro:212
 			a0 := r_s1
 			invoke _cstr_len
 			t0 := r0
 			r_s3 := t0
-			// @loc project_cli.hydro:191
+			// @loc project_cli.hydro:213
 			a0 := r_s1
-			addr @t0, _hstr_888
+			addr @t0, _hstr_981
 			a1 := t0
 			invoke _cstr_eq
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc project_cli.hydro:192
+				// @loc project_cli.hydro:214
 				r_s1 = 0
-				// @loc project_cli.hydro:193
+				// @loc project_cli.hydro:215
 				r_s3 = 0
 			end
-			// @loc project_cli.hydro:196
+			// @loc project_cli.hydro:218
 			t0 = 0
 			mem64[stack + frame.l29] = t0
-			// @loc project_cli.hydro:197
+			// @loc project_cli.hydro:219
 			t0 = 0
 			mem64[stack + frame.l30] = t0
-			// @loc project_cli.hydro:198
+			// @loc project_cli.hydro:220
 			t0 = 0
 			mem64[stack + frame.l31] = t0
-			// @loc project_cli.hydro:199
+			// @loc project_cli.hydro:221
 			t0 = mem64[r_s0 + 48]
 			a0 := t0
 			addr_stack @t0, frame.l29
@@ -1193,16 +1361,16 @@ cli_run_project:
 			if t0 ~= 0 then
 				r0 = 1
 				mem64[stack + frame.dr0] = r0
-				// @loc project_cli.hydro:140
+				// @loc project_cli.hydro:155
 				t0 = mem64[stack + frame.l16]
 				if t0 <=u 0 then
-					goto .L26
+					goto .L32
 				end
 				t0 = mem64[stack + frame.l14]
 				if t0 == 0 then
-					goto .L26
+					goto .L32
 				end
-				// @loc project_cli.hydro:141
+				// @loc project_cli.hydro:156
 				t0 = mem64[stack + frame.l14]
 				a0 := t0
 				t0 = mem64[stack + frame.l16]
@@ -1210,14 +1378,14 @@ cli_run_project:
 				invoke vm.free
 				t0 := r0
 				mem64[stack + frame.l17] = t0
-				.L26:
-				// @loc project_cli.hydro:132
+				.L32:
+				// @loc project_cli.hydro:147
 				addr_stack @t0, frame.l12
 				a0 := t0
 				invoke bb.destroy_vm
 				t0 := r0
 				mem64[stack + frame.l13] = t0
-				// @loc project_cli.hydro:126
+				// @loc project_cli.hydro:141
 				addr_stack @t0, frame.l10
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -1225,7 +1393,7 @@ cli_run_project:
 				t0 += t1
 				a0 := t0
 				invoke ev.session_destroy
-				// @loc project_cli.hydro:122
+				// @loc project_cli.hydro:137
 				addr_stack @t0, frame.l9
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -1234,11 +1402,11 @@ cli_run_project:
 				a0 := t0
 				invoke store.destroy
 				r0 = mem64[stack + frame.dr0]
-				goto .L15
+				goto .L16
 			end
-			// @loc project_cli.hydro:206
-			// @loc project_cli.hydro:207
-			// @loc project_cli.hydro:208
+			// @loc project_cli.hydro:228
+			// @loc project_cli.hydro:229
+			// @loc project_cli.hydro:230
 			addr_stack @t0, frame.l34
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l9
@@ -1248,7 +1416,7 @@ cli_run_project:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc project_cli.hydro:209
+			// @loc project_cli.hydro:231
 			addr_stack @t0, frame.l34
 			t0 += 8
 			mem64[stack + frame.e0] = t0
@@ -1259,50 +1427,50 @@ cli_run_project:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc project_cli.hydro:210
+			// @loc project_cli.hydro:232
 			addr_stack @t0, frame.l34
 			t0 += 16
 			t1 := t0
 			t0 := r_s2
 			mem64[t1] = t0
-			// @loc project_cli.hydro:211
+			// @loc project_cli.hydro:233
 			addr_stack @t0, frame.l34
 			t0 += 24
 			t1 := t0
 			t0 = mem64[stack + frame.l26]
 			mem64[t1] = t0
-			// @loc project_cli.hydro:212
+			// @loc project_cli.hydro:234
 			addr_stack @t0, frame.l34
 			t0 += 32
 			t1 := t0
 			t0 := r_s1
 			mem64[t1] = t0
-			// @loc project_cli.hydro:213
+			// @loc project_cli.hydro:235
 			addr_stack @t0, frame.l34
 			t0 += 40
 			t1 := t0
 			t0 := r_s3
 			mem64[t1] = t0
-			// @loc project_cli.hydro:214
+			// @loc project_cli.hydro:236
 			addr_stack @t0, frame.l34
 			t0 += 48
 			t1 := t0
 			t0 = mem64[stack + frame.l29]
 			mem64[t1] = t0
-			// @loc project_cli.hydro:215
+			// @loc project_cli.hydro:237
 			addr_stack @t0, frame.l34
 			t0 += 56
 			t1 := t0
 			t0 = mem64[stack + frame.l30]
 			mem64[t1] = t0
-			// @loc project_cli.hydro:216
+			// @loc project_cli.hydro:238
 			addr_stack @t0, frame.l34
 			t0 += 64
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l12
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc project_cli.hydro:217
+			// @loc project_cli.hydro:239
 			addr_stack @t0, frame.l34
 			t0 += 72
 			mem64[stack + frame.e0] = t0
@@ -1313,15 +1481,224 @@ cli_run_project:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc project_cli.hydro:218
+			// @loc project_cli.hydro:240
 			addr_stack @t0, frame.l34
 			a0 := t0
 			invoke proj.project_apply
 			t0 := r0
 			mem64[stack + frame.l35] = t0
-			// @loc project_cli.hydro:219
+			// @loc project_cli.hydro:241
+			.L33:
+			t0 = mem64[stack + frame.l35]
+			movi @t1, 18446744073709551609
+			if t0 == t1 then
+				goto .L35
+			end
+			addr_stack @t0, frame.l12
+			a0 := t0
+			invoke bb.error
+			t0:32 := r0:32
+			mem64[stack + frame.e0] = t0
+			t0 = 1
+			t0:32 := t0:32
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0:32 &= t1:32
+			if t0 == 0 then
+				goto .L34
+			end
+			.L35:
+			// @loc project_cli.hydro:242
+			addr_stack @t0, frame.l12
+			a0 := t0
+			invoke _grow_vm_bb
+			t0 := r0
 			if t0 ~= 0 then
-				// @loc project_cli.hydro:220
+				goto .L36
+			end
+			// @loc project_cli.hydro:243
+			r0 = 1
+			mem64[stack + frame.dr0] = r0
+			// @loc project_cli.hydro:223
+			t0 = mem64[stack + frame.l31]
+			if t0 <=u 0 then
+				goto .L37
+			end
+			t0 = mem64[stack + frame.l29]
+			if t0 == 0 then
+				goto .L37
+			end
+			// @loc project_cli.hydro:224
+			t0 = mem64[stack + frame.l29]
+			a0 := t0
+			t0 = mem64[stack + frame.l31]
+			a1 := t0
+			invoke vm.free
+			t0 := r0
+			mem64[stack + frame.l32] = t0
+			.L37:
+			// @loc project_cli.hydro:155
+			t0 = mem64[stack + frame.l16]
+			if t0 <=u 0 then
+				goto .L38
+			end
+			t0 = mem64[stack + frame.l14]
+			if t0 == 0 then
+				goto .L38
+			end
+			// @loc project_cli.hydro:156
+			t0 = mem64[stack + frame.l14]
+			a0 := t0
+			t0 = mem64[stack + frame.l16]
+			a1 := t0
+			invoke vm.free
+			t0 := r0
+			mem64[stack + frame.l17] = t0
+			.L38:
+			// @loc project_cli.hydro:147
+			addr_stack @t0, frame.l12
+			a0 := t0
+			invoke bb.destroy_vm
+			t0 := r0
+			mem64[stack + frame.l13] = t0
+			// @loc project_cli.hydro:141
+			addr_stack @t0, frame.l10
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			invoke ev.session_destroy
+			// @loc project_cli.hydro:137
+			addr_stack @t0, frame.l9
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			invoke store.destroy
+			r0 = mem64[stack + frame.dr0]
+			goto .L16
+			.L36:
+			// @loc project_cli.hydro:245
+			t0 = mem64[stack + frame.l35]
+			if t0 == 0 then
+				// @loc project_cli.hydro:247
+				addr_stack @t0, frame.l9
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a0 := t0
+				invoke store.head_acquire
+				t0 := r0
+				r_s0 := t0
+				// @loc project_cli.hydro:248
+				if r_s0 == 0 then
+					// @loc project_cli.hydro:249
+					movi @t0, 18446744073709551614
+					mem64[stack + frame.l35] = t0
+					// @loc project_cli.hydro:250
+					goto .L34
+				end
+				// @loc project_cli.hydro:252
+				t0 := r_s0
+				r_s1 := t0
+				// @loc project_cli.hydro:253
+				t0 = mem64[r_s1]
+				r_s1 := t0
+				// @loc project_cli.hydro:254
+				addr_stack @t0, frame.l12
+				a0 := t0
+				addr @t0, _hstr_1175
+				a1 := t0
+				invoke bb.push_cstr
+				t0 := r0
+				r_s2 := t0
+				// @loc project_cli.hydro:255
+				addr_stack @t0, frame.l12
+				a0 := t0
+				a1 := r_s1
+				invoke bb.push_u64_dec
+				t0 := r0
+				r_s1 := t0
+				// @loc project_cli.hydro:256
+				addr_stack @t0, frame.l12
+				a0 := t0
+				addr @t0, _hstr_1191
+				a1 := t0
+				invoke bb.push_cstr
+				t0 := r0
+				r_s1 := t0
+				// @loc project_cli.hydro:257
+				addr_stack @t0, frame.l12
+				a0 := t0
+				addr_stack @t0, frame.l33
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a1 := t0
+				a2 = 64
+				invoke bb.push_bytes
+				t0 := r0
+				r_s1 := t0
+				// @loc project_cli.hydro:258
+				addr_stack @t0, frame.l12
+				a0 := t0
+				a1 = 10
+				invoke bb.push_u8
+				t0 := r0
+				r_s1 := t0
+				// @loc project_cli.hydro:259
+				t0 := r_s0
+				a0 := t0
+				addr_stack @t0, frame.l12
+				a1 := t0
+				a2 = 0
+				invoke ev.observe_revision
+				t0 := r0
+				mem64[stack + frame.l44] = t0
+				// @loc project_cli.hydro:260
+				addr_stack @t0, frame.l9
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a0 := t0
+				t0 := r_s0
+				a1 := t0
+				invoke store.revision_release
+				// @loc project_cli.hydro:261
+				t0 = mem64[stack + frame.l44]
+				if t0 ~= 0 then
+					// @loc project_cli.hydro:262
+					t0 = mem64[stack + frame.l44]
+					mem64[stack + frame.l35] = t0
+					// @loc project_cli.hydro:263
+					goto .L34
+				end
+			else
+				// @loc project_cli.hydro:266
+				addr_stack @t0, frame.l34
+				t0 += 64
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l12
+				t1 = mem64[stack + frame.e0]
+				mem64[t1] = t0
+				// @loc project_cli.hydro:267
+				addr_stack @t0, frame.l34
+				a0 := t0
+				invoke proj.project_apply
+				t0 := r0
+				mem64[stack + frame.l35] = t0
+			end
+			goto .L33
+			.L34:
+			// @loc project_cli.hydro:270
+			t0 = mem64[stack + frame.l35]
+			if t0 ~= 0 then
+				// @loc project_cli.hydro:271
 				t0 = 2
 				mem64[stack + frame.e0] = t0
 				addr_stack @t0, frame.l12
@@ -1337,19 +1714,19 @@ cli_run_project:
 				a0 = mem64[stack + frame.e0]
 				a1 = mem64[stack + frame.e1]
 				invoke _write_all_fd
-				// @loc project_cli.hydro:221
+				// @loc project_cli.hydro:272
 				r0 = 1
 				mem64[stack + frame.dr0] = r0
-				// @loc project_cli.hydro:201
+				// @loc project_cli.hydro:223
 				t0 = mem64[stack + frame.l31]
 				if t0 <=u 0 then
-					goto .L27
+					goto .L39
 				end
 				t0 = mem64[stack + frame.l29]
 				if t0 == 0 then
-					goto .L27
+					goto .L39
 				end
-				// @loc project_cli.hydro:202
+				// @loc project_cli.hydro:224
 				t0 = mem64[stack + frame.l29]
 				a0 := t0
 				t0 = mem64[stack + frame.l31]
@@ -1357,17 +1734,17 @@ cli_run_project:
 				invoke vm.free
 				t0 := r0
 				mem64[stack + frame.l32] = t0
-				.L27:
-				// @loc project_cli.hydro:140
+				.L39:
+				// @loc project_cli.hydro:155
 				t0 = mem64[stack + frame.l16]
 				if t0 <=u 0 then
-					goto .L28
+					goto .L40
 				end
 				t0 = mem64[stack + frame.l14]
 				if t0 == 0 then
-					goto .L28
+					goto .L40
 				end
-				// @loc project_cli.hydro:141
+				// @loc project_cli.hydro:156
 				t0 = mem64[stack + frame.l14]
 				a0 := t0
 				t0 = mem64[stack + frame.l16]
@@ -1375,14 +1752,14 @@ cli_run_project:
 				invoke vm.free
 				t0 := r0
 				mem64[stack + frame.l17] = t0
-				.L28:
-				// @loc project_cli.hydro:132
+				.L40:
+				// @loc project_cli.hydro:147
 				addr_stack @t0, frame.l12
 				a0 := t0
 				invoke bb.destroy_vm
 				t0 := r0
 				mem64[stack + frame.l13] = t0
-				// @loc project_cli.hydro:126
+				// @loc project_cli.hydro:141
 				addr_stack @t0, frame.l10
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -1390,7 +1767,7 @@ cli_run_project:
 				t0 += t1
 				a0 := t0
 				invoke ev.session_destroy
-				// @loc project_cli.hydro:122
+				// @loc project_cli.hydro:137
 				addr_stack @t0, frame.l9
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -1399,9 +1776,9 @@ cli_run_project:
 				a0 := t0
 				invoke store.destroy
 				r0 = mem64[stack + frame.dr0]
-				goto .L15
+				goto .L16
 			end
-			// @loc project_cli.hydro:223
+			// @loc project_cli.hydro:274
 			t0 = 1
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l12
@@ -1417,15 +1794,15 @@ cli_run_project:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _write_all_fd
-			// @loc project_cli.hydro:224
-			addr @t0, _hstr_1055
+			// @loc project_cli.hydro:275
+			addr @t0, _hstr_1310
 			r_s0 := t0
-			// @loc project_cli.hydro:225
+			// @loc project_cli.hydro:276
 			a0 = 1
 			a1 := r_s0
 			a2 = 5
 			invoke _write_all_fd
-			// @loc project_cli.hydro:226
+			// @loc project_cli.hydro:277
 			a0 = 1
 			addr_stack @t0, frame.l33
 			mem64[stack + frame.e0] = t0
@@ -1435,28 +1812,28 @@ cli_run_project:
 			a1 := t0
 			a2 = 64
 			invoke _write_all_fd
-			// @loc project_cli.hydro:227
+			// @loc project_cli.hydro:278
 			t0 = 10
-			mem8[stack + frame.l37] = t0
-			// @loc project_cli.hydro:228
+			mem8[stack + frame.l46] = t0
+			// @loc project_cli.hydro:279
 			a0 = 1
-			addr_stack @t0, frame.l37
+			addr_stack @t0, frame.l46
 			a1 := t0
 			a2 = 1
 			invoke _write_all_fd
-			// @loc project_cli.hydro:229
+			// @loc project_cli.hydro:280
 			r0 = 0
 			mem64[stack + frame.dr0] = r0
-			// @loc project_cli.hydro:201
+			// @loc project_cli.hydro:223
 			t0 = mem64[stack + frame.l31]
 			if t0 <=u 0 then
-				goto .L29
+				goto .L41
 			end
 			t0 = mem64[stack + frame.l29]
 			if t0 == 0 then
-				goto .L29
+				goto .L41
 			end
-			// @loc project_cli.hydro:202
+			// @loc project_cli.hydro:224
 			t0 = mem64[stack + frame.l29]
 			a0 := t0
 			t0 = mem64[stack + frame.l31]
@@ -1464,17 +1841,17 @@ cli_run_project:
 			invoke vm.free
 			t0 := r0
 			mem64[stack + frame.l32] = t0
-			.L29:
-			// @loc project_cli.hydro:140
+			.L41:
+			// @loc project_cli.hydro:155
 			t0 = mem64[stack + frame.l16]
 			if t0 <=u 0 then
-				goto .L30
+				goto .L42
 			end
 			t0 = mem64[stack + frame.l14]
 			if t0 == 0 then
-				goto .L30
+				goto .L42
 			end
-			// @loc project_cli.hydro:141
+			// @loc project_cli.hydro:156
 			t0 = mem64[stack + frame.l14]
 			a0 := t0
 			t0 = mem64[stack + frame.l16]
@@ -1482,14 +1859,14 @@ cli_run_project:
 			invoke vm.free
 			t0 := r0
 			mem64[stack + frame.l17] = t0
-			.L30:
-			// @loc project_cli.hydro:132
+			.L42:
+			// @loc project_cli.hydro:147
 			addr_stack @t0, frame.l12
 			a0 := t0
 			invoke bb.destroy_vm
 			t0 := r0
 			mem64[stack + frame.l13] = t0
-			// @loc project_cli.hydro:126
+			// @loc project_cli.hydro:141
 			addr_stack @t0, frame.l10
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1497,7 +1874,7 @@ cli_run_project:
 			t0 += t1
 			a0 := t0
 			invoke ev.session_destroy
-			// @loc project_cli.hydro:122
+			// @loc project_cli.hydro:137
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1506,17 +1883,17 @@ cli_run_project:
 			a0 := t0
 			invoke store.destroy
 			r0 = mem64[stack + frame.dr0]
-			goto .L15
-			// @loc project_cli.hydro:201
+			goto .L16
+			// @loc project_cli.hydro:223
 			t0 = mem64[stack + frame.l31]
 			if t0 <=u 0 then
-				goto .L31
+				goto .L43
 			end
 			t0 = mem64[stack + frame.l29]
 			if t0 == 0 then
-				goto .L31
+				goto .L43
 			end
-			// @loc project_cli.hydro:202
+			// @loc project_cli.hydro:224
 			t0 = mem64[stack + frame.l29]
 			a0 := t0
 			t0 = mem64[stack + frame.l31]
@@ -1524,17 +1901,17 @@ cli_run_project:
 			invoke vm.free
 			t0 := r0
 			mem64[stack + frame.l32] = t0
-			.L31:
-			// @loc project_cli.hydro:140
+			.L43:
+			// @loc project_cli.hydro:155
 			t0 = mem64[stack + frame.l16]
 			if t0 <=u 0 then
-				goto .L32
+				goto .L44
 			end
 			t0 = mem64[stack + frame.l14]
 			if t0 == 0 then
-				goto .L32
+				goto .L44
 			end
-			// @loc project_cli.hydro:141
+			// @loc project_cli.hydro:156
 			t0 = mem64[stack + frame.l14]
 			a0 := t0
 			t0 = mem64[stack + frame.l16]
@@ -1542,14 +1919,14 @@ cli_run_project:
 			invoke vm.free
 			t0 := r0
 			mem64[stack + frame.l17] = t0
-			.L32:
-			// @loc project_cli.hydro:132
+			.L44:
+			// @loc project_cli.hydro:147
 			addr_stack @t0, frame.l12
 			a0 := t0
 			invoke bb.destroy_vm
 			t0 := r0
 			mem64[stack + frame.l13] = t0
-			// @loc project_cli.hydro:126
+			// @loc project_cli.hydro:141
 			addr_stack @t0, frame.l10
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1557,7 +1934,7 @@ cli_run_project:
 			t0 += t1
 			a0 := t0
 			invoke ev.session_destroy
-			// @loc project_cli.hydro:122
+			// @loc project_cli.hydro:137
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1565,7 +1942,7 @@ cli_run_project:
 			t0 += t1
 			a0 := t0
 			invoke store.destroy
-			.L15:
+			.L16:
 		end
 		ret
 	end
@@ -1573,35 +1950,40 @@ cli_run_project:
 end
 
 region rodata
-_hstr_440:
+_hstr_490:
 	byte "usage:", 10, "  regigigas project open <script|file> [target|*] [--script]", 10, "  regigigas project apply <base_script|file> <target|*> <expected_hash|-> <patch_script|file>", 10, 0, 0
-_hstr_462:
+_hstr_512:
 	byte "open", 0, 0
-_hstr_468:
+_hstr_518:
 	byte "apply", 0, 0
-_hstr_479:
+_hstr_529:
 	byte "error: expected 'project open' or 'project apply'", 10, 0, 0
-_hstr_500:
+_hstr_550:
 	byte "error: project apply requires <base> <target> <expected_hash|-> <patch>", 10, 0, 0
-_hstr_702:
+_hstr_752:
 	byte "*", 0, 0
-_hstr_719:
+_hstr_769:
 	byte "--script", 0, 0
-_hstr_746:
+_hstr_796:
 	byte "--script", 0, 0
-_hstr_888:
+_hstr_981:
 	byte "-", 0, 0
-_hstr_1055:
+_hstr_1175:
+	byte "committed rev=r", 0
+_hstr_1191:
+	byte " hash=", 0
+_hstr_1310:
 	byte "hash=", 0, 0
 end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 // @hydro-input kind=asm path=l0_abi/core.asm ver=0.0.0 blake3=1c43c4b4102fd9290baba6e3865a47375238f3f7131eac9dab93f9a4f5f89ba7
 // @hydro-input kind=asm path=l2_core/brick_tree.asm ver=0.0.0 blake3=b7d40eb3e8b1ad71a6e535194287ce3b986f8cad32681d2c1aa5b6949895961e
-// @hydro-input kind=asm path=l2_core/csg.asm ver=0.0.0 blake3=927a67b9a90fdbcfdaff01e34db9a6413efd9260658301ab1efabe4fd9531615
+// @hydro-input kind=asm path=l2_core/csg.asm ver=0.0.0 blake3=5cc7f5c08f2037cb2ea7f2a25cf3ef766901990d23429797f2121142a28b357b
 // @hydro-input kind=asm path=l2_core/edit_mesh.asm ver=0.0.0 blake3=9cd6c607ec0dee95780ed632a15313688ce6ff6a97398fb3565015e86fcb5d0a
 // @hydro-input kind=asm path=l2_core/eval_graph.asm ver=0.0.0 blake3=31688e2d055ec446de3770b71cd758b3140f0800a92f7f44afdd63da91a572ff
 // @hydro-input kind=asm path=l2_core/f64_ops.asm ver=0.0.0 blake3=31078e05cbd3be82a5bd297c5c5fba0f2a6a70f8a374598affe7289b56a3aaa3
+// @hydro-input kind=asm path=l2_core/modeling_ops.asm ver=1.0.0 blake3=363b79fe39b8bfdac6f938d93042e65698ba2ab73b1948a5f8903c5aa8ded906
 // @hydro-input kind=asm path=l2_core/store.asm ver=0.0.0 blake3=034444459b1cd6b98f092cddff8175dab2a7d169b0fc61dbb6d9498e962401f7
 // @hydro-input kind=asm path=l3_domain/anim/animation.asm ver=0.0.0 blake3=554f4aea322e342e441052aa592a4bb8b4b8c1c40e487d2d4a222d6105a0f951
 // @hydro-input kind=asm path=l3_domain/drawing/drawing.asm ver=0.0.0 blake3=a9e689989ab91a1433f0d67d6898aa5f014c21d9d8bedd4852e387a40ae2722a
@@ -1628,8 +2010,8 @@ end
 // @hydro-input kind=asm path=l6_io/import_glb.asm ver=0.0.0 blake3=9073eedb33ce4af61cca276c9954a1b4e391f52d53651ae6ff516804db60fbb9
 // @hydro-input kind=asm path=l6_io/import_mesh.asm ver=0.0.0 blake3=22e1e81fafd7abd292fd33e44df91d5bebf0da39290530d5706ae9a19def4db9
 // @hydro-input kind=asm path=l6_io/io_util.asm ver=0.0.0 blake3=600b8d79cd1c728ab1b47c25c4dfc1c56ca2d2cfbfda53dc88fef4f9432ed5d5
-// @hydro-input kind=asm path=project.asm ver=1.0.0 blake3=18c4ecd428d1e3dbd3b1a37de273bd79d63246d44811e7439bb457bd0dcb9d41
-// @hydro-input kind=hydro path=project_cli.hydro ver=1.0.0 blake3=b0ed195d9bc5f8cf8bfafed6056f97b3d15296f585aece258596fb7a09cb3ecd
+// @hydro-input kind=asm path=project.asm ver=1.0.0 blake3=32895b7cca4467962c5cc8cbdc58a934a6cdecbc94b0687d41fccac083b2000f
+// @hydro-input kind=hydro path=project_cli.hydro ver=1.0.0 blake3=114ec4c367ab5fea11b98fa4040810f66b3a56f9614efb8abe93bd207c07bda7
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
 // @hydro-input kind=asm path=std/algo.asm ver=1.0.0 blake3=4f5331afd37a985ff792db3959038d2c22bab8772edcbefa3686c96ec3937507
 // @hydro-input kind=asm path=std/atomic.asm ver=1.0.0 blake3=608c5233af7a15885bf147a7730c5dd30b9a0789d99f6e869b136f9c3cc18d9f
@@ -1642,6 +2024,7 @@ end
 // @hydro-input kind=asm path=std/gfx/mex.asm ver=1.0.0 blake3=4e3d890d77622f89ba9c01169d72c583b5c9b908a6b6c40420464557e9b8dbe3
 // @hydro-input kind=asm path=std/gfx/mex_mat.asm ver=1.0.0 blake3=bdfd074310e5ecec50ea7e152b3a15bcaa651f772bf547e3d7a66a70f2414243
 // @hydro-input kind=asm path=std/gfx/mex_text.asm ver=1.0.0 blake3=ea343c237ef8219366337725d66ada6ce2c7f133f165c447a0d4ceaa81fc3adc
+// @hydro-input kind=asm path=std/gfx/noise.asm ver=1.0.0 blake3=5b3e12eccbdfcd6e8e8648a1ade2e36df6f0729cf23e04453d610608152246e2
 // @hydro-input kind=asm path=std/gfx/png.asm ver=1.0.0 blake3=2766570f4683ad05494e8b38326ced92becf47426653b8c02863a7a24ce70296
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 // @hydro-input kind=asm path=std/json.asm ver=1.0.0 blake3=7ace4043052f969733c60b6815c1703c1b5f79144c3fbb8fae4d31fa6aa600c3

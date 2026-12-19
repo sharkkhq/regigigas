@@ -8,6 +8,7 @@ import "l5_lang/eval.asm" as ev
 import "l7_runtime/project.asm" as proj
 import "kahlua/lib.asm" as klua
 REGI_TX_ANY_BASE = 18446744073709551615
+EVAL_SCENE_META_SZ = 8192
 NATIVE_EVAL = 100
 NATIVE_OBSERVE = 101
 NATIVE_LINT = 102
@@ -57,6 +58,58 @@ assert RegiStoreTxMirror.next_slot_snap == 32
 assert RegiStoreTxMirror.dirty == 36
 assert RegiStoreTxMirror.store_ptr == 40
 assert RegiStoreTxMirror._reserved == 48
+
+struct MacroSnapView, layout=c
+	_pad0: u8[56] // hydro: [56]u8
+	snap_count: u64
+	_pad1: u8[2240] // hydro: [2240]u8
+	macro_snap_ptr: u64
+	macro_snap_sz: u64
+	scene_meta_ptr: u64
+	scene_snap_ptr: u64
+	scene_snap_has: u64
+end
+assert MacroSnapView.SIZE == 2344
+assert MacroSnapView._pad0 == 0
+assert MacroSnapView.snap_count == 56
+assert MacroSnapView._pad1 == 64
+assert MacroSnapView.macro_snap_ptr == 2304
+assert MacroSnapView.macro_snap_sz == 2312
+assert MacroSnapView.scene_meta_ptr == 2320
+assert MacroSnapView.scene_snap_ptr == 2328
+assert MacroSnapView.scene_snap_has == 2336
+
+struct OuterSnapGuard, layout=c
+	snap_ptr: u64
+	snap_map_sz: u64
+	snap_unit_scale: u64
+	snap_var_count: u32
+	snap_alloc_count: u32
+	snap_valid: u32
+	_pad0: u32
+	mc_count: u64
+	mc_ptr: u64
+	mc_sz: u64
+	scene_ptr: u64
+	scene_has: u64
+	active: u32
+	_pad1: u32
+end
+assert OuterSnapGuard.SIZE == 88
+assert OuterSnapGuard.snap_ptr == 0
+assert OuterSnapGuard.snap_map_sz == 8
+assert OuterSnapGuard.snap_unit_scale == 16
+assert OuterSnapGuard.snap_var_count == 24
+assert OuterSnapGuard.snap_alloc_count == 28
+assert OuterSnapGuard.snap_valid == 32
+assert OuterSnapGuard._pad0 == 36
+assert OuterSnapGuard.mc_count == 40
+assert OuterSnapGuard.mc_ptr == 48
+assert OuterSnapGuard.mc_sz == 56
+assert OuterSnapGuard.scene_ptr == 64
+assert OuterSnapGuard.scene_has == 72
+assert OuterSnapGuard.active == 80
+assert OuterSnapGuard._pad1 == 84
 
 if_arch x86
 	contract _cstrlen
@@ -166,6 +219,45 @@ contract _grow_bb_double
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
+contract _tx_savepoint
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+contract _tx_savepoint_drop
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+contract _tx_rollback
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+if_arch x86
+	contract _outer_snap_detach
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _outer_snap_detach
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+contract _outer_snap_restore
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
 contract _fail2
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
@@ -261,9 +353,9 @@ contract kahlua_bind_regigigas
 	stack_net 0
 end
 region text
-// @hydro-local _cstrlen p const*u8 bind_kahlua.hydro 65 2 0 0 8 7
-// @hydro-local _cstrlen n u64 bind_kahlua.hydro 69 2 3 0 8 6
-// @loc bind_kahlua.hydro:65
+// @hydro-local _cstrlen p const*u8 bind_kahlua.hydro 108 2 0 0 8 7
+// @hydro-local _cstrlen n u64 bind_kahlua.hydro 112 2 3 0 8 6
+// @loc bind_kahlua.hydro:108
 align 4
 _cstrlen:
 	do
@@ -271,33 +363,33 @@ _cstrlen:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
-		// @loc bind_kahlua.hydro:66
+		// @loc bind_kahlua.hydro:109
 		if r_s5 == 0 then
-			// @loc bind_kahlua.hydro:67
+			// @loc bind_kahlua.hydro:110
 			r0 = 0
 			goto .L0
 		end
-		// @loc bind_kahlua.hydro:69
+		// @loc bind_kahlua.hydro:112
 		r_s8 = 0
-		// @loc bind_kahlua.hydro:70
+		// @loc bind_kahlua.hydro:113
 		.L1:
 		t0 = mem8[r_s5 + r_s8]
 		if t0 == 0 then
 			goto .L2
 		end
-		// @loc bind_kahlua.hydro:71
+		// @loc bind_kahlua.hydro:114
 		r_s8 += 1
 		goto .L1
 		.L2:
-		// @loc bind_kahlua.hydro:73
+		// @loc bind_kahlua.hydro:116
 		r0 := r_s8
 		.L0:
 		ret
 	end
 
-// @hydro-local _kahlua_stack_top kvm *u8 bind_kahlua.hydro 76 2 0 0 8 7
-// @hydro-local _kahlua_stack_top p const*u32 bind_kahlua.hydro 77 2 3 0 8 6
-// @loc bind_kahlua.hydro:76
+// @hydro-local _kahlua_stack_top kvm *u8 bind_kahlua.hydro 119 2 0 0 8 7
+// @hydro-local _kahlua_stack_top p const*u32 bind_kahlua.hydro 120 2 3 0 8 6
+// @loc bind_kahlua.hydro:119
 align 4
 _kahlua_stack_top:
 	do
@@ -305,21 +397,21 @@ _kahlua_stack_top:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
-		// @loc bind_kahlua.hydro:77
+		// @loc bind_kahlua.hydro:120
 		t0 := r_s5
 		t0 += 136
 		r_s8 := t0
-		// @loc bind_kahlua.hydro:78
+		// @loc bind_kahlua.hydro:121
 		t0 = mem32[r_s8]
 		r0 := t0
 		.L3:
 		ret
 	end
 
-// @hydro-local _root_up_to kvm *u8 bind_kahlua.hydro 81 2 0 0 8 7
-// @hydro-local _root_up_to top_needed u32 bind_kahlua.hydro 81 2 1 0 4 7
-// @hydro-local _root_up_to p *u32 bind_kahlua.hydro 82 2 3 0 8 6
-// @loc bind_kahlua.hydro:81
+// @hydro-local _root_up_to kvm *u8 bind_kahlua.hydro 124 2 0 0 8 7
+// @hydro-local _root_up_to top_needed u32 bind_kahlua.hydro 124 2 1 0 4 7
+// @hydro-local _root_up_to p *u32 bind_kahlua.hydro 125 2 3 0 8 6
+// @loc bind_kahlua.hydro:124
 align 4
 _root_up_to:
 	do
@@ -328,14 +420,14 @@ _root_up_to:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
 		r_s6:32 := a1:32
-		// @loc bind_kahlua.hydro:82
+		// @loc bind_kahlua.hydro:125
 		t0 := r_s5
 		t0 += 136
 		r_s8 := t0
-		// @loc bind_kahlua.hydro:83
+		// @loc bind_kahlua.hydro:126
 		t0 = mem32[r_s8]
 		if t0 <u r_s6 then
-			// @loc bind_kahlua.hydro:84
+			// @loc bind_kahlua.hydro:127
 			t0 := r_s6
 			mem32[r_s8] = t0
 		end
@@ -343,11 +435,11 @@ _root_up_to:
 		ret
 	end
 
-// @hydro-local _has_slots kvm *u8 bind_kahlua.hydro 88 1 1 0 8 7
-// @hydro-local _has_slots base u32 bind_kahlua.hydro 88 1 2 0 4 7
-// @hydro-local _has_slots count u32 bind_kahlua.hydro 88 1 0 0 4 7
-// @hydro-local _has_slots last u64 bind_kahlua.hydro 92 1 0 0 8 6
-// @loc bind_kahlua.hydro:88
+// @hydro-local _has_slots kvm *u8 bind_kahlua.hydro 131 1 1 0 8 7
+// @hydro-local _has_slots base u32 bind_kahlua.hydro 131 1 2 0 4 7
+// @hydro-local _has_slots count u32 bind_kahlua.hydro 131 1 0 0 4 7
+// @hydro-local _has_slots last u64 bind_kahlua.hydro 135 1 0 0 8 6
+// @loc bind_kahlua.hydro:131
 align 4
 _has_slots:
 	do
@@ -359,13 +451,13 @@ _has_slots:
 			r_s1 := a0
 			r_s2:32 := a1:32
 			r_s0:32 := a2:32
-			// @loc bind_kahlua.hydro:89
+			// @loc bind_kahlua.hydro:132
 			if r_s0 == 0 then
-				// @loc bind_kahlua.hydro:90
+				// @loc bind_kahlua.hydro:133
 				r0 = 1
 				goto .L5
 			end
-			// @loc bind_kahlua.hydro:92
+			// @loc bind_kahlua.hydro:135
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -374,14 +466,14 @@ _has_slots:
 			t0 += t1
 			t0 -= 1
 			r_s0 := t0
-			// @loc bind_kahlua.hydro:93
+			// @loc bind_kahlua.hydro:136
 			movi @t0, 4294967295
 			if r_s0 >u t0 then
-				// @loc bind_kahlua.hydro:94
+				// @loc bind_kahlua.hydro:137
 				r0 = 0
 				goto .L5
 			end
-			// @loc bind_kahlua.hydro:96
+			// @loc bind_kahlua.hydro:139
 			a0 := r_s1
 			t0:32 := r_s0:32
 			a1 := t0
@@ -402,12 +494,12 @@ _has_slots:
 		ret
 	end
 
-// @hydro-local _set_slot_bytes kvm *u8 bind_kahlua.hydro 99 1 0 0 8 7
-// @hydro-local _set_slot_bytes idx u32 bind_kahlua.hydro 99 1 1 0 4 7
-// @hydro-local _set_slot_bytes ptr const*u8 bind_kahlua.hydro 99 1 2 0 8 7
-// @hydro-local _set_slot_bytes len u64 bind_kahlua.hydro 99 1 3 0 8 7
-// @hydro-local _set_slot_bytes slot *u8 bind_kahlua.hydro 100 1 1 0 8 6
-// @loc bind_kahlua.hydro:99
+// @hydro-local _set_slot_bytes kvm *u8 bind_kahlua.hydro 142 1 0 0 8 7
+// @hydro-local _set_slot_bytes idx u32 bind_kahlua.hydro 142 1 1 0 4 7
+// @hydro-local _set_slot_bytes ptr const*u8 bind_kahlua.hydro 142 1 2 0 8 7
+// @hydro-local _set_slot_bytes len u64 bind_kahlua.hydro 142 1 3 0 8 7
+// @hydro-local _set_slot_bytes slot *u8 bind_kahlua.hydro 143 1 1 0 8 6
+// @loc bind_kahlua.hydro:142
 align 4
 _set_slot_bytes:
 	do
@@ -420,19 +512,19 @@ _set_slot_bytes:
 			r_s1:32 := a1:32
 			r_s2 := a2
 			r_s3 := a3
-			// @loc bind_kahlua.hydro:100
+			// @loc bind_kahlua.hydro:143
 			a0 := r_s0
 			a1 := r_s1
 			invoke klua.kahlua_slot_ptr
 			t0 := r0
 			r_s1 := t0
-			// @loc bind_kahlua.hydro:101
+			// @loc bind_kahlua.hydro:144
 			if r_s1 == 0 then
-				// @loc bind_kahlua.hydro:102
+				// @loc bind_kahlua.hydro:145
 				r0 = 0
 				goto .L6
 			end
-			// @loc bind_kahlua.hydro:104
+			// @loc bind_kahlua.hydro:147
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
@@ -443,10 +535,10 @@ _set_slot_bytes:
 		ret
 	end
 
-// @hydro-local _set_slot_cstr kvm *u8 bind_kahlua.hydro 107 1 1 0 8 7
-// @hydro-local _set_slot_cstr idx u32 bind_kahlua.hydro 107 1 2 0 4 7
-// @hydro-local _set_slot_cstr msg const*u8 bind_kahlua.hydro 107 1 0 0 8 7
-// @loc bind_kahlua.hydro:107
+// @hydro-local _set_slot_cstr kvm *u8 bind_kahlua.hydro 150 1 1 0 8 7
+// @hydro-local _set_slot_cstr idx u32 bind_kahlua.hydro 150 1 2 0 4 7
+// @hydro-local _set_slot_cstr msg const*u8 bind_kahlua.hydro 150 1 0 0 8 7
+// @loc bind_kahlua.hydro:150
 align 4
 _set_slot_cstr:
 	do
@@ -458,7 +550,7 @@ _set_slot_cstr:
 			r_s1 := a0
 			r_s2:32 := a1:32
 			r_s0 := a2
-			// @loc bind_kahlua.hydro:108
+			// @loc bind_kahlua.hydro:151
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -478,11 +570,11 @@ _set_slot_cstr:
 		ret
 	end
 
-// @hydro-local _set_slot_int kvm *u8 bind_kahlua.hydro 111 1 0 0 8 7
-// @hydro-local _set_slot_int idx u32 bind_kahlua.hydro 111 1 1 0 4 7
-// @hydro-local _set_slot_int val i64 bind_kahlua.hydro 111 0 0 0 8 3
-// @hydro-local _set_slot_int slot *u8 bind_kahlua.hydro 112 1 0 0 8 6
-// @loc bind_kahlua.hydro:111
+// @hydro-local _set_slot_int kvm *u8 bind_kahlua.hydro 154 1 0 0 8 7
+// @hydro-local _set_slot_int idx u32 bind_kahlua.hydro 154 1 1 0 4 7
+// @hydro-local _set_slot_int val i64 bind_kahlua.hydro 154 0 0 0 8 3
+// @hydro-local _set_slot_int slot *u8 bind_kahlua.hydro 155 1 0 0 8 6
+// @loc bind_kahlua.hydro:154
 align 4
 _set_slot_int:
 	do
@@ -494,33 +586,33 @@ _set_slot_int:
 			r_s0 := a0
 			r_s1:32 := a1:32
 			mem64[stack + frame.l2] = a2
-			// @loc bind_kahlua.hydro:112
+			// @loc bind_kahlua.hydro:155
 			a0 := r_s0
 			a1 := r_s1
 			invoke klua.kahlua_slot_ptr
 			t0 := r0
 			r_s0 := t0
-			// @loc bind_kahlua.hydro:113
+			// @loc bind_kahlua.hydro:156
 			if r_s0 == 0 then
-				// @loc bind_kahlua.hydro:114
+				// @loc bind_kahlua.hydro:157
 				r0 = 0
 				goto .L8
 			end
-			// @loc bind_kahlua.hydro:116
+			// @loc bind_kahlua.hydro:159
 			a0 := r_s0
 			a1 = mem64[stack + frame.l2]
 			invoke klua.kahlua_val_set_int
-			// @loc bind_kahlua.hydro:117
+			// @loc bind_kahlua.hydro:160
 			r0 = 1
 			.L8:
 		end
 		ret
 	end
 
-// @hydro-local _set_slot_nil kvm *u8 bind_kahlua.hydro 120 1 0 0 8 7
-// @hydro-local _set_slot_nil idx u32 bind_kahlua.hydro 120 1 1 0 4 7
-// @hydro-local _set_slot_nil slot *u8 bind_kahlua.hydro 121 1 0 0 8 6
-// @loc bind_kahlua.hydro:120
+// @hydro-local _set_slot_nil kvm *u8 bind_kahlua.hydro 163 1 0 0 8 7
+// @hydro-local _set_slot_nil idx u32 bind_kahlua.hydro 163 1 1 0 4 7
+// @hydro-local _set_slot_nil slot *u8 bind_kahlua.hydro 164 1 0 0 8 6
+// @loc bind_kahlua.hydro:163
 align 4
 _set_slot_nil:
 	do
@@ -531,34 +623,34 @@ _set_slot_nil:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
 			r_s1:32 := a1:32
-			// @loc bind_kahlua.hydro:121
+			// @loc bind_kahlua.hydro:164
 			a0 := r_s0
 			a1 := r_s1
 			invoke klua.kahlua_slot_ptr
 			t0 := r0
 			r_s0 := t0
-			// @loc bind_kahlua.hydro:122
+			// @loc bind_kahlua.hydro:165
 			if r_s0 == 0 then
-				// @loc bind_kahlua.hydro:123
+				// @loc bind_kahlua.hydro:166
 				r0 = 0
 				goto .L9
 			end
-			// @loc bind_kahlua.hydro:125
+			// @loc bind_kahlua.hydro:168
 			a0 := r_s0
 			invoke klua.kahlua_val_set_nil
-			// @loc bind_kahlua.hydro:126
+			// @loc bind_kahlua.hydro:169
 			r0 = 1
 			.L9:
 		end
 		ret
 	end
 
-// @hydro-local _get_str_arg kvm *u8 bind_kahlua.hydro 129 1 0 0 8 7
-// @hydro-local _get_str_arg idx u32 bind_kahlua.hydro 129 1 1 0 4 7
-// @hydro-local _get_str_arg slot *u8 bind_kahlua.hydro 130 1 0 0 8 6
-// @hydro-local _get_str_arg sp const*u8 bind_kahlua.hydro 137 1 0 0 8 6
-// @hydro-local _get_str_arg sl u64 bind_kahlua.hydro 137 1 1 0 8 6
-// @loc bind_kahlua.hydro:129
+// @hydro-local _get_str_arg kvm *u8 bind_kahlua.hydro 172 1 0 0 8 7
+// @hydro-local _get_str_arg idx u32 bind_kahlua.hydro 172 1 1 0 4 7
+// @hydro-local _get_str_arg slot *u8 bind_kahlua.hydro 173 1 0 0 8 6
+// @hydro-local _get_str_arg sp const*u8 bind_kahlua.hydro 180 1 0 0 8 6
+// @hydro-local _get_str_arg sl u64 bind_kahlua.hydro 180 1 1 0 8 6
+// @loc bind_kahlua.hydro:172
 align 4
 _get_str_arg:
 	do
@@ -569,15 +661,15 @@ _get_str_arg:
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
 			r_s0 := a0
 			r_s1:32 := a1:32
-			// @loc bind_kahlua.hydro:130
+			// @loc bind_kahlua.hydro:173
 			a0 := r_s0
 			a1 := r_s1
 			invoke klua.kahlua_slot_ptr
 			t0 := r0
 			r_s0 := t0
-			// @loc bind_kahlua.hydro:131
+			// @loc bind_kahlua.hydro:174
 			if r_s0 == 0 then
-				// @loc bind_kahlua.hydro:132
+				// @loc bind_kahlua.hydro:175
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -585,13 +677,13 @@ _get_str_arg:
 				r0 = mem64[stack + frame.e0]
 				goto .L10
 			end
-			// @loc bind_kahlua.hydro:134
+			// @loc bind_kahlua.hydro:177
 			t0 := r_s0
 			a0 := t0
 			invoke klua.kahlua_val_tag
 			t0:32 := r0:32
 			if t0 ~= 4 then
-				// @loc bind_kahlua.hydro:135
+				// @loc bind_kahlua.hydro:178
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -599,26 +691,26 @@ _get_str_arg:
 				r0 = mem64[stack + frame.e0]
 				goto .L10
 			end
-			// @loc bind_kahlua.hydro:137
+			// @loc bind_kahlua.hydro:180
 			t0 := r_s0
 			a0 := t0
 			invoke klua.kahlua_val_as_str
 			r_s0 := r0
 			r_s1 := r1
-			// @loc bind_kahlua.hydro:138
+			// @loc bind_kahlua.hydro:181
 			t0 = 0
 			if r_s0 == t0 then
-				// @loc bind_kahlua.hydro:139
+				// @loc bind_kahlua.hydro:182
 				if r_s1 == 0 then
-					// @loc bind_kahlua.hydro:140
-					addr @t0, _hstr_441
+					// @loc bind_kahlua.hydro:183
+					addr @t0, _hstr_554
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
 					goto .L10
 				end
-				// @loc bind_kahlua.hydro:142
+				// @loc bind_kahlua.hydro:185
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -626,7 +718,7 @@ _get_str_arg:
 				r0 = mem64[stack + frame.e0]
 				goto .L10
 			end
-			// @loc bind_kahlua.hydro:144
+			// @loc bind_kahlua.hydro:187
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -637,9 +729,9 @@ _get_str_arg:
 		ret
 	end
 
-// @hydro-local _hash_out_ptr ctx *RegiHostCtx bind_kahlua.hydro 147 2 0 0 8 7
-// @hydro-local _hash_out_ptr fallback *u8 bind_kahlua.hydro 147 2 1 0 8 7
-// @loc bind_kahlua.hydro:147
+// @hydro-local _hash_out_ptr ctx *RegiHostCtx bind_kahlua.hydro 190 2 0 0 8 7
+// @hydro-local _hash_out_ptr fallback *u8 bind_kahlua.hydro 190 2 1 0 8 7
+// @loc bind_kahlua.hydro:190
 align 4
 _hash_out_ptr:
 	do
@@ -647,7 +739,7 @@ _hash_out_ptr:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-		// @loc bind_kahlua.hydro:148
+		// @loc bind_kahlua.hydro:191
 		t0 = mem64[r_s5 + 32]
 		if t0 == 0 then
 			goto .L12
@@ -656,23 +748,23 @@ _hash_out_ptr:
 		if t0 <u 64 then
 			goto .L12
 		end
-		// @loc bind_kahlua.hydro:149
+		// @loc bind_kahlua.hydro:192
 		t0 = mem64[r_s5 + 32]
 		r0 := t0
 		goto .L11
 		.L12:
-		// @loc bind_kahlua.hydro:151
+		// @loc bind_kahlua.hydro:194
 		r0 := r_s6
 		.L11:
 		ret
 	end
 
-// @hydro-local _emit_bb_str kvm *u8 bind_kahlua.hydro 154 1 1 0 8 7
-// @hydro-local _emit_bb_str idx u32 bind_kahlua.hydro 154 1 2 0 4 7
-// @hydro-local _emit_bb_str outb *bb.ByteBuf bind_kahlua.hydro 154 1 0 0 8 7
-// @hydro-local _emit_bb_str dptr const*u8 bind_kahlua.hydro 155 1 3 0 8 6
-// @hydro-local _emit_bb_str dlen u64 bind_kahlua.hydro 156 1 0 0 8 6
-// @loc bind_kahlua.hydro:154
+// @hydro-local _emit_bb_str kvm *u8 bind_kahlua.hydro 197 1 1 0 8 7
+// @hydro-local _emit_bb_str idx u32 bind_kahlua.hydro 197 1 2 0 4 7
+// @hydro-local _emit_bb_str outb *bb.ByteBuf bind_kahlua.hydro 197 1 0 0 8 7
+// @hydro-local _emit_bb_str dptr const*u8 bind_kahlua.hydro 198 1 3 0 8 6
+// @hydro-local _emit_bb_str dlen u64 bind_kahlua.hydro 199 1 0 0 8 6
+// @loc bind_kahlua.hydro:197
 align 4
 _emit_bb_str:
 	do
@@ -684,17 +776,17 @@ _emit_bb_str:
 			r_s1 := a0
 			r_s2:32 := a1:32
 			r_s0 := a2
-			// @loc bind_kahlua.hydro:155
+			// @loc bind_kahlua.hydro:198
 			a0 := r_s0
 			invoke bb.data
 			t0 := r0
 			r_s3 := t0
-			// @loc bind_kahlua.hydro:156
+			// @loc bind_kahlua.hydro:199
 			a0 := r_s0
 			invoke bb.len
 			t0 := r0
 			r_s0 := t0
-			// @loc bind_kahlua.hydro:157
+			// @loc bind_kahlua.hydro:200
 			a0 := r_s1
 			a1 := r_s2
 			a2 := r_s3
@@ -705,9 +797,9 @@ _emit_bb_str:
 		ret
 	end
 
-// @hydro-local _grow_bb_double outb *bb.ByteBuf bind_kahlua.hydro 160 1 0 0 8 7
-// @hydro-local _grow_bb_double cur_cap usize bind_kahlua.hydro 161 1 1 0 8 6
-// @loc bind_kahlua.hydro:160
+// @hydro-local _grow_bb_double outb *bb.ByteBuf bind_kahlua.hydro 203 1 0 0 8 7
+// @hydro-local _grow_bb_double cur_cap usize bind_kahlua.hydro 204 1 1 0 8 6
+// @loc bind_kahlua.hydro:203
 align 4
 _grow_bb_double:
 	do
@@ -717,30 +809,30 @@ _grow_bb_double:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
-			// @loc bind_kahlua.hydro:161
+			// @loc bind_kahlua.hydro:204
 			a0 := r_s0
 			invoke bb.capacity
 			t0 := r0
 			r_s1 := t0
-			// @loc bind_kahlua.hydro:162
+			// @loc bind_kahlua.hydro:205
 			a0 := r_s0
 			invoke bb.reset
-			// @loc bind_kahlua.hydro:163
+			// @loc bind_kahlua.hydro:206
 			if r_s1 == 0 then
-				// @loc bind_kahlua.hydro:164
+				// @loc bind_kahlua.hydro:207
 				a0 := r_s0
 				a1 = 4096
 				invoke bb.ensure_capacity_vm
 				goto .L14
 			end
-			// @loc bind_kahlua.hydro:166
+			// @loc bind_kahlua.hydro:209
 			movi @t0, 18446744073709551615
 			if r_s1 >=u t0 then
-				// @loc bind_kahlua.hydro:167
+				// @loc bind_kahlua.hydro:210
 				r0 = 0
 				goto .L14
 			end
-			// @loc bind_kahlua.hydro:169
+			// @loc bind_kahlua.hydro:212
 			a0 := r_s0
 			t0 := r_s1
 			t0 += 1
@@ -751,11 +843,362 @@ _grow_bb_double:
 		ret
 	end
 
-// @hydro-local _fail2 kvm *u8 bind_kahlua.hydro 172 1 0 0 8 7
-// @hydro-local _fail2 base u32 bind_kahlua.hydro 172 1 1 0 4 7
-// @hydro-local _fail2 msg const*u8 bind_kahlua.hydro 172 1 2 0 8 7
-// @hydro-local _fail2 status i64 bind_kahlua.hydro 172 0 0 16 8 3
-// @loc bind_kahlua.hydro:172
+// @hydro-local _tx_savepoint tx *u8 bind_kahlua.hydro 216 1 0 0 8 7
+// @hydro-local _tx_savepoint sp_ptr *u8 bind_kahlua.hydro 216 1 1 0 8 7
+// @loc bind_kahlua.hydro:216
+align 4
+_tx_savepoint:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.s0, abi.s1, locals(e0: u64, e1: u64), align 16
+			r_s0 := a0
+			r_s1 := a1
+			// @loc bind_kahlua.hydro:217
+			t0 := r_s0
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			mem64[stack + frame.e1] = t0
+			a0 = mem64[stack + frame.e0]
+			a1 = mem64[stack + frame.e1]
+			let tx @ abi.arg0
+			let sp_ptr @ abi.arg1
+
+			if_arch x86_64
+				call store.tx_savepoint
+			elseif_arch aarch64
+				str x30, [sp, #-16]!
+				bl store.tx_savepoint
+				ldr x30, [sp], #16
+			end
+
+			.L15:
+		end
+		ret
+	end
+
+// @hydro-local _tx_savepoint_drop st *u8 bind_kahlua.hydro 228 1 0 0 8 7
+// @hydro-local _tx_savepoint_drop sp_ptr *u8 bind_kahlua.hydro 228 1 1 0 8 7
+// @loc bind_kahlua.hydro:228
+align 4
+_tx_savepoint_drop:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.s0, abi.s1, locals(e0: u64, e1: u64), align 16
+			r_s0 := a0
+			r_s1 := a1
+			// @loc bind_kahlua.hydro:229
+			t0 := r_s0
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			mem64[stack + frame.e1] = t0
+			a0 = mem64[stack + frame.e0]
+			a1 = mem64[stack + frame.e1]
+			let st @ abi.arg0
+			let sp_ptr @ abi.arg1
+
+			if_arch x86_64
+				call store.tx_savepoint_drop
+			elseif_arch aarch64
+				str x30, [sp, #-16]!
+				bl store.tx_savepoint_drop
+				ldr x30, [sp], #16
+			end
+
+			.L16:
+		end
+		ret
+	end
+
+// @hydro-local _tx_rollback st *u8 bind_kahlua.hydro 240 1 0 0 8 7
+// @hydro-local _tx_rollback tx *u8 bind_kahlua.hydro 240 1 1 0 8 7
+// @hydro-local _tx_rollback sp_ptr *u8 bind_kahlua.hydro 240 1 2 0 8 7
+// @loc bind_kahlua.hydro:240
+align 4
+_tx_rollback:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, e2: u64), align 16
+			r_s0 := a0
+			r_s1 := a1
+			r_s2 := a2
+			// @loc bind_kahlua.hydro:241
+			t0 := r_s0
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			mem64[stack + frame.e1] = t0
+			t0 := r_s2
+			mem64[stack + frame.e2] = t0
+			a0 = mem64[stack + frame.e0]
+			a1 = mem64[stack + frame.e1]
+			a2 = mem64[stack + frame.e2]
+			let st @ abi.arg0
+			let tx @ abi.arg1
+			let sp_ptr @ abi.arg2
+
+			if_arch x86_64
+				call store.tx_rollback
+			elseif_arch aarch64
+				str x30, [sp, #-16]!
+				bl store.tx_rollback
+				ldr x30, [sp], #16
+			end
+
+			.L17:
+		end
+		ret
+	end
+
+// @hydro-local _outer_snap_detach g *OuterSnapGuard bind_kahlua.hydro 254 2 0 0 8 7
+// @hydro-local _outer_snap_detach sess *u8 bind_kahlua.hydro 254 2 1 0 8 7
+// @hydro-local _outer_snap_detach es *ev.EvalSession bind_kahlua.hydro 255 2 3 0 8 6
+// @hydro-local _outer_snap_detach mt u64 bind_kahlua.hydro 265 2 3 0 8 6
+// @hydro-local _outer_snap_detach mv *MacroSnapView bind_kahlua.hydro 267 2 3 0 8 6
+// @loc bind_kahlua.hydro:254
+align 4
+_outer_snap_detach:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
+		// @loc bind_kahlua.hydro:255
+		t0 := r_s6
+		r_s8 := t0
+		// @loc bind_kahlua.hydro:256
+		t0 = mem64[r_s8 + 48]
+		mem64[r_s5] = t0
+		// @loc bind_kahlua.hydro:257
+		t0 = mem64[r_s8 + 56]
+		mem64[r_s5 + 8] = t0
+		// @loc bind_kahlua.hydro:258
+		t0 = mem64[r_s8 + 64]
+		mem64[r_s5 + 16] = t0
+		// @loc bind_kahlua.hydro:259
+		t0 = mem32[r_s8 + 72]
+		mem32[r_s5 + 24] = t0
+		// @loc bind_kahlua.hydro:260
+		t0 = mem32[r_s8 + 76]
+		mem32[r_s5 + 28] = t0
+		// @loc bind_kahlua.hydro:261
+		t0 = mem32[r_s8 + 80]
+		mem32[r_s5 + 32] = t0
+		// @loc bind_kahlua.hydro:262
+		t0 = 0
+		mem64[r_s8 + 48] = t0
+		// @loc bind_kahlua.hydro:263
+		t0 = 0
+		mem64[r_s8 + 56] = t0
+		// @loc bind_kahlua.hydro:264
+		t0 = 0
+		mem32[r_s8 + 80] = t0
+		// @loc bind_kahlua.hydro:265
+		t0 = mem64[r_s8 + 136]
+		r_s8 := t0
+		// @loc bind_kahlua.hydro:266
+		if r_s8 ~= 0 then
+			// @loc bind_kahlua.hydro:267
+			t0 := r_s8
+			r_s8 := t0
+			// @loc bind_kahlua.hydro:268
+			t0 = mem64[r_s8 + 56]
+			mem64[r_s5 + 40] = t0
+			// @loc bind_kahlua.hydro:269
+			t0 = mem64[r_s8 + 2304]
+			mem64[r_s5 + 48] = t0
+			// @loc bind_kahlua.hydro:270
+			t0 = mem64[r_s8 + 2312]
+			mem64[r_s5 + 56] = t0
+			// @loc bind_kahlua.hydro:271
+			t0 = mem64[r_s8 + 2328]
+			mem64[r_s5 + 64] = t0
+			// @loc bind_kahlua.hydro:272
+			t0 = mem64[r_s8 + 2336]
+			mem64[r_s5 + 72] = t0
+			// @loc bind_kahlua.hydro:273
+			t0 = 0
+			mem64[r_s8 + 2304] = t0
+			// @loc bind_kahlua.hydro:274
+			t0 = 0
+			mem64[r_s8 + 2312] = t0
+			// @loc bind_kahlua.hydro:275
+			t0 = 0
+			mem64[r_s8 + 2328] = t0
+			// @loc bind_kahlua.hydro:276
+			t0 = 0
+			mem64[r_s8 + 2336] = t0
+			// @loc bind_kahlua.hydro:277
+			t0 = 0
+			mem64[r_s8 + 56] = t0
+		else
+			// @loc bind_kahlua.hydro:279
+			t0 = 0
+			mem64[r_s5 + 40] = t0
+			// @loc bind_kahlua.hydro:280
+			t0 = 0
+			mem64[r_s5 + 48] = t0
+			// @loc bind_kahlua.hydro:281
+			t0 = 0
+			mem64[r_s5 + 56] = t0
+			// @loc bind_kahlua.hydro:282
+			t0 = 0
+			mem64[r_s5 + 64] = t0
+			// @loc bind_kahlua.hydro:283
+			t0 = 0
+			mem64[r_s5 + 72] = t0
+		end
+		// @loc bind_kahlua.hydro:285
+		t0 = 1
+		mem32[r_s5 + 80] = t0
+		.L18:
+		ret
+	end
+
+// @hydro-local _outer_snap_restore g *OuterSnapGuard bind_kahlua.hydro 289 1 0 0 8 7
+// @hydro-local _outer_snap_restore sess *u8 bind_kahlua.hydro 289 1 1 0 8 7
+// @hydro-local _outer_snap_restore es *ev.EvalSession bind_kahlua.hydro 293 1 1 0 8 6
+// @hydro-local _outer_snap_restore _f i64 bind_kahlua.hydro 295 0 0 0 8 2
+// @hydro-local _outer_snap_restore mt u64 bind_kahlua.hydro 303 1 1 0 8 6
+// @hydro-local _outer_snap_restore mv *MacroSnapView bind_kahlua.hydro 305 1 1 0 8 6
+// @hydro-local _outer_snap_restore _f1 i64 bind_kahlua.hydro 307 0 0 8 8 2
+// @hydro-local _outer_snap_restore _f2 i64 bind_kahlua.hydro 310 0 0 16 8 2
+// @loc bind_kahlua.hydro:289
+align 4
+_outer_snap_restore:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(l3: u64, l6: u64, l7: u64), align 16
+			r_s0 := a0
+			r_s1 := a1
+			// @loc bind_kahlua.hydro:290
+			t0 = mem32[r_s0 + 80]
+			if t0 == 0 then
+				// @loc bind_kahlua.hydro:291
+				goto .L19
+			end
+			// @loc bind_kahlua.hydro:293
+			t0 := r_s1
+			r_s1 := t0
+			// @loc bind_kahlua.hydro:294
+			t0 = mem64[r_s1 + 48]
+			if t0 == 0 then
+				goto .L20
+			end
+			t0 = mem64[r_s1 + 56]
+			if t0 <=u 0 then
+				goto .L20
+			end
+			// @loc bind_kahlua.hydro:295
+			t0 = mem64[r_s1 + 48]
+			a0 := t0
+			t0 = mem64[r_s1 + 56]
+			a1 := t0
+			invoke osvm.free
+			t0 := r0
+			mem64[stack + frame.l3] = t0
+			.L20:
+			// @loc bind_kahlua.hydro:297
+			t0 = mem64[r_s0]
+			mem64[r_s1 + 48] = t0
+			// @loc bind_kahlua.hydro:298
+			t0 = mem64[r_s0 + 8]
+			mem64[r_s1 + 56] = t0
+			// @loc bind_kahlua.hydro:299
+			t0 = mem64[r_s0 + 16]
+			mem64[r_s1 + 64] = t0
+			// @loc bind_kahlua.hydro:300
+			t0 = mem32[r_s0 + 24]
+			mem32[r_s1 + 72] = t0
+			// @loc bind_kahlua.hydro:301
+			t0 = mem32[r_s0 + 28]
+			mem32[r_s1 + 76] = t0
+			// @loc bind_kahlua.hydro:302
+			t0 = mem32[r_s0 + 32]
+			mem32[r_s1 + 80] = t0
+			// @loc bind_kahlua.hydro:303
+			t0 = mem64[r_s1 + 136]
+			r_s1 := t0
+			// @loc bind_kahlua.hydro:304
+			if r_s1 ~= 0 then
+				// @loc bind_kahlua.hydro:305
+				t0 := r_s1
+				r_s1 := t0
+				// @loc bind_kahlua.hydro:306
+				t0 = mem64[r_s1 + 2304]
+				if t0 == 0 then
+					goto .L21
+				end
+				t0 = mem64[r_s1 + 2312]
+				if t0 == 0 then
+					goto .L21
+				end
+				// @loc bind_kahlua.hydro:307
+				t0 = mem64[r_s1 + 2304]
+				a0 := t0
+				t0 = mem64[r_s1 + 2312]
+				a1 := t0
+				invoke osvm.free
+				t0 := r0
+				mem64[stack + frame.l6] = t0
+				.L21:
+				// @loc bind_kahlua.hydro:309
+				t0 = mem64[r_s1 + 2328]
+				if t0 == 0 then
+					goto .L22
+				end
+				t0 = mem64[r_s1 + 2328]
+				t1 = mem64[r_s0 + 64]
+				if t0 == t1 then
+					goto .L22
+				end
+				// @loc bind_kahlua.hydro:310
+				t0 = mem64[r_s1 + 2328]
+				a0 := t0
+				a1 = 8192
+				invoke osvm.free
+				t0 := r0
+				mem64[stack + frame.l7] = t0
+				.L22:
+				// @loc bind_kahlua.hydro:312
+				t0 = mem64[r_s0 + 40]
+				mem64[r_s1 + 56] = t0
+				// @loc bind_kahlua.hydro:313
+				t0 = mem64[r_s0 + 48]
+				mem64[r_s1 + 2304] = t0
+				// @loc bind_kahlua.hydro:314
+				t0 = mem64[r_s0 + 56]
+				mem64[r_s1 + 2312] = t0
+				// @loc bind_kahlua.hydro:315
+				t0 = mem64[r_s0 + 64]
+				mem64[r_s1 + 2328] = t0
+				// @loc bind_kahlua.hydro:316
+				t0 = mem64[r_s0 + 72]
+				mem64[r_s1 + 2336] = t0
+			end
+			// @loc bind_kahlua.hydro:318
+			t0 = 0
+			mem32[r_s0 + 80] = t0
+			.L19:
+		end
+		ret
+	end
+
+// @hydro-local _fail2 kvm *u8 bind_kahlua.hydro 321 1 0 0 8 7
+// @hydro-local _fail2 base u32 bind_kahlua.hydro 321 1 1 0 4 7
+// @hydro-local _fail2 msg const*u8 bind_kahlua.hydro 321 1 2 0 8 7
+// @hydro-local _fail2 status i64 bind_kahlua.hydro 321 0 0 16 8 3
+// @loc bind_kahlua.hydro:321
 align 4
 _fail2:
 	do
@@ -768,146 +1211,7 @@ _fail2:
 			r_s1:32 := a1:32
 			r_s2 := a2
 			mem64[stack + frame.l3] = a3
-			// @loc bind_kahlua.hydro:173
-			a0 := r_s0
-			a1 := r_s1
-			a2 := r_s2
-			invoke _set_slot_cstr
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L16
-			end
-			// @loc bind_kahlua.hydro:174
-			movi @t0, 18446744073709551615
-			r0 := t0
-			goto .L15
-			.L16:
-			// @loc bind_kahlua.hydro:176
-			t0 := r_s1
-			t0:32 += 1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 += 136
-			mem64[stack + frame.e1] = t0
-			t0 = mem32[t0]
-			t1 = mem64[stack + frame.e0]
-			if t0 <u t1 then
-				t0 = mem64[stack + frame.e1]
-				t1 := t0
-				t0 = mem64[stack + frame.e0]
-				mem32[t1] = t0
-			end
-			.L17:
-			// @loc bind_kahlua.hydro:177
-			a0 := r_s0
-			t0 := r_s1
-			t0:32 += 1
-			a1 := t0
-			a2 = mem64[stack + frame.l3]
-			invoke _set_slot_int
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L18
-			end
-			// @loc bind_kahlua.hydro:178
-			movi @t0, 18446744073709551615
-			r0 := t0
-			goto .L15
-			.L18:
-			// @loc bind_kahlua.hydro:180
-			r0 = 2
-			.L15:
-		end
-		ret
-	end
-
-// @hydro-local _fail_open kvm *u8 bind_kahlua.hydro 183 1 0 0 8 7
-// @hydro-local _fail_open base u32 bind_kahlua.hydro 183 1 1 0 4 7
-// @hydro-local _fail_open msg const*u8 bind_kahlua.hydro 183 1 2 0 8 7
-// @loc bind_kahlua.hydro:183
-align 4
-_fail_open:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64), align 16
-			r_s0 := a0
-			r_s1:32 := a1:32
-			r_s2 := a2
-			// @loc bind_kahlua.hydro:184
-			a0 := r_s0
-			a1 := r_s1
-			a2 := r_s2
-			invoke _set_slot_cstr
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L20
-			end
-			// @loc bind_kahlua.hydro:185
-			movi @t0, 18446744073709551615
-			r0 := t0
-			goto .L19
-			.L20:
-			// @loc bind_kahlua.hydro:187
-			t0 := r_s1
-			t0:32 += 1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 += 136
-			mem64[stack + frame.e1] = t0
-			t0 = mem32[t0]
-			t1 = mem64[stack + frame.e0]
-			if t0 <u t1 then
-				t0 = mem64[stack + frame.e1]
-				t1 := t0
-				t0 = mem64[stack + frame.e0]
-				mem32[t1] = t0
-			end
-			.L21:
-			// @loc bind_kahlua.hydro:188
-			a0 := r_s0
-			t0 := r_s1
-			t0:32 += 1
-			a1 := t0
-			addr @t0, _hstr_642
-			a2 := t0
-			invoke _set_slot_cstr
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L22
-			end
-			// @loc bind_kahlua.hydro:189
-			movi @t0, 18446744073709551615
-			r0 := t0
-			goto .L19
-			.L22:
-			// @loc bind_kahlua.hydro:191
-			r0 = 2
-			.L19:
-		end
-		ret
-	end
-
-// @hydro-local _fail_apply kvm *u8 bind_kahlua.hydro 194 1 0 0 8 7
-// @hydro-local _fail_apply base u32 bind_kahlua.hydro 194 1 1 0 4 7
-// @hydro-local _fail_apply msg const*u8 bind_kahlua.hydro 194 1 2 0 8 7
-// @hydro-local _fail_apply status i64 bind_kahlua.hydro 194 0 0 16 8 3
-// @loc bind_kahlua.hydro:194
-align 4
-_fail_apply:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, l3: u64), align 16
-			r_s0 := a0
-			r_s1:32 := a1:32
-			r_s2 := a2
-			mem64[stack + frame.l3] = a3
-			// @loc bind_kahlua.hydro:195
+			// @loc bind_kahlua.hydro:322
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
@@ -916,12 +1220,12 @@ _fail_apply:
 			if t0 ~= 0 then
 				goto .L24
 			end
-			// @loc bind_kahlua.hydro:196
+			// @loc bind_kahlua.hydro:323
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L23
 			.L24:
-			// @loc bind_kahlua.hydro:198
+			// @loc bind_kahlua.hydro:325
 			t0 := r_s1
 			t0:32 += 1
 			mem64[stack + frame.e0] = t0
@@ -937,24 +1241,61 @@ _fail_apply:
 				mem32[t1] = t0
 			end
 			.L25:
-			// @loc bind_kahlua.hydro:199
+			// @loc bind_kahlua.hydro:326
 			a0 := r_s0
 			t0 := r_s1
 			t0:32 += 1
 			a1 := t0
-			invoke _set_slot_nil
+			a2 = mem64[stack + frame.l3]
+			invoke _set_slot_int
 			t0 := r0
 			if t0 ~= 0 then
 				goto .L26
 			end
-			// @loc bind_kahlua.hydro:200
+			// @loc bind_kahlua.hydro:327
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L23
 			.L26:
-			// @loc bind_kahlua.hydro:202
+			// @loc bind_kahlua.hydro:329
+			r0 = 2
+			.L23:
+		end
+		ret
+	end
+
+// @hydro-local _fail_open kvm *u8 bind_kahlua.hydro 332 1 0 0 8 7
+// @hydro-local _fail_open base u32 bind_kahlua.hydro 332 1 1 0 4 7
+// @hydro-local _fail_open msg const*u8 bind_kahlua.hydro 332 1 2 0 8 7
+// @loc bind_kahlua.hydro:332
+align 4
+_fail_open:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64), align 16
+			r_s0 := a0
+			r_s1:32 := a1:32
+			r_s2 := a2
+			// @loc bind_kahlua.hydro:333
+			a0 := r_s0
+			a1 := r_s1
+			a2 := r_s2
+			invoke _set_slot_cstr
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L28
+			end
+			// @loc bind_kahlua.hydro:334
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L27
+			.L28:
+			// @loc bind_kahlua.hydro:336
 			t0 := r_s1
-			t0:32 += 2
+			t0:32 += 1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 += 136
@@ -967,386 +1308,98 @@ _fail_apply:
 				t0 = mem64[stack + frame.e0]
 				mem32[t1] = t0
 			end
-			.L27:
-			// @loc bind_kahlua.hydro:203
+			.L29:
+			// @loc bind_kahlua.hydro:337
 			a0 := r_s0
 			t0 := r_s1
-			t0:32 += 2
+			t0:32 += 1
 			a1 := t0
-			a2 = mem64[stack + frame.l3]
-			invoke _set_slot_int
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L28
-			end
-			// @loc bind_kahlua.hydro:204
-			movi @t0, 18446744073709551615
-			r0 := t0
-			goto .L23
-			.L28:
-			// @loc bind_kahlua.hydro:206
-			r0 = 3
-			.L23:
-		end
-		ret
-	end
-
-// @hydro-local _native_eval kvm *u8 bind_kahlua.hydro 210 1 1 0 8 7
-// @hydro-local _native_eval base u32 bind_kahlua.hydro 210 1 2 0 4 7
-// @hydro-local _native_eval nargs u32 bind_kahlua.hydro 210 1 0 0 4 7
-// @hydro-local _native_eval ctx_raw *u8 bind_kahlua.hydro 217 1 0 0 8 6
-// @hydro-local _native_eval ctx *RegiHostCtx bind_kahlua.hydro 221 1 0 0 8 6
-// @hydro-local _native_eval sp const*u8 bind_kahlua.hydro 225 1 4 0 8 6
-// @hydro-local _native_eval sl u64 bind_kahlua.hydro 225 0 0 32 8 2
-// @hydro-local _native_eval outb bb.ByteBuf bind_kahlua.hydro 230 0 0 136 32 2
-// @hydro-local _native_eval _d bool bind_kahlua.hydro 235 0 0 40 1 2
-// @hydro-local _native_eval status i64 bind_kahlua.hydro 238 0 0 48 8 2
-// @hydro-local _native_eval _r bool bind_kahlua.hydro 242 0 0 56 1 2
-// @hydro-local _native_eval txst RegiStoreTxMirror bind_kahlua.hydro 248 0 0 168 64 2
-// @hydro-local _native_eval txp *u8 bind_kahlua.hydro 249 1 3 0 8 6
-// @hydro-local _native_eval snap_rc i64 bind_kahlua.hydro 250 0 0 64 8 2
-// @hydro-local _native_eval _r bool bind_kahlua.hydro 252 0 0 72 1 2
-// @hydro-local _native_eval brc i64 bind_kahlua.hydro 255 0 0 80 8 2
-// @hydro-local _native_eval _res i64 bind_kahlua.hydro 257 0 0 88 8 2
-// @hydro-local _native_eval _r bool bind_kahlua.hydro 258 0 0 96 1 2
-// @hydro-local _native_eval src i64 bind_kahlua.hydro 261 0 0 104 8 2
-// @hydro-local _native_eval _res i64 bind_kahlua.hydro 264 0 0 112 8 2
-// @hydro-local _native_eval new_rev *u8 bind_kahlua.hydro 267 1 4 0 8 6
-// @hydro-local _native_eval crc i64 bind_kahlua.hydro 267 0 0 120 8 2
-// @hydro-local _native_eval _res i64 bind_kahlua.hydro 270 0 0 128 8 2
-// @hydro-local _native_eval _r bool bind_kahlua.hydro 272 1 0 0 1 6
-// @loc bind_kahlua.hydro:210
-align 4
-_native_eval:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l6: u64, l8: u64, l9: u64, l10: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l21: u64, l22: u64, l7: u8[32], l11: u8[64]), outargs 48, align 16
-			r_s1 := a0
-			r_s2:32 := a1:32
-			r_s0:32 := a2:32
-			// @loc bind_kahlua.hydro:211
-			a0 := r_s1
-			a1 := r_s2
-			a2 = 2
-			invoke _has_slots
+			addr @t0, _hstr_1110
+			a2 := t0
+			invoke _set_slot_cstr
 			t0 := r0
 			if t0 ~= 0 then
 				goto .L30
 			end
-			// @loc bind_kahlua.hydro:212
+			// @loc bind_kahlua.hydro:338
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L29
+			goto .L27
 			.L30:
-			// @loc bind_kahlua.hydro:214
-			if r_s0 <u 1 then
-				// @loc bind_kahlua.hydro:215
-				a0 := r_s1
-				a1 := r_s2
-				addr @t0, _hstr_745
-				a2 := t0
-				movi @a3, 18446744073709551614
-				invoke _fail2
-				goto .L29
-			end
-			// @loc bind_kahlua.hydro:217
-			a0 := r_s1
-			invoke klua.kahlua_get_host_ctx
+			// @loc bind_kahlua.hydro:340
+			r0 = 2
+			.L27:
+		end
+		ret
+	end
+
+// @hydro-local _fail_apply kvm *u8 bind_kahlua.hydro 343 1 0 0 8 7
+// @hydro-local _fail_apply base u32 bind_kahlua.hydro 343 1 1 0 4 7
+// @hydro-local _fail_apply msg const*u8 bind_kahlua.hydro 343 1 2 0 8 7
+// @hydro-local _fail_apply status i64 bind_kahlua.hydro 343 0 0 16 8 3
+// @loc bind_kahlua.hydro:343
+align 4
+_fail_apply:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, l3: u64), align 16
+			r_s0 := a0
+			r_s1:32 := a1:32
+			r_s2 := a2
+			mem64[stack + frame.l3] = a3
+			// @loc bind_kahlua.hydro:344
+			a0 := r_s0
+			a1 := r_s1
+			a2 := r_s2
+			invoke _set_slot_cstr
 			t0 := r0
-			r_s0 := t0
-			// @loc bind_kahlua.hydro:218
-			if r_s0 == 0 then
-				// @loc bind_kahlua.hydro:219
-				a0 := r_s1
-				a1 := r_s2
-				addr @t0, _hstr_765
-				a2 := t0
-				movi @a3, 18446744073709551614
-				invoke _fail2
-				goto .L29
-			end
-			// @loc bind_kahlua.hydro:221
-			t0 := r_s0
-			r_s0 := t0
-			// @loc bind_kahlua.hydro:222
-			t0 = mem64[r_s0]
-			if t0 == 0 then
+			if t0 ~= 0 then
 				goto .L32
 			end
-			t0 = mem64[r_s0 + 8]
-			if t0 ~= 0 then
-				goto .L31
-			end
+			// @loc bind_kahlua.hydro:345
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L31
 			.L32:
-			// @loc bind_kahlua.hydro:223
-			a0 := r_s1
-			a1 := r_s2
-			addr @t0, _hstr_791
-			a2 := t0
-			movi @a3, 18446744073709551614
-			invoke _fail2
-			goto .L29
-			.L31:
-			// @loc bind_kahlua.hydro:225
-			a0 := r_s1
-			a1 := r_s2
-			invoke _get_str_arg
-			r_s4 := r0
-			mem64[stack + frame.l6] = r1
-			// @loc bind_kahlua.hydro:226
-			t0 = 0
-			if r_s4 == t0 then
-				// @loc bind_kahlua.hydro:227
-				a0 := r_s1
-				a1 := r_s2
-				addr @t0, _hstr_813
-				a2 := t0
-				movi @a3, 18446744073709551614
-				invoke _fail2
-				goto .L29
+			// @loc bind_kahlua.hydro:347
+			t0 := r_s1
+			t0:32 += 1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0 += 136
+			mem64[stack + frame.e1] = t0
+			t0 = mem32[t0]
+			t1 = mem64[stack + frame.e0]
+			if t0 <u t1 then
+				t0 = mem64[stack + frame.e1]
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				mem32[t1] = t0
 			end
-			// @loc bind_kahlua.hydro:230
-			// @loc bind_kahlua.hydro:231
-			addr_stack @t0, frame.l7
-			a0 := t0
-			movi @a1, 65536
-			invoke bb.init_vm
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L33
-			end
-			// @loc bind_kahlua.hydro:232
-			a0 := r_s1
-			a1 := r_s2
-			addr @t0, _hstr_833
-			a2 := t0
-			movi @a3, 18446744073709551615
-			invoke _fail2
-			goto .L29
 			.L33:
-			// @loc bind_kahlua.hydro:238
-			t0 = 0
-			mem64[stack + frame.l9] = t0
-			// @loc bind_kahlua.hydro:240
-			t0 = mem32[r_s0 + 24]
-			if t0 ~= 0 then
-				// @loc bind_kahlua.hydro:241
-				t0 = mem64[r_s0 + 16]
-				if t0 == 0 then
-					// @loc bind_kahlua.hydro:242
-					addr_stack @t0, frame.l7
-					a0 := t0
-					addr @t0, _hstr_867
-					a1 := t0
-					invoke bb.push_cstr
-					t0 := r0
-					mem64[stack + frame.l10] = t0
-					// @loc bind_kahlua.hydro:243
-					movi @t0, 18446744073709551614
-					mem64[stack + frame.l9] = t0
-				else
-					// @loc bind_kahlua.hydro:245
-					t0 = mem64[r_s0 + 8]
-					a0 := t0
-					t0 = mem64[r_s0 + 16]
-					a1 := t0
-					a2 := r_s4
-					a3 = mem64[stack + frame.l6]
-					addr_stack @t0, frame.l7
-					if_abi win64_x64
-						mov [rsp + 32], @t0
-					elseif_arch x86_64
-						mov r8, @t0
-					elseif_arch aarch64
-						mov x4, @t0
-					end
-					invoke ev.run_script
-					t0 := r0
-					mem64[stack + frame.l9] = t0
-				end
-			else
-				// @loc bind_kahlua.hydro:248
-				// @loc bind_kahlua.hydro:249
-				addr_stack @t0, frame.l11
-				r_s3 := t0
-				// @loc bind_kahlua.hydro:250
-				t0 = mem64[r_s0 + 8]
-				a0 := t0
-				invoke ev.session_snapshot
-				t0 := r0
-				mem64[stack + frame.l13] = t0
-				// @loc bind_kahlua.hydro:251
-				if t0 ~= 0 then
-					// @loc bind_kahlua.hydro:252
-					addr_stack @t0, frame.l7
-					a0 := t0
-					addr @t0, _hstr_921
-					a1 := t0
-					invoke bb.push_cstr
-					t0 := r0
-					mem64[stack + frame.l14] = t0
-					// @loc bind_kahlua.hydro:253
-					t0 = mem64[stack + frame.l13]
-					mem64[stack + frame.l9] = t0
-				else
-					// @loc bind_kahlua.hydro:255
-					t0 = mem64[r_s0]
-					a0 := t0
-					a1 := r_s3
-					movi @a2, 18446744073709551615
-					invoke store.tx_begin
-					t0 := r0
-					mem64[stack + frame.l15] = t0
-					// @loc bind_kahlua.hydro:256
-					if t0 ~= 0 then
-						// @loc bind_kahlua.hydro:257
-						t0 = mem64[r_s0 + 8]
-						a0 := t0
-						invoke ev.session_restore
-						t0 := r0
-						mem64[stack + frame.l16] = t0
-						// @loc bind_kahlua.hydro:258
-						addr_stack @t0, frame.l7
-						a0 := t0
-						addr @t0, _hstr_955
-						a1 := t0
-						invoke bb.push_cstr
-						t0 := r0
-						mem64[stack + frame.l17] = t0
-						// @loc bind_kahlua.hydro:259
-						t0 = mem64[stack + frame.l15]
-						mem64[stack + frame.l9] = t0
-					else
-						// @loc bind_kahlua.hydro:261
-						t0 = mem64[r_s0 + 8]
-						a0 := t0
-						a1 := r_s3
-						a2 := r_s4
-						a3 = mem64[stack + frame.l6]
-						addr_stack @t0, frame.l7
-						if_abi win64_x64
-							mov [rsp + 32], @t0
-						elseif_arch x86_64
-							mov r8, @t0
-						elseif_arch aarch64
-							mov x4, @t0
-						end
-						invoke ev.run_script
-						t0 := r0
-						mem64[stack + frame.l18] = t0
-						// @loc bind_kahlua.hydro:262
-						if t0 ~= 0 then
-							// @loc bind_kahlua.hydro:263
-							t0 = mem64[r_s0]
-							a0 := t0
-							a1 := r_s3
-							invoke store.tx_abort
-							// @loc bind_kahlua.hydro:264
-							t0 = mem64[r_s0 + 8]
-							a0 := t0
-							invoke ev.session_restore
-							t0 := r0
-							mem64[stack + frame.l19] = t0
-							// @loc bind_kahlua.hydro:265
-							t0 = mem64[stack + frame.l18]
-							mem64[stack + frame.l9] = t0
-						else
-							// @loc bind_kahlua.hydro:267
-							t0 = mem64[r_s0]
-							a0 := t0
-							a1 := r_s3
-							invoke store.tx_commit
-							r_s4 := r0
-							mem64[stack + frame.l21] = r1
-							// @loc bind_kahlua.hydro:268
-							t0 := r1
-							if t0 ~= 0 then
-								// @loc bind_kahlua.hydro:269
-								t0 = mem64[r_s0]
-								a0 := t0
-								a1 := r_s3
-								invoke store.tx_abort
-								// @loc bind_kahlua.hydro:270
-								t0 = mem64[r_s0 + 8]
-								a0 := t0
-								invoke ev.session_restore
-								t0 := r0
-								mem64[stack + frame.l22] = t0
-								// @loc bind_kahlua.hydro:271
-								addr_stack @t0, frame.l7
-								a0 := t0
-								invoke bb.reset
-								// @loc bind_kahlua.hydro:272
-								r_s0 = 0
-								// @loc bind_kahlua.hydro:273
-								t0 = mem64[stack + frame.l21]
-								movi @t1, 18446744073709551611
-								if t0 == t1 then
-									// @loc bind_kahlua.hydro:274
-									addr_stack @t0, frame.l7
-									a0 := t0
-									addr @t0, _hstr_1048
-									a1 := t0
-									invoke bb.push_cstr
-									t0 := r0
-									r_s0 := t0
-								else
-									// @loc bind_kahlua.hydro:276
-									addr_stack @t0, frame.l7
-									a0 := t0
-									addr @t0, _hstr_1058
-									a1 := t0
-									invoke bb.push_cstr
-									t0 := r0
-									r_s0 := t0
-								end
-								// @loc bind_kahlua.hydro:278
-								t0 = mem64[stack + frame.l21]
-								mem64[stack + frame.l9] = t0
-							else
-								// @loc bind_kahlua.hydro:280
-								t0 := r_s4
-								a0 := t0
-								invoke ev.session_mark_committed
-								// @loc bind_kahlua.hydro:281
-								t0 = 0
-								mem64[stack + frame.l9] = t0
-							end
-						end
-					end
-				end
-			end
-			// @loc bind_kahlua.hydro:288
-			a0 := r_s1
-			a1 := r_s2
-			addr_stack @t0, frame.l7
-			a2 := t0
-			invoke _emit_bb_str
+			// @loc bind_kahlua.hydro:348
+			a0 := r_s0
+			t0 := r_s1
+			t0:32 += 1
+			a1 := t0
+			invoke _set_slot_nil
 			t0 := r0
 			if t0 ~= 0 then
 				goto .L34
 			end
-			// @loc bind_kahlua.hydro:289
+			// @loc bind_kahlua.hydro:349
 			movi @t0, 18446744073709551615
 			r0 := t0
-			mem64[stack + frame.dr0] = r0
-			// @loc bind_kahlua.hydro:235
-			addr_stack @t0, frame.l7
-			a0 := t0
-			invoke bb.destroy_vm
-			t0 := r0
-			mem64[stack + frame.l8] = t0
-			r0 = mem64[stack + frame.dr0]
-			goto .L29
+			goto .L31
 			.L34:
-			// @loc bind_kahlua.hydro:291
-			t0 := r_s2
-			t0:32 += 1
-			mem64[stack + frame.e0] = t0
+			// @loc bind_kahlua.hydro:351
 			t0 := r_s1
+			t0:32 += 2
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
 			t0 += 136
 			mem64[stack + frame.e1] = t0
 			t0 = mem32[t0]
@@ -1358,64 +1411,679 @@ _native_eval:
 				mem32[t1] = t0
 			end
 			.L35:
-			// @loc bind_kahlua.hydro:292
-			a0 := r_s1
+			// @loc bind_kahlua.hydro:352
+			a0 := r_s0
+			t0 := r_s1
+			t0:32 += 2
+			a1 := t0
+			a2 = mem64[stack + frame.l3]
+			invoke _set_slot_int
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L36
+			end
+			// @loc bind_kahlua.hydro:353
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L31
+			.L36:
+			// @loc bind_kahlua.hydro:355
+			r0 = 3
+			.L31:
+		end
+		ret
+	end
+
+// @hydro-local _native_eval kvm *u8 bind_kahlua.hydro 359 1 2 0 8 7
+// @hydro-local _native_eval base u32 bind_kahlua.hydro 359 1 4 0 4 7
+// @hydro-local _native_eval nargs u32 bind_kahlua.hydro 359 1 0 0 4 7
+// @hydro-local _native_eval ctx_raw *u8 bind_kahlua.hydro 366 1 0 0 8 6
+// @hydro-local _native_eval ctx *RegiHostCtx bind_kahlua.hydro 370 1 0 0 8 6
+// @hydro-local _native_eval sp const*u8 bind_kahlua.hydro 374 0 0 32 8 2
+// @hydro-local _native_eval sl u64 bind_kahlua.hydro 374 0 0 40 8 2
+// @hydro-local _native_eval outb bb.ByteBuf bind_kahlua.hydro 379 0 0 160 32 2
+// @hydro-local _native_eval _d bool bind_kahlua.hydro 384 0 0 48 1 2
+// @hydro-local _native_eval status i64 bind_kahlua.hydro 387 0 0 56 8 2
+// @hydro-local _native_eval _r bool bind_kahlua.hydro 391 0 0 64 1 2
+// @hydro-local _native_eval guard OuterSnapGuard bind_kahlua.hydro 396 0 0 192 88 2
+// @hydro-local _native_eval sp_buf [3]u64 bind_kahlua.hydro 401 0 0 280 24 2
+// @hydro-local _native_eval sp_p *u8 bind_kahlua.hydro 402 1 1 0 8 6
+// @hydro-local _native_eval snap_rc i64 bind_kahlua.hydro 404 0 0 72 8 2
+// @hydro-local _native_eval _r bool bind_kahlua.hydro 406 1 3 0 1 6
+// @hydro-local _native_eval erc i64 bind_kahlua.hydro 411 0 0 80 8 2
+// @hydro-local _native_eval ovf bool bind_kahlua.hydro 412 1 3 0 1 6
+// @hydro-local _native_eval _res i64 bind_kahlua.hydro 419 0 0 88 8 2
+// @hydro-local _native_eval _r bool bind_kahlua.hydro 425 1 3 0 1 6
+// @hydro-local _native_eval txst RegiStoreTxMirror bind_kahlua.hydro 432 0 0 304 64 2
+// @hydro-local _native_eval txp *u8 bind_kahlua.hydro 433 1 1 0 8 6
+// @hydro-local _native_eval snap_rc i64 bind_kahlua.hydro 435 0 0 96 8 2
+// @hydro-local _native_eval _r bool bind_kahlua.hydro 437 1 3 0 1 6
+// @hydro-local _native_eval brc i64 bind_kahlua.hydro 441 0 0 104 8 2
+// @hydro-local _native_eval _res i64 bind_kahlua.hydro 443 0 0 112 8 2
+// @hydro-local _native_eval _r bool bind_kahlua.hydro 444 1 3 0 1 6
+// @hydro-local _native_eval src i64 bind_kahlua.hydro 448 0 0 120 8 2
+// @hydro-local _native_eval ovf bool bind_kahlua.hydro 449 1 3 0 1 6
+// @hydro-local _native_eval _res i64 bind_kahlua.hydro 452 0 0 128 8 2
+// @hydro-local _native_eval _r bool bind_kahlua.hydro 458 1 3 0 1 6
+// @hydro-local _native_eval new_rev *u8 bind_kahlua.hydro 463 0 0 136 8 2
+// @hydro-local _native_eval crc i64 bind_kahlua.hydro 463 0 0 144 8 2
+// @hydro-local _native_eval _res i64 bind_kahlua.hydro 466 0 0 152 8 2
+// @hydro-local _native_eval _r bool bind_kahlua.hydro 468 1 3 0 1 6
+// @hydro-local _native_eval esp *ev.EvalSession bind_kahlua.hydro 478 1 3 0 8 6
+// @loc bind_kahlua.hydro:359
+align 4
+_native_eval:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l5: u64, l6: u64, l8: u64, l9: u64, l10: u64, l14: u64, l16: u64, l18: u64, l22: u64, l24: u64, l25: u64, l27: u64, l29: u64, l31: u64, l32: u64, l33: u64, l7: u8[32], l11: u8[88], l12: u8[24], l20: u8[64]), outargs 48, align 16
+			r_s2 := a0
+			r_s4:32 := a1:32
+			r_s0:32 := a2:32
+			// @loc bind_kahlua.hydro:360
+			a0 := r_s2
+			a1 := r_s4
+			a2 = 2
+			invoke _has_slots
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L38
+			end
+			// @loc bind_kahlua.hydro:361
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L37
+			.L38:
+			// @loc bind_kahlua.hydro:363
+			if r_s0 <u 1 then
+				// @loc bind_kahlua.hydro:364
+				a0 := r_s2
+				a1 := r_s4
+				addr @t0, _hstr_1213
+				a2 := t0
+				movi @a3, 18446744073709551614
+				invoke _fail2
+				goto .L37
+			end
+			// @loc bind_kahlua.hydro:366
+			a0 := r_s2
+			invoke klua.kahlua_get_host_ctx
+			t0 := r0
+			r_s0 := t0
+			// @loc bind_kahlua.hydro:367
+			if r_s0 == 0 then
+				// @loc bind_kahlua.hydro:368
+				a0 := r_s2
+				a1 := r_s4
+				addr @t0, _hstr_1233
+				a2 := t0
+				movi @a3, 18446744073709551614
+				invoke _fail2
+				goto .L37
+			end
+			// @loc bind_kahlua.hydro:370
+			t0 := r_s0
+			r_s0 := t0
+			// @loc bind_kahlua.hydro:371
+			t0 = mem64[r_s0]
+			if t0 == 0 then
+				goto .L40
+			end
+			t0 = mem64[r_s0 + 8]
+			if t0 ~= 0 then
+				goto .L39
+			end
+			.L40:
+			// @loc bind_kahlua.hydro:372
+			a0 := r_s2
+			a1 := r_s4
+			addr @t0, _hstr_1259
+			a2 := t0
+			movi @a3, 18446744073709551614
+			invoke _fail2
+			goto .L37
+			.L39:
+			// @loc bind_kahlua.hydro:374
+			a0 := r_s2
+			a1 := r_s4
+			invoke _get_str_arg
+			mem64[stack + frame.l5] = r0
+			mem64[stack + frame.l6] = r1
+			// @loc bind_kahlua.hydro:375
+			t0 = 0
+			t1 := t0
+			t0 = mem64[stack + frame.l5]
+			if t0 == t1 then
+				// @loc bind_kahlua.hydro:376
+				a0 := r_s2
+				a1 := r_s4
+				addr @t0, _hstr_1281
+				a2 := t0
+				movi @a3, 18446744073709551614
+				invoke _fail2
+				goto .L37
+			end
+			// @loc bind_kahlua.hydro:379
+			// @loc bind_kahlua.hydro:380
+			addr_stack @t0, frame.l7
+			a0 := t0
+			movi @a1, 65536
+			invoke bb.init_vm
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L41
+			end
+			// @loc bind_kahlua.hydro:381
+			a0 := r_s2
+			a1 := r_s4
+			addr @t0, _hstr_1301
+			a2 := t0
+			movi @a3, 18446744073709551615
+			invoke _fail2
+			goto .L37
+			.L41:
+			// @loc bind_kahlua.hydro:387
+			t0 = 0
+			mem64[stack + frame.l9] = t0
+			// @loc bind_kahlua.hydro:389
+			t0 = mem32[r_s0 + 24]
+			if t0 ~= 0 then
+				// @loc bind_kahlua.hydro:390
+				t0 = mem64[r_s0 + 16]
+				if t0 == 0 then
+					// @loc bind_kahlua.hydro:391
+					addr_stack @t0, frame.l7
+					a0 := t0
+					addr @t0, _hstr_1335
+					a1 := t0
+					invoke bb.push_cstr
+					t0 := r0
+					mem64[stack + frame.l10] = t0
+					// @loc bind_kahlua.hydro:392
+					movi @t0, 18446744073709551614
+					mem64[stack + frame.l9] = t0
+				else
+					// @loc bind_kahlua.hydro:396
+					// @loc bind_kahlua.hydro:397
+					addr_stack @t0, frame.l11
+					a0 := t0
+					t0 = mem64[r_s0 + 8]
+					a1 := t0
+					invoke _outer_snap_detach
+					// @loc bind_kahlua.hydro:401
+					// @loc bind_kahlua.hydro:402
+					addr_stack @t0, frame.l12
+					mem64[stack + frame.e0] = t0
+					t0 = 0
+					t0 <<= 3
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					r_s1 := t0
+					// @loc bind_kahlua.hydro:403
+					.L42:
+					// @loc bind_kahlua.hydro:404
+					t0 = mem64[r_s0 + 8]
+					a0 := t0
+					invoke ev.session_snapshot
+					t0 := r0
+					mem64[stack + frame.l14] = t0
+					// @loc bind_kahlua.hydro:405
+					if t0 ~= 0 then
+						// @loc bind_kahlua.hydro:406
+						addr_stack @t0, frame.l7
+						a0 := t0
+						addr @t0, _hstr_1395
+						a1 := t0
+						invoke bb.push_cstr
+						t0 := r0
+						r_s3 := t0
+						// @loc bind_kahlua.hydro:407
+						t0 = mem64[stack + frame.l14]
+						mem64[stack + frame.l9] = t0
+						// @loc bind_kahlua.hydro:408
+						goto .L43
+					end
+					// @loc bind_kahlua.hydro:410
+					t0 = mem64[r_s0 + 16]
+					a0 := t0
+					a1 := r_s1
+					invoke _tx_savepoint
+					// @loc bind_kahlua.hydro:411
+					t0 = mem64[r_s0 + 8]
+					a0 := t0
+					t0 = mem64[r_s0 + 16]
+					a1 := t0
+					a2 = mem64[stack + frame.l5]
+					a3 = mem64[stack + frame.l6]
+					addr_stack @t0, frame.l7
+					if_abi win64_x64
+						mov [rsp + 32], @t0
+					elseif_arch x86_64
+						mov r8, @t0
+					elseif_arch aarch64
+						mov x4, @t0
+					end
+					invoke ev.run_script
+					t0 := r0
+					mem64[stack + frame.l16] = t0
+					// @loc bind_kahlua.hydro:412
+					addr_stack @t0, frame.l7
+					a0 := t0
+					invoke bb.error
+					t0:32 := r0:32
+					mem64[stack + frame.e0] = t0
+					t0 = 1
+					t0:32 := t0:32
+					t1 := t0
+					t0 = mem64[stack + frame.e0]
+					t0:32 &= t1:32
+					t1 = 0
+					if_arch aarch64
+						cmp @t0, @t1
+						cset @t0:32, ne
+					elseif_arch x86
+						cmp @t0, @t1
+						setne r10b
+						movzx @t0:32, r10b
+					end
+					r_s3 := t0
+					// @loc bind_kahlua.hydro:413
+					t0 = mem64[stack + frame.l16]
+					if t0 ~= 0 then
+						goto .L44
+					end
+					if r_s3 ~= 0 then
+						goto .L44
+					end
+					// @loc bind_kahlua.hydro:414
+					t0 = mem64[r_s0]
+					a0 := t0
+					a1 := r_s1
+					invoke _tx_savepoint_drop
+					// @loc bind_kahlua.hydro:415
+					t0 = 0
+					mem64[stack + frame.l9] = t0
+					// @loc bind_kahlua.hydro:416
+					goto .L43
+					.L44:
+					// @loc bind_kahlua.hydro:418
+					t0 = mem64[r_s0]
+					a0 := t0
+					t0 = mem64[r_s0 + 16]
+					a1 := t0
+					a2 := r_s1
+					invoke _tx_rollback
+					// @loc bind_kahlua.hydro:419
+					t0 = mem64[r_s0 + 8]
+					a0 := t0
+					invoke ev.session_restore
+					t0 := r0
+					mem64[stack + frame.l18] = t0
+					// @loc bind_kahlua.hydro:420
+					if r_s3 ~= 0 then
+						goto .L45
+					end
+					// @loc bind_kahlua.hydro:421
+					t0 = mem64[stack + frame.l16]
+					mem64[stack + frame.l9] = t0
+					// @loc bind_kahlua.hydro:422
+					goto .L43
+					.L45:
+					// @loc bind_kahlua.hydro:424
+					addr_stack @t0, frame.l7
+					a0 := t0
+					invoke _grow_bb_double
+					t0 := r0
+					if t0 ~= 0 then
+						goto .L46
+					end
+					// @loc bind_kahlua.hydro:425
+					addr_stack @t0, frame.l7
+					a0 := t0
+					addr @t0, _hstr_1493
+					a1 := t0
+					invoke bb.push_cstr
+					t0 := r0
+					r_s3 := t0
+					// @loc bind_kahlua.hydro:426
+					movi @t0, 18446744073709551615
+					mem64[stack + frame.l9] = t0
+					// @loc bind_kahlua.hydro:427
+					goto .L43
+					.L46:
+					goto .L42
+					.L43:
+					// @loc bind_kahlua.hydro:399
+					addr_stack @t0, frame.l11
+					a0 := t0
+					t0 = mem64[r_s0 + 8]
+					a1 := t0
+					invoke _outer_snap_restore
+				end
+			else
+				// @loc bind_kahlua.hydro:432
+				// @loc bind_kahlua.hydro:433
+				addr_stack @t0, frame.l20
+				r_s1 := t0
+				// @loc bind_kahlua.hydro:434
+				.L47:
+				// @loc bind_kahlua.hydro:435
+				t0 = mem64[r_s0 + 8]
+				a0 := t0
+				invoke ev.session_snapshot
+				t0 := r0
+				mem64[stack + frame.l22] = t0
+				// @loc bind_kahlua.hydro:436
+				if t0 ~= 0 then
+					// @loc bind_kahlua.hydro:437
+					addr_stack @t0, frame.l7
+					a0 := t0
+					addr @t0, _hstr_1534
+					a1 := t0
+					invoke bb.push_cstr
+					t0 := r0
+					r_s3 := t0
+					// @loc bind_kahlua.hydro:438
+					t0 = mem64[stack + frame.l22]
+					mem64[stack + frame.l9] = t0
+					// @loc bind_kahlua.hydro:439
+					goto .L48
+				end
+				// @loc bind_kahlua.hydro:441
+				t0 = mem64[r_s0]
+				a0 := t0
+				a1 := r_s1
+				movi @a2, 18446744073709551615
+				invoke store.tx_begin
+				t0 := r0
+				mem64[stack + frame.l24] = t0
+				// @loc bind_kahlua.hydro:442
+				if t0 ~= 0 then
+					// @loc bind_kahlua.hydro:443
+					t0 = mem64[r_s0 + 8]
+					a0 := t0
+					invoke ev.session_restore
+					t0 := r0
+					mem64[stack + frame.l25] = t0
+					// @loc bind_kahlua.hydro:444
+					addr_stack @t0, frame.l7
+					a0 := t0
+					addr @t0, _hstr_1568
+					a1 := t0
+					invoke bb.push_cstr
+					t0 := r0
+					r_s3 := t0
+					// @loc bind_kahlua.hydro:445
+					t0 = mem64[stack + frame.l24]
+					mem64[stack + frame.l9] = t0
+					// @loc bind_kahlua.hydro:446
+					goto .L48
+				end
+				// @loc bind_kahlua.hydro:448
+				t0 = mem64[r_s0 + 8]
+				a0 := t0
+				a1 := r_s1
+				a2 = mem64[stack + frame.l5]
+				a3 = mem64[stack + frame.l6]
+				addr_stack @t0, frame.l7
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
+				end
+				invoke ev.run_script
+				t0 := r0
+				mem64[stack + frame.l27] = t0
+				// @loc bind_kahlua.hydro:449
+				addr_stack @t0, frame.l7
+				a0 := t0
+				invoke bb.error
+				t0:32 := r0:32
+				mem64[stack + frame.e0] = t0
+				t0 = 1
+				t0:32 := t0:32
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				t0:32 &= t1:32
+				t1 = 0
+				if_arch aarch64
+					cmp @t0, @t1
+					cset @t0:32, ne
+				elseif_arch x86
+					cmp @t0, @t1
+					setne r10b
+					movzx @t0:32, r10b
+				end
+				r_s3 := t0
+				// @loc bind_kahlua.hydro:450
+				t0 = mem64[stack + frame.l27]
+				if t0 ~= 0 then
+					goto .L50
+				end
+				if r_s3 == 0 then
+					goto .L49
+				end
+				.L50:
+				// @loc bind_kahlua.hydro:451
+				t0 = mem64[r_s0]
+				a0 := t0
+				a1 := r_s1
+				invoke store.tx_abort
+				// @loc bind_kahlua.hydro:452
+				t0 = mem64[r_s0 + 8]
+				a0 := t0
+				invoke ev.session_restore
+				t0 := r0
+				mem64[stack + frame.l29] = t0
+				// @loc bind_kahlua.hydro:453
+				if r_s3 ~= 0 then
+					goto .L51
+				end
+				// @loc bind_kahlua.hydro:454
+				t0 = mem64[stack + frame.l27]
+				mem64[stack + frame.l9] = t0
+				// @loc bind_kahlua.hydro:455
+				goto .L48
+				.L51:
+				// @loc bind_kahlua.hydro:457
+				addr_stack @t0, frame.l7
+				a0 := t0
+				invoke _grow_bb_double
+				t0 := r0
+				if t0 ~= 0 then
+					goto .L52
+				end
+				// @loc bind_kahlua.hydro:458
+				addr_stack @t0, frame.l7
+				a0 := t0
+				addr @t0, _hstr_1645
+				a1 := t0
+				invoke bb.push_cstr
+				t0 := r0
+				r_s3 := t0
+				// @loc bind_kahlua.hydro:459
+				movi @t0, 18446744073709551615
+				mem64[stack + frame.l9] = t0
+				// @loc bind_kahlua.hydro:460
+				goto .L48
+				.L52:
+				goto .L53
+				.L49:
+				// @loc bind_kahlua.hydro:463
+				t0 = mem64[r_s0]
+				a0 := t0
+				a1 := r_s1
+				invoke store.tx_commit
+				mem64[stack + frame.l31] = r0
+				mem64[stack + frame.l32] = r1
+				// @loc bind_kahlua.hydro:464
+				t0 := r1
+				if t0 ~= 0 then
+					// @loc bind_kahlua.hydro:465
+					t0 = mem64[r_s0]
+					a0 := t0
+					a1 := r_s1
+					invoke store.tx_abort
+					// @loc bind_kahlua.hydro:466
+					t0 = mem64[r_s0 + 8]
+					a0 := t0
+					invoke ev.session_restore
+					t0 := r0
+					mem64[stack + frame.l33] = t0
+					// @loc bind_kahlua.hydro:467
+					addr_stack @t0, frame.l7
+					a0 := t0
+					invoke bb.reset
+					// @loc bind_kahlua.hydro:468
+					r_s3 = 0
+					// @loc bind_kahlua.hydro:469
+					t0 = mem64[stack + frame.l32]
+					movi @t1, 18446744073709551611
+					if t0 == t1 then
+						// @loc bind_kahlua.hydro:470
+						addr_stack @t0, frame.l7
+						a0 := t0
+						addr @t0, _hstr_1702
+						a1 := t0
+						invoke bb.push_cstr
+						t0 := r0
+						r_s3 := t0
+					else
+						// @loc bind_kahlua.hydro:472
+						addr_stack @t0, frame.l7
+						a0 := t0
+						addr @t0, _hstr_1712
+						a1 := t0
+						invoke bb.push_cstr
+						t0 := r0
+						r_s3 := t0
+					end
+					// @loc bind_kahlua.hydro:474
+					t0 = mem64[stack + frame.l32]
+					mem64[stack + frame.l9] = t0
+					// @loc bind_kahlua.hydro:475
+					goto .L48
+				end
+				// @loc bind_kahlua.hydro:477
+				t0 = mem64[stack + frame.l31]
+				a0 := t0
+				invoke ev.session_mark_committed
+				// @loc bind_kahlua.hydro:478
+				t0 = mem64[r_s0 + 8]
+				r_s3 := t0
+				// @loc bind_kahlua.hydro:479
+				t0 = 0
+				mem32[r_s3 + 80] = t0
+				// @loc bind_kahlua.hydro:480
+				t0 = 0
+				mem64[stack + frame.l9] = t0
+				// @loc bind_kahlua.hydro:481
+				goto .L48
+				.L53:
+				goto .L47
+				.L48:
+			end
+			// @loc bind_kahlua.hydro:486
+			a0 := r_s2
+			a1 := r_s4
+			addr_stack @t0, frame.l7
+			a2 := t0
+			invoke _emit_bb_str
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L54
+			end
+			// @loc bind_kahlua.hydro:487
+			movi @t0, 18446744073709551615
+			r0 := t0
+			mem64[stack + frame.dr0] = r0
+			// @loc bind_kahlua.hydro:384
+			addr_stack @t0, frame.l7
+			a0 := t0
+			invoke bb.destroy_vm
+			t0 := r0
+			mem64[stack + frame.l8] = t0
+			r0 = mem64[stack + frame.dr0]
+			goto .L37
+			.L54:
+			// @loc bind_kahlua.hydro:489
+			t0 := r_s4
+			t0:32 += 1
+			mem64[stack + frame.e0] = t0
 			t0 := r_s2
+			t0 += 136
+			mem64[stack + frame.e1] = t0
+			t0 = mem32[t0]
+			t1 = mem64[stack + frame.e0]
+			if t0 <u t1 then
+				t0 = mem64[stack + frame.e1]
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				mem32[t1] = t0
+			end
+			.L55:
+			// @loc bind_kahlua.hydro:490
+			a0 := r_s2
+			t0 := r_s4
 			t0:32 += 1
 			a1 := t0
 			a2 = mem64[stack + frame.l9]
 			invoke _set_slot_int
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L36
+				goto .L56
 			end
-			// @loc bind_kahlua.hydro:293
+			// @loc bind_kahlua.hydro:491
 			movi @t0, 18446744073709551615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc bind_kahlua.hydro:235
+			// @loc bind_kahlua.hydro:384
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke bb.destroy_vm
 			t0 := r0
 			mem64[stack + frame.l8] = t0
 			r0 = mem64[stack + frame.dr0]
-			goto .L29
-			.L36:
-			// @loc bind_kahlua.hydro:295
+			goto .L37
+			.L56:
+			// @loc bind_kahlua.hydro:493
 			r0 = 2
 			mem64[stack + frame.dr0] = r0
-			// @loc bind_kahlua.hydro:235
+			// @loc bind_kahlua.hydro:384
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke bb.destroy_vm
 			t0 := r0
 			mem64[stack + frame.l8] = t0
 			r0 = mem64[stack + frame.dr0]
-			goto .L29
+			goto .L37
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke bb.destroy_vm
 			t0 := r0
 			mem64[stack + frame.l8] = t0
-			.L29:
+			.L37:
 		end
 		ret
 	end
 
-// @hydro-local _native_observe kvm *u8 bind_kahlua.hydro 299 1 0 0 8 7
-// @hydro-local _native_observe base u32 bind_kahlua.hydro 299 1 2 0 4 7
-// @hydro-local _native_observe is_lint u64 bind_kahlua.hydro 299 1 3 0 8 7
-// @hydro-local _native_observe ctx_raw *u8 bind_kahlua.hydro 303 1 1 0 8 6
-// @hydro-local _native_observe ctx *RegiHostCtx bind_kahlua.hydro 310 1 4 0 8 6
-// @hydro-local _native_observe outb bb.ByteBuf bind_kahlua.hydro 318 0 0 56 32 2
-// @hydro-local _native_observe _d bool bind_kahlua.hydro 326 0 0 16 1 2
-// @hydro-local _native_observe rev *u8 bind_kahlua.hydro 329 1 1 0 8 6
-// @hydro-local _native_observe _r bool bind_kahlua.hydro 331 0 0 24 1 2
-// @hydro-local _native_observe orc i64 bind_kahlua.hydro 333 0 0 32 8 2
-// @hydro-local _native_observe _r bool bind_kahlua.hydro 349 0 0 40 1 2
-// @hydro-local _native_observe _r bool bind_kahlua.hydro 351 0 0 48 1 2
-// @loc bind_kahlua.hydro:299
+// @hydro-local _native_observe kvm *u8 bind_kahlua.hydro 497 1 0 0 8 7
+// @hydro-local _native_observe base u32 bind_kahlua.hydro 497 1 2 0 4 7
+// @hydro-local _native_observe is_lint u64 bind_kahlua.hydro 497 1 3 0 8 7
+// @hydro-local _native_observe ctx_raw *u8 bind_kahlua.hydro 501 1 1 0 8 6
+// @hydro-local _native_observe ctx *RegiHostCtx bind_kahlua.hydro 508 1 4 0 8 6
+// @hydro-local _native_observe outb bb.ByteBuf bind_kahlua.hydro 516 0 0 56 32 2
+// @hydro-local _native_observe _d bool bind_kahlua.hydro 524 0 0 16 1 2
+// @hydro-local _native_observe rev *u8 bind_kahlua.hydro 527 1 1 0 8 6
+// @hydro-local _native_observe _r bool bind_kahlua.hydro 529 0 0 24 1 2
+// @hydro-local _native_observe orc i64 bind_kahlua.hydro 531 0 0 32 8 2
+// @hydro-local _native_observe _r bool bind_kahlua.hydro 547 0 0 40 1 2
+// @hydro-local _native_observe _r bool bind_kahlua.hydro 549 0 0 48 1 2
+// @loc bind_kahlua.hydro:497
 align 4
 _native_observe:
 	do
@@ -1427,127 +2095,127 @@ _native_observe:
 			r_s0 := a0
 			r_s2:32 := a1:32
 			r_s3 := a2
-			// @loc bind_kahlua.hydro:300
+			// @loc bind_kahlua.hydro:498
 			a0 := r_s0
 			a1 := r_s2
 			a2 = 1
 			invoke _has_slots
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L38
+				goto .L58
 			end
-			// @loc bind_kahlua.hydro:301
+			// @loc bind_kahlua.hydro:499
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L37
-			.L38:
-			// @loc bind_kahlua.hydro:303
+			goto .L57
+			.L58:
+			// @loc bind_kahlua.hydro:501
 			a0 := r_s0
 			invoke klua.kahlua_get_host_ctx
 			t0 := r0
 			r_s1 := t0
-			// @loc bind_kahlua.hydro:304
+			// @loc bind_kahlua.hydro:502
 			if r_s1 == 0 then
-				// @loc bind_kahlua.hydro:305
+				// @loc bind_kahlua.hydro:503
 				a0 := r_s0
 				a1 := r_s2
-				addr @t0, _hstr_1147
+				addr @t0, _hstr_1814
 				a2 := t0
 				invoke _set_slot_cstr
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L39
+					goto .L59
 				end
-				// @loc bind_kahlua.hydro:306
+				// @loc bind_kahlua.hydro:504
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L37
-				.L39:
-				// @loc bind_kahlua.hydro:308
+				goto .L57
+				.L59:
+				// @loc bind_kahlua.hydro:506
 				r0 = 1
-				goto .L37
+				goto .L57
 			end
-			// @loc bind_kahlua.hydro:310
+			// @loc bind_kahlua.hydro:508
 			t0 := r_s1
 			r_s4 := t0
-			// @loc bind_kahlua.hydro:311
+			// @loc bind_kahlua.hydro:509
 			t0 = mem64[r_s4]
 			if t0 == 0 then
-				// @loc bind_kahlua.hydro:312
+				// @loc bind_kahlua.hydro:510
 				a0 := r_s0
 				a1 := r_s2
-				addr @t0, _hstr_1173
+				addr @t0, _hstr_1840
 				a2 := t0
 				invoke _set_slot_cstr
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L40
+					goto .L60
 				end
-				// @loc bind_kahlua.hydro:313
+				// @loc bind_kahlua.hydro:511
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L37
-				.L40:
-				// @loc bind_kahlua.hydro:315
+				goto .L57
+				.L60:
+				// @loc bind_kahlua.hydro:513
 				r0 = 1
-				goto .L37
+				goto .L57
 			end
-			// @loc bind_kahlua.hydro:318
-			// @loc bind_kahlua.hydro:319
+			// @loc bind_kahlua.hydro:516
+			// @loc bind_kahlua.hydro:517
 			addr_stack @t0, frame.l5
 			a0 := t0
 			a1 = 4096
 			invoke bb.init_vm
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L41
+				goto .L61
 			end
-			// @loc bind_kahlua.hydro:320
+			// @loc bind_kahlua.hydro:518
 			a0 := r_s0
 			a1 := r_s2
-			addr @t0, _hstr_1198
+			addr @t0, _hstr_1865
 			a2 := t0
 			invoke _set_slot_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L42
+				goto .L62
 			end
-			// @loc bind_kahlua.hydro:321
+			// @loc bind_kahlua.hydro:519
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L37
-			.L42:
-			// @loc bind_kahlua.hydro:323
+			goto .L57
+			.L62:
+			// @loc bind_kahlua.hydro:521
 			r0 = 1
-			goto .L37
-			.L41:
-			// @loc bind_kahlua.hydro:329
+			goto .L57
+			.L61:
+			// @loc bind_kahlua.hydro:527
 			t0 = mem64[r_s4]
 			a0 := t0
 			invoke store.head_acquire
 			t0 := r0
 			r_s1 := t0
-			// @loc bind_kahlua.hydro:330
+			// @loc bind_kahlua.hydro:528
 			if r_s1 == 0 then
-				// @loc bind_kahlua.hydro:331
+				// @loc bind_kahlua.hydro:529
 				addr_stack @t0, frame.l5
 				a0 := t0
-				addr @t0, _hstr_1235
+				addr @t0, _hstr_1902
 				a1 := t0
 				invoke bb.push_cstr
 				t0 := r0
 				mem64[stack + frame.l8] = t0
 			else
-				// @loc bind_kahlua.hydro:333
+				// @loc bind_kahlua.hydro:531
 				t0 = 0
 				mem64[stack + frame.l9] = t0
-				// @loc bind_kahlua.hydro:334
-				.L43:
-				// @loc bind_kahlua.hydro:335
+				// @loc bind_kahlua.hydro:532
+				.L63:
+				// @loc bind_kahlua.hydro:533
 				addr_stack @t0, frame.l5
 				a0 := t0
 				invoke bb.reset
-				// @loc bind_kahlua.hydro:336
+				// @loc bind_kahlua.hydro:534
 				t0 := r_s1
 				a0 := t0
 				addr_stack @t0, frame.l5
@@ -1556,67 +2224,67 @@ _native_observe:
 				invoke ev.observe_revision
 				t0 := r0
 				mem64[stack + frame.l9] = t0
-				// @loc bind_kahlua.hydro:337
+				// @loc bind_kahlua.hydro:535
 				movi @t1, 18446744073709551609
 				if t0 == t1 then
-					goto .L45
+					goto .L65
 				end
 				addr_stack @t0, frame.l5
 				a0 := t0
 				invoke bb.error
 				t0:32 := r0:32
 				if t0 ~= 0 then
-					goto .L45
+					goto .L65
 				end
-				// @loc bind_kahlua.hydro:338
-				goto .L44
-				.L45:
-				// @loc bind_kahlua.hydro:340
+				// @loc bind_kahlua.hydro:536
+				goto .L64
+				.L65:
+				// @loc bind_kahlua.hydro:538
 				addr_stack @t0, frame.l5
 				a0 := t0
 				invoke _grow_bb_double
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L46
+					goto .L66
 				end
-				// @loc bind_kahlua.hydro:341
+				// @loc bind_kahlua.hydro:539
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.l9] = t0
-				// @loc bind_kahlua.hydro:342
-				goto .L44
-				.L46:
-				goto .L43
-				.L44:
-				// @loc bind_kahlua.hydro:345
+				// @loc bind_kahlua.hydro:540
+				goto .L64
+				.L66:
+				goto .L63
+				.L64:
+				// @loc bind_kahlua.hydro:543
 				t0 = mem64[r_s4]
 				a0 := t0
 				t0 := r_s1
 				a1 := t0
 				invoke store.revision_release
-				// @loc bind_kahlua.hydro:346
+				// @loc bind_kahlua.hydro:544
 				t0 = mem64[stack + frame.l9]
 				if t0 ~= 0 then
-					// @loc bind_kahlua.hydro:347
+					// @loc bind_kahlua.hydro:545
 					addr_stack @t0, frame.l5
 					a0 := t0
 					invoke bb.reset
-					// @loc bind_kahlua.hydro:348
+					// @loc bind_kahlua.hydro:546
 					t0 = mem64[stack + frame.l9]
 					movi @t1, 18446744073709551615
 					if t0 == t1 then
-						// @loc bind_kahlua.hydro:349
+						// @loc bind_kahlua.hydro:547
 						addr_stack @t0, frame.l5
 						a0 := t0
-						addr @t0, _hstr_1326
+						addr @t0, _hstr_1993
 						a1 := t0
 						invoke bb.push_cstr
 						t0 := r0
 						mem64[stack + frame.l10] = t0
 					else
-						// @loc bind_kahlua.hydro:351
+						// @loc bind_kahlua.hydro:549
 						addr_stack @t0, frame.l5
 						a0 := t0
-						addr @t0, _hstr_1336
+						addr @t0, _hstr_2003
 						a1 := t0
 						invoke bb.push_cstr
 						t0 := r0
@@ -1624,7 +2292,7 @@ _native_observe:
 					end
 				end
 			end
-			// @loc bind_kahlua.hydro:356
+			// @loc bind_kahlua.hydro:554
 			a0 := r_s0
 			a1 := r_s2
 			addr_stack @t0, frame.l5
@@ -1632,54 +2300,54 @@ _native_observe:
 			invoke _emit_bb_str
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L47
+				goto .L67
 			end
-			// @loc bind_kahlua.hydro:357
+			// @loc bind_kahlua.hydro:555
 			movi @t0, 18446744073709551615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc bind_kahlua.hydro:326
+			// @loc bind_kahlua.hydro:524
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke bb.destroy_vm
 			t0 := r0
 			mem64[stack + frame.l6] = t0
 			r0 = mem64[stack + frame.dr0]
-			goto .L37
-			.L47:
-			// @loc bind_kahlua.hydro:359
+			goto .L57
+			.L67:
+			// @loc bind_kahlua.hydro:557
 			r0 = 1
 			mem64[stack + frame.dr0] = r0
-			// @loc bind_kahlua.hydro:326
+			// @loc bind_kahlua.hydro:524
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke bb.destroy_vm
 			t0 := r0
 			mem64[stack + frame.l6] = t0
 			r0 = mem64[stack + frame.dr0]
-			goto .L37
+			goto .L57
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke bb.destroy_vm
 			t0 := r0
 			mem64[stack + frame.l6] = t0
-			.L37:
+			.L57:
 		end
 		ret
 	end
 
-// @hydro-local _native_project_hash kvm *u8 bind_kahlua.hydro 363 1 0 0 8 7
-// @hydro-local _native_project_hash base u32 bind_kahlua.hydro 363 1 1 0 4 7
-// @hydro-local _native_project_hash nargs u32 bind_kahlua.hydro 363 1 2 0 4 7
-// @hydro-local _native_project_hash ctx_raw *u8 bind_kahlua.hydro 373 1 2 0 8 6
-// @hydro-local _native_project_hash ctx *RegiHostCtx bind_kahlua.hydro 380 1 2 0 8 6
-// @hydro-local _native_project_hash tp const*u8 bind_kahlua.hydro 387 1 4 0 8 6
-// @hydro-local _native_project_hash tl u64 bind_kahlua.hydro 387 0 0 16 8 2
-// @hydro-local _native_project_hash hashbuf [64]u8 bind_kahlua.hydro 395 0 0 40 64 2
-// @hydro-local _native_project_hash hptr *u8 bind_kahlua.hydro 396 0 0 24 8 2
-// @hydro-local _native_project_hash rev *u8 bind_kahlua.hydro 397 1 3 0 8 6
-// @hydro-local _native_project_hash rc i64 bind_kahlua.hydro 404 0 0 32 8 2
-// @loc bind_kahlua.hydro:363
+// @hydro-local _native_project_hash kvm *u8 bind_kahlua.hydro 561 1 0 0 8 7
+// @hydro-local _native_project_hash base u32 bind_kahlua.hydro 561 1 1 0 4 7
+// @hydro-local _native_project_hash nargs u32 bind_kahlua.hydro 561 1 2 0 4 7
+// @hydro-local _native_project_hash ctx_raw *u8 bind_kahlua.hydro 571 1 2 0 8 6
+// @hydro-local _native_project_hash ctx *RegiHostCtx bind_kahlua.hydro 578 1 2 0 8 6
+// @hydro-local _native_project_hash tp const*u8 bind_kahlua.hydro 585 1 4 0 8 6
+// @hydro-local _native_project_hash tl u64 bind_kahlua.hydro 585 0 0 16 8 2
+// @hydro-local _native_project_hash hashbuf [64]u8 bind_kahlua.hydro 593 0 0 40 64 2
+// @hydro-local _native_project_hash hptr *u8 bind_kahlua.hydro 594 0 0 24 8 2
+// @hydro-local _native_project_hash rev *u8 bind_kahlua.hydro 595 1 3 0 8 6
+// @hydro-local _native_project_hash rc i64 bind_kahlua.hydro 602 0 0 32 8 2
+// @loc bind_kahlua.hydro:561
 align 4
 _native_project_hash:
 	do
@@ -1691,11 +2359,11 @@ _native_project_hash:
 			r_s0 := a0
 			r_s1:32 := a1:32
 			r_s2:32 := a2:32
-			// @loc bind_kahlua.hydro:364
+			// @loc bind_kahlua.hydro:562
 			t0 = 1
 			if t0 == 0 then
 				t0 = 1
-				goto .L50
+				goto .L70
 			end
 			t0 := r_s1
 			mem64[stack + frame.e1] = t0
@@ -1708,7 +2376,7 @@ _native_project_hash:
 			movi @t1, 4294967295
 			if t0 >u t1 then
 				t0 = 0
-				goto .L50
+				goto .L70
 			end
 			a0 := r_s0
 			t0 = mem64[stack + frame.e0]
@@ -1725,117 +2393,117 @@ _native_project_hash:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L50:
+			.L70:
 			if t0 ~= 0 then
-				goto .L49
+				goto .L69
 			end
-			// @loc bind_kahlua.hydro:365
+			// @loc bind_kahlua.hydro:563
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L48
-			.L49:
-			// @loc bind_kahlua.hydro:367
+			goto .L68
+			.L69:
+			// @loc bind_kahlua.hydro:565
 			if r_s2 <u 1 then
-				// @loc bind_kahlua.hydro:368
+				// @loc bind_kahlua.hydro:566
 				a0 := r_s0
 				a1 := r_s1
-				addr @t0, _hstr_1382
+				addr @t0, _hstr_2049
 				a2 := t0
 				invoke _set_slot_cstr
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L51
+					goto .L71
 				end
-				// @loc bind_kahlua.hydro:369
+				// @loc bind_kahlua.hydro:567
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L48
-				.L51:
-				// @loc bind_kahlua.hydro:371
+				goto .L68
+				.L71:
+				// @loc bind_kahlua.hydro:569
 				r0 = 1
-				goto .L48
+				goto .L68
 			end
-			// @loc bind_kahlua.hydro:373
+			// @loc bind_kahlua.hydro:571
 			a0 := r_s0
 			invoke klua.kahlua_get_host_ctx
 			t0 := r0
 			r_s2 := t0
-			// @loc bind_kahlua.hydro:374
+			// @loc bind_kahlua.hydro:572
 			if r_s2 == 0 then
-				// @loc bind_kahlua.hydro:375
+				// @loc bind_kahlua.hydro:573
 				a0 := r_s0
 				a1 := r_s1
-				addr @t0, _hstr_1407
+				addr @t0, _hstr_2074
 				a2 := t0
 				invoke _set_slot_cstr
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L52
+					goto .L72
 				end
-				// @loc bind_kahlua.hydro:376
+				// @loc bind_kahlua.hydro:574
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L48
-				.L52:
-				// @loc bind_kahlua.hydro:378
+				goto .L68
+				.L72:
+				// @loc bind_kahlua.hydro:576
 				r0 = 1
-				goto .L48
+				goto .L68
 			end
-			// @loc bind_kahlua.hydro:380
+			// @loc bind_kahlua.hydro:578
 			t0 := r_s2
 			r_s2 := t0
-			// @loc bind_kahlua.hydro:381
+			// @loc bind_kahlua.hydro:579
 			t0 = mem64[r_s2]
 			if t0 == 0 then
-				// @loc bind_kahlua.hydro:382
+				// @loc bind_kahlua.hydro:580
 				a0 := r_s0
 				a1 := r_s1
-				addr @t0, _hstr_1433
+				addr @t0, _hstr_2100
 				a2 := t0
 				invoke _set_slot_cstr
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L53
+					goto .L73
 				end
-				// @loc bind_kahlua.hydro:383
+				// @loc bind_kahlua.hydro:581
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L48
-				.L53:
-				// @loc bind_kahlua.hydro:385
+				goto .L68
+				.L73:
+				// @loc bind_kahlua.hydro:583
 				r0 = 1
-				goto .L48
+				goto .L68
 			end
-			// @loc bind_kahlua.hydro:387
+			// @loc bind_kahlua.hydro:585
 			a0 := r_s0
 			a1 := r_s1
 			invoke _get_str_arg
 			r_s4 := r0
 			mem64[stack + frame.l6] = r1
-			// @loc bind_kahlua.hydro:388
+			// @loc bind_kahlua.hydro:586
 			t0 = 0
 			if r_s4 == t0 then
-				// @loc bind_kahlua.hydro:389
+				// @loc bind_kahlua.hydro:587
 				a0 := r_s0
 				a1 := r_s1
-				addr @t0, _hstr_1460
+				addr @t0, _hstr_2127
 				a2 := t0
 				invoke _set_slot_cstr
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L54
+					goto .L74
 				end
-				// @loc bind_kahlua.hydro:390
+				// @loc bind_kahlua.hydro:588
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L48
-				.L54:
-				// @loc bind_kahlua.hydro:392
+				goto .L68
+				.L74:
+				// @loc bind_kahlua.hydro:590
 				r0 = 1
-				goto .L48
+				goto .L68
 			end
-			// @loc bind_kahlua.hydro:395
-			// @loc bind_kahlua.hydro:396
+			// @loc bind_kahlua.hydro:593
+			// @loc bind_kahlua.hydro:594
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1844,46 +2512,46 @@ _native_project_hash:
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s2 + 32]
 			if t0 == 0 then
-				goto .L56
+				goto .L76
 			end
 			t0 = mem64[r_s2 + 40]
 			if t0 <u 64 then
-				goto .L56
+				goto .L76
 			end
 			t0 = mem64[r_s2 + 32]
-			goto .L55
-			.L56:
+			goto .L75
+			.L76:
 			t0 = mem64[stack + frame.e0]
-			.L55:
+			.L75:
 			mem64[stack + frame.l8] = t0
-			// @loc bind_kahlua.hydro:397
+			// @loc bind_kahlua.hydro:595
 			t0 = mem64[r_s2]
 			a0 := t0
 			invoke store.head_acquire
 			t0 := r0
 			r_s3 := t0
-			// @loc bind_kahlua.hydro:398
+			// @loc bind_kahlua.hydro:596
 			if r_s3 == 0 then
-				// @loc bind_kahlua.hydro:399
+				// @loc bind_kahlua.hydro:597
 				a0 := r_s0
 				a1 := r_s1
-				addr @t0, _hstr_1500
+				addr @t0, _hstr_2167
 				a2 := t0
 				invoke _set_slot_cstr
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L57
+					goto .L77
 				end
-				// @loc bind_kahlua.hydro:400
+				// @loc bind_kahlua.hydro:598
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L48
-				.L57:
-				// @loc bind_kahlua.hydro:402
+				goto .L68
+				.L77:
+				// @loc bind_kahlua.hydro:600
 				r0 = 1
-				goto .L48
+				goto .L68
 			end
-			// @loc bind_kahlua.hydro:404
+			// @loc bind_kahlua.hydro:602
 			t0 := r_s3
 			a0 := t0
 			a1 := r_s4
@@ -1892,35 +2560,35 @@ _native_project_hash:
 			invoke proj.project_hash
 			t0 := r0
 			mem64[stack + frame.l10] = t0
-			// @loc bind_kahlua.hydro:405
+			// @loc bind_kahlua.hydro:603
 			t0 = mem64[r_s2]
 			a0 := t0
 			t0 := r_s3
 			a1 := t0
 			invoke store.revision_release
-			// @loc bind_kahlua.hydro:406
+			// @loc bind_kahlua.hydro:604
 			t0 = mem64[stack + frame.l10]
 			if t0 ~= 0 then
-				// @loc bind_kahlua.hydro:407
+				// @loc bind_kahlua.hydro:605
 				a0 := r_s0
 				a1 := r_s1
-				addr @t0, _hstr_1541
+				addr @t0, _hstr_2208
 				a2 := t0
 				invoke _set_slot_cstr
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L58
+					goto .L78
 				end
-				// @loc bind_kahlua.hydro:408
+				// @loc bind_kahlua.hydro:606
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L48
-				.L58:
-				// @loc bind_kahlua.hydro:410
+				goto .L68
+				.L78:
+				// @loc bind_kahlua.hydro:608
 				r0 = 1
-				goto .L48
+				goto .L68
 			end
-			// @loc bind_kahlua.hydro:412
+			// @loc bind_kahlua.hydro:610
 			a0 := r_s0
 			a1 := r_s1
 			t0 = mem64[stack + frame.l8]
@@ -1929,38 +2597,38 @@ _native_project_hash:
 			invoke _set_slot_bytes
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L59
+				goto .L79
 			end
-			// @loc bind_kahlua.hydro:413
+			// @loc bind_kahlua.hydro:611
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L48
-			.L59:
-			// @loc bind_kahlua.hydro:415
+			goto .L68
+			.L79:
+			// @loc bind_kahlua.hydro:613
 			r0 = 1
-			.L48:
+			.L68:
 		end
 		ret
 	end
 
-// @hydro-local _native_project_open kvm *u8 bind_kahlua.hydro 419 1 0 0 8 7
-// @hydro-local _native_project_open base u32 bind_kahlua.hydro 419 1 1 0 4 7
-// @hydro-local _native_project_open nargs u32 bind_kahlua.hydro 419 1 2 0 4 7
-// @hydro-local _native_project_open ctx_raw *u8 bind_kahlua.hydro 426 1 3 0 8 6
-// @hydro-local _native_project_open ctx *RegiHostCtx bind_kahlua.hydro 430 0 0 32 8 2
-// @hydro-local _native_project_open tp const*u8 bind_kahlua.hydro 434 1 3 0 8 6
-// @hydro-local _native_project_open tl u64 bind_kahlua.hydro 434 0 0 40 8 2
-// @hydro-local _native_project_open fmt u32 bind_kahlua.hydro 438 1 4 0 4 6
-// @hydro-local _native_project_open fslot *u8 bind_kahlua.hydro 440 1 2 0 8 6
-// @hydro-local _native_project_open fv i64 bind_kahlua.hydro 447 0 0 48 8 2
-// @hydro-local _native_project_open outb bb.ByteBuf bind_kahlua.hydro 454 0 0 80 32 2
-// @hydro-local _native_project_open _d bool bind_kahlua.hydro 459 0 0 56 1 2
-// @hydro-local _native_project_open hashbuf [64]u8 bind_kahlua.hydro 462 0 0 112 64 2
-// @hydro-local _native_project_open hptr *u8 bind_kahlua.hydro 463 0 0 64 8 2
-// @hydro-local _native_project_open rev *u8 bind_kahlua.hydro 464 1 2 0 8 6
-// @hydro-local _native_project_open rc i64 bind_kahlua.hydro 469 0 0 72 8 2
-// @hydro-local _native_project_open od proj.ProjectOpenDesc bind_kahlua.hydro 472 0 0 176 48 2
-// @loc bind_kahlua.hydro:419
+// @hydro-local _native_project_open kvm *u8 bind_kahlua.hydro 617 1 0 0 8 7
+// @hydro-local _native_project_open base u32 bind_kahlua.hydro 617 1 1 0 4 7
+// @hydro-local _native_project_open nargs u32 bind_kahlua.hydro 617 1 2 0 4 7
+// @hydro-local _native_project_open ctx_raw *u8 bind_kahlua.hydro 624 1 3 0 8 6
+// @hydro-local _native_project_open ctx *RegiHostCtx bind_kahlua.hydro 628 0 0 32 8 2
+// @hydro-local _native_project_open tp const*u8 bind_kahlua.hydro 632 1 3 0 8 6
+// @hydro-local _native_project_open tl u64 bind_kahlua.hydro 632 0 0 40 8 2
+// @hydro-local _native_project_open fmt u32 bind_kahlua.hydro 636 1 4 0 4 6
+// @hydro-local _native_project_open fslot *u8 bind_kahlua.hydro 638 1 2 0 8 6
+// @hydro-local _native_project_open fv i64 bind_kahlua.hydro 645 0 0 48 8 2
+// @hydro-local _native_project_open outb bb.ByteBuf bind_kahlua.hydro 652 0 0 80 32 2
+// @hydro-local _native_project_open _d bool bind_kahlua.hydro 657 0 0 56 1 2
+// @hydro-local _native_project_open hashbuf [64]u8 bind_kahlua.hydro 660 0 0 112 64 2
+// @hydro-local _native_project_open hptr *u8 bind_kahlua.hydro 661 0 0 64 8 2
+// @hydro-local _native_project_open rev *u8 bind_kahlua.hydro 662 1 2 0 8 6
+// @hydro-local _native_project_open rc i64 bind_kahlua.hydro 667 0 0 72 8 2
+// @hydro-local _native_project_open od proj.ProjectOpenDesc bind_kahlua.hydro 670 0 0 176 48 2
+// @loc bind_kahlua.hydro:617
 align 4
 _native_project_open:
 	do
@@ -1972,81 +2640,81 @@ _native_project_open:
 			r_s0 := a0
 			r_s1:32 := a1:32
 			r_s2:32 := a2:32
-			// @loc bind_kahlua.hydro:420
+			// @loc bind_kahlua.hydro:618
 			a0 := r_s0
 			a1 := r_s1
 			a2 = 2
 			invoke _has_slots
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L61
+				goto .L81
 			end
-			// @loc bind_kahlua.hydro:421
+			// @loc bind_kahlua.hydro:619
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L60
-			.L61:
-			// @loc bind_kahlua.hydro:423
+			goto .L80
+			.L81:
+			// @loc bind_kahlua.hydro:621
 			if r_s2 <u 1 then
-				// @loc bind_kahlua.hydro:424
+				// @loc bind_kahlua.hydro:622
 				a0 := r_s0
 				a1 := r_s1
-				addr @t0, _hstr_1597
+				addr @t0, _hstr_2264
 				a2 := t0
 				invoke _fail_open
-				goto .L60
+				goto .L80
 			end
-			// @loc bind_kahlua.hydro:426
+			// @loc bind_kahlua.hydro:624
 			a0 := r_s0
 			invoke klua.kahlua_get_host_ctx
 			t0 := r0
 			r_s3 := t0
-			// @loc bind_kahlua.hydro:427
+			// @loc bind_kahlua.hydro:625
 			if r_s3 == 0 then
-				// @loc bind_kahlua.hydro:428
+				// @loc bind_kahlua.hydro:626
 				a0 := r_s0
 				a1 := r_s1
-				addr @t0, _hstr_1615
+				addr @t0, _hstr_2282
 				a2 := t0
 				invoke _fail_open
-				goto .L60
+				goto .L80
 			end
-			// @loc bind_kahlua.hydro:430
+			// @loc bind_kahlua.hydro:628
 			t0 := r_s3
 			mem64[stack + frame.l4] = t0
-			// @loc bind_kahlua.hydro:431
+			// @loc bind_kahlua.hydro:629
 			t0 = mem64[t0]
 			if t0 == 0 then
-				// @loc bind_kahlua.hydro:432
+				// @loc bind_kahlua.hydro:630
 				a0 := r_s0
 				a1 := r_s1
-				addr @t0, _hstr_1634
+				addr @t0, _hstr_2301
 				a2 := t0
 				invoke _fail_open
-				goto .L60
+				goto .L80
 			end
-			// @loc bind_kahlua.hydro:434
+			// @loc bind_kahlua.hydro:632
 			a0 := r_s0
 			a1 := r_s1
 			invoke _get_str_arg
 			r_s3 := r0
 			mem64[stack + frame.l6] = r1
-			// @loc bind_kahlua.hydro:435
+			// @loc bind_kahlua.hydro:633
 			t0 = 0
 			if r_s3 == t0 then
-				// @loc bind_kahlua.hydro:436
+				// @loc bind_kahlua.hydro:634
 				a0 := r_s0
 				a1 := r_s1
-				addr @t0, _hstr_1654
+				addr @t0, _hstr_2321
 				a2 := t0
 				invoke _fail_open
-				goto .L60
+				goto .L80
 			end
-			// @loc bind_kahlua.hydro:438
+			// @loc bind_kahlua.hydro:636
 			r_s4 = 0
-			// @loc bind_kahlua.hydro:439
+			// @loc bind_kahlua.hydro:637
 			if r_s2 >=u 2 then
-				// @loc bind_kahlua.hydro:440
+				// @loc bind_kahlua.hydro:638
 				a0 := r_s0
 				t0 := r_s1
 				t0:32 += 1
@@ -2054,78 +2722,78 @@ _native_project_open:
 				invoke klua.kahlua_slot_ptr
 				t0 := r0
 				r_s2 := t0
-				// @loc bind_kahlua.hydro:441
+				// @loc bind_kahlua.hydro:639
 				if r_s2 == 0 then
-					// @loc bind_kahlua.hydro:442
+					// @loc bind_kahlua.hydro:640
 					a0 := r_s0
 					a1 := r_s1
-					addr @t0, _hstr_1682
+					addr @t0, _hstr_2349
 					a2 := t0
 					invoke _fail_open
-					goto .L60
+					goto .L80
 				end
-				// @loc bind_kahlua.hydro:444
+				// @loc bind_kahlua.hydro:642
 				t0 := r_s2
 				a0 := t0
 				invoke klua.kahlua_val_tag
 				t0:32 := r0:32
 				if t0 ~= 2 then
-					// @loc bind_kahlua.hydro:445
+					// @loc bind_kahlua.hydro:643
 					a0 := r_s0
 					a1 := r_s1
-					addr @t0, _hstr_1700
+					addr @t0, _hstr_2367
 					a2 := t0
 					invoke _fail_open
-					goto .L60
+					goto .L80
 				end
-				// @loc bind_kahlua.hydro:447
+				// @loc bind_kahlua.hydro:645
 				t0 := r_s2
 				a0 := t0
 				invoke klua.kahlua_val_as_int
 				t0 := r0
 				mem64[stack + frame.l9] = t0
-				// @loc bind_kahlua.hydro:448
+				// @loc bind_kahlua.hydro:646
 				if t0 <s 0 then
-					goto .L63
+					goto .L83
 				end
 				t0 = mem64[stack + frame.l9]
 				if t0 <=s 1 then
-					goto .L62
+					goto .L82
 				end
-				.L63:
-				// @loc bind_kahlua.hydro:449
+				.L83:
+				// @loc bind_kahlua.hydro:647
 				a0 := r_s0
 				a1 := r_s1
-				addr @t0, _hstr_1724
+				addr @t0, _hstr_2391
 				a2 := t0
 				invoke _fail_open
-				goto .L60
-				.L62:
-				// @loc bind_kahlua.hydro:451
+				goto .L80
+				.L82:
+				// @loc bind_kahlua.hydro:649
 				t0 = mem64[stack + frame.l9]
 				t0:32 := t0:32
 				r_s4 := t0
 			end
-			// @loc bind_kahlua.hydro:454
-			// @loc bind_kahlua.hydro:455
+			// @loc bind_kahlua.hydro:652
+			// @loc bind_kahlua.hydro:653
 			addr_stack @t0, frame.l10
 			a0 := t0
 			a1 = 4096
 			invoke bb.init_vm
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L64
+				goto .L84
 			end
-			// @loc bind_kahlua.hydro:456
+			// @loc bind_kahlua.hydro:654
 			a0 := r_s0
 			a1 := r_s1
-			addr @t0, _hstr_1748
+			addr @t0, _hstr_2415
 			a2 := t0
 			invoke _fail_open
-			goto .L60
-			.L64:
-			// @loc bind_kahlua.hydro:462
-			// @loc bind_kahlua.hydro:463
+			goto .L80
+			.L84:
+			// @loc bind_kahlua.hydro:660
+			// @loc bind_kahlua.hydro:661
 			addr_stack @t0, frame.l12
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2135,182 +2803,182 @@ _native_project_open:
 			t0 = mem64[stack + frame.l4]
 			t0 = mem64[t0 + 32]
 			if t0 == 0 then
-				goto .L66
+				goto .L86
 			end
 			t0 = mem64[stack + frame.l4]
 			t0 = mem64[t0 + 40]
 			if t0 <u 64 then
-				goto .L66
+				goto .L86
 			end
 			t0 = mem64[stack + frame.l4]
 			t0 = mem64[t0 + 32]
-			goto .L65
-			.L66:
+			goto .L85
+			.L86:
 			t0 = mem64[stack + frame.e0]
-			.L65:
+			.L85:
 			mem64[stack + frame.l13] = t0
-			// @loc bind_kahlua.hydro:464
+			// @loc bind_kahlua.hydro:662
 			t0 = mem64[stack + frame.l4]
 			t0 = mem64[t0]
 			a0 := t0
 			invoke store.head_acquire
 			t0 := r0
 			r_s2 := t0
-			// @loc bind_kahlua.hydro:465
+			// @loc bind_kahlua.hydro:663
 			if r_s2 == 0 then
-				// @loc bind_kahlua.hydro:466
+				// @loc bind_kahlua.hydro:664
 				a0 := r_s0
 				a1 := r_s1
-				addr @t0, _hstr_1790
+				addr @t0, _hstr_2457
 				a2 := t0
 				invoke _fail_open
 				mem64[stack + frame.dr0] = r0
-				// @loc bind_kahlua.hydro:459
+				// @loc bind_kahlua.hydro:657
 				addr_stack @t0, frame.l10
 				a0 := t0
 				invoke bb.destroy_vm
 				t0 := r0
 				mem64[stack + frame.l11] = t0
 				r0 = mem64[stack + frame.dr0]
-				goto .L60
+				goto .L80
 			end
-			// @loc bind_kahlua.hydro:469
+			// @loc bind_kahlua.hydro:667
 			movi @t0, 18446744073709551609
 			mem64[stack + frame.l15] = t0
-			// @loc bind_kahlua.hydro:470
-			.L67:
-			// @loc bind_kahlua.hydro:471
+			// @loc bind_kahlua.hydro:668
+			.L87:
+			// @loc bind_kahlua.hydro:669
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke bb.reset
-			// @loc bind_kahlua.hydro:472
-			// @loc bind_kahlua.hydro:473
+			// @loc bind_kahlua.hydro:670
+			// @loc bind_kahlua.hydro:671
 			addr_stack @t0, frame.l16
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc bind_kahlua.hydro:474
+			// @loc bind_kahlua.hydro:672
 			addr_stack @t0, frame.l16
 			t0 += 8
 			t1 := t0
 			t0 := r_s3
 			mem64[t1] = t0
-			// @loc bind_kahlua.hydro:475
+			// @loc bind_kahlua.hydro:673
 			addr_stack @t0, frame.l16
 			t0 += 16
 			t1 := t0
 			t0 = mem64[stack + frame.l6]
 			mem64[t1] = t0
-			// @loc bind_kahlua.hydro:476
+			// @loc bind_kahlua.hydro:674
 			addr_stack @t0, frame.l16
 			t0 += 24
 			t1 := t0
 			t0 := r_s4
 			mem32[t1] = t0
-			// @loc bind_kahlua.hydro:477
+			// @loc bind_kahlua.hydro:675
 			addr_stack @t0, frame.l16
 			t0 += 28
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc bind_kahlua.hydro:478
+			// @loc bind_kahlua.hydro:676
 			addr_stack @t0, frame.l16
 			t0 += 32
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l10
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc bind_kahlua.hydro:479
+			// @loc bind_kahlua.hydro:677
 			addr_stack @t0, frame.l16
 			t0 += 40
 			t1 := t0
 			t0 = mem64[stack + frame.l13]
 			mem64[t1] = t0
-			// @loc bind_kahlua.hydro:480
+			// @loc bind_kahlua.hydro:678
 			addr_stack @t0, frame.l16
 			a0 := t0
 			invoke proj.project_open
 			t0 := r0
 			mem64[stack + frame.l15] = t0
-			// @loc bind_kahlua.hydro:481
+			// @loc bind_kahlua.hydro:679
 			movi @t1, 18446744073709551609
 			if t0 == t1 then
-				goto .L69
+				goto .L89
 			end
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke bb.error
 			t0:32 := r0:32
 			if t0 ~= 0 then
-				goto .L69
+				goto .L89
 			end
-			// @loc bind_kahlua.hydro:482
-			goto .L68
-			.L69:
-			// @loc bind_kahlua.hydro:484
+			// @loc bind_kahlua.hydro:680
+			goto .L88
+			.L89:
+			// @loc bind_kahlua.hydro:682
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke _grow_bb_double
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L70
+				goto .L90
 			end
-			// @loc bind_kahlua.hydro:485
+			// @loc bind_kahlua.hydro:683
 			movi @t0, 18446744073709551615
 			mem64[stack + frame.l15] = t0
-			// @loc bind_kahlua.hydro:486
-			goto .L68
-			.L70:
-			goto .L67
-			.L68:
-			// @loc bind_kahlua.hydro:489
+			// @loc bind_kahlua.hydro:684
+			goto .L88
+			.L90:
+			goto .L87
+			.L88:
+			// @loc bind_kahlua.hydro:687
 			t0 = mem64[stack + frame.l4]
 			t0 = mem64[t0]
 			a0 := t0
 			t0 := r_s2
 			a1 := t0
 			invoke store.revision_release
-			// @loc bind_kahlua.hydro:491
+			// @loc bind_kahlua.hydro:689
 			t0 = mem64[stack + frame.l15]
 			if t0 ~= 0 then
-				// @loc bind_kahlua.hydro:492
+				// @loc bind_kahlua.hydro:690
 				t0 = mem64[stack + frame.l15]
 				movi @t1, 18446744073709551615
 				if t0 == t1 then
-					// @loc bind_kahlua.hydro:493
+					// @loc bind_kahlua.hydro:691
 					a0 := r_s0
 					a1 := r_s1
-					addr @t0, _hstr_1902
+					addr @t0, _hstr_2569
 					a2 := t0
 					invoke _fail_open
 					mem64[stack + frame.dr0] = r0
-					// @loc bind_kahlua.hydro:459
+					// @loc bind_kahlua.hydro:657
 					addr_stack @t0, frame.l10
 					a0 := t0
 					invoke bb.destroy_vm
 					t0 := r0
 					mem64[stack + frame.l11] = t0
 					r0 = mem64[stack + frame.dr0]
-					goto .L60
+					goto .L80
 				end
-				// @loc bind_kahlua.hydro:495
+				// @loc bind_kahlua.hydro:693
 				a0 := r_s0
 				a1 := r_s1
-				addr @t0, _hstr_1909
+				addr @t0, _hstr_2576
 				a2 := t0
 				invoke _fail_open
 				mem64[stack + frame.dr0] = r0
-				// @loc bind_kahlua.hydro:459
+				// @loc bind_kahlua.hydro:657
 				addr_stack @t0, frame.l10
 				a0 := t0
 				invoke bb.destroy_vm
 				t0 := r0
 				mem64[stack + frame.l11] = t0
 				r0 = mem64[stack + frame.dr0]
-				goto .L60
+				goto .L80
 			end
-			// @loc bind_kahlua.hydro:498
+			// @loc bind_kahlua.hydro:696
 			a0 := r_s0
 			a1 := r_s1
 			addr_stack @t0, frame.l10
@@ -2318,22 +2986,22 @@ _native_project_open:
 			invoke _emit_bb_str
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L71
+				goto .L91
 			end
-			// @loc bind_kahlua.hydro:499
+			// @loc bind_kahlua.hydro:697
 			movi @t0, 18446744073709551615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc bind_kahlua.hydro:459
+			// @loc bind_kahlua.hydro:657
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke bb.destroy_vm
 			t0 := r0
 			mem64[stack + frame.l11] = t0
 			r0 = mem64[stack + frame.dr0]
-			goto .L60
-			.L71:
-			// @loc bind_kahlua.hydro:501
+			goto .L80
+			.L91:
+			// @loc bind_kahlua.hydro:699
 			t0 := r_s1
 			t0:32 += 1
 			mem64[stack + frame.e0] = t0
@@ -2348,8 +3016,8 @@ _native_project_open:
 				t0 = mem64[stack + frame.e0]
 				mem32[t1] = t0
 			end
-			.L72:
-			// @loc bind_kahlua.hydro:502
+			.L92:
+			// @loc bind_kahlua.hydro:700
 			a0 := r_s0
 			t0 := r_s1
 			t0:32 += 1
@@ -2360,59 +3028,59 @@ _native_project_open:
 			invoke _set_slot_bytes
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L73
+				goto .L93
 			end
-			// @loc bind_kahlua.hydro:503
+			// @loc bind_kahlua.hydro:701
 			movi @t0, 18446744073709551615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc bind_kahlua.hydro:459
+			// @loc bind_kahlua.hydro:657
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke bb.destroy_vm
 			t0 := r0
 			mem64[stack + frame.l11] = t0
 			r0 = mem64[stack + frame.dr0]
-			goto .L60
-			.L73:
-			// @loc bind_kahlua.hydro:505
+			goto .L80
+			.L93:
+			// @loc bind_kahlua.hydro:703
 			r0 = 2
 			mem64[stack + frame.dr0] = r0
-			// @loc bind_kahlua.hydro:459
+			// @loc bind_kahlua.hydro:657
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke bb.destroy_vm
 			t0 := r0
 			mem64[stack + frame.l11] = t0
 			r0 = mem64[stack + frame.dr0]
-			goto .L60
+			goto .L80
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke bb.destroy_vm
 			t0 := r0
 			mem64[stack + frame.l11] = t0
-			.L60:
+			.L80:
 		end
 		ret
 	end
 
-// @hydro-local _native_project_apply kvm *u8 bind_kahlua.hydro 509 1 0 0 8 7
-// @hydro-local _native_project_apply base u32 bind_kahlua.hydro 509 1 1 0 4 7
-// @hydro-local _native_project_apply nargs u32 bind_kahlua.hydro 509 1 2 0 4 7
-// @hydro-local _native_project_apply ctx_raw *u8 bind_kahlua.hydro 516 1 2 0 8 6
-// @hydro-local _native_project_apply ctx *RegiHostCtx bind_kahlua.hydro 520 1 2 0 8 6
-// @hydro-local _native_project_apply tp const*u8 bind_kahlua.hydro 527 1 3 0 8 6
-// @hydro-local _native_project_apply tl u64 bind_kahlua.hydro 527 0 0 32 8 2
-// @hydro-local _native_project_apply pp const*u8 bind_kahlua.hydro 528 1 4 0 8 6
-// @hydro-local _native_project_apply pl u64 bind_kahlua.hydro 528 0 0 40 8 2
-// @hydro-local _native_project_apply hp const*u8 bind_kahlua.hydro 529 0 0 48 8 2
-// @hydro-local _native_project_apply hl u64 bind_kahlua.hydro 529 0 0 56 8 2
-// @hydro-local _native_project_apply outb bb.ByteBuf bind_kahlua.hydro 537 0 0 80 32 2
-// @hydro-local _native_project_apply _d bool bind_kahlua.hydro 542 0 0 64 1 2
-// @hydro-local _native_project_apply newh [64]u8 bind_kahlua.hydro 545 0 0 112 64 2
-// @hydro-local _native_project_apply ad proj.ProjectApplyDesc bind_kahlua.hydro 546 0 0 176 80 2
-// @hydro-local _native_project_apply status i64 bind_kahlua.hydro 557 0 0 72 8 2
-// @loc bind_kahlua.hydro:509
+// @hydro-local _native_project_apply kvm *u8 bind_kahlua.hydro 707 1 0 0 8 7
+// @hydro-local _native_project_apply base u32 bind_kahlua.hydro 707 1 1 0 4 7
+// @hydro-local _native_project_apply nargs u32 bind_kahlua.hydro 707 1 2 0 4 7
+// @hydro-local _native_project_apply ctx_raw *u8 bind_kahlua.hydro 714 1 2 0 8 6
+// @hydro-local _native_project_apply ctx *RegiHostCtx bind_kahlua.hydro 718 1 2 0 8 6
+// @hydro-local _native_project_apply tp const*u8 bind_kahlua.hydro 725 1 3 0 8 6
+// @hydro-local _native_project_apply tl u64 bind_kahlua.hydro 725 0 0 32 8 2
+// @hydro-local _native_project_apply pp const*u8 bind_kahlua.hydro 726 1 4 0 8 6
+// @hydro-local _native_project_apply pl u64 bind_kahlua.hydro 726 0 0 40 8 2
+// @hydro-local _native_project_apply hp const*u8 bind_kahlua.hydro 727 0 0 48 8 2
+// @hydro-local _native_project_apply hl u64 bind_kahlua.hydro 727 0 0 56 8 2
+// @hydro-local _native_project_apply outb bb.ByteBuf bind_kahlua.hydro 735 0 0 80 32 2
+// @hydro-local _native_project_apply _d bool bind_kahlua.hydro 740 0 0 64 1 2
+// @hydro-local _native_project_apply newh [64]u8 bind_kahlua.hydro 743 0 0 112 64 2
+// @hydro-local _native_project_apply ad proj.ProjectApplyDesc bind_kahlua.hydro 744 0 0 176 80 2
+// @hydro-local _native_project_apply status i64 bind_kahlua.hydro 755 0 0 72 8 2
+// @loc bind_kahlua.hydro:707
 align 4
 _native_project_apply:
 	do
@@ -2424,88 +3092,88 @@ _native_project_apply:
 			r_s0 := a0
 			r_s1:32 := a1:32
 			r_s2:32 := a2:32
-			// @loc bind_kahlua.hydro:510
+			// @loc bind_kahlua.hydro:708
 			a0 := r_s0
 			a1 := r_s1
 			a2 = 3
 			invoke _has_slots
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L75
+				goto .L95
 			end
-			// @loc bind_kahlua.hydro:511
+			// @loc bind_kahlua.hydro:709
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L74
-			.L75:
-			// @loc bind_kahlua.hydro:513
+			goto .L94
+			.L95:
+			// @loc bind_kahlua.hydro:711
 			if r_s2 <u 3 then
-				// @loc bind_kahlua.hydro:514
+				// @loc bind_kahlua.hydro:712
 				a0 := r_s0
 				a1 := r_s1
-				addr @t0, _hstr_1979
+				addr @t0, _hstr_2646
 				a2 := t0
 				movi @a3, 18446744073709551614
 				invoke _fail_apply
-				goto .L74
+				goto .L94
 			end
-			// @loc bind_kahlua.hydro:516
+			// @loc bind_kahlua.hydro:714
 			a0 := r_s0
 			invoke klua.kahlua_get_host_ctx
 			t0 := r0
 			r_s2 := t0
-			// @loc bind_kahlua.hydro:517
+			// @loc bind_kahlua.hydro:715
 			if r_s2 == 0 then
-				// @loc bind_kahlua.hydro:518
+				// @loc bind_kahlua.hydro:716
 				a0 := r_s0
 				a1 := r_s1
-				addr @t0, _hstr_1999
+				addr @t0, _hstr_2666
 				a2 := t0
 				movi @a3, 18446744073709551614
 				invoke _fail_apply
-				goto .L74
+				goto .L94
 			end
-			// @loc bind_kahlua.hydro:520
+			// @loc bind_kahlua.hydro:718
 			t0 := r_s2
 			r_s2 := t0
-			// @loc bind_kahlua.hydro:521
+			// @loc bind_kahlua.hydro:719
 			t0 = mem64[r_s2]
 			if t0 == 0 then
-				goto .L77
+				goto .L97
 			end
 			t0 = mem64[r_s2 + 8]
 			if t0 ~= 0 then
-				goto .L76
+				goto .L96
 			end
-			.L77:
-			// @loc bind_kahlua.hydro:522
+			.L97:
+			// @loc bind_kahlua.hydro:720
 			a0 := r_s0
 			a1 := r_s1
-			addr @t0, _hstr_2025
+			addr @t0, _hstr_2692
 			a2 := t0
 			movi @a3, 18446744073709551614
 			invoke _fail_apply
-			goto .L74
-			.L76:
-			// @loc bind_kahlua.hydro:524
+			goto .L94
+			.L96:
+			// @loc bind_kahlua.hydro:722
 			t0 = mem32[r_s2 + 24]
 			if t0 ~= 0 then
-				// @loc bind_kahlua.hydro:525
+				// @loc bind_kahlua.hydro:723
 				a0 := r_s0
 				a1 := r_s1
-				addr @t0, _hstr_2039
+				addr @t0, _hstr_2706
 				a2 := t0
 				movi @a3, 18446744073709551614
 				invoke _fail_apply
-				goto .L74
+				goto .L94
 			end
-			// @loc bind_kahlua.hydro:527
+			// @loc bind_kahlua.hydro:725
 			a0 := r_s0
 			a1 := r_s1
 			invoke _get_str_arg
 			r_s3 := r0
 			mem64[stack + frame.l6] = r1
-			// @loc bind_kahlua.hydro:528
+			// @loc bind_kahlua.hydro:726
 			a0 := r_s0
 			t0 := r_s1
 			t0:32 += 1
@@ -2513,7 +3181,7 @@ _native_project_apply:
 			invoke _get_str_arg
 			r_s4 := r0
 			mem64[stack + frame.l8] = r1
-			// @loc bind_kahlua.hydro:529
+			// @loc bind_kahlua.hydro:727
 			a0 := r_s0
 			t0 := r_s1
 			t0:32 += 2
@@ -2521,119 +3189,119 @@ _native_project_apply:
 			invoke _get_str_arg
 			mem64[stack + frame.l9] = r0
 			mem64[stack + frame.l10] = r1
-			// @loc bind_kahlua.hydro:530
+			// @loc bind_kahlua.hydro:728
 			t0 = 0
 			if r_s3 == t0 then
-				goto .L79
+				goto .L99
 			end
 			t0 = 0
 			if r_s4 == t0 then
-				goto .L79
+				goto .L99
 			end
 			t0 = 0
 			t1 := t0
 			t0 = mem64[stack + frame.l9]
 			if t0 ~= t1 then
-				goto .L78
+				goto .L98
 			end
-			.L79:
-			// @loc bind_kahlua.hydro:531
+			.L99:
+			// @loc bind_kahlua.hydro:729
 			a0 := r_s0
 			a1 := r_s1
-			addr @t0, _hstr_2091
+			addr @t0, _hstr_2758
 			a2 := t0
 			movi @a3, 18446744073709551614
 			invoke _fail_apply
-			goto .L74
-			.L78:
-			// @loc bind_kahlua.hydro:533
+			goto .L94
+			.L98:
+			// @loc bind_kahlua.hydro:731
 			t0 = mem64[stack + frame.l10]
 			if t0 == 0 then
-				// @loc bind_kahlua.hydro:534
+				// @loc bind_kahlua.hydro:732
 				a0 := r_s0
 				a1 := r_s1
-				addr @t0, _hstr_2104
+				addr @t0, _hstr_2771
 				a2 := t0
 				movi @a3, 18446744073709551614
 				invoke _fail_apply
-				goto .L74
+				goto .L94
 			end
-			// @loc bind_kahlua.hydro:537
-			// @loc bind_kahlua.hydro:538
+			// @loc bind_kahlua.hydro:735
+			// @loc bind_kahlua.hydro:736
 			addr_stack @t0, frame.l11
 			a0 := t0
 			movi @a1, 65536
 			invoke bb.init_vm
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L80
+				goto .L100
 			end
-			// @loc bind_kahlua.hydro:539
+			// @loc bind_kahlua.hydro:737
 			a0 := r_s0
 			a1 := r_s1
-			addr @t0, _hstr_2124
+			addr @t0, _hstr_2791
 			a2 := t0
 			movi @a3, 18446744073709551615
 			invoke _fail_apply
-			goto .L74
-			.L80:
-			// @loc bind_kahlua.hydro:545
-			// @loc bind_kahlua.hydro:546
-			// @loc bind_kahlua.hydro:547
+			goto .L94
+			.L100:
+			// @loc bind_kahlua.hydro:743
+			// @loc bind_kahlua.hydro:744
+			// @loc bind_kahlua.hydro:745
 			addr_stack @t0, frame.l14
 			t1 := t0
 			t0 = mem64[r_s2]
 			mem64[t1] = t0
-			// @loc bind_kahlua.hydro:548
+			// @loc bind_kahlua.hydro:746
 			addr_stack @t0, frame.l14
 			t0 += 8
 			t1 := t0
 			t0 = mem64[r_s2 + 8]
 			mem64[t1] = t0
-			// @loc bind_kahlua.hydro:549
+			// @loc bind_kahlua.hydro:747
 			addr_stack @t0, frame.l14
 			t0 += 16
 			t1 := t0
 			t0 := r_s3
 			mem64[t1] = t0
-			// @loc bind_kahlua.hydro:550
+			// @loc bind_kahlua.hydro:748
 			addr_stack @t0, frame.l14
 			t0 += 24
 			t1 := t0
 			t0 = mem64[stack + frame.l6]
 			mem64[t1] = t0
-			// @loc bind_kahlua.hydro:551
+			// @loc bind_kahlua.hydro:749
 			addr_stack @t0, frame.l14
 			t0 += 32
 			t1 := t0
 			t0 = mem64[stack + frame.l9]
 			mem64[t1] = t0
-			// @loc bind_kahlua.hydro:552
+			// @loc bind_kahlua.hydro:750
 			addr_stack @t0, frame.l14
 			t0 += 40
 			t1 := t0
 			t0 = mem64[stack + frame.l10]
 			mem64[t1] = t0
-			// @loc bind_kahlua.hydro:553
+			// @loc bind_kahlua.hydro:751
 			addr_stack @t0, frame.l14
 			t0 += 48
 			t1 := t0
 			t0 := r_s4
 			mem64[t1] = t0
-			// @loc bind_kahlua.hydro:554
+			// @loc bind_kahlua.hydro:752
 			addr_stack @t0, frame.l14
 			t0 += 56
 			t1 := t0
 			t0 = mem64[stack + frame.l8]
 			mem64[t1] = t0
-			// @loc bind_kahlua.hydro:555
+			// @loc bind_kahlua.hydro:753
 			addr_stack @t0, frame.l14
 			t0 += 64
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l11
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc bind_kahlua.hydro:556
+			// @loc bind_kahlua.hydro:754
 			addr_stack @t0, frame.l14
 			t0 += 72
 			mem64[stack + frame.e0] = t0
@@ -2644,13 +3312,13 @@ _native_project_apply:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc bind_kahlua.hydro:557
+			// @loc bind_kahlua.hydro:755
 			addr_stack @t0, frame.l14
 			a0 := t0
 			invoke proj.project_apply
 			t0 := r0
 			mem64[stack + frame.l15] = t0
-			// @loc bind_kahlua.hydro:559
+			// @loc bind_kahlua.hydro:757
 			a0 := r_s0
 			a1 := r_s1
 			addr_stack @t0, frame.l11
@@ -2658,22 +3326,22 @@ _native_project_apply:
 			invoke _emit_bb_str
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L81
+				goto .L101
 			end
-			// @loc bind_kahlua.hydro:560
+			// @loc bind_kahlua.hydro:758
 			movi @t0, 18446744073709551615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc bind_kahlua.hydro:542
+			// @loc bind_kahlua.hydro:740
 			addr_stack @t0, frame.l11
 			a0 := t0
 			invoke bb.destroy_vm
 			t0 := r0
 			mem64[stack + frame.l12] = t0
 			r0 = mem64[stack + frame.dr0]
-			goto .L74
-			.L81:
-			// @loc bind_kahlua.hydro:562
+			goto .L94
+			.L101:
+			// @loc bind_kahlua.hydro:760
 			t0 := r_s1
 			t0:32 += 1
 			mem64[stack + frame.e0] = t0
@@ -2688,11 +3356,11 @@ _native_project_apply:
 				t0 = mem64[stack + frame.e0]
 				mem32[t1] = t0
 			end
-			.L82:
-			// @loc bind_kahlua.hydro:563
+			.L102:
+			// @loc bind_kahlua.hydro:761
 			t0 = mem64[stack + frame.l15]
 			if t0 == 0 then
-				// @loc bind_kahlua.hydro:564
+				// @loc bind_kahlua.hydro:762
 				a0 := r_s0
 				t0 := r_s1
 				t0:32 += 1
@@ -2707,23 +3375,23 @@ _native_project_apply:
 				invoke _set_slot_bytes
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L83
+					goto .L103
 				end
-				// @loc bind_kahlua.hydro:565
+				// @loc bind_kahlua.hydro:763
 				movi @t0, 18446744073709551615
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc bind_kahlua.hydro:542
+				// @loc bind_kahlua.hydro:740
 				addr_stack @t0, frame.l11
 				a0 := t0
 				invoke bb.destroy_vm
 				t0 := r0
 				mem64[stack + frame.l12] = t0
 				r0 = mem64[stack + frame.dr0]
-				goto .L74
-				.L83:
+				goto .L94
+				.L103:
 			else
-				// @loc bind_kahlua.hydro:568
+				// @loc bind_kahlua.hydro:766
 				a0 := r_s0
 				t0 := r_s1
 				t0:32 += 1
@@ -2731,23 +3399,23 @@ _native_project_apply:
 				invoke _set_slot_nil
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L84
+					goto .L104
 				end
-				// @loc bind_kahlua.hydro:569
+				// @loc bind_kahlua.hydro:767
 				movi @t0, 18446744073709551615
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc bind_kahlua.hydro:542
+				// @loc bind_kahlua.hydro:740
 				addr_stack @t0, frame.l11
 				a0 := t0
 				invoke bb.destroy_vm
 				t0 := r0
 				mem64[stack + frame.l12] = t0
 				r0 = mem64[stack + frame.dr0]
-				goto .L74
-				.L84:
+				goto .L94
+				.L104:
 			end
-			// @loc bind_kahlua.hydro:572
+			// @loc bind_kahlua.hydro:770
 			t0 := r_s1
 			t0:32 += 2
 			mem64[stack + frame.e0] = t0
@@ -2762,8 +3430,8 @@ _native_project_apply:
 				t0 = mem64[stack + frame.e0]
 				mem32[t1] = t0
 			end
-			.L85:
-			// @loc bind_kahlua.hydro:573
+			.L105:
+			// @loc bind_kahlua.hydro:771
 			a0 := r_s0
 			t0 := r_s1
 			t0:32 += 2
@@ -2772,52 +3440,52 @@ _native_project_apply:
 			invoke _set_slot_int
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L86
+				goto .L106
 			end
-			// @loc bind_kahlua.hydro:574
+			// @loc bind_kahlua.hydro:772
 			movi @t0, 18446744073709551615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc bind_kahlua.hydro:542
+			// @loc bind_kahlua.hydro:740
 			addr_stack @t0, frame.l11
 			a0 := t0
 			invoke bb.destroy_vm
 			t0 := r0
 			mem64[stack + frame.l12] = t0
 			r0 = mem64[stack + frame.dr0]
-			goto .L74
-			.L86:
-			// @loc bind_kahlua.hydro:576
+			goto .L94
+			.L106:
+			// @loc bind_kahlua.hydro:774
 			r0 = 3
 			mem64[stack + frame.dr0] = r0
-			// @loc bind_kahlua.hydro:542
+			// @loc bind_kahlua.hydro:740
 			addr_stack @t0, frame.l11
 			a0 := t0
 			invoke bb.destroy_vm
 			t0 := r0
 			mem64[stack + frame.l12] = t0
 			r0 = mem64[stack + frame.dr0]
-			goto .L74
+			goto .L94
 			addr_stack @t0, frame.l11
 			a0 := t0
 			invoke bb.destroy_vm
 			t0 := r0
 			mem64[stack + frame.l12] = t0
-			.L74:
+			.L94:
 		end
 		ret
 	end
 
-// @hydro-local _native_tx_begin kvm *u8 bind_kahlua.hydro 580 1 1 0 8 7
-// @hydro-local _native_tx_begin base u32 bind_kahlua.hydro 580 1 2 0 4 7
-// @hydro-local _native_tx_begin ctx_raw *u8 bind_kahlua.hydro 584 1 0 0 8 6
-// @hydro-local _native_tx_begin ctx *RegiHostCtx bind_kahlua.hydro 591 1 0 0 8 6
-// @hydro-local _native_tx_begin alloc_tx bool bind_kahlua.hydro 604 1 3 0 1 6
-// @hydro-local _native_tx_begin p *u8 bind_kahlua.hydro 606 1 4 0 8 6
-// @hydro-local _native_tx_begin snap_rc i64 bind_kahlua.hydro 616 0 0 16 8 2
-// @hydro-local _native_tx_begin rc i64 bind_kahlua.hydro 627 0 0 24 8 2
-// @hydro-local _native_tx_begin _res i64 bind_kahlua.hydro 629 0 0 32 8 2
-// @loc bind_kahlua.hydro:580
+// @hydro-local _native_tx_begin kvm *u8 bind_kahlua.hydro 778 1 1 0 8 7
+// @hydro-local _native_tx_begin base u32 bind_kahlua.hydro 778 1 2 0 4 7
+// @hydro-local _native_tx_begin ctx_raw *u8 bind_kahlua.hydro 782 1 0 0 8 6
+// @hydro-local _native_tx_begin ctx *RegiHostCtx bind_kahlua.hydro 789 1 0 0 8 6
+// @hydro-local _native_tx_begin alloc_tx bool bind_kahlua.hydro 802 1 3 0 1 6
+// @hydro-local _native_tx_begin p *u8 bind_kahlua.hydro 804 1 4 0 8 6
+// @hydro-local _native_tx_begin snap_rc i64 bind_kahlua.hydro 814 0 0 16 8 2
+// @hydro-local _native_tx_begin rc i64 bind_kahlua.hydro 825 0 0 24 8 2
+// @hydro-local _native_tx_begin _res i64 bind_kahlua.hydro 827 0 0 32 8 2
+// @loc bind_kahlua.hydro:778
 align 4
 _native_tx_begin:
 	do
@@ -2828,11 +3496,11 @@ _native_tx_begin:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l6: u64, l7: u64, l8: u64), align 16
 			r_s1 := a0
 			r_s2:32 := a1:32
-			// @loc bind_kahlua.hydro:581
+			// @loc bind_kahlua.hydro:779
 			t0 = 1
 			if t0 == 0 then
 				t0 = 1
-				goto .L89
+				goto .L109
 			end
 			t0 := r_s2
 			mem64[stack + frame.e1] = t0
@@ -2845,7 +3513,7 @@ _native_tx_begin:
 			movi @t1, 4294967295
 			if t0 >u t1 then
 				t0 = 0
-				goto .L89
+				goto .L109
 			end
 			a0 := r_s1
 			t0 = mem64[stack + frame.e0]
@@ -2862,167 +3530,167 @@ _native_tx_begin:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L89:
+			.L109:
 			if t0 ~= 0 then
-				goto .L88
+				goto .L108
 			end
-			// @loc bind_kahlua.hydro:582
+			// @loc bind_kahlua.hydro:780
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L87
-			.L88:
-			// @loc bind_kahlua.hydro:584
+			goto .L107
+			.L108:
+			// @loc bind_kahlua.hydro:782
 			a0 := r_s1
 			invoke klua.kahlua_get_host_ctx
 			t0 := r0
 			r_s0 := t0
-			// @loc bind_kahlua.hydro:585
+			// @loc bind_kahlua.hydro:783
 			if r_s0 == 0 then
-				// @loc bind_kahlua.hydro:586
+				// @loc bind_kahlua.hydro:784
 				a0 := r_s1
 				a1 := r_s2
 				movi @a2, 18446744073709551614
 				invoke _set_slot_int
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L90
+					goto .L110
 				end
-				// @loc bind_kahlua.hydro:587
+				// @loc bind_kahlua.hydro:785
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L87
-				.L90:
-				// @loc bind_kahlua.hydro:589
+				goto .L107
+				.L110:
+				// @loc bind_kahlua.hydro:787
 				r0 = 1
-				goto .L87
+				goto .L107
 			end
-			// @loc bind_kahlua.hydro:591
+			// @loc bind_kahlua.hydro:789
 			t0 := r_s0
 			r_s0 := t0
-			// @loc bind_kahlua.hydro:592
+			// @loc bind_kahlua.hydro:790
 			t0 = mem64[r_s0]
 			if t0 == 0 then
-				goto .L92
+				goto .L112
 			end
 			t0 = mem64[r_s0 + 8]
 			if t0 ~= 0 then
-				goto .L91
+				goto .L111
 			end
-			.L92:
-			// @loc bind_kahlua.hydro:593
+			.L112:
+			// @loc bind_kahlua.hydro:791
 			a0 := r_s1
 			a1 := r_s2
 			movi @a2, 18446744073709551614
 			invoke _set_slot_int
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L93
+				goto .L113
 			end
-			// @loc bind_kahlua.hydro:594
+			// @loc bind_kahlua.hydro:792
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L87
-			.L93:
-			// @loc bind_kahlua.hydro:596
+			goto .L107
+			.L113:
+			// @loc bind_kahlua.hydro:794
 			r0 = 1
-			goto .L87
-			.L91:
-			// @loc bind_kahlua.hydro:598
+			goto .L107
+			.L111:
+			// @loc bind_kahlua.hydro:796
 			t0 = mem32[r_s0 + 24]
 			if t0 ~= 0 then
-				// @loc bind_kahlua.hydro:599
+				// @loc bind_kahlua.hydro:797
 				a0 := r_s1
 				a1 := r_s2
 				movi @a2, 18446744073709551614
 				invoke _set_slot_int
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L94
+					goto .L114
 				end
-				// @loc bind_kahlua.hydro:600
+				// @loc bind_kahlua.hydro:798
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L87
-				.L94:
-				// @loc bind_kahlua.hydro:602
+				goto .L107
+				.L114:
+				// @loc bind_kahlua.hydro:800
 				r0 = 1
-				goto .L87
+				goto .L107
 			end
-			// @loc bind_kahlua.hydro:604
+			// @loc bind_kahlua.hydro:802
 			r_s3 = 0
-			// @loc bind_kahlua.hydro:605
+			// @loc bind_kahlua.hydro:803
 			t0 = mem64[r_s0 + 16]
 			if t0 == 0 then
-				// @loc bind_kahlua.hydro:606
+				// @loc bind_kahlua.hydro:804
 				a0 = 4096
 				invoke osvm.alloc_rw
 				t0 := r0
 				r_s4 := t0
-				// @loc bind_kahlua.hydro:607
+				// @loc bind_kahlua.hydro:805
 				if r_s4 == 0 then
-					// @loc bind_kahlua.hydro:608
+					// @loc bind_kahlua.hydro:806
 					a0 := r_s1
 					a1 := r_s2
 					movi @a2, 18446744073709551615
 					invoke _set_slot_int
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L95
+						goto .L115
 					end
-					// @loc bind_kahlua.hydro:609
+					// @loc bind_kahlua.hydro:807
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L87
-					.L95:
-					// @loc bind_kahlua.hydro:611
+					goto .L107
+					.L115:
+					// @loc bind_kahlua.hydro:809
 					r0 = 1
-					goto .L87
+					goto .L107
 				end
-				// @loc bind_kahlua.hydro:613
+				// @loc bind_kahlua.hydro:811
 				t0 := r_s4
 				mem64[r_s0 + 16] = t0
-				// @loc bind_kahlua.hydro:614
+				// @loc bind_kahlua.hydro:812
 				r_s3 = 1
 			end
-			// @loc bind_kahlua.hydro:616
+			// @loc bind_kahlua.hydro:814
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			invoke ev.session_snapshot
 			t0 := r0
 			mem64[stack + frame.l6] = t0
-			// @loc bind_kahlua.hydro:617
+			// @loc bind_kahlua.hydro:815
 			if t0 ~= 0 then
-				// @loc bind_kahlua.hydro:618
+				// @loc bind_kahlua.hydro:816
 				if r_s3 ~= 0 then
-					// @loc bind_kahlua.hydro:619
+					// @loc bind_kahlua.hydro:817
 					t0 = mem64[r_s0 + 16]
 					a0 := t0
 					a1 = 4096
 					invoke osvm.free
 					t0 := r0
-					// @loc bind_kahlua.hydro:620
+					// @loc bind_kahlua.hydro:818
 					t0 = 0
 					mem64[r_s0 + 16] = t0
 				end
-				// @loc bind_kahlua.hydro:622
+				// @loc bind_kahlua.hydro:820
 				a0 := r_s1
 				a1 := r_s2
 				a2 = mem64[stack + frame.l6]
 				invoke _set_slot_int
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L96
+					goto .L116
 				end
-				// @loc bind_kahlua.hydro:623
+				// @loc bind_kahlua.hydro:821
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L87
-				.L96:
-				// @loc bind_kahlua.hydro:625
+				goto .L107
+				.L116:
+				// @loc bind_kahlua.hydro:823
 				r0 = 1
-				goto .L87
+				goto .L107
 			end
-			// @loc bind_kahlua.hydro:627
+			// @loc bind_kahlua.hydro:825
 			t0 = mem64[r_s0]
 			a0 := t0
 			t0 = mem64[r_s0 + 16]
@@ -3031,76 +3699,76 @@ _native_tx_begin:
 			invoke store.tx_begin
 			t0 := r0
 			mem64[stack + frame.l7] = t0
-			// @loc bind_kahlua.hydro:628
+			// @loc bind_kahlua.hydro:826
 			if t0 ~= 0 then
-				// @loc bind_kahlua.hydro:629
+				// @loc bind_kahlua.hydro:827
 				t0 = mem64[r_s0 + 8]
 				a0 := t0
 				invoke ev.session_restore
 				t0 := r0
 				mem64[stack + frame.l8] = t0
-				// @loc bind_kahlua.hydro:630
+				// @loc bind_kahlua.hydro:828
 				if r_s3 ~= 0 then
-					// @loc bind_kahlua.hydro:631
+					// @loc bind_kahlua.hydro:829
 					t0 = mem64[r_s0 + 16]
 					a0 := t0
 					a1 = 4096
 					invoke osvm.free
 					t0 := r0
-					// @loc bind_kahlua.hydro:632
+					// @loc bind_kahlua.hydro:830
 					t0 = 0
 					mem64[r_s0 + 16] = t0
 				end
-				// @loc bind_kahlua.hydro:634
+				// @loc bind_kahlua.hydro:832
 				a0 := r_s1
 				a1 := r_s2
 				a2 = mem64[stack + frame.l7]
 				invoke _set_slot_int
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L97
+					goto .L117
 				end
-				// @loc bind_kahlua.hydro:635
+				// @loc bind_kahlua.hydro:833
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L87
-				.L97:
-				// @loc bind_kahlua.hydro:637
+				goto .L107
+				.L117:
+				// @loc bind_kahlua.hydro:835
 				r0 = 1
-				goto .L87
+				goto .L107
 			end
-			// @loc bind_kahlua.hydro:639
+			// @loc bind_kahlua.hydro:837
 			t0 = 1
 			mem32[r_s0 + 24] = t0
-			// @loc bind_kahlua.hydro:640
+			// @loc bind_kahlua.hydro:838
 			a0 := r_s1
 			a1 := r_s2
 			a2 = 0
 			invoke _set_slot_int
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L98
+				goto .L118
 			end
-			// @loc bind_kahlua.hydro:641
+			// @loc bind_kahlua.hydro:839
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L87
-			.L98:
-			// @loc bind_kahlua.hydro:643
+			goto .L107
+			.L118:
+			// @loc bind_kahlua.hydro:841
 			r0 = 1
-			.L87:
+			.L107:
 		end
 		ret
 	end
 
-// @hydro-local _native_tx_commit kvm *u8 bind_kahlua.hydro 647 1 1 0 8 7
-// @hydro-local _native_tx_commit base u32 bind_kahlua.hydro 647 1 2 0 4 7
-// @hydro-local _native_tx_commit ctx_raw *u8 bind_kahlua.hydro 651 1 0 0 8 6
-// @hydro-local _native_tx_commit ctx *RegiHostCtx bind_kahlua.hydro 658 1 0 0 8 6
-// @hydro-local _native_tx_commit new_rev *u8 bind_kahlua.hydro 665 1 3 0 8 6
-// @hydro-local _native_tx_commit crc i64 bind_kahlua.hydro 665 0 0 16 8 2
-// @hydro-local _native_tx_commit _res i64 bind_kahlua.hydro 668 0 0 24 8 2
-// @loc bind_kahlua.hydro:647
+// @hydro-local _native_tx_commit kvm *u8 bind_kahlua.hydro 845 1 1 0 8 7
+// @hydro-local _native_tx_commit base u32 bind_kahlua.hydro 845 1 2 0 4 7
+// @hydro-local _native_tx_commit ctx_raw *u8 bind_kahlua.hydro 849 1 0 0 8 6
+// @hydro-local _native_tx_commit ctx *RegiHostCtx bind_kahlua.hydro 856 1 0 0 8 6
+// @hydro-local _native_tx_commit new_rev *u8 bind_kahlua.hydro 863 1 3 0 8 6
+// @hydro-local _native_tx_commit crc i64 bind_kahlua.hydro 863 0 0 16 8 2
+// @hydro-local _native_tx_commit _res i64 bind_kahlua.hydro 866 0 0 24 8 2
+// @loc bind_kahlua.hydro:845
 align 4
 _native_tx_commit:
 	do
@@ -3111,11 +3779,11 @@ _native_tx_commit:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, l5: u64, l6: u64), align 16
 			r_s1 := a0
 			r_s2:32 := a1:32
-			// @loc bind_kahlua.hydro:648
+			// @loc bind_kahlua.hydro:846
 			t0 = 1
 			if t0 == 0 then
 				t0 = 1
-				goto .L101
+				goto .L121
 			end
 			t0 := r_s2
 			mem64[stack + frame.e1] = t0
@@ -3128,7 +3796,7 @@ _native_tx_commit:
 			movi @t1, 4294967295
 			if t0 >u t1 then
 				t0 = 0
-				goto .L101
+				goto .L121
 			end
 			a0 := r_s1
 			t0 = mem64[stack + frame.e0]
@@ -3145,80 +3813,80 @@ _native_tx_commit:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L101:
+			.L121:
 			if t0 ~= 0 then
-				goto .L100
+				goto .L120
 			end
-			// @loc bind_kahlua.hydro:649
+			// @loc bind_kahlua.hydro:847
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L99
-			.L100:
-			// @loc bind_kahlua.hydro:651
+			goto .L119
+			.L120:
+			// @loc bind_kahlua.hydro:849
 			a0 := r_s1
 			invoke klua.kahlua_get_host_ctx
 			t0 := r0
 			r_s0 := t0
-			// @loc bind_kahlua.hydro:652
+			// @loc bind_kahlua.hydro:850
 			if r_s0 == 0 then
-				// @loc bind_kahlua.hydro:653
+				// @loc bind_kahlua.hydro:851
 				a0 := r_s1
 				a1 := r_s2
 				movi @a2, 18446744073709551614
 				invoke _set_slot_int
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L102
+					goto .L122
 				end
-				// @loc bind_kahlua.hydro:654
+				// @loc bind_kahlua.hydro:852
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L99
-				.L102:
-				// @loc bind_kahlua.hydro:656
+				goto .L119
+				.L122:
+				// @loc bind_kahlua.hydro:854
 				r0 = 1
-				goto .L99
+				goto .L119
 			end
-			// @loc bind_kahlua.hydro:658
+			// @loc bind_kahlua.hydro:856
 			t0 := r_s0
 			r_s0 := t0
-			// @loc bind_kahlua.hydro:659
+			// @loc bind_kahlua.hydro:857
 			t0 = mem64[r_s0]
 			if t0 == 0 then
-				goto .L104
+				goto .L124
 			end
 			t0 = mem64[r_s0 + 8]
 			if t0 == 0 then
-				goto .L104
+				goto .L124
 			end
 			t0 = mem32[r_s0 + 24]
 			if t0 == 0 then
-				goto .L104
+				goto .L124
 			end
 			t0 = mem64[r_s0 + 16]
 			if t0 ~= 0 then
-				goto .L103
+				goto .L123
 			end
-			.L104:
-			// @loc bind_kahlua.hydro:660
+			.L124:
+			// @loc bind_kahlua.hydro:858
 			a0 := r_s1
 			a1 := r_s2
 			movi @a2, 18446744073709551614
 			invoke _set_slot_int
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L105
+				goto .L125
 			end
-			// @loc bind_kahlua.hydro:661
+			// @loc bind_kahlua.hydro:859
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L99
-			.L105:
-			// @loc bind_kahlua.hydro:663
+			goto .L119
+			.L125:
+			// @loc bind_kahlua.hydro:861
 			r0 = 1
-			goto .L99
-			.L103:
-			// @loc bind_kahlua.hydro:665
+			goto .L119
+			.L123:
+			// @loc bind_kahlua.hydro:863
 			t0 = mem64[r_s0]
 			a0 := t0
 			t0 = mem64[r_s0 + 16]
@@ -3226,76 +3894,76 @@ _native_tx_commit:
 			invoke store.tx_commit
 			r_s3 := r0
 			mem64[stack + frame.l5] = r1
-			// @loc bind_kahlua.hydro:666
+			// @loc bind_kahlua.hydro:864
 			t0 := r1
 			if t0 ~= 0 then
-				// @loc bind_kahlua.hydro:667
+				// @loc bind_kahlua.hydro:865
 				t0 = mem64[r_s0]
 				a0 := t0
 				t0 = mem64[r_s0 + 16]
 				a1 := t0
 				invoke store.tx_abort
-				// @loc bind_kahlua.hydro:668
+				// @loc bind_kahlua.hydro:866
 				t0 = mem64[r_s0 + 8]
 				a0 := t0
 				invoke ev.session_restore
 				t0 := r0
 				mem64[stack + frame.l6] = t0
-				// @loc bind_kahlua.hydro:669
+				// @loc bind_kahlua.hydro:867
 				t0 = 0
 				mem32[r_s0 + 24] = t0
-				// @loc bind_kahlua.hydro:670
+				// @loc bind_kahlua.hydro:868
 				a0 := r_s1
 				a1 := r_s2
 				a2 = mem64[stack + frame.l5]
 				invoke _set_slot_int
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L106
+					goto .L126
 				end
-				// @loc bind_kahlua.hydro:671
+				// @loc bind_kahlua.hydro:869
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L99
-				.L106:
-				// @loc bind_kahlua.hydro:673
+				goto .L119
+				.L126:
+				// @loc bind_kahlua.hydro:871
 				r0 = 1
-				goto .L99
+				goto .L119
 			end
-			// @loc bind_kahlua.hydro:675
+			// @loc bind_kahlua.hydro:873
 			t0 := r_s3
 			a0 := t0
 			invoke ev.session_mark_committed
-			// @loc bind_kahlua.hydro:676
+			// @loc bind_kahlua.hydro:874
 			t0 = 0
 			mem32[r_s0 + 24] = t0
-			// @loc bind_kahlua.hydro:677
+			// @loc bind_kahlua.hydro:875
 			a0 := r_s1
 			a1 := r_s2
 			a2 = 0
 			invoke _set_slot_int
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L107
+				goto .L127
 			end
-			// @loc bind_kahlua.hydro:678
+			// @loc bind_kahlua.hydro:876
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L99
-			.L107:
-			// @loc bind_kahlua.hydro:680
+			goto .L119
+			.L127:
+			// @loc bind_kahlua.hydro:878
 			r0 = 1
-			.L99:
+			.L119:
 		end
 		ret
 	end
 
-// @hydro-local _native_tx_abort kvm *u8 bind_kahlua.hydro 684 1 1 0 8 7
-// @hydro-local _native_tx_abort base u32 bind_kahlua.hydro 684 1 2 0 4 7
-// @hydro-local _native_tx_abort ctx_raw *u8 bind_kahlua.hydro 688 1 0 0 8 6
-// @hydro-local _native_tx_abort ctx *RegiHostCtx bind_kahlua.hydro 695 1 0 0 8 6
-// @hydro-local _native_tx_abort _res i64 bind_kahlua.hydro 703 0 0 16 8 2
-// @loc bind_kahlua.hydro:684
+// @hydro-local _native_tx_abort kvm *u8 bind_kahlua.hydro 882 1 1 0 8 7
+// @hydro-local _native_tx_abort base u32 bind_kahlua.hydro 882 1 2 0 4 7
+// @hydro-local _native_tx_abort ctx_raw *u8 bind_kahlua.hydro 886 1 0 0 8 6
+// @hydro-local _native_tx_abort ctx *RegiHostCtx bind_kahlua.hydro 893 1 0 0 8 6
+// @hydro-local _native_tx_abort _res i64 bind_kahlua.hydro 901 0 0 16 8 2
+// @loc bind_kahlua.hydro:882
 align 4
 _native_tx_abort:
 	do
@@ -3306,11 +3974,11 @@ _native_tx_abort:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, l4: u64), align 16
 			r_s1 := a0
 			r_s2:32 := a1:32
-			// @loc bind_kahlua.hydro:685
+			// @loc bind_kahlua.hydro:883
 			t0 = 1
 			if t0 == 0 then
 				t0 = 1
-				goto .L110
+				goto .L130
 			end
 			t0 := r_s2
 			mem64[stack + frame.e1] = t0
@@ -3323,7 +3991,7 @@ _native_tx_abort:
 			movi @t1, 4294967295
 			if t0 >u t1 then
 				t0 = 0
-				goto .L110
+				goto .L130
 			end
 			a0 := r_s1
 			t0 = mem64[stack + frame.e0]
@@ -3340,121 +4008,121 @@ _native_tx_abort:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L110:
+			.L130:
 			if t0 ~= 0 then
-				goto .L109
+				goto .L129
 			end
-			// @loc bind_kahlua.hydro:686
+			// @loc bind_kahlua.hydro:884
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L108
-			.L109:
-			// @loc bind_kahlua.hydro:688
+			goto .L128
+			.L129:
+			// @loc bind_kahlua.hydro:886
 			a0 := r_s1
 			invoke klua.kahlua_get_host_ctx
 			t0 := r0
 			r_s0 := t0
-			// @loc bind_kahlua.hydro:689
+			// @loc bind_kahlua.hydro:887
 			if r_s0 == 0 then
-				// @loc bind_kahlua.hydro:690
+				// @loc bind_kahlua.hydro:888
 				a0 := r_s1
 				a1 := r_s2
 				movi @a2, 18446744073709551614
 				invoke _set_slot_int
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L111
+					goto .L131
 				end
-				// @loc bind_kahlua.hydro:691
+				// @loc bind_kahlua.hydro:889
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L108
-				.L111:
-				// @loc bind_kahlua.hydro:693
+				goto .L128
+				.L131:
+				// @loc bind_kahlua.hydro:891
 				r0 = 1
-				goto .L108
+				goto .L128
 			end
-			// @loc bind_kahlua.hydro:695
+			// @loc bind_kahlua.hydro:893
 			t0 := r_s0
 			r_s0 := t0
-			// @loc bind_kahlua.hydro:696
+			// @loc bind_kahlua.hydro:894
 			t0 = mem64[r_s0]
 			if t0 == 0 then
-				goto .L113
+				goto .L133
 			end
 			t0 = mem64[r_s0 + 8]
 			if t0 == 0 then
-				goto .L113
+				goto .L133
 			end
 			t0 = mem32[r_s0 + 24]
 			if t0 == 0 then
-				goto .L113
+				goto .L133
 			end
 			t0 = mem64[r_s0 + 16]
 			if t0 ~= 0 then
-				goto .L112
+				goto .L132
 			end
-			.L113:
-			// @loc bind_kahlua.hydro:697
+			.L133:
+			// @loc bind_kahlua.hydro:895
 			a0 := r_s1
 			a1 := r_s2
 			movi @a2, 18446744073709551614
 			invoke _set_slot_int
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L114
+				goto .L134
 			end
-			// @loc bind_kahlua.hydro:698
+			// @loc bind_kahlua.hydro:896
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L108
-			.L114:
-			// @loc bind_kahlua.hydro:700
+			goto .L128
+			.L134:
+			// @loc bind_kahlua.hydro:898
 			r0 = 1
-			goto .L108
-			.L112:
-			// @loc bind_kahlua.hydro:702
+			goto .L128
+			.L132:
+			// @loc bind_kahlua.hydro:900
 			t0 = mem64[r_s0]
 			a0 := t0
 			t0 = mem64[r_s0 + 16]
 			a1 := t0
 			invoke store.tx_abort
-			// @loc bind_kahlua.hydro:703
+			// @loc bind_kahlua.hydro:901
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			invoke ev.session_restore
 			t0 := r0
 			mem64[stack + frame.l4] = t0
-			// @loc bind_kahlua.hydro:704
+			// @loc bind_kahlua.hydro:902
 			t0 = 0
 			mem32[r_s0 + 24] = t0
-			// @loc bind_kahlua.hydro:705
+			// @loc bind_kahlua.hydro:903
 			a0 := r_s1
 			a1 := r_s2
 			a2 = 0
 			invoke _set_slot_int
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L115
+				goto .L135
 			end
-			// @loc bind_kahlua.hydro:706
+			// @loc bind_kahlua.hydro:904
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L108
-			.L115:
-			// @loc bind_kahlua.hydro:708
+			goto .L128
+			.L135:
+			// @loc bind_kahlua.hydro:906
 			r0 = 1
-			.L108:
+			.L128:
 		end
 		ret
 	end
 
-// @hydro-local regi_kahlua_bind_dispatch kvm *u8 bind_kahlua.hydro 712 1 0 0 8 7
-// @hydro-local regi_kahlua_bind_dispatch native_id u32 bind_kahlua.hydro 712 1 1 0 4 7
-// @hydro-local regi_kahlua_bind_dispatch nargs u32 bind_kahlua.hydro 712 1 3 0 4 7
-// @hydro-local regi_kahlua_bind_dispatch top u32 bind_kahlua.hydro 716 1 2 0 4 6
-// @hydro-local regi_kahlua_bind_dispatch base u32 bind_kahlua.hydro 720 1 2 0 4 6
-// @loc bind_kahlua.hydro:712
+// @hydro-local regi_kahlua_bind_dispatch kvm *u8 bind_kahlua.hydro 910 1 0 0 8 7
+// @hydro-local regi_kahlua_bind_dispatch native_id u32 bind_kahlua.hydro 910 1 1 0 4 7
+// @hydro-local regi_kahlua_bind_dispatch nargs u32 bind_kahlua.hydro 910 1 3 0 4 7
+// @hydro-local regi_kahlua_bind_dispatch top u32 bind_kahlua.hydro 914 1 2 0 4 6
+// @hydro-local regi_kahlua_bind_dispatch base u32 bind_kahlua.hydro 918 1 2 0 4 6
+// @loc bind_kahlua.hydro:910
 align 4
 regi_kahlua_bind_dispatch:
 	do
@@ -3466,107 +4134,107 @@ regi_kahlua_bind_dispatch:
 			r_s0 := a0
 			r_s1:32 := a1:32
 			r_s3:32 := a2:32
-			// @loc bind_kahlua.hydro:713
+			// @loc bind_kahlua.hydro:911
 			if r_s0 == 0 then
-				// @loc bind_kahlua.hydro:714
+				// @loc bind_kahlua.hydro:912
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L116
+				goto .L136
 			end
-			// @loc bind_kahlua.hydro:716
+			// @loc bind_kahlua.hydro:914
 			t0 := r_s0
 			t0 += 136
 			t0 = mem32[t0]
-			.L117:
+			.L137:
 			r_s2 := t0
-			// @loc bind_kahlua.hydro:717
+			// @loc bind_kahlua.hydro:915
 			if r_s2 <u r_s3 then
-				// @loc bind_kahlua.hydro:718
+				// @loc bind_kahlua.hydro:916
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L116
+				goto .L136
 			end
-			// @loc bind_kahlua.hydro:720
+			// @loc bind_kahlua.hydro:918
 			t0 := r_s2
 			t0:32 -= r_s3:32
 			r_s2 := t0
-			// @loc bind_kahlua.hydro:721
+			// @loc bind_kahlua.hydro:919
 			if r_s1 == 100 then
-				// @loc bind_kahlua.hydro:722
+				// @loc bind_kahlua.hydro:920
 				a0 := r_s0
 				a1 := r_s2
 				a2 := r_s3
 				invoke _native_eval
-				goto .L116
+				goto .L136
 			else
-				// @loc bind_kahlua.hydro:723
+				// @loc bind_kahlua.hydro:921
 				if r_s1 == 101 then
-					// @loc bind_kahlua.hydro:724
+					// @loc bind_kahlua.hydro:922
 					a0 := r_s0
 					a1 := r_s2
 					a2 = 0
 					invoke _native_observe
-					goto .L116
+					goto .L136
 				else
-					// @loc bind_kahlua.hydro:725
+					// @loc bind_kahlua.hydro:923
 					if r_s1 == 102 then
-						// @loc bind_kahlua.hydro:726
+						// @loc bind_kahlua.hydro:924
 						a0 := r_s0
 						a1 := r_s2
 						a2 = 1
 						invoke _native_observe
-						goto .L116
+						goto .L136
 					else
-						// @loc bind_kahlua.hydro:727
+						// @loc bind_kahlua.hydro:925
 						if r_s1 == 103 then
-							// @loc bind_kahlua.hydro:728
+							// @loc bind_kahlua.hydro:926
 							a0 := r_s0
 							a1 := r_s2
 							a2 := r_s3
 							invoke _native_project_hash
-							goto .L116
+							goto .L136
 						else
-							// @loc bind_kahlua.hydro:729
+							// @loc bind_kahlua.hydro:927
 							if r_s1 == 104 then
-								// @loc bind_kahlua.hydro:730
+								// @loc bind_kahlua.hydro:928
 								a0 := r_s0
 								a1 := r_s2
 								a2 := r_s3
 								invoke _native_project_open
-								goto .L116
+								goto .L136
 							else
-								// @loc bind_kahlua.hydro:731
+								// @loc bind_kahlua.hydro:929
 								if r_s1 == 105 then
-									// @loc bind_kahlua.hydro:732
+									// @loc bind_kahlua.hydro:930
 									a0 := r_s0
 									a1 := r_s2
 									a2 := r_s3
 									invoke _native_project_apply
-									goto .L116
+									goto .L136
 								else
-									// @loc bind_kahlua.hydro:733
+									// @loc bind_kahlua.hydro:931
 									if r_s1 == 106 then
-										// @loc bind_kahlua.hydro:734
+										// @loc bind_kahlua.hydro:932
 										a0 := r_s0
 										a1 := r_s2
 										invoke _native_tx_begin
-										goto .L116
+										goto .L136
 									else
-										// @loc bind_kahlua.hydro:735
+										// @loc bind_kahlua.hydro:933
 										if r_s1 == 107 then
-											// @loc bind_kahlua.hydro:736
+											// @loc bind_kahlua.hydro:934
 											a0 := r_s0
 											a1 := r_s2
 											invoke _native_tx_commit
-											goto .L116
+											goto .L136
 										else
-											// @loc bind_kahlua.hydro:737
+											// @loc bind_kahlua.hydro:935
 											if r_s1 == 108 then
-												// @loc bind_kahlua.hydro:738
+												// @loc bind_kahlua.hydro:936
 												a0 := r_s0
 												a1 := r_s2
 												invoke _native_tx_abort
-												goto .L116
+												goto .L136
 											end
 										end
 									end
@@ -3576,16 +4244,16 @@ regi_kahlua_bind_dispatch:
 					end
 				end
 			end
-			// @loc bind_kahlua.hydro:740
+			// @loc bind_kahlua.hydro:938
 			movi @t0, 18446744073709551615
 			r0 := t0
-			.L116:
+			.L136:
 		end
 		ret
 	end
 
-// @hydro-local _regi_kahlua_dispatch_addr out u64 bind_kahlua.hydro 744 1 0 0 8 6
-// @loc bind_kahlua.hydro:743
+// @hydro-local _regi_kahlua_dispatch_addr out u64 bind_kahlua.hydro 942 1 0 0 8 6
+// @loc bind_kahlua.hydro:941
 align 4
 _regi_kahlua_dispatch_addr:
 	do
@@ -3594,29 +4262,29 @@ _regi_kahlua_dispatch_addr:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0
 		frame save abi.s0, align 16
-			// @loc bind_kahlua.hydro:744
-			// @loc bind_kahlua.hydro:745
+			// @loc bind_kahlua.hydro:942
+			// @loc bind_kahlua.hydro:943
 			let r @ abi.ret0
 
 			addr @r, regi_kahlua_bind_dispatch
 
 			t0 := r0
 			r_s0 := t0
-			// @loc bind_kahlua.hydro:748
+			// @loc bind_kahlua.hydro:946
 			r0 := r_s0
-			.L118:
+			.L138:
 		end
 		ret
 	end
 
-// @hydro-local kahlua_bind_regigigas vm *u8 bind_kahlua.hydro 751 1 0 0 8 7
-// @hydro-local kahlua_bind_regigigas ctx *RegiHostCtx bind_kahlua.hydro 751 1 1 0 8 7
-// @hydro-local kahlua_bind_regigigas alloc_tx bool bind_kahlua.hydro 758 1 2 0 1 6
-// @hydro-local kahlua_bind_regigigas p *u8 bind_kahlua.hydro 760 1 3 0 8 6
-// @hydro-local kahlua_bind_regigigas bound_ok bool bind_kahlua.hydro 769 1 3 0 1 6
-// @hydro-local kahlua_bind_regigigas dispatch_addr u64 bind_kahlua.hydro 782 1 4 0 8 6
-// @hydro-local kahlua_bind_regigigas rc i32 bind_kahlua.hydro 785 0 0 16 4 2
-// @loc bind_kahlua.hydro:751
+// @hydro-local kahlua_bind_regigigas vm *u8 bind_kahlua.hydro 949 1 0 0 8 7
+// @hydro-local kahlua_bind_regigigas ctx *RegiHostCtx bind_kahlua.hydro 949 1 1 0 8 7
+// @hydro-local kahlua_bind_regigigas alloc_tx bool bind_kahlua.hydro 956 1 2 0 1 6
+// @hydro-local kahlua_bind_regigigas p *u8 bind_kahlua.hydro 958 1 3 0 8 6
+// @hydro-local kahlua_bind_regigigas bound_ok bool bind_kahlua.hydro 967 1 3 0 1 6
+// @hydro-local kahlua_bind_regigigas dispatch_addr u64 bind_kahlua.hydro 980 1 4 0 8 6
+// @hydro-local kahlua_bind_regigigas rc i32 bind_kahlua.hydro 983 0 0 16 4 2
+// @loc bind_kahlua.hydro:949
 align 4
 kahlua_bind_regigigas:
 	do
@@ -3627,78 +4295,78 @@ kahlua_bind_regigigas:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dr0: u64, dr1: u64, l6: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc bind_kahlua.hydro:752
+			// @loc bind_kahlua.hydro:950
 			if r_s0 == 0 then
-				goto .L121
+				goto .L141
 			end
 			if r_s1 ~= 0 then
-				goto .L120
+				goto .L140
 			end
-			.L121:
-			// @loc bind_kahlua.hydro:753
+			.L141:
+			// @loc bind_kahlua.hydro:951
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L119
-			.L120:
-			// @loc bind_kahlua.hydro:755
+			goto .L139
+			.L140:
+			// @loc bind_kahlua.hydro:953
 			t0 = mem64[r_s1]
 			if t0 == 0 then
-				goto .L123
+				goto .L143
 			end
 			t0 = mem64[r_s1 + 8]
 			if t0 ~= 0 then
-				goto .L122
+				goto .L142
 			end
-			.L123:
-			// @loc bind_kahlua.hydro:756
+			.L143:
+			// @loc bind_kahlua.hydro:954
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L119
-			.L122:
-			// @loc bind_kahlua.hydro:758
+			goto .L139
+			.L142:
+			// @loc bind_kahlua.hydro:956
 			r_s2 = 0
-			// @loc bind_kahlua.hydro:759
+			// @loc bind_kahlua.hydro:957
 			t0 = mem64[r_s1 + 16]
 			if t0 == 0 then
-				// @loc bind_kahlua.hydro:760
+				// @loc bind_kahlua.hydro:958
 				a0 = 4096
 				invoke osvm.alloc_rw
 				t0 := r0
 				r_s3 := t0
-				// @loc bind_kahlua.hydro:761
+				// @loc bind_kahlua.hydro:959
 				if r_s3 == 0 then
-					// @loc bind_kahlua.hydro:762
+					// @loc bind_kahlua.hydro:960
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L119
+					goto .L139
 				end
-				// @loc bind_kahlua.hydro:764
+				// @loc bind_kahlua.hydro:962
 				t0 := r_s3
 				mem64[r_s1 + 16] = t0
-				// @loc bind_kahlua.hydro:765
+				// @loc bind_kahlua.hydro:963
 				r_s2 = 1
 			end
-			// @loc bind_kahlua.hydro:767
+			// @loc bind_kahlua.hydro:965
 			t0 = 0
 			mem32[r_s1 + 24] = t0
-			// @loc bind_kahlua.hydro:769
+			// @loc bind_kahlua.hydro:967
 			r_s3 = 0
-			// @loc bind_kahlua.hydro:781
+			// @loc bind_kahlua.hydro:979
 			a0 := r_s0
 			t0 := r_s1
 			a1 := t0
 			invoke klua.kahlua_set_host_ctx
-			// @loc bind_kahlua.hydro:782
+			// @loc bind_kahlua.hydro:980
 			invoke _regi_kahlua_dispatch_addr
 			t0 := r0
 			r_s4 := t0
-			// @loc bind_kahlua.hydro:783
+			// @loc bind_kahlua.hydro:981
 			a0 := r_s0
 			a1 := r_s4
 			invoke klua.kahlua_set_host_dispatch
-			// @loc bind_kahlua.hydro:785
+			// @loc bind_kahlua.hydro:983
 			a0 := r_s0
-			addr @t0, _hstr_3084
+			addr @t0, _hstr_3751
 			a1 := t0
 			a2 = 9
 			a3 = 100
@@ -3706,49 +4374,49 @@ kahlua_bind_regigigas:
 			t0 := r0
 			t0 = sext32(t0)
 			mem64[stack + frame.l6] = t0
-			// @loc bind_kahlua.hydro:786
+			// @loc bind_kahlua.hydro:984
 			if t0 ~= 0 then
-				// @loc bind_kahlua.hydro:787
+				// @loc bind_kahlua.hydro:985
 				t0 = mem64[stack + frame.l6]
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc bind_kahlua.hydro:771
+				// @loc bind_kahlua.hydro:969
 				if r_s3 ~= 0 then
-					goto .L124
+					goto .L144
 				end
-				// @loc bind_kahlua.hydro:772
+				// @loc bind_kahlua.hydro:970
 				a0 := r_s0
 				a1 = 0
 				invoke klua.kahlua_set_host_dispatch
-				// @loc bind_kahlua.hydro:773
+				// @loc bind_kahlua.hydro:971
 				a0 := r_s0
 				a1 = 0
 				invoke klua.kahlua_set_host_ctx
-				// @loc bind_kahlua.hydro:774
+				// @loc bind_kahlua.hydro:972
 				if r_s2 == 0 then
-					goto .L125
+					goto .L145
 				end
 				t0 = mem64[r_s1 + 16]
 				if t0 == 0 then
-					goto .L125
+					goto .L145
 				end
-				// @loc bind_kahlua.hydro:775
+				// @loc bind_kahlua.hydro:973
 				t0 = mem64[r_s1 + 16]
 				a0 := t0
 				a1 = 4096
 				invoke osvm.free
 				t0 := r0
-				// @loc bind_kahlua.hydro:776
+				// @loc bind_kahlua.hydro:974
 				t0 = 0
 				mem64[r_s1 + 16] = t0
-				.L125:
-				.L124:
+				.L145:
+				.L144:
 				r0 = mem64[stack + frame.dr0]
-				goto .L119
+				goto .L139
 			end
-			// @loc bind_kahlua.hydro:789
+			// @loc bind_kahlua.hydro:987
 			a0 := r_s0
-			addr @t0, _hstr_3100
+			addr @t0, _hstr_3767
 			a1 := t0
 			a2 = 12
 			a3 = 101
@@ -3756,49 +4424,49 @@ kahlua_bind_regigigas:
 			t0 := r0
 			t0 = sext32(t0)
 			mem64[stack + frame.l6] = t0
-			// @loc bind_kahlua.hydro:790
+			// @loc bind_kahlua.hydro:988
 			if t0 ~= 0 then
-				// @loc bind_kahlua.hydro:791
+				// @loc bind_kahlua.hydro:989
 				t0 = mem64[stack + frame.l6]
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc bind_kahlua.hydro:771
+				// @loc bind_kahlua.hydro:969
 				if r_s3 ~= 0 then
-					goto .L126
+					goto .L146
 				end
-				// @loc bind_kahlua.hydro:772
+				// @loc bind_kahlua.hydro:970
 				a0 := r_s0
 				a1 = 0
 				invoke klua.kahlua_set_host_dispatch
-				// @loc bind_kahlua.hydro:773
+				// @loc bind_kahlua.hydro:971
 				a0 := r_s0
 				a1 = 0
 				invoke klua.kahlua_set_host_ctx
-				// @loc bind_kahlua.hydro:774
+				// @loc bind_kahlua.hydro:972
 				if r_s2 == 0 then
-					goto .L127
+					goto .L147
 				end
 				t0 = mem64[r_s1 + 16]
 				if t0 == 0 then
-					goto .L127
+					goto .L147
 				end
-				// @loc bind_kahlua.hydro:775
+				// @loc bind_kahlua.hydro:973
 				t0 = mem64[r_s1 + 16]
 				a0 := t0
 				a1 = 4096
 				invoke osvm.free
 				t0 := r0
-				// @loc bind_kahlua.hydro:776
+				// @loc bind_kahlua.hydro:974
 				t0 = 0
 				mem64[r_s1 + 16] = t0
-				.L127:
-				.L126:
+				.L147:
+				.L146:
 				r0 = mem64[stack + frame.dr0]
-				goto .L119
+				goto .L139
 			end
-			// @loc bind_kahlua.hydro:793
+			// @loc bind_kahlua.hydro:991
 			a0 := r_s0
-			addr @t0, _hstr_3116
+			addr @t0, _hstr_3783
 			a1 := t0
 			a2 = 9
 			a3 = 102
@@ -3806,49 +4474,49 @@ kahlua_bind_regigigas:
 			t0 := r0
 			t0 = sext32(t0)
 			mem64[stack + frame.l6] = t0
-			// @loc bind_kahlua.hydro:794
+			// @loc bind_kahlua.hydro:992
 			if t0 ~= 0 then
-				// @loc bind_kahlua.hydro:795
+				// @loc bind_kahlua.hydro:993
 				t0 = mem64[stack + frame.l6]
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc bind_kahlua.hydro:771
+				// @loc bind_kahlua.hydro:969
 				if r_s3 ~= 0 then
-					goto .L128
+					goto .L148
 				end
-				// @loc bind_kahlua.hydro:772
+				// @loc bind_kahlua.hydro:970
 				a0 := r_s0
 				a1 = 0
 				invoke klua.kahlua_set_host_dispatch
-				// @loc bind_kahlua.hydro:773
+				// @loc bind_kahlua.hydro:971
 				a0 := r_s0
 				a1 = 0
 				invoke klua.kahlua_set_host_ctx
-				// @loc bind_kahlua.hydro:774
+				// @loc bind_kahlua.hydro:972
 				if r_s2 == 0 then
-					goto .L129
+					goto .L149
 				end
 				t0 = mem64[r_s1 + 16]
 				if t0 == 0 then
-					goto .L129
+					goto .L149
 				end
-				// @loc bind_kahlua.hydro:775
+				// @loc bind_kahlua.hydro:973
 				t0 = mem64[r_s1 + 16]
 				a0 := t0
 				a1 = 4096
 				invoke osvm.free
 				t0 := r0
-				// @loc bind_kahlua.hydro:776
+				// @loc bind_kahlua.hydro:974
 				t0 = 0
 				mem64[r_s1 + 16] = t0
-				.L129:
-				.L128:
+				.L149:
+				.L148:
 				r0 = mem64[stack + frame.dr0]
-				goto .L119
+				goto .L139
 			end
-			// @loc bind_kahlua.hydro:797
+			// @loc bind_kahlua.hydro:995
 			a0 := r_s0
-			addr @t0, _hstr_3132
+			addr @t0, _hstr_3799
 			a1 := t0
 			a2 = 17
 			a3 = 103
@@ -3856,49 +4524,49 @@ kahlua_bind_regigigas:
 			t0 := r0
 			t0 = sext32(t0)
 			mem64[stack + frame.l6] = t0
-			// @loc bind_kahlua.hydro:798
+			// @loc bind_kahlua.hydro:996
 			if t0 ~= 0 then
-				// @loc bind_kahlua.hydro:799
+				// @loc bind_kahlua.hydro:997
 				t0 = mem64[stack + frame.l6]
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc bind_kahlua.hydro:771
+				// @loc bind_kahlua.hydro:969
 				if r_s3 ~= 0 then
-					goto .L130
+					goto .L150
 				end
-				// @loc bind_kahlua.hydro:772
+				// @loc bind_kahlua.hydro:970
 				a0 := r_s0
 				a1 = 0
 				invoke klua.kahlua_set_host_dispatch
-				// @loc bind_kahlua.hydro:773
+				// @loc bind_kahlua.hydro:971
 				a0 := r_s0
 				a1 = 0
 				invoke klua.kahlua_set_host_ctx
-				// @loc bind_kahlua.hydro:774
+				// @loc bind_kahlua.hydro:972
 				if r_s2 == 0 then
-					goto .L131
+					goto .L151
 				end
 				t0 = mem64[r_s1 + 16]
 				if t0 == 0 then
-					goto .L131
+					goto .L151
 				end
-				// @loc bind_kahlua.hydro:775
+				// @loc bind_kahlua.hydro:973
 				t0 = mem64[r_s1 + 16]
 				a0 := t0
 				a1 = 4096
 				invoke osvm.free
 				t0 := r0
-				// @loc bind_kahlua.hydro:776
+				// @loc bind_kahlua.hydro:974
 				t0 = 0
 				mem64[r_s1 + 16] = t0
-				.L131:
-				.L130:
+				.L151:
+				.L150:
 				r0 = mem64[stack + frame.dr0]
-				goto .L119
+				goto .L139
 			end
-			// @loc bind_kahlua.hydro:801
+			// @loc bind_kahlua.hydro:999
 			a0 := r_s0
-			addr @t0, _hstr_3148
+			addr @t0, _hstr_3815
 			a1 := t0
 			a2 = 17
 			a3 = 104
@@ -3906,49 +4574,49 @@ kahlua_bind_regigigas:
 			t0 := r0
 			t0 = sext32(t0)
 			mem64[stack + frame.l6] = t0
-			// @loc bind_kahlua.hydro:802
+			// @loc bind_kahlua.hydro:1000
 			if t0 ~= 0 then
-				// @loc bind_kahlua.hydro:803
+				// @loc bind_kahlua.hydro:1001
 				t0 = mem64[stack + frame.l6]
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc bind_kahlua.hydro:771
+				// @loc bind_kahlua.hydro:969
 				if r_s3 ~= 0 then
-					goto .L132
+					goto .L152
 				end
-				// @loc bind_kahlua.hydro:772
+				// @loc bind_kahlua.hydro:970
 				a0 := r_s0
 				a1 = 0
 				invoke klua.kahlua_set_host_dispatch
-				// @loc bind_kahlua.hydro:773
+				// @loc bind_kahlua.hydro:971
 				a0 := r_s0
 				a1 = 0
 				invoke klua.kahlua_set_host_ctx
-				// @loc bind_kahlua.hydro:774
+				// @loc bind_kahlua.hydro:972
 				if r_s2 == 0 then
-					goto .L133
+					goto .L153
 				end
 				t0 = mem64[r_s1 + 16]
 				if t0 == 0 then
-					goto .L133
+					goto .L153
 				end
-				// @loc bind_kahlua.hydro:775
+				// @loc bind_kahlua.hydro:973
 				t0 = mem64[r_s1 + 16]
 				a0 := t0
 				a1 = 4096
 				invoke osvm.free
 				t0 := r0
-				// @loc bind_kahlua.hydro:776
+				// @loc bind_kahlua.hydro:974
 				t0 = 0
 				mem64[r_s1 + 16] = t0
-				.L133:
-				.L132:
+				.L153:
+				.L152:
 				r0 = mem64[stack + frame.dr0]
-				goto .L119
+				goto .L139
 			end
-			// @loc bind_kahlua.hydro:805
+			// @loc bind_kahlua.hydro:1003
 			a0 := r_s0
-			addr @t0, _hstr_3164
+			addr @t0, _hstr_3831
 			a1 := t0
 			a2 = 18
 			a3 = 105
@@ -3956,49 +4624,49 @@ kahlua_bind_regigigas:
 			t0 := r0
 			t0 = sext32(t0)
 			mem64[stack + frame.l6] = t0
-			// @loc bind_kahlua.hydro:806
+			// @loc bind_kahlua.hydro:1004
 			if t0 ~= 0 then
-				// @loc bind_kahlua.hydro:807
+				// @loc bind_kahlua.hydro:1005
 				t0 = mem64[stack + frame.l6]
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc bind_kahlua.hydro:771
+				// @loc bind_kahlua.hydro:969
 				if r_s3 ~= 0 then
-					goto .L134
+					goto .L154
 				end
-				// @loc bind_kahlua.hydro:772
+				// @loc bind_kahlua.hydro:970
 				a0 := r_s0
 				a1 = 0
 				invoke klua.kahlua_set_host_dispatch
-				// @loc bind_kahlua.hydro:773
+				// @loc bind_kahlua.hydro:971
 				a0 := r_s0
 				a1 = 0
 				invoke klua.kahlua_set_host_ctx
-				// @loc bind_kahlua.hydro:774
+				// @loc bind_kahlua.hydro:972
 				if r_s2 == 0 then
-					goto .L135
+					goto .L155
 				end
 				t0 = mem64[r_s1 + 16]
 				if t0 == 0 then
-					goto .L135
+					goto .L155
 				end
-				// @loc bind_kahlua.hydro:775
+				// @loc bind_kahlua.hydro:973
 				t0 = mem64[r_s1 + 16]
 				a0 := t0
 				a1 = 4096
 				invoke osvm.free
 				t0 := r0
-				// @loc bind_kahlua.hydro:776
+				// @loc bind_kahlua.hydro:974
 				t0 = 0
 				mem64[r_s1 + 16] = t0
-				.L135:
-				.L134:
+				.L155:
+				.L154:
 				r0 = mem64[stack + frame.dr0]
-				goto .L119
+				goto .L139
 			end
-			// @loc bind_kahlua.hydro:809
+			// @loc bind_kahlua.hydro:1007
 			a0 := r_s0
-			addr @t0, _hstr_3180
+			addr @t0, _hstr_3847
 			a1 := t0
 			a2 = 13
 			a3 = 106
@@ -4006,49 +4674,49 @@ kahlua_bind_regigigas:
 			t0 := r0
 			t0 = sext32(t0)
 			mem64[stack + frame.l6] = t0
-			// @loc bind_kahlua.hydro:810
+			// @loc bind_kahlua.hydro:1008
 			if t0 ~= 0 then
-				// @loc bind_kahlua.hydro:811
+				// @loc bind_kahlua.hydro:1009
 				t0 = mem64[stack + frame.l6]
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc bind_kahlua.hydro:771
+				// @loc bind_kahlua.hydro:969
 				if r_s3 ~= 0 then
-					goto .L136
+					goto .L156
 				end
-				// @loc bind_kahlua.hydro:772
+				// @loc bind_kahlua.hydro:970
 				a0 := r_s0
 				a1 = 0
 				invoke klua.kahlua_set_host_dispatch
-				// @loc bind_kahlua.hydro:773
+				// @loc bind_kahlua.hydro:971
 				a0 := r_s0
 				a1 = 0
 				invoke klua.kahlua_set_host_ctx
-				// @loc bind_kahlua.hydro:774
+				// @loc bind_kahlua.hydro:972
 				if r_s2 == 0 then
-					goto .L137
+					goto .L157
 				end
 				t0 = mem64[r_s1 + 16]
 				if t0 == 0 then
-					goto .L137
+					goto .L157
 				end
-				// @loc bind_kahlua.hydro:775
+				// @loc bind_kahlua.hydro:973
 				t0 = mem64[r_s1 + 16]
 				a0 := t0
 				a1 = 4096
 				invoke osvm.free
 				t0 := r0
-				// @loc bind_kahlua.hydro:776
+				// @loc bind_kahlua.hydro:974
 				t0 = 0
 				mem64[r_s1 + 16] = t0
-				.L137:
-				.L136:
+				.L157:
+				.L156:
 				r0 = mem64[stack + frame.dr0]
-				goto .L119
+				goto .L139
 			end
-			// @loc bind_kahlua.hydro:813
+			// @loc bind_kahlua.hydro:1011
 			a0 := r_s0
-			addr @t0, _hstr_3196
+			addr @t0, _hstr_3863
 			a1 := t0
 			a2 = 14
 			a3 = 107
@@ -4056,49 +4724,49 @@ kahlua_bind_regigigas:
 			t0 := r0
 			t0 = sext32(t0)
 			mem64[stack + frame.l6] = t0
-			// @loc bind_kahlua.hydro:814
+			// @loc bind_kahlua.hydro:1012
 			if t0 ~= 0 then
-				// @loc bind_kahlua.hydro:815
+				// @loc bind_kahlua.hydro:1013
 				t0 = mem64[stack + frame.l6]
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc bind_kahlua.hydro:771
+				// @loc bind_kahlua.hydro:969
 				if r_s3 ~= 0 then
-					goto .L138
+					goto .L158
 				end
-				// @loc bind_kahlua.hydro:772
+				// @loc bind_kahlua.hydro:970
 				a0 := r_s0
 				a1 = 0
 				invoke klua.kahlua_set_host_dispatch
-				// @loc bind_kahlua.hydro:773
+				// @loc bind_kahlua.hydro:971
 				a0 := r_s0
 				a1 = 0
 				invoke klua.kahlua_set_host_ctx
-				// @loc bind_kahlua.hydro:774
+				// @loc bind_kahlua.hydro:972
 				if r_s2 == 0 then
-					goto .L139
+					goto .L159
 				end
 				t0 = mem64[r_s1 + 16]
 				if t0 == 0 then
-					goto .L139
+					goto .L159
 				end
-				// @loc bind_kahlua.hydro:775
+				// @loc bind_kahlua.hydro:973
 				t0 = mem64[r_s1 + 16]
 				a0 := t0
 				a1 = 4096
 				invoke osvm.free
 				t0 := r0
-				// @loc bind_kahlua.hydro:776
+				// @loc bind_kahlua.hydro:974
 				t0 = 0
 				mem64[r_s1 + 16] = t0
-				.L139:
-				.L138:
+				.L159:
+				.L158:
 				r0 = mem64[stack + frame.dr0]
-				goto .L119
+				goto .L139
 			end
-			// @loc bind_kahlua.hydro:817
+			// @loc bind_kahlua.hydro:1015
 			a0 := r_s0
-			addr @t0, _hstr_3212
+			addr @t0, _hstr_3879
 			a1 := t0
 			a2 = 13
 			a3 = 108
@@ -4106,116 +4774,116 @@ kahlua_bind_regigigas:
 			t0 := r0
 			t0 = sext32(t0)
 			mem64[stack + frame.l6] = t0
-			// @loc bind_kahlua.hydro:818
+			// @loc bind_kahlua.hydro:1016
 			if t0 ~= 0 then
-				// @loc bind_kahlua.hydro:819
+				// @loc bind_kahlua.hydro:1017
 				t0 = mem64[stack + frame.l6]
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc bind_kahlua.hydro:771
+				// @loc bind_kahlua.hydro:969
 				if r_s3 ~= 0 then
-					goto .L140
+					goto .L160
 				end
-				// @loc bind_kahlua.hydro:772
+				// @loc bind_kahlua.hydro:970
 				a0 := r_s0
 				a1 = 0
 				invoke klua.kahlua_set_host_dispatch
-				// @loc bind_kahlua.hydro:773
+				// @loc bind_kahlua.hydro:971
 				a0 := r_s0
 				a1 = 0
 				invoke klua.kahlua_set_host_ctx
-				// @loc bind_kahlua.hydro:774
+				// @loc bind_kahlua.hydro:972
 				if r_s2 == 0 then
-					goto .L141
+					goto .L161
 				end
 				t0 = mem64[r_s1 + 16]
 				if t0 == 0 then
-					goto .L141
+					goto .L161
 				end
-				// @loc bind_kahlua.hydro:775
+				// @loc bind_kahlua.hydro:973
 				t0 = mem64[r_s1 + 16]
 				a0 := t0
 				a1 = 4096
 				invoke osvm.free
 				t0 := r0
-				// @loc bind_kahlua.hydro:776
+				// @loc bind_kahlua.hydro:974
 				t0 = 0
 				mem64[r_s1 + 16] = t0
-				.L141:
-				.L140:
+				.L161:
+				.L160:
 				r0 = mem64[stack + frame.dr0]
-				goto .L119
+				goto .L139
 			end
-			// @loc bind_kahlua.hydro:821
+			// @loc bind_kahlua.hydro:1019
 			r_s3 = 1
-			// @loc bind_kahlua.hydro:822
+			// @loc bind_kahlua.hydro:1020
 			r0 = 0
 			mem64[stack + frame.dr0] = r0
-			// @loc bind_kahlua.hydro:771
+			// @loc bind_kahlua.hydro:969
 			if r_s3 ~= 0 then
-				goto .L142
+				goto .L162
 			end
-			// @loc bind_kahlua.hydro:772
+			// @loc bind_kahlua.hydro:970
 			a0 := r_s0
 			a1 = 0
 			invoke klua.kahlua_set_host_dispatch
-			// @loc bind_kahlua.hydro:773
+			// @loc bind_kahlua.hydro:971
 			a0 := r_s0
 			a1 = 0
 			invoke klua.kahlua_set_host_ctx
-			// @loc bind_kahlua.hydro:774
+			// @loc bind_kahlua.hydro:972
 			if r_s2 == 0 then
-				goto .L143
+				goto .L163
 			end
 			t0 = mem64[r_s1 + 16]
 			if t0 == 0 then
-				goto .L143
+				goto .L163
 			end
-			// @loc bind_kahlua.hydro:775
+			// @loc bind_kahlua.hydro:973
 			t0 = mem64[r_s1 + 16]
 			a0 := t0
 			a1 = 4096
 			invoke osvm.free
 			t0 := r0
-			// @loc bind_kahlua.hydro:776
+			// @loc bind_kahlua.hydro:974
 			t0 = 0
 			mem64[r_s1 + 16] = t0
-			.L143:
-			.L142:
+			.L163:
+			.L162:
 			r0 = mem64[stack + frame.dr0]
-			goto .L119
-			// @loc bind_kahlua.hydro:771
+			goto .L139
+			// @loc bind_kahlua.hydro:969
 			if r_s3 ~= 0 then
-				goto .L144
+				goto .L164
 			end
-			// @loc bind_kahlua.hydro:772
+			// @loc bind_kahlua.hydro:970
 			a0 := r_s0
 			a1 = 0
 			invoke klua.kahlua_set_host_dispatch
-			// @loc bind_kahlua.hydro:773
+			// @loc bind_kahlua.hydro:971
 			a0 := r_s0
 			a1 = 0
 			invoke klua.kahlua_set_host_ctx
-			// @loc bind_kahlua.hydro:774
+			// @loc bind_kahlua.hydro:972
 			if r_s2 == 0 then
-				goto .L145
+				goto .L165
 			end
 			t0 = mem64[r_s1 + 16]
 			if t0 == 0 then
-				goto .L145
+				goto .L165
 			end
-			// @loc bind_kahlua.hydro:775
+			// @loc bind_kahlua.hydro:973
 			t0 = mem64[r_s1 + 16]
 			a0 := t0
 			a1 = 4096
 			invoke osvm.free
 			t0 := r0
-			// @loc bind_kahlua.hydro:776
+			// @loc bind_kahlua.hydro:974
 			t0 = 0
 			mem64[r_s1 + 16] = t0
-			.L145:
-			.L144:
-			.L119:
+			.L165:
+			.L164:
+			.L139:
 		end
 		ret
 	end
@@ -4223,112 +4891,118 @@ kahlua_bind_regigigas:
 end
 
 region rodata
-_hstr_441:
+_hstr_554:
 	byte 0
-_hstr_642:
+_hstr_1110:
 	byte 0
-_hstr_745:
+_hstr_1213:
 	byte "error: regi_eval expects a script string", 10, 0
-_hstr_765:
+_hstr_1233:
 	byte "error: no Regigigas host context", 10, 0
-_hstr_791:
+_hstr_1259:
 	byte "error: host context missing store/session", 10, 0
-_hstr_813:
+_hstr_1281:
 	byte "error: regi_eval script must be a string", 10, 0
-_hstr_833:
+_hstr_1301:
 	byte "error: out of memory", 10, 0
-_hstr_867:
+_hstr_1335:
 	byte "error: open transaction missing StoreTx", 10, 0
-_hstr_921:
+_hstr_1395:
 	byte "error: out of memory", 10, 0
-_hstr_955:
+_hstr_1493:
+	byte "error: out of memory", 10, 0
+_hstr_1534:
+	byte "error: out of memory", 10, 0
+_hstr_1568:
 	byte "error: transaction begin failed", 10, 0
-_hstr_1048:
+_hstr_1645:
+	byte "error: out of memory", 10, 0
+_hstr_1702:
 	byte "error: concurrent revision conflict", 10, 0
-_hstr_1058:
+_hstr_1712:
 	byte "error: transaction commit failed", 10, 0
-_hstr_1147:
+_hstr_1814:
 	byte "error: no Regigigas host context", 10, 0
-_hstr_1173:
+_hstr_1840:
 	byte "error: host context missing store", 10, 0
-_hstr_1198:
+_hstr_1865:
 	byte "error: out of memory", 10, 0
-_hstr_1235:
-	byte "error: no revision", 10, 0
-_hstr_1326:
-	byte "error: out of memory", 10, 0
-_hstr_1336:
-	byte "error: observe failed", 10, 0
-_hstr_1382:
-	byte "error: regi_project_hash expects target string", 10, 0
-_hstr_1407:
-	byte "error: no Regigigas host context", 10, 0
-_hstr_1433:
-	byte "error: host context missing store", 10, 0
-_hstr_1460:
-	byte "error: target must be a string", 10, 0
-_hstr_1500:
-	byte "error: no revision", 10, 0
-_hstr_1541:
-	byte "error: project_hash failed", 10, 0
-_hstr_1597:
-	byte "error: regi_project_open expects target string", 10, 0
-_hstr_1615:
-	byte "error: no Regigigas host context", 10, 0
-_hstr_1634:
-	byte "error: host context missing store", 10, 0
-_hstr_1654:
-	byte "error: target must be a string", 10, 0
-_hstr_1682:
-	byte "error: invalid format argument", 10, 0
-_hstr_1700:
-	byte "error: format must be integer 0 or 1", 10, 0
-_hstr_1724:
-	byte "error: format must be integer 0 or 1", 10, 0
-_hstr_1748:
-	byte "error: out of memory", 10, 0
-_hstr_1790:
-	byte "error: no revision", 10, 0
 _hstr_1902:
+	byte "error: no revision", 10, 0
+_hstr_1993:
 	byte "error: out of memory", 10, 0
-_hstr_1909:
-	byte "error: project_open failed", 10, 0
-_hstr_1979:
-	byte "error: regi_project_apply expects 3 string arguments", 10, 0
-_hstr_1999:
+_hstr_2003:
+	byte "error: observe failed", 10, 0
+_hstr_2049:
+	byte "error: regi_project_hash expects target string", 10, 0
+_hstr_2074:
 	byte "error: no Regigigas host context", 10, 0
-_hstr_2025:
-	byte "error: host context missing store/session", 10, 0
-_hstr_2039:
-	byte "error: cannot call regi_project_apply while a transaction is open", 10, 0
-_hstr_2091:
-	byte "error: target, patch and expected_hash must be strings", 10, 0
-_hstr_2104:
-	byte "error: expected_hash must not be empty", 10, 0
-_hstr_2124:
+_hstr_2100:
+	byte "error: host context missing store", 10, 0
+_hstr_2127:
+	byte "error: target must be a string", 10, 0
+_hstr_2167:
+	byte "error: no revision", 10, 0
+_hstr_2208:
+	byte "error: project_hash failed", 10, 0
+_hstr_2264:
+	byte "error: regi_project_open expects target string", 10, 0
+_hstr_2282:
+	byte "error: no Regigigas host context", 10, 0
+_hstr_2301:
+	byte "error: host context missing store", 10, 0
+_hstr_2321:
+	byte "error: target must be a string", 10, 0
+_hstr_2349:
+	byte "error: invalid format argument", 10, 0
+_hstr_2367:
+	byte "error: format must be integer 0 or 1", 10, 0
+_hstr_2391:
+	byte "error: format must be integer 0 or 1", 10, 0
+_hstr_2415:
 	byte "error: out of memory", 10, 0
-_hstr_3084:
+_hstr_2457:
+	byte "error: no revision", 10, 0
+_hstr_2569:
+	byte "error: out of memory", 10, 0
+_hstr_2576:
+	byte "error: project_open failed", 10, 0
+_hstr_2646:
+	byte "error: regi_project_apply expects 3 string arguments", 10, 0
+_hstr_2666:
+	byte "error: no Regigigas host context", 10, 0
+_hstr_2692:
+	byte "error: host context missing store/session", 10, 0
+_hstr_2706:
+	byte "error: cannot call regi_project_apply while a transaction is open", 10, 0
+_hstr_2758:
+	byte "error: target, patch and expected_hash must be strings", 10, 0
+_hstr_2771:
+	byte "error: expected_hash must not be empty", 10, 0
+_hstr_2791:
+	byte "error: out of memory", 10, 0
+_hstr_3751:
 	byte "regi_eval", 0
-_hstr_3100:
+_hstr_3767:
 	byte "regi_observe", 0
-_hstr_3116:
+_hstr_3783:
 	byte "regi_lint", 0
-_hstr_3132:
+_hstr_3799:
 	byte "regi_project_hash", 0
-_hstr_3148:
+_hstr_3815:
 	byte "regi_project_open", 0
-_hstr_3164:
+_hstr_3831:
 	byte "regi_project_apply", 0
-_hstr_3180:
+_hstr_3847:
 	byte "regi_tx_begin", 0
-_hstr_3196:
+_hstr_3863:
 	byte "regi_tx_commit", 0
-_hstr_3212:
+_hstr_3879:
 	byte "regi_tx_abort", 0
 end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-// @hydro-input kind=hydro path=bind_kahlua.hydro ver=1.0.0 blake3=e52361577cbee8037fc30594acced5f0f0122ed6b2410c977e993b4967f76edc
+// @hydro-input kind=hydro path=bind_kahlua.hydro ver=1.0.0 blake3=6961b17214b31b6d2a0ff5c8457620e2f81d1d2ef9253fc5782785ae64f05175
 // @hydro-input kind=asm path=kahlua/comp.asm ver=0.0.0 blake3=8f13bb50407a56546c1b9087cf91408f872cd30f525c421a6b26e5df46825ae2
 // @hydro-input kind=asm path=kahlua/core.asm ver=0.0.0 blake3=789d1bbb29113f5c8acb1d267a70fd9b41a9be0227c41be50bb0a9a06622339f
 // @hydro-input kind=asm path=kahlua/disasm.asm ver=0.0.0 blake3=499fed9c496a20fe9069b4b3db9e1b95a6f6a347f8c3e68931739bf4b67fbb91
@@ -4341,10 +5015,11 @@ end
 // @hydro-input kind=asm path=kahlua/vm_loop.asm ver=0.0.0 blake3=d83ea30157c4135fd0912f28fcaa8db192f50dcbd090d8cd6fefb9c3837f100b
 // @hydro-input kind=asm path=l0_abi/core.asm ver=0.0.0 blake3=1c43c4b4102fd9290baba6e3865a47375238f3f7131eac9dab93f9a4f5f89ba7
 // @hydro-input kind=asm path=l2_core/brick_tree.asm ver=0.0.0 blake3=b7d40eb3e8b1ad71a6e535194287ce3b986f8cad32681d2c1aa5b6949895961e
-// @hydro-input kind=asm path=l2_core/csg.asm ver=0.0.0 blake3=a99c4413b0c6c68027c2fc8b61fd9bac64b86844eb1a2982eead2944081092e6
+// @hydro-input kind=asm path=l2_core/csg.asm ver=0.0.0 blake3=5cc7f5c08f2037cb2ea7f2a25cf3ef766901990d23429797f2121142a28b357b
 // @hydro-input kind=asm path=l2_core/edit_mesh.asm ver=0.0.0 blake3=9cd6c607ec0dee95780ed632a15313688ce6ff6a97398fb3565015e86fcb5d0a
 // @hydro-input kind=asm path=l2_core/eval_graph.asm ver=0.0.0 blake3=31688e2d055ec446de3770b71cd758b3140f0800a92f7f44afdd63da91a572ff
 // @hydro-input kind=asm path=l2_core/f64_ops.asm ver=0.0.0 blake3=31078e05cbd3be82a5bd297c5c5fba0f2a6a70f8a374598affe7289b56a3aaa3
+// @hydro-input kind=asm path=l2_core/modeling_ops.asm ver=1.0.0 blake3=363b79fe39b8bfdac6f938d93042e65698ba2ab73b1948a5f8903c5aa8ded906
 // @hydro-input kind=asm path=l2_core/store.asm ver=0.0.0 blake3=034444459b1cd6b98f092cddff8175dab2a7d169b0fc61dbb6d9498e962401f7
 // @hydro-input kind=asm path=l3_domain/anim/animation.asm ver=0.0.0 blake3=554f4aea322e342e441052aa592a4bb8b4b8c1c40e487d2d4a222d6105a0f951
 // @hydro-input kind=asm path=l3_domain/drawing/drawing.asm ver=0.0.0 blake3=a9e689989ab91a1433f0d67d6898aa5f014c21d9d8bedd4852e387a40ae2722a
@@ -4371,7 +5046,7 @@ end
 // @hydro-input kind=asm path=l6_io/import_glb.asm ver=0.0.0 blake3=9073eedb33ce4af61cca276c9954a1b4e391f52d53651ae6ff516804db60fbb9
 // @hydro-input kind=asm path=l6_io/import_mesh.asm ver=0.0.0 blake3=22e1e81fafd7abd292fd33e44df91d5bebf0da39290530d5706ae9a19def4db9
 // @hydro-input kind=asm path=l6_io/io_util.asm ver=0.0.0 blake3=600b8d79cd1c728ab1b47c25c4dfc1c56ca2d2cfbfda53dc88fef4f9432ed5d5
-// @hydro-input kind=asm path=project.asm ver=1.0.0 blake3=18c4ecd428d1e3dbd3b1a37de273bd79d63246d44811e7439bb457bd0dcb9d41
+// @hydro-input kind=asm path=project.asm ver=1.0.0 blake3=32895b7cca4467962c5cc8cbdc58a934a6cdecbc94b0687d41fccac083b2000f
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
 // @hydro-input kind=asm path=std/algo.asm ver=1.0.0 blake3=4f5331afd37a985ff792db3959038d2c22bab8772edcbefa3686c96ec3937507
 // @hydro-input kind=asm path=std/alloc/seg.asm ver=1.0.0 blake3=0390787c94ae007480c0a9c079119a75529eafb57f8d433ea05ddd38d1658876
@@ -4385,6 +5060,7 @@ end
 // @hydro-input kind=asm path=std/gfx/mex.asm ver=1.0.0 blake3=4e3d890d77622f89ba9c01169d72c583b5c9b908a6b6c40420464557e9b8dbe3
 // @hydro-input kind=asm path=std/gfx/mex_mat.asm ver=1.0.0 blake3=bdfd074310e5ecec50ea7e152b3a15bcaa651f772bf547e3d7a66a70f2414243
 // @hydro-input kind=asm path=std/gfx/mex_text.asm ver=1.0.0 blake3=ea343c237ef8219366337725d66ada6ce2c7f133f165c447a0d4ceaa81fc3adc
+// @hydro-input kind=asm path=std/gfx/noise.asm ver=1.0.0 blake3=5b3e12eccbdfcd6e8e8648a1ade2e36df6f0729cf23e04453d610608152246e2
 // @hydro-input kind=asm path=std/gfx/png.asm ver=1.0.0 blake3=2766570f4683ad05494e8b38326ced92becf47426653b8c02863a7a24ce70296
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 // @hydro-input kind=asm path=std/json.asm ver=1.0.0 blake3=7ace4043052f969733c60b6815c1703c1b5f79144c3fbb8fae4d31fa6aa600c3

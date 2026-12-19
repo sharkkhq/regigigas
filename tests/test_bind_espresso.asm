@@ -35,6 +35,8 @@ import "l2_core/f64_ops.asm" as fm
 import "l2_core/store.asm" as store
 import "l2_core/eval_graph.asm" as eg
 import "l2_core/edit_mesh.asm" as em
+import "std/gfx/noise.asm" as noise
+import "l2_core/modeling_ops.asm" as cad_ops
 import "l2_core/csg.asm" as csg
 import "l2_core/brick_tree.asm" as bt
 import "l3_domain/tape_verify.asm" as tv
@@ -359,6 +361,8 @@ emit fm.text
 emit store.text
 emit eg.text
 emit em.text
+emit noise.text
+emit cad_ops.text
 emit csg.text
 emit bt.text
 emit tv.text
@@ -481,6 +485,18 @@ s_js_grow:
 	byte "  assert(p.target === \"Mug\" && p.hash.length === 64 && p.parts.length === 1, \"grow projectOpen failed\");\n"
 	byte "  const ev1 = JSON.parse(regiEval(\"units mm; Pin=box(2mm,2mm,2mm)|move((200mm,0mm,0mm))\"));\n"
 	byte "  assert(ev1.ok === true && ev1.rc === 0, \"grow regiEval failed\");\n"
+	byte "  const bigObs = JSON.parse(regiEval(\"?observe()\"));\n"
+	byte "  assert(bigObs.ok === true && bigObs.rc === 0, \"grow eval observe rc=\" + bigObs.rc);\n"
+	byte "  assert(bigObs.out.length > 16 && bigObs.out.includes(\"Mug\") && bigObs.out.includes(\"Pin\"), \"grow eval observe truncated: \" + bigObs.out);\n"
+	byte "  const evRetry = JSON.parse(regiEval(\"units mm; Pin2=box(3mm,3mm,3mm)|move((220mm,0mm,0mm)); ?observe()\"));\n"
+	byte "  assert(evRetry.ok === true && evRetry.rc === 0, \"grow eval retry rc=\" + evRetry.rc);\n"
+	byte "  assert(evRetry.out.includes(\"Pin2\") && evRetry.out.includes(\"Mug\"), \"grow eval retry truncated: \" + evRetry.out);\n"
+	byte "  const hcur = regiProjectHash(\"Mug\");\n"
+	byte "  const ap = JSON.parse(regiProjectApply(\"Mug\", \"units mm; Mug=box(80mm,80mm,100mm)|bevel(1mm)\", hcur));\n"
+	byte "  assert(ap.rc === 0, \"grow apply rc=\" + ap.rc + \" out=\" + ap.out);\n"
+	byte "  assert(typeof ap.hash === \"string\" && ap.hash.length === 64, \"grow apply hash truncated\");\n"
+	byte "  assert(ap.out.includes(\"committed rev=r\") && ap.out.includes(\"Mug\") && ap.out.includes(\"Handle\"), \"grow apply out truncated: \" + ap.out);\n"
+	byte "  assert(JSON.parse(regiProjectOpen(\"Mug\", 0)).hash === ap.hash, \"grow apply hash mismatch\");\n"
 	byte "  return true;\n"
 	byte "})()"
 s_js_grow_end:

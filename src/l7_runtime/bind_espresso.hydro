@@ -13,6 +13,7 @@ import "espresso/core.asm" as core
 import "espresso/str.asm" as jstr
 import "std/ds/bytebuf.asm" as bb
 import "std/mem.asm" as mem
+import "std/os/vm.asm" as vm
 import "l0_abi/core.asm" as abi0
 import "l2_core/store.asm" as store
 import "l5_lang/eval.asm" as ev
@@ -29,6 +30,7 @@ const NAT_REGI_TX_COMMIT:     u32 = 0x8007
 const NAT_REGI_TX_ABORT:      u32 = 0x8008
 
 const DEFAULT_VM_BB_CAP: usize = 65536
+const EVAL_SCENE_META_SZ: usize = 8192
 
 // Embedder-owned binding context (C layout).
 export struct EspressoRegiCtx
@@ -101,6 +103,54 @@ const assert(sizeof(TmpRevision) == 128)
 const assert(offsetof(TmpRevision, root_trie_ptr) == 16)
 const assert(offsetof(TmpRevision, record_count) == 40)
 
+// Offset-0 view of a Store revision (revision_id lives at byte offset 0).
+struct RevHead
+    revision_id: u64
+end
+const assert(sizeof(RevHead) == 8)
+
+// Mirror of EvalMacroTable snapshot fields at fixed offsets in the 4096-byte table page.
+struct MacroSnapView
+    _pad0: [56]u8
+    snap_count: u64
+    _pad1: [2240]u8
+    macro_snap_ptr: u64
+    macro_snap_sz: u64
+    scene_meta_ptr: u64
+    scene_snap_ptr: u64
+    scene_snap_has: u64
+end
+const assert(sizeof(MacroSnapView) == 2344)
+const assert(offsetof(MacroSnapView, snap_count) == 56)
+const assert(offsetof(MacroSnapView, macro_snap_ptr) == 2304)
+const assert(offsetof(MacroSnapView, macro_snap_sz) == 2312)
+const assert(offsetof(MacroSnapView, scene_meta_ptr) == 2320)
+const assert(offsetof(MacroSnapView, scene_snap_ptr) == 2328)
+const assert(offsetof(MacroSnapView, scene_snap_has) == 2336)
+const assert(ev.MACRO_SNAP_PTR_OFF == 2304)
+const assert(ev.MACRO_SNAP_SZ_OFF == 2312)
+const assert(ev.MACRO_SCENE_META_OFF == 2320)
+const assert(ev.MACRO_SCENE_SNAP_OFF == 2328)
+const assert(ev.MACRO_SCENE_SNAP_HAS_OFF == 2336)
+
+// Saved outer EvalSession snapshot while an explicit tx performs a nested retry snapshot.
+struct OuterSnapGuard
+    snap_ptr:         u64
+    snap_map_sz:      u64
+    snap_unit_scale:  u64
+    snap_var_count:   u32
+    snap_alloc_count: u32
+    snap_valid:       u32
+    _pad0:            u32
+    mc_count:         u64
+    mc_ptr:           u64
+    mc_sz:            u64
+    scene_ptr:        u64
+    scene_has:        u64
+    active:           u32
+    _pad1:            u32
+end
+
 region text
 
 // Caller scratch fast-path with uncapped VM-backed ByteBuf fallback.
@@ -117,6 +167,133 @@ function _bb_close(out_bb: *bb.ByteBuf, is_vm: bool)
     if is_vm then
         local _d: bool = bb.destroy_vm(out_bb)
     end
+end
+
+// Destroy the old VM buffer (if any), double its capacity (min DEFAULT_VM_BB_CAP), and
+// reinitialize as a fresh VM-backed ByteBuf. Returns (ok, is_vm). On failure old VM
+// storage is already freed and is_vm=false so callers never double-free.
+function _bb_reopen_vm(out_bb: *bb.ByteBuf, old_is_vm: bool): (bool, bool)
+    local cap: usize = out_bb.cap as usize
+    local new_cap: usize = cap * 2
+    if new_cap < cap then
+        return false, old_is_vm
+    end
+    if new_cap < DEFAULT_VM_BB_CAP then
+        new_cap = DEFAULT_VM_BB_CAP
+    end
+    if old_is_vm then
+        local _d: bool = bb.destroy_vm(out_bb)
+    end
+    if not bb.init_vm(out_bb, new_cap) then
+        return false, false
+    end
+    return true, true
+end
+
+// Wrappers for eval.asm/store.asm internal snapshot/savepoint contracts without hydro annotations.
+function _tx_savepoint(tx: *u8, sp_ptr: *u8)
+    asm portable (in(tx = tx @ abi.arg0), in(sp_ptr = sp_ptr @ abi.arg1), clobber(abi.volatile, flags)) [=[
+        if_arch x86_64
+            call store.tx_savepoint
+        elseif_arch aarch64
+            str x30, [sp, #-16]!
+            bl store.tx_savepoint
+            ldr x30, [sp], #16
+        end
+    ]=]
+end
+
+function _tx_savepoint_drop(st: *u8, sp_ptr: *u8)
+    asm portable (in(st = st @ abi.arg0), in(sp_ptr = sp_ptr @ abi.arg1), clobber(abi.volatile, flags)) [=[
+        if_arch x86_64
+            call store.tx_savepoint_drop
+        elseif_arch aarch64
+            str x30, [sp, #-16]!
+            bl store.tx_savepoint_drop
+            ldr x30, [sp], #16
+        end
+    ]=]
+end
+
+function _tx_rollback(st: *u8, tx: *u8, sp_ptr: *u8)
+    asm portable (in(st = st @ abi.arg0), in(tx = tx @ abi.arg1), in(sp_ptr = sp_ptr @ abi.arg2), clobber(abi.volatile, flags)) [=[
+        if_arch x86_64
+            call store.tx_rollback
+        elseif_arch aarch64
+            str x30, [sp, #-16]!
+            bl store.tx_rollback
+            ldr x30, [sp], #16
+        end
+    ]=]
+end
+
+// Detach the active outer EvalSession snapshot resources so a nested per-eval
+// snapshot can safely allocate its own buffers without clobbering or freeing them.
+function _outer_snap_detach(g: *OuterSnapGuard, sess: *u8)
+    local es = sess as *ev.EvalSession
+    g.snap_ptr = es.snap_ptr
+    g.snap_map_sz = es.snap_map_sz
+    g.snap_unit_scale = es.snap_unit_scale
+    g.snap_var_count = es.snap_var_count
+    g.snap_alloc_count = es.snap_alloc_count
+    g.snap_valid = es.snap_valid
+    es.snap_ptr = 0
+    es.snap_map_sz = 0
+    es.snap_valid = 0
+    local mt = es.macros_ptr
+    if mt ~= 0 then
+        local mv = (mt as *u8) as *MacroSnapView
+        g.mc_count = mv.snap_count
+        g.mc_ptr = mv.macro_snap_ptr
+        g.mc_sz = mv.macro_snap_sz
+        g.scene_ptr = mv.scene_snap_ptr
+        g.scene_has = mv.scene_snap_has
+        mv.macro_snap_ptr = 0
+        mv.macro_snap_sz = 0
+        mv.scene_snap_ptr = 0
+        mv.scene_snap_has = 0
+        mv.snap_count = 0
+    else
+        g.mc_count = 0
+        g.mc_ptr = 0
+        g.mc_sz = 0
+        g.scene_ptr = 0
+        g.scene_has = 0
+    end
+    g.active = 1
+end
+
+// Free any nested snapshot buffers and restore the detached outer snapshot metadata/pointers.
+function _outer_snap_restore(g: *OuterSnapGuard, sess: *u8)
+    if g.active == 0 then
+        return
+    end
+    local es = sess as *ev.EvalSession
+    if es.snap_ptr ~= 0 and es.snap_map_sz > 0 then
+        local _f: i64 = vm.free(es.snap_ptr as *u8, es.snap_map_sz as usize)
+    end
+    es.snap_ptr = g.snap_ptr
+    es.snap_map_sz = g.snap_map_sz
+    es.snap_unit_scale = g.snap_unit_scale
+    es.snap_var_count = g.snap_var_count
+    es.snap_alloc_count = g.snap_alloc_count
+    es.snap_valid = g.snap_valid
+    local mt = es.macros_ptr
+    if mt ~= 0 then
+        local mv = (mt as *u8) as *MacroSnapView
+        if mv.macro_snap_ptr ~= 0 and mv.macro_snap_sz ~= 0 then
+            local _f1: i64 = vm.free(mv.macro_snap_ptr as *u8, mv.macro_snap_sz as usize)
+        end
+        if mv.scene_snap_ptr ~= 0 and mv.scene_snap_ptr ~= g.scene_ptr then
+            local _f2: i64 = vm.free(mv.scene_snap_ptr as *u8, EVAL_SCENE_META_SZ)
+        end
+        mv.snap_count = g.mc_count
+        mv.macro_snap_ptr = g.mc_ptr
+        mv.macro_snap_sz = g.mc_sz
+        mv.scene_snap_ptr = g.scene_ptr
+        mv.scene_snap_has = g.scene_has
+    end
+    g.active = 0
 end
 
 function _hex_nibble(v: u8): u8
@@ -282,35 +459,83 @@ function _native_eval(v: *core.VmState, ctx: *EspressoRegiCtx, hd: *HostNativeDe
         if (ctx.tx as u64) == 0 then
             return _return_eval_json(v, abi0.REGI_ERR_INVAL, 0 as *const u8, 0)
         end
-        rc = ev.run_script(ctx.sess, ctx.tx, src_ptr as *const u8, src_len, (&out_bb) as *u8)
+        // Explicit transaction: preserve the tx_begin outer session snapshot while
+        // allowing per-eval rollback/retry on output buffer overflow.
+        local guard: OuterSnapGuard
+        _outer_snap_detach(&guard, ctx.sess)
+        defer do
+            _outer_snap_restore(&guard, ctx.sess)
+        end
+        local sp_buf: [3]u64
+        local sp_p: *u8 = (&sp_buf[0]) as *u8
+        while true do
+            local snap_rc: i64 = ev.session_snapshot(ctx.sess)
+            if snap_rc ~= abi0.REGI_OK then
+                rc = snap_rc
+                break
+            end
+            _tx_savepoint(ctx.tx, sp_p)
+            local erc: i64 = ev.run_script(ctx.sess, ctx.tx, src_ptr as *const u8, src_len, (&out_bb) as *u8)
+            local ovf: bool = (bb.error(&out_bb) & (bb.ERR_OVERFLOW as u32)) ~= 0
+            if erc == abi0.REGI_OK and not ovf then
+                _tx_savepoint_drop(ctx.store, sp_p)
+                rc = abi0.REGI_OK
+                break
+            end
+            _tx_rollback(ctx.store, ctx.tx, sp_p)
+            local _rs: i64 = ev.session_restore(ctx.sess)
+            if not ovf then
+                rc = erc
+                break
+            end
+            local new_ok, new_is = _bb_reopen_vm(&out_bb, is_vm)
+            is_vm = new_is
+            if not new_ok then
+                return _return_eval_json(v, abi0.REGI_ERR_OOM, 0 as *const u8, 0)
+            end
+        end
     else
         local auto_tx: StoreTxView
         local tx_p: *u8 = (&auto_tx) as *u8
-        local srcsnap: i64 = ev.session_snapshot(ctx.sess)
-        if srcsnap ~= 0 then
-            return _return_eval_json(v, srcsnap, 0 as *const u8, 0)
-        end
-        rc = store.tx_begin(ctx.store, tx_p, store.ANY_BASE)
-        if rc ~= 0 then
-            local _rs0: i64 = ev.session_restore(ctx.sess)
-            return _return_eval_json(v, rc, 0 as *const u8, 0)
-        end
-        local rsc: i64 = ev.run_script(ctx.sess, tx_p, src_ptr as *const u8, src_len, (&out_bb) as *u8)
-        if rsc ~= 0 then
-            store.tx_abort(ctx.store, tx_p)
-            local _rs1: i64 = ev.session_restore(ctx.sess)
-            rc = rsc
-        else
-            local new_rev, crc = store.tx_commit(ctx.store, tx_p)
-            if crc ~= 0 then
+        while true do
+            local srcsnap: i64 = ev.session_snapshot(ctx.sess)
+            if srcsnap ~= 0 then
+                rc = srcsnap
+                break
+            end
+            local brc: i64 = store.tx_begin(ctx.store, tx_p, store.ANY_BASE)
+            if brc ~= 0 then
+                local _rs0: i64 = ev.session_restore(ctx.sess)
+                rc = brc
+                break
+            end
+            local rsc: i64 = ev.run_script(ctx.sess, tx_p, src_ptr as *const u8, src_len, (&out_bb) as *u8)
+            local ovf: bool = (bb.error(&out_bb) & (bb.ERR_OVERFLOW as u32)) ~= 0
+            if rsc ~= 0 or ovf then
                 store.tx_abort(ctx.store, tx_p)
-                local _rs2: i64 = ev.session_restore(ctx.sess)
-                rc = crc
+                local _rs1: i64 = ev.session_restore(ctx.sess)
+                if not ovf then
+                    rc = rsc
+                    break
+                end
+                local new_ok, new_is = _bb_reopen_vm(&out_bb, is_vm)
+                is_vm = new_is
+                if not new_ok then
+                    return _return_eval_json(v, abi0.REGI_ERR_OOM, 0 as *const u8, 0)
+                end
             else
+                local new_rev, crc = store.tx_commit(ctx.store, tx_p)
+                if crc ~= 0 then
+                    store.tx_abort(ctx.store, tx_p)
+                    local _rs2: i64 = ev.session_restore(ctx.sess)
+                    rc = crc
+                    break
+                end
                 ev.session_mark_committed(new_rev)
                 local sp = ctx.sess as *ev.EvalSession
                 sp.snap_valid = 0
                 rc = abi0.REGI_OK
+                break
             end
         end
     end
@@ -586,6 +811,41 @@ function _native_project_apply(v: *core.VmState, ctx: *EspressoRegiCtx, hd: *Hos
     d.out_new_hash64 = &new_hash64[0]
 
     local rc: i64 = proj.project_apply(&d)
+    while true do
+        local ovf: bool = (bb.error(&out_bb) & (bb.ERR_OVERFLOW as u32)) ~= 0
+        if rc ~= abi0.REGI_ERR_CAP and not ovf then
+            break
+        end
+        local new_ok, new_is = _bb_reopen_vm(&out_bb, is_vm)
+        is_vm = new_is
+        if not new_ok then
+            return _return_apply_json(v, abi0.REGI_ERR_OOM, 0 as *const u8, 0, 0 as *const u8, 0)
+        end
+        if rc == abi0.REGI_OK then
+            // Commit already happened; reconstruct the committed header + observation.
+            local rev: *u8 = store.head_acquire(ctx.store)
+            if (rev as u64) == 0 then
+                rc = abi0.REGI_ERR_INVAL
+                break
+            end
+            local rh: *const RevHead = rev as *const RevHead
+            local rid: u64 = rh.revision_id
+            local _o1: bool = bb.push_cstr(&out_bb, "committed rev=r")
+            local _o2: bool = bb.push_u64_dec(&out_bb, rid)
+            local _o3: bool = bb.push_cstr(&out_bb, " hash=")
+            local _o4: bool = bb.push_bytes(&out_bb, &new_hash64[0], 64)
+            local _o5: bool = bb.push_u8(&out_bb, 10)
+            local orc: i64 = ev.observe_revision(rev as *const u8, (&out_bb) as *u8, 0)
+            store.revision_release(ctx.store, rev as *const u8)
+            if orc ~= abi0.REGI_OK then
+                rc = orc
+                break
+            end
+        else
+            d.out_bb = (&out_bb) as *u8
+            rc = proj.project_apply(&d)
+        end
+    end
     local olen: u64 = bb.len(&out_bb) as u64
     local optr: *const u8 = bb.data(&out_bb) as *const u8
     if rc ~= abi0.REGI_OK then

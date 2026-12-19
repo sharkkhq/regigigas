@@ -10,11 +10,26 @@ import "std/mem.asm" as smem
 import "std/os/vm.asm" as vm
 import "std/os/linux_fs.asm" as lfs
 import "std/ds/bytebuf.asm" as bb
+import "l0_abi/core.asm" as abi0
 import "l2_core/store.asm" as store
 import "l5_lang/eval.asm" as ev
 import "l7_runtime/project.asm" as proj
 
+struct RevHead
+	revision_id: u64
+end
+
 region text
+
+	// Grow a VM-backed ByteBuf by doubling (min 64 KiB), destroying the old mapping.
+	function _grow_vm_bb(obb: *bb.ByteBuf): bool
+		local cap: usize = bb.capacity(obb)
+		local new_cap: usize = cap * 2
+		if new_cap < cap then return false end
+		if new_cap < 65536 then new_cap = 65536 end
+		local _d: bool = bb.destroy_vm(obb)
+		return bb.init_vm(obb, new_cap)
+	end
 
 	function _cstr_len(s: *const u8): u64
 		if s == nil then return 0 end
@@ -178,6 +193,13 @@ region text
 			od.out_bb = (&obb) as *u8
 			od.out_hash64 = &hash64[0]
 			local orc: i64 = proj.project_open(&od)
+			while orc == abi0.REGI_ERR_CAP or (bb.error(&obb) & (bb.ERR_OVERFLOW as u32)) ~= 0 do
+				if not _grow_vm_bb(&obb) then
+					return 1
+				end
+				od.out_bb = (&obb) as *u8
+				orc = proj.project_open(&od)
+			end
 			_write_all_fd(1, bb.data(&obb), bb.len(&obb) as u64)
 			if orc ~= 0 then return 1 end
 			return 0
@@ -216,6 +238,35 @@ region text
 		ad.out_bb = (&obb) as *u8
 		ad.out_new_hash64 = &new_hash[0]
 		local arc: i64 = proj.project_apply(&ad)
+		while arc == abi0.REGI_ERR_CAP or (bb.error(&obb) & (bb.ERR_OVERFLOW as u32)) ~= 0 do
+			if not _grow_vm_bb(&obb) then
+				return 1
+			end
+			if arc == abi0.REGI_OK then
+				// Commit already happened; reconstruct the committed header + observation.
+				local rev: *u8 = store.head_acquire(&st_buf[0])
+				if rev == nil then
+					arc = abi0.REGI_ERR_INVAL
+					break
+				end
+				local rh: *const RevHead = rev as *const RevHead
+				local rid: u64 = rh.revision_id
+				local _o1: bool = bb.push_cstr(&obb, "committed rev=r")
+				local _o2: bool = bb.push_u64_dec(&obb, rid)
+				local _o3: bool = bb.push_cstr(&obb, " hash=")
+				local _o4: bool = bb.push_bytes(&obb, &new_hash[0], 64)
+				local _o5: bool = bb.push_u8(&obb, 10)
+				local orc: i64 = ev.observe_revision(rev as *const u8, (&obb) as *u8, 0)
+				store.revision_release(&st_buf[0], rev as *const u8)
+				if orc ~= abi0.REGI_OK then
+					arc = orc
+					break
+				end
+			else
+				ad.out_bb = (&obb) as *u8
+				arc = proj.project_apply(&ad)
+			end
+		end
 		if arc ~= 0 then
 			_write_all_fd(2, bb.data(&obb), bb.len(&obb) as u64)
 			return 1

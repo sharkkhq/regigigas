@@ -14,6 +14,7 @@ import "l7_runtime/project.asm" as proj
 import "kahlua/lib.asm" as klua
 
 const REGI_TX_ANY_BASE: u64 = 0xFFFFFFFFFFFFFFFF
+const EVAL_SCENE_META_SZ: usize = 8192
 
 const NATIVE_EVAL:          u32 = 100
 const NATIVE_OBSERVE:       u32 = 101
@@ -59,6 +60,48 @@ struct RegiStoreTxMirror
 end
 const assert(sizeof(RegiStoreTxMirror) == 64)
 const assert(offsetof(RegiStoreTxMirror, store_ptr) == 40)
+
+// Mirror of EvalMacroTable snapshot fields at fixed offsets in the 4096-byte table page.
+struct MacroSnapView
+    _pad0: [56]u8
+    snap_count: u64
+    _pad1: [2240]u8
+    macro_snap_ptr: u64
+    macro_snap_sz: u64
+    scene_meta_ptr: u64
+    scene_snap_ptr: u64
+    scene_snap_has: u64
+end
+const assert(sizeof(MacroSnapView) == 2344)
+const assert(offsetof(MacroSnapView, snap_count) == 56)
+const assert(offsetof(MacroSnapView, macro_snap_ptr) == 2304)
+const assert(offsetof(MacroSnapView, macro_snap_sz) == 2312)
+const assert(offsetof(MacroSnapView, scene_meta_ptr) == 2320)
+const assert(offsetof(MacroSnapView, scene_snap_ptr) == 2328)
+const assert(offsetof(MacroSnapView, scene_snap_has) == 2336)
+const assert(ev.MACRO_SNAP_PTR_OFF == 2304)
+const assert(ev.MACRO_SNAP_SZ_OFF == 2312)
+const assert(ev.MACRO_SCENE_META_OFF == 2320)
+const assert(ev.MACRO_SCENE_SNAP_OFF == 2328)
+const assert(ev.MACRO_SCENE_SNAP_HAS_OFF == 2336)
+
+// Saved outer EvalSession snapshot while an explicit tx performs a nested retry snapshot.
+struct OuterSnapGuard
+    snap_ptr:         u64
+    snap_map_sz:      u64
+    snap_unit_scale:  u64
+    snap_var_count:   u32
+    snap_alloc_count: u32
+    snap_valid:       u32
+    _pad0:            u32
+    mc_count:         u64
+    mc_ptr:           u64
+    mc_sz:            u64
+    scene_ptr:        u64
+    scene_has:        u64
+    active:           u32
+    _pad1:            u32
+end
 
 region text
 
@@ -169,6 +212,112 @@ region text
         return bb.ensure_capacity_vm(outb, cur_cap + 1)
     end
 
+    // Wrappers for eval.asm/store.asm internal snapshot/savepoint contracts without hydro annotations.
+    function _tx_savepoint(tx: *u8, sp_ptr: *u8)
+        asm portable (in(tx = tx @ abi.arg0), in(sp_ptr = sp_ptr @ abi.arg1), clobber(abi.volatile, flags)) [=[
+            if_arch x86_64
+                call store.tx_savepoint
+            elseif_arch aarch64
+                str x30, [sp, #-16]!
+                bl store.tx_savepoint
+                ldr x30, [sp], #16
+            end
+        ]=]
+    end
+
+    function _tx_savepoint_drop(st: *u8, sp_ptr: *u8)
+        asm portable (in(st = st @ abi.arg0), in(sp_ptr = sp_ptr @ abi.arg1), clobber(abi.volatile, flags)) [=[
+            if_arch x86_64
+                call store.tx_savepoint_drop
+            elseif_arch aarch64
+                str x30, [sp, #-16]!
+                bl store.tx_savepoint_drop
+                ldr x30, [sp], #16
+            end
+        ]=]
+    end
+
+    function _tx_rollback(st: *u8, tx: *u8, sp_ptr: *u8)
+        asm portable (in(st = st @ abi.arg0), in(tx = tx @ abi.arg1), in(sp_ptr = sp_ptr @ abi.arg2), clobber(abi.volatile, flags)) [=[
+            if_arch x86_64
+                call store.tx_rollback
+            elseif_arch aarch64
+                str x30, [sp, #-16]!
+                bl store.tx_rollback
+                ldr x30, [sp], #16
+            end
+        ]=]
+    end
+
+    // Detach the active outer EvalSession snapshot resources so a nested per-eval
+    // snapshot can safely allocate its own buffers without clobbering or freeing them.
+    function _outer_snap_detach(g: *OuterSnapGuard, sess: *u8)
+        local es = sess as *ev.EvalSession
+        g.snap_ptr = es.snap_ptr
+        g.snap_map_sz = es.snap_map_sz
+        g.snap_unit_scale = es.snap_unit_scale
+        g.snap_var_count = es.snap_var_count
+        g.snap_alloc_count = es.snap_alloc_count
+        g.snap_valid = es.snap_valid
+        es.snap_ptr = 0
+        es.snap_map_sz = 0
+        es.snap_valid = 0
+        local mt = es.macros_ptr
+        if mt ~= 0 then
+            local mv = (mt as *u8) as *MacroSnapView
+            g.mc_count = mv.snap_count
+            g.mc_ptr = mv.macro_snap_ptr
+            g.mc_sz = mv.macro_snap_sz
+            g.scene_ptr = mv.scene_snap_ptr
+            g.scene_has = mv.scene_snap_has
+            mv.macro_snap_ptr = 0
+            mv.macro_snap_sz = 0
+            mv.scene_snap_ptr = 0
+            mv.scene_snap_has = 0
+            mv.snap_count = 0
+        else
+            g.mc_count = 0
+            g.mc_ptr = 0
+            g.mc_sz = 0
+            g.scene_ptr = 0
+            g.scene_has = 0
+        end
+        g.active = 1
+    end
+
+    // Free any nested snapshot buffers and restore the detached outer snapshot metadata/pointers.
+    function _outer_snap_restore(g: *OuterSnapGuard, sess: *u8)
+        if g.active == 0 then
+            return
+        end
+        local es = sess as *ev.EvalSession
+        if es.snap_ptr ~= 0 and es.snap_map_sz > 0 then
+            local _f: i64 = osvm.free(es.snap_ptr as *u8, es.snap_map_sz as usize)
+        end
+        es.snap_ptr = g.snap_ptr
+        es.snap_map_sz = g.snap_map_sz
+        es.snap_unit_scale = g.snap_unit_scale
+        es.snap_var_count = g.snap_var_count
+        es.snap_alloc_count = g.snap_alloc_count
+        es.snap_valid = g.snap_valid
+        local mt = es.macros_ptr
+        if mt ~= 0 then
+            local mv = (mt as *u8) as *MacroSnapView
+            if mv.macro_snap_ptr ~= 0 and mv.macro_snap_sz ~= 0 then
+                local _f1: i64 = osvm.free(mv.macro_snap_ptr as *u8, mv.macro_snap_sz as usize)
+            end
+            if mv.scene_snap_ptr ~= 0 and mv.scene_snap_ptr ~= g.scene_ptr then
+                local _f2: i64 = osvm.free(mv.scene_snap_ptr as *u8, EVAL_SCENE_META_SZ)
+            end
+            mv.snap_count = g.mc_count
+            mv.macro_snap_ptr = g.mc_ptr
+            mv.macro_snap_sz = g.mc_sz
+            mv.scene_snap_ptr = g.scene_ptr
+            mv.scene_snap_has = g.scene_has
+        end
+        g.active = 0
+    end
+
     function _fail2(kvm: *u8, base: u32, msg: *const u8, status: i64): i64
         if not _set_slot_cstr(kvm, base, msg) then
             return -1
@@ -242,45 +391,94 @@ region text
                 local _r: bool = bb.push_cstr(&outb, "error: open transaction missing StoreTx\n")
                 status = abi0.REGI_ERR_INVAL
             else
-                status = ev.run_script(ctx.sess, ctx.tx, sp, sl, (&outb) as *u8)
+                // Explicit transaction: preserve the tx_begin outer session snapshot while
+                // allowing per-eval rollback/retry on output buffer overflow.
+                local guard: OuterSnapGuard
+                _outer_snap_detach(&guard, ctx.sess)
+                defer do
+                    _outer_snap_restore(&guard, ctx.sess)
+                end
+                local sp_buf: [3]u64
+                local sp_p: *u8 = (&sp_buf[0]) as *u8
+                while true do
+                    local snap_rc: i64 = ev.session_snapshot(ctx.sess)
+                    if snap_rc ~= abi0.REGI_OK then
+                        local _r: bool = bb.push_cstr(&outb, "error: out of memory\n")
+                        status = snap_rc
+                        break
+                    end
+                    _tx_savepoint(ctx.tx, sp_p)
+                    local erc: i64 = ev.run_script(ctx.sess, ctx.tx, sp, sl, (&outb) as *u8)
+                    local ovf: bool = (bb.error(&outb) & (bb.ERR_OVERFLOW as u32)) ~= 0
+                    if erc == abi0.REGI_OK and not ovf then
+                        _tx_savepoint_drop(ctx.store, sp_p)
+                        status = abi0.REGI_OK
+                        break
+                    end
+                    _tx_rollback(ctx.store, ctx.tx, sp_p)
+                    local _res: i64 = ev.session_restore(ctx.sess)
+                    if not ovf then
+                        status = erc
+                        break
+                    end
+                    if not _grow_bb_double(&outb) then
+                        local _r: bool = bb.push_cstr(&outb, "error: out of memory\n")
+                        status = abi0.REGI_ERR_OOM
+                        break
+                    end
+                end
             end
         else
             local txst: RegiStoreTxMirror
             local txp: *u8 = (&txst) as *u8
-            local snap_rc: i64 = ev.session_snapshot(ctx.sess)
-            if snap_rc ~= abi0.REGI_OK then
-                local _r: bool = bb.push_cstr(&outb, "error: out of memory\n")
-                status = snap_rc
-            else
+            while true do
+                local snap_rc: i64 = ev.session_snapshot(ctx.sess)
+                if snap_rc ~= abi0.REGI_OK then
+                    local _r: bool = bb.push_cstr(&outb, "error: out of memory\n")
+                    status = snap_rc
+                    break
+                end
                 local brc: i64 = store.tx_begin(ctx.store, txp, REGI_TX_ANY_BASE)
                 if brc ~= abi0.REGI_OK then
                     local _res: i64 = ev.session_restore(ctx.sess)
                     local _r: bool = bb.push_cstr(&outb, "error: transaction begin failed\n")
                     status = brc
+                    break
+                end
+                local src: i64 = ev.run_script(ctx.sess, txp, sp, sl, (&outb) as *u8)
+                local ovf: bool = (bb.error(&outb) & (bb.ERR_OVERFLOW as u32)) ~= 0
+                if src ~= abi0.REGI_OK or ovf then
+                    store.tx_abort(ctx.store, txp)
+                    local _res: i64 = ev.session_restore(ctx.sess)
+                    if not ovf then
+                        status = src
+                        break
+                    end
+                    if not _grow_bb_double(&outb) then
+                        local _r: bool = bb.push_cstr(&outb, "error: out of memory\n")
+                        status = abi0.REGI_ERR_OOM
+                        break
+                    end
                 else
-                    local src: i64 = ev.run_script(ctx.sess, txp, sp, sl, (&outb) as *u8)
-                    if src ~= abi0.REGI_OK then
+                    local new_rev, crc = store.tx_commit(ctx.store, txp)
+                    if crc ~= abi0.REGI_OK then
                         store.tx_abort(ctx.store, txp)
                         local _res: i64 = ev.session_restore(ctx.sess)
-                        status = src
-                    else
-                        local new_rev, crc = store.tx_commit(ctx.store, txp)
-                        if crc ~= abi0.REGI_OK then
-                            store.tx_abort(ctx.store, txp)
-                            local _res: i64 = ev.session_restore(ctx.sess)
-                            bb.reset(&outb)
-                            local _r: bool = false
-                            if crc == abi0.REGI_ERR_CONFLICT then
-                                _r = bb.push_cstr(&outb, "error: concurrent revision conflict\n")
-                            else
-                                _r = bb.push_cstr(&outb, "error: transaction commit failed\n")
-                            end
-                            status = crc
+                        bb.reset(&outb)
+                        local _r: bool = false
+                        if crc == abi0.REGI_ERR_CONFLICT then
+                            _r = bb.push_cstr(&outb, "error: concurrent revision conflict\n")
                         else
-                            ev.session_mark_committed(new_rev as *const u8)
-                            status = abi0.REGI_OK
+                            _r = bb.push_cstr(&outb, "error: transaction commit failed\n")
                         end
+                        status = crc
+                        break
                     end
+                    ev.session_mark_committed(new_rev as *const u8)
+                    local esp = ctx.sess as *ev.EvalSession
+                    esp.snap_valid = 0
+                    status = abi0.REGI_OK
+                    break
                 end
             end
         end
