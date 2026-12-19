@@ -1849,14 +1849,21 @@ function norm_mesh_build(nm: *NormMesh, arena: *ScratchArena, src: *const RegiEd
         local l2: f64 = cnx * cnx + cny * cny + cnz * cnz
         if l2 > 1.0e-28 then
             val_a[ti] = 1
-            local inv_l: f64 = 1.0 / f64_sqrt(l2)
-            local unx: f64 = cnx * inv_l
-            local uny: f64 = cny * inv_l
-            local unz: f64 = cnz * inv_l
-            nx_a[ti] = unx
-            ny_a[ti] = uny
-            nz_a[ti] = unz
-            w_a[ti] = unx * x0 + uny * y0 + unz * z0
+            if bx1 >= omin_x and bx0 <= omax_x and by1 >= omin_y and by0 <= omax_y and bz1 >= omin_z and bz0 <= omax_z then
+                local inv_l: f64 = 1.0 / f64_sqrt(l2)
+                local unx: f64 = cnx * inv_l
+                local uny: f64 = cny * inv_l
+                local unz: f64 = cnz * inv_l
+                nx_a[ti] = unx
+                ny_a[ti] = uny
+                nz_a[ti] = unz
+                w_a[ti] = unx * x0 + uny * y0 + unz * z0
+            else
+                nx_a[ti] = 0.0
+                ny_a[ti] = 0.0
+                nz_a[ti] = 0.0
+                w_a[ti] = 0.0
+            end
         else
             nx_a[ti] = 0.0
             ny_a[ti] = 0.0
@@ -5434,15 +5441,18 @@ function triangulate_loopset(fr: *FaceRegion, ls: *LoopSet, outtris: *GrowBuf): 
     local hmaxu_p: *u8 = arena_alloc(fr.arena, ((nh as usize) + 4) * 8)
     if (hmaxu_p as usize) == 0 then return REGI_ERR_OOM end
     local hmaxu: *f64 = hmaxu_p as *f64
-    local ord_idx_p: *u8 = arena_alloc(fr.arena, ((max_ring as usize) + 4) * 4)
-    if (ord_idx_p as usize) == 0 then return REGI_ERR_OOM end
-    local ord_idx: *u32 = ord_idx_p as *u32
-    local ord_d_p: *u8 = arena_alloc(fr.arena, ((max_ring as usize) + 4) * 8)
-    if (ord_d_p as usize) == 0 then return REGI_ERR_OOM end
-    local ord_d: *f64 = ord_d_p as *f64
-    local idxlist_p: *u8 = arena_alloc(fr.arena, ((max_ring as usize) + 4) * 4)
-    if (idxlist_p as usize) == 0 then return REGI_ERR_OOM end
-    local idxlist: *u32 = idxlist_p as *u32
+    local prev_i_p: *u8 = arena_alloc(fr.arena, ((max_ring as usize) + 4) * 4)
+    if (prev_i_p as usize) == 0 then return REGI_ERR_OOM end
+    local prev_i: *u32 = prev_i_p as *u32
+    local next_i_p: *u8 = arena_alloc(fr.arena, ((max_ring as usize) + 4) * 4)
+    if (next_i_p as usize) == 0 then return REGI_ERR_OOM end
+    local next_i: *u32 = next_i_p as *u32
+    local reflex_p: *u8 = arena_alloc(fr.arena, ((max_ring as usize) + 4) * 4)
+    if (reflex_p as usize) == 0 then return REGI_ERR_OOM end
+    local reflex: *u32 = reflex_p as *u32
+    local alive_p: *u8 = arena_alloc(fr.arena, (max_ring as usize) + 4)
+    if (alive_p as usize) == 0 then return REGI_ERR_OOM end
+    local alive: *u8 = alive_p
 
     local ring: GrowBuf
     local ring2: GrowBuf
@@ -5559,109 +5569,101 @@ function triangulate_loopset(fr: *FaceRegion, ls: *LoopSet, outtris: *GrowBuf): 
             local ring_len: u32 = (ring.len / 4) as u32
             local rp: *const u32 = ring.ptr as *const u32
 
-            local oi3: u32 = 0
-            while oi3 < ring_len do
-                local rpid: u32 = rp[oi3]
-                local du: f64 = pu[rpid] - hpu
-                local dv: f64 = pv[rpid] - hpv
-                ord_idx[oi3] = oi3
-                ord_d[oi3] = du * du + dv * dv
-                oi3 += 1
-            end
-            local sp: u32 = 1
-            while sp < ring_len do
-                local kidx: u32 = ord_idx[sp]
-                local kd: f64 = ord_d[sp]
-                local jp: i32 = (sp as i32) - 1
-                while jp >= 0 do
-                    local ju: u32 = jp as u32
-                    if ord_d[ju] <= kd then break end
-                    ord_idx[ju + 1] = ord_idx[ju]
-                    ord_d[ju + 1] = ord_d[ju]
-                    jp -= 1
-                end
-                local dst: u32 = (jp + 1) as u32
-                ord_idx[dst] = kidx
-                ord_d[dst] = kd
-                sp += 1
-            end
-
+            // O(R) minimum-distance visible bridge selection (zero sort + 2D segment AABB reject!)
             local pick: u32 = 0xFFFFFFFF
-            local oi4: u32 = 0
-            while oi4 < ring_len do
-                local jj2: u32 = ord_idx[oi4]
-                local jp2: u32 = rp[(jj2 + ring_len - 1) % ring_len]
+            local best_d2: f64 = 1.0e300
+            local jj2: u32 = 0
+            while jj2 < ring_len do
                 local jq2: u32 = rp[jj2]
-                local jn2: u32 = rp[(jj2 + 1) % ring_len]
-                local pvx: f64 = pu[jp2]; local pvy: f64 = pv[jp2]
                 local qx: f64 = pu[jq2]; local qy: f64 = pv[jq2]
-                local nxx: f64 = pu[jn2]; local nxy: f64 = pv[jn2]
-                local convex_q: bool = cross2_xy(pvx, pvy, qx, qy, nxx, nxy) > 0.0
-                local c1: f64 = cross2_xy(pvx, pvy, qx, qy, hpu, hpv)
-                local c2: f64 = cross2_xy(qx, qy, nxx, nxy, hpu, hpv)
-                local inside_cone: bool = false
-                if convex_q then
-                    inside_cone = c1 > 0.0 and c2 > 0.0
-                else
-                    inside_cone = not (c1 <= 0.0 and c2 <= 0.0)
-                end
-                if inside_cone then
-                    local blocked: bool = false
-                    local bdx: f64 = qx - hpu
-                    local bdy: f64 = qy - hpv
-                    local bl2: f64 = bdx * bdx + bdy * bdy
-                    local ctol: f64 = 1.0e-12 * f64_max(bl2, 1.0e-18)
-                    local e: u32 = 0
-                    while e < ring_len and not blocked do
-                        local ea: u32 = rp[e]
-                        local eb: u32 = rp[(e + 1) % ring_len]
-                        local d1: f64 = cross2_xy(hpu, hpv, qx, qy, pu[ea], pv[ea])
-                        local d2: f64 = cross2_xy(hpu, hpv, qx, qy, pu[eb], pv[eb])
-                        local d3: f64 = cross2_xy(pu[ea], pv[ea], pu[eb], pv[eb], hpu, hpv)
-                        local d4: f64 = cross2_xy(pu[ea], pv[ea], pu[eb], pv[eb], qx, qy)
-                        if ((d1 > 0.0 and d2 < 0.0) or (d1 < 0.0 and d2 > 0.0)) and ((d3 > 0.0 and d4 < 0.0) or (d3 < 0.0 and d4 > 0.0)) then
-                            blocked = true
-                        elseif ea ~= jq2 and ea ~= hp_pid2 and f64_abs(d1) <= ctol then
-                            local dt: f64 = (pu[ea] - hpu) * bdx + (pv[ea] - hpv) * bdy
-                            if dt > 1.0e-15 and dt < bl2 - 1.0e-15 then
+                local bdx: f64 = qx - hpu
+                local bdy: f64 = qy - hpv
+                local bl2: f64 = bdx * bdx + bdy * bdy
+                if bl2 < best_d2 then
+                    local jp2: u32 = rp[(jj2 + ring_len - 1) % ring_len]
+                    local jn2: u32 = rp[(jj2 + 1) % ring_len]
+                    local pvx: f64 = pu[jp2]; local pvy: f64 = pv[jp2]
+                    local nxx: f64 = pu[jn2]; local nxy: f64 = pv[jn2]
+                    local convex_q: bool = cross2_xy(pvx, pvy, qx, qy, nxx, nxy) > 0.0
+                    local c1: f64 = cross2_xy(pvx, pvy, qx, qy, hpu, hpv)
+                    local c2: f64 = cross2_xy(qx, qy, nxx, nxy, hpu, hpv)
+                    local inside_cone: bool = false
+                    if convex_q then
+                        inside_cone = c1 > 0.0 and c2 > 0.0
+                    else
+                        inside_cone = not (c1 <= 0.0 and c2 <= 0.0)
+                    end
+                    if inside_cone then
+                        local blocked: bool = false
+                        local ctol: f64 = 1.0e-12 * f64_max(bl2, 1.0e-18)
+                        local bmin_x: f64 = f64_min(hpu, qx) - 1.0e-9
+                        local bmax_x: f64 = f64_max(hpu, qx) + 1.0e-9
+                        local bmin_y: f64 = f64_min(hpv, qy) - 1.0e-9
+                        local bmax_y: f64 = f64_max(hpv, qy) + 1.0e-9
+                        local e: u32 = 0
+                        while e < ring_len and not blocked do
+                            local ea: u32 = rp[e]
+                            local eb: u32 = rp[(e + 1) % ring_len]
+                            local eax: f64 = pu[ea]; local eay: f64 = pv[ea]
+                            local ebx: f64 = pu[eb]; local eby: f64 = pv[eb]
+                            if (eax < bmin_x and ebx < bmin_x) or (eax > bmax_x and ebx > bmax_x) or (eay < bmin_y and eby < bmin_y) or (eay > bmax_y and eby > bmax_y) then
+                                e += 1
+                                continue
+                            end
+                            local d1: f64 = cross2_xy(hpu, hpv, qx, qy, eax, eay)
+                            local d2: f64 = cross2_xy(hpu, hpv, qx, qy, ebx, eby)
+                            local d3: f64 = cross2_xy(eax, eay, ebx, eby, hpu, hpv)
+                            local d4: f64 = cross2_xy(eax, eay, ebx, eby, qx, qy)
+                            if ((d1 > 0.0 and d2 < 0.0) or (d1 < 0.0 and d2 > 0.0)) and ((d3 > 0.0 and d4 < 0.0) or (d3 < 0.0 and d4 > 0.0)) then
                                 blocked = true
-                            end
-                        end
-                        e += 1
-                    end
-                    if not blocked then
-                        local rh: u32 = bh
-                        while rh < nmy and not blocked do
-                            local hh: u32 = myholes[rh]
-                            local hoff2: u32 = foffs[hh]
-                            local hm2: u32 = fcnts[hh]
-                            local e2: u32 = 0
-                            while e2 < hm2 and not blocked do
-                                local ea2: u32 = fpids[hoff2 + e2]
-                                local eb2: u32 = fpids[hoff2 + ((e2 + 1) % hm2)]
-                                local d1b: f64 = cross2_xy(hpu, hpv, qx, qy, pu[ea2], pv[ea2])
-                                local d2b: f64 = cross2_xy(hpu, hpv, qx, qy, pu[eb2], pv[eb2])
-                                local d3b: f64 = cross2_xy(pu[ea2], pv[ea2], pu[eb2], pv[eb2], hpu, hpv)
-                                local d4b: f64 = cross2_xy(pu[ea2], pv[ea2], pu[eb2], pv[eb2], qx, qy)
-                                if ((d1b > 0.0 and d2b < 0.0) or (d1b < 0.0 and d2b > 0.0)) and ((d3b > 0.0 and d4b < 0.0) or (d3b < 0.0 and d4b > 0.0)) then
+                            elseif ea ~= jq2 and ea ~= hp_pid2 and f64_abs(d1) <= ctol then
+                                local dt: f64 = (eax - hpu) * bdx + (eay - hpv) * bdy
+                                if dt > 1.0e-15 and dt < bl2 - 1.0e-15 then
                                     blocked = true
-                                elseif ea2 ~= jq2 and ea2 ~= hp_pid2 and f64_abs(d1b) <= ctol then
-                                    local dt2: f64 = (pu[ea2] - hpu) * bdx + (pv[ea2] - hpv) * bdy
-                                    if dt2 > 1.0e-15 and dt2 < bl2 - 1.0e-15 then
-                                        blocked = true
-                                    end
                                 end
-                                e2 += 1
                             end
-                            rh += 1
+                            e += 1
                         end
-                    end
-                    if not blocked then
-                        pick = jj2
-                        break
+                        if not blocked then
+                            local rh: u32 = bh
+                            while rh < nmy and not blocked do
+                                local hh: u32 = myholes[rh]
+                                local hoff2: u32 = foffs[hh]
+                                local hm2: u32 = fcnts[hh]
+                                local e2: u32 = 0
+                                while e2 < hm2 and not blocked do
+                                    local ea2: u32 = fpids[hoff2 + e2]
+                                    local eb2: u32 = fpids[hoff2 + ((e2 + 1) % hm2)]
+                                    local ea2x: f64 = pu[ea2]; local ea2y: f64 = pv[ea2]
+                                    local eb2x: f64 = pu[eb2]; local eb2y: f64 = pv[eb2]
+                                    if (ea2x < bmin_x and eb2x < bmin_x) or (ea2x > bmax_x and eb2x > bmax_x) or (ea2y < bmin_y and eb2y < bmin_y) or (ea2y > bmax_y and eb2y > bmax_y) then
+                                        e2 += 1
+                                        continue
+                                    end
+                                    local d1b: f64 = cross2_xy(hpu, hpv, qx, qy, ea2x, ea2y)
+                                    local d2b: f64 = cross2_xy(hpu, hpv, qx, qy, eb2x, eb2y)
+                                    local d3b: f64 = cross2_xy(ea2x, ea2y, eb2x, eb2y, hpu, hpv)
+                                    local d4b: f64 = cross2_xy(ea2x, ea2y, eb2x, eb2y, qx, qy)
+                                    if ((d1b > 0.0 and d2b < 0.0) or (d1b < 0.0 and d2b > 0.0)) and ((d3b > 0.0 and d4b < 0.0) or (d3b < 0.0 and d4b > 0.0)) then
+                                        blocked = true
+                                    elseif ea2 ~= jq2 and ea2 ~= hp_pid2 and f64_abs(d1b) <= ctol then
+                                        local dt2: f64 = (ea2x - hpu) * bdx + (ea2y - hpv) * bdy
+                                        if dt2 > 1.0e-15 and dt2 < bl2 - 1.0e-15 then
+                                            blocked = true
+                                        end
+                                    end
+                                    e2 += 1
+                                end
+                                rh += 1
+                            end
+                        end
+                        if not blocked then
+                            best_d2 = bl2
+                            pick = jj2
+                        end
                     end
                 end
-                oi4 += 1
+                jj2 += 1
             end
             if pick == 0xFFFFFFFF then return REGI_FALLBACK end
 
@@ -5690,71 +5692,105 @@ function triangulate_loopset(fr: *FaceRegion, ls: *LoopSet, outtris: *GrowBuf): 
             bh += 1
         end
 
+        // Fast doubly-linked ear clipping with reflex-vertex list + 2D triangle AABB reject!
         local rlen: u32 = (ring.len / 4) as u32
         local rpf: *const u32 = ring.ptr as *const u32
         local ii3: u32 = 0
         while ii3 < rlen do
-            idxlist[ii3] = ii3
+            if ii3 == 0 then prev_i[0] = rlen - 1 else prev_i[ii3] = ii3 - 1 end
+            if ii3 + 1 == rlen then next_i[ii3] = 0 else next_i[ii3] = ii3 + 1 end
+            alive[ii3] = 1
             ii3 += 1
         end
+        // Collect initial reflex/collinear vertices (a convex vertex can never enter an ear!)
+        local n_ref: u32 = 0
+        ii3 = 0
+        while ii3 < rlen do
+            local pa_r: u32 = rpf[prev_i[ii3]]
+            local pb_r: u32 = rpf[ii3]
+            local pc_r: u32 = rpf[next_i[ii3]]
+            if cross2_xy(pu[pa_r], pv[pa_r], pu[pb_r], pv[pb_r], pu[pc_r], pv[pc_r]) <= 0.0 then
+                reflex[n_ref] = ii3
+                n_ref += 1
+            end
+            ii3 += 1
+        end
+
         local idx_n: u32 = rlen
+        local cur_v: u32 = 0
+        local no_prog: u32 = 0
         local guard: u32 = 0
         while idx_n > 3 do
             guard += 1
             if guard > 200000 then return REGI_FALLBACK end
-            local found: bool = false
-            local pos: u32 = 0
-            while pos < idx_n do
-                local ia: u32 = idxlist[(pos + idx_n - 1) % idx_n]
-                local ib: u32 = idxlist[pos]
-                local ic: u32 = idxlist[(pos + 1) % idx_n]
-                local pida: u32 = rpf[ia]
-                local pidb: u32 = rpf[ib]
-                local pidc: u32 = rpf[ic]
-                local au: f64 = pu[pida]; local av: f64 = pv[pida]
-                local bu: f64 = pu[pidb]; local bv: f64 = pv[pidb]
-                local cu: f64 = pu[pidc]; local cv: f64 = pv[pidc]
-                if cross2_xy(au, av, bu, bv, cu, cv) > 0.0 then
-                    local inside: bool = false
-                    local jj3: u32 = 0
-                    while jj3 < idx_n do
-                        local qpid: u32 = rpf[idxlist[jj3]]
-                        if qpid ~= pida and qpid ~= pidb and qpid ~= pidc then
-                            local qu: f64 = pu[qpid]
+            local ia: u32 = prev_i[cur_v]
+            local ib: u32 = cur_v
+            local ic: u32 = next_i[cur_v]
+            local pida: u32 = rpf[ia]
+            local pidb: u32 = rpf[ib]
+            local pidc: u32 = rpf[ic]
+            local au: f64 = pu[pida]; local av: f64 = pv[pida]
+            local bu: f64 = pu[pidb]; local bv: f64 = pv[pidb]
+            local cu: f64 = pu[pidc]; local cv: f64 = pv[pidc]
+            local clipped: bool = false
+            if cross2_xy(au, av, bu, bv, cu, cv) > 0.0 then
+                local tmin_u: f64 = au; local tmax_u: f64 = au
+                if bu < tmin_u then tmin_u = bu elseif bu > tmax_u then tmax_u = bu end
+                if cu < tmin_u then tmin_u = cu elseif cu > tmax_u then tmax_u = cu end
+                local tmin_v: f64 = av; local tmax_v: f64 = av
+                if bv < tmin_v then tmin_v = bv elseif bv > tmax_v then tmax_v = bv end
+                if cv < tmin_v then tmin_v = cv elseif cv > tmax_v then tmax_v = cv end
+                local inside: bool = false
+                local ri: u32 = 0
+                while ri < n_ref do
+                    local rv: u32 = reflex[ri]
+                    if alive[rv] == 0 then
+                        n_ref -= 1
+                        reflex[ri] = reflex[n_ref]
+                        continue
+                    end
+                    local qpid: u32 = rpf[rv]
+                    if qpid ~= pida and qpid ~= pidb and qpid ~= pidc then
+                        local qu: f64 = pu[qpid]
+                        if qu >= tmin_u and qu <= tmax_u then
                             local qv2: f64 = pv[qpid]
-                            if cross2_xy(au, av, bu, bv, qu, qv2) >= 0.0 and cross2_xy(bu, bv, cu, cv, qu, qv2) >= 0.0 and cross2_xy(cu, cv, au, av, qu, qv2) >= 0.0 then
-                                inside = true
-                                break
+                            if qv2 >= tmin_v and qv2 <= tmax_v then
+                                if cross2_xy(au, av, bu, bv, qu, qv2) >= 0.0 and cross2_xy(bu, bv, cu, cv, qu, qv2) >= 0.0 and cross2_xy(cu, cv, au, av, qu, qv2) >= 0.0 then
+                                    inside = true
+                                    break
+                                end
                             end
                         end
-                        jj3 += 1
                     end
-                    if not inside then
-                        local pa2: *const P3 = &ls.pts[pida]
-                        local pb2: *const P3 = &ls.pts[pidb]
-                        local pc2: *const P3 = &ls.pts[pidc]
-                        if p3_tri_ok(pa2, pb2, pc2) then
-                            local trc2: i64 = tri_idx_push(outtris, pida, pidb, pidc)
-                            if trc2 ~= REGI_OK then return trc2 end
-                        end
-                        local kk2: u32 = pos
-                        while kk2 + 1 < idx_n do
-                            idxlist[kk2] = idxlist[kk2 + 1]
-                            kk2 += 1
-                        end
-                        idx_n -= 1
-                        found = true
-                        break
-                    end
+                    ri += 1
                 end
-                pos += 1
+                if not inside then
+                    local pa2: *const P3 = &ls.pts[pida]
+                    local pb2: *const P3 = &ls.pts[pidb]
+                    local pc2: *const P3 = &ls.pts[pidc]
+                    if p3_tri_ok(pa2, pb2, pc2) then
+                        local trc2: i64 = tri_idx_push(outtris, pida, pidb, pidc)
+                        if trc2 ~= REGI_OK then return trc2 end
+                    end
+                    alive[ib] = 0
+                    next_i[ia] = ic
+                    prev_i[ic] = ia
+                    idx_n -= 1
+                    cur_v = ic
+                    no_prog = 0
+                    clipped = true
+                end
             end
-            if not found then return REGI_FALLBACK end
+            if not clipped then
+                cur_v = ic
+                no_prog += 1
+                if no_prog > idx_n then return REGI_FALLBACK end
+            end
         end
         if idx_n == 3 then
-            local pida3: u32 = rpf[idxlist[0]]
-            local pidb3: u32 = rpf[idxlist[1]]
-            local pidc3: u32 = rpf[idxlist[2]]
+            local pida3: u32 = rpf[prev_i[cur_v]]
+            local pidb3: u32 = rpf[cur_v]
+            local pidc3: u32 = rpf[next_i[cur_v]]
             local ar3: f64 = cross2_xy(pu[pida3], pv[pida3], pu[pidb3], pv[pidb3], pu[pidc3], pv[pidc3])
             if ar3 > 0.0 then
                 local pa3: *const P3 = &ls.pts[pida3]
