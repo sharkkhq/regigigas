@@ -72,6 +72,9 @@ import "l2_core/f64_ops.asm" as fm
 import "l2_core/store.asm" as store
 import "l2_core/eval_graph.asm" as eg
 import "l2_core/edit_mesh.asm" as em
+import "std/math_f64_bits.asm" as fb
+import "std/gfx/noise.asm" as noise
+import "l2_core/modeling_ops.asm" as cad_ops
 import "l2_core/csg.asm" as csg
 import "l2_core/brick_tree.asm" as bt
 import "l3_domain/tape_verify.asm" as tv
@@ -125,6 +128,7 @@ import "std/gfx/tex_codec.asm" as tex_codec
 import "std/storage/spk.asm" as spk_core
 import "l6_io/codec_mex.asm" as cmex
 import "l6_io/codec_tex.asm" as ctex
+import "l6_io/codec_dds.asm" as cdds
 import "l6_io/codec_spk.asm" as cspk
 import "l6_io/asset_cli.asm" as acli
 import "l6_io/import_glb.asm" as iglb
@@ -1059,7 +1063,18 @@ run_main:
 											end
 										else
 											a0 = mem64[argv + 8]
-											addr @a1, s_cmd_pack
+											addr @a1, s_cmd_tex_batch
+											invoke strings.eq
+											if r0 ~= 0 then
+												a0 = argc
+												a1 = argv
+												invoke acli.cli_run_tex_batch
+												if r0 ~= 0 then
+													r0 = 1
+												end
+											else
+												a0 = mem64[argv + 8]
+												addr @a1, s_cmd_pack
 											invoke strings.eq
 											if r0 ~= 0 then
 												a0 = argc
@@ -1122,6 +1137,7 @@ run_main:
 				end
 			end
 		end
+	end
 		ret
 	end
 
@@ -1190,6 +1206,9 @@ emit fm.text
 emit store.text
 emit eg.text
 emit em.text
+emit fb.text
+emit noise.text
+emit cad_ops.text
 emit csg.text
 emit bt.text
 emit tv.text
@@ -1246,6 +1265,7 @@ emit_once tex_codec.text
 emit spk_core.text
 emit cmex.text
 emit ctex.text
+emit cdds.text
 emit cspk.text
 emit acli.text
 emit iglb.text
@@ -1285,6 +1305,7 @@ s_cmd_mcp:           byte "mcp", 0
 s_cmd_eval:          byte "eval", 0
 s_cmd_lint:          byte "lint", 0
 s_cmd_tex:           byte "tex", 0
+s_cmd_tex_batch:     byte "tex-batch", 0
 s_cmd_pack:          byte "pack", 0
 s_cmd_compress:      byte "compress", 0
 s_cmd_decompress:    byte "decompress", 0
@@ -1295,7 +1316,7 @@ s_version:
 s_version_end:
 
 s_usage:
-	byte "Usage: regigigas [--help | -h | --version | spec [--gbnf | --topic <t> [--page <p>]] | eval <script|file|-> [--out path]... [--preview] [--preview-http <port>] [--keep-open] | lint <script|file|-> | tex <img.{png,jpg,webp,qoi,bmp,tga}> --out <out.tex> [--fmt rgba8|bc1|bc3|bc4|bc5|bc7|astc4x4] [--cs srgb|linear] [--mip auto|albedo|linear|normal|alpha] [--comp none|lz4|zstd] | pack <manifest.toml> --out <out.spk> [--comp none|lz4|zstd] | compress <in> --out <out.crph> [--tier aquajet|watergun|vicegrip|crabhammer|endeavor] [--facade auto|none|shuffle4|bcn8|bcn16] | decompress <in.crph> --out <out> | mcp [--log <path>] [--preview] [--keep-open] [--preview-http <port>] [--preview-token <tok>]]\n"
+	byte "Usage: regigigas [--help | -h | --version | spec [--gbnf | --topic <t> [--page <p>]] | eval <script|file|-> [--out path]... [--preview] [--preview-http <port>] [--keep-open] | lint <script|file|-> | tex <img.{dds,png,jpg,webp,qoi,bmp,tga}> --out <out.tex> [--fmt auto|rgba8|bc1|bc3|bc4|bc5|bc7|astc4x4] [--cs auto|srgb|linear] [--mip auto|albedo|linear|normal|alpha] [--comp none|lz4|zstd] | tex-batch <jobs.tsv> | pack <manifest.toml> --out <out.spk> [--comp none|lz4|zstd] | compress <in> --out <out.crph> [--tier aquajet|watergun|vicegrip|crabhammer|endeavor] [--facade auto|none|shuffle4|bcn8|bcn16] | decompress <in.crph> --out <out> | mcp [--log <path>] [--preview] [--keep-open] [--preview-http <port>] [--preview-token <tok>]]\n"
 s_usage_end:
 
 s_err_init:

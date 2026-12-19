@@ -24,6 +24,7 @@ import "std/image/tga.asm" as tga
 import "std/image/qoi.asm" as qoi
 import "l0_abi/core.asm" as abi0
 import "l6_io/codec_tex.asm" as ctex
+import "l6_io/codec_dds.asm" as cdds
 
 struct _ManifestEntry
     path_off:   u64
@@ -175,9 +176,67 @@ region text
             return abi0.REGI_ERR_PARSE
         end
 
+        // Auto-detect DDS first (supports lossless DXT1/DXT5 passthrough + DXT3/RAW8/QWVU/BGRA8/RGB565/FRES/MASK)
+        local src_c: *const u8 = in_buf as *const u8
+        if cdds.dds_probe(src_c, in_len) then
+            local seed_buf: *u8 = vm.alloc_rw(64)
+            if seed_buf == nil then
+                local _fd0 = vm.free(in_buf, in_alloc)
+                return abi0.REGI_ERR_OOM
+            end
+            local dbb: bb.ByteBuf
+            dbb.data = seed_buf as u64
+            dbb.len = 0
+            dbb.cap = 64
+            dbb.flags = 2 // allow dynamic ownership handoff from codec_tex
+            dbb.err = 0
+            local dopts: cdds.DdsExportOpts
+            local _zdo = smem.zero((&dopts) as *u8, sizeof(cdds.DdsExportOpts))
+            dopts.req_fmt = fmt
+            dopts.req_cs = cs
+            dopts.req_mip = mip_mode
+            dopts.comp_mode = comp_mode
+            local drc: i64 = cdds.export_dds_to_tex(src_c, in_len, &dopts, (&dbb) as *u8)
+            local _fd1 = vm.free(in_buf, in_alloc)
+            if drc == abi0.REGI_OK then
+                local wrc: i64 = lfs.write_file_all(out_path, dbb.data as *const u8, dbb.len as usize)
+                if wrc < 0 then
+                    drc = abi0.REGI_ERR_IO
+                end
+            end
+            if (dbb.flags & 1) ~= 0 and dbb.data ~= 0 then
+                local _fd2 = vm.free(dbb.data as *u8, dbb.cap as usize)
+                local _fd3 = vm.free(seed_buf, 64)
+            else
+                local _fd4 = vm.free(seed_buf, 64)
+            end
+            return drc
+        end
+
+        // Resolve AUTO sentinel values for non-DDS raster images
+        local eff_fmt: u16 = fmt
+        if eff_fmt == 0 then eff_fmt = tex.TEX_FMT_BC7 end
+        local eff_cs: u8 = cs
+        if eff_cs == 255 then
+            if eff_fmt == tex.TEX_FMT_BC4 or eff_fmt == tex.TEX_FMT_BC5 or mip_mode == tmip.TEX_MIP_NORMAL then
+                eff_cs = tex.TEX_CS_LINEAR
+            else
+                eff_cs = tex.TEX_CS_SRGB
+            end
+        end
+        local eff_mip: u8 = mip_mode
+        if eff_mip == 255 then
+            if eff_fmt == tex.TEX_FMT_BC5 then
+                eff_mip = tmip.TEX_MIP_NORMAL
+            elseif eff_cs == tex.TEX_CS_LINEAR or eff_fmt == tex.TEX_FMT_BC4 then
+                eff_mip = tmip.TEX_MIP_LINEAR
+            else
+                eff_mip = tmip.TEX_MIP_SRGB_ALBEDO
+            end
+        end
+
         // Auto-detect image codec via std/image/{png,jpeg,webp,qoi,bmp,tga}.asm
         // TGA is probed last because it lacks a strong leading magic signature.
-        local src_c: *const u8 = in_buf as *const u8
         local codec_id: u32 = 0
         if png.probe(src_c, in_len) then
             codec_id = 1
@@ -282,7 +341,7 @@ region text
         end
 
         // Size & allocate TEX1 output buffer dynamically
-        local tex_bound: u64 = _estimate_tex_bound(info.width, info.height, fmt, comp_mode)
+        local tex_bound: u64 = _estimate_tex_bound(info.width, info.height, eff_fmt, comp_mode)
         if tex_bound == 0 then
             local _fr2 = vm.free(rgba_buf, rgba_bytes)
             return abi0.REGI_ERR_INVAL
@@ -298,9 +357,9 @@ region text
         _z = smem.zero((&cfg) as *u8, sizeof(ctex.TexExportCfg))
         cfg.w = info.width
         cfg.h = info.height
-        cfg.fmt = fmt
-        cfg.color_space = cs
-        cfg.mip_mode = mip_mode
+        cfg.fmt = eff_fmt
+        cfg.color_space = eff_cs
+        cfg.mip_mode = eff_mip
         cfg.alpha_ref_u8 = 128
         cfg.comp_mode = comp_mode
 
@@ -1105,18 +1164,37 @@ region text
         return p as *const u8
     end
 
-    // regigigas tex <input> --out <out.tex> [--fmt ...] [--cs ...] [--mip ...] [--comp ...]
+    function _parse_fmt_tok(v: *const u8, out_fmt: *u16): bool
+        if _cstr_eq(v, "auto") then
+            out_fmt.* = 0; return true
+        elseif _cstr_eq(v, "rgba8") then
+            out_fmt.* = tex.TEX_FMT_RGBA8; return true
+        elseif _cstr_eq(v, "bc1") then
+            out_fmt.* = tex.TEX_FMT_BC1; return true
+        elseif _cstr_eq(v, "bc3") then
+            out_fmt.* = tex.TEX_FMT_BC3; return true
+        elseif _cstr_eq(v, "bc4") then
+            out_fmt.* = tex.TEX_FMT_BC4; return true
+        elseif _cstr_eq(v, "bc5") then
+            out_fmt.* = tex.TEX_FMT_BC5; return true
+        elseif _cstr_eq(v, "bc7") then
+            out_fmt.* = tex.TEX_FMT_BC7; return true
+        elseif _cstr_eq(v, "astc4x4") then
+            out_fmt.* = tex.TEX_FMT_ASTC_4X4; return true
+        end
+        return false
+    end
+
+    // regigigas tex <input> --out <out.tex> [--fmt auto|rgba8|bc1|bc3|bc4|bc5|bc7|astc4x4] [--cs auto|srgb|linear] [--mip auto|albedo|linear|normal|alpha] [--comp none|lz4|zstd]
     export function cli_run_tex(argc: u64, argv: *const u64): i64
         if argc < 3 or argv == nil then
             return abi0.REGI_ERR_INVAL
         end
         local in_path: *const u8 = nil
         local out_path: *const u8 = nil
-        local fmt: u16 = tex.TEX_FMT_BC7
-        local cs: u8 = tex.TEX_CS_SRGB
-        local cs_set: bool = false
-        local mip_mode: u8 = tmip.TEX_MIP_SRGB_ALBEDO
-        local mip_auto: bool = true
+        local fmt: u16 = 0 // 0 = auto (BC7 for PNG/etc., lossless BC1/BC3/BC4/BC5/RGBA8 for DDS)
+        local cs: u8 = 255 // 255 = auto
+        local mip_mode: u8 = 255 // 255 = auto
         local comp_mode: u8 = 0 // 0=default ZSTD
 
         local i: u64 = 2
@@ -1129,33 +1207,19 @@ region text
             elseif _cstr_eq(arg, "--fmt") then
                 if i + 1 >= argc then return abi0.REGI_ERR_INVAL end
                 local v: *const u8 = _argv_at(argv, i + 1)
-                if _cstr_eq(v, "rgba8") then
-                    fmt = tex.TEX_FMT_RGBA8
-                elseif _cstr_eq(v, "bc1") then
-                    fmt = tex.TEX_FMT_BC1
-                elseif _cstr_eq(v, "bc3") then
-                    fmt = tex.TEX_FMT_BC3
-                elseif _cstr_eq(v, "bc4") then
-                    fmt = tex.TEX_FMT_BC4
-                elseif _cstr_eq(v, "bc5") then
-                    fmt = tex.TEX_FMT_BC5
-                elseif _cstr_eq(v, "bc7") then
-                    fmt = tex.TEX_FMT_BC7
-                elseif _cstr_eq(v, "astc4x4") then
-                    fmt = tex.TEX_FMT_ASTC_4X4
-                else
+                if not _parse_fmt_tok(v, &fmt) then
                     return abi0.REGI_ERR_INVAL
                 end
                 i = i + 2
             elseif _cstr_eq(arg, "--cs") then
                 if i + 1 >= argc then return abi0.REGI_ERR_INVAL end
                 local v: *const u8 = _argv_at(argv, i + 1)
-                if _cstr_eq(v, "srgb") then
+                if _cstr_eq(v, "auto") then
+                    cs = 255
+                elseif _cstr_eq(v, "srgb") then
                     cs = tex.TEX_CS_SRGB
-                    cs_set = true
                 elseif _cstr_eq(v, "linear") then
                     cs = tex.TEX_CS_LINEAR
-                    cs_set = true
                 else
                     return abi0.REGI_ERR_INVAL
                 end
@@ -1164,19 +1228,15 @@ region text
                 if i + 1 >= argc then return abi0.REGI_ERR_INVAL end
                 local v: *const u8 = _argv_at(argv, i + 1)
                 if _cstr_eq(v, "auto") then
-                    mip_auto = true
+                    mip_mode = 255
                 elseif _cstr_eq(v, "albedo") then
                     mip_mode = tmip.TEX_MIP_SRGB_ALBEDO
-                    mip_auto = false
                 elseif _cstr_eq(v, "linear") then
                     mip_mode = tmip.TEX_MIP_LINEAR
-                    mip_auto = false
                 elseif _cstr_eq(v, "normal") then
                     mip_mode = tmip.TEX_MIP_NORMAL
-                    mip_auto = false
                 elseif _cstr_eq(v, "alpha") then
                     mip_mode = tmip.TEX_MIP_ALPHA_COVERAGE
-                    mip_auto = false
                 else
                     return abi0.REGI_ERR_INVAL
                 end
@@ -1205,21 +1265,115 @@ region text
         if in_path == nil or out_path == nil then
             return abi0.REGI_ERR_INVAL
         end
-        if not cs_set then
-            if fmt == tex.TEX_FMT_BC4 or fmt == tex.TEX_FMT_BC5 or (not mip_auto and mip_mode == tmip.TEX_MIP_NORMAL) then
-                cs = tex.TEX_CS_LINEAR
-            end
-        end
-        if mip_auto then
-            if fmt == tex.TEX_FMT_BC5 then
-                mip_mode = tmip.TEX_MIP_NORMAL
-            elseif cs == tex.TEX_CS_LINEAR or fmt == tex.TEX_FMT_BC4 then
-                mip_mode = tmip.TEX_MIP_LINEAR
-            else
-                mip_mode = tmip.TEX_MIP_SRGB_ALBEDO
-            end
-        end
         return convert_image_to_tex(in_path, out_path, fmt, cs, mip_mode, comp_mode)
+    end
+
+    // regigigas tex-batch <jobs.tsv>
+    // Each non-empty non-comment line: in_path \t out_path [\t fmt [\t cs [\t mip [\t comp]]]]
+    export function cli_run_tex_batch(argc: u64, argv: *const u64): i64
+        if argc < 3 or argv == nil then
+            return abi0.REGI_ERR_INVAL
+        end
+        local manifest_path: *const u8 = _argv_at(argv, 2)
+        if manifest_path == nil then
+            return abi0.REGI_ERR_INVAL
+        end
+        local buf: *u8 = nil
+        local blen: usize = 0
+        local balloc: usize = 0
+        local rrc: i64 = _read_file_dynamic(manifest_path, &buf, &blen, &balloc)
+        if rrc ~= abi0.REGI_OK then
+            return rrc
+        end
+
+        local in_b: [1024]u8
+        local out_b: [1024]u8
+        local tok_b: [32]u8
+        local fail_cnt: u64 = 0
+        local pos: u64 = 0
+        local end_all: u64 = blen as u64
+        while pos < end_all do
+            local line_start: u64 = pos
+            while pos < end_all and _ptr_const_add(buf as *const u8, pos).* ~= 10 do
+                pos = pos + 1
+            end
+            local line_end: u64 = pos
+            if pos < end_all then pos = pos + 1 end
+            while line_end > line_start and _ptr_const_add(buf as *const u8, line_end - 1).* == 13 do
+                line_end = line_end - 1
+            end
+            if line_end <= line_start then continue end
+            if _ptr_const_add(buf as *const u8, line_start).* == 35 then continue end // '#'
+
+            // Split up to 6 tab-separated fields
+            local f_start: [6]u64
+            local f_len: [6]u64
+            local nf: u64 = 0
+            local p: u64 = line_start
+            while nf < 6 and p <= line_end do
+                local fs: u64 = p
+                while p < line_end and _ptr_const_add(buf as *const u8, p).* ~= 9 do
+                    p = p + 1
+                end
+                f_start[nf] = fs
+                f_len[nf] = p - fs
+                nf = nf + 1
+                if p >= line_end then break end
+                p = p + 1 // skip '\t'
+            end
+
+            if nf < 2 or f_len[0] == 0 or f_len[1] == 0 or f_len[0] >= 1024 or f_len[1] >= 1024 then
+                fail_cnt = fail_cnt + 1
+                continue
+            end
+            local _c0 = smem.copy(&in_b[0], _ptr_const_add(buf as *const u8, f_start[0]), f_len[0] as usize)
+            in_b[f_len[0]] = 0
+            local _c1 = smem.copy(&out_b[0], _ptr_const_add(buf as *const u8, f_start[1]), f_len[1] as usize)
+            out_b[f_len[1]] = 0
+
+            local fmt: u16 = 0
+            local cs: u8 = 255
+            local mip_mode: u8 = 255
+            local comp_mode: u8 = 0
+
+            if nf >= 3 and f_len[2] > 0 and f_len[2] < 32 then
+                local _c2 = smem.copy(&tok_b[0], _ptr_const_add(buf as *const u8, f_start[2]), f_len[2] as usize)
+                tok_b[f_len[2]] = 0
+                local _pf: bool = _parse_fmt_tok(&tok_b[0] as *const u8, &fmt)
+            end
+            if nf >= 4 and f_len[3] > 0 and f_len[3] < 32 then
+                local _c3 = smem.copy(&tok_b[0], _ptr_const_add(buf as *const u8, f_start[3]), f_len[3] as usize)
+                tok_b[f_len[3]] = 0
+                if _cstr_eq(&tok_b[0] as *const u8, "srgb") then cs = tex.TEX_CS_SRGB
+                elseif _cstr_eq(&tok_b[0] as *const u8, "linear") then cs = tex.TEX_CS_LINEAR end
+            end
+            if nf >= 5 and f_len[4] > 0 and f_len[4] < 32 then
+                local _c4 = smem.copy(&tok_b[0], _ptr_const_add(buf as *const u8, f_start[4]), f_len[4] as usize)
+                tok_b[f_len[4]] = 0
+                if _cstr_eq(&tok_b[0] as *const u8, "albedo") then mip_mode = tmip.TEX_MIP_SRGB_ALBEDO
+                elseif _cstr_eq(&tok_b[0] as *const u8, "linear") then mip_mode = tmip.TEX_MIP_LINEAR
+                elseif _cstr_eq(&tok_b[0] as *const u8, "normal") then mip_mode = tmip.TEX_MIP_NORMAL
+                elseif _cstr_eq(&tok_b[0] as *const u8, "alpha") then mip_mode = tmip.TEX_MIP_ALPHA_COVERAGE end
+            end
+            if nf >= 6 and f_len[5] > 0 and f_len[5] < 32 then
+                local _c5 = smem.copy(&tok_b[0], _ptr_const_add(buf as *const u8, f_start[5]), f_len[5] as usize)
+                tok_b[f_len[5]] = 0
+                if _cstr_eq(&tok_b[0] as *const u8, "none") then comp_mode = 1
+                elseif _cstr_eq(&tok_b[0] as *const u8, "lz4") then comp_mode = 2
+                elseif _cstr_eq(&tok_b[0] as *const u8, "zstd") then comp_mode = 3 end
+            end
+
+            local jrc: i64 = convert_image_to_tex(&in_b[0] as *const u8, &out_b[0] as *const u8, fmt, cs, mip_mode, comp_mode)
+            if jrc ~= abi0.REGI_OK then
+                fail_cnt = fail_cnt + 1
+            end
+        end
+
+        local _fb = vm.free(buf, balloc)
+        if fail_cnt ~= 0 then
+            return abi0.REGI_ERR_IO
+        end
+        return abi0.REGI_OK
     end
 
     // regigigas pack <manifest.toml> --out <out.spk> [--comp none|lz4|zstd]

@@ -28,6 +28,19 @@ export struct TexExportCfg
 end
 const assert(sizeof(TexExportCfg) == 16)
 
+export struct TexPrecompCfg
+    w:           u32
+    h:           u32
+    fmt:         u16
+    color_space: u8
+    mip_count:   u8
+    comp_mode:   u8 // 0 = default ZSTD, 1 = NONE, 2 = LZ4, 3 = ZSTD
+    is_normal:   u8
+    _pad:        [2]u8
+    avg_bits:    [4]u32
+end
+const assert(sizeof(TexPrecompCfg) == 32)
+
 region text
 
     function _ptr_const_add(p: *const u8, off: u64): *const u8
@@ -501,6 +514,187 @@ region text
         if rgba_mip_buf ~= nil then
             local _f4 = vm.free(rgba_mip_buf, rgba_chain_bytes as usize)
         end
+        return rc
+    end
+
+    // Zero-recompression passthrough for pre-encoded GPU block mip chains (e.g., DDS DXT1->BC1, DXT5->BC3).
+    export function export_tex_precompressed(
+        cfg: *const TexPrecompCfg,
+        mip_ptrs: *const u64,
+        mip_lens: *const u64,
+        out_bb: *u8
+    ): i64
+        if cfg == nil or mip_ptrs == nil or mip_lens == nil or out_bb == nil then
+            return abi0.REGI_ERR_INVAL
+        end
+        local w: u32 = cfg.w
+        local h: u32 = cfg.h
+        local fmt: u16 = cfg.fmt
+        local cs: u8 = cfg.color_space
+        local mc: u8 = cfg.mip_count
+        local comp_mode: u8 = cfg.comp_mode
+        if w == 0 or h == 0 or mc == 0 or mc > tex.TEX_MAX_MIPS or cs > tex.TEX_CS_SRGB or comp_mode > 3 then
+            return abi0.REGI_ERR_INVAL
+        end
+        if not _is_supported_fmt(fmt) then
+            return abi0.REGI_ERR_INVAL
+        end
+        local outb: *bb.ByteBuf = out_bb as *bb.ByteBuf
+        if outb.data == 0 then
+            return abi0.REGI_ERR_INVAL
+        end
+
+        if fmt == tex.TEX_FMT_BC4 or fmt == tex.TEX_FMT_BC5 or cfg.is_normal ~= 0 then
+            cs = tex.TEX_CS_LINEAR
+        end
+        local tex_flags: u32 = tex.TEX_F_TAIL_STREAMABLE
+        if fmt == tex.TEX_FMT_BC5 or cfg.is_normal ~= 0 then
+            tex_flags = tex_flags | tex.TEX_F_NORMAL_DERIVE_Z
+        end
+
+        local mips: [16]tex.TexMipInput
+        local _z = smem.zero((&mips[0]) as *u8, 16 * sizeof(tex.TexMipInput))
+        local payload_bound: u64 = 0
+        local m: u64 = 0
+        local mc64: u64 = mc as u64
+        while m < mc64 do
+            local mq: tex.TexMipQuery
+            mq.pixel_format = fmt
+            mq.dimension = tex.TEX_DIM_2D
+            mq.mip_level = m as u8
+            mq.width = w
+            mq.height = h
+            mq.depth_or_layers = 1
+            local ml: tex.TexMipLayout
+            if tex.mip_layout(&mq, &ml) ~= tex.OK then
+                return abi0.REGI_ERR_INVAL
+            end
+            local ebytes: u64 = ml.total_bytes as u64
+            local p_val: u64 = 0
+            local l_val: u64 = 0
+            _z = smem.copy((&p_val) as *u8, _ptr_const_add(mip_ptrs as *const u8, m * 8), 8)
+            _z = smem.copy((&l_val) as *u8, _ptr_const_add(mip_lens as *const u8, m * 8), 8)
+            if p_val == 0 or l_val ~= ebytes then
+                return abi0.REGI_ERR_INVAL
+            end
+            local mi: tex.TexMipInput
+            _z = smem.zero((&mi) as *u8, sizeof(tex.TexMipInput))
+            mi.data = p_val as *const u8
+            mi.len = ebytes
+            if comp_mode == 1 then
+                mi.compression = tex.TEX_COMP_NONE
+            elseif ebytes > 64 then
+                if comp_mode == 2 then
+                    mi.compression = tex.TEX_COMP_LZ4
+                else
+                    mi.compression = tex.TEX_COMP_ZSTD
+                end
+            else
+                mi.compression = tex.TEX_COMP_NONE
+            end
+            local slot_p: *u8 = _ptr_mut_add((&mips[0]) as *u8, m * (sizeof(tex.TexMipInput) as u64))
+            _z = smem.copy(slot_p, (&mi) as *const u8, sizeof(tex.TexMipInput))
+
+            if comp_mode ~= 1 and ebytes > 64 then
+                local cb: u64 = 0
+                if comp_mode == 2 then
+                    cb = lz4.compress_bound(ebytes as usize) as u64
+                else
+                    cb = zstd.compress_bound(ebytes as usize) as u64
+                end
+                payload_bound = payload_bound + _align_up_64(cb) + 64
+            else
+                payload_bound = payload_bound + _align_up_64(ebytes) + 64
+            end
+            m = m + 1
+        end
+
+        local b3_sz: usize = 1888
+        local scratch_sz: usize = b3_sz + tex.TEX_ZSTD_ENC_SCRATCH_BYTES
+        local scratch_buf: *u8 = vm.alloc_rw(scratch_sz)
+        if scratch_buf == nil then
+            return abi0.REGI_ERR_OOM
+        end
+        local b3_scratch: *u8 = scratch_buf
+        local comp_scratch: *u8 = _ptr_mut_add(scratch_buf, b3_sz as u64)
+
+        local page_bytes: u64 = (1 as u64) << (tex.TEX_PAGE_SHIFT_DEFAULT as u64)
+        local table_bytes: u64 = _align_up_64(mc64 * (sizeof(tex.TexMipDesc) as u64))
+        local dst_cap: usize = (page_bytes + table_bytes + payload_bound + 64) as usize
+        local dst_buf: *u8 = vm.alloc_rw(dst_cap)
+        if dst_buf == nil then
+            local _fs = vm.free(scratch_buf, scratch_sz)
+            return abi0.REGI_ERR_OOM
+        end
+
+        local opts: tex.TexEncodeOpts
+        _z = smem.zero((&opts) as *u8, sizeof(tex.TexEncodeOpts))
+        opts.pixel_format = fmt
+        opts.dimension = tex.TEX_DIM_2D
+        opts.color_space = cs
+        opts.mip_count = mc
+        opts.tail_mip_count = 1
+        opts.wrap_u = tex.TEX_WRAP_REPEAT
+        opts.wrap_v = tex.TEX_WRAP_REPEAT
+        opts.wrap_w = tex.TEX_WRAP_REPEAT
+        opts.max_aniso = 8
+        opts.page_shift = tex.TEX_PAGE_SHIFT_DEFAULT
+        opts.flags = tex_flags
+        opts.width = w
+        opts.height = h
+        opts.depth_or_layers = 1
+        opts.avg_color_linear[0] = cfg.avg_bits[0]
+        opts.avg_color_linear[1] = cfg.avg_bits[1]
+        opts.avg_color_linear[2] = cfg.avg_bits[2]
+        opts.avg_color_linear[3] = cfg.avg_bits[3]
+
+        local out_len: usize = 0
+        local req: tex.TexEncodeReq
+        req.opts = &opts
+        req.mips = &mips[0]
+        req.dst = dst_buf
+        req.dst_cap = dst_cap
+        req.b3_scratch = b3_scratch
+        req.comp_scratch = comp_scratch
+        req.comp_cap = tex.TEX_ZSTD_ENC_SCRATCH_BYTES
+        req.out_bytes = &out_len
+
+        local rc: i64 = abi0.REGI_OK
+        local erc: i64 = tex.encode(&req)
+        if erc ~= tex.OK then
+            if erc == tex.ERR_NOSPC then
+                rc = abi0.REGI_ERR_CAP
+            else
+                rc = abi0.REGI_ERR_INVAL
+            end
+        else
+            local vrc: i64 = tex.validate(dst_buf as *const u8, out_len, b3_scratch)
+            if vrc ~= tex.OK then
+                rc = abi0.REGI_ERR_IO
+            elseif out_len > (outb.cap as usize) then
+                if (outb.flags & 2) ~= 0 then
+                    outb.data = dst_buf as u64
+                    outb.len = out_len as u64
+                    outb.cap = dst_cap as u64
+                    outb.flags = 1
+                    outb.err = 0
+                    dst_buf = nil
+                    rc = abi0.REGI_OK
+                else
+                    rc = abi0.REGI_ERR_CAP
+                end
+            else
+                _z = smem.copy(outb.data as *u8, dst_buf as *const u8, out_len)
+                outb.len = out_len as u64
+                outb.err = 0
+                rc = abi0.REGI_OK
+            end
+        end
+
+        if dst_buf ~= nil then
+            local _f1 = vm.free(dst_buf, dst_cap)
+        end
+        local _f2 = vm.free(scratch_buf, scratch_sz)
         return rc
     end
 

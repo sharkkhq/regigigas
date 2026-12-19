@@ -34,6 +34,7 @@ import "std/image/bmp.asm" as bmp
 import "std/image/tga.asm" as tga
 import "std/image/qoi.asm" as qoi
 import "l6_io/codec_tex.asm" as ctex
+import "l6_io/codec_dds.asm" as cdds
 import "l6_io/asset_cli.asm" as acli
 
 ehdr:
@@ -913,6 +914,7 @@ emit bmp.text
 emit tga.text
 emit qoi.text
 emit ctex.text
+emit cdds.text
 emit acli.text
 
 align 0x1000

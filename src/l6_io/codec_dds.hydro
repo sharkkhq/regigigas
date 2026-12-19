@@ -1,0 +1,774 @@
+// src/l6_io/codec_dds.hydro — Layer 6: Native Dual-Arch DDS -> TEX1 Decoder & Lossless Passthrough
+// Supports all DirectDraw Surface formats used across legacy & modern 3D asset corpora:
+//   - DXT1 (BC1) & DXT5 (BC3): lossless zero-recompression mip-chain passthrough into TEX1
+//   - DXT3 (BC2): exact 4-bit explicit alpha + RGB565 decode -> BC3/BC7/RGBA8 with alpha coverage mips
+//   - RAW8 (L8/R8): 8-bit grayscale/specular/bump/mask -> BC4 linear (or RGBA8)
+//   - QWVU (Q8W8V8U8): signed 4x8 normal/bump -> normalized tangent-space BC5 normal (or RGBA8)
+//   - RAW32 (BGRA8/RGBA8) & RAW16 (RGB565/ARGB4444/ARGB1555) -> BC7/RGBA8
+//   - FRES (1D Fresnel ramp) & MASK (RLE 1-bit mask) -> RGBA8 / BC4 linear
+// Zero artificial caps, pin-safe (zero abi.s5/r15/x28), zero leaks.
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as smem
+import "std/os/vm.asm" as vm
+import "std/ds/bytebuf.asm" as bb
+import "std/gfx/tex.asm" as tex
+import "std/gfx/tex_mip.asm" as tmip
+import "l0_abi/core.asm" as abi0
+import "l6_io/codec_tex.asm" as ctex
+
+export const DDS_FMT_UNKNOWN:    u32 = 0
+export const DDS_FMT_DXT1:       u32 = 1
+export const DDS_FMT_DXT3:       u32 = 2
+export const DDS_FMT_DXT5:       u32 = 3
+export const DDS_FMT_RAW8:       u32 = 4
+export const DDS_FMT_QWVU:       u32 = 5
+export const DDS_FMT_RAW32:      u32 = 6
+export const DDS_FMT_RAW16_565:  u32 = 7
+export const DDS_FMT_RAW16_4444: u32 = 8
+export const DDS_FMT_RAW16_1555: u32 = 9
+export const DDS_FMT_FRES:       u32 = 10
+export const DDS_FMT_MASK:       u32 = 11
+
+export struct DdsExportOpts
+    req_fmt:   u16
+    req_cs:    u8
+    req_mip:   u8
+    comp_mode: u8
+    _pad:      [3]u8
+end
+const assert(sizeof(DdsExportOpts) == 8)
+
+export struct DdsInfo
+    width:       u32
+    height:      u32
+    mip_count:   u32
+    fmt:         u32
+    rmask:       u32
+    gmask:       u32
+    bmask:       u32
+    amask:       u32
+    is_cube:     u8
+    has_alpha:   u8
+    _pad:        [2]u8
+end
+const assert(sizeof(DdsInfo) == 36)
+
+region text
+
+    function _ptr_const_add(p: *const u8, off: u64): *const u8
+        return ((p as u64) + off) as *const u8
+    end
+
+    function _ptr_mut_add(p: *u8, off: u64): *u8
+        return ((p as u64) + off) as *u8
+    end
+
+    function _rd_u16(p: *const u8, off: u64): u16
+        local b0: u16 = _ptr_const_add(p, off).* as u16
+        local b1: u16 = _ptr_const_add(p, off + 1).* as u16
+        return b0 | (b1 << 8)
+    end
+
+    function _rd_u32(p: *const u8, off: u64): u32
+        local b0: u32 = _ptr_const_add(p, off).* as u32
+        local b1: u32 = _ptr_const_add(p, off + 1).* as u32
+        local b2: u32 = _ptr_const_add(p, off + 2).* as u32
+        local b3: u32 = _ptr_const_add(p, off + 3).* as u32
+        return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+    end
+
+    function _sqrt_f64(x: f64): f64
+        if x <= 0.0 then return 0.0 end
+        local g: f64 = x
+        if g > 1.0 then g = 1.0 end
+        if g < 0.01 then g = 0.1 end
+        local i: u32 = 0
+        while i < 8 do
+            g = 0.5 * (g + x / g)
+            i = i + 1
+        end
+        return g
+    end
+
+    function _clamp_u8(v: i32): u8
+        if v < 0 then return 0 end
+        if v > 255 then return 255 end
+        return v as u8
+    end
+
+    function _has_cutout_alpha(rgba: *const u8, w: u32, h: u32): bool
+        local n_px: u64 = (w as u64) * (h as u64)
+        local has_low: bool = false
+        local has_high: bool = false
+        local i: u64 = 0
+        while i < n_px do
+            local a: u8 = _ptr_const_add(rgba, (i << 2) + 3).*
+            if a < 128 then has_low = true else has_high = true end
+            if has_low and has_high then return true end
+            i = i + 1
+        end
+        return false
+    end
+
+    export function dds_probe(src: *const u8, len: usize): bool
+        if src == nil or len < 128 then
+            return false
+        end
+        return _rd_u32(src, 0) == 0x20534444 // "DDS "
+    end
+
+    export function dds_parse_header(src: *const u8, len: usize, out: *DdsInfo): i64
+        if not dds_probe(src, len) or out == nil then
+            return abi0.REGI_ERR_PARSE
+        end
+        local _z = smem.zero(out as *u8, sizeof(DdsInfo))
+        local h: u32 = _rd_u32(src, 12)
+        local w: u32 = _rd_u32(src, 16)
+        local mips: u32 = _rd_u32(src, 28)
+        if mips == 0 then mips = 1 end
+        if mips > (tex.TEX_MAX_MIPS as u32) then mips = tex.TEX_MAX_MIPS as u32 end
+        if w == 0 or h == 0 or w > 16384 or h > 16384 then
+            return abi0.REGI_ERR_PARSE
+        end
+
+        local pf_flags: u32 = _rd_u32(src, 80)
+        local fourcc: u32 = _rd_u32(src, 84)
+        local bpp: u32 = _rd_u32(src, 88)
+        local rmask: u32 = _rd_u32(src, 92)
+        local gmask: u32 = _rd_u32(src, 96)
+        local bmask: u32 = _rd_u32(src, 100)
+        local amask: u32 = _rd_u32(src, 104)
+        local caps2: u32 = _rd_u32(src, 112)
+
+        local fmt: u32 = DDS_FMT_UNKNOWN
+        local has_alpha: u8 = 0
+        if (pf_flags & 4) ~= 0 then
+            if fourcc == 0x31545844 then     // DXT1
+                fmt = DDS_FMT_DXT1
+            elseif fourcc == 0x33545844 then // DXT3
+                fmt = DDS_FMT_DXT3
+                has_alpha = 1
+            elseif fourcc == 0x35545844 then // DXT5
+                fmt = DDS_FMT_DXT5
+                has_alpha = 1
+            elseif fourcc == 0x55565751 then // QWVU
+                fmt = DDS_FMT_QWVU
+            elseif fourcc == 0x53455246 then // FRES
+                fmt = DDS_FMT_FRES
+                has_alpha = 1
+            elseif fourcc == 0x4B53414D then // MASK
+                fmt = DDS_FMT_MASK
+            end
+        elseif (pf_flags & 0x40) ~= 0 or (pf_flags & 0x20000) ~= 0 then
+            if bpp == 32 then
+                fmt = DDS_FMT_RAW32
+                if (pf_flags & 1) ~= 0 or amask ~= 0 then has_alpha = 1 end
+            elseif bpp == 16 then
+                if gmask == 0x07E0 then
+                    fmt = DDS_FMT_RAW16_565
+                elseif gmask == 0x00F0 then
+                    fmt = DDS_FMT_RAW16_4444
+                    has_alpha = 1
+                elseif gmask == 0x03E0 then
+                    fmt = DDS_FMT_RAW16_1555
+                    has_alpha = 1
+                end
+            elseif bpp == 8 then
+                fmt = DDS_FMT_RAW8
+            end
+        end
+
+        if fmt == DDS_FMT_UNKNOWN then
+            return abi0.REGI_ERR_UNSUP
+        end
+
+        out.width = w
+        out.height = h
+        out.mip_count = mips
+        out.fmt = fmt
+        out.rmask = rmask
+        out.gmask = gmask
+        out.bmask = bmask
+        out.amask = amask
+        if (caps2 & 0x200) ~= 0 then out.is_cube = 1 else out.is_cube = 0 end
+        out.has_alpha = has_alpha
+        return abi0.REGI_OK
+    end
+
+    // Decode 8-byte BC1 color block into 4x4 RGBA8 at (bx*4, by*4).
+    // mode_4color: true for DXT3/DXT5 (always 4-color interpolation, leaves alpha untouched);
+    //              false for DXT1 (writes alpha=255 or 0 for 1-bit punch-through when c0 <= c1).
+    function _decode_bc1_color_block(
+        blk: *const u8,
+        dst: *u8,
+        wh_packed: u64,
+        bxy_packed: u64,
+        mode_4color: bool
+    )
+        local w: u32 = (wh_packed & 0xFFFFFFFF) as u32
+        local h: u32 = (wh_packed >> 32) as u32
+        local bx: u32 = (bxy_packed & 0xFFFFFFFF) as u32
+        local by: u32 = (bxy_packed >> 32) as u32
+        local c0: u32 = _rd_u16(blk, 0) as u32
+        local c1: u32 = _rd_u16(blk, 2) as u32
+        local bits: u32 = _rd_u32(blk, 4)
+
+        local r0: u32 = ((c0 >> 11) & 31); r0 = (r0 << 3) | (r0 >> 2)
+        local g0: u32 = ((c0 >> 5) & 63);  g0 = (g0 << 2) | (g0 >> 4)
+        local b0: u32 = (c0 & 31);         b0 = (b0 << 3) | (b0 >> 2)
+
+        local r1: u32 = ((c1 >> 11) & 31); r1 = (r1 << 3) | (r1 >> 2)
+        local g1: u32 = ((c1 >> 5) & 63);  g1 = (g1 << 2) | (g1 >> 4)
+        local b1: u32 = (c1 & 31);         b1 = (b1 << 3) | (b1 >> 2)
+
+        local pal_r: [4]u8
+        local pal_g: [4]u8
+        local pal_b: [4]u8
+        local pal_a: [4]u8
+        pal_r[0] = r0 as u8; pal_g[0] = g0 as u8; pal_b[0] = b0 as u8; pal_a[0] = 255
+        pal_r[1] = r1 as u8; pal_g[1] = g1 as u8; pal_b[1] = b1 as u8; pal_a[1] = 255
+
+        if mode_4color or c0 > c1 then
+            pal_r[2] = ((2 * r0 + r1 + 1) / 3) as u8
+            pal_g[2] = ((2 * g0 + g1 + 1) / 3) as u8
+            pal_b[2] = ((2 * b0 + b1 + 1) / 3) as u8
+            pal_a[2] = 255
+            pal_r[3] = ((r0 + 2 * r1 + 1) / 3) as u8
+            pal_g[3] = ((g0 + 2 * g1 + 1) / 3) as u8
+            pal_b[3] = ((b0 + 2 * b1 + 1) / 3) as u8
+            pal_a[3] = 255
+        else
+            pal_r[2] = ((r0 + r1) >> 1) as u8
+            pal_g[2] = ((g0 + g1) >> 1) as u8
+            pal_b[2] = ((b0 + b1) >> 1) as u8
+            pal_a[2] = 255
+            pal_r[3] = 0
+            pal_g[3] = 0
+            pal_b[3] = 0
+            pal_a[3] = 0
+        end
+
+        local py: u32 = 0
+        while py < 4 do
+            local y: u32 = (by << 2) + py
+            if y < h then
+                local px: u32 = 0
+                while px < 4 do
+                    local x: u32 = (bx << 2) + px
+                    if x < w then
+                        local shift: u32 = ((py << 2) + px) << 1
+                        local ci: u64 = ((bits >> shift) & 3) as u64
+                        local doff: u64 = (((y as u64) * (w as u64)) + (x as u64)) << 2
+                        _ptr_mut_add(dst, doff + 0).* = pal_r[ci]
+                        _ptr_mut_add(dst, doff + 1).* = pal_g[ci]
+                        _ptr_mut_add(dst, doff + 2).* = pal_b[ci]
+                        if not mode_4color then
+                            _ptr_mut_add(dst, doff + 3).* = pal_a[ci]
+                        end
+                    end
+                    px = px + 1
+                end
+            end
+            py = py + 1
+        end
+    end
+
+    function _decode_dxt1_rgba(data: *const u8, data_len: u64, w: u32, h: u32, dst: *u8): i64
+        local bw: u32 = (w + 3) >> 2; if bw == 0 then bw = 1 end
+        local bh: u32 = (h + 3) >> 2; if bh == 0 then bh = 1 end
+        local need: u64 = (bw as u64) * (bh as u64) * 8
+        if data_len < need then return abi0.REGI_ERR_PARSE end
+        local wh_p: u64 = (w as u64) | ((h as u64) << 32)
+        local off: u64 = 0
+        local by: u32 = 0
+        while by < bh do
+            local bx: u32 = 0
+            while bx < bw do
+                local bxy_p: u64 = (bx as u64) | ((by as u64) << 32)
+                _decode_bc1_color_block(_ptr_const_add(data, off), dst, wh_p, bxy_p, false)
+                off = off + 8
+                bx = bx + 1
+            end
+            by = by + 1
+        end
+        return abi0.REGI_OK
+    end
+
+    function _decode_dxt3_rgba(data: *const u8, data_len: u64, w: u32, h: u32, dst: *u8): i64
+        local bw: u32 = (w + 3) >> 2; if bw == 0 then bw = 1 end
+        local bh: u32 = (h + 3) >> 2; if bh == 0 then bh = 1 end
+        local need: u64 = (bw as u64) * (bh as u64) * 16
+        if data_len < need then return abi0.REGI_ERR_PARSE end
+        local wh_p: u64 = (w as u64) | ((h as u64) << 32)
+        local off: u64 = 0
+        local by: u32 = 0
+        while by < bh do
+            local bx: u32 = 0
+            while bx < bw do
+                local blk: *const u8 = _ptr_const_add(data, off)
+                local bxy_p: u64 = (bx as u64) | ((by as u64) << 32)
+                _decode_bc1_color_block(_ptr_const_add(blk, 8), dst, wh_p, bxy_p, true)
+                local py: u32 = 0
+                while py < 4 do
+                    local y: u32 = (by << 2) + py
+                    if y < h then
+                        local row_a: u16 = _rd_u16(blk, (py as u64) * 2)
+                        local px: u32 = 0
+                        while px < 4 do
+                            local x: u32 = (bx << 2) + px
+                            if x < w then
+                                local nib: u8 = ((row_a >> ((px << 2) as u16)) & 15) as u8
+                                local doff: u64 = (((y as u64) * (w as u64)) + (x as u64)) << 2
+                                _ptr_mut_add(dst, doff + 3).* = (nib << 4) | nib
+                            end
+                            px = px + 1
+                        end
+                    end
+                    py = py + 1
+                end
+                off = off + 16
+                bx = bx + 1
+            end
+            by = by + 1
+        end
+        return abi0.REGI_OK
+    end
+
+    function _decode_dxt5_rgba(data: *const u8, data_len: u64, w: u32, h: u32, dst: *u8): i64
+        local bw: u32 = (w + 3) >> 2; if bw == 0 then bw = 1 end
+        local bh: u32 = (h + 3) >> 2; if bh == 0 then bh = 1 end
+        local need: u64 = (bw as u64) * (bh as u64) * 16
+        if data_len < need then return abi0.REGI_ERR_PARSE end
+        local wh_p: u64 = (w as u64) | ((h as u64) << 32)
+        local off: u64 = 0
+        local by: u32 = 0
+        while by < bh do
+            local bx: u32 = 0
+            while bx < bw do
+                local blk: *const u8 = _ptr_const_add(data, off)
+                local bxy_p: u64 = (bx as u64) | ((by as u64) << 32)
+                _decode_bc1_color_block(_ptr_const_add(blk, 8), dst, wh_p, bxy_p, true)
+                local a0: u32 = _ptr_const_add(blk, 0).* as u32
+                local a1: u32 = _ptr_const_add(blk, 1).* as u32
+                local apal: [8]u8
+                apal[0] = a0 as u8
+                apal[1] = a1 as u8
+                if a0 > a1 then
+                    apal[2] = ((6 * a0 + 1 * a1 + 3) / 7) as u8
+                    apal[3] = ((5 * a0 + 2 * a1 + 3) / 7) as u8
+                    apal[4] = ((4 * a0 + 3 * a1 + 3) / 7) as u8
+                    apal[5] = ((3 * a0 + 4 * a1 + 3) / 7) as u8
+                    apal[6] = ((2 * a0 + 5 * a1 + 3) / 7) as u8
+                    apal[7] = ((1 * a0 + 6 * a1 + 3) / 7) as u8
+                else
+                    apal[2] = ((4 * a0 + 1 * a1 + 2) / 5) as u8
+                    apal[3] = ((3 * a0 + 2 * a1 + 2) / 5) as u8
+                    apal[4] = ((2 * a0 + 3 * a1 + 2) / 5) as u8
+                    apal[5] = ((1 * a0 + 4 * a1 + 2) / 5) as u8
+                    apal[6] = 0
+                    apal[7] = 255
+                end
+                local abits: u64 = (_ptr_const_add(blk, 2).* as u64)
+                    | ((_ptr_const_add(blk, 3).* as u64) << 8)
+                    | ((_ptr_const_add(blk, 4).* as u64) << 16)
+                    | ((_ptr_const_add(blk, 5).* as u64) << 24)
+                    | ((_ptr_const_add(blk, 6).* as u64) << 32)
+                    | ((_ptr_const_add(blk, 7).* as u64) << 40)
+                local py: u32 = 0
+                while py < 4 do
+                    local y: u32 = (by << 2) + py
+                    if y < h then
+                        local px: u32 = 0
+                        while px < 4 do
+                            local x: u32 = (bx << 2) + px
+                            if x < w then
+                                local sh: u64 = (((py << 2) + px) as u64) * 3
+                                local ai: u64 = (abits >> sh) & 7
+                                local doff: u64 = (((y as u64) * (w as u64)) + (x as u64)) << 2
+                                _ptr_mut_add(dst, doff + 3).* = apal[ai]
+                            end
+                            px = px + 1
+                        end
+                    end
+                    py = py + 1
+                end
+                off = off + 16
+                bx = bx + 1
+            end
+            by = by + 1
+        end
+        return abi0.REGI_OK
+    end
+
+    function _decode_raw8_rgba(data: *const u8, data_len: u64, w: u32, h: u32, dst: *u8): i64
+        local n_px: u64 = (w as u64) * (h as u64)
+        if data_len < n_px then return abi0.REGI_ERR_PARSE end
+        local i: u64 = 0
+        while i < n_px do
+            local v: u8 = _ptr_const_add(data, i).*
+            local doff: u64 = i << 2
+            _ptr_mut_add(dst, doff + 0).* = v
+            _ptr_mut_add(dst, doff + 1).* = v
+            _ptr_mut_add(dst, doff + 2).* = v
+            _ptr_mut_add(dst, doff + 3).* = 255
+            i = i + 1
+        end
+        return abi0.REGI_OK
+    end
+
+    // Convert 8-bit grayscale height-field bump map into unit tangent-space normal map via wrap-around 3x3 Sobel
+    function _decode_raw8_height_to_normal_rgba(data: *const u8, data_len: u64, w: u32, h: u32, dst: *u8): i64
+        local n_px: u64 = (w as u64) * (h as u64)
+        if data_len < n_px then return abi0.REGI_ERR_PARSE end
+        local y: u32 = 0
+        while y < h do
+            local ym: u32 = y - 1; if y == 0 then ym = h - 1 end
+            local yp: u32 = y + 1; if yp >= h then yp = 0 end
+            local x: u32 = 0
+            while x < w do
+                local xm: u32 = x - 1; if x == 0 then xm = w - 1 end
+                local xp: u32 = x + 1; if xp >= w then xp = 0 end
+                local tl: f64 = (_ptr_const_add(data, (ym as u64) * (w as u64) + (xm as u64)).* as f64) / 255.0
+                local tc: f64 = (_ptr_const_add(data, (ym as u64) * (w as u64) + (x  as u64)).* as f64) / 255.0
+                local tr: f64 = (_ptr_const_add(data, (ym as u64) * (w as u64) + (xp as u64)).* as f64) / 255.0
+                local ml: f64 = (_ptr_const_add(data, (y  as u64) * (w as u64) + (xm as u64)).* as f64) / 255.0
+                local mr: f64 = (_ptr_const_add(data, (y  as u64) * (w as u64) + (xp as u64)).* as f64) / 255.0
+                local bl: f64 = (_ptr_const_add(data, (yp as u64) * (w as u64) + (xm as u64)).* as f64) / 255.0
+                local bc: f64 = (_ptr_const_add(data, (yp as u64) * (w as u64) + (x  as u64)).* as f64) / 255.0
+                local br: f64 = (_ptr_const_add(data, (yp as u64) * (w as u64) + (xp as u64)).* as f64) / 255.0
+                local gx: f64 = (tr + 2.0 * mr + br) - (tl + 2.0 * ml + bl)
+                local gy: f64 = (bl + 2.0 * bc + br) - (tl + 2.0 * tc + tr)
+                local nx: f64 = -gx * 1.5
+                local ny: f64 = -gy * 1.5
+                local nz: f64 = 1.0
+                local inv_l: f64 = 1.0 / _sqrt_f64(nx * nx + ny * ny + nz * nz)
+                nx = nx * inv_l; ny = ny * inv_l; nz = nz * inv_l
+                local doff: u64 = (((y as u64) * (w as u64)) + (x as u64)) << 2
+                _ptr_mut_add(dst, doff + 0).* = _clamp_u8(((nx * 0.5 + 0.5) * 255.0 + 0.5) as i32)
+                _ptr_mut_add(dst, doff + 1).* = _clamp_u8(((ny * 0.5 + 0.5) * 255.0 + 0.5) as i32)
+                _ptr_mut_add(dst, doff + 2).* = _clamp_u8(((nz * 0.5 + 0.5) * 255.0 + 0.5) as i32)
+                _ptr_mut_add(dst, doff + 3).* = 255
+                x = x + 1
+            end
+            y = y + 1
+        end
+        return abi0.REGI_OK
+    end
+
+    function _decode_qwvu_rgba(data: *const u8, data_len: u64, w: u32, h: u32, dst: *u8): i64
+        local n_px: u64 = (w as u64) * (h as u64)
+        if data_len < (n_px << 2) then return abi0.REGI_ERR_PARSE end
+        local i: u64 = 0
+        while i < n_px do
+            local off: u64 = i << 2
+            local su: i32 = (_ptr_const_add(data, off + 0).* as i8) as i32
+            local sv: i32 = (_ptr_const_add(data, off + 1).* as i8) as i32
+            local sw: i32 = (_ptr_const_add(data, off + 2).* as i8) as i32
+            local nx: f64 = (su as f64) / 127.0
+            local ny: f64 = (sv as f64) / 127.0
+            local nz: f64 = (sw as f64) / 127.0
+            if sw == 0 then
+                local rem: f64 = 1.0 - nx * nx - ny * ny
+                if rem > 0.0 then nz = _sqrt_f64(rem) else nz = 0.0 end
+            end
+            local len2: f64 = nx * nx + ny * ny + nz * nz
+            if len2 > 1e-8 then
+                local inv_l: f64 = 1.0 / _sqrt_f64(len2)
+                nx = nx * inv_l; ny = ny * inv_l; nz = nz * inv_l
+            else
+                nx = 0.0; ny = 0.0; nz = 1.0
+            end
+            _ptr_mut_add(dst, off + 0).* = _clamp_u8(((nx * 0.5 + 0.5) * 255.0 + 0.5) as i32)
+            _ptr_mut_add(dst, off + 1).* = _clamp_u8(((ny * 0.5 + 0.5) * 255.0 + 0.5) as i32)
+            _ptr_mut_add(dst, off + 2).* = _clamp_u8(((nz * 0.5 + 0.5) * 255.0 + 0.5) as i32)
+            _ptr_mut_add(dst, off + 3).* = 255
+            i = i + 1
+        end
+        return abi0.REGI_OK
+    end
+
+    function _decode_raw32_rgba(data: *const u8, data_len: u64, info: *const DdsInfo, dst: *u8): i64
+        local n_px: u64 = (info.width as u64) * (info.height as u64)
+        if data_len < (n_px << 2) then return abi0.REGI_ERR_PARSE end
+        local is_rgba: bool = (info.rmask == 0x000000FF)
+        local has_a: bool = (info.has_alpha ~= 0)
+        local i: u64 = 0
+        while i < n_px do
+            local off: u64 = i << 2
+            local b0: u8 = _ptr_const_add(data, off + 0).*
+            local b1: u8 = _ptr_const_add(data, off + 1).*
+            local b2: u8 = _ptr_const_add(data, off + 2).*
+            local b3: u8 = _ptr_const_add(data, off + 3).*
+            if is_rgba then
+                _ptr_mut_add(dst, off + 0).* = b0
+                _ptr_mut_add(dst, off + 1).* = b1
+                _ptr_mut_add(dst, off + 2).* = b2
+            else
+                _ptr_mut_add(dst, off + 0).* = b2
+                _ptr_mut_add(dst, off + 1).* = b1
+                _ptr_mut_add(dst, off + 2).* = b0
+            end
+            if has_a then
+                _ptr_mut_add(dst, off + 3).* = b3
+            else
+                _ptr_mut_add(dst, off + 3).* = 255
+            end
+            i = i + 1
+        end
+        return abi0.REGI_OK
+    end
+
+    function _decode_raw16_rgba(data: *const u8, data_len: u64, info: *const DdsInfo, dst: *u8): i64
+        local n_px: u64 = (info.width as u64) * (info.height as u64)
+        if data_len < (n_px << 1) then return abi0.REGI_ERR_PARSE end
+        local i: u64 = 0
+        while i < n_px do
+            local p: u32 = _rd_u16(data, i << 1) as u32
+            local r: u8 = 0; local g: u8 = 0; local b: u8 = 0; local a: u8 = 255
+            if info.fmt == DDS_FMT_RAW16_565 then
+                local r5: u32 = (p >> 11) & 31; r = ((r5 << 3) | (r5 >> 2)) as u8
+                local g6: u32 = (p >> 5) & 63;  g = ((g6 << 2) | (g6 >> 4)) as u8
+                local b5: u32 = p & 31;         b = ((b5 << 3) | (b5 >> 2)) as u8
+            elseif info.fmt == DDS_FMT_RAW16_4444 then
+                local a4: u32 = (p >> 12) & 15; a = ((a4 << 4) | a4) as u8
+                local r4: u32 = (p >> 8) & 15;  r = ((r4 << 4) | r4) as u8
+                local g4: u32 = (p >> 4) & 15;  g = ((g4 << 4) | g4) as u8
+                local b4: u32 = p & 15;         b = ((b4 << 4) | b4) as u8
+            else
+                local a1: u32 = (p >> 15) & 1;  if a1 ~= 0 then a = 255 else a = 0 end
+                local r5: u32 = (p >> 10) & 31; r = ((r5 << 3) | (r5 >> 2)) as u8
+                local g5: u32 = (p >> 5) & 31;  g = ((g5 << 3) | (g5 >> 2)) as u8
+                local b5: u32 = p & 31;         b = ((b5 << 3) | (b5 >> 2)) as u8
+            end
+            local doff: u64 = i << 2
+            _ptr_mut_add(dst, doff + 0).* = r
+            _ptr_mut_add(dst, doff + 1).* = g
+            _ptr_mut_add(dst, doff + 2).* = b
+            _ptr_mut_add(dst, doff + 3).* = a
+            i = i + 1
+        end
+        return abi0.REGI_OK
+    end
+
+    function _decode_mask_rgba(data: *const u8, data_len: u64, w: u32, h: u32, dst: *u8): i64
+        if data_len < 4 then return abi0.REGI_ERR_PARSE end
+        local rle_len: u64 = _rd_u32(data, 0) as u64
+        if data_len < 4 + rle_len then return abi0.REGI_ERR_PARSE end
+        local total: u64 = (w as u64) * (h as u64)
+        local _z = smem.zero(dst, (total << 2) as usize)
+        local covered: u64 = 0
+        local si: u64 = 0
+        while si < rle_len and covered < total do
+            local b: u8 = _ptr_const_add(data, 4 + si).*
+            local run: u64 = ((b & 0x7F) as u64) + 1
+            local val: u8 = 0
+            if (b & 0x80) ~= 0 then val = 255 end
+            local k: u64 = 0
+            while k < run and covered < total do
+                local doff: u64 = covered << 2
+                _ptr_mut_add(dst, doff + 0).* = val
+                _ptr_mut_add(dst, doff + 1).* = val
+                _ptr_mut_add(dst, doff + 2).* = val
+                _ptr_mut_add(dst, doff + 3).* = 255
+                covered = covered + 1
+                k = k + 1
+            end
+            si = si + 1
+        end
+        return abi0.REGI_OK
+    end
+
+    // Convert any DDS buffer into a validated TEX1 container inside out_bb (supports dynamic ByteBuf flags=2).
+    // req_fmt == 0 => AUTO (lossless BC1/BC3 passthrough for DXT1/DXT5, BC3 for DXT3, BC4 for RAW8/MASK, BC5 for QWVU, BC7 for RAW32/16, RGBA8 for FRES).
+    // req_cs == 255 => AUTO; req_mip == 255 => AUTO.
+    export function export_dds_to_tex(
+        src: *const u8,
+        len: usize,
+        opts: *const DdsExportOpts,
+        out_bb: *u8
+    ): i64
+        if src == nil or opts == nil or out_bb == nil or len < 128 then
+            return abi0.REGI_ERR_INVAL
+        end
+        local req_fmt: u16 = opts.req_fmt
+        local req_cs: u8 = opts.req_cs
+        local req_mip: u8 = opts.req_mip
+        local comp_mode: u8 = opts.comp_mode
+        local info: DdsInfo
+        local hrc: i64 = dds_parse_header(src, len, &info)
+        if hrc ~= abi0.REGI_OK then
+            return hrc
+        end
+        local payload: *const u8 = _ptr_const_add(src, 128)
+        local payload_len: u64 = (len as u64) - 128
+
+        // Fast Path: Lossless zero-recompression passthrough for DXT1 -> BC1 and DXT5 -> BC3!
+        local can_passthrough: bool = false
+        local pt_fmt: u16 = 0
+        if info.fmt == DDS_FMT_DXT1 and (req_fmt == 0 or req_fmt == tex.TEX_FMT_BC1) then
+            can_passthrough = true
+            pt_fmt = tex.TEX_FMT_BC1
+        elseif info.fmt == DDS_FMT_DXT5 and (req_fmt == 0 or req_fmt == tex.TEX_FMT_BC3) then
+            can_passthrough = true
+            pt_fmt = tex.TEX_FMT_BC3
+        end
+
+        if can_passthrough then
+            local mip_ptrs: [16]u64
+            local mip_lens: [16]u64
+            local max_m: u32 = info.mip_count
+            if info.is_cube ~= 0 then max_m = 1 end
+            local off: u64 = 0
+            local valid_m: u32 = 0
+            while valid_m < max_m do
+                local mq: tex.TexMipQuery
+                mq.pixel_format = pt_fmt
+                mq.dimension = tex.TEX_DIM_2D
+                mq.mip_level = valid_m as u8
+                mq.width = info.width
+                mq.height = info.height
+                mq.depth_or_layers = 1
+                local ml: tex.TexMipLayout
+                if tex.mip_layout(&mq, &ml) ~= tex.OK then break end
+                local mb: u64 = ml.total_bytes as u64
+                if off + mb > payload_len then break end
+                mip_ptrs[valid_m as usize] = (_ptr_const_add(payload, off)) as u64
+                mip_lens[valid_m as usize] = mb
+                off = off + mb
+                valid_m = valid_m + 1
+            end
+            if valid_m >= 1 then
+                local pcfg: ctex.TexPrecompCfg
+                local _zp = smem.zero((&pcfg) as *u8, sizeof(ctex.TexPrecompCfg))
+                pcfg.w = info.width
+                pcfg.h = info.height
+                pcfg.fmt = pt_fmt
+                if req_cs == 255 then
+                    pcfg.color_space = tex.TEX_CS_SRGB
+                else
+                    pcfg.color_space = req_cs
+                end
+                pcfg.mip_count = valid_m as u8
+                pcfg.comp_mode = comp_mode
+                if req_mip == tmip.TEX_MIP_NORMAL then
+                    pcfg.is_normal = 1
+                    pcfg.color_space = tex.TEX_CS_LINEAR
+                end
+                // Neutral default avg_color_linear (0.5, 0.5, 0.5, 1.0) in IEEE-754 bits
+                pcfg.avg_bits[0] = 0x3F000000
+                pcfg.avg_bits[1] = 0x3F000000
+                pcfg.avg_bits[2] = 0x3F000000
+                pcfg.avg_bits[3] = 0x3F800000
+                return ctex.export_tex_precompressed(&pcfg, &mip_ptrs[0], &mip_lens[0], out_bb)
+            end
+        end
+
+        // Decode Path: unpack mip 0 into RGBA8, then encode via Regigigas native GPU codec
+        local out_w: u32 = info.width
+        local out_h: u32 = info.height
+        if info.fmt == DDS_FMT_FRES then
+            out_h = 1
+        end
+        local n_px: u64 = (out_w as u64) * (out_h as u64)
+        if n_px == 0 or n_px > 0x3FFFFFFF then
+            return abi0.REGI_ERR_INVAL
+        end
+        local rgba_bytes: usize = (n_px << 2) as usize
+        local rgba_buf: *u8 = vm.alloc_rw(rgba_bytes)
+        if rgba_buf == nil then
+            return abi0.REGI_ERR_OOM
+        end
+
+        local drc: i64 = abi0.REGI_ERR_UNSUP
+        if info.fmt == DDS_FMT_DXT1 then
+            drc = _decode_dxt1_rgba(payload, payload_len, out_w, out_h, rgba_buf)
+        elseif info.fmt == DDS_FMT_DXT3 then
+            drc = _decode_dxt3_rgba(payload, payload_len, out_w, out_h, rgba_buf)
+        elseif info.fmt == DDS_FMT_DXT5 then
+            drc = _decode_dxt5_rgba(payload, payload_len, out_w, out_h, rgba_buf)
+        elseif info.fmt == DDS_FMT_RAW8 then
+            if req_mip == tmip.TEX_MIP_NORMAL then
+                drc = _decode_raw8_height_to_normal_rgba(payload, payload_len, out_w, out_h, rgba_buf)
+            else
+                drc = _decode_raw8_rgba(payload, payload_len, out_w, out_h, rgba_buf)
+            end
+        elseif info.fmt == DDS_FMT_QWVU then
+            drc = _decode_qwvu_rgba(payload, payload_len, out_w, out_h, rgba_buf)
+        elseif info.fmt == DDS_FMT_RAW32 then
+            drc = _decode_raw32_rgba(payload, payload_len, &info, rgba_buf)
+        elseif info.fmt == DDS_FMT_RAW16_565 or info.fmt == DDS_FMT_RAW16_4444 or info.fmt == DDS_FMT_RAW16_1555 then
+            drc = _decode_raw16_rgba(payload, payload_len, &info, rgba_buf)
+        elseif info.fmt == DDS_FMT_FRES then
+            local finfo: DdsInfo = info
+            finfo.height = 1
+            finfo.has_alpha = 1
+            drc = _decode_raw32_rgba(payload, payload_len, &finfo, rgba_buf)
+        elseif info.fmt == DDS_FMT_MASK then
+            drc = _decode_mask_rgba(payload, payload_len, out_w, out_h, rgba_buf)
+        end
+
+        if drc ~= abi0.REGI_OK then
+            local _fr0 = vm.free(rgba_buf, rgba_bytes)
+            return drc
+        end
+
+        // Choose optimal target TEX1 format, color space, and semantic mip mode when AUTO
+        local eff_fmt: u16 = req_fmt
+        if eff_fmt == 0 then
+            if info.fmt == DDS_FMT_RAW8 and req_mip == tmip.TEX_MIP_NORMAL then
+                eff_fmt = tex.TEX_FMT_BC5
+            elseif info.fmt == DDS_FMT_RAW8 or info.fmt == DDS_FMT_MASK then
+                eff_fmt = tex.TEX_FMT_BC4
+            elseif info.fmt == DDS_FMT_QWVU then
+                eff_fmt = tex.TEX_FMT_BC5
+            elseif info.fmt == DDS_FMT_FRES then
+                eff_fmt = tex.TEX_FMT_RGBA8
+            elseif info.fmt == DDS_FMT_DXT3 or info.fmt == DDS_FMT_DXT5 then
+                eff_fmt = tex.TEX_FMT_BC3
+            elseif info.fmt == DDS_FMT_DXT1 then
+                eff_fmt = tex.TEX_FMT_BC1
+            else
+                eff_fmt = tex.TEX_FMT_BC7
+            end
+        end
+
+        local eff_cs: u8 = req_cs
+        if eff_cs == 255 then
+            if eff_fmt == tex.TEX_FMT_BC4 or eff_fmt == tex.TEX_FMT_BC5 or info.fmt == DDS_FMT_FRES or info.fmt == DDS_FMT_QWVU or info.fmt == DDS_FMT_RAW8 or info.fmt == DDS_FMT_MASK then
+                eff_cs = tex.TEX_CS_LINEAR
+            else
+                eff_cs = tex.TEX_CS_SRGB
+            end
+        end
+
+        local eff_mip: u8 = req_mip
+        if eff_mip == 255 then
+            if eff_fmt == tex.TEX_FMT_BC5 or info.fmt == DDS_FMT_QWVU then
+                eff_mip = tmip.TEX_MIP_NORMAL
+            elseif eff_cs == tex.TEX_CS_LINEAR or eff_fmt == tex.TEX_FMT_BC4 then
+                eff_mip = tmip.TEX_MIP_LINEAR
+            elseif info.has_alpha ~= 0 and _has_cutout_alpha(rgba_buf as *const u8, out_w, out_h) then
+                eff_mip = tmip.TEX_MIP_ALPHA_COVERAGE
+            else
+                eff_mip = tmip.TEX_MIP_SRGB_ALBEDO
+            end
+        end
+
+        local cfg: ctex.TexExportCfg
+        local _zc = smem.zero((&cfg) as *u8, sizeof(ctex.TexExportCfg))
+        cfg.w = out_w
+        cfg.h = out_h
+        cfg.fmt = eff_fmt
+        cfg.color_space = eff_cs
+        cfg.mip_mode = eff_mip
+        cfg.alpha_ref_u8 = 128
+        cfg.comp_mode = comp_mode
+
+        local rc: i64 = ctex.export_tex_gpu(rgba_buf as *const u8, &cfg, out_bb)
+        local _fr1 = vm.free(rgba_buf, rgba_bytes)
+        return rc
+    end
+
+end
