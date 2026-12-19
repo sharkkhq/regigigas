@@ -296,6 +296,7 @@ contract session_restore
 	stack_net 0
 end
 
+// hydro: function session_mark_committed(rev: *const u8)
 contract session_mark_committed
 	inputs    abi.arg0
 	outputs   none
@@ -336,6 +337,7 @@ contract _inv_bbox_diag
 	stack_net 0
 end
 
+// hydro: function observe_revision(rev: *const u8, out_bb: *u8, is_lint: u64): i64
 contract observe_revision
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
@@ -344,6 +346,7 @@ contract observe_revision
 	stack_net 0
 end
 
+// hydro: function run_script(sess: *u8, tx: *u8, src_ptr: *const u8, src_len: u64, out_bb: *u8): i64
 contract run_script
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0
@@ -3186,16 +3189,23 @@ observe_revision:
 								a0 += t1
 								invoke _inv_bbox_diag
 
-								// thresh = 0.02 * min(diag_a, diag_b)
+								// thresh = 0.02 * min(diag_a, diag_b); reject non-finite thresh (+Inf / NaN)
 								a0 := r0
 								a1 = mem64[stack + frame.i1]
 								r0 = f64_min(a0, a1)
 								a0 := r0
 								movi @a1, 0x3F947AE147AE147B // 0.02
 								r0 = f64_mul(a0, a1)
-								a1 := r0                     // thresh
-								a0 = mem64[stack + frame.i0] // gap
-								r0 = f64_cmp_lt(a0, a1)
+								movi @t1, 0x7FF0000000000000
+								t0 = r0
+								t0 &= t1
+								if t0 ~= t1 then
+									a1 := r0                 // thresh (guaranteed finite)
+									a0 = mem64[stack + frame.i0] // gap
+									r0 = f64_cmp_lt(a0, a1)
+								else
+									r0 = 0
+								end
 								if r0 ~= 0 then
 									a0 = outb
 									addr @a1, s_obs_near_pre

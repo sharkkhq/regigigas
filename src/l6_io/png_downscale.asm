@@ -520,9 +520,9 @@ contract _hydro_cb_102
 							ret
 						end
 
-					// @hydro-local fit_inline_png src const*u8 png_downscale.hydro 89 1 4 0 8 7
+					// @hydro-local fit_inline_png src const*u8 png_downscale.hydro 89 1 3 0 8 7
 					// @hydro-local fit_inline_png src_len u64 png_downscale.hydro 90 1 0 0 8 7
-					// @hydro-local fit_inline_png max_edge u32 png_downscale.hydro 91 1 3 0 4 7
+					// @hydro-local fit_inline_png max_edge u32 png_downscale.hydro 91 1 2 0 4 7
 					// @hydro-local fit_inline_png max_bytes u64 png_downscale.hydro 92 0 0 24 8 3
 					// @hydro-local fit_inline_png out_buf *u8 png_downscale.hydro 93 0 0 32 8 3
 					// @hydro-local fit_inline_png res *PngFitResult png_downscale.hydro 94 1 1 0 8 7
@@ -531,8 +531,8 @@ contract _hydro_cb_102
 					// @hydro-local fit_inline_png hrc i32 png_downscale.hydro 109 0 0 48 4 2
 					// @hydro-local fit_inline_png w u32 png_downscale.hydro 113 0 0 56 4 2
 					// @hydro-local fit_inline_png h u32 png_downscale.hydro 114 0 0 64 4 2
-					// @hydro-local fit_inline_png max_dim u32 png_downscale.hydro 117 1 2 0 4 6
-					// @hydro-local fit_inline_png n_px u64 png_downscale.hydro 130 0 0 72 8 2
+					// @hydro-local fit_inline_png max_dim u32 png_downscale.hydro 117 0 0 72 4 2
+					// @hydro-local fit_inline_png n_px u64 png_downscale.hydro 130 1 4 0 8 6
 					// @hydro-local fit_inline_png rgba_bytes usize png_downscale.hydro 134 0 0 80 8 2
 					// @hydro-local fit_inline_png rgba_buf *u8 png_downscale.hydro 135 0 0 88 8 2
 					// @hydro-local fit_inline_png _f0 i64 png_downscale.hydro 140 0 0 96 8 2
@@ -544,9 +544,9 @@ contract _hydro_cb_102
 					// @hydro-local fit_inline_png small_buf *u8 png_downscale.hydro 177 0 0 136 8 2
 					// @hydro-local fit_inline_png _f2 i64 png_downscale.hydro 182 0 0 144 8 2
 					// @hydro-local fit_inline_png k64 u64 png_downscale.hydro 186 1 0 0 8 6
-					// @hydro-local fit_inline_png k u32 png_downscale.hydro 193 1 3 0 4 6
+					// @hydro-local fit_inline_png k u32 png_downscale.hydro 193 1 2 0 4 6
 					// @hydro-local fit_inline_png ow u32 png_downscale.hydro 196 1 0 0 4 6
-					// @hydro-local fit_inline_png oh u32 png_downscale.hydro 197 1 2 0 4 6
+					// @hydro-local fit_inline_png oh u32 png_downscale.hydro 197 1 3 0 4 6
 					// @hydro-local fit_inline_png enc_scr_sz usize png_downscale.hydro 207 1 4 0 8 6
 					// @hydro-local fit_inline_png enc_scr *u8 png_downscale.hydro 208 0 0 152 8 2
 					// @hydro-local fit_inline_png edesc it.EncodeDesc png_downscale.hydro 213 0 0 336 80 2
@@ -554,6 +554,7 @@ contract _hydro_cb_102
 					// @hydro-local fit_inline_png written usize png_downscale.hydro 215 0 0 168 8 2
 					// @hydro-local fit_inline_png erc i32 png_downscale.hydro 229 0 0 176 4 2
 					// @hydro-local fit_inline_png _fe i64 png_downscale.hydro 230 0 0 184 8 2
+					// @hydro-local fit_inline_png k_next u32 png_downscale.hydro 243 1 0 0 4 6
 					// @loc png_downscale.hydro:88
 					align 4
 					fit_inline_png:
@@ -572,16 +573,16 @@ contract _hydro_cb_102
 								mov @t0, x4
 								mov @t1, x5
 							end
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, dr0: u64, dr1: u64, l3: u64, l4: u64, l7: u64, l8: u64, l9: u64, l10: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l20: u64, l21: u64, l22: u64, l28: u64, l30: u64, l31: u64, l32: u64, l33: u64, l6: u8[64], l19: u8[80], l29: u8[80]), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, dr0: u64, dr1: u64, l3: u64, l4: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l20: u64, l21: u64, l22: u64, l28: u64, l30: u64, l31: u64, l32: u64, l33: u64, l6: u8[64], l19: u8[80], l29: u8[80]), outargs 48, align 16
 								mem64[stack + frame.l4] = t0
 								t0 := t1
 								r_s1 := t0
-								r_s4 := a0
+								r_s3 := a0
 								r_s0 := a1
-								r_s3:32 := a2:32
+								r_s2:32 := a2:32
 								mem64[stack + frame.l3] = a3
 								// @loc png_downscale.hydro:96
-								if r_s4 == 0 then
+								if r_s3 == 0 then
 									goto .L13
 								end
 								if r_s0 <u 24 then
@@ -594,7 +595,7 @@ contract _hydro_cb_102
 								if r_s1 == 0 then
 									goto .L13
 								end
-								if r_s3 == 0 then
+								if r_s2 == 0 then
 									goto .L13
 								end
 								t0 = mem64[stack + frame.l3]
@@ -637,7 +638,7 @@ contract _hydro_cb_102
 								t0 := r0
 								mem64[stack + frame.l7] = t0
 								// @loc png_downscale.hydro:109
-								a0 := r_s4
+								a0 := r_s3
 								t0 := r_s0
 								a1 := t0
 								addr_stack @t0, frame.l6
@@ -681,19 +682,23 @@ contract _hydro_cb_102
 								t0 = mem64[stack + frame.l10]
 								mem32[r_s1 + 4] = t0
 								// @loc png_downscale.hydro:117
-								r_s2 = mem64[stack + frame.l9]
+								t0 = mem64[stack + frame.l9]
+								mem64[stack + frame.l11] = t0
 								// @loc png_downscale.hydro:118
 								t0 = mem64[stack + frame.l10]
-								if t0 >u r_s2 then
+								t1 = mem64[stack + frame.l11]
+								if t0 >u t1 then
 									// @loc png_downscale.hydro:119
-									r_s2 = mem64[stack + frame.l10]
+									t0 = mem64[stack + frame.l10]
+									mem64[stack + frame.l11] = t0
 								end
 								// @loc png_downscale.hydro:122
 								t0 = mem64[stack + frame.l3]
 								if r_s0 >u t0 then
 									goto .L16
 								end
-								if r_s2 >u r_s3 then
+								t0 = mem64[stack + frame.l11]
+								if t0 >u r_s2 then
 									goto .L16
 								end
 								// @loc png_downscale.hydro:123
@@ -719,14 +724,13 @@ contract _hydro_cb_102
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0 *= t1
-								mem64[stack + frame.l12] = t0
+								r_s4 := t0
 								// @loc png_downscale.hydro:131
-								if t0 == 0 then
+								if r_s4 == 0 then
 									goto .L18
 								end
-								t0 = mem64[stack + frame.l12]
-								movi @t1, 1073741823
-								if t0 <=u t1 then
+								movi @t0, 1073741823
+								if r_s4 <=u t0 then
 									goto .L17
 								end
 								.L18:
@@ -736,7 +740,7 @@ contract _hydro_cb_102
 								goto .L11
 								.L17:
 								// @loc png_downscale.hydro:134
-								t0 = mem64[stack + frame.l12]
+								t0 := r_s4
 								t0 <<= 2
 								mem64[stack + frame.l13] = t0
 								// @loc png_downscale.hydro:135
@@ -792,7 +796,7 @@ contract _hydro_cb_102
 								// @loc png_downscale.hydro:159
 								addr_stack @t0, frame.l19
 								t1 := t0
-								t0 := r_s4
+								t0 := r_s3
 								mem64[t1] = t0
 								// @loc png_downscale.hydro:160
 								addr_stack @t0, frame.l19
@@ -915,15 +919,15 @@ contract _hydro_cb_102
 									goto .L11
 								end
 								// @loc png_downscale.hydro:186
-								t0 := r_s2
+								t0 = mem64[stack + frame.l11]
 								mem64[stack + frame.e0] = t0
-								t0 := r_s3
+								t0 := r_s2
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0 += t1
 								t0 -= 1
 								mem64[stack + frame.e0] = t0
-								t0 := r_s3
+								t0 := r_s2
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								if t1 == 0 then
@@ -945,7 +949,7 @@ contract _hydro_cb_102
 									r_s0 = 2
 								end
 								// @loc png_downscale.hydro:190
-								t0 := r_s2
+								t0 = mem64[stack + frame.l11]
 								if r_s0 >u t0 then
 									// @loc png_downscale.hydro:191
 									movi @t0, 18446744073709551609
@@ -978,12 +982,12 @@ contract _hydro_cb_102
 								end
 								// @loc png_downscale.hydro:193
 								t0:32 := r_s0:32
-								r_s3 := t0
+								r_s2 := t0
 								// @loc png_downscale.hydro:195
 								.L19:
 								// @loc png_downscale.hydro:196
 								t0 = mem64[stack + frame.l9]
-								t1 := r_s3
+								t1 := r_s2
 								if t1 == 0 then
 									t0 = 0
 								else
@@ -1000,7 +1004,7 @@ contract _hydro_cb_102
 								r_s0 := t0
 								// @loc png_downscale.hydro:197
 								t0 = mem64[stack + frame.l10]
-								t1 := r_s3
+								t1 := r_s2
 								if t1 == 0 then
 									t0 = 0
 								else
@@ -1014,12 +1018,12 @@ contract _hydro_cb_102
 									end
 								end
 								t0:32 := t0:32
-								r_s2 := t0
+								r_s3 := t0
 								// @loc png_downscale.hydro:198
 								if r_s0 == 0 then
 									goto .L22
 								end
-								if r_s2 ~= 0 then
+								if r_s3 ~= 0 then
 									goto .L21
 								end
 								.L22:
@@ -1055,7 +1059,7 @@ contract _hydro_cb_102
 								// @loc png_downscale.hydro:201
 								t0 := r_s0
 								mem64[stack + frame.e0] = t0
-								t0 := r_s2
+								t0 := r_s3
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0 *= t1
@@ -1098,7 +1102,7 @@ contract _hydro_cb_102
 								a0 = mem64[stack + frame.l14]
 								a1 = mem64[stack + frame.l9]
 								a2 = mem64[stack + frame.l10]
-								a3 := r_s3
+								a3 := r_s2
 								t0 = mem64[stack + frame.l21]
 								if_abi win64_x64
 									mov [rsp + 32], @t0
@@ -1113,7 +1117,7 @@ contract _hydro_cb_102
 								t0 <<= 2
 								t0 += 1
 								mem64[stack + frame.e0] = t0
-								t0 := r_s2
+								t0 := r_s3
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0 *= t1
@@ -1214,7 +1218,7 @@ contract _hydro_cb_102
 								addr_stack @t0, frame.l29
 								t0 += 52
 								t1 := t0
-								t0 := r_s2
+								t0 := r_s3
 								mem32[t1] = t0
 								// @loc png_downscale.hydro:224
 								addr_stack @t0, frame.l29
@@ -1269,7 +1273,7 @@ contract _hydro_cb_102
 								t0 := r_s0
 								mem32[r_s1 + 8] = t0
 								// @loc png_downscale.hydro:234
-								t0 := r_s2
+								t0 := r_s3
 								mem32[r_s1 + 12] = t0
 								// @loc png_downscale.hydro:235
 								t0 = mem64[stack + frame.l31]
@@ -1306,13 +1310,12 @@ contract _hydro_cb_102
 								goto .L11
 								.L23:
 								// @loc png_downscale.hydro:239
-								if r_s0 <=u 32 then
-									goto .L25
-								end
-								if r_s2 >u 32 then
+								if r_s0 >u 32 then
 									goto .L24
 								end
-								.L25:
+								if r_s3 >u 32 then
+									goto .L24
+								end
 								// @loc png_downscale.hydro:240
 								movi @t0, 18446744073709551609
 								r0 := t0
@@ -1342,13 +1345,54 @@ contract _hydro_cb_102
 								r0 = mem64[stack + frame.dr0]
 								goto .L11
 								.L24:
-								// @loc png_downscale.hydro:242
-								t0 := r_s3
-								t0:32 += 1
-								r_s3 := t0
+								// @loc png_downscale.hydro:243
+								t0 := r_s2
+								t0:32 <<= 1
+								r_s0 := t0
+								// @loc png_downscale.hydro:244
+								if r_s0 <=u r_s2 then
+									// @loc png_downscale.hydro:245
+									movi @t0, 18446744073709551609
+									r0 := t0
+									mem64[stack + frame.dr0] = r0
+									// @loc png_downscale.hydro:182
+									a0 = mem64[stack + frame.l21]
+									a1 = mem64[stack + frame.l20]
+									invoke vm.free
+									t0 := r0
+									mem64[stack + frame.l22] = t0
+									// @loc png_downscale.hydro:152
+									t0 = mem64[stack + frame.l16]
+									if t0 ~= 0 then
+										// @loc png_downscale.hydro:153
+										a0 = mem64[stack + frame.l16]
+										a1 = mem64[stack + frame.l17]
+										invoke vm.free
+										t0 := r0
+										mem64[stack + frame.l18] = t0
+									end
+									// @loc png_downscale.hydro:140
+									a0 = mem64[stack + frame.l14]
+									a1 = mem64[stack + frame.l13]
+									invoke vm.free
+									t0 := r0
+									mem64[stack + frame.l15] = t0
+									r0 = mem64[stack + frame.dr0]
+									goto .L11
+								end
+								// @loc png_downscale.hydro:247
+								t0 = mem64[stack + frame.l11]
+								if r_s0 >u t0 then
+									// @loc png_downscale.hydro:248
+									t0 := r_s2
+									t0:32 += 1
+									r_s0 := t0
+								end
+								// @loc png_downscale.hydro:250
+								r_s2 := r_s0
 								goto .L19
 								.L20:
-								// @loc png_downscale.hydro:244
+								// @loc png_downscale.hydro:252
 								movi @t0, 18446744073709551609
 								r0 := t0
 								mem64[stack + frame.dr0] = r0
@@ -1407,7 +1451,7 @@ contract _hydro_cb_102
 
 					// @hydro-provenance v1
 					// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-					// @hydro-input kind=hydro path=png_downscale.hydro ver=1.0.0 blake3=6549c3cae7bb7ee0755e5da4ba5ff0323a0319938ad4fecd12c6eebb5936c05f
+					// @hydro-input kind=hydro path=png_downscale.hydro ver=1.0.0 blake3=2a7664f035c93a60217297af9ab85fbd01bacb7b62306f8f42d09858330d5b24
 					// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
 					// @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=d358561084facb012c5b62a966346d20eeab6e7919d6f054fcab70f6b210705c
 					// @hydro-input kind=asm path=std/image/png.asm ver=1.0.0 blake3=4950b0ccb757acfadf27bc4d04c780cc421f41c35513e3125e4d6bd75e680c30

@@ -2294,36 +2294,37 @@ _mcp_emit_inline_png:
 					pptr += t0
 					plen = mem64[stack + frame.fit + pngds.PngFitResult.out_bytes]
 				end
+			end
 
-				movi @t1, INLINE_PNG_MAX
-				if plen <=u t1 then
-					a0 = pptr
-					a1 = plen
-					a2 = mem64[srv + McpServer.work_base]
+			// Emit inline image if downscaled succeeded OR original already fits <= INLINE_PNG_MAX
+			movi @t1, INLINE_PNG_MAX
+			if plen <=u t1 then
+				a0 = pptr
+				a1 = plen
+				a2 = mem64[srv + McpServer.work_base]
+				movi @t1, McpScratch.b64
+				a2 += t1
+				movi @a3, 760000
+				invoke codec.base64_encode
+				if r1 ~= 0 then
+					mem64[stack + frame.b64_len] = r0
+					a0 = ibb
+					addr @a1, s_res_img_item
+					addr @a2, s_res_img_item_end
+					a2 -= a1
+					invoke bb.push_bytes
+
+					a0 = ibb
+					a1 = mem64[srv + McpServer.work_base]
 					movi @t1, McpScratch.b64
-					a2 += t1
-					movi @a3, 760000
-					invoke codec.base64_encode
-					if r1 ~= 0 then
-						mem64[stack + frame.b64_len] = r0
-						a0 = ibb
-						addr @a1, s_res_img_item
-						addr @a2, s_res_img_item_end
-						a2 -= a1
-						invoke bb.push_bytes
+					a1 += t1
+					a2 = mem64[stack + frame.b64_len]
+					invoke bb.push_bytes
 
-						a0 = ibb
-						a1 = mem64[srv + McpServer.work_base]
-						movi @t1, McpScratch.b64
-						a1 += t1
-						a2 = mem64[stack + frame.b64_len]
-						invoke bb.push_bytes
-
-						a0 = ibb
-						addr @a1, s_res_img_quote
-						a2 = 2
-						invoke bb.push_bytes
-					end
+					a0 = ibb
+					addr @a1, s_res_img_quote
+					a2 = 2
+					invoke bb.push_bytes
 				end
 			end
 		end

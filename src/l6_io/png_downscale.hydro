@@ -236,10 +236,18 @@ region text
 				res.shrunk = 1
 				return 0
 			end
-			if ow <= 32 or oh <= 32 then
+			if ow <= 32 and oh <= 32 then
 				return -7
 			end
-			k = k + 1
+			// Adaptive step: double k on overflow/buffer-exceeded so 4K+ noisy PNGs converge in O(log K) passes
+			local k_next: u32 = k * 2
+			if k_next <= k then
+				return -7
+			end
+			if k_next > max_dim then
+				k_next = k + 1
+			end
+			k = k_next
 		end
 		return -7
 	end
