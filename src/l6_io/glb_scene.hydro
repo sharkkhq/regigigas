@@ -1414,7 +1414,7 @@ function glb_write_json(ctx: *GlbCtx, jbb: *bb.ByteBuf): i64
             local emb: f64 = clamp_f64(clean_f64(ext.emissive_rgb[2]), 0.0, 1.0)
             local ems: f64 = clean_f64(ext.emissive_strength)
             if ems < 0.0 then ems = 0.0 end
-            local has_em: bool = emr > 0.0 or emg > 0.0 or emb > 0.0
+            local has_em: bool = (emr > 0.0 or emg > 0.0 or emb > 0.0) and ems > 0.0
             local has_sh: bool = shr > 0.0 or shg > 0.0 or shb > 0.0
             local has_tr: bool = tr > 0.0 or alpha_u8 < 255
             local has_cc: bool = cc > 0.0
@@ -1608,6 +1608,7 @@ function glb_write_json(ctx: *GlbCtx, jbb: *bb.ByteBuf): i64
         local _pc = smem.copy((&cam) as *u8, ctx.camera as *const u8, sizeof(GlbCameraDesc))
         local yfov_deg: f64 = clean_f64(cam.yfov_deg)
         if yfov_deg <= 0.0 then yfov_deg = 45.0 end
+        if yfov_deg >= 180.0 then yfov_deg = 179.0 end
         local aspect: f64 = clean_f64(cam.aspect)
         if aspect <= 0.0 then aspect = 1.333333 end
         local znear: f64 = clean_f64(cam.znear)
@@ -1726,7 +1727,18 @@ function glb_assemble(ctx: *GlbCtx, outb: *bb.ByteBuf): i64
     if total > GLB_MAX_LEN - ctx.bin_len then return REGI_ERR_CAP end
     total += ctx.bin_len
     if total > GLB_MAX_LEN then return REGI_ERR_CAP end
-    if total > outb.cap then return REGI_ERR_CAP end
+    if total > outb.cap then
+        if (outb.flags & 2) == 0 then return REGI_ERR_CAP end
+        local new_cap: u64 = page_align(total as usize) as u64
+        local nb: *u8 = vm.alloc_rw(new_cap as usize)
+        if nb == nil then return REGI_ERR_OOM end
+        if (outb.flags & bb.FLAG_MMAP) ~= 0 and outb.data ~= 0 and outb.cap > 0 then
+            local _fr = vm.free(outb.data as *u8, outb.cap as usize)
+        end
+        outb.data = nb as u64
+        outb.cap = new_cap
+        outb.flags = outb.flags | bb.FLAG_MMAP
+    end
 
     local ow: bb.ByteBuf
     local _in = bb.init(&ow, outb.data as *u8, outb.cap as usize)

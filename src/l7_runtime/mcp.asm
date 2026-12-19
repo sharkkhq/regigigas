@@ -2914,13 +2914,15 @@ export_artifact:
 							end
 						end
 					else
-						// Init export ByteBuf inside work_base + McpScratch.exp (8 MiB!)
+						// Init export ByteBuf inside work_base + McpScratch.exp (8 MiB fast path + opt-in mmap growth -> zero cap!)
 						addr_stack @a0, frame.exp_bb
 						a1 = mem64[srv + McpServer.work_base]
 						movi @t0, McpScratch.exp
 						a1 += t0
 						movi @a2, EXP_CAP
 						invoke bb.init
+						t0 = 2
+						mem32[stack + frame.exp_bb + bb.ByteBuf.flags] = t0:32
 
 						// 2. Check .obj
 						a0 = ext_ptr
@@ -4289,14 +4291,18 @@ _mcp_export_m9:
 										a5 = mem64[stack + frame.exp_bb]
 										invoke _mcp_export_sharkk
 										if r0 == 1 then
-											// Check .gif or .y4m turntable animation export!
+											// Check .gif or .y4m turntable animation export (guard sp_l >= 4!)
 											t0 = mem64[stack + frame.sp_l]
-											a0 = sp_p
-											a0 += t0
-											a0 -= 4
-											addr @a1, s_ext_gif
-											a2 = 4
-											invoke mem.eq
+											if t0 >=u 4 then
+												a0 = sp_p
+												a0 += t0
+												a0 -= 4
+												addr @a1, s_ext_gif
+												a2 = 4
+												invoke mem.eq
+											else
+												r0 = 0
+											end
 											if r0 ~= 0 then
 												a0 = srv
 												a1 = mlist
@@ -4306,12 +4312,16 @@ _mcp_export_m9:
 												invoke _mcp_export_anim
 											else
 												t0 = mem64[stack + frame.sp_l]
-												a0 = sp_p
-												a0 += t0
-												a0 -= 4
-												addr @a1, s_ext_y4m
-												a2 = 4
-												invoke mem.eq
+												if t0 >=u 4 then
+													a0 = sp_p
+													a0 += t0
+													a0 -= 4
+													addr @a1, s_ext_y4m
+													a2 = 4
+													invoke mem.eq
+												else
+													r0 = 0
+												end
 												if r0 ~= 0 then
 													a0 = srv
 													a1 = mlist

@@ -34,6 +34,12 @@ assert AnimEncoder.frame_count == 44
 assert AnimEncoder.active == 48
 assert AnimEncoder._pad == 52
 
+contract _bb_push_grow
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
 // hydro: function anim_begin(enc: *AnimEncoder, kind: u32, width: u32, height: u32, fps: u32, out_bb: *u8): i64
 if_abi win64_x64
 	contract anim_begin
@@ -65,23 +71,189 @@ contract anim_finish
 	stack_net 0
 end
 region text
-// @hydro-local anim_begin enc *AnimEncoder anim_export.hydro 34 1 0 0 8 7
-// @hydro-local anim_begin kind u32 anim_export.hydro 35 1 3 0 4 7
-// @hydro-local anim_begin width u32 anim_export.hydro 36 1 1 0 4 7
-// @hydro-local anim_begin height u32 anim_export.hydro 37 1 2 0 4 7
-// @hydro-local anim_begin fps u32 anim_export.hydro 38 0 0 16 4 3
-// @hydro-local anim_begin out_bb *u8 anim_export.hydro 39 1 4 0 8 7
-// @hydro-local anim_begin _z *u8 anim_export.hydro 44 0 0 24 8 2
-// @hydro-local anim_begin eff_fps u32 anim_export.hydro 48 0 0 32 4 2
-// @hydro-local anim_begin hdr_buf [800]u8 anim_export.hydro 61 0 0 72 800 2
-// @hydro-local anim_begin hd gif.GifHeaderDesc anim_export.hydro 62 0 0 872 24 2
-// @hydro-local anim_begin nw i64 anim_export.hydro 69 0 0 40 8 2
-// @hydro-local anim_begin ssz u64 anim_export.hydro 76 0 0 48 8 2
-// @hydro-local anim_begin sp *u8 anim_export.hydro 77 0 0 56 8 2
-// @hydro-local anim_begin ybuf [128]u8 anim_export.hydro 88 0 0 896 128 2
-// @hydro-local anim_begin yh y4m.Y4mHeaderDesc anim_export.hydro 89 0 0 1024 32 2
-// @hydro-local anim_begin nw2 i64 anim_export.hydro 96 0 0 64 8 2
+// @hydro-local _bb_push_grow out_bb *u8 anim_export.hydro 33 1 0 0 8 7
+// @hydro-local _bb_push_grow src const*u8 anim_export.hydro 33 0 0 8 8 3
+// @hydro-local _bb_push_grow n usize anim_export.hydro 33 0 0 16 8 3
+// @hydro-local _bb_push_grow b *bb.ByteBuf anim_export.hydro 34 1 1 0 8 6
+// @hydro-local _bb_push_grow cur_len u64 anim_export.hydro 35 1 3 0 8 6
+// @hydro-local _bb_push_grow cur_cap u64 anim_export.hydro 36 1 4 0 8 6
+// @hydro-local _bb_push_grow need u64 anim_export.hydro 37 1 2 0 8 6
+// @hydro-local _bb_push_grow new_cap u64 anim_export.hydro 46 1 0 0 8 6
+// @hydro-local _bb_push_grow nb *u8 anim_export.hydro 58 1 2 0 8 6
+// @hydro-local _bb_push_grow _cp *u8 anim_export.hydro 63 0 0 24 8 2
+// @hydro-local _bb_push_grow _fr i64 anim_export.hydro 66 0 0 32 8 2
 // @loc anim_export.hydro:33
+align 4
+_bb_push_grow:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l9: u64, l10: u64), align 16
+			r_s0 := a0
+			mem64[stack + frame.l1] = a1
+			mem64[stack + frame.l2] = a2
+			// @loc anim_export.hydro:34
+			t0 := r_s0
+			r_s1 := t0
+			// @loc anim_export.hydro:35
+			t0 = mem64[r_s1 + 8]
+			r_s3 := t0
+			// @loc anim_export.hydro:36
+			t0 = mem64[r_s1 + 16]
+			r_s4 := t0
+			// @loc anim_export.hydro:37
+			t0 = mem64[stack + frame.l2]
+			t1 := t0
+			t0 := r_s3
+			t0 += t1
+			r_s2 := t0
+			// @loc anim_export.hydro:38
+			if r_s2 <u r_s3 then
+				// @loc anim_export.hydro:39
+				r0 = 0
+				goto .L0
+			end
+			// @loc anim_export.hydro:41
+			if r_s2 >u r_s4 then
+				// @loc anim_export.hydro:43
+				t0 = mem32[r_s1 + 24]
+				t1 = 2
+				t0:32 &= t1:32
+				if t0 == 0 then
+					// @loc anim_export.hydro:44
+					r0 = 0
+					goto .L0
+				end
+				// @loc anim_export.hydro:46
+				r_s0 := r_s4
+				// @loc anim_export.hydro:47
+				movi @t0, 65536
+				if r_s0 <u t0 then
+					// @loc anim_export.hydro:48
+					movi @r_s0, 65536
+				end
+				// @loc anim_export.hydro:50
+				.L1:
+				if r_s0 >=u r_s2 then
+					goto .L2
+				end
+				// @loc anim_export.hydro:51
+				movi @t0, 4611686018427387903
+				if r_s0 >u t0 then
+					// @loc anim_export.hydro:52
+					r_s0 := r_s2
+					// @loc anim_export.hydro:53
+					goto .L2
+				end
+				// @loc anim_export.hydro:55
+				t0 := r_s0
+				t0 <<= 1
+				r_s0 := t0
+				goto .L1
+				.L2:
+				// @loc anim_export.hydro:57
+				t0 := r_s0
+				t0 += 4095
+				mem64[stack + frame.e0] = t0
+				t0 = 4095
+				t0 = ~t0
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				t0 &= t1
+				r_s0 := t0
+				// @loc anim_export.hydro:58
+				t0 := r_s0
+				a0 := t0
+				invoke vm.alloc_rw
+				t0 := r0
+				r_s2 := t0
+				// @loc anim_export.hydro:59
+				if r_s2 == 0 then
+					// @loc anim_export.hydro:60
+					r0 = 0
+					goto .L0
+				end
+				// @loc anim_export.hydro:62
+				if r_s3 <=u 0 then
+					goto .L3
+				end
+				t0 = mem64[r_s1]
+				if t0 == 0 then
+					goto .L3
+				end
+				// @loc anim_export.hydro:63
+				a0 := r_s2
+				t0 = mem64[r_s1]
+				a1 := t0
+				t0 := r_s3
+				a2 := t0
+				invoke smem.copy
+				t0 := r0
+				mem64[stack + frame.l9] = t0
+				.L3:
+				// @loc anim_export.hydro:65
+				t0 = mem32[r_s1 + 24]
+				t0:32 &= 1
+				if t0 == 0 then
+					goto .L4
+				end
+				t0 = mem64[r_s1]
+				if t0 == 0 then
+					goto .L4
+				end
+				if r_s4 <=u 0 then
+					goto .L4
+				end
+				// @loc anim_export.hydro:66
+				t0 = mem64[r_s1]
+				a0 := t0
+				t0 := r_s4
+				a1 := t0
+				invoke vm.free
+				t0 := r0
+				mem64[stack + frame.l10] = t0
+				.L4:
+				// @loc anim_export.hydro:68
+				t0 := r_s2
+				mem64[r_s1] = t0
+				// @loc anim_export.hydro:69
+				t0 := r_s0
+				mem64[r_s1 + 16] = t0
+				// @loc anim_export.hydro:70
+				t0 = mem32[r_s1 + 24]
+				t0:32 |= 1
+				mem32[r_s1 + 24] = t0
+			end
+			// @loc anim_export.hydro:72
+			a0 := r_s1
+			a1 = mem64[stack + frame.l1]
+			a2 = mem64[stack + frame.l2]
+			invoke bb.push_bytes
+			.L0:
+		end
+		ret
+	end
+
+// @hydro-local anim_begin enc *AnimEncoder anim_export.hydro 76 1 0 0 8 7
+// @hydro-local anim_begin kind u32 anim_export.hydro 77 1 3 0 4 7
+// @hydro-local anim_begin width u32 anim_export.hydro 78 1 1 0 4 7
+// @hydro-local anim_begin height u32 anim_export.hydro 79 1 2 0 4 7
+// @hydro-local anim_begin fps u32 anim_export.hydro 80 0 0 16 4 3
+// @hydro-local anim_begin out_bb *u8 anim_export.hydro 81 1 4 0 8 7
+// @hydro-local anim_begin _fp i64 anim_export.hydro 90 0 0 24 8 2
+// @hydro-local anim_begin _z *u8 anim_export.hydro 92 0 0 32 8 2
+// @hydro-local anim_begin eff_fps u32 anim_export.hydro 96 0 0 40 4 2
+// @hydro-local anim_begin hdr_buf [800]u8 anim_export.hydro 109 0 0 80 800 2
+// @hydro-local anim_begin hd gif.GifHeaderDesc anim_export.hydro 110 0 0 880 24 2
+// @hydro-local anim_begin nw i64 anim_export.hydro 117 0 0 48 8 2
+// @hydro-local anim_begin ssz u64 anim_export.hydro 124 0 0 56 8 2
+// @hydro-local anim_begin sp *u8 anim_export.hydro 125 0 0 64 8 2
+// @hydro-local anim_begin ybuf [128]u8 anim_export.hydro 136 0 0 904 128 2
+// @hydro-local anim_begin yh y4m.Y4mHeaderDesc anim_export.hydro 137 0 0 1032 32 2
+// @hydro-local anim_begin nw2 i64 anim_export.hydro 144 0 0 72 8 2
+// @loc anim_export.hydro:75
 align 4
 anim_begin:
 	do
@@ -99,7 +271,7 @@ anim_begin:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l6: u64, l7: u64, l10: u64, l11: u64, l12: u64, l15: u64, l8: u8[800], l9: u8[24], l13: u8[128], l14: u8[32]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l6: u64, l7: u64, l8: u64, l11: u64, l12: u64, l13: u64, l16: u64, l9: u8[800], l10: u8[24], l14: u8[128], l15: u8[32]), align 16
 			t0:32 := t0:32
 			mem64[stack + frame.l4] = t0
 			t0 := t1
@@ -108,298 +280,333 @@ anim_begin:
 			r_s3:32 := a1:32
 			r_s1:32 := a2:32
 			r_s2:32 := a3:32
-			// @loc anim_export.hydro:41
+			// @loc anim_export.hydro:83
 			if r_s0 == 0 then
-				goto .L2
+				goto .L7
 			end
 			if r_s4 == 0 then
-				goto .L2
+				goto .L7
 			end
 			if r_s1 == 0 then
-				goto .L2
+				goto .L7
 			end
 			if r_s2 ~= 0 then
-				goto .L1
+				goto .L6
 			end
-			.L2:
-			// @loc anim_export.hydro:42
+			.L7:
+			// @loc anim_export.hydro:84
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L0
-			.L1:
-			// @loc anim_export.hydro:44
+			goto .L5
+			.L6:
+			// @loc anim_export.hydro:86
+			movi @t0, 1073741823
+			if r_s1 >u t0 then
+				goto .L9
+			end
+			movi @t0, 1073741823
+			if r_s2 <=u t0 then
+				goto .L8
+			end
+			.L9:
+			// @loc anim_export.hydro:87
+			movi @t0, 18446744073709551614
+			r0 := t0
+			goto .L5
+			.L8:
+			// @loc anim_export.hydro:89
+			t0 = mem32[r_s0 + 48]
+			if t0 == 0 then
+				goto .L10
+			end
+			t0 = mem64[r_s0 + 8]
+			if t0 == 0 then
+				goto .L10
+			end
+			t0 = mem64[r_s0 + 16]
+			if t0 <=u 0 then
+				goto .L10
+			end
+			// @loc anim_export.hydro:90
+			t0 = mem64[r_s0 + 8]
+			a0 := t0
+			t0 = mem64[r_s0 + 16]
+			a1 := t0
+			invoke vm.free
+			t0 := r0
+			mem64[stack + frame.l6] = t0
+			.L10:
+			// @loc anim_export.hydro:92
 			t0 := r_s0
 			a0 := t0
 			a1 = 56
 			invoke smem.zero
 			t0 := r0
-			mem64[stack + frame.l6] = t0
-			// @loc anim_export.hydro:45
+			mem64[stack + frame.l7] = t0
+			// @loc anim_export.hydro:93
 			if r_s3 ~= 0 then
-				goto .L3
+				goto .L11
 			end
 			t0 = 65535
 			if r_s1 >u t0 then
-				goto .L4
+				goto .L12
 			end
 			t0 = 65535
 			if r_s2 <=u t0 then
-				goto .L3
+				goto .L11
 			end
-			.L4:
-			// @loc anim_export.hydro:46
+			.L12:
+			// @loc anim_export.hydro:94
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L0
-			.L3:
-			// @loc anim_export.hydro:48
+			goto .L5
+			.L11:
+			// @loc anim_export.hydro:96
 			t0 = mem64[stack + frame.l4]
-			mem64[stack + frame.l7] = t0
-			// @loc anim_export.hydro:49
+			mem64[stack + frame.l8] = t0
+			// @loc anim_export.hydro:97
 			if t0 == 0 then
-				// @loc anim_export.hydro:50
+				// @loc anim_export.hydro:98
 				t0 = 24
-				mem64[stack + frame.l7] = t0
+				mem64[stack + frame.l8] = t0
 			end
-			// @loc anim_export.hydro:52
+			// @loc anim_export.hydro:100
 			t0 := r_s4
 			mem64[r_s0] = t0
-			// @loc anim_export.hydro:53
+			// @loc anim_export.hydro:101
 			t0 := r_s1
 			mem32[r_s0 + 24] = t0
-			// @loc anim_export.hydro:54
+			// @loc anim_export.hydro:102
 			t0 := r_s2
 			mem32[r_s0 + 28] = t0
-			// @loc anim_export.hydro:55
-			t0 = mem64[stack + frame.l7]
+			// @loc anim_export.hydro:103
+			t0 = mem64[stack + frame.l8]
 			mem32[r_s0 + 32] = t0
-			// @loc anim_export.hydro:56
+			// @loc anim_export.hydro:104
 			t0 := r_s3
 			mem32[r_s0 + 36] = t0
-			// @loc anim_export.hydro:57
+			// @loc anim_export.hydro:105
 			t0 = 0
 			mem32[r_s0 + 40] = t0
-			// @loc anim_export.hydro:58
+			// @loc anim_export.hydro:106
 			t0 = 0
 			mem32[r_s0 + 44] = t0
-			// @loc anim_export.hydro:60
+			// @loc anim_export.hydro:108
 			if r_s3 == 0 then
-				// @loc anim_export.hydro:61
-				// @loc anim_export.hydro:62
-				// @loc anim_export.hydro:63
-				addr_stack @t0, frame.l9
+				// @loc anim_export.hydro:109
+				// @loc anim_export.hydro:110
+				// @loc anim_export.hydro:111
+				addr_stack @t0, frame.l10
 				mem64[stack + frame.e0] = t0
-				addr_stack @t0, frame.l8
+				addr_stack @t0, frame.l9
 				mem64[stack + frame.e1] = t0
 				t0 = 0
 				t1 = mem64[stack + frame.e1]
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc anim_export.hydro:64
-				addr_stack @t0, frame.l9
+				// @loc anim_export.hydro:112
+				addr_stack @t0, frame.l10
 				t0 += 8
 				t1 := t0
 				t0 = 800
 				mem64[t1] = t0
-				// @loc anim_export.hydro:65
-				addr_stack @t0, frame.l9
+				// @loc anim_export.hydro:113
+				addr_stack @t0, frame.l10
 				t0 += 16
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t0 = zext16(t0)
 				t1 = mem64[stack + frame.e0]
 				mem16[t1] = t0
-				// @loc anim_export.hydro:66
-				addr_stack @t0, frame.l9
+				// @loc anim_export.hydro:114
+				addr_stack @t0, frame.l10
 				t0 += 18
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
 				t0 = zext16(t0)
 				t1 = mem64[stack + frame.e0]
 				mem16[t1] = t0
-				// @loc anim_export.hydro:67
-				addr_stack @t0, frame.l9
+				// @loc anim_export.hydro:115
+				addr_stack @t0, frame.l10
 				t0 += 20
 				t1 := t0
 				t0 = 0
 				mem16[t1] = t0
-				// @loc anim_export.hydro:68
-				addr_stack @t0, frame.l9
+				// @loc anim_export.hydro:116
+				addr_stack @t0, frame.l10
 				t0 += 22
 				t1 := t0
 				t0 = 0
 				mem16[t1] = t0
-				// @loc anim_export.hydro:69
-				addr_stack @t0, frame.l9
+				// @loc anim_export.hydro:117
+				addr_stack @t0, frame.l10
 				a0 := t0
 				invoke gif.write_header
 				t0 := r0
-				mem64[stack + frame.l10] = t0
-				// @loc anim_export.hydro:70
+				mem64[stack + frame.l11] = t0
+				// @loc anim_export.hydro:118
 				if t0 <=s 0 then
-					// @loc anim_export.hydro:71
+					// @loc anim_export.hydro:119
 					movi @t0, 18446744073709551614
 					r0 := t0
-					goto .L0
+					goto .L5
 				end
-				// @loc anim_export.hydro:73
-				t0 := r_s4
-				a0 := t0
-				addr_stack @t0, frame.l8
+				// @loc anim_export.hydro:121
+				a0 := r_s4
+				addr_stack @t0, frame.l9
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				a1 := t0
-				t0 = mem64[stack + frame.l10]
+				t0 = mem64[stack + frame.l11]
 				a2 := t0
-				invoke bb.push_bytes
+				invoke _bb_push_grow
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L5
+					goto .L13
 				end
-				// @loc anim_export.hydro:74
+				// @loc anim_export.hydro:122
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L0
-				.L5:
-				// @loc anim_export.hydro:76
+				goto .L5
+				.L13:
+				// @loc anim_export.hydro:124
 				invoke gif.scratch_bytes
 				t0 := r0
-				mem64[stack + frame.l11] = t0
-				// @loc anim_export.hydro:77
+				mem64[stack + frame.l12] = t0
+				// @loc anim_export.hydro:125
 				a0 := t0
 				invoke vm.alloc_rw
 				t0 := r0
-				mem64[stack + frame.l12] = t0
-				// @loc anim_export.hydro:78
+				mem64[stack + frame.l13] = t0
+				// @loc anim_export.hydro:126
 				if t0 == 0 then
-					// @loc anim_export.hydro:79
+					// @loc anim_export.hydro:127
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L0
+					goto .L5
 				end
-				// @loc anim_export.hydro:81
-				t0 = mem64[stack + frame.l12]
+				// @loc anim_export.hydro:129
+				t0 = mem64[stack + frame.l13]
 				mem64[r_s0 + 8] = t0
-				// @loc anim_export.hydro:82
-				t0 = mem64[stack + frame.l11]
+				// @loc anim_export.hydro:130
+				t0 = mem64[stack + frame.l12]
 				mem64[r_s0 + 16] = t0
-				// @loc anim_export.hydro:83
+				// @loc anim_export.hydro:131
 				t0 = 1
 				mem32[r_s0 + 48] = t0
-				// @loc anim_export.hydro:84
+				// @loc anim_export.hydro:132
 				r0 = 0
-				goto .L0
+				goto .L5
 			end
-			// @loc anim_export.hydro:87
+			// @loc anim_export.hydro:135
 			if r_s3 == 1 then
-				// @loc anim_export.hydro:88
-				// @loc anim_export.hydro:89
-				// @loc anim_export.hydro:90
-				addr_stack @t0, frame.l14
+				// @loc anim_export.hydro:136
+				// @loc anim_export.hydro:137
+				// @loc anim_export.hydro:138
+				addr_stack @t0, frame.l15
 				mem64[stack + frame.e0] = t0
-				addr_stack @t0, frame.l13
+				addr_stack @t0, frame.l14
 				mem64[stack + frame.e1] = t0
 				t0 = 0
 				t1 = mem64[stack + frame.e1]
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc anim_export.hydro:91
-				addr_stack @t0, frame.l14
+				// @loc anim_export.hydro:139
+				addr_stack @t0, frame.l15
 				t0 += 8
 				t1 := t0
 				t0 = 128
 				mem64[t1] = t0
-				// @loc anim_export.hydro:92
-				addr_stack @t0, frame.l14
+				// @loc anim_export.hydro:140
+				addr_stack @t0, frame.l15
 				t0 += 16
 				t1 := t0
 				t0 := r_s1
 				mem32[t1] = t0
-				// @loc anim_export.hydro:93
-				addr_stack @t0, frame.l14
+				// @loc anim_export.hydro:141
+				addr_stack @t0, frame.l15
 				t0 += 20
 				t1 := t0
 				t0 := r_s2
 				mem32[t1] = t0
-				// @loc anim_export.hydro:94
-				addr_stack @t0, frame.l14
+				// @loc anim_export.hydro:142
+				addr_stack @t0, frame.l15
 				t0 += 24
 				t1 := t0
-				t0 = mem64[stack + frame.l7]
+				t0 = mem64[stack + frame.l8]
 				mem32[t1] = t0
-				// @loc anim_export.hydro:95
-				addr_stack @t0, frame.l14
+				// @loc anim_export.hydro:143
+				addr_stack @t0, frame.l15
 				t0 += 28
 				t1 := t0
 				t0 = 1
 				mem32[t1] = t0
-				// @loc anim_export.hydro:96
-				addr_stack @t0, frame.l14
+				// @loc anim_export.hydro:144
+				addr_stack @t0, frame.l15
 				a0 := t0
 				invoke y4m.write_header
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				// @loc anim_export.hydro:97
+				mem64[stack + frame.l16] = t0
+				// @loc anim_export.hydro:145
 				if t0 <=s 0 then
-					// @loc anim_export.hydro:98
+					// @loc anim_export.hydro:146
 					movi @t0, 18446744073709551614
 					r0 := t0
-					goto .L0
+					goto .L5
 				end
-				// @loc anim_export.hydro:100
-				t0 := r_s4
-				a0 := t0
-				addr_stack @t0, frame.l13
+				// @loc anim_export.hydro:148
+				a0 := r_s4
+				addr_stack @t0, frame.l14
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				a1 := t0
-				t0 = mem64[stack + frame.l15]
+				t0 = mem64[stack + frame.l16]
 				a2 := t0
-				invoke bb.push_bytes
+				invoke _bb_push_grow
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L6
+					goto .L14
 				end
-				// @loc anim_export.hydro:101
+				// @loc anim_export.hydro:149
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L0
-				.L6:
-				// @loc anim_export.hydro:103
+				goto .L5
+				.L14:
+				// @loc anim_export.hydro:151
 				t0 = 1
 				mem32[r_s0 + 48] = t0
-				// @loc anim_export.hydro:104
+				// @loc anim_export.hydro:152
 				r0 = 0
-				goto .L0
+				goto .L5
 			end
-			// @loc anim_export.hydro:107
+			// @loc anim_export.hydro:155
 			movi @t0, 18446744073709551614
 			r0 := t0
-			.L0:
+			.L5:
 		end
 		ret
 	end
 
-// @hydro-local anim_push_rgba8 enc *AnimEncoder anim_export.hydro 110 1 0 0 8 7
-// @hydro-local anim_push_rgba8 rgba8 const*u8 anim_export.hydro 110 0 0 24 8 3
-// @hydro-local anim_push_rgba8 fbound u64 anim_export.hydro 115 1 2 0 8 6
-// @hydro-local anim_push_rgba8 fbuf *u8 anim_export.hydro 119 1 3 0 8 6
-// @hydro-local anim_push_rgba8 _f0 i64 anim_export.hydro 124 0 0 32 8 2
-// @hydro-local anim_push_rgba8 delay_cs u32 anim_export.hydro 126 1 1 0 4 6
-// @hydro-local anim_push_rgba8 fd gif.GifFrameDesc anim_export.hydro 133 0 0 64 56 2
-// @hydro-local anim_push_rgba8 nw i64 anim_export.hydro 145 0 0 40 8 2
-// @hydro-local anim_push_rgba8 ybound u64 anim_export.hydro 157 1 1 0 8 6
-// @hydro-local anim_push_rgba8 ybuf *u8 anim_export.hydro 161 1 4 0 8 6
-// @hydro-local anim_push_rgba8 _f1 i64 anim_export.hydro 166 0 0 48 8 2
-// @hydro-local anim_push_rgba8 yd y4m.Y4mFrameDesc anim_export.hydro 168 0 0 120 48 2
-// @hydro-local anim_push_rgba8 nw2 i64 anim_export.hydro 177 0 0 56 8 2
-// @loc anim_export.hydro:110
+// @hydro-local anim_push_rgba8 enc *AnimEncoder anim_export.hydro 158 1 0 0 8 7
+// @hydro-local anim_push_rgba8 rgba8 const*u8 anim_export.hydro 158 0 0 24 8 3
+// @hydro-local anim_push_rgba8 fbound u64 anim_export.hydro 163 1 2 0 8 6
+// @hydro-local anim_push_rgba8 fbuf *u8 anim_export.hydro 167 1 3 0 8 6
+// @hydro-local anim_push_rgba8 _f0 i64 anim_export.hydro 172 0 0 32 8 2
+// @hydro-local anim_push_rgba8 delay_cs u32 anim_export.hydro 174 1 1 0 4 6
+// @hydro-local anim_push_rgba8 fd gif.GifFrameDesc anim_export.hydro 181 0 0 64 56 2
+// @hydro-local anim_push_rgba8 nw i64 anim_export.hydro 193 0 0 40 8 2
+// @hydro-local anim_push_rgba8 ybound u64 anim_export.hydro 205 1 1 0 8 6
+// @hydro-local anim_push_rgba8 ybuf *u8 anim_export.hydro 209 1 4 0 8 6
+// @hydro-local anim_push_rgba8 _f1 i64 anim_export.hydro 214 0 0 48 8 2
+// @hydro-local anim_push_rgba8 yd y4m.Y4mFrameDesc anim_export.hydro 216 0 0 120 48 2
+// @hydro-local anim_push_rgba8 nw2 i64 anim_export.hydro 225 0 0 56 8 2
+// @loc anim_export.hydro:158
 align 4
 anim_push_rgba8:
 	do
@@ -410,28 +617,28 @@ anim_push_rgba8:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, dr0: u64, dr1: u64, l1: u64, l4: u64, l7: u64, l10: u64, l12: u64, l6: u8[56], l11: u8[48]), align 16
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
-			// @loc anim_export.hydro:111
+			// @loc anim_export.hydro:159
 			if r_s0 == 0 then
-				goto .L9
+				goto .L17
 			end
 			t0 = mem64[stack + frame.l1]
 			if t0 == 0 then
-				goto .L9
+				goto .L17
 			end
 			t0 = mem32[r_s0 + 48]
 			if t0 ~= 0 then
-				goto .L8
+				goto .L16
 			end
-			.L9:
-			// @loc anim_export.hydro:112
+			.L17:
+			// @loc anim_export.hydro:160
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L7
-			.L8:
-			// @loc anim_export.hydro:114
+			goto .L15
+			.L16:
+			// @loc anim_export.hydro:162
 			t0 = mem32[r_s0 + 36]
 			if t0 == 0 then
-				// @loc anim_export.hydro:115
+				// @loc anim_export.hydro:163
 				t0 = mem32[r_s0 + 24]
 				a0 := t0
 				t0 = mem32[r_s0 + 28]
@@ -439,27 +646,27 @@ anim_push_rgba8:
 				invoke gif.frame_bound
 				t0 := r0
 				r_s2 := t0
-				// @loc anim_export.hydro:116
+				// @loc anim_export.hydro:164
 				if r_s2 == 0 then
-					// @loc anim_export.hydro:117
+					// @loc anim_export.hydro:165
 					movi @t0, 18446744073709551609
 					r0 := t0
-					goto .L7
+					goto .L15
 				end
-				// @loc anim_export.hydro:119
+				// @loc anim_export.hydro:167
 				t0 := r_s2
 				a0 := t0
 				invoke vm.alloc_rw
 				t0 := r0
 				r_s3 := t0
-				// @loc anim_export.hydro:120
+				// @loc anim_export.hydro:168
 				if r_s3 == 0 then
-					// @loc anim_export.hydro:121
+					// @loc anim_export.hydro:169
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L7
+					goto .L15
 				end
-				// @loc anim_export.hydro:126
+				// @loc anim_export.hydro:174
 				t0 = 100
 				t1 = mem32[r_s0 + 32]
 				if t1 == 0 then
@@ -476,42 +683,42 @@ anim_push_rgba8:
 				end
 				t0:32 := t0:32
 				r_s1 := t0
-				// @loc anim_export.hydro:127
+				// @loc anim_export.hydro:175
 				if r_s1 <u 2 then
-					// @loc anim_export.hydro:128
+					// @loc anim_export.hydro:176
 					r_s1 = 2
 				end
-				// @loc anim_export.hydro:130
+				// @loc anim_export.hydro:178
 				t0 = 65535
 				if r_s1 >u t0 then
-					// @loc anim_export.hydro:131
+					// @loc anim_export.hydro:179
 					r_s1 = 65535
 				end
-				// @loc anim_export.hydro:133
-				// @loc anim_export.hydro:134
+				// @loc anim_export.hydro:181
+				// @loc anim_export.hydro:182
 				addr_stack @t0, frame.l6
 				t1 := t0
 				t0 = mem64[stack + frame.l1]
 				mem64[t1] = t0
-				// @loc anim_export.hydro:135
+				// @loc anim_export.hydro:183
 				addr_stack @t0, frame.l6
 				t0 += 8
 				t1 := t0
 				t0 := r_s3
 				mem64[t1] = t0
-				// @loc anim_export.hydro:136
+				// @loc anim_export.hydro:184
 				addr_stack @t0, frame.l6
 				t0 += 16
 				t1 := t0
 				t0 := r_s2
 				mem64[t1] = t0
-				// @loc anim_export.hydro:137
+				// @loc anim_export.hydro:185
 				addr_stack @t0, frame.l6
 				t0 += 24
 				t1 := t0
 				t0 = mem64[r_s0 + 8]
 				mem64[t1] = t0
-				// @loc anim_export.hydro:138
+				// @loc anim_export.hydro:186
 				addr_stack @t0, frame.l6
 				t0 += 32
 				mem64[stack + frame.e0] = t0
@@ -519,7 +726,7 @@ anim_push_rgba8:
 				t0 += 40
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc anim_export.hydro:139
+				// @loc anim_export.hydro:187
 				addr_stack @t0, frame.l6
 				t0 += 40
 				mem64[stack + frame.e0] = t0
@@ -527,7 +734,7 @@ anim_push_rgba8:
 				t0 = zext16(t0)
 				t1 = mem64[stack + frame.e0]
 				mem16[t1] = t0
-				// @loc anim_export.hydro:140
+				// @loc anim_export.hydro:188
 				addr_stack @t0, frame.l6
 				t0 += 42
 				mem64[stack + frame.e0] = t0
@@ -535,7 +742,7 @@ anim_push_rgba8:
 				t0 = zext16(t0)
 				t1 = mem64[stack + frame.e0]
 				mem16[t1] = t0
-				// @loc anim_export.hydro:141
+				// @loc anim_export.hydro:189
 				addr_stack @t0, frame.l6
 				t0 += 44
 				mem64[stack + frame.e0] = t0
@@ -543,13 +750,13 @@ anim_push_rgba8:
 				t0 = zext16(t0)
 				t1 = mem64[stack + frame.e0]
 				mem16[t1] = t0
-				// @loc anim_export.hydro:142
+				// @loc anim_export.hydro:190
 				addr_stack @t0, frame.l6
 				t0 += 46
 				t1 := t0
 				t0 = 4
 				mem16[t1] = t0
-				// @loc anim_export.hydro:143
+				// @loc anim_export.hydro:191
 				addr_stack @t0, frame.l6
 				t0 += 48
 				mem64[stack + frame.e0] = t0
@@ -557,25 +764,25 @@ anim_push_rgba8:
 				t0:32 <<= 2
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc anim_export.hydro:144
+				// @loc anim_export.hydro:192
 				addr_stack @t0, frame.l6
 				t0 += 52
 				t1 := t0
 				t0 = 0
 				mem32[t1] = t0
-				// @loc anim_export.hydro:145
+				// @loc anim_export.hydro:193
 				addr_stack @t0, frame.l6
 				a0 := t0
 				invoke gif.encode_frame
 				t0 := r0
 				mem64[stack + frame.l7] = t0
-				// @loc anim_export.hydro:146
+				// @loc anim_export.hydro:194
 				if t0 <=s 0 then
-					// @loc anim_export.hydro:147
+					// @loc anim_export.hydro:195
 					movi @t0, 18446744073709551610
 					r0 := t0
 					mem64[stack + frame.dr0] = r0
-					// @loc anim_export.hydro:124
+					// @loc anim_export.hydro:172
 					a0 := r_s3
 					t0 := r_s2
 					a1 := t0
@@ -583,24 +790,24 @@ anim_push_rgba8:
 					t0 := r0
 					mem64[stack + frame.l4] = t0
 					r0 = mem64[stack + frame.dr0]
-					goto .L7
+					goto .L15
 				end
-				// @loc anim_export.hydro:149
+				// @loc anim_export.hydro:197
 				t0 = mem64[r_s0]
 				a0 := t0
 				a1 := r_s3
 				t0 = mem64[stack + frame.l7]
 				a2 := t0
-				invoke bb.push_bytes
+				invoke _bb_push_grow
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L10
+					goto .L18
 				end
-				// @loc anim_export.hydro:150
+				// @loc anim_export.hydro:198
 				movi @t0, 18446744073709551615
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc anim_export.hydro:124
+				// @loc anim_export.hydro:172
 				a0 := r_s3
 				t0 := r_s2
 				a1 := t0
@@ -608,17 +815,17 @@ anim_push_rgba8:
 				t0 := r0
 				mem64[stack + frame.l4] = t0
 				r0 = mem64[stack + frame.dr0]
-				goto .L7
-				.L10:
-				// @loc anim_export.hydro:152
+				goto .L15
+				.L18:
+				// @loc anim_export.hydro:200
 				t0 = mem32[r_s0 + 44]
 				t0:32 += 1
 				mem32[r_s0 + 44] = t0
-				// @loc anim_export.hydro:153
+				// @loc anim_export.hydro:201
 				t0 = mem64[stack + frame.l7]
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc anim_export.hydro:124
+				// @loc anim_export.hydro:172
 				a0 := r_s3
 				t0 := r_s2
 				a1 := t0
@@ -626,7 +833,7 @@ anim_push_rgba8:
 				t0 := r0
 				mem64[stack + frame.l4] = t0
 				r0 = mem64[stack + frame.dr0]
-				goto .L7
+				goto .L15
 				a0 := r_s3
 				t0 := r_s2
 				a1 := t0
@@ -634,10 +841,10 @@ anim_push_rgba8:
 				t0 := r0
 				mem64[stack + frame.l4] = t0
 			end
-			// @loc anim_export.hydro:156
+			// @loc anim_export.hydro:204
 			t0 = mem32[r_s0 + 36]
 			if t0 == 1 then
-				// @loc anim_export.hydro:157
+				// @loc anim_export.hydro:205
 				t0 = mem32[r_s0 + 24]
 				a0 := t0
 				t0 = mem32[r_s0 + 28]
@@ -645,63 +852,63 @@ anim_push_rgba8:
 				invoke y4m.frame_bound
 				t0 := r0
 				r_s1 := t0
-				// @loc anim_export.hydro:158
+				// @loc anim_export.hydro:206
 				if r_s1 == 0 then
-					// @loc anim_export.hydro:159
+					// @loc anim_export.hydro:207
 					movi @t0, 18446744073709551609
 					r0 := t0
-					goto .L7
+					goto .L15
 				end
-				// @loc anim_export.hydro:161
+				// @loc anim_export.hydro:209
 				t0 := r_s1
 				a0 := t0
 				invoke vm.alloc_rw
 				t0 := r0
 				r_s4 := t0
-				// @loc anim_export.hydro:162
+				// @loc anim_export.hydro:210
 				if r_s4 == 0 then
-					// @loc anim_export.hydro:163
+					// @loc anim_export.hydro:211
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L7
+					goto .L15
 				end
-				// @loc anim_export.hydro:168
-				// @loc anim_export.hydro:169
+				// @loc anim_export.hydro:216
+				// @loc anim_export.hydro:217
 				addr_stack @t0, frame.l11
 				t1 := t0
 				t0 = mem64[stack + frame.l1]
 				mem64[t1] = t0
-				// @loc anim_export.hydro:170
+				// @loc anim_export.hydro:218
 				addr_stack @t0, frame.l11
 				t0 += 8
 				t1 := t0
 				t0 := r_s4
 				mem64[t1] = t0
-				// @loc anim_export.hydro:171
+				// @loc anim_export.hydro:219
 				addr_stack @t0, frame.l11
 				t0 += 16
 				t1 := t0
 				t0 := r_s1
 				mem64[t1] = t0
-				// @loc anim_export.hydro:172
+				// @loc anim_export.hydro:220
 				addr_stack @t0, frame.l11
 				t0 += 24
 				t1 := t0
 				t0 = mem32[r_s0 + 24]
 				mem32[t1] = t0
-				// @loc anim_export.hydro:173
+				// @loc anim_export.hydro:221
 				addr_stack @t0, frame.l11
 				t0 += 28
 				t1 := t0
 				t0 = mem32[r_s0 + 28]
 				mem32[t1] = t0
-				// @loc anim_export.hydro:174
+				// @loc anim_export.hydro:222
 				addr_stack @t0, frame.l11
 				t0 += 32
 				t1 := t0
 				t0 = 4
 				mem32[t1] = t0
-				// @loc anim_export.hydro:175
+				// @loc anim_export.hydro:223
 				addr_stack @t0, frame.l11
 				t0 += 36
 				mem64[stack + frame.e0] = t0
@@ -709,25 +916,25 @@ anim_push_rgba8:
 				t0:32 <<= 2
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc anim_export.hydro:176
+				// @loc anim_export.hydro:224
 				addr_stack @t0, frame.l11
 				t0 += 40
 				t1 := t0
 				t0 = 0
 				mem32[t1] = t0
-				// @loc anim_export.hydro:177
+				// @loc anim_export.hydro:225
 				addr_stack @t0, frame.l11
 				a0 := t0
 				invoke y4m.encode_frame
 				t0 := r0
 				mem64[stack + frame.l12] = t0
-				// @loc anim_export.hydro:178
+				// @loc anim_export.hydro:226
 				if t0 <=s 0 then
-					// @loc anim_export.hydro:179
+					// @loc anim_export.hydro:227
 					movi @t0, 18446744073709551610
 					r0 := t0
 					mem64[stack + frame.dr0] = r0
-					// @loc anim_export.hydro:166
+					// @loc anim_export.hydro:214
 					a0 := r_s4
 					t0 := r_s1
 					a1 := t0
@@ -735,24 +942,24 @@ anim_push_rgba8:
 					t0 := r0
 					mem64[stack + frame.l10] = t0
 					r0 = mem64[stack + frame.dr0]
-					goto .L7
+					goto .L15
 				end
-				// @loc anim_export.hydro:181
+				// @loc anim_export.hydro:229
 				t0 = mem64[r_s0]
 				a0 := t0
 				a1 := r_s4
 				t0 = mem64[stack + frame.l12]
 				a2 := t0
-				invoke bb.push_bytes
+				invoke _bb_push_grow
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L11
+					goto .L19
 				end
-				// @loc anim_export.hydro:182
+				// @loc anim_export.hydro:230
 				movi @t0, 18446744073709551615
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc anim_export.hydro:166
+				// @loc anim_export.hydro:214
 				a0 := r_s4
 				t0 := r_s1
 				a1 := t0
@@ -760,17 +967,17 @@ anim_push_rgba8:
 				t0 := r0
 				mem64[stack + frame.l10] = t0
 				r0 = mem64[stack + frame.dr0]
-				goto .L7
-				.L11:
-				// @loc anim_export.hydro:184
+				goto .L15
+				.L19:
+				// @loc anim_export.hydro:232
 				t0 = mem32[r_s0 + 44]
 				t0:32 += 1
 				mem32[r_s0 + 44] = t0
-				// @loc anim_export.hydro:185
+				// @loc anim_export.hydro:233
 				t0 = mem64[stack + frame.l12]
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc anim_export.hydro:166
+				// @loc anim_export.hydro:214
 				a0 := r_s4
 				t0 := r_s1
 				a1 := t0
@@ -778,7 +985,7 @@ anim_push_rgba8:
 				t0 := r0
 				mem64[stack + frame.l10] = t0
 				r0 = mem64[stack + frame.dr0]
-				goto .L7
+				goto .L15
 				a0 := r_s4
 				t0 := r_s1
 				a1 := t0
@@ -786,20 +993,20 @@ anim_push_rgba8:
 				t0 := r0
 				mem64[stack + frame.l10] = t0
 			end
-			// @loc anim_export.hydro:188
+			// @loc anim_export.hydro:236
 			movi @t0, 18446744073709551614
 			r0 := t0
-			.L7:
+			.L15:
 		end
 		ret
 	end
 
-// @hydro-local anim_finish enc *AnimEncoder anim_export.hydro 191 1 0 0 8 7
-// @hydro-local anim_finish rc i64 anim_export.hydro 195 0 0 8 8 2
-// @hydro-local anim_finish tr [4]u8 anim_export.hydro 197 0 0 16 4 2
-// @hydro-local anim_finish nt i64 anim_export.hydro 198 0 0 24 8 2
-// @hydro-local anim_finish _f i64 anim_export.hydro 206 0 0 32 8 2
-// @loc anim_export.hydro:191
+// @hydro-local anim_finish enc *AnimEncoder anim_export.hydro 239 1 0 0 8 7
+// @hydro-local anim_finish rc i64 anim_export.hydro 243 0 0 8 8 2
+// @hydro-local anim_finish tr [4]u8 anim_export.hydro 245 0 0 16 4 2
+// @hydro-local anim_finish nt i64 anim_export.hydro 246 0 0 24 8 2
+// @hydro-local anim_finish _f i64 anim_export.hydro 254 0 0 32 8 2
+// @loc anim_export.hydro:239
 align 4
 anim_finish:
 	do
@@ -809,27 +1016,27 @@ anim_finish:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, locals(e0: u64, l1: u64, l2: u64, l3: u64, l4: u64), align 16
 			r_s0 := a0
-			// @loc anim_export.hydro:192
+			// @loc anim_export.hydro:240
 			if r_s0 == 0 then
-				// @loc anim_export.hydro:193
+				// @loc anim_export.hydro:241
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L12
+				goto .L20
 			end
-			// @loc anim_export.hydro:195
+			// @loc anim_export.hydro:243
 			t0 = 0
 			mem64[stack + frame.l1] = t0
-			// @loc anim_export.hydro:196
+			// @loc anim_export.hydro:244
 			t0 = mem32[r_s0 + 48]
 			if t0 == 0 then
-				goto .L13
+				goto .L21
 			end
 			t0 = mem32[r_s0 + 36]
 			if t0 ~= 0 then
-				goto .L13
+				goto .L21
 			end
-			// @loc anim_export.hydro:197
-			// @loc anim_export.hydro:198
+			// @loc anim_export.hydro:245
+			// @loc anim_export.hydro:246
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -840,13 +1047,13 @@ anim_finish:
 			invoke gif.write_trailer
 			t0 := r0
 			mem64[stack + frame.l3] = t0
-			// @loc anim_export.hydro:199
+			// @loc anim_export.hydro:247
 			if t0 <=s 0 then
-				// @loc anim_export.hydro:200
+				// @loc anim_export.hydro:248
 				movi @t0, 18446744073709551610
 				mem64[stack + frame.l1] = t0
 			else
-				// @loc anim_export.hydro:201
+				// @loc anim_export.hydro:249
 				t0 = mem64[r_s0]
 				a0 := t0
 				addr_stack @t0, frame.l2
@@ -857,27 +1064,27 @@ anim_finish:
 				a1 := t0
 				t0 = mem64[stack + frame.l3]
 				a2 := t0
-				invoke bb.push_bytes
+				invoke _bb_push_grow
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L14
+					goto .L22
 				end
-				// @loc anim_export.hydro:202
+				// @loc anim_export.hydro:250
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.l1] = t0
-				.L14:
+				.L22:
 			end
-			.L13:
-			// @loc anim_export.hydro:205
+			.L21:
+			// @loc anim_export.hydro:253
 			t0 = mem64[r_s0 + 8]
 			if t0 == 0 then
-				goto .L15
+				goto .L23
 			end
 			t0 = mem64[r_s0 + 16]
 			if t0 <=u 0 then
-				goto .L15
+				goto .L23
 			end
-			// @loc anim_export.hydro:206
+			// @loc anim_export.hydro:254
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			t0 = mem64[r_s0 + 16]
@@ -885,20 +1092,20 @@ anim_finish:
 			invoke vm.free
 			t0 := r0
 			mem64[stack + frame.l4] = t0
-			.L15:
-			// @loc anim_export.hydro:208
+			.L23:
+			// @loc anim_export.hydro:256
 			t0 = 0
 			mem64[r_s0 + 8] = t0
-			// @loc anim_export.hydro:209
+			// @loc anim_export.hydro:257
 			t0 = 0
 			mem64[r_s0 + 16] = t0
-			// @loc anim_export.hydro:210
+			// @loc anim_export.hydro:258
 			t0 = 0
 			mem32[r_s0 + 48] = t0
-			// @loc anim_export.hydro:211
+			// @loc anim_export.hydro:259
 			t0 = mem64[stack + frame.l1]
 			r0 := t0
-			.L12:
+			.L20:
 		end
 		ret
 	end
@@ -907,7 +1114,7 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-// @hydro-input kind=hydro path=anim_export.hydro ver=1.0.0 blake3=f560c6c11945865fe9990730bf996ea1188c63f1f2dd739f62fb2ddc0054fdc7
+// @hydro-input kind=hydro path=anim_export.hydro ver=1.0.0 blake3=a6e7b19c5ee2648d05f284bceff631c5e86b7689980653b0be2d6fb2e9e0aaef
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
 // @hydro-input kind=asm path=std/ds/bytebuf.asm ver=1.0.0 blake3=a925d37be2055a16f27f5cd5c6b591160e349179ba22514fdbece0646b529145
 // @hydro-input kind=asm path=std/fmt_float.asm ver=1.0.0 blake3=8042697b58ad273cf06625f996fb4850c51b6133685aad3e72cc2bad539e3488

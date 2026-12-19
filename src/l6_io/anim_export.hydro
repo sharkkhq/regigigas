@@ -30,6 +30,48 @@ const assert(sizeof(AnimEncoder) == 56)
 
 region text
 
+	function _bb_push_grow(out_bb: *u8, src: *const u8, n: usize): bool
+		local b = out_bb as *bb.ByteBuf
+		local cur_len: u64 = b.len
+		local cur_cap: u64 = b.cap
+		local need: u64 = cur_len + (n as u64)
+		if need < cur_len then
+			return false
+		end
+		if need > cur_cap then
+			// Opt-in dynamic mmap growth when caller sets ByteBuf.flags bit 1 (growable)
+			if (b.flags & 2) == 0 then
+				return false
+			end
+			local new_cap: u64 = cur_cap
+			if new_cap < 65536 then
+				new_cap = 65536
+			end
+			while new_cap < need do
+				if new_cap > 0x3FFFFFFFFFFFFFFF then
+					new_cap = need
+					break
+				end
+				new_cap = new_cap << 1
+			end
+			new_cap = (new_cap + 4095) & (~(4095 as u64))
+			local nb: *u8 = vm.alloc_rw(new_cap as usize)
+			if nb == nil then
+				return false
+			end
+			if cur_len > 0 and b.data ~= 0 then
+				local _cp = smem.copy(nb, b.data as *const u8, cur_len as usize)
+			end
+			if (b.flags & bb.FLAG_MMAP) ~= 0 and b.data ~= 0 and cur_cap > 0 then
+				local _fr = vm.free(b.data as *u8, cur_cap as usize)
+			end
+			b.data = nb as u64
+			b.cap = new_cap
+			b.flags = b.flags | bb.FLAG_MMAP
+		end
+		return bb.push_bytes(b, src, n)
+	end
+
 	export function anim_begin(
 		enc: *AnimEncoder,
 		kind: u32,
@@ -40,6 +82,12 @@ region text
 	): i64
 		if enc == nil or out_bb == nil or width == 0 or height == 0 then
 			return -2
+		end
+		if width > 0x3FFFFFFF or height > 0x3FFFFFFF then
+			return -2
+		end
+		if enc.active ~= 0 and enc.scratch_ptr ~= nil and enc.scratch_sz > 0 then
+			local _fp = vm.free(enc.scratch_ptr as *u8, enc.scratch_sz as usize)
 		end
 		local _z = smem.zero(enc as *u8, sizeof(AnimEncoder))
 		if kind == ANIM_KIND_GIF and (width > 65535 or height > 65535) then
@@ -70,7 +118,7 @@ region text
 			if nw <= 0 then
 				return -2
 			end
-			if not bb.push_bytes(out_bb as *bb.ByteBuf, &hdr_buf[0], nw as usize) then
+			if not _bb_push_grow(out_bb, &hdr_buf[0], nw as usize) then
 				return -1
 			end
 			local ssz: u64 = gif.scratch_bytes()
@@ -97,7 +145,7 @@ region text
 			if nw2 <= 0 then
 				return -2
 			end
-			if not bb.push_bytes(out_bb as *bb.ByteBuf, &ybuf[0], nw2 as usize) then
+			if not _bb_push_grow(out_bb, &ybuf[0], nw2 as usize) then
 				return -1
 			end
 			enc.active = 1
@@ -146,7 +194,7 @@ region text
 			if nw <= 0 then
 				return -6
 			end
-			if not bb.push_bytes(enc.out_bb as *bb.ByteBuf, fbuf, nw as usize) then
+			if not _bb_push_grow(enc.out_bb, fbuf, nw as usize) then
 				return -1
 			end
 			enc.frame_count += 1
@@ -178,7 +226,7 @@ region text
 			if nw2 <= 0 then
 				return -6
 			end
-			if not bb.push_bytes(enc.out_bb as *bb.ByteBuf, ybuf, nw2 as usize) then
+			if not _bb_push_grow(enc.out_bb, ybuf, nw2 as usize) then
 				return -1
 			end
 			enc.frame_count += 1
@@ -198,7 +246,7 @@ region text
 			local nt: i64 = gif.write_trailer(&tr[0], 4)
 			if nt <= 0 then
 				rc = -6
-			elseif not bb.push_bytes(enc.out_bb as *bb.ByteBuf, &tr[0], nt as usize) then
+			elseif not _bb_push_grow(enc.out_bb, &tr[0], nt as usize) then
 				rc = -1
 			end
 		end
