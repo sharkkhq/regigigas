@@ -8,9 +8,11 @@ import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/mem.asm" as mem
 import "std/math_f64_bits.asm" as fb
+import "std/math_ops.asm" as mops
 import "std/gfx/math3d_f64.asm" as m3d
 import "std/gfx/noise.asm" as noise
 import "std/crypto/blake3.asm" as blake3
+import "std/fmt.asm" as fmt
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
 import "l2_core/f64_ops.asm" as fm
@@ -61,11 +63,35 @@ contract test_edge_cases
 	stack_net 0
 end
 
+contract check_parity
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 1024
+	stack_net 0
+end
+
+contract print_ms
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 256
+	stack_net 0
+end
+
+contract test_fast_invariants
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 4096
+	stack_net 0
+end
+
 contract run_tests
 	inputs    none
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 2048
+	stack_max 4608
 	stack_net 0
 end
 
@@ -96,6 +122,128 @@ check_wt_solid:
 					end
 				end
 			end
+		end
+		ret
+	end
+
+// arg0 = *EditMesh -> ret0 = 0 if fast_compute_invariants == compute_invariants byte-for-byte
+align 4
+check_parity:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(ia: u8[96], ib: u8[96]), align 16
+			let msh @ abi.s0, pa @ abi.s1, pb @ abi.s2
+			msh = a0
+			addr_stack @pa, frame.ia
+			addr_stack @pb, frame.ib
+			a0 = msh
+			a1 = pa
+			invoke em.compute_invariants
+			if r0 ~= 0 then
+				r0 = 2
+				goto done_cp
+			end
+			a0 = msh
+			a1 = pb
+			invoke mo.fast_compute_invariants
+			if r0 ~= 0 then
+				r0 = 3
+				goto done_cp
+			end
+			a0 = pa
+			a1 = pb
+			a2 = 96
+			invoke mem.cmp
+			if r0 ~= 0 then
+				r0 = 4
+				goto done_cp
+			end
+			r0 = 0
+		done_cp:
+		end
+		ret
+	end
+
+// arg0=*u8 prefix, arg1=len, arg2=ns -> prints "<prefix><ms>.<3 decimals>\n"
+align 4
+print_ms:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(dec: u8[32], d_ms: u64, d_fr: u64), align 16
+			let pp @ abi.s0, pl @ abi.s1, ns @ abi.s2
+			pp = a0
+			pl = a1
+			ns = a2
+
+			a0 = 1
+			a1 = pp
+			a2 = pl
+			invoke linux.write_all
+
+			// us = ns / 1000
+			a0 = ns
+			a1 = 1000
+			invoke mops.div_u64_checked
+			ns := r0
+			// whole ms = us / 1000, frac = us % 1000 (microsecond part)
+			a0 = ns
+			a1 = 1000
+			invoke mops.div_u64_checked
+			t0 = r0
+			mem64[stack + frame.d_ms] = t0
+			t1 = 1000
+			t0 *= t1
+			ns -= t0
+			mem64[stack + frame.d_fr] = ns
+
+			addr_stack @a0, frame.dec
+			a1 = 32
+			a2 = mem64[stack + frame.d_ms]
+			invoke fmt.u64_dec
+			a2 = r0
+			a0 = 1
+			addr_stack @a1, frame.dec
+			invoke linux.write_all
+
+			a0 = 1
+			addr @a1, s_dot
+			a2 = 1
+			invoke linux.write_all
+
+			t0 = mem64[stack + frame.d_fr]
+			if t0 <u 100 then
+				a0 = 1
+				addr @a1, s_zero
+				a2 = 1
+				invoke linux.write_all
+			end
+			t0 = mem64[stack + frame.d_fr]
+			if t0 <u 10 then
+				a0 = 1
+				addr @a1, s_zero
+				a2 = 1
+				invoke linux.write_all
+			end
+			addr_stack @a0, frame.dec
+			a1 = 32
+			a2 = mem64[stack + frame.d_fr]
+			invoke fmt.u64_dec
+			a2 = r0
+			a0 = 1
+			addr_stack @a1, frame.dec
+			invoke linux.write_all
+
+			a0 = 1
+			addr @a1, s_nl
+			a2 = 1
+			invoke linux.write_all
+			r0 = 0
 		end
 		ret
 	end
@@ -1274,6 +1422,928 @@ test_edge_cases:
 		ret
 	end
 
+// Test 10: byte-for-byte parity of fast_compute_invariants vs compute_invariants
+//          across boxes, icosphere, terrain, hollow solid, open, NM edge/pinch,
+//          multi-component, genus-1 torus, empty, NaN vertex, degenerate tris,
+//          plus res=128 terrain / fast_invariants timing.
+align 4
+test_fast_invariants:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(inv: u8[96], td: u8[80], tube: u8[32], rad: u8[16], ts0: u8[16], ts1: u8[16], sec0: u64, ns0: u64, sec1: u64, ns1: u64, delta: u64), align 16
+			let ma @ abi.s0, mb @ abi.s1, invp @ abi.s2, tbl @ abi.s3, i @ abi.s4
+			addr @ma, g_mesh_a
+			addr @mb, g_mesh_b
+			addr_stack @invp, frame.inv
+
+			// ---- 10a. box ----
+			a0 = ma
+			movi @a1, 0x3FF0000000000000
+			movi @a2, 0x3FF0000000000000
+			movi @a3, 0x3FF0000000000000
+			invoke em.make_box
+			a0 = ma
+			invoke check_parity
+			if r0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 200
+				goto done_fp
+			end
+			a0 = ma
+			invoke em.free
+
+			// ---- 10b. icosphere (subdiv=2) ----
+			a0 = ma
+			movi @a1, 0x4000000000000000
+			a2 = 2
+			invoke mo.make_icosphere
+			if r0 ~= 0 then
+				r0 = 202
+				goto done_fp
+			end
+			a0 = ma
+			invoke check_parity
+			if r0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 203
+				goto done_fp
+			end
+			a0 = ma
+			invoke em.free
+
+			// ---- 10c. terrain res=64 (standard) ----
+			addr_stack @a0, frame.td
+			a1 = 80
+			invoke mem.zero
+			addr_stack @a0, frame.td
+			movi @t0, 0x4044000000000000        // sx = 40.0
+			mem64[a0 + mo.TerrainDesc.sx] = t0
+			movi @t0, 0x403E000000000000        // sy = 30.0
+			mem64[a0 + mo.TerrainDesc.sy] = t0
+			movi @t0, 0x4020000000000000        // height = 8.0
+			mem64[a0 + mo.TerrainDesc.height] = t0
+			movi @t0, 0x3FC3333333333333        // falloff = 0.15
+			mem64[a0 + mo.TerrainDesc.falloff] = t0
+			movi @t0, 0x3FF0000000000000        // scale = 1.0
+			mem64[a0 + mo.TerrainDesc.scale] = t0
+			t0 = 64
+			mem32[a0 + mo.TerrainDesc.res] = t0:32
+			t0 = 3
+			mem32[a0 + mo.TerrainDesc.seed] = t0:32
+			t0 = 4
+			mem32[a0 + mo.TerrainDesc.octaves] = t0:32
+			t0 = 0
+			mem32[a0 + mo.TerrainDesc.ridged] = t0:32
+			a0 = ma
+			addr_stack @a1, frame.td
+			invoke mo.make_terrain
+			if r0 ~= 0 then
+				r0 = 204
+				goto done_fp
+			end
+			a0 = ma
+			invoke check_parity
+			if r0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 205
+				goto done_fp
+			end
+			a0 = ma
+			a1 = invp
+			invoke mo.fast_compute_invariants
+			a0 = invp
+			invoke check_wt_solid
+			if r0 == 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 206
+				goto done_fp
+			end
+			t0 = mem32[invp + abi0.MeshInvariants.genus]
+			if t0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 207
+				goto done_fp
+			end
+			a0 = ma
+			invoke em.free
+
+			// ---- 10d. hollow solid (solidified plane slab) ----
+			a0 = ma
+			movi @a1, 0x4010000000000000        // 4.0
+			movi @a2, 0x4008000000000000        // 3.0
+			invoke em.make_plane
+			a0 = ma
+			movi @a1, 0x3FE0000000000000        // 0.5
+			a2 = mb
+			invoke mo.mesh_solidify
+			if r0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 208
+				goto done_fp
+			end
+			a0 = ma
+			invoke em.free
+			a0 = mb
+			invoke check_parity
+			if r0 ~= 0 then
+				a0 = mb
+				invoke em.free
+				r0 = 209
+				goto done_fp
+			end
+			a0 = mb
+			invoke em.free
+
+			// ---- 10e. open mesh (plane -> b_edges > 0) ----
+			a0 = ma
+			movi @a1, 0x4010000000000000
+			movi @a2, 0x4008000000000000
+			invoke em.make_plane
+			a0 = ma
+			invoke check_parity
+			if r0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 210
+				goto done_fp
+			end
+			a0 = ma
+			a1 = invp
+			invoke mo.fast_compute_invariants
+			t0 = mem32[invp + abi0.MeshInvariants.b_edges]
+			if t0 == 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 211
+				goto done_fp
+			end
+			a0 = ma
+			invoke em.free
+
+			// ---- 10f. non-manifold pinch edge (two cubes sharing edge) ----
+			a0 = ma
+			a1 = 32
+			a2 = 32
+			invoke em.init
+			if r0 ~= 0 then
+				r0 = 212
+				goto done_fp
+			end
+			addr @tbl, c_nm_verts
+			i = 0
+			while i <u 14 do
+				t0 = i
+				t0 <<= 3
+				t1 = t0
+				t0 <<= 1
+				t0 += t1
+				t0 += tbl
+				a0 = ma
+				a1 = mem64[t0 + 0]
+				a2 = mem64[t0 + 8]
+				a3 = mem64[t0 + 16]
+				invoke em.add_vertex
+				i += 1
+			end
+			addr @tbl, c_nm_tris
+			i = 0
+			while i <u 24 do
+				t0 = i
+				t0 <<= 2
+				t1 = t0
+				t0 <<= 1
+				t0 += t1
+				t0 += tbl
+				a0 = ma
+				a1 = mem32[t0 + 0]
+				a2 = mem32[t0 + 4]
+				a3 = mem32[t0 + 8]
+				a4 = abi0.FaceTag.SIDE
+				invoke em.add_triangle
+				i += 1
+			end
+			a0 = ma
+			invoke check_parity
+			if r0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 213
+				goto done_fp
+			end
+			a0 = ma
+			a1 = invp
+			invoke mo.fast_compute_invariants
+			t0 = mem32[invp + abi0.MeshInvariants.nm_edges]
+			if t0 ~= 1 then
+				a0 = ma
+				invoke em.free
+				r0 = 214
+				goto done_fp
+			end
+			t0 = mem32[invp + abi0.MeshInvariants.watertight]
+			if t0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 215
+				goto done_fp
+			end
+			a0 = ma
+			invoke em.free
+
+			// ---- 10g. pinch vertex (two cubes sharing one vertex) ----
+			a0 = ma
+			a1 = 32
+			a2 = 32
+			invoke em.init
+			if r0 ~= 0 then
+				r0 = 216
+				goto done_fp
+			end
+			addr @tbl, c_pinch_verts
+			i = 0
+			while i <u 15 do
+				t0 = i
+				t0 <<= 3
+				t1 = t0
+				t0 <<= 1
+				t0 += t1
+				t0 += tbl
+				a0 = ma
+				a1 = mem64[t0 + 0]
+				a2 = mem64[t0 + 8]
+				a3 = mem64[t0 + 16]
+				invoke em.add_vertex
+				i += 1
+			end
+			addr @tbl, c_pinch_tris
+			i = 0
+			while i <u 24 do
+				t0 = i
+				t0 <<= 2
+				t1 = t0
+				t0 <<= 1
+				t0 += t1
+				t0 += tbl
+				a0 = ma
+				a1 = mem32[t0 + 0]
+				a2 = mem32[t0 + 4]
+				a3 = mem32[t0 + 8]
+				a4 = abi0.FaceTag.SIDE
+				invoke em.add_triangle
+				i += 1
+			end
+			a0 = ma
+			invoke check_parity
+			if r0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 217
+				goto done_fp
+			end
+			a0 = ma
+			a1 = invp
+			invoke mo.fast_compute_invariants
+			t0 = mem32[invp + abi0.MeshInvariants.watertight]
+			if t0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 218
+				goto done_fp
+			end
+			a0 = ma
+			invoke em.free
+
+			// ---- 10h. multi-component (radial 2 copies -> comps == 2) ----
+			a0 = ma
+			movi @a1, 0x3FF0000000000000
+			movi @a2, 0x3FF0000000000000
+			movi @a3, 0x3FF0000000000000
+			invoke em.make_box
+			addr_stack @a0, frame.rad
+			t0 = 2
+			mem32[a0 + mo.RadialDesc.count] = t0:32
+			t0 = 2
+			mem32[a0 + mo.RadialDesc.axis] = t0:32
+			movi @t0, 0x4008000000000000        // radius = 3.0
+			mem64[a0 + mo.RadialDesc.radius] = t0
+			a0 = ma
+			addr_stack @a1, frame.rad
+			a2 = mb
+			invoke mo.mesh_radial
+			if r0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 220
+				goto done_fp
+			end
+			a0 = ma
+			invoke em.free
+			a0 = mb
+			invoke check_parity
+			if r0 ~= 0 then
+				a0 = mb
+				invoke em.free
+				r0 = 221
+				goto done_fp
+			end
+			a0 = mb
+			a1 = invp
+			invoke mo.fast_compute_invariants
+			t0 = mem32[invp + abi0.MeshInvariants.comps]
+			if t0 ~= 2 then
+				a0 = mb
+				invoke em.free
+				r0 = 222
+				goto done_fp
+			end
+			a0 = mb
+			invoke em.free
+
+			// ---- 10i. genus-1 torus (closed tube) ----
+			addr_stack @a0, frame.tube
+			addr @t0, c_loop_pts
+			mem64[a0 + mo.TubeDesc.pts_xyz] = t0
+			t0 = 8
+			mem32[a0 + mo.TubeDesc.pt_count] = t0:32
+			t0 = 12
+			mem32[a0 + mo.TubeDesc.segs] = t0:32
+			t0 = 1
+			mem32[a0 + mo.TubeDesc.closed] = t0:32
+			movi @t0, 0x3FD0000000000000
+			mem64[a0 + mo.TubeDesc.radius] = t0
+			a0 = ma
+			addr_stack @a1, frame.tube
+			invoke mo.make_tube
+			if r0 ~= 0 then
+				r0 = 223
+				goto done_fp
+			end
+			a0 = ma
+			invoke check_parity
+			if r0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 224
+				goto done_fp
+			end
+			a0 = ma
+			a1 = invp
+			invoke mo.fast_compute_invariants
+			t0 = mem32[invp + abi0.MeshInvariants.genus]
+			if t0 ~= 1 then
+				a0 = ma
+				invoke em.free
+				r0 = 225
+				goto done_fp
+			end
+			a0 = ma
+			invoke em.free
+
+			// ---- 10j. empty mesh (0 verts, 0 tris) ----
+			a0 = ma
+			a1 = 16
+			a2 = 16
+			invoke em.init
+			if r0 ~= 0 then
+				r0 = 226
+				goto done_fp
+			end
+			a0 = ma
+			invoke check_parity
+			if r0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 227
+				goto done_fp
+			end
+			a0 = ma
+			invoke em.free
+
+			// ---- 10k. NaN vertex mesh ----
+			a0 = ma
+			movi @a1, 0x3FF0000000000000
+			movi @a2, 0x3FF0000000000000
+			movi @a3, 0x3FF0000000000000
+			invoke em.make_box
+			t0 = mem64[ma + abi0.EditMesh.verts_x]
+			movi @t1, 0x7FF8000000000000
+			mem64[t0] = t1
+			a0 = ma
+			invoke check_parity
+			if r0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 228
+				goto done_fp
+			end
+			a0 = ma
+			a1 = invp
+			invoke mo.fast_compute_invariants
+			t0 = mem32[invp + abi0.MeshInvariants.watertight]
+			if t0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 229
+				goto done_fp
+			end
+			a0 = ma
+			invoke em.free
+
+			// ---- 10l. degenerate repeated-vertex / zero-area triangles ----
+			a0 = ma
+			a1 = 16
+			a2 = 16
+			invoke em.init
+			if r0 ~= 0 then
+				r0 = 230
+				goto done_fp
+			end
+			a0 = ma
+			a1 = 0
+			a2 = 0
+			a3 = 0
+			invoke em.add_vertex
+			a0 = ma
+			movi @a1, 0x3FF0000000000000
+			a2 = 0
+			a3 = 0
+			invoke em.add_vertex
+			a0 = ma
+			a1 = 0
+			movi @a2, 0x3FF0000000000000
+			a3 = 0
+			invoke em.add_vertex
+			a0 = ma
+			movi @a1, 0x4000000000000000
+			a2 = 0
+			a3 = 0
+			invoke em.add_vertex
+			a0 = ma
+			a1 = 0
+			a2 = 1
+			a3 = 2
+			a4 = abi0.FaceTag.SIDE
+			invoke em.add_triangle
+			a0 = ma
+			a1 = 0
+			a2 = 3
+			a3 = 2
+			a4 = abi0.FaceTag.SIDE
+			invoke em.add_triangle
+			a0 = ma
+			a1 = 0
+			a2 = 1
+			a3 = 1
+			a4 = abi0.FaceTag.SIDE
+			invoke em.add_triangle
+			a0 = ma
+			invoke check_parity
+			if r0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 231
+				goto done_fp
+			end
+			a0 = ma
+			invoke em.free
+
+			// ---- 10l2. fast_inv_core_large (vc > 65535): 65536 zero verts + unit cube at 65536..65543 ----
+			a0 = ma
+			movi @a1, 65544
+			a2 = 16
+			invoke em.init
+			if r0 ~= 0 then
+				r0 = 240
+				goto done_fp
+			end
+			movi @t0, 65536
+			mem32[ma + abi0.EditMesh.vert_count] = t0:32
+			addr @tbl, c_nm_verts
+			i = 0
+			while i <u 8 do
+				t0 = i
+				t0 <<= 3
+				t1 = t0
+				t0 <<= 1
+				t0 += t1
+				t0 += tbl
+				a0 = ma
+				a1 = mem64[t0 + 0]
+				a2 = mem64[t0 + 8]
+				a3 = mem64[t0 + 16]
+				invoke em.add_vertex
+				i += 1
+			end
+			addr @tbl, c_nm_tris
+			i = 0
+			while i <u 12 do
+				t0 = i
+				t0 <<= 2
+				t1 = t0
+				t0 <<= 1
+				t0 += t1
+				t0 += tbl
+				a0 = ma
+				movi @t1, 65536
+				a1 = mem32[t0 + 0]
+				a1 += t1
+				a2 = mem32[t0 + 4]
+				a2 += t1
+				a3 = mem32[t0 + 8]
+				a3 += t1
+				a4 = abi0.FaceTag.SIDE
+				invoke em.add_triangle
+				i += 1
+			end
+			a0 = ma
+			invoke check_parity
+			if r0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 241
+				goto done_fp
+			end
+			a0 = ma
+			a1 = invp
+			invoke mo.fast_compute_invariants
+			a0 = invp
+			invoke check_wt_solid
+			if r0 == 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 242
+				goto done_fp
+			end
+			a0 = ma
+			invoke em.free
+
+			// ---- 10l3. all -0.0 z coordinates (z_max zero-sign fixup parity) ----
+			a0 = ma
+			a1 = 16
+			a2 = 16
+			invoke em.init
+			if r0 ~= 0 then
+				r0 = 243
+				goto done_fp
+			end
+			a0 = ma
+			a1 = 0
+			a2 = 0
+			movi @a3, 0x8000000000000000        // -0.0
+			invoke em.add_vertex
+			a0 = ma
+			movi @a1, 0x3FF0000000000000
+			a2 = 0
+			movi @a3, 0x8000000000000000
+			invoke em.add_vertex
+			a0 = ma
+			a1 = 0
+			movi @a2, 0x3FF0000000000000
+			movi @a3, 0x8000000000000000
+			invoke em.add_vertex
+			a0 = ma
+			a1 = 0
+			a2 = 1
+			a3 = 2
+			a4 = abi0.FaceTag.SIDE
+			invoke em.add_triangle
+			a0 = ma
+			invoke check_parity
+			if r0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 244
+				goto done_fp
+			end
+			a0 = ma
+			invoke em.free
+
+			// ---- 10l4. negative signed volume (inverted-winding box -> watertight == 0) ----
+			a0 = ma
+			movi @a1, 0x3FF0000000000000
+			movi @a2, 0x3FF0000000000000
+			movi @a3, 0x3FF0000000000000
+			invoke em.make_box
+			t0 = mem64[ma + abi0.EditMesh.tris_i1]
+			t1 = mem64[ma + abi0.EditMesh.tris_i2]
+			mem64[ma + abi0.EditMesh.tris_i1] = t1
+			mem64[ma + abi0.EditMesh.tris_i2] = t0
+			a0 = ma
+			invoke check_parity
+			if r0 ~= 0 then
+				t0 = mem64[ma + abi0.EditMesh.tris_i1]
+				t1 = mem64[ma + abi0.EditMesh.tris_i2]
+				mem64[ma + abi0.EditMesh.tris_i1] = t1
+				mem64[ma + abi0.EditMesh.tris_i2] = t0
+				a0 = ma
+				invoke em.free
+				r0 = 245
+				goto done_fp
+			end
+			a0 = ma
+			a1 = invp
+			invoke mo.fast_compute_invariants
+			t0 = mem64[ma + abi0.EditMesh.tris_i1]
+			t1 = mem64[ma + abi0.EditMesh.tris_i2]
+			mem64[ma + abi0.EditMesh.tris_i1] = t1
+			mem64[ma + abi0.EditMesh.tris_i2] = t0
+			t0 = mem32[invp + abi0.MeshInvariants.watertight]
+			if t0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 246
+				goto done_fp
+			end
+			a0 = ma
+			invoke em.free
+
+			// ---- 10l5. same-winding non-manifold edge (fwd==2, rev==0) ----
+			a0 = ma
+			a1 = 16
+			a2 = 16
+			invoke em.init
+			if r0 ~= 0 then
+				r0 = 247
+				goto done_fp
+			end
+			a0 = ma
+			a1 = 0
+			a2 = 0
+			a3 = 0
+			invoke em.add_vertex
+			a0 = ma
+			movi @a1, 0x3FF0000000000000
+			a2 = 0
+			a3 = 0
+			invoke em.add_vertex
+			a0 = ma
+			a1 = 0
+			movi @a2, 0x3FF0000000000000
+			a3 = 0
+			invoke em.add_vertex
+			a0 = ma
+			a1 = 0
+			a2 = 0
+			movi @a3, 0x3FF0000000000000
+			invoke em.add_vertex
+			a0 = ma
+			a1 = 0
+			a2 = 1
+			a3 = 2
+			a4 = abi0.FaceTag.SIDE
+			invoke em.add_triangle
+			a0 = ma
+			a1 = 0
+			a2 = 1
+			a3 = 3
+			a4 = abi0.FaceTag.SIDE
+			invoke em.add_triangle
+			a0 = ma
+			invoke check_parity
+			if r0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 248
+				goto done_fp
+			end
+			a0 = ma
+			a1 = invp
+			invoke mo.fast_compute_invariants
+			t0 = mem32[invp + abi0.MeshInvariants.nm_edges]
+			if t0 ~= 1 then
+				a0 = ma
+				invoke em.free
+				r0 = 249
+				goto done_fp
+			end
+			a0 = ma
+			invoke em.free
+
+			// ---- 10l6. OOB triangle index + vc>0 && tc==0 ----
+			a0 = ma
+			a1 = 16
+			a2 = 16
+			invoke em.init
+			if r0 ~= 0 then
+				r0 = 250
+				goto done_fp
+			end
+			a0 = ma
+			a1 = 0
+			a2 = 0
+			a3 = 0
+			invoke em.add_vertex
+			a0 = ma
+			movi @a1, 0x3FF0000000000000
+			a2 = 0
+			a3 = 0
+			invoke em.add_vertex
+			a0 = ma
+			a1 = 0
+			movi @a2, 0x3FF0000000000000
+			a3 = 0
+			invoke em.add_vertex
+			// First check vc=3, tc=0 parity
+			a0 = ma
+			invoke check_parity
+			if r0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 251
+				goto done_fp
+			end
+			// Now add OOB triangle (999, 1, 2) and check parity
+			a0 = ma
+			a1 = 999
+			a2 = 1
+			a3 = 2
+			a4 = abi0.FaceTag.SIDE
+			invoke em.add_triangle
+			a0 = ma
+			invoke check_parity
+			if r0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 252
+				goto done_fp
+			end
+			a0 = ma
+			invoke em.free
+
+			// ---- 10l7. Watertight cube with trailing unused vertices (vc=12, cube on 0..7) ----
+			a0 = ma
+			movi @a1, 0x3FF0000000000000
+			movi @a2, 0x3FF0000000000000
+			movi @a3, 0x3FF0000000000000
+			invoke em.make_box
+			if r0 ~= 0 then
+				r0 = 253
+				goto done_fp
+			end
+			a0 = ma
+			movi @a1, 0x4000000000000000
+			a2 = 0
+			a3 = 0
+			invoke em.add_vertex
+			a0 = ma
+			movi @a1, 0x4000000000000000
+			a2 = 0
+			a3 = 0
+			invoke em.add_vertex
+			a0 = ma
+			movi @a1, 0x4000000000000000
+			a2 = 0
+			a3 = 0
+			invoke em.add_vertex
+			a0 = ma
+			movi @a1, 0x4000000000000000
+			a2 = 0
+			a3 = 0
+			invoke em.add_vertex
+			a0 = ma
+			invoke check_parity
+			if r0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 254
+				goto done_fp
+			end
+			a0 = ma
+			invoke em.free
+
+			// ---- 10m. timing: make_terrain(res=128, sx=40, sy=30, h=8, seed=3) ----
+			addr_stack @a0, frame.td
+			a1 = 80
+			invoke mem.zero
+			addr_stack @a0, frame.td
+			movi @t0, 0x4044000000000000        // sx = 40.0
+			mem64[a0 + mo.TerrainDesc.sx] = t0
+			movi @t0, 0x403E000000000000        // sy = 30.0
+			mem64[a0 + mo.TerrainDesc.sy] = t0
+			movi @t0, 0x4020000000000000        // height = 8.0
+			mem64[a0 + mo.TerrainDesc.height] = t0
+			movi @t0, 0x3FF0000000000000        // scale = 1.0
+			mem64[a0 + mo.TerrainDesc.scale] = t0
+			t0 = 128
+			mem32[a0 + mo.TerrainDesc.res] = t0:32
+			t0 = 3
+			mem32[a0 + mo.TerrainDesc.seed] = t0:32
+			t0 = 4
+			mem32[a0 + mo.TerrainDesc.octaves] = t0:32
+			t0 = 0
+			mem32[a0 + mo.TerrainDesc.ridged] = t0:32
+
+			a0 = 1                              // CLOCK_MONOTONIC
+			addr_stack @a1, frame.ts0
+			invoke linux.clock_gettime
+			a0 = ma
+			addr_stack @a1, frame.td
+			invoke mo.make_terrain
+			if r0 ~= 0 then
+				r0 = 232
+				goto done_fp
+			end
+			a0 = 1
+			addr_stack @a1, frame.ts1
+			invoke linux.clock_gettime
+			t0 = mem64[stack + frame.ts0 + 0]
+			mem64[stack + frame.sec0] = t0
+			t0 = mem64[stack + frame.ts0 + 8]
+			mem64[stack + frame.ns0] = t0
+			t0 = mem64[stack + frame.ts1 + 0]
+			mem64[stack + frame.sec1] = t0
+			t0 = mem64[stack + frame.ts1 + 8]
+			mem64[stack + frame.ns1] = t0
+			t0 = mem64[stack + frame.sec1]
+			t1 = mem64[stack + frame.sec0]
+			t0 -= t1
+			t1 = 1000
+			t0 *= t1
+			t0 *= t1
+			t0 *= t1
+			mem64[stack + frame.delta] = t0
+			t0 = mem64[stack + frame.ns1]
+			t1 = mem64[stack + frame.ns0]
+			t0 -= t1
+			t1 = mem64[stack + frame.delta]
+			t0 += t1
+			addr @a0, s_terr128_ms
+			addr @a1, s_terr128_ms_end
+			a1 -= a0
+			a2 = t0
+			invoke print_ms
+
+			// fast_compute_invariants timing on the same 34,304-tri terrain
+			a0 = 1
+			addr_stack @a1, frame.ts0
+			invoke linux.clock_gettime
+			a0 = ma
+			a1 = invp
+			invoke mo.fast_compute_invariants
+			a0 = 1
+			addr_stack @a1, frame.ts1
+			invoke linux.clock_gettime
+			t0 = mem64[stack + frame.ts0 + 0]
+			mem64[stack + frame.sec0] = t0
+			t0 = mem64[stack + frame.ts0 + 8]
+			mem64[stack + frame.ns0] = t0
+			t0 = mem64[stack + frame.ts1 + 0]
+			mem64[stack + frame.sec1] = t0
+			t0 = mem64[stack + frame.ts1 + 8]
+			mem64[stack + frame.ns1] = t0
+			t0 = mem64[stack + frame.sec1]
+			t1 = mem64[stack + frame.sec0]
+			t0 -= t1
+			t1 = 1000
+			t0 *= t1
+			t0 *= t1
+			t0 *= t1
+			mem64[stack + frame.delta] = t0
+			t0 = mem64[stack + frame.ns1]
+			t1 = mem64[stack + frame.ns0]
+			t0 -= t1
+			t1 = mem64[stack + frame.delta]
+			t0 += t1
+			addr @a0, s_fast128_ms
+			addr @a1, s_fast128_ms_end
+			a1 -= a0
+			a2 = t0
+			invoke print_ms
+
+			// verify terrain(128) invariants & parity
+			a0 = invp
+			invoke check_wt_solid
+			if r0 == 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 234
+				goto done_fp
+			end
+			a0 = ma
+			invoke check_parity
+			if r0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				r0 = 235
+				goto done_fp
+			end
+			a0 = ma
+			invoke em.free
+			r0 = 0
+		done_fp:
+		end
+		ret
+	end
+
 align 4
 run_tests:
 	do
@@ -1289,12 +2359,15 @@ run_tests:
 					if r0 == 0 then
 						invoke test_edge_cases
 						if r0 == 0 then
-							a0 = 1
-							addr @a1, s_pass
-							addr @a2, s_pass_end
-							a2 -= a1
-							invoke linux.write_all
-							r0 = 0
+							invoke test_fast_invariants
+							if r0 == 0 then
+								a0 = 1
+								addr @a1, s_pass
+								addr @a2, s_pass_end
+								a2 -= a1
+								invoke linux.write_all
+								r0 = 0
+							end
 						end
 					end
 				end
@@ -1305,10 +2378,13 @@ run_tests:
 
 emit mem.text
 emit fb.text
+emit mops.text
 emit m3d.text
 emit noise.text
 emit blake3.text
+emit fmt.text
 emit linux.text
+emit linux.ipc
 emit vm.text
 emit fm.text
 emit em.text
@@ -1318,8 +2394,15 @@ align 0x1000
 rx_end:
 
 ro_start:
-s_pass: byte "PASS: test_modeling_ops (terrain + icosphere + tube/arc_tube + solidify + radial + bevel_selected + split_nonmanifold)\n"
+s_pass: byte "PASS: test_modeling_ops (terrain + icosphere + tube/arc_tube + solidify + radial + bevel_selected + split_nonmanifold + fast_invariants parity)\n"
 s_pass_end:
+s_nl: byte "\n"
+s_dot: byte "."
+s_zero: byte "0"
+s_terr128_ms: byte "make_terrain(res=128) ms: "
+s_terr128_ms_end:
+s_fast128_ms: byte "fast_compute_invariants(res=128) ms: "
+s_fast128_ms_end:
 
 align 8
 // Open 3D bent polyline: (0,0,0), (2,0,0), (2,2,0), (2,2,2)

@@ -3074,7 +3074,7 @@ observe_revision:
 					leaf += t1
 					a0 = mem64[rec + store.RecordChunk.rec + abi0.Record.payload_ptr]
 					a1 = leaf
-					invoke em.compute_invariants
+					invoke cad_ops.fast_compute_invariants
 
 					if is_lint ~= 0 then
 						a0 = leaf
@@ -6612,7 +6612,7 @@ _eval_swirl_op:
 			if r0 ~= 0 then
 				a0 = mp
 				addr_stack @a1, frame.inv
-				invoke em.compute_invariants
+				invoke cad_ops.fast_compute_invariants
 				addr_stack @t0, frame.inv
 				a0 = mem64[t0 + abi0.MeshInvariants.bbox_max_x]
 				invoke fm.abs
@@ -6760,7 +6760,7 @@ _eval_m6_rig_op:
 			if bnp == 0 then
 				a0 = mp
 				addr_stack @a1, frame.inv
-				invoke em.compute_invariants
+				invoke cad_ops.fast_compute_invariants
 
 				// cx = (min_x + max_x)/2, cy = (min_y + max_y)/2, z0 = min_z, z1 = (min_z+max_z)/2, z2 = max_z
 				addr_stack @t0, frame.inv
@@ -15359,7 +15359,7 @@ _eval_query_features:
 
 			a0 = mp
 			addr_stack @a1, frame.inv
-			invoke em.compute_invariants
+			invoke cad_ops.fast_compute_invariants
 			res = r0
 
 			if res == abi0.REGI_OK then
@@ -19875,7 +19875,7 @@ _eval_rigid_sim_op:
 			// Compute bounding center c0 and bounding radius = max(hx, hy, hz)
 			a0 = mp
 			addr_stack @a1, frame.inv
-			invoke em.compute_invariants
+			invoke cad_ops.fast_compute_invariants
 
 			// cx, hx
 			addr_stack @t0, frame.inv
@@ -22108,7 +22108,7 @@ run_script:
 											// Automatic Domain Invariant Gate on persistent record!
 											a0 = mp
 											addr_stack @a1, frame.inv_a
-											invoke em.compute_invariants
+											invoke cad_ops.fast_compute_invariants
 											addr_stack @a0, frame.inv_a
 											a1 = mem64[stack + frame.cur_intent]
 											invoke em.check_intent

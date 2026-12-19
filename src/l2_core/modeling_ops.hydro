@@ -147,6 +147,35 @@ struct FeatEdgeRec
     w_eff:   f64
 end
 
+struct FastEdgeRec
+    key:       u64
+    cp1_state: u64
+end
+const assert(sizeof(FastEdgeRec) == 16)
+
+struct MeshInvariantsOut
+    bbox_min_x: f64
+    bbox_min_y: f64
+    bbox_min_z: f64
+    bbox_max_x: f64
+    bbox_max_y: f64
+    bbox_max_z: f64
+    volume:     f64
+    area:       f64
+    v_count:    u32
+    f_count:    u32
+    e_count:    u32
+    nm_edges:   u32
+    b_edges:    u32
+    comps:      u32
+    genus:      i32
+    watertight: u32
+end
+const assert(sizeof(MeshInvariantsOut) == 96)
+const assert(offsetof(MeshInvariantsOut, v_count) == 64)
+const assert(offsetof(MeshInvariantsOut, f_count) == 68)
+const assert(offsetof(MeshInvariantsOut, watertight) == 92)
+
 // ============================================================================
 // Freestanding Library Code (0 bytes emitted on import)
 // ============================================================================
@@ -504,8 +533,3015 @@ function uf_union(par: *u32, a: u32, b: u32): bool
 end
 
 // ============================================================================
+// 0. fast_compute_invariants — O(V + T) single-pass certified MeshInvariants
+//    Bit-identical to edit_mesh.asm compute_invariants for every edge case.
+// ============================================================================
+
+function fast_inv_core_small(mesh: *const u8, out_inv: *u8, mem_p: *u8, scratch_p: *const u64, extra: u64): i64
+    if extra ~= 0 then
+        return REGI_ERR_INVAL
+    end
+    asm portable (
+        in(g0 = mesh @ abi.arg0),
+        in(g1 = out_inv @ abi.arg1),
+        in(g2 = mem_p @ abi.arg2),
+        in(sb = scratch_p as u64 @ abi.arg3),
+        clobber(abi.volatile, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, flags)
+    ) [=[
+        let g3 @ abi.t0
+        let g4 @ abi.t1
+        let g5 @ abi.s0
+        let g6 @ abi.s1
+        let g7 @ abi.s2
+        let g8 @ abi.s3
+        let g9 @ abi.s4
+        let g10 @ abi.arg4
+        let g11 @ abi.arg5
+
+        // ---- cache mesh pointers & scratch state ----
+        g3 = mem64[g0 + 0]
+        mem64[sb + 208] = g3
+        g3 = mem64[g0 + 8]
+        mem64[sb + 216] = g3
+        g3 = mem64[g0 + 16]
+        mem64[sb + 224] = g3
+        g3 = mem64[g0 + 24]
+        mem64[sb + 168] = g3
+        g3 = mem64[g0 + 32]
+        mem64[sb + 176] = g3
+        g3 = mem64[g0 + 40]
+        mem64[sb + 184] = g3
+        mem64[sb + 192] = g2
+        mem64[sb + 200] = g1
+        g3 = 0
+        mem64[sb + 104] = g3
+
+        // ---- Pass 1: AABB (native FP min/max + exact zero-sign fixup) ----
+        g0 = mem64[sb + 208]
+        g1 = mem64[sb + 216]
+        g2 = mem64[sb + 224]
+        g6 = mem64[sb + 40]
+        g6 <<= 3
+        g3 = g0
+        g3 += g6
+        movi @g4, 0x7FF0000000000000
+        g5 = 0
+        g6 = 0
+        mem64[sb + 440] = g6
+        mem64[sb + 448] = g6
+        mem64[sb + 456] = g6
+        mem64[sb + 472] = g6
+        mem64[sb + 480] = g6
+        movi @g6, 0xFFFFFFFFFFFFFFFF
+        mem64[sb + 464] = g6
+        mem64[sb + 488] = g6
+        mem64[sb + 496] = g6
+        movi @g6, 0x7FF0000000000000
+        movi @g7, 0xFFF0000000000000
+        if_arch x86_64
+            movq xmm2, @g6
+            movq xmm3, @g7
+            movq xmm4, @g6
+            movq xmm5, @g7
+            movq xmm6, @g6
+            movq xmm7, @g7
+        elseif_arch aarch64
+            fmov d22, @g6
+            fmov d23, @g7
+            fmov d24, @g6
+            fmov d25, @g7
+            fmov d26, @g6
+            fmov d27, @g7
+        end
+        .gsi_aa_lp:
+        if g0 >=u g3 then
+            goto .gsi_aa_dn
+        end
+        g7 = mem64[g0]
+        g8 = mem64[g1]
+        g9 = mem64[g2]
+        if_arch x86_64
+            movq xmm0, @g7
+            minsd xmm0, xmm2
+            movapd xmm2, xmm0
+            movq xmm0, @g7
+            maxsd xmm0, xmm3
+            movapd xmm3, xmm0
+            movq xmm0, @g8
+            minsd xmm0, xmm4
+            movapd xmm4, xmm0
+            movq xmm0, @g8
+            maxsd xmm0, xmm5
+            movapd xmm5, xmm0
+            movq xmm0, @g9
+            minsd xmm0, xmm6
+            movapd xmm6, xmm0
+            movq xmm0, @g9
+            maxsd xmm0, xmm7
+            movapd xmm7, xmm0
+        elseif_arch aarch64
+            fmov d0, @g7
+            fminnm d22, d22, d0
+            fmaxnm d23, d23, d0
+            fmov d1, @g8
+            fminnm d24, d24, d1
+            fmaxnm d25, d25, d1
+            fmov d2, @g9
+            fminnm d26, d26, d2
+            fmaxnm d27, d27, d2
+        end
+        g10 = g7
+        g10 &= g4
+        if g10 == g4 then
+            g5 = 1
+        end
+        g10 = g8
+        g10 &= g4
+        if g10 == g4 then
+            g5 = 1
+        end
+        g10 = g9
+        g10 &= g4
+        if g10 == g4 then
+            g5 = 1
+        end
+        g10 = g7
+        g10 <<= 1
+        if g10 == 0 then
+            g10 = mem64[sb + 440]
+            g10 |= g7
+            mem64[sb + 440] = g10
+            g10 = mem64[sb + 488]
+            g10 &= g7
+            mem64[sb + 488] = g10
+        end
+        g10 = g8
+        g10 <<= 1
+        if g10 == 0 then
+            g10 = mem64[sb + 448]
+            g10 |= g8
+            mem64[sb + 448] = g10
+            g10 = mem64[sb + 496]
+            g10 &= g8
+            mem64[sb + 496] = g10
+        end
+        g10 = g9
+        g10 <<= 1
+        if g10 == 0 then
+            g10 = mem64[sb + 456]
+            g10 |= g9
+            mem64[sb + 456] = g10
+            g10 = mem64[sb + 464]
+            g10 &= g9
+            mem64[sb + 464] = g10
+        end
+        g0 += 8
+        g1 += 8
+        g2 += 8
+        goto .gsi_aa_lp
+        .gsi_aa_dn:
+        mem64[sb + 104] = g5
+        if_arch x86_64
+            movq @g6, xmm2
+            movq @g7, xmm3
+            movq @g8, xmm4
+            movq @g9, xmm5
+            movq @g10, xmm6
+            movq @g11, xmm7
+        elseif_arch aarch64
+            fmov @g6, d22
+            fmov @g7, d23
+            fmov @g8, d24
+            fmov @g9, d25
+            fmov @g10, d26
+            fmov @g11, d27
+        end
+        movi @g0, 0x8000000000000000
+        movi @g1, 0x7FFFFFFFFFFFFFFF
+        g2 = g6
+        g2 &= g1
+        if g2 == 0 then
+            g2 = mem64[sb + 440]
+            g2 &= g0
+            g3 = g6
+            g3 &= g1
+            g3 |= g2
+            g6 = g3
+        end
+        g2 = g7
+        g2 &= g1
+        if g2 == 0 then
+            g2 = mem64[sb + 488]
+            g2 &= g0
+            g3 = g7
+            g3 &= g1
+            g3 |= g2
+            g7 = g3
+        end
+        g2 = g8
+        g2 &= g1
+        if g2 == 0 then
+            g2 = mem64[sb + 448]
+            g2 &= g0
+            g3 = g8
+            g3 &= g1
+            g3 |= g2
+            g8 = g3
+        end
+        g2 = g9
+        g2 &= g1
+        if g2 == 0 then
+            g2 = mem64[sb + 496]
+            g2 &= g0
+            g3 = g9
+            g3 &= g1
+            g3 |= g2
+            g9 = g3
+        end
+        g2 = g10
+        g2 &= g1
+        if g2 == 0 then
+            g2 = mem64[sb + 456]
+            g2 &= g0
+            g3 = g10
+            g3 &= g1
+            g3 |= g2
+            g10 = g3
+        end
+        g2 = g11
+        g2 &= g1
+        if g2 == 0 then
+            g2 = mem64[sb + 464]
+            g2 &= g0
+            g3 = g11
+            g3 &= g1
+            g3 |= g2
+            g11 = g3
+        end
+        g0 = mem64[sb + 200]
+        mem64[g0 + 0] = g6
+        mem64[g0 + 8] = g8
+        mem64[g0 + 16] = g10
+        mem64[g0 + 24] = g7
+        mem64[g0 + 32] = g9
+        mem64[g0 + 40] = g11
+        g7 = g0
+
+        // ---- bbox center ----
+        g0 = mem64[sb + 104]
+        if g0 ~= 0 then
+            goto .gsi_cz
+        end
+        movi @g6, 0x3FE0000000000000
+        g0 = mem64[g7 + 0]
+        g1 = mem64[g7 + 24]
+        g2 = f64_add(g0, g1)
+        g2 = f64_mul(g2, g6)
+        mem64[sb + 112] = g2
+        g0 = mem64[g7 + 8]
+        g1 = mem64[g7 + 32]
+        g2 = f64_add(g0, g1)
+        g2 = f64_mul(g2, g6)
+        mem64[sb + 120] = g2
+        g0 = mem64[g7 + 16]
+        g1 = mem64[g7 + 40]
+        g2 = f64_add(g0, g1)
+        g2 = f64_mul(g2, g6)
+        mem64[sb + 128] = g2
+        goto .gsi_cd
+        .gsi_cz:
+        g0 = 0
+        mem64[sb + 112] = g0
+        mem64[sb + 120] = g0
+        mem64[sb + 128] = g0
+        .gsi_cd:
+
+        // ---- temp pointers ----
+        g1 = mem64[sb + 192]
+        g0 = mem64[sb + 8]
+        g0 += g1
+        mem64[sb + 136] = g0
+        g0 = mem64[sb + 16]
+        g0 += g1
+        mem64[sb + 144] = g0
+        g0 = mem64[sb + 32]
+        g0 += g1
+        mem64[sb + 160] = g0
+
+        // ---- state init ----
+        g0 = 0
+        mem64[sb + 72] = g0
+        mem64[sb + 88] = g0
+        mem64[sb + 96] = g0
+        mem64[sb + 248] = g0
+        mem64[sb + 352] = g0
+        mem64[sb + 360] = g0
+        mem64[sb + 368] = g0
+        g0 = mem64[sb + 40]
+        mem64[sb + 72] = g0
+        if_arch x86_64
+            xorpd xmm14, xmm14
+            xorpd xmm15, xmm15
+        elseif_arch aarch64
+            fmov d28, xzr
+            fmov d29, xzr
+        end
+
+
+        // ---- persistent loop registers: g3=mask g4=table g5=edges g7=uf g8=fi ----
+        g3 = mem64[sb + 0]
+        g4 = mem64[sb + 192]
+        g5 = 0
+        g7 = mem64[sb + 144]
+        g8 = 0
+        // ---- Pass 2: triangles ----
+        .gsi_tri_lp:
+        g0 = mem64[sb + 48]
+        g1 = g0
+        g1 <<= 1
+        g0 += g1
+        if g8 >=u g0 then
+            goto .gsi_tri_dn
+        end
+        g6 = mem64[sb + 248]
+        g0 = g6
+        g0 += 4
+        mem64[sb + 248] = g0
+        g0 = mem64[sb + 168]
+        g9 = mem32[g0 + g6]
+        g0 = mem64[sb + 176]
+        g10 = mem32[g0 + g6]
+        g0 = mem64[sb + 184]
+        g6 = mem32[g0 + g6]
+        mem64[sb + 256] = g9
+        mem64[sb + 264] = g10
+        mem64[sb + 272] = g6
+        g0 = mem64[sb + 40]
+        if g9 >=u g0 then
+            goto .gsi_oob
+        end
+        if g10 >=u g0 then
+            goto .gsi_oob
+        end
+        if g6 >=u g0 then
+            goto .gsi_oob
+        end
+        if g9 == g10 then
+            g11 = 1
+            mem64[sb + 104] = g11
+        end
+        if g10 == g6 then
+            g11 = 1
+            mem64[sb + 104] = g11
+        end
+        if g6 == g9 then
+            g11 = 1
+            mem64[sb + 104] = g11
+        end
+        g0 = mem64[sb + 160]
+        g2 = g9
+        g2 <<= 2
+        g2 += g0
+        g11 = mem32[g2]
+        if g11 == 0 then
+            g11 = g8
+            g11 += 1
+            mem32[g2] = g11:32
+        end
+        g2 = g10
+        g2 <<= 2
+        g2 += g0
+        g11 = mem32[g2]
+        if g11 == 0 then
+            g11 = g8
+            g11 += 2
+            mem32[g2] = g11:32
+        end
+        g2 = g6
+        g2 <<= 2
+        g2 += g0
+        g11 = mem32[g2]
+        if g11 == 0 then
+            g11 = g8
+            g11 += 3
+            mem32[g2] = g11:32
+        end
+        g0 = mem64[sb + 208]
+        g1 = mem64[sb + 216]
+        g2 = mem64[sb + 224]
+
+        if_arch x86_64
+            movsd xmm0, [@g0 + @g9*8]
+            subsd xmm0, qword [@sb + 112]
+            movsd xmm3, [@g0 + @g10*8]
+            subsd xmm3, qword [@sb + 112]
+            movsd xmm6, [@g0 + @g6*8]
+            subsd xmm6, qword [@sb + 112]
+            movsd xmm1, [@g1 + @g9*8]
+            subsd xmm1, qword [@sb + 120]
+            movsd xmm4, [@g1 + @g10*8]
+            subsd xmm4, qword [@sb + 120]
+            movsd xmm7, [@g1 + @g6*8]
+            subsd xmm7, qword [@sb + 120]
+            movsd xmm2, [@g2 + @g9*8]
+            subsd xmm2, qword [@sb + 128]
+            movsd xmm5, [@g2 + @g10*8]
+            subsd xmm5, qword [@sb + 128]
+            movsd xmm8, [@g2 + @g6*8]
+            subsd xmm8, qword [@sb + 128]
+            movapd xmm10, xmm4
+            mulsd xmm10, xmm8
+            movapd xmm12, xmm5
+            mulsd xmm12, xmm7
+            subsd xmm10, xmm12
+            movapd xmm11, xmm5
+            mulsd xmm11, xmm6
+            movapd xmm12, xmm3
+            mulsd xmm12, xmm8
+            subsd xmm11, xmm12
+            movapd xmm12, xmm3
+            mulsd xmm12, xmm7
+            movapd xmm13, xmm4
+            mulsd xmm13, xmm6
+            subsd xmm12, xmm13
+            mulsd xmm10, xmm0
+            mulsd xmm11, xmm1
+            addsd xmm10, xmm11
+            mulsd xmm12, xmm2
+            addsd xmm10, xmm12
+            addsd xmm14, xmm10
+            subsd xmm6, xmm0
+            subsd xmm7, xmm1
+            subsd xmm8, xmm2
+            subsd xmm3, xmm0
+            subsd xmm4, xmm1
+            subsd xmm5, xmm2
+            movapd xmm9, xmm4
+            mulsd xmm9, xmm8
+            movapd xmm10, xmm5
+            mulsd xmm10, xmm7
+            subsd xmm9, xmm10
+            movapd xmm10, xmm3
+            mulsd xmm10, xmm8
+            mulsd xmm5, xmm6
+            subsd xmm5, xmm10
+            mulsd xmm3, xmm7
+            mulsd xmm4, xmm6
+            subsd xmm3, xmm4
+            mulsd xmm9, xmm9
+            mulsd xmm5, xmm5
+            addsd xmm9, xmm5
+            mulsd xmm3, xmm3
+            addsd xmm9, xmm3
+            sqrtsd xmm9, xmm9
+        elseif_arch aarch64
+            ldr d22, [@sb, #112]
+            ldr d0, [@g0, @g9, lsl #3]
+            fsub d0, d0, d22
+            ldr d3, [@g0, @g10, lsl #3]
+            fsub d3, d3, d22
+            ldr d6, [@g0, @g6, lsl #3]
+            fsub d6, d6, d22
+            ldr d22, [@sb, #120]
+            ldr d1, [@g1, @g9, lsl #3]
+            fsub d1, d1, d22
+            ldr d4, [@g1, @g10, lsl #3]
+            fsub d4, d4, d22
+            ldr d7, [@g1, @g6, lsl #3]
+            fsub d7, d7, d22
+            ldr d22, [@sb, #128]
+            ldr d2, [@g2, @g9, lsl #3]
+            fsub d2, d2, d22
+            ldr d5, [@g2, @g10, lsl #3]
+            fsub d5, d5, d22
+            ldr d16, [@g2, @g6, lsl #3]
+            fsub d16, d16, d22
+            fmul d17, d4, d16
+            fmul d20, d5, d7
+            fsub d17, d17, d20
+            fmul d18, d5, d6
+            fmul d20, d3, d16
+            fsub d18, d18, d20
+            fmul d19, d3, d7
+            fmul d20, d4, d6
+            fsub d19, d19, d20
+            fmul d20, d0, d17
+            fmul d21, d1, d18
+            fadd d20, d20, d21
+            fmul d21, d2, d19
+            fadd d20, d20, d21
+            fadd d28, d28, d20
+            fsub d6, d6, d0
+            fsub d7, d7, d1
+            fsub d16, d16, d2
+            fsub d3, d3, d0
+            fsub d4, d4, d1
+            fsub d5, d5, d2
+            fmul d17, d4, d16
+            fmul d20, d5, d7
+            fsub d17, d17, d20
+            fmul d18, d5, d6
+            fmul d20, d3, d16
+            fsub d18, d18, d20
+            fmul d19, d3, d7
+            fmul d20, d4, d6
+            fsub d19, d19, d20
+            fmul d20, d17, d17
+            fmul d21, d18, d18
+            fadd d20, d20, d21
+            fmul d21, d19, d19
+            fadd d20, d20, d21
+            fsqrt d20, d20
+        end
+
+        // ---- edge 0 ----
+        g6 = mem64[sb + 256]
+        g11 = mem64[sb + 264]
+        if g6 <u g11 then
+            g0 = g6
+            g0 <<= 16
+            g0 |= g11
+            g0 += 1
+            g1 = g8
+            g1 <<= 4
+            g1 += 1
+            g2 = 0
+        else
+            g0 = g11
+            g0 <<= 16
+            g0 |= g6
+            g0 += 1
+            g1 = g8
+            g1 <<= 4
+            g1 += 4
+            g2 = 1
+        end
+        g9 = g0
+        g9 >>= 14
+        g6 = g0
+        g6 ~= g9
+        movi @g10, 0xBF58476D1CE4E5B9
+        g6 *= g10
+        g6 &= g3
+        g9 = g6
+        .gse0_probe:
+        g10 = g9
+        g10 <<= 3
+        g10 += g4
+        g11 = mem32[g10]
+        if g11 == 0 then
+            goto .gse0_new
+        end
+        if g11 ~= g0 then
+            goto .gse0_next
+        end
+        goto .gse0_exist
+        .gse0_next:
+        g9 += 1
+        g9 &= g3
+        goto .gse0_probe
+        .gse0_new:
+        mem32[g10] = g0:32
+        g6 = g2
+        g6 <<= 30
+        g6 |= g1
+        mem32[g10 + 4] = g6:32
+        g5 += 1
+        g11 = mem64[sb + 352]
+        g11 += 1
+        mem64[sb + 352] = g11
+        // decode lo=g2 hi=g6 from key g0
+        g1 = g0
+        g1 -= 1
+        g2 = g1
+        g2 >>= 16
+        g6 = g1
+        g6 <<= 48
+        g6 >>= 48
+        g9 = g2
+        .gse0_ulo:
+        g0 = g9
+        g0 <<= 2
+        g0 += g7
+        g1 = mem32[g0]
+        if g1 == 0 then
+            goto .gse0_ulo_dn
+        end
+        g1 -= 1
+        g10 = g1
+        g10 <<= 2
+        g10 += g7
+        g11 = mem32[g10]
+        if g11 == 0 then
+            g9 = g1
+            goto .gse0_ulo_dn
+        end
+        mem32[g0] = g11:32
+        g9 = g11
+        g9 -= 1
+        goto .gse0_ulo
+        .gse0_ulo_dn:
+        .gse0_uhi:
+        g0 = g6
+        g0 <<= 2
+        g0 += g7
+        g1 = mem32[g0]
+        if g1 == 0 then
+            goto .gse0_uhi_dn
+        end
+        g1 -= 1
+        g10 = g1
+        g10 <<= 2
+        g10 += g7
+        g11 = mem32[g10]
+        if g11 == 0 then
+            g6 = g1
+            goto .gse0_uhi_dn
+        end
+        mem32[g0] = g11:32
+        g6 = g11
+        g6 -= 1
+        goto .gse0_uhi
+        .gse0_uhi_dn:
+        if g9 == g6 then
+            goto .gse0_done
+        end
+        g0 = g6
+        g0 <<= 2
+        g0 += g7
+        g9 += 1
+        mem32[g0] = g9:32
+        g0 = mem64[sb + 72]
+        g0 -= 1
+        mem64[sb + 72] = g0
+        goto .gse0_done
+        .gse0_exist:
+        g11 = mem32[g10 + 4]
+        g6 = g11
+        g6 >>= 30
+        g9 = g11
+        g9 <<= 34
+        g9 >>= 34
+        if g6 == 0 then
+            g5 -= 1
+            if g2 == 1 then
+                movi @g11, 0x80000000
+                g0 = g9
+                g0 |= g11
+                mem32[g10 + 4] = g0:32
+                g0 = g9
+                g6 = g1
+                goto .gse0_mknext
+            else
+                g11 = mem64[sb + 360]
+                g11 += 1
+                mem64[sb + 360] = g11
+                movi @g11, 0xC0000000
+                g9 |= g11
+                mem32[g10 + 4] = g9:32
+            end
+        elseif g6 == 1 then
+            g5 -= 1
+            if g2 == 0 then
+                movi @g11, 0x80000000
+                g0 = g1
+                g0 |= g11
+                mem32[g10 + 4] = g0:32
+                g0 = g1
+                g6 = g9
+                goto .gse0_mknext
+            else
+                g11 = mem64[sb + 360]
+                g11 += 1
+                mem64[sb + 360] = g11
+                movi @g11, 0xC0000000
+                g9 |= g11
+                mem32[g10 + 4] = g9:32
+            end
+        elseif g6 == 2 then
+            g11 = mem64[sb + 360]
+            g11 += 1
+            mem64[sb + 360] = g11
+            movi @g11, 0xC0000000
+            g9 |= g11
+            mem32[g10 + 4] = g9:32
+        end
+        goto .gse0_done
+        .gse0_mknext:
+        g2 = g0
+        g2 >>= 4
+        g1 = g0
+        g1 >>= 2
+        g1 &= 3
+        g1 += g2
+        g10 = g0
+        g10 &= 3
+        g10 += g2
+        g11 = g6
+        g11 >>= 4
+        g9 = g6
+        g9 >>= 2
+        g9 &= 3
+        g9 += g11
+        g6 &= 3
+        g6 += g11
+        g11 = mem64[sb + 24]
+        g1 <<= 2
+        g1 += g11
+        mem32[g1] = g9:32
+        g6 <<= 2
+        g6 += g11
+        mem32[g6] = g10:32
+        goto .gse0_done
+        .gse0_done:
+
+        // ---- edge 1 ----
+        g6 = mem64[sb + 264]
+        g11 = mem64[sb + 272]
+        if g6 <u g11 then
+            g0 = g6
+            g0 <<= 16
+            g0 |= g11
+            g0 += 1
+            g1 = g8
+            g1 <<= 4
+            g1 += 6
+            g2 = 0
+        else
+            g0 = g11
+            g0 <<= 16
+            g0 |= g6
+            g0 += 1
+            g1 = g8
+            g1 <<= 4
+            g1 += 9
+            g2 = 1
+        end
+        g9 = g0
+        g9 >>= 14
+        g6 = g0
+        g6 ~= g9
+        movi @g10, 0xBF58476D1CE4E5B9
+        g6 *= g10
+        g6 &= g3
+        g9 = g6
+        .gse1_probe:
+        g10 = g9
+        g10 <<= 3
+        g10 += g4
+        g11 = mem32[g10]
+        if g11 == 0 then
+            goto .gse1_new
+        end
+        if g11 ~= g0 then
+            goto .gse1_next
+        end
+        goto .gse1_exist
+        .gse1_next:
+        g9 += 1
+        g9 &= g3
+        goto .gse1_probe
+        .gse1_new:
+        mem32[g10] = g0:32
+        g6 = g2
+        g6 <<= 30
+        g6 |= g1
+        mem32[g10 + 4] = g6:32
+        g5 += 1
+        g11 = mem64[sb + 352]
+        g11 += 1
+        mem64[sb + 352] = g11
+        // decode lo=g2 hi=g6 from key g0
+        g1 = g0
+        g1 -= 1
+        g2 = g1
+        g2 >>= 16
+        g6 = g1
+        g6 <<= 48
+        g6 >>= 48
+        g9 = g2
+        .gse1_ulo:
+        g0 = g9
+        g0 <<= 2
+        g0 += g7
+        g1 = mem32[g0]
+        if g1 == 0 then
+            goto .gse1_ulo_dn
+        end
+        g1 -= 1
+        g10 = g1
+        g10 <<= 2
+        g10 += g7
+        g11 = mem32[g10]
+        if g11 == 0 then
+            g9 = g1
+            goto .gse1_ulo_dn
+        end
+        mem32[g0] = g11:32
+        g9 = g11
+        g9 -= 1
+        goto .gse1_ulo
+        .gse1_ulo_dn:
+        .gse1_uhi:
+        g0 = g6
+        g0 <<= 2
+        g0 += g7
+        g1 = mem32[g0]
+        if g1 == 0 then
+            goto .gse1_uhi_dn
+        end
+        g1 -= 1
+        g10 = g1
+        g10 <<= 2
+        g10 += g7
+        g11 = mem32[g10]
+        if g11 == 0 then
+            g6 = g1
+            goto .gse1_uhi_dn
+        end
+        mem32[g0] = g11:32
+        g6 = g11
+        g6 -= 1
+        goto .gse1_uhi
+        .gse1_uhi_dn:
+        if g9 == g6 then
+            goto .gse1_done
+        end
+        g0 = g6
+        g0 <<= 2
+        g0 += g7
+        g9 += 1
+        mem32[g0] = g9:32
+        g0 = mem64[sb + 72]
+        g0 -= 1
+        mem64[sb + 72] = g0
+        goto .gse1_done
+        .gse1_exist:
+        g11 = mem32[g10 + 4]
+        g6 = g11
+        g6 >>= 30
+        g9 = g11
+        g9 <<= 34
+        g9 >>= 34
+        if g6 == 0 then
+            g5 -= 1
+            if g2 == 1 then
+                movi @g11, 0x80000000
+                g0 = g9
+                g0 |= g11
+                mem32[g10 + 4] = g0:32
+                g0 = g9
+                g6 = g1
+                goto .gse1_mknext
+            else
+                g11 = mem64[sb + 360]
+                g11 += 1
+                mem64[sb + 360] = g11
+                movi @g11, 0xC0000000
+                g9 |= g11
+                mem32[g10 + 4] = g9:32
+            end
+        elseif g6 == 1 then
+            g5 -= 1
+            if g2 == 0 then
+                movi @g11, 0x80000000
+                g0 = g1
+                g0 |= g11
+                mem32[g10 + 4] = g0:32
+                g0 = g1
+                g6 = g9
+                goto .gse1_mknext
+            else
+                g11 = mem64[sb + 360]
+                g11 += 1
+                mem64[sb + 360] = g11
+                movi @g11, 0xC0000000
+                g9 |= g11
+                mem32[g10 + 4] = g9:32
+            end
+        elseif g6 == 2 then
+            g11 = mem64[sb + 360]
+            g11 += 1
+            mem64[sb + 360] = g11
+            movi @g11, 0xC0000000
+            g9 |= g11
+            mem32[g10 + 4] = g9:32
+        end
+        goto .gse1_done
+        .gse1_mknext:
+        g2 = g0
+        g2 >>= 4
+        g1 = g0
+        g1 >>= 2
+        g1 &= 3
+        g1 += g2
+        g10 = g0
+        g10 &= 3
+        g10 += g2
+        g11 = g6
+        g11 >>= 4
+        g9 = g6
+        g9 >>= 2
+        g9 &= 3
+        g9 += g11
+        g6 &= 3
+        g6 += g11
+        g11 = mem64[sb + 24]
+        g1 <<= 2
+        g1 += g11
+        mem32[g1] = g9:32
+        g6 <<= 2
+        g6 += g11
+        mem32[g6] = g10:32
+        goto .gse1_done
+        .gse1_done:
+
+        // ---- edge 2 ----
+        g6 = mem64[sb + 272]
+        g11 = mem64[sb + 256]
+        if g6 <u g11 then
+            g0 = g6
+            g0 <<= 16
+            g0 |= g11
+            g0 += 1
+            g1 = g8
+            g1 <<= 4
+            g1 += 8
+            g2 = 0
+        else
+            g0 = g11
+            g0 <<= 16
+            g0 |= g6
+            g0 += 1
+            g1 = g8
+            g1 <<= 4
+            g1 += 2
+            g2 = 1
+        end
+        g9 = g0
+        g9 >>= 14
+        g6 = g0
+        g6 ~= g9
+        movi @g10, 0xBF58476D1CE4E5B9
+        g6 *= g10
+        g6 &= g3
+        g9 = g6
+        .gse2_probe:
+        g10 = g9
+        g10 <<= 3
+        g10 += g4
+        g11 = mem32[g10]
+        if g11 == 0 then
+            goto .gse2_new
+        end
+        if g11 ~= g0 then
+            goto .gse2_next
+        end
+        goto .gse2_exist
+        .gse2_next:
+        g9 += 1
+        g9 &= g3
+        goto .gse2_probe
+        .gse2_new:
+        mem32[g10] = g0:32
+        g6 = g2
+        g6 <<= 30
+        g6 |= g1
+        mem32[g10 + 4] = g6:32
+        g5 += 1
+        g11 = mem64[sb + 352]
+        g11 += 1
+        mem64[sb + 352] = g11
+        // decode lo=g2 hi=g6 from key g0
+        g1 = g0
+        g1 -= 1
+        g2 = g1
+        g2 >>= 16
+        g6 = g1
+        g6 <<= 48
+        g6 >>= 48
+        g9 = g2
+        .gse2_ulo:
+        g0 = g9
+        g0 <<= 2
+        g0 += g7
+        g1 = mem32[g0]
+        if g1 == 0 then
+            goto .gse2_ulo_dn
+        end
+        g1 -= 1
+        g10 = g1
+        g10 <<= 2
+        g10 += g7
+        g11 = mem32[g10]
+        if g11 == 0 then
+            g9 = g1
+            goto .gse2_ulo_dn
+        end
+        mem32[g0] = g11:32
+        g9 = g11
+        g9 -= 1
+        goto .gse2_ulo
+        .gse2_ulo_dn:
+        .gse2_uhi:
+        g0 = g6
+        g0 <<= 2
+        g0 += g7
+        g1 = mem32[g0]
+        if g1 == 0 then
+            goto .gse2_uhi_dn
+        end
+        g1 -= 1
+        g10 = g1
+        g10 <<= 2
+        g10 += g7
+        g11 = mem32[g10]
+        if g11 == 0 then
+            g6 = g1
+            goto .gse2_uhi_dn
+        end
+        mem32[g0] = g11:32
+        g6 = g11
+        g6 -= 1
+        goto .gse2_uhi
+        .gse2_uhi_dn:
+        if g9 == g6 then
+            goto .gse2_done
+        end
+        g0 = g6
+        g0 <<= 2
+        g0 += g7
+        g9 += 1
+        mem32[g0] = g9:32
+        g0 = mem64[sb + 72]
+        g0 -= 1
+        mem64[sb + 72] = g0
+        goto .gse2_done
+        .gse2_exist:
+        g11 = mem32[g10 + 4]
+        g6 = g11
+        g6 >>= 30
+        g9 = g11
+        g9 <<= 34
+        g9 >>= 34
+        if g6 == 0 then
+            g5 -= 1
+            if g2 == 1 then
+                movi @g11, 0x80000000
+                g0 = g9
+                g0 |= g11
+                mem32[g10 + 4] = g0:32
+                g0 = g9
+                g6 = g1
+                goto .gse2_mknext
+            else
+                g11 = mem64[sb + 360]
+                g11 += 1
+                mem64[sb + 360] = g11
+                movi @g11, 0xC0000000
+                g9 |= g11
+                mem32[g10 + 4] = g9:32
+            end
+        elseif g6 == 1 then
+            g5 -= 1
+            if g2 == 0 then
+                movi @g11, 0x80000000
+                g0 = g1
+                g0 |= g11
+                mem32[g10 + 4] = g0:32
+                g0 = g1
+                g6 = g9
+                goto .gse2_mknext
+            else
+                g11 = mem64[sb + 360]
+                g11 += 1
+                mem64[sb + 360] = g11
+                movi @g11, 0xC0000000
+                g9 |= g11
+                mem32[g10 + 4] = g9:32
+            end
+        elseif g6 == 2 then
+            g11 = mem64[sb + 360]
+            g11 += 1
+            mem64[sb + 360] = g11
+            movi @g11, 0xC0000000
+            g9 |= g11
+            mem32[g10 + 4] = g9:32
+        end
+        goto .gse2_done
+        .gse2_mknext:
+        g2 = g0
+        g2 >>= 4
+        g1 = g0
+        g1 >>= 2
+        g1 &= 3
+        g1 += g2
+        g10 = g0
+        g10 &= 3
+        g10 += g2
+        g11 = g6
+        g11 >>= 4
+        g9 = g6
+        g9 >>= 2
+        g9 &= 3
+        g9 += g11
+        g6 &= 3
+        g6 += g11
+        g11 = mem64[sb + 24]
+        g1 <<= 2
+        g1 += g11
+        mem32[g1] = g9:32
+        g6 <<= 2
+        g6 += g11
+        mem32[g6] = g10:32
+        goto .gse2_done
+        .gse2_done:
+
+        .gsi_tri_next:
+        if_arch x86_64
+            addsd xmm15, xmm9
+            xorpd xmm0, xmm0
+            movapd xmm1, xmm9
+            ucomisd xmm1, xmm0
+            seta al
+            movzx @g11:32, al
+        elseif_arch aarch64
+            fadd d29, d29, d20
+            fmov d21, xzr
+            fcmp d21, d20
+            cset @g11:32, mi
+        end
+        if g11 == 0 then
+            g11 = 1
+            mem64[sb + 104] = g11
+        end
+        .gsi_tri_adv:
+        g8 += 3
+        goto .gsi_tri_lp
+        .gsi_oob:
+        g11 = 1
+        mem64[sb + 104] = g11
+        goto .gsi_tri_adv
+        .gsi_tri_dn:
+        if_arch x86_64
+            movsd [@sb + 56], xmm14
+            movsd [@sb + 64], xmm15
+        elseif_arch aarch64
+            str d28, [@sb, #56]
+            str d29, [@sb, #64]
+        end
+        mem64[sb + 368] = g5
+        // ---- finalize volume/area/genus ----
+        g0 = mem64[sb + 56]
+        movi @g1, 0x4018000000000000
+        g2 = f64_div(g0, g1)
+        g3 = mem64[sb + 200]
+        mem64[g3 + 48] = g2
+        g0 = mem64[sb + 64]
+        movi @g1, 0x3FE0000000000000
+        g2 = f64_mul(g0, g1)
+        mem64[g3 + 56] = g2
+        g0 = mem64[sb + 352]
+        mem32[g3 + 72] = g0:32
+        g1 = mem64[sb + 360]
+        mem32[g3 + 76] = g1:32
+        g2 = mem64[sb + 368]
+        mem32[g3 + 80] = g2:32
+        g4 = mem64[sb + 72]
+        mem32[g3 + 84] = g4:32
+        g5 = mem64[sb + 40]
+        g5 -= g0
+        g6 = mem64[sb + 48]
+        g5 += g6
+        g6 = g4
+        g6 <<= 1
+        g6 -= g5
+        if g6 <s 0 then
+            g7 = 0
+            g7 -= g6
+            g7 >>= 1
+            g6 = 0
+            g6 -= g7
+        else
+            g6 >>= 1
+        end
+        mem32[g3 + 88] = g6:32
+        // ---- non-fan watertight checks ----
+        g7 = 0
+        g8 = mem64[sb + 48]
+        if g8 == 0 then
+            goto .gsi_wt_store
+        end
+        g8 = mem64[sb + 360]
+        if g8 ~= 0 then
+            goto .gsi_wt_store
+        end
+        g8 = mem64[sb + 368]
+        if g8 ~= 0 then
+            goto .gsi_wt_store
+        end
+        g8 = mem64[sb + 104]
+        if g8 ~= 0 then
+            goto .gsi_wt_store
+        end
+        g0 = mem64[g3 + 48]
+        g1 = mem64[g3 + 56]
+        movi @g8, 0x7FF0000000000000
+        g9 = g0
+        g9 &= g8
+        if g9 == g8 then
+            goto .gsi_wt_store
+        end
+        g9 = g1
+        g9 &= g8
+        if g9 == g8 then
+            goto .gsi_wt_store
+        end
+        g8 = 0
+        g9 = f64_cmp_lt(g8, g0)
+        if g9 == 0 then
+            goto .gsi_wt_store
+        end
+        g9 = f64_cmp_lt(g8, g1)
+        if g9 == 0 then
+            goto .gsi_wt_store
+        end
+        g0 = f64_sqrt(g1)
+        g4 = f64_mul(g0, g1)
+        g5 = mem64[g3 + 48]
+        g6 = f64_div(g5, g4)
+        movi @g8, 0x3E112E0BE826D695
+        g9 = f64_cmp_lt(g8, g6)
+        if g9 == 0 then
+            goto .gsi_wt_store
+        end
+        // ---- deferred corner fan check (next permutation cycles) ----
+        // ---- per-vertex fan coverage ----
+        // total visited corners across one fan cycle per used vertex
+        g0 = 0
+        g1 = mem64[sb + 160]
+        g2 = mem64[sb + 40]
+        g2 <<= 2
+        g2 += g1
+        g3 = mem64[sb + 24]
+        .gsi_fan_fill:
+        if g1 >=u g2 then
+            goto .gsi_fan_done
+        end
+        .gsi_ff0:
+        movi @g4, 0x8000000000000000
+        if g1 >=u g2 then
+            goto .gsi_ff0_dn
+        end
+        g4 = mem32[g1]
+        g1 += 4
+        if g4 == 0 then
+            goto .gsi_ff0
+        end
+        g4 -= 1
+        g5 = g4
+        .gsi_ff0_dn:
+        .gsi_ff1:
+        movi @g6, 0x8000000000000000
+        if g1 >=u g2 then
+            goto .gsi_ff1_dn
+        end
+        g6 = mem32[g1]
+        g1 += 4
+        if g6 == 0 then
+            goto .gsi_ff1
+        end
+        g6 -= 1
+        g7 = g6
+        .gsi_ff1_dn:
+        .gsi_ff2:
+        movi @g8, 0x8000000000000000
+        if g1 >=u g2 then
+            goto .gsi_ff2_dn
+        end
+        g8 = mem32[g1]
+        g1 += 4
+        if g8 == 0 then
+            goto .gsi_ff2
+        end
+        g8 -= 1
+        g9 = g8
+        .gsi_ff2_dn:
+        .gsi_ff3:
+        movi @g10, 0x8000000000000000
+        if g1 >=u g2 then
+            goto .gsi_ff3_dn
+        end
+        g10 = mem32[g1]
+        g1 += 4
+        if g10 == 0 then
+            goto .gsi_ff3
+        end
+        g10 -= 1
+        g11 = g10
+        .gsi_ff3_dn:
+        .gsi_fan_step:
+        if g4 <s 0 then
+            goto .gsi_fw1
+        end
+        g5 <<= 2
+        g5 += g3
+        g5 = mem32[g5]
+        g0 += 1
+        if g5 == g4 then
+            movi @g4, 0x8000000000000000
+        end
+        .gsi_fw1:
+        if g6 <s 0 then
+            goto .gsi_fw2
+        end
+        g7 <<= 2
+        g7 += g3
+        g7 = mem32[g7]
+        g0 += 1
+        if g7 == g6 then
+            movi @g6, 0x8000000000000000
+        end
+        .gsi_fw2:
+        if g8 <s 0 then
+            goto .gsi_fw3
+        end
+        g9 <<= 2
+        g9 += g3
+        g9 = mem32[g9]
+        g0 += 1
+        if g9 == g8 then
+            movi @g8, 0x8000000000000000
+        end
+        .gsi_fw3:
+        if g10 <s 0 then
+            goto .gsi_fc
+        end
+        g11 <<= 2
+        g11 += g3
+        g11 = mem32[g11]
+        g0 += 1
+        if g11 == g10 then
+            movi @g10, 0x8000000000000000
+        end
+        .gsi_fc:
+        if g4 <s 0 then
+            if g6 <s 0 then
+                if g8 <s 0 then
+                    if g10 <s 0 then
+                        goto .gsi_fan_fill
+                    end
+                end
+            end
+        end
+        goto .gsi_fan_step
+        .gsi_fan_done:
+        g4 = mem64[sb + 48]
+        g5 = g4
+        g5 <<= 1
+        g5 += g4
+        if g0 ~= g5 then
+            g7 = 0
+            goto .gsi_wt_store
+        end
+        g7 = 1
+        .gsi_wt_store:
+        g3 = mem64[sb + 200]
+        mem32[g3 + 92] = g7:32
+    ]=]
+    return REGI_OK
+end
+
+function fast_inv_core_large(mesh: *const u8, out_inv: *u8, mem_p: *u8, scratch_p: *const u64, extra: u64): i64
+    if extra ~= 0 then
+        return REGI_ERR_INVAL
+    end
+    asm portable (
+        in(g0 = mesh @ abi.arg0),
+        in(g1 = out_inv @ abi.arg1),
+        in(g2 = mem_p @ abi.arg2),
+        in(sb = scratch_p as u64 @ abi.arg3),
+        clobber(abi.volatile, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, flags)
+    ) [=[
+        let g3 @ abi.t0
+        let g4 @ abi.t1
+        let g5 @ abi.s0
+        let g6 @ abi.s1
+        let g7 @ abi.s2
+        let g8 @ abi.s3
+        let g9 @ abi.s4
+        let g10 @ abi.arg4
+        let g11 @ abi.arg5
+
+        // ---- cache mesh pointers & scratch state ----
+        g3 = mem64[g0 + 0]
+        mem64[sb + 208] = g3
+        g3 = mem64[g0 + 8]
+        mem64[sb + 216] = g3
+        g3 = mem64[g0 + 16]
+        mem64[sb + 224] = g3
+        g3 = mem64[g0 + 24]
+        mem64[sb + 168] = g3
+        g3 = mem64[g0 + 32]
+        mem64[sb + 176] = g3
+        g3 = mem64[g0 + 40]
+        mem64[sb + 184] = g3
+        mem64[sb + 192] = g2
+        mem64[sb + 200] = g1
+        g3 = 0
+        mem64[sb + 104] = g3
+
+        // ---- Pass 1: AABB (native FP min/max + exact zero-sign fixup) ----
+        g0 = mem64[sb + 208]
+        g1 = mem64[sb + 216]
+        g2 = mem64[sb + 224]
+        g6 = mem64[sb + 40]
+        g6 <<= 3
+        g3 = g0
+        g3 += g6
+        movi @g4, 0x7FF0000000000000
+        g5 = 0
+        g6 = 0
+        mem64[sb + 440] = g6
+        mem64[sb + 448] = g6
+        mem64[sb + 456] = g6
+        mem64[sb + 472] = g6
+        mem64[sb + 480] = g6
+        movi @g6, 0xFFFFFFFFFFFFFFFF
+        mem64[sb + 464] = g6
+        mem64[sb + 488] = g6
+        mem64[sb + 496] = g6
+        movi @g6, 0x7FF0000000000000
+        movi @g7, 0xFFF0000000000000
+        if_arch x86_64
+            movq xmm2, @g6
+            movq xmm3, @g7
+            movq xmm4, @g6
+            movq xmm5, @g7
+            movq xmm6, @g6
+            movq xmm7, @g7
+        elseif_arch aarch64
+            fmov d22, @g6
+            fmov d23, @g7
+            fmov d24, @g6
+            fmov d25, @g7
+            fmov d26, @g6
+            fmov d27, @g7
+        end
+        .fi_aa_lp:
+        if g0 >=u g3 then
+            goto .fi_aa_dn
+        end
+        g7 = mem64[g0]
+        g8 = mem64[g1]
+        g9 = mem64[g2]
+        if_arch x86_64
+            movq xmm0, @g7
+            minsd xmm0, xmm2
+            movapd xmm2, xmm0
+            movq xmm0, @g7
+            maxsd xmm0, xmm3
+            movapd xmm3, xmm0
+            movq xmm0, @g8
+            minsd xmm0, xmm4
+            movapd xmm4, xmm0
+            movq xmm0, @g8
+            maxsd xmm0, xmm5
+            movapd xmm5, xmm0
+            movq xmm0, @g9
+            minsd xmm0, xmm6
+            movapd xmm6, xmm0
+            movq xmm0, @g9
+            maxsd xmm0, xmm7
+            movapd xmm7, xmm0
+        elseif_arch aarch64
+            fmov d0, @g7
+            fminnm d22, d22, d0
+            fmaxnm d23, d23, d0
+            fmov d1, @g8
+            fminnm d24, d24, d1
+            fmaxnm d25, d25, d1
+            fmov d2, @g9
+            fminnm d26, d26, d2
+            fmaxnm d27, d27, d2
+        end
+        g10 = g7
+        g10 &= g4
+        if g10 == g4 then
+            g5 = 1
+        end
+        g10 = g8
+        g10 &= g4
+        if g10 == g4 then
+            g5 = 1
+        end
+        g10 = g9
+        g10 &= g4
+        if g10 == g4 then
+            g5 = 1
+        end
+        g10 = g7
+        g10 <<= 1
+        if g10 == 0 then
+            g10 = mem64[sb + 440]
+            g10 |= g7
+            mem64[sb + 440] = g10
+            g10 = mem64[sb + 488]
+            g10 &= g7
+            mem64[sb + 488] = g10
+        end
+        g10 = g8
+        g10 <<= 1
+        if g10 == 0 then
+            g10 = mem64[sb + 448]
+            g10 |= g8
+            mem64[sb + 448] = g10
+            g10 = mem64[sb + 496]
+            g10 &= g8
+            mem64[sb + 496] = g10
+        end
+        g10 = g9
+        g10 <<= 1
+        if g10 == 0 then
+            g10 = mem64[sb + 456]
+            g10 |= g9
+            mem64[sb + 456] = g10
+            g10 = mem64[sb + 464]
+            g10 &= g9
+            mem64[sb + 464] = g10
+        end
+        g0 += 8
+        g1 += 8
+        g2 += 8
+        goto .fi_aa_lp
+        .fi_aa_dn:
+        mem64[sb + 104] = g5
+        if_arch x86_64
+            movq @g6, xmm2
+            movq @g7, xmm3
+            movq @g8, xmm4
+            movq @g9, xmm5
+            movq @g10, xmm6
+            movq @g11, xmm7
+        elseif_arch aarch64
+            fmov @g6, d22
+            fmov @g7, d23
+            fmov @g8, d24
+            fmov @g9, d25
+            fmov @g10, d26
+            fmov @g11, d27
+        end
+        movi @g0, 0x8000000000000000
+        movi @g1, 0x7FFFFFFFFFFFFFFF
+        g2 = g6
+        g2 &= g1
+        if g2 == 0 then
+            g2 = mem64[sb + 440]
+            g2 &= g0
+            g3 = g6
+            g3 &= g1
+            g3 |= g2
+            g6 = g3
+        end
+        g2 = g7
+        g2 &= g1
+        if g2 == 0 then
+            g2 = mem64[sb + 488]
+            g2 &= g0
+            g3 = g7
+            g3 &= g1
+            g3 |= g2
+            g7 = g3
+        end
+        g2 = g8
+        g2 &= g1
+        if g2 == 0 then
+            g2 = mem64[sb + 448]
+            g2 &= g0
+            g3 = g8
+            g3 &= g1
+            g3 |= g2
+            g8 = g3
+        end
+        g2 = g9
+        g2 &= g1
+        if g2 == 0 then
+            g2 = mem64[sb + 496]
+            g2 &= g0
+            g3 = g9
+            g3 &= g1
+            g3 |= g2
+            g9 = g3
+        end
+        g2 = g10
+        g2 &= g1
+        if g2 == 0 then
+            g2 = mem64[sb + 456]
+            g2 &= g0
+            g3 = g10
+            g3 &= g1
+            g3 |= g2
+            g10 = g3
+        end
+        g2 = g11
+        g2 &= g1
+        if g2 == 0 then
+            g2 = mem64[sb + 464]
+            g2 &= g0
+            g3 = g11
+            g3 &= g1
+            g3 |= g2
+            g11 = g3
+        end
+        g0 = mem64[sb + 200]
+        mem64[g0 + 0] = g6
+        mem64[g0 + 8] = g8
+        mem64[g0 + 16] = g10
+        mem64[g0 + 24] = g7
+        mem64[g0 + 32] = g9
+        mem64[g0 + 40] = g11
+        g7 = g0
+
+        // ---- bbox center ----
+        g0 = mem64[sb + 104]
+        if g0 ~= 0 then
+            goto .fi_cz
+        end
+        movi @g6, 0x3FE0000000000000
+        g0 = mem64[g7 + 0]
+        g1 = mem64[g7 + 24]
+        g2 = f64_add(g0, g1)
+        g2 = f64_mul(g2, g6)
+        mem64[sb + 112] = g2
+        g0 = mem64[g7 + 8]
+        g1 = mem64[g7 + 32]
+        g2 = f64_add(g0, g1)
+        g2 = f64_mul(g2, g6)
+        mem64[sb + 120] = g2
+        g0 = mem64[g7 + 16]
+        g1 = mem64[g7 + 40]
+        g2 = f64_add(g0, g1)
+        g2 = f64_mul(g2, g6)
+        mem64[sb + 128] = g2
+        goto .fi_cd
+        .fi_cz:
+        g0 = 0
+        mem64[sb + 112] = g0
+        mem64[sb + 120] = g0
+        mem64[sb + 128] = g0
+        .fi_cd:
+
+        // ---- temp pointers ----
+        g1 = mem64[sb + 192]
+        g0 = mem64[sb + 8]
+        g0 += g1
+        mem64[sb + 136] = g0
+        g0 = mem64[sb + 16]
+        g0 += g1
+        mem64[sb + 144] = g0
+        g0 = mem64[sb + 32]
+        g0 += g1
+        mem64[sb + 160] = g0
+
+        // ---- state init ----
+        g0 = 0
+        mem64[sb + 72] = g0
+        mem64[sb + 88] = g0
+        mem64[sb + 96] = g0
+        mem64[sb + 248] = g0
+        mem64[sb + 352] = g0
+        mem64[sb + 360] = g0
+        mem64[sb + 368] = g0
+        g0 = mem64[sb + 40]
+        mem64[sb + 72] = g0
+        if_arch x86_64
+            xorpd xmm14, xmm14
+            xorpd xmm15, xmm15
+        elseif_arch aarch64
+            fmov d28, xzr
+            fmov d29, xzr
+        end
+
+
+        // ---- persistent loop registers: g3=mask g4=table g5=edges g7=uf g8=fi ----
+        g3 = mem64[sb + 0]
+        g4 = mem64[sb + 192]
+        g5 = mem64[sb + 136]
+        g7 = mem64[sb + 144]
+        g8 = 0
+        // ---- Pass 2: triangles ----
+        .fi_tri_lp:
+        g0 = mem64[sb + 48]
+        g1 = g0
+        g1 <<= 1
+        g0 += g1
+        if g8 >=u g0 then
+            goto .fi_tri_dn
+        end
+        g6 = mem64[sb + 248]
+        g0 = g6
+        g0 += 4
+        mem64[sb + 248] = g0
+        g0 = mem64[sb + 168]
+        g9 = mem32[g0 + g6]
+        g0 = mem64[sb + 176]
+        g10 = mem32[g0 + g6]
+        g0 = mem64[sb + 184]
+        g6 = mem32[g0 + g6]
+        mem64[sb + 256] = g9
+        mem64[sb + 264] = g10
+        mem64[sb + 272] = g6
+        g0 = mem64[sb + 40]
+        if g9 >=u g0 then
+            goto .fi_oob
+        end
+        if g10 >=u g0 then
+            goto .fi_oob
+        end
+        if g6 >=u g0 then
+            goto .fi_oob
+        end
+        if g9 == g10 then
+            g11 = 1
+            mem64[sb + 104] = g11
+        end
+        if g10 == g6 then
+            g11 = 1
+            mem64[sb + 104] = g11
+        end
+        if g6 == g9 then
+            g11 = 1
+            mem64[sb + 104] = g11
+        end
+        g0 = mem64[sb + 160]
+        g1 = mem64[sb + 88]
+        g2 = g9
+        g2 <<= 2
+        g2 += g0
+        g11 = mem32[g2]
+        if g11 == 0 then
+            g11 = g8
+            g11 += 1
+            mem32[g2] = g11:32
+            g1 += 1
+        end
+        g2 = g10
+        g2 <<= 2
+        g2 += g0
+        g11 = mem32[g2]
+        if g11 == 0 then
+            g11 = g8
+            g11 += 2
+            mem32[g2] = g11:32
+            g1 += 1
+        end
+        g2 = g6
+        g2 <<= 2
+        g2 += g0
+        g11 = mem32[g2]
+        if g11 == 0 then
+            g11 = g8
+            g11 += 3
+            mem32[g2] = g11:32
+            g1 += 1
+        end
+        mem64[sb + 88] = g1
+        g0 = mem64[sb + 208]
+        g1 = mem64[sb + 216]
+        g2 = mem64[sb + 224]
+
+        if_arch x86_64
+            movsd xmm0, [@g0 + @g9*8]
+            subsd xmm0, qword [@sb + 112]
+            movsd xmm3, [@g0 + @g10*8]
+            subsd xmm3, qword [@sb + 112]
+            movsd xmm6, [@g0 + @g6*8]
+            subsd xmm6, qword [@sb + 112]
+            movsd xmm1, [@g1 + @g9*8]
+            subsd xmm1, qword [@sb + 120]
+            movsd xmm4, [@g1 + @g10*8]
+            subsd xmm4, qword [@sb + 120]
+            movsd xmm7, [@g1 + @g6*8]
+            subsd xmm7, qword [@sb + 120]
+            movsd xmm2, [@g2 + @g9*8]
+            subsd xmm2, qword [@sb + 128]
+            movsd xmm5, [@g2 + @g10*8]
+            subsd xmm5, qword [@sb + 128]
+            movsd xmm8, [@g2 + @g6*8]
+            subsd xmm8, qword [@sb + 128]
+            movapd xmm10, xmm4
+            mulsd xmm10, xmm8
+            movapd xmm12, xmm5
+            mulsd xmm12, xmm7
+            subsd xmm10, xmm12
+            movapd xmm11, xmm5
+            mulsd xmm11, xmm6
+            movapd xmm12, xmm3
+            mulsd xmm12, xmm8
+            subsd xmm11, xmm12
+            movapd xmm12, xmm3
+            mulsd xmm12, xmm7
+            movapd xmm13, xmm4
+            mulsd xmm13, xmm6
+            subsd xmm12, xmm13
+            mulsd xmm10, xmm0
+            mulsd xmm11, xmm1
+            addsd xmm10, xmm11
+            mulsd xmm12, xmm2
+            addsd xmm10, xmm12
+            addsd xmm14, xmm10
+            subsd xmm6, xmm0
+            subsd xmm7, xmm1
+            subsd xmm8, xmm2
+            subsd xmm3, xmm0
+            subsd xmm4, xmm1
+            subsd xmm5, xmm2
+            movapd xmm9, xmm4
+            mulsd xmm9, xmm8
+            movapd xmm10, xmm5
+            mulsd xmm10, xmm7
+            subsd xmm9, xmm10
+            movapd xmm10, xmm3
+            mulsd xmm10, xmm8
+            mulsd xmm5, xmm6
+            subsd xmm5, xmm10
+            mulsd xmm3, xmm7
+            mulsd xmm4, xmm6
+            subsd xmm3, xmm4
+            mulsd xmm9, xmm9
+            mulsd xmm5, xmm5
+            addsd xmm9, xmm5
+            mulsd xmm3, xmm3
+            addsd xmm9, xmm3
+            sqrtsd xmm9, xmm9
+        elseif_arch aarch64
+            ldr d22, [@sb, #112]
+            ldr d0, [@g0, @g9, lsl #3]
+            fsub d0, d0, d22
+            ldr d3, [@g0, @g10, lsl #3]
+            fsub d3, d3, d22
+            ldr d6, [@g0, @g6, lsl #3]
+            fsub d6, d6, d22
+            ldr d22, [@sb, #120]
+            ldr d1, [@g1, @g9, lsl #3]
+            fsub d1, d1, d22
+            ldr d4, [@g1, @g10, lsl #3]
+            fsub d4, d4, d22
+            ldr d7, [@g1, @g6, lsl #3]
+            fsub d7, d7, d22
+            ldr d22, [@sb, #128]
+            ldr d2, [@g2, @g9, lsl #3]
+            fsub d2, d2, d22
+            ldr d5, [@g2, @g10, lsl #3]
+            fsub d5, d5, d22
+            ldr d16, [@g2, @g6, lsl #3]
+            fsub d16, d16, d22
+            fmul d17, d4, d16
+            fmul d20, d5, d7
+            fsub d17, d17, d20
+            fmul d18, d5, d6
+            fmul d20, d3, d16
+            fsub d18, d18, d20
+            fmul d19, d3, d7
+            fmul d20, d4, d6
+            fsub d19, d19, d20
+            fmul d20, d0, d17
+            fmul d21, d1, d18
+            fadd d20, d20, d21
+            fmul d21, d2, d19
+            fadd d20, d20, d21
+            fadd d28, d28, d20
+            fsub d6, d6, d0
+            fsub d7, d7, d1
+            fsub d16, d16, d2
+            fsub d3, d3, d0
+            fsub d4, d4, d1
+            fsub d5, d5, d2
+            fmul d17, d4, d16
+            fmul d20, d5, d7
+            fsub d17, d17, d20
+            fmul d18, d5, d6
+            fmul d20, d3, d16
+            fsub d18, d18, d20
+            fmul d19, d3, d7
+            fmul d20, d4, d6
+            fsub d19, d19, d20
+            fmul d20, d17, d17
+            fmul d21, d18, d18
+            fadd d20, d20, d21
+            fmul d21, d19, d19
+            fadd d20, d20, d21
+            fsqrt d20, d20
+        end
+
+        // ---- edge 0 ----
+        g6 = mem64[sb + 256]
+        g11 = mem64[sb + 264]
+        if g6 <u g11 then
+            g0 = g6
+            g0 <<= 32
+            g0 |= g11
+            g0 += 1
+            g1 = g8
+            g1 <<= 4
+            g1 += 1
+            g2 = 0
+        else
+            g0 = g11
+            g0 <<= 32
+            g0 |= g6
+            g0 += 1
+            g1 = g8
+            g1 <<= 4
+            g1 += 4
+            g2 = 1
+        end
+        g9 = g0
+        g9 >>= 30
+        g6 = g0
+        g6 ~= g9
+        movi @g10, 0xBF58476D1CE4E5B9
+        g6 *= g10
+        g6 &= g3
+        g9 = g6
+        .fe0_probe:
+        g10 = g9
+        g10 <<= 2
+        g10 += g4
+        g11 = mem32[g10]
+        if g11 == 0 then
+            goto .fe0_new
+        end
+        g10 = g11
+        g10 -= 1
+        g10 <<= 4
+        g10 += g5
+        g11 = mem64[g10]
+        if g11 ~= g0 then
+            goto .fe0_next
+        end
+        goto .fe0_exist
+        .fe0_next:
+        g9 += 1
+        g9 &= g3
+        goto .fe0_probe
+        .fe0_new:
+        g10 = g9
+        g10 <<= 2
+        g10 += g4
+        g11 = mem64[sb + 96]
+        g11 += 1
+        mem32[g10] = g11:32
+        mem64[sb + 96] = g11
+        g10 = g11
+        g10 -= 1
+        g10 <<= 4
+        g10 += g5
+        mem64[g10 + 0] = g0
+        g6 = g2
+        g6 <<= 62
+        g6 |= g1
+        mem64[g10 + 8] = g6
+        g10 = mem64[sb + 352]
+        g10 += 1
+        mem64[sb + 352] = g10
+        g10 = mem64[sb + 368]
+        g10 += 1
+        mem64[sb + 368] = g10
+        // decode lo=g2 hi=g6 from key g0
+        g1 = g0
+        g1 -= 1
+        g2 = g1
+        g2 >>= 32
+        g6 = g1
+        g6 <<= 32
+        g6 >>= 32
+        g9 = g2
+        .fe0_ulo:
+        g0 = g9
+        g0 <<= 2
+        g0 += g7
+        g1 = mem32[g0]
+        if g1 == 0 then
+            goto .fe0_ulo_dn
+        end
+        g1 -= 1
+        g10 = g1
+        g10 <<= 2
+        g10 += g7
+        g11 = mem32[g10]
+        if g11 == 0 then
+            g9 = g1
+            goto .fe0_ulo_dn
+        end
+        mem32[g0] = g11:32
+        g9 = g11
+        g9 -= 1
+        goto .fe0_ulo
+        .fe0_ulo_dn:
+        .fe0_uhi:
+        g0 = g6
+        g0 <<= 2
+        g0 += g7
+        g1 = mem32[g0]
+        if g1 == 0 then
+            goto .fe0_uhi_dn
+        end
+        g1 -= 1
+        g10 = g1
+        g10 <<= 2
+        g10 += g7
+        g11 = mem32[g10]
+        if g11 == 0 then
+            g6 = g1
+            goto .fe0_uhi_dn
+        end
+        mem32[g0] = g11:32
+        g6 = g11
+        g6 -= 1
+        goto .fe0_uhi
+        .fe0_uhi_dn:
+        if g9 == g6 then
+            goto .fe0_done
+        end
+        g0 = g6
+        g0 <<= 2
+        g0 += g7
+        g9 += 1
+        mem32[g0] = g9:32
+        g0 = mem64[sb + 72]
+        g0 -= 1
+        mem64[sb + 72] = g0
+        goto .fe0_done
+        .fe0_exist:
+        g11 = mem64[g10 + 8]
+        g6 = g11
+        g6 >>= 62
+        g9 = g11
+        g9 <<= 2
+        g9 >>= 2
+        if g6 == 0 then
+            g11 = mem64[sb + 368]
+            g11 -= 1
+            mem64[sb + 368] = g11
+            if g2 == 1 then
+                movi @g11, 0x8000000000000000
+                g0 = g9
+                g0 |= g11
+                mem64[g10 + 8] = g0
+                g0 = g9
+                g6 = g1
+                goto .fe0_mknext
+            else
+                g11 = mem64[sb + 360]
+                g11 += 1
+                mem64[sb + 360] = g11
+                movi @g11, 0xC000000000000000
+                g9 |= g11
+                mem64[g10 + 8] = g9
+            end
+        elseif g6 == 1 then
+            g11 = mem64[sb + 368]
+            g11 -= 1
+            mem64[sb + 368] = g11
+            if g2 == 0 then
+                movi @g11, 0x8000000000000000
+                g0 = g1
+                g0 |= g11
+                mem64[g10 + 8] = g0
+                g0 = g1
+                g6 = g9
+                goto .fe0_mknext
+            else
+                g11 = mem64[sb + 360]
+                g11 += 1
+                mem64[sb + 360] = g11
+                movi @g11, 0xC000000000000000
+                g9 |= g11
+                mem64[g10 + 8] = g9
+            end
+        elseif g6 == 2 then
+            g11 = mem64[sb + 360]
+            g11 += 1
+            mem64[sb + 360] = g11
+            movi @g11, 0xC000000000000000
+            g9 |= g11
+            mem64[g10 + 8] = g9
+        end
+        goto .fe0_done
+        .fe0_mknext:
+        g2 = g0
+        g2 >>= 4
+        g1 = g0
+        g1 >>= 2
+        g1 &= 3
+        g1 += g2
+        g10 = g0
+        g10 &= 3
+        g10 += g2
+        g11 = g6
+        g11 >>= 4
+        g9 = g6
+        g9 >>= 2
+        g9 &= 3
+        g9 += g11
+        g6 &= 3
+        g6 += g11
+        g11 = mem64[sb + 24]
+        g1 <<= 2
+        g1 += g11
+        mem32[g1] = g9:32
+        g6 <<= 2
+        g6 += g11
+        mem32[g6] = g10:32
+        goto .fe0_done
+        .fe0_done:
+
+        // ---- edge 1 ----
+        g6 = mem64[sb + 264]
+        g11 = mem64[sb + 272]
+        if g6 <u g11 then
+            g0 = g6
+            g0 <<= 32
+            g0 |= g11
+            g0 += 1
+            g1 = g8
+            g1 <<= 4
+            g1 += 6
+            g2 = 0
+        else
+            g0 = g11
+            g0 <<= 32
+            g0 |= g6
+            g0 += 1
+            g1 = g8
+            g1 <<= 4
+            g1 += 9
+            g2 = 1
+        end
+        g9 = g0
+        g9 >>= 30
+        g6 = g0
+        g6 ~= g9
+        movi @g10, 0xBF58476D1CE4E5B9
+        g6 *= g10
+        g6 &= g3
+        g9 = g6
+        .fe1_probe:
+        g10 = g9
+        g10 <<= 2
+        g10 += g4
+        g11 = mem32[g10]
+        if g11 == 0 then
+            goto .fe1_new
+        end
+        g10 = g11
+        g10 -= 1
+        g10 <<= 4
+        g10 += g5
+        g11 = mem64[g10]
+        if g11 ~= g0 then
+            goto .fe1_next
+        end
+        goto .fe1_exist
+        .fe1_next:
+        g9 += 1
+        g9 &= g3
+        goto .fe1_probe
+        .fe1_new:
+        g10 = g9
+        g10 <<= 2
+        g10 += g4
+        g11 = mem64[sb + 96]
+        g11 += 1
+        mem32[g10] = g11:32
+        mem64[sb + 96] = g11
+        g10 = g11
+        g10 -= 1
+        g10 <<= 4
+        g10 += g5
+        mem64[g10 + 0] = g0
+        g6 = g2
+        g6 <<= 62
+        g6 |= g1
+        mem64[g10 + 8] = g6
+        g10 = mem64[sb + 352]
+        g10 += 1
+        mem64[sb + 352] = g10
+        g10 = mem64[sb + 368]
+        g10 += 1
+        mem64[sb + 368] = g10
+        // decode lo=g2 hi=g6 from key g0
+        g1 = g0
+        g1 -= 1
+        g2 = g1
+        g2 >>= 32
+        g6 = g1
+        g6 <<= 32
+        g6 >>= 32
+        g9 = g2
+        .fe1_ulo:
+        g0 = g9
+        g0 <<= 2
+        g0 += g7
+        g1 = mem32[g0]
+        if g1 == 0 then
+            goto .fe1_ulo_dn
+        end
+        g1 -= 1
+        g10 = g1
+        g10 <<= 2
+        g10 += g7
+        g11 = mem32[g10]
+        if g11 == 0 then
+            g9 = g1
+            goto .fe1_ulo_dn
+        end
+        mem32[g0] = g11:32
+        g9 = g11
+        g9 -= 1
+        goto .fe1_ulo
+        .fe1_ulo_dn:
+        .fe1_uhi:
+        g0 = g6
+        g0 <<= 2
+        g0 += g7
+        g1 = mem32[g0]
+        if g1 == 0 then
+            goto .fe1_uhi_dn
+        end
+        g1 -= 1
+        g10 = g1
+        g10 <<= 2
+        g10 += g7
+        g11 = mem32[g10]
+        if g11 == 0 then
+            g6 = g1
+            goto .fe1_uhi_dn
+        end
+        mem32[g0] = g11:32
+        g6 = g11
+        g6 -= 1
+        goto .fe1_uhi
+        .fe1_uhi_dn:
+        if g9 == g6 then
+            goto .fe1_done
+        end
+        g0 = g6
+        g0 <<= 2
+        g0 += g7
+        g9 += 1
+        mem32[g0] = g9:32
+        g0 = mem64[sb + 72]
+        g0 -= 1
+        mem64[sb + 72] = g0
+        goto .fe1_done
+        .fe1_exist:
+        g11 = mem64[g10 + 8]
+        g6 = g11
+        g6 >>= 62
+        g9 = g11
+        g9 <<= 2
+        g9 >>= 2
+        if g6 == 0 then
+            g11 = mem64[sb + 368]
+            g11 -= 1
+            mem64[sb + 368] = g11
+            if g2 == 1 then
+                movi @g11, 0x8000000000000000
+                g0 = g9
+                g0 |= g11
+                mem64[g10 + 8] = g0
+                g0 = g9
+                g6 = g1
+                goto .fe1_mknext
+            else
+                g11 = mem64[sb + 360]
+                g11 += 1
+                mem64[sb + 360] = g11
+                movi @g11, 0xC000000000000000
+                g9 |= g11
+                mem64[g10 + 8] = g9
+            end
+        elseif g6 == 1 then
+            g11 = mem64[sb + 368]
+            g11 -= 1
+            mem64[sb + 368] = g11
+            if g2 == 0 then
+                movi @g11, 0x8000000000000000
+                g0 = g1
+                g0 |= g11
+                mem64[g10 + 8] = g0
+                g0 = g1
+                g6 = g9
+                goto .fe1_mknext
+            else
+                g11 = mem64[sb + 360]
+                g11 += 1
+                mem64[sb + 360] = g11
+                movi @g11, 0xC000000000000000
+                g9 |= g11
+                mem64[g10 + 8] = g9
+            end
+        elseif g6 == 2 then
+            g11 = mem64[sb + 360]
+            g11 += 1
+            mem64[sb + 360] = g11
+            movi @g11, 0xC000000000000000
+            g9 |= g11
+            mem64[g10 + 8] = g9
+        end
+        goto .fe1_done
+        .fe1_mknext:
+        g2 = g0
+        g2 >>= 4
+        g1 = g0
+        g1 >>= 2
+        g1 &= 3
+        g1 += g2
+        g10 = g0
+        g10 &= 3
+        g10 += g2
+        g11 = g6
+        g11 >>= 4
+        g9 = g6
+        g9 >>= 2
+        g9 &= 3
+        g9 += g11
+        g6 &= 3
+        g6 += g11
+        g11 = mem64[sb + 24]
+        g1 <<= 2
+        g1 += g11
+        mem32[g1] = g9:32
+        g6 <<= 2
+        g6 += g11
+        mem32[g6] = g10:32
+        goto .fe1_done
+        .fe1_done:
+
+        // ---- edge 2 ----
+        g6 = mem64[sb + 272]
+        g11 = mem64[sb + 256]
+        if g6 <u g11 then
+            g0 = g6
+            g0 <<= 32
+            g0 |= g11
+            g0 += 1
+            g1 = g8
+            g1 <<= 4
+            g1 += 8
+            g2 = 0
+        else
+            g0 = g11
+            g0 <<= 32
+            g0 |= g6
+            g0 += 1
+            g1 = g8
+            g1 <<= 4
+            g1 += 2
+            g2 = 1
+        end
+        g9 = g0
+        g9 >>= 30
+        g6 = g0
+        g6 ~= g9
+        movi @g10, 0xBF58476D1CE4E5B9
+        g6 *= g10
+        g6 &= g3
+        g9 = g6
+        .fe2_probe:
+        g10 = g9
+        g10 <<= 2
+        g10 += g4
+        g11 = mem32[g10]
+        if g11 == 0 then
+            goto .fe2_new
+        end
+        g10 = g11
+        g10 -= 1
+        g10 <<= 4
+        g10 += g5
+        g11 = mem64[g10]
+        if g11 ~= g0 then
+            goto .fe2_next
+        end
+        goto .fe2_exist
+        .fe2_next:
+        g9 += 1
+        g9 &= g3
+        goto .fe2_probe
+        .fe2_new:
+        g10 = g9
+        g10 <<= 2
+        g10 += g4
+        g11 = mem64[sb + 96]
+        g11 += 1
+        mem32[g10] = g11:32
+        mem64[sb + 96] = g11
+        g10 = g11
+        g10 -= 1
+        g10 <<= 4
+        g10 += g5
+        mem64[g10 + 0] = g0
+        g6 = g2
+        g6 <<= 62
+        g6 |= g1
+        mem64[g10 + 8] = g6
+        g10 = mem64[sb + 352]
+        g10 += 1
+        mem64[sb + 352] = g10
+        g10 = mem64[sb + 368]
+        g10 += 1
+        mem64[sb + 368] = g10
+        // decode lo=g2 hi=g6 from key g0
+        g1 = g0
+        g1 -= 1
+        g2 = g1
+        g2 >>= 32
+        g6 = g1
+        g6 <<= 32
+        g6 >>= 32
+        g9 = g2
+        .fe2_ulo:
+        g0 = g9
+        g0 <<= 2
+        g0 += g7
+        g1 = mem32[g0]
+        if g1 == 0 then
+            goto .fe2_ulo_dn
+        end
+        g1 -= 1
+        g10 = g1
+        g10 <<= 2
+        g10 += g7
+        g11 = mem32[g10]
+        if g11 == 0 then
+            g9 = g1
+            goto .fe2_ulo_dn
+        end
+        mem32[g0] = g11:32
+        g9 = g11
+        g9 -= 1
+        goto .fe2_ulo
+        .fe2_ulo_dn:
+        .fe2_uhi:
+        g0 = g6
+        g0 <<= 2
+        g0 += g7
+        g1 = mem32[g0]
+        if g1 == 0 then
+            goto .fe2_uhi_dn
+        end
+        g1 -= 1
+        g10 = g1
+        g10 <<= 2
+        g10 += g7
+        g11 = mem32[g10]
+        if g11 == 0 then
+            g6 = g1
+            goto .fe2_uhi_dn
+        end
+        mem32[g0] = g11:32
+        g6 = g11
+        g6 -= 1
+        goto .fe2_uhi
+        .fe2_uhi_dn:
+        if g9 == g6 then
+            goto .fe2_done
+        end
+        g0 = g6
+        g0 <<= 2
+        g0 += g7
+        g9 += 1
+        mem32[g0] = g9:32
+        g0 = mem64[sb + 72]
+        g0 -= 1
+        mem64[sb + 72] = g0
+        goto .fe2_done
+        .fe2_exist:
+        g11 = mem64[g10 + 8]
+        g6 = g11
+        g6 >>= 62
+        g9 = g11
+        g9 <<= 2
+        g9 >>= 2
+        if g6 == 0 then
+            g11 = mem64[sb + 368]
+            g11 -= 1
+            mem64[sb + 368] = g11
+            if g2 == 1 then
+                movi @g11, 0x8000000000000000
+                g0 = g9
+                g0 |= g11
+                mem64[g10 + 8] = g0
+                g0 = g9
+                g6 = g1
+                goto .fe2_mknext
+            else
+                g11 = mem64[sb + 360]
+                g11 += 1
+                mem64[sb + 360] = g11
+                movi @g11, 0xC000000000000000
+                g9 |= g11
+                mem64[g10 + 8] = g9
+            end
+        elseif g6 == 1 then
+            g11 = mem64[sb + 368]
+            g11 -= 1
+            mem64[sb + 368] = g11
+            if g2 == 0 then
+                movi @g11, 0x8000000000000000
+                g0 = g1
+                g0 |= g11
+                mem64[g10 + 8] = g0
+                g0 = g1
+                g6 = g9
+                goto .fe2_mknext
+            else
+                g11 = mem64[sb + 360]
+                g11 += 1
+                mem64[sb + 360] = g11
+                movi @g11, 0xC000000000000000
+                g9 |= g11
+                mem64[g10 + 8] = g9
+            end
+        elseif g6 == 2 then
+            g11 = mem64[sb + 360]
+            g11 += 1
+            mem64[sb + 360] = g11
+            movi @g11, 0xC000000000000000
+            g9 |= g11
+            mem64[g10 + 8] = g9
+        end
+        goto .fe2_done
+        .fe2_mknext:
+        g2 = g0
+        g2 >>= 4
+        g1 = g0
+        g1 >>= 2
+        g1 &= 3
+        g1 += g2
+        g10 = g0
+        g10 &= 3
+        g10 += g2
+        g11 = g6
+        g11 >>= 4
+        g9 = g6
+        g9 >>= 2
+        g9 &= 3
+        g9 += g11
+        g6 &= 3
+        g6 += g11
+        g11 = mem64[sb + 24]
+        g1 <<= 2
+        g1 += g11
+        mem32[g1] = g9:32
+        g6 <<= 2
+        g6 += g11
+        mem32[g6] = g10:32
+        goto .fe2_done
+        .fe2_done:
+
+        .fi_tri_next:
+        if_arch x86_64
+            addsd xmm15, xmm9
+            xorpd xmm0, xmm0
+            movapd xmm1, xmm9
+            ucomisd xmm1, xmm0
+            seta al
+            movzx @g11:32, al
+        elseif_arch aarch64
+            fadd d29, d29, d20
+            fmov d21, xzr
+            fcmp d21, d20
+            cset @g11:32, mi
+        end
+        if g11 == 0 then
+            g11 = 1
+            mem64[sb + 104] = g11
+        end
+        .fi_tri_adv:
+        g8 += 3
+        goto .fi_tri_lp
+        .fi_oob:
+        g11 = 1
+        mem64[sb + 104] = g11
+        goto .fi_tri_adv
+        .fi_tri_dn:
+        if_arch x86_64
+            movsd [@sb + 56], xmm14
+            movsd [@sb + 64], xmm15
+        elseif_arch aarch64
+            str d28, [@sb, #56]
+            str d29, [@sb, #64]
+        end
+        // ---- finalize volume/area/genus ----
+        g0 = mem64[sb + 56]
+        movi @g1, 0x4018000000000000
+        g2 = f64_div(g0, g1)
+        g3 = mem64[sb + 200]
+        mem64[g3 + 48] = g2
+        g0 = mem64[sb + 64]
+        movi @g1, 0x3FE0000000000000
+        g2 = f64_mul(g0, g1)
+        mem64[g3 + 56] = g2
+        g0 = mem64[sb + 352]
+        mem32[g3 + 72] = g0:32
+        g1 = mem64[sb + 360]
+        mem32[g3 + 76] = g1:32
+        g2 = mem64[sb + 368]
+        mem32[g3 + 80] = g2:32
+        g4 = mem64[sb + 72]
+        mem32[g3 + 84] = g4:32
+        g5 = mem64[sb + 40]
+        g5 -= g0
+        g6 = mem64[sb + 48]
+        g5 += g6
+        g6 = g4
+        g6 <<= 1
+        g6 -= g5
+        if g6 <s 0 then
+            g7 = 0
+            g7 -= g6
+            g7 >>= 1
+            g6 = 0
+            g6 -= g7
+        else
+            g6 >>= 1
+        end
+        mem32[g3 + 88] = g6:32
+        // ---- non-fan watertight checks ----
+        g7 = 0
+        g8 = mem64[sb + 48]
+        if g8 == 0 then
+            goto .fi_wt_store
+        end
+        g8 = mem64[sb + 360]
+        if g8 ~= 0 then
+            goto .fi_wt_store
+        end
+        g8 = mem64[sb + 368]
+        if g8 ~= 0 then
+            goto .fi_wt_store
+        end
+        g8 = mem64[sb + 104]
+        if g8 ~= 0 then
+            goto .fi_wt_store
+        end
+        g0 = mem64[g3 + 48]
+        g1 = mem64[g3 + 56]
+        movi @g8, 0x7FF0000000000000
+        g9 = g0
+        g9 &= g8
+        if g9 == g8 then
+            goto .fi_wt_store
+        end
+        g9 = g1
+        g9 &= g8
+        if g9 == g8 then
+            goto .fi_wt_store
+        end
+        g8 = 0
+        g9 = f64_cmp_lt(g8, g0)
+        if g9 == 0 then
+            goto .fi_wt_store
+        end
+        g9 = f64_cmp_lt(g8, g1)
+        if g9 == 0 then
+            goto .fi_wt_store
+        end
+        g0 = f64_sqrt(g1)
+        g4 = f64_mul(g0, g1)
+        g5 = mem64[g3 + 48]
+        g6 = f64_div(g5, g4)
+        movi @g8, 0x3E112E0BE826D695
+        g9 = f64_cmp_lt(g8, g6)
+        if g9 == 0 then
+            goto .fi_wt_store
+        end
+        // ---- deferred corner fan check (next permutation cycles) ----
+        // ---- per-vertex fan coverage ----
+        // total visited corners across one fan cycle per used vertex
+        g0 = 0
+        g1 = 0
+        g2 = mem64[sb + 40]
+        g3 = mem64[sb + 160]
+        g4 = mem64[sb + 24]
+        .fi_fan_fill:
+        if g1 >=u g2 then
+            goto .fi_fan_done
+        end
+        movi @g5, 0x8000000000000000
+        .fi_ff0:
+        if g1 >=u g2 then
+            goto .fi_ff0_dn
+        end
+        g11 = g1
+        g11 <<= 2
+        g11 += g3
+        g11 = mem32[g11]
+        g1 += 1
+        if g11 == 0 then
+            goto .fi_ff0
+        end
+        g5 = g11
+        g5 -= 1
+        g6 = g5
+        .fi_ff0_dn:
+        movi @g7, 0x8000000000000000
+        .fi_ff1:
+        if g1 >=u g2 then
+            goto .fi_ff1_dn
+        end
+        g11 = g1
+        g11 <<= 2
+        g11 += g3
+        g11 = mem32[g11]
+        g1 += 1
+        if g11 == 0 then
+            goto .fi_ff1
+        end
+        g7 = g11
+        g7 -= 1
+        g8 = g7
+        .fi_ff1_dn:
+        movi @g9, 0x8000000000000000
+        .fi_ff2:
+        if g1 >=u g2 then
+            goto .fi_ff2_dn
+        end
+        g11 = g1
+        g11 <<= 2
+        g11 += g3
+        g11 = mem32[g11]
+        g1 += 1
+        if g11 == 0 then
+            goto .fi_ff2
+        end
+        g9 = g11
+        g9 -= 1
+        g10 = g9
+        .fi_ff2_dn:
+        g11 = g5
+        g11 &= g7
+        g11 &= g9
+        g11 >>= 63
+        if g11 ~= 0 then
+            goto .fi_fan_done
+        end
+        .fi_fan_step:
+        g11 = g5
+        g11 >>= 63
+        if g11 ~= 0 then
+            goto .fi_fw1
+        end
+        g11 = g6
+        g11 <<= 2
+        g11 += g4
+        g6 = mem32[g11]
+        g0 += 1
+        if g6 == g5 then
+            movi @g11, 0x8000000000000000
+            g5 = g11
+        end
+        .fi_fw1:
+        g11 = g7
+        g11 >>= 63
+        if g11 ~= 0 then
+            goto .fi_fw2
+        end
+        g11 = g8
+        g11 <<= 2
+        g11 += g4
+        g8 = mem32[g11]
+        g0 += 1
+        if g8 == g7 then
+            movi @g11, 0x8000000000000000
+            g7 = g11
+        end
+        .fi_fw2:
+        g11 = g9
+        g11 >>= 63
+        if g11 ~= 0 then
+            goto .fi_fc
+        end
+        g11 = g10
+        g11 <<= 2
+        g11 += g4
+        g10 = mem32[g11]
+        g0 += 1
+        if g10 == g9 then
+            movi @g11, 0x8000000000000000
+            g9 = g11
+        end
+        .fi_fc:
+        g11 = g5
+        g11 &= g7
+        g11 &= g9
+        g11 >>= 63
+        if g11 == 0 then
+            goto .fi_fan_step
+        end
+        goto .fi_fan_fill
+        .fi_fan_done:
+        g4 = mem64[sb + 48]
+        g5 = g4
+        g5 <<= 1
+        g5 += g4
+        if g0 ~= g5 then
+            g7 = 0
+            goto .fi_wt_store
+        end
+        g7 = 1
+        .fi_wt_store:
+        g3 = mem64[sb + 200]
+        mem32[g3 + 92] = g7:32
+    ]=]
+    return REGI_OK
+end
+
+export function fast_compute_invariants(mesh: *const u8, out_inv: *u8): i64
+    if (mesh as usize) == 0 or (out_inv as usize) == 0 then
+        return REGI_ERR_INVAL
+    end
+    local m: *const RegiEditMesh = mesh as *const RegiEditMesh
+    local inv: *MeshInvariantsOut = out_inv as *MeshInvariantsOut
+    smem.zero(out_inv, sizeof(MeshInvariantsOut))
+
+    local vc: u32 = m.vert_count
+    local tc: u32 = m.tri_count
+    inv.v_count = vc
+    inv.f_count = tc
+    if vc == 0 then
+        return REGI_OK
+    end
+    if (tc as u64) * 3 > 0xFFFFFFFE then
+        return REGI_ERR_OOM
+    end
+
+    local ht_cap: u64 = 16
+    local need_cap: u64 = (tc as u64) * 6
+    while ht_cap < need_cap do
+        ht_cap <<= 1
+    end
+    local mask: u64 = ht_cap - 1
+    local n_verts: usize = vc as usize
+    local n_tris: usize = tc as usize
+    local n_corners: usize = n_tris * 3
+    local small: bool = vc <= 65535 and (tc as u64) < 0x1000000
+    local off_uf: usize = 0
+    local off_used: usize = 0
+    local off_next: usize = 0
+    local off_edges: usize = 0
+    local total: usize = 0
+    if small then
+        off_uf = (((ht_cap as usize) * 8) + 7) & (~(7 as usize))
+        off_used = off_uf + n_verts * 4
+        off_next = off_used + n_verts * 4
+        off_edges = off_next
+        total = page_align(off_next + n_corners * 4)
+    else
+        off_uf = (((ht_cap as usize) * 4) + 7) & (~(7 as usize))
+        off_used = off_uf + n_verts * 4
+        off_next = off_used + n_verts * 4
+        off_edges = (((off_next + n_corners * 4) + 7) & (~(7 as usize)))
+        total = page_align(off_edges + n_corners * sizeof(FastEdgeRec))
+    end
+    local alloc_sz: usize = total + 4194304
+    local raw_p: *u8 = vm.alloc_rw(alloc_sz)
+    if (raw_p as usize) == 0 then
+        return REGI_ERR_OOM
+    end
+    defer do
+        vm.free(raw_p, alloc_sz)
+    end
+    local aligned_u: usize = ((raw_p as usize) + 2097151) & (~(2097151 as usize))
+    local mem_p: *u8 = aligned_u as *u8
+    asm portable (
+        in(mp = mem_p @ abi.t0),
+        in(sz = ((total + 2097151) & (~(2097151 as usize))) @ abi.t1),
+        clobber(abi.volatile, flags)
+    ) [=[
+        if_abi linux
+            if_arch x86_64
+                mov rdi, @mp
+                mov rsi, @sz
+                mov edx, 14
+                mov eax, 28
+                syscall
+            elseif_arch aarch64
+                mov x0, @mp
+                mov x1, @sz
+                mov x2, #14
+                mov x8, #233
+                svc #0
+            end
+        end
+    ]=]
+
+    local scratch: [64]u64
+    scratch[0] = mask
+    scratch[1] = off_edges as u64
+    scratch[2] = off_uf as u64
+    scratch[3] = (aligned_u + off_next) as u64
+    scratch[4] = off_used as u64
+    scratch[5] = vc as u64
+    scratch[6] = tc as u64
+
+    local _rc: i64 = 0
+    if small then
+        _rc = fast_inv_core_small(mesh, out_inv, mem_p, &scratch[0], 0)
+    else
+        _rc = fast_inv_core_large(mesh, out_inv, mem_p, &scratch[0], 0)
+    end
+    return REGI_OK
+end
+
+// ============================================================================
 // 1. make_terrain — Watertight Closed Solid Heightfield (z >= 0, flat bottom)
 // ============================================================================
+
+// Fast deterministic 2D gradient FBM (4 lattice corners per octave, zero calls)
+function terrain_fbm2(nx: f64, ny: f64, seed: u64, octs: u32, ridged: u32, grad: *const f64): f64
+    local px: f64 = nx
+    local py: f64 = ny
+    local amp: f64 = 1.0
+    local nsum: f64 = 0.0
+    local norm: f64 = 0.0
+    local seed_mix: u64 = seed * 0x9E3779B97F4A7C15
+    for o in 0 ..< octs do
+        local ix: i64 = px as i64
+        local ixf: f64 = ix as f64
+        if ixf > px then
+            ix -= 1
+            ixf -= 1.0
+        end
+        local iy: i64 = py as i64
+        local iyf: f64 = iy as f64
+        if iyf > py then
+            iy -= 1
+            iyf -= 1.0
+        end
+        local fx: f64 = px - ixf
+        local fy: f64 = py - iyf
+        local ux: f64 = fx * fx * fx * (fx * (fx * 6.0 - 15.0) + 10.0)
+        local uy: f64 = fy * fy * fy * (fy * (fy * 6.0 - 15.0) + 10.0)
+        local hx0: u64 = (ix as u64) * 0x9E3779B185EBCA87
+        local hy0: u64 = (iy as u64) * 0xC2B2AE3D27D4EB4F
+        local hx1: u64 = hx0 + 0x9E3779B185EBCA87
+        local hy1: u64 = hy0 + 0xC2B2AE3D27D4EB4F
+        local fx1: f64 = fx - 1.0
+        local fy1: f64 = fy - 1.0
+
+        local h0: u64 = hx0 ^ hy0 ^ seed_mix
+        h0 ^= h0 >> 29
+        h0 *= 0xBF58476D1CE4E5B9
+        h0 ^= h0 >> 32
+        local gi0: usize = (h0 & 7) as usize
+        local c0: f64 = grad[gi0] * fx + grad[8 + gi0] * fy
+
+        local h1: u64 = hx1 ^ hy0 ^ seed_mix
+        h1 ^= h1 >> 29
+        h1 *= 0xBF58476D1CE4E5B9
+        h1 ^= h1 >> 32
+        local gi1: usize = (h1 & 7) as usize
+        local c1: f64 = grad[gi1] * fx1 + grad[8 + gi1] * fy
+
+        local h2: u64 = hx0 ^ hy1 ^ seed_mix
+        h2 ^= h2 >> 29
+        h2 *= 0xBF58476D1CE4E5B9
+        h2 ^= h2 >> 32
+        local gi2: usize = (h2 & 7) as usize
+        local c2: f64 = grad[gi2] * fx + grad[8 + gi2] * fy1
+
+        local h3: u64 = hx1 ^ hy1 ^ seed_mix
+        h3 ^= h3 >> 29
+        h3 *= 0xBF58476D1CE4E5B9
+        h3 ^= h3 >> 32
+        local gi3: usize = (h3 & 7) as usize
+        local c3: f64 = grad[gi3] * fx1 + grad[8 + gi3] * fy1
+
+        local la: f64 = c0 + ux * (c1 - c0)
+        local lb: f64 = c2 + ux * (c3 - c2)
+        local nn: f64 = la + uy * (lb - la)
+        if ridged ~= 0 then
+            local an: f64 = nn
+            if an < 0.0 then an = -an end
+            local rr: f64 = 1.0 - an
+            if rr < 0.0 then rr = 0.0 end
+            nsum += amp * rr * rr
+        else
+            nsum += amp * nn
+        end
+        norm += amp
+        amp *= 0.5
+        px *= 2.0
+        py *= 2.0
+    end
+    if norm <= 0.0 then return 0.0 end
+    return nsum / norm
+end
 
 export function make_terrain(out_mesh: *u8, desc: *const TerrainDesc): i64
     if (out_mesh as usize) == 0 or (desc as usize) == 0 then
@@ -555,71 +3591,141 @@ export function make_terrain(out_mesh: *u8, desc: *const TerrainDesc): i64
     local seed_u: u64 = desc.seed as u64
     local ox: f64 = (((seed_u * 2654435761) & 0xFFFF) as f64) * 0.13
     local oy: f64 = ((((seed_u * 2246822519) >> 8) & 0xFFFF) as f64) * 0.17
-    local oz: f64 = (((seed_u * 3266489917) & 0xFFF) as f64) * 0.31
 
-    local base_z: f64 = f64_max(desc.height * 0.05, 1.0e-3)
-    local h_span: f64 = f64_max(desc.height - base_z, 1.0e-3)
+    local base_z: f64 = desc.height * 0.05
+    if base_z < 1.0e-3 then base_z = 1.0e-3 end
+    local h_span: f64 = desc.height - base_z
+    if h_span < 1.0e-3 then h_span = 1.0e-3 end
     local inv_res: f64 = 1.0 / (res as f64)
 
-    // 1. Top heightfield grid: vertices 0 .. n*n - 1
+    local desc_sx: f64 = desc.sx
+    local desc_sy: f64 = desc.sy
+    local desc_falloff: f64 = desc.falloff
+    local desc_flat_x: f64 = desc.flat_x
+    local desc_flat_y: f64 = desc.flat_y
+    local desc_flat_r: f64 = desc.flat_r
+    local desc_ridged: u32 = desc.ridged
+
+    local grad: [16]f64
+    local gr2: f64 = 0.7071067811865476
+    grad[0] = 1.0
+    grad[1] = -1.0
+    grad[2] = 0.0
+    grad[3] = 0.0
+    grad[4] = gr2
+    grad[5] = -gr2
+    grad[6] = gr2
+    grad[7] = -gr2
+    grad[8] = 0.0
+    grad[9] = 0.0
+    grad[10] = 1.0
+    grad[11] = -1.0
+    grad[12] = gr2
+    grad[13] = gr2
+    grad[14] = -gr2
+    grad[15] = -gr2
+
+    local vx: *f64 = m.verts_x as *f64
+    local vy: *f64 = m.verts_y as *f64
+    local vz: *f64 = m.verts_z as *f64
+
+    // 1. Top heightfield grid: vertices 0 .. n*n - 1 (direct SoA writes)
     for iy in 0 ..< n do
         local v: f64 = (iy as f64) * inv_res
-        local y: f64 = (v - 0.5) * desc.sy
+        local y: f64 = (v - 0.5) * desc_sy
+        local row_base: u32 = iy * n
         for ix in 0 ..< n do
+            local idx: u32 = row_base + ix
             local u: f64 = (ix as f64) * inv_res
-            local x: f64 = (u - 0.5) * desc.sx
+            local x: f64 = (u - 0.5) * desc_sx
             local nx: f64 = x * scale + ox
             local ny: f64 = y * scale + oy
-            local nv: f64 = 0.0
-            if desc.ridged ~= 0 then
-                nv = noise.ridged_fbm3(nx, ny, oz, octs)
-            else
-                nv = 0.5 + 0.5 * noise.fbm3(nx, ny, oz, octs)
+            local nv: f64 = terrain_fbm2(nx, ny, seed_u, octs, desc_ridged, &grad[0])
+            if desc_ridged == 0 then
+                nv = 0.5 + 0.5 * nv
             end
-            nv = clamp_f64(nv, 0.0, 1.0)
+            if nv < 0.0 then nv = 0.0 end
+            if nv > 1.0 then nv = 1.0 end
 
-            if desc.falloff > 0.0 then
-                local du: f64 = f64_min(u, 1.0 - u)
-                local dv: f64 = f64_min(v, 1.0 - v)
-                local de: f64 = f64_min(du, dv)
-                local t: f64 = clamp_f64(de / desc.falloff, 0.0, 1.0)
+            if desc_falloff > 0.0 then
+                local du: f64 = u
+                local tmpu: f64 = 1.0 - u
+                if tmpu < du then du = tmpu end
+                local dv: f64 = v
+                local tmpv: f64 = 1.0 - v
+                if tmpv < dv then dv = tmpv end
+                local de: f64 = du
+                if dv < de then de = dv end
+                local t: f64 = de / desc_falloff
+                if t < 0.0 then t = 0.0 end
+                if t > 1.0 then t = 1.0 end
                 local w: f64 = t * t * (3.0 - 2.0 * t)
                 nv *= w
             end
 
-            if desc.flat_r > 0.0 then
-                local dx: f64 = x - desc.flat_x
-                local dy: f64 = y - desc.flat_y
-                local dist: f64 = f64_sqrt(dx * dx + dy * dy)
-                if dist < desc.flat_r then
-                    local t: f64 = clamp_f64(dist / desc.flat_r, 0.0, 1.0)
+            if desc_flat_r > 0.0 then
+                local dx: f64 = x - desc_flat_x
+                local dy: f64 = y - desc_flat_y
+                local d2: f64 = dx * dx + dy * dy
+                local dist: f64 = 0.0
+                asm portable (
+                    in(v = d2 @ abi.arg0),
+                    out(o = dist @ abi.ret0),
+                    clobber(abi.arg0, abi.ret0, abi.farg0, flags)
+                ) [=[
+                    if_arch aarch64
+                        fmov d0, @v
+                        fsqrt d0, d0
+                        fmov @o, d0
+                    elseif_arch x86_64
+                        movq xmm0, @v
+                        sqrtsd xmm0, xmm0
+                        movq @o, xmm0
+                    end
+                ]=]
+                if dist < desc_flat_r then
+                    local t: f64 = dist / desc_flat_r
+                    if t < 0.0 then t = 0.0 end
+                    if t > 1.0 then t = 1.0 end
                     local w: f64 = t * t * (3.0 - 2.0 * t)
                     nv *= w
                 end
             end
 
             local z: f64 = base_z + nv * h_span
-            if mesh_add_vert(m, x, y, z) < 0 then
-                mesh_free(m)
-                return REGI_ERR_OOM
-            end
+            vx[idx] = x
+            vy[idx] = y
+            vz[idx] = z
         end
     end
 
-    // 2. Top surface triangles (CCW looking from +Z)
+    // 2. Top surface triangles (CCW looking from +Z) — direct SoA writes
+    local tr0: *u32 = m.tris_i0 as *u32
+    local tr1: *u32 = m.tris_i1 as *u32
+    local tr2: *u32 = m.tris_i2 as *u32
+    local trt: *u16 = m.tri_tags as *u16
+    local ti: u32 = 0
     for iy in 0 ..< res do
         for ix in 0 ..< res do
             local v00: u32 = iy * n + ix
             local v10: u32 = v00 + 1
             local v01: u32 = v00 + n
             local v11: u32 = v01 + 1
-            mesh_add_tri(m, v00, v10, v11, TAG_TOP)
-            mesh_add_tri(m, v00, v11, v01, TAG_TOP)
+            tr0[ti] = v00
+            tr1[ti] = v10
+            tr2[ti] = v11
+            trt[ti] = TAG_TOP
+            ti += 1
+            tr0[ti] = v00
+            tr1[ti] = v11
+            tr2[ti] = v01
+            trt[ti] = TAG_TOP
+            ti += 1
         end
     end
 
     // 3. Perimeter arrays (top indices and matching z=0 bottom vertices) in CCW order
-    local perim_sz: usize = page_align((perim as usize) * 8)
+    local perim_sz: usize = page_align((perim as usize) * 4)
     local perim_buf: *u8 = vm.alloc_rw(perim_sz)
     if (perim_buf as usize) == 0 then
         mesh_free(m)
@@ -629,24 +3735,27 @@ export function make_terrain(out_mesh: *u8, desc: *const TerrainDesc): i64
         vm.free(perim_buf, perim_sz)
     end
     local top_p: *u32 = perim_buf as *u32
-    local bot_p: *u32 = ((perim_buf as usize) + (perim as usize) * 4) as *u32
-
-    local vx: *const f64 = m.verts_x as *const f64
-    local vy: *const f64 = m.verts_y as *const f64
+    local bottom_base: u32 = n * n
     local pk: u32 = 0
 
     // Bottom edge (iy=0, ix=0..res-1)
     for ix in 0 ..< res do
         local tv: u32 = ix
         top_p[pk] = tv
-        bot_p[pk] = mesh_add_vert(m, vx[tv], vy[tv], 0.0) as u32
+        local bv: u32 = bottom_base + pk
+        vx[bv] = vx[tv]
+        vy[bv] = vy[tv]
+        vz[bv] = 0.0
         pk += 1
     end
     // Right edge (ix=res, iy=0..res-1)
     for iy in 0 ..< res do
         local tv: u32 = iy * n + res
         top_p[pk] = tv
-        bot_p[pk] = mesh_add_vert(m, vx[tv], vy[tv], 0.0) as u32
+        local bv: u32 = bottom_base + pk
+        vx[bv] = vx[tv]
+        vy[bv] = vy[tv]
+        vz[bv] = 0.0
         pk += 1
     end
     // Top edge (iy=res, ix=res..1)
@@ -654,7 +3763,10 @@ export function make_terrain(out_mesh: *u8, desc: *const TerrainDesc): i64
         local ix: u32 = res - s
         local tv: u32 = res * n + ix
         top_p[pk] = tv
-        bot_p[pk] = mesh_add_vert(m, vx[tv], vy[tv], 0.0) as u32
+        local bv: u32 = bottom_base + pk
+        vx[bv] = vx[tv]
+        vy[bv] = vy[tv]
+        vz[bv] = 0.0
         pk += 1
     end
     // Left edge (ix=0, iy=res..1)
@@ -662,25 +3774,45 @@ export function make_terrain(out_mesh: *u8, desc: *const TerrainDesc): i64
         local iy: u32 = res - s
         local tv: u32 = iy * n
         top_p[pk] = tv
-        bot_p[pk] = mesh_add_vert(m, vx[tv], vy[tv], 0.0) as u32
+        local bv: u32 = bottom_base + pk
+        vx[bv] = vx[tv]
+        vy[bv] = vy[tv]
+        vz[bv] = 0.0
         pk += 1
     end
 
-    local bot_c: u32 = mesh_add_vert(m, 0.0, 0.0, 0.0) as u32
+    local bot_c: u32 = bottom_base + perim
+    vx[bot_c] = 0.0
+    vy[bot_c] = 0.0
+    vz[bot_c] = 0.0
 
-    // 4. Side walls & bottom cap fan
+    // 4. Side walls & bottom cap fan — direct SoA writes
     for k in 0 ..< perim do
         local kn: u32 = k + 1
         if kn == perim then kn = 0 end
-        local t0: u32 = top_p[k]
-        local t1: u32 = top_p[kn]
-        local b0: u32 = bot_p[k]
-        local b1: u32 = bot_p[kn]
-        mesh_add_tri(m, t1, t0, b0, TAG_SIDE)
-        mesh_add_tri(m, t1, b0, b1, TAG_SIDE)
-        mesh_add_tri(m, bot_c, b1, b0, TAG_BOTTOM)
+        local tv0: u32 = top_p[k]
+        local tv1: u32 = top_p[kn]
+        local bv0: u32 = bottom_base + k
+        local bv1: u32 = bottom_base + kn
+        tr0[ti] = tv1
+        tr1[ti] = tv0
+        tr2[ti] = bv0
+        trt[ti] = TAG_SIDE
+        ti += 1
+        tr0[ti] = tv1
+        tr1[ti] = bv0
+        tr2[ti] = bv1
+        trt[ti] = TAG_SIDE
+        ti += 1
+        tr0[ti] = bot_c
+        tr1[ti] = bv1
+        tr2[ti] = bv0
+        trt[ti] = TAG_BOTTOM
+        ti += 1
     end
 
+    m.vert_count = vcap
+    m.tri_count = tcap
     return REGI_OK
 end
 
@@ -724,11 +3856,28 @@ function ico_edge_midpoint(m: *RegiEditMesh, u: u32, v: u32, ctx: *const IcoCtx)
             local mx: f64 = 0.5 * (vx[u] + vx[v])
             local my: f64 = 0.5 * (vy[u] + vy[v])
             local mz: f64 = 0.5 * (vz[u] + vz[v])
-            local nv: i64 = ico_add_unit_vert(m, mx, my, mz, ctx.radius)
-            if nv < 0 then return nv end
+            local ll: f64 = f64_sqrt(mx * mx + my * my + mz * mz)
+            local nx: f64 = 0.0
+            local ny: f64 = 0.0
+            local nz: f64 = ctx.radius
+            if ll > 1.0e-15 then
+                local ss: f64 = ctx.radius / ll
+                nx = mx * ss
+                ny = my * ss
+                nz = mz * ss
+            end
+            local vc: u32 = m.vert_count
+            if vc >= m.vert_capacity then return REGI_ERR_OOM end
+            local dvx: *f64 = m.verts_x as *f64
+            local dvy: *f64 = m.verts_y as *f64
+            local dvz: *f64 = m.verts_z as *f64
+            dvx[vc] = nx
+            dvy[vc] = ny
+            dvz[vc] = nz
+            m.vert_count = vc + 1
             ctx.ht_keys[h] = key
-            ctx.ht_vals[h] = nv as u32
-            return nv
+            ctx.ht_vals[h] = vc
+            return vc as i64
         end
         h = (h + 1) & ctx.mask
     end
@@ -801,51 +3950,45 @@ export function make_icosphere(out_mesh: *u8, radius: f64, subdiv: u32): i64
     mesh_add_tri(m, 8, 6, 7, TAG_SIDE)
     mesh_add_tri(m, 9, 8, 1, TAG_SIDE)
 
+    if subdiv == 0 then
+        return REGI_OK
+    end
+
+    // Single reusable edge-midpoint hash table for all subdivision levels
+    local max_ht_cap: u64 = next_pow2_u64(final_t64)
+    local ht_sz: usize = page_align((max_ht_cap as usize) * 12)
+    local ht_p: *u8 = vm.alloc_rw(ht_sz)
+    if (ht_p as usize) == 0 then
+        mesh_free(m)
+        return REGI_ERR_OOM
+    end
+    defer do
+        vm.free(ht_p, ht_sz)
+    end
+    local ht_vals: *u32 = ((ht_p as usize) + (max_ht_cap as usize) * 8) as *u32
+
+    local old_t0: *u32 = m.tris_i0 as *u32
+    local old_t1: *u32 = m.tris_i1 as *u32
+    local old_t2: *u32 = m.tris_i2 as *u32
+    local tg: *u16 = m.tri_tags as *u16
+
     for s in 0 ..< subdiv do
         local cur_t: u32 = m.tri_count
         local new_t: u32 = cur_t * 4
         local ht_cap: u64 = next_pow2_u64((cur_t as u64) * 4)
         local mask: u64 = ht_cap - 1
+        smem.zero(ht_p, (ht_cap as usize) * 8)
 
-        local tmp_tris_sz: usize = page_align((new_t as usize) * 12)
-        local tmp_tris_p: *u8 = vm.alloc_rw(tmp_tris_sz)
-        if (tmp_tris_p as usize) == 0 then
-            mesh_free(m)
-            return REGI_ERR_OOM
-        end
-        defer do
-            vm.free(tmp_tris_p, tmp_tris_sz)
-        end
-
-        local ht_sz: usize = page_align((ht_cap as usize) * 12)
-        local ht_p: *u8 = vm.alloc_rw(ht_sz)
-        if (ht_p as usize) == 0 then
-            mesh_free(m)
-            return REGI_ERR_OOM
-        end
-        defer do
-            vm.free(ht_p, ht_sz)
-        end
-        smem.zero(ht_p, ht_sz)
         local ht_keys: *u64 = ht_p as *u64
-        local ht_vals: *u32 = ((ht_p as usize) + (ht_cap as usize) * 8) as *u32
-
-        local nt0: *u32 = tmp_tris_p as *u32
-        local nt1: *u32 = ((tmp_tris_p as usize) + (new_t as usize) * 4) as *u32
-        local nt2: *u32 = ((tmp_tris_p as usize) + (new_t as usize) * 8) as *u32
-
-        local old_t0: *const u32 = m.tris_i0 as *const u32
-        local old_t1: *const u32 = m.tris_i1 as *const u32
-        local old_t2: *const u32 = m.tris_i2 as *const u32
-
         local ictx: IcoCtx
         ictx.ht_keys = ht_keys
         ictx.ht_vals = ht_vals
         ictx.mask = mask
         ictx.radius = radius
 
-        local out_i: u32 = 0
-        for fi in 0 ..< cur_t do
+        // Expand in-place backwards: writes at 4*fi never touch unread [0..fi-1]
+        for rev in 0 ..< cur_t do
+            local fi: u32 = cur_t - 1 - rev
             local a: u32 = old_t0[fi]
             local b: u32 = old_t1[fi]
             local c: u32 = old_t2[fi]
@@ -859,34 +4002,30 @@ export function make_icosphere(out_mesh: *u8, radius: f64, subdiv: u32): i64
             local ab_u: u32 = ab as u32
             local bc_u: u32 = bc as u32
             local ca_u: u32 = ca as u32
+            local out_i: u32 = fi * 4
 
-            nt0[out_i] = a
-            nt1[out_i] = ab_u
-            nt2[out_i] = ca_u
+            old_t0[out_i] = a
+            old_t1[out_i] = ab_u
+            old_t2[out_i] = ca_u
+            tg[out_i] = TAG_SIDE
             out_i += 1
 
-            nt0[out_i] = b
-            nt1[out_i] = bc_u
-            nt2[out_i] = ab_u
+            old_t0[out_i] = b
+            old_t1[out_i] = bc_u
+            old_t2[out_i] = ab_u
+            tg[out_i] = TAG_SIDE
             out_i += 1
 
-            nt0[out_i] = c
-            nt1[out_i] = ca_u
-            nt2[out_i] = bc_u
+            old_t0[out_i] = c
+            old_t1[out_i] = ca_u
+            old_t2[out_i] = bc_u
+            tg[out_i] = TAG_SIDE
             out_i += 1
 
-            nt0[out_i] = ab_u
-            nt1[out_i] = bc_u
-            nt2[out_i] = ca_u
-            out_i += 1
-        end
-
-        smem.copy(m.tris_i0 as *u8, nt0 as *const u8, (new_t as usize) * 4)
-        smem.copy(m.tris_i1 as *u8, nt1 as *const u8, (new_t as usize) * 4)
-        smem.copy(m.tris_i2 as *u8, nt2 as *const u8, (new_t as usize) * 4)
-        local tg: *u16 = m.tri_tags as *u16
-        for fi in 0 ..< new_t do
-            tg[fi] = TAG_SIDE
+            old_t0[out_i] = ab_u
+            old_t1[out_i] = bc_u
+            old_t2[out_i] = ca_u
+            tg[out_i] = TAG_SIDE
         end
         m.tri_count = new_t
     end

@@ -4,7 +4,6 @@ module_version 1, 0, 0
 import "std/mem.asm" as smem
 import "std/os/vm.asm" as vm
 import "std/math_f64_bits.asm" as fb
-import "std/gfx/noise.asm" as noise
 REGI_OK = 0
 REGI_ERR_OOM = -1
 REGI_ERR_INVAL = -2
@@ -205,6 +204,50 @@ assert FeatEdgeRec.dx == 32
 assert FeatEdgeRec.dy == 40
 assert FeatEdgeRec.dz == 48
 assert FeatEdgeRec.w_eff == 56
+
+struct FastEdgeRec, layout=c
+	key: u64
+	cp1_state: u64
+end
+assert FastEdgeRec.SIZE == 16
+assert FastEdgeRec.key == 0
+assert FastEdgeRec.cp1_state == 8
+
+struct MeshInvariantsOut, layout=c
+	bbox_min_x: u64 // hydro: f64
+	bbox_min_y: u64 // hydro: f64
+	bbox_min_z: u64 // hydro: f64
+	bbox_max_x: u64 // hydro: f64
+	bbox_max_y: u64 // hydro: f64
+	bbox_max_z: u64 // hydro: f64
+	volume: u64 // hydro: f64
+	area: u64 // hydro: f64
+	v_count: u32
+	f_count: u32
+	e_count: u32
+	nm_edges: u32
+	b_edges: u32
+	comps: u32
+	genus: u32 // hydro: i32
+	watertight: u32
+end
+assert MeshInvariantsOut.SIZE == 96
+assert MeshInvariantsOut.bbox_min_x == 0
+assert MeshInvariantsOut.bbox_min_y == 8
+assert MeshInvariantsOut.bbox_min_z == 16
+assert MeshInvariantsOut.bbox_max_x == 24
+assert MeshInvariantsOut.bbox_max_y == 32
+assert MeshInvariantsOut.bbox_max_z == 40
+assert MeshInvariantsOut.volume == 48
+assert MeshInvariantsOut.area == 56
+assert MeshInvariantsOut.v_count == 64
+assert MeshInvariantsOut.f_count == 68
+assert MeshInvariantsOut.e_count == 72
+assert MeshInvariantsOut.nm_edges == 76
+assert MeshInvariantsOut.b_edges == 80
+assert MeshInvariantsOut.comps == 84
+assert MeshInvariantsOut.genus == 88
+assert MeshInvariantsOut.watertight == 92
 
 if_arch x86
 	contract page_align
@@ -449,6 +492,58 @@ else
 		stack_net 0
 	end
 end
+if_abi win64_x64
+	contract fast_inv_core_small
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract fast_inv_core_small
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+end
+if_abi win64_x64
+	contract fast_inv_core_large
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract fast_inv_core_large
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+end
+// hydro: function fast_compute_invariants(mesh: *const u8, out_inv: *u8): i64
+contract fast_compute_invariants
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+if_abi win64_x64
+	contract terrain_fbm2
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract terrain_fbm2
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+end
 // hydro: function make_terrain(out_mesh: *u8, desc: *const TerrainDesc): i64
 contract make_terrain
 	inputs    abi.arg0, abi.arg1
@@ -632,8 +727,8 @@ contract split_nonmanifold
 	stack_net 0
 end
 region text
-// @hydro-local page_align n usize modeling_ops.hydro 155 2 0 0 8 7
-// @loc modeling_ops.hydro:155
+// @hydro-local page_align n usize modeling_ops.hydro 184 2 0 0 8 7
+// @loc modeling_ops.hydro:184
 align 4
 page_align:
 	do
@@ -642,12 +737,12 @@ page_align:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
 		frame locals(e0: u64), align 16
-			// @loc modeling_ops.hydro:156
+			// @loc modeling_ops.hydro:185
 			if r_s5 == 0 then
 				r0 = 4096
 				goto .L0
 			end
-			// @loc modeling_ops.hydro:157
+			// @loc modeling_ops.hydro:186
 			t0 := r_s5
 			t0 += 4095
 			mem64[stack + frame.e0] = t0
@@ -662,9 +757,9 @@ page_align:
 		ret
 	end
 
-// @hydro-local next_pow2_u64 v u64 modeling_ops.hydro 160 2 0 0 8 7
-// @hydro-local next_pow2_u64 p u64 modeling_ops.hydro 161 2 3 0 8 6
-// @loc modeling_ops.hydro:160
+// @hydro-local next_pow2_u64 v u64 modeling_ops.hydro 189 2 0 0 8 7
+// @hydro-local next_pow2_u64 p u64 modeling_ops.hydro 190 2 3 0 8 6
+// @loc modeling_ops.hydro:189
 align 4
 next_pow2_u64:
 	do
@@ -672,27 +767,27 @@ next_pow2_u64:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
-		// @loc modeling_ops.hydro:161
+		// @loc modeling_ops.hydro:190
 		r_s8 = 64
-		// @loc modeling_ops.hydro:162
+		// @loc modeling_ops.hydro:191
 		.L2:
 		if r_s8 >=u r_s5 then
 			goto .L3
 		end
-		// @loc modeling_ops.hydro:163
+		// @loc modeling_ops.hydro:192
 		r_s8 <<= 1
 		goto .L2
 		.L3:
-		// @loc modeling_ops.hydro:165
+		// @loc modeling_ops.hydro:194
 		r0 := r_s8
 		.L1:
 		ret
 	end
 
-// @hydro-local f64_to_bits x f64 modeling_ops.hydro 168 3 2 0 8 7
-// @hydro-local f64_to_bits v f64 modeling_ops.hydro 169 0 0 0 8 2
-// @hydro-local f64_to_bits p const*u64 modeling_ops.hydro 170 2 3 0 8 6
-// @loc modeling_ops.hydro:168
+// @hydro-local f64_to_bits x f64 modeling_ops.hydro 197 3 2 0 8 7
+// @hydro-local f64_to_bits v f64 modeling_ops.hydro 198 0 0 0 8 2
+// @hydro-local f64_to_bits p const*u64 modeling_ops.hydro 199 2 3 0 8 6
+// @loc modeling_ops.hydro:197
 align 4
 f64_to_bits:
 	do
@@ -706,7 +801,7 @@ f64_to_bits:
 			elseif_arch x86
 				movq xmm2, @a0
 			end
-			// @loc modeling_ops.hydro:169
+			// @loc modeling_ops.hydro:198
 			if_arch aarch64
 				fmov d0, d2
 			elseif_arch x86
@@ -718,10 +813,10 @@ f64_to_bits:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:170
+			// @loc modeling_ops.hydro:199
 			addr_stack @t0, frame.l1
 			r_s8 := t0
-			// @loc modeling_ops.hydro:171
+			// @loc modeling_ops.hydro:200
 			t0 = mem64[r_s8]
 			r0 := t0
 			.L4:
@@ -729,10 +824,10 @@ f64_to_bits:
 		ret
 	end
 
-// @hydro-local bits_to_f64 b u64 modeling_ops.hydro 174 2 0 0 8 7
-// @hydro-local bits_to_f64 v u64 modeling_ops.hydro 175 0 0 0 8 2
-// @hydro-local bits_to_f64 p const*f64 modeling_ops.hydro 176 2 3 0 8 6
-// @loc modeling_ops.hydro:174
+// @hydro-local bits_to_f64 b u64 modeling_ops.hydro 203 2 0 0 8 7
+// @hydro-local bits_to_f64 v u64 modeling_ops.hydro 204 0 0 0 8 2
+// @hydro-local bits_to_f64 p const*f64 modeling_ops.hydro 205 2 3 0 8 6
+// @loc modeling_ops.hydro:203
 align 4
 bits_to_f64:
 	do
@@ -741,13 +836,13 @@ bits_to_f64:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
 		frame locals(l1: u64), align 16
-			// @loc modeling_ops.hydro:175
+			// @loc modeling_ops.hydro:204
 			t0 := r_s5
 			mem64[stack + frame.l1] = t0
-			// @loc modeling_ops.hydro:176
+			// @loc modeling_ops.hydro:205
 			addr_stack @t0, frame.l1
 			r_s8 := t0
-			// @loc modeling_ops.hydro:177
+			// @loc modeling_ops.hydro:206
 			t0 = mem64[r_s8]
 			r0 := t0
 			.L5:
@@ -755,8 +850,8 @@ bits_to_f64:
 		ret
 	end
 
-// @hydro-local f64_abs x f64 modeling_ops.hydro 180 1 0 0 8 7
-// @loc modeling_ops.hydro:180
+// @hydro-local f64_abs x f64 modeling_ops.hydro 209 1 0 0 8 7
+// @loc modeling_ops.hydro:209
 align 4
 f64_abs:
 	do
@@ -766,7 +861,7 @@ f64_abs:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc modeling_ops.hydro:181
+			// @loc modeling_ops.hydro:210
 			a0 := r_s0
 			invoke f64_to_bits
 			t0 := r0
@@ -779,8 +874,8 @@ f64_abs:
 		ret
 	end
 
-// @hydro-local f64_is_finite x f64 modeling_ops.hydro 184 1 0 0 8 7
-// @loc modeling_ops.hydro:184
+// @hydro-local f64_is_finite x f64 modeling_ops.hydro 213 1 0 0 8 7
+// @loc modeling_ops.hydro:213
 align 4
 f64_is_finite:
 	do
@@ -790,7 +885,7 @@ f64_is_finite:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc modeling_ops.hydro:185
+			// @loc modeling_ops.hydro:214
 			a0 := r_s0
 			invoke f64_to_bits
 			t0 := r0
@@ -811,8 +906,8 @@ f64_is_finite:
 		ret
 	end
 
-// @hydro-local f64_is_pos_finite x f64 modeling_ops.hydro 188 1 0 0 8 7
-// @loc modeling_ops.hydro:188
+// @hydro-local f64_is_pos_finite x f64 modeling_ops.hydro 217 1 0 0 8 7
+// @loc modeling_ops.hydro:217
 align 4
 f64_is_pos_finite:
 	do
@@ -822,7 +917,7 @@ f64_is_pos_finite:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc modeling_ops.hydro:189
+			// @loc modeling_ops.hydro:218
 			a0 := r_s0
 			invoke f64_to_bits
 			t0 := r0
@@ -844,7 +939,7 @@ f64_is_pos_finite:
 			r0 = 0
 			goto .L8
 			.L9:
-			// @loc modeling_ops.hydro:190
+			// @loc modeling_ops.hydro:219
 			t0 := r_s0
 			t1 = 0
 			if_arch aarch64
@@ -865,8 +960,8 @@ f64_is_pos_finite:
 		ret
 	end
 
-// @hydro-local f64_sqrt x f64 modeling_ops.hydro 193 1 0 0 8 7
-// @loc modeling_ops.hydro:193
+// @hydro-local f64_sqrt x f64 modeling_ops.hydro 222 1 0 0 8 7
+// @loc modeling_ops.hydro:222
 align 4
 f64_sqrt:
 	do
@@ -876,7 +971,7 @@ f64_sqrt:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc modeling_ops.hydro:194
+			// @loc modeling_ops.hydro:223
 			t0 := r_s0
 			if_arch aarch64
 				fmov d0, @t0
@@ -898,7 +993,7 @@ f64_sqrt:
 			r0 = 0
 			goto .L11
 			.L12:
-			// @loc modeling_ops.hydro:195
+			// @loc modeling_ops.hydro:224
 			a0 := r_s0
 			invoke f64_to_bits
 			t0 := r0
@@ -912,8 +1007,8 @@ f64_sqrt:
 		ret
 	end
 
-// @hydro-local f64_sin x f64 modeling_ops.hydro 198 1 0 0 8 7
-// @loc modeling_ops.hydro:198
+// @hydro-local f64_sin x f64 modeling_ops.hydro 227 1 0 0 8 7
+// @loc modeling_ops.hydro:227
 align 4
 f64_sin:
 	do
@@ -923,7 +1018,7 @@ f64_sin:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc modeling_ops.hydro:199
+			// @loc modeling_ops.hydro:228
 			a0 := r_s0
 			invoke f64_to_bits
 			t0 := r0
@@ -937,8 +1032,8 @@ f64_sin:
 		ret
 	end
 
-// @hydro-local f64_cos x f64 modeling_ops.hydro 202 1 0 0 8 7
-// @loc modeling_ops.hydro:202
+// @hydro-local f64_cos x f64 modeling_ops.hydro 231 1 0 0 8 7
+// @loc modeling_ops.hydro:231
 align 4
 f64_cos:
 	do
@@ -948,7 +1043,7 @@ f64_cos:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc modeling_ops.hydro:203
+			// @loc modeling_ops.hydro:232
 			a0 := r_s0
 			invoke f64_to_bits
 			t0 := r0
@@ -962,9 +1057,9 @@ f64_cos:
 		ret
 	end
 
-// @hydro-local f64_atan2 y f64 modeling_ops.hydro 206 1 0 0 8 7
-// @hydro-local f64_atan2 x f64 modeling_ops.hydro 206 1 1 0 8 7
-// @loc modeling_ops.hydro:206
+// @hydro-local f64_atan2 y f64 modeling_ops.hydro 235 1 0 0 8 7
+// @hydro-local f64_atan2 x f64 modeling_ops.hydro 235 1 1 0 8 7
+// @loc modeling_ops.hydro:235
 align 4
 f64_atan2:
 	do
@@ -975,7 +1070,7 @@ f64_atan2:
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc modeling_ops.hydro:207
+			// @loc modeling_ops.hydro:236
 			a0 := r_s0
 			invoke f64_to_bits
 			t0 := r0
@@ -994,9 +1089,9 @@ f64_atan2:
 		ret
 	end
 
-// @hydro-local f64_min a f64 modeling_ops.hydro 210 3 2 0 8 7
-// @hydro-local f64_min b f64 modeling_ops.hydro 210 3 3 0 8 7
-// @loc modeling_ops.hydro:210
+// @hydro-local f64_min a f64 modeling_ops.hydro 239 3 2 0 8 7
+// @hydro-local f64_min b f64 modeling_ops.hydro 239 3 3 0 8 7
+// @loc modeling_ops.hydro:239
 align 4
 f64_min:
 	do
@@ -1013,7 +1108,7 @@ f64_min:
 		elseif_arch x86
 			movq xmm3, @a1
 		end
-		// @loc modeling_ops.hydro:211
+		// @loc modeling_ops.hydro:240
 		if_arch aarch64
 			fcmp d2, d3
 			b.pl .L17
@@ -1029,7 +1124,7 @@ f64_min:
 		r0 := t0
 		goto .L16
 		.L17:
-		// @loc modeling_ops.hydro:212
+		// @loc modeling_ops.hydro:241
 		if_arch aarch64
 			fmov @t0, d3
 		elseif_arch x86
@@ -1040,9 +1135,9 @@ f64_min:
 		ret
 	end
 
-// @hydro-local f64_max a f64 modeling_ops.hydro 215 3 2 0 8 7
-// @hydro-local f64_max b f64 modeling_ops.hydro 215 3 3 0 8 7
-// @loc modeling_ops.hydro:215
+// @hydro-local f64_max a f64 modeling_ops.hydro 244 3 2 0 8 7
+// @hydro-local f64_max b f64 modeling_ops.hydro 244 3 3 0 8 7
+// @loc modeling_ops.hydro:244
 align 4
 f64_max:
 	do
@@ -1059,7 +1154,7 @@ f64_max:
 		elseif_arch x86
 			movq xmm3, @a1
 		end
-		// @loc modeling_ops.hydro:216
+		// @loc modeling_ops.hydro:245
 		if_arch aarch64
 			fcmp d2, d3
 			b.le .L19
@@ -1075,7 +1170,7 @@ f64_max:
 		r0 := t0
 		goto .L18
 		.L19:
-		// @loc modeling_ops.hydro:217
+		// @loc modeling_ops.hydro:246
 		if_arch aarch64
 			fmov @t0, d3
 		elseif_arch x86
@@ -1086,10 +1181,10 @@ f64_max:
 		ret
 	end
 
-// @hydro-local clamp_f64 v f64 modeling_ops.hydro 220 3 2 0 8 7
-// @hydro-local clamp_f64 lo f64 modeling_ops.hydro 220 3 3 0 8 7
-// @hydro-local clamp_f64 hi f64 modeling_ops.hydro 220 3 4 0 8 7
-// @loc modeling_ops.hydro:220
+// @hydro-local clamp_f64 v f64 modeling_ops.hydro 249 3 2 0 8 7
+// @hydro-local clamp_f64 lo f64 modeling_ops.hydro 249 3 3 0 8 7
+// @hydro-local clamp_f64 hi f64 modeling_ops.hydro 249 3 4 0 8 7
+// @loc modeling_ops.hydro:249
 align 4
 clamp_f64:
 	do
@@ -1111,7 +1206,7 @@ clamp_f64:
 		elseif_arch x86
 			movq xmm4, @a2
 		end
-		// @loc modeling_ops.hydro:221
+		// @loc modeling_ops.hydro:250
 		if_arch aarch64
 			fcmp d2, d3
 			b.pl .L21
@@ -1127,7 +1222,7 @@ clamp_f64:
 		r0 := t0
 		goto .L20
 		.L21:
-		// @loc modeling_ops.hydro:222
+		// @loc modeling_ops.hydro:251
 		if_arch aarch64
 			fcmp d2, d4
 			b.le .L22
@@ -1143,7 +1238,7 @@ clamp_f64:
 		r0 := t0
 		goto .L20
 		.L22:
-		// @loc modeling_ops.hydro:223
+		// @loc modeling_ops.hydro:252
 		if_arch aarch64
 			fmov @t0, d2
 		elseif_arch x86
@@ -1154,10 +1249,10 @@ clamp_f64:
 		ret
 	end
 
-// @hydro-local f64_acos c f64 modeling_ops.hydro 226 1 1 0 8 7
-// @hydro-local f64_acos cc f64 modeling_ops.hydro 227 1 0 0 8 6
-// @hydro-local f64_acos s f64 modeling_ops.hydro 228 1 2 0 8 6
-// @loc modeling_ops.hydro:226
+// @hydro-local f64_acos c f64 modeling_ops.hydro 255 1 1 0 8 7
+// @hydro-local f64_acos cc f64 modeling_ops.hydro 256 1 0 0 8 6
+// @hydro-local f64_acos s f64 modeling_ops.hydro 257 1 2 0 8 6
+// @loc modeling_ops.hydro:255
 align 4
 f64_acos:
 	do
@@ -1167,7 +1262,7 @@ f64_acos:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
 			r_s1 := a0
-			// @loc modeling_ops.hydro:227
+			// @loc modeling_ops.hydro:256
 			movi @t0, 4607182418800017408
 			t1 = 1
 			t1 <<= 63
@@ -1220,7 +1315,7 @@ f64_acos:
 			t0 := r_s1
 			.L24:
 			r_s0 := t0
-			// @loc modeling_ops.hydro:228
+			// @loc modeling_ops.hydro:257
 			t0 := r_s0
 			if_arch aarch64
 				fmov d0, @t0
@@ -1284,7 +1379,7 @@ f64_acos:
 			invoke f64_sqrt
 			t0 := r0
 			r_s2 := t0
-			// @loc modeling_ops.hydro:229
+			// @loc modeling_ops.hydro:258
 			a0 := r_s2
 			a1 := r_s0
 			invoke f64_atan2
@@ -1293,10 +1388,10 @@ f64_acos:
 		ret
 	end
 
-// @hydro-local v3_sub a const*Vec3 modeling_ops.hydro 232 2 0 0 8 7
-// @hydro-local v3_sub b const*Vec3 modeling_ops.hydro 232 2 1 0 8 7
-// @hydro-local v3_sub out *Vec3 modeling_ops.hydro 232 2 2 0 8 7
-// @loc modeling_ops.hydro:232
+// @hydro-local v3_sub a const*Vec3 modeling_ops.hydro 261 2 0 0 8 7
+// @hydro-local v3_sub b const*Vec3 modeling_ops.hydro 261 2 1 0 8 7
+// @hydro-local v3_sub out *Vec3 modeling_ops.hydro 261 2 2 0 8 7
+// @loc modeling_ops.hydro:261
 align 4
 v3_sub:
 	do
@@ -1304,7 +1399,7 @@ v3_sub:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-		// @loc modeling_ops.hydro:233
+		// @loc modeling_ops.hydro:262
 		t0 = mem64[r_s5]
 		if_arch aarch64
 			fmov d0, @t0
@@ -1328,7 +1423,7 @@ v3_sub:
 			movq @t0, xmm0
 		end
 		mem64[r_s7] = t0
-		// @loc modeling_ops.hydro:234
+		// @loc modeling_ops.hydro:263
 		t0 = mem64[r_s5 + 8]
 		if_arch aarch64
 			fmov d0, @t0
@@ -1352,7 +1447,7 @@ v3_sub:
 			movq @t0, xmm0
 		end
 		mem64[r_s7 + 8] = t0
-		// @loc modeling_ops.hydro:235
+		// @loc modeling_ops.hydro:264
 		t0 = mem64[r_s5 + 16]
 		if_arch aarch64
 			fmov d0, @t0
@@ -1380,13 +1475,13 @@ v3_sub:
 		ret
 	end
 
-// @hydro-local v3_cross a const*Vec3 modeling_ops.hydro 238 2 0 0 8 7
-// @hydro-local v3_cross b const*Vec3 modeling_ops.hydro 238 2 1 0 8 7
-// @hydro-local v3_cross out *Vec3 modeling_ops.hydro 238 2 2 0 8 7
-// @hydro-local v3_cross cx f64 modeling_ops.hydro 239 3 2 0 8 6
-// @hydro-local v3_cross cy f64 modeling_ops.hydro 240 3 3 0 8 6
-// @hydro-local v3_cross cz f64 modeling_ops.hydro 241 3 4 0 8 6
-// @loc modeling_ops.hydro:238
+// @hydro-local v3_cross a const*Vec3 modeling_ops.hydro 267 2 0 0 8 7
+// @hydro-local v3_cross b const*Vec3 modeling_ops.hydro 267 2 1 0 8 7
+// @hydro-local v3_cross out *Vec3 modeling_ops.hydro 267 2 2 0 8 7
+// @hydro-local v3_cross cx f64 modeling_ops.hydro 268 3 2 0 8 6
+// @hydro-local v3_cross cy f64 modeling_ops.hydro 269 3 3 0 8 6
+// @hydro-local v3_cross cz f64 modeling_ops.hydro 270 3 4 0 8 6
+// @loc modeling_ops.hydro:267
 align 4
 v3_cross:
 	do
@@ -1394,7 +1489,7 @@ v3_cross:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-		// @loc modeling_ops.hydro:239
+		// @loc modeling_ops.hydro:268
 		t0 = mem64[r_s5 + 8]
 		if_arch aarch64
 			fmov d0, @t0
@@ -1454,7 +1549,7 @@ v3_cross:
 		elseif_arch x86
 			movsd xmm2, xmm0
 		end
-		// @loc modeling_ops.hydro:240
+		// @loc modeling_ops.hydro:269
 		t0 = mem64[r_s5 + 16]
 		if_arch aarch64
 			fmov d0, @t0
@@ -1514,7 +1609,7 @@ v3_cross:
 		elseif_arch x86
 			movsd xmm3, xmm0
 		end
-		// @loc modeling_ops.hydro:241
+		// @loc modeling_ops.hydro:270
 		t0 = mem64[r_s5]
 		if_arch aarch64
 			fmov d0, @t0
@@ -1574,21 +1669,21 @@ v3_cross:
 		elseif_arch x86
 			movsd xmm4, xmm0
 		end
-		// @loc modeling_ops.hydro:242
+		// @loc modeling_ops.hydro:271
 		if_arch aarch64
 			fmov @t0, d2
 		elseif_arch x86
 			movq @t0, xmm2
 		end
 		mem64[r_s7] = t0
-		// @loc modeling_ops.hydro:243
+		// @loc modeling_ops.hydro:272
 		if_arch aarch64
 			fmov @t0, d3
 		elseif_arch x86
 			movq @t0, xmm3
 		end
 		mem64[r_s7 + 8] = t0
-		// @loc modeling_ops.hydro:244
+		// @loc modeling_ops.hydro:273
 		if_arch aarch64
 			fmov @t0, d4
 		elseif_arch x86
@@ -1599,9 +1694,9 @@ v3_cross:
 		ret
 	end
 
-// @hydro-local v3_dot a const*Vec3 modeling_ops.hydro 247 2 0 0 8 7
-// @hydro-local v3_dot b const*Vec3 modeling_ops.hydro 247 2 1 0 8 7
-// @loc modeling_ops.hydro:247
+// @hydro-local v3_dot a const*Vec3 modeling_ops.hydro 276 2 0 0 8 7
+// @hydro-local v3_dot b const*Vec3 modeling_ops.hydro 276 2 1 0 8 7
+// @loc modeling_ops.hydro:276
 align 4
 v3_dot:
 	do
@@ -1609,7 +1704,7 @@ v3_dot:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-		// @loc modeling_ops.hydro:248
+		// @loc modeling_ops.hydro:277
 		t0 = mem64[r_s5]
 		if_arch aarch64
 			fmov d0, @t0
@@ -1691,8 +1786,8 @@ v3_dot:
 		ret
 	end
 
-// @hydro-local v3_len a const*Vec3 modeling_ops.hydro 251 1 0 0 8 7
-// @loc modeling_ops.hydro:251
+// @hydro-local v3_len a const*Vec3 modeling_ops.hydro 280 1 0 0 8 7
+// @loc modeling_ops.hydro:280
 align 4
 v3_len:
 	do
@@ -1702,7 +1797,7 @@ v3_len:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc modeling_ops.hydro:252
+			// @loc modeling_ops.hydro:281
 			t0 = mem64[r_s0]
 			if_arch aarch64
 				fmov d0, @t0
@@ -1786,10 +1881,10 @@ v3_len:
 		ret
 	end
 
-// @hydro-local v3_norm a *Vec3 modeling_ops.hydro 255 1 0 0 8 7
-// @hydro-local v3_norm l f64 modeling_ops.hydro 256 1 1 0 8 6
-// @hydro-local v3_norm inv f64 modeling_ops.hydro 258 1 2 0 8 6
-// @loc modeling_ops.hydro:255
+// @hydro-local v3_norm a *Vec3 modeling_ops.hydro 284 1 0 0 8 7
+// @hydro-local v3_norm l f64 modeling_ops.hydro 285 1 1 0 8 6
+// @hydro-local v3_norm inv f64 modeling_ops.hydro 287 1 2 0 8 6
+// @loc modeling_ops.hydro:284
 align 4
 v3_norm:
 	do
@@ -1799,7 +1894,7 @@ v3_norm:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
 			r_s0 := a0
-			// @loc modeling_ops.hydro:256
+			// @loc modeling_ops.hydro:285
 			t0 = mem64[r_s0]
 			if_arch aarch64
 				fmov d0, @t0
@@ -1881,7 +1976,7 @@ v3_norm:
 			t0 := r0
 			.L34:
 			r_s1 := t0
-			// @loc modeling_ops.hydro:257
+			// @loc modeling_ops.hydro:286
 			t0 := r_s1
 			if_arch aarch64
 				fmov d0, @t0
@@ -1901,7 +1996,7 @@ v3_norm:
 				ucomisd xmm0, xmm1
 				jbe .L35
 			end
-			// @loc modeling_ops.hydro:258
+			// @loc modeling_ops.hydro:287
 			movi @t0, 4607182418800017408
 			if_arch aarch64
 				fmov d0, @t0
@@ -1925,7 +2020,7 @@ v3_norm:
 				movq @t0, xmm0
 			end
 			r_s2 := t0
-			// @loc modeling_ops.hydro:259
+			// @loc modeling_ops.hydro:288
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[t0]
@@ -1943,7 +2038,7 @@ v3_norm:
 			end
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:260
+			// @loc modeling_ops.hydro:289
 			t0 := r_s0
 			t0 += 8
 			mem64[stack + frame.e0] = t0
@@ -1962,7 +2057,7 @@ v3_norm:
 			end
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:261
+			// @loc modeling_ops.hydro:290
 			t0 := r_s0
 			t0 += 16
 			mem64[stack + frame.e0] = t0
@@ -1982,18 +2077,18 @@ v3_norm:
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			.L35:
-			// @loc modeling_ops.hydro:263
+			// @loc modeling_ops.hydro:292
 			r0 := r_s1
 			.L33:
 		end
 		ret
 	end
 
-// @hydro-local mesh_slab_bytes vcap u32 modeling_ops.hydro 270 1 0 0 4 7
-// @hydro-local mesh_slab_bytes tcap u32 modeling_ops.hydro 270 1 1 0 4 7
-// @hydro-local mesh_slab_bytes vb usize modeling_ops.hydro 271 1 0 0 8 6
-// @hydro-local mesh_slab_bytes tb usize modeling_ops.hydro 272 1 1 0 8 6
-// @loc modeling_ops.hydro:270
+// @hydro-local mesh_slab_bytes vcap u32 modeling_ops.hydro 299 1 0 0 4 7
+// @hydro-local mesh_slab_bytes tcap u32 modeling_ops.hydro 299 1 1 0 4 7
+// @hydro-local mesh_slab_bytes vb usize modeling_ops.hydro 300 1 0 0 8 6
+// @hydro-local mesh_slab_bytes tb usize modeling_ops.hydro 301 1 1 0 8 6
+// @loc modeling_ops.hydro:299
 align 4
 mesh_slab_bytes:
 	do
@@ -2004,16 +2099,16 @@ mesh_slab_bytes:
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64), align 16
 			r_s0:32 := a0:32
 			r_s1:32 := a1:32
-			// @loc modeling_ops.hydro:271
+			// @loc modeling_ops.hydro:300
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
 			r_s0 := t0
-			// @loc modeling_ops.hydro:272
+			// @loc modeling_ops.hydro:301
 			t0 := r_s1
 			t0 <<= 4
 			r_s1 := t0
-			// @loc modeling_ops.hydro:273
+			// @loc modeling_ops.hydro:302
 			t0 := r_s0
 			t0 += r_s1
 			mem64[stack + frame.e0] = t0
@@ -2036,18 +2131,18 @@ mesh_slab_bytes:
 		ret
 	end
 
-// @hydro-local mesh_init m *RegiEditMesh modeling_ops.hydro 276 1 0 0 8 7
-// @hydro-local mesh_init vcap_in u32 modeling_ops.hydro 276 1 1 0 4 7
-// @hydro-local mesh_init tcap_in u32 modeling_ops.hydro 276 1 2 0 4 7
-// @hydro-local mesh_init vcap u32 modeling_ops.hydro 277 1 1 0 4 6
-// @hydro-local mesh_init tcap u32 modeling_ops.hydro 278 1 2 0 4 6
-// @hydro-local mesh_init total usize modeling_ops.hydro 283 1 3 0 8 6
-// @hydro-local mesh_init base_p *u8 modeling_ops.hydro 284 1 3 0 8 6
-// @hydro-local mesh_init base u64 modeling_ops.hydro 288 1 3 0 8 6
-// @hydro-local mesh_init vstride u64 modeling_ops.hydro 289 1 4 0 8 6
-// @hydro-local mesh_init tstride u64 modeling_ops.hydro 290 0 0 32 8 2
-// @hydro-local mesh_init tbase u64 modeling_ops.hydro 295 1 3 0 8 6
-// @loc modeling_ops.hydro:276
+// @hydro-local mesh_init m *RegiEditMesh modeling_ops.hydro 305 1 0 0 8 7
+// @hydro-local mesh_init vcap_in u32 modeling_ops.hydro 305 1 1 0 4 7
+// @hydro-local mesh_init tcap_in u32 modeling_ops.hydro 305 1 2 0 4 7
+// @hydro-local mesh_init vcap u32 modeling_ops.hydro 306 1 1 0 4 6
+// @hydro-local mesh_init tcap u32 modeling_ops.hydro 307 1 2 0 4 6
+// @hydro-local mesh_init total usize modeling_ops.hydro 312 1 3 0 8 6
+// @hydro-local mesh_init base_p *u8 modeling_ops.hydro 313 1 3 0 8 6
+// @hydro-local mesh_init base u64 modeling_ops.hydro 317 1 3 0 8 6
+// @hydro-local mesh_init vstride u64 modeling_ops.hydro 318 1 4 0 8 6
+// @hydro-local mesh_init tstride u64 modeling_ops.hydro 319 0 0 32 8 2
+// @hydro-local mesh_init tbase u64 modeling_ops.hydro 324 1 3 0 8 6
+// @loc modeling_ops.hydro:305
 align 4
 mesh_init:
 	do
@@ -2059,23 +2154,23 @@ mesh_init:
 			r_s0 := a0
 			r_s1:32 := a1:32
 			r_s2:32 := a2:32
-			// @loc modeling_ops.hydro:277
-			// @loc modeling_ops.hydro:278
-			// @loc modeling_ops.hydro:279
+			// @loc modeling_ops.hydro:306
+			// @loc modeling_ops.hydro:307
+			// @loc modeling_ops.hydro:308
 			if r_s1 <u 16 then
 				r_s1 = 16
 			end
-			// @loc modeling_ops.hydro:280
+			// @loc modeling_ops.hydro:309
 			if r_s2 <u 16 then
 				r_s2 = 16
 			end
-			// @loc modeling_ops.hydro:282
+			// @loc modeling_ops.hydro:311
 			t0 := r_s0
 			a0 := t0
 			a1 = 96
 			invoke smem.zero
 			t0 := r0
-			// @loc modeling_ops.hydro:283
+			// @loc modeling_ops.hydro:312
 			t0 := r_s1
 			t1 = 24
 			t0 *= t1
@@ -2102,45 +2197,45 @@ mesh_init:
 			.L40:
 			.L39:
 			r_s3 := t0
-			// @loc modeling_ops.hydro:284
+			// @loc modeling_ops.hydro:313
 			a0 := r_s3
 			invoke vm.alloc_rw
 			t0 := r0
 			r_s3 := t0
-			// @loc modeling_ops.hydro:285
+			// @loc modeling_ops.hydro:314
 			t0 := r_s3
 			if t0 == 0 then
-				// @loc modeling_ops.hydro:286
+				// @loc modeling_ops.hydro:315
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L38
 			end
-			// @loc modeling_ops.hydro:288
+			// @loc modeling_ops.hydro:317
 			t0 := r_s3
 			r_s3 := t0
-			// @loc modeling_ops.hydro:289
+			// @loc modeling_ops.hydro:318
 			t0 := r_s1
 			t0 <<= 3
 			r_s4 := t0
-			// @loc modeling_ops.hydro:290
+			// @loc modeling_ops.hydro:319
 			t0 := r_s2
 			t0 <<= 2
 			mem64[stack + frame.l9] = t0
-			// @loc modeling_ops.hydro:292
+			// @loc modeling_ops.hydro:321
 			t0 := r_s3
 			mem64[r_s0] = t0
-			// @loc modeling_ops.hydro:293
+			// @loc modeling_ops.hydro:322
 			t0 := r_s3
 			t0 += r_s4
 			mem64[r_s0 + 8] = t0
-			// @loc modeling_ops.hydro:294
+			// @loc modeling_ops.hydro:323
 			t0 := r_s4
 			t0 <<= 1
 			t1 := t0
 			t0 := r_s3
 			t0 += t1
 			mem64[r_s0 + 16] = t0
-			// @loc modeling_ops.hydro:295
+			// @loc modeling_ops.hydro:324
 			t0 := r_s4
 			t1 = 3
 			t0 *= t1
@@ -2148,22 +2243,22 @@ mesh_init:
 			t0 := r_s3
 			t0 += t1
 			r_s3 := t0
-			// @loc modeling_ops.hydro:296
+			// @loc modeling_ops.hydro:325
 			t0 := r_s3
 			mem64[r_s0 + 24] = t0
-			// @loc modeling_ops.hydro:297
+			// @loc modeling_ops.hydro:326
 			t0 := r_s3
 			t1 = mem64[stack + frame.l9]
 			t0 += t1
 			mem64[r_s0 + 32] = t0
-			// @loc modeling_ops.hydro:298
+			// @loc modeling_ops.hydro:327
 			t0 = mem64[stack + frame.l9]
 			t0 <<= 1
 			t1 := t0
 			t0 := r_s3
 			t0 += t1
 			mem64[r_s0 + 40] = t0
-			// @loc modeling_ops.hydro:299
+			// @loc modeling_ops.hydro:328
 			t0 = mem64[stack + frame.l9]
 			t1 = 3
 			t0 *= t1
@@ -2171,28 +2266,28 @@ mesh_init:
 			t0 := r_s3
 			t0 += t1
 			mem64[r_s0 + 48] = t0
-			// @loc modeling_ops.hydro:301
+			// @loc modeling_ops.hydro:330
 			t0 := r_s1
 			mem32[r_s0 + 60] = t0
-			// @loc modeling_ops.hydro:302
+			// @loc modeling_ops.hydro:331
 			t0 := r_s2
 			mem32[r_s0 + 68] = t0
-			// @loc modeling_ops.hydro:303
+			// @loc modeling_ops.hydro:332
 			movi @t0, 4290298056
 			mem32[r_s0 + 72] = t0
-			// @loc modeling_ops.hydro:304
+			// @loc modeling_ops.hydro:333
 			movi @t0, 2147483648
 			mem32[r_s0 + 76] = t0
-			// @loc modeling_ops.hydro:305
+			// @loc modeling_ops.hydro:334
 			r0 = 0
 			.L38:
 		end
 		ret
 	end
 
-// @hydro-local mesh_free m *RegiEditMesh modeling_ops.hydro 308 1 0 0 8 7
-// @hydro-local mesh_free total usize modeling_ops.hydro 310 1 1 0 8 6
-// @loc modeling_ops.hydro:308
+// @hydro-local mesh_free m *RegiEditMesh modeling_ops.hydro 337 1 0 0 8 7
+// @hydro-local mesh_free total usize modeling_ops.hydro 339 1 1 0 8 6
+// @loc modeling_ops.hydro:337
 align 4
 mesh_free:
 	do
@@ -2202,10 +2297,10 @@ mesh_free:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64), align 16
 			r_s0 := a0
-			// @loc modeling_ops.hydro:309
+			// @loc modeling_ops.hydro:338
 			t0 = mem64[r_s0]
 			if t0 ~= 0 then
-				// @loc modeling_ops.hydro:310
+				// @loc modeling_ops.hydro:339
 				t0 = mem32[r_s0 + 60]
 				mem64[stack + frame.e0] = t0
 				t0 = mem32[r_s0 + 68]
@@ -2236,14 +2331,14 @@ mesh_free:
 				.L43:
 				.L42:
 				r_s1 := t0
-				// @loc modeling_ops.hydro:311
+				// @loc modeling_ops.hydro:340
 				t0 = mem64[r_s0]
 				a0 := t0
 				a1 := r_s1
 				invoke vm.free
 				t0 := r0
 			end
-			// @loc modeling_ops.hydro:313
+			// @loc modeling_ops.hydro:342
 			t0 := r_s0
 			a0 := t0
 			a1 = 96
@@ -2254,16 +2349,16 @@ mesh_free:
 		ret
 	end
 
-// @hydro-local mesh_grow m *RegiEditMesh modeling_ops.hydro 316 1 0 0 8 7
-// @hydro-local mesh_grow need_v u32 modeling_ops.hydro 316 1 2 0 4 7
-// @hydro-local mesh_grow need_t u32 modeling_ops.hydro 316 1 3 0 4 7
-// @hydro-local mesh_grow new_vcap u32 modeling_ops.hydro 320 1 1 0 4 6
-// @hydro-local mesh_grow new_tcap u32 modeling_ops.hydro 326 1 2 0 4 6
-// @hydro-local mesh_grow tmp RegiEditMesh modeling_ops.hydro 333 0 0 64 96 2
-// @hydro-local mesh_grow rc i64 modeling_ops.hydro 334 0 0 56 8 2
-// @hydro-local mesh_grow vc usize modeling_ops.hydro 337 1 1 0 8 6
-// @hydro-local mesh_grow tc usize modeling_ops.hydro 343 1 1 0 8 6
-// @loc modeling_ops.hydro:316
+// @hydro-local mesh_grow m *RegiEditMesh modeling_ops.hydro 345 1 0 0 8 7
+// @hydro-local mesh_grow need_v u32 modeling_ops.hydro 345 1 2 0 4 7
+// @hydro-local mesh_grow need_t u32 modeling_ops.hydro 345 1 3 0 4 7
+// @hydro-local mesh_grow new_vcap u32 modeling_ops.hydro 349 1 1 0 4 6
+// @hydro-local mesh_grow new_tcap u32 modeling_ops.hydro 355 1 2 0 4 6
+// @hydro-local mesh_grow tmp RegiEditMesh modeling_ops.hydro 362 0 0 64 96 2
+// @hydro-local mesh_grow rc i64 modeling_ops.hydro 363 0 0 56 8 2
+// @hydro-local mesh_grow vc usize modeling_ops.hydro 366 1 1 0 8 6
+// @hydro-local mesh_grow tc usize modeling_ops.hydro 372 1 1 0 8 6
+// @loc modeling_ops.hydro:345
 align 4
 mesh_grow:
 	do
@@ -2275,7 +2370,7 @@ mesh_grow:
 			r_s0 := a0
 			r_s2:32 := a1:32
 			r_s3:32 := a2:32
-			// @loc modeling_ops.hydro:317
+			// @loc modeling_ops.hydro:346
 			t0 = mem32[r_s0 + 60]
 			if r_s2 >u t0 then
 				goto .L45
@@ -2284,58 +2379,58 @@ mesh_grow:
 			if r_s3 >u t0 then
 				goto .L45
 			end
-			// @loc modeling_ops.hydro:318
+			// @loc modeling_ops.hydro:347
 			r0 = 0
 			goto .L44
 			.L45:
-			// @loc modeling_ops.hydro:320
+			// @loc modeling_ops.hydro:349
 			t0 = mem32[r_s0 + 60]
 			r_s1 := t0
-			// @loc modeling_ops.hydro:321
+			// @loc modeling_ops.hydro:350
 			if r_s1 <u 16 then
 				r_s1 = 16
 			end
-			// @loc modeling_ops.hydro:322
+			// @loc modeling_ops.hydro:351
 			.L46:
 			if r_s1 >=u r_s2 then
 				goto .L47
 			end
-			// @loc modeling_ops.hydro:323
+			// @loc modeling_ops.hydro:352
 			movi @t0, 2147483647
 			if r_s1 >u t0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L44
 			end
-			// @loc modeling_ops.hydro:324
+			// @loc modeling_ops.hydro:353
 			r_s1:32 <<= 1
 			goto .L46
 			.L47:
-			// @loc modeling_ops.hydro:326
+			// @loc modeling_ops.hydro:355
 			t0 = mem32[r_s0 + 68]
 			r_s2 := t0
-			// @loc modeling_ops.hydro:327
+			// @loc modeling_ops.hydro:356
 			if r_s2 <u 16 then
 				r_s2 = 16
 			end
-			// @loc modeling_ops.hydro:328
+			// @loc modeling_ops.hydro:357
 			.L48:
 			if r_s2 >=u r_s3 then
 				goto .L49
 			end
-			// @loc modeling_ops.hydro:329
+			// @loc modeling_ops.hydro:358
 			movi @t0, 2147483647
 			if r_s2 >u t0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L44
 			end
-			// @loc modeling_ops.hydro:330
+			// @loc modeling_ops.hydro:359
 			r_s2:32 <<= 1
 			goto .L48
 			.L49:
-			// @loc modeling_ops.hydro:333
-			// @loc modeling_ops.hydro:334
+			// @loc modeling_ops.hydro:362
+			// @loc modeling_ops.hydro:363
 			addr_stack @t0, frame.l5
 			a0 := t0
 			a1 := r_s1
@@ -2343,18 +2438,18 @@ mesh_grow:
 			invoke mesh_init
 			t0 := r0
 			mem64[stack + frame.l6] = t0
-			// @loc modeling_ops.hydro:335
+			// @loc modeling_ops.hydro:364
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.l6]
 				r0 := t0
 				goto .L44
 			end
-			// @loc modeling_ops.hydro:337
+			// @loc modeling_ops.hydro:366
 			t0 = mem32[r_s0 + 56]
 			r_s1 := t0
-			// @loc modeling_ops.hydro:338
+			// @loc modeling_ops.hydro:367
 			if r_s1 >u 0 then
-				// @loc modeling_ops.hydro:339
+				// @loc modeling_ops.hydro:368
 				addr_stack @t0, frame.l5
 				t0 = mem64[t0]
 				a0 := t0
@@ -2365,7 +2460,7 @@ mesh_grow:
 				a2 := t0
 				invoke smem.copy
 				t0 := r0
-				// @loc modeling_ops.hydro:340
+				// @loc modeling_ops.hydro:369
 				addr_stack @t0, frame.l5
 				t0 = mem64[t0 + 8]
 				a0 := t0
@@ -2376,7 +2471,7 @@ mesh_grow:
 				a2 := t0
 				invoke smem.copy
 				t0 := r0
-				// @loc modeling_ops.hydro:341
+				// @loc modeling_ops.hydro:370
 				addr_stack @t0, frame.l5
 				t0 = mem64[t0 + 16]
 				a0 := t0
@@ -2388,12 +2483,12 @@ mesh_grow:
 				invoke smem.copy
 				t0 := r0
 			end
-			// @loc modeling_ops.hydro:343
+			// @loc modeling_ops.hydro:372
 			t0 = mem32[r_s0 + 64]
 			r_s1 := t0
-			// @loc modeling_ops.hydro:344
+			// @loc modeling_ops.hydro:373
 			if r_s1 >u 0 then
-				// @loc modeling_ops.hydro:345
+				// @loc modeling_ops.hydro:374
 				addr_stack @t0, frame.l5
 				t0 = mem64[t0 + 24]
 				a0 := t0
@@ -2404,7 +2499,7 @@ mesh_grow:
 				a2 := t0
 				invoke smem.copy
 				t0 := r0
-				// @loc modeling_ops.hydro:346
+				// @loc modeling_ops.hydro:375
 				addr_stack @t0, frame.l5
 				t0 = mem64[t0 + 32]
 				a0 := t0
@@ -2415,7 +2510,7 @@ mesh_grow:
 				a2 := t0
 				invoke smem.copy
 				t0 := r0
-				// @loc modeling_ops.hydro:347
+				// @loc modeling_ops.hydro:376
 				addr_stack @t0, frame.l5
 				t0 = mem64[t0 + 40]
 				a0 := t0
@@ -2426,7 +2521,7 @@ mesh_grow:
 				a2 := t0
 				invoke smem.copy
 				t0 := r0
-				// @loc modeling_ops.hydro:348
+				// @loc modeling_ops.hydro:377
 				addr_stack @t0, frame.l5
 				t0 = mem64[t0 + 48]
 				a0 := t0
@@ -2438,46 +2533,46 @@ mesh_grow:
 				invoke smem.copy
 				t0 := r0
 			end
-			// @loc modeling_ops.hydro:350
+			// @loc modeling_ops.hydro:379
 			addr_stack @t0, frame.l5
 			t0 += 56
 			t1 := t0
 			t0 = mem32[r_s0 + 56]
 			mem32[t1] = t0
-			// @loc modeling_ops.hydro:351
+			// @loc modeling_ops.hydro:380
 			addr_stack @t0, frame.l5
 			t0 += 64
 			t1 := t0
 			t0 = mem32[r_s0 + 64]
 			mem32[t1] = t0
-			// @loc modeling_ops.hydro:352
+			// @loc modeling_ops.hydro:381
 			addr_stack @t0, frame.l5
 			t0 += 72
 			t1 := t0
 			t0 = mem32[r_s0 + 72]
 			mem32[t1] = t0
-			// @loc modeling_ops.hydro:353
+			// @loc modeling_ops.hydro:382
 			addr_stack @t0, frame.l5
 			t0 += 76
 			t1 := t0
 			t0 = mem32[r_s0 + 76]
 			mem32[t1] = t0
-			// @loc modeling_ops.hydro:354
+			// @loc modeling_ops.hydro:383
 			addr_stack @t0, frame.l5
 			t0 += 80
 			t1 := t0
 			t0 = mem32[r_s0 + 80]
 			mem32[t1] = t0
-			// @loc modeling_ops.hydro:355
+			// @loc modeling_ops.hydro:384
 			addr_stack @t0, frame.l5
 			t0 += 88
 			t1 := t0
 			t0 = mem64[r_s0 + 88]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:357
+			// @loc modeling_ops.hydro:386
 			t0 = mem64[r_s0]
 			if t0 ~= 0 then
-				// @loc modeling_ops.hydro:358
+				// @loc modeling_ops.hydro:387
 				t0 = mem64[r_s0]
 				mem64[stack + frame.e0] = t0
 				t0 = mem32[r_s0 + 60]
@@ -2514,7 +2609,7 @@ mesh_grow:
 				invoke vm.free
 				t0 := r0
 			end
-			// @loc modeling_ops.hydro:360
+			// @loc modeling_ops.hydro:389
 			t0 := r_s0
 			a0 := t0
 			addr_stack @t0, frame.l5
@@ -2522,23 +2617,23 @@ mesh_grow:
 			a2 = 96
 			invoke smem.copy
 			t0 := r0
-			// @loc modeling_ops.hydro:361
+			// @loc modeling_ops.hydro:390
 			r0 = 0
 			.L44:
 		end
 		ret
 	end
 
-// @hydro-local mesh_add_vert m *RegiEditMesh modeling_ops.hydro 364 1 0 0 8 7
-// @hydro-local mesh_add_vert x f64 modeling_ops.hydro 364 0 0 0 8 3
-// @hydro-local mesh_add_vert y f64 modeling_ops.hydro 364 0 0 8 8 3
-// @hydro-local mesh_add_vert z f64 modeling_ops.hydro 364 0 0 16 8 3
-// @hydro-local mesh_add_vert rc i64 modeling_ops.hydro 367 0 0 24 8 2
-// @hydro-local mesh_add_vert idx u32 modeling_ops.hydro 370 1 1 0 4 6
-// @hydro-local mesh_add_vert vx *f64 modeling_ops.hydro 371 1 2 0 8 6
-// @hydro-local mesh_add_vert vy *f64 modeling_ops.hydro 372 1 3 0 8 6
-// @hydro-local mesh_add_vert vz *f64 modeling_ops.hydro 373 1 4 0 8 6
-// @loc modeling_ops.hydro:364
+// @hydro-local mesh_add_vert m *RegiEditMesh modeling_ops.hydro 393 1 0 0 8 7
+// @hydro-local mesh_add_vert x f64 modeling_ops.hydro 393 0 0 0 8 3
+// @hydro-local mesh_add_vert y f64 modeling_ops.hydro 393 0 0 8 8 3
+// @hydro-local mesh_add_vert z f64 modeling_ops.hydro 393 0 0 16 8 3
+// @hydro-local mesh_add_vert rc i64 modeling_ops.hydro 396 0 0 24 8 2
+// @hydro-local mesh_add_vert idx u32 modeling_ops.hydro 399 1 1 0 4 6
+// @hydro-local mesh_add_vert vx *f64 modeling_ops.hydro 400 1 2 0 8 6
+// @hydro-local mesh_add_vert vy *f64 modeling_ops.hydro 401 1 3 0 8 6
+// @hydro-local mesh_add_vert vz *f64 modeling_ops.hydro 402 1 4 0 8 6
+// @loc modeling_ops.hydro:393
 align 4
 mesh_add_vert:
 	do
@@ -2551,7 +2646,7 @@ mesh_add_vert:
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
 			mem64[stack + frame.l3] = a3
-			// @loc modeling_ops.hydro:365
+			// @loc modeling_ops.hydro:394
 			t0 = mem32[r_s0 + 56]
 			movi @t1, 4294967295
 			if t0 == t1 then
@@ -2559,11 +2654,11 @@ mesh_add_vert:
 				r0 := t0
 				goto .L52
 			end
-			// @loc modeling_ops.hydro:366
+			// @loc modeling_ops.hydro:395
 			t0 = mem32[r_s0 + 56]
 			t1 = mem32[r_s0 + 60]
 			if t0 >=u t1 then
-				// @loc modeling_ops.hydro:367
+				// @loc modeling_ops.hydro:396
 				a0 := r_s0
 				t0 = mem32[r_s0 + 56]
 				t0:32 += 1
@@ -2573,26 +2668,26 @@ mesh_add_vert:
 				invoke mesh_grow
 				t0 := r0
 				mem64[stack + frame.l4] = t0
-				// @loc modeling_ops.hydro:368
+				// @loc modeling_ops.hydro:397
 				if t0 ~= 0 then
 					t0 = mem64[stack + frame.l4]
 					r0 := t0
 					goto .L52
 				end
 			end
-			// @loc modeling_ops.hydro:370
+			// @loc modeling_ops.hydro:399
 			t0 = mem32[r_s0 + 56]
 			r_s1 := t0
-			// @loc modeling_ops.hydro:371
+			// @loc modeling_ops.hydro:400
 			t0 = mem64[r_s0]
 			r_s2 := t0
-			// @loc modeling_ops.hydro:372
+			// @loc modeling_ops.hydro:401
 			t0 = mem64[r_s0 + 8]
 			r_s3 := t0
-			// @loc modeling_ops.hydro:373
+			// @loc modeling_ops.hydro:402
 			t0 = mem64[r_s0 + 16]
 			r_s4 := t0
-			// @loc modeling_ops.hydro:374
+			// @loc modeling_ops.hydro:403
 			addr_stack @t1, frame.l1
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -2604,7 +2699,7 @@ mesh_add_vert:
 			elseif_arch x86
 				movsd [@r_s2 + @r_s1 * 8], xmm0
 			end
-			// @loc modeling_ops.hydro:375
+			// @loc modeling_ops.hydro:404
 			addr_stack @t1, frame.l2
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -2616,7 +2711,7 @@ mesh_add_vert:
 			elseif_arch x86
 				movsd [@r_s3 + @r_s1 * 8], xmm0
 			end
-			// @loc modeling_ops.hydro:376
+			// @loc modeling_ops.hydro:405
 			addr_stack @t1, frame.l3
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -2628,11 +2723,11 @@ mesh_add_vert:
 			elseif_arch x86
 				movsd [@r_s4 + @r_s1 * 8], xmm0
 			end
-			// @loc modeling_ops.hydro:377
+			// @loc modeling_ops.hydro:406
 			t0 := r_s1
 			t0:32 += 1
 			mem32[r_s0 + 56] = t0
-			// @loc modeling_ops.hydro:378
+			// @loc modeling_ops.hydro:407
 			t0 := r_s1
 			r0 := t0
 			.L52:
@@ -2640,18 +2735,18 @@ mesh_add_vert:
 		ret
 	end
 
-// @hydro-local mesh_add_tri m *RegiEditMesh modeling_ops.hydro 381 1 0 0 8 7
-// @hydro-local mesh_add_tri i0 u32 modeling_ops.hydro 381 1 2 0 4 7
-// @hydro-local mesh_add_tri i1 u32 modeling_ops.hydro 381 1 3 0 4 7
-// @hydro-local mesh_add_tri i2 u32 modeling_ops.hydro 381 1 4 0 4 7
-// @hydro-local mesh_add_tri tag u16 modeling_ops.hydro 381 0 0 0 2 3
-// @hydro-local mesh_add_tri rc i64 modeling_ops.hydro 384 0 0 8 8 2
-// @hydro-local mesh_add_tri idx u32 modeling_ops.hydro 387 1 1 0 4 6
-// @hydro-local mesh_add_tri t0 *u32 modeling_ops.hydro 388 0 0 16 8 2
-// @hydro-local mesh_add_tri t1 *u32 modeling_ops.hydro 389 0 0 24 8 2
-// @hydro-local mesh_add_tri t2 *u32 modeling_ops.hydro 390 0 0 32 8 2
-// @hydro-local mesh_add_tri tg *u16 modeling_ops.hydro 391 0 0 40 8 2
-// @loc modeling_ops.hydro:381
+// @hydro-local mesh_add_tri m *RegiEditMesh modeling_ops.hydro 410 1 0 0 8 7
+// @hydro-local mesh_add_tri i0 u32 modeling_ops.hydro 410 1 2 0 4 7
+// @hydro-local mesh_add_tri i1 u32 modeling_ops.hydro 410 1 3 0 4 7
+// @hydro-local mesh_add_tri i2 u32 modeling_ops.hydro 410 1 4 0 4 7
+// @hydro-local mesh_add_tri tag u16 modeling_ops.hydro 410 0 0 0 2 3
+// @hydro-local mesh_add_tri rc i64 modeling_ops.hydro 413 0 0 8 8 2
+// @hydro-local mesh_add_tri idx u32 modeling_ops.hydro 416 1 1 0 4 6
+// @hydro-local mesh_add_tri t0 *u32 modeling_ops.hydro 417 0 0 16 8 2
+// @hydro-local mesh_add_tri t1 *u32 modeling_ops.hydro 418 0 0 24 8 2
+// @hydro-local mesh_add_tri t2 *u32 modeling_ops.hydro 419 0 0 32 8 2
+// @hydro-local mesh_add_tri tg *u16 modeling_ops.hydro 420 0 0 40 8 2
+// @loc modeling_ops.hydro:410
 align 4
 mesh_add_tri:
 	do
@@ -2673,7 +2768,7 @@ mesh_add_tri:
 			r_s2:32 := a1:32
 			r_s3:32 := a2:32
 			r_s4:32 := a3:32
-			// @loc modeling_ops.hydro:382
+			// @loc modeling_ops.hydro:411
 			t0 = mem32[r_s0 + 64]
 			movi @t1, 4294967295
 			if t0 == t1 then
@@ -2681,11 +2776,11 @@ mesh_add_tri:
 				r0 := t0
 				goto .L53
 			end
-			// @loc modeling_ops.hydro:383
+			// @loc modeling_ops.hydro:412
 			t0 = mem32[r_s0 + 64]
 			t1 = mem32[r_s0 + 68]
 			if t0 >=u t1 then
-				// @loc modeling_ops.hydro:384
+				// @loc modeling_ops.hydro:413
 				a0 := r_s0
 				t0 = mem32[r_s0 + 60]
 				a1 := t0
@@ -2695,49 +2790,49 @@ mesh_add_tri:
 				invoke mesh_grow
 				t0 := r0
 				mem64[stack + frame.l5] = t0
-				// @loc modeling_ops.hydro:385
+				// @loc modeling_ops.hydro:414
 				if t0 ~= 0 then
 					t0 = mem64[stack + frame.l5]
 					r0 := t0
 					goto .L53
 				end
 			end
-			// @loc modeling_ops.hydro:387
+			// @loc modeling_ops.hydro:416
 			t0 = mem32[r_s0 + 64]
 			r_s1 := t0
-			// @loc modeling_ops.hydro:388
+			// @loc modeling_ops.hydro:417
 			t0 = mem64[r_s0 + 24]
 			mem64[stack + frame.l7] = t0
-			// @loc modeling_ops.hydro:389
+			// @loc modeling_ops.hydro:418
 			t0 = mem64[r_s0 + 32]
 			mem64[stack + frame.l8] = t0
-			// @loc modeling_ops.hydro:390
+			// @loc modeling_ops.hydro:419
 			t0 = mem64[r_s0 + 40]
 			mem64[stack + frame.l9] = t0
-			// @loc modeling_ops.hydro:391
+			// @loc modeling_ops.hydro:420
 			t0 = mem64[r_s0 + 48]
 			mem64[stack + frame.l10] = t0
-			// @loc modeling_ops.hydro:392
+			// @loc modeling_ops.hydro:421
 			t0 := r_s2
 			t1 = mem64[stack + frame.l7]
 			mem32[t1 + r_s1 * 4] = t0
-			// @loc modeling_ops.hydro:393
+			// @loc modeling_ops.hydro:422
 			t0 := r_s3
 			t1 = mem64[stack + frame.l8]
 			mem32[t1 + r_s1 * 4] = t0
-			// @loc modeling_ops.hydro:394
+			// @loc modeling_ops.hydro:423
 			t0 := r_s4
 			t1 = mem64[stack + frame.l9]
 			mem32[t1 + r_s1 * 4] = t0
-			// @loc modeling_ops.hydro:395
+			// @loc modeling_ops.hydro:424
 			t0 = mem64[stack + frame.l4]
 			t1 = mem64[stack + frame.l10]
 			mem16[t1 + r_s1 * 2] = t0
-			// @loc modeling_ops.hydro:396
+			// @loc modeling_ops.hydro:425
 			t0 := r_s1
 			t0:32 += 1
 			mem32[r_s0 + 64] = t0
-			// @loc modeling_ops.hydro:397
+			// @loc modeling_ops.hydro:426
 			t0 := r_s1
 			r0 := t0
 			.L53:
@@ -2745,12 +2840,12 @@ mesh_add_tri:
 		ret
 	end
 
-// @hydro-local mesh_clone dst *RegiEditMesh modeling_ops.hydro 400 1 1 0 8 7
-// @hydro-local mesh_clone src const*RegiEditMesh modeling_ops.hydro 400 1 0 0 8 7
-// @hydro-local mesh_clone rc i64 modeling_ops.hydro 401 0 0 0 8 2
-// @hydro-local mesh_clone vc usize modeling_ops.hydro 403 1 2 0 8 6
-// @hydro-local mesh_clone tc usize modeling_ops.hydro 409 1 2 0 8 6
-// @loc modeling_ops.hydro:400
+// @hydro-local mesh_clone dst *RegiEditMesh modeling_ops.hydro 429 1 1 0 8 7
+// @hydro-local mesh_clone src const*RegiEditMesh modeling_ops.hydro 429 1 0 0 8 7
+// @hydro-local mesh_clone rc i64 modeling_ops.hydro 430 0 0 0 8 2
+// @hydro-local mesh_clone vc usize modeling_ops.hydro 432 1 2 0 8 6
+// @hydro-local mesh_clone tc usize modeling_ops.hydro 438 1 2 0 8 6
+// @loc modeling_ops.hydro:429
 align 4
 mesh_clone:
 	do
@@ -2761,7 +2856,7 @@ mesh_clone:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l2: u64), align 16
 			r_s1 := a0
 			r_s0 := a1
-			// @loc modeling_ops.hydro:401
+			// @loc modeling_ops.hydro:430
 			a0 := r_s1
 			t0 = mem32[r_s0 + 60]
 			a1 := t0
@@ -2770,18 +2865,18 @@ mesh_clone:
 			invoke mesh_init
 			t0 := r0
 			mem64[stack + frame.l2] = t0
-			// @loc modeling_ops.hydro:402
+			// @loc modeling_ops.hydro:431
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.l2]
 				r0 := t0
 				goto .L54
 			end
-			// @loc modeling_ops.hydro:403
+			// @loc modeling_ops.hydro:432
 			t0 = mem32[r_s0 + 56]
 			r_s2 := t0
-			// @loc modeling_ops.hydro:404
+			// @loc modeling_ops.hydro:433
 			if r_s2 >u 0 then
-				// @loc modeling_ops.hydro:405
+				// @loc modeling_ops.hydro:434
 				t0 = mem64[r_s1]
 				a0 := t0
 				t0 = mem64[r_s0]
@@ -2791,7 +2886,7 @@ mesh_clone:
 				a2 := t0
 				invoke smem.copy
 				t0 := r0
-				// @loc modeling_ops.hydro:406
+				// @loc modeling_ops.hydro:435
 				t0 = mem64[r_s1 + 8]
 				a0 := t0
 				t0 = mem64[r_s0 + 8]
@@ -2801,7 +2896,7 @@ mesh_clone:
 				a2 := t0
 				invoke smem.copy
 				t0 := r0
-				// @loc modeling_ops.hydro:407
+				// @loc modeling_ops.hydro:436
 				t0 = mem64[r_s1 + 16]
 				a0 := t0
 				t0 = mem64[r_s0 + 16]
@@ -2812,12 +2907,12 @@ mesh_clone:
 				invoke smem.copy
 				t0 := r0
 			end
-			// @loc modeling_ops.hydro:409
+			// @loc modeling_ops.hydro:438
 			t0 = mem32[r_s0 + 64]
 			r_s2 := t0
-			// @loc modeling_ops.hydro:410
+			// @loc modeling_ops.hydro:439
 			if r_s2 >u 0 then
-				// @loc modeling_ops.hydro:411
+				// @loc modeling_ops.hydro:440
 				t0 = mem64[r_s1 + 24]
 				a0 := t0
 				t0 = mem64[r_s0 + 24]
@@ -2827,7 +2922,7 @@ mesh_clone:
 				a2 := t0
 				invoke smem.copy
 				t0 := r0
-				// @loc modeling_ops.hydro:412
+				// @loc modeling_ops.hydro:441
 				t0 = mem64[r_s1 + 32]
 				a0 := t0
 				t0 = mem64[r_s0 + 32]
@@ -2837,7 +2932,7 @@ mesh_clone:
 				a2 := t0
 				invoke smem.copy
 				t0 := r0
-				// @loc modeling_ops.hydro:413
+				// @loc modeling_ops.hydro:442
 				t0 = mem64[r_s1 + 40]
 				a0 := t0
 				t0 = mem64[r_s0 + 40]
@@ -2847,7 +2942,7 @@ mesh_clone:
 				a2 := t0
 				invoke smem.copy
 				t0 := r0
-				// @loc modeling_ops.hydro:414
+				// @loc modeling_ops.hydro:443
 				t0 = mem64[r_s1 + 48]
 				a0 := t0
 				t0 = mem64[r_s0 + 48]
@@ -2858,46 +2953,46 @@ mesh_clone:
 				invoke smem.copy
 				t0 := r0
 			end
-			// @loc modeling_ops.hydro:416
+			// @loc modeling_ops.hydro:445
 			t0 = mem32[r_s0 + 56]
 			mem32[r_s1 + 56] = t0
-			// @loc modeling_ops.hydro:417
+			// @loc modeling_ops.hydro:446
 			t0 = mem32[r_s0 + 64]
 			mem32[r_s1 + 64] = t0
-			// @loc modeling_ops.hydro:418
+			// @loc modeling_ops.hydro:447
 			t0 = mem32[r_s0 + 72]
 			mem32[r_s1 + 72] = t0
-			// @loc modeling_ops.hydro:419
+			// @loc modeling_ops.hydro:448
 			t0 = mem32[r_s0 + 76]
 			mem32[r_s1 + 76] = t0
-			// @loc modeling_ops.hydro:420
+			// @loc modeling_ops.hydro:449
 			t0 = mem32[r_s0 + 80]
 			mem32[r_s1 + 80] = t0
-			// @loc modeling_ops.hydro:421
+			// @loc modeling_ops.hydro:450
 			t0 = mem64[r_s0 + 88]
 			mem64[r_s1 + 88] = t0
-			// @loc modeling_ops.hydro:422
+			// @loc modeling_ops.hydro:451
 			r0 = 0
 			.L54:
 		end
 		ret
 	end
 
-// @hydro-local heapsort_edges arr *HalfEdgeRec modeling_ops.hydro 429 2 0 0 8 7
-// @hydro-local heapsort_edges n usize modeling_ops.hydro 429 2 1 0 8 7
-// @hydro-local heapsort_edges i usize modeling_ops.hydro 431 1 2 0 8 6
-// @hydro-local heapsort_edges root usize modeling_ops.hydro 434 2 2 0 8 6
-// @hydro-local heapsort_edges child usize modeling_ops.hydro 436 2 3 0 8 6
-// @hydro-local heapsort_edges tk u64 modeling_ops.hydro 442 1 0 0 8 6
-// @hydro-local heapsort_edges tv u64 modeling_ops.hydro 443 1 1 0 8 6
-// @hydro-local heapsort_edges end_i usize modeling_ops.hydro 454 2 1 0 8 6
-// @hydro-local heapsort_edges tk u64 modeling_ops.hydro 456 2 3 0 8 6
-// @hydro-local heapsort_edges tv u64 modeling_ops.hydro 457 2 2 0 8 6
-// @hydro-local heapsort_edges root usize modeling_ops.hydro 462 2 2 0 8 6
-// @hydro-local heapsort_edges child usize modeling_ops.hydro 464 2 3 0 8 6
-// @hydro-local heapsort_edges sk u64 modeling_ops.hydro 470 1 0 0 8 6
-// @hydro-local heapsort_edges sv u64 modeling_ops.hydro 471 1 1 0 8 6
-// @loc modeling_ops.hydro:429
+// @hydro-local heapsort_edges arr *HalfEdgeRec modeling_ops.hydro 458 2 0 0 8 7
+// @hydro-local heapsort_edges n usize modeling_ops.hydro 458 2 1 0 8 7
+// @hydro-local heapsort_edges i usize modeling_ops.hydro 460 1 2 0 8 6
+// @hydro-local heapsort_edges root usize modeling_ops.hydro 463 2 2 0 8 6
+// @hydro-local heapsort_edges child usize modeling_ops.hydro 465 2 3 0 8 6
+// @hydro-local heapsort_edges tk u64 modeling_ops.hydro 471 1 0 0 8 6
+// @hydro-local heapsort_edges tv u64 modeling_ops.hydro 472 1 1 0 8 6
+// @hydro-local heapsort_edges end_i usize modeling_ops.hydro 483 2 1 0 8 6
+// @hydro-local heapsort_edges tk u64 modeling_ops.hydro 485 2 3 0 8 6
+// @hydro-local heapsort_edges tv u64 modeling_ops.hydro 486 2 2 0 8 6
+// @hydro-local heapsort_edges root usize modeling_ops.hydro 491 2 2 0 8 6
+// @hydro-local heapsort_edges child usize modeling_ops.hydro 493 2 3 0 8 6
+// @hydro-local heapsort_edges sk u64 modeling_ops.hydro 499 1 0 0 8 6
+// @hydro-local heapsort_edges sv u64 modeling_ops.hydro 500 1 1 0 8 6
+// @loc modeling_ops.hydro:458
 align 4
 heapsort_edges:
 	do
@@ -2906,250 +3001,61 @@ heapsort_edges:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame save abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
-			// @loc modeling_ops.hydro:430
+			// @loc modeling_ops.hydro:459
 			if r_s6 <u 2 then
 				goto .L55
 			end
-			// @loc modeling_ops.hydro:431
+			// @loc modeling_ops.hydro:460
 			t0 := r_s6
 			t0 >>= 1
 			r_s2 := t0
-			// @loc modeling_ops.hydro:432
+			// @loc modeling_ops.hydro:461
 			.L56:
 			if r_s2 <=u 0 then
 				goto .L57
 			end
-			// @loc modeling_ops.hydro:433
-			r_s2 -= 1
-			// @loc modeling_ops.hydro:434
-			r_s7 := r_s2
-			// @loc modeling_ops.hydro:435
-			.L58:
-			// @loc modeling_ops.hydro:436
-			t0 := r_s7
-			t0 <<= 1
-			t0 += 1
-			r_s8 := t0
-			// @loc modeling_ops.hydro:437
-			if r_s8 >=u r_s6 then
-				goto .L59
-			end
-			// @loc modeling_ops.hydro:438
-			t0 := r_s8
-			t0 += 1
-			if t0 >=u r_s6 then
-				goto .L60
-			end
-			t0 := r_s8
-			t0 += 1
-			t0 <<= 4
-			t1 := r_s5
-			t0 += t1
-			t0 = mem64[t0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 4
-			t1 := r_s5
-			t0 += t1
-			t0 = mem64[t0]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			if t0 <=u t1 then
-				goto .L60
-			end
-			// @loc modeling_ops.hydro:439
-			r_s8 += 1
-			.L60:
-			// @loc modeling_ops.hydro:441
-			t0 := r_s7
-			t0 <<= 4
-			t1 := r_s5
-			t0 += t1
-			t0 = mem64[t0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 4
-			t1 := r_s5
-			t0 += t1
-			t0 = mem64[t0]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			if t0 <u t1 then
-				// @loc modeling_ops.hydro:442
-				t0 := r_s7
-				t0 <<= 4
-				t1 := r_s5
-				t0 += t1
-				t0 = mem64[t0]
-				r_s0 := t0
-				// @loc modeling_ops.hydro:443
-				t0 := r_s7
-				t0 <<= 4
-				t1 := r_s5
-				t0 += t1
-				t0 = mem64[t0 + 8]
-				r_s1 := t0
-				// @loc modeling_ops.hydro:444
-				t0 := r_s7
-				t0 <<= 4
-				t1 := r_s5
-				t0 += t1
-				mem64[stack + frame.e0] = t0
-				t0 := r_s8
-				t0 <<= 4
-				t1 := r_s5
-				t0 += t1
-				t0 = mem64[t0]
-				t1 = mem64[stack + frame.e0]
-				mem64[t1] = t0
-				// @loc modeling_ops.hydro:445
-				t0 := r_s7
-				t0 <<= 4
-				t1 := r_s5
-				t0 += t1
-				t0 += 8
-				mem64[stack + frame.e0] = t0
-				t0 := r_s8
-				t0 <<= 4
-				t1 := r_s5
-				t0 += t1
-				t0 = mem64[t0 + 8]
-				t1 = mem64[stack + frame.e0]
-				mem64[t1] = t0
-				// @loc modeling_ops.hydro:446
-				t0 := r_s8
-				t0 <<= 4
-				t1 := r_s5
-				t0 += t1
-				t1 := t0
-				t0 := r_s0
-				mem64[t1] = t0
-				// @loc modeling_ops.hydro:447
-				t0 := r_s8
-				t0 <<= 4
-				t1 := r_s5
-				t0 += t1
-				t0 += 8
-				t1 := t0
-				t0 := r_s1
-				mem64[t1] = t0
-				// @loc modeling_ops.hydro:448
-				r_s7 := r_s8
-			else
-				// @loc modeling_ops.hydro:450
-				goto .L59
-			end
-			goto .L58
-			.L59:
-			goto .L56
-			.L57:
-			// @loc modeling_ops.hydro:454
-			t0 := r_s6
-			t0 -= 1
-			r_s6 := t0
-			// @loc modeling_ops.hydro:455
-			.L61:
-			if r_s6 <=u 0 then
-				goto .L62
-			end
-			// @loc modeling_ops.hydro:456
-			t0 = 0
-			t0 <<= 4
-			t1 := r_s5
-			t0 += t1
-			t0 = mem64[t0]
-			r_s8 := t0
-			// @loc modeling_ops.hydro:457
-			t0 = 0
-			t0 <<= 4
-			t1 := r_s5
-			t0 += t1
-			t0 = mem64[t0 + 8]
-			r_s7 := t0
-			// @loc modeling_ops.hydro:458
-			t0 = 0
-			t0 <<= 4
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s6
-			t0 <<= 4
-			t1 := r_s5
-			t0 += t1
-			t0 = mem64[t0]
-			t1 = mem64[stack + frame.e0]
-			mem64[t1] = t0
-			// @loc modeling_ops.hydro:459
-			t0 = 0
-			t0 <<= 4
-			t1 := r_s5
-			t0 += t1
-			t0 += 8
-			mem64[stack + frame.e0] = t0
-			t0 := r_s6
-			t0 <<= 4
-			t1 := r_s5
-			t0 += t1
-			t0 = mem64[t0 + 8]
-			t1 = mem64[stack + frame.e0]
-			mem64[t1] = t0
-			// @loc modeling_ops.hydro:460
-			t0 := r_s6
-			t0 <<= 4
-			t1 := r_s5
-			t0 += t1
-			t1 := t0
-			t0 := r_s8
-			mem64[t1] = t0
-			// @loc modeling_ops.hydro:461
-			t0 := r_s6
-			t0 <<= 4
-			t1 := r_s5
-			t0 += t1
-			t0 += 8
-			t1 := t0
-			t0 := r_s7
-			mem64[t1] = t0
 			// @loc modeling_ops.hydro:462
-			r_s7 = 0
+			r_s2 -= 1
 			// @loc modeling_ops.hydro:463
-			.L63:
+			r_s7 := r_s2
 			// @loc modeling_ops.hydro:464
+			.L58:
+			// @loc modeling_ops.hydro:465
 			t0 := r_s7
 			t0 <<= 1
 			t0 += 1
 			r_s8 := t0
-			// @loc modeling_ops.hydro:465
-			if r_s8 >=u r_s6 then
-				goto .L64
-			end
 			// @loc modeling_ops.hydro:466
-			t0 := r_s8
-			t0 += 1
-			if t0 >=u r_s6 then
-				goto .L65
-			end
-			t0 := r_s8
-			t0 += 1
-			t0 <<= 4
-			t1 := r_s5
-			t0 += t1
-			t0 = mem64[t0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 4
-			t1 := r_s5
-			t0 += t1
-			t0 = mem64[t0]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			if t0 <=u t1 then
-				goto .L65
+			if r_s8 >=u r_s6 then
+				goto .L59
 			end
 			// @loc modeling_ops.hydro:467
+			t0 := r_s8
+			t0 += 1
+			if t0 >=u r_s6 then
+				goto .L60
+			end
+			t0 := r_s8
+			t0 += 1
+			t0 <<= 4
+			t1 := r_s5
+			t0 += t1
+			t0 = mem64[t0]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s8
+			t0 <<= 4
+			t1 := r_s5
+			t0 += t1
+			t0 = mem64[t0]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			if t0 <=u t1 then
+				goto .L60
+			end
+			// @loc modeling_ops.hydro:468
 			r_s8 += 1
-			.L65:
-			// @loc modeling_ops.hydro:469
+			.L60:
+			// @loc modeling_ops.hydro:470
 			t0 := r_s7
 			t0 <<= 4
 			t1 := r_s5
@@ -3164,21 +3070,21 @@ heapsort_edges:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 <u t1 then
-				// @loc modeling_ops.hydro:470
-				t0 := r_s7
-				t0 <<= 4
-				t1 := r_s5
-				t0 += t1
-				t0 = mem64[t0]
-				r_s0 := t0
 				// @loc modeling_ops.hydro:471
 				t0 := r_s7
 				t0 <<= 4
 				t1 := r_s5
 				t0 += t1
+				t0 = mem64[t0]
+				r_s0 := t0
+				// @loc modeling_ops.hydro:472
+				t0 := r_s7
+				t0 <<= 4
+				t1 := r_s5
+				t0 += t1
 				t0 = mem64[t0 + 8]
 				r_s1 := t0
-				// @loc modeling_ops.hydro:472
+				// @loc modeling_ops.hydro:473
 				t0 := r_s7
 				t0 <<= 4
 				t1 := r_s5
@@ -3191,7 +3097,7 @@ heapsort_edges:
 				t0 = mem64[t0]
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:473
+				// @loc modeling_ops.hydro:474
 				t0 := r_s7
 				t0 <<= 4
 				t1 := r_s5
@@ -3204,33 +3110,222 @@ heapsort_edges:
 				t0 += t1
 				t0 = mem64[t0 + 8]
 				t1 = mem64[stack + frame.e0]
-				mem64[t1] = t0
-				// @loc modeling_ops.hydro:474
-				t0 := r_s8
-				t0 <<= 4
-				t1 := r_s5
-				t0 += t1
-				t1 := t0
-				t0 := r_s0
 				mem64[t1] = t0
 				// @loc modeling_ops.hydro:475
 				t0 := r_s8
 				t0 <<= 4
 				t1 := r_s5
 				t0 += t1
+				t1 := t0
+				t0 := r_s0
+				mem64[t1] = t0
+				// @loc modeling_ops.hydro:476
+				t0 := r_s8
+				t0 <<= 4
+				t1 := r_s5
+				t0 += t1
 				t0 += 8
 				t1 := t0
 				t0 := r_s1
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:476
+				// @loc modeling_ops.hydro:477
 				r_s7 := r_s8
 			else
-				// @loc modeling_ops.hydro:478
+				// @loc modeling_ops.hydro:479
+				goto .L59
+			end
+			goto .L58
+			.L59:
+			goto .L56
+			.L57:
+			// @loc modeling_ops.hydro:483
+			t0 := r_s6
+			t0 -= 1
+			r_s6 := t0
+			// @loc modeling_ops.hydro:484
+			.L61:
+			if r_s6 <=u 0 then
+				goto .L62
+			end
+			// @loc modeling_ops.hydro:485
+			t0 = 0
+			t0 <<= 4
+			t1 := r_s5
+			t0 += t1
+			t0 = mem64[t0]
+			r_s8 := t0
+			// @loc modeling_ops.hydro:486
+			t0 = 0
+			t0 <<= 4
+			t1 := r_s5
+			t0 += t1
+			t0 = mem64[t0 + 8]
+			r_s7 := t0
+			// @loc modeling_ops.hydro:487
+			t0 = 0
+			t0 <<= 4
+			t1 := r_s5
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s6
+			t0 <<= 4
+			t1 := r_s5
+			t0 += t1
+			t0 = mem64[t0]
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:488
+			t0 = 0
+			t0 <<= 4
+			t1 := r_s5
+			t0 += t1
+			t0 += 8
+			mem64[stack + frame.e0] = t0
+			t0 := r_s6
+			t0 <<= 4
+			t1 := r_s5
+			t0 += t1
+			t0 = mem64[t0 + 8]
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:489
+			t0 := r_s6
+			t0 <<= 4
+			t1 := r_s5
+			t0 += t1
+			t1 := t0
+			t0 := r_s8
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:490
+			t0 := r_s6
+			t0 <<= 4
+			t1 := r_s5
+			t0 += t1
+			t0 += 8
+			t1 := t0
+			t0 := r_s7
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:491
+			r_s7 = 0
+			// @loc modeling_ops.hydro:492
+			.L63:
+			// @loc modeling_ops.hydro:493
+			t0 := r_s7
+			t0 <<= 1
+			t0 += 1
+			r_s8 := t0
+			// @loc modeling_ops.hydro:494
+			if r_s8 >=u r_s6 then
+				goto .L64
+			end
+			// @loc modeling_ops.hydro:495
+			t0 := r_s8
+			t0 += 1
+			if t0 >=u r_s6 then
+				goto .L65
+			end
+			t0 := r_s8
+			t0 += 1
+			t0 <<= 4
+			t1 := r_s5
+			t0 += t1
+			t0 = mem64[t0]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s8
+			t0 <<= 4
+			t1 := r_s5
+			t0 += t1
+			t0 = mem64[t0]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			if t0 <=u t1 then
+				goto .L65
+			end
+			// @loc modeling_ops.hydro:496
+			r_s8 += 1
+			.L65:
+			// @loc modeling_ops.hydro:498
+			t0 := r_s7
+			t0 <<= 4
+			t1 := r_s5
+			t0 += t1
+			t0 = mem64[t0]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s8
+			t0 <<= 4
+			t1 := r_s5
+			t0 += t1
+			t0 = mem64[t0]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			if t0 <u t1 then
+				// @loc modeling_ops.hydro:499
+				t0 := r_s7
+				t0 <<= 4
+				t1 := r_s5
+				t0 += t1
+				t0 = mem64[t0]
+				r_s0 := t0
+				// @loc modeling_ops.hydro:500
+				t0 := r_s7
+				t0 <<= 4
+				t1 := r_s5
+				t0 += t1
+				t0 = mem64[t0 + 8]
+				r_s1 := t0
+				// @loc modeling_ops.hydro:501
+				t0 := r_s7
+				t0 <<= 4
+				t1 := r_s5
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				t0 := r_s8
+				t0 <<= 4
+				t1 := r_s5
+				t0 += t1
+				t0 = mem64[t0]
+				t1 = mem64[stack + frame.e0]
+				mem64[t1] = t0
+				// @loc modeling_ops.hydro:502
+				t0 := r_s7
+				t0 <<= 4
+				t1 := r_s5
+				t0 += t1
+				t0 += 8
+				mem64[stack + frame.e0] = t0
+				t0 := r_s8
+				t0 <<= 4
+				t1 := r_s5
+				t0 += t1
+				t0 = mem64[t0 + 8]
+				t1 = mem64[stack + frame.e0]
+				mem64[t1] = t0
+				// @loc modeling_ops.hydro:503
+				t0 := r_s8
+				t0 <<= 4
+				t1 := r_s5
+				t0 += t1
+				t1 := t0
+				t0 := r_s0
+				mem64[t1] = t0
+				// @loc modeling_ops.hydro:504
+				t0 := r_s8
+				t0 <<= 4
+				t1 := r_s5
+				t0 += t1
+				t0 += 8
+				t1 := t0
+				t0 := r_s1
+				mem64[t1] = t0
+				// @loc modeling_ops.hydro:505
+				r_s7 := r_s8
+			else
+				// @loc modeling_ops.hydro:507
 				goto .L64
 			end
 			goto .L63
 			.L64:
-			// @loc modeling_ops.hydro:481
+			// @loc modeling_ops.hydro:510
 			r_s6 -= 1
 			goto .L61
 			.L62:
@@ -3239,10 +3334,10 @@ heapsort_edges:
 		ret
 	end
 
-// @hydro-local uf_find par *u32 modeling_ops.hydro 485 2 0 0 8 7
-// @hydro-local uf_find x_in u32 modeling_ops.hydro 485 2 1 0 4 7
-// @hydro-local uf_find x u32 modeling_ops.hydro 486 2 3 0 4 6
-// @loc modeling_ops.hydro:485
+// @hydro-local uf_find par *u32 modeling_ops.hydro 514 2 0 0 8 7
+// @hydro-local uf_find x_in u32 modeling_ops.hydro 514 2 1 0 4 7
+// @hydro-local uf_find x u32 modeling_ops.hydro 515 2 3 0 4 6
+// @loc modeling_ops.hydro:514
 align 4
 uf_find:
 	do
@@ -3251,35 +3346,35 @@ uf_find:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
 		r_s6:32 := a1:32
-		// @loc modeling_ops.hydro:486
+		// @loc modeling_ops.hydro:515
 		r_s8 := r_s6
-		// @loc modeling_ops.hydro:487
+		// @loc modeling_ops.hydro:516
 		.L67:
 		t0 = mem32[r_s5 + r_s8 * 4]
 		if t0 == r_s8 then
 			goto .L68
 		end
-		// @loc modeling_ops.hydro:488
+		// @loc modeling_ops.hydro:517
 		t0 = mem32[r_s5 + r_s8 * 4]
 		t0 = mem32[r_s5 + t0 * 4]
 		mem32[r_s5 + r_s8 * 4] = t0
-		// @loc modeling_ops.hydro:489
+		// @loc modeling_ops.hydro:518
 		t0 = mem32[r_s5 + r_s8 * 4]
 		r_s8 := t0
 		goto .L67
 		.L68:
-		// @loc modeling_ops.hydro:491
+		// @loc modeling_ops.hydro:520
 		r0 := r_s8
 		.L66:
 		ret
 	end
 
-// @hydro-local uf_union par *u32 modeling_ops.hydro 494 1 0 0 8 7
-// @hydro-local uf_union a u32 modeling_ops.hydro 494 1 1 0 4 7
-// @hydro-local uf_union b u32 modeling_ops.hydro 494 1 2 0 4 7
-// @hydro-local uf_union ra u32 modeling_ops.hydro 495 1 1 0 4 6
-// @hydro-local uf_union rb u32 modeling_ops.hydro 496 1 2 0 4 6
-// @loc modeling_ops.hydro:494
+// @hydro-local uf_union par *u32 modeling_ops.hydro 523 1 0 0 8 7
+// @hydro-local uf_union a u32 modeling_ops.hydro 523 1 1 0 4 7
+// @hydro-local uf_union b u32 modeling_ops.hydro 523 1 2 0 4 7
+// @hydro-local uf_union ra u32 modeling_ops.hydro 524 1 1 0 4 6
+// @hydro-local uf_union rb u32 modeling_ops.hydro 525 1 2 0 4 6
+// @loc modeling_ops.hydro:523
 align 4
 uf_union:
 	do
@@ -3291,114 +3386,4863 @@ uf_union:
 			r_s0 := a0
 			r_s1:32 := a1:32
 			r_s2:32 := a2:32
-			// @loc modeling_ops.hydro:495
+			// @loc modeling_ops.hydro:524
 			a0 := r_s0
 			a1 := r_s1
 			invoke uf_find
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc modeling_ops.hydro:496
+			// @loc modeling_ops.hydro:525
 			a0 := r_s0
 			a1 := r_s2
 			invoke uf_find
 			t0:32 := r0:32
 			r_s2 := t0
-			// @loc modeling_ops.hydro:497
+			// @loc modeling_ops.hydro:526
 			if r_s1 == r_s2 then
 				r0 = 0
 				goto .L69
 			end
-			// @loc modeling_ops.hydro:498
+			// @loc modeling_ops.hydro:527
 			if r_s1 <u r_s2 then
-				// @loc modeling_ops.hydro:499
+				// @loc modeling_ops.hydro:528
 				t0 := r_s1
 				mem32[r_s0 + r_s2 * 4] = t0
 			else
-				// @loc modeling_ops.hydro:501
+				// @loc modeling_ops.hydro:530
 				t0 := r_s2
 				mem32[r_s0 + r_s1 * 4] = t0
 			end
-			// @loc modeling_ops.hydro:503
+			// @loc modeling_ops.hydro:532
 			r0 = 1
 			.L69:
 		end
 		ret
 	end
 
-// @hydro-local make_terrain out_mesh *u8 modeling_ops.hydro 510 1 4 0 8 7
-// @hydro-local make_terrain desc const*TerrainDesc modeling_ops.hydro 510 1 0 0 8 7
-// @hydro-local make_terrain res64 u64 modeling_ops.hydro 527 1 1 0 8 6
-// @hydro-local make_terrain n64 u64 modeling_ops.hydro 533 1 2 0 8 6
-// @hydro-local make_terrain perim64 u64 modeling_ops.hydro 534 1 3 0 8 6
-// @hydro-local make_terrain vcap64 u64 modeling_ops.hydro 535 0 0 64 8 2
-// @hydro-local make_terrain tcap64 u64 modeling_ops.hydro 536 1 1 0 8 6
-// @hydro-local make_terrain res u32 modeling_ops.hydro 540 0 0 72 4 2
-// @hydro-local make_terrain n u32 modeling_ops.hydro 541 1 2 0 4 6
-// @hydro-local make_terrain perim u32 modeling_ops.hydro 542 0 0 80 4 2
-// @hydro-local make_terrain vcap u32 modeling_ops.hydro 543 1 3 0 4 6
-// @hydro-local make_terrain tcap u32 modeling_ops.hydro 544 0 0 88 4 2
-// @hydro-local make_terrain m *RegiEditMesh modeling_ops.hydro 546 1 1 0 8 6
-// @hydro-local make_terrain rc i64 modeling_ops.hydro 547 0 0 96 8 2
-// @hydro-local make_terrain scale f64 modeling_ops.hydro 550 0 0 104 8 2
-// @hydro-local make_terrain octs u32 modeling_ops.hydro 552 1 4 0 4 6
-// @hydro-local make_terrain seed_u u64 modeling_ops.hydro 555 1 3 0 8 6
-// @hydro-local make_terrain ox f64 modeling_ops.hydro 556 0 0 112 8 2
-// @hydro-local make_terrain oy f64 modeling_ops.hydro 557 0 0 120 8 2
-// @hydro-local make_terrain oz f64 modeling_ops.hydro 558 0 0 128 8 2
-// @hydro-local make_terrain base_z f64 modeling_ops.hydro 560 0 0 136 8 2
-// @hydro-local make_terrain h_span f64 modeling_ops.hydro 561 0 0 144 8 2
-// @hydro-local make_terrain inv_res f64 modeling_ops.hydro 562 0 0 152 8 2
-// @hydro-local make_terrain iy u32 modeling_ops.hydro 565 0 0 160 4 0
-// @hydro-local make_terrain v f64 modeling_ops.hydro 566 0 0 168 8 2
-// @hydro-local make_terrain y f64 modeling_ops.hydro 567 0 0 176 8 2
-// @hydro-local make_terrain ix u32 modeling_ops.hydro 568 1 3 0 4 4
-// @hydro-local make_terrain u f64 modeling_ops.hydro 569 0 0 184 8 2
-// @hydro-local make_terrain x f64 modeling_ops.hydro 570 0 0 192 8 2
-// @hydro-local make_terrain nx f64 modeling_ops.hydro 571 0 0 200 8 2
-// @hydro-local make_terrain ny f64 modeling_ops.hydro 572 0 0 208 8 2
-// @hydro-local make_terrain nv f64 modeling_ops.hydro 573 0 0 216 8 2
-// @hydro-local make_terrain du f64 modeling_ops.hydro 582 0 0 224 8 2
-// @hydro-local make_terrain dv f64 modeling_ops.hydro 583 0 0 232 8 2
-// @hydro-local make_terrain de f64 modeling_ops.hydro 584 0 0 240 8 2
-// @hydro-local make_terrain t f64 modeling_ops.hydro 585 0 0 248 8 2
-// @hydro-local make_terrain w f64 modeling_ops.hydro 586 0 0 256 8 2
-// @hydro-local make_terrain dx f64 modeling_ops.hydro 591 0 0 264 8 2
-// @hydro-local make_terrain dy f64 modeling_ops.hydro 592 0 0 272 8 2
-// @hydro-local make_terrain dist f64 modeling_ops.hydro 593 0 0 280 8 2
-// @hydro-local make_terrain t f64 modeling_ops.hydro 595 0 0 288 8 2
-// @hydro-local make_terrain w f64 modeling_ops.hydro 596 0 0 296 8 2
-// @hydro-local make_terrain z f64 modeling_ops.hydro 601 0 0 304 8 2
-// @hydro-local make_terrain iy u32 modeling_ops.hydro 610 0 0 312 4 0
-// @hydro-local make_terrain ix u32 modeling_ops.hydro 611 1 3 0 4 4
-// @hydro-local make_terrain v00 u32 modeling_ops.hydro 612 1 0 0 4 6
-// @hydro-local make_terrain v10 u32 modeling_ops.hydro 613 0 0 320 4 2
-// @hydro-local make_terrain v01 u32 modeling_ops.hydro 614 1 4 0 4 6
-// @hydro-local make_terrain v11 u32 modeling_ops.hydro 615 0 0 328 4 2
-// @hydro-local make_terrain perim_sz usize modeling_ops.hydro 622 0 0 336 8 2
-// @hydro-local make_terrain perim_buf *u8 modeling_ops.hydro 623 0 0 344 8 2
-// @hydro-local make_terrain top_p *u32 modeling_ops.hydro 631 1 3 0 8 6
-// @hydro-local make_terrain bot_p *u32 modeling_ops.hydro 632 1 4 0 8 6
-// @hydro-local make_terrain vx const*f64 modeling_ops.hydro 634 0 0 352 8 2
-// @hydro-local make_terrain vy const*f64 modeling_ops.hydro 635 0 0 360 8 2
-// @hydro-local make_terrain pk u32 modeling_ops.hydro 636 1 0 0 4 6
-// @hydro-local make_terrain ix u32 modeling_ops.hydro 639 0 0 368 4 0
-// @hydro-local make_terrain tv u32 modeling_ops.hydro 640 0 0 376 4 2
-// @hydro-local make_terrain iy u32 modeling_ops.hydro 646 0 0 384 4 0
-// @hydro-local make_terrain tv u32 modeling_ops.hydro 647 0 0 392 4 2
-// @hydro-local make_terrain s u32 modeling_ops.hydro 653 0 0 400 4 0
-// @hydro-local make_terrain ix u32 modeling_ops.hydro 654 0 0 408 4 2
-// @hydro-local make_terrain tv u32 modeling_ops.hydro 655 0 0 416 4 2
-// @hydro-local make_terrain s u32 modeling_ops.hydro 661 0 0 424 4 0
-// @hydro-local make_terrain iy u32 modeling_ops.hydro 662 0 0 432 4 2
-// @hydro-local make_terrain tv u32 modeling_ops.hydro 663 0 0 440 4 2
-// @hydro-local make_terrain bot_c u32 modeling_ops.hydro 669 0 0 448 4 2
-// @hydro-local make_terrain k u32 modeling_ops.hydro 672 1 0 0 4 4
-// @hydro-local make_terrain kn u32 modeling_ops.hydro 673 1 2 0 4 6
-// @hydro-local make_terrain t0 u32 modeling_ops.hydro 675 0 0 456 4 2
-// @hydro-local make_terrain t1 u32 modeling_ops.hydro 676 0 0 464 4 2
-// @hydro-local make_terrain b0 u32 modeling_ops.hydro 677 0 0 472 4 2
-// @hydro-local make_terrain b1 u32 modeling_ops.hydro 678 1 2 0 4 6
-// @loc modeling_ops.hydro:510
+// @hydro-local fast_inv_core_small mesh const*u8 modeling_ops.hydro 540 1 0 0 8 7
+// @hydro-local fast_inv_core_small out_inv *u8 modeling_ops.hydro 540 1 1 0 8 7
+// @hydro-local fast_inv_core_small mem_p *u8 modeling_ops.hydro 540 1 2 0 8 7
+// @hydro-local fast_inv_core_small scratch_p const*u64 modeling_ops.hydro 540 1 3 0 8 7
+// @hydro-local fast_inv_core_small extra u64 modeling_ops.hydro 540 1 4 0 8 7
+// @loc modeling_ops.hydro:540
+align 4
+fast_inv_core_small:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+		elseif_arch x86_64
+			mov @t0, r8
+		elseif_arch aarch64
+			mov @t0, x4
+		end
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64), align 16
+			r_s4 := t0
+			r_s0 := a0
+			r_s1 := a1
+			r_s2 := a2
+			r_s3 := a3
+			// @loc modeling_ops.hydro:541
+			if r_s4 ~= 0 then
+				// @loc modeling_ops.hydro:542
+				movi @t0, 18446744073709551614
+				r0 := t0
+				goto .L70
+			end
+			// @loc modeling_ops.hydro:544
+			t0 := r_s0
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			mem64[stack + frame.e1] = t0
+			t0 := r_s2
+			mem64[stack + frame.e2] = t0
+			t0 := r_s3
+			mem64[stack + frame.e3] = t0
+			a0 = mem64[stack + frame.e0]
+			a1 = mem64[stack + frame.e1]
+			a2 = mem64[stack + frame.e2]
+			a3 = mem64[stack + frame.e3]
+			let g0 @ abi.arg0
+			let g1 @ abi.arg1
+			let g2 @ abi.arg2
+			let sb @ abi.arg3
+
+			let g3 @ abi.t0
+			let g4 @ abi.t1
+			let g5 @ abi.s0
+			let g6 @ abi.s1
+			let g7 @ abi.s2
+			let g8 @ abi.s3
+			let g9 @ abi.s4
+			let g10 @ abi.arg4
+			let g11 @ abi.arg5
+
+			// ---- cache mesh pointers & scratch state ----
+			g3 = mem64[g0 + 0]
+			mem64[sb + 208] = g3
+			g3 = mem64[g0 + 8]
+			mem64[sb + 216] = g3
+			g3 = mem64[g0 + 16]
+			mem64[sb + 224] = g3
+			g3 = mem64[g0 + 24]
+			mem64[sb + 168] = g3
+			g3 = mem64[g0 + 32]
+			mem64[sb + 176] = g3
+			g3 = mem64[g0 + 40]
+			mem64[sb + 184] = g3
+			mem64[sb + 192] = g2
+			mem64[sb + 200] = g1
+			g3 = 0
+			mem64[sb + 104] = g3
+
+			// ---- Pass 1: AABB (native FP min/max + exact zero-sign fixup) ----
+			g0 = mem64[sb + 208]
+			g1 = mem64[sb + 216]
+			g2 = mem64[sb + 224]
+			g6 = mem64[sb + 40]
+			g6 <<= 3
+			g3 = g0
+			g3 += g6
+			movi @g4, 0x7FF0000000000000
+			g5 = 0
+			g6 = 0
+			mem64[sb + 440] = g6
+			mem64[sb + 448] = g6
+			mem64[sb + 456] = g6
+			mem64[sb + 472] = g6
+			mem64[sb + 480] = g6
+			movi @g6, 0xFFFFFFFFFFFFFFFF
+			mem64[sb + 464] = g6
+			mem64[sb + 488] = g6
+			mem64[sb + 496] = g6
+			movi @g6, 0x7FF0000000000000
+			movi @g7, 0xFFF0000000000000
+			if_arch x86_64
+				movq xmm2, @g6
+				movq xmm3, @g7
+				movq xmm4, @g6
+				movq xmm5, @g7
+				movq xmm6, @g6
+				movq xmm7, @g7
+			elseif_arch aarch64
+				fmov d22, @g6
+				fmov d23, @g7
+				fmov d24, @g6
+				fmov d25, @g7
+				fmov d26, @g6
+				fmov d27, @g7
+			end
+			.gsi_aa_lp:
+			if g0 >=u g3 then
+				goto .gsi_aa_dn
+			end
+			g7 = mem64[g0]
+			g8 = mem64[g1]
+			g9 = mem64[g2]
+			if_arch x86_64
+				movq xmm0, @g7
+				minsd xmm0, xmm2
+				movapd xmm2, xmm0
+				movq xmm0, @g7
+				maxsd xmm0, xmm3
+				movapd xmm3, xmm0
+				movq xmm0, @g8
+				minsd xmm0, xmm4
+				movapd xmm4, xmm0
+				movq xmm0, @g8
+				maxsd xmm0, xmm5
+				movapd xmm5, xmm0
+				movq xmm0, @g9
+				minsd xmm0, xmm6
+				movapd xmm6, xmm0
+				movq xmm0, @g9
+				maxsd xmm0, xmm7
+				movapd xmm7, xmm0
+			elseif_arch aarch64
+				fmov d0, @g7
+				fminnm d22, d22, d0
+				fmaxnm d23, d23, d0
+				fmov d1, @g8
+				fminnm d24, d24, d1
+				fmaxnm d25, d25, d1
+				fmov d2, @g9
+				fminnm d26, d26, d2
+				fmaxnm d27, d27, d2
+			end
+			g10 = g7
+			g10 &= g4
+			if g10 == g4 then
+				g5 = 1
+			end
+			g10 = g8
+			g10 &= g4
+			if g10 == g4 then
+				g5 = 1
+			end
+			g10 = g9
+			g10 &= g4
+			if g10 == g4 then
+				g5 = 1
+			end
+			g10 = g7
+			g10 <<= 1
+			if g10 == 0 then
+				g10 = mem64[sb + 440]
+				g10 |= g7
+				mem64[sb + 440] = g10
+				g10 = mem64[sb + 488]
+				g10 &= g7
+				mem64[sb + 488] = g10
+			end
+			g10 = g8
+			g10 <<= 1
+			if g10 == 0 then
+				g10 = mem64[sb + 448]
+				g10 |= g8
+				mem64[sb + 448] = g10
+				g10 = mem64[sb + 496]
+				g10 &= g8
+				mem64[sb + 496] = g10
+			end
+			g10 = g9
+			g10 <<= 1
+			if g10 == 0 then
+				g10 = mem64[sb + 456]
+				g10 |= g9
+				mem64[sb + 456] = g10
+				g10 = mem64[sb + 464]
+				g10 &= g9
+				mem64[sb + 464] = g10
+			end
+			g0 += 8
+			g1 += 8
+			g2 += 8
+			goto .gsi_aa_lp
+			.gsi_aa_dn:
+			mem64[sb + 104] = g5
+			if_arch x86_64
+				movq @g6, xmm2
+				movq @g7, xmm3
+				movq @g8, xmm4
+				movq @g9, xmm5
+				movq @g10, xmm6
+				movq @g11, xmm7
+			elseif_arch aarch64
+				fmov @g6, d22
+				fmov @g7, d23
+				fmov @g8, d24
+				fmov @g9, d25
+				fmov @g10, d26
+				fmov @g11, d27
+			end
+			movi @g0, 0x8000000000000000
+			movi @g1, 0x7FFFFFFFFFFFFFFF
+			g2 = g6
+			g2 &= g1
+			if g2 == 0 then
+				g2 = mem64[sb + 440]
+				g2 &= g0
+				g3 = g6
+				g3 &= g1
+				g3 |= g2
+				g6 = g3
+			end
+			g2 = g7
+			g2 &= g1
+			if g2 == 0 then
+				g2 = mem64[sb + 488]
+				g2 &= g0
+				g3 = g7
+				g3 &= g1
+				g3 |= g2
+				g7 = g3
+			end
+			g2 = g8
+			g2 &= g1
+			if g2 == 0 then
+				g2 = mem64[sb + 448]
+				g2 &= g0
+				g3 = g8
+				g3 &= g1
+				g3 |= g2
+				g8 = g3
+			end
+			g2 = g9
+			g2 &= g1
+			if g2 == 0 then
+				g2 = mem64[sb + 496]
+				g2 &= g0
+				g3 = g9
+				g3 &= g1
+				g3 |= g2
+				g9 = g3
+			end
+			g2 = g10
+			g2 &= g1
+			if g2 == 0 then
+				g2 = mem64[sb + 456]
+				g2 &= g0
+				g3 = g10
+				g3 &= g1
+				g3 |= g2
+				g10 = g3
+			end
+			g2 = g11
+			g2 &= g1
+			if g2 == 0 then
+				g2 = mem64[sb + 464]
+				g2 &= g0
+				g3 = g11
+				g3 &= g1
+				g3 |= g2
+				g11 = g3
+			end
+			g0 = mem64[sb + 200]
+			mem64[g0 + 0] = g6
+			mem64[g0 + 8] = g8
+			mem64[g0 + 16] = g10
+			mem64[g0 + 24] = g7
+			mem64[g0 + 32] = g9
+			mem64[g0 + 40] = g11
+			g7 = g0
+
+			// ---- bbox center ----
+			g0 = mem64[sb + 104]
+			if g0 ~= 0 then
+				goto .gsi_cz
+			end
+			movi @g6, 0x3FE0000000000000
+			g0 = mem64[g7 + 0]
+			g1 = mem64[g7 + 24]
+			g2 = f64_add(g0, g1)
+			g2 = f64_mul(g2, g6)
+			mem64[sb + 112] = g2
+			g0 = mem64[g7 + 8]
+			g1 = mem64[g7 + 32]
+			g2 = f64_add(g0, g1)
+			g2 = f64_mul(g2, g6)
+			mem64[sb + 120] = g2
+			g0 = mem64[g7 + 16]
+			g1 = mem64[g7 + 40]
+			g2 = f64_add(g0, g1)
+			g2 = f64_mul(g2, g6)
+			mem64[sb + 128] = g2
+			goto .gsi_cd
+			.gsi_cz:
+			g0 = 0
+			mem64[sb + 112] = g0
+			mem64[sb + 120] = g0
+			mem64[sb + 128] = g0
+			.gsi_cd:
+
+			// ---- temp pointers ----
+			g1 = mem64[sb + 192]
+			g0 = mem64[sb + 8]
+			g0 += g1
+			mem64[sb + 136] = g0
+			g0 = mem64[sb + 16]
+			g0 += g1
+			mem64[sb + 144] = g0
+			g0 = mem64[sb + 32]
+			g0 += g1
+			mem64[sb + 160] = g0
+
+			// ---- state init ----
+			g0 = 0
+			mem64[sb + 72] = g0
+			mem64[sb + 88] = g0
+			mem64[sb + 96] = g0
+			mem64[sb + 248] = g0
+			mem64[sb + 352] = g0
+			mem64[sb + 360] = g0
+			mem64[sb + 368] = g0
+			g0 = mem64[sb + 40]
+			mem64[sb + 72] = g0
+			if_arch x86_64
+				xorpd xmm14, xmm14
+				xorpd xmm15, xmm15
+			elseif_arch aarch64
+				fmov d28, xzr
+				fmov d29, xzr
+			end
+
+
+			// ---- persistent loop registers: g3=mask g4=table g5=edges g7=uf g8=fi ----
+			g3 = mem64[sb + 0]
+			g4 = mem64[sb + 192]
+			g5 = 0
+			g7 = mem64[sb + 144]
+			g8 = 0
+			// ---- Pass 2: triangles ----
+			.gsi_tri_lp:
+			g0 = mem64[sb + 48]
+			g1 = g0
+			g1 <<= 1
+			g0 += g1
+			if g8 >=u g0 then
+				goto .gsi_tri_dn
+			end
+			g6 = mem64[sb + 248]
+			g0 = g6
+			g0 += 4
+			mem64[sb + 248] = g0
+			g0 = mem64[sb + 168]
+			g9 = mem32[g0 + g6]
+			g0 = mem64[sb + 176]
+			g10 = mem32[g0 + g6]
+			g0 = mem64[sb + 184]
+			g6 = mem32[g0 + g6]
+			mem64[sb + 256] = g9
+			mem64[sb + 264] = g10
+			mem64[sb + 272] = g6
+			g0 = mem64[sb + 40]
+			if g9 >=u g0 then
+				goto .gsi_oob
+			end
+			if g10 >=u g0 then
+				goto .gsi_oob
+			end
+			if g6 >=u g0 then
+				goto .gsi_oob
+			end
+			if g9 == g10 then
+				g11 = 1
+				mem64[sb + 104] = g11
+			end
+			if g10 == g6 then
+				g11 = 1
+				mem64[sb + 104] = g11
+			end
+			if g6 == g9 then
+				g11 = 1
+				mem64[sb + 104] = g11
+			end
+			g0 = mem64[sb + 160]
+			g2 = g9
+			g2 <<= 2
+			g2 += g0
+			g11 = mem32[g2]
+			if g11 == 0 then
+				g11 = g8
+				g11 += 1
+				mem32[g2] = g11:32
+			end
+			g2 = g10
+			g2 <<= 2
+			g2 += g0
+			g11 = mem32[g2]
+			if g11 == 0 then
+				g11 = g8
+				g11 += 2
+				mem32[g2] = g11:32
+			end
+			g2 = g6
+			g2 <<= 2
+			g2 += g0
+			g11 = mem32[g2]
+			if g11 == 0 then
+				g11 = g8
+				g11 += 3
+				mem32[g2] = g11:32
+			end
+			g0 = mem64[sb + 208]
+			g1 = mem64[sb + 216]
+			g2 = mem64[sb + 224]
+
+			if_arch x86_64
+				movsd xmm0, [@g0 + @g9*8]
+				subsd xmm0, qword [@sb + 112]
+				movsd xmm3, [@g0 + @g10*8]
+				subsd xmm3, qword [@sb + 112]
+				movsd xmm6, [@g0 + @g6*8]
+				subsd xmm6, qword [@sb + 112]
+				movsd xmm1, [@g1 + @g9*8]
+				subsd xmm1, qword [@sb + 120]
+				movsd xmm4, [@g1 + @g10*8]
+				subsd xmm4, qword [@sb + 120]
+				movsd xmm7, [@g1 + @g6*8]
+				subsd xmm7, qword [@sb + 120]
+				movsd xmm2, [@g2 + @g9*8]
+				subsd xmm2, qword [@sb + 128]
+				movsd xmm5, [@g2 + @g10*8]
+				subsd xmm5, qword [@sb + 128]
+				movsd xmm8, [@g2 + @g6*8]
+				subsd xmm8, qword [@sb + 128]
+				movapd xmm10, xmm4
+				mulsd xmm10, xmm8
+				movapd xmm12, xmm5
+				mulsd xmm12, xmm7
+				subsd xmm10, xmm12
+				movapd xmm11, xmm5
+				mulsd xmm11, xmm6
+				movapd xmm12, xmm3
+				mulsd xmm12, xmm8
+				subsd xmm11, xmm12
+				movapd xmm12, xmm3
+				mulsd xmm12, xmm7
+				movapd xmm13, xmm4
+				mulsd xmm13, xmm6
+				subsd xmm12, xmm13
+				mulsd xmm10, xmm0
+				mulsd xmm11, xmm1
+				addsd xmm10, xmm11
+				mulsd xmm12, xmm2
+				addsd xmm10, xmm12
+				addsd xmm14, xmm10
+				subsd xmm6, xmm0
+				subsd xmm7, xmm1
+				subsd xmm8, xmm2
+				subsd xmm3, xmm0
+				subsd xmm4, xmm1
+				subsd xmm5, xmm2
+				movapd xmm9, xmm4
+				mulsd xmm9, xmm8
+				movapd xmm10, xmm5
+				mulsd xmm10, xmm7
+				subsd xmm9, xmm10
+				movapd xmm10, xmm3
+				mulsd xmm10, xmm8
+				mulsd xmm5, xmm6
+				subsd xmm5, xmm10
+				mulsd xmm3, xmm7
+				mulsd xmm4, xmm6
+				subsd xmm3, xmm4
+				mulsd xmm9, xmm9
+				mulsd xmm5, xmm5
+				addsd xmm9, xmm5
+				mulsd xmm3, xmm3
+				addsd xmm9, xmm3
+				sqrtsd xmm9, xmm9
+			elseif_arch aarch64
+				ldr d22, [@sb, #112]
+				ldr d0, [@g0, @g9, lsl #3]
+				fsub d0, d0, d22
+				ldr d3, [@g0, @g10, lsl #3]
+				fsub d3, d3, d22
+				ldr d6, [@g0, @g6, lsl #3]
+				fsub d6, d6, d22
+				ldr d22, [@sb, #120]
+				ldr d1, [@g1, @g9, lsl #3]
+				fsub d1, d1, d22
+				ldr d4, [@g1, @g10, lsl #3]
+				fsub d4, d4, d22
+				ldr d7, [@g1, @g6, lsl #3]
+				fsub d7, d7, d22
+				ldr d22, [@sb, #128]
+				ldr d2, [@g2, @g9, lsl #3]
+				fsub d2, d2, d22
+				ldr d5, [@g2, @g10, lsl #3]
+				fsub d5, d5, d22
+				ldr d16, [@g2, @g6, lsl #3]
+				fsub d16, d16, d22
+				fmul d17, d4, d16
+				fmul d20, d5, d7
+				fsub d17, d17, d20
+				fmul d18, d5, d6
+				fmul d20, d3, d16
+				fsub d18, d18, d20
+				fmul d19, d3, d7
+				fmul d20, d4, d6
+				fsub d19, d19, d20
+				fmul d20, d0, d17
+				fmul d21, d1, d18
+				fadd d20, d20, d21
+				fmul d21, d2, d19
+				fadd d20, d20, d21
+				fadd d28, d28, d20
+				fsub d6, d6, d0
+				fsub d7, d7, d1
+				fsub d16, d16, d2
+				fsub d3, d3, d0
+				fsub d4, d4, d1
+				fsub d5, d5, d2
+				fmul d17, d4, d16
+				fmul d20, d5, d7
+				fsub d17, d17, d20
+				fmul d18, d5, d6
+				fmul d20, d3, d16
+				fsub d18, d18, d20
+				fmul d19, d3, d7
+				fmul d20, d4, d6
+				fsub d19, d19, d20
+				fmul d20, d17, d17
+				fmul d21, d18, d18
+				fadd d20, d20, d21
+				fmul d21, d19, d19
+				fadd d20, d20, d21
+				fsqrt d20, d20
+			end
+
+			// ---- edge 0 ----
+			g6 = mem64[sb + 256]
+			g11 = mem64[sb + 264]
+			if g6 <u g11 then
+				g0 = g6
+				g0 <<= 16
+				g0 |= g11
+				g0 += 1
+				g1 = g8
+				g1 <<= 4
+				g1 += 1
+				g2 = 0
+			else
+				g0 = g11
+				g0 <<= 16
+				g0 |= g6
+				g0 += 1
+				g1 = g8
+				g1 <<= 4
+				g1 += 4
+				g2 = 1
+			end
+			g9 = g0
+			g9 >>= 14
+			g6 = g0
+			g6 ~= g9
+			movi @g10, 0xBF58476D1CE4E5B9
+			g6 *= g10
+			g6 &= g3
+			g9 = g6
+			.gse0_probe:
+			g10 = g9
+			g10 <<= 3
+			g10 += g4
+			g11 = mem32[g10]
+			if g11 == 0 then
+				goto .gse0_new
+			end
+			if g11 ~= g0 then
+				goto .gse0_next
+			end
+			goto .gse0_exist
+			.gse0_next:
+			g9 += 1
+			g9 &= g3
+			goto .gse0_probe
+			.gse0_new:
+			mem32[g10] = g0:32
+			g6 = g2
+			g6 <<= 30
+			g6 |= g1
+			mem32[g10 + 4] = g6:32
+			g5 += 1
+			g11 = mem64[sb + 352]
+			g11 += 1
+			mem64[sb + 352] = g11
+			// decode lo=g2 hi=g6 from key g0
+			g1 = g0
+			g1 -= 1
+			g2 = g1
+			g2 >>= 16
+			g6 = g1
+			g6 <<= 48
+			g6 >>= 48
+			g9 = g2
+			.gse0_ulo:
+			g0 = g9
+			g0 <<= 2
+			g0 += g7
+			g1 = mem32[g0]
+			if g1 == 0 then
+				goto .gse0_ulo_dn
+			end
+			g1 -= 1
+			g10 = g1
+			g10 <<= 2
+			g10 += g7
+			g11 = mem32[g10]
+			if g11 == 0 then
+				g9 = g1
+				goto .gse0_ulo_dn
+			end
+			mem32[g0] = g11:32
+			g9 = g11
+			g9 -= 1
+			goto .gse0_ulo
+			.gse0_ulo_dn:
+			.gse0_uhi:
+			g0 = g6
+			g0 <<= 2
+			g0 += g7
+			g1 = mem32[g0]
+			if g1 == 0 then
+				goto .gse0_uhi_dn
+			end
+			g1 -= 1
+			g10 = g1
+			g10 <<= 2
+			g10 += g7
+			g11 = mem32[g10]
+			if g11 == 0 then
+				g6 = g1
+				goto .gse0_uhi_dn
+			end
+			mem32[g0] = g11:32
+			g6 = g11
+			g6 -= 1
+			goto .gse0_uhi
+			.gse0_uhi_dn:
+			if g9 == g6 then
+				goto .gse0_done
+			end
+			g0 = g6
+			g0 <<= 2
+			g0 += g7
+			g9 += 1
+			mem32[g0] = g9:32
+			g0 = mem64[sb + 72]
+			g0 -= 1
+			mem64[sb + 72] = g0
+			goto .gse0_done
+			.gse0_exist:
+			g11 = mem32[g10 + 4]
+			g6 = g11
+			g6 >>= 30
+			g9 = g11
+			g9 <<= 34
+			g9 >>= 34
+			if g6 == 0 then
+				g5 -= 1
+				if g2 == 1 then
+					movi @g11, 0x80000000
+					g0 = g9
+					g0 |= g11
+					mem32[g10 + 4] = g0:32
+					g0 = g9
+					g6 = g1
+					goto .gse0_mknext
+				else
+					g11 = mem64[sb + 360]
+					g11 += 1
+					mem64[sb + 360] = g11
+					movi @g11, 0xC0000000
+					g9 |= g11
+					mem32[g10 + 4] = g9:32
+				end
+			elseif g6 == 1 then
+				g5 -= 1
+				if g2 == 0 then
+					movi @g11, 0x80000000
+					g0 = g1
+					g0 |= g11
+					mem32[g10 + 4] = g0:32
+					g0 = g1
+					g6 = g9
+					goto .gse0_mknext
+				else
+					g11 = mem64[sb + 360]
+					g11 += 1
+					mem64[sb + 360] = g11
+					movi @g11, 0xC0000000
+					g9 |= g11
+					mem32[g10 + 4] = g9:32
+				end
+			elseif g6 == 2 then
+				g11 = mem64[sb + 360]
+				g11 += 1
+				mem64[sb + 360] = g11
+				movi @g11, 0xC0000000
+				g9 |= g11
+				mem32[g10 + 4] = g9:32
+			end
+			goto .gse0_done
+			.gse0_mknext:
+			g2 = g0
+			g2 >>= 4
+			g1 = g0
+			g1 >>= 2
+			g1 &= 3
+			g1 += g2
+			g10 = g0
+			g10 &= 3
+			g10 += g2
+			g11 = g6
+			g11 >>= 4
+			g9 = g6
+			g9 >>= 2
+			g9 &= 3
+			g9 += g11
+			g6 &= 3
+			g6 += g11
+			g11 = mem64[sb + 24]
+			g1 <<= 2
+			g1 += g11
+			mem32[g1] = g9:32
+			g6 <<= 2
+			g6 += g11
+			mem32[g6] = g10:32
+			goto .gse0_done
+			.gse0_done:
+
+			// ---- edge 1 ----
+			g6 = mem64[sb + 264]
+			g11 = mem64[sb + 272]
+			if g6 <u g11 then
+				g0 = g6
+				g0 <<= 16
+				g0 |= g11
+				g0 += 1
+				g1 = g8
+				g1 <<= 4
+				g1 += 6
+				g2 = 0
+			else
+				g0 = g11
+				g0 <<= 16
+				g0 |= g6
+				g0 += 1
+				g1 = g8
+				g1 <<= 4
+				g1 += 9
+				g2 = 1
+			end
+			g9 = g0
+			g9 >>= 14
+			g6 = g0
+			g6 ~= g9
+			movi @g10, 0xBF58476D1CE4E5B9
+			g6 *= g10
+			g6 &= g3
+			g9 = g6
+			.gse1_probe:
+			g10 = g9
+			g10 <<= 3
+			g10 += g4
+			g11 = mem32[g10]
+			if g11 == 0 then
+				goto .gse1_new
+			end
+			if g11 ~= g0 then
+				goto .gse1_next
+			end
+			goto .gse1_exist
+			.gse1_next:
+			g9 += 1
+			g9 &= g3
+			goto .gse1_probe
+			.gse1_new:
+			mem32[g10] = g0:32
+			g6 = g2
+			g6 <<= 30
+			g6 |= g1
+			mem32[g10 + 4] = g6:32
+			g5 += 1
+			g11 = mem64[sb + 352]
+			g11 += 1
+			mem64[sb + 352] = g11
+			// decode lo=g2 hi=g6 from key g0
+			g1 = g0
+			g1 -= 1
+			g2 = g1
+			g2 >>= 16
+			g6 = g1
+			g6 <<= 48
+			g6 >>= 48
+			g9 = g2
+			.gse1_ulo:
+			g0 = g9
+			g0 <<= 2
+			g0 += g7
+			g1 = mem32[g0]
+			if g1 == 0 then
+				goto .gse1_ulo_dn
+			end
+			g1 -= 1
+			g10 = g1
+			g10 <<= 2
+			g10 += g7
+			g11 = mem32[g10]
+			if g11 == 0 then
+				g9 = g1
+				goto .gse1_ulo_dn
+			end
+			mem32[g0] = g11:32
+			g9 = g11
+			g9 -= 1
+			goto .gse1_ulo
+			.gse1_ulo_dn:
+			.gse1_uhi:
+			g0 = g6
+			g0 <<= 2
+			g0 += g7
+			g1 = mem32[g0]
+			if g1 == 0 then
+				goto .gse1_uhi_dn
+			end
+			g1 -= 1
+			g10 = g1
+			g10 <<= 2
+			g10 += g7
+			g11 = mem32[g10]
+			if g11 == 0 then
+				g6 = g1
+				goto .gse1_uhi_dn
+			end
+			mem32[g0] = g11:32
+			g6 = g11
+			g6 -= 1
+			goto .gse1_uhi
+			.gse1_uhi_dn:
+			if g9 == g6 then
+				goto .gse1_done
+			end
+			g0 = g6
+			g0 <<= 2
+			g0 += g7
+			g9 += 1
+			mem32[g0] = g9:32
+			g0 = mem64[sb + 72]
+			g0 -= 1
+			mem64[sb + 72] = g0
+			goto .gse1_done
+			.gse1_exist:
+			g11 = mem32[g10 + 4]
+			g6 = g11
+			g6 >>= 30
+			g9 = g11
+			g9 <<= 34
+			g9 >>= 34
+			if g6 == 0 then
+				g5 -= 1
+				if g2 == 1 then
+					movi @g11, 0x80000000
+					g0 = g9
+					g0 |= g11
+					mem32[g10 + 4] = g0:32
+					g0 = g9
+					g6 = g1
+					goto .gse1_mknext
+				else
+					g11 = mem64[sb + 360]
+					g11 += 1
+					mem64[sb + 360] = g11
+					movi @g11, 0xC0000000
+					g9 |= g11
+					mem32[g10 + 4] = g9:32
+				end
+			elseif g6 == 1 then
+				g5 -= 1
+				if g2 == 0 then
+					movi @g11, 0x80000000
+					g0 = g1
+					g0 |= g11
+					mem32[g10 + 4] = g0:32
+					g0 = g1
+					g6 = g9
+					goto .gse1_mknext
+				else
+					g11 = mem64[sb + 360]
+					g11 += 1
+					mem64[sb + 360] = g11
+					movi @g11, 0xC0000000
+					g9 |= g11
+					mem32[g10 + 4] = g9:32
+				end
+			elseif g6 == 2 then
+				g11 = mem64[sb + 360]
+				g11 += 1
+				mem64[sb + 360] = g11
+				movi @g11, 0xC0000000
+				g9 |= g11
+				mem32[g10 + 4] = g9:32
+			end
+			goto .gse1_done
+			.gse1_mknext:
+			g2 = g0
+			g2 >>= 4
+			g1 = g0
+			g1 >>= 2
+			g1 &= 3
+			g1 += g2
+			g10 = g0
+			g10 &= 3
+			g10 += g2
+			g11 = g6
+			g11 >>= 4
+			g9 = g6
+			g9 >>= 2
+			g9 &= 3
+			g9 += g11
+			g6 &= 3
+			g6 += g11
+			g11 = mem64[sb + 24]
+			g1 <<= 2
+			g1 += g11
+			mem32[g1] = g9:32
+			g6 <<= 2
+			g6 += g11
+			mem32[g6] = g10:32
+			goto .gse1_done
+			.gse1_done:
+
+			// ---- edge 2 ----
+			g6 = mem64[sb + 272]
+			g11 = mem64[sb + 256]
+			if g6 <u g11 then
+				g0 = g6
+				g0 <<= 16
+				g0 |= g11
+				g0 += 1
+				g1 = g8
+				g1 <<= 4
+				g1 += 8
+				g2 = 0
+			else
+				g0 = g11
+				g0 <<= 16
+				g0 |= g6
+				g0 += 1
+				g1 = g8
+				g1 <<= 4
+				g1 += 2
+				g2 = 1
+			end
+			g9 = g0
+			g9 >>= 14
+			g6 = g0
+			g6 ~= g9
+			movi @g10, 0xBF58476D1CE4E5B9
+			g6 *= g10
+			g6 &= g3
+			g9 = g6
+			.gse2_probe:
+			g10 = g9
+			g10 <<= 3
+			g10 += g4
+			g11 = mem32[g10]
+			if g11 == 0 then
+				goto .gse2_new
+			end
+			if g11 ~= g0 then
+				goto .gse2_next
+			end
+			goto .gse2_exist
+			.gse2_next:
+			g9 += 1
+			g9 &= g3
+			goto .gse2_probe
+			.gse2_new:
+			mem32[g10] = g0:32
+			g6 = g2
+			g6 <<= 30
+			g6 |= g1
+			mem32[g10 + 4] = g6:32
+			g5 += 1
+			g11 = mem64[sb + 352]
+			g11 += 1
+			mem64[sb + 352] = g11
+			// decode lo=g2 hi=g6 from key g0
+			g1 = g0
+			g1 -= 1
+			g2 = g1
+			g2 >>= 16
+			g6 = g1
+			g6 <<= 48
+			g6 >>= 48
+			g9 = g2
+			.gse2_ulo:
+			g0 = g9
+			g0 <<= 2
+			g0 += g7
+			g1 = mem32[g0]
+			if g1 == 0 then
+				goto .gse2_ulo_dn
+			end
+			g1 -= 1
+			g10 = g1
+			g10 <<= 2
+			g10 += g7
+			g11 = mem32[g10]
+			if g11 == 0 then
+				g9 = g1
+				goto .gse2_ulo_dn
+			end
+			mem32[g0] = g11:32
+			g9 = g11
+			g9 -= 1
+			goto .gse2_ulo
+			.gse2_ulo_dn:
+			.gse2_uhi:
+			g0 = g6
+			g0 <<= 2
+			g0 += g7
+			g1 = mem32[g0]
+			if g1 == 0 then
+				goto .gse2_uhi_dn
+			end
+			g1 -= 1
+			g10 = g1
+			g10 <<= 2
+			g10 += g7
+			g11 = mem32[g10]
+			if g11 == 0 then
+				g6 = g1
+				goto .gse2_uhi_dn
+			end
+			mem32[g0] = g11:32
+			g6 = g11
+			g6 -= 1
+			goto .gse2_uhi
+			.gse2_uhi_dn:
+			if g9 == g6 then
+				goto .gse2_done
+			end
+			g0 = g6
+			g0 <<= 2
+			g0 += g7
+			g9 += 1
+			mem32[g0] = g9:32
+			g0 = mem64[sb + 72]
+			g0 -= 1
+			mem64[sb + 72] = g0
+			goto .gse2_done
+			.gse2_exist:
+			g11 = mem32[g10 + 4]
+			g6 = g11
+			g6 >>= 30
+			g9 = g11
+			g9 <<= 34
+			g9 >>= 34
+			if g6 == 0 then
+				g5 -= 1
+				if g2 == 1 then
+					movi @g11, 0x80000000
+					g0 = g9
+					g0 |= g11
+					mem32[g10 + 4] = g0:32
+					g0 = g9
+					g6 = g1
+					goto .gse2_mknext
+				else
+					g11 = mem64[sb + 360]
+					g11 += 1
+					mem64[sb + 360] = g11
+					movi @g11, 0xC0000000
+					g9 |= g11
+					mem32[g10 + 4] = g9:32
+				end
+			elseif g6 == 1 then
+				g5 -= 1
+				if g2 == 0 then
+					movi @g11, 0x80000000
+					g0 = g1
+					g0 |= g11
+					mem32[g10 + 4] = g0:32
+					g0 = g1
+					g6 = g9
+					goto .gse2_mknext
+				else
+					g11 = mem64[sb + 360]
+					g11 += 1
+					mem64[sb + 360] = g11
+					movi @g11, 0xC0000000
+					g9 |= g11
+					mem32[g10 + 4] = g9:32
+				end
+			elseif g6 == 2 then
+				g11 = mem64[sb + 360]
+				g11 += 1
+				mem64[sb + 360] = g11
+				movi @g11, 0xC0000000
+				g9 |= g11
+				mem32[g10 + 4] = g9:32
+			end
+			goto .gse2_done
+			.gse2_mknext:
+			g2 = g0
+			g2 >>= 4
+			g1 = g0
+			g1 >>= 2
+			g1 &= 3
+			g1 += g2
+			g10 = g0
+			g10 &= 3
+			g10 += g2
+			g11 = g6
+			g11 >>= 4
+			g9 = g6
+			g9 >>= 2
+			g9 &= 3
+			g9 += g11
+			g6 &= 3
+			g6 += g11
+			g11 = mem64[sb + 24]
+			g1 <<= 2
+			g1 += g11
+			mem32[g1] = g9:32
+			g6 <<= 2
+			g6 += g11
+			mem32[g6] = g10:32
+			goto .gse2_done
+			.gse2_done:
+
+			.gsi_tri_next:
+			if_arch x86_64
+				addsd xmm15, xmm9
+				xorpd xmm0, xmm0
+				movapd xmm1, xmm9
+				ucomisd xmm1, xmm0
+				seta al
+				movzx @g11:32, al
+			elseif_arch aarch64
+				fadd d29, d29, d20
+				fmov d21, xzr
+				fcmp d21, d20
+				cset @g11:32, mi
+			end
+			if g11 == 0 then
+				g11 = 1
+				mem64[sb + 104] = g11
+			end
+			.gsi_tri_adv:
+			g8 += 3
+			goto .gsi_tri_lp
+			.gsi_oob:
+			g11 = 1
+			mem64[sb + 104] = g11
+			goto .gsi_tri_adv
+			.gsi_tri_dn:
+			if_arch x86_64
+				movsd [@sb + 56], xmm14
+				movsd [@sb + 64], xmm15
+			elseif_arch aarch64
+				str d28, [@sb, #56]
+				str d29, [@sb, #64]
+			end
+			mem64[sb + 368] = g5
+			// ---- finalize volume/area/genus ----
+			g0 = mem64[sb + 56]
+			movi @g1, 0x4018000000000000
+			g2 = f64_div(g0, g1)
+			g3 = mem64[sb + 200]
+			mem64[g3 + 48] = g2
+			g0 = mem64[sb + 64]
+			movi @g1, 0x3FE0000000000000
+			g2 = f64_mul(g0, g1)
+			mem64[g3 + 56] = g2
+			g0 = mem64[sb + 352]
+			mem32[g3 + 72] = g0:32
+			g1 = mem64[sb + 360]
+			mem32[g3 + 76] = g1:32
+			g2 = mem64[sb + 368]
+			mem32[g3 + 80] = g2:32
+			g4 = mem64[sb + 72]
+			mem32[g3 + 84] = g4:32
+			g5 = mem64[sb + 40]
+			g5 -= g0
+			g6 = mem64[sb + 48]
+			g5 += g6
+			g6 = g4
+			g6 <<= 1
+			g6 -= g5
+			if g6 <s 0 then
+				g7 = 0
+				g7 -= g6
+				g7 >>= 1
+				g6 = 0
+				g6 -= g7
+			else
+				g6 >>= 1
+			end
+			mem32[g3 + 88] = g6:32
+			// ---- non-fan watertight checks ----
+			g7 = 0
+			g8 = mem64[sb + 48]
+			if g8 == 0 then
+				goto .gsi_wt_store
+			end
+			g8 = mem64[sb + 360]
+			if g8 ~= 0 then
+				goto .gsi_wt_store
+			end
+			g8 = mem64[sb + 368]
+			if g8 ~= 0 then
+				goto .gsi_wt_store
+			end
+			g8 = mem64[sb + 104]
+			if g8 ~= 0 then
+				goto .gsi_wt_store
+			end
+			g0 = mem64[g3 + 48]
+			g1 = mem64[g3 + 56]
+			movi @g8, 0x7FF0000000000000
+			g9 = g0
+			g9 &= g8
+			if g9 == g8 then
+				goto .gsi_wt_store
+			end
+			g9 = g1
+			g9 &= g8
+			if g9 == g8 then
+				goto .gsi_wt_store
+			end
+			g8 = 0
+			g9 = f64_cmp_lt(g8, g0)
+			if g9 == 0 then
+				goto .gsi_wt_store
+			end
+			g9 = f64_cmp_lt(g8, g1)
+			if g9 == 0 then
+				goto .gsi_wt_store
+			end
+			g0 = f64_sqrt(g1)
+			g4 = f64_mul(g0, g1)
+			g5 = mem64[g3 + 48]
+			g6 = f64_div(g5, g4)
+			movi @g8, 0x3E112E0BE826D695
+			g9 = f64_cmp_lt(g8, g6)
+			if g9 == 0 then
+				goto .gsi_wt_store
+			end
+			// ---- deferred corner fan check (next permutation cycles) ----
+			// ---- per-vertex fan coverage ----
+			// total visited corners across one fan cycle per used vertex
+			g0 = 0
+			g1 = mem64[sb + 160]
+			g2 = mem64[sb + 40]
+			g2 <<= 2
+			g2 += g1
+			g3 = mem64[sb + 24]
+			.gsi_fan_fill:
+			if g1 >=u g2 then
+				goto .gsi_fan_done
+			end
+			.gsi_ff0:
+			movi @g4, 0x8000000000000000
+			if g1 >=u g2 then
+				goto .gsi_ff0_dn
+			end
+			g4 = mem32[g1]
+			g1 += 4
+			if g4 == 0 then
+				goto .gsi_ff0
+			end
+			g4 -= 1
+			g5 = g4
+			.gsi_ff0_dn:
+			.gsi_ff1:
+			movi @g6, 0x8000000000000000
+			if g1 >=u g2 then
+				goto .gsi_ff1_dn
+			end
+			g6 = mem32[g1]
+			g1 += 4
+			if g6 == 0 then
+				goto .gsi_ff1
+			end
+			g6 -= 1
+			g7 = g6
+			.gsi_ff1_dn:
+			.gsi_ff2:
+			movi @g8, 0x8000000000000000
+			if g1 >=u g2 then
+				goto .gsi_ff2_dn
+			end
+			g8 = mem32[g1]
+			g1 += 4
+			if g8 == 0 then
+				goto .gsi_ff2
+			end
+			g8 -= 1
+			g9 = g8
+			.gsi_ff2_dn:
+			.gsi_ff3:
+			movi @g10, 0x8000000000000000
+			if g1 >=u g2 then
+				goto .gsi_ff3_dn
+			end
+			g10 = mem32[g1]
+			g1 += 4
+			if g10 == 0 then
+				goto .gsi_ff3
+			end
+			g10 -= 1
+			g11 = g10
+			.gsi_ff3_dn:
+			.gsi_fan_step:
+			if g4 <s 0 then
+				goto .gsi_fw1
+			end
+			g5 <<= 2
+			g5 += g3
+			g5 = mem32[g5]
+			g0 += 1
+			if g5 == g4 then
+				movi @g4, 0x8000000000000000
+			end
+			.gsi_fw1:
+			if g6 <s 0 then
+				goto .gsi_fw2
+			end
+			g7 <<= 2
+			g7 += g3
+			g7 = mem32[g7]
+			g0 += 1
+			if g7 == g6 then
+				movi @g6, 0x8000000000000000
+			end
+			.gsi_fw2:
+			if g8 <s 0 then
+				goto .gsi_fw3
+			end
+			g9 <<= 2
+			g9 += g3
+			g9 = mem32[g9]
+			g0 += 1
+			if g9 == g8 then
+				movi @g8, 0x8000000000000000
+			end
+			.gsi_fw3:
+			if g10 <s 0 then
+				goto .gsi_fc
+			end
+			g11 <<= 2
+			g11 += g3
+			g11 = mem32[g11]
+			g0 += 1
+			if g11 == g10 then
+				movi @g10, 0x8000000000000000
+			end
+			.gsi_fc:
+			if g4 <s 0 then
+				if g6 <s 0 then
+					if g8 <s 0 then
+						if g10 <s 0 then
+							goto .gsi_fan_fill
+						end
+					end
+				end
+			end
+			goto .gsi_fan_step
+			.gsi_fan_done:
+			g4 = mem64[sb + 48]
+			g5 = g4
+			g5 <<= 1
+			g5 += g4
+			if g0 ~= g5 then
+				g7 = 0
+				goto .gsi_wt_store
+			end
+			g7 = 1
+			.gsi_wt_store:
+			g3 = mem64[sb + 200]
+			mem32[g3 + 92] = g7:32
+
+			// @loc modeling_ops.hydro:1912
+			r0 = 0
+			.L70:
+		end
+		ret
+	end
+
+// @hydro-local fast_inv_core_large mesh const*u8 modeling_ops.hydro 1915 1 0 0 8 7
+// @hydro-local fast_inv_core_large out_inv *u8 modeling_ops.hydro 1915 1 1 0 8 7
+// @hydro-local fast_inv_core_large mem_p *u8 modeling_ops.hydro 1915 1 2 0 8 7
+// @hydro-local fast_inv_core_large scratch_p const*u64 modeling_ops.hydro 1915 1 3 0 8 7
+// @hydro-local fast_inv_core_large extra u64 modeling_ops.hydro 1915 1 4 0 8 7
+// @loc modeling_ops.hydro:1915
+align 4
+fast_inv_core_large:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+		elseif_arch x86_64
+			mov @t0, r8
+		elseif_arch aarch64
+			mov @t0, x4
+		end
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64), align 16
+			r_s4 := t0
+			r_s0 := a0
+			r_s1 := a1
+			r_s2 := a2
+			r_s3 := a3
+			// @loc modeling_ops.hydro:1916
+			if r_s4 ~= 0 then
+				// @loc modeling_ops.hydro:1917
+				movi @t0, 18446744073709551614
+				r0 := t0
+				goto .L71
+			end
+			// @loc modeling_ops.hydro:1919
+			t0 := r_s0
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			mem64[stack + frame.e1] = t0
+			t0 := r_s2
+			mem64[stack + frame.e2] = t0
+			t0 := r_s3
+			mem64[stack + frame.e3] = t0
+			a0 = mem64[stack + frame.e0]
+			a1 = mem64[stack + frame.e1]
+			a2 = mem64[stack + frame.e2]
+			a3 = mem64[stack + frame.e3]
+			let g0 @ abi.arg0
+			let g1 @ abi.arg1
+			let g2 @ abi.arg2
+			let sb @ abi.arg3
+
+			let g3 @ abi.t0
+			let g4 @ abi.t1
+			let g5 @ abi.s0
+			let g6 @ abi.s1
+			let g7 @ abi.s2
+			let g8 @ abi.s3
+			let g9 @ abi.s4
+			let g10 @ abi.arg4
+			let g11 @ abi.arg5
+
+			// ---- cache mesh pointers & scratch state ----
+			g3 = mem64[g0 + 0]
+			mem64[sb + 208] = g3
+			g3 = mem64[g0 + 8]
+			mem64[sb + 216] = g3
+			g3 = mem64[g0 + 16]
+			mem64[sb + 224] = g3
+			g3 = mem64[g0 + 24]
+			mem64[sb + 168] = g3
+			g3 = mem64[g0 + 32]
+			mem64[sb + 176] = g3
+			g3 = mem64[g0 + 40]
+			mem64[sb + 184] = g3
+			mem64[sb + 192] = g2
+			mem64[sb + 200] = g1
+			g3 = 0
+			mem64[sb + 104] = g3
+
+			// ---- Pass 1: AABB (native FP min/max + exact zero-sign fixup) ----
+			g0 = mem64[sb + 208]
+			g1 = mem64[sb + 216]
+			g2 = mem64[sb + 224]
+			g6 = mem64[sb + 40]
+			g6 <<= 3
+			g3 = g0
+			g3 += g6
+			movi @g4, 0x7FF0000000000000
+			g5 = 0
+			g6 = 0
+			mem64[sb + 440] = g6
+			mem64[sb + 448] = g6
+			mem64[sb + 456] = g6
+			mem64[sb + 472] = g6
+			mem64[sb + 480] = g6
+			movi @g6, 0xFFFFFFFFFFFFFFFF
+			mem64[sb + 464] = g6
+			mem64[sb + 488] = g6
+			mem64[sb + 496] = g6
+			movi @g6, 0x7FF0000000000000
+			movi @g7, 0xFFF0000000000000
+			if_arch x86_64
+				movq xmm2, @g6
+				movq xmm3, @g7
+				movq xmm4, @g6
+				movq xmm5, @g7
+				movq xmm6, @g6
+				movq xmm7, @g7
+			elseif_arch aarch64
+				fmov d22, @g6
+				fmov d23, @g7
+				fmov d24, @g6
+				fmov d25, @g7
+				fmov d26, @g6
+				fmov d27, @g7
+			end
+			.fi_aa_lp:
+			if g0 >=u g3 then
+				goto .fi_aa_dn
+			end
+			g7 = mem64[g0]
+			g8 = mem64[g1]
+			g9 = mem64[g2]
+			if_arch x86_64
+				movq xmm0, @g7
+				minsd xmm0, xmm2
+				movapd xmm2, xmm0
+				movq xmm0, @g7
+				maxsd xmm0, xmm3
+				movapd xmm3, xmm0
+				movq xmm0, @g8
+				minsd xmm0, xmm4
+				movapd xmm4, xmm0
+				movq xmm0, @g8
+				maxsd xmm0, xmm5
+				movapd xmm5, xmm0
+				movq xmm0, @g9
+				minsd xmm0, xmm6
+				movapd xmm6, xmm0
+				movq xmm0, @g9
+				maxsd xmm0, xmm7
+				movapd xmm7, xmm0
+			elseif_arch aarch64
+				fmov d0, @g7
+				fminnm d22, d22, d0
+				fmaxnm d23, d23, d0
+				fmov d1, @g8
+				fminnm d24, d24, d1
+				fmaxnm d25, d25, d1
+				fmov d2, @g9
+				fminnm d26, d26, d2
+				fmaxnm d27, d27, d2
+			end
+			g10 = g7
+			g10 &= g4
+			if g10 == g4 then
+				g5 = 1
+			end
+			g10 = g8
+			g10 &= g4
+			if g10 == g4 then
+				g5 = 1
+			end
+			g10 = g9
+			g10 &= g4
+			if g10 == g4 then
+				g5 = 1
+			end
+			g10 = g7
+			g10 <<= 1
+			if g10 == 0 then
+				g10 = mem64[sb + 440]
+				g10 |= g7
+				mem64[sb + 440] = g10
+				g10 = mem64[sb + 488]
+				g10 &= g7
+				mem64[sb + 488] = g10
+			end
+			g10 = g8
+			g10 <<= 1
+			if g10 == 0 then
+				g10 = mem64[sb + 448]
+				g10 |= g8
+				mem64[sb + 448] = g10
+				g10 = mem64[sb + 496]
+				g10 &= g8
+				mem64[sb + 496] = g10
+			end
+			g10 = g9
+			g10 <<= 1
+			if g10 == 0 then
+				g10 = mem64[sb + 456]
+				g10 |= g9
+				mem64[sb + 456] = g10
+				g10 = mem64[sb + 464]
+				g10 &= g9
+				mem64[sb + 464] = g10
+			end
+			g0 += 8
+			g1 += 8
+			g2 += 8
+			goto .fi_aa_lp
+			.fi_aa_dn:
+			mem64[sb + 104] = g5
+			if_arch x86_64
+				movq @g6, xmm2
+				movq @g7, xmm3
+				movq @g8, xmm4
+				movq @g9, xmm5
+				movq @g10, xmm6
+				movq @g11, xmm7
+			elseif_arch aarch64
+				fmov @g6, d22
+				fmov @g7, d23
+				fmov @g8, d24
+				fmov @g9, d25
+				fmov @g10, d26
+				fmov @g11, d27
+			end
+			movi @g0, 0x8000000000000000
+			movi @g1, 0x7FFFFFFFFFFFFFFF
+			g2 = g6
+			g2 &= g1
+			if g2 == 0 then
+				g2 = mem64[sb + 440]
+				g2 &= g0
+				g3 = g6
+				g3 &= g1
+				g3 |= g2
+				g6 = g3
+			end
+			g2 = g7
+			g2 &= g1
+			if g2 == 0 then
+				g2 = mem64[sb + 488]
+				g2 &= g0
+				g3 = g7
+				g3 &= g1
+				g3 |= g2
+				g7 = g3
+			end
+			g2 = g8
+			g2 &= g1
+			if g2 == 0 then
+				g2 = mem64[sb + 448]
+				g2 &= g0
+				g3 = g8
+				g3 &= g1
+				g3 |= g2
+				g8 = g3
+			end
+			g2 = g9
+			g2 &= g1
+			if g2 == 0 then
+				g2 = mem64[sb + 496]
+				g2 &= g0
+				g3 = g9
+				g3 &= g1
+				g3 |= g2
+				g9 = g3
+			end
+			g2 = g10
+			g2 &= g1
+			if g2 == 0 then
+				g2 = mem64[sb + 456]
+				g2 &= g0
+				g3 = g10
+				g3 &= g1
+				g3 |= g2
+				g10 = g3
+			end
+			g2 = g11
+			g2 &= g1
+			if g2 == 0 then
+				g2 = mem64[sb + 464]
+				g2 &= g0
+				g3 = g11
+				g3 &= g1
+				g3 |= g2
+				g11 = g3
+			end
+			g0 = mem64[sb + 200]
+			mem64[g0 + 0] = g6
+			mem64[g0 + 8] = g8
+			mem64[g0 + 16] = g10
+			mem64[g0 + 24] = g7
+			mem64[g0 + 32] = g9
+			mem64[g0 + 40] = g11
+			g7 = g0
+
+			// ---- bbox center ----
+			g0 = mem64[sb + 104]
+			if g0 ~= 0 then
+				goto .fi_cz
+			end
+			movi @g6, 0x3FE0000000000000
+			g0 = mem64[g7 + 0]
+			g1 = mem64[g7 + 24]
+			g2 = f64_add(g0, g1)
+			g2 = f64_mul(g2, g6)
+			mem64[sb + 112] = g2
+			g0 = mem64[g7 + 8]
+			g1 = mem64[g7 + 32]
+			g2 = f64_add(g0, g1)
+			g2 = f64_mul(g2, g6)
+			mem64[sb + 120] = g2
+			g0 = mem64[g7 + 16]
+			g1 = mem64[g7 + 40]
+			g2 = f64_add(g0, g1)
+			g2 = f64_mul(g2, g6)
+			mem64[sb + 128] = g2
+			goto .fi_cd
+			.fi_cz:
+			g0 = 0
+			mem64[sb + 112] = g0
+			mem64[sb + 120] = g0
+			mem64[sb + 128] = g0
+			.fi_cd:
+
+			// ---- temp pointers ----
+			g1 = mem64[sb + 192]
+			g0 = mem64[sb + 8]
+			g0 += g1
+			mem64[sb + 136] = g0
+			g0 = mem64[sb + 16]
+			g0 += g1
+			mem64[sb + 144] = g0
+			g0 = mem64[sb + 32]
+			g0 += g1
+			mem64[sb + 160] = g0
+
+			// ---- state init ----
+			g0 = 0
+			mem64[sb + 72] = g0
+			mem64[sb + 88] = g0
+			mem64[sb + 96] = g0
+			mem64[sb + 248] = g0
+			mem64[sb + 352] = g0
+			mem64[sb + 360] = g0
+			mem64[sb + 368] = g0
+			g0 = mem64[sb + 40]
+			mem64[sb + 72] = g0
+			if_arch x86_64
+				xorpd xmm14, xmm14
+				xorpd xmm15, xmm15
+			elseif_arch aarch64
+				fmov d28, xzr
+				fmov d29, xzr
+			end
+
+
+			// ---- persistent loop registers: g3=mask g4=table g5=edges g7=uf g8=fi ----
+			g3 = mem64[sb + 0]
+			g4 = mem64[sb + 192]
+			g5 = mem64[sb + 136]
+			g7 = mem64[sb + 144]
+			g8 = 0
+			// ---- Pass 2: triangles ----
+			.fi_tri_lp:
+			g0 = mem64[sb + 48]
+			g1 = g0
+			g1 <<= 1
+			g0 += g1
+			if g8 >=u g0 then
+				goto .fi_tri_dn
+			end
+			g6 = mem64[sb + 248]
+			g0 = g6
+			g0 += 4
+			mem64[sb + 248] = g0
+			g0 = mem64[sb + 168]
+			g9 = mem32[g0 + g6]
+			g0 = mem64[sb + 176]
+			g10 = mem32[g0 + g6]
+			g0 = mem64[sb + 184]
+			g6 = mem32[g0 + g6]
+			mem64[sb + 256] = g9
+			mem64[sb + 264] = g10
+			mem64[sb + 272] = g6
+			g0 = mem64[sb + 40]
+			if g9 >=u g0 then
+				goto .fi_oob
+			end
+			if g10 >=u g0 then
+				goto .fi_oob
+			end
+			if g6 >=u g0 then
+				goto .fi_oob
+			end
+			if g9 == g10 then
+				g11 = 1
+				mem64[sb + 104] = g11
+			end
+			if g10 == g6 then
+				g11 = 1
+				mem64[sb + 104] = g11
+			end
+			if g6 == g9 then
+				g11 = 1
+				mem64[sb + 104] = g11
+			end
+			g0 = mem64[sb + 160]
+			g1 = mem64[sb + 88]
+			g2 = g9
+			g2 <<= 2
+			g2 += g0
+			g11 = mem32[g2]
+			if g11 == 0 then
+				g11 = g8
+				g11 += 1
+				mem32[g2] = g11:32
+				g1 += 1
+			end
+			g2 = g10
+			g2 <<= 2
+			g2 += g0
+			g11 = mem32[g2]
+			if g11 == 0 then
+				g11 = g8
+				g11 += 2
+				mem32[g2] = g11:32
+				g1 += 1
+			end
+			g2 = g6
+			g2 <<= 2
+			g2 += g0
+			g11 = mem32[g2]
+			if g11 == 0 then
+				g11 = g8
+				g11 += 3
+				mem32[g2] = g11:32
+				g1 += 1
+			end
+			mem64[sb + 88] = g1
+			g0 = mem64[sb + 208]
+			g1 = mem64[sb + 216]
+			g2 = mem64[sb + 224]
+
+			if_arch x86_64
+				movsd xmm0, [@g0 + @g9*8]
+				subsd xmm0, qword [@sb + 112]
+				movsd xmm3, [@g0 + @g10*8]
+				subsd xmm3, qword [@sb + 112]
+				movsd xmm6, [@g0 + @g6*8]
+				subsd xmm6, qword [@sb + 112]
+				movsd xmm1, [@g1 + @g9*8]
+				subsd xmm1, qword [@sb + 120]
+				movsd xmm4, [@g1 + @g10*8]
+				subsd xmm4, qword [@sb + 120]
+				movsd xmm7, [@g1 + @g6*8]
+				subsd xmm7, qword [@sb + 120]
+				movsd xmm2, [@g2 + @g9*8]
+				subsd xmm2, qword [@sb + 128]
+				movsd xmm5, [@g2 + @g10*8]
+				subsd xmm5, qword [@sb + 128]
+				movsd xmm8, [@g2 + @g6*8]
+				subsd xmm8, qword [@sb + 128]
+				movapd xmm10, xmm4
+				mulsd xmm10, xmm8
+				movapd xmm12, xmm5
+				mulsd xmm12, xmm7
+				subsd xmm10, xmm12
+				movapd xmm11, xmm5
+				mulsd xmm11, xmm6
+				movapd xmm12, xmm3
+				mulsd xmm12, xmm8
+				subsd xmm11, xmm12
+				movapd xmm12, xmm3
+				mulsd xmm12, xmm7
+				movapd xmm13, xmm4
+				mulsd xmm13, xmm6
+				subsd xmm12, xmm13
+				mulsd xmm10, xmm0
+				mulsd xmm11, xmm1
+				addsd xmm10, xmm11
+				mulsd xmm12, xmm2
+				addsd xmm10, xmm12
+				addsd xmm14, xmm10
+				subsd xmm6, xmm0
+				subsd xmm7, xmm1
+				subsd xmm8, xmm2
+				subsd xmm3, xmm0
+				subsd xmm4, xmm1
+				subsd xmm5, xmm2
+				movapd xmm9, xmm4
+				mulsd xmm9, xmm8
+				movapd xmm10, xmm5
+				mulsd xmm10, xmm7
+				subsd xmm9, xmm10
+				movapd xmm10, xmm3
+				mulsd xmm10, xmm8
+				mulsd xmm5, xmm6
+				subsd xmm5, xmm10
+				mulsd xmm3, xmm7
+				mulsd xmm4, xmm6
+				subsd xmm3, xmm4
+				mulsd xmm9, xmm9
+				mulsd xmm5, xmm5
+				addsd xmm9, xmm5
+				mulsd xmm3, xmm3
+				addsd xmm9, xmm3
+				sqrtsd xmm9, xmm9
+			elseif_arch aarch64
+				ldr d22, [@sb, #112]
+				ldr d0, [@g0, @g9, lsl #3]
+				fsub d0, d0, d22
+				ldr d3, [@g0, @g10, lsl #3]
+				fsub d3, d3, d22
+				ldr d6, [@g0, @g6, lsl #3]
+				fsub d6, d6, d22
+				ldr d22, [@sb, #120]
+				ldr d1, [@g1, @g9, lsl #3]
+				fsub d1, d1, d22
+				ldr d4, [@g1, @g10, lsl #3]
+				fsub d4, d4, d22
+				ldr d7, [@g1, @g6, lsl #3]
+				fsub d7, d7, d22
+				ldr d22, [@sb, #128]
+				ldr d2, [@g2, @g9, lsl #3]
+				fsub d2, d2, d22
+				ldr d5, [@g2, @g10, lsl #3]
+				fsub d5, d5, d22
+				ldr d16, [@g2, @g6, lsl #3]
+				fsub d16, d16, d22
+				fmul d17, d4, d16
+				fmul d20, d5, d7
+				fsub d17, d17, d20
+				fmul d18, d5, d6
+				fmul d20, d3, d16
+				fsub d18, d18, d20
+				fmul d19, d3, d7
+				fmul d20, d4, d6
+				fsub d19, d19, d20
+				fmul d20, d0, d17
+				fmul d21, d1, d18
+				fadd d20, d20, d21
+				fmul d21, d2, d19
+				fadd d20, d20, d21
+				fadd d28, d28, d20
+				fsub d6, d6, d0
+				fsub d7, d7, d1
+				fsub d16, d16, d2
+				fsub d3, d3, d0
+				fsub d4, d4, d1
+				fsub d5, d5, d2
+				fmul d17, d4, d16
+				fmul d20, d5, d7
+				fsub d17, d17, d20
+				fmul d18, d5, d6
+				fmul d20, d3, d16
+				fsub d18, d18, d20
+				fmul d19, d3, d7
+				fmul d20, d4, d6
+				fsub d19, d19, d20
+				fmul d20, d17, d17
+				fmul d21, d18, d18
+				fadd d20, d20, d21
+				fmul d21, d19, d19
+				fadd d20, d20, d21
+				fsqrt d20, d20
+			end
+
+			// ---- edge 0 ----
+			g6 = mem64[sb + 256]
+			g11 = mem64[sb + 264]
+			if g6 <u g11 then
+				g0 = g6
+				g0 <<= 32
+				g0 |= g11
+				g0 += 1
+				g1 = g8
+				g1 <<= 4
+				g1 += 1
+				g2 = 0
+			else
+				g0 = g11
+				g0 <<= 32
+				g0 |= g6
+				g0 += 1
+				g1 = g8
+				g1 <<= 4
+				g1 += 4
+				g2 = 1
+			end
+			g9 = g0
+			g9 >>= 30
+			g6 = g0
+			g6 ~= g9
+			movi @g10, 0xBF58476D1CE4E5B9
+			g6 *= g10
+			g6 &= g3
+			g9 = g6
+			.fe0_probe:
+			g10 = g9
+			g10 <<= 2
+			g10 += g4
+			g11 = mem32[g10]
+			if g11 == 0 then
+				goto .fe0_new
+			end
+			g10 = g11
+			g10 -= 1
+			g10 <<= 4
+			g10 += g5
+			g11 = mem64[g10]
+			if g11 ~= g0 then
+				goto .fe0_next
+			end
+			goto .fe0_exist
+			.fe0_next:
+			g9 += 1
+			g9 &= g3
+			goto .fe0_probe
+			.fe0_new:
+			g10 = g9
+			g10 <<= 2
+			g10 += g4
+			g11 = mem64[sb + 96]
+			g11 += 1
+			mem32[g10] = g11:32
+			mem64[sb + 96] = g11
+			g10 = g11
+			g10 -= 1
+			g10 <<= 4
+			g10 += g5
+			mem64[g10 + 0] = g0
+			g6 = g2
+			g6 <<= 62
+			g6 |= g1
+			mem64[g10 + 8] = g6
+			g10 = mem64[sb + 352]
+			g10 += 1
+			mem64[sb + 352] = g10
+			g10 = mem64[sb + 368]
+			g10 += 1
+			mem64[sb + 368] = g10
+			// decode lo=g2 hi=g6 from key g0
+			g1 = g0
+			g1 -= 1
+			g2 = g1
+			g2 >>= 32
+			g6 = g1
+			g6 <<= 32
+			g6 >>= 32
+			g9 = g2
+			.fe0_ulo:
+			g0 = g9
+			g0 <<= 2
+			g0 += g7
+			g1 = mem32[g0]
+			if g1 == 0 then
+				goto .fe0_ulo_dn
+			end
+			g1 -= 1
+			g10 = g1
+			g10 <<= 2
+			g10 += g7
+			g11 = mem32[g10]
+			if g11 == 0 then
+				g9 = g1
+				goto .fe0_ulo_dn
+			end
+			mem32[g0] = g11:32
+			g9 = g11
+			g9 -= 1
+			goto .fe0_ulo
+			.fe0_ulo_dn:
+			.fe0_uhi:
+			g0 = g6
+			g0 <<= 2
+			g0 += g7
+			g1 = mem32[g0]
+			if g1 == 0 then
+				goto .fe0_uhi_dn
+			end
+			g1 -= 1
+			g10 = g1
+			g10 <<= 2
+			g10 += g7
+			g11 = mem32[g10]
+			if g11 == 0 then
+				g6 = g1
+				goto .fe0_uhi_dn
+			end
+			mem32[g0] = g11:32
+			g6 = g11
+			g6 -= 1
+			goto .fe0_uhi
+			.fe0_uhi_dn:
+			if g9 == g6 then
+				goto .fe0_done
+			end
+			g0 = g6
+			g0 <<= 2
+			g0 += g7
+			g9 += 1
+			mem32[g0] = g9:32
+			g0 = mem64[sb + 72]
+			g0 -= 1
+			mem64[sb + 72] = g0
+			goto .fe0_done
+			.fe0_exist:
+			g11 = mem64[g10 + 8]
+			g6 = g11
+			g6 >>= 62
+			g9 = g11
+			g9 <<= 2
+			g9 >>= 2
+			if g6 == 0 then
+				g11 = mem64[sb + 368]
+				g11 -= 1
+				mem64[sb + 368] = g11
+				if g2 == 1 then
+					movi @g11, 0x8000000000000000
+					g0 = g9
+					g0 |= g11
+					mem64[g10 + 8] = g0
+					g0 = g9
+					g6 = g1
+					goto .fe0_mknext
+				else
+					g11 = mem64[sb + 360]
+					g11 += 1
+					mem64[sb + 360] = g11
+					movi @g11, 0xC000000000000000
+					g9 |= g11
+					mem64[g10 + 8] = g9
+				end
+			elseif g6 == 1 then
+				g11 = mem64[sb + 368]
+				g11 -= 1
+				mem64[sb + 368] = g11
+				if g2 == 0 then
+					movi @g11, 0x8000000000000000
+					g0 = g1
+					g0 |= g11
+					mem64[g10 + 8] = g0
+					g0 = g1
+					g6 = g9
+					goto .fe0_mknext
+				else
+					g11 = mem64[sb + 360]
+					g11 += 1
+					mem64[sb + 360] = g11
+					movi @g11, 0xC000000000000000
+					g9 |= g11
+					mem64[g10 + 8] = g9
+				end
+			elseif g6 == 2 then
+				g11 = mem64[sb + 360]
+				g11 += 1
+				mem64[sb + 360] = g11
+				movi @g11, 0xC000000000000000
+				g9 |= g11
+				mem64[g10 + 8] = g9
+			end
+			goto .fe0_done
+			.fe0_mknext:
+			g2 = g0
+			g2 >>= 4
+			g1 = g0
+			g1 >>= 2
+			g1 &= 3
+			g1 += g2
+			g10 = g0
+			g10 &= 3
+			g10 += g2
+			g11 = g6
+			g11 >>= 4
+			g9 = g6
+			g9 >>= 2
+			g9 &= 3
+			g9 += g11
+			g6 &= 3
+			g6 += g11
+			g11 = mem64[sb + 24]
+			g1 <<= 2
+			g1 += g11
+			mem32[g1] = g9:32
+			g6 <<= 2
+			g6 += g11
+			mem32[g6] = g10:32
+			goto .fe0_done
+			.fe0_done:
+
+			// ---- edge 1 ----
+			g6 = mem64[sb + 264]
+			g11 = mem64[sb + 272]
+			if g6 <u g11 then
+				g0 = g6
+				g0 <<= 32
+				g0 |= g11
+				g0 += 1
+				g1 = g8
+				g1 <<= 4
+				g1 += 6
+				g2 = 0
+			else
+				g0 = g11
+				g0 <<= 32
+				g0 |= g6
+				g0 += 1
+				g1 = g8
+				g1 <<= 4
+				g1 += 9
+				g2 = 1
+			end
+			g9 = g0
+			g9 >>= 30
+			g6 = g0
+			g6 ~= g9
+			movi @g10, 0xBF58476D1CE4E5B9
+			g6 *= g10
+			g6 &= g3
+			g9 = g6
+			.fe1_probe:
+			g10 = g9
+			g10 <<= 2
+			g10 += g4
+			g11 = mem32[g10]
+			if g11 == 0 then
+				goto .fe1_new
+			end
+			g10 = g11
+			g10 -= 1
+			g10 <<= 4
+			g10 += g5
+			g11 = mem64[g10]
+			if g11 ~= g0 then
+				goto .fe1_next
+			end
+			goto .fe1_exist
+			.fe1_next:
+			g9 += 1
+			g9 &= g3
+			goto .fe1_probe
+			.fe1_new:
+			g10 = g9
+			g10 <<= 2
+			g10 += g4
+			g11 = mem64[sb + 96]
+			g11 += 1
+			mem32[g10] = g11:32
+			mem64[sb + 96] = g11
+			g10 = g11
+			g10 -= 1
+			g10 <<= 4
+			g10 += g5
+			mem64[g10 + 0] = g0
+			g6 = g2
+			g6 <<= 62
+			g6 |= g1
+			mem64[g10 + 8] = g6
+			g10 = mem64[sb + 352]
+			g10 += 1
+			mem64[sb + 352] = g10
+			g10 = mem64[sb + 368]
+			g10 += 1
+			mem64[sb + 368] = g10
+			// decode lo=g2 hi=g6 from key g0
+			g1 = g0
+			g1 -= 1
+			g2 = g1
+			g2 >>= 32
+			g6 = g1
+			g6 <<= 32
+			g6 >>= 32
+			g9 = g2
+			.fe1_ulo:
+			g0 = g9
+			g0 <<= 2
+			g0 += g7
+			g1 = mem32[g0]
+			if g1 == 0 then
+				goto .fe1_ulo_dn
+			end
+			g1 -= 1
+			g10 = g1
+			g10 <<= 2
+			g10 += g7
+			g11 = mem32[g10]
+			if g11 == 0 then
+				g9 = g1
+				goto .fe1_ulo_dn
+			end
+			mem32[g0] = g11:32
+			g9 = g11
+			g9 -= 1
+			goto .fe1_ulo
+			.fe1_ulo_dn:
+			.fe1_uhi:
+			g0 = g6
+			g0 <<= 2
+			g0 += g7
+			g1 = mem32[g0]
+			if g1 == 0 then
+				goto .fe1_uhi_dn
+			end
+			g1 -= 1
+			g10 = g1
+			g10 <<= 2
+			g10 += g7
+			g11 = mem32[g10]
+			if g11 == 0 then
+				g6 = g1
+				goto .fe1_uhi_dn
+			end
+			mem32[g0] = g11:32
+			g6 = g11
+			g6 -= 1
+			goto .fe1_uhi
+			.fe1_uhi_dn:
+			if g9 == g6 then
+				goto .fe1_done
+			end
+			g0 = g6
+			g0 <<= 2
+			g0 += g7
+			g9 += 1
+			mem32[g0] = g9:32
+			g0 = mem64[sb + 72]
+			g0 -= 1
+			mem64[sb + 72] = g0
+			goto .fe1_done
+			.fe1_exist:
+			g11 = mem64[g10 + 8]
+			g6 = g11
+			g6 >>= 62
+			g9 = g11
+			g9 <<= 2
+			g9 >>= 2
+			if g6 == 0 then
+				g11 = mem64[sb + 368]
+				g11 -= 1
+				mem64[sb + 368] = g11
+				if g2 == 1 then
+					movi @g11, 0x8000000000000000
+					g0 = g9
+					g0 |= g11
+					mem64[g10 + 8] = g0
+					g0 = g9
+					g6 = g1
+					goto .fe1_mknext
+				else
+					g11 = mem64[sb + 360]
+					g11 += 1
+					mem64[sb + 360] = g11
+					movi @g11, 0xC000000000000000
+					g9 |= g11
+					mem64[g10 + 8] = g9
+				end
+			elseif g6 == 1 then
+				g11 = mem64[sb + 368]
+				g11 -= 1
+				mem64[sb + 368] = g11
+				if g2 == 0 then
+					movi @g11, 0x8000000000000000
+					g0 = g1
+					g0 |= g11
+					mem64[g10 + 8] = g0
+					g0 = g1
+					g6 = g9
+					goto .fe1_mknext
+				else
+					g11 = mem64[sb + 360]
+					g11 += 1
+					mem64[sb + 360] = g11
+					movi @g11, 0xC000000000000000
+					g9 |= g11
+					mem64[g10 + 8] = g9
+				end
+			elseif g6 == 2 then
+				g11 = mem64[sb + 360]
+				g11 += 1
+				mem64[sb + 360] = g11
+				movi @g11, 0xC000000000000000
+				g9 |= g11
+				mem64[g10 + 8] = g9
+			end
+			goto .fe1_done
+			.fe1_mknext:
+			g2 = g0
+			g2 >>= 4
+			g1 = g0
+			g1 >>= 2
+			g1 &= 3
+			g1 += g2
+			g10 = g0
+			g10 &= 3
+			g10 += g2
+			g11 = g6
+			g11 >>= 4
+			g9 = g6
+			g9 >>= 2
+			g9 &= 3
+			g9 += g11
+			g6 &= 3
+			g6 += g11
+			g11 = mem64[sb + 24]
+			g1 <<= 2
+			g1 += g11
+			mem32[g1] = g9:32
+			g6 <<= 2
+			g6 += g11
+			mem32[g6] = g10:32
+			goto .fe1_done
+			.fe1_done:
+
+			// ---- edge 2 ----
+			g6 = mem64[sb + 272]
+			g11 = mem64[sb + 256]
+			if g6 <u g11 then
+				g0 = g6
+				g0 <<= 32
+				g0 |= g11
+				g0 += 1
+				g1 = g8
+				g1 <<= 4
+				g1 += 8
+				g2 = 0
+			else
+				g0 = g11
+				g0 <<= 32
+				g0 |= g6
+				g0 += 1
+				g1 = g8
+				g1 <<= 4
+				g1 += 2
+				g2 = 1
+			end
+			g9 = g0
+			g9 >>= 30
+			g6 = g0
+			g6 ~= g9
+			movi @g10, 0xBF58476D1CE4E5B9
+			g6 *= g10
+			g6 &= g3
+			g9 = g6
+			.fe2_probe:
+			g10 = g9
+			g10 <<= 2
+			g10 += g4
+			g11 = mem32[g10]
+			if g11 == 0 then
+				goto .fe2_new
+			end
+			g10 = g11
+			g10 -= 1
+			g10 <<= 4
+			g10 += g5
+			g11 = mem64[g10]
+			if g11 ~= g0 then
+				goto .fe2_next
+			end
+			goto .fe2_exist
+			.fe2_next:
+			g9 += 1
+			g9 &= g3
+			goto .fe2_probe
+			.fe2_new:
+			g10 = g9
+			g10 <<= 2
+			g10 += g4
+			g11 = mem64[sb + 96]
+			g11 += 1
+			mem32[g10] = g11:32
+			mem64[sb + 96] = g11
+			g10 = g11
+			g10 -= 1
+			g10 <<= 4
+			g10 += g5
+			mem64[g10 + 0] = g0
+			g6 = g2
+			g6 <<= 62
+			g6 |= g1
+			mem64[g10 + 8] = g6
+			g10 = mem64[sb + 352]
+			g10 += 1
+			mem64[sb + 352] = g10
+			g10 = mem64[sb + 368]
+			g10 += 1
+			mem64[sb + 368] = g10
+			// decode lo=g2 hi=g6 from key g0
+			g1 = g0
+			g1 -= 1
+			g2 = g1
+			g2 >>= 32
+			g6 = g1
+			g6 <<= 32
+			g6 >>= 32
+			g9 = g2
+			.fe2_ulo:
+			g0 = g9
+			g0 <<= 2
+			g0 += g7
+			g1 = mem32[g0]
+			if g1 == 0 then
+				goto .fe2_ulo_dn
+			end
+			g1 -= 1
+			g10 = g1
+			g10 <<= 2
+			g10 += g7
+			g11 = mem32[g10]
+			if g11 == 0 then
+				g9 = g1
+				goto .fe2_ulo_dn
+			end
+			mem32[g0] = g11:32
+			g9 = g11
+			g9 -= 1
+			goto .fe2_ulo
+			.fe2_ulo_dn:
+			.fe2_uhi:
+			g0 = g6
+			g0 <<= 2
+			g0 += g7
+			g1 = mem32[g0]
+			if g1 == 0 then
+				goto .fe2_uhi_dn
+			end
+			g1 -= 1
+			g10 = g1
+			g10 <<= 2
+			g10 += g7
+			g11 = mem32[g10]
+			if g11 == 0 then
+				g6 = g1
+				goto .fe2_uhi_dn
+			end
+			mem32[g0] = g11:32
+			g6 = g11
+			g6 -= 1
+			goto .fe2_uhi
+			.fe2_uhi_dn:
+			if g9 == g6 then
+				goto .fe2_done
+			end
+			g0 = g6
+			g0 <<= 2
+			g0 += g7
+			g9 += 1
+			mem32[g0] = g9:32
+			g0 = mem64[sb + 72]
+			g0 -= 1
+			mem64[sb + 72] = g0
+			goto .fe2_done
+			.fe2_exist:
+			g11 = mem64[g10 + 8]
+			g6 = g11
+			g6 >>= 62
+			g9 = g11
+			g9 <<= 2
+			g9 >>= 2
+			if g6 == 0 then
+				g11 = mem64[sb + 368]
+				g11 -= 1
+				mem64[sb + 368] = g11
+				if g2 == 1 then
+					movi @g11, 0x8000000000000000
+					g0 = g9
+					g0 |= g11
+					mem64[g10 + 8] = g0
+					g0 = g9
+					g6 = g1
+					goto .fe2_mknext
+				else
+					g11 = mem64[sb + 360]
+					g11 += 1
+					mem64[sb + 360] = g11
+					movi @g11, 0xC000000000000000
+					g9 |= g11
+					mem64[g10 + 8] = g9
+				end
+			elseif g6 == 1 then
+				g11 = mem64[sb + 368]
+				g11 -= 1
+				mem64[sb + 368] = g11
+				if g2 == 0 then
+					movi @g11, 0x8000000000000000
+					g0 = g1
+					g0 |= g11
+					mem64[g10 + 8] = g0
+					g0 = g1
+					g6 = g9
+					goto .fe2_mknext
+				else
+					g11 = mem64[sb + 360]
+					g11 += 1
+					mem64[sb + 360] = g11
+					movi @g11, 0xC000000000000000
+					g9 |= g11
+					mem64[g10 + 8] = g9
+				end
+			elseif g6 == 2 then
+				g11 = mem64[sb + 360]
+				g11 += 1
+				mem64[sb + 360] = g11
+				movi @g11, 0xC000000000000000
+				g9 |= g11
+				mem64[g10 + 8] = g9
+			end
+			goto .fe2_done
+			.fe2_mknext:
+			g2 = g0
+			g2 >>= 4
+			g1 = g0
+			g1 >>= 2
+			g1 &= 3
+			g1 += g2
+			g10 = g0
+			g10 &= 3
+			g10 += g2
+			g11 = g6
+			g11 >>= 4
+			g9 = g6
+			g9 >>= 2
+			g9 &= 3
+			g9 += g11
+			g6 &= 3
+			g6 += g11
+			g11 = mem64[sb + 24]
+			g1 <<= 2
+			g1 += g11
+			mem32[g1] = g9:32
+			g6 <<= 2
+			g6 += g11
+			mem32[g6] = g10:32
+			goto .fe2_done
+			.fe2_done:
+
+			.fi_tri_next:
+			if_arch x86_64
+				addsd xmm15, xmm9
+				xorpd xmm0, xmm0
+				movapd xmm1, xmm9
+				ucomisd xmm1, xmm0
+				seta al
+				movzx @g11:32, al
+			elseif_arch aarch64
+				fadd d29, d29, d20
+				fmov d21, xzr
+				fcmp d21, d20
+				cset @g11:32, mi
+			end
+			if g11 == 0 then
+				g11 = 1
+				mem64[sb + 104] = g11
+			end
+			.fi_tri_adv:
+			g8 += 3
+			goto .fi_tri_lp
+			.fi_oob:
+			g11 = 1
+			mem64[sb + 104] = g11
+			goto .fi_tri_adv
+			.fi_tri_dn:
+			if_arch x86_64
+				movsd [@sb + 56], xmm14
+				movsd [@sb + 64], xmm15
+			elseif_arch aarch64
+				str d28, [@sb, #56]
+				str d29, [@sb, #64]
+			end
+			// ---- finalize volume/area/genus ----
+			g0 = mem64[sb + 56]
+			movi @g1, 0x4018000000000000
+			g2 = f64_div(g0, g1)
+			g3 = mem64[sb + 200]
+			mem64[g3 + 48] = g2
+			g0 = mem64[sb + 64]
+			movi @g1, 0x3FE0000000000000
+			g2 = f64_mul(g0, g1)
+			mem64[g3 + 56] = g2
+			g0 = mem64[sb + 352]
+			mem32[g3 + 72] = g0:32
+			g1 = mem64[sb + 360]
+			mem32[g3 + 76] = g1:32
+			g2 = mem64[sb + 368]
+			mem32[g3 + 80] = g2:32
+			g4 = mem64[sb + 72]
+			mem32[g3 + 84] = g4:32
+			g5 = mem64[sb + 40]
+			g5 -= g0
+			g6 = mem64[sb + 48]
+			g5 += g6
+			g6 = g4
+			g6 <<= 1
+			g6 -= g5
+			if g6 <s 0 then
+				g7 = 0
+				g7 -= g6
+				g7 >>= 1
+				g6 = 0
+				g6 -= g7
+			else
+				g6 >>= 1
+			end
+			mem32[g3 + 88] = g6:32
+			// ---- non-fan watertight checks ----
+			g7 = 0
+			g8 = mem64[sb + 48]
+			if g8 == 0 then
+				goto .fi_wt_store
+			end
+			g8 = mem64[sb + 360]
+			if g8 ~= 0 then
+				goto .fi_wt_store
+			end
+			g8 = mem64[sb + 368]
+			if g8 ~= 0 then
+				goto .fi_wt_store
+			end
+			g8 = mem64[sb + 104]
+			if g8 ~= 0 then
+				goto .fi_wt_store
+			end
+			g0 = mem64[g3 + 48]
+			g1 = mem64[g3 + 56]
+			movi @g8, 0x7FF0000000000000
+			g9 = g0
+			g9 &= g8
+			if g9 == g8 then
+				goto .fi_wt_store
+			end
+			g9 = g1
+			g9 &= g8
+			if g9 == g8 then
+				goto .fi_wt_store
+			end
+			g8 = 0
+			g9 = f64_cmp_lt(g8, g0)
+			if g9 == 0 then
+				goto .fi_wt_store
+			end
+			g9 = f64_cmp_lt(g8, g1)
+			if g9 == 0 then
+				goto .fi_wt_store
+			end
+			g0 = f64_sqrt(g1)
+			g4 = f64_mul(g0, g1)
+			g5 = mem64[g3 + 48]
+			g6 = f64_div(g5, g4)
+			movi @g8, 0x3E112E0BE826D695
+			g9 = f64_cmp_lt(g8, g6)
+			if g9 == 0 then
+				goto .fi_wt_store
+			end
+			// ---- deferred corner fan check (next permutation cycles) ----
+			// ---- per-vertex fan coverage ----
+			// total visited corners across one fan cycle per used vertex
+			g0 = 0
+			g1 = 0
+			g2 = mem64[sb + 40]
+			g3 = mem64[sb + 160]
+			g4 = mem64[sb + 24]
+			.fi_fan_fill:
+			if g1 >=u g2 then
+				goto .fi_fan_done
+			end
+			movi @g5, 0x8000000000000000
+			.fi_ff0:
+			if g1 >=u g2 then
+				goto .fi_ff0_dn
+			end
+			g11 = g1
+			g11 <<= 2
+			g11 += g3
+			g11 = mem32[g11]
+			g1 += 1
+			if g11 == 0 then
+				goto .fi_ff0
+			end
+			g5 = g11
+			g5 -= 1
+			g6 = g5
+			.fi_ff0_dn:
+			movi @g7, 0x8000000000000000
+			.fi_ff1:
+			if g1 >=u g2 then
+				goto .fi_ff1_dn
+			end
+			g11 = g1
+			g11 <<= 2
+			g11 += g3
+			g11 = mem32[g11]
+			g1 += 1
+			if g11 == 0 then
+				goto .fi_ff1
+			end
+			g7 = g11
+			g7 -= 1
+			g8 = g7
+			.fi_ff1_dn:
+			movi @g9, 0x8000000000000000
+			.fi_ff2:
+			if g1 >=u g2 then
+				goto .fi_ff2_dn
+			end
+			g11 = g1
+			g11 <<= 2
+			g11 += g3
+			g11 = mem32[g11]
+			g1 += 1
+			if g11 == 0 then
+				goto .fi_ff2
+			end
+			g9 = g11
+			g9 -= 1
+			g10 = g9
+			.fi_ff2_dn:
+			g11 = g5
+			g11 &= g7
+			g11 &= g9
+			g11 >>= 63
+			if g11 ~= 0 then
+				goto .fi_fan_done
+			end
+			.fi_fan_step:
+			g11 = g5
+			g11 >>= 63
+			if g11 ~= 0 then
+				goto .fi_fw1
+			end
+			g11 = g6
+			g11 <<= 2
+			g11 += g4
+			g6 = mem32[g11]
+			g0 += 1
+			if g6 == g5 then
+				movi @g11, 0x8000000000000000
+				g5 = g11
+			end
+			.fi_fw1:
+			g11 = g7
+			g11 >>= 63
+			if g11 ~= 0 then
+				goto .fi_fw2
+			end
+			g11 = g8
+			g11 <<= 2
+			g11 += g4
+			g8 = mem32[g11]
+			g0 += 1
+			if g8 == g7 then
+				movi @g11, 0x8000000000000000
+				g7 = g11
+			end
+			.fi_fw2:
+			g11 = g9
+			g11 >>= 63
+			if g11 ~= 0 then
+				goto .fi_fc
+			end
+			g11 = g10
+			g11 <<= 2
+			g11 += g4
+			g10 = mem32[g11]
+			g0 += 1
+			if g10 == g9 then
+				movi @g11, 0x8000000000000000
+				g9 = g11
+			end
+			.fi_fc:
+			g11 = g5
+			g11 &= g7
+			g11 &= g9
+			g11 >>= 63
+			if g11 == 0 then
+				goto .fi_fan_step
+			end
+			goto .fi_fan_fill
+			.fi_fan_done:
+			g4 = mem64[sb + 48]
+			g5 = g4
+			g5 <<= 1
+			g5 += g4
+			if g0 ~= g5 then
+				g7 = 0
+				goto .fi_wt_store
+			end
+			g7 = 1
+			.fi_wt_store:
+			g3 = mem64[sb + 200]
+			mem32[g3 + 92] = g7:32
+
+			// @loc modeling_ops.hydro:3361
+			r0 = 0
+			.L71:
+		end
+		ret
+	end
+
+// @hydro-local fast_compute_invariants mesh const*u8 modeling_ops.hydro 3364 0 0 32 8 3
+// @hydro-local fast_compute_invariants out_inv *u8 modeling_ops.hydro 3364 1 3 0 8 7
+// @hydro-local fast_compute_invariants m const*RegiEditMesh modeling_ops.hydro 3368 1 0 0 8 6
+// @hydro-local fast_compute_invariants inv *MeshInvariantsOut modeling_ops.hydro 3369 1 2 0 8 6
+// @hydro-local fast_compute_invariants vc u32 modeling_ops.hydro 3372 1 4 0 4 6
+// @hydro-local fast_compute_invariants tc u32 modeling_ops.hydro 3373 1 1 0 4 6
+// @hydro-local fast_compute_invariants ht_cap u64 modeling_ops.hydro 3383 1 0 0 8 6
+// @hydro-local fast_compute_invariants need_cap u64 modeling_ops.hydro 3384 1 2 0 8 6
+// @hydro-local fast_compute_invariants mask u64 modeling_ops.hydro 3388 0 0 40 8 2
+// @hydro-local fast_compute_invariants n_verts usize modeling_ops.hydro 3389 0 0 48 8 2
+// @hydro-local fast_compute_invariants n_tris usize modeling_ops.hydro 3390 1 2 0 8 6
+// @hydro-local fast_compute_invariants n_corners usize modeling_ops.hydro 3391 0 0 56 8 2
+// @hydro-local fast_compute_invariants small bool modeling_ops.hydro 3392 0 0 64 1 2
+// @hydro-local fast_compute_invariants off_uf usize modeling_ops.hydro 3393 0 0 72 8 2
+// @hydro-local fast_compute_invariants off_used usize modeling_ops.hydro 3394 0 0 80 8 2
+// @hydro-local fast_compute_invariants off_next usize modeling_ops.hydro 3395 1 2 0 8 6
+// @hydro-local fast_compute_invariants off_edges usize modeling_ops.hydro 3396 0 0 88 8 2
+// @hydro-local fast_compute_invariants total usize modeling_ops.hydro 3397 0 0 96 8 2
+// @hydro-local fast_compute_invariants alloc_sz usize modeling_ops.hydro 3411 0 0 104 8 2
+// @hydro-local fast_compute_invariants raw_p *u8 modeling_ops.hydro 3412 1 0 0 8 6
+// @hydro-local fast_compute_invariants aligned_u usize modeling_ops.hydro 3419 0 0 112 8 2
+// @hydro-local fast_compute_invariants mem_p *u8 modeling_ops.hydro 3420 0 0 120 8 2
+// @hydro-local fast_compute_invariants scratch [64]u64 modeling_ops.hydro 3443 0 0 136 512 2
+// @hydro-local fast_compute_invariants _rc i64 modeling_ops.hydro 3452 0 0 128 8 2
+// @loc modeling_ops.hydro:3364
+align 4
+fast_compute_invariants:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l0: u64, l8: u64, l9: u64, l11: u64, l12: u64, l13: u64, l14: u64, l16: u64, l17: u64, l18: u64, l20: u64, l21: u64, l23: u64, l22: u8[512]), outargs 48, align 16
+			mem64[stack + frame.l0] = a0
+			r_s3 := a1
+			// @loc modeling_ops.hydro:3365
+			t0 = mem64[stack + frame.l0]
+			if t0 == 0 then
+				goto .L74
+			end
+			t0 := r_s3
+			if t0 ~= 0 then
+				goto .L73
+			end
+			.L74:
+			// @loc modeling_ops.hydro:3366
+			movi @t0, 18446744073709551614
+			r0 := t0
+			goto .L72
+			.L73:
+			// @loc modeling_ops.hydro:3368
+			t0 = mem64[stack + frame.l0]
+			r_s0 := t0
+			// @loc modeling_ops.hydro:3369
+			t0 := r_s3
+			r_s2 := t0
+			// @loc modeling_ops.hydro:3370
+			a0 := r_s3
+			a1 = 96
+			invoke smem.zero
+			t0 := r0
+			// @loc modeling_ops.hydro:3372
+			t0 = mem32[r_s0 + 56]
+			r_s4 := t0
+			// @loc modeling_ops.hydro:3373
+			t0 = mem32[r_s0 + 64]
+			r_s1 := t0
+			// @loc modeling_ops.hydro:3374
+			t0 := r_s4
+			mem32[r_s2 + 64] = t0
+			// @loc modeling_ops.hydro:3375
+			t0 := r_s1
+			mem32[r_s2 + 68] = t0
+			// @loc modeling_ops.hydro:3376
+			if r_s4 == 0 then
+				// @loc modeling_ops.hydro:3377
+				r0 = 0
+				goto .L72
+			end
+			// @loc modeling_ops.hydro:3379
+			t0 := r_s1
+			t1 = 3
+			t0 *= t1
+			movi @t1, 4294967294
+			if t0 >u t1 then
+				// @loc modeling_ops.hydro:3380
+				movi @t0, 18446744073709551615
+				r0 := t0
+				goto .L72
+			end
+			// @loc modeling_ops.hydro:3383
+			r_s0 = 16
+			// @loc modeling_ops.hydro:3384
+			t0 := r_s1
+			t1 = 6
+			t0 *= t1
+			r_s2 := t0
+			// @loc modeling_ops.hydro:3385
+			.L75:
+			if r_s0 >=u r_s2 then
+				goto .L76
+			end
+			// @loc modeling_ops.hydro:3386
+			r_s0 <<= 1
+			goto .L75
+			.L76:
+			// @loc modeling_ops.hydro:3388
+			t0 := r_s0
+			t0 -= 1
+			mem64[stack + frame.l8] = t0
+			// @loc modeling_ops.hydro:3389
+			t0 := r_s4
+			mem64[stack + frame.l9] = t0
+			// @loc modeling_ops.hydro:3390
+			t0 := r_s1
+			r_s2 := t0
+			// @loc modeling_ops.hydro:3391
+			t0 := r_s2
+			t1 = 3
+			t0 *= t1
+			mem64[stack + frame.l11] = t0
+			// @loc modeling_ops.hydro:3392
+			t0 := r_s4
+			t1 = 65535
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, ls
+			elseif_arch x86
+				cmp @t0, @t1
+				setbe r10b
+				movzx @t0:32, r10b
+			end
+			if t0 == 0 then
+				goto .L77
+			end
+			t0 := r_s1
+			movi @t1, 16777216
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, lo
+			elseif_arch x86
+				cmp @t0, @t1
+				setb r10b
+				movzx @t0:32, r10b
+			end
+			.L77:
+			mem64[stack + frame.l12] = t0
+			// @loc modeling_ops.hydro:3393
+			t0 = 0
+			mem64[stack + frame.l13] = t0
+			// @loc modeling_ops.hydro:3394
+			t0 = 0
+			mem64[stack + frame.l14] = t0
+			// @loc modeling_ops.hydro:3395
+			r_s2 = 0
+			// @loc modeling_ops.hydro:3396
+			t0 = 0
+			mem64[stack + frame.l16] = t0
+			// @loc modeling_ops.hydro:3397
+			t0 = 0
+			mem64[stack + frame.l17] = t0
+			// @loc modeling_ops.hydro:3398
+			t0 = mem64[stack + frame.l12]
+			if t0 ~= 0 then
+				// @loc modeling_ops.hydro:3399
+				t0 := r_s0
+				t0 <<= 3
+				t0 += 7
+				mem64[stack + frame.e0] = t0
+				t0 = 7
+				t0 = ~t0
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				t0 &= t1
+				mem64[stack + frame.l13] = t0
+				// @loc modeling_ops.hydro:3400
+				t0 = mem64[stack + frame.l9]
+				t0 <<= 2
+				t1 := t0
+				t0 = mem64[stack + frame.l13]
+				t0 += t1
+				mem64[stack + frame.l14] = t0
+				// @loc modeling_ops.hydro:3401
+				t0 = mem64[stack + frame.l9]
+				t0 <<= 2
+				t1 := t0
+				t0 = mem64[stack + frame.l14]
+				t0 += t1
+				r_s2 := t0
+				// @loc modeling_ops.hydro:3402
+				t0 := r_s2
+				mem64[stack + frame.l16] = t0
+				// @loc modeling_ops.hydro:3403
+				t0 = mem64[stack + frame.l11]
+				t0 <<= 2
+				t1 := t0
+				t0 := r_s2
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				if t0 == 0 then
+					t0 = 4096
+					goto .L78
+				end
+				t0 = mem64[stack + frame.e0]
+				t0 += 4095
+				mem64[stack + frame.e1] = t0
+				t0 = 4095
+				t0 = ~t0
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 &= t1
+				.L78:
+				mem64[stack + frame.l17] = t0
+			else
+				// @loc modeling_ops.hydro:3405
+				t0 := r_s0
+				t0 <<= 2
+				t0 += 7
+				mem64[stack + frame.e0] = t0
+				t0 = 7
+				t0 = ~t0
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				t0 &= t1
+				mem64[stack + frame.l13] = t0
+				// @loc modeling_ops.hydro:3406
+				t0 = mem64[stack + frame.l9]
+				t0 <<= 2
+				t1 := t0
+				t0 = mem64[stack + frame.l13]
+				t0 += t1
+				mem64[stack + frame.l14] = t0
+				// @loc modeling_ops.hydro:3407
+				t0 = mem64[stack + frame.l9]
+				t0 <<= 2
+				t1 := t0
+				t0 = mem64[stack + frame.l14]
+				t0 += t1
+				r_s2 := t0
+				// @loc modeling_ops.hydro:3408
+				t0 = mem64[stack + frame.l11]
+				t0 <<= 2
+				t1 := t0
+				t0 := r_s2
+				t0 += t1
+				t0 += 7
+				mem64[stack + frame.e0] = t0
+				t0 = 7
+				t0 = ~t0
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				t0 &= t1
+				mem64[stack + frame.l16] = t0
+				// @loc modeling_ops.hydro:3409
+				t0 = mem64[stack + frame.l11]
+				t0 <<= 4
+				t1 := t0
+				t0 = mem64[stack + frame.l16]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				if t0 == 0 then
+					t0 = 4096
+					goto .L79
+				end
+				t0 = mem64[stack + frame.e0]
+				t0 += 4095
+				mem64[stack + frame.e1] = t0
+				t0 = 4095
+				t0 = ~t0
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 &= t1
+				.L79:
+				mem64[stack + frame.l17] = t0
+			end
+			// @loc modeling_ops.hydro:3411
+			t0 = mem64[stack + frame.l17]
+			movi @t1, 4194304
+			t0 += t1
+			mem64[stack + frame.l18] = t0
+			// @loc modeling_ops.hydro:3412
+			a0 := t0
+			invoke vm.alloc_rw
+			t0 := r0
+			r_s0 := t0
+			// @loc modeling_ops.hydro:3413
+			t0 := r_s0
+			if t0 == 0 then
+				// @loc modeling_ops.hydro:3414
+				movi @t0, 18446744073709551615
+				r0 := t0
+				goto .L72
+			end
+			// @loc modeling_ops.hydro:3419
+			t0 := r_s0
+			movi @t1, 2097151
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			movi @t0, 2097151
+			t0 = ~t0
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 &= t1
+			mem64[stack + frame.l20] = t0
+			// @loc modeling_ops.hydro:3420
+			mem64[stack + frame.l21] = t0
+			// @loc modeling_ops.hydro:3421
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l17]
+			movi @t1, 2097151
+			t0 += t1
+			mem64[stack + frame.e1] = t0
+			movi @t0, 2097151
+			t0 = ~t0
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 &= t1
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 = mem64[stack + frame.e1]
+			let mp @ abi.t0
+			let sz @ abi.t1
+
+			if_abi linux
+				if_arch x86_64
+					mov rdi, @mp
+					mov rsi, @sz
+					mov edx, 14
+					mov eax, 28
+					syscall
+				elseif_arch aarch64
+					mov x0, @mp
+					mov x1, @sz
+					mov x2, #14
+					mov x8, #233
+					svc #0
+				end
+			end
+
+			// @loc modeling_ops.hydro:3443
+			// @loc modeling_ops.hydro:3444
+			addr_stack @t0, frame.l22
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = mem64[stack + frame.l8]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3445
+			addr_stack @t0, frame.l22
+			mem64[stack + frame.e0] = t0
+			t0 = 1
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l16]
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3446
+			addr_stack @t0, frame.l22
+			mem64[stack + frame.e0] = t0
+			t0 = 2
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l13]
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3447
+			addr_stack @t0, frame.l22
+			mem64[stack + frame.e0] = t0
+			t0 = 3
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l20]
+			t0 += r_s2
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3448
+			addr_stack @t0, frame.l22
+			mem64[stack + frame.e0] = t0
+			t0 = 4
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l14]
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3449
+			addr_stack @t0, frame.l22
+			mem64[stack + frame.e0] = t0
+			t0 = 5
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s4
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3450
+			addr_stack @t0, frame.l22
+			mem64[stack + frame.e0] = t0
+			t0 = 6
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3452
+			t0 = 0
+			mem64[stack + frame.l23] = t0
+			// @loc modeling_ops.hydro:3453
+			t0 = mem64[stack + frame.l12]
+			if t0 ~= 0 then
+				// @loc modeling_ops.hydro:3454
+				a0 = mem64[stack + frame.l0]
+				a1 := r_s3
+				a2 = mem64[stack + frame.l21]
+				addr_stack @t0, frame.l22
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t0 <<= 3
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a3 := t0
+				t0 = 0
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
+				end
+				invoke fast_inv_core_small
+				t0 := r0
+				mem64[stack + frame.l23] = t0
+			else
+				// @loc modeling_ops.hydro:3456
+				a0 = mem64[stack + frame.l0]
+				a1 := r_s3
+				a2 = mem64[stack + frame.l21]
+				addr_stack @t0, frame.l22
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t0 <<= 3
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a3 := t0
+				t0 = 0
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
+				end
+				invoke fast_inv_core_large
+				t0 := r0
+				mem64[stack + frame.l23] = t0
+			end
+			// @loc modeling_ops.hydro:3458
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc modeling_ops.hydro:3417
+			a0 := r_s0
+			a1 = mem64[stack + frame.l18]
+			invoke vm.free
+			t0 := r0
+			r0 = mem64[stack + frame.dr0]
+			goto .L72
+			a0 := r_s0
+			a1 = mem64[stack + frame.l18]
+			invoke vm.free
+			t0 := r0
+			.L72:
+		end
+		ret
+	end
+
+// @hydro-local terrain_fbm2 nx f64 modeling_ops.hydro 3466 0 0 16 8 3
+// @hydro-local terrain_fbm2 ny f64 modeling_ops.hydro 3466 0 0 24 8 3
+// @hydro-local terrain_fbm2 seed u64 modeling_ops.hydro 3466 2 2 0 8 7
+// @hydro-local terrain_fbm2 octs u32 modeling_ops.hydro 3466 0 0 32 4 3
+// @hydro-local terrain_fbm2 ridged u32 modeling_ops.hydro 3466 1 4 0 4 7
+// @hydro-local terrain_fbm2 grad const*f64 modeling_ops.hydro 3466 1 0 0 8 7
+// @hydro-local terrain_fbm2 px f64 modeling_ops.hydro 3467 3 4 0 8 6
+// @hydro-local terrain_fbm2 py f64 modeling_ops.hydro 3468 3 5 0 8 6
+// @hydro-local terrain_fbm2 amp f64 modeling_ops.hydro 3469 0 0 40 8 2
+// @hydro-local terrain_fbm2 nsum f64 modeling_ops.hydro 3470 0 0 48 8 2
+// @hydro-local terrain_fbm2 norm f64 modeling_ops.hydro 3471 0 0 56 8 2
+// @hydro-local terrain_fbm2 seed_mix u64 modeling_ops.hydro 3472 2 2 0 8 6
+// @hydro-local terrain_fbm2 o u32 modeling_ops.hydro 3473 1 3 0 4 4
+// @hydro-local terrain_fbm2 ix i64 modeling_ops.hydro 3474 0 0 64 8 2
+// @hydro-local terrain_fbm2 ixf f64 modeling_ops.hydro 3475 0 0 72 8 2
+// @hydro-local terrain_fbm2 iy i64 modeling_ops.hydro 3480 0 0 80 8 2
+// @hydro-local terrain_fbm2 iyf f64 modeling_ops.hydro 3481 0 0 88 8 2
+// @hydro-local terrain_fbm2 fx f64 modeling_ops.hydro 3486 3 2 0 8 6
+// @hydro-local terrain_fbm2 fy f64 modeling_ops.hydro 3487 3 3 0 8 6
+// @hydro-local terrain_fbm2 ux f64 modeling_ops.hydro 3488 0 0 96 8 2
+// @hydro-local terrain_fbm2 uy f64 modeling_ops.hydro 3489 0 0 104 8 2
+// @hydro-local terrain_fbm2 hx0 u64 modeling_ops.hydro 3490 2 1 0 8 6
+// @hydro-local terrain_fbm2 hy0 u64 modeling_ops.hydro 3491 2 0 0 8 6
+// @hydro-local terrain_fbm2 hx1 u64 modeling_ops.hydro 3492 1 1 0 8 6
+// @hydro-local terrain_fbm2 hy1 u64 modeling_ops.hydro 3493 1 2 0 8 6
+// @hydro-local terrain_fbm2 fx1 f64 modeling_ops.hydro 3494 0 0 112 8 2
+// @hydro-local terrain_fbm2 fy1 f64 modeling_ops.hydro 3495 0 0 120 8 2
+// @hydro-local terrain_fbm2 h0 u64 modeling_ops.hydro 3497 2 3 0 8 6
+// @hydro-local terrain_fbm2 gi0 usize modeling_ops.hydro 3501 2 3 0 8 6
+// @hydro-local terrain_fbm2 c0 f64 modeling_ops.hydro 3502 0 0 128 8 2
+// @hydro-local terrain_fbm2 h1 u64 modeling_ops.hydro 3504 2 3 0 8 6
+// @hydro-local terrain_fbm2 gi1 usize modeling_ops.hydro 3508 2 3 0 8 6
+// @hydro-local terrain_fbm2 c1 f64 modeling_ops.hydro 3509 0 0 136 8 2
+// @hydro-local terrain_fbm2 h2 u64 modeling_ops.hydro 3511 2 3 0 8 6
+// @hydro-local terrain_fbm2 gi2 usize modeling_ops.hydro 3515 2 3 0 8 6
+// @hydro-local terrain_fbm2 c2 f64 modeling_ops.hydro 3516 0 0 144 8 2
+// @hydro-local terrain_fbm2 h3 u64 modeling_ops.hydro 3518 2 3 0 8 6
+// @hydro-local terrain_fbm2 gi3 usize modeling_ops.hydro 3522 2 3 0 8 6
+// @hydro-local terrain_fbm2 c3 f64 modeling_ops.hydro 3523 0 0 152 8 2
+// @hydro-local terrain_fbm2 la f64 modeling_ops.hydro 3525 0 0 160 8 2
+// @hydro-local terrain_fbm2 lb f64 modeling_ops.hydro 3526 0 0 168 8 2
+// @hydro-local terrain_fbm2 nn f64 modeling_ops.hydro 3527 0 0 176 8 2
+// @hydro-local terrain_fbm2 an f64 modeling_ops.hydro 3529 0 0 184 8 2
+// @hydro-local terrain_fbm2 rr f64 modeling_ops.hydro 3531 0 0 192 8 2
+// @loc modeling_ops.hydro:3466
+align 4
+terrain_fbm2:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t0, r8
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t0, x4
+			mov @t1, x5
+		end
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l3: u64, l8: u64, l9: u64, l10: u64, l13: u64, l14: u64, l15: u64, l16: u64, l19: u64, l20: u64, l25: u64, l26: u64, l29: u64, l32: u64, l35: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64), align 16
+			t0:32 := t0:32
+			r_s4 := t0
+			t0 := t1
+			r_s0 := t0
+			mem64[stack + frame.l0] = a0
+			mem64[stack + frame.l1] = a1
+			t0:32 := a3:32
+			mem64[stack + frame.l3] = t0
+			// @loc modeling_ops.hydro:3467
+			addr_stack @t1, frame.l0
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fmov d4, d0
+			elseif_arch x86
+				movsd xmm4, xmm0
+			end
+			// @loc modeling_ops.hydro:3468
+			addr_stack @t1, frame.l1
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fmov d5, d0
+			elseif_arch x86
+				movsd xmm5, xmm0
+			end
+			// @loc modeling_ops.hydro:3469
+			movi @t0, 4607182418800017408
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l8
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3470
+			if_arch aarch64
+				fmov d0, xzr
+			elseif_arch x86
+				xorpd xmm0, xmm0
+			end
+			addr_stack @t1, frame.l9
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3471
+			if_arch aarch64
+				fmov d0, xzr
+			elseif_arch x86
+				xorpd xmm0, xmm0
+			end
+			addr_stack @t1, frame.l10
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3472
+			t0 := r_s7
+			movi @t1, 11400714819323198485
+			t0 *= t1
+			r_s7 := t0
+			// @loc modeling_ops.hydro:3473
+			t0 = 0
+			r_s3 := t0
+			t0 = mem64[stack + frame.l3]
+			mem64[stack + frame.e0] = t0
+			.L81:
+			t1 = mem64[stack + frame.e0]
+			if r_s3 >=u t1 then
+				goto .L83
+			end
+			// @loc modeling_ops.hydro:3474
+			if_arch aarch64
+				fmov @t0, d4
+			elseif_arch x86
+				movq @t0, xmm4
+			end
+			if_arch aarch64
+				fmov d0, @t0
+				fcvtzs @t0, d0
+			elseif_arch x86
+				movq xmm0, @t0
+				cvttsd2si @t0, xmm0
+			end
+			mem64[stack + frame.l13] = t0
+			// @loc modeling_ops.hydro:3475
+			if_arch aarch64
+				scvtf d0, @t0
+				fmov @t0, d0
+			elseif_arch x86
+				cvtsi2sd xmm0, @t0
+				movq @t0, xmm0
+			end
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l14
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3476
+			addr_stack @t1, frame.l14
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fcmp d0, d4
+				b.le .L84
+			elseif_arch x86
+				ucomisd xmm0, xmm4
+				jbe .L84
+			end
+			// @loc modeling_ops.hydro:3477
+			t0 = mem64[stack + frame.l13]
+			t0 -= 1
+			mem64[stack + frame.l13] = t0
+			// @loc modeling_ops.hydro:3478
+			t0 = mem64[stack + frame.l14]
+			movi @t1, 4607182418800017408
+			if_arch aarch64
+				fmov d0, @t0
+				fmov d1, @t1
+				fsub d0, d0, d1
+				fmov @t0, d0
+			elseif_arch x86
+				movq xmm0, @t0
+				movq xmm1, @t1
+				subsd xmm0, xmm1
+				movq @t0, xmm0
+			end
+			mem64[stack + frame.l14] = t0
+			.L84:
+			// @loc modeling_ops.hydro:3480
+			if_arch aarch64
+				fmov @t0, d5
+			elseif_arch x86
+				movq @t0, xmm5
+			end
+			if_arch aarch64
+				fmov d0, @t0
+				fcvtzs @t0, d0
+			elseif_arch x86
+				movq xmm0, @t0
+				cvttsd2si @t0, xmm0
+			end
+			mem64[stack + frame.l15] = t0
+			// @loc modeling_ops.hydro:3481
+			if_arch aarch64
+				scvtf d0, @t0
+				fmov @t0, d0
+			elseif_arch x86
+				cvtsi2sd xmm0, @t0
+				movq @t0, xmm0
+			end
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l16
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3482
+			addr_stack @t1, frame.l16
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fcmp d0, d5
+				b.le .L85
+			elseif_arch x86
+				ucomisd xmm0, xmm5
+				jbe .L85
+			end
+			// @loc modeling_ops.hydro:3483
+			t0 = mem64[stack + frame.l15]
+			t0 -= 1
+			mem64[stack + frame.l15] = t0
+			// @loc modeling_ops.hydro:3484
+			t0 = mem64[stack + frame.l16]
+			movi @t1, 4607182418800017408
+			if_arch aarch64
+				fmov d0, @t0
+				fmov d1, @t1
+				fsub d0, d0, d1
+				fmov @t0, d0
+			elseif_arch x86
+				movq xmm0, @t0
+				movq xmm1, @t1
+				subsd xmm0, xmm1
+				movq @t0, xmm0
+			end
+			mem64[stack + frame.l16] = t0
+			.L85:
+			// @loc modeling_ops.hydro:3486
+			if_arch aarch64
+				fmov d0, d4
+			elseif_arch x86
+				movsd xmm0, xmm4
+			end
+			addr_stack @t1, frame.l14
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov d2, d0
+			elseif_arch x86
+				movsd xmm2, xmm0
+			end
+			// @loc modeling_ops.hydro:3487
+			if_arch aarch64
+				fmov d0, d5
+			elseif_arch x86
+				movsd xmm0, xmm5
+			end
+			addr_stack @t1, frame.l16
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov d3, d0
+			elseif_arch x86
+				movsd xmm3, xmm0
+			end
+			// @loc modeling_ops.hydro:3488
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
+			end
+			if_arch aarch64
+				fmul d0, d0, d2
+			elseif_arch x86
+				mulsd xmm0, xmm2
+			end
+			if_arch aarch64
+				fmul d0, d0, d2
+			elseif_arch x86
+				mulsd xmm0, xmm2
+			end
+			addr_stack @t1, frame.e1
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
+			end
+			movi @t0, 4618441417868443648
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			movi @t0, 4624633867356078080
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov d1, d2
+			elseif_arch x86
+				movsd xmm1, xmm2
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			movi @t0, 4621819117588971520
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fadd d0, d0, d1
+			elseif_arch x86
+				addsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			addr_stack @t1, frame.e1
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l19
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3489
+			if_arch aarch64
+				fmov d0, d3
+			elseif_arch x86
+				movsd xmm0, xmm3
+			end
+			if_arch aarch64
+				fmul d0, d0, d3
+			elseif_arch x86
+				mulsd xmm0, xmm3
+			end
+			if_arch aarch64
+				fmul d0, d0, d3
+			elseif_arch x86
+				mulsd xmm0, xmm3
+			end
+			addr_stack @t1, frame.e1
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			if_arch aarch64
+				fmov d0, d3
+			elseif_arch x86
+				movsd xmm0, xmm3
+			end
+			movi @t0, 4618441417868443648
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			movi @t0, 4624633867356078080
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov d1, d3
+			elseif_arch x86
+				movsd xmm1, xmm3
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			movi @t0, 4621819117588971520
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fadd d0, d0, d1
+			elseif_arch x86
+				addsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			addr_stack @t1, frame.e1
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l20
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3490
+			t0 = mem64[stack + frame.l13]
+			movi @t1, 11400714785074694791
+			t0 *= t1
+			r_s6 := t0
+			// @loc modeling_ops.hydro:3491
+			t0 = mem64[stack + frame.l15]
+			movi @t1, 14029467366897019727
+			t0 *= t1
+			r_s5 := t0
+			// @loc modeling_ops.hydro:3492
+			t0 := r_s6
+			movi @t1, 11400714785074694791
+			t0 += t1
+			r_s1 := t0
+			// @loc modeling_ops.hydro:3493
+			t0 := r_s5
+			movi @t1, 14029467366897019727
+			t0 += t1
+			r_s2 := t0
+			// @loc modeling_ops.hydro:3494
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
+			end
+			movi @t0, 4607182418800017408
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l25
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3495
+			if_arch aarch64
+				fmov d0, d3
+			elseif_arch x86
+				movsd xmm0, xmm3
+			end
+			movi @t0, 4607182418800017408
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l26
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3497
+			t0 := r_s6
+			t0 ~= r_s5
+			t0 ~= r_s7
+			r_s8 := t0
+			// @loc modeling_ops.hydro:3498
+			t0 := r_s8
+			t0 >>= 29
+			r_s8 ~= t0
+			// @loc modeling_ops.hydro:3499
+			movi @t0, 13787848793156543929
+			r_s8 *= t0
+			// @loc modeling_ops.hydro:3500
+			t0 := r_s8
+			t0 >>= 32
+			r_s8 ~= t0
+			// @loc modeling_ops.hydro:3501
+			t0 := r_s8
+			t0 &= 7
+			r_s8 := t0
+			// @loc modeling_ops.hydro:3502
+			if_arch aarch64
+				ldr d0, [@r_s0, @r_s8, lsl #3]
+			elseif_arch x86
+				movsd xmm0, [@r_s0 + @r_s8 * 8]
+			end
+			if_arch aarch64
+				fmul d0, d0, d2
+			elseif_arch x86
+				mulsd xmm0, xmm2
+			end
+			addr_stack @t1, frame.e1
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			t0 := r_s8
+			t0 += 8
+			if_arch aarch64
+				ldr d0, [@r_s0, @t0, lsl #3]
+			elseif_arch x86
+				movsd xmm0, [@r_s0 + @t0 * 8]
+			end
+			if_arch aarch64
+				fmul d0, d0, d3
+			elseif_arch x86
+				mulsd xmm0, xmm3
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			addr_stack @t1, frame.e1
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fadd d0, d0, d1
+			elseif_arch x86
+				addsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l29
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3504
+			t0 := r_s1
+			t0 ~= r_s5
+			t0 ~= r_s7
+			r_s8 := t0
+			// @loc modeling_ops.hydro:3505
+			t0 := r_s8
+			t0 >>= 29
+			r_s8 ~= t0
+			// @loc modeling_ops.hydro:3506
+			movi @t0, 13787848793156543929
+			r_s8 *= t0
+			// @loc modeling_ops.hydro:3507
+			t0 := r_s8
+			t0 >>= 32
+			r_s8 ~= t0
+			// @loc modeling_ops.hydro:3508
+			t0 := r_s8
+			t0 &= 7
+			r_s8 := t0
+			// @loc modeling_ops.hydro:3509
+			if_arch aarch64
+				ldr d0, [@r_s0, @r_s8, lsl #3]
+			elseif_arch x86
+				movsd xmm0, [@r_s0 + @r_s8 * 8]
+			end
+			addr_stack @t1, frame.l25
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.e1
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			t0 := r_s8
+			t0 += 8
+			if_arch aarch64
+				ldr d0, [@r_s0, @t0, lsl #3]
+			elseif_arch x86
+				movsd xmm0, [@r_s0 + @t0 * 8]
+			end
+			if_arch aarch64
+				fmul d0, d0, d3
+			elseif_arch x86
+				mulsd xmm0, xmm3
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			addr_stack @t1, frame.e1
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fadd d0, d0, d1
+			elseif_arch x86
+				addsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l32
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3511
+			t0 := r_s6
+			t0 ~= r_s2
+			t0 ~= r_s7
+			r_s8 := t0
+			// @loc modeling_ops.hydro:3512
+			t0 := r_s8
+			t0 >>= 29
+			r_s8 ~= t0
+			// @loc modeling_ops.hydro:3513
+			movi @t0, 13787848793156543929
+			r_s8 *= t0
+			// @loc modeling_ops.hydro:3514
+			t0 := r_s8
+			t0 >>= 32
+			r_s8 ~= t0
+			// @loc modeling_ops.hydro:3515
+			t0 := r_s8
+			t0 &= 7
+			r_s8 := t0
+			// @loc modeling_ops.hydro:3516
+			if_arch aarch64
+				ldr d0, [@r_s0, @r_s8, lsl #3]
+			elseif_arch x86
+				movsd xmm0, [@r_s0 + @r_s8 * 8]
+			end
+			if_arch aarch64
+				fmul d0, d0, d2
+			elseif_arch x86
+				mulsd xmm0, xmm2
+			end
+			addr_stack @t1, frame.e1
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			t0 := r_s8
+			t0 += 8
+			if_arch aarch64
+				ldr d0, [@r_s0, @t0, lsl #3]
+			elseif_arch x86
+				movsd xmm0, [@r_s0 + @t0 * 8]
+			end
+			addr_stack @t1, frame.l26
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			addr_stack @t1, frame.e1
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fadd d0, d0, d1
+			elseif_arch x86
+				addsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l35
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3518
+			t0 := r_s1
+			t0 ~= r_s2
+			t0 ~= r_s7
+			r_s8 := t0
+			// @loc modeling_ops.hydro:3519
+			t0 := r_s8
+			t0 >>= 29
+			r_s8 ~= t0
+			// @loc modeling_ops.hydro:3520
+			movi @t0, 13787848793156543929
+			r_s8 *= t0
+			// @loc modeling_ops.hydro:3521
+			t0 := r_s8
+			t0 >>= 32
+			r_s8 ~= t0
+			// @loc modeling_ops.hydro:3522
+			t0 := r_s8
+			t0 &= 7
+			r_s8 := t0
+			// @loc modeling_ops.hydro:3523
+			if_arch aarch64
+				ldr d0, [@r_s0, @r_s8, lsl #3]
+			elseif_arch x86
+				movsd xmm0, [@r_s0 + @r_s8 * 8]
+			end
+			addr_stack @t1, frame.l25
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.e1
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			t0 := r_s8
+			t0 += 8
+			if_arch aarch64
+				ldr d0, [@r_s0, @t0, lsl #3]
+			elseif_arch x86
+				movsd xmm0, [@r_s0 + @t0 * 8]
+			end
+			addr_stack @t1, frame.l26
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			addr_stack @t1, frame.e1
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fadd d0, d0, d1
+			elseif_arch x86
+				addsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l38
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3525
+			addr_stack @t1, frame.l32
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l29
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l19
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l29
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fadd d0, d0, d1
+			elseif_arch x86
+				addsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l39
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3526
+			addr_stack @t1, frame.l38
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l35
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l19
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l35
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fadd d0, d0, d1
+			elseif_arch x86
+				addsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l40
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3527
+			addr_stack @t1, frame.l40
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l39
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l20
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l39
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fadd d0, d0, d1
+			elseif_arch x86
+				addsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l41
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3528
+			if r_s4 ~= 0 then
+				// @loc modeling_ops.hydro:3529
+				addr_stack @t1, frame.l41
+				if_arch aarch64
+					ldr d0, [@t1]
+				elseif_arch x86
+					movsd xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l42
+				if_arch aarch64
+					str d0, [@t1]
+				elseif_arch x86
+					movsd [@t1], xmm0
+				end
+				// @loc modeling_ops.hydro:3530
+				addr_stack @t1, frame.l42
+				if_arch aarch64
+					ldr d0, [@t1]
+				elseif_arch x86
+					movsd xmm0, [@t1]
+				end
+				if_arch aarch64
+					fmov d1, xzr
+				elseif_arch x86
+					xorpd xmm1, xmm1
+				end
+				if_arch aarch64
+					fcmp d0, d1
+					b.pl .L86
+				elseif_arch x86
+					ucomisd xmm1, xmm0
+					jbe .L86
+				end
+				addr_stack @t1, frame.l42
+				if_arch aarch64
+					ldr d0, [@t1]
+				elseif_arch x86
+					movsd xmm0, [@t1]
+				end
+				if_arch aarch64
+					fneg d0, d0
+				elseif_arch x86
+					pcmpeqd xmm1, xmm1
+					psllq xmm1, 63
+					xorpd xmm0, xmm1
+				end
+				addr_stack @t1, frame.l42
+				if_arch aarch64
+					str d0, [@t1]
+				elseif_arch x86
+					movsd [@t1], xmm0
+				end
+				.L86:
+				// @loc modeling_ops.hydro:3531
+				movi @t0, 4607182418800017408
+				if_arch aarch64
+					fmov d0, @t0
+				elseif_arch x86
+					movq xmm0, @t0
+				end
+				addr_stack @t1, frame.l42
+				if_arch aarch64
+					ldr d1, [@t1]
+				elseif_arch x86
+					movsd xmm1, [@t1]
+				end
+				if_arch aarch64
+					fsub d0, d0, d1
+				elseif_arch x86
+					subsd xmm0, xmm1
+				end
+				addr_stack @t1, frame.l43
+				if_arch aarch64
+					str d0, [@t1]
+				elseif_arch x86
+					movsd [@t1], xmm0
+				end
+				// @loc modeling_ops.hydro:3532
+				addr_stack @t1, frame.l43
+				if_arch aarch64
+					ldr d0, [@t1]
+				elseif_arch x86
+					movsd xmm0, [@t1]
+				end
+				if_arch aarch64
+					fmov d1, xzr
+				elseif_arch x86
+					xorpd xmm1, xmm1
+				end
+				if_arch aarch64
+					fcmp d0, d1
+					b.pl .L87
+				elseif_arch x86
+					ucomisd xmm1, xmm0
+					jbe .L87
+				end
+				if_arch aarch64
+					fmov d0, xzr
+				elseif_arch x86
+					xorpd xmm0, xmm0
+				end
+				addr_stack @t1, frame.l43
+				if_arch aarch64
+					str d0, [@t1]
+				elseif_arch x86
+					movsd [@t1], xmm0
+				end
+				.L87:
+				// @loc modeling_ops.hydro:3533
+				addr_stack @t1, frame.l8
+				if_arch aarch64
+					ldr d0, [@t1]
+				elseif_arch x86
+					movsd xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l43
+				if_arch aarch64
+					ldr d1, [@t1]
+				elseif_arch x86
+					movsd xmm1, [@t1]
+				end
+				if_arch aarch64
+					fmul d0, d0, d1
+				elseif_arch x86
+					mulsd xmm0, xmm1
+				end
+				addr_stack @t1, frame.l43
+				if_arch aarch64
+					ldr d1, [@t1]
+				elseif_arch x86
+					movsd xmm1, [@t1]
+				end
+				if_arch aarch64
+					fmul d0, d0, d1
+				elseif_arch x86
+					mulsd xmm0, xmm1
+				end
+				if_arch aarch64
+					fmov @t0, d0
+				elseif_arch x86
+					movq @t0, xmm0
+				end
+				t1 := t0
+				t0 = mem64[stack + frame.l9]
+				if_arch aarch64
+					fmov d0, @t0
+					fmov d1, @t1
+					fadd d0, d0, d1
+					fmov @t0, d0
+				elseif_arch x86
+					movq xmm0, @t0
+					movq xmm1, @t1
+					addsd xmm0, xmm1
+					movq @t0, xmm0
+				end
+				mem64[stack + frame.l9] = t0
+			else
+				// @loc modeling_ops.hydro:3535
+				addr_stack @t1, frame.l8
+				if_arch aarch64
+					ldr d0, [@t1]
+				elseif_arch x86
+					movsd xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l41
+				if_arch aarch64
+					ldr d1, [@t1]
+				elseif_arch x86
+					movsd xmm1, [@t1]
+				end
+				if_arch aarch64
+					fmul d0, d0, d1
+				elseif_arch x86
+					mulsd xmm0, xmm1
+				end
+				if_arch aarch64
+					fmov @t0, d0
+				elseif_arch x86
+					movq @t0, xmm0
+				end
+				t1 := t0
+				t0 = mem64[stack + frame.l9]
+				if_arch aarch64
+					fmov d0, @t0
+					fmov d1, @t1
+					fadd d0, d0, d1
+					fmov @t0, d0
+				elseif_arch x86
+					movq xmm0, @t0
+					movq xmm1, @t1
+					addsd xmm0, xmm1
+					movq @t0, xmm0
+				end
+				mem64[stack + frame.l9] = t0
+			end
+			// @loc modeling_ops.hydro:3537
+			t0 = mem64[stack + frame.l10]
+			t1 = mem64[stack + frame.l8]
+			if_arch aarch64
+				fmov d0, @t0
+				fmov d1, @t1
+				fadd d0, d0, d1
+				fmov @t0, d0
+			elseif_arch x86
+				movq xmm0, @t0
+				movq xmm1, @t1
+				addsd xmm0, xmm1
+				movq @t0, xmm0
+			end
+			mem64[stack + frame.l10] = t0
+			// @loc modeling_ops.hydro:3538
+			t0 = mem64[stack + frame.l8]
+			movi @t1, 4602678819172646912
+			if_arch aarch64
+				fmov d0, @t0
+				fmov d1, @t1
+				fmul d0, d0, d1
+				fmov @t0, d0
+			elseif_arch x86
+				movq xmm0, @t0
+				movq xmm1, @t1
+				mulsd xmm0, xmm1
+				movq @t0, xmm0
+			end
+			mem64[stack + frame.l8] = t0
+			// @loc modeling_ops.hydro:3539
+			movi @t0, 4611686018427387904
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmul d4, d4, d0
+			elseif_arch x86
+				mulsd xmm4, xmm0
+			end
+			// @loc modeling_ops.hydro:3540
+			movi @t0, 4611686018427387904
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmul d5, d5, d0
+			elseif_arch x86
+				mulsd xmm5, xmm0
+			end
+			.L82:
+			r_s3:32 += 1
+			goto .L81
+			.L83:
+			// @loc modeling_ops.hydro:3542
+			addr_stack @t1, frame.l10
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fmov d1, xzr
+			elseif_arch x86
+				xorpd xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.hi .L88
+			elseif_arch x86
+				ucomisd xmm1, xmm0
+				jb .L88
+			end
+			r0 = 0
+			goto .L80
+			.L88:
+			// @loc modeling_ops.hydro:3543
+			addr_stack @t1, frame.l9
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l10
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fdiv d0, d0, d1
+			elseif_arch x86
+				divsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov @t0, d0
+			elseif_arch x86
+				movq @t0, xmm0
+			end
+			r0 := t0
+			.L80:
+		end
+		ret
+	end
+
+// @hydro-local make_terrain out_mesh *u8 modeling_ops.hydro 3546 1 4 0 8 7
+// @hydro-local make_terrain desc const*TerrainDesc modeling_ops.hydro 3546 1 0 0 8 7
+// @hydro-local make_terrain res64 u64 modeling_ops.hydro 3563 1 1 0 8 6
+// @hydro-local make_terrain n64 u64 modeling_ops.hydro 3569 1 2 0 8 6
+// @hydro-local make_terrain perim64 u64 modeling_ops.hydro 3570 1 3 0 8 6
+// @hydro-local make_terrain vcap64 u64 modeling_ops.hydro 3571 0 0 56 8 2
+// @hydro-local make_terrain tcap64 u64 modeling_ops.hydro 3572 1 1 0 8 6
+// @hydro-local make_terrain res u32 modeling_ops.hydro 3576 0 0 64 4 2
+// @hydro-local make_terrain n u32 modeling_ops.hydro 3577 1 2 0 4 6
+// @hydro-local make_terrain perim u32 modeling_ops.hydro 3578 0 0 72 4 2
+// @hydro-local make_terrain vcap u32 modeling_ops.hydro 3579 0 0 80 4 2
+// @hydro-local make_terrain tcap u32 modeling_ops.hydro 3580 0 0 88 4 2
+// @hydro-local make_terrain m *RegiEditMesh modeling_ops.hydro 3582 0 0 96 8 2
+// @hydro-local make_terrain rc i64 modeling_ops.hydro 3583 0 0 104 8 2
+// @hydro-local make_terrain scale f64 modeling_ops.hydro 3586 0 0 112 8 2
+// @hydro-local make_terrain octs u32 modeling_ops.hydro 3588 0 0 120 4 2
+// @hydro-local make_terrain seed_u u64 modeling_ops.hydro 3591 0 0 128 8 2
+// @hydro-local make_terrain ox f64 modeling_ops.hydro 3592 0 0 136 8 2
+// @hydro-local make_terrain oy f64 modeling_ops.hydro 3593 0 0 144 8 2
+// @hydro-local make_terrain base_z f64 modeling_ops.hydro 3595 0 0 152 8 2
+// @hydro-local make_terrain h_span f64 modeling_ops.hydro 3597 0 0 160 8 2
+// @hydro-local make_terrain inv_res f64 modeling_ops.hydro 3599 0 0 168 8 2
+// @hydro-local make_terrain desc_sx f64 modeling_ops.hydro 3601 0 0 176 8 2
+// @hydro-local make_terrain desc_sy f64 modeling_ops.hydro 3602 0 0 184 8 2
+// @hydro-local make_terrain desc_falloff f64 modeling_ops.hydro 3603 0 0 192 8 2
+// @hydro-local make_terrain desc_flat_x f64 modeling_ops.hydro 3604 0 0 200 8 2
+// @hydro-local make_terrain desc_flat_y f64 modeling_ops.hydro 3605 0 0 208 8 2
+// @hydro-local make_terrain desc_flat_r f64 modeling_ops.hydro 3606 0 0 216 8 2
+// @hydro-local make_terrain desc_ridged u32 modeling_ops.hydro 3607 0 0 224 4 2
+// @hydro-local make_terrain grad [16]f64 modeling_ops.hydro 3609 0 0 664 128 2
+// @hydro-local make_terrain gr2 f64 modeling_ops.hydro 3610 0 0 232 8 2
+// @hydro-local make_terrain vx *f64 modeling_ops.hydro 3628 1 3 0 8 6
+// @hydro-local make_terrain vy *f64 modeling_ops.hydro 3629 1 4 0 8 6
+// @hydro-local make_terrain vz *f64 modeling_ops.hydro 3630 0 0 240 8 2
+// @hydro-local make_terrain iy u32 modeling_ops.hydro 3633 0 0 248 4 0
+// @hydro-local make_terrain v f64 modeling_ops.hydro 3634 0 0 256 8 2
+// @hydro-local make_terrain y f64 modeling_ops.hydro 3635 0 0 264 8 2
+// @hydro-local make_terrain row_base u32 modeling_ops.hydro 3636 0 0 272 4 2
+// @hydro-local make_terrain ix u32 modeling_ops.hydro 3637 1 0 0 4 4
+// @hydro-local make_terrain idx u32 modeling_ops.hydro 3638 1 1 0 4 6
+// @hydro-local make_terrain u f64 modeling_ops.hydro 3639 0 0 280 8 2
+// @hydro-local make_terrain x f64 modeling_ops.hydro 3640 0 0 288 8 2
+// @hydro-local make_terrain nx f64 modeling_ops.hydro 3641 0 0 296 8 2
+// @hydro-local make_terrain ny f64 modeling_ops.hydro 3642 0 0 304 8 2
+// @hydro-local make_terrain nv f64 modeling_ops.hydro 3643 0 0 312 8 2
+// @hydro-local make_terrain du f64 modeling_ops.hydro 3651 0 0 320 8 2
+// @hydro-local make_terrain tmpu f64 modeling_ops.hydro 3652 0 0 328 8 2
+// @hydro-local make_terrain dv f64 modeling_ops.hydro 3654 0 0 336 8 2
+// @hydro-local make_terrain tmpv f64 modeling_ops.hydro 3655 0 0 344 8 2
+// @hydro-local make_terrain de f64 modeling_ops.hydro 3657 0 0 352 8 2
+// @hydro-local make_terrain t f64 modeling_ops.hydro 3659 0 0 360 8 2
+// @hydro-local make_terrain w f64 modeling_ops.hydro 3662 0 0 368 8 2
+// @hydro-local make_terrain dx f64 modeling_ops.hydro 3667 0 0 376 8 2
+// @hydro-local make_terrain dy f64 modeling_ops.hydro 3668 0 0 384 8 2
+// @hydro-local make_terrain d2 f64 modeling_ops.hydro 3669 0 0 392 8 2
+// @hydro-local make_terrain dist f64 modeling_ops.hydro 3670 0 0 400 8 2
+// @hydro-local make_terrain t f64 modeling_ops.hydro 3687 0 0 408 8 2
+// @hydro-local make_terrain w f64 modeling_ops.hydro 3690 0 0 416 8 2
+// @hydro-local make_terrain z f64 modeling_ops.hydro 3695 0 0 424 8 2
+// @hydro-local make_terrain tr0 *u32 modeling_ops.hydro 3703 0 0 432 8 2
+// @hydro-local make_terrain tr1 *u32 modeling_ops.hydro 3704 0 0 440 8 2
+// @hydro-local make_terrain tr2 *u32 modeling_ops.hydro 3705 0 0 448 8 2
+// @hydro-local make_terrain trt *u16 modeling_ops.hydro 3706 0 0 456 8 2
+// @hydro-local make_terrain ti u32 modeling_ops.hydro 3707 1 0 0 4 6
+// @hydro-local make_terrain iy u32 modeling_ops.hydro 3708 0 0 464 4 0
+// @hydro-local make_terrain ix u32 modeling_ops.hydro 3709 0 0 472 4 0
+// @hydro-local make_terrain v00 u32 modeling_ops.hydro 3710 1 1 0 4 6
+// @hydro-local make_terrain v10 u32 modeling_ops.hydro 3711 0 0 480 4 2
+// @hydro-local make_terrain v01 u32 modeling_ops.hydro 3712 0 0 488 4 2
+// @hydro-local make_terrain v11 u32 modeling_ops.hydro 3713 0 0 496 4 2
+// @hydro-local make_terrain perim_sz usize modeling_ops.hydro 3728 0 0 504 8 2
+// @hydro-local make_terrain perim_buf *u8 modeling_ops.hydro 3729 0 0 512 8 2
+// @hydro-local make_terrain top_p *u32 modeling_ops.hydro 3737 0 0 520 8 2
+// @hydro-local make_terrain bottom_base u32 modeling_ops.hydro 3738 0 0 528 4 2
+// @hydro-local make_terrain pk u32 modeling_ops.hydro 3739 1 1 0 4 6
+// @hydro-local make_terrain ix u32 modeling_ops.hydro 3742 0 0 536 4 0
+// @hydro-local make_terrain tv u32 modeling_ops.hydro 3743 0 0 544 4 2
+// @hydro-local make_terrain bv u32 modeling_ops.hydro 3745 0 0 552 4 2
+// @hydro-local make_terrain iy u32 modeling_ops.hydro 3752 0 0 560 4 0
+// @hydro-local make_terrain tv u32 modeling_ops.hydro 3753 0 0 568 4 2
+// @hydro-local make_terrain bv u32 modeling_ops.hydro 3755 0 0 576 4 2
+// @hydro-local make_terrain s u32 modeling_ops.hydro 3762 0 0 584 4 0
+// @hydro-local make_terrain ix u32 modeling_ops.hydro 3763 0 0 592 4 2
+// @hydro-local make_terrain tv u32 modeling_ops.hydro 3764 0 0 600 4 2
+// @hydro-local make_terrain bv u32 modeling_ops.hydro 3766 0 0 608 4 2
+// @hydro-local make_terrain s u32 modeling_ops.hydro 3773 0 0 616 4 0
+// @hydro-local make_terrain iy u32 modeling_ops.hydro 3774 0 0 624 4 2
+// @hydro-local make_terrain tv u32 modeling_ops.hydro 3775 0 0 632 4 2
+// @hydro-local make_terrain bv u32 modeling_ops.hydro 3777 0 0 640 4 2
+// @hydro-local make_terrain bot_c u32 modeling_ops.hydro 3784 0 0 648 4 2
+// @hydro-local make_terrain k u32 modeling_ops.hydro 3790 1 1 0 4 4
+// @hydro-local make_terrain kn u32 modeling_ops.hydro 3791 1 2 0 4 6
+// @hydro-local make_terrain tv0 u32 modeling_ops.hydro 3793 0 0 656 4 2
+// @hydro-local make_terrain tv1 u32 modeling_ops.hydro 3794 1 4 0 4 6
+// @hydro-local make_terrain bv0 u32 modeling_ops.hydro 3795 1 3 0 4 6
+// @hydro-local make_terrain bv1 u32 modeling_ops.hydro 3796 1 2 0 4 6
+// @loc modeling_ops.hydro:3546
 align 4
 make_terrain:
 	do
@@ -3406,25 +8250,25 @@ make_terrain:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, dr0: u64, dr1: u64, l5: u64, l7: u64, l9: u64, l11: u64, l13: u64, l14: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l46: u64, l48: u64, l49: u64, l50: u64, l53: u64, l54: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l69: u64, l70: u64, l71: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, dr0: u64, dr1: u64, l5: u64, l7: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l30: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l64: u64, l65: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l82: u64, l83: u64, l84: u64, l85: u64, l86: u64, l87: u64, l88: u64, l89: u64, l92: u64, l29: u8[128]), outargs 48, align 16
 			r_s4 := a0
 			r_s0 := a1
-			// @loc modeling_ops.hydro:511
+			// @loc modeling_ops.hydro:3547
 			t0 := r_s4
 			if t0 == 0 then
-				goto .L72
+				goto .L91
 			end
 			t0 := r_s0
 			if t0 ~= 0 then
-				goto .L71
+				goto .L90
 			end
-			.L72:
-			// @loc modeling_ops.hydro:512
+			.L91:
+			// @loc modeling_ops.hydro:3548
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L70
-			.L71:
-			// @loc modeling_ops.hydro:514
+			goto .L89
+			.L90:
+			// @loc modeling_ops.hydro:3550
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			a0 := t0
@@ -3441,9 +8285,9 @@ make_terrain:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L75:
+			.L94:
 			if t0 == 0 then
-				goto .L74
+				goto .L93
 			end
 			t0 = mem64[r_s0 + 8]
 			mem64[stack + frame.e0] = t0
@@ -3461,9 +8305,9 @@ make_terrain:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L76:
+			.L95:
 			if t0 == 0 then
-				goto .L74
+				goto .L93
 			end
 			t0 = mem64[r_s0 + 16]
 			mem64[stack + frame.e0] = t0
@@ -3481,17 +8325,17 @@ make_terrain:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L77:
+			.L96:
 			if t0 ~= 0 then
-				goto .L73
+				goto .L92
 			end
-			.L74:
-			// @loc modeling_ops.hydro:515
+			.L93:
+			// @loc modeling_ops.hydro:3551
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L70
-			.L73:
-			// @loc modeling_ops.hydro:517
+			goto .L89
+			.L92:
+			// @loc modeling_ops.hydro:3553
 			t0 = mem64[r_s0 + 24]
 			mem64[stack + frame.e0] = t0
 			a0 := t0
@@ -3508,9 +8352,9 @@ make_terrain:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L80:
+			.L99:
 			if t0 == 0 then
-				goto .L79
+				goto .L98
 			end
 			t0 = mem64[r_s0 + 32]
 			mem64[stack + frame.e0] = t0
@@ -3528,17 +8372,17 @@ make_terrain:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L81:
+			.L100:
 			if t0 ~= 0 then
-				goto .L78
+				goto .L97
 			end
-			.L79:
-			// @loc modeling_ops.hydro:518
+			.L98:
+			// @loc modeling_ops.hydro:3554
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L70
-			.L78:
-			// @loc modeling_ops.hydro:520
+			goto .L89
+			.L97:
+			// @loc modeling_ops.hydro:3556
 			t0 = mem64[r_s0 + 40]
 			mem64[stack + frame.e0] = t0
 			a0 := t0
@@ -3555,9 +8399,9 @@ make_terrain:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L84:
+			.L103:
 			if t0 == 0 then
-				goto .L83
+				goto .L102
 			end
 			t0 = mem64[r_s0 + 48]
 			mem64[stack + frame.e0] = t0
@@ -3575,9 +8419,9 @@ make_terrain:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L85:
+			.L104:
 			if t0 == 0 then
-				goto .L83
+				goto .L102
 			end
 			t0 = mem64[r_s0 + 56]
 			mem64[stack + frame.e0] = t0
@@ -3595,17 +8439,17 @@ make_terrain:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L86:
+			.L105:
 			if t0 ~= 0 then
-				goto .L82
+				goto .L101
 			end
-			.L83:
-			// @loc modeling_ops.hydro:521
+			.L102:
+			// @loc modeling_ops.hydro:3557
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L70
-			.L82:
-			// @loc modeling_ops.hydro:523
+			goto .L89
+			.L101:
+			// @loc modeling_ops.hydro:3559
 			t0 = mem64[r_s0]
 			if_arch aarch64
 				fmov d0, @t0
@@ -3619,10 +8463,10 @@ make_terrain:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.ls .L88
+				b.ls .L107
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jae .L88
+				jae .L107
 			end
 			t0 = mem64[r_s0 + 8]
 			if_arch aarch64
@@ -3637,10 +8481,10 @@ make_terrain:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.ls .L88
+				b.ls .L107
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jae .L88
+				jae .L107
 			end
 			t0 = mem64[r_s0 + 16]
 			if_arch aarch64
@@ -3655,47 +8499,47 @@ make_terrain:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.ls .L88
+				b.ls .L107
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jae .L88
+				jae .L107
 			end
 			t0 = mem32[r_s0 + 64]
 			if t0 >=u 2 then
-				goto .L87
+				goto .L106
 			end
-			.L88:
-			// @loc modeling_ops.hydro:524
+			.L107:
+			// @loc modeling_ops.hydro:3560
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L70
-			.L87:
-			// @loc modeling_ops.hydro:527
+			goto .L89
+			.L106:
+			// @loc modeling_ops.hydro:3563
 			t0 = mem32[r_s0 + 64]
 			r_s1 := t0
-			// @loc modeling_ops.hydro:530
+			// @loc modeling_ops.hydro:3566
 			t0 = 65535
 			if r_s1 >u t0 then
-				// @loc modeling_ops.hydro:531
+				// @loc modeling_ops.hydro:3567
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L70
+				goto .L89
 			end
-			// @loc modeling_ops.hydro:533
+			// @loc modeling_ops.hydro:3569
 			t0 := r_s1
 			t0 += 1
 			r_s2 := t0
-			// @loc modeling_ops.hydro:534
+			// @loc modeling_ops.hydro:3570
 			t0 := r_s1
 			t0 <<= 2
 			r_s3 := t0
-			// @loc modeling_ops.hydro:535
+			// @loc modeling_ops.hydro:3571
 			t0 := r_s2
 			t0 *= r_s2
 			t0 += r_s3
 			t0 += 1
 			mem64[stack + frame.l5] = t0
-			// @loc modeling_ops.hydro:536
+			// @loc modeling_ops.hydro:3572
 			t0 := r_s1
 			t0 *= r_s1
 			t0 <<= 1
@@ -3707,55 +8551,55 @@ make_terrain:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s1 := t0
-			// @loc modeling_ops.hydro:537
+			// @loc modeling_ops.hydro:3573
 			t0 = mem64[stack + frame.l5]
 			movi @t1, 4294967295
 			if t0 >u t1 then
-				goto .L90
+				goto .L109
 			end
 			movi @t0, 4294967295
 			if r_s1 <=u t0 then
-				goto .L89
+				goto .L108
 			end
-			.L90:
-			// @loc modeling_ops.hydro:538
+			.L109:
+			// @loc modeling_ops.hydro:3574
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L70
-			.L89:
-			// @loc modeling_ops.hydro:540
+			goto .L89
+			.L108:
+			// @loc modeling_ops.hydro:3576
 			t0 = mem32[r_s0 + 64]
 			mem64[stack + frame.l7] = t0
-			// @loc modeling_ops.hydro:541
+			// @loc modeling_ops.hydro:3577
 			t0:32 := r_s2:32
 			r_s2 := t0
-			// @loc modeling_ops.hydro:542
+			// @loc modeling_ops.hydro:3578
 			t0:32 := r_s3:32
 			mem64[stack + frame.l9] = t0
-			// @loc modeling_ops.hydro:543
+			// @loc modeling_ops.hydro:3579
 			t0 = mem64[stack + frame.l5]
 			t0:32 := t0:32
-			r_s3 := t0
-			// @loc modeling_ops.hydro:544
+			mem64[stack + frame.l10] = t0
+			// @loc modeling_ops.hydro:3580
 			t0:32 := r_s1:32
 			mem64[stack + frame.l11] = t0
-			// @loc modeling_ops.hydro:546
+			// @loc modeling_ops.hydro:3582
 			t0 := r_s4
-			r_s1 := t0
-			// @loc modeling_ops.hydro:547
-			a0 := r_s1
-			a1 := r_s3
+			mem64[stack + frame.l12] = t0
+			// @loc modeling_ops.hydro:3583
+			a0 := t0
+			a1 = mem64[stack + frame.l10]
 			a2 = mem64[stack + frame.l11]
 			invoke mesh_init
 			t0 := r0
 			mem64[stack + frame.l13] = t0
-			// @loc modeling_ops.hydro:548
+			// @loc modeling_ops.hydro:3584
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.l13]
 				r0 := t0
-				goto .L70
+				goto .L89
 			end
-			// @loc modeling_ops.hydro:550
+			// @loc modeling_ops.hydro:3586
 			t0 = mem64[r_s0 + 32]
 			if_arch aarch64
 				fmov d0, @t0
@@ -3768,7 +8612,7 @@ make_terrain:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:551
+			// @loc modeling_ops.hydro:3587
 			addr_stack @t1, frame.l14
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -3782,10 +8626,10 @@ make_terrain:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.hi .L91
+				b.hi .L110
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jb .L91
+				jb .L110
 			end
 			movi @t0, 4607182418800017408
 			if_arch aarch64
@@ -3799,19 +8643,19 @@ make_terrain:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			.L91:
-			// @loc modeling_ops.hydro:552
+			.L110:
+			// @loc modeling_ops.hydro:3588
 			t0 = mem32[r_s0 + 72]
-			r_s4 := t0
-			// @loc modeling_ops.hydro:553
-			if r_s4 == 0 then
-				r_s4 = 4
+			mem64[stack + frame.l15] = t0
+			// @loc modeling_ops.hydro:3589
+			if t0 == 0 then
+				t0 = 4
+				mem64[stack + frame.l15] = t0
 			end
-			// @loc modeling_ops.hydro:555
+			// @loc modeling_ops.hydro:3591
 			t0 = mem32[r_s0 + 68]
-			r_s3 := t0
-			// @loc modeling_ops.hydro:556
-			t0 := r_s3
+			mem64[stack + frame.l16] = t0
+			// @loc modeling_ops.hydro:3592
 			movi @t1, 2654435761
 			t0 *= t1
 			t0 &= 65535
@@ -3820,17 +8664,17 @@ make_terrain:
 				fmov @t0, d0
 			elseif_arch x86
 				test @t0, @t0
-				js .L92
+				js .L111
 				cvtsi2sd xmm0, @t0
-				jmp .L93
-				.L92:
+				jmp .L112
+				.L111:
 				mov @t1, @t0
 				shr @t0, 1
 				and @t1, 1
 				or @t0, @t1
 				cvtsi2sd xmm0, @t0
 				addsd xmm0, xmm0
-				.L93:
+				.L112:
 				movq @t0, xmm0
 			end
 			if_arch aarch64
@@ -3855,8 +8699,8 @@ make_terrain:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:557
-			t0 := r_s3
+			// @loc modeling_ops.hydro:3593
+			t0 = mem64[stack + frame.l16]
 			movi @t1, 2246822519
 			t0 *= t1
 			t0 >>= 8
@@ -3866,17 +8710,17 @@ make_terrain:
 				fmov @t0, d0
 			elseif_arch x86
 				test @t0, @t0
-				js .L94
+				js .L113
 				cvtsi2sd xmm0, @t0
-				jmp .L95
-				.L94:
+				jmp .L114
+				.L113:
 				mov @t1, @t0
 				shr @t0, 1
 				and @t1, 1
 				or @t0, @t1
 				cvtsi2sd xmm0, @t0
 				addsd xmm0, xmm0
-				.L95:
+				.L114:
 				movq @t0, xmm0
 			end
 			if_arch aarch64
@@ -3901,52 +8745,7 @@ make_terrain:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:558
-			t0 := r_s3
-			movi @t1, 3266489917
-			t0 *= t1
-			t0 &= 4095
-			if_arch aarch64
-				ucvtf d0, @t0
-				fmov @t0, d0
-			elseif_arch x86
-				test @t0, @t0
-				js .L96
-				cvtsi2sd xmm0, @t0
-				jmp .L97
-				.L96:
-				mov @t1, @t0
-				shr @t0, 1
-				and @t1, 1
-				or @t0, @t1
-				cvtsi2sd xmm0, @t0
-				addsd xmm0, xmm0
-				.L97:
-				movq @t0, xmm0
-			end
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			movi @t0, 4599256083455845335
-			if_arch aarch64
-				fmov d1, @t0
-			elseif_arch x86
-				movq xmm1, @t0
-			end
-			if_arch aarch64
-				fmul d0, d0, d1
-			elseif_arch x86
-				mulsd xmm0, xmm1
-			end
-			addr_stack @t1, frame.l19
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc modeling_ops.hydro:560
+			// @loc modeling_ops.hydro:3595
 			t0 = mem64[r_s0 + 16]
 			if_arch aarch64
 				fmov d0, @t0
@@ -3964,13 +8763,14 @@ make_terrain:
 			elseif_arch x86
 				mulsd xmm0, xmm1
 			end
+			addr_stack @t1, frame.l19
 			if_arch aarch64
-				fmov @t0, d0
+				str d0, [@t1]
 			elseif_arch x86
-				movq @t0, xmm0
+				movsd [@t1], xmm0
 			end
-			mem64[stack + frame.e0] = t0
-			addr_stack @t1, frame.e0
+			// @loc modeling_ops.hydro:3596
+			addr_stack @t1, frame.l19
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
@@ -3984,35 +8784,32 @@ make_terrain:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L99
+				b.pl .L115
 			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jbe .L99
+				ucomisd xmm1, xmm0
+				jbe .L115
 			end
-			t0 = mem64[stack + frame.e0]
-			goto .L98
-			.L99:
 			movi @t0, 4562254508917369340
-			.L98:
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			addr_stack @t1, frame.l20
+			addr_stack @t1, frame.l19
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:561
+			.L115:
+			// @loc modeling_ops.hydro:3597
 			t0 = mem64[r_s0 + 16]
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			addr_stack @t1, frame.l20
+			addr_stack @t1, frame.l19
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
@@ -4023,13 +8820,14 @@ make_terrain:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
+			addr_stack @t1, frame.l20
 			if_arch aarch64
-				fmov @t0, d0
+				str d0, [@t1]
 			elseif_arch x86
-				movq @t0, xmm0
+				movsd [@t1], xmm0
 			end
-			mem64[stack + frame.e0] = t0
-			addr_stack @t1, frame.e0
+			// @loc modeling_ops.hydro:3598
+			addr_stack @t1, frame.l20
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
@@ -4043,28 +8841,25 @@ make_terrain:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L101
+				b.pl .L116
 			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jbe .L101
+				ucomisd xmm1, xmm0
+				jbe .L116
 			end
-			t0 = mem64[stack + frame.e0]
-			goto .L100
-			.L101:
 			movi @t0, 4562254508917369340
-			.L100:
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			addr_stack @t1, frame.l21
+			addr_stack @t1, frame.l20
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:562
+			.L116:
+			// @loc modeling_ops.hydro:3599
 			t0 = mem64[stack + frame.l7]
 			if_arch aarch64
 				scvtf d0, @t0
@@ -4090,32 +8885,14 @@ make_terrain:
 				divsd xmm1, xmm0
 				movsd xmm0, xmm1
 			end
-			addr_stack @t1, frame.l22
+			addr_stack @t1, frame.l21
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:565
-			t0 = 0
-			mem64[stack + frame.l23] = t0
-			t0 := r_s2
-			mem64[stack + frame.e0] = t0
-			.L102:
-			t1 = mem64[stack + frame.e0]
-			t0 = mem64[stack + frame.l23]
-			if t0 >=u t1 then
-				goto .L104
-			end
-			// @loc modeling_ops.hydro:566
-			t0 = mem64[stack + frame.l23]
-			if_arch aarch64
-				scvtf d0, @t0
-				fmov @t0, d0
-			elseif_arch x86
-				cvtsi2sd xmm0, @t0
-				movq @t0, xmm0
-			end
+			// @loc modeling_ops.hydro:3601
+			t0 = mem64[r_s0]
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -4123,14 +8900,29 @@ make_terrain:
 			end
 			addr_stack @t1, frame.l22
 			if_arch aarch64
-				ldr d1, [@t1]
+				str d0, [@t1]
 			elseif_arch x86
-				movsd xmm1, [@t1]
+				movsd [@t1], xmm0
 			end
+			// @loc modeling_ops.hydro:3602
+			t0 = mem64[r_s0 + 8]
 			if_arch aarch64
-				fmul d0, d0, d1
+				fmov d0, @t0
 			elseif_arch x86
-				mulsd xmm0, xmm1
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l23
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3603
+			t0 = mem64[r_s0 + 24]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
 			end
 			addr_stack @t1, frame.l24
 			if_arch aarch64
@@ -4138,34 +8930,12 @@ make_terrain:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:567
-			addr_stack @t1, frame.l24
+			// @loc modeling_ops.hydro:3604
+			t0 = mem64[r_s0 + 40]
 			if_arch aarch64
-				ldr d0, [@t1]
+				fmov d0, @t0
 			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			movi @t0, 4602678819172646912
-			if_arch aarch64
-				fmov d1, @t0
-			elseif_arch x86
-				movq xmm1, @t0
-			end
-			if_arch aarch64
-				fsub d0, d0, d1
-			elseif_arch x86
-				subsd xmm0, xmm1
-			end
-			t0 = mem64[r_s0 + 8]
-			if_arch aarch64
-				fmov d1, @t0
-			elseif_arch x86
-				movq xmm1, @t0
-			end
-			if_arch aarch64
-				fmul d0, d0, d1
-			elseif_arch x86
-				mulsd xmm0, xmm1
+				movq xmm0, @t0
 			end
 			addr_stack @t1, frame.l25
 			if_arch aarch64
@@ -4173,18 +8943,258 @@ make_terrain:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:568
-			t0 = 0
-			r_s3 := t0
-			t0 := r_s2
-			mem64[stack + frame.e1] = t0
-			.L105:
-			t1 = mem64[stack + frame.e1]
-			if r_s3 >=u t1 then
-				goto .L107
+			// @loc modeling_ops.hydro:3605
+			t0 = mem64[r_s0 + 48]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
 			end
-			// @loc modeling_ops.hydro:569
-			t0 := r_s3
+			addr_stack @t1, frame.l26
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3606
+			t0 = mem64[r_s0 + 56]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l27
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3607
+			t0 = mem32[r_s0 + 76]
+			mem64[stack + frame.l28] = t0
+			// @loc modeling_ops.hydro:3609
+			// @loc modeling_ops.hydro:3610
+			movi @t0, 4604544271217802189
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l30
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3611
+			addr_stack @t0, frame.l29
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			movi @t0, 4607182418800017408
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3612
+			addr_stack @t0, frame.l29
+			mem64[stack + frame.e0] = t0
+			t0 = 1
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			movi @t0, 4607182418800017408
+			t1 = 1
+			t1 <<= 63
+			t0 ~= t1
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3613
+			addr_stack @t0, frame.l29
+			mem64[stack + frame.e0] = t0
+			t0 = 2
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3614
+			addr_stack @t0, frame.l29
+			mem64[stack + frame.e0] = t0
+			t0 = 3
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3615
+			addr_stack @t0, frame.l29
+			mem64[stack + frame.e0] = t0
+			t0 = 4
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = mem64[stack + frame.l30]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3616
+			addr_stack @t0, frame.l29
+			mem64[stack + frame.e0] = t0
+			t0 = 5
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l30]
+			t1 = 1
+			t1 <<= 63
+			t0 ~= t1
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3617
+			addr_stack @t0, frame.l29
+			mem64[stack + frame.e0] = t0
+			t0 = 6
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = mem64[stack + frame.l30]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3618
+			addr_stack @t0, frame.l29
+			mem64[stack + frame.e0] = t0
+			t0 = 7
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l30]
+			t1 = 1
+			t1 <<= 63
+			t0 ~= t1
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3619
+			addr_stack @t0, frame.l29
+			mem64[stack + frame.e0] = t0
+			t0 = 8
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3620
+			addr_stack @t0, frame.l29
+			mem64[stack + frame.e0] = t0
+			t0 = 9
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3621
+			addr_stack @t0, frame.l29
+			mem64[stack + frame.e0] = t0
+			t0 = 10
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			movi @t0, 4607182418800017408
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3622
+			addr_stack @t0, frame.l29
+			mem64[stack + frame.e0] = t0
+			t0 = 11
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			movi @t0, 4607182418800017408
+			t1 = 1
+			t1 <<= 63
+			t0 ~= t1
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3623
+			addr_stack @t0, frame.l29
+			mem64[stack + frame.e0] = t0
+			t0 = 12
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = mem64[stack + frame.l30]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3624
+			addr_stack @t0, frame.l29
+			mem64[stack + frame.e0] = t0
+			t0 = 13
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = mem64[stack + frame.l30]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3625
+			addr_stack @t0, frame.l29
+			mem64[stack + frame.e0] = t0
+			t0 = 14
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l30]
+			t1 = 1
+			t1 <<= 63
+			t0 ~= t1
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3626
+			addr_stack @t0, frame.l29
+			mem64[stack + frame.e0] = t0
+			t0 = 15
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l30]
+			t1 = 1
+			t1 <<= 63
+			t0 ~= t1
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3628
+			t0 = mem64[stack + frame.l12]
+			t0 = mem64[t0]
+			r_s3 := t0
+			// @loc modeling_ops.hydro:3629
+			t0 = mem64[stack + frame.l12]
+			t0 = mem64[t0 + 8]
+			r_s4 := t0
+			// @loc modeling_ops.hydro:3630
+			t0 = mem64[stack + frame.l12]
+			t0 = mem64[t0 + 16]
+			mem64[stack + frame.l33] = t0
+			// @loc modeling_ops.hydro:3633
+			t0 = 0
+			mem64[stack + frame.l34] = t0
+			t0 := r_s2
+			mem64[stack + frame.e0] = t0
+			.L117:
+			t1 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l34]
+			if t0 >=u t1 then
+				goto .L119
+			end
+			// @loc modeling_ops.hydro:3634
+			t0 = mem64[stack + frame.l34]
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -4197,7 +9207,7 @@ make_terrain:
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			addr_stack @t1, frame.l22
+			addr_stack @t1, frame.l21
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
@@ -4208,14 +9218,14 @@ make_terrain:
 			elseif_arch x86
 				mulsd xmm0, xmm1
 			end
-			addr_stack @t1, frame.l27
+			addr_stack @t1, frame.l35
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:570
-			addr_stack @t1, frame.l27
+			// @loc modeling_ops.hydro:3635
+			addr_stack @t1, frame.l35
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
@@ -4232,25 +9242,109 @@ make_terrain:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s0]
+			addr_stack @t1, frame.l23
 			if_arch aarch64
-				fmov d1, @t0
+				ldr d1, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fmul d0, d0, d1
 			elseif_arch x86
 				mulsd xmm0, xmm1
 			end
-			addr_stack @t1, frame.l28
+			addr_stack @t1, frame.l36
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:571
-			addr_stack @t1, frame.l28
+			// @loc modeling_ops.hydro:3636
+			t0 = mem64[stack + frame.l34]
+			t0:32 *= r_s2:32
+			mem64[stack + frame.l37] = t0
+			// @loc modeling_ops.hydro:3637
+			t0 = 0
+			r_s0 := t0
+			t0 := r_s2
+			mem64[stack + frame.e1] = t0
+			.L120:
+			t1 = mem64[stack + frame.e1]
+			if r_s0 >=u t1 then
+				goto .L122
+			end
+			// @loc modeling_ops.hydro:3638
+			t0 = mem64[stack + frame.l37]
+			t0:32 += r_s0:32
+			r_s1 := t0
+			// @loc modeling_ops.hydro:3639
+			t0 := r_s0
+			if_arch aarch64
+				scvtf d0, @t0
+				fmov @t0, d0
+			elseif_arch x86
+				cvtsi2sd xmm0, @t0
+				movq @t0, xmm0
+			end
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l21
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l40
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3640
+			addr_stack @t1, frame.l40
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			movi @t0, 4602678819172646912
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l22
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l41
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3641
+			addr_stack @t1, frame.l41
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
@@ -4278,14 +9372,14 @@ make_terrain:
 			elseif_arch x86
 				addsd xmm0, xmm1
 			end
-			addr_stack @t1, frame.l29
+			addr_stack @t1, frame.l42
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:572
-			addr_stack @t1, frame.l25
+			// @loc modeling_ops.hydro:3642
+			addr_stack @t1, frame.l36
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
@@ -4313,63 +9407,66 @@ make_terrain:
 			elseif_arch x86
 				addsd xmm0, xmm1
 			end
-			addr_stack @t1, frame.l30
+			addr_stack @t1, frame.l43
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:573
-			if_arch aarch64
-				fmov d0, xzr
-			elseif_arch x86
-				xorpd xmm0, xmm0
+			// @loc modeling_ops.hydro:3643
+			a0 = mem64[stack + frame.l42]
+			a1 = mem64[stack + frame.l43]
+			a2 = mem64[stack + frame.l16]
+			a3 = mem64[stack + frame.l15]
+			t0 = mem64[stack + frame.l28]
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
 			end
-			addr_stack @t1, frame.l31
+			addr_stack @t0, frame.l29
+			mem64[stack + frame.e2] = t0
+			t0 = 0
+			t0 <<= 3
+			t1 = mem64[stack + frame.e2]
+			t0 += t1
+			if_abi win64_x64
+				mov [rsp + 40], @t0
+			elseif_arch x86_64
+				mov r9, @t0
+			elseif_arch aarch64
+				mov x5, @t0
+			end
+			invoke terrain_fbm2
+			t0 := r0
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l44
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:574
-			t0 = mem32[r_s0 + 76]
-			if t0 ~= 0 then
-				// @loc modeling_ops.hydro:575
-				a0 = mem64[stack + frame.l29]
-				a1 = mem64[stack + frame.l30]
-				a2 = mem64[stack + frame.l19]
-				a3 := r_s4
-				invoke noise.ridged_fbm3
-				t0 := r0
-				if_arch aarch64
-					fmov d0, @t0
-				elseif_arch x86
-					movq xmm0, @t0
-				end
-				addr_stack @t1, frame.l31
-				if_arch aarch64
-					str d0, [@t1]
-				elseif_arch x86
-					movsd [@t1], xmm0
-				end
-			else
-				// @loc modeling_ops.hydro:577
-				a0 = mem64[stack + frame.l29]
-				a1 = mem64[stack + frame.l30]
-				a2 = mem64[stack + frame.l19]
-				a3 := r_s4
-				invoke noise.fbm3
-				t0 := r0
-				if_arch aarch64
-					fmov d0, @t0
-				elseif_arch x86
-					movq xmm0, @t0
-				end
+			// @loc modeling_ops.hydro:3644
+			t0 = mem64[stack + frame.l28]
+			if t0 == 0 then
+				// @loc modeling_ops.hydro:3645
 				movi @t0, 4602678819172646912
 				if_arch aarch64
-					fmov d1, @t0
+					fmov d0, @t0
 				elseif_arch x86
-					movq xmm1, @t0
+					movq xmm0, @t0
+				end
+				addr_stack @t1, frame.l44
+				if_arch aarch64
+					ldr d1, [@t1]
+				elseif_arch x86
+					movsd xmm1, [@t1]
 				end
 				if_arch aarch64
 					fmul d0, d0, d1
@@ -4387,77 +9484,19 @@ make_terrain:
 				elseif_arch x86
 					addsd xmm0, xmm1
 				end
-				addr_stack @t1, frame.l31
+				addr_stack @t1, frame.l44
 				if_arch aarch64
 					str d0, [@t1]
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
 			end
-			// @loc modeling_ops.hydro:579
-			addr_stack @t1, frame.l31
+			// @loc modeling_ops.hydro:3647
+			addr_stack @t1, frame.l44
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
 				movsd xmm0, [@t1]
-			end
-			t0 = 0
-			if_arch aarch64
-				fmov d1, @t0
-			elseif_arch x86
-				movq xmm1, @t0
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.pl .L109
-			elseif_arch x86
-				ucomisd xmm1, xmm0
-				jbe .L109
-			end
-			t0 = 0
-			goto .L108
-			.L109:
-			addr_stack @t1, frame.l31
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			movi @t0, 4607182418800017408
-			if_arch aarch64
-				fmov d1, @t0
-			elseif_arch x86
-				movq xmm1, @t0
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.le .L110
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jbe .L110
-			end
-			movi @t0, 4607182418800017408
-			goto .L108
-			.L110:
-			t0 = mem64[stack + frame.l31]
-			.L108:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l31
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc modeling_ops.hydro:581
-			t0 = mem64[r_s0 + 24]
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
 			end
 			if_arch aarch64
 				fmov d1, xzr
@@ -4466,254 +9505,357 @@ make_terrain:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L111
+				b.pl .L123
 			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jbe .L111
+				ucomisd xmm1, xmm0
+				jbe .L123
 			end
-			// @loc modeling_ops.hydro:582
+			if_arch aarch64
+				fmov d0, xzr
+			elseif_arch x86
+				xorpd xmm0, xmm0
+			end
+			addr_stack @t1, frame.l44
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			.L123:
+			// @loc modeling_ops.hydro:3648
+			addr_stack @t1, frame.l44
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
 			movi @t0, 4607182418800017408
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l27
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fsub d0, d0, d1
-			elseif_arch x86
-				subsd xmm0, xmm1
-			end
-			if_arch aarch64
-				fmov @t0, d0
-			elseif_arch x86
-				movq @t0, xmm0
-			end
-			mem64[stack + frame.e2] = t0
-			addr_stack @t1, frame.l27
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.e2
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.pl .L113
-			elseif_arch x86
-				ucomisd xmm1, xmm0
-				jbe .L113
-			end
-			t0 = mem64[stack + frame.l27]
-			goto .L112
-			.L113:
-			t0 = mem64[stack + frame.e2]
-			.L112:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l32
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc modeling_ops.hydro:583
-			movi @t0, 4607182418800017408
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l24
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fsub d0, d0, d1
-			elseif_arch x86
-				subsd xmm0, xmm1
-			end
-			if_arch aarch64
-				fmov @t0, d0
-			elseif_arch x86
-				movq @t0, xmm0
-			end
-			mem64[stack + frame.e2] = t0
-			addr_stack @t1, frame.l24
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.e2
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.pl .L115
-			elseif_arch x86
-				ucomisd xmm1, xmm0
-				jbe .L115
-			end
-			t0 = mem64[stack + frame.l24]
-			goto .L114
-			.L115:
-			t0 = mem64[stack + frame.e2]
-			.L114:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l33
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc modeling_ops.hydro:584
-			addr_stack @t1, frame.l32
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l33
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.pl .L117
-			elseif_arch x86
-				ucomisd xmm1, xmm0
-				jbe .L117
-			end
-			t0 = mem64[stack + frame.l32]
-			goto .L116
-			.L117:
-			t0 = mem64[stack + frame.l33]
-			.L116:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l34
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc modeling_ops.hydro:585
-			addr_stack @t1, frame.l34
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			t0 = mem64[r_s0 + 24]
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
 				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.le .L124
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jbe .L124
+			end
+			movi @t0, 4607182418800017408
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l44
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			.L124:
+			// @loc modeling_ops.hydro:3650
+			addr_stack @t1, frame.l24
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fmov d1, xzr
+			elseif_arch x86
+				xorpd xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.le .L125
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jbe .L125
+			end
+			// @loc modeling_ops.hydro:3651
+			addr_stack @t1, frame.l40
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l45
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3652
+			movi @t0, 4607182418800017408
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l40
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l46
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3653
+			addr_stack @t1, frame.l46
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l45
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.pl .L126
+			elseif_arch x86
+				ucomisd xmm1, xmm0
+				jbe .L126
+			end
+			addr_stack @t1, frame.l46
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l45
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			.L126:
+			// @loc modeling_ops.hydro:3654
+			addr_stack @t1, frame.l35
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l47
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3655
+			movi @t0, 4607182418800017408
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l35
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l48
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3656
+			addr_stack @t1, frame.l48
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l47
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.pl .L127
+			elseif_arch x86
+				ucomisd xmm1, xmm0
+				jbe .L127
+			end
+			addr_stack @t1, frame.l48
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l47
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			.L127:
+			// @loc modeling_ops.hydro:3657
+			addr_stack @t1, frame.l45
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l49
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3658
+			addr_stack @t1, frame.l47
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l49
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.pl .L128
+			elseif_arch x86
+				ucomisd xmm1, xmm0
+				jbe .L128
+			end
+			addr_stack @t1, frame.l47
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l49
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			.L128:
+			// @loc modeling_ops.hydro:3659
+			addr_stack @t1, frame.l49
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l24
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fdiv d0, d0, d1
 			elseif_arch x86
 				divsd xmm0, xmm1
 			end
-			if_arch aarch64
-				fmov @t0, d0
-			elseif_arch x86
-				movq @t0, xmm0
-			end
-			mem64[stack + frame.e2] = t0
-			addr_stack @t1, frame.e2
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			t0 = 0
-			if_arch aarch64
-				fmov d1, @t0
-			elseif_arch x86
-				movq xmm1, @t0
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.pl .L119
-			elseif_arch x86
-				ucomisd xmm1, xmm0
-				jbe .L119
-			end
-			t0 = 0
-			goto .L118
-			.L119:
-			addr_stack @t1, frame.e2
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			movi @t0, 4607182418800017408
-			if_arch aarch64
-				fmov d1, @t0
-			elseif_arch x86
-				movq xmm1, @t0
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.le .L120
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jbe .L120
-			end
-			movi @t0, 4607182418800017408
-			goto .L118
-			.L120:
-			t0 = mem64[stack + frame.e2]
-			.L118:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l35
+			addr_stack @t1, frame.l50
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:586
-			addr_stack @t1, frame.l35
+			// @loc modeling_ops.hydro:3660
+			addr_stack @t1, frame.l50
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
 				movsd xmm0, [@t1]
 			end
-			addr_stack @t1, frame.l35
+			if_arch aarch64
+				fmov d1, xzr
+			elseif_arch x86
+				xorpd xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.pl .L129
+			elseif_arch x86
+				ucomisd xmm1, xmm0
+				jbe .L129
+			end
+			if_arch aarch64
+				fmov d0, xzr
+			elseif_arch x86
+				xorpd xmm0, xmm0
+			end
+			addr_stack @t1, frame.l50
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			.L129:
+			// @loc modeling_ops.hydro:3661
+			addr_stack @t1, frame.l50
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			movi @t0, 4607182418800017408
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.le .L130
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jbe .L130
+			end
+			movi @t0, 4607182418800017408
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l50
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			.L130:
+			// @loc modeling_ops.hydro:3662
+			addr_stack @t1, frame.l50
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l50
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
@@ -4735,7 +9877,7 @@ make_terrain:
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			addr_stack @t1, frame.l35
+			addr_stack @t1, frame.l50
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
@@ -4763,15 +9905,15 @@ make_terrain:
 			elseif_arch x86
 				mulsd xmm0, xmm2
 			end
-			addr_stack @t1, frame.l36
+			addr_stack @t1, frame.l51
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:587
-			t0 = mem64[stack + frame.l31]
-			t1 = mem64[stack + frame.l36]
+			// @loc modeling_ops.hydro:3663
+			t0 = mem64[stack + frame.l44]
+			t1 = mem64[stack + frame.l51]
 			if_arch aarch64
 				fmov d0, @t0
 				fmov d1, @t1
@@ -4783,14 +9925,14 @@ make_terrain:
 				mulsd xmm0, xmm1
 				movq @t0, xmm0
 			end
-			mem64[stack + frame.l31] = t0
-			.L111:
-			// @loc modeling_ops.hydro:590
-			t0 = mem64[r_s0 + 56]
+			mem64[stack + frame.l44] = t0
+			.L125:
+			// @loc modeling_ops.hydro:3666
+			addr_stack @t1, frame.l27
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			if_arch aarch64
 				fmov d1, xzr
@@ -4799,67 +9941,67 @@ make_terrain:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L121
+				b.le .L131
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L121
+				jbe .L131
 			end
-			// @loc modeling_ops.hydro:591
-			addr_stack @t1, frame.l28
+			// @loc modeling_ops.hydro:3667
+			addr_stack @t1, frame.l41
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
 				movsd xmm0, [@t1]
 			end
-			t0 = mem64[r_s0 + 40]
-			if_arch aarch64
-				fmov d1, @t0
-			elseif_arch x86
-				movq xmm1, @t0
-			end
-			if_arch aarch64
-				fsub d0, d0, d1
-			elseif_arch x86
-				subsd xmm0, xmm1
-			end
-			addr_stack @t1, frame.l37
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc modeling_ops.hydro:592
 			addr_stack @t1, frame.l25
 			if_arch aarch64
-				ldr d0, [@t1]
+				ldr d1, [@t1]
 			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			t0 = mem64[r_s0 + 48]
-			if_arch aarch64
-				fmov d1, @t0
-			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			addr_stack @t1, frame.l38
+			addr_stack @t1, frame.l52
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:593
-			addr_stack @t1, frame.l37
+			// @loc modeling_ops.hydro:3668
+			addr_stack @t1, frame.l36
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
 				movsd xmm0, [@t1]
 			end
-			addr_stack @t1, frame.l37
+			addr_stack @t1, frame.l26
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l53
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3669
+			addr_stack @t1, frame.l52
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l52
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
@@ -4875,13 +10017,13 @@ make_terrain:
 			elseif_arch x86
 				movsd xmm2, xmm0
 			end
-			addr_stack @t1, frame.l38
+			addr_stack @t1, frame.l53
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
 				movsd xmm0, [@t1]
 			end
-			addr_stack @t1, frame.l38
+			addr_stack @t1, frame.l53
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
@@ -4897,33 +10039,125 @@ make_terrain:
 			elseif_arch x86
 				addsd xmm0, xmm2
 			end
-			if_arch aarch64
-				fmov @t0, d0
-			elseif_arch x86
-				movq @t0, xmm0
-			end
-			a0 := t0
-			invoke f64_sqrt
-			t0 := r0
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l39
+			addr_stack @t1, frame.l54
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:594
-			addr_stack @t1, frame.l39
+			// @loc modeling_ops.hydro:3670
+			if_arch aarch64
+				fmov d0, xzr
+			elseif_arch x86
+				xorpd xmm0, xmm0
+			end
+			addr_stack @t1, frame.l55
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3671
+			t0 = mem64[stack + frame.l54]
+			a0 := t0
+			let v @ abi.arg0
+			let o @ abi.ret0
+
+			if_arch aarch64
+				fmov d0, @v
+				fsqrt d0, d0
+				fmov @o, d0
+			elseif_arch x86_64
+				movq xmm0, @v
+				sqrtsd xmm0, xmm0
+				movq @o, xmm0
+			end
+
+			t0 := r0
+			mem64[stack + frame.l55] = t0
+			// @loc modeling_ops.hydro:3686
+			addr_stack @t1, frame.l55
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
 				movsd xmm0, [@t1]
 			end
-			t0 = mem64[r_s0 + 56]
+			addr_stack @t1, frame.l27
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.pl .L132
+			elseif_arch x86
+				ucomisd xmm1, xmm0
+				jbe .L132
+			end
+			// @loc modeling_ops.hydro:3687
+			addr_stack @t1, frame.l55
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l27
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fdiv d0, d0, d1
+			elseif_arch x86
+				divsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l56
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:3688
+			addr_stack @t1, frame.l56
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fmov d1, xzr
+			elseif_arch x86
+				xorpd xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.pl .L133
+			elseif_arch x86
+				ucomisd xmm1, xmm0
+				jbe .L133
+			end
+			if_arch aarch64
+				fmov d0, xzr
+			elseif_arch x86
+				xorpd xmm0, xmm0
+			end
+			addr_stack @t1, frame.l56
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			.L133:
+			// @loc modeling_ops.hydro:3689
+			addr_stack @t1, frame.l56
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			movi @t0, 4607182418800017408
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -4931,61 +10165,32 @@ make_terrain:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.pl .L122
+				b.le .L134
 			elseif_arch x86
-				ucomisd xmm1, xmm0
-				jbe .L122
+				ucomisd xmm0, xmm1
+				jbe .L134
 			end
-			// @loc modeling_ops.hydro:595
-			addr_stack @t1, frame.l39
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			t0 = mem64[r_s0 + 56]
-			if_arch aarch64
-				fmov d1, @t0
-			elseif_arch x86
-				movq xmm1, @t0
-			end
-			if_arch aarch64
-				fdiv d0, d0, d1
-			elseif_arch x86
-				divsd xmm0, xmm1
-			end
-			if_arch aarch64
-				fmov @t0, d0
-			elseif_arch x86
-				movq @t0, xmm0
-			end
-			mem64[stack + frame.e2] = t0
-			t0 = 0
-			mem64[stack + frame.e3] = t0
-			movi @a2, 4607182418800017408
-			a0 = mem64[stack + frame.e2]
-			a1 = mem64[stack + frame.e3]
-			invoke clamp_f64
-			t0 := r0
+			movi @t0, 4607182418800017408
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			addr_stack @t1, frame.l40
+			addr_stack @t1, frame.l56
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:596
-			addr_stack @t1, frame.l40
+			.L134:
+			// @loc modeling_ops.hydro:3690
+			addr_stack @t1, frame.l56
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
 				movsd xmm0, [@t1]
 			end
-			addr_stack @t1, frame.l40
+			addr_stack @t1, frame.l56
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
@@ -5007,7 +10212,7 @@ make_terrain:
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			addr_stack @t1, frame.l40
+			addr_stack @t1, frame.l56
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
@@ -5035,15 +10240,15 @@ make_terrain:
 			elseif_arch x86
 				mulsd xmm0, xmm2
 			end
-			addr_stack @t1, frame.l41
+			addr_stack @t1, frame.l57
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:597
-			t0 = mem64[stack + frame.l31]
-			t1 = mem64[stack + frame.l41]
+			// @loc modeling_ops.hydro:3691
+			t0 = mem64[stack + frame.l44]
+			t1 = mem64[stack + frame.l57]
 			if_arch aarch64
 				fmov d0, @t0
 				fmov d1, @t1
@@ -5055,17 +10260,17 @@ make_terrain:
 				mulsd xmm0, xmm1
 				movq @t0, xmm0
 			end
-			mem64[stack + frame.l31] = t0
-			.L122:
-			.L121:
-			// @loc modeling_ops.hydro:601
-			addr_stack @t1, frame.l31
+			mem64[stack + frame.l44] = t0
+			.L132:
+			.L131:
+			// @loc modeling_ops.hydro:3695
+			addr_stack @t1, frame.l44
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
 				movsd xmm0, [@t1]
 			end
-			addr_stack @t1, frame.l21
+			addr_stack @t1, frame.l20
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
@@ -5076,7 +10281,7 @@ make_terrain:
 			elseif_arch x86
 				mulsd xmm0, xmm1
 			end
-			addr_stack @t1, frame.l20
+			addr_stack @t1, frame.l19
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
@@ -5087,454 +10292,601 @@ make_terrain:
 			elseif_arch x86
 				addsd xmm0, xmm1
 			end
-			addr_stack @t1, frame.l42
+			addr_stack @t1, frame.l58
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:602
-			a0 := r_s1
-			a1 = mem64[stack + frame.l28]
-			a2 = mem64[stack + frame.l25]
-			a3 = mem64[stack + frame.l42]
-			invoke mesh_add_vert
-			t0 := r0
-			if t0 <s 0 then
-				// @loc modeling_ops.hydro:603
-				a0 := r_s1
-				invoke mesh_free
-				// @loc modeling_ops.hydro:604
-				movi @t0, 18446744073709551615
-				r0 := t0
-				goto .L70
+			// @loc modeling_ops.hydro:3696
+			addr_stack @t1, frame.l41
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
 			end
-			.L106:
-			r_s3:32 += 1
-			goto .L105
-			.L107:
-			.L103:
-			t0 = mem64[stack + frame.l23]
-			t0:32 += 1
-			mem64[stack + frame.l23] = t0
-			goto .L102
-			.L104:
-			// @loc modeling_ops.hydro:610
-			t0 = 0
-			mem64[stack + frame.l43] = t0
-			t0 = mem64[stack + frame.l7]
-			mem64[stack + frame.e0] = t0
-			.L123:
-			t1 = mem64[stack + frame.e0]
-			t0 = mem64[stack + frame.l43]
-			if t0 >=u t1 then
-				goto .L125
+			if_arch aarch64
+				str d0, [@r_s3, @r_s1, lsl #3]
+			elseif_arch x86
+				movsd [@r_s3 + @r_s1 * 8], xmm0
 			end
-			// @loc modeling_ops.hydro:611
-			t0 = 0
-			r_s3 := t0
-			t0 = mem64[stack + frame.l7]
-			mem64[stack + frame.e1] = t0
-			.L126:
-			t1 = mem64[stack + frame.e1]
-			if r_s3 >=u t1 then
-				goto .L128
+			// @loc modeling_ops.hydro:3697
+			addr_stack @t1, frame.l36
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
 			end
-			// @loc modeling_ops.hydro:612
-			t0 = mem64[stack + frame.l43]
-			t0:32 *= r_s2:32
-			t0:32 += r_s3:32
-			r_s0 := t0
-			// @loc modeling_ops.hydro:613
-			t0 := r_s0
-			t0:32 += 1
-			mem64[stack + frame.l46] = t0
-			// @loc modeling_ops.hydro:614
-			t0 := r_s0
-			t0:32 += r_s2:32
-			r_s4 := t0
-			// @loc modeling_ops.hydro:615
-			t0 := r_s4
-			t0:32 += 1
-			mem64[stack + frame.l48] = t0
-			// @loc modeling_ops.hydro:616
-			a0 := r_s1
-			a1 := r_s0
-			a2 = mem64[stack + frame.l46]
-			a3 = mem64[stack + frame.l48]
-			t0 = 1
-			if_abi win64_x64
-				mov [rsp + 32], @t0
-			elseif_arch x86_64
-				mov r8, @t0
-			elseif_arch aarch64
-				mov x4, @t0
+			if_arch aarch64
+				str d0, [@r_s4, @r_s1, lsl #3]
+			elseif_arch x86
+				movsd [@r_s4 + @r_s1 * 8], xmm0
 			end
-			invoke mesh_add_tri
-			t0 := r0
-			// @loc modeling_ops.hydro:617
-			a0 := r_s1
-			a1 := r_s0
-			a2 = mem64[stack + frame.l48]
-			a3 := r_s4
-			t0 = 1
-			if_abi win64_x64
-				mov [rsp + 32], @t0
-			elseif_arch x86_64
-				mov r8, @t0
-			elseif_arch aarch64
-				mov x4, @t0
-			end
-			invoke mesh_add_tri
-			t0 := r0
-			.L127:
-			r_s3:32 += 1
-			goto .L126
-			.L128:
-			.L124:
-			t0 = mem64[stack + frame.l43]
-			t0:32 += 1
-			mem64[stack + frame.l43] = t0
-			goto .L123
-			.L125:
-			// @loc modeling_ops.hydro:622
-			t0 = mem64[stack + frame.l9]
-			t0 <<= 3
-			a0 := t0
-			invoke page_align
-			t0 := r0
-			mem64[stack + frame.l49] = t0
-			// @loc modeling_ops.hydro:623
-			a0 := t0
-			invoke vm.alloc_rw
-			t0 := r0
-			mem64[stack + frame.l50] = t0
-			// @loc modeling_ops.hydro:624
-			if t0 == 0 then
-				// @loc modeling_ops.hydro:625
-				a0 := r_s1
-				invoke mesh_free
-				// @loc modeling_ops.hydro:626
-				movi @t0, 18446744073709551615
-				r0 := t0
-				goto .L70
-			end
-			// @loc modeling_ops.hydro:631
-			t0 = mem64[stack + frame.l50]
-			r_s3 := t0
-			// @loc modeling_ops.hydro:632
-			t0 = mem64[stack + frame.l50]
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l9]
-			t0 <<= 2
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			r_s4 := t0
-			// @loc modeling_ops.hydro:634
-			t0 = mem64[r_s1]
-			mem64[stack + frame.l53] = t0
-			// @loc modeling_ops.hydro:635
-			t0 = mem64[r_s1 + 8]
-			mem64[stack + frame.l54] = t0
-			// @loc modeling_ops.hydro:636
-			r_s0 = 0
-			// @loc modeling_ops.hydro:639
-			t0 = 0
-			mem64[stack + frame.l56] = t0
-			t0 = mem64[stack + frame.l7]
-			mem64[stack + frame.e0] = t0
-			.L129:
-			t1 = mem64[stack + frame.e0]
-			t0 = mem64[stack + frame.l56]
-			if t0 >=u t1 then
-				goto .L131
-			end
-			// @loc modeling_ops.hydro:640
-			t0 = mem64[stack + frame.l56]
-			mem64[stack + frame.l57] = t0
-			// @loc modeling_ops.hydro:641
-			mem32[r_s3 + r_s0 * 4] = t0
-			// @loc modeling_ops.hydro:642
-			a0 := r_s1
-			t0 = mem64[stack + frame.l57]
-			t0:32 := t0:32
-			t1 = mem64[stack + frame.l53]
-			t0 = mem64[t1 + t0 * 8]
-			a1 := t0
-			t0 = mem64[stack + frame.l57]
-			t0:32 := t0:32
-			t1 = mem64[stack + frame.l54]
-			t0 = mem64[t1 + t0 * 8]
-			a2 := t0
-			a3 = 0
-			invoke mesh_add_vert
-			t0 := r0
-			t0:32 := t0:32
-			mem32[r_s4 + r_s0 * 4] = t0
-			// @loc modeling_ops.hydro:643
+			// @loc modeling_ops.hydro:3698
+			t0 = mem64[stack + frame.l58]
+			t1 = mem64[stack + frame.l33]
+			mem64[t1 + r_s1 * 8] = t0
+			.L121:
 			r_s0:32 += 1
-			.L130:
-			t0 = mem64[stack + frame.l56]
+			goto .L120
+			.L122:
+			.L118:
+			t0 = mem64[stack + frame.l34]
 			t0:32 += 1
-			mem64[stack + frame.l56] = t0
-			goto .L129
-			.L131:
-			// @loc modeling_ops.hydro:646
-			t0 = 0
-			mem64[stack + frame.l58] = t0
-			t0 = mem64[stack + frame.l7]
-			mem64[stack + frame.e0] = t0
-			.L132:
-			t1 = mem64[stack + frame.e0]
-			t0 = mem64[stack + frame.l58]
-			if t0 >=u t1 then
-				goto .L134
-			end
-			// @loc modeling_ops.hydro:647
-			t0 = mem64[stack + frame.l58]
-			t0:32 *= r_s2:32
-			t1 = mem64[stack + frame.l7]
-			t0:32 += t1:32
+			mem64[stack + frame.l34] = t0
+			goto .L117
+			.L119:
+			// @loc modeling_ops.hydro:3703
+			t0 = mem64[stack + frame.l12]
+			t0 = mem64[t0 + 24]
 			mem64[stack + frame.l59] = t0
-			// @loc modeling_ops.hydro:648
-			mem32[r_s3 + r_s0 * 4] = t0
-			// @loc modeling_ops.hydro:649
-			a0 := r_s1
-			t0 = mem64[stack + frame.l59]
-			t0:32 := t0:32
-			t1 = mem64[stack + frame.l53]
-			t0 = mem64[t1 + t0 * 8]
-			a1 := t0
-			t0 = mem64[stack + frame.l59]
-			t0:32 := t0:32
-			t1 = mem64[stack + frame.l54]
-			t0 = mem64[t1 + t0 * 8]
-			a2 := t0
-			a3 = 0
-			invoke mesh_add_vert
-			t0 := r0
-			t0:32 := t0:32
-			mem32[r_s4 + r_s0 * 4] = t0
-			// @loc modeling_ops.hydro:650
-			r_s0:32 += 1
-			.L133:
-			t0 = mem64[stack + frame.l58]
-			t0:32 += 1
-			mem64[stack + frame.l58] = t0
-			goto .L132
-			.L134:
-			// @loc modeling_ops.hydro:653
-			t0 = 0
+			// @loc modeling_ops.hydro:3704
+			t0 = mem64[stack + frame.l12]
+			t0 = mem64[t0 + 32]
 			mem64[stack + frame.l60] = t0
+			// @loc modeling_ops.hydro:3705
+			t0 = mem64[stack + frame.l12]
+			t0 = mem64[t0 + 40]
+			mem64[stack + frame.l61] = t0
+			// @loc modeling_ops.hydro:3706
+			t0 = mem64[stack + frame.l12]
+			t0 = mem64[t0 + 48]
+			mem64[stack + frame.l62] = t0
+			// @loc modeling_ops.hydro:3707
+			r_s0 = 0
+			// @loc modeling_ops.hydro:3708
+			t0 = 0
+			mem64[stack + frame.l64] = t0
 			t0 = mem64[stack + frame.l7]
 			mem64[stack + frame.e0] = t0
 			.L135:
 			t1 = mem64[stack + frame.e0]
-			t0 = mem64[stack + frame.l60]
+			t0 = mem64[stack + frame.l64]
 			if t0 >=u t1 then
 				goto .L137
 			end
-			// @loc modeling_ops.hydro:654
-			t0 = mem64[stack + frame.l7]
-			t1 = mem64[stack + frame.l60]
-			t0:32 -= t1:32
-			mem64[stack + frame.l61] = t0
-			// @loc modeling_ops.hydro:655
-			t0 = mem64[stack + frame.l7]
-			t0:32 *= r_s2:32
-			t1 = mem64[stack + frame.l61]
-			t0:32 += t1:32
-			mem64[stack + frame.l62] = t0
-			// @loc modeling_ops.hydro:656
-			mem32[r_s3 + r_s0 * 4] = t0
-			// @loc modeling_ops.hydro:657
-			a0 := r_s1
-			t0 = mem64[stack + frame.l62]
-			t0:32 := t0:32
-			t1 = mem64[stack + frame.l53]
-			t0 = mem64[t1 + t0 * 8]
-			a1 := t0
-			t0 = mem64[stack + frame.l62]
-			t0:32 := t0:32
-			t1 = mem64[stack + frame.l54]
-			t0 = mem64[t1 + t0 * 8]
-			a2 := t0
-			a3 = 0
-			invoke mesh_add_vert
-			t0 := r0
-			t0:32 := t0:32
-			mem32[r_s4 + r_s0 * 4] = t0
-			// @loc modeling_ops.hydro:658
-			r_s0:32 += 1
-			.L136:
-			t0 = mem64[stack + frame.l60]
-			t0:32 += 1
-			mem64[stack + frame.l60] = t0
-			goto .L135
-			.L137:
-			// @loc modeling_ops.hydro:661
+			// @loc modeling_ops.hydro:3709
 			t0 = 0
-			mem64[stack + frame.l63] = t0
+			mem64[stack + frame.l65] = t0
 			t0 = mem64[stack + frame.l7]
-			mem64[stack + frame.e0] = t0
+			mem64[stack + frame.e1] = t0
 			.L138:
-			t1 = mem64[stack + frame.e0]
-			t0 = mem64[stack + frame.l63]
+			t1 = mem64[stack + frame.e1]
+			t0 = mem64[stack + frame.l65]
 			if t0 >=u t1 then
 				goto .L140
 			end
-			// @loc modeling_ops.hydro:662
-			t0 = mem64[stack + frame.l7]
-			t1 = mem64[stack + frame.l63]
-			t0:32 -= t1:32
-			mem64[stack + frame.l64] = t0
-			// @loc modeling_ops.hydro:663
+			// @loc modeling_ops.hydro:3710
+			t0 = mem64[stack + frame.l64]
 			t0:32 *= r_s2:32
-			mem64[stack + frame.l65] = t0
-			// @loc modeling_ops.hydro:664
-			mem32[r_s3 + r_s0 * 4] = t0
-			// @loc modeling_ops.hydro:665
-			a0 := r_s1
-			t0 = mem64[stack + frame.l65]
-			t0:32 := t0:32
-			t1 = mem64[stack + frame.l53]
-			t0 = mem64[t1 + t0 * 8]
-			a1 := t0
-			t0 = mem64[stack + frame.l65]
-			t0:32 := t0:32
-			t1 = mem64[stack + frame.l54]
-			t0 = mem64[t1 + t0 * 8]
-			a2 := t0
-			a3 = 0
-			invoke mesh_add_vert
-			t0 := r0
-			t0:32 := t0:32
-			mem32[r_s4 + r_s0 * 4] = t0
-			// @loc modeling_ops.hydro:666
+			t1 = mem64[stack + frame.l65]
+			t0:32 += t1:32
+			r_s1 := t0
+			// @loc modeling_ops.hydro:3711
+			t0 := r_s1
+			t0:32 += 1
+			mem64[stack + frame.l67] = t0
+			// @loc modeling_ops.hydro:3712
+			t0 := r_s1
+			t0:32 += r_s2:32
+			mem64[stack + frame.l68] = t0
+			// @loc modeling_ops.hydro:3713
+			t0:32 += 1
+			mem64[stack + frame.l69] = t0
+			// @loc modeling_ops.hydro:3714
+			t0 := r_s1
+			t1 = mem64[stack + frame.l59]
+			mem32[t1 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:3715
+			t0 = mem64[stack + frame.l67]
+			t1 = mem64[stack + frame.l60]
+			mem32[t1 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:3716
+			t0 = mem64[stack + frame.l69]
+			t1 = mem64[stack + frame.l61]
+			mem32[t1 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:3717
+			t0 = 1
+			t1 = mem64[stack + frame.l62]
+			mem16[t1 + r_s0 * 2] = t0
+			// @loc modeling_ops.hydro:3718
+			r_s0:32 += 1
+			// @loc modeling_ops.hydro:3719
+			t0 := r_s1
+			t1 = mem64[stack + frame.l59]
+			mem32[t1 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:3720
+			t0 = mem64[stack + frame.l69]
+			t1 = mem64[stack + frame.l60]
+			mem32[t1 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:3721
+			t0 = mem64[stack + frame.l68]
+			t1 = mem64[stack + frame.l61]
+			mem32[t1 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:3722
+			t0 = 1
+			t1 = mem64[stack + frame.l62]
+			mem16[t1 + r_s0 * 2] = t0
+			// @loc modeling_ops.hydro:3723
 			r_s0:32 += 1
 			.L139:
-			t0 = mem64[stack + frame.l63]
+			t0 = mem64[stack + frame.l65]
 			t0:32 += 1
-			mem64[stack + frame.l63] = t0
+			mem64[stack + frame.l65] = t0
 			goto .L138
 			.L140:
-			// @loc modeling_ops.hydro:669
-			a0 := r_s1
-			a1 = 0
-			a2 = 0
-			a3 = 0
-			invoke mesh_add_vert
+			.L136:
+			t0 = mem64[stack + frame.l64]
+			t0:32 += 1
+			mem64[stack + frame.l64] = t0
+			goto .L135
+			.L137:
+			// @loc modeling_ops.hydro:3728
+			t0 = mem64[stack + frame.l9]
+			t0 <<= 2
+			mem64[stack + frame.e0] = t0
+			if t0 == 0 then
+				t0 = 4096
+				goto .L141
+			end
+			t0 = mem64[stack + frame.e0]
+			t0 += 4095
+			mem64[stack + frame.e1] = t0
+			t0 = 4095
+			t0 = ~t0
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 &= t1
+			.L141:
+			mem64[stack + frame.l70] = t0
+			// @loc modeling_ops.hydro:3729
+			a0 := t0
+			invoke vm.alloc_rw
 			t0 := r0
-			t0:32 := t0:32
-			mem64[stack + frame.l66] = t0
-			// @loc modeling_ops.hydro:672
+			mem64[stack + frame.l71] = t0
+			// @loc modeling_ops.hydro:3730
+			if t0 == 0 then
+				// @loc modeling_ops.hydro:3731
+				a0 = mem64[stack + frame.l12]
+				invoke mesh_free
+				// @loc modeling_ops.hydro:3732
+				movi @t0, 18446744073709551615
+				r0 := t0
+				goto .L89
+			end
+			// @loc modeling_ops.hydro:3737
+			t0 = mem64[stack + frame.l71]
+			mem64[stack + frame.l72] = t0
+			// @loc modeling_ops.hydro:3738
+			t0 := r_s2
+			t0:32 *= r_s2:32
+			mem64[stack + frame.l73] = t0
+			// @loc modeling_ops.hydro:3739
+			r_s1 = 0
+			// @loc modeling_ops.hydro:3742
 			t0 = 0
-			r_s0 := t0
+			mem64[stack + frame.l75] = t0
+			t0 = mem64[stack + frame.l7]
+			mem64[stack + frame.e0] = t0
+			.L142:
+			t1 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l75]
+			if t0 >=u t1 then
+				goto .L144
+			end
+			// @loc modeling_ops.hydro:3743
+			t0 = mem64[stack + frame.l75]
+			mem64[stack + frame.l76] = t0
+			// @loc modeling_ops.hydro:3744
+			t1 = mem64[stack + frame.l72]
+			mem32[t1 + r_s1 * 4] = t0
+			// @loc modeling_ops.hydro:3745
+			t0 = mem64[stack + frame.l73]
+			t0:32 += r_s1:32
+			mem64[stack + frame.l77] = t0
+			// @loc modeling_ops.hydro:3746
+			t0 <<= 3
+			t1 := r_s3
+			t0 += t1
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.l76]
+			t0:32 := t0:32
+			t0 = mem64[r_s3 + t0 * 8]
+			t1 = mem64[stack + frame.e1]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3747
+			t0 = mem64[stack + frame.l77]
+			t0 <<= 3
+			t1 := r_s4
+			t0 += t1
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.l76]
+			t0:32 := t0:32
+			t0 = mem64[r_s4 + t0 * 8]
+			t1 = mem64[stack + frame.e1]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3748
+			t0 = mem64[stack + frame.l77]
+			t0 <<= 3
+			t1 = mem64[stack + frame.l33]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3749
+			r_s1:32 += 1
+			.L143:
+			t0 = mem64[stack + frame.l75]
+			t0:32 += 1
+			mem64[stack + frame.l75] = t0
+			goto .L142
+			.L144:
+			// @loc modeling_ops.hydro:3752
+			t0 = 0
+			mem64[stack + frame.l78] = t0
+			t0 = mem64[stack + frame.l7]
+			mem64[stack + frame.e0] = t0
+			.L145:
+			t1 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l78]
+			if t0 >=u t1 then
+				goto .L147
+			end
+			// @loc modeling_ops.hydro:3753
+			t0 = mem64[stack + frame.l78]
+			t0:32 *= r_s2:32
+			t1 = mem64[stack + frame.l7]
+			t0:32 += t1:32
+			mem64[stack + frame.l79] = t0
+			// @loc modeling_ops.hydro:3754
+			t1 = mem64[stack + frame.l72]
+			mem32[t1 + r_s1 * 4] = t0
+			// @loc modeling_ops.hydro:3755
+			t0 = mem64[stack + frame.l73]
+			t0:32 += r_s1:32
+			mem64[stack + frame.l80] = t0
+			// @loc modeling_ops.hydro:3756
+			t0 <<= 3
+			t1 := r_s3
+			t0 += t1
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.l79]
+			t0:32 := t0:32
+			t0 = mem64[r_s3 + t0 * 8]
+			t1 = mem64[stack + frame.e1]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3757
+			t0 = mem64[stack + frame.l80]
+			t0 <<= 3
+			t1 := r_s4
+			t0 += t1
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.l79]
+			t0:32 := t0:32
+			t0 = mem64[r_s4 + t0 * 8]
+			t1 = mem64[stack + frame.e1]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3758
+			t0 = mem64[stack + frame.l80]
+			t0 <<= 3
+			t1 = mem64[stack + frame.l33]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3759
+			r_s1:32 += 1
+			.L146:
+			t0 = mem64[stack + frame.l78]
+			t0:32 += 1
+			mem64[stack + frame.l78] = t0
+			goto .L145
+			.L147:
+			// @loc modeling_ops.hydro:3762
+			t0 = 0
+			mem64[stack + frame.l81] = t0
+			t0 = mem64[stack + frame.l7]
+			mem64[stack + frame.e0] = t0
+			.L148:
+			t1 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l81]
+			if t0 >=u t1 then
+				goto .L150
+			end
+			// @loc modeling_ops.hydro:3763
+			t0 = mem64[stack + frame.l7]
+			t1 = mem64[stack + frame.l81]
+			t0:32 -= t1:32
+			mem64[stack + frame.l82] = t0
+			// @loc modeling_ops.hydro:3764
+			t0 = mem64[stack + frame.l7]
+			t0:32 *= r_s2:32
+			t1 = mem64[stack + frame.l82]
+			t0:32 += t1:32
+			mem64[stack + frame.l83] = t0
+			// @loc modeling_ops.hydro:3765
+			t1 = mem64[stack + frame.l72]
+			mem32[t1 + r_s1 * 4] = t0
+			// @loc modeling_ops.hydro:3766
+			t0 = mem64[stack + frame.l73]
+			t0:32 += r_s1:32
+			mem64[stack + frame.l84] = t0
+			// @loc modeling_ops.hydro:3767
+			t0 <<= 3
+			t1 := r_s3
+			t0 += t1
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.l83]
+			t0:32 := t0:32
+			t0 = mem64[r_s3 + t0 * 8]
+			t1 = mem64[stack + frame.e1]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3768
+			t0 = mem64[stack + frame.l84]
+			t0 <<= 3
+			t1 := r_s4
+			t0 += t1
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.l83]
+			t0:32 := t0:32
+			t0 = mem64[r_s4 + t0 * 8]
+			t1 = mem64[stack + frame.e1]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3769
+			t0 = mem64[stack + frame.l84]
+			t0 <<= 3
+			t1 = mem64[stack + frame.l33]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3770
+			r_s1:32 += 1
+			.L149:
+			t0 = mem64[stack + frame.l81]
+			t0:32 += 1
+			mem64[stack + frame.l81] = t0
+			goto .L148
+			.L150:
+			// @loc modeling_ops.hydro:3773
+			t0 = 0
+			mem64[stack + frame.l85] = t0
+			t0 = mem64[stack + frame.l7]
+			mem64[stack + frame.e0] = t0
+			.L151:
+			t1 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l85]
+			if t0 >=u t1 then
+				goto .L153
+			end
+			// @loc modeling_ops.hydro:3774
+			t0 = mem64[stack + frame.l7]
+			t1 = mem64[stack + frame.l85]
+			t0:32 -= t1:32
+			mem64[stack + frame.l86] = t0
+			// @loc modeling_ops.hydro:3775
+			t0:32 *= r_s2:32
+			mem64[stack + frame.l87] = t0
+			// @loc modeling_ops.hydro:3776
+			t1 = mem64[stack + frame.l72]
+			mem32[t1 + r_s1 * 4] = t0
+			// @loc modeling_ops.hydro:3777
+			t0 = mem64[stack + frame.l73]
+			t0:32 += r_s1:32
+			mem64[stack + frame.l88] = t0
+			// @loc modeling_ops.hydro:3778
+			t0 <<= 3
+			t1 := r_s3
+			t0 += t1
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.l87]
+			t0:32 := t0:32
+			t0 = mem64[r_s3 + t0 * 8]
+			t1 = mem64[stack + frame.e1]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3779
+			t0 = mem64[stack + frame.l88]
+			t0 <<= 3
+			t1 := r_s4
+			t0 += t1
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.l87]
+			t0:32 := t0:32
+			t0 = mem64[r_s4 + t0 * 8]
+			t1 = mem64[stack + frame.e1]
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3780
+			t0 = mem64[stack + frame.l88]
+			t0 <<= 3
+			t1 = mem64[stack + frame.l33]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3781
+			r_s1:32 += 1
+			.L152:
+			t0 = mem64[stack + frame.l85]
+			t0:32 += 1
+			mem64[stack + frame.l85] = t0
+			goto .L151
+			.L153:
+			// @loc modeling_ops.hydro:3784
+			t0 = mem64[stack + frame.l73]
+			t1 = mem64[stack + frame.l9]
+			t0:32 += t1:32
+			mem64[stack + frame.l89] = t0
+			// @loc modeling_ops.hydro:3785
+			t0:32 := t0:32
+			t1 := t0
+			t0 = 0
+			mem64[r_s3 + t1 * 8] = t0
+			// @loc modeling_ops.hydro:3786
+			t0 = mem64[stack + frame.l89]
+			t0:32 := t0:32
+			t1 := t0
+			t0 = 0
+			mem64[r_s4 + t1 * 8] = t0
+			// @loc modeling_ops.hydro:3787
+			t0 = mem64[stack + frame.l89]
+			t0 <<= 3
+			t1 = mem64[stack + frame.l33]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem64[t1] = t0
+			// @loc modeling_ops.hydro:3790
+			t0 = 0
+			r_s1 := t0
 			t0 = mem64[stack + frame.l9]
 			mem64[stack + frame.e0] = t0
-			.L141:
+			.L154:
 			t1 = mem64[stack + frame.e0]
-			if r_s0 >=u t1 then
-				goto .L143
+			if r_s1 >=u t1 then
+				goto .L156
 			end
-			// @loc modeling_ops.hydro:673
-			t0 := r_s0
+			// @loc modeling_ops.hydro:3791
+			t0 := r_s1
 			t0:32 += 1
 			r_s2 := t0
-			// @loc modeling_ops.hydro:674
+			// @loc modeling_ops.hydro:3792
 			t0 = mem64[stack + frame.l9]
 			if r_s2 == t0 then
 				r_s2 = 0
 			end
-			// @loc modeling_ops.hydro:675
-			t0 = mem32[r_s3 + r_s0 * 4]
-			mem64[stack + frame.l69] = t0
-			// @loc modeling_ops.hydro:676
-			t0 = mem32[r_s3 + r_s2 * 4]
-			mem64[stack + frame.l70] = t0
-			// @loc modeling_ops.hydro:677
-			t0 = mem32[r_s4 + r_s0 * 4]
-			mem64[stack + frame.l71] = t0
-			// @loc modeling_ops.hydro:678
-			t0 = mem32[r_s4 + r_s2 * 4]
+			// @loc modeling_ops.hydro:3793
+			t1 = mem64[stack + frame.l72]
+			t0 = mem32[t1 + r_s1 * 4]
+			mem64[stack + frame.l92] = t0
+			// @loc modeling_ops.hydro:3794
+			t1 = mem64[stack + frame.l72]
+			t0 = mem32[t1 + r_s2 * 4]
+			r_s4 := t0
+			// @loc modeling_ops.hydro:3795
+			t0 = mem64[stack + frame.l73]
+			t0:32 += r_s1:32
+			r_s3 := t0
+			// @loc modeling_ops.hydro:3796
+			t0 = mem64[stack + frame.l73]
+			t0:32 += r_s2:32
 			r_s2 := t0
-			// @loc modeling_ops.hydro:679
-			a0 := r_s1
-			a1 = mem64[stack + frame.l70]
-			a2 = mem64[stack + frame.l69]
-			a3 = mem64[stack + frame.l71]
+			// @loc modeling_ops.hydro:3797
+			t0 := r_s4
+			t1 = mem64[stack + frame.l59]
+			mem32[t1 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:3798
+			t0 = mem64[stack + frame.l92]
+			t1 = mem64[stack + frame.l60]
+			mem32[t1 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:3799
+			t0 := r_s3
+			t1 = mem64[stack + frame.l61]
+			mem32[t1 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:3800
 			t0 = 7
-			if_abi win64_x64
-				mov [rsp + 32], @t0
-			elseif_arch x86_64
-				mov r8, @t0
-			elseif_arch aarch64
-				mov x4, @t0
-			end
-			invoke mesh_add_tri
-			t0 := r0
-			// @loc modeling_ops.hydro:680
-			a0 := r_s1
-			a1 = mem64[stack + frame.l70]
-			a2 = mem64[stack + frame.l71]
-			a3 := r_s2
-			t0 = 7
-			if_abi win64_x64
-				mov [rsp + 32], @t0
-			elseif_arch x86_64
-				mov r8, @t0
-			elseif_arch aarch64
-				mov x4, @t0
-			end
-			invoke mesh_add_tri
-			t0 := r0
-			// @loc modeling_ops.hydro:681
-			a0 := r_s1
-			a1 = mem64[stack + frame.l66]
-			a2 := r_s2
-			a3 = mem64[stack + frame.l71]
-			t0 = 2
-			if_abi win64_x64
-				mov [rsp + 32], @t0
-			elseif_arch x86_64
-				mov r8, @t0
-			elseif_arch aarch64
-				mov x4, @t0
-			end
-			invoke mesh_add_tri
-			t0 := r0
-			.L142:
+			t1 = mem64[stack + frame.l62]
+			mem16[t1 + r_s0 * 2] = t0
+			// @loc modeling_ops.hydro:3801
 			r_s0:32 += 1
-			goto .L141
-			.L143:
-			// @loc modeling_ops.hydro:684
+			// @loc modeling_ops.hydro:3802
+			t0 := r_s4
+			t1 = mem64[stack + frame.l59]
+			mem32[t1 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:3803
+			t0 := r_s3
+			t1 = mem64[stack + frame.l60]
+			mem32[t1 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:3804
+			t0 := r_s2
+			t1 = mem64[stack + frame.l61]
+			mem32[t1 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:3805
+			t0 = 7
+			t1 = mem64[stack + frame.l62]
+			mem16[t1 + r_s0 * 2] = t0
+			// @loc modeling_ops.hydro:3806
+			r_s0:32 += 1
+			// @loc modeling_ops.hydro:3807
+			t0 = mem64[stack + frame.l89]
+			t1 = mem64[stack + frame.l59]
+			mem32[t1 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:3808
+			t0 := r_s2
+			t1 = mem64[stack + frame.l60]
+			mem32[t1 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:3809
+			t0 := r_s3
+			t1 = mem64[stack + frame.l61]
+			mem32[t1 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:3810
+			t0 = 2
+			t1 = mem64[stack + frame.l62]
+			mem16[t1 + r_s0 * 2] = t0
+			// @loc modeling_ops.hydro:3811
+			r_s0:32 += 1
+			.L155:
+			r_s1:32 += 1
+			goto .L154
+			.L156:
+			// @loc modeling_ops.hydro:3814
+			t0 = mem64[stack + frame.l12]
+			t0 += 56
+			t1 := t0
+			t0 = mem64[stack + frame.l10]
+			mem32[t1] = t0
+			// @loc modeling_ops.hydro:3815
+			t0 = mem64[stack + frame.l12]
+			t0 += 64
+			t1 := t0
+			t0 = mem64[stack + frame.l11]
+			mem32[t1] = t0
+			// @loc modeling_ops.hydro:3816
 			r0 = 0
 			mem64[stack + frame.dr0] = r0
-			// @loc modeling_ops.hydro:629
-			a0 = mem64[stack + frame.l50]
-			a1 = mem64[stack + frame.l49]
+			// @loc modeling_ops.hydro:3735
+			a0 = mem64[stack + frame.l71]
+			a1 = mem64[stack + frame.l70]
 			invoke vm.free
 			t0 := r0
 			r0 = mem64[stack + frame.dr0]
-			goto .L70
-			a0 = mem64[stack + frame.l50]
-			a1 = mem64[stack + frame.l49]
+			goto .L89
+			a0 = mem64[stack + frame.l71]
+			a1 = mem64[stack + frame.l70]
 			invoke vm.free
 			t0 := r0
-			.L70:
+			.L89:
 		end
 		ret
 	end
 
-// @hydro-local ico_add_unit_vert m *RegiEditMesh modeling_ops.hydro 691 1 0 0 8 7
-// @hydro-local ico_add_unit_vert x f64 modeling_ops.hydro 691 1 1 0 8 7
-// @hydro-local ico_add_unit_vert y f64 modeling_ops.hydro 691 1 2 0 8 7
-// @hydro-local ico_add_unit_vert z f64 modeling_ops.hydro 691 1 3 0 8 7
-// @hydro-local ico_add_unit_vert r f64 modeling_ops.hydro 691 0 0 0 8 3
-// @hydro-local ico_add_unit_vert l f64 modeling_ops.hydro 692 0 0 8 8 2
-// @hydro-local ico_add_unit_vert s f64 modeling_ops.hydro 694 1 4 0 8 6
-// @loc modeling_ops.hydro:691
+// @hydro-local ico_add_unit_vert m *RegiEditMesh modeling_ops.hydro 3823 1 0 0 8 7
+// @hydro-local ico_add_unit_vert x f64 modeling_ops.hydro 3823 1 1 0 8 7
+// @hydro-local ico_add_unit_vert y f64 modeling_ops.hydro 3823 1 2 0 8 7
+// @hydro-local ico_add_unit_vert z f64 modeling_ops.hydro 3823 1 3 0 8 7
+// @hydro-local ico_add_unit_vert r f64 modeling_ops.hydro 3823 0 0 0 8 3
+// @hydro-local ico_add_unit_vert l f64 modeling_ops.hydro 3824 0 0 8 8 2
+// @hydro-local ico_add_unit_vert s f64 modeling_ops.hydro 3826 1 4 0 8 6
+// @loc modeling_ops.hydro:3823
 align 4
 ico_add_unit_vert:
 	do
@@ -5555,7 +10907,7 @@ ico_add_unit_vert:
 			r_s1 := a1
 			r_s2 := a2
 			r_s3 := a3
-			// @loc modeling_ops.hydro:692
+			// @loc modeling_ops.hydro:3824
 			t0 := r_s1
 			if_arch aarch64
 				fmov d0, @t0
@@ -5646,7 +10998,7 @@ ico_add_unit_vert:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:693
+			// @loc modeling_ops.hydro:3825
 			addr_stack @t1, frame.l5
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -5661,19 +11013,19 @@ ico_add_unit_vert:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.hi .L145
+				b.hi .L158
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jb .L145
+				jb .L158
 			end
 			a0 := r_s0
 			a1 = 0
 			a2 = 0
 			a3 = mem64[stack + frame.l4]
 			invoke mesh_add_vert
-			goto .L144
-			.L145:
-			// @loc modeling_ops.hydro:694
+			goto .L157
+			.L158:
+			// @loc modeling_ops.hydro:3826
 			addr_stack @t1, frame.l4
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -5697,7 +11049,7 @@ ico_add_unit_vert:
 				movq @t0, xmm0
 			end
 			r_s4 := t0
-			// @loc modeling_ops.hydro:695
+			// @loc modeling_ops.hydro:3827
 			a0 := r_s0
 			t0 := r_s1
 			if_arch aarch64
@@ -5769,29 +11121,37 @@ ico_add_unit_vert:
 			end
 			a3 := t0
 			invoke mesh_add_vert
-			.L144:
+			.L157:
 		end
 		ret
 	end
 
-// @hydro-local ico_edge_midpoint m *RegiEditMesh modeling_ops.hydro 705 1 2 0 8 7
-// @hydro-local ico_edge_midpoint u u32 modeling_ops.hydro 705 1 3 0 4 7
-// @hydro-local ico_edge_midpoint v u32 modeling_ops.hydro 705 1 4 0 4 7
-// @hydro-local ico_edge_midpoint ctx const*IcoCtx modeling_ops.hydro 705 1 0 0 8 7
-// @hydro-local ico_edge_midpoint lo u64 modeling_ops.hydro 706 1 1 0 8 6
-// @hydro-local ico_edge_midpoint hi u64 modeling_ops.hydro 707 0 0 8 8 2
-// @hydro-local ico_edge_midpoint tmp u64 modeling_ops.hydro 709 0 0 16 8 2
-// @hydro-local ico_edge_midpoint key u64 modeling_ops.hydro 713 0 0 24 8 2
-// @hydro-local ico_edge_midpoint h u64 modeling_ops.hydro 714 1 1 0 8 6
-// @hydro-local ico_edge_midpoint k u64 modeling_ops.hydro 716 0 0 32 8 2
-// @hydro-local ico_edge_midpoint vx const*f64 modeling_ops.hydro 721 0 0 40 8 2
-// @hydro-local ico_edge_midpoint vy const*f64 modeling_ops.hydro 722 0 0 48 8 2
-// @hydro-local ico_edge_midpoint vz const*f64 modeling_ops.hydro 723 0 0 56 8 2
-// @hydro-local ico_edge_midpoint mx f64 modeling_ops.hydro 724 0 0 64 8 2
-// @hydro-local ico_edge_midpoint my f64 modeling_ops.hydro 725 0 0 72 8 2
-// @hydro-local ico_edge_midpoint mz f64 modeling_ops.hydro 726 0 0 80 8 2
-// @hydro-local ico_edge_midpoint nv i64 modeling_ops.hydro 727 0 0 88 8 2
-// @loc modeling_ops.hydro:705
+// @hydro-local ico_edge_midpoint m *RegiEditMesh modeling_ops.hydro 3837 1 0 0 8 7
+// @hydro-local ico_edge_midpoint u u32 modeling_ops.hydro 3837 1 4 0 4 7
+// @hydro-local ico_edge_midpoint v u32 modeling_ops.hydro 3837 0 0 8 4 3
+// @hydro-local ico_edge_midpoint ctx const*IcoCtx modeling_ops.hydro 3837 1 2 0 8 7
+// @hydro-local ico_edge_midpoint lo u64 modeling_ops.hydro 3838 1 1 0 8 6
+// @hydro-local ico_edge_midpoint hi u64 modeling_ops.hydro 3839 1 3 0 8 6
+// @hydro-local ico_edge_midpoint tmp u64 modeling_ops.hydro 3841 0 0 16 8 2
+// @hydro-local ico_edge_midpoint key u64 modeling_ops.hydro 3845 0 0 24 8 2
+// @hydro-local ico_edge_midpoint h u64 modeling_ops.hydro 3846 1 3 0 8 6
+// @hydro-local ico_edge_midpoint k u64 modeling_ops.hydro 3848 1 1 0 8 6
+// @hydro-local ico_edge_midpoint vx const*f64 modeling_ops.hydro 3853 1 1 0 8 6
+// @hydro-local ico_edge_midpoint vy const*f64 modeling_ops.hydro 3854 0 0 32 8 2
+// @hydro-local ico_edge_midpoint vz const*f64 modeling_ops.hydro 3855 0 0 40 8 2
+// @hydro-local ico_edge_midpoint mx f64 modeling_ops.hydro 3856 0 0 48 8 2
+// @hydro-local ico_edge_midpoint my f64 modeling_ops.hydro 3857 0 0 56 8 2
+// @hydro-local ico_edge_midpoint mz f64 modeling_ops.hydro 3858 0 0 64 8 2
+// @hydro-local ico_edge_midpoint ll f64 modeling_ops.hydro 3859 0 0 72 8 2
+// @hydro-local ico_edge_midpoint nx f64 modeling_ops.hydro 3860 0 0 80 8 2
+// @hydro-local ico_edge_midpoint ny f64 modeling_ops.hydro 3861 0 0 88 8 2
+// @hydro-local ico_edge_midpoint nz f64 modeling_ops.hydro 3862 0 0 96 8 2
+// @hydro-local ico_edge_midpoint ss f64 modeling_ops.hydro 3864 0 0 104 8 2
+// @hydro-local ico_edge_midpoint vc u32 modeling_ops.hydro 3869 1 1 0 4 6
+// @hydro-local ico_edge_midpoint dvx *f64 modeling_ops.hydro 3871 0 0 112 8 2
+// @hydro-local ico_edge_midpoint dvy *f64 modeling_ops.hydro 3872 0 0 120 8 2
+// @hydro-local ico_edge_midpoint dvz *f64 modeling_ops.hydro 3873 0 0 128 8 2
+// @loc modeling_ops.hydro:3837
 align 4
 ico_edge_midpoint:
 	do
@@ -5799,99 +11159,92 @@ ico_edge_midpoint:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l6: u64, l7: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64), outargs 48, align 16
-			r_s2 := a0
-			r_s3:32 := a1:32
-			r_s4:32 := a2:32
-			r_s0 := a3
-			// @loc modeling_ops.hydro:706
-			t0 := r_s3
-			r_s1 := t0
-			// @loc modeling_ops.hydro:707
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l6: u64, l7: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l22: u64, l23: u64, l24: u64), align 16
+			r_s0 := a0
+			r_s4:32 := a1:32
+			t0:32 := a2:32
+			mem64[stack + frame.l2] = t0
+			r_s2 := a3
+			// @loc modeling_ops.hydro:3838
 			t0 := r_s4
-			mem64[stack + frame.l5] = t0
-			// @loc modeling_ops.hydro:708
-			if r_s1 >u t0 then
-				// @loc modeling_ops.hydro:709
+			r_s1 := t0
+			// @loc modeling_ops.hydro:3839
+			t0 = mem64[stack + frame.l2]
+			r_s3 := t0
+			// @loc modeling_ops.hydro:3840
+			if r_s1 >u r_s3 then
+				// @loc modeling_ops.hydro:3841
 				t0 := r_s1
 				mem64[stack + frame.l6] = t0
-				// @loc modeling_ops.hydro:710
-				r_s1 = mem64[stack + frame.l5]
-				// @loc modeling_ops.hydro:711
-				t0 = mem64[stack + frame.l6]
-				mem64[stack + frame.l5] = t0
+				// @loc modeling_ops.hydro:3842
+				r_s1 := r_s3
+				// @loc modeling_ops.hydro:3843
+				r_s3 = mem64[stack + frame.l6]
 			end
-			// @loc modeling_ops.hydro:713
+			// @loc modeling_ops.hydro:3845
 			t0 := r_s1
 			t0 <<= 32
-			t1 = mem64[stack + frame.l5]
-			t0 |= t1
+			t0 |= r_s3
 			movi @t1, 9223372036854775808
 			t0 |= t1
 			mem64[stack + frame.l7] = t0
-			// @loc modeling_ops.hydro:714
+			// @loc modeling_ops.hydro:3846
 			t0 := r_s1
 			movi @t1, 2654435761
 			t0 *= t1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l5]
+			t0 := r_s3
 			movi @t1, 2246822519
 			t0 *= t1
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
-			t1 = mem64[r_s0 + 16]
+			t1 = mem64[r_s2 + 16]
 			t0 &= t1
+			r_s3 := t0
+			// @loc modeling_ops.hydro:3847
+			.L160:
+			// @loc modeling_ops.hydro:3848
+			t0 = mem64[r_s2]
+			t0 = mem64[t0 + r_s3 * 8]
 			r_s1 := t0
-			// @loc modeling_ops.hydro:715
-			.L147:
-			// @loc modeling_ops.hydro:716
-			t0 = mem64[r_s0]
-			t0 = mem64[t0 + r_s1 * 8]
-			mem64[stack + frame.l9] = t0
-			// @loc modeling_ops.hydro:717
-			t1 = mem64[stack + frame.l7]
-			if t0 == t1 then
-				// @loc modeling_ops.hydro:718
-				t0 = mem64[r_s0 + 8]
-				t0 = mem32[t0 + r_s1 * 4]
-				r0 := t0
-				goto .L146
-			end
-			// @loc modeling_ops.hydro:720
-			t0 = mem64[stack + frame.l9]
-			if t0 == 0 then
-				// @loc modeling_ops.hydro:721
-				t0 = mem64[r_s2]
-				mem64[stack + frame.l10] = t0
-				// @loc modeling_ops.hydro:722
+			// @loc modeling_ops.hydro:3849
+			t0 = mem64[stack + frame.l7]
+			if r_s1 == t0 then
+				// @loc modeling_ops.hydro:3850
 				t0 = mem64[r_s2 + 8]
+				t0 = mem32[t0 + r_s3 * 4]
+				r0 := t0
+				goto .L159
+			end
+			// @loc modeling_ops.hydro:3852
+			if r_s1 == 0 then
+				// @loc modeling_ops.hydro:3853
+				t0 = mem64[r_s0]
+				r_s1 := t0
+				// @loc modeling_ops.hydro:3854
+				t0 = mem64[r_s0 + 8]
 				mem64[stack + frame.l11] = t0
-				// @loc modeling_ops.hydro:723
-				t0 = mem64[r_s2 + 16]
+				// @loc modeling_ops.hydro:3855
+				t0 = mem64[r_s0 + 16]
 				mem64[stack + frame.l12] = t0
-				// @loc modeling_ops.hydro:724
-				t1 = mem64[stack + frame.l10]
+				// @loc modeling_ops.hydro:3856
+				t0 = mem64[stack + frame.l2]
+				t0:32 := t0:32
 				if_arch aarch64
-					ldr d0, [@t1, @r_s3, lsl #3]
+					ldr d0, [@r_s1, @t0, lsl #3]
 				elseif_arch x86
-					movsd xmm0, [@t1 + @r_s3 * 8]
+					movsd xmm0, [@r_s1 + @t0 * 8]
 				end
 				if_arch aarch64
-					fmov d2, d0
+					ldr d1, [@r_s1, @r_s4, lsl #3]
 				elseif_arch x86
-					movsd xmm2, xmm0
-				end
-				t1 = mem64[stack + frame.l10]
-				if_arch aarch64
-					ldr d0, [@t1, @r_s4, lsl #3]
-				elseif_arch x86
-					movsd xmm0, [@t1 + @r_s4 * 8]
+					movsd xmm1, [@r_s1 + @r_s4 * 8]
 				end
 				if_arch aarch64
-					fadd d0, d0, d2
+					fadd d0, d0, d1
 				elseif_arch x86
-					addsd xmm0, xmm2
+					addsd xmm0, xmm1
 				end
 				movi @t0, 4602678819172646912
 				if_arch aarch64
@@ -5910,23 +11263,25 @@ ico_edge_midpoint:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:725
+				// @loc modeling_ops.hydro:3857
 				t1 = mem64[stack + frame.l11]
 				if_arch aarch64
-					ldr d0, [@t1, @r_s3, lsl #3]
+					ldr d0, [@t1, @r_s4, lsl #3]
 				elseif_arch x86
-					movsd xmm0, [@t1 + @r_s3 * 8]
+					movsd xmm0, [@t1 + @r_s4 * 8]
 				end
 				if_arch aarch64
 					fmov d2, d0
 				elseif_arch x86
 					movsd xmm2, xmm0
 				end
+				t0 = mem64[stack + frame.l2]
+				t0:32 := t0:32
 				t1 = mem64[stack + frame.l11]
 				if_arch aarch64
-					ldr d0, [@t1, @r_s4, lsl #3]
+					ldr d0, [@t1, @t0, lsl #3]
 				elseif_arch x86
-					movsd xmm0, [@t1 + @r_s4 * 8]
+					movsd xmm0, [@t1 + @t0 * 8]
 				end
 				if_arch aarch64
 					fadd d0, d0, d2
@@ -5950,23 +11305,25 @@ ico_edge_midpoint:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:726
+				// @loc modeling_ops.hydro:3858
 				t1 = mem64[stack + frame.l12]
 				if_arch aarch64
-					ldr d0, [@t1, @r_s3, lsl #3]
+					ldr d0, [@t1, @r_s4, lsl #3]
 				elseif_arch x86
-					movsd xmm0, [@t1 + @r_s3 * 8]
+					movsd xmm0, [@t1 + @r_s4 * 8]
 				end
 				if_arch aarch64
 					fmov d2, d0
 				elseif_arch x86
 					movsd xmm2, xmm0
 				end
+				t0 = mem64[stack + frame.l2]
+				t0:32 := t0:32
 				t1 = mem64[stack + frame.l12]
 				if_arch aarch64
-					ldr d0, [@t1, @r_s4, lsl #3]
+					ldr d0, [@t1, @t0, lsl #3]
 				elseif_arch x86
-					movsd xmm0, [@t1 + @r_s4 * 8]
+					movsd xmm0, [@t1 + @t0 * 8]
 				end
 				if_arch aarch64
 					fadd d0, d0, d2
@@ -5990,115 +11347,367 @@ ico_edge_midpoint:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:727
-				a0 := r_s2
-				a1 = mem64[stack + frame.l13]
-				a2 = mem64[stack + frame.l14]
-				a3 = mem64[stack + frame.l15]
-				t0 = mem64[r_s0 + 24]
-				if_abi win64_x64
-					mov [rsp + 32], @t0
-				elseif_arch x86_64
-					mov r8, @t0
-				elseif_arch aarch64
-					mov x4, @t0
+				// @loc modeling_ops.hydro:3859
+				addr_stack @t1, frame.l13
+				if_arch aarch64
+					ldr d0, [@t1]
+				elseif_arch x86
+					movsd xmm0, [@t1]
 				end
-				invoke ico_add_unit_vert
+				addr_stack @t1, frame.l13
+				if_arch aarch64
+					ldr d1, [@t1]
+				elseif_arch x86
+					movsd xmm1, [@t1]
+				end
+				if_arch aarch64
+					fmul d0, d0, d1
+				elseif_arch x86
+					mulsd xmm0, xmm1
+				end
+				if_arch aarch64
+					fmov d2, d0
+				elseif_arch x86
+					movsd xmm2, xmm0
+				end
+				addr_stack @t1, frame.l14
+				if_arch aarch64
+					ldr d0, [@t1]
+				elseif_arch x86
+					movsd xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l14
+				if_arch aarch64
+					ldr d1, [@t1]
+				elseif_arch x86
+					movsd xmm1, [@t1]
+				end
+				if_arch aarch64
+					fmul d0, d0, d1
+				elseif_arch x86
+					mulsd xmm0, xmm1
+				end
+				if_arch aarch64
+					fadd d0, d0, d2
+				elseif_arch x86
+					addsd xmm0, xmm2
+				end
+				if_arch aarch64
+					fmov d2, d0
+				elseif_arch x86
+					movsd xmm2, xmm0
+				end
+				addr_stack @t1, frame.l15
+				if_arch aarch64
+					ldr d0, [@t1]
+				elseif_arch x86
+					movsd xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l15
+				if_arch aarch64
+					ldr d1, [@t1]
+				elseif_arch x86
+					movsd xmm1, [@t1]
+				end
+				if_arch aarch64
+					fmul d0, d0, d1
+				elseif_arch x86
+					mulsd xmm0, xmm1
+				end
+				if_arch aarch64
+					fadd d0, d0, d2
+				elseif_arch x86
+					addsd xmm0, xmm2
+				end
+				if_arch aarch64
+					fmov @t0, d0
+				elseif_arch x86
+					movq @t0, xmm0
+				end
+				a0 := t0
+				invoke f64_sqrt
 				t0 := r0
-				mem64[stack + frame.l16] = t0
-				// @loc modeling_ops.hydro:728
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l16]
-					r0 := t0
-					goto .L146
+				if_arch aarch64
+					fmov d0, @t0
+				elseif_arch x86
+					movq xmm0, @t0
 				end
-				// @loc modeling_ops.hydro:729
+				addr_stack @t1, frame.l16
+				if_arch aarch64
+					str d0, [@t1]
+				elseif_arch x86
+					movsd [@t1], xmm0
+				end
+				// @loc modeling_ops.hydro:3860
+				if_arch aarch64
+					fmov d0, xzr
+				elseif_arch x86
+					xorpd xmm0, xmm0
+				end
+				addr_stack @t1, frame.l17
+				if_arch aarch64
+					str d0, [@t1]
+				elseif_arch x86
+					movsd [@t1], xmm0
+				end
+				// @loc modeling_ops.hydro:3861
+				if_arch aarch64
+					fmov d0, xzr
+				elseif_arch x86
+					xorpd xmm0, xmm0
+				end
+				addr_stack @t1, frame.l18
+				if_arch aarch64
+					str d0, [@t1]
+				elseif_arch x86
+					movsd [@t1], xmm0
+				end
+				// @loc modeling_ops.hydro:3862
+				t0 = mem64[r_s2 + 24]
+				if_arch aarch64
+					fmov d0, @t0
+				elseif_arch x86
+					movq xmm0, @t0
+				end
+				addr_stack @t1, frame.l19
+				if_arch aarch64
+					str d0, [@t1]
+				elseif_arch x86
+					movsd [@t1], xmm0
+				end
+				// @loc modeling_ops.hydro:3863
+				addr_stack @t1, frame.l16
+				if_arch aarch64
+					ldr d0, [@t1]
+				elseif_arch x86
+					movsd xmm0, [@t1]
+				end
+				movi @t0, 4382569440205035030
+				if_arch aarch64
+					fmov d1, @t0
+				elseif_arch x86
+					movq xmm1, @t0
+				end
+				if_arch aarch64
+					fcmp d0, d1
+					b.le .L162
+				elseif_arch x86
+					ucomisd xmm0, xmm1
+					jbe .L162
+				end
+				// @loc modeling_ops.hydro:3864
+				t0 = mem64[r_s2 + 24]
+				if_arch aarch64
+					fmov d0, @t0
+				elseif_arch x86
+					movq xmm0, @t0
+				end
+				addr_stack @t1, frame.l16
+				if_arch aarch64
+					ldr d1, [@t1]
+				elseif_arch x86
+					movsd xmm1, [@t1]
+				end
+				if_arch aarch64
+					fdiv d0, d0, d1
+				elseif_arch x86
+					divsd xmm0, xmm1
+				end
+				addr_stack @t1, frame.l20
+				if_arch aarch64
+					str d0, [@t1]
+				elseif_arch x86
+					movsd [@t1], xmm0
+				end
+				// @loc modeling_ops.hydro:3865
+				addr_stack @t1, frame.l13
+				if_arch aarch64
+					ldr d0, [@t1]
+				elseif_arch x86
+					movsd xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l20
+				if_arch aarch64
+					ldr d1, [@t1]
+				elseif_arch x86
+					movsd xmm1, [@t1]
+				end
+				if_arch aarch64
+					fmul d0, d0, d1
+				elseif_arch x86
+					mulsd xmm0, xmm1
+				end
+				addr_stack @t1, frame.l17
+				if_arch aarch64
+					str d0, [@t1]
+				elseif_arch x86
+					movsd [@t1], xmm0
+				end
+				// @loc modeling_ops.hydro:3866
+				addr_stack @t1, frame.l14
+				if_arch aarch64
+					ldr d0, [@t1]
+				elseif_arch x86
+					movsd xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l20
+				if_arch aarch64
+					ldr d1, [@t1]
+				elseif_arch x86
+					movsd xmm1, [@t1]
+				end
+				if_arch aarch64
+					fmul d0, d0, d1
+				elseif_arch x86
+					mulsd xmm0, xmm1
+				end
+				addr_stack @t1, frame.l18
+				if_arch aarch64
+					str d0, [@t1]
+				elseif_arch x86
+					movsd [@t1], xmm0
+				end
+				// @loc modeling_ops.hydro:3867
+				addr_stack @t1, frame.l15
+				if_arch aarch64
+					ldr d0, [@t1]
+				elseif_arch x86
+					movsd xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l20
+				if_arch aarch64
+					ldr d1, [@t1]
+				elseif_arch x86
+					movsd xmm1, [@t1]
+				end
+				if_arch aarch64
+					fmul d0, d0, d1
+				elseif_arch x86
+					mulsd xmm0, xmm1
+				end
+				addr_stack @t1, frame.l19
+				if_arch aarch64
+					str d0, [@t1]
+				elseif_arch x86
+					movsd [@t1], xmm0
+				end
+				.L162:
+				// @loc modeling_ops.hydro:3869
+				t0 = mem32[r_s0 + 56]
+				r_s1 := t0
+				// @loc modeling_ops.hydro:3870
+				t0 = mem32[r_s0 + 60]
+				if r_s1 >=u t0 then
+					movi @t0, 18446744073709551615
+					r0 := t0
+					goto .L159
+				end
+				// @loc modeling_ops.hydro:3871
 				t0 = mem64[r_s0]
-				mem64[stack + frame.e0] = t0
+				mem64[stack + frame.l22] = t0
+				// @loc modeling_ops.hydro:3872
+				t0 = mem64[r_s0 + 8]
+				mem64[stack + frame.l23] = t0
+				// @loc modeling_ops.hydro:3873
+				t0 = mem64[r_s0 + 16]
+				mem64[stack + frame.l24] = t0
+				// @loc modeling_ops.hydro:3874
+				t0 = mem64[stack + frame.l17]
+				t1 = mem64[stack + frame.l22]
+				mem64[t1 + r_s1 * 8] = t0
+				// @loc modeling_ops.hydro:3875
+				t0 = mem64[stack + frame.l18]
+				t1 = mem64[stack + frame.l23]
+				mem64[t1 + r_s1 * 8] = t0
+				// @loc modeling_ops.hydro:3876
+				t0 = mem64[stack + frame.l19]
+				t1 = mem64[stack + frame.l24]
+				mem64[t1 + r_s1 * 8] = t0
+				// @loc modeling_ops.hydro:3877
 				t0 := r_s1
+				t0:32 += 1
+				mem32[r_s0 + 56] = t0
+				// @loc modeling_ops.hydro:3878
+				t0 = mem64[r_s2]
+				mem64[stack + frame.e0] = t0
+				t0 := r_s3
 				t0 <<= 3
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				t1 := t0
 				t0 = mem64[stack + frame.l7]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:730
-				t0 = mem64[r_s0 + 8]
+				// @loc modeling_ops.hydro:3879
+				t0 = mem64[r_s2 + 8]
 				mem64[stack + frame.e0] = t0
-				t0 := r_s1
+				t0 := r_s3
 				t0 <<= 2
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
-				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l16]
-				t0:32 := t0:32
-				t1 = mem64[stack + frame.e0]
+				t1 := t0
+				t0 := r_s1
 				mem32[t1] = t0
-				// @loc modeling_ops.hydro:731
-				t0 = mem64[stack + frame.l16]
+				// @loc modeling_ops.hydro:3880
+				t0 := r_s1
 				r0 := t0
-				goto .L146
+				goto .L159
 			end
-			// @loc modeling_ops.hydro:733
-			t0 := r_s1
+			// @loc modeling_ops.hydro:3882
+			t0 := r_s3
 			t0 += 1
-			t1 = mem64[r_s0 + 16]
+			t1 = mem64[r_s2 + 16]
 			t0 &= t1
-			r_s1 := t0
-			goto .L147
-			.L148:
-			// @loc modeling_ops.hydro:735
+			r_s3 := t0
+			goto .L160
+			.L161:
+			// @loc modeling_ops.hydro:3884
 			movi @t0, 18446744073709551615
 			r0 := t0
-			.L146:
+			.L159:
 		end
 		ret
 	end
 
-// @hydro-local make_icosphere out_mesh *u8 modeling_ops.hydro 738 1 2 0 8 7
-// @hydro-local make_icosphere radius f64 modeling_ops.hydro 738 0 0 56 8 3
-// @hydro-local make_icosphere subdiv u32 modeling_ops.hydro 738 0 0 64 4 3
-// @hydro-local make_icosphere pow4 u32 modeling_ops.hydro 747 1 0 0 4 6
-// @hydro-local make_icosphere s u32 modeling_ops.hydro 748 1 1 0 4 4
-// @hydro-local make_icosphere final_v64 u64 modeling_ops.hydro 751 1 1 0 8 6
-// @hydro-local make_icosphere final_t64 u64 modeling_ops.hydro 752 1 0 0 8 6
-// @hydro-local make_icosphere final_v u32 modeling_ops.hydro 756 1 3 0 4 6
-// @hydro-local make_icosphere final_t u32 modeling_ops.hydro 757 1 0 0 4 6
-// @hydro-local make_icosphere m *RegiEditMesh modeling_ops.hydro 759 1 1 0 8 6
-// @hydro-local make_icosphere rc i64 modeling_ops.hydro 760 0 0 72 8 2
-// @hydro-local make_icosphere phi f64 modeling_ops.hydro 763 0 0 80 8 2
-// @hydro-local make_icosphere s u32 modeling_ops.hydro 804 0 0 88 4 0
-// @hydro-local make_icosphere cur_t u32 modeling_ops.hydro 805 0 0 96 4 2
-// @hydro-local make_icosphere new_t u32 modeling_ops.hydro 806 0 0 104 4 2
-// @hydro-local make_icosphere ht_cap u64 modeling_ops.hydro 807 1 0 0 8 6
-// @hydro-local make_icosphere mask u64 modeling_ops.hydro 808 1 2 0 8 6
-// @hydro-local make_icosphere tmp_tris_sz usize modeling_ops.hydro 810 0 0 112 8 2
-// @hydro-local make_icosphere tmp_tris_p *u8 modeling_ops.hydro 811 0 0 120 8 2
-// @hydro-local make_icosphere ht_sz usize modeling_ops.hydro 820 0 0 128 8 2
-// @hydro-local make_icosphere ht_p *u8 modeling_ops.hydro 821 0 0 136 8 2
-// @hydro-local make_icosphere ht_keys *u64 modeling_ops.hydro 830 0 0 144 8 2
-// @hydro-local make_icosphere ht_vals *u32 modeling_ops.hydro 831 1 0 0 8 6
-// @hydro-local make_icosphere nt0 *u32 modeling_ops.hydro 833 1 3 0 8 6
-// @hydro-local make_icosphere nt1 *u32 modeling_ops.hydro 834 1 4 0 8 6
-// @hydro-local make_icosphere nt2 *u32 modeling_ops.hydro 835 0 0 152 8 2
-// @hydro-local make_icosphere old_t0 const*u32 modeling_ops.hydro 837 0 0 160 8 2
-// @hydro-local make_icosphere old_t1 const*u32 modeling_ops.hydro 838 0 0 168 8 2
-// @hydro-local make_icosphere old_t2 const*u32 modeling_ops.hydro 839 0 0 176 8 2
-// @hydro-local make_icosphere ictx IcoCtx modeling_ops.hydro 841 0 0 256 32 2
-// @hydro-local make_icosphere out_i u32 modeling_ops.hydro 847 1 0 0 4 6
-// @hydro-local make_icosphere fi u32 modeling_ops.hydro 848 1 2 0 4 4
-// @hydro-local make_icosphere a u32 modeling_ops.hydro 849 0 0 184 4 2
-// @hydro-local make_icosphere b u32 modeling_ops.hydro 850 0 0 192 4 2
-// @hydro-local make_icosphere c u32 modeling_ops.hydro 851 0 0 200 4 2
-// @hydro-local make_icosphere ab i64 modeling_ops.hydro 852 0 0 208 8 2
-// @hydro-local make_icosphere bc i64 modeling_ops.hydro 853 0 0 216 8 2
-// @hydro-local make_icosphere ca i64 modeling_ops.hydro 854 0 0 224 8 2
-// @hydro-local make_icosphere ab_u u32 modeling_ops.hydro 859 0 0 232 4 2
-// @hydro-local make_icosphere bc_u u32 modeling_ops.hydro 860 0 0 240 4 2
-// @hydro-local make_icosphere ca_u u32 modeling_ops.hydro 861 0 0 248 4 2
-// @hydro-local make_icosphere tg *u16 modeling_ops.hydro 887 1 2 0 8 6
-// @hydro-local make_icosphere fi u32 modeling_ops.hydro 888 1 0 0 4 4
-// @loc modeling_ops.hydro:738
+// @hydro-local make_icosphere out_mesh *u8 modeling_ops.hydro 3887 1 2 0 8 7
+// @hydro-local make_icosphere radius f64 modeling_ops.hydro 3887 0 0 48 8 3
+// @hydro-local make_icosphere subdiv u32 modeling_ops.hydro 3887 0 0 56 4 3
+// @hydro-local make_icosphere pow4 u32 modeling_ops.hydro 3896 1 0 0 4 6
+// @hydro-local make_icosphere s u32 modeling_ops.hydro 3897 1 1 0 4 4
+// @hydro-local make_icosphere final_v64 u64 modeling_ops.hydro 3900 1 1 0 8 6
+// @hydro-local make_icosphere final_t64 u64 modeling_ops.hydro 3901 1 0 0 8 6
+// @hydro-local make_icosphere final_v u32 modeling_ops.hydro 3905 1 3 0 4 6
+// @hydro-local make_icosphere final_t u32 modeling_ops.hydro 3906 1 4 0 4 6
+// @hydro-local make_icosphere m *RegiEditMesh modeling_ops.hydro 3908 1 1 0 8 6
+// @hydro-local make_icosphere rc i64 modeling_ops.hydro 3909 0 0 64 8 2
+// @hydro-local make_icosphere phi f64 modeling_ops.hydro 3912 0 0 72 8 2
+// @hydro-local make_icosphere max_ht_cap u64 modeling_ops.hydro 3958 1 0 0 8 6
+// @hydro-local make_icosphere ht_sz usize modeling_ops.hydro 3959 0 0 80 8 2
+// @hydro-local make_icosphere ht_p *u8 modeling_ops.hydro 3960 0 0 88 8 2
+// @hydro-local make_icosphere ht_vals *u32 modeling_ops.hydro 3968 0 0 96 8 2
+// @hydro-local make_icosphere old_t0 *u32 modeling_ops.hydro 3970 1 2 0 8 6
+// @hydro-local make_icosphere old_t1 *u32 modeling_ops.hydro 3971 1 3 0 8 6
+// @hydro-local make_icosphere old_t2 *u32 modeling_ops.hydro 3972 1 4 0 8 6
+// @hydro-local make_icosphere tg *u16 modeling_ops.hydro 3973 0 0 104 8 2
+// @hydro-local make_icosphere s u32 modeling_ops.hydro 3975 0 0 112 4 0
+// @hydro-local make_icosphere cur_t u32 modeling_ops.hydro 3976 0 0 120 4 2
+// @hydro-local make_icosphere new_t u32 modeling_ops.hydro 3977 0 0 128 4 2
+// @hydro-local make_icosphere ht_cap u64 modeling_ops.hydro 3978 1 0 0 8 6
+// @hydro-local make_icosphere mask u64 modeling_ops.hydro 3979 0 0 136 8 2
+// @hydro-local make_icosphere ht_keys *u64 modeling_ops.hydro 3982 1 0 0 8 6
+// @hydro-local make_icosphere ictx IcoCtx modeling_ops.hydro 3983 0 0 224 32 2
+// @hydro-local make_icosphere rev u32 modeling_ops.hydro 3990 0 0 144 4 0
+// @hydro-local make_icosphere fi u32 modeling_ops.hydro 3991 1 0 0 4 6
+// @hydro-local make_icosphere a u32 modeling_ops.hydro 3992 0 0 152 4 2
+// @hydro-local make_icosphere b u32 modeling_ops.hydro 3993 0 0 160 4 2
+// @hydro-local make_icosphere c u32 modeling_ops.hydro 3994 0 0 168 4 2
+// @hydro-local make_icosphere ab i64 modeling_ops.hydro 3995 0 0 176 8 2
+// @hydro-local make_icosphere bc i64 modeling_ops.hydro 3996 0 0 184 8 2
+// @hydro-local make_icosphere ca i64 modeling_ops.hydro 3997 0 0 192 8 2
+// @hydro-local make_icosphere ab_u u32 modeling_ops.hydro 4002 0 0 200 4 2
+// @hydro-local make_icosphere bc_u u32 modeling_ops.hydro 4003 0 0 208 4 2
+// @hydro-local make_icosphere ca_u u32 modeling_ops.hydro 4004 0 0 216 4 2
+// @hydro-local make_icosphere out_i u32 modeling_ops.hydro 4005 1 0 0 4 6
+// @loc modeling_ops.hydro:3887
 align 4
 make_icosphere:
 	do
@@ -6106,25 +11715,25 @@ make_icosphere:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, dr0: u64, dr1: u64, l1: u64, l2: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l25: u64, l26: u64, l27: u64, l28: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l29: u8[32]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, dr0: u64, dr1: u64, l1: u64, l2: u64, l10: u64, l11: u64, l13: u64, l14: u64, l15: u64, l19: u64, l20: u64, l21: u64, l22: u64, l24: u64, l27: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l26: u8[32]), outargs 48, align 16
 			r_s2 := a0
 			mem64[stack + frame.l1] = a1
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
-			// @loc modeling_ops.hydro:739
+			// @loc modeling_ops.hydro:3888
 			t0 := r_s2
 			if t0 == 0 then
-				goto .L151
+				goto .L165
 			end
 			a0 = mem64[stack + frame.l1]
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L153
+				goto .L167
 			end
 			t0 = 0
-			goto .L152
-			.L153:
+			goto .L166
+			.L167:
 			t0 = mem64[stack + frame.l1]
 			t1 = 0
 			if_arch aarch64
@@ -6139,91 +11748,91 @@ make_icosphere:
 				seta r10b
 				movzx @t0:32, r10b
 			end
-			.L152:
+			.L166:
 			if t0 ~= 0 then
-				goto .L150
+				goto .L164
 			end
-			.L151:
-			// @loc modeling_ops.hydro:740
+			.L165:
+			// @loc modeling_ops.hydro:3889
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L149
-			.L150:
-			// @loc modeling_ops.hydro:743
+			goto .L163
+			.L164:
+			// @loc modeling_ops.hydro:3892
 			t0 = mem64[stack + frame.l2]
 			if t0 >u 13 then
-				// @loc modeling_ops.hydro:744
+				// @loc modeling_ops.hydro:3893
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L149
+				goto .L163
 			end
-			// @loc modeling_ops.hydro:747
+			// @loc modeling_ops.hydro:3896
 			r_s0 = 1
-			// @loc modeling_ops.hydro:748
+			// @loc modeling_ops.hydro:3897
 			t0 = 0
 			r_s1 := t0
 			t0 = mem64[stack + frame.l2]
 			mem64[stack + frame.e0] = t0
-			.L154:
+			.L168:
 			t1 = mem64[stack + frame.e0]
 			if r_s1 >=u t1 then
-				goto .L156
+				goto .L170
 			end
-			// @loc modeling_ops.hydro:749
+			// @loc modeling_ops.hydro:3898
 			r_s0:32 <<= 2
-			.L155:
+			.L169:
 			r_s1:32 += 1
-			goto .L154
-			.L156:
-			// @loc modeling_ops.hydro:751
+			goto .L168
+			.L170:
+			// @loc modeling_ops.hydro:3900
 			t0 := r_s0
 			t1 = 10
 			t0 *= t1
 			t0 += 2
 			r_s1 := t0
-			// @loc modeling_ops.hydro:752
+			// @loc modeling_ops.hydro:3901
 			t0 := r_s0
 			t1 = 20
 			t0 *= t1
 			r_s0 := t0
-			// @loc modeling_ops.hydro:753
+			// @loc modeling_ops.hydro:3902
 			movi @t0, 4294967295
 			if r_s1 >u t0 then
-				goto .L158
+				goto .L172
 			end
 			movi @t0, 4294967295
 			if r_s0 <=u t0 then
-				goto .L157
+				goto .L171
 			end
-			.L158:
-			// @loc modeling_ops.hydro:754
+			.L172:
+			// @loc modeling_ops.hydro:3903
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L149
-			.L157:
-			// @loc modeling_ops.hydro:756
+			goto .L163
+			.L171:
+			// @loc modeling_ops.hydro:3905
 			t0:32 := r_s1:32
 			r_s3 := t0
-			// @loc modeling_ops.hydro:757
+			// @loc modeling_ops.hydro:3906
 			t0:32 := r_s0:32
-			r_s0 := t0
-			// @loc modeling_ops.hydro:759
+			r_s4 := t0
+			// @loc modeling_ops.hydro:3908
 			t0 := r_s2
 			r_s1 := t0
-			// @loc modeling_ops.hydro:760
+			// @loc modeling_ops.hydro:3909
 			a0 := r_s1
 			a1 := r_s3
-			a2 := r_s0
+			a2 := r_s4
 			invoke mesh_init
 			t0 := r0
 			mem64[stack + frame.l10] = t0
-			// @loc modeling_ops.hydro:761
+			// @loc modeling_ops.hydro:3910
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.l10]
 				r0 := t0
-				goto .L149
+				goto .L163
 			end
-			// @loc modeling_ops.hydro:763
+			// @loc modeling_ops.hydro:3912
 			movi @a0, 4617315517961601024
 			invoke f64_sqrt
 			t0 := r0
@@ -6260,7 +11869,7 @@ make_icosphere:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:764
+			// @loc modeling_ops.hydro:3913
 			a0 := r_s1
 			movi @t0, 4607182418800017408
 			t1 = 1
@@ -6279,7 +11888,7 @@ make_icosphere:
 			end
 			invoke ico_add_unit_vert
 			t0 := r0
-			// @loc modeling_ops.hydro:765
+			// @loc modeling_ops.hydro:3914
 			a0 := r_s1
 			movi @a1, 4607182418800017408
 			a2 = mem64[stack + frame.l11]
@@ -6294,7 +11903,7 @@ make_icosphere:
 			end
 			invoke ico_add_unit_vert
 			t0 := r0
-			// @loc modeling_ops.hydro:766
+			// @loc modeling_ops.hydro:3915
 			a0 := r_s1
 			movi @t0, 4607182418800017408
 			t1 = 1
@@ -6317,7 +11926,7 @@ make_icosphere:
 			end
 			invoke ico_add_unit_vert
 			t0 := r0
-			// @loc modeling_ops.hydro:767
+			// @loc modeling_ops.hydro:3916
 			a0 := r_s1
 			movi @a1, 4607182418800017408
 			t0 = mem64[stack + frame.l11]
@@ -6336,7 +11945,7 @@ make_icosphere:
 			end
 			invoke ico_add_unit_vert
 			t0 := r0
-			// @loc modeling_ops.hydro:769
+			// @loc modeling_ops.hydro:3918
 			a0 := r_s1
 			a1 = 0
 			movi @t0, 4607182418800017408
@@ -6355,7 +11964,7 @@ make_icosphere:
 			end
 			invoke ico_add_unit_vert
 			t0 := r0
-			// @loc modeling_ops.hydro:770
+			// @loc modeling_ops.hydro:3919
 			a0 := r_s1
 			a1 = 0
 			movi @a2, 4607182418800017408
@@ -6370,7 +11979,7 @@ make_icosphere:
 			end
 			invoke ico_add_unit_vert
 			t0 := r0
-			// @loc modeling_ops.hydro:771
+			// @loc modeling_ops.hydro:3920
 			a0 := r_s1
 			a1 = 0
 			movi @t0, 4607182418800017408
@@ -6393,7 +12002,7 @@ make_icosphere:
 			end
 			invoke ico_add_unit_vert
 			t0 := r0
-			// @loc modeling_ops.hydro:772
+			// @loc modeling_ops.hydro:3921
 			a0 := r_s1
 			a1 = 0
 			movi @a2, 4607182418800017408
@@ -6412,7 +12021,7 @@ make_icosphere:
 			end
 			invoke ico_add_unit_vert
 			t0 := r0
-			// @loc modeling_ops.hydro:774
+			// @loc modeling_ops.hydro:3923
 			a0 := r_s1
 			a1 = mem64[stack + frame.l11]
 			a2 = 0
@@ -6431,7 +12040,7 @@ make_icosphere:
 			end
 			invoke ico_add_unit_vert
 			t0 := r0
-			// @loc modeling_ops.hydro:775
+			// @loc modeling_ops.hydro:3924
 			a0 := r_s1
 			a1 = mem64[stack + frame.l11]
 			a2 = 0
@@ -6446,7 +12055,7 @@ make_icosphere:
 			end
 			invoke ico_add_unit_vert
 			t0 := r0
-			// @loc modeling_ops.hydro:776
+			// @loc modeling_ops.hydro:3925
 			a0 := r_s1
 			t0 = mem64[stack + frame.l11]
 			t1 = 1
@@ -6469,7 +12078,7 @@ make_icosphere:
 			end
 			invoke ico_add_unit_vert
 			t0 := r0
-			// @loc modeling_ops.hydro:777
+			// @loc modeling_ops.hydro:3926
 			a0 := r_s1
 			t0 = mem64[stack + frame.l11]
 			t1 = 1
@@ -6488,7 +12097,7 @@ make_icosphere:
 			end
 			invoke ico_add_unit_vert
 			t0 := r0
-			// @loc modeling_ops.hydro:780
+			// @loc modeling_ops.hydro:3929
 			a0 := r_s1
 			a1 = 0
 			a2 = 11
@@ -6503,7 +12112,7 @@ make_icosphere:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:781
+			// @loc modeling_ops.hydro:3930
 			a0 := r_s1
 			a1 = 0
 			a2 = 5
@@ -6518,7 +12127,7 @@ make_icosphere:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:782
+			// @loc modeling_ops.hydro:3931
 			a0 := r_s1
 			a1 = 0
 			a2 = 1
@@ -6533,7 +12142,7 @@ make_icosphere:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:783
+			// @loc modeling_ops.hydro:3932
 			a0 := r_s1
 			a1 = 0
 			a2 = 7
@@ -6548,7 +12157,7 @@ make_icosphere:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:784
+			// @loc modeling_ops.hydro:3933
 			a0 := r_s1
 			a1 = 0
 			a2 = 10
@@ -6563,7 +12172,7 @@ make_icosphere:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:786
+			// @loc modeling_ops.hydro:3935
 			a0 := r_s1
 			a1 = 1
 			a2 = 5
@@ -6578,7 +12187,7 @@ make_icosphere:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:787
+			// @loc modeling_ops.hydro:3936
 			a0 := r_s1
 			a1 = 5
 			a2 = 11
@@ -6593,7 +12202,7 @@ make_icosphere:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:788
+			// @loc modeling_ops.hydro:3937
 			a0 := r_s1
 			a1 = 11
 			a2 = 10
@@ -6608,7 +12217,7 @@ make_icosphere:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:789
+			// @loc modeling_ops.hydro:3938
 			a0 := r_s1
 			a1 = 10
 			a2 = 7
@@ -6623,7 +12232,7 @@ make_icosphere:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:790
+			// @loc modeling_ops.hydro:3939
 			a0 := r_s1
 			a1 = 7
 			a2 = 1
@@ -6638,7 +12247,7 @@ make_icosphere:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:792
+			// @loc modeling_ops.hydro:3941
 			a0 := r_s1
 			a1 = 3
 			a2 = 9
@@ -6653,7 +12262,7 @@ make_icosphere:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:793
+			// @loc modeling_ops.hydro:3942
 			a0 := r_s1
 			a1 = 3
 			a2 = 4
@@ -6668,7 +12277,7 @@ make_icosphere:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:794
+			// @loc modeling_ops.hydro:3943
 			a0 := r_s1
 			a1 = 3
 			a2 = 2
@@ -6683,7 +12292,7 @@ make_icosphere:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:795
+			// @loc modeling_ops.hydro:3944
 			a0 := r_s1
 			a1 = 3
 			a2 = 6
@@ -6698,7 +12307,7 @@ make_icosphere:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:796
+			// @loc modeling_ops.hydro:3945
 			a0 := r_s1
 			a1 = 3
 			a2 = 8
@@ -6713,7 +12322,7 @@ make_icosphere:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:798
+			// @loc modeling_ops.hydro:3947
 			a0 := r_s1
 			a1 = 4
 			a2 = 9
@@ -6728,7 +12337,7 @@ make_icosphere:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:799
+			// @loc modeling_ops.hydro:3948
 			a0 := r_s1
 			a1 = 2
 			a2 = 4
@@ -6743,7 +12352,7 @@ make_icosphere:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:800
+			// @loc modeling_ops.hydro:3949
 			a0 := r_s1
 			a1 = 6
 			a2 = 2
@@ -6758,7 +12367,7 @@ make_icosphere:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:801
+			// @loc modeling_ops.hydro:3950
 			a0 := r_s1
 			a1 = 8
 			a2 = 6
@@ -6773,7 +12382,7 @@ make_icosphere:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:802
+			// @loc modeling_ops.hydro:3951
 			a0 := r_s1
 			a1 = 9
 			a2 = 8
@@ -6788,526 +12397,446 @@ make_icosphere:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:804
+			// @loc modeling_ops.hydro:3953
+			t0 = mem64[stack + frame.l2]
+			if t0 == 0 then
+				// @loc modeling_ops.hydro:3954
+				r0 = 0
+				goto .L163
+			end
+			// @loc modeling_ops.hydro:3958
+			a0 := r_s0
+			invoke next_pow2_u64
+			t0 := r0
+			r_s0 := t0
+			// @loc modeling_ops.hydro:3959
+			t0 := r_s0
+			t1 = 12
+			t0 *= t1
+			mem64[stack + frame.e0] = t0
+			if t0 == 0 then
+				t0 = 4096
+				goto .L173
+			end
+			t0 = mem64[stack + frame.e0]
+			t0 += 4095
+			mem64[stack + frame.e1] = t0
+			t0 = 4095
+			t0 = ~t0
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 &= t1
+			.L173:
+			mem64[stack + frame.l13] = t0
+			// @loc modeling_ops.hydro:3960
+			a0 := t0
+			invoke vm.alloc_rw
+			t0 := r0
+			mem64[stack + frame.l14] = t0
+			// @loc modeling_ops.hydro:3961
+			if t0 == 0 then
+				// @loc modeling_ops.hydro:3962
+				a0 := r_s1
+				invoke mesh_free
+				// @loc modeling_ops.hydro:3963
+				movi @t0, 18446744073709551615
+				r0 := t0
+				goto .L163
+			end
+			// @loc modeling_ops.hydro:3968
+			t0 = mem64[stack + frame.l14]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0 <<= 3
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.l15] = t0
+			// @loc modeling_ops.hydro:3970
+			t0 = mem64[r_s1 + 24]
+			r_s2 := t0
+			// @loc modeling_ops.hydro:3971
+			t0 = mem64[r_s1 + 32]
+			r_s3 := t0
+			// @loc modeling_ops.hydro:3972
+			t0 = mem64[r_s1 + 40]
+			r_s4 := t0
+			// @loc modeling_ops.hydro:3973
+			t0 = mem64[r_s1 + 48]
+			mem64[stack + frame.l19] = t0
+			// @loc modeling_ops.hydro:3975
 			t0 = 0
-			mem64[stack + frame.l12] = t0
+			mem64[stack + frame.l20] = t0
 			t0 = mem64[stack + frame.l2]
 			mem64[stack + frame.e0] = t0
-			.L159:
+			.L174:
 			t1 = mem64[stack + frame.e0]
-			t0 = mem64[stack + frame.l12]
+			t0 = mem64[stack + frame.l20]
 			if t0 >=u t1 then
-				goto .L161
+				goto .L176
 			end
-			// @loc modeling_ops.hydro:805
+			// @loc modeling_ops.hydro:3976
 			t0 = mem32[r_s1 + 64]
-			mem64[stack + frame.l13] = t0
-			// @loc modeling_ops.hydro:806
+			mem64[stack + frame.l21] = t0
+			// @loc modeling_ops.hydro:3977
 			t0:32 <<= 2
-			mem64[stack + frame.l14] = t0
-			// @loc modeling_ops.hydro:807
-			t0 = mem64[stack + frame.l13]
+			mem64[stack + frame.l22] = t0
+			// @loc modeling_ops.hydro:3978
+			t0 = mem64[stack + frame.l21]
 			t0 <<= 2
 			a0 := t0
 			invoke next_pow2_u64
 			t0 := r0
 			r_s0 := t0
-			// @loc modeling_ops.hydro:808
+			// @loc modeling_ops.hydro:3979
 			t0 := r_s0
 			t0 -= 1
-			r_s2 := t0
-			// @loc modeling_ops.hydro:810
-			t0 = mem64[stack + frame.l14]
-			t1 = 12
-			t0 *= t1
-			mem64[stack + frame.e1] = t0
-			if t0 == 0 then
-				t0 = 4096
-				goto .L162
-			end
-			t0 = mem64[stack + frame.e1]
-			t0 += 4095
-			mem64[stack + frame.e2] = t0
-			t0 = 4095
-			t0 = ~t0
-			t1 := t0
-			t0 = mem64[stack + frame.e2]
-			t0 &= t1
-			.L162:
-			mem64[stack + frame.l17] = t0
-			// @loc modeling_ops.hydro:811
-			a0 := t0
-			invoke vm.alloc_rw
-			t0 := r0
-			mem64[stack + frame.l18] = t0
-			// @loc modeling_ops.hydro:812
-			if t0 == 0 then
-				// @loc modeling_ops.hydro:813
-				a0 := r_s1
-				invoke mesh_free
-				// @loc modeling_ops.hydro:814
-				movi @t0, 18446744073709551615
-				r0 := t0
-				goto .L149
-			end
-			// @loc modeling_ops.hydro:820
+			mem64[stack + frame.l24] = t0
+			// @loc modeling_ops.hydro:3980
+			a0 = mem64[stack + frame.l14]
 			t0 := r_s0
-			t1 = 12
-			t0 *= t1
-			mem64[stack + frame.e1] = t0
-			if t0 == 0 then
-				t0 = 4096
-				goto .L163
-			end
-			t0 = mem64[stack + frame.e1]
-			t0 += 4095
-			mem64[stack + frame.e2] = t0
-			t0 = 4095
-			t0 = ~t0
-			t1 := t0
-			t0 = mem64[stack + frame.e2]
-			t0 &= t1
-			.L163:
-			mem64[stack + frame.l19] = t0
-			// @loc modeling_ops.hydro:821
-			a0 := t0
-			invoke vm.alloc_rw
-			t0 := r0
-			mem64[stack + frame.l20] = t0
-			// @loc modeling_ops.hydro:822
-			if t0 == 0 then
-				// @loc modeling_ops.hydro:823
-				a0 := r_s1
-				invoke mesh_free
-				// @loc modeling_ops.hydro:824
-				movi @t0, 18446744073709551615
-				r0 := t0
-				mem64[stack + frame.dr0] = r0
-				// @loc modeling_ops.hydro:817
-				a0 = mem64[stack + frame.l18]
-				a1 = mem64[stack + frame.l17]
-				invoke vm.free
-				t0 := r0
-				r0 = mem64[stack + frame.dr0]
-				goto .L149
-			end
-			// @loc modeling_ops.hydro:829
-			a0 = mem64[stack + frame.l20]
-			a1 = mem64[stack + frame.l19]
+			t0 <<= 3
+			a1 := t0
 			invoke smem.zero
 			t0 := r0
-			// @loc modeling_ops.hydro:830
-			t0 = mem64[stack + frame.l20]
-			mem64[stack + frame.l21] = t0
-			// @loc modeling_ops.hydro:831
-			t0 = mem64[stack + frame.l20]
-			mem64[stack + frame.e1] = t0
-			t0 := r_s0
-			t0 <<= 3
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 += t1
+			// @loc modeling_ops.hydro:3982
+			t0 = mem64[stack + frame.l14]
 			r_s0 := t0
-			// @loc modeling_ops.hydro:833
-			t0 = mem64[stack + frame.l18]
-			r_s3 := t0
-			// @loc modeling_ops.hydro:834
-			t0 = mem64[stack + frame.l18]
-			mem64[stack + frame.e1] = t0
-			t0 = mem64[stack + frame.l14]
-			t0 <<= 2
+			// @loc modeling_ops.hydro:3983
+			// @loc modeling_ops.hydro:3984
+			addr_stack @t0, frame.l26
 			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 += t1
-			r_s4 := t0
-			// @loc modeling_ops.hydro:835
-			t0 = mem64[stack + frame.l18]
-			mem64[stack + frame.e1] = t0
-			t0 = mem64[stack + frame.l14]
-			t0 <<= 3
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 += t1
-			mem64[stack + frame.l25] = t0
-			// @loc modeling_ops.hydro:837
-			t0 = mem64[r_s1 + 24]
-			mem64[stack + frame.l26] = t0
-			// @loc modeling_ops.hydro:838
-			t0 = mem64[r_s1 + 32]
-			mem64[stack + frame.l27] = t0
-			// @loc modeling_ops.hydro:839
-			t0 = mem64[r_s1 + 40]
-			mem64[stack + frame.l28] = t0
-			// @loc modeling_ops.hydro:841
-			// @loc modeling_ops.hydro:842
-			addr_stack @t0, frame.l29
-			t1 := t0
-			t0 = mem64[stack + frame.l21]
+			t0 := r_s0
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:843
-			addr_stack @t0, frame.l29
+			// @loc modeling_ops.hydro:3985
+			addr_stack @t0, frame.l26
 			t0 += 8
 			t1 := t0
-			t0 := r_s0
+			t0 = mem64[stack + frame.l15]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:844
-			addr_stack @t0, frame.l29
+			// @loc modeling_ops.hydro:3986
+			addr_stack @t0, frame.l26
 			t0 += 16
 			t1 := t0
-			t0 := r_s2
+			t0 = mem64[stack + frame.l24]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:845
-			addr_stack @t0, frame.l29
+			// @loc modeling_ops.hydro:3987
+			addr_stack @t0, frame.l26
 			t0 += 24
 			t1 := t0
 			t0 = mem64[stack + frame.l1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:847
-			r_s0 = 0
-			// @loc modeling_ops.hydro:848
+			// @loc modeling_ops.hydro:3990
 			t0 = 0
-			r_s2 := t0
-			t0 = mem64[stack + frame.l13]
+			mem64[stack + frame.l27] = t0
+			t0 = mem64[stack + frame.l21]
 			mem64[stack + frame.e1] = t0
-			.L164:
+			.L177:
 			t1 = mem64[stack + frame.e1]
-			if r_s2 >=u t1 then
-				goto .L166
+			t0 = mem64[stack + frame.l27]
+			if t0 >=u t1 then
+				goto .L179
 			end
-			// @loc modeling_ops.hydro:849
-			t1 = mem64[stack + frame.l26]
-			t0 = mem32[t1 + r_s2 * 4]
-			mem64[stack + frame.l32] = t0
-			// @loc modeling_ops.hydro:850
+			// @loc modeling_ops.hydro:3991
+			t0 = mem64[stack + frame.l21]
+			t0:32 -= 1
 			t1 = mem64[stack + frame.l27]
-			t0 = mem32[t1 + r_s2 * 4]
+			t0:32 -= t1:32
+			r_s0 := t0
+			// @loc modeling_ops.hydro:3992
+			t0 = mem32[r_s2 + r_s0 * 4]
+			mem64[stack + frame.l29] = t0
+			// @loc modeling_ops.hydro:3993
+			t0 = mem32[r_s3 + r_s0 * 4]
+			mem64[stack + frame.l30] = t0
+			// @loc modeling_ops.hydro:3994
+			t0 = mem32[r_s4 + r_s0 * 4]
+			mem64[stack + frame.l31] = t0
+			// @loc modeling_ops.hydro:3995
+			a0 := r_s1
+			a1 = mem64[stack + frame.l29]
+			a2 = mem64[stack + frame.l30]
+			addr_stack @t0, frame.l26
+			a3 := t0
+			invoke ico_edge_midpoint
+			t0 := r0
+			mem64[stack + frame.l32] = t0
+			// @loc modeling_ops.hydro:3996
+			a0 := r_s1
+			a1 = mem64[stack + frame.l30]
+			a2 = mem64[stack + frame.l31]
+			addr_stack @t0, frame.l26
+			a3 := t0
+			invoke ico_edge_midpoint
+			t0 := r0
 			mem64[stack + frame.l33] = t0
-			// @loc modeling_ops.hydro:851
-			t1 = mem64[stack + frame.l28]
-			t0 = mem32[t1 + r_s2 * 4]
+			// @loc modeling_ops.hydro:3997
+			a0 := r_s1
+			a1 = mem64[stack + frame.l31]
+			a2 = mem64[stack + frame.l29]
+			addr_stack @t0, frame.l26
+			a3 := t0
+			invoke ico_edge_midpoint
+			t0 := r0
 			mem64[stack + frame.l34] = t0
-			// @loc modeling_ops.hydro:852
-			a0 := r_s1
-			a1 = mem64[stack + frame.l32]
-			a2 = mem64[stack + frame.l33]
-			addr_stack @t0, frame.l29
-			a3 := t0
-			invoke ico_edge_midpoint
-			t0 := r0
-			mem64[stack + frame.l35] = t0
-			// @loc modeling_ops.hydro:853
-			a0 := r_s1
-			a1 = mem64[stack + frame.l33]
-			a2 = mem64[stack + frame.l34]
-			addr_stack @t0, frame.l29
-			a3 := t0
-			invoke ico_edge_midpoint
-			t0 := r0
-			mem64[stack + frame.l36] = t0
-			// @loc modeling_ops.hydro:854
-			a0 := r_s1
-			a1 = mem64[stack + frame.l34]
-			a2 = mem64[stack + frame.l32]
-			addr_stack @t0, frame.l29
-			a3 := t0
-			invoke ico_edge_midpoint
-			t0 := r0
-			mem64[stack + frame.l37] = t0
-			// @loc modeling_ops.hydro:855
-			t0 = mem64[stack + frame.l35]
+			// @loc modeling_ops.hydro:3998
+			t0 = mem64[stack + frame.l32]
 			if t0 <s 0 then
-				goto .L168
+				goto .L181
 			end
-			t0 = mem64[stack + frame.l36]
+			t0 = mem64[stack + frame.l33]
 			if t0 <s 0 then
-				goto .L168
+				goto .L181
 			end
-			t0 = mem64[stack + frame.l37]
+			t0 = mem64[stack + frame.l34]
 			if t0 >=s 0 then
-				goto .L167
+				goto .L180
 			end
-			.L168:
-			// @loc modeling_ops.hydro:856
+			.L181:
+			// @loc modeling_ops.hydro:3999
 			a0 := r_s1
 			invoke mesh_free
-			// @loc modeling_ops.hydro:857
+			// @loc modeling_ops.hydro:4000
 			movi @t0, 18446744073709551615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc modeling_ops.hydro:827
-			a0 = mem64[stack + frame.l20]
-			a1 = mem64[stack + frame.l19]
-			invoke vm.free
-			t0 := r0
-			// @loc modeling_ops.hydro:817
-			a0 = mem64[stack + frame.l18]
-			a1 = mem64[stack + frame.l17]
+			// @loc modeling_ops.hydro:3966
+			a0 = mem64[stack + frame.l14]
+			a1 = mem64[stack + frame.l13]
 			invoke vm.free
 			t0 := r0
 			r0 = mem64[stack + frame.dr0]
-			goto .L149
-			.L167:
-			// @loc modeling_ops.hydro:859
-			t0 = mem64[stack + frame.l35]
-			t0:32 := t0:32
-			mem64[stack + frame.l38] = t0
-			// @loc modeling_ops.hydro:860
-			t0 = mem64[stack + frame.l36]
-			t0:32 := t0:32
-			mem64[stack + frame.l39] = t0
-			// @loc modeling_ops.hydro:861
-			t0 = mem64[stack + frame.l37]
-			t0:32 := t0:32
-			mem64[stack + frame.l40] = t0
-			// @loc modeling_ops.hydro:863
+			goto .L163
+			.L180:
+			// @loc modeling_ops.hydro:4002
 			t0 = mem64[stack + frame.l32]
-			mem32[r_s3 + r_s0 * 4] = t0
-			// @loc modeling_ops.hydro:864
-			t0 = mem64[stack + frame.l38]
-			mem32[r_s4 + r_s0 * 4] = t0
-			// @loc modeling_ops.hydro:865
-			t0 = mem64[stack + frame.l40]
-			t1 = mem64[stack + frame.l25]
-			mem32[t1 + r_s0 * 4] = t0
-			// @loc modeling_ops.hydro:866
-			r_s0:32 += 1
-			// @loc modeling_ops.hydro:868
+			t0:32 := t0:32
+			mem64[stack + frame.l35] = t0
+			// @loc modeling_ops.hydro:4003
 			t0 = mem64[stack + frame.l33]
-			mem32[r_s3 + r_s0 * 4] = t0
-			// @loc modeling_ops.hydro:869
-			t0 = mem64[stack + frame.l39]
-			mem32[r_s4 + r_s0 * 4] = t0
-			// @loc modeling_ops.hydro:870
-			t0 = mem64[stack + frame.l38]
-			t1 = mem64[stack + frame.l25]
-			mem32[t1 + r_s0 * 4] = t0
-			// @loc modeling_ops.hydro:871
-			r_s0:32 += 1
-			// @loc modeling_ops.hydro:873
+			t0:32 := t0:32
+			mem64[stack + frame.l36] = t0
+			// @loc modeling_ops.hydro:4004
 			t0 = mem64[stack + frame.l34]
-			mem32[r_s3 + r_s0 * 4] = t0
-			// @loc modeling_ops.hydro:874
-			t0 = mem64[stack + frame.l40]
-			mem32[r_s4 + r_s0 * 4] = t0
-			// @loc modeling_ops.hydro:875
-			t0 = mem64[stack + frame.l39]
-			t1 = mem64[stack + frame.l25]
-			mem32[t1 + r_s0 * 4] = t0
-			// @loc modeling_ops.hydro:876
-			r_s0:32 += 1
-			// @loc modeling_ops.hydro:878
-			t0 = mem64[stack + frame.l38]
-			mem32[r_s3 + r_s0 * 4] = t0
-			// @loc modeling_ops.hydro:879
-			t0 = mem64[stack + frame.l39]
-			mem32[r_s4 + r_s0 * 4] = t0
-			// @loc modeling_ops.hydro:880
-			t0 = mem64[stack + frame.l40]
-			t1 = mem64[stack + frame.l25]
-			mem32[t1 + r_s0 * 4] = t0
-			// @loc modeling_ops.hydro:881
-			r_s0:32 += 1
-			.L165:
-			r_s2:32 += 1
-			goto .L164
-			.L166:
-			// @loc modeling_ops.hydro:884
-			t0 = mem64[r_s1 + 24]
-			a0 := t0
-			t0 := r_s3
-			a1 := t0
-			t0 = mem64[stack + frame.l14]
-			t0 <<= 2
-			a2 := t0
-			invoke smem.copy
-			t0 := r0
-			// @loc modeling_ops.hydro:885
-			t0 = mem64[r_s1 + 32]
-			a0 := t0
-			t0 := r_s4
-			a1 := t0
-			t0 = mem64[stack + frame.l14]
-			t0 <<= 2
-			a2 := t0
-			invoke smem.copy
-			t0 := r0
-			// @loc modeling_ops.hydro:886
-			t0 = mem64[r_s1 + 40]
-			a0 := t0
-			t0 = mem64[stack + frame.l25]
-			a1 := t0
-			t0 = mem64[stack + frame.l14]
-			t0 <<= 2
-			a2 := t0
-			invoke smem.copy
-			t0 := r0
-			// @loc modeling_ops.hydro:887
-			t0 = mem64[r_s1 + 48]
-			r_s2 := t0
-			// @loc modeling_ops.hydro:888
-			t0 = 0
+			t0:32 := t0:32
+			mem64[stack + frame.l37] = t0
+			// @loc modeling_ops.hydro:4005
+			t0 := r_s0
+			t0:32 <<= 2
 			r_s0 := t0
-			t0 = mem64[stack + frame.l14]
-			mem64[stack + frame.e1] = t0
-			.L169:
-			t1 = mem64[stack + frame.e1]
-			if r_s0 >=u t1 then
-				goto .L171
-			end
-			// @loc modeling_ops.hydro:889
+			// @loc modeling_ops.hydro:4007
+			t0 = mem64[stack + frame.l29]
+			mem32[r_s2 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:4008
+			t0 = mem64[stack + frame.l35]
+			mem32[r_s3 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:4009
+			t0 = mem64[stack + frame.l37]
+			mem32[r_s4 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:4010
 			t0 = 7
-			mem16[r_s2 + r_s0 * 2] = t0
-			.L170:
+			t1 = mem64[stack + frame.l19]
+			mem16[t1 + r_s0 * 2] = t0
+			// @loc modeling_ops.hydro:4011
 			r_s0:32 += 1
-			goto .L169
-			.L171:
-			// @loc modeling_ops.hydro:891
-			t0 = mem64[stack + frame.l14]
-			mem32[r_s1 + 64] = t0
-			// @loc modeling_ops.hydro:827
-			a0 = mem64[stack + frame.l20]
-			a1 = mem64[stack + frame.l19]
-			invoke vm.free
-			t0 := r0
-			// @loc modeling_ops.hydro:817
-			a0 = mem64[stack + frame.l18]
-			a1 = mem64[stack + frame.l17]
-			invoke vm.free
-			t0 := r0
-			.L160:
-			t0 = mem64[stack + frame.l12]
+			// @loc modeling_ops.hydro:4013
+			t0 = mem64[stack + frame.l30]
+			mem32[r_s2 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:4014
+			t0 = mem64[stack + frame.l36]
+			mem32[r_s3 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:4015
+			t0 = mem64[stack + frame.l35]
+			mem32[r_s4 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:4016
+			t0 = 7
+			t1 = mem64[stack + frame.l19]
+			mem16[t1 + r_s0 * 2] = t0
+			// @loc modeling_ops.hydro:4017
+			r_s0:32 += 1
+			// @loc modeling_ops.hydro:4019
+			t0 = mem64[stack + frame.l31]
+			mem32[r_s2 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:4020
+			t0 = mem64[stack + frame.l37]
+			mem32[r_s3 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:4021
+			t0 = mem64[stack + frame.l36]
+			mem32[r_s4 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:4022
+			t0 = 7
+			t1 = mem64[stack + frame.l19]
+			mem16[t1 + r_s0 * 2] = t0
+			// @loc modeling_ops.hydro:4023
+			r_s0:32 += 1
+			// @loc modeling_ops.hydro:4025
+			t0 = mem64[stack + frame.l35]
+			mem32[r_s2 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:4026
+			t0 = mem64[stack + frame.l36]
+			mem32[r_s3 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:4027
+			t0 = mem64[stack + frame.l37]
+			mem32[r_s4 + r_s0 * 4] = t0
+			// @loc modeling_ops.hydro:4028
+			t0 = 7
+			t1 = mem64[stack + frame.l19]
+			mem16[t1 + r_s0 * 2] = t0
+			.L178:
+			t0 = mem64[stack + frame.l27]
 			t0:32 += 1
-			mem64[stack + frame.l12] = t0
-			goto .L159
-			.L161:
-			// @loc modeling_ops.hydro:894
+			mem64[stack + frame.l27] = t0
+			goto .L177
+			.L179:
+			// @loc modeling_ops.hydro:4030
+			t0 = mem64[stack + frame.l22]
+			mem32[r_s1 + 64] = t0
+			.L175:
+			t0 = mem64[stack + frame.l20]
+			t0:32 += 1
+			mem64[stack + frame.l20] = t0
+			goto .L174
+			.L176:
+			// @loc modeling_ops.hydro:4033
 			r0 = 0
-			.L149:
+			mem64[stack + frame.dr0] = r0
+			// @loc modeling_ops.hydro:3966
+			a0 = mem64[stack + frame.l14]
+			a1 = mem64[stack + frame.l13]
+			invoke vm.free
+			t0 := r0
+			r0 = mem64[stack + frame.dr0]
+			goto .L163
+			a0 = mem64[stack + frame.l14]
+			a1 = mem64[stack + frame.l13]
+			invoke vm.free
+			t0 := r0
+			.L163:
 		end
 		ret
 	end
 
-// @hydro-local make_tube out_mesh *u8 modeling_ops.hydro 901 0 0 72 8 3
-// @hydro-local make_tube desc const*TubeDesc modeling_ops.hydro 901 0 0 80 8 3
-// @hydro-local make_tube closed bool modeling_ops.hydro 908 0 0 88 1 2
-// @hydro-local make_tube raw_n u32 modeling_ops.hydro 913 0 0 96 4 2
-// @hydro-local make_tube segs64 u64 modeling_ops.hydro 914 1 0 0 8 6
-// @hydro-local make_tube extra_v64 u64 modeling_ops.hydro 915 1 1 0 8 6
-// @hydro-local make_tube extra_t64 u64 modeling_ops.hydro 916 1 2 0 8 6
-// @hydro-local make_tube max_spans64 u64 modeling_ops.hydro 917 1 3 0 8 6
-// @hydro-local make_tube max_v64 u64 modeling_ops.hydro 922 1 1 0 8 6
-// @hydro-local make_tube max_t64 u64 modeling_ops.hydro 923 1 0 0 8 6
-// @hydro-local make_tube work_sz usize modeling_ops.hydro 929 0 0 104 8 2
-// @hydro-local make_tube work_p *u8 modeling_ops.hydro 930 0 0 112 8 2
-// @hydro-local make_tube pts *Vec3 modeling_ops.hydro 936 1 1 0 8 6
-// @hydro-local make_tube tans *Vec3 modeling_ops.hydro 937 0 0 120 8 2
-// @hydro-local make_tube norms *Vec3 modeling_ops.hydro 938 1 3 0 8 6
-// @hydro-local make_tube binorms *Vec3 modeling_ops.hydro 939 1 4 0 8 6
-// @hydro-local make_tube n u32 modeling_ops.hydro 941 1 2 0 4 6
-// @hydro-local make_tube i u32 modeling_ops.hydro 942 0 0 128 4 0
-// @hydro-local make_tube idx3 usize modeling_ops.hydro 943 1 0 0 8 6
-// @hydro-local make_tube px f64 modeling_ops.hydro 944 0 0 136 8 2
-// @hydro-local make_tube py f64 modeling_ops.hydro 945 0 0 144 8 2
-// @hydro-local make_tube pz f64 modeling_ops.hydro 946 0 0 152 8 2
-// @hydro-local make_tube dx f64 modeling_ops.hydro 951 0 0 160 8 2
-// @hydro-local make_tube dy f64 modeling_ops.hydro 952 0 0 168 8 2
-// @hydro-local make_tube dz f64 modeling_ops.hydro 953 0 0 176 8 2
-// @hydro-local make_tube dx f64 modeling_ops.hydro 964 0 0 184 8 2
-// @hydro-local make_tube dy f64 modeling_ops.hydro 965 0 0 192 8 2
-// @hydro-local make_tube dz f64 modeling_ops.hydro 966 0 0 200 8 2
-// @hydro-local make_tube l0x f64 modeling_ops.hydro 976 0 0 208 8 2
-// @hydro-local make_tube l0y f64 modeling_ops.hydro 977 0 0 216 8 2
-// @hydro-local make_tube l0z f64 modeling_ops.hydro 978 0 0 224 8 2
-// @hydro-local make_tube l0_sq f64 modeling_ops.hydro 979 0 0 232 8 2
-// @hydro-local make_tube noncollinear bool modeling_ops.hydro 980 0 0 240 1 2
-// @hydro-local make_tube i u32 modeling_ops.hydro 981 1 0 0 4 4
-// @hydro-local make_tube wx f64 modeling_ops.hydro 982 0 0 248 8 2
-// @hydro-local make_tube wy f64 modeling_ops.hydro 983 0 0 256 8 2
-// @hydro-local make_tube wz f64 modeling_ops.hydro 984 0 0 264 8 2
-// @hydro-local make_tube cx f64 modeling_ops.hydro 985 0 0 272 8 2
-// @hydro-local make_tube cy f64 modeling_ops.hydro 986 0 0 280 8 2
-// @hydro-local make_tube cz f64 modeling_ops.hydro 987 0 0 288 8 2
-// @hydro-local make_tube c2 f64 modeling_ops.hydro 988 0 0 296 8 2
-// @hydro-local make_tube w_sq f64 modeling_ops.hydro 989 0 0 304 8 2
-// @hydro-local make_tube i u32 modeling_ops.hydro 999 1 0 0 4 4
-// @hydro-local make_tube t Vec3 modeling_ops.hydro 1000 0 0 640 24 2
-// @hydro-local make_tube ip u32 modeling_ops.hydro 1002 0 0 312 4 2
-// @hydro-local make_tube inx u32 modeling_ops.hydro 1004 0 0 320 4 2
-// @hydro-local make_tube d0 Vec3 modeling_ops.hydro 1006 0 0 664 24 2
-// @hydro-local make_tube d1 Vec3 modeling_ops.hydro 1007 0 0 688 24 2
-// @hydro-local make_tube d0 Vec3 modeling_ops.hydro 1026 0 0 712 24 2
-// @hydro-local make_tube d1 Vec3 modeling_ops.hydro 1027 0 0 736 24 2
-// @hydro-local make_tube up Vec3 modeling_ops.hydro 1044 0 0 760 24 2
-// @hydro-local make_tube n0 Vec3 modeling_ops.hydro 1054 0 0 784 24 2
-// @hydro-local make_tube b0 Vec3 modeling_ops.hydro 1057 0 0 808 24 2
-// @hydro-local make_tube i u32 modeling_ops.hydro 1064 1 0 0 4 4
-// @hydro-local make_tube axis Vec3 modeling_ops.hydro 1065 0 0 832 24 2
-// @hydro-local make_tube sin_a f64 modeling_ops.hydro 1067 0 0 328 8 2
-// @hydro-local make_tube cos_a f64 modeling_ops.hydro 1068 0 0 336 8 2
-// @hydro-local make_tube prev_n Vec3 modeling_ops.hydro 1069 0 0 856 24 2
-// @hydro-local make_tube cur_n Vec3 modeling_ops.hydro 1070 0 0 880 24 2
-// @hydro-local make_tube inv_s f64 modeling_ops.hydro 1072 0 0 344 8 2
-// @hydro-local make_tube axn Vec3 modeling_ops.hydro 1076 0 0 904 24 2
-// @hydro-local make_tube adn f64 modeling_ops.hydro 1078 0 0 352 8 2
-// @hydro-local make_tube omc f64 modeling_ops.hydro 1079 0 0 360 8 2
-// @hydro-local make_tube dot_tn f64 modeling_ops.hydro 1091 0 0 368 8 2
-// @hydro-local make_tube cur_b Vec3 modeling_ops.hydro 1096 0 0 928 24 2
-// @hydro-local make_tube axis Vec3 modeling_ops.hydro 1105 0 0 952 24 2
-// @hydro-local make_tube sin_a f64 modeling_ops.hydro 1107 0 0 376 8 2
-// @hydro-local make_tube cos_a f64 modeling_ops.hydro 1108 0 0 384 8 2
-// @hydro-local make_tube prev_n Vec3 modeling_ops.hydro 1109 0 0 976 24 2
-// @hydro-local make_tube n_end Vec3 modeling_ops.hydro 1110 0 0 1000 24 2
-// @hydro-local make_tube inv_s f64 modeling_ops.hydro 1112 0 0 392 8 2
-// @hydro-local make_tube axn Vec3 modeling_ops.hydro 1116 0 0 1024 24 2
-// @hydro-local make_tube adn f64 modeling_ops.hydro 1118 0 0 400 8 2
-// @hydro-local make_tube omc f64 modeling_ops.hydro 1119 0 0 408 8 2
-// @hydro-local make_tube twist f64 modeling_ops.hydro 1126 0 0 416 8 2
-// @hydro-local make_tube i u32 modeling_ops.hydro 1128 1 0 0 4 4
-// @hydro-local make_tube ang f64 modeling_ops.hydro 1129 0 0 424 8 2
-// @hydro-local make_tube ca f64 modeling_ops.hydro 1130 0 0 432 8 2
-// @hydro-local make_tube sa f64 modeling_ops.hydro 1131 0 0 440 8 2
-// @hydro-local make_tube on Vec3 modeling_ops.hydro 1132 0 0 1048 24 2
-// @hydro-local make_tube ob Vec3 modeling_ops.hydro 1133 0 0 1072 24 2
-// @hydro-local make_tube segs u32 modeling_ops.hydro 1144 0 0 448 4 2
-// @hydro-local make_tube ring_count u32 modeling_ops.hydro 1145 0 0 456 4 2
-// @hydro-local make_tube span_count u32 modeling_ops.hydro 1146 0 0 464 4 2
-// @hydro-local make_tube extra_v u64 modeling_ops.hydro 1147 1 0 0 8 6
-// @hydro-local make_tube extra_t u64 modeling_ops.hydro 1148 0 0 472 8 2
-// @hydro-local make_tube vcap64 u64 modeling_ops.hydro 1154 1 0 0 8 6
-// @hydro-local make_tube tcap64 u64 modeling_ops.hydro 1155 0 0 480 8 2
-// @hydro-local make_tube vcap u32 modeling_ops.hydro 1159 1 0 0 4 6
-// @hydro-local make_tube tcap u32 modeling_ops.hydro 1160 0 0 488 4 2
-// @hydro-local make_tube m *RegiEditMesh modeling_ops.hydro 1162 0 0 496 8 2
-// @hydro-local make_tube rc i64 modeling_ops.hydro 1163 0 0 504 8 2
-// @hydro-local make_tube i u32 modeling_ops.hydro 1167 1 0 0 4 4
-// @hydro-local make_tube miter_s f64 modeling_ops.hydro 1168 0 0 512 8 2
-// @hydro-local make_tube ip u32 modeling_ops.hydro 1170 0 0 520 4 2
-// @hydro-local make_tube din Vec3 modeling_ops.hydro 1172 0 0 1096 24 2
-// @hydro-local make_tube c f64 modeling_ops.hydro 1175 0 0 528 8 2
-// @hydro-local make_tube r_eff f64 modeling_ops.hydro 1178 0 0 536 8 2
-// @hydro-local make_tube j u32 modeling_ops.hydro 1179 0 0 544 4 0
-// @hydro-local make_tube ang f64 modeling_ops.hydro 1180 0 0 552 8 2
-// @hydro-local make_tube ca f64 modeling_ops.hydro 1181 0 0 560 8 2
-// @hydro-local make_tube sa f64 modeling_ops.hydro 1182 0 0 568 8 2
-// @hydro-local make_tube x f64 modeling_ops.hydro 1183 0 0 576 8 2
-// @hydro-local make_tube y f64 modeling_ops.hydro 1184 0 0 584 8 2
-// @hydro-local make_tube z f64 modeling_ops.hydro 1185 0 0 592 8 2
-// @hydro-local make_tube s u32 modeling_ops.hydro 1191 0 0 600 4 0
-// @hydro-local make_tube r0 u32 modeling_ops.hydro 1192 0 0 608 4 2
-// @hydro-local make_tube s_next u32 modeling_ops.hydro 1193 1 0 0 4 6
-// @hydro-local make_tube r1 u32 modeling_ops.hydro 1195 0 0 616 4 2
-// @hydro-local make_tube j u32 modeling_ops.hydro 1196 1 0 0 4 4
-// @hydro-local make_tube jn u32 modeling_ops.hydro 1197 1 3 0 4 6
-// @hydro-local make_tube v00 u32 modeling_ops.hydro 1199 1 4 0 4 6
-// @hydro-local make_tube v01 u32 modeling_ops.hydro 1200 0 0 624 4 2
-// @hydro-local make_tube v10 u32 modeling_ops.hydro 1201 0 0 632 4 2
-// @hydro-local make_tube v11 u32 modeling_ops.hydro 1202 1 3 0 4 6
-// @hydro-local make_tube c0 u32 modeling_ops.hydro 1210 1 3 0 4 6
-// @hydro-local make_tube c1 u32 modeling_ops.hydro 1211 1 4 0 4 6
-// @hydro-local make_tube last_r u32 modeling_ops.hydro 1212 1 2 0 4 6
-// @hydro-local make_tube j u32 modeling_ops.hydro 1213 1 0 0 4 4
-// @hydro-local make_tube jn u32 modeling_ops.hydro 1214 1 1 0 4 6
-// @loc modeling_ops.hydro:901
+// @hydro-local make_tube out_mesh *u8 modeling_ops.hydro 4040 0 0 72 8 3
+// @hydro-local make_tube desc const*TubeDesc modeling_ops.hydro 4040 0 0 80 8 3
+// @hydro-local make_tube closed bool modeling_ops.hydro 4047 0 0 88 1 2
+// @hydro-local make_tube raw_n u32 modeling_ops.hydro 4052 0 0 96 4 2
+// @hydro-local make_tube segs64 u64 modeling_ops.hydro 4053 1 0 0 8 6
+// @hydro-local make_tube extra_v64 u64 modeling_ops.hydro 4054 1 1 0 8 6
+// @hydro-local make_tube extra_t64 u64 modeling_ops.hydro 4055 1 2 0 8 6
+// @hydro-local make_tube max_spans64 u64 modeling_ops.hydro 4056 1 3 0 8 6
+// @hydro-local make_tube max_v64 u64 modeling_ops.hydro 4061 1 1 0 8 6
+// @hydro-local make_tube max_t64 u64 modeling_ops.hydro 4062 1 0 0 8 6
+// @hydro-local make_tube work_sz usize modeling_ops.hydro 4068 0 0 104 8 2
+// @hydro-local make_tube work_p *u8 modeling_ops.hydro 4069 0 0 112 8 2
+// @hydro-local make_tube pts *Vec3 modeling_ops.hydro 4075 1 1 0 8 6
+// @hydro-local make_tube tans *Vec3 modeling_ops.hydro 4076 0 0 120 8 2
+// @hydro-local make_tube norms *Vec3 modeling_ops.hydro 4077 1 3 0 8 6
+// @hydro-local make_tube binorms *Vec3 modeling_ops.hydro 4078 1 4 0 8 6
+// @hydro-local make_tube n u32 modeling_ops.hydro 4080 1 2 0 4 6
+// @hydro-local make_tube i u32 modeling_ops.hydro 4081 0 0 128 4 0
+// @hydro-local make_tube idx3 usize modeling_ops.hydro 4082 1 0 0 8 6
+// @hydro-local make_tube px f64 modeling_ops.hydro 4083 0 0 136 8 2
+// @hydro-local make_tube py f64 modeling_ops.hydro 4084 0 0 144 8 2
+// @hydro-local make_tube pz f64 modeling_ops.hydro 4085 0 0 152 8 2
+// @hydro-local make_tube dx f64 modeling_ops.hydro 4090 0 0 160 8 2
+// @hydro-local make_tube dy f64 modeling_ops.hydro 4091 0 0 168 8 2
+// @hydro-local make_tube dz f64 modeling_ops.hydro 4092 0 0 176 8 2
+// @hydro-local make_tube dx f64 modeling_ops.hydro 4103 0 0 184 8 2
+// @hydro-local make_tube dy f64 modeling_ops.hydro 4104 0 0 192 8 2
+// @hydro-local make_tube dz f64 modeling_ops.hydro 4105 0 0 200 8 2
+// @hydro-local make_tube l0x f64 modeling_ops.hydro 4115 0 0 208 8 2
+// @hydro-local make_tube l0y f64 modeling_ops.hydro 4116 0 0 216 8 2
+// @hydro-local make_tube l0z f64 modeling_ops.hydro 4117 0 0 224 8 2
+// @hydro-local make_tube l0_sq f64 modeling_ops.hydro 4118 0 0 232 8 2
+// @hydro-local make_tube noncollinear bool modeling_ops.hydro 4119 0 0 240 1 2
+// @hydro-local make_tube i u32 modeling_ops.hydro 4120 1 0 0 4 4
+// @hydro-local make_tube wx f64 modeling_ops.hydro 4121 0 0 248 8 2
+// @hydro-local make_tube wy f64 modeling_ops.hydro 4122 0 0 256 8 2
+// @hydro-local make_tube wz f64 modeling_ops.hydro 4123 0 0 264 8 2
+// @hydro-local make_tube cx f64 modeling_ops.hydro 4124 0 0 272 8 2
+// @hydro-local make_tube cy f64 modeling_ops.hydro 4125 0 0 280 8 2
+// @hydro-local make_tube cz f64 modeling_ops.hydro 4126 0 0 288 8 2
+// @hydro-local make_tube c2 f64 modeling_ops.hydro 4127 0 0 296 8 2
+// @hydro-local make_tube w_sq f64 modeling_ops.hydro 4128 0 0 304 8 2
+// @hydro-local make_tube i u32 modeling_ops.hydro 4138 1 0 0 4 4
+// @hydro-local make_tube t Vec3 modeling_ops.hydro 4139 0 0 640 24 2
+// @hydro-local make_tube ip u32 modeling_ops.hydro 4141 0 0 312 4 2
+// @hydro-local make_tube inx u32 modeling_ops.hydro 4143 0 0 320 4 2
+// @hydro-local make_tube d0 Vec3 modeling_ops.hydro 4145 0 0 664 24 2
+// @hydro-local make_tube d1 Vec3 modeling_ops.hydro 4146 0 0 688 24 2
+// @hydro-local make_tube d0 Vec3 modeling_ops.hydro 4165 0 0 712 24 2
+// @hydro-local make_tube d1 Vec3 modeling_ops.hydro 4166 0 0 736 24 2
+// @hydro-local make_tube up Vec3 modeling_ops.hydro 4183 0 0 760 24 2
+// @hydro-local make_tube n0 Vec3 modeling_ops.hydro 4193 0 0 784 24 2
+// @hydro-local make_tube b0 Vec3 modeling_ops.hydro 4196 0 0 808 24 2
+// @hydro-local make_tube i u32 modeling_ops.hydro 4203 1 0 0 4 4
+// @hydro-local make_tube axis Vec3 modeling_ops.hydro 4204 0 0 832 24 2
+// @hydro-local make_tube sin_a f64 modeling_ops.hydro 4206 0 0 328 8 2
+// @hydro-local make_tube cos_a f64 modeling_ops.hydro 4207 0 0 336 8 2
+// @hydro-local make_tube prev_n Vec3 modeling_ops.hydro 4208 0 0 856 24 2
+// @hydro-local make_tube cur_n Vec3 modeling_ops.hydro 4209 0 0 880 24 2
+// @hydro-local make_tube inv_s f64 modeling_ops.hydro 4211 0 0 344 8 2
+// @hydro-local make_tube axn Vec3 modeling_ops.hydro 4215 0 0 904 24 2
+// @hydro-local make_tube adn f64 modeling_ops.hydro 4217 0 0 352 8 2
+// @hydro-local make_tube omc f64 modeling_ops.hydro 4218 0 0 360 8 2
+// @hydro-local make_tube dot_tn f64 modeling_ops.hydro 4230 0 0 368 8 2
+// @hydro-local make_tube cur_b Vec3 modeling_ops.hydro 4235 0 0 928 24 2
+// @hydro-local make_tube axis Vec3 modeling_ops.hydro 4244 0 0 952 24 2
+// @hydro-local make_tube sin_a f64 modeling_ops.hydro 4246 0 0 376 8 2
+// @hydro-local make_tube cos_a f64 modeling_ops.hydro 4247 0 0 384 8 2
+// @hydro-local make_tube prev_n Vec3 modeling_ops.hydro 4248 0 0 976 24 2
+// @hydro-local make_tube n_end Vec3 modeling_ops.hydro 4249 0 0 1000 24 2
+// @hydro-local make_tube inv_s f64 modeling_ops.hydro 4251 0 0 392 8 2
+// @hydro-local make_tube axn Vec3 modeling_ops.hydro 4255 0 0 1024 24 2
+// @hydro-local make_tube adn f64 modeling_ops.hydro 4257 0 0 400 8 2
+// @hydro-local make_tube omc f64 modeling_ops.hydro 4258 0 0 408 8 2
+// @hydro-local make_tube twist f64 modeling_ops.hydro 4265 0 0 416 8 2
+// @hydro-local make_tube i u32 modeling_ops.hydro 4267 1 0 0 4 4
+// @hydro-local make_tube ang f64 modeling_ops.hydro 4268 0 0 424 8 2
+// @hydro-local make_tube ca f64 modeling_ops.hydro 4269 0 0 432 8 2
+// @hydro-local make_tube sa f64 modeling_ops.hydro 4270 0 0 440 8 2
+// @hydro-local make_tube on Vec3 modeling_ops.hydro 4271 0 0 1048 24 2
+// @hydro-local make_tube ob Vec3 modeling_ops.hydro 4272 0 0 1072 24 2
+// @hydro-local make_tube segs u32 modeling_ops.hydro 4283 0 0 448 4 2
+// @hydro-local make_tube ring_count u32 modeling_ops.hydro 4284 0 0 456 4 2
+// @hydro-local make_tube span_count u32 modeling_ops.hydro 4285 0 0 464 4 2
+// @hydro-local make_tube extra_v u64 modeling_ops.hydro 4286 1 0 0 8 6
+// @hydro-local make_tube extra_t u64 modeling_ops.hydro 4287 0 0 472 8 2
+// @hydro-local make_tube vcap64 u64 modeling_ops.hydro 4293 1 0 0 8 6
+// @hydro-local make_tube tcap64 u64 modeling_ops.hydro 4294 0 0 480 8 2
+// @hydro-local make_tube vcap u32 modeling_ops.hydro 4298 1 0 0 4 6
+// @hydro-local make_tube tcap u32 modeling_ops.hydro 4299 0 0 488 4 2
+// @hydro-local make_tube m *RegiEditMesh modeling_ops.hydro 4301 0 0 496 8 2
+// @hydro-local make_tube rc i64 modeling_ops.hydro 4302 0 0 504 8 2
+// @hydro-local make_tube i u32 modeling_ops.hydro 4306 1 0 0 4 4
+// @hydro-local make_tube miter_s f64 modeling_ops.hydro 4307 0 0 512 8 2
+// @hydro-local make_tube ip u32 modeling_ops.hydro 4309 0 0 520 4 2
+// @hydro-local make_tube din Vec3 modeling_ops.hydro 4311 0 0 1096 24 2
+// @hydro-local make_tube c f64 modeling_ops.hydro 4314 0 0 528 8 2
+// @hydro-local make_tube r_eff f64 modeling_ops.hydro 4317 0 0 536 8 2
+// @hydro-local make_tube j u32 modeling_ops.hydro 4318 0 0 544 4 0
+// @hydro-local make_tube ang f64 modeling_ops.hydro 4319 0 0 552 8 2
+// @hydro-local make_tube ca f64 modeling_ops.hydro 4320 0 0 560 8 2
+// @hydro-local make_tube sa f64 modeling_ops.hydro 4321 0 0 568 8 2
+// @hydro-local make_tube x f64 modeling_ops.hydro 4322 0 0 576 8 2
+// @hydro-local make_tube y f64 modeling_ops.hydro 4323 0 0 584 8 2
+// @hydro-local make_tube z f64 modeling_ops.hydro 4324 0 0 592 8 2
+// @hydro-local make_tube s u32 modeling_ops.hydro 4330 0 0 600 4 0
+// @hydro-local make_tube r0 u32 modeling_ops.hydro 4331 0 0 608 4 2
+// @hydro-local make_tube s_next u32 modeling_ops.hydro 4332 1 0 0 4 6
+// @hydro-local make_tube r1 u32 modeling_ops.hydro 4334 0 0 616 4 2
+// @hydro-local make_tube j u32 modeling_ops.hydro 4335 1 0 0 4 4
+// @hydro-local make_tube jn u32 modeling_ops.hydro 4336 1 3 0 4 6
+// @hydro-local make_tube v00 u32 modeling_ops.hydro 4338 1 4 0 4 6
+// @hydro-local make_tube v01 u32 modeling_ops.hydro 4339 0 0 624 4 2
+// @hydro-local make_tube v10 u32 modeling_ops.hydro 4340 0 0 632 4 2
+// @hydro-local make_tube v11 u32 modeling_ops.hydro 4341 1 3 0 4 6
+// @hydro-local make_tube c0 u32 modeling_ops.hydro 4349 1 3 0 4 6
+// @hydro-local make_tube c1 u32 modeling_ops.hydro 4350 1 4 0 4 6
+// @hydro-local make_tube last_r u32 modeling_ops.hydro 4351 1 2 0 4 6
+// @hydro-local make_tube j u32 modeling_ops.hydro 4352 1 0 0 4 4
+// @hydro-local make_tube jn u32 modeling_ops.hydro 4353 1 1 0 4 6
+// @loc modeling_ops.hydro:4040
 align 4
 make_tube:
 	do
@@ -7318,27 +12847,27 @@ make_tube:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, e6: u64, dr0: u64, dr1: u64, l0: u64, l1: u64, l2: u64, l3: u64, l10: u64, l11: u64, l13: u64, l17: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l44: u64, l45: u64, l55: u64, l56: u64, l59: u64, l61: u64, l62: u64, l63: u64, l66: u64, l67: u64, l70: u64, l72: u64, l73: u64, l74: u64, l76: u64, l77: u64, l78: u64, l81: u64, l82: u64, l83: u64, l85: u64, l87: u64, l89: u64, l90: u64, l91: u64, l93: u64, l94: u64, l96: u64, l97: u64, l98: u64, l99: u64, l100: u64, l101: u64, l102: u64, l103: u64, l104: u64, l105: u64, l106: u64, l108: u64, l112: u64, l113: u64, l43: u8[24], l46: u8[24], l47: u8[24], l48: u8[24], l49: u8[24], l50: u8[24], l51: u8[24], l52: u8[24], l54: u8[24], l57: u8[24], l58: u8[24], l60: u8[24], l64: u8[24], l65: u8[24], l68: u8[24], l69: u8[24], l71: u8[24], l79: u8[24], l80: u8[24], l95: u8[24]), outargs 48, align 16
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
-			// @loc modeling_ops.hydro:902
+			// @loc modeling_ops.hydro:4041
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
-				goto .L174
+				goto .L184
 			end
 			t0 = mem64[stack + frame.l1]
 			if t0 == 0 then
-				goto .L174
+				goto .L184
 			end
 			t0 = mem64[stack + frame.l1]
 			t0 = mem64[t0]
 			if t0 ~= 0 then
-				goto .L173
+				goto .L183
 			end
-			.L174:
-			// @loc modeling_ops.hydro:903
+			.L184:
+			// @loc modeling_ops.hydro:4042
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L172
-			.L173:
-			// @loc modeling_ops.hydro:905
+			goto .L182
+			.L183:
+			// @loc modeling_ops.hydro:4044
 			t0 = mem64[stack + frame.l1]
 			t0 = mem64[t0 + 24]
 			mem64[stack + frame.e0] = t0
@@ -7346,11 +12875,11 @@ make_tube:
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L178
+				goto .L188
 			end
 			t0 = 0
-			goto .L177
-			.L178:
+			goto .L187
+			.L188:
 			t0 = mem64[stack + frame.e0]
 			t1 = 0
 			if_arch aarch64
@@ -7365,22 +12894,22 @@ make_tube:
 				seta r10b
 				movzx @t0:32, r10b
 			end
-			.L177:
+			.L187:
 			if t0 == 0 then
-				goto .L176
+				goto .L186
 			end
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 12]
 			if t0 >=u 3 then
-				goto .L175
+				goto .L185
 			end
-			.L176:
-			// @loc modeling_ops.hydro:906
+			.L186:
+			// @loc modeling_ops.hydro:4045
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L172
-			.L175:
-			// @loc modeling_ops.hydro:908
+			goto .L182
+			.L185:
+			// @loc modeling_ops.hydro:4047
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 16]
 			t1 = 0
@@ -7393,85 +12922,85 @@ make_tube:
 				movzx @t0:32, r10b
 			end
 			mem64[stack + frame.l2] = t0
-			// @loc modeling_ops.hydro:909
+			// @loc modeling_ops.hydro:4048
 			if t0 == 0 then
-				goto .L179
+				goto .L189
 			end
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 8]
 			if t0 >=u 3 then
-				goto .L179
+				goto .L189
 			end
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L172
-			.L179:
-			// @loc modeling_ops.hydro:910
+			goto .L182
+			.L189:
+			// @loc modeling_ops.hydro:4049
 			t0 = mem64[stack + frame.l2]
 			if t0 ~= 0 then
-				goto .L180
+				goto .L190
 			end
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 8]
 			if t0 >=u 2 then
-				goto .L180
+				goto .L190
 			end
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L172
-			.L180:
-			// @loc modeling_ops.hydro:913
+			goto .L182
+			.L190:
+			// @loc modeling_ops.hydro:4052
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 8]
 			mem64[stack + frame.l3] = t0
-			// @loc modeling_ops.hydro:914
+			// @loc modeling_ops.hydro:4053
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 12]
 			r_s0 := t0
-			// @loc modeling_ops.hydro:915
+			// @loc modeling_ops.hydro:4054
 			r_s1 = 2
-			// @loc modeling_ops.hydro:916
+			// @loc modeling_ops.hydro:4055
 			t0 := r_s0
 			t0 <<= 1
 			r_s2 := t0
-			// @loc modeling_ops.hydro:917
+			// @loc modeling_ops.hydro:4056
 			t0 = mem64[stack + frame.l3]
 			r_s3 := t0
-			// @loc modeling_ops.hydro:918
+			// @loc modeling_ops.hydro:4057
 			t0 = mem64[stack + frame.l2]
 			if t0 ~= 0 then
-				// @loc modeling_ops.hydro:919
+				// @loc modeling_ops.hydro:4058
 				r_s1 = 0
-				// @loc modeling_ops.hydro:920
+				// @loc modeling_ops.hydro:4059
 				r_s2 = 0
 			end
-			// @loc modeling_ops.hydro:922
+			// @loc modeling_ops.hydro:4061
 			t0 = mem64[stack + frame.l3]
 			t0 *= r_s0
 			t0 += r_s1
 			r_s1 := t0
-			// @loc modeling_ops.hydro:923
+			// @loc modeling_ops.hydro:4062
 			t0 := r_s3
 			t0 *= r_s0
 			t0 <<= 1
 			t0 += r_s2
 			r_s0 := t0
-			// @loc modeling_ops.hydro:924
+			// @loc modeling_ops.hydro:4063
 			movi @t0, 4294967295
 			if r_s1 >u t0 then
-				goto .L182
+				goto .L192
 			end
 			movi @t0, 4294967295
 			if r_s0 <=u t0 then
-				goto .L181
+				goto .L191
 			end
-			.L182:
-			// @loc modeling_ops.hydro:925
+			.L192:
+			// @loc modeling_ops.hydro:4064
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L172
-			.L181:
-			// @loc modeling_ops.hydro:929
+			goto .L182
+			.L191:
+			// @loc modeling_ops.hydro:4068
 			t0 = mem64[stack + frame.l3]
 			t1 = 24
 			t0 *= t1
@@ -7479,7 +13008,7 @@ make_tube:
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 4096
-				goto .L183
+				goto .L193
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 += 4095
@@ -7489,23 +13018,23 @@ make_tube:
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 &= t1
-			.L183:
+			.L193:
 			mem64[stack + frame.l10] = t0
-			// @loc modeling_ops.hydro:930
+			// @loc modeling_ops.hydro:4069
 			a0 := t0
 			invoke vm.alloc_rw
 			t0 := r0
 			mem64[stack + frame.l11] = t0
-			// @loc modeling_ops.hydro:931
+			// @loc modeling_ops.hydro:4070
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L172
+				goto .L182
 			end
-			// @loc modeling_ops.hydro:936
+			// @loc modeling_ops.hydro:4075
 			t0 = mem64[stack + frame.l11]
 			r_s1 := t0
-			// @loc modeling_ops.hydro:937
+			// @loc modeling_ops.hydro:4076
 			t0 = mem64[stack + frame.l11]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l3]
@@ -7515,7 +13044,7 @@ make_tube:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l13] = t0
-			// @loc modeling_ops.hydro:938
+			// @loc modeling_ops.hydro:4077
 			t0 = mem64[stack + frame.l11]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l3]
@@ -7526,7 +13055,7 @@ make_tube:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s3 := t0
-			// @loc modeling_ops.hydro:939
+			// @loc modeling_ops.hydro:4078
 			t0 = mem64[stack + frame.l11]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l3]
@@ -7538,25 +13067,25 @@ make_tube:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s4 := t0
-			// @loc modeling_ops.hydro:941
+			// @loc modeling_ops.hydro:4080
 			r_s2 = 0
-			// @loc modeling_ops.hydro:942
+			// @loc modeling_ops.hydro:4081
 			t0 = 0
 			mem64[stack + frame.l17] = t0
 			t0 = mem64[stack + frame.l3]
 			mem64[stack + frame.e0] = t0
-			.L184:
+			.L194:
 			t1 = mem64[stack + frame.e0]
 			t0 = mem64[stack + frame.l17]
 			if t0 >=u t1 then
-				goto .L186
+				goto .L196
 			end
-			// @loc modeling_ops.hydro:943
+			// @loc modeling_ops.hydro:4082
 			t0 = mem64[stack + frame.l17]
 			t1 = 3
 			t0 *= t1
 			r_s0 := t0
-			// @loc modeling_ops.hydro:944
+			// @loc modeling_ops.hydro:4083
 			t0 = mem64[stack + frame.l1]
 			t0 = mem64[t0]
 			mem64[stack + frame.e1] = t0
@@ -7576,7 +13105,7 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:945
+			// @loc modeling_ops.hydro:4084
 			t0 = mem64[stack + frame.l1]
 			t0 = mem64[t0]
 			mem64[stack + frame.e1] = t0
@@ -7597,7 +13126,7 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:946
+			// @loc modeling_ops.hydro:4085
 			t0 = mem64[stack + frame.l1]
 			t0 = mem64[t0]
 			mem64[stack + frame.e1] = t0
@@ -7618,7 +13147,7 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:947
+			// @loc modeling_ops.hydro:4086
 			a0 = mem64[stack + frame.l19]
 			invoke f64_to_bits
 			t0 := r0
@@ -7633,9 +13162,9 @@ make_tube:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L189:
+			.L199:
 			if t0 == 0 then
-				goto .L188
+				goto .L198
 			end
 			a0 = mem64[stack + frame.l20]
 			invoke f64_to_bits
@@ -7651,9 +13180,9 @@ make_tube:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L190:
+			.L200:
 			if t0 == 0 then
-				goto .L188
+				goto .L198
 			end
 			a0 = mem64[stack + frame.l21]
 			invoke f64_to_bits
@@ -7669,26 +13198,26 @@ make_tube:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L191:
+			.L201:
 			if t0 ~= 0 then
-				goto .L187
+				goto .L197
 			end
-			.L188:
-			// @loc modeling_ops.hydro:948
+			.L198:
+			// @loc modeling_ops.hydro:4087
 			movi @t0, 18446744073709551614
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc modeling_ops.hydro:933
+			// @loc modeling_ops.hydro:4072
 			a0 = mem64[stack + frame.l11]
 			a1 = mem64[stack + frame.l10]
 			invoke vm.free
 			t0 := r0
 			r0 = mem64[stack + frame.dr0]
-			goto .L172
-			.L187:
-			// @loc modeling_ops.hydro:950
+			goto .L182
+			.L197:
+			// @loc modeling_ops.hydro:4089
 			if r_s2 >u 0 then
-				// @loc modeling_ops.hydro:951
+				// @loc modeling_ops.hydro:4090
 				t0 := r_s2
 				t0:32 -= 1
 				t1 = 24
@@ -7719,7 +13248,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:952
+				// @loc modeling_ops.hydro:4091
 				t0 := r_s2
 				t0:32 -= 1
 				t1 = 24
@@ -7750,7 +13279,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:953
+				// @loc modeling_ops.hydro:4092
 				t0 := r_s2
 				t0:32 -= 1
 				t1 = 24
@@ -7781,7 +13310,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:954
+				// @loc modeling_ops.hydro:4093
 				addr_stack @t1, frame.l22
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -7861,16 +13390,16 @@ make_tube:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.pl .L192
+					b.pl .L202
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jbe .L192
+					jbe .L202
 				end
-				// @loc modeling_ops.hydro:955
-				goto .L185
-				.L192:
+				// @loc modeling_ops.hydro:4094
+				goto .L195
+				.L202:
 			end
-			// @loc modeling_ops.hydro:958
+			// @loc modeling_ops.hydro:4097
 			t0 := r_s2
 			t1 = 24
 			t0 *= t1
@@ -7879,7 +13408,7 @@ make_tube:
 			t1 := t0
 			t0 = mem64[stack + frame.l19]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:959
+			// @loc modeling_ops.hydro:4098
 			t0 := r_s2
 			t1 = 24
 			t0 *= t1
@@ -7889,7 +13418,7 @@ make_tube:
 			t1 := t0
 			t0 = mem64[stack + frame.l20]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:960
+			// @loc modeling_ops.hydro:4099
 			t0 := r_s2
 			t1 = 24
 			t0 *= t1
@@ -7899,23 +13428,23 @@ make_tube:
 			t1 := t0
 			t0 = mem64[stack + frame.l21]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:961
+			// @loc modeling_ops.hydro:4100
 			r_s2:32 += 1
-			.L185:
+			.L195:
 			t0 = mem64[stack + frame.l17]
 			t0:32 += 1
 			mem64[stack + frame.l17] = t0
-			goto .L184
-			.L186:
-			// @loc modeling_ops.hydro:963
+			goto .L194
+			.L196:
+			// @loc modeling_ops.hydro:4102
 			t0 = mem64[stack + frame.l2]
 			if t0 == 0 then
-				goto .L193
+				goto .L203
 			end
 			if r_s2 <u 2 then
-				goto .L193
+				goto .L203
 			end
-			// @loc modeling_ops.hydro:964
+			// @loc modeling_ops.hydro:4103
 			t0 := r_s2
 			t0:32 -= 1
 			t1 = 24
@@ -7965,7 +13494,7 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:965
+			// @loc modeling_ops.hydro:4104
 			t0 := r_s2
 			t0:32 -= 1
 			t1 = 24
@@ -8015,7 +13544,7 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:966
+			// @loc modeling_ops.hydro:4105
 			t0 := r_s2
 			t0:32 -= 1
 			t1 = 24
@@ -8065,7 +13594,7 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:967
+			// @loc modeling_ops.hydro:4106
 			addr_stack @t1, frame.l25
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -8145,57 +13674,57 @@ make_tube:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.pl .L194
+				b.pl .L204
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jbe .L194
+				jbe .L204
 			end
-			// @loc modeling_ops.hydro:968
+			// @loc modeling_ops.hydro:4107
 			r_s2:32 -= 1
-			.L194:
-			.L193:
-			// @loc modeling_ops.hydro:971
+			.L204:
+			.L203:
+			// @loc modeling_ops.hydro:4110
 			t0 = mem64[stack + frame.l2]
 			if t0 == 0 then
-				goto .L195
+				goto .L205
 			end
 			if r_s2 >=u 3 then
-				goto .L195
+				goto .L205
 			end
 			movi @t0, 18446744073709551614
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc modeling_ops.hydro:933
+			// @loc modeling_ops.hydro:4072
 			a0 = mem64[stack + frame.l11]
 			a1 = mem64[stack + frame.l10]
 			invoke vm.free
 			t0 := r0
 			r0 = mem64[stack + frame.dr0]
-			goto .L172
-			.L195:
-			// @loc modeling_ops.hydro:972
+			goto .L182
+			.L205:
+			// @loc modeling_ops.hydro:4111
 			t0 = mem64[stack + frame.l2]
 			if t0 ~= 0 then
-				goto .L196
+				goto .L206
 			end
 			if r_s2 >=u 2 then
-				goto .L196
+				goto .L206
 			end
 			movi @t0, 18446744073709551614
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc modeling_ops.hydro:933
+			// @loc modeling_ops.hydro:4072
 			a0 = mem64[stack + frame.l11]
 			a1 = mem64[stack + frame.l10]
 			invoke vm.free
 			t0 := r0
 			r0 = mem64[stack + frame.dr0]
-			goto .L172
-			.L196:
-			// @loc modeling_ops.hydro:975
+			goto .L182
+			.L206:
+			// @loc modeling_ops.hydro:4114
 			t0 = mem64[stack + frame.l2]
 			if t0 ~= 0 then
-				// @loc modeling_ops.hydro:976
+				// @loc modeling_ops.hydro:4115
 				t0 = 1
 				t1 = 24
 				t0 *= t1
@@ -8244,7 +13773,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:977
+				// @loc modeling_ops.hydro:4116
 				t0 = 1
 				t1 = 24
 				t0 *= t1
@@ -8293,7 +13822,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:978
+				// @loc modeling_ops.hydro:4117
 				t0 = 1
 				t1 = 24
 				t0 *= t1
@@ -8342,7 +13871,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:979
+				// @loc modeling_ops.hydro:4118
 				addr_stack @t1, frame.l28
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -8420,20 +13949,20 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:980
+				// @loc modeling_ops.hydro:4119
 				t0 = 0
 				mem64[stack + frame.l32] = t0
-				// @loc modeling_ops.hydro:981
+				// @loc modeling_ops.hydro:4120
 				t0 = 2
 				r_s0 := t0
 				t0 := r_s2
 				mem64[stack + frame.e0] = t0
-				.L197:
+				.L207:
 				t1 = mem64[stack + frame.e0]
 				if r_s0 >=u t1 then
-					goto .L199
+					goto .L209
 				end
-				// @loc modeling_ops.hydro:982
+				// @loc modeling_ops.hydro:4121
 				t0 := r_s0
 				t1 = 24
 				t0 *= t1
@@ -8482,7 +14011,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:983
+				// @loc modeling_ops.hydro:4122
 				t0 := r_s0
 				t1 = 24
 				t0 *= t1
@@ -8531,7 +14060,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:984
+				// @loc modeling_ops.hydro:4123
 				t0 := r_s0
 				t1 = 24
 				t0 *= t1
@@ -8580,7 +14109,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:985
+				// @loc modeling_ops.hydro:4124
 				addr_stack @t1, frame.l29
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -8641,7 +14170,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:986
+				// @loc modeling_ops.hydro:4125
 				addr_stack @t1, frame.l30
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -8702,7 +14231,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:987
+				// @loc modeling_ops.hydro:4126
 				addr_stack @t1, frame.l28
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -8763,7 +14292,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:988
+				// @loc modeling_ops.hydro:4127
 				addr_stack @t1, frame.l37
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -8841,7 +14370,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:989
+				// @loc modeling_ops.hydro:4128
 				addr_stack @t1, frame.l34
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -8919,7 +14448,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:990
+				// @loc modeling_ops.hydro:4129
 				addr_stack @t1, frame.l40
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -8973,74 +14502,74 @@ make_tube:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.le .L200
+					b.le .L210
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jbe .L200
+					jbe .L210
 				end
-				// @loc modeling_ops.hydro:991
+				// @loc modeling_ops.hydro:4130
 				t0 = 1
 				mem64[stack + frame.l32] = t0
-				// @loc modeling_ops.hydro:992
-				goto .L199
-				.L200:
-				.L198:
+				// @loc modeling_ops.hydro:4131
+				goto .L209
+				.L210:
+				.L208:
 				r_s0:32 += 1
-				goto .L197
-				.L199:
-				// @loc modeling_ops.hydro:995
+				goto .L207
+				.L209:
+				// @loc modeling_ops.hydro:4134
 				t0 = mem64[stack + frame.l32]
 				if t0 ~= 0 then
-					goto .L201
+					goto .L211
 				end
 				movi @t0, 18446744073709551614
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc modeling_ops.hydro:933
+				// @loc modeling_ops.hydro:4072
 				a0 = mem64[stack + frame.l11]
 				a1 = mem64[stack + frame.l10]
 				invoke vm.free
 				t0 := r0
 				r0 = mem64[stack + frame.dr0]
-				goto .L172
-				.L201:
+				goto .L182
+				.L211:
 			end
-			// @loc modeling_ops.hydro:999
+			// @loc modeling_ops.hydro:4138
 			t0 = 0
 			r_s0 := t0
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
-			.L202:
+			.L212:
 			t1 = mem64[stack + frame.e0]
 			if r_s0 >=u t1 then
-				goto .L204
+				goto .L214
 			end
-			// @loc modeling_ops.hydro:1000
-			// @loc modeling_ops.hydro:1001
+			// @loc modeling_ops.hydro:4139
+			// @loc modeling_ops.hydro:4140
 			t0 = mem64[stack + frame.l2]
 			if t0 ~= 0 then
-				// @loc modeling_ops.hydro:1002
+				// @loc modeling_ops.hydro:4141
 				t0 := r_s0
 				t0:32 -= 1
 				mem64[stack + frame.l44] = t0
-				// @loc modeling_ops.hydro:1003
+				// @loc modeling_ops.hydro:4142
 				if r_s0 == 0 then
 					t0 := r_s2
 					t0:32 -= 1
 					mem64[stack + frame.l44] = t0
 				end
-				// @loc modeling_ops.hydro:1004
+				// @loc modeling_ops.hydro:4143
 				t0 := r_s0
 				t0:32 += 1
 				mem64[stack + frame.l45] = t0
-				// @loc modeling_ops.hydro:1005
+				// @loc modeling_ops.hydro:4144
 				if t0 == r_s2 then
 					t0 = 0
 					mem64[stack + frame.l45] = t0
 				end
-				// @loc modeling_ops.hydro:1006
-				// @loc modeling_ops.hydro:1007
-				// @loc modeling_ops.hydro:1008
+				// @loc modeling_ops.hydro:4145
+				// @loc modeling_ops.hydro:4146
+				// @loc modeling_ops.hydro:4147
 				t0 := r_s0
 				t1 = 24
 				t0 *= t1
@@ -9185,8 +14714,8 @@ make_tube:
 				end
 				t1 = mem64[stack + frame.e4]
 				mem64[t1] = t0
-				.L205:
-				// @loc modeling_ops.hydro:1009
+				.L215:
+				// @loc modeling_ops.hydro:4148
 				t0 = mem64[stack + frame.l45]
 				t1 = 24
 				t0 *= t1
@@ -9331,18 +14860,18 @@ make_tube:
 				end
 				t1 = mem64[stack + frame.e4]
 				mem64[t1] = t0
-				.L206:
-				// @loc modeling_ops.hydro:1010
+				.L216:
+				// @loc modeling_ops.hydro:4149
 				addr_stack @t0, frame.l46
 				a0 := t0
 				invoke v3_norm
 				t0 := r0
-				// @loc modeling_ops.hydro:1011
+				// @loc modeling_ops.hydro:4150
 				addr_stack @t0, frame.l47
 				a0 := t0
 				invoke v3_norm
 				t0 := r0
-				// @loc modeling_ops.hydro:1012
+				// @loc modeling_ops.hydro:4151
 				addr_stack @t0, frame.l43
 				mem64[stack + frame.e1] = t0
 				addr_stack @t0, frame.l46
@@ -9376,7 +14905,7 @@ make_tube:
 				end
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:1013
+				// @loc modeling_ops.hydro:4152
 				addr_stack @t0, frame.l43
 				t0 += 8
 				mem64[stack + frame.e1] = t0
@@ -9411,7 +14940,7 @@ make_tube:
 				end
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:1014
+				// @loc modeling_ops.hydro:4153
 				addr_stack @t0, frame.l43
 				t0 += 16
 				mem64[stack + frame.e1] = t0
@@ -9446,7 +14975,7 @@ make_tube:
 				end
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:1015
+				// @loc modeling_ops.hydro:4154
 				addr_stack @t0, frame.l43
 				a0 := t0
 				invoke v3_norm
@@ -9464,12 +14993,12 @@ make_tube:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.pl .L207
+					b.pl .L217
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jbe .L207
+					jbe .L217
 				end
-				// @loc modeling_ops.hydro:1016
+				// @loc modeling_ops.hydro:4155
 				addr_stack @t0, frame.l47
 				addr_stack @t1, frame.l43
 				a0 = mem64[t0]
@@ -9478,11 +15007,11 @@ make_tube:
 				mem64[t1 + 8] = a0
 				a0 = mem64[t0 + 16]
 				mem64[t1 + 16] = a0
-				.L207:
+				.L217:
 			else
-				// @loc modeling_ops.hydro:1019
+				// @loc modeling_ops.hydro:4158
 				if r_s0 == 0 then
-					// @loc modeling_ops.hydro:1020
+					// @loc modeling_ops.hydro:4159
 					t0 = 1
 					t1 = 24
 					t0 *= t1
@@ -9627,18 +15156,18 @@ make_tube:
 					end
 					t1 = mem64[stack + frame.e4]
 					mem64[t1] = t0
-					.L208:
-					// @loc modeling_ops.hydro:1021
+					.L218:
+					// @loc modeling_ops.hydro:4160
 					addr_stack @t0, frame.l43
 					a0 := t0
 					invoke v3_norm
 					t0 := r0
 				else
-					// @loc modeling_ops.hydro:1022
+					// @loc modeling_ops.hydro:4161
 					t0 := r_s0
 					t0:32 += 1
 					if t0 == r_s2 then
-						// @loc modeling_ops.hydro:1023
+						// @loc modeling_ops.hydro:4162
 						t0 := r_s2
 						t0:32 -= 1
 						t1 = 24
@@ -9785,16 +15314,16 @@ make_tube:
 						end
 						t1 = mem64[stack + frame.e4]
 						mem64[t1] = t0
-						.L209:
-						// @loc modeling_ops.hydro:1024
+						.L219:
+						// @loc modeling_ops.hydro:4163
 						addr_stack @t0, frame.l43
 						a0 := t0
 						invoke v3_norm
 						t0 := r0
 					else
-						// @loc modeling_ops.hydro:1026
-						// @loc modeling_ops.hydro:1027
-						// @loc modeling_ops.hydro:1028
+						// @loc modeling_ops.hydro:4165
+						// @loc modeling_ops.hydro:4166
+						// @loc modeling_ops.hydro:4167
 						t0 := r_s0
 						t1 = 24
 						t0 *= t1
@@ -9811,7 +15340,7 @@ make_tube:
 						addr_stack @t0, frame.l48
 						a2 := t0
 						invoke v3_sub
-						// @loc modeling_ops.hydro:1029
+						// @loc modeling_ops.hydro:4168
 						t0 := r_s0
 						t0:32 += 1
 						t1 = 24
@@ -9828,17 +15357,17 @@ make_tube:
 						addr_stack @t0, frame.l49
 						a2 := t0
 						invoke v3_sub
-						// @loc modeling_ops.hydro:1030
+						// @loc modeling_ops.hydro:4169
 						addr_stack @t0, frame.l48
 						a0 := t0
 						invoke v3_norm
 						t0 := r0
-						// @loc modeling_ops.hydro:1031
+						// @loc modeling_ops.hydro:4170
 						addr_stack @t0, frame.l49
 						a0 := t0
 						invoke v3_norm
 						t0 := r0
-						// @loc modeling_ops.hydro:1032
+						// @loc modeling_ops.hydro:4171
 						addr_stack @t0, frame.l43
 						mem64[stack + frame.e1] = t0
 						addr_stack @t0, frame.l48
@@ -9872,7 +15401,7 @@ make_tube:
 						end
 						t1 = mem64[stack + frame.e1]
 						mem64[t1] = t0
-						// @loc modeling_ops.hydro:1033
+						// @loc modeling_ops.hydro:4172
 						addr_stack @t0, frame.l43
 						t0 += 8
 						mem64[stack + frame.e1] = t0
@@ -9907,7 +15436,7 @@ make_tube:
 						end
 						t1 = mem64[stack + frame.e1]
 						mem64[t1] = t0
-						// @loc modeling_ops.hydro:1034
+						// @loc modeling_ops.hydro:4173
 						addr_stack @t0, frame.l43
 						t0 += 16
 						mem64[stack + frame.e1] = t0
@@ -9942,7 +15471,7 @@ make_tube:
 						end
 						t1 = mem64[stack + frame.e1]
 						mem64[t1] = t0
-						// @loc modeling_ops.hydro:1035
+						// @loc modeling_ops.hydro:4174
 						addr_stack @t0, frame.l43
 						a0 := t0
 						invoke v3_norm
@@ -9960,12 +15489,12 @@ make_tube:
 						end
 						if_arch aarch64
 							fcmp d0, d1
-							b.pl .L210
+							b.pl .L220
 						elseif_arch x86
 							ucomisd xmm1, xmm0
-							jbe .L210
+							jbe .L220
 						end
-						// @loc modeling_ops.hydro:1036
+						// @loc modeling_ops.hydro:4175
 						addr_stack @t0, frame.l49
 						addr_stack @t1, frame.l43
 						a0 = mem64[t0]
@@ -9974,11 +15503,11 @@ make_tube:
 						mem64[t1 + 8] = a0
 						a0 = mem64[t0 + 16]
 						mem64[t1 + 16] = a0
-						.L210:
+						.L220:
 					end
 				end
 			end
-			// @loc modeling_ops.hydro:1040
+			// @loc modeling_ops.hydro:4179
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -9993,12 +15522,12 @@ make_tube:
 			mem64[t1 + 8] = a0
 			a0 = mem64[t0 + 16]
 			mem64[t1 + 16] = a0
-			.L203:
+			.L213:
 			r_s0:32 += 1
-			goto .L202
-			.L204:
-			// @loc modeling_ops.hydro:1044
-			// @loc modeling_ops.hydro:1045
+			goto .L212
+			.L214:
+			// @loc modeling_ops.hydro:4183
+			// @loc modeling_ops.hydro:4184
 			t0 = 0
 			t1 = 24
 			t0 *= t1
@@ -10021,50 +15550,50 @@ make_tube:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.pl .L211
+				b.pl .L221
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jbe .L211
+				jbe .L221
 			end
-			// @loc modeling_ops.hydro:1046
+			// @loc modeling_ops.hydro:4185
 			addr_stack @t0, frame.l50
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1047
+			// @loc modeling_ops.hydro:4186
 			addr_stack @t0, frame.l50
 			t0 += 8
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1048
+			// @loc modeling_ops.hydro:4187
 			addr_stack @t0, frame.l50
 			t0 += 16
 			t1 := t0
 			movi @t0, 4607182418800017408
 			mem64[t1] = t0
-			goto .L212
-			.L211:
-			// @loc modeling_ops.hydro:1050
+			goto .L222
+			.L221:
+			// @loc modeling_ops.hydro:4189
 			addr_stack @t0, frame.l50
 			t1 := t0
 			movi @t0, 4607182418800017408
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1051
+			// @loc modeling_ops.hydro:4190
 			addr_stack @t0, frame.l50
 			t0 += 8
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1052
+			// @loc modeling_ops.hydro:4191
 			addr_stack @t0, frame.l50
 			t0 += 16
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			.L212:
-			// @loc modeling_ops.hydro:1054
-			// @loc modeling_ops.hydro:1055
+			.L222:
+			// @loc modeling_ops.hydro:4193
+			// @loc modeling_ops.hydro:4194
 			t0 = 0
 			t1 = 24
 			t0 *= t1
@@ -10076,13 +15605,13 @@ make_tube:
 			addr_stack @t0, frame.l51
 			a2 := t0
 			invoke v3_cross
-			// @loc modeling_ops.hydro:1056
+			// @loc modeling_ops.hydro:4195
 			addr_stack @t0, frame.l51
 			a0 := t0
 			invoke v3_norm
 			t0 := r0
-			// @loc modeling_ops.hydro:1057
-			// @loc modeling_ops.hydro:1058
+			// @loc modeling_ops.hydro:4196
+			// @loc modeling_ops.hydro:4197
 			t0 = 0
 			t1 = 24
 			t0 *= t1
@@ -10094,12 +15623,12 @@ make_tube:
 			addr_stack @t0, frame.l52
 			a2 := t0
 			invoke v3_cross
-			// @loc modeling_ops.hydro:1059
+			// @loc modeling_ops.hydro:4198
 			addr_stack @t0, frame.l52
 			a0 := t0
 			invoke v3_norm
 			t0 := r0
-			// @loc modeling_ops.hydro:1060
+			// @loc modeling_ops.hydro:4199
 			t0 = 0
 			t1 = 24
 			t0 *= t1
@@ -10114,7 +15643,7 @@ make_tube:
 			mem64[t1 + 8] = a0
 			a0 = mem64[t0 + 16]
 			mem64[t1 + 16] = a0
-			// @loc modeling_ops.hydro:1061
+			// @loc modeling_ops.hydro:4200
 			t0 = 0
 			t1 = 24
 			t0 *= t1
@@ -10129,18 +15658,18 @@ make_tube:
 			mem64[t1 + 8] = a0
 			a0 = mem64[t0 + 16]
 			mem64[t1 + 16] = a0
-			// @loc modeling_ops.hydro:1064
+			// @loc modeling_ops.hydro:4203
 			t0 = 1
 			r_s0 := t0
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
-			.L213:
+			.L223:
 			t1 = mem64[stack + frame.e0]
 			if r_s0 >=u t1 then
-				goto .L215
+				goto .L225
 			end
-			// @loc modeling_ops.hydro:1065
-			// @loc modeling_ops.hydro:1066
+			// @loc modeling_ops.hydro:4204
+			// @loc modeling_ops.hydro:4205
 			t0 := r_s0
 			t0:32 -= 1
 			t1 = 24
@@ -10157,7 +15686,7 @@ make_tube:
 			addr_stack @t0, frame.l54
 			a2 := t0
 			invoke v3_cross
-			// @loc modeling_ops.hydro:1067
+			// @loc modeling_ops.hydro:4206
 			addr_stack @t0, frame.l54
 			a0 := t0
 			invoke v3_len
@@ -10173,7 +15702,7 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1068
+			// @loc modeling_ops.hydro:4207
 			t0 := r_s0
 			t0:32 -= 1
 			t1 = 24
@@ -10306,7 +15835,7 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1069
+			// @loc modeling_ops.hydro:4208
 			t0 := r_s0
 			t0:32 -= 1
 			t1 = 24
@@ -10320,8 +15849,8 @@ make_tube:
 			mem64[t1 + 8] = a0
 			a0 = mem64[t0 + 16]
 			mem64[t1 + 16] = a0
-			// @loc modeling_ops.hydro:1070
-			// @loc modeling_ops.hydro:1071
+			// @loc modeling_ops.hydro:4209
+			// @loc modeling_ops.hydro:4210
 			addr_stack @t1, frame.l55
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -10336,12 +15865,12 @@ make_tube:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L216
+				b.le .L226
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L216
+				jbe .L226
 			end
-			// @loc modeling_ops.hydro:1072
+			// @loc modeling_ops.hydro:4211
 			movi @t0, 4607182418800017408
 			if_arch aarch64
 				fmov d0, @t0
@@ -10365,7 +15894,7 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1073
+			// @loc modeling_ops.hydro:4212
 			addr_stack @t0, frame.l54
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[t0]
@@ -10383,7 +15912,7 @@ make_tube:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1074
+			// @loc modeling_ops.hydro:4213
 			addr_stack @t0, frame.l54
 			t0 += 8
 			mem64[stack + frame.e1] = t0
@@ -10402,7 +15931,7 @@ make_tube:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1075
+			// @loc modeling_ops.hydro:4214
 			addr_stack @t0, frame.l54
 			t0 += 16
 			mem64[stack + frame.e1] = t0
@@ -10421,8 +15950,8 @@ make_tube:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1076
-			// @loc modeling_ops.hydro:1077
+			// @loc modeling_ops.hydro:4215
+			// @loc modeling_ops.hydro:4216
 			addr_stack @t0, frame.l54
 			a0 := t0
 			addr_stack @t0, frame.l57
@@ -10430,7 +15959,7 @@ make_tube:
 			addr_stack @t0, frame.l60
 			a2 := t0
 			invoke v3_cross
-			// @loc modeling_ops.hydro:1078
+			// @loc modeling_ops.hydro:4217
 			addr_stack @t0, frame.l54
 			mem64[stack + frame.e1] = t0
 			addr_stack @t0, frame.l57
@@ -10533,7 +16062,7 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1079
+			// @loc modeling_ops.hydro:4218
 			movi @t0, 4607182418800017408
 			if_arch aarch64
 				fmov d0, @t0
@@ -10557,7 +16086,7 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1080
+			// @loc modeling_ops.hydro:4219
 			addr_stack @t0, frame.l58
 			mem64[stack + frame.e1] = t0
 			addr_stack @t0, frame.l57
@@ -10652,7 +16181,7 @@ make_tube:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1081
+			// @loc modeling_ops.hydro:4220
 			addr_stack @t0, frame.l58
 			t0 += 8
 			mem64[stack + frame.e1] = t0
@@ -10748,7 +16277,7 @@ make_tube:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1082
+			// @loc modeling_ops.hydro:4221
 			addr_stack @t0, frame.l58
 			t0 += 16
 			mem64[stack + frame.e1] = t0
@@ -10844,9 +16373,9 @@ make_tube:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			goto .L217
-			.L216:
-			// @loc modeling_ops.hydro:1083
+			goto .L227
+			.L226:
+			// @loc modeling_ops.hydro:4222
 			addr_stack @t1, frame.l56
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -10860,12 +16389,12 @@ make_tube:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.pl .L218
+				b.pl .L228
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jbe .L218
+				jbe .L228
 			end
-			// @loc modeling_ops.hydro:1084
+			// @loc modeling_ops.hydro:4223
 			addr_stack @t0, frame.l58
 			mem64[stack + frame.e1] = t0
 			addr_stack @t0, frame.l57
@@ -10875,7 +16404,7 @@ make_tube:
 			t0 ~= t1
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1085
+			// @loc modeling_ops.hydro:4224
 			addr_stack @t0, frame.l58
 			t0 += 8
 			mem64[stack + frame.e1] = t0
@@ -10886,7 +16415,7 @@ make_tube:
 			t0 ~= t1
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1086
+			// @loc modeling_ops.hydro:4225
 			addr_stack @t0, frame.l58
 			t0 += 16
 			mem64[stack + frame.e1] = t0
@@ -10897,9 +16426,9 @@ make_tube:
 			t0 ~= t1
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			goto .L219
-			.L218:
-			// @loc modeling_ops.hydro:1088
+			goto .L229
+			.L228:
+			// @loc modeling_ops.hydro:4227
 			addr_stack @t0, frame.l57
 			addr_stack @t1, frame.l58
 			a0 = mem64[t0]
@@ -10908,9 +16437,9 @@ make_tube:
 			mem64[t1 + 8] = a0
 			a0 = mem64[t0 + 16]
 			mem64[t1 + 16] = a0
-			.L219:
-			.L217:
-			// @loc modeling_ops.hydro:1091
+			.L229:
+			.L227:
+			// @loc modeling_ops.hydro:4230
 			addr_stack @t0, frame.l58
 			mem64[stack + frame.e1] = t0
 			t0 := r_s0
@@ -11017,7 +16546,7 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1092
+			// @loc modeling_ops.hydro:4231
 			addr_stack @t0, frame.l58
 			mem64[stack + frame.e1] = t0
 			t0 := r_s0
@@ -11064,7 +16593,7 @@ make_tube:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1093
+			// @loc modeling_ops.hydro:4232
 			addr_stack @t0, frame.l58
 			t0 += 8
 			mem64[stack + frame.e1] = t0
@@ -11112,7 +16641,7 @@ make_tube:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1094
+			// @loc modeling_ops.hydro:4233
 			addr_stack @t0, frame.l58
 			t0 += 16
 			mem64[stack + frame.e1] = t0
@@ -11160,13 +16689,13 @@ make_tube:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1095
+			// @loc modeling_ops.hydro:4234
 			addr_stack @t0, frame.l58
 			a0 := t0
 			invoke v3_norm
 			t0 := r0
-			// @loc modeling_ops.hydro:1096
-			// @loc modeling_ops.hydro:1097
+			// @loc modeling_ops.hydro:4235
+			// @loc modeling_ops.hydro:4236
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -11178,12 +16707,12 @@ make_tube:
 			addr_stack @t0, frame.l64
 			a2 := t0
 			invoke v3_cross
-			// @loc modeling_ops.hydro:1098
+			// @loc modeling_ops.hydro:4237
 			addr_stack @t0, frame.l64
 			a0 := t0
 			invoke v3_norm
 			t0 := r0
-			// @loc modeling_ops.hydro:1099
+			// @loc modeling_ops.hydro:4238
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -11198,7 +16727,7 @@ make_tube:
 			mem64[t1 + 8] = a0
 			a0 = mem64[t0 + 16]
 			mem64[t1 + 16] = a0
-			// @loc modeling_ops.hydro:1100
+			// @loc modeling_ops.hydro:4239
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -11213,15 +16742,15 @@ make_tube:
 			mem64[t1 + 8] = a0
 			a0 = mem64[t0 + 16]
 			mem64[t1 + 16] = a0
-			.L214:
+			.L224:
 			r_s0:32 += 1
-			goto .L213
-			.L215:
-			// @loc modeling_ops.hydro:1104
+			goto .L223
+			.L225:
+			// @loc modeling_ops.hydro:4243
 			t0 = mem64[stack + frame.l2]
 			if t0 ~= 0 then
-				// @loc modeling_ops.hydro:1105
-				// @loc modeling_ops.hydro:1106
+				// @loc modeling_ops.hydro:4244
+				// @loc modeling_ops.hydro:4245
 				t0 := r_s2
 				t0:32 -= 1
 				t1 = 24
@@ -11238,7 +16767,7 @@ make_tube:
 				addr_stack @t0, frame.l65
 				a2 := t0
 				invoke v3_cross
-				// @loc modeling_ops.hydro:1107
+				// @loc modeling_ops.hydro:4246
 				addr_stack @t0, frame.l65
 				a0 := t0
 				invoke v3_len
@@ -11254,7 +16783,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:1108
+				// @loc modeling_ops.hydro:4247
 				t0 := r_s2
 				t0:32 -= 1
 				t1 = 24
@@ -11387,7 +16916,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:1109
+				// @loc modeling_ops.hydro:4248
 				t0 := r_s2
 				t0:32 -= 1
 				t1 = 24
@@ -11401,8 +16930,8 @@ make_tube:
 				mem64[t1 + 8] = a0
 				a0 = mem64[t0 + 16]
 				mem64[t1 + 16] = a0
-				// @loc modeling_ops.hydro:1110
-				// @loc modeling_ops.hydro:1111
+				// @loc modeling_ops.hydro:4249
+				// @loc modeling_ops.hydro:4250
 				addr_stack @t1, frame.l66
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -11417,12 +16946,12 @@ make_tube:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.le .L220
+					b.le .L230
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jbe .L220
+					jbe .L230
 				end
-				// @loc modeling_ops.hydro:1112
+				// @loc modeling_ops.hydro:4251
 				movi @t0, 4607182418800017408
 				if_arch aarch64
 					fmov d0, @t0
@@ -11446,7 +16975,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:1113
+				// @loc modeling_ops.hydro:4252
 				addr_stack @t0, frame.l65
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[t0]
@@ -11464,7 +16993,7 @@ make_tube:
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:1114
+				// @loc modeling_ops.hydro:4253
 				addr_stack @t0, frame.l65
 				t0 += 8
 				mem64[stack + frame.e0] = t0
@@ -11483,7 +17012,7 @@ make_tube:
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:1115
+				// @loc modeling_ops.hydro:4254
 				addr_stack @t0, frame.l65
 				t0 += 16
 				mem64[stack + frame.e0] = t0
@@ -11502,8 +17031,8 @@ make_tube:
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:1116
-				// @loc modeling_ops.hydro:1117
+				// @loc modeling_ops.hydro:4255
+				// @loc modeling_ops.hydro:4256
 				addr_stack @t0, frame.l65
 				a0 := t0
 				addr_stack @t0, frame.l68
@@ -11511,7 +17040,7 @@ make_tube:
 				addr_stack @t0, frame.l71
 				a2 := t0
 				invoke v3_cross
-				// @loc modeling_ops.hydro:1118
+				// @loc modeling_ops.hydro:4257
 				addr_stack @t0, frame.l65
 				mem64[stack + frame.e0] = t0
 				addr_stack @t0, frame.l68
@@ -11614,7 +17143,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:1119
+				// @loc modeling_ops.hydro:4258
 				movi @t0, 4607182418800017408
 				if_arch aarch64
 					fmov d0, @t0
@@ -11638,7 +17167,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:1120
+				// @loc modeling_ops.hydro:4259
 				addr_stack @t0, frame.l69
 				mem64[stack + frame.e0] = t0
 				addr_stack @t0, frame.l68
@@ -11733,7 +17262,7 @@ make_tube:
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:1121
+				// @loc modeling_ops.hydro:4260
 				addr_stack @t0, frame.l69
 				t0 += 8
 				mem64[stack + frame.e0] = t0
@@ -11829,7 +17358,7 @@ make_tube:
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:1122
+				// @loc modeling_ops.hydro:4261
 				addr_stack @t0, frame.l69
 				t0 += 16
 				mem64[stack + frame.e0] = t0
@@ -11925,9 +17454,9 @@ make_tube:
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				goto .L221
-				.L220:
-				// @loc modeling_ops.hydro:1124
+				goto .L231
+				.L230:
+				// @loc modeling_ops.hydro:4263
 				addr_stack @t0, frame.l68
 				addr_stack @t1, frame.l69
 				a0 = mem64[t0]
@@ -11936,8 +17465,8 @@ make_tube:
 				mem64[t1 + 8] = a0
 				a0 = mem64[t0 + 16]
 				mem64[t1 + 16] = a0
-				.L221:
-				// @loc modeling_ops.hydro:1126
+				.L231:
+				// @loc modeling_ops.hydro:4265
 				addr_stack @t0, frame.l69
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -12164,7 +17693,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:1127
+				// @loc modeling_ops.hydro:4266
 				a0 = mem64[stack + frame.l74]
 				invoke f64_abs
 				t0 := r0
@@ -12181,22 +17710,22 @@ make_tube:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.le .L222
+					b.le .L232
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jbe .L222
+					jbe .L232
 				end
-				// @loc modeling_ops.hydro:1128
+				// @loc modeling_ops.hydro:4267
 				t0 = 1
 				r_s0 := t0
 				t0 := r_s2
 				mem64[stack + frame.e0] = t0
-				.L223:
+				.L233:
 				t1 = mem64[stack + frame.e0]
 				if r_s0 >=u t1 then
-					goto .L225
+					goto .L235
 				end
-				// @loc modeling_ops.hydro:1129
+				// @loc modeling_ops.hydro:4268
 				addr_stack @t1, frame.l74
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -12284,7 +17813,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:1130
+				// @loc modeling_ops.hydro:4269
 				a0 = mem64[stack + frame.l76]
 				invoke f64_cos
 				t0 := r0
@@ -12299,7 +17828,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:1131
+				// @loc modeling_ops.hydro:4270
 				a0 = mem64[stack + frame.l76]
 				invoke f64_sin
 				t0 := r0
@@ -12314,7 +17843,7 @@ make_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:1132
+				// @loc modeling_ops.hydro:4271
 				t0 := r_s0
 				t1 = 24
 				t0 *= t1
@@ -12327,7 +17856,7 @@ make_tube:
 				mem64[t1 + 8] = a0
 				a0 = mem64[t0 + 16]
 				mem64[t1 + 16] = a0
-				// @loc modeling_ops.hydro:1133
+				// @loc modeling_ops.hydro:4272
 				t0 := r_s0
 				t1 = 24
 				t0 *= t1
@@ -12340,7 +17869,7 @@ make_tube:
 				mem64[t1 + 8] = a0
 				a0 = mem64[t0 + 16]
 				mem64[t1 + 16] = a0
-				// @loc modeling_ops.hydro:1134
+				// @loc modeling_ops.hydro:4273
 				t0 := r_s0
 				t1 = 24
 				t0 *= t1
@@ -12400,7 +17929,7 @@ make_tube:
 				end
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:1135
+				// @loc modeling_ops.hydro:4274
 				t0 := r_s0
 				t1 = 24
 				t0 *= t1
@@ -12461,7 +17990,7 @@ make_tube:
 				end
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:1136
+				// @loc modeling_ops.hydro:4275
 				t0 := r_s0
 				t1 = 24
 				t0 *= t1
@@ -12522,7 +18051,7 @@ make_tube:
 				end
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:1137
+				// @loc modeling_ops.hydro:4276
 				t0 := r_s0
 				t1 = 24
 				t0 *= t1
@@ -12589,7 +18118,7 @@ make_tube:
 				end
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:1138
+				// @loc modeling_ops.hydro:4277
 				t0 := r_s0
 				t1 = 24
 				t0 *= t1
@@ -12657,7 +18186,7 @@ make_tube:
 				end
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:1139
+				// @loc modeling_ops.hydro:4278
 				t0 := r_s0
 				t1 = 24
 				t0 *= t1
@@ -12725,42 +18254,42 @@ make_tube:
 				end
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				.L224:
+				.L234:
 				r_s0:32 += 1
-				goto .L223
-				.L225:
-				.L222:
+				goto .L233
+				.L235:
+				.L232:
 			end
-			// @loc modeling_ops.hydro:1144
+			// @loc modeling_ops.hydro:4283
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 12]
 			mem64[stack + frame.l81] = t0
-			// @loc modeling_ops.hydro:1145
+			// @loc modeling_ops.hydro:4284
 			t0 := r_s2
 			mem64[stack + frame.l82] = t0
-			// @loc modeling_ops.hydro:1146
+			// @loc modeling_ops.hydro:4285
 			t0 := r_s2
 			t0:32 -= 1
 			mem64[stack + frame.l83] = t0
-			// @loc modeling_ops.hydro:1147
+			// @loc modeling_ops.hydro:4286
 			r_s0 = 2
-			// @loc modeling_ops.hydro:1148
+			// @loc modeling_ops.hydro:4287
 			t0 = mem64[stack + frame.l81]
 			t0 <<= 1
 			mem64[stack + frame.l85] = t0
-			// @loc modeling_ops.hydro:1149
+			// @loc modeling_ops.hydro:4288
 			t0 = mem64[stack + frame.l2]
 			if t0 ~= 0 then
-				// @loc modeling_ops.hydro:1150
+				// @loc modeling_ops.hydro:4289
 				t0 := r_s2
 				mem64[stack + frame.l83] = t0
-				// @loc modeling_ops.hydro:1151
+				// @loc modeling_ops.hydro:4290
 				r_s0 = 0
-				// @loc modeling_ops.hydro:1152
+				// @loc modeling_ops.hydro:4291
 				t0 = 0
 				mem64[stack + frame.l85] = t0
 			end
-			// @loc modeling_ops.hydro:1154
+			// @loc modeling_ops.hydro:4293
 			t0 = mem64[stack + frame.l82]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l81]
@@ -12769,7 +18298,7 @@ make_tube:
 			t0 *= t1
 			t0 += r_s0
 			r_s0 := t0
-			// @loc modeling_ops.hydro:1155
+			// @loc modeling_ops.hydro:4294
 			t0 = mem64[stack + frame.l83]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l81]
@@ -12780,70 +18309,70 @@ make_tube:
 			t1 = mem64[stack + frame.l85]
 			t0 += t1
 			mem64[stack + frame.l87] = t0
-			// @loc modeling_ops.hydro:1156
+			// @loc modeling_ops.hydro:4295
 			movi @t0, 4294967295
 			if r_s0 >u t0 then
-				goto .L227
+				goto .L237
 			end
 			t0 = mem64[stack + frame.l87]
 			movi @t1, 4294967295
 			if t0 <=u t1 then
-				goto .L226
+				goto .L236
 			end
-			.L227:
-			// @loc modeling_ops.hydro:1157
+			.L237:
+			// @loc modeling_ops.hydro:4296
 			movi @t0, 18446744073709551614
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc modeling_ops.hydro:933
+			// @loc modeling_ops.hydro:4072
 			a0 = mem64[stack + frame.l11]
 			a1 = mem64[stack + frame.l10]
 			invoke vm.free
 			t0 := r0
 			r0 = mem64[stack + frame.dr0]
-			goto .L172
-			.L226:
-			// @loc modeling_ops.hydro:1159
+			goto .L182
+			.L236:
+			// @loc modeling_ops.hydro:4298
 			t0:32 := r_s0:32
 			r_s0 := t0
-			// @loc modeling_ops.hydro:1160
+			// @loc modeling_ops.hydro:4299
 			t0 = mem64[stack + frame.l87]
 			t0:32 := t0:32
 			mem64[stack + frame.l89] = t0
-			// @loc modeling_ops.hydro:1162
+			// @loc modeling_ops.hydro:4301
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.l90] = t0
-			// @loc modeling_ops.hydro:1163
+			// @loc modeling_ops.hydro:4302
 			a0 := t0
 			a1 := r_s0
 			a2 = mem64[stack + frame.l89]
 			invoke mesh_init
 			t0 := r0
 			mem64[stack + frame.l91] = t0
-			// @loc modeling_ops.hydro:1164
+			// @loc modeling_ops.hydro:4303
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.l91]
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc modeling_ops.hydro:933
+				// @loc modeling_ops.hydro:4072
 				a0 = mem64[stack + frame.l11]
 				a1 = mem64[stack + frame.l10]
 				invoke vm.free
 				t0 := r0
 				r0 = mem64[stack + frame.dr0]
-				goto .L172
+				goto .L182
 			end
-			// @loc modeling_ops.hydro:1167
+			// @loc modeling_ops.hydro:4306
 			t0 = 0
 			r_s0 := t0
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
-			.L228:
+			.L238:
 			t1 = mem64[stack + frame.e0]
 			if r_s0 >=u t1 then
-				goto .L230
+				goto .L240
 			end
-			// @loc modeling_ops.hydro:1168
+			// @loc modeling_ops.hydro:4307
 			movi @t0, 4607182418800017408
 			if_arch aarch64
 				fmov d0, @t0
@@ -12856,32 +18385,32 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1169
+			// @loc modeling_ops.hydro:4308
 			t0 = mem64[stack + frame.l2]
 			if t0 ~= 0 then
-				goto .L232
+				goto .L242
 			end
 			if r_s0 <=u 0 then
-				goto .L231
+				goto .L241
 			end
 			t0 := r_s0
 			t0:32 += 1
 			if t0 >=u r_s2 then
-				goto .L231
+				goto .L241
 			end
-			.L232:
-			// @loc modeling_ops.hydro:1170
+			.L242:
+			// @loc modeling_ops.hydro:4309
 			t0 := r_s0
 			t0:32 -= 1
 			mem64[stack + frame.l94] = t0
-			// @loc modeling_ops.hydro:1171
+			// @loc modeling_ops.hydro:4310
 			if r_s0 == 0 then
 				t0 := r_s2
 				t0:32 -= 1
 				mem64[stack + frame.l94] = t0
 			end
-			// @loc modeling_ops.hydro:1172
-			// @loc modeling_ops.hydro:1173
+			// @loc modeling_ops.hydro:4311
+			// @loc modeling_ops.hydro:4312
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -12897,12 +18426,12 @@ make_tube:
 			addr_stack @t0, frame.l95
 			a2 := t0
 			invoke v3_sub
-			// @loc modeling_ops.hydro:1174
+			// @loc modeling_ops.hydro:4313
 			addr_stack @t0, frame.l95
 			a0 := t0
 			invoke v3_norm
 			t0 := r0
-			// @loc modeling_ops.hydro:1175
+			// @loc modeling_ops.hydro:4314
 			addr_stack @t0, frame.l95
 			mem64[stack + frame.e1] = t0
 			t0 := r_s0
@@ -13027,7 +18556,7 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1176
+			// @loc modeling_ops.hydro:4315
 			movi @t0, 4607182418800017408
 			if_arch aarch64
 				fmov d0, @t0
@@ -13051,8 +18580,8 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			.L231:
-			// @loc modeling_ops.hydro:1178
+			.L241:
+			// @loc modeling_ops.hydro:4317
 			t0 = mem64[stack + frame.l1]
 			t0 = mem64[t0 + 24]
 			if_arch aarch64
@@ -13077,18 +18606,18 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1179
+			// @loc modeling_ops.hydro:4318
 			t0 = 0
 			mem64[stack + frame.l98] = t0
 			t0 = mem64[stack + frame.l81]
 			mem64[stack + frame.e1] = t0
-			.L233:
+			.L243:
 			t1 = mem64[stack + frame.e1]
 			t0 = mem64[stack + frame.l98]
 			if t0 >=u t1 then
-				goto .L235
+				goto .L245
 			end
-			// @loc modeling_ops.hydro:1180
+			// @loc modeling_ops.hydro:4319
 			t0 = mem64[stack + frame.l98]
 			if_arch aarch64
 				scvtf d0, @t0
@@ -13152,7 +18681,7 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1181
+			// @loc modeling_ops.hydro:4320
 			a0 = mem64[stack + frame.l99]
 			invoke f64_cos
 			t0 := r0
@@ -13178,7 +18707,7 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1182
+			// @loc modeling_ops.hydro:4321
 			a0 = mem64[stack + frame.l99]
 			invoke f64_sin
 			t0 := r0
@@ -13204,7 +18733,7 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1183
+			// @loc modeling_ops.hydro:4322
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -13286,7 +18815,7 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1184
+			// @loc modeling_ops.hydro:4323
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -13368,7 +18897,7 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1185
+			// @loc modeling_ops.hydro:4324
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -13450,88 +18979,88 @@ make_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1186
+			// @loc modeling_ops.hydro:4325
 			a0 = mem64[stack + frame.l90]
 			a1 = mem64[stack + frame.l102]
 			a2 = mem64[stack + frame.l103]
 			a3 = mem64[stack + frame.l104]
 			invoke mesh_add_vert
 			t0 := r0
-			.L234:
+			.L244:
 			t0 = mem64[stack + frame.l98]
 			t0:32 += 1
 			mem64[stack + frame.l98] = t0
-			goto .L233
-			.L235:
-			.L229:
+			goto .L243
+			.L245:
+			.L239:
 			r_s0:32 += 1
-			goto .L228
-			.L230:
-			// @loc modeling_ops.hydro:1191
+			goto .L238
+			.L240:
+			// @loc modeling_ops.hydro:4330
 			t0 = 0
 			mem64[stack + frame.l105] = t0
 			t0 = mem64[stack + frame.l83]
 			mem64[stack + frame.e0] = t0
-			.L236:
+			.L246:
 			t1 = mem64[stack + frame.e0]
 			t0 = mem64[stack + frame.l105]
 			if t0 >=u t1 then
-				goto .L238
+				goto .L248
 			end
-			// @loc modeling_ops.hydro:1192
+			// @loc modeling_ops.hydro:4331
 			t0 = mem64[stack + frame.l105]
 			t1 = mem64[stack + frame.l81]
 			t0:32 *= t1:32
 			mem64[stack + frame.l106] = t0
-			// @loc modeling_ops.hydro:1193
+			// @loc modeling_ops.hydro:4332
 			t0 = mem64[stack + frame.l105]
 			t0:32 += 1
 			r_s0 := t0
-			// @loc modeling_ops.hydro:1194
+			// @loc modeling_ops.hydro:4333
 			if r_s0 == r_s2 then
 				r_s0 = 0
 			end
-			// @loc modeling_ops.hydro:1195
+			// @loc modeling_ops.hydro:4334
 			t0 := r_s0
 			t1 = mem64[stack + frame.l81]
 			t0:32 *= t1:32
 			mem64[stack + frame.l108] = t0
-			// @loc modeling_ops.hydro:1196
+			// @loc modeling_ops.hydro:4335
 			t0 = 0
 			r_s0 := t0
 			t0 = mem64[stack + frame.l81]
 			mem64[stack + frame.e1] = t0
-			.L239:
+			.L249:
 			t1 = mem64[stack + frame.e1]
 			if r_s0 >=u t1 then
-				goto .L241
+				goto .L251
 			end
-			// @loc modeling_ops.hydro:1197
+			// @loc modeling_ops.hydro:4336
 			t0 := r_s0
 			t0:32 += 1
 			r_s3 := t0
-			// @loc modeling_ops.hydro:1198
+			// @loc modeling_ops.hydro:4337
 			t0 = mem64[stack + frame.l81]
 			if r_s3 == t0 then
 				r_s3 = 0
 			end
-			// @loc modeling_ops.hydro:1199
+			// @loc modeling_ops.hydro:4338
 			t0 = mem64[stack + frame.l106]
 			t0:32 += r_s0:32
 			r_s4 := t0
-			// @loc modeling_ops.hydro:1200
+			// @loc modeling_ops.hydro:4339
 			t0 = mem64[stack + frame.l106]
 			t0:32 += r_s3:32
 			mem64[stack + frame.l112] = t0
-			// @loc modeling_ops.hydro:1201
+			// @loc modeling_ops.hydro:4340
 			t0 = mem64[stack + frame.l108]
 			t0:32 += r_s0:32
 			mem64[stack + frame.l113] = t0
-			// @loc modeling_ops.hydro:1202
+			// @loc modeling_ops.hydro:4341
 			t0 = mem64[stack + frame.l108]
 			t0:32 += r_s3:32
 			r_s3 := t0
-			// @loc modeling_ops.hydro:1203
+			// @loc modeling_ops.hydro:4342
 			a0 = mem64[stack + frame.l90]
 			a1 := r_s4
 			a2 = mem64[stack + frame.l112]
@@ -13546,7 +19075,7 @@ make_tube:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:1204
+			// @loc modeling_ops.hydro:4343
 			a0 = mem64[stack + frame.l90]
 			a1 := r_s4
 			a2 := r_s3
@@ -13561,22 +19090,22 @@ make_tube:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			.L240:
+			.L250:
 			r_s0:32 += 1
-			goto .L239
-			.L241:
-			.L237:
+			goto .L249
+			.L251:
+			.L247:
 			t0 = mem64[stack + frame.l105]
 			t0:32 += 1
 			mem64[stack + frame.l105] = t0
-			goto .L236
-			.L238:
-			// @loc modeling_ops.hydro:1209
+			goto .L246
+			.L248:
+			// @loc modeling_ops.hydro:4348
 			t0 = mem64[stack + frame.l2]
 			if t0 ~= 0 then
-				goto .L242
+				goto .L252
 			end
-			// @loc modeling_ops.hydro:1210
+			// @loc modeling_ops.hydro:4349
 			a0 = mem64[stack + frame.l90]
 			t0 = 0
 			t1 = 24
@@ -13603,7 +19132,7 @@ make_tube:
 			t0 := r0
 			t0:32 := t0:32
 			r_s3 := t0
-			// @loc modeling_ops.hydro:1211
+			// @loc modeling_ops.hydro:4350
 			a0 = mem64[stack + frame.l90]
 			t0 := r_s2
 			t0:32 -= 1
@@ -13633,32 +19162,32 @@ make_tube:
 			t0 := r0
 			t0:32 := t0:32
 			r_s4 := t0
-			// @loc modeling_ops.hydro:1212
+			// @loc modeling_ops.hydro:4351
 			t0 := r_s2
 			t0:32 -= 1
 			t1 = mem64[stack + frame.l81]
 			t0:32 *= t1:32
 			r_s2 := t0
-			// @loc modeling_ops.hydro:1213
+			// @loc modeling_ops.hydro:4352
 			t0 = 0
 			r_s0 := t0
 			t0 = mem64[stack + frame.l81]
 			mem64[stack + frame.e0] = t0
-			.L243:
+			.L253:
 			t1 = mem64[stack + frame.e0]
 			if r_s0 >=u t1 then
-				goto .L245
+				goto .L255
 			end
-			// @loc modeling_ops.hydro:1214
+			// @loc modeling_ops.hydro:4353
 			t0 := r_s0
 			t0:32 += 1
 			r_s1 := t0
-			// @loc modeling_ops.hydro:1215
+			// @loc modeling_ops.hydro:4354
 			t0 = mem64[stack + frame.l81]
 			if r_s1 == t0 then
 				r_s1 = 0
 			end
-			// @loc modeling_ops.hydro:1216
+			// @loc modeling_ops.hydro:4355
 			a0 = mem64[stack + frame.l90]
 			a1 := r_s3
 			a2 := r_s1
@@ -13673,7 +19202,7 @@ make_tube:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:1217
+			// @loc modeling_ops.hydro:4356
 			a0 = mem64[stack + frame.l90]
 			a1 := r_s4
 			t0 := r_s2
@@ -13692,49 +19221,49 @@ make_tube:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			.L244:
+			.L254:
 			r_s0:32 += 1
-			goto .L243
-			.L245:
-			.L242:
-			// @loc modeling_ops.hydro:1221
+			goto .L253
+			.L255:
+			.L252:
+			// @loc modeling_ops.hydro:4360
 			r0 = 0
 			mem64[stack + frame.dr0] = r0
-			// @loc modeling_ops.hydro:933
+			// @loc modeling_ops.hydro:4072
 			a0 = mem64[stack + frame.l11]
 			a1 = mem64[stack + frame.l10]
 			invoke vm.free
 			t0 := r0
 			r0 = mem64[stack + frame.dr0]
-			goto .L172
+			goto .L182
 			a0 = mem64[stack + frame.l11]
 			a1 = mem64[stack + frame.l10]
 			invoke vm.free
 			t0 := r0
-			.L172:
+			.L182:
 		end
 		ret
 	end
 
-// @hydro-local make_arc_tube out_mesh *u8 modeling_ops.hydro 1224 0 0 56 8 3
-// @hydro-local make_arc_tube desc const*ArcTubeDesc modeling_ops.hydro 1224 1 0 0 8 7
-// @hydro-local make_arc_tube span_deg f64 modeling_ops.hydro 1241 0 0 64 8 2
-// @hydro-local make_arc_tube is_full bool modeling_ops.hydro 1243 1 4 0 1 6
-// @hydro-local make_arc_tube pt_count64 u64 modeling_ops.hydro 1253 1 1 0 8 6
-// @hydro-local make_arc_tube segs64 u64 modeling_ops.hydro 1256 1 3 0 8 6
-// @hydro-local make_arc_tube check_v64 u64 modeling_ops.hydro 1257 1 2 0 8 6
-// @hydro-local make_arc_tube check_t64 u64 modeling_ops.hydro 1261 1 3 0 8 6
-// @hydro-local make_arc_tube pt_count u32 modeling_ops.hydro 1263 0 0 72 4 2
-// @hydro-local make_arc_tube pts_sz usize modeling_ops.hydro 1265 0 0 80 8 2
-// @hydro-local make_arc_tube pts_p *u8 modeling_ops.hydro 1266 0 0 88 8 2
-// @hydro-local make_arc_tube pts *f64 modeling_ops.hydro 1271 1 3 0 8 6
-// @hydro-local make_arc_tube deg2rad f64 modeling_ops.hydro 1273 0 0 96 8 2
-// @hydro-local make_arc_tube denom f64 modeling_ops.hydro 1274 0 0 104 8 2
-// @hydro-local make_arc_tube i u32 modeling_ops.hydro 1275 1 1 0 4 4
-// @hydro-local make_arc_tube ang f64 modeling_ops.hydro 1276 0 0 112 8 2
-// @hydro-local make_arc_tube idx3 usize modeling_ops.hydro 1277 1 2 0 8 6
-// @hydro-local make_arc_tube td TubeDesc modeling_ops.hydro 1283 0 0 120 32 2
-// @loc modeling_ops.hydro:1224
+// @hydro-local make_arc_tube out_mesh *u8 modeling_ops.hydro 4363 0 0 56 8 3
+// @hydro-local make_arc_tube desc const*ArcTubeDesc modeling_ops.hydro 4363 1 0 0 8 7
+// @hydro-local make_arc_tube span_deg f64 modeling_ops.hydro 4380 0 0 64 8 2
+// @hydro-local make_arc_tube is_full bool modeling_ops.hydro 4382 1 4 0 1 6
+// @hydro-local make_arc_tube pt_count64 u64 modeling_ops.hydro 4392 1 1 0 8 6
+// @hydro-local make_arc_tube segs64 u64 modeling_ops.hydro 4395 1 3 0 8 6
+// @hydro-local make_arc_tube check_v64 u64 modeling_ops.hydro 4396 1 2 0 8 6
+// @hydro-local make_arc_tube check_t64 u64 modeling_ops.hydro 4400 1 3 0 8 6
+// @hydro-local make_arc_tube pt_count u32 modeling_ops.hydro 4402 0 0 72 4 2
+// @hydro-local make_arc_tube pts_sz usize modeling_ops.hydro 4404 0 0 80 8 2
+// @hydro-local make_arc_tube pts_p *u8 modeling_ops.hydro 4405 0 0 88 8 2
+// @hydro-local make_arc_tube pts *f64 modeling_ops.hydro 4410 1 3 0 8 6
+// @hydro-local make_arc_tube deg2rad f64 modeling_ops.hydro 4412 0 0 96 8 2
+// @hydro-local make_arc_tube denom f64 modeling_ops.hydro 4413 0 0 104 8 2
+// @hydro-local make_arc_tube i u32 modeling_ops.hydro 4414 1 1 0 4 4
+// @hydro-local make_arc_tube ang f64 modeling_ops.hydro 4415 0 0 112 8 2
+// @hydro-local make_arc_tube idx3 usize modeling_ops.hydro 4416 1 2 0 8 6
+// @hydro-local make_arc_tube td TubeDesc modeling_ops.hydro 4422 0 0 120 32 2
+// @loc modeling_ops.hydro:4363
 align 4
 make_arc_tube:
 	do
@@ -13745,33 +19274,33 @@ make_arc_tube:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, dr0: u64, dr1: u64, l0: u64, l2: u64, l8: u64, l9: u64, l10: u64, l12: u64, l13: u64, l15: u64, l17: u8[32]), align 16
 			mem64[stack + frame.l0] = a0
 			r_s0 := a1
-			// @loc modeling_ops.hydro:1225
+			// @loc modeling_ops.hydro:4364
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
-				goto .L248
+				goto .L258
 			end
 			t0 := r_s0
 			if t0 ~= 0 then
-				goto .L247
+				goto .L257
 			end
-			.L248:
-			// @loc modeling_ops.hydro:1226
+			.L258:
+			// @loc modeling_ops.hydro:4365
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L246
-			.L247:
-			// @loc modeling_ops.hydro:1228
+			goto .L256
+			.L257:
+			// @loc modeling_ops.hydro:4367
 			t0 = mem64[r_s0 + 24]
 			mem64[stack + frame.e0] = t0
 			a0 := t0
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L252
+				goto .L262
 			end
 			t0 = 0
-			goto .L251
-			.L252:
+			goto .L261
+			.L262:
 			t0 = mem64[stack + frame.e0]
 			t1 = 0
 			if_arch aarch64
@@ -13786,9 +19315,9 @@ make_arc_tube:
 				seta r10b
 				movzx @t0:32, r10b
 			end
-			.L251:
+			.L261:
 			if t0 == 0 then
-				goto .L250
+				goto .L260
 			end
 			t0 = mem64[r_s0 + 32]
 			mem64[stack + frame.e0] = t0
@@ -13796,11 +19325,11 @@ make_arc_tube:
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L254
+				goto .L264
 			end
 			t0 = 0
-			goto .L253
-			.L254:
+			goto .L263
+			.L264:
 			t0 = mem64[stack + frame.e0]
 			t1 = 0
 			if_arch aarch64
@@ -13815,9 +19344,9 @@ make_arc_tube:
 				seta r10b
 				movzx @t0:32, r10b
 			end
-			.L253:
+			.L263:
 			if t0 == 0 then
-				goto .L250
+				goto .L260
 			end
 			t0 = mem64[r_s0 + 56]
 			mem64[stack + frame.e0] = t0
@@ -13825,11 +19354,11 @@ make_arc_tube:
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L256
+				goto .L266
 			end
 			t0 = 0
-			goto .L255
-			.L256:
+			goto .L265
+			.L266:
 			t0 = mem64[stack + frame.e0]
 			t1 = 0
 			if_arch aarch64
@@ -13844,17 +19373,17 @@ make_arc_tube:
 				seta r10b
 				movzx @t0:32, r10b
 			end
-			.L255:
+			.L265:
 			if t0 ~= 0 then
-				goto .L249
+				goto .L259
 			end
-			.L250:
-			// @loc modeling_ops.hydro:1229
+			.L260:
+			// @loc modeling_ops.hydro:4368
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L246
-			.L249:
-			// @loc modeling_ops.hydro:1231
+			goto .L256
+			.L259:
+			// @loc modeling_ops.hydro:4370
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			a0 := t0
@@ -13871,9 +19400,9 @@ make_arc_tube:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L259:
+			.L269:
 			if t0 == 0 then
-				goto .L258
+				goto .L268
 			end
 			t0 = mem64[r_s0 + 8]
 			mem64[stack + frame.e0] = t0
@@ -13891,9 +19420,9 @@ make_arc_tube:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L260:
+			.L270:
 			if t0 == 0 then
-				goto .L258
+				goto .L268
 			end
 			t0 = mem64[r_s0 + 16]
 			mem64[stack + frame.e0] = t0
@@ -13911,17 +19440,17 @@ make_arc_tube:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L261:
+			.L271:
 			if t0 ~= 0 then
-				goto .L257
+				goto .L267
 			end
-			.L258:
-			// @loc modeling_ops.hydro:1232
+			.L268:
+			// @loc modeling_ops.hydro:4371
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L246
-			.L257:
-			// @loc modeling_ops.hydro:1234
+			goto .L256
+			.L267:
+			// @loc modeling_ops.hydro:4373
 			t0 = mem64[r_s0 + 40]
 			mem64[stack + frame.e0] = t0
 			a0 := t0
@@ -13938,9 +19467,9 @@ make_arc_tube:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L264:
+			.L274:
 			if t0 == 0 then
-				goto .L263
+				goto .L273
 			end
 			t0 = mem64[r_s0 + 48]
 			mem64[stack + frame.e0] = t0
@@ -13958,32 +19487,32 @@ make_arc_tube:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L265:
+			.L275:
 			if t0 ~= 0 then
-				goto .L262
+				goto .L272
 			end
-			.L263:
-			// @loc modeling_ops.hydro:1235
+			.L273:
+			// @loc modeling_ops.hydro:4374
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L246
-			.L262:
-			// @loc modeling_ops.hydro:1237
+			goto .L256
+			.L272:
+			// @loc modeling_ops.hydro:4376
 			t0 = mem32[r_s0 + 64]
 			if t0 <u 3 then
-				goto .L267
+				goto .L277
 			end
 			t0 = mem32[r_s0 + 68]
 			if t0 >=u 2 then
-				goto .L266
+				goto .L276
 			end
-			.L267:
-			// @loc modeling_ops.hydro:1238
+			.L277:
+			// @loc modeling_ops.hydro:4377
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L246
-			.L266:
-			// @loc modeling_ops.hydro:1241
+			goto .L256
+			.L276:
+			// @loc modeling_ops.hydro:4380
 			t0 = mem64[r_s0 + 48]
 			if_arch aarch64
 				fmov d0, @t0
@@ -14007,7 +19536,7 @@ make_arc_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1242
+			// @loc modeling_ops.hydro:4381
 			a0 = mem64[stack + frame.l2]
 			invoke f64_to_bits
 			t0 := r0
@@ -14022,15 +19551,15 @@ make_arc_tube:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L269:
+			.L279:
 			if t0 ~= 0 then
-				goto .L268
+				goto .L278
 			end
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L246
-			.L268:
-			// @loc modeling_ops.hydro:1243
+			goto .L256
+			.L278:
+			// @loc modeling_ops.hydro:4382
 			a0 = mem64[stack + frame.l2]
 			invoke f64_abs
 			t0 := r0
@@ -14048,9 +19577,9 @@ make_arc_tube:
 				movzx @t0:32, r10b
 			end
 			r_s4 := t0
-			// @loc modeling_ops.hydro:1244
+			// @loc modeling_ops.hydro:4383
 			if r_s4 ~= 0 then
-				// @loc modeling_ops.hydro:1246
+				// @loc modeling_ops.hydro:4385
 				addr_stack @t1, frame.l2
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -14064,12 +19593,12 @@ make_arc_tube:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.pl .L270
+					b.pl .L280
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jbe .L270
+					jbe .L280
 				end
-				// @loc modeling_ops.hydro:1247
+				// @loc modeling_ops.hydro:4386
 				movi @t0, 4645040803167600640
 				if_arch aarch64
 					fmov d0, @t0
@@ -14089,9 +19618,9 @@ make_arc_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				goto .L271
-				.L270:
-				// @loc modeling_ops.hydro:1249
+				goto .L281
+				.L280:
+				// @loc modeling_ops.hydro:4388
 				movi @t0, 4645040803167600640
 				if_arch aarch64
 					fmov d0, @t0
@@ -14104,67 +19633,67 @@ make_arc_tube:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				.L271:
+				.L281:
 			end
-			// @loc modeling_ops.hydro:1253
+			// @loc modeling_ops.hydro:4392
 			t0 = mem32[r_s0 + 68]
 			t0 += 1
 			r_s1 := t0
-			// @loc modeling_ops.hydro:1254
+			// @loc modeling_ops.hydro:4393
 			if r_s4 ~= 0 then
 				t0 = mem32[r_s0 + 68]
 				r_s1 := t0
 			end
-			// @loc modeling_ops.hydro:1255
+			// @loc modeling_ops.hydro:4394
 			movi @t0, 4294967295
 			if r_s1 >u t0 then
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L246
+				goto .L256
 			end
-			// @loc modeling_ops.hydro:1256
+			// @loc modeling_ops.hydro:4395
 			t0 = mem32[r_s0 + 64]
 			r_s3 := t0
-			// @loc modeling_ops.hydro:1257
+			// @loc modeling_ops.hydro:4396
 			t0 := r_s1
 			t0 *= r_s3
 			r_s2 := t0
-			// @loc modeling_ops.hydro:1258
+			// @loc modeling_ops.hydro:4397
 			if r_s4 ~= 0 then
-				goto .L272
+				goto .L282
 			end
-			// @loc modeling_ops.hydro:1259
+			// @loc modeling_ops.hydro:4398
 			r_s2 += 2
-			.L272:
-			// @loc modeling_ops.hydro:1261
+			.L282:
+			// @loc modeling_ops.hydro:4400
 			t0 := r_s1
 			t0 *= r_s3
 			t0 <<= 1
 			r_s3 := t0
-			// @loc modeling_ops.hydro:1262
+			// @loc modeling_ops.hydro:4401
 			movi @t0, 4294967295
 			if r_s2 >u t0 then
-				goto .L274
+				goto .L284
 			end
 			movi @t0, 4294967295
 			if r_s3 <=u t0 then
-				goto .L273
+				goto .L283
 			end
-			.L274:
+			.L284:
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L246
-			.L273:
-			// @loc modeling_ops.hydro:1263
+			goto .L256
+			.L283:
+			// @loc modeling_ops.hydro:4402
 			t0:32 := r_s1:32
 			mem64[stack + frame.l8] = t0
-			// @loc modeling_ops.hydro:1265
+			// @loc modeling_ops.hydro:4404
 			t1 = 24
 			t0 *= t1
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 4096
-				goto .L275
+				goto .L285
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 += 4095
@@ -14174,23 +19703,23 @@ make_arc_tube:
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 &= t1
-			.L275:
+			.L285:
 			mem64[stack + frame.l9] = t0
-			// @loc modeling_ops.hydro:1266
+			// @loc modeling_ops.hydro:4405
 			a0 := t0
 			invoke vm.alloc_rw
 			t0 := r0
 			mem64[stack + frame.l10] = t0
-			// @loc modeling_ops.hydro:1267
+			// @loc modeling_ops.hydro:4406
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L246
+				goto .L256
 			end
-			// @loc modeling_ops.hydro:1271
+			// @loc modeling_ops.hydro:4410
 			t0 = mem64[stack + frame.l10]
 			r_s3 := t0
-			// @loc modeling_ops.hydro:1273
+			// @loc modeling_ops.hydro:4412
 			movi @t0, 4614256656552045848
 			if_arch aarch64
 				fmov d0, @t0
@@ -14214,7 +19743,7 @@ make_arc_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1274
+			// @loc modeling_ops.hydro:4413
 			t0 = mem32[r_s0 + 68]
 			if_arch aarch64
 				scvtf d0, @t0
@@ -14234,17 +19763,17 @@ make_arc_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1275
+			// @loc modeling_ops.hydro:4414
 			t0 = 0
 			r_s1 := t0
 			t0 = mem64[stack + frame.l8]
 			mem64[stack + frame.e0] = t0
-			.L276:
+			.L286:
 			t1 = mem64[stack + frame.e0]
 			if r_s1 >=u t1 then
-				goto .L278
+				goto .L288
 			end
-			// @loc modeling_ops.hydro:1276
+			// @loc modeling_ops.hydro:4415
 			t0 = mem64[r_s0 + 40]
 			if_arch aarch64
 				fmov d0, @t0
@@ -14325,12 +19854,12 @@ make_arc_tube:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1277
+			// @loc modeling_ops.hydro:4416
 			t0 := r_s1
 			t1 = 3
 			t0 *= t1
 			r_s2 := t0
-			// @loc modeling_ops.hydro:1278
+			// @loc modeling_ops.hydro:4417
 			t0 := r_s2
 			t0 <<= 3
 			t1 := r_s3
@@ -14407,7 +19936,7 @@ make_arc_tube:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1279
+			// @loc modeling_ops.hydro:4418
 			t0 := r_s2
 			t0 += 1
 			t0 <<= 3
@@ -14416,7 +19945,7 @@ make_arc_tube:
 			t1 := t0
 			t0 = mem64[r_s0 + 8]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1280
+			// @loc modeling_ops.hydro:4419
 			t0 := r_s2
 			t0 += 2
 			t0 <<= 3
@@ -14494,36 +20023,36 @@ make_arc_tube:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			.L277:
+			.L287:
 			r_s1:32 += 1
-			goto .L276
-			.L278:
-			// @loc modeling_ops.hydro:1283
-			// @loc modeling_ops.hydro:1284
+			goto .L286
+			.L288:
+			// @loc modeling_ops.hydro:4422
+			// @loc modeling_ops.hydro:4423
 			addr_stack @t0, frame.l17
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1285
+			// @loc modeling_ops.hydro:4424
 			addr_stack @t0, frame.l17
 			t0 += 8
 			t1 := t0
 			t0 = mem64[stack + frame.l8]
 			mem32[t1] = t0
-			// @loc modeling_ops.hydro:1286
+			// @loc modeling_ops.hydro:4425
 			addr_stack @t0, frame.l17
 			t0 += 12
 			t1 := t0
 			t0 = mem32[r_s0 + 64]
 			mem32[t1] = t0
-			// @loc modeling_ops.hydro:1287
+			// @loc modeling_ops.hydro:4426
 			addr_stack @t0, frame.l17
 			t0 += 16
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc modeling_ops.hydro:1288
+			// @loc modeling_ops.hydro:4427
 			if r_s4 ~= 0 then
 				addr_stack @t0, frame.l17
 				t0 += 16
@@ -14531,95 +20060,95 @@ make_arc_tube:
 				t0 = 1
 				mem32[t1] = t0
 			end
-			// @loc modeling_ops.hydro:1289
+			// @loc modeling_ops.hydro:4428
 			addr_stack @t0, frame.l17
 			t0 += 20
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc modeling_ops.hydro:1290
+			// @loc modeling_ops.hydro:4429
 			addr_stack @t0, frame.l17
 			t0 += 24
 			t1 := t0
 			t0 = mem64[r_s0 + 56]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1291
+			// @loc modeling_ops.hydro:4430
 			a0 = mem64[stack + frame.l0]
 			addr_stack @t0, frame.l17
 			a1 := t0
 			invoke make_tube
 			mem64[stack + frame.dr0] = r0
-			// @loc modeling_ops.hydro:1269
+			// @loc modeling_ops.hydro:4408
 			a0 = mem64[stack + frame.l10]
 			a1 = mem64[stack + frame.l9]
 			invoke vm.free
 			t0 := r0
 			r0 = mem64[stack + frame.dr0]
-			goto .L246
+			goto .L256
 			a0 = mem64[stack + frame.l10]
 			a1 = mem64[stack + frame.l9]
 			invoke vm.free
 			t0 := r0
-			.L246:
+			.L256:
 		end
 		ret
 	end
 
-// @hydro-local mesh_solidify src_mesh const*u8 modeling_ops.hydro 1298 1 0 0 8 7
-// @hydro-local mesh_solidify thickness f64 modeling_ops.hydro 1298 0 0 56 8 3
-// @hydro-local mesh_solidify out_mesh *u8 modeling_ops.hydro 1298 0 0 64 8 3
-// @hydro-local mesh_solidify src const*RegiEditMesh modeling_ops.hydro 1306 0 0 72 8 2
-// @hydro-local mesh_solidify vc u32 modeling_ops.hydro 1307 0 0 80 4 2
-// @hydro-local mesh_solidify tc u32 modeling_ops.hydro 1308 0 0 88 4 2
-// @hydro-local mesh_solidify vn_sz usize modeling_ops.hydro 1317 0 0 96 8 2
-// @hydro-local mesh_solidify vn_p *u8 modeling_ops.hydro 1318 0 0 104 8 2
-// @hydro-local mesh_solidify vn *Vec3 modeling_ops.hydro 1324 1 3 0 8 6
-// @hydro-local mesh_solidify he_n usize modeling_ops.hydro 1326 0 0 112 8 2
-// @hydro-local mesh_solidify he_sz usize modeling_ops.hydro 1327 0 0 120 8 2
-// @hydro-local mesh_solidify he_p *u8 modeling_ops.hydro 1328 0 0 128 8 2
-// @hydro-local mesh_solidify hes *HalfEdgeRec modeling_ops.hydro 1333 1 0 0 8 6
-// @hydro-local mesh_solidify svx const*f64 modeling_ops.hydro 1335 0 0 136 8 2
-// @hydro-local mesh_solidify svy const*f64 modeling_ops.hydro 1336 0 0 144 8 2
-// @hydro-local mesh_solidify svz const*f64 modeling_ops.hydro 1337 0 0 152 8 2
-// @hydro-local mesh_solidify st0 const*u32 modeling_ops.hydro 1338 0 0 160 8 2
-// @hydro-local mesh_solidify st1 const*u32 modeling_ops.hydro 1339 0 0 168 8 2
-// @hydro-local mesh_solidify st2 const*u32 modeling_ops.hydro 1340 0 0 176 8 2
-// @hydro-local mesh_solidify stg const*u16 modeling_ops.hydro 1341 0 0 184 8 2
-// @hydro-local mesh_solidify h_idx usize modeling_ops.hydro 1344 0 0 192 8 2
-// @hydro-local mesh_solidify fi u32 modeling_ops.hydro 1345 0 0 200 4 0
-// @hydro-local mesh_solidify i0 u32 modeling_ops.hydro 1346 0 0 208 4 2
-// @hydro-local mesh_solidify i1 u32 modeling_ops.hydro 1347 0 0 216 4 2
-// @hydro-local mesh_solidify i2 u32 modeling_ops.hydro 1348 0 0 224 4 2
-// @hydro-local mesh_solidify e1 Vec3 modeling_ops.hydro 1349 0 0 320 24 2
-// @hydro-local mesh_solidify e2 Vec3 modeling_ops.hydro 1353 0 0 344 24 2
-// @hydro-local mesh_solidify fn Vec3 modeling_ops.hydro 1357 0 0 368 24 2
-// @hydro-local mesh_solidify a u32 modeling_ops.hydro 1370 1 4 0 4 6
-// @hydro-local mesh_solidify b u32 modeling_ops.hydro 1371 0 0 232 4 2
-// @hydro-local mesh_solidify ek u64 modeling_ops.hydro 1372 0 0 240 8 0
-// @hydro-local mesh_solidify lo u64 modeling_ops.hydro 1380 1 1 0 8 6
-// @hydro-local mesh_solidify hi u64 modeling_ops.hydro 1381 1 2 0 8 6
-// @hydro-local mesh_solidify tmp u64 modeling_ops.hydro 1383 0 0 248 8 2
-// @hydro-local mesh_solidify vi u32 modeling_ops.hydro 1393 1 1 0 4 4
-// @hydro-local mesh_solidify b_cnt u32 modeling_ops.hydro 1407 1 4 0 4 6
-// @hydro-local mesh_solidify idx usize modeling_ops.hydro 1408 1 2 0 8 6
-// @hydro-local mesh_solidify j usize modeling_ops.hydro 1410 1 1 0 8 6
-// @hydro-local mesh_solidify out_vc64 u64 modeling_ops.hydro 1420 1 1 0 8 6
-// @hydro-local mesh_solidify out_tc64 u64 modeling_ops.hydro 1421 0 0 256 8 2
-// @hydro-local mesh_solidify dst *RegiEditMesh modeling_ops.hydro 1425 1 4 0 8 6
-// @hydro-local mesh_solidify rc i64 modeling_ops.hydro 1426 0 0 264 8 2
-// @hydro-local mesh_solidify off_out f64 modeling_ops.hydro 1433 0 0 272 8 2
-// @hydro-local mesh_solidify off_in f64 modeling_ops.hydro 1434 0 0 280 8 2
-// @hydro-local mesh_solidify vi u32 modeling_ops.hydro 1440 1 1 0 4 4
-// @hydro-local mesh_solidify vi u32 modeling_ops.hydro 1443 1 1 0 4 4
-// @hydro-local mesh_solidify fi u32 modeling_ops.hydro 1448 1 1 0 4 4
-// @hydro-local mesh_solidify i0 u32 modeling_ops.hydro 1449 1 3 0 4 6
-// @hydro-local mesh_solidify i1 u32 modeling_ops.hydro 1450 0 0 288 4 2
-// @hydro-local mesh_solidify i2 u32 modeling_ops.hydro 1451 0 0 296 4 2
-// @hydro-local mesh_solidify tg u16 modeling_ops.hydro 1452 0 0 304 2 2
-// @hydro-local mesh_solidify j usize modeling_ops.hydro 1460 1 1 0 8 6
-// @hydro-local mesh_solidify u u32 modeling_ops.hydro 1465 1 3 0 4 6
-// @hydro-local mesh_solidify v u32 modeling_ops.hydro 1466 0 0 312 4 2
-// @loc modeling_ops.hydro:1298
+// @hydro-local mesh_solidify src_mesh const*u8 modeling_ops.hydro 4437 1 0 0 8 7
+// @hydro-local mesh_solidify thickness f64 modeling_ops.hydro 4437 0 0 56 8 3
+// @hydro-local mesh_solidify out_mesh *u8 modeling_ops.hydro 4437 0 0 64 8 3
+// @hydro-local mesh_solidify src const*RegiEditMesh modeling_ops.hydro 4445 0 0 72 8 2
+// @hydro-local mesh_solidify vc u32 modeling_ops.hydro 4446 0 0 80 4 2
+// @hydro-local mesh_solidify tc u32 modeling_ops.hydro 4447 0 0 88 4 2
+// @hydro-local mesh_solidify vn_sz usize modeling_ops.hydro 4456 0 0 96 8 2
+// @hydro-local mesh_solidify vn_p *u8 modeling_ops.hydro 4457 0 0 104 8 2
+// @hydro-local mesh_solidify vn *Vec3 modeling_ops.hydro 4463 1 3 0 8 6
+// @hydro-local mesh_solidify he_n usize modeling_ops.hydro 4465 0 0 112 8 2
+// @hydro-local mesh_solidify he_sz usize modeling_ops.hydro 4466 0 0 120 8 2
+// @hydro-local mesh_solidify he_p *u8 modeling_ops.hydro 4467 0 0 128 8 2
+// @hydro-local mesh_solidify hes *HalfEdgeRec modeling_ops.hydro 4472 1 0 0 8 6
+// @hydro-local mesh_solidify svx const*f64 modeling_ops.hydro 4474 0 0 136 8 2
+// @hydro-local mesh_solidify svy const*f64 modeling_ops.hydro 4475 0 0 144 8 2
+// @hydro-local mesh_solidify svz const*f64 modeling_ops.hydro 4476 0 0 152 8 2
+// @hydro-local mesh_solidify st0 const*u32 modeling_ops.hydro 4477 0 0 160 8 2
+// @hydro-local mesh_solidify st1 const*u32 modeling_ops.hydro 4478 0 0 168 8 2
+// @hydro-local mesh_solidify st2 const*u32 modeling_ops.hydro 4479 0 0 176 8 2
+// @hydro-local mesh_solidify stg const*u16 modeling_ops.hydro 4480 0 0 184 8 2
+// @hydro-local mesh_solidify h_idx usize modeling_ops.hydro 4483 0 0 192 8 2
+// @hydro-local mesh_solidify fi u32 modeling_ops.hydro 4484 0 0 200 4 0
+// @hydro-local mesh_solidify i0 u32 modeling_ops.hydro 4485 0 0 208 4 2
+// @hydro-local mesh_solidify i1 u32 modeling_ops.hydro 4486 0 0 216 4 2
+// @hydro-local mesh_solidify i2 u32 modeling_ops.hydro 4487 0 0 224 4 2
+// @hydro-local mesh_solidify e1 Vec3 modeling_ops.hydro 4488 0 0 320 24 2
+// @hydro-local mesh_solidify e2 Vec3 modeling_ops.hydro 4492 0 0 344 24 2
+// @hydro-local mesh_solidify fn Vec3 modeling_ops.hydro 4496 0 0 368 24 2
+// @hydro-local mesh_solidify a u32 modeling_ops.hydro 4509 1 4 0 4 6
+// @hydro-local mesh_solidify b u32 modeling_ops.hydro 4510 0 0 232 4 2
+// @hydro-local mesh_solidify ek u64 modeling_ops.hydro 4511 0 0 240 8 0
+// @hydro-local mesh_solidify lo u64 modeling_ops.hydro 4519 1 1 0 8 6
+// @hydro-local mesh_solidify hi u64 modeling_ops.hydro 4520 1 2 0 8 6
+// @hydro-local mesh_solidify tmp u64 modeling_ops.hydro 4522 0 0 248 8 2
+// @hydro-local mesh_solidify vi u32 modeling_ops.hydro 4532 1 1 0 4 4
+// @hydro-local mesh_solidify b_cnt u32 modeling_ops.hydro 4546 1 4 0 4 6
+// @hydro-local mesh_solidify idx usize modeling_ops.hydro 4547 1 2 0 8 6
+// @hydro-local mesh_solidify j usize modeling_ops.hydro 4549 1 1 0 8 6
+// @hydro-local mesh_solidify out_vc64 u64 modeling_ops.hydro 4559 1 1 0 8 6
+// @hydro-local mesh_solidify out_tc64 u64 modeling_ops.hydro 4560 0 0 256 8 2
+// @hydro-local mesh_solidify dst *RegiEditMesh modeling_ops.hydro 4564 1 4 0 8 6
+// @hydro-local mesh_solidify rc i64 modeling_ops.hydro 4565 0 0 264 8 2
+// @hydro-local mesh_solidify off_out f64 modeling_ops.hydro 4572 0 0 272 8 2
+// @hydro-local mesh_solidify off_in f64 modeling_ops.hydro 4573 0 0 280 8 2
+// @hydro-local mesh_solidify vi u32 modeling_ops.hydro 4579 1 1 0 4 4
+// @hydro-local mesh_solidify vi u32 modeling_ops.hydro 4582 1 1 0 4 4
+// @hydro-local mesh_solidify fi u32 modeling_ops.hydro 4587 1 1 0 4 4
+// @hydro-local mesh_solidify i0 u32 modeling_ops.hydro 4588 1 3 0 4 6
+// @hydro-local mesh_solidify i1 u32 modeling_ops.hydro 4589 0 0 288 4 2
+// @hydro-local mesh_solidify i2 u32 modeling_ops.hydro 4590 0 0 296 4 2
+// @hydro-local mesh_solidify tg u16 modeling_ops.hydro 4591 0 0 304 2 2
+// @hydro-local mesh_solidify j usize modeling_ops.hydro 4599 1 1 0 8 6
+// @hydro-local mesh_solidify u u32 modeling_ops.hydro 4604 1 3 0 4 6
+// @hydro-local mesh_solidify v u32 modeling_ops.hydro 4605 0 0 312 4 2
+// @loc modeling_ops.hydro:4437
 align 4
 mesh_solidify:
 	do
@@ -14631,22 +20160,22 @@ mesh_solidify:
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
-			// @loc modeling_ops.hydro:1299
+			// @loc modeling_ops.hydro:4438
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L281
+				goto .L291
 			end
 			t0 = mem64[stack + frame.l2]
 			if t0 ~= 0 then
-				goto .L280
+				goto .L290
 			end
-			.L281:
-			// @loc modeling_ops.hydro:1300
+			.L291:
+			// @loc modeling_ops.hydro:4439
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L279
-			.L280:
-			// @loc modeling_ops.hydro:1302
+			goto .L289
+			.L290:
+			// @loc modeling_ops.hydro:4441
 			a0 = mem64[stack + frame.l1]
 			invoke f64_to_bits
 			t0 := r0
@@ -14661,9 +20190,9 @@ mesh_solidify:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L284:
+			.L294:
 			if t0 == 0 then
-				goto .L283
+				goto .L293
 			end
 			a0 = mem64[stack + frame.l1]
 			invoke f64_abs
@@ -14681,61 +20210,61 @@ mesh_solidify:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.gt .L282
+				b.gt .L292
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				ja .L282
+				ja .L292
 			end
-			.L283:
-			// @loc modeling_ops.hydro:1303
+			.L293:
+			// @loc modeling_ops.hydro:4442
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L279
-			.L282:
-			// @loc modeling_ops.hydro:1306
+			goto .L289
+			.L292:
+			// @loc modeling_ops.hydro:4445
 			t0 := r_s0
 			mem64[stack + frame.l3] = t0
-			// @loc modeling_ops.hydro:1307
+			// @loc modeling_ops.hydro:4446
 			t0 = mem32[t0 + 56]
 			mem64[stack + frame.l4] = t0
-			// @loc modeling_ops.hydro:1308
+			// @loc modeling_ops.hydro:4447
 			t0 = mem64[stack + frame.l3]
 			t0 = mem32[t0 + 64]
 			mem64[stack + frame.l5] = t0
-			// @loc modeling_ops.hydro:1309
+			// @loc modeling_ops.hydro:4448
 			t0 = mem64[stack + frame.l4]
 			if t0 == 0 then
-				goto .L286
+				goto .L296
 			end
 			t0 = mem64[stack + frame.l5]
 			if t0 ~= 0 then
-				goto .L285
+				goto .L295
 			end
-			.L286:
-			// @loc modeling_ops.hydro:1310
+			.L296:
+			// @loc modeling_ops.hydro:4449
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L279
-			.L285:
-			// @loc modeling_ops.hydro:1312
+			goto .L289
+			.L295:
+			// @loc modeling_ops.hydro:4451
 			t0 = mem64[stack + frame.l5]
 			t1 = 3
 			t0 *= t1
 			movi @t1, 4294967295
 			if t0 >u t1 then
-				// @loc modeling_ops.hydro:1313
+				// @loc modeling_ops.hydro:4452
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L279
+				goto .L289
 			end
-			// @loc modeling_ops.hydro:1317
+			// @loc modeling_ops.hydro:4456
 			t0 = mem64[stack + frame.l4]
 			t1 = 24
 			t0 *= t1
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 4096
-				goto .L287
+				goto .L297
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 += 4095
@@ -14745,38 +20274,38 @@ mesh_solidify:
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 &= t1
-			.L287:
+			.L297:
 			mem64[stack + frame.l6] = t0
-			// @loc modeling_ops.hydro:1318
+			// @loc modeling_ops.hydro:4457
 			a0 := t0
 			invoke vm.alloc_rw
 			t0 := r0
 			mem64[stack + frame.l7] = t0
-			// @loc modeling_ops.hydro:1319
+			// @loc modeling_ops.hydro:4458
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L279
+				goto .L289
 			end
-			// @loc modeling_ops.hydro:1323
+			// @loc modeling_ops.hydro:4462
 			a0 = mem64[stack + frame.l7]
 			a1 = mem64[stack + frame.l6]
 			invoke smem.zero
 			t0 := r0
-			// @loc modeling_ops.hydro:1324
+			// @loc modeling_ops.hydro:4463
 			t0 = mem64[stack + frame.l7]
 			r_s3 := t0
-			// @loc modeling_ops.hydro:1326
+			// @loc modeling_ops.hydro:4465
 			t0 = mem64[stack + frame.l5]
 			t1 = 3
 			t0 *= t1
 			mem64[stack + frame.l9] = t0
-			// @loc modeling_ops.hydro:1327
+			// @loc modeling_ops.hydro:4466
 			t0 <<= 4
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 4096
-				goto .L288
+				goto .L298
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 += 4095
@@ -14786,91 +20315,91 @@ mesh_solidify:
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 &= t1
-			.L288:
+			.L298:
 			mem64[stack + frame.l10] = t0
-			// @loc modeling_ops.hydro:1328
+			// @loc modeling_ops.hydro:4467
 			a0 := t0
 			invoke vm.alloc_rw
 			t0 := r0
 			mem64[stack + frame.l11] = t0
-			// @loc modeling_ops.hydro:1329
+			// @loc modeling_ops.hydro:4468
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc modeling_ops.hydro:1321
+				// @loc modeling_ops.hydro:4460
 				a0 = mem64[stack + frame.l7]
 				a1 = mem64[stack + frame.l6]
 				invoke vm.free
 				t0 := r0
 				r0 = mem64[stack + frame.dr0]
-				goto .L279
+				goto .L289
 			end
-			// @loc modeling_ops.hydro:1333
+			// @loc modeling_ops.hydro:4472
 			t0 = mem64[stack + frame.l11]
 			r_s0 := t0
-			// @loc modeling_ops.hydro:1335
+			// @loc modeling_ops.hydro:4474
 			t0 = mem64[stack + frame.l3]
 			t0 = mem64[t0]
 			mem64[stack + frame.l13] = t0
-			// @loc modeling_ops.hydro:1336
+			// @loc modeling_ops.hydro:4475
 			t0 = mem64[stack + frame.l3]
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.l14] = t0
-			// @loc modeling_ops.hydro:1337
+			// @loc modeling_ops.hydro:4476
 			t0 = mem64[stack + frame.l3]
 			t0 = mem64[t0 + 16]
 			mem64[stack + frame.l15] = t0
-			// @loc modeling_ops.hydro:1338
+			// @loc modeling_ops.hydro:4477
 			t0 = mem64[stack + frame.l3]
 			t0 = mem64[t0 + 24]
 			mem64[stack + frame.l16] = t0
-			// @loc modeling_ops.hydro:1339
+			// @loc modeling_ops.hydro:4478
 			t0 = mem64[stack + frame.l3]
 			t0 = mem64[t0 + 32]
 			mem64[stack + frame.l17] = t0
-			// @loc modeling_ops.hydro:1340
+			// @loc modeling_ops.hydro:4479
 			t0 = mem64[stack + frame.l3]
 			t0 = mem64[t0 + 40]
 			mem64[stack + frame.l18] = t0
-			// @loc modeling_ops.hydro:1341
+			// @loc modeling_ops.hydro:4480
 			t0 = mem64[stack + frame.l3]
 			t0 = mem64[t0 + 48]
 			mem64[stack + frame.l19] = t0
-			// @loc modeling_ops.hydro:1344
+			// @loc modeling_ops.hydro:4483
 			t0 = 0
 			mem64[stack + frame.l20] = t0
-			// @loc modeling_ops.hydro:1345
+			// @loc modeling_ops.hydro:4484
 			t0 = 0
 			mem64[stack + frame.l21] = t0
 			t0 = mem64[stack + frame.l5]
 			mem64[stack + frame.e0] = t0
-			.L289:
+			.L299:
 			t1 = mem64[stack + frame.e0]
 			t0 = mem64[stack + frame.l21]
 			if t0 >=u t1 then
-				goto .L291
+				goto .L301
 			end
-			// @loc modeling_ops.hydro:1346
+			// @loc modeling_ops.hydro:4485
 			t0 = mem64[stack + frame.l21]
 			t0:32 := t0:32
 			t1 = mem64[stack + frame.l16]
 			t0 = mem32[t1 + t0 * 4]
 			mem64[stack + frame.l22] = t0
-			// @loc modeling_ops.hydro:1347
+			// @loc modeling_ops.hydro:4486
 			t0 = mem64[stack + frame.l21]
 			t0:32 := t0:32
 			t1 = mem64[stack + frame.l17]
 			t0 = mem32[t1 + t0 * 4]
 			mem64[stack + frame.l23] = t0
-			// @loc modeling_ops.hydro:1348
+			// @loc modeling_ops.hydro:4487
 			t0 = mem64[stack + frame.l21]
 			t0:32 := t0:32
 			t1 = mem64[stack + frame.l18]
 			t0 = mem32[t1 + t0 * 4]
 			mem64[stack + frame.l24] = t0
-			// @loc modeling_ops.hydro:1349
-			// @loc modeling_ops.hydro:1350
+			// @loc modeling_ops.hydro:4488
+			// @loc modeling_ops.hydro:4489
 			addr_stack @t0, frame.l25
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.l23]
@@ -14916,7 +20445,7 @@ mesh_solidify:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1351
+			// @loc modeling_ops.hydro:4490
 			addr_stack @t0, frame.l25
 			t0 += 8
 			mem64[stack + frame.e1] = t0
@@ -14963,7 +20492,7 @@ mesh_solidify:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1352
+			// @loc modeling_ops.hydro:4491
 			addr_stack @t0, frame.l25
 			t0 += 16
 			mem64[stack + frame.e1] = t0
@@ -15010,8 +20539,8 @@ mesh_solidify:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1353
-			// @loc modeling_ops.hydro:1354
+			// @loc modeling_ops.hydro:4492
+			// @loc modeling_ops.hydro:4493
 			addr_stack @t0, frame.l26
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.l24]
@@ -15057,7 +20586,7 @@ mesh_solidify:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1355
+			// @loc modeling_ops.hydro:4494
 			addr_stack @t0, frame.l26
 			t0 += 8
 			mem64[stack + frame.e1] = t0
@@ -15104,7 +20633,7 @@ mesh_solidify:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1356
+			// @loc modeling_ops.hydro:4495
 			addr_stack @t0, frame.l26
 			t0 += 16
 			mem64[stack + frame.e1] = t0
@@ -15151,8 +20680,8 @@ mesh_solidify:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1357
-			// @loc modeling_ops.hydro:1358
+			// @loc modeling_ops.hydro:4496
+			// @loc modeling_ops.hydro:4497
 			addr_stack @t0, frame.l25
 			a0 := t0
 			addr_stack @t0, frame.l26
@@ -15160,7 +20689,7 @@ mesh_solidify:
 			addr_stack @t0, frame.l27
 			a2 := t0
 			invoke v3_cross
-			// @loc modeling_ops.hydro:1359
+			// @loc modeling_ops.hydro:4498
 			t0 = mem64[stack + frame.l22]
 			t1 = 24
 			t0 *= t1
@@ -15186,7 +20715,7 @@ mesh_solidify:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1360
+			// @loc modeling_ops.hydro:4499
 			t0 = mem64[stack + frame.l22]
 			t1 = 24
 			t0 *= t1
@@ -15213,7 +20742,7 @@ mesh_solidify:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1361
+			// @loc modeling_ops.hydro:4500
 			t0 = mem64[stack + frame.l22]
 			t1 = 24
 			t0 *= t1
@@ -15240,7 +20769,7 @@ mesh_solidify:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1362
+			// @loc modeling_ops.hydro:4501
 			t0 = mem64[stack + frame.l23]
 			t1 = 24
 			t0 *= t1
@@ -15266,7 +20795,7 @@ mesh_solidify:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1363
+			// @loc modeling_ops.hydro:4502
 			t0 = mem64[stack + frame.l23]
 			t1 = 24
 			t0 *= t1
@@ -15293,7 +20822,7 @@ mesh_solidify:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1364
+			// @loc modeling_ops.hydro:4503
 			t0 = mem64[stack + frame.l23]
 			t1 = 24
 			t0 *= t1
@@ -15320,7 +20849,7 @@ mesh_solidify:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1365
+			// @loc modeling_ops.hydro:4504
 			t0 = mem64[stack + frame.l24]
 			t1 = 24
 			t0 *= t1
@@ -15346,7 +20875,7 @@ mesh_solidify:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1366
+			// @loc modeling_ops.hydro:4505
 			t0 = mem64[stack + frame.l24]
 			t1 = 24
 			t0 *= t1
@@ -15373,7 +20902,7 @@ mesh_solidify:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1367
+			// @loc modeling_ops.hydro:4506
 			t0 = mem64[stack + frame.l24]
 			t1 = 24
 			t0 *= t1
@@ -15400,55 +20929,55 @@ mesh_solidify:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1370
+			// @loc modeling_ops.hydro:4509
 			r_s4 = mem64[stack + frame.l22]
-			// @loc modeling_ops.hydro:1371
+			// @loc modeling_ops.hydro:4510
 			t0 = mem64[stack + frame.l23]
 			mem64[stack + frame.l29] = t0
-			// @loc modeling_ops.hydro:1372
+			// @loc modeling_ops.hydro:4511
 			t0 = 0
 			mem64[stack + frame.l30] = t0
-			.L292:
+			.L302:
 			t0 = mem64[stack + frame.l30]
 			if t0 >=u 3 then
-				goto .L294
+				goto .L304
 			end
-			// @loc modeling_ops.hydro:1373
+			// @loc modeling_ops.hydro:4512
 			t0 = mem64[stack + frame.l30]
 			if t0 == 1 then
-				// @loc modeling_ops.hydro:1374
+				// @loc modeling_ops.hydro:4513
 				r_s4 = mem64[stack + frame.l23]
-				// @loc modeling_ops.hydro:1375
+				// @loc modeling_ops.hydro:4514
 				t0 = mem64[stack + frame.l24]
 				mem64[stack + frame.l29] = t0
 			else
-				// @loc modeling_ops.hydro:1376
+				// @loc modeling_ops.hydro:4515
 				t0 = mem64[stack + frame.l30]
 				if t0 == 2 then
-					// @loc modeling_ops.hydro:1377
+					// @loc modeling_ops.hydro:4516
 					r_s4 = mem64[stack + frame.l24]
-					// @loc modeling_ops.hydro:1378
+					// @loc modeling_ops.hydro:4517
 					t0 = mem64[stack + frame.l22]
 					mem64[stack + frame.l29] = t0
 				end
 			end
-			// @loc modeling_ops.hydro:1380
+			// @loc modeling_ops.hydro:4519
 			t0 := r_s4
 			r_s1 := t0
-			// @loc modeling_ops.hydro:1381
+			// @loc modeling_ops.hydro:4520
 			t0 = mem64[stack + frame.l29]
 			r_s2 := t0
-			// @loc modeling_ops.hydro:1382
+			// @loc modeling_ops.hydro:4521
 			if r_s1 >u r_s2 then
-				// @loc modeling_ops.hydro:1383
+				// @loc modeling_ops.hydro:4522
 				t0 := r_s1
 				mem64[stack + frame.l33] = t0
-				// @loc modeling_ops.hydro:1384
+				// @loc modeling_ops.hydro:4523
 				r_s1 := r_s2
-				// @loc modeling_ops.hydro:1385
+				// @loc modeling_ops.hydro:4524
 				r_s2 = mem64[stack + frame.l33]
 			end
-			// @loc modeling_ops.hydro:1387
+			// @loc modeling_ops.hydro:4526
 			t0 = mem64[stack + frame.l20]
 			t0 <<= 4
 			t1 := r_s0
@@ -15459,7 +20988,7 @@ mesh_solidify:
 			t0 |= r_s2
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1388
+			// @loc modeling_ops.hydro:4527
 			t0 = mem64[stack + frame.l20]
 			t0 <<= 4
 			t1 := r_s0
@@ -15475,33 +21004,33 @@ mesh_solidify:
 			t0 |= t1
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1389
+			// @loc modeling_ops.hydro:4528
 			t0 = mem64[stack + frame.l20]
 			t0 += 1
 			mem64[stack + frame.l20] = t0
-			.L293:
+			.L303:
 			t0 = mem64[stack + frame.l30]
 			t0 += 1
 			mem64[stack + frame.l30] = t0
-			goto .L292
-			.L294:
-			.L290:
+			goto .L302
+			.L304:
+			.L300:
 			t0 = mem64[stack + frame.l21]
 			t0:32 += 1
 			mem64[stack + frame.l21] = t0
-			goto .L289
-			.L291:
-			// @loc modeling_ops.hydro:1393
+			goto .L299
+			.L301:
+			// @loc modeling_ops.hydro:4532
 			t0 = 0
 			r_s1 := t0
 			t0 = mem64[stack + frame.l4]
 			mem64[stack + frame.e0] = t0
-			.L295:
+			.L305:
 			t1 = mem64[stack + frame.e0]
 			if r_s1 >=u t1 then
-				goto .L297
+				goto .L307
 			end
-			// @loc modeling_ops.hydro:1394
+			// @loc modeling_ops.hydro:4533
 			t1 = mem64[stack + frame.l13]
 			t0 = mem64[t1 + r_s1 * 8]
 			mem64[stack + frame.e1] = t0
@@ -15519,9 +21048,9 @@ mesh_solidify:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L300:
+			.L310:
 			if t0 == 0 then
-				goto .L299
+				goto .L309
 			end
 			t1 = mem64[stack + frame.l14]
 			t0 = mem64[t1 + r_s1 * 8]
@@ -15540,9 +21069,9 @@ mesh_solidify:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L301:
+			.L311:
 			if t0 == 0 then
-				goto .L299
+				goto .L309
 			end
 			t1 = mem64[stack + frame.l15]
 			t0 = mem64[t1 + r_s1 * 8]
@@ -15561,29 +21090,29 @@ mesh_solidify:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L302:
+			.L312:
 			if t0 ~= 0 then
-				goto .L298
+				goto .L308
 			end
-			.L299:
-			// @loc modeling_ops.hydro:1395
+			.L309:
+			// @loc modeling_ops.hydro:4534
 			movi @t0, 18446744073709551614
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc modeling_ops.hydro:1331
+			// @loc modeling_ops.hydro:4470
 			a0 = mem64[stack + frame.l11]
 			a1 = mem64[stack + frame.l10]
 			invoke vm.free
 			t0 := r0
-			// @loc modeling_ops.hydro:1321
+			// @loc modeling_ops.hydro:4460
 			a0 = mem64[stack + frame.l7]
 			a1 = mem64[stack + frame.l6]
 			invoke vm.free
 			t0 := r0
 			r0 = mem64[stack + frame.dr0]
-			goto .L279
-			.L298:
-			// @loc modeling_ops.hydro:1397
+			goto .L289
+			.L308:
+			// @loc modeling_ops.hydro:4536
 			t0 := r_s1
 			t1 = 24
 			t0 *= t1
@@ -15605,12 +21134,12 @@ mesh_solidify:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.hi .L303
+				b.hi .L313
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jb .L303
+				jb .L313
 			end
-			// @loc modeling_ops.hydro:1398
+			// @loc modeling_ops.hydro:4537
 			t0 := r_s1
 			t1 = 24
 			t0 *= t1
@@ -15619,7 +21148,7 @@ mesh_solidify:
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1399
+			// @loc modeling_ops.hydro:4538
 			t0 := r_s1
 			t1 = 24
 			t0 *= t1
@@ -15629,7 +21158,7 @@ mesh_solidify:
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1400
+			// @loc modeling_ops.hydro:4539
 			t0 := r_s1
 			t1 = 24
 			t0 *= t1
@@ -15639,34 +21168,34 @@ mesh_solidify:
 			t1 := t0
 			movi @t0, 4607182418800017408
 			mem64[t1] = t0
-			.L303:
-			.L296:
+			.L313:
+			.L306:
 			r_s1:32 += 1
-			goto .L295
-			.L297:
-			// @loc modeling_ops.hydro:1404
+			goto .L305
+			.L307:
+			// @loc modeling_ops.hydro:4543
 			a0 := r_s0
 			a1 = mem64[stack + frame.l9]
 			invoke heapsort_edges
-			// @loc modeling_ops.hydro:1407
+			// @loc modeling_ops.hydro:4546
 			r_s4 = 0
-			// @loc modeling_ops.hydro:1408
+			// @loc modeling_ops.hydro:4547
 			r_s2 = 0
-			// @loc modeling_ops.hydro:1409
-			.L304:
+			// @loc modeling_ops.hydro:4548
+			.L314:
 			t0 = mem64[stack + frame.l9]
 			if r_s2 >=u t0 then
-				goto .L305
+				goto .L315
 			end
-			// @loc modeling_ops.hydro:1410
+			// @loc modeling_ops.hydro:4549
 			t0 := r_s2
 			t0 += 1
 			r_s1 := t0
-			// @loc modeling_ops.hydro:1411
-			.L306:
+			// @loc modeling_ops.hydro:4550
+			.L316:
 			t0 = mem64[stack + frame.l9]
 			if r_s1 >=u t0 then
-				goto .L307
+				goto .L317
 			end
 			t0 := r_s1
 			t0 <<= 4
@@ -15682,28 +21211,28 @@ mesh_solidify:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= t1 then
-				goto .L307
+				goto .L317
 			end
-			// @loc modeling_ops.hydro:1412
+			// @loc modeling_ops.hydro:4551
 			r_s1 += 1
-			goto .L306
-			.L307:
-			// @loc modeling_ops.hydro:1414
+			goto .L316
+			.L317:
+			// @loc modeling_ops.hydro:4553
 			t0 := r_s1
 			t0 -= r_s2
 			if t0 == 1 then
-				// @loc modeling_ops.hydro:1415
+				// @loc modeling_ops.hydro:4554
 				r_s4:32 += 1
 			end
-			// @loc modeling_ops.hydro:1417
+			// @loc modeling_ops.hydro:4556
 			r_s2 := r_s1
-			goto .L304
-			.L305:
-			// @loc modeling_ops.hydro:1420
+			goto .L314
+			.L315:
+			// @loc modeling_ops.hydro:4559
 			t0 = mem64[stack + frame.l4]
 			t0 <<= 1
 			r_s1 := t0
-			// @loc modeling_ops.hydro:1421
+			// @loc modeling_ops.hydro:4560
 			t0 = mem64[stack + frame.l5]
 			t0 <<= 1
 			mem64[stack + frame.e0] = t0
@@ -15713,38 +21242,38 @@ mesh_solidify:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l39] = t0
-			// @loc modeling_ops.hydro:1422
+			// @loc modeling_ops.hydro:4561
 			movi @t0, 4294967295
 			if r_s1 >u t0 then
-				goto .L309
+				goto .L319
 			end
 			t0 = mem64[stack + frame.l39]
 			movi @t1, 4294967295
 			if t0 <=u t1 then
-				goto .L308
+				goto .L318
 			end
-			.L309:
-			// @loc modeling_ops.hydro:1423
+			.L319:
+			// @loc modeling_ops.hydro:4562
 			movi @t0, 18446744073709551614
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc modeling_ops.hydro:1331
+			// @loc modeling_ops.hydro:4470
 			a0 = mem64[stack + frame.l11]
 			a1 = mem64[stack + frame.l10]
 			invoke vm.free
 			t0 := r0
-			// @loc modeling_ops.hydro:1321
+			// @loc modeling_ops.hydro:4460
 			a0 = mem64[stack + frame.l7]
 			a1 = mem64[stack + frame.l6]
 			invoke vm.free
 			t0 := r0
 			r0 = mem64[stack + frame.dr0]
-			goto .L279
-			.L308:
-			// @loc modeling_ops.hydro:1425
+			goto .L289
+			.L318:
+			// @loc modeling_ops.hydro:4564
 			t0 = mem64[stack + frame.l2]
 			r_s4 := t0
-			// @loc modeling_ops.hydro:1426
+			// @loc modeling_ops.hydro:4565
 			a0 := r_s4
 			t0:32 := r_s1:32
 			a1 := t0
@@ -15754,33 +21283,33 @@ mesh_solidify:
 			invoke mesh_init
 			t0 := r0
 			mem64[stack + frame.l41] = t0
-			// @loc modeling_ops.hydro:1427
+			// @loc modeling_ops.hydro:4566
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.l41]
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc modeling_ops.hydro:1331
+				// @loc modeling_ops.hydro:4470
 				a0 = mem64[stack + frame.l11]
 				a1 = mem64[stack + frame.l10]
 				invoke vm.free
 				t0 := r0
-				// @loc modeling_ops.hydro:1321
+				// @loc modeling_ops.hydro:4460
 				a0 = mem64[stack + frame.l7]
 				a1 = mem64[stack + frame.l6]
 				invoke vm.free
 				t0 := r0
 				r0 = mem64[stack + frame.dr0]
-				goto .L279
+				goto .L289
 			end
-			// @loc modeling_ops.hydro:1428
+			// @loc modeling_ops.hydro:4567
 			t0 = mem64[stack + frame.l3]
 			t0 = mem32[t0 + 72]
 			mem32[r_s4 + 72] = t0
-			// @loc modeling_ops.hydro:1429
+			// @loc modeling_ops.hydro:4568
 			t0 = mem64[stack + frame.l3]
 			t0 = mem32[t0 + 76]
 			mem32[r_s4 + 76] = t0
-			// @loc modeling_ops.hydro:1433
+			// @loc modeling_ops.hydro:4572
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -15792,7 +21321,7 @@ mesh_solidify:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1434
+			// @loc modeling_ops.hydro:4573
 			addr_stack @t1, frame.l1
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -15805,7 +21334,7 @@ mesh_solidify:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1435
+			// @loc modeling_ops.hydro:4574
 			addr_stack @t1, frame.l1
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -15819,12 +21348,12 @@ mesh_solidify:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L310
+				b.le .L320
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L310
+				jbe .L320
 			end
-			// @loc modeling_ops.hydro:1436
+			// @loc modeling_ops.hydro:4575
 			addr_stack @t1, frame.l1
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -15837,7 +21366,7 @@ mesh_solidify:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1437
+			// @loc modeling_ops.hydro:4576
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -15849,18 +21378,18 @@ mesh_solidify:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			.L310:
-			// @loc modeling_ops.hydro:1440
+			.L320:
+			// @loc modeling_ops.hydro:4579
 			t0 = 0
 			r_s1 := t0
 			t0 = mem64[stack + frame.l4]
 			mem64[stack + frame.e0] = t0
-			.L311:
+			.L321:
 			t1 = mem64[stack + frame.e0]
 			if r_s1 >=u t1 then
-				goto .L313
+				goto .L323
 			end
-			// @loc modeling_ops.hydro:1441
+			// @loc modeling_ops.hydro:4580
 			a0 := r_s4
 			t1 = mem64[stack + frame.l13]
 			if_arch aarch64
@@ -15996,21 +21525,21 @@ mesh_solidify:
 			a3 := t0
 			invoke mesh_add_vert
 			t0 := r0
-			.L312:
+			.L322:
 			r_s1:32 += 1
-			goto .L311
-			.L313:
-			// @loc modeling_ops.hydro:1443
+			goto .L321
+			.L323:
+			// @loc modeling_ops.hydro:4582
 			t0 = 0
 			r_s1 := t0
 			t0 = mem64[stack + frame.l4]
 			mem64[stack + frame.e0] = t0
-			.L314:
+			.L324:
 			t1 = mem64[stack + frame.e0]
 			if r_s1 >=u t1 then
-				goto .L316
+				goto .L326
 			end
-			// @loc modeling_ops.hydro:1444
+			// @loc modeling_ops.hydro:4583
 			a0 := r_s4
 			t1 = mem64[stack + frame.l13]
 			if_arch aarch64
@@ -16146,37 +21675,37 @@ mesh_solidify:
 			a3 := t0
 			invoke mesh_add_vert
 			t0 := r0
-			.L315:
+			.L325:
 			r_s1:32 += 1
-			goto .L314
-			.L316:
-			// @loc modeling_ops.hydro:1448
+			goto .L324
+			.L326:
+			// @loc modeling_ops.hydro:4587
 			t0 = 0
 			r_s1 := t0
 			t0 = mem64[stack + frame.l5]
 			mem64[stack + frame.e0] = t0
-			.L317:
+			.L327:
 			t1 = mem64[stack + frame.e0]
 			if r_s1 >=u t1 then
-				goto .L319
+				goto .L329
 			end
-			// @loc modeling_ops.hydro:1449
+			// @loc modeling_ops.hydro:4588
 			t1 = mem64[stack + frame.l16]
 			t0 = mem32[t1 + r_s1 * 4]
 			r_s3 := t0
-			// @loc modeling_ops.hydro:1450
+			// @loc modeling_ops.hydro:4589
 			t1 = mem64[stack + frame.l17]
 			t0 = mem32[t1 + r_s1 * 4]
 			mem64[stack + frame.l48] = t0
-			// @loc modeling_ops.hydro:1451
+			// @loc modeling_ops.hydro:4590
 			t1 = mem64[stack + frame.l18]
 			t0 = mem32[t1 + r_s1 * 4]
 			mem64[stack + frame.l49] = t0
-			// @loc modeling_ops.hydro:1452
+			// @loc modeling_ops.hydro:4591
 			t1 = mem64[stack + frame.l19]
 			t0 = mem16[t1 + r_s1 * 2]
 			mem64[stack + frame.l50] = t0
-			// @loc modeling_ops.hydro:1453
+			// @loc modeling_ops.hydro:4592
 			a0 := r_s4
 			a1 := r_s3
 			a2 = mem64[stack + frame.l48]
@@ -16191,7 +21720,7 @@ mesh_solidify:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			// @loc modeling_ops.hydro:1454
+			// @loc modeling_ops.hydro:4593
 			a0 := r_s4
 			t0 = mem64[stack + frame.l4]
 			t0:32 += r_s3:32
@@ -16214,27 +21743,27 @@ mesh_solidify:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			.L318:
+			.L328:
 			r_s1:32 += 1
-			goto .L317
-			.L319:
-			// @loc modeling_ops.hydro:1458
+			goto .L327
+			.L329:
+			// @loc modeling_ops.hydro:4597
 			r_s2 = 0
-			// @loc modeling_ops.hydro:1459
-			.L320:
+			// @loc modeling_ops.hydro:4598
+			.L330:
 			t0 = mem64[stack + frame.l9]
 			if r_s2 >=u t0 then
-				goto .L321
+				goto .L331
 			end
-			// @loc modeling_ops.hydro:1460
+			// @loc modeling_ops.hydro:4599
 			t0 := r_s2
 			t0 += 1
 			r_s1 := t0
-			// @loc modeling_ops.hydro:1461
-			.L322:
+			// @loc modeling_ops.hydro:4600
+			.L332:
 			t0 = mem64[stack + frame.l9]
 			if r_s1 >=u t0 then
-				goto .L323
+				goto .L333
 			end
 			t0 := r_s1
 			t0 <<= 4
@@ -16250,17 +21779,17 @@ mesh_solidify:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= t1 then
-				goto .L323
+				goto .L333
 			end
-			// @loc modeling_ops.hydro:1462
+			// @loc modeling_ops.hydro:4601
 			r_s1 += 1
-			goto .L322
-			.L323:
-			// @loc modeling_ops.hydro:1464
+			goto .L332
+			.L333:
+			// @loc modeling_ops.hydro:4603
 			t0 := r_s1
 			t0 -= r_s2
 			if t0 == 1 then
-				// @loc modeling_ops.hydro:1465
+				// @loc modeling_ops.hydro:4604
 				t0 := r_s2
 				t0 <<= 4
 				t1 := r_s0
@@ -16269,7 +21798,7 @@ mesh_solidify:
 				t0 >>= 32
 				t0:32 := t0:32
 				r_s3 := t0
-				// @loc modeling_ops.hydro:1466
+				// @loc modeling_ops.hydro:4605
 				t0 := r_s2
 				t0 <<= 4
 				t1 := r_s0
@@ -16279,7 +21808,7 @@ mesh_solidify:
 				t0 &= t1
 				t0:32 := t0:32
 				mem64[stack + frame.l53] = t0
-				// @loc modeling_ops.hydro:1467
+				// @loc modeling_ops.hydro:4606
 				a0 := r_s4
 				a1 = mem64[stack + frame.l53]
 				a2 := r_s3
@@ -16296,7 +21825,7 @@ mesh_solidify:
 				end
 				invoke mesh_add_tri
 				t0 := r0
-				// @loc modeling_ops.hydro:1468
+				// @loc modeling_ops.hydro:4607
 				a0 := r_s4
 				a1 = mem64[stack + frame.l53]
 				t0 = mem64[stack + frame.l4]
@@ -16317,75 +21846,75 @@ mesh_solidify:
 				invoke mesh_add_tri
 				t0 := r0
 			end
-			// @loc modeling_ops.hydro:1470
+			// @loc modeling_ops.hydro:4609
 			r_s2 := r_s1
-			goto .L320
-			.L321:
-			// @loc modeling_ops.hydro:1473
+			goto .L330
+			.L331:
+			// @loc modeling_ops.hydro:4612
 			r0 = 0
 			mem64[stack + frame.dr0] = r0
-			// @loc modeling_ops.hydro:1331
+			// @loc modeling_ops.hydro:4470
 			a0 = mem64[stack + frame.l11]
 			a1 = mem64[stack + frame.l10]
 			invoke vm.free
 			t0 := r0
-			// @loc modeling_ops.hydro:1321
+			// @loc modeling_ops.hydro:4460
 			a0 = mem64[stack + frame.l7]
 			a1 = mem64[stack + frame.l6]
 			invoke vm.free
 			t0 := r0
 			r0 = mem64[stack + frame.dr0]
-			goto .L279
-			// @loc modeling_ops.hydro:1331
+			goto .L289
+			// @loc modeling_ops.hydro:4470
 			a0 = mem64[stack + frame.l11]
 			a1 = mem64[stack + frame.l10]
 			invoke vm.free
 			t0 := r0
-			// @loc modeling_ops.hydro:1321
+			// @loc modeling_ops.hydro:4460
 			a0 = mem64[stack + frame.l7]
 			a1 = mem64[stack + frame.l6]
 			invoke vm.free
 			t0 := r0
-			.L279:
+			.L289:
 		end
 		ret
 	end
 
-// @hydro-local mesh_radial src_mesh const*u8 modeling_ops.hydro 1480 1 0 0 8 7
-// @hydro-local mesh_radial desc const*RadialDesc modeling_ops.hydro 1480 1 1 0 8 7
-// @hydro-local mesh_radial out_mesh *u8 modeling_ops.hydro 1480 1 2 0 8 7
-// @hydro-local mesh_radial src const*RegiEditMesh modeling_ops.hydro 1488 1 0 0 8 6
-// @hydro-local mesh_radial vc u32 modeling_ops.hydro 1489 0 0 16 4 2
-// @hydro-local mesh_radial tc u32 modeling_ops.hydro 1490 0 0 24 4 2
-// @hydro-local mesh_radial need_v64 u64 modeling_ops.hydro 1494 1 4 0 8 6
-// @hydro-local mesh_radial need_t64 u64 modeling_ops.hydro 1495 0 0 32 8 2
-// @hydro-local mesh_radial dst *RegiEditMesh modeling_ops.hydro 1500 1 3 0 8 6
-// @hydro-local mesh_radial rc i64 modeling_ops.hydro 1501 0 0 40 8 2
-// @hydro-local mesh_radial svx const*f64 modeling_ops.hydro 1506 1 4 0 8 6
-// @hydro-local mesh_radial svy const*f64 modeling_ops.hydro 1507 0 0 48 8 2
-// @hydro-local mesh_radial svz const*f64 modeling_ops.hydro 1508 0 0 56 8 2
-// @hydro-local mesh_radial st0 const*u32 modeling_ops.hydro 1509 0 0 64 8 2
-// @hydro-local mesh_radial st1 const*u32 modeling_ops.hydro 1510 0 0 72 8 2
-// @hydro-local mesh_radial st2 const*u32 modeling_ops.hydro 1511 0 0 80 8 2
-// @hydro-local mesh_radial stg const*u16 modeling_ops.hydro 1512 0 0 88 8 2
-// @hydro-local mesh_radial inv_cnt f64 modeling_ops.hydro 1514 0 0 96 8 2
-// @hydro-local mesh_radial k u32 modeling_ops.hydro 1515 0 0 104 4 0
-// @hydro-local mesh_radial ang f64 modeling_ops.hydro 1516 0 0 112 8 2
-// @hydro-local mesh_radial ca f64 modeling_ops.hydro 1517 0 0 120 8 2
-// @hydro-local mesh_radial sa f64 modeling_ops.hydro 1518 0 0 128 8 2
-// @hydro-local mesh_radial base_v u32 modeling_ops.hydro 1519 1 2 0 4 6
-// @hydro-local mesh_radial vi u32 modeling_ops.hydro 1521 1 0 0 4 4
-// @hydro-local mesh_radial x f64 modeling_ops.hydro 1522 0 0 136 8 2
-// @hydro-local mesh_radial y f64 modeling_ops.hydro 1523 0 0 144 8 2
-// @hydro-local mesh_radial z f64 modeling_ops.hydro 1524 0 0 152 8 2
-// @hydro-local mesh_radial rx f64 modeling_ops.hydro 1525 0 0 160 8 2
-// @hydro-local mesh_radial ry f64 modeling_ops.hydro 1526 0 0 168 8 2
-// @hydro-local mesh_radial rz f64 modeling_ops.hydro 1527 0 0 176 8 2
-// @hydro-local mesh_radial y0 f64 modeling_ops.hydro 1529 0 0 184 8 2
-// @hydro-local mesh_radial x0 f64 modeling_ops.hydro 1534 0 0 192 8 2
-// @hydro-local mesh_radial x0 f64 modeling_ops.hydro 1539 0 0 200 8 2
-// @hydro-local mesh_radial fi u32 modeling_ops.hydro 1547 1 0 0 4 4
-// @loc modeling_ops.hydro:1480
+// @hydro-local mesh_radial src_mesh const*u8 modeling_ops.hydro 4619 1 0 0 8 7
+// @hydro-local mesh_radial desc const*RadialDesc modeling_ops.hydro 4619 1 1 0 8 7
+// @hydro-local mesh_radial out_mesh *u8 modeling_ops.hydro 4619 1 2 0 8 7
+// @hydro-local mesh_radial src const*RegiEditMesh modeling_ops.hydro 4627 1 0 0 8 6
+// @hydro-local mesh_radial vc u32 modeling_ops.hydro 4628 0 0 16 4 2
+// @hydro-local mesh_radial tc u32 modeling_ops.hydro 4629 0 0 24 4 2
+// @hydro-local mesh_radial need_v64 u64 modeling_ops.hydro 4633 1 4 0 8 6
+// @hydro-local mesh_radial need_t64 u64 modeling_ops.hydro 4634 0 0 32 8 2
+// @hydro-local mesh_radial dst *RegiEditMesh modeling_ops.hydro 4639 1 3 0 8 6
+// @hydro-local mesh_radial rc i64 modeling_ops.hydro 4640 0 0 40 8 2
+// @hydro-local mesh_radial svx const*f64 modeling_ops.hydro 4645 1 4 0 8 6
+// @hydro-local mesh_radial svy const*f64 modeling_ops.hydro 4646 0 0 48 8 2
+// @hydro-local mesh_radial svz const*f64 modeling_ops.hydro 4647 0 0 56 8 2
+// @hydro-local mesh_radial st0 const*u32 modeling_ops.hydro 4648 0 0 64 8 2
+// @hydro-local mesh_radial st1 const*u32 modeling_ops.hydro 4649 0 0 72 8 2
+// @hydro-local mesh_radial st2 const*u32 modeling_ops.hydro 4650 0 0 80 8 2
+// @hydro-local mesh_radial stg const*u16 modeling_ops.hydro 4651 0 0 88 8 2
+// @hydro-local mesh_radial inv_cnt f64 modeling_ops.hydro 4653 0 0 96 8 2
+// @hydro-local mesh_radial k u32 modeling_ops.hydro 4654 0 0 104 4 0
+// @hydro-local mesh_radial ang f64 modeling_ops.hydro 4655 0 0 112 8 2
+// @hydro-local mesh_radial ca f64 modeling_ops.hydro 4656 0 0 120 8 2
+// @hydro-local mesh_radial sa f64 modeling_ops.hydro 4657 0 0 128 8 2
+// @hydro-local mesh_radial base_v u32 modeling_ops.hydro 4658 1 2 0 4 6
+// @hydro-local mesh_radial vi u32 modeling_ops.hydro 4660 1 0 0 4 4
+// @hydro-local mesh_radial x f64 modeling_ops.hydro 4661 0 0 136 8 2
+// @hydro-local mesh_radial y f64 modeling_ops.hydro 4662 0 0 144 8 2
+// @hydro-local mesh_radial z f64 modeling_ops.hydro 4663 0 0 152 8 2
+// @hydro-local mesh_radial rx f64 modeling_ops.hydro 4664 0 0 160 8 2
+// @hydro-local mesh_radial ry f64 modeling_ops.hydro 4665 0 0 168 8 2
+// @hydro-local mesh_radial rz f64 modeling_ops.hydro 4666 0 0 176 8 2
+// @hydro-local mesh_radial y0 f64 modeling_ops.hydro 4668 0 0 184 8 2
+// @hydro-local mesh_radial x0 f64 modeling_ops.hydro 4673 0 0 192 8 2
+// @hydro-local mesh_radial x0 f64 modeling_ops.hydro 4678 0 0 200 8 2
+// @hydro-local mesh_radial fi u32 modeling_ops.hydro 4686 1 0 0 4 4
+// @loc modeling_ops.hydro:4619
 align 4
 mesh_radial:
 	do
@@ -16397,33 +21926,33 @@ mesh_radial:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc modeling_ops.hydro:1481
+			// @loc modeling_ops.hydro:4620
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L326
+				goto .L336
 			end
 			t0 := r_s1
 			if t0 == 0 then
-				goto .L326
+				goto .L336
 			end
 			t0 := r_s2
 			if t0 ~= 0 then
-				goto .L325
+				goto .L335
 			end
-			.L326:
-			// @loc modeling_ops.hydro:1482
+			.L336:
+			// @loc modeling_ops.hydro:4621
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L324
-			.L325:
-			// @loc modeling_ops.hydro:1484
+			goto .L334
+			.L335:
+			// @loc modeling_ops.hydro:4623
 			t0 = mem32[r_s1]
 			if t0 == 0 then
-				goto .L328
+				goto .L338
 			end
 			t0 = mem32[r_s1 + 4]
 			if t0 >u 2 then
-				goto .L328
+				goto .L338
 			end
 			t0 = mem64[r_s1 + 8]
 			mem64[stack + frame.e0] = t0
@@ -16441,41 +21970,41 @@ mesh_radial:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L329:
+			.L339:
 			if t0 ~= 0 then
-				goto .L327
+				goto .L337
 			end
-			.L328:
-			// @loc modeling_ops.hydro:1485
+			.L338:
+			// @loc modeling_ops.hydro:4624
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L324
-			.L327:
-			// @loc modeling_ops.hydro:1488
+			goto .L334
+			.L337:
+			// @loc modeling_ops.hydro:4627
 			t0 := r_s0
 			r_s0 := t0
-			// @loc modeling_ops.hydro:1489
+			// @loc modeling_ops.hydro:4628
 			t0 = mem32[r_s0 + 56]
 			mem64[stack + frame.l4] = t0
-			// @loc modeling_ops.hydro:1490
+			// @loc modeling_ops.hydro:4629
 			t0 = mem32[r_s0 + 64]
 			mem64[stack + frame.l5] = t0
-			// @loc modeling_ops.hydro:1491
+			// @loc modeling_ops.hydro:4630
 			t0 = mem64[stack + frame.l4]
 			if t0 == 0 then
-				goto .L331
+				goto .L341
 			end
 			t0 = mem64[stack + frame.l5]
 			if t0 ~= 0 then
-				goto .L330
+				goto .L340
 			end
-			.L331:
-			// @loc modeling_ops.hydro:1492
+			.L341:
+			// @loc modeling_ops.hydro:4631
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L324
-			.L330:
-			// @loc modeling_ops.hydro:1494
+			goto .L334
+			.L340:
+			// @loc modeling_ops.hydro:4633
 			t0 = mem64[stack + frame.l4]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s1]
@@ -16483,7 +22012,7 @@ mesh_radial:
 			t0 = mem64[stack + frame.e0]
 			t0 *= t1
 			r_s4 := t0
-			// @loc modeling_ops.hydro:1495
+			// @loc modeling_ops.hydro:4634
 			t0 = mem64[stack + frame.l5]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s1]
@@ -16491,26 +22020,26 @@ mesh_radial:
 			t0 = mem64[stack + frame.e0]
 			t0 *= t1
 			mem64[stack + frame.l7] = t0
-			// @loc modeling_ops.hydro:1496
+			// @loc modeling_ops.hydro:4635
 			movi @t0, 4294967295
 			if r_s4 >u t0 then
-				goto .L333
+				goto .L343
 			end
 			t0 = mem64[stack + frame.l7]
 			movi @t1, 4294967295
 			if t0 <=u t1 then
-				goto .L332
+				goto .L342
 			end
-			.L333:
-			// @loc modeling_ops.hydro:1497
+			.L343:
+			// @loc modeling_ops.hydro:4636
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L324
-			.L332:
-			// @loc modeling_ops.hydro:1500
+			goto .L334
+			.L342:
+			// @loc modeling_ops.hydro:4639
 			t0 := r_s2
 			r_s3 := t0
-			// @loc modeling_ops.hydro:1501
+			// @loc modeling_ops.hydro:4640
 			a0 := r_s3
 			t0:32 := r_s4:32
 			a1 := t0
@@ -16520,40 +22049,40 @@ mesh_radial:
 			invoke mesh_init
 			t0 := r0
 			mem64[stack + frame.l9] = t0
-			// @loc modeling_ops.hydro:1502
+			// @loc modeling_ops.hydro:4641
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.l9]
 				r0 := t0
-				goto .L324
+				goto .L334
 			end
-			// @loc modeling_ops.hydro:1503
+			// @loc modeling_ops.hydro:4642
 			t0 = mem32[r_s0 + 72]
 			mem32[r_s3 + 72] = t0
-			// @loc modeling_ops.hydro:1504
+			// @loc modeling_ops.hydro:4643
 			t0 = mem32[r_s0 + 76]
 			mem32[r_s3 + 76] = t0
-			// @loc modeling_ops.hydro:1506
+			// @loc modeling_ops.hydro:4645
 			t0 = mem64[r_s0]
 			r_s4 := t0
-			// @loc modeling_ops.hydro:1507
+			// @loc modeling_ops.hydro:4646
 			t0 = mem64[r_s0 + 8]
 			mem64[stack + frame.l11] = t0
-			// @loc modeling_ops.hydro:1508
+			// @loc modeling_ops.hydro:4647
 			t0 = mem64[r_s0 + 16]
 			mem64[stack + frame.l12] = t0
-			// @loc modeling_ops.hydro:1509
+			// @loc modeling_ops.hydro:4648
 			t0 = mem64[r_s0 + 24]
 			mem64[stack + frame.l13] = t0
-			// @loc modeling_ops.hydro:1510
+			// @loc modeling_ops.hydro:4649
 			t0 = mem64[r_s0 + 32]
 			mem64[stack + frame.l14] = t0
-			// @loc modeling_ops.hydro:1511
+			// @loc modeling_ops.hydro:4650
 			t0 = mem64[r_s0 + 40]
 			mem64[stack + frame.l15] = t0
-			// @loc modeling_ops.hydro:1512
+			// @loc modeling_ops.hydro:4651
 			t0 = mem64[r_s0 + 48]
 			mem64[stack + frame.l16] = t0
-			// @loc modeling_ops.hydro:1514
+			// @loc modeling_ops.hydro:4653
 			t0 = mem32[r_s1]
 			if_arch aarch64
 				scvtf d0, @t0
@@ -16585,18 +22114,18 @@ mesh_radial:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1515
+			// @loc modeling_ops.hydro:4654
 			t0 = 0
 			mem64[stack + frame.l18] = t0
 			t0 = mem32[r_s1]
 			mem64[stack + frame.e0] = t0
-			.L334:
+			.L344:
 			t1 = mem64[stack + frame.e0]
 			t0 = mem64[stack + frame.l18]
 			if t0 >=u t1 then
-				goto .L336
+				goto .L346
 			end
-			// @loc modeling_ops.hydro:1516
+			// @loc modeling_ops.hydro:4655
 			t0 = mem64[stack + frame.l18]
 			if_arch aarch64
 				scvtf d0, @t0
@@ -16627,7 +22156,7 @@ mesh_radial:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1517
+			// @loc modeling_ops.hydro:4656
 			a0 = mem64[stack + frame.l19]
 			invoke f64_cos
 			t0 := r0
@@ -16642,7 +22171,7 @@ mesh_radial:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1518
+			// @loc modeling_ops.hydro:4657
 			a0 = mem64[stack + frame.l19]
 			invoke f64_sin
 			t0 := r0
@@ -16657,22 +22186,22 @@ mesh_radial:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1519
+			// @loc modeling_ops.hydro:4658
 			t0 = mem64[stack + frame.l18]
 			t1 = mem64[stack + frame.l4]
 			t0:32 *= t1:32
 			r_s2 := t0
-			// @loc modeling_ops.hydro:1521
+			// @loc modeling_ops.hydro:4660
 			t0 = 0
 			r_s0 := t0
 			t0 = mem64[stack + frame.l4]
 			mem64[stack + frame.e1] = t0
-			.L337:
+			.L347:
 			t1 = mem64[stack + frame.e1]
 			if r_s0 >=u t1 then
-				goto .L339
+				goto .L349
 			end
-			// @loc modeling_ops.hydro:1522
+			// @loc modeling_ops.hydro:4661
 			if_arch aarch64
 				ldr d0, [@r_s4, @r_s0, lsl #3]
 			elseif_arch x86
@@ -16684,7 +22213,7 @@ mesh_radial:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1523
+			// @loc modeling_ops.hydro:4662
 			t1 = mem64[stack + frame.l11]
 			if_arch aarch64
 				ldr d0, [@t1, @r_s0, lsl #3]
@@ -16697,7 +22226,7 @@ mesh_radial:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1524
+			// @loc modeling_ops.hydro:4663
 			t1 = mem64[stack + frame.l12]
 			if_arch aarch64
 				ldr d0, [@t1, @r_s0, lsl #3]
@@ -16710,7 +22239,7 @@ mesh_radial:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1525
+			// @loc modeling_ops.hydro:4664
 			addr_stack @t1, frame.l24
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -16723,7 +22252,7 @@ mesh_radial:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1526
+			// @loc modeling_ops.hydro:4665
 			addr_stack @t1, frame.l25
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -16736,7 +22265,7 @@ mesh_radial:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1527
+			// @loc modeling_ops.hydro:4666
 			addr_stack @t1, frame.l26
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -16749,10 +22278,10 @@ mesh_radial:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1528
+			// @loc modeling_ops.hydro:4667
 			t0 = mem32[r_s1 + 4]
 			if t0 == 0 then
-				// @loc modeling_ops.hydro:1529
+				// @loc modeling_ops.hydro:4668
 				addr_stack @t1, frame.l25
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -16776,7 +22305,7 @@ mesh_radial:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:1530
+				// @loc modeling_ops.hydro:4669
 				addr_stack @t1, frame.l24
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -16789,7 +22318,7 @@ mesh_radial:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:1531
+				// @loc modeling_ops.hydro:4670
 				addr_stack @t1, frame.l30
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -16850,7 +22379,7 @@ mesh_radial:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:1532
+				// @loc modeling_ops.hydro:4671
 				addr_stack @t1, frame.l30
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -16902,10 +22431,10 @@ mesh_radial:
 					movsd [@t1], xmm0
 				end
 			else
-				// @loc modeling_ops.hydro:1533
+				// @loc modeling_ops.hydro:4672
 				t0 = mem32[r_s1 + 4]
 				if t0 == 1 then
-					// @loc modeling_ops.hydro:1534
+					// @loc modeling_ops.hydro:4673
 					addr_stack @t1, frame.l24
 					if_arch aarch64
 						ldr d0, [@t1]
@@ -16929,7 +22458,7 @@ mesh_radial:
 					elseif_arch x86
 						movsd [@t1], xmm0
 					end
-					// @loc modeling_ops.hydro:1535
+					// @loc modeling_ops.hydro:4674
 					addr_stack @t1, frame.l31
 					if_arch aarch64
 						ldr d0, [@t1]
@@ -16980,7 +22509,7 @@ mesh_radial:
 					elseif_arch x86
 						movsd [@t1], xmm0
 					end
-					// @loc modeling_ops.hydro:1536
+					// @loc modeling_ops.hydro:4675
 					addr_stack @t1, frame.l25
 					if_arch aarch64
 						ldr d0, [@t1]
@@ -16993,7 +22522,7 @@ mesh_radial:
 					elseif_arch x86
 						movsd [@t1], xmm0
 					end
-					// @loc modeling_ops.hydro:1537
+					// @loc modeling_ops.hydro:4676
 					addr_stack @t1, frame.l31
 					if_arch aarch64
 						ldr d0, [@t1]
@@ -17052,7 +22581,7 @@ mesh_radial:
 						movsd [@t1], xmm0
 					end
 				else
-					// @loc modeling_ops.hydro:1539
+					// @loc modeling_ops.hydro:4678
 					addr_stack @t1, frame.l24
 					if_arch aarch64
 						ldr d0, [@t1]
@@ -17076,7 +22605,7 @@ mesh_radial:
 					elseif_arch x86
 						movsd [@t1], xmm0
 					end
-					// @loc modeling_ops.hydro:1540
+					// @loc modeling_ops.hydro:4679
 					addr_stack @t1, frame.l32
 					if_arch aarch64
 						ldr d0, [@t1]
@@ -17137,7 +22666,7 @@ mesh_radial:
 					elseif_arch x86
 						movsd [@t1], xmm0
 					end
-					// @loc modeling_ops.hydro:1541
+					// @loc modeling_ops.hydro:4680
 					addr_stack @t1, frame.l32
 					if_arch aarch64
 						ldr d0, [@t1]
@@ -17188,7 +22717,7 @@ mesh_radial:
 					elseif_arch x86
 						movsd [@t1], xmm0
 					end
-					// @loc modeling_ops.hydro:1542
+					// @loc modeling_ops.hydro:4681
 					addr_stack @t1, frame.l26
 					if_arch aarch64
 						ldr d0, [@t1]
@@ -17203,28 +22732,28 @@ mesh_radial:
 					end
 				end
 			end
-			// @loc modeling_ops.hydro:1544
+			// @loc modeling_ops.hydro:4683
 			a0 := r_s3
 			a1 = mem64[stack + frame.l27]
 			a2 = mem64[stack + frame.l28]
 			a3 = mem64[stack + frame.l29]
 			invoke mesh_add_vert
 			t0 := r0
-			.L338:
+			.L348:
 			r_s0:32 += 1
-			goto .L337
-			.L339:
-			// @loc modeling_ops.hydro:1547
+			goto .L347
+			.L349:
+			// @loc modeling_ops.hydro:4686
 			t0 = 0
 			r_s0 := t0
 			t0 = mem64[stack + frame.l5]
 			mem64[stack + frame.e1] = t0
-			.L340:
+			.L350:
 			t1 = mem64[stack + frame.e1]
 			if r_s0 >=u t1 then
-				goto .L342
+				goto .L352
 			end
-			// @loc modeling_ops.hydro:1548
+			// @loc modeling_ops.hydro:4687
 			a0 := r_s3
 			t1 = mem64[stack + frame.l13]
 			t0 = mem32[t1 + r_s0 * 4]
@@ -17255,31 +22784,31 @@ mesh_radial:
 			end
 			invoke mesh_add_tri
 			t0 := r0
-			.L341:
+			.L351:
 			r_s0:32 += 1
-			goto .L340
-			.L342:
-			.L335:
+			goto .L350
+			.L352:
+			.L345:
 			t0 = mem64[stack + frame.l18]
 			t0:32 += 1
 			mem64[stack + frame.l18] = t0
-			goto .L334
-			.L336:
-			// @loc modeling_ops.hydro:1552
+			goto .L344
+			.L346:
+			// @loc modeling_ops.hydro:4691
 			r0 = 0
-			.L324:
+			.L334:
 		end
 		ret
 	end
 
-// @hydro-local add_unique_plane planes *PlaneRec modeling_ops.hydro 1559 1 1 0 8 7
-// @hydro-local add_unique_plane p_cnt *u32 modeling_ops.hydro 1559 1 4 0 8 7
-// @hydro-local add_unique_plane p_cap u32 modeling_ops.hydro 1559 0 0 8 4 3
-// @hydro-local add_unique_plane p const*PlaneRec modeling_ops.hydro 1559 1 2 0 8 7
-// @hydro-local add_unique_plane cnt u32 modeling_ops.hydro 1560 1 3 0 4 6
-// @hydro-local add_unique_plane i u32 modeling_ops.hydro 1561 1 0 0 4 4
-// @hydro-local add_unique_plane dp f64 modeling_ops.hydro 1562 0 0 16 8 2
-// @loc modeling_ops.hydro:1559
+// @hydro-local add_unique_plane planes *PlaneRec modeling_ops.hydro 4698 1 1 0 8 7
+// @hydro-local add_unique_plane p_cnt *u32 modeling_ops.hydro 4698 1 4 0 8 7
+// @hydro-local add_unique_plane p_cap u32 modeling_ops.hydro 4698 0 0 8 4 3
+// @hydro-local add_unique_plane p const*PlaneRec modeling_ops.hydro 4698 1 2 0 8 7
+// @hydro-local add_unique_plane cnt u32 modeling_ops.hydro 4699 1 3 0 4 6
+// @hydro-local add_unique_plane i u32 modeling_ops.hydro 4700 1 0 0 4 4
+// @hydro-local add_unique_plane dp f64 modeling_ops.hydro 4701 0 0 16 8 2
+// @loc modeling_ops.hydro:4698
 align 4
 add_unique_plane:
 	do
@@ -17293,20 +22822,20 @@ add_unique_plane:
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			r_s2 := a3
-			// @loc modeling_ops.hydro:1560
+			// @loc modeling_ops.hydro:4699
 			t0 = mem32[r_s4]
 			r_s3 := t0
-			// @loc modeling_ops.hydro:1561
+			// @loc modeling_ops.hydro:4700
 			t0 = 0
 			r_s0 := t0
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
-			.L344:
+			.L354:
 			t1 = mem64[stack + frame.e0]
 			if r_s0 >=u t1 then
-				goto .L346
+				goto .L356
 			end
-			// @loc modeling_ops.hydro:1562
+			// @loc modeling_ops.hydro:4701
 			t0 := r_s0
 			t1 = 40
 			t0 *= t1
@@ -17399,7 +22928,7 @@ add_unique_plane:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1563
+			// @loc modeling_ops.hydro:4702
 			addr_stack @t1, frame.l6
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -17414,10 +22943,10 @@ add_unique_plane:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L347
+				b.le .L357
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L347
+				jbe .L357
 			end
 			t0 := r_s0
 			t1 = 40
@@ -17462,22 +22991,22 @@ add_unique_plane:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.pl .L347
+				b.pl .L357
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jbe .L347
+				jbe .L357
 			end
-			// @loc modeling_ops.hydro:1564
-			goto .L343
-			.L347:
-			.L345:
+			// @loc modeling_ops.hydro:4703
+			goto .L353
+			.L357:
+			.L355:
 			r_s0:32 += 1
-			goto .L344
-			.L346:
-			// @loc modeling_ops.hydro:1567
+			goto .L354
+			.L356:
+			// @loc modeling_ops.hydro:4706
 			t0 = mem64[stack + frame.l2]
 			if r_s3 <u t0 then
-				// @loc modeling_ops.hydro:1568
+				// @loc modeling_ops.hydro:4707
 				t0 := r_s3
 				t1 = 40
 				t0 *= t1
@@ -17496,30 +23025,30 @@ add_unique_plane:
 				mem64[t1 + 24] = a0
 				a0 = mem64[t0 + 32]
 				mem64[t1 + 32] = a0
-				// @loc modeling_ops.hydro:1569
+				// @loc modeling_ops.hydro:4708
 				t0 := r_s3
 				t0:32 += 1
 				mem32[r_s4] = t0
 			end
-			.L343:
+			.L353:
 		end
 		ret
 	end
 
-// @hydro-local weld_add_vert m *RegiEditMesh modeling_ops.hydro 1573 1 1 0 8 7
-// @hydro-local weld_add_vert x f64 modeling_ops.hydro 1573 0 0 8 8 3
-// @hydro-local weld_add_vert y f64 modeling_ops.hydro 1573 0 0 16 8 3
-// @hydro-local weld_add_vert z f64 modeling_ops.hydro 1573 0 0 24 8 3
-// @hydro-local weld_add_vert tol2 f64 modeling_ops.hydro 1573 0 0 32 8 3
-// @hydro-local weld_add_vert vc u32 modeling_ops.hydro 1574 0 0 40 4 2
-// @hydro-local weld_add_vert vx const*f64 modeling_ops.hydro 1575 1 2 0 8 6
-// @hydro-local weld_add_vert vy const*f64 modeling_ops.hydro 1576 1 3 0 8 6
-// @hydro-local weld_add_vert vz const*f64 modeling_ops.hydro 1577 1 4 0 8 6
-// @hydro-local weld_add_vert i u32 modeling_ops.hydro 1578 1 0 0 4 4
-// @hydro-local weld_add_vert dx f64 modeling_ops.hydro 1579 0 0 48 8 2
-// @hydro-local weld_add_vert dy f64 modeling_ops.hydro 1580 0 0 56 8 2
-// @hydro-local weld_add_vert dz f64 modeling_ops.hydro 1581 0 0 64 8 2
-// @loc modeling_ops.hydro:1573
+// @hydro-local weld_add_vert m *RegiEditMesh modeling_ops.hydro 4712 1 1 0 8 7
+// @hydro-local weld_add_vert x f64 modeling_ops.hydro 4712 0 0 8 8 3
+// @hydro-local weld_add_vert y f64 modeling_ops.hydro 4712 0 0 16 8 3
+// @hydro-local weld_add_vert z f64 modeling_ops.hydro 4712 0 0 24 8 3
+// @hydro-local weld_add_vert tol2 f64 modeling_ops.hydro 4712 0 0 32 8 3
+// @hydro-local weld_add_vert vc u32 modeling_ops.hydro 4713 0 0 40 4 2
+// @hydro-local weld_add_vert vx const*f64 modeling_ops.hydro 4714 1 2 0 8 6
+// @hydro-local weld_add_vert vy const*f64 modeling_ops.hydro 4715 1 3 0 8 6
+// @hydro-local weld_add_vert vz const*f64 modeling_ops.hydro 4716 1 4 0 8 6
+// @hydro-local weld_add_vert i u32 modeling_ops.hydro 4717 1 0 0 4 4
+// @hydro-local weld_add_vert dx f64 modeling_ops.hydro 4718 0 0 48 8 2
+// @hydro-local weld_add_vert dy f64 modeling_ops.hydro 4719 0 0 56 8 2
+// @hydro-local weld_add_vert dz f64 modeling_ops.hydro 4720 0 0 64 8 2
+// @loc modeling_ops.hydro:4712
 align 4
 weld_add_vert:
 	do
@@ -17540,29 +23069,29 @@ weld_add_vert:
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
 			mem64[stack + frame.l3] = a3
-			// @loc modeling_ops.hydro:1574
+			// @loc modeling_ops.hydro:4713
 			t0 = mem32[r_s1 + 56]
 			mem64[stack + frame.l5] = t0
-			// @loc modeling_ops.hydro:1575
+			// @loc modeling_ops.hydro:4714
 			t0 = mem64[r_s1]
 			r_s2 := t0
-			// @loc modeling_ops.hydro:1576
+			// @loc modeling_ops.hydro:4715
 			t0 = mem64[r_s1 + 8]
 			r_s3 := t0
-			// @loc modeling_ops.hydro:1577
+			// @loc modeling_ops.hydro:4716
 			t0 = mem64[r_s1 + 16]
 			r_s4 := t0
-			// @loc modeling_ops.hydro:1578
+			// @loc modeling_ops.hydro:4717
 			t0 = 0
 			r_s0 := t0
 			t0 = mem64[stack + frame.l5]
 			mem64[stack + frame.e0] = t0
-			.L349:
+			.L359:
 			t1 = mem64[stack + frame.e0]
 			if r_s0 >=u t1 then
-				goto .L351
+				goto .L361
 			end
-			// @loc modeling_ops.hydro:1579
+			// @loc modeling_ops.hydro:4718
 			if_arch aarch64
 				ldr d0, [@r_s2, @r_s0, lsl #3]
 			elseif_arch x86
@@ -17585,7 +23114,7 @@ weld_add_vert:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1580
+			// @loc modeling_ops.hydro:4719
 			if_arch aarch64
 				ldr d0, [@r_s3, @r_s0, lsl #3]
 			elseif_arch x86
@@ -17608,7 +23137,7 @@ weld_add_vert:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1581
+			// @loc modeling_ops.hydro:4720
 			if_arch aarch64
 				ldr d0, [@r_s4, @r_s0, lsl #3]
 			elseif_arch x86
@@ -17631,7 +23160,7 @@ weld_add_vert:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1582
+			// @loc modeling_ops.hydro:4721
 			addr_stack @t1, frame.l10
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -17711,90 +23240,90 @@ weld_add_vert:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.hi .L352
+				b.hi .L362
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jb .L352
+				jb .L362
 			end
-			// @loc modeling_ops.hydro:1583
+			// @loc modeling_ops.hydro:4722
 			t0 := r_s0
 			r0 := t0
-			goto .L348
-			.L352:
-			.L350:
+			goto .L358
+			.L362:
+			.L360:
 			r_s0:32 += 1
-			goto .L349
-			.L351:
-			// @loc modeling_ops.hydro:1586
+			goto .L359
+			.L361:
+			// @loc modeling_ops.hydro:4725
 			a0 := r_s1
 			a1 = mem64[stack + frame.l1]
 			a2 = mem64[stack + frame.l2]
 			a3 = mem64[stack + frame.l3]
 			invoke mesh_add_vert
-			.L348:
+			.L358:
 		end
 		ret
 	end
 
-// @hydro-local build_convex_from_planes planes const*PlaneRec modeling_ops.hydro 1589 0 0 72 8 3
-// @hydro-local build_convex_from_planes p_cnt u32 modeling_ops.hydro 1589 0 0 80 4 3
-// @hydro-local build_convex_from_planes center const*Vec3 modeling_ops.hydro 1589 1 0 0 8 7
-// @hydro-local build_convex_from_planes diag f64 modeling_ops.hydro 1589 0 0 88 8 3
-// @hydro-local build_convex_from_planes dst *RegiEditMesh modeling_ops.hydro 1589 0 0 96 8 3
-// @hydro-local build_convex_from_planes cx f64 modeling_ops.hydro 1590 0 0 104 8 2
-// @hydro-local build_convex_from_planes cy f64 modeling_ops.hydro 1591 0 0 112 8 2
-// @hydro-local build_convex_from_planes cz f64 modeling_ops.hydro 1592 0 0 120 8 2
-// @hydro-local build_convex_from_planes poly_cap usize modeling_ops.hydro 1593 0 0 128 8 2
-// @hydro-local build_convex_from_planes poly_sz usize modeling_ops.hydro 1594 0 0 136 8 2
-// @hydro-local build_convex_from_planes poly_p *u8 modeling_ops.hydro 1595 0 0 144 8 2
-// @hydro-local build_convex_from_planes poly_a *Vec3 modeling_ops.hydro 1600 1 2 0 8 6
-// @hydro-local build_convex_from_planes poly_b *Vec3 modeling_ops.hydro 1601 1 1 0 8 6
-// @hydro-local build_convex_from_planes vidx *u32 modeling_ops.hydro 1602 0 0 152 8 2
-// @hydro-local build_convex_from_planes r_big f64 modeling_ops.hydro 1604 0 0 160 8 2
-// @hydro-local build_convex_from_planes tol2 f64 modeling_ops.hydro 1605 0 0 168 8 2
-// @hydro-local build_convex_from_planes i u32 modeling_ops.hydro 1607 0 0 176 4 0
-// @hydro-local build_convex_from_planes nrm Vec3 modeling_ops.hydro 1608 0 0 360 24 2
-// @hydro-local build_convex_from_planes di f64 modeling_ops.hydro 1612 0 0 184 8 2
-// @hydro-local build_convex_from_planes up Vec3 modeling_ops.hydro 1615 0 0 384 24 2
-// @hydro-local build_convex_from_planes u Vec3 modeling_ops.hydro 1625 0 0 408 24 2
-// @hydro-local build_convex_from_planes v Vec3 modeling_ops.hydro 1628 0 0 432 24 2
-// @hydro-local build_convex_from_planes cdot f64 modeling_ops.hydro 1633 0 0 192 8 2
-// @hydro-local build_convex_from_planes px f64 modeling_ops.hydro 1634 0 0 200 8 2
-// @hydro-local build_convex_from_planes py f64 modeling_ops.hydro 1635 0 0 208 8 2
-// @hydro-local build_convex_from_planes pz f64 modeling_ops.hydro 1636 0 0 216 8 2
-// @hydro-local build_convex_from_planes cur_n usize modeling_ops.hydro 1655 0 0 224 8 2
-// @hydro-local build_convex_from_planes j u32 modeling_ops.hydro 1658 0 0 232 4 0
-// @hydro-local build_convex_from_planes jnx f64 modeling_ops.hydro 1661 0 0 240 8 2
-// @hydro-local build_convex_from_planes jny f64 modeling_ops.hydro 1662 0 0 248 8 2
-// @hydro-local build_convex_from_planes jnz f64 modeling_ops.hydro 1663 0 0 256 8 2
-// @hydro-local build_convex_from_planes jd f64 modeling_ops.hydro 1664 0 0 264 8 2
-// @hydro-local build_convex_from_planes out_n usize modeling_ops.hydro 1665 1 0 0 8 6
-// @hydro-local build_convex_from_planes k usize modeling_ops.hydro 1667 1 3 0 8 4
-// @hydro-local build_convex_from_planes kn usize modeling_ops.hydro 1668 1 4 0 8 6
-// @hydro-local build_convex_from_planes p0 Vec3 modeling_ops.hydro 1670 0 0 456 24 2
-// @hydro-local build_convex_from_planes p1 Vec3 modeling_ops.hydro 1671 0 0 480 24 2
-// @hydro-local build_convex_from_planes d0 f64 modeling_ops.hydro 1672 0 0 272 8 2
-// @hydro-local build_convex_from_planes d1 f64 modeling_ops.hydro 1673 0 0 280 8 2
-// @hydro-local build_convex_from_planes in0 bool modeling_ops.hydro 1674 1 4 0 1 6
-// @hydro-local build_convex_from_planes in1 bool modeling_ops.hydro 1675 0 0 288 1 2
-// @hydro-local build_convex_from_planes denom f64 modeling_ops.hydro 1684 0 0 296 8 2
-// @hydro-local build_convex_from_planes t f64 modeling_ops.hydro 1686 0 0 304 8 2
-// @hydro-local build_convex_from_planes k usize modeling_ops.hydro 1697 1 3 0 8 4
-// @hydro-local build_convex_from_planes un usize modeling_ops.hydro 1706 1 0 0 8 6
-// @hydro-local build_convex_from_planes k usize modeling_ops.hydro 1707 1 3 0 8 4
-// @hydro-local build_convex_from_planes vi i64 modeling_ops.hydro 1708 0 0 312 8 2
-// @hydro-local build_convex_from_planes viu u32 modeling_ops.hydro 1710 1 4 0 4 6
-// @hydro-local build_convex_from_planes v0 u32 modeling_ops.hydro 1723 1 3 0 4 6
-// @hydro-local build_convex_from_planes k usize modeling_ops.hydro 1724 0 0 320 8 0
-// @hydro-local build_convex_from_planes v1 u32 modeling_ops.hydro 1725 1 4 0 4 6
-// @hydro-local build_convex_from_planes v2 u32 modeling_ops.hydro 1726 0 0 328 4 2
-// @hydro-local build_convex_from_planes dvx const*f64 modeling_ops.hydro 1729 0 0 336 8 2
-// @hydro-local build_convex_from_planes dvy const*f64 modeling_ops.hydro 1730 0 0 344 8 2
-// @hydro-local build_convex_from_planes dvz const*f64 modeling_ops.hydro 1731 0 0 352 8 2
-// @hydro-local build_convex_from_planes e1 Vec3 modeling_ops.hydro 1732 0 0 504 24 2
-// @hydro-local build_convex_from_planes e2 Vec3 modeling_ops.hydro 1736 0 0 528 24 2
-// @hydro-local build_convex_from_planes cr Vec3 modeling_ops.hydro 1740 0 0 552 24 2
-// @loc modeling_ops.hydro:1589
+// @hydro-local build_convex_from_planes planes const*PlaneRec modeling_ops.hydro 4728 0 0 72 8 3
+// @hydro-local build_convex_from_planes p_cnt u32 modeling_ops.hydro 4728 0 0 80 4 3
+// @hydro-local build_convex_from_planes center const*Vec3 modeling_ops.hydro 4728 1 0 0 8 7
+// @hydro-local build_convex_from_planes diag f64 modeling_ops.hydro 4728 0 0 88 8 3
+// @hydro-local build_convex_from_planes dst *RegiEditMesh modeling_ops.hydro 4728 0 0 96 8 3
+// @hydro-local build_convex_from_planes cx f64 modeling_ops.hydro 4729 0 0 104 8 2
+// @hydro-local build_convex_from_planes cy f64 modeling_ops.hydro 4730 0 0 112 8 2
+// @hydro-local build_convex_from_planes cz f64 modeling_ops.hydro 4731 0 0 120 8 2
+// @hydro-local build_convex_from_planes poly_cap usize modeling_ops.hydro 4732 0 0 128 8 2
+// @hydro-local build_convex_from_planes poly_sz usize modeling_ops.hydro 4733 0 0 136 8 2
+// @hydro-local build_convex_from_planes poly_p *u8 modeling_ops.hydro 4734 0 0 144 8 2
+// @hydro-local build_convex_from_planes poly_a *Vec3 modeling_ops.hydro 4739 1 2 0 8 6
+// @hydro-local build_convex_from_planes poly_b *Vec3 modeling_ops.hydro 4740 1 1 0 8 6
+// @hydro-local build_convex_from_planes vidx *u32 modeling_ops.hydro 4741 0 0 152 8 2
+// @hydro-local build_convex_from_planes r_big f64 modeling_ops.hydro 4743 0 0 160 8 2
+// @hydro-local build_convex_from_planes tol2 f64 modeling_ops.hydro 4744 0 0 168 8 2
+// @hydro-local build_convex_from_planes i u32 modeling_ops.hydro 4746 0 0 176 4 0
+// @hydro-local build_convex_from_planes nrm Vec3 modeling_ops.hydro 4747 0 0 360 24 2
+// @hydro-local build_convex_from_planes di f64 modeling_ops.hydro 4751 0 0 184 8 2
+// @hydro-local build_convex_from_planes up Vec3 modeling_ops.hydro 4754 0 0 384 24 2
+// @hydro-local build_convex_from_planes u Vec3 modeling_ops.hydro 4764 0 0 408 24 2
+// @hydro-local build_convex_from_planes v Vec3 modeling_ops.hydro 4767 0 0 432 24 2
+// @hydro-local build_convex_from_planes cdot f64 modeling_ops.hydro 4772 0 0 192 8 2
+// @hydro-local build_convex_from_planes px f64 modeling_ops.hydro 4773 0 0 200 8 2
+// @hydro-local build_convex_from_planes py f64 modeling_ops.hydro 4774 0 0 208 8 2
+// @hydro-local build_convex_from_planes pz f64 modeling_ops.hydro 4775 0 0 216 8 2
+// @hydro-local build_convex_from_planes cur_n usize modeling_ops.hydro 4794 0 0 224 8 2
+// @hydro-local build_convex_from_planes j u32 modeling_ops.hydro 4797 0 0 232 4 0
+// @hydro-local build_convex_from_planes jnx f64 modeling_ops.hydro 4800 0 0 240 8 2
+// @hydro-local build_convex_from_planes jny f64 modeling_ops.hydro 4801 0 0 248 8 2
+// @hydro-local build_convex_from_planes jnz f64 modeling_ops.hydro 4802 0 0 256 8 2
+// @hydro-local build_convex_from_planes jd f64 modeling_ops.hydro 4803 0 0 264 8 2
+// @hydro-local build_convex_from_planes out_n usize modeling_ops.hydro 4804 1 0 0 8 6
+// @hydro-local build_convex_from_planes k usize modeling_ops.hydro 4806 1 3 0 8 4
+// @hydro-local build_convex_from_planes kn usize modeling_ops.hydro 4807 1 4 0 8 6
+// @hydro-local build_convex_from_planes p0 Vec3 modeling_ops.hydro 4809 0 0 456 24 2
+// @hydro-local build_convex_from_planes p1 Vec3 modeling_ops.hydro 4810 0 0 480 24 2
+// @hydro-local build_convex_from_planes d0 f64 modeling_ops.hydro 4811 0 0 272 8 2
+// @hydro-local build_convex_from_planes d1 f64 modeling_ops.hydro 4812 0 0 280 8 2
+// @hydro-local build_convex_from_planes in0 bool modeling_ops.hydro 4813 1 4 0 1 6
+// @hydro-local build_convex_from_planes in1 bool modeling_ops.hydro 4814 0 0 288 1 2
+// @hydro-local build_convex_from_planes denom f64 modeling_ops.hydro 4823 0 0 296 8 2
+// @hydro-local build_convex_from_planes t f64 modeling_ops.hydro 4825 0 0 304 8 2
+// @hydro-local build_convex_from_planes k usize modeling_ops.hydro 4836 1 3 0 8 4
+// @hydro-local build_convex_from_planes un usize modeling_ops.hydro 4845 1 0 0 8 6
+// @hydro-local build_convex_from_planes k usize modeling_ops.hydro 4846 1 3 0 8 4
+// @hydro-local build_convex_from_planes vi i64 modeling_ops.hydro 4847 0 0 312 8 2
+// @hydro-local build_convex_from_planes viu u32 modeling_ops.hydro 4849 1 4 0 4 6
+// @hydro-local build_convex_from_planes v0 u32 modeling_ops.hydro 4862 1 3 0 4 6
+// @hydro-local build_convex_from_planes k usize modeling_ops.hydro 4863 0 0 320 8 0
+// @hydro-local build_convex_from_planes v1 u32 modeling_ops.hydro 4864 1 4 0 4 6
+// @hydro-local build_convex_from_planes v2 u32 modeling_ops.hydro 4865 0 0 328 4 2
+// @hydro-local build_convex_from_planes dvx const*f64 modeling_ops.hydro 4868 0 0 336 8 2
+// @hydro-local build_convex_from_planes dvy const*f64 modeling_ops.hydro 4869 0 0 344 8 2
+// @hydro-local build_convex_from_planes dvz const*f64 modeling_ops.hydro 4870 0 0 352 8 2
+// @hydro-local build_convex_from_planes e1 Vec3 modeling_ops.hydro 4871 0 0 504 24 2
+// @hydro-local build_convex_from_planes e2 Vec3 modeling_ops.hydro 4875 0 0 528 24 2
+// @hydro-local build_convex_from_planes cr Vec3 modeling_ops.hydro 4879 0 0 552 24 2
+// @loc modeling_ops.hydro:4728
 align 4
 build_convex_from_planes:
 	do
@@ -17816,7 +23345,7 @@ build_convex_from_planes:
 			mem64[stack + frame.l1] = t0
 			r_s0 := a2
 			mem64[stack + frame.l3] = a3
-			// @loc modeling_ops.hydro:1590
+			// @loc modeling_ops.hydro:4729
 			t0 = mem64[r_s0]
 			if_arch aarch64
 				fmov d0, @t0
@@ -17829,7 +23358,7 @@ build_convex_from_planes:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1591
+			// @loc modeling_ops.hydro:4730
 			t0 = mem64[r_s0 + 8]
 			if_arch aarch64
 				fmov d0, @t0
@@ -17842,7 +23371,7 @@ build_convex_from_planes:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1592
+			// @loc modeling_ops.hydro:4731
 			t0 = mem64[r_s0 + 16]
 			if_arch aarch64
 				fmov d0, @t0
@@ -17855,12 +23384,12 @@ build_convex_from_planes:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1593
+			// @loc modeling_ops.hydro:4732
 			t0 = mem64[stack + frame.l1]
 			t0 += 16
 			t0 <<= 1
 			mem64[stack + frame.l8] = t0
-			// @loc modeling_ops.hydro:1594
+			// @loc modeling_ops.hydro:4733
 			t1 = 24
 			t0 *= t1
 			t0 <<= 1
@@ -17873,7 +23402,7 @@ build_convex_from_planes:
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 4096
-				goto .L354
+				goto .L364
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 += 4095
@@ -17883,23 +23412,23 @@ build_convex_from_planes:
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 &= t1
-			.L354:
+			.L364:
 			mem64[stack + frame.l9] = t0
-			// @loc modeling_ops.hydro:1595
+			// @loc modeling_ops.hydro:4734
 			a0 := t0
 			invoke vm.alloc_rw
 			t0 := r0
 			mem64[stack + frame.l10] = t0
-			// @loc modeling_ops.hydro:1596
+			// @loc modeling_ops.hydro:4735
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L353
+				goto .L363
 			end
-			// @loc modeling_ops.hydro:1600
+			// @loc modeling_ops.hydro:4739
 			t0 = mem64[stack + frame.l10]
 			r_s2 := t0
-			// @loc modeling_ops.hydro:1601
+			// @loc modeling_ops.hydro:4740
 			t0 = mem64[stack + frame.l10]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l8]
@@ -17909,7 +23438,7 @@ build_convex_from_planes:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s1 := t0
-			// @loc modeling_ops.hydro:1602
+			// @loc modeling_ops.hydro:4741
 			t0 = mem64[stack + frame.l10]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l8]
@@ -17920,7 +23449,7 @@ build_convex_from_planes:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l13] = t0
-			// @loc modeling_ops.hydro:1604
+			// @loc modeling_ops.hydro:4743
 			addr_stack @t1, frame.l3
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -17958,16 +23487,16 @@ build_convex_from_planes:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L356
+				b.le .L366
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L356
+				jbe .L366
 			end
 			t0 = mem64[stack + frame.e0]
-			goto .L355
-			.L356:
+			goto .L365
+			.L366:
 			movi @t0, 4636737291354636288
-			.L355:
+			.L365:
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -17979,7 +23508,7 @@ build_convex_from_planes:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1605
+			// @loc modeling_ops.hydro:4744
 			movi @t0, 4427486594234968593
 			if_arch aarch64
 				fmov d0, @t0
@@ -17992,19 +23521,19 @@ build_convex_from_planes:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1607
+			// @loc modeling_ops.hydro:4746
 			t0 = 0
 			mem64[stack + frame.l16] = t0
 			t0 = mem64[stack + frame.l1]
 			mem64[stack + frame.e0] = t0
-			.L357:
+			.L367:
 			t1 = mem64[stack + frame.e0]
 			t0 = mem64[stack + frame.l16]
 			if t0 >=u t1 then
-				goto .L359
+				goto .L369
 			end
-			// @loc modeling_ops.hydro:1608
-			// @loc modeling_ops.hydro:1609
+			// @loc modeling_ops.hydro:4747
+			// @loc modeling_ops.hydro:4748
 			addr_stack @t0, frame.l17
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.l16]
@@ -18015,7 +23544,7 @@ build_convex_from_planes:
 			t0 = mem64[t0]
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1610
+			// @loc modeling_ops.hydro:4749
 			addr_stack @t0, frame.l17
 			t0 += 8
 			mem64[stack + frame.e1] = t0
@@ -18027,7 +23556,7 @@ build_convex_from_planes:
 			t0 = mem64[t0 + 8]
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1611
+			// @loc modeling_ops.hydro:4750
 			addr_stack @t0, frame.l17
 			t0 += 16
 			mem64[stack + frame.e1] = t0
@@ -18039,7 +23568,7 @@ build_convex_from_planes:
 			t0 = mem64[t0 + 16]
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1612
+			// @loc modeling_ops.hydro:4751
 			t0 = mem64[stack + frame.l16]
 			t1 = 40
 			t0 *= t1
@@ -18057,8 +23586,8 @@ build_convex_from_planes:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1615
-			// @loc modeling_ops.hydro:1616
+			// @loc modeling_ops.hydro:4754
+			// @loc modeling_ops.hydro:4755
 			addr_stack @t0, frame.l17
 			t0 = mem64[t0 + 16]
 			a0 := t0
@@ -18077,50 +23606,50 @@ build_convex_from_planes:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.pl .L360
+				b.pl .L370
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jbe .L360
+				jbe .L370
 			end
-			// @loc modeling_ops.hydro:1617
+			// @loc modeling_ops.hydro:4756
 			addr_stack @t0, frame.l19
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1618
+			// @loc modeling_ops.hydro:4757
 			addr_stack @t0, frame.l19
 			t0 += 8
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1619
+			// @loc modeling_ops.hydro:4758
 			addr_stack @t0, frame.l19
 			t0 += 16
 			t1 := t0
 			movi @t0, 4607182418800017408
 			mem64[t1] = t0
-			goto .L361
-			.L360:
-			// @loc modeling_ops.hydro:1621
+			goto .L371
+			.L370:
+			// @loc modeling_ops.hydro:4760
 			addr_stack @t0, frame.l19
 			t1 := t0
 			movi @t0, 4607182418800017408
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1622
+			// @loc modeling_ops.hydro:4761
 			addr_stack @t0, frame.l19
 			t0 += 8
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1623
+			// @loc modeling_ops.hydro:4762
 			addr_stack @t0, frame.l19
 			t0 += 16
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			.L361:
-			// @loc modeling_ops.hydro:1625
-			// @loc modeling_ops.hydro:1626
+			.L371:
+			// @loc modeling_ops.hydro:4764
+			// @loc modeling_ops.hydro:4765
 			addr_stack @t0, frame.l19
 			a0 := t0
 			addr_stack @t0, frame.l17
@@ -18128,13 +23657,13 @@ build_convex_from_planes:
 			addr_stack @t0, frame.l20
 			a2 := t0
 			invoke v3_cross
-			// @loc modeling_ops.hydro:1627
+			// @loc modeling_ops.hydro:4766
 			addr_stack @t0, frame.l20
 			a0 := t0
 			invoke v3_norm
 			t0 := r0
-			// @loc modeling_ops.hydro:1628
-			// @loc modeling_ops.hydro:1629
+			// @loc modeling_ops.hydro:4767
+			// @loc modeling_ops.hydro:4768
 			addr_stack @t0, frame.l17
 			a0 := t0
 			addr_stack @t0, frame.l20
@@ -18142,12 +23671,12 @@ build_convex_from_planes:
 			addr_stack @t0, frame.l21
 			a2 := t0
 			invoke v3_cross
-			// @loc modeling_ops.hydro:1630
+			// @loc modeling_ops.hydro:4769
 			addr_stack @t0, frame.l21
 			a0 := t0
 			invoke v3_norm
 			t0 := r0
-			// @loc modeling_ops.hydro:1633
+			// @loc modeling_ops.hydro:4772
 			addr_stack @t0, frame.l17
 			t0 = mem64[t0]
 			if_arch aarch64
@@ -18228,7 +23757,7 @@ build_convex_from_planes:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1634
+			// @loc modeling_ops.hydro:4773
 			addr_stack @t1, frame.l18
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -18280,7 +23809,7 @@ build_convex_from_planes:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1635
+			// @loc modeling_ops.hydro:4774
 			addr_stack @t1, frame.l18
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -18332,7 +23861,7 @@ build_convex_from_planes:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1636
+			// @loc modeling_ops.hydro:4775
 			addr_stack @t1, frame.l18
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -18384,7 +23913,7 @@ build_convex_from_planes:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1639
+			// @loc modeling_ops.hydro:4778
 			t0 = 0
 			t1 = 24
 			t0 *= t1
@@ -18466,7 +23995,7 @@ build_convex_from_planes:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1640
+			// @loc modeling_ops.hydro:4779
 			t0 = 0
 			t1 = 24
 			t0 *= t1
@@ -18549,7 +24078,7 @@ build_convex_from_planes:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1641
+			// @loc modeling_ops.hydro:4780
 			t0 = 0
 			t1 = 24
 			t0 *= t1
@@ -18632,7 +24161,7 @@ build_convex_from_planes:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1643
+			// @loc modeling_ops.hydro:4782
 			t0 = 1
 			t1 = 24
 			t0 *= t1
@@ -18713,7 +24242,7 @@ build_convex_from_planes:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1644
+			// @loc modeling_ops.hydro:4783
 			t0 = 1
 			t1 = 24
 			t0 *= t1
@@ -18795,7 +24324,7 @@ build_convex_from_planes:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1645
+			// @loc modeling_ops.hydro:4784
 			t0 = 1
 			t1 = 24
 			t0 *= t1
@@ -18877,7 +24406,7 @@ build_convex_from_planes:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1647
+			// @loc modeling_ops.hydro:4786
 			t0 = 2
 			t1 = 24
 			t0 *= t1
@@ -18948,7 +24477,7 @@ build_convex_from_planes:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1648
+			// @loc modeling_ops.hydro:4787
 			t0 = 2
 			t1 = 24
 			t0 *= t1
@@ -19020,7 +24549,7 @@ build_convex_from_planes:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1649
+			// @loc modeling_ops.hydro:4788
 			t0 = 2
 			t1 = 24
 			t0 *= t1
@@ -19092,7 +24621,7 @@ build_convex_from_planes:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1651
+			// @loc modeling_ops.hydro:4790
 			t0 = 3
 			t1 = 24
 			t0 *= t1
@@ -19164,7 +24693,7 @@ build_convex_from_planes:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1652
+			// @loc modeling_ops.hydro:4791
 			t0 = 3
 			t1 = 24
 			t0 *= t1
@@ -19237,7 +24766,7 @@ build_convex_from_planes:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1653
+			// @loc modeling_ops.hydro:4792
 			t0 = 3
 			t1 = 24
 			t0 *= t1
@@ -19310,32 +24839,32 @@ build_convex_from_planes:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1655
+			// @loc modeling_ops.hydro:4794
 			t0 = 4
 			mem64[stack + frame.l26] = t0
-			// @loc modeling_ops.hydro:1658
+			// @loc modeling_ops.hydro:4797
 			t0 = 0
 			mem64[stack + frame.l27] = t0
 			t0 = mem64[stack + frame.l1]
 			mem64[stack + frame.e1] = t0
-			.L362:
+			.L372:
 			t1 = mem64[stack + frame.e1]
 			t0 = mem64[stack + frame.l27]
 			if t0 >=u t1 then
-				goto .L364
+				goto .L374
 			end
-			// @loc modeling_ops.hydro:1659
+			// @loc modeling_ops.hydro:4798
 			t0 = mem64[stack + frame.l27]
 			t1 = mem64[stack + frame.l16]
 			if t0 == t1 then
-				goto .L363
+				goto .L373
 			end
-			// @loc modeling_ops.hydro:1660
+			// @loc modeling_ops.hydro:4799
 			t0 = mem64[stack + frame.l26]
 			if t0 <u 3 then
-				goto .L364
+				goto .L374
 			end
-			// @loc modeling_ops.hydro:1661
+			// @loc modeling_ops.hydro:4800
 			t0 = mem64[stack + frame.l27]
 			t1 = 40
 			t0 *= t1
@@ -19353,7 +24882,7 @@ build_convex_from_planes:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1662
+			// @loc modeling_ops.hydro:4801
 			t0 = mem64[stack + frame.l27]
 			t1 = 40
 			t0 *= t1
@@ -19371,7 +24900,7 @@ build_convex_from_planes:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1663
+			// @loc modeling_ops.hydro:4802
 			t0 = mem64[stack + frame.l27]
 			t1 = 40
 			t0 *= t1
@@ -19389,7 +24918,7 @@ build_convex_from_planes:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1664
+			// @loc modeling_ops.hydro:4803
 			t0 = mem64[stack + frame.l27]
 			t1 = 40
 			t0 *= t1
@@ -19407,28 +24936,28 @@ build_convex_from_planes:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1665
+			// @loc modeling_ops.hydro:4804
 			r_s0 = 0
-			// @loc modeling_ops.hydro:1667
+			// @loc modeling_ops.hydro:4806
 			t0 = 0
 			r_s3 := t0
 			t0 = mem64[stack + frame.l26]
 			mem64[stack + frame.e2] = t0
-			.L365:
+			.L375:
 			t1 = mem64[stack + frame.e2]
 			if r_s3 >=u t1 then
-				goto .L367
+				goto .L377
 			end
-			// @loc modeling_ops.hydro:1668
+			// @loc modeling_ops.hydro:4807
 			t0 := r_s3
 			t0 += 1
 			r_s4 := t0
-			// @loc modeling_ops.hydro:1669
+			// @loc modeling_ops.hydro:4808
 			t0 = mem64[stack + frame.l26]
 			if r_s4 == t0 then
 				r_s4 = 0
 			end
-			// @loc modeling_ops.hydro:1670
+			// @loc modeling_ops.hydro:4809
 			t0 := r_s3
 			t1 = 24
 			t0 *= t1
@@ -19441,7 +24970,7 @@ build_convex_from_planes:
 			mem64[t1 + 8] = a0
 			a0 = mem64[t0 + 16]
 			mem64[t1 + 16] = a0
-			// @loc modeling_ops.hydro:1671
+			// @loc modeling_ops.hydro:4810
 			t0 := r_s4
 			t1 = 24
 			t0 *= t1
@@ -19454,7 +24983,7 @@ build_convex_from_planes:
 			mem64[t1 + 8] = a0
 			a0 = mem64[t0 + 16]
 			mem64[t1 + 16] = a0
-			// @loc modeling_ops.hydro:1672
+			// @loc modeling_ops.hydro:4811
 			addr_stack @t0, frame.l35
 			t0 = mem64[t0]
 			if_arch aarch64
@@ -19546,7 +25075,7 @@ build_convex_from_planes:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1673
+			// @loc modeling_ops.hydro:4812
 			addr_stack @t0, frame.l36
 			t0 = mem64[t0]
 			if_arch aarch64
@@ -19638,7 +25167,7 @@ build_convex_from_planes:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1674
+			// @loc modeling_ops.hydro:4813
 			t0 = mem64[stack + frame.l37]
 			movi @t1, 4472406533629990549
 			if_arch aarch64
@@ -19654,7 +25183,7 @@ build_convex_from_planes:
 				movzx @t0:32, r10b
 			end
 			r_s4 := t0
-			// @loc modeling_ops.hydro:1675
+			// @loc modeling_ops.hydro:4814
 			t0 = mem64[stack + frame.l38]
 			movi @t1, 4472406533629990549
 			if_arch aarch64
@@ -19670,12 +25199,12 @@ build_convex_from_planes:
 				movzx @t0:32, r10b
 			end
 			mem64[stack + frame.l40] = t0
-			// @loc modeling_ops.hydro:1677
+			// @loc modeling_ops.hydro:4816
 			if r_s4 ~= 0 then
-				// @loc modeling_ops.hydro:1678
+				// @loc modeling_ops.hydro:4817
 				t0 = mem64[stack + frame.l8]
 				if r_s0 <u t0 then
-					// @loc modeling_ops.hydro:1679
+					// @loc modeling_ops.hydro:4818
 					t0 := r_s0
 					t1 = 24
 					t0 *= t1
@@ -19690,14 +25219,14 @@ build_convex_from_planes:
 					mem64[t1 + 8] = a0
 					a0 = mem64[t0 + 16]
 					mem64[t1 + 16] = a0
-					// @loc modeling_ops.hydro:1680
+					// @loc modeling_ops.hydro:4819
 					r_s0 += 1
 				end
 			end
-			// @loc modeling_ops.hydro:1683
+			// @loc modeling_ops.hydro:4822
 			t0 = mem64[stack + frame.l40]
 			if r_s4 ~= t0 then
-				// @loc modeling_ops.hydro:1684
+				// @loc modeling_ops.hydro:4823
 				addr_stack @t1, frame.l37
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -19721,7 +25250,7 @@ build_convex_from_planes:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:1685
+				// @loc modeling_ops.hydro:4824
 				a0 = mem64[stack + frame.l41]
 				invoke f64_abs
 				t0 := r0
@@ -19738,12 +25267,12 @@ build_convex_from_planes:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.le .L368
+					b.le .L378
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jbe .L368
+					jbe .L378
 				end
-				// @loc modeling_ops.hydro:1686
+				// @loc modeling_ops.hydro:4825
 				addr_stack @t1, frame.l37
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -19781,14 +25310,14 @@ build_convex_from_planes:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.pl .L370
+					b.pl .L380
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jbe .L370
+					jbe .L380
 				end
 				t0 = 0
-				goto .L369
-				.L370:
+				goto .L379
+				.L380:
 				addr_stack @t1, frame.e3
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -19803,16 +25332,16 @@ build_convex_from_planes:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.le .L371
+					b.le .L381
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jbe .L371
+					jbe .L381
 				end
 				movi @t0, 4607182418800017408
-				goto .L369
-				.L371:
+				goto .L379
+				.L381:
 				t0 = mem64[stack + frame.e3]
-				.L369:
+				.L379:
 				if_arch aarch64
 					fmov d0, @t0
 				elseif_arch x86
@@ -19824,10 +25353,10 @@ build_convex_from_planes:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:1687
+				// @loc modeling_ops.hydro:4826
 				t0 = mem64[stack + frame.l8]
 				if r_s0 <u t0 then
-					// @loc modeling_ops.hydro:1688
+					// @loc modeling_ops.hydro:4827
 					t0 := r_s0
 					t1 = 24
 					t0 *= t1
@@ -19903,7 +25432,7 @@ build_convex_from_planes:
 					end
 					t1 = mem64[stack + frame.e3]
 					mem64[t1] = t0
-					// @loc modeling_ops.hydro:1689
+					// @loc modeling_ops.hydro:4828
 					t0 := r_s0
 					t1 = 24
 					t0 *= t1
@@ -19980,7 +25509,7 @@ build_convex_from_planes:
 					end
 					t1 = mem64[stack + frame.e3]
 					mem64[t1] = t0
-					// @loc modeling_ops.hydro:1690
+					// @loc modeling_ops.hydro:4829
 					t0 := r_s0
 					t1 = 24
 					t0 *= t1
@@ -20057,26 +25586,26 @@ build_convex_from_planes:
 					end
 					t1 = mem64[stack + frame.e3]
 					mem64[t1] = t0
-					// @loc modeling_ops.hydro:1691
+					// @loc modeling_ops.hydro:4830
 					r_s0 += 1
 				end
-				.L368:
+				.L378:
 			end
-			.L366:
+			.L376:
 			r_s3 += 1
-			goto .L365
-			.L367:
-			// @loc modeling_ops.hydro:1697
+			goto .L375
+			.L377:
+			// @loc modeling_ops.hydro:4836
 			t0 = 0
 			r_s3 := t0
 			t0 := r_s0
 			mem64[stack + frame.e2] = t0
-			.L372:
+			.L382:
 			t1 = mem64[stack + frame.e2]
 			if r_s3 >=u t1 then
-				goto .L374
+				goto .L384
 			end
-			// @loc modeling_ops.hydro:1698
+			// @loc modeling_ops.hydro:4837
 			t0 := r_s3
 			t1 = 24
 			t0 *= t1
@@ -20095,37 +25624,37 @@ build_convex_from_planes:
 			mem64[t1 + 8] = a0
 			a0 = mem64[t0 + 16]
 			mem64[t1 + 16] = a0
-			.L373:
+			.L383:
 			r_s3 += 1
-			goto .L372
-			.L374:
-			// @loc modeling_ops.hydro:1700
+			goto .L382
+			.L384:
+			// @loc modeling_ops.hydro:4839
 			t0 := r_s0
 			mem64[stack + frame.l26] = t0
-			.L363:
+			.L373:
 			t0 = mem64[stack + frame.l27]
 			t0:32 += 1
 			mem64[stack + frame.l27] = t0
-			goto .L362
-			.L364:
-			// @loc modeling_ops.hydro:1703
+			goto .L372
+			.L374:
+			// @loc modeling_ops.hydro:4842
 			t0 = mem64[stack + frame.l26]
 			if t0 <u 3 then
-				goto .L358
+				goto .L368
 			end
-			// @loc modeling_ops.hydro:1706
+			// @loc modeling_ops.hydro:4845
 			r_s0 = 0
-			// @loc modeling_ops.hydro:1707
+			// @loc modeling_ops.hydro:4846
 			t0 = 0
 			r_s3 := t0
 			t0 = mem64[stack + frame.l26]
 			mem64[stack + frame.e1] = t0
-			.L375:
+			.L385:
 			t1 = mem64[stack + frame.e1]
 			if r_s3 >=u t1 then
-				goto .L377
+				goto .L387
 			end
-			// @loc modeling_ops.hydro:1708
+			// @loc modeling_ops.hydro:4847
 			a0 = mem64[stack + frame.l4]
 			t0 := r_s3
 			t1 = 24
@@ -20159,51 +25688,51 @@ build_convex_from_planes:
 			invoke weld_add_vert
 			t0 := r0
 			mem64[stack + frame.l46] = t0
-			// @loc modeling_ops.hydro:1709
+			// @loc modeling_ops.hydro:4848
 			if t0 <s 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc modeling_ops.hydro:1598
+				// @loc modeling_ops.hydro:4737
 				a0 = mem64[stack + frame.l10]
 				a1 = mem64[stack + frame.l9]
 				invoke vm.free
 				t0 := r0
 				r0 = mem64[stack + frame.dr0]
-				goto .L353
+				goto .L363
 			end
-			// @loc modeling_ops.hydro:1710
+			// @loc modeling_ops.hydro:4849
 			t0 = mem64[stack + frame.l46]
 			t0:32 := t0:32
 			r_s4 := t0
-			// @loc modeling_ops.hydro:1711
+			// @loc modeling_ops.hydro:4850
 			if r_s0 <=u 0 then
-				goto .L378
+				goto .L388
 			end
 			t0 := r_s0
 			t0 -= 1
 			t1 = mem64[stack + frame.l13]
 			t0 = mem32[t1 + t0 * 4]
 			if t0 ~= r_s4 then
-				goto .L378
+				goto .L388
 			end
-			// @loc modeling_ops.hydro:1712
-			goto .L376
-			.L378:
-			// @loc modeling_ops.hydro:1714
+			// @loc modeling_ops.hydro:4851
+			goto .L386
+			.L388:
+			// @loc modeling_ops.hydro:4853
 			t0 := r_s4
 			t1 = mem64[stack + frame.l13]
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc modeling_ops.hydro:1715
+			// @loc modeling_ops.hydro:4854
 			r_s0 += 1
-			.L376:
+			.L386:
 			r_s3 += 1
-			goto .L375
-			.L377:
-			// @loc modeling_ops.hydro:1717
-			.L379:
+			goto .L385
+			.L387:
+			// @loc modeling_ops.hydro:4856
+			.L389:
 			if r_s0 <u 2 then
-				goto .L380
+				goto .L390
 			end
 			t0 := r_s0
 			t0 -= 1
@@ -20215,72 +25744,72 @@ build_convex_from_planes:
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			if t0 ~= t1 then
-				goto .L380
+				goto .L390
 			end
-			// @loc modeling_ops.hydro:1718
+			// @loc modeling_ops.hydro:4857
 			r_s0 -= 1
-			goto .L379
-			.L380:
-			// @loc modeling_ops.hydro:1720
+			goto .L389
+			.L390:
+			// @loc modeling_ops.hydro:4859
 			if r_s0 <u 3 then
-				goto .L358
+				goto .L368
 			end
-			// @loc modeling_ops.hydro:1723
+			// @loc modeling_ops.hydro:4862
 			t0 = mem64[stack + frame.l13]
 			t0 = mem32[t0]
 			r_s3 := t0
-			// @loc modeling_ops.hydro:1724
+			// @loc modeling_ops.hydro:4863
 			t0 = 1
 			mem64[stack + frame.l49] = t0
 			t0 := r_s0
 			t0 -= 1
 			mem64[stack + frame.e1] = t0
-			.L381:
+			.L391:
 			t1 = mem64[stack + frame.e1]
 			t0 = mem64[stack + frame.l49]
 			if t0 >=u t1 then
-				goto .L383
+				goto .L393
 			end
-			// @loc modeling_ops.hydro:1725
+			// @loc modeling_ops.hydro:4864
 			t0 = mem64[stack + frame.l49]
 			t1 = mem64[stack + frame.l13]
 			t0 = mem32[t1 + t0 * 4]
 			r_s4 := t0
-			// @loc modeling_ops.hydro:1726
+			// @loc modeling_ops.hydro:4865
 			t0 = mem64[stack + frame.l49]
 			t0 += 1
 			t1 = mem64[stack + frame.l13]
 			t0 = mem32[t1 + t0 * 4]
 			mem64[stack + frame.l51] = t0
-			// @loc modeling_ops.hydro:1727
+			// @loc modeling_ops.hydro:4866
 			if r_s3 == r_s4 then
-				goto .L385
+				goto .L395
 			end
 			t0 = mem64[stack + frame.l51]
 			if r_s4 == t0 then
-				goto .L385
+				goto .L395
 			end
 			t0 = mem64[stack + frame.l51]
 			if t0 ~= r_s3 then
-				goto .L384
+				goto .L394
 			end
-			.L385:
-			goto .L382
-			.L384:
-			// @loc modeling_ops.hydro:1729
+			.L395:
+			goto .L392
+			.L394:
+			// @loc modeling_ops.hydro:4868
 			t0 = mem64[stack + frame.l4]
 			t0 = mem64[t0]
 			mem64[stack + frame.l52] = t0
-			// @loc modeling_ops.hydro:1730
+			// @loc modeling_ops.hydro:4869
 			t0 = mem64[stack + frame.l4]
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.l53] = t0
-			// @loc modeling_ops.hydro:1731
+			// @loc modeling_ops.hydro:4870
 			t0 = mem64[stack + frame.l4]
 			t0 = mem64[t0 + 16]
 			mem64[stack + frame.l54] = t0
-			// @loc modeling_ops.hydro:1732
-			// @loc modeling_ops.hydro:1733
+			// @loc modeling_ops.hydro:4871
+			// @loc modeling_ops.hydro:4872
 			addr_stack @t0, frame.l55
 			mem64[stack + frame.e2] = t0
 			t1 = mem64[stack + frame.l52]
@@ -20322,7 +25851,7 @@ build_convex_from_planes:
 			end
 			t1 = mem64[stack + frame.e2]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1734
+			// @loc modeling_ops.hydro:4873
 			addr_stack @t0, frame.l55
 			t0 += 8
 			mem64[stack + frame.e2] = t0
@@ -20365,7 +25894,7 @@ build_convex_from_planes:
 			end
 			t1 = mem64[stack + frame.e2]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1735
+			// @loc modeling_ops.hydro:4874
 			addr_stack @t0, frame.l55
 			t0 += 16
 			mem64[stack + frame.e2] = t0
@@ -20408,8 +25937,8 @@ build_convex_from_planes:
 			end
 			t1 = mem64[stack + frame.e2]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1736
-			// @loc modeling_ops.hydro:1737
+			// @loc modeling_ops.hydro:4875
+			// @loc modeling_ops.hydro:4876
 			addr_stack @t0, frame.l56
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.l51]
@@ -20453,7 +25982,7 @@ build_convex_from_planes:
 			end
 			t1 = mem64[stack + frame.e2]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1738
+			// @loc modeling_ops.hydro:4877
 			addr_stack @t0, frame.l56
 			t0 += 8
 			mem64[stack + frame.e2] = t0
@@ -20498,7 +26027,7 @@ build_convex_from_planes:
 			end
 			t1 = mem64[stack + frame.e2]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1739
+			// @loc modeling_ops.hydro:4878
 			addr_stack @t0, frame.l56
 			t0 += 16
 			mem64[stack + frame.e2] = t0
@@ -20543,8 +26072,8 @@ build_convex_from_planes:
 			end
 			t1 = mem64[stack + frame.e2]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1740
-			// @loc modeling_ops.hydro:1741
+			// @loc modeling_ops.hydro:4879
+			// @loc modeling_ops.hydro:4880
 			addr_stack @t0, frame.l55
 			a0 := t0
 			addr_stack @t0, frame.l56
@@ -20552,7 +26081,7 @@ build_convex_from_planes:
 			addr_stack @t0, frame.l57
 			a2 := t0
 			invoke v3_cross
-			// @loc modeling_ops.hydro:1742
+			// @loc modeling_ops.hydro:4881
 			addr_stack @t0, frame.l57
 			mem64[stack + frame.e2] = t0
 			addr_stack @t0, frame.l57
@@ -20657,12 +26186,12 @@ build_convex_from_planes:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L386
+				b.le .L396
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L386
+				jbe .L396
 			end
-			// @loc modeling_ops.hydro:1743
+			// @loc modeling_ops.hydro:4882
 			a0 = mem64[stack + frame.l4]
 			a1 := r_s3
 			a2 := r_s4
@@ -20683,194 +26212,194 @@ build_convex_from_planes:
 			invoke mesh_add_tri
 			t0 := r0
 			if t0 <s 0 then
-				// @loc modeling_ops.hydro:1744
+				// @loc modeling_ops.hydro:4883
 				movi @t0, 18446744073709551615
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc modeling_ops.hydro:1598
+				// @loc modeling_ops.hydro:4737
 				a0 = mem64[stack + frame.l10]
 				a1 = mem64[stack + frame.l9]
 				invoke vm.free
 				t0 := r0
 				r0 = mem64[stack + frame.dr0]
-				goto .L353
+				goto .L363
 			end
-			.L386:
-			.L382:
+			.L396:
+			.L392:
 			t0 = mem64[stack + frame.l49]
 			t0 += 1
 			mem64[stack + frame.l49] = t0
-			goto .L381
-			.L383:
-			.L358:
+			goto .L391
+			.L393:
+			.L368:
 			t0 = mem64[stack + frame.l16]
 			t0:32 += 1
 			mem64[stack + frame.l16] = t0
-			goto .L357
-			.L359:
-			// @loc modeling_ops.hydro:1750
+			goto .L367
+			.L369:
+			// @loc modeling_ops.hydro:4889
 			r0 = 0
 			mem64[stack + frame.dr0] = r0
-			// @loc modeling_ops.hydro:1598
+			// @loc modeling_ops.hydro:4737
 			a0 = mem64[stack + frame.l10]
 			a1 = mem64[stack + frame.l9]
 			invoke vm.free
 			t0 := r0
 			r0 = mem64[stack + frame.dr0]
-			goto .L353
+			goto .L363
 			a0 = mem64[stack + frame.l10]
 			a1 = mem64[stack + frame.l9]
 			invoke vm.free
 			t0 := r0
-			.L353:
+			.L363:
 		end
 		ret
 	end
 
-// @hydro-local mesh_bevel_selected src_mesh const*u8 modeling_ops.hydro 1753 1 0 0 8 7
-// @hydro-local mesh_bevel_selected desc const*BevelSelDesc modeling_ops.hydro 1753 0 0 56 8 3
-// @hydro-local mesh_bevel_selected out_mesh *u8 modeling_ops.hydro 1753 1 1 0 8 7
-// @hydro-local mesh_bevel_selected src const*RegiEditMesh modeling_ops.hydro 1761 0 0 64 8 2
-// @hydro-local mesh_bevel_selected dst *RegiEditMesh modeling_ops.hydro 1762 0 0 72 8 2
-// @hydro-local mesh_bevel_selected vc u32 modeling_ops.hydro 1763 0 0 80 4 2
-// @hydro-local mesh_bevel_selected tc u32 modeling_ops.hydro 1764 0 0 88 4 2
-// @hydro-local mesh_bevel_selected svx const*f64 modeling_ops.hydro 1772 0 0 96 8 2
-// @hydro-local mesh_bevel_selected svy const*f64 modeling_ops.hydro 1773 0 0 104 8 2
-// @hydro-local mesh_bevel_selected svz const*f64 modeling_ops.hydro 1774 0 0 112 8 2
-// @hydro-local mesh_bevel_selected st0 const*u32 modeling_ops.hydro 1775 0 0 120 8 2
-// @hydro-local mesh_bevel_selected st1 const*u32 modeling_ops.hydro 1776 0 0 128 8 2
-// @hydro-local mesh_bevel_selected st2 const*u32 modeling_ops.hydro 1777 0 0 136 8 2
-// @hydro-local mesh_bevel_selected stg const*u16 modeling_ops.hydro 1778 0 0 144 8 2
-// @hydro-local mesh_bevel_selected i u32 modeling_ops.hydro 1781 1 0 0 4 4
-// @hydro-local mesh_bevel_selected min_x f64 modeling_ops.hydro 1788 0 0 152 8 2
-// @hydro-local mesh_bevel_selected max_x f64 modeling_ops.hydro 1789 0 0 160 8 2
-// @hydro-local mesh_bevel_selected min_y f64 modeling_ops.hydro 1790 0 0 168 8 2
-// @hydro-local mesh_bevel_selected max_y f64 modeling_ops.hydro 1791 0 0 176 8 2
-// @hydro-local mesh_bevel_selected min_z f64 modeling_ops.hydro 1792 0 0 184 8 2
-// @hydro-local mesh_bevel_selected max_z f64 modeling_ops.hydro 1793 0 0 192 8 2
-// @hydro-local mesh_bevel_selected i u32 modeling_ops.hydro 1794 1 0 0 4 4
-// @hydro-local mesh_bevel_selected cx f64 modeling_ops.hydro 1802 0 0 200 8 2
-// @hydro-local mesh_bevel_selected cy f64 modeling_ops.hydro 1803 0 0 208 8 2
-// @hydro-local mesh_bevel_selected cz f64 modeling_ops.hydro 1804 0 0 216 8 2
-// @hydro-local mesh_bevel_selected ext_x f64 modeling_ops.hydro 1805 0 0 224 8 2
-// @hydro-local mesh_bevel_selected ext_y f64 modeling_ops.hydro 1806 0 0 232 8 2
-// @hydro-local mesh_bevel_selected ext_z f64 modeling_ops.hydro 1807 0 0 240 8 2
-// @hydro-local mesh_bevel_selected diag f64 modeling_ops.hydro 1808 0 0 248 8 2
-// @hydro-local mesh_bevel_selected min_ext f64 modeling_ops.hydro 1809 0 0 256 8 2
-// @hydro-local mesh_bevel_selected fn_sz usize modeling_ops.hydro 1812 0 0 264 8 2
-// @hydro-local mesh_bevel_selected fn_p *u8 modeling_ops.hydro 1813 0 0 272 8 2
-// @hydro-local mesh_bevel_selected fplanes *PlaneRec modeling_ops.hydro 1818 1 3 0 8 6
-// @hydro-local mesh_bevel_selected he_n usize modeling_ops.hydro 1820 0 0 280 8 2
-// @hydro-local mesh_bevel_selected he_sz usize modeling_ops.hydro 1821 0 0 288 8 2
-// @hydro-local mesh_bevel_selected he_p *u8 modeling_ops.hydro 1822 0 0 296 8 2
-// @hydro-local mesh_bevel_selected hes *HalfEdgeRec modeling_ops.hydro 1827 1 1 0 8 6
-// @hydro-local mesh_bevel_selected hi_idx usize modeling_ops.hydro 1829 0 0 304 8 2
-// @hydro-local mesh_bevel_selected fi u32 modeling_ops.hydro 1830 0 0 312 4 0
-// @hydro-local mesh_bevel_selected i0 u32 modeling_ops.hydro 1831 1 0 0 4 6
-// @hydro-local mesh_bevel_selected i1 u32 modeling_ops.hydro 1832 0 0 320 4 2
-// @hydro-local mesh_bevel_selected i2 u32 modeling_ops.hydro 1833 0 0 328 4 2
-// @hydro-local mesh_bevel_selected e1 Vec3 modeling_ops.hydro 1834 0 0 864 24 2
-// @hydro-local mesh_bevel_selected e2 Vec3 modeling_ops.hydro 1838 0 0 888 24 2
-// @hydro-local mesh_bevel_selected nrm Vec3 modeling_ops.hydro 1842 0 0 912 24 2
-// @hydro-local mesh_bevel_selected ek u64 modeling_ops.hydro 1851 0 0 336 8 0
-// @hydro-local mesh_bevel_selected a u32 modeling_ops.hydro 1852 1 2 0 4 6
-// @hydro-local mesh_bevel_selected b u32 modeling_ops.hydro 1853 1 4 0 4 6
-// @hydro-local mesh_bevel_selected opp u32 modeling_ops.hydro 1854 0 0 344 4 2
-// @hydro-local mesh_bevel_selected lo u64 modeling_ops.hydro 1864 1 2 0 8 6
-// @hydro-local mesh_bevel_selected hi u64 modeling_ops.hydro 1865 1 4 0 8 6
-// @hydro-local mesh_bevel_selected tmp u64 modeling_ops.hydro 1867 0 0 352 8 2
-// @hydro-local mesh_bevel_selected fe_cap usize modeling_ops.hydro 1880 1 0 0 8 6
-// @hydro-local mesh_bevel_selected fe_sz usize modeling_ops.hydro 1881 0 0 360 8 2
-// @hydro-local mesh_bevel_selected fe_p *u8 modeling_ops.hydro 1882 0 0 368 8 2
-// @hydro-local mesh_bevel_selected fedges *FeatEdgeRec modeling_ops.hydro 1887 1 0 0 8 6
-// @hydro-local mesh_bevel_selected fe_cnt u32 modeling_ops.hydro 1888 1 4 0 4 6
-// @hydro-local mesh_bevel_selected sel_cnt u32 modeling_ops.hydro 1889 0 0 376 4 2
-// @hydro-local mesh_bevel_selected has_concave bool modeling_ops.hydro 1890 0 0 384 1 2
-// @hydro-local mesh_bevel_selected idx usize modeling_ops.hydro 1892 0 0 392 8 2
-// @hydro-local mesh_bevel_selected j usize modeling_ops.hydro 1894 1 2 0 8 6
-// @hydro-local mesh_bevel_selected u u32 modeling_ops.hydro 1899 0 0 400 4 2
-// @hydro-local mesh_bevel_selected v u32 modeling_ops.hydro 1900 0 0 408 4 2
-// @hydro-local mesh_bevel_selected f0 u32 modeling_ops.hydro 1901 0 0 416 4 2
-// @hydro-local mesh_bevel_selected w0 u32 modeling_ops.hydro 1902 0 0 424 4 2
-// @hydro-local mesh_bevel_selected f1 u32 modeling_ops.hydro 1903 0 0 432 4 2
-// @hydro-local mesh_bevel_selected w1 u32 modeling_ops.hydro 1904 0 0 440 4 2
-// @hydro-local mesh_bevel_selected dp f64 modeling_ops.hydro 1906 0 0 448 8 2
-// @hydro-local mesh_bevel_selected sd f64 modeling_ops.hydro 1909 0 0 456 8 2
-// @hydro-local mesh_bevel_selected is_conv i32 modeling_ops.hydro 1910 0 0 464 4 2
-// @hydro-local mesh_bevel_selected ed Vec3 modeling_ops.hydro 1918 0 0 936 24 2
-// @hydro-local mesh_bevel_selected mx f64 modeling_ops.hydro 1924 0 0 472 8 2
-// @hydro-local mesh_bevel_selected my f64 modeling_ops.hydro 1925 0 0 480 8 2
-// @hydro-local mesh_bevel_selected n0z f64 modeling_ops.hydro 1926 0 0 488 8 2
-// @hydro-local mesh_bevel_selected n1z f64 modeling_ops.hydro 1927 0 0 496 8 2
-// @hydro-local mesh_bevel_selected matched bool modeling_ops.hydro 1929 0 0 504 1 2
-// @hydro-local mesh_bevel_selected sel u32 modeling_ops.hydro 1930 0 0 512 4 2
-// @hydro-local mesh_bevel_selected snx f64 modeling_ops.hydro 1945 0 0 520 8 2
-// @hydro-local mesh_bevel_selected sny f64 modeling_ops.hydro 1946 0 0 528 8 2
-// @hydro-local mesh_bevel_selected w_clamped f64 modeling_ops.hydro 1965 0 0 536 8 2
-// @hydro-local mesh_bevel_selected uf_sz usize modeling_ops.hydro 1995 0 0 544 8 2
-// @hydro-local mesh_bevel_selected uf_p *u8 modeling_ops.hydro 1996 0 0 552 8 2
-// @hydro-local mesh_bevel_selected par *u32 modeling_ops.hydro 2001 0 0 560 8 2
-// @hydro-local mesh_bevel_selected i u32 modeling_ops.hydro 2002 1 1 0 4 4
-// @hydro-local mesh_bevel_selected i u32 modeling_ops.hydro 2005 1 2 0 4 4
-// @hydro-local mesh_bevel_selected j u32 modeling_ops.hydro 2007 1 1 0 4 4
-// @hydro-local mesh_bevel_selected shared bool modeling_ops.hydro 2009 0 0 568 1 2
-// @hydro-local mesh_bevel_selected dot_d f64 modeling_ops.hydro 2011 0 0 576 8 2
-// @hydro-local mesh_bevel_selected i u32 modeling_ops.hydro 2019 1 1 0 4 4
-// @hydro-local mesh_bevel_selected r u32 modeling_ops.hydro 2021 1 2 0 4 6
-// @hydro-local mesh_bevel_selected i u32 modeling_ops.hydro 2026 1 1 0 4 4
-// @hydro-local mesh_bevel_selected r u32 modeling_ops.hydro 2028 1 2 0 4 6
-// @hydro-local mesh_bevel_selected is_convex bool modeling_ops.hydro 2034 0 0 584 1 2
-// @hydro-local mesh_bevel_selected fi u32 modeling_ops.hydro 2037 1 2 0 4 4
-// @hydro-local mesh_bevel_selected nx f64 modeling_ops.hydro 2038 0 0 592 8 2
-// @hydro-local mesh_bevel_selected ny f64 modeling_ops.hydro 2039 0 0 600 8 2
-// @hydro-local mesh_bevel_selected nz f64 modeling_ops.hydro 2040 0 0 608 8 2
-// @hydro-local mesh_bevel_selected fd f64 modeling_ops.hydro 2041 0 0 616 8 2
-// @hydro-local mesh_bevel_selected vi u32 modeling_ops.hydro 2042 1 1 0 4 4
-// @hydro-local mesh_bevel_selected dist f64 modeling_ops.hydro 2043 0 0 624 8 2
-// @hydro-local mesh_bevel_selected p_cap64 u64 modeling_ops.hydro 2054 1 1 0 8 6
-// @hydro-local mesh_bevel_selected p_cap u32 modeling_ops.hydro 2056 0 0 632 4 2
-// @hydro-local mesh_bevel_selected pl_sz usize modeling_ops.hydro 2057 0 0 640 8 2
-// @hydro-local mesh_bevel_selected pl_p *u8 modeling_ops.hydro 2058 0 0 648 8 2
-// @hydro-local mesh_bevel_selected planes *PlaneRec modeling_ops.hydro 2063 0 0 656 8 2
-// @hydro-local mesh_bevel_selected p_cnt u32 modeling_ops.hydro 2064 0 0 664 4 2
-// @hydro-local mesh_bevel_selected fi u32 modeling_ops.hydro 2067 1 1 0 4 4
-// @hydro-local mesh_bevel_selected ei u32 modeling_ops.hydro 2072 1 2 0 4 4
-// @hydro-local mesh_bevel_selected f0 u32 modeling_ops.hydro 2074 1 1 0 4 6
-// @hydro-local mesh_bevel_selected f1 u32 modeling_ops.hydro 2075 0 0 672 4 2
-// @hydro-local mesh_bevel_selected n0 Vec3 modeling_ops.hydro 2076 0 0 960 24 2
-// @hydro-local mesh_bevel_selected n1 Vec3 modeling_ops.hydro 2080 0 0 984 24 2
-// @hydro-local mesh_bevel_selected cdot f64 modeling_ops.hydro 2085 0 0 680 8 2
-// @hydro-local mesh_bevel_selected theta f64 modeling_ops.hydro 2086 0 0 688 8 2
-// @hydro-local mesh_bevel_selected t0 Vec3 modeling_ops.hydro 2090 0 0 1008 24 2
-// @hydro-local mesh_bevel_selected u_idx u32 modeling_ops.hydro 2096 1 1 0 4 6
-// @hydro-local mesh_bevel_selected pe_x f64 modeling_ops.hydro 2097 0 0 696 8 2
-// @hydro-local mesh_bevel_selected pe_y f64 modeling_ops.hydro 2098 0 0 704 8 2
-// @hydro-local mesh_bevel_selected pe_z f64 modeling_ops.hydro 2099 0 0 712 8 2
-// @hydro-local mesh_bevel_selected w_e f64 modeling_ops.hydro 2100 0 0 720 8 2
-// @hydro-local mesh_bevel_selected q0x f64 modeling_ops.hydro 2102 0 0 728 8 2
-// @hydro-local mesh_bevel_selected q0y f64 modeling_ops.hydro 2103 0 0 736 8 2
-// @hydro-local mesh_bevel_selected q0z f64 modeling_ops.hydro 2104 0 0 744 8 2
-// @hydro-local mesh_bevel_selected half_th f64 modeling_ops.hydro 2106 0 0 752 8 2
-// @hydro-local mesh_bevel_selected tan_ht f64 modeling_ops.hydro 2107 0 0 760 8 2
-// @hydro-local mesh_bevel_selected r_fillet f64 modeling_ops.hydro 2108 0 0 768 8 2
-// @hydro-local mesh_bevel_selected fcx f64 modeling_ops.hydro 2110 0 0 776 8 2
-// @hydro-local mesh_bevel_selected fcy f64 modeling_ops.hydro 2111 0 0 784 8 2
-// @hydro-local mesh_bevel_selected fcz f64 modeling_ops.hydro 2112 0 0 792 8 2
-// @hydro-local mesh_bevel_selected segs u32 modeling_ops.hydro 2114 0 0 800 4 2
-// @hydro-local mesh_bevel_selected cos_step f64 modeling_ops.hydro 2115 0 0 808 8 2
-// @hydro-local mesh_bevel_selected r_in f64 modeling_ops.hydro 2116 0 0 816 8 2
-// @hydro-local mesh_bevel_selected k u32 modeling_ops.hydro 2118 1 1 0 4 4
-// @hydro-local mesh_bevel_selected alpha f64 modeling_ops.hydro 2119 0 0 824 8 2
-// @hydro-local mesh_bevel_selected ca f64 modeling_ops.hydro 2120 0 0 832 8 2
-// @hydro-local mesh_bevel_selected sa f64 modeling_ops.hydro 2121 0 0 840 8 2
-// @hydro-local mesh_bevel_selected nk Vec3 modeling_ops.hydro 2122 0 0 1032 24 2
-// @hydro-local mesh_bevel_selected dk f64 modeling_ops.hydro 2127 0 0 848 8 2
-// @hydro-local mesh_bevel_selected bp PlaneRec modeling_ops.hydro 2128 0 0 1056 40 2
-// @hydro-local mesh_bevel_selected dst_vcap64 u64 modeling_ops.hydro 2140 1 0 0 8 6
-// @hydro-local mesh_bevel_selected dst_tcap64 u64 modeling_ops.hydro 2141 1 1 0 8 6
-// @hydro-local mesh_bevel_selected rc i64 modeling_ops.hydro 2145 0 0 856 8 2
-// @hydro-local mesh_bevel_selected cen Vec3 modeling_ops.hydro 2150 0 0 1096 24 2
-// @loc modeling_ops.hydro:1753
+// @hydro-local mesh_bevel_selected src_mesh const*u8 modeling_ops.hydro 4892 1 0 0 8 7
+// @hydro-local mesh_bevel_selected desc const*BevelSelDesc modeling_ops.hydro 4892 0 0 56 8 3
+// @hydro-local mesh_bevel_selected out_mesh *u8 modeling_ops.hydro 4892 1 1 0 8 7
+// @hydro-local mesh_bevel_selected src const*RegiEditMesh modeling_ops.hydro 4900 0 0 64 8 2
+// @hydro-local mesh_bevel_selected dst *RegiEditMesh modeling_ops.hydro 4901 0 0 72 8 2
+// @hydro-local mesh_bevel_selected vc u32 modeling_ops.hydro 4902 0 0 80 4 2
+// @hydro-local mesh_bevel_selected tc u32 modeling_ops.hydro 4903 0 0 88 4 2
+// @hydro-local mesh_bevel_selected svx const*f64 modeling_ops.hydro 4911 0 0 96 8 2
+// @hydro-local mesh_bevel_selected svy const*f64 modeling_ops.hydro 4912 0 0 104 8 2
+// @hydro-local mesh_bevel_selected svz const*f64 modeling_ops.hydro 4913 0 0 112 8 2
+// @hydro-local mesh_bevel_selected st0 const*u32 modeling_ops.hydro 4914 0 0 120 8 2
+// @hydro-local mesh_bevel_selected st1 const*u32 modeling_ops.hydro 4915 0 0 128 8 2
+// @hydro-local mesh_bevel_selected st2 const*u32 modeling_ops.hydro 4916 0 0 136 8 2
+// @hydro-local mesh_bevel_selected stg const*u16 modeling_ops.hydro 4917 0 0 144 8 2
+// @hydro-local mesh_bevel_selected i u32 modeling_ops.hydro 4920 1 0 0 4 4
+// @hydro-local mesh_bevel_selected min_x f64 modeling_ops.hydro 4927 0 0 152 8 2
+// @hydro-local mesh_bevel_selected max_x f64 modeling_ops.hydro 4928 0 0 160 8 2
+// @hydro-local mesh_bevel_selected min_y f64 modeling_ops.hydro 4929 0 0 168 8 2
+// @hydro-local mesh_bevel_selected max_y f64 modeling_ops.hydro 4930 0 0 176 8 2
+// @hydro-local mesh_bevel_selected min_z f64 modeling_ops.hydro 4931 0 0 184 8 2
+// @hydro-local mesh_bevel_selected max_z f64 modeling_ops.hydro 4932 0 0 192 8 2
+// @hydro-local mesh_bevel_selected i u32 modeling_ops.hydro 4933 1 0 0 4 4
+// @hydro-local mesh_bevel_selected cx f64 modeling_ops.hydro 4941 0 0 200 8 2
+// @hydro-local mesh_bevel_selected cy f64 modeling_ops.hydro 4942 0 0 208 8 2
+// @hydro-local mesh_bevel_selected cz f64 modeling_ops.hydro 4943 0 0 216 8 2
+// @hydro-local mesh_bevel_selected ext_x f64 modeling_ops.hydro 4944 0 0 224 8 2
+// @hydro-local mesh_bevel_selected ext_y f64 modeling_ops.hydro 4945 0 0 232 8 2
+// @hydro-local mesh_bevel_selected ext_z f64 modeling_ops.hydro 4946 0 0 240 8 2
+// @hydro-local mesh_bevel_selected diag f64 modeling_ops.hydro 4947 0 0 248 8 2
+// @hydro-local mesh_bevel_selected min_ext f64 modeling_ops.hydro 4948 0 0 256 8 2
+// @hydro-local mesh_bevel_selected fn_sz usize modeling_ops.hydro 4951 0 0 264 8 2
+// @hydro-local mesh_bevel_selected fn_p *u8 modeling_ops.hydro 4952 0 0 272 8 2
+// @hydro-local mesh_bevel_selected fplanes *PlaneRec modeling_ops.hydro 4957 1 3 0 8 6
+// @hydro-local mesh_bevel_selected he_n usize modeling_ops.hydro 4959 0 0 280 8 2
+// @hydro-local mesh_bevel_selected he_sz usize modeling_ops.hydro 4960 0 0 288 8 2
+// @hydro-local mesh_bevel_selected he_p *u8 modeling_ops.hydro 4961 0 0 296 8 2
+// @hydro-local mesh_bevel_selected hes *HalfEdgeRec modeling_ops.hydro 4966 1 1 0 8 6
+// @hydro-local mesh_bevel_selected hi_idx usize modeling_ops.hydro 4968 0 0 304 8 2
+// @hydro-local mesh_bevel_selected fi u32 modeling_ops.hydro 4969 0 0 312 4 0
+// @hydro-local mesh_bevel_selected i0 u32 modeling_ops.hydro 4970 1 0 0 4 6
+// @hydro-local mesh_bevel_selected i1 u32 modeling_ops.hydro 4971 0 0 320 4 2
+// @hydro-local mesh_bevel_selected i2 u32 modeling_ops.hydro 4972 0 0 328 4 2
+// @hydro-local mesh_bevel_selected e1 Vec3 modeling_ops.hydro 4973 0 0 864 24 2
+// @hydro-local mesh_bevel_selected e2 Vec3 modeling_ops.hydro 4977 0 0 888 24 2
+// @hydro-local mesh_bevel_selected nrm Vec3 modeling_ops.hydro 4981 0 0 912 24 2
+// @hydro-local mesh_bevel_selected ek u64 modeling_ops.hydro 4990 0 0 336 8 0
+// @hydro-local mesh_bevel_selected a u32 modeling_ops.hydro 4991 1 2 0 4 6
+// @hydro-local mesh_bevel_selected b u32 modeling_ops.hydro 4992 1 4 0 4 6
+// @hydro-local mesh_bevel_selected opp u32 modeling_ops.hydro 4993 0 0 344 4 2
+// @hydro-local mesh_bevel_selected lo u64 modeling_ops.hydro 5003 1 2 0 8 6
+// @hydro-local mesh_bevel_selected hi u64 modeling_ops.hydro 5004 1 4 0 8 6
+// @hydro-local mesh_bevel_selected tmp u64 modeling_ops.hydro 5006 0 0 352 8 2
+// @hydro-local mesh_bevel_selected fe_cap usize modeling_ops.hydro 5019 1 0 0 8 6
+// @hydro-local mesh_bevel_selected fe_sz usize modeling_ops.hydro 5020 0 0 360 8 2
+// @hydro-local mesh_bevel_selected fe_p *u8 modeling_ops.hydro 5021 0 0 368 8 2
+// @hydro-local mesh_bevel_selected fedges *FeatEdgeRec modeling_ops.hydro 5026 1 0 0 8 6
+// @hydro-local mesh_bevel_selected fe_cnt u32 modeling_ops.hydro 5027 1 4 0 4 6
+// @hydro-local mesh_bevel_selected sel_cnt u32 modeling_ops.hydro 5028 0 0 376 4 2
+// @hydro-local mesh_bevel_selected has_concave bool modeling_ops.hydro 5029 0 0 384 1 2
+// @hydro-local mesh_bevel_selected idx usize modeling_ops.hydro 5031 0 0 392 8 2
+// @hydro-local mesh_bevel_selected j usize modeling_ops.hydro 5033 1 2 0 8 6
+// @hydro-local mesh_bevel_selected u u32 modeling_ops.hydro 5038 0 0 400 4 2
+// @hydro-local mesh_bevel_selected v u32 modeling_ops.hydro 5039 0 0 408 4 2
+// @hydro-local mesh_bevel_selected f0 u32 modeling_ops.hydro 5040 0 0 416 4 2
+// @hydro-local mesh_bevel_selected w0 u32 modeling_ops.hydro 5041 0 0 424 4 2
+// @hydro-local mesh_bevel_selected f1 u32 modeling_ops.hydro 5042 0 0 432 4 2
+// @hydro-local mesh_bevel_selected w1 u32 modeling_ops.hydro 5043 0 0 440 4 2
+// @hydro-local mesh_bevel_selected dp f64 modeling_ops.hydro 5045 0 0 448 8 2
+// @hydro-local mesh_bevel_selected sd f64 modeling_ops.hydro 5048 0 0 456 8 2
+// @hydro-local mesh_bevel_selected is_conv i32 modeling_ops.hydro 5049 0 0 464 4 2
+// @hydro-local mesh_bevel_selected ed Vec3 modeling_ops.hydro 5057 0 0 936 24 2
+// @hydro-local mesh_bevel_selected mx f64 modeling_ops.hydro 5063 0 0 472 8 2
+// @hydro-local mesh_bevel_selected my f64 modeling_ops.hydro 5064 0 0 480 8 2
+// @hydro-local mesh_bevel_selected n0z f64 modeling_ops.hydro 5065 0 0 488 8 2
+// @hydro-local mesh_bevel_selected n1z f64 modeling_ops.hydro 5066 0 0 496 8 2
+// @hydro-local mesh_bevel_selected matched bool modeling_ops.hydro 5068 0 0 504 1 2
+// @hydro-local mesh_bevel_selected sel u32 modeling_ops.hydro 5069 0 0 512 4 2
+// @hydro-local mesh_bevel_selected snx f64 modeling_ops.hydro 5084 0 0 520 8 2
+// @hydro-local mesh_bevel_selected sny f64 modeling_ops.hydro 5085 0 0 528 8 2
+// @hydro-local mesh_bevel_selected w_clamped f64 modeling_ops.hydro 5104 0 0 536 8 2
+// @hydro-local mesh_bevel_selected uf_sz usize modeling_ops.hydro 5134 0 0 544 8 2
+// @hydro-local mesh_bevel_selected uf_p *u8 modeling_ops.hydro 5135 0 0 552 8 2
+// @hydro-local mesh_bevel_selected par *u32 modeling_ops.hydro 5140 0 0 560 8 2
+// @hydro-local mesh_bevel_selected i u32 modeling_ops.hydro 5141 1 1 0 4 4
+// @hydro-local mesh_bevel_selected i u32 modeling_ops.hydro 5144 1 2 0 4 4
+// @hydro-local mesh_bevel_selected j u32 modeling_ops.hydro 5146 1 1 0 4 4
+// @hydro-local mesh_bevel_selected shared bool modeling_ops.hydro 5148 0 0 568 1 2
+// @hydro-local mesh_bevel_selected dot_d f64 modeling_ops.hydro 5150 0 0 576 8 2
+// @hydro-local mesh_bevel_selected i u32 modeling_ops.hydro 5158 1 1 0 4 4
+// @hydro-local mesh_bevel_selected r u32 modeling_ops.hydro 5160 1 2 0 4 6
+// @hydro-local mesh_bevel_selected i u32 modeling_ops.hydro 5165 1 1 0 4 4
+// @hydro-local mesh_bevel_selected r u32 modeling_ops.hydro 5167 1 2 0 4 6
+// @hydro-local mesh_bevel_selected is_convex bool modeling_ops.hydro 5173 0 0 584 1 2
+// @hydro-local mesh_bevel_selected fi u32 modeling_ops.hydro 5176 1 2 0 4 4
+// @hydro-local mesh_bevel_selected nx f64 modeling_ops.hydro 5177 0 0 592 8 2
+// @hydro-local mesh_bevel_selected ny f64 modeling_ops.hydro 5178 0 0 600 8 2
+// @hydro-local mesh_bevel_selected nz f64 modeling_ops.hydro 5179 0 0 608 8 2
+// @hydro-local mesh_bevel_selected fd f64 modeling_ops.hydro 5180 0 0 616 8 2
+// @hydro-local mesh_bevel_selected vi u32 modeling_ops.hydro 5181 1 1 0 4 4
+// @hydro-local mesh_bevel_selected dist f64 modeling_ops.hydro 5182 0 0 624 8 2
+// @hydro-local mesh_bevel_selected p_cap64 u64 modeling_ops.hydro 5193 1 1 0 8 6
+// @hydro-local mesh_bevel_selected p_cap u32 modeling_ops.hydro 5195 0 0 632 4 2
+// @hydro-local mesh_bevel_selected pl_sz usize modeling_ops.hydro 5196 0 0 640 8 2
+// @hydro-local mesh_bevel_selected pl_p *u8 modeling_ops.hydro 5197 0 0 648 8 2
+// @hydro-local mesh_bevel_selected planes *PlaneRec modeling_ops.hydro 5202 0 0 656 8 2
+// @hydro-local mesh_bevel_selected p_cnt u32 modeling_ops.hydro 5203 0 0 664 4 2
+// @hydro-local mesh_bevel_selected fi u32 modeling_ops.hydro 5206 1 1 0 4 4
+// @hydro-local mesh_bevel_selected ei u32 modeling_ops.hydro 5211 1 2 0 4 4
+// @hydro-local mesh_bevel_selected f0 u32 modeling_ops.hydro 5213 1 1 0 4 6
+// @hydro-local mesh_bevel_selected f1 u32 modeling_ops.hydro 5214 0 0 672 4 2
+// @hydro-local mesh_bevel_selected n0 Vec3 modeling_ops.hydro 5215 0 0 960 24 2
+// @hydro-local mesh_bevel_selected n1 Vec3 modeling_ops.hydro 5219 0 0 984 24 2
+// @hydro-local mesh_bevel_selected cdot f64 modeling_ops.hydro 5224 0 0 680 8 2
+// @hydro-local mesh_bevel_selected theta f64 modeling_ops.hydro 5225 0 0 688 8 2
+// @hydro-local mesh_bevel_selected t0 Vec3 modeling_ops.hydro 5229 0 0 1008 24 2
+// @hydro-local mesh_bevel_selected u_idx u32 modeling_ops.hydro 5235 1 1 0 4 6
+// @hydro-local mesh_bevel_selected pe_x f64 modeling_ops.hydro 5236 0 0 696 8 2
+// @hydro-local mesh_bevel_selected pe_y f64 modeling_ops.hydro 5237 0 0 704 8 2
+// @hydro-local mesh_bevel_selected pe_z f64 modeling_ops.hydro 5238 0 0 712 8 2
+// @hydro-local mesh_bevel_selected w_e f64 modeling_ops.hydro 5239 0 0 720 8 2
+// @hydro-local mesh_bevel_selected q0x f64 modeling_ops.hydro 5241 0 0 728 8 2
+// @hydro-local mesh_bevel_selected q0y f64 modeling_ops.hydro 5242 0 0 736 8 2
+// @hydro-local mesh_bevel_selected q0z f64 modeling_ops.hydro 5243 0 0 744 8 2
+// @hydro-local mesh_bevel_selected half_th f64 modeling_ops.hydro 5245 0 0 752 8 2
+// @hydro-local mesh_bevel_selected tan_ht f64 modeling_ops.hydro 5246 0 0 760 8 2
+// @hydro-local mesh_bevel_selected r_fillet f64 modeling_ops.hydro 5247 0 0 768 8 2
+// @hydro-local mesh_bevel_selected fcx f64 modeling_ops.hydro 5249 0 0 776 8 2
+// @hydro-local mesh_bevel_selected fcy f64 modeling_ops.hydro 5250 0 0 784 8 2
+// @hydro-local mesh_bevel_selected fcz f64 modeling_ops.hydro 5251 0 0 792 8 2
+// @hydro-local mesh_bevel_selected segs u32 modeling_ops.hydro 5253 0 0 800 4 2
+// @hydro-local mesh_bevel_selected cos_step f64 modeling_ops.hydro 5254 0 0 808 8 2
+// @hydro-local mesh_bevel_selected r_in f64 modeling_ops.hydro 5255 0 0 816 8 2
+// @hydro-local mesh_bevel_selected k u32 modeling_ops.hydro 5257 1 1 0 4 4
+// @hydro-local mesh_bevel_selected alpha f64 modeling_ops.hydro 5258 0 0 824 8 2
+// @hydro-local mesh_bevel_selected ca f64 modeling_ops.hydro 5259 0 0 832 8 2
+// @hydro-local mesh_bevel_selected sa f64 modeling_ops.hydro 5260 0 0 840 8 2
+// @hydro-local mesh_bevel_selected nk Vec3 modeling_ops.hydro 5261 0 0 1032 24 2
+// @hydro-local mesh_bevel_selected dk f64 modeling_ops.hydro 5266 0 0 848 8 2
+// @hydro-local mesh_bevel_selected bp PlaneRec modeling_ops.hydro 5267 0 0 1056 40 2
+// @hydro-local mesh_bevel_selected dst_vcap64 u64 modeling_ops.hydro 5279 1 0 0 8 6
+// @hydro-local mesh_bevel_selected dst_tcap64 u64 modeling_ops.hydro 5280 1 1 0 8 6
+// @hydro-local mesh_bevel_selected rc i64 modeling_ops.hydro 5284 0 0 856 8 2
+// @hydro-local mesh_bevel_selected cen Vec3 modeling_ops.hydro 5289 0 0 1096 24 2
+// @loc modeling_ops.hydro:4892
 align 4
 mesh_bevel_selected:
 	do
@@ -20882,30 +26411,30 @@ mesh_bevel_selected:
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
 			r_s1 := a2
-			// @loc modeling_ops.hydro:1754
+			// @loc modeling_ops.hydro:4893
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L389
+				goto .L399
 			end
 			t0 = mem64[stack + frame.l1]
 			if t0 == 0 then
-				goto .L389
+				goto .L399
 			end
 			t0 := r_s1
 			if t0 ~= 0 then
-				goto .L388
+				goto .L398
 			end
-			.L389:
-			// @loc modeling_ops.hydro:1755
+			.L399:
+			// @loc modeling_ops.hydro:4894
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L387
-			.L388:
-			// @loc modeling_ops.hydro:1757
+			goto .L397
+			.L398:
+			// @loc modeling_ops.hydro:4896
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 4]
 			if t0 == 0 then
-				goto .L391
+				goto .L401
 			end
 			t0 = mem64[stack + frame.l1]
 			t0 = mem64[t0 + 8]
@@ -20914,11 +26443,11 @@ mesh_bevel_selected:
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L393
+				goto .L403
 			end
 			t0 = 0
-			goto .L392
-			.L393:
+			goto .L402
+			.L403:
 			t0 = mem64[stack + frame.e0]
 			t1 = 0
 			if_arch aarch64
@@ -20933,100 +26462,100 @@ mesh_bevel_selected:
 				seta r10b
 				movzx @t0:32, r10b
 			end
-			.L392:
+			.L402:
 			if t0 == 0 then
-				goto .L391
+				goto .L401
 			end
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0]
 			if t0 <=u 7 then
-				goto .L390
+				goto .L400
 			end
-			.L391:
-			// @loc modeling_ops.hydro:1758
+			.L401:
+			// @loc modeling_ops.hydro:4897
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L387
-			.L390:
-			// @loc modeling_ops.hydro:1761
+			goto .L397
+			.L400:
+			// @loc modeling_ops.hydro:4900
 			t0 := r_s0
 			mem64[stack + frame.l3] = t0
-			// @loc modeling_ops.hydro:1762
+			// @loc modeling_ops.hydro:4901
 			t0 := r_s1
 			mem64[stack + frame.l4] = t0
-			// @loc modeling_ops.hydro:1763
+			// @loc modeling_ops.hydro:4902
 			t0 = mem64[stack + frame.l3]
 			t0 = mem32[t0 + 56]
 			mem64[stack + frame.l5] = t0
-			// @loc modeling_ops.hydro:1764
+			// @loc modeling_ops.hydro:4903
 			t0 = mem64[stack + frame.l3]
 			t0 = mem32[t0 + 64]
 			mem64[stack + frame.l6] = t0
-			// @loc modeling_ops.hydro:1765
+			// @loc modeling_ops.hydro:4904
 			t0 = mem64[stack + frame.l5]
 			if t0 <u 4 then
-				goto .L395
+				goto .L405
 			end
 			t0 = mem64[stack + frame.l6]
 			if t0 >=u 4 then
-				goto .L394
+				goto .L404
 			end
-			.L395:
-			// @loc modeling_ops.hydro:1766
+			.L405:
+			// @loc modeling_ops.hydro:4905
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L387
-			.L394:
-			// @loc modeling_ops.hydro:1768
+			goto .L397
+			.L404:
+			// @loc modeling_ops.hydro:4907
 			t0 = mem64[stack + frame.l6]
 			t1 = 3
 			t0 *= t1
 			movi @t1, 4294967295
 			if t0 >u t1 then
-				// @loc modeling_ops.hydro:1769
+				// @loc modeling_ops.hydro:4908
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L387
+				goto .L397
 			end
-			// @loc modeling_ops.hydro:1772
+			// @loc modeling_ops.hydro:4911
 			t0 = mem64[stack + frame.l3]
 			t0 = mem64[t0]
 			mem64[stack + frame.l7] = t0
-			// @loc modeling_ops.hydro:1773
+			// @loc modeling_ops.hydro:4912
 			t0 = mem64[stack + frame.l3]
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.l8] = t0
-			// @loc modeling_ops.hydro:1774
+			// @loc modeling_ops.hydro:4913
 			t0 = mem64[stack + frame.l3]
 			t0 = mem64[t0 + 16]
 			mem64[stack + frame.l9] = t0
-			// @loc modeling_ops.hydro:1775
+			// @loc modeling_ops.hydro:4914
 			t0 = mem64[stack + frame.l3]
 			t0 = mem64[t0 + 24]
 			mem64[stack + frame.l10] = t0
-			// @loc modeling_ops.hydro:1776
+			// @loc modeling_ops.hydro:4915
 			t0 = mem64[stack + frame.l3]
 			t0 = mem64[t0 + 32]
 			mem64[stack + frame.l11] = t0
-			// @loc modeling_ops.hydro:1777
+			// @loc modeling_ops.hydro:4916
 			t0 = mem64[stack + frame.l3]
 			t0 = mem64[t0 + 40]
 			mem64[stack + frame.l12] = t0
-			// @loc modeling_ops.hydro:1778
+			// @loc modeling_ops.hydro:4917
 			t0 = mem64[stack + frame.l3]
 			t0 = mem64[t0 + 48]
 			mem64[stack + frame.l13] = t0
-			// @loc modeling_ops.hydro:1781
+			// @loc modeling_ops.hydro:4920
 			t0 = 0
 			r_s0 := t0
 			t0 = mem64[stack + frame.l5]
 			mem64[stack + frame.e0] = t0
-			.L396:
+			.L406:
 			t1 = mem64[stack + frame.e0]
 			if r_s0 >=u t1 then
-				goto .L398
+				goto .L408
 			end
-			// @loc modeling_ops.hydro:1782
+			// @loc modeling_ops.hydro:4921
 			t1 = mem64[stack + frame.l7]
 			t0 = mem64[t1 + r_s0 * 8]
 			mem64[stack + frame.e1] = t0
@@ -21044,9 +26573,9 @@ mesh_bevel_selected:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L401:
+			.L411:
 			if t0 == 0 then
-				goto .L400
+				goto .L410
 			end
 			t1 = mem64[stack + frame.l8]
 			t0 = mem64[t1 + r_s0 * 8]
@@ -21065,9 +26594,9 @@ mesh_bevel_selected:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L402:
+			.L412:
 			if t0 == 0 then
-				goto .L400
+				goto .L410
 			end
 			t1 = mem64[stack + frame.l9]
 			t0 = mem64[t1 + r_s0 * 8]
@@ -21086,21 +26615,21 @@ mesh_bevel_selected:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L403:
+			.L413:
 			if t0 ~= 0 then
-				goto .L399
+				goto .L409
 			end
-			.L400:
-			// @loc modeling_ops.hydro:1783
+			.L410:
+			// @loc modeling_ops.hydro:4922
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L387
-			.L399:
-			.L397:
+			goto .L397
+			.L409:
+			.L407:
 			r_s0:32 += 1
-			goto .L396
-			.L398:
-			// @loc modeling_ops.hydro:1788
+			goto .L406
+			.L408:
+			// @loc modeling_ops.hydro:4927
 			t0 = 0
 			t1 = mem64[stack + frame.l7]
 			if_arch aarch64
@@ -21114,7 +26643,7 @@ mesh_bevel_selected:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1789
+			// @loc modeling_ops.hydro:4928
 			t0 = 0
 			t1 = mem64[stack + frame.l7]
 			if_arch aarch64
@@ -21128,7 +26657,7 @@ mesh_bevel_selected:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1790
+			// @loc modeling_ops.hydro:4929
 			t0 = 0
 			t1 = mem64[stack + frame.l8]
 			if_arch aarch64
@@ -21142,7 +26671,7 @@ mesh_bevel_selected:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1791
+			// @loc modeling_ops.hydro:4930
 			t0 = 0
 			t1 = mem64[stack + frame.l8]
 			if_arch aarch64
@@ -21156,7 +26685,7 @@ mesh_bevel_selected:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1792
+			// @loc modeling_ops.hydro:4931
 			t0 = 0
 			t1 = mem64[stack + frame.l9]
 			if_arch aarch64
@@ -21170,7 +26699,7 @@ mesh_bevel_selected:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1793
+			// @loc modeling_ops.hydro:4932
 			t0 = 0
 			t1 = mem64[stack + frame.l9]
 			if_arch aarch64
@@ -21184,17 +26713,17 @@ mesh_bevel_selected:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1794
+			// @loc modeling_ops.hydro:4933
 			t0 = 1
 			r_s0 := t0
 			t0 = mem64[stack + frame.l5]
 			mem64[stack + frame.e0] = t0
-			.L404:
+			.L414:
 			t1 = mem64[stack + frame.e0]
 			if r_s0 >=u t1 then
-				goto .L406
+				goto .L416
 			end
-			// @loc modeling_ops.hydro:1795
+			// @loc modeling_ops.hydro:4934
 			t1 = mem64[stack + frame.l7]
 			t0 = mem64[t1 + r_s0 * 8]
 			mem64[stack + frame.e1] = t0
@@ -21212,207 +26741,12 @@ mesh_bevel_selected:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.pl .L408
+				b.pl .L418
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jbe .L408
-			end
-			t0 = mem64[stack + frame.l15]
-			goto .L407
-			.L408:
-			t0 = mem64[stack + frame.e1]
-			.L407:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l15
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc modeling_ops.hydro:1796
-			t1 = mem64[stack + frame.l7]
-			t0 = mem64[t1 + r_s0 * 8]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t1, frame.l16
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.e1
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.le .L410
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jbe .L410
-			end
-			t0 = mem64[stack + frame.l16]
-			goto .L409
-			.L410:
-			t0 = mem64[stack + frame.e1]
-			.L409:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l16
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc modeling_ops.hydro:1797
-			t1 = mem64[stack + frame.l8]
-			t0 = mem64[t1 + r_s0 * 8]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t1, frame.l17
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.e1
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.pl .L412
-			elseif_arch x86
-				ucomisd xmm1, xmm0
-				jbe .L412
-			end
-			t0 = mem64[stack + frame.l17]
-			goto .L411
-			.L412:
-			t0 = mem64[stack + frame.e1]
-			.L411:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l17
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc modeling_ops.hydro:1798
-			t1 = mem64[stack + frame.l8]
-			t0 = mem64[t1 + r_s0 * 8]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t1, frame.l18
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.e1
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.le .L414
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jbe .L414
-			end
-			t0 = mem64[stack + frame.l18]
-			goto .L413
-			.L414:
-			t0 = mem64[stack + frame.e1]
-			.L413:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l18
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc modeling_ops.hydro:1799
-			t1 = mem64[stack + frame.l9]
-			t0 = mem64[t1 + r_s0 * 8]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t1, frame.l19
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.e1
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.pl .L416
-			elseif_arch x86
-				ucomisd xmm1, xmm0
-				jbe .L416
-			end
-			t0 = mem64[stack + frame.l19]
-			goto .L415
-			.L416:
-			t0 = mem64[stack + frame.e1]
-			.L415:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l19
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc modeling_ops.hydro:1800
-			t1 = mem64[stack + frame.l9]
-			t0 = mem64[t1 + r_s0 * 8]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t1, frame.l20
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.e1
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.le .L418
-			elseif_arch x86
-				ucomisd xmm0, xmm1
 				jbe .L418
 			end
-			t0 = mem64[stack + frame.l20]
+			t0 = mem64[stack + frame.l15]
 			goto .L417
 			.L418:
 			t0 = mem64[stack + frame.e1]
@@ -21422,17 +26756,212 @@ mesh_bevel_selected:
 			elseif_arch x86
 				movq xmm0, @t0
 			end
+			addr_stack @t1, frame.l15
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:4935
+			t1 = mem64[stack + frame.l7]
+			t0 = mem64[t1 + r_s0 * 8]
+			mem64[stack + frame.e1] = t0
+			addr_stack @t1, frame.l16
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e1
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.le .L420
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jbe .L420
+			end
+			t0 = mem64[stack + frame.l16]
+			goto .L419
+			.L420:
+			t0 = mem64[stack + frame.e1]
+			.L419:
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l16
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:4936
+			t1 = mem64[stack + frame.l8]
+			t0 = mem64[t1 + r_s0 * 8]
+			mem64[stack + frame.e1] = t0
+			addr_stack @t1, frame.l17
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e1
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.pl .L422
+			elseif_arch x86
+				ucomisd xmm1, xmm0
+				jbe .L422
+			end
+			t0 = mem64[stack + frame.l17]
+			goto .L421
+			.L422:
+			t0 = mem64[stack + frame.e1]
+			.L421:
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l17
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:4937
+			t1 = mem64[stack + frame.l8]
+			t0 = mem64[t1 + r_s0 * 8]
+			mem64[stack + frame.e1] = t0
+			addr_stack @t1, frame.l18
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e1
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.le .L424
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jbe .L424
+			end
+			t0 = mem64[stack + frame.l18]
+			goto .L423
+			.L424:
+			t0 = mem64[stack + frame.e1]
+			.L423:
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l18
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:4938
+			t1 = mem64[stack + frame.l9]
+			t0 = mem64[t1 + r_s0 * 8]
+			mem64[stack + frame.e1] = t0
+			addr_stack @t1, frame.l19
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e1
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.pl .L426
+			elseif_arch x86
+				ucomisd xmm1, xmm0
+				jbe .L426
+			end
+			t0 = mem64[stack + frame.l19]
+			goto .L425
+			.L426:
+			t0 = mem64[stack + frame.e1]
+			.L425:
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l19
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc modeling_ops.hydro:4939
+			t1 = mem64[stack + frame.l9]
+			t0 = mem64[t1 + r_s0 * 8]
+			mem64[stack + frame.e1] = t0
+			addr_stack @t1, frame.l20
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e1
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.le .L428
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jbe .L428
+			end
+			t0 = mem64[stack + frame.l20]
+			goto .L427
+			.L428:
+			t0 = mem64[stack + frame.e1]
+			.L427:
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
 			addr_stack @t1, frame.l20
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			.L405:
+			.L415:
 			r_s0:32 += 1
-			goto .L404
-			.L406:
-			// @loc modeling_ops.hydro:1802
+			goto .L414
+			.L416:
+			// @loc modeling_ops.hydro:4941
 			addr_stack @t1, frame.l15
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -21467,7 +26996,7 @@ mesh_bevel_selected:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1803
+			// @loc modeling_ops.hydro:4942
 			addr_stack @t1, frame.l17
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -21502,7 +27031,7 @@ mesh_bevel_selected:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1804
+			// @loc modeling_ops.hydro:4943
 			addr_stack @t1, frame.l19
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -21537,7 +27066,7 @@ mesh_bevel_selected:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1805
+			// @loc modeling_ops.hydro:4944
 			addr_stack @t1, frame.l16
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -21561,7 +27090,7 @@ mesh_bevel_selected:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1806
+			// @loc modeling_ops.hydro:4945
 			addr_stack @t1, frame.l18
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -21585,7 +27114,7 @@ mesh_bevel_selected:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1807
+			// @loc modeling_ops.hydro:4946
 			addr_stack @t1, frame.l20
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -21609,7 +27138,7 @@ mesh_bevel_selected:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1808
+			// @loc modeling_ops.hydro:4947
 			addr_stack @t1, frame.l25
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -21700,7 +27229,7 @@ mesh_bevel_selected:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1809
+			// @loc modeling_ops.hydro:4948
 			addr_stack @t1, frame.l26
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -21715,16 +27244,16 @@ mesh_bevel_selected:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.pl .L420
+				b.pl .L430
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jbe .L420
+				jbe .L430
 			end
 			t0 = mem64[stack + frame.l26]
-			goto .L419
-			.L420:
+			goto .L429
+			.L430:
 			t0 = mem64[stack + frame.l27]
-			.L419:
+			.L429:
 			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.l25
 			if_arch aarch64
@@ -21740,16 +27269,16 @@ mesh_bevel_selected:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.pl .L422
+				b.pl .L432
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jbe .L422
+				jbe .L432
 			end
 			t0 = mem64[stack + frame.l25]
-			goto .L421
-			.L422:
+			goto .L431
+			.L432:
 			t0 = mem64[stack + frame.e0]
-			.L421:
+			.L431:
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -21761,14 +27290,14 @@ mesh_bevel_selected:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:1812
+			// @loc modeling_ops.hydro:4951
 			t0 = mem64[stack + frame.l6]
 			t1 = 40
 			t0 *= t1
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 4096
-				goto .L423
+				goto .L433
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 += 4095
@@ -21778,33 +27307,33 @@ mesh_bevel_selected:
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 &= t1
-			.L423:
+			.L433:
 			mem64[stack + frame.l30] = t0
-			// @loc modeling_ops.hydro:1813
+			// @loc modeling_ops.hydro:4952
 			a0 := t0
 			invoke vm.alloc_rw
 			t0 := r0
 			mem64[stack + frame.l31] = t0
-			// @loc modeling_ops.hydro:1814
+			// @loc modeling_ops.hydro:4953
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L387
+				goto .L397
 			end
-			// @loc modeling_ops.hydro:1818
+			// @loc modeling_ops.hydro:4957
 			t0 = mem64[stack + frame.l31]
 			r_s3 := t0
-			// @loc modeling_ops.hydro:1820
+			// @loc modeling_ops.hydro:4959
 			t0 = mem64[stack + frame.l6]
 			t1 = 3
 			t0 *= t1
 			mem64[stack + frame.l33] = t0
-			// @loc modeling_ops.hydro:1821
+			// @loc modeling_ops.hydro:4960
 			t0 <<= 4
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 4096
-				goto .L424
+				goto .L434
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 += 4095
@@ -21814,63 +27343,63 @@ mesh_bevel_selected:
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 &= t1
-			.L424:
+			.L434:
 			mem64[stack + frame.l34] = t0
-			// @loc modeling_ops.hydro:1822
+			// @loc modeling_ops.hydro:4961
 			a0 := t0
 			invoke vm.alloc_rw
 			t0 := r0
 			mem64[stack + frame.l35] = t0
-			// @loc modeling_ops.hydro:1823
+			// @loc modeling_ops.hydro:4962
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc modeling_ops.hydro:1816
+				// @loc modeling_ops.hydro:4955
 				a0 = mem64[stack + frame.l31]
 				a1 = mem64[stack + frame.l30]
 				invoke vm.free
 				t0 := r0
 				r0 = mem64[stack + frame.dr0]
-				goto .L387
+				goto .L397
 			end
-			// @loc modeling_ops.hydro:1827
+			// @loc modeling_ops.hydro:4966
 			t0 = mem64[stack + frame.l35]
 			r_s1 := t0
-			// @loc modeling_ops.hydro:1829
+			// @loc modeling_ops.hydro:4968
 			t0 = 0
 			mem64[stack + frame.l37] = t0
-			// @loc modeling_ops.hydro:1830
+			// @loc modeling_ops.hydro:4969
 			t0 = 0
 			mem64[stack + frame.l38] = t0
 			t0 = mem64[stack + frame.l6]
 			mem64[stack + frame.e0] = t0
-			.L425:
+			.L435:
 			t1 = mem64[stack + frame.e0]
 			t0 = mem64[stack + frame.l38]
 			if t0 >=u t1 then
-				goto .L427
+				goto .L437
 			end
-			// @loc modeling_ops.hydro:1831
+			// @loc modeling_ops.hydro:4970
 			t0 = mem64[stack + frame.l38]
 			t0:32 := t0:32
 			t1 = mem64[stack + frame.l10]
 			t0 = mem32[t1 + t0 * 4]
 			r_s0 := t0
-			// @loc modeling_ops.hydro:1832
+			// @loc modeling_ops.hydro:4971
 			t0 = mem64[stack + frame.l38]
 			t0:32 := t0:32
 			t1 = mem64[stack + frame.l11]
 			t0 = mem32[t1 + t0 * 4]
 			mem64[stack + frame.l40] = t0
-			// @loc modeling_ops.hydro:1833
+			// @loc modeling_ops.hydro:4972
 			t0 = mem64[stack + frame.l38]
 			t0:32 := t0:32
 			t1 = mem64[stack + frame.l12]
 			t0 = mem32[t1 + t0 * 4]
 			mem64[stack + frame.l41] = t0
-			// @loc modeling_ops.hydro:1834
-			// @loc modeling_ops.hydro:1835
+			// @loc modeling_ops.hydro:4973
+			// @loc modeling_ops.hydro:4974
 			addr_stack @t0, frame.l42
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.l40]
@@ -21914,7 +27443,7 @@ mesh_bevel_selected:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1836
+			// @loc modeling_ops.hydro:4975
 			addr_stack @t0, frame.l42
 			t0 += 8
 			mem64[stack + frame.e1] = t0
@@ -21959,7 +27488,7 @@ mesh_bevel_selected:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1837
+			// @loc modeling_ops.hydro:4976
 			addr_stack @t0, frame.l42
 			t0 += 16
 			mem64[stack + frame.e1] = t0
@@ -22004,8 +27533,8 @@ mesh_bevel_selected:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1838
-			// @loc modeling_ops.hydro:1839
+			// @loc modeling_ops.hydro:4977
+			// @loc modeling_ops.hydro:4978
 			addr_stack @t0, frame.l43
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.l41]
@@ -22049,7 +27578,7 @@ mesh_bevel_selected:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1840
+			// @loc modeling_ops.hydro:4979
 			addr_stack @t0, frame.l43
 			t0 += 8
 			mem64[stack + frame.e1] = t0
@@ -22094,7 +27623,7 @@ mesh_bevel_selected:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1841
+			// @loc modeling_ops.hydro:4980
 			addr_stack @t0, frame.l43
 			t0 += 16
 			mem64[stack + frame.e1] = t0
@@ -22139,8 +27668,8 @@ mesh_bevel_selected:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1842
-			// @loc modeling_ops.hydro:1843
+			// @loc modeling_ops.hydro:4981
+			// @loc modeling_ops.hydro:4982
 			addr_stack @t0, frame.l42
 			a0 := t0
 			addr_stack @t0, frame.l43
@@ -22148,12 +27677,12 @@ mesh_bevel_selected:
 			addr_stack @t0, frame.l44
 			a2 := t0
 			invoke v3_cross
-			// @loc modeling_ops.hydro:1844
+			// @loc modeling_ops.hydro:4983
 			addr_stack @t0, frame.l44
 			a0 := t0
 			invoke v3_norm
 			t0 := r0
-			// @loc modeling_ops.hydro:1845
+			// @loc modeling_ops.hydro:4984
 			t0 = mem64[stack + frame.l38]
 			t1 = 40
 			t0 *= t1
@@ -22164,7 +27693,7 @@ mesh_bevel_selected:
 			t0 = mem64[t0]
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1846
+			// @loc modeling_ops.hydro:4985
 			t0 = mem64[stack + frame.l38]
 			t1 = 40
 			t0 *= t1
@@ -22176,7 +27705,7 @@ mesh_bevel_selected:
 			t0 = mem64[t0 + 8]
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1847
+			// @loc modeling_ops.hydro:4986
 			t0 = mem64[stack + frame.l38]
 			t1 = 40
 			t0 *= t1
@@ -22188,7 +27717,7 @@ mesh_bevel_selected:
 			t0 = mem64[t0 + 16]
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1848
+			// @loc modeling_ops.hydro:4987
 			t0 = mem64[stack + frame.l38]
 			t1 = 40
 			t0 *= t1
@@ -22292,7 +27821,7 @@ mesh_bevel_selected:
 			end
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1849
+			// @loc modeling_ops.hydro:4988
 			t0 = mem64[stack + frame.l38]
 			t1 = 40
 			t0 *= t1
@@ -22306,61 +27835,61 @@ mesh_bevel_selected:
 			t0 = mem16[t1 + t0 * 2]
 			t1 = mem64[stack + frame.e1]
 			mem16[t1] = t0
-			// @loc modeling_ops.hydro:1851
+			// @loc modeling_ops.hydro:4990
 			t0 = 0
 			mem64[stack + frame.l45] = t0
-			.L428:
+			.L438:
 			t0 = mem64[stack + frame.l45]
 			if t0 >=u 3 then
-				goto .L430
+				goto .L440
 			end
-			// @loc modeling_ops.hydro:1852
+			// @loc modeling_ops.hydro:4991
 			r_s2 := r_s0
-			// @loc modeling_ops.hydro:1853
+			// @loc modeling_ops.hydro:4992
 			r_s4 = mem64[stack + frame.l40]
-			// @loc modeling_ops.hydro:1854
+			// @loc modeling_ops.hydro:4993
 			t0 = mem64[stack + frame.l41]
 			mem64[stack + frame.l48] = t0
-			// @loc modeling_ops.hydro:1855
+			// @loc modeling_ops.hydro:4994
 			t0 = mem64[stack + frame.l45]
 			if t0 == 1 then
-				// @loc modeling_ops.hydro:1856
+				// @loc modeling_ops.hydro:4995
 				r_s2 = mem64[stack + frame.l40]
-				// @loc modeling_ops.hydro:1857
+				// @loc modeling_ops.hydro:4996
 				r_s4 = mem64[stack + frame.l41]
-				// @loc modeling_ops.hydro:1858
+				// @loc modeling_ops.hydro:4997
 				t0 := r_s0
 				mem64[stack + frame.l48] = t0
 			else
-				// @loc modeling_ops.hydro:1859
+				// @loc modeling_ops.hydro:4998
 				t0 = mem64[stack + frame.l45]
 				if t0 == 2 then
-					// @loc modeling_ops.hydro:1860
+					// @loc modeling_ops.hydro:4999
 					r_s2 = mem64[stack + frame.l41]
-					// @loc modeling_ops.hydro:1861
+					// @loc modeling_ops.hydro:5000
 					r_s4 := r_s0
-					// @loc modeling_ops.hydro:1862
+					// @loc modeling_ops.hydro:5001
 					t0 = mem64[stack + frame.l40]
 					mem64[stack + frame.l48] = t0
 				end
 			end
-			// @loc modeling_ops.hydro:1864
+			// @loc modeling_ops.hydro:5003
 			t0 := r_s2
 			r_s2 := t0
-			// @loc modeling_ops.hydro:1865
+			// @loc modeling_ops.hydro:5004
 			t0 := r_s4
 			r_s4 := t0
-			// @loc modeling_ops.hydro:1866
+			// @loc modeling_ops.hydro:5005
 			if r_s2 >u r_s4 then
-				// @loc modeling_ops.hydro:1867
+				// @loc modeling_ops.hydro:5006
 				t0 := r_s2
 				mem64[stack + frame.l51] = t0
-				// @loc modeling_ops.hydro:1868
+				// @loc modeling_ops.hydro:5007
 				r_s2 := r_s4
-				// @loc modeling_ops.hydro:1869
+				// @loc modeling_ops.hydro:5008
 				r_s4 = mem64[stack + frame.l51]
 			end
-			// @loc modeling_ops.hydro:1871
+			// @loc modeling_ops.hydro:5010
 			t0 = mem64[stack + frame.l37]
 			t0 <<= 4
 			t1 := r_s1
@@ -22371,7 +27900,7 @@ mesh_bevel_selected:
 			t0 |= r_s4
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1872
+			// @loc modeling_ops.hydro:5011
 			t0 = mem64[stack + frame.l37]
 			t0 <<= 4
 			t1 := r_s1
@@ -22387,91 +27916,91 @@ mesh_bevel_selected:
 			t0 |= t1
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:1873
+			// @loc modeling_ops.hydro:5012
 			t0 = mem64[stack + frame.l37]
 			t0 += 1
 			mem64[stack + frame.l37] = t0
-			.L429:
+			.L439:
 			t0 = mem64[stack + frame.l45]
 			t0 += 1
 			mem64[stack + frame.l45] = t0
-			goto .L428
-			.L430:
-			.L426:
+			goto .L438
+			.L440:
+			.L436:
 			t0 = mem64[stack + frame.l38]
 			t0:32 += 1
 			mem64[stack + frame.l38] = t0
-			goto .L425
-			.L427:
-			// @loc modeling_ops.hydro:1877
+			goto .L435
+			.L437:
+			// @loc modeling_ops.hydro:5016
 			a0 := r_s1
 			a1 = mem64[stack + frame.l33]
 			invoke heapsort_edges
-			// @loc modeling_ops.hydro:1880
+			// @loc modeling_ops.hydro:5019
 			t0 = mem64[stack + frame.l33]
 			t0 >>= 1
 			t0 += 1
 			r_s0 := t0
-			// @loc modeling_ops.hydro:1881
+			// @loc modeling_ops.hydro:5020
 			t0 := r_s0
 			t0 <<= 6
 			a0 := t0
 			invoke page_align
 			t0 := r0
 			mem64[stack + frame.l53] = t0
-			// @loc modeling_ops.hydro:1882
+			// @loc modeling_ops.hydro:5021
 			a0 := t0
 			invoke vm.alloc_rw
 			t0 := r0
 			mem64[stack + frame.l54] = t0
-			// @loc modeling_ops.hydro:1883
+			// @loc modeling_ops.hydro:5022
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc modeling_ops.hydro:1825
+				// @loc modeling_ops.hydro:4964
 				a0 = mem64[stack + frame.l35]
 				a1 = mem64[stack + frame.l34]
 				invoke vm.free
 				t0 := r0
-				// @loc modeling_ops.hydro:1816
+				// @loc modeling_ops.hydro:4955
 				a0 = mem64[stack + frame.l31]
 				a1 = mem64[stack + frame.l30]
 				invoke vm.free
 				t0 := r0
 				r0 = mem64[stack + frame.dr0]
-				goto .L387
+				goto .L397
 			end
-			// @loc modeling_ops.hydro:1887
+			// @loc modeling_ops.hydro:5026
 			t0 = mem64[stack + frame.l54]
 			r_s0 := t0
-			// @loc modeling_ops.hydro:1888
+			// @loc modeling_ops.hydro:5027
 			r_s4 = 0
-			// @loc modeling_ops.hydro:1889
+			// @loc modeling_ops.hydro:5028
 			t0 = 0
 			mem64[stack + frame.l57] = t0
-			// @loc modeling_ops.hydro:1890
+			// @loc modeling_ops.hydro:5029
 			t0 = 0
 			mem64[stack + frame.l58] = t0
-			// @loc modeling_ops.hydro:1892
+			// @loc modeling_ops.hydro:5031
 			t0 = 0
 			mem64[stack + frame.l59] = t0
-			// @loc modeling_ops.hydro:1893
-			.L431:
+			// @loc modeling_ops.hydro:5032
+			.L441:
 			t0 = mem64[stack + frame.l59]
 			t1 = mem64[stack + frame.l33]
 			if t0 >=u t1 then
-				goto .L432
+				goto .L442
 			end
-			// @loc modeling_ops.hydro:1894
+			// @loc modeling_ops.hydro:5033
 			t0 = mem64[stack + frame.l59]
 			t0 += 1
 			r_s2 := t0
-			// @loc modeling_ops.hydro:1895
-			.L433:
+			// @loc modeling_ops.hydro:5034
+			.L443:
 			t0 = mem64[stack + frame.l33]
 			if r_s2 >=u t0 then
-				goto .L434
+				goto .L444
 			end
 			t0 := r_s2
 			t0 <<= 4
@@ -22487,18 +28016,18 @@ mesh_bevel_selected:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= t1 then
-				goto .L434
+				goto .L444
 			end
-			// @loc modeling_ops.hydro:1896
+			// @loc modeling_ops.hydro:5035
 			r_s2 += 1
-			goto .L433
-			.L434:
-			// @loc modeling_ops.hydro:1898
+			goto .L443
+			.L444:
+			// @loc modeling_ops.hydro:5037
 			t0 := r_s2
 			t1 = mem64[stack + frame.l59]
 			t0 -= t1
 			if t0 == 2 then
-				// @loc modeling_ops.hydro:1899
+				// @loc modeling_ops.hydro:5038
 				t0 = mem64[stack + frame.l59]
 				t0 <<= 4
 				t1 := r_s1
@@ -22507,7 +28036,7 @@ mesh_bevel_selected:
 				t0 >>= 32
 				t0:32 := t0:32
 				mem64[stack + frame.l61] = t0
-				// @loc modeling_ops.hydro:1900
+				// @loc modeling_ops.hydro:5039
 				t0 = mem64[stack + frame.l59]
 				t0 <<= 4
 				t1 := r_s1
@@ -22517,7 +28046,7 @@ mesh_bevel_selected:
 				t0 &= t1
 				t0:32 := t0:32
 				mem64[stack + frame.l62] = t0
-				// @loc modeling_ops.hydro:1901
+				// @loc modeling_ops.hydro:5040
 				t0 = mem64[stack + frame.l59]
 				t0 <<= 4
 				t1 := r_s1
@@ -22526,7 +28055,7 @@ mesh_bevel_selected:
 				t0 >>= 32
 				t0:32 := t0:32
 				mem64[stack + frame.l63] = t0
-				// @loc modeling_ops.hydro:1902
+				// @loc modeling_ops.hydro:5041
 				t0 = mem64[stack + frame.l59]
 				t0 <<= 4
 				t1 := r_s1
@@ -22536,7 +28065,7 @@ mesh_bevel_selected:
 				t0 &= t1
 				t0:32 := t0:32
 				mem64[stack + frame.l64] = t0
-				// @loc modeling_ops.hydro:1903
+				// @loc modeling_ops.hydro:5042
 				t0 = mem64[stack + frame.l59]
 				t0 += 1
 				t0 <<= 4
@@ -22546,7 +28075,7 @@ mesh_bevel_selected:
 				t0 >>= 32
 				t0:32 := t0:32
 				mem64[stack + frame.l65] = t0
-				// @loc modeling_ops.hydro:1904
+				// @loc modeling_ops.hydro:5043
 				t0 = mem64[stack + frame.l59]
 				t0 += 1
 				t0 <<= 4
@@ -22557,7 +28086,7 @@ mesh_bevel_selected:
 				t0 &= t1
 				t0:32 := t0:32
 				mem64[stack + frame.l66] = t0
-				// @loc modeling_ops.hydro:1906
+				// @loc modeling_ops.hydro:5045
 				t0 = mem64[stack + frame.l63]
 				t1 = 40
 				t0 *= t1
@@ -22680,7 +28209,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:1907
+				// @loc modeling_ops.hydro:5046
 				addr_stack @t1, frame.l67
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -22695,12 +28224,12 @@ mesh_bevel_selected:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.pl .L435
+					b.pl .L445
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jbe .L435
+					jbe .L445
 				end
-				// @loc modeling_ops.hydro:1909
+				// @loc modeling_ops.hydro:5048
 				t0 = mem64[stack + frame.l63]
 				t1 = 40
 				t0 *= t1
@@ -22898,10 +28427,10 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:1910
+				// @loc modeling_ops.hydro:5049
 				t0 = 0
 				mem64[stack + frame.l69] = t0
-				// @loc modeling_ops.hydro:1911
+				// @loc modeling_ops.hydro:5050
 				addr_stack @t1, frame.l68
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -22940,17 +28469,17 @@ mesh_bevel_selected:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.pl .L436
+					b.pl .L446
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jbe .L436
+					jbe .L446
 				end
-				// @loc modeling_ops.hydro:1912
+				// @loc modeling_ops.hydro:5051
 				t0 = 1
 				mem64[stack + frame.l69] = t0
-				goto .L437
-				.L436:
-				// @loc modeling_ops.hydro:1913
+				goto .L447
+				.L446:
+				// @loc modeling_ops.hydro:5052
 				addr_stack @t1, frame.l68
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -22965,21 +28494,21 @@ mesh_bevel_selected:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.le .L438
+					b.le .L448
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jbe .L438
+					jbe .L448
 				end
-				// @loc modeling_ops.hydro:1914
+				// @loc modeling_ops.hydro:5053
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.l69] = t0
-				// @loc modeling_ops.hydro:1915
+				// @loc modeling_ops.hydro:5054
 				t0 = 1
 				mem64[stack + frame.l58] = t0
-				.L438:
-				.L437:
-				// @loc modeling_ops.hydro:1918
-				// @loc modeling_ops.hydro:1919
+				.L448:
+				.L447:
+				// @loc modeling_ops.hydro:5057
+				// @loc modeling_ops.hydro:5058
 				addr_stack @t0, frame.l70
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l62]
@@ -23025,7 +28554,7 @@ mesh_bevel_selected:
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:1920
+				// @loc modeling_ops.hydro:5059
 				addr_stack @t0, frame.l70
 				t0 += 8
 				mem64[stack + frame.e0] = t0
@@ -23072,7 +28601,7 @@ mesh_bevel_selected:
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:1921
+				// @loc modeling_ops.hydro:5060
 				addr_stack @t0, frame.l70
 				t0 += 16
 				mem64[stack + frame.e0] = t0
@@ -23119,12 +28648,12 @@ mesh_bevel_selected:
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:1922
+				// @loc modeling_ops.hydro:5061
 				addr_stack @t0, frame.l70
 				a0 := t0
 				invoke v3_norm
 				t0 := r0
-				// @loc modeling_ops.hydro:1924
+				// @loc modeling_ops.hydro:5063
 				t0 = mem64[stack + frame.l61]
 				t0:32 := t0:32
 				t1 = mem64[stack + frame.l7]
@@ -23168,7 +28697,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:1925
+				// @loc modeling_ops.hydro:5064
 				t0 = mem64[stack + frame.l61]
 				t0:32 := t0:32
 				t1 = mem64[stack + frame.l8]
@@ -23212,7 +28741,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:1926
+				// @loc modeling_ops.hydro:5065
 				t0 = mem64[stack + frame.l63]
 				t1 = 40
 				t0 *= t1
@@ -23230,7 +28759,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:1927
+				// @loc modeling_ops.hydro:5066
 				t0 = mem64[stack + frame.l65]
 				t1 = 40
 				t0 *= t1
@@ -23248,23 +28777,23 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:1929
+				// @loc modeling_ops.hydro:5068
 				t0 = 0
 				mem64[stack + frame.l75] = t0
-				// @loc modeling_ops.hydro:1930
+				// @loc modeling_ops.hydro:5069
 				t0 = mem64[stack + frame.l1]
 				t0 = mem32[t0]
 				mem64[stack + frame.l76] = t0
-				// @loc modeling_ops.hydro:1931
+				// @loc modeling_ops.hydro:5070
 				if t0 == 0 then
-					// @loc modeling_ops.hydro:1932
+					// @loc modeling_ops.hydro:5071
 					t0 = 1
 					mem64[stack + frame.l75] = t0
 				else
-					// @loc modeling_ops.hydro:1933
+					// @loc modeling_ops.hydro:5072
 					t0 = mem64[stack + frame.l76]
 					if t0 == 1 then
-						// @loc modeling_ops.hydro:1935
+						// @loc modeling_ops.hydro:5074
 						addr_stack @t0, frame.l70
 						t0 = mem64[t0 + 16]
 						a0 := t0
@@ -23285,10 +28814,10 @@ mesh_bevel_selected:
 						end
 						mem64[stack + frame.l75] = t0
 					else
-						// @loc modeling_ops.hydro:1936
+						// @loc modeling_ops.hydro:5075
 						t0 = mem64[stack + frame.l76]
 						if t0 == 2 then
-							// @loc modeling_ops.hydro:1938
+							// @loc modeling_ops.hydro:5077
 							addr_stack @t0, frame.l70
 							t0 = mem64[t0 + 16]
 							a0 := t0
@@ -23308,7 +28837,7 @@ mesh_bevel_selected:
 								movzx @t0:32, r10b
 							end
 							if t0 == 0 then
-								goto .L439
+								goto .L449
 							end
 							t0 = mem64[stack + frame.l73]
 							movi @t1, 4604480259023595110
@@ -23325,7 +28854,7 @@ mesh_bevel_selected:
 								movzx @t0:32, r10b
 							end
 							if t0 ~= 0 then
-								goto .L440
+								goto .L450
 							end
 							t0 = mem64[stack + frame.l74]
 							movi @t1, 4604480259023595110
@@ -23341,14 +28870,14 @@ mesh_bevel_selected:
 								seta r10b
 								movzx @t0:32, r10b
 							end
-							.L440:
-							.L439:
+							.L450:
+							.L449:
 							mem64[stack + frame.l75] = t0
 						else
-							// @loc modeling_ops.hydro:1939
+							// @loc modeling_ops.hydro:5078
 							t0 = mem64[stack + frame.l76]
 							if t0 == 3 then
-								// @loc modeling_ops.hydro:1941
+								// @loc modeling_ops.hydro:5080
 								addr_stack @t0, frame.l70
 								t0 = mem64[t0 + 16]
 								a0 := t0
@@ -23368,7 +28897,7 @@ mesh_bevel_selected:
 									movzx @t0:32, r10b
 								end
 								if t0 == 0 then
-									goto .L441
+									goto .L451
 								end
 								t0 = mem64[stack + frame.l73]
 								mem64[stack + frame.e0] = t0
@@ -23391,7 +28920,7 @@ mesh_bevel_selected:
 									movzx @t0:32, r10b
 								end
 								if t0 ~= 0 then
-									goto .L442
+									goto .L452
 								end
 								t0 = mem64[stack + frame.l74]
 								mem64[stack + frame.e0] = t0
@@ -23413,14 +28942,14 @@ mesh_bevel_selected:
 									seta r10b
 									movzx @t0:32, r10b
 								end
-								.L442:
-								.L441:
+								.L452:
+								.L451:
 								mem64[stack + frame.l75] = t0
 							else
-								// @loc modeling_ops.hydro:1942
+								// @loc modeling_ops.hydro:5081
 								t0 = mem64[stack + frame.l76]
 								if t0 == 4 then
-									// @loc modeling_ops.hydro:1944
+									// @loc modeling_ops.hydro:5083
 									addr_stack @t0, frame.l70
 									t0 = mem64[t0 + 16]
 									a0 := t0
@@ -23439,10 +28968,10 @@ mesh_bevel_selected:
 									end
 									if_arch aarch64
 										fcmp d0, d1
-										b.pl .L443
+										b.pl .L453
 									elseif_arch x86
 										ucomisd xmm1, xmm0
-										jbe .L443
+										jbe .L453
 									end
 									a0 = mem64[stack + frame.l73]
 									invoke f64_abs
@@ -23460,10 +28989,10 @@ mesh_bevel_selected:
 									end
 									if_arch aarch64
 										fcmp d0, d1
-										b.gt .L444
+										b.gt .L454
 									elseif_arch x86
 										ucomisd xmm0, xmm1
-										ja .L444
+										ja .L454
 									end
 									a0 = mem64[stack + frame.l74]
 									invoke f64_abs
@@ -23481,13 +29010,13 @@ mesh_bevel_selected:
 									end
 									if_arch aarch64
 										fcmp d0, d1
-										b.le .L443
+										b.le .L453
 									elseif_arch x86
 										ucomisd xmm0, xmm1
-										jbe .L443
+										jbe .L453
 									end
-									.L444:
-									// @loc modeling_ops.hydro:1945
+									.L454:
+									// @loc modeling_ops.hydro:5084
 									t0 = mem64[stack + frame.l63]
 									t1 = 40
 									t0 *= t1
@@ -23505,7 +29034,7 @@ mesh_bevel_selected:
 									elseif_arch x86
 										movsd [@t1], xmm0
 									end
-									// @loc modeling_ops.hydro:1946
+									// @loc modeling_ops.hydro:5085
 									t0 = mem64[stack + frame.l63]
 									t1 = 40
 									t0 *= t1
@@ -23523,7 +29052,7 @@ mesh_bevel_selected:
 									elseif_arch x86
 										movsd [@t1], xmm0
 									end
-									// @loc modeling_ops.hydro:1947
+									// @loc modeling_ops.hydro:5086
 									a0 = mem64[stack + frame.l73]
 									invoke f64_abs
 									t0 := r0
@@ -23540,12 +29069,12 @@ mesh_bevel_selected:
 									end
 									if_arch aarch64
 										fcmp d0, d1
-										b.le .L445
+										b.le .L455
 									elseif_arch x86
 										ucomisd xmm0, xmm1
-										jbe .L445
+										jbe .L455
 									end
-									// @loc modeling_ops.hydro:1948
+									// @loc modeling_ops.hydro:5087
 									t0 = mem64[stack + frame.l65]
 									t1 = 40
 									t0 *= t1
@@ -23563,7 +29092,7 @@ mesh_bevel_selected:
 									elseif_arch x86
 										movsd [@t1], xmm0
 									end
-									// @loc modeling_ops.hydro:1949
+									// @loc modeling_ops.hydro:5088
 									t0 = mem64[stack + frame.l65]
 									t1 = 40
 									t0 *= t1
@@ -23581,8 +29110,8 @@ mesh_bevel_selected:
 									elseif_arch x86
 										movsd [@t1], xmm0
 									end
-									.L445:
-									// @loc modeling_ops.hydro:1951
+									.L455:
+									// @loc modeling_ops.hydro:5090
 									addr_stack @t1, frame.l71
 									if_arch aarch64
 										ldr d0, [@t1]
@@ -23668,12 +29197,12 @@ mesh_bevel_selected:
 										movzx @t0:32, r10b
 									end
 									mem64[stack + frame.l75] = t0
-									.L443:
+									.L453:
 								else
-									// @loc modeling_ops.hydro:1953
+									// @loc modeling_ops.hydro:5092
 									t0 = mem64[stack + frame.l76]
 									if t0 == 5 then
-										// @loc modeling_ops.hydro:1955
+										// @loc modeling_ops.hydro:5094
 										addr_stack @t0, frame.l70
 										t0 = mem64[t0 + 16]
 										a0 := t0
@@ -23693,7 +29222,7 @@ mesh_bevel_selected:
 											movzx @t0:32, r10b
 										end
 										if t0 == 0 then
-											goto .L446
+											goto .L456
 										end
 										a0 = mem64[stack + frame.l73]
 										invoke f64_abs
@@ -23712,7 +29241,7 @@ mesh_bevel_selected:
 											movzx @t0:32, r10b
 										end
 										if t0 ~= 0 then
-											goto .L447
+											goto .L457
 										end
 										a0 = mem64[stack + frame.l74]
 										invoke f64_abs
@@ -23730,14 +29259,14 @@ mesh_bevel_selected:
 											seta r10b
 											movzx @t0:32, r10b
 										end
-										.L447:
-										.L446:
+										.L457:
+										.L456:
 										mem64[stack + frame.l75] = t0
 									else
-										// @loc modeling_ops.hydro:1956
+										// @loc modeling_ops.hydro:5095
 										t0 = mem64[stack + frame.l76]
 										if t0 == 6 then
-											// @loc modeling_ops.hydro:1958
+											// @loc modeling_ops.hydro:5097
 											t0 = mem64[stack + frame.l69]
 											t1 = 0
 											if_arch aarch64
@@ -23750,10 +29279,10 @@ mesh_bevel_selected:
 											end
 											mem64[stack + frame.l75] = t0
 										else
-											// @loc modeling_ops.hydro:1959
+											// @loc modeling_ops.hydro:5098
 											t0 = mem64[stack + frame.l76]
 											if t0 == 7 then
-												// @loc modeling_ops.hydro:1961
+												// @loc modeling_ops.hydro:5100
 												t0 = mem64[stack + frame.l69]
 												t1 = 0
 												if_arch aarch64
@@ -23773,7 +29302,7 @@ mesh_bevel_selected:
 						end
 					end
 				end
-				// @loc modeling_ops.hydro:1965
+				// @loc modeling_ops.hydro:5104
 				t0 = mem64[stack + frame.l1]
 				t0 = mem64[t0 + 8]
 				mem64[stack + frame.e0] = t0
@@ -23814,16 +29343,16 @@ mesh_bevel_selected:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.pl .L449
+					b.pl .L459
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jbe .L449
+					jbe .L459
 				end
 				t0 = mem64[stack + frame.e0]
-				goto .L448
-				.L449:
+				goto .L458
+				.L459:
 				t0 = mem64[stack + frame.e1]
-				.L448:
+				.L458:
 				if_arch aarch64
 					fmov d0, @t0
 				elseif_arch x86
@@ -23835,7 +29364,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:1966
+				// @loc modeling_ops.hydro:5105
 				addr_stack @t1, frame.l79
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -23850,10 +29379,10 @@ mesh_bevel_selected:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.pl .L450
+					b.pl .L460
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jbe .L450
+					jbe .L460
 				end
 				movi @t0, 4517329193108106637
 				if_arch aarch64
@@ -23867,8 +29396,8 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				.L450:
-				// @loc modeling_ops.hydro:1968
+				.L460:
+				// @loc modeling_ops.hydro:5107
 				t0 := r_s4
 				t0 <<= 6
 				t1 := r_s0
@@ -23876,7 +29405,7 @@ mesh_bevel_selected:
 				t1 := t0
 				t0 = mem64[stack + frame.l61]
 				mem32[t1] = t0
-				// @loc modeling_ops.hydro:1969
+				// @loc modeling_ops.hydro:5108
 				t0 := r_s4
 				t0 <<= 6
 				t1 := r_s0
@@ -23885,7 +29414,7 @@ mesh_bevel_selected:
 				t1 := t0
 				t0 = mem64[stack + frame.l62]
 				mem32[t1] = t0
-				// @loc modeling_ops.hydro:1970
+				// @loc modeling_ops.hydro:5109
 				t0 := r_s4
 				t0 <<= 6
 				t1 := r_s0
@@ -23894,7 +29423,7 @@ mesh_bevel_selected:
 				t1 := t0
 				t0 = mem64[stack + frame.l63]
 				mem32[t1] = t0
-				// @loc modeling_ops.hydro:1971
+				// @loc modeling_ops.hydro:5110
 				t0 := r_s4
 				t0 <<= 6
 				t1 := r_s0
@@ -23903,7 +29432,7 @@ mesh_bevel_selected:
 				t1 := t0
 				t0 = mem64[stack + frame.l65]
 				mem32[t1] = t0
-				// @loc modeling_ops.hydro:1972
+				// @loc modeling_ops.hydro:5111
 				t0 := r_s4
 				t0 <<= 6
 				t1 := r_s0
@@ -23912,7 +29441,7 @@ mesh_bevel_selected:
 				t1 := t0
 				t0 = mem64[stack + frame.l64]
 				mem32[t1] = t0
-				// @loc modeling_ops.hydro:1973
+				// @loc modeling_ops.hydro:5112
 				t0 := r_s4
 				t0 <<= 6
 				t1 := r_s0
@@ -23921,7 +29450,7 @@ mesh_bevel_selected:
 				t1 := t0
 				t0 = mem64[stack + frame.l66]
 				mem32[t1] = t0
-				// @loc modeling_ops.hydro:1974
+				// @loc modeling_ops.hydro:5113
 				t0 := r_s4
 				t0 <<= 6
 				t1 := r_s0
@@ -23930,7 +29459,7 @@ mesh_bevel_selected:
 				t1 := t0
 				t0 = mem64[stack + frame.l69]
 				mem32[t1] = t0
-				// @loc modeling_ops.hydro:1975
+				// @loc modeling_ops.hydro:5114
 				t0 := r_s4
 				t0 <<= 6
 				t1 := r_s0
@@ -23939,7 +29468,7 @@ mesh_bevel_selected:
 				t1 := t0
 				t0 = 0
 				mem32[t1] = t0
-				// @loc modeling_ops.hydro:1976
+				// @loc modeling_ops.hydro:5115
 				t0 = mem64[stack + frame.l75]
 				if t0 ~= 0 then
 					t0 := r_s4
@@ -23951,7 +29480,7 @@ mesh_bevel_selected:
 					t0 = 1
 					mem32[t1] = t0
 				end
-				// @loc modeling_ops.hydro:1977
+				// @loc modeling_ops.hydro:5116
 				t0 := r_s4
 				t0 <<= 6
 				t1 := r_s0
@@ -23962,7 +29491,7 @@ mesh_bevel_selected:
 				t0 = mem64[t0]
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:1978
+				// @loc modeling_ops.hydro:5117
 				t0 := r_s4
 				t0 <<= 6
 				t1 := r_s0
@@ -23973,7 +29502,7 @@ mesh_bevel_selected:
 				t0 = mem64[t0 + 8]
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:1979
+				// @loc modeling_ops.hydro:5118
 				t0 := r_s4
 				t0 <<= 6
 				t1 := r_s0
@@ -23984,7 +29513,7 @@ mesh_bevel_selected:
 				t0 = mem64[t0 + 16]
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:1980
+				// @loc modeling_ops.hydro:5119
 				t0 := r_s4
 				t0 <<= 6
 				t1 := r_s0
@@ -23993,146 +29522,146 @@ mesh_bevel_selected:
 				t1 := t0
 				t0 = mem64[stack + frame.l79]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:1981
+				// @loc modeling_ops.hydro:5120
 				t0 = mem64[stack + frame.l75]
 				if t0 ~= 0 then
 					t0 = mem64[stack + frame.l57]
 					t0:32 += 1
 					mem64[stack + frame.l57] = t0
 				end
-				// @loc modeling_ops.hydro:1982
+				// @loc modeling_ops.hydro:5121
 				r_s4:32 += 1
-				.L435:
+				.L445:
 			end
-			// @loc modeling_ops.hydro:1985
+			// @loc modeling_ops.hydro:5124
 			t0 := r_s2
 			mem64[stack + frame.l59] = t0
-			goto .L431
-			.L432:
-			// @loc modeling_ops.hydro:1989
+			goto .L441
+			.L442:
+			// @loc modeling_ops.hydro:5128
 			t0 = mem64[stack + frame.l57]
 			if t0 == 0 then
-				// @loc modeling_ops.hydro:1990
+				// @loc modeling_ops.hydro:5129
 				a0 = mem64[stack + frame.l4]
 				a1 = mem64[stack + frame.l3]
 				invoke mesh_clone
 				mem64[stack + frame.dr0] = r0
-				// @loc modeling_ops.hydro:1885
+				// @loc modeling_ops.hydro:5024
 				a0 = mem64[stack + frame.l54]
 				a1 = mem64[stack + frame.l53]
 				invoke vm.free
 				t0 := r0
-				// @loc modeling_ops.hydro:1825
+				// @loc modeling_ops.hydro:4964
 				a0 = mem64[stack + frame.l35]
 				a1 = mem64[stack + frame.l34]
 				invoke vm.free
 				t0 := r0
-				// @loc modeling_ops.hydro:1816
+				// @loc modeling_ops.hydro:4955
 				a0 = mem64[stack + frame.l31]
 				a1 = mem64[stack + frame.l30]
 				invoke vm.free
 				t0 := r0
 				r0 = mem64[stack + frame.dr0]
-				goto .L387
+				goto .L397
 			end
-			// @loc modeling_ops.hydro:1994
+			// @loc modeling_ops.hydro:5133
 			if r_s4 >u 1 then
-				// @loc modeling_ops.hydro:1995
+				// @loc modeling_ops.hydro:5134
 				t0 := r_s4
 				t0 <<= 2
 				a0 := t0
 				invoke page_align
 				t0 := r0
 				mem64[stack + frame.l80] = t0
-				// @loc modeling_ops.hydro:1996
+				// @loc modeling_ops.hydro:5135
 				a0 := t0
 				invoke vm.alloc_rw
 				t0 := r0
 				mem64[stack + frame.l81] = t0
-				// @loc modeling_ops.hydro:1997
+				// @loc modeling_ops.hydro:5136
 				if t0 == 0 then
 					movi @t0, 18446744073709551615
 					r0 := t0
 					mem64[stack + frame.dr0] = r0
-					// @loc modeling_ops.hydro:1885
+					// @loc modeling_ops.hydro:5024
 					a0 = mem64[stack + frame.l54]
 					a1 = mem64[stack + frame.l53]
 					invoke vm.free
 					t0 := r0
-					// @loc modeling_ops.hydro:1825
+					// @loc modeling_ops.hydro:4964
 					a0 = mem64[stack + frame.l35]
 					a1 = mem64[stack + frame.l34]
 					invoke vm.free
 					t0 := r0
-					// @loc modeling_ops.hydro:1816
+					// @loc modeling_ops.hydro:4955
 					a0 = mem64[stack + frame.l31]
 					a1 = mem64[stack + frame.l30]
 					invoke vm.free
 					t0 := r0
 					r0 = mem64[stack + frame.dr0]
-					goto .L387
+					goto .L397
 				end
-				// @loc modeling_ops.hydro:2001
+				// @loc modeling_ops.hydro:5140
 				t0 = mem64[stack + frame.l81]
 				mem64[stack + frame.l82] = t0
-				// @loc modeling_ops.hydro:2002
+				// @loc modeling_ops.hydro:5141
 				t0 = 0
 				r_s1 := t0
 				t0 := r_s4
 				mem64[stack + frame.e0] = t0
-				.L451:
+				.L461:
 				t1 = mem64[stack + frame.e0]
 				if r_s1 >=u t1 then
-					goto .L453
+					goto .L463
 				end
-				// @loc modeling_ops.hydro:2003
+				// @loc modeling_ops.hydro:5142
 				t0 := r_s1
 				t1 = mem64[stack + frame.l82]
 				mem32[t1 + r_s1 * 4] = t0
-				.L452:
+				.L462:
 				r_s1:32 += 1
-				goto .L451
-				.L453:
-				// @loc modeling_ops.hydro:2005
+				goto .L461
+				.L463:
+				// @loc modeling_ops.hydro:5144
 				t0 = 0
 				r_s2 := t0
 				t0 := r_s4
 				mem64[stack + frame.e0] = t0
-				.L454:
+				.L464:
 				t1 = mem64[stack + frame.e0]
 				if r_s2 >=u t1 then
-					goto .L456
+					goto .L466
 				end
-				// @loc modeling_ops.hydro:2006
+				// @loc modeling_ops.hydro:5145
 				t0 := r_s2
 				t0 <<= 6
 				t1 := r_s0
 				t0 += t1
 				t0 = mem32[t0 + 28]
 				if t0 == 0 then
-					goto .L455
+					goto .L465
 				end
-				// @loc modeling_ops.hydro:2007
+				// @loc modeling_ops.hydro:5146
 				t0 := r_s2
 				t0:32 += 1
 				r_s1 := t0
 				t0 := r_s4
 				mem64[stack + frame.e1] = t0
-				.L457:
+				.L467:
 				t1 = mem64[stack + frame.e1]
 				if r_s1 >=u t1 then
-					goto .L459
+					goto .L469
 				end
-				// @loc modeling_ops.hydro:2008
+				// @loc modeling_ops.hydro:5147
 				t0 := r_s1
 				t0 <<= 6
 				t1 := r_s0
 				t0 += t1
 				t0 = mem32[t0 + 28]
 				if t0 == 0 then
-					goto .L458
+					goto .L468
 				end
-				// @loc modeling_ops.hydro:2009
+				// @loc modeling_ops.hydro:5148
 				t0 := r_s2
 				t0 <<= 6
 				t1 := r_s0
@@ -24155,7 +29684,7 @@ mesh_bevel_selected:
 					movzx @t0:32, r10b
 				end
 				if t0 ~= 0 then
-					goto .L462
+					goto .L472
 				end
 				t0 := r_s2
 				t0 <<= 6
@@ -24178,9 +29707,9 @@ mesh_bevel_selected:
 					sete r10b
 					movzx @t0:32, r10b
 				end
-				.L462:
+				.L472:
 				if t0 ~= 0 then
-					goto .L461
+					goto .L471
 				end
 				t0 := r_s2
 				t0 <<= 6
@@ -24203,9 +29732,9 @@ mesh_bevel_selected:
 					sete r10b
 					movzx @t0:32, r10b
 				end
-				.L461:
+				.L471:
 				if t0 ~= 0 then
-					goto .L460
+					goto .L470
 				end
 				t0 := r_s2
 				t0 <<= 6
@@ -24228,11 +29757,11 @@ mesh_bevel_selected:
 					sete r10b
 					movzx @t0:32, r10b
 				end
-				.L460:
+				.L470:
 				mem64[stack + frame.l86] = t0
-				// @loc modeling_ops.hydro:2010
+				// @loc modeling_ops.hydro:5149
 				if t0 ~= 0 then
-					// @loc modeling_ops.hydro:2011
+					// @loc modeling_ops.hydro:5150
 					t0 := r_s2
 					t0 <<= 6
 					t1 := r_s0
@@ -24362,7 +29891,7 @@ mesh_bevel_selected:
 					elseif_arch x86
 						movsd [@t1], xmm0
 					end
-					// @loc modeling_ops.hydro:2012
+					// @loc modeling_ops.hydro:5151
 					addr_stack @t1, frame.l87
 					if_arch aarch64
 						ldr d0, [@t1]
@@ -24377,53 +29906,53 @@ mesh_bevel_selected:
 					end
 					if_arch aarch64
 						fcmp d0, d1
-						b.le .L463
+						b.le .L473
 					elseif_arch x86
 						ucomisd xmm0, xmm1
-						jbe .L463
+						jbe .L473
 					end
-					// @loc modeling_ops.hydro:2013
+					// @loc modeling_ops.hydro:5152
 					a0 = mem64[stack + frame.l82]
 					a1 := r_s2
 					a2 := r_s1
 					invoke uf_union
 					t0 := r0
-					.L463:
+					.L473:
 				end
-				.L458:
+				.L468:
 				r_s1:32 += 1
-				goto .L457
-				.L459:
-				.L455:
+				goto .L467
+				.L469:
+				.L465:
 				r_s2:32 += 1
-				goto .L454
-				.L456:
-				// @loc modeling_ops.hydro:2019
+				goto .L464
+				.L466:
+				// @loc modeling_ops.hydro:5158
 				t0 = 0
 				r_s1 := t0
 				t0 := r_s4
 				mem64[stack + frame.e0] = t0
-				.L464:
+				.L474:
 				t1 = mem64[stack + frame.e0]
 				if r_s1 >=u t1 then
-					goto .L466
+					goto .L476
 				end
-				// @loc modeling_ops.hydro:2020
+				// @loc modeling_ops.hydro:5159
 				t0 := r_s1
 				t0 <<= 6
 				t1 := r_s0
 				t0 += t1
 				t0 = mem32[t0 + 28]
 				if t0 == 0 then
-					goto .L465
+					goto .L475
 				end
-				// @loc modeling_ops.hydro:2021
+				// @loc modeling_ops.hydro:5160
 				a0 = mem64[stack + frame.l82]
 				a1 := r_s1
 				invoke uf_find
 				t0:32 := r0:32
 				r_s2 := t0
-				// @loc modeling_ops.hydro:2022
+				// @loc modeling_ops.hydro:5161
 				t0 := r_s1
 				t0 <<= 6
 				t1 := r_s0
@@ -24463,12 +29992,12 @@ mesh_bevel_selected:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.pl .L467
+					b.pl .L477
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jbe .L467
+					jbe .L477
 				end
-				// @loc modeling_ops.hydro:2023
+				// @loc modeling_ops.hydro:5162
 				t0 := r_s2
 				t0 <<= 6
 				t1 := r_s0
@@ -24482,37 +30011,37 @@ mesh_bevel_selected:
 				t0 = mem64[t0 + 56]
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				.L467:
-				.L465:
+				.L477:
+				.L475:
 				r_s1:32 += 1
-				goto .L464
-				.L466:
-				// @loc modeling_ops.hydro:2026
+				goto .L474
+				.L476:
+				// @loc modeling_ops.hydro:5165
 				t0 = 0
 				r_s1 := t0
 				t0 := r_s4
 				mem64[stack + frame.e0] = t0
-				.L468:
+				.L478:
 				t1 = mem64[stack + frame.e0]
 				if r_s1 >=u t1 then
-					goto .L470
+					goto .L480
 				end
-				// @loc modeling_ops.hydro:2027
+				// @loc modeling_ops.hydro:5166
 				t0 := r_s1
 				t0 <<= 6
 				t1 := r_s0
 				t0 += t1
 				t0 = mem32[t0 + 28]
 				if t0 == 0 then
-					goto .L469
+					goto .L479
 				end
-				// @loc modeling_ops.hydro:2028
+				// @loc modeling_ops.hydro:5167
 				a0 = mem64[stack + frame.l82]
 				a1 := r_s1
 				invoke uf_find
 				t0:32 := r0:32
 				r_s2 := t0
-				// @loc modeling_ops.hydro:2029
+				// @loc modeling_ops.hydro:5168
 				t0 := r_s1
 				t0 <<= 6
 				t1 := r_s0
@@ -24526,17 +30055,17 @@ mesh_bevel_selected:
 				t0 = mem64[t0 + 56]
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				.L469:
+				.L479:
 				r_s1:32 += 1
-				goto .L468
-				.L470:
-				// @loc modeling_ops.hydro:1999
+				goto .L478
+				.L480:
+				// @loc modeling_ops.hydro:5138
 				a0 = mem64[stack + frame.l81]
 				a1 = mem64[stack + frame.l80]
 				invoke vm.free
 				t0 := r0
 			end
-			// @loc modeling_ops.hydro:2034
+			// @loc modeling_ops.hydro:5173
 			t0 = mem64[stack + frame.l58]
 			if_arch aarch64
 				cmp @t0, 0
@@ -24547,19 +30076,19 @@ mesh_bevel_selected:
 				movzx @t0:32, r10b
 			end
 			mem64[stack + frame.l92] = t0
-			// @loc modeling_ops.hydro:2035
+			// @loc modeling_ops.hydro:5174
 			if t0 ~= 0 then
-				// @loc modeling_ops.hydro:2037
+				// @loc modeling_ops.hydro:5176
 				t0 = 0
 				r_s2 := t0
 				t0 = mem64[stack + frame.l6]
 				mem64[stack + frame.e0] = t0
-				.L471:
+				.L481:
 				t1 = mem64[stack + frame.e0]
 				if r_s2 >=u t1 then
-					goto .L473
+					goto .L483
 				end
-				// @loc modeling_ops.hydro:2038
+				// @loc modeling_ops.hydro:5177
 				t0 := r_s2
 				t1 = 40
 				t0 *= t1
@@ -24577,7 +30106,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2039
+				// @loc modeling_ops.hydro:5178
 				t0 := r_s2
 				t1 = 40
 				t0 *= t1
@@ -24595,7 +30124,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2040
+				// @loc modeling_ops.hydro:5179
 				t0 := r_s2
 				t1 = 40
 				t0 *= t1
@@ -24613,7 +30142,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2041
+				// @loc modeling_ops.hydro:5180
 				t0 := r_s2
 				t1 = 40
 				t0 *= t1
@@ -24631,17 +30160,17 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2042
+				// @loc modeling_ops.hydro:5181
 				t0 = 0
 				r_s1 := t0
 				t0 = mem64[stack + frame.l5]
 				mem64[stack + frame.e1] = t0
-				.L474:
+				.L484:
 				t1 = mem64[stack + frame.e1]
 				if r_s1 >=u t1 then
-					goto .L476
+					goto .L486
 				end
-				// @loc modeling_ops.hydro:2043
+				// @loc modeling_ops.hydro:5182
 				t1 = mem64[stack + frame.l7]
 				if_arch aarch64
 					ldr d0, [@t1, @r_s1, lsl #3]
@@ -24730,7 +30259,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2044
+				// @loc modeling_ops.hydro:5183
 				addr_stack @t1, frame.l99
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -24745,37 +30274,37 @@ mesh_bevel_selected:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.le .L477
+					b.le .L487
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jbe .L477
+					jbe .L487
 				end
-				// @loc modeling_ops.hydro:2045
+				// @loc modeling_ops.hydro:5184
 				t0 = 0
 				mem64[stack + frame.l92] = t0
-				// @loc modeling_ops.hydro:2046
-				goto .L476
-				.L477:
-				.L475:
+				// @loc modeling_ops.hydro:5185
+				goto .L486
+				.L487:
+				.L485:
 				r_s1:32 += 1
-				goto .L474
-				.L476:
-				// @loc modeling_ops.hydro:2049
+				goto .L484
+				.L486:
+				// @loc modeling_ops.hydro:5188
 				t0 = mem64[stack + frame.l92]
 				if t0 ~= 0 then
-					goto .L478
+					goto .L488
 				end
-				goto .L473
-				.L478:
-				.L472:
+				goto .L483
+				.L488:
+				.L482:
 				r_s2:32 += 1
-				goto .L471
-				.L473:
+				goto .L481
+				.L483:
 			end
-			// @loc modeling_ops.hydro:2053
+			// @loc modeling_ops.hydro:5192
 			t0 = mem64[stack + frame.l92]
 			if t0 ~= 0 then
-				// @loc modeling_ops.hydro:2054
+				// @loc modeling_ops.hydro:5193
 				t0 = mem64[stack + frame.l6]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l57]
@@ -24790,85 +30319,85 @@ mesh_bevel_selected:
 				t0 += t1
 				t0 += 16
 				r_s1 := t0
-				// @loc modeling_ops.hydro:2055
+				// @loc modeling_ops.hydro:5194
 				movi @t0, 4294967295
 				if r_s1 >u t0 then
 					movi @t0, 18446744073709551614
 					r0 := t0
 					mem64[stack + frame.dr0] = r0
-					// @loc modeling_ops.hydro:1885
+					// @loc modeling_ops.hydro:5024
 					a0 = mem64[stack + frame.l54]
 					a1 = mem64[stack + frame.l53]
 					invoke vm.free
 					t0 := r0
-					// @loc modeling_ops.hydro:1825
+					// @loc modeling_ops.hydro:4964
 					a0 = mem64[stack + frame.l35]
 					a1 = mem64[stack + frame.l34]
 					invoke vm.free
 					t0 := r0
-					// @loc modeling_ops.hydro:1816
+					// @loc modeling_ops.hydro:4955
 					a0 = mem64[stack + frame.l31]
 					a1 = mem64[stack + frame.l30]
 					invoke vm.free
 					t0 := r0
 					r0 = mem64[stack + frame.dr0]
-					goto .L387
+					goto .L397
 				end
-				// @loc modeling_ops.hydro:2056
+				// @loc modeling_ops.hydro:5195
 				t0:32 := r_s1:32
 				mem64[stack + frame.l101] = t0
-				// @loc modeling_ops.hydro:2057
+				// @loc modeling_ops.hydro:5196
 				t1 = 40
 				t0 *= t1
 				a0 := t0
 				invoke page_align
 				t0 := r0
 				mem64[stack + frame.l102] = t0
-				// @loc modeling_ops.hydro:2058
+				// @loc modeling_ops.hydro:5197
 				a0 := t0
 				invoke vm.alloc_rw
 				t0 := r0
 				mem64[stack + frame.l103] = t0
-				// @loc modeling_ops.hydro:2059
+				// @loc modeling_ops.hydro:5198
 				if t0 == 0 then
 					movi @t0, 18446744073709551615
 					r0 := t0
 					mem64[stack + frame.dr0] = r0
-					// @loc modeling_ops.hydro:1885
+					// @loc modeling_ops.hydro:5024
 					a0 = mem64[stack + frame.l54]
 					a1 = mem64[stack + frame.l53]
 					invoke vm.free
 					t0 := r0
-					// @loc modeling_ops.hydro:1825
+					// @loc modeling_ops.hydro:4964
 					a0 = mem64[stack + frame.l35]
 					a1 = mem64[stack + frame.l34]
 					invoke vm.free
 					t0 := r0
-					// @loc modeling_ops.hydro:1816
+					// @loc modeling_ops.hydro:4955
 					a0 = mem64[stack + frame.l31]
 					a1 = mem64[stack + frame.l30]
 					invoke vm.free
 					t0 := r0
 					r0 = mem64[stack + frame.dr0]
-					goto .L387
+					goto .L397
 				end
-				// @loc modeling_ops.hydro:2063
+				// @loc modeling_ops.hydro:5202
 				t0 = mem64[stack + frame.l103]
 				mem64[stack + frame.l104] = t0
-				// @loc modeling_ops.hydro:2064
+				// @loc modeling_ops.hydro:5203
 				t0 = 0
 				mem32[stack + frame.l105] = t0
-				// @loc modeling_ops.hydro:2067
+				// @loc modeling_ops.hydro:5206
 				t0 = 0
 				r_s1 := t0
 				t0 = mem64[stack + frame.l6]
 				mem64[stack + frame.e0] = t0
-				.L479:
+				.L489:
 				t1 = mem64[stack + frame.e0]
 				if r_s1 >=u t1 then
-					goto .L481
+					goto .L491
 				end
-				// @loc modeling_ops.hydro:2068
+				// @loc modeling_ops.hydro:5207
 				a0 = mem64[stack + frame.l104]
 				addr_stack @t0, frame.l105
 				a1 := t0
@@ -24880,28 +30409,28 @@ mesh_bevel_selected:
 				t0 += t1
 				a3 := t0
 				invoke add_unique_plane
-				.L480:
+				.L490:
 				r_s1:32 += 1
-				goto .L479
-				.L481:
-				// @loc modeling_ops.hydro:2072
+				goto .L489
+				.L491:
+				// @loc modeling_ops.hydro:5211
 				t0 = 0
 				r_s2 := t0
 				t0 := r_s4
 				mem64[stack + frame.e0] = t0
-				.L482:
+				.L492:
 				t1 = mem64[stack + frame.e0]
 				if r_s2 >=u t1 then
-					goto .L484
+					goto .L494
 				end
-				// @loc modeling_ops.hydro:2073
+				// @loc modeling_ops.hydro:5212
 				t0 := r_s2
 				t0 <<= 6
 				t1 := r_s0
 				t0 += t1
 				t0 = mem32[t0 + 28]
 				if t0 == 0 then
-					goto .L486
+					goto .L496
 				end
 				t0 := r_s2
 				t0 <<= 6
@@ -24909,27 +30438,27 @@ mesh_bevel_selected:
 				t0 += t1
 				t0 = smem32[t0 + 24]
 				if t0 >s 0 then
-					goto .L485
+					goto .L495
 				end
-				.L486:
-				goto .L483
-				.L485:
-				// @loc modeling_ops.hydro:2074
+				.L496:
+				goto .L493
+				.L495:
+				// @loc modeling_ops.hydro:5213
 				t0 := r_s2
 				t0 <<= 6
 				t1 := r_s0
 				t0 += t1
 				t0 = mem32[t0 + 8]
 				r_s1 := t0
-				// @loc modeling_ops.hydro:2075
+				// @loc modeling_ops.hydro:5214
 				t0 := r_s2
 				t0 <<= 6
 				t1 := r_s0
 				t0 += t1
 				t0 = mem32[t0 + 12]
 				mem64[stack + frame.l109] = t0
-				// @loc modeling_ops.hydro:2076
-				// @loc modeling_ops.hydro:2077
+				// @loc modeling_ops.hydro:5215
+				// @loc modeling_ops.hydro:5216
 				addr_stack @t0, frame.l110
 				mem64[stack + frame.e1] = t0
 				t0 := r_s1
@@ -24940,7 +30469,7 @@ mesh_bevel_selected:
 				t0 = mem64[t0]
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:2078
+				// @loc modeling_ops.hydro:5217
 				addr_stack @t0, frame.l110
 				t0 += 8
 				mem64[stack + frame.e1] = t0
@@ -24952,7 +30481,7 @@ mesh_bevel_selected:
 				t0 = mem64[t0 + 8]
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:2079
+				// @loc modeling_ops.hydro:5218
 				addr_stack @t0, frame.l110
 				t0 += 16
 				mem64[stack + frame.e1] = t0
@@ -24964,8 +30493,8 @@ mesh_bevel_selected:
 				t0 = mem64[t0 + 16]
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:2080
-				// @loc modeling_ops.hydro:2081
+				// @loc modeling_ops.hydro:5219
+				// @loc modeling_ops.hydro:5220
 				addr_stack @t0, frame.l111
 				mem64[stack + frame.e1] = t0
 				t0 = mem64[stack + frame.l109]
@@ -24976,7 +30505,7 @@ mesh_bevel_selected:
 				t0 = mem64[t0]
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:2082
+				// @loc modeling_ops.hydro:5221
 				addr_stack @t0, frame.l111
 				t0 += 8
 				mem64[stack + frame.e1] = t0
@@ -24988,7 +30517,7 @@ mesh_bevel_selected:
 				t0 = mem64[t0 + 8]
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:2083
+				// @loc modeling_ops.hydro:5222
 				addr_stack @t0, frame.l111
 				t0 += 16
 				mem64[stack + frame.e1] = t0
@@ -25000,7 +30529,7 @@ mesh_bevel_selected:
 				t0 = mem64[t0 + 16]
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:2085
+				// @loc modeling_ops.hydro:5224
 				addr_stack @t0, frame.l110
 				mem64[stack + frame.e1] = t0
 				addr_stack @t0, frame.l111
@@ -25124,7 +30653,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2086
+				// @loc modeling_ops.hydro:5225
 				a0 = mem64[stack + frame.l112]
 				invoke f64_acos
 				t0 := r0
@@ -25139,7 +30668,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2087
+				// @loc modeling_ops.hydro:5226
 				addr_stack @t1, frame.l113
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -25154,15 +30683,15 @@ mesh_bevel_selected:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.pl .L487
+					b.pl .L497
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jbe .L487
+					jbe .L497
 				end
-				goto .L483
-				.L487:
-				// @loc modeling_ops.hydro:2090
-				// @loc modeling_ops.hydro:2091
+				goto .L493
+				.L497:
+				// @loc modeling_ops.hydro:5229
+				// @loc modeling_ops.hydro:5230
 				addr_stack @t0, frame.l114
 				mem64[stack + frame.e1] = t0
 				addr_stack @t0, frame.l111
@@ -25217,7 +30746,7 @@ mesh_bevel_selected:
 				end
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:2092
+				// @loc modeling_ops.hydro:5231
 				addr_stack @t0, frame.l114
 				t0 += 8
 				mem64[stack + frame.e1] = t0
@@ -25273,7 +30802,7 @@ mesh_bevel_selected:
 				end
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:2093
+				// @loc modeling_ops.hydro:5232
 				addr_stack @t0, frame.l114
 				t0 += 16
 				mem64[stack + frame.e1] = t0
@@ -25329,7 +30858,7 @@ mesh_bevel_selected:
 				end
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:2094
+				// @loc modeling_ops.hydro:5233
 				addr_stack @t0, frame.l114
 				a0 := t0
 				invoke v3_norm
@@ -25347,21 +30876,21 @@ mesh_bevel_selected:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.pl .L488
+					b.pl .L498
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jbe .L488
+					jbe .L498
 				end
-				goto .L483
-				.L488:
-				// @loc modeling_ops.hydro:2096
+				goto .L493
+				.L498:
+				// @loc modeling_ops.hydro:5235
 				t0 := r_s2
 				t0 <<= 6
 				t1 := r_s0
 				t0 += t1
 				t0 = mem32[t0]
 				r_s1 := t0
-				// @loc modeling_ops.hydro:2097
+				// @loc modeling_ops.hydro:5236
 				t1 = mem64[stack + frame.l7]
 				if_arch aarch64
 					ldr d0, [@t1, @r_s1, lsl #3]
@@ -25374,7 +30903,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2098
+				// @loc modeling_ops.hydro:5237
 				t1 = mem64[stack + frame.l8]
 				if_arch aarch64
 					ldr d0, [@t1, @r_s1, lsl #3]
@@ -25387,7 +30916,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2099
+				// @loc modeling_ops.hydro:5238
 				t1 = mem64[stack + frame.l9]
 				if_arch aarch64
 					ldr d0, [@t1, @r_s1, lsl #3]
@@ -25400,7 +30929,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2100
+				// @loc modeling_ops.hydro:5239
 				t0 := r_s2
 				t0 <<= 6
 				t1 := r_s0
@@ -25417,7 +30946,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2102
+				// @loc modeling_ops.hydro:5241
 				addr_stack @t0, frame.l114
 				t0 = mem64[t0]
 				if_arch aarch64
@@ -25454,7 +30983,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2103
+				// @loc modeling_ops.hydro:5242
 				addr_stack @t0, frame.l114
 				t0 = mem64[t0 + 8]
 				if_arch aarch64
@@ -25491,7 +31020,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2104
+				// @loc modeling_ops.hydro:5243
 				addr_stack @t0, frame.l114
 				t0 = mem64[t0 + 16]
 				if_arch aarch64
@@ -25528,7 +31057,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2106
+				// @loc modeling_ops.hydro:5245
 				movi @t0, 4602678819172646912
 				if_arch aarch64
 					fmov d0, @t0
@@ -25552,7 +31081,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2107
+				// @loc modeling_ops.hydro:5246
 				a0 = mem64[stack + frame.l123]
 				invoke f64_sin
 				t0 := r0
@@ -25602,7 +31131,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2108
+				// @loc modeling_ops.hydro:5247
 				a0 = mem64[stack + frame.l124]
 				movi @a1, 4472406533629990549
 				invoke f64_max
@@ -25630,7 +31159,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2110
+				// @loc modeling_ops.hydro:5249
 				addr_stack @t0, frame.l110
 				t0 = mem64[t0]
 				if_arch aarch64
@@ -25667,7 +31196,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2111
+				// @loc modeling_ops.hydro:5250
 				addr_stack @t0, frame.l110
 				t0 = mem64[t0 + 8]
 				if_arch aarch64
@@ -25704,7 +31233,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2112
+				// @loc modeling_ops.hydro:5251
 				addr_stack @t0, frame.l110
 				t0 = mem64[t0 + 16]
 				if_arch aarch64
@@ -25741,11 +31270,11 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2114
+				// @loc modeling_ops.hydro:5253
 				t0 = mem64[stack + frame.l1]
 				t0 = mem32[t0 + 4]
 				mem64[stack + frame.l129] = t0
-				// @loc modeling_ops.hydro:2115
+				// @loc modeling_ops.hydro:5254
 				if_arch aarch64
 					scvtf d0, @t0
 					fmov @t0, d0
@@ -25800,7 +31329,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2116
+				// @loc modeling_ops.hydro:5255
 				addr_stack @t1, frame.l125
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -25824,17 +31353,17 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2118
+				// @loc modeling_ops.hydro:5257
 				t0 = 0
 				r_s1 := t0
 				t0 = mem64[stack + frame.l129]
 				mem64[stack + frame.e1] = t0
-				.L489:
+				.L499:
 				t1 = mem64[stack + frame.e1]
 				if r_s1 >=u t1 then
-					goto .L491
+					goto .L501
 				end
-				// @loc modeling_ops.hydro:2119
+				// @loc modeling_ops.hydro:5258
 				t0 := r_s1
 				if_arch aarch64
 					scvtf d0, @t0
@@ -25909,7 +31438,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2120
+				// @loc modeling_ops.hydro:5259
 				a0 = mem64[stack + frame.l133]
 				invoke f64_cos
 				t0 := r0
@@ -25924,7 +31453,7 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2121
+				// @loc modeling_ops.hydro:5260
 				a0 = mem64[stack + frame.l133]
 				invoke f64_sin
 				t0 := r0
@@ -25939,8 +31468,8 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2122
-				// @loc modeling_ops.hydro:2123
+				// @loc modeling_ops.hydro:5261
+				// @loc modeling_ops.hydro:5262
 				addr_stack @t0, frame.l136
 				mem64[stack + frame.e2] = t0
 				addr_stack @t0, frame.l110
@@ -25996,7 +31525,7 @@ mesh_bevel_selected:
 				end
 				t1 = mem64[stack + frame.e2]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:2124
+				// @loc modeling_ops.hydro:5263
 				addr_stack @t0, frame.l136
 				t0 += 8
 				mem64[stack + frame.e2] = t0
@@ -26053,7 +31582,7 @@ mesh_bevel_selected:
 				end
 				t1 = mem64[stack + frame.e2]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:2125
+				// @loc modeling_ops.hydro:5264
 				addr_stack @t0, frame.l136
 				t0 += 16
 				mem64[stack + frame.e2] = t0
@@ -26110,12 +31639,12 @@ mesh_bevel_selected:
 				end
 				t1 = mem64[stack + frame.e2]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:2126
+				// @loc modeling_ops.hydro:5265
 				addr_stack @t0, frame.l136
 				a0 := t0
 				invoke v3_norm
 				t0 := r0
-				// @loc modeling_ops.hydro:2127
+				// @loc modeling_ops.hydro:5266
 				addr_stack @t0, frame.l136
 				t0 = mem64[t0]
 				if_arch aarch64
@@ -26207,15 +31736,15 @@ mesh_bevel_selected:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc modeling_ops.hydro:2128
-				// @loc modeling_ops.hydro:2129
+				// @loc modeling_ops.hydro:5267
+				// @loc modeling_ops.hydro:5268
 				addr_stack @t0, frame.l138
 				mem64[stack + frame.e2] = t0
 				addr_stack @t0, frame.l136
 				t0 = mem64[t0]
 				t1 = mem64[stack + frame.e2]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:2130
+				// @loc modeling_ops.hydro:5269
 				addr_stack @t0, frame.l138
 				t0 += 8
 				mem64[stack + frame.e2] = t0
@@ -26223,7 +31752,7 @@ mesh_bevel_selected:
 				t0 = mem64[t0 + 8]
 				t1 = mem64[stack + frame.e2]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:2131
+				// @loc modeling_ops.hydro:5270
 				addr_stack @t0, frame.l138
 				t0 += 16
 				mem64[stack + frame.e2] = t0
@@ -26231,31 +31760,31 @@ mesh_bevel_selected:
 				t0 = mem64[t0 + 16]
 				t1 = mem64[stack + frame.e2]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:2132
+				// @loc modeling_ops.hydro:5271
 				addr_stack @t0, frame.l138
 				t0 += 24
 				t1 := t0
 				t0 = mem64[stack + frame.l137]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:2133
+				// @loc modeling_ops.hydro:5272
 				addr_stack @t0, frame.l138
 				t0 += 32
 				t1 := t0
 				t0 = 8
 				mem16[t1] = t0
-				// @loc modeling_ops.hydro:2134
+				// @loc modeling_ops.hydro:5273
 				addr_stack @t0, frame.l138
 				t0 += 34
 				t1 := t0
 				t0 = 0
 				mem16[t1] = t0
-				// @loc modeling_ops.hydro:2135
+				// @loc modeling_ops.hydro:5274
 				addr_stack @t0, frame.l138
 				t0 += 36
 				t1 := t0
 				t0 = 0
 				mem32[t1] = t0
-				// @loc modeling_ops.hydro:2136
+				// @loc modeling_ops.hydro:5275
 				a0 = mem64[stack + frame.l104]
 				addr_stack @t0, frame.l105
 				a1 := t0
@@ -26263,60 +31792,60 @@ mesh_bevel_selected:
 				addr_stack @t0, frame.l138
 				a3 := t0
 				invoke add_unique_plane
-				.L490:
+				.L500:
 				r_s1:32 += 1
-				goto .L489
-				.L491:
-				.L483:
+				goto .L499
+				.L501:
+				.L493:
 				r_s2:32 += 1
-				goto .L482
-				.L484:
-				// @loc modeling_ops.hydro:2140
+				goto .L492
+				.L494:
+				// @loc modeling_ops.hydro:5279
 				t0 = mem32[stack + frame.l105]
 				t0 <<= 2
 				r_s0 := t0
-				// @loc modeling_ops.hydro:2141
+				// @loc modeling_ops.hydro:5280
 				t0 = mem32[stack + frame.l105]
 				t0 <<= 3
 				r_s1 := t0
-				// @loc modeling_ops.hydro:2142
+				// @loc modeling_ops.hydro:5281
 				movi @t0, 4294967295
 				if r_s0 >u t0 then
-					goto .L493
+					goto .L503
 				end
 				movi @t0, 4294967295
 				if r_s1 <=u t0 then
-					goto .L492
+					goto .L502
 				end
-				.L493:
-				// @loc modeling_ops.hydro:2143
+				.L503:
+				// @loc modeling_ops.hydro:5282
 				movi @t0, 18446744073709551614
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc modeling_ops.hydro:2061
+				// @loc modeling_ops.hydro:5200
 				a0 = mem64[stack + frame.l103]
 				a1 = mem64[stack + frame.l102]
 				invoke vm.free
 				t0 := r0
-				// @loc modeling_ops.hydro:1885
+				// @loc modeling_ops.hydro:5024
 				a0 = mem64[stack + frame.l54]
 				a1 = mem64[stack + frame.l53]
 				invoke vm.free
 				t0 := r0
-				// @loc modeling_ops.hydro:1825
+				// @loc modeling_ops.hydro:4964
 				a0 = mem64[stack + frame.l35]
 				a1 = mem64[stack + frame.l34]
 				invoke vm.free
 				t0 := r0
-				// @loc modeling_ops.hydro:1816
+				// @loc modeling_ops.hydro:4955
 				a0 = mem64[stack + frame.l31]
 				a1 = mem64[stack + frame.l30]
 				invoke vm.free
 				t0 := r0
 				r0 = mem64[stack + frame.dr0]
-				goto .L387
-				.L492:
-				// @loc modeling_ops.hydro:2145
+				goto .L397
+				.L502:
+				// @loc modeling_ops.hydro:5284
 				a0 = mem64[stack + frame.l4]
 				t0:32 := r_s0:32
 				a1 := t0
@@ -26325,35 +31854,35 @@ mesh_bevel_selected:
 				invoke mesh_init
 				t0 := r0
 				mem64[stack + frame.l141] = t0
-				// @loc modeling_ops.hydro:2146
+				// @loc modeling_ops.hydro:5285
 				if t0 ~= 0 then
 					t0 = mem64[stack + frame.l141]
 					r0 := t0
 					mem64[stack + frame.dr0] = r0
-					// @loc modeling_ops.hydro:2061
+					// @loc modeling_ops.hydro:5200
 					a0 = mem64[stack + frame.l103]
 					a1 = mem64[stack + frame.l102]
 					invoke vm.free
 					t0 := r0
-					// @loc modeling_ops.hydro:1885
+					// @loc modeling_ops.hydro:5024
 					a0 = mem64[stack + frame.l54]
 					a1 = mem64[stack + frame.l53]
 					invoke vm.free
 					t0 := r0
-					// @loc modeling_ops.hydro:1825
+					// @loc modeling_ops.hydro:4964
 					a0 = mem64[stack + frame.l35]
 					a1 = mem64[stack + frame.l34]
 					invoke vm.free
 					t0 := r0
-					// @loc modeling_ops.hydro:1816
+					// @loc modeling_ops.hydro:4955
 					a0 = mem64[stack + frame.l31]
 					a1 = mem64[stack + frame.l30]
 					invoke vm.free
 					t0 := r0
 					r0 = mem64[stack + frame.dr0]
-					goto .L387
+					goto .L397
 				end
-				// @loc modeling_ops.hydro:2147
+				// @loc modeling_ops.hydro:5286
 				t0 = mem64[stack + frame.l4]
 				t0 += 72
 				mem64[stack + frame.e0] = t0
@@ -26361,7 +31890,7 @@ mesh_bevel_selected:
 				t0 = mem32[t0 + 72]
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc modeling_ops.hydro:2148
+				// @loc modeling_ops.hydro:5287
 				t0 = mem64[stack + frame.l4]
 				t0 += 76
 				mem64[stack + frame.e0] = t0
@@ -26369,25 +31898,25 @@ mesh_bevel_selected:
 				t0 = mem32[t0 + 76]
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc modeling_ops.hydro:2150
-				// @loc modeling_ops.hydro:2151
+				// @loc modeling_ops.hydro:5289
+				// @loc modeling_ops.hydro:5290
 				addr_stack @t0, frame.l142
 				t1 := t0
 				t0 = mem64[stack + frame.l22]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:2152
+				// @loc modeling_ops.hydro:5291
 				addr_stack @t0, frame.l142
 				t0 += 8
 				t1 := t0
 				t0 = mem64[stack + frame.l23]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:2153
+				// @loc modeling_ops.hydro:5292
 				addr_stack @t0, frame.l142
 				t0 += 16
 				t1 := t0
 				t0 = mem64[stack + frame.l24]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:2154
+				// @loc modeling_ops.hydro:5293
 				t0 = mem64[stack + frame.l104]
 				a0 := t0
 				a1 = mem32[stack + frame.l105]
@@ -26405,158 +31934,158 @@ mesh_bevel_selected:
 				invoke build_convex_from_planes
 				t0 := r0
 				mem64[stack + frame.l141] = t0
-				// @loc modeling_ops.hydro:2155
+				// @loc modeling_ops.hydro:5294
 				if t0 ~= 0 then
-					// @loc modeling_ops.hydro:2156
+					// @loc modeling_ops.hydro:5295
 					a0 = mem64[stack + frame.l4]
 					invoke mesh_free
-					// @loc modeling_ops.hydro:2157
+					// @loc modeling_ops.hydro:5296
 					t0 = mem64[stack + frame.l141]
 					r0 := t0
 					mem64[stack + frame.dr0] = r0
-					// @loc modeling_ops.hydro:2061
+					// @loc modeling_ops.hydro:5200
 					a0 = mem64[stack + frame.l103]
 					a1 = mem64[stack + frame.l102]
 					invoke vm.free
 					t0 := r0
-					// @loc modeling_ops.hydro:1885
+					// @loc modeling_ops.hydro:5024
 					a0 = mem64[stack + frame.l54]
 					a1 = mem64[stack + frame.l53]
 					invoke vm.free
 					t0 := r0
-					// @loc modeling_ops.hydro:1825
+					// @loc modeling_ops.hydro:4964
 					a0 = mem64[stack + frame.l35]
 					a1 = mem64[stack + frame.l34]
 					invoke vm.free
 					t0 := r0
-					// @loc modeling_ops.hydro:1816
+					// @loc modeling_ops.hydro:4955
 					a0 = mem64[stack + frame.l31]
 					a1 = mem64[stack + frame.l30]
 					invoke vm.free
 					t0 := r0
 					r0 = mem64[stack + frame.dr0]
-					goto .L387
+					goto .L397
 				end
-				// @loc modeling_ops.hydro:2159
+				// @loc modeling_ops.hydro:5298
 				r0 = 0
 				mem64[stack + frame.dr0] = r0
-				// @loc modeling_ops.hydro:2061
+				// @loc modeling_ops.hydro:5200
 				a0 = mem64[stack + frame.l103]
 				a1 = mem64[stack + frame.l102]
 				invoke vm.free
 				t0 := r0
-				// @loc modeling_ops.hydro:1885
+				// @loc modeling_ops.hydro:5024
 				a0 = mem64[stack + frame.l54]
 				a1 = mem64[stack + frame.l53]
 				invoke vm.free
 				t0 := r0
-				// @loc modeling_ops.hydro:1825
+				// @loc modeling_ops.hydro:4964
 				a0 = mem64[stack + frame.l35]
 				a1 = mem64[stack + frame.l34]
 				invoke vm.free
 				t0 := r0
-				// @loc modeling_ops.hydro:1816
+				// @loc modeling_ops.hydro:4955
 				a0 = mem64[stack + frame.l31]
 				a1 = mem64[stack + frame.l30]
 				invoke vm.free
 				t0 := r0
 				r0 = mem64[stack + frame.dr0]
-				goto .L387
-				// @loc modeling_ops.hydro:2061
+				goto .L397
+				// @loc modeling_ops.hydro:5200
 				a0 = mem64[stack + frame.l103]
 				a1 = mem64[stack + frame.l102]
 				invoke vm.free
 				t0 := r0
 			end
-			// @loc modeling_ops.hydro:2163
+			// @loc modeling_ops.hydro:5302
 			a0 = mem64[stack + frame.l4]
 			a1 = mem64[stack + frame.l3]
 			invoke mesh_clone
 			mem64[stack + frame.dr0] = r0
-			// @loc modeling_ops.hydro:1885
+			// @loc modeling_ops.hydro:5024
 			a0 = mem64[stack + frame.l54]
 			a1 = mem64[stack + frame.l53]
 			invoke vm.free
 			t0 := r0
-			// @loc modeling_ops.hydro:1825
+			// @loc modeling_ops.hydro:4964
 			a0 = mem64[stack + frame.l35]
 			a1 = mem64[stack + frame.l34]
 			invoke vm.free
 			t0 := r0
-			// @loc modeling_ops.hydro:1816
+			// @loc modeling_ops.hydro:4955
 			a0 = mem64[stack + frame.l31]
 			a1 = mem64[stack + frame.l30]
 			invoke vm.free
 			t0 := r0
 			r0 = mem64[stack + frame.dr0]
-			goto .L387
-			// @loc modeling_ops.hydro:1885
+			goto .L397
+			// @loc modeling_ops.hydro:5024
 			a0 = mem64[stack + frame.l54]
 			a1 = mem64[stack + frame.l53]
 			invoke vm.free
 			t0 := r0
-			// @loc modeling_ops.hydro:1825
+			// @loc modeling_ops.hydro:4964
 			a0 = mem64[stack + frame.l35]
 			a1 = mem64[stack + frame.l34]
 			invoke vm.free
 			t0 := r0
-			// @loc modeling_ops.hydro:1816
+			// @loc modeling_ops.hydro:4955
 			a0 = mem64[stack + frame.l31]
 			a1 = mem64[stack + frame.l30]
 			invoke vm.free
 			t0 := r0
-			.L387:
+			.L397:
 		end
 		ret
 	end
 
-// @hydro-local _pair_cyclic_nonmanifold_edge m const*RegiEditMesh modeling_ops.hydro 2177 1 0 0 8 7
-// @hydro-local _pair_cyclic_nonmanifold_edge hes const*HalfEdgeRec modeling_ops.hydro 2177 1 3 0 8 7
-// @hydro-local _pair_cyclic_nonmanifold_edge idx usize modeling_ops.hydro 2177 0 0 64 8 3
-// @hydro-local _pair_cyclic_nonmanifold_edge count usize modeling_ops.hydro 2177 0 0 72 8 3
-// @hydro-local _pair_cyclic_nonmanifold_edge base_k u64 modeling_ops.hydro 2177 1 1 0 8 7
-// @hydro-local _pair_cyclic_nonmanifold_edge cuf *u32 modeling_ops.hydro 2177 0 0 80 8 3
-// @hydro-local _pair_cyclic_nonmanifold_edge va u32 modeling_ops.hydro 2179 0 0 88 4 2
-// @hydro-local _pair_cyclic_nonmanifold_edge vb u32 modeling_ops.hydro 2180 0 0 96 4 2
-// @hydro-local _pair_cyclic_nonmanifold_edge vx const*f64 modeling_ops.hydro 2181 0 0 104 8 2
-// @hydro-local _pair_cyclic_nonmanifold_edge vy const*f64 modeling_ops.hydro 2182 0 0 112 8 2
-// @hydro-local _pair_cyclic_nonmanifold_edge vz const*f64 modeling_ops.hydro 2183 0 0 120 8 2
-// @hydro-local _pair_cyclic_nonmanifold_edge t0 const*u32 modeling_ops.hydro 2184 0 0 128 8 2
-// @hydro-local _pair_cyclic_nonmanifold_edge t1 const*u32 modeling_ops.hydro 2185 0 0 136 8 2
-// @hydro-local _pair_cyclic_nonmanifold_edge t2 const*u32 modeling_ops.hydro 2186 0 0 144 8 2
-// @hydro-local _pair_cyclic_nonmanifold_edge pa Vec3 modeling_ops.hydro 2188 0 0 200 24 2
-// @hydro-local _pair_cyclic_nonmanifold_edge pb Vec3 modeling_ops.hydro 2189 0 0 224 24 2
-// @hydro-local _pair_cyclic_nonmanifold_edge d Vec3 modeling_ops.hydro 2190 0 0 248 24 2
-// @hydro-local _pair_cyclic_nonmanifold_edge ref Vec3 modeling_ops.hydro 2195 0 0 272 24 2
-// @hydro-local _pair_cyclic_nonmanifold_edge u Vec3 modeling_ops.hydro 2201 0 0 296 24 2
-// @hydro-local _pair_cyclic_nonmanifold_edge w Vec3 modeling_ops.hydro 2204 0 0 320 24 2
-// @hydro-local _pair_cyclic_nonmanifold_edge rec_bytes usize modeling_ops.hydro 2207 0 0 152 8 2
-// @hydro-local _pair_cyclic_nonmanifold_edge rec_p *u8 modeling_ops.hydro 2208 0 0 160 8 2
-// @hydro-local _pair_cyclic_nonmanifold_edge recs *CyclicHeRec modeling_ops.hydro 2213 1 1 0 8 6
-// @hydro-local _pair_cyclic_nonmanifold_edge k usize modeling_ops.hydro 2215 1 0 0 8 4
-// @hydro-local _pair_cyclic_nonmanifold_edge he_i usize modeling_ops.hydro 2216 1 4 0 8 6
-// @hydro-local _pair_cyclic_nonmanifold_edge c_lo u32 modeling_ops.hydro 2217 1 2 0 4 6
-// @hydro-local _pair_cyclic_nonmanifold_edge fi u32 modeling_ops.hydro 2218 1 2 0 4 6
-// @hydro-local _pair_cyclic_nonmanifold_edge i0 u32 modeling_ops.hydro 2219 0 0 168 4 2
-// @hydro-local _pair_cyclic_nonmanifold_edge i1 u32 modeling_ops.hydro 2220 0 0 176 4 2
-// @hydro-local _pair_cyclic_nonmanifold_edge i2 u32 modeling_ops.hydro 2221 1 2 0 4 6
-// @hydro-local _pair_cyclic_nonmanifold_edge vc u32 modeling_ops.hydro 2222 1 2 0 4 6
-// @hydro-local _pair_cyclic_nonmanifold_edge pc Vec3 modeling_ops.hydro 2228 0 0 344 24 2
-// @hydro-local _pair_cyclic_nonmanifold_edge rel Vec3 modeling_ops.hydro 2229 0 0 368 24 2
-// @hydro-local _pair_cyclic_nonmanifold_edge k usize modeling_ops.hydro 2238 1 4 0 8 4
-// @hydro-local _pair_cyclic_nonmanifold_edge key_r CyclicHeRec modeling_ops.hydro 2239 0 0 392 24 2
-// @hydro-local _pair_cyclic_nonmanifold_edge p usize modeling_ops.hydro 2240 1 0 0 8 6
-// @hydro-local _pair_cyclic_nonmanifold_edge prev CyclicHeRec modeling_ops.hydro 2242 0 0 416 24 2
-// @hydro-local _pair_cyclic_nonmanifold_edge gt bool modeling_ops.hydro 2243 1 2 0 1 6
-// @hydro-local _pair_cyclic_nonmanifold_edge k usize modeling_ops.hydro 2252 1 0 0 8 4
-// @hydro-local _pair_cyclic_nonmanifold_edge kn usize modeling_ops.hydro 2253 1 2 0 8 6
-// @hydro-local _pair_cyclic_nonmanifold_edge ha usize modeling_ops.hydro 2256 1 4 0 8 6
-// @hydro-local _pair_cyclic_nonmanifold_edge hb usize modeling_ops.hydro 2257 1 2 0 8 6
-// @hydro-local _pair_cyclic_nonmanifold_edge c_lo_a u32 modeling_ops.hydro 2258 0 0 184 4 2
-// @hydro-local _pair_cyclic_nonmanifold_edge c_hi_a u32 modeling_ops.hydro 2259 1 4 0 4 6
-// @hydro-local _pair_cyclic_nonmanifold_edge c_lo_b u32 modeling_ops.hydro 2260 0 0 192 4 2
-// @hydro-local _pair_cyclic_nonmanifold_edge c_hi_b u32 modeling_ops.hydro 2261 1 2 0 4 6
-// @loc modeling_ops.hydro:2177
+// @hydro-local _pair_cyclic_nonmanifold_edge m const*RegiEditMesh modeling_ops.hydro 5316 1 0 0 8 7
+// @hydro-local _pair_cyclic_nonmanifold_edge hes const*HalfEdgeRec modeling_ops.hydro 5316 1 3 0 8 7
+// @hydro-local _pair_cyclic_nonmanifold_edge idx usize modeling_ops.hydro 5316 0 0 64 8 3
+// @hydro-local _pair_cyclic_nonmanifold_edge count usize modeling_ops.hydro 5316 0 0 72 8 3
+// @hydro-local _pair_cyclic_nonmanifold_edge base_k u64 modeling_ops.hydro 5316 1 1 0 8 7
+// @hydro-local _pair_cyclic_nonmanifold_edge cuf *u32 modeling_ops.hydro 5316 0 0 80 8 3
+// @hydro-local _pair_cyclic_nonmanifold_edge va u32 modeling_ops.hydro 5318 0 0 88 4 2
+// @hydro-local _pair_cyclic_nonmanifold_edge vb u32 modeling_ops.hydro 5319 0 0 96 4 2
+// @hydro-local _pair_cyclic_nonmanifold_edge vx const*f64 modeling_ops.hydro 5320 0 0 104 8 2
+// @hydro-local _pair_cyclic_nonmanifold_edge vy const*f64 modeling_ops.hydro 5321 0 0 112 8 2
+// @hydro-local _pair_cyclic_nonmanifold_edge vz const*f64 modeling_ops.hydro 5322 0 0 120 8 2
+// @hydro-local _pair_cyclic_nonmanifold_edge t0 const*u32 modeling_ops.hydro 5323 0 0 128 8 2
+// @hydro-local _pair_cyclic_nonmanifold_edge t1 const*u32 modeling_ops.hydro 5324 0 0 136 8 2
+// @hydro-local _pair_cyclic_nonmanifold_edge t2 const*u32 modeling_ops.hydro 5325 0 0 144 8 2
+// @hydro-local _pair_cyclic_nonmanifold_edge pa Vec3 modeling_ops.hydro 5327 0 0 200 24 2
+// @hydro-local _pair_cyclic_nonmanifold_edge pb Vec3 modeling_ops.hydro 5328 0 0 224 24 2
+// @hydro-local _pair_cyclic_nonmanifold_edge d Vec3 modeling_ops.hydro 5329 0 0 248 24 2
+// @hydro-local _pair_cyclic_nonmanifold_edge ref Vec3 modeling_ops.hydro 5334 0 0 272 24 2
+// @hydro-local _pair_cyclic_nonmanifold_edge u Vec3 modeling_ops.hydro 5340 0 0 296 24 2
+// @hydro-local _pair_cyclic_nonmanifold_edge w Vec3 modeling_ops.hydro 5343 0 0 320 24 2
+// @hydro-local _pair_cyclic_nonmanifold_edge rec_bytes usize modeling_ops.hydro 5346 0 0 152 8 2
+// @hydro-local _pair_cyclic_nonmanifold_edge rec_p *u8 modeling_ops.hydro 5347 0 0 160 8 2
+// @hydro-local _pair_cyclic_nonmanifold_edge recs *CyclicHeRec modeling_ops.hydro 5352 1 1 0 8 6
+// @hydro-local _pair_cyclic_nonmanifold_edge k usize modeling_ops.hydro 5354 1 0 0 8 4
+// @hydro-local _pair_cyclic_nonmanifold_edge he_i usize modeling_ops.hydro 5355 1 4 0 8 6
+// @hydro-local _pair_cyclic_nonmanifold_edge c_lo u32 modeling_ops.hydro 5356 1 2 0 4 6
+// @hydro-local _pair_cyclic_nonmanifold_edge fi u32 modeling_ops.hydro 5357 1 2 0 4 6
+// @hydro-local _pair_cyclic_nonmanifold_edge i0 u32 modeling_ops.hydro 5358 0 0 168 4 2
+// @hydro-local _pair_cyclic_nonmanifold_edge i1 u32 modeling_ops.hydro 5359 0 0 176 4 2
+// @hydro-local _pair_cyclic_nonmanifold_edge i2 u32 modeling_ops.hydro 5360 1 2 0 4 6
+// @hydro-local _pair_cyclic_nonmanifold_edge vc u32 modeling_ops.hydro 5361 1 2 0 4 6
+// @hydro-local _pair_cyclic_nonmanifold_edge pc Vec3 modeling_ops.hydro 5367 0 0 344 24 2
+// @hydro-local _pair_cyclic_nonmanifold_edge rel Vec3 modeling_ops.hydro 5368 0 0 368 24 2
+// @hydro-local _pair_cyclic_nonmanifold_edge k usize modeling_ops.hydro 5377 1 4 0 8 4
+// @hydro-local _pair_cyclic_nonmanifold_edge key_r CyclicHeRec modeling_ops.hydro 5378 0 0 392 24 2
+// @hydro-local _pair_cyclic_nonmanifold_edge p usize modeling_ops.hydro 5379 1 0 0 8 6
+// @hydro-local _pair_cyclic_nonmanifold_edge prev CyclicHeRec modeling_ops.hydro 5381 0 0 416 24 2
+// @hydro-local _pair_cyclic_nonmanifold_edge gt bool modeling_ops.hydro 5382 1 2 0 1 6
+// @hydro-local _pair_cyclic_nonmanifold_edge k usize modeling_ops.hydro 5391 1 0 0 8 4
+// @hydro-local _pair_cyclic_nonmanifold_edge kn usize modeling_ops.hydro 5392 1 2 0 8 6
+// @hydro-local _pair_cyclic_nonmanifold_edge ha usize modeling_ops.hydro 5395 1 4 0 8 6
+// @hydro-local _pair_cyclic_nonmanifold_edge hb usize modeling_ops.hydro 5396 1 2 0 8 6
+// @hydro-local _pair_cyclic_nonmanifold_edge c_lo_a u32 modeling_ops.hydro 5397 0 0 184 4 2
+// @hydro-local _pair_cyclic_nonmanifold_edge c_hi_a u32 modeling_ops.hydro 5398 1 4 0 4 6
+// @hydro-local _pair_cyclic_nonmanifold_edge c_lo_b u32 modeling_ops.hydro 5399 0 0 192 4 2
+// @hydro-local _pair_cyclic_nonmanifold_edge c_hi_b u32 modeling_ops.hydro 5400 1 2 0 4 6
+// @loc modeling_ops.hydro:5316
 align 4
 _pair_cyclic_nonmanifold_edge:
 	do
@@ -26582,42 +32111,42 @@ _pair_cyclic_nonmanifold_edge:
 			r_s3 := a1
 			mem64[stack + frame.l2] = a2
 			mem64[stack + frame.l3] = a3
-			// @loc modeling_ops.hydro:2178
+			// @loc modeling_ops.hydro:5317
 			t0 := a3
 			if t0 <u 4 then
 				r0 = 0
-				goto .L494
+				goto .L504
 			end
-			// @loc modeling_ops.hydro:2179
+			// @loc modeling_ops.hydro:5318
 			t0 := r_s1
 			t0 >>= 32
 			t0:32 := t0:32
 			mem64[stack + frame.l6] = t0
-			// @loc modeling_ops.hydro:2180
+			// @loc modeling_ops.hydro:5319
 			t0 := r_s1
 			movi @t1, 4294967295
 			t0 &= t1
 			t0:32 := t0:32
 			mem64[stack + frame.l7] = t0
-			// @loc modeling_ops.hydro:2181
+			// @loc modeling_ops.hydro:5320
 			t0 = mem64[r_s0]
 			mem64[stack + frame.l8] = t0
-			// @loc modeling_ops.hydro:2182
+			// @loc modeling_ops.hydro:5321
 			t0 = mem64[r_s0 + 8]
 			mem64[stack + frame.l9] = t0
-			// @loc modeling_ops.hydro:2183
+			// @loc modeling_ops.hydro:5322
 			t0 = mem64[r_s0 + 16]
 			mem64[stack + frame.l10] = t0
-			// @loc modeling_ops.hydro:2184
+			// @loc modeling_ops.hydro:5323
 			t0 = mem64[r_s0 + 24]
 			mem64[stack + frame.l11] = t0
-			// @loc modeling_ops.hydro:2185
+			// @loc modeling_ops.hydro:5324
 			t0 = mem64[r_s0 + 32]
 			mem64[stack + frame.l12] = t0
-			// @loc modeling_ops.hydro:2186
+			// @loc modeling_ops.hydro:5325
 			t0 = mem64[r_s0 + 40]
 			mem64[stack + frame.l13] = t0
-			// @loc modeling_ops.hydro:2188
+			// @loc modeling_ops.hydro:5327
 			addr_stack @t0, frame.l14
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l6]
@@ -26640,7 +32169,7 @@ _pair_cyclic_nonmanifold_edge:
 			t1 = mem64[stack + frame.e0]
 			t1 += 16
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:2189
+			// @loc modeling_ops.hydro:5328
 			addr_stack @t0, frame.l15
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l7]
@@ -26663,8 +32192,8 @@ _pair_cyclic_nonmanifold_edge:
 			t1 = mem64[stack + frame.e0]
 			t1 += 16
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:2190
-			// @loc modeling_ops.hydro:2191
+			// @loc modeling_ops.hydro:5329
+			// @loc modeling_ops.hydro:5330
 			addr_stack @t0, frame.l15
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l14
@@ -26801,8 +32330,8 @@ _pair_cyclic_nonmanifold_edge:
 			end
 			t1 = mem64[stack + frame.e3]
 			mem64[t1] = t0
-			.L495:
-			// @loc modeling_ops.hydro:2192
+			.L505:
+			// @loc modeling_ops.hydro:5331
 			addr_stack @t0, frame.l16
 			a0 := t0
 			invoke v3_norm
@@ -26820,15 +32349,15 @@ _pair_cyclic_nonmanifold_edge:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.hi .L496
+				b.hi .L506
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jb .L496
+				jb .L506
 			end
 			r0 = 0
-			goto .L494
-			.L496:
-			// @loc modeling_ops.hydro:2195
+			goto .L504
+			.L506:
+			// @loc modeling_ops.hydro:5334
 			addr_stack @t0, frame.l17
 			mem64[stack + frame.e0] = t0
 			movi @t0, 4607182418800017408
@@ -26842,7 +32371,7 @@ _pair_cyclic_nonmanifold_edge:
 			t1 = mem64[stack + frame.e0]
 			t1 += 16
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:2196
+			// @loc modeling_ops.hydro:5335
 			addr_stack @t0, frame.l16
 			t0 = mem64[t0]
 			a0 := t0
@@ -26861,31 +32390,31 @@ _pair_cyclic_nonmanifold_edge:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L497
+				b.le .L507
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L497
+				jbe .L507
 			end
-			// @loc modeling_ops.hydro:2197
+			// @loc modeling_ops.hydro:5336
 			addr_stack @t0, frame.l17
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:2198
+			// @loc modeling_ops.hydro:5337
 			addr_stack @t0, frame.l17
 			t0 += 8
 			t1 := t0
 			movi @t0, 4607182418800017408
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:2199
+			// @loc modeling_ops.hydro:5338
 			addr_stack @t0, frame.l17
 			t0 += 16
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			.L497:
-			// @loc modeling_ops.hydro:2201
-			// @loc modeling_ops.hydro:2202
+			.L507:
+			// @loc modeling_ops.hydro:5340
+			// @loc modeling_ops.hydro:5341
 			addr_stack @t0, frame.l17
 			a0 := t0
 			addr_stack @t0, frame.l16
@@ -26893,7 +32422,7 @@ _pair_cyclic_nonmanifold_edge:
 			addr_stack @t0, frame.l18
 			a2 := t0
 			invoke v3_cross
-			// @loc modeling_ops.hydro:2203
+			// @loc modeling_ops.hydro:5342
 			addr_stack @t0, frame.l18
 			a0 := t0
 			invoke v3_norm
@@ -26911,16 +32440,16 @@ _pair_cyclic_nonmanifold_edge:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.hi .L498
+				b.hi .L508
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jb .L498
+				jb .L508
 			end
 			r0 = 0
-			goto .L494
-			.L498:
-			// @loc modeling_ops.hydro:2204
-			// @loc modeling_ops.hydro:2205
+			goto .L504
+			.L508:
+			// @loc modeling_ops.hydro:5343
+			// @loc modeling_ops.hydro:5344
 			addr_stack @t0, frame.l16
 			a0 := t0
 			addr_stack @t0, frame.l18
@@ -26928,14 +32457,14 @@ _pair_cyclic_nonmanifold_edge:
 			addr_stack @t0, frame.l19
 			a2 := t0
 			invoke v3_cross
-			// @loc modeling_ops.hydro:2207
+			// @loc modeling_ops.hydro:5346
 			t0 = mem64[stack + frame.l3]
 			t1 = 24
 			t0 *= t1
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 4096
-				goto .L499
+				goto .L509
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 += 4095
@@ -26945,37 +32474,37 @@ _pair_cyclic_nonmanifold_edge:
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 &= t1
-			.L499:
+			.L509:
 			mem64[stack + frame.l20] = t0
-			// @loc modeling_ops.hydro:2208
+			// @loc modeling_ops.hydro:5347
 			a0 := t0
 			invoke vm.alloc_rw
 			t0 := r0
 			mem64[stack + frame.l21] = t0
-			// @loc modeling_ops.hydro:2209
+			// @loc modeling_ops.hydro:5348
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L494
+				goto .L504
 			end
-			// @loc modeling_ops.hydro:2213
+			// @loc modeling_ops.hydro:5352
 			t0 = mem64[stack + frame.l21]
 			r_s1 := t0
-			// @loc modeling_ops.hydro:2215
+			// @loc modeling_ops.hydro:5354
 			t0 = 0
 			r_s0 := t0
 			t0 = mem64[stack + frame.l3]
 			mem64[stack + frame.e0] = t0
-			.L500:
+			.L510:
 			t1 = mem64[stack + frame.e0]
 			if r_s0 >=u t1 then
-				goto .L502
+				goto .L512
 			end
-			// @loc modeling_ops.hydro:2216
+			// @loc modeling_ops.hydro:5355
 			t0 = mem64[stack + frame.l2]
 			t0 += r_s0
 			r_s4 := t0
-			// @loc modeling_ops.hydro:2217
+			// @loc modeling_ops.hydro:5356
 			t0 := r_s4
 			t0 <<= 4
 			t1 := r_s3
@@ -26984,7 +32513,7 @@ _pair_cyclic_nonmanifold_edge:
 			t0 >>= 32
 			t0:32 := t0:32
 			r_s2 := t0
-			// @loc modeling_ops.hydro:2218
+			// @loc modeling_ops.hydro:5357
 			t0 := r_s2
 			movi @t1, 1431655766
 			t1 *= t0
@@ -26996,50 +32525,50 @@ _pair_cyclic_nonmanifold_edge:
 			r0 >>= 1
 			t0 := r0
 			r_s2 := t0
-			// @loc modeling_ops.hydro:2219
+			// @loc modeling_ops.hydro:5358
 			t1 = mem64[stack + frame.l11]
 			t0 = mem32[t1 + r_s2 * 4]
 			mem64[stack + frame.l27] = t0
-			// @loc modeling_ops.hydro:2220
+			// @loc modeling_ops.hydro:5359
 			t1 = mem64[stack + frame.l12]
 			t0 = mem32[t1 + r_s2 * 4]
 			mem64[stack + frame.l28] = t0
-			// @loc modeling_ops.hydro:2221
+			// @loc modeling_ops.hydro:5360
 			t1 = mem64[stack + frame.l13]
 			t0 = mem32[t1 + r_s2 * 4]
 			r_s2 := t0
-			// @loc modeling_ops.hydro:2222
-			// @loc modeling_ops.hydro:2223
+			// @loc modeling_ops.hydro:5361
+			// @loc modeling_ops.hydro:5362
 			t0 = mem64[stack + frame.l27]
 			t1 = mem64[stack + frame.l6]
 			if t0 == t1 then
-				goto .L503
+				goto .L513
 			end
 			t0 = mem64[stack + frame.l27]
 			t1 = mem64[stack + frame.l7]
 			if t0 == t1 then
-				goto .L503
+				goto .L513
 			end
-			// @loc modeling_ops.hydro:2224
+			// @loc modeling_ops.hydro:5363
 			r_s2 = mem64[stack + frame.l27]
-			goto .L504
-			.L503:
-			// @loc modeling_ops.hydro:2225
+			goto .L514
+			.L513:
+			// @loc modeling_ops.hydro:5364
 			t0 = mem64[stack + frame.l28]
 			t1 = mem64[stack + frame.l6]
 			if t0 == t1 then
-				goto .L505
+				goto .L515
 			end
 			t0 = mem64[stack + frame.l28]
 			t1 = mem64[stack + frame.l7]
 			if t0 == t1 then
-				goto .L505
+				goto .L515
 			end
-			// @loc modeling_ops.hydro:2226
+			// @loc modeling_ops.hydro:5365
 			r_s2 = mem64[stack + frame.l28]
-			.L505:
-			.L504:
-			// @loc modeling_ops.hydro:2228
+			.L515:
+			.L514:
+			// @loc modeling_ops.hydro:5367
 			addr_stack @t0, frame.l31
 			mem64[stack + frame.e1] = t0
 			t1 = mem64[stack + frame.l8]
@@ -27056,8 +32585,8 @@ _pair_cyclic_nonmanifold_edge:
 			t1 = mem64[stack + frame.e1]
 			t1 += 16
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:2229
-			// @loc modeling_ops.hydro:2230
+			// @loc modeling_ops.hydro:5368
+			// @loc modeling_ops.hydro:5369
 			addr_stack @t0, frame.l31
 			mem64[stack + frame.e1] = t0
 			addr_stack @t0, frame.l14
@@ -27194,8 +32723,8 @@ _pair_cyclic_nonmanifold_edge:
 			end
 			t1 = mem64[stack + frame.e4]
 			mem64[t1] = t0
-			.L506:
-			// @loc modeling_ops.hydro:2231
+			.L516:
+			// @loc modeling_ops.hydro:5370
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -27411,7 +32940,7 @@ _pair_cyclic_nonmanifold_edge:
 			t0 := r0
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:2232
+			// @loc modeling_ops.hydro:5371
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -27421,7 +32950,7 @@ _pair_cyclic_nonmanifold_edge:
 			t1 := t0
 			t0 := r_s4
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:2233
+			// @loc modeling_ops.hydro:5372
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -27438,7 +32967,7 @@ _pair_cyclic_nonmanifold_edge:
 			t0:32 := t0:32
 			t1 = mem64[stack + frame.e1]
 			mem32[t1] = t0
-			// @loc modeling_ops.hydro:2234
+			// @loc modeling_ops.hydro:5373
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -27448,21 +32977,21 @@ _pair_cyclic_nonmanifold_edge:
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			.L501:
+			.L511:
 			r_s0 += 1
-			goto .L500
-			.L502:
-			// @loc modeling_ops.hydro:2238
+			goto .L510
+			.L512:
+			// @loc modeling_ops.hydro:5377
 			t0 = 1
 			r_s4 := t0
 			t0 = mem64[stack + frame.l3]
 			mem64[stack + frame.e0] = t0
-			.L507:
+			.L517:
 			t1 = mem64[stack + frame.e0]
 			if r_s4 >=u t1 then
-				goto .L509
+				goto .L519
 			end
-			// @loc modeling_ops.hydro:2239
+			// @loc modeling_ops.hydro:5378
 			t0 := r_s4
 			t1 = 24
 			t0 *= t1
@@ -27475,14 +33004,14 @@ _pair_cyclic_nonmanifold_edge:
 			mem64[t1 + 8] = a0
 			a0 = mem64[t0 + 16]
 			mem64[t1 + 16] = a0
-			// @loc modeling_ops.hydro:2240
+			// @loc modeling_ops.hydro:5379
 			r_s0 := r_s4
-			// @loc modeling_ops.hydro:2241
-			.L510:
+			// @loc modeling_ops.hydro:5380
+			.L520:
 			if r_s0 <=u 0 then
-				goto .L511
+				goto .L521
 			end
-			// @loc modeling_ops.hydro:2242
+			// @loc modeling_ops.hydro:5381
 			t0 := r_s0
 			t0 -= 1
 			t1 = 24
@@ -27496,7 +33025,7 @@ _pair_cyclic_nonmanifold_edge:
 			mem64[t1 + 8] = a0
 			a0 = mem64[t0 + 16]
 			mem64[t1 + 16] = a0
-			// @loc modeling_ops.hydro:2243
+			// @loc modeling_ops.hydro:5382
 			addr_stack @t0, frame.l36
 			t0 = mem64[t0]
 			mem64[stack + frame.e1] = t0
@@ -27517,7 +33046,7 @@ _pair_cyclic_nonmanifold_edge:
 				movzx @t0:32, r10b
 			end
 			if t0 ~= 0 then
-				goto .L512
+				goto .L522
 			end
 			addr_stack @t0, frame.l36
 			t0 = mem64[t0]
@@ -27541,7 +33070,7 @@ _pair_cyclic_nonmanifold_edge:
 				movzx @t0:32, r10b
 			end
 			if t0 == 0 then
-				goto .L513
+				goto .L523
 			end
 			addr_stack @t0, frame.l36
 			t0 = mem32[t0 + 16]
@@ -27558,16 +33087,16 @@ _pair_cyclic_nonmanifold_edge:
 				setb r10b
 				movzx @t0:32, r10b
 			end
-			.L513:
-			.L512:
+			.L523:
+			.L522:
 			r_s2 := t0
-			// @loc modeling_ops.hydro:2244
+			// @loc modeling_ops.hydro:5383
 			if r_s2 ~= 0 then
-				goto .L514
+				goto .L524
 			end
-			goto .L511
-			.L514:
-			// @loc modeling_ops.hydro:2245
+			goto .L521
+			.L524:
+			// @loc modeling_ops.hydro:5384
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -27582,11 +33111,11 @@ _pair_cyclic_nonmanifold_edge:
 			mem64[t1 + 8] = a0
 			a0 = mem64[t0 + 16]
 			mem64[t1 + 16] = a0
-			// @loc modeling_ops.hydro:2246
+			// @loc modeling_ops.hydro:5385
 			r_s0 -= 1
-			goto .L510
-			.L511:
-			// @loc modeling_ops.hydro:2248
+			goto .L520
+			.L521:
+			// @loc modeling_ops.hydro:5387
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -27601,30 +33130,30 @@ _pair_cyclic_nonmanifold_edge:
 			mem64[t1 + 8] = a0
 			a0 = mem64[t0 + 16]
 			mem64[t1 + 16] = a0
-			.L508:
+			.L518:
 			r_s4 += 1
-			goto .L507
-			.L509:
-			// @loc modeling_ops.hydro:2252
+			goto .L517
+			.L519:
+			// @loc modeling_ops.hydro:5391
 			t0 = 0
 			r_s0 := t0
 			t0 = mem64[stack + frame.l3]
 			mem64[stack + frame.e0] = t0
-			.L515:
+			.L525:
 			t1 = mem64[stack + frame.e0]
 			if r_s0 >=u t1 then
-				goto .L517
+				goto .L527
 			end
-			// @loc modeling_ops.hydro:2253
+			// @loc modeling_ops.hydro:5392
 			t0 := r_s0
 			t0 += 1
 			r_s2 := t0
-			// @loc modeling_ops.hydro:2254
+			// @loc modeling_ops.hydro:5393
 			t0 = mem64[stack + frame.l3]
 			if r_s2 == t0 then
 				r_s2 = 0
 			end
-			// @loc modeling_ops.hydro:2255
+			// @loc modeling_ops.hydro:5394
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -27632,7 +33161,7 @@ _pair_cyclic_nonmanifold_edge:
 			t0 += t1
 			t0 = mem32[t0 + 16]
 			if t0 ~= 1 then
-				goto .L518
+				goto .L528
 			end
 			t0 := r_s2
 			t1 = 24
@@ -27641,9 +33170,9 @@ _pair_cyclic_nonmanifold_edge:
 			t0 += t1
 			t0 = mem32[t0 + 16]
 			if t0 ~= 0 then
-				goto .L518
+				goto .L528
 			end
-			// @loc modeling_ops.hydro:2256
+			// @loc modeling_ops.hydro:5395
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -27651,7 +33180,7 @@ _pair_cyclic_nonmanifold_edge:
 			t0 += t1
 			t0 = mem64[t0 + 8]
 			r_s4 := t0
-			// @loc modeling_ops.hydro:2257
+			// @loc modeling_ops.hydro:5396
 			t0 := r_s2
 			t1 = 24
 			t0 *= t1
@@ -27659,7 +33188,7 @@ _pair_cyclic_nonmanifold_edge:
 			t0 += t1
 			t0 = mem64[t0 + 8]
 			r_s2 := t0
-			// @loc modeling_ops.hydro:2258
+			// @loc modeling_ops.hydro:5397
 			t0 := r_s4
 			t0 <<= 4
 			t1 := r_s3
@@ -27668,7 +33197,7 @@ _pair_cyclic_nonmanifold_edge:
 			t0 >>= 32
 			t0:32 := t0:32
 			mem64[stack + frame.l42] = t0
-			// @loc modeling_ops.hydro:2259
+			// @loc modeling_ops.hydro:5398
 			t0 := r_s4
 			t0 <<= 4
 			t1 := r_s3
@@ -27678,7 +33207,7 @@ _pair_cyclic_nonmanifold_edge:
 			t0 &= t1
 			t0:32 := t0:32
 			r_s4 := t0
-			// @loc modeling_ops.hydro:2260
+			// @loc modeling_ops.hydro:5399
 			t0 := r_s2
 			t0 <<= 4
 			t1 := r_s3
@@ -27687,7 +33216,7 @@ _pair_cyclic_nonmanifold_edge:
 			t0 >>= 32
 			t0:32 := t0:32
 			mem64[stack + frame.l44] = t0
-			// @loc modeling_ops.hydro:2261
+			// @loc modeling_ops.hydro:5400
 			t0 := r_s2
 			t0 <<= 4
 			t1 := r_s3
@@ -27697,56 +33226,56 @@ _pair_cyclic_nonmanifold_edge:
 			t0 &= t1
 			t0:32 := t0:32
 			r_s2 := t0
-			// @loc modeling_ops.hydro:2262
+			// @loc modeling_ops.hydro:5401
 			a0 = mem64[stack + frame.l5]
 			a1 = mem64[stack + frame.l42]
 			a2 = mem64[stack + frame.l44]
 			invoke uf_union
 			t0 := r0
-			// @loc modeling_ops.hydro:2263
+			// @loc modeling_ops.hydro:5402
 			a0 = mem64[stack + frame.l5]
 			a1 := r_s4
 			a2 := r_s2
 			invoke uf_union
 			t0 := r0
-			.L518:
-			.L516:
+			.L528:
+			.L526:
 			r_s0 += 1
-			goto .L515
-			.L517:
-			// @loc modeling_ops.hydro:2266
+			goto .L525
+			.L527:
+			// @loc modeling_ops.hydro:5405
 			r0 = 0
 			mem64[stack + frame.dr0] = r0
-			// @loc modeling_ops.hydro:2211
+			// @loc modeling_ops.hydro:5350
 			a0 = mem64[stack + frame.l21]
 			a1 = mem64[stack + frame.l20]
 			invoke vm.free
 			t0 := r0
 			r0 = mem64[stack + frame.dr0]
-			goto .L494
+			goto .L504
 			a0 = mem64[stack + frame.l21]
 			a1 = mem64[stack + frame.l20]
 			invoke vm.free
 			t0 := r0
-			.L494:
+			.L504:
 		end
 		ret
 	end
 
-// @hydro-local _split_tri_directed_edge m *RegiEditMesh modeling_ops.hydro 2269 1 0 0 8 7
-// @hydro-local _split_tri_directed_edge fi u32 modeling_ops.hydro 2269 1 1 0 4 7
-// @hydro-local _split_tri_directed_edge u u32 modeling_ops.hydro 2269 0 0 0 4 3
-// @hydro-local _split_tri_directed_edge v u32 modeling_ops.hydro 2269 0 0 8 4 3
-// @hydro-local _split_tri_directed_edge mv u32 modeling_ops.hydro 2269 1 2 0 4 7
-// @hydro-local _split_tri_directed_edge t0 *u32 modeling_ops.hydro 2270 0 0 16 8 2
-// @hydro-local _split_tri_directed_edge t1 *u32 modeling_ops.hydro 2271 0 0 24 8 2
-// @hydro-local _split_tri_directed_edge t2 *u32 modeling_ops.hydro 2272 0 0 32 8 2
-// @hydro-local _split_tri_directed_edge tg *u16 modeling_ops.hydro 2273 0 0 40 8 2
-// @hydro-local _split_tri_directed_edge i0 u32 modeling_ops.hydro 2274 1 3 0 4 6
-// @hydro-local _split_tri_directed_edge i1 u32 modeling_ops.hydro 2275 1 4 0 4 6
-// @hydro-local _split_tri_directed_edge i2 u32 modeling_ops.hydro 2276 0 0 48 4 2
-// @hydro-local _split_tri_directed_edge tag u16 modeling_ops.hydro 2277 0 0 56 2 2
-// @loc modeling_ops.hydro:2269
+// @hydro-local _split_tri_directed_edge m *RegiEditMesh modeling_ops.hydro 5408 1 0 0 8 7
+// @hydro-local _split_tri_directed_edge fi u32 modeling_ops.hydro 5408 1 1 0 4 7
+// @hydro-local _split_tri_directed_edge u u32 modeling_ops.hydro 5408 0 0 0 4 3
+// @hydro-local _split_tri_directed_edge v u32 modeling_ops.hydro 5408 0 0 8 4 3
+// @hydro-local _split_tri_directed_edge mv u32 modeling_ops.hydro 5408 1 2 0 4 7
+// @hydro-local _split_tri_directed_edge t0 *u32 modeling_ops.hydro 5409 0 0 16 8 2
+// @hydro-local _split_tri_directed_edge t1 *u32 modeling_ops.hydro 5410 0 0 24 8 2
+// @hydro-local _split_tri_directed_edge t2 *u32 modeling_ops.hydro 5411 0 0 32 8 2
+// @hydro-local _split_tri_directed_edge tg *u16 modeling_ops.hydro 5412 0 0 40 8 2
+// @hydro-local _split_tri_directed_edge i0 u32 modeling_ops.hydro 5413 1 3 0 4 6
+// @hydro-local _split_tri_directed_edge i1 u32 modeling_ops.hydro 5414 1 4 0 4 6
+// @hydro-local _split_tri_directed_edge i2 u32 modeling_ops.hydro 5415 0 0 48 4 2
+// @hydro-local _split_tri_directed_edge tag u16 modeling_ops.hydro 5416 0 0 56 2 2
+// @loc modeling_ops.hydro:5408
 align 4
 _split_tri_directed_edge:
 	do
@@ -27770,48 +33299,48 @@ _split_tri_directed_edge:
 			mem64[stack + frame.l2] = t0
 			t0:32 := a3:32
 			mem64[stack + frame.l3] = t0
-			// @loc modeling_ops.hydro:2270
+			// @loc modeling_ops.hydro:5409
 			t0 = mem64[r_s0 + 24]
 			mem64[stack + frame.l5] = t0
-			// @loc modeling_ops.hydro:2271
+			// @loc modeling_ops.hydro:5410
 			t0 = mem64[r_s0 + 32]
 			mem64[stack + frame.l6] = t0
-			// @loc modeling_ops.hydro:2272
+			// @loc modeling_ops.hydro:5411
 			t0 = mem64[r_s0 + 40]
 			mem64[stack + frame.l7] = t0
-			// @loc modeling_ops.hydro:2273
+			// @loc modeling_ops.hydro:5412
 			t0 = mem64[r_s0 + 48]
 			mem64[stack + frame.l8] = t0
-			// @loc modeling_ops.hydro:2274
+			// @loc modeling_ops.hydro:5413
 			t1 = mem64[stack + frame.l5]
 			t0 = mem32[t1 + r_s1 * 4]
 			r_s3 := t0
-			// @loc modeling_ops.hydro:2275
+			// @loc modeling_ops.hydro:5414
 			t1 = mem64[stack + frame.l6]
 			t0 = mem32[t1 + r_s1 * 4]
 			r_s4 := t0
-			// @loc modeling_ops.hydro:2276
+			// @loc modeling_ops.hydro:5415
 			t1 = mem64[stack + frame.l7]
 			t0 = mem32[t1 + r_s1 * 4]
 			mem64[stack + frame.l11] = t0
-			// @loc modeling_ops.hydro:2277
+			// @loc modeling_ops.hydro:5416
 			t1 = mem64[stack + frame.l8]
 			t0 = mem16[t1 + r_s1 * 2]
 			mem64[stack + frame.l12] = t0
-			// @loc modeling_ops.hydro:2278
+			// @loc modeling_ops.hydro:5417
 			t0 = mem64[stack + frame.l2]
 			if r_s3 ~= t0 then
-				goto .L520
+				goto .L530
 			end
 			t0 = mem64[stack + frame.l3]
 			if r_s4 ~= t0 then
-				goto .L520
+				goto .L530
 			end
-			// @loc modeling_ops.hydro:2279
+			// @loc modeling_ops.hydro:5418
 			t0 := r_s2
 			t1 = mem64[stack + frame.l6]
 			mem32[t1 + r_s1 * 4] = t0
-			// @loc modeling_ops.hydro:2280
+			// @loc modeling_ops.hydro:5419
 			a0 := r_s0
 			a1 := r_s2
 			a2 := r_s4
@@ -27825,24 +33354,24 @@ _split_tri_directed_edge:
 				mov x4, @t0
 			end
 			invoke mesh_add_tri
-			goto .L519
-			goto .L521
-			.L520:
-			// @loc modeling_ops.hydro:2281
+			goto .L529
+			goto .L531
+			.L530:
+			// @loc modeling_ops.hydro:5420
 			t0 = mem64[stack + frame.l2]
 			if r_s4 ~= t0 then
-				goto .L522
+				goto .L532
 			end
 			t0 = mem64[stack + frame.l11]
 			t1 = mem64[stack + frame.l3]
 			if t0 ~= t1 then
-				goto .L522
+				goto .L532
 			end
-			// @loc modeling_ops.hydro:2282
+			// @loc modeling_ops.hydro:5421
 			t0 := r_s2
 			t1 = mem64[stack + frame.l7]
 			mem32[t1 + r_s1 * 4] = t0
-			// @loc modeling_ops.hydro:2283
+			// @loc modeling_ops.hydro:5422
 			a0 := r_s0
 			a1 := r_s3
 			a2 := r_s2
@@ -27856,24 +33385,24 @@ _split_tri_directed_edge:
 				mov x4, @t0
 			end
 			invoke mesh_add_tri
-			goto .L519
-			goto .L523
-			.L522:
-			// @loc modeling_ops.hydro:2284
+			goto .L529
+			goto .L533
+			.L532:
+			// @loc modeling_ops.hydro:5423
 			t0 = mem64[stack + frame.l11]
 			t1 = mem64[stack + frame.l2]
 			if t0 ~= t1 then
-				goto .L524
+				goto .L534
 			end
 			t0 = mem64[stack + frame.l3]
 			if r_s3 ~= t0 then
-				goto .L524
+				goto .L534
 			end
-			// @loc modeling_ops.hydro:2285
+			// @loc modeling_ops.hydro:5424
 			t0 := r_s2
 			t1 = mem64[stack + frame.l5]
 			mem32[t1 + r_s1 * 4] = t0
-			// @loc modeling_ops.hydro:2286
+			// @loc modeling_ops.hydro:5425
 			a0 := r_s0
 			a1 := r_s3
 			a2 := r_s4
@@ -27887,65 +33416,65 @@ _split_tri_directed_edge:
 				mov x4, @t0
 			end
 			invoke mesh_add_tri
-			goto .L519
-			.L524:
-			.L523:
-			.L521:
-			// @loc modeling_ops.hydro:2288
+			goto .L529
+			.L534:
+			.L533:
+			.L531:
+			// @loc modeling_ops.hydro:5427
 			r0 = 0
-			.L519:
+			.L529:
 		end
 		ret
 	end
 
-// @hydro-local _subdivide_cyclic_nonmanifold_edge m *RegiEditMesh modeling_ops.hydro 2291 0 0 64 8 3
-// @hydro-local _subdivide_cyclic_nonmanifold_edge hes const*HalfEdgeRec modeling_ops.hydro 2291 0 0 72 8 3
-// @hydro-local _subdivide_cyclic_nonmanifold_edge idx usize modeling_ops.hydro 2291 0 0 80 8 3
-// @hydro-local _subdivide_cyclic_nonmanifold_edge count usize modeling_ops.hydro 2291 0 0 88 8 3
-// @hydro-local _subdivide_cyclic_nonmanifold_edge base_k u64 modeling_ops.hydro 2291 1 0 0 8 7
-// @hydro-local _subdivide_cyclic_nonmanifold_edge va u32 modeling_ops.hydro 2293 1 3 0 4 6
-// @hydro-local _subdivide_cyclic_nonmanifold_edge vb u32 modeling_ops.hydro 2294 1 4 0 4 6
-// @hydro-local _subdivide_cyclic_nonmanifold_edge vx const*f64 modeling_ops.hydro 2295 0 0 96 8 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge vy const*f64 modeling_ops.hydro 2296 0 0 104 8 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge vz const*f64 modeling_ops.hydro 2297 0 0 112 8 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge t0 const*u32 modeling_ops.hydro 2298 0 0 120 8 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge t1 const*u32 modeling_ops.hydro 2299 0 0 128 8 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge t2 const*u32 modeling_ops.hydro 2300 0 0 136 8 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge pa Vec3 modeling_ops.hydro 2302 0 0 264 24 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge pb Vec3 modeling_ops.hydro 2303 0 0 288 24 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge d Vec3 modeling_ops.hydro 2304 0 0 312 24 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge ref Vec3 modeling_ops.hydro 2308 0 0 336 24 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge u Vec3 modeling_ops.hydro 2314 0 0 360 24 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge w Vec3 modeling_ops.hydro 2317 0 0 384 24 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge rec_bytes usize modeling_ops.hydro 2320 0 0 144 8 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge rec_p *u8 modeling_ops.hydro 2321 0 0 152 8 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge recs *CyclicHeRec modeling_ops.hydro 2326 1 1 0 8 6
-// @hydro-local _subdivide_cyclic_nonmanifold_edge k usize modeling_ops.hydro 2328 1 0 0 8 4
-// @hydro-local _subdivide_cyclic_nonmanifold_edge he_i usize modeling_ops.hydro 2329 0 0 160 8 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge c_lo u32 modeling_ops.hydro 2330 1 2 0 4 6
-// @hydro-local _subdivide_cyclic_nonmanifold_edge fi u32 modeling_ops.hydro 2331 0 0 168 4 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge i0 u32 modeling_ops.hydro 2332 0 0 176 4 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge i1 u32 modeling_ops.hydro 2333 0 0 184 4 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge i2 u32 modeling_ops.hydro 2334 1 2 0 4 6
-// @hydro-local _subdivide_cyclic_nonmanifold_edge vc u32 modeling_ops.hydro 2335 1 2 0 4 6
-// @hydro-local _subdivide_cyclic_nonmanifold_edge pc Vec3 modeling_ops.hydro 2341 0 0 408 24 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge rel Vec3 modeling_ops.hydro 2342 0 0 432 24 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge k usize modeling_ops.hydro 2350 0 0 192 8 0
-// @hydro-local _subdivide_cyclic_nonmanifold_edge key_r CyclicHeRec modeling_ops.hydro 2351 0 0 456 24 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge p usize modeling_ops.hydro 2352 1 0 0 8 6
-// @hydro-local _subdivide_cyclic_nonmanifold_edge prev CyclicHeRec modeling_ops.hydro 2354 0 0 480 24 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge gt bool modeling_ops.hydro 2355 1 2 0 1 6
-// @hydro-local _subdivide_cyclic_nonmanifold_edge mx f64 modeling_ops.hydro 2363 0 0 200 8 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge my f64 modeling_ops.hydro 2364 0 0 208 8 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge mz f64 modeling_ops.hydro 2365 0 0 216 8 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge splits i64 modeling_ops.hydro 2366 0 0 224 8 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge k usize modeling_ops.hydro 2368 1 0 0 8 4
-// @hydro-local _subdivide_cyclic_nonmanifold_edge kn usize modeling_ops.hydro 2369 1 2 0 8 6
-// @hydro-local _subdivide_cyclic_nonmanifold_edge nv_i64 i64 modeling_ops.hydro 2372 0 0 232 8 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge mv u32 modeling_ops.hydro 2374 0 0 240 4 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge r1 i64 modeling_ops.hydro 2375 0 0 248 8 2
-// @hydro-local _subdivide_cyclic_nonmanifold_edge r2 i64 modeling_ops.hydro 2377 0 0 256 8 2
-// @loc modeling_ops.hydro:2291
+// @hydro-local _subdivide_cyclic_nonmanifold_edge m *RegiEditMesh modeling_ops.hydro 5430 0 0 64 8 3
+// @hydro-local _subdivide_cyclic_nonmanifold_edge hes const*HalfEdgeRec modeling_ops.hydro 5430 0 0 72 8 3
+// @hydro-local _subdivide_cyclic_nonmanifold_edge idx usize modeling_ops.hydro 5430 0 0 80 8 3
+// @hydro-local _subdivide_cyclic_nonmanifold_edge count usize modeling_ops.hydro 5430 0 0 88 8 3
+// @hydro-local _subdivide_cyclic_nonmanifold_edge base_k u64 modeling_ops.hydro 5430 1 0 0 8 7
+// @hydro-local _subdivide_cyclic_nonmanifold_edge va u32 modeling_ops.hydro 5432 1 3 0 4 6
+// @hydro-local _subdivide_cyclic_nonmanifold_edge vb u32 modeling_ops.hydro 5433 1 4 0 4 6
+// @hydro-local _subdivide_cyclic_nonmanifold_edge vx const*f64 modeling_ops.hydro 5434 0 0 96 8 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge vy const*f64 modeling_ops.hydro 5435 0 0 104 8 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge vz const*f64 modeling_ops.hydro 5436 0 0 112 8 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge t0 const*u32 modeling_ops.hydro 5437 0 0 120 8 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge t1 const*u32 modeling_ops.hydro 5438 0 0 128 8 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge t2 const*u32 modeling_ops.hydro 5439 0 0 136 8 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge pa Vec3 modeling_ops.hydro 5441 0 0 264 24 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge pb Vec3 modeling_ops.hydro 5442 0 0 288 24 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge d Vec3 modeling_ops.hydro 5443 0 0 312 24 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge ref Vec3 modeling_ops.hydro 5447 0 0 336 24 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge u Vec3 modeling_ops.hydro 5453 0 0 360 24 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge w Vec3 modeling_ops.hydro 5456 0 0 384 24 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge rec_bytes usize modeling_ops.hydro 5459 0 0 144 8 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge rec_p *u8 modeling_ops.hydro 5460 0 0 152 8 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge recs *CyclicHeRec modeling_ops.hydro 5465 1 1 0 8 6
+// @hydro-local _subdivide_cyclic_nonmanifold_edge k usize modeling_ops.hydro 5467 1 0 0 8 4
+// @hydro-local _subdivide_cyclic_nonmanifold_edge he_i usize modeling_ops.hydro 5468 0 0 160 8 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge c_lo u32 modeling_ops.hydro 5469 1 2 0 4 6
+// @hydro-local _subdivide_cyclic_nonmanifold_edge fi u32 modeling_ops.hydro 5470 0 0 168 4 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge i0 u32 modeling_ops.hydro 5471 0 0 176 4 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge i1 u32 modeling_ops.hydro 5472 0 0 184 4 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge i2 u32 modeling_ops.hydro 5473 1 2 0 4 6
+// @hydro-local _subdivide_cyclic_nonmanifold_edge vc u32 modeling_ops.hydro 5474 1 2 0 4 6
+// @hydro-local _subdivide_cyclic_nonmanifold_edge pc Vec3 modeling_ops.hydro 5480 0 0 408 24 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge rel Vec3 modeling_ops.hydro 5481 0 0 432 24 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge k usize modeling_ops.hydro 5489 0 0 192 8 0
+// @hydro-local _subdivide_cyclic_nonmanifold_edge key_r CyclicHeRec modeling_ops.hydro 5490 0 0 456 24 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge p usize modeling_ops.hydro 5491 1 0 0 8 6
+// @hydro-local _subdivide_cyclic_nonmanifold_edge prev CyclicHeRec modeling_ops.hydro 5493 0 0 480 24 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge gt bool modeling_ops.hydro 5494 1 2 0 1 6
+// @hydro-local _subdivide_cyclic_nonmanifold_edge mx f64 modeling_ops.hydro 5502 0 0 200 8 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge my f64 modeling_ops.hydro 5503 0 0 208 8 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge mz f64 modeling_ops.hydro 5504 0 0 216 8 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge splits i64 modeling_ops.hydro 5505 0 0 224 8 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge k usize modeling_ops.hydro 5507 1 0 0 8 4
+// @hydro-local _subdivide_cyclic_nonmanifold_edge kn usize modeling_ops.hydro 5508 1 2 0 8 6
+// @hydro-local _subdivide_cyclic_nonmanifold_edge nv_i64 i64 modeling_ops.hydro 5511 0 0 232 8 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge mv u32 modeling_ops.hydro 5513 0 0 240 4 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge r1 i64 modeling_ops.hydro 5514 0 0 248 8 2
+// @hydro-local _subdivide_cyclic_nonmanifold_edge r2 i64 modeling_ops.hydro 5516 0 0 256 8 2
+// @loc modeling_ops.hydro:5430
 align 4
 _subdivide_cyclic_nonmanifold_edge:
 	do
@@ -27966,48 +33495,48 @@ _subdivide_cyclic_nonmanifold_edge:
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
 			mem64[stack + frame.l3] = a3
-			// @loc modeling_ops.hydro:2292
+			// @loc modeling_ops.hydro:5431
 			t0 := a3
 			if t0 <u 4 then
 				r0 = 0
-				goto .L525
+				goto .L535
 			end
-			// @loc modeling_ops.hydro:2293
+			// @loc modeling_ops.hydro:5432
 			t0 := r_s0
 			t0 >>= 32
 			t0:32 := t0:32
 			r_s3 := t0
-			// @loc modeling_ops.hydro:2294
+			// @loc modeling_ops.hydro:5433
 			t0 := r_s0
 			movi @t1, 4294967295
 			t0 &= t1
 			t0:32 := t0:32
 			r_s4 := t0
-			// @loc modeling_ops.hydro:2295
+			// @loc modeling_ops.hydro:5434
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0]
 			mem64[stack + frame.l7] = t0
-			// @loc modeling_ops.hydro:2296
+			// @loc modeling_ops.hydro:5435
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.l8] = t0
-			// @loc modeling_ops.hydro:2297
+			// @loc modeling_ops.hydro:5436
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 16]
 			mem64[stack + frame.l9] = t0
-			// @loc modeling_ops.hydro:2298
+			// @loc modeling_ops.hydro:5437
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 24]
 			mem64[stack + frame.l10] = t0
-			// @loc modeling_ops.hydro:2299
+			// @loc modeling_ops.hydro:5438
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 32]
 			mem64[stack + frame.l11] = t0
-			// @loc modeling_ops.hydro:2300
+			// @loc modeling_ops.hydro:5439
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 40]
 			mem64[stack + frame.l12] = t0
-			// @loc modeling_ops.hydro:2302
+			// @loc modeling_ops.hydro:5441
 			addr_stack @t0, frame.l13
 			mem64[stack + frame.e0] = t0
 			t1 = mem64[stack + frame.l7]
@@ -28024,7 +33553,7 @@ _subdivide_cyclic_nonmanifold_edge:
 			t1 = mem64[stack + frame.e0]
 			t1 += 16
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:2303
+			// @loc modeling_ops.hydro:5442
 			addr_stack @t0, frame.l14
 			mem64[stack + frame.e0] = t0
 			t1 = mem64[stack + frame.l7]
@@ -28041,8 +33570,8 @@ _subdivide_cyclic_nonmanifold_edge:
 			t1 = mem64[stack + frame.e0]
 			t1 += 16
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:2304
-			// @loc modeling_ops.hydro:2305
+			// @loc modeling_ops.hydro:5443
+			// @loc modeling_ops.hydro:5444
 			addr_stack @t0, frame.l14
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l13
@@ -28179,8 +33708,8 @@ _subdivide_cyclic_nonmanifold_edge:
 			end
 			t1 = mem64[stack + frame.e3]
 			mem64[t1] = t0
-			.L526:
-			// @loc modeling_ops.hydro:2306
+			.L536:
+			// @loc modeling_ops.hydro:5445
 			addr_stack @t0, frame.l15
 			a0 := t0
 			invoke v3_norm
@@ -28198,15 +33727,15 @@ _subdivide_cyclic_nonmanifold_edge:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.hi .L527
+				b.hi .L537
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jb .L527
+				jb .L537
 			end
 			r0 = 0
-			goto .L525
-			.L527:
-			// @loc modeling_ops.hydro:2308
+			goto .L535
+			.L537:
+			// @loc modeling_ops.hydro:5447
 			addr_stack @t0, frame.l16
 			mem64[stack + frame.e0] = t0
 			movi @t0, 4607182418800017408
@@ -28220,7 +33749,7 @@ _subdivide_cyclic_nonmanifold_edge:
 			t1 = mem64[stack + frame.e0]
 			t1 += 16
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:2309
+			// @loc modeling_ops.hydro:5448
 			addr_stack @t0, frame.l15
 			t0 = mem64[t0]
 			a0 := t0
@@ -28239,31 +33768,31 @@ _subdivide_cyclic_nonmanifold_edge:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L528
+				b.le .L538
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L528
+				jbe .L538
 			end
-			// @loc modeling_ops.hydro:2310
+			// @loc modeling_ops.hydro:5449
 			addr_stack @t0, frame.l16
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:2311
+			// @loc modeling_ops.hydro:5450
 			addr_stack @t0, frame.l16
 			t0 += 8
 			t1 := t0
 			movi @t0, 4607182418800017408
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:2312
+			// @loc modeling_ops.hydro:5451
 			addr_stack @t0, frame.l16
 			t0 += 16
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			.L528:
-			// @loc modeling_ops.hydro:2314
-			// @loc modeling_ops.hydro:2315
+			.L538:
+			// @loc modeling_ops.hydro:5453
+			// @loc modeling_ops.hydro:5454
 			addr_stack @t0, frame.l16
 			a0 := t0
 			addr_stack @t0, frame.l15
@@ -28271,7 +33800,7 @@ _subdivide_cyclic_nonmanifold_edge:
 			addr_stack @t0, frame.l17
 			a2 := t0
 			invoke v3_cross
-			// @loc modeling_ops.hydro:2316
+			// @loc modeling_ops.hydro:5455
 			addr_stack @t0, frame.l17
 			a0 := t0
 			invoke v3_norm
@@ -28289,16 +33818,16 @@ _subdivide_cyclic_nonmanifold_edge:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.hi .L529
+				b.hi .L539
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jb .L529
+				jb .L539
 			end
 			r0 = 0
-			goto .L525
-			.L529:
-			// @loc modeling_ops.hydro:2317
-			// @loc modeling_ops.hydro:2318
+			goto .L535
+			.L539:
+			// @loc modeling_ops.hydro:5456
+			// @loc modeling_ops.hydro:5457
 			addr_stack @t0, frame.l15
 			a0 := t0
 			addr_stack @t0, frame.l17
@@ -28306,14 +33835,14 @@ _subdivide_cyclic_nonmanifold_edge:
 			addr_stack @t0, frame.l18
 			a2 := t0
 			invoke v3_cross
-			// @loc modeling_ops.hydro:2320
+			// @loc modeling_ops.hydro:5459
 			t0 = mem64[stack + frame.l3]
 			t1 = 24
 			t0 *= t1
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 4096
-				goto .L530
+				goto .L540
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 += 4095
@@ -28323,37 +33852,37 @@ _subdivide_cyclic_nonmanifold_edge:
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 &= t1
-			.L530:
+			.L540:
 			mem64[stack + frame.l19] = t0
-			// @loc modeling_ops.hydro:2321
+			// @loc modeling_ops.hydro:5460
 			a0 := t0
 			invoke vm.alloc_rw
 			t0 := r0
 			mem64[stack + frame.l20] = t0
-			// @loc modeling_ops.hydro:2322
+			// @loc modeling_ops.hydro:5461
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L525
+				goto .L535
 			end
-			// @loc modeling_ops.hydro:2326
+			// @loc modeling_ops.hydro:5465
 			t0 = mem64[stack + frame.l20]
 			r_s1 := t0
-			// @loc modeling_ops.hydro:2328
+			// @loc modeling_ops.hydro:5467
 			t0 = 0
 			r_s0 := t0
 			t0 = mem64[stack + frame.l3]
 			mem64[stack + frame.e0] = t0
-			.L531:
+			.L541:
 			t1 = mem64[stack + frame.e0]
 			if r_s0 >=u t1 then
-				goto .L533
+				goto .L543
 			end
-			// @loc modeling_ops.hydro:2329
+			// @loc modeling_ops.hydro:5468
 			t0 = mem64[stack + frame.l2]
 			t0 += r_s0
 			mem64[stack + frame.l23] = t0
-			// @loc modeling_ops.hydro:2330
+			// @loc modeling_ops.hydro:5469
 			t0 <<= 4
 			t1 = mem64[stack + frame.l1]
 			t0 += t1
@@ -28361,7 +33890,7 @@ _subdivide_cyclic_nonmanifold_edge:
 			t0 >>= 32
 			t0:32 := t0:32
 			r_s2 := t0
-			// @loc modeling_ops.hydro:2331
+			// @loc modeling_ops.hydro:5470
 			t0 := r_s2
 			movi @t1, 1431655766
 			t1 *= t0
@@ -28373,51 +33902,51 @@ _subdivide_cyclic_nonmanifold_edge:
 			r0 >>= 1
 			t0 := r0
 			mem64[stack + frame.l25] = t0
-			// @loc modeling_ops.hydro:2332
+			// @loc modeling_ops.hydro:5471
 			t0:32 := t0:32
 			t1 = mem64[stack + frame.l10]
 			t0 = mem32[t1 + t0 * 4]
 			mem64[stack + frame.l26] = t0
-			// @loc modeling_ops.hydro:2333
+			// @loc modeling_ops.hydro:5472
 			t0 = mem64[stack + frame.l25]
 			t0:32 := t0:32
 			t1 = mem64[stack + frame.l11]
 			t0 = mem32[t1 + t0 * 4]
 			mem64[stack + frame.l27] = t0
-			// @loc modeling_ops.hydro:2334
+			// @loc modeling_ops.hydro:5473
 			t0 = mem64[stack + frame.l25]
 			t0:32 := t0:32
 			t1 = mem64[stack + frame.l12]
 			t0 = mem32[t1 + t0 * 4]
 			r_s2 := t0
-			// @loc modeling_ops.hydro:2335
-			// @loc modeling_ops.hydro:2336
+			// @loc modeling_ops.hydro:5474
+			// @loc modeling_ops.hydro:5475
 			t0 = mem64[stack + frame.l26]
 			if t0 == r_s3 then
-				goto .L534
+				goto .L544
 			end
 			t0 = mem64[stack + frame.l26]
 			if t0 == r_s4 then
-				goto .L534
+				goto .L544
 			end
-			// @loc modeling_ops.hydro:2337
+			// @loc modeling_ops.hydro:5476
 			r_s2 = mem64[stack + frame.l26]
-			goto .L535
-			.L534:
-			// @loc modeling_ops.hydro:2338
+			goto .L545
+			.L544:
+			// @loc modeling_ops.hydro:5477
 			t0 = mem64[stack + frame.l27]
 			if t0 == r_s3 then
-				goto .L536
+				goto .L546
 			end
 			t0 = mem64[stack + frame.l27]
 			if t0 == r_s4 then
-				goto .L536
+				goto .L546
 			end
-			// @loc modeling_ops.hydro:2339
+			// @loc modeling_ops.hydro:5478
 			r_s2 = mem64[stack + frame.l27]
-			.L536:
-			.L535:
-			// @loc modeling_ops.hydro:2341
+			.L546:
+			.L545:
+			// @loc modeling_ops.hydro:5480
 			addr_stack @t0, frame.l30
 			mem64[stack + frame.e1] = t0
 			t1 = mem64[stack + frame.l7]
@@ -28434,8 +33963,8 @@ _subdivide_cyclic_nonmanifold_edge:
 			t1 = mem64[stack + frame.e1]
 			t1 += 16
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:2342
-			// @loc modeling_ops.hydro:2343
+			// @loc modeling_ops.hydro:5481
+			// @loc modeling_ops.hydro:5482
 			addr_stack @t0, frame.l30
 			mem64[stack + frame.e1] = t0
 			addr_stack @t0, frame.l13
@@ -28572,8 +34101,8 @@ _subdivide_cyclic_nonmanifold_edge:
 			end
 			t1 = mem64[stack + frame.e4]
 			mem64[t1] = t0
-			.L537:
-			// @loc modeling_ops.hydro:2344
+			.L547:
+			// @loc modeling_ops.hydro:5483
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -28789,7 +34318,7 @@ _subdivide_cyclic_nonmanifold_edge:
 			t0 := r0
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:2345
+			// @loc modeling_ops.hydro:5484
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -28800,7 +34329,7 @@ _subdivide_cyclic_nonmanifold_edge:
 			t0 = mem64[stack + frame.l25]
 			t1 = mem64[stack + frame.e1]
 			mem64[t1] = t0
-			// @loc modeling_ops.hydro:2346
+			// @loc modeling_ops.hydro:5485
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -28817,7 +34346,7 @@ _subdivide_cyclic_nonmanifold_edge:
 			t0:32 := t0:32
 			t1 = mem64[stack + frame.e1]
 			mem32[t1] = t0
-			// @loc modeling_ops.hydro:2347
+			// @loc modeling_ops.hydro:5486
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -28827,22 +34356,22 @@ _subdivide_cyclic_nonmanifold_edge:
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			.L532:
+			.L542:
 			r_s0 += 1
-			goto .L531
-			.L533:
-			// @loc modeling_ops.hydro:2350
+			goto .L541
+			.L543:
+			// @loc modeling_ops.hydro:5489
 			t0 = 1
 			mem64[stack + frame.l32] = t0
 			t0 = mem64[stack + frame.l3]
 			mem64[stack + frame.e0] = t0
-			.L538:
+			.L548:
 			t1 = mem64[stack + frame.e0]
 			t0 = mem64[stack + frame.l32]
 			if t0 >=u t1 then
-				goto .L540
+				goto .L550
 			end
-			// @loc modeling_ops.hydro:2351
+			// @loc modeling_ops.hydro:5490
 			t0 = mem64[stack + frame.l32]
 			t1 = 24
 			t0 *= t1
@@ -28855,14 +34384,14 @@ _subdivide_cyclic_nonmanifold_edge:
 			mem64[t1 + 8] = a0
 			a0 = mem64[t0 + 16]
 			mem64[t1 + 16] = a0
-			// @loc modeling_ops.hydro:2352
+			// @loc modeling_ops.hydro:5491
 			r_s0 = mem64[stack + frame.l32]
-			// @loc modeling_ops.hydro:2353
-			.L541:
+			// @loc modeling_ops.hydro:5492
+			.L551:
 			if r_s0 <=u 0 then
-				goto .L542
+				goto .L552
 			end
-			// @loc modeling_ops.hydro:2354
+			// @loc modeling_ops.hydro:5493
 			t0 := r_s0
 			t0 -= 1
 			t1 = 24
@@ -28876,7 +34405,7 @@ _subdivide_cyclic_nonmanifold_edge:
 			mem64[t1 + 8] = a0
 			a0 = mem64[t0 + 16]
 			mem64[t1 + 16] = a0
-			// @loc modeling_ops.hydro:2355
+			// @loc modeling_ops.hydro:5494
 			addr_stack @t0, frame.l35
 			t0 = mem64[t0]
 			mem64[stack + frame.e1] = t0
@@ -28897,7 +34426,7 @@ _subdivide_cyclic_nonmanifold_edge:
 				movzx @t0:32, r10b
 			end
 			if t0 ~= 0 then
-				goto .L543
+				goto .L553
 			end
 			addr_stack @t0, frame.l35
 			t0 = mem64[t0]
@@ -28921,7 +34450,7 @@ _subdivide_cyclic_nonmanifold_edge:
 				movzx @t0:32, r10b
 			end
 			if t0 == 0 then
-				goto .L544
+				goto .L554
 			end
 			addr_stack @t0, frame.l35
 			t0 = mem32[t0 + 16]
@@ -28938,16 +34467,16 @@ _subdivide_cyclic_nonmanifold_edge:
 				setb r10b
 				movzx @t0:32, r10b
 			end
-			.L544:
-			.L543:
+			.L554:
+			.L553:
 			r_s2 := t0
-			// @loc modeling_ops.hydro:2356
+			// @loc modeling_ops.hydro:5495
 			if r_s2 ~= 0 then
-				goto .L545
+				goto .L555
 			end
-			goto .L542
-			.L545:
-			// @loc modeling_ops.hydro:2357
+			goto .L552
+			.L555:
+			// @loc modeling_ops.hydro:5496
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -28962,11 +34491,11 @@ _subdivide_cyclic_nonmanifold_edge:
 			mem64[t1 + 8] = a0
 			a0 = mem64[t0 + 16]
 			mem64[t1 + 16] = a0
-			// @loc modeling_ops.hydro:2358
+			// @loc modeling_ops.hydro:5497
 			r_s0 -= 1
-			goto .L541
-			.L542:
-			// @loc modeling_ops.hydro:2360
+			goto .L551
+			.L552:
+			// @loc modeling_ops.hydro:5499
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -28981,13 +34510,13 @@ _subdivide_cyclic_nonmanifold_edge:
 			mem64[t1 + 8] = a0
 			a0 = mem64[t0 + 16]
 			mem64[t1 + 16] = a0
-			.L539:
+			.L549:
 			t0 = mem64[stack + frame.l32]
 			t0 += 1
 			mem64[stack + frame.l32] = t0
-			goto .L538
-			.L540:
-			// @loc modeling_ops.hydro:2363
+			goto .L548
+			.L550:
+			// @loc modeling_ops.hydro:5502
 			addr_stack @t0, frame.l13
 			t0 = mem64[t0]
 			if_arch aarch64
@@ -29029,7 +34558,7 @@ _subdivide_cyclic_nonmanifold_edge:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:2364
+			// @loc modeling_ops.hydro:5503
 			addr_stack @t0, frame.l13
 			t0 = mem64[t0 + 8]
 			if_arch aarch64
@@ -29071,7 +34600,7 @@ _subdivide_cyclic_nonmanifold_edge:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:2365
+			// @loc modeling_ops.hydro:5504
 			addr_stack @t0, frame.l13
 			t0 = mem64[t0 + 16]
 			if_arch aarch64
@@ -29113,29 +34642,29 @@ _subdivide_cyclic_nonmanifold_edge:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc modeling_ops.hydro:2366
+			// @loc modeling_ops.hydro:5505
 			t0 = 0
 			mem64[stack + frame.l40] = t0
-			// @loc modeling_ops.hydro:2368
+			// @loc modeling_ops.hydro:5507
 			t0 = 0
 			r_s0 := t0
 			t0 = mem64[stack + frame.l3]
 			mem64[stack + frame.e0] = t0
-			.L546:
+			.L556:
 			t1 = mem64[stack + frame.e0]
 			if r_s0 >=u t1 then
-				goto .L548
+				goto .L558
 			end
-			// @loc modeling_ops.hydro:2369
+			// @loc modeling_ops.hydro:5508
 			t0 := r_s0
 			t0 += 1
 			r_s2 := t0
-			// @loc modeling_ops.hydro:2370
+			// @loc modeling_ops.hydro:5509
 			t0 = mem64[stack + frame.l3]
 			if r_s2 == t0 then
 				r_s2 = 0
 			end
-			// @loc modeling_ops.hydro:2371
+			// @loc modeling_ops.hydro:5510
 			t0 := r_s0
 			t1 = 24
 			t0 *= t1
@@ -29143,7 +34672,7 @@ _subdivide_cyclic_nonmanifold_edge:
 			t0 += t1
 			t0 = mem32[t0 + 16]
 			if t0 ~= 1 then
-				goto .L549
+				goto .L559
 			end
 			t0 := r_s2
 			t1 = 24
@@ -29152,9 +34681,9 @@ _subdivide_cyclic_nonmanifold_edge:
 			t0 += t1
 			t0 = mem32[t0 + 16]
 			if t0 ~= 0 then
-				goto .L549
+				goto .L559
 			end
-			// @loc modeling_ops.hydro:2372
+			// @loc modeling_ops.hydro:5511
 			a0 = mem64[stack + frame.l0]
 			a1 = mem64[stack + frame.l37]
 			a2 = mem64[stack + frame.l38]
@@ -29162,24 +34691,24 @@ _subdivide_cyclic_nonmanifold_edge:
 			invoke mesh_add_vert
 			t0 := r0
 			mem64[stack + frame.l43] = t0
-			// @loc modeling_ops.hydro:2373
+			// @loc modeling_ops.hydro:5512
 			if t0 <s 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc modeling_ops.hydro:2324
+				// @loc modeling_ops.hydro:5463
 				a0 = mem64[stack + frame.l20]
 				a1 = mem64[stack + frame.l19]
 				invoke vm.free
 				t0 := r0
 				r0 = mem64[stack + frame.dr0]
-				goto .L525
+				goto .L535
 			end
-			// @loc modeling_ops.hydro:2374
+			// @loc modeling_ops.hydro:5513
 			t0 = mem64[stack + frame.l43]
 			t0:32 := t0:32
 			mem64[stack + frame.l44] = t0
-			// @loc modeling_ops.hydro:2375
+			// @loc modeling_ops.hydro:5514
 			a0 = mem64[stack + frame.l0]
 			t0 := r_s0
 			t1 = 24
@@ -29202,20 +34731,20 @@ _subdivide_cyclic_nonmanifold_edge:
 			invoke _split_tri_directed_edge
 			t0 := r0
 			mem64[stack + frame.l45] = t0
-			// @loc modeling_ops.hydro:2376
+			// @loc modeling_ops.hydro:5515
 			if t0 <s 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc modeling_ops.hydro:2324
+				// @loc modeling_ops.hydro:5463
 				a0 = mem64[stack + frame.l20]
 				a1 = mem64[stack + frame.l19]
 				invoke vm.free
 				t0 := r0
 				r0 = mem64[stack + frame.dr0]
-				goto .L525
+				goto .L535
 			end
-			// @loc modeling_ops.hydro:2377
+			// @loc modeling_ops.hydro:5516
 			a0 = mem64[stack + frame.l0]
 			t0 := r_s2
 			t1 = 24
@@ -29238,115 +34767,115 @@ _subdivide_cyclic_nonmanifold_edge:
 			invoke _split_tri_directed_edge
 			t0 := r0
 			mem64[stack + frame.l46] = t0
-			// @loc modeling_ops.hydro:2378
+			// @loc modeling_ops.hydro:5517
 			if t0 <s 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc modeling_ops.hydro:2324
+				// @loc modeling_ops.hydro:5463
 				a0 = mem64[stack + frame.l20]
 				a1 = mem64[stack + frame.l19]
 				invoke vm.free
 				t0 := r0
 				r0 = mem64[stack + frame.dr0]
-				goto .L525
+				goto .L535
 			end
-			// @loc modeling_ops.hydro:2379
+			// @loc modeling_ops.hydro:5518
 			t0 = mem64[stack + frame.l40]
 			t0 += 1
 			mem64[stack + frame.l40] = t0
-			.L549:
-			.L547:
+			.L559:
+			.L557:
 			r_s0 += 1
-			goto .L546
-			.L548:
-			// @loc modeling_ops.hydro:2382
+			goto .L556
+			.L558:
+			// @loc modeling_ops.hydro:5521
 			t0 = mem64[stack + frame.l40]
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc modeling_ops.hydro:2324
+			// @loc modeling_ops.hydro:5463
 			a0 = mem64[stack + frame.l20]
 			a1 = mem64[stack + frame.l19]
 			invoke vm.free
 			t0 := r0
 			r0 = mem64[stack + frame.dr0]
-			goto .L525
+			goto .L535
 			a0 = mem64[stack + frame.l20]
 			a1 = mem64[stack + frame.l19]
 			invoke vm.free
 			t0 := r0
-			.L525:
+			.L535:
 		end
 		ret
 	end
 
-// @hydro-local split_nonmanifold mesh *u8 modeling_ops.hydro 2385 1 0 0 8 7
-// @hydro-local split_nonmanifold m *RegiEditMesh modeling_ops.hydro 2389 1 0 0 8 6
-// @hydro-local split_nonmanifold total_splits i64 modeling_ops.hydro 2397 0 0 56 8 2
-// @hydro-local split_nonmanifold vc u32 modeling_ops.hydro 2400 0 0 64 4 2
-// @hydro-local split_nonmanifold tc u32 modeling_ops.hydro 2401 0 0 72 4 2
-// @hydro-local split_nonmanifold n_corners usize modeling_ops.hydro 2403 0 0 80 8 2
-// @hydro-local split_nonmanifold he_sz usize modeling_ops.hydro 2405 0 0 88 8 2
-// @hydro-local split_nonmanifold he_p *u8 modeling_ops.hydro 2406 0 0 96 8 2
-// @hydro-local split_nonmanifold hes *HalfEdgeRec modeling_ops.hydro 2411 1 1 0 8 6
-// @hydro-local split_nonmanifold cuf_sz usize modeling_ops.hydro 2413 0 0 104 8 2
-// @hydro-local split_nonmanifold cuf_p *u8 modeling_ops.hydro 2414 0 0 112 8 2
-// @hydro-local split_nonmanifold cuf *u32 modeling_ops.hydro 2419 0 0 120 8 2
-// @hydro-local split_nonmanifold ci usize modeling_ops.hydro 2420 1 2 0 8 4
-// @hydro-local split_nonmanifold t0 *u32 modeling_ops.hydro 2424 0 0 128 8 2
-// @hydro-local split_nonmanifold t1 *u32 modeling_ops.hydro 2425 0 0 136 8 2
-// @hydro-local split_nonmanifold t2 *u32 modeling_ops.hydro 2426 0 0 144 8 2
-// @hydro-local split_nonmanifold h_idx usize modeling_ops.hydro 2429 1 2 0 8 6
-// @hydro-local split_nonmanifold fi u32 modeling_ops.hydro 2430 0 0 152 4 0
-// @hydro-local split_nonmanifold i0 u32 modeling_ops.hydro 2431 0 0 160 4 2
-// @hydro-local split_nonmanifold i1 u32 modeling_ops.hydro 2432 0 0 168 4 2
-// @hydro-local split_nonmanifold i2 u32 modeling_ops.hydro 2433 0 0 176 4 2
-// @hydro-local split_nonmanifold c0 u32 modeling_ops.hydro 2434 0 0 184 4 2
-// @hydro-local split_nonmanifold c1 u32 modeling_ops.hydro 2435 0 0 192 4 2
-// @hydro-local split_nonmanifold c2 u32 modeling_ops.hydro 2436 0 0 200 4 2
-// @hydro-local split_nonmanifold ek u64 modeling_ops.hydro 2438 0 0 208 8 0
-// @hydro-local split_nonmanifold va u32 modeling_ops.hydro 2439 1 3 0 4 6
-// @hydro-local split_nonmanifold vb u32 modeling_ops.hydro 2440 1 4 0 4 6
-// @hydro-local split_nonmanifold ca u32 modeling_ops.hydro 2441 0 0 216 4 2
-// @hydro-local split_nonmanifold cb u32 modeling_ops.hydro 2442 0 0 224 4 2
-// @hydro-local split_nonmanifold idx usize modeling_ops.hydro 2468 0 0 232 8 2
-// @hydro-local split_nonmanifold base_k u64 modeling_ops.hydro 2470 0 0 240 8 2
-// @hydro-local split_nonmanifold fwd u32 modeling_ops.hydro 2471 1 3 0 4 6
-// @hydro-local split_nonmanifold rev u32 modeling_ops.hydro 2472 1 4 0 4 6
-// @hydro-local split_nonmanifold j usize modeling_ops.hydro 2473 1 2 0 8 6
-// @hydro-local split_nonmanifold c_lo_a u32 modeling_ops.hydro 2483 0 0 248 4 2
-// @hydro-local split_nonmanifold c_hi_a u32 modeling_ops.hydro 2484 0 0 256 4 2
-// @hydro-local split_nonmanifold c_lo_b u32 modeling_ops.hydro 2485 0 0 264 4 2
-// @hydro-local split_nonmanifold c_hi_b u32 modeling_ops.hydro 2486 0 0 272 4 2
-// @hydro-local split_nonmanifold prc i64 modeling_ops.hydro 2490 0 0 280 8 2
-// @hydro-local split_nonmanifold map_sz usize modeling_ops.hydro 2498 0 0 288 8 2
-// @hydro-local split_nonmanifold map_p *u8 modeling_ops.hydro 2499 0 0 296 8 2
-// @hydro-local split_nonmanifold first_root *u32 modeling_ops.hydro 2504 0 0 304 8 2
-// @hydro-local split_nonmanifold root_to_v *u32 modeling_ops.hydro 2505 0 0 312 8 2
-// @hydro-local split_nonmanifold vi u32 modeling_ops.hydro 2506 1 2 0 4 4
-// @hydro-local split_nonmanifold ci usize modeling_ops.hydro 2509 1 2 0 8 4
-// @hydro-local split_nonmanifold pass_splits i64 modeling_ops.hydro 2513 0 0 320 8 2
-// @hydro-local split_nonmanifold fi u32 modeling_ops.hydro 2514 0 0 328 4 0
-// @hydro-local split_nonmanifold c_base u32 modeling_ops.hydro 2515 0 0 336 4 2
-// @hydro-local split_nonmanifold ck u64 modeling_ops.hydro 2516 1 3 0 8 4
-// @hydro-local split_nonmanifold ct0 *u32 modeling_ops.hydro 2518 0 0 344 8 2
-// @hydro-local split_nonmanifold ct1 *u32 modeling_ops.hydro 2519 0 0 352 8 2
-// @hydro-local split_nonmanifold ct2 *u32 modeling_ops.hydro 2520 0 0 360 8 2
-// @hydro-local split_nonmanifold orig_v u32 modeling_ops.hydro 2521 1 2 0 4 6
-// @hydro-local split_nonmanifold root u32 modeling_ops.hydro 2527 0 0 368 4 2
-// @hydro-local split_nonmanifold new_v u32 modeling_ops.hydro 2533 1 4 0 4 6
-// @hydro-local split_nonmanifold vx const*f64 modeling_ops.hydro 2535 0 0 376 8 2
-// @hydro-local split_nonmanifold vy const*f64 modeling_ops.hydro 2536 0 0 384 8 2
-// @hydro-local split_nonmanifold vz const*f64 modeling_ops.hydro 2537 0 0 392 8 2
-// @hydro-local split_nonmanifold nv_i64 i64 modeling_ops.hydro 2538 0 0 400 8 2
-// @hydro-local split_nonmanifold edge_splits i64 modeling_ops.hydro 2563 0 0 408 8 2
-// @hydro-local split_nonmanifold e_idx usize modeling_ops.hydro 2564 0 0 416 8 2
-// @hydro-local split_nonmanifold base_k u64 modeling_ops.hydro 2566 0 0 424 8 2
-// @hydro-local split_nonmanifold fwd u32 modeling_ops.hydro 2567 1 3 0 4 6
-// @hydro-local split_nonmanifold rev u32 modeling_ops.hydro 2568 1 4 0 4 6
-// @hydro-local split_nonmanifold ej usize modeling_ops.hydro 2569 1 2 0 8 6
-// @hydro-local split_nonmanifold es i64 modeling_ops.hydro 2579 0 0 432 8 2
-// @loc modeling_ops.hydro:2385
+// @hydro-local split_nonmanifold mesh *u8 modeling_ops.hydro 5524 1 0 0 8 7
+// @hydro-local split_nonmanifold m *RegiEditMesh modeling_ops.hydro 5528 1 0 0 8 6
+// @hydro-local split_nonmanifold total_splits i64 modeling_ops.hydro 5536 0 0 56 8 2
+// @hydro-local split_nonmanifold vc u32 modeling_ops.hydro 5539 0 0 64 4 2
+// @hydro-local split_nonmanifold tc u32 modeling_ops.hydro 5540 0 0 72 4 2
+// @hydro-local split_nonmanifold n_corners usize modeling_ops.hydro 5542 0 0 80 8 2
+// @hydro-local split_nonmanifold he_sz usize modeling_ops.hydro 5544 0 0 88 8 2
+// @hydro-local split_nonmanifold he_p *u8 modeling_ops.hydro 5545 0 0 96 8 2
+// @hydro-local split_nonmanifold hes *HalfEdgeRec modeling_ops.hydro 5550 1 1 0 8 6
+// @hydro-local split_nonmanifold cuf_sz usize modeling_ops.hydro 5552 0 0 104 8 2
+// @hydro-local split_nonmanifold cuf_p *u8 modeling_ops.hydro 5553 0 0 112 8 2
+// @hydro-local split_nonmanifold cuf *u32 modeling_ops.hydro 5558 0 0 120 8 2
+// @hydro-local split_nonmanifold ci usize modeling_ops.hydro 5559 1 2 0 8 4
+// @hydro-local split_nonmanifold t0 *u32 modeling_ops.hydro 5563 0 0 128 8 2
+// @hydro-local split_nonmanifold t1 *u32 modeling_ops.hydro 5564 0 0 136 8 2
+// @hydro-local split_nonmanifold t2 *u32 modeling_ops.hydro 5565 0 0 144 8 2
+// @hydro-local split_nonmanifold h_idx usize modeling_ops.hydro 5568 1 2 0 8 6
+// @hydro-local split_nonmanifold fi u32 modeling_ops.hydro 5569 0 0 152 4 0
+// @hydro-local split_nonmanifold i0 u32 modeling_ops.hydro 5570 0 0 160 4 2
+// @hydro-local split_nonmanifold i1 u32 modeling_ops.hydro 5571 0 0 168 4 2
+// @hydro-local split_nonmanifold i2 u32 modeling_ops.hydro 5572 0 0 176 4 2
+// @hydro-local split_nonmanifold c0 u32 modeling_ops.hydro 5573 0 0 184 4 2
+// @hydro-local split_nonmanifold c1 u32 modeling_ops.hydro 5574 0 0 192 4 2
+// @hydro-local split_nonmanifold c2 u32 modeling_ops.hydro 5575 0 0 200 4 2
+// @hydro-local split_nonmanifold ek u64 modeling_ops.hydro 5577 0 0 208 8 0
+// @hydro-local split_nonmanifold va u32 modeling_ops.hydro 5578 1 3 0 4 6
+// @hydro-local split_nonmanifold vb u32 modeling_ops.hydro 5579 1 4 0 4 6
+// @hydro-local split_nonmanifold ca u32 modeling_ops.hydro 5580 0 0 216 4 2
+// @hydro-local split_nonmanifold cb u32 modeling_ops.hydro 5581 0 0 224 4 2
+// @hydro-local split_nonmanifold idx usize modeling_ops.hydro 5607 0 0 232 8 2
+// @hydro-local split_nonmanifold base_k u64 modeling_ops.hydro 5609 0 0 240 8 2
+// @hydro-local split_nonmanifold fwd u32 modeling_ops.hydro 5610 1 3 0 4 6
+// @hydro-local split_nonmanifold rev u32 modeling_ops.hydro 5611 1 4 0 4 6
+// @hydro-local split_nonmanifold j usize modeling_ops.hydro 5612 1 2 0 8 6
+// @hydro-local split_nonmanifold c_lo_a u32 modeling_ops.hydro 5622 0 0 248 4 2
+// @hydro-local split_nonmanifold c_hi_a u32 modeling_ops.hydro 5623 0 0 256 4 2
+// @hydro-local split_nonmanifold c_lo_b u32 modeling_ops.hydro 5624 0 0 264 4 2
+// @hydro-local split_nonmanifold c_hi_b u32 modeling_ops.hydro 5625 0 0 272 4 2
+// @hydro-local split_nonmanifold prc i64 modeling_ops.hydro 5629 0 0 280 8 2
+// @hydro-local split_nonmanifold map_sz usize modeling_ops.hydro 5637 0 0 288 8 2
+// @hydro-local split_nonmanifold map_p *u8 modeling_ops.hydro 5638 0 0 296 8 2
+// @hydro-local split_nonmanifold first_root *u32 modeling_ops.hydro 5643 0 0 304 8 2
+// @hydro-local split_nonmanifold root_to_v *u32 modeling_ops.hydro 5644 0 0 312 8 2
+// @hydro-local split_nonmanifold vi u32 modeling_ops.hydro 5645 1 2 0 4 4
+// @hydro-local split_nonmanifold ci usize modeling_ops.hydro 5648 1 2 0 8 4
+// @hydro-local split_nonmanifold pass_splits i64 modeling_ops.hydro 5652 0 0 320 8 2
+// @hydro-local split_nonmanifold fi u32 modeling_ops.hydro 5653 0 0 328 4 0
+// @hydro-local split_nonmanifold c_base u32 modeling_ops.hydro 5654 0 0 336 4 2
+// @hydro-local split_nonmanifold ck u64 modeling_ops.hydro 5655 1 3 0 8 4
+// @hydro-local split_nonmanifold ct0 *u32 modeling_ops.hydro 5657 0 0 344 8 2
+// @hydro-local split_nonmanifold ct1 *u32 modeling_ops.hydro 5658 0 0 352 8 2
+// @hydro-local split_nonmanifold ct2 *u32 modeling_ops.hydro 5659 0 0 360 8 2
+// @hydro-local split_nonmanifold orig_v u32 modeling_ops.hydro 5660 1 2 0 4 6
+// @hydro-local split_nonmanifold root u32 modeling_ops.hydro 5666 0 0 368 4 2
+// @hydro-local split_nonmanifold new_v u32 modeling_ops.hydro 5672 1 4 0 4 6
+// @hydro-local split_nonmanifold vx const*f64 modeling_ops.hydro 5674 0 0 376 8 2
+// @hydro-local split_nonmanifold vy const*f64 modeling_ops.hydro 5675 0 0 384 8 2
+// @hydro-local split_nonmanifold vz const*f64 modeling_ops.hydro 5676 0 0 392 8 2
+// @hydro-local split_nonmanifold nv_i64 i64 modeling_ops.hydro 5677 0 0 400 8 2
+// @hydro-local split_nonmanifold edge_splits i64 modeling_ops.hydro 5702 0 0 408 8 2
+// @hydro-local split_nonmanifold e_idx usize modeling_ops.hydro 5703 0 0 416 8 2
+// @hydro-local split_nonmanifold base_k u64 modeling_ops.hydro 5705 0 0 424 8 2
+// @hydro-local split_nonmanifold fwd u32 modeling_ops.hydro 5706 1 3 0 4 6
+// @hydro-local split_nonmanifold rev u32 modeling_ops.hydro 5707 1 4 0 4 6
+// @hydro-local split_nonmanifold ej usize modeling_ops.hydro 5708 1 2 0 8 6
+// @hydro-local split_nonmanifold es i64 modeling_ops.hydro 5718 0 0 432 8 2
+// @loc modeling_ops.hydro:5524
 align 4
 split_nonmanifold:
 	do
@@ -29356,90 +34885,90 @@ split_nonmanifold:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, dr0: u64, dr1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l9: u64, l10: u64, l11: u64, l13: u64, l14: u64, l15: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l27: u64, l28: u64, l29: u64, l30: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l45: u64, l46: u64, l47: u64, l49: u64, l50: u64, l51: u64, l53: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l65: u64), outargs 48, align 16
 			r_s0 := a0
-			// @loc modeling_ops.hydro:2386
+			// @loc modeling_ops.hydro:5525
 			t0 := r_s0
 			if t0 == 0 then
-				// @loc modeling_ops.hydro:2387
+				// @loc modeling_ops.hydro:5526
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L550
+				goto .L560
 			end
-			// @loc modeling_ops.hydro:2389
+			// @loc modeling_ops.hydro:5528
 			t0 := r_s0
 			r_s0 := t0
-			// @loc modeling_ops.hydro:2390
+			// @loc modeling_ops.hydro:5529
 			t0 = mem32[r_s0 + 56]
 			if t0 == 0 then
-				goto .L552
+				goto .L562
 			end
 			t0 = mem32[r_s0 + 64]
 			if t0 ~= 0 then
-				goto .L551
+				goto .L561
 			end
-			.L552:
-			// @loc modeling_ops.hydro:2391
+			.L562:
+			// @loc modeling_ops.hydro:5530
 			r0 = 0
-			goto .L550
-			.L551:
-			// @loc modeling_ops.hydro:2393
+			goto .L560
+			.L561:
+			// @loc modeling_ops.hydro:5532
 			t0 = mem32[r_s0 + 56]
 			movi @t1, 2147483648
 			if t0 >=u t1 then
-				goto .L554
+				goto .L564
 			end
 			t0 = mem32[r_s0 + 64]
 			t1 = 3
 			t0 *= t1
 			movi @t1, 4294967295
 			if t0 <=u t1 then
-				goto .L553
+				goto .L563
 			end
-			.L554:
-			// @loc modeling_ops.hydro:2394
+			.L564:
+			// @loc modeling_ops.hydro:5533
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L550
-			.L553:
-			// @loc modeling_ops.hydro:2397
+			goto .L560
+			.L563:
+			// @loc modeling_ops.hydro:5536
 			t0 = 0
 			mem64[stack + frame.l2] = t0
-			// @loc modeling_ops.hydro:2399
-			.L555:
-			// @loc modeling_ops.hydro:2400
+			// @loc modeling_ops.hydro:5538
+			.L565:
+			// @loc modeling_ops.hydro:5539
 			t0 = mem32[r_s0 + 56]
 			mem64[stack + frame.l3] = t0
-			// @loc modeling_ops.hydro:2401
+			// @loc modeling_ops.hydro:5540
 			t0 = mem32[r_s0 + 64]
 			mem64[stack + frame.l4] = t0
-			// @loc modeling_ops.hydro:2402
+			// @loc modeling_ops.hydro:5541
 			t0 = mem64[stack + frame.l3]
 			movi @t1, 2147483648
 			if t0 >=u t1 then
-				goto .L558
+				goto .L568
 			end
 			t0 = mem64[stack + frame.l4]
 			t1 = 3
 			t0 *= t1
 			movi @t1, 4294967295
 			if t0 <=u t1 then
-				goto .L557
+				goto .L567
 			end
-			.L558:
+			.L568:
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L550
-			.L557:
-			// @loc modeling_ops.hydro:2403
+			goto .L560
+			.L567:
+			// @loc modeling_ops.hydro:5542
 			t0 = mem64[stack + frame.l4]
 			t1 = 3
 			t0 *= t1
 			mem64[stack + frame.l5] = t0
-			// @loc modeling_ops.hydro:2405
+			// @loc modeling_ops.hydro:5544
 			t0 <<= 4
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 4096
-				goto .L559
+				goto .L569
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 += 4095
@@ -29449,29 +34978,29 @@ split_nonmanifold:
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 &= t1
-			.L559:
+			.L569:
 			mem64[stack + frame.l6] = t0
-			// @loc modeling_ops.hydro:2406
+			// @loc modeling_ops.hydro:5545
 			a0 := t0
 			invoke vm.alloc_rw
 			t0 := r0
 			mem64[stack + frame.l7] = t0
-			// @loc modeling_ops.hydro:2407
+			// @loc modeling_ops.hydro:5546
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L550
+				goto .L560
 			end
-			// @loc modeling_ops.hydro:2411
+			// @loc modeling_ops.hydro:5550
 			t0 = mem64[stack + frame.l7]
 			r_s1 := t0
-			// @loc modeling_ops.hydro:2413
+			// @loc modeling_ops.hydro:5552
 			t0 = mem64[stack + frame.l5]
 			t0 <<= 2
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 4096
-				goto .L560
+				goto .L570
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 += 4095
@@ -29481,149 +35010,149 @@ split_nonmanifold:
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 &= t1
-			.L560:
+			.L570:
 			mem64[stack + frame.l9] = t0
-			// @loc modeling_ops.hydro:2414
+			// @loc modeling_ops.hydro:5553
 			a0 := t0
 			invoke vm.alloc_rw
 			t0 := r0
 			mem64[stack + frame.l10] = t0
-			// @loc modeling_ops.hydro:2415
+			// @loc modeling_ops.hydro:5554
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc modeling_ops.hydro:2409
+				// @loc modeling_ops.hydro:5548
 				a0 = mem64[stack + frame.l7]
 				a1 = mem64[stack + frame.l6]
 				invoke vm.free
 				t0 := r0
 				r0 = mem64[stack + frame.dr0]
-				goto .L550
+				goto .L560
 			end
-			// @loc modeling_ops.hydro:2419
+			// @loc modeling_ops.hydro:5558
 			t0 = mem64[stack + frame.l10]
 			mem64[stack + frame.l11] = t0
-			// @loc modeling_ops.hydro:2420
+			// @loc modeling_ops.hydro:5559
 			t0 = 0
 			r_s2 := t0
 			t0 = mem64[stack + frame.l5]
 			mem64[stack + frame.e0] = t0
-			.L561:
+			.L571:
 			t1 = mem64[stack + frame.e0]
 			if r_s2 >=u t1 then
-				goto .L563
+				goto .L573
 			end
-			// @loc modeling_ops.hydro:2421
+			// @loc modeling_ops.hydro:5560
 			t0:32 := r_s2:32
 			t1 = mem64[stack + frame.l11]
 			mem32[t1 + r_s2 * 4] = t0
-			.L562:
+			.L572:
 			r_s2 += 1
-			goto .L561
-			.L563:
-			// @loc modeling_ops.hydro:2424
+			goto .L571
+			.L573:
+			// @loc modeling_ops.hydro:5563
 			t0 = mem64[r_s0 + 24]
 			mem64[stack + frame.l13] = t0
-			// @loc modeling_ops.hydro:2425
+			// @loc modeling_ops.hydro:5564
 			t0 = mem64[r_s0 + 32]
 			mem64[stack + frame.l14] = t0
-			// @loc modeling_ops.hydro:2426
+			// @loc modeling_ops.hydro:5565
 			t0 = mem64[r_s0 + 40]
 			mem64[stack + frame.l15] = t0
-			// @loc modeling_ops.hydro:2429
+			// @loc modeling_ops.hydro:5568
 			r_s2 = 0
-			// @loc modeling_ops.hydro:2430
+			// @loc modeling_ops.hydro:5569
 			t0 = 0
 			mem64[stack + frame.l17] = t0
 			t0 = mem64[stack + frame.l4]
 			mem64[stack + frame.e0] = t0
-			.L564:
+			.L574:
 			t1 = mem64[stack + frame.e0]
 			t0 = mem64[stack + frame.l17]
 			if t0 >=u t1 then
-				goto .L566
+				goto .L576
 			end
-			// @loc modeling_ops.hydro:2431
+			// @loc modeling_ops.hydro:5570
 			t0 = mem64[stack + frame.l17]
 			t0:32 := t0:32
 			t1 = mem64[stack + frame.l13]
 			t0 = mem32[t1 + t0 * 4]
 			mem64[stack + frame.l18] = t0
-			// @loc modeling_ops.hydro:2432
+			// @loc modeling_ops.hydro:5571
 			t0 = mem64[stack + frame.l17]
 			t0:32 := t0:32
 			t1 = mem64[stack + frame.l14]
 			t0 = mem32[t1 + t0 * 4]
 			mem64[stack + frame.l19] = t0
-			// @loc modeling_ops.hydro:2433
+			// @loc modeling_ops.hydro:5572
 			t0 = mem64[stack + frame.l17]
 			t0:32 := t0:32
 			t1 = mem64[stack + frame.l15]
 			t0 = mem32[t1 + t0 * 4]
 			mem64[stack + frame.l20] = t0
-			// @loc modeling_ops.hydro:2434
+			// @loc modeling_ops.hydro:5573
 			t0 = mem64[stack + frame.l17]
 			t1 = 3
 			t0:32 *= t1:32
 			mem64[stack + frame.l21] = t0
-			// @loc modeling_ops.hydro:2435
+			// @loc modeling_ops.hydro:5574
 			t0:32 += 1
 			mem64[stack + frame.l22] = t0
-			// @loc modeling_ops.hydro:2436
+			// @loc modeling_ops.hydro:5575
 			t0 = mem64[stack + frame.l21]
 			t0:32 += 2
 			mem64[stack + frame.l23] = t0
-			// @loc modeling_ops.hydro:2438
+			// @loc modeling_ops.hydro:5577
 			t0 = 0
 			mem64[stack + frame.l24] = t0
-			.L567:
+			.L577:
 			t0 = mem64[stack + frame.l24]
 			if t0 >=u 3 then
-				goto .L569
+				goto .L579
 			end
-			// @loc modeling_ops.hydro:2439
+			// @loc modeling_ops.hydro:5578
 			r_s3 = mem64[stack + frame.l18]
-			// @loc modeling_ops.hydro:2440
+			// @loc modeling_ops.hydro:5579
 			r_s4 = mem64[stack + frame.l19]
-			// @loc modeling_ops.hydro:2441
+			// @loc modeling_ops.hydro:5580
 			t0 = mem64[stack + frame.l21]
 			mem64[stack + frame.l27] = t0
-			// @loc modeling_ops.hydro:2442
+			// @loc modeling_ops.hydro:5581
 			t0 = mem64[stack + frame.l22]
 			mem64[stack + frame.l28] = t0
-			// @loc modeling_ops.hydro:2443
+			// @loc modeling_ops.hydro:5582
 			t0 = mem64[stack + frame.l24]
 			if t0 == 1 then
-				// @loc modeling_ops.hydro:2444
+				// @loc modeling_ops.hydro:5583
 				r_s3 = mem64[stack + frame.l19]
-				// @loc modeling_ops.hydro:2445
+				// @loc modeling_ops.hydro:5584
 				r_s4 = mem64[stack + frame.l20]
-				// @loc modeling_ops.hydro:2446
+				// @loc modeling_ops.hydro:5585
 				t0 = mem64[stack + frame.l22]
 				mem64[stack + frame.l27] = t0
-				// @loc modeling_ops.hydro:2447
+				// @loc modeling_ops.hydro:5586
 				t0 = mem64[stack + frame.l23]
 				mem64[stack + frame.l28] = t0
 			else
-				// @loc modeling_ops.hydro:2448
+				// @loc modeling_ops.hydro:5587
 				t0 = mem64[stack + frame.l24]
 				if t0 == 2 then
-					// @loc modeling_ops.hydro:2449
+					// @loc modeling_ops.hydro:5588
 					r_s3 = mem64[stack + frame.l20]
-					// @loc modeling_ops.hydro:2450
+					// @loc modeling_ops.hydro:5589
 					r_s4 = mem64[stack + frame.l18]
-					// @loc modeling_ops.hydro:2451
+					// @loc modeling_ops.hydro:5590
 					t0 = mem64[stack + frame.l23]
 					mem64[stack + frame.l27] = t0
-					// @loc modeling_ops.hydro:2452
+					// @loc modeling_ops.hydro:5591
 					t0 = mem64[stack + frame.l21]
 					mem64[stack + frame.l28] = t0
 				end
 			end
-			// @loc modeling_ops.hydro:2454
+			// @loc modeling_ops.hydro:5593
 			if r_s3 <u r_s4 then
-				// @loc modeling_ops.hydro:2455
+				// @loc modeling_ops.hydro:5594
 				t0 := r_s2
 				t0 <<= 4
 				t1 := r_s1
@@ -29639,7 +35168,7 @@ split_nonmanifold:
 				t0 |= t1
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:2456
+				// @loc modeling_ops.hydro:5595
 				t0 := r_s2
 				t0 <<= 4
 				t1 := r_s1
@@ -29656,7 +35185,7 @@ split_nonmanifold:
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
 			else
-				// @loc modeling_ops.hydro:2458
+				// @loc modeling_ops.hydro:5597
 				t0 := r_s2
 				t0 <<= 4
 				t1 := r_s1
@@ -29673,7 +35202,7 @@ split_nonmanifold:
 				t0 |= 1
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				// @loc modeling_ops.hydro:2459
+				// @loc modeling_ops.hydro:5598
 				t0 := r_s2
 				t0 <<= 4
 				t1 := r_s1
@@ -29690,35 +35219,35 @@ split_nonmanifold:
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
 			end
-			// @loc modeling_ops.hydro:2461
+			// @loc modeling_ops.hydro:5600
 			r_s2 += 1
-			.L568:
+			.L578:
 			t0 = mem64[stack + frame.l24]
 			t0 += 1
 			mem64[stack + frame.l24] = t0
-			goto .L567
-			.L569:
-			.L565:
+			goto .L577
+			.L579:
+			.L575:
 			t0 = mem64[stack + frame.l17]
 			t0:32 += 1
 			mem64[stack + frame.l17] = t0
-			goto .L564
-			.L566:
-			// @loc modeling_ops.hydro:2465
+			goto .L574
+			.L576:
+			// @loc modeling_ops.hydro:5604
 			a0 := r_s1
 			a1 = mem64[stack + frame.l5]
 			invoke heapsort_edges
-			// @loc modeling_ops.hydro:2468
+			// @loc modeling_ops.hydro:5607
 			t0 = 0
 			mem64[stack + frame.l29] = t0
-			// @loc modeling_ops.hydro:2469
-			.L570:
+			// @loc modeling_ops.hydro:5608
+			.L580:
 			t0 = mem64[stack + frame.l29]
 			t1 = mem64[stack + frame.l5]
 			if t0 >=u t1 then
-				goto .L571
+				goto .L581
 			end
-			// @loc modeling_ops.hydro:2470
+			// @loc modeling_ops.hydro:5609
 			t0 = mem64[stack + frame.l29]
 			t0 <<= 4
 			t1 := r_s1
@@ -29726,17 +35255,17 @@ split_nonmanifold:
 			t0 = mem64[t0]
 			t0 >>= 1
 			mem64[stack + frame.l30] = t0
-			// @loc modeling_ops.hydro:2471
+			// @loc modeling_ops.hydro:5610
 			r_s3 = 0
-			// @loc modeling_ops.hydro:2472
+			// @loc modeling_ops.hydro:5611
 			r_s4 = 0
-			// @loc modeling_ops.hydro:2473
+			// @loc modeling_ops.hydro:5612
 			r_s2 = mem64[stack + frame.l29]
-			// @loc modeling_ops.hydro:2474
-			.L572:
+			// @loc modeling_ops.hydro:5613
+			.L582:
 			t0 = mem64[stack + frame.l5]
 			if r_s2 >=u t0 then
-				goto .L573
+				goto .L583
 			end
 			t0 := r_s2
 			t0 <<= 4
@@ -29746,9 +35275,9 @@ split_nonmanifold:
 			t0 >>= 1
 			t1 = mem64[stack + frame.l30]
 			if t0 ~= t1 then
-				goto .L573
+				goto .L583
 			end
-			// @loc modeling_ops.hydro:2475
+			// @loc modeling_ops.hydro:5614
 			t0 := r_s2
 			t0 <<= 4
 			t1 := r_s1
@@ -29756,24 +35285,24 @@ split_nonmanifold:
 			t0 = mem64[t0]
 			t0 &= 1
 			if t0 == 0 then
-				// @loc modeling_ops.hydro:2476
+				// @loc modeling_ops.hydro:5615
 				r_s3:32 += 1
 			else
-				// @loc modeling_ops.hydro:2478
+				// @loc modeling_ops.hydro:5617
 				r_s4:32 += 1
 			end
-			// @loc modeling_ops.hydro:2480
+			// @loc modeling_ops.hydro:5619
 			r_s2 += 1
-			goto .L572
-			.L573:
-			// @loc modeling_ops.hydro:2482
+			goto .L582
+			.L583:
+			// @loc modeling_ops.hydro:5621
 			if r_s3 ~= 1 then
-				goto .L574
+				goto .L584
 			end
 			if r_s4 ~= 1 then
-				goto .L574
+				goto .L584
 			end
-			// @loc modeling_ops.hydro:2483
+			// @loc modeling_ops.hydro:5622
 			t0 = mem64[stack + frame.l29]
 			t0 <<= 4
 			t1 := r_s1
@@ -29782,7 +35311,7 @@ split_nonmanifold:
 			t0 >>= 32
 			t0:32 := t0:32
 			mem64[stack + frame.l34] = t0
-			// @loc modeling_ops.hydro:2484
+			// @loc modeling_ops.hydro:5623
 			t0 = mem64[stack + frame.l29]
 			t0 <<= 4
 			t1 := r_s1
@@ -29792,7 +35321,7 @@ split_nonmanifold:
 			t0 &= t1
 			t0:32 := t0:32
 			mem64[stack + frame.l35] = t0
-			// @loc modeling_ops.hydro:2485
+			// @loc modeling_ops.hydro:5624
 			t0 = mem64[stack + frame.l29]
 			t0 += 1
 			t0 <<= 4
@@ -29802,7 +35331,7 @@ split_nonmanifold:
 			t0 >>= 32
 			t0:32 := t0:32
 			mem64[stack + frame.l36] = t0
-			// @loc modeling_ops.hydro:2486
+			// @loc modeling_ops.hydro:5625
 			t0 = mem64[stack + frame.l29]
 			t0 += 1
 			t0 <<= 4
@@ -29813,28 +35342,28 @@ split_nonmanifold:
 			t0 &= t1
 			t0:32 := t0:32
 			mem64[stack + frame.l37] = t0
-			// @loc modeling_ops.hydro:2487
+			// @loc modeling_ops.hydro:5626
 			a0 = mem64[stack + frame.l11]
 			a1 = mem64[stack + frame.l34]
 			a2 = mem64[stack + frame.l36]
 			invoke uf_union
 			t0 := r0
-			// @loc modeling_ops.hydro:2488
+			// @loc modeling_ops.hydro:5627
 			a0 = mem64[stack + frame.l11]
 			a1 = mem64[stack + frame.l35]
 			a2 = mem64[stack + frame.l37]
 			invoke uf_union
 			t0 := r0
-			goto .L575
-			.L574:
-			// @loc modeling_ops.hydro:2489
+			goto .L585
+			.L584:
+			// @loc modeling_ops.hydro:5628
 			if r_s3 <u 2 then
-				goto .L576
+				goto .L586
 			end
 			if r_s3 ~= r_s4 then
-				goto .L576
+				goto .L586
 			end
-			// @loc modeling_ops.hydro:2490
+			// @loc modeling_ops.hydro:5629
 			a0 := r_s0
 			a1 := r_s1
 			a2 = mem64[stack + frame.l29]
@@ -29861,32 +35390,32 @@ split_nonmanifold:
 			invoke _pair_cyclic_nonmanifold_edge
 			t0 := r0
 			mem64[stack + frame.l38] = t0
-			// @loc modeling_ops.hydro:2491
+			// @loc modeling_ops.hydro:5630
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.l38]
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc modeling_ops.hydro:2417
+				// @loc modeling_ops.hydro:5556
 				a0 = mem64[stack + frame.l10]
 				a1 = mem64[stack + frame.l9]
 				invoke vm.free
 				t0 := r0
-				// @loc modeling_ops.hydro:2409
+				// @loc modeling_ops.hydro:5548
 				a0 = mem64[stack + frame.l7]
 				a1 = mem64[stack + frame.l6]
 				invoke vm.free
 				t0 := r0
 				r0 = mem64[stack + frame.dr0]
-				goto .L550
+				goto .L560
 			end
-			.L576:
-			.L575:
-			// @loc modeling_ops.hydro:2493
+			.L586:
+			.L585:
+			// @loc modeling_ops.hydro:5632
 			t0 := r_s2
 			mem64[stack + frame.l29] = t0
-			goto .L570
-			.L571:
-			// @loc modeling_ops.hydro:2498
+			goto .L580
+			.L581:
+			// @loc modeling_ops.hydro:5637
 			t0 = mem64[stack + frame.l3]
 			t0 <<= 2
 			mem64[stack + frame.e0] = t0
@@ -29898,7 +35427,7 @@ split_nonmanifold:
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 4096
-				goto .L577
+				goto .L587
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 += 4095
@@ -29908,35 +35437,35 @@ split_nonmanifold:
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 &= t1
-			.L577:
+			.L587:
 			mem64[stack + frame.l39] = t0
-			// @loc modeling_ops.hydro:2499
+			// @loc modeling_ops.hydro:5638
 			a0 := t0
 			invoke vm.alloc_rw
 			t0 := r0
 			mem64[stack + frame.l40] = t0
-			// @loc modeling_ops.hydro:2500
+			// @loc modeling_ops.hydro:5639
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc modeling_ops.hydro:2417
+				// @loc modeling_ops.hydro:5556
 				a0 = mem64[stack + frame.l10]
 				a1 = mem64[stack + frame.l9]
 				invoke vm.free
 				t0 := r0
-				// @loc modeling_ops.hydro:2409
+				// @loc modeling_ops.hydro:5548
 				a0 = mem64[stack + frame.l7]
 				a1 = mem64[stack + frame.l6]
 				invoke vm.free
 				t0 := r0
 				r0 = mem64[stack + frame.dr0]
-				goto .L550
+				goto .L560
 			end
-			// @loc modeling_ops.hydro:2504
+			// @loc modeling_ops.hydro:5643
 			t0 = mem64[stack + frame.l40]
 			mem64[stack + frame.l41] = t0
-			// @loc modeling_ops.hydro:2505
+			// @loc modeling_ops.hydro:5644
 			t0 = mem64[stack + frame.l40]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l3]
@@ -29945,95 +35474,95 @@ split_nonmanifold:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l42] = t0
-			// @loc modeling_ops.hydro:2506
+			// @loc modeling_ops.hydro:5645
 			t0 = 0
 			r_s2 := t0
 			t0 = mem64[stack + frame.l3]
 			mem64[stack + frame.e0] = t0
-			.L578:
+			.L588:
 			t1 = mem64[stack + frame.e0]
 			if r_s2 >=u t1 then
-				goto .L580
+				goto .L590
 			end
-			// @loc modeling_ops.hydro:2507
+			// @loc modeling_ops.hydro:5646
 			movi @t0, 4294967295
 			t1 = mem64[stack + frame.l41]
 			mem32[t1 + r_s2 * 4] = t0
-			.L579:
+			.L589:
 			r_s2:32 += 1
-			goto .L578
-			.L580:
-			// @loc modeling_ops.hydro:2509
+			goto .L588
+			.L590:
+			// @loc modeling_ops.hydro:5648
 			t0 = 0
 			r_s2 := t0
 			t0 = mem64[stack + frame.l5]
 			mem64[stack + frame.e0] = t0
-			.L581:
+			.L591:
 			t1 = mem64[stack + frame.e0]
 			if r_s2 >=u t1 then
-				goto .L583
+				goto .L593
 			end
-			// @loc modeling_ops.hydro:2510
+			// @loc modeling_ops.hydro:5649
 			movi @t0, 4294967295
 			t1 = mem64[stack + frame.l42]
 			mem32[t1 + r_s2 * 4] = t0
-			.L582:
+			.L592:
 			r_s2 += 1
-			goto .L581
-			.L583:
-			// @loc modeling_ops.hydro:2513
+			goto .L591
+			.L593:
+			// @loc modeling_ops.hydro:5652
 			t0 = 0
 			mem64[stack + frame.l45] = t0
-			// @loc modeling_ops.hydro:2514
+			// @loc modeling_ops.hydro:5653
 			t0 = 0
 			mem64[stack + frame.l46] = t0
 			t0 = mem64[stack + frame.l4]
 			mem64[stack + frame.e0] = t0
-			.L584:
+			.L594:
 			t1 = mem64[stack + frame.e0]
 			t0 = mem64[stack + frame.l46]
 			if t0 >=u t1 then
-				goto .L586
+				goto .L596
 			end
-			// @loc modeling_ops.hydro:2515
+			// @loc modeling_ops.hydro:5654
 			t0 = mem64[stack + frame.l46]
 			t1 = 3
 			t0:32 *= t1:32
 			mem64[stack + frame.l47] = t0
-			// @loc modeling_ops.hydro:2516
+			// @loc modeling_ops.hydro:5655
 			t0 = 0
 			r_s3 := t0
-			.L587:
+			.L597:
 			if r_s3 >=u 3 then
-				goto .L589
+				goto .L599
 			end
-			// @loc modeling_ops.hydro:2518
+			// @loc modeling_ops.hydro:5657
 			t0 = mem64[r_s0 + 24]
 			mem64[stack + frame.l49] = t0
-			// @loc modeling_ops.hydro:2519
+			// @loc modeling_ops.hydro:5658
 			t0 = mem64[r_s0 + 32]
 			mem64[stack + frame.l50] = t0
-			// @loc modeling_ops.hydro:2520
+			// @loc modeling_ops.hydro:5659
 			t0 = mem64[r_s0 + 40]
 			mem64[stack + frame.l51] = t0
-			// @loc modeling_ops.hydro:2521
+			// @loc modeling_ops.hydro:5660
 			t0 = mem64[stack + frame.l46]
 			t0:32 := t0:32
 			t1 = mem64[stack + frame.l51]
 			t0 = mem32[t1 + t0 * 4]
 			r_s2 := t0
-			// @loc modeling_ops.hydro:2522
+			// @loc modeling_ops.hydro:5661
 			if r_s3 == 0 then
-				// @loc modeling_ops.hydro:2523
+				// @loc modeling_ops.hydro:5662
 				t0 = mem64[stack + frame.l46]
 				t0:32 := t0:32
 				t1 = mem64[stack + frame.l49]
 				t0 = mem32[t1 + t0 * 4]
 				r_s2 := t0
 			else
-				// @loc modeling_ops.hydro:2524
+				// @loc modeling_ops.hydro:5663
 				if r_s3 == 1 then
-					// @loc modeling_ops.hydro:2525
+					// @loc modeling_ops.hydro:5664
 					t0 = mem64[stack + frame.l46]
 					t0:32 := t0:32
 					t1 = mem64[stack + frame.l50]
@@ -30041,7 +35570,7 @@ split_nonmanifold:
 					r_s2 := t0
 				end
 			end
-			// @loc modeling_ops.hydro:2527
+			// @loc modeling_ops.hydro:5666
 			a0 = mem64[stack + frame.l11]
 			t0:32 := r_s3:32
 			t1 := t0
@@ -30051,16 +35580,16 @@ split_nonmanifold:
 			invoke uf_find
 			t0:32 := r0:32
 			mem64[stack + frame.l53] = t0
-			// @loc modeling_ops.hydro:2529
+			// @loc modeling_ops.hydro:5668
 			t1 = mem64[stack + frame.l41]
 			t0 = mem32[t1 + r_s2 * 4]
 			movi @t1, 4294967295
 			if t0 == t1 then
-				// @loc modeling_ops.hydro:2530
+				// @loc modeling_ops.hydro:5669
 				t0 = mem64[stack + frame.l53]
 				t1 = mem64[stack + frame.l41]
 				mem32[t1 + r_s2 * 4] = t0
-				// @loc modeling_ops.hydro:2531
+				// @loc modeling_ops.hydro:5670
 				t0 = mem64[stack + frame.l53]
 				t0 <<= 2
 				t1 = mem64[stack + frame.l42]
@@ -30069,30 +35598,30 @@ split_nonmanifold:
 				t0 := r_s2
 				mem32[t1] = t0
 			else
-				// @loc modeling_ops.hydro:2532
+				// @loc modeling_ops.hydro:5671
 				t1 = mem64[stack + frame.l41]
 				t0 = mem32[t1 + r_s2 * 4]
 				t1 = mem64[stack + frame.l53]
 				if t0 ~= t1 then
-					// @loc modeling_ops.hydro:2533
+					// @loc modeling_ops.hydro:5672
 					t0 = mem64[stack + frame.l53]
 					t0:32 := t0:32
 					t1 = mem64[stack + frame.l42]
 					t0 = mem32[t1 + t0 * 4]
 					r_s4 := t0
-					// @loc modeling_ops.hydro:2534
+					// @loc modeling_ops.hydro:5673
 					movi @t0, 4294967295
 					if r_s4 == t0 then
-						// @loc modeling_ops.hydro:2535
+						// @loc modeling_ops.hydro:5674
 						t0 = mem64[r_s0]
 						mem64[stack + frame.l55] = t0
-						// @loc modeling_ops.hydro:2536
+						// @loc modeling_ops.hydro:5675
 						t0 = mem64[r_s0 + 8]
 						mem64[stack + frame.l56] = t0
-						// @loc modeling_ops.hydro:2537
+						// @loc modeling_ops.hydro:5676
 						t0 = mem64[r_s0 + 16]
 						mem64[stack + frame.l57] = t0
-						// @loc modeling_ops.hydro:2538
+						// @loc modeling_ops.hydro:5677
 						a0 := r_s0
 						t1 = mem64[stack + frame.l55]
 						t0 = mem64[t1 + r_s2 * 8]
@@ -30106,34 +35635,34 @@ split_nonmanifold:
 						invoke mesh_add_vert
 						t0 := r0
 						mem64[stack + frame.l58] = t0
-						// @loc modeling_ops.hydro:2539
+						// @loc modeling_ops.hydro:5678
 						if t0 <s 0 then
 							movi @t0, 18446744073709551615
 							r0 := t0
 							mem64[stack + frame.dr0] = r0
-							// @loc modeling_ops.hydro:2502
+							// @loc modeling_ops.hydro:5641
 							a0 = mem64[stack + frame.l40]
 							a1 = mem64[stack + frame.l39]
 							invoke vm.free
 							t0 := r0
-							// @loc modeling_ops.hydro:2417
+							// @loc modeling_ops.hydro:5556
 							a0 = mem64[stack + frame.l10]
 							a1 = mem64[stack + frame.l9]
 							invoke vm.free
 							t0 := r0
-							// @loc modeling_ops.hydro:2409
+							// @loc modeling_ops.hydro:5548
 							a0 = mem64[stack + frame.l7]
 							a1 = mem64[stack + frame.l6]
 							invoke vm.free
 							t0 := r0
 							r0 = mem64[stack + frame.dr0]
-							goto .L550
+							goto .L560
 						end
-						// @loc modeling_ops.hydro:2540
+						// @loc modeling_ops.hydro:5679
 						t0 = mem64[stack + frame.l58]
 						t0:32 := t0:32
 						r_s4 := t0
-						// @loc modeling_ops.hydro:2541
+						// @loc modeling_ops.hydro:5680
 						t0 = mem64[stack + frame.l53]
 						t0 <<= 2
 						t1 = mem64[stack + frame.l42]
@@ -30141,23 +35670,23 @@ split_nonmanifold:
 						t1 := t0
 						t0 := r_s4
 						mem32[t1] = t0
-						// @loc modeling_ops.hydro:2542
+						// @loc modeling_ops.hydro:5681
 						t0 = mem64[stack + frame.l45]
 						t0 += 1
 						mem64[stack + frame.l45] = t0
 					end
-					// @loc modeling_ops.hydro:2545
+					// @loc modeling_ops.hydro:5684
 					t0 = mem64[r_s0 + 24]
 					mem64[stack + frame.l49] = t0
-					// @loc modeling_ops.hydro:2546
+					// @loc modeling_ops.hydro:5685
 					t0 = mem64[r_s0 + 32]
 					mem64[stack + frame.l50] = t0
-					// @loc modeling_ops.hydro:2547
+					// @loc modeling_ops.hydro:5686
 					t0 = mem64[r_s0 + 40]
 					mem64[stack + frame.l51] = t0
-					// @loc modeling_ops.hydro:2548
+					// @loc modeling_ops.hydro:5687
 					if r_s3 == 0 then
-						// @loc modeling_ops.hydro:2549
+						// @loc modeling_ops.hydro:5688
 						t0 = mem64[stack + frame.l46]
 						t0 <<= 2
 						t1 = mem64[stack + frame.l49]
@@ -30166,9 +35695,9 @@ split_nonmanifold:
 						t0 := r_s4
 						mem32[t1] = t0
 					else
-						// @loc modeling_ops.hydro:2550
+						// @loc modeling_ops.hydro:5689
 						if r_s3 == 1 then
-							// @loc modeling_ops.hydro:2551
+							// @loc modeling_ops.hydro:5690
 							t0 = mem64[stack + frame.l46]
 							t0 <<= 2
 							t1 = mem64[stack + frame.l50]
@@ -30177,7 +35706,7 @@ split_nonmanifold:
 							t0 := r_s4
 							mem32[t1] = t0
 						else
-							// @loc modeling_ops.hydro:2553
+							// @loc modeling_ops.hydro:5692
 							t0 = mem64[stack + frame.l46]
 							t0 <<= 2
 							t1 = mem64[stack + frame.l51]
@@ -30189,38 +35718,38 @@ split_nonmanifold:
 					end
 				end
 			end
-			.L588:
+			.L598:
 			r_s3 += 1
-			goto .L587
-			.L589:
-			.L585:
+			goto .L597
+			.L599:
+			.L595:
 			t0 = mem64[stack + frame.l46]
 			t0:32 += 1
 			mem64[stack + frame.l46] = t0
-			goto .L584
-			.L586:
-			// @loc modeling_ops.hydro:2559
+			goto .L594
+			.L596:
+			// @loc modeling_ops.hydro:5698
 			t0 = mem64[stack + frame.l2]
 			t1 = mem64[stack + frame.l45]
 			t0 += t1
 			mem64[stack + frame.l2] = t0
-			// @loc modeling_ops.hydro:2560
+			// @loc modeling_ops.hydro:5699
 			t0 = mem64[stack + frame.l45]
 			if t0 == 0 then
-				// @loc modeling_ops.hydro:2563
+				// @loc modeling_ops.hydro:5702
 				t0 = 0
 				mem64[stack + frame.l59] = t0
-				// @loc modeling_ops.hydro:2564
+				// @loc modeling_ops.hydro:5703
 				t0 = 0
 				mem64[stack + frame.l60] = t0
-				// @loc modeling_ops.hydro:2565
-				.L590:
+				// @loc modeling_ops.hydro:5704
+				.L600:
 				t0 = mem64[stack + frame.l60]
 				t1 = mem64[stack + frame.l5]
 				if t0 >=u t1 then
-					goto .L591
+					goto .L601
 				end
-				// @loc modeling_ops.hydro:2566
+				// @loc modeling_ops.hydro:5705
 				t0 = mem64[stack + frame.l60]
 				t0 <<= 4
 				t1 := r_s1
@@ -30228,17 +35757,17 @@ split_nonmanifold:
 				t0 = mem64[t0]
 				t0 >>= 1
 				mem64[stack + frame.l61] = t0
-				// @loc modeling_ops.hydro:2567
+				// @loc modeling_ops.hydro:5706
 				r_s3 = 0
-				// @loc modeling_ops.hydro:2568
+				// @loc modeling_ops.hydro:5707
 				r_s4 = 0
-				// @loc modeling_ops.hydro:2569
+				// @loc modeling_ops.hydro:5708
 				r_s2 = mem64[stack + frame.l60]
-				// @loc modeling_ops.hydro:2570
-				.L592:
+				// @loc modeling_ops.hydro:5709
+				.L602:
 				t0 = mem64[stack + frame.l5]
 				if r_s2 >=u t0 then
-					goto .L593
+					goto .L603
 				end
 				t0 := r_s2
 				t0 <<= 4
@@ -30248,9 +35777,9 @@ split_nonmanifold:
 				t0 >>= 1
 				t1 = mem64[stack + frame.l61]
 				if t0 ~= t1 then
-					goto .L593
+					goto .L603
 				end
-				// @loc modeling_ops.hydro:2571
+				// @loc modeling_ops.hydro:5710
 				t0 := r_s2
 				t0 <<= 4
 				t1 := r_s1
@@ -30258,24 +35787,24 @@ split_nonmanifold:
 				t0 = mem64[t0]
 				t0 &= 1
 				if t0 == 0 then
-					// @loc modeling_ops.hydro:2572
+					// @loc modeling_ops.hydro:5711
 					r_s3:32 += 1
 				else
-					// @loc modeling_ops.hydro:2574
+					// @loc modeling_ops.hydro:5713
 					r_s4:32 += 1
 				end
-				// @loc modeling_ops.hydro:2576
+				// @loc modeling_ops.hydro:5715
 				r_s2 += 1
-				goto .L592
-				.L593:
-				// @loc modeling_ops.hydro:2578
+				goto .L602
+				.L603:
+				// @loc modeling_ops.hydro:5717
 				if r_s3 <u 2 then
-					goto .L594
+					goto .L604
 				end
 				if r_s3 ~= r_s4 then
-					goto .L594
+					goto .L604
 				end
-				// @loc modeling_ops.hydro:2579
+				// @loc modeling_ops.hydro:5718
 				a0 := r_s0
 				a1 := r_s1
 				a2 = mem64[stack + frame.l60]
@@ -30294,91 +35823,91 @@ split_nonmanifold:
 				invoke _subdivide_cyclic_nonmanifold_edge
 				t0 := r0
 				mem64[stack + frame.l65] = t0
-				// @loc modeling_ops.hydro:2580
+				// @loc modeling_ops.hydro:5719
 				if t0 <s 0 then
 					t0 = mem64[stack + frame.l65]
 					r0 := t0
 					mem64[stack + frame.dr0] = r0
-					// @loc modeling_ops.hydro:2502
+					// @loc modeling_ops.hydro:5641
 					a0 = mem64[stack + frame.l40]
 					a1 = mem64[stack + frame.l39]
 					invoke vm.free
 					t0 := r0
-					// @loc modeling_ops.hydro:2417
+					// @loc modeling_ops.hydro:5556
 					a0 = mem64[stack + frame.l10]
 					a1 = mem64[stack + frame.l9]
 					invoke vm.free
 					t0 := r0
-					// @loc modeling_ops.hydro:2409
+					// @loc modeling_ops.hydro:5548
 					a0 = mem64[stack + frame.l7]
 					a1 = mem64[stack + frame.l6]
 					invoke vm.free
 					t0 := r0
 					r0 = mem64[stack + frame.dr0]
-					goto .L550
+					goto .L560
 				end
-				// @loc modeling_ops.hydro:2581
+				// @loc modeling_ops.hydro:5720
 				t0 = mem64[stack + frame.l65]
 				if t0 >s 0 then
-					// @loc modeling_ops.hydro:2582
+					// @loc modeling_ops.hydro:5721
 					t0 = mem64[stack + frame.l65]
 					mem64[stack + frame.l59] = t0
-					// @loc modeling_ops.hydro:2583
-					goto .L591
+					// @loc modeling_ops.hydro:5722
+					goto .L601
 				end
-				.L594:
-				// @loc modeling_ops.hydro:2586
+				.L604:
+				// @loc modeling_ops.hydro:5725
 				t0 := r_s2
 				mem64[stack + frame.l60] = t0
-				goto .L590
-				.L591:
-				// @loc modeling_ops.hydro:2588
+				goto .L600
+				.L601:
+				// @loc modeling_ops.hydro:5727
 				t0 = mem64[stack + frame.l2]
 				t1 = mem64[stack + frame.l59]
 				t0 += t1
 				mem64[stack + frame.l2] = t0
-				// @loc modeling_ops.hydro:2589
+				// @loc modeling_ops.hydro:5728
 				t0 = mem64[stack + frame.l59]
 				if t0 == 0 then
-					// @loc modeling_ops.hydro:2502
+					// @loc modeling_ops.hydro:5641
 					a0 = mem64[stack + frame.l40]
 					a1 = mem64[stack + frame.l39]
 					invoke vm.free
 					t0 := r0
-					// @loc modeling_ops.hydro:2417
+					// @loc modeling_ops.hydro:5556
 					a0 = mem64[stack + frame.l10]
 					a1 = mem64[stack + frame.l9]
 					invoke vm.free
 					t0 := r0
-					// @loc modeling_ops.hydro:2409
+					// @loc modeling_ops.hydro:5548
 					a0 = mem64[stack + frame.l7]
 					a1 = mem64[stack + frame.l6]
 					invoke vm.free
 					t0 := r0
-					goto .L556
+					goto .L566
 				end
 			end
-			// @loc modeling_ops.hydro:2502
+			// @loc modeling_ops.hydro:5641
 			a0 = mem64[stack + frame.l40]
 			a1 = mem64[stack + frame.l39]
 			invoke vm.free
 			t0 := r0
-			// @loc modeling_ops.hydro:2417
+			// @loc modeling_ops.hydro:5556
 			a0 = mem64[stack + frame.l10]
 			a1 = mem64[stack + frame.l9]
 			invoke vm.free
 			t0 := r0
-			// @loc modeling_ops.hydro:2409
+			// @loc modeling_ops.hydro:5548
 			a0 = mem64[stack + frame.l7]
 			a1 = mem64[stack + frame.l6]
 			invoke vm.free
 			t0 := r0
-			goto .L555
-			.L556:
-			// @loc modeling_ops.hydro:2593
+			goto .L565
+			.L566:
+			// @loc modeling_ops.hydro:5732
 			t0 = mem64[stack + frame.l2]
 			r0 := t0
-			.L550:
+			.L560:
 		end
 		ret
 	end
@@ -30387,7 +35916,7 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-// @hydro-input kind=hydro path=modeling_ops.hydro ver=1.0.0 blake3=0aafbde306630a4d4ffad9b25a60a10e4896eab8f9e7192e24dfd9d9d756fe2d
+// @hydro-input kind=hydro path=modeling_ops.hydro ver=1.0.0 blake3=75944aeb5b75c36bc7363967d739e190934c021e606e02b2fe22e4b00ba631e6
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
 // @hydro-input kind=asm path=std/gfx/noise.asm ver=1.0.0 blake3=5b3e12eccbdfcd6e8e8648a1ade2e36df6f0729cf23e04453d610608152246e2
 // @hydro-input kind=asm path=std/math_f64.asm ver=1.0.0 blake3=7ba7e1bf3485eec78f467e8b45172b84264f8a0948fe7a03bac9b788eac79ace
