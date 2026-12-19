@@ -16,9 +16,14 @@ import "std/gfx/png.asm" as png
 import "std/os/vm.asm" as vm
 import "l6_io/io_util.asm" as iou
 
-GLB_MAX_TOKS        = 16384                 // 512 KiB token arena
-GLB_TOKS_BYTES      = 524288
+GLB_TOK_INIT_CAP    = 16384                 // Initial JSON token arena capacity (entries)
 GLB_MAX_JOINTS      = 256
+
+// glTF 2.0 alpha modes & default alpha cutoff (0.5f)
+GLB_ALPHA_OPAQUE    = 0
+GLB_ALPHA_MASK      = 1
+GLB_ALPHA_BLEND     = 2
+GLB_F32_HALF        = 0x3F000000
 
 // IEEE-754 f64 constants for IEC 61966-2-1 Linear -> sRGB & PBR packing
 F64_255             = 0x406FE00000000000    // 255.0
@@ -46,6 +51,51 @@ struct GlbNodeTable, layout=c
 end
 assert GlbNodeTable.SIZE == 96
 
+// Per-material metadata (32 bytes) stored in GlbMatTable.mats_ptr
+struct GlbMatMeta, layout=c
+	base_rgba8:       u32           // +0   packed sRGB RGBA8 baseColorFactor
+	roughness_u16:    u16           // +4   roughnessFactor unorm16
+	metallic_u16:     u16           // +6   metallicFactor unorm16
+	alpha_mode:       u8            // +8   GLB_ALPHA_*
+	double_sided:     u8            // +9   1 if doubleSided
+	base_tex_coord:   u8            // +10  baseColorTexture.texCoord (0..15)
+	norm_tex_coord:   u8            // +11  normalTexture.texCoord (0..15)
+	alpha_cutoff_f32: u32           // +12  IEEE-754 f32 bits (default 0.5f = 0x3F000000)
+	base_uri_off:     u32           // +16  byte offset into uri_buf; 0 if none
+	base_uri_len:     u32           // +20
+	norm_uri_off:     u32           // +24
+	norm_uri_len:     u32           // +28
+end
+assert GlbMatMeta.SIZE == 32
+assert GlbMatMeta.roughness_u16 == 4
+assert GlbMatMeta.metallic_u16 == 6
+assert GlbMatMeta.alpha_mode == 8
+assert GlbMatMeta.double_sided == 9
+assert GlbMatMeta.base_tex_coord == 10
+assert GlbMatMeta.norm_tex_coord == 11
+assert GlbMatMeta.alpha_cutoff_f32 == 12
+assert GlbMatMeta.base_uri_off == 16
+assert GlbMatMeta.base_uri_len == 20
+assert GlbMatMeta.norm_uri_off == 24
+assert GlbMatMeta.norm_uri_len == 28
+
+// Owned multi-material metadata table (48 bytes) in one mmap
+struct GlbMatTable, layout=c
+	count:    u32                   // +0   number of materials
+	_pad:     u32                   // +4
+	mats_ptr: u64                   // +8   *GlbMatMeta[count]
+	uri_buf:  u64                   // +16  contiguous NUL-separated UTF-8 image URIs
+	uri_len:  u64                   // +24  used bytes in uri_buf
+	map_base: u64                   // +32  single mmap base owned by table
+	map_len:  u64                   // +40  mmap length
+end
+assert GlbMatTable.SIZE == 48
+assert GlbMatTable.mats_ptr == 8
+assert GlbMatTable.uri_buf == 16
+assert GlbMatTable.uri_len == 24
+assert GlbMatTable.map_base == 32
+assert GlbMatTable.map_len == 40
+
 // ---- Contracts ----
 
 // Internal: _linear_to_srgb_u8(arg0=lin_f64_bits) -> ret0=u64(0..255)
@@ -66,12 +116,102 @@ contract _f64_to_unorm
 	stack_net 0
 end
 
+// Internal: _parse_base_color_factor(arg0=*JsonDoc, arg1=pbr_tok) -> ret0=RGBA8, ret1=found
+contract _parse_base_color_factor
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile, flags
+	stack_max 512
+	stack_net 0
+end
+
+// Internal: _parse_mr_factors(arg0=*JsonDoc, arg1=pbr_tok, arg2=*u64 packed) -> ret0=found
+contract _parse_mr_factors
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 512
+	stack_net 0
+end
+
+// Internal: _parse_mat_meta(arg0=*JsonDoc, arg1=mat_tok, arg2=*GlbMatMeta meta)
+contract _parse_mat_meta
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 768
+	stack_net 0
+end
+
+// Internal: _tex_ref_coord(arg0=*JsonDoc, arg1=tex_ref_tok) -> ret0=texCoord(0..15)
+contract _tex_ref_coord
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 384
+	stack_net 0
+end
+
+// Internal: _material_base_texcoord(arg0=*JsonDoc, arg1=mats_tok, arg2=mat_idx) -> ret0=texCoord(0..15)
+contract _material_base_texcoord
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 512
+	stack_net 0
+end
+
+// Internal: _texcoord_key(arg0=*u8 buf, arg1=n) -> ret0=buf (fills "TEXCOORD_<n>\\0")
+contract _texcoord_key
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 64
+	stack_net 0
+end
+
+// Internal: _tex_uri_tok(arg0=*JsonDoc, arg1=tex_ref_tok, arg2=textures_tok, arg3=images_tok) -> ret0=uri_tok|-1
+contract _tex_uri_tok
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 384
+	stack_net 0
+end
+
+// Internal: _uri_tok_weight(arg0=*JsonDoc, arg1=uri_tok) -> ret0=(raw_len+1) or 0
+contract _uri_tok_weight
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+
+// Internal: _build_mat_table(arg0=*JsonDoc, arg1=mats_tok, arg2=*GlbMatTable tbl) -> ret0=REGI_OK|err
+contract _build_mat_table
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 1024
+	stack_net 0
+end
+
+// Internal: _parse_json_arena(arg0=*u8 json, arg1=len, arg2=*JsonDoc doc) -> ret0=1 ok / 0 fail
+contract _parse_json_arena
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 1536
+	stack_net 0
+end
+
 // Internal: _parse_glb_material(arg0=*JsonDoc, arg1=mats_tok, arg2=mat_idx, arg3=*EditMesh)
 contract _parse_glb_material
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
 	clobbers  abi.volatile, flags
-	stack_max 512
+	stack_max 640
 	stack_net 0
 end
 
@@ -90,6 +230,24 @@ contract import_mesh
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
 	stack_max 3584
+	stack_net 0
+end
+
+// glb_import_mesh_ex(arg0=*u8 data, arg1=len, arg2=*EditMesh out_mesh, arg3=*GlbMatTable out_mats_or_0) -> ret0=REGI_OK|err
+contract import_mesh_ex
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 2304
+	stack_net 0
+end
+
+// glb_mat_table_free(arg0=*GlbMatTable tbl)
+contract mat_table_free
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 64
 	stack_net 0
 end
 
@@ -126,6 +284,7 @@ s_k_meshes:        byte "meshes", 0
 s_k_primitives:    byte "primitives", 0
 s_k_attributes:    byte "attributes", 0
 s_k_position:      byte "POSITION", 0
+s_k_texcoord:      byte "TEXCOORD_", 0
 s_k_texcoord0:     byte "TEXCOORD_0", 0
 s_k_joints0:       byte "JOINTS_0", 0
 s_k_weights0:      byte "WEIGHTS_0", 0
@@ -153,6 +312,20 @@ s_k_pbr:           byte "pbrMetallicRoughness", 0
 s_k_baseColor:     byte "baseColorFactor", 0
 s_k_metallic:      byte "metallicFactor", 0
 s_k_roughness:     byte "roughnessFactor", 0
+s_k_textures:      byte "textures", 0
+s_k_images:        byte "images", 0
+s_k_index:         byte "index", 0
+s_k_source:        byte "source", 0
+s_k_uri:           byte "uri", 0
+s_k_baseColorTex:  byte "baseColorTexture", 0
+s_k_normalTexture: byte "normalTexture", 0
+s_k_texCoord:      byte "texCoord", 0
+s_k_alphaMode:     byte "alphaMode", 0
+s_k_alphaCutoff:   byte "alphaCutoff", 0
+s_k_doubleSided:   byte "doubleSided", 0
+s_v_opaque:        byte "OPAQUE", 0
+s_v_mask:          byte "MASK", 0
+s_v_blend:         byte "BLEND", 0
 
 end
 
@@ -244,178 +417,993 @@ _linear_to_srgb_u8:
 		ret
 	end
 
+// _parse_base_color_factor(arg0=*JsonDoc, arg1=pbr_tok) -> ret0=RGBA8, ret1=found
+align 4
+_parse_base_color_factor:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(c0: u64, c1: u64, c2: u64, c3: u64, rgba: u64, found: u64), align 16
+			let docp @ abi.s0, pbr_t @ abi.s1, bcf_t @ abi.s2
+			docp = a0
+			pbr_t = a1
+			t0 = 0
+			mem64[stack + frame.found] = t0
+			mem64[stack + frame.rgba] = t0
+
+			a0 = docp
+			a1 = pbr_t
+			addr @a2, s_k_baseColor
+			invoke js.object_get
+			if r0 >=s 0 then
+				bcf_t = r0
+				movi @t0, fm.F64_ONE
+				mem64[stack + frame.c0] = t0
+				mem64[stack + frame.c1] = t0
+				mem64[stack + frame.c2] = t0
+				mem64[stack + frame.c3] = t0
+
+				a0 = docp
+				a1 = bcf_t
+				a2 = 0
+				invoke js.array_get
+				if r0 >=s 0 then
+					a1 = r0
+					a0 = docp
+					invoke js.as_f64_bits
+					if r1 ~= 0 then
+						mem64[stack + frame.c0] = r0
+					end
+				end
+				a0 = docp
+				a1 = bcf_t
+				a2 = 1
+				invoke js.array_get
+				if r0 >=s 0 then
+					a1 = r0
+					a0 = docp
+					invoke js.as_f64_bits
+					if r1 ~= 0 then
+						mem64[stack + frame.c1] = r0
+					end
+				end
+				a0 = docp
+				a1 = bcf_t
+				a2 = 2
+				invoke js.array_get
+				if r0 >=s 0 then
+					a1 = r0
+					a0 = docp
+					invoke js.as_f64_bits
+					if r1 ~= 0 then
+						mem64[stack + frame.c2] = r0
+					end
+				end
+				a0 = docp
+				a1 = bcf_t
+				a2 = 3
+				invoke js.array_get
+				if r0 >=s 0 then
+					a1 = r0
+					a0 = docp
+					invoke js.as_f64_bits
+					if r1 ~= 0 then
+						mem64[stack + frame.c3] = r0
+					end
+				end
+
+				a0 = mem64[stack + frame.c0]
+				invoke _linear_to_srgb_u8
+				mem64[stack + frame.rgba] = r0
+
+				a0 = mem64[stack + frame.c1]
+				invoke _linear_to_srgb_u8
+				t0 = r0
+				t0 <<= 8
+				t1 = mem64[stack + frame.rgba]
+				t1 |= t0
+				mem64[stack + frame.rgba] = t1
+
+				a0 = mem64[stack + frame.c2]
+				invoke _linear_to_srgb_u8
+				t0 = r0
+				t0 <<= 16
+				t1 = mem64[stack + frame.rgba]
+				t1 |= t0
+				mem64[stack + frame.rgba] = t1
+
+				a0 = mem64[stack + frame.c3]
+				movi @a1, F64_255
+				a2 = 255
+				invoke _f64_to_unorm
+				t0 = r0
+				t0 <<= 24
+				t1 = mem64[stack + frame.rgba]
+				t1 |= t0
+				mem64[stack + frame.rgba] = t1
+				t0 = 1
+				mem64[stack + frame.found] = t0
+			end
+			t0 = mem64[stack + frame.found]
+			r1 = t0
+			if t0 ~= 0 then
+				r0 = mem64[stack + frame.rgba]
+			else
+				r0 = 0
+			end
+		end
+		ret
+	end
+
+// _parse_mr_factors(arg0=*JsonDoc, arg1=pbr_tok, arg2=*u64 packed) -> ret0=found (low=metallic, high=roughness)
+align 4
+_parse_mr_factors:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(mf: u64, rf: u64, got: u64, packed: u64), align 16
+			let docp @ abi.s0, pbr_t @ abi.s1, outp @ abi.s2
+			docp = a0
+			pbr_t = a1
+			outp = a2
+			movi @t0, fm.F64_ONE
+			mem64[stack + frame.mf] = t0
+			mem64[stack + frame.rf] = t0
+			t0 = 0
+			mem64[stack + frame.got] = t0
+
+			a0 = docp
+			a1 = pbr_t
+			addr @a2, s_k_metallic
+			invoke js.object_get
+			if r0 >=s 0 then
+				a1 = r0
+				a0 = docp
+				invoke js.as_f64_bits
+				if r1 ~= 0 then
+					mem64[stack + frame.mf] = r0
+					t0 = 1
+					mem64[stack + frame.got] = t0
+				end
+			end
+
+			a0 = docp
+			a1 = pbr_t
+			addr @a2, s_k_roughness
+			invoke js.object_get
+			if r0 >=s 0 then
+				a1 = r0
+				a0 = docp
+				invoke js.as_f64_bits
+				if r1 ~= 0 then
+					mem64[stack + frame.rf] = r0
+					t0 = 1
+					mem64[stack + frame.got] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.got]
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.mf]
+				movi @a1, F64_65535
+				movi @a2, 65535
+				invoke _f64_to_unorm
+				t0 = r0
+				mem64[stack + frame.packed] = t0
+
+				a0 = mem64[stack + frame.rf]
+				movi @a1, F64_65535
+				movi @a2, 65535
+				invoke _f64_to_unorm
+				t1 = r0
+				t1 <<= 16
+				t0 = mem64[stack + frame.packed]
+				t0 |= t1
+				mem64[stack + frame.packed] = t0
+				if outp ~= 0 then
+					mem64[outp] = t0
+				end
+			end
+			r0 = mem64[stack + frame.got]
+		end
+		ret
+	end
+
 // _parse_glb_material(arg0=*JsonDoc, arg1=mats_tok, arg2=mat_idx, arg3=*EditMesh)
 align 4
 _parse_glb_material:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0, t1 @ abi.t1
+		let t0 @ abi.t0
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(c0: u64, c1: u64, c2: u64, c3: u64, mf: u64, rf: u64, got_mr: u64, rgba: u64), align 16
-			let docp @ abi.s0, mp @ abi.s1, pbr_t @ abi.s2, bcf_t @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(packed: u64), align 16
+			let docp @ abi.s0, mp @ abi.s1, mat_t @ abi.s2, pbr_t @ abi.s3
 			docp = a0
 			mp = a3
 
 			// mat_tok = materials[mat_idx]
+			a0 = docp
 			invoke js.array_get
 			if r0 >=s 0 then
-				a1 = r0
+				mat_t = r0
 				a0 = docp
+				a1 = mat_t
 				addr @a2, s_k_pbr
 				invoke js.object_get
-				pbr_t = r0
-				if pbr_t >=s 0 then
+				if r0 >=s 0 then
+					pbr_t = r0
 					// 1. baseColorFactor -> linear [r,g,b,a] -> sRGB RGBA8 in EditMesh.mat_rgba
 					a0 = docp
 					a1 = pbr_t
-					addr @a2, s_k_baseColor
-					invoke js.object_get
-					bcf_t = r0
-					if bcf_t >=s 0 then
-						movi @t0, fm.F64_ONE
-						mem64[stack + frame.c0] = t0
-						mem64[stack + frame.c1] = t0
-						mem64[stack + frame.c2] = t0
-						mem64[stack + frame.c3] = t0
-
-						a0 = docp
-						a1 = bcf_t
-						a2 = 0
-						invoke js.array_get
-						if r0 >=s 0 then
-							a1 = r0
-							a0 = docp
-							invoke js.as_f64_bits
-							if r1 ~= 0 then
-								mem64[stack + frame.c0] = r0
-							end
-						end
-						a0 = docp
-						a1 = bcf_t
-						a2 = 1
-						invoke js.array_get
-						if r0 >=s 0 then
-							a1 = r0
-							a0 = docp
-							invoke js.as_f64_bits
-							if r1 ~= 0 then
-								mem64[stack + frame.c1] = r0
-							end
-						end
-						a0 = docp
-						a1 = bcf_t
-						a2 = 2
-						invoke js.array_get
-						if r0 >=s 0 then
-							a1 = r0
-							a0 = docp
-							invoke js.as_f64_bits
-							if r1 ~= 0 then
-								mem64[stack + frame.c2] = r0
-							end
-						end
-						a0 = docp
-						a1 = bcf_t
-						a2 = 3
-						invoke js.array_get
-						if r0 >=s 0 then
-							a1 = r0
-							a0 = docp
-							invoke js.as_f64_bits
-							if r1 ~= 0 then
-								mem64[stack + frame.c3] = r0
-							end
-						end
-
-						a0 = mem64[stack + frame.c0]
-						invoke _linear_to_srgb_u8
-						mem64[stack + frame.rgba] = r0
-
-						a0 = mem64[stack + frame.c1]
-						invoke _linear_to_srgb_u8
+					invoke _parse_base_color_factor
+					if r1 ~= 0 then
 						t0 = r0
-						t0 <<= 8
-						t1 = mem64[stack + frame.rgba]
-						t1 |= t0
-						mem64[stack + frame.rgba] = t1
-
-						a0 = mem64[stack + frame.c2]
-						invoke _linear_to_srgb_u8
-						t0 = r0
-						t0 <<= 16
-						t1 = mem64[stack + frame.rgba]
-						t1 |= t0
-						mem64[stack + frame.rgba] = t1
-
-						a0 = mem64[stack + frame.c3]
-						movi @a1, F64_255
-						a2 = 255
-						invoke _f64_to_unorm
-						t0 = r0
-						t0 <<= 24
-						t1 = mem64[stack + frame.rgba]
-						t1 |= t0
-						mem32[mp + abi0.EditMesh.mat_rgba] = t1:32
+						mem32[mp + abi0.EditMesh.mat_rgba] = t0:32
 					end
-
 					// 2. metallicFactor & roughnessFactor -> packed u16[2] in EditMesh.mat_mr
-					movi @t0, fm.F64_ONE
-					mem64[stack + frame.mf] = t0
-					mem64[stack + frame.rf] = t0
-					t0 = 0
-					mem64[stack + frame.got_mr] = t0
-
 					a0 = docp
 					a1 = pbr_t
-					addr @a2, s_k_metallic
-					invoke js.object_get
-					if r0 >=s 0 then
-						a1 = r0
-						a0 = docp
-						invoke js.as_f64_bits
-						if r1 ~= 0 then
-							mem64[stack + frame.mf] = r0
-							t0 = 1
-							mem64[stack + frame.got_mr] = t0
-						end
-					end
-
-					a0 = docp
-					a1 = pbr_t
-					addr @a2, s_k_roughness
-					invoke js.object_get
-					if r0 >=s 0 then
-						a1 = r0
-						a0 = docp
-						invoke js.as_f64_bits
-						if r1 ~= 0 then
-							mem64[stack + frame.rf] = r0
-							t0 = 1
-							mem64[stack + frame.got_mr] = t0
-						end
-					end
-
-					t0 = mem64[stack + frame.got_mr]
-					if t0 ~= 0 then
-						a0 = mem64[stack + frame.mf]
-						movi @a1, F64_65535
-						movi @a2, 65535
-						invoke _f64_to_unorm
-						mem64[stack + frame.rgba] = r0
-
-						a0 = mem64[stack + frame.rf]
-						movi @a1, F64_65535
-						movi @a2, 65535
-						invoke _f64_to_unorm
-						t0 = r0
-						t0 <<= 16
-						t1 = mem64[stack + frame.rgba]
-						t1 |= t0
-						mem32[mp + abi0.EditMesh.mat_mr] = t1:32
+					addr_stack @a2, frame.packed
+					invoke _parse_mr_factors
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.packed]
+						mem32[mp + abi0.EditMesh.mat_mr] = t0:32
 					end
 				end
 			end
+		end
+		ret
+	end
+
+// _tex_ref_coord(arg0=*JsonDoc, arg1=tex_ref_tok) -> ret0=texCoord(0..15)
+align 4
+_tex_ref_coord:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			let docp @ abi.s0, res @ abi.s1, tex_t @ abi.s2
+			docp = a0
+			tex_t = a1
+			res = 0
+			if tex_t >=s 0 then
+				a0 = docp
+				a1 = tex_t
+				addr @a2, s_k_texCoord
+				invoke js.object_get
+				if r0 >=s 0 then
+					a1 = r0
+					a0 = docp
+					invoke js.as_u32
+					if r0 ~= 0 then
+						if r1 <=u 15 then
+							res = r1
+						end
+					end
+				end
+			end
+			r0 = res
+		end
+		ret
+	end
+
+// _material_base_texcoord(arg0=*JsonDoc, arg1=mats_tok, arg2=mat_idx) -> ret0=texCoord(0..15)
+align 4
+_material_base_texcoord:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			let docp @ abi.s0, res @ abi.s1, mat_p @ abi.s2, mat_idx @ abi.s3
+			docp = a0
+			res = 0
+			mat_idx = a2
+			if a1 >=s 0 then
+				a0 = docp
+				a2 = mat_idx
+				invoke js.array_get
+				if r0 >=s 0 then
+					mat_p = r0
+					a0 = docp
+					a1 = mat_p
+					addr @a2, s_k_pbr
+					invoke js.object_get
+					if r0 >=s 0 then
+						mat_p = r0
+						a0 = docp
+						a1 = mat_p
+						addr @a2, s_k_baseColorTex
+						invoke js.object_get
+						if r0 >=s 0 then
+							a1 = r0
+							a0 = docp
+							invoke _tex_ref_coord
+							res = r0
+						end
+					end
+				end
+			end
+			r0 = res
+		end
+		ret
+	end
+
+// _texcoord_key(arg0=*u8 buf, arg1=n) -> ret0=buf ("TEXCOORD_<n>\0")
+align 4
+_texcoord_key:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			let buf @ abi.s0, num @ abi.s1
+			buf = a0
+			num = a1
+			if num >u 15 then
+				num = 0
+			end
+			a0 = buf
+			addr @a1, s_k_texcoord
+			a2 = 9
+			invoke mem.copy
+			if num <u 10 then
+				t0 = num
+				t0 += 0x30
+				mem8[buf + 9] = t0
+				t0 = 0
+				mem8[buf + 10] = t0
+			else
+				t0 = 0x31
+				mem8[buf + 9] = t0
+				t0 = num
+				t0 -= 10
+				t0 += 0x30
+				mem8[buf + 10] = t0
+				t0 = 0
+				mem8[buf + 11] = t0
+			end
+			r0 = buf
+		end
+		ret
+	end
+
+// _tex_uri_tok(arg0=*JsonDoc, arg1=tex_ref_tok, arg2=textures_tok, arg3=images_tok) -> ret0=uri_tok|-1
+align 4
+_tex_uri_tok:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			let docp @ abi.s0, tex_t @ abi.s1, texs @ abi.s2, imgs @ abi.s3
+			docp = a0
+			tex_t = a1
+			texs = a2
+			imgs = a3
+			r0 = -1
+			if tex_t >=s 0 then
+				if texs >=s 0 then
+					if imgs >=s 0 then
+						a0 = docp
+						a1 = tex_t
+						addr @a2, s_k_index
+						invoke js.object_get
+						if r0 >=s 0 then
+							a1 = r0
+							a0 = docp
+							invoke js.as_u32
+							if r0 ~= 0 then
+								a2 := r1
+								a0 = docp
+								a1 = texs
+								invoke js.array_get
+								if r0 >=s 0 then
+									a1 = r0
+									a0 = docp
+									addr @a2, s_k_source
+									invoke js.object_get
+									if r0 >=s 0 then
+										a1 = r0
+										a0 = docp
+										invoke js.as_u32
+										if r0 ~= 0 then
+											a2 := r1
+											a0 = docp
+											a1 = imgs
+											invoke js.array_get
+											if r0 >=s 0 then
+												a1 = r0
+												a0 = docp
+												addr @a2, s_k_uri
+												invoke js.object_get
+											else
+												r0 = -1
+											end
+										else
+											r0 = -1
+										end
+									else
+										r0 = -1
+									end
+								else
+									r0 = -1
+								end
+							else
+								r0 = -1
+							end
+						else
+							r0 = -1
+						end
+					end
+				end
+			end
+		end
+		ret
+	end
+
+// _uri_tok_weight(arg0=*JsonDoc, arg1=uri_tok) -> ret0=(raw_len+1) or 0
+align 4
+_uri_tok_weight:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		a4 = 0
+		if a1 >=s 0 then
+			t0 = mem32[a0 + js.JsonDoc.count]
+			if a1 <u t0 then
+				t0 = a1
+				t1 = js.JsonToken.SIZE
+				t0 *= t1
+				t1 = mem64[a0 + js.JsonDoc.tokens]
+				t0 += t1
+				t1 = mem8[t0 + js.JsonToken.kind]
+				a2 = js.JSON_STRING
+				if t1 == a2 then
+					a2 = mem32[t0 + js.JsonToken.start]
+					a3 = mem32[t0 + js.JsonToken.end_off]
+					if a3 >=u a2 then
+						a3 -= a2
+						a3 += 1
+						a4 = a3
+					end
+				end
+			end
+		end
+		r0 = a4
+	end
+	ret
+
+// _parse_mat_meta(arg0=*JsonDoc, arg1=mat_tok, arg2=*GlbMatMeta meta)
+align 4
+_parse_mat_meta:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(packed: u64), align 16
+			let docp @ abi.s0, meta @ abi.s1, mat_t @ abi.s2, pbr_t @ abi.s3, tok_l @ abi.s4
+			docp = a0
+			mat_t = a1
+			meta = a2
+
+			a0 = meta
+			a1 = GlbMatMeta.SIZE
+			invoke mem.zero
+			movi @t0, 0xFFFFFFFF
+			mem32[meta + GlbMatMeta.base_rgba8] = t0:32
+			movi @t0, 0xFFFF
+			mem16[meta + GlbMatMeta.roughness_u16] = t0
+			mem16[meta + GlbMatMeta.metallic_u16] = t0
+			movi @t0, GLB_F32_HALF
+			mem32[meta + GlbMatMeta.alpha_cutoff_f32] = t0:32
+
+			// pbrMetallicRoughness -> baseColorFactor, metallic/roughness, baseColorTexture.texCoord
+			a0 = docp
+			a1 = mat_t
+			addr @a2, s_k_pbr
+			invoke js.object_get
+			if r0 >=s 0 then
+				pbr_t = r0
+				a0 = docp
+				a1 = pbr_t
+				invoke _parse_base_color_factor
+				if r1 ~= 0 then
+					t0 = r0
+					mem32[meta + GlbMatMeta.base_rgba8] = t0:32
+				end
+				a0 = docp
+				a1 = pbr_t
+				addr_stack @a2, frame.packed
+				invoke _parse_mr_factors
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.packed]
+					t1 = t0
+					t1 &= 0xFFFF
+					mem16[meta + GlbMatMeta.metallic_u16] = t1
+					t1 = t0
+					t1 >>= 16
+					t1 &= 0xFFFF
+					mem16[meta + GlbMatMeta.roughness_u16] = t1
+				end
+				a0 = docp
+				a1 = pbr_t
+				addr @a2, s_k_baseColorTex
+				invoke js.object_get
+				if r0 >=s 0 then
+					a1 = r0
+					a0 = docp
+					invoke _tex_ref_coord
+					mem8[meta + GlbMatMeta.base_tex_coord] = r0
+				end
+			end
+
+			// normalTexture.texCoord
+			a0 = docp
+			a1 = mat_t
+			addr @a2, s_k_normalTexture
+			invoke js.object_get
+			if r0 >=s 0 then
+				a1 = r0
+				a0 = docp
+				invoke _tex_ref_coord
+				mem8[meta + GlbMatMeta.norm_tex_coord] = r0
+			end
+
+			// alphaMode ("OPAQUE" | "MASK" | "BLEND")
+			a0 = docp
+			a1 = mat_t
+			addr @a2, s_k_alphaMode
+			invoke js.object_get
+			if r0 >=s 0 then
+				tok_l = r0
+				a0 = docp
+				a1 = tok_l
+				addr @a2, s_v_opaque
+				invoke js.token_equals
+				if r0 ~= 0 then
+					t0 = GLB_ALPHA_OPAQUE
+					mem8[meta + GlbMatMeta.alpha_mode] = t0
+				else
+					a0 = docp
+					a1 = tok_l
+					addr @a2, s_v_mask
+					invoke js.token_equals
+					if r0 ~= 0 then
+						t0 = GLB_ALPHA_MASK
+						mem8[meta + GlbMatMeta.alpha_mode] = t0
+					else
+						a0 = docp
+						a1 = tok_l
+						addr @a2, s_v_blend
+						invoke js.token_equals
+						if r0 ~= 0 then
+							t0 = GLB_ALPHA_BLEND
+							mem8[meta + GlbMatMeta.alpha_mode] = t0
+						end
+					end
+				end
+			end
+
+			// alphaCutoff (f32 bits)
+			a0 = docp
+			a1 = mat_t
+			addr @a2, s_k_alphaCutoff
+			invoke js.object_get
+			if r0 >=s 0 then
+				a1 = r0
+				a0 = docp
+				invoke js.as_f32_bits
+				if r1 ~= 0 then
+					t0 = r0
+					mem32[meta + GlbMatMeta.alpha_cutoff_f32] = t0:32
+				end
+			end
+
+			// doubleSided
+			a0 = docp
+			a1 = mat_t
+			addr @a2, s_k_doubleSided
+			invoke js.object_get
+			if r0 >=s 0 then
+				a1 = r0
+				a0 = docp
+				invoke js.as_bool
+				if r0 ~= 0 then
+					if r1 ~= 0 then
+						t0 = 1
+						mem8[meta + GlbMatMeta.double_sided] = t0
+					end
+				end
+			end
+		end
+		ret
+	end
+
+// _build_mat_table(arg0=*JsonDoc, arg1=mats_tok, arg2=*GlbMatTable tbl) -> ret0=REGI_OK|err
+align 4
+_build_mat_table:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(M: u64, upper: u64, mat_bytes: u64, map_sz: u64, map_base: u64, mat_tok: i64, idx: u64, uri_cur: u64, meta_p: u64, pbr_t: i64, tex_ref: i64, uri_tok: i64, err: i64), align 16
+			let docp @ abi.s0, tbl @ abi.s1, texs @ abi.s2, imgs @ abi.s3, mats_t @ abi.s4
+			docp = a0
+			mats_t = a1
+			tbl = a2
+			texs = -1
+			imgs = -1
+			t0 = 0
+			mem64[stack + frame.M] = t0
+			mem64[stack + frame.upper] = t0
+			mem64[stack + frame.mat_bytes] = t0
+			mem64[stack + frame.map_sz] = t0
+			mem64[stack + frame.map_base] = t0
+			mem64[stack + frame.mat_tok] = t0
+			mem64[stack + frame.idx] = t0
+			mem64[stack + frame.uri_cur] = t0
+			mem64[stack + frame.meta_p] = t0
+			mem64[stack + frame.pbr_t] = t0
+			mem64[stack + frame.tex_ref] = t0
+			mem64[stack + frame.uri_tok] = t0
+			mem64[stack + frame.err] = t0
+
+			if tbl ~= 0 then
+				a0 = tbl
+				a1 = GlbMatTable.SIZE
+				invoke mem.zero
+			end
+			if docp == 0 then
+				t0 = abi0.REGI_ERR_INVAL
+				mem64[stack + frame.err] = t0
+			end
+			if tbl == 0 then
+				t0 = abi0.REGI_ERR_INVAL
+				mem64[stack + frame.err] = t0
+			end
+			if mats_t <s 0 then
+				t0 = abi0.REGI_ERR_INVAL
+				mem64[stack + frame.err] = t0
+			end
+
+			t0 = mem64[stack + frame.err]
+			if t0 == 0 then
+				// Count materials from JsonToken[mats_tok].size
+				t0 = mats_t
+				t1 = js.JsonToken.SIZE
+				t0 *= t1
+				t1 = mem64[docp + js.JsonDoc.tokens]
+				t0 += t1
+				t1 = mem8[t0 + js.JsonToken.kind]
+				a3 = js.JSON_ARRAY
+				if t1 == a3 then
+					t0 = mem32[t0 + js.JsonToken.size]
+					mem64[stack + frame.M] = t0
+				else
+					t0 = abi0.REGI_ERR_INVAL
+					mem64[stack + frame.err] = t0
+				end
+			end
+
+			t0 = mem64[stack + frame.err]
+			if t0 == 0 then
+				t0 = mem64[stack + frame.M]
+				if t0 >u 0 then
+					a0 = docp
+					a1 = 0
+					addr @a2, s_k_textures
+					invoke js.object_get
+					texs = r0
+					a0 = docp
+					a1 = 0
+					addr @a2, s_k_images
+					invoke js.object_get
+					imgs = r0
+
+					// Pass 1: measure upper bound of URI bytes (raw string lengths + NULs + sentinel)
+					t0 = 1
+					mem64[stack + frame.upper] = t0
+					a0 = docp
+					a1 = mats_t
+					invoke js.first_child
+					mem64[stack + frame.mat_tok] = r0
+					t0 = 0
+					mem64[stack + frame.idx] = t0
+					t1 = mem64[stack + frame.M]
+					while t0 <u t1 do
+						t0 = mem64[stack + frame.mat_tok]
+						if t0 <s 0 then
+							break
+						end
+						// Base color texture URI
+						a0 = docp
+						a1 = mem64[stack + frame.mat_tok]
+						addr @a2, s_k_pbr
+						invoke js.object_get
+						mem64[stack + frame.pbr_t] = r0
+						t0 = mem64[stack + frame.pbr_t]
+						if t0 >=s 0 then
+							a0 = docp
+							a1 = t0
+							addr @a2, s_k_baseColorTex
+							invoke js.object_get
+							if r0 >=s 0 then
+								a1 = r0
+								a0 = docp
+								a2 = texs
+								a3 = imgs
+								invoke _tex_uri_tok
+								mem64[stack + frame.uri_tok] = r0
+								t0 = mem64[stack + frame.uri_tok]
+								if t0 >=s 0 then
+									a0 = docp
+									a1 = t0
+									invoke _uri_tok_weight
+									t1 = mem64[stack + frame.upper]
+									t0 = t1
+									t0 += r0
+									if t0 <u t1 then
+										t0 = abi0.REGI_ERR_CAP
+										mem64[stack + frame.err] = t0
+										break
+									end
+									movi @t1, 0xFFFFFFFF
+									if t0 >u t1 then
+										t0 = abi0.REGI_ERR_CAP
+										mem64[stack + frame.err] = t0
+										break
+									end
+									mem64[stack + frame.upper] = t0
+								end
+							end
+						end
+						// Normal texture URI
+						a0 = docp
+						a1 = mem64[stack + frame.mat_tok]
+						addr @a2, s_k_normalTexture
+						invoke js.object_get
+						if r0 >=s 0 then
+							a1 = r0
+							a0 = docp
+							a2 = texs
+							a3 = imgs
+							invoke _tex_uri_tok
+							mem64[stack + frame.uri_tok] = r0
+							t0 = mem64[stack + frame.uri_tok]
+							if t0 >=s 0 then
+								a0 = docp
+								a1 = t0
+								invoke _uri_tok_weight
+								t1 = mem64[stack + frame.upper]
+								t0 = t1
+								t0 += r0
+								if t0 <u t1 then
+									t0 = abi0.REGI_ERR_CAP
+									mem64[stack + frame.err] = t0
+									break
+								end
+								movi @t1, 0xFFFFFFFF
+								if t0 >u t1 then
+									t0 = abi0.REGI_ERR_CAP
+									mem64[stack + frame.err] = t0
+									break
+								end
+								mem64[stack + frame.upper] = t0
+							end
+						end
+						a0 = docp
+						a1 = mem64[stack + frame.mat_tok]
+						invoke js.next
+						mem64[stack + frame.mat_tok] = r0
+						t0 = mem64[stack + frame.idx]
+						t0 += 1
+						mem64[stack + frame.idx] = t0
+						t1 = mem64[stack + frame.M]
+					end
+
+					t0 = mem64[stack + frame.err]
+					if t0 == 0 then
+						// Layout: align16(M * 32) + uri_upper bytes, page-aligned single mmap
+						t0 = mem64[stack + frame.M]
+						t0 <<= 5
+						t0 += 15
+						movi @t1, 0xFFFFFFFFFFFFFFF0
+						t0 &= t1
+						mem64[stack + frame.mat_bytes] = t0
+						t1 = mem64[stack + frame.upper]
+						a0 = t0
+						a0 += t1
+						if a0 <u t0 then
+							t0 = abi0.REGI_ERR_CAP
+							mem64[stack + frame.err] = t0
+						else
+							a0 += 4095
+							movi @t1, 0xFFFFFFFFFFFFF000
+							a0 &= t1
+							if a0 == 0 then
+								t0 = abi0.REGI_ERR_CAP
+								mem64[stack + frame.err] = t0
+							else
+								mem64[stack + frame.map_sz] = a0
+								invoke vm.alloc_rw
+								if r0 == 0 then
+									t0 = abi0.REGI_ERR_OOM
+									mem64[stack + frame.err] = t0
+								else
+									mem64[stack + frame.map_base] = r0
+
+									// Initialize GlbMatTable header
+									t0 = mem64[stack + frame.M]
+									mem32[tbl + GlbMatTable.count] = t0:32
+									t0 = r0
+									mem64[tbl + GlbMatTable.mats_ptr] = t0
+									t1 = mem64[stack + frame.mat_bytes]
+									t0 += t1
+									mem64[tbl + GlbMatTable.uri_buf] = t0
+									t0 = 0
+									mem64[tbl + GlbMatTable.uri_len] = t0
+									t0 = mem64[stack + frame.map_base]
+									mem64[tbl + GlbMatTable.map_base] = t0
+									t0 = mem64[stack + frame.map_sz]
+									mem64[tbl + GlbMatTable.map_len] = t0
+
+									// Pass 2: parse all M materials and unescape URIs into uri_buf (offset 0 is NUL sentinel)
+									t0 = 1
+									mem64[stack + frame.uri_cur] = t0
+									a0 = docp
+									a1 = mats_t
+									invoke js.first_child
+									mem64[stack + frame.mat_tok] = r0
+									t0 = 0
+									mem64[stack + frame.idx] = t0
+									t1 = mem64[stack + frame.M]
+									while t0 <u t1 do
+										t0 = mem64[stack + frame.mat_tok]
+										if t0 <s 0 then
+											break
+										end
+										t0 = mem64[stack + frame.idx]
+										t0 <<= 5
+										t1 = mem64[tbl + GlbMatTable.mats_ptr]
+										t0 += t1
+										mem64[stack + frame.meta_p] = t0
+										a0 = docp
+										a1 = mem64[stack + frame.mat_tok]
+										a2 = t0
+										invoke _parse_mat_meta
+
+										// Base color texture URI
+										a0 = docp
+										a1 = mem64[stack + frame.mat_tok]
+										addr @a2, s_k_pbr
+										invoke js.object_get
+										mem64[stack + frame.pbr_t] = r0
+										t0 = mem64[stack + frame.pbr_t]
+										if t0 >=s 0 then
+											a0 = docp
+											a1 = t0
+											addr @a2, s_k_baseColorTex
+											invoke js.object_get
+											mem64[stack + frame.tex_ref] = r0
+											t0 = mem64[stack + frame.tex_ref]
+											if t0 >=s 0 then
+												a1 = t0
+												a0 = docp
+												a2 = texs
+												a3 = imgs
+												invoke _tex_uri_tok
+												mem64[stack + frame.uri_tok] = r0
+												t0 = mem64[stack + frame.uri_tok]
+												if t0 >=s 0 then
+													a3 = mem64[stack + frame.map_sz]
+													t0 = mem64[stack + frame.mat_bytes]
+													a3 -= t0
+													t0 = mem64[stack + frame.uri_cur]
+													a3 -= t0
+													if a3 >u 0 then
+														a3 -= 1
+														a2 = mem64[tbl + GlbMatTable.uri_buf]
+														a2 += t0
+														a1 = mem64[stack + frame.uri_tok]
+														a0 = docp
+														invoke js.unescape
+														if r0 >=s 0 then
+															t1 = mem64[stack + frame.uri_cur]
+															a1 = mem64[stack + frame.meta_p]
+															mem32[a1 + GlbMatMeta.base_uri_off] = t1:32
+															mem32[a1 + GlbMatMeta.base_uri_len] = r0:32
+															a2 = mem64[tbl + GlbMatTable.uri_buf]
+															a2 += t1
+															t0 = 0
+															mem8[a2 + r0] = t0
+															t1 += r0
+															t1 += 1
+															mem64[stack + frame.uri_cur] = t1
+														end
+													end
+												end
+											end
+										end
+
+										// Normal texture URI
+										a0 = docp
+										a1 = mem64[stack + frame.mat_tok]
+										addr @a2, s_k_normalTexture
+										invoke js.object_get
+										mem64[stack + frame.tex_ref] = r0
+										t0 = mem64[stack + frame.tex_ref]
+										if t0 >=s 0 then
+											a1 = t0
+											a0 = docp
+											a2 = texs
+											a3 = imgs
+											invoke _tex_uri_tok
+											mem64[stack + frame.uri_tok] = r0
+											t0 = mem64[stack + frame.uri_tok]
+											if t0 >=s 0 then
+												a3 = mem64[stack + frame.map_sz]
+												t0 = mem64[stack + frame.mat_bytes]
+												a3 -= t0
+												t0 = mem64[stack + frame.uri_cur]
+												a3 -= t0
+												if a3 >u 0 then
+													a3 -= 1
+													a2 = mem64[tbl + GlbMatTable.uri_buf]
+													a2 += t0
+													a1 = mem64[stack + frame.uri_tok]
+													a0 = docp
+													invoke js.unescape
+													if r0 >=s 0 then
+														t1 = mem64[stack + frame.uri_cur]
+														a1 = mem64[stack + frame.meta_p]
+														mem32[a1 + GlbMatMeta.norm_uri_off] = t1:32
+														mem32[a1 + GlbMatMeta.norm_uri_len] = r0:32
+														a2 = mem64[tbl + GlbMatTable.uri_buf]
+														a2 += t1
+														t0 = 0
+														mem8[a2 + r0] = t0
+														t1 += r0
+														t1 += 1
+														mem64[stack + frame.uri_cur] = t1
+													end
+												end
+											end
+										end
+
+										a0 = docp
+										a1 = mem64[stack + frame.mat_tok]
+										invoke js.next
+										mem64[stack + frame.mat_tok] = r0
+										t0 = mem64[stack + frame.idx]
+										t0 += 1
+										mem64[stack + frame.idx] = t0
+										t1 = mem64[stack + frame.M]
+									end
+									t0 = mem64[stack + frame.uri_cur]
+									mem64[tbl + GlbMatTable.uri_len] = t0
+								end
+							end
+						end
+					end
+				end
+			end
+			r0 = mem64[stack + frame.err]
 		end
 		ret
 	end
@@ -991,19 +1979,113 @@ _build_node_table:
 		ret
 	end
 
+// _parse_json_arena(arg0=*u8 json, arg1=len, arg2=*JsonDoc doc) -> ret0=1 ok / 0 fail
+// Dynamically doubles the token arena on capacity exhaustion; frees failed arenas before retry.
+align 4
+_parse_json_arena:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(bytes: u64, p: u64, ok: u64), align 16
+			let src @ abi.s0, jlen @ abi.s1, docp @ abi.s2, cap @ abi.s3
+			src = a0
+			jlen = a1
+			docp = a2
+			movi @t0, GLB_TOK_INIT_CAP
+			cap = t0
+			t0 = 0
+			mem64[stack + frame.bytes] = t0
+			mem64[stack + frame.p] = t0
+			mem64[stack + frame.ok] = t0
+
+			t0 = 1
+			while t0 ~= 0 do
+				t0 = cap
+				t1 = js.JsonToken.SIZE
+				t0 *= t1
+				t0 += 4095
+				movi @t1, 0xFFFFFFFFFFFFF000
+				t0 &= t1
+				mem64[stack + frame.bytes] = t0
+
+				a0 = t0
+				invoke vm.alloc_rw
+				if r0 == 0 then
+					t0 = 0
+				else
+					mem64[stack + frame.p] = r0
+					a0 = src
+					a1 = jlen
+					a2 = mem64[stack + frame.p]
+					a3 = cap
+					a4 = docp
+					invoke js.parse
+					if r0 ~= 0 then
+						t0 = 1
+						mem64[stack + frame.ok] = t0
+						t0 = 0
+					else
+						a0 = mem64[stack + frame.p]
+						a1 = mem64[stack + frame.bytes]
+						invoke vm.free
+						// Distinguish syntax error from token-arena exhaustion before doubling
+						t0 = 0
+						if cap <u jlen then
+							movi @t1, 0x3FFFFFFF
+							if cap <=u t1 then
+								a0 = src
+								a1 = jlen
+								invoke js.validate
+								if r0 ~= 0 then
+									cap <<= 1
+									t0 = 1
+								else
+									t0 = 0
+								end
+							end
+						end
+					end
+				end
+			end
+			r0 = mem64[stack + frame.ok]
+		end
+		ret
+	end
+
 // ---- 1. glTF 2.0 .glb Binary Mesh + Node Hierarchy + PBR Material + UV + Skin Importer ----
 align 4
 import_mesh:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		a3 = 0
+		tail_invoke import_mesh_ex
+	end
+
+align 4
+import_mesh_ex:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(doc: u8[32], chunks: u8[32], abuf: u64[4], p_in: u8[24], p_out: u8[24], d_p: u64, d_len: u64, j_p: u64, j_len: u64, bin_p: u64, bin_len: u64, tok_p: u64, tok_cap: u64, tok_bytes: u64, meshes_t: i64, accs_t: i64, bvs_t: i64, nodes_t: i64, mats_t: i64, sjoints_t: i64, ntbl_p: u64, ni: u64, cur_wm: u64, cur_flip: u64, cur_skin: u64, got_mat: u64, has_pmat: u64, m_tok: i64, pr_tok: i64, attr_t: i64, pos_acc: i64, uv_acc: i64, jnt_acc: i64, wgt_acc: i64, idx_acc: i64, vcnt: u64, icnt: u64, tot_v: u64, tot_t: u64, base_v: u64, vi: u64, i0: u64, i1: u64, i2: u64, vx: u64, vy: u64, vz: u64, ex_p: u64, jcnt: u64, ibm_acc: i64, prim_mat: u64, res: i64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(doc: u8[32], chunks: u8[32], abuf: u64[4], p_in: u8[24], p_out: u8[24], d_p: u64, d_len: u64, j_p: u64, j_len: u64, bin_p: u64, bin_len: u64, tok_p: u64, tok_cap: u64, tok_bytes: u64, meshes_t: i64, accs_t: i64, bvs_t: i64, nodes_t: i64, mats_t: i64, sjoints_t: i64, ntbl_p: u64, ni: u64, cur_wm: u64, cur_flip: u64, cur_skin: u64, got_mat: u64, has_pmat: u64, m_tok: i64, pr_tok: i64, attr_t: i64, pos_acc: i64, uv_acc: i64, jnt_acc: i64, wgt_acc: i64, idx_acc: i64, vcnt: u64, icnt: u64, tot_v: u64, tot_t: u64, base_v: u64, vi: u64, i0: u64, i1: u64, i2: u64, vx: u64, vy: u64, vz: u64, ex_p: u64, jcnt: u64, ibm_acc: i64, prim_mat: u64, res: i64, mats_out: u64, tex_tc: u64, uv_key: u8[16]), align 16
 			let mp @ abi.s0, docp @ abi.s1, cur @ abi.s2, pass @ abi.s3
 			mem64[stack + frame.d_p] = a0
 			mem64[stack + frame.d_len] = a1
 			mp = a2
+			mem64[stack + frame.mats_out] = a3
+			t0 = 0
+			mem64[stack + frame.tok_p] = t0
+			mem64[stack + frame.tok_bytes] = t0
+			mem64[stack + frame.tok_cap] = t0
+			mem64[stack + frame.tex_tc] = t0
+			if a3 ~= 0 then
+				a0 = a3
+				a1 = GlbMatTable.SIZE
+				invoke mem.zero
+			end
 			addr_stack @docp, frame.doc
 			t0 = abi0.REGI_ERR_INVAL
 			mem64[stack + frame.res] = t0
@@ -1018,6 +2100,8 @@ import_mesh:
 			mem64[stack + frame.mats_t] = t0
 			mem64[stack + frame.sjoints_t] = t0
 
+			a0 = mem64[stack + frame.d_p]
+			a1 = mem64[stack + frame.d_len]
 			addr_stack @a2, frame.chunks
 			invoke iou.parse_glb_chunks
 			if r0 ~= 0 then
@@ -1032,30 +2116,24 @@ import_mesh:
 					t0 = mem64[t1 + iou.GlbChunks.json_len]
 					mem64[stack + frame.j_len] = t0
 
-					// Dynamic JSON token arena: max(GLB_MAX_TOKS, j_len) * 32 B (zero artificial cap!)
-					movi @t1, GLB_MAX_TOKS
-					if t0 <u t1 then
-						t0 = t1
-					end
-					mem64[stack + frame.tok_cap] = t0
-					t0 <<= 5
-					t0 += 4095
-					movi @t1, 0xFFFFFFFFFFFFF000
-					t0 &= t1
-					mem64[stack + frame.tok_bytes] = t0
-
-					a0 = t0
-					invoke vm.alloc_rw
+					// Dynamic JSON token arena: starts at 16,384 tokens, doubles on capacity exhaustion
+					a0 = mem64[stack + frame.j_p]
+					a1 = mem64[stack + frame.j_len]
+					a2 = docp
+					invoke _parse_json_arena
 					if r0 ~= 0 then
-						mem64[stack + frame.tok_p] = r0
-
-						a2 = r0
-						a0 = mem64[stack + frame.j_p]
-						a1 = mem64[stack + frame.j_len]
-						a3 = mem64[stack + frame.tok_cap]
-						a4 = docp
-						invoke js.parse
-						if r0 ~= 0 then
+						t0 = mem64[docp + js.JsonDoc.tokens]
+						mem64[stack + frame.tok_p] = t0
+						t0 = mem32[docp + js.JsonDoc.cap]
+						mem64[stack + frame.tok_cap] = t0
+						t1 = js.JsonToken.SIZE
+						t0 *= t1
+						t0 += 4095
+						movi @t1, 0xFFFFFFFFFFFFF000
+						t0 &= t1
+						mem64[stack + frame.tok_bytes] = t0
+						t0 = mem32[docp + js.JsonDoc.count]
+						if t0 >u 0 then
 							a0 = docp
 							a1 = 0
 							addr @a2, s_k_meshes
@@ -1084,6 +2162,24 @@ import_mesh:
 							addr @a2, s_k_materials
 							invoke js.object_get
 							mem64[stack + frame.mats_t] = r0
+
+							// Optional multi-material metadata/URI table
+							t0 = mem64[stack + frame.mats_out]
+							if t0 ~= 0 then
+								t1 = mem64[stack + frame.mats_t]
+								if t1 >=s 0 then
+									a0 = docp
+									a1 = t1
+									a2 = t0
+									invoke _build_mat_table
+									if r0 ~= 0 then
+										mem64[stack + frame.res] = r0
+										t0 = -1
+										mem64[stack + frame.meshes_t] = t0
+										mem64[stack + frame.nodes_t] = t0
+									end
+								end
+							end
 
 							a0 = docp
 							a1 = 0
@@ -1452,23 +2548,6 @@ import_mesh:
 																	mem64[stack + frame.pos_acc] = r0
 																end
 															end
-															// TEXCOORD_0
-															a0 = docp
-															a1 = mem64[stack + frame.attr_t]
-															addr @a2, s_k_texcoord0
-															invoke js.object_get
-															if r0 >=s 0 then
-																a1 = r0
-																a0 = docp
-																invoke js.as_u32
-																if r0 ~= 0 then
-																	a2 := r1
-																	a0 = docp
-																	a1 = mem64[stack + frame.accs_t]
-																	invoke js.array_get
-																	mem64[stack + frame.uv_acc] = r0
-																end
-															end
 															// JOINTS_0
 															a0 = docp
 															a1 = mem64[stack + frame.attr_t]
@@ -1521,6 +2600,65 @@ import_mesh:
 																mem64[stack + frame.prim_mat] = r1
 																t1 = 1
 																mem64[stack + frame.has_pmat] = t1
+															end
+														end
+
+														// Select TEXCOORD_<n> from material baseColorTexture.texCoord, fallback TEXCOORD_0
+														t0 = mem64[stack + frame.attr_t]
+														if t0 >=s 0 then
+															t1 = 0
+															mem64[stack + frame.tex_tc] = t1
+															t1 = mem64[stack + frame.has_pmat]
+															if t1 ~= 0 then
+																t1 = mem64[stack + frame.mats_t]
+																if t1 >=s 0 then
+																	a0 = docp
+																	a1 = t1
+																	a2 = mem64[stack + frame.prim_mat]
+																	invoke _material_base_texcoord
+																	mem64[stack + frame.tex_tc] = r0
+																end
+															end
+															addr_stack @a0, frame.uv_key
+															a1 = mem64[stack + frame.tex_tc]
+															invoke _texcoord_key
+															a0 = docp
+															a1 = mem64[stack + frame.attr_t]
+															addr_stack @a2, frame.uv_key
+															invoke js.object_get
+															if r0 >=s 0 then
+																a1 = r0
+																a0 = docp
+																invoke js.as_u32
+																if r0 ~= 0 then
+																	a2 := r1
+																	a0 = docp
+																	a1 = mem64[stack + frame.accs_t]
+																	invoke js.array_get
+																	mem64[stack + frame.uv_acc] = r0
+																end
+															end
+															t0 = mem64[stack + frame.uv_acc]
+															if t0 <s 0 then
+																t1 = mem64[stack + frame.tex_tc]
+																if t1 ~= 0 then
+																	a0 = docp
+																	a1 = mem64[stack + frame.attr_t]
+																	addr @a2, s_k_texcoord0
+																	invoke js.object_get
+																	if r0 >=s 0 then
+																		a1 = r0
+																		a0 = docp
+																		invoke js.as_u32
+																		if r0 ~= 0 then
+																			a2 := r1
+																			a0 = docp
+																			a1 = mem64[stack + frame.accs_t]
+																			invoke js.array_get
+																			mem64[stack + frame.uv_acc] = r0
+																		end
+																	end
+																end
 															end
 														end
 
@@ -2153,7 +3291,43 @@ import_mesh:
 				end
 			end
 
+			// Release any material table on import failure
+			t0 = mem64[stack + frame.res]
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.mats_out]
+				if a0 ~= 0 then
+					invoke mat_table_free
+				end
+			end
+
 			r0 = mem64[stack + frame.res]
+		end
+		ret
+	end
+
+// ---- 1b. Multi-Material Table Free ----
+align 4
+mat_table_free:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, align 16
+			let tp @ abi.s0
+			tp = a0
+			if tp ~= 0 then
+				a0 = mem64[tp + GlbMatTable.map_base]
+				t0 = mem64[tp + GlbMatTable.map_len]
+				if a0 ~= 0 then
+					if t0 ~= 0 then
+						a1 = t0
+						invoke vm.free
+					end
+				end
+				a0 = tp
+				a1 = GlbMatTable.SIZE
+				invoke mem.zero
+			end
 		end
 		ret
 	end
