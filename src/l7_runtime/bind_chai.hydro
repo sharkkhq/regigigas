@@ -1,0 +1,948 @@
+// src/l7_runtime/bind_chai.hydro — Layer 7: Chai (Python 3.12) Host Binding for Regigigas
+// Registers an importable `regigigas` module and zero-overhead host dispatch (IDs 10000..10008)
+// directly into a Chai VM instance.
+// Zero libc, zero artificial caps, pin-safe across sysv_x64 & aapcs64, 0 bytes on import.
+
+module_version 1, 0, 0
+
+import "std/os/vm.asm" as vm
+import "std/ds/bytebuf.asm" as bb
+import "l0_abi/core.asm" as abi0
+import "l2_core/store.asm" as store
+import "l5_lang/eval.asm" as ev
+import "l7_runtime/project.asm" as proj
+import "chai/core.asm" as core
+
+// ============================================================================
+// Constants, Mirror Structs & Host Context
+// ============================================================================
+
+const NAT_BASE:          u32 = 10000
+const DEFAULT_VM_BB_CAP: usize = 65536
+const EVAL_SCENE_META_SZ: usize = 8192
+
+export struct ChaiRegiCtx
+    store:       *u8
+    sess:        *u8
+    tx:          *u8
+    tx_open:     u32
+    _pad:        u32
+    scratch:     *u8
+    scratch_cap: u64
+end
+const assert(sizeof(ChaiRegiCtx) == 48)
+const assert(offsetof(ChaiRegiCtx, store) == 0)
+const assert(offsetof(ChaiRegiCtx, sess) == 8)
+const assert(offsetof(ChaiRegiCtx, tx) == 16)
+const assert(offsetof(ChaiRegiCtx, tx_open) == 24)
+const assert(offsetof(ChaiRegiCtx, scratch) == 32)
+const assert(offsetof(ChaiRegiCtx, scratch_cap) == 40)
+
+// Mirror of l2_core/store.asm StoreTx (64 bytes) for staged transaction views.
+struct StoreTxView
+    base_rev_ptr:   u64
+    base_rev_id:    u64
+    work_root_trie: u64
+    record_count:   u32
+    active:         u32
+    next_slot_snap: u32
+    dirty:          u32
+    store_ptr:      u64
+    _reserved:      [16]u8
+end
+const assert(sizeof(StoreTxView) == 64)
+const assert(offsetof(StoreTxView, base_rev_id) == 8)
+const assert(offsetof(StoreTxView, work_root_trie) == 16)
+const assert(offsetof(StoreTxView, record_count) == 24)
+const assert(offsetof(StoreTxView, active) == 28)
+
+// Mirror of project.hydro RegiRevision (128 bytes) for staging uncommitted tx observations.
+struct TmpRevision
+    revision_id:     u64
+    parent_revision: u64
+    root_trie_ptr:   u64
+    name_hamt_ptr:   u64
+    output_root_ptr: u64
+    record_count:    u32
+    refcount:        u32
+    timestamp_ns:    u64
+    flags:           u64
+    scene_hash:      [32]u8
+    _reserved:       [32]u8
+end
+const assert(sizeof(TmpRevision) == 128)
+const assert(offsetof(TmpRevision, root_trie_ptr) == 16)
+const assert(offsetof(TmpRevision, record_count) == 40)
+
+// Offset-0 view of a Store revision (revision_id lives at byte offset 0).
+struct RevHead
+    revision_id: u64
+end
+const assert(sizeof(RevHead) == 8)
+
+// Mirror of EvalMacroTable snapshot fields at fixed offsets in the 4096-byte table page.
+struct MacroSnapView
+    _pad0: [56]u8
+    snap_count: u64
+    _pad1: [2240]u8
+    macro_snap_ptr: u64
+    macro_snap_sz: u64
+    scene_meta_ptr: u64
+    scene_snap_ptr: u64
+    scene_snap_has: u64
+end
+const assert(sizeof(MacroSnapView) == 2344)
+const assert(offsetof(MacroSnapView, snap_count) == 56)
+const assert(offsetof(MacroSnapView, macro_snap_ptr) == 2304)
+const assert(offsetof(MacroSnapView, macro_snap_sz) == 2312)
+const assert(offsetof(MacroSnapView, scene_meta_ptr) == 2320)
+const assert(offsetof(MacroSnapView, scene_snap_ptr) == 2328)
+const assert(offsetof(MacroSnapView, scene_snap_has) == 2336)
+const assert(ev.MACRO_SNAP_PTR_OFF == 2304)
+const assert(ev.MACRO_SNAP_SZ_OFF == 2312)
+const assert(ev.MACRO_SCENE_META_OFF == 2320)
+const assert(ev.MACRO_SCENE_SNAP_OFF == 2328)
+const assert(ev.MACRO_SCENE_SNAP_HAS_OFF == 2336)
+
+// Saved outer EvalSession snapshot while an explicit tx performs a nested retry snapshot.
+struct OuterSnapGuard
+    snap_ptr:         u64
+    snap_map_sz:      u64
+    snap_unit_scale:  u64
+    snap_var_count:   u32
+    snap_alloc_count: u32
+    snap_valid:       u32
+    _pad0:            u32
+    mc_count:         u64
+    mc_ptr:           u64
+    mc_sz:            u64
+    scene_ptr:        u64
+    scene_has:        u64
+    active:           u32
+    _pad1:            u32
+end
+
+// ============================================================================
+// Output Buffer & Session Snapshot Helpers
+// ============================================================================
+
+region text
+
+function _raise_oom(vm_st: *core.VmState): u64
+    return core.core_raise_bytes(vm_st, core.EXC_MEMORY, "regigigas: out of memory" as *const u8, 24)
+end
+
+function _bb_open(ctx: *ChaiRegiCtx, out_bb: *bb.ByteBuf): (bool, bool)
+    if (ctx.scratch as u64) ~= 0 and ctx.scratch_cap > 0 then
+        local ok: bool = bb.init(out_bb, ctx.scratch, ctx.scratch_cap as usize)
+        return ok, false
+    end
+    local ok: bool = bb.init_vm(out_bb, DEFAULT_VM_BB_CAP)
+    return ok, true
+end
+
+function _bb_close(out_bb: *bb.ByteBuf, is_vm: bool)
+    if is_vm then
+        local _d: bool = bb.destroy_vm(out_bb)
+    end
+end
+
+// Destroy the old VM buffer (if any), double its capacity (min DEFAULT_VM_BB_CAP), and
+// reinitialize as a fresh VM-backed ByteBuf. Returns (ok, is_vm). On failure old VM
+// storage is already freed and is_vm=false so callers never double-free.
+function _bb_reopen_vm(out_bb: *bb.ByteBuf, old_is_vm: bool): (bool, bool)
+    local cap: usize = out_bb.cap as usize
+    local new_cap: usize = cap * 2
+    if new_cap < cap then
+        return false, old_is_vm
+    end
+    if new_cap < DEFAULT_VM_BB_CAP then
+        new_cap = DEFAULT_VM_BB_CAP
+    end
+    if old_is_vm then
+        local _d: bool = bb.destroy_vm(out_bb)
+    end
+    if not bb.init_vm(out_bb, new_cap) then
+        return false, false
+    end
+    return true, true
+end
+
+function _fill_staged_rev(tr: *TmpRevision, tx_raw: *u8)
+    local p: *u8 = tr as *u8
+    local i: usize = 0
+    while i < sizeof(TmpRevision) do
+        p[i] = 0
+        i += 1
+    end
+    local txv: *StoreTxView = tx_raw as *StoreTxView
+    tr.revision_id = txv.base_rev_id + 1
+    tr.parent_revision = txv.base_rev_id
+    tr.root_trie_ptr = txv.work_root_trie
+    tr.record_count = txv.record_count
+end
+
+// Detach the active outer EvalSession snapshot resources so a nested per-eval
+// snapshot can safely allocate its own buffers without clobbering or freeing them.
+function _outer_snap_detach(g: *OuterSnapGuard, sess: *u8)
+    local es = sess as *ev.EvalSession
+    g.snap_ptr = es.snap_ptr
+    g.snap_map_sz = es.snap_map_sz
+    g.snap_unit_scale = es.snap_unit_scale
+    g.snap_var_count = es.snap_var_count
+    g.snap_alloc_count = es.snap_alloc_count
+    g.snap_valid = es.snap_valid
+    es.snap_ptr = 0
+    es.snap_map_sz = 0
+    es.snap_valid = 0
+    local mt = es.macros_ptr
+    if mt ~= 0 then
+        local mv = (mt as *u8) as *MacroSnapView
+        g.mc_count = mv.snap_count
+        g.mc_ptr = mv.macro_snap_ptr
+        g.mc_sz = mv.macro_snap_sz
+        g.scene_ptr = mv.scene_snap_ptr
+        g.scene_has = mv.scene_snap_has
+        mv.macro_snap_ptr = 0
+        mv.macro_snap_sz = 0
+        mv.scene_snap_ptr = 0
+        mv.scene_snap_has = 0
+        mv.snap_count = 0
+    else
+        g.mc_count = 0
+        g.mc_ptr = 0
+        g.mc_sz = 0
+        g.scene_ptr = 0
+        g.scene_has = 0
+    end
+    g.active = 1
+end
+
+// Free any nested snapshot buffers and restore the detached outer snapshot metadata/pointers.
+function _outer_snap_restore(g: *OuterSnapGuard, sess: *u8)
+    if g.active == 0 then
+        return
+    end
+    local es = sess as *ev.EvalSession
+    if es.snap_ptr ~= 0 and es.snap_map_sz > 0 then
+        local _f: i64 = vm.free(es.snap_ptr as *u8, es.snap_map_sz as usize)
+    end
+    es.snap_ptr = g.snap_ptr
+    es.snap_map_sz = g.snap_map_sz
+    es.snap_unit_scale = g.snap_unit_scale
+    es.snap_var_count = g.snap_var_count
+    es.snap_alloc_count = g.snap_alloc_count
+    es.snap_valid = g.snap_valid
+    local mt = es.macros_ptr
+    if mt ~= 0 then
+        local mv = (mt as *u8) as *MacroSnapView
+        if mv.macro_snap_ptr ~= 0 and mv.macro_snap_sz ~= 0 then
+            local _f1: i64 = vm.free(mv.macro_snap_ptr as *u8, mv.macro_snap_sz as usize)
+        end
+        if mv.scene_snap_ptr ~= 0 and mv.scene_snap_ptr ~= g.scene_ptr then
+            local _f2: i64 = vm.free(mv.scene_snap_ptr as *u8, EVAL_SCENE_META_SZ)
+        end
+        mv.snap_count = g.mc_count
+        mv.macro_snap_ptr = g.mc_ptr
+        mv.macro_snap_sz = g.mc_sz
+        mv.scene_snap_ptr = g.scene_ptr
+        mv.scene_snap_has = g.scene_has
+    end
+    g.active = 0
+end
+
+// Wrappers for eval.asm/store.asm internal snapshot/savepoint contracts without hydro annotations.
+function _tx_savepoint(tx: *u8, sp_ptr: *u8)
+    asm portable (in(tx = tx @ abi.arg0), in(sp_ptr = sp_ptr @ abi.arg1), clobber(abi.volatile, flags)) [=[
+        if_arch x86_64
+            call store.tx_savepoint
+        elseif_arch aarch64
+            str x30, [sp, #-16]!
+            bl store.tx_savepoint
+            ldr x30, [sp], #16
+        end
+    ]=]
+end
+
+function _tx_savepoint_drop(st: *u8, sp_ptr: *u8)
+    asm portable (in(st = st @ abi.arg0), in(sp_ptr = sp_ptr @ abi.arg1), clobber(abi.volatile, flags)) [=[
+        if_arch x86_64
+            call store.tx_savepoint_drop
+        elseif_arch aarch64
+            str x30, [sp, #-16]!
+            bl store.tx_savepoint_drop
+            ldr x30, [sp], #16
+        end
+    ]=]
+end
+
+function _tx_rollback(st: *u8, tx: *u8, sp_ptr: *u8)
+    asm portable (in(st = st @ abi.arg0), in(tx = tx @ abi.arg1), in(sp_ptr = sp_ptr @ abi.arg2), clobber(abi.volatile, flags)) [=[
+        if_arch x86_64
+            call store.tx_rollback
+        elseif_arch aarch64
+            str x30, [sp, #-16]!
+            bl store.tx_rollback
+            ldr x30, [sp], #16
+        end
+    ]=]
+end
+
+// ============================================================================
+// Native Handlers (IDs 10000..10008)
+// ============================================================================
+
+function _nat_eval(vm_st: *core.VmState, ctx: *ChaiRegiCtx, args: *u64, argc: u64): u64
+    if argc ~= 1 or not core.val_is_str(args[0]) then
+        return core.core_raise_bytes(vm_st, core.EXC_TYPE, "regigigas.eval(script: str) expected 1 str arg" as *const u8, 46)
+    end
+    local s: *core.PyStr = core.val_as_str(args[0])
+
+    local out_bb: bb.ByteBuf
+    local ok_bb, is_vm = _bb_open(ctx, &out_bb)
+    if not ok_bb then
+        return _raise_oom(vm_st)
+    end
+    defer do
+        _bb_close(&out_bb, is_vm)
+    end
+
+    local rc: i64 = 0
+    if ctx.tx_open ~= 0 then
+        // Explicit transaction: preserve the tx_begin outer session snapshot while
+        // allowing per-eval rollback/retry on output buffer overflow.
+        local guard: OuterSnapGuard
+        _outer_snap_detach(&guard, ctx.sess)
+        defer do
+            _outer_snap_restore(&guard, ctx.sess)
+        end
+        local sp_buf: [3]u64
+        local sp_p: *u8 = (&sp_buf[0]) as *u8
+        while true do
+            local snap_rc: i64 = ev.session_snapshot(ctx.sess)
+            if snap_rc ~= abi0.REGI_OK then
+                rc = snap_rc
+                break
+            end
+            _tx_savepoint(ctx.tx, sp_p)
+            local erc: i64 = ev.run_script(ctx.sess, ctx.tx, s.data as *const u8, s.byte_len as u64, (&out_bb) as *u8)
+            local ovf: bool = (out_bb.err & (bb.ERR_OVERFLOW as u32)) ~= 0
+            if erc == abi0.REGI_OK and not ovf then
+                _tx_savepoint_drop(ctx.store, sp_p)
+                rc = abi0.REGI_OK
+                break
+            end
+            _tx_rollback(ctx.store, ctx.tx, sp_p)
+            local _rs: i64 = ev.session_restore(ctx.sess)
+            if not ovf then
+                rc = erc
+                break
+            end
+            local new_ok, new_is = _bb_reopen_vm(&out_bb, is_vm)
+            is_vm = new_is
+            if not new_ok then
+                return _raise_oom(vm_st)
+            end
+        end
+    else
+        local tx_buf: [8]u64
+        local tx_p: *u8 = (&tx_buf[0]) as *u8
+        while true do
+            local snap_rc: i64 = ev.session_snapshot(ctx.sess)
+            if snap_rc ~= abi0.REGI_OK then
+                rc = snap_rc
+                break
+            end
+            local tx_rc: i64 = store.tx_begin(ctx.store, tx_p, store.ANY_BASE)
+            if tx_rc ~= abi0.REGI_OK then
+                local _rs0: i64 = ev.session_restore(ctx.sess)
+                rc = tx_rc
+                break
+            end
+            local erc: i64 = ev.run_script(ctx.sess, tx_p, s.data as *const u8, s.byte_len as u64, (&out_bb) as *u8)
+            local ovf: bool = (out_bb.err & (bb.ERR_OVERFLOW as u32)) ~= 0
+            if erc ~= abi0.REGI_OK or ovf then
+                store.tx_abort(ctx.store, tx_p)
+                local _rs: i64 = ev.session_restore(ctx.sess)
+                if not ovf then
+                    rc = erc
+                    break
+                end
+                local new_ok, new_is = _bb_reopen_vm(&out_bb, is_vm)
+                is_vm = new_is
+                if not new_ok then
+                    return _raise_oom(vm_st)
+                end
+            else
+                local new_rev, crc = store.tx_commit(ctx.store, tx_p)
+                if crc ~= abi0.REGI_OK then
+                    store.tx_abort(ctx.store, tx_p)
+                    local _rs1: i64 = ev.session_restore(ctx.sess)
+                    rc = crc
+                    break
+                end
+                ev.session_mark_committed(new_rev as *const u8)
+                local es = ctx.sess as *ev.EvalSession
+                es.snap_valid = 0
+                rc = abi0.REGI_OK
+                break
+            end
+        end
+    end
+
+    if out_bb.len > 0xFFFFFFFF then
+        return _raise_oom(vm_st)
+    end
+
+    local rm: u32 = core.gc_root_mark(vm_st)
+    local out_s: *core.PyStr = core.str_new_bytes(vm_st, out_bb.data as *const u8, out_bb.len as u32)
+    if (out_s as u64) == 0 then
+        core.gc_root_restore(vm_st, rm)
+        return core.VAL_EXC
+    end
+    if not core.gc_root_push_obj(vm_st, out_s as *core.GcHdr) then
+        core.gc_root_restore(vm_st, rm)
+        return _raise_oom(vm_st)
+    end
+    local tup: *core.PyTuple = core.tuple_new_2(vm_st, core.val_from_str(out_s), core.val_from_i48(rc))
+    core.gc_root_restore(vm_st, rm)
+    if (tup as u64) == 0 then
+        return core.VAL_EXC
+    end
+    return core.val_from_obj(tup as *core.GcHdr)
+end
+
+function _nat_observe_or_lint(vm_st: *core.VmState, ctx: *ChaiRegiCtx, argc: u64, is_lint: u64): u64
+    if argc ~= 0 then
+        return core.core_raise_bytes(vm_st, core.EXC_TYPE, "expected 0 arguments" as *const u8, 20)
+    end
+
+    local rev: *u8 = 0 as *u8
+    local held: *u8 = 0 as *u8
+    local staged: TmpRevision
+    if ctx.tx_open ~= 0 then
+        _fill_staged_rev(&staged, ctx.tx)
+        rev = (&staged) as *u8
+    else
+        rev = store.head_acquire(ctx.store)
+        if (rev as u64) == 0 then
+            return core.core_raise_bytes(vm_st, core.EXC_RUNTIME, "regigigas: invalid store head" as *const u8, 29)
+        end
+        held = rev
+    end
+    defer do
+        if (held as u64) ~= 0 then
+            store.revision_release(ctx.store, held as *const u8)
+        end
+    end
+
+    local out_bb: bb.ByteBuf
+    local ok_bb, is_vm = _bb_open(ctx, &out_bb)
+    if not ok_bb then
+        return _raise_oom(vm_st)
+    end
+    defer do
+        _bb_close(&out_bb, is_vm)
+    end
+
+    local rc: i64 = ev.observe_revision(rev as *const u8, (&out_bb) as *u8, is_lint)
+    while rc == abi0.REGI_OK and (out_bb.err & (bb.ERR_OVERFLOW as u32)) ~= 0 do
+        local new_ok, new_is = _bb_reopen_vm(&out_bb, is_vm)
+        is_vm = new_is
+        if not new_ok then
+            return _raise_oom(vm_st)
+        end
+        rc = ev.observe_revision(rev as *const u8, (&out_bb) as *u8, is_lint)
+    end
+
+    if rc ~= abi0.REGI_OK then
+        return core.core_raise_bytes(vm_st, core.EXC_RUNTIME, "regigigas: observe/lint failed" as *const u8, 30)
+    end
+    if out_bb.len > 0xFFFFFFFF then
+        return _raise_oom(vm_st)
+    end
+
+    local out_s: *core.PyStr = core.str_new_bytes(vm_st, out_bb.data as *const u8, out_bb.len as u32)
+    if (out_s as u64) == 0 then
+        return core.VAL_EXC
+    end
+    return core.val_from_str(out_s)
+end
+
+function _nat_project_hash(vm_st: *core.VmState, ctx: *ChaiRegiCtx, args: *u64, argc: u64): u64
+    if argc > 1 then
+        return core.core_raise_bytes(vm_st, core.EXC_TYPE, "regigigas.project_hash([target]) expected 0..1 args" as *const u8, 51)
+    end
+
+    local target_ptr: *const u8 = "*" as *const u8
+    local target_len: u64 = 1
+    if argc == 1 and not core.val_is_none(args[0]) then
+        if not core.val_is_str(args[0]) then
+            return core.core_raise_bytes(vm_st, core.EXC_TYPE, "target must be str" as *const u8, 18)
+        end
+        local ts: *core.PyStr = core.val_as_str(args[0])
+        target_ptr = ts.data as *const u8
+        target_len = ts.byte_len as u64
+    end
+
+    local rev: *u8 = 0 as *u8
+    local held: *u8 = 0 as *u8
+    local staged: TmpRevision
+    if ctx.tx_open ~= 0 then
+        _fill_staged_rev(&staged, ctx.tx)
+        rev = (&staged) as *u8
+    else
+        rev = store.head_acquire(ctx.store)
+        if (rev as u64) == 0 then
+            return core.core_raise_bytes(vm_st, core.EXC_RUNTIME, "regigigas: invalid store head" as *const u8, 29)
+        end
+        held = rev
+    end
+    defer do
+        if (held as u64) ~= 0 then
+            store.revision_release(ctx.store, held as *const u8)
+        end
+    end
+
+    local hash64: [64]u8
+    local rc: i64 = proj.project_hash(rev as *const u8, target_ptr, target_len, &hash64[0])
+    if rc ~= abi0.REGI_OK then
+        return core.core_raise_bytes(vm_st, core.EXC_RUNTIME, "regigigas.project_hash failed" as *const u8, 29)
+    end
+
+    local hs: *core.PyStr = core.str_new_bytes(vm_st, &hash64[0], 64)
+    if (hs as u64) == 0 then
+        return core.VAL_EXC
+    end
+    return core.val_from_str(hs)
+end
+
+function _nat_project_open(vm_st: *core.VmState, ctx: *ChaiRegiCtx, args: *u64, argc: u64): u64
+    if argc > 2 then
+        return core.core_raise_bytes(vm_st, core.EXC_TYPE, "regigigas.project_open([target, fmt]) expected 0..2 args" as *const u8, 56)
+    end
+
+    local target_ptr: *const u8 = "*" as *const u8
+    local target_len: u64 = 1
+    if argc >= 1 and not core.val_is_none(args[0]) then
+        if not core.val_is_str(args[0]) then
+            return core.core_raise_bytes(vm_st, core.EXC_TYPE, "target must be str" as *const u8, 18)
+        end
+        local ts: *core.PyStr = core.val_as_str(args[0])
+        target_ptr = ts.data as *const u8
+        target_len = ts.byte_len as u64
+    end
+
+    local fmt: u32 = 0
+    if argc >= 2 and not core.val_is_none(args[1]) then
+        if not core.val_is_int_or_bool(args[1]) then
+            return core.core_raise_bytes(vm_st, core.EXC_TYPE, "fmt must be int" as *const u8, 15)
+        end
+        local fv: i64 = core.val_as_i64(args[1])
+        if fv ~= 0 and fv ~= 1 then
+            return core.core_raise_bytes(vm_st, core.EXC_VALUE, "fmt must be 0 or 1" as *const u8, 18)
+        end
+        fmt = fv as u32
+    end
+
+    local rev: *u8 = 0 as *u8
+    local held: *u8 = 0 as *u8
+    local staged: TmpRevision
+    if ctx.tx_open ~= 0 then
+        _fill_staged_rev(&staged, ctx.tx)
+        rev = (&staged) as *u8
+    else
+        rev = store.head_acquire(ctx.store)
+        if (rev as u64) == 0 then
+            return core.core_raise_bytes(vm_st, core.EXC_RUNTIME, "regigigas: invalid store head" as *const u8, 29)
+        end
+        held = rev
+    end
+    defer do
+        if (held as u64) ~= 0 then
+            store.revision_release(ctx.store, held as *const u8)
+        end
+    end
+
+    local out_bb: bb.ByteBuf
+    local ok_bb, is_vm = _bb_open(ctx, &out_bb)
+    if not ok_bb then
+        return _raise_oom(vm_st)
+    end
+    defer do
+        _bb_close(&out_bb, is_vm)
+    end
+
+    local hash64: [64]u8
+    local desc: proj.ProjectOpenDesc
+    desc.rev = rev as *const u8
+    desc.target_ptr = target_ptr
+    desc.target_len = target_len
+    desc.format = fmt
+    desc._pad = 0
+    desc.out_bb = (&out_bb) as *u8
+    desc.out_hash64 = &hash64[0]
+
+    local rc: i64 = proj.project_open(&desc)
+    while (out_bb.err & (bb.ERR_OVERFLOW as u32)) ~= 0 do
+        local new_ok, new_is = _bb_reopen_vm(&out_bb, is_vm)
+        is_vm = new_is
+        if not new_ok then
+            return _raise_oom(vm_st)
+        end
+        desc.out_bb = (&out_bb) as *u8
+        rc = proj.project_open(&desc)
+    end
+
+    if rc ~= abi0.REGI_OK then
+        return core.core_raise_bytes(vm_st, core.EXC_RUNTIME, "regigigas.project_open failed" as *const u8, 29)
+    end
+    if out_bb.len > 0xFFFFFFFF then
+        return _raise_oom(vm_st)
+    end
+
+    local rm: u32 = core.gc_root_mark(vm_st)
+    local ps: *core.PyStr = core.str_new_bytes(vm_st, out_bb.data as *const u8, out_bb.len as u32)
+    if (ps as u64) == 0 then
+        core.gc_root_restore(vm_st, rm)
+        return core.VAL_EXC
+    end
+    if not core.gc_root_push_obj(vm_st, ps as *core.GcHdr) then
+        core.gc_root_restore(vm_st, rm)
+        return _raise_oom(vm_st)
+    end
+
+    local hs: *core.PyStr = core.str_new_bytes(vm_st, &hash64[0], 64)
+    if (hs as u64) == 0 then
+        core.gc_root_restore(vm_st, rm)
+        return core.VAL_EXC
+    end
+    if not core.gc_root_push_obj(vm_st, hs as *core.GcHdr) then
+        core.gc_root_restore(vm_st, rm)
+        return _raise_oom(vm_st)
+    end
+
+    local tup: *core.PyTuple = core.tuple_new_2(vm_st, core.val_from_str(ps), core.val_from_str(hs))
+    core.gc_root_restore(vm_st, rm)
+    if (tup as u64) == 0 then
+        return core.VAL_EXC
+    end
+    return core.val_from_obj(tup as *core.GcHdr)
+end
+
+function _nat_project_apply(vm_st: *core.VmState, ctx: *ChaiRegiCtx, args: *u64, argc: u64): u64
+    if argc < 2 or argc > 3 then
+        return core.core_raise_bytes(vm_st, core.EXC_TYPE, "regigigas.project_apply(target, patch, expected_hash) expected 2..3 args" as *const u8, 72)
+    end
+    if not core.val_is_str(args[0]) or not core.val_is_str(args[1]) then
+        return core.core_raise_bytes(vm_st, core.EXC_TYPE, "target and patch must be str" as *const u8, 28)
+    end
+
+    local ts: *core.PyStr = core.val_as_str(args[0])
+    local ps_in: *core.PyStr = core.val_as_str(args[1])
+    local eh_ptr: *const u8 = 0 as *const u8
+    local eh_len: u64 = 0
+    if argc == 3 and not core.val_is_none(args[2]) then
+        if not core.val_is_str(args[2]) then
+            return core.core_raise_bytes(vm_st, core.EXC_TYPE, "expected_hash must be str" as *const u8, 25)
+        end
+        local ehs: *core.PyStr = core.val_as_str(args[2])
+        if ehs.byte_len == 0 then
+            return core.core_raise_bytes(vm_st, core.EXC_VALUE, "expected_hash must be non-empty str" as *const u8, 35)
+        end
+        eh_ptr = ehs.data as *const u8
+        eh_len = ehs.byte_len as u64
+    end
+
+    local out_bb: bb.ByteBuf
+    local ok_bb, is_vm = _bb_open(ctx, &out_bb)
+    if not ok_bb then
+        return _raise_oom(vm_st)
+    end
+    defer do
+        _bb_close(&out_bb, is_vm)
+    end
+
+    local new_hash64: [64]u8
+    local nh_len: u32 = 0
+    local rc: i64 = 0
+    if ctx.tx_open ~= 0 then
+        local _ok: bool = bb.push_cstr(&out_bb, "error: project_apply unavailable while a transaction is open\n")
+        while (out_bb.err & (bb.ERR_OVERFLOW as u32)) ~= 0 do
+            local new_ok, new_is = _bb_reopen_vm(&out_bb, is_vm)
+            is_vm = new_is
+            if not new_ok then
+                return _raise_oom(vm_st)
+            end
+            _ok = bb.push_cstr(&out_bb, "error: project_apply unavailable while a transaction is open\n")
+        end
+        rc = abi0.REGI_ERR_INVAL
+    else
+        local desc: proj.ProjectApplyDesc
+        desc.store = ctx.store
+        desc.sess = ctx.sess
+        desc.target_ptr = ts.data as *const u8
+        desc.target_len = ts.byte_len as u64
+        desc.expected_hash = eh_ptr
+        desc.expected_hash_len = eh_len
+        desc.patch_ptr = ps_in.data as *const u8
+        desc.patch_len = ps_in.byte_len as u64
+        desc.out_bb = (&out_bb) as *u8
+        desc.out_new_hash64 = &new_hash64[0]
+
+        rc = proj.project_apply(&desc)
+        if rc == abi0.REGI_OK then
+            nh_len = 64
+        end
+        while (out_bb.err & (bb.ERR_OVERFLOW as u32)) ~= 0 do
+            local new_ok, new_is = _bb_reopen_vm(&out_bb, is_vm)
+            is_vm = new_is
+            if not new_ok then
+                return _raise_oom(vm_st)
+            end
+            if rc == abi0.REGI_OK then
+                // Commit already happened; reconstruct the committed header + observation.
+                local rev: *u8 = store.head_acquire(ctx.store)
+                if (rev as u64) == 0 then
+                    rc = abi0.REGI_ERR_INVAL
+                    nh_len = 0
+                    break
+                end
+                local rh: *RevHead = rev as *RevHead
+                local _o1: bool = bb.push_cstr(&out_bb, "committed rev=r")
+                local _o2: bool = bb.push_u64_dec(&out_bb, rh.revision_id)
+                local _o3: bool = bb.push_cstr(&out_bb, " hash=")
+                local _o4: bool = bb.push_bytes(&out_bb, &new_hash64[0], 64)
+                local _o5: bool = bb.push_u8(&out_bb, 10)
+                local orc: i64 = ev.observe_revision(rev, (&out_bb) as *u8, 0)
+                store.revision_release(ctx.store, rev as *const u8)
+                if orc ~= abi0.REGI_OK then
+                    rc = orc
+                    nh_len = 0
+                    break
+                end
+            else
+                desc.out_bb = (&out_bb) as *u8
+                rc = proj.project_apply(&desc)
+                if rc == abi0.REGI_OK then
+                    nh_len = 64
+                end
+            end
+        end
+    end
+
+    if out_bb.len > 0xFFFFFFFF then
+        return _raise_oom(vm_st)
+    end
+
+    local rm: u32 = core.gc_root_mark(vm_st)
+    local out_s: *core.PyStr = core.str_new_bytes(vm_st, out_bb.data as *const u8, out_bb.len as u32)
+    if (out_s as u64) == 0 then
+        core.gc_root_restore(vm_st, rm)
+        return core.VAL_EXC
+    end
+    if not core.gc_root_push_obj(vm_st, out_s as *core.GcHdr) then
+        core.gc_root_restore(vm_st, rm)
+        return _raise_oom(vm_st)
+    end
+
+    local hs: *core.PyStr = core.str_new_bytes(vm_st, &new_hash64[0], nh_len)
+    if (hs as u64) == 0 then
+        core.gc_root_restore(vm_st, rm)
+        return core.VAL_EXC
+    end
+    if not core.gc_root_push_obj(vm_st, hs as *core.GcHdr) then
+        core.gc_root_restore(vm_st, rm)
+        return _raise_oom(vm_st)
+    end
+
+    local tup: *core.PyTuple = core.tuple_new(vm_st, 3)
+    if (tup as u64) == 0 then
+        core.gc_root_restore(vm_st, rm)
+        return core.VAL_EXC
+    end
+    local items: *u64 = core.tuple_items(tup)
+    items[0] = core.val_from_str(out_s)
+    items[1] = core.val_from_str(hs)
+    items[2] = core.val_from_i48(rc)
+    core.gc_root_restore(vm_st, rm)
+    return core.val_from_obj(tup as *core.GcHdr)
+end
+
+function _nat_tx_begin(vm_st: *core.VmState, ctx: *ChaiRegiCtx, argc: u64): u64
+    if argc ~= 0 then
+        return core.core_raise_bytes(vm_st, core.EXC_TYPE, "regigigas.tx_begin() expected 0 args" as *const u8, 36)
+    end
+    if (ctx.tx as u64) == 0 then
+        return core.val_from_i48(abi0.REGI_ERR_INVAL)
+    end
+    if ctx.tx_open ~= 0 then
+        return core.val_from_i48(abi0.REGI_ERR_INVAL)
+    end
+    local snap_rc: i64 = ev.session_snapshot(ctx.sess)
+    if snap_rc ~= abi0.REGI_OK then
+        return core.val_from_i48(snap_rc)
+    end
+    local rc: i64 = store.tx_begin(ctx.store, ctx.tx, store.ANY_BASE)
+    if rc ~= abi0.REGI_OK then
+        local _rs: i64 = ev.session_restore(ctx.sess)
+        return core.val_from_i48(rc)
+    end
+    ctx.tx_open = 1
+    return core.val_from_i48(abi0.REGI_OK)
+end
+
+function _nat_tx_commit(vm_st: *core.VmState, ctx: *ChaiRegiCtx, argc: u64): u64
+    if argc ~= 0 then
+        return core.core_raise_bytes(vm_st, core.EXC_TYPE, "regigigas.tx_commit() expected 0 args" as *const u8, 37)
+    end
+    if (ctx.tx as u64) == 0 or ctx.tx_open == 0 then
+        return core.val_from_i48(abi0.REGI_ERR_INVAL)
+    end
+    local new_rev, crc = store.tx_commit(ctx.store, ctx.tx)
+    ctx.tx_open = 0
+    if crc ~= abi0.REGI_OK then
+        store.tx_abort(ctx.store, ctx.tx)
+        local _rs: i64 = ev.session_restore(ctx.sess)
+        return core.val_from_i48(crc)
+    end
+    ev.session_mark_committed(new_rev as *const u8)
+    local es = ctx.sess as *ev.EvalSession
+    es.snap_valid = 0
+    return core.val_from_i48(abi0.REGI_OK)
+end
+
+function _nat_tx_abort(vm_st: *core.VmState, ctx: *ChaiRegiCtx, argc: u64): u64
+    if argc ~= 0 then
+        return core.core_raise_bytes(vm_st, core.EXC_TYPE, "regigigas.tx_abort() expected 0 args" as *const u8, 36)
+    end
+    if (ctx.tx as u64) == 0 or ctx.tx_open == 0 then
+        return core.val_from_i48(abi0.REGI_ERR_INVAL)
+    end
+    store.tx_abort(ctx.store, ctx.tx)
+    local _rs: i64 = ev.session_restore(ctx.sess)
+    ctx.tx_open = 0
+    return core.val_from_i48(abi0.REGI_OK)
+end
+
+// ============================================================================
+// Host Dispatch Entrypoint (called by Chai VM for native_id >= 10000)
+// ============================================================================
+
+function _chai_regi_dispatch(vm: *core.VmState, native_id: u64, args: *u64, argc: u64): u64
+    if (vm as u64) == 0 then
+        return core.VAL_EXC
+    end
+    local ctx: *ChaiRegiCtx = vm.host_ctx as *ChaiRegiCtx
+    if (ctx as u64) == 0 or (ctx.store as u64) == 0 or (ctx.sess as u64) == 0 then
+        return core.core_raise_bytes(vm, core.EXC_RUNTIME, "regigigas host context not bound" as *const u8, 32)
+    end
+    if ctx.tx_open ~= 0 and (ctx.tx as u64) == 0 then
+        return core.core_raise_bytes(vm, core.EXC_RUNTIME, "regigigas: invalid transaction state" as *const u8, 36)
+    end
+    if argc > 0 and (args as u64) == 0 then
+        return core.core_raise_bytes(vm, core.EXC_RUNTIME, "regigigas: invalid native args" as *const u8, 30)
+    end
+    if native_id > 0xFFFFFFFF then
+        return core.core_raise_bytes(vm, core.EXC_RUNTIME, "unknown regigigas native id" as *const u8, 27)
+    end
+
+    local rm: u32 = core.gc_root_mark(vm)
+    local i: u64 = 0
+    while i < argc do
+        if not core.gc_root_push(vm, args[i]) then
+            core.gc_root_restore(vm, rm)
+            return _raise_oom(vm)
+        end
+        i += 1
+    end
+
+    local id: u32 = native_id as u32
+    local res: u64 = core.VAL_EXC
+    if id == NAT_BASE then
+        res = _nat_eval(vm, ctx, args, argc)
+    elseif id == NAT_BASE + 1 then
+        res = _nat_observe_or_lint(vm, ctx, argc, 0)
+    elseif id == NAT_BASE + 2 then
+        res = _nat_observe_or_lint(vm, ctx, argc, 1)
+    elseif id == NAT_BASE + 3 then
+        res = _nat_project_hash(vm, ctx, args, argc)
+    elseif id == NAT_BASE + 4 then
+        res = _nat_project_open(vm, ctx, args, argc)
+    elseif id == NAT_BASE + 5 then
+        res = _nat_project_apply(vm, ctx, args, argc)
+    elseif id == NAT_BASE + 6 then
+        res = _nat_tx_begin(vm, ctx, argc)
+    elseif id == NAT_BASE + 7 then
+        res = _nat_tx_commit(vm, ctx, argc)
+    elseif id == NAT_BASE + 8 then
+        res = _nat_tx_abort(vm, ctx, argc)
+    else
+        res = core.core_raise_bytes(vm, core.EXC_RUNTIME, "unknown regigigas native id" as *const u8, 27)
+    end
+    core.gc_root_restore(vm, rm)
+    return res
+end
+
+// ============================================================================
+// Public Binding Entrypoint
+// ============================================================================
+
+export function chai_bind_regigigas(vm: *u8, ctx: *ChaiRegiCtx): i32
+    if (vm as u64) == 0 or (ctx as u64) == 0 then
+        return abi0.REGI_ERR_INVAL as i32
+    end
+    if (ctx.store as u64) == 0 or (ctx.sess as u64) == 0 then
+        return abi0.REGI_ERR_INVAL as i32
+    end
+
+    local vm_st: *core.VmState = vm as *core.VmState
+    core.core_set_host_ctx(vm_st, ctx as u64)
+    core.core_set_host_dispatch(vm_st, (_chai_regi_dispatch as u64))
+
+    local mod_val: u64 = core.core_new_module(vm_st, "regigigas" as *const u8, 9)
+    if mod_val == core.VAL_EXC then
+        return abi0.REGI_ERR_OOM as i32
+    end
+
+    local rm: u32 = core.gc_root_mark(vm_st)
+    if not core.gc_root_push(vm_st, mod_val) then
+        core.gc_root_restore(vm_st, rm)
+        return abi0.REGI_ERR_OOM as i32
+    end
+    defer do
+        core.gc_root_restore(vm_st, rm)
+    end
+
+    if not core.core_register_native(vm_st, mod_val, "eval" as *const u8, 4, NAT_BASE) then
+        return abi0.REGI_ERR_OOM as i32
+    end
+    if not core.core_register_native(vm_st, mod_val, "observe" as *const u8, 7, NAT_BASE + 1) then
+        return abi0.REGI_ERR_OOM as i32
+    end
+    if not core.core_register_native(vm_st, mod_val, "lint" as *const u8, 4, NAT_BASE + 2) then
+        return abi0.REGI_ERR_OOM as i32
+    end
+    if not core.core_register_native(vm_st, mod_val, "project_hash" as *const u8, 12, NAT_BASE + 3) then
+        return abi0.REGI_ERR_OOM as i32
+    end
+    if not core.core_register_native(vm_st, mod_val, "project_open" as *const u8, 12, NAT_BASE + 4) then
+        return abi0.REGI_ERR_OOM as i32
+    end
+    if not core.core_register_native(vm_st, mod_val, "project_apply" as *const u8, 13, NAT_BASE + 5) then
+        return abi0.REGI_ERR_OOM as i32
+    end
+    if not core.core_register_native(vm_st, mod_val, "tx_begin" as *const u8, 8, NAT_BASE + 6) then
+        return abi0.REGI_ERR_OOM as i32
+    end
+    if not core.core_register_native(vm_st, mod_val, "tx_commit" as *const u8, 9, NAT_BASE + 7) then
+        return abi0.REGI_ERR_OOM as i32
+    end
+    if not core.core_register_native(vm_st, mod_val, "tx_abort" as *const u8, 8, NAT_BASE + 8) then
+        return abi0.REGI_ERR_OOM as i32
+    end
+
+    return abi0.REGI_OK as i32
+end
+
+end

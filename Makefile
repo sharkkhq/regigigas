@@ -1,5 +1,8 @@
-SAPPHIRE ?= /home/sky/Projects/sapphire/sapphire
-HYDRO    ?= /home/sky/Projects/sapphire/hydro
+SAPPHIRE     ?= /home/sky/Projects/sapphire/sapphire
+HYDRO        ?= /home/sky/Projects/sapphire/hydro
+KAHLUA_DIR   ?= /home/sky/Projects/kahlua
+CHAI_DIR     ?= /home/sky/Projects/chai
+ESPRESSO_DIR ?= /home/sky/Projects/espresso
 HOST_ARCH := $(shell uname -m)
 ifeq ($(HOST_ARCH),aarch64)
 TARGET ?= aapcs64
@@ -64,7 +67,8 @@ check-$(1):
 endef
 
 .PHONY: all hydro check check-main check-bench bench-zone-stream test gen-topics clean \
-        test-preview-http test-preview-window test-m3 test-m10 test-mcp
+        test-preview-http test-preview-window test-m3 test-m10 test-mcp \
+        test-bind-kahlua test-bind-chai test-bind-espresso test-bindings
 
 all: regigigas
 
@@ -75,6 +79,15 @@ src/l7_runtime/project.asm: src/l7_runtime/project.hydro
 
 src/l7_runtime/project_cli.asm: src/l7_runtime/project_cli.hydro src/l7_runtime/project.asm
 	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
+
+src/l7_runtime/bind_kahlua.asm: src/l7_runtime/bind_kahlua.hydro src/l7_runtime/project.asm
+	$(HYDRO) compile -t portable --reproducible -I src -I $(KAHLUA_DIR) $< -o $@
+
+src/l7_runtime/bind_chai.asm: src/l7_runtime/bind_chai.hydro src/l7_runtime/project.asm
+	$(HYDRO) compile -t portable --reproducible -I src -I $(CHAI_DIR) $< -o $@
+
+src/l7_runtime/bind_espresso.asm: src/l7_runtime/bind_espresso.hydro src/l7_runtime/project.asm
+	$(HYDRO) compile -t portable --reproducible -I src -I $(ESPRESSO_DIR) $< -o $@
 
 src/l6_io/glb_scene.asm: src/l6_io/glb_scene.hydro
 	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
@@ -190,7 +203,33 @@ test-mcp: regigigas tests/test_e2e_mcp.py
 	$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt src/main.asm
 	python3 tests/test_e2e_mcp.py
 
-test: $(ASM_TEST_TARGETS) test-mcp test-preview-http test-preview-window test-m3 test-m10
+test-bind-kahlua: tests/test_bind_kahlua.asm src/l7_runtime/bind_kahlua.asm $(SRC_ALL) | tests/bin
+	@if [ -d "$(KAHLUA_DIR)" ]; then \
+		$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt -I src -I $(KAHLUA_DIR) tests/test_bind_kahlua.asm && \
+		$(SAPPHIRE) build --target $(TARGET) --prune $(SAPPHIRE_OPT) -I src -I $(KAHLUA_DIR) tests/test_bind_kahlua.asm -o tests/bin/test_bind_kahlua && \
+		$(call VERIFY_WX,tests/bin/test_bind_kahlua) && \
+		./tests/bin/test_bind_kahlua; \
+	else echo "SKIP: test-bind-kahlua ($(KAHLUA_DIR) not found)"; fi
+
+test-bind-chai: tests/test_bind_chai.asm src/l7_runtime/bind_chai.asm $(SRC_ALL) | tests/bin
+	@if [ -d "$(CHAI_DIR)" ]; then \
+		$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt -I src -I $(CHAI_DIR) tests/test_bind_chai.asm && \
+		$(SAPPHIRE) build --target $(TARGET) --prune $(SAPPHIRE_OPT) -I src -I $(CHAI_DIR) tests/test_bind_chai.asm -o tests/bin/test_bind_chai && \
+		$(call VERIFY_WX,tests/bin/test_bind_chai) && \
+		./tests/bin/test_bind_chai; \
+	else echo "SKIP: test-bind-chai ($(CHAI_DIR) not found)"; fi
+
+test-bind-espresso: tests/test_bind_espresso.asm src/l7_runtime/bind_espresso.asm $(SRC_ALL) | tests/bin
+	@if [ -d "$(ESPRESSO_DIR)" ]; then \
+		$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt -I src -I $(ESPRESSO_DIR) tests/test_bind_espresso.asm && \
+		$(SAPPHIRE) build --target $(TARGET) --prune $(SAPPHIRE_OPT) -I src -I $(ESPRESSO_DIR) tests/test_bind_espresso.asm -o tests/bin/test_bind_espresso && \
+		$(call VERIFY_WX,tests/bin/test_bind_espresso) && \
+		./tests/bin/test_bind_espresso; \
+	else echo "SKIP: test-bind-espresso ($(ESPRESSO_DIR) not found)"; fi
+
+test-bindings: test-bind-kahlua test-bind-chai test-bind-espresso
+
+test: $(ASM_TEST_TARGETS) test-bindings test-mcp test-preview-http test-preview-window test-m3 test-m10
 
 clean:
 	rm -rf regigigas tests/bin build *.lst *.map *.dfg *.d

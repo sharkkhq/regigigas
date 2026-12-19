@@ -1,0 +1,723 @@
+// src/l7_runtime/bind_espresso.hydro — Layer 7: Espresso (ECMAScript ES2025) Host Binding
+// Exposes Regigigas Store + EvalSession + Projection APIs to JavaScript host natives:
+//   regiEval(script), regiObserve(), regiLint(), regiProjectHash(target),
+//   regiProjectOpen(target, fmt), regiProjectApply(target, patchScript, expectedHash),
+//   regiTxBegin(), regiTxCommit(), regiTxAbort()
+// Zero libc, zero artificial caps, pin-safe (never touches abi.s5 / r15 / x28).
+// Regions: text, rodata (0 bytes emitted on import until emitted by the embedder).
+
+module_version 1, 0, 0
+
+import "espresso/lib.asm" as espresso
+import "espresso/core.asm" as core
+import "espresso/str.asm" as jstr
+import "std/ds/bytebuf.asm" as bb
+import "std/mem.asm" as mem
+import "l0_abi/core.asm" as abi0
+import "l2_core/store.asm" as store
+import "l5_lang/eval.asm" as ev
+import "l7_runtime/project.asm" as proj
+
+const NAT_REGI_EVAL:          u32 = 0x8000
+const NAT_REGI_OBSERVE:       u32 = 0x8001
+const NAT_REGI_LINT:          u32 = 0x8002
+const NAT_REGI_PROJECT_HASH:  u32 = 0x8003
+const NAT_REGI_PROJECT_OPEN:  u32 = 0x8004
+const NAT_REGI_PROJECT_APPLY: u32 = 0x8005
+const NAT_REGI_TX_BEGIN:      u32 = 0x8006
+const NAT_REGI_TX_COMMIT:     u32 = 0x8007
+const NAT_REGI_TX_ABORT:      u32 = 0x8008
+
+const DEFAULT_VM_BB_CAP: usize = 65536
+
+// Embedder-owned binding context (C layout).
+export struct EspressoRegiCtx
+    store:       *u8
+    sess:        *u8
+    tx:          *u8
+    tx_open:     u32
+    _pad:        u32
+    scratch:     *u8
+    scratch_cap: u64
+end
+const assert(sizeof(EspressoRegiCtx) == 48)
+const assert(offsetof(EspressoRegiCtx, store) == 0)
+const assert(offsetof(EspressoRegiCtx, sess) == 8)
+const assert(offsetof(EspressoRegiCtx, tx) == 16)
+const assert(offsetof(EspressoRegiCtx, tx_open) == 24)
+const assert(offsetof(EspressoRegiCtx, _pad) == 28)
+const assert(offsetof(EspressoRegiCtx, scratch) == 32)
+const assert(offsetof(EspressoRegiCtx, scratch_cap) == 40)
+
+// Espresso host-native dispatch descriptor (matches espresso/core.hydro:HostNativeDesc).
+struct HostNativeDesc
+    native_id: u32
+    argc:      u32
+    this_val:  u64
+    argv:      *u64
+    is_ctor:   u32
+    _pad0:     u32
+end
+const assert(sizeof(HostNativeDesc) == 32)
+const assert(offsetof(HostNativeDesc, native_id) == 0)
+const assert(offsetof(HostNativeDesc, argc) == 4)
+const assert(offsetof(HostNativeDesc, this_val) == 8)
+const assert(offsetof(HostNativeDesc, argv) == 16)
+const assert(offsetof(HostNativeDesc, is_ctor) == 24)
+const assert(offsetof(HostNativeDesc, _pad0) == 28)
+
+// Mirror of store.StoreTx (open transaction work trie).
+struct StoreTxView
+    base_rev_ptr:   u64
+    base_rev_id:    u64
+    work_root_trie: u64
+    record_count:   u32
+    active:         u32
+    next_slot_snap: u32
+    dirty:          u32
+    store_ptr:      u64
+    _reserved:      [16]u8
+end
+const assert(sizeof(StoreTxView) == 64)
+const assert(offsetof(StoreTxView, base_rev_id) == 8)
+const assert(offsetof(StoreTxView, work_root_trie) == 16)
+const assert(offsetof(StoreTxView, record_count) == 24)
+
+// Mirror of project.hydro RegiRevision for staging uncommitted tx observations.
+struct TmpRevision
+    revision_id:     u64
+    parent_revision: u64
+    root_trie_ptr:   u64
+    name_hamt_ptr:   u64
+    output_root_ptr: u64
+    record_count:    u32
+    refcount:        u32
+    timestamp_ns:    u64
+    flags:           u64
+    scene_hash:      [32]u8
+    _reserved:       [32]u8
+end
+const assert(sizeof(TmpRevision) == 128)
+const assert(offsetof(TmpRevision, root_trie_ptr) == 16)
+const assert(offsetof(TmpRevision, record_count) == 40)
+
+region text
+
+// Caller scratch fast-path with uncapped VM-backed ByteBuf fallback.
+function _bb_open(ctx: *EspressoRegiCtx, out_bb: *bb.ByteBuf): (bool, bool)
+    if (ctx.scratch as u64) ~= 0 and ctx.scratch_cap > 0 then
+        local ok: bool = bb.init(out_bb, ctx.scratch, ctx.scratch_cap as usize)
+        return ok, false
+    end
+    local ok: bool = bb.init_vm(out_bb, DEFAULT_VM_BB_CAP)
+    return ok, true
+end
+
+function _bb_close(out_bb: *bb.ByteBuf, is_vm: bool)
+    if is_vm then
+        local _d: bool = bb.destroy_vm(out_bb)
+    end
+end
+
+function _hex_nibble(v: u8): u8
+    if v < 10 then
+        return 48 + v
+    end
+    return 87 + v
+end
+
+// Append a JSON-quoted, RFC 8259 escaped string to outb.
+function _push_json_quoted(outb: *bb.ByteBuf, ptr: *const u8, len: u64)
+    local _ok: bool = bb.push_u8(outb, 34)
+    local i: u64 = 0
+    while i < len do
+        local c: u8 = 0
+        if ptr ~= (0 as *const u8) then
+            c = ptr[i]
+        end
+        if c == 34 then
+            _ok = bb.push_u8(outb, 92)
+            _ok = bb.push_u8(outb, 34)
+        elseif c == 92 then
+            _ok = bb.push_u8(outb, 92)
+            _ok = bb.push_u8(outb, 92)
+        elseif c == 10 then
+            _ok = bb.push_u8(outb, 92)
+            _ok = bb.push_u8(outb, 110)
+        elseif c == 13 then
+            _ok = bb.push_u8(outb, 92)
+            _ok = bb.push_u8(outb, 114)
+        elseif c == 9 then
+            _ok = bb.push_u8(outb, 92)
+            _ok = bb.push_u8(outb, 116)
+        elseif c < 32 then
+            _ok = bb.push_u8(outb, 92)
+            _ok = bb.push_u8(outb, 117)
+            _ok = bb.push_u8(outb, 48)
+            _ok = bb.push_u8(outb, 48)
+            _ok = bb.push_u8(outb, _hex_nibble(c >> 4))
+            _ok = bb.push_u8(outb, _hex_nibble(c & 0x0F))
+        else
+            _ok = bb.push_u8(outb, c)
+        end
+        i += 1
+    end
+    _ok = bb.push_u8(outb, 34)
+end
+
+// Convert ByteBuf contents into a fresh JS string Value.
+function _js_from_bb(v: *core.VmState, b: *bb.ByteBuf): u64
+    local len: u64 = bb.len(b) as u64
+    local p: *const u8 = bb.data(b) as *const u8
+    local s = core.str_new_utf8(v, p, len)
+    if (s as u64) == 0 then
+        return core.VAL_UNDEFINED
+    end
+    return core.val_from_str(s)
+end
+
+function _js_from_bytes(v: *core.VmState, p: *const u8, len: u64): u64
+    local s = core.str_new_utf8(v, p, len)
+    if (s as u64) == 0 then
+        return core.VAL_UNDEFINED
+    end
+    return core.val_from_str(s)
+end
+
+// Build {"ok":bool,"rc":<i64>,"out":"<escaped>"} as a JS string using an uncapped VM buffer.
+function _return_eval_json(v: *core.VmState, rc: i64, out_ptr: *const u8, out_len: u64): u64
+    local need: u64 = 256 + out_len * 6
+    local jb: bb.ByteBuf
+    if not bb.init_vm(&jb, need as usize) then
+        return core.VAL_UNDEFINED
+    end
+    defer do
+        local _d: bool = bb.destroy_vm(&jb)
+    end
+    local _ok: bool = bb.push_cstr(&jb, "{\"ok\":")
+    if rc == 0 then
+        _ok = bb.push_cstr(&jb, "true")
+    else
+        _ok = bb.push_cstr(&jb, "false")
+    end
+    _ok = bb.push_cstr(&jb, ",\"rc\":")
+    _ok = bb.push_i64_dec(&jb, rc)
+    _ok = bb.push_cstr(&jb, ",\"out\":")
+    _push_json_quoted(&jb, out_ptr, out_len)
+    _ok = bb.push_u8(&jb, 125)
+    return _js_from_bb(v, &jb)
+end
+
+// Build {"rc":<i64>,"hash":"<hex>","out":"<escaped>"} as a JS string using an uncapped VM buffer.
+function _return_apply_json(v: *core.VmState, rc: i64, hash_ptr: *const u8, hash_len: u64, out_ptr: *const u8, out_len: u64): u64
+    local need: u64 = 256 + out_len * 6 + hash_len * 6
+    local jb: bb.ByteBuf
+    if not bb.init_vm(&jb, need as usize) then
+        return core.VAL_UNDEFINED
+    end
+    defer do
+        local _d: bool = bb.destroy_vm(&jb)
+    end
+    local _ok: bool = bb.push_cstr(&jb, "{\"rc\":")
+    _ok = bb.push_i64_dec(&jb, rc)
+    _ok = bb.push_cstr(&jb, ",\"hash\":")
+    _push_json_quoted(&jb, hash_ptr, hash_len)
+    _ok = bb.push_cstr(&jb, ",\"out\":")
+    _push_json_quoted(&jb, out_ptr, out_len)
+    _ok = bb.push_u8(&jb, 125)
+    return _js_from_bb(v, &jb)
+end
+
+// Build {"rc":<i64>} as a JS string (stack-local, zero allocation).
+function _return_rc_json(v: *core.VmState, rc: i64): u64
+    local buf: [64]u8
+    local jb: bb.ByteBuf
+    if not bb.init(&jb, &buf[0], 64 as usize) then
+        return core.VAL_UNDEFINED
+    end
+    local _ok: bool = bb.push_cstr(&jb, "{\"rc\":")
+    _ok = bb.push_i64_dec(&jb, rc)
+    _ok = bb.push_u8(&jb, 125)
+    return _js_from_bb(v, &jb)
+end
+
+function _fill_staged_rev(tr: *TmpRevision, txv: *StoreTxView)
+    local _z = mem.zero(tr as *u8, sizeof(TmpRevision) as usize)
+    tr.revision_id = txv.base_rev_id + 1
+    tr.parent_revision = txv.base_rev_id
+    tr.root_trie_ptr = txv.work_root_trie
+    tr.record_count = txv.record_count
+end
+
+function _native_eval(v: *core.VmState, ctx: *EspressoRegiCtx, hd: *HostNativeDesc): u64
+    if (ctx.store as u64) == 0 or (ctx.sess as u64) == 0 then
+        return _return_eval_json(v, abi0.REGI_ERR_INVAL, 0 as *const u8, 0)
+    end
+    if hd.argc < 1 then
+        return _return_eval_json(v, abi0.REGI_ERR_INVAL, 0 as *const u8, 0)
+    end
+    if not core.val_is_str(hd.argv[0]) then
+        return _return_eval_json(v, abi0.REGI_ERR_INVAL, 0 as *const u8, 0)
+    end
+    local src_s = core.val_as_str(hd.argv[0])
+    local src_ptr, src_len = jstr.str_to_utf8_alloc(v, src_s)
+    if (src_ptr as u64) == 0 then
+        return _return_eval_json(v, abi0.REGI_ERR_OOM, 0 as *const u8, 0)
+    end
+    defer do
+        core.raw_free(v, src_ptr)
+    end
+
+    local out_bb: bb.ByteBuf
+    local ok_bb, is_vm = _bb_open(ctx, &out_bb)
+    if not ok_bb then
+        return _return_eval_json(v, abi0.REGI_ERR_OOM, 0 as *const u8, 0)
+    end
+    defer do
+        _bb_close(&out_bb, is_vm)
+    end
+
+    local rc: i64 = abi0.REGI_OK
+    if ctx.tx_open ~= 0 then
+        if (ctx.tx as u64) == 0 then
+            return _return_eval_json(v, abi0.REGI_ERR_INVAL, 0 as *const u8, 0)
+        end
+        rc = ev.run_script(ctx.sess, ctx.tx, src_ptr as *const u8, src_len, (&out_bb) as *u8)
+    else
+        local auto_tx: StoreTxView
+        local tx_p: *u8 = (&auto_tx) as *u8
+        local srcsnap: i64 = ev.session_snapshot(ctx.sess)
+        if srcsnap ~= 0 then
+            return _return_eval_json(v, srcsnap, 0 as *const u8, 0)
+        end
+        rc = store.tx_begin(ctx.store, tx_p, store.ANY_BASE)
+        if rc ~= 0 then
+            local _rs0: i64 = ev.session_restore(ctx.sess)
+            return _return_eval_json(v, rc, 0 as *const u8, 0)
+        end
+        local rsc: i64 = ev.run_script(ctx.sess, tx_p, src_ptr as *const u8, src_len, (&out_bb) as *u8)
+        if rsc ~= 0 then
+            store.tx_abort(ctx.store, tx_p)
+            local _rs1: i64 = ev.session_restore(ctx.sess)
+            rc = rsc
+        else
+            local new_rev, crc = store.tx_commit(ctx.store, tx_p)
+            if crc ~= 0 then
+                store.tx_abort(ctx.store, tx_p)
+                local _rs2: i64 = ev.session_restore(ctx.sess)
+                rc = crc
+            else
+                ev.session_mark_committed(new_rev)
+                local sp = ctx.sess as *ev.EvalSession
+                sp.snap_valid = 0
+                rc = abi0.REGI_OK
+            end
+        end
+    end
+
+    local olen: u64 = bb.len(&out_bb) as u64
+    local optr: *const u8 = bb.data(&out_bb) as *const u8
+    return _return_eval_json(v, rc, optr, olen)
+end
+
+function _native_observe(v: *core.VmState, ctx: *EspressoRegiCtx, is_lint: u64): u64
+    if (ctx.store as u64) == 0 then
+        return _js_from_bytes(v, 0 as *const u8, 0)
+    end
+    local out_bb: bb.ByteBuf
+    local ok_bb, is_vm = _bb_open(ctx, &out_bb)
+    if not ok_bb then
+        return core.VAL_UNDEFINED
+    end
+    defer do
+        _bb_close(&out_bb, is_vm)
+    end
+
+    local rev_ptr: *const u8 = 0 as *const u8
+    local held_rev: *u8 = 0 as *u8
+    local tr: TmpRevision
+    if ctx.tx_open ~= 0 then
+        if (ctx.tx as u64) == 0 then
+            return _js_from_bytes(v, 0 as *const u8, 0)
+        end
+        _fill_staged_rev(&tr, ctx.tx as *StoreTxView)
+        rev_ptr = (&tr) as *const u8
+    else
+        held_rev = store.head_acquire(ctx.store)
+        if held_rev == (0 as *u8) then
+            return _js_from_bytes(v, 0 as *const u8, 0)
+        end
+        rev_ptr = held_rev as *const u8
+    end
+    defer do
+        if held_rev ~= (0 as *u8) then
+            store.revision_release(ctx.store, held_rev)
+        end
+    end
+
+    local rc: i64 = ev.observe_revision(rev_ptr, (&out_bb) as *u8, is_lint)
+    if rc == abi0.REGI_ERR_CAP or (rc == abi0.REGI_OK and (out_bb.err & (bb.ERR_OVERFLOW as u32)) ~= 0) then
+        local cap: usize = (out_bb.cap as usize) * 2
+        if cap < DEFAULT_VM_BB_CAP then
+            cap = DEFAULT_VM_BB_CAP
+        end
+        while true do
+            _bb_close(&out_bb, is_vm)
+            is_vm = false
+            if not bb.init_vm(&out_bb, cap) then
+                return core.VAL_UNDEFINED
+            end
+            is_vm = true
+            rc = ev.observe_revision(rev_ptr, (&out_bb) as *u8, is_lint)
+            if rc ~= abi0.REGI_ERR_CAP and (rc ~= abi0.REGI_OK or (out_bb.err & (bb.ERR_OVERFLOW as u32)) == 0) then
+                break
+            end
+            cap = cap * 2
+        end
+    end
+    return _js_from_bb(v, &out_bb)
+end
+
+function _native_project_hash(v: *core.VmState, ctx: *EspressoRegiCtx, hd: *HostNativeDesc): u64
+    if (ctx.store as u64) == 0 then
+        return _js_from_bytes(v, 0 as *const u8, 0)
+    end
+    if hd.argc < 1 then
+        return _js_from_bytes(v, 0 as *const u8, 0)
+    end
+    if not core.val_is_str(hd.argv[0]) then
+        return _js_from_bytes(v, 0 as *const u8, 0)
+    end
+    local tsp = core.val_as_str(hd.argv[0])
+    local tp, tl = jstr.str_to_utf8_alloc(v, tsp)
+    if (tp as u64) == 0 then
+        return _js_from_bytes(v, 0 as *const u8, 0)
+    end
+    defer do
+        core.raw_free(v, tp)
+    end
+
+    local hash64: [64]u8
+    local rc: i64 = abi0.REGI_ERR_INVAL
+    if ctx.tx_open ~= 0 then
+        if (ctx.tx as u64) == 0 then
+            return _js_from_bytes(v, 0 as *const u8, 0)
+        end
+        local tr: TmpRevision
+        _fill_staged_rev(&tr, ctx.tx as *StoreTxView)
+        rc = proj.project_hash(&tr as *const u8, tp as *const u8, tl, &hash64[0])
+    else
+        local rev = store.head_acquire(ctx.store)
+        if rev == (0 as *u8) then
+            return _js_from_bytes(v, 0 as *const u8, 0)
+        end
+        rc = proj.project_hash(rev, tp as *const u8, tl, &hash64[0])
+        store.revision_release(ctx.store, rev)
+    end
+    if rc ~= abi0.REGI_OK then
+        return _js_from_bytes(v, 0 as *const u8, 0)
+    end
+    return _js_from_bytes(v, &hash64[0] as *const u8, 64)
+end
+
+function _native_project_open(v: *core.VmState, ctx: *EspressoRegiCtx, hd: *HostNativeDesc): u64
+    if (ctx.store as u64) == 0 then
+        return _return_rc_json(v, abi0.REGI_ERR_INVAL)
+    end
+    if hd.argc < 1 then
+        return _return_rc_json(v, abi0.REGI_ERR_INVAL)
+    end
+    if not core.val_is_str(hd.argv[0]) then
+        return _return_rc_json(v, abi0.REGI_ERR_INVAL)
+    end
+
+    local fmt: u32 = 0
+    if hd.argc >= 2 and hd.argv[1] ~= core.VAL_UNDEFINED then
+        local fv: u64 = hd.argv[1]
+        if core.val_is_int32(fv) then
+            local fi: i32 = core.val_as_i32(fv)
+            if fi < 0 then
+                return _return_rc_json(v, abi0.REGI_ERR_INVAL)
+            end
+            fmt = fi as u32
+        elseif fv == core.VAL_NEG_ZERO then
+            fmt = 0
+        else
+            return _return_rc_json(v, abi0.REGI_ERR_INVAL)
+        end
+    end
+
+    local tsp = core.val_as_str(hd.argv[0])
+    local tp, tl = jstr.str_to_utf8_alloc(v, tsp)
+    if (tp as u64) == 0 then
+        return _return_rc_json(v, abi0.REGI_ERR_OOM)
+    end
+    defer do
+        core.raw_free(v, tp)
+    end
+
+    local out_bb: bb.ByteBuf
+    local ok_bb, is_vm = _bb_open(ctx, &out_bb)
+    if not ok_bb then
+        return _return_rc_json(v, abi0.REGI_ERR_OOM)
+    end
+    defer do
+        _bb_close(&out_bb, is_vm)
+    end
+
+    local rev_ptr: *const u8 = 0 as *const u8
+    local held_rev: *u8 = 0 as *u8
+    local tr: TmpRevision
+    if ctx.tx_open ~= 0 then
+        if (ctx.tx as u64) == 0 then
+            return _return_rc_json(v, abi0.REGI_ERR_INVAL)
+        end
+        _fill_staged_rev(&tr, ctx.tx as *StoreTxView)
+        rev_ptr = (&tr) as *const u8
+    else
+        held_rev = store.head_acquire(ctx.store)
+        if held_rev == (0 as *u8) then
+            return _return_rc_json(v, abi0.REGI_ERR_INVAL)
+        end
+        rev_ptr = held_rev as *const u8
+    end
+    defer do
+        if held_rev ~= (0 as *u8) then
+            store.revision_release(ctx.store, held_rev)
+        end
+    end
+
+    local hash64: [64]u8
+    local d: proj.ProjectOpenDesc
+    d.rev = rev_ptr
+    d.target_ptr = tp as *const u8
+    d.target_len = tl
+    d.format = fmt
+    d._pad = 0
+    d.out_bb = (&out_bb) as *u8
+    d.out_hash64 = &hash64[0]
+
+    local rc: i64 = proj.project_open(&d)
+    if rc == abi0.REGI_ERR_CAP or (rc == abi0.REGI_OK and (out_bb.err & (bb.ERR_OVERFLOW as u32)) ~= 0) then
+        local cap: usize = (out_bb.cap as usize) * 2
+        if cap < DEFAULT_VM_BB_CAP then
+            cap = DEFAULT_VM_BB_CAP
+        end
+        while true do
+            _bb_close(&out_bb, is_vm)
+            is_vm = false
+            if not bb.init_vm(&out_bb, cap) then
+                return _return_rc_json(v, abi0.REGI_ERR_OOM)
+            end
+            is_vm = true
+            d.out_bb = (&out_bb) as *u8
+            rc = proj.project_open(&d)
+            if rc ~= abi0.REGI_ERR_CAP and (rc ~= abi0.REGI_OK or (out_bb.err & (bb.ERR_OVERFLOW as u32)) == 0) then
+                break
+            end
+            cap = cap * 2
+        end
+    end
+
+    if rc ~= abi0.REGI_OK then
+        return _return_rc_json(v, rc)
+    end
+    return _js_from_bb(v, &out_bb)
+end
+
+function _native_project_apply(v: *core.VmState, ctx: *EspressoRegiCtx, hd: *HostNativeDesc): u64
+    if (ctx.store as u64) == 0 or (ctx.sess as u64) == 0 then
+        return _return_apply_json(v, abi0.REGI_ERR_INVAL, 0 as *const u8, 0, 0 as *const u8, 0)
+    end
+    if ctx.tx_open ~= 0 then
+        return _return_apply_json(v, abi0.REGI_ERR_INVAL, 0 as *const u8, 0, 0 as *const u8, 0)
+    end
+    if hd.argc < 3 then
+        return _return_apply_json(v, abi0.REGI_ERR_INVAL, 0 as *const u8, 0, 0 as *const u8, 0)
+    end
+    if not core.val_is_str(hd.argv[0]) or not core.val_is_str(hd.argv[1]) or not core.val_is_str(hd.argv[2]) then
+        return _return_apply_json(v, abi0.REGI_ERR_INVAL, 0 as *const u8, 0, 0 as *const u8, 0)
+    end
+
+    local tp, tl = jstr.str_to_utf8_alloc(v, core.val_as_str(hd.argv[0]))
+    if (tp as u64) == 0 then
+        return _return_apply_json(v, abi0.REGI_ERR_OOM, 0 as *const u8, 0, 0 as *const u8, 0)
+    end
+    defer do
+        core.raw_free(v, tp)
+    end
+
+    local pp, pl = jstr.str_to_utf8_alloc(v, core.val_as_str(hd.argv[1]))
+    if (pp as u64) == 0 then
+        return _return_apply_json(v, abi0.REGI_ERR_OOM, 0 as *const u8, 0, 0 as *const u8, 0)
+    end
+    defer do
+        core.raw_free(v, pp)
+    end
+
+    local hp, hl = jstr.str_to_utf8_alloc(v, core.val_as_str(hd.argv[2]))
+    if (hp as u64) == 0 then
+        return _return_apply_json(v, abi0.REGI_ERR_OOM, 0 as *const u8, 0, 0 as *const u8, 0)
+    end
+    defer do
+        core.raw_free(v, hp)
+    end
+
+    local out_bb: bb.ByteBuf
+    local ok_bb, is_vm = _bb_open(ctx, &out_bb)
+    if not ok_bb then
+        return _return_apply_json(v, abi0.REGI_ERR_OOM, 0 as *const u8, 0, 0 as *const u8, 0)
+    end
+    defer do
+        _bb_close(&out_bb, is_vm)
+    end
+
+    local new_hash64: [64]u8
+    local d: proj.ProjectApplyDesc
+    d.store = ctx.store
+    d.sess = ctx.sess
+    d.target_ptr = tp as *const u8
+    d.target_len = tl
+    d.expected_hash = hp as *const u8
+    d.expected_hash_len = hl
+    d.patch_ptr = pp as *const u8
+    d.patch_len = pl
+    d.out_bb = (&out_bb) as *u8
+    d.out_new_hash64 = &new_hash64[0]
+
+    local rc: i64 = proj.project_apply(&d)
+    local olen: u64 = bb.len(&out_bb) as u64
+    local optr: *const u8 = bb.data(&out_bb) as *const u8
+    if rc ~= abi0.REGI_OK then
+        return _return_apply_json(v, rc, 0 as *const u8, 0, optr, olen)
+    end
+    return _return_apply_json(v, rc, &new_hash64[0] as *const u8, 64, optr, olen)
+end
+
+function _native_tx_begin(v: *core.VmState, ctx: *EspressoRegiCtx): u64
+    if (ctx.store as u64) == 0 or (ctx.sess as u64) == 0 or (ctx.tx as u64) == 0 then
+        return core.val_from_i32(abi0.REGI_ERR_INVAL as i32)
+    end
+    if ctx.tx_open ~= 0 then
+        return core.val_from_i32(abi0.REGI_ERR_INVAL as i32)
+    end
+    local src: i64 = ev.session_snapshot(ctx.sess)
+    if src ~= 0 then
+        return core.val_from_i32(src as i32)
+    end
+    local rc: i64 = store.tx_begin(ctx.store, ctx.tx, store.ANY_BASE)
+    if rc ~= 0 then
+        local _rs: i64 = ev.session_restore(ctx.sess)
+        return core.val_from_i32(rc as i32)
+    end
+    ctx.tx_open = 1
+    return core.val_from_i32(abi0.REGI_OK as i32)
+end
+
+function _native_tx_commit(v: *core.VmState, ctx: *EspressoRegiCtx): u64
+    if (ctx.store as u64) == 0 or (ctx.sess as u64) == 0 or (ctx.tx as u64) == 0 then
+        return core.val_from_i32(abi0.REGI_ERR_INVAL as i32)
+    end
+    if ctx.tx_open == 0 then
+        return core.val_from_i32(abi0.REGI_ERR_INVAL as i32)
+    end
+    local new_rev, crc = store.tx_commit(ctx.store, ctx.tx)
+    ctx.tx_open = 0
+    if crc ~= 0 then
+        store.tx_abort(ctx.store, ctx.tx)
+        local _rs: i64 = ev.session_restore(ctx.sess)
+        return core.val_from_i32(crc as i32)
+    end
+    ev.session_mark_committed(new_rev)
+    local sp = ctx.sess as *ev.EvalSession
+    sp.snap_valid = 0
+    return core.val_from_i32(abi0.REGI_OK as i32)
+end
+
+function _native_tx_abort(v: *core.VmState, ctx: *EspressoRegiCtx): u64
+    if (ctx.store as u64) == 0 or (ctx.sess as u64) == 0 or (ctx.tx as u64) == 0 then
+        return core.val_from_i32(abi0.REGI_ERR_INVAL as i32)
+    end
+    if ctx.tx_open == 0 then
+        return core.val_from_i32(abi0.REGI_ERR_INVAL as i32)
+    end
+    local _rs: i64 = ev.session_restore(ctx.sess)
+    store.tx_abort(ctx.store, ctx.tx)
+    ctx.tx_open = 0
+    return core.val_from_i32(abi0.REGI_OK as i32)
+end
+
+// Espresso host-native dispatch hook: fn(vm: *u8, desc: *HostNativeDesc) -> Value
+function _regi_host_hook(vm_p: *u8, desc_p: *u8): u64
+    local v = vm_p as *core.VmState
+    local hd = desc_p as *HostNativeDesc
+    if v.host_ctx == 0 then
+        return core.VAL_UNDEFINED
+    end
+    local ctx = v.host_ctx as *EspressoRegiCtx
+    local mark: u32 = core.gc_root_mark(v)
+    local i: u32 = 0
+    while i < hd.argc do
+        core.gc_root_push(v, hd.argv[i as u64])
+        i += 1
+    end
+    local res: u64 = core.VAL_UNDEFINED
+    if hd.native_id == NAT_REGI_EVAL then
+        res = _native_eval(v, ctx, hd)
+    elseif hd.native_id == NAT_REGI_OBSERVE then
+        res = _native_observe(v, ctx, 0)
+    elseif hd.native_id == NAT_REGI_LINT then
+        res = _native_observe(v, ctx, 1)
+    elseif hd.native_id == NAT_REGI_PROJECT_HASH then
+        res = _native_project_hash(v, ctx, hd)
+    elseif hd.native_id == NAT_REGI_PROJECT_OPEN then
+        res = _native_project_open(v, ctx, hd)
+    elseif hd.native_id == NAT_REGI_PROJECT_APPLY then
+        res = _native_project_apply(v, ctx, hd)
+    elseif hd.native_id == NAT_REGI_TX_BEGIN then
+        res = _native_tx_begin(v, ctx)
+    elseif hd.native_id == NAT_REGI_TX_COMMIT then
+        res = _native_tx_commit(v, ctx)
+    elseif hd.native_id == NAT_REGI_TX_ABORT then
+        res = _native_tx_abort(v, ctx)
+    end
+    core.gc_root_restore(v, mark)
+    return res
+end
+
+// Register all Regigigas host natives on an initialized Espresso VM.
+export function espresso_bind_regigigas(vm_p: *u8, ctx: *EspressoRegiCtx): i32
+    local hook: function(*u8, *u8): u64 = _regi_host_hook
+    espresso.espresso_set_host_ctx(vm_p, ctx as u64)
+    espresso.espresso_set_host_native_hook(vm_p, hook as u64)
+    if espresso.espresso_register_native(vm_p, "regiEval", 8, NAT_REGI_EVAL, 1) ~= 0 then
+        return -1
+    end
+    if espresso.espresso_register_native(vm_p, "regiObserve", 11, NAT_REGI_OBSERVE, 0) ~= 0 then
+        return -1
+    end
+    if espresso.espresso_register_native(vm_p, "regiLint", 8, NAT_REGI_LINT, 0) ~= 0 then
+        return -1
+    end
+    if espresso.espresso_register_native(vm_p, "regiProjectHash", 15, NAT_REGI_PROJECT_HASH, 1) ~= 0 then
+        return -1
+    end
+    if espresso.espresso_register_native(vm_p, "regiProjectOpen", 15, NAT_REGI_PROJECT_OPEN, 2) ~= 0 then
+        return -1
+    end
+    if espresso.espresso_register_native(vm_p, "regiProjectApply", 16, NAT_REGI_PROJECT_APPLY, 3) ~= 0 then
+        return -1
+    end
+    if espresso.espresso_register_native(vm_p, "regiTxBegin", 11, NAT_REGI_TX_BEGIN, 0) ~= 0 then
+        return -1
+    end
+    if espresso.espresso_register_native(vm_p, "regiTxCommit", 12, NAT_REGI_TX_COMMIT, 0) ~= 0 then
+        return -1
+    end
+    if espresso.espresso_register_native(vm_p, "regiTxAbort", 11, NAT_REGI_TX_ABORT, 0) ~= 0 then
+        return -1
+    end
+    return 0
+end
+
+end
