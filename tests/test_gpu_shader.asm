@@ -738,7 +738,7 @@ run_tests:
 emit linux.text
 emit vm.text
 emit fmt.text
-emit bf.core
+emit bf.core_only
 emit cpu_drv.core
 emit gpk.text
 

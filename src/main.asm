@@ -1118,7 +1118,7 @@ emit trk.text
 emit ng.text
 emit mods.text
 emit studio.text
-emit bf.core
+emit bf.core_only
 emit cpu_drv.core
 emit bstudio.text
 emit rc.text
@@ -1143,7 +1143,7 @@ emit mex_mat.text
 emit mex_text.text
 emit tex_core.text
 emit tex_mip.text
-emit tex_codec.text
+emit_once tex_codec.text
 emit spk_core.text
 emit cmex.text
 emit ctex.text

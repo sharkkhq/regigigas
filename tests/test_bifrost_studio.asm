@@ -696,7 +696,7 @@ emit def.text
 emit png.text
 emit fm.text
 emit em.text
-emit bf.core
+emit bf.core_only
 emit cpu_drv.core
 emit bstudio.text
 
