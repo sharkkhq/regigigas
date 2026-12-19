@@ -1,0 +1,232 @@
+// src/l7_runtime/project_cli.hydro — Layer 7: CLI Driver for `regigigas project open|apply`
+// Usage:
+//   regigigas project open  <script|file> [target|*] [--script]
+//   regigigas project apply <base_script|file> <target|*> <expected_hash|-> <patch_script|file>
+// Zero libc, zero artificial caps, pin-safe across sysv_x64 & aapcs64.
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as smem
+import "std/os/vm.asm" as vm
+import "std/os/linux_fs.asm" as lfs
+import "std/ds/bytebuf.asm" as bb
+import "l2_core/store.asm" as store
+import "l5_lang/eval.asm" as ev
+import "l7_runtime/project.asm" as proj
+
+region text
+
+	function _cstr_len(s: *const u8): u64
+		if s == nil then return 0 end
+		local n: u64 = 0
+		while (((s as u64) + n) as *const u8).* ~= 0 do
+			n += 1
+		end
+		return n
+	end
+
+	function _cstr_eq(a: *const u8, b: *const u8): bool
+		if a == nil or b == nil then return false end
+		local i: u64 = 0
+		while true do
+			local ca: u8 = (((a as u64) + i) as *const u8).*
+			local cb: u8 = (((b as u64) + i) as *const u8).*
+			if ca ~= cb then return false end
+			if ca == 0 then return true end
+			i += 1
+		end
+		return false
+	end
+
+	function _write_all_fd(fd: i64, ptr: *const u8, len: u64)
+		if ptr == nil or len == 0 then return end
+		local off: u64 = 0
+		while off < len do
+			local nw: isize = lfs.write(fd, (((ptr as u64) + off) as *const u8), (len - off) as usize)
+			if nw <= 0 then return end
+			off += nw as u64
+		end
+	end
+
+	// Load script from existing regular file if readable, else treat argument string as inline script.
+	// Sets *out_alloc > 0 if allocated via vm.alloc_rw (caller must vm.free).
+	function _load_arg(arg: *const u8, out_ptr: **const u8, out_len: *u64, out_alloc: *u64): i64
+		out_alloc.* = 0
+		if arg == nil then return -2 end
+		local sz: i64 = lfs.file_size(arg)
+		if sz > 0 then
+			local alloc_sz: u64 = ((sz as u64) + 4095) & (~(4095 as u64))
+			if alloc_sz == 0 then alloc_sz = 4096 end
+			local buf: *u8 = vm.alloc_rw(alloc_sz as usize)
+			if buf == nil then return -1 end
+			local nr: isize = lfs.read_file_buf(arg, buf, sz as usize)
+			if (nr as i64) == sz then
+				out_ptr.* = buf as *const u8
+				out_len.* = sz as u64
+				out_alloc.* = alloc_sz
+				return 0
+			end
+			local _f = vm.free(buf, alloc_sz as usize)
+		end
+		out_ptr.* = arg
+		out_len.* = _cstr_len(arg)
+		return 0
+	end
+
+	function _eval_seed(st: *u8, sess: *u8, src_p: *const u8, src_l: u64, tmp_bb: *bb.ByteBuf): i64
+		local tx: [64]u8
+		local brc: i64 = store.tx_begin(st, &tx[0], 0xFFFFFFFFFFFFFFFF)
+		if brc ~= 0 then return brc end
+		local erc: i64 = ev.run_script(sess, &tx[0], src_p, src_l, tmp_bb as *u8)
+		if erc ~= 0 then
+			store.tx_abort(st, &tx[0])
+			return erc
+		end
+		local new_rev, crc = store.tx_commit(st, &tx[0])
+		if crc ~= 0 then
+			store.tx_abort(st, &tx[0])
+			return crc
+		end
+		if new_rev ~= nil then
+			ev.session_mark_committed(new_rev as *const u8)
+		end
+		return 0
+	end
+
+	export function cli_run_project(argc: u64, argv: *const *const u8, page_size: u64): i64
+		if argc < 4 or argv == nil then
+			local usage: *const u8 = "usage:\n  regigigas project open <script|file> [target|*] [--script]\n  regigigas project apply <base_script|file> <target|*> <expected_hash|-> <patch_script|file>\n\0"
+			_write_all_fd(2, usage, _cstr_len(usage))
+			return 1
+		end
+		local sub: *const u8 = argv[2]
+		local is_open: bool = _cstr_eq(sub, "open\0")
+		local is_apply: bool = _cstr_eq(sub, "apply\0")
+		if not is_open and not is_apply then
+			local err_s: *const u8 = "error: expected 'project open' or 'project apply'\n\0"
+			_write_all_fd(2, err_s, _cstr_len(err_s))
+			return 1
+		end
+		if is_apply and argc < 7 then
+			local err_a: *const u8 = "error: project apply requires <base> <target> <expected_hash|-> <patch>\n\0"
+			_write_all_fd(2, err_a, _cstr_len(err_a))
+			return 1
+		end
+
+		local st_buf: [384]u8
+		local sess_buf: [144]u8
+		local ps: u64 = page_size
+		if ps == 0 then ps = 4096 end
+		if store.init(&st_buf[0], ps) ~= 0 then return 1 end
+		defer do
+			store.destroy(&st_buf[0])
+		end
+		if ev.session_init(&sess_buf[0], &st_buf[0], -100) ~= 0 then return 1 end
+		defer do
+			ev.session_destroy(&sess_buf[0])
+		end
+
+		local obb: bb.ByteBuf
+		if not bb.init_vm(&obb, 65536) then return 1 end
+		defer do
+			local _fd = bb.destroy_vm(&obb)
+		end
+
+		local base_p: *const u8 = nil
+		local base_l: u64 = 0
+		local base_alloc: u64 = 0
+		if _load_arg(argv[3], &base_p, &base_l, &base_alloc) ~= 0 then return 1 end
+		defer do
+			if base_alloc > 0 and base_p ~= nil then
+				local _fb = vm.free(base_p as *u8, base_alloc as usize)
+			end
+		end
+
+		if _eval_seed(&st_buf[0], &sess_buf[0], base_p, base_l, &obb) ~= 0 then
+			_write_all_fd(2, bb.data(&obb), bb.len(&obb) as u64)
+			return 1
+		end
+		bb.reset(&obb)
+
+		if is_open then
+			local tgt_p: *const u8 = "*\0"
+			local tgt_l: u64 = 1
+			local fmt: u32 = proj.FORMAT_JSON
+			if argc >= 5 then
+				if _cstr_eq(argv[4], "--script\0") then
+					fmt = proj.FORMAT_SCRIPT
+				else
+					tgt_p = argv[4]
+					tgt_l = _cstr_len(tgt_p)
+				end
+			end
+			if argc >= 6 and _cstr_eq(argv[5], "--script\0") then
+				fmt = proj.FORMAT_SCRIPT
+			end
+			local rev: *u8 = store.head_acquire(&st_buf[0])
+			if rev == nil then return 1 end
+			defer do
+				store.revision_release(&st_buf[0], rev as *const u8)
+			end
+			local hash64: [64]u8
+			local od: proj.ProjectOpenDesc
+			od.rev = rev as *const u8
+			od.target_ptr = tgt_p
+			od.target_len = tgt_l
+			od.format = fmt
+			od._pad = 0
+			od.out_bb = (&obb) as *u8
+			od.out_hash64 = &hash64[0]
+			local orc: i64 = proj.project_open(&od)
+			_write_all_fd(1, bb.data(&obb), bb.len(&obb) as u64)
+			if orc ~= 0 then return 1 end
+			return 0
+		end
+
+		// project apply <base> <target> <expected_hash|-> <patch>
+		local tgt_p2: *const u8 = argv[4]
+		local tgt_l2: u64 = _cstr_len(tgt_p2)
+		local exp_p: *const u8 = argv[5]
+		local exp_l: u64 = _cstr_len(exp_p)
+		if _cstr_eq(exp_p, "-\0") then
+			exp_p = nil
+			exp_l = 0
+		end
+
+		local patch_p: *const u8 = nil
+		local patch_l: u64 = 0
+		local patch_alloc: u64 = 0
+		if _load_arg(argv[6], &patch_p, &patch_l, &patch_alloc) ~= 0 then return 1 end
+		defer do
+			if patch_alloc > 0 and patch_p ~= nil then
+				local _fp = vm.free(patch_p as *u8, patch_alloc as usize)
+			end
+		end
+
+		local new_hash: [64]u8
+		local ad: proj.ProjectApplyDesc
+		ad.store = &st_buf[0]
+		ad.sess = &sess_buf[0]
+		ad.target_ptr = tgt_p2
+		ad.target_len = tgt_l2
+		ad.expected_hash = exp_p
+		ad.expected_hash_len = exp_l
+		ad.patch_ptr = patch_p
+		ad.patch_len = patch_l
+		ad.out_bb = (&obb) as *u8
+		ad.out_new_hash64 = &new_hash[0]
+		local arc: i64 = proj.project_apply(&ad)
+		if arc ~= 0 then
+			_write_all_fd(2, bb.data(&obb), bb.len(&obb) as u64)
+			return 1
+		end
+		_write_all_fd(1, bb.data(&obb), bb.len(&obb) as u64)
+		local hpre: *const u8 = "hash=\0"
+		_write_all_fd(1, hpre, 5)
+		_write_all_fd(1, &new_hash[0], 64)
+		local nl: u8 = 10
+		_write_all_fd(1, &nl, 1)
+		return 0
+	end
+
+end

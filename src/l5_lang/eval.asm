@@ -264,6 +264,7 @@ assert EvalCur.SIZE == 32
 
 // ---- Contracts ----
 
+// hydro: function session_init(sess: *u8, st: *u8, root_fd: i64): i64
 contract session_init
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
@@ -272,6 +273,7 @@ contract session_init
 	stack_net 0
 end
 
+// hydro: function session_destroy(sess: *u8)
 contract session_destroy
 	inputs    abi.arg0
 	outputs   none
@@ -280,6 +282,7 @@ contract session_destroy
 	stack_net 0
 end
 
+// hydro: function session_snapshot(sess: *u8): i64
 contract session_snapshot
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -288,6 +291,7 @@ contract session_snapshot
 	stack_net 0
 end
 
+// hydro: function session_restore(sess: *u8): i64
 contract session_restore
 	inputs    abi.arg0
 	outputs   abi.ret0

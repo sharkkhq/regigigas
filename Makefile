@@ -32,7 +32,8 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_spk.asm src/l6_io/asset_cli.asm \
            src/l6_io/import_glb.asm src/l6_io/anim_glb.asm \
            src/l7_runtime/wal_intent.asm src/l7_runtime/preview/events.asm \
-           src/l7_runtime/preview/browser.asm src/l7_runtime/preview/window.asm src/l7_runtime/mcp.asm
+           src/l7_runtime/preview/browser.asm src/l7_runtime/preview/window.asm src/l7_runtime/mcp.asm \
+           src/l7_runtime/project.asm src/l7_runtime/project_cli.asm
 
 define VERIFY_WX
 chmod +x $(1) && \
@@ -67,7 +68,13 @@ endef
 
 all: regigigas
 
-hydro: src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_spk.asm src/l6_io/asset_cli.asm src/l6_io/png_downscale.asm src/l6_io/anim_export.asm src/l6_io/glb_scene.asm tests/bench_zone_core.asm
+hydro: src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_spk.asm src/l6_io/asset_cli.asm src/l6_io/png_downscale.asm src/l6_io/anim_export.asm src/l6_io/glb_scene.asm src/l7_runtime/project.asm src/l7_runtime/project_cli.asm tests/bench_zone_core.asm
+
+src/l7_runtime/project.asm: src/l7_runtime/project.hydro
+	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
+
+src/l7_runtime/project_cli.asm: src/l7_runtime/project_cli.hydro src/l7_runtime/project.asm
+	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
 
 src/l6_io/glb_scene.asm: src/l6_io/glb_scene.hydro
 	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
@@ -156,6 +163,7 @@ $(eval $(call ASM_TEST,test-import-glb,tests/test_import_glb.asm))
 $(eval $(call ASM_TEST,test-asset-cli,tests/test_asset_cli.asm))
 $(eval $(call ASM_TEST,test-bifrost-studio,tests/test_bifrost_studio.asm,src/l4_render/bifrost_studio.asm))
 $(eval $(call ASM_TEST,test-glb-scene,tests/test_glb_scene.asm,src/l6_io/glb_scene.asm))
+$(eval $(call ASM_TEST,test-project,tests/test_project.asm,src/l7_runtime/project.asm))
 
 check-main:
 	$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt src/main.asm

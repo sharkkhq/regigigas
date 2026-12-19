@@ -1,0 +1,1153 @@
+// src/l7_runtime/project.hydro — Layer 7: Transactional Bidirectional Projection Editing Engine
+// Supports deterministic BLAKE3-256 projection hashing, JSON & Regi script lens projection
+// (whole-scene or focused single-part), optimistic-concurrency CAS patch application via
+// StoreTx + EvalSession, and automatic pairwise contact / near-miss warning diagnostics.
+// Zero-libc, zero artificial caps, pin-safe (never touches abi.s5 / r15 / x28), 0 bytes on import.
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as smem
+import "std/os/vm.asm" as vm
+import "std/crypto/blake3.asm" as blake3
+import "std/ds/bytebuf.asm" as bb
+import "l0_abi/core.asm" as abi0
+import "l2_core/store.asm" as store
+import "l2_core/edit_mesh.asm" as em
+import "l5_lang/eval.asm" as ev
+
+// ============================================================================
+// ABI Constants & Mirror Structs (checked at compile time with const assert)
+// ============================================================================
+
+const KIND_MESH: u64 = 5
+
+const CONTACT_SEPARATED:   u64 = 0
+const CONTACT_TOUCHING:    u64 = 1
+const CONTACT_OVERLAPPING: u64 = 2
+
+const F64_1E_6_BITS: u64 = 0x3EB0C6F7A0B5ED8D // 1e-6 m contact tolerance
+
+const FORMAT_JSON:   u32 = 0
+const FORMAT_SCRIPT: u32 = 1
+
+export struct ProjectOpenDesc
+    rev:        *const u8
+    target_ptr: *const u8
+    target_len: u64
+    format:     u32
+    _pad:       u32
+    out_bb:     *u8
+    out_hash64: *u8
+end
+const assert(sizeof(ProjectOpenDesc) == 48)
+const assert(offsetof(ProjectOpenDesc, rev) == 0)
+const assert(offsetof(ProjectOpenDesc, target_ptr) == 8)
+const assert(offsetof(ProjectOpenDesc, target_len) == 16)
+const assert(offsetof(ProjectOpenDesc, format) == 24)
+const assert(offsetof(ProjectOpenDesc, out_bb) == 32)
+const assert(offsetof(ProjectOpenDesc, out_hash64) == 40)
+
+export struct ProjectApplyDesc
+    store:             *u8
+    sess:              *u8
+    target_ptr:        *const u8
+    target_len:        u64
+    expected_hash:     *const u8
+    expected_hash_len: u64
+    patch_ptr:         *const u8
+    patch_len:         u64
+    out_bb:            *u8
+    out_new_hash64:    *u8
+end
+const assert(sizeof(ProjectApplyDesc) == 80)
+const assert(offsetof(ProjectApplyDesc, store) == 0)
+const assert(offsetof(ProjectApplyDesc, sess) == 8)
+const assert(offsetof(ProjectApplyDesc, target_ptr) == 16)
+const assert(offsetof(ProjectApplyDesc, target_len) == 24)
+const assert(offsetof(ProjectApplyDesc, expected_hash) == 32)
+const assert(offsetof(ProjectApplyDesc, expected_hash_len) == 40)
+const assert(offsetof(ProjectApplyDesc, patch_ptr) == 48)
+const assert(offsetof(ProjectApplyDesc, patch_len) == 56)
+const assert(offsetof(ProjectApplyDesc, out_bb) == 64)
+const assert(offsetof(ProjectApplyDesc, out_new_hash64) == 72)
+
+struct RegiRevision
+    revision_id:     u64
+    parent_revision: u64
+    root_trie_ptr:   u64
+    name_hamt_ptr:   u64
+    output_root_ptr: u64
+    record_count:    u32
+    refcount:        u32
+    timestamp_ns:    u64
+    flags:           u64
+    scene_hash:      [32]u8
+    _reserved:       [32]u8
+end
+const assert(sizeof(RegiRevision) == 128)
+const assert(offsetof(RegiRevision, root_trie_ptr) == 16)
+const assert(offsetof(RegiRevision, record_count) == 40)
+
+struct RegiTrieNode
+    hdr:     [64]u8
+    entries: [64]u64
+end
+const assert(sizeof(RegiTrieNode) == 576)
+const assert(offsetof(RegiTrieNode, entries) == 64)
+
+struct RegiRecord
+    handle:             u64
+    payload_ptr:        u64
+    dep_projection_ptr: u64
+    flags:              u16
+    mesh_intent:        u16
+    dirty_mask:         u16
+    _pad0:              u16
+    geo_hash:           [16]u8
+    mat_hash:           [16]u8
+    xform_hash:         [16]u8
+    node_hash:          [16]u8
+    anim_hash:          [16]u8
+    sim_hash:           [16]u8
+end
+const assert(sizeof(RegiRecord) == 128)
+const assert(offsetof(RegiRecord, payload_ptr) == 8)
+const assert(offsetof(RegiRecord, geo_hash) == 32)
+const assert(offsetof(RegiRecord, mat_hash) == 48)
+
+struct RegiRecordChunk
+    hdr:      [64]u8
+    rec:      RegiRecord
+    name_len: u32
+    slot_idx: u32
+    name:     [56]u8
+end
+const assert(sizeof(RegiRecordChunk) == 256)
+const assert(offsetof(RegiRecordChunk, rec) == 64)
+const assert(offsetof(RegiRecordChunk, name_len) == 192)
+const assert(offsetof(RegiRecordChunk, slot_idx) == 196)
+const assert(offsetof(RegiRecordChunk, name) == 200)
+
+struct RegiEditMesh
+    verts_x:       u64
+    verts_y:       u64
+    verts_z:       u64
+    tris_i0:       u64
+    tris_i1:       u64
+    tris_i2:       u64
+    tri_tags:      u64
+    vert_count:    u32
+    vert_capacity: u32
+    tri_count:     u32
+    tri_capacity:  u32
+    mat_rgba:      u32
+    mat_mr:        u32
+    flags:         u32
+    _pad0:         u32
+    name_off:      u64
+end
+const assert(sizeof(RegiEditMesh) == 96)
+const assert(offsetof(RegiEditMesh, vert_count) == 56)
+const assert(offsetof(RegiEditMesh, tri_count) == 64)
+const assert(offsetof(RegiEditMesh, mat_rgba) == 72)
+const assert(offsetof(RegiEditMesh, mat_mr) == 76)
+
+struct RegiMeshInvariants
+    bbox_min_x: u64
+    bbox_min_y: u64
+    bbox_min_z: u64
+    bbox_max_x: u64
+    bbox_max_y: u64
+    bbox_max_z: u64
+    volume:     u64
+    area:       u64
+    v_count:    u32
+    f_count:    u32
+    e_count:    u32
+    nm_edges:   u32
+    b_edges:    u32
+    comps:      u32
+    genus:      i32
+    watertight: u32
+end
+const assert(sizeof(RegiMeshInvariants) == 96)
+const assert(offsetof(RegiMeshInvariants, volume) == 48)
+const assert(offsetof(RegiMeshInvariants, v_count) == 64)
+const assert(offsetof(RegiMeshInvariants, genus) == 88)
+const assert(offsetof(RegiMeshInvariants, watertight) == 92)
+
+struct RegiStoreTx
+    base_rev_ptr:   u64
+    base_rev_id:    u64
+    work_root_trie: u64
+    record_count:   u32
+    active:         u32
+    next_slot_snap: u32
+    dirty:          u32
+    store_ptr:      u64
+    _reserved:      [16]u8
+end
+const assert(sizeof(RegiStoreTx) == 64)
+
+struct OpenEmitCtx
+    out_bb:     *bb.ByteBuf
+    rev:        *const RegiRevision
+    target_ptr: *const u8
+    target_len: u64
+    hash64:     *const u8
+    recs:       *const u64
+    invs:       *const RegiMeshInvariants
+    matched:    *const u8
+    total_n:    usize
+    matched_n:  usize
+    is_wild:    bool
+end
+
+// ============================================================================
+// Freestanding Library Code (0 bytes emitted on import)
+// ============================================================================
+region text
+
+function _page_align(n: usize): usize
+    if n == 0 then return 4096 end
+    return (n + 4095) & (~(4095 as usize))
+end
+
+function _bits_to_f64(b: u64): f64
+    local v: u64 = b
+    local p: *const f64 = ((&v) as *const u8) as *const f64
+    return p.*
+end
+
+function _f64_to_bits(x: f64): u64
+    local v: f64 = x
+    local p: *const u64 = ((&v) as *const u8) as *const u64
+    return p.*
+end
+
+function _f64_is_finite_bits(b: u64): bool
+    return (b & 0x7FF0000000000000) ~= 0x7FF0000000000000
+end
+
+function _f64_sqrt(xd: f64): f64
+    local bits: u64 = _f64_to_bits(xd)
+    if (not _f64_is_finite_bits(bits)) or xd <= 0.0 then
+        return 0.0
+    end
+    local guess_bits: u64 = (bits >> 1) + 0x1FF8000000000000
+    local g: f64 = _bits_to_f64(guess_bits)
+    local i: u32 = 0
+    while i < 6 do
+        g = 0.5 * (g + xd / g)
+        i += 1
+    end
+    return g
+end
+
+function _is_wildcard(target_ptr: *const u8, target_len: u64): bool
+    if target_len == 0 then
+        return true
+    end
+    if target_len == 1 and target_ptr ~= (0 as *const u8) and target_ptr[0] == 42 then
+        return true
+    end
+    return false
+end
+
+function _record_matches(rc: *const RegiRecordChunk, is_wild: bool, target_ptr: *const u8, target_len: u64): bool
+    if is_wild then
+        return true
+    end
+    local nlen: u64 = rc.name_len as u64
+    if nlen ~= target_len then
+        return false
+    end
+    return smem.eq(&rc.name[0], target_ptr, nlen as usize)
+end
+
+function _record_is_mesh(rc: *const RegiRecordChunk): bool
+    local kind: u64 = (rc.rec.handle >> 24) & 0xFF
+    return kind == KIND_MESH and rc.rec.payload_ptr ~= 0
+end
+
+// Compare two RecordChunk pointers deterministically: lexicographical name, tie-break slot_idx.
+// Returns true iff a < b.
+function _rec_lt(a: *const RegiRecordChunk, b: *const RegiRecordChunk): bool
+    local la: u64 = a.name_len as u64
+    local lb: u64 = b.name_len as u64
+    local min_l: u64 = la
+    if lb < min_l then min_l = lb end
+    if min_l > 0 then
+        local c: i64 = smem.cmp(&a.name[0], &b.name[0], min_l as usize)
+        if c < 0 then return true end
+        if c > 0 then return false end
+    end
+    if la ~= lb then
+        return la < lb
+    end
+    return a.slot_idx < b.slot_idx
+end
+
+// Iterative O(N log N) heapsort on array of *const RegiRecordChunk (zero recursion, zero extra alloc).
+function _sift_down(arr: *u64, start: usize, end_idx: usize)
+    local root: usize = start
+    while true do
+        local child: usize = root * 2 + 1
+        if child >= end_idx then
+            break
+        end
+        local swap_idx: usize = root
+        local a_swap: *const RegiRecordChunk = arr[swap_idx] as *const RegiRecordChunk
+        local a_child: *const RegiRecordChunk = arr[child] as *const RegiRecordChunk
+        if _rec_lt(a_swap, a_child) then
+            swap_idx = child
+        end
+        if child + 1 < end_idx then
+            local a_cur: *const RegiRecordChunk = arr[swap_idx] as *const RegiRecordChunk
+            local a_r: *const RegiRecordChunk = arr[child + 1] as *const RegiRecordChunk
+            if _rec_lt(a_cur, a_r) then
+                swap_idx = child + 1
+            end
+        end
+        if swap_idx == root then
+            break
+        end
+        local tmp: u64 = arr[root]
+        arr[root] = arr[swap_idx]
+        arr[swap_idx] = tmp
+        root = swap_idx
+    end
+end
+
+function _sort_records(arr: *u64, count: usize)
+    if count < 2 then
+        return
+    end
+    local start: usize = count / 2
+    while start > 0 do
+        start -= 1
+        _sift_down(arr, start, count)
+    end
+    local end_idx: usize = count
+    while end_idx > 1 do
+        end_idx -= 1
+        local tmp: u64 = arr[end_idx]
+        arr[end_idx] = arr[0]
+        arr[0] = tmp
+        _sift_down(arr, 0, end_idx)
+    end
+end
+
+function _hex_nibble(v: u8): u8
+    local n: u8 = v & 0x0F
+    if n < 10 then
+        return 48 + n
+    end
+    return 87 + n
+end
+
+function _encode_hex32(digest: *const u8, out_hex64: *u8)
+    local i: usize = 0
+    while i < 32 do
+        local b: u8 = digest[i]
+        out_hex64[i * 2] = _hex_nibble(b >> 4)
+        out_hex64[i * 2 + 1] = _hex_nibble(b)
+        i += 1
+    end
+end
+
+function _push_hex_u32(out_bb: *bb.ByteBuf, val: u32)
+    local buf: [8]u8
+    local i: usize = 0
+    while i < 8 do
+        local shift: u32 = ((7 - i) as u32) * 4
+        buf[i] = _hex_nibble(((val >> shift) & 0x0F) as u8)
+        i += 1
+    end
+    local _ok: bool = bb.push_bytes(out_bb, &buf[0], 8)
+end
+
+function _push_f64_clean(out_bb: *bb.ByteBuf, bits: u64)
+    local clean: u64 = bits
+    if (not _f64_is_finite_bits(clean)) or clean == 0x8000000000000000 then
+        clean = 0
+    end
+    local _ok: bool = bb.push_f64_short(out_bb, clean)
+end
+
+function _push_json_str(out_bb: *bb.ByteBuf, ptr: *const u8, len: usize)
+    local _ok: bool = bb.push_u8(out_bb, 34) // '"'
+    local i: usize = 0
+    while i < len do
+        local c: u8 = ptr[i]
+        if c == 34 then
+            _ok = bb.push_bytes(out_bb, "\\\"", 2)
+        elseif c == 92 then
+            _ok = bb.push_bytes(out_bb, "\\\\", 2)
+        elseif c == 10 then
+            _ok = bb.push_bytes(out_bb, "\\n", 2)
+        elseif c == 13 then
+            _ok = bb.push_bytes(out_bb, "\\r", 2)
+        elseif c == 9 then
+            _ok = bb.push_bytes(out_bb, "\\t", 2)
+        elseif c < 32 then
+            local esc: [6]u8
+            esc[0] = 92
+            esc[1] = 117
+            esc[2] = 48
+            esc[3] = 48
+            esc[4] = _hex_nibble(c >> 4)
+            esc[5] = _hex_nibble(c)
+            _ok = bb.push_bytes(out_bb, &esc[0], 6)
+        else
+            _ok = bb.push_u8(out_bb, c)
+        end
+        i += 1
+    end
+    _ok = bb.push_u8(out_bb, 34) // '"'
+end
+
+function _inv_bbox_diag(inv: *const RegiMeshInvariants): f64
+    local bx: u64 = inv.bbox_max_x
+    local by: u64 = inv.bbox_max_y
+    local bz: u64 = inv.bbox_max_z
+    if (not _f64_is_finite_bits(bx)) or (not _f64_is_finite_bits(by)) or (not _f64_is_finite_bits(bz)) then
+        return 0.0
+    end
+    local ax: u64 = inv.bbox_min_x
+    local ay: u64 = inv.bbox_min_y
+    local az: u64 = inv.bbox_min_z
+    if (not _f64_is_finite_bits(ax)) or (not _f64_is_finite_bits(ay)) or (not _f64_is_finite_bits(az)) then
+        return 0.0
+    end
+    local dx: f64 = _bits_to_f64(bx) - _bits_to_f64(ax)
+    local dy: f64 = _bits_to_f64(by) - _bits_to_f64(ay)
+    local dz: f64 = _bits_to_f64(bz) - _bits_to_f64(az)
+    local dbx: u64 = _f64_to_bits(dx)
+    local dby: u64 = _f64_to_bits(dy)
+    local dbz: u64 = _f64_to_bits(dz)
+    if (not _f64_is_finite_bits(dbx)) or (not _f64_is_finite_bits(dby)) or (not _f64_is_finite_bits(dbz)) then
+        return 0.0
+    end
+    // Scale by the largest component so dx*dx+dy*dy+dz*dz cannot overflow or underflow.
+    local abx: u64 = dbx & 0x7FFFFFFFFFFFFFFF
+    local aby: u64 = dby & 0x7FFFFFFFFFFFFFFF
+    local abz: u64 = dbz & 0x7FFFFFFFFFFFFFFF
+    local mbits: u64 = abx
+    if aby > mbits then mbits = aby end
+    if abz > mbits then mbits = abz end
+    if mbits == 0 then
+        return 0.0
+    end
+    local m: f64 = _bits_to_f64(mbits)
+    local nx: f64 = dx / m
+    local ny: f64 = dy / m
+    local nz: f64 = dz / m
+    local norm: f64 = _f64_sqrt(nx * nx + ny * ny + nz * nz)
+    local out: f64 = norm * m
+    if not _f64_is_finite_bits(_f64_to_bits(out)) then
+        return 0.0
+    end
+    return out
+end
+
+// Walk 64x64 radix trie and count records (all records if only_matched == false, else matched only).
+function _trie_count(rev: *const RegiRevision, only_matched: bool, is_wild: bool, target_ptr: *const u8, target_len: u64): usize
+    local root_addr: u64 = rev.root_trie_ptr
+    if root_addr == 0 then
+        return 0
+    end
+    local root: *const RegiTrieNode = root_addr as *const RegiTrieNode
+    local cnt: usize = 0
+    local i0: usize = 0
+    while i0 < 64 do
+        local leaf_addr: u64 = root.entries[i0]
+        if leaf_addr ~= 0 then
+            local leaf: *const RegiTrieNode = leaf_addr as *const RegiTrieNode
+            local i1: usize = 0
+            while i1 < 64 do
+                local rc_addr: u64 = leaf.entries[i1]
+                if rc_addr ~= 0 then
+                    if not only_matched then
+                        cnt += 1
+                    else
+                        local rc: *const RegiRecordChunk = rc_addr as *const RegiRecordChunk
+                        if _record_matches(rc, is_wild, target_ptr, target_len) then
+                            cnt += 1
+                        end
+                    end
+                end
+                i1 += 1
+            end
+        end
+        i0 += 1
+    end
+    return cnt
+end
+
+function _trie_collect(rev: *const RegiRevision, only_matched: bool, target_ptr: *const u8, target_len: u64, dst: *u64, cap: usize): usize
+    local root_addr: u64 = rev.root_trie_ptr
+    if root_addr == 0 then
+        return 0
+    end
+    local is_wild: bool = _is_wildcard(target_ptr, target_len)
+    local root: *const RegiTrieNode = root_addr as *const RegiTrieNode
+    local idx: usize = 0
+    local i0: usize = 0
+    while i0 < 64 do
+        local leaf_addr: u64 = root.entries[i0]
+        if leaf_addr ~= 0 then
+            local leaf: *const RegiTrieNode = leaf_addr as *const RegiTrieNode
+            local i1: usize = 0
+            while i1 < 64 do
+                local rc_addr: u64 = leaf.entries[i1]
+                if rc_addr ~= 0 then
+                    local take: bool = true
+                    if only_matched then
+                        local rc: *const RegiRecordChunk = rc_addr as *const RegiRecordChunk
+                        take = _record_matches(rc, is_wild, target_ptr, target_len)
+                    end
+                    if take and idx < cap then
+                        dst[idx] = rc_addr
+                        idx += 1
+                    end
+                end
+                i1 += 1
+            end
+        end
+        i0 += 1
+    end
+    return idx
+end
+
+function _hash_records(rev: *const RegiRevision, target_ptr: *const u8, target_len: u64, recs: *const u64, count: usize, out_hex64: *u8)
+    local is_wild: bool = _is_wildcard(target_ptr, target_len)
+    local ctx: blake3.Blake3Ctx
+    blake3.init(&ctx)
+
+    // Domain tag
+    blake3.update(&ctx, "regi.proj.v1", 12)
+    local nul: u8 = 0
+    blake3.update(&ctx, &nul, 1)
+
+    // Revision ID (LE u64)
+    local rid: u64 = rev.revision_id
+    blake3.update(&ctx, (&rid) as *const u8, 8)
+
+    // Normalized target
+    if is_wild then
+        blake3.update(&ctx, "*", 1)
+    else
+        blake3.update(&ctx, target_ptr, target_len as usize)
+    end
+    blake3.update(&ctx, &nul, 1)
+
+    if (not is_wild) and count == 0 then
+        blake3.update(&ctx, "MISSING", 7)
+    else
+        local i: usize = 0
+        while i < count do
+            local rc: *const RegiRecordChunk = recs[i] as *const RegiRecordChunk
+            local nlen: u32 = rc.name_len
+            blake3.update(&ctx, (&nlen) as *const u8, 4)
+            if nlen > 0 then
+                blake3.update(&ctx, &rc.name[0], nlen as usize)
+            end
+            // Hash all six BLAKE3-128 category change hashes (geo/mat/xform/node/anim/sim)
+            blake3.update(&ctx, &rc.rec.geo_hash[0], 96)
+
+            local meta4: [4]u32
+            if _record_is_mesh(rc) then
+                local m: *const RegiEditMesh = rc.rec.payload_ptr as *const RegiEditMesh
+                meta4[0] = m.mat_rgba
+                meta4[1] = m.mat_mr
+                meta4[2] = m.vert_count
+                meta4[3] = m.tri_count
+            else
+                meta4[0] = 0
+                meta4[1] = 0
+                meta4[2] = 0
+                meta4[3] = 0
+            end
+            blake3.update(&ctx, (&meta4[0]) as *const u8, 16)
+            i += 1
+        end
+    end
+
+    local digest: [32]u8
+    blake3.finish(&ctx, &digest[0], 32)
+    _encode_hex32(&digest[0], out_hex64)
+end
+
+// ============================================================================
+// Exported API: project_hash
+// ============================================================================
+
+export function project_hash(rev: *const u8, target_ptr: *const u8, target_len: u64, out_hex64: *u8): i64
+    if rev == (0 as *const u8) or out_hex64 == (0 as *u8) then
+        return abi0.REGI_ERR_INVAL
+    end
+    if target_len > 0 and target_ptr == (0 as *const u8) then
+        return abi0.REGI_ERR_INVAL
+    end
+
+    local r: *const RegiRevision = rev as *const RegiRevision
+    local is_wild: bool = _is_wildcard(target_ptr, target_len)
+    local cnt: usize = _trie_count(r, true, is_wild, target_ptr, target_len)
+
+    local buf_p: *u8 = 0 as *u8
+    local buf_sz: usize = 0
+    defer do
+        if buf_p ~= (0 as *u8) then
+            local _rc: i64 = vm.free(buf_p, buf_sz)
+        end
+    end
+
+    if cnt > 0 then
+        buf_sz = _page_align(cnt * 8)
+        buf_p = vm.alloc_rw(buf_sz)
+        if buf_p == (0 as *u8) then
+            return abi0.REGI_ERR_OOM
+        end
+        local recs: *u64 = buf_p as *u64
+        local collected: usize = _trie_collect(r, true, target_ptr, target_len, recs, cnt)
+        _sort_records(recs, collected)
+        _hash_records(r, target_ptr, target_len, recs as *const u64, collected, out_hex64)
+    else
+        _hash_records(r, target_ptr, target_len, 0 as *const u64, 0, out_hex64)
+    end
+    return abi0.REGI_OK
+end
+
+// ============================================================================
+// Formatting Helpers for project_open
+// ============================================================================
+
+function _emit_json_part(out_bb: *bb.ByteBuf, rc: *const RegiRecordChunk, inv: *const RegiMeshInvariants)
+    local _ok: bool = bb.push_cstr(out_bb, "{\"name\":")
+    _push_json_str(out_bb, &rc.name[0], rc.name_len as usize)
+    _ok = bb.push_cstr(out_bb, ",\"verts\":")
+    _ok = bb.push_u64_dec(out_bb, inv.v_count as u64)
+    _ok = bb.push_cstr(out_bb, ",\"faces\":")
+    _ok = bb.push_u64_dec(out_bb, inv.f_count as u64)
+    if inv.watertight ~= 0 then
+        _ok = bb.push_cstr(out_bb, ",\"watertight\":true")
+    else
+        _ok = bb.push_cstr(out_bb, ",\"watertight\":false")
+    end
+    _ok = bb.push_cstr(out_bb, ",\"nm_edges\":")
+    _ok = bb.push_u64_dec(out_bb, inv.nm_edges as u64)
+    _ok = bb.push_cstr(out_bb, ",\"b_edges\":")
+    _ok = bb.push_u64_dec(out_bb, inv.b_edges as u64)
+    _ok = bb.push_cstr(out_bb, ",\"genus\":")
+    _ok = bb.push_i64_dec(out_bb, inv.genus as i64)
+    _ok = bb.push_cstr(out_bb, ",\"volume\":")
+    _push_f64_clean(out_bb, inv.volume)
+    _ok = bb.push_cstr(out_bb, ",\"bbox\":[")
+    _push_f64_clean(out_bb, inv.bbox_min_x)
+    _ok = bb.push_u8(out_bb, 44)
+    _push_f64_clean(out_bb, inv.bbox_min_y)
+    _ok = bb.push_u8(out_bb, 44)
+    _push_f64_clean(out_bb, inv.bbox_min_z)
+    _ok = bb.push_u8(out_bb, 44)
+    _push_f64_clean(out_bb, inv.bbox_max_x)
+    _ok = bb.push_u8(out_bb, 44)
+    _push_f64_clean(out_bb, inv.bbox_max_y)
+    _ok = bb.push_u8(out_bb, 44)
+    _push_f64_clean(out_bb, inv.bbox_max_z)
+    _ok = bb.push_u8(out_bb, 93)
+
+    local m_rgba: u32 = 0
+    local m_mr: u32 = 0
+    if _record_is_mesh(rc) then
+        local m: *const RegiEditMesh = rc.rec.payload_ptr as *const RegiEditMesh
+        m_rgba = m.mat_rgba
+        m_mr = m.mat_mr
+    end
+    _ok = bb.push_cstr(out_bb, ",\"mat_rgba\":")
+    _ok = bb.push_u64_dec(out_bb, m_rgba as u64)
+    _ok = bb.push_cstr(out_bb, ",\"mat_mr\":")
+    _ok = bb.push_u64_dec(out_bb, m_mr as u64)
+    _ok = bb.push_u8(out_bb, 125)
+end
+
+function _emit_script_part(out_bb: *bb.ByteBuf, rc: *const RegiRecordChunk, inv: *const RegiMeshInvariants)
+    local _ok: bool = bb.push_cstr(out_bb, "# part ")
+    _ok = bb.push_bytes(out_bb, &rc.name[0], rc.name_len as usize)
+    _ok = bb.push_cstr(out_bb, ": V=")
+    _ok = bb.push_u64_dec(out_bb, inv.v_count as u64)
+    _ok = bb.push_cstr(out_bb, " F=")
+    _ok = bb.push_u64_dec(out_bb, inv.f_count as u64)
+    if inv.watertight ~= 0 then
+        _ok = bb.push_cstr(out_bb, " WT=ok")
+    else
+        _ok = bb.push_cstr(out_bb, " WT=bad")
+    end
+    _ok = bb.push_cstr(out_bb, " NM=")
+    _ok = bb.push_u64_dec(out_bb, inv.nm_edges as u64)
+    _ok = bb.push_cstr(out_bb, " B=")
+    _ok = bb.push_u64_dec(out_bb, inv.b_edges as u64)
+    _ok = bb.push_cstr(out_bb, " g=")
+    _ok = bb.push_i64_dec(out_bb, inv.genus as i64)
+    _ok = bb.push_cstr(out_bb, " vol=")
+    _push_f64_clean(out_bb, inv.volume)
+    _ok = bb.push_cstr(out_bb, " bbox=(")
+    _push_f64_clean(out_bb, inv.bbox_min_x)
+    _ok = bb.push_u8(out_bb, 44)
+    _push_f64_clean(out_bb, inv.bbox_min_y)
+    _ok = bb.push_u8(out_bb, 44)
+    _push_f64_clean(out_bb, inv.bbox_min_z)
+    _ok = bb.push_cstr(out_bb, ")-(")
+    _push_f64_clean(out_bb, inv.bbox_max_x)
+    _ok = bb.push_u8(out_bb, 44)
+    _push_f64_clean(out_bb, inv.bbox_max_y)
+    _ok = bb.push_u8(out_bb, 44)
+    _push_f64_clean(out_bb, inv.bbox_max_z)
+    _ok = bb.push_u8(out_bb, 41)
+
+    local m_rgba: u32 = 0
+    local m_mr: u32 = 0
+    if _record_is_mesh(rc) then
+        local m: *const RegiEditMesh = rc.rec.payload_ptr as *const RegiEditMesh
+        m_rgba = m.mat_rgba
+        m_mr = m.mat_mr
+    end
+    _ok = bb.push_cstr(out_bb, " mat_rgba=0x")
+    _push_hex_u32(out_bb, m_rgba)
+    _ok = bb.push_cstr(out_bb, " mat_mr=0x")
+    _push_hex_u32(out_bb, m_mr)
+    _ok = bb.push_u8(out_bb, 10)
+end
+
+function _emit_json_open(ctx: *const OpenEmitCtx): i64
+    local out_bb: *bb.ByteBuf = ctx.out_bb
+    local r: *const RegiRevision = ctx.rev
+    local is_wild: bool = ctx.is_wild
+    local target_ptr: *const u8 = ctx.target_ptr
+    local target_len: u64 = ctx.target_len
+    local hash64: *const u8 = ctx.hash64
+    local recs: *const u64 = ctx.recs
+    local invs: *const RegiMeshInvariants = ctx.invs
+    local matched: *const u8 = ctx.matched
+    local total_n: usize = ctx.total_n
+
+    local warn_bb: bb.ByteBuf
+    if not bb.init_vm(&warn_bb, 4096) then
+        return abi0.REGI_ERR_OOM
+    end
+    defer do
+        local _d: bool = bb.destroy_vm(&warn_bb)
+    end
+
+    local _ok: bool = bb.push_cstr(out_bb, "{\"rev\":\"r")
+    _ok = bb.push_u64_dec(out_bb, r.revision_id)
+    _ok = bb.push_cstr(out_bb, "\",\"target\":")
+    if is_wild then
+        _ok = bb.push_cstr(out_bb, "\"*\"")
+    else
+        _push_json_str(out_bb, target_ptr, target_len as usize)
+    end
+    _ok = bb.push_cstr(out_bb, ",\"hash\":\"")
+    _ok = bb.push_bytes(out_bb, hash64, 64)
+    _ok = bb.push_cstr(out_bb, "\",\"parts\":[")
+
+    local first_part: bool = true
+    local i: usize = 0
+    while i < total_n do
+        if matched[i] ~= 0 then
+            if not first_part then
+                _ok = bb.push_u8(out_bb, 44)
+            end
+            first_part = false
+            local rc: *const RegiRecordChunk = recs[i] as *const RegiRecordChunk
+            _emit_json_part(out_bb, rc, &invs[i])
+        end
+        i += 1
+    end
+
+    _ok = bb.push_cstr(out_bb, "],\"contacts\":[")
+    local first_contact: bool = true
+    local first_warn: bool = true
+
+    i = 0
+    while i < total_n do
+        local rc_a: *const RegiRecordChunk = recs[i] as *const RegiRecordChunk
+        if _record_is_mesh(rc_a) then
+            local j: usize = i + 1
+            while j < total_n do
+                if matched[i] ~= 0 or matched[j] ~= 0 then
+                    local rc_b: *const RegiRecordChunk = recs[j] as *const RegiRecordChunk
+                    if _record_is_mesh(rc_b) then
+                        local kind, gap_bits = em.check_contact_meshes(
+                            rc_a.rec.payload_ptr as *const u8,
+                            rc_b.rec.payload_ptr as *const u8,
+                            F64_1E_6_BITS
+                        )
+                        if kind ~= CONTACT_SEPARATED then
+                            if not first_contact then
+                                _ok = bb.push_u8(out_bb, 44)
+                            end
+                            first_contact = false
+                            _ok = bb.push_cstr(out_bb, "{\"a\":")
+                            _push_json_str(out_bb, &rc_a.name[0], rc_a.name_len as usize)
+                            _ok = bb.push_cstr(out_bb, ",\"b\":")
+                            _push_json_str(out_bb, &rc_b.name[0], rc_b.name_len as usize)
+                            if kind == CONTACT_TOUCHING then
+                                _ok = bb.push_cstr(out_bb, ",\"kind\":\"touching\",\"gap\":")
+                            else
+                                _ok = bb.push_cstr(out_bb, ",\"kind\":\"overlapping\",\"gap\":")
+                            end
+                            _push_f64_clean(out_bb, gap_bits)
+                            _ok = bb.push_u8(out_bb, 125)
+                        else
+                            local gap: f64 = _bits_to_f64(gap_bits)
+                            if gap > 1.0e-6 then
+                                local da: f64 = _inv_bbox_diag(&invs[i])
+                                local db: f64 = _inv_bbox_diag(&invs[j])
+                                local min_d: f64 = da
+                                if db < min_d then min_d = db end
+                                local thresh: f64 = 0.02 * min_d
+                                if gap < thresh then
+                                    // Worst-case escaped names: 2*(55*6) + numeric/fields (~100) = 760 B.
+                                    if not bb.ensure_capacity_vm(&warn_bb, 1024) then
+                                        return abi0.REGI_ERR_OOM
+                                    end
+                                    if not first_warn then
+                                        _ok = bb.push_u8(&warn_bb, 44)
+                                    end
+                                    first_warn = false
+                                    _ok = bb.push_cstr(&warn_bb, "{\"kind\":\"near_miss\",\"a\":")
+                                    _push_json_str(&warn_bb, &rc_a.name[0], rc_a.name_len as usize)
+                                    _ok = bb.push_cstr(&warn_bb, ",\"b\":")
+                                    _push_json_str(&warn_bb, &rc_b.name[0], rc_b.name_len as usize)
+                                    _ok = bb.push_cstr(&warn_bb, ",\"gap\":")
+                                    _push_f64_clean(&warn_bb, gap_bits)
+                                    _ok = bb.push_cstr(&warn_bb, ",\"threshold\":")
+                                    _push_f64_clean(&warn_bb, _f64_to_bits(thresh))
+                                    _ok = bb.push_u8(&warn_bb, 125)
+                                end
+                            end
+                        end
+                    end
+                end
+                j += 1
+            end
+        end
+        i += 1
+    end
+
+    _ok = bb.push_cstr(out_bb, "],\"warnings\":[")
+    local wlen: usize = bb.len(&warn_bb)
+    if wlen > 0 then
+        _ok = bb.push_bytes(out_bb, bb.data(&warn_bb) as *const u8, wlen)
+    end
+    _ok = bb.push_cstr(out_bb, "]}")
+    if bb.error(out_bb) ~= 0 then
+        return abi0.REGI_ERR_CAP
+    end
+    if bb.error(&warn_bb) ~= 0 then
+        return abi0.REGI_ERR_OOM
+    end
+    return abi0.REGI_OK
+end
+
+function _emit_script_open(ctx: *const OpenEmitCtx): i64
+    local out_bb: *bb.ByteBuf = ctx.out_bb
+    local r: *const RegiRevision = ctx.rev
+    local is_wild: bool = ctx.is_wild
+    local target_ptr: *const u8 = ctx.target_ptr
+    local target_len: u64 = ctx.target_len
+    local hash64: *const u8 = ctx.hash64
+    local recs: *const u64 = ctx.recs
+    local invs: *const RegiMeshInvariants = ctx.invs
+    local matched: *const u8 = ctx.matched
+    local total_n: usize = ctx.total_n
+    local matched_n: usize = ctx.matched_n
+
+    local _ok: bool = bb.push_cstr(out_bb, "# project target=")
+    if is_wild then
+        _ok = bb.push_u8(out_bb, 42)
+    else
+        _ok = bb.push_bytes(out_bb, target_ptr, target_len as usize)
+    end
+    _ok = bb.push_cstr(out_bb, " rev=r")
+    _ok = bb.push_u64_dec(out_bb, r.revision_id)
+    _ok = bb.push_cstr(out_bb, " hash=")
+    _ok = bb.push_bytes(out_bb, hash64, 64)
+    _ok = bb.push_cstr(out_bb, "\n# parts=")
+    _ok = bb.push_u64_dec(out_bb, matched_n as u64)
+    _ok = bb.push_u8(out_bb, 10)
+
+    local i: usize = 0
+    while i < total_n do
+        if matched[i] ~= 0 then
+            local rc: *const RegiRecordChunk = recs[i] as *const RegiRecordChunk
+            _emit_script_part(out_bb, rc, &invs[i])
+        end
+        i += 1
+    end
+
+    i = 0
+    while i < total_n do
+        local rc_a: *const RegiRecordChunk = recs[i] as *const RegiRecordChunk
+        if _record_is_mesh(rc_a) then
+            local j: usize = i + 1
+            while j < total_n do
+                if matched[i] ~= 0 or matched[j] ~= 0 then
+                    local rc_b: *const RegiRecordChunk = recs[j] as *const RegiRecordChunk
+                    if _record_is_mesh(rc_b) then
+                        local kind, gap_bits = em.check_contact_meshes(
+                            rc_a.rec.payload_ptr as *const u8,
+                            rc_b.rec.payload_ptr as *const u8,
+                            F64_1E_6_BITS
+                        )
+                        if kind ~= CONTACT_SEPARATED then
+                            _ok = bb.push_cstr(out_bb, "# contact ")
+                            _ok = bb.push_bytes(out_bb, &rc_a.name[0], rc_a.name_len as usize)
+                            _ok = bb.push_cstr(out_bb, " <-> ")
+                            _ok = bb.push_bytes(out_bb, &rc_b.name[0], rc_b.name_len as usize)
+                            if kind == CONTACT_TOUCHING then
+                                _ok = bb.push_cstr(out_bb, ": touching gap=")
+                            else
+                                _ok = bb.push_cstr(out_bb, ": overlapping gap=")
+                            end
+                            _push_f64_clean(out_bb, gap_bits)
+                            _ok = bb.push_u8(out_bb, 10)
+                        else
+                            local gap: f64 = _bits_to_f64(gap_bits)
+                            if gap > 1.0e-6 then
+                                local da: f64 = _inv_bbox_diag(&invs[i])
+                                local db: f64 = _inv_bbox_diag(&invs[j])
+                                local min_d: f64 = da
+                                if db < min_d then min_d = db end
+                                local thresh: f64 = 0.02 * min_d
+                                if gap < thresh then
+                                    _ok = bb.push_cstr(out_bb, "# warning: near-miss ")
+                                    _ok = bb.push_bytes(out_bb, &rc_a.name[0], rc_a.name_len as usize)
+                                    _ok = bb.push_cstr(out_bb, " <-> ")
+                                    _ok = bb.push_bytes(out_bb, &rc_b.name[0], rc_b.name_len as usize)
+                                    _ok = bb.push_cstr(out_bb, ": gap=")
+                                    _push_f64_clean(out_bb, gap_bits)
+                                    _ok = bb.push_cstr(out_bb, " (join with union() or move one)\n")
+                                end
+                            end
+                        end
+                    end
+                end
+                j += 1
+            end
+        end
+        i += 1
+    end
+    if bb.error(out_bb) ~= 0 then
+        return abi0.REGI_ERR_CAP
+    end
+    return abi0.REGI_OK
+end
+
+// ============================================================================
+// Exported API: project_open
+// ============================================================================
+
+export function project_open(desc: *const ProjectOpenDesc): i64
+    if desc == (0 as *const ProjectOpenDesc) then
+        return abi0.REGI_ERR_INVAL
+    end
+    if desc.rev == (0 as *const u8) or desc.out_bb == (0 as *u8) then
+        return abi0.REGI_ERR_INVAL
+    end
+    if desc.target_len > 0 and desc.target_ptr == (0 as *const u8) then
+        return abi0.REGI_ERR_INVAL
+    end
+    if desc.format ~= FORMAT_JSON and desc.format ~= FORMAT_SCRIPT then
+        return abi0.REGI_ERR_INVAL
+    end
+
+    local hash64: [64]u8
+    local hrc: i64 = project_hash(desc.rev, desc.target_ptr, desc.target_len, &hash64[0])
+    if hrc ~= abi0.REGI_OK then
+        return hrc
+    end
+    if desc.out_hash64 ~= (0 as *u8) then
+        local _p: *u8 = smem.copy(desc.out_hash64, &hash64[0], 64)
+    end
+
+    local r: *const RegiRevision = desc.rev as *const RegiRevision
+    local is_wild: bool = _is_wildcard(desc.target_ptr, desc.target_len)
+    local total_n: usize = _trie_count(r, false, true, 0 as *const u8, 0)
+
+    local buf_p: *u8 = 0 as *u8
+    local buf_sz: usize = 0
+    defer do
+        if buf_p ~= (0 as *u8) then
+            local _rc: i64 = vm.free(buf_p, buf_sz)
+        end
+    end
+
+    local recs: *u64 = 0 as *u64
+    local invs: *RegiMeshInvariants = 0 as *RegiMeshInvariants
+    local matched: *u8 = 0 as *u8
+    local matched_n: usize = 0
+
+    if total_n > 0 then
+        // Single dynamic allocation: recs[total_n]*8 + invs[total_n]*96 + matched[total_n]*1
+        local recs_bytes: usize = total_n * 8
+        local invs_bytes: usize = total_n * sizeof(RegiMeshInvariants)
+        buf_sz = _page_align(recs_bytes + invs_bytes + total_n)
+        buf_p = vm.alloc_rw(buf_sz)
+        if buf_p == (0 as *u8) then
+            return abi0.REGI_ERR_OOM
+        end
+        recs = buf_p as *u64
+        invs = ((buf_p as usize) + recs_bytes) as *RegiMeshInvariants
+        matched = ((buf_p as usize) + recs_bytes + invs_bytes) as *u8
+
+        total_n = _trie_collect(r, false, 0 as *const u8, 0, recs, total_n)
+        _sort_records(recs, total_n)
+
+        local i: usize = 0
+        while i < total_n do
+            local rc: *const RegiRecordChunk = recs[i] as *const RegiRecordChunk
+            if _record_matches(rc, is_wild, desc.target_ptr, desc.target_len) then
+                matched[i] = 1
+                matched_n += 1
+            else
+                matched[i] = 0
+            end
+            if _record_is_mesh(rc) then
+                local irc: i64 = em.compute_invariants(rc.rec.payload_ptr as *const u8, (&invs[i]) as *u8)
+                if irc ~= abi0.REGI_OK then
+                    return irc
+                end
+            else
+                local _zp: *u8 = smem.zero((&invs[i]) as *u8, sizeof(RegiMeshInvariants))
+            end
+            i += 1
+        end
+    end
+
+    local emit_ctx: OpenEmitCtx
+    emit_ctx.out_bb = desc.out_bb as *bb.ByteBuf
+    emit_ctx.rev = r
+    emit_ctx.target_ptr = desc.target_ptr
+    emit_ctx.target_len = desc.target_len
+    emit_ctx.hash64 = &hash64[0]
+    emit_ctx.recs = recs as *const u64
+    emit_ctx.invs = invs as *const RegiMeshInvariants
+    emit_ctx.matched = matched as *const u8
+    emit_ctx.total_n = total_n
+    emit_ctx.matched_n = matched_n
+    emit_ctx.is_wild = is_wild
+
+    if desc.format == FORMAT_JSON then
+        return _emit_json_open(&emit_ctx)
+    end
+    return _emit_script_open(&emit_ctx)
+end
+
+// ============================================================================
+// Exported API: project_apply
+// ============================================================================
+
+export function project_apply(desc: *const ProjectApplyDesc): i64
+    if desc == (0 as *const ProjectApplyDesc) then
+        return abi0.REGI_ERR_INVAL
+    end
+    if desc.store == (0 as *u8) or desc.sess == (0 as *u8) or desc.out_bb == (0 as *u8) then
+        return abi0.REGI_ERR_INVAL
+    end
+    if desc.target_len > 0 and desc.target_ptr == (0 as *const u8) then
+        return abi0.REGI_ERR_INVAL
+    end
+    if desc.patch_len > 0 and desc.patch_ptr == (0 as *const u8) then
+        return abi0.REGI_ERR_INVAL
+    end
+
+    local out_bb: *bb.ByteBuf = desc.out_bb as *bb.ByteBuf
+
+    // 1. Acquire current head revision and compute its projection hash
+    local head_rev: *u8 = store.head_acquire(desc.store)
+    if head_rev == (0 as *u8) then
+        return abi0.REGI_ERR_INVAL
+    end
+    local head_rev_id: u64 = (head_rev as *const RegiRevision).revision_id
+    local cur_hash64: [64]u8
+    local hrc: i64 = project_hash(head_rev as *const u8, desc.target_ptr, desc.target_len, &cur_hash64[0])
+    store.revision_release(desc.store, head_rev as *const u8)
+    if hrc ~= abi0.REGI_OK then
+        return hrc
+    end
+
+    // 2. Optimistic-concurrency constant-time hash verification
+    if desc.expected_hash_len > 0 then
+        local eq_ok: bool = false
+        if desc.expected_hash ~= (0 as *const u8) and desc.expected_hash_len == 64 then
+            eq_ok = smem.ct_eq(desc.expected_hash, &cur_hash64[0], 64)
+        end
+        if not eq_ok then
+            local _ok: bool = bb.push_cstr(out_bb, "conflict: stale projection hash (current=")
+            _ok = bb.push_bytes(out_bb, &cur_hash64[0], 64)
+            _ok = bb.push_cstr(out_bb, ")\n")
+            return abi0.REGI_ERR_CONFLICT
+        end
+    end
+
+    // 3. Begin transaction pinned to head_rev_id (guards against concurrent commit race)
+    local tx: RegiStoreTx
+    local tx_rc: i64 = store.tx_begin(desc.store, (&tx) as *u8, head_rev_id)
+    if tx_rc ~= abi0.REGI_OK then
+        local _ok: bool = bb.push_cstr(out_bb, "conflict: concurrent revision commit\n")
+        return tx_rc
+    end
+
+    local tx_open: bool = true
+    defer do
+        if tx_open then
+            store.tx_abort(desc.store, (&tx) as *u8)
+        end
+    end
+
+    // 4. Execute Regi script patch transactionally; abort cleanly on any error
+    if desc.patch_len > 0 then
+        local erc: i64 = ev.run_script(desc.sess, (&tx) as *u8, desc.patch_ptr, desc.patch_len, desc.out_bb)
+        if erc ~= abi0.REGI_OK then
+            return erc
+        end
+    end
+
+    // 5. Commit atomically & mark meshes committed
+    local new_rev, crc = store.tx_commit(desc.store, (&tx) as *u8)
+    if crc ~= abi0.REGI_OK then
+        if crc == abi0.REGI_ERR_CONFLICT then
+            local _ok: bool = bb.push_cstr(out_bb, "conflict: commit CAS failed\n")
+        end
+        return crc
+    end
+    tx_open = false
+    ev.session_mark_committed(new_rev as *const u8)
+
+    // 6. Compute post-commit projection hash and append observation + warnings
+    local new_hash64: [64]u8
+    local nhrc: i64 = project_hash(new_rev as *const u8, desc.target_ptr, desc.target_len, &new_hash64[0])
+    if nhrc ~= abi0.REGI_OK then
+        return nhrc
+    end
+    if desc.out_new_hash64 ~= (0 as *u8) then
+        local _cp: *u8 = smem.copy(desc.out_new_hash64, &new_hash64[0], 64)
+    end
+
+    local new_rev_id: u64 = (new_rev as *const RegiRevision).revision_id
+    local _ok: bool = bb.push_cstr(out_bb, "committed rev=r")
+    _ok = bb.push_u64_dec(out_bb, new_rev_id)
+    _ok = bb.push_cstr(out_bb, " hash=")
+    _ok = bb.push_bytes(out_bb, &new_hash64[0], 64)
+    _ok = bb.push_u8(out_bb, 10)
+
+    local orc: i64 = ev.observe_revision(new_rev as *const u8, desc.out_bb, 0)
+    if orc ~= abi0.REGI_OK then
+        return orc
+    end
+    return abi0.REGI_OK
+end
+
+end

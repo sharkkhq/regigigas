@@ -136,6 +136,7 @@ contract hash_128
 	stack_net 0
 end
 
+// hydro: function init(st: *u8, page_size: u64): i64
 contract init
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -144,6 +145,7 @@ contract init
 	stack_net 0
 end
 
+// hydro: function destroy(st: *u8)
 contract destroy
 	inputs    abi.arg0
 	outputs   none
@@ -152,6 +154,7 @@ contract destroy
 	stack_net 0
 end
 
+// hydro: function head_acquire(st: *u8): *u8
 contract head_acquire
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -160,6 +163,7 @@ contract head_acquire
 	stack_net 0
 end
 
+// hydro: function revision_release(st: *u8, rev: *const u8)
 contract revision_release
 	inputs    abi.arg0, abi.arg1
 	outputs   none
@@ -200,6 +204,7 @@ contract find_by_name
 	stack_net 0
 end
 
+// hydro: function tx_begin(st: *u8, tx: *u8, expected_base_rev_id: u64): i64
 contract tx_begin
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
@@ -232,6 +237,7 @@ contract tx_rollback
 	stack_net 0
 end
 
+// hydro: function tx_abort(st: *u8, tx: *u8)
 contract tx_abort
 	inputs    abi.arg0, abi.arg1
 	outputs   none
@@ -256,6 +262,7 @@ contract tx_delete
 	stack_net 0
 end
 
+// hydro: function tx_commit(st: *u8, tx: *u8): (*u8, i64)
 contract tx_commit
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1

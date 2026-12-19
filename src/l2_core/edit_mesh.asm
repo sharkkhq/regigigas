@@ -212,6 +212,7 @@ contract compute_aabb
 	stack_net 0
 end
 
+// hydro: function compute_invariants(m: *const u8, out_inv: *u8): i64
 contract compute_invariants
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -252,6 +253,7 @@ contract check_contact
 	stack_net 0
 end
 
+// hydro: function check_contact_meshes(ma: *const u8, mb: *const u8, tol_f64_bits: u64): (u64, u64)
 contract check_contact_meshes
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0, abi.ret1

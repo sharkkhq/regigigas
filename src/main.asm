@@ -134,6 +134,8 @@ import "l7_runtime/preview/events.asm" as pev
 import "l7_runtime/preview/browser.asm" as brw
 import "l7_runtime/preview/window.asm" as nwin
 import "l7_runtime/mcp.asm" as mcp
+import "l7_runtime/project.asm" as proj
+import "l7_runtime/project_cli.asm" as pcli
 
 // Pin ThreadCtx pointer across both architectures (reserves abi.s5)
 pin rt @ sysv_x64:r15, aapcs64:x28
@@ -1089,12 +1091,25 @@ run_main:
 															r0 = 1
 														end
 													else
-														a0 = 2
-														addr @a1, s_usage
-														addr @a2, s_usage_end
-														a2 -= a1
-														invoke linux.write_all
-														r0 = 1
+														a0 = mem64[argv + 8]
+														addr @a1, s_cmd_project
+														invoke strings.eq
+														if r0 ~= 0 then
+															a0 = argc
+															a1 = argv
+															a2 = mem64[rt + abi0.ThreadContext.page_size]
+															invoke pcli.cli_run_project
+															if r0 ~= 0 then
+																r0 = 1
+															end
+														else
+															a0 = 2
+															addr @a1, s_usage
+															addr @a2, s_usage_end
+															a2 -= a1
+															invoke linux.write_all
+															r0 = 1
+														end
 													end
 												end
 											end
@@ -1122,6 +1137,7 @@ emit seqlock.text
 emit spsc.text
 emit bb.text
 emit bb.text_fmt
+emit bb.vm
 emit f16.text
 emit m3d.text
 emit fmt.text
@@ -1239,6 +1255,8 @@ emit pev.text
 emit brw.text
 emit nwin.text
 emit mcp.text
+emit proj.text
+emit pcli.text
 emit spix.text
 
 align 0x1000
@@ -1270,6 +1288,7 @@ s_cmd_tex:           byte "tex", 0
 s_cmd_pack:          byte "pack", 0
 s_cmd_compress:      byte "compress", 0
 s_cmd_decompress:    byte "decompress", 0
+s_cmd_project:       byte "project", 0
 
 s_version:
 	byte "regigigas 1.0.0 (pure Kyogre assembly, 3-segment W^X ELF64)\n"
@@ -1375,6 +1394,8 @@ emit wiw.rodata
 emit brw.rodata
 emit nwin.rodata
 emit mcp.rodata
+emit proj.rodata
+emit pcli.rodata
 
 align 0x1000
 ro_end:
