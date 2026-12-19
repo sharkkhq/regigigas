@@ -25,7 +25,7 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l4_render/compositor/compositor.asm \
            src/l3_domain/graph.asm src/l3_domain/modifiers.asm \
            src/l4_render/studio.asm src/l4_render/bifrost_studio.asm src/l4_render/core/render_core.asm \
-           src/l4_render/path_trace/scene_bvh.asm src/l4_render/path_trace/pt_shading.asm src/l4_render/path_trace/integrator.asm \
+           src/l4_render/path_trace/pt_fast.asm src/l4_render/path_trace/scene_bvh.asm src/l4_render/path_trace/pt_shading.asm src/l4_render/path_trace/integrator.asm \
            src/l5_lang/eval.asm src/l5_lang/topics_data.asm \
            src/l5_lang/topics.asm src/l6_io/io_util.asm src/l6_io/export.asm \
            src/l6_io/codec_vox.asm src/l6_io/codec_extra.asm \
@@ -76,6 +76,9 @@ all: regigigas
 hydro: src/l2_core/modeling_ops.asm src/l4_render/path_trace/pt_shading.asm src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_dds.asm src/l6_io/codec_spk.asm src/l6_io/asset_cli.asm src/l6_io/png_downscale.asm src/l6_io/anim_export.asm src/l6_io/glb_scene.asm src/l7_runtime/project.asm src/l7_runtime/project_cli.asm tests/bench_zone_core.asm
 
 src/l2_core/modeling_ops.asm: src/l2_core/modeling_ops.hydro
+	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
+
+src/l4_render/path_trace/pt_fast.asm: src/l4_render/path_trace/pt_fast.hydro
 	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
 
 src/l4_render/path_trace/pt_shading.asm: src/l4_render/path_trace/pt_shading.hydro
@@ -189,6 +192,7 @@ $(eval $(call ASM_TEST,test-glb-scene,tests/test_glb_scene.asm,src/l6_io/glb_sce
 $(eval $(call ASM_TEST,test-project,tests/test_project.asm,src/l7_runtime/project.asm))
 $(eval $(call ASM_TEST,test-modeling-ops,tests/test_modeling_ops.asm,src/l2_core/modeling_ops.asm))
 $(eval $(call ASM_TEST,test-pt-shading,tests/test_pt_shading.asm,src/l4_render/path_trace/pt_shading.asm))
+$(eval $(call ASM_TEST,test-pt-fast,tests/test_pt_fast.asm,src/l4_render/path_trace/pt_fast.asm))
 
 check-main:
 	$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt src/main.asm

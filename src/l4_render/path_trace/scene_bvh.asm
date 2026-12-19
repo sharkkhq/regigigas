@@ -12,6 +12,7 @@ import "l3_domain/tape_verify.asm" as tv
 import "l3_domain/sdf/field.asm" as sdf
 import "std/mem.asm" as mem
 import "std/os/vm.asm" as vm
+import "l4_render/path_trace/pt_fast.asm" as pt_fast
 
 // ---- Constants ----
 PT_MAX_INSTANCES   = 64
@@ -61,8 +62,10 @@ struct BlasEntry, layout=c
 	order_ptr:  u64                     // +8   *u32 reordered tri indices
 	node_count: u32                     // +16
 	tri_count:  u32                     // +20
+	accel_ptr:  u64                     // +24  *f64[tri_count*9] contiguous v0,e1,e2 tri cache
 end
-assert BlasEntry.SIZE == 24
+assert BlasEntry.SIZE == 32
+assert BlasEntry.accel_ptr == 24
 
 // ---- Ray (48 B) ----
 struct PtRay, layout=c
@@ -1216,7 +1219,8 @@ build_bvh:
 				end
 
 				// 2. Allocate single persistent BVH pool sized dynamically for ninst:
-				//    TLAS nodes (2*ninst*32) + TLAS order (align8(4*ninst)) + BlasTable (24*ninst) + total_tris * 68 B
+				//    TLAS nodes (2*ninst*32) + TLAS order (align8(4*ninst)) + BlasTable (32*ninst)
+				//    + total_tris * (68 B BLAS + 72 B packed tri accel)
 				t0 = mem64[stack + frame.ninst]
 				a0 = t0
 				a0 <<= 6                                // 64 * ninst
@@ -1227,16 +1231,19 @@ build_bvh:
 				movi @t1, 0xFFFFFFFFFFFFFFF8
 				a1 &= t1                                // align8(4 * ninst)
 				mem64[stack + frame.to_sz] = a1
-				a2 = 24
-				t0 *= a2                                // 24 * ninst
+				a2 = 32
+				t0 *= a2                                // 32 * ninst
 				mem64[stack + frame.bt_sz] = t0
 
 				a0 += a1
 				a0 += t0
 				t1 = a0                                 // header_sz
 				a0 = mem64[stack + frame.total_tris]
-				a1 = 68
+				a1 = 140
 				a0 *= a1
+				a1 = mem64[stack + frame.ninst]
+				a1 <<= 3                                // up to 8 B alignment slack per instance
+				a0 += a1
 				a0 += t1
 				a0 += 64
 				a0 += 4095
@@ -1464,7 +1471,7 @@ build_bvh:
 										a1 = mem64[stack + frame.tc]
 									end
 
-									// Carve BLAS nodes (2*tc*32 = 64*tc) + order (4*tc) from cursor
+									// Carve BLAS nodes (2*tc*32 = 64*tc) + order (4*tc) + aligned tri accel (72*tc)
 									a3 = mem64[stack + frame.cursor]        // blas_nodes
 									t0 = mem64[stack + frame.tc]
 									t1 = t0
@@ -1472,18 +1479,26 @@ build_bvh:
 									a4 = a3
 									a4 += t1                                // blas_order
 									t0 <<= 2                                // 4 * tc
-									t1 = a4
-									t1 += t0
+									a0 = a4
+									a0 += t0                                // end of order
+									a0 += 7
+									movi @t1, 0xFFFFFFFFFFFFFFF8
+									a0 &= t1                                // blas_accel (8-aligned f64)
+									// cursor = accel + 72 * tc
+									t1 = mem64[stack + frame.tc]
+									a1 = 72
+									t1 *= a1
+									t1 += a0
 									mem64[stack + frame.cursor] = t1
 
-									// Store BlasEntry[i]
+									// Store BlasEntry[i] (stride 32 B)
 									t0 = i
-									a0 = 24
-									t0 *= a0
+									t0 <<= 5
 									t1 = mem64[sc + PtScene.blas_table]
 									t0 += t1
 									mem64[t0 + BlasEntry.nodes_ptr] = a3
 									mem64[t0 + BlasEntry.order_ptr] = a4
+									mem64[t0 + BlasEntry.accel_ptr] = a0
 									t1 = mem64[stack + frame.tc]
 									mem32[t0 + BlasEntry.tri_count] = t1:32
 									mem64[stack + frame.dst_aabb] = t0      // stash BlasEntry ptr
@@ -1494,6 +1509,13 @@ build_bvh:
 									invoke _pt_bvh2_build
 									t0 = mem64[stack + frame.dst_aabb]
 									mem32[t0 + BlasEntry.node_count] = r0:32
+
+									// Pack BVH-reordered triangles into contiguous 9-f64 (72 B) accel entries
+									a0 = mem64[stack + frame.mp]
+									a1 = mem64[t0 + BlasEntry.order_ptr]
+									a2 = mem64[stack + frame.tc]
+									a3 = mem64[t0 + BlasEntry.accel_ptr]
+									invoke pt_fast.pt_fast_build_tri_accel
 								end
 							end
 							i += 1
@@ -1877,7 +1899,7 @@ _pt_aabb_intersect_inv:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		// Axis X (f32 +0, ox +0, inv_dx +24)
+		// Axis X (f32 +0, ox +0, inv_dx +24) — branch-min/max (no NaN-safe f64_min/max expansion)
 		t0 = mem32[bminp + 0]
 		t0 = f32_to_f64(t0)
 		t1 = mem64[rinv + RayInv.ox]
@@ -1892,10 +1914,26 @@ _pt_aabb_intersect_inv:
 		t1 = mem64[rinv + RayInv.inv_dx]
 		t0 = f64_mul(t0, t1)
 
-		t1 = f64_min(ta, t0)
-		tmin = f64_max(t1, tmin)
-		t1 = f64_max(ta, t0)
-		tmax = f64_min(t1, tmax)
+		t1 = f64_cmp_lt(ta, t0)
+		if t1 ~= 0 then
+			t1 = f64_cmp_lt(tmin, ta)
+			if t1 ~= 0 then
+				tmin = ta
+			end
+			t1 = f64_cmp_lt(t0, tmax)
+			if t1 ~= 0 then
+				tmax = t0
+			end
+		else
+			t1 = f64_cmp_lt(tmin, t0)
+			if t1 ~= 0 then
+				tmin = t0
+			end
+			t1 = f64_cmp_lt(ta, tmax)
+			if t1 ~= 0 then
+				tmax = ta
+			end
+		end
 		t1 = f64_cmp_lt(tmax, tmin)
 		if t1 ~= 0 then
 			goto .miss
@@ -1916,10 +1954,26 @@ _pt_aabb_intersect_inv:
 		t1 = mem64[rinv + RayInv.inv_dy]
 		t0 = f64_mul(t0, t1)
 
-		t1 = f64_min(ta, t0)
-		tmin = f64_max(t1, tmin)
-		t1 = f64_max(ta, t0)
-		tmax = f64_min(t1, tmax)
+		t1 = f64_cmp_lt(ta, t0)
+		if t1 ~= 0 then
+			t1 = f64_cmp_lt(tmin, ta)
+			if t1 ~= 0 then
+				tmin = ta
+			end
+			t1 = f64_cmp_lt(t0, tmax)
+			if t1 ~= 0 then
+				tmax = t0
+			end
+		else
+			t1 = f64_cmp_lt(tmin, t0)
+			if t1 ~= 0 then
+				tmin = t0
+			end
+			t1 = f64_cmp_lt(ta, tmax)
+			if t1 ~= 0 then
+				tmax = ta
+			end
+		end
 		t1 = f64_cmp_lt(tmax, tmin)
 		if t1 ~= 0 then
 			goto .miss
@@ -1940,10 +1994,26 @@ _pt_aabb_intersect_inv:
 		t1 = mem64[rinv + RayInv.inv_dz]
 		t0 = f64_mul(t0, t1)
 
-		t1 = f64_min(ta, t0)
-		tmin = f64_max(t1, tmin)
-		t1 = f64_max(ta, t0)
-		tmax = f64_min(t1, tmax)
+		t1 = f64_cmp_lt(ta, t0)
+		if t1 ~= 0 then
+			t1 = f64_cmp_lt(tmin, ta)
+			if t1 ~= 0 then
+				tmin = ta
+			end
+			t1 = f64_cmp_lt(t0, tmax)
+			if t1 ~= 0 then
+				tmax = t0
+			end
+		else
+			t1 = f64_cmp_lt(tmin, t0)
+			if t1 ~= 0 then
+				tmin = t0
+			end
+			t1 = f64_cmp_lt(ta, tmax)
+			if t1 ~= 0 then
+				tmax = ta
+			end
+		end
 		t1 = f64_cmp_lt(tmax, tmin)
 		if t1 ~= 0 then
 			goto .miss
@@ -2269,7 +2339,29 @@ _pt_hit_tri_mesh:
 				mem64[stack + frame.bnodes] = t0
 				t1 = mem64[a4 + BlasEntry.order_ptr]
 				mem64[stack + frame.border] = t1
+				t1 = mem64[a4 + BlasEntry.accel_ptr]
 
+				if t1 ~= 0 then
+					// Fast path: contiguous 72 B tri cache + inlined Moller-Trumbore + near-first BVH2
+					a0 = mem64[stack + frame.bnodes]
+					a1 = t1
+					a2 = mem64[stack + frame.border]
+					a3 = ray
+					a4 = mem64[best + PtHit.t]
+					a5 = best
+					invoke pt_fast.pt_fast_hit_bvh2
+					if r0 ~= 0 then
+						t0 = 1
+						mem64[stack + frame.upd] = t0
+						t0 = mem64[stack + frame.iidx]
+						mem32[best + PtHit.inst_idx] = t0:32
+						t0 = mem64[stack + frame.mat_id]
+						mem32[best + PtHit.mat_id] = t0:32
+						t0 = RAY_INST_TRI_MESH
+						mem32[best + PtHit.kind] = t0:32
+					end
+				else
+				// Legacy path: per-triangle SoA traversal (before accel built)
 				// Test root node 0 AABB
 				a0 = mem64[stack + frame.rinv]
 				a1 = t0
@@ -2477,6 +2569,7 @@ _pt_hit_tri_mesh:
 
 						t0 = mem64[stack + frame.sp]
 					end
+				end
 				end
 			end
 
@@ -3414,44 +3507,49 @@ trace_closest:
 					a1 += t0
 					mem64[stack + frame.ip] = a1
 
-					addr_stack @a0, frame.rinv
-					a2 = a1
-					a2 += RayInstance.bmax_x
-					a3 = mem64[stack + frame.tmin]
-					a4 = mem64[outh + PtHit.t]
-					invoke _pt_aabb_intersect_inv
-					mem64[stack + frame.te] = r0
-					mem64[stack + frame.tx] = r1
-					a0 := r0
-					a1 := r1
-					r0 = f64_cmp_le(a0, a1)
-					if r0 ~= 0 then
-						a2 = mem64[stack + frame.ip]
-						t0 = mem32[a2 + RayInstance.kind]
-						match t0
-							when RAY_INST_TRI_MESH then
-								a0 = ray
-								addr_stack @a1, frame.rinv
-								a3 = i
-								a4 = 0
-								a5 = outh
-								invoke _pt_hit_tri_mesh
-							when RAY_INST_SDF then
-								a0 = ray
-								a1 = a2
-								a2 = i
-								a3 = outh
-								a4 = mem64[stack + frame.te]
-								a5 = mem64[stack + frame.tx]
-								invoke _pt_hit_sdf
-							when RAY_INST_VOXEL then
-								a0 = ray
-								a1 = a2
-								a2 = i
-								a3 = outh
-								a4 = mem64[stack + frame.te]
-								a5 = mem64[stack + frame.tx]
-								invoke _pt_hit_voxel
+					a2 = mem64[stack + frame.ip]
+					t0 = mem32[a2 + RayInstance.kind]
+					if t0 == RAY_INST_TRI_MESH then
+						// Tri-mesh does its own exact BLAS AABB test: skip instance AABB here!
+						a0 = ray
+						addr_stack @a1, frame.rinv
+						a3 = i
+						a4 = 0
+						a5 = outh
+						invoke _pt_hit_tri_mesh
+					else
+						addr_stack @a0, frame.rinv
+						a2 = a1
+						a2 += RayInstance.bmax_x
+						a3 = mem64[stack + frame.tmin]
+						a4 = mem64[outh + PtHit.t]
+						invoke _pt_aabb_intersect_inv
+						mem64[stack + frame.te] = r0
+						mem64[stack + frame.tx] = r1
+						a0 := r0
+						a1 := r1
+						r0 = f64_cmp_le(a0, a1)
+						if r0 ~= 0 then
+							a2 = mem64[stack + frame.ip]
+							t0 = mem32[a2 + RayInstance.kind]
+							match t0
+								when RAY_INST_SDF then
+									a0 = ray
+									a1 = a2
+									a2 = i
+									a3 = outh
+									a4 = mem64[stack + frame.te]
+									a5 = mem64[stack + frame.tx]
+									invoke _pt_hit_sdf
+								when RAY_INST_VOXEL then
+									a0 = ray
+									a1 = a2
+									a2 = i
+									a3 = outh
+									a4 = mem64[stack + frame.te]
+									a5 = mem64[stack + frame.tx]
+									invoke _pt_hit_voxel
+							end
 						end
 					end
 					i += 1
@@ -3526,49 +3624,53 @@ trace_closest:
 									a1 += t0
 									mem64[stack + frame.ip] = a1
 
-									addr_stack @a0, frame.rinv
-									a2 = a1
-									a2 += RayInstance.bmax_x
-									a3 = mem64[stack + frame.tmin]
-									a4 = mem64[outh + PtHit.t]
-									invoke _pt_aabb_intersect_inv
-									mem64[stack + frame.te] = r0
-									mem64[stack + frame.tx] = r1
-									a0 := r0
-									a1 := r1
-									r0 = f64_cmp_le(a0, a1)
-									if r0 ~= 0 then
-										a2 = mem64[stack + frame.ip]
-										t0 = mem32[a2 + RayInstance.kind]
-										match t0
-											when RAY_INST_TRI_MESH then
-												a0 = ray
-												addr_stack @a1, frame.rinv
-												a3 = i
-												// Pass &blas_table[i]
-												a4 = i
-												t0 = 24
-												a4 *= t0
-												t0 = mem64[sc + PtScene.blas_table]
-												a4 += t0
-												a5 = outh
-												invoke _pt_hit_tri_mesh
-											when RAY_INST_SDF then
-												a0 = ray
-												a1 = a2
-												a2 = i
-												a3 = outh
-												a4 = mem64[stack + frame.te]
-												a5 = mem64[stack + frame.tx]
-												invoke _pt_hit_sdf
-											when RAY_INST_VOXEL then
-												a0 = ray
-												a1 = a2
-												a2 = i
-												a3 = outh
-												a4 = mem64[stack + frame.te]
-												a5 = mem64[stack + frame.tx]
-												invoke _pt_hit_voxel
+									a2 = mem64[stack + frame.ip]
+									t0 = mem32[a2 + RayInstance.kind]
+									if t0 == RAY_INST_TRI_MESH then
+										// Tri-mesh does its own exact BLAS AABB test: skip instance AABB here!
+										a0 = ray
+										addr_stack @a1, frame.rinv
+										a3 = i
+										// Pass &blas_table[i] (stride 32 B)
+										a4 = i
+										a4 <<= 5
+										t0 = mem64[sc + PtScene.blas_table]
+										a4 += t0
+										a5 = outh
+										invoke _pt_hit_tri_mesh
+									else
+										addr_stack @a0, frame.rinv
+										a2 = a1
+										a2 += RayInstance.bmax_x
+										a3 = mem64[stack + frame.tmin]
+										a4 = mem64[outh + PtHit.t]
+										invoke _pt_aabb_intersect_inv
+										mem64[stack + frame.te] = r0
+										mem64[stack + frame.tx] = r1
+										a0 := r0
+										a1 := r1
+										r0 = f64_cmp_le(a0, a1)
+										if r0 ~= 0 then
+											a2 = mem64[stack + frame.ip]
+											t0 = mem32[a2 + RayInstance.kind]
+											match t0
+												when RAY_INST_SDF then
+													a0 = ray
+													a1 = a2
+													a2 = i
+													a3 = outh
+													a4 = mem64[stack + frame.te]
+													a5 = mem64[stack + frame.tx]
+													invoke _pt_hit_sdf
+												when RAY_INST_VOXEL then
+													a0 = ray
+													a1 = a2
+													a2 = i
+													a3 = outh
+													a4 = mem64[stack + frame.te]
+													a5 = mem64[stack + frame.tx]
+													invoke _pt_hit_voxel
+											end
 										end
 									end
 									t0 = mem64[stack + frame.k]

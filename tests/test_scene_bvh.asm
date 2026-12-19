@@ -20,6 +20,7 @@ import "l2_core/brick_tree.asm" as bt
 import "l3_domain/tape_verify.asm" as tv
 import "l3_domain/sdf/field.asm" as sdf
 import "l4_render/path_trace/scene_bvh.asm" as bvh
+import "l4_render/path_trace/pt_fast.asm" as pt_fast
 
 ehdr:
 	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
@@ -565,6 +566,7 @@ emit bt.text
 emit tv.text
 emit sdf.text
 emit bvh.text
+emit pt_fast.text
 
 align 0x1000
 rx_end:
@@ -572,7 +574,6 @@ rx_end:
 ro_start:
 s_pass: byte "PASS: test_scene_bvh (unified mixed-scene TLAS: Tri-Mesh Moller-Trumbore + Analytic SDF + Voxel 3D DDA + certified SDF interior exit)\n"
 s_pass_end:
-
 
 align 0x1000
 ro_end:

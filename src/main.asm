@@ -104,6 +104,7 @@ import "l4_render/core/render_core.asm" as rc
 import "l4_render/compositor/compositor.asm" as comp
 import "l4_render/path_trace/scene_bvh.asm" as bvh
 import "std/gfx/env_sky.asm" as env_sky
+import "l4_render/path_trace/pt_fast.asm" as pt_fast
 import "l4_render/path_trace/pt_shading.asm" as pt_sh
 import "l4_render/path_trace/integrator.asm" as pt
 import "l5_lang/eval.asm" as ev
@@ -1242,6 +1243,7 @@ emit rc.text
 emit comp.text
 emit bvh.text
 emit env_sky.text
+emit pt_fast.text
 emit pt_sh.text
 emit pt.text
 emit ev.text
