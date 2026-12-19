@@ -2919,7 +2919,7 @@ observe_revision:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(recs_p: u64, invs_p: u64, buf_sz: u64, nrecs: u64, issues: u64, i0: u64, i1: u64, p_idx: u64, q_idx: u64, oom: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(recs_s: u64[4], invs_s: u8[384], recs_p: u64, invs_p: u64, buf_sz: u64, nrecs: u64, issues: u64, i0: u64, i1: u64, p_idx: u64, q_idx: u64, oom: u64), align 16
 			let rev @ abi.s0, outb @ abi.s1, is_lint @ abi.s2, rec @ abi.s3, leaf @ abi.s4
 			rev = a0
 			outb = a1
@@ -2967,26 +2967,38 @@ observe_revision:
 				end
 			end
 
-			// Allocate dynamic scratch buffer for recs[nrecs] (8 B each) + invs[nrecs] (96 B each) = 104 B/part
+			// Use zero-syscall stack scratch for <=4 parts; dynamic mmap for >4 parts (no cap!)
 			t0 = mem64[stack + frame.nrecs]
 			if t0 >u 0 then
-				a0 = 104
-				t0 *= a0
-				t0 += 4095
-				movi @t1, 0xFFFFFFFFFFFFF000
-				t0 &= t1
-				mem64[stack + frame.buf_sz] = t0
-				a0 = t0
-				invoke vm.alloc_rw
+				if t0 <=u 4 then
+					addr_stack @r0, frame.recs_s
+					mem64[stack + frame.recs_p] = r0
+					addr_stack @r0, frame.invs_s
+					mem64[stack + frame.invs_p] = r0
+					t0 = 0
+					mem64[stack + frame.buf_sz] = t0
+					r0 = 1
+				else
+					a0 = 104
+					t0 *= a0
+					t0 += 4095
+					movi @t1, 0xFFFFFFFFFFFFF000
+					t0 &= t1
+					mem64[stack + frame.buf_sz] = t0
+					a0 = t0
+					invoke vm.alloc_rw
+					if r0 ~= 0 then
+						mem64[stack + frame.recs_p] = r0
+						t0 = mem64[stack + frame.nrecs]
+						t0 <<= 3
+						t0 += r0
+						mem64[stack + frame.invs_p] = t0
+					end
+				end
 				if r0 == 0 then
 					t0 = 1
 					mem64[stack + frame.oom] = t0
 				else
-					mem64[stack + frame.recs_p] = r0
-					t0 = mem64[stack + frame.nrecs]
-					t0 <<= 3
-					t0 += r0
-					mem64[stack + frame.invs_p] = t0
 
 					// Pass 2: collect all active *RecordChunk pointers into dynamic recs_p
 					t0 = 0
@@ -3384,10 +3396,12 @@ observe_revision:
 					t1 = mem64[stack + frame.nrecs]
 				end
 
-				a0 = mem64[stack + frame.recs_p]
-				if a0 ~= 0 then
-					a1 = mem64[stack + frame.buf_sz]
-					invoke vm.free
+				a1 = mem64[stack + frame.buf_sz]
+				if a1 ~= 0 then
+					a0 = mem64[stack + frame.recs_p]
+					if a0 ~= 0 then
+						invoke vm.free
+					end
 				end
 
 				if is_lint ~= 0 then

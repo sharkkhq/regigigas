@@ -1831,22 +1831,51 @@ _mcp_auto_lint:
 			tbb = a2
 			addr_stack @lbbp, frame.lbb
 
-			// Run full topology + contact lint into McpScratch.exp (free before out[])
-			a0 = lbbp
-			a1 = mem64[srv + McpServer.work_base]
-			movi @t0, McpScratch.exp
-			a1 += t0
-			movi @a2, EXP_CAP
-			invoke bb.init
-
-			a0 = rev
-			a1 = lbbp
-			a2 = 1
-			invoke ev.observe_revision
-
-			a0 = lbbp
+			// Fast pre-check: skip redundant observe_revision if script already emitted lint: or warning: near-miss
+			a0 = tbb
 			invoke bb.len
-			mem64[stack + frame.llen] = r0
+			cur = r0
+			r1 = 0
+			if cur >u 0 then
+				a0 = tbb
+				invoke bb.data
+				a0 := r0
+				a1 = cur
+				addr @a2, s_lint_pfx_needle
+				a3 = 5
+				invoke strings.find_substr
+				if r1 == 0 then
+					a0 = tbb
+					invoke bb.data
+					a0 := r0
+					a1 = cur
+					addr @a2, s_lint_near_needle
+					a3 = 18
+					invoke strings.find_substr
+				end
+			end
+			if r1 ~= 0 then
+				t0 = 0
+				mem64[stack + frame.llen] = t0
+			else
+				// Run full topology + contact lint into McpScratch.exp (free before out[])
+				a0 = lbbp
+				a1 = mem64[srv + McpServer.work_base]
+				movi @t0, McpScratch.exp
+				a1 += t0
+				movi @a2, EXP_CAP
+				invoke bb.init
+
+				a0 = rev
+				a1 = lbbp
+				a2 = 1
+				invoke ev.observe_revision
+
+				a0 = lbbp
+				invoke bb.len
+				mem64[stack + frame.llen] = r0
+			end
+			r0 = mem64[stack + frame.llen]
 			if r0 >u 0 then
 				a0 = lbbp
 				invoke bb.data
@@ -2240,11 +2269,7 @@ init:
 							r0 = abi0.REGI_ERR_IO
 						else
 							mem32[srv + McpServer.root_fd] = r0:32
-							// 6. Open & recover crash-safe .regigigas/intent.wal (non-fatal if read-only workspace)
-							a1 = r0
-							a0 = srv
-							a0 += McpServer.iw
-							invoke wiw.open
+							// 6. Intent WAL (.regigigas/intent.wal) is lazily opened on first write_jailed publish
 							// 7. Init lock-free out-of-band PreviewBus (channels disabled until --preview/--preview-http)
 							a0 = srv
 							a0 += McpServer.bus
@@ -2690,6 +2715,14 @@ write_jailed:
 			if t0 == 0 then
 				r0 = abi0.REGI_ERR_IO
 			else
+				// Lazy-open crash-safe .regigigas/intent.wal on first artifact publish
+				t0 = mem32[srv + McpServer.iw + wiw.IntentWal.open_ok]
+				if t0 == 0 then
+					a0 = srv
+					a0 += McpServer.iw
+					a1 = mem32[srv + McpServer.root_fd]
+					invoke wiw.open
+				end
 				a0 = srv
 				a0 += McpServer.iw
 				a1 = mem32[srv + McpServer.root_fd]

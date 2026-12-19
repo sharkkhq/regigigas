@@ -196,6 +196,14 @@ contract scale
 	stack_net 0
 end
 
+contract _snap_trig
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
 contract rotate_xyz
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
@@ -1193,7 +1201,7 @@ make_sphere:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dtheta: u64, dphi: u64, r_idx: u64, s_idx: u64, ring_r: u64, ring_z: u64, vx: u64, vy: u64, south: u64, north: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dtheta: u64, dphi: u64, cos_dt: u64, sin_dt: u64, cs: u64, ss: u64, r_idx: u64, s_idx: u64, ring_r: u64, ring_z: u64, vx: u64, vy: u64, south: u64, north: u64), align 16
 			let mp @ abi.s0, rad @ abi.s1, segs @ abi.s2, rings @ abi.s3, tmp @ abi.s4
 			mp = a0
 			rad = a1
@@ -1224,6 +1232,12 @@ make_sphere:
 				movi @a0, fm.F64_TAU
 				r0 = f64_div(a0, a1)
 				mem64[stack + frame.dtheta] = r0
+				a0 := r0
+				invoke fm.cos
+				mem64[stack + frame.cos_dt] = r0
+				a0 = mem64[stack + frame.dtheta]
+				invoke fm.sin
+				mem64[stack + frame.sin_dt] = r0
 
 				a0 = rings
 				r0 = i64_to_f64(a0)
@@ -1272,24 +1286,18 @@ make_sphere:
 					r0 = f64_mul(a0, a1)
 					mem64[stack + frame.ring_z] = r0
 
+					movi @t0, fm.F64_ONE
+					mem64[stack + frame.cs] = t0
+					t0 = 0
+					mem64[stack + frame.ss] = t0
 					t1 = 0
 					mem64[stack + frame.s_idx] = t1
 					while t1 <u segs do
-						a0 = t1
-						r0 = i64_to_f64(a0)
-						a0 := r0
-						a1 = mem64[stack + frame.dtheta]
-						r0 = f64_mul(a0, a1)
-						tmp = r0
-						a0 = tmp
-						invoke fm.cos
-						a0 := r0
+						a0 = mem64[stack + frame.cs]
 						a1 = mem64[stack + frame.ring_r]
 						r0 = f64_mul(a0, a1)
 						mem64[stack + frame.vx] = r0
-						a0 = tmp
-						invoke fm.sin
-						a0 := r0
+						a0 = mem64[stack + frame.ss]
 						a1 = mem64[stack + frame.ring_r]
 						r0 = f64_mul(a0, a1)
 						mem64[stack + frame.vy] = r0
@@ -1299,6 +1307,33 @@ make_sphere:
 						a2 = mem64[stack + frame.vy]
 						a3 = mem64[stack + frame.ring_z]
 						invoke add_vertex
+
+						// Step (cs, ss) by (cos_dt, sin_dt): O(1) hardware FP instead of sin/cos per vertex!
+						a0 = mem64[stack + frame.cs]
+						a1 = mem64[stack + frame.cos_dt]
+						r0 = f64_mul(a0, a1)
+						tmp = r0
+						a0 = mem64[stack + frame.ss]
+						a1 = mem64[stack + frame.sin_dt]
+						r0 = f64_mul(a0, a1)
+						a1 = r0
+						a0 = tmp
+						r0 = f64_sub(a0, a1)
+						mem64[stack + frame.vx] = r0    // next_cs
+
+						a0 = mem64[stack + frame.ss]
+						a1 = mem64[stack + frame.cos_dt]
+						r0 = f64_mul(a0, a1)
+						tmp = r0
+						a0 = mem64[stack + frame.cs]
+						a1 = mem64[stack + frame.sin_dt]
+						r0 = f64_mul(a0, a1)
+						a1 = r0
+						a0 = tmp
+						r0 = f64_add(a0, a1)
+						mem64[stack + frame.ss] = r0
+						t0 = mem64[stack + frame.vx]
+						mem64[stack + frame.cs] = t0
 
 						t1 = mem64[stack + frame.s_idx]
 						t1 += 1
@@ -3652,6 +3687,39 @@ scale:
 
 // mesh_rot_xyz(arg0=*EditMesh, arg1=rx_deg_f64, arg2=ry_deg_f64, arg3=rz_deg_f64)
 // Applies intrinsic/extrinsic X -> Y -> Z rotation in degrees to all vertices.
+// _snap_trig(arg0=f64_bits) -> ret0=f64_bits: snap exact cardinal trig values within 1e-14 of 0, +1, -1
+align 4
+_snap_trig:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		movi @t1, 0x7FFFFFFFFFFFFFFF
+		t0 = a0
+		t0 &= t1                        // abs(v) bits
+		movi @t1, 0x3D06849B86A12B9B    // 1.0e-14
+		if t0 <u t1 then
+			r0 = 0
+		else
+			movi @t1, 0x3FEFFFFFFFFFFFA6 // 1.0 - 1e-14
+			if t0 >=u t1 then
+				movi @t1, 0x3FF000000000002D // 1.0 + 1e-14
+				if t0 <=u t1 then
+					movi @t1, fm.F64_SIGN_MASK
+					r0 := a0
+					r0 &= t1
+					movi @t1, fm.F64_ONE
+					r0 |= t1
+				else
+					r0 := a0
+				end
+			else
+				r0 := a0
+			end
+		end
+		ret
+	end
+
 align 4
 rotate_xyz:
 	do
@@ -3666,16 +3734,20 @@ rotate_xyz:
 			ry = a2
 			rz = a3
 
-			// Precompute sin/cos for X, Y, Z
+			// Precompute sin/cos for X, Y, Z (snapped for exact 90/180/270 deg rotations)
 			a0 = rx
 			movi @a1, fm.F64_DEG_TO_RAD
 			r0 = f64_mul(a0, a1)
 			rx = r0
 			a0 = rx
 			invoke fm.sin
+			a0 := r0
+			invoke _snap_trig
 			mem64[stack + frame.sx] = r0
 			a0 = rx
 			invoke fm.cos
+			a0 := r0
+			invoke _snap_trig
 			mem64[stack + frame.cx] = r0
 
 			a0 = ry
@@ -3684,9 +3756,13 @@ rotate_xyz:
 			ry = r0
 			a0 = ry
 			invoke fm.sin
+			a0 := r0
+			invoke _snap_trig
 			mem64[stack + frame.sy] = r0
 			a0 = ry
 			invoke fm.cos
+			a0 := r0
+			invoke _snap_trig
 			mem64[stack + frame.cy] = r0
 
 			a0 = rz
@@ -3695,9 +3771,13 @@ rotate_xyz:
 			rz = r0
 			a0 = rz
 			invoke fm.sin
+			a0 := r0
+			invoke _snap_trig
 			mem64[stack + frame.sz] = r0
 			a0 = rz
 			invoke fm.cos
+			a0 := r0
+			invoke _snap_trig
 			mem64[stack + frame.cz] = r0
 
 			// Precompute 3x3 rotation matrix R = Rz * Ry * Rx once
@@ -7190,54 +7270,62 @@ hash_geometry:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(b3ctx: u8[1920], cval: u64), align 16
-			let mp @ abi.s0, outp @ abi.s1, i @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(b3ctx: u8[1920], vbuf: u8[96]), align 16
+			let mp @ abi.s0, outp @ abi.s1, i @ abi.s2, vc @ abi.s3, bpos @ abi.s4
 			mp = a0
 			outp = a1
 
 			addr_stack @a0, frame.b3ctx
 			invoke blake3.init
 
-			// Hash canonicalized f64 coordinates (-0.0 -> +0.0)
+			// Hash canonicalized f64 coordinates (-0.0 -> +0.0) in 4-vertex (96 B) batches
+			// (12x fewer blake3.update calls, 0 canon_zero calls, bit-identical BLAKE3-128 output!)
 			i = 0
-			t0 = mem32[mp + abi0.EditMesh.vert_count]
-			while i <u t0 do
+			vc = mem32[mp + abi0.EditMesh.vert_count]
+			bpos = 0
+			while i <u vc do
 				t1 = i
 				t1 <<= 3
+				addr_stack @a1, frame.vbuf
+				a1 += bpos
+				movi @a2, fm.F64_SIGN_MASK
 
 				a0 = mem64[mp + abi0.EditMesh.verts_x]
-				a0 = mem64[a0 + t1]
-				invoke fm.canon_zero
-				mem64[stack + frame.cval] = r0
-				addr_stack @a0, frame.b3ctx
-				addr_stack @a1, frame.cval
-				a2 = 8
-				invoke blake3.update
+				t0 = mem64[a0 + t1]
+				if t0 == a2 then
+					t0 = 0
+				end
+				mem64[a1 + 0] = t0
 
-				t1 = i
-				t1 <<= 3
 				a0 = mem64[mp + abi0.EditMesh.verts_y]
-				a0 = mem64[a0 + t1]
-				invoke fm.canon_zero
-				mem64[stack + frame.cval] = r0
-				addr_stack @a0, frame.b3ctx
-				addr_stack @a1, frame.cval
-				a2 = 8
-				invoke blake3.update
+				t0 = mem64[a0 + t1]
+				if t0 == a2 then
+					t0 = 0
+				end
+				mem64[a1 + 8] = t0
 
-				t1 = i
-				t1 <<= 3
 				a0 = mem64[mp + abi0.EditMesh.verts_z]
-				a0 = mem64[a0 + t1]
-				invoke fm.canon_zero
-				mem64[stack + frame.cval] = r0
-				addr_stack @a0, frame.b3ctx
-				addr_stack @a1, frame.cval
-				a2 = 8
-				invoke blake3.update
+				t0 = mem64[a0 + t1]
+				if t0 == a2 then
+					t0 = 0
+				end
+				mem64[a1 + 16] = t0
 
+				bpos += 24
 				i += 1
-				t0 = mem32[mp + abi0.EditMesh.vert_count]
+				if bpos == 96 then
+					addr_stack @a0, frame.b3ctx
+					addr_stack @a1, frame.vbuf
+					a2 = 96
+					invoke blake3.update
+					bpos = 0
+				end
+			end
+			if bpos >u 0 then
+				addr_stack @a0, frame.b3ctx
+				addr_stack @a1, frame.vbuf
+				a2 = bpos
+				invoke blake3.update
 			end
 
 			// Hash triangle index buffers

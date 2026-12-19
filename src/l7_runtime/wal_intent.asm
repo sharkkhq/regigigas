@@ -249,6 +249,23 @@ open:
 
 						pend_n += pend_ovf
 						mem32[iw + IntentWal.incomplete_count] = pend_n:32
+						// Compact cleanly-applied WAL once >= 4096 B so repeated workspace runs stay O(1)
+						if pend_n == 0 then
+							t0 = mem64[iw + IntentWal.truncated_tail]
+							if t0 == 0 then
+								t0 = mem64[stack + frame.end_off]
+								movi @t1, 4096
+								if t0 >=u t1 then
+									a0 = mem64[iw + wal.Wal.fd]
+									a1 = 0
+									invoke os_fs.ftruncate
+									if r0 == 0 then
+										t0 = 0
+										mem64[iw + wal.Wal.write_off] = t0
+									end
+								end
+							end
+						end
 						t0 = 1
 						mem32[iw + IntentWal.open_ok] = t0:32
 						r0 = abi0.REGI_OK
