@@ -28,7 +28,7 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l6_io/codec_vox.asm src/l6_io/codec_extra.asm \
            src/l6_io/codec_step.asm src/l6_io/import_mesh.asm \
            src/l6_io/codec/blend.asm src/l6_io/codec/usd_scene.asm src/l6_io/codec/image_io.asm \
-           src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_spk.asm \
+           src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_spk.asm src/l6_io/asset_cli.asm \
            src/l6_io/import_glb.asm src/l6_io/anim_glb.asm \
            src/l7_runtime/wal_intent.asm src/l7_runtime/preview/events.asm \
            src/l7_runtime/preview/browser.asm src/l7_runtime/preview/window.asm src/l7_runtime/mcp.asm
@@ -66,7 +66,7 @@ endef
 
 all: regigigas
 
-hydro: src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_spk.asm tests/bench_zone_core.asm
+hydro: src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_spk.asm src/l6_io/asset_cli.asm tests/bench_zone_core.asm
 
 tests/bench_zone_core.asm: tests/bench_zone_core.hydro src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm
 	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
@@ -85,6 +85,9 @@ src/l6_io/codec_tex.asm: src/l6_io/codec_tex.hydro
 	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
 
 src/l6_io/codec_spk.asm: src/l6_io/codec_spk.hydro src/l6_io/codec_tex.asm
+	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
+
+src/l6_io/asset_cli.asm: src/l6_io/asset_cli.hydro src/l6_io/codec_tex.asm
 	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
 
 regigigas: $(SRC_ALL)
@@ -139,6 +142,8 @@ $(eval $(call ASM_TEST,test-wal,tests/test_wal_hardening.asm))
 $(eval $(call ASM_TEST,test-preview-events,tests/test_preview_events.asm))
 $(eval $(call ASM_TEST,test-codec-cad,tests/test_codec_cad.asm))
 $(eval $(call ASM_TEST,test-mex-tex-spk,tests/test_mex_tex_spk.asm))
+$(eval $(call ASM_TEST,test-import-glb,tests/test_import_glb.asm))
+$(eval $(call ASM_TEST,test-asset-cli,tests/test_asset_cli.asm))
 $(eval $(call ASM_TEST,test-bifrost-studio,tests/test_bifrost_studio.asm,src/l4_render/bifrost_studio.asm))
 
 check-main:

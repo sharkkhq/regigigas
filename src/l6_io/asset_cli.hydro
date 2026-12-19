@@ -1,0 +1,1362 @@
+// src/l6_io/asset_cli.hydro — Layer 6: Native Dual-Arch Asset Pipeline Module
+// Wires std/image/{png,jpeg,webp,bmp,tga,qoi}.asm, std/storage/spk.asm,
+// std/compress/corphish.asm, and l6_io/codec_tex.asm into Regigigas Layer-6 I/O.
+// Zero artificial size/entry caps, pin-safe (zero abi.s5/r15/x28), zero leaks.
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as smem
+import "std/os/vm.asm" as vm
+import "std/os/linux_fs.asm" as lfs
+import "std/ds/bytebuf.asm" as bb
+import "std/compress/lz4.asm" as lz4
+import "std/compress/zstd.asm" as zstd
+import "std/compress/corphish.asm" as corphish
+import "std/gfx/tex.asm" as tex
+import "std/gfx/tex_mip.asm" as tmip
+import "std/storage/spk.asm" as spk
+import "std/image/types.asm" as it
+import "std/image/png.asm" as png
+import "std/image/jpeg.asm" as jpeg
+import "std/image/webp.asm" as webp
+import "std/image/bmp.asm" as bmp
+import "std/image/tga.asm" as tga
+import "std/image/qoi.asm" as qoi
+import "l0_abi/core.asm" as abi0
+import "l6_io/codec_tex.asm" as ctex
+
+struct _ManifestEntry
+    path_off:   u64
+    path_len:   u64
+    file_off:   u64
+    file_len:   u64
+    data_ptr:   *u8
+    data_len:   usize
+    data_alloc: usize
+    comp:       u8
+    _pad:       [7]u8
+end
+const assert(sizeof(_ManifestEntry) == 64)
+
+region text
+
+    function _ptr_const_add(p: *const u8, off: u64): *const u8
+        return ((p as u64) + off) as *const u8
+    end
+
+    function _ptr_mut_add(p: *u8, off: u64): *u8
+        return ((p as u64) + off) as *u8
+    end
+
+    function _align_up(v: u64, align: u64): u64
+        local mask: u64 = align - 1
+        return (v + mask) & (~mask)
+    end
+
+    function _cstr_len(s: *const u8): u64
+        local n: u64 = 0
+        while _ptr_const_add(s, n).* ~= 0 do
+            n = n + 1
+        end
+        return n
+    end
+
+    // Read an entire file into a newly allocated vm.alloc_rw buffer.
+    // Always sets *out_alloc >= 64 so vm.free(*out_ptr, *out_alloc) is valid even for 0-byte files.
+    function _read_file_dynamic(
+        path: *const u8,
+        out_ptr: **u8,
+        out_len: *usize,
+        out_alloc: *usize
+    ): i64
+        local sz: i64 = lfs.file_size(path)
+        if sz < 0 then
+            return abi0.REGI_ERR_IO
+        end
+        local flen: usize = sz as usize
+        local alloc_sz: usize = flen
+        if alloc_sz < 64 then
+            alloc_sz = 64
+        end
+        local buf: *u8 = vm.alloc_rw(alloc_sz)
+        if buf == nil then
+            return abi0.REGI_ERR_OOM
+        end
+        if flen > 0 then
+            local got: isize = lfs.read_file_buf(path, buf, flen)
+            if got < 0 or (got as usize) ~= flen then
+                local _f = vm.free(buf, alloc_sz)
+                return abi0.REGI_ERR_IO
+            end
+        end
+        out_ptr.* = buf
+        out_len.* = flen
+        out_alloc.* = alloc_sz
+        return abi0.REGI_OK
+    end
+
+    // Compute exact TEX1 container upper bound for any (w, h, fmt, comp_mode) without caps.
+    function _estimate_tex_bound(w: u32, h: u32, fmt: u16, comp_mode: u8): u64
+        local mip_count: u8 = 0
+        local cur_w: u32 = w
+        local cur_h: u32 = h
+        local payload_bound: u64 = 0
+
+        while mip_count < tex.TEX_MAX_MIPS do
+            local mq: tex.TexMipQuery
+            mq.pixel_format = fmt
+            mq.dimension = tex.TEX_DIM_2D
+            mq.mip_level = mip_count
+            mq.width = w
+            mq.height = h
+            mq.depth_or_layers = 1
+
+            local ml: tex.TexMipLayout
+            local lrc: i64 = tex.mip_layout(&mq, &ml)
+            if lrc ~= tex.OK then
+                return 0
+            end
+            local ebytes: u64 = ml.total_bytes as u64
+            if comp_mode ~= 1 and ebytes > 64 then
+                local cb: u64 = 0
+                if comp_mode == 2 then
+                    cb = lz4.compress_bound(ebytes as usize) as u64
+                else
+                    cb = zstd.compress_bound(ebytes as usize) as u64
+                end
+                payload_bound = payload_bound + _align_up(cb, 64) + 64
+            else
+                payload_bound = payload_bound + _align_up(ebytes, 64) + 64
+            end
+
+            mip_count = mip_count + 1
+            if cur_w == 1 and cur_h == 1 then
+                break
+            end
+            cur_w = cur_w >> 1
+            if cur_w == 0 then
+                cur_w = 1
+            end
+            cur_h = cur_h >> 1
+            if cur_h == 0 then
+                cur_h = 1
+            end
+        end
+
+        local page_bytes: u64 = (1 as u64) << (tex.TEX_PAGE_SHIFT_DEFAULT as u64)
+        local table_bytes: u64 = _align_up((mip_count as u64) * (sizeof(tex.TexMipDesc) as u64), 64)
+        return page_bytes + table_bytes + payload_bound + 64
+    end
+
+    // ========================================================================
+    // 1. Native Image (PNG/JPEG/WebP/QOI/BMP/TGA) -> TEX1 GPU Texture Pipeline
+    // ========================================================================
+    export function convert_image_to_tex(
+        in_path: *const u8,
+        out_path: *const u8,
+        fmt: u16,
+        cs: u8,
+        mip_mode: u8,
+        comp_mode: u8
+    ): i64
+        if in_path == nil or out_path == nil then
+            return abi0.REGI_ERR_INVAL
+        end
+
+        local in_buf: *u8 = nil
+        local in_len: usize = 0
+        local in_alloc: usize = 0
+        local rrc: i64 = _read_file_dynamic(in_path, &in_buf, &in_len, &in_alloc)
+        if rrc ~= abi0.REGI_OK then
+            return rrc
+        end
+        if in_len == 0 then
+            local _f0 = vm.free(in_buf, in_alloc)
+            return abi0.REGI_ERR_PARSE
+        end
+
+        // Auto-detect image codec via std/image/{png,jpeg,webp,qoi,bmp,tga}.asm
+        // TGA is probed last because it lacks a strong leading magic signature.
+        local src_c: *const u8 = in_buf as *const u8
+        local codec_id: u32 = 0
+        if png.probe(src_c, in_len) then
+            codec_id = 1
+        elseif jpeg.probe(src_c, in_len) then
+            codec_id = 2
+        elseif webp.probe(src_c, in_len) then
+            codec_id = 3
+        elseif qoi.probe(src_c, in_len) then
+            codec_id = 4
+        elseif bmp.probe(src_c, in_len) then
+            codec_id = 5
+        elseif tga.probe(src_c, in_len) then
+            codec_id = 6
+        else
+            local _f1 = vm.free(in_buf, in_alloc)
+            return abi0.REGI_ERR_UNSUP
+        end
+
+        local info: it.ImageInfo
+        local _z = smem.zero((&info) as *u8, sizeof(it.ImageInfo))
+        local hrc: i32 = it.ERR_UNSUPPORTED
+        if codec_id == 1 then
+            hrc = png.decode_header(src_c, in_len, &info)
+        elseif codec_id == 2 then
+            hrc = jpeg.decode_header(src_c, in_len, &info)
+        elseif codec_id == 3 then
+            hrc = webp.decode_header(src_c, in_len, &info)
+        elseif codec_id == 4 then
+            hrc = qoi.decode_header(src_c, in_len, &info)
+        elseif codec_id == 5 then
+            hrc = bmp.decode_header(src_c, in_len, &info)
+        else
+            hrc = tga.decode_header(src_c, in_len, &info)
+        end
+        if hrc ~= it.OK or info.width == 0 or info.height == 0 then
+            local _f2 = vm.free(in_buf, in_alloc)
+            return abi0.REGI_ERR_PARSE
+        end
+
+        local n_px: u64 = (info.width as u64) * (info.height as u64)
+        if n_px == 0 or n_px > 0x3FFFFFFF then
+            local _f3 = vm.free(in_buf, in_alloc)
+            return abi0.REGI_ERR_INVAL
+        end
+        local rgba_bytes: usize = (n_px << 2) as usize
+        local rgba_buf: *u8 = vm.alloc_rw(rgba_bytes)
+        if rgba_buf == nil then
+            local _f4 = vm.free(in_buf, in_alloc)
+            return abi0.REGI_ERR_OOM
+        end
+
+        local dec_scratch: *u8 = nil
+        local dec_scratch_sz: usize = info.scratch_needed as usize
+        if dec_scratch_sz > 0 then
+            dec_scratch = vm.alloc_rw(dec_scratch_sz)
+            if dec_scratch == nil then
+                local _f5 = vm.free(rgba_buf, rgba_bytes)
+                local _f6 = vm.free(in_buf, in_alloc)
+                return abi0.REGI_ERR_OOM
+            end
+        end
+
+        local desc: it.DecodeDesc
+        _z = smem.zero((&desc) as *u8, sizeof(it.DecodeDesc))
+        desc.src = src_c
+        desc.src_len = in_len
+        desc.dst = rgba_buf
+        desc.dst_capacity = rgba_bytes
+        desc.scratch_ptr = dec_scratch
+        desc.scratch_len = dec_scratch_sz
+        desc.info_out = &info
+        desc.frame_out = nil
+        desc.frame_index = 0
+        desc.desired_format = it.FMT_RGBA8
+        desc.mip_level = 0
+        desc.flags = it.DEC_FLAG_APPLY_ORIENT
+
+        local drc: i32 = it.ERR_UNSUPPORTED
+        if codec_id == 1 then
+            drc = png.decode(&desc)
+        elseif codec_id == 2 then
+            drc = jpeg.decode(&desc)
+        elseif codec_id == 3 then
+            drc = webp.decode(&desc)
+        elseif codec_id == 4 then
+            drc = qoi.decode(&desc)
+        elseif codec_id == 5 then
+            drc = bmp.decode(&desc)
+        else
+            drc = tga.decode(&desc)
+        end
+
+        // Release decode scratch and compressed source immediately
+        if dec_scratch ~= nil then
+            local _fs = vm.free(dec_scratch, dec_scratch_sz)
+        end
+        local _fi = vm.free(in_buf, in_alloc)
+
+        if drc ~= it.OK then
+            local _fr = vm.free(rgba_buf, rgba_bytes)
+            return abi0.REGI_ERR_PARSE
+        end
+
+        // Size & allocate TEX1 output buffer dynamically
+        local tex_bound: u64 = _estimate_tex_bound(info.width, info.height, fmt, comp_mode)
+        if tex_bound == 0 then
+            local _fr2 = vm.free(rgba_buf, rgba_bytes)
+            return abi0.REGI_ERR_INVAL
+        end
+        local tex_cap: usize = tex_bound as usize
+        local tex_buf: *u8 = vm.alloc_rw(tex_cap)
+        if tex_buf == nil then
+            local _fr3 = vm.free(rgba_buf, rgba_bytes)
+            return abi0.REGI_ERR_OOM
+        end
+
+        local cfg: ctex.TexExportCfg
+        _z = smem.zero((&cfg) as *u8, sizeof(ctex.TexExportCfg))
+        cfg.w = info.width
+        cfg.h = info.height
+        cfg.fmt = fmt
+        cfg.color_space = cs
+        cfg.mip_mode = mip_mode
+        cfg.alpha_ref_u8 = 128
+        cfg.comp_mode = comp_mode
+
+        local out_bb: bb.ByteBuf
+        out_bb.data = tex_buf as u64
+        out_bb.len = 0
+        out_bb.cap = tex_cap as u64
+        out_bb.flags = 0
+        out_bb.err = 0
+
+        local rc: i64 = ctex.export_tex_gpu(rgba_buf as *const u8, &cfg, (&out_bb) as *u8)
+        local _fr4 = vm.free(rgba_buf, rgba_bytes)
+
+        if rc == abi0.REGI_OK then
+            local wrc: i64 = lfs.write_file_all(out_path, tex_buf as *const u8, out_bb.len as usize)
+            if wrc < 0 then
+                rc = abi0.REGI_ERR_IO
+            end
+        end
+
+        local _ft = vm.free(tex_buf, tex_cap)
+        return rc
+    end
+
+    // ========================================================================
+    // 2. Semantic TOML Manifest -> SPK1 Archive Packager
+    // ========================================================================
+
+    function _is_ws(c: u8): bool
+        return c == 32 or c == 9 or c == 13
+    end
+
+    function _slice_eq_lit4(buf: *const u8, off: u64, len: u64, lit: u32): bool
+        if len ~= 4 then
+            return false
+        end
+        return _ptr_const_add(buf, off).* == ((lit & 0xFF) as u8)
+            and _ptr_const_add(buf, off + 1).* == (((lit >> 8) & 0xFF) as u8)
+            and _ptr_const_add(buf, off + 2).* == (((lit >> 16) & 0xFF) as u8)
+            and _ptr_const_add(buf, off + 3).* == (((lit >> 24) & 0xFF) as u8)
+    end
+
+    function _slice_eq_lit3(buf: *const u8, off: u64, len: u64, c0: u8, c1: u8, c2: u8): bool
+        if len ~= 3 then
+            return false
+        end
+        return _ptr_const_add(buf, off).* == c0
+            and _ptr_const_add(buf, off + 1).* == c1
+            and _ptr_const_add(buf, off + 2).* == c2
+    end
+
+    function _is_entry_header(buf: *const u8, start: u64, end_pos: u64): bool
+        // Check "[[entry]]" (9 bytes)
+        if end_pos - start < 9 then
+            return false
+        end
+        if _ptr_const_add(buf, start).* ~= 91 then return false end     // '['
+        if _ptr_const_add(buf, start + 1).* ~= 91 then return false end // '['
+        if _ptr_const_add(buf, start + 2).* ~= 101 then return false end // 'e'
+        if _ptr_const_add(buf, start + 3).* ~= 110 then return false end // 'n'
+        if _ptr_const_add(buf, start + 4).* ~= 116 then return false end // 't'
+        if _ptr_const_add(buf, start + 5).* ~= 114 then return false end // 'r'
+        if _ptr_const_add(buf, start + 6).* ~= 121 then return false end // 'y'
+        if _ptr_const_add(buf, start + 7).* ~= 93 then return false end // ']'
+        if _ptr_const_add(buf, start + 8).* ~= 93 then return false end // ']'
+        // Rest of line must be whitespace or comment
+        local p: u64 = start + 9
+        while p < end_pos do
+            local ch: u8 = _ptr_const_add(buf, p).*
+            if ch == 35 then // '#'
+                return true
+            end
+            if not _is_ws(ch) then
+                return false
+            end
+            p = p + 1
+        end
+        return true
+    end
+
+    // Append entry into dynamically grown _ManifestEntry array (doubling, zero fixed cap).
+    function _push_manifest_entry(
+        entries_ptr: **u8,
+        count_ptr: *u64,
+        cap_ptr: *u64,
+        entry: *const _ManifestEntry
+    ): i64
+        local cnt: u64 = count_ptr.*
+        local cap: u64 = cap_ptr.*
+        local arr: *u8 = entries_ptr.*
+        local esz: u64 = sizeof(_ManifestEntry) as u64
+
+        if cnt >= cap then
+            local new_cap: u64 = cap * 2
+            if new_cap < 64 then
+                new_cap = 64
+            end
+            local new_bytes: usize = (new_cap * esz) as usize
+            local new_arr: *u8 = vm.alloc_rw(new_bytes)
+            if new_arr == nil then
+                return abi0.REGI_ERR_OOM
+            end
+            if arr ~= nil and cnt > 0 then
+                local _cp = smem.copy(new_arr, arr as *const u8, (cnt * esz) as usize)
+                local _fo = vm.free(arr, (cap * esz) as usize)
+            end
+            arr = new_arr
+            entries_ptr.* = new_arr
+            cap_ptr.* = new_cap
+        end
+
+        local slot: *u8 = _ptr_mut_add(arr, cnt * esz)
+        local _cp2 = smem.copy(slot, entry as *const u8, esz as usize)
+        count_ptr.* = cnt + 1
+        return abi0.REGI_OK
+    end
+
+    export function pack_manifest_to_spk(
+        manifest_path: *const u8,
+        out_path: *const u8,
+        default_comp: u8
+    ): i64
+        if manifest_path == nil or out_path == nil or default_comp > spk.SPK_COMP_ZSTD then
+            return abi0.REGI_ERR_INVAL
+        end
+
+        local mbuf: *u8 = nil
+        local mlen: usize = 0
+        local malloc_sz: usize = 0
+        local rrc: i64 = _read_file_dynamic(manifest_path, &mbuf, &mlen, &malloc_sz)
+        if rrc ~= abi0.REGI_OK then
+            return rrc
+        end
+        if mlen == 0 then
+            local _f0 = vm.free(mbuf, malloc_sz)
+            return abi0.REGI_ERR_PARSE
+        end
+
+        local entries_raw: *u8 = nil
+        local entry_count: u64 = 0
+        local entry_cap: u64 = 0
+        local parse_rc: i64 = abi0.REGI_OK
+
+        local in_entry: bool = false
+        local cur: _ManifestEntry
+        local _z = smem.zero((&cur) as *u8, sizeof(_ManifestEntry))
+
+        local msrc: *const u8 = mbuf as *const u8
+        local mlen64: u64 = mlen as u64
+        local pos: u64 = 0
+
+        while pos < mlen64 and parse_rc == abi0.REGI_OK do
+            local line_start: u64 = pos
+            while pos < mlen64 and _ptr_const_add(msrc, pos).* ~= 10 do
+                pos = pos + 1
+            end
+            local line_end: u64 = pos
+            if pos < mlen64 then
+                pos = pos + 1 // skip '\n'
+            end
+
+            // Trim leading whitespace
+            local p: u64 = line_start
+            while p < line_end and _is_ws(_ptr_const_add(msrc, p).*) do
+                p = p + 1
+            end
+            if p >= line_end or _ptr_const_add(msrc, p).* == 35 then
+                continue
+            end
+
+            if _is_entry_header(msrc, p, line_end) then
+                if in_entry then
+                    if cur.path_len == 0 or cur.file_len == 0 then
+                        parse_rc = abi0.REGI_ERR_PARSE
+                        break
+                    end
+                    parse_rc = _push_manifest_entry(&entries_raw, &entry_count, &entry_cap, &cur)
+                    if parse_rc ~= abi0.REGI_OK then
+                        break
+                    end
+                end
+                _z = smem.zero((&cur) as *u8, sizeof(_ManifestEntry))
+                cur.comp = default_comp
+                in_entry = true
+                continue
+            end
+
+            if not in_entry then
+                parse_rc = abi0.REGI_ERR_PARSE
+                break
+            end
+
+            // Parse key = "value"
+            local k_start: u64 = p
+            while p < line_end and not _is_ws(_ptr_const_add(msrc, p).*) and _ptr_const_add(msrc, p).* ~= 61 do
+                p = p + 1
+            end
+            local k_len: u64 = p - k_start
+            while p < line_end and _is_ws(_ptr_const_add(msrc, p).*) do
+                p = p + 1
+            end
+            if p >= line_end or _ptr_const_add(msrc, p).* ~= 61 then // '='
+                parse_rc = abi0.REGI_ERR_PARSE
+                break
+            end
+            p = p + 1
+            while p < line_end and _is_ws(_ptr_const_add(msrc, p).*) do
+                p = p + 1
+            end
+            if p >= line_end or _ptr_const_add(msrc, p).* ~= 34 then // '"'
+                parse_rc = abi0.REGI_ERR_PARSE
+                break
+            end
+            p = p + 1
+            local v_start: u64 = p
+            while p < line_end and _ptr_const_add(msrc, p).* ~= 34 do
+                p = p + 1
+            end
+            if p >= line_end then
+                parse_rc = abi0.REGI_ERR_PARSE
+                break
+            end
+            local v_len: u64 = p - v_start
+
+            if _slice_eq_lit4(msrc, k_start, k_len, 0x68746170) then // "path"
+                cur.path_off = v_start
+                cur.path_len = v_len
+            elseif _slice_eq_lit4(msrc, k_start, k_len, 0x656C6966) then // "file"
+                cur.file_off = v_start
+                cur.file_len = v_len
+            elseif _slice_eq_lit4(msrc, k_start, k_len, 0x706D6F63) then // "comp"
+                if _slice_eq_lit4(msrc, v_start, v_len, 0x656E6F6E) then // "none"
+                    cur.comp = spk.SPK_COMP_NONE
+                elseif _slice_eq_lit3(msrc, v_start, v_len, 108, 122, 52) then // "lz4"
+                    cur.comp = spk.SPK_COMP_LZ4
+                elseif _slice_eq_lit4(msrc, v_start, v_len, 0x6474737A) then // "zstd"
+                    cur.comp = spk.SPK_COMP_ZSTD
+                else
+                    parse_rc = abi0.REGI_ERR_PARSE
+                end
+            end
+        end
+
+        if parse_rc == abi0.REGI_OK and in_entry then
+            if cur.path_len == 0 or cur.file_len == 0 then
+                parse_rc = abi0.REGI_ERR_PARSE
+            else
+                parse_rc = _push_manifest_entry(&entries_raw, &entry_count, &entry_cap, &cur)
+            end
+        end
+
+        if parse_rc ~= abi0.REGI_OK or entry_count == 0 then
+            if entries_raw ~= nil then
+                local _fe0 = vm.free(entries_raw, (entry_cap * (sizeof(_ManifestEntry) as u64)) as usize)
+            end
+            local _fm0 = vm.free(mbuf, malloc_sz)
+            if parse_rc ~= abi0.REGI_OK then
+                return parse_rc
+            end
+            return abi0.REGI_ERR_PARSE
+        end
+
+        // Extract manifest directory prefix (up to and including last '/')
+        local mpath_len: u64 = _cstr_len(manifest_path)
+        local dir_len: u64 = 0
+        local scan: u64 = 0
+        while scan < mpath_len do
+            if _ptr_const_add(manifest_path, scan).* == 47 then // '/'
+                dir_len = scan + 1
+            end
+            scan = scan + 1
+        end
+
+        // Pass 1: Load each entry's file bytes & compute exact SPK1 sizing
+        local rc: i64 = abi0.REGI_OK
+        local esz: u64 = sizeof(_ManifestEntry) as u64
+        local chunk_bytes: u32 = spk.SPK_CHUNK_BYTES_DEFAULT
+        local csz: u64 = chunk_bytes as u64
+        local max_chunks: u64 = 0
+        local strings_cap64: u64 = 16
+        local total_payload_bound: u64 = 0
+
+        local idx: u64 = 0
+        while idx < entry_count and rc == abi0.REGI_OK do
+            local e: _ManifestEntry
+            local slot_p: *u8 = _ptr_mut_add(entries_raw, idx * esz)
+            _z = smem.copy((&e) as *u8, slot_p as *const u8, esz as usize)
+
+            local is_abs: bool = _ptr_const_add(msrc, e.file_off).* == 47
+            local prefix_len: u64 = dir_len
+            if is_abs then
+                prefix_len = 0
+            end
+            local full_len: u64 = prefix_len + e.file_len
+            local full_alloc: usize = (full_len + 1) as usize
+            if full_alloc < 64 then
+                full_alloc = 64
+            end
+            local full_path: *u8 = vm.alloc_rw(full_alloc)
+            if full_path == nil then
+                rc = abi0.REGI_ERR_OOM
+                break
+            end
+            if prefix_len > 0 then
+                _z = smem.copy(full_path, manifest_path, prefix_len as usize)
+            end
+            _z = smem.copy(_ptr_mut_add(full_path, prefix_len), _ptr_const_add(msrc, e.file_off), e.file_len as usize)
+            _ptr_mut_add(full_path, full_len).* = 0
+
+            local fptr: *u8 = nil
+            local flen: usize = 0
+            local falloc: usize = 0
+            local frc: i64 = _read_file_dynamic(full_path as *const u8, &fptr, &flen, &falloc)
+            local _ffp = vm.free(full_path, full_alloc)
+            if frc ~= abi0.REGI_OK then
+                rc = frc
+                break
+            end
+
+            e.data_ptr = fptr
+            e.data_len = flen
+            e.data_alloc = falloc
+            _z = smem.copy(slot_p, (&e) as *const u8, esz as usize)
+
+            strings_cap64 = strings_cap64 + e.path_len + 1
+            local elen: u64 = flen as u64
+            if elen > 0 then
+                if e.comp == spk.SPK_COMP_NONE then
+                    total_payload_bound = total_payload_bound + _align_up(elen, 64) + 64
+                else
+                    local chunks_e: u64 = ((elen - 1) / csz) + 1
+                    max_chunks = max_chunks + chunks_e
+                    local rem: u64 = elen
+                    while rem > 0 do
+                        local cl: u64 = rem
+                        if cl > csz then
+                            cl = csz
+                        end
+                        local cb: u64 = 0
+                        if e.comp == spk.SPK_COMP_LZ4 then
+                            cb = lz4.compress_bound(cl as usize) as u64
+                        else
+                            cb = zstd.compress_bound(cl as usize) as u64
+                        end
+                        total_payload_bound = total_payload_bound + _align_up(cb, 64) + 64
+                        rem = rem - cl
+                    end
+                end
+            end
+
+            idx = idx + 1
+        end
+
+        // Pass 2: Build SPK1 archive with content-addressed dedup + BLAKE3 tail digest
+        local spk_out: *u8 = nil
+        local out_cap: usize = 0
+        local spk_work: *u8 = nil
+        local work_cap: usize = 0
+
+        if rc == abi0.REGI_OK then
+            local strings_aligned: u64 = _align_up(strings_cap64, 8)
+            if entry_count > 0xFFFFFFFF or max_chunks > 0xFFFFFFFF or strings_aligned > 0xFFFFFFFF then
+                rc = abi0.REGI_ERR_CAP
+            end
+        end
+
+        if rc == abi0.REGI_OK then
+            local page_size: u64 = (1 as u64) << (spk.SPK_PAGE_SHIFT_DEFAULT as u64)
+            local max_entries: u32 = entry_count as u32
+            local max_blobs: u32 = entry_count as u32
+            local max_chunks32: u32 = max_chunks as u32
+            local strings_cap32: u32 = _align_up(strings_cap64, 8) as u32
+
+            local work_cap64: u64 = 16
+            work_cap64 = work_cap64 + _align_up((max_entries as u64) * (sizeof(spk.SpkDirEntry) as u64), 8)
+            work_cap64 = work_cap64 + _align_up((max_blobs as u64) * (sizeof(spk.SpkBlobEntry) as u64), 8)
+            work_cap64 = work_cap64 + _align_up((max_chunks32 as u64) * (sizeof(spk.SpkChunkDesc) as u64), 8)
+            work_cap64 = work_cap64 + _align_up(strings_cap32 as u64, 8)
+            work_cap64 = work_cap64 + _align_up(spk.SPK_BLAKE3_CTX_BYTES as u64, 8)
+            work_cap64 = work_cap64 + (spk.SPK_ZSTD_ENC_SCRATCH_BYTES as u64) + 64
+            work_cap = work_cap64 as usize
+
+            local meta_est: u64 = (sizeof(spk.SpkMetaHeader) as u64)
+                + (max_entries as u64) * (sizeof(spk.SpkDirEntry) as u64)
+                + (max_blobs as u64) * (sizeof(spk.SpkBlobEntry) as u64)
+                + (max_chunks32 as u64) * (sizeof(spk.SpkChunkDesc) as u64)
+                + _align_up(strings_cap32 as u64, 8)
+                + 64
+
+            local out_cap64: u64 = page_size
+                + total_payload_bound + page_size
+                + _align_up(meta_est, page_size) + page_size
+            out_cap = out_cap64 as usize
+
+            spk_out = vm.alloc_rw(out_cap)
+            if spk_out == nil then
+                rc = abi0.REGI_ERR_OOM
+            else
+                spk_work = vm.alloc_rw(work_cap)
+                if spk_work == nil then
+                    rc = abi0.REGI_ERR_OOM
+                end
+            end
+
+            if rc == abi0.REGI_OK then
+                local cfg: spk.SpkBuildConfig
+                _z = smem.zero((&cfg) as *u8, sizeof(spk.SpkBuildConfig))
+                cfg.out_buf = spk_out
+                cfg.out_cap = out_cap
+                cfg.work_buf = spk_work
+                cfg.work_cap = work_cap
+                cfg.max_entries = max_entries
+                cfg.max_blobs = max_blobs
+                cfg.max_chunks = max_chunks32
+                cfg.strings_cap = strings_cap32
+                cfg.flags = spk.SPK_F_CONTENT_DEDUP | spk.SPK_F_HAS_TAIL_DIGEST
+                cfg.chunk_bytes = chunk_bytes
+                cfg.pack_tier = 0
+                cfg.page_shift = spk.SPK_PAGE_SHIFT_DEFAULT
+                cfg.default_codec = default_comp
+
+                local builder: spk.SpkBuilder
+                local irc: i32 = spk.spk_build_init(&builder, &cfg)
+                if irc ~= spk.SPK_OK then
+                    rc = abi0.REGI_ERR_IO
+                end
+
+                local ai: u64 = 0
+                while ai < entry_count and rc == abi0.REGI_OK do
+                    local e2: _ManifestEntry
+                    _z = smem.copy((&e2) as *u8, _ptr_const_add(entries_raw as *const u8, ai * esz), esz as usize)
+
+                    local req: spk.SpkBuildAddReq
+                    _z = smem.zero((&req) as *u8, sizeof(spk.SpkBuildAddReq))
+                    req.path = _ptr_const_add(msrc, e2.path_off)
+                    req.path_len = e2.path_len as usize
+                    req.payload = e2.data_ptr as *const u8
+                    req.payload_len = e2.data_len
+                    req.asset_magic_kind = 0
+                    req.codec = e2.comp
+                    req.align_page = 0
+
+                    local arc: i32 = spk.spk_build_add(&builder, &req)
+                    if arc ~= spk.SPK_OK then
+                        if arc == spk.SPK_ERR_NO_SPACE then
+                            rc = abi0.REGI_ERR_CAP
+                        else
+                            rc = abi0.REGI_ERR_IO
+                        end
+                    end
+                    ai = ai + 1
+                end
+
+                if rc == abi0.REGI_OK then
+                    local out_file_bytes: usize = 0
+                    local brc: i32 = spk.spk_build_finish(&builder, &out_file_bytes)
+                    if brc ~= spk.SPK_OK then
+                        if brc == spk.SPK_ERR_NO_SPACE then
+                            rc = abi0.REGI_ERR_CAP
+                        else
+                            rc = abi0.REGI_ERR_IO
+                        end
+                    else
+                        local arch: spk.SpkArchive
+                        local vrc: i32 = spk.spk_validate(
+                            spk_out as *const u8,
+                            out_file_bytes,
+                            &arch,
+                            spk_work,
+                            work_cap
+                        )
+                        if vrc ~= spk.SPK_OK then
+                            rc = abi0.REGI_ERR_IO
+                        else
+                            local wrc: i64 = lfs.write_file_all(out_path, spk_out as *const u8, out_file_bytes)
+                            if wrc < 0 then
+                                rc = abi0.REGI_ERR_IO
+                            end
+                        end
+                    end
+                end
+            end
+        end
+
+        // Free all temporary mmaps cleanly on both success & error
+        if spk_work ~= nil then
+            local _fw = vm.free(spk_work, work_cap)
+        end
+        if spk_out ~= nil then
+            local _fo = vm.free(spk_out, out_cap)
+        end
+        local fi: u64 = 0
+        while fi < entry_count do
+            local ef: _ManifestEntry
+            _z = smem.copy((&ef) as *u8, _ptr_const_add(entries_raw as *const u8, fi * esz), esz as usize)
+            if ef.data_ptr ~= nil then
+                local _fd = vm.free(ef.data_ptr, ef.data_alloc)
+            end
+            fi = fi + 1
+        end
+        local _fe = vm.free(entries_raw, (entry_cap * esz) as usize)
+        local _fm = vm.free(mbuf, malloc_sz)
+        return rc
+    end
+
+    // ========================================================================
+    // 3. Corphish (CRPH) Multi-Tier File & Buffer Compression / Decompression
+    // ========================================================================
+
+    export function corphish_compress_file(
+        in_path: *const u8,
+        out_path: *const u8,
+        tier: u32,
+        facade: u32
+    ): i64
+        if in_path == nil or out_path == nil then
+            return abi0.REGI_ERR_INVAL
+        end
+
+        local in_buf: *u8 = nil
+        local in_len: usize = 0
+        local in_alloc: usize = 0
+        local rrc: i64 = _read_file_dynamic(in_path, &in_buf, &in_len, &in_alloc)
+        if rrc ~= abi0.REGI_OK then
+            return rrc
+        end
+
+        local qlog: u32 = corphish.DEFAULT_QLOG
+        local scratch_sz: usize = corphish.enc_scratch_size(tier, qlog)
+        if scratch_sz < 64 then
+            scratch_sz = 64
+        end
+        local dst_cap: usize = corphish.compress_bound(in_len, qlog)
+        if dst_cap < 64 then
+            dst_cap = 64
+        end
+
+        local scratch_buf: *u8 = vm.alloc_rw(scratch_sz)
+        if scratch_buf == nil then
+            local _f0 = vm.free(in_buf, in_alloc)
+            return abi0.REGI_ERR_OOM
+        end
+        local dst_buf: *u8 = vm.alloc_rw(dst_cap)
+        if dst_buf == nil then
+            local _f1 = vm.free(scratch_buf, scratch_sz)
+            local _f2 = vm.free(in_buf, in_alloc)
+            return abi0.REGI_ERR_OOM
+        end
+
+        local eff_facade: u32 = facade
+        if eff_facade == 255 and tier ~= 6 then
+            eff_facade = 0
+        end
+
+        local p: corphish.CorphishEncParams
+        local _z = smem.zero((&p) as *u8, sizeof(corphish.CorphishEncParams))
+        p.src = in_buf as u64
+        p.src_len = in_len
+        p.dst = dst_buf as u64
+        p.dst_cap = dst_cap
+        p.scratch = scratch_buf as u64
+        p.scratch_len = scratch_sz
+        p.tier = tier
+        p.effort = 0
+        p.flags = corphish.FLAG_FRAME_CHECKSUM
+        p.quantum_log = qlog
+        p.facade_mode = eff_facade
+        p.lambda = 0
+
+        local rc: i64 = abi0.REGI_OK
+        local out_len, ok = corphish.compress(&p)
+        if not ok then
+            rc = abi0.REGI_ERR_IO
+        else
+            local wrc: i64 = lfs.write_file_all(out_path, dst_buf as *const u8, out_len)
+            if wrc < 0 then
+                rc = abi0.REGI_ERR_IO
+            end
+        end
+
+        local _f3 = vm.free(dst_buf, dst_cap)
+        local _f4 = vm.free(scratch_buf, scratch_sz)
+        local _f5 = vm.free(in_buf, in_alloc)
+        return rc
+    end
+
+    export function corphish_decompress_file(
+        in_path: *const u8,
+        out_path: *const u8
+    ): i64
+        if in_path == nil or out_path == nil then
+            return abi0.REGI_ERR_INVAL
+        end
+
+        local in_buf: *u8 = nil
+        local in_len: usize = 0
+        local in_alloc: usize = 0
+        local rrc: i64 = _read_file_dynamic(in_path, &in_buf, &in_len, &in_alloc)
+        if rrc ~= abi0.REGI_OK then
+            return rrc
+        end
+
+        local hdr: corphish.FrameHeader
+        local _z = smem.zero((&hdr) as *u8, sizeof(corphish.FrameHeader))
+        if not corphish.frame_info(in_buf as *const u8, in_len, &hdr) then
+            local _f0 = vm.free(in_buf, in_alloc)
+            return abi0.REGI_ERR_PARSE
+        end
+
+        // Guard against crafted CRPH headers claiming huge uncompressed_size in tiny files:
+        // every quantum requires at least QUANTUM_HEADER_SIZE (6 B) after FRAME_HEADER_SIZE (16 B).
+        local qlog: u64 = hdr.quantum_log as u64
+        if qlog < 15 or qlog > 20 then
+            local _fq = vm.free(in_buf, in_alloc)
+            return abi0.REGI_ERR_PARSE
+        end
+        local qsize: u64 = (1 as u64) << qlog
+        local max_quanta: u64 = 0
+        if in_len > 16 then
+            max_quanta = ((in_len as u64) - 16) / 6
+        end
+        if hdr.uncompressed_size > 0 then
+            local max_uncomp: u64 = max_quanta * qsize
+            if max_quanta == 0 or (max_uncomp / qsize) ~= max_quanta or hdr.uncompressed_size > max_uncomp then
+                local _fbad = vm.free(in_buf, in_alloc)
+                return abi0.REGI_ERR_PARSE
+            end
+        end
+
+        local out_sz: usize = hdr.uncompressed_size as usize
+        local out_alloc: usize = out_sz
+        if out_alloc < 64 then
+            out_alloc = 64
+        end
+        local scratch_sz: usize = corphish.decompress_scratch_size(hdr.quantum_log as u32)
+        if scratch_sz < 64 then
+            scratch_sz = 64
+        end
+
+        local scratch_buf: *u8 = vm.alloc_rw(scratch_sz)
+        if scratch_buf == nil then
+            local _f1 = vm.free(in_buf, in_alloc)
+            return abi0.REGI_ERR_OOM
+        end
+        local dst_buf: *u8 = vm.alloc_rw(out_alloc)
+        if dst_buf == nil then
+            local _f2 = vm.free(scratch_buf, scratch_sz)
+            local _f3 = vm.free(in_buf, in_alloc)
+            return abi0.REGI_ERR_OOM
+        end
+
+        local p: corphish.CorphishDecParams
+        _z = smem.zero((&p) as *u8, sizeof(corphish.CorphishDecParams))
+        p.src = in_buf as u64
+        p.src_len = in_len
+        p.dst = dst_buf as u64
+        p.dst_cap = out_sz
+        p.scratch = scratch_buf as u64
+        p.scratch_len = scratch_sz
+
+        local rc: i64 = abi0.REGI_OK
+        local dec_len, ok = corphish.decompress(&p)
+        if not ok or dec_len ~= out_sz then
+            rc = abi0.REGI_ERR_PARSE
+        else
+            local wrc: i64 = lfs.write_file_all(out_path, dst_buf as *const u8, dec_len)
+            if wrc < 0 then
+                rc = abi0.REGI_ERR_IO
+            end
+        end
+
+        local _f4 = vm.free(dst_buf, out_alloc)
+        local _f5 = vm.free(scratch_buf, scratch_sz)
+        local _f6 = vm.free(in_buf, in_alloc)
+        return rc
+    end
+
+    export function corphish_roundtrip_buf(
+        src: *const u8,
+        len: usize,
+        tier: u32,
+        facade: u32
+    ): i64
+        if src == nil and len > 0 then
+            return abi0.REGI_ERR_INVAL
+        end
+
+        local qlog: u32 = corphish.DEFAULT_QLOG
+        local enc_scratch_sz: usize = corphish.enc_scratch_size(tier, qlog)
+        if enc_scratch_sz < 64 then
+            enc_scratch_sz = 64
+        end
+        local comp_cap: usize = corphish.compress_bound(len, qlog)
+        if comp_cap < 64 then
+            comp_cap = 64
+        end
+        local dec_scratch_sz: usize = corphish.decompress_scratch_size(qlog)
+        if dec_scratch_sz < 64 then
+            dec_scratch_sz = 64
+        end
+        local dec_alloc: usize = len
+        if dec_alloc < 64 then
+            dec_alloc = 64
+        end
+
+        local enc_scratch: *u8 = vm.alloc_rw(enc_scratch_sz)
+        if enc_scratch == nil then
+            return abi0.REGI_ERR_OOM
+        end
+        local comp_buf: *u8 = vm.alloc_rw(comp_cap)
+        if comp_buf == nil then
+            local _f0 = vm.free(enc_scratch, enc_scratch_sz)
+            return abi0.REGI_ERR_OOM
+        end
+
+        local eff_facade: u32 = facade
+        if eff_facade == 255 and tier ~= 6 then
+            eff_facade = 0
+        end
+
+        local ep: corphish.CorphishEncParams
+        local _z = smem.zero((&ep) as *u8, sizeof(corphish.CorphishEncParams))
+        ep.src = src as u64
+        ep.src_len = len
+        ep.dst = comp_buf as u64
+        ep.dst_cap = comp_cap
+        ep.scratch = enc_scratch as u64
+        ep.scratch_len = enc_scratch_sz
+        ep.tier = tier
+        ep.effort = 0
+        ep.flags = corphish.FLAG_FRAME_CHECKSUM
+        ep.quantum_log = qlog
+        ep.facade_mode = eff_facade
+        ep.lambda = 0
+
+        local comp_len, cok = corphish.compress(&ep)
+        local _fe = vm.free(enc_scratch, enc_scratch_sz)
+        if not cok then
+            local _fc = vm.free(comp_buf, comp_cap)
+            return abi0.REGI_ERR_IO
+        end
+
+        local dec_scratch: *u8 = vm.alloc_rw(dec_scratch_sz)
+        if dec_scratch == nil then
+            local _fc2 = vm.free(comp_buf, comp_cap)
+            return abi0.REGI_ERR_OOM
+        end
+        local dec_buf: *u8 = vm.alloc_rw(dec_alloc)
+        if dec_buf == nil then
+            local _fd0 = vm.free(dec_scratch, dec_scratch_sz)
+            local _fc3 = vm.free(comp_buf, comp_cap)
+            return abi0.REGI_ERR_OOM
+        end
+
+        local dp: corphish.CorphishDecParams
+        _z = smem.zero((&dp) as *u8, sizeof(corphish.CorphishDecParams))
+        dp.src = comp_buf as u64
+        dp.src_len = comp_len
+        dp.dst = dec_buf as u64
+        dp.dst_cap = len
+        dp.scratch = dec_scratch as u64
+        dp.scratch_len = dec_scratch_sz
+
+        local rc: i64 = abi0.REGI_OK
+        local dec_len, dok = corphish.decompress(&dp)
+        if not dok or dec_len ~= len then
+            rc = abi0.REGI_ERR_PARSE
+        elseif len > 0 and not smem.eq(src, dec_buf as *const u8, len) then
+            rc = abi0.REGI_ERR_PARSE
+        end
+
+        local _f1 = vm.free(dec_buf, dec_alloc)
+        local _f2 = vm.free(dec_scratch, dec_scratch_sz)
+        local _f3 = vm.free(comp_buf, comp_cap)
+        return rc
+    end
+
+    // ---- CLI Subcommand Argument Helpers & Entrypoints ----
+
+    function _cstr_eq(a: *const u8, b: *const u8): bool
+        if a == nil or b == nil then
+            return false
+        end
+        local i: u64 = 0
+        while true do
+            local ca: u8 = _ptr_const_add(a, i).*
+            local cb: u8 = _ptr_const_add(b, i).*
+            if ca ~= cb then
+                return false
+            end
+            if ca == 0 then
+                return true
+            end
+            i = i + 1
+        end
+        return false
+    end
+
+    function _argv_at(argv: *const u64, idx: u64): *const u8
+        local p: u64 = 0
+        local _z = smem.copy((&p) as *u8, _ptr_const_add(argv as *const u8, idx * 8), 8)
+        return p as *const u8
+    end
+
+    // regigigas tex <input> --out <out.tex> [--fmt ...] [--cs ...] [--mip ...] [--comp ...]
+    export function cli_run_tex(argc: u64, argv: *const u64): i64
+        if argc < 3 or argv == nil then
+            return abi0.REGI_ERR_INVAL
+        end
+        local in_path: *const u8 = nil
+        local out_path: *const u8 = nil
+        local fmt: u16 = tex.TEX_FMT_BC7
+        local cs: u8 = tex.TEX_CS_SRGB
+        local cs_set: bool = false
+        local mip_mode: u8 = tmip.TEX_MIP_SRGB_ALBEDO
+        local mip_auto: bool = true
+        local comp_mode: u8 = 0 // 0=default ZSTD
+
+        local i: u64 = 2
+        while i < argc do
+            local arg: *const u8 = _argv_at(argv, i)
+            if _cstr_eq(arg, "--out") or _cstr_eq(arg, "-o") then
+                if i + 1 >= argc then return abi0.REGI_ERR_INVAL end
+                out_path = _argv_at(argv, i + 1)
+                i = i + 2
+            elseif _cstr_eq(arg, "--fmt") then
+                if i + 1 >= argc then return abi0.REGI_ERR_INVAL end
+                local v: *const u8 = _argv_at(argv, i + 1)
+                if _cstr_eq(v, "rgba8") then
+                    fmt = tex.TEX_FMT_RGBA8
+                elseif _cstr_eq(v, "bc1") then
+                    fmt = tex.TEX_FMT_BC1
+                elseif _cstr_eq(v, "bc3") then
+                    fmt = tex.TEX_FMT_BC3
+                elseif _cstr_eq(v, "bc4") then
+                    fmt = tex.TEX_FMT_BC4
+                elseif _cstr_eq(v, "bc5") then
+                    fmt = tex.TEX_FMT_BC5
+                elseif _cstr_eq(v, "bc7") then
+                    fmt = tex.TEX_FMT_BC7
+                elseif _cstr_eq(v, "astc4x4") then
+                    fmt = tex.TEX_FMT_ASTC_4X4
+                else
+                    return abi0.REGI_ERR_INVAL
+                end
+                i = i + 2
+            elseif _cstr_eq(arg, "--cs") then
+                if i + 1 >= argc then return abi0.REGI_ERR_INVAL end
+                local v: *const u8 = _argv_at(argv, i + 1)
+                if _cstr_eq(v, "srgb") then
+                    cs = tex.TEX_CS_SRGB
+                    cs_set = true
+                elseif _cstr_eq(v, "linear") then
+                    cs = tex.TEX_CS_LINEAR
+                    cs_set = true
+                else
+                    return abi0.REGI_ERR_INVAL
+                end
+                i = i + 2
+            elseif _cstr_eq(arg, "--mip") then
+                if i + 1 >= argc then return abi0.REGI_ERR_INVAL end
+                local v: *const u8 = _argv_at(argv, i + 1)
+                if _cstr_eq(v, "auto") then
+                    mip_auto = true
+                elseif _cstr_eq(v, "albedo") then
+                    mip_mode = tmip.TEX_MIP_SRGB_ALBEDO
+                    mip_auto = false
+                elseif _cstr_eq(v, "linear") then
+                    mip_mode = tmip.TEX_MIP_LINEAR
+                    mip_auto = false
+                elseif _cstr_eq(v, "normal") then
+                    mip_mode = tmip.TEX_MIP_NORMAL
+                    mip_auto = false
+                elseif _cstr_eq(v, "alpha") then
+                    mip_mode = tmip.TEX_MIP_ALPHA_COVERAGE
+                    mip_auto = false
+                else
+                    return abi0.REGI_ERR_INVAL
+                end
+                i = i + 2
+            elseif _cstr_eq(arg, "--comp") then
+                if i + 1 >= argc then return abi0.REGI_ERR_INVAL end
+                local v: *const u8 = _argv_at(argv, i + 1)
+                if _cstr_eq(v, "none") then
+                    comp_mode = 1
+                elseif _cstr_eq(v, "lz4") then
+                    comp_mode = 2
+                elseif _cstr_eq(v, "zstd") then
+                    comp_mode = 3
+                else
+                    return abi0.REGI_ERR_INVAL
+                end
+                i = i + 2
+            elseif in_path == nil and arg ~= nil and arg.* ~= 45 then
+                in_path = arg
+                i = i + 1
+            else
+                return abi0.REGI_ERR_INVAL
+            end
+        end
+
+        if in_path == nil or out_path == nil then
+            return abi0.REGI_ERR_INVAL
+        end
+        if not cs_set then
+            if fmt == tex.TEX_FMT_BC4 or fmt == tex.TEX_FMT_BC5 or (not mip_auto and mip_mode == tmip.TEX_MIP_NORMAL) then
+                cs = tex.TEX_CS_LINEAR
+            end
+        end
+        if mip_auto then
+            if fmt == tex.TEX_FMT_BC5 then
+                mip_mode = tmip.TEX_MIP_NORMAL
+            elseif cs == tex.TEX_CS_LINEAR or fmt == tex.TEX_FMT_BC4 then
+                mip_mode = tmip.TEX_MIP_LINEAR
+            else
+                mip_mode = tmip.TEX_MIP_SRGB_ALBEDO
+            end
+        end
+        return convert_image_to_tex(in_path, out_path, fmt, cs, mip_mode, comp_mode)
+    end
+
+    // regigigas pack <manifest.toml> --out <out.spk> [--comp none|lz4|zstd]
+    export function cli_run_pack(argc: u64, argv: *const u64): i64
+        if argc < 3 or argv == nil then
+            return abi0.REGI_ERR_INVAL
+        end
+        local manifest_path: *const u8 = nil
+        local out_path: *const u8 = nil
+        local default_comp: u8 = spk.SPK_COMP_ZSTD
+
+        local i: u64 = 2
+        while i < argc do
+            local arg: *const u8 = _argv_at(argv, i)
+            if _cstr_eq(arg, "--out") or _cstr_eq(arg, "-o") then
+                if i + 1 >= argc then return abi0.REGI_ERR_INVAL end
+                out_path = _argv_at(argv, i + 1)
+                i = i + 2
+            elseif _cstr_eq(arg, "--comp") then
+                if i + 1 >= argc then return abi0.REGI_ERR_INVAL end
+                local v: *const u8 = _argv_at(argv, i + 1)
+                if _cstr_eq(v, "none") then
+                    default_comp = spk.SPK_COMP_NONE
+                elseif _cstr_eq(v, "lz4") then
+                    default_comp = spk.SPK_COMP_LZ4
+                elseif _cstr_eq(v, "zstd") then
+                    default_comp = spk.SPK_COMP_ZSTD
+                else
+                    return abi0.REGI_ERR_INVAL
+                end
+                i = i + 2
+            elseif manifest_path == nil and arg ~= nil and arg.* ~= 45 then
+                manifest_path = arg
+                i = i + 1
+            else
+                return abi0.REGI_ERR_INVAL
+            end
+        end
+
+        if manifest_path == nil or out_path == nil then
+            return abi0.REGI_ERR_INVAL
+        end
+        return pack_manifest_to_spk(manifest_path, out_path, default_comp)
+    end
+
+    // regigigas compress <in> --out <out.crph> [--tier ...] [--facade ...]
+    export function cli_run_compress(argc: u64, argv: *const u64): i64
+        if argc < 3 or argv == nil then
+            return abi0.REGI_ERR_INVAL
+        end
+        local in_path: *const u8 = nil
+        local out_path: *const u8 = nil
+        local tier: u32 = 4 // TIER_VICE_GRIP
+        local facade: u32 = 255 // FACADE_AUTO
+
+        local i: u64 = 2
+        while i < argc do
+            local arg: *const u8 = _argv_at(argv, i)
+            if _cstr_eq(arg, "--out") or _cstr_eq(arg, "-o") then
+                if i + 1 >= argc then return abi0.REGI_ERR_INVAL end
+                out_path = _argv_at(argv, i + 1)
+                i = i + 2
+            elseif _cstr_eq(arg, "--tier") then
+                if i + 1 >= argc then return abi0.REGI_ERR_INVAL end
+                local v: *const u8 = _argv_at(argv, i + 1)
+                if _cstr_eq(v, "aquajet") then
+                    tier = 2 // TIER_AQUA_JET
+                elseif _cstr_eq(v, "watergun") then
+                    tier = 3 // TIER_WATER_GUN
+                elseif _cstr_eq(v, "vicegrip") then
+                    tier = 4 // TIER_VICE_GRIP
+                elseif _cstr_eq(v, "crabhammer") then
+                    tier = 5 // TIER_CRAB_HAMMER
+                elseif _cstr_eq(v, "endeavor") then
+                    tier = 6 // TIER_ENDEAVOR
+                else
+                    return abi0.REGI_ERR_INVAL
+                end
+                i = i + 2
+            elseif _cstr_eq(arg, "--facade") then
+                if i + 1 >= argc then return abi0.REGI_ERR_INVAL end
+                local v: *const u8 = _argv_at(argv, i + 1)
+                if _cstr_eq(v, "auto") then
+                    facade = 255 // FACADE_AUTO
+                elseif _cstr_eq(v, "none") then
+                    facade = 0 // FACADE_NONE
+                elseif _cstr_eq(v, "shuffle4") then
+                    facade = 5 // FACADE_SHUFFLE4
+                elseif _cstr_eq(v, "bcn8") then
+                    facade = 9 // FACADE_BCN_8B
+                elseif _cstr_eq(v, "bcn16") then
+                    facade = 10 // FACADE_BCN_16B
+                else
+                    return abi0.REGI_ERR_INVAL
+                end
+                i = i + 2
+            elseif in_path == nil and arg ~= nil and arg.* ~= 45 then
+                in_path = arg
+                i = i + 1
+            else
+                return abi0.REGI_ERR_INVAL
+            end
+        end
+
+        if in_path == nil or out_path == nil then
+            return abi0.REGI_ERR_INVAL
+        end
+        return corphish_compress_file(in_path, out_path, tier, facade)
+    end
+
+    // regigigas decompress <in.crph> --out <out>
+    export function cli_run_decompress(argc: u64, argv: *const u64): i64
+        if argc < 3 or argv == nil then
+            return abi0.REGI_ERR_INVAL
+        end
+        local in_path: *const u8 = nil
+        local out_path: *const u8 = nil
+
+        local i: u64 = 2
+        while i < argc do
+            local arg: *const u8 = _argv_at(argv, i)
+            if _cstr_eq(arg, "--out") or _cstr_eq(arg, "-o") then
+                if i + 1 >= argc then return abi0.REGI_ERR_INVAL end
+                out_path = _argv_at(argv, i + 1)
+                i = i + 2
+            elseif in_path == nil and arg ~= nil and arg.* ~= 45 then
+                in_path = arg
+                i = i + 1
+            else
+                return abi0.REGI_ERR_INVAL
+            end
+        end
+
+        if in_path == nil or out_path == nil then
+            return abi0.REGI_ERR_INVAL
+        end
+        return corphish_decompress_file(in_path, out_path)
+    end
+
+end

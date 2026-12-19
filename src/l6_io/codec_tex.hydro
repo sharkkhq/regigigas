@@ -9,6 +9,7 @@ module_version 1, 0, 0
 import "std/mem.asm" as smem
 import "std/os/vm.asm" as vm
 import "std/ds/bytebuf.asm" as bb
+import "std/compress/lz4.asm" as lz4
 import "std/compress/zstd.asm" as zstd
 import "l0_abi/core.asm" as abi0
 import "std/gfx/tex.asm" as tex
@@ -22,7 +23,8 @@ export struct TexExportCfg
     color_space:  u8
     mip_mode:     u8
     alpha_ref_u8: u8
-    _pad:         [3]u8
+    comp_mode:    u8 // 0 = default ZSTD, 1 = NONE, 2 = LZ4, 3 = ZSTD
+    _pad:         [2]u8
 end
 const assert(sizeof(TexExportCfg) == 16)
 
@@ -164,8 +166,9 @@ region text
         local color_space: u8 = cfg.color_space
         local mip_mode: u8 = cfg.mip_mode
         local alpha_ref: u8 = cfg.alpha_ref_u8
+        local comp_mode: u8 = cfg.comp_mode
 
-        if w == 0 or h == 0 or color_space > tex.TEX_CS_SRGB or mip_mode > tmip.TEX_MIP_ALPHA_COVERAGE then
+        if w == 0 or h == 0 or color_space > tex.TEX_CS_SRGB or mip_mode > tmip.TEX_MIP_ALPHA_COVERAGE or comp_mode > 3 then
             return abi0.REGI_ERR_INVAL
         end
         if not _is_supported_fmt(fmt) then
@@ -245,9 +248,14 @@ region text
             blk_off[idx] = blk_chain_bytes
             blk_chain_bytes = blk_chain_bytes + ebytes
 
-            if ebytes > 64 then
-                local zb: u64 = zstd.compress_bound(ebytes as usize) as u64
-                payload_bound = payload_bound + _align_up_64(zb) + 64
+            if comp_mode ~= 1 and ebytes > 64 then
+                local cb: u64 = 0
+                if comp_mode == 2 then
+                    cb = lz4.compress_bound(ebytes as usize) as u64
+                else
+                    cb = zstd.compress_bound(ebytes as usize) as u64
+                end
+                payload_bound = payload_bound + _align_up_64(cb) + 64
             else
                 payload_bound = payload_bound + _align_up_64(ebytes) + 64
             end
@@ -421,8 +429,14 @@ region text
                 mi.data = _ptr_const_add(rgba_mip_buf as *const u8, rgba_off[mi_i])
             end
             mi.len = enc_len[mi_i]
-            if mi.len > 64 then
-                mi.compression = tex.TEX_COMP_ZSTD
+            if comp_mode == 1 then
+                mi.compression = tex.TEX_COMP_NONE
+            elseif mi.len > 64 then
+                if comp_mode == 2 then
+                    mi.compression = tex.TEX_COMP_LZ4
+                else
+                    mi.compression = tex.TEX_COMP_ZSTD
+                end
             else
                 mi.compression = tex.TEX_COMP_NONE
             end
@@ -681,8 +695,12 @@ region text
             return abi0.REGI_ERR_PARSE
         end
 
-        local rgba_bytes: u64 = ((hdr.width as u64) * (hdr.height as u64)) << 2
-        if rgba_bytes == 0 or (rgba_bytes as usize) > max_bytes then
+        local n_px: u64 = (hdr.width as u64) * (hdr.height as u64)
+        if n_px == 0 or n_px > 0x3FFFFFFF then
+            return abi0.REGI_ERR_CAP
+        end
+        local rgba_bytes: u64 = n_px << 2
+        if (rgba_bytes as usize) > max_bytes then
             return abi0.REGI_ERR_CAP
         end
 

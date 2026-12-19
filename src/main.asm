@@ -31,11 +31,23 @@ import "std/enc/codec.asm" as codec
 import "std/compress/deflate.asm" as def
 import "std/compress/lz4.asm" as lz4
 import "std/compress/zstd.asm" as zstd
+import "std/compress/corphish.asm" as corphish
 import "std/gfx/png.asm" as png
+import "std/gfx/jpeg.asm" as gjpeg
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/driver_cpu.asm" as cpu_drv
 import "std/gfx/qoi.asm" as qoi
 import "std/gfx/font5x7.asm" as f57
+import "std/parse/riff.asm" as riff
+import "std/parse/tiff_ifd.asm" as itif
+import "std/image/pixel.asm" as ipx
+import "std/image/vp8.asm" as ivp8
+import "std/image/png.asm" as ipng
+import "std/image/jpeg.asm" as ijpeg
+import "std/image/webp.asm" as iwebp
+import "std/image/bmp.asm" as ibmp
+import "std/image/tga.asm" as itga
+import "std/image/qoi.asm" as iqoi
 import "std/crypto/blake3.asm" as blake3
 import "std/hash/crc32c.asm" as crc32c
 import "std/storage/wal.asm" as wal
@@ -109,6 +121,7 @@ import "std/storage/spk.asm" as spk_core
 import "l6_io/codec_mex.asm" as cmex
 import "l6_io/codec_tex.asm" as ctex
 import "l6_io/codec_spk.asm" as cspk
+import "l6_io/asset_cli.asm" as acli
 import "l6_io/import_glb.asm" as iglb
 import "l6_io/anim_glb.asm" as aglb
 import "l7_runtime/wal_intent.asm" as wiw
@@ -1027,12 +1040,60 @@ run_main:
 											end
 										end
 									else
-										a0 = 2
-										addr @a1, s_usage
-										addr @a2, s_usage_end
-										a2 -= a1
-										invoke linux.write_all
-										r0 = 1
+										a0 = mem64[argv + 8]
+										addr @a1, s_cmd_tex
+										invoke strings.eq
+										if r0 ~= 0 then
+											a0 = argc
+											a1 = argv
+											invoke acli.cli_run_tex
+											if r0 ~= 0 then
+												r0 = 1
+											end
+										else
+											a0 = mem64[argv + 8]
+											addr @a1, s_cmd_pack
+											invoke strings.eq
+											if r0 ~= 0 then
+												a0 = argc
+												a1 = argv
+												invoke acli.cli_run_pack
+												if r0 ~= 0 then
+													r0 = 1
+												end
+											else
+												a0 = mem64[argv + 8]
+												addr @a1, s_cmd_compress
+												invoke strings.eq
+												if r0 ~= 0 then
+													a0 = argc
+													a1 = argv
+													invoke acli.cli_run_compress
+													if r0 ~= 0 then
+														r0 = 1
+													end
+												else
+													a0 = mem64[argv + 8]
+													addr @a1, s_cmd_decompress
+													invoke strings.eq
+													if r0 ~= 0 then
+														a0 = argc
+														a1 = argv
+														invoke acli.cli_run_decompress
+														if r0 ~= 0 then
+															r0 = 1
+														end
+													else
+														a0 = 2
+														addr @a1, s_usage
+														addr @a2, s_usage_end
+														a2 -= a1
+														invoke linux.write_all
+														r0 = 1
+													end
+												end
+											end
+										end
 									end
 								end
 							end
@@ -1047,7 +1108,6 @@ run_main:
 // ---- Emit All RX Code Regions ----
 emit mem.text
 emit smem.text
-emit spix.text
 emit strings.text
 emit algo.text
 emit io.text
@@ -1069,11 +1129,23 @@ emit codec.text
 emit def.text
 emit lz4.text
 emit zstd.text
+emit_once crc32c.text
+emit corphish.text
 emit png.text
+emit gjpeg.text
 emit qoi.text
 emit f57.text
+emit riff.text
+emit itif.text
+emit ipx.text
+emit ivp8.text
+emit ipng.text
+emit ijpeg.text
+emit iwebp.text
+emit ibmp.text
+emit itga.text
+emit iqoi.text
 emit blake3.text
-emit crc32c.text
 emit wal.text
 emit linux.text
 emit linux.ipc
@@ -1148,6 +1220,7 @@ emit spk_core.text
 emit cmex.text
 emit ctex.text
 emit cspk.text
+emit acli.text
 emit iglb.text
 emit aglb.text
 emit wiw.text
@@ -1155,6 +1228,7 @@ emit pev.text
 emit brw.text
 emit nwin.text
 emit mcp.text
+emit spix.text
 
 align 0x1000
 rx_end:
@@ -1181,13 +1255,17 @@ s_cmd_spec:          byte "spec", 0
 s_cmd_mcp:           byte "mcp", 0
 s_cmd_eval:          byte "eval", 0
 s_cmd_lint:          byte "lint", 0
+s_cmd_tex:           byte "tex", 0
+s_cmd_pack:          byte "pack", 0
+s_cmd_compress:      byte "compress", 0
+s_cmd_decompress:    byte "decompress", 0
 
 s_version:
 	byte "regigigas 1.0.0 (pure Kyogre assembly, 3-segment W^X ELF64)\n"
 s_version_end:
 
 s_usage:
-	byte "Usage: regigigas [--help | -h | --version | spec [--gbnf | --topic <t> [--page <p>]] | eval <script|file|-> [--out path]... [--preview] [--preview-http <port>] [--keep-open] | lint <script|file|-> | mcp [--log <path>] [--preview] [--keep-open] [--preview-http <port>] [--preview-token <tok>]]\n"
+	byte "Usage: regigigas [--help | -h | --version | spec [--gbnf | --topic <t> [--page <p>]] | eval <script|file|-> [--out path]... [--preview] [--preview-http <port>] [--keep-open] | lint <script|file|-> | tex <img.{png,jpg,webp,qoi,bmp,tga}> --out <out.tex> [--fmt rgba8|bc1|bc3|bc4|bc5|bc7|astc4x4] [--cs srgb|linear] [--mip auto|albedo|linear|normal|alpha] [--comp none|lz4|zstd] | pack <manifest.toml> --out <out.spk> [--comp none|lz4|zstd] | compress <in> --out <out.crph> [--tier aquajet|watergun|vicegrip|crabhammer|endeavor] [--facade auto|none|shuffle4|bcn8|bcn16] | decompress <in.crph> --out <out> | mcp [--log <path>] [--preview] [--keep-open] [--preview-http <port>] [--preview-token <tok>]]\n"
 s_usage_end:
 
 s_err_init:
@@ -1258,7 +1336,8 @@ s_gbnf_grammar_end:
 emit spix.rodata
 emit codec.rodata
 emit def.rodata
-emit crc32c.rodata
+emit_once crc32c.rodata
+emit corphish.rodata
 emit png.rodata
 emit bstudio.rodata
 emit ws.rodata
@@ -1276,6 +1355,7 @@ emit usdc.rodata
 emit imgio.rodata
 emit mex_text.rodata
 emit cmex.rodata
+emit acli.rodata
 emit iglb.rodata
 emit aglb.rodata
 emit wiw.rodata

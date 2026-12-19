@@ -1380,10 +1380,49 @@ def main() -> None:
     assert len(c_bf1) == 2 and c_bf1[1]["type"] == "image" and c_bf1[1]["mimeType"] == "image/png", c_bf1
     assert base64.b64decode(c_bf1[1]["data"]) == bf_256_png
 
+    # 12. Milestone 9: Direct CLI Image->TEX1 (`regigigas tex`), Semantic Manifest->SPK1 (`regigigas pack`), and Corphish (`compress`/`decompress`)
+    subprocess.run(
+        [REGI, "tex", f"{ws_m8}/bifrost_view_256.png", "--out", f"{ws_m8}/baked_bc7.tex", "--fmt", "bc7", "--cs", "srgb", "--mip", "auto", "--comp", "zstd"],
+        check=True,
+    )
+    tex_bc7 = open(f"{ws_m8}/baked_bc7.tex", "rb").read()
+    assert tex_bc7[:4] == b"TEX1" and len(tex_bc7) > 128, f"bad baked_bc7.tex len={len(tex_bc7)}"
+
+    subprocess.run(
+        [REGI, "tex", f"{ws_m8}/bifrost_view_256.png", "--out", f"{ws_m8}/baked_rgba8.tex", "--fmt", "rgba8", "--cs", "srgb", "--mip", "albedo", "--comp", "lz4"],
+        check=True,
+    )
+    tex_rgba8 = open(f"{ws_m8}/baked_rgba8.tex", "rb").read()
+    assert tex_rgba8[:4] == b"TEX1" and len(tex_rgba8) > 128
+
+    open(f"{ws_m8}/manifest.toml", "w").write(
+        '[[entry]]\npath = "textures/hero_bc7.tex"\nfile = "baked_bc7.tex"\n\n'
+        '[[entry]]\npath = "textures/hero_bc7_alias.tex"\nfile = "baked_bc7.tex"\n\n'
+        '[[entry]]\npath = "textures/hero_rgba8.tex"\nfile = "baked_rgba8.tex"\ncomp = "lz4"\n'
+    )
+    subprocess.run(
+        [REGI, "pack", f"{ws_m8}/manifest.toml", "--out", f"{ws_m8}/zone_bundle.spk", "--comp", "zstd"],
+        check=True,
+    )
+    spk_bytes = open(f"{ws_m8}/zone_bundle.spk", "rb").read()
+    assert spk_bytes[:4] == b"SPK1" and len(spk_bytes) > 128
+
+    subprocess.run(
+        [REGI, "compress", f"{ws_m8}/zone_bundle.spk", "--out", f"{ws_m8}/zone_bundle.spk.crph", "--tier", "vicegrip", "--facade", "auto"],
+        check=True,
+    )
+    crph_bytes = open(f"{ws_m8}/zone_bundle.spk.crph", "rb").read()
+    assert crph_bytes[:4] == b"CRPH" and len(crph_bytes) > 16
+    subprocess.run(
+        [REGI, "decompress", f"{ws_m8}/zone_bundle.spk.crph", "--out", f"{ws_m8}/zone_bundle.roundtrip.spk"],
+        check=True,
+    )
+    assert open(f"{ws_m8}/zone_bundle.roundtrip.spk", "rb").read() == spk_bytes
+
     print(
         f"PASS: test_e2e_mcp ({os.path.getsize(REGI)} B binary; CLI bevel+CSG+4-view PNG in {cli_ms:.1f}ms; "
         f"M5-M9 sculpt+IK+cloth+drawing+Comp/Seq+OTIO+.blend504+.usda+.exr+.qoi+.hdr+.step WT=ok; "
-        f"true HDR EXR peak={peak_exr:.2f}; WAL1 + openat2 jail + CAS + O(1) restore + M1D/W4C/W4I/W6B/W7B/M4/M8-Bifrost)"
+        f"true HDR EXR peak={peak_exr:.2f}; WAL1 + openat2 jail + CAS + O(1) restore + M1D/W4C/W4I/W6B/W7B/M4/M8-Bifrost/M9-AssetCLI)"
     )
 
 
