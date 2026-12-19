@@ -60,6 +60,14 @@ contract close
 	stack_net 0
 end
 
+contract _log_ex
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 304
+	stack_net 0
+end
+
 contract log
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0
@@ -295,21 +303,22 @@ close:
 		ret
 	end
 
-// wal_intent_log(arg0=*IntentWal, arg1=phase, arg2=rev_id, arg3=path_ptr, arg4=path_len) -> ret0=REGI_OK / error
+// _log_ex(arg0=*IntentWal, arg1=phase, arg2=rev_id, arg3=path_ptr, arg4=path_len, arg5=do_sync) -> ret0=REGI_OK / error
 align 4
-log:
+_log_ex:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0
 		let t0 @ abi.t0
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rec: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rec: u8[64], do_sync: u64), align 16
 			let iw @ abi.s0, ph @ abi.s1, rid @ abi.s2, pptr @ abi.s3, plen @ abi.s4
 			iw = a0
 			ph = a1
 			rid = a2
 			pptr = a3
 			plen = a4
+			mem64[stack + frame.do_sync] = a5
 
 			t0 = mem32[iw + IntentWal.open_ok]
 			if t0 == 0 then
@@ -344,11 +353,26 @@ log:
 				if r0 <s 0 then
 					r0 = abi0.REGI_ERR_IO
 				else
-					a0 = iw
-					invoke wal.sync
+					t0 = mem64[stack + frame.do_sync]
+					if t0 ~= 0 then
+						a0 = iw
+						invoke wal.sync
+					end
 					r0 = abi0.REGI_OK
 				end
 			end
+		end
+		ret
+	end
+
+// wal_intent_log(arg0=*IntentWal, arg1=phase, arg2=rev_id, arg3=path_ptr, arg4=path_len) -> ret0=REGI_OK / error
+align 4
+log:
+	do
+		let a5 @ abi.arg5
+		frame save abi.lr, align 16
+			a5 = 1
+			invoke _log_ex
 		end
 		ret
 	end
@@ -664,7 +688,7 @@ publish_jailed_atomic:
 				end
 			end
 
-			// 4. Log WalPhase.PREPARED if IntentWal provided
+			// 4. Log WalPhase.PREPARED if IntentWal provided (synced with APPLIED commit barrier)
 			t0 = mem64[stack + frame.ok]
 			if t0 ~= 0 then
 				if iw ~= 0 then
@@ -673,7 +697,8 @@ publish_jailed_atomic:
 					a2 = mem64[stack + frame.rev_id]
 					a3 = mem64[stack + frame.path_p]
 					a4 = mem64[stack + frame.path_l]
-					invoke log
+					a5 = 0
+					invoke _log_ex
 					if r0 ~= abi0.REGI_OK then
 						t1 = 0
 						mem64[stack + frame.ok] = t1
@@ -793,7 +818,7 @@ publish_jailed_atomic:
 				end
 			end
 
-			// 6. Log WalPhase.COMMITTED if IntentWal provided
+			// 6. Log WalPhase.COMMITTED if IntentWal provided (synced with APPLIED commit barrier)
 			t0 = mem64[stack + frame.ok]
 			if t0 ~= 0 then
 				if iw ~= 0 then
@@ -802,7 +827,8 @@ publish_jailed_atomic:
 					a2 = mem64[stack + frame.rev_id]
 					a3 = mem64[stack + frame.path_p]
 					a4 = mem64[stack + frame.path_l]
-					invoke log
+					a5 = 0
+					invoke _log_ex
 					if r0 ~= abi0.REGI_OK then
 						t1 = 0
 						mem64[stack + frame.ok] = t1
@@ -843,14 +869,11 @@ publish_jailed_atomic:
 						addr @a1, s_tmp_name
 						a2 = 0
 						invoke os_fs.unlinkat
-					else
-						a0 = pfd
-						invoke os_fs.flush
 					end
 				end
 			end
 
-			// 8. Log WalPhase.APPLIED if IntentWal provided
+			// 8. Log WalPhase.APPLIED & fsync intent.wal once to commit PREPARED->COMMITTED->APPLIED
 			t0 = mem64[stack + frame.ok]
 			if t0 ~= 0 then
 				if iw ~= 0 then
@@ -859,7 +882,8 @@ publish_jailed_atomic:
 					a2 = mem64[stack + frame.rev_id]
 					a3 = mem64[stack + frame.path_p]
 					a4 = mem64[stack + frame.path_l]
-					invoke log
+					a5 = 1
+					invoke _log_ex
 					if r0 == abi0.REGI_OK then
 						t1 = abi0.REGI_OK
 						mem64[stack + frame.status] = t1
