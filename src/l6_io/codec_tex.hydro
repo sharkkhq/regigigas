@@ -11,6 +11,7 @@ import "std/os/vm.asm" as vm
 import "std/ds/bytebuf.asm" as bb
 import "std/compress/lz4.asm" as lz4
 import "std/compress/zstd.asm" as zstd
+import "std/compress/corphish.asm" as corphish
 import "l0_abi/core.asm" as abi0
 import "std/gfx/tex.asm" as tex
 import "std/gfx/tex_mip.asm" as tmip
@@ -181,7 +182,7 @@ region text
         local alpha_ref: u8 = cfg.alpha_ref_u8
         local comp_mode: u8 = cfg.comp_mode
 
-        if w == 0 or h == 0 or color_space > tex.TEX_CS_SRGB or mip_mode > tmip.TEX_MIP_ALPHA_COVERAGE or comp_mode > 3 then
+        if w == 0 or h == 0 or color_space > tex.TEX_CS_SRGB or mip_mode > tmip.TEX_MIP_ALPHA_COVERAGE or comp_mode > 4 then
             return abi0.REGI_ERR_INVAL
         end
         if not _is_supported_fmt(fmt) then
@@ -265,6 +266,8 @@ region text
                 local cb: u64 = 0
                 if comp_mode == 2 then
                     cb = lz4.compress_bound(ebytes as usize) as u64
+                elseif comp_mode == 4 then
+                    cb = corphish.compress_bound(ebytes as usize, 17) as u64
                 else
                     cb = zstd.compress_bound(ebytes as usize) as u64
                 end
@@ -373,9 +376,14 @@ region text
             end
         end
 
-        // Allocate combined BLAKE3 + ZSTD encoder scratch
+        // Allocate combined BLAKE3 + ZSTD/Corphish encoder scratch
         local b3_sz: usize = 1888 // align_up(1872, 16)
-        local scratch_sz: usize = b3_sz + tex.TEX_ZSTD_ENC_SCRATCH_BYTES
+        local comp_cap: usize = tex.TEX_ZSTD_ENC_SCRATCH_BYTES
+        if comp_mode == 4 then
+            local cr_need: usize = corphish.enc_scratch_size(4, 17)
+            if cr_need > comp_cap then comp_cap = cr_need end
+        end
+        local scratch_sz: usize = b3_sz + comp_cap
         local scratch_buf: *u8 = vm.alloc_rw(scratch_sz)
         if scratch_buf == nil then
             if blk_buf ~= nil then
@@ -447,6 +455,10 @@ region text
             elseif mi.len > 64 then
                 if comp_mode == 2 then
                     mi.compression = tex.TEX_COMP_LZ4
+                elseif comp_mode == 4 then
+                    mi.compression = tex.TEX_COMP_CORPHISH
+                    mi.corphish_tier = 4 // VICE_GRIP + auto FACADE_BCN8/BCN16 per mip
+                    mi.corphish_facade = 0
                 else
                     mi.compression = tex.TEX_COMP_ZSTD
                 end
@@ -467,7 +479,7 @@ region text
         req.dst_cap = dst_cap
         req.b3_scratch = b3_scratch
         req.comp_scratch = comp_scratch
-        req.comp_cap = tex.TEX_ZSTD_ENC_SCRATCH_BYTES
+        req.comp_cap = comp_cap
         req.out_bytes = &out_len
 
         local rc: i64 = abi0.REGI_OK
@@ -533,7 +545,7 @@ region text
         local cs: u8 = cfg.color_space
         local mc: u8 = cfg.mip_count
         local comp_mode: u8 = cfg.comp_mode
-        if w == 0 or h == 0 or mc == 0 or mc > tex.TEX_MAX_MIPS or cs > tex.TEX_CS_SRGB or comp_mode > 3 then
+        if w == 0 or h == 0 or mc == 0 or mc > tex.TEX_MAX_MIPS or cs > tex.TEX_CS_SRGB or comp_mode > 4 then
             return abi0.REGI_ERR_INVAL
         end
         if not _is_supported_fmt(fmt) then
@@ -586,6 +598,10 @@ region text
             elseif ebytes > 64 then
                 if comp_mode == 2 then
                     mi.compression = tex.TEX_COMP_LZ4
+                elseif comp_mode == 4 then
+                    mi.compression = tex.TEX_COMP_CORPHISH
+                    mi.corphish_tier = 4
+                    mi.corphish_facade = 0
                 else
                     mi.compression = tex.TEX_COMP_ZSTD
                 end
@@ -599,6 +615,8 @@ region text
                 local cb: u64 = 0
                 if comp_mode == 2 then
                     cb = lz4.compress_bound(ebytes as usize) as u64
+                elseif comp_mode == 4 then
+                    cb = corphish.compress_bound(ebytes as usize, 17) as u64
                 else
                     cb = zstd.compress_bound(ebytes as usize) as u64
                 end
@@ -610,7 +628,12 @@ region text
         end
 
         local b3_sz: usize = 1888
-        local scratch_sz: usize = b3_sz + tex.TEX_ZSTD_ENC_SCRATCH_BYTES
+        local comp_cap: usize = tex.TEX_ZSTD_ENC_SCRATCH_BYTES
+        if comp_mode == 4 then
+            local cr_need: usize = corphish.enc_scratch_size(4, 17)
+            if cr_need > comp_cap then comp_cap = cr_need end
+        end
+        local scratch_sz: usize = b3_sz + comp_cap
         local scratch_buf: *u8 = vm.alloc_rw(scratch_sz)
         if scratch_buf == nil then
             return abi0.REGI_ERR_OOM
@@ -656,7 +679,7 @@ region text
         req.dst_cap = dst_cap
         req.b3_scratch = b3_scratch
         req.comp_scratch = comp_scratch
-        req.comp_cap = tex.TEX_ZSTD_ENC_SCRATCH_BYTES
+        req.comp_cap = comp_cap
         req.out_bytes = &out_len
 
         local rc: i64 = abi0.REGI_OK

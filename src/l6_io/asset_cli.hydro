@@ -9,6 +9,7 @@ import "std/mem.asm" as smem
 import "std/os/vm.asm" as vm
 import "std/os/linux_fs.asm" as lfs
 import "std/ds/bytebuf.asm" as bb
+import "std/crypto/blake3.asm" as blake3
 import "std/compress/lz4.asm" as lz4
 import "std/compress/zstd.asm" as zstd
 import "std/compress/corphish.asm" as corphish
@@ -122,6 +123,8 @@ region text
                 local cb: u64 = 0
                 if comp_mode == 2 then
                     cb = lz4.compress_bound(ebytes as usize) as u64
+                elseif comp_mode == 4 then
+                    cb = corphish.compress_bound(ebytes as usize, 17) as u64
                 else
                     cb = zstd.compress_bound(ebytes as usize) as u64
                 end
@@ -477,12 +480,36 @@ region text
         return abi0.REGI_OK
     end
 
+    function _slice_eq_cstr(buf: *const u8, off: u64, len: u64, lit: *const u8): bool
+        local ll: u64 = _cstr_len(lit)
+        if len ~= ll then return false end
+        local i: u64 = 0
+        while i < len do
+            if _ptr_const_add(buf, off + i).* ~= _ptr_const_add(lit, i).* then
+                return false
+            end
+            i = i + 1
+        end
+        return true
+    end
+
     export function pack_manifest_to_spk(
         manifest_path: *const u8,
         out_path: *const u8,
         default_comp: u8
     ): i64
-        if manifest_path == nil or out_path == nil or default_comp > spk.SPK_COMP_ZSTD then
+        return pack_manifest_to_spk_ex(manifest_path, out_path, default_comp, nil, 0, 1)
+    end
+
+    export function pack_manifest_to_spk_ex(
+        manifest_path: *const u8,
+        out_path: *const u8,
+        default_comp: u8,
+        shared_paths: *const u64,
+        shared_count: u64,
+        portable: u8
+    ): i64
+        if manifest_path == nil or out_path == nil or default_comp > spk.SPK_COMP_CORPHISH then
             return abi0.REGI_ERR_INVAL
         end
 
@@ -597,6 +624,8 @@ region text
                     cur.comp = spk.SPK_COMP_LZ4
                 elseif _slice_eq_lit4(msrc, v_start, v_len, 0x6474737A) then // "zstd"
                     cur.comp = spk.SPK_COMP_ZSTD
+                elseif _slice_eq_cstr(msrc, v_start, v_len, "corphish") then
+                    cur.comp = spk.SPK_COMP_CORPHISH
                 else
                     parse_rc = abi0.REGI_ERR_PARSE
                 end
@@ -701,6 +730,8 @@ region text
                         local cb: u64 = 0
                         if e.comp == spk.SPK_COMP_LZ4 then
                             cb = lz4.compress_bound(cl as usize) as u64
+                        elseif e.comp == spk.SPK_COMP_CORPHISH then
+                            cb = corphish.compress_bound(cl as usize, 16) as u64
                         else
                             cb = zstd.compress_bound(cl as usize) as u64
                         end
@@ -738,8 +769,11 @@ region text
             work_cap64 = work_cap64 + _align_up((max_blobs as u64) * (sizeof(spk.SpkBlobEntry) as u64), 8)
             work_cap64 = work_cap64 + _align_up((max_chunks32 as u64) * (sizeof(spk.SpkChunkDesc) as u64), 8)
             work_cap64 = work_cap64 + _align_up(strings_cap32 as u64, 8)
+            local enc_sc: u64 = spk.SPK_ZSTD_ENC_SCRATCH_BYTES as u64
+            local crph_sc: u64 = spk.spk_corphish_enc_scratch(4, chunk_bytes) as u64
+            if crph_sc > enc_sc then enc_sc = crph_sc end
             work_cap64 = work_cap64 + _align_up(spk.SPK_BLAKE3_CTX_BYTES as u64, 8)
-            work_cap64 = work_cap64 + (spk.SPK_ZSTD_ENC_SCRATCH_BYTES as u64) + 64
+            work_cap64 = work_cap64 + enc_sc + 64
             work_cap = work_cap64 as usize
 
             local meta_est: u64 = (sizeof(spk.SpkMetaHeader) as u64)
@@ -787,22 +821,92 @@ region text
                     rc = abi0.REGI_ERR_IO
                 end
 
+                // Mount optional --shared-pack CAS archives when not --portable
+                local sh_bufs: [16]*u8
+                local sh_allocs: [16]usize
+                local sh_archs: [16]spk.SpkArchive
+                local sh_loaded: u64 = 0
+                local _zs0 = smem.zero((&sh_bufs[0]) as *u8, 16 * 8)
+                _zs0 = smem.zero((&sh_allocs[0]) as *u8, 16 * 8)
+                if portable == 0 and shared_paths ~= nil and shared_count > 0 then
+                    local sc_cap: u64 = shared_count
+                    if sc_cap > 16 then sc_cap = 16 end
+                    local si: u64 = 0
+                    while si < sc_cap and rc == abi0.REGI_OK do
+                        local sp_cstr: *const u8 = _argv_at(shared_paths, si)
+                        local sbuf: *u8 = nil
+                        local slen: usize = 0
+                        local salloc: usize = 0
+                        local srrc: i64 = _read_file_dynamic(sp_cstr, &sbuf, &slen, &salloc)
+                        if srrc ~= abi0.REGI_OK then
+                            rc = srrc
+                            break
+                        end
+                        local vsc: *u8 = vm.alloc_rw(spk.SPK_BLAKE3_CTX_BYTES + 64)
+                        if vsc == nil then
+                            local _fs0 = vm.free(sbuf, salloc)
+                            rc = abi0.REGI_ERR_OOM
+                            break
+                        end
+                        local vrc0: i32 = spk.spk_validate(sbuf as *const u8, slen, &sh_archs[sh_loaded], vsc, spk.SPK_BLAKE3_CTX_BYTES + 64)
+                        local _fv0 = vm.free(vsc, spk.SPK_BLAKE3_CTX_BYTES + 64)
+                        if vrc0 ~= spk.SPK_OK then
+                            local _fs1 = vm.free(sbuf, salloc)
+                            rc = abi0.REGI_ERR_PARSE
+                            break
+                        end
+                        sh_bufs[sh_loaded] = sbuf
+                        sh_allocs[sh_loaded] = salloc
+                        sh_loaded = sh_loaded + 1
+                        si = si + 1
+                    end
+                end
+
                 local ai: u64 = 0
+                local h32: [32]u8
                 while ai < entry_count and rc == abi0.REGI_OK do
                     local e2: _ManifestEntry
                     _z = smem.copy((&e2) as *u8, _ptr_const_add(entries_raw as *const u8, ai * esz), esz as usize)
 
-                    local req: spk.SpkBuildAddReq
-                    _z = smem.zero((&req) as *u8, sizeof(spk.SpkBuildAddReq))
-                    req.path = _ptr_const_add(msrc, e2.path_off)
-                    req.path_len = e2.path_len as usize
-                    req.payload = e2.data_ptr as *const u8
-                    req.payload_len = e2.data_len
-                    req.asset_magic_kind = 0
-                    req.codec = e2.comp
-                    req.align_page = 0
+                    local hit_shared: bool = false
+                    if sh_loaded > 0 then
+                        blake3.hash(e2.data_ptr as *const u8, e2.data_len, (&h32[0]) as *u8, 32)
+                        local sj: u64 = 0
+                        while sj < sh_loaded do
+                            local sbi: u32 = 0
+                            if spk.spk_find_blob_by_blake3(&sh_archs[sj], (&h32[0]) as *const u8, &sbi) == spk.SPK_OK then
+                                local sbe: spk.SpkBlobEntry
+                                if spk.spk_get_blob(&sh_archs[sj], sbi, &sbe) == spk.SPK_OK and sbe.logical_bytes == (e2.data_len as u64) then
+                                    hit_shared = true
+                                    break
+                                end
+                            end
+                            sj = sj + 1
+                        end
+                    end
 
-                    local arc: i32 = spk.spk_build_add(&builder, &req)
+                    local arc: i32 = spk.SPK_OK
+                    if hit_shared then
+                        local ereq: spk.SpkBuildExtReq
+                        _z = smem.zero((&ereq) as *u8, sizeof(spk.SpkBuildExtReq))
+                        ereq.path = _ptr_const_add(msrc, e2.path_off)
+                        ereq.path_len = e2.path_len as usize
+                        ereq.blake3_256 = (&h32[0]) as *const u8
+                        ereq.logical_bytes = e2.data_len as u64
+                        ereq.asset_magic_kind = 0
+                        arc = spk.spk_build_add_external(&builder, &ereq)
+                    else
+                        local req: spk.SpkBuildAddReq
+                        _z = smem.zero((&req) as *u8, sizeof(spk.SpkBuildAddReq))
+                        req.path = _ptr_const_add(msrc, e2.path_off)
+                        req.path_len = e2.path_len as usize
+                        req.payload = e2.data_ptr as *const u8
+                        req.payload_len = e2.data_len
+                        req.asset_magic_kind = 0
+                        req.codec = e2.comp
+                        req.align_page = 0
+                        arc = spk.spk_build_add(&builder, &req)
+                    end
                     if arc ~= spk.SPK_OK then
                         if arc == spk.SPK_ERR_NO_SPACE then
                             rc = abi0.REGI_ERR_CAP
@@ -811,6 +915,14 @@ region text
                         end
                     end
                     ai = ai + 1
+                end
+
+                local sf: u64 = 0
+                while sf < sh_loaded do
+                    if sh_bufs[sf] ~= nil then
+                        local _fsf = vm.free(sh_bufs[sf], sh_allocs[sf])
+                    end
+                    sf = sf + 1
                 end
 
                 if rc == abi0.REGI_OK then
@@ -1250,6 +1362,8 @@ region text
                     comp_mode = 2
                 elseif _cstr_eq(v, "zstd") then
                     comp_mode = 3
+                elseif _cstr_eq(v, "corphish") then
+                    comp_mode = 4
                 else
                     return abi0.REGI_ERR_INVAL
                 end
@@ -1381,6 +1495,7 @@ region text
                     if _cstr_eq(&tok_b[0] as *const u8, "none") then comp_mode = 1
                     elseif _cstr_eq(&tok_b[0] as *const u8, "lz4") then comp_mode = 2
                     elseif _cstr_eq(&tok_b[0] as *const u8, "zstd") then comp_mode = 3
+                    elseif _cstr_eq(&tok_b[0] as *const u8, "corphish") then comp_mode = 4
                     else bad_tok = true end
                 end
             end
@@ -1402,7 +1517,7 @@ region text
         return abi0.REGI_OK
     end
 
-    // regigigas pack <manifest.toml> --out <out.spk> [--comp none|lz4|zstd]
+    // regigigas pack <manifest.toml> --out <out.spk> [--comp none|lz4|zstd|corphish] [--shared-pack <shared.spk>]... [--portable]
     export function cli_run_pack(argc: u64, argv: *const u64): i64
         if argc < 3 or argv == nil then
             return abi0.REGI_ERR_INVAL
@@ -1410,6 +1525,9 @@ region text
         local manifest_path: *const u8 = nil
         local out_path: *const u8 = nil
         local default_comp: u8 = spk.SPK_COMP_ZSTD
+        local shared_paths: [16]u64
+        local shared_count: u64 = 0
+        local portable: u8 = 0
 
         local i: u64 = 2
         while i < argc do
@@ -1427,10 +1545,20 @@ region text
                     default_comp = spk.SPK_COMP_LZ4
                 elseif _cstr_eq(v, "zstd") then
                     default_comp = spk.SPK_COMP_ZSTD
+                elseif _cstr_eq(v, "corphish") then
+                    default_comp = spk.SPK_COMP_CORPHISH
                 else
                     return abi0.REGI_ERR_INVAL
                 end
                 i = i + 2
+            elseif _cstr_eq(arg, "--shared-pack") then
+                if i + 1 >= argc or shared_count >= 16 then return abi0.REGI_ERR_INVAL end
+                shared_paths[shared_count] = (_argv_at(argv, i + 1)) as u64
+                shared_count = shared_count + 1
+                i = i + 2
+            elseif _cstr_eq(arg, "--portable") then
+                portable = 1
+                i = i + 1
             elseif manifest_path == nil and arg ~= nil and arg.* ~= 45 then
                 manifest_path = arg
                 i = i + 1
@@ -1442,7 +1570,7 @@ region text
         if manifest_path == nil or out_path == nil then
             return abi0.REGI_ERR_INVAL
         end
-        return pack_manifest_to_spk(manifest_path, out_path, default_comp)
+        return pack_manifest_to_spk_ex(manifest_path, out_path, default_comp, &shared_paths[0], shared_count, portable)
     end
 
     // regigigas compress <in> --out <out.crph> [--tier ...] [--facade ...]

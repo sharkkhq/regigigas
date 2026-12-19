@@ -6777,7 +6777,7 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 // @hydro-input kind=hydro path=codec_dds.hydro ver=1.0.0 blake3=8f5e75dedf680e523e7a65fc87f7dd213cd0cae5c6d475cf6a5720140aeb92fe
-// @hydro-input kind=asm path=codec_tex.asm ver=1.0.0 blake3=1d66abb657c8e8131ca6eebac36ae2a372a892db1472a7ee906acfdd68f8cca6
+// @hydro-input kind=asm path=codec_tex.asm ver=1.0.0 blake3=363645c6f385052fced09c7c22ab5622c6b21626a09248134a10b434c271c121
 // @hydro-input kind=asm path=l0_abi/core.asm ver=0.0.0 blake3=1c43c4b4102fd9290baba6e3865a47375238f3f7131eac9dab93f9a4f5f89ba7
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
 // @hydro-input kind=asm path=std/compress/corphish.asm ver=1.0.0 blake3=4e7df1ae7e264b41749dbf8d0b73da56a8d321f84cc54c09c727056c929f78ed
