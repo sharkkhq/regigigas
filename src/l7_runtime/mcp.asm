@@ -316,6 +316,14 @@ contract _mcp_inspect_project
 	stack_net 0
 end
 
+contract _mcp_ensure_fb
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
+
 contract _mcp_parse_view_size
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
@@ -1201,6 +1209,35 @@ _jw_write_id:
 			end
 			a0 = jw
 			invoke js.writer_raw
+		end
+		ret
+	end
+
+// ---- Lazy 512x512 StudioFb Initializer (avoids 5 MiB alloc on non-render CLI/MCP calls) ----
+// _mcp_ensure_fb(arg0=*McpServer) -> ret0=*StudioFb | 0 (OOM)
+align 4
+_mcp_ensure_fb:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		frame save abi.lr, abi.s0, align 16
+			let fbp @ abi.s0
+			fbp = a0
+			fbp += McpServer.fb
+			a0 = mem64[fbp + studio.Framebuffer.map_base]
+			if a0 ~= 0 then
+				r0 = fbp
+			else
+				a0 = fbp
+				movi @a1, 512
+				movi @a2, 512
+				invoke studio.fb_init
+				if r0 == 0 then
+					r0 = fbp
+				else
+					r0 = 0
+				end
+			end
 		end
 		ret
 	end
@@ -2169,13 +2206,11 @@ init:
 					invoke store.destroy
 					r0 = abi0.REGI_ERR_OOM
 				else
-					// 3. Init 512x512 StudioFb
-					a0 = srv
-					a0 += McpServer.fb
-					a1 = 512
-					a2 = 512
-					invoke studio.fb_init
-					if r0 ~= 0 then
+					// 3. StudioFb is lazily initialized on first PNG/QOI/EXR/HDR render via _mcp_ensure_fb!
+					// 4. Allocate demand-paged scratch mmap (WORK_TOTAL)
+					movi @a0, WORK_TOTAL
+					invoke vm.alloc_rw
+					if r0 == 0 then
 						a0 = srv
 						a0 += McpServer.sess
 						invoke ev.session_destroy
@@ -2183,56 +2218,38 @@ init:
 						invoke store.destroy
 						r0 = abi0.REGI_ERR_OOM
 					else
-						// 4. Allocate demand-paged scratch mmap (WORK_TOTAL)
-						movi @a0, WORK_TOTAL
-						invoke vm.alloc_rw
-						if r0 == 0 then
-							a0 = srv
-							a0 += McpServer.fb
-							invoke studio.fb_destroy
+						mem64[srv + McpServer.work_base] = r0
+
+						// 5. Open current working directory as workspace jail root_fd
+						a0 = sys.AT_FDCWD
+						addr @a1, s_dot
+						movi @a2, sys.O_RDONLY | sys.O_DIRECTORY | sys.O_CLOEXEC
+						a3 = 0
+						invoke linux.openat
+						if r0 <s 0 then
+							a0 = mem64[srv + McpServer.work_base]
+							movi @a1, WORK_TOTAL
+							invoke vm.free
+							a0 = 0
+							mem64[srv + McpServer.work_base] = a0
 							a0 = srv
 							a0 += McpServer.sess
 							invoke ev.session_destroy
 							a0 = srv
 							invoke store.destroy
-							r0 = abi0.REGI_ERR_OOM
+							r0 = abi0.REGI_ERR_IO
 						else
-							mem64[srv + McpServer.work_base] = r0
-
-							// 5. Open current working directory as workspace jail root_fd
-							a0 = sys.AT_FDCWD
-							addr @a1, s_dot
-							movi @a2, sys.O_RDONLY | sys.O_DIRECTORY | sys.O_CLOEXEC
-							a3 = 0
-							invoke linux.openat
-							if r0 <s 0 then
-								a0 = mem64[srv + McpServer.work_base]
-								movi @a1, WORK_TOTAL
-								invoke vm.free
-								a0 = 0
-								mem64[srv + McpServer.work_base] = a0
-								a0 = srv
-								a0 += McpServer.fb
-								invoke studio.fb_destroy
-								a0 = srv
-								a0 += McpServer.sess
-								invoke ev.session_destroy
-								a0 = srv
-								invoke store.destroy
-								r0 = abi0.REGI_ERR_IO
-							else
-								mem32[srv + McpServer.root_fd] = r0:32
-								// 6. Open & recover crash-safe .regigigas/intent.wal (non-fatal if read-only workspace)
-								a1 = r0
-								a0 = srv
-								a0 += McpServer.iw
-								invoke wiw.open
-								// 7. Init lock-free out-of-band PreviewBus (channels disabled until --preview/--preview-http)
-								a0 = srv
-								a0 += McpServer.bus
-								invoke pev.bus_init
-								r0 = abi0.REGI_OK
-							end
+							mem32[srv + McpServer.root_fd] = r0:32
+							// 6. Open & recover crash-safe .regigigas/intent.wal (non-fatal if read-only workspace)
+							a1 = r0
+							a0 = srv
+							a0 += McpServer.iw
+							invoke wiw.open
+							// 7. Init lock-free out-of-band PreviewBus (channels disabled until --preview/--preview-http)
+							a0 = srv
+							a0 += McpServer.bus
+							invoke pev.bus_init
+							r0 = abi0.REGI_OK
 						end
 					end
 				end
@@ -2838,14 +2855,14 @@ export_artifact:
 										mem64[stack + frame.fbp] = t1
 									end
 								else
-									t1 = srv
-									t1 += McpServer.fb
-									mem64[stack + frame.fbp] = t1
+									a0 = srv
+									invoke _mcp_ensure_fb
+									mem64[stack + frame.fbp] = r0
 								end
 							else
-								t1 = srv
-								t1 += McpServer.fb
-								mem64[stack + frame.fbp] = t1
+								a0 = srv
+								invoke _mcp_ensure_fb
+								mem64[stack + frame.fbp] = r0
 							end
 
 							t0 = mem64[stack + frame.fbp]
@@ -4109,36 +4126,41 @@ _mcp_export_sharkk:
 						invoke ctex.export_tex_from_meshes_fmt
 						if r0 == 1 then
 							a0 = srv
-							a0 += McpServer.fb
-							a1 = mlist
-							a2 = mem64[stack + frame.mcnt]
-							invoke studio.render_quad_png
-							addr_stack @a0, frame.tex_cfg
-							a1 = ctex.TexExportCfg.SIZE
-							invoke mem.zero
-							movi @t0, 512
-							mem32[stack + frame.tex_cfg + ctex.TexExportCfg.w] = t0:32
-							mem32[stack + frame.tex_cfg + ctex.TexExportCfg.h] = t0:32
-							t0 = mem64[stack + frame.tex_fmt]
-							if t0 == 0 then
-								t0 = tex_core.TEX_FMT_BC7
+							invoke _mcp_ensure_fb
+							if r0 == 0 then
+								r0 = abi0.REGI_ERR_OOM
+							else
+								a0 := r0
+								a1 = mlist
+								a2 = mem64[stack + frame.mcnt]
+								invoke studio.render_quad_png
+								addr_stack @a0, frame.tex_cfg
+								a1 = ctex.TexExportCfg.SIZE
+								invoke mem.zero
+								movi @t0, 512
+								mem32[stack + frame.tex_cfg + ctex.TexExportCfg.w] = t0:32
+								mem32[stack + frame.tex_cfg + ctex.TexExportCfg.h] = t0:32
+								t0 = mem64[stack + frame.tex_fmt]
+								if t0 == 0 then
+									t0 = tex_core.TEX_FMT_BC7
+								end
+								mem16[stack + frame.tex_cfg + ctex.TexExportCfg.fmt] = t0
+								t0 = mem64[stack + frame.tex_mm]
+								if t0 == 0xFF then
+									t0 = tex_mip.TEX_MIP_SRGB_ALBEDO
+								end
+								mem8[stack + frame.tex_cfg + ctex.TexExportCfg.mip_mode] = t0
+								if t0 == tex_mip.TEX_MIP_ALPHA_COVERAGE then
+									t0 = 128
+									mem8[stack + frame.tex_cfg + ctex.TexExportCfg.alpha_ref_u8] = t0
+								end
+								t0 = tex_core.TEX_CS_SRGB
+								mem8[stack + frame.tex_cfg + ctex.TexExportCfg.color_space] = t0
+								a0 = mem64[srv + McpServer.fb + studio.Framebuffer.rgba]
+								addr_stack @a1, frame.tex_cfg
+								a2 = mem64[stack + frame.exp_bb]
+								invoke ctex.export_tex_gpu
 							end
-							mem16[stack + frame.tex_cfg + ctex.TexExportCfg.fmt] = t0
-							t0 = mem64[stack + frame.tex_mm]
-							if t0 == 0xFF then
-								t0 = tex_mip.TEX_MIP_SRGB_ALBEDO
-							end
-							mem8[stack + frame.tex_cfg + ctex.TexExportCfg.mip_mode] = t0
-							if t0 == tex_mip.TEX_MIP_ALPHA_COVERAGE then
-								t0 = 128
-								mem8[stack + frame.tex_cfg + ctex.TexExportCfg.alpha_ref_u8] = t0
-							end
-							t0 = tex_core.TEX_CS_SRGB
-							mem8[stack + frame.tex_cfg + ctex.TexExportCfg.color_space] = t0
-							a0 = mem64[srv + McpServer.fb + studio.Framebuffer.rgba]
-							addr_stack @a1, frame.tex_cfg
-							a2 = mem64[stack + frame.exp_bb]
-							invoke ctex.export_tex_gpu
 						end
 					else
 						// 4. Check .spk (4 bytes — Sharkk Pak bundle containing assets/model.mexb + assets/albedo_*.tex!)
@@ -4344,15 +4366,20 @@ _mcp_export_m9:
 								end
 								if r0 ~= 0 then
 									a0 = srv
-									a0 += McpServer.fb
-									a1 = mlist
-									a2 = mem64[stack + frame.mcnt]
-									invoke studio.render_quad_png
-									a0 = mem64[srv + McpServer.fb + studio.Framebuffer.rgba]
-									movi @a1, 512
-									movi @a2, 512
-									a3 = mem64[stack + frame.exp_bb]
-									invoke imgio.qoi_encode_rgba8
+									invoke _mcp_ensure_fb
+									if r0 == 0 then
+										r0 = abi0.REGI_ERR_OOM
+									else
+										a0 := r0
+										a1 = mlist
+										a2 = mem64[stack + frame.mcnt]
+										invoke studio.render_quad_png
+										a0 = mem64[srv + McpServer.fb + studio.Framebuffer.rgba]
+										movi @a1, 512
+										movi @a2, 512
+										a3 = mem64[stack + frame.exp_bb]
+										invoke imgio.qoi_encode_rgba8
+									end
 								else
 									// 4. Check .exr or .hdr (4 bytes; encodes directly into 8 MiB exp_bb -> atomic publish!)
 									is_exr = 0
@@ -4471,19 +4498,24 @@ _mcp_export_m9:
 											invoke _mcp_export_pt_hdr
 										else
 											a0 = srv
-											a0 += McpServer.fb
-											a1 = mlist
-											a2 = mem64[stack + frame.mcnt]
-											invoke studio.render_quad_png
-
-											a0 = mem64[srv + McpServer.fb + studio.Framebuffer.rgba]
-											movi @a1, 512
-											movi @a2, 512
-											a3 = mem64[stack + frame.exp_bb]
-											if is_exr == 1 then
-												invoke imgio.exr_encode_rgba8
+											invoke _mcp_ensure_fb
+											if r0 == 0 then
+												r0 = abi0.REGI_ERR_OOM
 											else
-												invoke imgio.hdr_encode_rgba8
+												a0 := r0
+												a1 = mlist
+												a2 = mem64[stack + frame.mcnt]
+												invoke studio.render_quad_png
+
+												a0 = mem64[srv + McpServer.fb + studio.Framebuffer.rgba]
+												movi @a1, 512
+												movi @a2, 512
+												a3 = mem64[stack + frame.exp_bb]
+												if is_exr == 1 then
+													invoke imgio.exr_encode_rgba8
+												else
+													invoke imgio.hdr_encode_rgba8
+												end
 											end
 										end
 									end

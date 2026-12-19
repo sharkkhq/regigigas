@@ -362,11 +362,19 @@ contract _build_mesh_topo
 	stack_net 0
 end
 
+contract _bevel_check_orient
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 384
+	stack_net 0
+end
+
 contract _bevel_emit
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 1024
+	stack_max 1280
 	stack_net 0
 end
 
@@ -3785,6 +3793,141 @@ _build_mesh_topo:
 		ret
 	end
 
+// _bevel_check_orient(arg0=*EditMesh src, arg1=*BevelWs ws, arg2=*EditMesh dst) -> ret0=0 (ok) | REGI_ERR_INVAL (folded)
+align 4
+_bevel_check_orient:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pv: u8[24], pu: u8[24], bis: u8[24], t_s: u8[24], t_e: u8[24], delta: u8[24], n0: u8[24], va: u64, vb: u64, vc: u64, err: i64), align 16
+			let src @ abi.s0, ws @ abi.s1, dst @ abi.s2, h @ abi.s3, k @ abi.s4
+			src = a0
+			ws = a1
+			dst = a2
+			t0 = 0
+			mem64[stack + frame.err] = t0
+
+			h = 0
+			k = mem32[src + abi0.EditMesh.tri_count]
+			while h <u k do
+				t1 = h
+				t1 <<= 1
+				t1 += h
+				t1 <<= 2
+				a4 = mem64[ws + BevelWs.he_out_v]
+				a0 = mem32[a4 + t1]
+				mem64[stack + frame.va] = a0
+				t1 += 4
+				a0 = mem32[a4 + t1]
+				mem64[stack + frame.vb] = a0
+				t1 += 4
+				a0 = mem32[a4 + t1]
+				mem64[stack + frame.vc] = a0
+
+				// Load p0 -> frame.pv, p1 -> frame.pu, p2 -> frame.bis
+				a2 = mem64[stack + frame.va]
+				a2 <<= 3
+				addr_stack @a3, frame.pv
+				a0 = mem64[dst + abi0.EditMesh.verts_x]
+				a1 = mem64[a0 + a2]
+				mem64[a3 + fm.Vec3f64.x] = a1
+				a0 = mem64[dst + abi0.EditMesh.verts_y]
+				a1 = mem64[a0 + a2]
+				mem64[a3 + fm.Vec3f64.y] = a1
+				a0 = mem64[dst + abi0.EditMesh.verts_z]
+				a1 = mem64[a0 + a2]
+				mem64[a3 + fm.Vec3f64.z] = a1
+
+				a2 = mem64[stack + frame.vb]
+				a2 <<= 3
+				addr_stack @a3, frame.pu
+				a0 = mem64[dst + abi0.EditMesh.verts_x]
+				a1 = mem64[a0 + a2]
+				mem64[a3 + fm.Vec3f64.x] = a1
+				a0 = mem64[dst + abi0.EditMesh.verts_y]
+				a1 = mem64[a0 + a2]
+				mem64[a3 + fm.Vec3f64.y] = a1
+				a0 = mem64[dst + abi0.EditMesh.verts_z]
+				a1 = mem64[a0 + a2]
+				mem64[a3 + fm.Vec3f64.z] = a1
+
+				a2 = mem64[stack + frame.vc]
+				a2 <<= 3
+				addr_stack @a3, frame.bis
+				a0 = mem64[dst + abi0.EditMesh.verts_x]
+				a1 = mem64[a0 + a2]
+				mem64[a3 + fm.Vec3f64.x] = a1
+				a0 = mem64[dst + abi0.EditMesh.verts_y]
+				a1 = mem64[a0 + a2]
+				mem64[a3 + fm.Vec3f64.y] = a1
+				a0 = mem64[dst + abi0.EditMesh.verts_z]
+				a1 = mem64[a0 + a2]
+				mem64[a3 + fm.Vec3f64.z] = a1
+
+				// new_n = cross(p1 - p0, p2 - p0) -> frame.delta
+				addr_stack @a0, frame.t_s
+				addr_stack @a1, frame.pu
+				addr_stack @a2, frame.pv
+				invoke fm.vec3_sub
+
+				addr_stack @a0, frame.t_e
+				addr_stack @a1, frame.bis
+				addr_stack @a2, frame.pv
+				invoke fm.vec3_sub
+
+				addr_stack @a0, frame.t_s
+				addr_stack @a1, frame.t_e
+				addr_stack @a2, frame.delta
+				invoke fm.vec3_cross
+
+				// Load orig_face_n = fn[h] (unit normal) -> frame.n0
+				a2 = h
+				a2 <<= 3
+				addr_stack @a3, frame.n0
+				a0 = mem64[ws + BevelWs.tb + TopoBuf.fn_x]
+				a1 = mem64[a0 + a2]
+				mem64[a3 + fm.Vec3f64.x] = a1
+				a0 = mem64[ws + BevelWs.tb + TopoBuf.fn_y]
+				a1 = mem64[a0 + a2]
+				mem64[a3 + fm.Vec3f64.y] = a1
+				a0 = mem64[ws + BevelWs.tb + TopoBuf.fn_z]
+				a1 = mem64[a0 + a2]
+				mem64[a3 + fm.Vec3f64.z] = a1
+
+				// Require dot(new_n, orig_face_n) > 1e-18 AND area2 = dot(new_n, new_n) > 1e-24
+				addr_stack @a0, frame.delta
+				addr_stack @a1, frame.n0
+				invoke fm.vec3_dot
+				a0 := r0
+				movi @a1, F64_1E_18
+				r0 = f64_cmp_lt(a1, a0)
+				if r0 == 0 then
+					t0 = abi0.REGI_ERR_INVAL
+					mem64[stack + frame.err] = t0
+					break
+				end
+
+				addr_stack @a0, frame.delta
+				addr_stack @a1, frame.delta
+				invoke fm.vec3_dot
+				a0 := r0
+				movi @a1, F64_1E_24
+				r0 = f64_cmp_lt(a1, a0)
+				if r0 == 0 then
+					t0 = abi0.REGI_ERR_INVAL
+					mem64[stack + frame.err] = t0
+					break
+				end
+
+				h += 1
+			end
+			r0 = mem64[stack + frame.err]
+		end
+		ret
+	end
+
 // ---- Real Polyhedral Sharp-Edge Bevel Emitter ----
 // _bevel_emit(arg0=*EditMesh src, arg1=*BevelWs ws, arg2=w_f64, arg3=*EditMesh dst) -> ret0=REGI_OK | err
 align 4
@@ -4336,432 +4479,328 @@ _bevel_emit:
 					end
 				end
 
-				// 3. Relax flat-interior planar vertices (3 Laplacian passes in-plane; prevents BSP sliver folds)
+				// 3. Verify unrelaxed orientation first; only run Laplacian relaxation if folded
+				//    (prevents pulling flat-interior vertices across concave hole boundaries at small w)
 				t0 = mem64[stack + frame.err]
 				if t0 == 0 then
-					t0 = 0
-					mem64[stack + frame.pass_i] = t0
-					while t0 <u 3 do
-						a0 = mem64[ws + BevelWs.relax_x]
-						a1 = mem32[dst + abi0.EditMesh.vert_count]
-						a1 <<= 3
-						invoke mem.zero
-						a0 = mem64[ws + BevelWs.relax_y]
-						a1 = mem32[dst + abi0.EditMesh.vert_count]
-						a1 <<= 3
-						invoke mem.zero
-						a0 = mem64[ws + BevelWs.relax_z]
-						a1 = mem32[dst + abi0.EditMesh.vert_count]
-						a1 <<= 3
-						invoke mem.zero
-						a0 = mem64[ws + BevelWs.relax_cnt]
-						a1 = mem32[dst + abi0.EditMesh.vert_count]
-						a1 <<= 2
-						invoke mem.zero
+					a0 = src
+					a1 = ws
+					a2 = dst
+					invoke _bevel_check_orient
+					if r0 ~= 0 then
+						t0 = 0
+						mem64[stack + frame.pass_i] = t0
+						while t0 <u 3 do
+							a0 = mem64[ws + BevelWs.relax_x]
+							a1 = mem32[dst + abi0.EditMesh.vert_count]
+							a1 <<= 3
+							invoke mem.zero
+							a0 = mem64[ws + BevelWs.relax_y]
+							a1 = mem32[dst + abi0.EditMesh.vert_count]
+							a1 <<= 3
+							invoke mem.zero
+							a0 = mem64[ws + BevelWs.relax_z]
+							a1 = mem32[dst + abi0.EditMesh.vert_count]
+							a1 <<= 3
+							invoke mem.zero
+							a0 = mem64[ws + BevelWs.relax_cnt]
+							a1 = mem32[dst + abi0.EditMesh.vert_count]
+							a1 <<= 2
+							invoke mem.zero
 
-						// Accumulate neighbor positions over original face triangles 0..F-1
-						h = 0
-						k = mem32[src + abi0.EditMesh.tri_count]
-						while h <u k do
-							t1 = h
-							t1 <<= 1
-							t1 += h
-							t1 <<= 2
-							a4 = mem64[ws + BevelWs.he_out_v]
-							a0 = mem32[a4 + t1]
-							mem64[stack + frame.va] = a0
-							t1 += 4
-							a0 = mem32[a4 + t1]
-							mem64[stack + frame.vb] = a0
-							t1 += 4
-							a0 = mem32[a4 + t1]
-							mem64[stack + frame.vc] = a0
+							// Accumulate neighbor positions over original face triangles 0..F-1
+							h = 0
+							k = mem32[src + abi0.EditMesh.tri_count]
+							while h <u k do
+								t1 = h
+								t1 <<= 1
+								t1 += h
+								t1 <<= 2
+								a4 = mem64[ws + BevelWs.he_out_v]
+								a0 = mem32[a4 + t1]
+								mem64[stack + frame.va] = a0
+								t1 += 4
+								a0 = mem32[a4 + t1]
+								mem64[stack + frame.vb] = a0
+								t1 += 4
+								a0 = mem32[a4 + t1]
+								mem64[stack + frame.vc] = a0
 
-							// Check all 3 cyclic pairs (va<-vb, vb<-vc, vc<-va and reverse via edges)
-							// For each corner of triangle (va, vb, vc), if flat_flag[corner]==1 add the other 2 verts
-							a4 = mem64[ws + BevelWs.flat_flag]
-							a0 = mem64[stack + frame.va]
-							t0 = mem8[a4 + a0]
-							if t0 ~= 0 then
-								a2 = mem64[stack + frame.va]
-								a2 <<= 3
-								a3 = mem64[stack + frame.vb]
-								a3 <<= 3
-								a4 = mem64[stack + frame.vc]
-								a4 <<= 3
-								// X
-								a0 = mem64[dst + abi0.EditMesh.verts_x]
-								a1 = mem64[a0 + a4]
-								a0 = mem64[a0 + a3]
-								r0 = f64_add(a0, a1)
-								a0 := r0
-								a2 = mem64[stack + frame.va]
-								a2 <<= 3
-								a3 = mem64[ws + BevelWs.relax_x]
-								a1 = mem64[a3 + a2]
-								r0 = f64_add(a0, a1)
-								a2 = mem64[stack + frame.va]
-								a2 <<= 3
-								a3 = mem64[ws + BevelWs.relax_x]
-								mem64[a3 + a2] = r0
-								// Y
-								a3 = mem64[stack + frame.vb]
-								a3 <<= 3
-								a4 = mem64[stack + frame.vc]
-								a4 <<= 3
-								a0 = mem64[dst + abi0.EditMesh.verts_y]
-								a1 = mem64[a0 + a4]
-								a0 = mem64[a0 + a3]
-								r0 = f64_add(a0, a1)
-								a0 := r0
-								a2 = mem64[stack + frame.va]
-								a2 <<= 3
-								a3 = mem64[ws + BevelWs.relax_y]
-								a1 = mem64[a3 + a2]
-								r0 = f64_add(a0, a1)
-								a2 = mem64[stack + frame.va]
-								a2 <<= 3
-								a3 = mem64[ws + BevelWs.relax_y]
-								mem64[a3 + a2] = r0
-								// Z
-								a3 = mem64[stack + frame.vb]
-								a3 <<= 3
-								a4 = mem64[stack + frame.vc]
-								a4 <<= 3
-								a0 = mem64[dst + abi0.EditMesh.verts_z]
-								a1 = mem64[a0 + a4]
-								a0 = mem64[a0 + a3]
-								r0 = f64_add(a0, a1)
-								a0 := r0
-								a2 = mem64[stack + frame.va]
-								a2 <<= 3
-								a3 = mem64[ws + BevelWs.relax_z]
-								a1 = mem64[a3 + a2]
-								r0 = f64_add(a0, a1)
-								a2 = mem64[stack + frame.va]
-								a2 <<= 3
-								a3 = mem64[ws + BevelWs.relax_z]
-								mem64[a3 + a2] = r0
-								// cnt += 2
-								a2 = mem64[stack + frame.va]
-								a2 <<= 2
-								a3 = mem64[ws + BevelWs.relax_cnt]
-								t0 = mem32[a3 + a2]
-								t0 += 2
-								mem32[a3 + a2] = t0:32
-							end
-
-							a4 = mem64[ws + BevelWs.flat_flag]
-							a0 = mem64[stack + frame.vb]
-							t0 = mem8[a4 + a0]
-							if t0 ~= 0 then
-								a3 = mem64[stack + frame.vc]
-								a3 <<= 3
-								a4 = mem64[stack + frame.va]
-								a4 <<= 3
-								a0 = mem64[dst + abi0.EditMesh.verts_x]
-								a1 = mem64[a0 + a4]
-								a0 = mem64[a0 + a3]
-								r0 = f64_add(a0, a1)
-								a0 := r0
-								a2 = mem64[stack + frame.vb]
-								a2 <<= 3
-								a3 = mem64[ws + BevelWs.relax_x]
-								a1 = mem64[a3 + a2]
-								r0 = f64_add(a0, a1)
-								a2 = mem64[stack + frame.vb]
-								a2 <<= 3
-								a3 = mem64[ws + BevelWs.relax_x]
-								mem64[a3 + a2] = r0
-
-								a3 = mem64[stack + frame.vc]
-								a3 <<= 3
-								a4 = mem64[stack + frame.va]
-								a4 <<= 3
-								a0 = mem64[dst + abi0.EditMesh.verts_y]
-								a1 = mem64[a0 + a4]
-								a0 = mem64[a0 + a3]
-								r0 = f64_add(a0, a1)
-								a0 := r0
-								a2 = mem64[stack + frame.vb]
-								a2 <<= 3
-								a3 = mem64[ws + BevelWs.relax_y]
-								a1 = mem64[a3 + a2]
-								r0 = f64_add(a0, a1)
-								a2 = mem64[stack + frame.vb]
-								a2 <<= 3
-								a3 = mem64[ws + BevelWs.relax_y]
-								mem64[a3 + a2] = r0
-
-								a3 = mem64[stack + frame.vc]
-								a3 <<= 3
-								a4 = mem64[stack + frame.va]
-								a4 <<= 3
-								a0 = mem64[dst + abi0.EditMesh.verts_z]
-								a1 = mem64[a0 + a4]
-								a0 = mem64[a0 + a3]
-								r0 = f64_add(a0, a1)
-								a0 := r0
-								a2 = mem64[stack + frame.vb]
-								a2 <<= 3
-								a3 = mem64[ws + BevelWs.relax_z]
-								a1 = mem64[a3 + a2]
-								r0 = f64_add(a0, a1)
-								a2 = mem64[stack + frame.vb]
-								a2 <<= 3
-								a3 = mem64[ws + BevelWs.relax_z]
-								mem64[a3 + a2] = r0
-
-								a2 = mem64[stack + frame.vb]
-								a2 <<= 2
-								a3 = mem64[ws + BevelWs.relax_cnt]
-								t0 = mem32[a3 + a2]
-								t0 += 2
-								mem32[a3 + a2] = t0:32
-							end
-
-							a4 = mem64[ws + BevelWs.flat_flag]
-							a0 = mem64[stack + frame.vc]
-							t0 = mem8[a4 + a0]
-							if t0 ~= 0 then
-								a3 = mem64[stack + frame.va]
-								a3 <<= 3
-								a4 = mem64[stack + frame.vb]
-								a4 <<= 3
-								a0 = mem64[dst + abi0.EditMesh.verts_x]
-								a1 = mem64[a0 + a4]
-								a0 = mem64[a0 + a3]
-								r0 = f64_add(a0, a1)
-								a0 := r0
-								a2 = mem64[stack + frame.vc]
-								a2 <<= 3
-								a3 = mem64[ws + BevelWs.relax_x]
-								a1 = mem64[a3 + a2]
-								r0 = f64_add(a0, a1)
-								a2 = mem64[stack + frame.vc]
-								a2 <<= 3
-								a3 = mem64[ws + BevelWs.relax_x]
-								mem64[a3 + a2] = r0
-
-								a3 = mem64[stack + frame.va]
-								a3 <<= 3
-								a4 = mem64[stack + frame.vb]
-								a4 <<= 3
-								a0 = mem64[dst + abi0.EditMesh.verts_y]
-								a1 = mem64[a0 + a4]
-								a0 = mem64[a0 + a3]
-								r0 = f64_add(a0, a1)
-								a0 := r0
-								a2 = mem64[stack + frame.vc]
-								a2 <<= 3
-								a3 = mem64[ws + BevelWs.relax_y]
-								a1 = mem64[a3 + a2]
-								r0 = f64_add(a0, a1)
-								a2 = mem64[stack + frame.vc]
-								a2 <<= 3
-								a3 = mem64[ws + BevelWs.relax_y]
-								mem64[a3 + a2] = r0
-
-								a3 = mem64[stack + frame.va]
-								a3 <<= 3
-								a4 = mem64[stack + frame.vb]
-								a4 <<= 3
-								a0 = mem64[dst + abi0.EditMesh.verts_z]
-								a1 = mem64[a0 + a4]
-								a0 = mem64[a0 + a3]
-								r0 = f64_add(a0, a1)
-								a0 := r0
-								a2 = mem64[stack + frame.vc]
-								a2 <<= 3
-								a3 = mem64[ws + BevelWs.relax_z]
-								a1 = mem64[a3 + a2]
-								r0 = f64_add(a0, a1)
-								a2 = mem64[stack + frame.vc]
-								a2 <<= 3
-								a3 = mem64[ws + BevelWs.relax_z]
-								mem64[a3 + a2] = r0
-
-								a2 = mem64[stack + frame.vc]
-								a2 <<= 2
-								a3 = mem64[ws + BevelWs.relax_cnt]
-								t0 = mem32[a3 + a2]
-								t0 += 2
-								mem32[a3 + a2] = t0:32
-							end
-
-							h += 1
-						end
-
-						// Update flat-interior vertices to neighbor centroid
-						h = 0
-						k = mem32[dst + abi0.EditMesh.vert_count]
-						while h <u k do
-							a4 = mem64[ws + BevelWs.flat_flag]
-							t0 = mem8[a4 + h]
-							if t0 ~= 0 then
-								a2 = h
-								a2 <<= 2
-								a3 = mem64[ws + BevelWs.relax_cnt]
-								a0 = mem32[a3 + a2]
-								if a0 >u 0 then
-									r0 = i64_to_f64(a0)
-									mem64[stack + frame.vd] = r0
-									a2 = h
+								// Check all 3 cyclic pairs (va<-vb, vb<-vc, vc<-va and reverse via edges)
+								// For each corner of triangle (va, vb, vc), if flat_flag[corner]==1 add the other 2 verts
+								a4 = mem64[ws + BevelWs.flat_flag]
+								a0 = mem64[stack + frame.va]
+								t0 = mem8[a4 + a0]
+								if t0 ~= 0 then
+									a2 = mem64[stack + frame.va]
+									a2 <<= 3
+									a3 = mem64[stack + frame.vb]
+									a3 <<= 3
+									a4 = mem64[stack + frame.vc]
+									a4 <<= 3
+									// X
+									a0 = mem64[dst + abi0.EditMesh.verts_x]
+									a1 = mem64[a0 + a4]
+									a0 = mem64[a0 + a3]
+									r0 = f64_add(a0, a1)
+									a0 := r0
+									a2 = mem64[stack + frame.va]
 									a2 <<= 3
 									a3 = mem64[ws + BevelWs.relax_x]
-									a0 = mem64[a3 + a2]
-									a1 = mem64[stack + frame.vd]
-									r0 = f64_div(a0, a1)
-									a2 = h
+									a1 = mem64[a3 + a2]
+									r0 = f64_add(a0, a1)
+									a2 = mem64[stack + frame.va]
 									a2 <<= 3
-									a3 = mem64[dst + abi0.EditMesh.verts_x]
+									a3 = mem64[ws + BevelWs.relax_x]
 									mem64[a3 + a2] = r0
-
+									// Y
+									a3 = mem64[stack + frame.vb]
+									a3 <<= 3
+									a4 = mem64[stack + frame.vc]
+									a4 <<= 3
+									a0 = mem64[dst + abi0.EditMesh.verts_y]
+									a1 = mem64[a0 + a4]
+									a0 = mem64[a0 + a3]
+									r0 = f64_add(a0, a1)
+									a0 := r0
+									a2 = mem64[stack + frame.va]
+									a2 <<= 3
 									a3 = mem64[ws + BevelWs.relax_y]
-									a0 = mem64[a3 + a2]
-									a1 = mem64[stack + frame.vd]
-									r0 = f64_div(a0, a1)
-									a2 = h
+									a1 = mem64[a3 + a2]
+									r0 = f64_add(a0, a1)
+									a2 = mem64[stack + frame.va]
 									a2 <<= 3
-									a3 = mem64[dst + abi0.EditMesh.verts_y]
+									a3 = mem64[ws + BevelWs.relax_y]
 									mem64[a3 + a2] = r0
-
+									// Z
+									a3 = mem64[stack + frame.vb]
+									a3 <<= 3
+									a4 = mem64[stack + frame.vc]
+									a4 <<= 3
+									a0 = mem64[dst + abi0.EditMesh.verts_z]
+									a1 = mem64[a0 + a4]
+									a0 = mem64[a0 + a3]
+									r0 = f64_add(a0, a1)
+									a0 := r0
+									a2 = mem64[stack + frame.va]
+									a2 <<= 3
 									a3 = mem64[ws + BevelWs.relax_z]
-									a0 = mem64[a3 + a2]
-									a1 = mem64[stack + frame.vd]
-									r0 = f64_div(a0, a1)
-									a2 = h
+									a1 = mem64[a3 + a2]
+									r0 = f64_add(a0, a1)
+									a2 = mem64[stack + frame.va]
 									a2 <<= 3
-									a3 = mem64[dst + abi0.EditMesh.verts_z]
+									a3 = mem64[ws + BevelWs.relax_z]
 									mem64[a3 + a2] = r0
+									// cnt += 2
+									a2 = mem64[stack + frame.va]
+									a2 <<= 2
+									a3 = mem64[ws + BevelWs.relax_cnt]
+									t0 = mem32[a3 + a2]
+									t0 += 2
+									mem32[a3 + a2] = t0:32
 								end
+
+								a4 = mem64[ws + BevelWs.flat_flag]
+								a0 = mem64[stack + frame.vb]
+								t0 = mem8[a4 + a0]
+								if t0 ~= 0 then
+									a3 = mem64[stack + frame.vc]
+									a3 <<= 3
+									a4 = mem64[stack + frame.va]
+									a4 <<= 3
+									a0 = mem64[dst + abi0.EditMesh.verts_x]
+									a1 = mem64[a0 + a4]
+									a0 = mem64[a0 + a3]
+									r0 = f64_add(a0, a1)
+									a0 := r0
+									a2 = mem64[stack + frame.vb]
+									a2 <<= 3
+									a3 = mem64[ws + BevelWs.relax_x]
+									a1 = mem64[a3 + a2]
+									r0 = f64_add(a0, a1)
+									a2 = mem64[stack + frame.vb]
+									a2 <<= 3
+									a3 = mem64[ws + BevelWs.relax_x]
+									mem64[a3 + a2] = r0
+
+									a3 = mem64[stack + frame.vc]
+									a3 <<= 3
+									a4 = mem64[stack + frame.va]
+									a4 <<= 3
+									a0 = mem64[dst + abi0.EditMesh.verts_y]
+									a1 = mem64[a0 + a4]
+									a0 = mem64[a0 + a3]
+									r0 = f64_add(a0, a1)
+									a0 := r0
+									a2 = mem64[stack + frame.vb]
+									a2 <<= 3
+									a3 = mem64[ws + BevelWs.relax_y]
+									a1 = mem64[a3 + a2]
+									r0 = f64_add(a0, a1)
+									a2 = mem64[stack + frame.vb]
+									a2 <<= 3
+									a3 = mem64[ws + BevelWs.relax_y]
+									mem64[a3 + a2] = r0
+
+									a3 = mem64[stack + frame.vc]
+									a3 <<= 3
+									a4 = mem64[stack + frame.va]
+									a4 <<= 3
+									a0 = mem64[dst + abi0.EditMesh.verts_z]
+									a1 = mem64[a0 + a4]
+									a0 = mem64[a0 + a3]
+									r0 = f64_add(a0, a1)
+									a0 := r0
+									a2 = mem64[stack + frame.vb]
+									a2 <<= 3
+									a3 = mem64[ws + BevelWs.relax_z]
+									a1 = mem64[a3 + a2]
+									r0 = f64_add(a0, a1)
+									a2 = mem64[stack + frame.vb]
+									a2 <<= 3
+									a3 = mem64[ws + BevelWs.relax_z]
+									mem64[a3 + a2] = r0
+
+									a2 = mem64[stack + frame.vb]
+									a2 <<= 2
+									a3 = mem64[ws + BevelWs.relax_cnt]
+									t0 = mem32[a3 + a2]
+									t0 += 2
+									mem32[a3 + a2] = t0:32
+								end
+
+								a4 = mem64[ws + BevelWs.flat_flag]
+								a0 = mem64[stack + frame.vc]
+								t0 = mem8[a4 + a0]
+								if t0 ~= 0 then
+									a3 = mem64[stack + frame.va]
+									a3 <<= 3
+									a4 = mem64[stack + frame.vb]
+									a4 <<= 3
+									a0 = mem64[dst + abi0.EditMesh.verts_x]
+									a1 = mem64[a0 + a4]
+									a0 = mem64[a0 + a3]
+									r0 = f64_add(a0, a1)
+									a0 := r0
+									a2 = mem64[stack + frame.vc]
+									a2 <<= 3
+									a3 = mem64[ws + BevelWs.relax_x]
+									a1 = mem64[a3 + a2]
+									r0 = f64_add(a0, a1)
+									a2 = mem64[stack + frame.vc]
+									a2 <<= 3
+									a3 = mem64[ws + BevelWs.relax_x]
+									mem64[a3 + a2] = r0
+
+									a3 = mem64[stack + frame.va]
+									a3 <<= 3
+									a4 = mem64[stack + frame.vb]
+									a4 <<= 3
+									a0 = mem64[dst + abi0.EditMesh.verts_y]
+									a1 = mem64[a0 + a4]
+									a0 = mem64[a0 + a3]
+									r0 = f64_add(a0, a1)
+									a0 := r0
+									a2 = mem64[stack + frame.vc]
+									a2 <<= 3
+									a3 = mem64[ws + BevelWs.relax_y]
+									a1 = mem64[a3 + a2]
+									r0 = f64_add(a0, a1)
+									a2 = mem64[stack + frame.vc]
+									a2 <<= 3
+									a3 = mem64[ws + BevelWs.relax_y]
+									mem64[a3 + a2] = r0
+
+									a3 = mem64[stack + frame.va]
+									a3 <<= 3
+									a4 = mem64[stack + frame.vb]
+									a4 <<= 3
+									a0 = mem64[dst + abi0.EditMesh.verts_z]
+									a1 = mem64[a0 + a4]
+									a0 = mem64[a0 + a3]
+									r0 = f64_add(a0, a1)
+									a0 := r0
+									a2 = mem64[stack + frame.vc]
+									a2 <<= 3
+									a3 = mem64[ws + BevelWs.relax_z]
+									a1 = mem64[a3 + a2]
+									r0 = f64_add(a0, a1)
+									a2 = mem64[stack + frame.vc]
+									a2 <<= 3
+									a3 = mem64[ws + BevelWs.relax_z]
+									mem64[a3 + a2] = r0
+
+									a2 = mem64[stack + frame.vc]
+									a2 <<= 2
+									a3 = mem64[ws + BevelWs.relax_cnt]
+									t0 = mem32[a3 + a2]
+									t0 += 2
+									mem32[a3 + a2] = t0:32
+								end
+
+								h += 1
 							end
-							h += 1
+
+							// Update flat-interior vertices to neighbor centroid
+							h = 0
+							k = mem32[dst + abi0.EditMesh.vert_count]
+							while h <u k do
+								a4 = mem64[ws + BevelWs.flat_flag]
+								t0 = mem8[a4 + h]
+								if t0 ~= 0 then
+									a2 = h
+									a2 <<= 2
+									a3 = mem64[ws + BevelWs.relax_cnt]
+									a0 = mem32[a3 + a2]
+									if a0 >u 0 then
+										r0 = i64_to_f64(a0)
+										mem64[stack + frame.vd] = r0
+										a2 = h
+										a2 <<= 3
+										a3 = mem64[ws + BevelWs.relax_x]
+										a0 = mem64[a3 + a2]
+										a1 = mem64[stack + frame.vd]
+										r0 = f64_div(a0, a1)
+										a2 = h
+										a2 <<= 3
+										a3 = mem64[dst + abi0.EditMesh.verts_x]
+										mem64[a3 + a2] = r0
+
+										a3 = mem64[ws + BevelWs.relax_y]
+										a0 = mem64[a3 + a2]
+										a1 = mem64[stack + frame.vd]
+										r0 = f64_div(a0, a1)
+										a2 = h
+										a2 <<= 3
+										a3 = mem64[dst + abi0.EditMesh.verts_y]
+										mem64[a3 + a2] = r0
+
+										a3 = mem64[ws + BevelWs.relax_z]
+										a0 = mem64[a3 + a2]
+										a1 = mem64[stack + frame.vd]
+										r0 = f64_div(a0, a1)
+										a2 = h
+										a2 <<= 3
+										a3 = mem64[dst + abi0.EditMesh.verts_z]
+										mem64[a3 + a2] = r0
+									end
+								end
+								h += 1
+							end
+
+							t0 = mem64[stack + frame.pass_i]
+							t0 += 1
+							mem64[stack + frame.pass_i] = t0
 						end
 
-						t0 = mem64[stack + frame.pass_i]
-						t0 += 1
-						mem64[stack + frame.pass_i] = t0
-					end
-				end
-
-				// 3b. Verify every inset original-face triangle preserves positive outward orientation & non-zero area
-				// (catches acute/equilateral corner folds so bevel's 0.5*w retry loop shrinks w cleanly)
-				t0 = mem64[stack + frame.err]
-				if t0 == 0 then
-					h = 0
-					k = mem32[src + abi0.EditMesh.tri_count]
-					while h <u k do
-						t1 = h
-						t1 <<= 1
-						t1 += h
-						t1 <<= 2
-						a4 = mem64[ws + BevelWs.he_out_v]
-						a0 = mem32[a4 + t1]
-						mem64[stack + frame.va] = a0
-						t1 += 4
-						a0 = mem32[a4 + t1]
-						mem64[stack + frame.vb] = a0
-						t1 += 4
-						a0 = mem32[a4 + t1]
-						mem64[stack + frame.vc] = a0
-
-						// Load p0 -> frame.pv, p1 -> frame.pu, p2 -> frame.bis
-						a2 = mem64[stack + frame.va]
-						a2 <<= 3
-						addr_stack @a3, frame.pv
-						a0 = mem64[dst + abi0.EditMesh.verts_x]
-						a1 = mem64[a0 + a2]
-						mem64[a3 + fm.Vec3f64.x] = a1
-						a0 = mem64[dst + abi0.EditMesh.verts_y]
-						a1 = mem64[a0 + a2]
-						mem64[a3 + fm.Vec3f64.y] = a1
-						a0 = mem64[dst + abi0.EditMesh.verts_z]
-						a1 = mem64[a0 + a2]
-						mem64[a3 + fm.Vec3f64.z] = a1
-
-						a2 = mem64[stack + frame.vb]
-						a2 <<= 3
-						addr_stack @a3, frame.pu
-						a0 = mem64[dst + abi0.EditMesh.verts_x]
-						a1 = mem64[a0 + a2]
-						mem64[a3 + fm.Vec3f64.x] = a1
-						a0 = mem64[dst + abi0.EditMesh.verts_y]
-						a1 = mem64[a0 + a2]
-						mem64[a3 + fm.Vec3f64.y] = a1
-						a0 = mem64[dst + abi0.EditMesh.verts_z]
-						a1 = mem64[a0 + a2]
-						mem64[a3 + fm.Vec3f64.z] = a1
-
-						a2 = mem64[stack + frame.vc]
-						a2 <<= 3
-						addr_stack @a3, frame.bis
-						a0 = mem64[dst + abi0.EditMesh.verts_x]
-						a1 = mem64[a0 + a2]
-						mem64[a3 + fm.Vec3f64.x] = a1
-						a0 = mem64[dst + abi0.EditMesh.verts_y]
-						a1 = mem64[a0 + a2]
-						mem64[a3 + fm.Vec3f64.y] = a1
-						a0 = mem64[dst + abi0.EditMesh.verts_z]
-						a1 = mem64[a0 + a2]
-						mem64[a3 + fm.Vec3f64.z] = a1
-
-						// new_n = cross(p1 - p0, p2 - p0) -> frame.delta
-						addr_stack @a0, frame.t_s
-						addr_stack @a1, frame.pu
-						addr_stack @a2, frame.pv
-						invoke fm.vec3_sub
-
-						addr_stack @a0, frame.t_e
-						addr_stack @a1, frame.bis
-						addr_stack @a2, frame.pv
-						invoke fm.vec3_sub
-
-						addr_stack @a0, frame.t_s
-						addr_stack @a1, frame.t_e
-						addr_stack @a2, frame.delta
-						invoke fm.vec3_cross
-
-						// Load orig_face_n = fn[h] (unit normal) -> frame.n0
-						a2 = h
-						a2 <<= 3
-						addr_stack @a3, frame.n0
-						a0 = mem64[ws + BevelWs.tb + TopoBuf.fn_x]
-						a1 = mem64[a0 + a2]
-						mem64[a3 + fm.Vec3f64.x] = a1
-						a0 = mem64[ws + BevelWs.tb + TopoBuf.fn_y]
-						a1 = mem64[a0 + a2]
-						mem64[a3 + fm.Vec3f64.y] = a1
-						a0 = mem64[ws + BevelWs.tb + TopoBuf.fn_z]
-						a1 = mem64[a0 + a2]
-						mem64[a3 + fm.Vec3f64.z] = a1
-
-						// Require dot(new_n, orig_face_n) > 1e-18 AND area2 = dot(new_n, new_n) > 1e-24
-						addr_stack @a0, frame.delta
-						addr_stack @a1, frame.n0
-						invoke fm.vec3_dot
-						a0 := r0
-						movi @a1, F64_1E_18
-						r0 = f64_cmp_lt(a1, a0)
-						if r0 == 0 then
-							t0 = abi0.REGI_ERR_INVAL
-							mem64[stack + frame.err] = t0
-							break
+						// 3b. Re-verify every inset original-face triangle after relaxation
+						a0 = src
+						a1 = ws
+						a2 = dst
+						invoke _bevel_check_orient
+						if r0 ~= 0 then
+							mem64[stack + frame.err] = r0
 						end
-
-						addr_stack @a0, frame.delta
-						addr_stack @a1, frame.delta
-						invoke fm.vec3_dot
-						a0 := r0
-						movi @a1, F64_1E_24
-						r0 = f64_cmp_lt(a1, a0)
-						if r0 == 0 then
-							t0 = abi0.REGI_ERR_INVAL
-							mem64[stack + frame.err] = t0
-							break
-						end
-
-						h += 1
 					end
 				end
 
@@ -5373,7 +5412,7 @@ bevel:
 										mem64[stack + frame.res] = t0
 										t0 = 0
 										mem64[stack + frame.retry] = t0
-										while t0 <u 6 do
+										while t0 <u 8 do
 											a0 = src
 											a1 = ws
 											a2 = mem64[stack + frame.w]
@@ -5411,7 +5450,7 @@ bevel:
 											end
 
 											t0 = mem64[stack + frame.retry]
-											if t0 <u 5 then
+											if t0 <u 7 then
 												a0 = mem64[stack + frame.w]
 												movi @a1, fm.F64_HALF
 												r0 = f64_mul(a0, a1)
