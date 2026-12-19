@@ -6016,15 +6016,15 @@ contract _hydro_cb_259
 					// @hydro-local cli_run_tex_batch _c1 *u8 asset_cli.hydro 1331 1 0 0 8 6
 					// @hydro-local cli_run_tex_batch fmt u16 asset_cli.hydro 1334 0 0 72 2 2
 					// @hydro-local cli_run_tex_batch cs u8 asset_cli.hydro 1335 1 4 0 1 6
-					// @hydro-local cli_run_tex_batch mip_mode u8 asset_cli.hydro 1336 1 0 0 1 6
-					// @hydro-local cli_run_tex_batch comp_mode u8 asset_cli.hydro 1337 1 1 0 1 6
-					// @hydro-local cli_run_tex_batch _c2 *u8 asset_cli.hydro 1340 0 0 80 8 2
-					// @hydro-local cli_run_tex_batch _pf bool asset_cli.hydro 1342 0 0 88 1 2
-					// @hydro-local cli_run_tex_batch _c3 *u8 asset_cli.hydro 1345 0 0 96 8 2
-					// @hydro-local cli_run_tex_batch _c4 *u8 asset_cli.hydro 1351 0 0 104 8 2
-					// @hydro-local cli_run_tex_batch _c5 *u8 asset_cli.hydro 1359 1 2 0 8 6
-					// @hydro-local cli_run_tex_batch jrc i64 asset_cli.hydro 1366 0 0 112 8 2
-					// @hydro-local cli_run_tex_batch _fb i64 asset_cli.hydro 1372 0 0 120 8 2
+					// @hydro-local cli_run_tex_batch mip_mode u8 asset_cli.hydro 1336 1 1 0 1 6
+					// @hydro-local cli_run_tex_batch comp_mode u8 asset_cli.hydro 1337 0 0 80 1 2
+					// @hydro-local cli_run_tex_batch bad_tok bool asset_cli.hydro 1338 1 0 0 1 6
+					// @hydro-local cli_run_tex_batch _c2 *u8 asset_cli.hydro 1344 0 0 88 8 2
+					// @hydro-local cli_run_tex_batch _c3 *u8 asset_cli.hydro 1353 0 0 96 8 2
+					// @hydro-local cli_run_tex_batch _c4 *u8 asset_cli.hydro 1365 0 0 104 8 2
+					// @hydro-local cli_run_tex_batch _c5 *u8 asset_cli.hydro 1379 1 2 0 8 6
+					// @hydro-local cli_run_tex_batch jrc i64 asset_cli.hydro 1392 0 0 112 8 2
+					// @hydro-local cli_run_tex_batch _fb i64 asset_cli.hydro 1398 0 0 120 8 2
 					// @loc asset_cli.hydro:1273
 					align 4
 					cli_run_tex_batch:
@@ -6033,7 +6033,7 @@ contract _hydro_cb_259
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l10: u64, l12: u64, l22: u64, l26: u64, l27: u64, l28: u64, l29: u64, l31: u64, l32: u64, l7: u8[1024], l8: u8[1024], l9: u8[32], l15: u8[48], l16: u8[48]), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l10: u64, l12: u64, l22: u64, l25: u64, l27: u64, l28: u64, l29: u64, l31: u64, l32: u64, l7: u8[1024], l8: u8[1024], l9: u8[32], l15: u8[48], l16: u8[48]), outargs 48, align 16
 								r_s1 := a0
 								r_s0 := a1
 								// @loc asset_cli.hydro:1274
@@ -6333,10 +6333,13 @@ contract _hydro_cb_259
 								// @loc asset_cli.hydro:1335
 								r_s4 = 255
 								// @loc asset_cli.hydro:1336
-								r_s0 = 255
+								r_s1 = 255
 								// @loc asset_cli.hydro:1337
-								r_s1 = 0
-								// @loc asset_cli.hydro:1339
+								t0 = 0
+								mem64[stack + frame.l25] = t0
+								// @loc asset_cli.hydro:1338
+								r_s0 = 0
+								// @loc asset_cli.hydro:1340
 								if r_s2 <u 3 then
 									goto .L167
 								end
@@ -6345,338 +6348,414 @@ contract _hydro_cb_259
 								if t0 <=u 0 then
 									goto .L167
 								end
-								addr_stack @t0, frame.l16
-								t0 = mem64[t0 + 16]
-								if t0 >=u 32 then
-									goto .L167
-								end
-								// @loc asset_cli.hydro:1340
-								addr_stack @t0, frame.l9
-								mem64[stack + frame.e0] = t0
-								t0 = 0
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 = mem64[stack + frame.l3]
-								mem64[stack + frame.e1] = t0
-								addr_stack @t0, frame.l15
-								t0 = mem64[t0 + 16]
-								mem64[stack + frame.e2] = t0
-								t0 = mem64[stack + frame.e1]
-								t1 = mem64[stack + frame.e2]
-								t0 += t1
-								mem64[stack + frame.e1] = t0
-								addr_stack @t0, frame.l16
-								t0 = mem64[t0 + 16]
-								a2 := t0
-								a0 = mem64[stack + frame.e0]
-								a1 = mem64[stack + frame.e1]
-								invoke smem.copy
-								t0 := r0
-								mem64[stack + frame.l26] = t0
 								// @loc asset_cli.hydro:1341
-								addr_stack @t0, frame.l9
-								mem64[stack + frame.e0] = t0
 								addr_stack @t0, frame.l16
 								t0 = mem64[t0 + 16]
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t1 := t0
-								t0 = 0
-								mem8[t1] = t0
-								// @loc asset_cli.hydro:1342
-								addr_stack @t0, frame.l9
-								mem64[stack + frame.e0] = t0
-								t0 = 0
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								a0 := t0
-								addr_stack @t0, frame.l22
-								a1 := t0
-								invoke _parse_fmt_tok
-								t0 := r0
-								mem64[stack + frame.l27] = t0
-								.L167:
-								// @loc asset_cli.hydro:1344
-								if r_s2 <u 4 then
-									goto .L168
-								end
-								addr_stack @t0, frame.l16
-								t0 = mem64[t0 + 24]
-								if t0 <=u 0 then
-									goto .L168
-								end
-								addr_stack @t0, frame.l16
-								t0 = mem64[t0 + 24]
 								if t0 >=u 32 then
-									goto .L168
-								end
-								// @loc asset_cli.hydro:1345
-								addr_stack @t0, frame.l9
-								mem64[stack + frame.e0] = t0
-								t0 = 0
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 = mem64[stack + frame.l3]
-								mem64[stack + frame.e1] = t0
-								addr_stack @t0, frame.l15
-								t0 = mem64[t0 + 24]
-								mem64[stack + frame.e2] = t0
-								t0 = mem64[stack + frame.e1]
-								t1 = mem64[stack + frame.e2]
-								t0 += t1
-								mem64[stack + frame.e1] = t0
-								addr_stack @t0, frame.l16
-								t0 = mem64[t0 + 24]
-								a2 := t0
-								a0 = mem64[stack + frame.e0]
-								a1 = mem64[stack + frame.e1]
-								invoke smem.copy
-								t0 := r0
-								mem64[stack + frame.l28] = t0
-								// @loc asset_cli.hydro:1346
-								addr_stack @t0, frame.l9
-								mem64[stack + frame.e0] = t0
-								addr_stack @t0, frame.l16
-								t0 = mem64[t0 + 24]
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t1 := t0
-								t0 = 0
-								mem8[t1] = t0
-								// @loc asset_cli.hydro:1347
-								addr_stack @t0, frame.l9
-								mem64[stack + frame.e0] = t0
-								t0 = 0
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								a0 := t0
-								addr @t0, _hstr_5665
-								a1 := t0
-								invoke _cstr_eq
-								t0 := r0
-								if t0 ~= 0 then
-									r_s4 = 1
+									// @loc asset_cli.hydro:1342
+									r_s0 = 1
 								else
-									// @loc asset_cli.hydro:1348
+									// @loc asset_cli.hydro:1344
+									addr_stack @t0, frame.l9
+									mem64[stack + frame.e0] = t0
+									t0 = 0
+									t1 = mem64[stack + frame.e0]
+									t0 += t1
+									mem64[stack + frame.e0] = t0
+									t0 = mem64[stack + frame.l3]
+									mem64[stack + frame.e1] = t0
+									addr_stack @t0, frame.l15
+									t0 = mem64[t0 + 16]
+									mem64[stack + frame.e2] = t0
+									t0 = mem64[stack + frame.e1]
+									t1 = mem64[stack + frame.e2]
+									t0 += t1
+									mem64[stack + frame.e1] = t0
+									addr_stack @t0, frame.l16
+									t0 = mem64[t0 + 16]
+									a2 := t0
+									a0 = mem64[stack + frame.e0]
+									a1 = mem64[stack + frame.e1]
+									invoke smem.copy
+									t0 := r0
+									mem64[stack + frame.l27] = t0
+									// @loc asset_cli.hydro:1345
+									addr_stack @t0, frame.l9
+									mem64[stack + frame.e0] = t0
+									addr_stack @t0, frame.l16
+									t0 = mem64[t0 + 16]
+									t1 = mem64[stack + frame.e0]
+									t0 += t1
+									t1 := t0
+									t0 = 0
+									mem8[t1] = t0
+									// @loc asset_cli.hydro:1346
 									addr_stack @t0, frame.l9
 									mem64[stack + frame.e0] = t0
 									t0 = 0
 									t1 = mem64[stack + frame.e0]
 									t0 += t1
 									a0 := t0
-									addr @t0, _hstr_5681
+									addr_stack @t0, frame.l22
 									a1 := t0
-									invoke _cstr_eq
+									invoke _parse_fmt_tok
 									t0 := r0
 									if t0 ~= 0 then
-										r_s4 = 0
+										goto .L168
 									end
+									r_s0 = 1
+									.L168:
 								end
-								.L168:
-								// @loc asset_cli.hydro:1350
-								if r_s2 <u 5 then
+								.L167:
+								// @loc asset_cli.hydro:1349
+								if r_s0 ~= 0 then
+									goto .L169
+								end
+								if r_s2 <u 4 then
 									goto .L169
 								end
 								addr_stack @t0, frame.l16
-								t0 = mem64[t0 + 32]
+								t0 = mem64[t0 + 24]
 								if t0 <=u 0 then
 									goto .L169
 								end
+								// @loc asset_cli.hydro:1350
 								addr_stack @t0, frame.l16
-								t0 = mem64[t0 + 32]
+								t0 = mem64[t0 + 24]
 								if t0 >=u 32 then
-									goto .L169
-								end
-								// @loc asset_cli.hydro:1351
-								addr_stack @t0, frame.l9
-								mem64[stack + frame.e0] = t0
-								t0 = 0
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 = mem64[stack + frame.l3]
-								mem64[stack + frame.e1] = t0
-								addr_stack @t0, frame.l15
-								t0 = mem64[t0 + 32]
-								mem64[stack + frame.e2] = t0
-								t0 = mem64[stack + frame.e1]
-								t1 = mem64[stack + frame.e2]
-								t0 += t1
-								mem64[stack + frame.e1] = t0
-								addr_stack @t0, frame.l16
-								t0 = mem64[t0 + 32]
-								a2 := t0
-								a0 = mem64[stack + frame.e0]
-								a1 = mem64[stack + frame.e1]
-								invoke smem.copy
-								t0 := r0
-								mem64[stack + frame.l29] = t0
-								// @loc asset_cli.hydro:1352
-								addr_stack @t0, frame.l9
-								mem64[stack + frame.e0] = t0
-								addr_stack @t0, frame.l16
-								t0 = mem64[t0 + 32]
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t1 := t0
-								t0 = 0
-								mem8[t1] = t0
-								// @loc asset_cli.hydro:1353
-								addr_stack @t0, frame.l9
-								mem64[stack + frame.e0] = t0
-								t0 = 0
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								a0 := t0
-								addr @t0, _hstr_5743
-								a1 := t0
-								invoke _cstr_eq
-								t0 := r0
-								if t0 ~= 0 then
-									r_s0 = 0
+									// @loc asset_cli.hydro:1351
+									r_s0 = 1
 								else
+									// @loc asset_cli.hydro:1353
+									addr_stack @t0, frame.l9
+									mem64[stack + frame.e0] = t0
+									t0 = 0
+									t1 = mem64[stack + frame.e0]
+									t0 += t1
+									mem64[stack + frame.e0] = t0
+									t0 = mem64[stack + frame.l3]
+									mem64[stack + frame.e1] = t0
+									addr_stack @t0, frame.l15
+									t0 = mem64[t0 + 24]
+									mem64[stack + frame.e2] = t0
+									t0 = mem64[stack + frame.e1]
+									t1 = mem64[stack + frame.e2]
+									t0 += t1
+									mem64[stack + frame.e1] = t0
+									addr_stack @t0, frame.l16
+									t0 = mem64[t0 + 24]
+									a2 := t0
+									a0 = mem64[stack + frame.e0]
+									a1 = mem64[stack + frame.e1]
+									invoke smem.copy
+									t0 := r0
+									mem64[stack + frame.l28] = t0
 									// @loc asset_cli.hydro:1354
 									addr_stack @t0, frame.l9
 									mem64[stack + frame.e0] = t0
+									addr_stack @t0, frame.l16
+									t0 = mem64[t0 + 24]
+									t1 = mem64[stack + frame.e0]
+									t0 += t1
+									t1 := t0
+									t0 = 0
+									mem8[t1] = t0
+									// @loc asset_cli.hydro:1355
+									addr_stack @t0, frame.l9
+									mem64[stack + frame.e0] = t0
 									t0 = 0
 									t1 = mem64[stack + frame.e0]
 									t0 += t1
 									a0 := t0
-									addr @t0, _hstr_5759
+									addr @t0, _hstr_5685
 									a1 := t0
 									invoke _cstr_eq
 									t0 := r0
 									if t0 ~= 0 then
-										r_s0 = 1
+										r_s4 = 255
 									else
-										// @loc asset_cli.hydro:1355
+										// @loc asset_cli.hydro:1356
 										addr_stack @t0, frame.l9
 										mem64[stack + frame.e0] = t0
 										t0 = 0
 										t1 = mem64[stack + frame.e0]
 										t0 += t1
 										a0 := t0
-										addr @t0, _hstr_5775
+										addr @t0, _hstr_5700
 										a1 := t0
 										invoke _cstr_eq
 										t0 := r0
 										if t0 ~= 0 then
-											r_s0 = 2
+											r_s4 = 1
 										else
-											// @loc asset_cli.hydro:1356
+											// @loc asset_cli.hydro:1357
 											addr_stack @t0, frame.l9
 											mem64[stack + frame.e0] = t0
 											t0 = 0
 											t1 = mem64[stack + frame.e0]
 											t0 += t1
 											a0 := t0
-											addr @t0, _hstr_5791
+											addr @t0, _hstr_5716
 											a1 := t0
 											invoke _cstr_eq
 											t0 := r0
 											if t0 ~= 0 then
-												r_s0 = 3
+												r_s4 = 0
+											else
+												// @loc asset_cli.hydro:1358
+												r_s0 = 1
 											end
 										end
 									end
 								end
 								.L169:
-								// @loc asset_cli.hydro:1358
-								if r_s2 <u 6 then
+								// @loc asset_cli.hydro:1361
+								if r_s0 ~= 0 then
+									goto .L170
+								end
+								if r_s2 <u 5 then
 									goto .L170
 								end
 								addr_stack @t0, frame.l16
-								t0 = mem64[t0 + 40]
+								t0 = mem64[t0 + 32]
 								if t0 <=u 0 then
 									goto .L170
 								end
+								// @loc asset_cli.hydro:1362
 								addr_stack @t0, frame.l16
-								t0 = mem64[t0 + 40]
+								t0 = mem64[t0 + 32]
 								if t0 >=u 32 then
-									goto .L170
-								end
-								// @loc asset_cli.hydro:1359
-								addr_stack @t0, frame.l9
-								mem64[stack + frame.e0] = t0
-								t0 = 0
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 = mem64[stack + frame.l3]
-								mem64[stack + frame.e1] = t0
-								addr_stack @t0, frame.l15
-								t0 = mem64[t0 + 40]
-								mem64[stack + frame.e2] = t0
-								t0 = mem64[stack + frame.e1]
-								t1 = mem64[stack + frame.e2]
-								t0 += t1
-								mem64[stack + frame.e1] = t0
-								addr_stack @t0, frame.l16
-								t0 = mem64[t0 + 40]
-								a2 := t0
-								a0 = mem64[stack + frame.e0]
-								a1 = mem64[stack + frame.e1]
-								invoke smem.copy
-								t0 := r0
-								r_s2 := t0
-								// @loc asset_cli.hydro:1360
-								addr_stack @t0, frame.l9
-								mem64[stack + frame.e0] = t0
-								addr_stack @t0, frame.l16
-								t0 = mem64[t0 + 40]
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t1 := t0
-								t0 = 0
-								mem8[t1] = t0
-								// @loc asset_cli.hydro:1361
-								addr_stack @t0, frame.l9
-								mem64[stack + frame.e0] = t0
-								t0 = 0
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								a0 := t0
-								addr @t0, _hstr_5853
-								a1 := t0
-								invoke _cstr_eq
-								t0 := r0
-								if t0 ~= 0 then
-									r_s1 = 1
+									// @loc asset_cli.hydro:1363
+									r_s0 = 1
 								else
-									// @loc asset_cli.hydro:1362
+									// @loc asset_cli.hydro:1365
+									addr_stack @t0, frame.l9
+									mem64[stack + frame.e0] = t0
+									t0 = 0
+									t1 = mem64[stack + frame.e0]
+									t0 += t1
+									mem64[stack + frame.e0] = t0
+									t0 = mem64[stack + frame.l3]
+									mem64[stack + frame.e1] = t0
+									addr_stack @t0, frame.l15
+									t0 = mem64[t0 + 32]
+									mem64[stack + frame.e2] = t0
+									t0 = mem64[stack + frame.e1]
+									t1 = mem64[stack + frame.e2]
+									t0 += t1
+									mem64[stack + frame.e1] = t0
+									addr_stack @t0, frame.l16
+									t0 = mem64[t0 + 32]
+									a2 := t0
+									a0 = mem64[stack + frame.e0]
+									a1 = mem64[stack + frame.e1]
+									invoke smem.copy
+									t0 := r0
+									mem64[stack + frame.l29] = t0
+									// @loc asset_cli.hydro:1366
+									addr_stack @t0, frame.l9
+									mem64[stack + frame.e0] = t0
+									addr_stack @t0, frame.l16
+									t0 = mem64[t0 + 32]
+									t1 = mem64[stack + frame.e0]
+									t0 += t1
+									t1 := t0
+									t0 = 0
+									mem8[t1] = t0
+									// @loc asset_cli.hydro:1367
 									addr_stack @t0, frame.l9
 									mem64[stack + frame.e0] = t0
 									t0 = 0
 									t1 = mem64[stack + frame.e0]
 									t0 += t1
 									a0 := t0
-									addr @t0, _hstr_5868
+									addr @t0, _hstr_5790
 									a1 := t0
 									invoke _cstr_eq
 									t0 := r0
 									if t0 ~= 0 then
-										r_s1 = 2
+										r_s1 = 255
 									else
-										// @loc asset_cli.hydro:1363
+										// @loc asset_cli.hydro:1368
 										addr_stack @t0, frame.l9
 										mem64[stack + frame.e0] = t0
 										t0 = 0
 										t1 = mem64[stack + frame.e0]
 										t0 += t1
 										a0 := t0
-										addr @t0, _hstr_5883
+										addr @t0, _hstr_5805
 										a1 := t0
 										invoke _cstr_eq
 										t0 := r0
 										if t0 ~= 0 then
-											r_s1 = 3
+											r_s1 = 0
+										else
+											// @loc asset_cli.hydro:1369
+											addr_stack @t0, frame.l9
+											mem64[stack + frame.e0] = t0
+											t0 = 0
+											t1 = mem64[stack + frame.e0]
+											t0 += t1
+											a0 := t0
+											addr @t0, _hstr_5821
+											a1 := t0
+											invoke _cstr_eq
+											t0 := r0
+											if t0 ~= 0 then
+												r_s1 = 1
+											else
+												// @loc asset_cli.hydro:1370
+												addr_stack @t0, frame.l9
+												mem64[stack + frame.e0] = t0
+												t0 = 0
+												t1 = mem64[stack + frame.e0]
+												t0 += t1
+												a0 := t0
+												addr @t0, _hstr_5837
+												a1 := t0
+												invoke _cstr_eq
+												t0 := r0
+												if t0 ~= 0 then
+													r_s1 = 2
+												else
+													// @loc asset_cli.hydro:1371
+													addr_stack @t0, frame.l9
+													mem64[stack + frame.e0] = t0
+													t0 = 0
+													t1 = mem64[stack + frame.e0]
+													t0 += t1
+													a0 := t0
+													addr @t0, _hstr_5853
+													a1 := t0
+													invoke _cstr_eq
+													t0 := r0
+													if t0 ~= 0 then
+														r_s1 = 3
+													else
+														// @loc asset_cli.hydro:1372
+														r_s0 = 1
+													end
+												end
+											end
 										end
 									end
 								end
 								.L170:
-								// @loc asset_cli.hydro:1366
+								// @loc asset_cli.hydro:1375
+								if r_s0 ~= 0 then
+									goto .L171
+								end
+								if r_s2 <u 6 then
+									goto .L171
+								end
+								addr_stack @t0, frame.l16
+								t0 = mem64[t0 + 40]
+								if t0 <=u 0 then
+									goto .L171
+								end
+								// @loc asset_cli.hydro:1376
+								addr_stack @t0, frame.l16
+								t0 = mem64[t0 + 40]
+								if t0 >=u 32 then
+									// @loc asset_cli.hydro:1377
+									r_s0 = 1
+								else
+									// @loc asset_cli.hydro:1379
+									addr_stack @t0, frame.l9
+									mem64[stack + frame.e0] = t0
+									t0 = 0
+									t1 = mem64[stack + frame.e0]
+									t0 += t1
+									mem64[stack + frame.e0] = t0
+									t0 = mem64[stack + frame.l3]
+									mem64[stack + frame.e1] = t0
+									addr_stack @t0, frame.l15
+									t0 = mem64[t0 + 40]
+									mem64[stack + frame.e2] = t0
+									t0 = mem64[stack + frame.e1]
+									t1 = mem64[stack + frame.e2]
+									t0 += t1
+									mem64[stack + frame.e1] = t0
+									addr_stack @t0, frame.l16
+									t0 = mem64[t0 + 40]
+									a2 := t0
+									a0 = mem64[stack + frame.e0]
+									a1 = mem64[stack + frame.e1]
+									invoke smem.copy
+									t0 := r0
+									r_s2 := t0
+									// @loc asset_cli.hydro:1380
+									addr_stack @t0, frame.l9
+									mem64[stack + frame.e0] = t0
+									addr_stack @t0, frame.l16
+									t0 = mem64[t0 + 40]
+									t1 = mem64[stack + frame.e0]
+									t0 += t1
+									t1 := t0
+									t0 = 0
+									mem8[t1] = t0
+									// @loc asset_cli.hydro:1381
+									addr_stack @t0, frame.l9
+									mem64[stack + frame.e0] = t0
+									t0 = 0
+									t1 = mem64[stack + frame.e0]
+									t0 += t1
+									a0 := t0
+									addr @t0, _hstr_5927
+									a1 := t0
+									invoke _cstr_eq
+									t0 := r0
+									if t0 ~= 0 then
+										t0 = 1
+										mem64[stack + frame.l25] = t0
+									else
+										// @loc asset_cli.hydro:1382
+										addr_stack @t0, frame.l9
+										mem64[stack + frame.e0] = t0
+										t0 = 0
+										t1 = mem64[stack + frame.e0]
+										t0 += t1
+										a0 := t0
+										addr @t0, _hstr_5942
+										a1 := t0
+										invoke _cstr_eq
+										t0 := r0
+										if t0 ~= 0 then
+											t0 = 2
+											mem64[stack + frame.l25] = t0
+										else
+											// @loc asset_cli.hydro:1383
+											addr_stack @t0, frame.l9
+											mem64[stack + frame.e0] = t0
+											t0 = 0
+											t1 = mem64[stack + frame.e0]
+											t0 += t1
+											a0 := t0
+											addr @t0, _hstr_5957
+											a1 := t0
+											invoke _cstr_eq
+											t0 := r0
+											if t0 ~= 0 then
+												t0 = 3
+												mem64[stack + frame.l25] = t0
+											else
+												// @loc asset_cli.hydro:1384
+												r_s0 = 1
+											end
+										end
+									end
+								end
+								.L171:
+								// @loc asset_cli.hydro:1387
+								if r_s0 ~= 0 then
+									// @loc asset_cli.hydro:1388
+									t0 = mem64[stack + frame.l10]
+									t0 += 1
+									mem64[stack + frame.l10] = t0
+									// @loc asset_cli.hydro:1389
+									goto .L155
+								end
+								// @loc asset_cli.hydro:1392
 								addr_stack @t0, frame.l7
 								mem64[stack + frame.e0] = t0
 								t0 = 0
@@ -6691,7 +6770,7 @@ contract _hydro_cb_259
 								a1 := t0
 								a2 = mem16[stack + frame.l22]
 								a3 := r_s4
-								t0 := r_s0
+								t0 := r_s1
 								if_abi win64_x64
 									mov [rsp + 32], @t0
 								elseif_arch x86_64
@@ -6699,7 +6778,7 @@ contract _hydro_cb_259
 								elseif_arch aarch64
 									mov x4, @t0
 								end
-								t0 := r_s1
+								t0 = mem64[stack + frame.l25]
 								if_abi win64_x64
 									mov [rsp + 40], @t0
 								elseif_arch x86_64
@@ -6710,45 +6789,45 @@ contract _hydro_cb_259
 								invoke convert_image_to_tex
 								t0 := r0
 								mem64[stack + frame.l31] = t0
-								// @loc asset_cli.hydro:1367
+								// @loc asset_cli.hydro:1393
 								if t0 ~= 0 then
-									// @loc asset_cli.hydro:1368
+									// @loc asset_cli.hydro:1394
 									t0 = mem64[stack + frame.l10]
 									t0 += 1
 									mem64[stack + frame.l10] = t0
 								end
 								goto .L155
 								.L156:
-								// @loc asset_cli.hydro:1372
+								// @loc asset_cli.hydro:1398
 								a0 = mem64[stack + frame.l3]
 								a1 = mem64[stack + frame.l5]
 								invoke vm.free
 								t0 := r0
 								mem64[stack + frame.l32] = t0
-								// @loc asset_cli.hydro:1373
+								// @loc asset_cli.hydro:1399
 								t0 = mem64[stack + frame.l10]
 								if t0 ~= 0 then
-									// @loc asset_cli.hydro:1374
+									// @loc asset_cli.hydro:1400
 									movi @t0, 18446744073709551610
 									r0 := t0
 									goto .L152
 								end
-								// @loc asset_cli.hydro:1376
+								// @loc asset_cli.hydro:1402
 								r0 = 0
 								.L152:
 							end
 							ret
 						end
 
-					// @hydro-local cli_run_pack argc u64 asset_cli.hydro 1380 1 3 0 8 7
-					// @hydro-local cli_run_pack argv const*u64 asset_cli.hydro 1380 1 4 0 8 7
-					// @hydro-local cli_run_pack manifest_path const*u8 asset_cli.hydro 1384 0 0 0 8 2
-					// @hydro-local cli_run_pack out_path const*u8 asset_cli.hydro 1385 0 0 8 8 2
-					// @hydro-local cli_run_pack default_comp u8 asset_cli.hydro 1386 0 0 16 1 2
-					// @hydro-local cli_run_pack i u64 asset_cli.hydro 1388 1 0 0 8 6
-					// @hydro-local cli_run_pack arg const*u8 asset_cli.hydro 1390 1 1 0 8 6
-					// @hydro-local cli_run_pack v const*u8 asset_cli.hydro 1397 1 2 0 8 6
-					// @loc asset_cli.hydro:1380
+					// @hydro-local cli_run_pack argc u64 asset_cli.hydro 1406 1 3 0 8 7
+					// @hydro-local cli_run_pack argv const*u64 asset_cli.hydro 1406 1 4 0 8 7
+					// @hydro-local cli_run_pack manifest_path const*u8 asset_cli.hydro 1410 0 0 0 8 2
+					// @hydro-local cli_run_pack out_path const*u8 asset_cli.hydro 1411 0 0 8 8 2
+					// @hydro-local cli_run_pack default_comp u8 asset_cli.hydro 1412 0 0 16 1 2
+					// @hydro-local cli_run_pack i u64 asset_cli.hydro 1414 1 0 0 8 6
+					// @hydro-local cli_run_pack arg const*u8 asset_cli.hydro 1416 1 1 0 8 6
+					// @hydro-local cli_run_pack v const*u8 asset_cli.hydro 1423 1 2 0 8 6
+					// @loc asset_cli.hydro:1406
 					align 4
 					cli_run_pack:
 						do
@@ -6759,68 +6838,68 @@ contract _hydro_cb_259
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l4: u64), align 16
 								r_s3 := a0
 								r_s4 := a1
-								// @loc asset_cli.hydro:1381
+								// @loc asset_cli.hydro:1407
 								if r_s3 <u 3 then
-									goto .L173
+									goto .L174
 								end
 								if r_s4 ~= 0 then
-									goto .L172
+									goto .L173
 								end
-								.L173:
-								// @loc asset_cli.hydro:1382
+								.L174:
+								// @loc asset_cli.hydro:1408
 								movi @t0, 18446744073709551614
 								r0 := t0
-								goto .L171
-								.L172:
-								// @loc asset_cli.hydro:1384
+								goto .L172
+								.L173:
+								// @loc asset_cli.hydro:1410
 								t0 = 0
 								mem64[stack + frame.l2] = t0
-								// @loc asset_cli.hydro:1385
+								// @loc asset_cli.hydro:1411
 								t0 = 0
 								mem64[stack + frame.l3] = t0
-								// @loc asset_cli.hydro:1386
+								// @loc asset_cli.hydro:1412
 								t0 = 2
 								mem64[stack + frame.l4] = t0
-								// @loc asset_cli.hydro:1388
+								// @loc asset_cli.hydro:1414
 								r_s0 = 2
-								// @loc asset_cli.hydro:1389
-								.L174:
+								// @loc asset_cli.hydro:1415
+								.L175:
 								if r_s0 >=u r_s3 then
-									goto .L175
+									goto .L176
 								end
-								// @loc asset_cli.hydro:1390
+								// @loc asset_cli.hydro:1416
 								a0 := r_s4
 								a1 := r_s0
 								invoke _argv_at
 								t0 := r0
 								r_s1 := t0
-								// @loc asset_cli.hydro:1391
+								// @loc asset_cli.hydro:1417
 								a0 := r_s1
-								addr @t0, _hstr_5990
+								addr @t0, _hstr_6077
 								a1 := t0
 								invoke _cstr_eq
 								t0 := r0
 								if t0 ~= 0 then
-									goto .L177
+									goto .L178
 								end
 								a0 := r_s1
-								addr @t0, _hstr_5994
+								addr @t0, _hstr_6081
 								a1 := t0
 								invoke _cstr_eq
 								t0 := r0
 								if t0 == 0 then
-									goto .L176
+									goto .L177
 								end
-								.L177:
-								// @loc asset_cli.hydro:1392
+								.L178:
+								// @loc asset_cli.hydro:1418
 								t0 := r_s0
 								t0 += 1
 								if t0 >=u r_s3 then
 									movi @t0, 18446744073709551614
 									r0 := t0
-									goto .L171
+									goto .L172
 								end
-								// @loc asset_cli.hydro:1393
+								// @loc asset_cli.hydro:1419
 								a0 := r_s4
 								t0 := r_s0
 								t0 += 1
@@ -6828,28 +6907,28 @@ contract _hydro_cb_259
 								invoke _argv_at
 								t0 := r0
 								mem64[stack + frame.l3] = t0
-								// @loc asset_cli.hydro:1394
+								// @loc asset_cli.hydro:1420
 								t0 := r_s0
 								t0 += 2
 								r_s0 := t0
-								goto .L178
-								.L176:
-								// @loc asset_cli.hydro:1395
+								goto .L179
+								.L177:
+								// @loc asset_cli.hydro:1421
 								a0 := r_s1
-								addr @t0, _hstr_6024
+								addr @t0, _hstr_6111
 								a1 := t0
 								invoke _cstr_eq
 								t0 := r0
 								if t0 ~= 0 then
-									// @loc asset_cli.hydro:1396
+									// @loc asset_cli.hydro:1422
 									t0 := r_s0
 									t0 += 1
 									if t0 >=u r_s3 then
 										movi @t0, 18446744073709551614
 										r0 := t0
-										goto .L171
+										goto .L172
 									end
-									// @loc asset_cli.hydro:1397
+									// @loc asset_cli.hydro:1423
 									a0 := r_s4
 									t0 := r_s0
 									t0 += 1
@@ -6857,117 +6936,117 @@ contract _hydro_cb_259
 									invoke _argv_at
 									t0 := r0
 									r_s2 := t0
-									// @loc asset_cli.hydro:1398
+									// @loc asset_cli.hydro:1424
 									a0 := r_s2
-									addr @t0, _hstr_6048
+									addr @t0, _hstr_6135
 									a1 := t0
 									invoke _cstr_eq
 									t0 := r0
 									if t0 ~= 0 then
-										// @loc asset_cli.hydro:1399
+										// @loc asset_cli.hydro:1425
 										t0 = 0
 										mem64[stack + frame.l4] = t0
 									else
-										// @loc asset_cli.hydro:1400
+										// @loc asset_cli.hydro:1426
 										a0 := r_s2
-										addr @t0, _hstr_6058
+										addr @t0, _hstr_6145
 										a1 := t0
 										invoke _cstr_eq
 										t0 := r0
 										if t0 ~= 0 then
-											// @loc asset_cli.hydro:1401
+											// @loc asset_cli.hydro:1427
 											t0 = 1
 											mem64[stack + frame.l4] = t0
 										else
-											// @loc asset_cli.hydro:1402
+											// @loc asset_cli.hydro:1428
 											a0 := r_s2
-											addr @t0, _hstr_6068
+											addr @t0, _hstr_6155
 											a1 := t0
 											invoke _cstr_eq
 											t0 := r0
 											if t0 ~= 0 then
-												// @loc asset_cli.hydro:1403
+												// @loc asset_cli.hydro:1429
 												t0 = 2
 												mem64[stack + frame.l4] = t0
 											else
-												// @loc asset_cli.hydro:1405
+												// @loc asset_cli.hydro:1431
 												movi @t0, 18446744073709551614
 												r0 := t0
-												goto .L171
+												goto .L172
 											end
 										end
 									end
-									// @loc asset_cli.hydro:1407
+									// @loc asset_cli.hydro:1433
 									t0 := r_s0
 									t0 += 2
 									r_s0 := t0
 								else
-									// @loc asset_cli.hydro:1408
+									// @loc asset_cli.hydro:1434
 									t0 = mem64[stack + frame.l2]
 									if t0 ~= 0 then
-										goto .L179
+										goto .L180
 									end
 									if r_s1 == 0 then
-										goto .L179
+										goto .L180
 									end
 									t0 = mem8[r_s1]
 									if t0 == 45 then
-										goto .L179
+										goto .L180
 									end
-									// @loc asset_cli.hydro:1409
+									// @loc asset_cli.hydro:1435
 									t0 := r_s1
 									mem64[stack + frame.l2] = t0
-									// @loc asset_cli.hydro:1410
+									// @loc asset_cli.hydro:1436
 									t0 := r_s0
 									t0 += 1
 									r_s0 := t0
-									goto .L180
-									.L179:
-									// @loc asset_cli.hydro:1412
+									goto .L181
+									.L180:
+									// @loc asset_cli.hydro:1438
 									movi @t0, 18446744073709551614
 									r0 := t0
-									goto .L171
-									.L180:
+									goto .L172
+									.L181:
 								end
-								.L178:
-								goto .L174
-								.L175:
-								// @loc asset_cli.hydro:1416
+								.L179:
+								goto .L175
+								.L176:
+								// @loc asset_cli.hydro:1442
 								t0 = mem64[stack + frame.l2]
 								if t0 == 0 then
-									goto .L182
+									goto .L183
 								end
 								t0 = mem64[stack + frame.l3]
 								if t0 ~= 0 then
-									goto .L181
+									goto .L182
 								end
-								.L182:
-								// @loc asset_cli.hydro:1417
+								.L183:
+								// @loc asset_cli.hydro:1443
 								movi @t0, 18446744073709551614
 								r0 := t0
-								goto .L171
-								.L181:
-								// @loc asset_cli.hydro:1419
+								goto .L172
+								.L182:
+								// @loc asset_cli.hydro:1445
 								a0 = mem64[stack + frame.l2]
 								a1 = mem64[stack + frame.l3]
 								a2 = mem64[stack + frame.l4]
 								invoke pack_manifest_to_spk
-								.L171:
+								.L172:
 							end
 							ret
 						end
 
-					// @hydro-local cli_run_compress argc u64 asset_cli.hydro 1423 0 0 0 8 3
-					// @hydro-local cli_run_compress argv const*u64 asset_cli.hydro 1423 0 0 8 8 3
-					// @hydro-local cli_run_compress in_path const*u8 asset_cli.hydro 1427 0 0 16 8 2
-					// @hydro-local cli_run_compress out_path const*u8 asset_cli.hydro 1428 0 0 24 8 2
-					// @hydro-local cli_run_compress tier u32 asset_cli.hydro 1429 1 3 0 4 6
-					// @hydro-local cli_run_compress facade u32 asset_cli.hydro 1430 1 4 0 4 6
-					// @hydro-local cli_run_compress i u64 asset_cli.hydro 1432 1 0 0 8 6
-					// @hydro-local cli_run_compress arg const*u8 asset_cli.hydro 1434 1 1 0 8 6
-					// @hydro-local cli_run_compress v const*u8 asset_cli.hydro 1441 1 2 0 8 6
-					// @hydro-local cli_run_compress v const*u8 asset_cli.hydro 1458 1 2 0 8 6
-					// @loc asset_cli.hydro:1423
+					// @hydro-local cli_run_compress argc u64 asset_cli.hydro 1449 0 0 0 8 3
+					// @hydro-local cli_run_compress argv const*u64 asset_cli.hydro 1449 0 0 8 8 3
+					// @hydro-local cli_run_compress in_path const*u8 asset_cli.hydro 1453 0 0 16 8 2
+					// @hydro-local cli_run_compress out_path const*u8 asset_cli.hydro 1454 0 0 24 8 2
+					// @hydro-local cli_run_compress tier u32 asset_cli.hydro 1455 1 3 0 4 6
+					// @hydro-local cli_run_compress facade u32 asset_cli.hydro 1456 1 4 0 4 6
+					// @hydro-local cli_run_compress i u64 asset_cli.hydro 1458 1 0 0 8 6
+					// @hydro-local cli_run_compress arg const*u8 asset_cli.hydro 1460 1 1 0 8 6
+					// @hydro-local cli_run_compress v const*u8 asset_cli.hydro 1467 1 2 0 8 6
+					// @hydro-local cli_run_compress v const*u8 asset_cli.hydro 1484 1 2 0 8 6
+					// @loc asset_cli.hydro:1449
 					align 4
 					cli_run_compress:
 						do
@@ -6978,73 +7057,73 @@ contract _hydro_cb_259
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u64, l3: u64), align 16
 								mem64[stack + frame.l0] = a0
 								mem64[stack + frame.l1] = a1
-								// @loc asset_cli.hydro:1424
+								// @loc asset_cli.hydro:1450
 								t0 = mem64[stack + frame.l0]
 								if t0 <u 3 then
-									goto .L185
+									goto .L186
 								end
 								t0 = mem64[stack + frame.l1]
 								if t0 ~= 0 then
-									goto .L184
+									goto .L185
 								end
-								.L185:
-								// @loc asset_cli.hydro:1425
+								.L186:
+								// @loc asset_cli.hydro:1451
 								movi @t0, 18446744073709551614
 								r0 := t0
-								goto .L183
-								.L184:
-								// @loc asset_cli.hydro:1427
+								goto .L184
+								.L185:
+								// @loc asset_cli.hydro:1453
 								t0 = 0
 								mem64[stack + frame.l2] = t0
-								// @loc asset_cli.hydro:1428
+								// @loc asset_cli.hydro:1454
 								t0 = 0
 								mem64[stack + frame.l3] = t0
-								// @loc asset_cli.hydro:1429
+								// @loc asset_cli.hydro:1455
 								r_s3 = 4
-								// @loc asset_cli.hydro:1430
+								// @loc asset_cli.hydro:1456
 								r_s4 = 255
-								// @loc asset_cli.hydro:1432
+								// @loc asset_cli.hydro:1458
 								r_s0 = 2
-								// @loc asset_cli.hydro:1433
-								.L186:
+								// @loc asset_cli.hydro:1459
+								.L187:
 								t0 = mem64[stack + frame.l0]
 								if r_s0 >=u t0 then
-									goto .L187
+									goto .L188
 								end
-								// @loc asset_cli.hydro:1434
+								// @loc asset_cli.hydro:1460
 								a0 = mem64[stack + frame.l1]
 								a1 := r_s0
 								invoke _argv_at
 								t0 := r0
 								r_s1 := t0
-								// @loc asset_cli.hydro:1435
+								// @loc asset_cli.hydro:1461
 								a0 := r_s1
-								addr @t0, _hstr_6181
+								addr @t0, _hstr_6268
 								a1 := t0
 								invoke _cstr_eq
 								t0 := r0
 								if t0 ~= 0 then
-									goto .L189
+									goto .L190
 								end
 								a0 := r_s1
-								addr @t0, _hstr_6185
+								addr @t0, _hstr_6272
 								a1 := t0
 								invoke _cstr_eq
 								t0 := r0
 								if t0 == 0 then
-									goto .L188
+									goto .L189
 								end
-								.L189:
-								// @loc asset_cli.hydro:1436
+								.L190:
+								// @loc asset_cli.hydro:1462
 								t0 := r_s0
 								t0 += 1
 								t1 = mem64[stack + frame.l0]
 								if t0 >=u t1 then
 									movi @t0, 18446744073709551614
 									r0 := t0
-									goto .L183
+									goto .L184
 								end
-								// @loc asset_cli.hydro:1437
+								// @loc asset_cli.hydro:1463
 								a0 = mem64[stack + frame.l1]
 								t0 := r_s0
 								t0 += 1
@@ -7052,29 +7131,29 @@ contract _hydro_cb_259
 								invoke _argv_at
 								t0 := r0
 								mem64[stack + frame.l3] = t0
-								// @loc asset_cli.hydro:1438
+								// @loc asset_cli.hydro:1464
 								t0 := r_s0
 								t0 += 2
 								r_s0 := t0
-								goto .L190
-								.L188:
-								// @loc asset_cli.hydro:1439
+								goto .L191
+								.L189:
+								// @loc asset_cli.hydro:1465
 								a0 := r_s1
-								addr @t0, _hstr_6215
+								addr @t0, _hstr_6302
 								a1 := t0
 								invoke _cstr_eq
 								t0 := r0
 								if t0 ~= 0 then
-									// @loc asset_cli.hydro:1440
+									// @loc asset_cli.hydro:1466
 									t0 := r_s0
 									t0 += 1
 									t1 = mem64[stack + frame.l0]
 									if t0 >=u t1 then
 										movi @t0, 18446744073709551614
 										r0 := t0
-										goto .L183
+										goto .L184
 									end
-									// @loc asset_cli.hydro:1441
+									// @loc asset_cli.hydro:1467
 									a0 = mem64[stack + frame.l1]
 									t0 := r_s0
 									t0 += 1
@@ -7082,87 +7161,87 @@ contract _hydro_cb_259
 									invoke _argv_at
 									t0 := r0
 									r_s2 := t0
-									// @loc asset_cli.hydro:1442
+									// @loc asset_cli.hydro:1468
 									a0 := r_s2
-									addr @t0, _hstr_6239
+									addr @t0, _hstr_6326
 									a1 := t0
 									invoke _cstr_eq
 									t0 := r0
 									if t0 ~= 0 then
-										// @loc asset_cli.hydro:1443
+										// @loc asset_cli.hydro:1469
 										r_s3 = 2
 									else
-										// @loc asset_cli.hydro:1444
+										// @loc asset_cli.hydro:1470
 										a0 := r_s2
-										addr @t0, _hstr_6248
+										addr @t0, _hstr_6335
 										a1 := t0
 										invoke _cstr_eq
 										t0 := r0
 										if t0 ~= 0 then
-											// @loc asset_cli.hydro:1445
+											// @loc asset_cli.hydro:1471
 											r_s3 = 3
 										else
-											// @loc asset_cli.hydro:1446
+											// @loc asset_cli.hydro:1472
 											a0 := r_s2
-											addr @t0, _hstr_6257
+											addr @t0, _hstr_6344
 											a1 := t0
 											invoke _cstr_eq
 											t0 := r0
 											if t0 ~= 0 then
-												// @loc asset_cli.hydro:1447
+												// @loc asset_cli.hydro:1473
 												r_s3 = 4
 											else
-												// @loc asset_cli.hydro:1448
+												// @loc asset_cli.hydro:1474
 												a0 := r_s2
-												addr @t0, _hstr_6266
+												addr @t0, _hstr_6353
 												a1 := t0
 												invoke _cstr_eq
 												t0 := r0
 												if t0 ~= 0 then
-													// @loc asset_cli.hydro:1449
+													// @loc asset_cli.hydro:1475
 													r_s3 = 5
 												else
-													// @loc asset_cli.hydro:1450
+													// @loc asset_cli.hydro:1476
 													a0 := r_s2
-													addr @t0, _hstr_6275
+													addr @t0, _hstr_6362
 													a1 := t0
 													invoke _cstr_eq
 													t0 := r0
 													if t0 ~= 0 then
-														// @loc asset_cli.hydro:1451
+														// @loc asset_cli.hydro:1477
 														r_s3 = 6
 													else
-														// @loc asset_cli.hydro:1453
+														// @loc asset_cli.hydro:1479
 														movi @t0, 18446744073709551614
 														r0 := t0
-														goto .L183
+														goto .L184
 													end
 												end
 											end
 										end
 									end
-									// @loc asset_cli.hydro:1455
+									// @loc asset_cli.hydro:1481
 									t0 := r_s0
 									t0 += 2
 									r_s0 := t0
 								else
-									// @loc asset_cli.hydro:1456
+									// @loc asset_cli.hydro:1482
 									a0 := r_s1
-									addr @t0, _hstr_6294
+									addr @t0, _hstr_6381
 									a1 := t0
 									invoke _cstr_eq
 									t0 := r0
 									if t0 ~= 0 then
-										// @loc asset_cli.hydro:1457
+										// @loc asset_cli.hydro:1483
 										t0 := r_s0
 										t0 += 1
 										t1 = mem64[stack + frame.l0]
 										if t0 >=u t1 then
 											movi @t0, 18446744073709551614
 											r0 := t0
-											goto .L183
+											goto .L184
 										end
-										// @loc asset_cli.hydro:1458
+										// @loc asset_cli.hydro:1484
 										a0 = mem64[stack + frame.l1]
 										t0 := r_s0
 										t0 += 1
@@ -7170,134 +7249,134 @@ contract _hydro_cb_259
 										invoke _argv_at
 										t0 := r0
 										r_s2 := t0
-										// @loc asset_cli.hydro:1459
+										// @loc asset_cli.hydro:1485
 										a0 := r_s2
-										addr @t0, _hstr_6318
+										addr @t0, _hstr_6405
 										a1 := t0
 										invoke _cstr_eq
 										t0 := r0
 										if t0 ~= 0 then
-											// @loc asset_cli.hydro:1460
+											// @loc asset_cli.hydro:1486
 											r_s4 = 255
 										else
-											// @loc asset_cli.hydro:1461
+											// @loc asset_cli.hydro:1487
 											a0 := r_s2
-											addr @t0, _hstr_6327
+											addr @t0, _hstr_6414
 											a1 := t0
 											invoke _cstr_eq
 											t0 := r0
 											if t0 ~= 0 then
-												// @loc asset_cli.hydro:1462
+												// @loc asset_cli.hydro:1488
 												r_s4 = 0
 											else
-												// @loc asset_cli.hydro:1463
+												// @loc asset_cli.hydro:1489
 												a0 := r_s2
-												addr @t0, _hstr_6336
+												addr @t0, _hstr_6423
 												a1 := t0
 												invoke _cstr_eq
 												t0 := r0
 												if t0 ~= 0 then
-													// @loc asset_cli.hydro:1464
+													// @loc asset_cli.hydro:1490
 													r_s4 = 5
 												else
-													// @loc asset_cli.hydro:1465
+													// @loc asset_cli.hydro:1491
 													a0 := r_s2
-													addr @t0, _hstr_6345
+													addr @t0, _hstr_6432
 													a1 := t0
 													invoke _cstr_eq
 													t0 := r0
 													if t0 ~= 0 then
-														// @loc asset_cli.hydro:1466
+														// @loc asset_cli.hydro:1492
 														r_s4 = 9
 													else
-														// @loc asset_cli.hydro:1467
+														// @loc asset_cli.hydro:1493
 														a0 := r_s2
-														addr @t0, _hstr_6354
+														addr @t0, _hstr_6441
 														a1 := t0
 														invoke _cstr_eq
 														t0 := r0
 														if t0 ~= 0 then
-															// @loc asset_cli.hydro:1468
+															// @loc asset_cli.hydro:1494
 															r_s4 = 10
 														else
-															// @loc asset_cli.hydro:1470
+															// @loc asset_cli.hydro:1496
 															movi @t0, 18446744073709551614
 															r0 := t0
-															goto .L183
+															goto .L184
 														end
 													end
 												end
 											end
 										end
-										// @loc asset_cli.hydro:1472
+										// @loc asset_cli.hydro:1498
 										t0 := r_s0
 										t0 += 2
 										r_s0 := t0
 									else
-										// @loc asset_cli.hydro:1473
+										// @loc asset_cli.hydro:1499
 										t0 = mem64[stack + frame.l2]
 										if t0 ~= 0 then
-											goto .L191
+											goto .L192
 										end
 										if r_s1 == 0 then
-											goto .L191
+											goto .L192
 										end
 										t0 = mem8[r_s1]
 										if t0 == 45 then
-											goto .L191
+											goto .L192
 										end
-										// @loc asset_cli.hydro:1474
+										// @loc asset_cli.hydro:1500
 										t0 := r_s1
 										mem64[stack + frame.l2] = t0
-										// @loc asset_cli.hydro:1475
+										// @loc asset_cli.hydro:1501
 										t0 := r_s0
 										t0 += 1
 										r_s0 := t0
-										goto .L192
-										.L191:
-										// @loc asset_cli.hydro:1477
+										goto .L193
+										.L192:
+										// @loc asset_cli.hydro:1503
 										movi @t0, 18446744073709551614
 										r0 := t0
-										goto .L183
-										.L192:
+										goto .L184
+										.L193:
 									end
 								end
-								.L190:
-								goto .L186
-								.L187:
-								// @loc asset_cli.hydro:1481
+								.L191:
+								goto .L187
+								.L188:
+								// @loc asset_cli.hydro:1507
 								t0 = mem64[stack + frame.l2]
 								if t0 == 0 then
-									goto .L194
+									goto .L195
 								end
 								t0 = mem64[stack + frame.l3]
 								if t0 ~= 0 then
-									goto .L193
+									goto .L194
 								end
-								.L194:
-								// @loc asset_cli.hydro:1482
+								.L195:
+								// @loc asset_cli.hydro:1508
 								movi @t0, 18446744073709551614
 								r0 := t0
-								goto .L183
-								.L193:
-								// @loc asset_cli.hydro:1484
+								goto .L184
+								.L194:
+								// @loc asset_cli.hydro:1510
 								a0 = mem64[stack + frame.l2]
 								a1 = mem64[stack + frame.l3]
 								a2 := r_s3
 								a3 := r_s4
 								invoke corphish_compress_file
-								.L183:
+								.L184:
 							end
 							ret
 						end
 
-					// @hydro-local cli_run_decompress argc u64 asset_cli.hydro 1488 1 3 0 8 7
-					// @hydro-local cli_run_decompress argv const*u64 asset_cli.hydro 1488 1 4 0 8 7
-					// @hydro-local cli_run_decompress in_path const*u8 asset_cli.hydro 1492 1 2 0 8 6
-					// @hydro-local cli_run_decompress out_path const*u8 asset_cli.hydro 1493 0 0 0 8 2
-					// @hydro-local cli_run_decompress i u64 asset_cli.hydro 1495 1 0 0 8 6
-					// @hydro-local cli_run_decompress arg const*u8 asset_cli.hydro 1497 1 1 0 8 6
-					// @loc asset_cli.hydro:1488
+					// @hydro-local cli_run_decompress argc u64 asset_cli.hydro 1514 1 3 0 8 7
+					// @hydro-local cli_run_decompress argv const*u64 asset_cli.hydro 1514 1 4 0 8 7
+					// @hydro-local cli_run_decompress in_path const*u8 asset_cli.hydro 1518 1 2 0 8 6
+					// @hydro-local cli_run_decompress out_path const*u8 asset_cli.hydro 1519 0 0 0 8 2
+					// @hydro-local cli_run_decompress i u64 asset_cli.hydro 1521 1 0 0 8 6
+					// @hydro-local cli_run_decompress arg const*u8 asset_cli.hydro 1523 1 1 0 8 6
+					// @loc asset_cli.hydro:1514
 					align 4
 					cli_run_decompress:
 						do
@@ -7308,64 +7387,64 @@ contract _hydro_cb_259
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64), align 16
 								r_s3 := a0
 								r_s4 := a1
-								// @loc asset_cli.hydro:1489
+								// @loc asset_cli.hydro:1515
 								if r_s3 <u 3 then
-									goto .L197
+									goto .L198
 								end
 								if r_s4 ~= 0 then
-									goto .L196
+									goto .L197
 								end
-								.L197:
-								// @loc asset_cli.hydro:1490
+								.L198:
+								// @loc asset_cli.hydro:1516
 								movi @t0, 18446744073709551614
 								r0 := t0
-								goto .L195
-								.L196:
-								// @loc asset_cli.hydro:1492
+								goto .L196
+								.L197:
+								// @loc asset_cli.hydro:1518
 								r_s2 = 0
-								// @loc asset_cli.hydro:1493
+								// @loc asset_cli.hydro:1519
 								t0 = 0
 								mem64[stack + frame.l3] = t0
-								// @loc asset_cli.hydro:1495
+								// @loc asset_cli.hydro:1521
 								r_s0 = 2
-								// @loc asset_cli.hydro:1496
-								.L198:
+								// @loc asset_cli.hydro:1522
+								.L199:
 								if r_s0 >=u r_s3 then
-									goto .L199
+									goto .L200
 								end
-								// @loc asset_cli.hydro:1497
+								// @loc asset_cli.hydro:1523
 								a0 := r_s4
 								a1 := r_s0
 								invoke _argv_at
 								t0 := r0
 								r_s1 := t0
-								// @loc asset_cli.hydro:1498
+								// @loc asset_cli.hydro:1524
 								a0 := r_s1
-								addr @t0, _hstr_6461
+								addr @t0, _hstr_6548
 								a1 := t0
 								invoke _cstr_eq
 								t0 := r0
 								if t0 ~= 0 then
-									goto .L201
+									goto .L202
 								end
 								a0 := r_s1
-								addr @t0, _hstr_6465
+								addr @t0, _hstr_6552
 								a1 := t0
 								invoke _cstr_eq
 								t0 := r0
 								if t0 == 0 then
-									goto .L200
+									goto .L201
 								end
-								.L201:
-								// @loc asset_cli.hydro:1499
+								.L202:
+								// @loc asset_cli.hydro:1525
 								t0 := r_s0
 								t0 += 1
 								if t0 >=u r_s3 then
 									movi @t0, 18446744073709551614
 									r0 := t0
-									goto .L195
+									goto .L196
 								end
-								// @loc asset_cli.hydro:1500
+								// @loc asset_cli.hydro:1526
 								a0 := r_s4
 								t0 := r_s0
 								t0 += 1
@@ -7373,58 +7452,58 @@ contract _hydro_cb_259
 								invoke _argv_at
 								t0 := r0
 								mem64[stack + frame.l3] = t0
-								// @loc asset_cli.hydro:1501
+								// @loc asset_cli.hydro:1527
 								t0 := r_s0
 								t0 += 2
 								r_s0 := t0
-								goto .L202
-								.L200:
-								// @loc asset_cli.hydro:1502
+								goto .L203
+								.L201:
+								// @loc asset_cli.hydro:1528
 								if r_s2 ~= 0 then
-									goto .L203
+									goto .L204
 								end
 								if r_s1 == 0 then
-									goto .L203
+									goto .L204
 								end
 								t0 = mem8[r_s1]
 								if t0 == 45 then
-									goto .L203
+									goto .L204
 								end
-								// @loc asset_cli.hydro:1503
+								// @loc asset_cli.hydro:1529
 								r_s2 := r_s1
-								// @loc asset_cli.hydro:1504
+								// @loc asset_cli.hydro:1530
 								t0 := r_s0
 								t0 += 1
 								r_s0 := t0
-								goto .L204
-								.L203:
-								// @loc asset_cli.hydro:1506
+								goto .L205
+								.L204:
+								// @loc asset_cli.hydro:1532
 								movi @t0, 18446744073709551614
 								r0 := t0
-								goto .L195
-								.L204:
-								.L202:
-								goto .L198
-								.L199:
-								// @loc asset_cli.hydro:1510
+								goto .L196
+								.L205:
+								.L203:
+								goto .L199
+								.L200:
+								// @loc asset_cli.hydro:1536
 								if r_s2 == 0 then
-									goto .L206
+									goto .L207
 								end
 								t0 = mem64[stack + frame.l3]
 								if t0 ~= 0 then
-									goto .L205
+									goto .L206
 								end
-								.L206:
-								// @loc asset_cli.hydro:1511
+								.L207:
+								// @loc asset_cli.hydro:1537
 								movi @t0, 18446744073709551614
 								r0 := t0
-								goto .L195
-								.L205:
-								// @loc asset_cli.hydro:1513
+								goto .L196
+								.L206:
+								// @loc asset_cli.hydro:1539
 								a0 := r_s2
 								a1 = mem64[stack + frame.l3]
 								invoke corphish_decompress_file
-								.L195:
+								.L196:
 							end
 							ret
 						end
@@ -7482,74 +7561,78 @@ contract _hydro_cb_259
 						byte "lz4", 0
 					_hstr_5138:
 						byte "zstd", 0
-					_hstr_5665:
-						byte "srgb", 0
-					_hstr_5681:
-						byte "linear", 0
-					_hstr_5743:
-						byte "albedo", 0
-					_hstr_5759:
-						byte "linear", 0
-					_hstr_5775:
-						byte "normal", 0
-					_hstr_5791:
-						byte "alpha", 0
-					_hstr_5853:
-						byte "none", 0
-					_hstr_5868:
-						byte "lz4", 0
-					_hstr_5883:
-						byte "zstd", 0
-					_hstr_5990:
-						byte "--out", 0
-					_hstr_5994:
-						byte "-o", 0
-					_hstr_6024:
-						byte "--comp", 0
-					_hstr_6048:
-						byte "none", 0
-					_hstr_6058:
-						byte "lz4", 0
-					_hstr_6068:
-						byte "zstd", 0
-					_hstr_6181:
-						byte "--out", 0
-					_hstr_6185:
-						byte "-o", 0
-					_hstr_6215:
-						byte "--tier", 0
-					_hstr_6239:
-						byte "aquajet", 0
-					_hstr_6248:
-						byte "watergun", 0
-					_hstr_6257:
-						byte "vicegrip", 0
-					_hstr_6266:
-						byte "crabhammer", 0
-					_hstr_6275:
-						byte "endeavor", 0
-					_hstr_6294:
-						byte "--facade", 0
-					_hstr_6318:
+					_hstr_5685:
 						byte "auto", 0
-					_hstr_6327:
+					_hstr_5700:
+						byte "srgb", 0
+					_hstr_5716:
+						byte "linear", 0
+					_hstr_5790:
+						byte "auto", 0
+					_hstr_5805:
+						byte "albedo", 0
+					_hstr_5821:
+						byte "linear", 0
+					_hstr_5837:
+						byte "normal", 0
+					_hstr_5853:
+						byte "alpha", 0
+					_hstr_5927:
 						byte "none", 0
-					_hstr_6336:
-						byte "shuffle4", 0
-					_hstr_6345:
-						byte "bcn8", 0
-					_hstr_6354:
-						byte "bcn16", 0
-					_hstr_6461:
+					_hstr_5942:
+						byte "lz4", 0
+					_hstr_5957:
+						byte "zstd", 0
+					_hstr_6077:
 						byte "--out", 0
-					_hstr_6465:
+					_hstr_6081:
+						byte "-o", 0
+					_hstr_6111:
+						byte "--comp", 0
+					_hstr_6135:
+						byte "none", 0
+					_hstr_6145:
+						byte "lz4", 0
+					_hstr_6155:
+						byte "zstd", 0
+					_hstr_6268:
+						byte "--out", 0
+					_hstr_6272:
+						byte "-o", 0
+					_hstr_6302:
+						byte "--tier", 0
+					_hstr_6326:
+						byte "aquajet", 0
+					_hstr_6335:
+						byte "watergun", 0
+					_hstr_6344:
+						byte "vicegrip", 0
+					_hstr_6353:
+						byte "crabhammer", 0
+					_hstr_6362:
+						byte "endeavor", 0
+					_hstr_6381:
+						byte "--facade", 0
+					_hstr_6405:
+						byte "auto", 0
+					_hstr_6414:
+						byte "none", 0
+					_hstr_6423:
+						byte "shuffle4", 0
+					_hstr_6432:
+						byte "bcn8", 0
+					_hstr_6441:
+						byte "bcn16", 0
+					_hstr_6548:
+						byte "--out", 0
+					_hstr_6552:
 						byte "-o", 0
 					end
 					// @hydro-provenance v1
 					// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-					// @hydro-input kind=hydro path=asset_cli.hydro ver=1.0.0 blake3=335d23d435e741b7177117630b66695dd71702b5aef0b9190d8b858193794112
-					// @hydro-input kind=asm path=codec_dds.asm ver=1.0.0 blake3=448b35b95b419b068f9fbb6830d68a3127a1037bcf7f8a7cfea091a8043fcedc
-					// @hydro-input kind=asm path=codec_tex.asm ver=1.0.0 blake3=1d66abb657c8e8131ca6eebac36ae2a372a892db1472a7ee906acfdd68f8cca6
+					// @hydro-input kind=hydro path=asset_cli.hydro ver=1.0.0 blake3=24ceaeadcb0b449fd30e14e030b9851d93405f9c66609630edfecf3ab8d11e21
+					// @hydro-input kind=asm path=codec_dds.asm ver=1.0.0 blake3=a85dc3fc7e5209d1a2ef3bc6075aba4eedb7d35c6bd0c1d6ef0423d14c6556f3
+					// @hydro-input kind=asm path=codec_tex.asm ver=1.0.0 blake3=89cb7b6ee4501982e1272aa4929c325e52c151725160baed2374c7470758482e
 					// @hydro-input kind=asm path=l0_abi/core.asm ver=0.0.0 blake3=1c43c4b4102fd9290baba6e3865a47375238f3f7131eac9dab93f9a4f5f89ba7
 					// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
 					// @hydro-input kind=asm path=std/compress/corphish.asm ver=1.0.0 blake3=4e7df1ae7e264b41749dbf8d0b73da56a8d321f84cc54c09c727056c929f78ed

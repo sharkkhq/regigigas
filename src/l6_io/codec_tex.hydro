@@ -548,7 +548,7 @@ region text
             cs = tex.TEX_CS_LINEAR
         end
         local tex_flags: u32 = tex.TEX_F_TAIL_STREAMABLE
-        if fmt == tex.TEX_FMT_BC5 or cfg.is_normal ~= 0 then
+        if fmt == tex.TEX_FMT_BC5 then
             tex_flags = tex_flags | tex.TEX_F_NORMAL_DERIVE_Z
         end
 

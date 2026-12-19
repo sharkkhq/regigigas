@@ -1335,32 +1335,58 @@ region text
             local cs: u8 = 255
             local mip_mode: u8 = 255
             local comp_mode: u8 = 0
+            local bad_tok: bool = false
 
-            if nf >= 3 and f_len[2] > 0 and f_len[2] < 32 then
-                local _c2 = smem.copy(&tok_b[0], _ptr_const_add(buf as *const u8, f_start[2]), f_len[2] as usize)
-                tok_b[f_len[2]] = 0
-                local _pf: bool = _parse_fmt_tok(&tok_b[0] as *const u8, &fmt)
+            if nf >= 3 and f_len[2] > 0 then
+                if f_len[2] >= 32 then
+                    bad_tok = true
+                else
+                    local _c2 = smem.copy(&tok_b[0], _ptr_const_add(buf as *const u8, f_start[2]), f_len[2] as usize)
+                    tok_b[f_len[2]] = 0
+                    if not _parse_fmt_tok(&tok_b[0] as *const u8, &fmt) then bad_tok = true end
+                end
             end
-            if nf >= 4 and f_len[3] > 0 and f_len[3] < 32 then
-                local _c3 = smem.copy(&tok_b[0], _ptr_const_add(buf as *const u8, f_start[3]), f_len[3] as usize)
-                tok_b[f_len[3]] = 0
-                if _cstr_eq(&tok_b[0] as *const u8, "srgb") then cs = tex.TEX_CS_SRGB
-                elseif _cstr_eq(&tok_b[0] as *const u8, "linear") then cs = tex.TEX_CS_LINEAR end
+            if (not bad_tok) and nf >= 4 and f_len[3] > 0 then
+                if f_len[3] >= 32 then
+                    bad_tok = true
+                else
+                    local _c3 = smem.copy(&tok_b[0], _ptr_const_add(buf as *const u8, f_start[3]), f_len[3] as usize)
+                    tok_b[f_len[3]] = 0
+                    if _cstr_eq(&tok_b[0] as *const u8, "auto") then cs = 255
+                    elseif _cstr_eq(&tok_b[0] as *const u8, "srgb") then cs = tex.TEX_CS_SRGB
+                    elseif _cstr_eq(&tok_b[0] as *const u8, "linear") then cs = tex.TEX_CS_LINEAR
+                    else bad_tok = true end
+                end
             end
-            if nf >= 5 and f_len[4] > 0 and f_len[4] < 32 then
-                local _c4 = smem.copy(&tok_b[0], _ptr_const_add(buf as *const u8, f_start[4]), f_len[4] as usize)
-                tok_b[f_len[4]] = 0
-                if _cstr_eq(&tok_b[0] as *const u8, "albedo") then mip_mode = tmip.TEX_MIP_SRGB_ALBEDO
-                elseif _cstr_eq(&tok_b[0] as *const u8, "linear") then mip_mode = tmip.TEX_MIP_LINEAR
-                elseif _cstr_eq(&tok_b[0] as *const u8, "normal") then mip_mode = tmip.TEX_MIP_NORMAL
-                elseif _cstr_eq(&tok_b[0] as *const u8, "alpha") then mip_mode = tmip.TEX_MIP_ALPHA_COVERAGE end
+            if (not bad_tok) and nf >= 5 and f_len[4] > 0 then
+                if f_len[4] >= 32 then
+                    bad_tok = true
+                else
+                    local _c4 = smem.copy(&tok_b[0], _ptr_const_add(buf as *const u8, f_start[4]), f_len[4] as usize)
+                    tok_b[f_len[4]] = 0
+                    if _cstr_eq(&tok_b[0] as *const u8, "auto") then mip_mode = 255
+                    elseif _cstr_eq(&tok_b[0] as *const u8, "albedo") then mip_mode = tmip.TEX_MIP_SRGB_ALBEDO
+                    elseif _cstr_eq(&tok_b[0] as *const u8, "linear") then mip_mode = tmip.TEX_MIP_LINEAR
+                    elseif _cstr_eq(&tok_b[0] as *const u8, "normal") then mip_mode = tmip.TEX_MIP_NORMAL
+                    elseif _cstr_eq(&tok_b[0] as *const u8, "alpha") then mip_mode = tmip.TEX_MIP_ALPHA_COVERAGE
+                    else bad_tok = true end
+                end
             end
-            if nf >= 6 and f_len[5] > 0 and f_len[5] < 32 then
-                local _c5 = smem.copy(&tok_b[0], _ptr_const_add(buf as *const u8, f_start[5]), f_len[5] as usize)
-                tok_b[f_len[5]] = 0
-                if _cstr_eq(&tok_b[0] as *const u8, "none") then comp_mode = 1
-                elseif _cstr_eq(&tok_b[0] as *const u8, "lz4") then comp_mode = 2
-                elseif _cstr_eq(&tok_b[0] as *const u8, "zstd") then comp_mode = 3 end
+            if (not bad_tok) and nf >= 6 and f_len[5] > 0 then
+                if f_len[5] >= 32 then
+                    bad_tok = true
+                else
+                    local _c5 = smem.copy(&tok_b[0], _ptr_const_add(buf as *const u8, f_start[5]), f_len[5] as usize)
+                    tok_b[f_len[5]] = 0
+                    if _cstr_eq(&tok_b[0] as *const u8, "none") then comp_mode = 1
+                    elseif _cstr_eq(&tok_b[0] as *const u8, "lz4") then comp_mode = 2
+                    elseif _cstr_eq(&tok_b[0] as *const u8, "zstd") then comp_mode = 3
+                    else bad_tok = true end
+                end
+            end
+            if bad_tok then
+                fail_cnt = fail_cnt + 1
+                continue
             end
 
             local jrc: i64 = convert_image_to_tex(&in_b[0] as *const u8, &out_b[0] as *const u8, fmt, cs, mip_mode, comp_mode)
