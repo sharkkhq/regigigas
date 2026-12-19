@@ -16,6 +16,8 @@ import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
 import "std/math_f16.asm" as f16
 import "std/math_f64_bits.asm" as fb
+import "std/gfx/noise.asm" as noise
+import "std/gfx/env_sky.asm" as env_sky
 import "std/gfx/math3d_f64.asm" as m3d
 import "std/fmt.asm" as fmt
 import "std/ds/bytebuf.asm" as bb
@@ -35,6 +37,7 @@ import "l4_render/core/render_core.asm" as rc
 import "l4_render/path_trace/scene_bvh.asm" as bvh
 import "l4_render/compositor/compositor.asm" as comp
 import "l3_domain/sequencer/sequencer.asm" as seq
+import "l4_render/path_trace/pt_shading.asm" as pt_sh
 import "l4_render/path_trace/integrator.asm" as pt
 
 ehdr:
@@ -61,6 +64,14 @@ contract test_track9a_overrides
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
 	stack_max 11264
+	stack_net 0
+end
+
+contract test_sky_and_hdr_post
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 12288
 	stack_net 0
 end
 
@@ -420,6 +431,9 @@ run_tests:
 					invoke test_wave5b_pt
 					if r0 == 0 then
 						invoke test_track9a_overrides
+					end
+					if r0 == 0 then
+						invoke test_sky_and_hdr_post
 					end
 					if r0 == 0 then
 						a0 = 1
@@ -1872,6 +1886,468 @@ test_track9a_overrides:
 		ret
 	end
 
+// Physical Sky (PT_FLAG_SKY: Rayleigh/Mie + Filter Glossy + MIS NEE) & HDR Optical Post
+// (PT_FLAG_FIREFLY | PT_FLAG_BLOOM | PT_FLAG_LENS) End-to-End Verification:
+//   80: baseline flat-gradient render_png valid PNG
+//   81: PT_FLAG_SKY | PT_FLAG_FIREFLY | PT_FLAG_BLOOM | PT_FLAG_LENS valid PNG distinct from flat gradient
+//   82: deterministic bit-exact MT output across two consecutive runs
+//   83: denoise_passes=0 with PT_FLAG_BLOOM | PT_FLAG_LENS re-tonemaps cleanly and differs from unflagged
+//   84: PT_FLAG_SKY + PT_FLAG_BLOOM produces finite, non-black HDR energy > flat gradient
+//   85: PtSceneOverrides.post_flags via render_meshes_png_ex produces valid PNG distinct from ov=0
+align 4
+test_sky_and_hdr_post:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(cfg: u8[160], acc: u8[80], ov: u8[144], mptrs: u64[2], h_flat: u64, h_full: u64, len_full: u64, h_noden: u64, sum_flat: u64, sum_sky: u64, pi: u64, res: u64), align 16
+			let sc @ abi.s0, mats @ abi.s1, msh @ abi.s2, cfgp @ abi.s3
+			addr @sc, g_scene
+			addr @mats, g_mats
+			t0 = 0
+			mem64[stack + frame.res] = t0
+
+			a0 = sc
+			invoke bvh.init
+
+			// Mat 0: Matte warm floor (0.65, 0.63, 0.60, rough=0.8)
+			a0 = mats
+			a1 = 128
+			invoke mem.zero
+			movi @t0, 0x3FE4CCCCCCCCCCCD            // 0.65
+			mem64[mats + rc.Material.albedo_r] = t0
+			movi @t0, 0x3FE428F5C28F5C29            // 0.63
+			mem64[mats + rc.Material.albedo_g] = t0
+			movi @t0, 0x3FE3333333333333            // 0.60
+			mem64[mats + rc.Material.albedo_b] = t0
+			movi @t0, 0x3FE999999999999A            // 0.8
+			mem64[mats + rc.Material.roughness] = t0
+
+			// Mat 1: Glossy Gold Cube (0.95, 0.76, 0.35, met=0.85, rough=0.15)
+			a0 = mats
+			a0 += 64
+			movi @t0, 0x3FEE666666666666            // 0.95
+			mem64[a0 + rc.Material.albedo_r] = t0
+			movi @t0, 0x3FE851EB851EB852            // 0.76
+			mem64[a0 + rc.Material.albedo_g] = t0
+			movi @t0, 0x3FD6666666666666            // 0.35
+			mem64[a0 + rc.Material.albedo_b] = t0
+			movi @t0, 0x3FEB333333333333            // 0.85
+			mem64[a0 + rc.Material.metallic] = t0
+			movi @t0, 0x3FC3333333333333            // 0.15
+			mem64[a0 + rc.Material.roughness] = t0
+
+			// Floor box (12 x 12 x 0.4) at z = -1.0
+			addr @msh, g_floor
+			a0 = msh
+			movi @a1, 0x4028000000000000            // 12.0
+			movi @a2, 0x4028000000000000
+			movi @a3, 0x3FD999999999999A            // 0.4
+			invoke em.make_box
+			a0 = msh
+			a1 = 0
+			a2 = 0
+			movi @a3, 0xBFF0000000000000            // -1.0
+			invoke em.move
+			a0 = sc
+			a1 = msh
+			a2 = 0
+			invoke bvh.add_mesh
+
+			// Glossy Gold Cube (1.4^3) at (0, 0, -0.1)
+			addr @msh, g_cube
+			a0 = msh
+			movi @a1, 0x3FF6666666666666            // 1.4
+			movi @a2, 0x3FF6666666666666
+			movi @a3, 0x3FF6666666666666
+			invoke em.make_box
+			a0 = msh
+			a1 = 0
+			a2 = 0
+			movi @a3, 0xBFB999999999999A            // -0.1
+			invoke em.move
+			a0 = sc
+			a1 = msh
+			a2 = 1
+			invoke bvh.add_mesh
+
+			a0 = sc
+			invoke bvh.build_bvh
+
+			// Base 64x64 @ 4spp, 3 bounces, 2-pass A-Trous config looking across cube + open sky
+			addr_stack @cfgp, frame.cfg
+			a0 = cfgp
+			a1 = pt.PtConfig.SIZE
+			invoke mem.zero
+			t0 = 64
+			mem32[cfgp + pt.PtConfig.width] = t0:32
+			mem32[cfgp + pt.PtConfig.height] = t0:32
+			t0 = 4
+			mem32[cfgp + pt.PtConfig.spp] = t0:32
+			t0 = 3
+			mem32[cfgp + pt.PtConfig.max_bounces] = t0:32
+			t0 = 2
+			mem32[cfgp + pt.PtConfig.denoise_passes] = t0:32
+			mem32[cfgp + pt.PtConfig.mat_count] = t0:32
+			mem64[cfgp + pt.PtConfig.mats_ptr] = mats
+			t0 = 4242
+			mem64[cfgp + pt.PtConfig.seed] = t0
+			// Camera at (0.0, -5.0, 1.2) looking at (0.0, 0.0, 0.6) -> shows both floor/cube and bright daytime sky!
+			movi @t0, 0xC014000000000000            // -5.0
+			mem64[cfgp + pt.PtConfig.cam_pos + 8] = t0
+			movi @t0, 0x3FF3333333333333            // +1.2
+			mem64[cfgp + pt.PtConfig.cam_pos + 16] = t0
+			movi @t0, 0x3FE3333333333333            // +0.6
+			mem64[cfgp + pt.PtConfig.cam_target + 16] = t0
+			movi @t0, 0x3FDC000000000000            // tan_half = 0.4375
+			mem64[cfgp + pt.PtConfig.cam_tan_half] = t0
+			// Key light / sun direction (3.5, -4.0, 6.0)
+			movi @t0, 0x400C000000000000            // 3.5
+			mem64[cfgp + pt.PtConfig.light_pos + 0] = t0
+			movi @t0, 0xC010000000000000            // -4.0
+			mem64[cfgp + pt.PtConfig.light_pos + 8] = t0
+			movi @t0, 0x4018000000000000            // 6.0
+			mem64[cfgp + pt.PtConfig.light_pos + 16] = t0
+			movi @t0, 0x4020000000000000            // 8.0
+			mem64[cfgp + pt.PtConfig.light_rgb + 0] = t0
+			movi @t0, 0x401E000000000000            // 7.5
+			mem64[cfgp + pt.PtConfig.light_rgb + 8] = t0
+			movi @t0, 0x401B333333333333            // 6.8
+			mem64[cfgp + pt.PtConfig.light_rgb + 16] = t0
+			movi @t0, 0x3FF8000000000000            // 1.5
+			mem64[cfgp + pt.PtConfig.light_radius] = t0
+
+			// ---- 80: Flat-gradient baseline (comp_flags = 0) ----
+			a0 = sc
+			a1 = cfgp
+			addr @a2, g_png_out
+			movi @a3, 524288
+			invoke pt.render_png
+			if r1 ~= abi0.REGI_OK then
+				t0 = 80
+				mem64[stack + frame.res] = t0
+			else
+				movi @t0, 500
+				if r0 <u t0 then
+					t0 = 80
+					mem64[stack + frame.res] = t0
+				else
+					a1 = r0
+					addr @a0, g_png_out
+					t0 = mem64[a0 + 0]
+					movi @t1, 0x0A1A0A0D474E5089
+					if t0 ~= t1 then
+						t0 = 80
+						mem64[stack + frame.res] = t0
+					else
+						invoke algo.fnv1a_64
+						mem64[stack + frame.h_flat] = r0
+					end
+				end
+			end
+
+			// ---- 81: Full PT_FLAG_SKY | PT_FLAG_FIREFLY | PT_FLAG_BLOOM | PT_FLAG_LENS ----
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				t0 = pt.PT_FLAG_SKY | pt.PT_FLAG_FIREFLY | pt.PT_FLAG_BLOOM | pt.PT_FLAG_LENS
+				mem64[cfgp + pt.PtConfig.comp_flags] = t0
+				a0 = sc
+				a1 = cfgp
+				addr @a2, g_png_out
+				movi @a3, 524288
+				invoke pt.render_png
+				if r1 ~= abi0.REGI_OK then
+					t0 = 81
+					mem64[stack + frame.res] = t0
+				else
+					movi @t0, 500
+					if r0 <u t0 then
+						t0 = 81
+						mem64[stack + frame.res] = t0
+					else
+						mem64[stack + frame.len_full] = r0
+						a1 = r0
+						addr @a0, g_png_out
+						t0 = mem64[a0 + 0]
+						movi @t1, 0x0A1A0A0D474E5089
+						if t0 ~= t1 then
+							t0 = 81
+							mem64[stack + frame.res] = t0
+						else
+							invoke algo.fnv1a_64
+							mem64[stack + frame.h_full] = r0
+							t1 = mem64[stack + frame.h_flat]
+							if r0 == t1 then
+								t0 = 81
+								mem64[stack + frame.res] = t0
+							end
+						end
+					end
+				end
+			end
+
+			// ---- 82: Deterministic bit-exact MT output across two consecutive runs ----
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				a0 = sc
+				a1 = cfgp
+				addr @a2, g_png_out2
+				movi @a3, 524288
+				invoke pt.render_png
+				if r1 ~= abi0.REGI_OK then
+					t0 = 82
+					mem64[stack + frame.res] = t0
+				else
+					t1 = mem64[stack + frame.len_full]
+					if r0 ~= t1 then
+						t0 = 82
+						mem64[stack + frame.res] = t0
+					else
+						addr @a0, g_png_out
+						addr @a1, g_png_out2
+						a2 = t1
+						invoke mem.eq
+						if r0 == 0 then
+							t0 = 82
+							mem64[stack + frame.res] = t0
+						end
+					end
+				end
+			end
+
+			// ---- 83: denoise_passes=0 with PT_FLAG_BLOOM | PT_FLAG_LENS still re-tonemaps cleanly ----
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				t0 = 0
+				mem32[cfgp + pt.PtConfig.denoise_passes] = t0:32
+				mem64[cfgp + pt.PtConfig.comp_flags] = t0
+				a0 = sc
+				a1 = cfgp
+				addr @a2, g_png_out
+				movi @a3, 524288
+				invoke pt.render_png
+				if r1 ~= abi0.REGI_OK then
+					t0 = 83
+					mem64[stack + frame.res] = t0
+				else
+					a1 = r0
+					addr @a0, g_png_out
+					invoke algo.fnv1a_64
+					mem64[stack + frame.h_noden] = r0
+
+					t0 = pt.PT_FLAG_BLOOM | pt.PT_FLAG_LENS
+					mem64[cfgp + pt.PtConfig.comp_flags] = t0
+					a0 = sc
+					a1 = cfgp
+					addr @a2, g_png_out2
+					movi @a3, 524288
+					invoke pt.render_png
+					if r1 ~= abi0.REGI_OK then
+						t0 = 83
+						mem64[stack + frame.res] = t0
+					else
+						a1 = r0
+						addr @a0, g_png_out2
+						invoke algo.fnv1a_64
+						t1 = mem64[stack + frame.h_noden]
+						if r0 == t1 then
+							t0 = 83
+							mem64[stack + frame.res] = t0
+						end
+					end
+				end
+			end
+
+			// ---- 84: PT_FLAG_SKY + PT_FLAG_BLOOM produces finite, non-black HDR energy > flat gradient ----
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				t0 = 32
+				mem32[cfgp + pt.PtConfig.width] = t0:32
+				mem32[cfgp + pt.PtConfig.height] = t0:32
+				t0 = 2
+				mem32[cfgp + pt.PtConfig.spp] = t0:32
+				addr_stack @a0, frame.acc
+				a1 = 32
+				a2 = 32
+				invoke pt.accum_init
+				if r0 ~= abi0.REGI_OK then
+					t0 = 84
+					mem64[stack + frame.res] = t0
+				else
+					// Trace flat gradient into acc and sum RGB energy
+					t0 = 0
+					mem64[cfgp + pt.PtConfig.comp_flags] = t0
+					a0 = sc
+					a1 = cfgp
+					addr_stack @a2, frame.acc
+					a3 = 2
+					invoke pt._pt_mt_trace_all
+
+					t0 = 0
+					mem64[stack + frame.sum_flat] = t0
+					mem64[stack + frame.pi] = t0
+					while t0 <u 3072 do
+						addr_stack @t1, frame.acc
+						t1 = mem64[t1 + pt.PtAccum.beauty_ptr]
+						a0 = t0
+						a0 <<= 2
+						a0 = mem32[t1 + a0]
+						r0 = f32_to_f64(a0)
+						a0 := r0
+						a1 = mem64[stack + frame.sum_flat]
+						invoke fm.add
+						mem64[stack + frame.sum_flat] = r0
+						t0 = mem64[stack + frame.pi]
+						t0 += 1
+						mem64[stack + frame.pi] = t0
+					end
+
+					// Trace PT_FLAG_SKY + apply hdr_bloom_apply and verify finite + higher energy!
+					addr_stack @a0, frame.acc
+					invoke pt.accum_reset
+					t0 = pt.PT_FLAG_SKY | pt.PT_FLAG_BLOOM
+					mem64[cfgp + pt.PtConfig.comp_flags] = t0
+					a0 = sc
+					a1 = cfgp
+					addr_stack @a2, frame.acc
+					a3 = 2
+					invoke pt._pt_mt_trace_all
+
+					addr_stack @t1, frame.acc
+					a0 = mem64[t1 + pt.PtAccum.beauty_ptr]
+					a1 = 32
+					a2 = 32
+					movi @a3, 0x3FC70A3D70A3D70A    // 0.18
+					movi @a4, rc.F64_ONE            // 1.0
+					invoke pt_sh.hdr_bloom_apply
+
+					t0 = 0
+					mem64[stack + frame.sum_sky] = t0
+					mem64[stack + frame.pi] = t0
+					while t0 <u 3072 do
+						addr_stack @t1, frame.acc
+						t1 = mem64[t1 + pt.PtAccum.beauty_ptr]
+						a0 = t0
+						a0 <<= 2
+						a0 = mem32[t1 + a0]
+						// Check IEEE f32 finite: (bits & 0x7F800000) ~= 0x7F800000
+						a1 = a0
+						movi @t1, 0x7F800000
+						a1 &= t1
+						if a1 == t1 then
+							t0 = 84
+							mem64[stack + frame.res] = t0
+							break
+						end
+						r0 = f32_to_f64(a0)
+						a0 := r0
+						a1 = mem64[stack + frame.sum_sky]
+						invoke fm.add
+						mem64[stack + frame.sum_sky] = r0
+						t0 = mem64[stack + frame.pi]
+						t0 += 1
+						mem64[stack + frame.pi] = t0
+					end
+
+					addr_stack @a0, frame.acc
+					invoke pt.accum_destroy
+
+					t0 = mem64[stack + frame.res]
+					if t0 == 0 then
+						// sum_sky > sum_flat AND sum_sky > 100.0 (non-black!)
+						a0 = mem64[stack + frame.sum_sky]
+						a1 = mem64[stack + frame.sum_flat]
+						invoke fm.cmp_gt
+						if r0 == 0 then
+							t0 = 84
+							mem64[stack + frame.res] = t0
+						else
+							a0 = mem64[stack + frame.sum_sky]
+							movi @a1, 0x4059000000000000    // 100.0
+							invoke fm.cmp_gt
+							if r0 == 0 then
+								t0 = 84
+								mem64[stack + frame.res] = t0
+							end
+						end
+					end
+				end
+			end
+
+			// ---- 85: PtSceneOverrides.post_flags via render_meshes_png_ex ----
+			t0 = mem64[stack + frame.res]
+			if t0 == 0 then
+				addr @t0, g_floor
+				mem64[stack + frame.mptrs + 0] = t0
+				addr @t0, g_cube
+				mem64[stack + frame.mptrs + 8] = t0
+
+				addr_stack @a0, frame.mptrs
+				a1 = 2
+				a2 = 1
+				a3 = 0
+				addr @a4, g_png_out
+				movi @a5, 524288
+				invoke pt.render_meshes_png_ex
+				if r1 ~= abi0.REGI_OK then
+					t0 = 85
+					mem64[stack + frame.res] = t0
+				else
+					a1 = r0
+					addr @a0, g_png_out
+					invoke algo.fnv1a_64
+					mem64[stack + frame.h_flat] = r0
+
+					addr_stack @a0, frame.ov
+					a1 = pt.PtSceneOverrides.SIZE
+					invoke mem.zero
+					addr_stack @a0, frame.ov
+					t0 = pt.PT_FLAG_SKY | pt.PT_FLAG_FIREFLY | pt.PT_FLAG_BLOOM | pt.PT_FLAG_LENS
+					mem64[a0 + pt.PtSceneOverrides.post_flags] = t0
+
+					addr_stack @a0, frame.mptrs
+					a1 = 2
+					a2 = 1
+					addr_stack @a3, frame.ov
+					addr @a4, g_png_out2
+					movi @a5, 524288
+					invoke pt.render_meshes_png_ex
+					if r1 ~= abi0.REGI_OK then
+						t0 = 85
+						mem64[stack + frame.res] = t0
+					else
+						a1 = r0
+						addr @a0, g_png_out2
+						t0 = mem64[a0 + 0]
+						movi @t1, 0x0A1A0A0D474E5089
+						if t0 ~= t1 then
+							t0 = 85
+							mem64[stack + frame.res] = t0
+						else
+							invoke algo.fnv1a_64
+							t1 = mem64[stack + frame.h_flat]
+							if r0 == t1 then
+								t0 = 85
+								mem64[stack + frame.res] = t0
+							end
+						end
+					end
+				end
+			end
+
+			a0 = sc
+			invoke bvh.destroy
+			addr @a0, g_floor
+			invoke em.free
+			addr @a0, g_cube
+			invoke em.free
+
+			r0 = mem64[stack + frame.res]
+		end
+		ret
+	end
+
 emit mem.text
 emit smem.text
 emit spix.text
@@ -1881,6 +2357,8 @@ emit slab.text
 emit slab.linux
 emit f16.text
 emit fb.text
+emit noise.text
+emit env_sky.text
 emit m3d.text
 emit fmt.text
 emit bb.text
@@ -1901,6 +2379,7 @@ emit seq.text
 emit sync.text
 emit thr.text
 emit thr.ext_text
+emit pt_sh.text
 emit pt.text
 
 align 0x1000

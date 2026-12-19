@@ -16,10 +16,16 @@ import "std/atomic.asm" as atom
 import "std/os/vm.asm" as vm
 import "std/os/thread_linux.asm" as thr
 import "std/gfx/png.asm" as png
+import "std/gfx/env_sky.asm" as env_sky
+import "l4_render/path_trace/pt_shading.asm" as pt_sh
 
 // ---- PtConfig.comp_flags Bits ----
 PT_FLAG_COMP        = 1                 // bit 0: M8 Compositor + Sequencer pipeline
 PT_FLAG_STUDIO_FILL = 2                 // bit 1: secondary cool studio fill/rim light
+PT_FLAG_FIREFLY     = 4                 // bit 2: HDR 3x3 firefly clamp before denoise/tonemap
+PT_FLAG_BLOOM       = 8                 // bit 3: energy-conserving HDR bloom before tonemap
+PT_FLAG_LENS        = 16                // bit 4: HDR optical lens (vignette + CA + grain) before tonemap
+PT_FLAG_SKY         = 32                // bit 5: physical Rayleigh/Mie sky + Filter Glossy + MIS NEE
 PT_TONE_SHIFT       = 8                 // bits [15:8]: rc.ToneMode (0 = default AGX)
 
 // ---- Internal NEE Light Sample Descriptor (64 B, stack-local) ----
@@ -65,12 +71,13 @@ struct PtSceneOverrides, layout=c
 	light_pos:    u64[3]                    // +80..103 f64[3] key area light position (meters)
 	light_rgb:    u64[3]                    // +104..127 f64[3] linear key light radiance
 	light_radius: u64                       // +128     f64 area light disk radius (meters)
-	_pad:         u64                       // +136..143
+	post_flags:   u64                       // +136..143 optional PT_FLAG_* bits OR'd into cfg.comp_flags
 end
 assert PtSceneOverrides.SIZE == 144
 assert PtSceneOverrides.cam_pos == 24
 assert PtSceneOverrides.light_pos == 80
 assert PtSceneOverrides.light_radius == 128
+assert PtSceneOverrides.post_flags == 136
 
 // ---- Persistent Progressive Accumulation Buffer (80 B, caller-owned) ----
 struct PtAccum, layout=c
@@ -214,7 +221,7 @@ contract _pt_trace_sample
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   none
 	clobbers  abi.volatile, flags
-	stack_max 6656
+	stack_max 7168
 	stack_net 0
 end
 
@@ -649,7 +656,7 @@ _pt_eval_nee_light:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(sray: u8[48], shit: u8[96], v_l: u8[24], brdf: u8[24], vvp: u64, outp: u64, ldist: u64, ndotl: u64, atten: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(sray: u8[48], shit: u8[96], v_l: u8[24], brdf: u8[24], vh: u8[24], vvp: u64, outp: u64, ldist: u64, ndotl: u64, atten: u64, pdf_l: u64, pdf_b: u64, a2v: u64, ndoth: u64, vdoth: u64), align 16
 			let sc @ abi.s0, mat @ abi.s1, hit @ abi.s2, ldp @ abi.s3
 			sc = a0
 			mat = a1
@@ -780,6 +787,155 @@ _pt_eval_nee_light:
 					a0 = mem64[stack + frame.ndotl]
 					r0 = f64_div(a0, a1)
 					mem64[stack + frame.atten] = r0
+
+					// Optional MIS Power Heuristic (active when ldesc.radius > 0, i.e. PT_FLAG_SKY)
+					a0 = mem64[ldp + PtLightSample.radius]
+					if a0 ~= 0 then
+						a1 = 0
+						r0 = f64_cmp_lt(a1, a0)
+						if r0 ~= 0 then
+							// pdf_light = ldist^2 / max(pi * radius^2, 1e-4)
+							a0 = mem64[ldp + PtLightSample.radius]
+							a1 = a0
+							r0 = f64_mul(a0, a1)
+							a0 := r0
+							movi @a1, env_sky.PI
+							r0 = f64_mul(a0, a1)
+							a0 := r0
+							movi @a1, 0x3F1A36E2EB1C432D        // 1e-4
+							r0 = f64_max(a0, a1)
+							mem64[stack + frame.pdf_l] = r0
+							a0 = mem64[stack + frame.ldist]
+							a1 = a0
+							r0 = f64_mul(a0, a1)
+							a0 := r0
+							a1 = mem64[stack + frame.pdf_l]
+							r0 = f64_div(a0, a1)
+							mem64[stack + frame.pdf_l] = r0
+
+							// pdf_diff = ndotl / pi
+							a0 = mem64[stack + frame.ndotl]
+							movi @a1, env_sky.PI
+							r0 = f64_div(a0, a1)
+							mem64[stack + frame.pdf_b] = r0
+
+							// Half-vector H = normalize(V + L) for GGX specular PDF
+							t0 = mem64[stack + frame.vvp]
+							a0 = mem64[t0 + 0]
+							addr_stack @a1, frame.v_l
+							a1 = mem64[a1 + 0]
+							r0 = f64_add(a0, a1)
+							addr_stack @t0, frame.vh
+							mem64[t0 + 0] = r0
+
+							t0 = mem64[stack + frame.vvp]
+							a0 = mem64[t0 + 8]
+							addr_stack @a1, frame.v_l
+							a1 = mem64[a1 + 8]
+							r0 = f64_add(a0, a1)
+							addr_stack @t0, frame.vh
+							mem64[t0 + 8] = r0
+
+							t0 = mem64[stack + frame.vvp]
+							a0 = mem64[t0 + 16]
+							addr_stack @a1, frame.v_l
+							a1 = mem64[a1 + 16]
+							r0 = f64_add(a0, a1)
+							addr_stack @t0, frame.vh
+							mem64[t0 + 16] = r0
+
+							addr_stack @a0, frame.vh
+							addr_stack @a1, frame.vh
+							invoke fm.vec3_norm
+
+							// ndoth = max(dot(N, H), 0.0), vdoth = max(dot(V, H), 1e-4)
+							a0 = hit
+							a0 += bvh.PtHit.nx
+							addr_stack @a1, frame.vh
+							invoke fm.vec3_dot
+							a0 := r0
+							a1 = 0
+							r0 = f64_max(a0, a1)
+							mem64[stack + frame.ndoth] = r0
+
+							a0 = mem64[stack + frame.vvp]
+							addr_stack @a1, frame.vh
+							invoke fm.vec3_dot
+							a0 := r0
+							movi @a1, 0x3F1A36E2EB1C432D        // 1e-4
+							r0 = f64_max(a0, a1)
+							mem64[stack + frame.vdoth] = r0
+
+							// alpha = max(rough^2, 0.002), a2 = alpha^2
+							a0 = mem64[mat + rc.Material.roughness]
+							a1 = a0
+							r0 = f64_mul(a0, a1)
+							a0 := r0
+							movi @a1, 0x3F60624DD2F1A9FC        // 0.002
+							r0 = f64_max(a0, a1)
+							a0 := r0
+							a1 = r0
+							r0 = f64_mul(a0, a1)
+							mem64[stack + frame.a2v] = r0
+
+							// D = a2 / max(pi * (ndoth^2 * (a2 - 1) + 1)^2, 1e-12)
+							a0 := r0
+							movi @a1, rc.F64_ONE
+							r0 = f64_sub(a0, a1)
+							a0 := r0
+							a1 = mem64[stack + frame.ndoth]
+							r0 = f64_mul(a0, a1)
+							a0 := r0
+							a1 = mem64[stack + frame.ndoth]
+							r0 = f64_mul(a0, a1)
+							a0 := r0
+							movi @a1, rc.F64_ONE
+							r0 = f64_add(a0, a1)
+							a0 := r0
+							a1 = r0
+							r0 = f64_mul(a0, a1)
+							a0 := r0
+							movi @a1, env_sky.PI
+							r0 = f64_mul(a0, a1)
+							a0 := r0
+							movi @a1, 0x3D719799812DEA11        // 1e-12
+							r0 = f64_max(a0, a1)
+							a1 = r0
+							a0 = mem64[stack + frame.a2v]
+							r0 = f64_div(a0, a1)
+
+							// pdf_spec = (D * ndoth) / (4.0 * vdoth)
+							a0 := r0
+							a1 = mem64[stack + frame.ndoth]
+							r0 = f64_mul(a0, a1)
+							mem64[stack + frame.a2v] = r0
+							a0 = mem64[stack + frame.vdoth]
+							movi @a1, 0x4010000000000000        // 4.0
+							r0 = f64_mul(a0, a1)
+							a1 = r0
+							a0 = mem64[stack + frame.a2v]
+							r0 = f64_div(a0, a1)
+							mem64[stack + frame.a2v] = r0       // pdf_spec
+
+							// pdf_bsdf = lerp(pdf_diff, pdf_spec, max(metallic, 0.04))
+							a0 = mem64[mat + rc.Material.metallic]
+							movi @a1, 0x3FA47AE147AE147B        // 0.04
+							r0 = f64_max(a0, a1)
+							a2 = r0
+							a0 = mem64[stack + frame.pdf_b]
+							a1 = mem64[stack + frame.a2v]
+							invoke fm.lerp
+
+							// w_mis = pt_sh.power_heuristic(pdf_light, pdf_bsdf); atten *= w_mis
+							a1 = r0
+							a0 = mem64[stack + frame.pdf_l]
+							invoke pt_sh.power_heuristic
+							a0 := r0
+							a1 = mem64[stack + frame.atten]
+							r0 = f64_mul(a0, a1)
+							mem64[stack + frame.atten] = r0
+						end
+					end
 
 					// out_contrib = brdf * ldesc.rgb * atten
 					addr_stack @t0, frame.brdf
@@ -1437,7 +1593,7 @@ _pt_trace_sample:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ray: u8[48], sray: u8[48], hit: u8[96], rad: u8[24], thru: u8[24], v_view: u8[24], sh_mat: u8[64], ldesc: u8[64], contrib: u8[24], outp: u64, aovp: u64, bounce: u64, max_b: u64, t_max: u64, atten: u64, pdf: u64, inst_p: u64, t_exit: u64, s_ff: u64, fface: u64, em_cnt: u64, em_pick: u64, em_i: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ray: u8[48], sray: u8[48], hit: u8[96], rad: u8[24], thru: u8[24], v_view: u8[24], sh_mat: u8[64], ldesc: u8[64], contrib: u8[24], sky: u8[216], skyrgb: u8[24], outp: u64, aovp: u64, bounce: u64, max_b: u64, t_max: u64, atten: u64, pdf: u64, inst_p: u64, t_exit: u64, s_ff: u64, fface: u64, em_cnt: u64, em_pick: u64, em_i: u64, seen_diff: u64), align 16
 			let sc @ abi.s0, cfg @ abi.s1, rng @ abi.s2, mat @ abi.s3
 			sc = a0
 			cfg = a1
@@ -1490,6 +1646,7 @@ _pt_trace_sample:
 
 			t0 = 0
 			mem64[stack + frame.bounce] = t0
+			mem64[stack + frame.seen_diff] = t0
 			t1 = mem64[stack + frame.max_b]
 			while t0 <u t1 do
 				a0 = sc
@@ -1500,6 +1657,79 @@ _pt_trace_sample:
 				invoke bvh.trace_closest
 
 				if r0 == 0 then
+					t0 = mem64[cfg + PtConfig.comp_flags]
+					t0 &= PT_FLAG_SKY
+					if t0 ~= 0 then
+						// ---- Physical Rayleigh + Henyey-Greenstein Mie Atmospheric Sky (PT_FLAG_SKY) ----
+						addr_stack @a0, frame.sky
+						a1 = env_sky.SkyParams.SIZE
+						invoke smem.zero
+						addr_stack @a0, frame.sky
+						t0 = mem64[cfg + PtConfig.light_pos + 0]
+						mem64[a0 + env_sky.SkyParams.sun_dir + 0] = t0
+						t0 = mem64[cfg + PtConfig.light_pos + 8]
+						mem64[a0 + env_sky.SkyParams.sun_dir + 8] = t0
+						t0 = mem64[cfg + PtConfig.light_pos + 16]
+						mem64[a0 + env_sky.SkyParams.sun_dir + 16] = t0
+						movi @t0, rc.F64_ONE
+						mem64[a0 + env_sky.SkyParams.sun_color + 0] = t0
+						mem64[a0 + env_sky.SkyParams.strength] = t0
+						movi @t0, 0x3FEEB851EB851EB8        // 0.96
+						mem64[a0 + env_sky.SkyParams.sun_color + 8] = t0
+						movi @t0, 0x3FECCCCCCCCCCCCD        // 0.90
+						mem64[a0 + env_sky.SkyParams.sun_color + 16] = t0
+						movi @t0, 0x4020000000000000        // sun_strength = 8.0
+						mem64[a0 + env_sky.SkyParams.sun_strength] = t0
+						movi @t0, 0x4004000000000000        // physical_haze / turbidity = 2.5
+						mem64[a0 + env_sky.SkyParams.physical_haze] = t0
+						movi @t0, 0x3FC999999999999A        // ground albedo = (0.2, 0.2, 0.2)
+						mem64[a0 + env_sky.SkyParams.bottom + 0] = t0
+						mem64[a0 + env_sky.SkyParams.bottom + 8] = t0
+						mem64[a0 + env_sky.SkyParams.bottom + 16] = t0
+
+						addr_stack @a1, frame.ray
+						a1 += bvh.PtRay.dx
+						addr_stack @a2, frame.skyrgb
+						invoke env_sky.eval_sky
+
+						addr_stack @t0, frame.skyrgb
+						a0 = mem64[t0 + 0]
+						addr_stack @t1, frame.thru
+						a1 = mem64[t1 + 0]
+						r0 = f64_mul(a0, a1)
+						addr_stack @t0, frame.rad
+						a0 := r0
+						a1 = mem64[t0 + 0]
+						r0 = f64_add(a0, a1)
+						addr_stack @t0, frame.rad
+						mem64[t0 + 0] = r0
+
+						addr_stack @t0, frame.skyrgb
+						a0 = mem64[t0 + 8]
+						addr_stack @t1, frame.thru
+						a1 = mem64[t1 + 8]
+						r0 = f64_mul(a0, a1)
+						addr_stack @t0, frame.rad
+						a0 := r0
+						a1 = mem64[t0 + 8]
+						r0 = f64_add(a0, a1)
+						addr_stack @t0, frame.rad
+						mem64[t0 + 8] = r0
+
+						addr_stack @t0, frame.skyrgb
+						a0 = mem64[t0 + 16]
+						addr_stack @t1, frame.thru
+						a1 = mem64[t1 + 16]
+						r0 = f64_mul(a0, a1)
+						addr_stack @t0, frame.rad
+						a0 := r0
+						a1 = mem64[t0 + 16]
+						r0 = f64_add(a0, a1)
+						addr_stack @t0, frame.rad
+						mem64[t0 + 16] = r0
+						break
+					end
+
 					// ---- Environment Sky Gradient: horizon warm-gray (0.28,0.32,0.38) -> zenith (0.14,0.22,0.36) ----
 					addr_stack @a0, frame.ray
 					a0 = mem64[a0 + bvh.PtRay.dz]
@@ -1601,6 +1831,19 @@ _pt_trace_sample:
 					addr_stack @a1, frame.hit
 					a2 = mat
 					invoke _pt_sample_hit_tex
+				end
+
+				// Filter Glossy roughness regularization after diffuse ancestor (when PT_FLAG_SKY is set)
+				t0 = mem64[cfg + PtConfig.comp_flags]
+				t0 &= PT_FLAG_SKY
+				if t0 ~= 0 then
+					a1 = mem64[stack + frame.seen_diff]
+					if a1 ~= 0 then
+						a0 = mem64[mat + rc.Material.roughness]
+						movi @a2, 0x3FD6666666666666        // min_blur = 0.35
+						invoke pt_sh.regularize_roughness
+						mem64[mat + rc.Material.roughness] = r0
+					end
 				end
 
 				// Record front_face before flipping normal to face incoming ray!
@@ -2027,6 +2270,18 @@ _pt_trace_sample:
 					mem64[t0 + PtLightSample.rgb + 16] = t1
 					t1 = -1
 					mem64[t0 + PtLightSample.inst_id] = t1
+					t1 = mem64[cfg + PtConfig.comp_flags]
+					t1 &= PT_FLAG_SKY
+					if t1 ~= 0 then
+						a0 = mem64[cfg + PtConfig.light_radius]
+						movi @a1, 0x3FD0000000000000        // min 0.25 m for MIS solid-angle PDF
+						r0 = f64_max(a0, a1)
+						addr_stack @t0, frame.ldesc
+						mem64[t0 + PtLightSample.radius] = r0
+					else
+						t1 = 0
+						mem64[t0 + PtLightSample.radius] = t1
+					end
 
 					a0 = sc
 					a1 = mat
@@ -2115,6 +2370,18 @@ _pt_trace_sample:
 
 						t1 = -1
 						mem64[t0 + PtLightSample.inst_id] = t1
+						t1 = mem64[cfg + PtConfig.comp_flags]
+						t1 &= PT_FLAG_SKY
+						if t1 ~= 0 then
+							a0 = mem64[cfg + PtConfig.light_radius]
+							movi @a1, 0x3FD0000000000000    // min 0.25 m for MIS solid-angle PDF
+							r0 = f64_max(a0, a1)
+							addr_stack @t0, frame.ldesc
+							mem64[t0 + PtLightSample.radius] = r0
+						else
+							t1 = 0
+							mem64[t0 + PtLightSample.radius] = t1
+						end
 
 						a0 = sc
 						a1 = mat
@@ -2318,6 +2585,14 @@ _pt_trace_sample:
 
 						t1 = mem64[stack + frame.em_pick]
 						mem64[t0 + PtLightSample.inst_id] = t1
+						t1 = mem64[cfg + PtConfig.comp_flags]
+						t1 &= PT_FLAG_SKY
+						if t1 ~= 0 then
+							movi @t1, rc.F64_HALF           // 0.5 m effective radius for MIS
+						else
+							t1 = 0
+						end
+						mem64[t0 + PtLightSample.radius] = t1
 
 						a0 = sc
 						a1 = mat
@@ -2374,6 +2649,35 @@ _pt_trace_sample:
 					invoke _pt_sample_bounce
 					if r0 == 0 then
 						break
+					end
+
+					// Mark seen_diff = 1 after any diffuse/rough bounce for Filter Glossy regularization
+					t0 = mem64[cfg + PtConfig.comp_flags]
+					t0 &= PT_FLAG_SKY
+					if t0 ~= 0 then
+						t1 = mem64[stack + frame.seen_diff]
+						if t1 == 0 then
+							a0 = mem64[mat + rc.Material.transmission]
+							a1 = 0
+							r0 = f64_cmp_lt(a1, a0)
+							if r0 == 0 then
+								a0 = mem64[mat + rc.Material.metallic]
+								movi @a1, rc.F64_HALF
+								r0 = f64_cmp_lt(a0, a1)
+								if r0 ~= 0 then
+									t0 = 1
+									mem64[stack + frame.seen_diff] = t0
+								else
+									a0 = mem64[mat + rc.Material.roughness]
+									movi @a1, 0x3FD3333333333333    // 0.30
+									r0 = f64_cmp_lt(a1, a0)
+									if r0 ~= 0 then
+										t0 = 1
+										mem64[stack + frame.seen_diff] = t0
+									end
+								end
+							end
+						end
 					end
 
 					// Russian Roulette termination after bounce >= 2: p = clamp(max(thr_r, thr_g, thr_b), 0.1, 0.95)
@@ -2466,47 +2770,59 @@ accum_init:
 			mem32[acc + PtAccum.width] = w:32
 			mem32[acc + PtAccum.height] = h:32
 
-			// Single mmap for beauty(12) + albedo(12) + normal(12) + tmp(12) + depth(4) + rgba(4) = 56 B/pix
-			a0 = w
-			a0 *= h
-			a1 = 56
-			a0 *= a1
-			a0 += 4095
-			movi @t0, 0xFFFFFFFFFFFFF000
-			a0 &= t0
-			if a0 == 0 then
-				a0 = 4096
-			end
-			mem64[stack + frame.sz] = a0
-			invoke vm.alloc_rw
-			if r0 == 0 then
-				r0 = abi0.REGI_ERR_OOM
+			// Guard against zero dimensions or w*h*56 u64 overflow before mmap allocation
+			if w == 0 then
+				r0 = abi0.REGI_ERR_INVAL
+			elseif h == 0 then
+				r0 = abi0.REGI_ERR_INVAL
 			else
-				mem64[acc + PtAccum.buf_base] = r0
-				a2 = r0
-				t0 = mem64[stack + frame.sz]
-				mem64[acc + PtAccum.buf_sz] = t0
-
 				a0 = w
 				a0 *= h
-				t0 = a0
-				a1 = 12
-				t0 *= a1                    // rgb_bytes = npix * 12
+				movi @t0, 0x0249249249249249
+				if a0 >u t0 then
+					r0 = abi0.REGI_ERR_INVAL
+				else
+					// Single mmap for beauty(12) + albedo(12) + normal(12) + tmp(12) + depth(4) + rgba(4) = 56 B/pix
+					a1 = 56
+					a0 *= a1
+					a0 += 4095
+					movi @t0, 0xFFFFFFFFFFFFF000
+					a0 &= t0
+					if a0 == 0 then
+						a0 = 4096
+					end
+					mem64[stack + frame.sz] = a0
+					invoke vm.alloc_rw
+					if r0 == 0 then
+						r0 = abi0.REGI_ERR_OOM
+					else
+						mem64[acc + PtAccum.buf_base] = r0
+						a2 = r0
+						t0 = mem64[stack + frame.sz]
+						mem64[acc + PtAccum.buf_sz] = t0
 
-				mem64[acc + PtAccum.beauty_ptr] = a2
-				a2 += t0
-				mem64[acc + PtAccum.albedo_ptr] = a2
-				a2 += t0
-				mem64[acc + PtAccum.normal_ptr] = a2
-				a2 += t0
-				mem64[acc + PtAccum.tmp_ptr] = a2
-				a2 += t0
-				mem64[acc + PtAccum.depth_ptr] = a2
-				t1 = a0
-				t1 <<= 2
-				a2 += t1
-				mem64[acc + PtAccum.rgba_ptr] = a2
-				r0 = abi0.REGI_OK
+						a0 = w
+						a0 *= h
+						t0 = a0
+						a1 = 12
+						t0 *= a1                    // rgb_bytes = npix * 12
+
+						mem64[acc + PtAccum.beauty_ptr] = a2
+						a2 += t0
+						mem64[acc + PtAccum.albedo_ptr] = a2
+						a2 += t0
+						mem64[acc + PtAccum.normal_ptr] = a2
+						a2 += t0
+						mem64[acc + PtAccum.tmp_ptr] = a2
+						a2 += t0
+						mem64[acc + PtAccum.depth_ptr] = a2
+						t1 = a0
+						t1 <<= 2
+						a2 += t1
+						mem64[acc + PtAccum.rgba_ptr] = a2
+						r0 = abi0.REGI_OK
+					end
+				end
 			end
 		end
 		ret
@@ -3362,6 +3678,14 @@ _pt_apply_overrides:
 					t1 |= t0
 					mem64[cfg + PtConfig.comp_flags] = t1
 				end
+
+				// 4. Optional post_flags OR'd into cfg.comp_flags (PT_FLAG_FIREFLY | PT_FLAG_BLOOM | PT_FLAG_LENS | PT_FLAG_SKY)
+				t0 = mem64[ov + PtSceneOverrides.post_flags]
+				if t0 ~= 0 then
+					t1 = mem64[cfg + PtConfig.comp_flags]
+					t1 |= t0
+					mem64[cfg + PtConfig.comp_flags] = t1
+				end
 			end
 		end
 		ret
@@ -3388,7 +3712,7 @@ _pt_render_png_core:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(acc: u8[80], aov: u8[64], pscr: u8[16], cimg: u8[32], stl: u8[48], strips: u8[192], lrgb: u8[24], ov_p: u64, out_p: u64, out_c: u64, w: u64, h: u64, spp: u64, rgba_p: u64, y: u64, x: u64, s: u64, idx: u64, cerr: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(acc: u8[80], aov: u8[64], pscr: u8[16], cimg: u8[32], stl: u8[48], strips: u8[192], lrgb: u8[24], ov_p: u64, out_p: u64, out_c: u64, w: u64, h: u64, spp: u64, rgba_p: u64, y: u64, x: u64, s: u64, idx: u64, cerr: u64, re_tm: u64), align 16
 			let sc @ abi.s0, cfg @ abi.s1, wbase @ abi.s2, k @ abi.s3
 			sc = a0
 			cfg = a1
@@ -3428,6 +3752,23 @@ _pt_render_png_core:
 				a3 = mem64[stack + frame.spp]
 				invoke _pt_mt_trace_all
 
+				t0 = 0
+				mem64[stack + frame.re_tm] = t0
+
+				// ---- Optional HDR 3x3 Firefly Clamp (PT_FLAG_FIREFLY) before denoise/tonemap ----
+				t0 = mem64[cfg + PtConfig.comp_flags]
+				t0 &= PT_FLAG_FIREFLY
+				if t0 ~= 0 then
+					addr_stack @t1, frame.acc
+					a0 = mem64[t1 + PtAccum.beauty_ptr]
+					a1 = 0
+					a2 = mem64[stack + frame.w]
+					a3 = mem64[stack + frame.h]
+					invoke pt_sh.hdr_firefly_clamp
+					t0 = 1
+					mem64[stack + frame.re_tm] = t0
+				end
+
 				// ---- Optional 5-Pass Edge-Stopping A-Trous Wavelet Denoiser ----
 				a1 = mem32[cfg + PtConfig.denoise_passes]
 				if a1 >u 0 then
@@ -3450,8 +3791,72 @@ _pt_render_png_core:
 
 					addr_stack @a0, frame.aov
 					invoke rc.denoise_atrous
+					t0 = 1
+					mem64[stack + frame.re_tm] = t0
+				end
 
-					// Re-tonemap denoised HDR beauty -> rgba_p via real 3x3 matrix AgX / Khronos PBR Neutral!
+				// ---- Optional Energy-Conserving HDR Bloom (PT_FLAG_BLOOM) before tonemap ----
+				t0 = mem64[cfg + PtConfig.comp_flags]
+				t0 &= PT_FLAG_BLOOM
+				if t0 ~= 0 then
+					addr_stack @t1, frame.acc
+					a0 = mem64[t1 + PtAccum.beauty_ptr]
+					a1 = mem64[stack + frame.w]
+					a2 = mem64[stack + frame.h]
+					movi @a3, 0x3FC70A3D70A3D70A        // strength = 0.18
+					movi @a4, rc.F64_ONE                // threshold = 1.0
+					invoke pt_sh.hdr_bloom_apply
+					if r0 ~= 0 then
+						movi @t0, -1
+						if r0 == t0 then
+							t0 = abi0.REGI_ERR_OOM
+						else
+							t0 = abi0.REGI_ERR_INVAL
+						end
+						mem64[stack + frame.cerr] = t0
+					else
+						t0 = 1
+						mem64[stack + frame.re_tm] = t0
+					end
+				end
+
+				// ---- Optional HDR Optical Lens (PT_FLAG_LENS: vignette + CA + grain) before tonemap ----
+				t0 = mem64[stack + frame.cerr]
+				if t0 == abi0.REGI_OK then
+					t0 = mem64[cfg + PtConfig.comp_flags]
+					t0 &= PT_FLAG_LENS
+					if t0 ~= 0 then
+						addr_stack @t1, frame.acc
+						a0 = mem64[t1 + PtAccum.beauty_ptr]
+						a1 = mem64[stack + frame.w]
+						a2 = mem64[stack + frame.h]
+						movi @a3, 0x3FD0000000000000        // strength = 0.25
+						a4 = mem64[cfg + PtConfig.cam_tan_half]
+						a5 = mem64[cfg + PtConfig.seed]
+						invoke pt_sh.hdr_lens_apply
+						if r0 ~= 0 then
+							movi @t0, -1
+							if r0 == t0 then
+								t0 = abi0.REGI_ERR_OOM
+							else
+								t0 = abi0.REGI_ERR_INVAL
+							end
+							mem64[stack + frame.cerr] = t0
+						else
+							t0 = 1
+							mem64[stack + frame.re_tm] = t0
+						end
+					end
+				end
+
+				// ---- Re-tonemap HDR beauty -> rgba_p whenever denoised or HDR post-processed! ----
+				t0 = mem64[stack + frame.cerr]
+				if t0 == abi0.REGI_OK then
+					t0 = mem64[stack + frame.re_tm]
+				else
+					t0 = 0
+				end
+				if t0 ~= 0 then
 					t0 = mem64[stack + frame.w]
 					t1 = mem64[stack + frame.h]
 					t0 *= t1
