@@ -1,0 +1,247 @@
+// src/l6_io/png_downscale.hydro — Layer 6: Inline PNG Auto-Downscaler for MCP Agents
+// Decodes oversized PNGs via std/image/png.asm, box-filters down by integer factor k,
+// and re-encodes via std/image/png.asm so full-res stays on disk while the agent always
+// sees a crisp inline preview <= max_bytes and <= max_edge.
+// Zero artificial limits, zero leaks, 0 bytes on import, dual-arch pin-safe.
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as smem
+import "std/os/vm.asm" as vm
+import "std/image/types.asm" as it
+import "std/image/png.asm" as png
+
+export struct PngFitResult
+	orig_w:    u32
+	orig_h:    u32
+	out_w:     u32
+	out_h:     u32
+	out_bytes: u64
+	shrunk:    u32
+	_pad:      u32
+end
+const assert(sizeof(PngFitResult) == 32)
+
+region text
+
+	function _ptr_const_add(p: *const u8, off: u64): *const u8
+		return ((p as u64) + off) as *const u8
+	end
+
+	function _ptr_mut_add(p: *u8, off: u64): *u8
+		return ((p as u64) + off) as *u8
+	end
+
+	function _box_shrink_rgba8(
+		src: *const u8,
+		w: u32,
+		h: u32,
+		k: u32,
+		dst: *u8
+	)
+		local ow: u32 = w / k
+		local oh: u32 = h / k
+		local kk: u64 = (k as u64) * (k as u64)
+		local half_kk: u64 = kk >> 1
+		local w64: u64 = w as u64
+		local ow64: u64 = ow as u64
+		local k64: u64 = k as u64
+
+		local oy: u64 = 0
+		while oy < (oh as u64) do
+			local ox: u64 = 0
+			while ox < ow64 do
+				local sr: u64 = 0
+				local sg: u64 = 0
+				local sb: u64 = 0
+				local sa: u64 = 0
+				local dy: u64 = 0
+				while dy < k64 do
+					local sy: u64 = oy * k64 + dy
+					local row_off: u64 = (sy * w64 + ox * k64) << 2
+					local dx: u64 = 0
+					while dx < k64 do
+						local po: u64 = row_off + (dx << 2)
+						sr = sr + (_ptr_const_add(src, po).* as u64)
+						sg = sg + (_ptr_const_add(src, po + 1).* as u64)
+						sb = sb + (_ptr_const_add(src, po + 2).* as u64)
+						sa = sa + (_ptr_const_add(src, po + 3).* as u64)
+						dx = dx + 1
+					end
+					dy = dy + 1
+				end
+				local doff: u64 = (oy * ow64 + ox) << 2
+				_ptr_mut_add(dst, doff).* = ((sr + half_kk) / kk) as u8
+				_ptr_mut_add(dst, doff + 1).* = ((sg + half_kk) / kk) as u8
+				_ptr_mut_add(dst, doff + 2).* = ((sb + half_kk) / kk) as u8
+				_ptr_mut_add(dst, doff + 3).* = ((sa + half_kk) / kk) as u8
+				ox = ox + 1
+			end
+			oy = oy + 1
+		end
+	end
+
+	// Shrinks an oversized PNG so it fits within max_edge and max_bytes.
+	// If already within limits, sets shrunk=0 and out_bytes=src_len (no copy needed).
+	// If shrunk, writes the re-encoded PNG into out_buf (up to out_cap) and sets shrunk=1.
+	// Returns 0 on success, negative error code on failure.
+	export function fit_inline_png(
+		src: *const u8,
+		src_len: u64,
+		max_edge: u32,
+		max_bytes: u64,
+		out_buf: *u8,
+		res: *PngFitResult
+	): i64
+		if src == nil or src_len < 24 or out_buf == nil or res == nil or max_edge == 0 or max_bytes == 0 then
+			return -2
+		end
+		res.orig_w = 0
+		res.orig_h = 0
+		res.out_w = 0
+		res.out_h = 0
+		res.out_bytes = 0
+		res.shrunk = 0
+		res._pad = 0
+
+		local info: it.ImageInfo
+		local _z = smem.zero((&info) as *u8, sizeof(it.ImageInfo))
+		local hrc: i32 = png.decode_header(src, src_len as usize, &info)
+		if hrc ~= it.OK or info.width == 0 or info.height == 0 then
+			return -3
+		end
+		local w: u32 = info.width
+		local h: u32 = info.height
+		res.orig_w = w
+		res.orig_h = h
+		local max_dim: u32 = w
+		if h > max_dim then
+			max_dim = h
+		end
+
+		if src_len <= max_bytes and max_dim <= max_edge then
+			res.out_w = w
+			res.out_h = h
+			res.out_bytes = src_len
+			res.shrunk = 0
+			return 0
+		end
+
+		local n_px: u64 = (w as u64) * (h as u64)
+		if n_px == 0 or n_px > 0x3FFFFFFF then
+			return -2
+		end
+		local rgba_bytes: usize = (n_px << 2) as usize
+		local rgba_buf: *u8 = vm.alloc_rw(rgba_bytes)
+		if rgba_buf == nil then
+			return -1
+		end
+		defer do
+			local _f0 = vm.free(rgba_buf, rgba_bytes)
+		end
+
+		local dec_scr: *u8 = nil
+		local dec_scr_sz: usize = info.scratch_needed as usize
+		if dec_scr_sz > 0 then
+			dec_scr = vm.alloc_rw(dec_scr_sz)
+			if dec_scr == nil then
+				return -1
+			end
+		end
+		defer do
+			if dec_scr ~= nil then
+				local _f1 = vm.free(dec_scr, dec_scr_sz)
+			end
+		end
+
+		local ddesc: it.DecodeDesc
+		_z = smem.zero((&ddesc) as *u8, sizeof(it.DecodeDesc))
+		ddesc.src = src
+		ddesc.src_len = src_len as usize
+		ddesc.dst = rgba_buf
+		ddesc.dst_capacity = rgba_bytes
+		ddesc.scratch_ptr = dec_scr
+		ddesc.scratch_len = dec_scr_sz
+		ddesc.info_out = &info
+		ddesc.desired_format = it.FMT_RGBA8
+		ddesc.flags = it.DEC_FLAG_APPLY_ORIENT
+		if png.decode(&ddesc) ~= it.OK then
+			return -3
+		end
+
+		// Allocate reusable downscale target buffer (<= rgba_bytes / 4, at least 64 B)
+		local small_cap: usize = (rgba_bytes >> 2)
+		if small_cap < 64 then
+			small_cap = 64
+		end
+		local small_buf: *u8 = vm.alloc_rw(small_cap)
+		if small_buf == nil then
+			return -1
+		end
+		defer do
+			local _f2 = vm.free(small_buf, small_cap)
+		end
+
+		// Initial integer scale factor k >= 2 so max(w/k, h/k) <= max_edge (overflow-safe u64 math)
+		local k64: u64 = ((max_dim as u64) + (max_edge as u64) - 1) / (max_edge as u64)
+		if k64 < 2 then
+			k64 = 2
+		end
+		if k64 > (max_dim as u64) then
+			return -7
+		end
+		local k: u32 = k64 as u32
+
+		while true do
+			local ow: u32 = w / k
+			local oh: u32 = h / k
+			if ow == 0 or oh == 0 then
+				return -7
+			end
+			if ((ow as u64) * (oh as u64) * 4) > (small_cap as u64) then
+				return -7
+			end
+			_box_shrink_rgba8(rgba_buf, w, h, k, small_buf)
+
+			// Allocate encoder scratch for (ow, oh)
+			local enc_scr_sz: usize = ((ow as usize) * 4 + 1) * (oh as usize) + 65536
+			local enc_scr: *u8 = vm.alloc_rw(enc_scr_sz)
+			if enc_scr == nil then
+				return -1
+			end
+
+			local edesc: it.EncodeDesc
+			local _ze = smem.zero((&edesc) as *u8, sizeof(it.EncodeDesc))
+			local written: usize = 0
+			edesc.src = small_buf
+			edesc.dst = out_buf
+			edesc.dst_capacity = max_bytes as usize
+			edesc.scratch_ptr = enc_scr
+			edesc.scratch_len = enc_scr_sz
+			edesc.out_bytes = &written
+			edesc.width = ow
+			edesc.height = oh
+			edesc.stride_bytes = ow * 4
+			edesc.src_format = it.FMT_RGBA8
+			edesc.quality = 0
+			edesc.flags = 0
+
+			local erc: i32 = png.encode(&edesc)
+			local _fe = vm.free(enc_scr, enc_scr_sz)
+
+			if erc == it.OK and (written as u64) <= max_bytes then
+				res.out_w = ow
+				res.out_h = oh
+				res.out_bytes = written as u64
+				res.shrunk = 1
+				return 0
+			end
+			if ow <= 32 or oh <= 32 then
+				return -7
+			end
+			k = k + 1
+		end
+		return -7
+	end
+
+end

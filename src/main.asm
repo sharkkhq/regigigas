@@ -111,6 +111,7 @@ import "l6_io/import_mesh.asm" as imesh
 import "l6_io/codec/blend.asm" as blnd
 import "l6_io/codec/usd_scene.asm" as usdc
 import "l6_io/codec/image_io.asm" as imgio
+import "l6_io/png_downscale.asm" as pngds
 import "std/gfx/mex.asm" as mex_core
 import "std/gfx/mex_mat.asm" as mex_mat
 import "std/gfx/mex_text.asm" as mex_text
@@ -1211,6 +1212,7 @@ emit imesh.text
 emit blnd.text
 emit usdc.text
 emit imgio.text
+emit pngds.text
 emit mex_core.text
 emit mex_mat.text
 emit mex_text.text

@@ -25,6 +25,7 @@ import "l6_io/codec_step.asm" as step
 import "l6_io/codec/blend.asm" as blnd
 import "l6_io/codec/usd_scene.asm" as usdc
 import "l6_io/codec/image_io.asm" as imgio
+import "l6_io/png_downscale.asm" as pngds
 import "std/gfx/tex.asm" as tex_core
 import "std/gfx/tex_mip.asm" as tex_mip
 import "l6_io/codec_mex.asm" as cmex
@@ -344,6 +345,14 @@ contract _mcp_append_sync
 	stack_net 0
 end
 
+contract _mcp_emit_inline_png
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 1536
+	stack_net 0
+end
+
 contract _mcp_log_call
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   none
@@ -375,9 +384,17 @@ s_k_view:         byte "view", 0
 s_k_size:         byte "size", 0
 
 s_m_init:         byte "initialize", 0
+s_m_discover:     byte "server/discover", 0
 s_m_ping:         byte "ping", 0
 s_m_tools_list:   byte "tools/list", 0
 s_m_tools_call:   byte "tools/call", 0
+s_m_res_list:     byte "resources/list", 0
+s_m_prm_list:     byte "prompts/list", 0
+s_k_proto_ver:    byte "protocolVersion", 0
+s_v_2026_07:      byte "2026-07-28", 0
+s_v_2025_11:      byte "2025-11-25", 0
+s_v_2025_06:      byte "2025-06-18", 0
+s_v_2025_03:      byte "2025-03-26", 0
 
 s_t_eval:         byte "eval", 0
 s_t_inspect:      byte "inspect", 0
@@ -450,6 +467,26 @@ s_rpc_pre_end:
 s_res_init_tail:
 	byte ",\"result\":{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"regigigas\",\"version\":\"1.0.0\"}}}\n"
 s_res_init_tail_end:
+
+s_res_init_pre:
+	byte ",\"result\":{\"protocolVersion\":\""
+s_res_init_pre_end:
+
+s_res_init_post:
+	byte "\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"regigigas\",\"version\":\"1.0.0\"}}}\n"
+s_res_init_post_end:
+
+s_res_discover_tail:
+	byte ",\"result\":{\"supportedVersions\":[\"2026-07-28\",\"2025-11-25\",\"2025-06-18\",\"2025-03-26\",\"2024-11-05\"],\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"regigigas\",\"version\":\"1.0.0\"}}}\n"
+s_res_discover_tail_end:
+
+s_res_empty_res:
+	byte ",\"result\":{\"resources\":[]}}\n"
+s_res_empty_res_end:
+
+s_res_empty_prm:
+	byte ",\"result\":{\"prompts\":[]}}\n"
+s_res_empty_prm_end:
 
 s_res_ping_tail:
 	byte ",\"result\":{}}\n"
@@ -2222,6 +2259,77 @@ destroy:
 		ret
 	end
 
+// ---- Helper: Emit inline MCP PNG image block (auto-downscales oversized PNGs via pngds.fit_inline_png!) ----
+// _mcp_emit_inline_png(arg0=*McpServer, arg1=*ByteBuf imgs_bb, arg2=png_ptr, arg3=png_len)
+align 4
+_mcp_emit_inline_png:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(fit: u8[32], b64_len: u64), align 16
+			let srv @ abi.s0, ibb @ abi.s1, pptr @ abi.s2, plen @ abi.s3
+			srv = a0
+			ibb = a1
+			pptr = a2
+			plen = a3
+
+			// Fast path: if already <= INLINE_PNG_MAX and <= 1568px, pass through directly;
+			// otherwise box-downscale into McpScratch.exp (full-res stays untouched on disk!).
+			a0 = pptr
+			a1 = plen
+			movi @a2, 1568
+			movi @a3, INLINE_PNG_MAX
+			a4 = mem64[srv + McpServer.work_base]
+			movi @t0, McpScratch.exp
+			a4 += t0
+			addr_stack @a5, frame.fit
+			invoke pngds.fit_inline_png
+			if r0 == 0 then
+				t0 = mem32[stack + frame.fit + pngds.PngFitResult.shrunk]
+				if t0 ~= 0 then
+					pptr = mem64[srv + McpServer.work_base]
+					movi @t0, McpScratch.exp
+					pptr += t0
+					plen = mem64[stack + frame.fit + pngds.PngFitResult.out_bytes]
+				end
+
+				movi @t1, INLINE_PNG_MAX
+				if plen <=u t1 then
+					a0 = pptr
+					a1 = plen
+					a2 = mem64[srv + McpServer.work_base]
+					movi @t1, McpScratch.b64
+					a2 += t1
+					movi @a3, 760000
+					invoke codec.base64_encode
+					if r1 ~= 0 then
+						mem64[stack + frame.b64_len] = r0
+						a0 = ibb
+						addr @a1, s_res_img_item
+						addr @a2, s_res_img_item_end
+						a2 -= a1
+						invoke bb.push_bytes
+
+						a0 = ibb
+						a1 = mem64[srv + McpServer.work_base]
+						movi @t1, McpScratch.b64
+						a1 += t1
+						a2 = mem64[stack + frame.b64_len]
+						invoke bb.push_bytes
+
+						a0 = ibb
+						addr @a1, s_res_img_quote
+						a2 = 2
+						invoke bb.push_bytes
+					end
+				end
+			end
+		end
+		ret
+	end
+
 // ---- Atomic Crash-Safe Jailed Artifact Publisher (via wiw.publish_jailed_atomic) ----
 
 // mcp_write_jailed(arg0=*McpServer, arg1=rel_path_ptr, arg2=rel_path_len, arg3=data_ptr, arg4=data_len, arg5=rev_id)
@@ -2396,42 +2504,15 @@ export_artifact:
 										mem64[srv + McpServer.last_render_rev] = t0
 									end
 
-									// Base64-encode PNG and append inline MCP image block if inline != 0 and png_len <= 512 KiB
+									// Base64-encode PNG and append inline MCP image block (auto-downscales if oversized)
 									t0 = mem64[stack + frame.inl]
 									if t0 ~= 0 then
-										t0 = mem64[stack + frame.imgs_bb]
-										if t0 ~= 0 then
-											t0 = mem64[stack + frame.bout + bstudio.BifrostStudioOut.png_len]
-											movi @t1, INLINE_PNG_MAX
-											if t0 <=u t1 then
-												a0 = mem64[stack + frame.bout + bstudio.BifrostStudioOut.png_ptr]
-												a1 = t0
-												a2 = mem64[srv + McpServer.work_base]
-												movi @t1, McpScratch.b64
-												a2 += t1
-												movi @a3, 760000
-												invoke codec.base64_encode
-												if r1 ~= 0 then
-													mem64[stack + frame.png_len] = r0
-													a0 = mem64[stack + frame.imgs_bb]
-													addr @a1, s_res_img_item
-													addr @a2, s_res_img_item_end
-													a2 -= a1
-													invoke bb.push_bytes
-
-													a0 = mem64[stack + frame.imgs_bb]
-													a1 = mem64[srv + McpServer.work_base]
-													movi @t1, McpScratch.b64
-													a1 += t1
-													a2 = mem64[stack + frame.png_len]
-													invoke bb.push_bytes
-
-													a0 = mem64[stack + frame.imgs_bb]
-													addr @a1, s_res_img_quote
-													a2 = 2
-													invoke bb.push_bytes
-												end
-											end
+										a1 = mem64[stack + frame.imgs_bb]
+										if a1 ~= 0 then
+											a0 = srv
+											a2 = mem64[stack + frame.bout + bstudio.BifrostStudioOut.png_ptr]
+											a3 = mem64[stack + frame.bout + bstudio.BifrostStudioOut.png_len]
+											invoke _mcp_emit_inline_png
 										end
 									end
 									r0 = abi0.REGI_OK
@@ -2608,43 +2689,16 @@ export_artifact:
 											mem64[srv + McpServer.last_render_rev] = t0
 										end
 
-										// Base64-encode PNG and append inline MCP image block if inline != 0 and png_len <= 512 KiB
+										// Base64-encode PNG and append inline MCP image block (auto-downscales if oversized)
 										t0 = mem64[stack + frame.inl]
 										if t0 ~= 0 then
-											t0 = mem64[stack + frame.imgs_bb]
-											if t0 ~= 0 then
-												t0 = mem64[stack + frame.png_len]
-												movi @t1, INLINE_PNG_MAX
-												if t0 <=u t1 then
-													t1 = mem64[stack + frame.fbp]
-													a0 = mem64[t1 + studio.Framebuffer.png_out]
-													a1 = t0
-													a2 = mem64[srv + McpServer.work_base]
-													movi @t1, McpScratch.b64
-													a2 += t1
-													movi @a3, 760000
-													invoke codec.base64_encode
-													if r1 ~= 0 then
-														mem64[stack + frame.png_len] = r0
-														a0 = mem64[stack + frame.imgs_bb]
-														addr @a1, s_res_img_item
-														addr @a2, s_res_img_item_end
-														a2 -= a1
-														invoke bb.push_bytes
-
-														a0 = mem64[stack + frame.imgs_bb]
-														a1 = mem64[srv + McpServer.work_base]
-														movi @t1, McpScratch.b64
-														a1 += t1
-														a2 = mem64[stack + frame.png_len]
-														invoke bb.push_bytes
-
-														a0 = mem64[stack + frame.imgs_bb]
-														addr @a1, s_res_img_quote
-														a2 = 2
-														invoke bb.push_bytes
-													end
-												end
+											a1 = mem64[stack + frame.imgs_bb]
+											if a1 ~= 0 then
+												a0 = srv
+												t1 = mem64[stack + frame.fbp]
+												a2 = mem64[t1 + studio.Framebuffer.png_out]
+												a3 = mem64[stack + frame.png_len]
+												invoke _mcp_emit_inline_png
 											end
 										end
 										r0 = abi0.REGI_OK
@@ -4187,11 +4241,80 @@ handle_line:
 						addr @a2, s_m_init
 						invoke js.token_equals
 						if r0 ~= 0 then
-							a0 = jwp
-							addr @a1, s_res_init_tail
-							addr @a2, s_res_init_tail_end
-							a2 -= a1
-							invoke js.writer_raw
+							// Negotiate MCP protocol version (2024-11-05 .. 2026-07-28; default 2024-11-05)
+							t0 = 0
+							mem64[stack + frame.args_tok] = t0
+							a0 = docp
+							a1 = 0
+							addr @a2, s_k_params
+							invoke js.object_get
+							if r0 >=s 0 then
+								a1 = r0
+								a0 = docp
+								addr @a2, s_k_proto_ver
+								invoke js.object_get
+								if r0 >=s 0 then
+									mem64[stack + frame.p_tok] = r0
+									a1 = r0
+									a0 = docp
+									addr @a2, s_v_2026_07
+									invoke js.token_equals
+									if r0 ~= 0 then
+										addr @t0, s_v_2026_07
+										mem64[stack + frame.args_tok] = t0
+									else
+										a0 = docp
+										a1 = mem64[stack + frame.p_tok]
+										addr @a2, s_v_2025_11
+										invoke js.token_equals
+										if r0 ~= 0 then
+											addr @t0, s_v_2025_11
+											mem64[stack + frame.args_tok] = t0
+										else
+											a0 = docp
+											a1 = mem64[stack + frame.p_tok]
+											addr @a2, s_v_2025_06
+											invoke js.token_equals
+											if r0 ~= 0 then
+												addr @t0, s_v_2025_06
+												mem64[stack + frame.args_tok] = t0
+											else
+												a0 = docp
+												a1 = mem64[stack + frame.p_tok]
+												addr @a2, s_v_2025_03
+												invoke js.token_equals
+												if r0 ~= 0 then
+													addr @t0, s_v_2025_03
+													mem64[stack + frame.args_tok] = t0
+												end
+											end
+										end
+									end
+								end
+							end
+							t0 = mem64[stack + frame.args_tok]
+							if t0 == 0 then
+								a0 = jwp
+								addr @a1, s_res_init_tail
+								addr @a2, s_res_init_tail_end
+								a2 -= a1
+								invoke js.writer_raw
+							else
+								a0 = jwp
+								addr @a1, s_res_init_pre
+								addr @a2, s_res_init_pre_end
+								a2 -= a1
+								invoke js.writer_raw
+								a0 = jwp
+								a1 = mem64[stack + frame.args_tok]
+								a2 = 10
+								invoke js.writer_raw
+								a0 = jwp
+								addr @a1, s_res_init_post
+								addr @a2, s_res_init_post_end
+								a2 -= a1
+								invoke js.writer_raw
+							end
 						else
 							a0 = docp
 							a1 = mem64[stack + frame.m_tok]
@@ -4220,11 +4343,47 @@ handle_line:
 									addr @a2, s_m_tools_call
 									invoke js.token_equals
 									if r0 == 0 then
-										a0 = jwp
-										addr @a1, s_rpc_err_method
-										addr @a2, s_rpc_err_method_end
-										a2 -= a1
-										invoke js.writer_raw
+										a0 = docp
+										a1 = mem64[stack + frame.m_tok]
+										addr @a2, s_m_discover
+										invoke js.token_equals
+										if r0 ~= 0 then
+											a0 = jwp
+											addr @a1, s_res_discover_tail
+											addr @a2, s_res_discover_tail_end
+											a2 -= a1
+											invoke js.writer_raw
+										else
+											a0 = docp
+											a1 = mem64[stack + frame.m_tok]
+											addr @a2, s_m_res_list
+											invoke js.token_equals
+											if r0 ~= 0 then
+												a0 = jwp
+												addr @a1, s_res_empty_res
+												addr @a2, s_res_empty_res_end
+												a2 -= a1
+												invoke js.writer_raw
+											else
+												a0 = docp
+												a1 = mem64[stack + frame.m_tok]
+												addr @a2, s_m_prm_list
+												invoke js.token_equals
+												if r0 ~= 0 then
+													a0 = jwp
+													addr @a1, s_res_empty_prm
+													addr @a2, s_res_empty_prm_end
+													a2 -= a1
+													invoke js.writer_raw
+												else
+													a0 = jwp
+													addr @a1, s_rpc_err_method
+													addr @a2, s_rpc_err_method_end
+													a2 -= a1
+													invoke js.writer_raw
+												end
+											end
+										end
 									else
 										// ==== tools/call ====
 										a0 = tbb
